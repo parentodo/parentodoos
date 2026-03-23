@@ -50,7 +50,12 @@ struct ChildProfileView: View {
                                         .frame(height: 44)
                                         .background(
                                             RoundedRectangle(cornerRadius: 8)
-                                                .stroke(selectedGender == gender ? Color.parentodoPinkDark : Color.gray.opacity(0.3), lineWidth: 1.5)
+                                                .stroke(
+                                                    selectedGender == gender
+                                                        ? Color.parentodoPinkDark
+                                                        : Color.gray.opacity(0.3),
+                                                    lineWidth: 1.5
+                                                )
                                         )
                                 }
                             }

@@ -3,14 +3,18 @@ import SwiftUI
 struct StartView: View {
     @Environment(AppState.self) private var appState
 
+    private enum Layout {
+        static let buttonHeight: CGFloat = 56
+        static let buttonCornerRadius: CGFloat = 28  // pill shape = height / 2
+    }
+
     var body: some View {
         ZStack {
             // Warm beige background matching Figma
             Color.parentodoWarmBg.ignoresSafeArea()
 
+            // Main content — vertically centered in space above the button
             VStack(spacing: 0) {
-                Spacer()
-
                 // Family illustration on book
                 VStack(spacing: 0) {
                     // Felt doll family
@@ -69,24 +73,24 @@ struct StartView: View {
                         .font(.system(size: 17, weight: .medium))
                         .foregroundColor(.secondary)
                 }
-
-                Spacer()
-
-                // 次へ button - pink gradient matching Figma
-                Button {
-                    appState.currentFlow = .onboarding
-                } label: {
-                    Text("次へ")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 56)
-                        .background(Color.parentodoPinkButton)
-                        .cornerRadius(28)
-                }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 48)
             }
+        }
+        .safeAreaInset(edge: .bottom) {
+            // 次へ button — reserves space so content centers in remaining area
+            Button {
+                appState.currentFlow = .onboarding
+            } label: {
+                Text("次へ")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 56)
+                    .background(Color.parentodoPinkButton)
+                    .cornerRadius(Layout.buttonCornerRadius)
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 48)
+            .background(Color.parentodoWarmBg)
         }
     }
 }

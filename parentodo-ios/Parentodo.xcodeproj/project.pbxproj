@@ -206,6 +206,8 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 04320BC3152F1A076C3C533A /* Build configuration list for PBXNativeTarget "Parentodo" */;
 			buildPhases = (
+				A2510138C3256419FC74A81F /* [Arch] Enforce Layer Boundaries (SwiftSyntax) */,
+				6334E6C5AB985C024AB9C6B8 /* [Lint] SwiftLint */,
 				AF073320D630559E48473954 /* Sources */,
 			);
 			buildRules = (
@@ -228,9 +230,6 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
-					95D73419CB955DFA30155768 = {
-						DevelopmentTeam = "";
-					};
 				};
 			};
 			buildConfigurationList = 24FA0E5475E3D3C658E34201 /* Build configuration list for PBXProject "Parentodo" */;
@@ -251,6 +250,47 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		6334E6C5AB985C024AB9C6B8 /* [Lint] SwiftLint */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "[Lint] SwiftLint";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\nif ! which swiftlint > /dev/null 2>&1; then\n  echo \"error: [SwiftLint] SwiftLint is not installed.\"\n  echo \"error: [SwiftLint] Fix: Run 'brew install swiftlint' in Terminal, then rebuild.\"\n  exit 1\nfi\nswiftlint --config \"${SRCROOT}/.swiftlint.yml\" --strict\n";
+		};
+		A2510138C3256419FC74A81F /* [Arch] Enforce Layer Boundaries (SwiftSyntax) */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "[Arch] Enforce Layer Boundaries (SwiftSyntax)";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\nTOOL_PKG=\"${SRCROOT}/ArchitectureRules\"\nBINARY=\"${TOOL_PKG}/.build/release/architecture-check\"\nSOURCES_DIR=\"${TOOL_PKG}/Sources/architecture-check\"\n\n# Build the tool only if binary is missing or source files have changed.\n# After first build this is effectively instant (checks timestamps only).\nNEEDS_BUILD=false\nif [ ! -f \"$BINARY\" ]; then\n  NEEDS_BUILD=true\nelif [ -n \"$(find \"$SOURCES_DIR\" -name '*.swift' -newer \"$BINARY\" 2>/dev/null)\" ]; then\n  NEEDS_BUILD=true\nfi\n\nif [ \"$NEEDS_BUILD\" = \"true\" ]; then\n  echo \"note: [Architecture] Building ArchitectureRules tool...\"\n  echo \"note: [Architecture] (One-time setup ~2 min. Subsequent builds use cached binary.)\"\n  swift build -c release --package-path \"$TOOL_PKG\" 2>&1\nfi\n\n\"$BINARY\" \"${SRCROOT}/Parentodo/Sources\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		AF073320D630559E48473954 /* Sources */ = {
@@ -343,10 +383,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGNING_ALLOWED = NO;
-				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -364,10 +402,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGNING_ALLOWED = NO;
-				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

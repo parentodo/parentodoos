@@ -17,13 +17,58 @@ targets:
     platform: iOS
     sources:
       - Parentodo/Sources
+    preBuildScripts:
+      - name: "[Arch] Enforce Layer Boundaries (SwiftSyntax)"
+        script: |
+          set -e
+          TOOL_PKG="${SRCROOT}/ArchitectureRules"
+          BINARY="${TOOL_PKG}/.build/release/architecture-check"
+          SOURCES_DIR="${TOOL_PKG}/Sources/architecture-check"
+
+          # Build the tool only if binary is missing or source files have changed.
+          # After first build this is effectively instant (checks timestamps only).
+          NEEDS_BUILD=false
+          if [ ! -f "$BINARY" ]; then
+            NEEDS_BUILD=true
+          elif [ -n "$(find "$SOURCES_DIR" -name '*.swift' -newer "$BINARY" 2>/dev/null)" ]; then
+            NEEDS_BUILD=true
+          fi
+
+          if [ "$NEEDS_BUILD" = "true" ]; then
+            echo "note: [Architecture] Building ArchitectureRules tool..."
+            echo "note: [Architecture] (One-time setup ~2 min. Subsequent builds use cached binary.)"
+            swift build -c release --package-path "$TOOL_PKG" 2>&1
+          fi
+
+          "$BINARY" "${SRCROOT}/Parentodo/Sources"
+        basedOnDependencyAnalysis: false
+
+      - name: "[Lint] SwiftLint"
+        script: |
+          set -e
+          if ! which swiftlint > /dev/null 2>&1; then
+            echo "error: [SwiftLint] SwiftLint is not installed."
+            echo "error: [SwiftLint] Fix: Run 'brew install swiftlint' in Terminal, then rebuild."
+            exit 1
+          fi
+          swiftlint --config "${SRCROOT}/.swiftlint.yml" --strict
+        basedOnDependencyAnalysis: false
+
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.parentodo.app
         GENERATE_INFOPLIST_FILE: true
         MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: 1
-        DEVELOPMENT_TEAM: ""
-        CODE_SIGN_IDENTITY: "-"
-        CODE_SIGNING_ALLOWED: "NO"
         SWIFT_STRICT_CONCURRENCY: minimal
+      configurations:
+        Debug:
+          DEVELOPMENT_TEAM: ""
+          CODE_SIGN_IDENTITY: "-"
+          CODE_SIGNING_ALLOWED: "NO"
+        Release:
+          DEVELOPMENT_TEAM: "$(DEVELOPMENT_TEAM)"
+          CODE_SIGN_IDENTITY: "Apple Distribution"
+          CODE_SIGNING_ALLOWED: "YES"
+          CODE_SIGN_STYLE: Manual
+          PROVISIONING_PROFILE_SPECIFIER: "match AppStore com.parentodo.app"

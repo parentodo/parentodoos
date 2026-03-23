@@ -1,14 +1,20 @@
 import SwiftUI
 
+private struct TutorialPage {
+    let title: String
+    let description: String
+    let icon: String
+}
+
 struct TutorialView: View {
     @Environment(AppState.self) private var appState
     @State private var currentPage = 0
 
-    private let pages: [(title: String, description: String, icon: String)] = [
-        ("はじめる前に\n使い方を少しだけ\n案内します", "", "hand.wave.fill"),
-        ("時間カテゴリで管理", "正確な日付がなくても\n「今週どこかで」のように\n登録できます", "clock.fill"),
-        ("自動リスケジュール", "期限が過ぎたタスクは\n自動で「リスケ」に\n移動します", "arrow.uturn.forward"),
-        ("家族で共有", "家族のメンバーに\n割り当てて進捗を\n追跡できます", "person.2.fill"),
+    private let pages: [TutorialPage] = [
+        TutorialPage(title: "はじめる前に\n使い方を少しだけ\n案内します", description: "", icon: "hand.wave.fill"),
+        TutorialPage(title: "時間カテゴリで管理", description: "正確な日付がなくても\n「今週どこかで」のように\n登録できます", icon: "clock.fill"),
+        TutorialPage(title: "自動リスケジュール", description: "期限が過ぎたタスクは\n自動で「リスケ」に\n移動します", icon: "arrow.uturn.forward"),
+        TutorialPage(title: "家族で共有", description: "家族のメンバーに\n割り当てて進捗を\n追跡できます", icon: "person.2.fill")
     ]
 
     var body: some View {

@@ -61,3 +61,17 @@ fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
 firebase-debug.log
+
+# Fastlane — local credentials and build artifacts
+parentodo-ios/.env
+parentodo-ios/vendor/bundle/
+parentodo-ios/fastlane/build/
+parentodo-ios/build/
+
+# Certificates and keys — never commit these
+*.p12
+*.mobileprovision
+*.p8
+
+# launchd plist is a template in scripts/; the installed copy lives in ~/Library
+# (no need to gitignore — it's outside the repo)

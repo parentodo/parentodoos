@@ -1,13 +1,20 @@
 import SwiftUI
 
+private struct ChildCountOption {
+    let count: Int
+    let isTwins: Bool
+    let label: String
+    let illustration: FeltDollIllustration.Variant
+}
+
 struct ChildCountView: View {
     @Bindable var state: OnboardingState
     var onBack: () -> Void
 
-    private let options: [(count: Int, isTwins: Bool, label: String, illustration: FeltDollIllustration.Variant)] = [
-        (1, false, "1人", .singleBaby),
-        (2, true, "双子", .twins),
-        (2, false, "2人", .twoKids),
+    private let options: [ChildCountOption] = [
+        ChildCountOption(count: 1, isTwins: false, label: "1人", illustration: .singleBaby),
+        ChildCountOption(count: 2, isTwins: true, label: "双子", illustration: .twins),
+        ChildCountOption(count: 2, isTwins: false, label: "2人", illustration: .twoKids)
     ]
 
     var body: some View {
@@ -27,7 +34,7 @@ struct ChildCountView: View {
 
                     // Card options - matching Figma large cards with illustrations
                     VStack(spacing: 12) {
-                        ForEach(Array(options.enumerated()), id: \.offset) { index, option in
+                        ForEach(Array(options.enumerated()), id: \.offset) { _, option in
                             Button {
                                 state.selectedChildCount = option.count
                                 state.isTwins = option.isTwins
@@ -57,7 +64,7 @@ struct ChildCountView: View {
         .navigationBarBackButtonHidden()
     }
 
-    private func isOptionSelected(_ option: (count: Int, isTwins: Bool, label: String, illustration: FeltDollIllustration.Variant)) -> Bool {
+    private func isOptionSelected(_ option: ChildCountOption) -> Bool {
         if option.isTwins {
             return state.isTwins
         }

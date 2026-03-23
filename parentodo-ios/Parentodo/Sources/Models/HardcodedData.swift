@@ -73,7 +73,7 @@ struct TodoSet: Identifiable, Hashable {
     var items: [TodoSetItem]
     var icon: String
 
-    static func == (lhs: TodoSet, rhs: TodoSet) -> Bool { lhs.id == rhs.id }
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
@@ -106,6 +106,14 @@ struct FamilyMember: Identifiable {
     }
 }
 
+// MARK: - Statistics Models
+
+struct MemberStat {
+    let name: String
+    let completed: Int
+    let total: Int
+}
+
 // MARK: - Hardcoded Data
 
 enum HardcodedData {
@@ -114,7 +122,7 @@ enum HardcodedData {
 
     static let children: [Child] = [
         Child(name: "ゆう", birthday: "2024/03/15", gender: .male, avatarStyle: .toddlerBoy),
-        Child(name: "あき", birthday: "2025/08/20", gender: .female, avatarStyle: .baby),
+        Child(name: "あき", birthday: "2025/08/20", gender: .female, avatarStyle: .baby)
     ]
 
     // MARK: - Family Members
@@ -123,7 +131,7 @@ enum HardcodedData {
         FamilyMember(name: "ママ", role: .mama, avatarStyle: .mama),
         FamilyMember(name: "パパ", role: .papa, avatarStyle: .papa),
         FamilyMember(name: "ゆう", role: .child, avatarStyle: .toddlerBoy),
-        FamilyMember(name: "あき", role: .child, avatarStyle: .baby),
+        FamilyMember(name: "あき", role: .child, avatarStyle: .baby)
     ]
 
     // MARK: - Todo Sets
@@ -137,7 +145,7 @@ enum HardcodedData {
                 TodoSetItem(title: "血液検査", period: "妊娠10週"),
                 TodoSetItem(title: "超音波検査", period: "妊娠12週"),
                 TodoSetItem(title: "妊婦健診（2回目）", period: "妊娠16週"),
-                TodoSetItem(title: "性別確認", period: "妊娠20週"),
+                TodoSetItem(title: "性別確認", period: "妊娠20週")
             ],
             icon: "stethoscope"
         ),
@@ -148,7 +156,7 @@ enum HardcodedData {
                 TodoSetItem(title: "ベビーベッド購入", period: "妊娠28週まで"),
                 TodoSetItem(title: "入院バッグ準備", period: "妊娠36週まで"),
                 TodoSetItem(title: "チャイルドシート設置", period: "妊娠37週まで"),
-                TodoSetItem(title: "産院への道確認", period: "妊娠38週まで"),
+                TodoSetItem(title: "産院への道確認", period: "妊娠38週まで")
             ],
             icon: "bag.fill"
         ),
@@ -159,7 +167,7 @@ enum HardcodedData {
                 TodoSetItem(title: "気分チェック", period: "毎日"),
                 TodoSetItem(title: "睡眠記録", period: "毎日"),
                 TodoSetItem(title: "相談窓口確認", period: "出産後1週"),
-                TodoSetItem(title: "産後健診", period: "出産後1ヶ月"),
+                TodoSetItem(title: "産後健診", period: "出産後1ヶ月")
             ],
             icon: "heart.fill"
         ),
@@ -172,10 +180,10 @@ enum HardcodedData {
                 TodoSetItem(title: "ヒブ（1回目）", period: "生後2ヶ月"),
                 TodoSetItem(title: "小児用肺炎球菌（1回目）", period: "生後2ヶ月"),
                 TodoSetItem(title: "四種混合（1回目）", period: "生後3ヶ月"),
-                TodoSetItem(title: "BCG", period: "生後5ヶ月"),
+                TodoSetItem(title: "BCG", period: "生後5ヶ月")
             ],
             icon: "syringe"
-        ),
+        )
     ]
 
     // MARK: - Sample Todos
@@ -210,7 +218,7 @@ enum HardcodedData {
         // 今年
         TodoItem(title: "パスポート申請", timeCategory: .thisYear),
         // 将来
-        TodoItem(title: "七五三の準備", timeCategory: .future),
+        TodoItem(title: "七五三の準備", timeCategory: .future)
     ]
 
     // MARK: - Statistics
@@ -220,9 +228,9 @@ enum HardcodedData {
     static let deletedTodos = 8
     static var completionPercentage: Int { completedTodos * 100 / totalTodos }
 
-    static let memberStats: [(name: String, completed: Int, total: Int)] = [
-        ("ママ", 20, 85),
-        ("パパ", 14, 74),
+    static let memberStats: [MemberStat] = [
+        MemberStat(name: "ママ", completed: 20, total: 85),
+        MemberStat(name: "パパ", completed: 14, total: 74)
     ]
 
     // MARK: - Avatar helper
