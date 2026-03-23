@@ -1,5 +1,5 @@
 {
- "hooks": { 
+  "hooks": {
     "SessionStart": [
       {
         "matcher": "compact",
@@ -11,5 +11,8 @@
         ]
       }
     ]
-  }  
+  },
+  "enabledPlugins": {
+    "axiom@axiom-marketplace": true
+  }
 }
