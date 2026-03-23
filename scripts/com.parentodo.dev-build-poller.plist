@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- macOS launchd agent: polls dev/build branch every 10 minutes.
+     Install via: make setup
+     Logs: /tmp/parentodo-dev-build-poller.log
+     Status: launchctl list | grep parentodo -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.parentodo.dev-build-poller</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>REPO_PATH/scripts/poll-dev-build.sh</string>
+  </array>
+
+  <!-- Run every 600 seconds (10 minutes) -->
+  <key>StartInterval</key>
+  <integer>600</integer>
+
+  <!-- Also run immediately when loaded (on login / make setup) -->
+  <key>RunAtLoad</key>
+  <true/>
+
+  <!-- Log output for debugging -->
+  <key>StandardOutPath</key>
+  <string>/tmp/parentodo-dev-build-poller.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/parentodo-dev-build-poller.error.log</string>
+
+  <!-- Keep environment variables from the user shell -->
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin</string>
+    <key>HOME</key>
+    <string>HOME_PATH</string>
+  </dict>
+</dict>
+</plist>

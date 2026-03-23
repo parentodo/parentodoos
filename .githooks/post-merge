@@ -1,0 +1,28 @@
+#!/bin/bash
+# post-merge hook — fires after every successful `git pull` or `git merge`.
+#
+# Routing:
+#   dev/build  → fastlane dev     (Firebase App Distribution)
+#   prod/build → fastlane release (TestFlight)
+#
+# Activate this hook by running: make setup
+
+BRANCH=$(git rev-parse --abbrev-ref HEAD)
+REPO_ROOT=$(git rev-parse --show-toplevel)
+IOS_DIR="$REPO_ROOT/parentodo-ios"
+
+echo "[post-merge] Branch: $BRANCH"
+
+case "$BRANCH" in
+  dev/build)
+    echo "[post-merge] Triggering dev build → Firebase App Distribution"
+    cd "$IOS_DIR" && bundle exec fastlane dev
+    ;;
+  prod/build)
+    echo "[post-merge] Triggering release build → TestFlight"
+    cd "$IOS_DIR" && bundle exec fastlane release
+    ;;
+  *)
+    # No-op for all other branches
+    ;;
+esac
