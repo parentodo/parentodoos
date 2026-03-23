@@ -19,5 +19,5 @@ parentodoos/
 | --- | --- |
 | `docs/` | Parentodo Document 폴더. 프로젝트의 목표, 정책, 계획 등 |
 | `docs/service-overview.md` | Parentodo 서비스 개요 (Figma 디자인 기반 분석) |
-| `parentodo-ios/` | Parentodo iOS 앱 (Swift/Xcode) |
+| `parentodo-ios/` | Parentodo iOS 앱 (Swift/Xcode). `parentodo-ios/CLAUDE.md` 참조 |
 | `parentodo-android/` | Parentodo Android 앱 |
