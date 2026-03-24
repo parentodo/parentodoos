@@ -1,65 +1,111 @@
 #!/bin/bash
 # Polls GitHub for new commits on dev/build every 10 minutes (via launchd).
 #
+# Uses git worktree for builds — never touches your working directory.
+# You can stay on any branch and builds happen in the background.
+#
 # Logic:
-#   1. Record old commit hash (before fetch)
-#   2. Fetch remote
-#   3. Record new remote hash
-#   4. If hashes differ → diff old..new for parentodo-ios/ changes
-#   5. If parentodo-ios/ changed → checkout dev/build, pull → post-merge hook fires → fastlane dev
-#   6. If parentodo-ios/ unchanged → advance local ref silently (no build)
+#   1. Fetch remote
+#   2. Compare local vs remote hash for dev/build
+#   3. If hashes differ → diff for parentodo-ios/ changes
+#   4. If parentodo-ios/ changed → build in worktree → upload to TestFlight
+#   5. Post build status to GitHub (shows on PRs)
 
 REPO_DIR="$HOME/parentodoos"
 BRANCH="dev/build"
+WORKTREE_DIR="$HOME/.parentodo-build/dev"
 LOG_PREFIX="[parentodo-poller]"
 TIMESTAMP=$(date '+%Y-%m-%d %H:%M:%S')
 
-cd "$REPO_DIR" || {
-  echo "$LOG_PREFIX [$TIMESTAMP] ERROR: repo dir not found at $REPO_DIR"
-  exit 1
-}
+log() { echo "$LOG_PREFIX [$TIMESTAMP] $1"; }
+log_err() { echo "$LOG_PREFIX [$TIMESTAMP] ERROR: $1" >&2; }
 
-# ── Step 1: Record old local hash BEFORE fetching ──────────────────────────
-OLD_HASH=$(git rev-parse "refs/heads/$BRANCH" 2>/dev/null)
+cd "$REPO_DIR" || { log_err "repo dir not found at $REPO_DIR"; exit 1; }
+
+# ── Step 1: Record old hash (use remote tracking ref as baseline) ────────
+OLD_HASH=$(git rev-parse "origin/$BRANCH" 2>/dev/null)
 if [ -z "$OLD_HASH" ]; then
-  echo "$LOG_PREFIX [$TIMESTAMP] ERROR: local branch '$BRANCH' not found"
+  log_err "could not resolve origin/$BRANCH"
   exit 1
 fi
 
-# ── Step 2: Fetch remote (does NOT change local branch) ────────────────────
+# ── Step 2: Fetch remote ─────────────────────────────────────────────────
 git fetch origin "$BRANCH" --quiet 2>&1
 
-# ── Step 3: Get new remote hash ────────────────────────────────────────────
+# ── Step 3: Get new remote hash ──────────────────────────────────────────
 NEW_HASH=$(git rev-parse "origin/$BRANCH" 2>/dev/null)
 if [ -z "$NEW_HASH" ]; then
-  echo "$LOG_PREFIX [$TIMESTAMP] ERROR: could not resolve origin/$BRANCH"
+  log_err "could not resolve origin/$BRANCH after fetch"
   exit 1
 fi
 
-# ── Step 4: Compare hashes ─────────────────────────────────────────────────
+# ── Step 4: Compare hashes ───────────────────────────────────────────────
 if [ "$OLD_HASH" = "$NEW_HASH" ]; then
-  echo "$LOG_PREFIX [$TIMESTAMP] No new commits (hash: ${OLD_HASH:0:8})"
+  log "No new commits (hash: ${OLD_HASH:0:8})"
   exit 0
 fi
 
-echo "$LOG_PREFIX [$TIMESTAMP] New commits: ${OLD_HASH:0:8} → ${NEW_HASH:0:8}"
+log "New commits: ${OLD_HASH:0:8} → ${NEW_HASH:0:8}"
 
-# ── Step 5: Check if parentodo-ios/ has any changed files ──────────────────
-# Compare old hash vs new hash directly — no history traversal
+# ── Step 5: Check if parentodo-ios/ changed ──────────────────────────────
 CHANGED_FILES=$(git diff --name-only "$OLD_HASH" "$NEW_HASH" -- parentodo-ios/)
 
 if [ -z "$CHANGED_FILES" ]; then
-  echo "$LOG_PREFIX [$TIMESTAMP] No changes in parentodo-ios/ — skipping build"
-  # Advance local branch pointer without checkout so next poll uses correct old hash
-  git branch -f "$BRANCH" "origin/$BRANCH" --quiet 2>/dev/null
+  log "No changes in parentodo-ios/ — skipping build"
   exit 0
 fi
 
-echo "$LOG_PREFIX [$TIMESTAMP] Changes detected in parentodo-ios/:"
+log "Changes detected in parentodo-ios/:"
 echo "$CHANGED_FILES" | sed "s/^/$LOG_PREFIX   /"
-echo "$LOG_PREFIX [$TIMESTAMP] → Triggering dev build..."
+log "→ Triggering dev build..."
 
-# ── Step 6: Checkout dev/build only, then pull ─────────────────────────────
-git checkout "$BRANCH" --quiet
-git pull origin "$BRANCH" --ff-only --quiet
-# post-merge hook fires here → fastlane dev → TestFlight (dev)
+# ── Step 6: Build in worktree (never touches main working directory) ─────
+# Create or update worktree
+if [ -d "$WORKTREE_DIR" ]; then
+  # Update existing worktree to latest
+  cd "$WORKTREE_DIR" || { log_err "cannot cd to worktree"; exit 1; }
+  git checkout "$BRANCH" --quiet 2>/dev/null
+  git reset --hard "origin/$BRANCH" --quiet 2>/dev/null
+else
+  # Create worktree for the first time
+  mkdir -p "$(dirname "$WORKTREE_DIR")"
+  git worktree add "$WORKTREE_DIR" "origin/$BRANCH" --detach --quiet 2>&1
+  cd "$WORKTREE_DIR" || { log_err "cannot cd to new worktree"; exit 1; }
+fi
+
+log "Building in worktree: $WORKTREE_DIR"
+
+# ── Step 7: Run fastlane dev directly ────────────────────────────────────
+cd "$WORKTREE_DIR/parentodo-ios" || { log_err "parentodo-ios not found in worktree"; exit 1; }
+BUILD_START=$(date +%s)
+
+if bundle exec fastlane dev 2>&1; then
+  BUILD_END=$(date +%s)
+  BUILD_DURATION=$(( BUILD_END - BUILD_START ))
+  log "✅ Build succeeded (${BUILD_DURATION}s) — uploaded to TestFlight"
+  BUILD_STATUS="success"
+  BUILD_DESC="Dev build uploaded to TestFlight (${BUILD_DURATION}s)"
+else
+  BUILD_END=$(date +%s)
+  BUILD_DURATION=$(( BUILD_END - BUILD_START ))
+  log "❌ Build failed after ${BUILD_DURATION}s"
+  BUILD_STATUS="failure"
+  BUILD_DESC="Dev build failed (${BUILD_DURATION}s)"
+fi
+
+# ── Step 8: Post build status to GitHub ──────────────────────────────────
+# This shows as a status check on any PR that includes this commit
+if command -v gh &> /dev/null; then
+  gh api repos/{owner}/{repo}/statuses/"$NEW_HASH" \
+    -f state="$BUILD_STATUS" \
+    -f target_url="" \
+    -f description="$BUILD_DESC" \
+    -f context="ci/dev-build" \
+    --silent 2>/dev/null && \
+    log "Posted build status ($BUILD_STATUS) to commit ${NEW_HASH:0:8}" || \
+    log "Warning: could not post GitHub status (gh auth may not be configured)"
+fi
+
+# ── Step 9: Advance local branch ref ─────────────────────────────────────
+cd "$REPO_DIR"
+git branch -f "$BRANCH" "origin/$BRANCH" --quiet 2>/dev/null
