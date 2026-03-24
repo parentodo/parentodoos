@@ -329,6 +329,6 @@ if [ "$VIOLATION_COUNT" -gt 0 ]; then
     exit 1
 fi
 
-# test 2
+# test 3
 echo "note: [Architecture] ✅ All architecture rules passed (0 violations)."
 exit 0
