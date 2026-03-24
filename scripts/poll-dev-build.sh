@@ -16,43 +16,51 @@ BRANCH="dev/build"
 WORKTREE_DIR="$HOME/.parentodo-build/dev"
 LOG_PREFIX="[parentodo-poller]"
 TIMESTAMP=$(date '+%Y-%m-%d %H:%M:%S')
+LAST_SUCCESS_FILE="$HOME/.parentodo-build/.last-success-hash"
 
 log() { echo "$LOG_PREFIX [$TIMESTAMP] $1"; }
 log_err() { echo "$LOG_PREFIX [$TIMESTAMP] ERROR: $1" >&2; }
 
 cd "$REPO_DIR" || { log_err "repo dir not found at $REPO_DIR"; exit 1; }
 
-# ── Step 1: Record old hash (use remote tracking ref as baseline) ────────
-OLD_HASH=$(git rev-parse "origin/$BRANCH" 2>/dev/null)
-if [ -z "$OLD_HASH" ]; then
-  log_err "could not resolve origin/$BRANCH"
-  exit 1
-fi
-
-# ── Step 2: Fetch remote ─────────────────────────────────────────────────
+# ── Step 1: Fetch remote ─────────────────────────────────────────────────
 git fetch origin "$BRANCH" --quiet 2>&1
 
-# ── Step 3: Get new remote hash ──────────────────────────────────────────
+# ── Step 2: Get remote hash ──────────────────────────────────────────────
 NEW_HASH=$(git rev-parse "origin/$BRANCH" 2>/dev/null)
 if [ -z "$NEW_HASH" ]; then
   log_err "could not resolve origin/$BRANCH after fetch"
   exit 1
 fi
 
-# ── Step 4: Compare hashes ───────────────────────────────────────────────
+# ── Step 3: Compare against last successful build hash ───────────────────
+# Only advances after a successful build — failed builds retry on next poll
+mkdir -p "$(dirname "$LAST_SUCCESS_FILE")"
+OLD_HASH=$(cat "$LAST_SUCCESS_FILE" 2>/dev/null || echo "")
+
 if [ "$OLD_HASH" = "$NEW_HASH" ]; then
-  log "No new commits (hash: ${OLD_HASH:0:8})"
+  log "No new commits (hash: ${NEW_HASH:0:8})"
   exit 0
 fi
 
-log "New commits: ${OLD_HASH:0:8} → ${NEW_HASH:0:8}"
+if [ -z "$OLD_HASH" ]; then
+  log "First run — building ${NEW_HASH:0:8}"
+else
+  log "New commits: ${OLD_HASH:0:8} → ${NEW_HASH:0:8}"
+fi
 
-# ── Step 5: Check if parentodo-ios/ changed ──────────────────────────────
-CHANGED_FILES=$(git diff --name-only "$OLD_HASH" "$NEW_HASH" -- parentodo-ios/)
-
-if [ -z "$CHANGED_FILES" ]; then
-  log "No changes in parentodo-ios/ — skipping build"
-  exit 0
+# ── Step 4: Check if parentodo-ios/ changed ──────────────────────────────
+if [ -n "$OLD_HASH" ]; then
+  CHANGED_FILES=$(git diff --name-only "$OLD_HASH" "$NEW_HASH" -- parentodo-ios/)
+  if [ -z "$CHANGED_FILES" ]; then
+    # No iOS changes but hash differs — still record it so we don't re-check
+    echo "$NEW_HASH" > "$LAST_SUCCESS_FILE"
+    log "No changes in parentodo-ios/ — skipping build"
+    exit 0
+  fi
+else
+  # First run — treat everything as changed
+  CHANGED_FILES="(first run — full build)"
 fi
 
 log "Changes detected in parentodo-ios/:"
@@ -93,10 +101,13 @@ if bundle exec fastlane dev 2>&1; then
   log "✅ Build succeeded (${BUILD_DURATION}s) — uploaded to TestFlight"
   BUILD_STATUS="success"
   BUILD_DESC="Dev build uploaded to TestFlight (${BUILD_DURATION}s)"
+
+  # Only advance the hash on success — failed builds retry on next poll
+  echo "$NEW_HASH" > "$LAST_SUCCESS_FILE"
 else
   BUILD_END=$(date +%s)
   BUILD_DURATION=$(( BUILD_END - BUILD_START ))
-  log "❌ Build failed after ${BUILD_DURATION}s"
+  log "❌ Build failed after ${BUILD_DURATION}s — will retry on next poll"
   BUILD_STATUS="failure"
   BUILD_DESC="Dev build failed (${BUILD_DURATION}s)"
 fi
@@ -114,6 +125,5 @@ if command -v gh &> /dev/null; then
     log "Warning: could not post GitHub status (gh auth may not be configured)"
 fi
 
-# ── Step 9: Advance local branch ref ─────────────────────────────────────
+# Return to repo dir
 cd "$REPO_DIR"
-git branch -f "$BRANCH" "origin/$BRANCH" --quiet 2>/dev/null
