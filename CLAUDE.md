@@ -34,6 +34,17 @@ parentodoos/
 
 **핵심 동작**: 폴링 데몬은 `parentodo-ios/` 디렉토리에 변경이 있을 때만 빌드를 트리거함. 커밋 해시(OLD vs NEW) 직접 비교 방식.
 
+**주의**: 로컬에서 직접 push한 경우 폴러가 빌드를 트리거하지 않음 (로컬/리모트 해시 동일). 수동 실행 필요:
+```bash
+cd parentodo-ios && bundle exec fastlane dev
+```
+
+**폴러 로그 모니터링**:
+```bash
+./scripts/watch-poller.sh           # 실시간 폴링 로그 (빌드/에러 하이라이트)
+./scripts/watch-poller.sh --errors  # 에러 로그만
+```
+
 **최초 설정 (머신당 1회)**:
 ```bash
 make setup
@@ -63,6 +74,7 @@ make setup
 | `docs/service-overview.md` | Parentodo 서비스 개요 (Figma 디자인 기반 분석) |
 | `docs/ios-distribution-pipeline.md` | iOS 배포 파이프라인 전체 설명 (빌드→고객 설치) |
 | `scripts/poll-dev-build.sh` | dev/build 폴링 스크립트 (launchd가 10분마다 실행) |
+| `scripts/watch-poller.sh` | 폴러 로그 실시간 모니터링 (`--errors`로 에러만) |
 | `scripts/com.parentodo.dev-build-poller.plist` | launchd 에이전트 템플릿 (`make setup`으로 설치) |
 | `.githooks/post-merge` | git pull 후 브랜치별 Fastlane 레인 자동 실행 |
 | `Makefile` | `make setup` / `make uninstall-poller` |
