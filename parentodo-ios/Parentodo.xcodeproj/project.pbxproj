@@ -288,7 +288,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\nTOOL_PKG=\"${SRCROOT}/ArchitectureRules\"\nBINARY=\"${TOOL_PKG}/.build/release/architecture-check\"\nSOURCES_DIR=\"${TOOL_PKG}/Sources/architecture-check\"\n\n# Build the tool only if binary is missing or source files have changed.\n# After first build this is effectively instant (checks timestamps only).\nNEEDS_BUILD=false\nif [ ! -f \"$BINARY\" ]; then\n  NEEDS_BUILD=true\nelif [ -n \"$(find \"$SOURCES_DIR\" -name '*.swift' -newer \"$BINARY\" 2>/dev/null)\" ]; then\n  NEEDS_BUILD=true\nfi\n\nif [ \"$NEEDS_BUILD\" = \"true\" ]; then\n  echo \"note: [Architecture] Building ArchitectureRules tool...\"\n  echo \"note: [Architecture] (One-time setup ~2 min. Subsequent builds use cached binary.)\"\n  swift build -c release --package-path \"$TOOL_PKG\" 2>&1\nfi\n\n\"$BINARY\" \"${SRCROOT}/Parentodo/Sources\"\n";
+			shellScript = "set -e\nTOOL_PKG=\"${SRCROOT}/ArchitectureRules\"\nBINARY=\"${TOOL_PKG}/.build/release/architecture-check\"\nSOURCES_DIR=\"${TOOL_PKG}/Sources/architecture-check\"\n\n# Build the tool only if binary is missing or source files have changed.\n# After first build this is effectively instant (checks timestamps only).\nNEEDS_BUILD=false\nif [ ! -f \"$BINARY\" ]; then\n  NEEDS_BUILD=true\nelif [ -n \"$(find \"$SOURCES_DIR\" -name '*.swift' -newer \"$BINARY\" 2>/dev/null)\" ]; then\n  NEEDS_BUILD=true\nfi\n\nif [ \"$NEEDS_BUILD\" = \"true\" ]; then\n  echo \"note: [Architecture] Building ArchitectureRules tool...\"\n  echo \"note: [Architecture] (One-time setup ~2 min. Subsequent builds use cached binary.)\"\n  SDKROOT=$(xcrun --sdk macosx --show-sdk-path) swift build -c release --package-path \"$TOOL_PKG\" 2>&1\nfi\n\n\"$BINARY\" \"${SRCROOT}/Parentodo/Sources\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -386,6 +386,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -405,6 +406,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

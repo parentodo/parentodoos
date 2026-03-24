@@ -2,6 +2,13 @@
 
 부모를 위한 육아 할 일(Todo) 관리 모바일 앱. 글로벌 타깃.
 
+## 문서 언어 규칙
+
+- 프로젝트 공식 언어: **한국어**
+- `docs/` 폴더의 모든 문서는 **반드시 한국어**로 작성
+- 코드 주석, 커밋 메시지, PR 설명은 영어/한국어 모두 허용
+- CLAUDE.md 파일은 한국어로 작성
+
 ## Project Structure
 
 모노레포 구조. iOS/Android 앱 코드와 기획 문서를 한 레포에서 관리.
@@ -33,6 +40,20 @@ make setup
 ```
 
 상세 내용 → [`docs/ios-distribution-pipeline.md`](docs/ios-distribution-pipeline.md)
+
+## VSCode 개발 환경
+
+`.vscode/tasks.json`에 iOS 시뮬레이터 빌드/실행 태스크가 정의되어 있음.
+
+| 단축키 / 태스크 | 동작 |
+|------------------|------|
+| `Cmd+Shift+B` | xcodebuild 빌드 (기본 빌드 태스크) |
+| Run Task → `run` | 빌드 후 iPhone 17 Pro 시뮬레이터에서 실행 |
+| Run Task → `build & run` | 빌드 + 실행 한번에 |
+| Run Task → `xcodegen` | project.yml → .xcodeproj 재생성 |
+| Run Task → `clean` | 빌드 캐시 정리 |
+
+빌드 에러는 VSCode Problems 탭(`Cmd+Shift+M`)에 자동 표시.
 
 ## Deep Dives
 

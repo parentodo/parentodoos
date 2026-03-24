@@ -1,0 +1,82 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "xcodegen",
+      "type": "shell",
+      "command": "cd parentodo-ios && xcodegen generate",
+      "group": "build",
+      "presentation": { "reveal": "silent", "revealProblems": "onProblem" },
+      "problemMatcher": []
+    },
+    {
+      "label": "build",
+      "type": "shell",
+      "command": "xcodebuild",
+      "args": [
+        "-project", "parentodo-ios/Parentodo.xcodeproj",
+        "-scheme", "Parentodo",
+        "-sdk", "iphonesimulator",
+        "-destination", "platform=iOS Simulator,name=iPhone 17 Pro",
+        "build"
+      ],
+      "group": { "kind": "build", "isDefault": true },
+      "presentation": { "reveal": "always", "panel": "shared" },
+      "problemMatcher": {
+        "owner": "xcodebuild",
+        "fileLocation": "absolute",
+        "pattern": {
+          "regexp": "^(.+):(\\d+):(\\d+):\\s+(error|warning):\\s+(.+)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "message": 5
+        }
+      }
+    },
+    {
+      "label": "run",
+      "type": "shell",
+      "command": "xcrun simctl boot 'iPhone 17 Pro' 2>/dev/null; xcrun simctl install booted ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator/Parentodo.app && xcrun simctl launch booted com.parentodo.app",
+      "dependsOn": "build",
+      "group": "test",
+      "presentation": { "reveal": "always" },
+      "problemMatcher": []
+    },
+    {
+      "label": "build & run",
+      "dependsOn": "run",
+      "group": "test",
+      "presentation": { "reveal": "always" },
+      "problemMatcher": []
+    },
+    {
+      "label": "run-only",
+      "type": "shell",
+      "command": "xcrun simctl boot 'iPhone 17 Pro' 2>/dev/null; xcrun simctl install booted ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator/Parentodo.app && xcrun simctl launch booted com.parentodo.app",
+      "group": "test",
+      "presentation": { "reveal": "always" },
+      "problemMatcher": []
+    },
+    {
+      "label": "clean",
+      "type": "shell",
+      "command": "xcodebuild",
+      "args": [
+        "-project", "parentodo-ios/Parentodo.xcodeproj",
+        "-scheme", "Parentodo",
+        "clean"
+      ],
+      "presentation": { "reveal": "silent" },
+      "problemMatcher": []
+    },
+    {
+      "label": "open simulator",
+      "type": "shell",
+      "command": "open -a Simulator",
+      "presentation": { "reveal": "silent" },
+      "problemMatcher": []
+    }
+  ]
+}

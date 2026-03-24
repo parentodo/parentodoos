@@ -75,3 +75,5 @@ parentodo-ios/build/
 
 # launchd plist is a template in scripts/; the installed copy lives in ~/Library
 # (no need to gitignore — it's outside the repo)
+
+docs/figma-screenshot/
