@@ -2,8 +2,8 @@
 # post-merge hook — fires after every successful `git pull` or `git merge`.
 #
 # Routing:
-#   dev/build  → fastlane dev     (Firebase App Distribution)
-#   prod/build → fastlane release (TestFlight)
+#   dev/build  → fastlane dev     (TestFlight dev)
+#   prod/build → fastlane release (TestFlight prod)
 #
 # Activate this hook by running: make setup
 
@@ -15,7 +15,7 @@ echo "[post-merge] Branch: $BRANCH"
 
 case "$BRANCH" in
   dev/build)
-    echo "[post-merge] Triggering dev build → Firebase App Distribution"
+    echo "[post-merge] Triggering dev build → TestFlight (dev)"
     cd "$IOS_DIR" && bundle exec fastlane dev
     ;;
   prod/build)

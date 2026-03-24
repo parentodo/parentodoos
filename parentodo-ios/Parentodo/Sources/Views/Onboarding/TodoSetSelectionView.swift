@@ -21,22 +21,18 @@ struct TodoSetSelectionView: View {
                     .padding(.top, 20)
 
                     // Todo set list
-                    VStack(spacing: 12) {
+                    LazyVStack(spacing: 12) {
                         ForEach(HardcodedData.todoSets) { todoSet in
+                            let isSelected = state.selectedTodoSets.contains(todoSet.title)
                             Button {
-                                if state.selectedTodoSets.contains(todoSet.title) {
+                                if isSelected {
                                     state.selectedTodoSets.remove(todoSet.title)
                                 } else {
                                     state.selectedTodoSets.insert(todoSet.title)
                                 }
                             } label: {
                                 HStack(spacing: 16) {
-                                    Image(systemName: todoSet.icon)
-                                        .font(.system(size: 24))
-                                        .foregroundColor(.parentodoPinkDark)
-                                        .frame(width: 48, height: 48)
-                                        .background(Color.parentodoPink.opacity(0.3))
-                                        .cornerRadius(12)
+                                    TodoSetImageView(todoSet: todoSet, size: 48)
 
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(todoSet.title)
@@ -49,17 +45,19 @@ struct TodoSetSelectionView: View {
 
                                     Spacer()
 
-                                    Image(systemName: state.selectedTodoSets.contains(todoSet.title)
+                                    Image(systemName: isSelected
                                           ? "checkmark.circle.fill" : "circle")
                                         .font(.system(size: 24))
-                                        .foregroundColor(state.selectedTodoSets.contains(todoSet.title)
-                                                         ? .parentodoPinkDark : .gray.opacity(0.4))
+                                        .foregroundColor(isSelected
+                                            ? .parentodoPinkDark : .gray.opacity(0.4))
                                 }
                                 .padding(16)
                                 .background(
                                     RoundedRectangle(cornerRadius: 16)
-                                        .stroke(state.selectedTodoSets.contains(todoSet.title)
-                                                ? Color.parentodoPinkDark : Color.gray.opacity(0.2), lineWidth: 2)
+                                        .stroke(
+                                            isSelected ? Color.parentodoPinkDark : Color.gray.opacity(0.2),
+                                            lineWidth: 2
+                                        )
                                 )
                             }
                         }

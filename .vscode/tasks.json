@@ -38,7 +38,7 @@
     {
       "label": "run",
       "type": "shell",
-      "command": "xcrun simctl boot 'iPhone 17 Pro' 2>/dev/null; xcrun simctl install booted ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator/Parentodo.app && xcrun simctl launch booted com.parentodo.app",
+      "command": "xcrun simctl boot 'iPhone 17 Pro' 2>/dev/null; xcrun simctl install booted ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator/Parentodo.app && xcrun simctl launch booted com.2pac.parentodo.dev",
       "dependsOn": "build",
       "group": "test",
       "presentation": { "reveal": "always" },
@@ -54,7 +54,7 @@
     {
       "label": "run-only",
       "type": "shell",
-      "command": "xcrun simctl boot 'iPhone 17 Pro' 2>/dev/null; xcrun simctl install booted ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator/Parentodo.app && xcrun simctl launch booted com.parentodo.app",
+      "command": "xcrun simctl boot 'iPhone 17 Pro' 2>/dev/null; xcrun simctl install booted ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator/Parentodo.app && xcrun simctl launch booted com.2pac.parentodo.dev",
       "group": "test",
       "presentation": { "reveal": "always" },
       "problemMatcher": []

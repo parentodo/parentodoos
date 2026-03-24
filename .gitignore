@@ -77,3 +77,5 @@ parentodo-ios/build/
 # (no need to gitignore — it's outside the repo)
 
 docs/figma-screenshot/
+*.plist
+

@@ -7,7 +7,7 @@ storage_mode("git")
 
 type("appstore")  # default type; overridden per-lane as needed
 
-app_identifier(["com.parentodo.app"])
+app_identifier(["com.2pac.parentodo.prod", "com.2pac.parentodo.dev"])
 username(ENV["APPLE_ID"])
 
 # Encrypt the certs repo with MATCH_PASSWORD env var

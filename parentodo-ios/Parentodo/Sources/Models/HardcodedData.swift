@@ -72,6 +72,7 @@ struct TodoSet: Identifiable, Hashable {
     var subtitle: String
     var items: [TodoSetItem]
     var icon: String
+    var imageAssetName: String?
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
@@ -127,6 +128,8 @@ enum HardcodedData {
 
     // MARK: - Family Members
 
+    static let adultFamilyMembers: [FamilyMember] = familyMembers.filter { $0.role != .child }
+
     static let familyMembers: [FamilyMember] = [
         FamilyMember(name: "ママ", role: .mama, avatarStyle: .mama),
         FamilyMember(name: "パパ", role: .papa, avatarStyle: .papa),
@@ -147,7 +150,8 @@ enum HardcodedData {
                 TodoSetItem(title: "妊婦健診（2回目）", period: "妊娠16週"),
                 TodoSetItem(title: "性別確認", period: "妊娠20週")
             ],
-            icon: "stethoscope"
+            icon: "stethoscope",
+            imageAssetName: "todoset_prenatal"
         ),
         TodoSet(
             title: "出産準備",
@@ -158,7 +162,8 @@ enum HardcodedData {
                 TodoSetItem(title: "チャイルドシート設置", period: "妊娠37週まで"),
                 TodoSetItem(title: "産院への道確認", period: "妊娠38週まで")
             ],
-            icon: "bag.fill"
+            icon: "bag.fill",
+            imageAssetName: "todoset_birth_prep"
         ),
         TodoSet(
             title: "出産後のうつ管理",
@@ -169,7 +174,8 @@ enum HardcodedData {
                 TodoSetItem(title: "相談窓口確認", period: "出産後1週"),
                 TodoSetItem(title: "産後健診", period: "出産後1ヶ月")
             ],
-            icon: "heart.fill"
+            icon: "heart.fill",
+            imageAssetName: "todoset_postpartum"
         ),
         TodoSet(
             title: "予防接種",
@@ -182,7 +188,8 @@ enum HardcodedData {
                 TodoSetItem(title: "四種混合（1回目）", period: "生後3ヶ月"),
                 TodoSetItem(title: "BCG", period: "生後5ヶ月")
             ],
-            icon: "syringe"
+            icon: "syringe",
+            imageAssetName: "todoset_vaccination"
         )
     ]
 

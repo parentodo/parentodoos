@@ -10,7 +10,7 @@ struct SettingView: View {
                 Section("家族") {
                     ForEach(HardcodedData.familyMembers) { member in
                         HStack(spacing: 12) {
-                            FeltDollAvatar(style: member.avatarStyle, size: 40)
+                            AvatarImageView(style: member.avatarStyle, size: 40)
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(member.name)
@@ -55,9 +55,7 @@ struct SettingView: View {
                 Section("プラン管理") {
                     ForEach(HardcodedData.todoSets) { todoSet in
                         HStack(spacing: 12) {
-                            Image(systemName: todoSet.icon)
-                                .foregroundColor(.parentodoPinkDark)
-                                .frame(width: 32)
+                            TodoSetImageView(todoSet: todoSet, size: 32)
 
                             Text(todoSet.title)
                                 .font(.system(size: 16))
@@ -119,22 +117,22 @@ struct TimeCategorySettingsView: View {
 // MARK: - Sort Settings
 
 struct SortSettingsView: View {
-    @State private var selectedSort = 0
+    @State private var selectedSort = "時間カテゴリ順"
     private let sortOptions = ["時間カテゴリ順", "担当者順", "ラベル順", "作成日順"]
 
     var body: some View {
         List {
-            ForEach(sortOptions.indices, id: \.self) { index in
+            ForEach(sortOptions, id: \.self) { option in
                 HStack {
-                    Text(sortOptions[index])
+                    Text(option)
                     Spacer()
-                    if index == selectedSort {
+                    if option == selectedSort {
                         Image(systemName: "checkmark")
                             .foregroundColor(.parentodoPinkDark)
                     }
                 }
                 .contentShape(Rectangle())
-                .onTapGesture { selectedSort = index }
+                .onTapGesture { selectedSort = option }
             }
         }
         .navigationTitle("ソート順")

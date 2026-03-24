@@ -1,6 +1,3 @@
 source "https://rubygems.org"
 
 gem "fastlane"
-
-# Firebase App Distribution plugin (used in the dev lane)
-# After bundle install, run: bundle exec fastlane add_plugin firebase_app_distribution

@@ -7,6 +7,9 @@
 - **프로젝트 콘솔**: https://console.firebase.google.com/u/0/project/parentodo-4e4c6/overview
 - **프로젝트 ID**: parentodo-4e4c6
 - 현재 Firestore 연동 없음 (모든 데이터 하드코딩)
+- **Firebase 설정 파일**: 빌드 시 `$CONFIGURATION`에 따라 자동 복사
+  - Debug → `GoogleService-Info-dev.plist` (`com.2pac.parentodo.dev`)
+  - Release → `GoogleService-Info-prod.plist` (`com.2pac.parentodo.prod`)
 
 ## 배포 파이프라인 (CI/CD)
 
@@ -14,21 +17,19 @@
 
 | 브랜치 | 트리거 | 배포 |
 |--------|--------|------|
-| `dev/build` | launchd 10분 자동 폴링 → `parentodo-ios/` 변경 감지 시 | Firebase App Distribution |
-| `prod/build` | `git pull origin prod/build` 수동 | TestFlight → App Store |
+| `dev/build` | launchd 10분 자동 폴링 → `parentodo-ios/` 변경 감지 시 | TestFlight dev (`com.2pac.parentodo.dev`) |
+| `prod/build` | `git pull origin prod/build` 수동 | TestFlight prod (`com.2pac.parentodo.prod`) → App Store |
 
 ```bash
 # 수동 실행
-bundle exec fastlane dev      # dev 빌드 → Firebase App Distribution
-bundle exec fastlane release  # release 빌드 → TestFlight
+bundle exec fastlane dev      # dev 빌드 → TestFlight (com.2pac.parentodo.dev)
+bundle exec fastlane release  # release 빌드 → TestFlight (com.2pac.parentodo.prod)
 ```
 
 ### 환경 변수 (`parentodo-ios/.env`, gitignore됨)
 
 ```bash
-FIREBASE_APP_ID=1:xxxx:ios:xxxx
-FIREBASE_CLI_TOKEN=xxxx
-MATCH_GIT_URL=git@github.com:your-org/parentodo-certs.git
+MATCH_GIT_URL=git@github.com:your-org/parentodo-cert.git
 MATCH_PASSWORD=xxxx
 APP_STORE_CONNECT_API_KEY_ID=XXXXXXXXXX
 APP_STORE_CONNECT_ISSUER_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
@@ -53,8 +54,8 @@ APPLE_ID=your@email.com
 make setup
 
 # iOS 디렉토리에서
-bundle exec fastlane match init   # 인증서 저장소 초기화
-bundle exec fastlane add_plugin firebase_app_distribution
+bundle exec fastlane match init      # 인증서 저장소 초기화
+bundle exec fastlane match appstore  # 양쪽 앱 인증서/프로파일 생성
 ```
 
 상세 내용 → [`docs/ios-distribution-pipeline.md`](../docs/ios-distribution-pipeline.md)
@@ -82,7 +83,7 @@ xcodebuild -project Parentodo.xcodeproj \
   build && \
 xcrun simctl install booted \
   ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator/Parentodo.app && \
-xcrun simctl launch booted com.parentodo.app
+xcrun simctl launch booted com.2pac.parentodo.dev
 ```
 
 ## 아키텍처 (MVVM + Repository)
@@ -212,8 +213,8 @@ struct HomeView: View {
 | 데이터 | 모두 하드코딩 (`HardcodedData.swift`) |
 | 빌드 자동화 | Fastlane (`fastlane/Fastfile`) |
 | 코드 서명 | Fastlane Match (appstore type) |
-| 개발 배포 | Firebase App Distribution |
-| 프로덕션 배포 | TestFlight → App Store |
+| 개발 배포 | TestFlight (`com.2pac.parentodo.dev`) |
+| 프로덕션 배포 | TestFlight (`com.2pac.parentodo.prod`) → App Store |
 
 ## 프로젝트 구조
 

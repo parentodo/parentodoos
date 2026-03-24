@@ -17,13 +17,13 @@ struct ChildProfileView: View {
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.top, 20)
 
-                    // Large circular avatar - matching Figma felt doll
+                    // Large circular avatar - matching Figma felt doll photo
                     ZStack {
                         Circle()
                             .fill(Color(red: 0.96, green: 0.94, blue: 0.92))
                             .frame(width: 180, height: 180)
 
-                        FeltDollAvatar(style: avatarStyleForGender, size: 120)
+                        AvatarImageView(style: avatarStyleForGender, size: 140)
                     }
 
                     // Form fields - matching Figma layout

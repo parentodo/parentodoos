@@ -10,9 +10,9 @@ struct FilterView: View {
             List {
                 // Family member filter - with felt doll avatars
                 Section("メンバー") {
-                    ForEach(HardcodedData.familyMembers.filter { $0.role != .child }) { member in
+                    ForEach(HardcodedData.adultFamilyMembers) { member in
                         HStack(spacing: 12) {
-                            FeltDollAvatar(style: member.avatarStyle, size: 32)
+                            AvatarImageView(style: member.avatarStyle, size: 32)
 
                             Text(member.name)
 

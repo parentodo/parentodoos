@@ -62,4 +62,4 @@ echo "$LOG_PREFIX [$TIMESTAMP] → Triggering dev build..."
 # ── Step 6: Checkout dev/build only, then pull ─────────────────────────────
 git checkout "$BRANCH" --quiet
 git pull origin "$BRANCH" --ff-only --quiet
-# post-merge hook fires here → fastlane dev → Firebase App Distribution
+# post-merge hook fires here → fastlane dev → TestFlight (dev)

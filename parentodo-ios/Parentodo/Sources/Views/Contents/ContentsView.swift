@@ -6,7 +6,7 @@ struct ContentsView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
+                LazyVStack(spacing: 16) {
                     ForEach(HardcodedData.todoSets) { todoSet in
                         Button {
                             selectedSet = todoSet
@@ -33,12 +33,7 @@ struct TodoSetCard: View {
 
     var body: some View {
         HStack(spacing: 16) {
-            Image(systemName: todoSet.icon)
-                .font(.system(size: 28))
-                .foregroundColor(.parentodoPinkDark)
-                .frame(width: 56, height: 56)
-                .background(Color.parentodoPink.opacity(0.2))
-                .cornerRadius(14)
+            TodoSetImageView(todoSet: todoSet, size: 56)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(todoSet.title)

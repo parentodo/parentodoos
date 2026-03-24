@@ -1,10 +1,12 @@
 import SwiftUI
 
-private struct ChildCountOption {
+private struct ChildCountOption: Identifiable {
+    let id: String
     let count: Int
     let isTwins: Bool
     let label: String
     let illustration: FeltDollIllustration.Variant
+    let imageAssetName: String
 }
 
 struct ChildCountView: View {
@@ -12,9 +14,18 @@ struct ChildCountView: View {
     var onBack: () -> Void
 
     private let options: [ChildCountOption] = [
-        ChildCountOption(count: 1, isTwins: false, label: "1人", illustration: .singleBaby),
-        ChildCountOption(count: 2, isTwins: true, label: "双子", illustration: .twins),
-        ChildCountOption(count: 2, isTwins: false, label: "2人", illustration: .twoKids)
+        ChildCountOption(
+            id: "single", count: 1, isTwins: false, label: "1人",
+            illustration: .singleBaby, imageAssetName: "child_single"
+        ),
+        ChildCountOption(
+            id: "twins", count: 2, isTwins: true, label: "双子",
+            illustration: .twins, imageAssetName: "child_twins"
+        ),
+        ChildCountOption(
+            id: "two_kids", count: 2, isTwins: false, label: "2人",
+            illustration: .twoKids, imageAssetName: "child_two_kids"
+        )
     ]
 
     var body: some View {
@@ -34,13 +45,14 @@ struct ChildCountView: View {
 
                     // Card options - matching Figma large cards with illustrations
                     VStack(spacing: 12) {
-                        ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                        ForEach(options) { option in
                             Button {
                                 state.selectedChildCount = option.count
                                 state.isTwins = option.isTwins
                             } label: {
                                 ChildCountCard(
                                     illustration: option.illustration,
+                                    imageAssetName: option.imageAssetName,
                                     label: option.label,
                                     isSelected: isOptionSelected(option)
                                 )
@@ -76,17 +88,22 @@ struct ChildCountView: View {
 
 struct ChildCountCard: View {
     let illustration: FeltDollIllustration.Variant
+    let imageAssetName: String
     let label: String
     let isSelected: Bool
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            // Card with illustration
-            FeltDollIllustration(variant: illustration, height: 150)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16)
-                        .stroke(isSelected ? Color.parentodoPinkDark : Color.clear, lineWidth: 3)
-                )
+            // Card with illustration (photo or fallback)
+            IllustrationImageView(
+                assetName: imageAssetName,
+                fallbackVariant: illustration,
+                height: 150
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 16)
+                    .stroke(isSelected ? Color.parentodoPinkDark : Color.clear, lineWidth: 3)
+            )
 
             // Label
             Text(label)

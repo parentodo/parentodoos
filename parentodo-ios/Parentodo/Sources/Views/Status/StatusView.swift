@@ -103,7 +103,7 @@ struct MemberStatRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            FeltDollAvatar(style: avatarStyle, size: 36)
+            AvatarImageView(style: avatarStyle, size: 36)
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack {

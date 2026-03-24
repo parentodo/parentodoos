@@ -10,68 +10,45 @@ struct StartView: View {
 
     var body: some View {
         ZStack {
-            // Warm beige background matching Figma
-            Color.parentodoWarmBg.ignoresSafeArea()
+            if let heroImage = ImageAsset.startHero.image {
+                // Full-screen Figma photograph
+                heroImage
+                    .resizable()
+                    .scaledToFill()
+                    .ignoresSafeArea()
+            } else {
+                // Fallback: programmatic illustration
+                Color.parentodoWarmBg.ignoresSafeArea()
 
-            // Main content — vertically centered in space above the button
-            VStack(spacing: 0) {
-                // Family illustration on book
                 VStack(spacing: 0) {
-                    // Felt doll family
-                    HStack(alignment: .bottom, spacing: 6) {
-                        FeltDollAvatar(style: .toddlerBoy, size: 64)
-                        FeltDollAvatar(style: .toddlerGirl, size: 64)
-                        FeltDollAvatar(style: .baby, size: 52)
+                    VStack(spacing: 0) {
+                        HStack(alignment: .bottom, spacing: 6) {
+                            FeltDollAvatar(style: .toddlerBoy, size: 64)
+                            FeltDollAvatar(style: .toddlerGirl, size: 64)
+                            FeltDollAvatar(style: .baby, size: 52)
+                        }
+                        BookBaseShape()
+                            .fill(Color(red: 0.98, green: 0.94, blue: 0.9))
+                            .frame(width: 160, height: 24)
+                            .offset(y: -4)
                     }
 
-                    // Open book base
-                    ZStack {
-                        // Book shadow
-                        Ellipse()
-                            .fill(Color.black.opacity(0.05))
-                            .frame(width: 180, height: 20)
-                            .offset(y: 12)
+                    Spacer().frame(height: 40)
 
-                        // Book pages
-                        HStack(spacing: 1) {
-                            BookPageShape(isLeft: true)
-                                .fill(Color(red: 0.98, green: 0.95, blue: 0.92))
-                                .frame(width: 85, height: 22)
-                            BookPageShape(isLeft: false)
-                                .fill(Color(red: 0.98, green: 0.95, blue: 0.92))
-                                .frame(width: 85, height: 22)
-                        }
+                    Text("父母手帳")
+                        .font(.system(size: 36, weight: .bold))
+                        .foregroundColor(.primary)
 
-                        // Book cover edges
-                        HStack(spacing: 1) {
-                            BookPageShape(isLeft: true)
-                                .stroke(Color.parentodoPink.opacity(0.5), lineWidth: 1.5)
-                                .frame(width: 85, height: 22)
-                            BookPageShape(isLeft: false)
-                                .stroke(Color.parentodoPink.opacity(0.5), lineWidth: 1.5)
-                                .frame(width: 85, height: 22)
-                        }
+                    Spacer().frame(height: 12)
+
+                    VStack(spacing: 4) {
+                        Text("親のやるべきことが")
+                            .font(.system(size: 17, weight: .medium))
+                            .foregroundColor(.secondary)
+                        Text("すぐわかる育児手帳")
+                            .font(.system(size: 17, weight: .medium))
+                            .foregroundColor(.secondary)
                     }
-                    .offset(y: -6)
-                }
-
-                Spacer().frame(height: 40)
-
-                // Title: 父母手帳
-                Text("父母手帳")
-                    .font(.system(size: 36, weight: .bold))
-                    .foregroundColor(.primary)
-
-                Spacer().frame(height: 12)
-
-                // Subtitle
-                VStack(spacing: 4) {
-                    Text("親のやるべきことが")
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundColor(.secondary)
-                    Text("すぐわかる育児手帳")
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundColor(.secondary)
                 }
             }
         }

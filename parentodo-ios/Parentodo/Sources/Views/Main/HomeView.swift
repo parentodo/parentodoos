@@ -6,9 +6,20 @@ struct HomeView: View {
     @State private var todos = HardcodedData.sampleTodos
     @State private var isRescheduleExpanded = false
 
+    private static let nonRescheduleCategories = TimeCategory.allCases.filter {
+        $0 != .reschedule
+    }
+
+    private var rescheduleItems: [TodoItem] {
+        todos.filter { $0.timeCategory == .reschedule }
+    }
+
+    private func todosFor(_ category: TimeCategory) -> [TodoItem] {
+        todos.filter { $0.timeCategory == category }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            // Custom header matching Figma: "全てのやること" + icons
             HStack {
                 Text("全てのやること")
                     .font(.system(size: 22, weight: .bold))
@@ -34,13 +45,10 @@ struct HomeView: View {
 
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    // Ad banner placeholder (matching Figma)
                     AdBannerView()
                         .padding(.horizontal, 16)
                         .padding(.bottom, 12)
 
-                    // Reschedule section (collapsible, matching Figma "リスケ 9 ▶")
-                    let rescheduleItems = todos.filter { $0.timeCategory == .reschedule }
                     if !rescheduleItems.isEmpty {
                         RescheduleHeaderView(
                             count: rescheduleItems.count,
@@ -56,16 +64,15 @@ struct HomeView: View {
                         }
                     }
 
-                    // Time-based sections (今日, 明日, 今週...)
-                    ForEach(TimeCategory.allCases.filter { $0 != .reschedule }) { category in
-                        let categoryTodos = todos.filter { $0.timeCategory == category }
-                        if !categoryTodos.isEmpty {
+                    ForEach(Self.nonRescheduleCategories) { category in
+                        let items = todosFor(category)
+                        if !items.isEmpty {
                             TimeSectionHeader(
                                 category: category,
                                 onAdd: { showNewTodo = true }
                             )
 
-                            ForEach(categoryTodos) { todo in
+                            ForEach(items) { todo in
                                 TodoItemRowFigma(todo: todo) {
                                     toggleTodo(todo.id)
                                 }
@@ -90,34 +97,44 @@ struct HomeView: View {
 
 struct AdBannerView: View {
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 12)
-                .fill(
-                    LinearGradient(
-                        colors: [Color(red: 0.85, green: 0.88, blue: 0.92), Color(red: 0.9, green: 0.92, blue: 0.95)],
-                        startPoint: .leading, endPoint: .trailing
-                    )
-                )
+        if let bannerImage = ImageAsset.adBanner.image {
+            bannerImage
+                .resizable()
+                .scaledToFill()
                 .frame(height: 80)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+        } else {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.85, green: 0.88, blue: 0.92),
+                                Color(red: 0.9, green: 0.92, blue: 0.95)
+                            ],
+                            startPoint: .leading, endPoint: .trailing
+                        )
+                    )
+                    .frame(height: 80)
 
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("AD")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(.secondary)
-                    Text("安全な帰省をサポートします。")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(.primary.opacity(0.8))
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("AD")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(.secondary)
+                        Text("安全な帰省をサポートします。")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.primary.opacity(0.8))
+                    }
+                    .padding(.leading, 16)
+
+                    Spacer()
+
+                    Image(systemName: "car.fill")
+                        .font(.system(size: 28))
+                        .foregroundColor(.secondary.opacity(0.5))
+                        .padding(.trailing, 16)
                 }
-                .padding(.leading, 16)
-
-                Spacer()
-
-                // Decorative car icon
-                Image(systemName: "car.fill")
-                    .font(.system(size: 28))
-                    .foregroundColor(.secondary.opacity(0.5))
-                    .padding(.trailing, 16)
             }
         }
     }
@@ -202,8 +219,8 @@ struct TodoItemRowFigma: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                // Avatar (felt doll)
-                FeltDollAvatar(
+                // Avatar (Figma photo with felt doll fallback)
+                AvatarImageView(
                     style: HardcodedData.avatarStyleForAssignee(todo.assignee),
                     size: 36
                 )

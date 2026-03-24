@@ -29,8 +29,8 @@ parentodoos/
 
 | 브랜치 | 트리거 | 배포 대상 |
 |--------|--------|-----------|
-| `dev/build` | launchd 데몬이 10분마다 자동 폴링 | Firebase App Distribution |
-| `prod/build` | 개발자가 `git pull origin prod/build` 수동 실행 | TestFlight → App Store |
+| `dev/build` | launchd 데몬이 10분마다 자동 폴링 | TestFlight dev (`com.2pac.parentodo.dev`) |
+| `prod/build` | `git pull origin prod/build` 수동 실행 | TestFlight prod (`com.2pac.parentodo.prod`) → App Store |
 
 **핵심 동작**: 폴링 데몬은 `parentodo-ios/` 디렉토리에 변경이 있을 때만 빌드를 트리거함. 커밋 해시(OLD vs NEW) 직접 비교 방식.
 

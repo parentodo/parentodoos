@@ -13,8 +13,6 @@
 - [ ] `APP_STORE_CONNECT_API_KEY_CONTENT`
 - [ ] `DEVELOPMENT_TEAM`
 - [ ] `APPLE_ID`
-- [ ] `FIREBASE_APP_ID`
-- [ ] `FIREBASE_CLI_TOKEN`
 - [ ] `MATCH_GIT_URL`
 - [ ] `MATCH_PASSWORD`
 
@@ -34,6 +32,7 @@
 | `APP_STORE_CONNECT_API_KEY_CONTENT` | `.p8` 파일 다운로드 후 내용 |
 
 **.p8 파일 → env 형식 변환**:
+
 ```bash
 cat AuthKey_XXXXXXXXXX.p8 | awk 'NF{printf "%s\\n", $0}' | sed 's/\\n$//'
 ```
@@ -60,39 +59,16 @@ cat AuthKey_XXXXXXXXXX.p8 | awk 'NF{printf "%s\\n", $0}' | sed 's/\\n$//'
 
 ---
 
-## 4. Firebase (2개)
-
-**경로**: [Firebase Console](https://console.firebase.google.com/u/0/project/parentodo-4e4c6/overview) → Project Settings → General → Your apps (iOS 앱 선택)
-
-| 변수 | 위치 |
-|------|------|
-| `FIREBASE_APP_ID` | App ID (형식: `1:123456:ios:abcdef`) |
-
-**Firebase CLI 토큰**:
-```bash
-# Firebase CLI 설치 (없으면)
-npm install -g firebase-tools
-
-# 브라우저 인증 후 토큰 출력
-firebase login:ci
-```
-
-| 변수 | 값 |
-|------|-----|
-| `FIREBASE_CLI_TOKEN` | 위 명령 출력값 |
-
----
-
-## 5. fastlane match (2개)
+## 4. fastlane match (2개)
 
 인증서를 저장할 **별도의 private git repo** 필요.
 
-1. GitHub에서 `parentodo-certs` private repo 생성
+1. GitHub에서 `parentodo-cert` private repo 생성
 2. 아래 채우기:
 
 | 변수 | 값 |
 |------|-----|
-| `MATCH_GIT_URL` | `git@github.com:your-username/parentodo-certs.git` |
+| `MATCH_GIT_URL` | `git@github.com:your-username/parentodo-cert.git` |
 | `MATCH_PASSWORD` | 직접 정하는 암호화 비밀번호 (아무 문자열) |
 
 ---
@@ -102,15 +78,11 @@ firebase login:ci
 ```bash
 # parentodo-ios/.env
 
-# Firebase App Distribution
-FIREBASE_APP_ID=1:000000000000:ios:abcdef1234567890
-FIREBASE_CLI_TOKEN=1//0gXxxxxxxxxxxxxxxxxxx
-
 # Fastlane Match (인증서/프로비저닝 프로파일 저장소)
-MATCH_GIT_URL=git@github.com:your-username/parentodo-certs.git
+MATCH_GIT_URL=git@github.com:your-username/parentodo-cert.git
 MATCH_PASSWORD=my-secure-passphrase
 
-# App Store Connect API
+# App Store Connect API (dev/prod 양쪽 TestFlight 업로드에 사용)
 APP_STORE_CONNECT_API_KEY_ID=ABC1234DEF
 APP_STORE_CONNECT_ISSUER_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
 APP_STORE_CONNECT_API_KEY_CONTENT="-----BEGIN PRIVATE KEY-----\nMIGT...\n-----END PRIVATE KEY-----"
@@ -130,11 +102,10 @@ cd parentodo-ios
 # 1. match 초기화 (인증서 저장소 연결, 최초 1회)
 bundle exec fastlane match init
 
-# 2. App Store 배포용 인증서/프로파일 생성 및 저장
+# 2. 양쪽 앱의 인증서/프로파일 생성 및 저장
 bundle exec fastlane match appstore
 
 # 3. 동작 확인
-bundle exec fastlane release
+bundle exec fastlane dev      # dev 빌드 → TestFlight (com.2pac.parentodo.dev)
+bundle exec fastlane release  # prod 빌드 → TestFlight (com.2pac.parentodo.prod)
 ```
-
-Firebase App Distribution(`fastlane dev`)은 코드 서명이 없어 `.env`만 채우면 바로 동작합니다.

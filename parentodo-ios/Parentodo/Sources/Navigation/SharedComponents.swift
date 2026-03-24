@@ -95,6 +95,71 @@ struct SectionHeader: View {
 
 extension AppState.AppFlow: Equatable {}
 
+// MARK: - Avatar Image View (Photo with fallback)
+
+struct AvatarImageView: View {
+    let style: FamilyMember.FamilyAvatarStyle
+    var size: CGFloat = 36
+
+    var body: some View {
+        if let photo = style.imageAsset.image {
+            photo
+                .resizable()
+                .scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(Circle())
+        } else {
+            FeltDollAvatar(style: style, size: size)
+        }
+    }
+}
+
+// MARK: - Todo Set Image View (Photo with SF Symbol fallback)
+
+struct TodoSetImageView: View {
+    let todoSet: TodoSet
+    var size: CGFloat = 56
+
+    var body: some View {
+        if let assetName = todoSet.imageAssetName,
+           let photo = ImageAsset(rawValue: assetName)?.image {
+            photo
+                .resizable()
+                .scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+        } else {
+            Image(systemName: todoSet.icon)
+                .font(.system(size: size * 0.5))
+                .foregroundColor(.parentodoPinkDark)
+                .frame(width: size, height: size)
+                .background(Color.parentodoPink.opacity(0.3))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+    }
+}
+
+// MARK: - Illustration Image View (Photo with programmatic fallback)
+
+struct IllustrationImageView: View {
+    let assetName: String
+    let fallbackVariant: FeltDollIllustration.Variant
+    var height: CGFloat = 140
+
+    var body: some View {
+        if let photo = ImageAsset(rawValue: assetName)?.image {
+            photo
+                .resizable()
+                .scaledToFill()
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+        } else {
+            FeltDollIllustration(variant: fallbackVariant, height: height)
+        }
+    }
+}
+
 // MARK: - Felt Doll Avatar (Small - for lists)
 
 struct FeltDollAvatar: View {
@@ -213,22 +278,20 @@ struct FeltDollIllustration: View {
         ZStack {
             // Warm background
             RoundedRectangle(cornerRadius: 16)
-                .fill(cardGradient)
+                .fill(Self.cardGradient)
                 .frame(height: height)
 
             illustrationContent
         }
     }
 
-    private var cardGradient: LinearGradient {
-        LinearGradient(
-            colors: [
-                Color(red: 0.96, green: 0.94, blue: 0.92),
-                Color(red: 0.94, green: 0.92, blue: 0.9)
-            ],
-            startPoint: .top, endPoint: .bottom
-        )
-    }
+    private static let cardGradient = LinearGradient(
+        colors: [
+            Color(red: 0.96, green: 0.94, blue: 0.92),
+            Color(red: 0.94, green: 0.92, blue: 0.9)
+        ],
+        startPoint: .top, endPoint: .bottom
+    )
 
     @ViewBuilder
     private var illustrationContent: some View {
