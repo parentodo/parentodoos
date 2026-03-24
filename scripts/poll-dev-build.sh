@@ -125,5 +125,8 @@ if command -v gh &> /dev/null; then
     log "Warning: could not post GitHub status (gh auth may not be configured)"
 fi
 
-# Return to repo dir
+# ── Step 9: Clean up worktree ─────────────────────────────────────────────
 cd "$REPO_DIR"
+git worktree remove "$WORKTREE_DIR" --force 2>/dev/null && \
+  log "Removed worktree: $WORKTREE_DIR" || \
+  log "Warning: could not remove worktree"
