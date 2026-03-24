@@ -15,8 +15,9 @@ echo "[post-merge] Branch: $BRANCH"
 
 case "$BRANCH" in
   dev/build)
-    echo "[post-merge] Triggering dev build → TestFlight (dev)"
-    cd "$IOS_DIR" && bundle exec fastlane dev
+    # Dev builds are handled by the launchd poller (worktree-based).
+    # No action needed here — avoids disrupting your working directory.
+    echo "[post-merge] dev/build — skipping (handled by poller)"
     ;;
   prod/build)
     echo "[post-merge] Triggering release build → TestFlight"
