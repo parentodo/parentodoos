@@ -36,6 +36,10 @@
     <string>HOME_PATH/.rbenv/shims:/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin</string>
     <key>HOME</key>
     <string>HOME_PATH</string>
+    <key>LANG</key>
+    <string>en_US.UTF-8</string>
+    <key>LC_ALL</key>
+    <string>en_US.UTF-8</string>
   </dict>
 </dict>
 </plist>

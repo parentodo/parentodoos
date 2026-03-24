@@ -75,6 +75,14 @@ fi
 
 log "Building in worktree: $WORKTREE_DIR"
 
+# Symlink .env from main repo (gitignored, so worktree won't have it)
+ENV_SRC="$REPO_DIR/parentodo-ios/.env"
+ENV_DST="$WORKTREE_DIR/parentodo-ios/.env"
+if [ -f "$ENV_SRC" ] && [ ! -f "$ENV_DST" ]; then
+  ln -s "$ENV_SRC" "$ENV_DST"
+  log "Symlinked .env from main repo"
+fi
+
 # ── Step 7: Run fastlane dev directly ────────────────────────────────────
 cd "$WORKTREE_DIR/parentodo-ios" || { log_err "parentodo-ios not found in worktree"; exit 1; }
 BUILD_START=$(date +%s)
