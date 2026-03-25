@@ -70,6 +70,7 @@ struct TodoSet: Identifiable, Hashable {
     let id = UUID()
     var title: String
     var subtitle: String
+    var description: String
     var items: [TodoSetItem]
     var icon: String
     var imageAssetName: String?
@@ -142,7 +143,8 @@ enum HardcodedData {
     static let todoSets: [TodoSet] = [
         TodoSet(
             title: "妊婦健診",
-            subtitle: "임산부 검진 스케줄",
+            subtitle: "妊娠中の健診スケジュール",
+            description: "妊娠初期から出産までの健診スケジュールをまとめました。時期ごとの検査内容を確認できます。",
             items: [
                 TodoSetItem(title: "初回健診", period: "妊娠8週"),
                 TodoSetItem(title: "血液検査", period: "妊娠10週"),
@@ -155,7 +157,8 @@ enum HardcodedData {
         ),
         TodoSet(
             title: "出産準備",
-            subtitle: "출산 전 준비 체크리스트",
+            subtitle: "出産前の準備チェックリスト",
+            description: "赤ちゃんを迎える準備は万全ですか？ベビー用品の購入から入院準備まで、やることを一覧にしました。",
             items: [
                 TodoSetItem(title: "ベビーベッド購入", period: "妊娠28週まで"),
                 TodoSetItem(title: "入院バッグ準備", period: "妊娠36週まで"),
@@ -167,7 +170,8 @@ enum HardcodedData {
         ),
         TodoSet(
             title: "出産後のうつ管理",
-            subtitle: "산후 우울증 관리",
+            subtitle: "産後のメンタルケア",
+            description: "産後うつは誰にでも起こりえます。毎日の気分チェックや相談窓口の確認など、ケアのポイントをまとめました。",
             items: [
                 TodoSetItem(title: "気分チェック", period: "毎日"),
                 TodoSetItem(title: "睡眠記録", period: "毎日"),
@@ -179,7 +183,8 @@ enum HardcodedData {
         ),
         TodoSet(
             title: "予防接種",
-            subtitle: "자녀 예방접종 일정",
+            subtitle: "お子さまの予防接種スケジュール",
+            description: "生後2ヶ月から始まる予防接種のスケジュールです。接種時期を逃さないようチェックしましょう。",
             items: [
                 TodoSetItem(title: "B型肝炎（1回目）", period: "生後2ヶ月"),
                 TodoSetItem(title: "ロタウイルス（1回目）", period: "生後2ヶ月"),
