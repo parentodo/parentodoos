@@ -10,17 +10,25 @@ struct StartView: View {
 
     var body: some View {
         ZStack {
-            if let heroImage = ImageAsset.startHero.image {
-                // Full-screen Figma photograph
-                heroImage
-                    .resizable()
-                    .scaledToFill()
-                    .ignoresSafeArea()
-            } else {
-                // Fallback: programmatic illustration
-                Color.parentodoWarmBg.ignoresSafeArea()
+            Color.parentodoWarmBg.ignoresSafeArea()
 
-                VStack(spacing: 0) {
+            // Figma layout: title ~30% from top, illustration center, subtitle below
+            VStack(spacing: 0) {
+                Spacer().frame(maxHeight: 60)
+
+                Text("父母手帳")
+                    .font(.system(size: 32, weight: .bold))
+                    .foregroundColor(.parentodoText)
+
+                Spacer().frame(height: 12)
+
+                if let heroImage = ImageAsset.startHero.image {
+                    heroImage
+                        .resizable()
+                        .scaledToFit()
+                        .padding(.horizontal, 40)
+                        .background(Color.parentodoWarmBg) // mask image boundary
+                } else {
                     VStack(spacing: 0) {
                         HStack(alignment: .bottom, spacing: 6) {
                             FeltDollAvatar(style: .toddlerBoy, size: 64)
@@ -32,24 +40,20 @@ struct StartView: View {
                             .frame(width: 160, height: 24)
                             .offset(y: -4)
                     }
-
-                    Spacer().frame(height: 40)
-
-                    Text("父母手帳")
-                        .font(.system(size: 36, weight: .bold))
-                        .foregroundColor(.primary)
-
-                    Spacer().frame(height: 12)
-
-                    VStack(spacing: 4) {
-                        Text("親のやるべきことが")
-                            .font(.system(size: 17, weight: .medium))
-                            .foregroundColor(.secondary)
-                        Text("すぐわかる育児手帳")
-                            .font(.system(size: 17, weight: .medium))
-                            .foregroundColor(.secondary)
-                    }
                 }
+
+                Spacer().frame(height: 12)
+
+                VStack(spacing: 4) {
+                    Text("親のやるべきことが")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundColor(.parentodoTextSecondary)
+                    Text("すぐわかる育児手帳")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundColor(.parentodoTextSecondary)
+                }
+
+                Spacer()
             }
         }
         .safeAreaInset(edge: .bottom) {

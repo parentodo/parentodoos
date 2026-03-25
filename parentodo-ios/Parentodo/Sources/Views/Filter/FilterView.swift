@@ -2,75 +2,106 @@ import SwiftUI
 
 struct FilterView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var selectedMembers: Set<String> = []
-    @State private var selectedCategories: Set<TimeCategory> = Set(TimeCategory.allCases)
+    @State private var selectedItems: Set<String> = []
 
     var body: some View {
-        NavigationStack {
-            List {
-                // Family member filter - with felt doll avatars
-                Section("メンバー") {
-                    ForEach(HardcodedData.adultFamilyMembers) { member in
-                        HStack(spacing: 12) {
-                            AvatarImageView(style: member.avatarStyle, size: 32)
+        VStack(spacing: 0) {
+            // Header (Figma: "全てのやること" with pink checkmark icon)
+            HStack {
+                Text("全てのやること")
+                    .font(.system(size: 18, weight: .bold))
 
-                            Text(member.name)
+                Spacer()
 
-                            Spacer()
-
-                            if selectedMembers.contains(member.name) {
-                                Image(systemName: "checkmark")
-                                    .foregroundColor(.parentodoPinkDark)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            if selectedMembers.contains(member.name) {
-                                selectedMembers.remove(member.name)
-                            } else {
-                                selectedMembers.insert(member.name)
-                            }
-                        }
-                    }
-                }
-
-                // Time category filter
-                Section("時間カテゴリ") {
-                    ForEach(TimeCategory.allCases) { category in
-                        HStack {
-                            Text(category.displayName)
-                            Spacer()
-                            if selectedCategories.contains(category) {
-                                Image(systemName: "checkmark")
-                                    .foregroundColor(.parentodoPinkDark)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            if selectedCategories.contains(category) {
-                                selectedCategories.remove(category)
-                            } else {
-                                selectedCategories.insert(category)
-                            }
-                        }
-                    }
-                }
-            }
-            .navigationTitle("フィルター")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("リセット") {
-                        selectedMembers = []
-                        selectedCategories = Set(TimeCategory.allCases)
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("適用") { dismiss() }
-                        .fontWeight(.bold)
+                Button { dismiss() } label: {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 24))
                         .foregroundColor(.parentodoPinkDark)
                 }
             }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+
+            // Flat list (Figma: no section headers, just a continuous list)
+            ScrollView {
+                VStack(spacing: 0) {
+                    // Family members
+                    ForEach(HardcodedData.familyMembers) { member in
+                        FilterRow(
+                            icon: { AvatarImageView(style: member.avatarStyle, size: 36) },
+                            title: member.name,
+                            isSelected: selectedItems.contains(member.name)
+                        ) {
+                            toggleSelection(member.name)
+                        }
+                    }
+
+                    // Todo sets
+                    ForEach(HardcodedData.todoSets) { todoSet in
+                        FilterRow(
+                            icon: { TodoSetImageView(todoSet: todoSet, size: 32) },
+                            title: todoSet.title,
+                            isSelected: selectedItems.contains(todoSet.title)
+                        ) {
+                            toggleSelection(todoSet.title)
+                        }
+                    }
+
+                    // その他
+                    FilterRow(
+                        icon: {
+                            Image(systemName: "ellipsis.circle")
+                                .font(.system(size: 24))
+                                .foregroundColor(.secondary)
+                        },
+                        title: "その他",
+                        isSelected: selectedItems.contains("その他")
+                    ) {
+                        toggleSelection("その他")
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+        }
+        .background(Color.parentodoBg)
+    }
+
+    private func toggleSelection(_ item: String) {
+        if selectedItems.contains(item) {
+            selectedItems.remove(item)
+        } else {
+            selectedItems.insert(item)
+        }
+    }
+}
+
+// MARK: - Filter Row (flat Figma style)
+
+private struct FilterRow<Icon: View>: View {
+    @ViewBuilder let icon: () -> Icon
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                icon()
+                    .frame(width: 36, height: 36)
+
+                Text(title)
+                    .font(.system(size: 16))
+                    .foregroundColor(.primary)
+
+                Spacer()
+
+                if isSelected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 20))
+                        .foregroundColor(.parentodoPinkDark)
+                }
+            }
+            .padding(.vertical, 12)
         }
     }
 }

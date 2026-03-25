@@ -8,6 +8,8 @@ extension Color {
     static let parentodoBg = Color(red: 0.98, green: 0.97, blue: 0.96)           // warm white
     static let parentodoWarmBg = Color(red: 0.95, green: 0.93, blue: 0.91)       // warm beige (start screen)
     static let parentodoCardBg = Color(red: 0.96, green: 0.95, blue: 0.94)       // card background
+    static let parentodoText = Color(red: 0.2, green: 0.2, blue: 0.2)            // #333 Figma dark gray (not pure black)
+    static let parentodoTextSecondary = Color(red: 0.5, green: 0.5, blue: 0.5)   // #808080 Figma medium gray
     static let parentodoPinkButton = LinearGradient(
         colors: [Color(red: 0.95, green: 0.68, blue: 0.72), Color(red: 0.93, green: 0.58, blue: 0.63)],
         startPoint: .leading, endPoint: .trailing

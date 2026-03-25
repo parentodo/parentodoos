@@ -257,3 +257,5 @@ Splash (2초) → Start → Onboarding
 ## Figma 디자인
 
 - **파일**: https://www.figma.com/design/kl944gKRmxe30KATkLOQKy/2pac?node-id=1-3873
+()
+

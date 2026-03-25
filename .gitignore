@@ -82,5 +82,6 @@ parentodo-ios/Parentodo/Resources/GoogleService-Info.plist
 # (no need to gitignore — it's outside the repo)
 
 docs/figma-screenshot/
+docs/app-screenshots/
 scratch/
 
