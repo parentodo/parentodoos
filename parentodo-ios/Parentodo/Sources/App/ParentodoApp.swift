@@ -6,8 +6,8 @@ import GoogleSignIn
 @main
 struct ParentodoApp: App {
     @State private var appState = AppState()
-    private let authRepository = AuthRepository()
-    private let userRepository = UserRepository()
+    private let authRepository: AuthRepository
+    private let userRepository: UserRepository
 
     init() {
         FirebaseApp.configure()
@@ -16,7 +16,10 @@ struct ParentodoApp: App {
         if let clientID = FirebaseApp.app()?.options.clientID {
             GIDSignIn.sharedInstance.configuration = GIDConfiguration(clientID: clientID)
         }
-
+        // Repositories must be created AFTER FirebaseApp.configure()
+        // because Firestore.firestore() requires Firebase to be initialized
+        authRepository = AuthRepository()
+        userRepository = UserRepository()
     }
 
     var body: some Scene {
