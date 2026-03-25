@@ -12,22 +12,20 @@ struct StartView: View {
         ZStack {
             Color.parentodoWarmBg.ignoresSafeArea()
 
+            // Content group — vertically centered in available space
+            // Figma: title at ~30% from top, illustration centered, subtitle tight below
             VStack(spacing: 0) {
-                Spacer()
-
-                // Title above illustration (Figma layout)
                 Text("父母手帳")
                     .font(.system(size: 36, weight: .bold))
                     .foregroundColor(.primary)
 
-                Spacer().frame(height: 16)
+                Spacer().frame(height: 20)
 
-                // Illustration (photo asset or programmatic fallback)
                 if let heroImage = ImageAsset.startHero.image {
                     heroImage
                         .resizable()
                         .scaledToFit()
-                        .padding(.horizontal, 32)
+                        .padding(.horizontal, 24)
                 } else {
                     VStack(spacing: 0) {
                         HStack(alignment: .bottom, spacing: 6) {
@@ -42,9 +40,8 @@ struct StartView: View {
                     }
                 }
 
-                Spacer().frame(height: 16)
+                Spacer().frame(height: 20)
 
-                // Subtitle below illustration (Figma layout)
                 VStack(spacing: 4) {
                     Text("親のやるべきことが")
                         .font(.system(size: 17, weight: .medium))
@@ -53,9 +50,9 @@ struct StartView: View {
                         .font(.system(size: 17, weight: .medium))
                         .foregroundColor(.secondary)
                 }
-
-                Spacer()
             }
+            .frame(maxHeight: .infinity)  // fill available space
+            .padding(.top, 20)            // slight top bias to match Figma centering
         }
         .safeAreaInset(edge: .bottom) {
             // 次へ button — reserves space so content centers in remaining area
