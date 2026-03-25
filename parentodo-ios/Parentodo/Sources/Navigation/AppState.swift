@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: - App Navigation State
 
-@Observable
+@Observable @MainActor
 final class AppState {
     var currentFlow: AppFlow = .splash
 
@@ -17,7 +17,7 @@ final class AppState {
 
 // MARK: - Onboarding State
 
-@Observable
+@Observable @MainActor
 final class OnboardingState {
     var step: OnboardingStep = .childCount
     var selectedChildCount: Int = 1
