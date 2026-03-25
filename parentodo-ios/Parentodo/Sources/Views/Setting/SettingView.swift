@@ -40,9 +40,9 @@ struct SettingView: View {
                     }
                 }
 
-                // Todo sets (Figma: between family and toggles)
+                // Active todo sets only (Figma shows 3: 出産準備, 出産後のうつ管理, 予防接種)
                 Section("利用中のやることセット") {
-                    ForEach(HardcodedData.todoSets) { todoSet in
+                    ForEach(HardcodedData.activeTodoSets) { todoSet in
                         HStack(spacing: 12) {
                             TodoSetImageView(todoSet: todoSet, size: 32)
 

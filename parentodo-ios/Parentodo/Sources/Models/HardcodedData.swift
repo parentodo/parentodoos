@@ -295,6 +295,12 @@ enum HardcodedData {
         )
     ]
 
+    // MARK: - Active Todo Sets (for Settings display)
+
+    static let activeTodoSets: [TodoSet] = todoSets.filter {
+        ["出産準備", "出産後のうつ管理", "予防接種"].contains($0.title)
+    }
+
     // MARK: - Sample Todos
 
     static let sampleTodos: [TodoItem] = [

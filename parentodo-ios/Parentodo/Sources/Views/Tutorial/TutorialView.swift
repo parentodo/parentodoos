@@ -63,15 +63,17 @@ struct TutorialView: View {
 
                 Spacer()
 
-                // Page indicator
-                HStack(spacing: 8) {
-                    ForEach(0..<pages.count, id: \.self) { index in
-                        Circle()
-                            .fill(index == currentPage ? Color.parentodoPinkDark : Color.gray.opacity(0.3))
-                            .frame(width: 8, height: 8)
+                // Page indicator (hidden on intro page per Figma)
+                if pages[currentPage].type != .introText {
+                    HStack(spacing: 8) {
+                        ForEach(0..<pages.count, id: \.self) { index in
+                            Circle()
+                                .fill(index == currentPage ? Color.parentodoPinkDark : Color.gray.opacity(0.3))
+                                .frame(width: 8, height: 8)
+                        }
                     }
+                    .padding(.bottom, 8)
                 }
-                .padding(.bottom, 8)
 
                 // Bottom buttons
                 bottomButtons
@@ -169,7 +171,7 @@ private struct MockSectionHeader: View {
 
 private struct MockTodoRow: View {
     var title: String
-    var avatarStyle: FamilyMember.FamilyAvatarStyle = .mama
+    var avatarColor: Color = .parentodoPink
     var timeString: String? = nil
     var dateString: String? = nil
     var showCalendarIcon: Bool = false
@@ -177,7 +179,10 @@ private struct MockTodoRow: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                FeltDollAvatar(style: avatarStyle, size: 30)
+                // Figma: simple pink circle avatar (not FeltDollAvatar)
+                Circle()
+                    .fill(avatarColor)
+                    .frame(width: 30, height: 30)
 
                 Text(title)
                     .font(.system(size: 14))
@@ -245,7 +250,7 @@ private struct TutorialMockReschedule: View {
             MockSectionHeader(title: "今日", dateLabel: "10/16 水")
             MockTodoRow(
                 title: "キッズカフェ",
-                avatarStyle: .mama
+                avatarColor: .parentodoPink
             )
 
             // Tomorrow section
@@ -273,7 +278,7 @@ private struct TutorialMockFuzzyDate: View {
             MockSectionHeader(title: "来週")
             MockTodoRow(
                 title: "キッズカフェ",
-                avatarStyle: .mama,
+                avatarColor: .parentodoPink,
                 showCalendarIcon: true
             )
 
@@ -294,7 +299,7 @@ private struct TutorialMockDateBased: View {
             MockSectionHeader(title: "今日", dateLabel: "10/16 水")
             MockTodoRow(
                 title: "振り込み",
-                avatarStyle: .papa,
+                avatarColor: .parentodoPinkDark,
                 timeString: "10:00"
             )
 
@@ -302,7 +307,7 @@ private struct TutorialMockDateBased: View {
             MockSectionHeader(title: "明日", dateLabel: "10/17 水")
             MockTodoRow(
                 title: "会議",
-                avatarStyle: .papa,
+                avatarColor: .parentodoPinkDark,
                 timeString: "8:30"
             )
 
@@ -310,13 +315,13 @@ private struct TutorialMockDateBased: View {
             MockSectionHeader(title: "今週")
             MockTodoRow(
                 title: "授業参観",
-                avatarStyle: .mama,
+                avatarColor: .parentodoPink,
                 timeString: "9:30",
                 dateString: "10.18"
             )
             MockTodoRow(
                 title: "月謝",
-                avatarStyle: .mama,
+                avatarColor: .parentodoPink,
                 dateString: "10.20 日"
             )
         }
