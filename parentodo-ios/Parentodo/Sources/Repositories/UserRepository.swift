@@ -7,6 +7,8 @@ import FirebaseFirestore
 protocol UserRepositoryProtocol: Sendable {
     func createOrUpdateUser(from authResult: AuthResult, attStatus: String) async throws
     func updateATTStatus(uid: String, status: String) async throws
+    func checkOnboarded(uid: String) async -> Bool
+    func setOnboarded(uid: String) async throws
 }
 
 // MARK: - Implementation
@@ -67,5 +69,20 @@ final class UserRepository: UserRepositoryProtocol {
             CrashLogger.recordError(error, context: ["action": "updateATTStatus", "uid": String(uid.prefix(8))])
             throw error
         }
+    }
+
+    func checkOnboarded(uid: String) async -> Bool {
+        do {
+            let snapshot = try await db.collection(collectionName).document(uid).getDocument()
+            return snapshot.data()?["onboarded"] as? Bool ?? false
+        } catch {
+            return false
+        }
+    }
+
+    func setOnboarded(uid: String) async throws {
+        try await db.collection(collectionName).document(uid).updateData([
+            "onboarded": true
+        ])
     }
 }

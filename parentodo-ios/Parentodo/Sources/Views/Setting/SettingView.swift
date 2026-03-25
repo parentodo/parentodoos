@@ -1,6 +1,10 @@
 import SwiftUI
 
 struct SettingView: View {
+    @Environment(AppState.self) private var appState
+    let authRepository: AuthRepositoryProtocol
+
+    @State private var viewModel: SettingViewModel?
     @State private var showAddMember = false
     @State private var enabledCategories: Set<TimeCategory> = Set(TimeCategory.allCases)
     @State private var showBackupAlert = false
@@ -104,9 +108,32 @@ struct SettingView: View {
                         }
                     }
                 }
+
+                // Logout button
+                if let vm = viewModel {
+                    Section {
+                        Button(role: .destructive) {
+                            vm.showLogoutConfirmation = true
+                        } label: {
+                            HStack {
+                                Text("ログアウト")
+                                Spacer()
+                            }
+                        }
+                        .disabled(vm.isLoggingOut)
+                    }
+                }
             }
             .navigationTitle("設定")
             .navigationBarTitleDisplayMode(.inline)
+            .task {
+                if viewModel == nil {
+                    viewModel = SettingViewModel(
+                        authRepository: authRepository,
+                        appState: appState
+                    )
+                }
+            }
             .alert("メンバー追加", isPresented: $showAddMember) {
                 Button("OK") {}
             } message: {
@@ -116,6 +143,31 @@ struct SettingView: View {
                 Button("OK") {}
             } message: {
                 Text("デモ版ではバックアップできません")
+            }
+            .alert(
+                "ログアウト",
+                isPresented: Binding(
+                    get: { viewModel?.showLogoutConfirmation ?? false },
+                    set: { viewModel?.showLogoutConfirmation = $0 }
+                )
+            ) {
+                Button("キャンセル", role: .cancel) {}
+                Button("ログアウト", role: .destructive) {
+                    Task { await viewModel?.performLogout() }
+                }
+            } message: {
+                Text("ログアウトしますか？")
+            }
+            .alert(
+                "エラー",
+                isPresented: Binding(
+                    get: { viewModel?.logoutError != nil },
+                    set: { if !$0 { viewModel?.logoutError = nil } }
+                )
+            ) {
+                Button("OK") { viewModel?.logoutError = nil }
+            } message: {
+                Text(viewModel?.logoutError ?? "")
             }
         }
     }

@@ -1,3 +1,4 @@
+import AppTrackingTransparency
 import Foundation
 import Observation
 
@@ -9,6 +10,20 @@ final class LoginViewModel {
     var isLoading = false
     var errorMessage: String?
     var authResult: AuthResult?
+
+    enum EmailFlowState {
+        case idle
+        case sending
+        case waiting
+        case passwordFallback
+    }
+
+    var emailFlowState: EmailFlowState = .idle
+    var pendingEmail: String = ""
+    var resendCooldownActive = false
+    private var cooldownTask: Task<Void, Never>?
+
+    private static let pendingEmailKey = "com.parentodo.pendingSignInEmail"
 
     init(authRepository: AuthRepositoryProtocol, userRepository: UserRepositoryProtocol) {
         self.authRepository = authRepository
@@ -83,5 +98,148 @@ final class LoginViewModel {
             return existing
         }
         return nil
+    }
+
+    // MARK: - UserDefaults Helpers
+
+    private func savePendingEmail(_ email: String) {
+        UserDefaults.standard.set(email, forKey: Self.pendingEmailKey)
+    }
+
+    private func loadPendingEmail() -> String? {
+        UserDefaults.standard.string(forKey: Self.pendingEmailKey)
+    }
+
+    private func clearPendingEmail() {
+        UserDefaults.standard.removeObject(forKey: Self.pendingEmailKey)
+    }
+
+    // MARK: - Magic Link Flow
+
+    func sendMagicLink(email: String) async {
+        guard !isLoading else { return }
+        guard email.contains("@") else {
+            errorMessage = "正しいメールアドレスを入力してください。"
+            return
+        }
+        isLoading = true
+        errorMessage = nil
+        emailFlowState = .sending
+
+        do {
+            try await authRepository.sendSignInLink(toEmail: email)
+            pendingEmail = email
+            savePendingEmail(email)
+            emailFlowState = .waiting
+            startResendCooldown()
+        } catch {
+            errorMessage = error.localizedDescription
+            emailFlowState = .idle
+        }
+        isLoading = false
+    }
+
+    func handleMagicLink(url: URL) async {
+        guard !isLoading else { return }
+        isLoading = true
+        errorMessage = nil
+
+        guard let email = loadPendingEmail() else {
+            errorMessage = "サインインリンクの有効期限が切れました。もう一度お試しください。"
+            emailFlowState = .idle
+            isLoading = false
+            return
+        }
+
+        do {
+            let result = try await authRepository.signInWithEmailLink(email: email, link: url.absoluteString)
+            try await completeAuth(result)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        isLoading = false
+    }
+
+    func resendMagicLink() async {
+        guard !resendCooldownActive else { return }
+        await sendMagicLink(email: pendingEmail)
+    }
+
+    private func startResendCooldown() {
+        cooldownTask?.cancel()
+        resendCooldownActive = true
+        cooldownTask = Task {
+            try? await Task.sleep(for: .seconds(30))
+            guard !Task.isCancelled else { return }
+            resendCooldownActive = false
+        }
+    }
+
+    // MARK: - Password Fallback
+
+    func showPasswordFallback() {
+        emailFlowState = .passwordFallback
+    }
+
+    func hidePasswordFallback() {
+        emailFlowState = .waiting
+    }
+
+    func passwordFallbackSignIn(email: String, password: String) async {
+        guard !isLoading else { return }
+        isLoading = true
+        errorMessage = nil
+
+        do {
+            // Try sign-in first
+            let result = try await authRepository.signInWithEmail(email: email, password: password)
+            try await completeAuth(result)
+        } catch let error as NSError where error.code == 17011 {
+            // User not found — try creating account
+            do {
+                let result = try await authRepository.createAccountWithEmail(email: email, password: password)
+                try await completeAuth(result)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        isLoading = false
+    }
+
+    private func completeAuth(_ result: AuthResult) async throws {
+        let attStatus = ATTrackingManager.trackingAuthorizationStatus.statusString
+        try await userRepository.createOrUpdateUser(from: result, attStatus: attStatus)
+        clearPendingEmail()
+        emailFlowState = .idle
+        authResult = result
+        CrashLogger.setUserID(result.uid)
+        CrashLogger.setCustomValue(result.providerID, forKey: "auth_provider")
+    }
+
+    func resetToIdle() {
+        emailFlowState = .idle
+        pendingEmail = ""
+        cooldownTask?.cancel()
+        resendCooldownActive = false
+        errorMessage = nil
+    }
+
+    // MARK: - Post-Login Routing
+
+    func onLogin(appState: AppState) async {
+        guard let uid = authResult?.uid else { return }
+        let onboarded = await userRepository.checkOnboarded(uid: uid)
+        if onboarded {
+            let attStatus = ATTrackingManager.trackingAuthorizationStatus
+            if attStatus == .notDetermined {
+                appState.currentFlow = .att
+            } else {
+                appState.currentFlow = .main
+            }
+        } else {
+            appState.currentFlow = .onboarding
+        }
     }
 }

@@ -4,8 +4,8 @@ import AppTrackingTransparency
 struct RootView: View {
     @Environment(AppState.self) private var appState
 
-    private let authRepository = AuthRepository()
-    private let userRepository = UserRepository()
+    let authRepository: AuthRepository
+    let userRepository: UserRepository
     @State private var loginViewModel: LoginViewModel?
     @State private var hasCheckedSession = false
 
@@ -21,7 +21,7 @@ struct RootView: View {
                     LoginView(viewModel: vm, authRepository: authRepository)
                 }
             case .onboarding:
-                OnboardingFlowView()
+                OnboardingFlowView(userRepository: userRepository)
             case .tutorial:
                 TutorialView()
             case .att:
@@ -30,10 +30,19 @@ struct RootView: View {
                     uid: appState.currentUserUID ?? ""
                 )
             case .main:
-                MainTabView()
+                MainTabView(
+                    authRepository: authRepository
+                )
             }
         }
         .animation(.easeInOut(duration: 0.3), value: appState.currentFlow)
+        .onChange(of: appState.currentFlow) { old, new in
+            // Only reset on logout (from .main to .login)
+            if old == .main && new == .login {
+                loginViewModel = nil
+                hasCheckedSession = false
+            }
+        }
         .task {
             guard !hasCheckedSession else { return }
             hasCheckedSession = true
@@ -55,7 +64,17 @@ struct RootView: View {
 
             if let result = await vm.checkExistingSession(currentATTStatus: attStatus) {
                 appState.currentUserUID = result.uid
-                appState.currentFlow = .main
+                let onboarded = await userRepository.checkOnboarded(uid: result.uid)
+                if onboarded {
+                    // Returning user — check ATT status too
+                    if ATTrackingManager.trackingAuthorizationStatus == .notDetermined {
+                        appState.currentFlow = .att
+                    } else {
+                        appState.currentFlow = .main
+                    }
+                } else {
+                    appState.currentFlow = .onboarding
+                }
             }
         }
     }

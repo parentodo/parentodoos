@@ -23,6 +23,15 @@ protocol AuthRepositoryProtocol: Sendable {
     /// Create account with email/password.
     func createAccountWithEmail(email: String, password: String) async throws -> AuthResult
 
+    /// Send magic link sign-in email.
+    func sendSignInLink(toEmail email: String) async throws
+
+    /// Complete sign-in using email link.
+    func signInWithEmailLink(email: String, link: String) async throws -> AuthResult
+
+    /// Check if a URL is a valid email sign-in link.
+    func isSignInWithEmailLink(_ url: String) -> Bool
+
     /// Sign out current user.
     func signOut() throws
 }
@@ -102,9 +111,40 @@ final class AuthRepository: AuthRepositoryProtocol {
         }
     }
 
+    func sendSignInLink(toEmail email: String) async throws {
+        let settings = ActionCodeSettings()
+        settings.handleCodeInApp = true
+        settings.url = URL(string: "https://parentodo-4e4c6.firebaseapp.com/auth/action")
+        settings.setIOSBundleID(Bundle.main.bundleIdentifier ?? "com.2pac.parentodo.dev")
+        do {
+            try await Auth.auth().sendSignInLink(toEmail: email, actionCodeSettings: settings)
+            CrashLogger.log("Auth: Magic link sent")
+        } catch {
+            CrashLogger.recordError(error, context: ["provider": "emailLink", "action": "sendLink"])
+            throw error
+        }
+    }
+
+    func signInWithEmailLink(email: String, link: String) async throws -> AuthResult {
+        do {
+            let authResult = try await Auth.auth().signIn(withEmail: email, link: link)
+            CrashLogger.log("Auth: Magic link sign-in succeeded")
+            return mapUser(authResult.user, providerID: "emailLink")
+        } catch {
+            CrashLogger.recordError(error, context: ["provider": "emailLink"])
+            throw error
+        }
+    }
+
+    func isSignInWithEmailLink(_ url: String) -> Bool {
+        Auth.auth().isSignIn(withEmailLink: url)
+    }
+
     func signOut() throws {
         do {
             try Auth.auth().signOut()
+            // Clear cached provider sessions (best-effort, non-throwing)
+            GIDSignIn.sharedInstance.signOut()
             CrashLogger.setUserID(nil)
             CrashLogger.log("Auth: Sign-out succeeded")
         } catch {
@@ -156,12 +196,16 @@ enum AuthError: LocalizedError {
     case noRootViewController
     case missingGoogleToken
     case missingAppleToken
+    case pendingEmailMissing
+    case invalidEmail
 
     var errorDescription: String? {
         switch self {
         case .noRootViewController: return "Unable to present sign-in"
         case .missingGoogleToken: return "Google sign-in failed"
         case .missingAppleToken: return "Apple sign-in failed"
+        case .pendingEmailMissing: return "サインインリンクの有効期限が切れました。もう一度お試しください。"
+        case .invalidEmail: return "正しいメールアドレスを入力してください。"
         }
     }
 }
