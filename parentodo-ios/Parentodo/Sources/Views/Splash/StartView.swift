@@ -10,49 +10,32 @@ struct StartView: View {
 
     var body: some View {
         ZStack {
-            // Warm beige background matching Figma
+            // Background layer
             Color.parentodoWarmBg.ignoresSafeArea()
 
-            // Main content — vertically centered in space above the button
+            if let heroImage = ImageAsset.startHero.image {
+                // Hero image from asset catalog
+                heroImage
+                    .resizable()
+                    .scaledToFill()
+                    .ignoresSafeArea()
+            }
+
+            // Content overlay — always visible on top of hero image
             VStack(spacing: 0) {
-                // Family illustration on book
-                VStack(spacing: 0) {
-                    // Felt doll family
-                    HStack(alignment: .bottom, spacing: 6) {
-                        FeltDollAvatar(style: .toddlerBoy, size: 64)
-                        FeltDollAvatar(style: .toddlerGirl, size: 64)
-                        FeltDollAvatar(style: .baby, size: 52)
-                    }
-
-                    // Open book base
-                    ZStack {
-                        // Book shadow
-                        Ellipse()
-                            .fill(Color.black.opacity(0.05))
-                            .frame(width: 180, height: 20)
-                            .offset(y: 12)
-
-                        // Book pages
-                        HStack(spacing: 1) {
-                            BookPageShape(isLeft: true)
-                                .fill(Color(red: 0.98, green: 0.95, blue: 0.92))
-                                .frame(width: 85, height: 22)
-                            BookPageShape(isLeft: false)
-                                .fill(Color(red: 0.98, green: 0.95, blue: 0.92))
-                                .frame(width: 85, height: 22)
+                if ImageAsset.startHero.image == nil {
+                    // Fallback: programmatic illustration when no hero asset
+                    VStack(spacing: 0) {
+                        HStack(alignment: .bottom, spacing: 6) {
+                            FeltDollAvatar(style: .toddlerBoy, size: 64)
+                            FeltDollAvatar(style: .toddlerGirl, size: 64)
+                            FeltDollAvatar(style: .baby, size: 52)
                         }
-
-                        // Book cover edges
-                        HStack(spacing: 1) {
-                            BookPageShape(isLeft: true)
-                                .stroke(Color.parentodoPink.opacity(0.5), lineWidth: 1.5)
-                                .frame(width: 85, height: 22)
-                            BookPageShape(isLeft: false)
-                                .stroke(Color.parentodoPink.opacity(0.5), lineWidth: 1.5)
-                                .frame(width: 85, height: 22)
-                        }
+                        BookBaseShape()
+                            .fill(Color(red: 0.98, green: 0.94, blue: 0.9))
+                            .frame(width: 160, height: 24)
+                            .offset(y: -4)
                     }
-                    .offset(y: -6)
                 }
 
                 Spacer().frame(height: 40)
