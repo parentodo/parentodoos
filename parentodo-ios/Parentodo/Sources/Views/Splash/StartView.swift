@@ -10,21 +10,25 @@ struct StartView: View {
 
     var body: some View {
         ZStack {
-            // Background layer
             Color.parentodoWarmBg.ignoresSafeArea()
 
-            if let heroImage = ImageAsset.startHero.image {
-                // Hero image from asset catalog
-                heroImage
-                    .resizable()
-                    .scaledToFill()
-                    .ignoresSafeArea()
-            }
-
-            // Content overlay — always visible on top of hero image
             VStack(spacing: 0) {
-                if ImageAsset.startHero.image == nil {
-                    // Fallback: programmatic illustration when no hero asset
+                Spacer()
+
+                // Title above illustration (Figma layout)
+                Text("父母手帳")
+                    .font(.system(size: 36, weight: .bold))
+                    .foregroundColor(.primary)
+
+                Spacer().frame(height: 16)
+
+                // Illustration (photo asset or programmatic fallback)
+                if let heroImage = ImageAsset.startHero.image {
+                    heroImage
+                        .resizable()
+                        .scaledToFit()
+                        .padding(.horizontal, 32)
+                } else {
                     VStack(spacing: 0) {
                         HStack(alignment: .bottom, spacing: 6) {
                             FeltDollAvatar(style: .toddlerBoy, size: 64)
@@ -38,16 +42,9 @@ struct StartView: View {
                     }
                 }
 
-                Spacer().frame(height: 40)
+                Spacer().frame(height: 16)
 
-                // Title: 父母手帳
-                Text("父母手帳")
-                    .font(.system(size: 36, weight: .bold))
-                    .foregroundColor(.primary)
-
-                Spacer().frame(height: 12)
-
-                // Subtitle
+                // Subtitle below illustration (Figma layout)
                 VStack(spacing: 4) {
                     Text("親のやるべきことが")
                         .font(.system(size: 17, weight: .medium))
@@ -56,6 +53,8 @@ struct StartView: View {
                         .font(.system(size: 17, weight: .medium))
                         .foregroundColor(.secondary)
                 }
+
+                Spacer()
             }
         }
         .safeAreaInset(edge: .bottom) {
