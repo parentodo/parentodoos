@@ -31,21 +31,20 @@ struct ChildCountView: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    // Header (Figma: centered)
-                    VStack(spacing: 8) {
+                VStack(spacing: 24) {
+                    // Header — Figma: H4 20px Bold, centered, #616161 + H7 14px #9E9E9E
+                    VStack(spacing: 4) {
                         Text("子供は何人ですか？")
-                            .font(.system(size: 24, weight: .bold))
+                            .font(.zenMaru(20))
                             .foregroundColor(.parentodoText)
                         Text("お腹の子供も含めて")
-                            .font(.system(size: 15))
+                            .font(.zenMaru(14))
                             .foregroundColor(.parentodoTextSecondary)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 20)
 
-                    // Card options - matching Figma large cards with illustrations
-                    VStack(spacing: 12) {
+                    // Card options — Figma: h=169, rounded=36, gap=8
+                    VStack(spacing: 8) {
                         ForEach(options) { option in
                             Button {
                                 state.selectedChildCount = option.count
@@ -95,25 +94,24 @@ struct ChildCountCard: View {
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            // Card with illustration (photo or fallback)
+            // Figma: h=169, rounded=36, image fills card
             IllustrationImageView(
                 assetName: imageAssetName,
                 fallbackVariant: illustration,
-                height: 150
+                height: 169
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 16)
-                    .stroke(isSelected ? Color.parentodoPinkDark : Color.clear, lineWidth: 3)
+                RoundedRectangle(cornerRadius: 36)
+                    .stroke(isSelected ? Color.parentodoPink : Color.white, lineWidth: 3)
             )
 
-            // Label
+            // Figma: H4 20px Bold, #7D6E6A (warm-dark-grey), padding 24
             Text(label)
-                .font(.system(size: 18, weight: .medium))
-                .foregroundColor(.primary.opacity(0.7))
-                .padding(.horizontal, 16)
-                .padding(.bottom, 14)
+                .font(.zenMaru(20))
+                .foregroundColor(.parentodoTextWarm)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 24)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .shadow(color: .black.opacity(0.06), radius: 8, y: 4)
+        .clipShape(RoundedRectangle(cornerRadius: 36))
     }
 }
