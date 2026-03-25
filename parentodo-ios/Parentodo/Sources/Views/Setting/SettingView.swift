@@ -8,23 +8,18 @@ struct SettingView: View {
     var body: some View {
         NavigationStack {
             List {
-                // Family members section - with pink "+" in header
+                // Family members (Figma: children first, "編集" buttons, "+" in header, no role subtitle)
                 Section {
                     ForEach(HardcodedData.familyMembers) { member in
                         HStack(spacing: 12) {
                             AvatarImageView(style: member.avatarStyle, size: 40)
 
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(member.name)
-                                    .font(.system(size: 16, weight: .medium))
-                                Text(member.role.rawValue)
-                                    .font(.system(size: 13))
-                                    .foregroundColor(.secondary)
-                            }
+                            Text(member.name)
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(.parentodoText)
 
                             Spacer()
 
-                            // Figma: "編集" button instead of chevron
                             Button("編集") {}
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundColor(.parentodoPinkDark)
@@ -35,7 +30,6 @@ struct SettingView: View {
                     HStack {
                         Text("家族")
                         Spacer()
-                        // Figma: pink circle "+" button at top-right
                         Button {
                             showAddMember = true
                         } label: {
@@ -46,8 +40,27 @@ struct SettingView: View {
                     }
                 }
 
-                // Time category toggles - INLINE (Figma: pink Toggle switches)
-                Section("時間カテゴリの表示") {
+                // Todo sets (Figma: between family and toggles)
+                Section("利用中のやることセット") {
+                    ForEach(HardcodedData.todoSets) { todoSet in
+                        HStack(spacing: 12) {
+                            TodoSetImageView(todoSet: todoSet, size: 32)
+
+                            Text(todoSet.title)
+                                .font(.system(size: 16))
+                                .foregroundColor(.parentodoText)
+
+                            Spacer()
+
+                            Text("詳細")
+                                .font(.system(size: 14))
+                                .foregroundColor(.parentodoPinkDark)
+                        }
+                    }
+                }
+
+                // Period display toggles (Figma: 9 categories inline)
+                Section("期間表示") {
                     ForEach(TimeCategory.allCases) { category in
                         Toggle(category.displayName, isOn: Binding(
                             get: { enabledCategories.contains(category) },
@@ -63,32 +76,6 @@ struct SettingView: View {
                     }
                 }
 
-                // Sort settings (keep as NavigationLink)
-                Section {
-                    NavigationLink("ソート順") {
-                        SortSettingsView()
-                    }
-                }
-
-                // Todo sets - renamed section with "詳細" links
-                Section("利用中のやることセット") {
-                    ForEach(HardcodedData.todoSets) { todoSet in
-                        HStack(spacing: 12) {
-                            TodoSetImageView(todoSet: todoSet, size: 32)
-
-                            Text(todoSet.title)
-                                .font(.system(size: 16))
-
-                            Spacer()
-
-                            // Figma: "詳細" link instead of item count
-                            Text("詳細")
-                                .font(.system(size: 14))
-                                .foregroundColor(.parentodoPinkDark)
-                        }
-                    }
-                }
-
                 // Premium plan banner
                 Section {
                     HStack(spacing: 12) {
@@ -96,19 +83,11 @@ struct SettingView: View {
                             .font(.system(size: 20))
                             .foregroundColor(.yellow)
 
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("有料プラン（広告非表示）")
-                                .font(.system(size: 16, weight: .medium))
-                            Text("すべての機能をフルに活用")
-                                .font(.system(size: 13))
-                                .foregroundColor(.secondary)
-                        }
+                        Text("有料プラン（広告非表示）")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.parentodoText)
 
                         Spacer()
-
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 14))
-                            .foregroundColor(.gray)
                     }
                     .padding(.vertical, 4)
                 }
@@ -119,19 +98,15 @@ struct SettingView: View {
                         showBackupAlert = true
                     } label: {
                         HStack {
-                            Image(systemName: "arrow.clockwise.icloud")
-                                .foregroundColor(.parentodoPinkDark)
                             Text("バックアップ")
-                                .foregroundColor(.primary)
+                                .foregroundColor(.parentodoText)
                             Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 14))
-                                .foregroundColor(.gray)
                         }
                     }
                 }
             }
             .navigationTitle("設定")
+            .navigationBarTitleDisplayMode(.inline)
             .alert("メンバー追加", isPresented: $showAddMember) {
                 Button("OK") {}
             } message: {

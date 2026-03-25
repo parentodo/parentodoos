@@ -132,10 +132,12 @@ enum HardcodedData {
     static let adultFamilyMembers: [FamilyMember] = familyMembers.filter { $0.role != .child }
 
     static let familyMembers: [FamilyMember] = [
-        FamilyMember(name: "ママ", role: .mama, avatarStyle: .mama),
-        FamilyMember(name: "パパ", role: .papa, avatarStyle: .papa),
+        // Figma order: children first, then parents
         FamilyMember(name: "ゆう", role: .child, avatarStyle: .toddlerBoy),
-        FamilyMember(name: "あき", role: .child, avatarStyle: .baby)
+        FamilyMember(name: "あき", role: .child, avatarStyle: .baby),
+        FamilyMember(name: "こうたろう", role: .child, avatarStyle: .toddlerGirl),
+        FamilyMember(name: "ママ", role: .mama, avatarStyle: .mama),
+        FamilyMember(name: "パパ", role: .papa, avatarStyle: .papa)
     ]
 
     // MARK: - Todo Sets
@@ -195,6 +197,101 @@ enum HardcodedData {
             ],
             icon: "syringe",
             imageAssetName: "todoset_vaccination"
+        ),
+        TodoSet(
+            title: "出産後の行政手続き",
+            subtitle: "届出・申請の期限管理",
+            description: "出生届、健康保険、児童手当など、出産後に必要な行政手続きをまとめました。",
+            items: [
+                TodoSetItem(title: "出生届", period: "出産後14日以内"),
+                TodoSetItem(title: "健康保険加入", period: "出産後すぐ"),
+                TodoSetItem(title: "児童手当申請", period: "出産後15日以内")
+            ],
+            icon: "doc.text.fill",
+            imageAssetName: nil
+        ),
+        TodoSet(
+            title: "出産後のダイエット",
+            subtitle: "産後の体調回復プラン",
+            description: "産後の体調回復と健康的なダイエットのスケジュールです。",
+            items: [
+                TodoSetItem(title: "産後体操開始", period: "産後1ヶ月"),
+                TodoSetItem(title: "骨盤ベルト使用", period: "産後すぐ")
+            ],
+            icon: "figure.walk",
+            imageAssetName: nil
+        ),
+        TodoSet(
+            title: "子供の記念日",
+            subtitle: "大切な記念日リスト",
+            description: "お食い初め、初節句、誕生日など、子供の成長に合わせた記念日をまとめました。",
+            items: [
+                TodoSetItem(title: "お食い初め", period: "生後100日"),
+                TodoSetItem(title: "初節句", period: "生後初の節句"),
+                TodoSetItem(title: "1歳誕生日", period: "1歳")
+            ],
+            icon: "gift.fill",
+            imageAssetName: nil
+        ),
+        TodoSet(
+            title: "離乳食",
+            subtitle: "月齢別の離乳食ガイド",
+            description: "生後5ヶ月からの離乳食スケジュール。初期・中期・後期の進め方をガイドします。",
+            items: [
+                TodoSetItem(title: "離乳食開始（10倍粥）", period: "生後5ヶ月"),
+                TodoSetItem(title: "野菜ペースト開始", period: "生後6ヶ月"),
+                TodoSetItem(title: "タンパク質開始", period: "生後7ヶ月")
+            ],
+            icon: "fork.knife",
+            imageAssetName: nil
+        ),
+        TodoSet(
+            title: "育児用品",
+            subtitle: "必要なベビー用品リスト",
+            description: "新生児期から必要になる育児用品のチェックリストです。",
+            items: [
+                TodoSetItem(title: "ベビーカー", period: "出産前"),
+                TodoSetItem(title: "抱っこ紐", period: "生後1ヶ月"),
+                TodoSetItem(title: "ベビーバス", period: "出産前")
+            ],
+            icon: "cart.fill",
+            imageAssetName: nil
+        ),
+        TodoSet(
+            title: "通園準備",
+            subtitle: "保育園・幼稚園の準備",
+            description: "入園に必要な持ち物や手続きのチェックリストです。",
+            items: [
+                TodoSetItem(title: "入園申し込み", period: "入園前年の秋"),
+                TodoSetItem(title: "制服購入", period: "入園2ヶ月前"),
+                TodoSetItem(title: "名前つけ", period: "入園1ヶ月前")
+            ],
+            icon: "building.2.fill",
+            imageAssetName: nil
+        ),
+        TodoSet(
+            title: "小学校の入学準備",
+            subtitle: "入学前の準備リスト",
+            description: "ランドセル購入から学用品の準備まで、小学校入学に必要なことをまとめました。",
+            items: [
+                TodoSetItem(title: "ランドセル購入", period: "年長の夏"),
+                TodoSetItem(title: "学用品購入", period: "入学2ヶ月前"),
+                TodoSetItem(title: "通学路確認", period: "入学1ヶ月前")
+            ],
+            icon: "backpack.fill",
+            imageAssetName: nil
+        ),
+        TodoSet(
+            title: "七五三の準備",
+            subtitle: "七五三のお祝い準備",
+            description: "着物の手配から写真撮影の予約まで、七五三の準備をまとめました。",
+            items: [
+                TodoSetItem(title: "着物レンタル予約", period: "3ヶ月前"),
+                TodoSetItem(title: "写真スタジオ予約", period: "2ヶ月前"),
+                TodoSetItem(title: "神社予約", period: "1ヶ月前")
+            ],
+            icon: "sparkles",
+            imageAssetName: nil
         )
     ]
 
@@ -241,6 +338,10 @@ enum HardcodedData {
     static var completionPercentage: Int { completedTodos * 100 / totalTodos }
 
     static let memberStats: [MemberStat] = [
+        // Figma order: children first, then parents
+        MemberStat(name: "ゆう", completed: 34, total: 159),
+        MemberStat(name: "あき", completed: 34, total: 159),
+        MemberStat(name: "こうたろう", completed: 34, total: 159),
         MemberStat(name: "ママ", completed: 20, total: 85),
         MemberStat(name: "パパ", completed: 14, total: 74)
     ]
@@ -254,6 +355,7 @@ enum HardcodedData {
         case "パパ": return .papa
         case "ゆう": return .toddlerBoy
         case "あき": return .baby
+        case "こうたろう": return .toddlerGirl
         default: return .baby
         }
     }

@@ -32,15 +32,16 @@ struct ChildCountView: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    // Header
-                    VStack(alignment: .leading, spacing: 8) {
+                    // Header (Figma: centered)
+                    VStack(spacing: 8) {
                         Text("子供は何人ですか？")
                             .font(.system(size: 24, weight: .bold))
+                            .foregroundColor(.parentodoText)
                         Text("お腹の子供も含めて")
-                            .font(.system(size: 16))
-                            .foregroundColor(.secondary)
+                            .font(.system(size: 15))
+                            .foregroundColor(.parentodoTextSecondary)
                     }
-                    .padding(.horizontal, 24)
+                    .frame(maxWidth: .infinity)
                     .padding(.top, 20)
 
                     // Card options - matching Figma large cards with illustrations

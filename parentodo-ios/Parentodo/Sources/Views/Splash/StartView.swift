@@ -16,8 +16,8 @@ struct StartView: View {
             // Figma: title at ~30% from top, illustration centered, subtitle tight below
             VStack(spacing: 0) {
                 Text("父母手帳")
-                    .font(.system(size: 36, weight: .bold))
-                    .foregroundColor(.primary)
+                    .font(.system(size: 32, weight: .bold))
+                    .foregroundColor(.parentodoText)
 
                 Spacer().frame(height: 20)
 
@@ -44,11 +44,11 @@ struct StartView: View {
 
                 VStack(spacing: 4) {
                     Text("親のやるべきことが")
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundColor(.secondary)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundColor(.parentodoTextSecondary)
                     Text("すぐわかる育児手帳")
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundColor(.secondary)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundColor(.parentodoTextSecondary)
                 }
             }
             .frame(maxHeight: .infinity)  // fill available space
