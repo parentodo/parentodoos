@@ -27,6 +27,8 @@ final class LoginViewModel {
             let result = try await authRepository.signInWithGoogle(presenting: window)
             try await userRepository.createOrUpdateUser(from: result, attStatus: "notDetermined")
             authResult = result
+            CrashLogger.setUserID(result.uid)
+            CrashLogger.setCustomValue(result.providerID, forKey: "auth_provider")
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -41,6 +43,8 @@ final class LoginViewModel {
             let result = try await authRepository.signInWithApple(idToken: idToken, nonce: nonce)
             try await userRepository.createOrUpdateUser(from: result, attStatus: "notDetermined")
             authResult = result
+            CrashLogger.setUserID(result.uid)
+            CrashLogger.setCustomValue(result.providerID, forKey: "auth_provider")
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -60,6 +64,8 @@ final class LoginViewModel {
             }
             try await userRepository.createOrUpdateUser(from: result, attStatus: "notDetermined")
             authResult = result
+            CrashLogger.setUserID(result.uid)
+            CrashLogger.setCustomValue(result.providerID, forKey: "auth_provider")
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -72,6 +78,8 @@ final class LoginViewModel {
         if let existing = authRepository.currentAuthResult() {
             try? await userRepository.createOrUpdateUser(from: existing, attStatus: currentATTStatus)
             authResult = existing
+            CrashLogger.setUserID(existing.uid)
+            CrashLogger.setCustomValue(existing.providerID, forKey: "auth_provider")
             return existing
         }
         return nil

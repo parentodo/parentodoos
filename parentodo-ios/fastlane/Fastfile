@@ -49,6 +49,11 @@ platform :ios do
       output_name: "Parentodo-dev.ipa"
     )
 
+    # Upload dSYM files to Firebase Crashlytics
+    upload_symbols_to_crashlytics(
+      gsp_path: "./GoogleService-Info-dev.plist"
+    )
+
     # Upload to TestFlight
     upload_to_testflight(
       app_identifier: "com.2pac.parentodo.dev",
@@ -97,6 +102,11 @@ platform :ios do
       xcargs: "DEVELOPMENT_TEAM=#{ENV['DEVELOPMENT_TEAM']}",
       output_directory: "./build/release",
       output_name: "Parentodo.ipa"
+    )
+
+    # Upload dSYM files to Firebase Crashlytics
+    upload_symbols_to_crashlytics(
+      gsp_path: "./GoogleService-Info-prod.plist"
     )
 
     # Upload to TestFlight
