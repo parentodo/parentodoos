@@ -84,4 +84,6 @@ parentodo-ios/Parentodo/Resources/GoogleService-Info.plist
 docs/figma-screenshot/
 docs/app-screenshots/
 scratch/
+.DS_Store
+.omc/
 
