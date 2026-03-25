@@ -116,6 +116,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.2pac.parentodo.dev
         TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_OBJC_BRIDGING_HEADER: Parentodo/Parentodo-Bridging-Header.h
         GENERATE_INFOPLIST_FILE: true
         INFOPLIST_FILE: Parentodo/Resources/Info.plist
         INFOPLIST_KEY_UILaunchScreen_Generation: true
@@ -147,3 +148,17 @@ targets:
           CODE_SIGNING_ALLOWED: "YES"
           CODE_SIGN_STYLE: Manual
           PROVISIONING_PROFILE_SPECIFIER: "match AppStore com.2pac.parentodo.prod"
+
+  ParentodoTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - ParentodoTests
+    dependencies:
+      - target: Parentodo
+    settings:
+      base:
+        SWIFT_VERSION: "6.0"
+        GENERATE_INFOPLIST_FILE: true
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Parentodo.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Parentodo"
+        BUNDLE_LOADER: "$(TEST_HOST)"

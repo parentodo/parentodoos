@@ -85,5 +85,6 @@ docs/figma-screenshot/
 docs/app-screenshots/
 scratch/
 .DS_Store
+.crashlytics/
 .omc/
 

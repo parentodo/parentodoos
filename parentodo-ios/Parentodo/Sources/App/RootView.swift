@@ -63,8 +63,10 @@ struct RootView: View {
             }
 
             if let result = await vm.checkExistingSession(currentATTStatus: attStatus) {
+                guard !Task.isCancelled else { return }
                 appState.currentUserUID = result.uid
                 let onboarded = await userRepository.checkOnboarded(uid: result.uid)
+                guard !Task.isCancelled else { return }
                 if onboarded {
                     // Returning user — check ATT status too
                     if ATTrackingManager.trackingAuthorizationStatus == .notDetermined {
