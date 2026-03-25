@@ -10,7 +10,7 @@ struct ParentodoApp: App {
     private let userRepository: UserRepository
 
     init() {
-        let isTesting = NSClassFromString("XCTestCase") != nil
+        let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
         FirebaseApp.configure()
 
