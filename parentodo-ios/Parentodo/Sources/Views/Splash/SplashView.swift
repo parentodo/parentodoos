@@ -40,7 +40,9 @@ struct SplashView: View {
             withAnimation(.easeIn(duration: 0.8)) {
                 opacity = 1.0
             }
-            try? await Task.sleep(for: .seconds(2))
+            do {
+                try await Task.sleep(for: .seconds(2))
+            } catch { return }
             appState.currentFlow = .start
         }
     }
