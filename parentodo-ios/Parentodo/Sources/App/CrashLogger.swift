@@ -1,0 +1,64 @@
+import Foundation
+import FirebaseCrashlytics
+
+// MARK: - Centralized Crash & Error Logging
+
+/// Thin wrapper around Firebase Crashlytics.
+/// Lives in App/ layer (DI root) — the only layer allowed to import Firebase directly.
+/// All other layers call these static methods without importing Crashlytics.
+enum CrashLogger {
+
+    // MARK: - Non-Fatal Error Recording
+
+    /// Record a non-fatal error with optional context.
+    /// Use in catch blocks across Repositories and ViewModels.
+    static func recordError(
+        _ error: Error,
+        context: [String: String]? = nil,
+        file: String = #file,
+        function: String = #function
+    ) {
+        var userInfo: [String: String] = context ?? [:]
+        userInfo["source_file"] = (file as NSString).lastPathComponent
+        userInfo["source_function"] = function
+        let nsError = error as NSError
+        let enriched = NSError(
+            domain: nsError.domain,
+            code: nsError.code,
+            userInfo: nsError.userInfo.merging(userInfo) { _, new in new }
+        )
+        Crashlytics.crashlytics().record(error: enriched)
+    }
+
+    // MARK: - Breadcrumb Logging
+
+    /// Log a breadcrumb message for crash context.
+    /// These appear in the Crashlytics dashboard "Logs" tab.
+    static func log(_ message: String) {
+        Crashlytics.crashlytics().log(message)
+    }
+
+    // MARK: - Custom Keys
+
+    /// Set a custom key-value pair on all future crash reports.
+    static func setCustomValue(_ value: Any, forKey key: String) {
+        Crashlytics.crashlytics().setCustomValue(value, forKey: key)
+    }
+
+    // MARK: - User Identification
+
+    /// Set the user ID for crash attribution.
+    /// Call on successful authentication; pass nil on sign-out.
+    static func setUserID(_ uid: String?) {
+        Crashlytics.crashlytics().setUserID(uid ?? "")
+    }
+
+    // MARK: - Debug Utilities
+
+    /// Force a test crash. Only available in DEBUG builds.
+    static func triggerTestCrash() {
+        #if DEBUG
+        fatalError("CrashLogger: Test crash triggered for Crashlytics verification")
+        #endif
+    }
+}

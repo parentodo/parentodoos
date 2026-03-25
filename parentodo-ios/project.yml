@@ -33,6 +33,8 @@ targets:
         product: FirebaseAuth
       - package: Firebase
         product: FirebaseFirestore
+      - package: Firebase
+        product: FirebaseCrashlytics
       - package: GoogleSignIn
         product: GoogleSignIn
       - package: GoogleSignIn
@@ -125,6 +127,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Parentodo/Parentodo.entitlements
       configs:
         Debug:
+          DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
           PRODUCT_BUNDLE_IDENTIFIER: com.2pac.parentodo.dev
           REVERSED_CLIENT_ID: "com.googleusercontent.apps.756974051800-sp2j5j2526sm7m5b5ugc1fv45obctr7g"
           INFOPLIST_KEY_CFBundleDisplayName: "Parentodo Dev"

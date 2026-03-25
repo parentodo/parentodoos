@@ -28,35 +28,47 @@ final class UserRepository: UserRepositoryProtocol {
     func createOrUpdateUser(from authResult: AuthResult, attStatus: String) async throws {
         let uid = authResult.uid
         let docRef = db.collection(collectionName).document(uid)
-        let snapshot = try await docRef.getDocument()
+        do {
+            let snapshot = try await docRef.getDocument()
 
-        if snapshot.exists {
-            // UPDATE: only mutable fields — preserve signUpDate (AC5)
-            try await docRef.updateData([
-                "lastLoginDate": FieldValue.serverTimestamp(),
-                "attConsentStatus": attStatus,
-                "locale": Locale.current.identifier
-            ])
-        } else {
-            // CREATE: all 9 fields (AC4)
-            try await docRef.setData([
-                "uid": uid,
-                "email": authResult.email ?? "",
-                "displayName": authResult.displayName ?? "",
-                "photoURL": authResult.photoURL?.absoluteString ?? "",
-                "authProvider": authResult.providerID,
-                "signUpDate": FieldValue.serverTimestamp(),
-                "lastLoginDate": FieldValue.serverTimestamp(),
-                "attConsentStatus": attStatus,
-                "locale": Locale.current.identifier
-            ])
+            if snapshot.exists {
+                // UPDATE: only mutable fields — preserve signUpDate (AC5)
+                try await docRef.updateData([
+                    "lastLoginDate": FieldValue.serverTimestamp(),
+                    "attConsentStatus": attStatus,
+                    "locale": Locale.current.identifier
+                ])
+            } else {
+                // CREATE: all 9 fields (AC4)
+                try await docRef.setData([
+                    "uid": uid,
+                    "email": authResult.email ?? "",
+                    "displayName": authResult.displayName ?? "",
+                    "photoURL": authResult.photoURL?.absoluteString ?? "",
+                    "authProvider": authResult.providerID,
+                    "signUpDate": FieldValue.serverTimestamp(),
+                    "lastLoginDate": FieldValue.serverTimestamp(),
+                    "attConsentStatus": attStatus,
+                    "locale": Locale.current.identifier
+                ])
+            }
+            CrashLogger.log("User: createOrUpdateUser succeeded for \(uid.prefix(8))...")
+        } catch {
+            CrashLogger.recordError(error, context: ["action": "createOrUpdateUser", "uid": String(uid.prefix(8))])
+            throw error
         }
     }
 
     func updateATTStatus(uid: String, status: String) async throws {
-        try await db.collection(collectionName).document(uid).updateData([
-            "attConsentStatus": status
-        ])
+        do {
+            try await db.collection(collectionName).document(uid).updateData([
+                "attConsentStatus": status
+            ])
+            CrashLogger.log("User: ATT status updated to \(status)")
+        } catch {
+            CrashLogger.recordError(error, context: ["action": "updateATTStatus", "uid": String(uid.prefix(8))])
+            throw error
+        }
     }
 
     func checkOnboarded(uid: String) async -> Bool {

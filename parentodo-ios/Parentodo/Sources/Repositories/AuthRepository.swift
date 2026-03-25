@@ -49,43 +49,66 @@ final class AuthRepository: AuthRepositoryProtocol {
     }
 
     func signInWithGoogle(presenting window: Any) async throws -> AuthResult {
-        // Window is passed as Any to avoid UIKit import; cast to UIViewController at call site
         guard let rootVC = window as? UIViewController else {
             throw AuthError.noRootViewController
         }
-        let result = try await GIDSignIn.sharedInstance.signIn(withPresenting: rootVC)
-        guard let idToken = result.user.idToken?.tokenString else {
-            throw AuthError.missingGoogleToken
+        do {
+            let result = try await GIDSignIn.sharedInstance.signIn(withPresenting: rootVC)
+            guard let idToken = result.user.idToken?.tokenString else {
+                throw AuthError.missingGoogleToken
+            }
+            let credential = GoogleAuthProvider.credential(
+                withIDToken: idToken,
+                accessToken: result.user.accessToken.tokenString
+            )
+            let authResult = try await Auth.auth().signIn(with: credential)
+            CrashLogger.log("Auth: Google sign-in succeeded")
+            return mapUser(authResult.user, providerID: "google.com")
+        } catch {
+            CrashLogger.recordError(error, context: ["provider": "google"])
+            throw error
         }
-        let credential = GoogleAuthProvider.credential(
-            withIDToken: idToken,
-            accessToken: result.user.accessToken.tokenString
-        )
-        let authResult = try await Auth.auth().signIn(with: credential)
-        return mapUser(authResult.user, providerID: "google.com")
     }
 
     func signInWithApple(idToken: Data, nonce: String) async throws -> AuthResult {
         guard let idTokenString = String(data: idToken, encoding: .utf8) else {
             throw AuthError.missingAppleToken
         }
-        let credential = OAuthProvider.appleCredential(
-            withIDToken: idTokenString,
-            rawNonce: nonce,
-            fullName: nil
-        )
-        let authResult = try await Auth.auth().signIn(with: credential)
-        return mapUser(authResult.user, providerID: "apple.com")
+        do {
+            let credential = OAuthProvider.appleCredential(
+                withIDToken: idTokenString,
+                rawNonce: nonce,
+                fullName: nil
+            )
+            let authResult = try await Auth.auth().signIn(with: credential)
+            CrashLogger.log("Auth: Apple sign-in succeeded")
+            return mapUser(authResult.user, providerID: "apple.com")
+        } catch {
+            CrashLogger.recordError(error, context: ["provider": "apple"])
+            throw error
+        }
     }
 
     func signInWithEmail(email: String, password: String) async throws -> AuthResult {
-        let authResult = try await Auth.auth().signIn(withEmail: email, password: password)
-        return mapUser(authResult.user, providerID: "password")
+        do {
+            let authResult = try await Auth.auth().signIn(withEmail: email, password: password)
+            CrashLogger.log("Auth: Email sign-in succeeded")
+            return mapUser(authResult.user, providerID: "password")
+        } catch {
+            CrashLogger.recordError(error, context: ["provider": "email"])
+            throw error
+        }
     }
 
     func createAccountWithEmail(email: String, password: String) async throws -> AuthResult {
-        let authResult = try await Auth.auth().createUser(withEmail: email, password: password)
-        return mapUser(authResult.user, providerID: "password")
+        do {
+            let authResult = try await Auth.auth().createUser(withEmail: email, password: password)
+            CrashLogger.log("Auth: Email account created")
+            return mapUser(authResult.user, providerID: "password")
+        } catch {
+            CrashLogger.recordError(error, context: ["provider": "email", "action": "create"])
+            throw error
+        }
     }
 
     func sendSignInLink(toEmail email: String) async throws {
@@ -93,12 +116,24 @@ final class AuthRepository: AuthRepositoryProtocol {
         settings.handleCodeInApp = true
         settings.url = URL(string: "https://parentodo-4e4c6.firebaseapp.com/auth/action")
         settings.setIOSBundleID(Bundle.main.bundleIdentifier ?? "com.2pac.parentodo.dev")
-        try await Auth.auth().sendSignInLink(toEmail: email, actionCodeSettings: settings)
+        do {
+            try await Auth.auth().sendSignInLink(toEmail: email, actionCodeSettings: settings)
+            CrashLogger.log("Auth: Magic link sent")
+        } catch {
+            CrashLogger.recordError(error, context: ["provider": "emailLink", "action": "sendLink"])
+            throw error
+        }
     }
 
     func signInWithEmailLink(email: String, link: String) async throws -> AuthResult {
-        let authResult = try await Auth.auth().signIn(withEmail: email, link: link)
-        return mapUser(authResult.user, providerID: "emailLink")
+        do {
+            let authResult = try await Auth.auth().signIn(withEmail: email, link: link)
+            CrashLogger.log("Auth: Magic link sign-in succeeded")
+            return mapUser(authResult.user, providerID: "emailLink")
+        } catch {
+            CrashLogger.recordError(error, context: ["provider": "emailLink"])
+            throw error
+        }
     }
 
     func isSignInWithEmailLink(_ url: String) -> Bool {
@@ -106,10 +141,16 @@ final class AuthRepository: AuthRepositoryProtocol {
     }
 
     func signOut() throws {
-        try Auth.auth().signOut()
-        // Clear cached provider sessions (best-effort, non-throwing)
-        GIDSignIn.sharedInstance.signOut()
-        // Future: Apple token revocation, LINE signOut, OIDC provider signOut
+        do {
+            try Auth.auth().signOut()
+            // Clear cached provider sessions (best-effort, non-throwing)
+            GIDSignIn.sharedInstance.signOut()
+            CrashLogger.setUserID(nil)
+            CrashLogger.log("Auth: Sign-out succeeded")
+        } catch {
+            CrashLogger.recordError(error, context: ["action": "signOut"])
+            throw error
+        }
     }
 
     // MARK: - Nonce (Apple Sign-In)
