@@ -1,10 +1,12 @@
 import SwiftUI
 
-private struct ChildCountOption {
+private struct ChildCountOption: Identifiable {
+    let id: String
     let count: Int
     let isTwins: Bool
     let label: String
     let illustration: FeltDollIllustration.Variant
+    let imageAssetName: String
 }
 
 struct ChildCountView: View {
@@ -12,35 +14,45 @@ struct ChildCountView: View {
     var onBack: () -> Void
 
     private let options: [ChildCountOption] = [
-        ChildCountOption(count: 1, isTwins: false, label: "1人", illustration: .singleBaby),
-        ChildCountOption(count: 2, isTwins: true, label: "双子", illustration: .twins),
-        ChildCountOption(count: 2, isTwins: false, label: "2人", illustration: .twoKids)
+        ChildCountOption(
+            id: "single", count: 1, isTwins: false, label: "1人",
+            illustration: .singleBaby, imageAssetName: "child_single"
+        ),
+        ChildCountOption(
+            id: "twins", count: 2, isTwins: true, label: "双子",
+            illustration: .twins, imageAssetName: "child_twins"
+        ),
+        ChildCountOption(
+            id: "two_kids", count: 2, isTwins: false, label: "2人",
+            illustration: .twoKids, imageAssetName: "child_two_kids"
+        )
     ]
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    // Header
-                    VStack(alignment: .leading, spacing: 8) {
+                VStack(spacing: 24) {
+                    // Header — Figma: H4 20px Bold, centered, #616161 + H7 14px #9E9E9E
+                    VStack(spacing: 4) {
                         Text("子供は何人ですか？")
-                            .font(.system(size: 24, weight: .bold))
+                            .font(.zenMaru(20))
+                            .foregroundColor(.parentodoText)
                         Text("お腹の子供も含めて")
-                            .font(.system(size: 16))
-                            .foregroundColor(.secondary)
+                            .font(.zenMaru(14))
+                            .foregroundColor(.parentodoTextSecondary)
                     }
-                    .padding(.horizontal, 24)
-                    .padding(.top, 20)
+                    .frame(maxWidth: .infinity)
 
-                    // Card options - matching Figma large cards with illustrations
-                    VStack(spacing: 12) {
-                        ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                    // Card options — Figma: h=169, rounded=36, gap=8
+                    VStack(spacing: 8) {
+                        ForEach(options) { option in
                             Button {
                                 state.selectedChildCount = option.count
                                 state.isTwins = option.isTwins
                             } label: {
                                 ChildCountCard(
                                     illustration: option.illustration,
+                                    imageAssetName: option.imageAssetName,
                                     label: option.label,
                                     isSelected: isOptionSelected(option)
                                 )
@@ -76,26 +88,30 @@ struct ChildCountView: View {
 
 struct ChildCountCard: View {
     let illustration: FeltDollIllustration.Variant
+    let imageAssetName: String
     let label: String
     let isSelected: Bool
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            // Card with illustration
-            FeltDollIllustration(variant: illustration, height: 150)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16)
-                        .stroke(isSelected ? Color.parentodoPinkDark : Color.clear, lineWidth: 3)
-                )
+            // Figma: h=169, rounded=36, image fills card
+            IllustrationImageView(
+                assetName: imageAssetName,
+                fallbackVariant: illustration,
+                height: 169
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 36)
+                    .stroke(isSelected ? Color.parentodoPink : Color.white, lineWidth: 3)
+            )
 
-            // Label
+            // Figma: H4 20px Bold, #7D6E6A (warm-dark-grey), padding 24
             Text(label)
-                .font(.system(size: 18, weight: .medium))
-                .foregroundColor(.primary.opacity(0.7))
-                .padding(.horizontal, 16)
-                .padding(.bottom, 14)
+                .font(.zenMaru(20))
+                .foregroundColor(.parentodoTextWarm)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 24)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .shadow(color: .black.opacity(0.06), radius: 8, y: 4)
+        .clipShape(RoundedRectangle(cornerRadius: 36))
     }
 }

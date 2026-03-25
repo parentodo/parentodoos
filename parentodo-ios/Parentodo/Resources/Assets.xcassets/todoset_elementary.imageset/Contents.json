@@ -1,0 +1,8 @@
+{
+  "images": [
+    { "idiom": "universal", "scale": "1x", "filename": "todoset_elementary.png" },
+    { "idiom": "universal", "scale": "2x", "filename": "todoset_elementary@2x.png" },
+    { "idiom": "universal", "scale": "3x", "filename": "todoset_elementary@3x.png" }
+  ],
+  "info": { "version": 1, "author": "xcode" }
+}

@@ -1,4 +1,4 @@
-app_identifier("com.parentodo.app")
+app_identifier("com.2pac.parentodo.prod")
 
 # Set via environment variable — never hardcode credentials here
 apple_id(ENV["APPLE_ID"])

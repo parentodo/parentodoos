@@ -36,13 +36,14 @@ struct SplashView: View {
             }
             .opacity(opacity)
         }
-        .onAppear {
+        .task {
             withAnimation(.easeIn(duration: 0.8)) {
                 opacity = 1.0
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-                appState.currentFlow = .start
-            }
+            do {
+                try await Task.sleep(for: .seconds(2))
+            } catch { return }
+            appState.currentFlow = .start
         }
     }
 }

@@ -9,19 +9,19 @@ struct TodoSetSelectionView: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    // Header
+                    // Header - Figma: "やることセット" / "たくさんのやることを一気に保存"
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("必要なものを選んでね")
+                        Text("やることセット")
                             .font(.system(size: 24, weight: .bold))
-                        Text("後から追加・削除できます")
+                        Text("たくさんのやることを一気に保存")
                             .font(.system(size: 16))
                             .foregroundColor(.secondary)
                     }
                     .padding(.horizontal, 24)
                     .padding(.top, 20)
 
-                    // Todo set list
-                    VStack(spacing: 12) {
+                    // Large image cards - Figma style
+                    VStack(spacing: 16) {
                         ForEach(HardcodedData.todoSets) { todoSet in
                             Button {
                                 if state.selectedTodoSets.contains(todoSet.title) {
@@ -30,52 +30,109 @@ struct TodoSetSelectionView: View {
                                     state.selectedTodoSets.insert(todoSet.title)
                                 }
                             } label: {
-                                HStack(spacing: 16) {
-                                    Image(systemName: todoSet.icon)
-                                        .font(.system(size: 24))
-                                        .foregroundColor(.parentodoPinkDark)
-                                        .frame(width: 48, height: 48)
-                                        .background(Color.parentodoPink.opacity(0.3))
-                                        .cornerRadius(12)
-
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(todoSet.title)
-                                            .font(.system(size: 16, weight: .semibold))
-                                            .foregroundColor(.primary)
-                                        Text(todoSet.subtitle)
-                                            .font(.system(size: 13))
-                                            .foregroundColor(.secondary)
-                                    }
-
-                                    Spacer()
-
-                                    Image(systemName: state.selectedTodoSets.contains(todoSet.title)
-                                          ? "checkmark.circle.fill" : "circle")
-                                        .font(.system(size: 24))
-                                        .foregroundColor(state.selectedTodoSets.contains(todoSet.title)
-                                                         ? .parentodoPinkDark : .gray.opacity(0.4))
-                                }
-                                .padding(16)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 16)
-                                        .stroke(state.selectedTodoSets.contains(todoSet.title)
-                                                ? Color.parentodoPinkDark : Color.gray.opacity(0.2), lineWidth: 2)
+                                TodoSetSelectionCard(
+                                    todoSet: todoSet,
+                                    isSelected: state.selectedTodoSets.contains(todoSet.title)
                                 )
                             }
                         }
                     }
                     .padding(.horizontal, 24)
                 }
+                .padding(.bottom, 16)
             }
 
-            // Dual buttons
+            // Dual buttons - "次へ" with selected count badge
             DualBottomButtons(
                 backTitle: "戻る",
-                nextTitle: "完了",
+                nextTitle: selectedCountLabel,
                 onBack: onBack,
                 onNext: onComplete
             )
         }
         .navigationBarBackButtonHidden()
+    }
+
+    private var selectedCountLabel: String {
+        let count = state.selectedTodoSets.count
+        if count > 0 {
+            return "次へ (\(count))"
+        }
+        return "次へ"
+    }
+}
+
+// MARK: - Todo Set Selection Card (Large image card - Figma style)
+
+private struct TodoSetSelectionCard: View {
+    let todoSet: TodoSet
+    let isSelected: Bool
+
+    var body: some View {
+        HStack(spacing: 16) {
+            // Large icon image area - ~80px with prominent background
+            TodoSetSelectionIcon(icon: todoSet.icon, size: 80)
+
+            // Title + multi-line description
+            VStack(alignment: .leading, spacing: 6) {
+                Text(todoSet.title)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(.primary)
+
+                Text(todoSet.subtitle)
+                    .font(.system(size: 14))
+                    .foregroundColor(.secondary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+
+                Text("\(todoSet.items.count)項目")
+                    .font(.system(size: 12))
+                    .foregroundColor(.parentodoPinkDark)
+            }
+
+            Spacer()
+
+            // Selection indicator
+            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 26))
+                .foregroundColor(isSelected ? .parentodoPinkDark : .gray.opacity(0.3))
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 16)
+                .fill(Color.white)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(isSelected ? Color.parentodoPinkDark : Color.gray.opacity(0.15), lineWidth: isSelected ? 2.5 : 1)
+        )
+        .shadow(color: .black.opacity(0.04), radius: 6, y: 3)
+    }
+}
+
+// MARK: - Todo Set Selection Icon (~80px icon with warm background)
+
+private struct TodoSetSelectionIcon: View {
+    let icon: String
+    var size: CGFloat = 80
+
+    var body: some View {
+        Image(systemName: icon)
+            .font(.system(size: size * 0.4))
+            .foregroundColor(.parentodoPinkDark)
+            .frame(width: size, height: size)
+            .background(
+                RoundedRectangle(cornerRadius: size * 0.2)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color.parentodoPink.opacity(0.3),
+                                Color.parentodoPink.opacity(0.15)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+            )
     }
 }
