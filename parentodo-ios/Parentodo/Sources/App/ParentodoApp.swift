@@ -13,13 +13,35 @@ struct ParentodoApp: App {
         FirebaseApp.configure()
         // Crashlytics collection — toggle to false for GDPR consent gating
         Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)
-        if let clientID = FirebaseApp.app()?.options.clientID {
-            GIDSignIn.sharedInstance.configuration = GIDConfiguration(clientID: clientID)
+
+        // Wrap post-Firebase setup in ObjC exception catcher.
+        // NSExceptions (e.g. from Firebase/Firestore internals) can't be caught
+        // by Swift do-catch. This records the exception to Crashlytics before crashing.
+        var auth: AuthRepository?
+        var user: UserRepository?
+
+        if let error = ObjCExceptionCatcher.runCatching({
+            if let clientID = FirebaseApp.app()?.options.clientID {
+                GIDSignIn.sharedInstance.configuration = GIDConfiguration(clientID: clientID)
+            }
+            auth = AuthRepository()
+            user = UserRepository()
+        }) {
+            let name = (error as NSError).userInfo["ExceptionName"] ?? "unknown"
+            let reason = (error as NSError).userInfo["ExceptionReason"] ?? "unknown"
+            CrashLogger.recordError(error, context: [
+                "phase": "startup",
+                "exceptionName": "\(name)",
+                "exceptionReason": "\(reason)"
+            ])
+            CrashLogger.log("FATAL NSException during startup: \(name) — \(reason)")
+            // Re-crash after recording — Crashlytics persists to disk synchronously,
+            // so the non-fatal will be uploaded on next launch.
+            fatalError("Startup NSException recorded to Crashlytics: \(name) — \(reason)")
         }
-        // Repositories must be created AFTER FirebaseApp.configure()
-        // because Firestore.firestore() requires Firebase to be initialized
-        authRepository = AuthRepository()
-        userRepository = UserRepository()
+
+        authRepository = auth!
+        userRepository = user!
     }
 
     var body: some Scene {
