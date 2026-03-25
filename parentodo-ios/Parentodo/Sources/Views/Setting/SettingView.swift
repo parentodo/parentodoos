@@ -2,12 +2,14 @@ import SwiftUI
 
 struct SettingView: View {
     @State private var showAddMember = false
+    @State private var enabledCategories: Set<TimeCategory> = Set(TimeCategory.allCases)
+    @State private var showBackupAlert = false
 
     var body: some View {
         NavigationStack {
             List {
-                // Family members section - with felt doll avatars
-                Section("家族") {
+                // Family members section - with pink "+" in header
+                Section {
                     ForEach(HardcodedData.familyMembers) { member in
                         HStack(spacing: 12) {
                             FeltDollAvatar(style: member.avatarStyle, size: 40)
@@ -22,37 +24,54 @@ struct SettingView: View {
 
                             Spacer()
 
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 14))
-                                .foregroundColor(.gray)
+                            // Figma: "編集" button instead of chevron
+                            Button("編集") {}
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundColor(.parentodoPinkDark)
                         }
                         .padding(.vertical, 4)
                     }
-
-                    Button {
-                        showAddMember = true
-                    } label: {
-                        HStack {
+                } header: {
+                    HStack {
+                        Text("家族")
+                        Spacer()
+                        // Figma: pink circle "+" button at top-right
+                        Button {
+                            showAddMember = true
+                        } label: {
                             Image(systemName: "plus.circle.fill")
-                                .foregroundColor(.parentodoPinkDark)
-                            Text("メンバーを追加")
+                                .font(.system(size: 22))
                                 .foregroundColor(.parentodoPinkDark)
                         }
                     }
                 }
 
-                // View settings
-                Section("表示設定") {
-                    NavigationLink("時間カテゴリの表示") {
-                        TimeCategorySettingsView()
+                // Time category toggles - INLINE (Figma: pink Toggle switches)
+                Section("時間カテゴリの表示") {
+                    ForEach(TimeCategory.allCases) { category in
+                        Toggle(category.displayName, isOn: Binding(
+                            get: { enabledCategories.contains(category) },
+                            set: { isOn in
+                                if isOn {
+                                    enabledCategories.insert(category)
+                                } else {
+                                    enabledCategories.remove(category)
+                                }
+                            }
+                        ))
+                        .tint(.parentodoPinkDark)
                     }
+                }
+
+                // Sort settings (keep as NavigationLink)
+                Section {
                     NavigationLink("ソート順") {
                         SortSettingsView()
                     }
                 }
 
-                // Plans
-                Section("プラン管理") {
+                // Todo sets - renamed section with "詳細" links
+                Section("利用中のやることセット") {
                     ForEach(HardcodedData.todoSets) { todoSet in
                         HStack(spacing: 12) {
                             Image(systemName: todoSet.icon)
@@ -64,20 +83,53 @@ struct SettingView: View {
 
                             Spacer()
 
-                            Text("\(todoSet.items.count)項目")
-                                .font(.system(size: 13))
-                                .foregroundColor(.secondary)
+                            // Figma: "詳細" link instead of item count
+                            Text("詳細")
+                                .font(.system(size: 14))
+                                .foregroundColor(.parentodoPinkDark)
                         }
                     }
                 }
 
-                // App info
-                Section("アプリ情報") {
-                    HStack {
-                        Text("バージョン")
+                // Premium plan banner
+                Section {
+                    HStack(spacing: 12) {
+                        Image(systemName: "star.fill")
+                            .font(.system(size: 20))
+                            .foregroundColor(.yellow)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("有料プラン（広告非表示）")
+                                .font(.system(size: 16, weight: .medium))
+                            Text("すべての機能をフルに活用")
+                                .font(.system(size: 13))
+                                .foregroundColor(.secondary)
+                        }
+
                         Spacer()
-                        Text("1.0.0")
-                            .foregroundColor(.secondary)
+
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 14))
+                            .foregroundColor(.gray)
+                    }
+                    .padding(.vertical, 4)
+                }
+
+                // Backup button
+                Section {
+                    Button {
+                        showBackupAlert = true
+                    } label: {
+                        HStack {
+                            Image(systemName: "arrow.clockwise.icloud")
+                                .foregroundColor(.parentodoPinkDark)
+                            Text("バックアップ")
+                                .foregroundColor(.primary)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 14))
+                                .foregroundColor(.gray)
+                        }
                     }
                 }
             }
@@ -87,32 +139,12 @@ struct SettingView: View {
             } message: {
                 Text("デモ版では追加できません")
             }
-        }
-    }
-}
-
-// MARK: - Time Category Settings
-
-struct TimeCategorySettingsView: View {
-    @State private var enabledCategories: Set<TimeCategory> = Set(TimeCategory.allCases)
-
-    var body: some View {
-        List {
-            ForEach(TimeCategory.allCases) { category in
-                Toggle(category.displayName, isOn: Binding(
-                    get: { enabledCategories.contains(category) },
-                    set: { isOn in
-                        if isOn {
-                            enabledCategories.insert(category)
-                        } else {
-                            enabledCategories.remove(category)
-                        }
-                    }
-                ))
-                .tint(.parentodoPinkDark)
+            .alert("バックアップ", isPresented: $showBackupAlert) {
+                Button("OK") {}
+            } message: {
+                Text("デモ版ではバックアップできません")
             }
         }
-        .navigationTitle("時間カテゴリ")
     }
 }
 
