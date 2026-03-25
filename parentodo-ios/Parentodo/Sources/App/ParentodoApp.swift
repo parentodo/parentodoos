@@ -53,21 +53,27 @@ struct ParentodoApp: App {
         userRepository = user!
     }
 
+    private static let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
     var body: some Scene {
         WindowGroup {
-            RootView(
-                authRepository: authRepository,
-                userRepository: userRepository
-            )
-            .environment(appState)
-            .onOpenURL { url in
-                // Priority 1: Magic link sign-in
-                if authRepository.isSignInWithEmailLink(url.absoluteString) {
-                    appState.pendingMagicLinkURL = url
-                    return
+            if Self.isTesting {
+                Color.clear
+            } else {
+                RootView(
+                    authRepository: authRepository,
+                    userRepository: userRepository
+                )
+                .environment(appState)
+                .onOpenURL { url in
+                    // Priority 1: Magic link sign-in
+                    if authRepository.isSignInWithEmailLink(url.absoluteString) {
+                        appState.pendingMagicLinkURL = url
+                        return
+                    }
+                    // Priority 2: Google OAuth callback
+                    GIDSignIn.sharedInstance.handle(url)
                 }
-                // Priority 2: Google OAuth callback
-                GIDSignIn.sharedInstance.handle(url)
             }
         }
     }
