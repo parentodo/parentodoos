@@ -1,4 +1,5 @@
 import Foundation
+import FirebaseCore
 import FirebaseAuth
 import GoogleSignIn
 import AuthenticationServices
@@ -31,6 +32,12 @@ protocol AuthRepositoryProtocol: Sendable {
 
     /// Check if a URL is a valid email sign-in link.
     func isSignInWithEmailLink(_ url: String) -> Bool
+
+    /// Generate a nonce for Apple Sign-In and return the SHA256 hash.
+    func generateNonce() -> String
+
+    /// Return the raw (unhashed) nonce for the current Apple Sign-In flow.
+    func currentRawNonce() -> String?
 
     /// Sign out current user.
     func signOut() throws
@@ -114,8 +121,9 @@ final class AuthRepository: AuthRepositoryProtocol {
     func sendSignInLink(toEmail email: String) async throws {
         let settings = ActionCodeSettings()
         settings.handleCodeInApp = true
-        settings.url = URL(string: "https://parentodo-4e4c6.firebaseapp.com/auth/action")
-        settings.setIOSBundleID(Bundle.main.bundleIdentifier ?? "com.2pac.parentodo.dev")
+        let projectID = FirebaseApp.app()?.options.projectID ?? "parentodo-4e4c6"
+        settings.url = URL(string: "https://\(projectID).firebaseapp.com/auth/action")
+        settings.setIOSBundleID(Bundle.main.bundleIdentifier ?? "")
         do {
             try await Auth.auth().sendSignInLink(toEmail: email, actionCodeSettings: settings)
             CrashLogger.log("Auth: Magic link sent")

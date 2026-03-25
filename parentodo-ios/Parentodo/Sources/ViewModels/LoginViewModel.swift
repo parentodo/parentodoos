@@ -224,6 +224,7 @@ final class LoginViewModel {
         cooldownTask?.cancel()
         resendCooldownActive = false
         errorMessage = nil
+        clearPendingEmail()
     }
 
     // MARK: - Post-Login Routing

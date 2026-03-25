@@ -22,7 +22,9 @@
 		379DBE7A8D8214195EA0BD34 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75DDD1467618E322BAD31188 /* LoginView.swift */; };
 		3C7F0F82A7F300095B1E6A2C /* ATTrackingManager+StatusString.swift in Sources */ = {isa = PBXBuildFile; fileRef = 382FAA60BB742DE1CF57FC15 /* ATTrackingManager+StatusString.swift */; };
 		545C3569CC523BF23448229A /* ZenMaruGothic-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A1BDC373DE9D988A2DD87555 /* ZenMaruGothic-Regular.ttf */; };
+		5B7CC69010570C69A4A450EB /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 6CAC247E3B7FE2E6E0193E29 /* InfoPlist.strings */; };
 		5C6E36E268B611A6A0837431 /* LoginViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BB2566A3537859EBACB6A4A /* LoginViewModel.swift */; };
+		64231AA161F04F64CDF90E2C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7FCE0B379A6CF5863DFAD107 /* PrivacyInfo.xcprivacy */; };
 		6737B87073B8D377E3920AB4 /* UserRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6EBBA76D622BE6AE6A0B2B9 /* UserRepository.swift */; };
 		7449A57A287A398E8E08A354 /* TodoSetSelectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9465114F4AC27810E339B8A /* TodoSetSelectionView.swift */; };
 		7787A6B533CE6ACFEC30530B /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF89F12E89FFD735C8857F71 /* HomeView.swift */; };
@@ -67,10 +69,12 @@
 		607CB42E9B593B0410C63FB8 /* NewEditView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewEditView.swift; sourceTree = "<group>"; };
 		649E7D8915E04FF052FD26A5 /* ATTPromptView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ATTPromptView.swift; sourceTree = "<group>"; };
 		69D86EFE0B205ECE1F84D342 /* ZenMaruGothic-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "ZenMaruGothic-Medium.ttf"; sourceTree = "<group>"; };
+		6CAC247E3B7FE2E6E0193E29 /* InfoPlist.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = InfoPlist.strings; path = ja.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		73522137165B3ECCC886854D /* ChildCountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChildCountView.swift; sourceTree = "<group>"; };
 		74D071912E768145A89A2D02 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
 		75DDD1467618E322BAD31188 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
 		7B615EDE453BD7964FE27942 /* ParentodoUser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParentodoUser.swift; sourceTree = "<group>"; };
+		7FCE0B379A6CF5863DFAD107 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		8CD82173EC4688E559D129A8 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		90C852AF4B02055DEB00517F /* ParentodoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParentodoApp.swift; sourceTree = "<group>"; };
 		96FFD4AED2FA54FF1CA6BD86 /* Parentodo.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Parentodo.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -226,6 +230,8 @@
 				41BF228F0AE0E5290CB128F7 /* Assets.xcassets */,
 				0478435015C726BD8921DF17 /* GoogleService-Info.plist */,
 				E2C54CC3BB40E6E67BE9120D /* Info.plist */,
+				6CAC247E3B7FE2E6E0193E29 /* InfoPlist.strings */,
+				7FCE0B379A6CF5863DFAD107 /* PrivacyInfo.xcprivacy */,
 				C51489120956C2B26CEDC4B4 /* Fonts */,
 			);
 			name = Resources;
@@ -376,6 +382,7 @@
 			knownRegions = (
 				Base,
 				en,
+				ja,
 			);
 			mainGroup = BE2FCE134F415B87CD8D0661;
 			minimizedProjectReferenceProxies = 1;
@@ -400,6 +407,8 @@
 			files = (
 				AC2905C51FD0515E6612963C /* Assets.xcassets in Resources */,
 				C142E7165AD2F227E859AF78 /* GoogleService-Info.plist in Resources */,
+				5B7CC69010570C69A4A450EB /* InfoPlist.strings in Resources */,
+				64231AA161F04F64CDF90E2C /* PrivacyInfo.xcprivacy in Resources */,
 				3692FB91E4D680373098E6D3 /* ZenMaruGothic-Bold.ttf in Resources */,
 				D79B8D1E7573C9A0820EC9E2 /* ZenMaruGothic-Medium.ttf in Resources */,
 				545C3569CC523BF23448229A /* ZenMaruGothic-Regular.ttf in Resources */,
