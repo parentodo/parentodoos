@@ -5,6 +5,7 @@ import GoogleSignIn
 @main
 struct ParentodoApp: App {
     @State private var appState = AppState()
+    private let authRepository = AuthRepository()
 
     init() {
         FirebaseApp.configure()
@@ -18,6 +19,12 @@ struct ParentodoApp: App {
             RootView()
                 .environment(appState)
                 .onOpenURL { url in
+                    // Priority 1: Magic link sign-in
+                    if authRepository.isSignInWithEmailLink(url.absoluteString) {
+                        appState.pendingMagicLinkURL = url
+                        return
+                    }
+                    // Priority 2: Google OAuth callback
                     GIDSignIn.sharedInstance.handle(url)
                 }
         }

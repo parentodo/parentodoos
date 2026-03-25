@@ -6,6 +6,7 @@ import SwiftUI
 final class AppState {
     var currentFlow: AppFlow = .splash
     var currentUserUID: String?
+    var pendingMagicLinkURL: URL?
 
     enum AppFlow {
         case splash

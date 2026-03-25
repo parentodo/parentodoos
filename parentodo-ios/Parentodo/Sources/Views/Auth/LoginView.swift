@@ -15,7 +15,6 @@ struct LoginView: View {
 
     @State private var emailText = ""
     @State private var passwordText = ""
-    @State private var isNewAccount = false
 
     var body: some View {
         VStack(spacing: 24) {
@@ -90,49 +89,122 @@ struct LoginView: View {
                     Rectangle().frame(height: 1).foregroundStyle(Color.parentodoLighterGrey)
                 }
 
-                // Email/Password
-                VStack(spacing: 12) {
-                    TextField("メールアドレス", text: $emailText)
-                        .textContentType(.emailAddress)
-                        .keyboardType(.emailAddress)
-                        .autocapitalization(.none)
-                        .padding()
-                        .background(Color.parentodoLighterGrey.opacity(0.5))
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                // Email Magic Link Flow
+                Group {
+                    if viewModel.emailFlowState == .idle || viewModel.emailFlowState == .sending {
+                        VStack(spacing: 12) {
+                            TextField("メールアドレス", text: $emailText)
+                                .textContentType(.emailAddress)
+                                .keyboardType(.emailAddress)
+                                .autocapitalization(.none)
+                                .padding()
+                                .background(Color.parentodoLighterGrey.opacity(0.5))
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
 
-                    SecureField("パスワード", text: $passwordText)
-                        .textContentType(isNewAccount ? .newPassword : .password)
-                        .padding()
-                        .background(Color.parentodoLighterGrey.opacity(0.5))
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-
-                    Button {
-                        Task {
-                            await viewModel.signInWithEmail(
-                                email: emailText,
-                                password: passwordText,
-                                isNewAccount: isNewAccount
-                            )
+                            Button {
+                                Task { await viewModel.sendMagicLink(email: emailText) }
+                            } label: {
+                                Text("サインインリンクを送信")
+                                    .font(.zenMaruMedium(16))
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 50)
+                                    .background(Color.parentodoPink)
+                                    .foregroundStyle(.white)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                            }
+                            .disabled(viewModel.isLoading || emailText.isEmpty)
                         }
-                    } label: {
-                        Text(isNewAccount ? "アカウント作成" : "メールでログイン")
-                            .font(.zenMaruMedium(16))
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 50)
-                            .background(Color.parentodoPink)
-                            .foregroundStyle(.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                    }
-                    .disabled(viewModel.isLoading || emailText.isEmpty || passwordText.isEmpty)
+                    } else {
+                        VStack(spacing: 16) {
+                            Image(systemName: "envelope.badge")
+                                .font(.system(size: 40))
+                                .foregroundStyle(Color.parentodoPink)
 
-                    Button {
-                        isNewAccount.toggle()
-                    } label: {
-                        Text(isNewAccount ? "すでにアカウントをお持ちの方" : "新規アカウント作成")
-                            .font(.zenMaruRegular(14))
-                            .foregroundStyle(Color.parentodoPink)
+                            Text("メールを確認してください")
+                                .font(.zenMaruMedium(16))
+                                .foregroundStyle(Color.parentodoText)
+
+                            Text("\(viewModel.pendingEmail)にリンクを送信しました")
+                                .font(.zenMaruRegular(14))
+                                .foregroundStyle(Color.parentodoTextSecondary)
+                                .multilineTextAlignment(.center)
+
+                            Button {
+                                Task { await viewModel.resendMagicLink() }
+                            } label: {
+                                Text("再送信")
+                                    .font(.zenMaruMedium(16))
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 50)
+                                    .background(
+                                        viewModel.resendCooldownActive
+                                            ? Color.parentodoLighterGrey : Color.parentodoPink
+                                    )
+                                    .foregroundStyle(
+                                        viewModel.resendCooldownActive
+                                            ? Color.parentodoTextSecondary : .white
+                                    )
+                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                            }
+                            .disabled(viewModel.resendCooldownActive || viewModel.isLoading)
+
+                            Button {
+                                viewModel.resetToIdle()
+                                emailText = ""
+                            } label: {
+                                Text("メールアドレスを変更")
+                                    .font(.zenMaruRegular(14))
+                                    .foregroundStyle(Color.parentodoPink)
+                            }
+
+                            Button {
+                                viewModel.showPasswordFallback()
+                            } label: {
+                                Text("パスワードでサインイン")
+                                    .font(.zenMaruRegular(14))
+                                    .foregroundStyle(Color.parentodoTextSecondary)
+                            }
+
+                            if viewModel.emailFlowState == .passwordFallback {
+                                VStack(spacing: 12) {
+                                    SecureField("パスワード", text: $passwordText)
+                                        .textContentType(.password)
+                                        .padding()
+                                        .background(Color.parentodoLighterGrey.opacity(0.5))
+                                        .clipShape(RoundedRectangle(cornerRadius: 12))
+
+                                    Button {
+                                        Task {
+                                            await viewModel.passwordFallbackSignIn(
+                                                email: viewModel.pendingEmail,
+                                                password: passwordText
+                                            )
+                                        }
+                                    } label: {
+                                        Text("続ける")
+                                            .font(.zenMaruMedium(16))
+                                            .frame(maxWidth: .infinity)
+                                            .frame(height: 50)
+                                            .background(Color.parentodoPink)
+                                            .foregroundStyle(.white)
+                                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                                    }
+                                    .disabled(viewModel.isLoading || passwordText.isEmpty)
+
+                                    Button {
+                                        viewModel.hidePasswordFallback()
+                                    } label: {
+                                        Text("リンクで戻る")
+                                            .font(.zenMaruRegular(14))
+                                            .foregroundStyle(Color.parentodoPink)
+                                    }
+                                }
+                                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                            }
+                        }
                     }
                 }
+                .animation(.easeInOut(duration: 0.3), value: viewModel.emailFlowState)
             }
 
             if let error = viewModel.errorMessage {
@@ -153,6 +225,12 @@ struct LoginView: View {
             if isAuth {
                 appState.currentUserUID = viewModel.authResult?.uid
                 appState.currentFlow = .onboarding
+            }
+        }
+        .onChange(of: appState.pendingMagicLinkURL) { _, url in
+            if let url {
+                Task { await viewModel.handleMagicLink(url: url) }
+                appState.pendingMagicLinkURL = nil
             }
         }
     }
