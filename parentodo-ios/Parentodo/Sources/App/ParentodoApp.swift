@@ -10,17 +10,15 @@ struct ParentodoApp: App {
     private let userRepository: UserRepository
 
     init() {
-        let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-
-        FirebaseApp.configure()
-
-        // Skip Crashlytics + GIDSignIn in test host — they may throw NSExceptions
-        // that kill the test runner before tests can start.
-        if isTesting {
+        // Skip ALL Firebase in test host — the worktree build may not have
+        // GoogleService-Info.plist bundled, and tests use mocks anyway.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
             authRepository = AuthRepository()
             userRepository = UserRepository()
             return
         }
+
+        FirebaseApp.configure()
 
         // Crashlytics collection — toggle to false for GDPR consent gating
         Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)

@@ -15,7 +15,7 @@ protocol UserRepositoryProtocol: Sendable {
 
 @MainActor
 final class UserRepository: UserRepositoryProtocol {
-    private let db = Firestore.firestore()
+    private lazy var db = Firestore.firestore()
 
     /// Collection name determined at runtime by bundle ID.
     /// Consistent with existing plist-copy mechanism (project.yml Firebase script).
