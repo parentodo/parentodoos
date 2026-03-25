@@ -290,56 +290,62 @@
 /* Begin PBXShellScriptBuildPhase section */
 		6334E6C5AB985C024AB9C6B8 /* [Lint] SwiftLint */ = {
 			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			inputFileListPaths = (
 			);
 			inputPaths = (
+				"$(SRCROOT)/Parentodo/Sources",
+				"$(SRCROOT)/.swiftlint.yml",
 			);
 			name = "[Lint] SwiftLint";
 			outputFileListPaths = (
 			);
 			outputPaths = (
+				"$(DERIVED_FILE_DIR)/swiftlint.marker",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\nif ! which swiftlint > /dev/null 2>&1; then\n  echo \"error: [SwiftLint] SwiftLint is not installed.\"\n  echo \"error: [SwiftLint] Fix: Run 'brew install swiftlint' in Terminal, then rebuild.\"\n  exit 1\nfi\nswiftlint --config \"${SRCROOT}/.swiftlint.yml\" --strict\n";
+			shellScript = "set -e\nif ! which swiftlint > /dev/null 2>&1; then\n  echo \"error: [SwiftLint] SwiftLint is not installed.\"\n  echo \"error: [SwiftLint] Fix: Run 'brew install swiftlint' in Terminal, then rebuild.\"\n  exit 1\nfi\nif [ \"${CONFIGURATION}\" = \"Release\" ]; then\n  swiftlint --config \"${SRCROOT}/.swiftlint.yml\" --strict\nelse\n  swiftlint --config \"${SRCROOT}/.swiftlint.yml\"\nfi\ntouch \"${DERIVED_FILE_DIR}/swiftlint.marker\"\n";
 		};
 		A2510138C3256419FC74A81F /* [Arch] Enforce Layer Boundaries (SwiftSyntax) */ = {
 			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			inputFileListPaths = (
 			);
 			inputPaths = (
+				"$(SRCROOT)/Parentodo/Sources",
+				"$(SRCROOT)/ArchitectureRules/Sources",
 			);
 			name = "[Arch] Enforce Layer Boundaries (SwiftSyntax)";
 			outputFileListPaths = (
 			);
 			outputPaths = (
+				"$(DERIVED_FILE_DIR)/arch-check.marker",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\nTOOL_PKG=\"${SRCROOT}/ArchitectureRules\"\nBINARY=\"${TOOL_PKG}/.build/release/architecture-check\"\nSOURCES_DIR=\"${TOOL_PKG}/Sources/architecture-check\"\n\n# Build the tool only if binary is missing or source files have changed.\n# After first build this is effectively instant (checks timestamps only).\nNEEDS_BUILD=false\nif [ ! -f \"$BINARY\" ]; then\n  NEEDS_BUILD=true\nelif [ -n \"$(find \"$SOURCES_DIR\" -name '*.swift' -newer \"$BINARY\" 2>/dev/null)\" ]; then\n  NEEDS_BUILD=true\nfi\n\nif [ \"$NEEDS_BUILD\" = \"true\" ]; then\n  echo \"note: [Architecture] Building ArchitectureRules tool...\"\n  echo \"note: [Architecture] (One-time setup ~2 min. Subsequent builds use cached binary.)\"\n  SDKROOT=$(xcrun --sdk macosx --show-sdk-path) swift build -c release --package-path \"$TOOL_PKG\" 2>&1\nfi\n\n\"$BINARY\" \"${SRCROOT}/Parentodo/Sources\"\n";
+			shellScript = "set -e\nTOOL_PKG=\"${SRCROOT}/ArchitectureRules\"\nBINARY=\"${TOOL_PKG}/.build/release/architecture-check\"\nSOURCES_DIR=\"${TOOL_PKG}/Sources/architecture-check\"\n\n# Build the tool only if binary is missing or source files have changed.\n# After first build this is effectively instant (checks timestamps only).\nNEEDS_BUILD=false\nif [ ! -f \"$BINARY\" ]; then\n  NEEDS_BUILD=true\nelif [ -n \"$(find \"$SOURCES_DIR\" -name '*.swift' -newer \"$BINARY\" 2>/dev/null)\" ]; then\n  NEEDS_BUILD=true\nfi\n\nif [ \"$NEEDS_BUILD\" = \"true\" ]; then\n  echo \"note: [Architecture] Building ArchitectureRules tool...\"\n  echo \"note: [Architecture] (One-time setup ~2 min. Subsequent builds use cached binary.)\"\n  SDKROOT=$(xcrun --sdk macosx --show-sdk-path) swift build -c release --package-path \"$TOOL_PKG\" 2>&1\nfi\n\n\"$BINARY\" \"${SRCROOT}/Parentodo/Sources\"\ntouch \"${DERIVED_FILE_DIR}/arch-check.marker\"\n";
 		};
 		AB0AB41249FBE204BACECCC5 /* [Firebase] Copy GoogleService-Info.plist */ = {
 			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			inputFileListPaths = (
 			);
 			inputPaths = (
+				"$(SRCROOT)/GoogleService-Info-dev.plist",
+				"$(SRCROOT)/GoogleService-Info-prod.plist",
 			);
 			name = "[Firebase] Copy GoogleService-Info.plist";
 			outputFileListPaths = (
 			);
 			outputPaths = (
+				"$(SRCROOT)/Parentodo/Resources/GoogleService-Info.plist",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -415,6 +421,7 @@
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				FUSE_BUILD_SCRIPT_PHASES = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
@@ -442,10 +449,11 @@
 				CODE_SIGNING_ALLOWED = YES;
 				CODE_SIGN_IDENTITY = "Apple Distribution";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "$(DEVELOPMENT_TEAM)";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Parentodo Dev";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -453,9 +461,11 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0.0;
+				OTHER_SWIFT_FLAGS = "-Xfrontend -warn-long-function-bodies=200 -Xfrontend -warn-long-expression-type-checking=200";
 				PRODUCT_BUNDLE_IDENTIFIER = com.2pac.parentodo.dev;
 				PROVISIONING_PROFILE_SPECIFIER = "match AppStore com.2pac.parentodo.dev";
 				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = singlefile;
 				SWIFT_STRICT_CONCURRENCY = minimal;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -468,10 +478,11 @@
 				CODE_SIGNING_ALLOWED = YES;
 				CODE_SIGN_IDENTITY = "Apple Distribution";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "$(DEVELOPMENT_TEAM)";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Parentodo;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -524,6 +535,7 @@
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
+				FUSE_BUILD_SCRIPT_PHASES = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_DYNAMIC_NO_PIC = NO;
 				GCC_NO_COMMON_BLOCKS = YES;

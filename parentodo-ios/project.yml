@@ -9,6 +9,7 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     TARGETED_DEVICE_FAMILY: "1"
+    FUSE_BUILD_SCRIPT_PHASES: YES
 
 targets:
   Parentodo:
@@ -33,7 +34,11 @@ targets:
           fi
           cp "$SRC" "$DEST"
           echo "note: [Firebase] Copied $(basename $SRC) → GoogleService-Info.plist"
-        basedOnDependencyAnalysis: false
+        inputFiles:
+          - $(SRCROOT)/GoogleService-Info-dev.plist
+          - $(SRCROOT)/GoogleService-Info-prod.plist
+        outputFiles:
+          - $(SRCROOT)/Parentodo/Resources/GoogleService-Info.plist
 
       - name: "[Arch] Enforce Layer Boundaries (SwiftSyntax)"
         script: |
@@ -58,7 +63,12 @@ targets:
           fi
 
           "$BINARY" "${SRCROOT}/Parentodo/Sources"
-        basedOnDependencyAnalysis: false
+          touch "${DERIVED_FILE_DIR}/arch-check.marker"
+        inputFiles:
+          - $(SRCROOT)/Parentodo/Sources
+          - $(SRCROOT)/ArchitectureRules/Sources
+        outputFiles:
+          - $(DERIVED_FILE_DIR)/arch-check.marker
 
       - name: "[Lint] SwiftLint"
         script: |
@@ -68,8 +78,17 @@ targets:
             echo "error: [SwiftLint] Fix: Run 'brew install swiftlint' in Terminal, then rebuild."
             exit 1
           fi
-          swiftlint --config "${SRCROOT}/.swiftlint.yml" --strict
-        basedOnDependencyAnalysis: false
+          if [ "${CONFIGURATION}" = "Release" ]; then
+            swiftlint --config "${SRCROOT}/.swiftlint.yml" --strict
+          else
+            swiftlint --config "${SRCROOT}/.swiftlint.yml"
+          fi
+          touch "${DERIVED_FILE_DIR}/swiftlint.marker"
+        inputFiles:
+          - $(SRCROOT)/Parentodo/Sources
+          - $(SRCROOT)/.swiftlint.yml
+        outputFiles:
+          - $(DERIVED_FILE_DIR)/swiftlint.marker
 
     settings:
       base:
@@ -86,6 +105,8 @@ targets:
         Debug:
           PRODUCT_BUNDLE_IDENTIFIER: com.2pac.parentodo.dev
           INFOPLIST_KEY_CFBundleDisplayName: "Parentodo Dev"
+          SWIFT_COMPILATION_MODE: singlefile
+          OTHER_SWIFT_FLAGS: "-Xfrontend -warn-long-function-bodies=200 -Xfrontend -warn-long-expression-type-checking=200"
           DEVELOPMENT_TEAM: "$(DEVELOPMENT_TEAM)"
           CODE_SIGN_IDENTITY: "Apple Distribution"
           CODE_SIGNING_ALLOWED: "YES"
