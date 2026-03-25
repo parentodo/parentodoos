@@ -311,8 +311,8 @@ private struct TutorialMockDateBased: View {
             MockTodoRow(
                 title: "授業参観",
                 avatarStyle: .mama,
-                dateString: "10.18",
-                timeString: "9:30"
+                timeString: "9:30",
+                dateString: "10.18"
             )
             MockTodoRow(
                 title: "月謝",

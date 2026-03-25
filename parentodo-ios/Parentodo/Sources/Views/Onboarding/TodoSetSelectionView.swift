@@ -71,7 +71,7 @@ private struct TodoSetSelectionCard: View {
     var body: some View {
         HStack(spacing: 16) {
             // Large icon image area - ~80px with prominent background
-            TodoSetImageView(icon: todoSet.icon, size: 80)
+            TodoSetSelectionIcon(icon: todoSet.icon, size: 80)
 
             // Title + multi-line description
             VStack(alignment: .leading, spacing: 6) {
@@ -110,9 +110,9 @@ private struct TodoSetSelectionCard: View {
     }
 }
 
-// MARK: - Todo Set Image View (~80px icon with warm background)
+// MARK: - Todo Set Selection Icon (~80px icon with warm background)
 
-struct TodoSetImageView: View {
+private struct TodoSetSelectionIcon: View {
     let icon: String
     var size: CGFloat = 80
 
