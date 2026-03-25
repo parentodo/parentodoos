@@ -1,13 +1,34 @@
 import SwiftUI
 
 struct StatusView: View {
+    @State private var selectedPeriod: StatusPeriod = .thisMonth
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 24) {
-                    // Overall progress
+                VStack(spacing: 20) {
+                    // Period filter tabs (Figma: 全期間 / 今年 / 今月 / 今週)
+                    HStack(spacing: 0) {
+                        ForEach(StatusPeriod.allCases) { period in
+                            Button {
+                                selectedPeriod = period
+                            } label: {
+                                Text(period.rawValue)
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundColor(selectedPeriod == period ? .white : .secondary)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 8)
+                                    .background(
+                                        Capsule()
+                                            .fill(selectedPeriod == period ? Color.parentodoPinkDark : Color.clear)
+                                    )
+                            }
+                        }
+                    }
+                    .padding(.top, 8)
+
+                    // Progress ring
                     VStack(spacing: 16) {
-                        // Progress ring
                         ZStack {
                             Circle()
                                 .stroke(Color.gray.opacity(0.15), lineWidth: 12)
@@ -26,29 +47,24 @@ struct StatusView: View {
                             }
                         }
 
-                        // Encouragement
                         Text("頑張っていますね！")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundColor(.parentodoPinkDark)
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.secondary)
                     }
-                    .padding(.top, 24)
+                    .padding(.top, 8)
 
-                    // Statistics
-                    VStack(spacing: 12) {
-                        StatRow(label: "全体完了", value: "\(HardcodedData.completedTodos)/\(HardcodedData.totalTodos)")
-                        StatRow(label: "削除済み", value: "\(HardcodedData.deletedTodos)")
+                    // Stats (Figma labels)
+                    VStack(spacing: 0) {
+                        StatRow(label: "全てのやったこと", value: "\(HardcodedData.completedTodos)/\(HardcodedData.totalTodos)")
+                        Divider().padding(.leading, 16)
+                        StatRow(label: "削除したやること", value: "\(HardcodedData.completedTodos)/\(HardcodedData.totalTodos)")
                     }
-                    .padding(.horizontal, 24)
+                    .background(Color.white)
+                    .cornerRadius(12)
+                    .padding(.horizontal, 16)
 
-                    Divider()
-                        .padding(.horizontal, 24)
-
-                    // Member stats - with felt doll avatars
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text("メンバー別")
-                            .font(.system(size: 16, weight: .bold))
-                            .padding(.horizontal, 24)
-
+                    // Member stats
+                    VStack(spacing: 0) {
                         ForEach(HardcodedData.memberStats, id: \.name) { stat in
                             MemberStatRow(
                                 name: stat.name,
@@ -56,15 +72,56 @@ struct StatusView: View {
                                 completed: stat.completed,
                                 total: stat.total
                             )
+                            if stat.name != HardcodedData.memberStats.last?.name {
+                                Divider().padding(.leading, 60)
+                            }
                         }
                     }
+                    .padding(.horizontal, 16)
+
+                    // Todo set stats
+                    VStack(spacing: 0) {
+                        ForEach(HardcodedData.todoSets) { todoSet in
+                            HStack(spacing: 12) {
+                                TodoSetImageView(todoSet: todoSet, size: 32)
+
+                                Text(todoSet.title)
+                                    .font(.system(size: 15))
+                                    .foregroundColor(.primary)
+
+                                Spacer()
+
+                                Text("\(HardcodedData.completedTodos)/\(HardcodedData.totalTodos)")
+                                    .font(.system(size: 14))
+                                    .foregroundColor(.secondary)
+                            }
+                            .padding(.vertical, 10)
+                            .padding(.horizontal, 8)
+
+                            if todoSet.id != HardcodedData.todoSets.last?.id {
+                                Divider().padding(.leading, 52)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 16)
                 }
                 .padding(.bottom, 32)
             }
             .background(Color.parentodoBg)
-            .navigationTitle("ステータス")
+            .navigationTitle("完了状況")
         }
     }
+}
+
+// MARK: - Period Filter
+
+enum StatusPeriod: String, CaseIterable, Identifiable {
+    case all = "全期間"
+    case thisYear = "今年"
+    case thisMonth = "今月"
+    case thisWeek = "今週"
+
+    var id: String { rawValue }
 }
 
 // MARK: - Stat Row
@@ -76,15 +133,15 @@ struct StatRow: View {
     var body: some View {
         HStack {
             Text(label)
-                .font(.system(size: 16))
-                .foregroundColor(.secondary)
+                .font(.system(size: 15))
+                .foregroundColor(.primary)
             Spacer()
             Text(value)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: 15))
+                .foregroundColor(.secondary)
         }
-        .padding(16)
-        .background(Color.white)
-        .cornerRadius(12)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
     }
 }
 
@@ -96,39 +153,21 @@ struct MemberStatRow: View {
     let completed: Int
     let total: Int
 
-    private var progress: Double {
-        guard total > 0 else { return 0 }
-        return Double(completed) / Double(total)
-    }
-
     var body: some View {
         HStack(spacing: 12) {
             AvatarImageView(style: avatarStyle, size: 36)
 
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text(name)
-                        .font(.system(size: 16, weight: .medium))
-                    Spacer()
-                    Text("\(completed)/\(total)")
-                        .font(.system(size: 14))
-                        .foregroundColor(.secondary)
-                }
+            Text(name)
+                .font(.system(size: 15))
+                .foregroundColor(.primary)
 
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(Color.gray.opacity(0.15))
-                            .frame(height: 8)
+            Spacer()
 
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(Color.parentodoPinkDark)
-                            .frame(width: geo.size.width * progress, height: 8)
-                    }
-                }
-                .frame(height: 8)
-            }
+            Text("\(completed)/\(total)")
+                .font(.system(size: 14))
+                .foregroundColor(.secondary)
         }
-        .padding(.horizontal, 24)
+        .padding(.vertical, 10)
+        .padding(.horizontal, 8)
     }
 }
