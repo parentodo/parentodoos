@@ -23,6 +23,15 @@ protocol AuthRepositoryProtocol: Sendable {
     /// Create account with email/password.
     func createAccountWithEmail(email: String, password: String) async throws -> AuthResult
 
+    /// Send magic link sign-in email.
+    func sendSignInLink(toEmail email: String) async throws
+
+    /// Complete sign-in using email link.
+    func signInWithEmailLink(email: String, link: String) async throws -> AuthResult
+
+    /// Check if a URL is a valid email sign-in link.
+    func isSignInWithEmailLink(_ url: String) -> Bool
+
     /// Sign out current user.
     func signOut() throws
 }
@@ -79,8 +88,28 @@ final class AuthRepository: AuthRepositoryProtocol {
         return mapUser(authResult.user, providerID: "password")
     }
 
+    func sendSignInLink(toEmail email: String) async throws {
+        let settings = ActionCodeSettings()
+        settings.handleCodeInApp = true
+        settings.url = URL(string: "https://parentodo-4e4c6.firebaseapp.com/auth/action")
+        settings.setIOSBundleID(Bundle.main.bundleIdentifier ?? "com.2pac.parentodo.dev")
+        try await Auth.auth().sendSignInLink(toEmail: email, actionCodeSettings: settings)
+    }
+
+    func signInWithEmailLink(email: String, link: String) async throws -> AuthResult {
+        let authResult = try await Auth.auth().signIn(withEmail: email, link: link)
+        return mapUser(authResult.user, providerID: "emailLink")
+    }
+
+    func isSignInWithEmailLink(_ url: String) -> Bool {
+        Auth.auth().isSignIn(withEmailLink: url)
+    }
+
     func signOut() throws {
         try Auth.auth().signOut()
+        // Clear cached provider sessions (best-effort, non-throwing)
+        GIDSignIn.sharedInstance.signOut()
+        // Future: Apple token revocation, LINE signOut, OIDC provider signOut
     }
 
     // MARK: - Nonce (Apple Sign-In)
@@ -126,12 +155,16 @@ enum AuthError: LocalizedError {
     case noRootViewController
     case missingGoogleToken
     case missingAppleToken
+    case pendingEmailMissing
+    case invalidEmail
 
     var errorDescription: String? {
         switch self {
         case .noRootViewController: return "Unable to present sign-in"
         case .missingGoogleToken: return "Google sign-in failed"
         case .missingAppleToken: return "Apple sign-in failed"
+        case .pendingEmailMissing: return "サインインリンクの有効期限が切れました。もう一度お試しください。"
+        case .invalidEmail: return "正しいメールアドレスを入力してください。"
         }
     }
 }

@@ -103,6 +103,7 @@ Figma 디자인과 앱 구현을 비교할 때 **반드시** 아래 프로토콜
 | Directory / File | Description |
 | --- | --- |
 | `docs/` | Parentodo Document 폴더. 프로젝트의 목표, 정책, 계획 등 |
+| `docs/user-state-diagram.md` | 사용자 인증/네비게이션 상태 다이어그램 (Mermaid) |
 | `docs/service-overview.md` | Parentodo 서비스 개요 (Figma 디자인 기반 분석) |
 | `docs/ios-distribution-pipeline.md` | iOS 배포 파이프라인 전체 설명 (빌드→고객 설치) |
 | `scripts/poll-dev-build.sh` | dev/build 폴링 스크립트 (launchd가 10분마다 실행) |

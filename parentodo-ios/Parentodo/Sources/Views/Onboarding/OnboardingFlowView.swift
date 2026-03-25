@@ -3,6 +3,7 @@ import SwiftUI
 struct OnboardingFlowView: View {
     @Environment(AppState.self) private var appState
     @State private var onboardingState = OnboardingState()
+    let userRepository: UserRepositoryProtocol
 
     var body: some View {
         NavigationStack {
@@ -24,6 +25,10 @@ struct OnboardingFlowView: View {
                             onboardingState.children.removeLast()
                         }
                     } onComplete: {
+                        guard let uid = appState.currentUserUID else { return }
+                        Task {
+                            try? await userRepository.setOnboarded(uid: uid)
+                        }
                         appState.currentFlow = .tutorial
                     }
                 }

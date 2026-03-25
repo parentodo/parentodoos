@@ -20,6 +20,7 @@
 		3692FB91E4D680373098E6D3 /* ZenMaruGothic-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F40D0412D02F624543DFFD42 /* ZenMaruGothic-Bold.ttf */; };
 		3778D1E150FF69EBFF599C6B /* AuthRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4A8B478BA4AA9E880705A1 /* AuthRepository.swift */; };
 		379DBE7A8D8214195EA0BD34 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75DDD1467618E322BAD31188 /* LoginView.swift */; };
+		3C7F0F82A7F300095B1E6A2C /* ATTrackingManager+StatusString.swift in Sources */ = {isa = PBXBuildFile; fileRef = 382FAA60BB742DE1CF57FC15 /* ATTrackingManager+StatusString.swift */; };
 		545C3569CC523BF23448229A /* ZenMaruGothic-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A1BDC373DE9D988A2DD87555 /* ZenMaruGothic-Regular.ttf */; };
 		5C6E36E268B611A6A0837431 /* LoginViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BB2566A3537859EBACB6A4A /* LoginViewModel.swift */; };
 		6737B87073B8D377E3920AB4 /* UserRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6EBBA76D622BE6AE6A0B2B9 /* UserRepository.swift */; };
@@ -29,6 +30,7 @@
 		7A8A1ED2CD8273E732DF02B1 /* SplashView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8676018635843AEEA5033B7 /* SplashView.swift */; };
 		878851142794010062883490 /* SharedComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA100B8860B030CEEB17E525 /* SharedComponents.swift */; };
 		89EC4B324EF1A70E21DC0188 /* HardcodedData.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1CAB68D6DC92F0C1589F720 /* HardcodedData.swift */; };
+		8E45C5953A46E4B5A86AE070 /* SettingViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5997796EC24234925AC7445 /* SettingViewModel.swift */; };
 		8F97C21A89595EF9C083BDBA /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = A1576283F3FF4B7A6985CAEF /* GoogleSignIn */; };
 		9ECE480D3C381D3323989EB5 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = E6927D0546983DDA52DB95D1 /* FirebaseFirestore */; };
 		AC2905C51FD0515E6612963C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 41BF228F0AE0E5290CB128F7 /* Assets.xcassets */; };
@@ -54,6 +56,7 @@
 		0BB2566A3537859EBACB6A4A /* LoginViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginViewModel.swift; sourceTree = "<group>"; };
 		0CDED379CD864D1A3BF0C8D8 /* ImageAsset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageAsset.swift; sourceTree = "<group>"; };
 		18199D5FE381D7F5B7AD9D2E /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
+		382FAA60BB742DE1CF57FC15 /* ATTrackingManager+StatusString.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ATTrackingManager+StatusString.swift"; sourceTree = "<group>"; };
 		41BF228F0AE0E5290CB128F7 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		45474637EDB2110E46F0FFCD /* StartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartView.swift; sourceTree = "<group>"; };
 		5523109671C166557909921D /* StatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusView.swift; sourceTree = "<group>"; };
@@ -72,6 +75,7 @@
 		A369DDE01C8949049C37FFFB /* SettingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingView.swift; sourceTree = "<group>"; };
 		B1F9DBDCFFF42661CF2C9B26 /* AuthResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthResult.swift; sourceTree = "<group>"; };
 		BE459571CFA6D094326F57C7 /* ContentsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentsView.swift; sourceTree = "<group>"; };
+		C5997796EC24234925AC7445 /* SettingViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingViewModel.swift; sourceTree = "<group>"; };
 		C6EBBA76D622BE6AE6A0B2B9 /* UserRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserRepository.swift; sourceTree = "<group>"; };
 		CF4A8B478BA4AA9E880705A1 /* AuthRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthRepository.swift; sourceTree = "<group>"; };
 		DA100B8860B030CEEB17E525 /* SharedComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedComponents.swift; sourceTree = "<group>"; };
@@ -125,6 +129,7 @@
 			isa = PBXGroup;
 			children = (
 				0BB2566A3537859EBACB6A4A /* LoginViewModel.swift */,
+				C5997796EC24234925AC7445 /* SettingViewModel.swift */,
 			);
 			path = ViewModels;
 			sourceTree = "<group>";
@@ -225,6 +230,7 @@
 		8B8A5B6E6F2ED8B267044824 /* Models */ = {
 			isa = PBXGroup;
 			children = (
+				382FAA60BB742DE1CF57FC15 /* ATTrackingManager+StatusString.swift */,
 				B1F9DBDCFFF42661CF2C9B26 /* AuthResult.swift */,
 				F1CAB68D6DC92F0C1589F720 /* HardcodedData.swift */,
 				7B615EDE453BD7964FE27942 /* ParentodoUser.swift */,
@@ -468,6 +474,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BA4D36B4D4A22A69CBBC35F6 /* ATTPromptView.swift in Sources */,
+				3C7F0F82A7F300095B1E6A2C /* ATTrackingManager+StatusString.swift in Sources */,
 				2000044EB98E24E7165ADB4D /* AppState.swift in Sources */,
 				3778D1E150FF69EBFF599C6B /* AuthRepository.swift in Sources */,
 				CB8FA2940D47B06003CC306D /* AuthResult.swift in Sources */,
@@ -487,6 +494,7 @@
 				7868E28B5E17F9215CA2CA06 /* ParentodoUser.swift in Sources */,
 				2C15EFAD924BC3C38738DF2A /* RootView.swift in Sources */,
 				3199AD2E80F03D77E80834D8 /* SettingView.swift in Sources */,
+				8E45C5953A46E4B5A86AE070 /* SettingViewModel.swift in Sources */,
 				878851142794010062883490 /* SharedComponents.swift in Sources */,
 				7A8A1ED2CD8273E732DF02B1 /* SplashView.swift in Sources */,
 				2952CDBB90219C2D47E52500 /* StartView.swift in Sources */,
@@ -566,7 +574,7 @@
 				CODE_SIGN_ENTITLEMENTS = Parentodo/Parentodo.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Distribution";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "$(DEVELOPMENT_TEAM)";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Parentodo/Resources/Info.plist;
@@ -598,7 +606,7 @@
 				CODE_SIGN_ENTITLEMENTS = Parentodo/Parentodo.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Distribution";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "$(DEVELOPMENT_TEAM)";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Parentodo/Resources/Info.plist;
