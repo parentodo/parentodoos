@@ -3,15 +3,41 @@ import SwiftUI
 // MARK: - Color Extension
 
 extension Color {
-    static let parentodoPink = Color(red: 0.96, green: 0.76, blue: 0.78)        // F5C1C7 soft pink
-    static let parentodoPinkDark = Color(red: 0.93, green: 0.58, blue: 0.63)     // ED94A1 button pink
-    static let parentodoBg = Color(red: 0.98, green: 0.97, blue: 0.96)           // warm white
-    static let parentodoWarmBg = Color(red: 0.95, green: 0.93, blue: 0.91)       // warm beige (start screen)
-    static let parentodoCardBg = Color(red: 0.96, green: 0.95, blue: 0.94)       // card background
-    static let parentodoPinkButton = LinearGradient(
-        colors: [Color(red: 0.95, green: 0.68, blue: 0.72), Color(red: 0.93, green: 0.58, blue: 0.63)],
-        startPoint: .leading, endPoint: .trailing
-    )
+    // Figma design tokens (extracted via Figma MCP)
+    static let parentodoPink = Color(hex: 0xFFAAAA)       // --vivid-pink: buttons, accents
+    static let parentodoPinkDark = Color(hex: 0xFFAAAA)    // same as vivid-pink in Figma
+    static let parentodoBg = Color.white                    // screen backgrounds
+    static let parentodoWarmBg = Color(red: 0.95, green: 0.93, blue: 0.91) // start screen bg
+    static let parentodoCardBg = Color.white                // card backgrounds
+    static let parentodoText = Color(hex: 0x616161)        // --dark-grey: primary text
+    static let parentodoTextSecondary = Color(hex: 0x9E9E9E) // --grey: secondary text
+    static let parentodoTextWarm = Color(hex: 0x7D6E6A)    // --warm-dark-grey: card text
+    static let parentodoLighterGrey = Color(hex: 0xF7F7F7) // --lighter-grey: borders
+    static let parentodoPinkButton = Color(hex: 0xFFAAAA)   // solid pink, not gradient
+
+    // Hex initializer
+    init(hex: UInt, alpha: Double = 1.0) {
+        self.init(
+            red: Double((hex >> 16) & 0xFF) / 255.0,
+            green: Double((hex >> 8) & 0xFF) / 255.0,
+            blue: Double(hex & 0xFF) / 255.0,
+            opacity: alpha
+        )
+    }
+}
+
+// MARK: - Figma Font Helpers
+
+extension Font {
+    static func zenMaru(_ size: CGFloat) -> Font {
+        .custom("ZenMaruGothic-Bold", size: size)
+    }
+    static func zenMaruRegular(_ size: CGFloat) -> Font {
+        .custom("ZenMaruGothic-Regular", size: size)
+    }
+    static func zenMaruMedium(_ size: CGFloat) -> Font {
+        .custom("ZenMaruGothic-Medium", size: size)
+    }
 }
 
 // MARK: - Bottom Action Button (Single)
@@ -24,15 +50,16 @@ struct BottomActionButton: View {
         VStack(spacing: 0) {
             Button(action: action) {
                 Text(title)
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.zenMaru(16))            // Figma: H6 16px Bold
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 56)
-                    .background(Color.parentodoPinkButton)
-                    .cornerRadius(28)
+                    .frame(height: 52)             // Figma: h-52
+                    .background(Color.parentodoPink)
+                    .cornerRadius(30)              // Figma: rounded-30
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 16)
+            .padding(.horizontal, 24)             // Figma: px-24
+            .padding(.top, 20)                    // Figma: pt-20
+            .padding(.bottom, 36)                 // Figma: pb-36
         }
         .background(Color.white)
     }
@@ -47,29 +74,30 @@ struct DualBottomButtons: View {
     var onNext: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 20) {                    // Figma: gap-20
             Button(action: onBack) {
                 Text(backTitle)
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundColor(.parentodoPinkDark)
+                    .font(.zenMaru(16))           // Figma: H6 16px Bold
+                    .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 56)
-                    .background(Color.parentodoPink.opacity(0.4))
-                    .cornerRadius(28)
+                    .frame(height: 52)            // Figma: h-52
+                    .background(Color.parentodoPink)
+                    .cornerRadius(30)             // Figma: rounded-30
             }
 
             Button(action: onNext) {
                 Text(nextTitle)
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.zenMaru(16))
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 56)
-                    .background(Color.parentodoPinkButton)
-                    .cornerRadius(28)
+                    .frame(height: 52)
+                    .background(Color.parentodoPink)
+                    .cornerRadius(30)
             }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 16)
+        .padding(.horizontal, 24)             // Figma: px-24
+        .padding(.top, 20)                    // Figma: pt-20
+        .padding(.bottom, 36)                 // Figma: pb-36
         .background(Color.white)
     }
 }
@@ -94,6 +122,71 @@ struct SectionHeader: View {
 // MARK: - Equatable for AppFlow
 
 extension AppState.AppFlow: Equatable {}
+
+// MARK: - Avatar Image View (Photo with fallback)
+
+struct AvatarImageView: View {
+    let style: FamilyMember.FamilyAvatarStyle
+    var size: CGFloat = 36
+
+    var body: some View {
+        if let photo = style.imageAsset.image {
+            photo
+                .resizable()
+                .scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(Circle())
+        } else {
+            FeltDollAvatar(style: style, size: size)
+        }
+    }
+}
+
+// MARK: - Todo Set Image View (Photo with SF Symbol fallback)
+
+struct TodoSetImageView: View {
+    let todoSet: TodoSet
+    var size: CGFloat = 56
+
+    var body: some View {
+        if let assetName = todoSet.imageAssetName,
+           let photo = ImageAsset(rawValue: assetName)?.image {
+            photo
+                .resizable()
+                .scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+        } else {
+            Image(systemName: todoSet.icon)
+                .font(.system(size: size * 0.5))
+                .foregroundColor(.parentodoPinkDark)
+                .frame(width: size, height: size)
+                .background(Color.parentodoPink.opacity(0.3))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+    }
+}
+
+// MARK: - Illustration Image View (Photo with programmatic fallback)
+
+struct IllustrationImageView: View {
+    let assetName: String
+    let fallbackVariant: FeltDollIllustration.Variant
+    var height: CGFloat = 140
+
+    var body: some View {
+        if let photo = ImageAsset(rawValue: assetName)?.image {
+            photo
+                .resizable()
+                .scaledToFill()
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+        } else {
+            FeltDollIllustration(variant: fallbackVariant, height: height)
+        }
+    }
+}
 
 // MARK: - Felt Doll Avatar (Small - for lists)
 
@@ -213,22 +306,20 @@ struct FeltDollIllustration: View {
         ZStack {
             // Warm background
             RoundedRectangle(cornerRadius: 16)
-                .fill(cardGradient)
+                .fill(Self.cardGradient)
                 .frame(height: height)
 
             illustrationContent
         }
     }
 
-    private var cardGradient: LinearGradient {
-        LinearGradient(
-            colors: [
-                Color(red: 0.96, green: 0.94, blue: 0.92),
-                Color(red: 0.94, green: 0.92, blue: 0.9)
-            ],
-            startPoint: .top, endPoint: .bottom
-        )
-    }
+    private static let cardGradient = LinearGradient(
+        colors: [
+            Color(red: 0.96, green: 0.94, blue: 0.92),
+            Color(red: 0.94, green: 0.92, blue: 0.9)
+        ],
+        startPoint: .top, endPoint: .bottom
+    )
 
     @ViewBuilder
     private var illustrationContent: some View {

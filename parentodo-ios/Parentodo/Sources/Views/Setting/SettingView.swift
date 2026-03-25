@@ -2,139 +2,144 @@ import SwiftUI
 
 struct SettingView: View {
     @State private var showAddMember = false
+    @State private var enabledCategories: Set<TimeCategory> = Set(TimeCategory.allCases)
+    @State private var showBackupAlert = false
 
     var body: some View {
         NavigationStack {
             List {
-                // Family members section - with felt doll avatars
-                Section("家族") {
+                // Family members (Figma: children first, "編集" buttons, "+" in header, no role subtitle)
+                Section {
                     ForEach(HardcodedData.familyMembers) { member in
                         HStack(spacing: 12) {
-                            FeltDollAvatar(style: member.avatarStyle, size: 40)
+                            AvatarImageView(style: member.avatarStyle, size: 40)
 
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(member.name)
-                                    .font(.system(size: 16, weight: .medium))
-                                Text(member.role.rawValue)
-                                    .font(.system(size: 13))
-                                    .foregroundColor(.secondary)
-                            }
+                            Text(member.name)
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(.parentodoText)
 
                             Spacer()
 
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 14))
-                                .foregroundColor(.gray)
+                            Button("編集") {}
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundColor(.parentodoPinkDark)
                         }
                         .padding(.vertical, 4)
                     }
-
-                    Button {
-                        showAddMember = true
-                    } label: {
-                        HStack {
+                } header: {
+                    HStack {
+                        Text("家族")
+                        Spacer()
+                        Button {
+                            showAddMember = true
+                        } label: {
                             Image(systemName: "plus.circle.fill")
-                                .foregroundColor(.parentodoPinkDark)
-                            Text("メンバーを追加")
+                                .font(.system(size: 22))
                                 .foregroundColor(.parentodoPinkDark)
                         }
                     }
                 }
 
-                // View settings
-                Section("表示設定") {
-                    NavigationLink("時間カテゴリの表示") {
-                        TimeCategorySettingsView()
-                    }
-                    NavigationLink("ソート順") {
-                        SortSettingsView()
-                    }
-                }
-
-                // Plans
-                Section("プラン管理") {
-                    ForEach(HardcodedData.todoSets) { todoSet in
+                // Active todo sets only (Figma shows 3: 出産準備, 出産後のうつ管理, 予防接種)
+                Section("利用中のやることセット") {
+                    ForEach(HardcodedData.activeTodoSets) { todoSet in
                         HStack(spacing: 12) {
-                            Image(systemName: todoSet.icon)
-                                .foregroundColor(.parentodoPinkDark)
-                                .frame(width: 32)
+                            TodoSetImageView(todoSet: todoSet, size: 32)
 
                             Text(todoSet.title)
                                 .font(.system(size: 16))
+                                .foregroundColor(.parentodoText)
 
                             Spacer()
 
-                            Text("\(todoSet.items.count)項目")
-                                .font(.system(size: 13))
-                                .foregroundColor(.secondary)
+                            Text("詳細")
+                                .font(.system(size: 14))
+                                .foregroundColor(.parentodoPinkDark)
                         }
                     }
                 }
 
-                // App info
-                Section("アプリ情報") {
-                    HStack {
-                        Text("バージョン")
+                // Period display toggles (Figma: 9 categories inline)
+                Section("期間表示") {
+                    ForEach(TimeCategory.allCases) { category in
+                        Toggle(category.displayName, isOn: Binding(
+                            get: { enabledCategories.contains(category) },
+                            set: { isOn in
+                                if isOn {
+                                    enabledCategories.insert(category)
+                                } else {
+                                    enabledCategories.remove(category)
+                                }
+                            }
+                        ))
+                        .tint(.parentodoPinkDark)
+                    }
+                }
+
+                // Premium plan banner
+                Section {
+                    HStack(spacing: 12) {
+                        Image(systemName: "star.fill")
+                            .font(.system(size: 20))
+                            .foregroundColor(.yellow)
+
+                        Text("有料プラン（広告非表示）")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.parentodoText)
+
                         Spacer()
-                        Text("1.0.0")
-                            .foregroundColor(.secondary)
+                    }
+                    .padding(.vertical, 4)
+                }
+
+                // Backup button
+                Section {
+                    Button {
+                        showBackupAlert = true
+                    } label: {
+                        HStack {
+                            Text("バックアップ")
+                                .foregroundColor(.parentodoText)
+                            Spacer()
+                        }
                     }
                 }
             }
             .navigationTitle("設定")
+            .navigationBarTitleDisplayMode(.inline)
             .alert("メンバー追加", isPresented: $showAddMember) {
                 Button("OK") {}
             } message: {
                 Text("デモ版では追加できません")
             }
-        }
-    }
-}
-
-// MARK: - Time Category Settings
-
-struct TimeCategorySettingsView: View {
-    @State private var enabledCategories: Set<TimeCategory> = Set(TimeCategory.allCases)
-
-    var body: some View {
-        List {
-            ForEach(TimeCategory.allCases) { category in
-                Toggle(category.displayName, isOn: Binding(
-                    get: { enabledCategories.contains(category) },
-                    set: { isOn in
-                        if isOn {
-                            enabledCategories.insert(category)
-                        } else {
-                            enabledCategories.remove(category)
-                        }
-                    }
-                ))
-                .tint(.parentodoPinkDark)
+            .alert("バックアップ", isPresented: $showBackupAlert) {
+                Button("OK") {}
+            } message: {
+                Text("デモ版ではバックアップできません")
             }
         }
-        .navigationTitle("時間カテゴリ")
     }
 }
 
 // MARK: - Sort Settings
 
 struct SortSettingsView: View {
-    @State private var selectedSort = 0
+    @State private var selectedSort = "時間カテゴリ順"
     private let sortOptions = ["時間カテゴリ順", "担当者順", "ラベル順", "作成日順"]
 
     var body: some View {
         List {
-            ForEach(sortOptions.indices, id: \.self) { index in
+            ForEach(sortOptions, id: \.self) { option in
                 HStack {
-                    Text(sortOptions[index])
+                    Text(option)
                     Spacer()
-                    if index == selectedSort {
+                    if option == selectedSort {
                         Image(systemName: "checkmark")
                             .foregroundColor(.parentodoPinkDark)
                     }
                 }
                 .contentShape(Rectangle())
-                .onTapGesture { selectedSort = index }
+                .onTapGesture { selectedSort = option }
             }
         }
         .navigationTitle("ソート順")

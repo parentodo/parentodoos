@@ -1,0 +1,23 @@
+{
+  "files.associations": {
+    "*.swift": "swift",
+    "project.yml": "yaml"
+  },
+  "files.exclude": {
+    "**/.DS_Store": true,
+    "**/DerivedData": true,
+    "**/*.xcodeproj": false,
+    "**/build": true
+  },
+  "search.exclude": {
+    "**/DerivedData": true,
+    "**/*.xcodeproj": true
+  },
+  "editor.formatOnSave": false,
+  "editor.tabSize": 4,
+  "[swift]": {
+    "editor.tabSize": 4,
+    "editor.insertSpaces": true
+  },
+  "makefile.configureOnOpen": false
+}

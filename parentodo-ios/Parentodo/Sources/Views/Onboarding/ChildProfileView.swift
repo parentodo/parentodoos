@@ -11,23 +11,24 @@ struct ChildProfileView: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 24) {
-                    // Header
+                    // Figma: H4 20px Bold, #616161, centered
                     Text(state.currentChildLabel)
-                        .font(.system(size: 24, weight: .bold))
+                        .font(.zenMaru(20))
+                        .foregroundColor(.parentodoText)
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.top, 20)
 
-                    // Large circular avatar - matching Figma felt doll
+                    // Figma: 227px avatar area
                     ZStack {
                         Circle()
-                            .fill(Color(red: 0.96, green: 0.94, blue: 0.92))
-                            .frame(width: 180, height: 180)
+                            .fill(Color.parentodoLighterGrey)
+                            .frame(width: 200, height: 200)
 
-                        FeltDollAvatar(style: avatarStyleForGender, size: 120)
+                        AvatarImageView(style: avatarStyleForGender, size: 160)
                     }
 
-                    // Form fields - matching Figma layout
-                    VStack(spacing: 16) {
+                    // Form fields — Figma: h=52 each, rounded=20, border=#F7F7F7, gap=12
+                    VStack(spacing: 12) {
                         // Photo registration
                         ProfileInputRow(placeholder: "写真登録")
 
@@ -37,30 +38,26 @@ struct ChildProfileView: View {
                         // Birthday
                         ProfileInputRow(placeholder: "誕生日（出産予定日）", text: $birthday)
 
-                        // Gender selector - 3 options matching Figma
-                        HStack(spacing: 8) {
-                            ForEach(Child.Gender.allCases, id: \.rawValue) { gender in
+                        // Gender toggle — Figma: h=52, rounded edges, border=#F7F7F7
+                        HStack(spacing: 0) {
+                            ForEach(Array(Child.Gender.allCases.enumerated()), id: \.element.rawValue) { index, gender in
                                 Button {
                                     selectedGender = gender
                                 } label: {
                                     Text(gender.rawValue)
-                                        .font(.system(size: 15, weight: .medium))
-                                        .foregroundColor(selectedGender == gender ? .parentodoPinkDark : .secondary)
+                                        .font(.zenMaru(16))
+                                        .foregroundColor(selectedGender == gender ? .parentodoPink : .parentodoTextSecondary)
                                         .frame(maxWidth: .infinity)
-                                        .frame(height: 44)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 8)
-                                                .stroke(
-                                                    selectedGender == gender
-                                                        ? Color.parentodoPinkDark
-                                                        : Color.gray.opacity(0.3),
-                                                    lineWidth: 1.5
-                                                )
+                                        .frame(height: 52)
+                                        .background(Color.white)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: index == 0 ? 20 : (index == 2 ? 20 : 0))
+                                                .stroke(Color.parentodoLighterGrey, lineWidth: 4)
                                         )
                                 }
                             }
                         }
-                        .padding(.horizontal, 24)
+                        .clipShape(RoundedRectangle(cornerRadius: 20))
                     }
                 }
             }
@@ -131,14 +128,15 @@ struct ProfileInputRow: View {
 
     var body: some View {
         TextField(placeholder, text: $text)
-            .font(.system(size: 16))
-            .foregroundColor(.primary)
-            .padding(.horizontal, 16)
-            .frame(height: 50)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .stroke(Color.gray.opacity(0.3), lineWidth: 1)
-            )
+            .font(.zenMaru(16))                    // Figma: H6 16px Bold
+            .foregroundColor(.parentodoTextSecondary) // Figma: #9E9E9E placeholder
+            .multilineTextAlignment(.center)        // Figma: text-center
             .padding(.horizontal, 24)
+            .frame(height: 52)                     // Figma: h-52
+            .background(
+                RoundedRectangle(cornerRadius: 20) // Figma: rounded-20
+                    .stroke(Color.parentodoLighterGrey, lineWidth: 4) // Figma: border-4 #F7F7F7
+            )
+            .padding(.horizontal, 0)               // Already inside padded VStack
     }
 }

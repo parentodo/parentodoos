@@ -70,8 +70,10 @@ struct TodoSet: Identifiable, Hashable {
     let id = UUID()
     var title: String
     var subtitle: String
+    var description: String
     var items: [TodoSetItem]
     var icon: String
+    var imageAssetName: String?
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
@@ -127,11 +129,15 @@ enum HardcodedData {
 
     // MARK: - Family Members
 
+    static let adultFamilyMembers: [FamilyMember] = familyMembers.filter { $0.role != .child }
+
     static let familyMembers: [FamilyMember] = [
-        FamilyMember(name: "ママ", role: .mama, avatarStyle: .mama),
-        FamilyMember(name: "パパ", role: .papa, avatarStyle: .papa),
+        // Figma order: children first, then parents
         FamilyMember(name: "ゆう", role: .child, avatarStyle: .toddlerBoy),
-        FamilyMember(name: "あき", role: .child, avatarStyle: .baby)
+        FamilyMember(name: "あき", role: .child, avatarStyle: .baby),
+        FamilyMember(name: "こうたろう", role: .child, avatarStyle: .toddlerGirl),
+        FamilyMember(name: "ママ", role: .mama, avatarStyle: .mama),
+        FamilyMember(name: "パパ", role: .papa, avatarStyle: .papa)
     ]
 
     // MARK: - Todo Sets
@@ -139,7 +145,8 @@ enum HardcodedData {
     static let todoSets: [TodoSet] = [
         TodoSet(
             title: "妊婦健診",
-            subtitle: "임산부 검진 스케줄",
+            subtitle: "妊娠中の健診スケジュール",
+            description: "妊娠初期から出産までの健診スケジュールをまとめました。時期ごとの検査内容を確認できます。",
             items: [
                 TodoSetItem(title: "初回健診", period: "妊娠8週"),
                 TodoSetItem(title: "血液検査", period: "妊娠10週"),
@@ -147,33 +154,39 @@ enum HardcodedData {
                 TodoSetItem(title: "妊婦健診（2回目）", period: "妊娠16週"),
                 TodoSetItem(title: "性別確認", period: "妊娠20週")
             ],
-            icon: "stethoscope"
+            icon: "stethoscope",
+            imageAssetName: "todoset_prenatal"
         ),
         TodoSet(
             title: "出産準備",
-            subtitle: "출산 전 준비 체크리스트",
+            subtitle: "出産前の準備チェックリスト",
+            description: "赤ちゃんを迎える準備は万全ですか？ベビー用品の購入から入院準備まで、やることを一覧にしました。",
             items: [
                 TodoSetItem(title: "ベビーベッド購入", period: "妊娠28週まで"),
                 TodoSetItem(title: "入院バッグ準備", period: "妊娠36週まで"),
                 TodoSetItem(title: "チャイルドシート設置", period: "妊娠37週まで"),
                 TodoSetItem(title: "産院への道確認", period: "妊娠38週まで")
             ],
-            icon: "bag.fill"
+            icon: "bag.fill",
+            imageAssetName: "todoset_birth_prep"
         ),
         TodoSet(
             title: "出産後のうつ管理",
-            subtitle: "산후 우울증 관리",
+            subtitle: "産後のメンタルケア",
+            description: "産後うつは誰にでも起こりえます。毎日の気分チェックや相談窓口の確認など、ケアのポイントをまとめました。",
             items: [
                 TodoSetItem(title: "気分チェック", period: "毎日"),
                 TodoSetItem(title: "睡眠記録", period: "毎日"),
                 TodoSetItem(title: "相談窓口確認", period: "出産後1週"),
                 TodoSetItem(title: "産後健診", period: "出産後1ヶ月")
             ],
-            icon: "heart.fill"
+            icon: "heart.fill",
+            imageAssetName: "todoset_postpartum"
         ),
         TodoSet(
             title: "予防接種",
-            subtitle: "자녀 예방접종 일정",
+            subtitle: "お子さまの予防接種スケジュール",
+            description: "生後2ヶ月から始まる予防接種のスケジュールです。接種時期を逃さないようチェックしましょう。",
             items: [
                 TodoSetItem(title: "B型肝炎（1回目）", period: "生後2ヶ月"),
                 TodoSetItem(title: "ロタウイルス（1回目）", period: "生後2ヶ月"),
@@ -182,9 +195,111 @@ enum HardcodedData {
                 TodoSetItem(title: "四種混合（1回目）", period: "生後3ヶ月"),
                 TodoSetItem(title: "BCG", period: "生後5ヶ月")
             ],
-            icon: "syringe"
+            icon: "syringe",
+            imageAssetName: "todoset_vaccination"
+        ),
+        TodoSet(
+            title: "出産後の行政手続き",
+            subtitle: "届出・申請の期限管理",
+            description: "出生届、健康保険、児童手当など、出産後に必要な行政手続きをまとめました。",
+            items: [
+                TodoSetItem(title: "出生届", period: "出産後14日以内"),
+                TodoSetItem(title: "健康保険加入", period: "出産後すぐ"),
+                TodoSetItem(title: "児童手当申請", period: "出産後15日以内")
+            ],
+            icon: "doc.text.fill",
+            imageAssetName: nil
+        ),
+        TodoSet(
+            title: "出産後のダイエット",
+            subtitle: "産後の体調回復プラン",
+            description: "産後の体調回復と健康的なダイエットのスケジュールです。",
+            items: [
+                TodoSetItem(title: "産後体操開始", period: "産後1ヶ月"),
+                TodoSetItem(title: "骨盤ベルト使用", period: "産後すぐ")
+            ],
+            icon: "figure.walk",
+            imageAssetName: nil
+        ),
+        TodoSet(
+            title: "子供の記念日",
+            subtitle: "大切な記念日リスト",
+            description: "お食い初め、初節句、誕生日など、子供の成長に合わせた記念日をまとめました。",
+            items: [
+                TodoSetItem(title: "お食い初め", period: "生後100日"),
+                TodoSetItem(title: "初節句", period: "生後初の節句"),
+                TodoSetItem(title: "1歳誕生日", period: "1歳")
+            ],
+            icon: "gift.fill",
+            imageAssetName: nil
+        ),
+        TodoSet(
+            title: "離乳食",
+            subtitle: "月齢別の離乳食ガイド",
+            description: "生後5ヶ月からの離乳食スケジュール。初期・中期・後期の進め方をガイドします。",
+            items: [
+                TodoSetItem(title: "離乳食開始（10倍粥）", period: "生後5ヶ月"),
+                TodoSetItem(title: "野菜ペースト開始", period: "生後6ヶ月"),
+                TodoSetItem(title: "タンパク質開始", period: "生後7ヶ月")
+            ],
+            icon: "fork.knife",
+            imageAssetName: nil
+        ),
+        TodoSet(
+            title: "育児用品",
+            subtitle: "必要なベビー用品リスト",
+            description: "新生児期から必要になる育児用品のチェックリストです。",
+            items: [
+                TodoSetItem(title: "ベビーカー", period: "出産前"),
+                TodoSetItem(title: "抱っこ紐", period: "生後1ヶ月"),
+                TodoSetItem(title: "ベビーバス", period: "出産前")
+            ],
+            icon: "cart.fill",
+            imageAssetName: nil
+        ),
+        TodoSet(
+            title: "通園準備",
+            subtitle: "保育園・幼稚園の準備",
+            description: "入園に必要な持ち物や手続きのチェックリストです。",
+            items: [
+                TodoSetItem(title: "入園申し込み", period: "入園前年の秋"),
+                TodoSetItem(title: "制服購入", period: "入園2ヶ月前"),
+                TodoSetItem(title: "名前つけ", period: "入園1ヶ月前")
+            ],
+            icon: "building.2.fill",
+            imageAssetName: nil
+        ),
+        TodoSet(
+            title: "小学校の入学準備",
+            subtitle: "入学前の準備リスト",
+            description: "ランドセル購入から学用品の準備まで、小学校入学に必要なことをまとめました。",
+            items: [
+                TodoSetItem(title: "ランドセル購入", period: "年長の夏"),
+                TodoSetItem(title: "学用品購入", period: "入学2ヶ月前"),
+                TodoSetItem(title: "通学路確認", period: "入学1ヶ月前")
+            ],
+            icon: "backpack.fill",
+            imageAssetName: nil
+        ),
+        TodoSet(
+            title: "七五三の準備",
+            subtitle: "七五三のお祝い準備",
+            description: "着物の手配から写真撮影の予約まで、七五三の準備をまとめました。",
+            items: [
+                TodoSetItem(title: "着物レンタル予約", period: "3ヶ月前"),
+                TodoSetItem(title: "写真スタジオ予約", period: "2ヶ月前"),
+                TodoSetItem(title: "神社予約", period: "1ヶ月前")
+            ],
+            icon: "sparkles",
+            imageAssetName: nil
         )
     ]
+
+    // MARK: - Active Todo Sets (for Settings display)
+
+    static let activeTodoSets: [TodoSet] = todoSets.filter {
+        ["出産準備", "出産後のうつ管理", "予防接種"].contains($0.title)
+    }
 
     // MARK: - Sample Todos
 
@@ -229,6 +344,10 @@ enum HardcodedData {
     static var completionPercentage: Int { completedTodos * 100 / totalTodos }
 
     static let memberStats: [MemberStat] = [
+        // Figma order: children first, then parents
+        MemberStat(name: "ゆう", completed: 34, total: 159),
+        MemberStat(name: "あき", completed: 34, total: 159),
+        MemberStat(name: "こうたろう", completed: 34, total: 159),
         MemberStat(name: "ママ", completed: 20, total: 85),
         MemberStat(name: "パパ", completed: 14, total: 74)
     ]
@@ -242,6 +361,7 @@ enum HardcodedData {
         case "パパ": return .papa
         case "ゆう": return .toddlerBoy
         case "あき": return .baby
+        case "こうたろう": return .toddlerGirl
         default: return .baby
         }
     }
