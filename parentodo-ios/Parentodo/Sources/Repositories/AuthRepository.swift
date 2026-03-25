@@ -107,6 +107,9 @@ final class AuthRepository: AuthRepositoryProtocol {
 
     func signOut() throws {
         try Auth.auth().signOut()
+        // Clear cached provider sessions (best-effort, non-throwing)
+        GIDSignIn.sharedInstance.signOut()
+        // Future: Apple token revocation, LINE signOut, OIDC provider signOut
     }
 
     // MARK: - Nonce (Apple Sign-In)

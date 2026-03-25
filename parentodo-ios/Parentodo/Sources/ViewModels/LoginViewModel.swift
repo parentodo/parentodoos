@@ -215,4 +215,21 @@ final class LoginViewModel {
         resendCooldownActive = false
         errorMessage = nil
     }
+
+    // MARK: - Post-Login Routing
+
+    func onLogin(appState: AppState) async {
+        guard let uid = authResult?.uid else { return }
+        let onboarded = await userRepository.checkOnboarded(uid: uid)
+        if onboarded {
+            let attStatus = ATTrackingManager.trackingAuthorizationStatus
+            if attStatus == .notDetermined {
+                appState.currentFlow = .att
+            } else {
+                appState.currentFlow = .main
+            }
+        } else {
+            appState.currentFlow = .onboarding
+        }
+    }
 }

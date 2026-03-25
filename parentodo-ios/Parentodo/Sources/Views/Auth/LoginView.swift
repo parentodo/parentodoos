@@ -224,7 +224,7 @@ struct LoginView: View {
         .onChange(of: viewModel.isAuthenticated) { _, isAuth in
             if isAuth {
                 appState.currentUserUID = viewModel.authResult?.uid
-                appState.currentFlow = .onboarding
+                Task { await viewModel.onLogin(appState: appState) }
             }
         }
         .onChange(of: appState.pendingMagicLinkURL) { _, url in
