@@ -19,18 +19,18 @@ struct StartView: View {
             VStack(spacing: 20) {
                 // Figma: Zen Maru Gothic Bold 40px, white, lineHeight 1.2
                 Text("父母手帳")
-                    .font(.system(size: 40, weight: .bold, design: .rounded))
+                    .font(.custom("ZenMaruGothic-Bold", size: 40))
                     .foregroundColor(.white)
                     .lineSpacing(40 * 0.2)
 
                 // Figma: Zen Maru Gothic Bold 20px, white, lineHeight 1.6
                 VStack(spacing: 0) {
                     Text("親のやるべきことが")
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .font(.custom("ZenMaruGothic-Bold", size: 20))
                         .foregroundColor(.white)
                         .lineSpacing(20 * 0.6)
                     Text("すぐわかる育児手帳")
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .font(.custom("ZenMaruGothic-Bold", size: 20))
                         .foregroundColor(.white)
                         .lineSpacing(20 * 0.6)
                 }
@@ -45,7 +45,7 @@ struct StartView: View {
                     appState.currentFlow = .onboarding
                 } label: {
                     Text("次へ")
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .font(.custom("ZenMaruGothic-Bold", size: 16))
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
                         .frame(height: 52)

@@ -95,6 +95,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.2pac.parentodo.dev
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: true
+        INFOPLIST_FILE: Parentodo/Resources/Info.plist
         INFOPLIST_KEY_UILaunchScreen_Generation: true
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait"
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: false
