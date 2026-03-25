@@ -10,7 +10,18 @@ struct ParentodoApp: App {
     private let userRepository: UserRepository
 
     init() {
+        let isTesting = NSClassFromString("XCTestCase") != nil
+
         FirebaseApp.configure()
+
+        // Skip Crashlytics + GIDSignIn in test host — they may throw NSExceptions
+        // that kill the test runner before tests can start.
+        if isTesting {
+            authRepository = AuthRepository()
+            userRepository = UserRepository()
+            return
+        }
+
         // Crashlytics collection — toggle to false for GDPR consent gating
         Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)
 
