@@ -39,8 +39,11 @@ struct RootView: View {
         .onChange(of: appState.currentFlow) { old, new in
             // Only reset on logout (from .main to .login)
             if old == .main && new == .login {
-                loginViewModel = nil
-                hasCheckedSession = false
+                loginViewModel = LoginViewModel(
+                    authRepository: authRepository,
+                    userRepository: userRepository
+                )
+                hasCheckedSession = true
             }
         }
         .task {

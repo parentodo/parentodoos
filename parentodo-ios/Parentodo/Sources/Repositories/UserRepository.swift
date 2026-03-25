@@ -33,9 +33,9 @@ final class UserRepository: UserRepositoryProtocol {
 
             if snapshot.exists {
                 // UPDATE: only mutable fields — preserve signUpDate (AC5)
+                // NOTE: attConsentStatus intentionally excluded — dedicated writer only (updateATTStatus)
                 try await docRef.updateData([
                     "lastLoginDate": FieldValue.serverTimestamp(),
-                    "attConsentStatus": attStatus,
                     "locale": Locale.current.identifier
                 ])
             } else {
