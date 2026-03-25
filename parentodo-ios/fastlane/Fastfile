@@ -10,11 +10,33 @@ Dotenv.overload(".env") if File.exist?(".env")
 
 platform :ios do
 
+  # ─── Test Lane ──────────────────────────────────────────────────────────────
+  # Run unit tests with code coverage. Called standalone or as gate before builds.
+  desc "Run unit tests with code coverage"
+  lane :test do
+    sh("cd .. && xcodegen generate")
+
+    run_tests(
+      scheme: "Parentodo",
+      testplan: "Parentodo",
+      device: "iPhone 17 Pro",
+      code_coverage: true,
+      result_bundle: true,
+      output_directory: "./build/test_output",
+      xcargs: "CODE_SIGNING_ALLOWED=NO"
+    )
+
+    UI.success("All tests passed with coverage!")
+  end
+
   # ─── Dev Lane ────────────────────────────────────────────────────────────────
   # Triggered by: post-merge hook on dev/build branch (auto every 10 min via launchd)
   # Output: Signed .ipa uploaded to TestFlight (com.2pac.parentodo.dev)
   desc "Build dev IPA and upload to TestFlight"
   lane :dev do
+    # Run tests as quality gate
+    test
+
     # Regenerate .xcodeproj from project.yml (XcodeGen)
     sh("cd .. && xcodegen generate")
 
@@ -75,6 +97,9 @@ platform :ios do
   lane :release do
     # Ensure working directory is clean
     ensure_git_status_clean
+
+    # Run tests as quality gate
+    test
 
     # Regenerate .xcodeproj from project.yml (XcodeGen)
     sh("cd .. && xcodegen generate")

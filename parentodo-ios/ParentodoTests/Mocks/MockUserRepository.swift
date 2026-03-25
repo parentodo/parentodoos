@@ -1,0 +1,39 @@
+import Foundation
+@testable import Parentodo
+
+@MainActor
+final class MockUserRepository: UserRepositoryProtocol {
+
+    // MARK: - Stubbed return values
+
+    var stubbedOnboarded = false
+    var stubbedError: Error?
+
+    // MARK: - Call tracking
+
+    var createOrUpdateUserCalled = false
+    var lastATTStatus: String?
+    var setOnboardedCalled = false
+
+    // MARK: - Protocol
+
+    func createOrUpdateUser(from authResult: AuthResult, attStatus: String) async throws {
+        createOrUpdateUserCalled = true
+        lastATTStatus = attStatus
+        if let error = stubbedError { throw error }
+    }
+
+    func updateATTStatus(uid: String, status: String) async throws {
+        lastATTStatus = status
+        if let error = stubbedError { throw error }
+    }
+
+    func checkOnboarded(uid: String) async -> Bool {
+        stubbedOnboarded
+    }
+
+    func setOnboarded(uid: String) async throws {
+        setOnboardedCalled = true
+        if let error = stubbedError { throw error }
+    }
+}
