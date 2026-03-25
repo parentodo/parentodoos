@@ -5,12 +5,15 @@ import SwiftUI
 @Observable @MainActor
 final class AppState {
     var currentFlow: AppFlow = .splash
+    var currentUserUID: String?
 
     enum AppFlow {
         case splash
         case start
+        case login
         case onboarding
         case tutorial
+        case att
         case main
     }
 }

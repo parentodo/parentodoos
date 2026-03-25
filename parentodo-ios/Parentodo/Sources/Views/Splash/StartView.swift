@@ -38,24 +38,21 @@ struct StartView: View {
             .padding(.top, 160)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .safeAreaInset(edge: .bottom) {
-            // Figma: pink capsule button, #FAA, h52, rounded 30, pb36
-            VStack(spacing: 0) {
-                Button {
-                    appState.currentFlow = .onboarding
-                } label: {
-                    Text("次へ")
-                        .font(.custom("ZenMaruGothic-Bold", size: 16))
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 52)
-                        .background(Color(red: 1.0, green: 0.67, blue: 0.67)) // #FAA
-                        .cornerRadius(30)
-                }
-                .padding(.horizontal, 24)
+        .overlay(alignment: .bottom) {
+            // Figma: pink capsule button, #FAA, h52, rounded 30
+            Button {
+                appState.currentFlow = .login
+            } label: {
+                Text("次へ")
+                    .font(.custom("ZenMaruGothic-Bold", size: 16))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(Color(red: 1.0, green: 0.67, blue: 0.67)) // #FAA
+                    .cornerRadius(30)
             }
-            .padding(.bottom, 36)
-            .padding(.top, 20)
+            .padding(.horizontal, 24)
+            .padding(.bottom, 60)
         }
     }
 }
