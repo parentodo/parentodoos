@@ -1,0 +1,172 @@
+#!/bin/bash
+# Local build script for Parentodo iOS.
+#
+# Usage:
+#   ./scripts/local-build.sh              # test + coverage check + build
+#   ./scripts/local-build.sh --deploy dev  # test + coverage check + build + TestFlight (dev)
+#   ./scripts/local-build.sh --deploy prod # test + coverage check + build + TestFlight (prod)
+#   ./scripts/local-build.sh --skip-tests  # build without tests/coverage
+#   ./scripts/local-build.sh --min-coverage 50  # override minimum coverage (default: 80)
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_DIR="$(dirname "$SCRIPT_DIR")"
+IOS_DIR="$REPO_DIR/parentodo-ios"
+LOG_PREFIX="[local-build]"
+
+# ── Parse arguments ──────────────────────────────────────────────────────────
+DEPLOY=""
+SKIP_TESTS=false
+MIN_COVERAGE=80
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --deploy)
+      if [[ -z "${2:-}" ]]; then
+        echo "$LOG_PREFIX ERROR: --deploy requires 'dev' or 'prod'" >&2
+        exit 1
+      fi
+      DEPLOY="$2"
+      if [[ "$DEPLOY" != "dev" && "$DEPLOY" != "prod" ]]; then
+        echo "$LOG_PREFIX ERROR: --deploy must be 'dev' or 'prod' (got '$DEPLOY')" >&2
+        exit 1
+      fi
+      shift 2
+      ;;
+    --skip-tests)
+      SKIP_TESTS=true
+      shift
+      ;;
+    --min-coverage)
+      if [[ -z "${2:-}" ]]; then
+        echo "$LOG_PREFIX ERROR: --min-coverage requires a number (e.g. 80)" >&2
+        exit 1
+      fi
+      MIN_COVERAGE="$2"
+      shift 2
+      ;;
+    -h|--help)
+      echo "Usage: $0 [--skip-tests] [--deploy dev|prod] [--min-coverage N]"
+      echo ""
+      echo "Options:"
+      echo "  --skip-tests       Skip running tests and coverage check"
+      echo "  --deploy dev       Build and upload to TestFlight (dev)"
+      echo "  --deploy prod      Build and upload to TestFlight (prod)"
+      echo "  --min-coverage N   Minimum coverage percentage (default: 80)"
+      echo "  -h, --help         Show this help"
+      exit 0
+      ;;
+    *)
+      echo "$LOG_PREFIX ERROR: Unknown option '$1'" >&2
+      exit 1
+      ;;
+  esac
+done
+
+log() { echo "$LOG_PREFIX $(date '+%H:%M:%S') $1"; }
+
+cd "$IOS_DIR" || { echo "$LOG_PREFIX ERROR: parentodo-ios/ not found" >&2; exit 1; }
+
+# ── Step 1: Run tests ───────────────────────────────────────────────────────
+if [ "$SKIP_TESTS" = false ]; then
+  log "Regenerating Xcode project..."
+  (cd "$IOS_DIR" && xcodegen generate 2>&1)
+
+  log "Running tests..."
+  TEST_START=$(date +%s)
+
+  XCRESULT="$IOS_DIR/build/test_output/Parentodo.xcresult"
+  rm -rf "$XCRESULT"
+
+  if xcodebuild test \
+    -project "$IOS_DIR/Parentodo.xcodeproj" \
+    -scheme Parentodo \
+    -testPlan Parentodo \
+    -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+    -enableCodeCoverage YES \
+    -resultBundlePath "$XCRESULT" \
+    CODE_SIGNING_ALLOWED=NO \
+    -quiet 2>&1; then
+    TEST_END=$(date +%s)
+    log "Tests passed ($((TEST_END - TEST_START))s)"
+  else
+    TEST_END=$(date +%s)
+    log "Tests FAILED ($((TEST_END - TEST_START))s)"
+    exit 1
+  fi
+
+  # ── Step 2: Check code coverage ──────────────────────────────────────────
+  if [ -d "$XCRESULT" ]; then
+    log "Checking code coverage (minimum: ${MIN_COVERAGE}%)..."
+
+    COVERAGE_JSON=$(xcrun xccov view --report --json "$XCRESULT" 2>/dev/null)
+    # Extract coverage for the app target (Parentodo.app), not test bundles
+    COVERAGE=$(echo "$COVERAGE_JSON" | python3 -c "
+import sys, json
+data = json.load(sys.stdin)
+for t in data.get('targets', []):
+    if t['name'] == 'Parentodo.app':
+        print(f\"{t['lineCoverage'] * 100:.1f}\")
+        sys.exit(0)
+# Fallback to overall if app target not found
+print(f\"{data['lineCoverage'] * 100:.1f}\")
+")
+
+    log "Coverage: ${COVERAGE}% (minimum: ${MIN_COVERAGE}%)"
+
+    # Compare as integers (bash doesn't do float comparison)
+    COVERAGE_INT=${COVERAGE%.*}
+    if [ "$COVERAGE_INT" -lt "$MIN_COVERAGE" ]; then
+      log "FAILED: Coverage ${COVERAGE}% is below minimum ${MIN_COVERAGE}%"
+      exit 1
+    fi
+
+    log "Coverage check passed"
+  else
+    log "Warning: No xcresult bundle found at $XCRESULT — skipping coverage check"
+  fi
+else
+  log "Skipping tests and coverage check (--skip-tests)"
+fi
+
+# ── Step 3: Build / Deploy ──────────────────────────────────────────────────
+BUILD_START=$(date +%s)
+
+if [ -z "$DEPLOY" ]; then
+  # Build only (simulator build to verify compilation)
+  log "Building for simulator (no deploy)..."
+  xcodebuild build \
+    -project Parentodo.xcodeproj \
+    -scheme Parentodo \
+    -destination "platform=iOS Simulator,name=iPhone 17 Pro" \
+    -quiet \
+    2>&1
+
+  BUILD_END=$(date +%s)
+  log "Build succeeded ($((BUILD_END - BUILD_START))s)"
+
+elif [ "$DEPLOY" = "dev" ]; then
+  log "Building and uploading to TestFlight (dev)..."
+  if bundle exec fastlane dev 2>&1; then
+    BUILD_END=$(date +%s)
+    log "Dev build uploaded to TestFlight ($((BUILD_END - BUILD_START))s)"
+  else
+    BUILD_END=$(date +%s)
+    log "Dev build FAILED ($((BUILD_END - BUILD_START))s)"
+    exit 1
+  fi
+
+elif [ "$DEPLOY" = "prod" ]; then
+  log "Building and uploading to TestFlight (prod)..."
+  if bundle exec fastlane release 2>&1; then
+    BUILD_END=$(date +%s)
+    log "Prod build uploaded to TestFlight ($((BUILD_END - BUILD_START))s)"
+  else
+    BUILD_END=$(date +%s)
+    log "Prod build FAILED ($((BUILD_END - BUILD_START))s)"
+    exit 1
+  fi
+fi
+
+log "Done."

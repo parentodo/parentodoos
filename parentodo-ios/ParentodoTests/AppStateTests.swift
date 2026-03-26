@@ -109,3 +109,30 @@ struct OnboardingStateTests {
         #expect(state.selectedTodoSets.isEmpty)
     }
 }
+
+// MARK: - AppState Additional Tests
+
+@Suite("AppState Additional")
+struct AppStateAdditionalTests {
+
+    @Test("pendingMagicLinkURL starts nil")
+    @MainActor func pendingMagicLinkNil() {
+        let state = AppState()
+        #expect(state.pendingMagicLinkURL == nil)
+    }
+
+    @Test("pendingMagicLinkURL can be set and read")
+    @MainActor func pendingMagicLinkSet() {
+        let state = AppState()
+        let url = URL(string: "https://example.com/magic-link")!
+        state.pendingMagicLinkURL = url
+        #expect(state.pendingMagicLinkURL == url)
+    }
+
+    @Test("currentUserUID can be set and read")
+    @MainActor func currentUserUID() {
+        let state = AppState()
+        state.currentUserUID = "test-uid-123"
+        #expect(state.currentUserUID == "test-uid-123")
+    }
+}

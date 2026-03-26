@@ -87,4 +87,4 @@ scratch/
 .DS_Store
 .crashlytics/
 .omc/
-
+.firebase

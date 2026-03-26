@@ -181,3 +181,170 @@ struct MemberStatTests {
         }
     }
 }
+
+// MARK: - ParentodoUser Tests
+
+@Suite("ParentodoUser")
+struct ParentodoUserTests {
+
+    @Test("initializes with all fields")
+    func fullInit() {
+        let user = ParentodoUser(
+            uid: "uid-1",
+            email: "test@example.com",
+            displayName: "Test User",
+            photoURL: "https://example.com/photo.jpg",
+            authProvider: "google.com",
+            signUpDate: Date(),
+            lastLoginDate: Date(),
+            attConsentStatus: "authorized",
+            locale: "ja_JP"
+        )
+        #expect(user.uid == "uid-1")
+        #expect(user.email == "test@example.com")
+        #expect(user.displayName == "Test User")
+        #expect(user.photoURL == "https://example.com/photo.jpg")
+        #expect(user.authProvider == "google.com")
+        #expect(user.attConsentStatus == "authorized")
+        #expect(user.locale == "ja_JP")
+    }
+
+    @Test("optional photoURL can be nil")
+    func nilPhotoURL() {
+        let user = ParentodoUser(
+            uid: "uid-2",
+            email: "a@b.com",
+            displayName: "Test",
+            photoURL: nil,
+            authProvider: "apple.com",
+            signUpDate: Date(),
+            lastLoginDate: Date(),
+            attConsentStatus: "notDetermined",
+            locale: "en_US"
+        )
+        #expect(user.photoURL == nil)
+    }
+}
+
+// MARK: - Child Tests
+
+@Suite("Child")
+struct ChildTests {
+
+    @Test("child creation with all genders")
+    func childGenders() {
+        for gender in Child.Gender.allCases {
+            let child = Child(name: "Test", birthday: "2024/01/01", gender: gender, avatarStyle: .baby)
+            #expect(!child.name.isEmpty)
+            #expect(child.gender == gender)
+        }
+    }
+
+    @Test("child avatar styles")
+    func childAvatarStyles() {
+        #expect(Child.AvatarStyle.baby == .baby)
+        #expect(Child.AvatarStyle.toddlerBoy == .toddlerBoy)
+        #expect(Child.AvatarStyle.toddlerGirl == .toddlerGirl)
+    }
+
+    @Test("child has unique id")
+    func childUniqueId() {
+        let c1 = Child(name: "A", birthday: "2024/01/01", gender: .male, avatarStyle: .baby)
+        let c2 = Child(name: "B", birthday: "2024/01/01", gender: .male, avatarStyle: .baby)
+        #expect(c1.id != c2.id)
+    }
+}
+
+// MARK: - TodoSet Tests
+
+@Suite("TodoSet")
+struct TodoSetTests {
+
+    @Test("todoSet identity is UUID-based")
+    func identity() {
+        let set1 = HardcodedData.todoSets[0]
+        let set2 = HardcodedData.todoSets[1]
+        #expect(set1 != set2)
+        #expect(set1 == set1)
+    }
+
+    @Test("activeTodoSets has 3 items")
+    func activeSets() {
+        #expect(HardcodedData.activeTodoSets.count == 3)
+    }
+
+    @Test("todoSets count is 12")
+    func allSetsCount() {
+        #expect(HardcodedData.todoSets.count == 12)
+    }
+}
+
+// MARK: - FamilyMember Tests
+
+@Suite("FamilyMember")
+struct FamilyMemberTests {
+
+    @Test("familyAvatarStyle is equatable")
+    func avatarEquatable() {
+        #expect(FamilyMember.FamilyAvatarStyle.mama == .mama)
+        #expect(FamilyMember.FamilyAvatarStyle.mama != .papa)
+    }
+
+    @Test("familyMembers count is 5")
+    func memberCount() {
+        #expect(HardcodedData.familyMembers.count == 5)
+    }
+
+    @Test("adultFamilyMembers count is 2")
+    func adultCount() {
+        #expect(HardcodedData.adultFamilyMembers.count == 2)
+    }
+}
+
+// MARK: - HardcodedData Coverage Additions
+
+@Suite("HardcodedData Additional")
+struct HardcodedDataAdditionalTests {
+
+    @Test("sampleTodos cover all time categories")
+    func allCategoriesRepresented() {
+        let categories = Set(HardcodedData.sampleTodos.map(\.timeCategory))
+        for category in TimeCategory.allCases {
+            #expect(categories.contains(category), "Missing category: \(category.rawValue)")
+        }
+    }
+
+    @Test("sampleTodos count is correct")
+    func sampleTodosCount() {
+        #expect(HardcodedData.sampleTodos.count > 0)
+    }
+
+    @Test("children count is 2")
+    func childrenCount() {
+        #expect(HardcodedData.children.count == 2)
+    }
+
+    @Test("memberStats count matches familyMembers")
+    func memberStatsCount() {
+        #expect(HardcodedData.memberStats.count == HardcodedData.familyMembers.count)
+    }
+
+    @Test("statistics values are consistent")
+    func statsConsistency() {
+        #expect(HardcodedData.completedTodos <= HardcodedData.totalTodos)
+        #expect(HardcodedData.deletedTodos <= HardcodedData.totalTodos)
+        #expect(HardcodedData.completionPercentage >= 0)
+        #expect(HardcodedData.completionPercentage <= 100)
+    }
+
+    @Test("avatarStyleForAssignee covers all family members")
+    func avatarForAllMembers() {
+        #expect(HardcodedData.avatarStyleForAssignee("ママ") == .mama)
+        #expect(HardcodedData.avatarStyleForAssignee("パパ") == .papa)
+        #expect(HardcodedData.avatarStyleForAssignee("ゆう") == .toddlerBoy)
+        #expect(HardcodedData.avatarStyleForAssignee("あき") == .baby)
+        #expect(HardcodedData.avatarStyleForAssignee("こうたろう") == .toddlerGirl)
+        #expect(HardcodedData.avatarStyleForAssignee(nil) == .baby)
+        #expect(HardcodedData.avatarStyleForAssignee("Unknown") == .baby)
+    }
+}

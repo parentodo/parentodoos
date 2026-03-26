@@ -4,7 +4,7 @@ import AuthenticationServices
 
 struct LoginView: View {
     @Bindable var viewModel: LoginViewModel
-    let authRepository: AuthRepository
+    let authRepository: AuthRepositoryProtocol
     @Environment(AppState.self) private var appState
 
     private var rootViewController: UIViewController? {

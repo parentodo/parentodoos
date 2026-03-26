@@ -15,7 +15,7 @@ struct Child: Identifiable {
         case female = "女の子"
     }
 
-    enum AvatarStyle: String {
+    enum AvatarStyle: String, Equatable {
         case baby       // 赤ちゃん (white hood)
         case toddlerBoy // 男の子 (blue outfit, brown hair)
         case toddlerGirl // 女の子 (yellow hat)
@@ -99,7 +99,7 @@ struct FamilyMember: Identifiable {
         case child = "子供"
     }
 
-    enum FamilyAvatarStyle {
+    enum FamilyAvatarStyle: Equatable {
         case mama   // 엄마 - warm brown hair, gentle face
         case papa   // 아빠 - short dark hair
         case baby   // 아기 - white hood

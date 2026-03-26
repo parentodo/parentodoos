@@ -25,6 +25,10 @@ final class LoginViewModel {
 
     private static let pendingEmailKey = "com.parentodo.pendingSignInEmail"
 
+    var attStatusProvider: () -> String = {
+        ATTrackingManager.trackingAuthorizationStatus.statusString
+    }
+
     init(authRepository: AuthRepositoryProtocol, userRepository: UserRepositoryProtocol) {
         self.authRepository = authRepository
         self.userRepository = userRepository
@@ -209,7 +213,7 @@ final class LoginViewModel {
     }
 
     private func completeAuth(_ result: AuthResult) async throws {
-        let attStatus = ATTrackingManager.trackingAuthorizationStatus.statusString
+        let attStatus = attStatusProvider()
         try await userRepository.createOrUpdateUser(from: result, attStatus: attStatus)
         clearPendingEmail()
         emailFlowState = .idle
@@ -233,8 +237,7 @@ final class LoginViewModel {
         guard let uid = authResult?.uid else { return }
         let onboarded = await userRepository.checkOnboarded(uid: uid)
         if onboarded {
-            let attStatus = ATTrackingManager.trackingAuthorizationStatus
-            if attStatus == .notDetermined {
+            if attStatusProvider() == "notDetermined" {
                 appState.currentFlow = .att
             } else {
                 appState.currentFlow = .main

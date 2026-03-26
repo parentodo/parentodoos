@@ -9,6 +9,11 @@ struct SettingView: View {
     @State private var enabledCategories: Set<TimeCategory> = Set(TimeCategory.allCases)
     @State private var showBackupAlert = false
 
+    init(authRepository: AuthRepositoryProtocol, previewViewModel: SettingViewModel? = nil) {
+        self.authRepository = authRepository
+        self._viewModel = State(initialValue: previewViewModel)
+    }
+
     var body: some View {
         NavigationStack {
             List {
