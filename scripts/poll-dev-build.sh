@@ -321,8 +321,9 @@ ${ERROR_FOR_CLAUDE}") > "$CLAUDE_TMP" 2>/dev/null &
 
     # ── Stop OTel Collector (flush + remove) ──────────────────────────────
     if [ "$OTEL_STARTED" = true ]; then
-      sleep 3  # allow OTel SDK to flush before stopping
-      docker rm -f otel-collector >/dev/null 2>&1
+      # docker stop sends SIGTERM → collector flushes batched data before exiting
+      docker stop --time 15 otel-collector >/dev/null 2>&1
+      docker rm otel-collector >/dev/null 2>&1
       log "OTel Collector stopped"
     fi
   elif command -v claude &> /dev/null; then
