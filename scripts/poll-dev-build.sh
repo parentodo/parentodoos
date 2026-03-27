@@ -176,22 +176,44 @@ else
   BUILD_STATUS="failure"
   BUILD_DESC="Dev build failed (${BUILD_DURATION}s)"
 
-  # Truncate error log for Slack (last 20 lines, max 1500 chars)
-  ERROR_SHORT=$(tail -20 "$BUILD_LOG" | head -c 1500)
+  # Extract meaningful error lines for Slack (error patterns + tail, max 1500 chars)
+  ERROR_SHORT=$(grep -inE '(error:|failure|failed|✗|fatal|cannot find|undefined)' "$BUILD_LOG" | tail -15 | head -c 1500)
 
-  # Claude CLI analysis (with 2-min timeout, non-blocking)
+  # Claude CLI analysis (non-blocking)
   # Requires ANTHROPIC_API_KEY in .env for daemon context
   CLAUDE_ANALYSIS=""
   ANTHROPIC_API_KEY=$(grep '^ANTHROPIC_API_KEY=' "$ENV_FILE" 2>/dev/null | cut -d'=' -f2-)
   export ANTHROPIC_API_KEY
   if command -v claude &> /dev/null && [ -n "$ANTHROPIC_API_KEY" ]; then
     log "Running Claude analysis on build failure..."
-    ERROR_FOR_CLAUDE=$(tail -50 "$BUILD_LOG")
-    CLAUDE_ANALYSIS=$(timeout 120 claude --print --bare \
-      --add-dir "$REPO_DIR" \
-      "아래는 iOS dev/build 빌드 에러 로그의 마지막 50줄입니다. 프로젝트 구조와 아키텍처(CLAUDE.md)를 참고하여 실패 원인을 진단하고 수정 방향을 제안해주세요. 한국어로, 간결하게 3-5줄로 답변하세요.
 
-${ERROR_FOR_CLAUDE}" 2>/dev/null || echo "")
+    # Extract meaningful error lines: grep for error/failure patterns + last 30 lines for context
+    ERROR_LINES=$(grep -inE '(error:|failure|failed|✗|fatal|undefined|cannot find)' "$BUILD_LOG" | tail -30)
+    ERROR_TAIL=$(tail -30 "$BUILD_LOG")
+    ERROR_FOR_CLAUDE="${ERROR_LINES}
+
+--- Last 30 lines ---
+${ERROR_TAIL}"
+
+    # macOS doesn't have GNU timeout — use background process + temp file
+    CLAUDE_TMP=$(mktemp /tmp/claude-analysis-XXXXXX.txt)
+    claude --print --bare \
+      --add-dir "$REPO_DIR" \
+      "아래는 iOS dev/build 빌드 에러 로그에서 추출한 에러 패턴과 마지막 30줄입니다. 프로젝트 구조와 아키텍처(CLAUDE.md)를 참고하여 실패 원인을 진단하고 수정 방향을 제안해주세요. 한국어로, 간결하게 3-5줄로 답변하세요.
+
+${ERROR_FOR_CLAUDE}" > "$CLAUDE_TMP" 2>/dev/null &
+    CLAUDE_PID=$!
+    for i in $(seq 1 120); do
+      kill -0 "$CLAUDE_PID" 2>/dev/null || break
+      sleep 1
+    done
+    if kill -0 "$CLAUDE_PID" 2>/dev/null; then
+      kill "$CLAUDE_PID" 2>/dev/null
+      wait "$CLAUDE_PID" 2>/dev/null
+      log "Claude analysis timed out (120s)"
+    fi
+    CLAUDE_ANALYSIS=$(cat "$CLAUDE_TMP" 2>/dev/null)
+    rm -f "$CLAUDE_TMP"
     if [ -z "$CLAUDE_ANALYSIS" ]; then
       CLAUDE_ANALYSIS="Claude 분석 타임아웃 또는 실패"
     fi
