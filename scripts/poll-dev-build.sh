@@ -25,9 +25,11 @@ log_err() { echo "$LOG_PREFIX [$TIMESTAMP] ERROR: $1" >&2; }
 ENV_FILE="$REPO_DIR/parentodo-ios/.env"
 SLACK_BOT_TOKEN=""
 SLACK_CHANNEL_ID=""
+GCP_PROJECT_ID=""
 if [ -f "$ENV_FILE" ]; then
   SLACK_BOT_TOKEN=$(grep '^SLACK_BOT_TOKEN=' "$ENV_FILE" | cut -d'=' -f2-)
   SLACK_CHANNEL_ID=$(grep '^SLACK_CHANNEL_ID=' "$ENV_FILE" | cut -d'=' -f2-)
+  GCP_PROJECT_ID=$(grep '^GCP_PROJECT_ID=' "$ENV_FILE" | cut -d'=' -f2-)
 fi
 
 format_duration() {
@@ -195,6 +197,21 @@ else
 --- Last 30 lines ---
 ${ERROR_TAIL}"
 
+    # ── OpenTelemetry: send Claude Code telemetry to GCP ──────────────────
+    # Uses new OTLP endpoint (telemetry.googleapis.com) with ADC auth.
+    # Requires: GCP_PROJECT_ID in .env, gcloud ADC configured on build machine.
+    # Do NOT set x-goog-user-project in OTEL_EXPORTER_OTLP_HEADERS (causes dupes).
+    export CLAUDE_CODE_ENABLE_TELEMETRY=1
+    export OTEL_METRICS_EXPORTER=otlp
+    export OTEL_LOGS_EXPORTER=otlp
+    export OTEL_EXPORTER_OTLP_PROTOCOL=grpc
+    export OTEL_EXPORTER_OTLP_ENDPOINT="https://telemetry.googleapis.com"
+    if [ -n "$GCP_PROJECT_ID" ]; then
+      export OTEL_RESOURCE_ATTRIBUTES="gcp.project_id=${GCP_PROJECT_ID}"
+    else
+      log "Warning: GCP_PROJECT_ID not set in .env — OTel data may not route to correct project"
+    fi
+
     # macOS doesn't have GNU timeout — use background process + temp file
     CLAUDE_TMP=$(mktemp /tmp/claude-analysis-XXXXXX.txt)
     claude --print --bare \
@@ -203,14 +220,15 @@ ${ERROR_TAIL}"
 
 ${ERROR_FOR_CLAUDE}" > "$CLAUDE_TMP" 2>/dev/null &
     CLAUDE_PID=$!
-    for i in $(seq 1 120); do
+    CLAUDE_TIMEOUT=600
+    for i in $(seq 1 $CLAUDE_TIMEOUT); do
       kill -0 "$CLAUDE_PID" 2>/dev/null || break
       sleep 1
     done
     if kill -0 "$CLAUDE_PID" 2>/dev/null; then
       kill "$CLAUDE_PID" 2>/dev/null
       wait "$CLAUDE_PID" 2>/dev/null
-      log "Claude analysis timed out (120s)"
+      log "Claude analysis timed out (${CLAUDE_TIMEOUT}s)"
     fi
     CLAUDE_ANALYSIS=$(cat "$CLAUDE_TMP" 2>/dev/null)
     rm -f "$CLAUDE_TMP"
