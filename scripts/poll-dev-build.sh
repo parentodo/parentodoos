@@ -110,6 +110,11 @@ COMMIT_AUTHOR=$(git log -1 --format='%an' "origin/$BRANCH" 2>/dev/null || echo "
 
 log "→ Triggering dev build..."
 
+# ── Notify build start ───────────────────────────────────────────────────
+send_slack ":rocket: *dev/build 빌드 시작*
+• 커밋: \`${COMMIT_SHORT}\` — ${COMMIT_MSG}
+• 작성자: ${COMMIT_AUTHOR}"
+
 # ── Step 6: Build in worktree (never touches main working directory) ─────
 # Create or update worktree
 if [ -d "$WORKTREE_DIR" ]; then
