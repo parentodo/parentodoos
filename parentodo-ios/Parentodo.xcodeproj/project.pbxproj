@@ -10,6 +10,7 @@
 		02BBEE0BB8E83A5AEA7AA789 /* MockUserRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27F84FADC7FF92666DCCB0B7 /* MockUserRepository.swift */; };
 		092E8985BC2E040BF9A1B58F /* OnboardingFlowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E46ECF068A92C9106AFA425 /* OnboardingFlowView.swift */; };
 		12A983B60246550A163DEBDA /* NewEditView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 607CB42E9B593B0410C63FB8 /* NewEditView.swift */; };
+		14C971B603EF2E1CF95291CC /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 46812052BA8B185092434F14 /* InfoPlist.strings */; };
 		1E088431CBFCC4E6113F7DF7 /* SharedComponentsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC3BCCF7396AC54AA4131EDE /* SharedComponentsTests.swift */; };
 		1F2EA7137CE1A91C6F11F16C /* ModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC5A6F386964D9F247CCE7BD /* ModelTests.swift */; };
 		2000044EB98E24E7165ADB4D /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18199D5FE381D7F5B7AD9D2E /* AppState.swift */; };
@@ -26,7 +27,6 @@
 		3C7F0F82A7F300095B1E6A2C /* ATTrackingManager+StatusString.swift in Sources */ = {isa = PBXBuildFile; fileRef = 382FAA60BB742DE1CF57FC15 /* ATTrackingManager+StatusString.swift */; };
 		41F5C4E6A5AA72D24EB0341C /* RenderTestHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6CA10A349F6E79F22054BC8 /* RenderTestHelpers.swift */; };
 		545C3569CC523BF23448229A /* ZenMaruGothic-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A1BDC373DE9D988A2DD87555 /* ZenMaruGothic-Regular.ttf */; };
-		5B7CC69010570C69A4A450EB /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 6CAC247E3B7FE2E6E0193E29 /* InfoPlist.strings */; };
 		5C6E36E268B611A6A0837431 /* LoginViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BB2566A3537859EBACB6A4A /* LoginViewModel.swift */; };
 		64231AA161F04F64CDF90E2C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7FCE0B379A6CF5863DFAD107 /* PrivacyInfo.xcprivacy */; };
 		6737B87073B8D377E3920AB4 /* UserRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6EBBA76D622BE6AE6A0B2B9 /* UserRepository.swift */; };
@@ -92,12 +92,12 @@
 		382FAA60BB742DE1CF57FC15 /* ATTrackingManager+StatusString.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ATTrackingManager+StatusString.swift"; sourceTree = "<group>"; };
 		41BF228F0AE0E5290CB128F7 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		45474637EDB2110E46F0FFCD /* StartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartView.swift; sourceTree = "<group>"; };
+		4695467D1CB4B548CA8648A2 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		5523109671C166557909921D /* StatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusView.swift; sourceTree = "<group>"; };
 		5E46ECF068A92C9106AFA425 /* OnboardingFlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlowView.swift; sourceTree = "<group>"; };
 		607CB42E9B593B0410C63FB8 /* NewEditView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewEditView.swift; sourceTree = "<group>"; };
 		649E7D8915E04FF052FD26A5 /* ATTPromptView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ATTPromptView.swift; sourceTree = "<group>"; };
 		69D86EFE0B205ECE1F84D342 /* ZenMaruGothic-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "ZenMaruGothic-Medium.ttf"; sourceTree = "<group>"; };
-		6CAC247E3B7FE2E6E0193E29 /* InfoPlist.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = InfoPlist.strings; path = ja.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		73522137165B3ECCC886854D /* ChildCountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChildCountView.swift; sourceTree = "<group>"; };
 		74D071912E768145A89A2D02 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
 		7582CF92302727B1E8E4991A /* SettingViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingViewModelTests.swift; sourceTree = "<group>"; };
@@ -287,9 +287,9 @@
 				41BF228F0AE0E5290CB128F7 /* Assets.xcassets */,
 				0478435015C726BD8921DF17 /* GoogleService-Info.plist */,
 				E2C54CC3BB40E6E67BE9120D /* Info.plist */,
-				6CAC247E3B7FE2E6E0193E29 /* InfoPlist.strings */,
 				7FCE0B379A6CF5863DFAD107 /* PrivacyInfo.xcprivacy */,
 				C51489120956C2B26CEDC4B4 /* Fonts */,
+				46812052BA8B185092434F14 /* InfoPlist.strings */,
 			);
 			name = Resources;
 			path = Parentodo/Resources;
@@ -474,7 +474,6 @@
 			knownRegions = (
 				Base,
 				en,
-				ja,
 			);
 			mainGroup = BE2FCE134F415B87CD8D0661;
 			minimizedProjectReferenceProxies = 1;
@@ -500,7 +499,7 @@
 			files = (
 				AC2905C51FD0515E6612963C /* Assets.xcassets in Resources */,
 				C142E7165AD2F227E859AF78 /* GoogleService-Info.plist in Resources */,
-				5B7CC69010570C69A4A450EB /* InfoPlist.strings in Resources */,
+				14C971B603EF2E1CF95291CC /* InfoPlist.strings in Resources */,
 				64231AA161F04F64CDF90E2C /* PrivacyInfo.xcprivacy in Resources */,
 				3692FB91E4D680373098E6D3 /* ZenMaruGothic-Bold.ttf in Resources */,
 				D79B8D1E7573C9A0820EC9E2 /* ZenMaruGothic-Medium.ttf in Resources */,
@@ -642,6 +641,17 @@
 			targetProxy = 5DB0FC2D08FA39B595721524 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		46812052BA8B185092434F14 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				4695467D1CB4B548CA8648A2 /* en */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
 		00566C44D482507C8BBAD569 /* Release */ = {

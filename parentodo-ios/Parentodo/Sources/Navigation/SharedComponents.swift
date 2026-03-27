@@ -1,3 +1,4 @@
+// swiftlint:disable file_length
 import SwiftUI
 
 // MARK: - Color Extension
@@ -65,11 +66,11 @@ struct BottomActionButton: View {
     }
 }
 
-// MARK: - Dual Bottom Buttons (戻る + 次へ)
+// MARK: - Dual Bottom Buttons (Back + Next)
 
 struct DualBottomButtons: View {
-    var backTitle: String = "戻る"
-    var nextTitle: String = "次へ"
+    var backTitle: String = "Back"
+    var nextTitle: String = "Next"
     var onBack: () -> Void
     var onNext: () -> Void
 

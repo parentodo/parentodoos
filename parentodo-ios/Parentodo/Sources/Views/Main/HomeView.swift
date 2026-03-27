@@ -21,7 +21,7 @@ struct HomeView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("全てのやること")
+                Text("All Todos")
                     .font(.system(size: 22, weight: .bold))
 
                 Spacer()
@@ -122,7 +122,7 @@ struct AdBannerView: View {
                         Text("AD")
                             .font(.system(size: 10, weight: .bold))
                             .foregroundColor(.secondary)
-                        Text("安全な帰省をサポートします。")
+                        Text("Supporting your safe family trips.")
                             .font(.system(size: 14, weight: .medium))
                             .foregroundColor(.primary.opacity(0.8))
                     }
@@ -153,7 +153,7 @@ struct RescheduleHeaderView: View {
             }
         } label: {
             HStack(spacing: 8) {
-                Text("リスケ")
+                Text("Rescheduled")
                     .font(.system(size: 15, weight: .medium))
                     .foregroundColor(.primary)
 

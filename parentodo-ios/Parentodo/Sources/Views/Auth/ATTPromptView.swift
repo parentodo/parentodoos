@@ -14,11 +14,11 @@ struct ATTPromptView: View {
                 .font(.system(size: 60))
                 .foregroundStyle(Color.parentodoPink)
 
-            Text("プライバシー設定")
+            Text("Privacy Settings")
                 .font(.zenMaru(24))
                 .foregroundStyle(Color.parentodoText)
 
-            Text("お子さまに合ったコンテンツやおすすめ情報を\nお届けするために使用します。")
+            Text("Used to deliver personalized content\nand recommendations for your child.")
                 .font(.zenMaruRegular(15))
                 .foregroundStyle(Color.parentodoTextSecondary)
                 .multilineTextAlignment(.center)
@@ -26,7 +26,7 @@ struct ATTPromptView: View {
             Button {
                 Task { await requestATT() }
             } label: {
-                Text("続ける")
+                Text("Continue")
                     .font(.zenMaruMedium(16))
                     .frame(maxWidth: .infinity)
                     .frame(height: 56)

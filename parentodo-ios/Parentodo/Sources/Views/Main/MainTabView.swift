@@ -11,28 +11,28 @@ struct MainTabView: View {
             HomeView(showNewTodo: $showNewTodo, showFilter: $showFilter)
                 .tabItem {
                     Image(systemName: "list.bullet.rectangle.portrait")
-                    Text("ホーム")
+                    Text("Home")
                 }
                 .tag(MainTab.home)
 
             ContentsView()
                 .tabItem {
                     Image(systemName: "list.bullet")
-                    Text("コンテンツ")
+                    Text("Contents")
                 }
                 .tag(MainTab.contents)
 
             StatusView()
                 .tabItem {
                     Image(systemName: "checkmark.circle")
-                    Text("ステータス")
+                    Text("Status")
                 }
                 .tag(MainTab.status)
 
             SettingView(authRepository: authRepository)
                 .tabItem {
                     Image(systemName: "slider.horizontal.3")
-                    Text("設定")
+                    Text("Settings")
                 }
                 .tag(MainTab.setting)
         }

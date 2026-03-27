@@ -29,7 +29,7 @@ struct SettingView: View {
 
                             Spacer()
 
-                            Button("編集") {}
+                            Button("Edit") {}
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundColor(.parentodoPinkDark)
                         }
@@ -37,7 +37,7 @@ struct SettingView: View {
                     }
                 } header: {
                     HStack {
-                        Text("家族")
+                        Text("Family")
                         Spacer()
                         Button {
                             showAddMember = true
@@ -50,7 +50,7 @@ struct SettingView: View {
                 }
 
                 // Active todo sets only (Figma shows 3: 出産準備, 出産後のうつ管理, 予防接種)
-                Section("利用中のやることセット") {
+                Section("Active Todo Sets") {
                     ForEach(HardcodedData.activeTodoSets) { todoSet in
                         HStack(spacing: 12) {
                             TodoSetImageView(todoSet: todoSet, size: 32)
@@ -61,7 +61,7 @@ struct SettingView: View {
 
                             Spacer()
 
-                            Text("詳細")
+                            Text("Details")
                                 .font(.system(size: 14))
                                 .foregroundColor(.parentodoPinkDark)
                         }
@@ -69,7 +69,7 @@ struct SettingView: View {
                 }
 
                 // Period display toggles (Figma: 9 categories inline)
-                Section("期間表示") {
+                Section("Period Display") {
                     ForEach(TimeCategory.allCases) { category in
                         Toggle(category.displayName, isOn: Binding(
                             get: { enabledCategories.contains(category) },
@@ -92,7 +92,7 @@ struct SettingView: View {
                             .font(.system(size: 20))
                             .foregroundColor(.yellow)
 
-                        Text("有料プラン（広告非表示）")
+                        Text("Premium Plan (Ad-Free)")
                             .font(.system(size: 16, weight: .medium))
                             .foregroundColor(.parentodoText)
 
@@ -107,7 +107,7 @@ struct SettingView: View {
                         showBackupAlert = true
                     } label: {
                         HStack {
-                            Text("バックアップ")
+                            Text("Backup")
                                 .foregroundColor(.parentodoText)
                             Spacer()
                         }
@@ -121,7 +121,7 @@ struct SettingView: View {
                             vm.showLogoutConfirmation = true
                         } label: {
                             HStack {
-                                Text("ログアウト")
+                                Text("Log Out")
                                 Spacer()
                             }
                         }
@@ -129,7 +129,7 @@ struct SettingView: View {
                     }
                 }
             }
-            .navigationTitle("設定")
+            .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .task {
                 if viewModel == nil {
@@ -139,32 +139,32 @@ struct SettingView: View {
                     )
                 }
             }
-            .alert("メンバー追加", isPresented: $showAddMember) {
+            .alert("Add Member", isPresented: $showAddMember) {
                 Button("OK") {}
             } message: {
-                Text("デモ版では追加できません")
+                Text("Not available in demo version")
             }
-            .alert("バックアップ", isPresented: $showBackupAlert) {
+            .alert("Backup", isPresented: $showBackupAlert) {
                 Button("OK") {}
             } message: {
-                Text("デモ版ではバックアップできません")
+                Text("Backup not available in demo version")
             }
             .alert(
-                "ログアウト",
+                "Log Out",
                 isPresented: Binding(
                     get: { viewModel?.showLogoutConfirmation ?? false },
                     set: { viewModel?.showLogoutConfirmation = $0 }
                 )
             ) {
-                Button("キャンセル", role: .cancel) {}
-                Button("ログアウト", role: .destructive) {
+                Button("Cancel", role: .cancel) {}
+                Button("Log Out", role: .destructive) {
                     Task { await viewModel?.performLogout() }
                 }
             } message: {
-                Text("ログアウトしますか？")
+                Text("Are you sure you want to log out?")
             }
             .alert(
-                "エラー",
+                "Error",
                 isPresented: Binding(
                     get: { viewModel?.logoutError != nil },
                     set: { if !$0 { viewModel?.logoutError = nil } }
@@ -181,8 +181,8 @@ struct SettingView: View {
 // MARK: - Sort Settings
 
 struct SortSettingsView: View {
-    @State private var selectedSort = "時間カテゴリ順"
-    private let sortOptions = ["時間カテゴリ順", "担当者順", "ラベル順", "作成日順"]
+    @State private var selectedSort = "By Time Category"
+    private let sortOptions = ["By Time Category", "By Assignee", "By Label", "By Date Created"]
 
     var body: some View {
         List {
@@ -199,6 +199,6 @@ struct SortSettingsView: View {
                 .onTapGesture { selectedSort = option }
             }
         }
-        .navigationTitle("ソート順")
+        .navigationTitle("Sort Order")
     }
 }

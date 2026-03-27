@@ -43,14 +43,14 @@ final class OnboardingState {
     var currentChildLabel: String {
         let count = totalChildrenToRegister
         if count == 1 {
-            return "子供のプロフィール"
+            return "Child's Profile"
         }
         switch currentChildIndex {
-        case 0: return "下の子のプロフィール"
-        case 1 where count == 2: return "上の子のプロフィール"
-        case 1: return "真ん中の子のプロフィール"
-        case 2: return "上の子のプロフィール"
-        default: return "子供のプロフィール"
+        case 0: return "Youngest Child's Profile"
+        case 1 where count == 2: return "Oldest Child's Profile"
+        case 1: return "Middle Child's Profile"
+        case 2: return "Oldest Child's Profile"
+        default: return "Child's Profile"
         }
     }
 
@@ -74,10 +74,10 @@ enum MainTab: Int, CaseIterable {
 
     var title: String {
         switch self {
-        case .home: return "ホーム"
-        case .contents: return "コンテンツ"
-        case .status: return "ステータス"
-        case .setting: return "設定"
+        case .home: return "Home"
+        case .contents: return "Contents"
+        case .status: return "Status"
+        case .setting: return "Settings"
         }
     }
 

@@ -30,23 +30,28 @@ struct ChildProfileView: View {
                     // Form fields — Figma: h=52 each, rounded=20, border=#F7F7F7, gap=12
                     VStack(spacing: 12) {
                         // Photo registration
-                        ProfileInputRow(placeholder: "写真登録")
+                        ProfileInputRow(placeholder: "Add Photo")
 
                         // Name
-                        ProfileInputRow(placeholder: "名前（胎児ネーム）", text: $name)
+                        ProfileInputRow(placeholder: "Name (or baby nickname)", text: $name)
 
                         // Birthday
-                        ProfileInputRow(placeholder: "誕生日（出産予定日）", text: $birthday)
+                        ProfileInputRow(placeholder: "Birthday (or due date)", text: $birthday)
 
                         // Gender toggle — Figma: h=52, rounded edges, border=#F7F7F7
                         HStack(spacing: 0) {
-                            ForEach(Array(Child.Gender.allCases.enumerated()), id: \.element.rawValue) { index, gender in
+                            ForEach(
+                                Array(Child.Gender.allCases.enumerated()),
+                                id: \.element.rawValue
+                            ) { index, gender in
                                 Button {
                                     selectedGender = gender
                                 } label: {
                                     Text(gender.rawValue)
                                         .font(.zenMaru(16))
-                                        .foregroundColor(selectedGender == gender ? .parentodoPink : .parentodoTextSecondary)
+                                        .foregroundColor(
+                                            selectedGender == gender ? .parentodoPink : .parentodoTextSecondary
+                                        )
                                         .frame(maxWidth: .infinity)
                                         .frame(height: 52)
                                         .background(Color.white)
@@ -77,7 +82,7 @@ struct ChildProfileView: View {
                 },
                 onNext: {
                     let child = Child(
-                        name: name.isEmpty ? "子供\(state.currentChildIndex + 1)" : name,
+                        name: name.isEmpty ? "Child \(state.currentChildIndex + 1)" : name,
                         birthday: birthday.isEmpty ? "2024/01/01" : birthday,
                         gender: selectedGender,
                         avatarStyle: avatarStyleFromGender(selectedGender)

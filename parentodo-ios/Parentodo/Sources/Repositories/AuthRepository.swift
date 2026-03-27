@@ -212,8 +212,8 @@ enum AuthError: LocalizedError {
         case .noRootViewController: return "Unable to present sign-in"
         case .missingGoogleToken: return "Google sign-in failed"
         case .missingAppleToken: return "Apple sign-in failed"
-        case .pendingEmailMissing: return "サインインリンクの有効期限が切れました。もう一度お試しください。"
-        case .invalidEmail: return "正しいメールアドレスを入力してください。"
+        case .pendingEmailMissing: return "The sign-in link has expired. Please try again."
+        case .invalidEmail: return "Please enter a valid email address."
         }
     }
 }
