@@ -297,7 +297,7 @@ ${TEST_FAILURE_DETAILS}"
     # macOS doesn't have GNU timeout — use background process + temp file
     # Run claude from REPO_DIR so it picks up CLAUDE.md as project context
     CLAUDE_TMP=$(mktemp /tmp/claude-analysis-XXXXXX.txt)
-    (cd "$REPO_DIR" && claude --print --bare \
+    (cd "$WORKTREE_DIR" && claude --print --bare \
       "아래는 iOS dev/build 빌드 에러 로그입니다. 실패 원인을 진단하고 수정 방향을 제안해주세요. 한국어로, 간결하게 3-5줄로 답변하세요.
 
 ${ERROR_FOR_CLAUDE}") > "$CLAUDE_TMP" 2>/dev/null &
