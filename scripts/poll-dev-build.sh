@@ -253,11 +253,30 @@ ${ERROR_TAIL}"
 ${TEST_FAILURE_DETAILS}"
     fi
 
-    # ── OpenTelemetry: send Claude Code telemetry to GCP via local Collector ─
-    # GCP's telemetry.googleapis.com only supports traces, not logs/metrics.
-    # Claude Code emits logs + metrics, so we route through a local OTel Collector
-    # that forwards to GCP Cloud Logging / Cloud Monitoring.
-    # Start collector: see scripts/otel-collector-config.yaml for docker command.
+    # ── OpenTelemetry: start Collector before Claude, stop after ─────────
+    # Collector runs only during Claude analysis to avoid idle Docker container.
+    OTEL_COLLECTOR_CONFIG="$REPO_DIR/scripts/otel-collector-config.yaml"
+    ADC_PATH="$HOME/.config/gcloud/application_default_credentials.json"
+    OTEL_STARTED=false
+    if [ -f "$OTEL_COLLECTOR_CONFIG" ] && [ -f "$ADC_PATH" ]; then
+      docker rm -f otel-collector 2>/dev/null
+      docker run -d --name otel-collector \
+        -p 4317:4317 -p 4318:4318 \
+        -v "$OTEL_COLLECTOR_CONFIG":/etc/otelcol-contrib/config.yaml \
+        -v "$ADC_PATH":/etc/gcloud/adc.json \
+        -e GOOGLE_APPLICATION_CREDENTIALS=/etc/gcloud/adc.json \
+        otel/opentelemetry-collector-contrib:latest >/dev/null 2>&1
+      sleep 2
+      if docker ps --filter name=otel-collector --format '{{.Names}}' | grep -q otel-collector; then
+        OTEL_STARTED=true
+        log "OTel Collector started for telemetry export"
+      else
+        log "Warning: OTel Collector failed to start — telemetry will be lost"
+      fi
+    else
+      log "Warning: OTel Collector config or ADC not found — skipping telemetry"
+    fi
+
     export CLAUDE_CODE_ENABLE_TELEMETRY=1
     export OTEL_METRICS_EXPORTER=otlp
     export OTEL_LOGS_EXPORTER=otlp
@@ -288,6 +307,13 @@ ${ERROR_FOR_CLAUDE}" > "$CLAUDE_TMP" 2>/dev/null &
       CLAUDE_ANALYSIS="Claude 분석 타임아웃 또는 실패"
     fi
     log "Claude analysis complete"
+
+    # ── Stop OTel Collector (flush + remove) ──────────────────────────────
+    if [ "$OTEL_STARTED" = true ]; then
+      sleep 3  # allow OTel SDK to flush before stopping
+      docker rm -f otel-collector >/dev/null 2>&1
+      log "OTel Collector stopped"
+    fi
   elif command -v claude &> /dev/null; then
     CLAUDE_ANALYSIS="ANTHROPIC_API_KEY가 .env에 없음 — Claude 분석 스킵"
   else
