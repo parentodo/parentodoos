@@ -294,21 +294,13 @@ ${TEST_FAILURE_DETAILS}"
     export OTEL_METRIC_EXPORT_INTERVAL=10000   # flush metrics every 10s
     export OTEL_LOGS_EXPORT_INTERVAL=5000      # flush logs every 5s
 
-    # Load project context from CLAUDE.md (lightweight alternative to --add-dir)
-    PROJECT_CONTEXT=""
-    CLAUDE_MD="$REPO_DIR/CLAUDE.md"
-    [ -f "$CLAUDE_MD" ] && PROJECT_CONTEXT=$(cat "$CLAUDE_MD")
-
     # macOS doesn't have GNU timeout — use background process + temp file
+    # Run claude from REPO_DIR so it picks up CLAUDE.md as project context
     CLAUDE_TMP=$(mktemp /tmp/claude-analysis-XXXXXX.txt)
-    claude --print --bare \
-      "아래는 iOS dev/build 빌드 에러 로그입니다. 프로젝트 맥락과 에러 로그를 참고하여 실패 원인을 진단하고 수정 방향을 제안해주세요. 한국어로, 간결하게 3-5줄로 답변하세요.
+    (cd "$REPO_DIR" && claude --print --bare \
+      "아래는 iOS dev/build 빌드 에러 로그입니다. 실패 원인을 진단하고 수정 방향을 제안해주세요. 한국어로, 간결하게 3-5줄로 답변하세요.
 
---- 프로젝트 맥락 (CLAUDE.md) ---
-${PROJECT_CONTEXT}
-
---- 에러 로그 ---
-${ERROR_FOR_CLAUDE}" > "$CLAUDE_TMP" 2>/dev/null &
+${ERROR_FOR_CLAUDE}") > "$CLAUDE_TMP" 2>/dev/null &
     CLAUDE_PID=$!
     CLAUDE_TIMEOUT=600
     for i in $(seq 1 $CLAUDE_TIMEOUT); do
