@@ -178,8 +178,58 @@ else
   BUILD_STATUS="failure"
   BUILD_DESC="Dev build failed (${BUILD_DURATION}s)"
 
+  # ── Extract test failure details from xcresult ────────────────────────
+  XCRESULT_PATH=$(grep -oE '/[^ ]*\.xcresult' "$BUILD_LOG" | tail -1)
+  TEST_FAILURE_DETAILS=""
+  if [ -n "$XCRESULT_PATH" ] && [ -d "$XCRESULT_PATH" ]; then
+    log "Extracting test failure details from xcresult..."
+    # Get failed test names and failure messages via xcresulttool
+    TEST_FAILURE_DETAILS=$(xcrun xcresulttool get test-results tests \
+      --path "$XCRESULT_PATH" \
+      --format json 2>/dev/null \
+      | python3 -c "
+import json, sys
+try:
+    data = json.load(sys.stdin)
+    failures = []
+    def walk(node, path=''):
+        name = node.get('name', '')
+        current = f'{path}/{name}' if path else name
+        if node.get('testStatus') == 'Failure':
+            msg = node.get('failureMessage') or node.get('details', '')
+            failures.append(f'FAIL: {current}')
+            if msg:
+                failures.append(f'  → {msg[:300]}')
+        for child in node.get('children', []) + node.get('subtests', []):
+            walk(child, current)
+    if isinstance(data, list):
+        for item in data:
+            walk(item)
+    else:
+        walk(data)
+    print('\n'.join(failures) if failures else '')
+except:
+    pass
+" 2>/dev/null)
+    if [ -n "$TEST_FAILURE_DETAILS" ]; then
+      log "Found test failure details:"
+      echo "$TEST_FAILURE_DETAILS" | sed "s/^/$LOG_PREFIX   /"
+    else
+      # Fallback: try plain text summary
+      TEST_FAILURE_DETAILS=$(xcrun xcresulttool get test-results summary \
+        --path "$XCRESULT_PATH" 2>/dev/null | head -100)
+    fi
+  fi
+
   # Extract meaningful error lines for Slack (error patterns + tail, max 1500 chars)
   ERROR_SHORT=$(grep -inE '(error:|failure|failed|✗|fatal|cannot find|undefined)' "$BUILD_LOG" | tail -15 | head -c 1500)
+  # Append test failure names to Slack summary
+  if [ -n "$TEST_FAILURE_DETAILS" ]; then
+    ERROR_SHORT="${ERROR_SHORT}
+
+--- Failed Tests ---
+$(echo "$TEST_FAILURE_DETAILS" | head -c 1000)"
+  fi
 
   # Claude CLI analysis (non-blocking)
   # Requires ANTHROPIC_API_KEY in .env for daemon context
@@ -196,6 +246,14 @@ else
 
 --- Last 30 lines ---
 ${ERROR_TAIL}"
+
+    # Append detailed test failures for Claude analysis
+    if [ -n "$TEST_FAILURE_DETAILS" ]; then
+      ERROR_FOR_CLAUDE="${ERROR_FOR_CLAUDE}
+
+--- Failed Tests (from xcresult) ---
+${TEST_FAILURE_DETAILS}"
+    fi
 
     # ── OpenTelemetry: send Claude Code telemetry to GCP ──────────────────
     # Uses new OTLP endpoint (telemetry.googleapis.com) with ADC auth.
