@@ -7,11 +7,11 @@ struct ContentsView: View {
         ScrollView {
             VStack(spacing: 8) {
                 // Header
-                Text("やることセット")
+                Text("Todo Sets")
                     .font(.system(size: 22, weight: .bold))
                     .padding(.top, 16)
 
-                Text("たくさんのやることを一気に保存")
+                Text("Save many todos at once")
                     .font(.system(size: 14))
                     .foregroundColor(.secondary)
                     .padding(.bottom, 8)
@@ -197,7 +197,7 @@ struct TodoSetDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("閉じる") { dismiss() }
+                    Button("Close") { dismiss() }
                 }
             }
         }

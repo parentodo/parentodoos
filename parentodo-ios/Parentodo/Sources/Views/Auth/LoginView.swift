@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import AuthenticationServices
 
+// swiftlint:disable:next type_body_length
 struct LoginView: View {
     @Bindable var viewModel: LoginViewModel
     let authRepository: AuthRepositoryProtocol
@@ -29,7 +30,7 @@ struct LoginView: View {
                 .font(.zenMaru(32))
                 .foregroundStyle(Color.parentodoPink)
 
-            Text("ログインしてください")
+            Text("Please sign in")
                 .font(.zenMaruMedium(16))
                 .foregroundStyle(Color.parentodoText)
 
@@ -83,7 +84,7 @@ struct LoginView: View {
                 // Divider
                 HStack {
                     Rectangle().frame(height: 1).foregroundStyle(Color.parentodoLighterGrey)
-                    Text("または")
+                    Text("or")
                         .font(.zenMaruRegular(13))
                         .foregroundStyle(Color.parentodoTextSecondary)
                     Rectangle().frame(height: 1).foregroundStyle(Color.parentodoLighterGrey)
@@ -93,7 +94,7 @@ struct LoginView: View {
                 Group {
                     if viewModel.emailFlowState == .idle || viewModel.emailFlowState == .sending {
                         VStack(spacing: 12) {
-                            TextField("メールアドレス", text: $emailText)
+                            TextField("Email", text: $emailText)
                                 .textContentType(.emailAddress)
                                 .keyboardType(.emailAddress)
                                 .autocapitalization(.none)
@@ -104,7 +105,7 @@ struct LoginView: View {
                             Button {
                                 Task { await viewModel.sendMagicLink(email: emailText) }
                             } label: {
-                                Text("サインインリンクを送信")
+                                Text("Send sign-in link")
                                     .font(.zenMaruMedium(16))
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 50)
@@ -120,11 +121,11 @@ struct LoginView: View {
                                 .font(.system(size: 40))
                                 .foregroundStyle(Color.parentodoPink)
 
-                            Text("メールを確認してください")
+                            Text("Check your email")
                                 .font(.zenMaruMedium(16))
                                 .foregroundStyle(Color.parentodoText)
 
-                            Text("\(viewModel.pendingEmail)にリンクを送信しました")
+                            Text("A link was sent to \(viewModel.pendingEmail)")
                                 .font(.zenMaruRegular(14))
                                 .foregroundStyle(Color.parentodoTextSecondary)
                                 .multilineTextAlignment(.center)
@@ -132,7 +133,7 @@ struct LoginView: View {
                             Button {
                                 Task { await viewModel.resendMagicLink() }
                             } label: {
-                                Text("再送信")
+                                Text("Resend")
                                     .font(.zenMaruMedium(16))
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 50)
@@ -152,7 +153,7 @@ struct LoginView: View {
                                 viewModel.resetToIdle()
                                 emailText = ""
                             } label: {
-                                Text("メールアドレスを変更")
+                                Text("Change email address")
                                     .font(.zenMaruRegular(14))
                                     .foregroundStyle(Color.parentodoPink)
                             }
@@ -160,14 +161,14 @@ struct LoginView: View {
                             Button {
                                 viewModel.showPasswordFallback()
                             } label: {
-                                Text("パスワードでサインイン")
+                                Text("Sign in with password")
                                     .font(.zenMaruRegular(14))
                                     .foregroundStyle(Color.parentodoTextSecondary)
                             }
 
                             if viewModel.emailFlowState == .passwordFallback {
                                 VStack(spacing: 12) {
-                                    SecureField("パスワード", text: $passwordText)
+                                    SecureField("Password", text: $passwordText)
                                         .textContentType(.password)
                                         .padding()
                                         .background(Color.parentodoLighterGrey.opacity(0.5))
@@ -181,7 +182,7 @@ struct LoginView: View {
                                             )
                                         }
                                     } label: {
-                                        Text("続ける")
+                                        Text("Continue")
                                             .font(.zenMaruMedium(16))
                                             .frame(maxWidth: .infinity)
                                             .frame(height: 50)
@@ -194,7 +195,7 @@ struct LoginView: View {
                                     Button {
                                         viewModel.hidePasswordFallback()
                                     } label: {
-                                        Text("リンクで戻る")
+                                        Text("Back to link")
                                             .font(.zenMaruRegular(14))
                                             .foregroundStyle(Color.parentodoPink)
                                     }

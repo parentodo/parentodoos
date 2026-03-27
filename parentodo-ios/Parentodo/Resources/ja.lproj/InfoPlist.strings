@@ -1,4 +1,0 @@
-/* Japanese localization for Info.plist keys */
-
-/* ATT tracking permission dialog */
-"NSUserTrackingUsageDescription" = "お子様に合った育児コンテンツやおすすめ情報を表示するために使用します。";

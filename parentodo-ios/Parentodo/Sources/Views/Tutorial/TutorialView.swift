@@ -23,19 +23,19 @@ struct TutorialView: View {
     private let pages: [TutorialPageData] = [
         TutorialPageData(
             type: .introText,
-            title: "はじめる前に\n使い方を少しだけ\n案内します"
+            title: "Before we begin,\nlet us show you\nhow it works"
         ),
         TutorialPageData(
             type: .rescheduleDemo,
-            title: "期限内に「完了」しなかった\nやることは「リスケ」に移動します"
+            title: "Incomplete todos will be\nmoved to \"Rescheduled\""
         ),
         TutorialPageData(
             type: .fuzzyDateDemo,
-            title: "今週のどこか、来週のどこか\n「どこかのまま」で\nやることが登録できます"
+            title: "You can register todos\nwith fuzzy dates like\n\"sometime this week\""
         ),
         TutorialPageData(
             type: .dateBasedDemo,
-            title: "もちろん日付が決まった\nやることも普通に管理できます"
+            title: "Of course, you can also\nmanage dated todos normally"
         )
     ]
 
@@ -102,7 +102,7 @@ struct TutorialView: View {
     private var bottomButtons: some View {
         if currentPage == pages.count - 1 {
             // Final page: single action button
-            BottomActionButton(title: "さあ、はじめましょう") {
+            BottomActionButton(title: "Let's get started") {
                 appState.currentFlow = .att
             }
         } else {
@@ -125,10 +125,10 @@ struct TutorialView: View {
 
 private struct MockSectionHeader: View {
     let title: String
-    var dateLabel: String? = nil
+    var dateLabel: String?
     var showAddButton: Bool = true
     var showChevron: Bool = false
-    var count: Int? = nil
+    var count: Int?
 
     var body: some View {
         HStack(spacing: 6) {
@@ -172,8 +172,8 @@ private struct MockSectionHeader: View {
 private struct MockTodoRow: View {
     var title: String
     var avatarColor: Color = .parentodoPink
-    var timeString: String? = nil
-    var dateString: String? = nil
+    var timeString: String?
+    var dateString: String?
     var showCalendarIcon: Bool = false
 
     var body: some View {
@@ -239,7 +239,7 @@ private struct TutorialMockReschedule: View {
         MockCardContainer {
             // Reschedule header
             MockSectionHeader(
-                title: "リスケ",
+                title: "Rescheduled",
                 showAddButton: false,
                 showChevron: true,
                 count: 9
@@ -247,18 +247,18 @@ private struct TutorialMockReschedule: View {
             Divider().padding(.leading, 14)
 
             // Today section
-            MockSectionHeader(title: "今日", dateLabel: "10/16 水")
+            MockSectionHeader(title: "Today", dateLabel: "10/16 Wed")
             MockTodoRow(
-                title: "キッズカフェ",
+                title: "Kids cafe",
                 avatarColor: .parentodoPink
             )
 
             // Tomorrow section
-            MockSectionHeader(title: "明日", dateLabel: "10/17 木")
+            MockSectionHeader(title: "Tomorrow", dateLabel: "10/17 Thu")
             Divider().padding(.leading, 14)
 
             // This week section
-            MockSectionHeader(title: "今週")
+            MockSectionHeader(title: "This Week")
             Divider().padding(.leading, 14)
         }
         .padding(.top, 8)
@@ -271,19 +271,19 @@ private struct TutorialMockFuzzyDate: View {
     var body: some View {
         MockCardContainer {
             // This week section (expanded)
-            MockSectionHeader(title: "今週")
+            MockSectionHeader(title: "This Week")
             Divider().padding(.leading, 14)
 
             // Next week section
-            MockSectionHeader(title: "来週")
+            MockSectionHeader(title: "Next Week")
             MockTodoRow(
-                title: "キッズカフェ",
+                title: "Kids cafe",
                 avatarColor: .parentodoPink,
                 showCalendarIcon: true
             )
 
             // This month section
-            MockSectionHeader(title: "今月", dateLabel: "10月", showAddButton: true)
+            MockSectionHeader(title: "This Month", dateLabel: "Oct", showAddButton: true)
             Divider().padding(.leading, 14)
         }
         .padding(.top, 8)
@@ -296,33 +296,33 @@ private struct TutorialMockDateBased: View {
     var body: some View {
         MockCardContainer {
             // Today section
-            MockSectionHeader(title: "今日", dateLabel: "10/16 水")
+            MockSectionHeader(title: "Today", dateLabel: "10/16 Wed")
             MockTodoRow(
-                title: "振り込み",
+                title: "Bank transfer",
                 avatarColor: .parentodoPinkDark,
                 timeString: "10:00"
             )
 
             // Tomorrow section
-            MockSectionHeader(title: "明日", dateLabel: "10/17 水")
+            MockSectionHeader(title: "Tomorrow", dateLabel: "10/17 Wed")
             MockTodoRow(
-                title: "会議",
+                title: "Meeting",
                 avatarColor: .parentodoPinkDark,
                 timeString: "8:30"
             )
 
             // This week section
-            MockSectionHeader(title: "今週")
+            MockSectionHeader(title: "This Week")
             MockTodoRow(
-                title: "授業参観",
+                title: "Class visit",
                 avatarColor: .parentodoPink,
                 timeString: "9:30",
                 dateString: "10.18"
             )
             MockTodoRow(
-                title: "月謝",
+                title: "Tuition payment",
                 avatarColor: .parentodoPink,
-                dateString: "10.20 日"
+                dateString: "10.20 Sun"
             )
         }
         .padding(.top, 8)

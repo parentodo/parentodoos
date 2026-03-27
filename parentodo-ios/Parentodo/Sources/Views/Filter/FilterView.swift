@@ -8,7 +8,7 @@ struct FilterView: View {
         VStack(spacing: 0) {
             // Header (Figma: "全てのやること" with pink checkmark icon)
             HStack {
-                Text("全てのやること")
+                Text("All Todos")
                     .font(.system(size: 18, weight: .bold))
 
                 Spacer()
@@ -30,10 +30,9 @@ struct FilterView: View {
                         FilterRow(
                             icon: { AvatarImageView(style: member.avatarStyle, size: 36) },
                             title: member.name,
-                            isSelected: selectedItems.contains(member.name)
-                        ) {
-                            toggleSelection(member.name)
-                        }
+                            isSelected: selectedItems.contains(member.name),
+                            action: { toggleSelection(member.name) }
+                        )
                     }
 
                     // Todo sets
@@ -41,10 +40,9 @@ struct FilterView: View {
                         FilterRow(
                             icon: { TodoSetImageView(todoSet: todoSet, size: 32) },
                             title: todoSet.title,
-                            isSelected: selectedItems.contains(todoSet.title)
-                        ) {
-                            toggleSelection(todoSet.title)
-                        }
+                            isSelected: selectedItems.contains(todoSet.title),
+                            action: { toggleSelection(todoSet.title) }
+                        )
                     }
 
                     // その他
@@ -54,11 +52,10 @@ struct FilterView: View {
                                 .font(.system(size: 24))
                                 .foregroundColor(.secondary)
                         },
-                        title: "その他",
-                        isSelected: selectedItems.contains("その他")
-                    ) {
-                        toggleSelection("その他")
-                    }
+                        title: "Other",
+                        isSelected: selectedItems.contains("Other"),
+                        action: { toggleSelection("Other") }
+                    )
                 }
                 .padding(.horizontal, 20)
             }

@@ -7,7 +7,7 @@ struct StatusView: View {
         ScrollView {
             VStack(spacing: 20) {
                 // Inline title (Figma: ~20pt, not iOS large NavigationTitle)
-                Text("完了状況")
+                Text("Completion Status")
                     .font(.system(size: 22, weight: .bold))
                     .foregroundColor(.parentodoText)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -51,16 +51,19 @@ struct StatusView: View {
                             .foregroundColor(.parentodoText)
                     }
 
-                    Text("頑張っていますね！")
+                    Text("You're doing great!")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundColor(.parentodoTextSecondary)
                 }
 
                 // Stats rows
                 VStack(spacing: 0) {
-                    StatRow(label: "全てのやったこと", value: "\(HardcodedData.completedTodos)/\(HardcodedData.totalTodos)")
+                    StatRow(
+                        label: "All Completed",
+                        value: "\(HardcodedData.completedTodos)/\(HardcodedData.totalTodos)"
+                    )
                     Divider().padding(.leading, 16)
-                    StatRow(label: "削除したやること", value: "\(HardcodedData.deletedTodos)/\(HardcodedData.totalTodos)")
+                    StatRow(label: "Deleted Todos", value: "\(HardcodedData.deletedTodos)/\(HardcodedData.totalTodos)")
                 }
                 .padding(.horizontal, 16)
 
@@ -115,10 +118,10 @@ struct StatusView: View {
 // MARK: - Period Filter
 
 enum StatusPeriod: String, CaseIterable, Identifiable {
-    case all = "全期間"
-    case thisYear = "今年"
-    case thisMonth = "今月"
-    case thisWeek = "今週"
+    case all = "All Time"
+    case thisYear = "This Year"
+    case thisMonth = "This Month"
+    case thisWeek = "This Week"
 
     var id: String { rawValue }
 }

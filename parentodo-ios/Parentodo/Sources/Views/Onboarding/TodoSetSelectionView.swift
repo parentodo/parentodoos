@@ -9,11 +9,11 @@ struct TodoSetSelectionView: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    // Header - Figma: "やることセット" / "たくさんのやることを一気に保存"
+                    // Header - Figma: "Todo Sets" / "Save many todos at once"
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("やることセット")
+                        Text("Todo Sets")
                             .font(.system(size: 24, weight: .bold))
-                        Text("たくさんのやることを一気に保存")
+                        Text("Save many todos at once")
                             .font(.system(size: 16))
                             .foregroundColor(.secondary)
                     }
@@ -42,9 +42,9 @@ struct TodoSetSelectionView: View {
                 .padding(.bottom, 16)
             }
 
-            // Dual buttons - "次へ" with selected count badge
+            // Dual buttons - "Next" with selected count badge
             DualBottomButtons(
-                backTitle: "戻る",
+                backTitle: "Back",
                 nextTitle: selectedCountLabel,
                 onBack: onBack,
                 onNext: onComplete
@@ -56,9 +56,9 @@ struct TodoSetSelectionView: View {
     private var selectedCountLabel: String {
         let count = state.selectedTodoSets.count
         if count > 0 {
-            return "次へ (\(count))"
+            return "Next (\(count))"
         }
-        return "次へ"
+        return "Next"
     }
 }
 
@@ -85,7 +85,7 @@ private struct TodoSetSelectionCard: View {
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
 
-                Text("\(todoSet.items.count)項目")
+                Text("\(todoSet.items.count) items")
                     .font(.system(size: 12))
                     .foregroundColor(.parentodoPinkDark)
             }
@@ -104,7 +104,10 @@ private struct TodoSetSelectionCard: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 16)
-                .stroke(isSelected ? Color.parentodoPinkDark : Color.gray.opacity(0.15), lineWidth: isSelected ? 2.5 : 1)
+                .stroke(
+                    isSelected ? Color.parentodoPinkDark : Color.gray.opacity(0.15),
+                    lineWidth: isSelected ? 2.5 : 1
+                )
         )
         .shadow(color: .black.opacity(0.04), radius: 6, y: 3)
     }

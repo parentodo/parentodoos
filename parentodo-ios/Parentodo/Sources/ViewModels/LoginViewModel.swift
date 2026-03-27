@@ -123,7 +123,7 @@ final class LoginViewModel {
     func sendMagicLink(email: String) async {
         guard !isLoading else { return }
         guard email.contains("@") else {
-            errorMessage = "正しいメールアドレスを入力してください。"
+            errorMessage = "Please enter a valid email address."
             return
         }
         isLoading = true
@@ -149,7 +149,7 @@ final class LoginViewModel {
         errorMessage = nil
 
         guard let email = loadPendingEmail() else {
-            errorMessage = "サインインリンクの有効期限が切れました。もう一度お試しください。"
+            errorMessage = "The sign-in link has expired. Please try again."
             emailFlowState = .idle
             isLoading = false
             return

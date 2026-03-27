@@ -23,13 +23,13 @@ struct NewEditView: View {
                 .background(Color.parentodoBg)
 
                 DualBottomButtons(
-                    backTitle: "キャンセル",
-                    nextTitle: "保存",
+                    backTitle: "Cancel",
+                    nextTitle: "Save",
                     onBack: { dismiss() },
                     onNext: { dismiss() }
                 )
             }
-            .navigationTitle("新しいTodo")
+            .navigationTitle("New Todo")
             .navigationBarTitleDisplayMode(.inline)
         }
     }
@@ -38,9 +38,9 @@ struct NewEditView: View {
 
     private var titleSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            NewEditSectionLabel(title: "タイトル")
+            NewEditSectionLabel(title: "Title")
 
-            TextField("入力", text: $title)
+            TextField("Enter", text: $title)
                 .font(.system(size: 16))
                 .foregroundColor(.primary)
                 .padding(.horizontal, 16)
@@ -57,7 +57,7 @@ struct NewEditView: View {
 
     private var dateTimeSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            NewEditSectionLabel(title: "日時")
+            NewEditSectionLabel(title: "Date & Time")
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -79,7 +79,7 @@ struct NewEditView: View {
 
     private var labelSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            NewEditSectionLabel(title: "ラベル")
+            NewEditSectionLabel(title: "Label")
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 16) {
@@ -105,7 +105,7 @@ struct NewEditView: View {
 
     private var optionSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            NewEditSectionLabel(title: "オプション")
+            NewEditSectionLabel(title: "Options")
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -131,10 +131,10 @@ struct NewEditView: View {
 // MARK: - Option Chip Model
 
 enum OptionChip: String, CaseIterable, Identifiable {
-    case memo = "メモ"
-    case photo = "写真"
-    case repeatOption = "繰り返し"
-    case reminder = "リマインダー"
+    case memo = "Memo"
+    case photo = "Photo"
+    case repeatOption = "Repeat"
+    case reminder = "Reminder"
 
     var id: String { rawValue }
 
@@ -224,7 +224,7 @@ private struct ChildAvatarCard: View {
                     .font(.system(size: 13, weight: .medium))
                     .foregroundColor(.primary)
 
-                Text(isSelected ? "解除" : "選択")
+                Text(isSelected ? "Remove" : "Select")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundColor(isSelected ? .white : .parentodoPinkDark)
                     .padding(.horizontal, 12)
