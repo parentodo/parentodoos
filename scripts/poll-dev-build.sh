@@ -177,7 +177,10 @@ else
   BUILD_DESC="Dev build failed (${BUILD_DURATION}s)"
 
   # ── Extract test failure details from xcresult ────────────────────────
-  XCRESULT_PATH=$(grep -oE '/[^ ]*\.xcresult' "$BUILD_LOG" | tail -1)
+  # The xcresult path in fastlane table output is split across lines, so grep fails.
+  # Use the known build output directory instead.
+  XCRESULT_PATH=$(find "$WORKTREE_DIR/parentodo-ios/build" -name "*.xcresult" -type d 2>/dev/null | head -1)
+  [ -z "$XCRESULT_PATH" ] && XCRESULT_PATH=$(grep -oE '/[^ ]*\.xcresult' "$BUILD_LOG" | tail -1)
   TEST_FAILURE_DETAILS=""
   if [ -n "$XCRESULT_PATH" ] && [ -d "$XCRESULT_PATH" ]; then
     log "Extracting test failure details from xcresult..."
@@ -210,13 +213,20 @@ except:
     pass
 " 2>/dev/null)
     if [ -n "$TEST_FAILURE_DETAILS" ]; then
-      log "Found test failure details:"
+      log "Found test failure details from xcresult"
       echo "$TEST_FAILURE_DETAILS" | sed "s/^/$LOG_PREFIX   /"
     else
       # Fallback: try plain text summary
       TEST_FAILURE_DETAILS=$(xcrun xcresulttool get test-results summary \
         --path "$XCRESULT_PATH" 2>/dev/null | head -100)
     fi
+  fi
+
+  # Fallback: extract from raw xcodebuild log if xcresult didn't yield results
+  SCAN_LOG="/Users/jpark/Library/Logs/scan/Parentodo-Parentodo.log"
+  if [ -z "$TEST_FAILURE_DETAILS" ] && [ -f "$SCAN_LOG" ]; then
+    log "Extracting test failures from raw xcodebuild log..."
+    TEST_FAILURE_DETAILS=$(grep -E '(✘ Test .*failed|✘ Test .*recorded an issue)' "$SCAN_LOG" | head -30)
   fi
 
   # Extract meaningful error lines for Slack (error patterns + tail, max 1500 chars)
