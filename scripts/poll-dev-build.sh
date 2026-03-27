@@ -21,6 +21,43 @@ LAST_SUCCESS_FILE="$HOME/.parentodo-build/.last-success-hash"
 log() { echo "$LOG_PREFIX [$TIMESTAMP] $1"; }
 log_err() { echo "$LOG_PREFIX [$TIMESTAMP] ERROR: $1" >&2; }
 
+# ── Slack notification helpers ───────────────────────────────────────────
+ENV_FILE="$REPO_DIR/parentodo-ios/.env"
+SLACK_BOT_TOKEN=""
+SLACK_CHANNEL_ID=""
+if [ -f "$ENV_FILE" ]; then
+  SLACK_BOT_TOKEN=$(grep '^SLACK_BOT_TOKEN=' "$ENV_FILE" | cut -d'=' -f2-)
+  SLACK_CHANNEL_ID=$(grep '^SLACK_CHANNEL_ID=' "$ENV_FILE" | cut -d'=' -f2-)
+fi
+
+format_duration() {
+  local secs=$1
+  printf '%dm %ds' $((secs / 60)) $((secs % 60))
+}
+
+send_slack() {
+  local message="$1"
+  if [ -z "$SLACK_BOT_TOKEN" ] || [ -z "$SLACK_CHANNEL_ID" ]; then
+    log "Slack not configured — skipping notification"
+    return 0
+  fi
+  local escaped_msg
+  escaped_msg=$(python3 -c "import json,sys; print(json.dumps(sys.stdin.read().rstrip('\n')))" <<< "$message")
+  local response
+  response=$(curl -s -X POST "https://slack.com/api/chat.postMessage" \
+    -H "Authorization: Bearer $SLACK_BOT_TOKEN" \
+    -H "Content-Type: application/json" \
+    -d "{\"channel\": \"$SLACK_CHANNEL_ID\", \"text\": $escaped_msg, \"unfurl_links\": false}" 2>/dev/null)
+  if echo "$response" | grep -q '"ok":true'; then
+    log "Slack notification sent"
+  else
+    local err
+    err=$(echo "$response" | python3 -c "import json,sys; print(json.loads(sys.stdin.read()).get('error','unknown'))" 2>/dev/null || echo "unknown")
+    log "Warning: Slack notification failed: $err (non-blocking)"
+  fi
+  return 0
+}
+
 cd "$REPO_DIR" || { log_err "repo dir not found at $REPO_DIR"; exit 1; }
 
 # ── Step 1: Fetch remote ─────────────────────────────────────────────────
@@ -65,6 +102,12 @@ fi
 
 log "Changes detected in parentodo-ios/:"
 echo "$CHANGED_FILES" | sed "s/^/$LOG_PREFIX   /"
+
+# ── Extract commit metadata for Slack notifications ──────────────────────
+COMMIT_SHORT="${NEW_HASH:0:7}"
+COMMIT_MSG=$(git log -1 --format='%s' "origin/$BRANCH" 2>/dev/null || echo "unknown")
+COMMIT_AUTHOR=$(git log -1 --format='%an' "origin/$BRANCH" 2>/dev/null || echo "unknown")
+
 log "→ Triggering dev build..."
 
 # ── Step 6: Build in worktree (never touches main working directory) ─────
@@ -94,23 +137,79 @@ fi
 # ── Step 7: Run fastlane dev directly ────────────────────────────────────
 cd "$WORKTREE_DIR/parentodo-ios" || { log_err "parentodo-ios not found in worktree"; exit 1; }
 BUILD_START=$(date +%s)
+BUILD_LOG="/tmp/parentodo-build-output.log"
 
-if bundle exec fastlane dev 2>&1; then
-  BUILD_END=$(date +%s)
-  BUILD_DURATION=$(( BUILD_END - BUILD_START ))
+# Run build, capturing output for Slack/Claude analysis while still logging to stdout
+(set -o pipefail; bundle exec fastlane dev 2>&1 | tee "$BUILD_LOG")
+BUILD_EXIT=$?
+
+BUILD_END=$(date +%s)
+BUILD_DURATION=$(( BUILD_END - BUILD_START ))
+DURATION_FMT=$(format_duration $BUILD_DURATION)
+
+if [ $BUILD_EXIT -eq 0 ]; then
   log "✅ Build succeeded (${BUILD_DURATION}s) — uploaded to TestFlight"
   BUILD_STATUS="success"
   BUILD_DESC="Dev build uploaded to TestFlight (${BUILD_DURATION}s)"
 
   # Only advance the hash on success — failed builds retry on next poll
   echo "$NEW_HASH" > "$LAST_SUCCESS_FILE"
+
+  # Extract build number from fastlane output
+  BUILD_NUMBER=$(grep -oE 'Setting build number to [0-9]+' "$BUILD_LOG" | grep -oE '[0-9]+' | tail -1)
+  [ -z "$BUILD_NUMBER" ] && BUILD_NUMBER=$(grep -oE 'build_number.*[0-9]+' "$BUILD_LOG" | grep -oE '[0-9]+$' | tail -1)
+  [ -z "$BUILD_NUMBER" ] && BUILD_NUMBER="N/A"
+
+  send_slack ":white_check_mark: *dev/build 빌드 성공*
+• 커밋: \`${COMMIT_SHORT}\` — ${COMMIT_MSG}
+• 작성자: ${COMMIT_AUTHOR}
+• 빌드 번호: #${BUILD_NUMBER}
+• 소요 시간: ${DURATION_FMT}
+• TestFlight: 업로드 완료 (com.2pac.parentodo.dev)"
 else
-  BUILD_END=$(date +%s)
-  BUILD_DURATION=$(( BUILD_END - BUILD_START ))
   log "❌ Build failed after ${BUILD_DURATION}s — will retry on next poll"
   BUILD_STATUS="failure"
   BUILD_DESC="Dev build failed (${BUILD_DURATION}s)"
+
+  # Truncate error log for Slack (last 20 lines, max 1500 chars)
+  ERROR_SHORT=$(tail -20 "$BUILD_LOG" | head -c 1500)
+
+  # Claude CLI analysis (with 2-min timeout, non-blocking)
+  # Requires ANTHROPIC_API_KEY in .env for daemon context
+  CLAUDE_ANALYSIS=""
+  ANTHROPIC_API_KEY=$(grep '^ANTHROPIC_API_KEY=' "$ENV_FILE" 2>/dev/null | cut -d'=' -f2-)
+  export ANTHROPIC_API_KEY
+  if command -v claude &> /dev/null && [ -n "$ANTHROPIC_API_KEY" ]; then
+    log "Running Claude analysis on build failure..."
+    ERROR_FOR_CLAUDE=$(tail -50 "$BUILD_LOG")
+    CLAUDE_ANALYSIS=$(timeout 120 claude --print --bare \
+      --add-dir "$REPO_DIR" \
+      "아래는 iOS dev/build 빌드 에러 로그의 마지막 50줄입니다. 프로젝트 구조와 아키텍처(CLAUDE.md)를 참고하여 실패 원인을 진단하고 수정 방향을 제안해주세요. 한국어로, 간결하게 3-5줄로 답변하세요.
+
+${ERROR_FOR_CLAUDE}" 2>/dev/null || echo "")
+    if [ -z "$CLAUDE_ANALYSIS" ]; then
+      CLAUDE_ANALYSIS="Claude 분석 타임아웃 또는 실패"
+    fi
+    log "Claude analysis complete"
+  elif command -v claude &> /dev/null; then
+    CLAUDE_ANALYSIS="ANTHROPIC_API_KEY가 .env에 없음 — Claude 분석 스킵"
+  else
+    CLAUDE_ANALYSIS="claude CLI를 찾을 수 없음 (PATH 확인 필요)"
+  fi
+
+  send_slack ":x: *dev/build 빌드 실패*
+• 커밋: \`${COMMIT_SHORT}\` — ${COMMIT_MSG}
+• 작성자: ${COMMIT_AUTHOR}
+• 소요 시간: ${DURATION_FMT}
+• 에러 로그 (마지막 20줄):
+\`\`\`${ERROR_SHORT}\`\`\`
+
+:mag: *Claude 분석:*
+${CLAUDE_ANALYSIS}"
 fi
+
+# Clean up build output log
+rm -f "$BUILD_LOG"
 
 # ── Step 8: Post build status to GitHub ──────────────────────────────────
 # This shows as a status check on any PR that includes this commit
