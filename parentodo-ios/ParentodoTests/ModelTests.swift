@@ -63,17 +63,17 @@ struct HardcodedDataTests {
     @Test("avatarStyleForAssignee returns correct styles")
     func avatarMapping() {
         // Use pattern matching since FamilyAvatarStyle isn't Equatable
-        if case .mama = HardcodedData.avatarStyleForAssignee("ママ") {} else {
-            Issue.record("Expected .mama for ママ")
+        if case .mama = HardcodedData.avatarStyleForAssignee("Mom") {} else {
+            Issue.record("Expected .mama for Mom")
         }
-        if case .papa = HardcodedData.avatarStyleForAssignee("パパ") {} else {
-            Issue.record("Expected .papa for パパ")
+        if case .papa = HardcodedData.avatarStyleForAssignee("Dad") {} else {
+            Issue.record("Expected .papa for Dad")
         }
-        if case .toddlerBoy = HardcodedData.avatarStyleForAssignee("ゆう") {} else {
-            Issue.record("Expected .toddlerBoy for ゆう")
+        if case .toddlerBoy = HardcodedData.avatarStyleForAssignee("Yu") {} else {
+            Issue.record("Expected .toddlerBoy for Yu")
         }
-        if case .baby = HardcodedData.avatarStyleForAssignee("あき") {} else {
-            Issue.record("Expected .baby for あき")
+        if case .baby = HardcodedData.avatarStyleForAssignee("Aki") {} else {
+            Issue.record("Expected .baby for Aki")
         }
     }
 
@@ -339,11 +339,11 @@ struct HardcodedDataAdditionalTests {
 
     @Test("avatarStyleForAssignee covers all family members")
     func avatarForAllMembers() {
-        #expect(HardcodedData.avatarStyleForAssignee("ママ") == .mama)
-        #expect(HardcodedData.avatarStyleForAssignee("パパ") == .papa)
-        #expect(HardcodedData.avatarStyleForAssignee("ゆう") == .toddlerBoy)
-        #expect(HardcodedData.avatarStyleForAssignee("あき") == .baby)
-        #expect(HardcodedData.avatarStyleForAssignee("こうたろう") == .toddlerGirl)
+        #expect(HardcodedData.avatarStyleForAssignee("Mom") == .mama)
+        #expect(HardcodedData.avatarStyleForAssignee("Dad") == .papa)
+        #expect(HardcodedData.avatarStyleForAssignee("Yu") == .toddlerBoy)
+        #expect(HardcodedData.avatarStyleForAssignee("Aki") == .baby)
+        #expect(HardcodedData.avatarStyleForAssignee("Kotaro") == .toddlerGirl)
         #expect(HardcodedData.avatarStyleForAssignee(nil) == .baby)
         #expect(HardcodedData.avatarStyleForAssignee("Unknown") == .baby)
     }

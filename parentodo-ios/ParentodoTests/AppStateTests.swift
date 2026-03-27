@@ -65,7 +65,7 @@ struct OnboardingStateTests {
         let state = OnboardingState()
         state.selectedChildCount = 1
         state.currentChildIndex = 0
-        #expect(state.currentChildLabel == "子供のプロフィール")
+        #expect(state.currentChildLabel == "Child's Profile")
     }
 
     @Test("currentChildLabel for two children")
@@ -73,9 +73,9 @@ struct OnboardingStateTests {
         let state = OnboardingState()
         state.selectedChildCount = 2
         state.currentChildIndex = 0
-        #expect(state.currentChildLabel == "下の子のプロフィール")
+        #expect(state.currentChildLabel == "Youngest Child's Profile")
         state.currentChildIndex = 1
-        #expect(state.currentChildLabel == "上の子のプロフィール")
+        #expect(state.currentChildLabel == "Oldest Child's Profile")
     }
 
     @Test("currentChildLabel for three children")
@@ -83,11 +83,11 @@ struct OnboardingStateTests {
         let state = OnboardingState()
         state.selectedChildCount = 3
         state.currentChildIndex = 0
-        #expect(state.currentChildLabel == "下の子のプロフィール")
+        #expect(state.currentChildLabel == "Youngest Child's Profile")
         state.currentChildIndex = 1
-        #expect(state.currentChildLabel == "真ん中の子のプロフィール")
+        #expect(state.currentChildLabel == "Middle Child's Profile")
         state.currentChildIndex = 2
-        #expect(state.currentChildLabel == "上の子のプロフィール")
+        #expect(state.currentChildLabel == "Oldest Child's Profile")
     }
 
     @Test("reset clears all state")
