@@ -15,10 +15,9 @@ REPO_DIR="$HOME/parentodoos"
 BRANCH="dev/build"
 WORKTREE_DIR="$HOME/.parentodo-build/dev"
 LOG_PREFIX="[parentodo-poller]"
-TIMESTAMP=$(date '+%Y-%m-%d %H:%M:%S')
 LAST_SUCCESS_FILE="$HOME/.parentodo-build/.last-success-hash"
 
-log() { echo "$LOG_PREFIX [$TIMESTAMP] $1"; }
+log() { echo "$LOG_PREFIX [$(date '+%Y-%m-%d %H:%M:%S')] $1"; }
 log_err() { echo "$LOG_PREFIX [$TIMESTAMP] ERROR: $1" >&2; }
 
 # ── Slack notification helpers ───────────────────────────────────────────
@@ -298,8 +297,7 @@ ${TEST_FAILURE_DETAILS}"
     # macOS doesn't have GNU timeout — use background process + temp file
     CLAUDE_TMP=$(mktemp /tmp/claude-analysis-XXXXXX.txt)
     claude --print --bare \
-      --add-dir "$REPO_DIR" \
-      "아래는 iOS dev/build 빌드 에러 로그에서 추출한 에러 패턴과 마지막 30줄입니다. 프로젝트 구조와 아키텍처(CLAUDE.md)를 참고하여 실패 원인을 진단하고 수정 방향을 제안해주세요. 한국어로, 간결하게 3-5줄로 답변하세요.
+      "아래는 iOS dev/build 빌드 에러 로그입니다. 실패 원인을 진단하고 수정 방향을 제안해주세요. 한국어로, 간결하게 3-5줄로 답변하세요.
 
 ${ERROR_FOR_CLAUDE}" > "$CLAUDE_TMP" 2>/dev/null &
     CLAUDE_PID=$!
