@@ -282,6 +282,8 @@ ${TEST_FAILURE_DETAILS}"
     export OTEL_LOGS_EXPORTER=otlp
     export OTEL_EXPORTER_OTLP_PROTOCOL=grpc
     export OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4317"
+    export OTEL_METRIC_EXPORT_INTERVAL=10000   # flush metrics every 10s
+    export OTEL_LOGS_EXPORT_INTERVAL=5000      # flush logs every 5s
 
     # macOS doesn't have GNU timeout — use background process + temp file
     CLAUDE_TMP=$(mktemp /tmp/claude-analysis-XXXXXX.txt)
