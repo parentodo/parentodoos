@@ -264,7 +264,7 @@ ${TEST_FAILURE_DETAILS}"
 
     # ── OpenTelemetry: start Collector before Claude, stop after ─────────
     # Collector runs only during Claude analysis to avoid idle Docker container.
-    OTEL_COLLECTOR_CONFIG="$REPO_DIR/scripts/otel-collector-config.yaml"
+    OTEL_COLLECTOR_CONFIG="$WORKTREE_DIR/scripts/otel-collector-config.yaml"
     ADC_PATH="$HOME/.config/gcloud/application_default_credentials.json"
     OTEL_STARTED=false
     if [ -f "$OTEL_COLLECTOR_CONFIG" ] && [ -f "$ADC_PATH" ]; then
@@ -287,11 +287,9 @@ ${TEST_FAILURE_DETAILS}"
     fi
 
     export CLAUDE_CODE_ENABLE_TELEMETRY=1
-    export OTEL_METRICS_EXPORTER=none            # disable to avoid Cloud Monitoring costs
     export OTEL_LOGS_EXPORTER=otlp
     export OTEL_EXPORTER_OTLP_PROTOCOL=grpc
     export OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4317"
-    export OTEL_METRIC_EXPORT_INTERVAL=10000   # flush metrics every 10s
     export OTEL_LOGS_EXPORT_INTERVAL=5000      # flush logs every 5s
 
     # macOS doesn't have GNU timeout — use background process + temp file
