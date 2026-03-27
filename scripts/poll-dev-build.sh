@@ -25,11 +25,9 @@ log_err() { echo "$LOG_PREFIX [$TIMESTAMP] ERROR: $1" >&2; }
 ENV_FILE="$REPO_DIR/parentodo-ios/.env"
 SLACK_BOT_TOKEN=""
 SLACK_CHANNEL_ID=""
-GCP_PROJECT_ID=""
 if [ -f "$ENV_FILE" ]; then
   SLACK_BOT_TOKEN=$(grep '^SLACK_BOT_TOKEN=' "$ENV_FILE" | cut -d'=' -f2-)
   SLACK_CHANNEL_ID=$(grep '^SLACK_CHANNEL_ID=' "$ENV_FILE" | cut -d'=' -f2-)
-  GCP_PROJECT_ID=$(grep '^GCP_PROJECT_ID=' "$ENV_FILE" | cut -d'=' -f2-)
 fi
 
 format_duration() {
@@ -255,20 +253,16 @@ ${ERROR_TAIL}"
 ${TEST_FAILURE_DETAILS}"
     fi
 
-    # ── OpenTelemetry: send Claude Code telemetry to GCP ──────────────────
-    # Uses new OTLP endpoint (telemetry.googleapis.com) with ADC auth.
-    # Requires: GCP_PROJECT_ID in .env, gcloud ADC configured on build machine.
-    # Do NOT set x-goog-user-project in OTEL_EXPORTER_OTLP_HEADERS (causes dupes).
+    # ── OpenTelemetry: send Claude Code telemetry to GCP via local Collector ─
+    # GCP's telemetry.googleapis.com only supports traces, not logs/metrics.
+    # Claude Code emits logs + metrics, so we route through a local OTel Collector
+    # that forwards to GCP Cloud Logging / Cloud Monitoring.
+    # Start collector: see scripts/otel-collector-config.yaml for docker command.
     export CLAUDE_CODE_ENABLE_TELEMETRY=1
     export OTEL_METRICS_EXPORTER=otlp
     export OTEL_LOGS_EXPORTER=otlp
     export OTEL_EXPORTER_OTLP_PROTOCOL=grpc
-    export OTEL_EXPORTER_OTLP_ENDPOINT="https://telemetry.googleapis.com"
-    if [ -n "$GCP_PROJECT_ID" ]; then
-      export OTEL_RESOURCE_ATTRIBUTES="gcp.project_id=${GCP_PROJECT_ID}"
-    else
-      log "Warning: GCP_PROJECT_ID not set in .env — OTel data may not route to correct project"
-    fi
+    export OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4317"
 
     # macOS doesn't have GNU timeout — use background process + temp file
     CLAUDE_TMP=$(mktemp /tmp/claude-analysis-XXXXXX.txt)
