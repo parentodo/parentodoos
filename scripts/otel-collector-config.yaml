@@ -1,5 +1,6 @@
 # OTel Collector config for Claude Code → GCP
-# Receives logs/metrics from Claude Code via OTLP, forwards to GCP Cloud Logging/Monitoring.
+# Receives logs from Claude Code via OTLP, forwards to GCP Cloud Logging.
+# Metrics pipeline disabled to avoid Cloud Monitoring costs.
 #
 # Start collector:
 #   docker run -d --name otel-collector \
@@ -43,7 +44,8 @@ service:
       receivers: [otlp]
       processors: [batch, resource]
       exporters: [googlecloud]
-    metrics:
-      receivers: [otlp]
-      processors: [batch, resource]
-      exporters: [googlecloud]
+    # metrics pipeline disabled to avoid Cloud Monitoring costs
+    # metrics:
+    #   receivers: [otlp]
+    #   processors: [batch, resource]
+    #   exporters: [googlecloud]
