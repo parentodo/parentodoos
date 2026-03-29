@@ -1,0 +1,85 @@
+# 소프트웨어 아키텍처
+
+> iOS 앱의 기술 아키텍처, 데이터 접근 패턴, 인프라 제약사항.
+> 데이터 모델 자체는 [`data-model.md`](data-model.md) 참조.
+
+## Firestore 접근 패턴
+
+### Named Database
+
+Parentodo는 `(default)` 데이터베이스를 사용하지 않음. 반드시 named database 지정:
+
+| 환경 | Database ID | Bundle ID |
+|------|-------------|-----------|
+| Debug | `parentodo-dev` | `com.2pac.parentodo.dev` |
+| Release | `parentodo-prod` | `com.2pac.parentodo.prod` |
+
+앱 코드에서 접근: `Firestore.firestore(database: "parentodo-dev")`
+
+### 컴포짓 인덱스 (Collection Group)
+
+`collectionGroup()` 쿼리에 복합 필드 조건이 있으면 **반드시 컴포짓 인덱스가 필요**. 인덱스 없으면 쿼리가 무응답 (에러도 없이 hang).
+
+현재 필요한 인덱스 (`firestore.indexes.json`):
+
+| Collection Group | 필드 | 용도 |
+|-----------------|------|------|
+| `invites` | `token` ASC + `used` ASC | 초대 토큰으로 조회 |
+| `invites` | `short_code` ASC + `used` ASC | 6자리 코드로 조회 (레거시 폴백) |
+
+배포:
+```bash
+# gcloud으로 직접 생성 (firebase deploy는 named DB 미지원)
+gcloud firestore indexes composite create \
+  --project=parentodo-4e4c6 \
+  --database=parentodo-dev \
+  --collection-group=invites \
+  --field-config field-path=token,order=ascending \
+  --field-config field-path=used,order=ascending \
+  --query-scope=COLLECTION_GROUP
+```
+
+### FieldPath.documentID() 제약
+
+`collectionGroup` 쿼리에서 `FieldPath.documentID()`를 사용하면 **전체 경로**가 필요 (예: `family/abc/invites/xyz`). bare document ID만 넘기면 `FIRInvalidArgumentException` (odd segments) 크래시. 해결: document ID를 일반 필드(`token`)로 저장 후 해당 필드로 쿼리.
+
+## Firebase 초기화
+
+### GoogleService-Info.plist 복사
+
+파일이 `.gitignore`에 포함되어 있어 fresh clone에는 없음. 빌드 전 반드시 복사 필요:
+
+- **Fastlane**: 각 lane에서 `xcodegen generate` 전에 `cp` 실행
+- **로컬 빌드**: pre-build script가 `$CONFIGURATION` 기반으로 복사
+  - Debug → `GoogleService-Info-dev.plist`
+  - Release → `GoogleService-Info-prod.plist`
+
+파일이 없으면 `FirebaseApp.configure()`에서 `NSException` 크래시 (Swift `do-catch`로 잡히지 않음).
+
+### 이중 초기화 방어
+
+SwiftUI는 `App` struct의 `init()`을 여러 번 호출할 수 있음 (scene reconstruction). `FirebaseApp.configure()`를 두 번 호출하면 `NSException` 크래시. 방어:
+
+```swift
+if FirebaseApp.app() == nil {
+    FirebaseApp.configure()
+}
+```
+
+## 인증 (Apple Sign-In)
+
+### Nonce 저장 위치
+
+Apple Sign-In nonce를 `@State`에 저장하면 안 됨. `onRequest` 콜백에서 `@State` 변경 → SwiftUI re-render → `SignInWithAppleButton` 재생성 → `onCompletion` 콜백 연결 해제. 특히 로그아웃 후 재로그인 시 발생.
+
+해결: `AuthRepository.currentNonce`에 저장 (SwiftUI 관찰 대상 아님).
+
+## 초대 플로우 타이밍
+
+클립보드 기반 deferred deep link는 `RootView.task` 에서 감지. 주의:
+
+1. 클립보드 체크는 **앱 시작 시 + 로그아웃 후** 모두 실행해야 함
+2. 초대 resolve는 **즉시** (로그인 전에도) 시작 — `Task { await resolveInviteToken(token) }`
+3. `resolvedInvite`가 설정되면 `OnboardingFlowView`에 자동 전달
+
+상세 플로우: [`family-invite-flow.md`](family-invite-flow.md)

@@ -34,10 +34,6 @@ final class MockFamilyRepository: FamilyRepositoryProtocol {
         stubbedInvite
     }
 
-    func lookupInviteByShortCode(_ code: String) async throws -> Invite? {
-        stubbedInvite
-    }
-
     func joinFamily(familyId: String, userId: String, inviteToken: String, children: [ChildInput]) async throws {
         joinFamilyCalled = true
     }

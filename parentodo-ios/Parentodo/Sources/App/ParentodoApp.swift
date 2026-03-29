@@ -110,14 +110,11 @@ struct ParentodoApp: App {
 
     static func extractInviteToken(from url: URL) -> String? {
         let path = url.path
-        // Handle both /dev/invite/{token} and /invite/{token}
-        if path.hasPrefix("/dev/invite/") {
-            let token = String(path.dropFirst("/dev/invite/".count))
-            return token.isEmpty ? nil : token
-        }
-        if path.hasPrefix("/invite/") {
-            let token = String(path.dropFirst("/invite/".count))
-            return token.isEmpty ? nil : token
+        for prefix in ["/dev/invite/", "/invite/"] {
+            if path.hasPrefix(prefix) {
+                let token = String(path.dropFirst(prefix.count))
+                return token.isEmpty ? nil : token
+            }
         }
         return nil
     }

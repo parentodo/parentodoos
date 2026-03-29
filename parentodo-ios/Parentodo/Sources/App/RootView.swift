@@ -58,14 +58,14 @@ struct RootView: View {
                 hasCheckedSession = true
 
                 // Re-check clipboard for invite URL after logout
-                checkClipboardForInvite()
+                Task { await checkClipboardForInvite() }
             }
         }
         .task {
             guard !hasCheckedSession else { return }
             hasCheckedSession = true
 
-            checkClipboardForInvite()
+            await checkClipboardForInvite()
 
             let vm = LoginViewModel(
                 authRepository: authRepository,
@@ -112,13 +112,13 @@ struct RootView: View {
         }
     }
 
-    private func checkClipboardForInvite() {
+    private func checkClipboardForInvite() async {
         guard resolvedInvite == nil,
               let clipboardString = UIPasteboard.general.string,
               let url = URL(string: clipboardString),
               let token = ParentodoApp.extractInviteToken(from: url) else { return }
         CrashLogger.log("Invite: clipboard detected token=\(token)")
-        Task { await resolveInviteToken(token) }
+        await resolveInviteToken(token)
     }
 
     private func resolveInviteIfNeeded() async {
@@ -128,6 +128,7 @@ struct RootView: View {
     }
 
     private func resolveInviteToken(_ token: String) async {
+        guard resolvedInvite == nil else { return }
         CrashLogger.log("Invite: resolving token=\(token)")
         do {
             if let invite = try await familyRepository.lookupInvite(token: token) {

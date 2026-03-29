@@ -61,6 +61,14 @@ cd parentodo-ios && bundle exec fastlane dev
 ./scripts/watch-poller.sh --errors  # 에러 로그만
 ```
 
+**로컬 빌드 스크립트**:
+```bash
+./scripts/local-build.sh              # 테스트 + 빌드 + 시뮬레이터 실행
+./scripts/local-build.sh --device     # USB 연결된 실제 디바이스에 빌드 + 설치
+./scripts/local-build.sh --deploy dev # 테스트 + 빌드 + TestFlight 업로드 (dev)
+./scripts/local-build.sh --skip-tests # 테스트 없이 빌드만
+```
+
 **최초 설정 (머신당 1회)**:
 ```bash
 make setup
@@ -146,6 +154,8 @@ git worktree remove ../parentodoos-<feature>
 | `scripts/com.parentodo.dev-build-poller.plist` | launchd 에이전트 템플릿 (`make setup`으로 설치) |
 | `.githooks/post-merge` | git pull 후 브랜치별 Fastlane 레인 자동 실행 |
 | `Makefile` | `make setup` / `make uninstall-poller` |
+| `docs/software-architecture.md` | Firestore 접근 패턴, 컴포짓 인덱스, Firebase 초기화, 인증 아키텍처 |
+| `firestore.indexes.json` | Firestore 컴포짓 인덱스 정의 (gcloud CLI로 named DB에 배포) |
 | `parentodo-ios/` | Parentodo iOS 앱 (Swift/Xcode). `parentodo-ios/CLAUDE.md` 참조 |
 | `parentodo-android/` | Parentodo Android 앱 |
 

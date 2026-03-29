@@ -143,12 +143,13 @@ BUILD_START=$(date +%s)
 if [ "$DEVICE" = true ]; then
   # Build for connected USB device
   log "Detecting connected device..."
-  DEVICE_ID=$(xcrun xctrace list devices 2>&1 | grep -E '^\w.+\([0-9]+\.\d' | grep -oE '\(([0-9A-F-]+)\)$' | tr -d '()' | head -1)
+  DEVICE_LIST=$(xcrun xctrace list devices 2>&1)
+  DEVICE_ID=$(echo "$DEVICE_LIST" | grep -E '^\w.+\([0-9]+\.\d' | grep -oE '\(([0-9A-F-]+)\)$' | tr -d '()' | head -1)
   if [ -z "$DEVICE_ID" ]; then
     log "ERROR: No USB device connected. Connect an iPhone and try again."
     exit 1
   fi
-  DEVICE_NAME=$(xcrun xctrace list devices 2>&1 | grep "$DEVICE_ID" | sed "s/ (.*//")
+  DEVICE_NAME=$(echo "$DEVICE_LIST" | grep "$DEVICE_ID" | sed "s/ (.*//")
   log "Found device: $DEVICE_NAME ($DEVICE_ID)"
 
   # Load DEVELOPMENT_TEAM from .env

@@ -8,6 +8,7 @@ user-invocable: true
 
 ```text
 ./scripts/local-build.sh              # test + coverage check + build + run in simulator
+./scripts/local-build.sh --device      # build + install on connected USB device
 ./scripts/local-build.sh --deploy dev  # test + coverage check + build + TestFlight (dev)
 ./scripts/local-build.sh --deploy prod # test + coverage check + build + TestFlight (prod)
 ./scripts/local-build.sh --skip-tests  # build without tests/coverage

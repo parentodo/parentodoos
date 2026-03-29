@@ -205,6 +205,7 @@ struct HomeView: View {
 
 | 항목 | 선택 |
 |------|------|
+| Firestore | Named DB (`parentodo-dev`/`parentodo-prod`). collectionGroup 쿼리 시 컴포짓 인덱스 필수 → [`docs/software-architecture.md`](../docs/software-architecture.md) |
 | UI 프레임워크 | SwiftUI |
 | 최소 지원 | iOS 17.0 |
 | Swift 버전 | 6.0 |

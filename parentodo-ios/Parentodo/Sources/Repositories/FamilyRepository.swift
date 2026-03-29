@@ -32,7 +32,6 @@ protocol FamilyRepositoryProtocol: Sendable {
     func fetchMembersWithNullBirthDate(familyId: String) async throws -> [[String: Any]]
     func createInvite(familyId: String, userId: String) async throws -> String
     func lookupInvite(token: String) async throws -> Invite?
-    func lookupInviteByShortCode(_ code: String) async throws -> Invite?
     func joinFamily(familyId: String, userId: String, inviteToken: String, children: [ChildInput]) async throws
 }
 
@@ -123,11 +122,11 @@ final class FamilyRepository: FamilyRepositoryProtocol {
         }
 
         // Fallback: invites created before the "token" field was added
-        let shortCode = String(token.suffix(6))
+        let shortCode = String(token.suffix(6)) // short_code = last 6 chars of token
         return try await lookupInviteByShortCode(shortCode)
     }
 
-    func lookupInviteByShortCode(_ code: String) async throws -> Invite? {
+    private func lookupInviteByShortCode(_ code: String) async throws -> Invite? {
         let snapshot = try await db.collectionGroup("invites")
             .whereField("short_code", isEqualTo: code)
             .whereField("used", isEqualTo: false)
