@@ -1,11 +1,14 @@
 import Foundation
 import FirebaseCrashlytics
+import os.log
 
 // MARK: - Centralized Crash & Error Logging
 
 /// Thin wrapper around Firebase Crashlytics.
 /// Lives in App/ layer (DI root) — the only layer allowed to import Firebase directly.
 /// All other layers call these static methods without importing Crashlytics.
+private let logger = Logger(subsystem: "com.parentodo", category: "CrashLogger")
+
 enum CrashLogger {
 
     // MARK: - Non-Fatal Error Recording
@@ -27,6 +30,9 @@ enum CrashLogger {
             code: nsError.code,
             userInfo: nsError.userInfo.merging(userInfo) { _, new in new }
         )
+        #if DEBUG
+        logger.error("ERROR: \(enriched.domain):\(enriched.code) \(enriched.localizedDescription) \(userInfo)")
+        #endif
         Crashlytics.crashlytics().record(error: enriched)
     }
 
@@ -35,6 +41,9 @@ enum CrashLogger {
     /// Log a breadcrumb message for crash context.
     /// These appear in the Crashlytics dashboard "Logs" tab.
     static func log(_ message: String) {
+        #if DEBUG
+        logger.info("\(message)")
+        #endif
         Crashlytics.crashlytics().log(message)
     }
 

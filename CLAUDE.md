@@ -23,6 +23,22 @@ parentodoos/
 └── parentodo-android/     # Android 앱
 ```
 
+## Firebase 배포
+
+- **프로젝트 ID**: `parentodo-4e4c6`
+- **데이터베이스**: `parentodo-dev` (Debug), `parentodo-prod` (Release) — named database, `(default)` 아님
+- **⚠️ Firestore Rules 배포 시 반드시 database ID 지정**:
+  ```bash
+  # ❌ 잘못된 방법 — default database에만 배포됨
+  firebase deploy --only firestore:rules
+
+  # ✅ 올바른 방법 — named database에 배포
+  firebase deploy --only firestore:parentodo-dev
+  firebase deploy --only firestore:parentodo-prod
+  ```
+- **Hosting 배포**: `firebase deploy --only hosting` (invite 웹페이지 포함)
+- **배포 전 프로젝트 확인**: `firebase use` → `parentodo-4e4c6`이어야 함
+
 ## CI/CD (로컬 빌드 머신)
 
 클라우드 CI 없음. 개발자 맥북이 빌드 머신. 두 가지 트리거 방식:

@@ -2,6 +2,8 @@ import SwiftUI
 
 struct MainTabView: View {
     let authRepository: AuthRepositoryProtocol
+    let familyRepository: FamilyRepositoryProtocol
+    let userRepository: UserRepositoryProtocol
     @State private var selectedTab: MainTab = .home
     @State private var showNewTodo = false
     @State private var showFilter = false
@@ -29,7 +31,7 @@ struct MainTabView: View {
                 }
                 .tag(MainTab.status)
 
-            SettingView(authRepository: authRepository)
+            SettingView(authRepository: authRepository, familyRepository: familyRepository, userRepository: userRepository)
                 .tabItem {
                     Image(systemName: "slider.horizontal.3")
                     Text("Settings")

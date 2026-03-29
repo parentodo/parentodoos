@@ -3,14 +3,26 @@ import SwiftUI
 struct SettingView: View {
     @Environment(AppState.self) private var appState
     let authRepository: AuthRepositoryProtocol
+    let familyRepository: FamilyRepositoryProtocol
+    let userRepository: UserRepositoryProtocol
 
     @State private var viewModel: SettingViewModel?
     @State private var showAddMember = false
+    @State private var isCreatingInvite = false
+    @State private var inviteURL: String?
+    @State private var inviteError: String?
     @State private var enabledCategories: Set<TimeCategory> = Set(TimeCategory.allCases)
     @State private var showBackupAlert = false
 
-    init(authRepository: AuthRepositoryProtocol, previewViewModel: SettingViewModel? = nil) {
+    init(
+        authRepository: AuthRepositoryProtocol,
+        familyRepository: FamilyRepositoryProtocol,
+        userRepository: UserRepositoryProtocol,
+        previewViewModel: SettingViewModel? = nil
+    ) {
         self.authRepository = authRepository
+        self.familyRepository = familyRepository
+        self.userRepository = userRepository
         self._viewModel = State(initialValue: previewViewModel)
     }
 
@@ -40,12 +52,13 @@ struct SettingView: View {
                         Text("Family")
                         Spacer()
                         Button {
-                            showAddMember = true
+                            createAndShareInvite()
                         } label: {
                             Image(systemName: "plus.circle.fill")
                                 .font(.system(size: 22))
                                 .foregroundColor(.parentodoPinkDark)
                         }
+                        .disabled(isCreatingInvite)
                     }
                 }
 
@@ -139,10 +152,21 @@ struct SettingView: View {
                     )
                 }
             }
-            .alert("Add Member", isPresented: $showAddMember) {
-                Button("OK") {}
+            .sheet(isPresented: Binding(
+                get: { inviteURL != nil },
+                set: { if !$0 { inviteURL = nil } }
+            )) {
+                if let url = inviteURL {
+                    ShareSheet(items: ["Join my family on Parentodo! \(url)"])
+                }
+            }
+            .alert("Error", isPresented: Binding(
+                get: { inviteError != nil },
+                set: { if !$0 { inviteError = nil } }
+            )) {
+                Button("OK") { inviteError = nil }
             } message: {
-                Text("Not available in demo version")
+                Text(inviteError ?? "")
             }
             .alert("Backup", isPresented: $showBackupAlert) {
                 Button("OK") {}
@@ -176,6 +200,42 @@ struct SettingView: View {
             }
         }
     }
+
+    private func createAndShareInvite() {
+        guard !isCreatingInvite else { return }
+        guard let uid = appState.currentUserUID else { return }
+        isCreatingInvite = true
+        Task {
+            do {
+                guard let familyId = try await userRepository.fetchFamilyId(uid: uid) else {
+                    inviteError = "No family found. Complete onboarding first."
+                    isCreatingInvite = false
+                    return
+                }
+                let token = try await familyRepository.createInvite(
+                    familyId: familyId,
+                    userId: uid
+                )
+                inviteURL = "\(ParentodoApp.inviteBaseURL)/invite/\(token)"
+            } catch {
+                inviteError = "Failed to create invite. Please try again."
+                CrashLogger.recordError(error, context: ["action": "createInvite"])
+            }
+            isCreatingInvite = false
+        }
+    }
+}
+
+// MARK: - Share Sheet
+
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
 
 // MARK: - Sort Settings

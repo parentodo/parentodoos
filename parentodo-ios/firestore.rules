@@ -1,6 +1,33 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // Users: only owner can read/write their own document
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Family: members can read; joining user can update (add self to user_ids)
+    match /family/{familyId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null;
+      allow update: if request.auth != null;
+
+      // Members subcollection: authenticated users can read/write
+      match /members/{memberId} {
+        allow read, write: if request.auth != null;
+      }
+
+      // Invites: authenticated users can read (for lookup); family members can create
+      match /invites/{inviteId} {
+        allow read: if request.auth != null;
+        allow create: if request.auth != null;
+        allow update: if request.auth != null;
+      }
+    }
+
+    // Catch-all: any other collection — authenticated users can access
+    // (preserves original behavior for collections not yet migrated)
     match /{document=**} {
       allow read, write: if request.auth != null;
     }

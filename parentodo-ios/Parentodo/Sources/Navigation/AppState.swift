@@ -7,6 +7,7 @@ final class AppState {
     var currentFlow: AppFlow = .splash
     var currentUserUID: String?
     var pendingMagicLinkURL: URL?
+    var pendingInviteToken: String?
 
     enum AppFlow {
         case splash
