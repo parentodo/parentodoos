@@ -16,7 +16,6 @@ struct LoginView: View {
 
     @State private var emailText = ""
     @State private var passwordText = ""
-    @State private var appleNonceRaw: String?
 
     var body: some View {
         VStack(spacing: 24) {
@@ -63,25 +62,20 @@ struct LoginView: View {
                 .disabled(viewModel.isLoading)
 
                 // Apple Sign-In
-                // NOTE: onRequest can fire multiple times due to SwiftUI re-renders.
-                // Guard with @State to prevent nonce regeneration (causes mismatch).
+                // Nonce is stored in AuthRepository (not @State) to avoid triggering
+                // a SwiftUI re-render that disconnects onCompletion on re-login (#45).
                 SignInWithAppleButton(.signIn) { request in
-                    if appleNonceRaw == nil {
-                        _ = authRepository.generateNonce()
-                        appleNonceRaw = authRepository.currentRawNonce()
-                        CrashLogger.log("Auth: Apple nonce generated (raw): \(appleNonceRaw!.prefix(8))...")
-                    } else {
-                        CrashLogger.log("Auth: Apple onRequest re-fired, reusing existing nonce")
-                    }
+                    let hashedNonce = authRepository.generateNonce()
+                    CrashLogger.log("Auth: Apple nonce generated")
                     request.requestedScopes = [.fullName, .email]
-                    request.nonce = appleNonceRaw!.sha256HexDigest()
+                    request.nonce = hashedNonce
                 } onCompletion: { result in
                     CrashLogger.log("Auth: Apple onCompletion fired")
-                    guard let nonce = appleNonceRaw else {
+                    guard let nonce = authRepository.currentRawNonce() else {
                         CrashLogger.log("Auth: Apple nonce is nil — duplicate callback or race")
                         return
                     }
-                    appleNonceRaw = nil
+                    authRepository.clearNonce()
                     Task { @MainActor in
                         switch result {
                         case .success(let auth):
@@ -91,7 +85,11 @@ struct LoginView: View {
                                 let email = credential.email ?? "hidden"
                                 CrashLogger.log("Auth: Apple credential OK, nonce: \(nonce.prefix(8))..., email: \(email)")
                                 await viewModel.signInWithApple(idToken: tokenData, nonce: nonce, realEmail: credential.email)
-                                CrashLogger.log("Auth: Apple signInWithApple returned, isAuthenticated=\(viewModel.isAuthenticated), error=\(viewModel.errorMessage ?? "nil")")
+                                CrashLogger.log("""
+                                    Auth: Apple signInWithApple returned, \
+                                    isAuthenticated=\(viewModel.isAuthenticated), \
+                                    error=\(viewModel.errorMessage ?? "nil")
+                                    """)
                             } else {
                                 CrashLogger.log("Auth: Apple credential missing identityToken")
                                 viewModel.errorMessage = "Apple Sign-In failed: missing token"
