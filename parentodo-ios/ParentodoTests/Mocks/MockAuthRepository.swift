@@ -67,6 +67,8 @@ final class MockAuthRepository: AuthRepositoryProtocol {
 
     func currentRawNonce() -> String? { nonce }
 
+    func clearNonce() { nonce = nil }
+
     func signOut() throws {
         signOutCalled = true
         if let error = stubbedError { throw error }

@@ -39,6 +39,9 @@ protocol AuthRepositoryProtocol: Sendable {
     /// Return the raw (unhashed) nonce for the current Apple Sign-In flow.
     func currentRawNonce() -> String?
 
+    /// Clear the stored nonce after consumption.
+    func clearNonce()
+
     /// Sign out current user.
     func signOut() throws
 }
@@ -175,6 +178,8 @@ final class AuthRepository: AuthRepositoryProtocol {
     }
 
     func currentRawNonce() -> String? { currentNonce }
+
+    func clearNonce() { currentNonce = nil }
 
     // MARK: - Private
 
