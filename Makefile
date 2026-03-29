@@ -5,10 +5,11 @@ HOME_DIR := $(HOME)
 
 ## Run once after cloning: activates git hook + launchd poller + installs Fastlane deps
 setup:
-	@echo "→ Activating git hooks (.githooks/pre-commit, post-merge)"
+	@echo "→ Activating git hooks (.githooks/pre-commit, post-merge, commit-msg)"
 	git config core.hooksPath .githooks
 	chmod +x .githooks/pre-commit
 	chmod +x .githooks/post-merge
+	chmod +x .githooks/commit-msg
 
 	@echo "→ Making poll script executable"
 	chmod +x scripts/poll-dev-build.sh
