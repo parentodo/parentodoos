@@ -62,6 +62,15 @@ struct RootView: View {
             guard !hasCheckedSession else { return }
             hasCheckedSession = true
 
+            // Deferred deep link: check clipboard for invite URL copied from the web landing page.
+            // Shows "pasted from Safari" banner on iOS 16+ (non-blocking, expected UX).
+            if appState.pendingInviteToken == nil,
+               let clipboardString = UIPasteboard.general.string,
+               let url = URL(string: clipboardString),
+               let token = ParentodoApp.extractInviteToken(from: url) {
+                appState.pendingInviteToken = token
+            }
+
             let vm = LoginViewModel(
                 authRepository: authRepository,
                 userRepository: userRepository,

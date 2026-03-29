@@ -530,3 +530,48 @@ struct SortSettingsViewRenderTests {
         #expect(image != nil)
     }
 }
+
+// MARK: - OnboardingFlowView Additional Render Tests
+
+@Suite("OnboardingFlowView Steps Render")
+struct OnboardingFlowViewStepsRenderTests {
+    @Test("renders childProfile step")
+    @MainActor func childProfileRender() {
+        let user = MockUserRepository()
+        let family = MockFamilyRepository()
+        let view = OnboardingFlowView(userRepository: user, familyRepository: family)
+        let image = RenderTestHelpers.renderWithAppState(view, flow: .onboarding)
+        #expect(image != nil)
+    }
+
+    @Test("renders with invite token")
+    @MainActor func inviteFlowRender() {
+        let user = MockUserRepository()
+        let family = MockFamilyRepository()
+        let view = OnboardingFlowView(
+            userRepository: user,
+            familyRepository: family,
+            inviteToken: "test-token",
+            inviteFamilyId: "test-family"
+        )
+        let image = RenderTestHelpers.renderWithAppState(view, flow: .onboarding)
+        #expect(image != nil)
+    }
+}
+
+// MARK: - AuthError Tests
+
+@Suite("AuthError")
+struct AuthErrorTests {
+    @Test("all error descriptions are non-nil")
+    func errorDescriptions() {
+        let cases: [AuthError] = [
+            .noRootViewController,
+            .missingGoogleToken,
+            .missingAppleToken
+        ]
+        for error in cases {
+            #expect(error.errorDescription != nil)
+        }
+    }
+}

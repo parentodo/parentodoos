@@ -101,23 +101,21 @@ final class LoginViewModel {
     // MARK: - Session
 
     func checkExistingSession() async -> AuthResult? {
-        if let existing = authRepository.currentAuthResult() {
-            do {
-                let geo = await geoRepository.fetchLoginCity()
-                try await userRepository.createOrUpdateUser(from: existing, loginCity: geo?.city, loginCountry: geo?.country)
-            } catch {
-                CrashLogger.recordError(error, context: [
-                    "flow": "checkExistingSession",
-                    "provider": existing.providerID,
-                    "uid": String(existing.uid.prefix(8))
-                ])
-            }
+        guard let existing = authRepository.currentAuthResult() else { return nil }
+        do {
+            try await finalizeUser(existing)
+        } catch {
+            CrashLogger.recordError(error, context: [
+                "flow": "checkExistingSession",
+                "provider": existing.providerID,
+                "uid": String(existing.uid.prefix(8))
+            ])
+            // Session is still valid even if lastLogin update failed
             authResult = existing
             CrashLogger.setUserID(existing.uid)
             CrashLogger.setCustomValue(existing.providerID, forKey: "auth_provider")
-            return existing
         }
-        return nil
+        return existing
     }
 
     // MARK: - UserDefaults Helpers
@@ -229,13 +227,9 @@ final class LoginViewModel {
     }
 
     private func completeAuth(_ result: AuthResult) async throws {
-        let geo = await geoRepository.fetchLoginCity()
-        try await userRepository.createOrUpdateUser(from: result, loginCity: geo?.city, loginCountry: geo?.country)
+        try await finalizeUser(result)
         clearPendingEmail()
         emailFlowState = .idle
-        authResult = result
-        CrashLogger.setUserID(result.uid)
-        CrashLogger.setCustomValue(result.providerID, forKey: "auth_provider")
     }
 
     func resetToIdle() {

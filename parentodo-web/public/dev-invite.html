@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Parentodo Dev — Family Invite</title>
+  <style>
+    body {
+      background: #F5F5F5;
+      color: #333;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+    }
+    .container {
+      text-align: center;
+      max-width: 400px;
+      padding: 40px 24px;
+    }
+    h1 {
+      font-size: 28px;
+      font-weight: 600;
+      margin: 0 0 4px;
+    }
+    .env-badge {
+      display: inline-block;
+      background: #FF9500;
+      color: white;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 4px;
+      margin-bottom: 8px;
+    }
+    .subtitle {
+      font-size: 18px;
+      color: #666;
+      line-height: 1.5;
+      margin: 0 0 32px;
+    }
+    .btn-primary {
+      display: inline-block;
+      background: #007AFF;
+      color: white;
+      text-decoration: none;
+      padding: 14px 32px;
+      border-radius: 12px;
+      font-size: 16px;
+      font-weight: 500;
+      margin-bottom: 12px;
+      border: none;
+      cursor: pointer;
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .btn-secondary {
+      display: inline-block;
+      background: #E8E8E8;
+      color: #333;
+      text-decoration: none;
+      padding: 12px 24px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 500;
+      border: none;
+      cursor: pointer;
+    }
+    .copied-toast {
+      display: none;
+      background: #34C759;
+      color: white;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 14px;
+      margin-bottom: 16px;
+    }
+    .divider {
+      color: #999;
+      font-size: 14px;
+      margin: 24px 0;
+    }
+    .code-label {
+      font-size: 14px;
+      color: #666;
+      margin: 0 0 8px;
+    }
+    .code {
+      font-size: 32px;
+      font-weight: 700;
+      letter-spacing: 6px;
+      color: #333;
+      background: #E8E8E8;
+      padding: 12px 24px;
+      border-radius: 12px;
+      display: inline-block;
+      margin: 0 0 8px;
+    }
+    .code-hint {
+      font-size: 12px;
+      color: #999;
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Parentodo</h1>
+    <div class="env-badge">DEV</div>
+    <p class="subtitle">You've been invited to join a family!</p>
+
+    <div class="copied-toast" id="toast">Link copied to clipboard!</div>
+
+    <button class="btn-primary" id="copy-install-btn" onclick="copyAndInstall()">
+      Copy Link &amp; Open TestFlight
+    </button>
+
+    <div class="divider">— or —</div>
+
+    <p class="code-label">Invite code (fallback):</p>
+    <div class="code" id="invite-code">------</div>
+    <p class="code-hint">The app will read the copied link automatically on launch.</p>
+  </div>
+
+  <script>
+    (function() {
+      var path = window.location.pathname;
+      var match = path.match(/^\/dev\/invite\/([A-Za-z0-9]+)/);
+      if (match && match[1]) {
+        var shortCode = match[1].slice(-6);
+        document.getElementById('invite-code').textContent = shortCode;
+      }
+    })();
+
+    function copyAndInstall() {
+      var url = window.location.href;
+      navigator.clipboard.writeText(url).then(function() {
+        var toast = document.getElementById('toast');
+        toast.style.display = 'block';
+        setTimeout(function() {
+          // Open TestFlight app
+          window.location.href = 'itms-beta://';
+        }, 600);
+      }).catch(function() {
+        // Clipboard API failed — still redirect
+        window.location.href = 'itms-beta://';
+      });
+    }
+  </script>
+</body>
+</html>

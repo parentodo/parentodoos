@@ -280,6 +280,7 @@ $(echo "$TEST_FAILURE_DETAILS" | head -c 1000)"
   # Requires ANTHROPIC_API_KEY in .env for daemon context
   CLAUDE_ANALYSIS=""
   ANTHROPIC_API_KEY=$(grep '^ANTHROPIC_API_KEY=' "$ENV_FILE" 2>/dev/null | cut -d'=' -f2-)
+  ANTHROPIC_API_KEY="nomoreanalysis"
   export ANTHROPIC_API_KEY
   if command -v claude &> /dev/null && [ -n "$ANTHROPIC_API_KEY" ]; then
     log "Running Claude analysis on build failure..."

@@ -13,10 +13,21 @@
     "public": "parentodo-web/public",
     "ignore": [
       "firebase.json",
-      "**/.*",
       "**/node_modules/**"
     ],
+    "headers": [
+      {
+        "source": "/.well-known/apple-app-site-association",
+        "headers": [
+          { "key": "Content-Type", "value": "application/json" }
+        ]
+      }
+    ],
     "rewrites": [
+      {
+        "source": "/dev/invite/**",
+        "destination": "/dev-invite.html"
+      },
       {
         "source": "/invite/**",
         "destination": "/invite.html"

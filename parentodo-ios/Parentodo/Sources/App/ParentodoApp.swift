@@ -101,11 +101,22 @@ struct ParentodoApp: App {
 
     static let inviteBaseURL = "https://parentodo-4e4c6.firebaseapp.com"
 
-    private static func extractInviteToken(from url: URL) -> String? {
+    static var invitePath: String {
+        Bundle.main.bundleIdentifier == "com.2pac.parentodo.dev"
+            ? "/dev/invite/" : "/invite/"
+    }
+
+    static func extractInviteToken(from url: URL) -> String? {
         let path = url.path
-        guard path.hasPrefix("/invite/") else { return nil }
-        let token = String(path.dropFirst("/invite/".count))
-        guard !token.isEmpty else { return nil }
-        return token
+        // Handle both /dev/invite/{token} and /invite/{token}
+        if path.hasPrefix("/dev/invite/") {
+            let token = String(path.dropFirst("/dev/invite/".count))
+            return token.isEmpty ? nil : token
+        }
+        if path.hasPrefix("/invite/") {
+            let token = String(path.dropFirst("/invite/".count))
+            return token.isEmpty ? nil : token
+        }
+        return nil
     }
 }

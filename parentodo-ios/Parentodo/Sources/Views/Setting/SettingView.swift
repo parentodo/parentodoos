@@ -216,7 +216,7 @@ struct SettingView: View {
                     familyId: familyId,
                     userId: uid
                 )
-                inviteURL = "\(ParentodoApp.inviteBaseURL)/invite/\(token)"
+                inviteURL = "\(ParentodoApp.inviteBaseURL)\(ParentodoApp.invitePath)\(token)"
             } catch {
                 inviteError = "Failed to create invite. Please try again."
                 CrashLogger.recordError(error, context: ["action": "createInvite"])

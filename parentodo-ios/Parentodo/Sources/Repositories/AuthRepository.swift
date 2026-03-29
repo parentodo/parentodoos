@@ -51,11 +51,6 @@ protocol AuthRepositoryProtocol: Sendable {
 @MainActor
 final class AuthRepository: AuthRepositoryProtocol {
 
-    static var databaseName: String {
-        Bundle.main.bundleIdentifier == "com.2pac.parentodo.dev"
-            ? "parentodo-dev" : "parentodo-prod"
-    }
-
     private var currentNonce: String?
 
     func currentAuthResult() -> AuthResult? {
@@ -209,16 +204,11 @@ enum AuthError: LocalizedError {
     case noRootViewController
     case missingGoogleToken
     case missingAppleToken
-    case pendingEmailMissing
-    case invalidEmail
-
     var errorDescription: String? {
         switch self {
         case .noRootViewController: return "Unable to present sign-in"
         case .missingGoogleToken: return "Google sign-in failed"
         case .missingAppleToken: return "Apple sign-in failed"
-        case .pendingEmailMissing: return "The sign-in link has expired. Please try again."
-        case .invalidEmail: return "Please enter a valid email address."
         }
     }
 }
