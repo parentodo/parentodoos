@@ -100,6 +100,7 @@ final class FamilyRepository: FamilyRepositoryProtocol {
         let expiresAt = Calendar.current.date(byAdding: .day, value: 7, to: Date())!
 
         try await inviteRef.setData([
+            "token": token,
             "family_id": familyId,
             "created_by": userId,
             "short_code": shortCode,
@@ -111,8 +112,12 @@ final class FamilyRepository: FamilyRepositoryProtocol {
     }
 
     func lookupInvite(token: String) async throws -> Invite? {
+        // Query by "token" field, not FieldPath.documentID().
+        // collectionGroup + documentID requires a full path (families/x/invites/y),
+        // but we only have the bare token string.
         let snapshot = try await db.collectionGroup("invites")
-            .whereField(FieldPath.documentID(), isEqualTo: token)
+            .whereField("token", isEqualTo: token)
+            .whereField("used", isEqualTo: false)
             .limit(to: 1)
             .getDocuments()
 
