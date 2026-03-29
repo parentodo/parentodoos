@@ -22,7 +22,9 @@ struct ParentodoApp: App {
             return
         }
 
-        FirebaseApp.configure()
+        if FirebaseApp.app() == nil {
+            FirebaseApp.configure()
+        }
 
         // Crashlytics collection — toggle to false for GDPR consent gating
         Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)
