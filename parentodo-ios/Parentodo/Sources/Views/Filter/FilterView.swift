@@ -100,5 +100,6 @@ private struct FilterRow<Icon: View>: View {
             }
             .padding(.vertical, 12)
         }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

@@ -227,7 +227,7 @@ private struct MockCardContainer<Content: View>: View {
             content
         }
         .background(Color.white)
-        .cornerRadius(14)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
         .shadow(color: .black.opacity(0.06), radius: 8, x: 0, y: 2)
     }
 }

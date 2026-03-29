@@ -60,6 +60,8 @@ struct ChildProfileView: View {
                                                 .stroke(Color.parentodoLighterGrey, lineWidth: 4)
                                         )
                                 }
+                                .accessibilityLabel(gender.rawValue)
+                                .accessibilityAddTraits(selectedGender == gender ? .isSelected : [])
                             }
                         }
                         .clipShape(RoundedRectangle(cornerRadius: 20))

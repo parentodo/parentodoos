@@ -17,7 +17,7 @@ struct ContentsView: View {
                     .padding(.bottom, 8)
 
                 // Cards
-                VStack(spacing: 16) {
+                LazyVStack(spacing: 16) {
                     ForEach(HardcodedData.todoSets) { todoSet in
                         Button {
                             selectedSet = todoSet
@@ -68,7 +68,7 @@ struct TodoSetCard: View {
         .padding(16)
         .frame(minHeight: 120)
         .background(Color.white)
-        .cornerRadius(16)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
         .shadow(color: .black.opacity(0.06), radius: 8, y: 4)
     }
 }

@@ -49,7 +49,7 @@ struct StartView: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
                     .background(Color(red: 1.0, green: 0.67, blue: 0.67)) // #FAA
-                    .cornerRadius(30) // swiftlint:disable:this no_magic_number_in_view
+                    .clipShape(RoundedRectangle(cornerRadius: 30)) // swiftlint:disable:this no_magic_number_in_view
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 60)

@@ -31,12 +31,14 @@ struct HomeView: View {
                         .font(.system(size: 20))
                         .foregroundColor(.primary.opacity(0.6))
                 }
+                .accessibilityLabel("Complete todos")
 
                 Button { showFilter = true } label: {
                     Image(systemName: "line.3.horizontal")
                         .font(.system(size: 20))
                         .foregroundColor(.primary.opacity(0.6))
                 }
+                .accessibilityLabel("Filter")
                 .padding(.leading, 8)
             }
             .padding(.horizontal, 16)
@@ -218,45 +220,49 @@ struct TodoItemRowFigma: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                // Avatar (Figma photo with felt doll fallback)
-                AvatarImageView(
-                    style: HardcodedData.avatarStyleForAssignee(todo.assignee),
-                    size: 36
-                )
+            Button(action: onToggle) {
+                HStack(spacing: 12) {
+                    // Avatar (Figma photo with felt doll fallback)
+                    AvatarImageView(
+                        style: HardcodedData.avatarStyleForAssignee(todo.assignee),
+                        size: 36
+                    )
 
-                // Title
-                Text(todo.title)
-                    .font(.system(size: 16))
-                    .foregroundColor(todo.isCompleted ? .secondary : .primary)
-                    .strikethrough(todo.isCompleted)
-                    .lineLimit(1)
+                    // Title
+                    Text(todo.title)
+                        .font(.system(size: 16))
+                        .foregroundColor(todo.isCompleted ? .secondary : .primary)
+                        .strikethrough(todo.isCompleted)
+                        .lineLimit(1)
 
-                Spacer()
+                    Spacer()
 
-                // Right side: time or calendar icon
-                if let timeString = todo.timeString {
-                    HStack(spacing: 4) {
-                        if let dateString = todo.dateString {
-                            Text(dateString)
-                                .font(.system(size: 13))
-                                .foregroundColor(.secondary)
+                    // Right side: time or calendar icon
+                    if let timeString = todo.timeString {
+                        HStack(spacing: 4) {
+                            if let dateString = todo.dateString {
+                                Text(dateString)
+                                    .font(.system(size: 13))
+                                    .foregroundColor(.secondary)
+                            }
+                            Text(timeString)
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundColor(.primary.opacity(0.7))
                         }
-                        Text(timeString)
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundColor(.primary.opacity(0.7))
+                    } else if todo.hasCalendarSync {
+                        Image(systemName: "calendar.badge.plus")
+                            .font(.system(size: 18))
+                            .foregroundColor(.secondary.opacity(0.6))
                     }
-                } else if todo.hasCalendarSync {
-                    Image(systemName: "calendar.badge.plus")
-                        .font(.system(size: 18))
-                        .foregroundColor(.secondary.opacity(0.6))
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(Color.white)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(Color.white)
-            .contentShape(Rectangle())
-            .onTapGesture(perform: onToggle)
+            .buttonStyle(.plain)
+            .accessibilityLabel(todo.title)
+            .accessibilityHint(todo.isCompleted ? "Completed. Double tap to mark incomplete." : "Double tap to mark complete.")
 
             Divider().padding(.leading, 64)
         }

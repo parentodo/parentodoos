@@ -5,7 +5,7 @@ struct StatusView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 20) {
+            LazyVStack(spacing: 20) {
                 // Inline title (Figma: ~20pt, not iOS large NavigationTitle)
                 Text("Completion Status")
                     .font(.system(size: 22, weight: .bold))
@@ -50,6 +50,9 @@ struct StatusView: View {
                             .font(.system(size: 32, weight: .bold))
                             .foregroundColor(.parentodoText)
                     }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Completion progress")
+                    .accessibilityValue("\(HardcodedData.completionPercentage) percent")
 
                     Text("You're doing great!")
                         .font(.system(size: 14, weight: .medium))
@@ -188,6 +191,9 @@ struct MemberStatRow: View {
                     }
                 }
                 .frame(height: 8)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(name) progress")
+                .accessibilityValue("\(completed) of \(total)")
             }
         }
         .padding(.vertical, 10)

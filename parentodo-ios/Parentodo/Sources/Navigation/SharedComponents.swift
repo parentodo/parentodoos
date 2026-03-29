@@ -56,7 +56,7 @@ struct BottomActionButton: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)             // Figma: h-52
                     .background(Color.parentodoPink)
-                    .cornerRadius(30)              // Figma: rounded-30
+                    .clipShape(RoundedRectangle(cornerRadius: 30)) // Figma: rounded-30
             }
             .padding(.horizontal, 24)             // Figma: px-24
             .padding(.top, 20)                    // Figma: pt-20
@@ -83,7 +83,7 @@ struct DualBottomButtons: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)            // Figma: h-52
                     .background(Color.parentodoPink)
-                    .cornerRadius(30)             // Figma: rounded-30
+                    .clipShape(RoundedRectangle(cornerRadius: 30)) // Figma: rounded-30
             }
 
             Button(action: onNext) {
@@ -93,7 +93,7 @@ struct DualBottomButtons: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
                     .background(Color.parentodoPink)
-                    .cornerRadius(30)
+                    .clipShape(RoundedRectangle(cornerRadius: 30))
             }
         }
         .padding(.horizontal, 24)             // Figma: px-24
@@ -229,6 +229,7 @@ struct FeltDollAvatar: View {
             }
             .offset(y: size * 0.1)
         }
+        .drawingGroup()
     }
 
     private var skinColor: Color {
