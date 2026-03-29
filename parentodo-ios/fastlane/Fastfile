@@ -40,6 +40,11 @@ platform :ios do
     # Run tests as quality gate (skip with: fastlane dev skip_tests:true)
     test unless options[:skip_tests]
 
+    # Pre-copy GoogleService-Info plist so xcodegen can resolve the resource reference.
+    # The file is gitignored — without this, a fresh clone has no plist and the build
+    # bundles an empty resource, causing FirebaseApp.configure() to crash.
+    sh("cp ../GoogleService-Info-dev.plist ../Parentodo/Resources/GoogleService-Info.plist")
+
     # Regenerate .xcodeproj from project.yml (XcodeGen)
     sh("cd .. && xcodegen generate")
 
@@ -103,6 +108,9 @@ platform :ios do
 
     # Run tests as quality gate
     test
+
+    # Pre-copy GoogleService-Info plist (prod) before xcodegen resolves resources
+    sh("cp ../GoogleService-Info-prod.plist ../Parentodo/Resources/GoogleService-Info.plist")
 
     # Regenerate .xcodeproj from project.yml (XcodeGen)
     sh("cd .. && xcodegen generate")

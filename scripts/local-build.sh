@@ -3,6 +3,7 @@
 #
 # Usage:
 #   ./scripts/local-build.sh              # test + coverage check + build + run in simulator
+#   ./scripts/local-build.sh --device      # build + install on connected USB device
 #   ./scripts/local-build.sh --deploy dev  # test + coverage check + build + TestFlight (dev)
 #   ./scripts/local-build.sh --deploy prod # test + coverage check + build + TestFlight (prod)
 #   ./scripts/local-build.sh --skip-tests  # build without tests/coverage
@@ -17,6 +18,7 @@ LOG_PREFIX="[local-build]"
 
 # ── Parse arguments ──────────────────────────────────────────────────────────
 DEPLOY=""
+DEVICE=false
 SKIP_TESTS=false
 MIN_COVERAGE=80
 
@@ -34,6 +36,10 @@ while [[ $# -gt 0 ]]; do
       fi
       shift 2
       ;;
+    --device)
+      DEVICE=true
+      shift
+      ;;
     --skip-tests)
       SKIP_TESTS=true
       shift
@@ -47,10 +53,11 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     -h|--help)
-      echo "Usage: $0 [--skip-tests] [--deploy dev|prod] [--min-coverage N]"
+      echo "Usage: $0 [--skip-tests] [--device] [--deploy dev|prod] [--min-coverage N]"
       echo ""
       echo "Options:"
       echo "  --skip-tests       Skip running tests and coverage check"
+      echo "  --device           Build and install on connected USB device"
       echo "  --deploy dev       Build and upload to TestFlight (dev)"
       echo "  --deploy prod      Build and upload to TestFlight (prod)"
       echo "  --min-coverage N   Minimum coverage percentage (default: 80)"
@@ -133,7 +140,58 @@ fi
 # ── Step 3: Build / Deploy ──────────────────────────────────────────────────
 BUILD_START=$(date +%s)
 
-if [ -z "$DEPLOY" ]; then
+if [ "$DEVICE" = true ]; then
+  # Build for connected USB device
+  log "Detecting connected device..."
+  DEVICE_ID=$(xcrun xctrace list devices 2>&1 | grep -E '^\w.+\([0-9]+\.\d' | grep -oE '\(([0-9A-F-]+)\)$' | tr -d '()' | head -1)
+  if [ -z "$DEVICE_ID" ]; then
+    log "ERROR: No USB device connected. Connect an iPhone and try again."
+    exit 1
+  fi
+  DEVICE_NAME=$(xcrun xctrace list devices 2>&1 | grep "$DEVICE_ID" | sed "s/ (.*//")
+  log "Found device: $DEVICE_NAME ($DEVICE_ID)"
+
+  # Load DEVELOPMENT_TEAM from .env
+  if [ -f "$IOS_DIR/.env" ]; then
+    TEAM=$(grep DEVELOPMENT_TEAM "$IOS_DIR/.env" | cut -d= -f2)
+  fi
+  if [ -z "${TEAM:-}" ]; then
+    log "ERROR: DEVELOPMENT_TEAM not found in parentodo-ios/.env"
+    exit 1
+  fi
+
+  log "Building for device..."
+  xcodebuild build \
+    -project Parentodo.xcodeproj \
+    -scheme Parentodo \
+    -destination "id=$DEVICE_ID" \
+    -allowProvisioningUpdates \
+    DEVELOPMENT_TEAM="$TEAM" \
+    CODE_SIGN_STYLE=Automatic \
+    'PROVISIONING_PROFILE_SPECIFIER=' \
+    CODE_SIGN_IDENTITY='Apple Development' \
+    -quiet \
+    2>&1
+
+  BUILD_END=$(date +%s)
+  log "Build succeeded ($((BUILD_END - BUILD_START))s)"
+
+  # Find the built .app and install on device
+  APP_PATH=$(find ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphoneos -name "Parentodo.app" -maxdepth 1 2>/dev/null | head -1)
+  if [ -z "$APP_PATH" ]; then
+    log "ERROR: Could not find Parentodo.app in DerivedData"
+    exit 1
+  fi
+
+  log "Installing on $DEVICE_NAME..."
+  xcrun devicectl device install app --device "$DEVICE_ID" "$APP_PATH" 2>&1
+
+  log "Launching app..."
+  xcrun devicectl device process launch --device "$DEVICE_ID" com.2pac.parentodo.dev 2>&1 || true
+
+  log "App running on $DEVICE_NAME"
+
+elif [ -z "$DEPLOY" ]; then
   # Build for simulator, install, and launch
   log "Building for simulator..."
   xcodebuild build \
