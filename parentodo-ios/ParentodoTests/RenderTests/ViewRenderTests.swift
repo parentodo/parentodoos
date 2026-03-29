@@ -32,7 +32,7 @@ struct LoginViewRenderTests {
     ) -> LoginView {
         let auth = MockAuthRepository()
         let user = MockUserRepository()
-        let vm = LoginViewModel(authRepository: auth, userRepository: user)
+        let vm = LoginViewModel(authRepository: auth, userRepository: user, geoRepository: MockGeoRepository())
         vm.emailFlowState = flowState
         return LoginView(viewModel: vm, authRepository: auth)
     }
@@ -62,7 +62,7 @@ struct LoginViewRenderTests {
     @MainActor func loadingRender() {
         let auth = MockAuthRepository()
         let user = MockUserRepository()
-        let vm = LoginViewModel(authRepository: auth, userRepository: user)
+        let vm = LoginViewModel(authRepository: auth, userRepository: user, geoRepository: MockGeoRepository())
         vm.isLoading = true
         let view = LoginView(viewModel: vm, authRepository: auth)
         let image = RenderTestHelpers.renderWithAppState(view, flow: .login)
@@ -73,7 +73,7 @@ struct LoginViewRenderTests {
     @MainActor func errorRender() {
         let auth = MockAuthRepository()
         let user = MockUserRepository()
-        let vm = LoginViewModel(authRepository: auth, userRepository: user)
+        let vm = LoginViewModel(authRepository: auth, userRepository: user, geoRepository: MockGeoRepository())
         vm.errorMessage = "テストエラー"
         let view = LoginView(viewModel: vm, authRepository: auth)
         let image = RenderTestHelpers.renderWithAppState(view, flow: .login)
@@ -99,7 +99,8 @@ struct OnboardingFlowViewRenderTests {
     @Test("renders childCount step")
     @MainActor func childCountRender() {
         let user = MockUserRepository()
-        let view = OnboardingFlowView(userRepository: user)
+        let family = MockFamilyRepository()
+        let view = OnboardingFlowView(userRepository: user, familyRepository: family)
         let image = RenderTestHelpers.renderWithAppState(view, flow: .onboarding)
         #expect(image != nil)
     }

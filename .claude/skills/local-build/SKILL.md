@@ -1,0 +1,25 @@
+---
+name: local-build
+description: Runs local build to check compilation, asserts, and test coverage
+user-invocable: true
+---
+
+# Script location and usage
+
+```text
+./scripts/local-build.sh              # test + coverage check + build + run in simulator
+./scripts/local-build.sh --deploy dev  # test + coverage check + build + TestFlight (dev)
+./scripts/local-build.sh --deploy prod # test + coverage check + build + TestFlight (prod)
+./scripts/local-build.sh --skip-tests  # build without tests/coverage
+./scripts/local-build.sh --min-coverage 50  # override minimum coverage (default: 80)
+```
+
+- Take $ARGUMENTS and use above command appropriately.
+- Capture any errors and fix, repeat until build is clean.
+
+# Deploy Firestore rules
+
+```text
+firebase deploy --only firestore:rules --project parentodo-4e4c6
+```
+

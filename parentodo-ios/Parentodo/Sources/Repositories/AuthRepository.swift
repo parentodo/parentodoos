@@ -48,6 +48,11 @@ protocol AuthRepositoryProtocol: Sendable {
 @MainActor
 final class AuthRepository: AuthRepositoryProtocol {
 
+    static var databaseName: String {
+        Bundle.main.bundleIdentifier == "com.2pac.parentodo.dev"
+            ? "parentodo-dev" : "parentodo-prod"
+    }
+
     private var currentNonce: String?
 
     func currentAuthResult() -> AuthResult? {
@@ -166,7 +171,7 @@ final class AuthRepository: AuthRepositoryProtocol {
     func generateNonce() -> String {
         let nonce = randomNonceString()
         currentNonce = nonce
-        return sha256(nonce)
+        return nonce.sha256HexDigest()
     }
 
     func currentRawNonce() -> String? { currentNonce }
@@ -191,11 +196,6 @@ final class AuthRepository: AuthRepositoryProtocol {
         return String(randomBytes.map { charset[Int($0) % charset.count] })
     }
 
-    private func sha256(_ input: String) -> String {
-        let data = Data(input.utf8)
-        let hash = SHA256.hash(data: data)
-        return hash.compactMap { String(format: "%02x", $0) }.joined()
-    }
 }
 
 // MARK: - Auth Errors

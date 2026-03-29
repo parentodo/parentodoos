@@ -98,6 +98,25 @@ Figma 디자인과 앱 구현을 비교할 때 **반드시** 아래 프로토콜
 - **simctl**: 시뮬레이터 제어 (부팅, 설치, 스크린샷)
 - 두 도구를 함께 사용: simctl로 디바이스 제어, AXe로 UI 네비게이션
 
+## 병렬 개발 규칙 (Git Worktree 필수)
+
+여러 Claude Code 세션을 동시에 실행할 때, **반드시 git worktree로 세션을 분리**할 것.
+같은 디렉토리에서 여러 세션이 동시에 파일을 수정하면 서로 덮어쓰기가 발생한다.
+
+```bash
+# 세션별 worktree 생성
+git worktree add ../parentodoos-<feature> feature/<feature-name>
+
+# 작업 완료 후 정리
+git worktree remove ../parentodoos-<feature>
+```
+
+**규칙:**
+- 코드를 수정하는 세션은 반드시 별도 worktree에서 실행
+- 메인 디렉토리는 문서 작업이나 빌드 전용으로만 사용
+- worktree 간 DerivedData 충돌 방지: 각 worktree에서 별도 빌드 캐시 사용됨
+- 작업 완료 후 feature 브랜치를 `dev/build`로 머지
+
 ## Deep Dives
 
 | Directory / File | Description |

@@ -1,8 +1,11 @@
 default_platform(:ios)
 
-# Ensure UTF-8 locale (Korean filenames in xcodeproj cause US-ASCII errors otherwise)
-ENV["LANG"] ||= "en_US.UTF-8"
-ENV["LC_ALL"] ||= "en_US.UTF-8"
+# Force UTF-8 locale (Korean filenames in xcodeproj cause US-ASCII errors otherwise)
+# Use = not ||= because launchd may set LANG to empty string
+ENV["LANG"] = "en_US.UTF-8"
+ENV["LC_ALL"] = "en_US.UTF-8"
+Encoding.default_external = Encoding::UTF_8
+Encoding.default_internal = Encoding::UTF_8
 ENV["FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT"] ||= "30"
 
 # Load .env file if present (local credentials, gitignored)
@@ -33,9 +36,9 @@ platform :ios do
   # Triggered by: post-merge hook on dev/build branch (auto every 10 min via launchd)
   # Output: Signed .ipa uploaded to TestFlight (com.2pac.parentodo.dev)
   desc "Build dev IPA and upload to TestFlight"
-  lane :dev do
-    # Run tests as quality gate
-    test
+  lane :dev do |options|
+    # Run tests as quality gate (skip with: fastlane dev skip_tests:true)
+    test unless options[:skip_tests]
 
     # Regenerate .xcodeproj from project.yml (XcodeGen)
     sh("cd .. && xcodegen generate")

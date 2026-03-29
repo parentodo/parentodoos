@@ -19,5 +19,9 @@
     "editor.tabSize": 4,
     "editor.insertSpaces": true
   },
-  "makefile.configureOnOpen": false
+  "makefile.configureOnOpen": false,
+  "sourcekit-lsp.serverArguments": [
+    "--index-store-path",
+    "${workspaceFolder}/parentodo-ios/.derivedData/Index.noindex/DataStore"
+  ]
 }

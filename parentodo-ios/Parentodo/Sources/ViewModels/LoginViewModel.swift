@@ -6,6 +6,7 @@ import Observation
 final class LoginViewModel {
     private let authRepository: AuthRepositoryProtocol
     private let userRepository: UserRepositoryProtocol
+    private let geoRepository: GeoRepositoryProtocol
 
     var isLoading = false
     var errorMessage: String?
@@ -29,9 +30,10 @@ final class LoginViewModel {
         ATTrackingManager.trackingAuthorizationStatus.statusString
     }
 
-    init(authRepository: AuthRepositoryProtocol, userRepository: UserRepositoryProtocol) {
+    init(authRepository: AuthRepositoryProtocol, userRepository: UserRepositoryProtocol, geoRepository: GeoRepositoryProtocol) {
         self.authRepository = authRepository
         self.userRepository = userRepository
+        self.geoRepository = geoRepository
     }
 
     var isAuthenticated: Bool { authResult != nil }
@@ -44,27 +46,25 @@ final class LoginViewModel {
         errorMessage = nil
         do {
             let result = try await authRepository.signInWithGoogle(presenting: window)
-            try await userRepository.createOrUpdateUser(from: result, attStatus: "notDetermined")
-            authResult = result
-            CrashLogger.setUserID(result.uid)
-            CrashLogger.setCustomValue(result.providerID, forKey: "auth_provider")
+            try await finalizeUser(result)
         } catch {
             errorMessage = error.localizedDescription
         }
         isLoading = false
     }
 
-    func signInWithApple(idToken: Data, nonce: String) async {
+    func signInWithApple(idToken: Data, nonce: String, realEmail: String?) async {
         guard !isLoading else { return }
         isLoading = true
         errorMessage = nil
         do {
             let result = try await authRepository.signInWithApple(idToken: idToken, nonce: nonce)
-            try await userRepository.createOrUpdateUser(from: result, attStatus: "notDetermined")
-            authResult = result
-            CrashLogger.setUserID(result.uid)
-            CrashLogger.setCustomValue(result.providerID, forKey: "auth_provider")
+            try await finalizeUser(result)
         } catch {
+            CrashLogger.recordError(error, context: [
+                "flow": "signInWithApple",
+                "provider": "apple"
+            ])
             errorMessage = error.localizedDescription
         }
         isLoading = false
@@ -81,21 +81,37 @@ final class LoginViewModel {
             } else {
                 result = try await authRepository.signInWithEmail(email: email, password: password)
             }
-            try await userRepository.createOrUpdateUser(from: result, attStatus: "notDetermined")
-            authResult = result
-            CrashLogger.setUserID(result.uid)
-            CrashLogger.setCustomValue(result.providerID, forKey: "auth_provider")
+            try await finalizeUser(result)
         } catch {
             errorMessage = error.localizedDescription
         }
         isLoading = false
     }
 
+    // MARK: - Finalize
+
+    private func finalizeUser(_ result: AuthResult) async throws {
+        let geo = await geoRepository.fetchLoginCity()
+        try await userRepository.createOrUpdateUser(from: result, loginCity: geo?.city, loginCountry: geo?.country)
+        authResult = result
+        CrashLogger.setUserID(result.uid)
+        CrashLogger.setCustomValue(result.providerID, forKey: "auth_provider")
+    }
+
     // MARK: - Session
 
-    func checkExistingSession(currentATTStatus: String) async -> AuthResult? {
+    func checkExistingSession() async -> AuthResult? {
         if let existing = authRepository.currentAuthResult() {
-            try? await userRepository.createOrUpdateUser(from: existing, attStatus: currentATTStatus)
+            do {
+                let geo = await geoRepository.fetchLoginCity()
+                try await userRepository.createOrUpdateUser(from: existing, loginCity: geo?.city, loginCountry: geo?.country)
+            } catch {
+                CrashLogger.recordError(error, context: [
+                    "flow": "checkExistingSession",
+                    "provider": existing.providerID,
+                    "uid": String(existing.uid.prefix(8))
+                ])
+            }
             authResult = existing
             CrashLogger.setUserID(existing.uid)
             CrashLogger.setCustomValue(existing.providerID, forKey: "auth_provider")
@@ -213,8 +229,8 @@ final class LoginViewModel {
     }
 
     private func completeAuth(_ result: AuthResult) async throws {
-        let attStatus = attStatusProvider()
-        try await userRepository.createOrUpdateUser(from: result, attStatus: attStatus)
+        let geo = await geoRepository.fetchLoginCity()
+        try await userRepository.createOrUpdateUser(from: result, loginCity: geo?.city, loginCountry: geo?.country)
         clearPendingEmail()
         emailFlowState = .idle
         authResult = result

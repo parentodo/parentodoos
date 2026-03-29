@@ -6,6 +6,8 @@ struct RootView: View {
 
     let authRepository: AuthRepository
     let userRepository: UserRepository
+    let familyRepository: FamilyRepositoryProtocol
+    let geoRepository: GeoRepositoryProtocol
     @State private var loginViewModel: LoginViewModel?
     @State private var hasCheckedSession = false
 
@@ -21,7 +23,7 @@ struct RootView: View {
                     LoginView(viewModel: vm, authRepository: authRepository)
                 }
             case .onboarding:
-                OnboardingFlowView(userRepository: userRepository)
+                OnboardingFlowView(userRepository: userRepository, familyRepository: familyRepository)
             case .tutorial:
                 TutorialView()
             case .att:
@@ -41,7 +43,8 @@ struct RootView: View {
             if old == .main && new == .login {
                 loginViewModel = LoginViewModel(
                     authRepository: authRepository,
-                    userRepository: userRepository
+                    userRepository: userRepository,
+                    geoRepository: geoRepository
                 )
                 hasCheckedSession = true
             }
@@ -52,20 +55,12 @@ struct RootView: View {
 
             let vm = LoginViewModel(
                 authRepository: authRepository,
-                userRepository: userRepository
+                userRepository: userRepository,
+                geoRepository: geoRepository
             )
             loginViewModel = vm
 
-            // Read current ATT status from system to avoid overwriting prior consent
-            let attStatus: String = switch ATTrackingManager.trackingAuthorizationStatus {
-            case .authorized: "authorized"
-            case .denied: "denied"
-            case .restricted: "restricted"
-            case .notDetermined: "notDetermined"
-            @unknown default: "unknown"
-            }
-
-            if let result = await vm.checkExistingSession(currentATTStatus: attStatus) {
+            if let result = await vm.checkExistingSession() {
                 guard !Task.isCancelled else { return }
                 appState.currentUserUID = result.uid
                 let onboarded = await userRepository.checkOnboarded(uid: result.uid)

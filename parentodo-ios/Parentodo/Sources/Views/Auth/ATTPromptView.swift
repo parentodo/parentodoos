@@ -3,8 +3,11 @@ import AppTrackingTransparency
 
 struct ATTPromptView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.scenePhase) private var scenePhase
     let userRepository: UserRepositoryProtocol
     let uid: String
+
+    @State private var sceneIsReady = false
 
     var body: some View {
         VStack(spacing: 32) {
@@ -35,22 +38,31 @@ struct ATTPromptView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16))
             }
             .padding(.horizontal, 32)
+            .disabled(!sceneIsReady)
+            .opacity(sceneIsReady ? 1.0 : 0.5)
 
             Spacer()
         }
         .padding(.horizontal, 32)
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                sceneIsReady = true
+            }
+        }
+        .onAppear {
+            if scenePhase == .active {
+                sceneIsReady = true
+            }
+        }
     }
 
     private func requestATT() async {
+        // Calling requestTrackingAuthorization before the scene is fully active
+        // causes iOS to return .denied without showing the modal.
+        guard sceneIsReady else { return }
+
         let status = await ATTrackingManager.requestTrackingAuthorization()
-        let statusString: String = switch status {
-        case .authorized: "authorized"
-        case .denied: "denied"
-        case .notDetermined: "notDetermined"
-        case .restricted: "restricted"
-        @unknown default: "unknown"
-        }
-        try? await userRepository.updateATTStatus(uid: uid, status: statusString)
+        try? await userRepository.updateATTStatus(uid: uid, status: status.statusString)
         appState.currentFlow = .main
     }
 }

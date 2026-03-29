@@ -2,7 +2,7 @@
 # Local build script for Parentodo iOS.
 #
 # Usage:
-#   ./scripts/local-build.sh              # test + coverage check + build
+#   ./scripts/local-build.sh              # test + coverage check + build + run in simulator
 #   ./scripts/local-build.sh --deploy dev  # test + coverage check + build + TestFlight (dev)
 #   ./scripts/local-build.sh --deploy prod # test + coverage check + build + TestFlight (prod)
 #   ./scripts/local-build.sh --skip-tests  # build without tests/coverage
@@ -134,17 +134,40 @@ fi
 BUILD_START=$(date +%s)
 
 if [ -z "$DEPLOY" ]; then
-  # Build only (simulator build to verify compilation)
-  log "Building for simulator (no deploy)..."
+  # Build for simulator, install, and launch
+  log "Building for simulator..."
   xcodebuild build \
     -project Parentodo.xcodeproj \
     -scheme Parentodo \
+    -sdk iphonesimulator \
     -destination "platform=iOS Simulator,name=iPhone 17 Pro" \
+    -configuration Debug \
+    CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- \
     -quiet \
     2>&1
 
   BUILD_END=$(date +%s)
   log "Build succeeded ($((BUILD_END - BUILD_START))s)"
+
+  # Find the built .app bundle
+  APP_PATH=$(find ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator -name "Parentodo.app" -maxdepth 1 2>/dev/null | head -1)
+  if [ -z "$APP_PATH" ]; then
+    log "ERROR: Could not find Parentodo.app in DerivedData"
+    exit 1
+  fi
+
+  # Boot simulator, install, and launch
+  log "Booting iPhone 17 Pro simulator..."
+  xcrun simctl boot "iPhone 17 Pro" 2>/dev/null || true
+  open -a Simulator
+
+  log "Installing app..."
+  xcrun simctl install booted "$APP_PATH"
+
+  log "Launching app..."
+  xcrun simctl launch booted com.2pac.parentodo.dev
+
+  log "App running in simulator"
 
 elif [ "$DEPLOY" = "dev" ]; then
   log "Building and uploading to TestFlight (dev)..."

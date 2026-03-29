@@ -17,9 +17,8 @@ final class MockUserRepository: UserRepositoryProtocol {
 
     // MARK: - Protocol
 
-    func createOrUpdateUser(from authResult: AuthResult, attStatus: String) async throws {
+    func createOrUpdateUser(from authResult: AuthResult, loginCity: String?, loginCountry: String?) async throws {
         createOrUpdateUserCalled = true
-        lastATTStatus = attStatus
         if let error = stubbedError { throw error }
     }
 

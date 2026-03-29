@@ -5,7 +5,7 @@ import FirebaseFirestore
 
 @MainActor
 protocol UserRepositoryProtocol: Sendable {
-    func createOrUpdateUser(from authResult: AuthResult, attStatus: String) async throws
+    func createOrUpdateUser(from authResult: AuthResult, loginCity: String?, loginCountry: String?) async throws
     func updateATTStatus(uid: String, status: String) async throws
     func checkOnboarded(uid: String) async -> Bool
     func setOnboarded(uid: String) async throws
@@ -15,17 +15,16 @@ protocol UserRepositoryProtocol: Sendable {
 
 @MainActor
 final class UserRepository: UserRepositoryProtocol {
-    private lazy var db = Firestore.firestore()
 
-    /// Collection name determined at runtime by bundle ID.
-    /// Consistent with existing plist-copy mechanism (project.yml Firebase script).
-    private var collectionName: String {
+    static var databaseName: String {
         Bundle.main.bundleIdentifier == "com.2pac.parentodo.dev"
-            ? "parentodo_users_dev"
-            : "parentodo_users_prod"
+            ? "parentodo-dev" : "parentodo-prod"
     }
 
-    func createOrUpdateUser(from authResult: AuthResult, attStatus: String) async throws {
+    private lazy var db = Firestore.firestore(database: Self.databaseName)
+    private let collectionName = "users"
+
+    func createOrUpdateUser(from authResult: AuthResult, loginCity: String?, loginCountry: String?) async throws {
         let uid = authResult.uid
         let docRef = db.collection(collectionName).document(uid)
         do {
@@ -34,23 +33,29 @@ final class UserRepository: UserRepositoryProtocol {
             if snapshot.exists {
                 // UPDATE: only mutable fields — preserve signUpDate (AC5)
                 // NOTE: attConsentStatus intentionally excluded — dedicated writer only (updateATTStatus)
-                try await docRef.updateData([
+                var updates: [String: Any] = [
                     "lastLoginDate": FieldValue.serverTimestamp(),
                     "locale": Locale.current.identifier
-                ])
+                ]
+                if let city = loginCity { updates["lastLoginCity"] = city }
+                if let country = loginCountry { updates["lastLoginCountry"] = country }
+                try await docRef.updateData(updates)
             } else {
-                // CREATE: all 9 fields (AC4)
-                try await docRef.setData([
+                // CREATE: core fields + family/member placeholders
+                // attConsentStatus intentionally excluded — sole writer is updateATTStatus()
+                var fields: [String: Any] = [
                     "uid": uid,
                     "email": authResult.email ?? "",
-                    "displayName": authResult.displayName ?? "",
-                    "photoURL": authResult.photoURL?.absoluteString ?? "",
-                    "authProvider": authResult.providerID,
                     "signUpDate": FieldValue.serverTimestamp(),
                     "lastLoginDate": FieldValue.serverTimestamp(),
-                    "attConsentStatus": attStatus,
-                    "locale": Locale.current.identifier
-                ])
+                    "locale": Locale.current.identifier,
+                    "onboarded": false,
+                    "family_id": NSNull(),
+                    "member_id": NSNull()
+                ]
+                if let city = loginCity { fields["lastLoginCity"] = city }
+                if let country = loginCountry { fields["lastLoginCountry"] = country }
+                try await docRef.setData(fields)
             }
             CrashLogger.log("User: createOrUpdateUser succeeded for \(uid.prefix(8))...")
         } catch {

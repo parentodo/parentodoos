@@ -9,17 +9,21 @@
 /* Begin PBXBuildFile section */
 		02BBEE0BB8E83A5AEA7AA789 /* MockUserRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27F84FADC7FF92666DCCB0B7 /* MockUserRepository.swift */; };
 		092E8985BC2E040BF9A1B58F /* OnboardingFlowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E46ECF068A92C9106AFA425 /* OnboardingFlowView.swift */; };
+		0C667270D487C8A99738D6C2 /* MockGeoRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = E101A12D563DDD9ACFFC2E8E /* MockGeoRepository.swift */; };
 		12A983B60246550A163DEBDA /* NewEditView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 607CB42E9B593B0410C63FB8 /* NewEditView.swift */; };
 		14C971B603EF2E1CF95291CC /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 46812052BA8B185092434F14 /* InfoPlist.strings */; };
 		1E088431CBFCC4E6113F7DF7 /* SharedComponentsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC3BCCF7396AC54AA4131EDE /* SharedComponentsTests.swift */; };
 		1F2EA7137CE1A91C6F11F16C /* ModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC5A6F386964D9F247CCE7BD /* ModelTests.swift */; };
 		2000044EB98E24E7165ADB4D /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18199D5FE381D7F5B7AD9D2E /* AppState.swift */; };
 		2058E91A077D8C20B519F0C7 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = A1576283F3FF4B7A6985CAEF /* GoogleSignIn */; };
+		22D1E41064B21E46DFA86DBF /* CryptoExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 803BB1721DD4F72E848CBCC5 /* CryptoExtensions.swift */; };
 		23DD1B966BFA6C2CFB4F492B /* ParentodoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90C852AF4B02055DEB00517F /* ParentodoApp.swift */; };
+		24FA610CD91B0D0A0BA2706F /* FamilyRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA169B431420C7AD538F8430 /* FamilyRepository.swift */; };
 		2952CDBB90219C2D47E52500 /* StartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45474637EDB2110E46F0FFCD /* StartView.swift */; };
 		2C15EFAD924BC3C38738DF2A /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CD82173EC4688E559D129A8 /* RootView.swift */; };
 		30CB82952F9B5FC7BC5ED6DC /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1521B1641D550983D74462DB /* FirebaseCore */; };
 		3199AD2E80F03D77E80834D8 /* SettingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A369DDE01C8949049C37FFFB /* SettingView.swift */; };
+		34773F6E58699A9FA18E6C36 /* MockFamilyRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33101830970AFE2A62E2B35D /* MockFamilyRepository.swift */; };
 		358AAF7969839A603A438309 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74D071912E768145A89A2D02 /* MainTabView.swift */; };
 		3692FB91E4D680373098E6D3 /* ZenMaruGothic-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F40D0412D02F624543DFFD42 /* ZenMaruGothic-Bold.ttf */; };
 		3778D1E150FF69EBFF599C6B /* AuthRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4A8B478BA4AA9E880705A1 /* AuthRepository.swift */; };
@@ -27,6 +31,7 @@
 		3C7F0F82A7F300095B1E6A2C /* ATTrackingManager+StatusString.swift in Sources */ = {isa = PBXBuildFile; fileRef = 382FAA60BB742DE1CF57FC15 /* ATTrackingManager+StatusString.swift */; };
 		41F5C4E6A5AA72D24EB0341C /* RenderTestHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6CA10A349F6E79F22054BC8 /* RenderTestHelpers.swift */; };
 		545C3569CC523BF23448229A /* ZenMaruGothic-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A1BDC373DE9D988A2DD87555 /* ZenMaruGothic-Regular.ttf */; };
+		547157BBB78E15EB2BCCADFF /* GeoRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 980B95E759202D4178E4ADAC /* GeoRepository.swift */; };
 		5C6E36E268B611A6A0837431 /* LoginViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BB2566A3537859EBACB6A4A /* LoginViewModel.swift */; };
 		64231AA161F04F64CDF90E2C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7FCE0B379A6CF5863DFAD107 /* PrivacyInfo.xcprivacy */; };
 		6737B87073B8D377E3920AB4 /* UserRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6EBBA76D622BE6AE6A0B2B9 /* UserRepository.swift */; };
@@ -89,6 +94,7 @@
 		1D7CF2CB8FC62DFADE4A43B4 /* ObjCExceptionCatcher.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ObjCExceptionCatcher.m; sourceTree = "<group>"; };
 		27F84FADC7FF92666DCCB0B7 /* MockUserRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockUserRepository.swift; sourceTree = "<group>"; };
 		2BBA6AD1F68C7B3255FA0720 /* MockAuthRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockAuthRepository.swift; sourceTree = "<group>"; };
+		33101830970AFE2A62E2B35D /* MockFamilyRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockFamilyRepository.swift; sourceTree = "<group>"; };
 		382FAA60BB742DE1CF57FC15 /* ATTrackingManager+StatusString.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ATTrackingManager+StatusString.swift"; sourceTree = "<group>"; };
 		41BF228F0AE0E5290CB128F7 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		45474637EDB2110E46F0FFCD /* StartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartView.swift; sourceTree = "<group>"; };
@@ -104,10 +110,12 @@
 		75DDD1467618E322BAD31188 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
 		7B615EDE453BD7964FE27942 /* ParentodoUser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParentodoUser.swift; sourceTree = "<group>"; };
 		7FCE0B379A6CF5863DFAD107 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		803BB1721DD4F72E848CBCC5 /* CryptoExtensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CryptoExtensions.swift; sourceTree = "<group>"; };
 		838745836898D74DDF889767 /* LoginViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginViewModelTests.swift; sourceTree = "<group>"; };
 		8CD82173EC4688E559D129A8 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		90C852AF4B02055DEB00517F /* ParentodoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParentodoApp.swift; sourceTree = "<group>"; };
 		96FFD4AED2FA54FF1CA6BD86 /* Parentodo.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Parentodo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		980B95E759202D4178E4ADAC /* GeoRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeoRepository.swift; sourceTree = "<group>"; };
 		99BDCF78DD06E8ADB77B9D1A /* ViewRenderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewRenderTests.swift; sourceTree = "<group>"; };
 		A1BDC373DE9D988A2DD87555 /* ZenMaruGothic-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "ZenMaruGothic-Regular.ttf"; sourceTree = "<group>"; };
 		A369DDE01C8949049C37FFFB /* SettingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingView.swift; sourceTree = "<group>"; };
@@ -121,6 +129,7 @@
 		DA100B8860B030CEEB17E525 /* SharedComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedComponents.swift; sourceTree = "<group>"; };
 		DB1C4416CEBDCEADFFEAEA6C /* FilterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterView.swift; sourceTree = "<group>"; };
 		DC5A6F386964D9F247CCE7BD /* ModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelTests.swift; sourceTree = "<group>"; };
+		E101A12D563DDD9ACFFC2E8E /* MockGeoRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockGeoRepository.swift; sourceTree = "<group>"; };
 		E2C54CC3BB40E6E67BE9120D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		EEC9FDA62E0A282BC21617B0 /* ChildProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChildProfileView.swift; sourceTree = "<group>"; };
 		EF0CC4897FD0B7E7E351CE99 /* ParentodoTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ParentodoTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -130,6 +139,7 @@
 		F84D828935F4BDD5B38A7F3A /* ObjCExceptionCatcher.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ObjCExceptionCatcher.h; sourceTree = "<group>"; };
 		F8676018635843AEEA5033B7 /* SplashView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplashView.swift; sourceTree = "<group>"; };
 		F9465114F4AC27810E339B8A /* TodoSetSelectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodoSetSelectionView.swift; sourceTree = "<group>"; };
+		FA169B431420C7AD538F8430 /* FamilyRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyRepository.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -221,6 +231,8 @@
 			isa = PBXGroup;
 			children = (
 				2BBA6AD1F68C7B3255FA0720 /* MockAuthRepository.swift */,
+				33101830970AFE2A62E2B35D /* MockFamilyRepository.swift */,
+				E101A12D563DDD9ACFFC2E8E /* MockGeoRepository.swift */,
 				27F84FADC7FF92666DCCB0B7 /* MockUserRepository.swift */,
 			);
 			path = Mocks;
@@ -255,6 +267,8 @@
 			isa = PBXGroup;
 			children = (
 				CF4A8B478BA4AA9E880705A1 /* AuthRepository.swift */,
+				FA169B431420C7AD538F8430 /* FamilyRepository.swift */,
+				980B95E759202D4178E4ADAC /* GeoRepository.swift */,
 				C6EBBA76D622BE6AE6A0B2B9 /* UserRepository.swift */,
 			);
 			path = Repositories;
@@ -300,6 +314,7 @@
 			children = (
 				382FAA60BB742DE1CF57FC15 /* ATTrackingManager+StatusString.swift */,
 				B1F9DBDCFFF42661CF2C9B26 /* AuthResult.swift */,
+				803BB1721DD4F72E848CBCC5 /* CryptoExtensions.swift */,
 				F1CAB68D6DC92F0C1589F720 /* HardcodedData.swift */,
 				7B615EDE453BD7964FE27942 /* ParentodoUser.swift */,
 			);
@@ -584,6 +599,8 @@
 				F7C33BCCCB01189115DE60B1 /* ImageAssetTests.swift in Sources */,
 				FDE031142917ECA802D87F97 /* LoginViewModelTests.swift in Sources */,
 				C4E7800C4A527623546D1C83 /* MockAuthRepository.swift in Sources */,
+				34773F6E58699A9FA18E6C36 /* MockFamilyRepository.swift in Sources */,
+				0C667270D487C8A99738D6C2 /* MockGeoRepository.swift in Sources */,
 				02BBEE0BB8E83A5AEA7AA789 /* MockUserRepository.swift in Sources */,
 				1F2EA7137CE1A91C6F11F16C /* ModelTests.swift in Sources */,
 				41F5C4E6A5AA72D24EB0341C /* RenderTestHelpers.swift in Sources */,
@@ -607,7 +624,10 @@
 				D9EB9F724B4C06980D1BE0CC /* ChildProfileView.swift in Sources */,
 				EDE5EA5F52A10030911B8047 /* ContentsView.swift in Sources */,
 				A8AA55B717083CC677352B4B /* CrashLogger.swift in Sources */,
+				22D1E41064B21E46DFA86DBF /* CryptoExtensions.swift in Sources */,
+				24FA610CD91B0D0A0BA2706F /* FamilyRepository.swift in Sources */,
 				D0C2ACDFE816D7AED650AEBD /* FilterView.swift in Sources */,
+				547157BBB78E15EB2BCCADFF /* GeoRepository.swift in Sources */,
 				89EC4B324EF1A70E21DC0188 /* HardcodedData.swift in Sources */,
 				7787A6B533CE6ACFEC30530B /* HomeView.swift in Sources */,
 				FC3476AE8271EECA192A134F /* ImageAsset.swift in Sources */,
@@ -737,7 +757,7 @@
 				CODE_SIGN_ENTITLEMENTS = Parentodo/Parentodo.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Distribution";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 27;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = "$(DEVELOPMENT_TEAM)";
 				GENERATE_INFOPLIST_FILE = YES;
@@ -788,7 +808,7 @@
 				CODE_SIGN_ENTITLEMENTS = Parentodo/Parentodo.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Distribution";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 27;
 				DEVELOPMENT_TEAM = "$(DEVELOPMENT_TEAM)";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Parentodo/Resources/Info.plist;

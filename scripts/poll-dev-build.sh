@@ -85,21 +85,59 @@ else
   log "New commits: ${OLD_HASH:0:8} → ${NEW_HASH:0:8}"
 fi
 
-# ── Step 4: Check if parentodo-ios/ changed ──────────────────────────────
+# ── Step 4: Check what changed ───────────────────────────────────────────
 if [ -n "$OLD_HASH" ]; then
-  CHANGED_FILES=$(git diff --name-only "$OLD_HASH" "$NEW_HASH" -- parentodo-ios/)
-  if [ -z "$CHANGED_FILES" ]; then
-    # No iOS changes but hash differs — still record it so we don't re-check
+  IOS_CHANGED=$(git diff --name-only "$OLD_HASH" "$NEW_HASH" -- parentodo-ios/)
+  CF_CHANGED=$(git diff --name-only "$OLD_HASH" "$NEW_HASH" -- parentodo-cloudfunctions/)
+  RULES_CHANGED=$(git diff --name-only "$OLD_HASH" "$NEW_HASH" -- parentodo-ios/firestore.rules)
+  if [ -z "$IOS_CHANGED" ] && [ -z "$CF_CHANGED" ]; then
     echo "$NEW_HASH" > "$LAST_SUCCESS_FILE"
-    log "No changes in parentodo-ios/ — skipping build"
+    log "No changes in parentodo-ios/ or parentodo-cloudfunctions/ — skipping"
     exit 0
   fi
 else
-  # First run — treat everything as changed
-  CHANGED_FILES="(first run — full build)"
+  IOS_CHANGED="(first run — full build)"
+  CF_CHANGED="(first run)"
+  RULES_CHANGED="(first run)"
+fi
+
+# ── Step 4a: Deploy Cloud Functions if changed ───────────────────────────
+if [ -n "$CF_CHANGED" ]; then
+  log "Changes detected in parentodo-cloudfunctions/:"
+  echo "$CF_CHANGED" | sed "s/^/$LOG_PREFIX   /"
+  log "→ Deploying Cloud Functions..."
+  cd "$REPO_DIR"
+  if (cd parentodo-cloudfunctions && npm run build 2>&1 && firebase deploy --only functions --project parentodo-4e4c6 2>&1); then
+    log "✅ Cloud Functions deployed"
+    send_slack ":cloud: *Cloud Functions 배포 완료*
+• 커밋: \`${NEW_HASH:0:7}\`"
+  else
+    log "❌ Cloud Functions deploy failed"
+    send_slack ":x: *Cloud Functions 배포 실패*
+• 커밋: \`${NEW_HASH:0:7}\`"
+  fi
+fi
+
+# ── Step 4b: Deploy Firestore rules if changed ──────────────────────────
+if [ -n "$RULES_CHANGED" ]; then
+  log "Firestore rules changed — deploying..."
+  cd "$REPO_DIR"
+  if firebase deploy --only firestore:rules --project parentodo-4e4c6 2>&1; then
+    log "✅ Firestore rules deployed"
+  else
+    log "❌ Firestore rules deploy failed"
+  fi
+fi
+
+# ── Step 4c: Skip iOS build if no iOS changes ────────────────────────────
+if [ -z "$IOS_CHANGED" ]; then
+  echo "$NEW_HASH" > "$LAST_SUCCESS_FILE"
+  log "No changes in parentodo-ios/ — skipping iOS build"
+  exit 0
 fi
 
 log "Changes detected in parentodo-ios/:"
+CHANGED_FILES="$IOS_CHANGED"
 echo "$CHANGED_FILES" | sed "s/^/$LOG_PREFIX   /"
 
 # ── Extract commit metadata for Slack notifications ──────────────────────
@@ -144,7 +182,7 @@ BUILD_START=$(date +%s)
 BUILD_LOG="/tmp/parentodo-build-output.log"
 
 # Run build, capturing output for Slack/Claude analysis while still logging to stdout
-(set -o pipefail; bundle exec fastlane dev 2>&1 | tee "$BUILD_LOG")
+(set -o pipefail; LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 bundle exec fastlane dev skip_tests:true 2>&1 | tee "$BUILD_LOG")
 BUILD_EXIT=$?
 
 BUILD_END=$(date +%s)

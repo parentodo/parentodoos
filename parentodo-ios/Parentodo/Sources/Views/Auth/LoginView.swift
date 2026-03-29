@@ -16,6 +16,7 @@ struct LoginView: View {
 
     @State private var emailText = ""
     @State private var passwordText = ""
+    @State private var appleNonceRaw: String?
 
     var body: some View {
         VStack(spacing: 24) {
@@ -62,17 +63,34 @@ struct LoginView: View {
                 .disabled(viewModel.isLoading)
 
                 // Apple Sign-In
+                // NOTE: onRequest can fire multiple times due to SwiftUI re-renders.
+                // Guard with @State to prevent nonce regeneration (causes mismatch).
                 SignInWithAppleButton(.signIn) { request in
-                    let hashedNonce = authRepository.generateNonce()
+                    if appleNonceRaw == nil {
+                        _ = authRepository.generateNonce()
+                        appleNonceRaw = authRepository.currentRawNonce()
+                        CrashLogger.log("Auth: Apple nonce generated (raw): \(appleNonceRaw!.prefix(8))...")
+                    } else {
+                        CrashLogger.log("Auth: Apple onRequest re-fired, reusing existing nonce")
+                    }
                     request.requestedScopes = [.fullName, .email]
-                    request.nonce = hashedNonce
+                    request.nonce = appleNonceRaw!.sha256HexDigest()
                 } onCompletion: { result in
+                    let nonce = appleNonceRaw
+                    appleNonceRaw = nil
                     Task {
-                        if case .success(let auth) = result,
-                           let credential = auth.credential as? ASAuthorizationAppleIDCredential,
-                           let tokenData = credential.identityToken,
-                           let nonce = authRepository.currentRawNonce() {
-                            await viewModel.signInWithApple(idToken: tokenData, nonce: nonce)
+                        switch result {
+                        case .success(let auth):
+                            if let credential = auth.credential as? ASAuthorizationAppleIDCredential,
+                               let tokenData = credential.identityToken,
+                               let nonce {
+                                let email = credential.email ?? "hidden"
+                                CrashLogger.log("Auth: Apple credential, nonce: \(nonce.prefix(8))..., email: \(email)")
+                                let realEmail = credential.email
+                                await viewModel.signInWithApple(idToken: tokenData, nonce: nonce, realEmail: realEmail)
+                            }
+                        case .failure(let error):
+                            CrashLogger.log("Auth: Apple sign-in cancelled/failed: \(error.localizedDescription)")
                         }
                     }
                 }
@@ -222,6 +240,17 @@ struct LoginView: View {
             Spacer()
         }
         .padding(.horizontal, 32)
+        .task {
+            // Handle case where user is already authenticated when LoginView appears
+            // (e.g., after navigating back from onboarding with a persisted session).
+            // onChange(of:) only fires on transitions, not initial values.
+            // Also verify Firebase Auth has an active session — after logout, the old VM
+            // may still have isAuthenticated=true but Firebase session is already cleared.
+            if viewModel.isAuthenticated, authRepository.currentAuthResult() != nil {
+                appState.currentUserUID = viewModel.authResult?.uid
+                await viewModel.onLogin(appState: appState)
+            }
+        }
         .onChange(of: viewModel.isAuthenticated) { _, isAuth in
             if isAuth {
                 appState.currentUserUID = viewModel.authResult?.uid

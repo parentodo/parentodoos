@@ -69,6 +69,7 @@ parentodo-ios/vendor/bundle/
 parentodo-ios/fastlane/build/
 parentodo-ios/build/
 parentodo-ios/build_sim/
+parentodo-ios/.derivedData/
 
 # Certificates and keys — never commit these
 *.p12
@@ -89,3 +90,4 @@ scratch/
 .omc/
 .firebase
 docs/todo-template/
+.mcp.json

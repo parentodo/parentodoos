@@ -17,7 +17,8 @@ struct LoginViewModelTests {
         auth.stubbedError = authError
         let user = MockUserRepository()
         user.stubbedOnboarded = onboarded
-        let vm = LoginViewModel(authRepository: auth, userRepository: user)
+        let geo = MockGeoRepository()
+        let vm = LoginViewModel(authRepository: auth, userRepository: user, geoRepository: geo)
         return (vm, auth, user)
     }
 
@@ -107,7 +108,7 @@ struct LoginViewModelTests {
     @MainActor func existingSession() async {
         let (vm, auth, _) = Self.makeSUT()
         auth.stubbedCurrentAuthResult = Self.testResult
-        let result = await vm.checkExistingSession(currentATTStatus: "authorized")
+        let result = await vm.checkExistingSession()
         #expect(result?.uid == "test-uid")
         #expect(vm.isAuthenticated == true)
     }
@@ -115,7 +116,7 @@ struct LoginViewModelTests {
     @Test("checkExistingSession returns nil when no session")
     @MainActor func noSession() async {
         let (vm, _, _) = Self.makeSUT()
-        let result = await vm.checkExistingSession(currentATTStatus: "authorized")
+        let result = await vm.checkExistingSession()
         #expect(result == nil)
         #expect(vm.isAuthenticated == false)
     }
@@ -177,7 +178,7 @@ struct LoginViewModelTests {
     @Test("signInWithApple sets authResult on success")
     @MainActor func appleSignInSuccess() async {
         let (vm, _, user) = Self.makeSUT(authResult: Self.testResult)
-        await vm.signInWithApple(idToken: Data(), nonce: "test-nonce")
+        await vm.signInWithApple(idToken: Data(), nonce: "test-nonce", realEmail: nil)
         #expect(vm.isAuthenticated == true)
         #expect(user.createOrUpdateUserCalled == true)
     }
@@ -185,7 +186,7 @@ struct LoginViewModelTests {
     @Test("signInWithApple sets error on failure")
     @MainActor func appleSignInError() async {
         let (vm, _, _) = Self.makeSUT(authError: AuthError.missingAppleToken)
-        await vm.signInWithApple(idToken: Data(), nonce: "test-nonce")
+        await vm.signInWithApple(idToken: Data(), nonce: "test-nonce", realEmail: nil)
         #expect(vm.isAuthenticated == false)
         #expect(vm.errorMessage != nil)
     }
@@ -292,7 +293,7 @@ struct LoginViewModelTests {
     @MainActor func appleLoadingGuard() async {
         let (vm, _, _) = Self.makeSUT(authResult: Self.testResult)
         vm.isLoading = true
-        await vm.signInWithApple(idToken: Data(), nonce: "nonce")
+        await vm.signInWithApple(idToken: Data(), nonce: "nonce", realEmail: nil)
         #expect(vm.authResult == nil)
     }
 
@@ -320,18 +321,17 @@ struct LoginViewModelTests {
         #expect(vm.authResult == nil)
     }
 
-    // MARK: - ATT Status Provider in completeAuth
+    // MARK: - completeAuth no longer passes ATT status (single-writer: updateATTStatus only)
 
-    @Test("completeAuth uses attStatusProvider for user update")
-    @MainActor func completeAuthUsesATTProvider() async {
+    @Test("completeAuth does not write attConsentStatus to user repository")
+    @MainActor func completeAuthDoesNotWriteATT() async {
         let (vm, auth, user) = Self.makeSUT(authResult: Self.testResult)
-        vm.attStatusProvider = { "authorized" }
         auth.stubbedError = nil
-        // sendMagicLink + handleMagicLink triggers completeAuth
         await vm.sendMagicLink(email: "test@example.com")
         auth.stubbedError = nil
         await vm.handleMagicLink(url: URL(string: "https://example.com")!)
-        // The completeAuth should have used "authorized" from our provider
-        #expect(user.lastATTStatus == "authorized")
+        // createOrUpdateUser should have been called but without attConsentStatus
+        #expect(user.createOrUpdateUserCalled == true)
+        #expect(user.lastATTStatus == nil)
     }
 }

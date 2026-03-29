@@ -8,6 +8,8 @@ struct ParentodoApp: App {
     @State private var appState = AppState()
     private let authRepository: AuthRepository
     private let userRepository: UserRepository
+    private let familyRepository: FamilyRepositoryProtocol
+    private let geoRepository: GeoRepository
 
     init() {
         // Skip ALL Firebase in test host — the worktree build may not have
@@ -15,6 +17,8 @@ struct ParentodoApp: App {
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
             authRepository = AuthRepository()
             userRepository = UserRepository()
+            familyRepository = FamilyRepository()
+            geoRepository = GeoRepository()
             return
         }
 
@@ -28,6 +32,8 @@ struct ParentodoApp: App {
         // by Swift do-catch. This records the exception to Crashlytics before crashing.
         var auth: AuthRepository?
         var user: UserRepository?
+        var family: FamilyRepository?
+        var geo: GeoRepository?
 
         if let error = ObjCExceptionCatcher.runCatching({
             if let clientID = FirebaseApp.app()?.options.clientID {
@@ -35,6 +41,8 @@ struct ParentodoApp: App {
             }
             auth = AuthRepository()
             user = UserRepository()
+            family = FamilyRepository()
+            geo = GeoRepository()
         }) {
             let name = (error as NSError).userInfo["ExceptionName"] ?? "unknown"
             let reason = (error as NSError).userInfo["ExceptionReason"] ?? "unknown"
@@ -51,6 +59,8 @@ struct ParentodoApp: App {
 
         authRepository = auth!
         userRepository = user!
+        familyRepository = family!
+        geoRepository = geo!
     }
 
     private static let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -62,7 +72,9 @@ struct ParentodoApp: App {
             } else {
                 RootView(
                     authRepository: authRepository,
-                    userRepository: userRepository
+                    userRepository: userRepository,
+                    familyRepository: familyRepository,
+                    geoRepository: geoRepository
                 )
                 .environment(appState)
                 .onOpenURL { url in

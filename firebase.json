@@ -1,4 +1,14 @@
 {
+  "firestore": [
+    {
+      "database": "parentodo-dev",
+      "rules": "parentodo-ios/firestore.rules"
+    },
+    {
+      "database": "parentodo-prod",
+      "rules": "parentodo-ios/firestore.rules"
+    }
+  ],
   "hosting": {
     "public": "parentodo-web/public",
     "ignore": [
