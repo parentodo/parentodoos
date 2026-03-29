@@ -112,9 +112,6 @@ final class FamilyRepository: FamilyRepositoryProtocol {
     }
 
     func lookupInvite(token: String) async throws -> Invite? {
-        // Query by "token" field (new invites have this).
-        // collectionGroup + FieldPath.documentID() requires a full document path,
-        // but we only have the bare token string — so we use a regular field.
         let snapshot = try await db.collectionGroup("invites")
             .whereField("token", isEqualTo: token)
             .whereField("used", isEqualTo: false)
@@ -126,7 +123,6 @@ final class FamilyRepository: FamilyRepositoryProtocol {
         }
 
         // Fallback: invites created before the "token" field was added
-        // can be found by short_code (last 6 chars of the token).
         let shortCode = String(token.suffix(6))
         return try await lookupInviteByShortCode(shortCode)
     }

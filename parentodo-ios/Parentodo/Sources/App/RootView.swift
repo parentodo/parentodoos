@@ -56,20 +56,16 @@ struct RootView: View {
                     geoRepository: geoRepository
                 )
                 hasCheckedSession = true
+
+                // Re-check clipboard for invite URL after logout
+                checkClipboardForInvite()
             }
         }
         .task {
             guard !hasCheckedSession else { return }
             hasCheckedSession = true
 
-            // Deferred deep link: check clipboard for invite URL copied from the web landing page.
-            // Shows "pasted from Safari" banner on iOS 16+ (non-blocking, expected UX).
-            if appState.pendingInviteToken == nil,
-               let clipboardString = UIPasteboard.general.string,
-               let url = URL(string: clipboardString),
-               let token = ParentodoApp.extractInviteToken(from: url) {
-                appState.pendingInviteToken = token
-            }
+            checkClipboardForInvite()
 
             let vm = LoginViewModel(
                 authRepository: authRepository,
@@ -116,14 +112,32 @@ struct RootView: View {
         }
     }
 
+    private func checkClipboardForInvite() {
+        guard resolvedInvite == nil,
+              let clipboardString = UIPasteboard.general.string,
+              let url = URL(string: clipboardString),
+              let token = ParentodoApp.extractInviteToken(from: url) else { return }
+        CrashLogger.log("Invite: clipboard detected token=\(token)")
+        Task { await resolveInviteToken(token) }
+    }
+
     private func resolveInviteIfNeeded() async {
         guard let token = appState.pendingInviteToken else { return }
         appState.pendingInviteToken = nil
+        await resolveInviteToken(token)
+    }
+
+    private func resolveInviteToken(_ token: String) async {
+        CrashLogger.log("Invite: resolving token=\(token)")
         do {
             if let invite = try await familyRepository.lookupInvite(token: token) {
+                CrashLogger.log("Invite: resolved familyId=\(invite.familyId)")
                 resolvedInvite = invite
+            } else {
+                CrashLogger.log("Invite: not found for token=\(token)")
             }
         } catch {
+            CrashLogger.log("Invite: lookup error: \(error.localizedDescription)")
             CrashLogger.recordError(error, context: ["action": "resolveInvite"])
         }
     }
