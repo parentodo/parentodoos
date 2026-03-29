@@ -17,4 +17,28 @@ final class MockFamilyRepository: FamilyRepositoryProtocol {
     func fetchMembersWithNullBirthDate(familyId: String) async throws -> [[String: Any]] {
         stubbedNullBirthDateMembers
     }
+
+    // MARK: - Invite stubs
+
+    var createInviteCalled = false
+    var stubbedInviteToken = "mock-invite-token"
+    var joinFamilyCalled = false
+    var stubbedInvite: Invite?
+
+    func createInvite(familyId: String, userId: String) async throws -> String {
+        createInviteCalled = true
+        return stubbedInviteToken
+    }
+
+    func lookupInvite(token: String) async throws -> Invite? {
+        stubbedInvite
+    }
+
+    func lookupInviteByShortCode(_ code: String) async throws -> Invite? {
+        stubbedInvite
+    }
+
+    func joinFamily(familyId: String, userId: String, inviteToken: String, children: [ChildInput]) async throws {
+        joinFamilyCalled = true
+    }
 }

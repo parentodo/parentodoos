@@ -10,6 +10,8 @@ struct RootView: View {
     let geoRepository: GeoRepositoryProtocol
     @State private var loginViewModel: LoginViewModel?
     @State private var hasCheckedSession = false
+    @State private var resolvedInvite: Invite?
+    @State private var joinInviteError: String?
 
     var body: some View {
         Group {
@@ -23,7 +25,12 @@ struct RootView: View {
                     LoginView(viewModel: vm, authRepository: authRepository)
                 }
             case .onboarding:
-                OnboardingFlowView(userRepository: userRepository, familyRepository: familyRepository)
+                OnboardingFlowView(
+                    userRepository: userRepository,
+                    familyRepository: familyRepository,
+                    inviteToken: resolvedInvite?.token,
+                    inviteFamilyId: resolvedInvite?.familyId
+                )
             case .tutorial:
                 TutorialView()
             case .att:
@@ -33,7 +40,9 @@ struct RootView: View {
                 )
             case .main:
                 MainTabView(
-                    authRepository: authRepository
+                    authRepository: authRepository,
+                    familyRepository: familyRepository,
+                    userRepository: userRepository
                 )
             }
         }
@@ -63,10 +72,18 @@ struct RootView: View {
             if let result = await vm.checkExistingSession() {
                 guard !Task.isCancelled else { return }
                 appState.currentUserUID = result.uid
+
+                // Resolve pending invite if present
+                await resolveInviteIfNeeded()
+
                 let onboarded = await userRepository.checkOnboarded(uid: result.uid)
                 guard !Task.isCancelled else { return }
                 if onboarded {
-                    // Returning user — check ATT status too
+                    if resolvedInvite != nil {
+                        // Already-onboarded user always has a family → can't join another
+                        resolvedInvite = nil
+                        joinInviteError = "You are already in a family."
+                    }
                     if ATTrackingManager.trackingAuthorizationStatus == .notDetermined {
                         appState.currentFlow = .att
                     } else {
@@ -76,6 +93,29 @@ struct RootView: View {
                     appState.currentFlow = .onboarding
                 }
             }
+        }
+        .onChange(of: appState.pendingInviteToken) {
+            Task { await resolveInviteIfNeeded() }
+        }
+        .alert("Invite", isPresented: Binding(
+            get: { joinInviteError != nil },
+            set: { if !$0 { joinInviteError = nil } }
+        )) {
+            Button("OK") { joinInviteError = nil }
+        } message: {
+            Text(joinInviteError ?? "")
+        }
+    }
+
+    private func resolveInviteIfNeeded() async {
+        guard let token = appState.pendingInviteToken else { return }
+        appState.pendingInviteToken = nil
+        do {
+            if let invite = try await familyRepository.lookupInvite(token: token) {
+                resolvedInvite = invite
+            }
+        } catch {
+            CrashLogger.recordError(error, context: ["action": "resolveInvite"])
         }
     }
 }

@@ -76,21 +76,29 @@ struct LoginView: View {
                     request.requestedScopes = [.fullName, .email]
                     request.nonce = appleNonceRaw!.sha256HexDigest()
                 } onCompletion: { result in
-                    let nonce = appleNonceRaw
+                    CrashLogger.log("Auth: Apple onCompletion fired")
+                    guard let nonce = appleNonceRaw else {
+                        CrashLogger.log("Auth: Apple nonce is nil — duplicate callback or race")
+                        return
+                    }
                     appleNonceRaw = nil
-                    Task {
+                    Task { @MainActor in
                         switch result {
                         case .success(let auth):
+                            CrashLogger.log("Auth: Apple success, extracting credential")
                             if let credential = auth.credential as? ASAuthorizationAppleIDCredential,
-                               let tokenData = credential.identityToken,
-                               let nonce {
+                               let tokenData = credential.identityToken {
                                 let email = credential.email ?? "hidden"
-                                CrashLogger.log("Auth: Apple credential, nonce: \(nonce.prefix(8))..., email: \(email)")
-                                let realEmail = credential.email
-                                await viewModel.signInWithApple(idToken: tokenData, nonce: nonce, realEmail: realEmail)
+                                CrashLogger.log("Auth: Apple credential OK, nonce: \(nonce.prefix(8))..., email: \(email)")
+                                await viewModel.signInWithApple(idToken: tokenData, nonce: nonce, realEmail: credential.email)
+                                CrashLogger.log("Auth: Apple signInWithApple returned, isAuthenticated=\(viewModel.isAuthenticated), error=\(viewModel.errorMessage ?? "nil")")
+                            } else {
+                                CrashLogger.log("Auth: Apple credential missing identityToken")
+                                viewModel.errorMessage = "Apple Sign-In failed: missing token"
                             }
                         case .failure(let error):
-                            CrashLogger.log("Auth: Apple sign-in cancelled/failed: \(error.localizedDescription)")
+                            CrashLogger.log("Auth: Apple sign-in failed: \(error.localizedDescription)")
+                            viewModel.errorMessage = error.localizedDescription
                         }
                     }
                 }

@@ -9,6 +9,7 @@ protocol UserRepositoryProtocol: Sendable {
     func updateATTStatus(uid: String, status: String) async throws
     func checkOnboarded(uid: String) async -> Bool
     func setOnboarded(uid: String) async throws
+    func fetchFamilyId(uid: String) async throws -> String?
 }
 
 // MARK: - Implementation
@@ -89,5 +90,12 @@ final class UserRepository: UserRepositoryProtocol {
         try await db.collection(collectionName).document(uid).updateData([
             "onboarded": true
         ])
+    }
+
+    func fetchFamilyId(uid: String) async throws -> String? {
+        let snapshot = try await db.collection(collectionName).document(uid).getDocument()
+        let value = snapshot.data()?["family_id"]
+        if value is NSNull { return nil }
+        return value as? String
     }
 }

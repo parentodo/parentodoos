@@ -35,4 +35,10 @@ final class MockUserRepository: UserRepositoryProtocol {
         setOnboardedCalled = true
         if let error = stubbedError { throw error }
     }
+
+    var stubbedFamilyId: String? = "mock-family-id"
+
+    func fetchFamilyId(uid: String) async throws -> String? {
+        stubbedFamilyId
+    }
 }

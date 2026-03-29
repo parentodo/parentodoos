@@ -192,7 +192,9 @@ struct MainTabViewRenderTests {
     @Test("renders default state")
     @MainActor func defaultRender() {
         let auth = MockAuthRepository()
-        let view = MainTabView(authRepository: auth)
+        let family = MockFamilyRepository()
+        let user = MockUserRepository()
+        let view = MainTabView(authRepository: auth, familyRepository: family, userRepository: user)
         let image = RenderTestHelpers.renderWithAppState(view, flow: .main)
         #expect(image != nil)
     }
@@ -235,7 +237,9 @@ struct SettingViewRenderTests {
     @Test("renders without viewModel")
     @MainActor func nilViewModelRender() {
         let auth = MockAuthRepository()
-        let view = SettingView(authRepository: auth)
+        let family = MockFamilyRepository()
+        let user = MockUserRepository()
+        let view = SettingView(authRepository: auth, familyRepository: family, userRepository: user)
         let appState = RenderTestHelpers.makeAppState(flow: .main)
         let hosted = view.environment(appState).frame(width: 393, height: 852)
         let image = ImageRenderer(content: hosted).cgImage
@@ -247,7 +251,9 @@ struct SettingViewRenderTests {
         let auth = MockAuthRepository()
         let appState = RenderTestHelpers.makeAppState(flow: .main)
         let vm = SettingViewModel(authRepository: auth, appState: appState)
-        let view = SettingView(authRepository: auth, previewViewModel: vm)
+        let family = MockFamilyRepository()
+        let user = MockUserRepository()
+        let view = SettingView(authRepository: auth, familyRepository: family, userRepository: user, previewViewModel: vm)
         let hosted = view.environment(appState).frame(width: 393, height: 852)
         let image = ImageRenderer(content: hosted).cgImage
         #expect(image != nil)

@@ -85,8 +85,27 @@ struct ParentodoApp: App {
                     }
                     // Priority 2: Google OAuth callback
                     GIDSignIn.sharedInstance.handle(url)
+                    // Priority 3: Invite deep link
+                    if let token = Self.extractInviteToken(from: url) {
+                        appState.pendingInviteToken = token
+                    }
+                }
+                .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                    guard let url = activity.webpageURL,
+                          let token = Self.extractInviteToken(from: url) else { return }
+                    appState.pendingInviteToken = token
                 }
             }
         }
+    }
+
+    static let inviteBaseURL = "https://parentodo-4e4c6.firebaseapp.com"
+
+    private static func extractInviteToken(from url: URL) -> String? {
+        let path = url.path
+        guard path.hasPrefix("/invite/") else { return nil }
+        let token = String(path.dropFirst("/invite/".count))
+        guard !token.isEmpty else { return nil }
+        return token
     }
 }
