@@ -16,6 +16,7 @@ struct LoginView: View {
 
     @State private var emailText = ""
     @State private var passwordText = ""
+    @State private var appleCoordinator = AppleSignInCoordinator()
 
     var body: some View {
         VStack(spacing: 24) {
@@ -61,46 +62,11 @@ struct LoginView: View {
                 }
                 .disabled(viewModel.isLoading)
 
-                // Apple Sign-In
-                // Nonce is stored in AuthRepository (not @State) to avoid triggering
-                // a SwiftUI re-render that disconnects onCompletion on re-login (#45).
-                SignInWithAppleButton(.signIn) { request in
-                    let hashedNonce = authRepository.generateNonce()
-                    CrashLogger.log("Auth: Apple nonce generated")
-                    request.requestedScopes = [.fullName, .email]
-                    request.nonce = hashedNonce
-                } onCompletion: { result in
-                    CrashLogger.log("Auth: Apple onCompletion fired")
-                    guard let nonce = authRepository.currentRawNonce() else {
-                        CrashLogger.log("Auth: Apple nonce is nil — duplicate callback or race")
-                        return
-                    }
-                    authRepository.clearNonce()
-                    Task { @MainActor in
-                        switch result {
-                        case .success(let auth):
-                            CrashLogger.log("Auth: Apple success, extracting credential")
-                            if let credential = auth.credential as? ASAuthorizationAppleIDCredential,
-                               let tokenData = credential.identityToken {
-                                let email = credential.email ?? "hidden"
-                                CrashLogger.log("Auth: Apple credential OK, nonce: \(nonce.prefix(8))..., email: \(email)")
-                                await viewModel.signInWithApple(idToken: tokenData, nonce: nonce, realEmail: credential.email)
-                                CrashLogger.log("""
-                                    Auth: Apple signInWithApple returned, \
-                                    isAuthenticated=\(viewModel.isAuthenticated), \
-                                    error=\(viewModel.errorMessage ?? "nil")
-                                    """)
-                            } else {
-                                CrashLogger.log("Auth: Apple credential missing identityToken")
-                                viewModel.errorMessage = "Apple Sign-In failed: missing token"
-                            }
-                        case .failure(let error):
-                            CrashLogger.log("Auth: Apple sign-in failed: \(error.localizedDescription)")
-                            viewModel.errorMessage = error.localizedDescription
-                        }
-                    }
+                // Apple Sign-In — uses ASAuthorizationController directly to avoid
+                // SignInWithAppleButton's onCompletion disconnect on re-login (#45).
+                AppleSignInButton {
+                    Task { await handleAppleSignIn() }
                 }
-                .signInWithAppleButtonStyle(.black)
                 .frame(height: 50)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .disabled(viewModel.isLoading)
@@ -247,11 +213,6 @@ struct LoginView: View {
         }
         .padding(.horizontal, 32)
         .task {
-            // Handle case where user is already authenticated when LoginView appears
-            // (e.g., after navigating back from onboarding with a persisted session).
-            // onChange(of:) only fires on transitions, not initial values.
-            // Also verify Firebase Auth has an active session — after logout, the old VM
-            // may still have isAuthenticated=true but Firebase session is already cleared.
             if viewModel.isAuthenticated, authRepository.currentAuthResult() != nil {
                 appState.currentUserUID = viewModel.authResult?.uid
                 await viewModel.onLogin(appState: appState)
@@ -269,5 +230,77 @@ struct LoginView: View {
                 appState.pendingMagicLinkURL = nil
             }
         }
+    }
+
+    // MARK: - Apple Sign-In (ASAuthorizationController)
+
+    private func handleAppleSignIn() async {
+        let hashedNonce = authRepository.generateNonce()
+        guard let rawNonce = authRepository.currentRawNonce() else {
+            CrashLogger.log("Auth: Apple nonce is nil after generate")
+            return
+        }
+        authRepository.clearNonce()
+        CrashLogger.log("Auth: Apple sign-in starting")
+
+        do {
+            let authorization = try await appleCoordinator.signIn(
+                hashedNonce: hashedNonce
+            )
+
+            guard let credential = authorization.credential
+                    as? ASAuthorizationAppleIDCredential,
+                  let tokenData = credential.identityToken else {
+                CrashLogger.log("Auth: Apple credential missing token")
+                viewModel.errorMessage = "Apple Sign-In failed: missing token"
+                return
+            }
+
+            CrashLogger.log("Auth: Apple credential OK")
+            await viewModel.signInWithApple(
+                idToken: tokenData,
+                nonce: rawNonce,
+                realEmail: credential.email
+            )
+
+            // Navigate directly — onChange(of: isAuthenticated) may not fire
+            // for UIViewRepresentable-initiated tasks (#45).
+            if viewModel.isAuthenticated {
+                appState.currentUserUID = viewModel.authResult?.uid
+                await viewModel.onLogin(appState: appState)
+            }
+        } catch let error as ASAuthorizationError
+            where error.code == .canceled {
+            CrashLogger.log("Auth: Apple sign-in canceled by user")
+        } catch {
+            CrashLogger.log("Auth: Apple sign-in failed: \(error.localizedDescription)")
+            viewModel.errorMessage = error.localizedDescription
+        }
+    }
+}
+
+// MARK: - Apple Sign-In Button (visual wrapper)
+
+/// UIViewRepresentable wrapper for ASAuthorizationAppleIDButton.
+/// Provides Apple's standard button appearance while decoupling the
+/// authorization flow from SwiftUI's view lifecycle.
+private struct AppleSignInButton: UIViewRepresentable {
+    let action: () -> Void
+
+    func makeUIView(context: Context) -> ASAuthorizationAppleIDButton {
+        let button = ASAuthorizationAppleIDButton(type: .signIn, style: .black)
+        button.cornerRadius = 12
+        button.addTarget(context.coordinator, action: #selector(Coordinator.tapped), for: .touchUpInside)
+        return button
+    }
+
+    func updateUIView(_ uiView: ASAuthorizationAppleIDButton, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(action: action) }
+
+    final class Coordinator {
+        let action: () -> Void
+        init(action: @escaping () -> Void) { self.action = action }
+        @objc func tapped() { action() }
     }
 }
