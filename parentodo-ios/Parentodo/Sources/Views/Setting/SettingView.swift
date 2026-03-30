@@ -202,8 +202,7 @@ struct SettingView: View {
     }
 
     private func createAndShareInvite() {
-        guard !isCreatingInvite else { return }
-        guard let uid = appState.currentUserUID else { return }
+        guard !isCreatingInvite, let uid = appState.currentUserUID else { return }
         isCreatingInvite = true
         Task {
             do {
@@ -212,11 +211,12 @@ struct SettingView: View {
                     isCreatingInvite = false
                     return
                 }
-                let token = try await familyRepository.createInvite(
+                let result = try await familyRepository.createInvite(
                     familyId: familyId,
                     userId: uid
                 )
-                inviteURL = "\(ParentodoApp.inviteBaseURL)\(ParentodoApp.invitePath)\(token)"
+                let base = ParentodoApp.inviteBaseURL + ParentodoApp.invitePath
+                inviteURL = "\(base)\(result.token)?c=\(result.shortCode)"
             } catch {
                 inviteError = "Failed to create invite. Please try again."
                 CrashLogger.recordError(error, context: ["action": "createInvite"])

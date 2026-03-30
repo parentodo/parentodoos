@@ -101,7 +101,7 @@ struct OnboardingStateTests {
 
         state.reset()
 
-        #expect(state.step == .childCount)
+        #expect(state.step == .invitePrompt)
         #expect(state.selectedChildCount == 1)
         #expect(state.isTwins == false)
         #expect(state.children.isEmpty)

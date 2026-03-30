@@ -2,13 +2,23 @@ import SwiftUI
 
 struct OnboardingFlowView: View {
     @Environment(AppState.self) private var appState
-    @State private var onboardingState = OnboardingState()
+    @State private var onboardingState: OnboardingState
     @State private var isCreatingFamily = false
     @State private var joinError: String?
+    @State private var codeResolvedInvite: Invite?
     let userRepository: UserRepositoryProtocol
     let familyRepository: FamilyRepositoryProtocol
     let inviteToken: String?
     let inviteFamilyId: String?
+
+    /// Effective invite: from Universal Link or code entry
+    private var effectiveInviteToken: String? {
+        inviteToken ?? codeResolvedInvite?.token
+    }
+
+    private var effectiveFamilyId: String? {
+        inviteFamilyId ?? codeResolvedInvite?.familyId
+    }
 
     init(
         userRepository: UserRepositoryProtocol,
@@ -20,6 +30,13 @@ struct OnboardingFlowView: View {
         self.familyRepository = familyRepository
         self.inviteToken = inviteToken
         self.inviteFamilyId = inviteFamilyId
+
+        // Skip invite prompt if we already have an invite from Universal Link
+        let initialStep: OnboardingState.OnboardingStep = inviteToken != nil
+            ? .childCount : .invitePrompt
+        let state = OnboardingState()
+        state.step = initialStep
+        _onboardingState = State(initialValue: state)
     }
 
     private static let dateFormatter: DateFormatter = {
@@ -32,16 +49,37 @@ struct OnboardingFlowView: View {
         NavigationStack {
             Group {
                 switch onboardingState.step {
+                case .invitePrompt:
+                    InvitePromptView(
+                        onYes: { onboardingState.step = .inviteCodeEntry },
+                        onNo: { onboardingState.step = .childCount }
+                    )
+                case .inviteCodeEntry:
+                    InviteCodeEntryView(
+                        familyRepository: familyRepository,
+                        onResolved: { invite in
+                            codeResolvedInvite = invite
+                            onboardingState.step = .childCount
+                        },
+                        onBack: { onboardingState.step = .invitePrompt }
+                    )
                 case .childCount:
                     ChildCountView(state: onboardingState) {
-                        appState.currentFlow = .start
+                        if codeResolvedInvite != nil {
+                            // Came from code entry — back to invite prompt
+                            codeResolvedInvite = nil
+                            onboardingState.step = .invitePrompt
+                        } else {
+                            // Universal Link invite or no invite — back to start
+                            appState.currentFlow = .start
+                        }
                     }
                 case .childProfile:
                     ChildProfileView(state: onboardingState) {
                         onboardingState.step = .childCount
                     }
                 case .todoSetSelection:
-                    if inviteToken != nil {
+                    if effectiveInviteToken != nil {
                         // Invite flow: skip todo selection, go straight to join
                         Color.clear.onAppear { completeOnboarding() }
                     } else {
@@ -68,6 +106,7 @@ struct OnboardingFlowView: View {
         }
     }
 
+    // swiftlint:disable:next function_body_length
     private func completeOnboarding() {
         guard !isCreatingFamily else { return }
         guard let uid = appState.currentUserUID else { return }
@@ -83,7 +122,7 @@ struct OnboardingFlowView: View {
 
         Task {
             do {
-                if let token = inviteToken, let familyId = inviteFamilyId {
+                if let token = effectiveInviteToken, let familyId = effectiveFamilyId {
                     try await familyRepository.joinFamily(
                         familyId: familyId,
                         userId: uid,
@@ -112,7 +151,8 @@ struct OnboardingFlowView: View {
                 }
             } catch {
                 isCreatingFamily = false
-                CrashLogger.recordError(error, context: ["action": inviteToken != nil ? "joinFamily" : "createFamily"])
+                let action = effectiveInviteToken != nil ? "joinFamily" : "createFamily"
+                CrashLogger.recordError(error, context: ["action": action])
             }
         }
     }

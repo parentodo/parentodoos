@@ -42,6 +42,27 @@
       line-height: 1.5;
       margin: 0 0 32px;
     }
+    .code-section {
+      background: white;
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 24px;
+    }
+    .code-label {
+      font-size: 14px;
+      font-weight: 600;
+      color: #999;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin: 0 0 12px;
+    }
+    .code-display {
+      font-size: 36px;
+      font-weight: 700;
+      letter-spacing: 6px;
+      color: #333;
+      font-family: 'SF Mono', 'Menlo', 'Courier New', monospace;
+    }
     .btn-primary {
       display: inline-block;
       background: #007AFF;
@@ -107,6 +128,11 @@
     <div class="env-badge">DEV</div>
     <p class="subtitle">You've been invited to join a family!</p>
 
+    <div class="code-section">
+      <p class="code-label">Your Invite Code</p>
+      <div class="code-display" id="invite-code">------</div>
+    </div>
+
     <a class="btn-primary" href="itms-beta://">
       Open TestFlight
     </a>
@@ -122,16 +148,26 @@
       <div class="step">
         <div class="step-num">2</div>
         <div class="step-text">
-          Come back to your email and <strong>tap the invite link again</strong>
+          Open the app and <strong>sign in</strong>
         </div>
       </div>
       <div class="step">
         <div class="step-num">3</div>
         <div class="step-text">
-          The app will open and you'll join the family automatically
+          Tap <strong>"Yes, I have a code"</strong> and enter the code above
         </div>
       </div>
     </div>
   </div>
+
+  <script>
+    var code = new URLSearchParams(location.search).get('c');
+    var el = document.getElementById('invite-code');
+    if (code && /^\d{6}$/.test(code)) {
+      el.textContent = code.replace(/^(\d{3})(\d{3})$/, '$1 $2');
+    } else {
+      el.textContent = 'Open the link from your invite';
+    }
+  </script>
 </body>
 </html>

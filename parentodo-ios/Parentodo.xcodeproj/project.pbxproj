@@ -12,6 +12,7 @@
 		0C667270D487C8A99738D6C2 /* MockGeoRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = E101A12D563DDD9ACFFC2E8E /* MockGeoRepository.swift */; };
 		12A983B60246550A163DEBDA /* NewEditView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 607CB42E9B593B0410C63FB8 /* NewEditView.swift */; };
 		14C971B603EF2E1CF95291CC /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 46812052BA8B185092434F14 /* InfoPlist.strings */; };
+		164EEDD5D346C6E787F80503 /* InviteCodeEntryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C65F27456F8DF2ADF1B5A1B /* InviteCodeEntryView.swift */; };
 		1E088431CBFCC4E6113F7DF7 /* SharedComponentsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC3BCCF7396AC54AA4131EDE /* SharedComponentsTests.swift */; };
 		1F2EA7137CE1A91C6F11F16C /* ModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC5A6F386964D9F247CCE7BD /* ModelTests.swift */; };
 		2000044EB98E24E7165ADB4D /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18199D5FE381D7F5B7AD9D2E /* AppState.swift */; };
@@ -49,6 +50,7 @@
 		9E85372255C0900CC9DF28CE /* ObjCExceptionCatcher.m in Sources */ = {isa = PBXBuildFile; fileRef = 1D7CF2CB8FC62DFADE4A43B4 /* ObjCExceptionCatcher.m */; };
 		9ECE480D3C381D3323989EB5 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = E6927D0546983DDA52DB95D1 /* FirebaseFirestore */; };
 		A8AA55B717083CC677352B4B /* CrashLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E9CA366030919078AD53159 /* CrashLogger.swift */; };
+		AAD00F9DA1EF2E893BE533CD /* InvitePromptView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 556EE2D6B54F7BF08C641B35 /* InvitePromptView.swift */; };
 		AB959187F8445C49980B4E92 /* SettingViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7582CF92302727B1E8E4991A /* SettingViewModelTests.swift */; };
 		AC2905C51FD0515E6612963C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 41BF228F0AE0E5290CB128F7 /* Assets.xcassets */; };
 		AF353AE24EE0F5844E090640 /* TutorialView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0952C5B08956C0719175FA36 /* TutorialView.swift */; };
@@ -101,6 +103,7 @@
 		45474637EDB2110E46F0FFCD /* StartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartView.swift; sourceTree = "<group>"; };
 		4695467D1CB4B548CA8648A2 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		5523109671C166557909921D /* StatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusView.swift; sourceTree = "<group>"; };
+		556EE2D6B54F7BF08C641B35 /* InvitePromptView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InvitePromptView.swift; sourceTree = "<group>"; };
 		5E46ECF068A92C9106AFA425 /* OnboardingFlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlowView.swift; sourceTree = "<group>"; };
 		607CB42E9B593B0410C63FB8 /* NewEditView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewEditView.swift; sourceTree = "<group>"; };
 		649E7D8915E04FF052FD26A5 /* ATTPromptView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ATTPromptView.swift; sourceTree = "<group>"; };
@@ -111,6 +114,7 @@
 		7582CF92302727B1E8E4991A /* SettingViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingViewModelTests.swift; sourceTree = "<group>"; };
 		75DDD1467618E322BAD31188 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
 		7B615EDE453BD7964FE27942 /* ParentodoUser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParentodoUser.swift; sourceTree = "<group>"; };
+		7C65F27456F8DF2ADF1B5A1B /* InviteCodeEntryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InviteCodeEntryView.swift; sourceTree = "<group>"; };
 		7FCE0B379A6CF5863DFAD107 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		803BB1721DD4F72E848CBCC5 /* CryptoExtensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CryptoExtensions.swift; sourceTree = "<group>"; };
 		838745836898D74DDF889767 /* LoginViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginViewModelTests.swift; sourceTree = "<group>"; };
@@ -416,6 +420,8 @@
 			children = (
 				73522137165B3ECCC886854D /* ChildCountView.swift */,
 				EEC9FDA62E0A282BC21617B0 /* ChildProfileView.swift */,
+				7C65F27456F8DF2ADF1B5A1B /* InviteCodeEntryView.swift */,
+				556EE2D6B54F7BF08C641B35 /* InvitePromptView.swift */,
 				5E46ECF068A92C9106AFA425 /* OnboardingFlowView.swift */,
 				F9465114F4AC27810E339B8A /* TodoSetSelectionView.swift */,
 			);
@@ -635,6 +641,8 @@
 				89EC4B324EF1A70E21DC0188 /* HardcodedData.swift in Sources */,
 				7787A6B533CE6ACFEC30530B /* HomeView.swift in Sources */,
 				FC3476AE8271EECA192A134F /* ImageAsset.swift in Sources */,
+				164EEDD5D346C6E787F80503 /* InviteCodeEntryView.swift in Sources */,
+				AAD00F9DA1EF2E893BE533CD /* InvitePromptView.swift in Sources */,
 				379DBE7A8D8214195EA0BD34 /* LoginView.swift in Sources */,
 				5C6E36E268B611A6A0837431 /* LoginViewModel.swift in Sources */,
 				358AAF7969839A603A438309 /* MainTabView.swift in Sources */,
@@ -766,7 +774,7 @@
 				DEVELOPMENT_TEAM = "$(DEVELOPMENT_TEAM)";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Parentodo/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Parentodo Dev";
+				INFOPLIST_KEY_CFBundleDisplayName = "ParenTodo Dev";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
@@ -816,7 +824,7 @@
 				DEVELOPMENT_TEAM = "$(DEVELOPMENT_TEAM)";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Parentodo/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Parentodo;
+				INFOPLIST_KEY_CFBundleDisplayName = ParenTodo;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
