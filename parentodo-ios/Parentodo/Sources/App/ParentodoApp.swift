@@ -1,6 +1,8 @@
 import SwiftUI
 import FirebaseCore
+import FirebaseAuth
 import FirebaseCrashlytics
+import FirebaseFirestore
 import GoogleSignIn
 
 @main
@@ -25,6 +27,19 @@ struct ParentodoApp: App {
         if FirebaseApp.app() == nil {
             FirebaseApp.configure()
         }
+
+        #if DEBUG
+        if CommandLine.arguments.contains("--useEmulators") {
+            let host = "127.0.0.1"
+            Auth.auth().useEmulator(withHost: host, port: 9099)
+            let firestoreSettings = Firestore.firestore(database: UserRepository.databaseName).settings
+            firestoreSettings.host = "\(host):8080"
+            firestoreSettings.cacheSettings = MemoryCacheSettings()
+            firestoreSettings.isSSLEnabled = false
+            Firestore.firestore(database: UserRepository.databaseName).settings = firestoreSettings
+            CrashLogger.debugLog("Connected to Firebase Emulators (Auth:\(host):9099, Firestore:\(host):8080)")
+        }
+        #endif
 
         // Crashlytics collection — toggle to false for GDPR consent gating
         Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)
