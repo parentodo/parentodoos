@@ -32,6 +32,8 @@ final class OnboardingState {
     var selectedTodoSets: Set<String> = []
 
     enum OnboardingStep {
+        case invitePrompt
+        case inviteCodeEntry
         case childCount
         case childProfile
         case todoSetSelection
@@ -56,7 +58,7 @@ final class OnboardingState {
     }
 
     func reset() {
-        step = .childCount
+        step = .invitePrompt
         selectedChildCount = 1
         isTwins = false
         children = []

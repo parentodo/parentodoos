@@ -25,6 +25,7 @@ final class UserRepository: UserRepositoryProtocol {
     private lazy var db = Firestore.firestore(database: Self.databaseName)
     private let collectionName = "users"
 
+    // swiftlint:disable:next cyclomatic_complexity
     func createOrUpdateUser(from authResult: AuthResult, loginCity: String?, loginCountry: String?) async throws {
         let uid = authResult.uid
         let docRef = db.collection(collectionName).document(uid)
@@ -40,6 +41,7 @@ final class UserRepository: UserRepositoryProtocol {
                 ]
                 if let city = loginCity { updates["lastLoginCity"] = city }
                 if let country = loginCountry { updates["lastLoginCountry"] = country }
+                updates["updated_at"] = FieldValue.serverTimestamp()
                 try await docRef.updateData(updates)
             } else {
                 // CREATE: core fields + family/member placeholders
@@ -52,7 +54,9 @@ final class UserRepository: UserRepositoryProtocol {
                     "locale": Locale.current.identifier,
                     "onboarded": false,
                     "family_id": NSNull(),
-                    "member_id": NSNull()
+                    "member_id": NSNull(),
+                    "created_at": FieldValue.serverTimestamp(),
+                    "updated_at": FieldValue.serverTimestamp()
                 ]
                 if let city = loginCity { fields["lastLoginCity"] = city }
                 if let country = loginCountry { fields["lastLoginCountry"] = country }
@@ -68,7 +72,8 @@ final class UserRepository: UserRepositoryProtocol {
     func updateATTStatus(uid: String, status: String) async throws {
         do {
             try await db.collection(collectionName).document(uid).updateData([
-                "attConsentStatus": status
+                "attConsentStatus": status,
+                "updated_at": FieldValue.serverTimestamp()
             ])
             CrashLogger.log("User: ATT status updated to \(status)")
         } catch {
@@ -88,7 +93,8 @@ final class UserRepository: UserRepositoryProtocol {
 
     func setOnboarded(uid: String) async throws {
         try await db.collection(collectionName).document(uid).updateData([
-            "onboarded": true
+            "onboarded": true,
+            "updated_at": FieldValue.serverTimestamp()
         ])
     }
 

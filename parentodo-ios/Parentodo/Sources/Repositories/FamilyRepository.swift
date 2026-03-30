@@ -9,6 +9,11 @@ struct ChildInput {
     let birthDate: Date
 }
 
+struct InviteResult: Sendable {
+    let token: String
+    let shortCode: String
+}
+
 struct Invite: Sendable {
     let token: String
     let familyId: String
@@ -28,11 +33,18 @@ enum InviteError: Error {
 
 @MainActor
 protocol FamilyRepositoryProtocol: Sendable {
-    func createFamily(userId: String, memberName: String, gender: String, birthDate: Date?, children: [ChildInput]) async throws -> String
+    func createFamily(
+        userId: String, memberName: String, gender: String,
+        birthDate: Date?, children: [ChildInput]
+    ) async throws -> String
     func fetchMembersWithNullBirthDate(familyId: String) async throws -> [[String: Any]]
-    func createInvite(familyId: String, userId: String) async throws -> String
+    func createInvite(familyId: String, userId: String) async throws -> InviteResult
     func lookupInvite(token: String) async throws -> Invite?
-    func joinFamily(familyId: String, userId: String, inviteToken: String, children: [ChildInput]) async throws
+    func lookupInviteByShortCode(_ code: String) async throws -> Invite?
+    func joinFamily(
+        familyId: String, userId: String,
+        inviteToken: String, children: [ChildInput]
+    ) async throws
 }
 
 // MARK: - Implementation
@@ -41,7 +53,10 @@ protocol FamilyRepositoryProtocol: Sendable {
 final class FamilyRepository: FamilyRepositoryProtocol {
     private lazy var db = Firestore.firestore(database: UserRepository.databaseName)
 
-    func createFamily(userId: String, memberName: String, gender: String, birthDate: Date?, children: [ChildInput]) async throws -> String {
+    func createFamily(
+        userId: String, memberName: String, gender: String,
+        birthDate: Date?, children: [ChildInput]
+    ) async throws -> String {
         let familyRef = db.collection("family").document()
         let parentMemberRef = familyRef.collection("members").document()
         let userRef = db.collection("users").document(userId)
@@ -52,13 +67,20 @@ final class FamilyRepository: FamilyRepositoryProtocol {
         // exists in Firestore and `where birth_date == null` queries work.
         let birthDateValue: Any = birthDate.map { Timestamp(date: $0) } ?? NSNull()
 
-        batch.setData(["created_by": userId, "user_ids": [userId]], forDocument: familyRef)
+        batch.setData([
+            "created_by": userId,
+            "user_ids": [userId],
+            "created_at": FieldValue.serverTimestamp(),
+            "updated_at": FieldValue.serverTimestamp()
+        ], forDocument: familyRef)
         batch.setData([
             "name": memberName,
             "gender": gender,
             "birth_date": birthDateValue,
             "role": "parent",
-            "user_id": userId
+            "user_id": userId,
+            "created_at": FieldValue.serverTimestamp(),
+            "updated_at": FieldValue.serverTimestamp()
         ], forDocument: parentMemberRef)
 
         for child in children {
@@ -68,13 +90,16 @@ final class FamilyRepository: FamilyRepositoryProtocol {
                 "gender": child.gender,
                 "birth_date": Timestamp(date: child.birthDate),
                 "role": "child",
-                "user_id": NSNull()
+                "user_id": NSNull(),
+                "created_at": FieldValue.serverTimestamp(),
+                "updated_at": FieldValue.serverTimestamp()
             ], forDocument: childRef)
         }
 
         batch.updateData([
             "family_id": familyRef.documentID,
-            "member_id": parentMemberRef.documentID
+            "member_id": parentMemberRef.documentID,
+            "updated_at": FieldValue.serverTimestamp()
         ], forDocument: userRef)
 
         try await batch.commit()
@@ -91,12 +116,14 @@ final class FamilyRepository: FamilyRepositoryProtocol {
 
     // MARK: - Invite
 
-    func createInvite(familyId: String, userId: String) async throws -> String {
+    func createInvite(familyId: String, userId: String) async throws -> InviteResult {
         let inviteRef = db.collection("family").document(familyId)
             .collection("invites").document()
         let token = inviteRef.documentID
-        let shortCode = String(token.suffix(6))
-        let expiresAt = Calendar.current.date(byAdding: .day, value: 7, to: Date())!
+        let shortCode = try await generateUniqueNumericCode()
+        guard let expiresAt = Calendar.current.date(byAdding: .day, value: 7, to: Date()) else {
+            return InviteResult(token: inviteRef.documentID, shortCode: shortCode)
+        }
 
         try await inviteRef.setData([
             "token": token,
@@ -105,9 +132,32 @@ final class FamilyRepository: FamilyRepositoryProtocol {
             "short_code": shortCode,
             "expires_at": Timestamp(date: expiresAt),
             "used": false,
-            "used_by": NSNull()
+            "used_by": NSNull(),
+            "created_at": FieldValue.serverTimestamp(),
+            "updated_at": FieldValue.serverTimestamp()
         ])
-        return token
+        return InviteResult(token: token, shortCode: shortCode)
+    }
+
+    private static func randomSixDigitCode() -> String {
+        String(format: "%06d", Int.random(in: 0...999_999))
+    }
+
+    /// Generate a 6-digit numeric code, retrying on collision with active invites.
+    private func generateUniqueNumericCode() async throws -> String {
+        for _ in 0..<5 {
+            let code = Self.randomSixDigitCode()
+            let existing = try await db.collectionGroup("invites")
+                .whereField("short_code", isEqualTo: code)
+                .whereField("used", isEqualTo: false)
+                .limit(to: 1)
+                .getDocuments()
+            if existing.documents.isEmpty {
+                return code
+            }
+        }
+        CrashLogger.debugLog("[Invite] generateUniqueNumericCode: fallback after 5 retries")
+        return Self.randomSixDigitCode()
     }
 
     func lookupInvite(token: String) async throws -> Invite? {
@@ -126,7 +176,7 @@ final class FamilyRepository: FamilyRepositoryProtocol {
         return try await lookupInviteByShortCode(shortCode)
     }
 
-    private func lookupInviteByShortCode(_ code: String) async throws -> Invite? {
+    func lookupInviteByShortCode(_ code: String) async throws -> Invite? {
         let snapshot = try await db.collectionGroup("invites")
             .whereField("short_code", isEqualTo: code)
             .whereField("used", isEqualTo: false)
@@ -137,6 +187,7 @@ final class FamilyRepository: FamilyRepositoryProtocol {
         return inviteFromDocument(doc)
     }
 
+    // swiftlint:disable:next function_body_length
     func joinFamily(
         familyId: String,
         userId: String,
@@ -147,9 +198,12 @@ final class FamilyRepository: FamilyRepositoryProtocol {
         let inviteRef = familyRef.collection("invites").document(inviteToken)
         let userRef = db.collection("users").document(userId)
 
-        // Pre-validate: read invite and user before batch write
-        let inviteSnap = try await inviteRef.getDocument()
-        guard let inviteData = inviteSnap.data() else {
+        // Pre-validate: read invite and user concurrently before batch write
+        async let inviteSnap = inviteRef.getDocument()
+        async let userSnap = userRef.getDocument()
+        let (invite, user) = try await (inviteSnap, userSnap)
+
+        guard let inviteData = invite.data() else {
             throw InviteError.inviteNotFound
         }
         guard inviteData["used"] as? Bool == false else {
@@ -160,8 +214,7 @@ final class FamilyRepository: FamilyRepositoryProtocol {
             throw InviteError.inviteExpired
         }
 
-        let userSnap = try await userRef.getDocument()
-        if let existingFamilyId = userSnap.data()?["family_id"],
+        if let existingFamilyId = user.data()?["family_id"],
            !(existingFamilyId is NSNull) {
             throw InviteError.alreadyInFamily
         }
@@ -170,16 +223,18 @@ final class FamilyRepository: FamilyRepositoryProtocol {
         let parentMemberRef = familyRef.collection("members").document()
         let batch = db.batch()
 
-        batch.updateData(
-            ["user_ids": FieldValue.arrayUnion([userId])],
-            forDocument: familyRef
-        )
+        batch.updateData([
+            "user_ids": FieldValue.arrayUnion([userId]),
+            "updated_at": FieldValue.serverTimestamp()
+        ], forDocument: familyRef)
         batch.setData([
             "name": "",
             "gender": "",
             "birth_date": NSNull(),
             "role": "parent",
-            "user_id": userId
+            "user_id": userId,
+            "created_at": FieldValue.serverTimestamp(),
+            "updated_at": FieldValue.serverTimestamp()
         ], forDocument: parentMemberRef)
 
         for child in children {
@@ -189,18 +244,22 @@ final class FamilyRepository: FamilyRepositoryProtocol {
                 "gender": child.gender,
                 "birth_date": Timestamp(date: child.birthDate),
                 "role": "child",
-                "user_id": NSNull()
+                "user_id": NSNull(),
+                "created_at": FieldValue.serverTimestamp(),
+                "updated_at": FieldValue.serverTimestamp()
             ], forDocument: childRef)
         }
 
         batch.updateData([
             "family_id": familyId,
-            "member_id": parentMemberRef.documentID
+            "member_id": parentMemberRef.documentID,
+            "updated_at": FieldValue.serverTimestamp()
         ], forDocument: userRef)
 
         batch.updateData([
             "used": true,
-            "used_by": userId
+            "used_by": userId,
+            "updated_at": FieldValue.serverTimestamp()
         ], forDocument: inviteRef)
 
         try await batch.commit()

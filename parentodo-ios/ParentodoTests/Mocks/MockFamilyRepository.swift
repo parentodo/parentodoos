@@ -21,16 +21,20 @@ final class MockFamilyRepository: FamilyRepositoryProtocol {
     // MARK: - Invite stubs
 
     var createInviteCalled = false
-    var stubbedInviteToken = "mock-invite-token"
+    var stubbedInviteResult = InviteResult(token: "mock-invite-token", shortCode: "123456")
     var joinFamilyCalled = false
     var stubbedInvite: Invite?
 
-    func createInvite(familyId: String, userId: String) async throws -> String {
+    func createInvite(familyId: String, userId: String) async throws -> InviteResult {
         createInviteCalled = true
-        return stubbedInviteToken
+        return stubbedInviteResult
     }
 
     func lookupInvite(token: String) async throws -> Invite? {
+        stubbedInvite
+    }
+
+    func lookupInviteByShortCode(_ code: String) async throws -> Invite? {
         stubbedInvite
     }
 
