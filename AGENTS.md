@@ -45,7 +45,7 @@ parentodoos/
 
 | 브랜치 | 트리거 | 배포 대상 |
 |--------|--------|-----------|
-| `dev/build` | launchd 데몬이 10분마다 자동 폴링 | TestFlight dev (`com.2pac.parentodo.dev`) |
+| `dev/build` | launchd 데몬이 1분마다 자동 폴링 | TestFlight dev (`com.2pac.parentodo.dev`) |
 | `prod/build` | `git pull origin prod/build` 수동 실행 | TestFlight prod (`com.2pac.parentodo.prod`) → App Store |
 
 **핵심 동작**: 폴링 데몬은 `parentodo-ios/` 디렉토리에 변경이 있을 때만 빌드를 트리거함. 커밋 해시(OLD vs NEW) 직접 비교 방식.
@@ -207,7 +207,7 @@ test(ios): add LoginViewModel unit tests
 | `docs/user-state-diagram.md` | 사용자 인증/네비게이션 상태 다이어그램 (Mermaid) |
 | `docs/service-overview.md` | Parentodo 서비스 개요 (Figma 디자인 기반 분석) |
 | `docs/ios-distribution-pipeline.md` | iOS 배포 파이프라인 전체 설명 (빌드→고객 설치) |
-| `scripts/poll-dev-build.sh` | dev/build 폴링 스크립트 (launchd가 10분마다 실행) |
+| `scripts/poll-dev-build.sh` | dev/build 폴링 스크립트 (launchd가 1분마다 실행) |
 | `scripts/watch-poller.sh` | 폴러 로그 실시간 모니터링 (`--errors`로 에러만) |
 | `scripts/com.parentodo.dev-build-poller.plist` | launchd 에이전트 템플릿 (`make setup`으로 설치) |
 | `.githooks/post-merge` | git pull 후 브랜치별 Fastlane 레인 자동 실행 |

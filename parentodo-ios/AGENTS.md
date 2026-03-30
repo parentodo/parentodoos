@@ -17,7 +17,7 @@
 
 | 브랜치 | 트리거 | 배포 |
 |--------|--------|------|
-| `dev/build` | launchd 10분 자동 폴링 → `parentodo-ios/` 변경 감지 시 | TestFlight dev (`com.2pac.parentodo.dev`) |
+| `dev/build` | launchd 1분 자동 폴링 → `parentodo-ios/` 변경 감지 시 | TestFlight dev (`com.2pac.parentodo.dev`) |
 | `prod/build` | `git pull origin prod/build` 수동 | TestFlight prod (`com.2pac.parentodo.prod`) → App Store |
 
 ```bash

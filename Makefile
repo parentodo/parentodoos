@@ -14,7 +14,7 @@ setup:
 	@echo "→ Making poll script executable"
 	chmod +x scripts/poll-dev-build.sh
 
-	@echo "→ Installing launchd poller (polls dev/build every 10 min)"
+	@echo "→ Installing launchd poller (polls dev/build every 1 min)"
 	sed -e "s|REPO_PATH|$(REPO_DIR)|g" \
 	    -e "s|HOME_PATH|$(HOME_DIR)|g" \
 	    scripts/com.parentodo.dev-build-poller.plist \
