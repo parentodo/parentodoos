@@ -56,9 +56,6 @@ struct RootView: View {
                     geoRepository: geoRepository
                 )
                 hasCheckedSession = true
-
-                // Re-check clipboard for invite URL after logout
-                Task { await checkClipboardForInvite() }
             }
         }
         .task {
@@ -112,11 +109,19 @@ struct RootView: View {
         }
     }
 
+    private static let clipboardCheckedKey = "hasCheckedClipboardInvite"
+
     private func checkClipboardForInvite() async {
-        guard resolvedInvite == nil,
+        guard !UserDefaults.standard.bool(forKey: Self.clipboardCheckedKey),
+              resolvedInvite == nil,
+              UIPasteboard.general.hasStrings,
               let clipboardString = UIPasteboard.general.string,
               let url = URL(string: clipboardString),
-              let token = ParentodoApp.extractInviteToken(from: url) else { return }
+              let token = ParentodoApp.extractInviteToken(from: url) else {
+            UserDefaults.standard.set(true, forKey: Self.clipboardCheckedKey)
+            return
+        }
+        UserDefaults.standard.set(true, forKey: Self.clipboardCheckedKey)
         CrashLogger.log("Invite: clipboard detected token=\(token)")
         await resolveInviteToken(token)
     }
