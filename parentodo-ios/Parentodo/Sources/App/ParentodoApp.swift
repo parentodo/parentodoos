@@ -59,10 +59,12 @@ struct ParentodoApp: App {
             fatalError("Startup NSException recorded to Crashlytics: \(name) — \(reason)")
         }
 
+        // swiftlint:disable force_unwrapping
         authRepository = auth!
         userRepository = user!
         familyRepository = family!
         geoRepository = geo!
+        // swiftlint:enable force_unwrapping
     }
 
     private static let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -93,9 +95,16 @@ struct ParentodoApp: App {
                     }
                 }
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
-                    guard let url = activity.webpageURL,
-                          let token = Self.extractInviteToken(from: url) else { return }
-                    appState.pendingInviteToken = token
+                    guard let url = activity.webpageURL else { return }
+                    // Priority 1: Magic link sign-in
+                    if authRepository.isSignInWithEmailLink(url.absoluteString) {
+                        appState.pendingMagicLinkURL = url
+                        return
+                    }
+                    // Priority 2: Invite deep link
+                    if let token = Self.extractInviteToken(from: url) {
+                        appState.pendingInviteToken = token
+                    }
                 }
             }
         }
@@ -110,11 +119,9 @@ struct ParentodoApp: App {
 
     static func extractInviteToken(from url: URL) -> String? {
         let path = url.path
-        for prefix in ["/dev/invite/", "/invite/"] {
-            if path.hasPrefix(prefix) {
-                let token = String(path.dropFirst(prefix.count))
-                return token.isEmpty ? nil : token
-            }
+        for prefix in ["/dev/invite/", "/invite/"] where path.hasPrefix(prefix) {
+            let token = String(path.dropFirst(prefix.count))
+            return token.isEmpty ? nil : token
         }
         return nil
     }
