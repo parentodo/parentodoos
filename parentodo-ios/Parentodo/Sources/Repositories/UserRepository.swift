@@ -17,8 +17,13 @@ protocol UserRepositoryProtocol: Sendable {
 @MainActor
 final class UserRepository: UserRepositoryProtocol {
 
+    /// Set to `true` before creating repositories to route all Firestore
+    /// traffic through the local emulator's default database.
+    static var useEmulators = false
+
     static var databaseName: String {
-        Bundle.main.bundleIdentifier == "com.2pac.parentodo.dev"
+        if useEmulators { return "(default)" }
+        return Bundle.main.bundleIdentifier == "com.2pac.parentodo.dev"
             ? "parentodo-dev" : "parentodo-prod"
     }
 

@@ -69,7 +69,7 @@ echo "$EMU_PID" > "$PID_FILE"
 # Wait for BOTH emulators to be ready (hub comes up before auth is registered)
 log "Waiting for emulators to be ready..."
 for i in $(seq 1 60); do
-  HUB=$(curl -s http://127.0.0.1:4400/emulators 2>/dev/null)
+  HUB=$(curl -s http://127.0.0.1:4400/emulators 2>/dev/null || true)
   if echo "$HUB" | grep -q '"auth"' 2>/dev/null && echo "$HUB" | grep -q '"firestore"' 2>/dev/null; then
     log "Emulators ready (auth + firestore)."
     break
@@ -110,7 +110,7 @@ if [ "$SKIP_BUILD" = false ]; then
     -sdk iphonesimulator \
     -destination "platform=iOS Simulator,name=iPhone 17 Pro" \
     -configuration Debug \
-    CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- \
+    CODE_SIGN_IDENTITY=- \
     -quiet \
     2>&1
 
@@ -119,8 +119,8 @@ if [ "$SKIP_BUILD" = false ]; then
 fi
 
 # ── Step 5: Install and launch with --useEmulators flag ──────────────────────
-APP_PATH=$(find ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator \
-  -name "Parentodo.app" -maxdepth 1 2>/dev/null | head -1)
+# Pick the most recently modified .app to avoid stale DerivedData copies
+APP_PATH=$(ls -td ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator/Parentodo.app 2>/dev/null | head -1)
 
 if [ -z "$APP_PATH" ]; then
   log "ERROR: Could not find Parentodo.app in DerivedData"

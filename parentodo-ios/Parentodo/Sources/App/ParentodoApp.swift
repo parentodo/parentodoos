@@ -30,14 +30,21 @@ struct ParentodoApp: App {
 
         #if DEBUG
         if CommandLine.arguments.contains("--useEmulators") {
+            // Emulator only supports the default database — switch before
+            // any repository creates its Firestore instance.
+            UserRepository.useEmulators = true
             let host = "127.0.0.1"
             Auth.auth().useEmulator(withHost: host, port: 9099)
-            let firestoreSettings = Firestore.firestore(database: UserRepository.databaseName).settings
-            firestoreSettings.host = "\(host):8080"
-            firestoreSettings.cacheSettings = MemoryCacheSettings()
-            firestoreSettings.isSSLEnabled = false
-            Firestore.firestore(database: UserRepository.databaseName).settings = firestoreSettings
-            CrashLogger.debugLog("Connected to Firebase Emulators (Auth:\(host):9099, Firestore:\(host):8080)")
+            // Configure BOTH Firestore singleton paths — .firestore() and
+            // .firestore(database: "(default)") may be distinct instances.
+            for db in [Firestore.firestore(), Firestore.firestore(database: "(default)")] {
+                let settings = db.settings
+                settings.host = "\(host):8080"
+                settings.cacheSettings = MemoryCacheSettings()
+                settings.isSSLEnabled = false
+                db.settings = settings
+            }
+            CrashLogger.debugLog("Connected to Firebase Emulators (Auth:\(host):9099, Firestore:\(host):8080, DB:default)")
         }
         #endif
 
