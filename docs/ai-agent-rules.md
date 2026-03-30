@@ -58,9 +58,9 @@ docs: update service overview with new onboarding flow
 
 ```bash
 # 세션별 worktree 생성
-git worktree add ../parentodoos-<feature> feature/<feature-name>
+git worktree add ./claude/worktrees/<feature-name> feature/<feature-name>
 # 작업 완료 후 정리
-git worktree remove ../parentodoos-<feature>
+git worktree remove ./claude/worktrees/<feature-name>
 ```
 
 **규칙:**
