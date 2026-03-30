@@ -57,53 +57,48 @@
       width: 100%;
       box-sizing: border-box;
     }
-    .btn-secondary {
-      display: inline-block;
-      background: #E8E8E8;
-      color: #333;
-      text-decoration: none;
-      padding: 12px 24px;
+    .steps {
+      text-align: left;
+      background: white;
       border-radius: 12px;
-      font-size: 14px;
-      font-weight: 500;
-      border: none;
-      cursor: pointer;
-    }
-    .copied-toast {
-      display: none;
-      background: #34C759;
-      color: white;
-      padding: 8px 16px;
-      border-radius: 8px;
-      font-size: 14px;
-      margin-bottom: 16px;
-    }
-    .divider {
-      color: #999;
-      font-size: 14px;
+      padding: 20px 24px;
       margin: 24px 0;
     }
-    .code-label {
+    .steps h2 {
       font-size: 14px;
-      color: #666;
-      margin: 0 0 8px;
-    }
-    .code {
-      font-size: 32px;
-      font-weight: 700;
-      letter-spacing: 6px;
-      color: #333;
-      background: #E8E8E8;
-      padding: 12px 24px;
-      border-radius: 12px;
-      display: inline-block;
-      margin: 0 0 8px;
-    }
-    .code-hint {
-      font-size: 12px;
+      font-weight: 600;
       color: #999;
-      margin: 0;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin: 0 0 16px;
     }
+    .step {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .step:last-child { margin-bottom: 0; }
+    .step-num {
+      background: #007AFF;
+      color: white;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .step-text {
+      font-size: 15px;
+      line-height: 1.4;
+      color: #333;
+      padding-top: 2px;
+    }
+    .step-text strong { font-weight: 600; }
   </style>
 </head>
 <body>
@@ -112,43 +107,31 @@
     <div class="env-badge">DEV</div>
     <p class="subtitle">You've been invited to join a family!</p>
 
-    <div class="copied-toast" id="toast">Link copied to clipboard!</div>
+    <a class="btn-primary" href="itms-beta://">
+      Open TestFlight
+    </a>
 
-    <button class="btn-primary" id="copy-install-btn" onclick="copyAndInstall()">
-      Copy Link &amp; Open TestFlight
-    </button>
-
-    <div class="divider">— or —</div>
-
-    <p class="code-label">Invite code (fallback):</p>
-    <div class="code" id="invite-code">------</div>
-    <p class="code-hint">The app will read the copied link automatically on launch.</p>
+    <div class="steps">
+      <h2>How to join</h2>
+      <div class="step">
+        <div class="step-num">1</div>
+        <div class="step-text">
+          Tap <strong>Open TestFlight</strong> above to install the app
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">2</div>
+        <div class="step-text">
+          Come back to your email and <strong>tap the invite link again</strong>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">3</div>
+        <div class="step-text">
+          The app will open and you'll join the family automatically
+        </div>
+      </div>
+    </div>
   </div>
-
-  <script>
-    (function() {
-      var path = window.location.pathname;
-      var match = path.match(/^\/dev\/invite\/([A-Za-z0-9]+)/);
-      if (match && match[1]) {
-        var shortCode = match[1].slice(-6);
-        document.getElementById('invite-code').textContent = shortCode;
-      }
-    })();
-
-    function copyAndInstall() {
-      var url = window.location.href;
-      navigator.clipboard.writeText(url).then(function() {
-        var toast = document.getElementById('toast');
-        toast.style.display = 'block';
-        setTimeout(function() {
-          // Open TestFlight app
-          window.location.href = 'itms-beta://';
-        }, 600);
-      }).catch(function() {
-        // Clipboard API failed — still redirect
-        window.location.href = 'itms-beta://';
-      });
-    }
-  </script>
 </body>
 </html>

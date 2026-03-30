@@ -39,7 +39,23 @@ struct LoginView: View {
                 // Google Sign-In (custom, matching Apple button style)
                 Button {
                     if let vc = rootViewController {
-                        Task { await viewModel.signInWithGoogle(presenting: vc) }
+                        Task {
+                            CrashLogger.debugLog("[Auth] Google sign-in starting")
+                            await viewModel.signInWithGoogle(presenting: vc)
+                            let uid = viewModel.authResult?.uid ?? "nil"
+                            let err = viewModel.errorMessage ?? "none"
+                            CrashLogger.debugLog(
+                                "[Auth] Google done — auth=\(viewModel.isAuthenticated) uid=\(uid) err=\(err)"
+                            )
+                            // Navigate directly — onChange(of: isAuthenticated) may not fire
+                            // reliably for auth flows initiated outside SwiftUI lifecycle (#45).
+                            if viewModel.isAuthenticated {
+                                CrashLogger.debugLog("[Auth] Google direct navigation → onLogin")
+                                appState.currentUserUID = viewModel.authResult?.uid
+                                await viewModel.onLogin(appState: appState)
+                                CrashLogger.debugLog("[Auth] Google onLogin done — flow=\(appState.currentFlow)")
+                            }
+                        }
                     }
                 } label: {
                     HStack(spacing: 8) {
@@ -220,6 +236,9 @@ struct LoginView: View {
         }
         .onChange(of: viewModel.isAuthenticated) { _, isAuth in
             if isAuth {
+                CrashLogger.debugLog(
+                    "[Auth] onChange fired — auth=true uid=\(viewModel.authResult?.uid ?? "nil")"
+                )
                 appState.currentUserUID = viewModel.authResult?.uid
                 Task { await viewModel.onLogin(appState: appState) }
             }

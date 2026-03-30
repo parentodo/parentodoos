@@ -57,6 +57,11 @@ struct RootView: View {
                 )
                 hasCheckedSession = true
             }
+            // Retry invite resolution after login — the token may have been
+            // received before authentication, so Firestore lookup failed.
+            if new == .onboarding {
+                Task { await resolveInviteIfNeeded() }
+            }
         }
         .task {
             guard !hasCheckedSession else { return }
@@ -128,22 +133,24 @@ struct RootView: View {
 
     private func resolveInviteIfNeeded() async {
         guard let token = appState.pendingInviteToken else { return }
-        appState.pendingInviteToken = nil
         await resolveInviteToken(token)
     }
 
     private func resolveInviteToken(_ token: String) async {
         guard resolvedInvite == nil else { return }
-        CrashLogger.log("Invite: resolving token=\(token)")
+        CrashLogger.debugLog("[Invite] resolving token=\(token)")
         do {
             if let invite = try await familyRepository.lookupInvite(token: token) {
-                CrashLogger.log("Invite: resolved familyId=\(invite.familyId)")
+                CrashLogger.debugLog("[Invite] resolved familyId=\(invite.familyId)")
                 resolvedInvite = invite
+                appState.pendingInviteToken = nil
             } else {
-                CrashLogger.log("Invite: not found for token=\(token)")
+                CrashLogger.debugLog("[Invite] not found for token=\(token)")
+                appState.pendingInviteToken = nil
             }
         } catch {
-            CrashLogger.log("Invite: lookup error: \(error.localizedDescription)")
+            // Keep pendingInviteToken so it can be retried after authentication
+            CrashLogger.debugLog("[Invite] lookup failed (will retry): \(error.localizedDescription)")
             CrashLogger.recordError(error, context: ["action": "resolveInvite"])
         }
     }

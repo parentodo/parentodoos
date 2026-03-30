@@ -64,10 +64,19 @@ enum CrashLogger {
 
     // MARK: - Debug Utilities
 
+    /// Debug-only console log. Stripped entirely from release builds.
+    /// Use for transient diagnostics — does NOT write to Crashlytics.
+    static func debugLog(_ message: String) {
+        #if DEBUG
+        logger.debug("\(message)")
+        #endif
+    }
+
     /// Force a test crash. Only available in DEBUG builds.
     static func triggerTestCrash() {
         #if DEBUG
-        fatalError("CrashLogger: Test crash triggered for Crashlytics verification")
+        // swiftlint:disable:next no_fatal_error
+        fatalError("CrashLogger: test crash for Crashlytics")
         #endif
     }
 }
