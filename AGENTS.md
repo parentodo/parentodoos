@@ -207,6 +207,7 @@ test(ios): add LoginViewModel unit tests
 | `docs/user-state-diagram.md` | 사용자 인증/네비게이션 상태 다이어그램 (Mermaid) |
 | `docs/service-overview.md` | Parentodo 서비스 개요 (Figma 디자인 기반 분석) |
 | `docs/ios-distribution-pipeline.md` | iOS 배포 파이프라인 전체 설명 (빌드→고객 설치) |
+| `docs/simulator-debugging.md` | 시뮬레이터 디버깅 테크닉 (xclog, CrashLogger.debugLog, 딥링크 테스트) |
 | `scripts/poll-dev-build.sh` | dev/build 폴링 스크립트 (launchd가 1분마다 실행) |
 | `scripts/watch-poller.sh` | 폴러 로그 실시간 모니터링 (`--errors`로 에러만) |
 | `scripts/com.parentodo.dev-build-poller.plist` | launchd 에이전트 템플릿 (`make setup`으로 설치) |
