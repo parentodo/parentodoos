@@ -5,10 +5,23 @@ struct InviteCodeEntryView: View {
     var onResolved: (Invite) -> Void
     var onBack: () -> Void
 
-    @State private var code = ""
-    @State private var isLoading = false
-    @State private var errorMessage: String?
+    @State private var viewModel: InviteCodeEntryViewModel
     @FocusState private var isFieldFocused: Bool
+
+    init(
+        familyRepository: FamilyRepositoryProtocol,
+        onResolved: @escaping (Invite) -> Void,
+        onBack: @escaping () -> Void
+    ) {
+        self.familyRepository = familyRepository
+        self.onResolved = onResolved
+        self.onBack = onBack
+        _viewModel = State(
+            initialValue: InviteCodeEntryViewModel(
+                familyRepository: familyRepository
+            )
+        )
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -28,14 +41,14 @@ struct InviteCodeEntryView: View {
                     // Code input with visual slots
                     codeInputArea
 
-                    if let errorMessage {
+                    if let errorMessage = viewModel.errorMessage {
                         Text(errorMessage)
                             .font(.zenMaru(14))
                             .foregroundColor(.red)
                             .transition(.opacity)
                     }
 
-                    if isLoading {
+                    if viewModel.isLoading {
                         ProgressView()
                     }
                 }
@@ -45,10 +58,10 @@ struct InviteCodeEntryView: View {
                 backTitle: "Back",
                 nextTitle: "Join Family",
                 onBack: onBack,
-                onNext: { submitCode() }
+                onNext: { viewModel.submitCode(onResolved: onResolved) }
             )
-            .opacity(code.count == 6 && !isLoading ? 1 : 0.5)
-            .allowsHitTesting(code.count == 6 && !isLoading)
+            .opacity(viewModel.isReadyToSubmit ? 1 : 0.5)
+            .allowsHitTesting(viewModel.isReadyToSubmit)
         }
         .navigationBarBackButtonHidden()
         .onAppear { isFieldFocused = true }
@@ -59,20 +72,18 @@ struct InviteCodeEntryView: View {
     private var codeInputArea: some View {
         ZStack {
             // Hidden text field that captures keyboard input
-            TextField("", text: $code)
+            TextField("", text: Binding(
+                get: { viewModel.code },
+                set: { viewModel.code = $0 }
+            ))
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
                 .focused($isFieldFocused)
-                .onChange(of: code) { _, newValue in
-                    // Limit to 6 numeric digits
-                    let filtered = String(newValue.prefix(6).filter(\.isNumber))
-                    if filtered != newValue {
-                        code = filtered
-                    }
-                    errorMessage = nil
-                    // Auto-submit on 6th digit
-                    if filtered.count == 6 {
-                        submitCode()
+                .onChange(of: viewModel.code) { _, newValue in
+                    let shouldSubmit = viewModel.filterInput(newValue)
+                    if shouldSubmit {
+                        isFieldFocused = false
+                        viewModel.submitCode(onResolved: onResolved)
                     }
                 }
                 .frame(width: 1, height: 1)
@@ -103,7 +114,7 @@ struct InviteCodeEntryView: View {
     }
 
     private func digitSlot(at index: Int) -> some View {
-        let chars = Array(code)
+        let chars = Array(viewModel.code)
         let hasDigit = index < chars.count
         let isCursor = index == chars.count
 
@@ -122,30 +133,5 @@ struct InviteCodeEntryView: View {
                         lineWidth: 2
                     )
             )
-    }
-
-    // MARK: - Submit
-
-    private func submitCode() {
-        guard code.count == 6, !isLoading else { return }
-        isLoading = true
-        errorMessage = nil
-        isFieldFocused = false
-
-        Task {
-            do {
-                if let invite = try await familyRepository.lookupInviteByShortCode(code) {
-                    isLoading = false
-                    onResolved(invite)
-                } else {
-                    errorMessage = "Invalid or expired code"
-                    isLoading = false
-                }
-            } catch {
-                errorMessage = "Invalid or expired code"
-                isLoading = false
-                CrashLogger.recordError(error, context: ["action": "lookupInviteByShortCode"])
-            }
-        }
     }
 }

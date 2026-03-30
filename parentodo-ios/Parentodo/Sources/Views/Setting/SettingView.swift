@@ -8,9 +8,6 @@ struct SettingView: View {
 
     @State private var viewModel: SettingViewModel?
     @State private var showAddMember = false
-    @State private var isCreatingInvite = false
-    @State private var inviteURL: String?
-    @State private var inviteError: String?
     @State private var enabledCategories: Set<TimeCategory> = Set(TimeCategory.allCases)
     @State private var showBackupAlert = false
 
@@ -52,13 +49,13 @@ struct SettingView: View {
                         Text("Family")
                         Spacer()
                         Button {
-                            createAndShareInvite()
+                            viewModel?.createAndShareInvite()
                         } label: {
                             Image(systemName: "plus.circle.fill")
                                 .font(.system(size: 22))
                                 .foregroundColor(.parentodoPinkDark)
                         }
-                        .disabled(isCreatingInvite)
+                        .disabled(viewModel?.isCreatingInvite ?? true)
                     }
                 }
 
@@ -146,27 +143,32 @@ struct SettingView: View {
             .navigationBarTitleDisplayMode(.inline)
             .task {
                 if viewModel == nil {
-                    viewModel = SettingViewModel(
+                    let vm = SettingViewModel(
                         authRepository: authRepository,
                         appState: appState
                     )
+                    vm.configureInvite(
+                        userRepository: userRepository,
+                        familyRepository: familyRepository
+                    )
+                    viewModel = vm
                 }
             }
             .sheet(isPresented: Binding(
-                get: { inviteURL != nil },
-                set: { if !$0 { inviteURL = nil } }
+                get: { viewModel?.inviteURL != nil },
+                set: { if !$0 { viewModel?.inviteURL = nil } }
             )) {
-                if let url = inviteURL {
+                if let url = viewModel?.inviteURL {
                     ShareSheet(items: ["Join my family on Parentodo! \(url)"])
                 }
             }
             .alert("Error", isPresented: Binding(
-                get: { inviteError != nil },
-                set: { if !$0 { inviteError = nil } }
+                get: { viewModel?.inviteError != nil },
+                set: { if !$0 { viewModel?.inviteError = nil } }
             )) {
-                Button("OK") { inviteError = nil }
+                Button("OK") { viewModel?.inviteError = nil }
             } message: {
-                Text(inviteError ?? "")
+                Text(viewModel?.inviteError ?? "")
             }
             .alert("Backup", isPresented: $showBackupAlert) {
                 Button("OK") {}
@@ -198,30 +200,6 @@ struct SettingView: View {
             } message: {
                 Text(viewModel?.logoutError ?? "")
             }
-        }
-    }
-
-    private func createAndShareInvite() {
-        guard !isCreatingInvite, let uid = appState.currentUserUID else { return }
-        isCreatingInvite = true
-        Task {
-            do {
-                guard let familyId = try await userRepository.fetchFamilyId(uid: uid) else {
-                    inviteError = "No family found. Complete onboarding first."
-                    isCreatingInvite = false
-                    return
-                }
-                let result = try await familyRepository.createInvite(
-                    familyId: familyId,
-                    userId: uid
-                )
-                let base = ParentodoApp.inviteBaseURL + ParentodoApp.invitePath
-                inviteURL = "\(base)\(result.token)?c=\(result.shortCode)"
-            } catch {
-                inviteError = "Failed to create invite. Please try again."
-                CrashLogger.recordError(error, context: ["action": "createInvite"])
-            }
-            isCreatingInvite = false
         }
     }
 }

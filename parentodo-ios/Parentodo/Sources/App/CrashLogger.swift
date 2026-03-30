@@ -75,8 +75,12 @@ enum CrashLogger {
     /// Force a test crash. Only available in DEBUG builds.
     static func triggerTestCrash() {
         #if DEBUG
-        // swiftlint:disable:next no_fatal_error
-        fatalError("CrashLogger: test crash for Crashlytics")
+        let exception = NSException(
+            name: .internalInconsistencyException,
+            reason: "CrashLogger: test crash for Crashlytics",
+            userInfo: nil
+        )
+        exception.raise()
         #endif
     }
 }

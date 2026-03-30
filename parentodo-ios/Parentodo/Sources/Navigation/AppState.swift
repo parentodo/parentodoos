@@ -57,6 +57,14 @@ final class OnboardingState {
         }
     }
 
+    var selectedCountLabel: String {
+        let count = selectedTodoSets.count
+        if count > 0 {
+            return "Next (\(count))"
+        }
+        return "Next"
+    }
+
     func reset() {
         step = .invitePrompt
         selectedChildCount = 1

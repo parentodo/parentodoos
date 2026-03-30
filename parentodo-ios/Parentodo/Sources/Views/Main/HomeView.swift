@@ -3,20 +3,8 @@ import SwiftUI
 struct HomeView: View {
     @Binding var showNewTodo: Bool
     @Binding var showFilter: Bool
-    @State private var todos = HardcodedData.sampleTodos
+    @State private var viewModel = HomeViewModel()
     @State private var isRescheduleExpanded = false
-
-    private static let nonRescheduleCategories = TimeCategory.allCases.filter {
-        $0 != .reschedule
-    }
-
-    private var rescheduleItems: [TodoItem] {
-        todos.filter { $0.timeCategory == .reschedule }
-    }
-
-    private func todosFor(_ category: TimeCategory) -> [TodoItem] {
-        todos.filter { $0.timeCategory == category }
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -51,23 +39,23 @@ struct HomeView: View {
                         .padding(.horizontal, 16)
                         .padding(.bottom, 12)
 
-                    if !rescheduleItems.isEmpty {
+                    if !viewModel.rescheduleItems.isEmpty {
                         RescheduleHeaderView(
-                            count: rescheduleItems.count,
+                            count: viewModel.rescheduleItems.count,
                             isExpanded: $isRescheduleExpanded
                         )
 
                         if isRescheduleExpanded {
-                            ForEach(rescheduleItems) { todo in
+                            ForEach(viewModel.rescheduleItems) { todo in
                                 TodoItemRowFigma(todo: todo) {
-                                    toggleTodo(todo.id)
+                                    viewModel.toggleTodo(todo.id)
                                 }
                             }
                         }
                     }
 
-                    ForEach(Self.nonRescheduleCategories) { category in
-                        let items = todosFor(category)
+                    ForEach(HomeViewModel.nonRescheduleCategories) { category in
+                        let items = viewModel.todosFor(category)
                         if !items.isEmpty {
                             TimeSectionHeader(
                                 category: category,
@@ -76,7 +64,7 @@ struct HomeView: View {
 
                             ForEach(items) { todo in
                                 TodoItemRowFigma(todo: todo) {
-                                    toggleTodo(todo.id)
+                                    viewModel.toggleTodo(todo.id)
                                 }
                             }
                         }
@@ -85,12 +73,6 @@ struct HomeView: View {
                 .padding(.bottom, 80)
             }
             .background(Color.parentodoBg)
-        }
-    }
-
-    private func toggleTodo(_ id: UUID) {
-        if let index = todos.firstIndex(where: { $0.id == id }) {
-            todos[index].isCompleted.toggle()
         }
     }
 }
@@ -262,7 +244,11 @@ struct TodoItemRowFigma: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(todo.title)
-            .accessibilityHint(todo.isCompleted ? "Completed. Double tap to mark incomplete." : "Double tap to mark complete.")
+            .accessibilityHint(
+                todo.isCompleted
+                    ? "Completed. Double tap to mark incomplete."
+                    : "Double tap to mark complete."
+            )
 
             Divider().padding(.leading, 64)
         }

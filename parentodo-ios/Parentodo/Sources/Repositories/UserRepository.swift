@@ -30,48 +30,62 @@ final class UserRepository: UserRepositoryProtocol {
     private lazy var db = Firestore.firestore(database: Self.databaseName)
     private let collectionName = "users"
 
-    // swiftlint:disable:next cyclomatic_complexity
     func createOrUpdateUser(from authResult: AuthResult, loginCity: String?, loginCountry: String?) async throws {
         let uid = authResult.uid
         let docRef = db.collection(collectionName).document(uid)
         do {
             let snapshot = try await docRef.getDocument()
-
             if snapshot.exists {
-                // UPDATE: only mutable fields — preserve signUpDate (AC5)
-                // NOTE: attConsentStatus intentionally excluded — dedicated writer only (updateATTStatus)
-                var updates: [String: Any] = [
-                    "lastLoginDate": FieldValue.serverTimestamp(),
-                    "locale": Locale.current.identifier
-                ]
-                if let city = loginCity { updates["lastLoginCity"] = city }
-                if let country = loginCountry { updates["lastLoginCountry"] = country }
-                updates["updated_at"] = FieldValue.serverTimestamp()
-                try await docRef.updateData(updates)
+                try await updateExistingUser(docRef: docRef, loginCity: loginCity, loginCountry: loginCountry)
             } else {
-                // CREATE: core fields + family/member placeholders
-                // attConsentStatus intentionally excluded — sole writer is updateATTStatus()
-                var fields: [String: Any] = [
-                    "uid": uid,
-                    "email": authResult.email ?? "",
-                    "signUpDate": FieldValue.serverTimestamp(),
-                    "lastLoginDate": FieldValue.serverTimestamp(),
-                    "locale": Locale.current.identifier,
-                    "onboarded": false,
-                    "family_id": NSNull(),
-                    "member_id": NSNull(),
-                    "created_at": FieldValue.serverTimestamp(),
-                    "updated_at": FieldValue.serverTimestamp()
-                ]
-                if let city = loginCity { fields["lastLoginCity"] = city }
-                if let country = loginCountry { fields["lastLoginCountry"] = country }
-                try await docRef.setData(fields)
+                try await createNewUser(
+                    docRef: docRef, authResult: authResult,
+                    loginCity: loginCity, loginCountry: loginCountry
+                )
             }
             CrashLogger.log("User: createOrUpdateUser succeeded for \(uid.prefix(8))...")
         } catch {
             CrashLogger.recordError(error, context: ["action": "createOrUpdateUser", "uid": String(uid.prefix(8))])
             throw error
         }
+    }
+
+    /// UPDATE: only mutable fields — preserve signUpDate (AC5)
+    /// NOTE: attConsentStatus intentionally excluded — dedicated writer only (updateATTStatus)
+    private func updateExistingUser(
+        docRef: DocumentReference, loginCity: String?, loginCountry: String?
+    ) async throws {
+        var updates: [String: Any] = [
+            "lastLoginDate": FieldValue.serverTimestamp(),
+            "locale": Locale.current.identifier,
+            "updated_at": FieldValue.serverTimestamp()
+        ]
+        if let city = loginCity { updates["lastLoginCity"] = city }
+        if let country = loginCountry { updates["lastLoginCountry"] = country }
+        try await docRef.updateData(updates)
+    }
+
+    /// CREATE: core fields + family/member placeholders
+    /// attConsentStatus intentionally excluded — sole writer is updateATTStatus()
+    private func createNewUser(
+        docRef: DocumentReference, authResult: AuthResult,
+        loginCity: String?, loginCountry: String?
+    ) async throws {
+        var fields: [String: Any] = [
+            "uid": authResult.uid,
+            "email": authResult.email ?? "",
+            "signUpDate": FieldValue.serverTimestamp(),
+            "lastLoginDate": FieldValue.serverTimestamp(),
+            "locale": Locale.current.identifier,
+            "onboarded": false,
+            "family_id": NSNull(),
+            "member_id": NSNull(),
+            "created_at": FieldValue.serverTimestamp(),
+            "updated_at": FieldValue.serverTimestamp()
+        ]
+        if let city = loginCity { fields["lastLoginCity"] = city }
+        if let country = loginCountry { fields["lastLoginCountry"] = country }
+        try await docRef.setData(fields)
     }
 
     func updateATTStatus(uid: String, status: String) async throws {

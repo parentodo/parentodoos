@@ -4,8 +4,8 @@ import AppTrackingTransparency
 struct RootView: View {
     @Environment(AppState.self) private var appState
 
-    let authRepository: AuthRepository
-    let userRepository: UserRepository
+    let authRepository: AuthRepositoryProtocol
+    let userRepository: UserRepositoryProtocol
     let familyRepository: FamilyRepositoryProtocol
     let geoRepository: GeoRepositoryProtocol
     @State private var loginViewModel: LoginViewModel?

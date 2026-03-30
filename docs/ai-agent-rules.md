@@ -16,6 +16,11 @@ chore(scripts): update poller log rotation
 docs: update service overview with new onboarding flow
 ```
 
+## 브랜치 규칙
+
+- `main`에서 피처 브랜치를 따는 것 **금지** — 반드시 `dev/build`에서 따야 함
+- worktree 생성 시에도 `dev/build` 기준으로 생성할 것
+
 ## 멀티 에이전트 안전 규칙
 
 - `git stash` 생성/적용/삭제 **금지**

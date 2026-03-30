@@ -31,7 +31,11 @@ struct MainTabView: View {
                 }
                 .tag(MainTab.status)
 
-            SettingView(authRepository: authRepository, familyRepository: familyRepository, userRepository: userRepository)
+            SettingView(
+                authRepository: authRepository,
+                familyRepository: familyRepository,
+                userRepository: userRepository
+            )
                 .tabItem {
                     Image(systemName: "slider.horizontal.3")
                     Text("Settings")

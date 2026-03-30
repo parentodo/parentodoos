@@ -24,7 +24,7 @@ struct ChildProfileView: View {
                             .fill(Color.parentodoLighterGrey)
                             .frame(width: 200, height: 200)
 
-                        AvatarImageView(style: avatarStyleForGender, size: 160)
+                        AvatarImageView(style: selectedGender.familyAvatarStyle, size: 160)
                     }
 
                     // Form fields — Figma: h=52 each, rounded=20, border=#F7F7F7, gap=12
@@ -87,7 +87,7 @@ struct ChildProfileView: View {
                         name: name.isEmpty ? "Child \(state.currentChildIndex + 1)" : name,
                         birthday: birthday.isEmpty ? "2024/01/01" : birthday,
                         gender: selectedGender,
-                        avatarStyle: avatarStyleFromGender(selectedGender)
+                        avatarStyle: selectedGender.childAvatarStyle
                     )
                     state.children.append(child)
                     state.currentChildIndex += 1
@@ -103,22 +103,6 @@ struct ChildProfileView: View {
             )
         }
         .navigationBarBackButtonHidden()
-    }
-
-    private var avatarStyleForGender: FamilyMember.FamilyAvatarStyle {
-        switch selectedGender {
-        case .male: return .toddlerBoy
-        case .female: return .toddlerGirl
-        case .unknown: return .baby
-        }
-    }
-
-    private func avatarStyleFromGender(_ gender: Child.Gender) -> Child.AvatarStyle {
-        switch gender {
-        case .male: return .toddlerBoy
-        case .female: return .toddlerGirl
-        case .unknown: return .baby
-        }
     }
 }
 

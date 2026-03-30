@@ -2,6 +2,7 @@ import SwiftUI
 
 struct StatusView: View {
     @State private var selectedPeriod: StatusPeriod = .thisMonth
+    @State private var viewModel = StatusViewModel()
 
     var body: some View {
         ScrollView {
@@ -41,18 +42,18 @@ struct StatusView: View {
                             .frame(width: 140, height: 140)
 
                         Circle()
-                            .trim(from: 0, to: Double(HardcodedData.completionPercentage) / 100.0)
+                            .trim(from: 0, to: viewModel.completionRatio)
                             .stroke(Color.parentodoPinkDark, style: StrokeStyle(lineWidth: 12, lineCap: .round))
                             .frame(width: 140, height: 140)
                             .rotationEffect(.degrees(-90))
 
-                        Text("\(HardcodedData.completionPercentage)%")
+                        Text("\(viewModel.completionPercentage)%")
                             .font(.system(size: 32, weight: .bold))
                             .foregroundColor(.parentodoText)
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Completion progress")
-                    .accessibilityValue("\(HardcodedData.completionPercentage) percent")
+                    .accessibilityValue("\(viewModel.completionPercentage) percent")
 
                     Text("You're doing great!")
                         .font(.system(size: 14, weight: .medium))

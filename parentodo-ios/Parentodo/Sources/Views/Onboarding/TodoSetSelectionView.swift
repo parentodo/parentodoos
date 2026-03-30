@@ -45,20 +45,12 @@ struct TodoSetSelectionView: View {
             // Dual buttons - "Next" with selected count badge
             DualBottomButtons(
                 backTitle: "Back",
-                nextTitle: selectedCountLabel,
+                nextTitle: state.selectedCountLabel,
                 onBack: onBack,
                 onNext: onComplete
             )
         }
         .navigationBarBackButtonHidden()
-    }
-
-    private var selectedCountLabel: String {
-        let count = state.selectedTodoSets.count
-        if count > 0 {
-            return "Next (\(count))"
-        }
-        return "Next"
     }
 }
 
