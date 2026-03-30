@@ -1,0 +1,71 @@
+# AI 에이전트 규칙
+
+## Git 규약 (Conventional Commits)
+
+모든 커밋 메시지는 아래 형식을 따른다. `.githooks/commit-msg` hook이 자동 검증.
+
+- **형식**: `type(scope): description`
+- **type** (필수): `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `style`, `perf`, `ci`
+- **scope** (선택): `ios`, `android`, `firebase`, `docs`, `scripts`, `ci`
+- **description** (필수): 소문자 시작, 마침표 없음
+
+```text
+feat(ios): add family invite deep link handling
+fix(firebase): resolve named database deploy to parentodo-dev
+chore(scripts): update poller log rotation
+docs: update service overview with new onboarding flow
+```
+
+## 멀티 에이전트 안전 규칙
+
+- `git stash` 생성/적용/삭제 **금지**
+- 요청받지 않으면 브랜치 변경 **금지**
+- 수정 전 반드시 `git status`, `git diff` 확인
+- 인식하지 못한 변경(다른 에이전트의 작업)을 발견하면 되돌리지 말고 계속 진행
+- 원자적(atomic) 커밋 생성 — 하나의 커밋에 하나의 논리적 변경만
+
+## AI 위임 경계
+
+**AI에 맡겨도 되는 것:**
+- UI 컴포넌트, 보일러플레이트, 리팩터링
+- 문서 업데이트, 탐색 작업
+- 테스트 작성, 린트 수정
+
+**반드시 수동 확인이 필요한 것:**
+- Firebase Security Rules 변경
+- 인증 플로우 (AuthManager, LoginViewModel)
+- 데이터 마이그레이션 / Firestore 스키마 변경
+- Fastlane 배포 설정 변경
+- `.env` / 시크릿 / 인증서 관련
+- `prod/build` 브랜치 직접 조작
+
+## 보안 경계
+
+- `.env`, 인증서, API 키 **절대 커밋 금지**
+- prod 환경 직접 접근 금지 — 반드시 dev에서 먼저 검증
+- Firebase Rules 변경 시 반드시 수동 리뷰
+- 실제 사용자 데이터(전화번호, 이메일 등) 커밋 금지
+
+## 파일 크기 제한
+
+- Swift 파일: **300줄 이하** 권장, 500줄 초과 시 분리 검토
+- 하나의 PR은 **하나의 이슈/주제**만 다룰 것
+- 관련 없는 수정을 하나의 PR에 묶지 말 것
+
+## 병렬 개발 (Git Worktree 필수)
+
+여러 Claude Code 세션을 동시에 실행할 때, **반드시 git worktree로 세션을 분리**할 것.
+
+```bash
+# 세션별 worktree 생성
+git worktree add ../parentodoos-<feature> feature/<feature-name>
+# 작업 완료 후 정리
+git worktree remove ../parentodoos-<feature>
+```
+
+**규칙:**
+- 코드를 수정하는 세션은 반드시 별도 worktree에서 실행
+- 메인 디렉토리는 문서 작업이나 빌드 전용으로만 사용
+- worktree 간 DerivedData 충돌 방지: 각 worktree에서 별도 빌드 캐시 사용됨
+- 작업 완료 후 feature 브랜치를 `dev/build`로 머지
+- ⚠️ Worktree iOS 빌드 전 Firebase plist 복사 필수 → [`docs/known-traps.md`](known-traps.md) 참조
