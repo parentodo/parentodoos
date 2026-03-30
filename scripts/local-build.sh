@@ -8,6 +8,8 @@
 #   ./scripts/local-build.sh --deploy prod # test + coverage check + build + TestFlight (prod)
 #   ./scripts/local-build.sh --skip-tests  # build without tests/coverage
 #   ./scripts/local-build.sh --min-coverage 50  # override minimum coverage (default: 80)
+#   ./scripts/local-build.sh --clean        # clean stale DerivedData before building
+#   ./scripts/local-build.sh --clean-only   # just clean stale data, no build
 
 set -euo pipefail
 
@@ -21,6 +23,8 @@ DEPLOY=""
 DEVICE=false
 SKIP_TESTS=false
 MIN_COVERAGE=80
+CLEAN=false
+CLEAN_ONLY=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -44,6 +48,14 @@ while [[ $# -gt 0 ]]; do
       SKIP_TESTS=true
       shift
       ;;
+    --clean)
+      CLEAN=true
+      shift
+      ;;
+    --clean-only)
+      CLEAN_ONLY=true
+      shift
+      ;;
     --min-coverage)
       if [[ -z "${2:-}" ]]; then
         echo "$LOG_PREFIX ERROR: --min-coverage requires a number (e.g. 80)" >&2
@@ -53,7 +65,7 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     -h|--help)
-      echo "Usage: $0 [--skip-tests] [--device] [--deploy dev|prod] [--min-coverage N]"
+      echo "Usage: $0 [--skip-tests] [--device] [--deploy dev|prod] [--min-coverage N] [--clean] [--clean-only]"
       echo ""
       echo "Options:"
       echo "  --skip-tests       Skip running tests and coverage check"
@@ -61,6 +73,8 @@ while [[ $# -gt 0 ]]; do
       echo "  --deploy dev       Build and upload to TestFlight (dev)"
       echo "  --deploy prod      Build and upload to TestFlight (prod)"
       echo "  --min-coverage N   Minimum coverage percentage (default: 80)"
+      echo "  --clean            Clean stale DerivedData before building"
+      echo "  --clean-only       Just clean stale data, no build"
       echo "  -h, --help         Show this help"
       exit 0
       ;;
@@ -74,6 +88,19 @@ done
 log() { echo "$LOG_PREFIX $(date '+%H:%M:%S') $1"; }
 
 cd "$IOS_DIR" || { echo "$LOG_PREFIX ERROR: parentodo-ios/ not found" >&2; exit 1; }
+
+# ── Step 0: Clean stale DerivedData ─────────────────────────────────────────
+if [ "$CLEAN_ONLY" = true ]; then
+  log "Cleaning stale DerivedData..."
+  "$SCRIPT_DIR/clean-derived-data.sh" --force
+  log "Done."
+  exit 0
+fi
+
+if [ "$CLEAN" = true ]; then
+  log "Cleaning stale DerivedData before build..."
+  "$SCRIPT_DIR/clean-derived-data.sh" --force
+fi
 
 # ── Step 1: Run tests ───────────────────────────────────────────────────────
 if [ "$SKIP_TESTS" = false ]; then
