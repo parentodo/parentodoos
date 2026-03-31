@@ -7,81 +7,107 @@
 
 ```mermaid
 erDiagram
-    USER ||--|| FAMILY : "소속 (MVP 1:1)"
-    USER ||--|| FAMILY_MEMBER : "linked_member_id"
+    users ||..|| family : "소속 (MVP 1:1)"
+    users ||..|| members : "linked_member_id"
+    family ||--o{ members : "has"
 
-    FAMILY ||--o{ FAMILY_MEMBER : "has"
-    FAMILY ||--o{ TODO_SET : "has"
-    FAMILY ||--o{ TODO : "has"
+    invites }o--|| family : "family_id (MVP 이후)"
 
-    TODO_SET ||--o{ TODO : "set_id"
-    FAMILY_MEMBER ||--o{ TODO : "assigned_member_id"
-
-    INVITE }o--|| FAMILY : "family_id (MVP 이후)"
-
-    USER {
-        string user_id PK "Firebase Auth UID"
-        string email "raw or privaterelay"
-        string original_email_hash "SHA256"
-        string family_id FK
-        string linked_member_id FK
-        boolean att_consent_status
-        string locale "ja / ko / en"
-        timestamp last_login_at
-        string lastLoginCity "도시명"
-        string lastLoginCountry "국가명"
-        timestamp created_at
+    users {
+      doc_id string
+      attConsentStatus string
+      created_at datetime
+      email string
+      family_id string
+      lastLoginCity string
+      lastLoginCountry string
+      lastLoginDate datetime
+      locale string
+      member_id string
+      onboarded bool
+      signUpDate datetime
+      uid string        
+      updated_at datetime
     }
 
-    FAMILY {
-        string family_id PK "자동 생성"
-        string created_by FK "user_id"
-        timestamp created_at
+    family {
+      doc_id string
+      created_at datetime
+      created_by string "user_doc_id"
+      updated_At datetime
+      user_ids string[]
     }
 
-    FAMILY_MEMBER {
-        string member_id PK "자동 생성"
-        string name "ゆう, ママ 등"
-        string gender
-        string role "child | parent"
-        timestamp birth_date "출생한 아이 (nullable)"
-        timestamp due_date "태아 출산예정일 (nullable)"
-        string avatar_url "nullable"
-        number sort_order
-        timestamp created_at
+    members {
+      doc_id string
+      birth_date datetime
+      created_at datetime
+      gender string
+      name string
+      role string "parent/child/mom/dad"
+      birth_date date
+      marriage_date date
+      updated_at datetime
+      user_id string "parent만 user_id 있음"
     }
 
-    TODO_SET {
-        string set_id PK "자동 생성"
-        string template_set_id "앱 번들 세트 ID"
-        string anchor_type "birth_date | due_date"
-        array assigned_member_ids "구성원 ID 배열"
-        timestamp created_at
+    invites {
+      doc_id string "자동 생성"
+      created_at datetime
+      created_by string "user_doc_id"
+      expires_at datetime
+      family_id string
+      short_code string "6digit num"
+      token string
+      updated_at datetime
+      userd bool
+      used_by string "user_doc_id"
+    }    
+
+    todo_templates {
+      doc_id string "자동 생성"
+      template_theme string "산전검진 스케줄|출산준비|육아용품 .."
+      country string "en,ko,jp,..."
+      template_theme_desc string "산전검진은..|출산은..|육아용품은..."
+      template_name string "일본산전검진|한국산전검진|미국산전검진"
+      anchor_date_type string "출생일 | 생일 | 기타"
+      anchor_year int
+      anchor_month int
+      anchor_week int
+      anchor_day int
     }
 
-    TODO {
-        string todo_id PK "자동 생성"
-        string set_id FK "nullable (커스텀=null)"
-        string template_item_id "nullable (커스텀=null)"
-        string title "nullable (템플릿=null)"
-        string assigned_member_id FK
-        object schedule "아래 상세"
-        string status "open | done | deleted"
-        timestamp completed_at "nullable"
-        timestamp deleted_at "nullable"
-        timestamp created_at
-        timestamp updated_at
+    todo_items {
+      doc_id string
+      ord int
+      name string "임신신고 제출과 모자건강수첩 수령|en|jp"
+      image_link string
+      desc string "임신이 확인되면 시구정촌 보건과에서..|en|jp"
+      interval_from_anchor_date string "-34w|+2w|..."
     }
 
-    INVITE {
-        string invite_id PK "자동 생성"
-        string family_id FK
-        string created_by FK "user_id"
-        string invite_code "딥링크용 고유 코드"
-        string status "pending | accepted | expired"
-        string accepted_by "nullable"
-        timestamp expires_at
-        timestamp created_at
+    todo_items }| -- || todo_templates : "subcollection" 
+
+    todo_templates ||..|{ assigned_todo_templates : "template_id"
+    members ||..|{ assigned_todo_templates : "member_id"
+
+    assigned_todo_templates {
+      template_id string
+      member_id string
+      anchor_date date "템플릿 할당되면서 계산된 기준일"
+    }
+
+    assigned_todo_templates ||..|{ assigned_todo_items : ""
+    assigned_todo_items {
+      ord int
+      name string
+      desc string
+      todo_start_date date "이항목 처리기한 시작일"
+      todo_end_date date "이항목 처리기한 종료일"
+      _위_두날짜와_오늘날짜_비교해서_fuzzydate표시_ string "이번주,다음주,다음달,etc"
+      push_schedule date "푸시스케줄"
+      done bool "완료여부"
+      chunk_id int
     }
 ```
 
