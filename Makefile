@@ -24,12 +24,18 @@ setup:
 	@echo "→ Installing Fastlane Ruby dependencies"
 	cd parentodo-ios && bundle install
 
+	@echo "→ Installing xcode-build-server (VSCode SourceKit-LSP for SPM imports)"
+	brew install xcode-build-server
+
 	@echo ""
 	@echo "✓ Setup complete."
 	@echo "  Poller status : launchctl list | grep parentodo"
 	@echo "  Poller logs   : tail -f /tmp/parentodo-dev-build-poller.log"
 	@echo "  Manual dev    : cd parentodo-ios && bundle exec fastlane dev"
 	@echo "  Manual release: cd parentodo-ios && bundle exec fastlane release"
+	@echo ""
+	@echo "  VSCode hint   : Run Cmd+Shift+B once to populate the index store,"
+	@echo "                  then reload the window — SPM import errors will clear."
 
 ## Remove the launchd poller daemon
 uninstall-poller:
