@@ -52,6 +52,39 @@
 
 - **커스텀 DerivedData 경로**: 이 프로젝트는 DerivedData를 `parentodo-ios/.derivedData`에 저장. `.vscode/settings.json`의 `--index-store-path`도 이 경로를 가리킴. 기본 경로(`~/Library/Developer/Xcode/DerivedData`)로 설정하면 동작 안 함.
 
+## Serena (AI 코드 탐색 도구)
+
+Serena는 sourcekit-lsp 기반으로 Swift 심볼을 의미론적으로 탐색하는 MCP 도구. 파일 전체를 읽는 대신 심볼 단위로 조회해 컨텍스트 토큰을 절약.
+
+### 최초 설정 (신규 팀원)
+
+1. **VS Code Swift 확장 설치** — `ext install sswg.swift-lang`
+   `.swift` 파일을 열면 sourcekit-lsp가 자동 실행됨.
+
+2. **프로젝트 설정 파일 확인** — 이미 커밋되어 있음:
+   `parentodo-ios/.serena/project.yml` (`languages: [swift]`)
+
+3. **Serena 글로벌 설정에 프로젝트 등록**:
+
+   ```bash
+   # Serena가 처음 실행될 때 자동 등록됨. 수동 등록 시:
+   # ~/.serena/serena_config.yml의 projects 목록에 추가
+   # - /Users/<이름>/parentodoos/parentodo-ios
+   ```
+
+4. **세션 시작마다 프로젝트 활성화** — Serena는 세션 재시작 시 상태를 잃음:
+
+   ```text
+   activate_project parentodo-ios
+   ```
+
+### 함정
+
+- **루트 디렉토리(`parentodoos`)가 아닌 `parentodo-ios`가 Swift 프로젝트 루트**: sourcekit-lsp가 `.xcodeproj`를 찾으려면 iOS 서브디렉토리를 기준으로 실행되어야 함
+- **VS Code에 Swift 파일이 열려 있어야 sourcekit-lsp가 실행됨**: Serena를 쓰기 전에 `.swift` 파일을 먼저 열 것. `pgrep sourcekit-lsp`로 확인
+- **소규모 조회에는 Serena가 비효율**: Serena의 도구 정의가 ~7k 토큰을 소비. 1~2개 파일 조회는 Grep/Read가 더 저렴. 여러 파일에 걸친 심볼 추적(리팩토링, 콜 체인 분석)에서 본전을 뽑음
+- **"Describing Package: failed" 에러는 무시**: Swift 확장이 `swift package describe`를 시도하지만 이 프로젝트는 Xcode 프로젝트라 실패. sourcekit-lsp는 정상 실행됨
+
 ## Git Worktree (iOS 빌드)
 
 Firebase plist은 gitignored이므로 worktree에서 빌드하려면 추가 작업 필요:
