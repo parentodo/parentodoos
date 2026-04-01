@@ -1,418 +1,464 @@
-# Parentodo 데이터 모델
+# ParenTodo 데이터 모델
 
 > Seed: [`docs/seed-firestore-data-model.yaml`](seed-firestore-data-model.yaml) 기반
-> 최종 업데이트: 2026-03-28 (인터뷰 13개 결정사항 반영)
+> 최종 업데이트: 2026-04-01 (DateComponents 기반 v2 모델, 3자 AI 토론 반영)
+
+## 설계 원칙
+
+1. **authored intent와 resolved result 분리** — 템플릿이 의미한 것(ScheduleRule)과 계산 결과(ResolvedWindow)를 분리
+2. **Apple Foundation Calendar 활용** — DateComponents + Calendar로 fuzzy date, 비그레고리안, 윤년/짧은달 자동 처리
+3. **Fuzzy date는 구간(window)** — exact date = start==end인 window의 특수 케이스
+4. **ScheduleRule은 immutable** — 유저 조정은 `user_delta_days`로만
+5. **놓치지 않음 보장** — precision별 단계적 attention (단일 notify_at 아님)
+
+---
 
 ## ER 다이어그램
 
 ```mermaid
 erDiagram
-    users ||..|| family : "소속 (MVP 1:1)"
-    users ||..|| members : "linked_member_id"
-    family ||--o{ members : "has"
-
-    invites }o--|| family : "family_id (MVP 이후)"
+    users ||..o| family : "family_id"
+    users ||..o| members : "member_id"
+    family ||--o{ members : "subcollection"
+    family ||--o{ invites : "subcollection"
+    family ||--o{ todoSets : "subcollection (planned)"
+    family ||--o{ todos : "subcollection (planned)"
+    todoSets ||--o{ todos : "set_id"
 
     users {
-      doc_id string
-      attConsentStatus string
-      created_at datetime
-      email string
-      family_id string
-      lastLoginCity string
-      lastLoginCountry string
-      lastLoginDate datetime
-      locale string
-      member_id string
-      onboarded bool
-      signUpDate datetime
-      uid string        
-      updated_at datetime
+      string uid "Firebase Auth UID = doc ID"
+      string email
+      string family_id
+      string member_id "연결된 members doc ID"
+      string attConsentStatus "authorized|denied|notDetermined"
+      string locale "en_US|ko_KR|ja_JP"
+      boolean onboarded
+      int first_weekday "1=일요일, 2=월요일. null=로케일 기본값 (planned)"
+      string lastLoginCity
+      string lastLoginCountry
+      datetime lastLoginDate
+      datetime signUpDate
+      datetime created_at
+      datetime updated_at
     }
 
     family {
-      doc_id string
-      created_at datetime
-      created_by string "user_doc_id"
-      updated_At datetime
-      user_ids string[]
+      string family_id "doc ID"
+      string created_by "uid"
+      string[] user_ids
+      datetime created_at
+      datetime updated_at
     }
 
     members {
-      doc_id string
-      birth_date datetime
-      created_at datetime
-      gender string
-      name string
-      role string "parent/child/mom/dad"
-      birth_date date
-      marriage_date date
-      updated_at datetime
-      user_id string "parent만 user_id 있음"
+      string member_id "doc ID"
+      string name
+      string gender
+      string role "parent|child"
+      datetime birth_date "null=태아, 출생 후 실제 생일로 업데이트"
+      boolean is_born "false=태아, true=출생아 (planned)"
+      string user_id "null=아이, parent만 uid 있음"
+      string avatar_url "planned"
+      int sort_order "planned"
+      int school_entry_year_override "null=자동계산, 값=부모 수동 지정 (planned)"
+      datetime created_at
+      datetime updated_at
     }
 
     invites {
-      doc_id string "자동 생성"
-      created_at datetime
-      created_by string "user_doc_id"
-      expires_at datetime
-      family_id string
-      short_code string "6digit num"
-      token string
-      updated_at datetime
-      userd bool
-      used_by string "user_doc_id"
-    }    
-
-    todo_templates {
-      doc_id string "자동 생성"
-      template_theme string "산전검진 스케줄|출산준비|육아용품 .."
-      country string "en,ko,jp,..."
-      template_theme_desc string "산전검진은..|출산은..|육아용품은..."
-      template_name string "일본산전검진|한국산전검진|미국산전검진"
-      anchor_date_type string "출생일 | 생일 | 기타"
-      anchor_year int
-      anchor_month int
-      anchor_week int
-      anchor_day int
+      string invite_id "doc ID"
+      string family_id
+      string created_by "uid"
+      string short_code "6자리 숫자"
+      string token "doc ID와 동일"
+      boolean used
+      string used_by "uid"
+      datetime expires_at
+      datetime created_at
+      datetime updated_at
     }
 
-    todo_items {
-      doc_id string
-      ord int
-      name string "임신신고 제출과 모자건강수첩 수령|en|jp"
-      image_link string
-      desc string "임신이 확인되면 시구정촌 보건과에서..|en|jp"
-      interval_from_anchor_date string "-34w|+2w|..."
+    todoSets {
+      string set_id "doc ID (planned)"
+      string template_set_id "앱 번들 식별자"
+      string anchor_type "birth_date|due_date|school_entry_date"
+      string[] assigned_member_ids
+      datetime created_at
+      datetime updated_at
     }
 
-    todo_items }| -- || todo_templates : "subcollection" 
-
-    todo_templates ||..|{ assigned_todo_templates : "template_id"
-    members ||..|{ assigned_todo_templates : "member_id"
-
-    assigned_todo_templates {
-      template_id string
-      member_id string
-      anchor_date date "템플릿 할당되면서 계산된 기준일"
-    }
-
-    assigned_todo_templates ||..|{ assigned_todo_items : ""
-    assigned_todo_items {
-      ord int
-      name string
-      desc string
-      todo_start_date date "이항목 처리기한 시작일"
-      todo_end_date date "이항목 처리기한 종료일"
-      _위_두날짜와_오늘날짜_비교해서_fuzzydate표시_ string "이번주,다음주,다음달,etc"
-      push_schedule date "푸시스케줄"
-      done bool "완료여부"
-      chunk_id int
+    todos {
+      string todo_id "doc ID (planned)"
+      string set_id "null=커스텀"
+      string template_item_id "null=커스텀"
+      string title "커스텀만"
+      string assigned_member_id
+      object schedule_rule "{calendar, offset, target, windowDuration} immutable, 커스텀은 null"
+      int user_delta_days "유저 수동 조정 일수. 초기값 0"
+      int sort_order "window_start 기준 정렬 순서. 이동 시 재계산"
+      string window_start "civil date string YYYY-MM-DD"
+      string window_end "civil date string YYYY-MM-DD"
+      string precision "day|week|period|month|year"
+      timestamp due_at "진짜 마감일. precision=day일 때만 값, fuzzy면 null"
+      timestamp notify_at "planned"
+      string memo
+      object reminder "notify_at, timezone (planned)"
+      string status "open|done|deleted"
+      datetime completed_at
+      datetime deleted_at
+      datetime created_at
+      datetime updated_at
     }
 ```
-
-## Firestore 컬렉션 구조
-
-```text
-firestore-root/
-├── users/{userId}                              ← 최상위 (인증/계정)
-├── families/{familyId}                         ← 최상위 (가족 루트)
-│   ├── familyMembers/{memberId}                ← 서브컬렉션
-│   ├── todoSets/{setId}                        ← 서브컬렉션
-│   └── todos/{todoId}                          ← 서브컬렉션 (플랫)
-└── invites/{inviteId}                          ← 최상위 (MVP 이후)
-```
-
-### 설계 원칙
-
-- **플랫 컬렉션**: todos는 `families/{fid}/todos`에 플랫하게 저장. Collection Group Query 불필요
-- **커스텀 + 템플릿 통합**: 모든 TODO가 같은 컬렉션. `set_id == null`이면 커스텀
-- **템플릿 컨텐츠 분리**: Firestore에 저장하지 않음. 앱 번들(JSON)에서 로드
 
 ---
 
-## 컬렉션별 상세
+## 핵심 타입 정의
 
-### `users/{userId}`
+### ScheduleRule — 템플릿 규칙 (immutable, DateComponents 기반)
 
-Firebase Auth UID를 문서 ID로 사용.
+> 참고: [DateComponents 공식 문서](https://developer.apple.com/documentation/foundation/datecomponents)
 
-| 필드 | 타입 | 설명 |
-|------|------|------|
-| `user_id` | string | Firebase Auth UID (= 문서 ID) |
-| `email` | string | 로그인 이메일 (raw 또는 privaterelay) |
-| `original_email_hash` | string | 원본 이메일의 SHA256 해시 |
-| `family_id` | string | 소속 가족 ID (MVP: 1개, 향후 배열 확장 가능) |
-| `linked_member_id` | string | 연결된 FAMILY_MEMBER의 ID |
-| `att_consent_status` | boolean | ATT 동의 상태 |
-| `locale` | string | 사용자 언어 설정 (`ja` / `ko` / `en`) |
-| `last_login_at` | timestamp | 마지막 로그인 시각 |
-| `lastLoginCity` | string | 마지막 로그인 도시 (예: Laguna Beach) |
-| `lastLoginCountry` | string | 마지막 로그인 국가 (예: United States) |
-| `created_at` | timestamp | 계정 생성일 |
-
-### `families/{familyId}`
-
-모든 TODO와 구성원의 루트 문서.
-
-| 필드 | 타입 | 설명 |
-|------|------|------|
-| `family_id` | string | Firestore 자동 생성 ID (= 문서 ID) |
-| `created_by` | string | 가족을 생성한 user_id |
-| `created_at` | timestamp | 가족 생성일 |
-
-### `families/{familyId}/familyMembers/{memberId}`
-
-가족 구성원. 아이(child)는 USER 없이 존재 가능.
-
-| 필드 | 타입 | Nullable | 설명 |
-|------|------|----------|------|
-| `member_id` | string | | Firestore 자동 생성 ID |
-| `name` | string | | 구성원 이름 (예: ゆう, ママ) |
-| `gender` | string | | 성별 |
-| `role` | string | | `child` \| `parent` |
-| `birth_date` | timestamp | ✓ | 출생일 (출생한 아이) |
-| `due_date` | timestamp | ✓ | 출산예정일 (태아) |
-| `avatar_url` | string | ✓ | 프로필 이미지 URL |
-| `sort_order` | number | | 표시 순서 |
-| `created_at` | timestamp | | 생성일 |
-
-> **birth_date vs due_date**: 태아는 `due_date`만, 출생 후에는 `birth_date`로 전환.
-> 템플릿의 `anchor_type`이 어떤 필드를 참조할지 결정.
-
-### `families/{familyId}/todoSets/{setId}`
-
-템플릿 세트 인스턴스. 온보딩 또는 컨텐츠 화면에서 세트 선택 시 생성.
-
-| 필드 | 타입 | 설명 |
-|------|------|------|
-| `set_id` | string | Firestore 자동 생성 ID |
-| `template_set_id` | string | 앱 번들 내 템플릿 세트 식별자 (예: `11_vaccinations`) |
-| `anchor_type` | string | 기준일 타입: `birth_date` \| `due_date` |
-| `assigned_member_ids` | array\<string\> | 할당된 가족 구성원 ID 배열 |
-| `created_at` | timestamp | 세트 추가일 |
-
-> **세트 삭제**: `families/{fid}/todos where set_id == setId` → WriteBatch 일괄 삭제.
-
-### `families/{familyId}/todos/{todoId}`
-
-개별 할일 아이템. **템플릿 TODO와 커스텀 TODO 모두** 이 컬렉션에 저장.
-
-| 필드 | 타입 | Nullable | 설명 |
-|------|------|----------|------|
-| `todo_id` | string | | Firestore 자동 생성 ID |
-| `set_id` | string | ✓ | 소속 TodoSet ID (커스텀 = `null`) |
-| `template_item_id` | string | ✓ | 앱 번들 내 템플릿 아이템 식별자 (커스텀 = `null`) |
-| `title` | string | ✓ | 할일 제목 (커스텀만. 템플릿은 앱 번들에서 로드) |
-| `assigned_member_id` | string | | 담당 가족 구성원 ID |
-| `schedule` | object | | 일정 정보 (아래 상세) |
-| `status` | string | | `open` \| `done` \| `deleted` |
-| `completed_at` | timestamp | ✓ | 완료 시각 |
-| `deleted_at` | timestamp | ✓ | 삭제 시각 (soft delete) |
-| `created_at` | timestamp | | 생성일 |
-| `updated_at` | timestamp | | 최종 수정일 |
-
-#### `schedule` 객체 구조
-
-모호한 일정(fuzzy)과 정확한 날짜(precise)를 **동일한 구조**로 처리:
-
-```json
-{
-  "kind": "fuzzy",
-  "precision": "week",
-  "window_start_at": "2026-03-23T00:00:00+09:00",
-  "window_end_at": "2026-03-29T23:59:59+09:00",
-  "due_at": "2026-03-29T23:59:59+09:00",
-  "notify_at": "2026-03-23T09:00:00+09:00",
-  "timezone": "Asia/Tokyo"
+```swift
+struct ScheduleRule: Codable {
+    let calendar: Calendar.Identifier   // .gregorian, .chinese, .islamic 등
+    let offset: DateComponents          // anchor에서 이동 (e.g., month: -9, year: 3)
+    let target: DateComponents?         // 달력 위치 정렬 (e.g., month: 11, day: 15)
+    let windowDuration: DateComponents? // fuzzy 범위 (nil = exact day)
 }
 ```
 
-| 필드 | 타입 | Nullable | 설명 |
-|------|------|----------|------|
-| `kind` | string | | `fuzzy` (모호한 일정) \| `precise` (정확한 날짜) |
-| `precision` | string | | `day` \| `week` \| `month` \| `year` \| `future` |
-| `window_start_at` | timestamp | | 기간 시작 |
-| `window_end_at` | timestamp | | 기간 끝 |
-| `due_at` | timestamp | | 마감일 (= `window_end_at`). 쿼리 인덱스 키 |
-| `notify_at` | timestamp | ✓ | 로컬 푸시 알림 시각 |
-| `timezone` | string | | 타임존 (예: `Asia/Tokyo`) |
+DateComponents의 nil 필드가 곧 fuzzy:
 
-> **핵심 설계**: "이번 주" 같은 모호한 일정은 생성 시점에 **절대 날짜 범위로 변환**하여 저장.
-> 기한 초과 감지: `due_at < now && status == 'open'` → 자동으로 "리스케" 카테고리.
+- `DateComponents(month: 10)` → "10월 어딘가"
+- `DateComponents(month: 11, day: 15)` → "11월 15일 정확히"
+- `DateComponents(month: 5, weekOfMonth: 2)` → "5월 2주차"
 
-#### 미래 확장 필드 (MVP에서 미구현)
+### ResolvedWindow — 계산 결과
 
-| 필드 | 타입 | Issue |
-|------|------|-------|
-| `recurrence` | object | [#37](https://github.com/parentodo/parentodoos/issues/37) 반복 TODO |
-| `memo` | string | [#38](https://github.com/parentodo/parentodoos/issues/38) 메모 첨부 |
-| `photo_urls` | array\<string\> | [#39](https://github.com/parentodo/parentodoos/issues/39) 사진 첨부 |
-| `reminder` | object | [#40](https://github.com/parentodo/parentodoos/issues/40) 커스텀 리마인더 |
-
-### `invites/{inviteId}` (MVP 이후)
-
-가족 초대 링크. → [#41](https://github.com/parentodo/parentodoos/issues/41)
-
-| 필드 | 타입 | Nullable | 설명 |
-|------|------|----------|------|
-| `invite_id` | string | | Firestore 자동 생성 ID |
-| `family_id` | string | | 초대 대상 가족 ID |
-| `created_by` | string | | 초대를 생성한 user_id |
-| `invite_code` | string | | 고유 초대 코드 (딥링크용) |
-| `status` | string | | `pending` \| `accepted` \| `expired` |
-| `accepted_by` | string | ✓ | 수락한 user_id |
-| `expires_at` | timestamp | | 만료 시각 |
-| `created_at` | timestamp | | 생성일 |
-
----
-
-## 앱 번들 템플릿 구조 (Firestore 아님)
-
-템플릿 컨텐츠는 앱 번들에 JSON으로 포함. Locale별 디렉토리:
-
-```text
-Resources/templates/{locale}/{set_id}.json
-  예: Resources/templates/ko/11_vaccinations.json
-```
-
-### TemplateSet
-
-```json
-{
-  "set_id": "11_vaccinations",
-  "name": "예방접종",
-  "description": "아기를 질병에서 보호하기 위한 예방접종 스케줄...",
-  "image_name": "vaccinations_thumbnail",
-  "anchor_type": "birth_date",
-  "items": [ ... ]
+```swift
+struct ResolvedWindow {
+    let windowStart: String      // civil date "YYYY-MM-DD" (timezone 무관)
+    let windowEnd: String        // civil date "YYYY-MM-DD"
+    let precision: Precision     // windowDuration에서 유도
+    let dueAt: Date?             // precision == .day일 때만 absolute instant
 }
 ```
 
-### TemplateItem
+### 날짜 저장 정책: civil date vs absolute instant
 
-```json
-{
-  "item_id": "11_vaccinations_01",
-  "theme": "Vaccinations",
-  "name": "B형간염 1차",
-  "description": "출생 직후 접종. 간경변과 간암을 예방...",
-  "image_url": null,
-  "offset": { "value": 0, "unit": "weeks" }
+| 필드 | 의미 | 저장 형식 | 이유 |
+| --- | --- | --- | --- |
+| `window_start`, `window_end` | 사람이 인식하는 달력 날짜 | ISO string `"2029-11-15"` | timezone 이동 시 날짜 밀림 방지 |
+| `due_at`, `notify_at` | 알림/마감의 절대 시각 | Firestore Timestamp (UTC) | 정확한 시각 필요 |
+| `created_at`, `updated_at` | 시스템 타임스탬프 | Firestore Timestamp (UTC) | 표준 |
+
+> Firestore 문자열 정렬은 zero-padded ISO date에서 시간순과 일치한다. 쿼리 정렬에 문제없음.
+
+---
+
+## 샘플 데이터
+
+### 출산준비물 (`anchor_type: due_date`, `calendar: .gregorian`)
+
+| todo 이름 | offset | target | windowDuration | precision |
+| --- | --- | --- | --- | --- |
+| 肌着・紙おむつ | `week: -9` | nil | nil | day |
+| チャイルドシート | `week: -9` | nil | nil | day |
+| 入院バッグ | `week: -6` | nil | nil | day |
+| 哺乳瓶・消毒グッズ | `week: -6` | nil | nil | day |
+| 産後パッド・退院着 | `week: -2` | nil | nil | day |
+| 抱っこひも | `week: 3` | nil | nil | day |
+| ベビーカー | `week: 4` | nil | nil | day |
+| 離乳食用品 | `week: 17` | nil | nil | day |
+
+### 아이 기념일 (`anchor_type: birth_date`, `calendar: .gregorian`)
+
+| todo 이름 | offset | target | windowDuration | precision |
+| --- | --- | --- | --- | --- |
+| 七五三 (3세) | `year: 3` | `month:11, day:15` | nil | day |
+| 七五三 (5세) | `year: 5` | `month:11, day:15` | nil | day |
+| 七五三 (7세) | `year: 7` | `month:11, day:15` | nil | day |
+| 초등학교 입학 | `year: 6` | `month:4, day:1` | nil | day |
+
+### 초등3학년 행사 (`anchor_type: school_entry_date`, `calendar: .gregorian`)
+
+> offset `year: 2` = 입학 후 2년 = 3학년.
+> `Calendar.nextDate(after:matching:matchingPolicy: .nextTime)`이 year boundary 자동 처리.
+
+| todo 이름 | offset | target | windowDuration | precision |
+| --- | --- | --- | --- | --- |
+| 개학일 | `year: 2` | `month:3, day:1` | `day: 10` | period |
+| 학부모 상담 | `year: 2` | `month:4, day:11` | `day: 10` | period |
+| 봄 소풍 | `year: 2` | `month:5, weekOfMonth:2` | `day: 7` | week |
+| 수영 수업 | `year: 2` | `month:6` | `month: 1` | month |
+| 여름방학 시작 | `year: 2` | `month:7, day:20` | nil | day |
+| 2학기 개학 | `year: 2` | `month:9, day:1` | `day: 10` | period |
+| 운동회 | `year: 2` | `month:10` | `month: 1` | month |
+| 학예회 | `year: 2` | `month:11, day:21` | `day: 10` | period |
+| 겨울방학 | `year: 2` | `month:12, day:21` | `day: 11` | period |
+| 종업식 | `year: 2` | `month:2, day:11` | `day: 10` | period |
+
+### 비그레고리안 예시
+
+| todo 이름 | calendar | offset | target | windowDuration | precision |
+| --- | --- | --- | --- | --- | --- |
+| 추석 (음력 8/15) | `.chinese` | `year: 0` | `month:8, day:15` | nil | day |
+| 설날 (음력 1/1) | `.chinese` | `year: 1` | `month:1, day:1` | `day: 3` | period |
+| 라마단 시작 | `.islamic` | `year: 0` | `month:9, day:1` | `month: 1` | month |
+
+> `Calendar(identifier: .chinese)` + `DateComponents(month:8, day:15)` → 매년 다른 그레고리안 날짜로 resolve.
+
+---
+
+## Q3 날짜 계산 로직 (Pseudocode)
+
+### 0. Anchor resolver
+
+```swift
+func resolveAnchorDate(todoSet: TodoSet, member: Member) -> Date {
+    switch todoSet.anchorType {
+    case .birthDate:
+        return member.birthDate
+
+    case .dueDate:
+        return member.birthDate   // 태아일 때 birthDate = 출산예정일
+
+    case .schoolEntryDate:
+        if let override = member.schoolEntryYearOverride {
+            // 부모가 수동 지정한 입학 연도
+            return DateComponents(year: override, month: 4, day: 1).date!
+        } else {
+            return resolveSchoolEntryDate(member.birthDate, locale: member.locale)
+            // 로케일별 입학 커트오프 (일본: 4/1, 한국: 출생연도 기준)
+        }
+    }
 }
 ```
 
-| `offset.unit` | 예시 | 설명 |
-|----------------|------|------|
-| `days` | `+14 days` | 기준일로부터 N일 |
-| `weeks` | `-40 weeks` | 기준일로부터 N주 (음수 = 이전) |
-| `months` | `+2 months` | 기준일로부터 N개월 |
-| `years` | `+6 years` | 기준일로부터 N년 |
+### 1. resolve — 핵심 알고리즘
 
-### 세트별 anchor_type 매핑
+```swift
+func resolve(anchor: Date, rule: ScheduleRule, deltaDays: Int = 0,
+             firstWeekday: Int = 2) -> ResolvedWindow {
+    var cal = Calendar(identifier: rule.calendar)
+    cal.firstWeekday = firstWeekday  // 유저 설정: 1=일요일, 2=월요일
 
-| 템플릿 세트 | anchor_type | 기준일 의미 |
-|-------------|-------------|-------------|
-| 00_baby-supplies | `due_date` | 출산예정일 |
-| 01_prenatal-checkup | `due_date` | 출산예정일 |
-| 02_birth-preparation | `due_date` | 출산예정일 |
-| 03_depression-management | `due_date` | 출산예정일 |
-| 04_breastfeeding | `birth_date` | 출생일 |
-| 05_government-procedures | `birth_date` | 출생일 |
-| 06~09_postpartum-recovery | `birth_date` | 출생일 |
-| 10_child-milestones | `birth_date` | 출생일 |
-| 11_vaccinations | `birth_date` | 출생일 |
-| 12_growth-development | `birth_date` | 출생일 |
-| 13~16_baby-food | `birth_date` | 출생일 |
-| 17_daycare | `birth_date` | 출생일 |
-| 18_elementary-enrollment | `birth_date` | 출생일 |
-| 19_elementary-events | `birth_date` | 출생일 |
+    // Step 1: offset 적용
+    let base = cal.date(byAdding: rule.offset, to: anchor)!
+
+    // Step 2: target 정렬 (있으면)
+    let start: Date
+    if let target = rule.target {
+        // nextDate가 year boundary 자동 처리 (2월 target이 4월 base 이전이면 → 다음 해)
+        start = cal.nextDate(after: base, matching: target, matchingPolicy: .nextTime)!
+    } else {
+        start = base
+    }
+
+    // Step 3: window 계산
+    let end: Date
+    if let dur = rule.windowDuration {
+        end = cal.date(byAdding: dur, to: start)!
+    } else {
+        end = start  // exact day: window_start == window_end
+    }
+
+    // Step 4: user_delta_days 적용
+    let adjustedStart = cal.date(byAdding: .day, value: deltaDays, to: start)!
+    let adjustedEnd = cal.date(byAdding: .day, value: deltaDays, to: end)!
+
+    // Step 5: precision 유도
+    let precision = derivePrecision(windowDuration: rule.windowDuration)
+    let dueAt = (precision == .day) ? adjustedStart : nil
+
+    return ResolvedWindow(
+        windowStart: adjustedStart.isoDateString,  // "YYYY-MM-DD"
+        windowEnd: adjustedEnd.isoDateString,
+        precision: precision,
+        dueAt: dueAt
+    )
+}
+```
+
+> **Year boundary**: `Calendar.nextDate(after:matching:matchingPolicy: .nextTime)`이 자동 처리.
+> `base = 2029-04-01`, `target = month:2` → **2030-02-01** (다음 해 2월).
+> 커스텀 yearOffset 공식 불필요.
+>
+> **주 시작일**: `cal.firstWeekday` 설정으로 `weekOfMonth` 계산이 자동 반영.
+> 같은 "5월 2주차"가 월요일 시작이면 5/5~5/11, 일요일 시작이면 5/4~5/10.
+>
+> **비그레고리안**: `Calendar(identifier: .chinese)` 사용 시 음력 → 양력 변환 자동.
 
 ---
 
-## 핵심 쿼리 패턴
-
-### 메인 화면 — 열린 TODO 전체
+### 2. 세트 → TODO 일괄 생성
 
 ```swift
-db.collection("families/\(familyId)/todos")
-  .whereField("status", isEqualTo: "open")
-  .order(by: "schedule.due_at")
-  .limit(to: 100)
-```
+func createTodosFromSet(templateSet: TemplateSet, member: Member, user: User) {
+    let anchor = resolveAnchorDate(todoSet: templateSet, member: member)
 
-> 클라이언트에서 `due_at` 기준으로 시간 버킷 분류:
-> reschedule / today / tomorrow / this_week / next_week / this_month / next_month / this_year / future
+    for item in templateSet.items.sorted(by: \.sortOrder) {
+        let window = resolve(
+            anchor: anchor,
+            rule: item.scheduleRule,
+            firstWeekday: user.firstWeekday ?? locale.firstWeekday
+        )
 
-### 구성원별 필터
-
-```swift
-db.collection("families/\(familyId)/todos")
-  .whereField("status", isEqualTo: "open")
-  .whereField("assigned_member_id", isEqualTo: memberId)
-  .order(by: "schedule.due_at")
-```
-
-### 완료된 TODO (복원/삭제용)
-
-```swift
-db.collection("families/\(familyId)/todos")
-  .whereField("status", isEqualTo: "done")
-  .order(by: "completed_at", descending: true)
-  .limit(to: 50)
-```
-
-### 세트 삭제 시 일괄 조회
-
-```swift
-db.collection("families/\(familyId)/todos")
-  .whereField("set_id", isEqualTo: setId)
-// → WriteBatch로 일괄 삭제
-```
-
----
-
-## Firestore 복합 인덱스
-
-| 컬렉션 | 필드 | 용도 |
-|--------|------|------|
-| `families/{fid}/todos` | `status` ASC, `schedule.due_at` ASC | 메인 화면 |
-| `families/{fid}/todos` | `status` ASC, `assigned_member_id` ASC, `schedule.due_at` ASC | 구성원 필터 |
-| `families/{fid}/todos` | `set_id` ASC, `status` ASC | 세트 삭제 |
-
----
-
-## 템플릿 → TODO 생성 흐름
-
-```text
-1. 유저가 온보딩에서 "예방접종" 세트 선택
-2. "첫째", "둘째"를 세트에 할당
-3. 시스템 처리:
-   a. TodoSet 문서 생성 (template_set_id: "11_vaccinations", assigned_member_ids: [첫째, 둘째])
-   b. 앱 번들에서 11_vaccinations.json 로드 (35개 아이템)
-   c. 첫째의 birth_date 기준으로 35개 TODO 생성 (각 아이템 × offset → schedule 계산)
-   d. 둘째의 birth_date 기준으로 35개 TODO 생성 (항목 복제)
-   e. 총 70개 TODO 문서를 WriteBatch로 일괄 생성
+        create Todo {
+            setId:            todoSet.id
+            templateItemId:   item.id
+            assignedMemberId: member.id
+            sortOrder:        item.sortOrder
+            scheduleRule:     item.scheduleRule  // immutable
+            userDeltaDays:    0
+            windowStart:      window.windowStart
+            windowEnd:        window.windowEnd
+            precision:        window.precision
+            dueAt:            window.dueAt
+            status:           .open
+        }
+    }
+}
 ```
 
 ---
 
-## 주요 설계 결정 (인터뷰 기록)
+### 3a. 연동 이동: `shiftWithChain(todo, deltaDays)`
 
-| # | 결정사항 | 선택 |
-|---|---------|------|
-| Q1 | 템플릿→TODO 구조 | CSV 행마다 **개별 TODO 생성** |
-| Q2 | 멀티 자녀 | 하나의 세트, 멀티 할당 → **아이별 항목 복제** |
-| Q3 | 기준일 | 세트별 **고정 anchor_type** (birth_date \| due_date) |
-| Q4 | 컨텐츠 저장 | **앱 번들** (Firestore에 저장 안 함) |
-| Q5 | 모호한 일정 | 생성 시점에 **절대 기간 범위로 변환** |
-| Q6 | 태아 프로필 | birth_date + due_date **별도 필드** |
-| Q7 | 컬렉션 구조 | **플랫 컬렉션** (todos + todoSets 별도) |
-| Q8 | 상태 관리 | **3상태** soft delete (open / done / deleted) |
-| Q9 | MVP 범위 | 반복/메모/사진/리마인더 → 나중에 |
-| Q10 | 가족 초대 | **링크 공유** 방식, 나중에 |
-| Q11 | User↔Member | USER → FAMILY_MEMBER **연결** |
-| Q12 | 로컬라이징 | **template_item_id 참조**, 앱 번들 로드 |
-| Q13 | 멀티 가족 | MVP **1:1**, 확장 가능 설계 |
-| Q14 | 부모 birth_date | 명시적 **null** 저장 |
-| Q15 | 로그인 도시 수집 | **IP geolocation** (freeipapi.com), 별도 GeoRepository |
+```swift
+func shiftWithChain(todo: Todo, deltaDays: Int) {
+    let subsequent = todos
+        .filter { $0.setId == todo.setId && $0.sortOrder >= todo.sortOrder }
+
+    for t in subsequent {
+        t.windowStart  = t.windowStart.addingDays(deltaDays)
+        t.windowEnd    = t.windowEnd.addingDays(deltaDays)
+        if t.dueAt != nil { t.dueAt! += deltaDays }
+        t.userDeltaDays += deltaDays
+    }
+}
+```
+
+---
+
+### 3b. 단독 이동 (순서 변경): `shiftSolo(todo, deltaDays)`
+
+```swift
+func shiftSolo(todo: Todo, newStartDate: String) {
+    let anchor = resolveAnchorDate(todo)
+    let original = resolve(anchor: anchor, rule: todo.scheduleRule, deltaDays: 0)
+
+    todo.userDeltaDays = daysBetween(original.windowStart, newStartDate)
+    let updated = resolve(anchor: anchor, rule: todo.scheduleRule, deltaDays: todo.userDeltaDays)
+
+    todo.windowStart = updated.windowStart
+    todo.windowEnd   = updated.windowEnd
+    todo.dueAt       = updated.dueAt
+
+    // 세트 내 모든 todo를 window_start 순으로 재정렬
+    let allInSet = todos.filter { $0.setId == todo.setId }
+        .sorted(by: \.windowStart)
+    for (i, t) in allInSet.enumerated() {
+        t.sortOrder = i + 1
+    }
+}
+```
+
+---
+
+### 4. 기준일 변경 시 재계산
+
+```swift
+func recalculateOnAnchorChange(member: Member, newAnchor: Date, user: User) {
+    let affected = todos.filter {
+        $0.assignedMemberId == member.id && $0.status == .open
+    }
+
+    for todo in affected {
+        // scheduleRule 불변, userDeltaDays 보존
+        let updated = resolve(
+            anchor: newAnchor,
+            rule: todo.scheduleRule,
+            deltaDays: todo.userDeltaDays,
+            firstWeekday: user.firstWeekday ?? locale.firstWeekday
+        )
+        todo.windowStart = updated.windowStart
+        todo.windowEnd   = updated.windowEnd
+        todo.dueAt       = updated.dueAt
+    }
+
+    // sort_order 재정렬
+    for set in affectedSets {
+        resortByWindowStart(set)
+    }
+}
+```
+
+---
+
+### 5. AttentionPolicy — "놓치지 않음" 보장
+
+단일 `notify_at` 대신, precision별 단계적 surfacing.
+정책은 precision에서 유도하므로 **todo별 저장 불필요**, 런타임 계산.
+
+```swift
+func attentionEvents(todo: Todo) -> [AttentionEvent] {
+    let start = todo.windowStart
+    let end   = todo.windowEnd
+    let days  = daysBetween(start, end)
+
+    if days == 0 {
+        // exact day: 단일 알림
+        return [.remind(at: start, priority: .high)]
+    }
+
+    // fuzzy: 단계적 escalation
+    return [
+        .preview(at: start.addingDays(-2),  priority: .low),    // "곧 해야 해요"
+        .windowOpen(at: start,              priority: .medium),  // "이번 달/주에 해야 해요"
+        .nudge(at: midpoint(start, end),    priority: .medium),  // 미완료 시 리마인더
+        .closingSoon(at: end.addingDays(-2), priority: .high),   // "마감 임박"
+        .overdue(at: end,                   priority: .urgent)   // "놓쳤어요"
+    ]
+}
+```
+
+| precision | window 예시 | preview | open | nudge | closing | overdue |
+| --- | --- | --- | --- | --- | --- | --- |
+| day | 11/15 ~ 11/15 | 11/13 | 11/15 | - | - | 11/16 |
+| week | 5/5 ~ 5/11 | 5/3 | 5/5 | 5/8 | 5/9 | 5/12 |
+| period | 3/1 ~ 3/10 | 2/27 | 3/1 | 3/5 | 3/8 | 3/11 |
+| month | 10/1 ~ 10/31 | 9/29 | 10/1 | 10/16 | 10/29 | 11/1 |
+
+---
+
+### 6. UI에서 전후 간격 표시
+
+```swift
+// client-side 계산, Firestore에 저장하지 않음
+let sorted = todos
+    .filter { $0.status == .open }
+    .sorted(by: \.windowStart)
+
+for i in 1..<sorted.count {
+    let gap = daysBetween(sorted[i-1].windowStart, sorted[i].windowStart)
+    display(gap)  // "+2주", "+4일" etc
+}
+```
+
+---
+
+## 이전 결정 보존 사항
+
+- `interval_from_prev`는 저장하지 않음 — client에서 `window_start` 정렬 후 계산
+- `user_delta_days` 분리 원칙 유지 — scheduleRule은 immutable
+- Firestore 정렬: `[window_start ASC, created_at ASC]` (동점 시 보조 키)
+- `window_start`는 항상 non-null (완료 상태에서도 정렬 가능하도록)
+
+## 참고 자료
+
+- [DateComponents](https://developer.apple.com/documentation/foundation/datecomponents) — Apple 공식 문서
+- [Calendar.Identifier](https://developer.apple.com/documentation/foundation/calendar/identifier) — 지원 달력 목록
+- [DateComponents.Specification](https://developer.apple.com/documentation/foundation/datecomponents/specification) — iOS 26 Foundation Models용
+- [Foundation Models](https://developer.apple.com/documentation/FoundationModels) — iOS 26 on-device AI (NLP 파싱 후보)
