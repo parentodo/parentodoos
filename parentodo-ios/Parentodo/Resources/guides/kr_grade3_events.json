@@ -13,13 +13,13 @@
     {
       "id": "kr_g3_01",
       "title": "First day of school",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 2 }, "target": { "day": 1 }, "window_duration": { "day": 10 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 2 }, "target": null, "window_duration": "early" },
       "sort_order": 1
     },
     {
       "id": "kr_g3_02",
       "title": "Parent-teacher conference",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 2, "month": 1 }, "target": { "day": 11 }, "window_duration": { "day": 10 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 2, "month": 1 }, "target": null, "window_duration": "mid" },
       "sort_order": 2
     },
     {
@@ -43,7 +43,7 @@
     {
       "id": "kr_g3_06",
       "title": "Second semester starts",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 2, "month": 6 }, "target": { "day": 1 }, "window_duration": { "day": 10 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 2, "month": 6 }, "target": null, "window_duration": "early" },
       "sort_order": 6
     },
     {
@@ -55,19 +55,19 @@
     {
       "id": "kr_g3_08",
       "title": "School performance",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 2, "month": 8 }, "target": { "day": 21 }, "window_duration": { "day": 10 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 2, "month": 8 }, "target": null, "window_duration": "late" },
       "sort_order": 8
     },
     {
       "id": "kr_g3_09",
       "title": "Winter break",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 2, "month": 9 }, "target": { "day": 21 }, "window_duration": { "day": 11 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 2, "month": 9 }, "target": null, "window_duration": "late" },
       "sort_order": 9
     },
     {
       "id": "kr_g3_10",
       "title": "End-of-year ceremony",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 2, "month": 11 }, "target": { "day": 11 }, "window_duration": { "day": 10 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 2, "month": 11 }, "target": null, "window_duration": "mid" },
       "sort_order": 10
     }
   ]

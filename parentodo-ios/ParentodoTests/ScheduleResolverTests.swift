@@ -75,7 +75,7 @@ struct ScheduleResolverResolveTests {
         let rule = ScheduleRule(
             distance: DateComponents(year: 2),
             target: DateComponents(month: 2, day: 11),
-            windowDuration: DateComponents(day: 10)
+            windowDuration: .components(DateComponents(day: 10))
         )
         let result = ScheduleResolver.resolve(anchor: anchor, rule: rule)
 
@@ -90,7 +90,7 @@ struct ScheduleResolverResolveTests {
         let rule = ScheduleRule(
             distance: DateComponents(year: 2),
             target: DateComponents(month: 5, weekOfMonth: 2),
-            windowDuration: DateComponents(day: 7)
+            windowDuration: .components(DateComponents(day: 7))
         )
         let result = ScheduleResolver.resolve(anchor: anchor, rule: rule)
 
@@ -107,7 +107,7 @@ struct ScheduleResolverResolveTests {
         let rule = ScheduleRule(
             distance: DateComponents(year: 2),
             target: DateComponents(month: 3, day: 1),
-            windowDuration: DateComponents(day: 10)
+            windowDuration: .components(DateComponents(day: 10))
         )
         let result = ScheduleResolver.resolve(anchor: anchor, rule: rule)
 
@@ -122,7 +122,7 @@ struct ScheduleResolverResolveTests {
         let rule = ScheduleRule(
             distance: DateComponents(year: 2),
             target: DateComponents(month: 10),
-            windowDuration: DateComponents(month: 1)
+            windowDuration: .components(DateComponents(month: 1))
         )
         let result = ScheduleResolver.resolve(anchor: anchor, rule: rule)
 
@@ -136,7 +136,7 @@ struct ScheduleResolverResolveTests {
         let rule = ScheduleRule(
             distance: DateComponents(year: 2),
             target: DateComponents(month: 5, weekOfMonth: 2),
-            windowDuration: DateComponents(day: 7)
+            windowDuration: .components(DateComponents(day: 7))
         )
         let result = ScheduleResolver.resolve(anchor: anchor, rule: rule)
 
@@ -214,7 +214,7 @@ struct ScheduleResolverResolveTests {
             rule: ScheduleRule(
                 distance: DateComponents(year: 2),
                 target: DateComponents(month: 10),
-                windowDuration: DateComponents(month: 1)
+                windowDuration: .components(DateComponents(month: 1))
             )
         )
         #expect(fuzzy.dueAt == nil)
@@ -233,12 +233,12 @@ struct DistanceMonthPrecisionTests {
         let augRule = ScheduleRule(
             distance: DateComponents(year: 8, month: -1),
             target: DateComponents(day: 15),
-            windowDuration: DateComponents(day: 10)
+            windowDuration: .components(DateComponents(day: 10))
         )
         let sepRule = ScheduleRule(
             distance: DateComponents(year: 8),
             target: DateComponents(day: 10),
-            windowDuration: DateComponents(day: 14)
+            windowDuration: .components(DateComponents(day: 14))
         )
 
         let aug = ScheduleResolver.resolve(anchor: anchor, rule: augRule)
@@ -256,7 +256,7 @@ struct DistanceMonthPrecisionTests {
         let rule = ScheduleRule(
             distance: DateComponents(year: 2, month: 11),
             target: DateComponents(day: 11),
-            windowDuration: DateComponents(day: 10)
+            windowDuration: .components(DateComponents(day: 10))
         )
         let result = ScheduleResolver.resolve(anchor: anchor, rule: rule)
 
@@ -270,7 +270,7 @@ struct DistanceMonthPrecisionTests {
         let prepRule = ScheduleRule(
             distance: DateComponents(year: 0, month: -1),
             target: DateComponents(day: 1),
-            windowDuration: DateComponents(day: 20)
+            windowDuration: .components(DateComponents(day: 20))
         )
         let ceremonyRule = ScheduleRule(
             distance: DateComponents(year: 0, month: 11),
@@ -375,22 +375,37 @@ struct DerivePrecisionTests {
 
     @Test("7 days → week")
     func sevenDaysIsWeek() {
-        #expect(ScheduleResolver.derivePrecision(windowDuration: DateComponents(day: 7)) == .week)
+        #expect(ScheduleResolver.derivePrecision(windowDuration: .components(DateComponents(day: 7))) == .week)
     }
 
     @Test("10 days → period")
     func tenDaysIsPeriod() {
-        #expect(ScheduleResolver.derivePrecision(windowDuration: DateComponents(day: 10)) == .period)
+        #expect(ScheduleResolver.derivePrecision(windowDuration: .components(DateComponents(day: 10))) == .period)
     }
 
     @Test("1 month → month")
     func oneMonthIsMonth() {
-        #expect(ScheduleResolver.derivePrecision(windowDuration: DateComponents(month: 1)) == .month)
+        #expect(ScheduleResolver.derivePrecision(windowDuration: .components(DateComponents(month: 1))) == .month)
     }
 
     @Test("1 year → year")
     func oneYearIsYear() {
-        #expect(ScheduleResolver.derivePrecision(windowDuration: DateComponents(year: 1)) == .year)
+        #expect(ScheduleResolver.derivePrecision(windowDuration: .components(DateComponents(year: 1))) == .year)
+    }
+
+    @Test("portion early → monthPortion")
+    func portionEarlyIsMonthPortion() {
+        #expect(ScheduleResolver.derivePrecision(windowDuration: .portion(.early)) == .monthPortion)
+    }
+
+    @Test("portion mid → monthPortion")
+    func portionMidIsMonthPortion() {
+        #expect(ScheduleResolver.derivePrecision(windowDuration: .portion(.mid)) == .monthPortion)
+    }
+
+    @Test("portion late → monthPortion")
+    func portionLateIsMonthPortion() {
+        #expect(ScheduleResolver.derivePrecision(windowDuration: .portion(.late)) == .monthPortion)
     }
 }
 
@@ -498,13 +513,99 @@ struct ScheduleResolverInvariantTests {
         }
     }
 
+    // MARK: - Month Portion Tests
+
+    @Test("Month portion early: resolves to 1st–10th")
+    func monthPortionEarly() {
+        let anchor = makeDate(year: 2018, month: 9, day: 1)
+        let rule = ScheduleRule(
+            distance: DateComponents(year: 8, month: 1),
+            windowDuration: .portion(.early)
+        )
+        let result = ScheduleResolver.resolve(anchor: anchor, rule: rule)
+
+        #expect(result.windowStart == "2026-10-01")
+        #expect(result.windowEnd == "2026-10-10")
+        #expect(result.precision == .monthPortion)
+    }
+
+    @Test("Month portion mid: resolves to 11th–20th")
+    func monthPortionMid() {
+        let anchor = makeDate(year: 2018, month: 9, day: 1)
+        let rule = ScheduleRule(
+            distance: DateComponents(year: 8, month: 1),
+            windowDuration: .portion(.mid)
+        )
+        let result = ScheduleResolver.resolve(anchor: anchor, rule: rule)
+
+        #expect(result.windowStart == "2026-10-11")
+        #expect(result.windowEnd == "2026-10-20")
+        #expect(result.precision == .monthPortion)
+    }
+
+    @Test("Month portion late: resolves to 21st–last day of month")
+    func monthPortionLate() {
+        let anchor = makeDate(year: 2018, month: 9, day: 1)
+        let rule = ScheduleRule(
+            distance: DateComponents(year: 8, month: 1),
+            windowDuration: .portion(.late)
+        )
+        let result = ScheduleResolver.resolve(anchor: anchor, rule: rule)
+
+        #expect(result.windowStart == "2026-10-21")
+        #expect(result.windowEnd == "2026-10-31")
+        #expect(result.precision == .monthPortion)
+    }
+
+    @Test("Month portion late in February (non-leap): ends on 28th")
+    func monthPortionLateFebruary() {
+        let anchor = makeDate(year: 2018, month: 9, day: 1)
+        // distance year:8, month:5 → Feb 2027 (non-leap)
+        let rule = ScheduleRule(
+            distance: DateComponents(year: 8, month: 5),
+            windowDuration: .portion(.late)
+        )
+        let result = ScheduleResolver.resolve(anchor: anchor, rule: rule)
+
+        #expect(result.windowEnd == "2027-02-28")
+    }
+
+    @Test("Month portion late in February (leap year): ends on 29th")
+    func monthPortionLateFebruaryLeap() {
+        let anchor = makeDate(year: 2020, month: 9, day: 1)
+        // distance year:8, month:5 → Feb 2029. But 2029 is not a leap year.
+        // Use anchor 2016-09-01 + 8y5m → Feb 2025. 2025 is not leap either.
+        // Use anchor 2019-09-01 + 8y5m → Feb 2028. 2028 IS a leap year.
+        let leapAnchor = makeDate(year: 2019, month: 9, day: 1)
+        let rule = ScheduleRule(
+            distance: DateComponents(year: 8, month: 5),
+            windowDuration: .portion(.late)
+        )
+        let result = ScheduleResolver.resolve(anchor: leapAnchor, rule: rule)
+
+        #expect(result.windowEnd == "2028-02-29")
+    }
+
+    @Test("Month portion with delta days shifts both start and end")
+    func monthPortionWithDelta() {
+        let anchor = makeDate(year: 2018, month: 9, day: 1)
+        let rule = ScheduleRule(
+            distance: DateComponents(year: 8, month: 1),
+            windowDuration: .portion(.early)
+        )
+        let result = ScheduleResolver.resolve(anchor: anchor, rule: rule, deltaDays: 3)
+
+        #expect(result.windowStart == "2026-10-04")
+        #expect(result.windowEnd == "2026-10-13")
+    }
+
     @Test("resolve is deterministic across multiple calls")
     func determinism() {
         let anchor = makeDate(year: 2020, month: 6, day: 15)
         let rule = ScheduleRule(
             distance: DateComponents(year: 3),
             target: DateComponents(month: 9, day: 1),
-            windowDuration: DateComponents(day: 7)
+            windowDuration: .components(DateComponents(day: 7))
         )
 
         let results = (0..<10).map { _ in

@@ -88,6 +88,30 @@ struct DerivePatternTests {
         #expect(p == .periodDays(year: 2026, month: 8, day: 15, days: 10))
     }
 
+    @Test("MonthPortion precision, day 1 → early")
+    func monthPortionEarly() {
+        let p = WindowDisplayFormatter.derivePattern(
+            windowStart: "2026-10-01", windowEnd: "2026-10-10", precision: .monthPortion
+        )
+        #expect(p == .monthPortion(year: 2026, month: 10, portion: .early))
+    }
+
+    @Test("MonthPortion precision, day 11 → mid")
+    func monthPortionMid() {
+        let p = WindowDisplayFormatter.derivePattern(
+            windowStart: "2026-10-11", windowEnd: "2026-10-20", precision: .monthPortion
+        )
+        #expect(p == .monthPortion(year: 2026, month: 10, portion: .mid))
+    }
+
+    @Test("MonthPortion precision, day 21 → late")
+    func monthPortionLate() {
+        let p = WindowDisplayFormatter.derivePattern(
+            windowStart: "2026-10-21", windowEnd: "2026-10-31", precision: .monthPortion
+        )
+        #expect(p == .monthPortion(year: 2026, month: 10, portion: .late))
+    }
+
     @Test("Invalid ISO string → nil")
     func invalidInput() {
         let p = WindowDisplayFormatter.derivePattern(
@@ -158,6 +182,33 @@ struct FormatKoreanTests {
             currentYear: thisYear, locale: ko
         )
         #expect(s == "1/6부터 2주간")
+    }
+
+    @Test("monthPortion early → '10월 초'")
+    func monthPortionEarly() {
+        let s = WindowDisplayFormatter.format(
+            .monthPortion(year: thisYear, month: 10, portion: .early),
+            currentYear: thisYear, locale: ko
+        )
+        #expect(s == "10월 초")
+    }
+
+    @Test("monthPortion mid → '10월 중'")
+    func monthPortionMid() {
+        let s = WindowDisplayFormatter.format(
+            .monthPortion(year: thisYear, month: 10, portion: .mid),
+            currentYear: thisYear, locale: ko
+        )
+        #expect(s == "10월 중")
+    }
+
+    @Test("monthPortion late → '10월 말'")
+    func monthPortionLate() {
+        let s = WindowDisplayFormatter.format(
+            .monthPortion(year: thisYear, month: 10, portion: .late),
+            currentYear: thisYear, locale: ko
+        )
+        #expect(s == "10월 말")
     }
 
     @Test("exactDate, current year → 'M/D (요일)'")
@@ -243,6 +294,33 @@ struct FormatEnglishTests {
         #expect(s == "Nov 25, ~5 days")
     }
 
+    @Test("monthPortion early → 'early Oct'")
+    func monthPortionEarly() {
+        let s = WindowDisplayFormatter.format(
+            .monthPortion(year: thisYear, month: 10, portion: .early),
+            currentYear: thisYear, locale: en
+        )
+        #expect(s == "early Oct")
+    }
+
+    @Test("monthPortion mid → 'mid Oct'")
+    func monthPortionMid() {
+        let s = WindowDisplayFormatter.format(
+            .monthPortion(year: thisYear, month: 10, portion: .mid),
+            currentYear: thisYear, locale: en
+        )
+        #expect(s == "mid Oct")
+    }
+
+    @Test("monthPortion late → 'late Oct'")
+    func monthPortionLate() {
+        let s = WindowDisplayFormatter.format(
+            .monthPortion(year: thisYear, month: 10, portion: .late),
+            currentYear: thisYear, locale: en
+        )
+        #expect(s == "late Oct")
+    }
+
     @Test("periodDays singular → 'Nov 25, ~1 day'")
     func periodDaysSingular() {
         let s = WindowDisplayFormatter.format(
@@ -304,6 +382,33 @@ struct FormatJapaneseTests {
             currentYear: thisYear, locale: ja
         )
         #expect(s == "5月〜6月頃")
+    }
+
+    @Test("monthPortion early → '10月上旬'")
+    func monthPortionEarly() {
+        let s = WindowDisplayFormatter.format(
+            .monthPortion(year: thisYear, month: 10, portion: .early),
+            currentYear: thisYear, locale: ja
+        )
+        #expect(s == "10月上旬")
+    }
+
+    @Test("monthPortion mid → '10月中旬'")
+    func monthPortionMid() {
+        let s = WindowDisplayFormatter.format(
+            .monthPortion(year: thisYear, month: 10, portion: .mid),
+            currentYear: thisYear, locale: ja
+        )
+        #expect(s == "10月中旬")
+    }
+
+    @Test("monthPortion late → '10月下旬'")
+    func monthPortionLate() {
+        let s = WindowDisplayFormatter.format(
+            .monthPortion(year: thisYear, month: 10, portion: .late),
+            currentYear: thisYear, locale: ja
+        )
+        #expect(s == "10月下旬")
     }
 
     @Test("weekOfMonth → '5月第2週'")

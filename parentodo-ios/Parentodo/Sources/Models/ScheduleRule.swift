@@ -9,7 +9,57 @@ enum Precision: String, Codable, Sendable {
     case week
     case period
     case month
+    case monthPortion
     case year
+}
+
+// MARK: - MonthPortion
+
+/// Sub-month granularity: early (1–10), mid (11–20), late (21–end).
+enum MonthPortion: String, Codable, Equatable, Sendable {
+    case early, mid, late
+}
+
+// MARK: - WindowDuration
+
+/// Either a DateComponents-based duration or a month portion (early/mid/late).
+/// JSON examples: `{ "day": 10 }`, `{ "month": 1 }`, `"early"`, `"mid"`, `"late"`
+enum WindowDuration: Codable, Equatable, Sendable {
+    case components(DateComponents)
+    case portion(MonthPortion)
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let str = try? container.decode(String.self),
+           let portion = MonthPortion(rawValue: str) {
+            self = .portion(portion)
+        } else {
+            let comps = try container.decode(DateComponents.self)
+            self = .components(comps)
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .portion(let p):
+            try container.encode(p.rawValue)
+        case .components(let c):
+            try container.encode(c)
+        }
+    }
+
+    /// Convenience: extract DateComponents if this is a components case.
+    var dateComponents: DateComponents? {
+        if case .components(let c) = self { return c }
+        return nil
+    }
+
+    /// Convenience: extract MonthPortion if this is a portion case.
+    var monthPortion: MonthPortion? {
+        if case .portion(let p) = self { return p }
+        return nil
+    }
 }
 
 // MARK: - AnchorType
@@ -36,13 +86,13 @@ struct ScheduleRule: Codable, Equatable, Sendable {
     let calendar: Calendar.Identifier
     let distance: DateComponents
     let target: DateComponents?
-    let windowDuration: DateComponents?
+    let windowDuration: WindowDuration?
 
     init(
         calendar: Calendar.Identifier = .gregorian,
         distance: DateComponents,
         target: DateComponents? = nil,
-        windowDuration: DateComponents? = nil
+        windowDuration: WindowDuration? = nil
     ) {
         self.calendar = calendar
         self.distance = distance
@@ -64,7 +114,7 @@ struct ScheduleRule: Codable, Equatable, Sendable {
         self.calendar = Self.calendarIdentifier(from: calString)
         self.distance = try container.decode(DateComponents.self, forKey: .distance)
         self.target = try container.decodeIfPresent(DateComponents.self, forKey: .target)
-        self.windowDuration = try container.decodeIfPresent(DateComponents.self, forKey: .windowDuration)
+        self.windowDuration = try container.decodeIfPresent(WindowDuration.self, forKey: .windowDuration)
     }
 
     func encode(to encoder: Encoder) throws {

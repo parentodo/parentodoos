@@ -8,6 +8,7 @@ enum WindowPattern: Equatable, Sendable {
     case yearOnly(year: Int)
     case exactDate(year: Int, month: Int, day: Int)
     case singleMonth(year: Int, month: Int)
+    case monthPortion(year: Int, month: Int, portion: MonthPortion)
     case monthRange(year: Int, startMonth: Int, endMonth: Int)
     case weekOfMonth(year: Int, month: Int, week: Int)
     case periodDays(year: Int, month: Int, day: Int, days: Int)
@@ -105,6 +106,8 @@ struct WindowDisplayFormatter {
             return .exactDate(year: start.year, month: start.month, day: start.day)
         case .month:
             return deriveMonthPattern(start: start, windowEnd: windowEnd)
+        case .monthPortion:
+            return deriveMonthPortionPattern(start: start)
         case .week:
             let week = (start.day - 1) / 7 + 1
             return .weekOfMonth(year: start.year, month: start.month, week: week)
@@ -137,6 +140,10 @@ struct WindowDisplayFormatter {
             let ctx = FormatContext(year: year, currentYear: currentYear, locale: locale)
             return formatMonth(month, ctx: ctx)
 
+        case .monthPortion(let year, let month, let portion):
+            let ctx = FormatContext(year: year, currentYear: currentYear, locale: locale)
+            return formatMonthPortion(month: month, portion: portion, ctx: ctx)
+
         case .monthRange(let year, let startMonth, let endMonth):
             let ctx = FormatContext(year: year, currentYear: currentYear, locale: locale)
             return formatMonthRange(start: startMonth, end: endMonth, ctx: ctx)
@@ -166,8 +173,23 @@ private extension WindowDisplayFormatter {
 
     static let gregorian = Calendar(identifier: .gregorian)
 
+    static func deriveMonthPortionPattern(start: ISODate) -> WindowPattern {
+        let portion: MonthPortion
+        switch start.day {
+        case 1...10:  portion = .early
+        case 11...20: portion = .mid
+        default:      portion = .late
+        }
+        return .monthPortion(year: start.year, month: start.month, portion: portion)
+    }
+
     static func deriveMonthPattern(start: ISODate, windowEnd: String) -> WindowPattern {
         if let end = ISODate(windowEnd), end.month != start.month {
+            // end == 1st of next month means "whole single month", not a range
+            let nextMonth = start.month == 12 ? 1 : start.month + 1
+            if end.day == 1, end.month == nextMonth {
+                return .singleMonth(year: start.year, month: start.month)
+            }
             return .monthRange(year: start.year, startMonth: start.month, endMonth: end.month)
         }
         return .singleMonth(year: start.year, month: start.month)
@@ -202,6 +224,36 @@ private extension WindowDisplayFormatter {
         case "ko": return "\(ctx.prefix)\(month)월중"
         case "ja": return "\(ctx.prefix)\(month)月頃"
         default:   return "\(ctx.prefix)\(monthFull(month, locale: ctx.locale))"
+        }
+    }
+
+    static func formatMonthPortion(month: Int, portion: MonthPortion, ctx: FormatContext) -> String {
+        switch ctx.lang {
+        case "ko":
+            let suffix: String
+            switch portion {
+            case .early: suffix = "초"
+            case .mid:   suffix = "중"
+            case .late:  suffix = "말"
+            }
+            return "\(ctx.prefix)\(month)월 \(suffix)"
+        case "ja":
+            let suffix: String
+            switch portion {
+            case .early: suffix = "上旬"
+            case .mid:   suffix = "中旬"
+            case .late:  suffix = "下旬"
+            }
+            return "\(ctx.prefix)\(month)月\(suffix)"
+        default:
+            let label: String
+            switch portion {
+            case .early: label = "early"
+            case .mid:   label = "mid"
+            case .late:  label = "late"
+            }
+            let m = monthShort(month, locale: ctx.locale)
+            return "\(ctx.prefix)\(label) \(m)"
         }
     }
 

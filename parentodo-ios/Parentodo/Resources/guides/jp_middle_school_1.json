@@ -31,13 +31,13 @@
     {
       "id": "jp_ms1_04",
       "title": "Class observation day (授業参観)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 0, "month": 1 }, "target": { "day": 10 }, "window_duration": { "day": 14 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 0, "month": 1 }, "target": null, "window_duration": "mid" },
       "sort_order": 4
     },
     {
       "id": "jp_ms1_05",
       "title": "First midterm exams (中間テスト)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 0, "month": 2 }, "target": { "day": 15 }, "window_duration": { "day": 7 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 0, "month": 2 }, "target": null, "window_duration": "mid" },
       "sort_order": 5
     },
     {
@@ -67,7 +67,7 @@
     {
       "id": "jp_ms1_10",
       "title": "Second term exams (期末テスト)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 0, "month": 7 }, "target": { "day": 20 }, "window_duration": { "day": 7 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 0, "month": 7 }, "target": null, "window_duration": "late" },
       "sort_order": 10
     },
     {
@@ -85,7 +85,7 @@
     {
       "id": "jp_ms1_13",
       "title": "Year-end exams (学年末テスト)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 0, "month": 10 }, "target": { "day": 20 }, "window_duration": { "day": 7 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 0, "month": 10 }, "target": null, "window_duration": "late" },
       "sort_order": 13
     },
     {

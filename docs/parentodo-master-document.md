@@ -158,14 +158,25 @@ erDiagram
 ### ScheduleRule — 템플릿 규칙 (immutable, DateComponents 기반)
 
 > 참고: [DateComponents 공식 문서](https://developer.apple.com/documentation/foundation/datecomponents)
+> 가이드 JSON 작성법: [`docs/guide-authoring.md`](guide-authoring.md)
 
 ```swift
-struct ScheduleRule: Codable {
+struct ScheduleRule: Codable, Equatable, Sendable {
     let calendar: Calendar.Identifier   // .gregorian, .chinese, .islamic 등
     let distance: DateComponents         // anchor에서 거리 (e.g., year: 8, month: -1)
     let target: DateComponents?         // 월 내 정렬 (e.g., day: 15, weekOfMonth: 2)
-    let windowDuration: DateComponents? // fuzzy 범위 (nil = exact day)
+    let windowDuration: WindowDuration? // fuzzy 범위 (nil = exact day)
 }
+
+/// DateComponents 기반 구간 또는 월 분할(MonthPortion) 문자열.
+/// JSON: `{ "day": 10 }`, `{ "month": 1 }`, `"early"`, `"mid"`, `"late"`
+enum WindowDuration: Codable, Equatable, Sendable {
+    case components(DateComponents)       // { "day": 10 }, { "month": 1 }
+    case portion(MonthPortion)            // "early", "mid", "late"
+}
+
+/// 월 내 구간: early (1~10일), mid (11~20일), late (21~말일)
+enum MonthPortion: String, Codable { case early, mid, late }
 ```
 
 DateComponents의 nil 필드가 곧 fuzzy:
@@ -173,6 +184,19 @@ DateComponents의 nil 필드가 곧 fuzzy:
 - `DateComponents(month: 10)` → "10월 어딘가"
 - `DateComponents(month: 11, day: 15)` → "11월 15일 정확히"
 - `DateComponents(month: 5, weekOfMonth: 2)` → "5월 2주차"
+
+### Precision — windowDuration에서 유도
+
+```swift
+enum Precision: String, Codable, Sendable {
+    case day          // windowDuration == nil → 정확한 날짜
+    case week         // day == 7 또는 weekOfMonth/weekOfYear 키
+    case period       // day > 0 (7 제외)
+    case month        // month ≥ 1
+    case monthPortion // WindowDuration.portion (early/mid/late)
+    case year         // year ≥ 1
+}
+```
 
 ### ResolvedWindow — 계산 결과
 
@@ -201,16 +225,18 @@ struct ResolvedWindow {
 
 ### 출산준비물 (`anchor_type: due_date`, `calendar: .gregorian`)
 
+> 실제 JSON: [`guides/kr_birth_preparation.json`](../parentodo-ios/Parentodo/Resources/guides/kr_birth_preparation.json)
+
 | todo 이름 | distance | target | windowDuration | precision |
 | --- | --- | --- | --- | --- |
-| 肌着・紙おむつ | `week: -9` | nil | nil | day |
-| チャイルドシート | `week: -9` | nil | nil | day |
-| 入院バッグ | `week: -6` | nil | nil | day |
-| 哺乳瓶・消毒グッズ | `week: -6` | nil | nil | day |
-| 産後パッド・退院着 | `week: -2` | nil | nil | day |
-| 抱っこひも | `week: 3` | nil | nil | day |
-| ベビーカー | `week: 4` | nil | nil | day |
-| 離乳食用品 | `week: 17` | nil | nil | day |
+| Prepare swaddles & diapers | `weekOfYear: -9` | nil | nil | day |
+| Install car seat | `weekOfYear: -9` | nil | nil | day |
+| Pack hospital bag | `weekOfYear: -6` | nil | nil | day |
+| Prepare bottles & sterilizer | `weekOfYear: -6` | nil | nil | day |
+| Postpartum pads & discharge outfit | `weekOfYear: -2` | nil | nil | day |
+| Buy baby carrier | `weekOfYear: 3` | nil | nil | day |
+| Buy stroller | `weekOfYear: 4` | nil | nil | day |
+| Prepare baby food supplies | `weekOfYear: 17` | nil | nil | day |
 
 ### 아이 기념일 (`anchor_type: birth_date`, `calendar: .gregorian`)
 
@@ -225,22 +251,24 @@ struct ResolvedWindow {
 
 ### 초등3학년 행사 (`anchor_type: school_entry_date`, `calendar: .gregorian`)
 
+> 실제 JSON: [`guides/kr_grade3_events.json`](../parentodo-ios/Parentodo/Resources/guides/kr_grade3_events.json)
+>
 > school_entry_date anchor: 모든 아이의 entry_month 동일 → distance에 month 포함 (상대 거리).
 > distance `year: 2` = 입학 후 2년 = 3학년. `month: N` = 입학월에서 N개월 후.
 > 음수 distance 허용: `month: -1` = 입학 1개월 전 (준비 이벤트).
 
 | todo 이름 | distance | target | windowDuration | precision |
 | --- | --- | --- | --- | --- |
-| 개학일 | `year: 2` | `day:1` | `day: 10` | period |
-| 학부모 상담 | `year: 2, month: 1` | `day:11` | `day: 10` | period |
+| 개학일 | `year: 2` | nil | `"early"` | monthPortion |
+| 학부모 상담 | `year: 2, month: 1` | nil | `"mid"` | monthPortion |
 | 봄 소풍 | `year: 2, month: 2` | `weekOfMonth:2` | `day: 7` | week |
 | 수영 수업 | `year: 2, month: 3` | nil | `month: 1` | month |
 | 여름방학 시작 | `year: 2, month: 4` | `day:20` | nil | day |
-| 2학기 개학 | `year: 2, month: 6` | `day:1` | `day: 10` | period |
+| 2학기 개학 | `year: 2, month: 6` | nil | `"early"` | monthPortion |
 | 운동회 | `year: 2, month: 7` | nil | `month: 1` | month |
-| 학예회 | `year: 2, month: 8` | `day:21` | `day: 10` | period |
-| 겨울방학 | `year: 2, month: 9` | `day:21` | `day: 11` | period |
-| 종업식 | `year: 2, month: 11` | `day:11` | `day: 10` | period |
+| 학예회 | `year: 2, month: 8` | nil | `"late"` | monthPortion |
+| 겨울방학 | `year: 2, month: 9` | nil | `"late"` | monthPortion |
+| 종업식 | `year: 2, month: 11` | nil | `"mid"` | monthPortion |
 
 ### 비그레고리안 예시
 
@@ -292,29 +320,40 @@ func resolve(anchor: Date, rule: ScheduleRule, deltaDays: Int = 0,
     // Step 1: distance 적용 — anchor에서 거리만큼 이동
     let base = cal.date(byAdding: rule.distance, to: anchor)!
 
-    // Step 2: target 정렬 (있으면) — 월 내 day/week 위치 정렬
+    // Step 2: target 정렬 (있으면) — base - 1일에서 forward search
     let start: Date
     if let target = rule.target {
-        // distance가 월 정밀도로 base를 올바른 달에 배치하므로,
-        // forward search는 해당 달 내에서 day/week를 찾음
-        start = cal.nextDate(after: base, matching: target, matchingPolicy: .nextTime)!
+        // base - 1일에서 forward search → base 당일도 매칭 대상에 포함
+        let dayBefore = cal.date(byAdding: .day, value: -1, to: base)!
+        start = cal.nextDate(after: dayBefore, matching: target, matchingPolicy: .nextTime)!
     } else {
         start = base
     }
 
-    // Step 3: window 계산
+    // Step 3: window 계산 (portion 분기 포함)
+    let windowStart: Date
     let end: Date
-    if let dur = rule.windowDuration {
-        end = cal.date(byAdding: dur, to: start)!
+    if let wd = rule.windowDuration {
+        switch wd {
+        case .components(let dur):
+            windowStart = start
+            end = cal.date(byAdding: dur, to: start)!
+        case .portion(let portion):
+            // early: 1~10일, mid: 11~20일, late: 21~말일
+            let (pStart, pEnd) = resolveMonthPortion(portion, baseDate: start, calendar: cal)
+            windowStart = pStart
+            end = pEnd
+        }
     } else {
+        windowStart = start
         end = start  // exact day: window_start == window_end
     }
 
     // Step 4: user_delta_days 적용
-    let adjustedStart = cal.date(byAdding: .day, value: deltaDays, to: start)!
+    let adjustedStart = cal.date(byAdding: .day, value: deltaDays, to: windowStart)!
     let adjustedEnd = cal.date(byAdding: .day, value: deltaDays, to: end)!
 
-    // Step 5: precision 유도
+    // Step 5: precision 유도 — WindowDuration 타입에서 결정
     let precision = derivePrecision(windowDuration: rule.windowDuration)
     let dueAt = (precision == .day) ? adjustedStart : nil
 
@@ -327,9 +366,14 @@ func resolve(anchor: Date, rule: ScheduleRule, deltaDays: Int = 0,
 }
 ```
 
+> **Step 2 − forward search 기점**: `base - 1일`에서 시작하여 base 당일도 매칭 대상에 포함한다.
+> 이전 코드는 `after: base`로 시작하여 base 당일이 target과 일치해도 다음 달로 넘어가는 버그가 있었다.
+>
+> **Step 3 − MonthPortion**: `"early"`, `"mid"`, `"late"` 문자열은 `WindowDuration.portion`으로 디코딩되어,
+> start를 해당 월의 구간(1~10, 11~20, 21~말일)으로 재설정한다.
+>
 > **Year boundary**: `Calendar.nextDate(after:matching:matchingPolicy: .nextTime)`이 자동 처리.
 > `base = 2029-04-01`, `target = month:2` → **2030-02-01** (다음 해 2월).
-> 커스텀 yearOffset 공식 불필요.
 >
 > **주 시작일**: `cal.firstWeekday` 설정으로 `weekOfMonth` 계산이 자동 반영.
 > 같은 "5월 2주차"가 월요일 시작이면 5/5~5/11, 일요일 시작이면 5/4~5/10.
@@ -879,10 +923,11 @@ struct TemplateItem: Codable {
 
 struct ScheduleRule: Codable {
     let calendar: String                      // "gregorian", "chinese", "islamic"
-    let distance: [String: Int]               // {"year": 2, "month": 7}, {"week": -9}
-    let target: [String: Int]?                // {"month": 11, "day": 21}
-    let windowDuration: [String: Int]?        // {"day": 10}, nil = exact day
+    let distance: [String: Int]               // {"year": 2, "month": 7}, {"weekOfYear": -9}
+    let target: [String: Int]?                // {"day": 21}, {"weekOfMonth": 2}
+    let windowDuration: WindowDuration?       // {"day": 10}, "early"/"mid"/"late", nil = exact day
 }
+// WindowDuration: [String: Int] (e.g. {"day": 10}) 또는 String ("early", "mid", "late")
 ```
 
 > **`LocalizedText` 설계**: `[String: String]` 딕셔너리로 locale code → text 매핑.

@@ -19,13 +19,13 @@
     {
       "id": "jp_hs2_02",
       "title": "Course selection deadline (科目選択)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1 }, "target": { "day": 20 }, "window_duration": { "day": 10 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1 }, "target": null, "window_duration": "late" },
       "sort_order": 2
     },
     {
       "id": "jp_hs2_03",
       "title": "First midterm exams (中間テスト)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 1 }, "target": { "day": 20 }, "window_duration": { "day": 7 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 1 }, "target": null, "window_duration": "late" },
       "sort_order": 3
     },
     {
@@ -37,7 +37,7 @@
     {
       "id": "jp_hs2_05",
       "title": "First term finals (期末テスト)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 3 }, "target": { "day": 1 }, "window_duration": { "day": 7 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 3 }, "target": null, "window_duration": "early" },
       "sort_order": 5
     },
     {
@@ -49,7 +49,7 @@
     {
       "id": "jp_hs2_07",
       "title": "Culture festival prep (文化祭準備)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 5 }, "target": { "day": 1 }, "window_duration": { "day": 14 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 5 }, "target": null, "window_duration": "early" },
       "sort_order": 7
     },
     {
@@ -61,7 +61,7 @@
     {
       "id": "jp_hs2_09",
       "title": "Second midterm exams (中間テスト)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 6 }, "target": { "day": 15 }, "window_duration": { "day": 7 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 6 }, "target": null, "window_duration": "mid" },
       "sort_order": 9
     },
     {
@@ -73,7 +73,7 @@
     {
       "id": "jp_hs2_11",
       "title": "Second term finals (期末テスト)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 8 }, "target": { "day": 1 }, "window_duration": { "day": 7 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 8 }, "target": null, "window_duration": "early" },
       "sort_order": 11
     },
     {
@@ -85,7 +85,7 @@
     {
       "id": "jp_hs2_13",
       "title": "Year-end exams (学年末テスト)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 10 }, "target": { "day": 20 }, "window_duration": { "day": 7 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 10 }, "target": null, "window_duration": "late" },
       "sort_order": 13
     },
     {

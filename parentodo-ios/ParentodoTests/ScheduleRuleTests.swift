@@ -20,12 +20,12 @@ struct ScheduleRuleTests {
         let a = ScheduleRule(
             distance: DateComponents(year: 2),
             target: DateComponents(month: 3, day: 1),
-            windowDuration: DateComponents(day: 10)
+            windowDuration: .components(DateComponents(day: 10))
         )
         let b = ScheduleRule(
             distance: DateComponents(year: 2),
             target: DateComponents(month: 3, day: 1),
-            windowDuration: DateComponents(day: 10)
+            windowDuration: .components(DateComponents(day: 10))
         )
         #expect(a == b)
     }
@@ -43,7 +43,7 @@ struct ScheduleRuleTests {
             calendar: .gregorian,
             distance: DateComponents(year: 2),
             target: DateComponents(month: 5, weekOfMonth: 2),
-            windowDuration: DateComponents(day: 7)
+            windowDuration: .components(DateComponents(day: 7))
         )
         let data = try JSONEncoder().encode(rule)
         let decoded = try JSONDecoder().decode(ScheduleRule.self, from: data)
@@ -59,6 +59,26 @@ struct ScheduleRuleTests {
         #expect(decoded.target == nil)
         #expect(decoded.windowDuration == nil)
     }
+
+    @Test("Codable: portion string decodes correctly")
+    func codablePortionString() throws {
+        let json = """
+        {"calendar":"gregorian","distance":{"year":8,"month":1},"target":null,"windowDuration":"mid"}
+        """.data(using: .utf8)!
+        let rule = try JSONDecoder().decode(ScheduleRule.self, from: json)
+        #expect(rule.windowDuration == .portion(.mid))
+    }
+
+    @Test("Codable: portion round-trip preserves value")
+    func codablePortionRoundTrip() throws {
+        let rule = ScheduleRule(
+            distance: DateComponents(year: 2),
+            windowDuration: .portion(.late)
+        )
+        let data = try JSONEncoder().encode(rule)
+        let decoded = try JSONDecoder().decode(ScheduleRule.self, from: data)
+        #expect(decoded.windowDuration == .portion(.late))
+    }
 }
 
 // MARK: - Precision Tests
@@ -72,12 +92,13 @@ struct PrecisionTests {
         #expect(Precision.week.rawValue == "week")
         #expect(Precision.period.rawValue == "period")
         #expect(Precision.month.rawValue == "month")
+        #expect(Precision.monthPortion.rawValue == "monthPortion")
         #expect(Precision.year.rawValue == "year")
     }
 
     @Test("Codable round-trip")
     func codable() throws {
-        for p in [Precision.day, .week, .period, .month, .year] {
+        for p in [Precision.day, .week, .period, .month, .monthPortion, .year] {
             let data = try JSONEncoder().encode(p)
             let decoded = try JSONDecoder().decode(Precision.self, from: data)
             #expect(decoded == p)

@@ -2,6 +2,10 @@
 
 부모를 위한 육아 할 일(Todo) 관리 모바일 앱. 글로벌 타깃.
 
+## 문서 언어 규칙
+
+- 프로젝트 공식 언어: **한국어** (`docs/` 필수, 코드/커밋은 영어 허용)
+
 ## Ubiquitous Language (DDD)
 
 코드, UI, 문서 전체에서 동일한 용어를 사용한다. "template", "set" 등 내부 구현 용어를 사용하지 않는다.
@@ -9,20 +13,14 @@
 | 도메인 용어 | 의미 | 코드 타입 |
 |------------|------|----------|
 | **Guide** | 육아 일정 가이드 (번들 JSON 정의) | `Guide` |
-| **GuideItem** | Guide 내 개별 일정 항목 | `GuideItem` |
-| **GuideRecord** | Firestore에 저장된 Guide 인스턴스 | `GuideRecord` |
 | **Todo** | 사용자에게 할당된 개별 할 일 | `Todo` |
 | **Member** | 가족 구성원 (부모/아이) | `FamilyMemberInfo` |
 
 **금지 용어**: `template`, `todoSet`, `set` (도메인 맥락에서)
 
-## 문서 언어 규칙
-
-- 프로젝트 공식 언어: **한국어** (`docs/` 필수, 코드/커밋은 영어 허용)
-
 ## Project Structure
 
-모노레포: `docs/` (기획), `scripts/` (CI), `parentodo-ios/` (iOS), `parentodo-android/` (Android)
+모노레포: `docs/` (기획), `scripts/` (CI), `parentodo-ios/` (iOS), `parentodo-web/` (Web)
 
 ## Firebase 배포
 
@@ -69,6 +67,25 @@
 - `Firestore.firestore()`와 `Firestore.firestore(database: "(default)")`는 **별도 싱글턴**일 수 있음 → 양쪽 모두 에뮬레이터 설정 필요
 - DerivedData에 여러 `Parentodo-*` 폴더 존재 시 `find | head -1`은 **최신이 아닌** 폴더 선택 → `ls -td | head -1` 사용
 
+## Worktree 규칙
+
+피처 브랜치는 반드시 `dev/build`에서 생성한다. **절대 `main`에서 분기하지 않는다.** 코드 변경 시 항상 해당 worktree 디렉토리 안에서 작업하고, 메인 레포 디렉토리에서 직접 수정하지 않는다.
+
+## 빌드 & 배포
+
+- 코드 변경 후 커밋 전에 반드시 빌드를 실행하여 컴파일 에러를 조기에 잡는다.
+- 현재 worktree 컨텍스트 밖의 파일을 수정하지 않는다.
+- 빌드 실패 시 심층 디버깅 전에 DerivedData 캐시 만료 및 코드 서명 설정을 먼저 확인한다.
+
+## Firebase & 에뮬레이터 주의사항
+
+로컬 개발에 Firebase 에뮬레이터를 사용한다. 주요 함정:
+
+- 테스트에서 Firestore 싱글턴 설정을 사용할 것
+- 기존 데이터 구조를 파악하지 않고 `setData(merge:true)` 사용 금지
+- 통합 테스트는 `clearFirestore` 대신 테스트별 고유 데이터를 사용할 것
+- 통합 테스트 + 유닛 테스트 동시 실행 시 MainActor/Firebase 데드락 주의
+
 ## 보안 경계
 
 - `.env`, 인증서, API 키 **절대 커밋 금지**
@@ -82,56 +99,12 @@
 | [`docs/ai-agent-rules.md`](docs/ai-agent-rules.md) | Git 규약, 멀티 에이전트 규칙, 위임 경계, worktree 규칙 |
 | [`docs/known-traps.md`](docs/known-traps.md) | XcodeGen, Firebase, SwiftUI, Firestore 함정 모음 |
 | [`docs/figma-validation-protocol.md`](docs/figma-validation-protocol.md) | Figma ↔ 구현 비교 절차, AXe/simctl 도구 |
+| [`docs/parentodo-master-document.md`](docs/parentodo-master-document.md) | 마스터 문서 (데이터 모델, Firestore 스키마, 도메인 규칙) |
 | [`docs/service-overview.md`](docs/service-overview.md) | 서비스 개요 (Figma 디자인 기반) |
 | [`docs/software-architecture.md`](docs/software-architecture.md) | Firestore 접근 패턴, 인증 아키텍처 |
 | [`docs/user-state-diagram.md`](docs/user-state-diagram.md) | 인증/네비게이션 상태 다이어그램 |
+| [`docs/family-invite-flow.md`](docs/family-invite-flow.md) | 가족 초대 플로우 (딥링크, 코드 생성, 권한) |
 | [`docs/ios-distribution-pipeline.md`](docs/ios-distribution-pipeline.md) | iOS 배포 파이프라인 (빌드→설치) |
+| [`docs/env-setup-guide.md`](docs/env-setup-guide.md) | CI/CD 환경 변수 설정 가이드 (.env) |
 | [`docs/simulator-debugging.md`](docs/simulator-debugging.md) | 시뮬레이터 디버깅 (xclog, CrashLogger, 딥링크) |
 | [`parentodo-ios/`](parentodo-ios/) | iOS 앱. `parentodo-ios/CLAUDE.md` 참조 |
-
-<!-- ooo:START -->
-<!-- ooo:VERSION:0.14.0 -->
-# Ouroboros — Specification-First AI Development
-
-> Before telling AI what to build, define what should be built.
-> As Socrates asked 2,500 years ago — "What do you truly know?"
-> Ouroboros turns that question into an evolutionary AI workflow engine.
-
-Most AI coding fails at the input, not the output. Ouroboros fixes this by
-**exposing hidden assumptions before any code is written**.
-
-1. **Socratic Clarity** — Question until ambiguity ≤ 0.2
-2. **Ontological Precision** — Solve the root problem, not symptoms
-3. **Evolutionary Loops** — Each evaluation cycle feeds back into better specs
-
-```
-Interview → Seed → Execute → Evaluate
-    ↑                           ↓
-    └─── Evolutionary Loop ─────┘
-```
-
-## ooo Commands
-
-Each command loads its agent/MCP on-demand. Details in each skill file.
-
-| Command | Loads |
-|---------|-------|
-| `ooo` | — |
-| `ooo interview` | `ouroboros:socratic-interviewer` |
-| `ooo seed` | `ouroboros:seed-architect` |
-| `ooo run` | MCP required |
-| `ooo evolve` | MCP: `evolve_step` |
-| `ooo evaluate` | `ouroboros:evaluator` |
-| `ooo unstuck` | `ouroboros:{persona}` |
-| `ooo status` | MCP: `session_status` |
-| `ooo setup` | — |
-| `ooo help` | — |
-
-## Agents
-
-Loaded on-demand — not preloaded.
-
-**Core**: socratic-interviewer, ontologist, seed-architect, evaluator,
-wonder, reflect, advocate, contrarian, judge
-**Support**: hacker, simplifier, researcher, architect
-<!-- ooo:END -->

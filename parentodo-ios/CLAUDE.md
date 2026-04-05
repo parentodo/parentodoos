@@ -6,7 +6,7 @@
 
 - **프로젝트 콘솔**: https://console.firebase.google.com/u/0/project/parentodo-4e4c6/overview
 - **프로젝트 ID**: parentodo-4e4c6
-- 현재 Firestore 연동 없음 (모든 데이터 하드코딩)
+- Firestore 연동 완료 (Auth, Family, Todo, User, Geo Repository)
 - **Firebase 설정 파일**: 빌드 시 `$CONFIGURATION`에 따라 자동 복사
   - Debug → `GoogleService-Info-dev.plist` (`com.2pac.parentodo.dev`)
   - Release → `GoogleService-Info-prod.plist` (`com.2pac.parentodo.prod`)
@@ -276,7 +276,7 @@ func signIn() async throws -> ASAuthorization {
 | Swift 버전 | 6.0 |
 | 프로젝트 생성 | XcodeGen (`project.yml`) |
 | 상태 관리 | `@Observable` (Observation framework) |
-| 데이터 | 모두 하드코딩 (`HardcodedData.swift`) |
+| 데이터 | Firestore (named DB) + 번들 JSON (Guide 정의) |
 | 빌드 자동화 | Fastlane (`fastlane/Fastfile`) |
 | 코드 서명 | Fastlane Match (appstore type) |
 | 개발 배포 | TestFlight (`com.2pac.parentodo.dev`) |
@@ -288,21 +288,43 @@ func signIn() async throws -> ASAuthorization {
 Parentodo/Sources/
 ├── App/
 │   ├── ParentodoApp.swift          # @main 엔트리 포인트
-│   └── RootView.swift              # 플로우 라우터 (splash→start→onboarding→tutorial→main)
+│   ├── RootView.swift              # 플로우 라우터 (splash→start→onboarding→tutorial→main)
+│   └── CrashLogger.swift           # 크래시 로깅 (Crashlytics 연동)
 ├── Models/
-│   └── HardcodedData.swift         # 모든 하드코딩 데이터 (Child, TodoItem, TodoSet 등)
+│   ├── FamilyDataStore.swift       # 가족 데이터 스토어 (@Observable)
+│   ├── ScheduleResolver.swift      # Guide 일정 resolve 로직
+│   ├── ScheduleRule.swift          # 일정 규칙 정의
+│   ├── ParentodoUser.swift         # 사용자 모델
+│   ├── HardcodedData.swift         # 번들 Guide 정의 데이터
+│   └── ...                         # AuthResult, CryptoExtensions, AttentionPolicy 등
+├── Repositories/
+│   ├── AuthRepository.swift        # Firebase Auth
+│   ├── FamilyRepository.swift      # 가족 CRUD (Firestore)
+│   ├── TodoRepository.swift        # 할일 CRUD (Firestore)
+│   ├── UserRepository.swift        # 사용자 CRUD (Firestore)
+│   └── GeoRepository.swift         # 위치 기반 서비스
+├── ViewModels/
+│   ├── HomeViewModel.swift         # 홈 화면
+│   ├── LoginViewModel.swift        # 로그인 (+ MagicLink 확장)
+│   ├── OnboardingFlowViewModel.swift # 온보딩 플로우
+│   ├── SettingViewModel.swift      # 설정
+│   ├── StatusViewModel.swift       # 상태/통계
+│   └── InviteCodeEntryViewModel.swift # 초대 코드 입력
 ├── Navigation/
 │   ├── AppState.swift              # 앱 네비게이션 상태 (@Observable)
-│   └── SharedComponents.swift      # 공통 UI 컴포넌트 (BottomActionButton 등)
+│   ├── SharedComponents.swift      # 공통 UI 컴포넌트 (BottomActionButton 등)
+│   ├── FeltDollViews.swift         # 펠트 인형 일러스트 컴포넌트
+│   └── ImageAsset.swift            # 이미지 에셋 관리
 └── Views/
+    ├── Auth/                       # LoginView, AppleSignInCoordinator, ATTPromptView
     ├── Splash/                     # SplashView, StartView
-    ├── Onboarding/                 # ChildCountView, ChildProfileView, TodoSetSelectionView
+    ├── Onboarding/                 # ChildCountView, ChildProfileView, GuideSelectionView
     ├── Tutorial/                   # TutorialView (4페이지 스와이프)
     ├── Main/                       # MainTabView, HomeView (시간 기반 할일 목록)
     ├── NewEdit/                    # NewEditView (할일 생성/수정)
     ├── Setting/                    # SettingView (가족, 뷰설정, 플랜)
     ├── Status/                     # StatusView (진행률, 멤버별 통계)
-    ├── Contents/                   # ContentsView (할일 세트 브라우징)
+    ├── Contents/                   # ContentsView (Guide 브라우징)
     └── Filter/                     # FilterView (멤버, 시간 카테고리 필터)
 ```
 
@@ -314,10 +336,10 @@ Splash (2초) → Start → Onboarding
   ├── 2. 자녀 프로필 입력 (반복)
   └── 3. 할일 세트 선택
 → Tutorial (4페이지) → Main (탭 바)
-  ├── ホーム — 시간 카테고리별 할일 목록 (+새 할일, 필터)
-  ├── コンテンツ — 할일 세트 브라우징
-  ├── ステータス — 진행률 & 통계
-  └── 設定 — 가족, 표시, 플랜 관리
+  ├── 홈 — 시간 카테고리별 할일 목록 (+새 할일, 필터)
+  ├── 콘텐츠 — Guide 브라우징
+  ├── 상태 — 진행률 & 통계
+  └── 설정 — 가족, 표시, 플랜 관리
 ```
 
 ## Figma 디자인

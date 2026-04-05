@@ -104,7 +104,7 @@ struct GuideCodableTests {
         #expect(set.schoolSystem?.birthYearOffset == 13)
         #expect(set.items.count == 1)
         #expect(set.items[0].scheduleRule.target?.month == 4)
-        #expect(set.items[0].scheduleRule.windowDuration?.day == 5)
+        #expect(set.items[0].scheduleRule.windowDuration?.dateComponents?.day == 5)
     }
 
     @Test("Decodes all bundled JSON guide files without error")

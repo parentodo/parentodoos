@@ -217,6 +217,14 @@ print(f\"{data['lineCoverage'] * 100:.1f}\")
   else
     log "Warning: No xcresult bundle found at $XCRESULT — skipping coverage check"
   fi
+
+  # Clean test bundle artifacts from app to prevent launch crashes.
+  # xcodebuild test embeds ParentodoTests.xctest in PlugIns/, but a subsequent
+  # incremental build won't remove it — causing the app to crash on launch
+  # when it tries to load the missing test bundle.
+  log "Cleaning test artifacts from app bundle..."
+  find ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/*/Parentodo.app/PlugIns \
+    -name "*.xctest" -exec rm -rf {} + 2>/dev/null || true
 else
   log "Skipping tests and coverage check (--skip-tests)"
 fi

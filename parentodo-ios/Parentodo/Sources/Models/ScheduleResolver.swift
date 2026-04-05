@@ -50,16 +50,28 @@ enum ScheduleResolver {
             start = base
         }
 
-        // Step 3: window end
+        // Step 3: window start/end (portion overrides start)
+        let windowStart: Date
         let end: Date
-        if let dur = rule.windowDuration {
-            end = cal.date(byAdding: dur, to: start) ?? start
+        if let wd = rule.windowDuration {
+            switch wd {
+            case .components(let dur):
+                windowStart = start
+                end = cal.date(byAdding: dur, to: start) ?? start
+            case .portion(let portion):
+                let (pStart, pEnd) = resolveMonthPortion(
+                    portion: portion, baseDate: start, calendar: cal
+                )
+                windowStart = pStart
+                end = pEnd
+            }
         } else {
+            windowStart = start
             end = start
         }
 
         // Step 4: user_delta_days
-        let adjustedStart = cal.date(byAdding: .day, value: deltaDays, to: start) ?? start
+        let adjustedStart = cal.date(byAdding: .day, value: deltaDays, to: windowStart) ?? windowStart
         let adjustedEnd = cal.date(byAdding: .day, value: deltaDays, to: end) ?? end
 
         // Step 5: precision
@@ -127,18 +139,63 @@ enum ScheduleResolver {
     /// Derive precision from windowDuration.
     /// nil duration = exact day. Otherwise based on the dominant component.
     static func derivePrecision(
-        windowDuration: DateComponents?,
+        windowDuration: WindowDuration?,
         calendar: Calendar = Calendar(identifier: .gregorian)
     ) -> Precision {
-        guard let dur = windowDuration else { return .day }
+        guard let wd = windowDuration else { return .day }
 
-        if (dur.year ?? 0) > 0 { return .year }
-        if (dur.month ?? 0) > 0 { return .month }
+        switch wd {
+        case .portion:
+            return .monthPortion
+        case .components(let dur):
+            if (dur.year ?? 0) > 0 { return .year }
+            if (dur.month ?? 0) > 0 { return .month }
 
-        let weeks = max(dur.weekOfMonth ?? 0, dur.weekOfYear ?? 0)
-        let days = dur.day ?? 0
-        if weeks > 0 || days == 7 { return .week }
-        return days > 0 ? .period : .day
+            let weeks = max(dur.weekOfMonth ?? 0, dur.weekOfYear ?? 0)
+            let days = dur.day ?? 0
+            if weeks > 0 || days == 7 { return .week }
+            return days > 0 ? .period : .day
+        }
+    }
+
+    // MARK: - Month Portion Resolution
+
+    /// Resolve a month portion to concrete start/end dates.
+    /// - early: 1st–10th
+    /// - mid: 11th–20th
+    /// - late: 21st–last day of month (handles 28/29/30/31)
+    static func resolveMonthPortion(
+        portion: MonthPortion,
+        baseDate: Date,
+        calendar: Calendar
+    ) -> (start: Date, end: Date) {
+        let year = calendar.component(.year, from: baseDate)
+        let month = calendar.component(.month, from: baseDate)
+
+        let startDay: Int
+        let endDay: Int
+
+        switch portion {
+        case .early:
+            startDay = 1
+            endDay = 10
+        case .mid:
+            startDay = 11
+            endDay = 20
+        case .late:
+            startDay = 21
+            let range = calendar.range(of: .day, in: .month, for: baseDate)
+            endDay = range?.upperBound.advanced(by: -1) ?? 28
+        }
+
+        var startComps = DateComponents()
+        startComps.year = year; startComps.month = month; startComps.day = startDay
+        var endComps = DateComponents()
+        endComps.year = year; endComps.month = month; endComps.day = endDay
+
+        let start = calendar.date(from: startComps) ?? baseDate
+        let end = calendar.date(from: endComps) ?? baseDate
+        return (start, end)
     }
 
     // MARK: - Private Helpers
