@@ -131,16 +131,16 @@ struct IllustrationImageViewAdditionalRenderTests {
     }
 }
 
-// MARK: - TodoSetImageView Render Tests
+// MARK: - GuideImageView Render Tests
 
-@Suite("TodoSetImageView Additional Render")
-struct TodoSetImageViewAdditionalRenderTests {
+@Suite("GuideImageView Additional Render")
+struct GuideImageViewAdditionalRenderTests {
     @Test("renders all todo sets")
     @MainActor func allSets() {
-        for todoSet in HardcodedData.todoSets {
-            let view = TodoSetImageView(todoSet: todoSet, size: 56)
+        for guide in HardcodedData.guides {
+            let view = GuideImageView(guide: guide, size: 56)
             let image = RenderTestHelpers.render(view)
-            #expect(image != nil, "Failed to render TodoSetImageView for \(todoSet.title)")
+            #expect(image != nil, "Failed to render GuideImageView for \(guide.title)")
         }
     }
 }

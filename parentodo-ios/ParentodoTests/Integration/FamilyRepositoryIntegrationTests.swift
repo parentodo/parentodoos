@@ -14,7 +14,7 @@ struct FamilyRepositoryIntegrationTests {
         }
         await EmulatorSetup.configure()
         await MainActor.run { UserRepository.useEmulators = true }
-        try await EmulatorSetup.clearFirestore()
+        // No clearFirestore — tests use unique UUID IDs, clearing causes SDK cache staleness
     }
 
     // MARK: - Helpers
@@ -22,7 +22,7 @@ struct FamilyRepositoryIntegrationTests {
     /// Seed a minimal user doc so batch writes referencing users/<uid> succeed.
     @MainActor
     private func seedUser(uid: String) async throws {
-        let db = Firestore.firestore(database: UserRepository.databaseName)
+        let db = UserRepository.firestoreDB
         try await db.collection("users").document(uid).setData([
             "uid": uid,
             "email": "\(uid)@test.com",
@@ -48,11 +48,11 @@ struct FamilyRepositoryIntegrationTests {
             gender: "female",
             birthDate: Date(timeIntervalSince1970: 631_152_000), // 1990-01-01
             children: []
-        )
+        ).familyId
 
         #expect(!familyId.isEmpty)
 
-        let db = Firestore.firestore(database: UserRepository.databaseName)
+        let db = UserRepository.firestoreDB
 
         // Family document exists
         let familySnap = try await db.collection("family").document(familyId).getDocument()
@@ -83,8 +83,8 @@ struct FamilyRepositoryIntegrationTests {
         try await seedUser(uid: userId)
 
         let children = [
-            ChildInput(name: "Yu", gender: "Boy", birthDate: Date(timeIntervalSince1970: 1_640_000_000)),
-            ChildInput(name: "Aki", gender: "Girl", birthDate: Date(timeIntervalSince1970: 1_650_000_000))
+            ChildInput(name: "Yu", gender: "Boy", birthDate: Date(timeIntervalSince1970: 1_640_000_000), isBorn: true),
+            ChildInput(name: "Aki", gender: "Girl", birthDate: Date(timeIntervalSince1970: 1_650_000_000), isBorn: true)
         ]
 
         let familyId = try await repo.createFamily(
@@ -93,9 +93,9 @@ struct FamilyRepositoryIntegrationTests {
             gender: "male",
             birthDate: nil,
             children: children
-        )
+        ).familyId
 
-        let db = Firestore.firestore(database: UserRepository.databaseName)
+        let db = UserRepository.firestoreDB
         let membersSnap = try await db.collection("family").document(familyId)
             .collection("members").getDocuments()
 
@@ -125,9 +125,9 @@ struct FamilyRepositoryIntegrationTests {
             gender: "female",
             birthDate: nil,
             children: []
-        )
+        ).familyId
 
-        let db = Firestore.firestore(database: UserRepository.databaseName)
+        let db = UserRepository.firestoreDB
         let membersSnap = try await db.collection("family").document(familyId)
             .collection("members").getDocuments()
         let parentData = membersSnap.documents.first?.data()
@@ -146,7 +146,7 @@ struct FamilyRepositoryIntegrationTests {
         let familyId = try await repo.createFamily(
             userId: userId, memberName: "Mom", gender: "female",
             birthDate: nil, children: []
-        )
+        ).familyId
 
         let inviteResult = try await repo.createInvite(familyId: familyId, userId: userId)
 
@@ -154,7 +154,7 @@ struct FamilyRepositoryIntegrationTests {
         #expect(inviteResult.shortCode.count == 6)
 
         // Verify invite doc in Firestore
-        let db = Firestore.firestore(database: UserRepository.databaseName)
+        let db = UserRepository.firestoreDB
         let inviteSnap = try await db.collection("family").document(familyId)
             .collection("invites").document(inviteResult.token).getDocument()
         #expect(inviteSnap.exists)
@@ -176,7 +176,7 @@ struct FamilyRepositoryIntegrationTests {
         let familyId = try await repo.createFamily(
             userId: userId, memberName: "Mom", gender: "female",
             birthDate: nil, children: []
-        )
+        ).familyId
 
         let inviteResult = try await repo.createInvite(familyId: familyId, userId: userId)
         let found = try await repo.lookupInvite(token: inviteResult.token)
@@ -205,7 +205,7 @@ struct FamilyRepositoryIntegrationTests {
         let familyId = try await repo.createFamily(
             userId: userId, memberName: "Mom", gender: "female",
             birthDate: nil, children: []
-        )
+        ).familyId
 
         let inviteResult = try await repo.createInvite(familyId: familyId, userId: userId)
         let found = try await repo.lookupInviteByShortCode(inviteResult.shortCode)
@@ -235,7 +235,7 @@ struct FamilyRepositoryIntegrationTests {
         let familyId = try await repo.createFamily(
             userId: creatorId, memberName: "Mom", gender: "female",
             birthDate: nil, children: []
-        )
+        ).familyId
 
         let inviteResult = try await repo.createInvite(familyId: familyId, userId: creatorId)
 
@@ -246,7 +246,7 @@ struct FamilyRepositoryIntegrationTests {
             children: []
         )
 
-        let db = Firestore.firestore(database: UserRepository.databaseName)
+        let db = UserRepository.firestoreDB
 
         // Family should now have both user IDs
         let familySnap = try await db.collection("family").document(familyId).getDocument()
@@ -284,12 +284,12 @@ struct FamilyRepositoryIntegrationTests {
         let familyId = try await repo.createFamily(
             userId: creatorId, memberName: "Mom", gender: "female",
             birthDate: nil, children: []
-        )
+        ).familyId
 
         let inviteResult = try await repo.createInvite(familyId: familyId, userId: creatorId)
 
         let children = [
-            ChildInput(name: "Sora", gender: "Boy", birthDate: Date())
+            ChildInput(name: "Sora", gender: "Boy", birthDate: Date(), isBorn: true)
         ]
 
         try await repo.joinFamily(
@@ -299,7 +299,7 @@ struct FamilyRepositoryIntegrationTests {
             children: children
         )
 
-        let db = Firestore.firestore(database: UserRepository.databaseName)
+        let db = UserRepository.firestoreDB
         let membersSnap = try await db.collection("family").document(familyId)
             .collection("members").getDocuments()
 
@@ -321,10 +321,10 @@ struct FamilyRepositoryIntegrationTests {
         let familyId = try await repo.createFamily(
             userId: creatorId, memberName: "Mom", gender: "female",
             birthDate: nil, children: []
-        )
+        ).familyId
 
         // Give joiner an existing family_id
-        let db = Firestore.firestore(database: UserRepository.databaseName)
+        let db = UserRepository.firestoreDB
         try await db.collection("users").document(joinerId).updateData(["family_id": "other-fam"])
 
         let inviteResult = try await repo.createInvite(familyId: familyId, userId: creatorId)
@@ -355,7 +355,7 @@ struct FamilyRepositoryIntegrationTests {
         let familyId = try await repo.createFamily(
             userId: creatorId, memberName: "Mom", gender: "female",
             birthDate: nil, children: []
-        )
+        ).familyId
 
         let inviteResult = try await repo.createInvite(familyId: familyId, userId: creatorId)
 
@@ -388,7 +388,7 @@ struct FamilyRepositoryIntegrationTests {
         let familyId = try await repo.createFamily(
             userId: userId, memberName: "Parent",
             gender: "female", birthDate: nil, children: []
-        )
+        ).familyId
 
         let members = try await repo.fetchMembersWithNullBirthDate(familyId: familyId)
         // The parent was created with nil birthDate → should be returned

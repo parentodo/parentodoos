@@ -1,17 +1,20 @@
 import SwiftUI
 
-struct TodoSetSelectionView: View {
+struct GuideSelectionView: View {
     @Bindable var state: OnboardingState
     var onBack: () -> Void
     var onComplete: () -> Void
+
+    // Load once, not per render
+    private let guides = GuideLoader.loadAll()
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    // Header - Figma: "Todo Sets" / "Save many todos at once"
+                    // Header - Figma: "Guides" / "Save many todos at once"
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Todo Sets")
+                        Text("Guides")
                             .font(.system(size: 24, weight: .bold))
                         Text("Save many todos at once")
                             .font(.system(size: 16))
@@ -20,19 +23,19 @@ struct TodoSetSelectionView: View {
                     .padding(.horizontal, 24)
                     .padding(.top, 20)
 
-                    // Large image cards - Figma style
+                    // Guide cards
                     VStack(spacing: 16) {
-                        ForEach(HardcodedData.todoSets) { todoSet in
+                        ForEach(guides) { guide in
                             Button {
-                                if state.selectedTodoSets.contains(todoSet.title) {
-                                    state.selectedTodoSets.remove(todoSet.title)
+                                if state.selectedGuides.contains(guide.id) {
+                                    state.selectedGuides.remove(guide.id)
                                 } else {
-                                    state.selectedTodoSets.insert(todoSet.title)
+                                    state.selectedGuides.insert(guide.id)
                                 }
                             } label: {
-                                TodoSetSelectionCard(
-                                    todoSet: todoSet,
-                                    isSelected: state.selectedTodoSets.contains(todoSet.title)
+                                GuideSelectionCard(
+                                    guide: guide,
+                                    isSelected: state.selectedGuides.contains(guide.id)
                                 )
                             }
                         }
@@ -54,30 +57,45 @@ struct TodoSetSelectionView: View {
     }
 }
 
-// MARK: - Todo Set Selection Card (Large image card - Figma style)
+// MARK: - Guide Selection Card
 
-private struct TodoSetSelectionCard: View {
-    let todoSet: TodoSet
+private struct GuideSelectionCard: View {
+    let guide: Guide
     let isSelected: Bool
 
     var body: some View {
         HStack(spacing: 16) {
-            // Large icon image area - ~80px with prominent background
-            TodoSetSelectionIcon(icon: todoSet.icon, size: 80)
+            // Emoji icon area
+            Text(guide.icon)
+                .font(.system(size: 36))
+                .frame(width: 80, height: 80)
+                .background(
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color.parentodoPink.opacity(0.3),
+                                    Color.parentodoPink.opacity(0.15)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                )
 
-            // Title + multi-line description
+            // Title + subtitle + item count
             VStack(alignment: .leading, spacing: 6) {
-                Text(todoSet.title)
+                Text(guide.title)
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(.primary)
 
-                Text(todoSet.subtitle)
+                Text(guide.subtitle)
                     .font(.system(size: 14))
                     .foregroundColor(.secondary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
 
-                Text("\(todoSet.items.count) items")
+                Text("\(guide.items.count)개 항목")
                     .font(.system(size: 12))
                     .foregroundColor(.parentodoPinkDark)
             }
@@ -105,29 +123,3 @@ private struct TodoSetSelectionCard: View {
     }
 }
 
-// MARK: - Todo Set Selection Icon (~80px icon with warm background)
-
-private struct TodoSetSelectionIcon: View {
-    let icon: String
-    var size: CGFloat = 80
-
-    var body: some View {
-        Image(systemName: icon)
-            .font(.system(size: size * 0.4))
-            .foregroundColor(.parentodoPinkDark)
-            .frame(width: size, height: size)
-            .background(
-                RoundedRectangle(cornerRadius: size * 0.2)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color.parentodoPink.opacity(0.3),
-                                Color.parentodoPink.opacity(0.15)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-            )
-    }
-}

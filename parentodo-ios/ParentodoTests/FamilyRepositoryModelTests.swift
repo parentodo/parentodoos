@@ -10,7 +10,7 @@ struct ChildInputTests {
     @Test("initializes with all fields")
     func fullInit() {
         let date = Date()
-        let input = ChildInput(name: "Yu", gender: "Boy", birthDate: date)
+        let input = ChildInput(name: "Yu", gender: "Boy", birthDate: date, isBorn: true)
         #expect(input.name == "Yu")
         #expect(input.gender == "Boy")
         #expect(input.birthDate == date)
@@ -20,8 +20,8 @@ struct ChildInputTests {
     func independence() {
         let date1 = Date()
         let date2 = Date(timeIntervalSinceNow: 86400)
-        let input1 = ChildInput(name: "A", gender: "Boy", birthDate: date1)
-        let input2 = ChildInput(name: "B", gender: "Girl", birthDate: date2)
+        let input1 = ChildInput(name: "A", gender: "Boy", birthDate: date1, isBorn: true)
+        let input2 = ChildInput(name: "B", gender: "Girl", birthDate: date2, isBorn: true)
         #expect(input1.name != input2.name)
         #expect(input1.gender != input2.gender)
     }

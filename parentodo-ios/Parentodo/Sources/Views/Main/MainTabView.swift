@@ -20,7 +20,7 @@ struct MainTabView: View {
             ContentsView()
                 .tabItem {
                     Image(systemName: "list.bullet")
-                    Text("Contents")
+                    Text("Guides")
                 }
                 .tag(MainTab.contents)
 

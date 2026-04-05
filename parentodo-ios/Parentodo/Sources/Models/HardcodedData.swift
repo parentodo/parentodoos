@@ -8,6 +8,7 @@ struct Child: Identifiable {
     var birthday: String
     var gender: Gender
     var avatarStyle: AvatarStyle
+    var isBorn: Bool = true
 
     enum Gender: String, CaseIterable {
         case male = "Boy"
@@ -55,23 +56,76 @@ enum TimeCategory: String, CaseIterable, Identifiable {
 
     var displayName: String { rawValue }
 
+    private static let dateLabelFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "M/d EEE"
+        return f
+    }()
+
     var dateLabel: String? {
+        let cal = Calendar.current
         switch self {
-        case .today: return "10/16 Wed"
-        case .tomorrow: return "10/17 Thu"
+        case .today:
+            return Self.dateLabelFormatter.string(from: Date())
+        case .tomorrow:
+            guard let tomorrow = cal.date(byAdding: .day, value: 1, to: Date()) else { return nil }
+            return Self.dateLabelFormatter.string(from: tomorrow)
         default: return nil
         }
     }
+
+    /// Compute TimeCategory from a window_start date string relative to today.
+    static func from(windowStart: String, today: Date = Date()) -> TimeCategory {
+        guard let startDate = Date.fromISODateString(windowStart) else { return .future }
+        let cal = Calendar.current
+        let startDay = cal.startOfDay(for: startDate)
+        let todayDay = cal.startOfDay(for: today)
+
+        let dayDiff = cal.dateComponents([.day], from: todayDay, to: startDay).day ?? 0
+
+        if dayDiff < 0 { return .reschedule }
+        if dayDiff == 0 { return .today }
+        if dayDiff == 1 { return .tomorrow }
+
+        // This week: within the current week
+        if cal.isDate(startDate, equalTo: today, toGranularity: .weekOfYear) {
+            return .thisWeek
+        }
+
+        // Next week
+        if let nextWeekStart = cal.date(byAdding: .weekOfYear, value: 1, to: todayDay),
+           cal.isDate(startDate, equalTo: nextWeekStart, toGranularity: .weekOfYear) {
+            return .nextWeek
+        }
+
+        // This month
+        if cal.isDate(startDate, equalTo: today, toGranularity: .month) {
+            return .thisMonth
+        }
+
+        // Next month
+        if let nextMonthStart = cal.date(byAdding: .month, value: 1, to: todayDay),
+           cal.isDate(startDate, equalTo: nextMonthStart, toGranularity: .month) {
+            return .nextMonth
+        }
+
+        // This year
+        if cal.isDate(startDate, equalTo: today, toGranularity: .year) {
+            return .thisYear
+        }
+
+        return .future
+    }
 }
 
-// MARK: - Todo Set (Plan Container)
+// MARK: - Guide (Plan Container)
 
-struct TodoSet: Identifiable, Hashable {
+struct SampleGuide: Identifiable, Hashable {
     let id = UUID()
     var title: String
     var subtitle: String
     var description: String
-    var items: [TodoSetItem]
+    var items: [SampleGuideItem]
     var icon: String
     var imageAssetName: String?
 
@@ -79,7 +133,7 @@ struct TodoSet: Identifiable, Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
-struct TodoSetItem: Identifiable {
+struct SampleGuideItem: Identifiable {
     let id = UUID()
     var title: String
     var period: String

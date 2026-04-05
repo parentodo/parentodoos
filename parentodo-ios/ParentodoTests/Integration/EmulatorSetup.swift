@@ -29,12 +29,15 @@ enum EmulatorSetup {
 
         Auth.auth().useEmulator(withHost: EmulatorConstants.host, port: EmulatorConstants.authPort)
 
-        let db = Firestore.firestore()
-        let settings = db.settings
-        settings.host = "\(EmulatorConstants.host):\(EmulatorConstants.firestorePort)"
-        settings.cacheSettings = MemoryCacheSettings()
-        settings.isSSLEnabled = false
-        db.settings = settings
+        // Configure BOTH Firestore singletons — Firestore.firestore() and
+        // Firestore.firestore(database:) are separate instances even for "(default)".
+        for db in [Firestore.firestore(), Firestore.firestore(database: "(default)")] {
+            let settings = db.settings
+            settings.host = "\(EmulatorConstants.host):\(EmulatorConstants.firestorePort)"
+            settings.cacheSettings = MemoryCacheSettings()
+            settings.isSSLEnabled = false
+            db.settings = settings
+        }
 
         isConfigured = true
     }

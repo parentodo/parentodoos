@@ -151,13 +151,13 @@ struct ChildProfileViewRenderTests {
     }
 }
 
-@Suite("TodoSetSelectionView Render")
-struct TodoSetSelectionViewRenderTests {
+@Suite("GuideSelectionView Render")
+struct GuideSelectionViewRenderTests {
     @Test("renders empty selection")
     @MainActor func emptySelectionRender() {
         let state = OnboardingState()
-        state.step = .todoSetSelection
-        let view = TodoSetSelectionView(state: state, onBack: {}, onComplete: {})
+        state.step = .guideSelection
+        let view = GuideSelectionView(state: state, onBack: {}, onComplete: {})
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }
@@ -165,9 +165,9 @@ struct TodoSetSelectionViewRenderTests {
     @Test("renders with selections")
     @MainActor func withSelectionsRender() {
         let state = OnboardingState()
-        state.step = .todoSetSelection
-        state.selectedTodoSets = ["出産準備", "予防接種", "離乳食"]
-        let view = TodoSetSelectionView(state: state, onBack: {}, onComplete: {})
+        state.step = .guideSelection
+        state.selectedGuides = ["出産準備", "予防接種", "離乳食"]
+        let view = GuideSelectionView(state: state, onBack: {}, onComplete: {})
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }
@@ -206,7 +206,11 @@ struct HomeViewRenderTests {
     @MainActor func collapsedRender() {
         let showNew = Binding.constant(false)
         let showFilter = Binding.constant(false)
+        let appState = AppState()
+        let store = FamilyDataStore()
         let view = HomeView(showNewTodo: showNew, showFilter: showFilter)
+            .environment(appState)
+            .environment(store)
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }
@@ -216,7 +220,8 @@ struct HomeViewRenderTests {
 struct ContentsViewRenderTests {
     @Test("renders default state")
     @MainActor func defaultRender() {
-        let view = ContentsView()
+        let store = FamilyDataStore()
+        let view = ContentsView().environment(store)
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }
@@ -226,7 +231,8 @@ struct ContentsViewRenderTests {
 struct StatusViewRenderTests {
     @Test("renders default thisMonth period")
     @MainActor func defaultRender() {
-        let view = StatusView()
+        let store = FamilyDataStore()
+        let view = StatusView().environment(store)
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }
@@ -239,9 +245,10 @@ struct SettingViewRenderTests {
         let auth = MockAuthRepository()
         let family = MockFamilyRepository()
         let user = MockUserRepository()
+        let store = FamilyDataStore()
         let view = SettingView(authRepository: auth, familyRepository: family, userRepository: user)
         let appState = RenderTestHelpers.makeAppState(flow: .main)
-        let hosted = view.environment(appState).frame(width: 393, height: 852)
+        let hosted = view.environment(appState).environment(store).frame(width: 393, height: 852)
         let image = ImageRenderer(content: hosted).cgImage
         #expect(image != nil)
     }
@@ -253,8 +260,9 @@ struct SettingViewRenderTests {
         let vm = SettingViewModel(authRepository: auth, appState: appState)
         let family = MockFamilyRepository()
         let user = MockUserRepository()
+        let store = FamilyDataStore()
         let view = SettingView(authRepository: auth, familyRepository: family, userRepository: user, previewViewModel: vm)
-        let hosted = view.environment(appState).frame(width: 393, height: 852)
+        let hosted = view.environment(appState).environment(store).frame(width: 393, height: 852)
         let image = ImageRenderer(content: hosted).cgImage
         #expect(image != nil)
     }
@@ -264,7 +272,8 @@ struct SettingViewRenderTests {
 struct NewEditViewRenderTests {
     @Test("renders empty form")
     @MainActor func emptyFormRender() {
-        let view = NewEditView()
+        let store = FamilyDataStore()
+        let view = NewEditView().environment(store)
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }
@@ -274,7 +283,8 @@ struct NewEditViewRenderTests {
 struct FilterViewRenderTests {
     @Test("renders default state")
     @MainActor func defaultRender() {
-        let view = FilterView()
+        let store = FamilyDataStore()
+        let view = FilterView().environment(store)
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }
@@ -348,10 +358,10 @@ struct SharedComponentsRenderTests {
         }
     }
 
-    @Test("TodoSetImageView renders with SF Symbol fallback")
-    @MainActor func todoSetImageView() {
-        let todoSet = HardcodedData.todoSets.first!
-        let view = TodoSetImageView(todoSet: todoSet, size: 56)
+    @Test("GuideImageView renders with SF Symbol fallback")
+    @MainActor func guideImageView() {
+        let guide = HardcodedData.guides.first!
+        let view = GuideImageView(guide: guide, size: 56)
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }
@@ -425,50 +435,36 @@ struct HomeSubComponentsRenderTests {
 
     @Test("TodoItemRowFigma renders")
     @MainActor func todoItemRow() {
-        let todo = HardcodedData.sampleTodos.first!
-        let view = TodoItemRowFigma(todo: todo, onToggle: {})
+        let todo = Todo(
+            id: "render-1", guideId: nil, guideItemId: nil,
+            title: "Test Todo", assignedMemberId: "m1",
+            scheduleRule: nil, userDeltaDays: 0, sortOrder: 1,
+            windowStart: Date().isoDateString, windowEnd: Date().isoDateString,
+            precision: .day, dueAt: nil, memo: nil,
+            status: .open, completedAt: nil
+        )
+        let view = TodoItemRowFigma(todo: todo, memberName: nil, onToggle: {})
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }
 
     @Test("TodoItemRowFigma renders completed item")
     @MainActor func todoItemRowCompleted() {
-        var todo = HardcodedData.sampleTodos.first!
-        todo.isCompleted = true
-        let view = TodoItemRowFigma(todo: todo, onToggle: {})
+        let todo = Todo(
+            id: "render-2", guideId: nil, guideItemId: nil,
+            title: "Done Todo", assignedMemberId: "m1",
+            scheduleRule: nil, userDeltaDays: 0, sortOrder: 1,
+            windowStart: Date().isoDateString, windowEnd: Date().isoDateString,
+            precision: .day, dueAt: nil, memo: nil,
+            status: .done, completedAt: Date()
+        )
+        let view = TodoItemRowFigma(todo: todo, memberName: nil, onToggle: {})
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }
 }
 
-@Suite("ContentsView SubComponents Render")
-struct ContentsSubComponentsRenderTests {
-    @Test("TodoSetCard renders")
-    @MainActor func todoSetCard() {
-        let todoSet = HardcodedData.todoSets.first!
-        let view = TodoSetCard(todoSet: todoSet)
-        let image = RenderTestHelpers.render(view)
-        #expect(image != nil)
-    }
-
-    @Test("TodoSetIllustration renders all icon types")
-    @MainActor func todoSetIllustrationIcons() {
-        let icons = ["stethoscope", "bag.fill", "heart.fill", "syringe", "doc.text.fill"]
-        for icon in icons {
-            let view = TodoSetIllustration(icon: icon).frame(width: 80, height: 80)
-            let renderer = ImageRenderer(content: view)
-            #expect(renderer.cgImage != nil)
-        }
-    }
-
-    @Test("TodoSetDetailView renders")
-    @MainActor func todoSetDetail() {
-        let todoSet = HardcodedData.todoSets.first!
-        let view = TodoSetDetailView(todoSet: todoSet)
-        let image = RenderTestHelpers.render(view)
-        #expect(image != nil)
-    }
-}
+// ContentsView sub-components are now private — tested via ContentsView render test
 
 @Suite("StatusView SubComponents Render")
 struct StatusSubComponentsRenderTests {

@@ -1,0 +1,74 @@
+{
+  "id": "kr_grade3_events",
+  "anchor_type": "school_entry_date",
+  "school_system": {
+    "entry_month": 3,
+    "entry_day": 1,
+    "birth_year_offset": 7
+  },
+  "title": "Elementary Grade 3 (Korea)",
+  "subtitle": "Major events for 3rd grade",
+  "icon": "🏫",
+  "items": [
+    {
+      "id": "kr_g3_01",
+      "title": "First day of school",
+      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 2 }, "target": { "month": 3, "day": 1 }, "window_duration": { "day": 10 } },
+      "sort_order": 1
+    },
+    {
+      "id": "kr_g3_02",
+      "title": "Parent-teacher conference",
+      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 2 }, "target": { "month": 4, "day": 11 }, "window_duration": { "day": 10 } },
+      "sort_order": 2
+    },
+    {
+      "id": "kr_g3_03",
+      "title": "Spring field trip",
+      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 2 }, "target": { "month": 5, "weekOfMonth": 2 }, "window_duration": { "day": 7 } },
+      "sort_order": 3
+    },
+    {
+      "id": "kr_g3_04",
+      "title": "Swimming class",
+      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 2 }, "target": { "month": 6 }, "window_duration": { "month": 1 } },
+      "sort_order": 4
+    },
+    {
+      "id": "kr_g3_05",
+      "title": "Summer break starts",
+      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 2 }, "target": { "month": 7, "day": 20 }, "window_duration": null },
+      "sort_order": 5
+    },
+    {
+      "id": "kr_g3_06",
+      "title": "Second semester starts",
+      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 2 }, "target": { "month": 9, "day": 1 }, "window_duration": { "day": 10 } },
+      "sort_order": 6
+    },
+    {
+      "id": "kr_g3_07",
+      "title": "Sports day",
+      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 2 }, "target": { "month": 10 }, "window_duration": { "month": 1 } },
+      "sort_order": 7
+    },
+    {
+      "id": "kr_g3_08",
+      "title": "School performance",
+      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 2 }, "target": { "month": 11, "day": 21 }, "window_duration": { "day": 10 } },
+      "sort_order": 8
+    },
+    {
+      "id": "kr_g3_09",
+      "title": "Winter break",
+      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 2 }, "target": { "month": 12, "day": 21 }, "window_duration": { "day": 11 } },
+      "sort_order": 9
+    },
+    {
+      "id": "kr_g3_10",
+      "title": "End-of-year ceremony",
+      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 2 }, "target": { "month": 2, "day": 11 }, "window_duration": { "day": 10 } },
+      "sort_order": 10
+    }
+  ]
+}

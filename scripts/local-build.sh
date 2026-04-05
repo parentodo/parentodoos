@@ -87,7 +87,57 @@ done
 
 log() { echo "$LOG_PREFIX $(date '+%H:%M:%S') $1"; }
 
+BUILD_LOG="/tmp/parentodo-build.log"
+FAIL_TAIL=30  # lines to show on failure
+STARTED_EMULATORS=false
+EMU_PID_FILE="/tmp/parentodo-emulators.pid"
+
 cd "$IOS_DIR" || { echo "$LOG_PREFIX ERROR: parentodo-ios/ not found" >&2; exit 1; }
+
+# ── Emulator helpers ───────────────────────────────────────────────────────
+emulators_running() {
+  HUB=$(curl -s http://127.0.0.1:4400/emulators 2>/dev/null || true)
+  echo "$HUB" | grep -q '"auth"' 2>/dev/null && echo "$HUB" | grep -q '"firestore"' 2>/dev/null
+}
+
+start_emulators() {
+  if emulators_running; then
+    log "Firebase emulators already running"
+    return 0
+  fi
+  log "Starting Firebase emulators..."
+  cd "$REPO_DIR"
+  firebase emulators:start --only auth,firestore --project parentodo-4e4c6 > /tmp/parentodo-emulators.log 2>&1 &
+  local emu_pid=$!
+  echo "$emu_pid" > "$EMU_PID_FILE"
+  STARTED_EMULATORS=true
+
+  log "Waiting for emulators to be ready..."
+  for i in $(seq 1 60); do
+    if emulators_running; then
+      log "Emulators ready (auth + firestore)"
+      cd "$IOS_DIR"
+      return 0
+    fi
+    if ! kill -0 "$emu_pid" 2>/dev/null; then
+      log "ERROR: Emulator process died. Check /tmp/parentodo-emulators.log"
+      cd "$IOS_DIR"
+      return 1
+    fi
+    sleep 1
+  done
+  log "ERROR: Emulators did not start within 60s"
+  cd "$IOS_DIR"
+  return 1
+}
+
+stop_emulators() {
+  if [ "$STARTED_EMULATORS" = true ] && [ -f "$EMU_PID_FILE" ]; then
+    log "Stopping Firebase emulators..."
+    kill "$(cat "$EMU_PID_FILE")" 2>/dev/null || true
+    rm -f "$EMU_PID_FILE"
+  fi
+}
 
 # ── Step 0: Clean stale DerivedData ─────────────────────────────────────────
 if [ "$CLEAN_ONLY" = true ]; then
@@ -105,7 +155,13 @@ fi
 # ── Step 1: Run tests ───────────────────────────────────────────────────────
 if [ "$SKIP_TESTS" = false ]; then
   log "Regenerating Xcode project..."
-  (cd "$IOS_DIR" && xcodegen generate 2>&1)
+  (cd "$IOS_DIR" && xcodegen generate > /dev/null 2>&1)
+
+  # Start emulators for integration tests
+  if ! start_emulators; then
+    log "WARNING: Running tests without emulators — integration tests will fail"
+  fi
+  trap stop_emulators EXIT
 
   log "Running tests..."
   TEST_START=$(date +%s)
@@ -120,13 +176,14 @@ if [ "$SKIP_TESTS" = false ]; then
     -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
     -enableCodeCoverage YES \
     -resultBundlePath "$XCRESULT" \
-    CODE_SIGNING_ALLOWED=NO \
-    -quiet 2>&1; then
+    CODE_SIGN_IDENTITY=- \
+    -quiet > "$BUILD_LOG" 2>&1; then
     TEST_END=$(date +%s)
     log "Tests passed ($((TEST_END - TEST_START))s)"
   else
     TEST_END=$(date +%s)
-    log "Tests FAILED ($((TEST_END - TEST_START))s)"
+    log "Tests FAILED ($((TEST_END - TEST_START))s) — last $FAIL_TAIL lines:"
+    tail -"$FAIL_TAIL" "$BUILD_LOG"
     exit 1
   fi
 
@@ -189,7 +246,7 @@ if [ "$DEVICE" = true ]; then
   fi
 
   log "Building for device..."
-  xcodebuild build \
+  if xcodebuild build \
     -project Parentodo.xcodeproj \
     -scheme Parentodo \
     -destination "id=$DEVICE_ID" \
@@ -199,10 +256,15 @@ if [ "$DEVICE" = true ]; then
     'PROVISIONING_PROFILE_SPECIFIER=' \
     CODE_SIGN_IDENTITY='Apple Development' \
     -quiet \
-    2>&1
-
-  BUILD_END=$(date +%s)
-  log "Build succeeded ($((BUILD_END - BUILD_START))s)"
+    > "$BUILD_LOG" 2>&1; then
+    BUILD_END=$(date +%s)
+    log "Build succeeded ($((BUILD_END - BUILD_START))s)"
+  else
+    BUILD_END=$(date +%s)
+    log "Build FAILED ($((BUILD_END - BUILD_START))s) — last $FAIL_TAIL lines:"
+    tail -"$FAIL_TAIL" "$BUILD_LOG"
+    exit 1
+  fi
 
   # Find the built .app and install on device
   APP_PATH=$(find ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphoneos -name "Parentodo.app" -maxdepth 1 2>/dev/null | head -1)
@@ -222,7 +284,7 @@ if [ "$DEVICE" = true ]; then
 elif [ -z "$DEPLOY" ]; then
   # Build for simulator, install, and launch
   log "Building for simulator..."
-  xcodebuild build \
+  if xcodebuild build \
     -project Parentodo.xcodeproj \
     -scheme Parentodo \
     -sdk iphonesimulator \
@@ -230,10 +292,15 @@ elif [ -z "$DEPLOY" ]; then
     -configuration Debug \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- \
     -quiet \
-    2>&1
-
-  BUILD_END=$(date +%s)
-  log "Build succeeded ($((BUILD_END - BUILD_START))s)"
+    > "$BUILD_LOG" 2>&1; then
+    BUILD_END=$(date +%s)
+    log "Build succeeded ($((BUILD_END - BUILD_START))s)"
+  else
+    BUILD_END=$(date +%s)
+    log "Build FAILED ($((BUILD_END - BUILD_START))s) — last $FAIL_TAIL lines:"
+    tail -"$FAIL_TAIL" "$BUILD_LOG"
+    exit 1
+  fi
 
   # Find the built .app bundle
   APP_PATH=$(find ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator -name "Parentodo.app" -maxdepth 1 2>/dev/null | head -1)
@@ -257,23 +324,25 @@ elif [ -z "$DEPLOY" ]; then
 
 elif [ "$DEPLOY" = "dev" ]; then
   log "Building and uploading to TestFlight (dev)..."
-  if bundle exec fastlane dev 2>&1; then
+  if bundle exec fastlane dev > "$BUILD_LOG" 2>&1; then
     BUILD_END=$(date +%s)
     log "Dev build uploaded to TestFlight ($((BUILD_END - BUILD_START))s)"
   else
     BUILD_END=$(date +%s)
-    log "Dev build FAILED ($((BUILD_END - BUILD_START))s)"
+    log "Dev build FAILED ($((BUILD_END - BUILD_START))s) — last $FAIL_TAIL lines:"
+    tail -"$FAIL_TAIL" "$BUILD_LOG"
     exit 1
   fi
 
 elif [ "$DEPLOY" = "prod" ]; then
   log "Building and uploading to TestFlight (prod)..."
-  if bundle exec fastlane release 2>&1; then
+  if bundle exec fastlane release > "$BUILD_LOG" 2>&1; then
     BUILD_END=$(date +%s)
     log "Prod build uploaded to TestFlight ($((BUILD_END - BUILD_START))s)"
   else
     BUILD_END=$(date +%s)
-    log "Prod build FAILED ($((BUILD_END - BUILD_START))s)"
+    log "Prod build FAILED ($((BUILD_END - BUILD_START))s) — last $FAIL_TAIL lines:"
+    tail -"$FAIL_TAIL" "$BUILD_LOG"
     exit 1
   fi
 fi

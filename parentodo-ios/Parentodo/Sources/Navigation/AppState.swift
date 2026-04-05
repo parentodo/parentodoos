@@ -29,14 +29,14 @@ final class OnboardingState {
     var isTwins: Bool = false
     var children: [Child] = []
     var currentChildIndex: Int = 0
-    var selectedTodoSets: Set<String> = []
+    var selectedGuides: Set<String> = []
 
     enum OnboardingStep {
         case invitePrompt
         case inviteCodeEntry
         case childCount
         case childProfile
-        case todoSetSelection
+        case guideSelection
     }
 
     var totalChildrenToRegister: Int {
@@ -58,7 +58,7 @@ final class OnboardingState {
     }
 
     var selectedCountLabel: String {
-        let count = selectedTodoSets.count
+        let count = selectedGuides.count
         if count > 0 {
             return "Next (\(count))"
         }
@@ -71,7 +71,7 @@ final class OnboardingState {
         isTwins = false
         children = []
         currentChildIndex = 0
-        selectedTodoSets = []
+        selectedGuides = []
     }
 }
 

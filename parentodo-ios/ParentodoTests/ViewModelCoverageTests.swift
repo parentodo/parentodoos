@@ -6,50 +6,84 @@ import Foundation
 
 @Suite("HomeViewModel")
 struct HomeViewModelTests {
-    @Test("initializes with sample todos")
-    @MainActor func initWithSampleTodos() {
-        let vm = HomeViewModel()
-        #expect(!vm.todos.isEmpty)
-    }
-
     @Test("nonRescheduleCategories excludes reschedule")
     @MainActor func nonRescheduleCategories() {
         #expect(!HomeViewModel.nonRescheduleCategories.contains(.reschedule))
         #expect(HomeViewModel.nonRescheduleCategories.count == TimeCategory.allCases.count - 1)
     }
+}
 
-    @Test("rescheduleItems filters correctly")
+@Suite("FamilyDataStore")
+struct FamilyDataStoreTests {
+    @Test("init starts with empty todos")
+    @MainActor func initEmpty() {
+        let store = FamilyDataStore()
+        #expect(store.todos.isEmpty)
+    }
+
+    @Test("rescheduleItems filters by past window_start")
     @MainActor func rescheduleItems() {
-        let vm = HomeViewModel()
-        for item in vm.rescheduleItems {
-            #expect(item.timeCategory == .reschedule)
-        }
+        let store = FamilyDataStore()
+        store.todos = [
+            makeTodo(id: "past", windowStart: "2020-01-01"),
+            makeTodo(id: "future", windowStart: "2099-01-01")
+        ]
+        #expect(store.rescheduleItems.count == 1)
+        #expect(store.rescheduleItems.first?.id == "past")
     }
 
-    @Test("todosFor filters by category")
+    @Test("todosFor filters by computed TimeCategory")
     @MainActor func todosForCategory() {
-        let vm = HomeViewModel()
-        let todayItems = vm.todosFor(.today)
-        for item in todayItems {
-            #expect(item.timeCategory == .today)
-        }
+        let store = FamilyDataStore()
+        let today = Date().isoDateString
+        store.todos = [makeTodo(id: "today", windowStart: today)]
+        let todayItems = store.todosFor(.today)
+        #expect(todayItems.count == 1)
     }
 
-    @Test("toggleTodo flips completion state")
+    @Test("toggleTodo flips status")
     @MainActor func toggleTodo() {
-        let vm = HomeViewModel()
-        guard let first = vm.todos.first else { return }
-        let wasDone = first.isCompleted
-        vm.toggleTodo(first.id)
-        #expect(vm.todos.first?.isCompleted == !wasDone)
+        let mock = MockTodoRepository()
+        let store = FamilyDataStore(todoRepo: mock)
+        store.todos = [makeTodo(id: "t1", windowStart: Date().isoDateString)]
+        store.familyId = "test-family"
+        #expect(store.todos.first?.status == .open)
+        store.toggleTodo("t1")
+        #expect(store.todos.first?.status == .done)
     }
 
     @Test("toggleTodo with unknown ID does nothing")
     @MainActor func toggleUnknownId() {
-        let vm = HomeViewModel()
-        let countBefore = vm.todos.count
-        vm.toggleTodo(UUID())
-        #expect(vm.todos.count == countBefore)
+        let store = FamilyDataStore()
+        store.todos = [makeTodo(id: "t1", windowStart: Date().isoDateString)]
+        let countBefore = store.todos.count
+        store.toggleTodo("unknown")
+        #expect(store.todos.count == countBefore)
+    }
+
+    @Test("completionPercentage and counts are correct")
+    @MainActor func completionStats() {
+        let store = FamilyDataStore()
+        store.todos = [
+            makeTodo(id: "open1", windowStart: "2099-01-01", status: .open),
+            makeTodo(id: "done1", windowStart: "2099-01-02", status: .done),
+            makeTodo(id: "deleted1", windowStart: "2099-01-03", status: .deleted)
+        ]
+        #expect(store.totalCount == 2)
+        #expect(store.completedCount == 1)
+        #expect(store.deletedCount == 1)
+        #expect(store.completionPercentage == 50)
+    }
+
+    private func makeTodo(id: String, windowStart: String, status: TodoStatus = .open) -> Todo {
+        Todo(
+            id: id, guideId: nil, guideItemId: nil,
+            title: "Test \(id)", assignedMemberId: "m1",
+            scheduleRule: nil, userDeltaDays: 0, sortOrder: 1,
+            windowStart: windowStart, windowEnd: windowStart,
+            precision: .day, dueAt: nil, memo: nil,
+            status: status, completedAt: nil
+        )
     }
 }
 

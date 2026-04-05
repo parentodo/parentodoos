@@ -244,12 +244,12 @@ struct FamilyRepositoryProtocolTests {
     @MainActor func createFamily() async throws {
         let mock = MockFamilyRepository()
         mock.stubbedFamilyId = "new-family"
-        let familyId = try await mock.createFamily(
+        let result = try await mock.createFamily(
             userId: "uid", memberName: "Mom", gender: "female",
             birthDate: nil, children: []
         )
         #expect(mock.createFamilyCalled == true)
-        #expect(familyId == "new-family")
+        #expect(result.familyId == "new-family")
     }
 
     @Test("createFamily captures birthDate")
@@ -271,8 +271,8 @@ struct FamilyRepositoryProtocolTests {
     @MainActor func createFamilyWithChildren() async throws {
         let mock = MockFamilyRepository()
         let children = [
-            ChildInput(name: "Yu", gender: "Boy", birthDate: Date()),
-            ChildInput(name: "Aki", gender: "Girl", birthDate: Date())
+            ChildInput(name: "Yu", gender: "Boy", birthDate: Date(), isBorn: true),
+            ChildInput(name: "Aki", gender: "Girl", birthDate: Date(), isBorn: true)
         ]
         _ = try await mock.createFamily(
             userId: "uid", memberName: "Mom", gender: "female",

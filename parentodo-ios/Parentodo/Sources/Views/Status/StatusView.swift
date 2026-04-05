@@ -1,8 +1,8 @@
 import SwiftUI
 
 struct StatusView: View {
+    @Environment(FamilyDataStore.self) private var store
     @State private var selectedPeriod: StatusPeriod = .thisMonth
-    @State private var viewModel = StatusViewModel()
 
     var body: some View {
         ScrollView {
@@ -42,18 +42,18 @@ struct StatusView: View {
                             .frame(width: 140, height: 140)
 
                         Circle()
-                            .trim(from: 0, to: viewModel.completionRatio)
+                            .trim(from: 0, to: store.completionRatio)
                             .stroke(Color.parentodoPinkDark, style: StrokeStyle(lineWidth: 12, lineCap: .round))
                             .frame(width: 140, height: 140)
                             .rotationEffect(.degrees(-90))
 
-                        Text("\(viewModel.completionPercentage)%")
+                        Text("\(store.completionPercentage)%")
                             .font(.system(size: 32, weight: .bold))
                             .foregroundColor(.parentodoText)
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Completion progress")
-                    .accessibilityValue("\(viewModel.completionPercentage) percent")
+                    .accessibilityValue("\(store.completionPercentage) percent")
 
                     Text("You're doing great!")
                         .font(.system(size: 14, weight: .medium))
@@ -64,49 +64,52 @@ struct StatusView: View {
                 VStack(spacing: 0) {
                     StatRow(
                         label: "All Completed",
-                        value: "\(HardcodedData.completedTodos)/\(HardcodedData.totalTodos)"
+                        value: "\(store.completedCount)/\(store.totalCount)"
                     )
                     Divider().padding(.leading, 16)
-                    StatRow(label: "Deleted Todos", value: "\(HardcodedData.deletedTodos)/\(HardcodedData.totalTodos)")
+                    StatRow(label: "Deleted Todos", value: "\(store.deletedCount)/\(store.totalCount)")
                 }
                 .padding(.horizontal, 16)
 
-                // Member stats with progress bars (Figma shows pink bars)
+                // Member stats with progress bars
                 VStack(spacing: 0) {
-                    ForEach(HardcodedData.memberStats, id: \.name) { stat in
+                    let stats = store.memberStats()
+                    ForEach(Array(stats.enumerated()), id: \.element.name) { index, stat in
                         MemberStatRow(
                             name: stat.name,
-                            avatarStyle: HardcodedData.avatarStyleForAssignee(stat.name),
+                            avatarStyle: store.members.first { $0.name == stat.name }?.avatarStyle ?? .baby,
                             completed: stat.completed,
                             total: stat.total
                         )
-                        if stat.name != HardcodedData.memberStats.last?.name {
+                        if index < stats.count - 1 {
                             Divider().padding(.leading, 60)
                         }
                     }
                 }
                 .padding(.horizontal, 16)
 
-                // Todo set stats
+                // Guide stats
                 VStack(spacing: 0) {
-                    ForEach(HardcodedData.todoSets) { todoSet in
+                    ForEach(Array(store.availableGuides.enumerated()), id: \.element.id) { index, guide in
                         HStack(spacing: 12) {
-                            TodoSetImageView(todoSet: todoSet, size: 32)
+                            Text(guide.icon)
+                                .font(.system(size: 24))
+                                .frame(width: 32, height: 32)
 
-                            Text(todoSet.title)
+                            Text(guide.title)
                                 .font(.system(size: 15))
                                 .foregroundColor(.parentodoText)
 
                             Spacer()
 
-                            Text("\(HardcodedData.completedTodos)/\(HardcodedData.totalTodos)")
+                            Text("\(store.completedCount)/\(store.totalCount)")
                                 .font(.system(size: 14))
                                 .foregroundColor(.parentodoTextSecondary)
                         }
                         .padding(.vertical, 10)
                         .padding(.horizontal, 8)
 
-                        if todoSet.id != HardcodedData.todoSets.last?.id {
+                        if index < store.availableGuides.count - 1 {
                             Divider().padding(.leading, 52)
                         }
                     }

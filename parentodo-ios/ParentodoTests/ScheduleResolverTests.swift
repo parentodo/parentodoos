@@ -1,0 +1,439 @@
+import Testing
+import Foundation
+@testable import Parentodo
+
+// MARK: - Test Helpers
+
+private func makeDate(year: Int, month: Int, day: Int) -> Date {
+    var c = DateComponents()
+    c.year = year
+    c.month = month
+    c.day = day
+    c.hour = 12
+    return Calendar(identifier: .gregorian).date(from: c)!
+}
+
+// MARK: - ScheduleResolver Core Tests
+
+@Suite("ScheduleResolver.resolve")
+struct ScheduleResolverResolveTests {
+
+    // MARK: - Offset Only (no target, no window)
+
+    @Test("Offset only: week:-9 from due date gives exact day 9 weeks before")
+    func offsetOnlyWeeksBefore() {
+        let dueDate = makeDate(year: 2029, month: 7, day: 15)
+        let rule = ScheduleRule(offset: DateComponents(weekOfYear: -9))
+        let result = ScheduleResolver.resolve(anchor: dueDate, rule: rule)
+
+        #expect(result.windowStart == result.windowEnd) // exact day
+        #expect(result.precision == .day)
+        #expect(result.dueAt != nil)
+    }
+
+    @Test("Offset only: week:+3 from due date gives date 3 weeks after")
+    func offsetOnlyWeeksAfter() {
+        let dueDate = makeDate(year: 2029, month: 7, day: 15)
+        let rule = ScheduleRule(offset: DateComponents(weekOfYear: 3))
+        let result = ScheduleResolver.resolve(anchor: dueDate, rule: rule)
+
+        #expect(result.windowStart == "2029-08-05")
+        #expect(result.precision == .day)
+    }
+
+    @Test("Offset only: year:3 from birth date")
+    func offsetYears() {
+        let birthDate = makeDate(year: 2024, month: 3, day: 15)
+        let rule = ScheduleRule(offset: DateComponents(year: 3))
+        let result = ScheduleResolver.resolve(anchor: birthDate, rule: rule)
+
+        #expect(result.windowStart == "2027-03-15")
+        #expect(result.precision == .day)
+    }
+
+    // MARK: - Offset + Target (aligned to calendar position)
+
+    @Test("Offset + target: 七五三 at age 3 → November 15")
+    func targetAlignment() {
+        let birthDate = makeDate(year: 2024, month: 6, day: 1)
+        let rule = ScheduleRule(
+            offset: DateComponents(year: 3),
+            target: DateComponents(month: 11, day: 15)
+        )
+        let result = ScheduleResolver.resolve(anchor: birthDate, rule: rule)
+
+        #expect(result.windowStart == "2027-11-15")
+        #expect(result.windowEnd == "2027-11-15")
+        #expect(result.precision == .day)
+    }
+
+    @Test("Year boundary: base in April, target month:2 → next February")
+    func yearBoundaryCrossing() {
+        // school entry = March 1, 2030. offset year:2 → 2032-03-01
+        // target month:2, day:11 → since Feb < March, nextDate goes to 2033-02-11
+        let anchor = makeDate(year: 2030, month: 3, day: 1)
+        let rule = ScheduleRule(
+            offset: DateComponents(year: 2),
+            target: DateComponents(month: 2, day: 11),
+            windowDuration: DateComponents(day: 10)
+        )
+        let result = ScheduleResolver.resolve(anchor: anchor, rule: rule)
+
+        // base = 2032-03-01, target month:2 is before March → next occurrence is 2033-02-11
+        #expect(result.windowStart == "2033-02-11")
+        #expect(result.precision == .period)
+    }
+
+    @Test("Target with weekOfMonth: 봄 소풍 5월 2주차")
+    func targetWithWeekOfMonth() {
+        let anchor = makeDate(year: 2030, month: 3, day: 1)
+        let rule = ScheduleRule(
+            offset: DateComponents(year: 2),
+            target: DateComponents(month: 5, weekOfMonth: 2),
+            windowDuration: DateComponents(day: 7)
+        )
+        let result = ScheduleResolver.resolve(anchor: anchor, rule: rule)
+
+        // Should land in May 2032, week 2
+        #expect(result.windowStart.hasPrefix("2032-05"))
+        #expect(result.precision == .week)
+    }
+
+    // MARK: - Window Duration (fuzzy dates)
+
+    @Test("Window duration: 10-day period")
+    func windowPeriod() {
+        let anchor = makeDate(year: 2030, month: 3, day: 1)
+        let rule = ScheduleRule(
+            offset: DateComponents(year: 2),
+            target: DateComponents(month: 3, day: 1),
+            windowDuration: DateComponents(day: 10)
+        )
+        let result = ScheduleResolver.resolve(anchor: anchor, rule: rule)
+
+        #expect(result.precision == .period)
+        #expect(result.dueAt == nil) // fuzzy → no dueAt
+        #expect(result.windowStart != result.windowEnd)
+    }
+
+    @Test("Window duration: 1 month → month precision")
+    func windowMonth() {
+        let anchor = makeDate(year: 2030, month: 3, day: 1)
+        let rule = ScheduleRule(
+            offset: DateComponents(year: 2),
+            target: DateComponents(month: 10),
+            windowDuration: DateComponents(month: 1)
+        )
+        let result = ScheduleResolver.resolve(anchor: anchor, rule: rule)
+
+        #expect(result.precision == .month)
+        #expect(result.dueAt == nil)
+    }
+
+    @Test("Window duration: 7 days → week precision")
+    func windowWeek() {
+        let anchor = makeDate(year: 2030, month: 3, day: 1)
+        let rule = ScheduleRule(
+            offset: DateComponents(year: 2),
+            target: DateComponents(month: 5, weekOfMonth: 2),
+            windowDuration: DateComponents(day: 7)
+        )
+        let result = ScheduleResolver.resolve(anchor: anchor, rule: rule)
+
+        #expect(result.precision == .week)
+    }
+
+    // MARK: - User Delta Days
+
+    @Test("Delta days shifts both start and end")
+    func deltaDaysShift() {
+        let anchor = makeDate(year: 2029, month: 7, day: 15)
+        let rule = ScheduleRule(offset: DateComponents(weekOfYear: -9))
+
+        let original = ScheduleResolver.resolve(anchor: anchor, rule: rule, deltaDays: 0)
+        let shifted = ScheduleResolver.resolve(anchor: anchor, rule: rule, deltaDays: 3)
+
+        let originalDate = Date.fromISODateString(original.windowStart)!
+        let shiftedDate = Date.fromISODateString(shifted.windowStart)!
+        let cal = Calendar(identifier: .gregorian)
+        let diff = cal.dateComponents([.day], from: originalDate, to: shiftedDate).day!
+
+        #expect(diff == 3)
+    }
+
+    @Test("Negative delta days shifts backward")
+    func negativeDeltaDays() {
+        let anchor = makeDate(year: 2029, month: 7, day: 15)
+        let rule = ScheduleRule(offset: DateComponents(weekOfYear: -9))
+
+        let original = ScheduleResolver.resolve(anchor: anchor, rule: rule, deltaDays: 0)
+        let shifted = ScheduleResolver.resolve(anchor: anchor, rule: rule, deltaDays: -5)
+
+        let originalDate = Date.fromISODateString(original.windowStart)!
+        let shiftedDate = Date.fromISODateString(shifted.windowStart)!
+        let cal = Calendar(identifier: .gregorian)
+        let diff = cal.dateComponents([.day], from: originalDate, to: shiftedDate).day!
+
+        #expect(diff == -5)
+    }
+
+    // MARK: - Edge Cases
+
+    @Test("Leap year: Feb 29 anchor")
+    func leapYearAnchor() {
+        let anchor = makeDate(year: 2028, month: 2, day: 29) // 2028 is a leap year
+        let rule = ScheduleRule(offset: DateComponents(year: 1))
+        let result = ScheduleResolver.resolve(anchor: anchor, rule: rule)
+
+        // Feb 29 + 1 year → Feb 28 2029 (non-leap year)
+        #expect(result.windowStart == "2029-02-28" || result.windowStart == "2029-03-01")
+    }
+
+    @Test("Short month boundary: Jan 31 + 1 month")
+    func shortMonthBoundary() {
+        let anchor = makeDate(year: 2029, month: 1, day: 31)
+        let rule = ScheduleRule(offset: DateComponents(month: 1))
+        let result = ScheduleResolver.resolve(anchor: anchor, rule: rule)
+
+        // Jan 31 + 1 month → Feb 28 (clamped)
+        #expect(result.windowStart == "2029-02-28")
+    }
+
+    @Test("Exact day has dueAt, fuzzy does not")
+    func dueAtPresence() {
+        let anchor = makeDate(year: 2029, month: 7, day: 15)
+
+        let exact = ScheduleResolver.resolve(
+            anchor: anchor,
+            rule: ScheduleRule(offset: DateComponents(weekOfYear: -9))
+        )
+        #expect(exact.dueAt != nil)
+
+        let fuzzy = ScheduleResolver.resolve(
+            anchor: anchor,
+            rule: ScheduleRule(
+                offset: DateComponents(year: 2),
+                target: DateComponents(month: 10),
+                windowDuration: DateComponents(month: 1)
+            )
+        )
+        #expect(fuzzy.dueAt == nil)
+    }
+}
+
+// MARK: - Anchor Resolution Tests
+
+@Suite("ScheduleResolver.resolveAnchorDate")
+struct AnchorResolutionTests {
+
+    @Test("birthDate anchor returns the birth date directly")
+    func birthDateAnchor() {
+        let birth = makeDate(year: 2024, month: 6, day: 15)
+        let result = ScheduleResolver.resolveAnchorDate(
+            anchorType: .birthDate, birthDate: birth, isBorn: true
+        )
+        #expect(result == birth)
+    }
+
+    @Test("dueDate anchor returns birthDate (stores due date for pregnant)")
+    func dueDateAnchor() {
+        let dueDate = makeDate(year: 2029, month: 7, day: 15)
+        let result = ScheduleResolver.resolveAnchorDate(
+            anchorType: .dueDate, birthDate: dueDate, isBorn: false
+        )
+        #expect(result == dueDate)
+    }
+
+    @Test("schoolEntryDate auto-calculates: birth 2020 → entry 2027-03-01")
+    func schoolEntryAutoCalc() {
+        let birth = makeDate(year: 2020, month: 8, day: 10)
+        let result = ScheduleResolver.resolveAnchorDate(
+            anchorType: .schoolEntryDate, birthDate: birth, isBorn: true
+        )
+        #expect(result.isoDateString == "2027-03-01")
+    }
+
+    @Test("schoolEntryDate with override uses specified year")
+    func schoolEntryOverride() {
+        let birth = makeDate(year: 2020, month: 8, day: 10)
+        let result = ScheduleResolver.resolveAnchorDate(
+            anchorType: .schoolEntryDate, birthDate: birth, isBorn: true,
+            schoolEntryYearOverride: 2028
+        )
+        #expect(result.isoDateString == "2028-03-01")
+    }
+}
+
+// MARK: - Korean School Entry Tests
+
+@Suite("ScheduleResolver.resolveSchoolEntryDate")
+struct SchoolEntryTests {
+
+    @Test("Born 2020 → entry 2027")
+    func born2020() {
+        let birth = makeDate(year: 2020, month: 3, day: 15)
+        let entry = ScheduleResolver.resolveSchoolEntryDate(birthDate: birth)
+        #expect(entry.isoDateString == "2027-03-01")
+    }
+
+    @Test("Born December 2019 → entry 2026")
+    func bornDecember() {
+        let birth = makeDate(year: 2019, month: 12, day: 31)
+        let entry = ScheduleResolver.resolveSchoolEntryDate(birthDate: birth)
+        #expect(entry.isoDateString == "2026-03-01")
+    }
+}
+
+// MARK: - Precision Derivation Tests
+
+@Suite("ScheduleResolver.derivePrecision")
+struct DerivePrecisionTests {
+
+    @Test("nil duration → day")
+    func nilIsDayPrecision() {
+        #expect(ScheduleResolver.derivePrecision(windowDuration: nil) == .day)
+    }
+
+    @Test("7 days → week")
+    func sevenDaysIsWeek() {
+        #expect(ScheduleResolver.derivePrecision(windowDuration: DateComponents(day: 7)) == .week)
+    }
+
+    @Test("10 days → period")
+    func tenDaysIsPeriod() {
+        #expect(ScheduleResolver.derivePrecision(windowDuration: DateComponents(day: 10)) == .period)
+    }
+
+    @Test("1 month → month")
+    func oneMonthIsMonth() {
+        #expect(ScheduleResolver.derivePrecision(windowDuration: DateComponents(month: 1)) == .month)
+    }
+
+    @Test("1 year → year")
+    func oneYearIsYear() {
+        #expect(ScheduleResolver.derivePrecision(windowDuration: DateComponents(year: 1)) == .year)
+    }
+}
+
+// MARK: - Date ISO String Tests
+
+@Suite("Date.isoDateString")
+struct DateISOStringTests {
+
+    @Test("Formats date as YYYY-MM-DD with zero padding")
+    func formatZeroPadded() {
+        let date = makeDate(year: 2029, month: 3, day: 5)
+        #expect(date.isoDateString == "2029-03-05")
+    }
+
+    @Test("Round-trip: format then parse")
+    func roundTrip() {
+        let original = makeDate(year: 2029, month: 11, day: 15)
+        let str = original.isoDateString
+        let parsed = Date.fromISODateString(str)
+        #expect(parsed != nil)
+        #expect(parsed!.isoDateString == "2029-11-15")
+    }
+
+    @Test("Parse invalid string returns nil")
+    func parseInvalid() {
+        #expect(Date.fromISODateString("not-a-date") == nil)
+        #expect(Date.fromISODateString("2029/03/05") == nil)
+    }
+}
+
+// MARK: - Resolver Invariants (all guides)
+
+@Suite("ScheduleResolver Invariants")
+struct ScheduleResolverInvariantTests {
+
+    private static let sampleAnchors: [(label: String, date: Date)] = [
+        ("2020-01-01", makeDate(year: 2020, month: 1, day: 1)),
+        ("2015-07-15", makeDate(year: 2015, month: 7, day: 15)),
+        ("2018-09-01", makeDate(year: 2018, month: 9, day: 1)),
+    ]
+
+    @Test("all guides: windowEnd >= windowStart")
+    func windowValidity() {
+        for guide in GuideLoader.loadAllUnfiltered() {
+            for anchor in Self.sampleAnchors {
+                for item in guide.items {
+                    let w = ScheduleResolver.resolve(
+                        anchor: anchor.date, rule: item.scheduleRule
+                    )
+                    #expect(
+                        w.windowEnd >= w.windowStart,
+                        "[\(guide.id)] item \(item.id) anchor=\(anchor.label): end < start"
+                    )
+                }
+            }
+        }
+    }
+
+    @Test("all guides: items with same offset resolve to a contiguous period")
+    func targetCoherence() {
+        for guide in GuideLoader.loadAllUnfiltered() {
+            for anchor in Self.sampleAnchors {
+                // Group items by their offset
+                var groups: [String: [String]] = [:]
+                for item in guide.items {
+                    let key = item.scheduleRule.offset.description
+                    let w = ScheduleResolver.resolve(
+                        anchor: anchor.date, rule: item.scheduleRule
+                    )
+                    groups[key, default: []].append(w.windowStart)
+                }
+
+                for (offset, starts) in groups {
+                    let sorted = starts.sorted()
+                    guard let first = sorted.first, let last = sorted.last,
+                          let firstDate = Date.fromISODateString(first),
+                          let lastDate = Date.fromISODateString(last) else { continue }
+
+                    let gap = Calendar.current.dateComponents([.month], from: firstDate, to: lastDate)
+                    #expect(
+                        (gap.month ?? 0) <= 11,
+                        Comment("[\(guide.id)] offset=\(offset) anchor=\(anchor.label): span \(first)~\(last) exceeds 11 months")
+                    )
+                }
+            }
+        }
+    }
+
+    @Test("larger offset produces later dates")
+    func offsetProportionality() {
+        let anchor = makeDate(year: 2020, month: 1, day: 1)
+        let offsets = [5, 6, 7, 8, 9, 10]
+        var previous: String?
+
+        for offset in offsets {
+            let rule = ScheduleRule(offset: DateComponents(year: offset))
+            let w = ScheduleResolver.resolve(anchor: anchor, rule: rule)
+            if let prev = previous {
+                #expect(
+                    w.windowStart > prev,
+                    "offset year:\(offset) should be after year:\(offset-1)"
+                )
+            }
+            previous = w.windowStart
+        }
+    }
+
+    @Test("resolve is deterministic across multiple calls")
+    func determinism() {
+        let anchor = makeDate(year: 2020, month: 6, day: 15)
+        let rule = ScheduleRule(
+            offset: DateComponents(year: 3),
+            target: DateComponents(month: 9, day: 1),
+            windowDuration: DateComponents(day: 7)
+        )
+
+        let results = (0..<10).map { _ in
+            ScheduleResolver.resolve(anchor: anchor, rule: rule)
+        }
+
+        for r in results {
+            #expect(r == results[0], "resolve must be deterministic")
+        }
+    }
+}

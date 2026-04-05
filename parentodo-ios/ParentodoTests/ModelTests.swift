@@ -98,9 +98,9 @@ struct HardcodedDataTests {
         }
     }
 
-    @Test("todoSets all have at least one item")
-    func todoSetsHaveItems() {
-        for set in HardcodedData.todoSets {
+    @Test("guides all have at least one item")
+    func guidesHaveItems() {
+        for set in HardcodedData.guides {
             #expect(!set.items.isEmpty)
         }
     }
@@ -255,27 +255,27 @@ struct ChildTests {
     }
 }
 
-// MARK: - TodoSet Tests
+// MARK: - Guide Tests
 
-@Suite("TodoSet")
-struct TodoSetTests {
+@Suite("Guide")
+struct GuideTests {
 
-    @Test("todoSet identity is UUID-based")
+    @Test("guide identity is UUID-based")
     func identity() {
-        let set1 = HardcodedData.todoSets[0]
-        let set2 = HardcodedData.todoSets[1]
+        let set1 = HardcodedData.guides[0]
+        let set2 = HardcodedData.guides[1]
         #expect(set1 != set2)
         #expect(set1 == set1)
     }
 
-    @Test("activeTodoSets has 3 items")
+    @Test("activeGuides has 3 items")
     func activeSets() {
-        #expect(HardcodedData.activeTodoSets.count == 3)
+        #expect(HardcodedData.activeGuides.count == 3)
     }
 
-    @Test("todoSets count is 12")
+    @Test("guides count is 12")
     func allSetsCount() {
-        #expect(HardcodedData.todoSets.count == 12)
+        #expect(HardcodedData.guides.count == 12)
     }
 }
 

@@ -18,7 +18,12 @@ user-invocable: true
 ```
 
 - Take $ARGUMENTS and use above command appropriately.
-- Capture any errors and fix, repeat until build is clean.
+- On failure, the script prints only the last 30 lines. Full log is at `/tmp/parentodo-build.log` — read specific sections with `tail` or `grep` instead of `cat` to avoid ingesting the entire log.
+- Fix errors and re-run until build is clean.
+
+# Firebase emulators
+
+When running tests (i.e. without `--skip-tests`), the script **automatically starts Firebase emulators** (auth + firestore) before tests and stops them afterward. If emulators are already running (e.g. via `local-dev.sh`), the script reuses them without restarting. Emulator log: `/tmp/parentodo-emulators.log`.
 
 # Stale DerivedData cleanup
 

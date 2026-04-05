@@ -4,6 +4,20 @@
 
 > **파일 규약**: `AGENTS.md`가 원본, `CLAUDE.md`는 심링크. 루트와 `parentodo-ios/` 동일 구조.
 
+## Ubiquitous Language (DDD)
+
+코드, UI, 문서 전체에서 동일한 용어를 사용한다. "template", "set" 등 내부 구현 용어를 사용하지 않는다.
+
+| 도메인 용어 | 의미 | 코드 타입 |
+|------------|------|----------|
+| **Guide** | 육아 일정 가이드 (번들 JSON 정의) | `Guide` |
+| **GuideItem** | Guide 내 개별 일정 항목 | `GuideItem` |
+| **GuideRecord** | Firestore에 저장된 Guide 인스턴스 | `GuideRecord` |
+| **Todo** | 사용자에게 할당된 개별 할 일 | `Todo` |
+| **Member** | 가족 구성원 (부모/아이) | `FamilyMemberInfo` |
+
+**금지 용어**: `template`, `todoSet`, `set` (도메인 맥락에서)
+
 ## 문서 언어 규칙
 
 - 프로젝트 공식 언어: **한국어** (`docs/` 필수, 코드/커밋은 영어 허용)

@@ -5,6 +5,7 @@ import Observation
 final class OnboardingFlowViewModel {
     private let userRepository: UserRepositoryProtocol
     let familyRepo: FamilyRepositoryProtocol
+    private let todoRepo: TodoRepositoryProtocol
 
     var isCreatingFamily = false
     var joinError: String?
@@ -18,11 +19,13 @@ final class OnboardingFlowViewModel {
     init(
         userRepository: UserRepositoryProtocol,
         familyRepository: FamilyRepositoryProtocol,
+        todoRepository: TodoRepositoryProtocol? = nil,
         inviteToken: String? = nil,
         inviteFamilyId: String? = nil
     ) {
         self.userRepository = userRepository
         self.familyRepo = familyRepository
+        self.todoRepo = todoRepository ?? TodoRepository()
         self.inviteToken = inviteToken
         self.inviteFamilyId = inviteFamilyId
     }
@@ -61,7 +64,19 @@ final class OnboardingFlowViewModel {
 
         Task {
             do {
-                try await submitFamily(uid: uid, childInputs: childInputs)
+                let familyResult = try await submitFamily(uid: uid, childInputs: childInputs)
+
+                // Create todos from selected guides
+                if !familyResult.childMemberIds.isEmpty {
+                    try await createTodosFromSelectedGuides(
+                        familyId: familyResult.familyId,
+                        childMemberIds: familyResult.childMemberIds,
+                        selectedSetIds: onboardingState.selectedGuides,
+                        children: onboardingState.children,
+                        childInputs: childInputs
+                    )
+                }
+
                 try await userRepository.setOnboarded(uid: uid)
                 onSuccess()
             } catch let error as InviteError {
@@ -83,7 +98,8 @@ final class OnboardingFlowViewModel {
                 gender: child.gender.rawValue,
                 birthDate: Self.dateFormatter.date(
                     from: child.birthday
-                ) ?? Date()
+                ) ?? Date(),
+                isBorn: child.isBorn
             )
         }
     }
@@ -105,10 +121,11 @@ final class OnboardingFlowViewModel {
 
     // MARK: - Private
 
+    /// Returns FamilyCreationResult on create, or constructs one for join.
     private func submitFamily(
         uid: String,
         childInputs: [ChildInput]
-    ) async throws {
+    ) async throws -> FamilyCreationResult {
         if let token = effectiveInviteToken,
            let familyId = effectiveFamilyId {
             try await familyRepo.joinFamily(
@@ -117,14 +134,65 @@ final class OnboardingFlowViewModel {
                 inviteToken: token,
                 children: childInputs
             )
+            // joinFamily doesn't return child IDs — skip todo creation for invited users
+            return FamilyCreationResult(familyId: familyId, childMemberIds: [])
         } else {
-            _ = try await familyRepo.createFamily(
+            return try await familyRepo.createFamily(
                 userId: uid,
                 memberName: "",
                 gender: "",
                 birthDate: nil,
                 children: childInputs
             )
+        }
+    }
+
+    /// Create todos for each selected guide × matching child.
+    /// Auto-assigns guides by anchor type:
+    /// - due_date → pregnant children
+    /// - birth_date/school_entry_date → born children
+    private func createTodosFromSelectedGuides(
+        familyId: String,
+        childMemberIds: [String],
+        selectedSetIds: Set<String>,
+        children: [Child],
+        childInputs: [ChildInput]
+    ) async throws {
+        let allGuides = GuideLoader.loadAll()
+        let selectedGuides = allGuides.filter { selectedSetIds.contains($0.id) }
+
+        for guide in selectedGuides {
+            for (index, child) in children.enumerated() {
+                guard index < childInputs.count,
+                      index < childMemberIds.count else { continue }
+                let input = childInputs[index]
+                let memberId = childMemberIds[index]
+
+                // Match template anchor type to child status
+                let matches: Bool
+                switch guide.anchorType {
+                case .dueDate:
+                    matches = !child.isBorn
+                case .birthDate, .schoolEntryDate:
+                    matches = child.isBorn
+                }
+
+                guard matches else { continue }
+
+                let anchorDate = ScheduleResolver.resolveAnchorDate(
+                    anchorType: guide.anchorType,
+                    birthDate: input.birthDate,
+                    isBorn: input.isBorn,
+                    schoolSystem: guide.schoolSystem
+                )
+
+                try await todoRepo.createFromGuide(
+                    familyId: familyId,
+                    guide: guide,
+                    memberId: memberId,
+                    anchorDate: anchorDate
+                )
+            }
         }
     }
 }

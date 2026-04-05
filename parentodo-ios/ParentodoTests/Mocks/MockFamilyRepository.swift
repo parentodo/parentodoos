@@ -6,12 +6,13 @@ final class MockFamilyRepository: FamilyRepositoryProtocol {
     var createFamilyCalled = false
     var capturedBirthDate: Date?? = nil
     var stubbedFamilyId = "mock-family-id"
+    var stubbedChildMemberIds: [String] = ["mock-child-1"]
     var stubbedNullBirthDateMembers: [[String: Any]] = []
 
-    func createFamily(userId: String, memberName: String, gender: String, birthDate: Date?, children: [ChildInput]) async throws -> String {
+    func createFamily(userId: String, memberName: String, gender: String, birthDate: Date?, children: [ChildInput]) async throws -> FamilyCreationResult {
         createFamilyCalled = true
         capturedBirthDate = .some(birthDate)
-        return stubbedFamilyId
+        return FamilyCreationResult(familyId: stubbedFamilyId, childMemberIds: stubbedChildMemberIds)
     }
 
     func fetchMembersWithNullBirthDate(familyId: String) async throws -> [[String: Any]] {

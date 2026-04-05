@@ -1,9 +1,10 @@
 import SwiftUI
 
 struct HomeView: View {
+    @Environment(AppState.self) private var appState
+    @Environment(FamilyDataStore.self) private var store
     @Binding var showNewTodo: Bool
     @Binding var showFilter: Bool
-    @State private var viewModel = HomeViewModel()
     @State private var isRescheduleExpanded = false
 
     var body: some View {
@@ -39,23 +40,23 @@ struct HomeView: View {
                         .padding(.horizontal, 16)
                         .padding(.bottom, 12)
 
-                    if !viewModel.rescheduleItems.isEmpty {
+                    if !store.rescheduleItems.isEmpty {
                         RescheduleHeaderView(
-                            count: viewModel.rescheduleItems.count,
+                            count: store.rescheduleItems.count,
                             isExpanded: $isRescheduleExpanded
                         )
 
                         if isRescheduleExpanded {
-                            ForEach(viewModel.rescheduleItems) { todo in
-                                TodoItemRowFigma(todo: todo) {
-                                    viewModel.toggleTodo(todo.id)
+                            ForEach(store.rescheduleItems) { todo in
+                                TodoItemRowFigma(todo: todo, memberName: store.members.first { $0.id == todo.assignedMemberId }?.name) {
+                                    store.toggleTodo(todo.id)
                                 }
                             }
                         }
                     }
 
                     ForEach(HomeViewModel.nonRescheduleCategories) { category in
-                        let items = viewModel.todosFor(category)
+                        let items = store.todosFor(category)
                         if !items.isEmpty {
                             TimeSectionHeader(
                                 category: category,
@@ -63,8 +64,8 @@ struct HomeView: View {
                             )
 
                             ForEach(items) { todo in
-                                TodoItemRowFigma(todo: todo) {
-                                    viewModel.toggleTodo(todo.id)
+                                TodoItemRowFigma(todo: todo, memberName: store.members.first { $0.id == todo.assignedMemberId }?.name) {
+                                    store.toggleTodo(todo.id)
                                 }
                             }
                         }
@@ -73,6 +74,11 @@ struct HomeView: View {
                 .padding(.bottom, 80)
             }
             .background(Color.parentodoBg)
+        }
+        .task {
+            if let uid = appState.currentUserUID {
+                await store.loadIfNeeded(uid: uid)
+            }
         }
     }
 }
@@ -197,45 +203,42 @@ struct TimeSectionHeader: View {
 // MARK: - Todo Item Row (Figma-matched)
 
 struct TodoItemRowFigma: View {
-    let todo: TodoItem
+    let todo: Todo
+    let memberName: String?
     let onToggle: () -> Void
+
+    private var isCompleted: Bool { todo.status == .done }
 
     var body: some View {
         VStack(spacing: 0) {
             Button(action: onToggle) {
                 HStack(spacing: 12) {
-                    // Avatar (Figma photo with felt doll fallback)
-                    AvatarImageView(
-                        style: HardcodedData.avatarStyleForAssignee(todo.assignee),
-                        size: 36
-                    )
+                    // Status indicator
+                    Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 22))
+                        .foregroundColor(isCompleted ? .parentodoPinkDark : .gray.opacity(0.3))
 
-                    // Title
-                    Text(todo.title)
-                        .font(.system(size: 16))
-                        .foregroundColor(todo.isCompleted ? .secondary : .primary)
-                        .strikethrough(todo.isCompleted)
-                        .lineLimit(1)
+                    // Title + member name
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(todo.title)
+                            .font(.system(size: 16))
+                            .foregroundColor(isCompleted ? .secondary : .primary)
+                            .strikethrough(isCompleted)
+                            .lineLimit(1)
+
+                        if let name = memberName {
+                            Text(name)
+                                .font(.system(size: 12))
+                                .foregroundColor(.parentodoPinkDark)
+                        }
+                    }
 
                     Spacer()
 
-                    // Right side: time or calendar icon
-                    if let timeString = todo.timeString {
-                        HStack(spacing: 4) {
-                            if let dateString = todo.dateString {
-                                Text(dateString)
-                                    .font(.system(size: 13))
-                                    .foregroundColor(.secondary)
-                            }
-                            Text(timeString)
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundColor(.primary.opacity(0.7))
-                        }
-                    } else if todo.hasCalendarSync {
-                        Image(systemName: "calendar.badge.plus")
-                            .font(.system(size: 18))
-                            .foregroundColor(.secondary.opacity(0.6))
-                    }
+                    // Window date display
+                    Text(formatWindowDate(todo.windowStart, precision: todo.precision))
+                        .font(.system(size: 13))
+                        .foregroundColor(.secondary)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
@@ -245,12 +248,46 @@ struct TodoItemRowFigma: View {
             .buttonStyle(.plain)
             .accessibilityLabel(todo.title)
             .accessibilityHint(
-                todo.isCompleted
+                isCompleted
                     ? "Completed. Double tap to mark incomplete."
                     : "Double tap to mark complete."
             )
 
             Divider().padding(.leading, 64)
+        }
+    }
+
+    private static let currentYear = Calendar.current.component(.year, from: Date())
+
+    private func formatWindowDate(_ isoDate: String, precision: Precision) -> String {
+        let parts = isoDate.split(separator: "-")
+        guard parts.count == 3,
+              let year = Int(parts[0]),
+              let month = Int(parts[1]),
+              let day = Int(parts[2]) else { return isoDate }
+
+        let cal = Calendar.current
+        let isCurrentYear = year == Self.currentYear
+        let yearPrefix = isCurrentYear ? "" : "\(year). "
+
+        switch precision {
+        case .month:
+            // "10월" or "2037. 10월"
+            let monthName = cal.monthSymbols[month - 1]
+            return "\(yearPrefix)\(monthName)"
+        case .week:
+            // "9월 2째주" or "2037. 9월 2째주"
+            let weekOfMonth = (day - 1) / 7 + 1
+            let monthName = cal.shortMonthSymbols[month - 1]
+            return "\(yearPrefix)\(monthName) \(weekOfMonth)째주"
+        default:
+            // day / period / year → show exact date, locale-aware
+            var comps = DateComponents()
+            comps.year = year; comps.month = month; comps.day = day
+            guard let date = cal.date(from: comps) else { return isoDate }
+            let fmt = DateFormatter()
+            fmt.setLocalizedDateFormatFromTemplate(isCurrentYear ? "MdEEE" : "yMdEEE")
+            return fmt.string(from: date)
         }
     }
 }

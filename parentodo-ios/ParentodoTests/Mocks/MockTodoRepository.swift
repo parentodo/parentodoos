@@ -1,0 +1,47 @@
+import Foundation
+@testable import Parentodo
+
+@MainActor
+final class MockTodoRepository: TodoRepositoryProtocol {
+    var createTodosCalled = false
+    var capturedFamilyId: String?
+    var capturedGuideId: String?
+    var capturedMemberId: String?
+    var capturedAnchorDate: Date?
+
+    var stubbedTodos: [Todo] = []
+    var toggleCalled = false
+    var capturedToggleTodoId: String?
+
+    func createFromGuide(
+        familyId: String,
+        guide: Guide,
+        memberId: String,
+        anchorDate: Date
+    ) async throws {
+        createTodosCalled = true
+        capturedFamilyId = familyId
+        capturedGuideId = guide.id
+        capturedMemberId = memberId
+        capturedAnchorDate = anchorDate
+    }
+
+    func fetchTodos(familyId: String) async throws -> [Todo] {
+        stubbedTodos
+    }
+
+    var stubbedGuides: [GuideRecord] = []
+
+    func fetchGuides(familyId: String) async throws -> [GuideRecord] {
+        stubbedGuides
+    }
+
+    func toggleTodoStatus(
+        familyId: String,
+        todoId: String,
+        currentStatus: TodoStatus
+    ) async throws {
+        toggleCalled = true
+        capturedToggleTodoId = todoId
+    }
+}

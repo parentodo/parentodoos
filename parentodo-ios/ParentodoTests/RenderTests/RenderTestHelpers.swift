@@ -10,7 +10,8 @@ enum RenderTestHelpers {
     }
 
     static func render<V: View>(_ view: V) -> CGImage? {
-        let hosted = view.frame(width: 393, height: 852)
+        let store = FamilyDataStore()
+        let hosted = view.environment(store).frame(width: 393, height: 852)
         return ImageRenderer(content: hosted).cgImage
     }
 
@@ -19,7 +20,8 @@ enum RenderTestHelpers {
         flow: AppState.AppFlow = .main
     ) -> CGImage? {
         let appState = makeAppState(flow: flow)
-        let hosted = view.environment(appState).frame(width: 393, height: 852)
+        let store = FamilyDataStore()
+        let hosted = view.environment(appState).environment(store).frame(width: 393, height: 852)
         return ImageRenderer(content: hosted).cgImage
     }
 }

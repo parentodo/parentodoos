@@ -42,7 +42,7 @@ struct OnboardingStateTests {
         #expect(state.isTwins == false)
         #expect(state.children.isEmpty)
         #expect(state.currentChildIndex == 0)
-        #expect(state.selectedTodoSets.isEmpty)
+        #expect(state.selectedGuides.isEmpty)
     }
 
     @Test("totalChildrenToRegister without twins")
@@ -96,8 +96,8 @@ struct OnboardingStateTests {
         state.selectedChildCount = 3
         state.isTwins = true
         state.currentChildIndex = 2
-        state.selectedTodoSets = ["A", "B"]
-        state.step = .todoSetSelection
+        state.selectedGuides = ["A", "B"]
+        state.step = .guideSelection
 
         state.reset()
 
@@ -106,7 +106,7 @@ struct OnboardingStateTests {
         #expect(state.isTwins == false)
         #expect(state.children.isEmpty)
         #expect(state.currentChildIndex == 0)
-        #expect(state.selectedTodoSets.isEmpty)
+        #expect(state.selectedGuides.isEmpty)
     }
 }
 

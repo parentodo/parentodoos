@@ -4,8 +4,16 @@ struct ChildProfileView: View {
     @Bindable var state: OnboardingState
     @State private var name = ""
     @State private var birthday = ""
+    @State private var selectedBirthDate = Date()
     @State private var selectedGender: Child.Gender = .unknown
+    @State private var isBorn = true
     var onBack: () -> Void
+
+    private static let dateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy/MM/dd"
+        return f
+    }()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -35,8 +43,39 @@ struct ChildProfileView: View {
                         // Name
                         ProfileInputRow(placeholder: "Name (or baby nickname)", text: $name)
 
-                        // Birthday
-                        ProfileInputRow(placeholder: "Birthday (or due date)", text: $birthday)
+                        // Born / Pregnant toggle
+                        HStack(spacing: 0) {
+                            ForEach(["Born", "Pregnant"], id: \.self) { option in
+                                Button {
+                                    isBorn = (option == "Born")
+                                } label: {
+                                    Text(option)
+                                        .font(.zenMaru(16))
+                                        .foregroundColor(
+                                            (option == "Born") == isBorn ? .parentodoPink : .parentodoTextSecondary
+                                        )
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 52)
+                                        .background(Color.white)
+                                }
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 20))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 20)
+                                .stroke(Color.parentodoLighterGrey, lineWidth: 4)
+                        )
+
+                        // Date picker — birthday or due date
+                        DatePicker(
+                            isBorn ? "Birthday" : "Due Date",
+                            selection: $selectedBirthDate,
+                            displayedComponents: .date
+                        )
+                        .datePickerStyle(.compact)
+                        .font(.zenMaru(16))
+                        .frame(height: 52)
+                        .padding(.horizontal, 12)
 
                         // Gender toggle — Figma: h=52, rounded edges, border=#F7F7F7
                         HStack(spacing: 0) {
@@ -76,8 +115,9 @@ struct ChildProfileView: View {
                         state.currentChildIndex -= 1
                         state.children.removeLast()
                         name = ""
-                        birthday = ""
+                        selectedBirthDate = Date()
                         selectedGender = .unknown
+                        isBorn = true
                     } else {
                         onBack()
                     }
@@ -85,19 +125,21 @@ struct ChildProfileView: View {
                 onNext: {
                     let child = Child(
                         name: name.isEmpty ? "Child \(state.currentChildIndex + 1)" : name,
-                        birthday: birthday.isEmpty ? "2024/01/01" : birthday,
+                        birthday: ChildProfileView.dateFormatter.string(from: selectedBirthDate),
                         gender: selectedGender,
-                        avatarStyle: selectedGender.childAvatarStyle
+                        avatarStyle: selectedGender.childAvatarStyle,
+                        isBorn: isBorn
                     )
                     state.children.append(child)
                     state.currentChildIndex += 1
 
                     if state.currentChildIndex < state.totalChildrenToRegister {
                         name = ""
-                        birthday = ""
+                        selectedBirthDate = Date()
                         selectedGender = .unknown
+                        isBorn = true
                     } else {
-                        state.step = .todoSetSelection
+                        state.step = .guideSelection
                     }
                 }
             )

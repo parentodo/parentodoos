@@ -148,14 +148,14 @@ struct AvatarImageView: View {
     }
 }
 
-// MARK: - Todo Set Image View (Photo with SF Symbol fallback)
+// MARK: - Guide Image View (Photo with SF Symbol fallback)
 
-struct TodoSetImageView: View {
-    let todoSet: TodoSet
+struct GuideImageView: View {
+    let guide: SampleGuide
     var size: CGFloat = 56
 
     var body: some View {
-        if let assetName = todoSet.imageAssetName,
+        if let assetName = guide.imageAssetName,
            let photo = ImageAsset(rawValue: assetName)?.image {
             photo
                 .resizable()
@@ -163,7 +163,7 @@ struct TodoSetImageView: View {
                 .frame(width: size, height: size)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
         } else {
-            Image(systemName: todoSet.icon)
+            Image(systemName: guide.icon)
                 .font(.system(size: size * 0.5))
                 .foregroundColor(.parentodoPinkDark)
                 .frame(width: size, height: size)

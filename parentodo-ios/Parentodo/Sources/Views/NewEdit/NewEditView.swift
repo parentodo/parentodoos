@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct NewEditView: View {
+    @Environment(FamilyDataStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
     @State private var selectedCategory: TimeCategory = .today
@@ -83,15 +84,15 @@ struct NewEditView: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 16) {
-                    ForEach(HardcodedData.familyMembers.filter { $0.role == .child }) { member in
+                    ForEach(store.childMembers) { member in
                         ChildAvatarCard(
                             member: member,
-                            isSelected: selectedChildNames.contains(member.name)
+                            isSelected: selectedChildNames.contains(member.id)
                         ) {
-                            if selectedChildNames.contains(member.name) {
-                                selectedChildNames.remove(member.name)
+                            if selectedChildNames.contains(member.id) {
+                                selectedChildNames.remove(member.id)
                             } else {
-                                selectedChildNames.insert(member.name)
+                                selectedChildNames.insert(member.id)
                             }
                         }
                     }
@@ -199,7 +200,7 @@ private struct TimeCategoryChip: View {
 // MARK: - Child Avatar Card (selectable)
 
 private struct ChildAvatarCard: View {
-    let member: FamilyMember
+    let member: FamilyMemberInfo
     let isSelected: Bool
     let action: () -> Void
 

@@ -14,7 +14,7 @@ struct AuthRepositoryIntegrationTests {
         }
         await EmulatorSetup.configure()
         await MainActor.run { UserRepository.useEmulators = true }
-        try await EmulatorSetup.clearAuth()
+        // No clearAuth — tests use unique UUID email prefixes
     }
 
     // MARK: - currentAuthResult
@@ -115,7 +115,7 @@ struct AuthRepositoryIntegrationTests {
     @Test("createAccountWithEmail creates account and returns AuthResult")
     @MainActor func createAccount() async throws {
         let repo = AuthRepository()
-        let email = "create-\(UUID().uuidString.prefix(6))@test.com"
+        let email = "create-\(UUID().uuidString.prefix(6))@test.com".lowercased()
         let password = "TestPass123!"
 
         let result = try await repo.createAccountWithEmail(email: email, password: password)
@@ -130,7 +130,7 @@ struct AuthRepositoryIntegrationTests {
     @Test("signInWithEmail succeeds with valid credentials")
     @MainActor func signInWithEmail() async throws {
         let repo = AuthRepository()
-        let email = "signin-\(UUID().uuidString.prefix(6))@test.com"
+        let email = "signin-\(UUID().uuidString.prefix(6))@test.com".lowercased()
         let password = "TestPass123!"
 
         // Create first

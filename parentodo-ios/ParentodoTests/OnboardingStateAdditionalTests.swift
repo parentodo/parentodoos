@@ -10,7 +10,7 @@ struct OnboardingStateAdditionalTests {
     @MainActor func allSteps() {
         let state = OnboardingState()
         let steps: [OnboardingState.OnboardingStep] = [
-            .invitePrompt, .inviteCodeEntry, .childCount, .childProfile, .todoSetSelection
+            .invitePrompt, .inviteCodeEntry, .childCount, .childProfile, .guideSelection
         ]
         for step in steps {
             state.step = step
@@ -70,30 +70,30 @@ struct OnboardingStateAdditionalTests {
         #expect(state.children.count == 2)
     }
 
-    // MARK: - selectedTodoSets operations
+    // MARK: - selectedGuides operations
 
-    @Test("selectedTodoSets can be added and removed")
-    @MainActor func todoSetManipulation() {
+    @Test("selectedGuides can be added and removed")
+    @MainActor func guideManipulation() {
         let state = OnboardingState()
-        state.selectedTodoSets.insert("Birth Prep")
-        state.selectedTodoSets.insert("Vaccinations")
-        #expect(state.selectedTodoSets.count == 2)
-        state.selectedTodoSets.remove("Birth Prep")
-        #expect(state.selectedTodoSets.count == 1)
-        #expect(state.selectedTodoSets.contains("Vaccinations"))
+        state.selectedGuides.insert("Birth Prep")
+        state.selectedGuides.insert("Vaccinations")
+        #expect(state.selectedGuides.count == 2)
+        state.selectedGuides.remove("Birth Prep")
+        #expect(state.selectedGuides.count == 1)
+        #expect(state.selectedGuides.contains("Vaccinations"))
     }
 
     // MARK: - reset from different states
 
-    @Test("reset from todoSetSelection returns to invitePrompt")
+    @Test("reset from guideSelection returns to invitePrompt")
     @MainActor func resetFromTodoSelection() {
         let state = OnboardingState()
-        state.step = .todoSetSelection
+        state.step = .guideSelection
         state.selectedChildCount = 2
         state.isTwins = true
         state.children.append(Child(name: "A", birthday: "2024/01/01", gender: .male, avatarStyle: .baby))
         state.currentChildIndex = 1
-        state.selectedTodoSets = ["Set A"]
+        state.selectedGuides = ["Set A"]
 
         state.reset()
 
@@ -102,7 +102,7 @@ struct OnboardingStateAdditionalTests {
         #expect(state.isTwins == false)
         #expect(state.children.isEmpty)
         #expect(state.currentChildIndex == 0)
-        #expect(state.selectedTodoSets.isEmpty)
+        #expect(state.selectedGuides.isEmpty)
     }
 
     @Test("reset from inviteCodeEntry")

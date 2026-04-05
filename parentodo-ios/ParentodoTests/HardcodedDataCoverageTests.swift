@@ -56,33 +56,33 @@ struct HardcodedDataCoverageTests {
         #expect(withLabel.count > 0)
     }
 
-    // MARK: - TodoSets Coverage
+    // MARK: - Guides Coverage
 
-    @Test("todoSets count is 12")
-    func todoSetsCount() {
-        #expect(HardcodedData.todoSets.count == 12)
+    @Test("guides count is 12")
+    func guidesCount() {
+        #expect(HardcodedData.guides.count == 12)
     }
 
-    @Test("activeTodoSets is subset of todoSets")
+    @Test("activeGuides is subset of guides")
     func activeIsSubset() {
-        let allTitles = Set(HardcodedData.todoSets.map(\.title))
-        for active in HardcodedData.activeTodoSets {
+        let allTitles = Set(HardcodedData.guides.map(\.title))
+        for active in HardcodedData.activeGuides {
             #expect(allTitles.contains(active.title))
         }
     }
 
-    @Test("activeTodoSets titles match expected")
+    @Test("activeGuides titles match expected")
     func activeTitles() {
-        let titles = Set(HardcodedData.activeTodoSets.map(\.title))
+        let titles = Set(HardcodedData.activeGuides.map(\.title))
         #expect(titles.contains("Birth Preparation"))
         #expect(titles.contains("Postpartum Depression Care"))
         #expect(titles.contains("Vaccinations"))
     }
 
-    @Test("todoSets have items with valid periods")
+    @Test("guides have items with valid periods")
     func validPeriods() {
-        for todoSet in HardcodedData.todoSets {
-            for item in todoSet.items {
+        for guide in HardcodedData.guides {
+            for item in guide.items {
                 #expect(!item.period.isEmpty, "Item \(item.title) has empty period")
             }
         }

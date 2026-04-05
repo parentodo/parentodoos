@@ -8,6 +8,7 @@ import GoogleSignIn
 @main
 struct ParentodoApp: App {
     @State private var appState = AppState()
+    @State private var familyDataStore = FamilyDataStore()
     private let authRepository: AuthRepository
     private let userRepository: UserRepository
     private let familyRepository: FamilyRepositoryProtocol
@@ -116,6 +117,7 @@ struct ParentodoApp: App {
                     geoRepository: geoRepository
                 )
                 .environment(appState)
+                .environment(familyDataStore)
                 .onOpenURL { url in
                     // Priority 1: Magic link sign-in
                     if authRepository.isSignInWithEmailLink(url.absoluteString) {

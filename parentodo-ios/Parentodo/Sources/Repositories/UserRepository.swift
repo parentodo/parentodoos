@@ -27,7 +27,14 @@ final class UserRepository: UserRepositoryProtocol {
             ? "parentodo-dev" : "parentodo-prod"
     }
 
-    private lazy var db = Firestore.firestore(database: Self.databaseName)
+    /// Use Firestore.firestore() (no database arg) for emulators — the named
+    /// variant Firestore.firestore(database: "(default)") is a separate singleton.
+    static var firestoreDB: Firestore {
+        if useEmulators { return Firestore.firestore() }
+        return Firestore.firestore(database: databaseName)
+    }
+
+    private lazy var db = Self.firestoreDB
     private let collectionName = "users"
 
     func createOrUpdateUser(from authResult: AuthResult, loginCity: String?, loginCountry: String?) async throws {

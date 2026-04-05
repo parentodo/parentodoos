@@ -1,0 +1,58 @@
+{
+  "id": "kr_birth_preparation",
+  "anchor_type": "due_date",
+  "school_system": null,
+  "title": "Birth Preparation",
+  "subtitle": "Things to prepare before and after birth",
+  "icon": "🍼",
+  "items": [
+    {
+      "id": "kr_bp_01",
+      "title": "Prepare swaddles & diapers",
+      "schedule_rule": { "calendar": "gregorian", "offset": { "weekOfYear": -9 }, "target": null, "window_duration": null },
+      "sort_order": 1
+    },
+    {
+      "id": "kr_bp_02",
+      "title": "Install car seat",
+      "schedule_rule": { "calendar": "gregorian", "offset": { "weekOfYear": -9 }, "target": null, "window_duration": null },
+      "sort_order": 2
+    },
+    {
+      "id": "kr_bp_03",
+      "title": "Pack hospital bag",
+      "schedule_rule": { "calendar": "gregorian", "offset": { "weekOfYear": -6 }, "target": null, "window_duration": null },
+      "sort_order": 3
+    },
+    {
+      "id": "kr_bp_04",
+      "title": "Prepare bottles & sterilizer",
+      "schedule_rule": { "calendar": "gregorian", "offset": { "weekOfYear": -6 }, "target": null, "window_duration": null },
+      "sort_order": 4
+    },
+    {
+      "id": "kr_bp_05",
+      "title": "Postpartum pads & discharge outfit",
+      "schedule_rule": { "calendar": "gregorian", "offset": { "weekOfYear": -2 }, "target": null, "window_duration": null },
+      "sort_order": 5
+    },
+    {
+      "id": "kr_bp_06",
+      "title": "Buy baby carrier",
+      "schedule_rule": { "calendar": "gregorian", "offset": { "weekOfYear": 3 }, "target": null, "window_duration": null },
+      "sort_order": 6
+    },
+    {
+      "id": "kr_bp_07",
+      "title": "Buy stroller",
+      "schedule_rule": { "calendar": "gregorian", "offset": { "weekOfYear": 4 }, "target": null, "window_duration": null },
+      "sort_order": 7
+    },
+    {
+      "id": "kr_bp_08",
+      "title": "Prepare baby food supplies",
+      "schedule_rule": { "calendar": "gregorian", "offset": { "weekOfYear": 17 }, "target": null, "window_duration": null },
+      "sort_order": 8
+    }
+  ]
+}

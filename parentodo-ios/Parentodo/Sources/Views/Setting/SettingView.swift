@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingView: View {
     @Environment(AppState.self) private var appState
+    @Environment(FamilyDataStore.self) private var store
     let authRepository: AuthRepositoryProtocol
     let familyRepository: FamilyRepositoryProtocol
     let userRepository: UserRepositoryProtocol
@@ -28,7 +29,7 @@ struct SettingView: View {
             List {
                 // Family members (Figma: children first, "編集" buttons, "+" in header, no role subtitle)
                 Section {
-                    ForEach(HardcodedData.familyMembers) { member in
+                    ForEach(store.members) { member in
                         HStack(spacing: 12) {
                             AvatarImageView(style: member.avatarStyle, size: 40)
 
@@ -59,13 +60,15 @@ struct SettingView: View {
                     }
                 }
 
-                // Active todo sets only (Figma shows 3: 出産準備, 出産後のうつ管理, 予防接種)
-                Section("Active Todo Sets") {
-                    ForEach(HardcodedData.activeTodoSets) { todoSet in
+                // Active guides
+                Section("Active Guides") {
+                    ForEach(store.availableGuides) { guide in
                         HStack(spacing: 12) {
-                            TodoSetImageView(todoSet: todoSet, size: 32)
+                            Text(guide.icon)
+                                .font(.system(size: 20))
+                                .frame(width: 32, height: 32)
 
-                            Text(todoSet.title)
+                            Text(guide.title)
                                 .font(.system(size: 16))
                                 .foregroundColor(.parentodoText)
 

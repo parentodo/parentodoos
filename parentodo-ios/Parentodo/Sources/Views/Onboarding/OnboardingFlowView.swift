@@ -58,11 +58,11 @@ struct OnboardingFlowView: View {
                     ChildProfileView(state: onboardingState) {
                         onboardingState.step = .childCount
                     }
-                case .todoSetSelection:
+                case .guideSelection:
                     if viewModel.effectiveInviteToken != nil {
                         Color.clear.onAppear { triggerCompleteOnboarding() }
                     } else {
-                        TodoSetSelectionView(state: onboardingState) {
+                        GuideSelectionView(state: onboardingState) {
                             onboardingState.step = .childProfile
                             onboardingState.currentChildIndex = max(
                                 0, onboardingState.currentChildIndex - 1

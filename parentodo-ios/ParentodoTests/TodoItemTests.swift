@@ -65,63 +65,63 @@ struct TodoItemTests {
     }
 }
 
-// MARK: - TodoSetItem Tests
+// MARK: - GuideItem Tests
 
-@Suite("TodoSetItem")
-struct TodoSetItemTests {
+@Suite("GuideItem")
+struct GuideItemTests {
 
     @Test("initializes with title and period")
     func basicInit() {
-        let item = TodoSetItem(title: "Test Item", period: "Week 8")
+        let item = SampleGuideItem(title: "Test Item", period: "Week 8")
         #expect(item.title == "Test Item")
         #expect(item.period == "Week 8")
     }
 
     @Test("each item has unique id")
     func uniqueIds() {
-        let item1 = TodoSetItem(title: "A", period: "P")
-        let item2 = TodoSetItem(title: "A", period: "P")
+        let item1 = SampleGuideItem(title: "A", period: "P")
+        let item2 = SampleGuideItem(title: "A", period: "P")
         #expect(item1.id != item2.id)
     }
 }
 
-// MARK: - TodoSet Tests Additional
+// MARK: - Guide Tests Additional
 
-@Suite("TodoSet Additional")
-struct TodoSetAdditionalTests {
+@Suite("Guide Additional")
+struct GuideAdditionalTests {
 
-    @Test("TodoSet equality is identity-based")
+    @Test("Guide equality is identity-based")
     func equalityIsIdentity() {
-        let set1 = TodoSet(title: "A", subtitle: "S", description: "D", items: [], icon: "heart", imageAssetName: nil)
-        let set2 = TodoSet(title: "A", subtitle: "S", description: "D", items: [], icon: "heart", imageAssetName: nil)
+        let set1 = SampleGuide(title: "A", subtitle: "S", description: "D", items: [], icon: "heart", imageAssetName: nil)
+        let set2 = SampleGuide(title: "A", subtitle: "S", description: "D", items: [], icon: "heart", imageAssetName: nil)
         // Different instances should not be equal (UUID-based)
         #expect(set1 != set2)
         // Same instance should be equal
         #expect(set1 == set1)
     }
 
-    @Test("TodoSet is hashable")
+    @Test("Guide is hashable")
     func hashable() {
-        let set1 = TodoSet(title: "A", subtitle: "S", description: "D", items: [], icon: "heart", imageAssetName: nil)
-        var dict: [TodoSet: Int] = [:]
+        let set1 = SampleGuide(title: "A", subtitle: "S", description: "D", items: [], icon: "heart", imageAssetName: nil)
+        var dict: [Guide: Int] = [:]
         dict[set1] = 42
         #expect(dict[set1] == 42)
     }
 
-    @Test("all todoSets have non-empty titles and descriptions")
+    @Test("all guides have non-empty titles and descriptions")
     func titleAndDescription() {
-        for todoSet in HardcodedData.todoSets {
-            #expect(!todoSet.title.isEmpty, "TodoSet title should not be empty")
-            #expect(!todoSet.description.isEmpty, "TodoSet description should not be empty")
-            #expect(!todoSet.subtitle.isEmpty, "TodoSet subtitle should not be empty")
-            #expect(!todoSet.icon.isEmpty, "TodoSet icon should not be empty")
+        for guide in HardcodedData.guides {
+            #expect(!guide.title.isEmpty, "Guide title should not be empty")
+            #expect(!guide.description.isEmpty, "Guide description should not be empty")
+            #expect(!guide.subtitle.isEmpty, "Guide subtitle should not be empty")
+            #expect(!guide.icon.isEmpty, "Guide icon should not be empty")
         }
     }
 
-    @Test("todoSets with imageAssetName are valid ImageAsset rawValues")
+    @Test("guides with imageAssetName are valid ImageAsset rawValues")
     func imageAssetValidity() {
-        for todoSet in HardcodedData.todoSets {
-            if let assetName = todoSet.imageAssetName {
+        for guide in HardcodedData.guides {
+            if let assetName = guide.imageAssetName {
                 #expect(ImageAsset(rawValue: assetName) != nil, "Invalid imageAssetName: \(assetName)")
             }
         }

@@ -13,9 +13,8 @@ struct UserRepositoryIntegrationTests {
             throw EmulatorSkip()
         }
         await EmulatorSetup.configure()
-        // Route UserRepository to the emulator's default database
         await MainActor.run { UserRepository.useEmulators = true }
-        try await EmulatorSetup.clearFirestore()
+        // No clearFirestore — tests use unique UUID IDs, clearing causes SDK cache staleness
     }
 
     // MARK: - createOrUpdateUser
@@ -32,7 +31,7 @@ struct UserRepositoryIntegrationTests {
         try await repo.createOrUpdateUser(from: authResult, loginCity: "Seoul", loginCountry: "Korea")
 
         // Verify document was written
-        let db = Firestore.firestore(database: UserRepository.databaseName)
+        let db = UserRepository.firestoreDB
         let snapshot = try await db.collection("users").document(uid).getDocument()
         #expect(snapshot.exists)
         let data = snapshot.data()
@@ -59,7 +58,7 @@ struct UserRepositoryIntegrationTests {
         // Update (same uid, different city)
         try await repo.createOrUpdateUser(from: authResult, loginCity: "Osaka", loginCountry: "Japan")
 
-        let db = Firestore.firestore(database: UserRepository.databaseName)
+        let db = UserRepository.firestoreDB
         let snapshot = try await db.collection("users").document(uid).getDocument()
         let data = snapshot.data()
         // Email should remain from creation (update only touches mutable fields)
@@ -78,7 +77,7 @@ struct UserRepositoryIntegrationTests {
 
         try await repo.createOrUpdateUser(from: authResult, loginCity: nil, loginCountry: nil)
 
-        let db = Firestore.firestore(database: UserRepository.databaseName)
+        let db = UserRepository.firestoreDB
         let snapshot = try await db.collection("users").document(uid).getDocument()
         let data = snapshot.data()
         #expect(data?["lastLoginCity"] == nil)
@@ -113,7 +112,7 @@ struct UserRepositoryIntegrationTests {
         try await repo.createOrUpdateUser(from: authResult, loginCity: nil, loginCountry: nil)
 
         // Manually set family_id
-        let db = Firestore.firestore(database: UserRepository.databaseName)
+        let db = UserRepository.firestoreDB
         try await db.collection("users").document(uid).updateData(["family_id": "fam-ABC"])
 
         let familyId = try await repo.fetchFamilyId(uid: uid)
@@ -164,7 +163,7 @@ struct UserRepositoryIntegrationTests {
         try await repo.createOrUpdateUser(from: authResult, loginCity: nil, loginCountry: nil)
         try await repo.updateATTStatus(uid: uid, status: "authorized")
 
-        let db = Firestore.firestore(database: UserRepository.databaseName)
+        let db = UserRepository.firestoreDB
         let snapshot = try await db.collection("users").document(uid).getDocument()
         #expect(snapshot.data()?["attConsentStatus"] as? String == "authorized")
     }

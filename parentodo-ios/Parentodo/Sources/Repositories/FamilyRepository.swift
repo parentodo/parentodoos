@@ -7,6 +7,12 @@ struct ChildInput {
     let name: String
     let gender: String
     let birthDate: Date
+    let isBorn: Bool
+}
+
+struct FamilyCreationResult: Sendable {
+    let familyId: String
+    let childMemberIds: [String]  // ordered same as input children
 }
 
 struct InviteResult: Sendable {
@@ -36,7 +42,7 @@ protocol FamilyRepositoryProtocol: Sendable {
     func createFamily(
         userId: String, memberName: String, gender: String,
         birthDate: Date?, children: [ChildInput]
-    ) async throws -> String
+    ) async throws -> FamilyCreationResult
     func fetchMembersWithNullBirthDate(familyId: String) async throws -> [[String: Any]]
     func createInvite(familyId: String, userId: String) async throws -> InviteResult
     func lookupInvite(token: String) async throws -> Invite?
@@ -51,12 +57,12 @@ protocol FamilyRepositoryProtocol: Sendable {
 
 @MainActor
 final class FamilyRepository: FamilyRepositoryProtocol {
-    lazy var db = Firestore.firestore(database: UserRepository.databaseName)
+    lazy var db = UserRepository.firestoreDB
 
     func createFamily(
         userId: String, memberName: String, gender: String,
         birthDate: Date?, children: [ChildInput]
-    ) async throws -> String {
+    ) async throws -> FamilyCreationResult {
         let familyRef = db.collection("family").document()
         let parentMemberRef = familyRef.collection("members").document()
         let userRef = db.collection("users").document(userId)
@@ -78,7 +84,7 @@ final class FamilyRepository: FamilyRepositoryProtocol {
             "updated_at": FieldValue.serverTimestamp()
         ], forDocument: parentMemberRef)
 
-        addChildMembers(to: batch, familyRef: familyRef, children: children)
+        let childMemberIds = addChildMembers(to: batch, familyRef: familyRef, children: children)
 
         batch.updateData([
             "family_id": familyRef.documentID,
@@ -87,7 +93,10 @@ final class FamilyRepository: FamilyRepositoryProtocol {
         ], forDocument: userRef)
 
         try await batch.commit()
-        return familyRef.documentID
+        return FamilyCreationResult(
+            familyId: familyRef.documentID,
+            childMemberIds: childMemberIds
+        )
     }
 
     func fetchMembersWithNullBirthDate(familyId: String) async throws -> [[String: Any]] {
@@ -167,22 +176,27 @@ final class FamilyRepository: FamilyRepositoryProtocol {
         }
     }
 
-    /// Add child member documents to a batch write
+    /// Add child member documents to a batch write, returns child member IDs in order.
+    @discardableResult
     private func addChildMembers(
         to batch: WriteBatch,
         familyRef: DocumentReference,
         children: [ChildInput]
-    ) {
+    ) -> [String] {
+        var childIds: [String] = []
         for child in children {
             let childRef = familyRef.collection("members").document()
+            childIds.append(childRef.documentID)
             batch.setData([
                 "name": child.name, "gender": child.gender,
                 "birth_date": Timestamp(date: child.birthDate),
+                "is_born": child.isBorn,
                 "role": "child", "user_id": NSNull(),
                 "created_at": FieldValue.serverTimestamp(),
                 "updated_at": FieldValue.serverTimestamp()
             ], forDocument: childRef)
         }
+        return childIds
     }
 
     // MARK: - Invite
