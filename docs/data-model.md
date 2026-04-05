@@ -1,15 +1,55 @@
 # ParenTodo 데이터 모델
 
 > Seed: [`docs/seed-firestore-data-model.yaml`](seed-firestore-data-model.yaml) 기반
-> 최종 업데이트: 2026-04-01 (DateComponents 기반 v2 모델, 3자 AI 토론 반영)
+> 최종 업데이트: 2026-04-04
 
-## 설계 원칙
+---
+
+## 부모는 잊어버린다
+
+아이가 태어나면 할 일이 쏟아진다. 예방접종, 출생신고, 육아수당 신청 — 처음엔 긴장해서 다 챙기지만, 3개월이 지나면 잊기 시작한다. 6개월이 지나면 "이거 언제까지였지?" 하고 뒤늦게 찾아보게 된다.
+
+학교에 들어가면 더 복잡해진다. 개학일, 소풍, 학부모 상담, 운동회, 학예회, 방학 — 학교에서 종이 한 장 보내주면 그게 전부다. 냉장고에 붙여두고 까먹는다.
+
+**둘째가 생기면 진짜 무너진다.** 첫째 때 겪었던 일정이 둘째에게도 오는데, 시기가 다르다. 첫째의 초등학교 행사와 둘째의 예방접종이 같은 주에 겹친다. 메모장에 적어두지만 그 메모장을 찾지 못한다.
+
+### 이 문제가 어려운 진짜 이유
+
+"달력 앱에 직접 넣으면 되지 않나요?"
+
+안 됩니다. 이유가 있습니다:
+
+1. **날짜가 "대략"이다** — "운동회는 10월"이라고 하면, 정확히 몇 일인지 모른다. 학교마다 다르고, 매년 다르다. 기존 달력 앱은 "10월 15일 오후 2시"같은 정확한 시각만 다룬다. "10월 어딘가"를 표현할 수 없다.
+
+2. **기준일이 바뀌면 전부 틀어진다** — 출산예정일이 2주 당겨지면, 출산 준비물 일정이 전부 2주씩 당겨져야 한다. 아이의 입학 연도가 달라지면 6년치 학교 행사 일정이 전부 재계산되어야 한다. 기존 달력에서는 하나하나 수동으로 옮겨야 한다.
+
+3. **나라마다, 지역마다 다르다** — 한국의 초등학교 3학년은 3월에 개학하고 운동회가 10월에 있다. 미국 캘리포니아는 8월에 개학하고 운동회 대신 Field Day가 5월에 있다. 독일 바이에른은 여름방학이 8월이지만, 베를린은 7월이다. 같은 나라 안에서도 주(州)별로 최대 5~6주까지 차이난다.
+
+4. **음력, 이슬람력, 페르시아력** — 추석은 매년 다른 양력 날짜에 온다. 라마단도 마찬가지다. 이란에서는 학교 일정 자체가 페르시아력으로 운영된다. 전 세계 부모를 지원하려면, 그레고리력만으로는 부족하다.
+
+### ParenTodo의 해법
+
+우리는 **"의도"와 "결과"를 분리**했다.
+
+"출산 9주 전에 아기옷을 사라"는 의도(ScheduleRule)다. 출산예정일이 7월 15일이면 5월 13일이 결과(ResolvedWindow)다. 예정일이 7월 1일로 바뀌면? 규칙은 그대로, 결과만 4월 29일로 자동 재계산된다.
+
+"운동회는 10월 어딘가"도 의도다. 정확한 날짜를 모르니까 **구간(window)**으로 표현한다. 10월 1일~31일. 앱은 이 구간의 시작에 "이번 달에 해야 해요"라고 알려주고, 끝에 가까워지면 "마감 임박"으로 에스컬레이션한다.
+
+이 시스템 위에 **지역(Region)**과 **언어(Locale)**를 분리했다. 미국 캘리포니아에 사는 한국인 부모에게는 캘리포니아의 학사일정을, 한국어로 보여준다. 지역이 "무엇을" 결정하고, 언어가 "어떻게" 결정한다.
+
+### 설계 원칙
 
 1. **authored intent와 resolved result 분리** — 템플릿이 의미한 것(ScheduleRule)과 계산 결과(ResolvedWindow)를 분리
 2. **Apple Foundation Calendar 활용** — DateComponents + Calendar로 fuzzy date, 비그레고리안, 윤년/짧은달 자동 처리
 3. **Fuzzy date는 구간(window)** — exact date = start==end인 window의 특수 케이스
 4. **ScheduleRule은 immutable** — 유저 조정은 `user_delta_days`로만
 5. **놓치지 않음 보장** — precision별 단계적 attention (단일 notify_at 아님)
+6. **Region ≠ Locale** — 지역이 행사를 결정하고, 언어는 표시만 결정
+7. **하이브리드 배포** — 오프라인 보장(번들) + 즉시 업데이트(서버)
+
+---
+
+## 이하 구현 상세
 
 ---
 
@@ -455,6 +495,445 @@ for i in 1..<sorted.count {
 - `user_delta_days` 분리 원칙 유지 — scheduleRule은 immutable
 - Firestore 정렬: `[window_start ASC, created_at ASC]` (동점 시 보조 키)
 - `window_start`는 항상 non-null (완료 상태에서도 정렬 가능하도록)
+
+## Q4 템플릿 배포 전략
+
+### 결정: 하이브리드 (번들 내장 + 서버 패치)
+
+> 결정일: 2026-04-04, 3자 AI 토론 (Claude/Codex/Gemini 만장일치) 반영
+
+**원칙**: 오프라인에서 빈 화면은 절대 안 된다.
+
+| 구분 | 역할 | 이유 |
+| --- | --- | --- |
+| 앱 번들 (canonical) | 기본 템플릿 내장, 오프라인 보장 | 부모 앱 특성상 네트워크 실패 = UX 붕괴 |
+| 서버 (override) | 최신 버전 패치, 신규 region 추가 | 학사일정 오류 수정/지역 확장을 앱 심사 없이 대응 |
+
+#### Region vs Locale 구분
+
+```text
+Region (지역) → 어떤 행사가 있는지 결정 (= 학교 시스템)
+Locale (언어) → 그 행사를 어떻게 보여줄지 결정 (= UI 표시)
+```
+
+| 가족 | Region | Locale | 결과 |
+| --- | --- | --- | --- |
+| 한국 사는 한국인 | `kr` | `ko` | 한국 학사일정, 한국어 표시 |
+| 미국 CA 사는 한국인 | `us-ca` | `ko` | 캘리포니아 학사일정, 한국어 표시 |
+| 일본 사는 한국인 | `jp` | `ko` | 일본 학사일정, 한국어 표시 |
+| 독일 바이에른 사는 터키인 | `de-by` | `tr` | 바이에른 학사일정, 터키어 표시 |
+
+#### 업데이트 흐름
+
+```text
+1. 앱 시작 → 번들(또는 로컬 캐시) 즉시 로드 → 화면 표시
+2. 백그라운드 → 서버 version 확인
+3. 서버 version > 로컬 version → 다운로드 & 로컬 캐시 저장
+4. 다음 실행 시 → 캐시 > 번들 우선 로드
+```
+
+> **서버 저장소**: v1은 Firestore (이미 사용 중, 운영 복잡도 최소화). 읽기 전용 트래픽이 늘면 CDN/정적 JSON으로 전환 검토.
+>
+> **유효성 검증**: 서버 배포 전 CI에서 ScheduleRule 유효성 검사 필수 — `DateComponents(month: 13)` 같은 잘못된 규칙 방지.
+
+---
+
+### Region 계층 구조 — 하위 지역 지원
+
+> 조사일: 2026-04-04, 3개 리서치 에이전트 병렬 조사 결과 반영
+
+**발견**: 주요 국가 중 상당수가 국가 단위(`us`, `in`) 하나로는 학사일정 템플릿을 제공할 수 없다.
+
+| 국가 | sub-region 필요 | 근거 | region 코드 예시 |
+| --- | --- | --- | --- |
+| 한국 | 불필요 | 전국 통일 학사일정 | `kr` |
+| 일본 | 불필요 | 전국 거의 동일 | `jp` |
+| 중국 | 선택적 | 큰 틀은 동일, 세부 차이 | `cn` (v1 충분) |
+| **미국** | **필수** | 학년 시작 최대 5주 차이, 봄방학 2~4월 분산, 주별 고유 공휴일 | `us-ca`, `us-ny` |
+| **인도** | **필수** | 학년 시작 1~2개월 차이, 축제 휴일이 주별로 완전히 다름 | `in-north`, `in-ke` |
+| **독일** | **필수** | 여름방학 주별 최대 6주 차이 (교통 분산 목적, 공식 발표) | `de-by`, `de-be` |
+| **호주** | **필수** | 주별 독립 학기 일정 | `au-nsw`, `au-vic` |
+| **캐나다** | **필수** | 주별 개학일/March Break 다름 | `ca-on`, `ca-qc` |
+| 브라질 | 권장 | 카니발 등으로 유동적 | `br-sp` |
+| 인도네시아 | 권장 | 종교 구성에 따라 방학 차이 | `id-jk` |
+
+#### Region 코드 체계
+
+```text
+{country}               ← 국가 단위 (kr, jp, cn)
+{country}-{subdivision} ← 국가-주/연방주 (us-ca, de-by, in-ke)
+```
+
+- 한국/일본처럼 subdivision 불필요한 나라는 `"kr"` 그대로 사용
+- 미국/인도/독일은 subdivision 필수
+- `country` 부분으로 필터링하면 해당 국가 전체 공통 템플릿도 매칭 가능
+
+> **학부모 행사 (미국)**: Back-to-School Night, 학부모 면담 등은 1만 3천 학군이 각자 일정을 정해 템플릿화 불가.
+> `windowDuration`을 넉넉하게 잡은 "시기 가이드"로만 제공하는 것이 현실적.
+>
+> **독일/호주**: 정부가 매년 공식 일정을 발표하므로 예측 가능. 서버 패치(하이브리드 전략)로 매년 JSON 업데이트.
+
+#### 달력 체계별 국가 분류
+
+> 조사일: 2026-04-04, 리서치 에이전트 조사 결과 반영
+
+대부분의 국가가 학사/육아 일정에 그레고리력을 사용하지만, 일부 국가는 비그레고리력이 일상 주력이다.
+
+| 국가 | 일상 달력 | 학교/육아 | Apple Calendar.Identifier | 등급 |
+| --- | --- | --- | --- | --- |
+| 한국, 일본, 미국, 독일 등 | 그레고리력 | 그레고리력 | `.gregorian` | 그레고리력 주력 |
+| **이란** | Solar Hijri (Jalali) | **Shamsi** | `.persian` | **비그레고리력 주력** |
+| **아프가니스탄** | Solar Hijri | **Shamsi** | `.persian` | **비그레고리력 주력** |
+| **에티오피아** | 에티오피아력 (13개월) | **에티오피아력** | `.ethiopicAmeteMihret` | **비그레고리력 주력** |
+| **네팔** | Bikram Sambat | **BS** | **미지원** | **비그레고리력 주력** |
+| **사우디아라비아** | Umm Al-Qura (Hijri) | Hijri + Gregorian 병기 | `.islamicUmmAlQura` | 이중 체계 (Hijri 우선) |
+| 태국 | 불기 (BE) | Gregorian + BE 연도 | `.buddhist` | 그레고리력 주력 (연도만) |
+| 이스라엘 | 히브리력 | Gregorian | `.hebrew` | 그레고리력 주력 |
+| 인도 | 사카력 (공식) | **Gregorian** | `.indian` (사실상 불필요) | 그레고리력 주력 |
+
+> **인도**: 사카력(`.indian`)은 1957년 공식 채택되었으나 대중에게 수용되지 못함.
+> 학교, 병원, 정부 앱(CoWIN, DigiLocker) 전부 그레고리력 사용.
+> 축제(디왈리, 홀리)는 힌두 음양력으로 "결정"되지만 그레고리력 날짜로 "발표"됨.
+>
+> **네팔**: Bikram Sambat가 일상 주력이나 Apple Calendar.Identifier에 없음.
+> 지원 시 커스텀 변환 로직 필요 — v1 타깃에서 제외, 수요 발생 시 검토.
+
+##### ScheduleRule.calendar 필드에서 실제 필요한 달력
+
+```text
+v1 (한국/일본):
+  .gregorian  — 학사일정, 육아 일정 전부
+  .chinese    — 음력 축제 (추석, 설날)
+
+글로벌 확장 시 추가:
+  .islamic / .islamicUmmAlQura  — 사우디, 인도네시아 등 이슬람 축제
+  .persian                      — 이란, 아프가니스탄 학사일정
+  .ethiopicAmeteMihret          — 에티오피아 학사일정
+  .buddhist                     — 태국 (연도 체계만 다름)
+
+사실상 불필요:
+  .indian     — 인도에서도 실생활에 안 쓰임
+  .hebrew     — 이스라엘도 학사/육아는 그레고리력
+```
+
+#### Region 자동 감지 — GeoLite2 + Cloud Functions
+
+유저 접속 시 자동으로 알 수 있는 정보(IP, 로케일, 타임존)만으로는 sub-region을 정확히 특정할 수 없다.
+GeoLite2 City mmdb를 Cloud Functions에서 사용하여 IP → ISO 3166-2 subdivision 코드를 추출하고, 유저에게 확인받는 방식을 채택.
+
+```text
+[iOS 앱 첫 실행]
+  ↓
+디바이스 로케일 (ko_KR, en_US 등) → language 확정
+  ↓
+Cloud Functions: detectRegion 호출 (req.ip 자동 전달)
+  ↓
+GeoLite2 mmdb 조회 → { country: "IN", subdivision: "TN", city: "Chennai" }
+  ↓
+needs_subdivision("in") == true → region 후보 = "in-tn"
+  ↓
+권역 매핑: "TN" → "in-south-tn"
+  ↓
+온보딩 화면: "학교가 타밀나두에 있나요?" [예] [다른 지역 선택]
+  ↓
+유저 확인 → users.region = "in-south-tn" 저장
+```
+
+한국/일본은 sub-region 불필요 → **추가 질문 없이 바로 진행**:
+
+```text
+[iOS 앱 첫 실행]
+  ↓
+Cloud Functions → { country: "KR", subdivision: null }
+  ↓
+needs_subdivision("kr") == false → region = "kr" 확정, 질문 안 함
+```
+
+##### Cloud Functions: detectRegion
+
+```typescript
+import maxmind, { CityResponse } from 'maxmind';
+
+const lookup = await maxmind.open<CityResponse>('GeoLite2-City.mmdb');
+
+// sub-region이 필요한 국가 목록
+const NEEDS_SUBDIVISION = new Set(['us', 'in', 'de', 'au', 'ca', 'br', 'id']);
+
+// 인도: ISO 3166-2 주 코드 → 권역 코드 매핑 (주 단위 템플릿이 없는 경우)
+const SUBDIVISION_TO_REGION: Record<string, Record<string, string>> = {
+  in: {
+    DL: 'in-north', UP: 'in-north', PB: 'in-north', HR: 'in-north',
+    MH: 'in-west',  GJ: 'in-west',
+    TN: 'in-south-tn',
+    KL: 'in-south-ke',
+    KA: 'in-south-ka',
+    WB: 'in-east',  OR: 'in-east',
+  },
+};
+
+export const detectRegion = functions.https.onCall((data, context) => {
+  const ip = context.rawRequest.ip;
+  const geo = lookup.get(ip);
+  if (!geo?.country) return { region: null };
+
+  const country = geo.country.iso_code!.toLowerCase();
+  const subdiv = geo.subdivisions?.[0]?.iso_code?.toLowerCase();
+
+  let region: string;
+  if (NEEDS_SUBDIVISION.has(country) && subdiv) {
+    // 권역 매핑이 있으면 사용, 없으면 country-subdivision 그대로
+    const mapping = SUBDIVISION_TO_REGION[country];
+    region = mapping?.[subdiv.toUpperCase()] ?? `${country}-${subdiv}`;
+  } else {
+    region = country;
+  }
+
+  return {
+    region,
+    country,
+    subdivision: subdiv,
+    subdivisionName: geo.subdivisions?.[0]?.names?.en,
+    city: geo.city?.names?.en,
+    needsConfirmation: NEEDS_SUBDIVISION.has(country),
+  };
+});
+```
+
+> **GeoLite2 운영**:
+>
+> - 무료 (MaxMind 계정 필요), 정확도: 국가 99.5%, 주/지역 ~80%
+> - mmdb 파일 ~60MB — Cloud Functions 번들에 포함
+> - 2주 1회 업데이트, CI에서 자동 다운로드 → 재배포
+> - 80% 정확도로 "추천"하고 유저가 확인/수정 → 프라이버시 친화적 (GPS 권한 불필요)
+
+##### users 컬렉션 변경
+
+```text
+users {
+  ...기존 필드...
+  string region "kr|us-ca|in-south-tn 등. 온보딩에서 확정, 설정에서 변경 가능"
+}
+```
+
+> 기존 `lastLoginCity`/`lastLoginCountry`도 detectRegion 응답에서 함께 갱신 가능.
+
+---
+
+### 템플릿 세트 스키마 (앱 번들 / 서버 공통)
+
+템플릿은 **제품이 큐레이션한 정책성 콘텐츠** — 유저 생성 데이터가 아님.
+
+#### 파일 구조
+
+```text
+templates/
+  sets/
+    kr/                        # 국가 단위 (subdivision 불필요)
+      birth_prep.json
+      child_milestones.json
+      grade3_events.json
+    jp/
+      birth_prep.json
+      child_milestones.json
+      grade3_events.json
+    us/                        # 국가 공통 (출산준비물 등 주와 무관한 것)
+      birth_prep.json
+    us-ca/                     # 캘리포니아 특화
+      grade3_events.json
+    us-ny/                     # 뉴욕 특화
+      grade3_events.json
+    de-by/                     # 독일 바이에른
+      grade3_events.json
+    in-north/                  # 인도 북부 권역
+      grade3_events.json
+```
+
+#### TemplateSet JSON 스키마
+
+```json
+{
+  "set_id": "kr_grade3_events",
+  "version": 1,
+  "region": "kr",
+  "anchor_type": "school_entry_date",
+  "display": {
+    "title": { "ko": "초등 3학년 행사", "en": "Grade 3 Events", "ja": "小3行事" },
+    "description": { "ko": "3학년 주요 학사일정", "en": "Key events for 3rd graders" },
+    "icon": "calendar.badge.clock"
+  },
+  "items": [
+    {
+      "item_id": "kr_g3_opening",
+      "title": { "ko": "개학일", "en": "First Day of School", "ja": "始業式" },
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "offset": { "year": 2 },
+        "target": { "month": 3, "day": 1 },
+        "window_duration": { "day": 10 }
+      },
+      "sort_order": 1
+    },
+    {
+      "item_id": "kr_g3_school_play",
+      "title": { "ko": "학예회", "en": "School Play", "ja": "学芸会" },
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "offset": { "year": 2 },
+        "target": { "month": 11, "day": 21 },
+        "window_duration": { "day": 10 }
+      },
+      "sort_order": 8
+    }
+  ],
+  "updated_at": "2026-04-04T00:00:00Z"
+}
+```
+
+미국 캘리포니아 예시 — 같은 3학년이지만 시기와 행사가 다름:
+
+```json
+{
+  "set_id": "us-ca_grade3_events",
+  "version": 1,
+  "region": "us-ca",
+  "anchor_type": "school_entry_date",
+  "display": {
+    "title": { "en": "Grade 3 Events", "ko": "초등 3학년 행사 (캘리포니아)", "es": "Eventos de 3er Grado" },
+    "description": { "en": "Key school events for California 3rd graders" },
+    "icon": "calendar.badge.clock"
+  },
+  "items": [
+    {
+      "item_id": "us-ca_g3_back_to_school",
+      "title": { "en": "Back to School Night", "ko": "학기초 학부모 설명회", "es": "Noche de Regreso a Clases" },
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "offset": { "year": 2 },
+        "target": { "month": 9, "day": 10 },
+        "window_duration": { "day": 21 }
+      },
+      "sort_order": 1
+    },
+    {
+      "item_id": "us-ca_g3_cesar_chavez",
+      "title": { "en": "Cesar Chavez Day (No School)", "ko": "세자르 차베스의 날 (휴교)", "es": "Día de César Chávez" },
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "offset": { "year": 2 },
+        "target": { "month": 3, "day": 31 },
+        "window_duration": null
+      },
+      "sort_order": 5
+    }
+  ],
+  "updated_at": "2026-04-04T00:00:00Z"
+}
+```
+
+#### Swift 타입 정의
+
+```swift
+/// 앱 번들 / 서버에서 공통으로 사용하는 템플릿 세트
+struct TemplateSet: Codable {
+    let setId: String
+    let version: Int
+    let region: String                        // "kr", "us-ca", "de-by" (계층적)
+    let anchorType: String                    // "birth_date", "due_date", "school_entry_date"
+    let display: TemplateDisplay
+    let items: [TemplateItem]
+    let updatedAt: Date
+
+    /// region에서 국가 코드 추출: "us-ca" → "us", "kr" → "kr"
+    var country: String {
+        String(region.prefix(while: { $0 != "-" }))
+    }
+
+    /// subdivision 추출: "us-ca" → "ca", "kr" → nil
+    var subdivision: String? {
+        guard let idx = region.firstIndex(of: "-") else { return nil }
+        return String(region[region.index(after: idx)...])
+    }
+}
+
+struct TemplateDisplay: Codable {
+    let title: LocalizedText                  // {"ko": "...", "en": "...", "ja": "..."}
+    let description: LocalizedText?
+    let icon: String?                         // SF Symbol name
+}
+
+/// 다국어 텍스트: [locale_code: text]
+typealias LocalizedText = [String: String]
+
+struct TemplateItem: Codable {
+    let itemId: String
+    let title: LocalizedText
+    let scheduleRule: ScheduleRule
+    let sortOrder: Int
+}
+
+struct ScheduleRule: Codable {
+    let calendar: String                      // "gregorian", "chinese", "islamic"
+    let offset: [String: Int]                 // {"year": 2}, {"week": -9}
+    let target: [String: Int]?                // {"month": 11, "day": 21}
+    let windowDuration: [String: Int]?        // {"day": 10}, nil = exact day
+}
+```
+
+> **`LocalizedText` 설계**: `[String: String]` 딕셔너리로 locale code → text 매핑.
+> 앱에서 표시 시: `title[currentLocale] ?? title["en"] ?? title.values.first`로 fallback.
+>
+> **`ScheduleRule` JSON 표현**: Swift의 `DateComponents`는 Codable이지만, JSON에서 null 필드가 많아짐.
+> `[String: Int]` 딕셔너리로 저장하면 사용하는 필드만 명시적으로 표현 가능 — sparse 특성에 적합.
+> 앱 로드 시 `DateComponents`로 변환: `DateComponents(year: dict["year"], month: dict["month"], ...)`.
+>
+> **Region 계층 파싱**: `country` / `subdivision` computed property로 `"us-ca"` → `("us", "ca")` 분리.
+> 국가 공통 템플릿(`us/birth_prep.json`)과 주 특화 템플릿(`us-ca/grade3_events.json`)을 합쳐서 표시.
+
+#### Firestore 경로 (서버 패치용)
+
+```text
+/templateSets/{set_id}              ← TemplateSet 문서 (version, region, display, updated_at)
+/templateSets/{set_id}/items/{id}   ← TemplateItem 서브컬렉션
+```
+
+또는 단일 문서로 items 배열 내장 (region당 수 KB이므로 1MB 제한 이내):
+
+```text
+/templateSets/{set_id}   ← items[] 포함한 전체 문서
+```
+
+#### 버전 비교 로직
+
+```swift
+/// region "us-ca" → 국가 공통("us") + 주 특화("us-ca") 템플릿을 합쳐서 반환
+func loadTemplates(region: String) async -> [TemplateSet] {
+    // 1. 로컬 캐시 또는 번들 로드 (즉시)
+    let country = String(region.prefix(while: { $0 != "-" }))
+    var local = loadLocalTemplates(region: country)        // 국가 공통
+    if region != country {
+        local += loadLocalTemplates(region: region)        // 주 특화 추가
+    }
+
+    // 2. 백그라운드에서 서버 확인
+    Task {
+        let regions = region == country ? [country] : [country, region]
+        for r in regions {
+            guard let remote = try? await fetchRemoteVersions(region: r) else { continue }
+            for remoteSet in remote {
+                if let localSet = local.first(where: { $0.setId == remoteSet.setId }),
+                   remoteSet.version > localSet.version {
+                    let updated = try? await fetchRemoteTemplateSet(setId: remoteSet.setId)
+                    if let updated { cacheLocally(updated) }  // 다음 실행 시 반영
+                }
+            }
+        }
+    }
+
+    return local
+}
+```
+
+---
 
 ## 참고 자료
 
