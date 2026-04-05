@@ -109,7 +109,7 @@ struct GuideCodableTests {
 
     @Test("Decodes all bundled JSON guide files without error")
     func decodeBundledGuides() throws {
-        let guideDir = Bundle.main.resourceURL?.appendingPathComponent("templates")
+        let guideDir = Bundle.main.resourceURL?.appendingPathComponent("guides")
         // Templates may not be in test bundle — test the decoder directly
         let json = """
         {

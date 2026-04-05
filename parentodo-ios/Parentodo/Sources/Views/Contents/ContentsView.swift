@@ -1,3 +1,4 @@
+// swiftlint:disable file_length
 import SwiftUI
 
 struct ContentsView: View {
@@ -86,8 +87,17 @@ private struct GuideCard: View {
     }
 }
 
+// MARK: - Resolved Guide Entry
+
+private struct ResolvedGuideEntry {
+    let item: GuideItem
+    let window: ResolvedWindow
+    let isPast: Bool
+}
+
 // MARK: - Guide Detail View
 
+// swiftlint:disable:next type_body_length
 private struct GuideDetailView: View {
     let guide: Guide
     @Environment(FamilyDataStore.self) private var store
@@ -117,7 +127,8 @@ private struct GuideDetailView: View {
 
     /// Auto-calculated school entry year (before adjustment)
     private var baseEntryYear: Int? {
-        guard isSchoolGuide, let bd = selectedChild?.birthDate ?? (showDatePicker ? nil : pickedDate) else { return nil }
+        let bd = selectedChild?.birthDate ?? (showDatePicker ? nil : pickedDate)
+        guard isSchoolGuide, let bd else { return nil }
         let birthYear = Calendar.current.component(.year, from: bd)
         let offset = guide.schoolSystem?.birthYearOffset ?? 6
         return birthYear + offset
@@ -129,7 +140,7 @@ private struct GuideDetailView: View {
         return base + entryYearAdjust
     }
 
-    private var resolvedItems: [(item: GuideItem, window: ResolvedWindow, isPast: Bool)] {
+    private var resolvedItems: [ResolvedGuideEntry] {
         guard let child = selectedChild else { return [] }
         let birthDate: Date
         if let bd = child.birthDate {
@@ -162,7 +173,7 @@ private struct GuideDetailView: View {
         return guide.items.map { item in
             let window = ScheduleResolver.resolve(anchor: anchorDate, rule: item.scheduleRule)
             let isPast = window.windowStart < todayStr
-            return (item, window, isPast)
+            return ResolvedGuideEntry(item: item, window: window, isPast: isPast)
         }.sorted { $0.item.sortOrder < $1.item.sortOrder }
     }
 
@@ -246,6 +257,7 @@ private struct GuideDetailView: View {
                                             .padding(.horizontal, 24)
                                             .padding(.vertical, 8)
                                             .background(Color.parentodoPink)
+                                            // swiftlint:disable:next no_magic_number_in_view
                                             .cornerRadius(8)
                                     }
                                 }
@@ -268,6 +280,7 @@ private struct GuideDetailView: View {
                                             .font(.system(size: 15, weight: .semibold))
                                             .frame(width: 44, height: 36)
                                             .background(Color.gray.opacity(0.12))
+                                            // swiftlint:disable:next no_magic_number_in_view
                                             .cornerRadius(8)
                                     }
 
@@ -282,6 +295,7 @@ private struct GuideDetailView: View {
                                             .font(.system(size: 15, weight: .semibold))
                                             .frame(width: 44, height: 36)
                                             .background(Color.gray.opacity(0.12))
+                                            // swiftlint:disable:next no_magic_number_in_view
                                             .cornerRadius(8)
                                     }
                                 }
@@ -310,7 +324,7 @@ private struct GuideDetailView: View {
                                             Text(entry.item.title)
                                                 .font(.system(size: 15, weight: .semibold))
                                             Spacer()
-                                            Text(Self.formatWindowDate(entry.window))
+                                            Text(WindowDisplayFormatter.format(entry.window))
                                                 .font(.system(size: 13))
                                         }
                                         .foregroundColor(entry.isPast ? .secondary.opacity(0.5) : .primary)
@@ -355,7 +369,10 @@ private struct GuideDetailView: View {
                             .font(.system(size: 16, weight: .semibold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
-                            .background(selectedChild != nil && !isSaving ? Color.parentodoPink : Color.gray.opacity(0.3))
+                            .background(
+                                selectedChild != nil && !isSaving
+                                    ? Color.parentodoPink : Color.gray.opacity(0.3)
+                            )
                             .foregroundColor(.white)
                             .cornerRadius(12)
                     }
@@ -434,27 +451,6 @@ private struct GuideDetailView: View {
         return formatter.string(from: date)
     }
 
-    private static func formatWindowDate(_ window: ResolvedWindow) -> String {
-        // "2026-02-01" → "2026.2.1째주" style
-        let parts = window.windowStart.split(separator: "-")
-        guard parts.count == 3,
-              let year = Int(parts[0]),
-              let month = Int(parts[1]),
-              let day = Int(parts[2]) else { return window.windowStart }
-
-        let weekOfMonth = (day - 1) / 7 + 1
-
-        switch window.precision {
-        case .week:
-            return "\(year).\(month).\(weekOfMonth)째주"
-        case .month:
-            return "\(year).\(month)월"
-        case .day:
-            return "\(year).\(month).\(day)"
-        default:
-            return "\(year).\(month).\(day)"
-        }
-    }
 }
 
 // MARK: - Child Date Card

@@ -8,7 +8,7 @@ struct SchoolSystem: Codable, Equatable, Sendable {
     let entryDay: Int         // e.g., 1
     let birthYearOffset: Int  // birth_year + offset = entry year (e.g., 7 for Korean elementary)
 
-    static let koreanElementary = SchoolSystem(entryMonth: 3, entryDay: 1, birthYearOffset: 7)
+    static let koreanElementary = Self(entryMonth: 3, entryDay: 1, birthYearOffset: 7)
 }
 
 /// A guide definition loaded from bundled JSON.
@@ -40,14 +40,14 @@ enum GuideLoader {
         "kr_grade3_events",
         "jp_middle_school_1",
         "jp_high_school_2",
-        "us_ca_grade_8",
+        "us_ca_grade_8"
     ]
 
     /// Map ID prefix → region code (ISO 3166-1 alpha-2)
     private static let prefixToRegion: [String: String] = [
         "kr": "KR",
         "jp": "JP",
-        "us": "US",
+        "us": "US"
     ]
 
     /// Region code for the current device locale
@@ -68,7 +68,7 @@ enum GuideLoader {
         }
 
         if files.isEmpty {
-            CrashLogger.debugLog("[GuideLoader] No templates for region \(region)")
+            CrashLogger.debugLog("[GuideLoader] No guides for region \(region)")
             return []
         }
 
@@ -114,7 +114,7 @@ enum GuideLoader {
         return try? decoder.decode(Guide.self, from: Data(contentsOf: url))
     }
 
-    /// Filter templates appropriate for a child based on born/pregnant status.
+    /// Filter guides appropriate for a child based on born/pregnant status.
     static func setsForChild(isBorn: Bool, allSets: [Guide]? = nil) -> [Guide] {
         let sets = allSets ?? loadAll()
         return sets.filter { set in

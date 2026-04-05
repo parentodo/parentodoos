@@ -48,7 +48,8 @@ struct HomeView: View {
 
                         if isRescheduleExpanded {
                             ForEach(store.rescheduleItems) { todo in
-                                TodoItemRowFigma(todo: todo, memberName: store.members.first { $0.id == todo.assignedMemberId }?.name) {
+                                let name = store.members.first { $0.id == todo.assignedMemberId }?.name
+                                TodoItemRowFigma(todo: todo, memberName: name) {
                                     store.toggleTodo(todo.id)
                                 }
                             }
@@ -64,7 +65,8 @@ struct HomeView: View {
                             )
 
                             ForEach(items) { todo in
-                                TodoItemRowFigma(todo: todo, memberName: store.members.first { $0.id == todo.assignedMemberId }?.name) {
+                                let name = store.members.first { $0.id == todo.assignedMemberId }?.name
+                                TodoItemRowFigma(todo: todo, memberName: name) {
                                     store.toggleTodo(todo.id)
                                 }
                             }
@@ -236,7 +238,11 @@ struct TodoItemRowFigma: View {
                     Spacer()
 
                     // Window date display
-                    Text(formatWindowDate(todo.windowStart, precision: todo.precision))
+                    Text(WindowDisplayFormatter.format(
+                            windowStart: todo.windowStart,
+                            windowEnd: todo.windowEnd,
+                            precision: todo.precision
+                        ))
                         .font(.system(size: 13))
                         .foregroundColor(.secondary)
                 }
@@ -257,37 +263,4 @@ struct TodoItemRowFigma: View {
         }
     }
 
-    private static let currentYear = Calendar.current.component(.year, from: Date())
-
-    private func formatWindowDate(_ isoDate: String, precision: Precision) -> String {
-        let parts = isoDate.split(separator: "-")
-        guard parts.count == 3,
-              let year = Int(parts[0]),
-              let month = Int(parts[1]),
-              let day = Int(parts[2]) else { return isoDate }
-
-        let cal = Calendar.current
-        let isCurrentYear = year == Self.currentYear
-        let yearPrefix = isCurrentYear ? "" : "\(year). "
-
-        switch precision {
-        case .month:
-            // "10월" or "2037. 10월"
-            let monthName = cal.monthSymbols[month - 1]
-            return "\(yearPrefix)\(monthName)"
-        case .week:
-            // "9월 2째주" or "2037. 9월 2째주"
-            let weekOfMonth = (day - 1) / 7 + 1
-            let monthName = cal.shortMonthSymbols[month - 1]
-            return "\(yearPrefix)\(monthName) \(weekOfMonth)째주"
-        default:
-            // day / period / year → show exact date, locale-aware
-            var comps = DateComponents()
-            comps.year = year; comps.month = month; comps.day = day
-            guard let date = cal.date(from: comps) else { return isoDate }
-            let fmt = DateFormatter()
-            fmt.setLocalizedDateFormatFromTemplate(isCurrentYear ? "MdEEE" : "yMdEEE")
-            return fmt.string(from: date)
-        }
-    }
 }
