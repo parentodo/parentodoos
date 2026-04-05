@@ -103,7 +103,7 @@ struct GuideAdditionalTests {
     @Test("Guide is hashable")
     func hashable() {
         let set1 = SampleGuide(title: "A", subtitle: "S", description: "D", items: [], icon: "heart", imageAssetName: nil)
-        var dict: [Guide: Int] = [:]
+        var dict: [SampleGuide: Int] = [:]
         dict[set1] = 42
         #expect(dict[set1] == 42)
     }
