@@ -13,7 +13,7 @@
     {
       "id": "us_ca_g8_01",
       "title": "First day of school",
-      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 8 }, "target": { "month": 8, "day": 15 }, "window_duration": { "day": 10 } },
+      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 7 }, "target": { "month": 8, "day": 15 }, "window_duration": { "day": 10 } },
       "sort_order": 1
     },
     {

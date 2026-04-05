@@ -33,15 +33,14 @@ enum ScheduleResolver {
         // Step 2: target alignment
         let start: Date
         if let target = rule.target {
-            // Search backward from base + 11 months to find target within
-            // the academic/calendar year window. This ensures all targets
-            // (e.g., Aug–Jun for a school year) resolve to the correct year.
-            let searchEnd = cal.date(byAdding: .month, value: 11, to: base)!
+            // Forward search from base - 1 day.
+            // Items before the base month wrap to next calendar year — correct
+            // for most school calendars (KR Mar→Feb, JP Apr→Mar).
+            // For US (Sep start), August items need offset - 1 in template data.
             if let aligned = cal.nextDate(
-                after: searchEnd,
+                after: cal.date(byAdding: .day, value: -1, to: base)!,
                 matching: target,
-                matchingPolicy: .nextTime,
-                direction: .backward
+                matchingPolicy: .nextTime
             ) {
                 start = aligned
             } else {
