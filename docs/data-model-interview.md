@@ -3,7 +3,7 @@
 > 일시: 2026-03-28
 > 작성: jpark
 > 목적: 팀 리뷰를 통해 각 정책 결정에 대한 합의 도출
-> 관련 문서: [`data-model.md`](data-model.md), [`seed-firestore-data-model.yaml`](seed-firestore-data-model.yaml)
+> 관련 문서: [`parentodo-master-document.md`](parentodo-master-document.md), [`seed-firestore-data-model.yaml`](seed-firestore-data-model.yaml)
 
 ---
 
@@ -153,7 +153,7 @@ Figma New/Edit 화면에 모두 포함되어 있음.
 
 ## Q10. 가족 초대 방식은?
 
-현재 data-model.md에서 INVITE가 미정(TBD).
+현재 parentodo-master-document.md에서 INVITE가 미정(TBD).
 
 | 선택지 | 설명 |
 | --- | --- |
@@ -218,4 +218,4 @@ USER(앱 계정)와 FAMILY_MEMBER(엄마/아빠/아이)는 별개 엔티티인�
 
 1. 각 질문의 **"리뷰어 의견"** 란에 동의/이의를 작성해주세요
 2. 이의가 있으면 대안과 이유를 함께 적어주세요
-3. 모든 항목에 합의되면 `data-model.md` 를 최종 확정합니다
+3. 모든 항목에 합의되면 `parentodo-master-document.md` 를 최종 확정합니다

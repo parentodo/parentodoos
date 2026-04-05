@@ -1,7 +1,7 @@
-# ParenTodo 데이터 모델
+# ParenTodo 마스터 문서
 
 > Seed: [`docs/seed-firestore-data-model.yaml`](seed-firestore-data-model.yaml) 기반
-> 최종 업데이트: 2026-04-04
+> 최종 업데이트: 2026-04-05
 
 ---
 

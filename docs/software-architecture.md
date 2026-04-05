@@ -1,7 +1,7 @@
 # 소프트웨어 아키텍처
 
 > iOS 앱의 기술 아키텍처, 데이터 접근 패턴, 인프라 제약사항.
-> 데이터 모델 자체는 [`data-model.md`](data-model.md) 참조.
+> 데이터 모델 자체는 [`parentodo-master-document.md`](parentodo-master-document.md) 참조.
 
 ## Firestore 접근 패턴
 
