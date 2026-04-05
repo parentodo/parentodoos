@@ -44,4 +44,8 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         toggleCalled = true
         capturedToggleTodoId = todoId
     }
+
+    func softDeleteTodo(familyId: String, todoId: String) async throws {
+        // stub
+    }
 }

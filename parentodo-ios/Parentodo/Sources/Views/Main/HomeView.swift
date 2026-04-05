@@ -6,6 +6,9 @@ struct HomeView: View {
     @Binding var showNewTodo: Bool
     @Binding var showFilter: Bool
     @State private var isRescheduleExpanded = false
+    @State private var expandedTodoId: String?
+    @State private var showDeleteConfirm = false
+    @State private var todoToDelete: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -34,52 +37,107 @@ struct HomeView: View {
             .padding(.top, 8)
             .padding(.bottom, 12)
 
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    AdBannerView()
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 12)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        AdBannerView()
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 12)
 
-                    if !store.rescheduleItems.isEmpty {
-                        RescheduleHeaderView(
-                            count: store.rescheduleItems.count,
-                            isExpanded: $isRescheduleExpanded
-                        )
-
-                        if isRescheduleExpanded {
-                            ForEach(store.rescheduleItems) { todo in
-                                let name = store.members.first { $0.id == todo.assignedMemberId }?.name
-                                TodoItemRowFigma(todo: todo, memberName: name) {
-                                    store.toggleTodo(todo.id)
-                                }
-                            }
-                        }
-                    }
-
-                    ForEach(HomeViewModel.nonRescheduleCategories) { category in
-                        let items = store.todosFor(category)
-                        if !items.isEmpty {
-                            TimeSectionHeader(
-                                category: category,
-                                onAdd: { showNewTodo = true }
+                        if !store.rescheduleItems.isEmpty {
+                            RescheduleHeaderView(
+                                count: store.rescheduleItems.count,
+                                isExpanded: $isRescheduleExpanded
                             )
 
-                            ForEach(items) { todo in
-                                let name = store.members.first { $0.id == todo.assignedMemberId }?.name
-                                TodoItemRowFigma(todo: todo, memberName: name) {
-                                    store.toggleTodo(todo.id)
+                            if isRescheduleExpanded {
+                                ForEach(store.rescheduleItems) { todo in
+                                    let name = store.members.first { $0.id == todo.assignedMemberId }?.name
+                                    todoRow(todo: todo, memberName: name, proxy: proxy)
+                                }
+                            }
+                        }
+
+                        ForEach(HomeViewModel.nonRescheduleCategories) { category in
+                            let items = store.todosFor(category)
+                            if !items.isEmpty {
+                                TimeSectionHeader(
+                                    category: category,
+                                    onAdd: { showNewTodo = true }
+                                )
+
+                                ForEach(items) { todo in
+                                    let name = store.members.first { $0.id == todo.assignedMemberId }?.name
+                                    todoRow(todo: todo, memberName: name, proxy: proxy)
                                 }
                             }
                         }
                     }
+                    .padding(.bottom, 80)
                 }
-                .padding(.bottom, 80)
+                .background(Color.parentodoBg)
+                .onTapGesture {
+                    if expandedTodoId != nil {
+                        withAnimation(.spring()) { expandedTodoId = nil }
+                    }
+                }
             }
-            .background(Color.parentodoBg)
+            .alert("할 일 삭제", isPresented: $showDeleteConfirm) {
+                Button("취소", role: .cancel) { todoToDelete = nil }
+                Button("삭제", role: .destructive) {
+                    if let id = todoToDelete {
+                        withAnimation(.spring()) { expandedTodoId = nil }
+                        store.softDeleteTodo(id)
+                        todoToDelete = nil
+                    }
+                }
+            } message: {
+                Text("선택한 할일을 삭제한 할일로 옮깁니다.")
+            }
         }
         .task {
             if let uid = appState.currentUserUID {
                 await store.loadIfNeeded(uid: uid)
+            }
+        }
+    }
+
+    // MARK: - Helpers
+
+    @ViewBuilder
+    private func todoRow(todo: Todo, memberName: String?, proxy: ScrollViewProxy) -> some View {
+        TodoItemRowFigma(
+            todo: todo,
+            memberName: memberName,
+            isExpanded: expandedTodoId == todo.id,
+            onExpand: { expandTodo(todo.id, proxy: proxy) },
+            onDelete: {
+                todoToDelete = todo.id
+                showDeleteConfirm = true
+            },
+            onComplete: {
+                Task {
+                    withAnimation(.spring()) { expandedTodoId = nil }
+                    try? await Task.sleep(for: .milliseconds(500))
+                    store.toggleTodo(todo.id)
+                }
+            }
+        )
+    }
+
+    private func expandTodo(_ id: String, proxy: ScrollViewProxy) {
+        let isOpening = expandedTodoId != id
+
+        withAnimation(.spring()) {
+            expandedTodoId = isOpening ? id : nil
+        }
+
+        if isOpening {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(350))
+                withAnimation(.spring()) {
+                    proxy.scrollTo(id, anchor: .bottom)
+                }
             }
         }
     }
@@ -207,60 +265,145 @@ struct TimeSectionHeader: View {
 struct TodoItemRowFigma: View {
     let todo: Todo
     let memberName: String?
-    let onToggle: () -> Void
+    var isExpanded: Bool = false
+    var onExpand: (() -> Void)? = nil
+    var onDelete: (() -> Void)? = nil
+    var onComplete: (() -> Void)? = nil
 
     private var isCompleted: Bool { todo.status == .done }
 
     var body: some View {
         VStack(spacing: 0) {
-            Button(action: onToggle) {
-                HStack(spacing: 12) {
-                    // Status indicator
-                    Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 22))
-                        .foregroundColor(isCompleted ? .parentodoPinkDark : .gray.opacity(0.3))
+            // Row content (plain HStack with gesture modifiers)
+            HStack(spacing: 12) {
+                // Status indicator
+                Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 22))
+                    .foregroundColor(isCompleted ? .parentodoPinkDark : .gray.opacity(0.3))
 
-                    // Title + member name
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(todo.title)
-                            .font(.system(size: 16))
-                            .foregroundColor(isCompleted ? .secondary : .primary)
-                            .strikethrough(isCompleted)
-                            .lineLimit(1)
+                // Title + member name
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(todo.title)
+                        .font(.system(size: 16))
+                        .foregroundColor(isCompleted ? .secondary : .primary)
+                        .strikethrough(isCompleted)
+                        .lineLimit(1)
 
-                        if let name = memberName {
-                            Text(name)
-                                .font(.system(size: 12))
-                                .foregroundColor(.parentodoPinkDark)
-                        }
+                    if let name = memberName {
+                        Text(name)
+                            .font(.system(size: 12))
+                            .foregroundColor(.parentodoPinkDark)
                     }
-
-                    Spacer()
-
-                    // Window date display
-                    Text(WindowDisplayFormatter.format(
-                            windowStart: todo.windowStart,
-                            windowEnd: todo.windowEnd,
-                            precision: todo.precision
-                        ))
-                        .font(.system(size: 13))
-                        .foregroundColor(.secondary)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(Color.white)
-                .contentShape(Rectangle())
+
+                Spacer()
+
+                // Window date display
+                Text(WindowDisplayFormatter.format(
+                    windowStart: todo.windowStart,
+                    windowEnd: todo.windowEnd,
+                    precision: todo.precision
+                ))
+                .font(.system(size: 13))
+                .foregroundColor(.secondary)
             }
-            .buttonStyle(.plain)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(Color.white)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                onExpand?()  // Toggle panel open/close
+            }
             .accessibilityLabel(todo.title)
             .accessibilityHint(
-                isCompleted
-                    ? "Completed. Double tap to mark incomplete."
-                    : "Double tap to mark complete."
+                isExpanded
+                    ? "Expanded. Double tap to collapse."
+                    : "Double tap to expand."
             )
 
-            Divider().padding(.leading, 64)
-        }
-    }
+            // Expansion panel (conditional)
+            if isExpanded {
+                TodoExpansionPanelView(
+                    memo: todo.memo,
+                    onDelete: { onDelete?() },
+                    onComplete: { onComplete?() }
+                )
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
 
+            Divider().padding(.leading, isExpanded ? 16 : 64)
+        }
+        .id(todo.id)
+    }
+}
+
+// MARK: - Todo Expansion Panel
+
+struct TodoExpansionPanelView: View {
+    let memo: String?
+    let onDelete: () -> Void
+    let onComplete: () -> Void
+    @State private var showCheckAnimation = false
+
+    var body: some View {
+        VStack(spacing: 12) {
+            // Photo placeholder (always visible)
+            RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [6]))
+                .foregroundColor(.gray.opacity(0.4))
+                .frame(height: 120)
+                .overlay {
+                    Image(systemName: "photo")
+                        .font(.system(size: 28))
+                        .foregroundColor(.gray.opacity(0.3))
+                }
+
+            // Memo (only if exists)
+            if let memo, !memo.isEmpty {
+                Text(memo)
+                    .font(.system(size: 14))
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            // Action buttons
+            HStack(spacing: 12) {
+                Button(action: onDelete) {
+                    Text("삭제")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.red)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(Color.red.opacity(0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+
+                Button {
+                    withAnimation(.spring()) { showCheckAnimation = true }
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(500))
+                        onComplete()
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        if showCheckAnimation {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundColor(.green)
+                                .transition(.scale)
+                        }
+                        Text("완료")
+                            .font(.system(size: 14, weight: .medium))
+                    }
+                    .foregroundColor(.parentodoPinkDark)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(Color.parentodoPinkDark.opacity(0.08))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Color.white)
+    }
 }

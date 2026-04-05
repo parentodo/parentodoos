@@ -52,6 +52,7 @@ protocol TodoRepositoryProtocol: Sendable {
     func fetchTodos(familyId: String) async throws -> [Todo]
     func fetchGuides(familyId: String) async throws -> [GuideRecord]
     func toggleTodoStatus(familyId: String, todoId: String, currentStatus: TodoStatus) async throws
+    func softDeleteTodo(familyId: String, todoId: String) async throws
 }
 
 // MARK: - Implementation
@@ -174,6 +175,16 @@ final class TodoRepository: TodoRepositoryProtocol {
         }
 
         try await ref.updateData(updates)
+    }
+
+    /// Soft-delete a todo by setting its status to deleted.
+    func softDeleteTodo(familyId: String, todoId: String) async throws {
+        let ref = db.collection("family").document(familyId)
+            .collection("todos").document(todoId)
+        try await ref.updateData([
+            "status": TodoStatus.deleted.rawValue,
+            "updated_at": FieldValue.serverTimestamp()
+        ])
     }
 
     /// Fetch all family members as FamilyMemberInfo (Foundation-only type).

@@ -153,6 +153,23 @@ final class FamilyDataStore {
         }
     }
 
+    func softDeleteTodo(_ id: String) {
+        guard let familyId,
+              let index = todos.firstIndex(where: { $0.id == id }) else { return }
+
+        let previousStatus = todos[index].status
+        todos[index].status = .deleted  // Optimistic UI update
+
+        Task {
+            do {
+                try await todoRepo.softDeleteTodo(familyId: familyId, todoId: id)
+            } catch {
+                todos[index].status = previousStatus  // Rollback
+                CrashLogger.debugLog("[FamilyDataStore] softDeleteTodo error: \(error)")
+            }
+        }
+    }
+
     // MARK: - Private
 
     private func recompute() {
