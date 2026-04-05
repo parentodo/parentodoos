@@ -87,7 +87,7 @@ struct GuideCodableTests {
               "title": "Entrance ceremony",
               "schedule_rule": {
                 "calendar": "gregorian",
-                "offset": { "year": 0 },
+                "distance": { "year": 0 },
                 "target": { "month": 4, "day": 7 },
                 "window_duration": { "day": 5 }
               },
@@ -123,7 +123,7 @@ struct GuideCodableTests {
             {
               "id": "dt_01",
               "title": "Item 1",
-              "schedule_rule": { "calendar": "gregorian", "offset": { "weekOfYear": -9 }, "target": null, "window_duration": null },
+              "schedule_rule": { "calendar": "gregorian", "distance": { "weekOfYear": -9 }, "target": null, "window_duration": null },
               "sort_order": 1
             }
           ]
@@ -132,7 +132,7 @@ struct GuideCodableTests {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let set = try decoder.decode(Guide.self, from: json.data(using: .utf8)!)
-        #expect(set.items[0].scheduleRule.offset.weekOfYear == -9)
+        #expect(set.items[0].scheduleRule.distance.weekOfYear == -9)
         #expect(set.items[0].scheduleRule.target == nil)
         #expect(set.items[0].scheduleRule.windowDuration == nil)
 

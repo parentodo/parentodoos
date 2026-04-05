@@ -27,23 +27,25 @@ enum AnchorType: String, Codable, Sendable {
 /// relative to an anchor date. Stored on each todo; never mutated after creation.
 ///
 /// - `calendar`: Which calendar system to use (.gregorian, .chinese, etc.)
-/// - `offset`: DateComponents offset from anchor (e.g., week: -9 = 9 weeks before)
-/// - `target`: Optional alignment to a calendar position (e.g., month:11, day:15)
+/// - `distance`: DateComponents distance from anchor (e.g., year:8, month:-1 = 7y11m after).
+///   For school_entry_date anchors, month is relative distance from entry_month.
+///   For birth_date/due_date anchors, month stays in target (absolute calendar position).
+/// - `target`: Optional alignment within the distance month (e.g., day:15, weekOfMonth:2)
 /// - `windowDuration`: Fuzzy range duration. nil = exact day.
 struct ScheduleRule: Codable, Equatable, Sendable {
     let calendar: Calendar.Identifier
-    let offset: DateComponents
+    let distance: DateComponents
     let target: DateComponents?
     let windowDuration: DateComponents?
 
     init(
         calendar: Calendar.Identifier = .gregorian,
-        offset: DateComponents,
+        distance: DateComponents,
         target: DateComponents? = nil,
         windowDuration: DateComponents? = nil
     ) {
         self.calendar = calendar
-        self.offset = offset
+        self.distance = distance
         self.target = target
         self.windowDuration = windowDuration
     }
@@ -53,14 +55,14 @@ struct ScheduleRule: Codable, Equatable, Sendable {
     // This makes JSON files human-editable by non-developers.
 
     private enum CodingKeys: String, CodingKey {
-        case calendar, offset, target, windowDuration
+        case calendar, distance, target, windowDuration
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let calString = try container.decode(String.self, forKey: .calendar)
         self.calendar = Self.calendarIdentifier(from: calString)
-        self.offset = try container.decode(DateComponents.self, forKey: .offset)
+        self.distance = try container.decode(DateComponents.self, forKey: .distance)
         self.target = try container.decodeIfPresent(DateComponents.self, forKey: .target)
         self.windowDuration = try container.decodeIfPresent(DateComponents.self, forKey: .windowDuration)
     }
@@ -68,7 +70,7 @@ struct ScheduleRule: Codable, Equatable, Sendable {
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(Self.calendarString(from: calendar), forKey: .calendar)
-        try container.encode(offset, forKey: .offset)
+        try container.encode(distance, forKey: .distance)
         try container.encodeIfPresent(target, forKey: .target)
         try container.encodeIfPresent(windowDuration, forKey: .windowDuration)
     }

@@ -13,73 +13,73 @@
     {
       "id": "us_ca_g8_01",
       "title": "First day of school",
-      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 7 }, "target": { "month": 8, "day": 15 }, "window_duration": { "day": 10 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 8, "month": -1 }, "target": { "day": 15 }, "window_duration": { "day": 10 } },
       "sort_order": 1
     },
     {
       "id": "us_ca_g8_02",
       "title": "Back-to-School Night",
-      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 8 }, "target": { "month": 9, "day": 10 }, "window_duration": { "day": 14 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 8 }, "target": { "day": 10 }, "window_duration": { "day": 14 } },
       "sort_order": 2
     },
     {
       "id": "us_ca_g8_03",
       "title": "Fall parent-teacher conferences",
-      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 8 }, "target": { "month": 10 }, "window_duration": { "month": 1 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 8, "month": 1 }, "target": null, "window_duration": { "month": 1 } },
       "sort_order": 3
     },
     {
       "id": "us_ca_g8_04",
       "title": "Thanksgiving break",
-      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 8 }, "target": { "month": 11, "day": 25 }, "window_duration": { "day": 5 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 8, "month": 2 }, "target": { "day": 25 }, "window_duration": { "day": 5 } },
       "sort_order": 4
     },
     {
       "id": "us_ca_g8_05",
       "title": "Winter break",
-      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 8 }, "target": { "month": 12, "day": 20 }, "window_duration": { "day": 14 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 8, "month": 3 }, "target": { "day": 20 }, "window_duration": { "day": 14 } },
       "sort_order": 5
     },
     {
       "id": "us_ca_g8_06",
       "title": "Second semester starts",
-      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 8 }, "target": { "month": 1, "day": 6 }, "window_duration": { "day": 5 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 8, "month": 4 }, "target": { "day": 6 }, "window_duration": { "day": 5 } },
       "sort_order": 6
     },
     {
       "id": "us_ca_g8_07",
       "title": "High school application deadline",
-      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 8 }, "target": { "month": 2, "day": 1 }, "window_duration": { "day": 14 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 8, "month": 5 }, "target": { "day": 1 }, "window_duration": { "day": 14 } },
       "sort_order": 7
     },
     {
       "id": "us_ca_g8_08",
       "title": "CAASPP/SBAC state testing",
-      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 8 }, "target": { "month": 4 }, "window_duration": { "month": 1 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 8, "month": 7 }, "target": null, "window_duration": { "month": 1 } },
       "sort_order": 8
     },
     {
       "id": "us_ca_g8_09",
       "title": "Spring break",
-      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 8 }, "target": { "month": 3, "day": 25 }, "window_duration": { "day": 10 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 8, "month": 6 }, "target": { "day": 25 }, "window_duration": { "day": 10 } },
       "sort_order": 9
     },
     {
       "id": "us_ca_g8_10",
       "title": "Field Day / Spring event",
-      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 8 }, "target": { "month": 5, "weekOfMonth": 2 }, "window_duration": { "day": 7 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 8, "month": 8 }, "target": { "weekOfMonth": 2 }, "window_duration": { "day": 7 } },
       "sort_order": 10
     },
     {
       "id": "us_ca_g8_11",
       "title": "8th grade promotion / graduation",
-      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 8 }, "target": { "month": 6, "day": 5 }, "window_duration": { "day": 10 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 8, "month": 9 }, "target": { "day": 5 }, "window_duration": { "day": 10 } },
       "sort_order": 11
     },
     {
       "id": "us_ca_g8_12",
       "title": "Last day of school",
-      "schedule_rule": { "calendar": "gregorian", "offset": { "year": 8 }, "target": { "month": 6, "day": 12 }, "window_duration": { "day": 5 } },
+      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 8, "month": 9 }, "target": { "day": 12 }, "window_duration": { "day": 5 } },
       "sort_order": 12
     }
   ]

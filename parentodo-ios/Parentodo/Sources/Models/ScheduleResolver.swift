@@ -11,7 +11,7 @@ enum ScheduleResolver {
     /// Resolve a ScheduleRule against an anchor date to produce a concrete window.
     ///
     /// Steps:
-    /// 1. Apply offset to anchor
+    /// 1. Apply distance to anchor → base date
     /// 2. Align to target (if present) using Calendar.nextDate
     /// 3. Compute window end from windowDuration
     /// 4. Apply user_delta_days adjustment
@@ -25,8 +25,8 @@ enum ScheduleResolver {
         var cal = Calendar(identifier: rule.calendar)
         cal.firstWeekday = firstWeekday
 
-        // Step 1: offset
-        guard let base = cal.date(byAdding: rule.offset, to: anchor) else {
+        // Step 1: distance
+        guard let base = cal.date(byAdding: rule.distance, to: anchor) else {
             return fallbackWindow(date: anchor)
         }
 
@@ -34,9 +34,8 @@ enum ScheduleResolver {
         let start: Date
         if let target = rule.target {
             // Forward search from base - 1 day.
-            // Items before the base month wrap to next calendar year — correct
-            // for most school calendars (KR Mar→Feb, JP Apr→Mar).
-            // For US (Sep start), August items need offset - 1 in template data.
+            // With per-item distance (month precision), base is already in the
+            // correct month — forward search finds the target day/week within it.
             if let aligned = cal.nextDate(
                 after: cal.date(byAdding: .day, value: -1, to: base)!,
                 matching: target,

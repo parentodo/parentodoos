@@ -9,7 +9,7 @@ struct ScheduleRuleTests {
 
     @Test("Init with defaults uses gregorian and nil optional fields")
     func initDefaults() {
-        let rule = ScheduleRule(offset: DateComponents(weekOfYear: -9))
+        let rule = ScheduleRule(distance: DateComponents(weekOfYear: -9))
         #expect(rule.calendar == .gregorian)
         #expect(rule.target == nil)
         #expect(rule.windowDuration == nil)
@@ -18,12 +18,12 @@ struct ScheduleRuleTests {
     @Test("Equatable: identical rules are equal")
     func equatable() {
         let a = ScheduleRule(
-            offset: DateComponents(year: 2),
+            distance: DateComponents(year: 2),
             target: DateComponents(month: 3, day: 1),
             windowDuration: DateComponents(day: 10)
         )
         let b = ScheduleRule(
-            offset: DateComponents(year: 2),
+            distance: DateComponents(year: 2),
             target: DateComponents(month: 3, day: 1),
             windowDuration: DateComponents(day: 10)
         )
@@ -32,8 +32,8 @@ struct ScheduleRuleTests {
 
     @Test("Equatable: different rules are not equal")
     func notEquatable() {
-        let a = ScheduleRule(offset: DateComponents(weekOfYear: -9))
-        let b = ScheduleRule(offset: DateComponents(weekOfYear: -6))
+        let a = ScheduleRule(distance: DateComponents(weekOfYear: -9))
+        let b = ScheduleRule(distance: DateComponents(weekOfYear: -6))
         #expect(a != b)
     }
 
@@ -41,7 +41,7 @@ struct ScheduleRuleTests {
     func codableRoundTrip() throws {
         let rule = ScheduleRule(
             calendar: .gregorian,
-            offset: DateComponents(year: 2),
+            distance: DateComponents(year: 2),
             target: DateComponents(month: 5, weekOfMonth: 2),
             windowDuration: DateComponents(day: 7)
         )
@@ -52,7 +52,7 @@ struct ScheduleRuleTests {
 
     @Test("Codable round-trip with nil optional fields")
     func codableNilFields() throws {
-        let rule = ScheduleRule(offset: DateComponents(weekOfYear: -9))
+        let rule = ScheduleRule(distance: DateComponents(weekOfYear: -9))
         let data = try JSONEncoder().encode(rule)
         let decoded = try JSONDecoder().decode(ScheduleRule.self, from: data)
         #expect(decoded == rule)

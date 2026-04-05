@@ -23,7 +23,7 @@ struct ScheduleResolverResolveTests {
     @Test("Offset only: week:-9 from due date gives exact day 9 weeks before")
     func offsetOnlyWeeksBefore() {
         let dueDate = makeDate(year: 2029, month: 7, day: 15)
-        let rule = ScheduleRule(offset: DateComponents(weekOfYear: -9))
+        let rule = ScheduleRule(distance: DateComponents(weekOfYear: -9))
         let result = ScheduleResolver.resolve(anchor: dueDate, rule: rule)
 
         #expect(result.windowStart == result.windowEnd) // exact day
@@ -34,7 +34,7 @@ struct ScheduleResolverResolveTests {
     @Test("Offset only: week:+3 from due date gives date 3 weeks after")
     func offsetOnlyWeeksAfter() {
         let dueDate = makeDate(year: 2029, month: 7, day: 15)
-        let rule = ScheduleRule(offset: DateComponents(weekOfYear: 3))
+        let rule = ScheduleRule(distance: DateComponents(weekOfYear: 3))
         let result = ScheduleResolver.resolve(anchor: dueDate, rule: rule)
 
         #expect(result.windowStart == "2029-08-05")
@@ -44,7 +44,7 @@ struct ScheduleResolverResolveTests {
     @Test("Offset only: year:3 from birth date")
     func offsetYears() {
         let birthDate = makeDate(year: 2024, month: 3, day: 15)
-        let rule = ScheduleRule(offset: DateComponents(year: 3))
+        let rule = ScheduleRule(distance: DateComponents(year: 3))
         let result = ScheduleResolver.resolve(anchor: birthDate, rule: rule)
 
         #expect(result.windowStart == "2027-03-15")
@@ -57,7 +57,7 @@ struct ScheduleResolverResolveTests {
     func targetAlignment() {
         let birthDate = makeDate(year: 2024, month: 6, day: 1)
         let rule = ScheduleRule(
-            offset: DateComponents(year: 3),
+            distance: DateComponents(year: 3),
             target: DateComponents(month: 11, day: 15)
         )
         let result = ScheduleResolver.resolve(anchor: birthDate, rule: rule)
@@ -69,11 +69,11 @@ struct ScheduleResolverResolveTests {
 
     @Test("Year boundary: base in April, target month:2 → next February")
     func yearBoundaryCrossing() {
-        // school entry = March 1, 2030. offset year:2 → 2032-03-01
+        // school entry = March 1, 2030. distance year:2 → 2032-03-01
         // target month:2, day:11 → since Feb < March, nextDate goes to 2033-02-11
         let anchor = makeDate(year: 2030, month: 3, day: 1)
         let rule = ScheduleRule(
-            offset: DateComponents(year: 2),
+            distance: DateComponents(year: 2),
             target: DateComponents(month: 2, day: 11),
             windowDuration: DateComponents(day: 10)
         )
@@ -88,7 +88,7 @@ struct ScheduleResolverResolveTests {
     func targetWithWeekOfMonth() {
         let anchor = makeDate(year: 2030, month: 3, day: 1)
         let rule = ScheduleRule(
-            offset: DateComponents(year: 2),
+            distance: DateComponents(year: 2),
             target: DateComponents(month: 5, weekOfMonth: 2),
             windowDuration: DateComponents(day: 7)
         )
@@ -105,7 +105,7 @@ struct ScheduleResolverResolveTests {
     func windowPeriod() {
         let anchor = makeDate(year: 2030, month: 3, day: 1)
         let rule = ScheduleRule(
-            offset: DateComponents(year: 2),
+            distance: DateComponents(year: 2),
             target: DateComponents(month: 3, day: 1),
             windowDuration: DateComponents(day: 10)
         )
@@ -120,7 +120,7 @@ struct ScheduleResolverResolveTests {
     func windowMonth() {
         let anchor = makeDate(year: 2030, month: 3, day: 1)
         let rule = ScheduleRule(
-            offset: DateComponents(year: 2),
+            distance: DateComponents(year: 2),
             target: DateComponents(month: 10),
             windowDuration: DateComponents(month: 1)
         )
@@ -134,7 +134,7 @@ struct ScheduleResolverResolveTests {
     func windowWeek() {
         let anchor = makeDate(year: 2030, month: 3, day: 1)
         let rule = ScheduleRule(
-            offset: DateComponents(year: 2),
+            distance: DateComponents(year: 2),
             target: DateComponents(month: 5, weekOfMonth: 2),
             windowDuration: DateComponents(day: 7)
         )
@@ -148,7 +148,7 @@ struct ScheduleResolverResolveTests {
     @Test("Delta days shifts both start and end")
     func deltaDaysShift() {
         let anchor = makeDate(year: 2029, month: 7, day: 15)
-        let rule = ScheduleRule(offset: DateComponents(weekOfYear: -9))
+        let rule = ScheduleRule(distance: DateComponents(weekOfYear: -9))
 
         let original = ScheduleResolver.resolve(anchor: anchor, rule: rule, deltaDays: 0)
         let shifted = ScheduleResolver.resolve(anchor: anchor, rule: rule, deltaDays: 3)
@@ -164,7 +164,7 @@ struct ScheduleResolverResolveTests {
     @Test("Negative delta days shifts backward")
     func negativeDeltaDays() {
         let anchor = makeDate(year: 2029, month: 7, day: 15)
-        let rule = ScheduleRule(offset: DateComponents(weekOfYear: -9))
+        let rule = ScheduleRule(distance: DateComponents(weekOfYear: -9))
 
         let original = ScheduleResolver.resolve(anchor: anchor, rule: rule, deltaDays: 0)
         let shifted = ScheduleResolver.resolve(anchor: anchor, rule: rule, deltaDays: -5)
@@ -182,7 +182,7 @@ struct ScheduleResolverResolveTests {
     @Test("Leap year: Feb 29 anchor")
     func leapYearAnchor() {
         let anchor = makeDate(year: 2028, month: 2, day: 29) // 2028 is a leap year
-        let rule = ScheduleRule(offset: DateComponents(year: 1))
+        let rule = ScheduleRule(distance: DateComponents(year: 1))
         let result = ScheduleResolver.resolve(anchor: anchor, rule: rule)
 
         // Feb 29 + 1 year → Feb 28 2029 (non-leap year)
@@ -192,7 +192,7 @@ struct ScheduleResolverResolveTests {
     @Test("Short month boundary: Jan 31 + 1 month")
     func shortMonthBoundary() {
         let anchor = makeDate(year: 2029, month: 1, day: 31)
-        let rule = ScheduleRule(offset: DateComponents(month: 1))
+        let rule = ScheduleRule(distance: DateComponents(month: 1))
         let result = ScheduleResolver.resolve(anchor: anchor, rule: rule)
 
         // Jan 31 + 1 month → Feb 28 (clamped)
@@ -205,19 +205,98 @@ struct ScheduleResolverResolveTests {
 
         let exact = ScheduleResolver.resolve(
             anchor: anchor,
-            rule: ScheduleRule(offset: DateComponents(weekOfYear: -9))
+            rule: ScheduleRule(distance: DateComponents(weekOfYear: -9))
         )
         #expect(exact.dueAt != nil)
 
         let fuzzy = ScheduleResolver.resolve(
             anchor: anchor,
             rule: ScheduleRule(
-                offset: DateComponents(year: 2),
+                distance: DateComponents(year: 2),
                 target: DateComponents(month: 10),
                 windowDuration: DateComponents(month: 1)
             )
         )
         #expect(fuzzy.dueAt == nil)
+    }
+}
+
+// MARK: - Distance with Month Precision Tests
+
+@Suite("ScheduleResolver distance with month precision")
+struct DistanceMonthPrecisionTests {
+
+    @Test("US school: distance {year:8, month:-1} resolves August before September entry")
+    func usAugustBeforeEntry() {
+        // US CA: entry Sep 1, 2018. distance year:8, month:-1 → base = Aug 1, 2026
+        let anchor = makeDate(year: 2018, month: 9, day: 1)
+        let augRule = ScheduleRule(
+            distance: DateComponents(year: 8, month: -1),
+            target: DateComponents(day: 15),
+            windowDuration: DateComponents(day: 10)
+        )
+        let sepRule = ScheduleRule(
+            distance: DateComponents(year: 8),
+            target: DateComponents(day: 10),
+            windowDuration: DateComponents(day: 14)
+        )
+
+        let aug = ScheduleResolver.resolve(anchor: anchor, rule: augRule)
+        let sep = ScheduleResolver.resolve(anchor: anchor, rule: sepRule)
+
+        #expect(aug.windowStart == "2026-08-15")
+        #expect(sep.windowStart == "2026-09-10")
+        #expect(aug.windowStart < sep.windowStart, "August should be before September")
+    }
+
+    @Test("KR school: distance {year:2, month:11} resolves February to next calendar year")
+    func krFebruaryEndOfYear() {
+        // KR: entry Mar 1, 2027. distance year:2, month:11 → base = Feb 1, 2030
+        let anchor = makeDate(year: 2027, month: 3, day: 1)
+        let rule = ScheduleRule(
+            distance: DateComponents(year: 2, month: 11),
+            target: DateComponents(day: 11),
+            windowDuration: DateComponents(day: 10)
+        )
+        let result = ScheduleResolver.resolve(anchor: anchor, rule: rule)
+
+        #expect(result.windowStart == "2030-02-11")
+    }
+
+    @Test("JP school: distance {year:0, month:-1} resolves March prep before April entry")
+    func jpMarchPrepBeforeEntry() {
+        // JP: entry Apr 1, 2026. distance year:0, month:-1 → base = Mar 1, 2026
+        let anchor = makeDate(year: 2026, month: 4, day: 1)
+        let prepRule = ScheduleRule(
+            distance: DateComponents(year: 0, month: -1),
+            target: DateComponents(day: 1),
+            windowDuration: DateComponents(day: 20)
+        )
+        let ceremonyRule = ScheduleRule(
+            distance: DateComponents(year: 0, month: 11),
+            target: DateComponents(day: 24)
+        )
+
+        let prep = ScheduleResolver.resolve(anchor: anchor, rule: prepRule)
+        let ceremony = ScheduleResolver.resolve(anchor: anchor, rule: ceremonyRule)
+
+        // Buy uniform: March 2026 (before entry)
+        #expect(prep.windowStart == "2026-03-01")
+        // End-of-year ceremony: March 2027 (after full school year)
+        #expect(ceremony.windowStart == "2027-03-24")
+    }
+
+    @Test("Negative month distance: base correctly shifts backward")
+    func negativeMonthDistance() {
+        let anchor = makeDate(year: 2020, month: 9, day: 1)
+        let rule = ScheduleRule(
+            distance: DateComponents(year: 5, month: -2),
+            target: DateComponents(day: 10)
+        )
+        let result = ScheduleResolver.resolve(anchor: anchor, rule: rule)
+
+        // Sep 1 + 5 years - 2 months = Jul 1, 2025. Forward for day:10 → Jul 10.
+        #expect(result.windowStart == "2025-07-10")
     }
 }
 
@@ -370,21 +449,21 @@ struct ScheduleResolverInvariantTests {
         }
     }
 
-    @Test("all guides: items with same offset resolve to a contiguous period")
+    @Test("all guides: items with same distance resolve to a contiguous period")
     func targetCoherence() {
         for guide in GuideLoader.loadAllUnfiltered() {
             for anchor in Self.sampleAnchors {
-                // Group items by their offset
+                // Group items by their distance
                 var groups: [String: [String]] = [:]
                 for item in guide.items {
-                    let key = item.scheduleRule.offset.description
+                    let key = item.scheduleRule.distance.description
                     let w = ScheduleResolver.resolve(
                         anchor: anchor.date, rule: item.scheduleRule
                     )
                     groups[key, default: []].append(w.windowStart)
                 }
 
-                for (offset, starts) in groups {
+                for (distance, starts) in groups {
                     let sorted = starts.sorted()
                     guard let first = sorted.first, let last = sorted.last,
                           let firstDate = Date.fromISODateString(first),
@@ -393,26 +472,26 @@ struct ScheduleResolverInvariantTests {
                     let gap = Calendar.current.dateComponents([.month], from: firstDate, to: lastDate)
                     #expect(
                         (gap.month ?? 0) <= 11,
-                        Comment("[\(guide.id)] offset=\(offset) anchor=\(anchor.label): span \(first)~\(last) exceeds 11 months")
+                        Comment("[\(guide.id)] distance=\(distance) anchor=\(anchor.label): span \(first)~\(last) exceeds 11 months")
                     )
                 }
             }
         }
     }
 
-    @Test("larger offset produces later dates")
-    func offsetProportionality() {
+    @Test("larger distance produces later dates")
+    func distanceProportionality() {
         let anchor = makeDate(year: 2020, month: 1, day: 1)
-        let offsets = [5, 6, 7, 8, 9, 10]
+        let distances = [5, 6, 7, 8, 9, 10]
         var previous: String?
 
-        for offset in offsets {
-            let rule = ScheduleRule(offset: DateComponents(year: offset))
+        for dist in distances {
+            let rule = ScheduleRule(distance: DateComponents(year: dist))
             let w = ScheduleResolver.resolve(anchor: anchor, rule: rule)
             if let prev = previous {
                 #expect(
                     w.windowStart > prev,
-                    "offset year:\(offset) should be after year:\(offset-1)"
+                    "distance year:\(dist) should be after year:\(dist-1)"
                 )
             }
             previous = w.windowStart
@@ -423,7 +502,7 @@ struct ScheduleResolverInvariantTests {
     func determinism() {
         let anchor = makeDate(year: 2020, month: 6, day: 15)
         let rule = ScheduleRule(
-            offset: DateComponents(year: 3),
+            distance: DateComponents(year: 3),
             target: DateComponents(month: 9, day: 1),
             windowDuration: DateComponents(day: 7)
         )

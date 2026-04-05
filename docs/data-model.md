@@ -133,7 +133,7 @@ erDiagram
       string template_item_id "null=커스텀"
       string title "커스텀만"
       string assigned_member_id
-      object schedule_rule "{calendar, offset, target, windowDuration} immutable, 커스텀은 null"
+      object schedule_rule "{calendar, distance, target, windowDuration} immutable, 커스텀은 null"
       int user_delta_days "유저 수동 조정 일수. 초기값 0"
       int sort_order "window_start 기준 정렬 순서. 이동 시 재계산"
       string window_start "civil date string YYYY-MM-DD"
@@ -162,8 +162,8 @@ erDiagram
 ```swift
 struct ScheduleRule: Codable {
     let calendar: Calendar.Identifier   // .gregorian, .chinese, .islamic 등
-    let offset: DateComponents          // anchor에서 이동 (e.g., month: -9, year: 3)
-    let target: DateComponents?         // 달력 위치 정렬 (e.g., month: 11, day: 15)
+    let distance: DateComponents         // anchor에서 거리 (e.g., year: 8, month: -1)
+    let target: DateComponents?         // 월 내 정렬 (e.g., day: 15, weekOfMonth: 2)
     let windowDuration: DateComponents? // fuzzy 범위 (nil = exact day)
 }
 ```
@@ -201,7 +201,7 @@ struct ResolvedWindow {
 
 ### 출산준비물 (`anchor_type: due_date`, `calendar: .gregorian`)
 
-| todo 이름 | offset | target | windowDuration | precision |
+| todo 이름 | distance | target | windowDuration | precision |
 | --- | --- | --- | --- | --- |
 | 肌着・紙おむつ | `week: -9` | nil | nil | day |
 | チャイルドシート | `week: -9` | nil | nil | day |
@@ -214,7 +214,9 @@ struct ResolvedWindow {
 
 ### 아이 기념일 (`anchor_type: birth_date`, `calendar: .gregorian`)
 
-| todo 이름 | offset | target | windowDuration | precision |
+> birth_date anchor: 아이마다 생일이 다르므로 month는 target에 유지 (절대 월).
+
+| todo 이름 | distance | target | windowDuration | precision |
 | --- | --- | --- | --- | --- |
 | 七五三 (3세) | `year: 3` | `month:11, day:15` | nil | day |
 | 七五三 (5세) | `year: 5` | `month:11, day:15` | nil | day |
@@ -223,25 +225,28 @@ struct ResolvedWindow {
 
 ### 초등3학년 행사 (`anchor_type: school_entry_date`, `calendar: .gregorian`)
 
-> offset `year: 2` = 입학 후 2년 = 3학년.
-> `Calendar.nextDate(after:matching:matchingPolicy: .nextTime)`이 year boundary 자동 처리.
+> school_entry_date anchor: 모든 아이의 entry_month 동일 → distance에 month 포함 (상대 거리).
+> distance `year: 2` = 입학 후 2년 = 3학년. `month: N` = 입학월에서 N개월 후.
+> 음수 distance 허용: `month: -1` = 입학 1개월 전 (준비 이벤트).
 
-| todo 이름 | offset | target | windowDuration | precision |
+| todo 이름 | distance | target | windowDuration | precision |
 | --- | --- | --- | --- | --- |
-| 개학일 | `year: 2` | `month:3, day:1` | `day: 10` | period |
-| 학부모 상담 | `year: 2` | `month:4, day:11` | `day: 10` | period |
-| 봄 소풍 | `year: 2` | `month:5, weekOfMonth:2` | `day: 7` | week |
-| 수영 수업 | `year: 2` | `month:6` | `month: 1` | month |
-| 여름방학 시작 | `year: 2` | `month:7, day:20` | nil | day |
-| 2학기 개학 | `year: 2` | `month:9, day:1` | `day: 10` | period |
-| 운동회 | `year: 2` | `month:10` | `month: 1` | month |
-| 학예회 | `year: 2` | `month:11, day:21` | `day: 10` | period |
-| 겨울방학 | `year: 2` | `month:12, day:21` | `day: 11` | period |
-| 종업식 | `year: 2` | `month:2, day:11` | `day: 10` | period |
+| 개학일 | `year: 2` | `day:1` | `day: 10` | period |
+| 학부모 상담 | `year: 2, month: 1` | `day:11` | `day: 10` | period |
+| 봄 소풍 | `year: 2, month: 2` | `weekOfMonth:2` | `day: 7` | week |
+| 수영 수업 | `year: 2, month: 3` | nil | `month: 1` | month |
+| 여름방학 시작 | `year: 2, month: 4` | `day:20` | nil | day |
+| 2학기 개학 | `year: 2, month: 6` | `day:1` | `day: 10` | period |
+| 운동회 | `year: 2, month: 7` | nil | `month: 1` | month |
+| 학예회 | `year: 2, month: 8` | `day:21` | `day: 10` | period |
+| 겨울방학 | `year: 2, month: 9` | `day:21` | `day: 11` | period |
+| 종업식 | `year: 2, month: 11` | `day:11` | `day: 10` | period |
 
 ### 비그레고리안 예시
 
-| todo 이름 | calendar | offset | target | windowDuration | precision |
+> 비그레고리안 캘린더 (chinese, islamic 등): month는 target에 유지 (해당 캘린더의 절대 월).
+
+| todo 이름 | calendar | distance | target | windowDuration | precision |
 | --- | --- | --- | --- | --- | --- |
 | 추석 (음력 8/15) | `.chinese` | `year: 0` | `month:8, day:15` | nil | day |
 | 설날 (음력 1/1) | `.chinese` | `year: 1` | `month:1, day:1` | `day: 3` | period |
@@ -284,13 +289,14 @@ func resolve(anchor: Date, rule: ScheduleRule, deltaDays: Int = 0,
     var cal = Calendar(identifier: rule.calendar)
     cal.firstWeekday = firstWeekday  // 유저 설정: 1=일요일, 2=월요일
 
-    // Step 1: offset 적용
-    let base = cal.date(byAdding: rule.offset, to: anchor)!
+    // Step 1: distance 적용 — anchor에서 거리만큼 이동
+    let base = cal.date(byAdding: rule.distance, to: anchor)!
 
-    // Step 2: target 정렬 (있으면)
+    // Step 2: target 정렬 (있으면) — 월 내 day/week 위치 정렬
     let start: Date
     if let target = rule.target {
-        // nextDate가 year boundary 자동 처리 (2월 target이 4월 base 이전이면 → 다음 해)
+        // distance가 월 정밀도로 base를 올바른 달에 배치하므로,
+        // forward search는 해당 달 내에서 day/week를 찾음
         start = cal.nextDate(after: base, matching: target, matchingPolicy: .nextTime)!
     } else {
         start = base
@@ -767,7 +773,7 @@ templates/
       "title": { "ko": "개학일", "en": "First Day of School", "ja": "始業式" },
       "schedule_rule": {
         "calendar": "gregorian",
-        "offset": { "year": 2 },
+        "distance": { "year": 2 },
         "target": { "month": 3, "day": 1 },
         "window_duration": { "day": 10 }
       },
@@ -778,7 +784,7 @@ templates/
       "title": { "ko": "학예회", "en": "School Play", "ja": "学芸会" },
       "schedule_rule": {
         "calendar": "gregorian",
-        "offset": { "year": 2 },
+        "distance": { "year": 2 },
         "target": { "month": 11, "day": 21 },
         "window_duration": { "day": 10 }
       },
@@ -808,7 +814,7 @@ templates/
       "title": { "en": "Back to School Night", "ko": "학기초 학부모 설명회", "es": "Noche de Regreso a Clases" },
       "schedule_rule": {
         "calendar": "gregorian",
-        "offset": { "year": 2 },
+        "distance": { "year": 2 },
         "target": { "month": 9, "day": 10 },
         "window_duration": { "day": 21 }
       },
@@ -819,7 +825,7 @@ templates/
       "title": { "en": "Cesar Chavez Day (No School)", "ko": "세자르 차베스의 날 (휴교)", "es": "Día de César Chávez" },
       "schedule_rule": {
         "calendar": "gregorian",
-        "offset": { "year": 2 },
+        "distance": { "year": 2 },
         "target": { "month": 3, "day": 31 },
         "window_duration": null
       },
@@ -873,7 +879,7 @@ struct TemplateItem: Codable {
 
 struct ScheduleRule: Codable {
     let calendar: String                      // "gregorian", "chinese", "islamic"
-    let offset: [String: Int]                 // {"year": 2}, {"week": -9}
+    let distance: [String: Int]               // {"year": 2, "month": 7}, {"week": -9}
     let target: [String: Int]?                // {"month": 11, "day": 21}
     let windowDuration: [String: Int]?        // {"day": 10}, nil = exact day
 }
