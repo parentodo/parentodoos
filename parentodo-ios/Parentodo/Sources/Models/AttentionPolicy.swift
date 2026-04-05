@@ -38,65 +38,55 @@ enum AttentionPolicy {
     /// Exact-day todos get a single reminder. Fuzzy todos get escalating attention.
     static func events(for todo: Todo) -> [AttentionEvent] {
         guard todo.status == .open else { return [] }
-
         guard let startDate = Date.fromISODateString(todo.windowStart),
               let endDate = Date.fromISODateString(todo.windowEnd) else { return [] }
 
-        let cal = Calendar.current
-        let days = cal.dateComponents([.day], from: startDate, to: endDate).day ?? 0
-
+        let days = Calendar.current.dateComponents([.day], from: startDate, to: endDate).day ?? 0
         if days == 0 {
-            // Exact day: single reminder
-            return [
-                AttentionEvent(
-                    todoId: todo.id, todoTitle: todo.title,
-                    date: startDate, kind: .exactDay, priority: .high
-                )
-            ]
+            return [AttentionEvent(
+                todoId: todo.id, todoTitle: todo.title,
+                date: startDate, kind: .exactDay, priority: .high
+            )]
         }
+        return fuzzyWindowEvents(todo: todo, start: startDate, end: endDate, days: days)
+    }
 
-        // Fuzzy window: escalating attention
+    private static func fuzzyWindowEvents(
+        todo: Todo, start: Date, end: Date, days: Int
+    ) -> [AttentionEvent] {
+        let cal = Calendar.current
         var result: [AttentionEvent] = []
 
-        // Preview: 2 days before window opens
-        if let preview = cal.date(byAdding: .day, value: -2, to: startDate) {
+        if let preview = cal.date(byAdding: .day, value: -2, to: start) {
             result.append(AttentionEvent(
                 todoId: todo.id, todoTitle: todo.title,
                 date: preview, kind: .preview, priority: .low
             ))
         }
-
-        // Window open
         result.append(AttentionEvent(
             todoId: todo.id, todoTitle: todo.title,
-            date: startDate, kind: .windowOpen, priority: .medium
+            date: start, kind: .windowOpen, priority: .medium
         ))
 
-        // Nudge at midpoint
         let midDays = days / 2
-        if midDays > 0, let midpoint = cal.date(byAdding: .day, value: midDays, to: startDate) {
+        if midDays > 0, let mid = cal.date(byAdding: .day, value: midDays, to: start) {
             result.append(AttentionEvent(
                 todoId: todo.id, todoTitle: todo.title,
-                date: midpoint, kind: .nudge, priority: .medium
+                date: mid, kind: .nudge, priority: .medium
             ))
         }
-
-        // Closing soon: 2 days before end (if window is > 4 days)
-        if days > 4, let closingSoon = cal.date(byAdding: .day, value: -2, to: endDate) {
+        if days > 4, let closing = cal.date(byAdding: .day, value: -2, to: end) {
             result.append(AttentionEvent(
                 todoId: todo.id, todoTitle: todo.title,
-                date: closingSoon, kind: .closingSoon, priority: .high
+                date: closing, kind: .closingSoon, priority: .high
             ))
         }
-
-        // Overdue: day after window ends
-        if let overdue = cal.date(byAdding: .day, value: 1, to: endDate) {
+        if let overdue = cal.date(byAdding: .day, value: 1, to: end) {
             result.append(AttentionEvent(
                 todoId: todo.id, todoTitle: todo.title,
                 date: overdue, kind: .overdue, priority: .urgent
             ))
         }
-
         return result
     }
 

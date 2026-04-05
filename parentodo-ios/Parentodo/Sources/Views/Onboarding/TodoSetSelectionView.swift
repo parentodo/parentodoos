@@ -122,4 +122,3 @@ private struct GuideSelectionCard: View {
         .shadow(color: .black.opacity(0.04), radius: 6, y: 3)
     }
 }
-

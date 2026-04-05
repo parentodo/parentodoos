@@ -125,7 +125,7 @@ struct ChildProfileView: View {
                 onNext: {
                     let child = Child(
                         name: name.isEmpty ? "Child \(state.currentChildIndex + 1)" : name,
-                        birthday: ChildProfileView.dateFormatter.string(from: selectedBirthDate),
+                        birthday: Self.dateFormatter.string(from: selectedBirthDate),
                         gender: selectedGender,
                         avatarStyle: selectedGender.childAvatarStyle,
                         isBorn: isBorn

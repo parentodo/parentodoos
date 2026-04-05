@@ -75,45 +75,33 @@ enum TimeCategory: String, CaseIterable, Identifiable {
     }
 
     /// Compute TimeCategory from a window_start date string relative to today.
-    static func from(windowStart: String, today: Date = Date()) -> TimeCategory {
+    static func from(windowStart: String, today: Date = Date()) -> Self {
         guard let startDate = Date.fromISODateString(windowStart) else { return .future }
         let cal = Calendar.current
-        let startDay = cal.startOfDay(for: startDate)
         let todayDay = cal.startOfDay(for: today)
+        let dayDiff = cal.dateComponents([.day], from: todayDay, to: cal.startOfDay(for: startDate)).day ?? 0
 
-        let dayDiff = cal.dateComponents([.day], from: todayDay, to: startDay).day ?? 0
-
-        if dayDiff < 0 { return .reschedule }
-        if dayDiff == 0 { return .today }
-        if dayDiff == 1 { return .tomorrow }
-
-        // This week: within the current week
-        if cal.isDate(startDate, equalTo: today, toGranularity: .weekOfYear) {
-            return .thisWeek
+        switch dayDiff {
+        case ..<0:  return .reschedule
+        case 0:     return .today
+        case 1:     return .tomorrow
+        default:    return categorize(startDate, relativeTo: today, cal: cal)
         }
+    }
 
-        // Next week
-        if let nextWeekStart = cal.date(byAdding: .weekOfYear, value: 1, to: todayDay),
-           cal.isDate(startDate, equalTo: nextWeekStart, toGranularity: .weekOfYear) {
-            return .nextWeek
+    private static func categorize(_ startDate: Date, relativeTo today: Date, cal: Calendar) -> Self {
+        let todayDay = cal.startOfDay(for: today)
+        let checks: [(Calendar.Component, Int?)] = [
+            (.weekOfYear, nil), (.weekOfYear, 1),
+            (.month, nil), (.month, 1),
+            (.year, nil)
+        ]
+        let results: [Self] = [.thisWeek, .nextWeek, .thisMonth, .nextMonth, .thisYear]
+
+        for (i, check) in checks.enumerated() {
+            let ref = check.1.flatMap { cal.date(byAdding: check.0, value: $0, to: todayDay) } ?? today
+            if cal.isDate(startDate, equalTo: ref, toGranularity: check.0) { return results[i] }
         }
-
-        // This month
-        if cal.isDate(startDate, equalTo: today, toGranularity: .month) {
-            return .thisMonth
-        }
-
-        // Next month
-        if let nextMonthStart = cal.date(byAdding: .month, value: 1, to: todayDay),
-           cal.isDate(startDate, equalTo: nextMonthStart, toGranularity: .month) {
-            return .nextMonth
-        }
-
-        // This year
-        if cal.isDate(startDate, equalTo: today, toGranularity: .year) {
-            return .thisYear
-        }
-
         return .future
     }
 }

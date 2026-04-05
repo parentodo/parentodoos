@@ -36,8 +36,9 @@ enum ScheduleResolver {
             // Forward search from base - 1 day.
             // With per-item distance (month precision), base is already in the
             // correct month — forward search finds the target day/week within it.
+            let dayBefore = cal.date(byAdding: .day, value: -1, to: base) ?? base
             if let aligned = cal.nextDate(
-                after: cal.date(byAdding: .day, value: -1, to: base)!,
+                after: dayBefore,
                 matching: target,
                 matchingPolicy: .nextTime
             ) {
@@ -131,17 +132,13 @@ enum ScheduleResolver {
     ) -> Precision {
         guard let dur = windowDuration else { return .day }
 
-        if let years = dur.year, years > 0 { return .year }
-        if let months = dur.month, months > 0 { return .month }
-        if let weeks = dur.weekOfMonth, weeks > 0 { return .week }
-        if let weeks = dur.weekOfYear, weeks > 0 { return .week }
+        if (dur.year ?? 0) > 0 { return .year }
+        if (dur.month ?? 0) > 0 { return .month }
 
-        if let days = dur.day {
-            if days == 7 { return .week }
-            if days > 0 { return .period }
-        }
-
-        return .day
+        let weeks = max(dur.weekOfMonth ?? 0, dur.weekOfYear ?? 0)
+        let days = dur.day ?? 0
+        if weeks > 0 || days == 7 { return .week }
+        return days > 0 ? .period : .day
     }
 
     // MARK: - Private Helpers
