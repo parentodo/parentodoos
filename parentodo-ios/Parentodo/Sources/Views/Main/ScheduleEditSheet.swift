@@ -1,0 +1,346 @@
+import SwiftUI
+
+// MARK: - ScheduleEditSheet
+
+/// Multi-step 시트: Step 1(Stepper 선택) → Step 1b(DatePicker) → Step 2(shift 모드 선택).
+struct ScheduleEditSheet: View {
+    @Bindable var viewModel: ScheduleEditViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                switch viewModel.sheetStep {
+                case .stepperSelect:
+                    stepperView
+                case .datePicker:
+                    datePickerView
+                case .shiftModeSelect:
+                    shiftModeView
+                }
+            }
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .onChange(of: viewModel.isDismissed) { _, isDismissed in
+            if isDismissed { dismiss() }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    // MARK: - Step 1: Stepper Select
+
+    private var stepperView: some View {
+        VStack(spacing: 20) {
+            Text("일시 편집")
+                .font(.system(size: 18, weight: .bold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            // 현재 날짜 표시
+            currentDateDisplay
+
+            // 3-row stepper
+            VStack(spacing: 12) {
+                stepperRow(label: "1일", onMinus: { viewModel.adjustDays(-1) }, onPlus: { viewModel.adjustDays(1) })
+                stepperRow(label: "1주", onMinus: { viewModel.adjustWeeks(-1) }, onPlus: { viewModel.adjustWeeks(1) }, emphasized: true)
+                stepperRow(label: "1달", onMinus: { viewModel.adjustMonths(-1) }, onPlus: { viewModel.adjustMonths(1) })
+            }
+
+            // 변경 후 날짜 미리보기
+            if viewModel.hasStepperChanges {
+                shiftedDatePreview
+            }
+
+            Spacer()
+
+            // 상세 지정 / 초기화 버튼
+            HStack(spacing: 12) {
+                Button {
+                    viewModel.openDatePicker()
+                } label: {
+                    Text("상세 지정")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color.black)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                }
+
+                if viewModel.hasStepperChanges {
+                    Button {
+                        viewModel.resetShift()
+                    } label: {
+                        Text("초기화")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(.gray)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .stroke(Color.gray.opacity(0.3), lineWidth: 1)
+                            )
+                    }
+                }
+
+                Spacer()
+            }
+
+            // 취소/확인 buttons
+            bottomButtons(
+                onCancel: { dismiss() },
+                onConfirm: { viewModel.confirmDateSelection() },
+                confirmDisabled: !viewModel.hasStepperChanges
+            )
+        }
+        .padding(20)
+    }
+
+    // MARK: - Current Date Display
+
+    private var currentDateDisplay: some View {
+        VStack(spacing: 4) {
+            Text("현재")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(.gray)
+            Text("\(viewModel.formattedCurrentStart) ~ \(viewModel.formattedCurrentEnd)")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(.primary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(Color.gray.opacity(0.08))
+        )
+    }
+
+    // MARK: - Shifted Date Preview
+
+    private var shiftedDatePreview: some View {
+        VStack(spacing: 4) {
+            Text("\(viewModel.formattedShiftedStart) ~ \(viewModel.formattedShiftedEnd)")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(.primary)
+            Text(viewModel.deltaDescription)
+                .font(.system(size: 13))
+                .foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(Color.blue.opacity(0.08))
+        )
+    }
+
+    // MARK: - Stepper Row
+
+    private func stepperRow(
+        label: String,
+        onMinus: @escaping () -> Void,
+        onPlus: @escaping () -> Void,
+        emphasized: Bool = false
+    ) -> some View {
+        HStack(spacing: 16) {
+            Text(label)
+                .font(.system(size: 16, weight: emphasized ? .bold : .medium))
+                .frame(width: 40, alignment: .leading)
+
+            Spacer()
+
+            Button(action: onMinus) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.primary)
+                    .frame(width: 44, height: 44)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(Color.gray.opacity(0.1))
+                    )
+            }
+            .accessibilityLabel("\(label) 감소")
+            .accessibilityIdentifier("schedule-edit-\(label)-minus")
+
+            Button(action: onPlus) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.primary)
+                    .frame(width: 44, height: 44)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(Color.gray.opacity(0.1))
+                    )
+            }
+            .accessibilityLabel("\(label) 증가")
+            .accessibilityIdentifier("schedule-edit-\(label)-plus")
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(emphasized ? Color.gray.opacity(0.06) : Color.clear)
+        )
+    }
+
+    // MARK: - Step 1b: Date Picker
+
+    private var datePickerView: some View {
+        VStack(spacing: 20) {
+            Text("달력 & 시간")
+                .font(.system(size: 18, weight: .bold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            DatePicker(
+                "날짜 선택",
+                selection: Binding(
+                    get: { viewModel.selectedDate ?? Date() },
+                    set: { viewModel.selectedDate = $0 }
+                ),
+                in: Date()...,
+                displayedComponents: [.date, .hourAndMinute]
+            )
+            .datePickerStyle(.graphical)
+            .labelsHidden()
+
+            Spacer()
+
+            bottomButtons(
+                onCancel: { viewModel.sheetStep = .stepperSelect },
+                onConfirm: { viewModel.confirmDateSelection() },
+                confirmDisabled: viewModel.selectedDate == nil
+            )
+        }
+        .padding(20)
+    }
+
+    // MARK: - Step 2: Shift Mode Selection
+
+    private var shiftModeView: some View {
+        VStack(spacing: 20) {
+            Text("일시 편집")
+                .font(.system(size: 18, weight: .bold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            Spacer()
+
+            // Timeline diagram placeholder (의미 전달용)
+            timelineDiagram
+
+            // Confirmation text
+            Text(viewModel.shiftConfirmText)
+                .font(.system(size: 15))
+                .foregroundColor(.primary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 16)
+
+            Spacer()
+
+            // Shift mode selection buttons
+            VStack(spacing: 12) {
+                shiftModeButton(label: "이 일정만", mode: .solo)
+                shiftModeButton(label: "이후 일정도 같이", mode: .withChain)
+            }
+
+            bottomButtons(
+                onCancel: { viewModel.sheetStep = .stepperSelect },
+                onConfirm: {
+                    guard let mode = viewModel.selectedShiftMode else { return }
+                    Task { await viewModel.executeShift(mode: mode) }
+                },
+                confirmDisabled: viewModel.selectedShiftMode == nil
+            )
+        }
+        .padding(20)
+        .disabled(viewModel.isLoading)
+        .overlay {
+            if viewModel.isLoading {
+                ProgressView()
+            }
+        }
+    }
+
+    // MARK: - Shift Mode Button
+
+    private func shiftModeButton(
+        label: String,
+        mode: ScheduleEditViewModel.ShiftMode
+    ) -> some View {
+        let selected = viewModel.selectedShiftMode == mode
+        return Button {
+            viewModel.selectedShiftMode = mode
+        } label: {
+            Text(label)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundColor(selected ? .white : .primary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(selected ? Color.black : Color.clear)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(
+                            selected ? Color.clear : Color.gray.opacity(0.3),
+                            lineWidth: 1
+                        )
+                )
+        }
+    }
+
+    // MARK: - Timeline Diagram (의미 전달용)
+
+    private var timelineDiagram: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<5, id: \.self) { i in
+                Circle()
+                    .fill(i == 0 ? Color.black : Color.gray.opacity(0.3))
+                    .frame(width: 10, height: 10)
+                if i < 4 {
+                    Rectangle()
+                        .fill(Color.gray.opacity(0.3))
+                        .frame(height: 2)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .padding(.horizontal, 40)
+    }
+
+    // MARK: - Bottom Buttons
+
+    private func bottomButtons(
+        onCancel: @escaping () -> Void,
+        onConfirm: (() -> Void)?,
+        confirmDisabled: Bool
+    ) -> some View {
+        HStack(spacing: 12) {
+            Button(action: onCancel) {
+                Text("취소")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundColor(.primary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(Color.gray.opacity(0.3), lineWidth: 1)
+                    )
+            }
+
+            if let onConfirm {
+                Button(action: onConfirm) {
+                    Text("확인")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundColor(confirmDisabled ? .gray : .primary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12)
+                                .stroke(confirmDisabled ? Color.gray.opacity(0.2) : Color.gray.opacity(0.3), lineWidth: 1)
+                        )
+                }
+                .disabled(confirmDisabled)
+            }
+        }
+    }
+}

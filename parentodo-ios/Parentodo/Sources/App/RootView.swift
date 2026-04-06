@@ -7,6 +7,7 @@ struct RootView: View {
     let authRepository: AuthRepositoryProtocol
     let userRepository: UserRepositoryProtocol
     let familyRepository: FamilyRepositoryProtocol
+    let todoRepository: TodoRepositoryProtocol
     let geoRepository: GeoRepositoryProtocol
     @State private var loginViewModel: LoginViewModel?
     @State private var hasCheckedSession = false
@@ -28,6 +29,7 @@ struct RootView: View {
                 OnboardingFlowView(
                     userRepository: userRepository,
                     familyRepository: familyRepository,
+                    todoRepository: todoRepository,
                     inviteToken: resolvedInvite?.token,
                     inviteFamilyId: resolvedInvite?.familyId
                 )

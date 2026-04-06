@@ -26,6 +26,7 @@ struct ContentsView: View {
                         } label: {
                             GuideCard(guide: guide)
                         }
+                        .accessibilityIdentifier("contents-guide-card-\(guide.id)")
                     }
                 }
                 .padding(.horizontal, 16)
@@ -283,6 +284,8 @@ private struct GuideDetailView: View {
                                             // swiftlint:disable:next no_magic_number_in_view
                                             .cornerRadius(8)
                                     }
+                                    .accessibilityLabel("입학년도 1년 감소")
+                                    .accessibilityIdentifier("contents-entry-year-minus")
 
                                     Text("\(entryYear)년 \(monthName)")
                                         .font(.system(size: 18, weight: .bold))
@@ -298,6 +301,8 @@ private struct GuideDetailView: View {
                                             // swiftlint:disable:next no_magic_number_in_view
                                             .cornerRadius(8)
                                     }
+                                    .accessibilityLabel("입학년도 1년 증가")
+                                    .accessibilityIdentifier("contents-entry-year-plus")
                                 }
                                 if entryYearAdjust != 0 {
                                     Text("자동 계산 기준에서 \(entryYearAdjust > 0 ? "+" : "")\(entryYearAdjust)년 조정됨")
@@ -403,7 +408,7 @@ private struct GuideDetailView: View {
 
     private func saveTemplate() async {
         guard let child = selectedChild,
-              let familyId = store.familyId else { return }
+              store.familyId != nil else { return }
         let birthDate = child.birthDate ?? pickedDate
 
         isSaving = true
@@ -417,10 +422,8 @@ private struct GuideDetailView: View {
             schoolEntryYearOverride: isSchoolGuide ? adjustedEntryYear : nil
         )
 
-        let todoRepo = TodoRepository()
         do {
-            try await todoRepo.createFromGuide(
-                familyId: familyId,
+            try await store.createFromGuide(
                 guide: guide,
                 memberId: child.id,
                 anchorDate: anchorDate
@@ -428,11 +431,7 @@ private struct GuideDetailView: View {
 
             savedCount = futureItemCount
 
-            // Refresh store so Home tab shows new todos
-            if let uid = appState.currentUserUID {
-                store.isLoaded = false
-                await store.loadIfNeeded(uid: uid)
-            }
+            // Snapshot listener auto-refreshes todos in the store
         } catch {
             CrashLogger.debugLog("[ContentsView] save error: \(error)")
         }

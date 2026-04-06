@@ -47,8 +47,11 @@ final class FamilyDataStore {
     private(set) var totalCount: Int = 0
     private(set) var deletedCount: Int = 0
 
+    var lastError: String?
     var isLoaded = false
     var familyId: String?
+    /// Opaque handle for the Firestore snapshot listener (Any to avoid Firebase import).
+    private var todosListenerHandle: AnyObject?
 
     init(
         todoRepo: TodoRepositoryProtocol? = nil,
@@ -71,11 +74,18 @@ final class FamilyDataStore {
             }
             guard let familyId else { return }
 
-            async let fetchedTodos = todoRepo.fetchTodos(familyId: familyId)
+            // Start real-time listener for todos (picks up changes from other devices)
+            if todosListenerHandle == nil {
+                let handle = todoRepo.listenToTodos(familyId: familyId) { [weak self] newTodos in
+                    self?.todos = newTodos
+                }
+                todosListenerHandle = handle
+            }
+
+            // One-shot fetch for members and guides (change infrequently)
             async let fetchedMembers = fetchMembers(familyId: familyId)
             async let fetchedGuides = todoRepo.fetchGuides(familyId: familyId)
 
-            todos = try await fetchedTodos
             members = try await fetchedMembers
             activeGuides = try await fetchedGuides
             isLoaded = true
@@ -129,12 +139,25 @@ final class FamilyDataStore {
         groupedTodos[.reschedule]?.filter { $0.status == .open } ?? []
     }
 
+    // MARK: - Guide Creation
+
+    func createFromGuide(guide: Guide, memberId: String, anchorDate: Date) async throws {
+        guard let familyId else { return }
+        try await todoRepo.createFromGuide(
+            familyId: familyId,
+            guide: guide,
+            memberId: memberId,
+            anchorDate: anchorDate
+        )
+    }
+
     // MARK: - Mutations
 
     func toggleTodo(_ id: String) {
         guard let familyId,
               let index = todos.firstIndex(where: { $0.id == id }) else { return }
 
+        lastError = nil
         let currentStatus = todos[index].status
         let newStatus: TodoStatus = (currentStatus == .open) ? .done : .open
         todos[index].status = newStatus
@@ -148,6 +171,7 @@ final class FamilyDataStore {
                 )
             } catch {
                 todos[index].status = currentStatus
+                lastError = error.localizedDescription
                 CrashLogger.debugLog("[FamilyDataStore] toggleTodo error: \(error)")
             }
         }
@@ -157,6 +181,7 @@ final class FamilyDataStore {
         guard let familyId,
               let index = todos.firstIndex(where: { $0.id == id }) else { return }
 
+        lastError = nil
         let previousStatus = todos[index].status
         todos[index].status = .deleted  // Optimistic UI update
 
@@ -165,9 +190,113 @@ final class FamilyDataStore {
                 try await todoRepo.softDeleteTodo(familyId: familyId, todoId: id)
             } catch {
                 todos[index].status = previousStatus  // Rollback
+                lastError = error.localizedDescription
                 CrashLogger.debugLog("[FamilyDataStore] softDeleteTodo error: \(error)")
             }
         }
+    }
+
+    // MARK: - Schedule Shift
+
+    func applyShiftWithChain(todoId: String, deltaDays: Int) async {
+        guard let familyId else { return }
+        guard let target = todos.first(where: { $0.id == todoId }) else { return }
+
+        lastError = nil
+        let snapshot = todos  // Rollback point
+        let changed = ScheduleShiftService.shiftWithChain(target: target, allTodos: todos, deltaDays: deltaDays)
+        guard !changed.isEmpty else { return }
+
+        // Optimistic update
+        for shifted in changed {
+            if let idx = todos.firstIndex(where: { $0.id == shifted.id }) {
+                todos[idx] = shifted
+            }
+        }
+
+        let updates = changed.map { todo in
+            (todoId: todo.id, fields: shiftFields(for: todo))
+        }
+
+        Task {
+            do {
+                try await todoRepo.batchUpdateTodos(familyId: familyId, updates: updates)
+            } catch {
+                todos = snapshot
+                lastError = error.localizedDescription
+                CrashLogger.debugLog("[FamilyDataStore] applyShiftWithChain error: \(error)")
+            }
+        }
+    }
+
+    func applyShiftSolo(todoId: String, newStartDate: String) async {
+        guard let familyId else { return }
+        guard let target = todos.first(where: { $0.id == todoId }) else { return }
+
+        lastError = nil
+        let snapshot = todos
+        let changed = ScheduleShiftService.shiftSolo(target: target, allTodos: todos, newStartDate: newStartDate)
+        guard !changed.isEmpty else { return }
+
+        for shifted in changed {
+            if let idx = todos.firstIndex(where: { $0.id == shifted.id }) {
+                todos[idx] = shifted
+            }
+        }
+
+        let updates = changed.map { todo in
+            (todoId: todo.id, fields: shiftFields(for: todo))
+        }
+
+        Task {
+            do {
+                try await todoRepo.batchUpdateTodos(familyId: familyId, updates: updates)
+            } catch {
+                todos = snapshot
+                lastError = error.localizedDescription
+                CrashLogger.debugLog("[FamilyDataStore] applyShiftSolo error: \(error)")
+            }
+        }
+    }
+
+    func applyCustomShift(todoId: String, newStartDate: String) async {
+        guard let familyId else { return }
+        guard let target = todos.first(where: { $0.id == todoId }) else { return }
+
+        lastError = nil
+        let snapshot = todos
+        let shifted = ScheduleShiftService.shiftCustomTodo(target: target, newStartDate: newStartDate)
+
+        if let idx = todos.firstIndex(where: { $0.id == todoId }) {
+            todos[idx] = shifted
+        }
+
+        let updates = [(todoId: shifted.id, fields: shiftFields(for: shifted))]
+
+        Task {
+            do {
+                try await todoRepo.batchUpdateTodos(familyId: familyId, updates: updates)
+            } catch {
+                todos = snapshot
+                lastError = error.localizedDescription
+                CrashLogger.debugLog("[FamilyDataStore] applyCustomShift error: \(error)")
+            }
+        }
+    }
+
+    private func shiftFields(for todo: Todo) -> [String: Any] {
+        var fields: [String: Any] = [
+            "window_start": todo.windowStart,
+            "window_end": todo.windowEnd,
+            "user_delta_days": todo.userDeltaDays,
+            "sort_order": todo.sortOrder
+        ]
+        if let dueAt = todo.dueAt {
+            fields["due_at"] = dueAt
+        } else {
+            fields["due_at"] = NSNull()
+        }
+        return fields
     }
 
     // MARK: - Private
@@ -196,13 +325,6 @@ final class FamilyDataStore {
     }
 
     private func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo] {
-        let raw = try await fetchMemberDocs(familyId: familyId)
-        return raw
-    }
-
-    private func fetchMemberDocs(familyId: String) async throws -> [FamilyMemberInfo] {
-        // Use the todoRepo's db access pattern — fetch from members subcollection
-        // This goes through a new repository method
-        return try await (todoRepo as? TodoRepository)?.fetchMembers(familyId: familyId) ?? []
+        return try await todoRepo.fetchMembers(familyId: familyId)
     }
 }

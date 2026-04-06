@@ -21,6 +21,6 @@ final class StatusViewModel {
 
     var completionRatio: Double {
         guard totalTodos > 0 else { return 0 }
-        return Double(completedTodos) / 100.0
+        return Double(completedTodos) / Double(totalTodos)
     }
 }

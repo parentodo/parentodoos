@@ -104,10 +104,10 @@ struct StatusViewModelCoverageTests {
         #expect(vm.completionRatio <= 1.0)
     }
 
-    @Test("completionRatio equals completedTodos / 100")
+    @Test("completionRatio equals completedTodos / totalTodos")
     @MainActor func ratioMatchesPercentage() {
         let vm = StatusViewModel()
-        #expect(vm.completionRatio == Double(HardcodedData.completedTodos) / 100.0)
+        #expect(vm.completionRatio == Double(HardcodedData.completedTodos) / Double(HardcodedData.totalTodos))
     }
 }
 
@@ -123,6 +123,7 @@ struct OnboardingFlowViewModelTests {
         OnboardingFlowViewModel(
             userRepository: MockUserRepository(),
             familyRepository: MockFamilyRepository(),
+            todoRepository: MockTodoRepository(),
             inviteToken: inviteToken,
             inviteFamilyId: inviteFamilyId
         )

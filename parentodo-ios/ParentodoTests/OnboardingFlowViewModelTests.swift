@@ -1,0 +1,177 @@
+import Testing
+import Foundation
+@testable import Parentodo
+
+// MARK: - OnboardingFlowViewModel Tests
+
+@Suite("OnboardingFlowViewModel Extended")
+struct OnboardingFlowViewModelExtendedTests {
+
+    @MainActor
+    private func makeVM(
+        inviteToken: String? = nil,
+        inviteFamilyId: String? = nil
+    ) -> OnboardingFlowViewModel {
+        OnboardingFlowViewModel(
+            userRepository: MockUserRepository(),
+            familyRepository: MockFamilyRepository(),
+            todoRepository: MockTodoRepository(),
+            inviteToken: inviteToken,
+            inviteFamilyId: inviteFamilyId
+        )
+    }
+
+    // MARK: - Initial State
+
+    @Test("initial state has no errors and is not creating")
+    @MainActor func initialState() {
+        let vm = makeVM()
+        #expect(vm.isCreatingFamily == false)
+        #expect(vm.joinError == nil)
+        #expect(vm.codeResolvedInvite == nil)
+    }
+
+    // MARK: - Effective Invite
+
+    @Test("effectiveInviteToken returns link invite when present")
+    @MainActor func effectiveInviteFromLink() {
+        let vm = makeVM(inviteToken: "link-token")
+        #expect(vm.effectiveInviteToken == "link-token")
+    }
+
+    @Test("effectiveInviteToken returns code invite when link is nil")
+    @MainActor func effectiveInviteFromCode() {
+        let vm = makeVM()
+        vm.codeResolvedInvite = Invite(
+            token: "code-token", familyId: "fam-1",
+            shortCode: "123456", createdBy: "u1",
+            expiresAt: Date(), used: false
+        )
+        #expect(vm.effectiveInviteToken == "code-token")
+    }
+
+    @Test("effectiveInviteToken returns nil when no invite")
+    @MainActor func effectiveInviteNil() {
+        let vm = makeVM()
+        #expect(vm.effectiveInviteToken == nil)
+    }
+
+    @Test("effectiveFamilyId returns link familyId when present")
+    @MainActor func effectiveFamilyFromLink() {
+        let vm = makeVM(inviteFamilyId: "link-fam")
+        #expect(vm.effectiveFamilyId == "link-fam")
+    }
+
+    @Test("effectiveFamilyId returns code familyId when link is nil")
+    @MainActor func effectiveFamilyFromCode() {
+        let vm = makeVM()
+        vm.codeResolvedInvite = Invite(
+            token: "t", familyId: "code-fam",
+            shortCode: "123456", createdBy: "u1",
+            expiresAt: Date(), used: false
+        )
+        #expect(vm.effectiveFamilyId == "code-fam")
+    }
+
+    // MARK: - buildChildInputs
+
+    @Test("buildChildInputs converts children correctly")
+    @MainActor func buildChildInputs() {
+        let vm = makeVM()
+        let state = OnboardingState()
+        state.children = [
+            Child(name: "Yu", birthday: "2023/06/15", gender: .male, avatarStyle: .toddlerBoy, isBorn: true),
+            Child(name: "Aki", birthday: "2024/01/20", gender: .female, avatarStyle: .toddlerGirl, isBorn: true)
+        ]
+
+        let inputs = vm.buildChildInputs(from: state)
+        #expect(inputs.count == 2)
+        #expect(inputs[0].name == "Yu")
+        #expect(inputs[0].gender == "Boy")
+        #expect(inputs[0].isBorn == true)
+        #expect(inputs[1].name == "Aki")
+        #expect(inputs[1].gender == "Girl")
+    }
+
+    @Test("buildChildInputs handles unborn child")
+    @MainActor func buildChildInputsUnborn() {
+        let vm = makeVM()
+        let state = OnboardingState()
+        state.children = [
+            Child(name: "Baby", birthday: "2026/09/01", gender: .unknown, avatarStyle: .baby, isBorn: false)
+        ]
+
+        let inputs = vm.buildChildInputs(from: state)
+        #expect(inputs.count == 1)
+        #expect(inputs[0].isBorn == false)
+        #expect(inputs[0].gender == "Unknown")
+    }
+
+    // MARK: - errorMessage
+
+    @Test("errorMessage for all InviteError cases")
+    @MainActor func errorMessages() {
+        let vm = makeVM()
+
+        #expect(vm.errorMessage(for: .inviteExpired) == "This invite has expired.")
+        #expect(vm.errorMessage(for: .inviteAlreadyUsed) == "This invite has already been used.")
+        #expect(vm.errorMessage(for: .inviteNotFound) == "Invite not found.")
+        #expect(vm.errorMessage(for: .alreadyInFamily) == "You are already in a family.")
+        #expect(vm.errorMessage(for: .familyNotFound) == "Family not found.")
+    }
+
+    // MARK: - completeOnboarding guard
+
+    @Test("completeOnboarding does nothing when already creating")
+    @MainActor func completeOnboardingGuard() {
+        let vm = makeVM()
+        vm.isCreatingFamily = true
+
+        var successCalled = false
+        vm.completeOnboarding(
+            uid: "u1",
+            onboardingState: OnboardingState(),
+            onSuccess: { successCalled = true },
+            onCrash: { _, _ in }
+        )
+
+        // Should not proceed
+        #expect(successCalled == false)
+    }
+
+    @Test("completeOnboarding sets isCreatingFamily")
+    @MainActor func completeOnboardingStartsCreating() {
+        let vm = makeVM()
+        let state = OnboardingState()
+        state.children = [
+            Child(name: "Yu", birthday: "2023/06/15", gender: .male, avatarStyle: .toddlerBoy, isBorn: true)
+        ]
+
+        vm.completeOnboarding(
+            uid: "test-uid",
+            onboardingState: state,
+            onSuccess: {},
+            onCrash: { _, _ in }
+        )
+
+        #expect(vm.isCreatingFamily == true)
+    }
+
+    @Test("completeOnboarding with invite sets isCreatingFamily")
+    @MainActor func completeOnboardingWithInvite() {
+        let vm = makeVM(inviteToken: "tok", inviteFamilyId: "fam")
+        let state = OnboardingState()
+        state.children = [
+            Child(name: "Aki", birthday: "2024/01/01", gender: .female, avatarStyle: .toddlerGirl, isBorn: true)
+        ]
+
+        vm.completeOnboarding(
+            uid: "test-uid",
+            onboardingState: state,
+            onSuccess: {},
+            onCrash: { _, _ in }
+        )
+
+        #expect(vm.isCreatingFamily == true)
+    }
+}

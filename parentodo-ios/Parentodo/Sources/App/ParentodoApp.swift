@@ -12,6 +12,7 @@ struct ParentodoApp: App {
     private let authRepository: AuthRepository
     private let userRepository: UserRepository
     private let familyRepository: FamilyRepositoryProtocol
+    private let todoRepository: TodoRepository
     private let geoRepository: GeoRepository
 
     init() {
@@ -21,6 +22,7 @@ struct ParentodoApp: App {
             authRepository = AuthRepository()
             userRepository = UserRepository()
             familyRepository = FamilyRepository()
+            todoRepository = TodoRepository()
             geoRepository = GeoRepository()
             return
         }
@@ -53,6 +55,7 @@ struct ParentodoApp: App {
         authRepository = repos.auth
         userRepository = repos.user
         familyRepository = repos.family
+        todoRepository = repos.todo
         geoRepository = repos.geo
     }
 
@@ -60,6 +63,7 @@ struct ParentodoApp: App {
         let auth: AuthRepository
         let user: UserRepository
         let family: FamilyRepository
+        let todo: TodoRepository
         let geo: GeoRepository
     }
 
@@ -70,6 +74,7 @@ struct ParentodoApp: App {
         var auth: AuthRepository?
         var user: UserRepository?
         var family: FamilyRepository?
+        var todo: TodoRepository?
         var geo: GeoRepository?
 
         if let error = ObjCExceptionCatcher.runCatching({
@@ -79,16 +84,17 @@ struct ParentodoApp: App {
             auth = AuthRepository()
             user = UserRepository()
             family = FamilyRepository()
+            todo = TodoRepository()
             geo = GeoRepository()
         }) {
             recordStartupException(error)
         }
 
         guard let authValue = auth, let userValue = user,
-              let familyValue = family, let geoValue = geo else {
+              let familyValue = family, let todoValue = todo, let geoValue = geo else {
             fatalError("Repository initialization failed silently")
         }
-        return Repositories(auth: authValue, user: userValue, family: familyValue, geo: geoValue)
+        return Repositories(auth: authValue, user: userValue, family: familyValue, todo: todoValue, geo: geoValue)
     }
 
     private static func recordStartupException(_ error: Error) -> Never {
@@ -114,6 +120,7 @@ struct ParentodoApp: App {
                     authRepository: authRepository,
                     userRepository: userRepository,
                     familyRepository: familyRepository,
+                    todoRepository: todoRepository,
                     geoRepository: geoRepository
                 )
                 .environment(appState)

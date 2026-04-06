@@ -55,6 +55,25 @@ enum LayerRule {
         message: String,
         fix: String
     )
+
+    /// No expression matching `callPattern` (a suffix/fragment of a call expression) is allowed.
+    /// Used to detect concrete type instantiation: `TodoRepository()`, `FooRepository()`, etc.
+    /// `callPattern` is matched against the full text of function call expressions.
+    case forbidCallExpression(
+        callPattern: String,
+        ruleID: String,
+        message: String,
+        fix: String
+    )
+
+    /// No `as? <pattern>` type-cast expression is allowed where the target type matches `typePattern`.
+    /// Used to detect protocol-to-concrete downcasts: `repo as? TodoRepository`.
+    case forbidTypeDowncast(
+        typePattern: String,
+        ruleID: String,
+        message: String,
+        fix: String
+    )
 }
 
 struct LayerConfig {
@@ -96,6 +115,18 @@ extension LayerConfig {
                 Change 'class FooView: View { }' to 'struct FooView: View { }'. \
                 SwiftUI's diffing algorithm and animations depend on Views being value types (structs). \
                 A class-based View breaks identity tracking and can cause subtle memory and animation bugs.
+                """
+            ),
+            .forbidCallExpression(
+                callPattern: "Repository()",
+                ruleID: "VIEW_NO_REPOSITORY_INSTANTIATION",
+                message: "Views/ must not directly instantiate concrete Repository types. Views receive data through ViewModels only.",
+                fix: """
+                Remove 'XxxRepository()' from this View. \
+                Steps: (1) The ViewModel (in Sources/ViewModels/) should own the Repository. \
+                (2) Inject the ViewModel into this View via @Environment or let property. \
+                (3) The View reads data from the ViewModel's published properties — never from a Repository directly. \
+                Pattern: struct MyView: View { let viewModel: MyViewModel }
                 """
             )
         ]
@@ -179,6 +210,18 @@ extension LayerConfig {
                 If this file is not a ViewModel, move it to the correct layer: \
                 Models/ for domain types, Views/ for UI, Repositories/ for data access.
                 """
+            ),
+            .forbidCallExpression(
+                callPattern: "Repository()",
+                ruleID: "VIEWMODEL_NO_REPOSITORY_INSTANTIATION",
+                message: "ViewModels/ must not directly instantiate concrete Repository types. Inject the repository protocol via init instead.",
+                fix: """
+                Remove 'XxxRepository()' from this ViewModel. \
+                Steps: (1) Define a protocol in Sources/Repositories/ (e.g. TodoRepositoryProtocol). \
+                (2) Accept the protocol in init: init(todoRepo: TodoRepositoryProtocol). \
+                (3) At the DI root (Sources/App/), inject the real implementation: TodoRepository(). \
+                This enables unit testing with MockTodoRepository without hitting Firestore.
+                """
             )
         ]
     )
@@ -218,6 +261,17 @@ extension LayerConfig {
                 Remove the Firebase import. \
                 If you need Firestore-specific types (Timestamp, GeoPoint, DocumentID), \
                 create a DTO in Sources/Repositories/ that maps between Firestore types and your domain Model.
+                """
+            ),
+            .forbidTypeDowncast(
+                typePattern: "Repository",
+                ruleID: "MODEL_NO_REPOSITORY_DOWNCAST",
+                message: "Models/ must not downcast a protocol to a concrete Repository type (e.g. 'repo as? TodoRepository'). If you need a method that only the concrete type has, add it to the protocol instead.",
+                fix: """
+                Remove 'x as? XxxRepository'. \
+                If you need access to a method only on the concrete type, add that method to the Repository protocol. \
+                Downcasting a protocol to its concrete implementation breaks dependency inversion and makes the code untestable. \
+                If the concrete type truly needs special behaviour, inject it directly via a separate protocol.
                 """
             )
         ]

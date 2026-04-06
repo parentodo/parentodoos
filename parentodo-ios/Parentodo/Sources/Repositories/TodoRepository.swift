@@ -15,8 +15,8 @@ struct Todo: Identifiable, Sendable {
     var sortOrder: Int
     var windowStart: String           // "YYYY-MM-DD"
     var windowEnd: String             // "YYYY-MM-DD"
-    let precision: Precision
-    let dueAt: Date?
+    var precision: Precision
+    var dueAt: Date?
     var memo: String?
     var status: TodoStatus
     var completedAt: Date?
@@ -53,6 +53,9 @@ protocol TodoRepositoryProtocol: Sendable {
     func fetchGuides(familyId: String) async throws -> [GuideRecord]
     func toggleTodoStatus(familyId: String, todoId: String, currentStatus: TodoStatus) async throws
     func softDeleteTodo(familyId: String, todoId: String) async throws
+    func batchUpdateTodos(familyId: String, updates: [(todoId: String, fields: [String: Any])]) async throws
+    func listenToTodos(familyId: String, onChange: @MainActor @escaping ([Todo]) -> Void) -> AnyObject?
+    func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo]
 }
 
 // MARK: - Implementation
@@ -126,11 +129,13 @@ final class TodoRepository: TodoRepositoryProtocol {
         let snapshot = try await db.collection("family").document(familyId)
             .collection("todos")
             .order(by: "window_start")
-            .getDocuments()
+            .getDocuments(source: .server)
 
-        return snapshot.documents.compactMap { doc in
+        let result = snapshot.documents.compactMap { doc in
             todoFromDocument(doc)
         }
+        CrashLogger.debugLog("[TodoRepo] fetchTodos: \(result.count)/\(snapshot.documents.count) docs")
+        return result
     }
 
     func fetchGuides(familyId: String) async throws -> [GuideRecord] {
@@ -187,6 +192,48 @@ final class TodoRepository: TodoRepositoryProtocol {
         ])
     }
 
+    /// Batch update multiple todos atomically.
+    func batchUpdateTodos(familyId: String, updates: [(todoId: String, fields: [String: Any])]) async throws {
+        let batch = db.batch()
+        for update in updates {
+            let ref = db.collection("family").document(familyId)
+                .collection("todos").document(update.todoId)
+            var fields = update.fields
+            fields["updated_at"] = FieldValue.serverTimestamp()
+            batch.updateData(fields, forDocument: ref)
+        }
+        try await batch.commit()
+    }
+
+    /// Listen to all todos for a family in real-time via snapshot listener.
+    /// Returns a ListenerRegistration that the caller must retain to keep the listener alive.
+    func listenToTodos(
+        familyId: String,
+        onChange: @MainActor @escaping ([Todo]) -> Void
+    ) -> AnyObject? {
+        return db.collection("family").document(familyId)
+            .collection("todos")
+            .order(by: "window_start")
+            .addSnapshotListener { [weak self] snapshot, error in
+                if let error {
+                    CrashLogger.log("[TodoRepo] listener error: \(error)")
+                    return
+                }
+                guard let self, let snapshot else {
+                    CrashLogger.log("[TodoRepo] listener: self or snapshot nil")
+                    return
+                }
+                let todos = snapshot.documents.compactMap { doc in
+                    self.todoFromDocument(doc)
+                }
+                let src = snapshot.metadata.isFromCache ? "cache" : "server"
+                CrashLogger.log("[TodoRepo] listener: \(todos.count)/\(snapshot.documents.count) [\(src)]")
+                Task { @MainActor in
+                    onChange(todos)
+                }
+            }
+    }
+
     /// Fetch all family members as FamilyMemberInfo (Foundation-only type).
     func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo] {
         let snapshot = try await db.collection("family").document(familyId)
@@ -219,7 +266,14 @@ final class TodoRepository: TodoRepositoryProtocol {
               let precisionRaw = data["precision"] as? String,
               let precision = Precision(rawValue: precisionRaw),
               let statusRaw = data["status"] as? String,
-              let status = TodoStatus(rawValue: statusRaw) else { return nil }
+              let status = TodoStatus(rawValue: statusRaw) else {
+            let ws = data["window_start"]
+            let we = data["window_end"]
+            let pr = data["precision"]
+            let st = data["status"]
+            CrashLogger.log("[TodoRepo] SKIP \(doc.documentID) ws=\(ws != nil) we=\(we != nil) pr=\(pr ?? "nil") st=\(st ?? "nil")")
+            return nil
+        }
 
         return Todo(
             id: doc.documentID,

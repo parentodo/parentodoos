@@ -9,6 +9,7 @@ struct HomeView: View {
     @State private var expandedTodoId: String?
     @State private var showDeleteConfirm = false
     @State private var todoToDelete: String?
+    @State private var scheduleEditTodo: Todo?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -18,20 +19,8 @@ struct HomeView: View {
 
                 Spacer()
 
-                Button { showFilter = true } label: {
-                    Image(systemName: "checkmark.square")
-                        .font(.system(size: 20))
-                        .foregroundColor(.primary.opacity(0.6))
-                }
-                .accessibilityLabel("Complete todos")
-
-                Button { showFilter = true } label: {
-                    Image(systemName: "line.3.horizontal")
-                        .font(.system(size: 20))
-                        .foregroundColor(.primary.opacity(0.6))
-                }
-                .accessibilityLabel("Filter")
-                .padding(.leading, 8)
+                // TODO: Wire FilterView selections to FamilyDataStore
+                // Filter button hidden until FilterView is functional
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -94,6 +83,11 @@ struct HomeView: View {
             } message: {
                 Text("선택한 할일을 삭제한 할일로 옮깁니다.")
             }
+            .sheet(item: $scheduleEditTodo) { todo in
+                ScheduleEditSheet(
+                    viewModel: ScheduleEditViewModel(todo: todo, store: store)
+                )
+            }
         }
         .task {
             if let uid = appState.currentUserUID {
@@ -111,6 +105,7 @@ struct HomeView: View {
             memberName: memberName,
             isExpanded: expandedTodoId == todo.id,
             onExpand: { expandTodo(todo.id, proxy: proxy) },
+            onScheduleEdit: { scheduleEditTodo = todo },
             onDelete: {
                 todoToDelete = todo.id
                 showDeleteConfirm = true
@@ -221,6 +216,7 @@ struct RescheduleHeaderView: View {
             .padding(.vertical, 12)
             .background(Color.white)
         }
+        .accessibilityIdentifier("home-reschedule-header")
 
         Divider().padding(.leading, 16)
     }
@@ -251,6 +247,8 @@ struct TimeSectionHeader: View {
                     .font(.system(size: 22))
                     .foregroundColor(.parentodoPinkDark)
             }
+            .accessibilityLabel("Add todo")
+            .accessibilityIdentifier("home-add-todo-button")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -267,6 +265,7 @@ struct TodoItemRowFigma: View {
     let memberName: String?
     var isExpanded: Bool = false
     var onExpand: (() -> Void)? = nil
+    var onScheduleEdit: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
     var onComplete: (() -> Void)? = nil
 
@@ -274,31 +273,36 @@ struct TodoItemRowFigma: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Row content (plain HStack with gesture modifiers)
+            // Row content: left area (panel toggle) + right area (schedule edit)
             HStack(spacing: 12) {
-                // Status indicator
-                Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 22))
-                    .foregroundColor(isCompleted ? .parentodoPinkDark : .gray.opacity(0.3))
+                // Left area: status + title — taps toggle panel
+                HStack(spacing: 12) {
+                    Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 22))
+                        .foregroundColor(isCompleted ? .parentodoPinkDark : .gray.opacity(0.3))
 
-                // Title + member name
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(todo.title)
-                        .font(.system(size: 16))
-                        .foregroundColor(isCompleted ? .secondary : .primary)
-                        .strikethrough(isCompleted)
-                        .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(todo.title)
+                            .font(.system(size: 16))
+                            .foregroundColor(isCompleted ? .secondary : .primary)
+                            .strikethrough(isCompleted)
+                            .lineLimit(1)
 
-                    if let name = memberName {
-                        Text(name)
-                            .font(.system(size: 12))
-                            .foregroundColor(.parentodoPinkDark)
+                        if let name = memberName {
+                            Text(name)
+                                .font(.system(size: 12))
+                                .foregroundColor(.parentodoPinkDark)
+                        }
                     }
+
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    onExpand?()
                 }
 
-                Spacer()
-
-                // Window date display
+                // Right area: window date — taps open schedule edit
                 Text(WindowDisplayFormatter.format(
                     windowStart: todo.windowStart,
                     windowEnd: todo.windowEnd,
@@ -306,14 +310,15 @@ struct TodoItemRowFigma: View {
                 ))
                 .font(.system(size: 13))
                 .foregroundColor(.secondary)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    onScheduleEdit?()
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .background(Color.white)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                onExpand?()  // Toggle panel open/close
-            }
             .accessibilityLabel(todo.title)
             .accessibilityHint(
                 isExpanded
@@ -334,6 +339,7 @@ struct TodoItemRowFigma: View {
             Divider().padding(.leading, isExpanded ? 16 : 64)
         }
         .id(todo.id)
+        .accessibilityIdentifier("todo-row-\(todo.id)")
     }
 }
 
@@ -377,6 +383,8 @@ struct TodoExpansionPanelView: View {
                         .background(Color.red.opacity(0.08))
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
+                .accessibilityLabel("Delete todo")
+                .accessibilityIdentifier("todo-delete-button")
 
                 Button {
                     withAnimation(.spring()) { showCheckAnimation = true }
@@ -400,6 +408,8 @@ struct TodoExpansionPanelView: View {
                     .background(Color.parentodoPinkDark.opacity(0.08))
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
+                .accessibilityLabel("Complete todo")
+                .accessibilityIdentifier("todo-complete-button")
             }
         }
         .padding(.horizontal, 16)

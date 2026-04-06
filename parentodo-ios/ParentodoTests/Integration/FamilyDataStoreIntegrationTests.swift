@@ -1,0 +1,279 @@
+import Testing
+import Foundation
+import FirebaseFirestore
+@testable import Parentodo
+
+// MARK: - FamilyDataStore Integration Tests (Firebase Emulator)
+
+@Suite("FamilyDataStore Integration", .serialized, .tags(.integration))
+struct FamilyDataStoreIntegrationTests {
+
+    init() async throws {
+        guard await EmulatorSetup.isEmulatorReachable() else {
+            throw EmulatorSkip()
+        }
+        await EmulatorSetup.configure()
+        await MainActor.run { UserRepository.useEmulators = true }
+    }
+
+    // MARK: - Helpers
+
+    /// Seed a user doc, create a family with one child, and return (familyId, childMemberId, uid).
+    @MainActor
+    private func seedFamilyWithChild() async throws -> (familyId: String, memberId: String, uid: String) {
+        let uid = "integ-ds-\(UUID().uuidString.prefix(8))"
+        let db = UserRepository.firestoreDB
+
+        // Create user doc
+        try await db.collection("users").document(uid).setData([
+            "uid": uid,
+            "email": "\(uid)@test.com",
+            "onboarded": true,
+            "family_id": NSNull(),
+            "member_id": NSNull(),
+            "created_at": FieldValue.serverTimestamp(),
+            "updated_at": FieldValue.serverTimestamp()
+        ])
+
+        // Create family via repository
+        let repo = FamilyRepository()
+        let result = try await repo.createFamily(
+            userId: uid,
+            memberName: "Parent",
+            gender: "female",
+            birthDate: nil,
+            children: [
+                ChildInput(
+                    name: "TestChild",
+                    gender: "Boy",
+                    birthDate: Date(timeIntervalSince1970: 1_700_000_000),
+                    isBorn: true
+                )
+            ]
+        )
+
+        let childMemberId = result.childMemberIds.first ?? ""
+        return (result.familyId, childMemberId, uid)
+    }
+
+    /// Create a minimal guide and seed todos into emulator via TodoRepository.
+    @MainActor
+    private func seedTodos(familyId: String, memberId: String, count: Int = 3) async throws {
+        let repo = TodoRepository()
+        let items = (1...count).map { i in
+            GuideItem(
+                id: "ds-item-\(i)",
+                title: "DS Todo \(i)",
+                scheduleRule: ScheduleRule(
+                    distance: DateComponents(month: i),
+                    windowDuration: .components(DateComponents(day: 7))
+                ),
+                sortOrder: i
+            )
+        }
+        let guide = Guide(
+            id: "ds-guide-\(UUID().uuidString.prefix(6))",
+            anchorType: .birthDate,
+            schoolSystem: nil,
+            title: "DS Guide",
+            subtitle: "Test",
+            icon: "star",
+            items: items
+        )
+
+        try await repo.createFromGuide(
+            familyId: familyId,
+            guide: guide,
+            memberId: memberId,
+            anchorDate: Date()
+        )
+    }
+
+    // MARK: - Computed Properties (recompute)
+
+    @Test("recompute populates groupedTodos, completedCount, totalCount")
+    @MainActor func recomputeFromTodos() async throws {
+        let (familyId, memberId, _) = try await seedFamilyWithChild()
+        try await seedTodos(familyId: familyId, memberId: memberId, count: 3)
+
+        let todoRepo = TodoRepository()
+        let todos = try await todoRepo.fetchTodos(familyId: familyId)
+        #expect(todos.count == 3)
+
+        // Create store and manually set todos (simulating what loadIfNeeded does)
+        let store = FamilyDataStore()
+        store.todos = todos
+
+        #expect(store.totalCount == 3)
+        #expect(store.completedCount == 0)
+        #expect(store.deletedCount == 0)
+        #expect(store.completionPercentage == 0)
+
+        // Grouping: all should be categorized
+        let allGrouped = store.groupedTodos.values.flatMap { $0 }
+        #expect(allGrouped.count == 3)
+    }
+
+    @Test("recompute updates when todo status changes")
+    @MainActor func recomputeAfterStatusChange() async throws {
+        let (familyId, memberId, _) = try await seedFamilyWithChild()
+        try await seedTodos(familyId: familyId, memberId: memberId, count: 2)
+
+        let todoRepo = TodoRepository()
+        var todos = try await todoRepo.fetchTodos(familyId: familyId)
+
+        let store = FamilyDataStore()
+        store.todos = todos
+
+        #expect(store.totalCount == 2)
+        #expect(store.completedCount == 0)
+
+        // Mark one as done
+        todos[0].status = .done
+        store.todos = todos
+
+        #expect(store.totalCount == 2)
+        #expect(store.completedCount == 1)
+        #expect(store.completionPercentage == 50)
+
+        // Mark one as deleted
+        todos[1].status = .deleted
+        store.todos = todos
+
+        #expect(store.totalCount == 1) // deleted excluded from total
+        #expect(store.completedCount == 1)
+        #expect(store.deletedCount == 1)
+        #expect(store.completionPercentage == 100)
+    }
+
+    @Test("completionRatio returns correct double value")
+    @MainActor func completionRatio() async throws {
+        let (familyId, memberId, _) = try await seedFamilyWithChild()
+        try await seedTodos(familyId: familyId, memberId: memberId, count: 4)
+
+        let todoRepo = TodoRepository()
+        var todos = try await todoRepo.fetchTodos(familyId: familyId)
+
+        let store = FamilyDataStore()
+
+        // Empty state
+        #expect(store.completionRatio == 0)
+
+        // 1 of 4 done
+        todos[0].status = .done
+        store.todos = todos
+        #expect(store.completionRatio == 0.25)
+    }
+
+    // MARK: - Member Helpers
+
+    @Test("childMembers and parentMembers filter correctly")
+    @MainActor func memberFiltering() async throws {
+        let store = FamilyDataStore()
+        store.members = [
+            FamilyMemberInfo(id: "p1", name: "Mom", role: "parent", gender: "female", isBorn: true, birthDate: nil),
+            FamilyMemberInfo(id: "p2", name: "Dad", role: "parent", gender: "male", isBorn: true, birthDate: nil),
+            FamilyMemberInfo(id: "c1", name: "Yu", role: "child", gender: "Boy", isBorn: true, birthDate: Date())
+        ]
+
+        #expect(store.childMembers.count == 1)
+        #expect(store.childMembers.first?.name == "Yu")
+        #expect(store.parentMembers.count == 2)
+    }
+
+    // MARK: - memberStats
+
+    @Test("memberStats groups by member and counts correctly")
+    @MainActor func memberStatsCalculation() async throws {
+        let store = FamilyDataStore()
+        store.members = [
+            FamilyMemberInfo(id: "m1", name: "Yu", role: "child", gender: "Boy", isBorn: true, birthDate: nil),
+            FamilyMemberInfo(id: "m2", name: "Aki", role: "child", gender: "Girl", isBorn: true, birthDate: nil)
+        ]
+        store.todos = [
+            makeTodo(id: "t1", memberId: "m1", status: .open),
+            makeTodo(id: "t2", memberId: "m1", status: .done),
+            makeTodo(id: "t3", memberId: "m2", status: .open),
+            makeTodo(id: "t4", memberId: "m2", status: .done),
+            makeTodo(id: "t5", memberId: "m2", status: .deleted) // excluded from stats
+        ]
+
+        let stats = store.memberStats()
+        #expect(stats.count == 2)
+
+        let yuStat = stats.first { $0.name == "Yu" }
+        #expect(yuStat?.completed == 1)
+        #expect(yuStat?.total == 2)
+
+        let akiStat = stats.first { $0.name == "Aki" }
+        #expect(akiStat?.completed == 1)
+        #expect(akiStat?.total == 2) // deleted excluded
+    }
+
+    // MARK: - todosFor / rescheduleItems
+
+    @Test("todosFor returns todos for specific category")
+    @MainActor func todosForCategory() async throws {
+        let store = FamilyDataStore()
+        let today = Date().isoDateString
+        store.todos = [
+            makeTodo(id: "t1", windowStart: today, windowEnd: today),
+            makeTodo(id: "t2", windowStart: "2099-01-01", windowEnd: "2099-01-07")
+        ]
+
+        let todayTodos = store.todosFor(.today)
+        #expect(todayTodos.count == 1)
+        #expect(todayTodos.first?.id == "t1")
+
+        let futureTodos = store.todosFor(.future)
+        #expect(futureTodos.count == 1)
+    }
+
+    @Test("rescheduleItems returns only open reschedule todos")
+    @MainActor func rescheduleItemsFiltering() async throws {
+        let store = FamilyDataStore()
+        let yesterday = Calendar.current.date(byAdding: .day, value: -10, to: Date())!.isoDateString
+        let pastEnd = Calendar.current.date(byAdding: .day, value: -5, to: Date())!.isoDateString
+        store.todos = [
+            makeTodo(id: "t1", windowStart: yesterday, windowEnd: pastEnd, status: .open),
+            makeTodo(id: "t2", windowStart: yesterday, windowEnd: pastEnd, status: .done)
+        ]
+
+        let items = store.rescheduleItems
+        #expect(items.allSatisfy { $0.status == .open })
+    }
+
+    // MARK: - Test Helpers
+
+    private func makeTodo(
+        id: String,
+        memberId: String = "m1",
+        windowStart: String = "2026-06-01",
+        windowEnd: String = "2026-06-07",
+        status: TodoStatus = .open
+    ) -> Todo {
+        Todo(
+            id: id,
+            guideId: "g1",
+            guideItemId: "gi1",
+            title: "Todo \(id)",
+            assignedMemberId: memberId,
+            scheduleRule: nil,
+            userDeltaDays: 0,
+            sortOrder: 1,
+            windowStart: windowStart,
+            windowEnd: windowEnd,
+            precision: .week,
+            dueAt: nil,
+            memo: nil,
+            status: status,
+            completedAt: status == .done ? Date() : nil
+        )
+    }
+}
+
+// MARK: - Skip helper
+
+private struct EmulatorSkip: Error, CustomStringConvertible {
+    let description = "Firebase emulator not reachable — skipping integration tests"
+}

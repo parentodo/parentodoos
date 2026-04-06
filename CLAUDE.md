@@ -28,6 +28,31 @@
 - **Rules 배포**: `firebase deploy --only firestore:parentodo-dev` (❌ `firestore:rules`는 default DB만 배포)
 - **배포 전 확인**: `firebase use` 또는 `--project parentodo-4e4c6` 명시 (CLI 캐시 함정 주의 → [`docs/known-traps.md`](docs/known-traps.md))
 
+### Firestore 데이터 직접 조회 (디버깅용)
+
+시뮬레이터 로그 캡처(`Logger.debug` → 저장 안 됨, `print` → xclog stderr 미포함)보다 **REST API 직접 조회가 가장 빠르다.**
+
+```bash
+# 1. gcloud 인증 토큰 발급
+TOKEN=$(gcloud auth print-access-token)
+
+# 2. 컬렉션 전체 조회 (필드 타입까지 확인 가능)
+curl -s "https://firestore.googleapis.com/v1/projects/parentodo-4e4c6/databases/parentodo-dev/documents/family/{familyId}/todos?pageSize=100" \
+  -H "Authorization: Bearer $TOKEN" | python3 -c "
+import json, sys
+data = json.load(sys.stdin)
+for doc in data.get('documents', []):
+    fields = doc.get('fields', {})
+    print(doc['name'].split('/')[-1], {k: list(v.keys())[0] for k, v in fields.items()})
+"
+
+# 3. 특정 문서 조회
+curl -s "https://firestore.googleapis.com/v1/projects/parentodo-4e4c6/databases/parentodo-dev/documents/family/{familyId}/todos/{docId}" \
+  -H "Authorization: Bearer $TOKEN" | python3 -m json.tool
+```
+
+**주의**: `firebase-admin` npm은 설치 안 되어 있음. `gcloud auth` + REST API 사용할 것.
+
 ## CI/CD (로컬 빌드 머신)
 
 | 브랜치 | 트리거 | 배포 대상 |
@@ -85,6 +110,13 @@
 - 기존 데이터 구조를 파악하지 않고 `setData(merge:true)` 사용 금지
 - 통합 테스트는 `clearFirestore` 대신 테스트별 고유 데이터를 사용할 것
 - 통합 테스트 + 유닛 테스트 동시 실행 시 MainActor/Firebase 데드락 주의
+
+### 테스트 실행 규칙
+
+- **에뮬레이터 없이 테스트를 돌리지 않는다.** Integration 테스트가 에뮬레이터에 의존하며, 에뮬레이터 없이 실행하면 연결 실패로 오류가 발생한다.
+- `./scripts/local-build.sh`는 에뮬레이터를 자동으로 시작/종료하므로, **테스트는 반드시 `local-build.sh`를 통해 실행한다.**
+- `xcodebuild test`를 직접 실행해야 할 경우, 먼저 `firebase emulators:start --only auth,firestore --project parentodo-4e4c6`로 에뮬레이터를 시작할 것.
+- 에뮬레이터 연결 실패 (`error code: -1004`, `127.0.0.1:8080`) → "에뮬레이터가 안 돌아가는 것"이지 코드 문제가 아님. **이 오류를 무시하고 넘어가지 않는다.**
 
 ## 보안 경계
 

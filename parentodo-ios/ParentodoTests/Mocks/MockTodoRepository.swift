@@ -48,4 +48,23 @@ final class MockTodoRepository: TodoRepositoryProtocol {
     func softDeleteTodo(familyId: String, todoId: String) async throws {
         // stub
     }
+
+    var batchUpdateCalled = false
+    var capturedBatchUpdates: [(todoId: String, fields: [String: Any])] = []
+
+    func batchUpdateTodos(familyId: String, updates: [(todoId: String, fields: [String: Any])]) async throws {
+        batchUpdateCalled = true
+        capturedBatchUpdates = updates
+    }
+
+    func listenToTodos(familyId: String, onChange: @MainActor @escaping ([Todo]) -> Void) -> AnyObject? {
+        // Return nil — mock does not provide real-time listening
+        return nil
+    }
+
+    var stubbedMembers: [FamilyMemberInfo] = []
+
+    func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo] {
+        stubbedMembers
+    }
 }

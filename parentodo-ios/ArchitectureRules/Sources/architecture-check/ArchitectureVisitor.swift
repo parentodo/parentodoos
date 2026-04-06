@@ -10,9 +10,11 @@ import SwiftSyntax
 // This is the core of the SwiftSyntax-based approach: instead of matching
 // text patterns with grep, we inspect actual AST nodes:
 //
-//   ImportDeclSyntax       → for import checks
-//   ClassDeclSyntax        → for @Observable requirement + class-based View check
-//   VariableDeclSyntax     → for 'var body: some View' detection in ViewModel files
+//   ImportDeclSyntax          → for import checks
+//   ClassDeclSyntax           → for @Observable requirement + class-based View check
+//   VariableDeclSyntax        → for 'var body: some View' detection in ViewModel files
+//   FunctionCallExprSyntax    → for concrete Repository instantiation detection
+//   AsExprSyntax              → for protocol-to-concrete downcast detection
 // =============================================================================
 
 final class ArchitectureVisitor: SyntaxVisitor {
@@ -185,6 +187,96 @@ final class ArchitectureVisitor: SyntaxVisitor {
                     fix: fix
                 ))
             }
+        }
+
+        return .visitChildren
+    }
+
+    // =========================================================================
+    // MARK: - Function call expressions
+    //
+    // Handles rules: forbidCallExpression
+    //
+    // Detects concrete Repository instantiation in Views/ViewModels:
+    //   TodoRepository()        ← calledExpression = "TodoRepository", arguments empty
+    //   FamilyRepository()      ← same pattern
+    //
+    // AST for `TodoRepository()`:
+    //   FunctionCallExprSyntax
+    //     calledExpression: DeclReferenceExprSyntax(baseName: "TodoRepository")
+    //     arguments: []   (empty — no-arg init)
+    // =========================================================================
+
+    override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
+        // Extract the base name of the called expression (e.g. "TodoRepository")
+        let calleeName: String
+        if let declRef = node.calledExpression.as(DeclReferenceExprSyntax.self) {
+            calleeName = declRef.baseName.text
+        } else if let memberAccess = node.calledExpression.as(MemberAccessExprSyntax.self) {
+            calleeName = memberAccess.declName.baseName.text
+        } else {
+            return .visitChildren
+        }
+
+        let location = node.startLocation(converter: converter)
+
+        for rule in rules {
+            guard case let .forbidCallExpression(callPattern, ruleID, message, fix) = rule else { continue }
+
+            // callPattern is e.g. "Repository()" — check if calleeName ends with "Repository"
+            // and the call has no arguments (i.e. it's a zero-arg init `XxxRepository()`).
+            // Strip the trailing "()" from the pattern to get the type-name suffix.
+            let typeSuffix = callPattern.hasSuffix("()") ? String(callPattern.dropLast(2)) : callPattern
+            guard calleeName.hasSuffix(typeSuffix) else { continue }
+            // Only flag zero-argument calls (direct `Type()` instantiation).
+            guard node.arguments.isEmpty else { continue }
+
+            violations.append(Violation(
+                file: filePath,
+                line: location.line,
+                column: location.column,
+                ruleID: ruleID,
+                message: "'\(calleeName)()' is a direct Repository instantiation. \(message)",
+                fix: fix
+            ))
+        }
+
+        return .visitChildren
+    }
+
+    // =========================================================================
+    // MARK: - Type-cast expressions
+    //
+    // Handles rules: forbidTypeDowncast
+    //
+    // Detects protocol-to-concrete downcast patterns in Models:
+    //   todoRepo as? TodoRepository    ← AsExprSyntax with questionOrExclamationMark = "?"
+    //
+    // AST for `x as? TodoRepository`:
+    //   AsExprSyntax
+    //     questionOrExclamationMark: "?"
+    //     type: IdentifierTypeSyntax(name: "TodoRepository")
+    // =========================================================================
+
+    override func visit(_ node: AsExprSyntax) -> SyntaxVisitorContinueKind {
+        // Only flag conditional casts (`as?`), not forced (`as!`) or type conversions (`as`).
+        guard node.questionOrExclamationMark?.text == "?" else { return .visitChildren }
+
+        let castTargetName = node.type.trimmedDescription
+        let location = node.startLocation(converter: converter)
+
+        for rule in rules {
+            guard case let .forbidTypeDowncast(typePattern, ruleID, message, fix) = rule else { continue }
+            guard castTargetName.hasSuffix(typePattern) else { continue }
+
+            violations.append(Violation(
+                file: filePath,
+                line: location.line,
+                column: location.column,
+                ruleID: ruleID,
+                message: "'as? \(castTargetName)' is a forbidden downcast. \(message)",
+                fix: fix
+            ))
         }
 
         return .visitChildren

@@ -100,7 +100,7 @@ struct OnboardingFlowViewRenderTests {
     @MainActor func childCountRender() {
         let user = MockUserRepository()
         let family = MockFamilyRepository()
-        let view = OnboardingFlowView(userRepository: user, familyRepository: family)
+        let view = OnboardingFlowView(userRepository: user, familyRepository: family, todoRepository: MockTodoRepository())
         let image = RenderTestHelpers.renderWithAppState(view, flow: .onboarding)
         #expect(image != nil)
     }
@@ -443,7 +443,7 @@ struct HomeSubComponentsRenderTests {
             precision: .day, dueAt: nil, memo: nil,
             status: .open, completedAt: nil
         )
-        let view = TodoItemRowFigma(todo: todo, memberName: nil, onToggle: {})
+        let view = TodoItemRowFigma(todo: todo, memberName: nil)
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }
@@ -458,7 +458,7 @@ struct HomeSubComponentsRenderTests {
             precision: .day, dueAt: nil, memo: nil,
             status: .done, completedAt: Date()
         )
-        let view = TodoItemRowFigma(todo: todo, memberName: nil, onToggle: {})
+        let view = TodoItemRowFigma(todo: todo, memberName: nil)
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }
@@ -535,7 +535,7 @@ struct OnboardingFlowViewStepsRenderTests {
     @MainActor func childProfileRender() {
         let user = MockUserRepository()
         let family = MockFamilyRepository()
-        let view = OnboardingFlowView(userRepository: user, familyRepository: family)
+        let view = OnboardingFlowView(userRepository: user, familyRepository: family, todoRepository: MockTodoRepository())
         let image = RenderTestHelpers.renderWithAppState(view, flow: .onboarding)
         #expect(image != nil)
     }
@@ -547,6 +547,7 @@ struct OnboardingFlowViewStepsRenderTests {
         let view = OnboardingFlowView(
             userRepository: user,
             familyRepository: family,
+            todoRepository: MockTodoRepository(),
             inviteToken: "test-token",
             inviteFamilyId: "test-family"
         )

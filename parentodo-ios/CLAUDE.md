@@ -120,6 +120,55 @@ Views → ViewModels → Repositories → Firebase
 
 ---
 
+#### ❌ FORBIDDEN: View/ViewModel에서 Repository 직접 인스턴스화
+
+View나 ViewModel에서 `XxxRepository()`를 직접 생성하지 않는다.
+이 패턴은 **빌드 단계에서 자동으로 잡힌다** (`VIEW_NO_REPOSITORY_INSTANTIATION`, `VIEWMODEL_NO_REPOSITORY_INSTANTIATION`).
+
+```swift
+// ❌ 절대 금지 — View 또는 ViewModel에서 Repository 직접 생성
+struct ContentsView: View {
+    let repo = TodoRepository()    // ← 금지
+}
+
+@Observable final class HomeViewModel {
+    let repo = TodoRepository()    // ← 금지 (init 내부도 포함)
+}
+
+// ✅ 올바른 방법 — 프로토콜로 주입
+@Observable final class HomeViewModel {
+    init(todoRepo: TodoRepositoryProtocol) { ... }  // 프로토콜 주입
+}
+
+// DI 루트 (Sources/App/)에서만 구체 타입 생성
+HomeViewModel(todoRepo: TodoRepository())
+```
+
+**원칙**: `XxxRepository()`는 오직 `Sources/App/` (DI 루트)에서만 사용한다.
+
+---
+
+#### ❌ FORBIDDEN: 프로토콜 → 구체 Repository 다운캐스트
+
+`repo as? TodoRepository` 패턴은 프로토콜이 필요한 메서드를 누락했다는 신호다.
+이 패턴은 **빌드 단계에서 자동으로 잡힌다** (`MODEL_NO_REPOSITORY_DOWNCAST`).
+
+```swift
+// ❌ 절대 금지 — 프로토콜을 구체 타입으로 다운캐스트
+if let concrete = todoRepo as? TodoRepository {  // ← 금지
+    concrete.specialMethod()
+}
+
+// ✅ 올바른 방법 — 필요한 메서드를 프로토콜에 추가
+protocol TodoRepositoryProtocol {
+    func specialMethod() async throws  // 프로토콜에 추가
+}
+```
+
+**원칙**: 구체 타입에만 있는 메서드가 필요하다면 프로토콜이 불완전한 것이다. 프로토콜에 추가하라.
+
+---
+
 #### ❌ FORBIDDEN: View body 안에 비즈니스 로직
 
 View의 `body` 프로퍼티는 **오직 UI 선언만** 포함해야 한다.
@@ -196,6 +245,27 @@ struct HomeView: View {
    - 레이어 경계 위반 시 `[ARCH:RULE_ID]` 에러 + 구체적 수정 방법 출력
    - 최초 실행 시 binary 빌드 (~2분), 이후 캐시된 binary 사용 (즉각)
    - 규칙 수정: `ArchitectureRules/Sources/architecture-check/LayerConfig.swift`
+   - **자동 검사 규칙 목록**:
+     | Rule ID | 대상 레이어 | 설명 |
+     |---------|------------|------|
+     | `VIEW_NO_FIREBASE` | Views | Firebase 직접 import 금지 |
+     | `VIEW_MUST_BE_STRUCT` | Views | View는 반드시 struct |
+     | `VIEW_NO_REPOSITORY_INSTANTIATION` | Views | `XxxRepository()` 직접 생성 금지 |
+     | `VIEWMODEL_NO_SWIFTUI` | ViewModels | SwiftUI import 금지 |
+     | `VIEWMODEL_NO_UIKIT` | ViewModels | UIKit import 금지 |
+     | `VIEWMODEL_NO_FIREBASE` | ViewModels | Firebase import 금지 |
+     | `VIEWMODEL_MUST_USE_OBSERVABLE` | ViewModels | `@Observable` 필수 |
+     | `VIEWMODEL_NO_VIEW_BODY` | ViewModels | `var body: some View` 금지 |
+     | `VIEWMODEL_NAMING` | ViewModels | 파일명 `*ViewModel.swift` 필수 |
+     | `VIEWMODEL_NO_REPOSITORY_INSTANTIATION` | ViewModels | `XxxRepository()` 직접 생성 금지 |
+     | `MODEL_NO_SWIFTUI` | Models | SwiftUI import 금지 |
+     | `MODEL_NO_UIKIT` | Models | UIKit import 금지 |
+     | `MODEL_NO_FIREBASE` | Models | Firebase import 금지 |
+     | `MODEL_NO_REPOSITORY_DOWNCAST` | Models | `as? XxxRepository` 다운캐스트 금지 |
+     | `REPOSITORY_NO_SWIFTUI` | Repositories | SwiftUI import 금지 |
+     | `REPOSITORY_NO_UIKIT` | Repositories | UIKit import 금지 |
+     | `REPOSITORY_NAMING` | Repositories | 파일명 `*Repository.swift` 필수 |
+     | `NAVIGATION_NO_FIREBASE` | Navigation | Firebase import 금지 |
 2. **`[Lint] SwiftLint`** — `.swiftlint.yml` (strict 모드)
    - 스타일/안전성 위반 시 `[LINT:RULE_NAME]` 에러 + 수정 방법 출력
 

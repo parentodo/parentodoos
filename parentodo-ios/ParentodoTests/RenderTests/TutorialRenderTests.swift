@@ -37,7 +37,8 @@ struct OnboardingFlowStepsRenderExtraTests {
         appState.pendingInviteToken = "test-token"
         let view = OnboardingFlowView(
             userRepository: MockUserRepository(),
-            familyRepository: MockFamilyRepository()
+            familyRepository: MockFamilyRepository(),
+            todoRepository: MockTodoRepository()
         ).environment(appState)
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)

@@ -19,13 +19,13 @@ final class OnboardingFlowViewModel {
     init(
         userRepository: UserRepositoryProtocol,
         familyRepository: FamilyRepositoryProtocol,
-        todoRepository: TodoRepositoryProtocol? = nil,
+        todoRepository: TodoRepositoryProtocol,
         inviteToken: String? = nil,
         inviteFamilyId: String? = nil
     ) {
         self.userRepository = userRepository
         self.familyRepo = familyRepository
-        self.todoRepo = todoRepository ?? TodoRepository()
+        self.todoRepo = todoRepository
         self.inviteToken = inviteToken
         self.inviteFamilyId = inviteFamilyId
     }

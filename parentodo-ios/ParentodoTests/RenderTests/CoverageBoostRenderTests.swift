@@ -13,6 +13,7 @@ struct RootViewRenderTests {
             authRepository: MockAuthRepository(),
             userRepository: MockUserRepository(),
             familyRepository: MockFamilyRepository(),
+            todoRepository: MockTodoRepository(),
             geoRepository: MockGeoRepository()
         ).environment(appState)
     }

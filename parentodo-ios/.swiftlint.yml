@@ -276,3 +276,51 @@ custom_rules:
            If the parent owns the model, use 'let vm: MyViewModel' (no wrapper needed).
            If you need $bindings, use '@Bindable var vm: MyViewModel'.
     severity: error
+
+  # ---------------------------------------------------------------------------
+  # Architecture: No direct Repository instantiation in Views or ViewModels
+  # Complements the AST-based VIEW_NO_REPOSITORY_INSTANTIATION arch rule.
+  # ---------------------------------------------------------------------------
+  no_repository_instantiation_in_view:
+    name: "No Repository instantiation in Views/ViewModels — inject via protocol"
+    regex: '\b\w+Repository\s*\(\s*\)'
+    message: |
+      [LINT:NO_REPO_INSTANTIATION] Direct Repository instantiation bypasses dependency injection.
+      Fix: Remove 'XxxRepository()' from this file.
+      Views: receive a ViewModel via @Environment or initializer — the ViewModel owns the Repository.
+      ViewModels: accept a repository protocol in init: init(todoRepo: TodoRepositoryProtocol).
+      This enables unit testing with MockXxxRepository and decouples layers.
+    severity: error
+    included: ".*(Views|ViewModels)/.*\\.swift$"
+
+  # ---------------------------------------------------------------------------
+  # Architecture: No protocol-to-concrete Repository downcast
+  # Complements the AST-based MODEL_NO_REPOSITORY_DOWNCAST arch rule.
+  # ---------------------------------------------------------------------------
+  no_repository_downcast:
+    name: "No downcast to concrete Repository type — add method to protocol instead"
+    regex: 'as[?!]\s+\w+Repository\b'
+    message: |
+      [LINT:NO_REPO_DOWNCAST] Downcasting a Repository protocol to its concrete type breaks dependency inversion.
+      Fix: If you need a method only available on the concrete type, add it to the Repository protocol.
+      Example: instead of '(repo as? TodoRepository)?.specialMethod()', add 'specialMethod()' to TodoRepositoryProtocol.
+      This keeps the code testable and prevents concrete type leaking across layer boundaries.
+    severity: error
+
+  # ---------------------------------------------------------------------------
+  # Accessibility: Icon-only Button must have .accessibilityLabel
+  # Detects Button { Image(...) } patterns without an accessibilityLabel modifier.
+  # Static analysis cannot enforce the pairing perfectly, so this flags Image
+  # inside Button closures as a reminder to add accessibilityLabel.
+  # ---------------------------------------------------------------------------
+  icon_button_needs_accessibility_label:
+    name: "Icon-only Button should have .accessibilityLabel"
+    regex: 'Button\s*\{[^}]*Image\s*\('
+    message: |
+      [LINT:ICON_BUTTON_A11Y] A Button containing only an Image/SF Symbol needs an accessibilityLabel.
+      Fix: Add .accessibilityLabel("Description") after the closing brace of the Button:
+        Button { Image(systemName: "trash") }
+          .accessibilityLabel("Delete todo")
+      Without this, VoiceOver reads the button as "button" with no context.
+    severity: warning
+    included: ".*Views/.*\\.swift$"
