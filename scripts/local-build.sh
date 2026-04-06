@@ -87,57 +87,13 @@ done
 
 log() { echo "$LOG_PREFIX $(date '+%H:%M:%S') $1"; }
 
+# shellcheck source=scripts/emulator-lib.sh
+source "$SCRIPT_DIR/emulator-lib.sh"
+
 BUILD_LOG="/tmp/parentodo-build.log"
 FAIL_TAIL=30  # lines to show on failure
-STARTED_EMULATORS=false
-EMU_PID_FILE="/tmp/parentodo-emulators.pid"
 
 cd "$IOS_DIR" || { echo "$LOG_PREFIX ERROR: parentodo-ios/ not found" >&2; exit 1; }
-
-# ── Emulator helpers ───────────────────────────────────────────────────────
-emulators_running() {
-  HUB=$(curl -s http://127.0.0.1:4400/emulators 2>/dev/null || true)
-  echo "$HUB" | grep -q '"auth"' 2>/dev/null && echo "$HUB" | grep -q '"firestore"' 2>/dev/null
-}
-
-start_emulators() {
-  if emulators_running; then
-    log "Firebase emulators already running"
-    return 0
-  fi
-  log "Starting Firebase emulators..."
-  cd "$REPO_DIR"
-  firebase emulators:start --only auth,firestore --project parentodo-4e4c6 > /tmp/parentodo-emulators.log 2>&1 &
-  local emu_pid=$!
-  echo "$emu_pid" > "$EMU_PID_FILE"
-  STARTED_EMULATORS=true
-
-  log "Waiting for emulators to be ready..."
-  for i in $(seq 1 60); do
-    if emulators_running; then
-      log "Emulators ready (auth + firestore)"
-      cd "$IOS_DIR"
-      return 0
-    fi
-    if ! kill -0 "$emu_pid" 2>/dev/null; then
-      log "ERROR: Emulator process died. Check /tmp/parentodo-emulators.log"
-      cd "$IOS_DIR"
-      return 1
-    fi
-    sleep 1
-  done
-  log "ERROR: Emulators did not start within 60s"
-  cd "$IOS_DIR"
-  return 1
-}
-
-stop_emulators() {
-  if [ "$STARTED_EMULATORS" = true ] && [ -f "$EMU_PID_FILE" ]; then
-    log "Stopping Firebase emulators..."
-    kill "$(cat "$EMU_PID_FILE")" 2>/dev/null || true
-    rm -f "$EMU_PID_FILE"
-  fi
-}
 
 # ── Step 0: Clean stale DerivedData ─────────────────────────────────────────
 if [ "$CLEAN_ONLY" = true ]; then
@@ -158,10 +114,12 @@ if [ "$SKIP_TESTS" = false ]; then
   (cd "$IOS_DIR" && xcodegen generate > /dev/null 2>&1)
 
   # Start emulators for integration tests
-  if ! start_emulators; then
-    log "WARNING: Running tests without emulators — integration tests will fail"
+  if ! start_or_reuse_emulators "$REPO_DIR"; then
+    log "ERROR: Failed to start Firebase emulators — aborting"
+    exit 1
   fi
-  trap stop_emulators EXIT
+  cd "$IOS_DIR"
+  trap cleanup_emulators EXIT
 
   TEST_TIMEOUT=${TEST_TIMEOUT:-300}  # 5 minutes default, override with env var
   log "Running tests (timeout: ${TEST_TIMEOUT}s)..."

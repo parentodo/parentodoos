@@ -17,3 +17,15 @@
 **Added by:** /plan-eng-review on 2026-04-04
 
 **Added on:** 2026-04-04
+
+## 다국어 지원 (i18n)
+
+- [ ] 앱 전체 텍스트 다국어 지원 (한국어 → 영어, 일본어 등)
+  - QuickDateOption.displayText: "오늘", "내일", "이번 주" 등 → LocalizedStringKey
+  - ScheduleEditSheet: "일시", "상세 지정", "달력 & 시간", "취소", "확인" 등
+  - ShiftModeSelectionView: "이 일정만", "이후 일정도 같이" 등
+  - shiftConfirmText 패턴: "[todo이름]을 [기간] 미룹니다/앞당깁니다..." → 조사 처리 포함
+  - HomeView: "All Todos", 시간 카테고리 헤더 등
+  - 기타 모든 사용자 노출 텍스트
+
+**Added on:** 2026-04-05

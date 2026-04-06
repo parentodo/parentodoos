@@ -13,23 +13,21 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
 IOS_DIR="$REPO_DIR/parentodo-ios"
-PID_FILE="/tmp/parentodo-emulators.pid"
 LOG_PREFIX="[local-dev]"
 SEED=false
 SKIP_BUILD=false
 EMULATORS_ONLY=false
 
+log() { echo "$LOG_PREFIX $(date '+%H:%M:%S') $1"; }
+
+# shellcheck source=scripts/emulator-lib.sh
+source "$SCRIPT_DIR/emulator-lib.sh"
+
 # ── Parse arguments ──────────────────────────────────────────────────────────
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --stop)
-      if [ -f "$PID_FILE" ]; then
-        kill "$(cat "$PID_FILE")" 2>/dev/null || true
-        rm -f "$PID_FILE"
-        echo "$LOG_PREFIX Emulators stopped."
-      else
-        echo "$LOG_PREFIX No running emulators found."
-      fi
+      force_stop_emulators
       exit 0
       ;;
     --seed) SEED=true; shift ;;
@@ -39,47 +37,17 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-log() { echo "$LOG_PREFIX $(date '+%H:%M:%S') $1"; }
+trap cleanup_emulators EXIT SIGINT SIGTERM
 
-# ── Cleanup function ─────────────────────────────────────────────────────────
-cleanup() {
-  log "Shutting down emulators..."
-  if [ -f "$PID_FILE" ]; then
-    kill "$(cat "$PID_FILE")" 2>/dev/null || true
-    rm -f "$PID_FILE"
-  fi
-}
-trap cleanup EXIT SIGINT SIGTERM
-
-# ── Step 1: Kill any existing emulators ──────────────────────────────────────
-if [ -f "$PID_FILE" ]; then
-  log "Stopping previous emulators..."
-  kill "$(cat "$PID_FILE")" 2>/dev/null || true
-  rm -f "$PID_FILE"
-  sleep 1
+# ── Step 1: Start or reuse Firebase emulators ────────────────────────────────
+if ! start_or_reuse_emulators "$REPO_DIR"; then
+  log "ERROR: Failed to start Firebase emulators — aborting"
+  exit 1
 fi
 
-# ── Step 2: Start Firebase emulators in background ───────────────────────────
-log "Starting Firebase emulators..."
-cd "$REPO_DIR"
-firebase emulators:start --only auth,firestore --project parentodo-4e4c6 &
-EMU_PID=$!
-echo "$EMU_PID" > "$PID_FILE"
-
-# Wait for BOTH emulators to be ready (hub comes up before auth is registered)
-log "Waiting for emulators to be ready..."
-for i in $(seq 1 60); do
-  HUB=$(curl -s http://127.0.0.1:4400/emulators 2>/dev/null || true)
-  if echo "$HUB" | grep -q '"auth"' 2>/dev/null && echo "$HUB" | grep -q '"firestore"' 2>/dev/null; then
-    log "Emulators ready (auth + firestore)."
-    break
-  fi
-  if [ "$i" -eq 60 ]; then
-    log "ERROR: Emulators did not start within 60 seconds."
-    exit 1
-  fi
-  sleep 1
-done
+if [ "$_EMU_I_STARTED" = "false" ]; then
+  log "Reusing existing Firebase emulators"
+fi
 
 # ── Step 3: Seed test data (optional) ────────────────────────────────────────
 if [ "$SEED" = true ]; then
@@ -93,7 +61,11 @@ if [ "$EMULATORS_ONLY" = true ]; then
   log "  Auth emulator:      http://127.0.0.1:9099"
   log "  Firestore emulator: http://127.0.0.1:8080"
   log "  Emulator UI:        http://127.0.0.1:4000"
-  wait "$EMU_PID"
+  if [ "$_EMU_I_STARTED" = "true" ] && [ -f "$EMU_PID_FILE" ]; then
+    wait "$(cat "$EMU_PID_FILE")"
+  else
+    while emulators_running; do sleep 5; done
+  fi
   exit 0
 fi
 
@@ -145,4 +117,8 @@ log "  Emulator UI:        http://127.0.0.1:4000"
 log "Press Ctrl-C to stop emulators."
 
 # Keep script alive so trap cleanup runs on Ctrl-C
-wait "$EMU_PID"
+if [ "$_EMU_I_STARTED" = "true" ] && [ -f "$EMU_PID_FILE" ]; then
+  wait "$(cat "$EMU_PID_FILE")"
+else
+  while emulators_running; do sleep 5; done
+fi
