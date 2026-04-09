@@ -1,0 +1,59 @@
+classDiagram
+    class Session {
+        +String sessionId
+        +Event[] eventLog
+        +getEvents() Event[]
+        +getSession(id) Session
+        +emitEvent(id, event) void
+        ≪append-only log≫
+    }
+
+    class Harness {
+        +String harnessId
+        +wake(sessionId) void
+        +callClaude(context) Response
+        +routeToolCall(name, input) string
+        +transformContext(events) Context
+        ≪Brain - stateless≫
+    }
+
+    class Claude {
+        +reason(context) Decision
+        +generateToolCall() ToolCall
+        ≪LLM inference≫
+    }
+
+    class Sandbox {
+        +String sandboxId
+        +provision(resources) void
+        +execute(name, input) string
+        +destroy() void
+        ≪Hands - replaceable≫
+    }
+
+    class SecureVault {
+        +storeToken(sessionId, token) void
+        +fetchCredential(sessionId) Credential
+        ≪credentials isolated≫
+    }
+
+    class MCPProxy {
+        +callTool(sessionToken, toolName, input) string
+        ≪auth boundary≫
+    }
+
+    class CustomTool {
+        +execute(name, input) string
+        ≪MCP server, phone, etc≫
+    }
+
+    Harness --> Session : wake / getEvents / emitEvent
+    Harness --> Claude : callClaude
+    Claude --> Harness : tool calls
+    Harness --> Sandbox : execute(name, input)
+    Harness --> CustomTool : execute(name, input)
+    Harness --> MCPProxy : callTool
+    MCPProxy --> SecureVault : fetchCredential
+    Harness "many" --> "many" Sandbox : brain-hands
+    CustomTool <|-- Sandbox : execute interface
+    CustomTool <|-- MCPProxy : execute interface

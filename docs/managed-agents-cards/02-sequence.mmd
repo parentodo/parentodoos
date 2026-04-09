@@ -1,0 +1,51 @@
+sequenceDiagram
+    actor User
+    participant Session
+    participant Harness as Harness (Brain)
+    participant Claude
+    participant Sandbox as Sandbox (Hands)
+    participant Git as GitIntegration
+
+    Note over User,Git: Phase 1: Instant start - no container provisioning
+
+    User->>Session: Fix typo in README.md
+    Session->>Session: emitEvent(user_message)
+    Harness->>Session: getEvents()
+    Session-->>Harness: [user_message]
+    Harness->>Claude: callClaude(context)
+
+    Note over Claude: Reasoning: need to read file
+
+    Claude-->>Harness: tool_call: execute(read_file)
+
+    Note over Harness,Sandbox: Phase 2: Lazy provisioning on first tool call
+
+    Harness->>Sandbox: provision({repo})
+    activate Sandbox
+    Sandbox->>Git: cloneWithToken(repoToken)
+    Git-->>Sandbox: repo cloned
+    Harness->>Sandbox: execute(read_file, README.md)
+    Sandbox-->>Harness: contents with typo
+    Harness->>Session: emitEvent(tool_result)
+    Harness->>Claude: callClaude(context + result)
+
+    Note over Claude: Found typo: Helo -> Hello
+
+    Claude-->>Harness: tool_call: execute(edit_file)
+    Harness->>Sandbox: execute(edit_file, ...)
+    Sandbox-->>Harness: OK: 1 replacement
+    Harness->>Session: emitEvent(tool_result)
+    Harness->>Claude: callClaude(context + result)
+    Claude-->>Harness: tool_call: execute(git_commit)
+    Harness->>Sandbox: execute(git_commit, ...)
+    Sandbox->>Git: git commit + push
+    Note over Git: Token embedded at init - invisible to agent
+    Git-->>Sandbox: pushed to main
+    Sandbox-->>Harness: committed and pushed
+    Harness->>Session: emitEvent(tool_result)
+
+    Note over Harness,Sandbox: Phase 3: Done - destroy sandbox (cattle)
+
+    Harness->>Sandbox: destroy()
+    deactivate Sandbox
+    Harness-->>User: Fixed and pushed!

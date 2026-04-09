@@ -1,0 +1,42 @@
+graph TB
+    subgraph Platform ["Anthropic Platform (Kernel)"]
+        MA[Managed Agents<br/>Meta-Harness]
+        SI[Session Interface<br/>wake / getEvents / emitEvent]
+        EI[Execution Interface<br/>execute / provision]
+    end
+
+    subgraph Market ["3rd Party Harness Marketplace (Drivers)"]
+        H1[Code Review<br/>Harness]
+        H2[Data Pipeline<br/>Harness]
+        H3[Infra Ops<br/>Harness]
+        H4[QA Testing<br/>Harness]
+        H5[Compliance<br/>Harness]
+    end
+
+    subgraph Apps ["User Workflows (Applications)"]
+        U1[Auto PR Review]
+        U2[ETL Automation]
+        U3[Terraform Deploy]
+        U4[E2E Testing]
+        U5[Medical Data Processing]
+    end
+
+    MA --- SI
+    MA --- EI
+
+    SI --> H1
+    SI --> H2
+    SI --> H3
+    SI --> H4
+    SI --> H5
+    EI --> H1
+    EI --> H2
+    EI --> H3
+    EI --> H4
+    EI --> H5
+
+    H1 --> U1
+    H2 --> U2
+    H3 --> U3
+    H4 --> U4
+    H5 --> U5
