@@ -1004,7 +1004,7 @@ struct BriefingSchedulerExtendedTests {
             )
         }
         let config = BriefingDisplayConfig(maxPreviewItems: 3, locale: .current)
-        let result = BriefingScheduler.descriptors(track2Todos: todos, today: today, config: config)
+        let result = BriefingScheduler.descriptors(track2Todos: todos, today: today, displayConfig: config)
         let body = result.first?.body ?? ""
         #expect(body.contains("+2 more"))
     }
@@ -1023,7 +1023,7 @@ struct BriefingSchedulerExtendedTests {
             )
         }
         let config = BriefingDisplayConfig(maxPreviewItems: 3, locale: .current)
-        let result = BriefingScheduler.descriptors(track2Todos: todos, today: today, config: config)
+        let result = BriefingScheduler.descriptors(track2Todos: todos, today: today, displayConfig: config)
         let body = result.first?.body ?? ""
         #expect(!body.contains("more"))
     }
