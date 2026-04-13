@@ -263,6 +263,27 @@ extension LayerConfig {
                 create a DTO in Sources/Repositories/ that maps between Firestore types and your domain Model.
                 """
             ),
+            .forbidImport(
+                pattern: "UserNotifications",
+                ruleID: "MODEL_NO_USERNOTIFICATIONS",
+                message: "Models/ must not import UserNotifications. Notification scheduling belongs in Sources/App/ (DI root).",
+                fix: """
+                Remove 'import UserNotifications'. \
+                Define a pure protocol in Models/ using Foundation types only. \
+                Move the UNUserNotificationCenter conformance to Sources/App/. \
+                Move mocks to the test target.
+                """
+            ),
+            .forbidImport(
+                pattern: "BackgroundTasks",
+                ruleID: "MODEL_NO_BACKGROUNDTASKS",
+                message: "Models/ must not import BackgroundTasks. BGTaskScheduler usage belongs in Sources/App/.",
+                fix: """
+                Remove 'import BackgroundTasks'. \
+                Background task registration and handling belongs in Sources/App/ (DI root) \
+                where all imports are allowed.
+                """
+            ),
             .forbidTypeDowncast(
                 typePattern: "Repository",
                 ruleID: "MODEL_NO_REPOSITORY_DOWNCAST",

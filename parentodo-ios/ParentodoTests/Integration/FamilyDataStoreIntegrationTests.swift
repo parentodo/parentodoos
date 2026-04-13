@@ -68,7 +68,8 @@ struct FamilyDataStoreIntegrationTests {
                     distance: DateComponents(month: i),
                     windowDuration: .components(DateComponents(day: 7))
                 ),
-                sortOrder: i
+                sortOrder: i,
+                taskType: .preEventCountdown
             )
         }
         let guide = Guide(
@@ -267,7 +268,7 @@ struct FamilyDataStoreIntegrationTests {
             dueAt: nil,
             memo: nil,
             status: status,
-            completedAt: status == .done ? Date() : nil
+            completedAt: status == .done ? Date() : nil, taskType: nil
         )
     }
 }

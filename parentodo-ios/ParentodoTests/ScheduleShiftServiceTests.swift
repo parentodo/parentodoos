@@ -31,7 +31,8 @@ final class ScheduleShiftServiceTests: XCTestCase {
             dueAt: dueAt,
             memo: nil,
             status: status,
-            completedAt: nil
+            completedAt: nil,
+            taskType: nil
         )
     }
 

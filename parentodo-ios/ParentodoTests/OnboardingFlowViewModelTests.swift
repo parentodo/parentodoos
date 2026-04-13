@@ -15,7 +15,7 @@ struct OnboardingFlowViewModelExtendedTests {
         OnboardingFlowViewModel(
             userRepository: MockUserRepository(),
             familyRepository: MockFamilyRepository(),
-            todoRepository: MockTodoRepository(),
+            familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository()),
             inviteToken: inviteToken,
             inviteFamilyId: inviteFamilyId
         )

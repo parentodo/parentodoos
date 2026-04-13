@@ -112,6 +112,19 @@ targets:
         outputFiles:
           - $(DERIVED_FILE_DIR)/swiftlint.marker
 
+      - name: "[Arch] Detect Test-Only Symbols"
+        script: |
+          set -e
+          cd "${SRCROOT}"
+          python3 scripts/detect-test-only-symbols.sh Parentodo/Sources ParentodoTests
+          touch "${DERIVED_FILE_DIR}/test-only-symbols.marker"
+        inputFiles:
+          - $(SRCROOT)/Parentodo/Sources
+          - $(SRCROOT)/ParentodoTests
+          - $(SRCROOT)/scripts/detect-test-only-symbols.sh
+        outputFiles:
+          - $(DERIVED_FILE_DIR)/test-only-symbols.marker
+
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.2pac.parentodo.dev

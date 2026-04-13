@@ -100,7 +100,7 @@ struct OnboardingFlowViewRenderTests {
     @MainActor func childCountRender() {
         let user = MockUserRepository()
         let family = MockFamilyRepository()
-        let view = OnboardingFlowView(userRepository: user, familyRepository: family, todoRepository: MockTodoRepository())
+        let view = OnboardingFlowView(userRepository: user, familyRepository: family, familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository()))
         let image = RenderTestHelpers.renderWithAppState(view, flow: .onboarding)
         #expect(image != nil)
     }
@@ -441,7 +441,8 @@ struct HomeSubComponentsRenderTests {
             scheduleRule: nil, userDeltaDays: 0, sortOrder: 1,
             windowStart: Date().isoDateString, windowEnd: Date().isoDateString,
             precision: .day, dueAt: nil, memo: nil,
-            status: .open, completedAt: nil
+            status: .open, completedAt: nil,
+            taskType: nil
         )
         let view = TodoItemRowFigma(todo: todo, memberName: nil)
         let image = RenderTestHelpers.render(view)
@@ -456,7 +457,7 @@ struct HomeSubComponentsRenderTests {
             scheduleRule: nil, userDeltaDays: 0, sortOrder: 1,
             windowStart: Date().isoDateString, windowEnd: Date().isoDateString,
             precision: .day, dueAt: nil, memo: nil,
-            status: .done, completedAt: Date()
+            status: .done, completedAt: Date(), taskType: nil
         )
         let view = TodoItemRowFigma(todo: todo, memberName: nil)
         let image = RenderTestHelpers.render(view)
@@ -535,7 +536,7 @@ struct OnboardingFlowViewStepsRenderTests {
     @MainActor func childProfileRender() {
         let user = MockUserRepository()
         let family = MockFamilyRepository()
-        let view = OnboardingFlowView(userRepository: user, familyRepository: family, todoRepository: MockTodoRepository())
+        let view = OnboardingFlowView(userRepository: user, familyRepository: family, familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository()))
         let image = RenderTestHelpers.renderWithAppState(view, flow: .onboarding)
         #expect(image != nil)
     }
@@ -547,7 +548,7 @@ struct OnboardingFlowViewStepsRenderTests {
         let view = OnboardingFlowView(
             userRepository: user,
             familyRepository: family,
-            todoRepository: MockTodoRepository(),
+            familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository()),
             inviteToken: "test-token",
             inviteFamilyId: "test-family"
         )

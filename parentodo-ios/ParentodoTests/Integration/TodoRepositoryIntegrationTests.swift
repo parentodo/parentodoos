@@ -56,7 +56,8 @@ struct TodoRepositoryIntegrationTests {
                     distance: DateComponents(month: i),
                     windowDuration: .components(DateComponents(day: 7))
                 ),
-                sortOrder: i
+                sortOrder: i,
+                taskType: .preEventCountdown
             )
         }
         return Guide(

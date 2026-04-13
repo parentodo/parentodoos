@@ -127,6 +127,20 @@ struct SettingView: View {
                     }
                 }
 
+                // Debug notifications (Debug builds only)
+                #if DEBUG
+                Section("Debug") {
+                    NavigationLink {
+                        DebugNotificationsView()
+                    } label: {
+                        HStack {
+                            Image(systemName: "bell.badge")
+                            Text("Scheduled Notifications")
+                        }
+                    }
+                }
+                #endif
+
                 // Logout button
                 if let vm = viewModel {
                     Section {

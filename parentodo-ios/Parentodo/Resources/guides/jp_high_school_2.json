@@ -13,86 +13,226 @@
     {
       "id": "jp_hs2_01",
       "title": "New school year starts (始業式)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1 }, "target": { "day": 7 }, "window_duration": { "day": 5 } },
-      "sort_order": 1
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "year": 1
+        },
+        "target": {
+          "day": 7
+        },
+        "window_duration": {
+          "day": 5
+        }
+      },
+      "sort_order": 1,
+      "task_type": "annual_calendar_event"
     },
     {
       "id": "jp_hs2_02",
       "title": "Course selection deadline (科目選択)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1 }, "target": null, "window_duration": "late" },
-      "sort_order": 2
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "year": 1
+        },
+        "target": null,
+        "window_duration": "late"
+      },
+      "sort_order": 2,
+      "task_type": "annual_calendar_event"
     },
     {
       "id": "jp_hs2_03",
       "title": "First midterm exams (中間テスト)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 1 }, "target": null, "window_duration": "late" },
-      "sort_order": 3
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "year": 1,
+          "month": 1
+        },
+        "target": null,
+        "window_duration": "late"
+      },
+      "sort_order": 3,
+      "task_type": "annual_calendar_event"
     },
     {
       "id": "jp_hs2_04",
       "title": "School trip (修学旅行)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 2 }, "target": null, "window_duration": { "month": 1 } },
-      "sort_order": 4
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "year": 1,
+          "month": 2
+        },
+        "target": null,
+        "window_duration": {
+          "month": 1
+        }
+      },
+      "sort_order": 4,
+      "task_type": "annual_calendar_event"
     },
     {
       "id": "jp_hs2_05",
       "title": "First term finals (期末テスト)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 3 }, "target": null, "window_duration": "early" },
-      "sort_order": 5
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "year": 1,
+          "month": 3
+        },
+        "target": null,
+        "window_duration": "early"
+      },
+      "sort_order": 5,
+      "task_type": "annual_calendar_event"
     },
     {
       "id": "jp_hs2_06",
       "title": "Summer break (夏休み)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 3 }, "target": { "day": 20 }, "window_duration": null },
-      "sort_order": 6
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "year": 1,
+          "month": 3
+        },
+        "target": {
+          "day": 20
+        },
+        "window_duration": null
+      },
+      "sort_order": 6,
+      "task_type": "annual_calendar_event"
     },
     {
       "id": "jp_hs2_07",
       "title": "Culture festival prep (文化祭準備)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 5 }, "target": null, "window_duration": "early" },
-      "sort_order": 7
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "year": 1,
+          "month": 5
+        },
+        "target": null,
+        "window_duration": "early"
+      },
+      "sort_order": 7,
+      "task_type": "annual_calendar_event"
     },
     {
       "id": "jp_hs2_08",
       "title": "Culture festival (文化祭)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 5 }, "target": null, "window_duration": { "month": 1 } },
-      "sort_order": 8
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "year": 1,
+          "month": 5
+        },
+        "target": null,
+        "window_duration": {
+          "month": 1
+        }
+      },
+      "sort_order": 8,
+      "task_type": "annual_calendar_event"
     },
     {
       "id": "jp_hs2_09",
       "title": "Second midterm exams (中間テスト)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 6 }, "target": null, "window_duration": "mid" },
-      "sort_order": 9
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "year": 1,
+          "month": 6
+        },
+        "target": null,
+        "window_duration": "mid"
+      },
+      "sort_order": 9,
+      "task_type": "annual_calendar_event"
     },
     {
       "id": "jp_hs2_10",
       "title": "University prep counseling (進路相談)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 7 }, "target": null, "window_duration": { "month": 1 } },
-      "sort_order": 10
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "year": 1,
+          "month": 7
+        },
+        "target": null,
+        "window_duration": {
+          "month": 1
+        }
+      },
+      "sort_order": 10,
+      "task_type": "annual_calendar_event"
     },
     {
       "id": "jp_hs2_11",
       "title": "Second term finals (期末テスト)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 8 }, "target": null, "window_duration": "early" },
-      "sort_order": 11
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "year": 1,
+          "month": 8
+        },
+        "target": null,
+        "window_duration": "early"
+      },
+      "sort_order": 11,
+      "task_type": "annual_calendar_event"
     },
     {
       "id": "jp_hs2_12",
       "title": "Winter break (冬休み)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 8 }, "target": { "day": 25 }, "window_duration": null },
-      "sort_order": 12
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "year": 1,
+          "month": 8
+        },
+        "target": {
+          "day": 25
+        },
+        "window_duration": null
+      },
+      "sort_order": 12,
+      "task_type": "annual_calendar_event"
     },
     {
       "id": "jp_hs2_13",
       "title": "Year-end exams (学年末テスト)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 10 }, "target": null, "window_duration": "late" },
-      "sort_order": 13
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "year": 1,
+          "month": 10
+        },
+        "target": null,
+        "window_duration": "late"
+      },
+      "sort_order": 13,
+      "task_type": "annual_calendar_event"
     },
     {
       "id": "jp_hs2_14",
       "title": "End-of-year ceremony (修了式)",
-      "schedule_rule": { "calendar": "gregorian", "distance": { "year": 1, "month": 11 }, "target": { "day": 24 }, "window_duration": null },
-      "sort_order": 14
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "year": 1,
+          "month": 11
+        },
+        "target": {
+          "day": 24
+        },
+        "window_duration": null
+      },
+      "sort_order": 14,
+      "task_type": "annual_calendar_event"
     }
   ]
 }

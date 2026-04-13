@@ -21,5 +21,9 @@
 	</array>
 	<key>NSUserTrackingUsageDescription</key>
 	<string>We use this to show you relevant parenting content and offers.</string>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.parentodo.reminderRefill</string>
+	</array>
 </dict>
 </plist>

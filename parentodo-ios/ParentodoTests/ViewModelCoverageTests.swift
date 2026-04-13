@@ -82,7 +82,8 @@ struct FamilyDataStoreTests {
             scheduleRule: nil, userDeltaDays: 0, sortOrder: 1,
             windowStart: windowStart, windowEnd: windowStart,
             precision: .day, dueAt: nil, memo: nil,
-            status: status, completedAt: nil
+            status: status, completedAt: nil,
+            taskType: nil
         )
     }
 }
@@ -123,7 +124,7 @@ struct OnboardingFlowViewModelTests {
         OnboardingFlowViewModel(
             userRepository: MockUserRepository(),
             familyRepository: MockFamilyRepository(),
-            todoRepository: MockTodoRepository(),
+            familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository()),
             inviteToken: inviteToken,
             inviteFamilyId: inviteFamilyId
         )

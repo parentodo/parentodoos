@@ -67,4 +67,20 @@ final class MockTodoRepository: TodoRepositoryProtocol {
     func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo] {
         stubbedMembers
     }
+
+    var stubbedBriefingConfig: BriefingConfig = .systemDefault
+
+    func fetchBriefingConfig(familyId: String) async throws -> BriefingConfig {
+        stubbedBriefingConfig
+    }
+
+    func saveBriefingConfig(_ config: BriefingConfig, familyId: String) async throws {
+        // stub
+    }
+
+    var capturedTaskTypeUpdates: [(todoId: String, taskType: TaskType)] = []
+
+    func updateTaskTypes(familyId: String, updates: [(todoId: String, taskType: TaskType)]) async throws {
+        capturedTaskTypeUpdates = updates
+    }
 }

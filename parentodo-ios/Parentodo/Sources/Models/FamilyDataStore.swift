@@ -35,8 +35,16 @@ final class FamilyDataStore {
 
     // Raw data
     var todos: [Todo] = [] {
-        didSet { recompute() }
+        didSet {
+            recompute()
+            todosRevision += 1
+        }
     }
+
+    /// Increments on every todos change — used by SwiftUI .onChange to detect any mutation.
+    private(set) var todosRevision: Int = 0
+
+    // Callbacks removed — ParentodoApp uses .onChange(of: todosRevision) instead
     var members: [FamilyMemberInfo] = []
     var activeGuides: [GuideRecord] = []
     var availableGuides: [Guide] = []
@@ -89,8 +97,57 @@ final class FamilyDataStore {
             members = try await fetchedMembers
             activeGuides = try await fetchedGuides
             isLoaded = true
+
+            // Backfill task_type for todos created before taskType was introduced
+            await migrateTaskTypesIfNeeded(familyId: familyId)
         } catch {
             CrashLogger.debugLog("[FamilyDataStore] load error: \(error)")
+        }
+    }
+
+    // MARK: - Task Type Migration
+
+    private static let hasMigratedTaskTypesKey = "hasMigratedTaskTypes"
+
+    private func migrateTaskTypesIfNeeded(familyId: String) async {
+        guard !UserDefaults.standard.bool(forKey: Self.hasMigratedTaskTypesKey) else { return }
+
+        let updates = TaskTypeMigration.migrateIfNeeded(todos: todos, guides: availableGuides)
+        guard !updates.isEmpty else {
+            UserDefaults.standard.set(true, forKey: Self.hasMigratedTaskTypesKey)
+            return
+        }
+
+        do {
+            try await todoRepo.updateTaskTypes(familyId: familyId, updates: updates)
+            // Optimistically apply to in-memory todos
+            for update in updates {
+                if let idx = todos.firstIndex(where: { $0.id == update.todoId }) {
+                    todos[idx] = Todo(
+                        id: todos[idx].id,
+                        guideId: todos[idx].guideId,
+                        guideItemId: todos[idx].guideItemId,
+                        title: todos[idx].title,
+                        assignedMemberId: todos[idx].assignedMemberId,
+                        scheduleRule: todos[idx].scheduleRule,
+                        userDeltaDays: todos[idx].userDeltaDays,
+                        sortOrder: todos[idx].sortOrder,
+                        windowStart: todos[idx].windowStart,
+                        windowEnd: todos[idx].windowEnd,
+                        precision: todos[idx].precision,
+                        dueAt: todos[idx].dueAt,
+                        memo: todos[idx].memo,
+                        status: todos[idx].status,
+                        completedAt: todos[idx].completedAt,
+                        taskType: update.taskType
+                    )
+                }
+            }
+            UserDefaults.standard.set(true, forKey: Self.hasMigratedTaskTypesKey)
+            CrashLogger.debugLog("[FamilyDataStore] migrated \(updates.count) task types")
+        } catch {
+            CrashLogger.debugLog("[FamilyDataStore] migrateTaskTypes error: \(error)")
+            // Do not set the flag — retry on next launch
         }
     }
 

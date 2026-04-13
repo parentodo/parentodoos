@@ -4,6 +4,8 @@ struct MainTabView: View {
     let authRepository: AuthRepositoryProtocol
     let familyRepository: FamilyRepositoryProtocol
     let userRepository: UserRepositoryProtocol
+    @Environment(RescheduleCoordinator.self) private var rescheduleCoordinator
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab: MainTab = .home
     @State private var showNewTodo = false
     @State private var showFilter = false
@@ -48,6 +50,11 @@ struct MainTabView: View {
         }
         .sheet(isPresented: $showFilter) {
             FilterView()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                rescheduleCoordinator.rescheduleOnForeground()
+            }
         }
     }
 }

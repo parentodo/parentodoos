@@ -20,6 +20,7 @@ struct Todo: Identifiable, Sendable {
     var memo: String?
     var status: TodoStatus
     var completedAt: Date?
+    let taskType: TaskType?           // immutable, set at creation from GuideItem; nil = Track 1 safety default
 }
 
 enum TodoStatus: String, Codable, Sendable {
@@ -56,6 +57,9 @@ protocol TodoRepositoryProtocol: Sendable {
     func batchUpdateTodos(familyId: String, updates: [(todoId: String, fields: [String: Any])]) async throws
     func listenToTodos(familyId: String, onChange: @MainActor @escaping ([Todo]) -> Void) -> AnyObject?
     func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo]
+    func fetchBriefingConfig(familyId: String) async throws -> BriefingConfig
+    func saveBriefingConfig(_ config: BriefingConfig, familyId: String) async throws
+    func updateTaskTypes(familyId: String, updates: [(todoId: String, taskType: TaskType)]) async throws
 }
 
 // MARK: - Implementation
@@ -102,6 +106,7 @@ final class TodoRepository: TodoRepositoryProtocol {
                 "status": TodoStatus.open.rawValue,
                 "memo": NSNull(),
                 "completed_at": NSNull(),
+                "task_type": item.taskType?.rawValue as Any? ?? NSNull(),
                 "created_at": FieldValue.serverTimestamp(),
                 "updated_at": FieldValue.serverTimestamp()
             ]
@@ -275,6 +280,14 @@ final class TodoRepository: TodoRepositoryProtocol {
             return nil
         }
 
+        // Decode task_type (nil for legacy todos or custom todos → Track 1 safety default)
+        let taskType: TaskType?
+        if let taskTypeRaw = data["task_type"] as? String {
+            taskType = TaskType(rawValue: taskTypeRaw)
+        } else {
+            taskType = nil
+        }
+
         return Todo(
             id: doc.documentID,
             guideId: data["guide_id"] as? String,
@@ -290,8 +303,43 @@ final class TodoRepository: TodoRepositoryProtocol {
             dueAt: (data["due_at"] as? Timestamp)?.dateValue(),
             memo: data["memo"] as? String,
             status: status,
-            completedAt: (data["completed_at"] as? Timestamp)?.dateValue()
+            completedAt: (data["completed_at"] as? Timestamp)?.dateValue(),
+            taskType: taskType
         )
+    }
+
+    /// Fetch BriefingConfig from the family document. Returns systemDefault if not set.
+    func fetchBriefingConfig(familyId: String) async throws -> BriefingConfig {
+        let doc = try await db.collection("family").document(familyId).getDocument()
+        guard let data = doc.data(),
+              let configData = data["briefing_config"] as? [String: Any] else {
+            return .systemDefault
+        }
+        return decodeBriefingConfig(configData) ?? .systemDefault
+    }
+
+    /// Save BriefingConfig to the family document.
+    func saveBriefingConfig(_ config: BriefingConfig, familyId: String) async throws {
+        let encoded = encodeBriefingConfig(config)
+        try await db.collection("family").document(familyId).updateData([
+            "briefing_config": encoded,
+            "updated_at": FieldValue.serverTimestamp()
+        ])
+    }
+
+    /// Batch update task_type for multiple todos (used by TaskTypeMigration).
+    func updateTaskTypes(familyId: String, updates: [(todoId: String, taskType: TaskType)]) async throws {
+        guard !updates.isEmpty else { return }
+        let batch = db.batch()
+        for update in updates {
+            let ref = db.collection("family").document(familyId)
+                .collection("todos").document(update.todoId)
+            batch.updateData([
+                "task_type": update.taskType.rawValue,
+                "updated_at": FieldValue.serverTimestamp()
+            ], forDocument: ref)
+        }
+        try await batch.commit()
     }
 
     private func encodeScheduleRule(_ rule: ScheduleRule) -> [String: Any]? {
@@ -299,5 +347,44 @@ final class TodoRepository: TodoRepositoryProtocol {
               let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { return nil }
         return dict
+    }
+
+    private func encodeBriefingWindowConfig(_ w: BriefingWindowConfig) -> [String: Any] {
+        var d: [String: Any] = ["hour": w.hour, "minute": w.minute, "enabled": w.enabled]
+        if let weekday = w.weekday { d["weekday"] = weekday }
+        return d
+    }
+
+    private func encodeBriefingConfig(_ config: BriefingConfig) -> [String: Any] {
+        return [
+            "today": encodeBriefingWindowConfig(config.today),
+            "this_week": encodeBriefingWindowConfig(config.thisWeek),
+            "next_week": encodeBriefingWindowConfig(config.nextWeek)
+        ]
+    }
+
+    private func decodeBriefingWindowConfig(_ d: [String: Any]) -> BriefingWindowConfig? {
+        guard let hour = d["hour"] as? Int,
+              let minute = d["minute"] as? Int,
+              let enabled = d["enabled"] as? Bool else { return nil }
+        return BriefingWindowConfig(hour: hour, minute: minute, weekday: d["weekday"] as? Int, enabled: enabled)
+    }
+
+    private func decodeBriefingConfig(_ d: [String: Any]) -> BriefingConfig? {
+        guard let todayMap = d["today"] as? [String: Any],
+              let thisWeekMap = d["this_week"] as? [String: Any],
+              let nextWeekMap = d["next_week"] as? [String: Any],
+              let today = decodeBriefingWindowConfig(todayMap),
+              let thisWeek = decodeBriefingWindowConfig(thisWeekMap),
+              let nextWeek = decodeBriefingWindowConfig(nextWeekMap) else { return nil }
+        // withinAMonth is optional — fall back to system default if missing from Firestore
+        let withinAMonth: BriefingWindowConfig
+        if let withinAMonthMap = d["within_a_month"] as? [String: Any],
+           let decoded = decodeBriefingWindowConfig(withinAMonthMap) {
+            withinAMonth = decoded
+        } else {
+            withinAMonth = BriefingConfig.systemDefault.withinAMonth
+        }
+        return BriefingConfig(today: today, thisWeek: thisWeek, nextWeek: nextWeek, withinAMonth: withinAMonth)
     }
 }

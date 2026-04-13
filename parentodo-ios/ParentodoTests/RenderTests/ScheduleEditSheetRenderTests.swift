@@ -23,7 +23,8 @@ struct ScheduleEditSheetRenderTests {
             dueAt: nil,
             memo: nil,
             status: .open,
-            completedAt: nil
+            completedAt: nil,
+            taskType: nil
         )
     }
 

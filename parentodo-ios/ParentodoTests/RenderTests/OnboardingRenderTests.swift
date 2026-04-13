@@ -11,7 +11,7 @@ struct OnboardingFlowViewExtendedRenderTests {
     private func makeView() -> some View {
         let user = MockUserRepository()
         let family = MockFamilyRepository()
-        return OnboardingFlowView(userRepository: user, familyRepository: family, todoRepository: MockTodoRepository())
+        return OnboardingFlowView(userRepository: user, familyRepository: family, familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository()))
     }
 
     @Test("renders default onboarding")
@@ -25,7 +25,7 @@ struct OnboardingFlowViewExtendedRenderTests {
         let view = OnboardingFlowView(
             userRepository: MockUserRepository(),
             familyRepository: MockFamilyRepository(),
-            todoRepository: MockTodoRepository(),
+            familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository()),
             inviteToken: "test-token",
             inviteFamilyId: "test-fam"
         )

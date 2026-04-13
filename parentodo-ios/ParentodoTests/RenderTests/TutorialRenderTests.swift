@@ -38,7 +38,7 @@ struct OnboardingFlowStepsRenderExtraTests {
         let view = OnboardingFlowView(
             userRepository: MockUserRepository(),
             familyRepository: MockFamilyRepository(),
-            todoRepository: MockTodoRepository()
+            familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository())
         ).environment(appState)
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)

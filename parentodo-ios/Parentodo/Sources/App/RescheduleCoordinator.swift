@@ -1,0 +1,322 @@
+import os
+import Foundation
+
+/// Coordinates notification rescheduling across the 2-track reminder system.
+///
+/// Wires together: TrackClassifier → Schedulers → SlotAllocator → NotificationScheduling.
+/// Lives in App/ layer because it orchestrates platform-specific notification scheduling.
+@Observable @MainActor
+final class RescheduleCoordinator {
+
+    // MARK: - State
+
+    private(set) var permissionDenied = false
+
+    /// Current todos and members — set by FamilyDataStore on change
+    var todos: [Todo] = []
+    var members: [FamilyMemberInfo] = []
+
+    /// Per-window briefing schedule config, loaded from Firestore.
+    private(set) var briefingConfig: BriefingConfig = .systemDefault
+
+    /// Daily habit streaks keyed by todoId — persisted locally as JSON.
+    private(set) var habitStreaks: [String: HabitStreak] = [:]
+
+    // MARK: - Private
+
+    private var debounceTask: Task<Void, Never>?
+    private let notificationCenter: NotificationScheduling
+    private var todoRepository: (any TodoRepositoryProtocol)?
+    private var currentFamilyId: String?
+
+    /// Tracks which notification IDs are currently scheduled (for diff-based reconciliation)
+    private var scheduledIdentifiers: Set<String> = []
+
+    /// File URL for local HabitStreak persistence.
+    private static var habitStreaksFileURL: URL {
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        return dir.appendingPathComponent("habit_streaks.json")
+    }
+
+    // MARK: - Init
+
+    init(notificationCenter: NotificationScheduling) {
+        self.notificationCenter = notificationCenter
+        loadHabitStreaksFromDisk()
+    }
+
+    // MARK: - Configuration
+
+    /// Load BriefingConfig from Firestore. Call after family is loaded.
+    func loadBriefingConfig(familyId: String, repository: any TodoRepositoryProtocol) async {
+        currentFamilyId = familyId
+        todoRepository = repository
+        do {
+            briefingConfig = try await repository.fetchBriefingConfig(familyId: familyId)
+        } catch {
+            // Keep systemDefault on error
+        }
+    }
+
+    // MARK: - AC16: Debounced Reschedule
+
+    func schedulePendingReschedule() {
+        Self.debugLog("schedulePendingReschedule: \(todos.count) todos")
+        debounceTask?.cancel()
+        debounceTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(2))
+            } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            await self.performReschedule()
+        }
+    }
+
+    // MARK: - AC17: Foreground Reschedule
+
+    func rescheduleOnForeground() {
+        debounceTask?.cancel()
+        debounceTask = nil
+        Task { [weak self] in
+            await self?.performReschedule()
+        }
+    }
+
+    // MARK: - AC11: Permission Request
+
+    func requestPermissionIfNeeded() async {
+        let authorized = await notificationCenter.isAuthorized()
+        if authorized { return }
+        do {
+            let granted = try await notificationCenter.requestAuthorization()
+            permissionDenied = !granted
+        } catch {
+            permissionDenied = true
+        }
+    }
+
+    // MARK: - HabitStreak Persistence
+
+    private func loadHabitStreaksFromDisk() {
+        let url = Self.habitStreaksFileURL
+        guard let data = try? Data(contentsOf: url),
+              let streaks = try? JSONDecoder().decode([String: HabitStreak].self, from: data) else {
+            return
+        }
+        habitStreaks = streaks
+    }
+
+    private func saveHabitStreamsToDisk() {
+        guard let data = try? JSONEncoder().encode(habitStreaks) else { return }
+        try? data.write(to: Self.habitStreaksFileURL, options: .atomic)
+    }
+
+    /// Update a habit streak after todo completion/miss. Persists to disk.
+    func recordHabitCompletion(todoId: String, on date: Date) {
+        var streak = habitStreaks[todoId] ?? HabitStreak(todoId: todoId)
+        streak.recordCompletion(on: date)
+        habitStreaks[todoId] = streak
+        saveHabitStreamsToDisk()
+    }
+
+    func recordHabitMiss(todoId: String, on date: Date) {
+        var streak = habitStreaks[todoId] ?? HabitStreak(todoId: todoId)
+        streak.recordMiss(on: date)
+        habitStreaks[todoId] = streak
+        saveHabitStreamsToDisk()
+    }
+
+    // MARK: - Debug File Logging
+
+    private static func debugLog(_ message: String) {
+        #if DEBUG
+        let logURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("notif_debug.log")
+        let line = "\(Date()) [Reschedule] \(message)\n"
+        if let data = line.data(using: .utf8) {
+            if FileManager.default.fileExists(atPath: logURL.path) {
+                let handle = try? FileHandle(forWritingTo: logURL)
+                handle?.seekToEndOfFile()
+                handle?.write(data)
+                handle?.closeFile()
+            } else {
+                try? data.write(to: logURL)
+            }
+        }
+        #endif
+    }
+
+    // MARK: - Core Scheduling Engine
+
+    // swiftlint:disable cyclomatic_complexity function_body_length
+    private func performReschedule() async {
+        let now = Date()
+        let openTodos = todos.filter { $0.status == .open }
+        Self.debugLog("performReschedule: \(openTodos.count) open todos")
+
+        // Step 1: Classify todos into tracks
+        var track1Todos: [Todo] = []
+        var track2Todos: [Todo] = []
+
+        for todo in openTodos {
+            // Check auto-promotion first
+            if let promotion = PromotionEngine.checkAutoPromotion(
+                todo: todo, today: now
+            ) {
+                // Promoted → treat as Track 1
+                _ = promotion // promotion record would be persisted to Firestore in future
+                track1Todos.append(todo)
+            } else {
+                switch TrackClassifier.classify(todo: todo) {
+                case .track1Individual:
+                    track1Todos.append(todo)
+                case .track2Briefing:
+                    track2Todos.append(todo)
+                }
+            }
+        }
+
+        // Step 2: Generate descriptors from each scheduler
+        var fixedDescriptors: [NotificationDescriptor] = []
+        var dynamicDescriptors: [NotificationDescriptor] = []
+
+        // Track 1: Hard Legal Deadline → dynamic (one-shot T-7/T-3/T-1/T-0)
+        for todo in track1Todos where todo.taskType == .hardLegalDeadline {
+            let descs = HardLegalScheduler.schedule(for: todo, now: now)
+            dynamicDescriptors.append(contentsOf: descs)
+        }
+
+        // Track 1: Daily Habit → fixed (repeating initial) + dynamic (follow-ups)
+        let habitTodos = track1Todos.filter {
+            $0.taskType == .dailyRecurringHabit
+        }
+        let habitInitials = DailyHabitScheduler.initialDescriptors(
+            for: habitTodos, now: now
+        )
+        fixedDescriptors.append(contentsOf: habitInitials)
+
+        for todo in habitTodos {
+            let streak = habitStreaks[todo.id]
+
+            // AC23: Cooldown — skip follow-ups for habits in every-other-day mode
+            if let streak, streak.shouldCooldown {
+                // Skip follow-up notifications for today; initial repeating alarm still fires
+                continue
+            }
+
+            var followUps = DailyHabitScheduler.followUpDescriptors(
+                for: todo, forDate: now, now: now
+            )
+
+            // AC23: Miss recovery — prepend suggestion to notification body
+            if let streak, let suggestion = streak.missRecoverySuggestion {
+                followUps = followUps.map { desc in
+                    NotificationDescriptor(
+                        identifier: desc.identifier,
+                        title: desc.title,
+                        body: suggestion,
+                        triggerDate: desc.triggerDate,
+                        repeats: desc.repeats,
+                        priority: desc.priority,
+                        categoryIdentifier: desc.categoryIdentifier,
+                        userInfo: desc.userInfo
+                    )
+                }
+            }
+
+            dynamicDescriptors.append(contentsOf: followUps)
+        }
+
+        // Track 2: Briefing → fixed (repeating window notifications)
+        let briefingDescs = BriefingScheduler.descriptors(
+            track2Todos: track2Todos, today: now, briefingConfig: briefingConfig
+        )
+        // Briefing descriptors with repeats:true go to fixed, others to dynamic
+        for desc in briefingDescs {
+            if desc.repeats {
+                fixedDescriptors.append(desc)
+            } else {
+                dynamicDescriptors.append(desc)
+            }
+        }
+
+        // Step 3: Allocate within 64-slot budget
+        let allocated = SlotAllocator.allocate(
+            fixed: fixedDescriptors, dynamic: dynamicDescriptors
+        )
+
+        // Step 4: Diff-based reconciliation
+        Self.debugLog("allocated \(allocated.count) notifications (fixed:\(fixedDescriptors.count) dynamic:\(dynamicDescriptors.count))")
+        Self.debugLog("track1: \(track1Todos.count) track2: \(track2Todos.count)")
+        for todo in track2Todos {
+            let win = BriefingScheduler.assignBriefingWindow(todo: todo, today: now)
+            Self.debugLog("  track2: \(todo.title) ws=\(todo.windowStart) we=\(todo.windowEnd) window=\(win?.rawValue ?? "nil")")
+        }
+        let newIdentifiers = Set(allocated.map(\.identifier))
+        let toRemove = scheduledIdentifiers.subtracting(newIdentifiers)
+        let toAdd = newIdentifiers.subtracting(scheduledIdentifiers)
+
+        // Remove stale notifications
+        if !toRemove.isEmpty {
+            notificationCenter.removePendingNotifications(
+                withIdentifiers: Array(toRemove)
+            )
+        }
+
+        // Add new notifications
+        let calendar = Calendar.current
+        for desc in allocated where toAdd.contains(desc.identifier) {
+            let components: DateComponents
+            if desc.repeats {
+                // Repeating: use only time components so it fires every day/week
+                if desc.identifier.contains("briefing_today") || desc.identifier.contains("_initial_") {
+                    // Daily repeating (briefing today + daily habit): hour + minute only
+                    components = calendar.dateComponents([.hour, .minute], from: desc.triggerDate)
+                } else {
+                    // Weekly repeating (briefing this_week/next_week/within_a_month): weekday + hour + minute
+                    components = calendar.dateComponents([.weekday, .hour, .minute], from: desc.triggerDate)
+                }
+            } else {
+                // One-shot: full date components, but skip if trigger is in the past
+                if desc.triggerDate < Date() { continue }
+                components = calendar.dateComponents(
+                    [.year, .month, .day, .hour, .minute],
+                    from: desc.triggerDate
+                )
+            }
+            do {
+                try await notificationCenter.addNotification(
+                    identifier: desc.identifier,
+                    title: desc.title,
+                    body: enrichBodyWithMemberName(desc, todos: openTodos),
+                    triggerDateComponents: components,
+                    repeats: desc.repeats,
+                    categoryIdentifier: desc.categoryIdentifier,
+                    userInfo: desc.userInfo,
+                    interruptionLevel: desc.priority.rawValue
+                )
+            } catch {
+                // Silently skip failed notifications — slot may be taken
+            }
+        }
+
+        scheduledIdentifiers = newIdentifiers
+    }
+    // swiftlint:enable cyclomatic_complexity function_body_length
+
+    // MARK: - AC21: Enrich notification body with child name
+
+    private func enrichBodyWithMemberName(
+        _ desc: NotificationDescriptor,
+        todos: [Todo]
+    ) -> String {
+        guard let todoId = desc.userInfo["todoId"],
+              let todo = todos.first(where: { $0.id == todoId }),
+              let member = members.first(where: {
+                  $0.id == todo.assignedMemberId
+              }) else {
+            return desc.body
+        }
+        return "[\(member.name)] \(desc.body)"
+    }
+}

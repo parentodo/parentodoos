@@ -8,14 +8,14 @@ struct OnboardingFlowView: View {
     init(
         userRepository: UserRepositoryProtocol,
         familyRepository: FamilyRepositoryProtocol,
-        todoRepository: TodoRepositoryProtocol,
+        familyDataStore: FamilyDataStore,
         inviteToken: String? = nil,
         inviteFamilyId: String? = nil
     ) {
         let vm = OnboardingFlowViewModel(
             userRepository: userRepository,
             familyRepository: familyRepository,
-            todoRepository: todoRepository,
+            familyDataStore: familyDataStore,
             inviteToken: inviteToken,
             inviteFamilyId: inviteFamilyId
         )
