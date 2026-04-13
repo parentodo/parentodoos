@@ -703,6 +703,7 @@
 				AB0AB41249FBE204BACECCC5 /* [Firebase] Copy GoogleService-Info.plist */,
 				A2510138C3256419FC74A81F /* [Arch] Enforce Layer Boundaries (SwiftSyntax) */,
 				6334E6C5AB985C024AB9C6B8 /* [Lint] SwiftLint */,
+				92E06A8B873F5E6555EBF736 /* [Arch] Detect Test-Only Symbols */,
 				AF073320D630559E48473954 /* Sources */,
 				69BF0645E72D3A825CB4C03A /* Resources */,
 				81FF0476B89B22325CCCFBCF /* Frameworks */,
@@ -824,6 +825,28 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "set -e\nif ! which swiftlint > /dev/null 2>&1; then\n  echo \"error: [SwiftLint] SwiftLint is not installed.\"\n  echo \"error: [SwiftLint] Fix: Run 'brew install swiftlint' in Terminal, then rebuild.\"\n  exit 1\nfi\nif [ \"${CONFIGURATION}\" = \"Release\" ]; then\n  swiftlint --config \"${SRCROOT}/.swiftlint.yml\" --strict\nelse\n  swiftlint --config \"${SRCROOT}/.swiftlint.yml\"\nfi\ntouch \"${DERIVED_FILE_DIR}/swiftlint.marker\"\n";
+		};
+		92E06A8B873F5E6555EBF736 /* [Arch] Detect Test-Only Symbols */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Parentodo/Sources",
+				"$(SRCROOT)/ParentodoTests",
+				"$(SRCROOT)/scripts/detect-test-only-symbols.sh",
+			);
+			name = "[Arch] Detect Test-Only Symbols";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/test-only-symbols.marker",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\ncd \"${SRCROOT}\"\npython3 scripts/detect-test-only-symbols.sh Parentodo/Sources ParentodoTests\ntouch \"${DERIVED_FILE_DIR}/test-only-symbols.marker\"\n";
 		};
 		A2510138C3256419FC74A81F /* [Arch] Enforce Layer Boundaries (SwiftSyntax) */ = {
 			isa = PBXShellScriptBuildPhase;

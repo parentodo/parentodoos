@@ -9,6 +9,9 @@ import GoogleSignIn
 struct ParentodoApp: App {
     @State private var appState = AppState()
     @State private var familyDataStore = FamilyDataStore()
+    @State private var rescheduleCoordinator = RescheduleCoordinator(
+        notificationCenter: LiveNotificationCenter()
+    )
     private let authRepository: AuthRepository
     private let userRepository: UserRepository
     private let familyRepository: FamilyRepositoryProtocol
@@ -124,6 +127,15 @@ struct ParentodoApp: App {
                 )
                 .environment(appState)
                 .environment(familyDataStore)
+                .environment(rescheduleCoordinator)
+                .task {
+                    // Wire FamilyDataStore → RescheduleCoordinator
+                    familyDataStore.onTodosChanged = { [weak rescheduleCoordinator] todos, members in
+                        rescheduleCoordinator?.todos = todos
+                        rescheduleCoordinator?.members = members
+                        rescheduleCoordinator?.schedulePendingReschedule()
+                    }
+                }
                 .onOpenURL { url in
                     // Priority 1: Magic link sign-in
                     if authRepository.isSignInWithEmailLink(url.absoluteString) {

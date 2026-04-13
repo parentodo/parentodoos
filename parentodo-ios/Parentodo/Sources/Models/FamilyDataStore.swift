@@ -35,8 +35,15 @@ final class FamilyDataStore {
 
     // Raw data
     var todos: [Todo] = [] {
-        didSet { recompute() }
+        didSet {
+            recompute()
+            onTodosChanged?(todos, members)
+        }
     }
+
+    /// Callback for notification rescheduling — set by RescheduleCoordinator in App layer.
+    /// Uses a closure to avoid importing App-layer types in Models.
+    var onTodosChanged: (([Todo], [FamilyMemberInfo]) -> Void)?
     var members: [FamilyMemberInfo] = []
     var activeGuides: [GuideRecord] = []
     var availableGuides: [Guide] = []
