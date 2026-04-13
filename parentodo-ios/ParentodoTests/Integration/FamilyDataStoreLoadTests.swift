@@ -58,11 +58,11 @@ struct FamilyDataStoreLoadTests {
                 GuideItem(id: "li-1", title: "Load Todo 1",
                           scheduleRule: ScheduleRule(distance: DateComponents(month: 1),
                                                     windowDuration: .components(DateComponents(day: 7))),
-                          sortOrder: 1),
+                          sortOrder: 1, taskType: .preEventCountdown),
                 GuideItem(id: "li-2", title: "Load Todo 2",
                           scheduleRule: ScheduleRule(distance: DateComponents(month: 2),
                                                     windowDuration: .components(DateComponents(day: 7))),
-                          sortOrder: 2)
+                          sortOrder: 2, taskType: .preEventCountdown)
             ]
         )
         try await repo.createFromGuide(familyId: familyId, guide: guide,

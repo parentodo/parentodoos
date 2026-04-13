@@ -30,7 +30,8 @@ struct FamilyDataStoreShiftTests {
             scheduleRule: nil, userDeltaDays: 0, sortOrder: sortOrder,
             windowStart: windowStart, windowEnd: windowEnd,
             precision: .week, dueAt: dueAt, memo: nil,
-            status: status, completedAt: nil
+            status: status, completedAt: nil,
+            taskType: nil
         )
     }
 

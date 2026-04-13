@@ -20,6 +20,7 @@ struct Todo: Identifiable, Sendable {
     var memo: String?
     var status: TodoStatus
     var completedAt: Date?
+    let taskType: TaskType?           // immutable, set at creation from GuideItem; nil = Track 1 safety default
 }
 
 enum TodoStatus: String, Codable, Sendable {
@@ -102,6 +103,7 @@ final class TodoRepository: TodoRepositoryProtocol {
                 "status": TodoStatus.open.rawValue,
                 "memo": NSNull(),
                 "completed_at": NSNull(),
+                "task_type": item.taskType?.rawValue as Any? ?? NSNull(),
                 "created_at": FieldValue.serverTimestamp(),
                 "updated_at": FieldValue.serverTimestamp()
             ]
@@ -275,6 +277,14 @@ final class TodoRepository: TodoRepositoryProtocol {
             return nil
         }
 
+        // Decode task_type (nil for legacy todos or custom todos → Track 1 safety default)
+        let taskType: TaskType?
+        if let taskTypeRaw = data["task_type"] as? String {
+            taskType = TaskType(rawValue: taskTypeRaw)
+        } else {
+            taskType = nil
+        }
+
         return Todo(
             id: doc.documentID,
             guideId: data["guide_id"] as? String,
@@ -290,7 +300,8 @@ final class TodoRepository: TodoRepositoryProtocol {
             dueAt: (data["due_at"] as? Timestamp)?.dateValue(),
             memo: data["memo"] as? String,
             status: status,
-            completedAt: (data["completed_at"] as? Timestamp)?.dateValue()
+            completedAt: (data["completed_at"] as? Timestamp)?.dateValue(),
+            taskType: taskType
         )
     }
 

@@ -120,7 +120,6 @@ struct ParentodoApp: App {
                     authRepository: authRepository,
                     userRepository: userRepository,
                     familyRepository: familyRepository,
-                    todoRepository: todoRepository,
                     geoRepository: geoRepository
                 )
                 .environment(appState)

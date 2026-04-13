@@ -28,6 +28,7 @@ struct GuideItem: Identifiable, Codable, Sendable {
     let title: String
     let scheduleRule: ScheduleRule
     let sortOrder: Int
+    let taskType: TaskType?  // nil for legacy items → classified as Track 1 (safety default)
 }
 
 // MARK: - Guide Loader

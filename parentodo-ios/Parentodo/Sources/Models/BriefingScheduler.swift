@@ -1,0 +1,233 @@
+import Foundation
+
+// MARK: - Briefing Display Config
+
+/// Display configuration for briefing notification content (preview count, locale).
+/// Distinct from BriefingConfig (window schedule config) in BriefingConfig.swift.
+struct BriefingDisplayConfig: Sendable {
+    /// Maximum number of todo items to preview in a push notification body.
+    let maxPreviewItems: Int
+    /// Locale for notification strings.
+    let locale: Locale
+
+    static let `default` = BriefingDisplayConfig(maxPreviewItems: 3, locale: .current)
+}
+
+// MARK: - Briefing Content
+
+/// Content for a single briefing notification slot.
+struct BriefingContent: Sendable {
+    let window: BriefingWindow
+    let title: String
+    let body: String
+    /// Empty briefing — nil means suppressed (no pending todos).
+    /// Congratulatory — if all todos in the window are done.
+    enum Kind: Sendable { case regular, congratulatory }
+    let kind: Kind
+}
+
+// MARK: - Briefing Scheduler
+
+/// Schedules Track 2 (briefing) notifications.
+/// Pure model — Foundation only.
+enum BriefingScheduler {
+
+    // MARK: Window Assignment
+
+    /// Assign a briefing window to a todo based on its windowStart/windowEnd vs today.
+    /// Returns nil if the todo does not fall in any of the three windows.
+    static func assignBriefingWindow(todo: Todo, today: Date) -> BriefingWindow? {
+        guard let startDate = Self.date(from: todo.windowStart),
+              let endDate = Self.date(from: todo.windowEnd) else {
+            return nil
+        }
+
+        let calendar = Calendar.current
+        let todayStart = calendar.startOfDay(for: today)
+
+        // .today: window contains today
+        if startDate <= todayStart && todayStart <= endDate {
+            return .today
+        }
+
+        // This week: Mon–Sun of the current week
+        let (thisMonday, thisSunday) = Self.weekBounds(for: today, calendar: calendar)
+        if rangesOverlap(start: startDate, end: endDate, windowStart: thisMonday, windowEnd: thisSunday) {
+            return .thisWeek
+        }
+
+        // Next week: Mon–Sun of next week
+        guard let nextMonday = calendar.date(byAdding: .day, value: 7, to: thisMonday),
+              let nextSunday = calendar.date(byAdding: .day, value: 6, to: nextMonday) else {
+            return nil
+        }
+        if rangesOverlap(start: startDate, end: endDate, windowStart: nextMonday, windowEnd: nextSunday) {
+            return .nextWeek
+        }
+
+        return nil
+    }
+
+    // MARK: Progressive Exposure
+
+    /// Returns exposure dates for a todo based on its window duration.
+    /// ≤7 days → 1 exposure (start); ≤14 days → 2 (start + end); ≥21 days → 3 (start + middle + end).
+    static func exposureDates(todo: Todo) -> [Date] {
+        guard let startDate = Self.date(from: todo.windowStart),
+              let endDate = Self.date(from: todo.windowEnd) else {
+            return []
+        }
+        let duration = Calendar.current.dateComponents([.day], from: startDate, to: endDate).day ?? 0
+
+        if duration <= 7 {
+            return [startDate]
+        } else if duration <= 14 {
+            return [startDate, endDate]
+        } else {
+            // ≥21 days: start + middle + end
+            let midOffset = duration / 2
+            let middle = Calendar.current.date(byAdding: .day, value: midOffset, to: startDate) ?? startDate
+            return [startDate, middle, endDate]
+        }
+    }
+
+    /// Returns true if today is one of the exposure dates for this todo.
+    static func shouldExpose(todo: Todo, today: Date) -> Bool {
+        let calendar = Calendar.current
+        let todayStart = calendar.startOfDay(for: today)
+        return exposureDates(todo: todo).contains { calendar.startOfDay(for: $0) == todayStart }
+    }
+
+    // MARK: Notification Descriptors
+
+    /// Produces repeating notification descriptors for the 3 fixed briefing slots.
+    /// Returns nil for a slot if no pending todos exist in that window.
+    /// Returns a congratulatory descriptor if all todos in a window are done.
+    ///
+    /// - Parameters:
+    ///   - track2Todos: All Track 2 todos (caller must pre-filter by track).
+    ///   - today: Current date for window assignment.
+    ///   - config: Briefing configuration.
+    /// - Returns: Up to 3 descriptors (one per window), suppressing empty windows.
+    static func descriptors(
+        track2Todos: [Todo],
+        today: Date,
+        config: BriefingDisplayConfig = .default
+    ) -> [NotificationDescriptor] {
+        var result: [NotificationDescriptor] = []
+
+        for window in BriefingWindow.allCases {
+            let windowTodos = track2Todos.filter { assignBriefingWindow(todo: $0, today: today) == window }
+
+            // Suppress empty windows
+            guard !windowTodos.isEmpty else { continue }
+
+            let pending = windowTodos.filter { $0.status == .open }
+            let allDone = pending.isEmpty && !windowTodos.isEmpty
+
+            let content = buildContent(
+                window: window,
+                todos: windowTodos,
+                pending: pending,
+                allDone: allDone,
+                config: config
+            )
+
+            let triggerDate = triggerTime(for: window, today: today)
+            let dateKey = "repeating"
+            let alertType = "briefing_\(window.rawValue)"
+
+            result.append(NotificationDescriptor(
+                identifier: "briefing_\(window.rawValue)_\(dateKey)",
+                title: content.title,
+                body: content.body,
+                triggerDate: triggerDate,
+                repeats: true,
+                priority: allDone ? .low : .medium,
+                categoryIdentifier: "briefingCategory",
+                userInfo: ["window": window.rawValue, "alertType": alertType]
+            ))
+        }
+
+        return result
+    }
+
+    // MARK: - Private Helpers
+
+    private static func buildContent(
+        window: BriefingWindow,
+        todos: [Todo],
+        pending: [Todo],
+        allDone: Bool,
+        config: BriefingDisplayConfig
+    ) -> BriefingContent {
+        if allDone {
+            let title: String
+            switch window {
+            case .today: title = "Today's tasks — all done!"
+            case .thisWeek: title = "This week's tasks — all done!"
+            case .nextWeek: title = "Next week's tasks — looking great!"
+            }
+            return BriefingContent(window: window, title: title, body: "Great job keeping up.", kind: .congratulatory)
+        }
+
+        let windowLabel: String
+        switch window {
+        case .today: windowLabel = "Today"
+        case .thisWeek: windowLabel = "This week"
+        case .nextWeek: windowLabel = "Next week"
+        }
+
+        let title = "\(windowLabel): \(pending.count) task\(pending.count == 1 ? "" : "s") pending"
+        let preview = pending.prefix(config.maxPreviewItems).map { "• \($0.title)" }.joined(separator: "\n")
+        let suffix = pending.count > config.maxPreviewItems ? "\n+\(pending.count - config.maxPreviewItems) more" : ""
+
+        return BriefingContent(window: window, title: title, body: preview + suffix, kind: .regular)
+    }
+
+    /// Canonical trigger time for each briefing window.
+    private static func triggerTime(for window: BriefingWindow, today: Date) -> Date {
+        let calendar = Calendar.current
+        var components = calendar.dateComponents([.year, .month, .day], from: today)
+        switch window {
+        case .today:
+            // Daily at 08:00
+            components.hour = 8; components.minute = 0; components.second = 0
+        case .thisWeek:
+            // Weekly on Monday at 08:00 — find next Monday
+            let (monday, _) = Self.weekBounds(for: today, calendar: calendar)
+            let mc = calendar.dateComponents([.year, .month, .day], from: monday)
+            components = mc
+            components.hour = 8; components.minute = 0; components.second = 0
+        case .nextWeek:
+            // Weekly on Friday at 18:00 (preview of next week)
+            let (thisMonday, _) = Self.weekBounds(for: today, calendar: calendar)
+            let thisFriday = calendar.date(byAdding: .day, value: 4, to: thisMonday)!
+            let fc = calendar.dateComponents([.year, .month, .day], from: thisFriday)
+            components = fc
+            components.hour = 18; components.minute = 0; components.second = 0
+        }
+        return calendar.date(from: components) ?? today
+    }
+
+    private static func weekBounds(for date: Date, calendar: Calendar) -> (monday: Date, sunday: Date) {
+        // Find Monday of the week containing `date`
+        var comps = calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: date)
+        comps.weekday = 2 // Monday
+        let monday = calendar.date(from: comps) ?? date
+        let sunday = calendar.date(byAdding: .day, value: 6, to: monday) ?? date
+        return (monday, sunday)
+    }
+
+    private static func rangesOverlap(start: Date, end: Date, windowStart: Date, windowEnd: Date) -> Bool {
+        start <= windowEnd && end >= windowStart
+    }
+
+    private static func date(from string: String) -> Date? {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.timeZone = TimeZone.current
+        return formatter.date(from: string)
+    }
+}
+

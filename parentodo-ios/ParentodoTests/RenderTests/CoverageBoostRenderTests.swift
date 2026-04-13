@@ -9,13 +9,13 @@ struct RootViewRenderTests {
     @MainActor
     private static func makeSUT(flow: AppState.AppFlow) -> some View {
         let appState = RenderTestHelpers.makeAppState(flow: flow)
+        let store = FamilyDataStore(todoRepo: MockTodoRepository())
         return RootView(
             authRepository: MockAuthRepository(),
             userRepository: MockUserRepository(),
             familyRepository: MockFamilyRepository(),
-            todoRepository: MockTodoRepository(),
             geoRepository: MockGeoRepository()
-        ).environment(appState)
+        ).environment(appState).environment(store)
     }
 
     @Test("renders splash flow")

@@ -5,7 +5,7 @@ import Observation
 final class OnboardingFlowViewModel {
     private let userRepository: UserRepositoryProtocol
     let familyRepo: FamilyRepositoryProtocol
-    private let todoRepo: TodoRepositoryProtocol
+    private let familyDataStore: FamilyDataStore
 
     var isCreatingFamily = false
     var joinError: String?
@@ -19,13 +19,13 @@ final class OnboardingFlowViewModel {
     init(
         userRepository: UserRepositoryProtocol,
         familyRepository: FamilyRepositoryProtocol,
-        todoRepository: TodoRepositoryProtocol,
+        familyDataStore: FamilyDataStore,
         inviteToken: String? = nil,
         inviteFamilyId: String? = nil
     ) {
         self.userRepository = userRepository
         self.familyRepo = familyRepository
-        self.todoRepo = todoRepository
+        self.familyDataStore = familyDataStore
         self.inviteToken = inviteToken
         self.inviteFamilyId = inviteFamilyId
     }
@@ -67,9 +67,10 @@ final class OnboardingFlowViewModel {
                 let familyResult = try await submitFamily(uid: uid, childInputs: childInputs)
 
                 // Create todos from selected guides
+                // Set familyId on the store so createFromGuide can write to the right family.
+                familyDataStore.familyId = familyResult.familyId
                 if !familyResult.childMemberIds.isEmpty {
                     try await createTodosFromSelectedGuides(
-                        familyId: familyResult.familyId,
                         childMemberIds: familyResult.childMemberIds,
                         selectedSetIds: onboardingState.selectedGuides,
                         children: onboardingState.children,
@@ -148,11 +149,11 @@ final class OnboardingFlowViewModel {
     }
 
     /// Create todos for each selected guide × matching child.
+    /// Routes through FamilyDataStore so todos.didSet → reschedule chain fires.
     /// Auto-assigns guides by anchor type:
     /// - due_date → pregnant children
     /// - birth_date/school_entry_date → born children
     private func createTodosFromSelectedGuides(
-        familyId: String,
         childMemberIds: [String],
         selectedSetIds: Set<String>,
         children: [Child],
@@ -186,8 +187,7 @@ final class OnboardingFlowViewModel {
                     schoolSystem: guide.schoolSystem
                 )
 
-                try await todoRepo.createFromGuide(
-                    familyId: familyId,
+                try await familyDataStore.createFromGuide(
                     guide: guide,
                     memberId: memberId,
                     anchorDate: anchorDate

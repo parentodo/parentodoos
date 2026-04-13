@@ -3,11 +3,11 @@ import AppTrackingTransparency
 
 struct RootView: View {
     @Environment(AppState.self) private var appState
+    @Environment(FamilyDataStore.self) private var familyDataStore
 
     let authRepository: AuthRepositoryProtocol
     let userRepository: UserRepositoryProtocol
     let familyRepository: FamilyRepositoryProtocol
-    let todoRepository: TodoRepositoryProtocol
     let geoRepository: GeoRepositoryProtocol
     @State private var loginViewModel: LoginViewModel?
     @State private var hasCheckedSession = false
@@ -29,7 +29,7 @@ struct RootView: View {
                 OnboardingFlowView(
                     userRepository: userRepository,
                     familyRepository: familyRepository,
-                    todoRepository: todoRepository,
+                    familyDataStore: familyDataStore,
                     inviteToken: resolvedInvite?.token,
                     inviteFamilyId: resolvedInvite?.familyId
                 )
