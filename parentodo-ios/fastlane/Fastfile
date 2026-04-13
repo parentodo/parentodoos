@@ -52,7 +52,7 @@ platform :ios do
     match(
       type: "appstore",
       app_identifier: "com.2pac.parentodo.dev",
-      readonly: false
+      readonly: true
     )
 
     # Set up App Store Connect API key (needed for build number + TestFlight upload)
@@ -119,7 +119,7 @@ platform :ios do
     match(
       type: "appstore",
       app_identifier: "com.2pac.parentodo.prod",
-      readonly: false
+      readonly: true
     )
 
     # Auto-increment build number using App Store Connect API
