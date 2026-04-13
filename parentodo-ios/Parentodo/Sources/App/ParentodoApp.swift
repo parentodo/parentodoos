@@ -135,6 +135,15 @@ struct ParentodoApp: App {
                         rescheduleCoordinator?.members = members
                         rescheduleCoordinator?.schedulePendingReschedule()
                     }
+                    // Wire FamilyDataStore → BriefingConfig load (after family is known)
+                    familyDataStore.onFamilyLoaded = { [weak rescheduleCoordinator] familyId in
+                        Task { @MainActor [weak rescheduleCoordinator] in
+                            await rescheduleCoordinator?.loadBriefingConfig(
+                                familyId: familyId,
+                                repository: todoRepository
+                            )
+                        }
+                    }
                 }
                 .onOpenURL { url in
                     // Priority 1: Magic link sign-in

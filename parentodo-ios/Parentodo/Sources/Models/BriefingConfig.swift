@@ -39,4 +39,13 @@ struct BriefingConfig: Codable, Equatable, Sendable {
         thisWeek: BriefingWindowConfig(hour: 9, minute: 0, weekday: 2, enabled: true),  // Monday
         nextWeek: BriefingWindowConfig(hour: 18, minute: 0, weekday: 6, enabled: true)  // Friday
     )
+
+    /// Returns the window config for the given BriefingWindow.
+    func windowConfig(for window: BriefingWindow) -> BriefingWindowConfig {
+        switch window {
+        case .today: return today
+        case .thisWeek: return thisWeek
+        case .nextWeek: return nextWeek
+        }
+    }
 }

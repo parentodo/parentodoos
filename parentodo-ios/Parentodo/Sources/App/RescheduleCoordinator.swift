@@ -15,18 +15,46 @@ final class RescheduleCoordinator {
     var todos: [Todo] = []
     var members: [FamilyMemberInfo] = []
 
+    /// Per-window briefing schedule config, loaded from Firestore.
+    private(set) var briefingConfig: BriefingConfig = .systemDefault
+
+    /// Daily habit streaks keyed by todoId — persisted locally as JSON.
+    private(set) var habitStreaks: [String: HabitStreak] = [:]
+
     // MARK: - Private
 
     private var debounceTask: Task<Void, Never>?
     private let notificationCenter: NotificationScheduling
+    private var todoRepository: (any TodoRepositoryProtocol)?
+    private var currentFamilyId: String?
 
     /// Tracks which notification IDs are currently scheduled (for diff-based reconciliation)
     private var scheduledIdentifiers: Set<String> = []
+
+    /// File URL for local HabitStreak persistence.
+    private static var habitStreaksFileURL: URL {
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        return dir.appendingPathComponent("habit_streaks.json")
+    }
 
     // MARK: - Init
 
     init(notificationCenter: NotificationScheduling) {
         self.notificationCenter = notificationCenter
+        loadHabitStreaksFromDisk()
+    }
+
+    // MARK: - Configuration
+
+    /// Load BriefingConfig from Firestore. Call after family is loaded.
+    func loadBriefingConfig(familyId: String, repository: any TodoRepositoryProtocol) async {
+        currentFamilyId = familyId
+        todoRepository = repository
+        do {
+            briefingConfig = try await repository.fetchBriefingConfig(familyId: familyId)
+        } catch {
+            // Keep systemDefault on error
+        }
     }
 
     // MARK: - AC16: Debounced Reschedule
@@ -63,6 +91,37 @@ final class RescheduleCoordinator {
         } catch {
             permissionDenied = true
         }
+    }
+
+    // MARK: - HabitStreak Persistence
+
+    private func loadHabitStreaksFromDisk() {
+        let url = Self.habitStreaksFileURL
+        guard let data = try? Data(contentsOf: url),
+              let streaks = try? JSONDecoder().decode([String: HabitStreak].self, from: data) else {
+            return
+        }
+        habitStreaks = streaks
+    }
+
+    private func saveHabitStreamsToDisk() {
+        guard let data = try? JSONEncoder().encode(habitStreaks) else { return }
+        try? data.write(to: Self.habitStreaksFileURL, options: .atomic)
+    }
+
+    /// Update a habit streak after todo completion/miss. Persists to disk.
+    func recordHabitCompletion(todoId: String, on date: Date) {
+        var streak = habitStreaks[todoId] ?? HabitStreak(todoId: todoId)
+        streak.recordCompletion(on: date)
+        habitStreaks[todoId] = streak
+        saveHabitStreamsToDisk()
+    }
+
+    func recordHabitMiss(todoId: String, on date: Date) {
+        var streak = habitStreaks[todoId] ?? HabitStreak(todoId: todoId)
+        streak.recordMiss(on: date)
+        habitStreaks[todoId] = streak
+        saveHabitStreamsToDisk()
     }
 
     // MARK: - Core Scheduling Engine
@@ -113,15 +172,40 @@ final class RescheduleCoordinator {
         fixedDescriptors.append(contentsOf: habitInitials)
 
         for todo in habitTodos {
-            let followUps = DailyHabitScheduler.followUpDescriptors(
+            let streak = habitStreaks[todo.id]
+
+            // AC23: Cooldown — skip follow-ups for habits in every-other-day mode
+            if let streak, streak.shouldCooldown {
+                // Skip follow-up notifications for today; initial repeating alarm still fires
+                continue
+            }
+
+            var followUps = DailyHabitScheduler.followUpDescriptors(
                 for: todo, forDate: now, now: now
             )
+
+            // AC23: Miss recovery — prepend suggestion to notification body
+            if let streak, let suggestion = streak.missRecoverySuggestion {
+                followUps = followUps.map { desc in
+                    NotificationDescriptor(
+                        identifier: desc.identifier,
+                        title: desc.title,
+                        body: suggestion,
+                        triggerDate: desc.triggerDate,
+                        repeats: desc.repeats,
+                        priority: desc.priority,
+                        categoryIdentifier: desc.categoryIdentifier,
+                        userInfo: desc.userInfo
+                    )
+                }
+            }
+
             dynamicDescriptors.append(contentsOf: followUps)
         }
 
         // Track 2: Briefing → fixed (repeating window notifications)
         let briefingDescs = BriefingScheduler.descriptors(
-            track2Todos: track2Todos, today: now
+            track2Todos: track2Todos, today: now, briefingConfig: briefingConfig
         )
         // Briefing descriptors with repeats:true go to fixed, others to dynamic
         for desc in briefingDescs {

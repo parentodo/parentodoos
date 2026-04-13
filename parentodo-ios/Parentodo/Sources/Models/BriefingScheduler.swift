@@ -107,12 +107,14 @@ enum BriefingScheduler {
     /// - Parameters:
     ///   - track2Todos: All Track 2 todos (caller must pre-filter by track).
     ///   - today: Current date for window assignment.
-    ///   - config: Briefing configuration.
+    ///   - briefingConfig: Per-window alarm schedule configuration.
+    ///   - displayConfig: Briefing display configuration (preview count, locale).
     /// - Returns: Up to 3 descriptors (one per window), suppressing empty windows.
     static func descriptors(
         track2Todos: [Todo],
         today: Date,
-        config: BriefingDisplayConfig = .default
+        briefingConfig: BriefingConfig = .systemDefault,
+        displayConfig: BriefingDisplayConfig = .default
     ) -> [NotificationDescriptor] {
         var result: [NotificationDescriptor] = []
 
@@ -122,6 +124,10 @@ enum BriefingScheduler {
             // Suppress empty windows
             guard !windowTodos.isEmpty else { continue }
 
+            // Skip disabled windows
+            let windowConfig = briefingConfig.windowConfig(for: window)
+            guard windowConfig.enabled else { continue }
+
             let pending = windowTodos.filter { $0.status == .open }
             let allDone = pending.isEmpty && !windowTodos.isEmpty
 
@@ -130,10 +136,10 @@ enum BriefingScheduler {
                 todos: windowTodos,
                 pending: pending,
                 allDone: allDone,
-                config: config
+                config: displayConfig
             )
 
-            let triggerDate = triggerTime(for: window, today: today)
+            let triggerDate = triggerTime(for: window, today: today, windowConfig: windowConfig)
             let dateKey = "repeating"
             let alertType = "briefing_\(window.rawValue)"
 
@@ -185,27 +191,44 @@ enum BriefingScheduler {
         return BriefingContent(window: window, title: title, body: preview + suffix, kind: .regular)
     }
 
-    /// Canonical trigger time for each briefing window.
-    private static func triggerTime(for window: BriefingWindow, today: Date) -> Date {
+    /// Canonical trigger time for each briefing window, respecting user-configured hour/minute.
+    private static func triggerTime(
+        for window: BriefingWindow,
+        today: Date,
+        windowConfig: BriefingWindowConfig
+    ) -> Date {
         let calendar = Calendar.current
         var components = calendar.dateComponents([.year, .month, .day], from: today)
         switch window {
         case .today:
-            // Daily at 08:00
-            components.hour = 8; components.minute = 0; components.second = 0
+            components.hour = windowConfig.hour
+            components.minute = windowConfig.minute
+            components.second = 0
         case .thisWeek:
-            // Weekly on Monday at 08:00 — find next Monday
+            let weekday = windowConfig.weekday ?? 2 // default Monday
             let (monday, _) = Self.weekBounds(for: today, calendar: calendar)
-            let mc = calendar.dateComponents([.year, .month, .day], from: monday)
+            // Offset from Monday (weekday 2 = 0 offset, 3 = 1, etc.)
+            let offset = max(0, weekday - 2)
+            let targetDay = calendar.date(byAdding: .day, value: offset, to: monday) ?? monday
+            let mc = calendar.dateComponents([.year, .month, .day], from: targetDay)
             components = mc
-            components.hour = 8; components.minute = 0; components.second = 0
+            components.hour = windowConfig.hour
+            components.minute = windowConfig.minute
+            components.second = 0
         case .nextWeek:
-            // Weekly on Friday at 18:00 (preview of next week)
+            let weekday = windowConfig.weekday ?? 6 // default Friday
             let (thisMonday, _) = Self.weekBounds(for: today, calendar: calendar)
-            let thisFriday = calendar.date(byAdding: .day, value: 4, to: thisMonday)!
-            let fc = calendar.dateComponents([.year, .month, .day], from: thisFriday)
+            // Offset from Monday of next week
+            guard let nextMonday = calendar.date(byAdding: .day, value: 7, to: thisMonday) else {
+                return today
+            }
+            let offset = max(0, weekday - 2)
+            let targetDay = calendar.date(byAdding: .day, value: offset, to: nextMonday) ?? nextMonday
+            let fc = calendar.dateComponents([.year, .month, .day], from: targetDay)
             components = fc
-            components.hour = 18; components.minute = 0; components.second = 0
+            components.hour = windowConfig.hour
+            components.minute = windowConfig.minute
+            components.second = 0
         }
         return calendar.date(from: components) ?? today
     }
