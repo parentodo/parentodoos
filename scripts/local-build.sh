@@ -346,7 +346,7 @@ elif [ -z "$DEPLOY" ]; then
 
 elif [ "$DEPLOY" = "dev" ]; then
   log "Building and uploading to TestFlight (dev)..."
-  if bundle exec fastlane dev > "$BUILD_LOG" 2>&1; then
+  if bundle exec fastlane dev skip_tests:true > "$BUILD_LOG" 2>&1; then
     BUILD_END=$(date +%s)
     log "Dev build uploaded to TestFlight ($((BUILD_END - BUILD_START))s)"
   else

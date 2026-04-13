@@ -31,6 +31,12 @@ EXCEPTIONS = {
     "DescriptorKind",
     "PromotionResult",
     "NotificationIdentifier",
+    # Internal constants used within NotificationDelegate.swift (same-file refs only)
+    "NotificationAction",
+    "NotificationCategory",
+    "NotificationUserInfoKey",
+    # Registered in ParentodoApp but no cross-file type reference
+    "BackgroundTaskRegistrar",
 }
 
 symbols = {}
