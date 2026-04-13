@@ -64,7 +64,7 @@ enum HardLegalScheduler {
             guard offset.daysBeforeDeadline <= daysRemaining else { continue }
 
             guard let alertDay = calendar.date(byAdding: .day, value: -offset.daysBeforeDeadline, to: deadlineDay),
-                  var triggerDate = calendar.date(byAdding: .hour, value: offset.fireHour, to: alertDay)
+                  let triggerDate = calendar.date(byAdding: .hour, value: offset.fireHour, to: alertDay)
             else { continue }
 
             // If trigger is in the past, skip

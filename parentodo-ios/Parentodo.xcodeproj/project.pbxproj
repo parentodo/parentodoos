@@ -41,6 +41,7 @@
 		3199AD2E80F03D77E80834D8 /* SettingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A369DDE01C8949049C37FFFB /* SettingView.swift */; };
 		31A042E819AA50252BD32531 /* WindowDisplayFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2955A2E1681EA1AE6FACD2B8 /* WindowDisplayFormatter.swift */; };
 		33741C4201CE0E44E42B47AE /* kr_grade3_events.json in Resources */ = {isa = PBXBuildFile; fileRef = 1A6258B7B02575F6A1D7C4A3 /* kr_grade3_events.json */; };
+		33881B294CBE9B008AC3BAF8 /* RescheduleCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAEFA40EFC4A66EF99AE2DB0 /* RescheduleCoordinator.swift */; };
 		34773F6E58699A9FA18E6C36 /* MockFamilyRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33101830970AFE2A62E2B35D /* MockFamilyRepository.swift */; };
 		358AAF7969839A603A438309 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74D071912E768145A89A2D02 /* MainTabView.swift */; };
 		361C1155CC68E4FC4B1FE3EE /* ScheduleResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A32B76CB7F49C34901AF231 /* ScheduleResolverTests.swift */; };
@@ -73,6 +74,7 @@
 		6974F2013DF87F8CD00105F6 /* ScheduleShiftServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D33159AE5CD70AFDA9655C /* ScheduleShiftServiceTests.swift */; };
 		6F8FECD99EE70677DFB2FD8B /* TaskTypeMigration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 665AECCD4065F5F41AD2F136 /* TaskTypeMigration.swift */; };
 		70702E564B5CE8436AF13129 /* MockTodoRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F2AD777D2409D8F3397C089 /* MockTodoRepository.swift */; };
+		709BBDBD40D8C8A918F87830 /* LiveNotificationCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21BFA6F0EEA26C68ADA03909 /* LiveNotificationCenter.swift */; };
 		70DD0F5BC9C6D113A8F0FEBE /* TodoRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA4EDEBC57BF1C30C1582354 /* TodoRepository.swift */; };
 		7449A57A287A398E8E08A354 /* TodoSetSelectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9465114F4AC27810E339B8A /* TodoSetSelectionView.swift */; };
 		759C555F4EBAA0060DBDC2BB /* StatusViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CADED7A23D7624FE63D4BB4C /* StatusViewModel.swift */; };
@@ -94,8 +96,8 @@
 		90C6BBFA509B340C938C7ADB /* FamilyDataStoreShiftTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40481ACD7F4C7D2AFD919E33 /* FamilyDataStoreShiftTests.swift */; };
 		91DC215CB39835F9CFD404B8 /* KoreanTemplates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E3D25F4A062537C265E5C70 /* KoreanTemplates.swift */; };
 		95364E84742AA304C32C4BB5 /* ViewRenderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99BDCF78DD06E8ADB77B9D1A /* ViewRenderTests.swift */; };
-		968DD1FD3C83BA5AD8A9F892 /* RescheduleCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8905B0D400D5EC8F3D6A172 /* RescheduleCoordinator.swift */; };
 		9754871E715D9C3A79AB9106 /* TwoTrackReminderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39A0F91646CA893FD8650960 /* TwoTrackReminderTests.swift */; };
+		98485792F306AC66A76A9313 /* MockNotificationCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97BC0DD0BC5F71DAC7EBB768 /* MockNotificationCenter.swift */; };
 		98DC4DE55DB4FAC83A18E84F /* CoverageBoostRenderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E695FFE3AF3ECF35C7934C4 /* CoverageBoostRenderTests.swift */; };
 		9B694A1575EA820F4CD21CDD /* AppStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E2C4B4E5B006AB171BA696A /* AppStateTests.swift */; };
 		9B90343078A1BAEB9B1A217C /* jp_high_school_2.json in Resources */ = {isa = PBXBuildFile; fileRef = 979F7245B5D46E439C81597A /* jp_high_school_2.json */; };
@@ -181,6 +183,7 @@
 		1A6258B7B02575F6A1D7C4A3 /* kr_grade3_events.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = kr_grade3_events.json; sourceTree = "<group>"; };
 		1C20D7689FC218AE833FE9AB /* BackgroundTaskRegistrar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundTaskRegistrar.swift; sourceTree = "<group>"; };
 		1D7CF2CB8FC62DFADE4A43B4 /* ObjCExceptionCatcher.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ObjCExceptionCatcher.m; sourceTree = "<group>"; };
+		21BFA6F0EEA26C68ADA03909 /* LiveNotificationCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveNotificationCenter.swift; sourceTree = "<group>"; };
 		2737B472A42E5FE81A8412DF /* SettingViewModelAdditionalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingViewModelAdditionalTests.swift; sourceTree = "<group>"; };
 		27F84FADC7FF92666DCCB0B7 /* MockUserRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockUserRepository.swift; sourceTree = "<group>"; };
 		2955A2E1681EA1AE6FACD2B8 /* WindowDisplayFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowDisplayFormatter.swift; sourceTree = "<group>"; };
@@ -244,6 +247,7 @@
 		95DFFC7DD7CA0FED6A7D9A28 /* OnboardingFlowViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlowViewModel.swift; sourceTree = "<group>"; };
 		96FFD4AED2FA54FF1CA6BD86 /* Parentodo.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Parentodo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		979F7245B5D46E439C81597A /* jp_high_school_2.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = jp_high_school_2.json; sourceTree = "<group>"; };
+		97BC0DD0BC5F71DAC7EBB768 /* MockNotificationCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockNotificationCenter.swift; sourceTree = "<group>"; };
 		980B95E759202D4178E4ADAC /* GeoRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeoRepository.swift; sourceTree = "<group>"; };
 		99BDCF78DD06E8ADB77B9D1A /* ViewRenderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewRenderTests.swift; sourceTree = "<group>"; };
 		9E2C16F6B3E19A0FDBF30A4A /* OnboardingFlowViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlowViewModelTests.swift; sourceTree = "<group>"; };
@@ -274,7 +278,6 @@
 		C5997796EC24234925AC7445 /* SettingViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingViewModel.swift; sourceTree = "<group>"; };
 		C6EBBA76D622BE6AE6A0B2B9 /* UserRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserRepository.swift; sourceTree = "<group>"; };
 		C78A9EE908D9E631D7376097 /* LoginViewModel+MagicLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LoginViewModel+MagicLink.swift"; sourceTree = "<group>"; };
-		C8905B0D400D5EC8F3D6A172 /* RescheduleCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RescheduleCoordinator.swift; sourceTree = "<group>"; };
 		CABB18834E6C50EA8890C07B /* kr_birth_preparation.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = kr_birth_preparation.json; sourceTree = "<group>"; };
 		CADED7A23D7624FE63D4BB4C /* StatusViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusViewModel.swift; sourceTree = "<group>"; };
 		CF4A8B478BA4AA9E880705A1 /* AuthRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthRepository.swift; sourceTree = "<group>"; };
@@ -282,6 +285,7 @@
 		D0AB8F79A78002559F887814 /* KoreanTemplateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KoreanTemplateTests.swift; sourceTree = "<group>"; };
 		D6CA10A349F6E79F22054BC8 /* RenderTestHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderTestHelpers.swift; sourceTree = "<group>"; };
 		DA100B8860B030CEEB17E525 /* SharedComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedComponents.swift; sourceTree = "<group>"; };
+		DAEFA40EFC4A66EF99AE2DB0 /* RescheduleCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RescheduleCoordinator.swift; sourceTree = "<group>"; };
 		DB1C4416CEBDCEADFFEAEA6C /* FilterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterView.swift; sourceTree = "<group>"; };
 		DC5A6F386964D9F247CCE7BD /* ModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelTests.swift; sourceTree = "<group>"; };
 		E0D247BF8E0A110B04D857D5 /* LoginViewModelAdditionalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginViewModelAdditionalTests.swift; sourceTree = "<group>"; };
@@ -420,6 +424,7 @@
 				2BBA6AD1F68C7B3255FA0720 /* MockAuthRepository.swift */,
 				33101830970AFE2A62E2B35D /* MockFamilyRepository.swift */,
 				E101A12D563DDD9ACFFC2E8E /* MockGeoRepository.swift */,
+				97BC0DD0BC5F71DAC7EBB768 /* MockNotificationCenter.swift */,
 				3F2AD777D2409D8F3397C089 /* MockTodoRepository.swift */,
 				27F84FADC7FF92666DCCB0B7 /* MockUserRepository.swift */,
 			);
@@ -498,10 +503,12 @@
 			children = (
 				1C20D7689FC218AE833FE9AB /* BackgroundTaskRegistrar.swift */,
 				0E9CA366030919078AD53159 /* CrashLogger.swift */,
+				21BFA6F0EEA26C68ADA03909 /* LiveNotificationCenter.swift */,
 				B8EE8CD89574DB34CF5B5EB4 /* NotificationDelegate.swift */,
 				F84D828935F4BDD5B38A7F3A /* ObjCExceptionCatcher.h */,
 				1D7CF2CB8FC62DFADE4A43B4 /* ObjCExceptionCatcher.m */,
 				90C852AF4B02055DEB00517F /* ParentodoApp.swift */,
+				DAEFA40EFC4A66EF99AE2DB0 /* RescheduleCoordinator.swift */,
 				8CD82173EC4688E559D129A8 /* RootView.swift */,
 			);
 			path = App;
@@ -542,7 +549,6 @@
 				BE920C31B5BCDCA5EC09C38A /* NotificationScheduling.swift */,
 				7B615EDE453BD7964FE27942 /* ParentodoUser.swift */,
 				688CF2E661B7845F30A22EFD /* PromotionEngine.swift */,
-				C8905B0D400D5EC8F3D6A172 /* RescheduleCoordinator.swift */,
 				C252A377F80C1F934F2D431C /* ScheduleResolver.swift */,
 				7701D2D4559454B36D3C816D /* ScheduleRule.swift */,
 				F7878042A3870FFCFD2CE717 /* ScheduleShiftService.swift */,
@@ -891,6 +897,7 @@
 				C4E7800C4A527623546D1C83 /* MockAuthRepository.swift in Sources */,
 				34773F6E58699A9FA18E6C36 /* MockFamilyRepository.swift in Sources */,
 				0C667270D487C8A99738D6C2 /* MockGeoRepository.swift in Sources */,
+				98485792F306AC66A76A9313 /* MockNotificationCenter.swift in Sources */,
 				70702E564B5CE8436AF13129 /* MockTodoRepository.swift in Sources */,
 				02BBEE0BB8E83A5AEA7AA789 /* MockUserRepository.swift in Sources */,
 				1F2EA7137CE1A91C6F11F16C /* ModelTests.swift in Sources */,
@@ -958,6 +965,7 @@
 				C56D0A1EAD6085588ABB49A3 /* InviteCodeEntryViewModel.swift in Sources */,
 				AAD00F9DA1EF2E893BE533CD /* InvitePromptView.swift in Sources */,
 				91DC215CB39835F9CFD404B8 /* KoreanTemplates.swift in Sources */,
+				709BBDBD40D8C8A918F87830 /* LiveNotificationCenter.swift in Sources */,
 				2066544766C51F9A61B96309 /* LoginSubViews.swift in Sources */,
 				379DBE7A8D8214195EA0BD34 /* LoginView.swift in Sources */,
 				D0F6FC09C4DAD6D316EEC1B0 /* LoginViewModel+MagicLink.swift in Sources */,
@@ -974,7 +982,7 @@
 				23DD1B966BFA6C2CFB4F492B /* ParentodoApp.swift in Sources */,
 				7868E28B5E17F9215CA2CA06 /* ParentodoUser.swift in Sources */,
 				D218F80DE9F20C90F0DF7946 /* PromotionEngine.swift in Sources */,
-				968DD1FD3C83BA5AD8A9F892 /* RescheduleCoordinator.swift in Sources */,
+				33881B294CBE9B008AC3BAF8 /* RescheduleCoordinator.swift in Sources */,
 				2C15EFAD924BC3C38738DF2A /* RootView.swift in Sources */,
 				3716263A3B9BF76AC3763442 /* ScheduleEditSheet.swift in Sources */,
 				1B166C7F623C7CAF9717E925 /* ScheduleEditViewModel.swift in Sources */,
