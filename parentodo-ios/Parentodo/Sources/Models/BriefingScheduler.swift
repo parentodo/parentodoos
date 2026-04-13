@@ -65,6 +65,15 @@ enum BriefingScheduler {
             return .nextWeek
         }
 
+        // Within a month: overlaps with the 30-day horizon from today,
+        // but not already caught by today/thisWeek/nextWeek above.
+        guard let thirtyDaysOut = calendar.date(byAdding: .day, value: 30, to: todayStart) else {
+            return nil
+        }
+        if rangesOverlap(start: startDate, end: endDate, windowStart: todayStart, windowEnd: thirtyDaysOut) {
+            return .withinAMonth
+        }
+
         return nil
     }
 
@@ -173,6 +182,7 @@ enum BriefingScheduler {
             case .today: title = "Today's tasks — all done!"
             case .thisWeek: title = "This week's tasks — all done!"
             case .nextWeek: title = "Next week's tasks — looking great!"
+            case .withinAMonth: title = "This month's tasks — all done!"
             }
             return BriefingContent(window: window, title: title, body: "Great job keeping up.", kind: .congratulatory)
         }
@@ -182,6 +192,7 @@ enum BriefingScheduler {
         case .today: windowLabel = "Today"
         case .thisWeek: windowLabel = "This week"
         case .nextWeek: windowLabel = "Next week"
+        case .withinAMonth: windowLabel = "Coming up"
         }
 
         let title = "\(windowLabel): \(pending.count) task\(pending.count == 1 ? "" : "s") pending"
@@ -226,6 +237,17 @@ enum BriefingScheduler {
             let targetDay = calendar.date(byAdding: .day, value: offset, to: nextMonday) ?? nextMonday
             let fc = calendar.dateComponents([.year, .month, .day], from: targetDay)
             components = fc
+            components.hour = windowConfig.hour
+            components.minute = windowConfig.minute
+            components.second = 0
+        case .withinAMonth:
+            // Weekly repeating on configured weekday (default Sunday)
+            let weekday = windowConfig.weekday ?? 1 // default Sunday
+            let (thisMonday, _) = Self.weekBounds(for: today, calendar: calendar)
+            let offset = (weekday == 1) ? 6 : max(0, weekday - 2)
+            let targetDay = calendar.date(byAdding: .day, value: offset, to: thisMonday) ?? today
+            let sc = calendar.dateComponents([.year, .month, .day], from: targetDay)
+            components = sc
             components.hour = windowConfig.hour
             components.minute = windowConfig.minute
             components.second = 0

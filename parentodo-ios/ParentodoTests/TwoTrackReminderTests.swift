@@ -1914,9 +1914,9 @@ struct TrackClassifierExtendedTests {
         #expect(ReminderTrack.track2Briefing.rawValue == "track2_briefing")
     }
 
-    @Test("BriefingWindow allCases has 3 elements")
+    @Test("BriefingWindow allCases has 4 elements")
     func briefingWindowCases() {
-        #expect(BriefingWindow.allCases.count == 3)
+        #expect(BriefingWindow.allCases.count == 4)
     }
 
     @Test("TaskType allCases has 6 elements")

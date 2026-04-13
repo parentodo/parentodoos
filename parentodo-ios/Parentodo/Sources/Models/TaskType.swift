@@ -27,4 +27,5 @@ enum BriefingWindow: String, Codable, Sendable, CaseIterable {
     case today
     case thisWeek = "this_week"
     case nextWeek = "next_week"
+    case withinAMonth = "within_a_month"
 }

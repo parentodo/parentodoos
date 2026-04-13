@@ -128,21 +128,20 @@ struct ParentodoApp: App {
                 .environment(appState)
                 .environment(familyDataStore)
                 .environment(rescheduleCoordinator)
-                .task {
-                    // Wire FamilyDataStore → RescheduleCoordinator
-                    familyDataStore.onTodosChanged = { [weak rescheduleCoordinator] todos, members in
-                        rescheduleCoordinator?.todos = todos
-                        rescheduleCoordinator?.members = members
-                        rescheduleCoordinator?.schedulePendingReschedule()
-                    }
-                    // Wire FamilyDataStore → BriefingConfig load (after family is known)
-                    familyDataStore.onFamilyLoaded = { [weak rescheduleCoordinator] familyId in
-                        Task { @MainActor [weak rescheduleCoordinator] in
-                            await rescheduleCoordinator?.loadBriefingConfig(
-                                familyId: familyId,
-                                repository: todoRepository
-                            )
-                        }
+                .onChange(of: familyDataStore.todosRevision) { _, _ in
+                    guard !familyDataStore.todos.isEmpty else { return }
+                    rescheduleCoordinator.todos = familyDataStore.todos
+                    rescheduleCoordinator.members = familyDataStore.members
+                    rescheduleCoordinator.schedulePendingReschedule()
+                }
+                .onChange(of: familyDataStore.isLoaded) { _, loaded in
+                    guard loaded, let familyId = familyDataStore.familyId else { return }
+                    Task {
+                        await rescheduleCoordinator.requestPermissionIfNeeded()
+                        await rescheduleCoordinator.loadBriefingConfig(
+                            familyId: familyId,
+                            repository: todoRepository
+                        )
                     }
                 }
                 .onOpenURL { url in

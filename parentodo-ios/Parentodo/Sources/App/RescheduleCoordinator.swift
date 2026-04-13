@@ -1,3 +1,4 @@
+import os
 import Foundation
 
 /// Coordinates notification rescheduling across the 2-track reminder system.
@@ -60,6 +61,7 @@ final class RescheduleCoordinator {
     // MARK: - AC16: Debounced Reschedule
 
     func schedulePendingReschedule() {
+        Self.debugLog("schedulePendingReschedule: \(todos.count) todos")
         debounceTask?.cancel()
         debounceTask = Task { [weak self] in
             do {
@@ -124,11 +126,33 @@ final class RescheduleCoordinator {
         saveHabitStreamsToDisk()
     }
 
+    // MARK: - Debug File Logging
+
+    private static func debugLog(_ message: String) {
+        #if DEBUG
+        let logURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("notif_debug.log")
+        let line = "\(Date()) [Reschedule] \(message)\n"
+        if let data = line.data(using: .utf8) {
+            if FileManager.default.fileExists(atPath: logURL.path) {
+                let handle = try? FileHandle(forWritingTo: logURL)
+                handle?.seekToEndOfFile()
+                handle?.write(data)
+                handle?.closeFile()
+            } else {
+                try? data.write(to: logURL)
+            }
+        }
+        #endif
+    }
+
     // MARK: - Core Scheduling Engine
 
+    // swiftlint:disable cyclomatic_complexity function_body_length
     private func performReschedule() async {
         let now = Date()
         let openTodos = todos.filter { $0.status == .open }
+        Self.debugLog("performReschedule: \(openTodos.count) open todos")
 
         // Step 1: Classify todos into tracks
         var track1Todos: [Todo] = []
@@ -222,6 +246,12 @@ final class RescheduleCoordinator {
         )
 
         // Step 4: Diff-based reconciliation
+        Self.debugLog("allocated \(allocated.count) notifications (fixed:\(fixedDescriptors.count) dynamic:\(dynamicDescriptors.count))")
+        Self.debugLog("track1: \(track1Todos.count) track2: \(track2Todos.count)")
+        for todo in track2Todos {
+            let win = BriefingScheduler.assignBriefingWindow(todo: todo, today: now)
+            Self.debugLog("  track2: \(todo.title) ws=\(todo.windowStart) we=\(todo.windowEnd) window=\(win?.rawValue ?? "nil")")
+        }
         let newIdentifiers = Set(allocated.map(\.identifier))
         let toRemove = scheduledIdentifiers.subtracting(newIdentifiers)
         let toAdd = newIdentifiers.subtracting(scheduledIdentifiers)
@@ -236,10 +266,24 @@ final class RescheduleCoordinator {
         // Add new notifications
         let calendar = Calendar.current
         for desc in allocated where toAdd.contains(desc.identifier) {
-            let components = calendar.dateComponents(
-                [.year, .month, .day, .hour, .minute, .weekday],
-                from: desc.triggerDate
-            )
+            let components: DateComponents
+            if desc.repeats {
+                // Repeating: use only time components so it fires every day/week
+                if desc.identifier.contains("briefing_today") || desc.identifier.contains("_initial_") {
+                    // Daily repeating (briefing today + daily habit): hour + minute only
+                    components = calendar.dateComponents([.hour, .minute], from: desc.triggerDate)
+                } else {
+                    // Weekly repeating (briefing this_week/next_week/within_a_month): weekday + hour + minute
+                    components = calendar.dateComponents([.weekday, .hour, .minute], from: desc.triggerDate)
+                }
+            } else {
+                // One-shot: full date components, but skip if trigger is in the past
+                if desc.triggerDate < Date() { continue }
+                components = calendar.dateComponents(
+                    [.year, .month, .day, .hour, .minute],
+                    from: desc.triggerDate
+                )
+            }
             do {
                 try await notificationCenter.addNotification(
                     identifier: desc.identifier,
@@ -258,6 +302,7 @@ final class RescheduleCoordinator {
 
         scheduledIdentifiers = newIdentifiers
     }
+    // swiftlint:enable cyclomatic_complexity function_body_length
 
     // MARK: - AC21: Enrich notification body with child name
 

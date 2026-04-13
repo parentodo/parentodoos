@@ -37,17 +37,14 @@ final class FamilyDataStore {
     var todos: [Todo] = [] {
         didSet {
             recompute()
-            onTodosChanged?(todos, members)
+            todosRevision += 1
         }
     }
 
-    /// Callback for notification rescheduling — set by RescheduleCoordinator in App layer.
-    /// Uses a closure to avoid importing App-layer types in Models.
-    var onTodosChanged: (([Todo], [FamilyMemberInfo]) -> Void)?
+    /// Increments on every todos change — used by SwiftUI .onChange to detect any mutation.
+    private(set) var todosRevision: Int = 0
 
-    /// Callback fired once after the family is loaded (familyId resolved, members fetched).
-    /// Used to trigger BriefingConfig load in App layer.
-    var onFamilyLoaded: ((String) -> Void)?
+    // Callbacks removed — ParentodoApp uses .onChange(of: todosRevision) instead
     var members: [FamilyMemberInfo] = []
     var activeGuides: [GuideRecord] = []
     var availableGuides: [Guide] = []
@@ -100,7 +97,6 @@ final class FamilyDataStore {
             members = try await fetchedMembers
             activeGuides = try await fetchedGuides
             isLoaded = true
-            onFamilyLoaded?(familyId)
 
             // Backfill task_type for todos created before taskType was introduced
             await migrateTaskTypesIfNeeded(familyId: familyId)

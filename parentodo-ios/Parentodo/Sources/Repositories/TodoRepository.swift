@@ -377,6 +377,14 @@ final class TodoRepository: TodoRepositoryProtocol {
               let today = decodeBriefingWindowConfig(todayMap),
               let thisWeek = decodeBriefingWindowConfig(thisWeekMap),
               let nextWeek = decodeBriefingWindowConfig(nextWeekMap) else { return nil }
-        return BriefingConfig(today: today, thisWeek: thisWeek, nextWeek: nextWeek)
+        // withinAMonth is optional — fall back to system default if missing from Firestore
+        let withinAMonth: BriefingWindowConfig
+        if let withinAMonthMap = d["within_a_month"] as? [String: Any],
+           let decoded = decodeBriefingWindowConfig(withinAMonthMap) {
+            withinAMonth = decoded
+        } else {
+            withinAMonth = BriefingConfig.systemDefault.withinAMonth
+        }
+        return BriefingConfig(today: today, thisWeek: thisWeek, nextWeek: nextWeek, withinAMonth: withinAMonth)
     }
 }

@@ -23,7 +23,7 @@ struct BriefingWindowConfig: Codable, Equatable, Sendable {
     }
 }
 
-/// Full briefing schedule configuration for all three windows.
+/// Full briefing schedule configuration for all windows.
 /// `static let systemDefault` is the out-of-the-box configuration.
 struct BriefingConfig: Codable, Equatable, Sendable {
     /// Today's briefing — default 08:00 daily.
@@ -32,12 +32,15 @@ struct BriefingConfig: Codable, Equatable, Sendable {
     var thisWeek: BriefingWindowConfig
     /// Next-week briefing — default Friday 18:00.
     var nextWeek: BriefingWindowConfig
+    /// Within-a-month briefing — default Sunday 20:00 (weekly preview of upcoming items).
+    var withinAMonth: BriefingWindowConfig
 
-    /// System default: Today 08:00, This Week Mon 09:00, Next Week Fri 18:00.
+    /// System default: Today 08:00, This Week Mon 09:00, Next Week Fri 18:00, Within Month Sun 20:00.
     static let systemDefault = BriefingConfig(
         today: BriefingWindowConfig(hour: 8, minute: 0, weekday: nil, enabled: true),
         thisWeek: BriefingWindowConfig(hour: 9, minute: 0, weekday: 2, enabled: true),  // Monday
-        nextWeek: BriefingWindowConfig(hour: 18, minute: 0, weekday: 6, enabled: true)  // Friday
+        nextWeek: BriefingWindowConfig(hour: 18, minute: 0, weekday: 6, enabled: true),  // Friday
+        withinAMonth: BriefingWindowConfig(hour: 20, minute: 0, weekday: 1, enabled: true)  // Sunday
     )
 
     /// Returns the window config for the given BriefingWindow.
@@ -46,6 +49,7 @@ struct BriefingConfig: Codable, Equatable, Sendable {
         case .today: return today
         case .thisWeek: return thisWeek
         case .nextWeek: return nextWeek
+        case .withinAMonth: return withinAMonth
         }
     }
 }
