@@ -12,6 +12,7 @@ struct ParentodoApp: App {
     @State private var rescheduleCoordinator = RescheduleCoordinator(
         notificationCenter: LiveNotificationCenter()
     )
+    private let notificationDelegate = NotificationDelegate()
     private let authRepository: AuthRepository
     private let userRepository: UserRepository
     private let familyRepository: FamilyRepositoryProtocol
@@ -29,6 +30,8 @@ struct ParentodoApp: App {
             geoRepository = GeoRepository()
             return
         }
+
+        UNUserNotificationCenter.current().delegate = notificationDelegate
 
         if FirebaseApp.app() == nil {
             FirebaseApp.configure()

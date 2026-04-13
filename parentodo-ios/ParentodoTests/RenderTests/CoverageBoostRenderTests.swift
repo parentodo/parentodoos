@@ -7,57 +7,53 @@ import SwiftUI
 @Suite("RootView Render")
 struct RootViewRenderTests {
     @MainActor
-    private static func makeSUT(flow: AppState.AppFlow) -> some View {
+    private static func renderFlow(_ flow: AppState.AppFlow) -> CGImage? {
         let appState = RenderTestHelpers.makeAppState(flow: flow)
         let store = FamilyDataStore(todoRepo: MockTodoRepository())
-        return RootView(
+        let coordinator = RescheduleCoordinator(notificationCenter: MockNotificationCenter())
+        let view = RootView(
             authRepository: MockAuthRepository(),
             userRepository: MockUserRepository(),
             familyRepository: MockFamilyRepository(),
             geoRepository: MockGeoRepository()
-        ).environment(appState).environment(store)
+        ).environment(appState).environment(store).environment(coordinator)
+            .frame(width: 393, height: 852)
+        return ImageRenderer(content: view).cgImage
     }
 
     @Test("renders splash flow")
     @MainActor func splashFlow() {
-        let image = RenderTestHelpers.render(Self.makeSUT(flow: .splash))
-        #expect(image != nil)
+        #expect(Self.renderFlow(.splash) != nil)
     }
 
     @Test("renders start flow")
     @MainActor func startFlow() {
-        let image = RenderTestHelpers.render(Self.makeSUT(flow: .start))
-        #expect(image != nil)
+        #expect(Self.renderFlow(.start) != nil)
     }
 
     @Test("renders login flow")
     @MainActor func loginFlow() {
-        let image = RenderTestHelpers.render(Self.makeSUT(flow: .login))
-        #expect(image != nil)
+        #expect(Self.renderFlow(.login) != nil)
     }
 
     @Test("renders onboarding flow")
     @MainActor func onboardingFlow() {
-        let image = RenderTestHelpers.render(Self.makeSUT(flow: .onboarding))
-        #expect(image != nil)
+        #expect(Self.renderFlow(.onboarding) != nil)
     }
 
     @Test("renders att flow")
     @MainActor func attFlow() {
-        let image = RenderTestHelpers.render(Self.makeSUT(flow: .att))
-        #expect(image != nil)
+        #expect(Self.renderFlow(.att) != nil)
     }
 
     @Test("renders tutorial flow")
     @MainActor func tutorialFlow() {
-        let image = RenderTestHelpers.render(Self.makeSUT(flow: .tutorial))
-        #expect(image != nil)
+        #expect(Self.renderFlow(.tutorial) != nil)
     }
 
     @Test("renders main flow")
     @MainActor func mainFlow() {
-        let image = RenderTestHelpers.render(Self.makeSUT(flow: .main))
-        #expect(image != nil)
+        #expect(Self.renderFlow(.main) != nil)
     }
 }
 

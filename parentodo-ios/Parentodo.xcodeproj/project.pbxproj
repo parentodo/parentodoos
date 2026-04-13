@@ -127,6 +127,7 @@
 		C49ED157645F2B43567AFE6F /* AppTrackingTransparency.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 00E93C913FDB2DA2E6D68CCB /* AppTrackingTransparency.framework */; };
 		C4E7800C4A527623546D1C83 /* MockAuthRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BBA6AD1F68C7B3255FA0720 /* MockAuthRepository.swift */; };
 		C56D0A1EAD6085588ABB49A3 /* InviteCodeEntryViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49B20DF4CA4E9B1E661DC128 /* InviteCodeEntryViewModel.swift */; };
+		C822505D248EA86CCF7279BC /* AppLayerCoverageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9455BCCAFB07FC82A1DB6526 /* AppLayerCoverageTests.swift */; };
 		CB8FA2940D47B06003CC306D /* AuthResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1F9DBDCFFF42661CF2C9B26 /* AuthResult.swift */; };
 		D0C2ACDFE816D7AED650AEBD /* FilterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB1C4416CEBDCEADFFEAEA6C /* FilterView.swift */; };
 		D0F6FC09C4DAD6D316EEC1B0 /* LoginViewModel+MagicLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = C78A9EE908D9E631D7376097 /* LoginViewModel+MagicLink.swift */; };
@@ -246,6 +247,7 @@
 		8E646300904A2FBB4D964779 /* InviteCodeEntryViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InviteCodeEntryViewModelTests.swift; sourceTree = "<group>"; };
 		90C852AF4B02055DEB00517F /* ParentodoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParentodoApp.swift; sourceTree = "<group>"; };
 		94510AE304C127DA37A0E725 /* FamilyDataStoreLoadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyDataStoreLoadTests.swift; sourceTree = "<group>"; };
+		9455BCCAFB07FC82A1DB6526 /* AppLayerCoverageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLayerCoverageTests.swift; sourceTree = "<group>"; };
 		95DFFC7DD7CA0FED6A7D9A28 /* OnboardingFlowViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlowViewModel.swift; sourceTree = "<group>"; };
 		96FFD4AED2FA54FF1CA6BD86 /* Parentodo.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Parentodo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		979F7245B5D46E439C81597A /* jp_high_school_2.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = jp_high_school_2.json; sourceTree = "<group>"; };
@@ -596,6 +598,7 @@
 			isa = PBXGroup;
 			children = (
 				60CAEE22FC6E6EEAA6EE5219 /* AppFlowTests.swift */,
+				9455BCCAFB07FC82A1DB6526 /* AppLayerCoverageTests.swift */,
 				0E2C4B4E5B006AB171BA696A /* AppStateTests.swift */,
 				B2CAD2562422C437426A979D /* ATTrackingManagerTests.swift */,
 				49FC559B8100B4E8A5885C86 /* AuthErrorTests.swift */,
@@ -900,6 +903,7 @@
 				2A69D594F617FA33C84C85C6 /* ATTrackingManagerTests.swift in Sources */,
 				2BC1608E485FFA4F7A1B9DF5 /* AdditionalViewRenderTests.swift in Sources */,
 				5294ACC75DF36FF3A37E720D /* AppFlowTests.swift in Sources */,
+				C822505D248EA86CCF7279BC /* AppLayerCoverageTests.swift in Sources */,
 				9B694A1575EA820F4CD21CDD /* AppStateTests.swift in Sources */,
 				68620F6B9FDE0F4F2581A0F2 /* AuthErrorTests.swift in Sources */,
 				F9A42605068549D6A14567FC /* AuthRepositoryIntegrationTests.swift in Sources */,
