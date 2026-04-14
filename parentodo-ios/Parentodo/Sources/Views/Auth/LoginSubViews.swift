@@ -106,6 +106,7 @@ struct EmailWaitingView: View {
 struct PasswordFallbackView: View {
     @Bindable var viewModel: LoginViewModel
     @Binding var passwordText: String
+    @Environment(AppState.self) private var appState
 
     var body: some View {
         VStack(spacing: 12) {
@@ -121,6 +122,10 @@ struct PasswordFallbackView: View {
                         email: viewModel.pendingEmail,
                         password: passwordText
                     )
+                    if viewModel.isAuthenticated {
+                        appState.currentUserUID = viewModel.authResult?.uid
+                        await viewModel.onLogin(appState: appState)
+                    }
                 }
             } label: {
                 Text("Continue")

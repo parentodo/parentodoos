@@ -58,18 +58,15 @@ struct LoginView: View {
                 await viewModel.onLogin(appState: appState)
             }
         }
-        .onChange(of: viewModel.isAuthenticated) { _, isAuth in
-            if isAuth {
-                CrashLogger.debugLog(
-                    "[Auth] onChange fired — auth=true uid=\(viewModel.authResult?.uid ?? "nil")"
-                )
-                appState.currentUserUID = viewModel.authResult?.uid
-                Task { await viewModel.onLogin(appState: appState) }
-            }
-        }
         .onChange(of: appState.pendingMagicLinkURL) { _, url in
             if let url {
-                Task { await viewModel.handleMagicLink(url: url) }
+                Task {
+                    await viewModel.handleMagicLink(url: url)
+                    if viewModel.isAuthenticated {
+                        appState.currentUserUID = viewModel.authResult?.uid
+                        await viewModel.onLogin(appState: appState)
+                    }
+                }
                 appState.pendingMagicLinkURL = nil
             }
         }
