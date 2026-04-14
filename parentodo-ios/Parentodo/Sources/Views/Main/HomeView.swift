@@ -112,8 +112,8 @@ struct HomeView: View {
                 showDeleteConfirm = true
             },
             onComplete: {
-                Task {
-                    withAnimation(.spring()) { expandedTodoId = nil }
+                withAnimation(.spring()) { expandedTodoId = nil }
+                Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(500))
                     store.toggleTodo(todo.id)
                 }
