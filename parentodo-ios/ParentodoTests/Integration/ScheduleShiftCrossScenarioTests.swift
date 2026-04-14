@@ -585,6 +585,152 @@ struct ScheduleShiftCrossScenarioTests {
         #expect(sorted.map(\.sortOrder) == [1, 2, 3])
     }
 
+    // MARK: - Stale SortOrder Recovery
+
+    @Test("Operations repair stale sortOrder from Firestore read")
+    func staleSortOrderRepairedByBothPaths() {
+        // Simulates the production bug: sortOrder values read from Firestore
+        // are stale/desynchronized with windowStart ordering.
+        // Both shiftSolo and shiftWithChain must repair them.
+        var allTodos = [
+            makeTodo(id: "t1", sortOrder: 3, windowStart: "2026-05-01"),  // stale: should be 1
+            makeTodo(id: "t2", sortOrder: 1, windowStart: "2026-05-10"),  // stale: should be 2
+            makeTodo(id: "t3", sortOrder: 2, windowStart: "2026-05-20"),  // stale: should be 3
+        ]
+
+        // Verify initial state IS broken
+        #expect(!ScheduleShiftService.verifySortOrderMatchesWindowStart(allTodos),
+                "Pre-condition: sortOrder should be desynced from windowStart")
+
+        // Solo shift repairs the entire guide's sortOrder
+        var mutations = ScheduleShiftService.shiftSolo(
+            target: allTodos.first { $0.id == "t2" }!,
+            allTodos: allTodos,
+            newStartDate: "2026-05-15",
+            today: today
+        )
+        allTodos = applyMutations(mutations, to: allTodos)
+        assertInvariant(allTodos, after: "solo on stale data")
+        assertSequentialSortOrder(allTodos, after: "solo on stale data")
+
+        // Corrupt sortOrder again (simulate stale Firestore read for other guide members)
+        if let idx = allTodos.firstIndex(where: { $0.id == "t1" }) {
+            allTodos[idx].sortOrder = 99
+        }
+        #expect(!ScheduleShiftService.verifySortOrderMatchesWindowStart(allTodos),
+                "Re-corrupted: sortOrder should be desynced again")
+
+        // Chain shift also repairs the guide's sortOrder
+        mutations = ScheduleShiftService.shiftWithChain(
+            target: allTodos.first { $0.id == "t1" }!,
+            allTodos: allTodos,
+            deltaDays: 3,
+            today: today
+        )
+        allTodos = applyMutations(mutations, to: allTodos)
+        assertInvariant(allTodos, after: "chain on stale data")
+        assertSequentialSortOrder(allTodos, after: "chain on stale data")
+    }
+
+    // MARK: - Diagnostic Integration
+
+    @Test("diagnoseInvariantViolations returns empty after every cross-scenario operation")
+    func diagnosticReportsNoViolationsAfterMixedOps() {
+        var allTodos = [
+            makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01"),
+            makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10"),
+            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
+            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01"),
+        ]
+
+        // Solo shift
+        var mutations = ScheduleShiftService.shiftSolo(
+            target: allTodos.first { $0.id == "t4" }!,
+            allTodos: allTodos,
+            newStartDate: "2026-05-05",
+            today: today
+        )
+        allTodos = applyMutations(mutations, to: allTodos)
+        #expect(ScheduleShiftService.diagnoseInvariantViolations(allTodos).isEmpty,
+                "No violations after solo shift")
+
+        // Chain shift
+        mutations = ScheduleShiftService.shiftWithChain(
+            target: allTodos.first { $0.id == "t2" }!,
+            allTodos: allTodos,
+            deltaDays: 7,
+            today: today
+        )
+        allTodos = applyMutations(mutations, to: allTodos)
+        #expect(ScheduleShiftService.diagnoseInvariantViolations(allTodos).isEmpty,
+                "No violations after chain shift following solo")
+
+        // Solo again
+        mutations = ScheduleShiftService.shiftSolo(
+            target: allTodos.first { $0.id == "t1" }!,
+            allTodos: allTodos,
+            newStartDate: "2026-06-15",
+            today: today
+        )
+        allTodos = applyMutations(mutations, to: allTodos)
+        #expect(ScheduleShiftService.diagnoseInvariantViolations(allTodos).isEmpty,
+                "No violations after second solo shift")
+    }
+
+    // MARK: - userDeltaDays Accumulation
+
+    @Test("userDeltaDays accumulates correctly across mixed solo and chain operations")
+    func userDeltaDaysAccumulatesAcrossOperations() {
+        var allTodos = [
+            makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01"),
+            makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10"),
+            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
+        ]
+
+        // Solo shift t2 forward 5 days (to 05-15)
+        var mutations = ScheduleShiftService.shiftSolo(
+            target: allTodos.first { $0.id == "t2" }!,
+            allTodos: allTodos,
+            newStartDate: "2026-05-15",
+            today: today
+        )
+        allTodos = applyMutations(mutations, to: allTodos)
+        #expect(allTodos.first { $0.id == "t2" }!.userDeltaDays == 5,
+                "Solo +5 days should set userDeltaDays to 5")
+        assertInvariant(allTodos, after: "solo t2 +5")
+
+        // Chain shift from t2 (+3 days): t2 and t3 both shift
+        mutations = ScheduleShiftService.shiftWithChain(
+            target: allTodos.first { $0.id == "t2" }!,
+            allTodos: allTodos,
+            deltaDays: 3,
+            today: today
+        )
+        allTodos = applyMutations(mutations, to: allTodos)
+        #expect(allTodos.first { $0.id == "t2" }!.userDeltaDays == 8,
+                "Solo +5 then chain +3 should accumulate to 8")
+        #expect(allTodos.first { $0.id == "t3" }!.userDeltaDays == 3,
+                "t3 only shifted by chain +3, should be 3")
+        #expect(allTodos.first { $0.id == "t1" }!.userDeltaDays == 0,
+                "t1 before chain target, should be 0")
+        assertInvariant(allTodos, after: "chain from t2 +3")
+
+        // Solo shift t2 backward 10 days
+        let t2current = allTodos.first { $0.id == "t2" }!.windowStart
+        let newDate = ScheduleShiftService.addDays(-10, to: t2current)
+        mutations = ScheduleShiftService.shiftSolo(
+            target: allTodos.first { $0.id == "t2" }!,
+            allTodos: allTodos,
+            newStartDate: newDate,
+            today: today
+        )
+        allTodos = applyMutations(mutations, to: allTodos)
+        #expect(allTodos.first { $0.id == "t2" }!.userDeltaDays == -2,
+                "Solo +5, chain +3, solo -10 should accumulate to -2")
+        assertInvariant(allTodos, after: "solo t2 -10")
+        assertSequentialSortOrder(allTodos, after: "solo t2 -10")
+    }
+
     // MARK: - Past Event Exclusion in Cross-Scenario
 
     @Test("Past-dated open events are excluded from shift targets in cross-scenario")

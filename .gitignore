@@ -93,3 +93,8 @@ docs/todo-template/
 .mcp.json
 .claude
 .codex
+deploy-log.md
+firestore-debug.log
+*.code-workspace
+.accessibility-audit-report.json
+parentodo-ios/Parentodo.xcodeproj/project.pbxproj
