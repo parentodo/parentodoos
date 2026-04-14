@@ -30,6 +30,8 @@ struct InvitePromptView: View {
             DualBottomButtons(
                 backTitle: "No, start fresh",
                 nextTitle: "Yes, I have a code",
+                backIdentifier: "invite-no-start-fresh",
+                nextIdentifier: "invite-yes-code",
                 onBack: onNo,
                 onNext: onYes
             )

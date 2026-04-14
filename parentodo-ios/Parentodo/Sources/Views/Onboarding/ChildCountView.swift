@@ -57,6 +57,7 @@ struct ChildCountView: View {
                                     isSelected: isOptionSelected(option)
                                 )
                             }
+                            .accessibilityIdentifier("onboarding-child-count-\(option.id)")
                         }
                     }
                     .padding(.horizontal, 24)

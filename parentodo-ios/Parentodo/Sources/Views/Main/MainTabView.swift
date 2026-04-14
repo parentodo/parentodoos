@@ -18,6 +18,7 @@ struct MainTabView: View {
                     Text("Home")
                 }
                 .tag(MainTab.home)
+                .accessibilityIdentifier("tab-home")
 
             ContentsView()
                 .tabItem {
@@ -25,6 +26,7 @@ struct MainTabView: View {
                     Text("Guides")
                 }
                 .tag(MainTab.contents)
+                .accessibilityIdentifier("tab-guides")
 
             StatusView()
                 .tabItem {
@@ -32,6 +34,7 @@ struct MainTabView: View {
                     Text("Status")
                 }
                 .tag(MainTab.status)
+                .accessibilityIdentifier("tab-status")
 
             SettingView(
                 authRepository: authRepository,
@@ -43,6 +46,7 @@ struct MainTabView: View {
                     Text("Settings")
                 }
                 .tag(MainTab.setting)
+                .accessibilityIdentifier("tab-settings")
         }
         .tint(.parentodoPinkDark)
         .sheet(isPresented: $showNewTodo) {

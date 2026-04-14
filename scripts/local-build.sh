@@ -344,6 +344,14 @@ elif [ -z "$DEPLOY" ]; then
 
   log "App running in simulator"
 
+  # Accessibility audit: check for missing identifiers on interactive elements
+  AUDIT_SCRIPT="$IOS_DIR/scripts/accessibility-audit.sh"
+  if [ -x "$AUDIT_SCRIPT" ]; then
+    sleep 3  # Wait for app to render initial screen
+    log "Running accessibility audit..."
+    SRCROOT="$IOS_DIR" "$AUDIT_SCRIPT" || true  # Never fail the build
+  fi
+
 elif [ "$DEPLOY" = "dev" ]; then
   log "Building and uploading to TestFlight (dev)..."
   if (cd "$IOS_DIR" && bundle exec fastlane dev skip_tests:true) > "$BUILD_LOG" 2>&1; then

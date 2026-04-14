@@ -65,6 +65,7 @@
 		545C3569CC523BF23448229A /* ZenMaruGothic-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A1BDC373DE9D988A2DD87555 /* ZenMaruGothic-Regular.ttf */; };
 		547157BBB78E15EB2BCCADFF /* GeoRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 980B95E759202D4178E4ADAC /* GeoRepository.swift */; };
 		5C6E36E268B611A6A0837431 /* LoginViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BB2566A3537859EBACB6A4A /* LoginViewModel.swift */; };
+		5E6740C2617BACA53C993620 /* LoginUITest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78B02E41686ED34E0D9A0349 /* LoginUITest.swift */; };
 		621C8DEA27AE7559501A838A /* ParentodoAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4E7B1C5AD626E3EBD3466B5 /* ParentodoAppTests.swift */; };
 		64231AA161F04F64CDF90E2C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7FCE0B379A6CF5863DFAD107 /* PrivacyInfo.xcprivacy */; };
 		65CBB66049D6D59E399EE742 /* StatusPeriodTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56ABA76798D58ED89AB35519 /* StatusPeriodTests.swift */; };
@@ -78,6 +79,7 @@
 		70DD0F5BC9C6D113A8F0FEBE /* TodoRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA4EDEBC57BF1C30C1582354 /* TodoRepository.swift */; };
 		7449A57A287A398E8E08A354 /* TodoSetSelectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9465114F4AC27810E339B8A /* TodoSetSelectionView.swift */; };
 		759C555F4EBAA0060DBDC2BB /* StatusViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CADED7A23D7624FE63D4BB4C /* StatusViewModel.swift */; };
+		75C58FCC8DA55B196688ABCC /* GuideShiftNotificationEmulatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1B222D25B94426AD4CA49EC /* GuideShiftNotificationEmulatorTests.swift */; };
 		75DCB8EA68D7905B6460B3D1 /* AppleSignInCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 756448ADEAD2FEB800DA8784 /* AppleSignInCoordinator.swift */; };
 		7787A6B533CE6ACFEC30530B /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF89F12E89FFD735C8857F71 /* HomeView.swift */; };
 		784E440DD9BFE03232F7B10F /* FamilyRepositoryModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61B9F2A07A1A926797857427 /* FamilyRepositoryModelTests.swift */; };
@@ -105,6 +107,7 @@
 		9E0C85FE984E3758E29B40F0 /* UserRepositoryIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEEA2A8D57915C39534800AA /* UserRepositoryIntegrationTests.swift */; };
 		9E85372255C0900CC9DF28CE /* ObjCExceptionCatcher.m in Sources */ = {isa = PBXBuildFile; fileRef = 1D7CF2CB8FC62DFADE4A43B4 /* ObjCExceptionCatcher.m */; };
 		9ECE480D3C381D3323989EB5 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = E6927D0546983DDA52DB95D1 /* FirebaseFirestore */; };
+		A32AACEC6994E12ADDDDCC30 /* GuideShiftNotificationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1554B04CB8771DA9EE0A11B1 /* GuideShiftNotificationTests.swift */; };
 		A3AF37C45BEB9652D1799CC7 /* OnboardingRenderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDB5F1625F89DC9CF6AE40AA /* OnboardingRenderTests.swift */; };
 		A8AA55B717083CC677352B4B /* CrashLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E9CA366030919078AD53159 /* CrashLogger.swift */; };
 		AAD00F9DA1EF2E893BE533CD /* InvitePromptView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 556EE2D6B54F7BF08C641B35 /* InvitePromptView.swift */; };
@@ -165,6 +168,13 @@
 			remoteGlobalIDString = 95D73419CB955DFA30155768;
 			remoteInfo = Parentodo;
 		};
+		9C361AC5C67A2C9DDCDFAAAD /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 8DC4A3A8E931C7F4718C94EB /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 95D73419CB955DFA30155768;
+			remoteInfo = Parentodo;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
@@ -179,6 +189,7 @@
 		0CDED379CD864D1A3BF0C8D8 /* ImageAsset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageAsset.swift; sourceTree = "<group>"; };
 		0E2C4B4E5B006AB171BA696A /* AppStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStateTests.swift; sourceTree = "<group>"; };
 		0E9CA366030919078AD53159 /* CrashLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashLogger.swift; sourceTree = "<group>"; };
+		1554B04CB8771DA9EE0A11B1 /* GuideShiftNotificationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuideShiftNotificationTests.swift; sourceTree = "<group>"; };
 		15D934D1A003CDD126B7F8F9 /* ScheduleEditSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleEditSheet.swift; sourceTree = "<group>"; };
 		17FDE54C3197087753461EBC /* RenderTestProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderTestProbe.swift; sourceTree = "<group>"; };
 		18199D5FE381D7F5B7AD9D2E /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
@@ -231,6 +242,7 @@
 		7582CF92302727B1E8E4991A /* SettingViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingViewModelTests.swift; sourceTree = "<group>"; };
 		75DDD1467618E322BAD31188 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
 		7701D2D4559454B36D3C816D /* ScheduleRule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleRule.swift; sourceTree = "<group>"; };
+		78B02E41686ED34E0D9A0349 /* LoginUITest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginUITest.swift; sourceTree = "<group>"; };
 		791E9C2A2BD885A2628255D9 /* TutorialRenderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TutorialRenderTests.swift; sourceTree = "<group>"; };
 		7B615EDE453BD7964FE27942 /* ParentodoUser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParentodoUser.swift; sourceTree = "<group>"; };
 		7C65F27456F8DF2ADF1B5A1B /* InviteCodeEntryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InviteCodeEntryView.swift; sourceTree = "<group>"; };
@@ -278,6 +290,7 @@
 		BEBA6BDB8AF76DD071CEE86E /* SlotAllocator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlotAllocator.swift; sourceTree = "<group>"; };
 		C0E9F954A72200796138886F /* jp_middle_school_1.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = jp_middle_school_1.json; sourceTree = "<group>"; };
 		C18E517916B75D42D3993F50 /* EmulatorSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmulatorSetup.swift; sourceTree = "<group>"; };
+		C1B222D25B94426AD4CA49EC /* GuideShiftNotificationEmulatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuideShiftNotificationEmulatorTests.swift; sourceTree = "<group>"; };
 		C252A377F80C1F934F2D431C /* ScheduleResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleResolver.swift; sourceTree = "<group>"; };
 		C5997796EC24234925AC7445 /* SettingViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingViewModel.swift; sourceTree = "<group>"; };
 		C6EBBA76D622BE6AE6A0B2B9 /* UserRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserRepository.swift; sourceTree = "<group>"; };
@@ -306,6 +319,7 @@
 		F1CAB68D6DC92F0C1589F720 /* HardcodedData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardcodedData.swift; sourceTree = "<group>"; };
 		F40D0412D02F624543DFFD42 /* ZenMaruGothic-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "ZenMaruGothic-Bold.ttf"; sourceTree = "<group>"; };
 		F7878042A3870FFCFD2CE717 /* ScheduleShiftService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleShiftService.swift; sourceTree = "<group>"; };
+		F81697C30CED2C83AD8A5900 /* ParentodoUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ParentodoUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F84D828935F4BDD5B38A7F3A /* ObjCExceptionCatcher.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ObjCExceptionCatcher.h; sourceTree = "<group>"; };
 		F8676018635843AEEA5033B7 /* SplashView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplashView.swift; sourceTree = "<group>"; };
 		F9465114F4AC27810E339B8A /* TodoSetSelectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodoSetSelectionView.swift; sourceTree = "<group>"; };
@@ -388,6 +402,7 @@
 			children = (
 				96FFD4AED2FA54FF1CA6BD86 /* Parentodo.app */,
 				EF0CC4897FD0B7E7E351CE99 /* ParentodoTests.xctest */,
+				F81697C30CED2C83AD8A5900 /* ParentodoUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -469,6 +484,7 @@
 				A2C260D30D1F181A87DD317F /* FamilyDataStoreIntegrationTests.swift */,
 				94510AE304C127DA37A0E725 /* FamilyDataStoreLoadTests.swift */,
 				BC5D69ACBDE651107827CAE2 /* FamilyRepositoryIntegrationTests.swift */,
+				C1B222D25B94426AD4CA49EC /* GuideShiftNotificationEmulatorTests.swift */,
 				AF814C347B39617067543A55 /* TodoRepositoryIntegrationTests.swift */,
 				FEEA2A8D57915C39534800AA /* UserRepositoryIntegrationTests.swift */,
 			);
@@ -517,6 +533,14 @@
 				8CD82173EC4688E559D129A8 /* RootView.swift */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		7D0F96B3ADB68B2875D743EA /* ParentodoUITests */ = {
+			isa = PBXGroup;
+			children = (
+				78B02E41686ED34E0D9A0349 /* LoginUITest.swift */,
+			);
+			path = ParentodoUITests;
 			sourceTree = "<group>";
 		};
 		863BC4CACB49C9A357FC75FE /* Resources */ = {
@@ -587,6 +611,7 @@
 			isa = PBXGroup;
 			children = (
 				C39AF21836A77DAD0483723A /* ParentodoTests */,
+				7D0F96B3ADB68B2875D743EA /* ParentodoUITests */,
 				863BC4CACB49C9A357FC75FE /* Resources */,
 				39130DE6671F28C121DACF61 /* Sources */,
 				32A4D99E7ED934A3973B6A8F /* Frameworks */,
@@ -605,6 +630,7 @@
 				2A4EB79F95EDEAFB710888AD /* CryptoExtensionsTests.swift */,
 				40481ACD7F4C7D2AFD919E33 /* FamilyDataStoreShiftTests.swift */,
 				61B9F2A07A1A926797857427 /* FamilyRepositoryModelTests.swift */,
+				1554B04CB8771DA9EE0A11B1 /* GuideShiftNotificationTests.swift */,
 				7D4DBF54E2D4C4DA78E137FA /* HardcodedDataCoverageTests.swift */,
 				2B76E2ACA92B2D0362EB23C9 /* ImageAssetAdditionalTests.swift */,
 				09D184D6C6E9E6FE4AA562AB /* ImageAssetTests.swift */,
@@ -699,6 +725,24 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		7DEB6677075BD8D9DC8B87CE /* ParentodoUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 75DA20CE6D8E508996FB05F3 /* Build configuration list for PBXNativeTarget "ParentodoUITests" */;
+			buildPhases = (
+				1ED21A92D8B7D502947BE528 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				265602B4C806B9D89BCDDA3D /* PBXTargetDependency */,
+			);
+			name = ParentodoUITests;
+			packageProductDependencies = (
+			);
+			productName = ParentodoUITests;
+			productReference = F81697C30CED2C83AD8A5900 /* ParentodoUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		95D73419CB955DFA30155768 /* Parentodo */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 04320BC3152F1A076C3C533A /* Build configuration list for PBXNativeTarget "Parentodo" */;
@@ -755,6 +799,9 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					7DEB6677075BD8D9DC8B87CE = {
+						TestTargetID = 95D73419CB955DFA30155768;
+					};
 					95D73419CB955DFA30155768 = {
 						DevelopmentTeam = "$(DEVELOPMENT_TEAM)";
 						ProvisioningStyle = Manual;
@@ -781,6 +828,7 @@
 			targets = (
 				95D73419CB955DFA30155768 /* Parentodo */,
 				D9A57B0EA8B03A63919485B5 /* ParentodoTests */,
+				7DEB6677075BD8D9DC8B87CE /* ParentodoUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -896,6 +944,14 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		1ED21A92D8B7D502947BE528 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5E6740C2617BACA53C993620 /* LoginUITest.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		7125992C94C1F05166D38F1D /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -916,6 +972,8 @@
 				90C6BBFA509B340C938C7ADB /* FamilyDataStoreShiftTests.swift in Sources */,
 				D7DC16147AC7073D824A481F /* FamilyRepositoryIntegrationTests.swift in Sources */,
 				784E440DD9BFE03232F7B10F /* FamilyRepositoryModelTests.swift in Sources */,
+				75C58FCC8DA55B196688ABCC /* GuideShiftNotificationEmulatorTests.swift in Sources */,
+				A32AACEC6994E12ADDDDCC30 /* GuideShiftNotificationTests.swift in Sources */,
 				BDBB9566619C57E6BEC3A37D /* HardcodedDataCoverageTests.swift in Sources */,
 				12978968F0D1CF54994C9411 /* HomeViewExtendedRenderTests.swift in Sources */,
 				06B821099439EE1B2716C8F4 /* ImageAssetAdditionalTests.swift in Sources */,
@@ -1042,6 +1100,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		265602B4C806B9D89BCDDA3D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 95D73419CB955DFA30155768 /* Parentodo */;
+			targetProxy = 9C361AC5C67A2C9DDCDFAAAD /* PBXContainerItemProxy */;
+		};
 		B131B7B36712FCEFDAB5C8F8 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 95D73419CB955DFA30155768 /* Parentodo */;
@@ -1170,6 +1233,23 @@
 			};
 			name = Debug;
 		};
+		3DE3655D94245A6C01A4526F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Parentodo;
+			};
+			name = Debug;
+		};
 		59B941FD55AE720352683628 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1186,6 +1266,23 @@
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Parentodo.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Parentodo";
 			};
 			name = Debug;
+		};
+		A92EB74C1A34191458B6BDE9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Parentodo;
+			};
+			name = Release;
 		};
 		C0ADC478180DA3C3EC3C51DC /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -1300,6 +1397,15 @@
 			buildConfigurations = (
 				FA1A2302FE4B1752D6505CE6 /* Debug */,
 				00566C44D482507C8BBAD569 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		75DA20CE6D8E508996FB05F3 /* Build configuration list for PBXNativeTarget "ParentodoUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3DE3655D94245A6C01A4526F /* Debug */,
+				A92EB74C1A34191458B6BDE9 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

@@ -138,6 +138,7 @@ struct SettingView: View {
                             Text("Scheduled Notifications")
                         }
                     }
+                    .accessibilityIdentifier("debug-scheduled-notifications")
                 }
                 #endif
 

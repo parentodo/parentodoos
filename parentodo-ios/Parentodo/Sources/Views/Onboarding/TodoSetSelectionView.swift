@@ -38,6 +38,7 @@ struct GuideSelectionView: View {
                                     isSelected: state.selectedGuides.contains(guide.id)
                                 )
                             }
+                            .accessibilityIdentifier("onboarding-guide-\(guide.id)")
                         }
                     }
                     .padding(.horizontal, 24)
@@ -49,6 +50,8 @@ struct GuideSelectionView: View {
             DualBottomButtons(
                 backTitle: "Back",
                 nextTitle: state.selectedCountLabel,
+                backIdentifier: "onboarding-guide-back",
+                nextIdentifier: "onboarding-guide-next",
                 onBack: onBack,
                 onNext: onComplete
             )

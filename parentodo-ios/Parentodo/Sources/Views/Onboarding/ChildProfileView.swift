@@ -4,7 +4,16 @@ struct ChildProfileView: View {
     @Bindable var state: OnboardingState
     @State private var name = ""
     @State private var birthday = ""
-    @State private var selectedBirthDate = Date()
+    @State private var selectedBirthDate: Date = {
+        #if DEBUG
+        if let debugDate = UserDefaults.standard.string(forKey: "debug_childBirthDate") {
+            let f = DateFormatter()
+            f.dateFormat = "yyyy/MM/dd"
+            if let d = f.date(from: debugDate) { return d }
+        }
+        #endif
+        return Date()
+    }()
     @State private var selectedGender: Child.Gender = .unknown
     @State private var isBorn = true
     var onBack: () -> Void
@@ -42,6 +51,7 @@ struct ChildProfileView: View {
 
                         // Name
                         ProfileInputRow(placeholder: "Name (or baby nickname)", text: $name)
+                            .accessibilityIdentifier("onboarding-child-name")
 
                         // Born / Pregnant toggle
                         HStack(spacing: 0) {
@@ -76,6 +86,7 @@ struct ChildProfileView: View {
                         .font(.zenMaru(16))
                         .frame(height: 52)
                         .padding(.horizontal, 12)
+                        .accessibilityIdentifier("onboarding-child-date")
 
                         // Gender toggle — Figma: h=52, rounded edges, border=#F7F7F7
                         HStack(spacing: 0) {
@@ -99,6 +110,7 @@ struct ChildProfileView: View {
                                                 .stroke(Color.parentodoLighterGrey, lineWidth: 4)
                                         )
                                 }
+                                .accessibilityIdentifier("onboarding-child-gender-\(gender.rawValue.lowercased())")
                                 .accessibilityLabel(gender.rawValue)
                                 .accessibilityAddTraits(selectedGender == gender ? .isSelected : [])
                             }

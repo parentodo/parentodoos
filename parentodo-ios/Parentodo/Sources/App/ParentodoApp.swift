@@ -53,6 +53,13 @@ struct ParentodoApp: App {
                 "Connected to Firebase Emulators (Auth:\(host):9099, Firestore:\(host):8080, DB:default)"
             )
         }
+        // Parse --childBirthDate=yyyy/MM/dd for AXe UI automation (skips DatePicker interaction)
+        if let dateArg = CommandLine.arguments.first(where: { $0.hasPrefix("--childBirthDate=") }) {
+            let value = String(dateArg.dropFirst("--childBirthDate=".count))
+            UserDefaults.standard.set(value, forKey: "debug_childBirthDate")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "debug_childBirthDate")
+        }
         #endif
 
         Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)

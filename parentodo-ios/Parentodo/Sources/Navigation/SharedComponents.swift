@@ -76,6 +76,8 @@ struct BottomActionButton: View {
 struct DualBottomButtons: View {
     var backTitle: String = "Back"
     var nextTitle: String = "Next"
+    var backIdentifier: String = "dual-back"
+    var nextIdentifier: String = "dual-next"
     var onBack: () -> Void
     var onNext: () -> Void
 
@@ -90,6 +92,7 @@ struct DualBottomButtons: View {
                     .background(Color.parentodoPink)
                     .clipShape(RoundedRectangle(cornerRadius: 30)) // Figma: rounded-30
             }
+            .accessibilityIdentifier(backIdentifier)
 
             Button(action: onNext) {
                 Text(nextTitle)
@@ -100,6 +103,7 @@ struct DualBottomButtons: View {
                     .background(Color.parentodoPink)
                     .clipShape(RoundedRectangle(cornerRadius: 30))
             }
+            .accessibilityIdentifier(nextIdentifier)
         }
         .padding(.horizontal, 24)             // Figma: px-24
         .padding(.top, 20)                    // Figma: pt-20
