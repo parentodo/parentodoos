@@ -128,7 +128,14 @@ enum BriefingScheduler {
         var result: [NotificationDescriptor] = []
 
         for window in BriefingWindow.allCases {
-            let windowTodos = track2Todos.filter { assignBriefingWindow(todo: $0, today: today) == window }
+            let windowTodos = track2Todos
+                .filter { assignBriefingWindow(todo: $0, today: today) == window }
+                // Progressive exposure: only include todos whose exposure schedule
+                // (start/middle/end based on windowDuration) hits today.
+                // See `exposureDates(todo:)` — ≤7d fires at start only, ≤14d at
+                // start+end, ≥21d at start+middle+end. Suppresses daily repetition
+                // of long-window briefings.
+                .filter { shouldExpose(todo: $0, today: today) }
 
             // Suppress empty windows
             guard !windowTodos.isEmpty else { continue }

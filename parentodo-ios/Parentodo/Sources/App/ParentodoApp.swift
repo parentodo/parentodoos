@@ -147,7 +147,6 @@ struct ParentodoApp: App {
                 .environment(familyDataStore)
                 .environment(rescheduleCoordinator)
                 .onChange(of: familyDataStore.todosRevision) { _, _ in
-                    guard !familyDataStore.todos.isEmpty else { return }
                     rescheduleCoordinator.todos = familyDataStore.todos
                     rescheduleCoordinator.members = familyDataStore.members
                     rescheduleCoordinator.schedulePendingReschedule()

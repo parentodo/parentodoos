@@ -29,8 +29,14 @@ final class RescheduleCoordinator {
     private var todoRepository: (any TodoRepositoryProtocol)?
     private var currentFamilyId: String?
 
-    /// Tracks which notification IDs are currently scheduled (for diff-based reconciliation)
+    /// Tracks which notification IDs are currently scheduled (for diff-based reconciliation).
+    /// Rebuilt from zero at process launch; see `hasPerformedLaunchCleanup` for OS-side sync.
     private var scheduledIdentifiers: Set<String> = []
+
+    /// Flips to true after the first reschedule of the session wipes the OS pending queue.
+    /// Prevents stale notifications (from a previous launch) lingering because the in-memory
+    /// `scheduledIdentifiers` Set starts empty and cannot compute `toRemove` for them.
+    private var hasPerformedLaunchCleanup = false
 
     /// File URL for local HabitStreak persistence.
     private static var habitStreaksFileURL: URL {
@@ -153,6 +159,15 @@ final class RescheduleCoordinator {
         let now = Date()
         let openTodos = todos.filter { $0.status == .open }
         Self.debugLog("performReschedule: \(openTodos.count) open todos")
+
+        // First reschedule of the session: wipe any notifications that survived from
+        // a previous launch. `scheduledIdentifiers` is in-memory, so without this the
+        // diff below cannot remove identifiers the OS still holds from last session.
+        if !hasPerformedLaunchCleanup {
+            notificationCenter.removeAllPendingNotifications()
+            hasPerformedLaunchCleanup = true
+            Self.debugLog("launch cleanup: removed all pending notifications")
+        }
 
         // Step 1: Classify todos into tracks
         var track1Todos: [Todo] = []

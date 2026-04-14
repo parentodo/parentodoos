@@ -1096,6 +1096,38 @@ struct BriefingSchedulerExtendedTests {
         let result = BriefingScheduler.descriptors(track2Todos: todos, today: today)
         #expect(result.first?.title.contains("tasks") == true)
     }
+
+    /// Progressive exposure: a ≥21-day window todo should only be included in the
+    /// briefing on start / middle / end dates, not on intermediate days.
+    @Test("progressive exposure: long window todo suppressed on non-exposure day")
+    func progressiveExposureSuppressesLongWindow() {
+        // 30-day window: 4/10 (start), 4/25 (middle), 5/10 (end) are exposure dates.
+        // Day 4/15 is between start and middle — not an exposure date.
+        let todo = makeTodo(
+            taskType: .trueFuzzyWindow,
+            windowStart: "2026-04-10",
+            windowEnd: "2026-05-10",
+            status: .open
+        )
+        let offDay = date(2026, 4, 15)
+        let result = BriefingScheduler.descriptors(track2Todos: [todo], today: offDay)
+        // No window briefing should be emitted because no todo exposes today.
+        #expect(result.isEmpty)
+    }
+
+    /// Progressive exposure: same long-window todo IS included on its start date.
+    @Test("progressive exposure: long window todo included on start date")
+    func progressiveExposureIncludesStartDate() {
+        let todo = makeTodo(
+            taskType: .trueFuzzyWindow,
+            windowStart: "2026-04-10",
+            windowEnd: "2026-05-10",
+            status: .open
+        )
+        let startDay = date(2026, 4, 10)
+        let result = BriefingScheduler.descriptors(track2Todos: [todo], today: startDay)
+        #expect(!result.isEmpty)
+    }
 }
 
 // MARK: - AC32: Additional DailyHabitScheduler Coverage
@@ -2030,5 +2062,54 @@ struct RescheduleCoordinatorTests {
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
         #expect(coordinator.permissionDenied == false)
+    }
+
+    /// Regression: scheduledIdentifiers starts empty at launch, so without an explicit
+    /// OS-side wipe, notifications surviving from a prior session would never be removed
+    /// by the diff-based reconciler. First reschedule of a session must call removeAll.
+    ///
+    /// Note: uses `Task.sleep` instead of `MockNotificationCenter.waitForQuiescence()`
+    /// because on @MainActor the semaphore wait would block the main thread and
+    /// prevent the spawned performReschedule Task from ever running.
+    @Test("first reschedule of a session wipes OS pending queue")
+    @MainActor func firstRescheduleClearsOSQueue() async throws {
+        let mock = MockNotificationCenter()
+        let coordinator = RescheduleCoordinator(notificationCenter: mock)
+        coordinator.todos = []
+        coordinator.rescheduleOnForeground()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(mock.allRemoved == true)
+    }
+
+    /// Regression: subsequent reschedules in the same session must NOT wipe the queue,
+    /// otherwise the diff-based reconciler's stable identifiers (e.g. briefing_today_repeating)
+    /// would be removed and re-added on every change, thrashing the 64-slot budget.
+    @Test("subsequent reschedules in same session do not re-wipe")
+    @MainActor func subsequentReschedulesDoNotRewipe() async throws {
+        let mock = MockNotificationCenter()
+        let coordinator = RescheduleCoordinator(notificationCenter: mock)
+        coordinator.todos = []
+        coordinator.rescheduleOnForeground()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(mock.allRemoved == true)
+
+        mock.allRemoved = false
+        coordinator.rescheduleOnForeground()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(mock.allRemoved == false)
+    }
+
+    /// Regression for the removed `guard !todos.isEmpty` in ParentodoApp's onChange.
+    /// When every todo is deleted, the coordinator must still run reschedule so the
+    /// OS queue is cleared — not skip the cycle and leave stale notifications.
+    @Test("empty todos still trigger reschedule (does not crash)")
+    @MainActor func emptyTodosReschedule() async throws {
+        let mock = MockNotificationCenter()
+        let coordinator = RescheduleCoordinator(notificationCenter: mock)
+        coordinator.todos = []
+        coordinator.rescheduleOnForeground()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(mock.addedIdentifiers.isEmpty)
+        #expect(mock.allRemoved == true)  // Launch cleanup fired, confirming path ran
     }
 }
