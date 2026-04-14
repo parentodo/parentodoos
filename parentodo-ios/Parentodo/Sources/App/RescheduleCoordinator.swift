@@ -1,6 +1,7 @@
 import os
 import Foundation
 
+// swiftlint:disable type_body_length
 /// Coordinates notification rescheduling across the 2-track reminder system.
 ///
 /// Wires together: TrackClassifier → Schedulers → SlotAllocator → NotificationScheduling.
@@ -35,6 +36,7 @@ final class RescheduleCoordinator {
     /// identifiers added by a prior instance (previously `private var` on each instance, which
     /// caused every new coordinator to see an empty set and fail to remove stale entries).
     @MainActor private static var scheduledIdentifiers: Set<String> = []
+    @MainActor private static var scheduledSignatures: [String: String] = [:]
 
     /// Flips to true after the first reschedule of the process wipes the OS pending queue.
     /// **Process-wide** — `@State` identity churn (observed in production as 77+ cleanups in
@@ -49,6 +51,7 @@ final class RescheduleCoordinator {
     static func resetProcessLaunchCleanupForTesting() {
         processLaunchCleanupDone = false
         scheduledIdentifiers = []
+        scheduledSignatures = [:]
     }
     #endif
 
@@ -275,15 +278,31 @@ final class RescheduleCoordinator {
         )
 
         // Step 4: Diff-based reconciliation
-        Self.debugLog("allocated \(allocated.count) notifications (fixed:\(fixedDescriptors.count) dynamic:\(dynamicDescriptors.count))")
+        Self.debugLog(
+            "allocated \(allocated.count) notifications "
+                + "(fixed:\(fixedDescriptors.count) dynamic:\(dynamicDescriptors.count))"
+        )
         Self.debugLog("track1: \(track1Todos.count) track2: \(track2Todos.count)")
         for todo in track2Todos {
             let win = BriefingScheduler.assignBriefingWindow(todo: todo, today: now)
-            Self.debugLog("  track2: \(todo.title) ws=\(todo.windowStart) we=\(todo.windowEnd) window=\(win?.rawValue ?? "nil")")
+            Self.debugLog(
+                "  track2: \(todo.title) ws=\(todo.windowStart) "
+                    + "we=\(todo.windowEnd) window=\(win?.rawValue ?? "nil")"
+            )
         }
         let newIdentifiers = Set(allocated.map(\.identifier))
+        let newSignatures = Dictionary(uniqueKeysWithValues: allocated.map {
+            ($0.identifier, Self.descriptorSignature(for: $0))
+        })
+        let changedIdentifiers = Set(newIdentifiers.filter {
+            guard let oldSignature = Self.scheduledSignatures[$0],
+                  let newSignature = newSignatures[$0] else { return false }
+            return oldSignature != newSignature
+        })
         let toRemove = Self.scheduledIdentifiers.subtracting(newIdentifiers)
+            .union(changedIdentifiers)
         let toAdd = newIdentifiers.subtracting(Self.scheduledIdentifiers)
+            .union(changedIdentifiers)
 
         // Remove stale notifications
         if !toRemove.isEmpty {
@@ -330,6 +349,7 @@ final class RescheduleCoordinator {
         }
 
         Self.scheduledIdentifiers = newIdentifiers
+        Self.scheduledSignatures = newSignatures
     }
     // swiftlint:enable cyclomatic_complexity function_body_length
 
@@ -348,4 +368,21 @@ final class RescheduleCoordinator {
         }
         return "[\(member.name)] \(desc.body)"
     }
+
+    private static func descriptorSignature(for desc: NotificationDescriptor) -> String {
+        let sortedUserInfo = desc.userInfo
+            .sorted { $0.key < $1.key }
+            .map { "\($0.key)=\($0.value)" }
+            .joined(separator: "&")
+        return [
+            desc.title,
+            desc.body,
+            String(desc.triggerDate.timeIntervalSince1970),
+            desc.repeats ? "1" : "0",
+            String(desc.priority.rawValue),
+            desc.categoryIdentifier,
+            sortedUserInfo
+        ].joined(separator: "|")
+    }
 }
+// swiftlint:enable type_body_length

@@ -16,6 +16,7 @@ struct EmailIdleView: View {
                 .padding()
                 .background(Color.parentodoLighterGrey.opacity(0.5))
                 .clipShape(RoundedRectangle(cornerRadius: 12))
+                .accessibilityIdentifier("login-email-field")
 
             Button {
                 onSend()
@@ -29,6 +30,7 @@ struct EmailIdleView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             }
             .disabled(isLoading || emailText.isEmpty)
+            .accessibilityIdentifier("login-send-link-button")
         }
     }
 }
@@ -73,6 +75,7 @@ struct EmailWaitingView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             }
             .disabled(viewModel.resendCooldownActive || viewModel.isLoading)
+            .accessibilityIdentifier("login-resend-button")
 
             Button {
                 onResetEmail()
@@ -81,6 +84,7 @@ struct EmailWaitingView: View {
                     .font(.zenMaruRegular(14))
                     .foregroundStyle(Color.parentodoPink)
             }
+            .accessibilityIdentifier("login-change-email-button")
 
             Button {
                 viewModel.showPasswordFallback()
@@ -89,6 +93,7 @@ struct EmailWaitingView: View {
                     .font(.zenMaruRegular(14))
                     .foregroundStyle(Color.parentodoTextSecondary)
             }
+            .accessibilityIdentifier("login-password-fallback-button")
 
             if viewModel.emailFlowState == .passwordFallback {
                 PasswordFallbackView(
@@ -115,6 +120,7 @@ struct PasswordFallbackView: View {
                 .padding()
                 .background(Color.parentodoLighterGrey.opacity(0.5))
                 .clipShape(RoundedRectangle(cornerRadius: 12))
+                .accessibilityIdentifier("login-password-field")
 
             Button {
                 Task {
@@ -137,6 +143,7 @@ struct PasswordFallbackView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             }
             .disabled(viewModel.isLoading || passwordText.isEmpty)
+            .accessibilityIdentifier("login-password-continue-button")
 
             Button {
                 viewModel.hidePasswordFallback()
@@ -145,6 +152,7 @@ struct PasswordFallbackView: View {
                     .font(.zenMaruRegular(14))
                     .foregroundStyle(Color.parentodoPink)
             }
+            .accessibilityIdentifier("login-back-to-link-button")
         }
     }
 }

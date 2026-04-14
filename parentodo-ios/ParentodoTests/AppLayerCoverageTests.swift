@@ -174,7 +174,7 @@ struct RescheduleCoordinatorHabitTests {
     }
 }
 
-@Suite("RescheduleCoordinator — performReschedule via rescheduleOnForeground")
+@Suite("RescheduleCoordinator — performReschedule via rescheduleOnForeground", .serialized)
 struct RescheduleCoordinatorFullRescheduleTests {
 
     @Test("rescheduleOnForeground with empty todos produces no notifications")
@@ -412,6 +412,50 @@ struct RescheduleCoordinatorFullRescheduleTests {
         try await Task.sleep(for: .milliseconds(2200))
         // No crash, and the debounce correctly cancelled earlier tasks
     }
+
+    @Test("rescheduleOnForeground refreshes repeating notifications when content changes but identifier stays the same")
+    @MainActor func refreshesChangedRepeatingNotification() async throws {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
+
+        let mock = MockNotificationCenter()
+        let coordinator = RescheduleCoordinator(notificationCenter: mock)
+        let repo = MockTodoRepository()
+        let fmt = DateFormatter()
+        fmt.dateFormat = "yyyy-MM-dd"
+        let todayString = fmt.string(from: Date())
+        let todo = makeTodo(
+            id: "briefing-refresh-1",
+            taskType: .annualCalendarEvent,
+            windowStart: todayString,
+            windowEnd: todayString,
+            status: .open
+        )
+        coordinator.todos = [todo]
+
+        repo.stubbedBriefingConfig = BriefingConfig(
+            today: BriefingWindowConfig(hour: 7, minute: 30, weekday: nil, enabled: true),
+            thisWeek: BriefingWindowConfig(hour: 9, minute: 0, weekday: 2, enabled: true),
+            nextWeek: BriefingWindowConfig(hour: 18, minute: 0, weekday: 6, enabled: true),
+            withinAMonth: BriefingWindowConfig(hour: 20, minute: 0, weekday: 1, enabled: true)
+        )
+        await coordinator.loadBriefingConfig(familyId: "fam-1", repository: repo)
+        coordinator.rescheduleOnForeground()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(mock.addHistory.filter { $0 == "briefing_today_repeating" }.count == 1)
+
+        repo.stubbedBriefingConfig = BriefingConfig(
+            today: BriefingWindowConfig(hour: 9, minute: 45, weekday: nil, enabled: true),
+            thisWeek: BriefingWindowConfig(hour: 9, minute: 0, weekday: 2, enabled: true),
+            nextWeek: BriefingWindowConfig(hour: 18, minute: 0, weekday: 6, enabled: true),
+            withinAMonth: BriefingWindowConfig(hour: 20, minute: 0, weekday: 1, enabled: true)
+        )
+        mock.removedIdentifiers.removeAll()
+        await coordinator.loadBriefingConfig(familyId: "fam-1", repository: repo)
+        coordinator.rescheduleOnForeground()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(mock.removedIdentifiers.contains("briefing_today_repeating"))
+        #expect(mock.addHistory.filter { $0 == "briefing_today_repeating" }.count == 2)
+    }
 }
 
 // MARK: - NotificationDelegate Tests
@@ -554,6 +598,20 @@ struct BriefingSchedulerCoverageTests {
         )
         let window = BriefingScheduler.assignBriefingWindow(todo: todo, today: today)
         #expect(window == .withinAMonth)
+    }
+
+    @Test("withinAMonth descriptors are scheduled even before the todo start day")
+    func withinAMonthDescriptorsDoNotRequireExposureDay() {
+        let today = date(2026, 4, 12)
+        let todo = makeTodo(
+            id: "wam-desc-1",
+            taskType: .trueFuzzyWindow,
+            windowStart: "2026-05-01",
+            windowEnd: "2026-05-05",
+            status: .open
+        )
+        let descs = BriefingScheduler.descriptors(track2Todos: [todo], today: today)
+        #expect(descs.contains { $0.identifier == "briefing_within_a_month_repeating" })
     }
 
     @Test("withinAMonth window not assigned for 2-month-out todo")

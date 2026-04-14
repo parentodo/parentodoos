@@ -444,7 +444,7 @@ struct HomeSubComponentsRenderTests {
             status: .open, completedAt: nil,
             taskType: nil, createdAt: nil
         )
-        let view = TodoItemRowFigma(todo: todo, memberName: nil)
+        let view = TodoItemRowFigma(todo: todo, rowID: "render-row-1", memberName: nil)
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }
@@ -459,7 +459,7 @@ struct HomeSubComponentsRenderTests {
             precision: .day, dueAt: nil, memo: nil,
             status: .done, completedAt: Date(), taskType: nil, createdAt: nil
         )
-        let view = TodoItemRowFigma(todo: todo, memberName: nil)
+        let view = TodoItemRowFigma(todo: todo, rowID: "render-row-2", memberName: nil)
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }

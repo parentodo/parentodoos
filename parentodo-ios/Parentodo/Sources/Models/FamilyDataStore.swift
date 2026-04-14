@@ -465,7 +465,7 @@ final class FamilyDataStore {
             }
             total += 1
             if todo.status == .done { completed += 1 }
-            let category = TimeCategory.from(windowStart: todo.windowStart)
+            let category = TimeCategory.from(windowStart: todo.windowStart, windowEnd: todo.windowEnd)
             grouped[category, default: []].append(todo)
         }
 

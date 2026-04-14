@@ -7,6 +7,7 @@ final class MockNotificationCenter: NotificationScheduling, @unchecked Sendable 
 
     // Spy state
     var addedIdentifiers: [String] = []
+    var addHistory: [String] = []
     var removedIdentifiers: [String] = []
     var allRemoved = false
     var authorizationRequested = false
@@ -36,6 +37,7 @@ final class MockNotificationCenter: NotificationScheduling, @unchecked Sendable 
     ) async throws {
         if let error = addShouldThrow { throw error }
         addedIdentifiers.append(identifier)
+        addHistory.append(identifier)
         mutationSignal.signal()
     }
 
@@ -71,6 +73,7 @@ final class MockNotificationCenter: NotificationScheduling, @unchecked Sendable 
     // Test helpers
     func reset() {
         addedIdentifiers.removeAll()
+        addHistory.removeAll()
         removedIdentifiers.removeAll()
         allRemoved = false
         authorizationRequested = false

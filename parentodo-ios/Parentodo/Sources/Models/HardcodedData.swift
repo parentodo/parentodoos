@@ -74,18 +74,27 @@ enum TimeCategory: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Compute TimeCategory from a window_start date string relative to today.
-    static func from(windowStart: String, today: Date = Date()) -> Self {
+    /// Compute TimeCategory from a schedule window relative to today.
+    /// Ongoing windows that already started but still contain today belong in
+    /// `.today`, not `.reschedule`.
+    static func from(windowStart: String, windowEnd: String? = nil, today: Date = Date()) -> Self {
         guard let startDate = Date.fromISODateString(windowStart) else { return .future }
         let cal = Calendar.current
         let todayDay = cal.startOfDay(for: today)
-        let dayDiff = cal.dateComponents([.day], from: todayDay, to: cal.startOfDay(for: startDate)).day ?? 0
+        let startDay = cal.startOfDay(for: startDate)
+        let endDay = windowEnd.flatMap(Date.fromISODateString).map { cal.startOfDay(for: $0) } ?? startDay
+
+        if startDay <= todayDay && todayDay <= endDay {
+            return .today
+        }
+
+        let dayDiff = cal.dateComponents([.day], from: todayDay, to: startDay).day ?? 0
 
         switch dayDiff {
         case ..<0:  return .reschedule
         case 0:     return .today
         case 1:     return .tomorrow
-        default:    return categorize(startDate, relativeTo: today, cal: cal)
+        default:    return categorize(startDay, relativeTo: today, cal: cal)
         }
     }
 

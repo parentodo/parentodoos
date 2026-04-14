@@ -32,6 +32,36 @@ struct FamilyDataStoreTests {
         #expect(store.rescheduleItems.first?.id == "past")
     }
 
+    @Test("ongoing window containing today is classified as today, not rescheduled")
+    @MainActor func ongoingWindowUsesTodayCategory() {
+        let store = FamilyDataStore()
+        let threeDaysAgo = Calendar.current.date(byAdding: .day, value: -3, to: Date())!.isoDateString
+        let threeDaysOut = Calendar.current.date(byAdding: .day, value: 3, to: Date())!.isoDateString
+        store.todos = [
+            Todo(
+                id: "ongoing",
+                guideId: "g1",
+                guideItemId: "gi1",
+                title: "Ongoing",
+                assignedMemberId: "m1",
+                scheduleRule: nil,
+                userDeltaDays: 0,
+                sortOrder: 1,
+                windowStart: threeDaysAgo,
+                windowEnd: threeDaysOut,
+                precision: .week,
+                dueAt: nil,
+                memo: nil,
+                status: .open,
+                completedAt: nil,
+                taskType: .annualCalendarEvent,
+                createdAt: nil
+            )
+        ]
+        #expect(store.rescheduleItems.isEmpty)
+        #expect(store.todosFor(.today).map(\.id) == ["ongoing"])
+    }
+
     @Test("todosFor filters by computed TimeCategory")
     @MainActor func todosForCategory() {
         let store = FamilyDataStore()

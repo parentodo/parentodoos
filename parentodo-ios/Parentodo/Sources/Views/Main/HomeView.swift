@@ -61,7 +61,12 @@ struct HomeView: View {
                                     IdentifiedTodoRow(sectionPrefix: "reschedule", todo: $0)
                                 }) { row in
                                     let name = store.membersById[row.todo.assignedMemberId]?.name
-                                    todoRow(todo: row.todo, memberName: name, proxy: proxy)
+                                    todoRow(
+                                        todo: row.todo,
+                                        memberName: name,
+                                        rowID: row.id,
+                                        proxy: proxy
+                                    )
                                 }
                             }
                         }
@@ -78,7 +83,12 @@ struct HomeView: View {
                                     IdentifiedTodoRow(sectionPrefix: category.id, todo: $0)
                                 }) { row in
                                     let name = store.membersById[row.todo.assignedMemberId]?.name
-                                    todoRow(todo: row.todo, memberName: name, proxy: proxy)
+                                    todoRow(
+                                        todo: row.todo,
+                                        memberName: name,
+                                        rowID: row.id,
+                                        proxy: proxy
+                                    )
                                 }
                             }
                         }
@@ -120,12 +130,18 @@ struct HomeView: View {
     // MARK: - Helpers
 
     @ViewBuilder
-    private func todoRow(todo: Todo, memberName: String?, proxy: ScrollViewProxy) -> some View {
+    private func todoRow(
+        todo: Todo,
+        memberName: String?,
+        rowID: String,
+        proxy: ScrollViewProxy
+    ) -> some View {
         TodoItemRowFigma(
             todo: todo,
+            rowID: rowID,
             memberName: memberName,
             isExpanded: expandedTodoId == todo.id,
-            onExpand: { expandTodo(todo.id, proxy: proxy) },
+            onExpand: { expandTodo(todo.id, scrollTarget: rowID, proxy: proxy) },
             onScheduleEdit: { scheduleEditTodo = todo },
             onDelete: {
                 todoToDelete = todo.id
@@ -141,7 +157,7 @@ struct HomeView: View {
         )
     }
 
-    private func expandTodo(_ id: String, proxy: ScrollViewProxy) {
+    private func expandTodo(_ id: String, scrollTarget: String, proxy: ScrollViewProxy) {
         let isOpening = expandedTodoId != id
 
         withAnimation(.spring()) {
@@ -152,7 +168,7 @@ struct HomeView: View {
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(350))
                 withAnimation(.spring()) {
-                    proxy.scrollTo(id, anchor: .bottom)
+                    proxy.scrollTo(scrollTarget, anchor: .bottom)
                 }
             }
         }
@@ -283,6 +299,7 @@ struct TimeSectionHeader: View {
 
 struct TodoItemRowFigma: View {
     let todo: Todo
+    let rowID: String
     let memberName: String?
     var isExpanded: Bool = false
     var onExpand: (() -> Void)?
@@ -359,7 +376,7 @@ struct TodoItemRowFigma: View {
 
             Divider().padding(.leading, isExpanded ? 16 : 64)
         }
-        .id(todo.id)
+        .id(rowID)
         .accessibilityIdentifier("todo-row-\(todo.id)")
     }
 }
