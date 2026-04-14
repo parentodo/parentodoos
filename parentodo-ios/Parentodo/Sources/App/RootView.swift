@@ -69,8 +69,6 @@ struct RootView: View {
             guard !hasCheckedSession else { return }
             hasCheckedSession = true
 
-            await checkClipboardForInvite()
-
             let vm = LoginViewModel(
                 authRepository: authRepository,
                 userRepository: userRepository,
@@ -114,23 +112,6 @@ struct RootView: View {
         } message: {
             Text(joinInviteError ?? "")
         }
-    }
-
-    private static let clipboardCheckedKey = "hasCheckedClipboardInvite"
-
-    private func checkClipboardForInvite() async {
-        guard !UserDefaults.standard.bool(forKey: Self.clipboardCheckedKey),
-              resolvedInvite == nil,
-              UIPasteboard.general.hasStrings,
-              let clipboardString = UIPasteboard.general.string,
-              let url = URL(string: clipboardString),
-              let token = ParentodoApp.extractInviteToken(from: url) else {
-            UserDefaults.standard.set(true, forKey: Self.clipboardCheckedKey)
-            return
-        }
-        UserDefaults.standard.set(true, forKey: Self.clipboardCheckedKey)
-        CrashLogger.log("Invite: clipboard detected token=\(token)")
-        await resolveInviteToken(token)
     }
 
     private func resolveInviteIfNeeded() async {
