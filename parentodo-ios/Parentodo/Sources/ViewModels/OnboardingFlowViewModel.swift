@@ -57,20 +57,14 @@ final class OnboardingFlowViewModel {
         onSuccess: @escaping () -> Void,
         onCrash: @escaping (Error, String) -> Void
     ) {
-        CrashLogger.debugLog("[Onboarding] completeOnboarding start uid=\(uid) isCreatingFamily=\(isCreatingFamily) childCount=\(onboardingState.children.count)")
-        guard !isCreatingFamily else {
-            CrashLogger.debugLog("[Onboarding] completeOnboarding blocked: isCreatingFamily already true")
-            return
-        }
+        guard !isCreatingFamily else { return }
         isCreatingFamily = true
 
         let childInputs = buildChildInputs(from: onboardingState)
-        CrashLogger.debugLog("[Onboarding] built \(childInputs.count) childInputs; invoking submitFamily")
 
         Task {
             do {
                 let familyResult = try await submitFamily(uid: uid, childInputs: childInputs)
-                CrashLogger.debugLog("[Onboarding] submitFamily OK familyId=\(familyResult.familyId) childMembers=\(familyResult.childMemberIds.count)")
 
                 // Create todos from selected guides
                 // Set familyId on the store so createFromGuide can write to the right family.
@@ -87,11 +81,9 @@ final class OnboardingFlowViewModel {
                 try await userRepository.setOnboarded(uid: uid)
                 onSuccess()
             } catch let error as InviteError {
-                CrashLogger.debugLog("[Onboarding] completeOnboarding InviteError: \(error)")
                 isCreatingFamily = false
                 joinError = errorMessage(for: error)
             } catch {
-                CrashLogger.debugLog("[Onboarding] completeOnboarding error: \(error)")
                 isCreatingFamily = false
                 let action = effectiveInviteToken != nil
                     ? "joinFamily" : "createFamily"

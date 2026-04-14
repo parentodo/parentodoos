@@ -90,11 +90,7 @@ struct OnboardingFlowView: View {
     }
 
     private func triggerCompleteOnboarding() {
-        CrashLogger.debugLog("[Onboarding] Next tapped; uid=\(appState.currentUserUID ?? "nil") isCreatingFamily=\(viewModel.isCreatingFamily) selectedGuides=\(onboardingState.selectedGuides.count) children=\(onboardingState.children.count)")
-        guard let uid = appState.currentUserUID else {
-            CrashLogger.debugLog("[Onboarding] Next blocked: currentUserUID is nil")
-            return
-        }
+        guard let uid = appState.currentUserUID else { return }
         viewModel.completeOnboarding(
             uid: uid,
             onboardingState: onboardingState,

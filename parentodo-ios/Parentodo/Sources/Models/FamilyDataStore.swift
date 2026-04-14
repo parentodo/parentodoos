@@ -114,8 +114,6 @@ final class FamilyDataStore {
             // Start real-time listener for todos (picks up changes from other devices)
             if todosListenerHandle == nil {
                 let handle = todoRepo.listenToTodos(familyId: familyId) { [weak self] newTodos in
-                    let sample = newTodos.prefix(3).map { "\($0.title.prefix(20))=\($0.windowStart)" }.joined(separator: ", ")
-                    CrashLogger.debugLog("[Listener] received \(newTodos.count) todos; sample: \(sample)")
                     self?.todos = newTodos
                 }
                 todosListenerHandle = handle
@@ -294,10 +292,6 @@ final class FamilyDataStore {
         lastError = nil
         let snapshot = todos  // Rollback point
         let changed = ScheduleShiftService.shiftWithChain(target: target, allTodos: todos, deltaDays: deltaDays, today: Date().isoDateString)
-        CrashLogger.debugLog("[Shift] chain target='\(target.title)' deltaDays=\(deltaDays) changedCount=\(changed.count)")
-        for c in changed.prefix(4) {
-            CrashLogger.debugLog("[Shift] -> '\(c.title)' ws=\(c.windowStart) so=\(c.sortOrder)")
-        }
         guard !changed.isEmpty else { return }
 
         // Optimistic update — single didSet so SwiftUI sees one coherent state
@@ -308,7 +302,6 @@ final class FamilyDataStore {
             }
         }
         todos = next
-        CrashLogger.debugLog("[Shift] optimistic applied; todos count=\(todos.count) rev=\(todosRevision)")
 
         let updates = changed.map { todo in
             (todoId: todo.id, fields: shiftFields(for: todo))
@@ -317,7 +310,6 @@ final class FamilyDataStore {
         Task {
             do {
                 try await todoRepo.batchUpdateTodos(familyId: familyId, updates: updates)
-                CrashLogger.debugLog("[Shift] Firestore batch commit OK (\(updates.count) docs)")
             } catch {
                 todos = snapshot
                 lastError = error.localizedDescription
