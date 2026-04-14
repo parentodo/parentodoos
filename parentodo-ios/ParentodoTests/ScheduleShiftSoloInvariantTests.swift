@@ -267,12 +267,14 @@ final class ScheduleShiftSoloInvariantTests: XCTestCase {
         }
     }
 
-    // MARK: - Scope: Today boundary filter (windowStart >= today)
+    // MARK: - Scope: Whole-guide membership (status-only filter)
 
-    func test_soloShift_pastOpenSiblings_excludedByTodayFilter_invariantHolds() {
+    func test_soloShift_pastOpenSiblings_includedInReSort_invariantHolds() {
+        // Whole-chain semantics: past open siblings participate in re-sort so
+        // sortOrder remains contiguous across the full guide. Date does not
+        // narrow membership — only status does.
         let today = "2026-04-10"
         let target = makeTodo(id: "t1", sortOrder: 3, windowStart: "2026-04-15", windowEnd: "2026-04-22")
-        // Past open sibling (windowStart < today) — must be excluded from sort
         let pastSib = makeTodo(id: "t2", sortOrder: 1, windowStart: "2026-04-05", windowEnd: "2026-04-12")
         let futureSib = makeTodo(id: "t3", sortOrder: 2, windowStart: "2026-04-12", windowEnd: "2026-04-19")
 
@@ -280,10 +282,13 @@ final class ScheduleShiftSoloInvariantTests: XCTestCase {
             target: target, allTodos: [target, pastSib, futureSib], newStartDate: "2026-04-20", today: today
         )
 
-        // pastSib should be excluded from results (windowStart < today)
-        XCTAssertTrue(result.allSatisfy { $0.id != "t2" },
-                      "Past open sibling (windowStart < today) must be excluded")
-        assertInvariant(result, message: "Past open siblings excluded by today filter")
+        let resultIds = Set(result.map(\.id))
+        XCTAssertTrue(resultIds.contains("t2"), "Past open sibling must participate in solo re-sort")
+        // sortOrder by windowStart: pastSib(04-05)=1, futureSib(04-12)=2, target(04-20)=3
+        XCTAssertEqual(result.first(where: { $0.id == "t2" })?.sortOrder, 1)
+        XCTAssertEqual(result.first(where: { $0.id == "t3" })?.sortOrder, 2)
+        XCTAssertEqual(result.first(where: { $0.id == "t1" })?.sortOrder, 3)
+        assertInvariant(result, message: "Past open sibling included in whole-guide re-sort")
     }
 
     func test_soloShift_todayBoundary_siblingIncluded_invariantHolds() {
@@ -305,7 +310,9 @@ final class ScheduleShiftSoloInvariantTests: XCTestCase {
         assertInvariant(result, message: "Today-boundary sibling included in sort")
     }
 
-    func test_soloShift_pastDoneAndOpenMix_onlyFutureOpenInResult_invariantHolds() {
+    func test_soloShift_pastDoneAndOpenMix_onlyOpenInResult_invariantHolds() {
+        // Status filter is the only membership filter — done/deleted excluded
+        // regardless of date, but open items at any date participate.
         let today = "2026-04-10"
         let target = makeTodo(id: "t1", sortOrder: 4, windowStart: "2026-04-15", windowEnd: "2026-04-22")
         let pastOpen = makeTodo(id: "t2", sortOrder: 1, windowStart: "2026-04-05", windowEnd: "2026-04-12")
@@ -318,12 +325,12 @@ final class ScheduleShiftSoloInvariantTests: XCTestCase {
             target: target, allTodos: allTodos, newStartDate: "2026-04-20", today: today
         )
 
-        // Only future open todos in results
         let resultIds = Set(result.map(\.id))
-        XCTAssertFalse(resultIds.contains("t2"), "Past open sibling excluded")
-        XCTAssertFalse(resultIds.contains("d1"), "Past done sibling excluded")
-        XCTAssertFalse(resultIds.contains("x1"), "Future deleted sibling excluded")
-        assertInvariant(result, message: "Only future open todos after combined status+today filter")
+        XCTAssertTrue(resultIds.contains("t2"), "Past open sibling included")
+        XCTAssertTrue(resultIds.contains("t3"), "Future open sibling included")
+        XCTAssertFalse(resultIds.contains("d1"), "Done sibling excluded by status filter")
+        XCTAssertFalse(resultIds.contains("x1"), "Deleted sibling excluded by status filter")
+        assertInvariant(result, message: "All open todos (any date) participate; done/deleted excluded")
     }
 
     // MARK: - Scope: Stale sortOrder with status filtering
@@ -361,8 +368,9 @@ final class ScheduleShiftSoloInvariantTests: XCTestCase {
     }
 
     func test_soloShift_staleSortOrder_mixedStatusAndPast_invariantRestored() {
+        // Stale sortOrder + mixed status + past + open items. All open items
+        // (regardless of date) participate; done/deleted are excluded.
         let today = "2026-04-10"
-        // Everything is stale: sortOrders are random, mix of statuses and past events
         let target = makeTodo(id: "t1", sortOrder: 99, windowStart: "2026-04-15", windowEnd: "2026-04-22")
         let pastOpen = makeTodo(id: "t2", sortOrder: 50, windowStart: "2026-04-05", windowEnd: "2026-04-12")
         let futureOpen = makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-04-20", windowEnd: "2026-04-27")
@@ -374,11 +382,17 @@ final class ScheduleShiftSoloInvariantTests: XCTestCase {
             target: target, allTodos: allTodos, newStartDate: "2026-04-25", today: today
         )
 
-        assertInvariant(result, message: "Stale sortOrder + mixed status + past events all corrected")
+        assertInvariant(result, message: "Stale sortOrder restored across all open items; done/deleted excluded")
         let resultIds = Set(result.map(\.id))
-        XCTAssertFalse(resultIds.contains("t2"), "Past open excluded")
-        XCTAssertFalse(resultIds.contains("d1"), "Done excluded")
-        XCTAssertFalse(resultIds.contains("x1"), "Deleted excluded")
+        XCTAssertTrue(resultIds.contains("t2"), "Past open included")
+        XCTAssertTrue(resultIds.contains("t3"), "Future open included")
+        XCTAssertFalse(resultIds.contains("d1"), "Done excluded by status filter")
+        XCTAssertFalse(resultIds.contains("x1"), "Deleted excluded by status filter")
+        // sortOrder 1…3 by windowStart: pastOpen(04-05), target(04-25), futureOpen(04-20→2)
+        // After move: pastOpen(04-05)=1, futureOpen(04-20)=2, target(04-25)=3
+        XCTAssertEqual(result.first(where: { $0.id == "t2" })?.sortOrder, 1)
+        XCTAssertEqual(result.first(where: { $0.id == "t3" })?.sortOrder, 2)
+        XCTAssertEqual(result.first(where: { $0.id == "t1" })?.sortOrder, 3)
     }
 
     // MARK: - Scope: Tie-break with status filtering

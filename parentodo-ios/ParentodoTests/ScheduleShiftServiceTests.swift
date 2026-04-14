@@ -289,30 +289,31 @@ final class ScheduleShiftServiceTests: XCTestCase {
         XCTAssertFalse(ScheduleShiftService.windowStartThenCreatedAt(b, a))
     }
 
-    // MARK: - windowStart < today Exclusion Tests
+    // MARK: - Whole-chain semantics: past items participate
 
-    func test_shiftWithChain_excludesPastEvents() {
-        // t1 is in the past (before today), t2 and t3 are today or future
+    /// Reschedule is a whole-chain operation. The chain starts at the target
+    /// and includes everything at or after target.windowStart, regardless of
+    /// whether the target is in the past — `today` does not narrow membership.
+    func test_shiftWithChain_pastTargetShiftsItselfAndAllAtOrAfter() {
         let t1 = makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-04-05", windowEnd: "2026-04-12")
         let t2 = makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-04-13", windowEnd: "2026-04-20")
         let t3 = makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-04-20", windowEnd: "2026-04-27")
         let allTodos = [t1, t2, t3]
 
-        // Chain from t1 but today is 2026-04-13 — t1 should be excluded (windowStart < today)
         let result = ScheduleShiftService.shiftWithChain(
             target: t1, allTodos: allTodos, deltaDays: 7, today: "2026-04-13"
         )
 
-        // t1 (windowStart 04-05) is before today (04-13), so excluded from shift targets
-        XCTAssertTrue(result.allSatisfy { $0.id != "t1" }, "Past event must be excluded from chain shift")
-        // t2 and t3 are >= today, so they should be shifted
-        XCTAssertEqual(result.count, 2)
-        XCTAssertNotNil(result.first(where: { $0.id == "t2" }))
-        XCTAssertNotNil(result.first(where: { $0.id == "t3" }))
+        // All three open members are in the result (re-sort returns full set).
+        XCTAssertEqual(result.count, 3)
+        // Every chain member shifts +7 days — including the past target.
+        XCTAssertEqual(result.first(where: { $0.id == "t1" })?.windowStart, "2026-04-12")
+        XCTAssertEqual(result.first(where: { $0.id == "t2" })?.windowStart, "2026-04-20")
+        XCTAssertEqual(result.first(where: { $0.id == "t3" })?.windowStart, "2026-04-27")
     }
 
     func test_shiftWithChain_includesTodayEvents() {
-        // t1 has windowStart == today
+        // t1 has windowStart == today — included as the target
         let t1 = makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-04-13", windowEnd: "2026-04-20")
         let t2 = makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-04-20", windowEnd: "2026-04-27")
         let allTodos = [t1, t2]
@@ -321,49 +322,44 @@ final class ScheduleShiftServiceTests: XCTestCase {
             target: t1, allTodos: allTodos, deltaDays: 7, today: "2026-04-13"
         )
 
-        // t1 (windowStart == today) should be included
         XCTAssertEqual(result.count, 2)
         XCTAssertNotNil(result.first(where: { $0.id == "t1" }), "Today's event must be included")
     }
 
-    func test_shiftSolo_excludesPastEventsFromReSort() {
-        // A is in the past, B and C are today/future
+    /// Solo re-sort considers all open guide members. Past items participate so
+    /// sortOrder remains contiguous 1…N across the whole guide.
+    func test_shiftSolo_pastSiblingsParticipateInReSort() {
         let a = makeTodo(id: "a", sortOrder: 1, windowStart: "2026-04-05", windowEnd: "2026-04-12")
         let b = makeTodo(id: "b", sortOrder: 2, windowStart: "2026-04-13", windowEnd: "2026-04-20")
         let c = makeTodo(id: "c", sortOrder: 3, windowStart: "2026-04-20", windowEnd: "2026-04-27")
         let allTodos = [a, b, c]
 
-        // Move B to 04-25 (after C)
+        // Move B past C — windowStart order becomes a(04-05), c(04-20), b(04-25)
         let result = ScheduleShiftService.shiftSolo(
             target: b, allTodos: allTodos, newStartDate: "2026-04-25", today: "2026-04-13"
         )
 
-        // A (past event) must be excluded from re-sort results
-        XCTAssertTrue(result.allSatisfy { $0.id != "a" }, "Past event must be excluded from solo re-sort")
-        // C should get sortOrder 1, B(shifted) should get sortOrder 2
-        let cResult = result.first(where: { $0.id == "c" })
-        let bResult = result.first(where: { $0.id == "b" })
-        XCTAssertEqual(cResult?.sortOrder, 1)
-        XCTAssertEqual(bResult?.sortOrder, 2)
+        XCTAssertEqual(result.count, 3, "Past sibling stays in re-sort output")
+        XCTAssertEqual(result.first(where: { $0.id == "a" })?.sortOrder, 1)
+        XCTAssertEqual(result.first(where: { $0.id == "c" })?.sortOrder, 2)
+        XCTAssertEqual(result.first(where: { $0.id == "b" })?.sortOrder, 3)
     }
 
     func test_shiftSolo_includesTodayEventsInReSort() {
-        // A has windowStart == today
         let a = makeTodo(id: "a", sortOrder: 1, windowStart: "2026-04-13", windowEnd: "2026-04-20")
         let b = makeTodo(id: "b", sortOrder: 2, windowStart: "2026-04-20", windowEnd: "2026-04-27")
         let allTodos = [a, b]
 
-        // Move A to 04-25
         let result = ScheduleShiftService.shiftSolo(
             target: a, allTodos: allTodos, newStartDate: "2026-04-25", today: "2026-04-13"
         )
 
-        // A (windowStart == today) should be included in re-sort
         XCTAssertNotNil(result.first(where: { $0.id == "a" }), "Today's event must be included in solo re-sort")
     }
 
-    func test_shiftWithChain_allPastEventsReturnsEmpty() {
-        // All events are in the past
+    /// All-past chain: target itself is past, so are all siblings — every one
+    /// of them satisfies `windowStart >= target.windowStart` and shifts.
+    func test_shiftWithChain_allPastEvents_allShift() {
         let t1 = makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-04-01", windowEnd: "2026-04-08")
         let t2 = makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-04-05", windowEnd: "2026-04-12")
         let allTodos = [t1, t2]
@@ -372,29 +368,34 @@ final class ScheduleShiftServiceTests: XCTestCase {
             target: t1, allTodos: allTodos, deltaDays: 7, today: "2026-04-13"
         )
 
-        XCTAssertTrue(result.isEmpty, "All-past chain shift should return empty")
+        XCTAssertEqual(result.count, 2, "Both past members appear in result")
+        XCTAssertEqual(result.first(where: { $0.id == "t1" })?.windowStart, "2026-04-08")
+        XCTAssertEqual(result.first(where: { $0.id == "t2" })?.windowStart, "2026-04-12")
     }
 
-    func test_shiftWithChain_mixedPastAndFutureExcludesPast() {
-        // Mix of past and future within same guide
+    /// Mixed past + future, target is the earliest past item — chain includes
+    /// everyone, all shift.
+    func test_shiftWithChain_mixedPastAndFuture_allShiftWhenTargetIsEarliest() {
         let past1 = makeTodo(id: "past1", sortOrder: 1, windowStart: "2026-04-01", windowEnd: "2026-04-08")
         let past2 = makeTodo(id: "past2", sortOrder: 2, windowStart: "2026-04-10", windowEnd: "2026-04-17")
         let future1 = makeTodo(id: "future1", sortOrder: 3, windowStart: "2026-04-15", windowEnd: "2026-04-22")
         let future2 = makeTodo(id: "future2", sortOrder: 4, windowStart: "2026-04-20", windowEnd: "2026-04-27")
         let allTodos = [past1, past2, future1, future2]
 
-        // Chain from past1 with today=2026-04-13
         let result = ScheduleShiftService.shiftWithChain(
             target: past1, allTodos: allTodos, deltaDays: 7, today: "2026-04-13"
         )
 
-        // past1 (04-01) and past2 (04-10) are before today (04-13), excluded
         let resultIds = Set(result.map { $0.id })
-        XCTAssertFalse(resultIds.contains("past1"), "Past event past1 must be excluded")
-        XCTAssertFalse(resultIds.contains("past2"), "Past event past2 must be excluded")
-        // future1 and future2 are >= today, included
-        XCTAssertTrue(resultIds.contains("future1"), "Future event future1 must be included")
-        XCTAssertTrue(resultIds.contains("future2"), "Future event future2 must be included")
+        XCTAssertTrue(resultIds.contains("past1"))
+        XCTAssertTrue(resultIds.contains("past2"))
+        XCTAssertTrue(resultIds.contains("future1"))
+        XCTAssertTrue(resultIds.contains("future2"))
+        // Each shifts by +7 days.
+        XCTAssertEqual(result.first(where: { $0.id == "past1" })?.windowStart, "2026-04-08")
+        XCTAssertEqual(result.first(where: { $0.id == "past2" })?.windowStart, "2026-04-17")
+        XCTAssertEqual(result.first(where: { $0.id == "future1" })?.windowStart, "2026-04-22")
+        XCTAssertEqual(result.first(where: { $0.id == "future2" })?.windowStart, "2026-04-27")
     }
 
     // MARK: - Tie-Break Tests (identical windowStart → createdAt ascending)

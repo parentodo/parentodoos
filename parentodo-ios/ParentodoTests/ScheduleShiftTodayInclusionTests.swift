@@ -80,8 +80,10 @@ final class ScheduleShiftTodayInclusionTests: XCTestCase {
                         "Future event must also be shifted")
     }
 
-    func test_shiftWithChain_boundaryExcludesYesterdayIncludesToday() {
-        // Boundary: yesterday (dayDiff == -1) excluded, today (dayDiff == 0) included
+    func test_shiftWithChain_targetTodayShiftsTodayAndFuture_leavesEarlierUnchanged() {
+        // The chain membership is `windowStart >= target.windowStart` — items
+        // strictly before the target do not move. But guide-wide re-sort still
+        // returns every open member so sortOrder stays contiguous.
         let today = "2026-04-13"
         let yesterday = makeTodo(id: "past", sortOrder: 1, windowStart: "2026-04-12", windowEnd: "2026-04-19")
         let todayTodo = makeTodo(id: "today", sortOrder: 2, windowStart: "2026-04-13", windowEnd: "2026-04-20")
@@ -92,16 +94,16 @@ final class ScheduleShiftTodayInclusionTests: XCTestCase {
             target: todayTodo, allTodos: allTodos, deltaDays: 7, today: today
         )
 
-        // yesterday (windowStart < today) must NOT be in results
-        XCTAssertNil(result.first(where: { $0.id == "past" }),
-                     "Yesterday's event must be excluded from chain shift targets")
-        // today (windowStart == today) must be shifted
-        XCTAssertNotNil(result.first(where: { $0.id == "today" }),
-                        "Today's event must be included in chain shift targets")
+        // yesterday (windowStart < target.windowStart) does not shift — but it
+        // still appears in results with its unchanged windowStart so guide-wide
+        // sortOrder invariant holds across the full open set.
+        let pastResult = result.first(where: { $0.id == "past" })
+        XCTAssertNotNil(pastResult, "Item before target is present in re-sort output")
+        XCTAssertEqual(pastResult?.windowStart, "2026-04-12",
+                       "Item before target must not shift")
+        // today and future both shift by +7
         XCTAssertEqual(result.first(where: { $0.id == "today" })?.windowStart, "2026-04-20")
-        // future must be shifted
-        XCTAssertNotNil(result.first(where: { $0.id == "future" }),
-                        "Future event must be included in chain shift targets")
+        XCTAssertEqual(result.first(where: { $0.id == "future" })?.windowStart, "2026-04-27")
     }
 
     // MARK: - shiftSolo: today inclusion
@@ -143,8 +145,10 @@ final class ScheduleShiftTodayInclusionTests: XCTestCase {
         XCTAssertEqual(aResult?.sortOrder, 2)
     }
 
-    func test_shiftSolo_boundaryExcludesYesterdayIncludesToday() {
-        // Boundary: yesterday excluded from re-sort, today included
+    func test_shiftSolo_reSortIncludesPastItems() {
+        // Whole-chain semantics: reassignSortOrder considers ALL open items in
+        // the guide regardless of date. Past items participate so sortOrder
+        // stays contiguous across the full guide after a shift.
         let today = "2026-04-13"
         let yesterday = makeTodo(id: "past", sortOrder: 1, windowStart: "2026-04-12", windowEnd: "2026-04-19")
         let todayTodo = makeTodo(id: "today", sortOrder: 2, windowStart: "2026-04-13", windowEnd: "2026-04-20")
@@ -156,16 +160,17 @@ final class ScheduleShiftTodayInclusionTests: XCTestCase {
             target: future, allTodos: allTodos, newStartDate: "2026-04-14", today: today
         )
 
-        // yesterday must NOT appear in re-sort results
-        XCTAssertNil(result.first(where: { $0.id == "past" }),
-                     "Yesterday's event must be excluded from solo re-sort")
-        // today must appear in re-sort
+        // All three open items appear with contiguous sortOrder 1…3 by windowStart:
+        // past(04-12)=1, today(04-13)=2, future(04-14)=3
+        let pastResult = result.first(where: { $0.id == "past" })
         let todayResult = result.first(where: { $0.id == "today" })
-        XCTAssertNotNil(todayResult, "Today's event must participate in solo re-sort")
-        // Order: today(04-13)=1, future(04-14)=2
-        XCTAssertEqual(todayResult?.sortOrder, 1)
         let futureResult = result.first(where: { $0.id == "future" })
-        XCTAssertEqual(futureResult?.sortOrder, 2)
+        XCTAssertNotNil(pastResult, "Past open item must participate in solo re-sort")
+        XCTAssertNotNil(todayResult, "Today's item must participate in solo re-sort")
+        XCTAssertNotNil(futureResult, "Target must appear in re-sort results")
+        XCTAssertEqual(pastResult?.sortOrder, 1)
+        XCTAssertEqual(todayResult?.sortOrder, 2)
+        XCTAssertEqual(futureResult?.sortOrder, 3)
     }
 
     // MARK: - Symmetry: both paths treat today identically
