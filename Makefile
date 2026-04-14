@@ -1,7 +1,17 @@
 REPO_DIR := $(shell pwd)
 HOME_DIR := $(HOME)
 
-.PHONY: setup uninstall-poller
+.PHONY: setup uninstall-poller doctor doctor-fix doctor-check
+
+## Pre-build health check (auto-safe fixes): see /skill preflight-doctor
+doctor: doctor-fix
+
+doctor-fix:
+	@./scripts/preflight-doctor.sh
+
+## Pre-build health check (report-only, no remediation)
+doctor-check:
+	@./scripts/preflight-doctor.sh --no-fix
 
 ## Run once after cloning: activates git hook + launchd poller + installs Fastlane deps
 setup:

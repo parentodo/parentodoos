@@ -15,7 +15,16 @@ user-invocable: true
 ./scripts/local-build.sh --min-coverage 50  # override minimum coverage (default: 80)
 ./scripts/local-build.sh --clean       # clean stale DerivedData before building
 ./scripts/local-build.sh --clean-only  # just clean stale data, no build
+./scripts/local-build.sh --skip-preflight  # skip preflight-doctor (NOT recommended)
 ```
+
+# Preflight doctor (Step 0.5)
+
+Every build runs `./scripts/preflight-doctor.sh` first — 14 checks derived from
+30 days of session friction (wrong repo, Firebase project cache, DerivedData
+lock, SPM mid-resolve, stale emulator lock, etc.). Refusals (exit 2) abort
+the build. Auto-fixes are applied transparently. JSON report at
+`/tmp/parentodo-preflight.json`. See `/skill preflight-doctor` for details.
 
 - Take $ARGUMENTS and use above command appropriately.
 - On failure, the script prints only the last 30 lines. Full log is at `/tmp/parentodo-build.log` — read specific sections with `tail` or `grep` instead of `cat` to avoid ingesting the entire log.
@@ -40,7 +49,12 @@ Standalone cleanup script:
 
 # Deploy Firestore rules
 
+Parentodo uses **named databases** (`parentodo-dev`, `parentodo-prod`), so
+`firestore:rules` alone deploys only to the default database. Use the
+database-specific target:
+
 ```text
-firebase deploy --only firestore:rules --project parentodo-4e4c6
+firebase deploy --only firestore:parentodo-dev  --project parentodo-4e4c6
+firebase deploy --only firestore:parentodo-prod --project parentodo-4e4c6
 ```
 

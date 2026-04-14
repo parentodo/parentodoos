@@ -25,6 +25,7 @@ SKIP_TESTS=false
 MIN_COVERAGE=80  # Merged unit + integration coverage
 CLEAN=false
 CLEAN_ONLY=false
+SKIP_PREFLIGHT=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -56,6 +57,10 @@ while [[ $# -gt 0 ]]; do
       CLEAN_ONLY=true
       shift
       ;;
+    --skip-preflight)
+      SKIP_PREFLIGHT=true
+      shift
+      ;;
     --min-coverage)
       if [[ -z "${2:-}" ]]; then
         echo "$LOG_PREFIX ERROR: --min-coverage requires a number (e.g. 80)" >&2
@@ -75,6 +80,7 @@ while [[ $# -gt 0 ]]; do
       echo "  --min-coverage N   Minimum coverage percentage (default: 60, unit-only)"
       echo "  --clean            Clean stale DerivedData before building"
       echo "  --clean-only       Just clean stale data, no build"
+      echo "  --skip-preflight   Skip the 14-check preflight-doctor (not recommended)"
       echo "  -h, --help         Show this help"
       exit 0
       ;;
@@ -94,6 +100,33 @@ BUILD_LOG="/tmp/parentodo-build.log"
 FAIL_TAIL=30  # lines to show on failure
 
 cd "$IOS_DIR" || { echo "$LOG_PREFIX ERROR: parentodo-ios/ not found" >&2; exit 1; }
+
+# ── Step 0a: Preflight doctor (14 environment checks) ───────────────────────
+# Runs BEFORE DerivedData cleanup so a refusal aborts without side effects.
+# Skip with --skip-preflight (strongly discouraged).
+if [ "$SKIP_PREFLIGHT" = false ] && [ "$CLEAN_ONLY" = false ]; then
+  log "Running preflight-doctor..."
+  if "$SCRIPT_DIR/preflight-doctor.sh"; then
+    :  # exit 0: ok
+  else
+    pf_exit=$?
+    case "$pf_exit" in
+      1) log "Preflight applied auto-fixes — continuing build." ;;
+      2) log "ERROR: preflight-doctor REFUSED the build. See /tmp/parentodo-preflight.json" >&2
+         exit 2 ;;
+      *) log "ERROR: preflight-doctor exited unexpectedly (code $pf_exit)" >&2
+         exit "$pf_exit" ;;
+    esac
+  fi
+  # Pick up auto-isolated DerivedData path if preflight exported one
+  if [ -f /tmp/parentodo-preflight-dd-path ]; then
+    PREFLIGHT_DD_PATH="$(cat /tmp/parentodo-preflight-dd-path 2>/dev/null || true)"
+    if [ -n "${PREFLIGHT_DD_PATH:-}" ]; then
+      export XCODEBUILD_DERIVED_DATA_PATH="$PREFLIGHT_DD_PATH"
+      log "Using isolated DerivedData: $PREFLIGHT_DD_PATH"
+    fi
+  fi
+fi
 
 # ── Step 0: Clean stale DerivedData ─────────────────────────────────────────
 if [ "$CLEAN_ONLY" = true ]; then
