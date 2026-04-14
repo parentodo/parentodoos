@@ -28,6 +28,23 @@
 
 - **`.onChange` + UIViewRepresentable 신뢰 금지**: `UIViewRepresentable` Coordinator의 `Task`에서 `@Observable` 프로퍼티를 변경하면 `.onChange(of:)`가 안 발동할 수 있음. 네비게이션 등 중요 상태 변경은 같은 async 컨텍스트에서 직접 수행할 것
 - **CrashLogger.debugLog() 유지**: auth/navigation 코드의 `CrashLogger.debugLog()` 호출을 커밋 시 제거하지 말 것. `#if DEBUG`로 릴리즈에서 제거됨. 시뮬레이터 디버깅에 필수
+- **LazyVStack + sibling ForEach 간 요소 이동 시 stale label**: 하나의 `LazyVStack` 안에 **동일 도메인 타입**을 iterate하는 **sibling `ForEach` 2개 이상**이 있고, 소스 데이터가 바뀌면서 요소가 ForEach 간 이동할 경우 SwiftUI incremental diff가 깨져 일부 row의 body 재실행이 누락되거나 실행된 `Text` output commit이 누락됨 → UI label이 이전 값을 유지. 개별 row `.id()`, `Equatable`, `ForEach(id: \.composite)` 는 **모두 불충분**.
+
+  ```swift
+  // ❌ Todo가 rescheduleItems ↔ categoryItems 사이 이동 시 stale label 재현
+  LazyVStack {
+      ForEach(store.rescheduleItems) { TodoRow(todo: $0) }
+      ForEach(categories) { category in
+          ForEach(category.items) { TodoRow(todo: $0) }
+      }
+  }
+
+  // ✅ 부모 컨테이너 전체를 revision 변경마다 nuke & rebuild
+  LazyVStack { /* 동일 구조 */ }
+  .id(store.todosRevision)  // store.objectsChanged 마다 증가시킬 것
+  ```
+
+  **발견 경위**: 2026-04-14 HomeView reschedule 후 label 미갱신 버그. `StatusView`/`ContentsView` audit 결과 sibling ForEach가 서로 다른 도메인 타입을 iterate하거나 LazyVStack 밖에 있어 재현 조건 성립 안 함 — 현 시점 `HomeView`만 취약.
 
 ## Firestore 데이터 규칙
 
