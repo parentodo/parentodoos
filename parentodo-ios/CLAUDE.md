@@ -340,13 +340,32 @@ final class FamilyDataStore {
 
 Firestore 싱글턴 상태가 unit test와 integration test 사이에서 공유되면 MainActor
 데드락이 발생한다 (`../CLAUDE.md`의 "MainActor/Firebase 데드락" 경고 참조).
-이를 피하기 위해 `scripts/local-build.sh`는 **두 개의 별도 xcodebuild 프로세스**로
+이를 피하기 위해 `scripts/local-build.sh`는 **세 개의 별도 xcodebuild 프로세스**로
 테스트를 실행한다:
 
 1. **Unit pass** — `-skip-testing:` 로 integration suite 모두 제외, coverage 측정
-2. **Integration pass** — `-only-testing:` 로 integration suite만, coverage 미측정
+2. **Integration pass** — `-only-testing:` 로 integration suite만, coverage 측정,
+   `-parallel-testing-enabled NO` **필수**
+3. **UI pass** — `-only-testing:ParentodoUITests`, coverage 미측정
 
 Integration suite는 하드코딩하지 않고 **네이밍 컨벤션 기반 자동 discovery**한다.
+
+### ⚠️ `-parallel-testing-enabled NO` 제거 금지
+
+Integration pass의 `-parallel-testing-enabled NO` 플래그는 **load-bearing**이다.
+제거하면 `-enableCodeCoverage YES` 하에 테스트가 300초 watchdog timeout으로
+행 걸린다.
+
+**왜?** Swift Testing은 `@Suite` struct 를 **기본적으로 병렬 실행**한다.
+`.serialized` trait은 suite **내부** 테스트만 직렬화할 뿐, suite들 끼리는
+병렬로 돈다. 8개 integration suite가 동시에 Firestore emulator에 접근하면서
+각각이 gRPC C-core 스레드를 스폰하면, LLVM 커버리지 instrumentation의
+`__llvm_profile_lock` × Firestore 내부 shutdown lock 사이에서 락 경합이
+발생해 ~5개 suite가 0.3s~300s 사이에 데드락 상태가 된다. 커버리지를 끄면
+경합이 사라져 증상이 숨겨지지만, 이는 근본 치료가 아니다.
+
+플래그 추가 후 full pipeline 22초 내로 수렴, `MIN_COVERAGE=80` 통과 확인
+(2026-04-14). 관련 Memory: `project_coverage_split_tradeoff.md`.
 
 ### 통합 테스트 네이밍 컨벤션 (자동화 전제)
 

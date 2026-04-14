@@ -22,7 +22,7 @@ LOG_PREFIX="[local-build]"
 DEPLOY=""
 DEVICE=false
 SKIP_TESTS=false
-MIN_COVERAGE=60  # Unit-only (integration coverage disabled — inter-suite hang, see integration pass)
+MIN_COVERAGE=80  # Merged unit + integration coverage
 CLEAN=false
 CLEAN_ONLY=false
 
@@ -295,27 +295,28 @@ if [ "$SKIP_TESTS" = false ]; then
     ONLY_INTEGRATION_FLAGS+=("-only-testing:ParentodoTests/${suite}")
   done
 
-  # Pass 1: Unit tests (skip all Integration suites AND UI tests). Measures coverage.
+  # Pass 1: Unit tests. Coverage=YES, measures unit coverage %.
   if ! run_test_pass "unit" "$XCRESULT_UNIT" YES \
         "${SKIP_INTEGRATION_FLAGS[@]}" \
         "-skip-testing:ParentodoUITests"; then
     exit 1
   fi
 
-  # Pass 2: Integration tests (fresh process → singleton state reset).
-  # Coverage DISABLED — empirically, enabling `-enableCodeCoverage YES` on
-  # this pass causes inter-suite teardown to hang after ~3 of 8 suites have
-  # completed, before testBundleDidFinish can fire. The hang happens BETWEEN
-  # suites (not at end-of-bundle), so the shutdown observer with its
-  # __llvm_profile_write_file + _exit(0) trick doesn't help — it never runs.
-  # Root cause (not yet fixed): coverage instrumentation interferes with
-  # Swift Testing's per-suite teardown path when Firestore gRPC/listener
-  # cleanup is in flight. Keeping the observer infrastructure intact so
-  # coverage can be re-enabled once that's root-caused; see codex thread.
-  # Side effect: Repository coverage (hit only by integration tests) isn't
-  # counted in the project gate — MIN_COVERAGE lowered accordingly.
-  if ! run_test_pass "integration" "$XCRESULT_INTEGRATION" NO \
-        "${ONLY_INTEGRATION_FLAGS[@]}"; then
+  # Pass 2: Integration tests. Coverage=YES, measures Repository coverage.
+  #
+  # `-parallel-testing-enabled NO` is LOAD-BEARING here: Swift Testing runs
+  # @Suite structs in parallel by default. `.serialized` only applies WITHIN
+  # a suite. With 8 integration suites running concurrently under coverage
+  # instrumentation, the Firebase gRPC C-core threads from each suite contend
+  # for LLVM's profile runtime lock (`__llvm_profile_lock`) + Firestore's
+  # internal shutdown lock, producing a non-progress deadlock that kills ~5
+  # of 8 suites between 0.3s-300s. Removing this flag re-introduces the
+  # 300s watchdog hang the 2026-04-13 refactor tried to work around with
+  # 3-pass process isolation + FirestoreShutdownObserver — neither of which
+  # is sufficient on its own.
+  if ! run_test_pass "integration" "$XCRESULT_INTEGRATION" YES \
+        "${ONLY_INTEGRATION_FLAGS[@]}" \
+        "-parallel-testing-enabled" "NO"; then
     exit 1
   fi
 
