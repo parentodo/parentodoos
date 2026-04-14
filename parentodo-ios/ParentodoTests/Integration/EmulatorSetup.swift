@@ -19,8 +19,19 @@ enum EmulatorSetup {
 
     private(set) static var isConfigured = false
 
+    /// Lazy one-time registration of the process-level shutdown observer.
+    /// Accessing this property has the side effect of registering
+    /// `FirestoreShutdownObserver` with `XCTestObservationCenter`, ensuring
+    /// Firestore is terminated and the test process exits cleanly — even if
+    /// a listener was leaked. The bootstrap runs exactly once per test bundle
+    /// because static lets are dispatch_once in Swift.
+    private static let _observerBootstrap: Void = {
+        FirestoreShutdownObserver.shared.register()
+    }()
+
     /// Configure Firebase to use the local emulator. Safe to call multiple times.
     static func configure() {
+        _ = _observerBootstrap  // ensure shutdown hook is registered before any listener is created
         guard !isConfigured else { return }
 
         if FirebaseApp.app() == nil {
@@ -69,6 +80,29 @@ enum EmulatorSetup {
         let (_, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
             throw EmulatorError.clearFailed
+        }
+    }
+
+    /// Tear down the Firestore singletons used by the integration test host so
+    /// the process can exit cleanly. Called by `FirestoreShutdownObserver`
+    /// at `testBundleDidFinish`, but also exposed as an explicit async API so
+    /// individual test helpers (or ad-hoc debugging) can drive the shutdown.
+    ///
+    /// Order matters: `disableNetwork()` is called FIRST to stop the live
+    /// write-stream retry loop (Firestore SDK keeps retrying failed writes,
+    /// which holds the gRPC channel alive and produces `too_many_pings` GOAWAY
+    /// errors during shutdown). `terminate()` then closes the client — but
+    /// note: `terminate()` alone does NOT cancel pending writes, so without
+    /// disableNetwork first the retry loop can outlive the call.
+    ///
+    /// Terminates BOTH Firestore singletons — the bare `Firestore.firestore()`
+    /// and the named/"(default)" instance are distinct objects in the SDK.
+    /// Errors are swallowed — if the channel is already closed or Firestore
+    /// was never configured in this process, that's fine.
+    nonisolated static func shutdown() async {
+        for db in [Firestore.firestore(), Firestore.firestore(database: "(default)")] {
+            try? await db.disableNetwork()
+            try? await db.terminate()
         }
     }
 

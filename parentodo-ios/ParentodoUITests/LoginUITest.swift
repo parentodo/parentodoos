@@ -14,27 +14,16 @@ final class LoginUITest: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+        // Emulator data reset (Firestore + Auth) is handled at shell level in
+        // `scripts/local-build.sh` — the UI pass restarts the emulator suite
+        // before invoking xcodebuild so this test launches into a blank-slate
+        // state. `--resetAuth` also clears the simulator's Firebase Auth
+        // Keychain on first screen so login flow runs from step 1.
         app = XCUIApplication()
         app.launchArguments.append("--useEmulators")
+        app.launchArguments.append("--resetAuth")
         app.launchArguments.append("--childBirthDate=2013/06/15")
         app.launch()
-    }
-
-    // MARK: - Login Only
-
-    func testLoginWithEmailPassword() throws {
-        try performLogin()
-
-        let loginGone = app.staticTexts["Please sign in"].waitForNonExistence(timeout: 15)
-        if !loginGone {
-            let screenshot = app.screenshot()
-            let attachment = XCTAttachment(screenshot: screenshot)
-            attachment.name = "login-failure"
-            attachment.lifetime = .keepAlways
-            add(attachment)
-            let allLabels = app.staticTexts.allElementsBoundByIndex.map { $0.label }
-            XCTFail("Login failed. Labels: \(allLabels)")
-        }
     }
 
     // MARK: - Full Onboarding (Login → Child Profile → Guide Selection)

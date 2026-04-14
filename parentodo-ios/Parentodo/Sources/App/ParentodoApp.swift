@@ -53,6 +53,14 @@ struct ParentodoApp: App {
                 "Connected to Firebase Emulators (Auth:\(host):9099, Firestore:\(host):8080, DB:default)"
             )
         }
+        // --resetAuth: sign out any persisted Firebase Auth session before the app
+        // takes the first screen decision. UI tests that expect the Start screen
+        // (unauthenticated flow) pass this so simulator Keychain state from prior
+        // sessions doesn't short-circuit the login path.
+        if CommandLine.arguments.contains("--resetAuth") {
+            try? Auth.auth().signOut()
+            CrashLogger.debugLog("--resetAuth: Firebase Auth session cleared")
+        }
         // Parse --childBirthDate=yyyy/MM/dd for AXe UI automation (skips DatePicker interaction)
         if let dateArg = CommandLine.arguments.first(where: { $0.hasPrefix("--childBirthDate=") }) {
             let value = String(dateArg.dropFirst("--childBirthDate=".count))

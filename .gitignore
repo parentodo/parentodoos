@@ -91,4 +91,5 @@ scratch/
 .firebase
 docs/todo-template/
 .mcp.json
-.claude/worktrees
+.claude
+.codex

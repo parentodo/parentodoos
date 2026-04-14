@@ -74,6 +74,41 @@ enum LayerRule {
         message: String,
         fix: String
     )
+
+    /// Stored properties whose name ends in any `nameSuffixes` are forbidden to
+    /// have a type matching any `forbiddenTypes` (case-insensitive suffix match
+    /// against the trimmed type description, stripping trailing `?`/`!`).
+    /// Catches "type-erased subscription handles" that bypass cleanup enforcement.
+    case forbidUntypedStoredProperty(
+        forbiddenTypes: [String],
+        nameSuffixes: [String],
+        ruleID: String,
+        message: String,
+        fix: String
+    )
+
+    /// Any class/actor that stores a property whose type contains `propertyTypePattern`
+    /// must declare a `deinit` whose body references `.<cleanupMethodName>(`.
+    /// Catches "holder of a cancellable resource without a cleanup path".
+    case requireDeinitCleanup(
+        propertyTypePattern: String,
+        cleanupMethodName: String,
+        ruleID: String,
+        message: String,
+        fix: String
+    )
+
+    /// Every function whose name starts with `funcNamePrefix` must declare a
+    /// return type matching one of `allowedReturnTypes` (trimmed descriptions
+    /// compared exactly). Catches regressions to untyped `AnyObject?` or
+    /// missing return types on listener-style APIs.
+    case requireFunctionReturnType(
+        funcNamePrefix: String,
+        allowedReturnTypes: [String],
+        ruleID: String,
+        message: String,
+        fix: String
+    )
 }
 
 struct LayerConfig {
@@ -294,6 +329,33 @@ extension LayerConfig {
                 Downcasting a protocol to its concrete implementation breaks dependency inversion and makes the code untestable. \
                 If the concrete type truly needs special behaviour, inject it directly via a separate protocol.
                 """
+            ),
+            .forbidUntypedStoredProperty(
+                forbiddenTypes: ["AnyObject", "Any"],
+                nameSuffixes: ["Handle", "Listener", "Registration", "Subscription", "Cancellable"],
+                ruleID: "MODEL_NO_UNTYPED_HANDLE",
+                message: "Models/ must not store cancellable resources as 'AnyObject?' or 'Any?'. Type-erased handles defeat the compile-time .cancel() enforcement and historically caused a 300s xcodebuild hang from leaked Firestore listeners.",
+                fix: """
+                Replace 'AnyObject?' / 'Any?' with the typed 'ListenerHandle?' protocol (declared in Sources/Models/ListenerHandle.swift). \
+                Repositories return a concrete conformer (e.g. FirestoreListenerHandle) that wraps the SDK handle. \
+                Example: 'private var todosListenerHandle: ListenerHandle?' instead of 'private var todosListenerHandle: AnyObject?'. \
+                Then you MUST add a 'deinit { todosListenerHandle?.cancel() }' — the HANDLE_REQUIRES_DEINIT_CLEANUP rule enforces this.
+                """
+            ),
+            .requireDeinitCleanup(
+                propertyTypePattern: "ListenerHandle",
+                cleanupMethodName: "cancel",
+                ruleID: "HANDLE_REQUIRES_DEINIT_CLEANUP",
+                message: "Type stores a ListenerHandle? without a deinit that calls .cancel(). A leaked listener keeps the Firestore gRPC channel alive and blocks process exit.",
+                fix: """
+                Add a deinit to the class/actor that calls .cancel() on every ListenerHandle? stored property. \
+                Example:
+                  deinit {
+                      todosListenerHandle?.cancel()
+                  }
+                For @MainActor classes in Swift 6, mark the handle 'nonisolated private var ...' so the nonisolated deinit can access it. \
+                Idempotency is guaranteed by FirestoreListenerHandle.cancel() — belt-and-suspenders with explicit close() is fine.
+                """
             )
         ]
     )
@@ -328,6 +390,19 @@ extension LayerConfig {
                 fix: """
                 Rename to *Repository.swift (e.g. TodoRepository.swift). \
                 If this file is not a Repository, move it to the correct layer.
+                """
+            ),
+            .requireFunctionReturnType(
+                funcNamePrefix: "listen",
+                allowedReturnTypes: ["ListenerHandle?", "ListenerHandle"],
+                ruleID: "REPOSITORY_LISTEN_FUNC_RETURN_TYPE",
+                message: "Repository 'listen*' functions must return 'ListenerHandle?'. Returning 'AnyObject?' / 'Any?' bypasses compile-time .cancel() enforcement and allows the caller to silently leak the Firestore gRPC channel.",
+                fix: """
+                Change the return type to 'ListenerHandle?' (declared in Sources/Models/ListenerHandle.swift). \
+                Wrap the Firestore ListenerRegistration in 'FirestoreListenerHandle' before returning: \
+                  let reg = db.collection(...).addSnapshotListener { ... } \
+                  return FirestoreListenerHandle(reg) \
+                This gives callers a typed handle that the compiler can track through cleanup paths.
                 """
             )
         ]

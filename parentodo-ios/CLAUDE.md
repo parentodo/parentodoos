@@ -236,6 +236,66 @@ struct HomeView: View {
 
 ---
 
+#### ❌ FORBIDDEN: Models/에서 `AnyObject?` / `Any?`로 저장된 cancellable 핸들
+
+Firestore snapshot listener, Combine subscription, Timer 등 **cancellable 리소스**를
+`AnyObject?` / `Any?`로 저장하면 타입 시스템이 `.cancel()` 호출을 추적할 수 없다.
+그 결과 cleanup 누락 → gRPC 채널이 계속 살아 있어 **테스트 프로세스 종료 실패**
+(증상: 모든 테스트 pass 후 300s xcodebuild timeout). 실제로 발생했던 사건임.
+
+```swift
+// ❌ 절대 금지 — 타입 지운 핸들은 cleanup 추적 불가
+@Observable @MainActor
+final class FamilyDataStore {
+    private var todosListenerHandle: AnyObject?   // ← 금지
+    // deinit 없어도 컴파일됨 → 누수
+
+    func loadIfNeeded(...) {
+        todosListenerHandle = todoRepo.listenToTodos(...)  // 반환 타입도 AnyObject?
+    }
+}
+
+// ✅ 올바른 방법 — Firebase-free 타입드 프로토콜 + 강제 cleanup
+// (1) Sources/Models/ListenerHandle.swift
+protocol ListenerHandle: AnyObject {
+    func cancel()
+}
+
+// (2) Sources/Repositories/TodoRepository.swift — Firebase 래퍼
+final class FirestoreListenerHandle: ListenerHandle {
+    private var registration: ListenerRegistration?
+    init(_ registration: ListenerRegistration) { self.registration = registration }
+    func cancel() { registration?.remove(); registration = nil }
+    deinit { registration?.remove() }
+}
+
+// (3) Protocol 반환 타입은 타입드 ListenerHandle?
+func listenToTodos(...) -> ListenerHandle? {
+    return FirestoreListenerHandle(db.collection(...).addSnapshotListener {...})
+}
+
+// (4) Models에서 타입드 저장 + 필수 deinit cleanup
+@Observable @MainActor
+final class FamilyDataStore {
+    nonisolated private var todosListenerHandle: ListenerHandle?  // nonisolated: deinit 접근용
+    deinit { todosListenerHandle?.cancel() }  // ← 필수
+}
+```
+
+**자동 검사 규칙** (빌드 시 강제):
+
+| Rule ID | 검사 내용 |
+|---------|----------|
+| `MODEL_NO_UNTYPED_HANDLE` | Models/에서 `AnyObject?`/`Any?` 저장 프로퍼티 이름이 `*Handle`, `*Listener`, `*Registration`, `*Subscription`, `*Cancellable` 패턴이면 fail |
+| `HANDLE_REQUIRES_DEINIT_CLEANUP` | `ListenerHandle?`을 저장하는 class/actor에 `deinit`가 없거나 `deinit` 안에서 `.cancel()` 호출이 없으면 fail |
+| `REPOSITORY_LISTEN_FUNC_RETURN_TYPE` | Repository에서 이름이 `listen*`로 시작하는 func의 반환 타입이 `ListenerHandle?`이 아니면 fail |
+
+**런타임 방어**: `ParentodoTests/Integration/FirestoreShutdownObserver.swift`가
+`testBundleDidFinish`에서 `Firestore.terminate()`를 5초 내 완료 요구. 실패 시
+`exit(1)`로 즉시 종료 → 300s watchdog hang 대신 명확한 실패 메시지.
+
+---
+
 ### 빌드 시 강제 검사
 
 매 빌드마다 두 페이즈가 자동 실행됨:
@@ -262,6 +322,9 @@ struct HomeView: View {
      | `MODEL_NO_UIKIT` | Models | UIKit import 금지 |
      | `MODEL_NO_FIREBASE` | Models | Firebase import 금지 |
      | `MODEL_NO_REPOSITORY_DOWNCAST` | Models | `as? XxxRepository` 다운캐스트 금지 |
+     | `MODEL_NO_UNTYPED_HANDLE` | Models | `AnyObject?`/`Any?` 타입으로 `*Handle`/`*Listener`/`*Registration`/`*Subscription`/`*Cancellable` 저장 금지 |
+     | `HANDLE_REQUIRES_DEINIT_CLEANUP` | Models | `ListenerHandle?` 저장하면 `deinit`에서 `.cancel()` 호출 필수 |
+     | `REPOSITORY_LISTEN_FUNC_RETURN_TYPE` | Repositories | `listen*` 함수는 `ListenerHandle?` 반환 필수 (`AnyObject?` 금지) |
      | `REPOSITORY_NO_SWIFTUI` | Repositories | SwiftUI import 금지 |
      | `REPOSITORY_NO_UIKIT` | Repositories | UIKit import 금지 |
      | `REPOSITORY_NAMING` | Repositories | 파일명 `*Repository.swift` 필수 |
@@ -270,6 +333,47 @@ struct HomeView: View {
    - 스타일/안전성 위반 시 `[LINT:RULE_NAME]` 에러 + 수정 방법 출력
 
 새 레이어 디렉토리 추가 시 반드시 `xcodegen generate` 재실행.
+
+## 테스트 구조
+
+### Unit/Integration 분리 + MainActor/Firestore 데드락 회피
+
+Firestore 싱글턴 상태가 unit test와 integration test 사이에서 공유되면 MainActor
+데드락이 발생한다 (`../CLAUDE.md`의 "MainActor/Firebase 데드락" 경고 참조).
+이를 피하기 위해 `scripts/local-build.sh`는 **두 개의 별도 xcodebuild 프로세스**로
+테스트를 실행한다:
+
+1. **Unit pass** — `-skip-testing:` 로 integration suite 모두 제외, coverage 측정
+2. **Integration pass** — `-only-testing:` 로 integration suite만, coverage 미측정
+
+Integration suite는 하드코딩하지 않고 **네이밍 컨벤션 기반 자동 discovery**한다.
+
+### 통합 테스트 네이밍 컨벤션 (자동화 전제)
+
+아래 규칙을 어기면 `local-build.sh` 시작 시 **빌드가 즉시 실패**한다 (enforcement
+가드 내장).
+
+1. **모든 integration test는 `parentodo-ios/ParentodoTests/Integration/` 하위에 둔다.**
+2. **최상위 선언은 `struct <이름>Tests` 또는 `class <이름>Tests`로 끝나야 한다.**
+   (Swift Testing struct든 XCTest class든 무관. 접미사가 `Test`여도 허용.)
+3. **Integration/ 폴더 밖의 테스트 파일은 `EmulatorSetup`, `useEmulator(` 등
+   emulator helper를 참조하지 않는다.**
+
+**예외**: `XCTestObservation`을 채택한 파일 (예: `FirestoreShutdownObserver.swift`)은
+테스트 인프라로 간주되어 Integration/ 안에 있어도 `*Tests` 스위트 네이밍 요구에서
+제외된다. 프로토콜 메서드 (`testBundleDidFinish` 등)의 `test*` prefix는 XCTest의
+lifecycle hook이지 테스트 케이스가 아니기 때문.
+
+**왜?** xcodebuild의 `-skip-testing` / `-only-testing`는 디렉토리가 아닌
+`<TestTarget>/<TypeName>` 식별자로만 필터한다. 자동 discovery는 위 3개 규칙을
+충족하는 파일만 안전하게 탐지할 수 있다. 컨벤션을 어긴 파일은 unit pass에
+섞여 들어가 Firestore singleton 공유 → 데드락 → 300초 timeout이 재발한다.
+
+**위반 시 수정 방법**:
+
+- 테스트 함수가 있는데 `<이름>Tests` 구조체가 없으면 → 구조체를 만들고 안으로 옮긴다.
+- Integration 테스트가 Integration/ 폴더 밖에 있으면 → `Integration/`으로 이동.
+- 불가피하게 unit test에서 Firestore를 사용해야 한다면 → mock Repository로 대체.
 
 ## SwiftUI + UIKit 브리징 패턴
 

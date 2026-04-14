@@ -142,6 +142,17 @@ final class ArchitectureVisitor: SyntaxVisitor {
             }
         }
 
+        // requireDeinitCleanup needs full member-block context — delegated to helper.
+        checkDeinitCleanup(members: node.memberBlock.members, typeName: className, location: location)
+
+        return .visitChildren
+    }
+
+    // Actors follow the same deinit-cleanup contract as classes.
+    override func visit(_ node: ActorDeclSyntax) -> SyntaxVisitorContinueKind {
+        let actorName = node.name.text
+        let location = node.startLocation(converter: converter)
+        checkDeinitCleanup(members: node.memberBlock.members, typeName: actorName, location: location)
         return .visitChildren
     }
 
@@ -164,32 +175,165 @@ final class ArchitectureVisitor: SyntaxVisitor {
 
     override func visit(_ node: VariableDeclSyntax) -> SyntaxVisitorContinueKind {
         for rule in rules {
-            guard case let .forbidViewBody(ruleID, message, fix) = rule else { continue }
+            switch rule {
 
-            for binding in node.bindings {
-                // Check: identifier is named "body"
-                guard let pattern = binding.pattern.as(IdentifierPatternSyntax.self),
-                      pattern.identifier.text == "body" else { continue }
+            // -----------------------------------------------------------------
+            // forbidViewBody:
+            // Detects `var body: some View { ... }` — means a SwiftUI View was
+            // accidentally placed in the ViewModel layer.
+            // -----------------------------------------------------------------
+            case let .forbidViewBody(ruleID, message, fix):
+                for binding in node.bindings {
+                    guard let pattern = binding.pattern.as(IdentifierPatternSyntax.self),
+                          pattern.identifier.text == "body" else { continue }
 
-                // Check: type annotation references "View"
-                // trimmedDescription handles: "some View", "View", "any View"
-                guard let typeAnnotation = binding.typeAnnotation else { continue }
-                let typeText = typeAnnotation.type.trimmedDescription
-                guard typeText.contains("View") else { continue }
+                    guard let typeAnnotation = binding.typeAnnotation else { continue }
+                    let typeText = typeAnnotation.type.trimmedDescription
+                    guard typeText.contains("View") else { continue }
 
-                let location = node.startLocation(converter: converter)
-                violations.append(Violation(
-                    file: filePath,
-                    line: location.line,
-                    column: location.column,
-                    ruleID: ruleID,
-                    message: message,
-                    fix: fix
-                ))
+                    let location = node.startLocation(converter: converter)
+                    violations.append(Violation(
+                        file: filePath,
+                        line: location.line,
+                        column: location.column,
+                        ruleID: ruleID,
+                        message: message,
+                        fix: fix
+                    ))
+                }
+
+            // -----------------------------------------------------------------
+            // forbidUntypedStoredProperty:
+            // Detects `var xxxHandle: AnyObject?` / `var xxxListener: Any?` etc.
+            // where the variable name ends in a listener-ish suffix — catches
+            // type-erased cancellable resources that bypass .cancel() tracking.
+            // -----------------------------------------------------------------
+            case let .forbidUntypedStoredProperty(forbiddenTypes, nameSuffixes, ruleID, message, fix):
+                for binding in node.bindings {
+                    guard let pattern = binding.pattern.as(IdentifierPatternSyntax.self) else { continue }
+                    let varName = pattern.identifier.text
+
+                    guard nameSuffixes.contains(where: { varName.hasSuffix($0) }) else { continue }
+                    guard let typeAnnotation = binding.typeAnnotation else { continue }
+
+                    var baseType = typeAnnotation.type.trimmedDescription
+                    // Strip trailing ? or ! to get the underlying type name.
+                    while baseType.hasSuffix("?") || baseType.hasSuffix("!") {
+                        baseType = String(baseType.dropLast())
+                    }
+                    guard forbiddenTypes.contains(baseType) else { continue }
+
+                    let location = node.startLocation(converter: converter)
+                    violations.append(Violation(
+                        file: filePath,
+                        line: location.line,
+                        column: location.column,
+                        ruleID: ruleID,
+                        message: "'\(varName): \(typeAnnotation.type.trimmedDescription)' \(message)",
+                        fix: fix
+                    ))
+                }
+
+            default:
+                break
             }
         }
 
         return .visitChildren
+    }
+
+    // =========================================================================
+    // MARK: - Function declarations
+    //
+    // Handles rules: requireFunctionReturnType
+    //
+    // Enforces return type contracts on APIs matching a name prefix. Example:
+    // all `listen*` functions in Repository protocols must return `ListenerHandle?`.
+    //
+    // AST for `func listenToTodos(...) -> ListenerHandle?`:
+    //   FunctionDeclSyntax
+    //     name.text: "listenToTodos"
+    //     signature.returnClause.type.trimmedDescription: "ListenerHandle?"
+    // =========================================================================
+
+    override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
+        let funcName = node.name.text
+        let location = node.startLocation(converter: converter)
+
+        for rule in rules {
+            guard case let .requireFunctionReturnType(prefix, allowed, ruleID, message, fix) = rule else { continue }
+            guard funcName.hasPrefix(prefix) else { continue }
+
+            let returnType: String
+            if let returnClause = node.signature.returnClause {
+                returnType = returnClause.type.trimmedDescription
+            } else {
+                returnType = "Void"
+            }
+
+            guard !allowed.contains(returnType) else { continue }
+
+            violations.append(Violation(
+                file: filePath,
+                line: location.line,
+                column: location.column,
+                ruleID: ruleID,
+                message: "'func \(funcName)(...) -> \(returnType)' — \(message)",
+                fix: fix
+            ))
+        }
+
+        return .visitChildren
+    }
+
+    // =========================================================================
+    // MARK: - Class / actor deinit cleanup requirement
+    //
+    // Handles rules: requireDeinitCleanup
+    //
+    // Scans each class/actor body for:
+    //   1. Stored properties whose type contains `propertyTypePattern`
+    //   2. Presence of a `deinit` whose body text includes `.<cleanupMethodName>(`
+    // If (1) is present without (2), emit a violation.
+    //
+    // This catches: `var handle: ListenerHandle?` without `deinit { handle?.cancel() }`.
+    // =========================================================================
+
+    private func checkDeinitCleanup(
+        members: MemberBlockItemListSyntax,
+        typeName: String,
+        location: SourceLocation
+    ) {
+        for rule in rules {
+            guard case let .requireDeinitCleanup(propPattern, cleanupMethod, ruleID, message, fix) = rule else { continue }
+
+            // 1. Does any stored property's type contain the pattern?
+            let hasTargetProperty = members.contains { member in
+                guard let varDecl = member.decl.as(VariableDeclSyntax.self) else { return false }
+                return varDecl.bindings.contains { binding in
+                    guard let typeAnnotation = binding.typeAnnotation else { return false }
+                    return typeAnnotation.type.trimmedDescription.contains(propPattern)
+                }
+            }
+            guard hasTargetProperty else { continue }
+
+            // 2. Is there a deinit that references `.<cleanupMethod>(`?
+            let deinitCallsCleanup = members.contains { member in
+                guard let deinitDecl = member.decl.as(DeinitializerDeclSyntax.self) else { return false }
+                let bodyText = deinitDecl.body?.description ?? ""
+                return bodyText.contains(".\(cleanupMethod)(")
+            }
+            guard !deinitCallsCleanup else { continue }
+
+            violations.append(Violation(
+                file: filePath,
+                line: location.line,
+                column: location.column,
+                ruleID: ruleID,
+                message: "'\(typeName)': \(message)",
+                fix: fix
+            ))
+        }
     }
 
     // =========================================================================

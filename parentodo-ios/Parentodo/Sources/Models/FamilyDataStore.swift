@@ -58,8 +58,22 @@ final class FamilyDataStore {
     var lastError: String?
     var isLoaded = false
     var familyId: String?
-    /// Opaque handle for the Firestore snapshot listener (Any to avoid Firebase import).
-    private var todosListenerHandle: AnyObject?
+    /// Typed handle for the Firestore snapshot listener — the wrapper lives in
+    /// Repositories/ so Models/ stays Firebase-free. MUST be cancelled in
+    /// `deinit` or `close()` — otherwise the Firestore gRPC channel stays alive
+    /// and the test host process won't exit (manifests as 300s xcodebuild hang).
+    ///
+    /// Attributes explained:
+    ///   - `@ObservationIgnored`: this is internal infrastructure, not observable
+    ///     state. Without it, the `@Observable` macro wraps the property with
+    ///     `@ObservationTracked`, which is incompatible with `nonisolated`.
+    ///   - `nonisolated(unsafe)`: allows the nonisolated `deinit` (Swift 6) to
+    ///     call `.cancel()`. Sound because `FirestoreListenerHandle.cancel()` is
+    ///     idempotent/thread-safe and deinit runs only after all MainActor
+    ///     references are released. Plain `nonisolated` is rejected by the
+    ///     compiler for mutable stored properties.
+    @ObservationIgnored
+    nonisolated(unsafe) private var todosListenerHandle: ListenerHandle?
 
     init(
         todoRepo: TodoRepositoryProtocol? = nil,
@@ -70,6 +84,21 @@ final class FamilyDataStore {
         self.familyRepo = familyRepo ?? FamilyRepository()
         self.userRepo = userRepo ?? UserRepository()
         self.availableGuides = GuideLoader.loadAll()
+    }
+
+    /// Idempotent cleanup — cancels the active Firestore listener so the
+    /// underlying gRPC channel can be released. Tests call this explicitly
+    /// between suites; `deinit` is the last-line safety net.
+    func close() {
+        todosListenerHandle?.cancel()
+        todosListenerHandle = nil
+    }
+
+    deinit {
+        // `deinit` is nonisolated; `cancel()` is not MainActor-isolated either,
+        // so this is a safe direct call that handles the case where `close()`
+        // was never invoked explicitly.
+        todosListenerHandle?.cancel()
     }
 
     // MARK: - Load

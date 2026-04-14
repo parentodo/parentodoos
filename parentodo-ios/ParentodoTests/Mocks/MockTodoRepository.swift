@@ -57,7 +57,7 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         capturedBatchUpdates = updates
     }
 
-    func listenToTodos(familyId: String, onChange: @MainActor @escaping ([Todo]) -> Void) -> AnyObject? {
+    func listenToTodos(familyId: String, onChange: @MainActor @escaping ([Todo]) -> Void) -> ListenerHandle? {
         // Return nil — mock does not provide real-time listening
         return nil
     }

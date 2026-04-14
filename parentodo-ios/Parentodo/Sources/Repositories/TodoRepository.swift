@@ -55,7 +55,7 @@ protocol TodoRepositoryProtocol: Sendable {
     func toggleTodoStatus(familyId: String, todoId: String, currentStatus: TodoStatus) async throws
     func softDeleteTodo(familyId: String, todoId: String) async throws
     func batchUpdateTodos(familyId: String, updates: [(todoId: String, fields: [String: Any])]) async throws
-    func listenToTodos(familyId: String, onChange: @MainActor @escaping ([Todo]) -> Void) -> AnyObject?
+    func listenToTodos(familyId: String, onChange: @MainActor @escaping ([Todo]) -> Void) -> ListenerHandle?
     func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo]
     func fetchBriefingConfig(familyId: String) async throws -> BriefingConfig
     func saveBriefingConfig(_ config: BriefingConfig, familyId: String) async throws
@@ -211,12 +211,15 @@ final class TodoRepository: TodoRepositoryProtocol {
     }
 
     /// Listen to all todos for a family in real-time via snapshot listener.
-    /// Returns a ListenerRegistration that the caller must retain to keep the listener alive.
+    /// Returns a `ListenerHandle` the caller MUST retain and cancel — otherwise the
+    /// underlying Firestore gRPC channel stays alive and the process won't exit
+    /// cleanly (manifested historically as a 300s xcodebuild timeout after all
+    /// tests pass). `FamilyDataStore.deinit` is the canonical cleanup site.
     func listenToTodos(
         familyId: String,
         onChange: @MainActor @escaping ([Todo]) -> Void
-    ) -> AnyObject? {
-        return db.collection("family").document(familyId)
+    ) -> ListenerHandle? {
+        let registration = db.collection("family").document(familyId)
             .collection("todos")
             .order(by: "window_start")
             .addSnapshotListener { [weak self] snapshot, error in
@@ -237,6 +240,7 @@ final class TodoRepository: TodoRepositoryProtocol {
                     onChange(todos)
                 }
             }
+        return FirestoreListenerHandle(registration)
     }
 
     /// Fetch all family members as FamilyMemberInfo (Foundation-only type).
@@ -386,5 +390,33 @@ final class TodoRepository: TodoRepositoryProtocol {
             withinAMonth = BriefingConfig.systemDefault.withinAMonth
         }
         return BriefingConfig(today: today, thisWeek: thisWeek, nextWeek: nextWeek, withinAMonth: withinAMonth)
+    }
+}
+
+// MARK: - ListenerHandle Wrapper
+
+/// Firebase-free conformer to `ListenerHandle` that wraps a Firestore
+/// `ListenerRegistration`. Lives in the Repositories/ layer (which is allowed
+/// to import FirebaseFirestore) so Models/ can hold the listener via the
+/// pure-Foundation `ListenerHandle` protocol.
+///
+/// `cancel()` is idempotent — subsequent calls are no-ops after the first.
+/// `deinit` acts as a belt-and-suspenders safety net: if the holder forgets
+/// to call `cancel()` before being deallocated, the listener is still torn
+/// down before the Firestore gRPC channel holds the process alive.
+final class FirestoreListenerHandle: ListenerHandle {
+    private var registration: ListenerRegistration?
+
+    init(_ registration: ListenerRegistration) {
+        self.registration = registration
+    }
+
+    func cancel() {
+        registration?.remove()
+        registration = nil
+    }
+
+    deinit {
+        registration?.remove()
     }
 }

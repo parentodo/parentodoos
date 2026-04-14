@@ -330,7 +330,9 @@ struct RescheduleCoordinatorFullRescheduleTests {
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
 
-        // First call with a todo
+        // First call with a todo — wait for coordinator's async Task to drain
+        // fully (quiescence = no mutation for 200ms) so we capture the real
+        // post-schedule state instead of racing a fixed-duration sleep.
         let todo1 = makeTodo(
             id: "stale-1",
             taskType: .dailyRecurringHabit,
@@ -339,12 +341,15 @@ struct RescheduleCoordinatorFullRescheduleTests {
             status: .open
         )
         coordinator.todos = [todo1]
+        mock.drainMutationSignals()
         coordinator.rescheduleOnForeground()
-        try await Task.sleep(for: .milliseconds(200))
+        #expect(mock.waitForQuiescence(), "First rescheduleOnForeground did not go quiescent within timeout")
 
         let firstCallIds = mock.addedIdentifiers
 
-        // Second call with different todo — should remove stale
+        // Second call with different todo — should remove stale. Same wait
+        // pattern: semaphore signals on every add/remove, quiescence returns
+        // when no signal has fired for 200ms.
         let todo2 = makeTodo(
             id: "fresh-1",
             taskType: .dailyRecurringHabit,
@@ -353,10 +358,13 @@ struct RescheduleCoordinatorFullRescheduleTests {
             status: .open
         )
         coordinator.todos = [todo2]
+        mock.drainMutationSignals()
         coordinator.rescheduleOnForeground()
-        try await Task.sleep(for: .milliseconds(200))
+        #expect(mock.waitForQuiescence(), "Second rescheduleOnForeground did not go quiescent within timeout")
 
-        // The old notification IDs from first call should have been removed
+        // The old notification IDs from first call should have been removed.
+        // Gate on firstCallIds.isEmpty — if the first call didn't schedule
+        // anything (e.g. no qualifying todos), there's nothing to remove.
         if !firstCallIds.isEmpty {
             #expect(!mock.removedIdentifiers.isEmpty)
         }
@@ -969,7 +977,7 @@ private final class FailingMockTodoRepository: TodoRepositoryProtocol {
     func batchUpdateTodos(familyId: String, updates: [(todoId: String, fields: [String: Any])]) async throws {
         throw MockError()
     }
-    func listenToTodos(familyId: String, onChange: @MainActor @escaping ([Todo]) -> Void) -> AnyObject? { nil }
+    func listenToTodos(familyId: String, onChange: @MainActor @escaping ([Todo]) -> Void) -> ListenerHandle? { nil }
     func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo] { throw MockError() }
     func fetchBriefingConfig(familyId: String) async throws -> BriefingConfig { throw MockError() }
     func saveBriefingConfig(_ config: BriefingConfig, familyId: String) async throws { throw MockError() }
