@@ -206,11 +206,12 @@ final class ScheduleEditViewModel {
 
     /// shiftWithChain 또는 shiftSolo 실행.
     func executeShift(mode: ShiftMode) async {
-        guard let targetDate = resolvedTargetDate else { return }
+        guard let live = store.todos.first(where: { $0.id == todo.id }) else { return }
+        guard let targetDate = liveTargetDate(live: live) else { return }
         isLoading = true
 
         let targetString = targetDate.isoDateString
-        let delta = ScheduleShiftService.daysBetween(todo.windowStart, targetString)
+        let delta = ScheduleShiftService.daysBetween(live.windowStart, targetString)
 
         switch mode {
         case .withChain:
@@ -225,7 +226,8 @@ final class ScheduleEditViewModel {
 
     /// 커스텀 todo 바로 변경.
     func executeCustomShift() async {
-        guard let targetDate = resolvedTargetDate else { return }
+        guard let live = store.todos.first(where: { $0.id == todo.id }) else { return }
+        guard let targetDate = liveTargetDate(live: live) else { return }
         isLoading = true
 
         let targetString = targetDate.isoDateString
@@ -233,6 +235,20 @@ final class ScheduleEditViewModel {
 
         isLoading = false
         isDismissed = true
+    }
+
+    /// Compute target date against the live store snapshot.
+    /// - If user picked an absolute DatePicker date, use it as-is (explicit intent).
+    /// - If user used the stepper, rebase the delta onto the live windowStart so
+    ///   concurrent Firestore updates while the sheet was open do not cause a
+    ///   double-shift (the sheet showed snapshot A but live has already moved to A').
+    private func liveTargetDate(live: Todo) -> Date? {
+        if let selectedDate {
+            return selectedDate
+        }
+        guard hasStepperChanges else { return nil }
+        let base = Date.fromISODateString(live.windowStart) ?? currentStartDate
+        return applyStepperDelta(to: base)
     }
 
     // MARK: - Private Helpers

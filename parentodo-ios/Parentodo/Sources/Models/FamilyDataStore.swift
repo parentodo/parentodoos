@@ -183,6 +183,14 @@ final class FamilyDataStore {
 
     // MARK: - Computed Access
 
+    /// O(1) lookup by member id. Recomputed whenever `members` changes and
+    /// kept inside the @Observable so dependents (HomeView rows, etc.) only
+    /// re-read when members actually mutate. Replaces hot-path calls to
+    /// `members.first { $0.id == memberId }` which were O(N) per row.
+    var membersById: [String: FamilyMemberInfo] {
+        Dictionary(uniqueKeysWithValues: members.map { ($0.id, $0) })
+    }
+
     var childMembers: [FamilyMemberInfo] {
         members.filter(\.isChild)
     }
