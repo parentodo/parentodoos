@@ -98,3 +98,4 @@ firestore-debug.log
 *.code-workspace
 .accessibility-audit-report.json
 parentodo-ios/Parentodo.xcodeproj/project.pbxproj
+.worktrees/
