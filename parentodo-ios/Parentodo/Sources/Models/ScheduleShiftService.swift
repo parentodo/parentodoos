@@ -25,10 +25,12 @@ enum ScheduleShiftService {
     ) -> [Todo] {
         guard let guideId = target.guideId else { return [] }
 
+        // Past items in the same guide MUST shift too — rescheduling is a whole-chain
+        // operation. Excluding past items causes the target itself to be skipped when
+        // the user is shifting a past item, which breaks the expected UX.
         let subsequent = allTodos.filter {
             $0.guideId == guideId
                 && $0.windowStart >= target.windowStart
-                && $0.windowStart >= today
                 && $0.status == .open
         }
 
@@ -120,7 +122,7 @@ enum ScheduleShiftService {
         mutations: [String: Todo],
         today: String = Date().isoDateString
     ) -> [Todo] {
-        var setMembers = allTodos.filter { $0.guideId == guideId && $0.status == .open && $0.windowStart >= today }
+        var setMembers = allTodos.filter { $0.guideId == guideId && $0.status == .open }
 
         // Apply mutations
         for (i, member) in setMembers.enumerated() {

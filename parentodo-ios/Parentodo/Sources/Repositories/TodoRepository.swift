@@ -4,7 +4,7 @@ import FirebaseFirestore
 // MARK: - Todo Firestore Model
 
 /// Firestore document representation of a resolved todo.
-struct Todo: Identifiable, Sendable {
+struct Todo: Identifiable, Sendable, Equatable {
     let id: String                    // Firestore document ID
     let guideId: String?                // null = custom todo
     let guideItemId: String?       // null = custom todo
@@ -22,6 +22,14 @@ struct Todo: Identifiable, Sendable {
     var completedAt: Date?
     let taskType: TaskType?           // immutable, set at creation from GuideItem; nil = Track 1 safety default
     let createdAt: Date?              // Firestore created_at; used as tie-breaker when windowStart is identical
+
+    /// Composite identity used by ForEach to force row teardown/rebuild whenever
+    /// the schedule shifts. Including windowStart / windowEnd / userDeltaDays /
+    /// sortOrder means a shift produces a fresh ForEach element identity, which
+    /// bypasses SwiftUI's stale-body cache on @Observable updates.
+    var renderIdentity: String {
+        "\(id)|\(windowStart)|\(windowEnd)|\(userDeltaDays)|\(sortOrder)|\(status.rawValue)"
+    }
 }
 
 enum TodoStatus: String, Codable, Sendable {

@@ -40,7 +40,7 @@ struct HomeView: View {
                             )
 
                             if isRescheduleExpanded {
-                                ForEach(store.rescheduleItems) { todo in
+                                ForEach(store.rescheduleItems, id: \.renderIdentity) { todo in
                                     let name = store.members.first { $0.id == todo.assignedMemberId }?.name
                                     todoRow(todo: todo, memberName: name, proxy: proxy)
                                 }
@@ -55,7 +55,7 @@ struct HomeView: View {
                                     onAdd: { showNewTodo = true }
                                 )
 
-                                ForEach(items) { todo in
+                                ForEach(items, id: \.renderIdentity) { todo in
                                     let name = store.members.first { $0.id == todo.assignedMemberId }?.name
                                     todoRow(todo: todo, memberName: name, proxy: proxy)
                                 }
@@ -63,6 +63,7 @@ struct HomeView: View {
                         }
                     }
                     .padding(.bottom, 80)
+                    .id(store.todosRevision)
                 }
                 .background(Color.parentodoBg)
                 .onTapGesture {
@@ -272,7 +273,13 @@ struct TodoItemRowFigma: View {
     private var isCompleted: Bool { todo.status == .done }
 
     var body: some View {
-        VStack(spacing: 0) {
+        let label = WindowDisplayFormatter.format(
+            windowStart: todo.windowStart,
+            windowEnd: todo.windowEnd,
+            precision: todo.precision
+        )
+        let _ = CrashLogger.debugLog("[Row] render '\(todo.title.prefix(25))' ws=\(todo.windowStart) label='\(label)' so=\(todo.sortOrder)")
+        return VStack(spacing: 0) {
             // Row content: left area (panel toggle) + right area (schedule edit)
             HStack(spacing: 12) {
                 // Left area: status + title — taps toggle panel
@@ -303,11 +310,7 @@ struct TodoItemRowFigma: View {
                 }
 
                 // Right area: window date — taps open schedule edit
-                Text(WindowDisplayFormatter.format(
-                    windowStart: todo.windowStart,
-                    windowEnd: todo.windowEnd,
-                    precision: todo.precision
-                ))
+                Text(label)
                 .font(.system(size: 13))
                 .foregroundColor(.secondary)
                 .frame(minWidth: 44, minHeight: 44)
