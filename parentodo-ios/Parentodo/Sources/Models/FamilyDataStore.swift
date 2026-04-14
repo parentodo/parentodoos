@@ -294,28 +294,8 @@ final class FamilyDataStore {
         let changed = ScheduleShiftService.shiftWithChain(target: target, allTodos: todos, deltaDays: deltaDays, today: Date().isoDateString)
         guard !changed.isEmpty else { return }
 
-        // Optimistic update — single didSet so SwiftUI sees one coherent state
-        var next = todos
-        for shifted in changed {
-            if let idx = next.firstIndex(where: { $0.id == shifted.id }) {
-                next[idx] = shifted
-            }
-        }
-        todos = next
-
-        let updates = changed.map { todo in
-            (todoId: todo.id, fields: shiftFields(for: todo))
-        }
-
-        Task {
-            do {
-                try await todoRepo.batchUpdateTodos(familyId: familyId, updates: updates)
-            } catch {
-                todos = snapshot
-                lastError = error.localizedDescription
-                CrashLogger.debugLog("[FamilyDataStore] applyShiftWithChain error: \(error)")
-            }
-        }
+        applyOptimistic(changed)
+        persistShift(familyId: familyId, changed: changed, snapshot: snapshot, label: "applyShiftWithChain")
     }
 
     func applyShiftSolo(todoId: String, newStartDate: String) async {
@@ -327,27 +307,8 @@ final class FamilyDataStore {
         let changed = ScheduleShiftService.shiftSolo(target: target, allTodos: todos, newStartDate: newStartDate, today: Date().isoDateString)
         guard !changed.isEmpty else { return }
 
-        var next = todos
-        for shifted in changed {
-            if let idx = next.firstIndex(where: { $0.id == shifted.id }) {
-                next[idx] = shifted
-            }
-        }
-        todos = next
-
-        let updates = changed.map { todo in
-            (todoId: todo.id, fields: shiftFields(for: todo))
-        }
-
-        Task {
-            do {
-                try await todoRepo.batchUpdateTodos(familyId: familyId, updates: updates)
-            } catch {
-                todos = snapshot
-                lastError = error.localizedDescription
-                CrashLogger.debugLog("[FamilyDataStore] applyShiftSolo error: \(error)")
-            }
-        }
+        applyOptimistic(changed)
+        persistShift(familyId: familyId, changed: changed, snapshot: snapshot, label: "applyShiftSolo")
     }
 
     func applyCustomShift(todoId: String, newStartDate: String) async {
@@ -358,11 +319,34 @@ final class FamilyDataStore {
         let snapshot = todos
         let shifted = ScheduleShiftService.shiftCustomTodo(target: target, newStartDate: newStartDate)
 
-        if let idx = todos.firstIndex(where: { $0.id == todoId }) {
-            todos[idx] = shifted
-        }
+        applyOptimistic([shifted])
+        persistShift(familyId: familyId, changed: [shifted], snapshot: snapshot, label: "applyCustomShift")
+    }
 
-        let updates = [(todoId: shifted.id, fields: shiftFields(for: shifted))]
+    /// Applies shifted todos via a single `todos` assignment so `didSet` fires
+    /// once — SwiftUI observers see one coherent state instead of N intermediate
+    /// snapshots.
+    private func applyOptimistic(_ changed: [Todo]) {
+        var next = todos
+        for shifted in changed {
+            if let idx = next.firstIndex(where: { $0.id == shifted.id }) {
+                next[idx] = shifted
+            }
+        }
+        todos = next
+    }
+
+    /// Fire-and-forget Firestore write with rollback on failure. Restores
+    /// `snapshot` (pre-mutation state) so optimistic UI reverts atomically.
+    private func persistShift(
+        familyId: String,
+        changed: [Todo],
+        snapshot: [Todo],
+        label: String
+    ) {
+        let updates = changed.map { todo in
+            (todoId: todo.id, fields: shiftFields(for: todo))
+        }
 
         Task {
             do {
@@ -370,7 +354,7 @@ final class FamilyDataStore {
             } catch {
                 todos = snapshot
                 lastError = error.localizedDescription
-                CrashLogger.debugLog("[FamilyDataStore] applyCustomShift error: \(error)")
+                CrashLogger.debugLog("[FamilyDataStore] \(label) error: \(error)")
             }
         }
     }

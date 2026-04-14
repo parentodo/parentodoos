@@ -24,9 +24,10 @@ struct Todo: Identifiable, Sendable, Equatable {
     let createdAt: Date?              // Firestore created_at; used as tie-breaker when windowStart is identical
 
     /// Composite identity used by ForEach to force row teardown/rebuild whenever
-    /// the schedule shifts. Including windowStart / windowEnd / userDeltaDays /
-    /// sortOrder means a shift produces a fresh ForEach element identity, which
-    /// bypasses SwiftUI's stale-body cache on @Observable updates.
+    /// the schedule shifts or status changes. Including windowStart / windowEnd
+    /// / userDeltaDays / sortOrder / status means a mutation produces a fresh
+    /// ForEach element identity, which bypasses SwiftUI's stale-body cache on
+    /// @Observable updates.
     var renderIdentity: String {
         "\(id)|\(windowStart)|\(windowEnd)|\(userDeltaDays)|\(sortOrder)|\(status.rawValue)"
     }
