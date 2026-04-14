@@ -442,7 +442,7 @@ struct HomeSubComponentsRenderTests {
             windowStart: Date().isoDateString, windowEnd: Date().isoDateString,
             precision: .day, dueAt: nil, memo: nil,
             status: .open, completedAt: nil,
-            taskType: nil
+            taskType: nil, createdAt: nil
         )
         let view = TodoItemRowFigma(todo: todo, memberName: nil)
         let image = RenderTestHelpers.render(view)
@@ -457,7 +457,7 @@ struct HomeSubComponentsRenderTests {
             scheduleRule: nil, userDeltaDays: 0, sortOrder: 1,
             windowStart: Date().isoDateString, windowEnd: Date().isoDateString,
             precision: .day, dueAt: nil, memo: nil,
-            status: .done, completedAt: Date(), taskType: nil
+            status: .done, completedAt: Date(), taskType: nil, createdAt: nil
         )
         let view = TodoItemRowFigma(todo: todo, memberName: nil)
         let image = RenderTestHelpers.render(view)

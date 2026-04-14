@@ -168,7 +168,8 @@ final class FamilyDataStore {
                         memo: todos[idx].memo,
                         status: todos[idx].status,
                         completedAt: todos[idx].completedAt,
-                        taskType: update.taskType
+                        taskType: update.taskType,
+                        createdAt: nil
                     )
                 }
             }
@@ -290,7 +291,7 @@ final class FamilyDataStore {
 
         lastError = nil
         let snapshot = todos  // Rollback point
-        let changed = ScheduleShiftService.shiftWithChain(target: target, allTodos: todos, deltaDays: deltaDays)
+        let changed = ScheduleShiftService.shiftWithChain(target: target, allTodos: todos, deltaDays: deltaDays, today: Date().isoDateString)
         guard !changed.isEmpty else { return }
 
         // Optimistic update
@@ -321,7 +322,7 @@ final class FamilyDataStore {
 
         lastError = nil
         let snapshot = todos
-        let changed = ScheduleShiftService.shiftSolo(target: target, allTodos: todos, newStartDate: newStartDate)
+        let changed = ScheduleShiftService.shiftSolo(target: target, allTodos: todos, newStartDate: newStartDate, today: Date().isoDateString)
         guard !changed.isEmpty else { return }
 
         for shifted in changed {
@@ -408,6 +409,15 @@ final class FamilyDataStore {
         completedCount = completed
         totalCount = total
         deletedCount = deleted
+
+        // Detect sortOrder/windowStart invariant violations on read
+        let violations = ScheduleShiftService.diagnoseInvariantViolations(todos)
+        for v in violations {
+            CrashLogger.log(
+                "[FamilyDataStore] sortOrder invariant violation in guide \(v.guideId): "
+                + "expected \(v.expectedIdOrder) but found \(v.actualIdOrder)"
+            )
+        }
     }
 
     private func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo] {

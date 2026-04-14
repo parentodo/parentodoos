@@ -268,7 +268,7 @@ struct FamilyDataStoreIntegrationTests {
             dueAt: nil,
             memo: nil,
             status: status,
-            completedAt: status == .done ? Date() : nil, taskType: nil
+            completedAt: status == .done ? Date() : nil, taskType: nil, createdAt: nil
         )
     }
 }

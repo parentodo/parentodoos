@@ -21,7 +21,7 @@ struct HomeViewExtendedRenderTests {
             scheduleRule: nil, userDeltaDays: 0, sortOrder: 1,
             windowStart: windowStart, windowEnd: windowEnd,
             precision: .week, dueAt: nil, memo: nil,
-            status: status, completedAt: status == .done ? Date() : nil, taskType: nil
+            status: status, completedAt: status == .done ? Date() : nil, taskType: nil, createdAt: nil
         )
     }
 

@@ -232,7 +232,8 @@ struct GuideShiftNotificationEmulatorTests {
 
         // Shift via batch update (same fields as FamilyDataStore.shiftFields)
         let shifted = ScheduleShiftService.shiftWithChain(
-            target: first, allTodos: original, deltaDays: -100
+            target: first, allTodos: original, deltaDays: -100,
+            today: Date().isoDateString
         )
         let updates: [(todoId: String, fields: [String: Any])] = shifted.map { todo in
             var fields: [String: Any] = [

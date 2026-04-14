@@ -14,7 +14,8 @@ final class ScheduleShiftServiceTests: XCTestCase {
         windowStart: String = "2026-04-10",
         windowEnd: String = "2026-04-17",
         status: TodoStatus = .open,
-        dueAt: Date? = nil
+        dueAt: Date? = nil,
+        createdAt: Date? = nil
     ) -> Todo {
         Todo(
             id: id,
@@ -32,7 +33,8 @@ final class ScheduleShiftServiceTests: XCTestCase {
             memo: nil,
             status: status,
             completedAt: nil,
-            taskType: nil
+            taskType: nil,
+            createdAt: createdAt
         )
     }
 
@@ -44,7 +46,7 @@ final class ScheduleShiftServiceTests: XCTestCase {
         let t3 = makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-01", windowEnd: "2026-05-08")
         let allTodos = [t1, t2, t3]
 
-        let result = ScheduleShiftService.shiftWithChain(target: t1, allTodos: allTodos, deltaDays: 7)
+        let result = ScheduleShiftService.shiftWithChain(target: t1, allTodos: allTodos, deltaDays: 7, today: "2026-04-01")
 
         XCTAssertEqual(result.count, 3)
         XCTAssertEqual(result[0].windowStart, "2026-04-17")
@@ -60,7 +62,7 @@ final class ScheduleShiftServiceTests: XCTestCase {
         let t3 = makeTodo(id: "t3", sortOrder: 3, status: .open)
         let allTodos = [t1, t2, t3]
 
-        let result = ScheduleShiftService.shiftWithChain(target: t1, allTodos: allTodos, deltaDays: 5)
+        let result = ScheduleShiftService.shiftWithChain(target: t1, allTodos: allTodos, deltaDays: 5, today: "2026-04-01")
 
         XCTAssertEqual(result.count, 2, "Done todo should be skipped")
         XCTAssertTrue(result.allSatisfy { $0.id != "t2" })
@@ -71,7 +73,7 @@ final class ScheduleShiftServiceTests: XCTestCase {
         let t2 = makeTodo(id: "t2", guideId: "g2", sortOrder: 2)
         let allTodos = [t1, t2]
 
-        let result = ScheduleShiftService.shiftWithChain(target: t1, allTodos: allTodos, deltaDays: 3)
+        let result = ScheduleShiftService.shiftWithChain(target: t1, allTodos: allTodos, deltaDays: 3, today: "2026-04-01")
 
         XCTAssertEqual(result.count, 1)
         XCTAssertEqual(result[0].id, "t1")
@@ -83,11 +85,14 @@ final class ScheduleShiftServiceTests: XCTestCase {
         let t3 = makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-04-20", windowEnd: "2026-04-27")
         let allTodos = [t1, t2, t3]
 
-        // Shift from t2 (sortOrder 2), so t1 should NOT be affected
-        let result = ScheduleShiftService.shiftWithChain(target: t2, allTodos: allTodos, deltaDays: 7)
+        // Shift from t2 (sortOrder 2), so t1 (earlier windowStart) should NOT have its windowStart moved.
+        // Note: the new contract returns the entire open set with re-assigned sortOrder.
+        // t1 remains in the result set but its windowStart is unchanged.
+        let result = ScheduleShiftService.shiftWithChain(target: t2, allTodos: allTodos, deltaDays: 7, today: "2026-04-01")
 
-        XCTAssertEqual(result.count, 2)
-        XCTAssertTrue(result.allSatisfy { $0.id != "t1" })
+        XCTAssertEqual(result.count, 3, "Full open set returned")
+        XCTAssertEqual(result.first(where: { $0.id == "t1" })?.windowStart, "2026-04-01",
+                       "t1 (earlier than target) is NOT shifted")
         XCTAssertEqual(result.first(where: { $0.id == "t2" })?.windowStart, "2026-04-17")
         XCTAssertEqual(result.first(where: { $0.id == "t3" })?.windowStart, "2026-04-27")
     }
@@ -97,7 +102,7 @@ final class ScheduleShiftServiceTests: XCTestCase {
         let t1 = makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-04-10", windowEnd: "2026-04-10", dueAt: dueDate)
         let allTodos = [t1]
 
-        let result = ScheduleShiftService.shiftWithChain(target: t1, allTodos: allTodos, deltaDays: 3)
+        let result = ScheduleShiftService.shiftWithChain(target: t1, allTodos: allTodos, deltaDays: 3, today: "2026-04-01")
 
         XCTAssertNotNil(result[0].dueAt)
         let expected = Calendar.current.date(byAdding: .day, value: 3, to: dueDate)!
@@ -108,7 +113,7 @@ final class ScheduleShiftServiceTests: XCTestCase {
 
     func test_shiftWithChain_returnsEmptyForCustomTodo() {
         let custom = makeTodo(id: "t1", guideId: nil, sortOrder: 1)
-        let result = ScheduleShiftService.shiftWithChain(target: custom, allTodos: [custom], deltaDays: 5)
+        let result = ScheduleShiftService.shiftWithChain(target: custom, allTodos: [custom], deltaDays: 5, today: "2026-04-01")
         XCTAssertTrue(result.isEmpty)
     }
 
@@ -119,7 +124,7 @@ final class ScheduleShiftServiceTests: XCTestCase {
         let t2 = makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-04-20", windowEnd: "2026-04-27")
         let allTodos = [t1, t2]
 
-        let result = ScheduleShiftService.shiftSolo(target: t1, allTodos: allTodos, newStartDate: "2026-05-01")
+        let result = ScheduleShiftService.shiftSolo(target: t1, allTodos: allTodos, newStartDate: "2026-05-01", today: "2026-04-01")
 
         let shifted = result.first(where: { $0.id == "t1" })
         XCTAssertNotNil(shifted)
@@ -137,7 +142,7 @@ final class ScheduleShiftServiceTests: XCTestCase {
         let t1 = makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-04-10", windowEnd: "2026-04-17")
         let allTodos = [t1]
 
-        let result = ScheduleShiftService.shiftSolo(target: t1, allTodos: allTodos, newStartDate: "2026-05-01")
+        let result = ScheduleShiftService.shiftSolo(target: t1, allTodos: allTodos, newStartDate: "2026-05-01", today: "2026-04-01")
 
         let shifted = result.first(where: { $0.id == "t1" })
         XCTAssertEqual(shifted?.windowStart, "2026-05-01")
@@ -152,7 +157,7 @@ final class ScheduleShiftServiceTests: XCTestCase {
         let allTodos = [a, b, c]
 
         // Move A to 04-14 (after C)
-        let result = ScheduleShiftService.shiftSolo(target: a, allTodos: allTodos, newStartDate: "2026-04-14")
+        let result = ScheduleShiftService.shiftSolo(target: a, allTodos: allTodos, newStartDate: "2026-04-14", today: "2026-04-01")
 
         // Expected order: B(04-08)=1, C(04-12)=2, A(04-14)=3
         let aResult = result.first(where: { $0.id == "a" })
@@ -165,11 +170,34 @@ final class ScheduleShiftServiceTests: XCTestCase {
         XCTAssertEqual(cResult?.sortOrder, 2)
     }
 
+    func test_shiftSolo_excludesDoneAndDeletedFromSort() {
+        // A(open), B(done), C(open) — B should be excluded from sort/results
+        let a = makeTodo(id: "a", sortOrder: 1, windowStart: "2026-04-05", windowEnd: "2026-04-10")
+        let b = makeTodo(id: "b", sortOrder: 2, windowStart: "2026-04-08", windowEnd: "2026-04-15", status: .done)
+        let c = makeTodo(id: "c", sortOrder: 3, windowStart: "2026-04-12", windowEnd: "2026-04-20")
+        let d = makeTodo(id: "d", sortOrder: 4, windowStart: "2026-04-15", windowEnd: "2026-04-22", status: .deleted)
+        let allTodos = [a, b, c, d]
+
+        // Move A to 04-14 (after C among open events)
+        let result = ScheduleShiftService.shiftSolo(target: a, allTodos: allTodos, newStartDate: "2026-04-14", today: "2026-04-01")
+
+        // Done (b) and deleted (d) must not appear in results
+        XCTAssertTrue(result.allSatisfy { $0.id != "b" }, "Done todo must be excluded")
+        XCTAssertTrue(result.allSatisfy { $0.id != "d" }, "Deleted todo must be excluded")
+
+        // Expected open order: C(04-12)=1, A(04-14)=2
+        let aResult = result.first(where: { $0.id == "a" })
+        XCTAssertEqual(aResult?.sortOrder, 2)
+
+        let cResult = result.first(where: { $0.id == "c" })
+        XCTAssertEqual(cResult?.sortOrder, 1)
+    }
+
     func test_shiftSolo_recalculatesUserDeltaDays() {
         let t1 = makeTodo(id: "t1", userDeltaDays: 0, sortOrder: 1, windowStart: "2026-04-10", windowEnd: "2026-04-17")
         let allTodos = [t1]
 
-        let result = ScheduleShiftService.shiftSolo(target: t1, allTodos: allTodos, newStartDate: "2026-04-17")
+        let result = ScheduleShiftService.shiftSolo(target: t1, allTodos: allTodos, newStartDate: "2026-04-17", today: "2026-04-01")
 
         let shifted = result.first(where: { $0.id == "t1" })
         XCTAssertEqual(shifted?.userDeltaDays, 7) // 7 days forward
@@ -177,7 +205,7 @@ final class ScheduleShiftServiceTests: XCTestCase {
 
     func test_shiftSolo_returnsEmptyForZeroDelta() {
         let t1 = makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-04-10", windowEnd: "2026-04-17")
-        let result = ScheduleShiftService.shiftSolo(target: t1, allTodos: [t1], newStartDate: "2026-04-10")
+        let result = ScheduleShiftService.shiftSolo(target: t1, allTodos: [t1], newStartDate: "2026-04-10", today: "2026-04-01")
         XCTAssertTrue(result.isEmpty)
     }
 
@@ -211,6 +239,521 @@ final class ScheduleShiftServiceTests: XCTestCase {
         XCTAssertEqual(ScheduleShiftService.addDays(7, to: "2026-04-01"), "2026-04-08")
         XCTAssertEqual(ScheduleShiftService.addDays(-3, to: "2026-04-10"), "2026-04-07")
         XCTAssertEqual(ScheduleShiftService.addDays(0, to: "2026-04-10"), "2026-04-10")
+    }
+
+    // MARK: - Tie-Break Tests (identical windowStart → createdAt ascending)
+
+    func test_windowStartThenCreatedAt_tieBreaksByCreatedAtAscending() {
+        let early = Date(timeIntervalSince1970: 1_000_000)
+        let late  = Date(timeIntervalSince1970: 2_000_000)
+
+        let a = makeTodo(id: "a", createdAt: late)
+        let b = makeTodo(id: "b", createdAt: early)
+
+        // Same windowStart — b (earlier createdAt) should come first
+        XCTAssertTrue(ScheduleShiftService.windowStartThenCreatedAt(b, a))
+        XCTAssertFalse(ScheduleShiftService.windowStartThenCreatedAt(a, b))
+    }
+
+    func test_windowStartThenCreatedAt_nilCreatedAtSortsLast() {
+        let someDate = Date(timeIntervalSince1970: 1_000_000)
+
+        let withDate = makeTodo(id: "a", createdAt: someDate)
+        let withoutDate = makeTodo(id: "b", createdAt: nil)
+
+        // Same windowStart — todo with createdAt sorts before nil
+        XCTAssertTrue(ScheduleShiftService.windowStartThenCreatedAt(withDate, withoutDate))
+        XCTAssertFalse(ScheduleShiftService.windowStartThenCreatedAt(withoutDate, withDate))
+    }
+
+    func test_windowStartThenCreatedAt_bothNilCreatedAtIsStable() {
+        let a = makeTodo(id: "a", createdAt: nil)
+        let b = makeTodo(id: "b", createdAt: nil)
+
+        // Both nil — neither should sort before the other (stable)
+        XCTAssertFalse(ScheduleShiftService.windowStartThenCreatedAt(a, b))
+        XCTAssertFalse(ScheduleShiftService.windowStartThenCreatedAt(b, a))
+    }
+
+    func test_windowStartThenCreatedAt_differentWindowStartIgnoresCreatedAt() {
+        let early = Date(timeIntervalSince1970: 1_000_000)
+        let late  = Date(timeIntervalSince1970: 2_000_000)
+
+        let a = makeTodo(id: "a", windowStart: "2026-04-10", createdAt: late)
+        let b = makeTodo(id: "b", windowStart: "2026-04-20", createdAt: early)
+
+        // Different windowStart — a sorts first regardless of createdAt
+        XCTAssertTrue(ScheduleShiftService.windowStartThenCreatedAt(a, b))
+        XCTAssertFalse(ScheduleShiftService.windowStartThenCreatedAt(b, a))
+    }
+
+    // MARK: - windowStart < today Exclusion Tests
+
+    func test_shiftWithChain_excludesPastEvents() {
+        // t1 is in the past (before today), t2 and t3 are today or future
+        let t1 = makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-04-05", windowEnd: "2026-04-12")
+        let t2 = makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-04-13", windowEnd: "2026-04-20")
+        let t3 = makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-04-20", windowEnd: "2026-04-27")
+        let allTodos = [t1, t2, t3]
+
+        // Chain from t1 but today is 2026-04-13 — t1 should be excluded (windowStart < today)
+        let result = ScheduleShiftService.shiftWithChain(
+            target: t1, allTodos: allTodos, deltaDays: 7, today: "2026-04-13"
+        )
+
+        // t1 (windowStart 04-05) is before today (04-13), so excluded from shift targets
+        XCTAssertTrue(result.allSatisfy { $0.id != "t1" }, "Past event must be excluded from chain shift")
+        // t2 and t3 are >= today, so they should be shifted
+        XCTAssertEqual(result.count, 2)
+        XCTAssertNotNil(result.first(where: { $0.id == "t2" }))
+        XCTAssertNotNil(result.first(where: { $0.id == "t3" }))
+    }
+
+    func test_shiftWithChain_includesTodayEvents() {
+        // t1 has windowStart == today
+        let t1 = makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-04-13", windowEnd: "2026-04-20")
+        let t2 = makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-04-20", windowEnd: "2026-04-27")
+        let allTodos = [t1, t2]
+
+        let result = ScheduleShiftService.shiftWithChain(
+            target: t1, allTodos: allTodos, deltaDays: 7, today: "2026-04-13"
+        )
+
+        // t1 (windowStart == today) should be included
+        XCTAssertEqual(result.count, 2)
+        XCTAssertNotNil(result.first(where: { $0.id == "t1" }), "Today's event must be included")
+    }
+
+    func test_shiftSolo_excludesPastEventsFromReSort() {
+        // A is in the past, B and C are today/future
+        let a = makeTodo(id: "a", sortOrder: 1, windowStart: "2026-04-05", windowEnd: "2026-04-12")
+        let b = makeTodo(id: "b", sortOrder: 2, windowStart: "2026-04-13", windowEnd: "2026-04-20")
+        let c = makeTodo(id: "c", sortOrder: 3, windowStart: "2026-04-20", windowEnd: "2026-04-27")
+        let allTodos = [a, b, c]
+
+        // Move B to 04-25 (after C)
+        let result = ScheduleShiftService.shiftSolo(
+            target: b, allTodos: allTodos, newStartDate: "2026-04-25", today: "2026-04-13"
+        )
+
+        // A (past event) must be excluded from re-sort results
+        XCTAssertTrue(result.allSatisfy { $0.id != "a" }, "Past event must be excluded from solo re-sort")
+        // C should get sortOrder 1, B(shifted) should get sortOrder 2
+        let cResult = result.first(where: { $0.id == "c" })
+        let bResult = result.first(where: { $0.id == "b" })
+        XCTAssertEqual(cResult?.sortOrder, 1)
+        XCTAssertEqual(bResult?.sortOrder, 2)
+    }
+
+    func test_shiftSolo_includesTodayEventsInReSort() {
+        // A has windowStart == today
+        let a = makeTodo(id: "a", sortOrder: 1, windowStart: "2026-04-13", windowEnd: "2026-04-20")
+        let b = makeTodo(id: "b", sortOrder: 2, windowStart: "2026-04-20", windowEnd: "2026-04-27")
+        let allTodos = [a, b]
+
+        // Move A to 04-25
+        let result = ScheduleShiftService.shiftSolo(
+            target: a, allTodos: allTodos, newStartDate: "2026-04-25", today: "2026-04-13"
+        )
+
+        // A (windowStart == today) should be included in re-sort
+        XCTAssertNotNil(result.first(where: { $0.id == "a" }), "Today's event must be included in solo re-sort")
+    }
+
+    func test_shiftWithChain_allPastEventsReturnsEmpty() {
+        // All events are in the past
+        let t1 = makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-04-01", windowEnd: "2026-04-08")
+        let t2 = makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-04-05", windowEnd: "2026-04-12")
+        let allTodos = [t1, t2]
+
+        let result = ScheduleShiftService.shiftWithChain(
+            target: t1, allTodos: allTodos, deltaDays: 7, today: "2026-04-13"
+        )
+
+        XCTAssertTrue(result.isEmpty, "All-past chain shift should return empty")
+    }
+
+    func test_shiftWithChain_mixedPastAndFutureExcludesPast() {
+        // Mix of past and future within same guide
+        let past1 = makeTodo(id: "past1", sortOrder: 1, windowStart: "2026-04-01", windowEnd: "2026-04-08")
+        let past2 = makeTodo(id: "past2", sortOrder: 2, windowStart: "2026-04-10", windowEnd: "2026-04-17")
+        let future1 = makeTodo(id: "future1", sortOrder: 3, windowStart: "2026-04-15", windowEnd: "2026-04-22")
+        let future2 = makeTodo(id: "future2", sortOrder: 4, windowStart: "2026-04-20", windowEnd: "2026-04-27")
+        let allTodos = [past1, past2, future1, future2]
+
+        // Chain from past1 with today=2026-04-13
+        let result = ScheduleShiftService.shiftWithChain(
+            target: past1, allTodos: allTodos, deltaDays: 7, today: "2026-04-13"
+        )
+
+        // past1 (04-01) and past2 (04-10) are before today (04-13), excluded
+        let resultIds = Set(result.map { $0.id })
+        XCTAssertFalse(resultIds.contains("past1"), "Past event past1 must be excluded")
+        XCTAssertFalse(resultIds.contains("past2"), "Past event past2 must be excluded")
+        // future1 and future2 are >= today, included
+        XCTAssertTrue(resultIds.contains("future1"), "Future event future1 must be included")
+        XCTAssertTrue(resultIds.contains("future2"), "Future event future2 must be included")
+    }
+
+    // MARK: - Tie-Break Tests (identical windowStart → createdAt ascending)
+
+    func test_shiftSolo_tieBreaksBySortOrderUsingCreatedAt() {
+        // Two todos with identical windowStart after solo shift
+        let early = Date(timeIntervalSince1970: 1_000_000)
+        let late  = Date(timeIntervalSince1970: 2_000_000)
+
+        // A at 04-10, B at 04-15 — move A to 04-15 (same as B)
+        let a = makeTodo(id: "a", sortOrder: 1, windowStart: "2026-04-10", windowEnd: "2026-04-17", createdAt: late)
+        let b = makeTodo(id: "b", sortOrder: 2, windowStart: "2026-04-15", windowEnd: "2026-04-22", createdAt: early)
+        let allTodos = [a, b]
+
+        let result = ScheduleShiftService.shiftSolo(target: a, allTodos: allTodos, newStartDate: "2026-04-15", today: "2026-04-01")
+
+        // Both at 04-15; b (earlier createdAt) → sortOrder 1, a (later createdAt) → sortOrder 2
+        let aResult = result.first(where: { $0.id == "a" })
+        let bResult = result.first(where: { $0.id == "b" })
+        XCTAssertEqual(bResult?.sortOrder, 1, "Earlier createdAt should get lower sortOrder")
+        XCTAssertEqual(aResult?.sortOrder, 2, "Later createdAt should get higher sortOrder")
+    }
+
+    // MARK: - verifySortOrderMatchesWindowStart Tests
+
+    func test_verifySortOrder_returnsTrueForCorrectlyOrdered() {
+        let a = makeTodo(id: "a", sortOrder: 1, windowStart: "2026-04-05")
+        let b = makeTodo(id: "b", sortOrder: 2, windowStart: "2026-04-10")
+        let c = makeTodo(id: "c", sortOrder: 3, windowStart: "2026-04-15")
+
+        XCTAssertTrue(ScheduleShiftService.verifySortOrderMatchesWindowStart([a, b, c]))
+    }
+
+    func test_verifySortOrder_returnsFalseWhenMismatch() {
+        let a = makeTodo(id: "a", sortOrder: 1, windowStart: "2026-04-15")
+        let b = makeTodo(id: "b", sortOrder: 2, windowStart: "2026-04-05")
+
+        XCTAssertFalse(ScheduleShiftService.verifySortOrderMatchesWindowStart([a, b]))
+    }
+
+    func test_verifySortOrder_returnsTrueForEmptyAndSingle() {
+        XCTAssertTrue(ScheduleShiftService.verifySortOrderMatchesWindowStart([]))
+
+        let a = makeTodo(id: "a", sortOrder: 1, windowStart: "2026-04-10")
+        XCTAssertTrue(ScheduleShiftService.verifySortOrderMatchesWindowStart([a]))
+    }
+
+    func test_verifySortOrder_ignoresNonOpenAndCustomTodos() {
+        let done1 = makeTodo(id: "a", sortOrder: 2, windowStart: "2026-04-05", status: .done)
+        let done2 = makeTodo(id: "b", sortOrder: 1, windowStart: "2026-04-15", status: .done)
+        XCTAssertTrue(ScheduleShiftService.verifySortOrderMatchesWindowStart([done1, done2]))
+
+        let custom1 = makeTodo(id: "c", guideId: nil, sortOrder: 2, windowStart: "2026-04-05")
+        let custom2 = makeTodo(id: "d", guideId: nil, sortOrder: 1, windowStart: "2026-04-15")
+        XCTAssertTrue(ScheduleShiftService.verifySortOrderMatchesWindowStart([custom1, custom2]))
+    }
+
+    func test_verifySortOrder_checksPerGuide() {
+        let a = makeTodo(id: "a", guideId: "g1", sortOrder: 1, windowStart: "2026-04-05")
+        let b = makeTodo(id: "b", guideId: "g1", sortOrder: 2, windowStart: "2026-04-10")
+        let c = makeTodo(id: "c", guideId: "g2", sortOrder: 2, windowStart: "2026-04-05")
+        let d = makeTodo(id: "d", guideId: "g2", sortOrder: 1, windowStart: "2026-04-15")
+
+        XCTAssertFalse(ScheduleShiftService.verifySortOrderMatchesWindowStart([a, b, c, d]),
+                       "g2 has sortOrder/windowStart mismatch")
+    }
+
+    func test_verifySortOrder_respectsTieBreakByCreatedAt() {
+        let early = Date(timeIntervalSince1970: 1_000_000)
+        let late  = Date(timeIntervalSince1970: 2_000_000)
+
+        let ok1 = makeTodo(id: "a", sortOrder: 1, windowStart: "2026-04-10", createdAt: early)
+        let ok2 = makeTodo(id: "b", sortOrder: 2, windowStart: "2026-04-10", createdAt: late)
+        XCTAssertTrue(ScheduleShiftService.verifySortOrderMatchesWindowStart([ok1, ok2]))
+
+        let bad1 = makeTodo(id: "c", sortOrder: 2, windowStart: "2026-04-10", createdAt: early)
+        let bad2 = makeTodo(id: "d", sortOrder: 1, windowStart: "2026-04-10", createdAt: late)
+        XCTAssertFalse(ScheduleShiftService.verifySortOrderMatchesWindowStart([bad1, bad2]))
+    }
+
+    // MARK: - Post-Condition Invariant After Shift Operations
+
+    func test_shiftSolo_postCondition_sortOrderMatchesWindowStart() {
+        let a = makeTodo(id: "a", sortOrder: 1, windowStart: "2026-04-05", windowEnd: "2026-04-10")
+        let b = makeTodo(id: "b", sortOrder: 2, windowStart: "2026-04-08", windowEnd: "2026-04-15")
+        let c = makeTodo(id: "c", sortOrder: 3, windowStart: "2026-04-12", windowEnd: "2026-04-20")
+
+        let result = ScheduleShiftService.shiftSolo(
+            target: a, allTodos: [a, b, c], newStartDate: "2026-04-14", today: "2026-04-01"
+        )
+
+        XCTAssertTrue(ScheduleShiftService.verifySortOrderMatchesWindowStart(result),
+                       "sortOrder must mirror windowStart ordering after shiftSolo")
+    }
+
+    func test_shiftWithChain_postCondition_sortOrderMatchesWindowStart() {
+        let a = makeTodo(id: "a", sortOrder: 1, windowStart: "2026-04-05", windowEnd: "2026-04-10")
+        let b = makeTodo(id: "b", sortOrder: 2, windowStart: "2026-04-08", windowEnd: "2026-04-15")
+        let c = makeTodo(id: "c", sortOrder: 3, windowStart: "2026-04-12", windowEnd: "2026-04-20")
+
+        let result = ScheduleShiftService.shiftWithChain(
+            target: a, allTodos: [a, b, c], deltaDays: 14, today: "2026-04-01"
+        )
+
+        XCTAssertTrue(ScheduleShiftService.verifySortOrderMatchesWindowStart(result),
+                       "sortOrder must mirror windowStart ordering after shiftWithChain")
+    }
+
+    func test_shiftSolo_postCondition_invariantHoldsAfterMultipleShifts() {
+        let a = makeTodo(id: "a", sortOrder: 1, windowStart: "2026-04-05", windowEnd: "2026-04-10")
+        let b = makeTodo(id: "b", sortOrder: 2, windowStart: "2026-04-10", windowEnd: "2026-04-15")
+        let c = makeTodo(id: "c", sortOrder: 3, windowStart: "2026-04-15", windowEnd: "2026-04-20")
+        var allTodos = [a, b, c]
+
+        // First shift: move A after C
+        let result1 = ScheduleShiftService.shiftSolo(
+            target: a, allTodos: allTodos, newStartDate: "2026-04-18", today: "2026-04-01"
+        )
+        for changed in result1 {
+            if let idx = allTodos.firstIndex(where: { $0.id == changed.id }) {
+                allTodos[idx] = changed
+            }
+        }
+        XCTAssertTrue(ScheduleShiftService.verifySortOrderMatchesWindowStart(allTodos),
+                       "Invariant must hold after first solo shift")
+
+        // Second shift: move B after A (now at 04-18)
+        let bCurrent = allTodos.first(where: { $0.id == "b" })!
+        let result2 = ScheduleShiftService.shiftSolo(
+            target: bCurrent, allTodos: allTodos, newStartDate: "2026-04-22", today: "2026-04-01"
+        )
+        for changed in result2 {
+            if let idx = allTodos.firstIndex(where: { $0.id == changed.id }) {
+                allTodos[idx] = changed
+            }
+        }
+        XCTAssertTrue(ScheduleShiftService.verifySortOrderMatchesWindowStart(allTodos),
+                       "Invariant must hold after second solo shift")
+    }
+
+    func test_shiftWithChain_postCondition_invariantHoldsWithGaps() {
+        let a = makeTodo(id: "a", sortOrder: 1, windowStart: "2026-04-05", windowEnd: "2026-04-10")
+        let b = makeTodo(id: "b", sortOrder: 2, windowStart: "2026-04-10", windowEnd: "2026-04-15", status: .done)
+        let c = makeTodo(id: "c", sortOrder: 3, windowStart: "2026-04-15", windowEnd: "2026-04-20")
+        let d = makeTodo(id: "d", sortOrder: 4, windowStart: "2026-04-20", windowEnd: "2026-04-25")
+
+        let result = ScheduleShiftService.shiftWithChain(
+            target: a, allTodos: [a, b, c, d], deltaDays: 7, today: "2026-04-01"
+        )
+
+        XCTAssertTrue(ScheduleShiftService.verifySortOrderMatchesWindowStart(result),
+                       "sortOrder must mirror windowStart even when done events create gaps")
+    }
+
+    // MARK: - shiftSolo Single-Item Invariant: sortOrder == windowStart Ordering Across Status Scopes
+
+    /// Single open todo shifted forward — sortOrder must equal 1 and mirror windowStart.
+    func test_shiftSolo_singleOpen_invariantHoldsAfterForwardShift() {
+        let t = makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-04-10", windowEnd: "2026-04-17")
+        let result = ScheduleShiftService.shiftSolo(
+            target: t, allTodos: [t], newStartDate: "2026-04-20", today: "2026-04-01"
+        )
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result[0].sortOrder, 1, "Single open todo must have sortOrder 1")
+        XCTAssertEqual(result[0].windowStart, "2026-04-20")
+        XCTAssertTrue(ScheduleShiftService.verifySortOrderMatchesWindowStart(result),
+                       "Invariant: sortOrder mirrors windowStart for single open item")
+    }
+
+    /// Single open todo shifted backward — sortOrder must equal 1 and mirror windowStart.
+    func test_shiftSolo_singleOpen_invariantHoldsAfterBackwardShift() {
+        let t = makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-04-20", windowEnd: "2026-04-27")
+        let result = ScheduleShiftService.shiftSolo(
+            target: t, allTodos: [t], newStartDate: "2026-04-10", today: "2026-04-01"
+        )
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result[0].sortOrder, 1, "Single open todo shifted backward must have sortOrder 1")
+        XCTAssertEqual(result[0].windowStart, "2026-04-10")
+        XCTAssertTrue(ScheduleShiftService.verifySortOrderMatchesWindowStart(result),
+                       "Invariant: sortOrder mirrors windowStart after backward shift")
+    }
+
+    /// Shift target with a done sibling — done sibling excluded; open target gets sortOrder 1.
+    func test_shiftSolo_singleOpen_withDoneSibling_invariantHolds() {
+        let target = makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-04-10", windowEnd: "2026-04-17")
+        let doneSibling = makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-04-15", windowEnd: "2026-04-22", status: .done)
+        let allTodos = [target, doneSibling]
+
+        let result = ScheduleShiftService.shiftSolo(
+            target: target, allTodos: allTodos, newStartDate: "2026-04-25", today: "2026-04-01"
+        )
+
+        // Done sibling must be excluded from results
+        XCTAssertTrue(result.allSatisfy { $0.status == .open }, "Only open todos in results")
+        XCTAssertTrue(result.allSatisfy { $0.id != "t2" }, "Done sibling must be excluded")
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result[0].sortOrder, 1, "Sole open todo must get sortOrder 1")
+        XCTAssertTrue(ScheduleShiftService.verifySortOrderMatchesWindowStart(result),
+                       "Invariant holds when done sibling is excluded")
+    }
+
+    /// Shift target with a deleted sibling — deleted sibling excluded; open target gets sortOrder 1.
+    func test_shiftSolo_singleOpen_withDeletedSibling_invariantHolds() {
+        let target = makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-04-10", windowEnd: "2026-04-17")
+        let deletedSibling = makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-04-15", windowEnd: "2026-04-22", status: .deleted)
+        let allTodos = [target, deletedSibling]
+
+        let result = ScheduleShiftService.shiftSolo(
+            target: target, allTodos: allTodos, newStartDate: "2026-04-25", today: "2026-04-01"
+        )
+
+        XCTAssertTrue(result.allSatisfy { $0.id != "t2" }, "Deleted sibling must be excluded")
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result[0].sortOrder, 1, "Sole open todo must get sortOrder 1")
+        XCTAssertTrue(ScheduleShiftService.verifySortOrderMatchesWindowStart(result),
+                       "Invariant holds when deleted sibling is excluded")
+    }
+
+    /// Shift target with both done and deleted siblings — only open target participates.
+    func test_shiftSolo_singleOpen_withDoneAndDeletedSiblings_invariantHolds() {
+        let target = makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-04-10", windowEnd: "2026-04-17")
+        let doneSib = makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-04-12", windowEnd: "2026-04-19", status: .done)
+        let delSib = makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-04-14", windowEnd: "2026-04-21", status: .deleted)
+        let allTodos = [target, doneSib, delSib]
+
+        let result = ScheduleShiftService.shiftSolo(
+            target: target, allTodos: allTodos, newStartDate: "2026-04-20", today: "2026-04-01"
+        )
+
+        XCTAssertTrue(result.allSatisfy { $0.status == .open }, "Only open todos in results")
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result[0].sortOrder, 1)
+        XCTAssertEqual(result[0].windowStart, "2026-04-20")
+        XCTAssertTrue(ScheduleShiftService.verifySortOrderMatchesWindowStart(result),
+                       "Invariant holds when all non-open siblings are excluded")
+    }
+
+    /// Shift open target past another open sibling — sortOrder must reorder to match windowStart.
+    func test_shiftSolo_singleItem_pastOpenSibling_sortOrderReorders() {
+        let target = makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-04-10", windowEnd: "2026-04-17")
+        let sibling = makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-04-20", windowEnd: "2026-04-27")
+        let allTodos = [target, sibling]
+
+        // Move target past sibling
+        let result = ScheduleShiftService.shiftSolo(
+            target: target, allTodos: allTodos, newStartDate: "2026-04-25", today: "2026-04-01"
+        )
+
+        // sibling (04-20) → sortOrder 1, target (04-25) → sortOrder 2
+        let targetResult = result.first(where: { $0.id == "t1" })
+        let siblingResult = result.first(where: { $0.id == "t2" })
+        XCTAssertEqual(siblingResult?.sortOrder, 1, "Sibling with earlier windowStart gets sortOrder 1")
+        XCTAssertEqual(targetResult?.sortOrder, 2, "Shifted target with later windowStart gets sortOrder 2")
+        XCTAssertTrue(ScheduleShiftService.verifySortOrderMatchesWindowStart(result),
+                       "Invariant: sortOrder mirrors windowStart after reorder")
+    }
+
+    /// Shift open target before another open sibling — sortOrder must reorder to match windowStart.
+    func test_shiftSolo_singleItem_beforeOpenSibling_sortOrderReorders() {
+        let target = makeTodo(id: "t1", sortOrder: 2, windowStart: "2026-04-20", windowEnd: "2026-04-27")
+        let sibling = makeTodo(id: "t2", sortOrder: 1, windowStart: "2026-04-10", windowEnd: "2026-04-17")
+        let allTodos = [target, sibling]
+
+        // Move target before sibling
+        let result = ScheduleShiftService.shiftSolo(
+            target: target, allTodos: allTodos, newStartDate: "2026-04-05", today: "2026-04-01"
+        )
+
+        // target (04-05) → sortOrder 1, sibling (04-10) → sortOrder 2
+        let targetResult = result.first(where: { $0.id == "t1" })
+        let siblingResult = result.first(where: { $0.id == "t2" })
+        XCTAssertEqual(targetResult?.sortOrder, 1, "Shifted target with earlier windowStart gets sortOrder 1")
+        XCTAssertEqual(siblingResult?.sortOrder, 2, "Sibling with later windowStart gets sortOrder 2")
+        XCTAssertTrue(ScheduleShiftService.verifySortOrderMatchesWindowStart(result),
+                       "Invariant: sortOrder mirrors windowStart after backward reorder")
+    }
+
+    /// Shift target with open sibling + done sibling — done excluded, open pair re-sorted correctly.
+    func test_shiftSolo_singleItem_mixedStatusSiblings_invariantHolds() {
+        let target = makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-04-10", windowEnd: "2026-04-17")
+        let openSib = makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-04-15", windowEnd: "2026-04-22")
+        let doneSib = makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-04-12", windowEnd: "2026-04-19", status: .done)
+        let delSib = makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-04-18", windowEnd: "2026-04-25", status: .deleted)
+        let allTodos = [target, openSib, doneSib, delSib]
+
+        // Move target past openSib
+        let result = ScheduleShiftService.shiftSolo(
+            target: target, allTodos: allTodos, newStartDate: "2026-04-20", today: "2026-04-01"
+        )
+
+        // Only open todos in results
+        XCTAssertTrue(result.allSatisfy { $0.status == .open }, "Only open todos in results")
+        XCTAssertTrue(result.allSatisfy { $0.id != "t3" && $0.id != "t4" }, "Done and deleted excluded")
+
+        // openSib (04-15) → sortOrder 1, target (04-20) → sortOrder 2
+        let targetResult = result.first(where: { $0.id == "t1" })
+        let openSibResult = result.first(where: { $0.id == "t2" })
+        XCTAssertEqual(openSibResult?.sortOrder, 1)
+        XCTAssertEqual(targetResult?.sortOrder, 2)
+        XCTAssertTrue(ScheduleShiftService.verifySortOrderMatchesWindowStart(result),
+                       "Invariant holds with mixed status siblings")
+    }
+
+    /// Shift single open target where initial sortOrder is stale/mismatched — post-condition fixes it.
+    func test_shiftSolo_singleItem_staleSortOrder_invariantRestoredAfterShift() {
+        // Intentionally give a stale sortOrder (5) that doesn't match position
+        let target = makeTodo(id: "t1", sortOrder: 5, windowStart: "2026-04-10", windowEnd: "2026-04-17")
+        let result = ScheduleShiftService.shiftSolo(
+            target: target, allTodos: [target], newStartDate: "2026-04-20", today: "2026-04-01"
+        )
+
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result[0].sortOrder, 1, "Stale sortOrder must be corrected to 1 for single item")
+        XCTAssertTrue(ScheduleShiftService.verifySortOrderMatchesWindowStart(result),
+                       "Invariant restored even from stale initial sortOrder")
+    }
+
+    /// Shift single open target with stale sortOrder among siblings — re-sort corrects ordering.
+    func test_shiftSolo_singleItem_staleSortOrderAmongSiblings_invariantRestored() {
+        // sortOrders are stale/reversed: t1 has sortOrder 3 (should be 1), t2 has sortOrder 1 (should be 2)
+        let target = makeTodo(id: "t1", sortOrder: 3, windowStart: "2026-04-10", windowEnd: "2026-04-17")
+        let sib = makeTodo(id: "t2", sortOrder: 1, windowStart: "2026-04-20", windowEnd: "2026-04-27")
+        let allTodos = [target, sib]
+
+        // Move target to 04-25 (after sib)
+        let result = ScheduleShiftService.shiftSolo(
+            target: target, allTodos: allTodos, newStartDate: "2026-04-25", today: "2026-04-01"
+        )
+
+        // target is mutated and must appear; sib may or may not appear depending on sortOrder change
+        let targetResult = result.first(where: { $0.id == "t1" })
+        XCTAssertNotNil(targetResult, "Shifted target must appear in results")
+        XCTAssertEqual(targetResult?.sortOrder, 2, "Target at later windowStart gets sortOrder 2")
+        XCTAssertEqual(targetResult?.windowStart, "2026-04-25")
+
+        // Verify full invariant on all results
+        XCTAssertTrue(ScheduleShiftService.verifySortOrderMatchesWindowStart(result),
+                       "Invariant restored from stale sortOrders after shift")
+    }
+
+    /// Shift open target to same date as open sibling — tie-break by createdAt, invariant holds.
+    func test_shiftSolo_singleItem_sameWindowStartTieBreak_invariantHolds() {
+        let early = Date(timeIntervalSince1970: 1_000_000)
+        let late = Date(timeIntervalSince1970: 2_000_000)
+
+        let target = makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-04-10", windowEnd: "2026-04-17", createdAt: late)
+        let sib = makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-04-20", windowEnd: "2026-04-27", createdAt: early)
+        let allTodos = [target, sib]
+
+        // Move target to same date as sib
+        let result = ScheduleShiftService.shiftSolo(
+            target: target, allTodos: allTodos, newStartDate: "2026-04-20", today: "2026-04-01"
+        )
+
+        // Same windowStart → tie-break: sib (earlier createdAt) = 1, target (later createdAt) = 2
+        let targetResult = result.first(where: { $0.id == "t1" })
+        let sibResult = result.first(where: { $0.id == "t2" })
+        XCTAssertEqual(sibResult?.sortOrder, 1, "Earlier createdAt gets lower sortOrder on tie")
+        XCTAssertEqual(targetResult?.sortOrder, 2, "Later createdAt gets higher sortOrder on tie")
+        XCTAssertTrue(ScheduleShiftService.verifySortOrderMatchesWindowStart(result),
+                       "Invariant holds with windowStart tie-break by createdAt")
     }
 
 }

@@ -31,7 +31,7 @@ struct FamilyDataStoreShiftTests {
             windowStart: windowStart, windowEnd: windowEnd,
             precision: .week, dueAt: dueAt, memo: nil,
             status: status, completedAt: nil,
-            taskType: nil
+            taskType: nil, createdAt: nil
         )
     }
 

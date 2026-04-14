@@ -101,7 +101,8 @@ struct GuideShiftNotificationTests {
         let shifted = ScheduleShiftService.shiftWithChain(
             target: firstTodo,
             allTodos: todos,
-            deltaDays: deltaDays
+            deltaDays: deltaDays,
+            today: today.isoDateString
         )
 
         // All open todos in the same guide should be shifted
@@ -144,7 +145,8 @@ struct GuideShiftNotificationTests {
         // Shift
         let deltaDays = ScheduleShiftService.daysBetween(todos[0].windowStart, today.isoDateString)
         let shifted = ScheduleShiftService.shiftWithChain(
-            target: todos[0], allTodos: todos, deltaDays: deltaDays
+            target: todos[0], allTodos: todos, deltaDays: deltaDays,
+            today: today.isoDateString
         )
         for s in shifted {
             if let idx = todos.firstIndex(where: { $0.id == s.id }) { todos[idx] = s }
@@ -185,7 +187,8 @@ struct GuideShiftNotificationTests {
         // Shift
         let deltaDays = ScheduleShiftService.daysBetween(todos[0].windowStart, today.isoDateString)
         let shifted = ScheduleShiftService.shiftWithChain(
-            target: todos[0], allTodos: todos, deltaDays: deltaDays
+            target: todos[0], allTodos: todos, deltaDays: deltaDays,
+            today: today.isoDateString
         )
         for s in shifted {
             if let idx = todos.firstIndex(where: { $0.id == s.id }) { todos[idx] = s }
@@ -246,7 +249,8 @@ struct GuideShiftNotificationTests {
         // --- Phase B: Shift first item to today ---
         let deltaDays = ScheduleShiftService.daysBetween(todos[0].windowStart, now.isoDateString)
         let shifted = ScheduleShiftService.shiftWithChain(
-            target: todos[0], allTodos: todos, deltaDays: deltaDays
+            target: todos[0], allTodos: todos, deltaDays: deltaDays,
+            today: now.isoDateString
         )
         for s in shifted {
             if let idx = todos.firstIndex(where: { $0.id == s.id }) { todos[idx] = s }
@@ -287,7 +291,8 @@ struct GuideShiftNotificationTests {
         let deltaDays = ScheduleShiftService.daysBetween(todos[0].windowStart, today.isoDateString)
         var shiftedTodos = todos
         let shifted = ScheduleShiftService.shiftWithChain(
-            target: shiftedTodos[0], allTodos: shiftedTodos, deltaDays: deltaDays
+            target: shiftedTodos[0], allTodos: shiftedTodos, deltaDays: deltaDays,
+            today: today.isoDateString
         )
         for s in shifted {
             if let idx = shiftedTodos.firstIndex(where: { $0.id == s.id }) { shiftedTodos[idx] = s }
@@ -382,7 +387,8 @@ struct GuideShiftNotificationTests {
                 memo: nil,
                 status: .open,
                 completedAt: nil,
-                taskType: item.taskType
+                taskType: item.taskType,
+                createdAt: nil
             )
         }
     }

@@ -32,7 +32,8 @@ private func makeTodo(
         memo: nil,
         status: status,
         completedAt: nil,
-        taskType: taskType
+        taskType: taskType,
+        createdAt: nil
     )
 }
 

@@ -20,17 +20,20 @@ enum ScheduleShiftService {
     static func shiftWithChain(
         target: Todo,
         allTodos: [Todo],
-        deltaDays: Int
+        deltaDays: Int,
+        today: String = Date().isoDateString
     ) -> [Todo] {
         guard let guideId = target.guideId else { return [] }
 
         let subsequent = allTodos.filter {
             $0.guideId == guideId
-                && $0.sortOrder >= target.sortOrder
+                && $0.windowStart >= target.windowStart
+                && $0.windowStart >= today
                 && $0.status == .open
         }
 
-        return subsequent.map { todo in
+        var mutations: [String: Todo] = [:]
+        for todo in subsequent {
             var shifted = todo
             shifted.windowStart = addDays(deltaDays, to: todo.windowStart)
             shifted.windowEnd = addDays(deltaDays, to: todo.windowEnd)
@@ -38,8 +41,11 @@ enum ScheduleShiftService {
                 shifted.dueAt = Calendar.current.date(byAdding: .day, value: deltaDays, to: dueAt)
             }
             shifted.userDeltaDays += deltaDays
-            return shifted
+            mutations[todo.id] = shifted
         }
+
+        // Guide-wide re-sort: reassign sortOrder from 1 based on windowStart ascending
+        return reassignSortOrder(guideId: guideId, allTodos: allTodos, mutations: mutations, today: today)
     }
 
     // MARK: - Shift Solo
@@ -52,11 +58,13 @@ enum ScheduleShiftService {
     /// - Returns: 변경된 todo 배열 (대상 + sortOrder가 변경된 세트 멤버들)
     /// - Note: windowEnd는 원래 window 기간을 보존하여 계산.
     ///   windowEnd = newStartDate + (originalWindowEnd - originalWindowStart).
-    ///   세트 내 모든 todo (open+done+deleted) sortOrder 재정렬 by windowStart.
+    ///   세트 내 open todo만 sortOrder 재정렬 by windowStart.
+    ///   done/deleted events are excluded from shift operations.
     static func shiftSolo(
         target: Todo,
         allTodos: [Todo],
-        newStartDate: String
+        newStartDate: String,
+        today: String = Date().isoDateString
     ) -> [Todo] {
         guard let guideId = target.guideId else { return [] }
 
@@ -73,33 +81,8 @@ enum ScheduleShiftService {
         }
         shifted.userDeltaDays += deltaDays
 
-        // Re-sort entire set by windowStart to reassign sortOrder
-        var setMembers = allTodos.filter { $0.guideId == guideId }
-
-        // Replace target in set with shifted version
-        if let idx = setMembers.firstIndex(where: { $0.id == target.id }) {
-            setMembers[idx] = shifted
-        }
-
-        let sorted = setMembers.sorted { a, b in
-            a.windowStart < b.windowStart
-        }
-
-        var results: [Todo] = []
-        for (i, member) in sorted.enumerated() {
-            let newOrder = i + 1
-            if member.id == shifted.id {
-                var updated = shifted
-                updated.sortOrder = newOrder
-                results.append(updated)
-            } else if member.sortOrder != newOrder {
-                var updated = member
-                updated.sortOrder = newOrder
-                results.append(updated)
-            }
-        }
-
-        return results
+        // Guide-wide re-sort: reassign sortOrder from 1 based on windowStart ascending
+        return reassignSortOrder(guideId: guideId, allTodos: allTodos, mutations: [target.id: shifted], today: today)
     }
 
     // MARK: - Shift Custom Todo
@@ -126,7 +109,124 @@ enum ScheduleShiftService {
         return shifted
     }
 
+    // MARK: - Guide-Wide Re-Sort
+
+    /// Reassign sortOrder = 1… for all open set members based on windowStart ascending.
+    /// `mutations` maps todo.id → mutated Todo to overlay before sorting.
+    /// Returns only todos whose sortOrder actually changed OR that were mutated.
+    private static func reassignSortOrder(
+        guideId: String,
+        allTodos: [Todo],
+        mutations: [String: Todo],
+        today: String = Date().isoDateString
+    ) -> [Todo] {
+        var setMembers = allTodos.filter { $0.guideId == guideId && $0.status == .open && $0.windowStart >= today }
+
+        // Apply mutations
+        for (i, member) in setMembers.enumerated() {
+            if let mutated = mutations[member.id] {
+                setMembers[i] = mutated
+            }
+        }
+
+        let sorted = setMembers.sorted(by: windowStartThenCreatedAt)
+
+        // Return the entire open set with reassigned sortOrder (invariant-preserving).
+        // Even unchanged members are included so callers can verify the full post-condition,
+        // and downstream audit/diffing can observe the complete guide state after shift.
+        var results: [Todo] = []
+        for (i, member) in sorted.enumerated() {
+            var updated = member
+            updated.sortOrder = i + 1
+            results.append(updated)
+        }
+
+        // Post-condition: sortOrder ordering must mirror windowStart ordering
+        assert(verifySortOrderMatchesWindowStart(results),
+               "Invariant violation: sortOrder does not match windowStart ordering after shift")
+
+        return results
+    }
+
+    // MARK: - Post-Condition Invariant
+
+    /// Verifies that sortOrder ordering mirrors windowStart ordering for a set of results.
+    /// For any two open todos in the same guide: if A.windowStart < B.windowStart
+    /// then A.sortOrder < B.sortOrder. Tie-break uses createdAt ascending.
+    /// Returns true when the invariant holds, false otherwise.
+    static func verifySortOrderMatchesWindowStart(_ todos: [Todo]) -> Bool {
+        // Group by guideId — invariant is per-guide
+        let grouped = Dictionary(grouping: todos.filter { $0.guideId != nil && $0.status == .open },
+                                 by: { $0.guideId! })
+        for (_, members) in grouped {
+            guard members.count > 1 else { continue }
+
+            let sortedByWindow = members.sorted(by: windowStartThenCreatedAt)
+            let sortedByOrder = members.sorted { $0.sortOrder < $1.sortOrder }
+
+            // The id sequence must be identical
+            if sortedByWindow.map(\.id) != sortedByOrder.map(\.id) {
+                return false
+            }
+        }
+        return true
+    }
+
+    // MARK: - Read-Time Invariant Diagnostics
+
+    /// Describes a single guide whose sortOrder does not mirror windowStart ordering.
+    struct InvariantViolation: Sendable {
+        let guideId: String
+        let expectedIdOrder: [String]   // ids sorted by windowStart (then createdAt)
+        let actualIdOrder: [String]     // ids sorted by sortOrder
+    }
+
+    /// Scans todos for sortOrder/windowStart ordering violations.
+    /// Returns one `InvariantViolation` per guide that breaks the invariant.
+    /// Pure function — no side effects; callers decide how to log.
+    static func diagnoseInvariantViolations(_ todos: [Todo]) -> [InvariantViolation] {
+        let grouped = Dictionary(grouping: todos.filter { $0.guideId != nil && $0.status == .open },
+                                 by: { $0.guideId! })
+        var violations: [InvariantViolation] = []
+        for (guideId, members) in grouped {
+            guard members.count > 1 else { continue }
+
+            let sortedByWindow = members.sorted(by: windowStartThenCreatedAt)
+            let sortedByOrder = members.sorted { $0.sortOrder < $1.sortOrder }
+
+            let expectedIds = sortedByWindow.map(\.id)
+            let actualIds = sortedByOrder.map(\.id)
+
+            if expectedIds != actualIds {
+                violations.append(InvariantViolation(
+                    guideId: guideId,
+                    expectedIdOrder: expectedIds,
+                    actualIdOrder: actualIds
+                ))
+            }
+        }
+        return violations
+    }
+
     // MARK: - Helpers
+
+    /// Sort comparator: windowStart ascending, then createdAt ascending as tie-breaker.
+    /// Todos with nil createdAt sort after those with a value (stable for legacy data).
+    static func windowStartThenCreatedAt(_ a: Todo, _ b: Todo) -> Bool {
+        if a.windowStart != b.windowStart {
+            return a.windowStart < b.windowStart
+        }
+        switch (a.createdAt, b.createdAt) {
+        case let (aDate?, bDate?):
+            return aDate < bDate
+        case (nil, .some):
+            return false  // nil sorts after non-nil
+        case (.some, nil):
+            return true   // non-nil sorts before nil
+        case (nil, nil):
+            return false  // stable: equal
+        }
+    }
 
     /// Calculate days between two YYYY-MM-DD date strings.
     static func daysBetween(_ from: String, _ to: String) -> Int {

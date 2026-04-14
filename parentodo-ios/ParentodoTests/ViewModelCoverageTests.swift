@@ -83,7 +83,8 @@ struct FamilyDataStoreTests {
             windowStart: windowStart, windowEnd: windowStart,
             precision: .day, dueAt: nil, memo: nil,
             status: status, completedAt: nil,
-            taskType: nil
+            taskType: nil,
+            createdAt: nil
         )
     }
 }

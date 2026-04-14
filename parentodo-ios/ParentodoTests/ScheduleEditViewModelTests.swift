@@ -41,7 +41,8 @@ struct ScheduleEditViewModelTests {
             memo: nil,
             status: .open,
             completedAt: nil,
-            taskType: nil
+            taskType: nil,
+            createdAt: nil
         )
     }
 

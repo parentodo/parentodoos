@@ -21,6 +21,7 @@ struct Todo: Identifiable, Sendable {
     var status: TodoStatus
     var completedAt: Date?
     let taskType: TaskType?           // immutable, set at creation from GuideItem; nil = Track 1 safety default
+    let createdAt: Date?              // Firestore created_at; used as tie-breaker when windowStart is identical
 }
 
 enum TodoStatus: String, Codable, Sendable {
@@ -308,7 +309,8 @@ final class TodoRepository: TodoRepositoryProtocol {
             memo: data["memo"] as? String,
             status: status,
             completedAt: (data["completed_at"] as? Timestamp)?.dateValue(),
-            taskType: taskType
+            taskType: taskType,
+            createdAt: (data["created_at"] as? Timestamp)?.dateValue()
         )
     }
 
