@@ -209,6 +209,82 @@ final class FamilyDataStore {
         return Double(completedCount) / Double(totalCount)
     }
 
+    // MARK: - Period-Filtered Access
+
+    private func filteredTodos(for period: StatusPeriod) -> [Todo] {
+        let cal = Calendar.current
+        let now = Date()
+        switch period {
+        case .all:
+            return todos
+        case .thisYear:
+            let prefix = String(format: "%04d", cal.component(.year, from: now))
+            return todos.filter { $0.windowStart.hasPrefix(prefix) }
+        case .thisMonth:
+            let prefix = String(
+                format: "%04d-%02d",
+                cal.component(.year, from: now),
+                cal.component(.month, from: now)
+            )
+            return todos.filter { $0.windowStart.hasPrefix(prefix) }
+        case .thisWeek:
+            let today = cal.startOfDay(for: now)
+            guard let weekStart = cal.date(byAdding: .day, value: -6, to: today) else { return [] }
+            let startStr = Self.isoDateString(from: weekStart)
+            let endStr = Self.isoDateString(from: today)
+            return todos.filter { $0.windowStart >= startStr && $0.windowStart <= endStr }
+        }
+    }
+
+    private static func isoDateString(from date: Date) -> String {
+        let cal = Calendar.current
+        return String(
+            format: "%04d-%02d-%02d",
+            cal.component(.year, from: date),
+            cal.component(.month, from: date),
+            cal.component(.day, from: date)
+        )
+    }
+
+    func completedCount(for period: StatusPeriod) -> Int {
+        filteredTodos(for: period).filter { $0.status == .done }.count
+    }
+
+    func totalCount(for period: StatusPeriod) -> Int {
+        filteredTodos(for: period).filter { $0.status != .deleted }.count
+    }
+
+    func deletedCount(for period: StatusPeriod) -> Int {
+        filteredTodos(for: period).filter { $0.status == .deleted }.count
+    }
+
+    func completionRatio(for period: StatusPeriod) -> Double {
+        let total = totalCount(for: period)
+        guard total > 0 else { return 0 }
+        return Double(completedCount(for: period)) / Double(total)
+    }
+
+    func completionPercentage(for period: StatusPeriod) -> Int {
+        let total = totalCount(for: period)
+        guard total > 0 else { return 0 }
+        return completedCount(for: period) * 100 / total
+    }
+
+    func memberStats(for period: StatusPeriod) -> [MemberStat] {
+        let open = filteredTodos(for: period).filter { $0.status != .deleted }
+        var statsByMember: [String: (completed: Int, total: Int)] = [:]
+        for todo in open {
+            let memberName = members.first { $0.id == todo.assignedMemberId }?.name ?? todo.assignedMemberId
+            var stat = statsByMember[memberName] ?? (0, 0)
+            stat.total += 1
+            if todo.status == .done { stat.completed += 1 }
+            statsByMember[memberName] = stat
+        }
+        return statsByMember
+            .map { MemberStat(name: $0.key, completed: $0.value.completed, total: $0.value.total) }
+            .sorted { $0.name < $1.name }
+    }
+
     func memberStats() -> [MemberStat] {
         let openTodos = todos.filter { $0.status != .deleted }
         var statsByMember: [String: (completed: Int, total: Int)] = [:]
@@ -419,4 +495,15 @@ final class FamilyDataStore {
     private func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo] {
         return try await todoRepo.fetchMembers(familyId: familyId)
     }
+}
+
+// MARK: - StatusPeriod
+
+enum StatusPeriod: String, CaseIterable, Identifiable {
+    case all = "All Time"
+    case thisYear = "This Year"
+    case thisMonth = "This Month"
+    case thisWeek = "This Week"
+
+    var id: String { rawValue }
 }

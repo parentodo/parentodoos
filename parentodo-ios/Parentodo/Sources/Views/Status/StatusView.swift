@@ -42,18 +42,18 @@ struct StatusView: View {
                             .frame(width: 140, height: 140)
 
                         Circle()
-                            .trim(from: 0, to: store.completionRatio)
+                            .trim(from: 0, to: store.completionRatio(for: selectedPeriod))
                             .stroke(Color.parentodoPinkDark, style: StrokeStyle(lineWidth: 12, lineCap: .round))
                             .frame(width: 140, height: 140)
                             .rotationEffect(.degrees(-90))
 
-                        Text("\(store.completionPercentage)%")
+                        Text("\(store.completionPercentage(for: selectedPeriod))%")
                             .font(.system(size: 32, weight: .bold))
                             .foregroundColor(.parentodoText)
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Completion progress")
-                    .accessibilityValue("\(store.completionPercentage) percent")
+                    .accessibilityValue("\(store.completionPercentage(for: selectedPeriod)) percent")
 
                     Text("You're doing great!")
                         .font(.system(size: 14, weight: .medium))
@@ -64,16 +64,16 @@ struct StatusView: View {
                 VStack(spacing: 0) {
                     StatRow(
                         label: "All Completed",
-                        value: "\(store.completedCount)/\(store.totalCount)"
+                        value: "\(store.completedCount(for: selectedPeriod))/\(store.totalCount(for: selectedPeriod))"
                     )
                     Divider().padding(.leading, 16)
-                    StatRow(label: "Deleted Todos", value: "\(store.deletedCount)/\(store.totalCount)")
+                    StatRow(label: "Deleted Todos", value: "\(store.deletedCount(for: selectedPeriod))/\(store.totalCount(for: selectedPeriod))")
                 }
                 .padding(.horizontal, 16)
 
                 // Member stats with progress bars
                 VStack(spacing: 0) {
-                    let stats = store.memberStats()
+                    let stats = store.memberStats(for: selectedPeriod)
                     ForEach(Array(stats.enumerated()), id: \.element.name) { index, stat in
                         MemberStatRow(
                             name: stat.name,
@@ -102,7 +102,7 @@ struct StatusView: View {
 
                             Spacer()
 
-                            Text("\(store.completedCount)/\(store.totalCount)")
+                            Text("\(store.completedCount(for: selectedPeriod))/\(store.totalCount(for: selectedPeriod))")
                                 .font(.system(size: 14))
                                 .foregroundColor(.parentodoTextSecondary)
                         }
@@ -120,17 +120,6 @@ struct StatusView: View {
         }
         .background(Color.parentodoBg)
     }
-}
-
-// MARK: - Period Filter
-
-enum StatusPeriod: String, CaseIterable, Identifiable {
-    case all = "All Time"
-    case thisYear = "This Year"
-    case thisMonth = "This Month"
-    case thisWeek = "This Week"
-
-    var id: String { rawValue }
 }
 
 // MARK: - Stat Row
