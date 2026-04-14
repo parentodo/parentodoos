@@ -96,11 +96,24 @@ curl -s "https://firestore.googleapis.com/v1/projects/parentodo-4e4c6/databases/
 
 피처 브랜치는 반드시 `dev/build`에서 생성한다. **절대 `main`에서 분기하지 않는다.** 코드 변경 시 항상 해당 worktree 디렉토리 안에서 작업하고, 메인 레포 디렉토리에서 직접 수정하지 않는다.
 
+### 병렬 세션 / 에이전트 격리
+
+- 같은 작업 디렉토리에서 **백그라운드 에이전트(Ouroboros, parallel worker 등)와 인터랙티브 세션을 동시에 돌리지 않는다.** 각 에이전트는 독립된 worktree에서 작업한다 (uncommitted 변경이 서로 덮어쓰여 작업 유실 사례 다수).
+- 작업 시작 전 `git status`와 `git worktree list`로 다른 세션의 진행 중인 변경이 있는지 확인. uncommitted 변경이 있으면 **무엇이 진행 중인지 사용자에게 묻고** 임의로 stash/discard 하지 않는다.
+- worktree에서 빌드/테스트할 때는 `-derivedDataPath /tmp/wt-<name>`로 DerivedData를 격리한다. 메인 레포 세션의 `xcodebuild`와 build.db 락 경합 (`database is locked`) 을 회피.
+- 편집 전에 항상 현재 디렉토리가 의도한 worktree인지(`pwd`) 확인.
+
 ## 빌드 & 배포
 
 - 코드 변경 후 커밋 전에 반드시 빌드를 실행하여 컴파일 에러를 조기에 잡는다.
 - 현재 worktree 컨텍스트 밖의 파일을 수정하지 않는다.
 - 빌드 실패 시 심층 디버깅 전에 DerivedData 캐시 만료 및 코드 서명 설정을 먼저 확인한다.
+
+### 완료 보고 정확성
+
+- "완료(done)"와 "환경 문제로 검증 차단(blocked)"을 명확히 구분한다. SPM/sandbox/시뮬레이터 lock 등으로 빌드/테스트 검증을 못 하면 **검증 안 됐다고 그대로 보고**하고 done으로 표시하지 않는다.
+- Swift 리팩토링 시 `sed` (특히 word boundary 패턴) 금지 — 테스트 파일을 정규식으로 손상시킨 사례 있음. 항상 `Edit` 도구로 정확한 범위만 치환한다.
+- Figma 데이터 필요 시 web URL fetch 대신 **Figma REST API + 설정된 토큰** 사용. URL 스크래핑은 인증 필요한 노드를 못 가져옴.
 
 ## Firebase & 에뮬레이터 주의사항
 
