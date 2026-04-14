@@ -42,7 +42,7 @@ final class ScheduleShiftInvariantDiagnosticTests: XCTestCase {
         let todos = [
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-04-10"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-04-20"),
-            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-01"),
+            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-01")
         ]
         let violations = ScheduleShiftService.diagnoseInvariantViolations(todos)
         XCTAssertTrue(violations.isEmpty, "No violations expected when ordering is correct")
@@ -53,7 +53,7 @@ final class ScheduleShiftInvariantDiagnosticTests: XCTestCase {
         let todos = [
             makeTodo(id: "t1", sortOrder: 3, windowStart: "2026-04-10"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-04-20"),
-            makeTodo(id: "t3", sortOrder: 1, windowStart: "2026-05-01"),
+            makeTodo(id: "t3", sortOrder: 1, windowStart: "2026-05-01")
         ]
         let violations = ScheduleShiftService.diagnoseInvariantViolations(todos)
         XCTAssertEqual(violations.count, 1)
@@ -67,7 +67,7 @@ final class ScheduleShiftInvariantDiagnosticTests: XCTestCase {
         let todos = [
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-04-10", status: .open),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-04-20", status: .done),
-            makeTodo(id: "t3", sortOrder: 2, windowStart: "2026-05-01", status: .open),
+            makeTodo(id: "t3", sortOrder: 2, windowStart: "2026-05-01", status: .open)
         ]
         let violations = ScheduleShiftService.diagnoseInvariantViolations(todos)
         XCTAssertTrue(violations.isEmpty, "Done todos should be excluded from invariant check")
@@ -76,7 +76,7 @@ final class ScheduleShiftInvariantDiagnosticTests: XCTestCase {
     func test_diagnose_ignoresCustomTodosWithoutGuideId() {
         let todos = [
             makeTodo(id: "t1", guideId: nil, sortOrder: 3, windowStart: "2026-04-10"),
-            makeTodo(id: "t2", guideId: nil, sortOrder: 1, windowStart: "2026-04-20"),
+            makeTodo(id: "t2", guideId: nil, sortOrder: 1, windowStart: "2026-04-20")
         ]
         let violations = ScheduleShiftService.diagnoseInvariantViolations(todos)
         XCTAssertTrue(violations.isEmpty, "Custom todos (no guideId) are not checked")
@@ -89,7 +89,7 @@ final class ScheduleShiftInvariantDiagnosticTests: XCTestCase {
             makeTodo(id: "t2", guideId: "g1", sortOrder: 2, windowStart: "2026-04-20"),
             // Guide g2: violated
             makeTodo(id: "t3", guideId: "g2", sortOrder: 2, windowStart: "2026-04-10"),
-            makeTodo(id: "t4", guideId: "g2", sortOrder: 1, windowStart: "2026-04-20"),
+            makeTodo(id: "t4", guideId: "g2", sortOrder: 1, windowStart: "2026-04-20")
         ]
         let violations = ScheduleShiftService.diagnoseInvariantViolations(todos)
         XCTAssertEqual(violations.count, 1)
@@ -98,7 +98,7 @@ final class ScheduleShiftInvariantDiagnosticTests: XCTestCase {
 
     func test_diagnose_singleTodoInGuideNeverViolates() {
         let todos = [
-            makeTodo(id: "t1", sortOrder: 99, windowStart: "2026-04-10"),
+            makeTodo(id: "t1", sortOrder: 99, windowStart: "2026-04-10")
         ]
         let violations = ScheduleShiftService.diagnoseInvariantViolations(todos)
         XCTAssertTrue(violations.isEmpty, "Single todo in guide cannot violate pair invariant")
@@ -110,7 +110,7 @@ final class ScheduleShiftInvariantDiagnosticTests: XCTestCase {
         // Same windowStart, sortOrder reversed vs createdAt
         let todos = [
             makeTodo(id: "t1", sortOrder: 2, windowStart: "2026-04-10", createdAt: early),
-            makeTodo(id: "t2", sortOrder: 1, windowStart: "2026-04-10", createdAt: late),
+            makeTodo(id: "t2", sortOrder: 1, windowStart: "2026-04-10", createdAt: late)
         ]
         let violations = ScheduleShiftService.diagnoseInvariantViolations(todos)
         XCTAssertEqual(violations.count, 1, "Tie-break by createdAt should detect violation")

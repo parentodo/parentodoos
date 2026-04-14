@@ -29,31 +29,31 @@ struct HardcodedDataCoverageTests {
     @Test("sampleTodos with timeString")
     func todosWithTimeString() {
         let withTime = HardcodedData.sampleTodos.filter { $0.timeString != nil }
-        #expect(withTime.count > 0)
+        #expect(!withTime.isEmpty)
     }
 
     @Test("sampleTodos with dateString")
     func todosWithDateString() {
         let withDate = HardcodedData.sampleTodos.filter { $0.dateString != nil }
-        #expect(withDate.count > 0)
+        #expect(!withDate.isEmpty)
     }
 
     @Test("sampleTodos with assignee")
     func todosWithAssignee() {
         let withAssignee = HardcodedData.sampleTodos.filter { $0.assignee != nil }
-        #expect(withAssignee.count > 0)
+        #expect(!withAssignee.isEmpty)
     }
 
     @Test("sampleTodos with calendarSync")
     func todosWithCalendarSync() {
         let withSync = HardcodedData.sampleTodos.filter(\.hasCalendarSync)
-        #expect(withSync.count > 0)
+        #expect(!withSync.isEmpty)
     }
 
     @Test("sampleTodos with label")
     func todosWithLabel() {
         let withLabel = HardcodedData.sampleTodos.filter { $0.label != nil }
-        #expect(withLabel.count > 0)
+        #expect(!withLabel.isEmpty)
     }
 
     // MARK: - Guides Coverage

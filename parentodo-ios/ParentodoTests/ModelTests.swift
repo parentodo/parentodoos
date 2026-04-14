@@ -316,7 +316,7 @@ struct HardcodedDataAdditionalTests {
 
     @Test("sampleTodos count is correct")
     func sampleTodosCount() {
-        #expect(HardcodedData.sampleTodos.count > 0)
+        #expect(!HardcodedData.sampleTodos.isEmpty)
     }
 
     @Test("children count is 2")

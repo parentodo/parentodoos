@@ -44,7 +44,7 @@ private func flushCoverageProfileIfAvailable() {
 final class FirestoreShutdownObserver: NSObject, XCTestObservation, @unchecked Sendable {
     static let shared = FirestoreShutdownObserver()
 
-    private override init() { super.init() }
+    override private init() { super.init() }
 
     func register() {
         XCTestObservationCenter.shared.addTestObserver(self)

@@ -36,7 +36,7 @@ struct BriefingConfig: Codable, Equatable, Sendable {
     var withinAMonth: BriefingWindowConfig
 
     /// System default: Today 08:00, This Week Mon 09:00, Next Week Fri 18:00, Within Month Sun 20:00.
-    static let systemDefault = BriefingConfig(
+    static let systemDefault = Self(
         today: BriefingWindowConfig(hour: 8, minute: 0, weekday: nil, enabled: true),
         thisWeek: BriefingWindowConfig(hour: 9, minute: 0, weekday: 2, enabled: true),  // Monday
         nextWeek: BriefingWindowConfig(hour: 18, minute: 0, weekday: 6, enabled: true),  // Friday

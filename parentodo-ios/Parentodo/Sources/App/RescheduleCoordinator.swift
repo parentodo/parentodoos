@@ -88,7 +88,7 @@ final class RescheduleCoordinator {
                 try await Task.sleep(for: .seconds(2))
             } catch { return }
             guard let self, !Task.isCancelled else { return }
-            await self.performReschedule()
+            await performReschedule()
         }
     }
 

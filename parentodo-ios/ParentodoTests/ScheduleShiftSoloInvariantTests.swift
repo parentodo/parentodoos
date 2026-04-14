@@ -75,7 +75,7 @@ final class ScheduleShiftSoloInvariantTests: XCTestCase {
                       "Invariant violation: sortOrder does not mirror windowStart. \(message)", file: file, line: line)
 
         // Optional count check
-        if let expectedCount = expectedCount {
+        if let expectedCount {
             XCTAssertEqual(results.count, expectedCount,
                            "Expected \(expectedCount) results, got \(results.count). \(message)", file: file, line: line)
         }

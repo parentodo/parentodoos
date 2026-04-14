@@ -18,11 +18,11 @@ enum HardLegalScheduler {
         let priority: NotificationPriority
         let alertType: String         // used in identifier
 
-        static let all: [AlertOffset] = [
-            AlertOffset(daysBeforeDeadline: 7, fireHour: 9, priority: .high,     alertType: "t7"),
-            AlertOffset(daysBeforeDeadline: 3, fireHour: 9, priority: .high,     alertType: "t3"),
-            AlertOffset(daysBeforeDeadline: 1, fireHour: 8, priority: .critical, alertType: "t1"),
-            AlertOffset(daysBeforeDeadline: 0, fireHour: 8, priority: .critical, alertType: "t0"),
+        static let all: [Self] = [
+            Self(daysBeforeDeadline: 7, fireHour: 9, priority: .high, alertType: "t7"),
+            Self(daysBeforeDeadline: 3, fireHour: 9, priority: .high, alertType: "t3"),
+            Self(daysBeforeDeadline: 1, fireHour: 8, priority: .critical, alertType: "t1"),
+            Self(daysBeforeDeadline: 0, fireHour: 8, priority: .critical, alertType: "t0")
         ]
     }
 

@@ -373,7 +373,7 @@ struct GuideShiftNotificationTests {
         let guide = makeFullUSCA8thGuide()
         let guideId = "test-guide-8th"
 
-        return guide.items.enumerated().map { (idx, item) in
+        return guide.items.enumerated().map { idx, item in
             let window = ScheduleResolver.resolve(anchor: anchorDate, rule: item.scheduleRule)
             return Todo(
                 id: "todo-g8-\(idx + 1)",

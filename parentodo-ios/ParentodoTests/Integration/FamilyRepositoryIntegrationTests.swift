@@ -73,7 +73,7 @@ struct FamilyRepositoryIntegrationTests {
         // User document was updated with family_id
         let userSnap = try await db.collection("users").document(userId).getDocument()
         #expect(userSnap.data()?["family_id"] as? String == familyId)
-        #expect(userSnap.data()?["member_id"] as? String != nil)
+        #expect(userSnap.data()?["member_id"] is String)
     }
 
     @Test("createFamily with children creates child member documents")

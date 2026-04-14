@@ -10,7 +10,7 @@ struct BriefingDisplayConfig: Sendable {
     /// Locale for notification strings.
     let locale: Locale
 
-    static let `default` = BriefingDisplayConfig(maxPreviewItems: 3, locale: .current)
+    static let `default` = Self(maxPreviewItems: 3, locale: .current)
 }
 
 // MARK: - Briefing Content
@@ -282,4 +282,3 @@ enum BriefingScheduler {
         return formatter.date(from: string)
     }
 }
-

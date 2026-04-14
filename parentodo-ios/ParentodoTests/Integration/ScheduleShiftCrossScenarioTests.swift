@@ -93,7 +93,7 @@ struct ScheduleShiftCrossScenarioTests {
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10"),
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
-            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01"),
+            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01")
         ]
 
         assertInvariant(allTodos, after: "initial state")
@@ -167,7 +167,7 @@ struct ScheduleShiftCrossScenarioTests {
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10"),
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
-            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01"),
+            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01")
         ]
 
         assertInvariant(allTodos, after: "initial state")
@@ -222,7 +222,7 @@ struct ScheduleShiftCrossScenarioTests {
         var allTodos = [
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10"),
-            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
+            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20")
         ]
 
         // Step 1: Solo — move t1 to end
@@ -290,7 +290,7 @@ struct ScheduleShiftCrossScenarioTests {
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10", status: .done),
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
             makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01", status: .deleted),
-            makeTodo(id: "t5", sortOrder: 5, windowStart: "2026-06-10"),
+            makeTodo(id: "t5", sortOrder: 5, windowStart: "2026-06-10")
         ]
 
         // Solo shift: move t5 before t3
@@ -341,7 +341,7 @@ struct ScheduleShiftCrossScenarioTests {
         var allTodos = [
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01", createdAt: earlier),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10", createdAt: later),
-            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20", createdAt: later),
+            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20", createdAt: later)
         ]
 
         // Solo shift: move t3 to same date as t1 — tie-break by createdAt
@@ -384,7 +384,7 @@ struct ScheduleShiftCrossScenarioTests {
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-10"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-20"),
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-06-01"),
-            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-15"),
+            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-15")
         ]
 
         // Chain shift backward: shift from t2 (-5 days), affects t2, t3, t4
@@ -430,7 +430,7 @@ struct ScheduleShiftCrossScenarioTests {
             makeTodo(id: "a3", guideId: "gA", sortOrder: 3, windowStart: "2026-05-20"),
             makeTodo(id: "b1", guideId: "gB", sortOrder: 1, windowStart: "2026-05-05"),
             makeTodo(id: "b2", guideId: "gB", sortOrder: 2, windowStart: "2026-05-15"),
-            makeTodo(id: "b3", guideId: "gB", sortOrder: 3, windowStart: "2026-05-25"),
+            makeTodo(id: "b3", guideId: "gB", sortOrder: 3, windowStart: "2026-05-25")
         ]
 
         // Solo shift on guide A: move a1 to end
@@ -479,7 +479,7 @@ struct ScheduleShiftCrossScenarioTests {
         var allTodos = [
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10"),
-            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
+            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20")
         ]
 
         // Solo shift t2 forward
@@ -513,7 +513,7 @@ struct ScheduleShiftCrossScenarioTests {
         var allTodos = [
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10"),
-            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
+            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20")
         ]
 
         // Chain shift from t2 (+10 days)
@@ -551,7 +551,7 @@ struct ScheduleShiftCrossScenarioTests {
         var allTodos = [
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10"),
-            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
+            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20")
         ]
 
         // Chain shift from t1 (+30 days) — pushes everything way forward
@@ -595,7 +595,7 @@ struct ScheduleShiftCrossScenarioTests {
         var allTodos = [
             makeTodo(id: "t1", sortOrder: 3, windowStart: "2026-05-01"),  // stale: should be 1
             makeTodo(id: "t2", sortOrder: 1, windowStart: "2026-05-10"),  // stale: should be 2
-            makeTodo(id: "t3", sortOrder: 2, windowStart: "2026-05-20"),  // stale: should be 3
+            makeTodo(id: "t3", sortOrder: 2, windowStart: "2026-05-20")  // stale: should be 3
         ]
 
         // Verify initial state IS broken
@@ -640,7 +640,7 @@ struct ScheduleShiftCrossScenarioTests {
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10"),
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
-            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01"),
+            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01")
         ]
 
         // Solo shift
@@ -684,7 +684,7 @@ struct ScheduleShiftCrossScenarioTests {
         var allTodos = [
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10"),
-            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
+            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20")
         ]
 
         // Solo shift t2 forward 5 days (to 05-15)
@@ -743,7 +743,7 @@ struct ScheduleShiftCrossScenarioTests {
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-03-15"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-01"),
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-10"),
-            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-05-20"),
+            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-05-20")
         ]
 
         // Solo shift: move t3 backward to 04-15. Re-sort sees all open members
@@ -797,16 +797,16 @@ struct ScheduleShiftCrossScenarioTests {
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10"),
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
-            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01"),
+            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01")
         ]
 
         // Operation sequence: solo, chain, solo, chain, solo
         let operations: [(String, () -> [Todo])] = [
-            ("solo t4→05-05",  { ScheduleShiftService.shiftSolo(target: allTodos.first { $0.id == "t4" }!, allTodos: allTodos, newStartDate: "2026-05-05", today: self.today) }),
-            ("chain t1+14",    { ScheduleShiftService.shiftWithChain(target: allTodos.first { $0.id == "t1" }!, allTodos: allTodos, deltaDays: 14, today: self.today) }),
-            ("solo t3→05-02",  { ScheduleShiftService.shiftSolo(target: allTodos.first { $0.id == "t3" }!, allTodos: allTodos, newStartDate: "2026-05-02", today: self.today) }),
-            ("chain t2-3",     { ScheduleShiftService.shiftWithChain(target: allTodos.first { $0.id == "t2" }!, allTodos: allTodos, deltaDays: -3, today: self.today) }),
-            ("solo t1→05-08",  { ScheduleShiftService.shiftSolo(target: allTodos.first { $0.id == "t1" }!, allTodos: allTodos, newStartDate: "2026-05-08", today: self.today) }),
+            ("solo t4→05-05", { ScheduleShiftService.shiftSolo(target: allTodos.first { $0.id == "t4" }!, allTodos: allTodos, newStartDate: "2026-05-05", today: today) }),
+            ("chain t1+14", { ScheduleShiftService.shiftWithChain(target: allTodos.first { $0.id == "t1" }!, allTodos: allTodos, deltaDays: 14, today: today) }),
+            ("solo t3→05-02", { ScheduleShiftService.shiftSolo(target: allTodos.first { $0.id == "t3" }!, allTodos: allTodos, newStartDate: "2026-05-02", today: today) }),
+            ("chain t2-3", { ScheduleShiftService.shiftWithChain(target: allTodos.first { $0.id == "t2" }!, allTodos: allTodos, deltaDays: -3, today: today) }),
+            ("solo t1→05-08", { ScheduleShiftService.shiftSolo(target: allTodos.first { $0.id == "t1" }!, allTodos: allTodos, newStartDate: "2026-05-08", today: today) })
         ]
 
         for (label, op) in operations {
@@ -835,21 +835,21 @@ struct ScheduleShiftCrossScenarioTests {
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10"),
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
             makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01"),
-            makeTodo(id: "t5", sortOrder: 5, windowStart: "2026-06-10"),
+            makeTodo(id: "t5", sortOrder: 5, windowStart: "2026-06-10")
         ]
 
         // Sequence of operations alternating solo/chain
         let steps: [(kind: String, execute: () -> [Todo])] = [
-            ("solo t1→06-15", { ScheduleShiftService.shiftSolo(target: allTodos.first { $0.id == "t1" }!, allTodos: allTodos, newStartDate: "2026-06-15", today: self.today) }),
-            ("chain t2+5",    { ScheduleShiftService.shiftWithChain(target: allTodos.first { $0.id == "t2" }!, allTodos: allTodos, deltaDays: 5, today: self.today) }),
-            ("solo t5→05-05", { ScheduleShiftService.shiftSolo(target: allTodos.first { $0.id == "t5" }!, allTodos: allTodos, newStartDate: "2026-05-05", today: self.today) }),
-            ("chain t3+2",    { ScheduleShiftService.shiftWithChain(target: allTodos.first { $0.id == "t3" }!, allTodos: allTodos, deltaDays: 2, today: self.today) }),
-            ("solo t4→05-08", { ScheduleShiftService.shiftSolo(target: allTodos.first { $0.id == "t4" }!, allTodos: allTodos, newStartDate: "2026-05-08", today: self.today) }),
-            ("chain t5+10",   { ScheduleShiftService.shiftWithChain(target: allTodos.first { $0.id == "t5" }!, allTodos: allTodos, deltaDays: 10, today: self.today) }),
-            ("solo t2→05-01", { ScheduleShiftService.shiftSolo(target: allTodos.first { $0.id == "t2" }!, allTodos: allTodos, newStartDate: "2026-05-01", today: self.today) }),
-            ("chain t4+3",    { ScheduleShiftService.shiftWithChain(target: allTodos.first { $0.id == "t4" }!, allTodos: allTodos, deltaDays: 3, today: self.today) }),
-            ("solo t1→05-02", { ScheduleShiftService.shiftSolo(target: allTodos.first { $0.id == "t1" }!, allTodos: allTodos, newStartDate: "2026-05-02", today: self.today) }),
-            ("chain t2+1",    { ScheduleShiftService.shiftWithChain(target: allTodos.first { $0.id == "t2" }!, allTodos: allTodos, deltaDays: 1, today: self.today) }),
+            ("solo t1→06-15", { ScheduleShiftService.shiftSolo(target: allTodos.first { $0.id == "t1" }!, allTodos: allTodos, newStartDate: "2026-06-15", today: today) }),
+            ("chain t2+5", { ScheduleShiftService.shiftWithChain(target: allTodos.first { $0.id == "t2" }!, allTodos: allTodos, deltaDays: 5, today: today) }),
+            ("solo t5→05-05", { ScheduleShiftService.shiftSolo(target: allTodos.first { $0.id == "t5" }!, allTodos: allTodos, newStartDate: "2026-05-05", today: today) }),
+            ("chain t3+2", { ScheduleShiftService.shiftWithChain(target: allTodos.first { $0.id == "t3" }!, allTodos: allTodos, deltaDays: 2, today: today) }),
+            ("solo t4→05-08", { ScheduleShiftService.shiftSolo(target: allTodos.first { $0.id == "t4" }!, allTodos: allTodos, newStartDate: "2026-05-08", today: today) }),
+            ("chain t5+10", { ScheduleShiftService.shiftWithChain(target: allTodos.first { $0.id == "t5" }!, allTodos: allTodos, deltaDays: 10, today: today) }),
+            ("solo t2→05-01", { ScheduleShiftService.shiftSolo(target: allTodos.first { $0.id == "t2" }!, allTodos: allTodos, newStartDate: "2026-05-01", today: today) }),
+            ("chain t4+3", { ScheduleShiftService.shiftWithChain(target: allTodos.first { $0.id == "t4" }!, allTodos: allTodos, deltaDays: 3, today: today) }),
+            ("solo t1→05-02", { ScheduleShiftService.shiftSolo(target: allTodos.first { $0.id == "t1" }!, allTodos: allTodos, newStartDate: "2026-05-02", today: today) }),
+            ("chain t2+1", { ScheduleShiftService.shiftWithChain(target: allTodos.first { $0.id == "t2" }!, allTodos: allTodos, deltaDays: 1, today: today) })
         ]
 
         for (i, step) in steps.enumerated() {

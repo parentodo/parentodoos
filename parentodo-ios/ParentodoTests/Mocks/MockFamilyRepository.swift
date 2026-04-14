@@ -4,7 +4,7 @@ import Foundation
 @MainActor
 final class MockFamilyRepository: FamilyRepositoryProtocol {
     var createFamilyCalled = false
-    var capturedBirthDate: Date?? = nil
+    var capturedBirthDate: Date??
     var stubbedFamilyId = "mock-family-id"
     var stubbedChildMemberIds: [String] = ["mock-child-1"]
     var stubbedNullBirthDateMembers: [[String: Any]] = []

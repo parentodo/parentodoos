@@ -87,7 +87,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
                       "Invariant violation: sortOrder does not mirror windowStart. \(message)", file: file, line: line)
 
         // Optional count check
-        if let expectedCount = expectedCount {
+        if let expectedCount {
             XCTAssertEqual(results.count, expectedCount,
                            "Expected \(expectedCount) results, got \(results.count). \(message)", file: file, line: line)
         }
@@ -124,7 +124,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
         let allTodos = [
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10"),
-            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
+            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20")
         ]
 
         let results = ScheduleShiftService.shiftWithChain(
@@ -146,7 +146,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10"),
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
             makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01"),
-            makeTodo(id: "t5", sortOrder: 5, windowStart: "2026-06-10"),
+            makeTodo(id: "t5", sortOrder: 5, windowStart: "2026-06-10")
         ]
 
         let results = ScheduleShiftService.shiftWithChain(
@@ -174,7 +174,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-15"),
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-30"),
-            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-15"),
+            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-15")
         ]
 
         // Shift from t2 backward by -10 days: t2(05-05), t3(05-20), t4(06-05)
@@ -195,7 +195,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
         let allTodos = [
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10"),
-            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
+            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20")
         ]
 
         let results = ScheduleShiftService.shiftWithChain(
@@ -218,7 +218,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10", status: .done),
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
-            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01"),
+            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01")
         ]
 
         let results = ScheduleShiftService.shiftWithChain(
@@ -248,7 +248,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-10"),
             makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-05-15", status: .done),
             makeTodo(id: "t5", sortOrder: 5, windowStart: "2026-05-20"),
-            makeTodo(id: "t6", sortOrder: 6, windowStart: "2026-06-01"),
+            makeTodo(id: "t6", sortOrder: 6, windowStart: "2026-06-01")
         ]
 
         let results = ScheduleShiftService.shiftWithChain(
@@ -275,7 +275,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10", status: .deleted),
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
-            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01"),
+            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01")
         ]
 
         let results = ScheduleShiftService.shiftWithChain(
@@ -307,7 +307,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
             makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-05-20"),           // open
             makeTodo(id: "t5", sortOrder: 5, windowStart: "2026-06-01"),           // open
             makeTodo(id: "t6", sortOrder: 6, windowStart: "2026-06-10", status: .done),
-            makeTodo(id: "t7", sortOrder: 7, windowStart: "2026-06-20"),           // open
+            makeTodo(id: "t7", sortOrder: 7, windowStart: "2026-06-20")           // open
         ]
 
         let results = ScheduleShiftService.shiftWithChain(
@@ -333,7 +333,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
         let allTodos = [
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01", status: .done),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10"),           // only open
-            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20", status: .deleted),
+            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20", status: .deleted)
         ]
 
         let results = ScheduleShiftService.shiftWithChain(
@@ -359,7 +359,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-15"),           // open, target
             makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-05-20", status: .deleted),
             makeTodo(id: "t5", sortOrder: 5, windowStart: "2026-05-25"),           // open, subsequent
-            makeTodo(id: "t6", sortOrder: 6, windowStart: "2026-06-01"),           // open, subsequent
+            makeTodo(id: "t6", sortOrder: 6, windowStart: "2026-06-01")           // open, subsequent
         ]
 
         let results = ScheduleShiftService.shiftWithChain(
@@ -394,7 +394,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10"),
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
-            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01"),
+            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01")
         ]
 
         // Chain #1: from t1, +3
@@ -444,7 +444,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10", status: .done),
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
             makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-05-25", status: .deleted),
-            makeTodo(id: "t5", sortOrder: 5, windowStart: "2026-06-01"),
+            makeTodo(id: "t5", sortOrder: 5, windowStart: "2026-06-01")
         ]
 
         // Chain #1: from t1 +7
@@ -494,7 +494,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
             makeTodo(id: "t3", guideId: "g1", sortOrder: 3, windowStart: "2026-05-20"),
             // Guide g2
             makeTodo(id: "t4", guideId: "g2", sortOrder: 1, windowStart: "2026-05-05"),
-            makeTodo(id: "t5", guideId: "g2", sortOrder: 2, windowStart: "2026-05-15"),
+            makeTodo(id: "t5", guideId: "g2", sortOrder: 2, windowStart: "2026-05-15")
         ]
 
         let results = ScheduleShiftService.shiftWithChain(
@@ -530,7 +530,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
         let allTodos = [
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01", createdAt: earlier),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-08", createdAt: later),
-            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-15", createdAt: earlier),
+            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-15", createdAt: earlier)
         ]
 
         // Shift from t2 by -7 days => t2 lands on 2026-05-01 (same as t1)
@@ -558,7 +558,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
     func testChainShift_zeroDelta_returnsEmpty() {
         let allTodos = [
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01"),
-            makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10"),
+            makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10")
         ]
 
         // deltaDays == 0 should be a no-op (no windows change, but reassignSortOrder
@@ -586,7 +586,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10", status: .done), // target
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
-            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01"),
+            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01")
         ]
 
         let results = ScheduleShiftService.shiftWithChain(
@@ -614,7 +614,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-10"),
             makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-05-15", status: .done),
             makeTodo(id: "t5", sortOrder: 5, windowStart: "2026-05-20"),
-            makeTodo(id: "t6", sortOrder: 6, windowStart: "2026-06-01"),
+            makeTodo(id: "t6", sortOrder: 6, windowStart: "2026-06-01")
         ]
 
         let results = ScheduleShiftService.shiftWithChain(
@@ -643,7 +643,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10", status: .deleted), // target
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
-            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01"),
+            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01")
         ]
 
         let results = ScheduleShiftService.shiftWithChain(
@@ -673,7 +673,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-10"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-15"),
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
-            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-05-25"),
+            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-05-25")
         ]
 
         // Shift from t1 backward -3 → t1 goes to 05-07 (before today 05-10)
@@ -697,7 +697,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
         let allTodos = [
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-06-01"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-06-05"),
-            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-06-10"),
+            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-06-10")
         ]
 
         let results = ScheduleShiftService.shiftWithChain(
@@ -722,7 +722,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-03"),
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-05"),
-            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-05-07"),
+            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-05-07")
         ]
 
         // Backward shift from t3 by -6 days: t3 → 04-29, t4 → 05-01
@@ -747,7 +747,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-20"),
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-25"),
             makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-05-30"),
-            makeTodo(id: "t5", sortOrder: 5, windowStart: "2026-06-05"),
+            makeTodo(id: "t5", sortOrder: 5, windowStart: "2026-06-05")
         ]
 
         // Shift from t3 backward -12: t3→05-13, t4→05-18, t5→05-24
@@ -784,7 +784,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01", createdAt: t1Created),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-01", createdAt: t2Created),
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-01", createdAt: t3Created),
-            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-05-01", createdAt: t4Created),
+            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-05-01", createdAt: t4Created)
         ]
 
         // Chain shift from t1 by +7 — all items move to same new date
@@ -812,7 +812,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
         let allTodos = [
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-10", createdAt: later),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-17", createdAt: earlier),
-            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-24", createdAt: middle),
+            makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-24", createdAt: middle)
         ]
 
         // Shift from t2 backward by -7: t2→05-10, t3→05-17
@@ -841,16 +841,16 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
     func testChainShift_largeChainAlternatingStatuses_preservesInvariant() {
         // 10 items: alternating open/done/open/deleted pattern
         let allTodos = [
-            makeTodo(id: "t01", sortOrder: 1,  windowStart: "2026-05-01"),                    // open
-            makeTodo(id: "t02", sortOrder: 2,  windowStart: "2026-05-03", status: .done),
-            makeTodo(id: "t03", sortOrder: 3,  windowStart: "2026-05-05"),                    // open
-            makeTodo(id: "t04", sortOrder: 4,  windowStart: "2026-05-07", status: .deleted),
-            makeTodo(id: "t05", sortOrder: 5,  windowStart: "2026-05-09"),                    // open
-            makeTodo(id: "t06", sortOrder: 6,  windowStart: "2026-05-11", status: .done),
-            makeTodo(id: "t07", sortOrder: 7,  windowStart: "2026-05-13"),                    // open
-            makeTodo(id: "t08", sortOrder: 8,  windowStart: "2026-05-15", status: .deleted),
-            makeTodo(id: "t09", sortOrder: 9,  windowStart: "2026-05-17"),                    // open
-            makeTodo(id: "t10", sortOrder: 10, windowStart: "2026-05-19"),                    // open
+            makeTodo(id: "t01", sortOrder: 1, windowStart: "2026-05-01"),                    // open
+            makeTodo(id: "t02", sortOrder: 2, windowStart: "2026-05-03", status: .done),
+            makeTodo(id: "t03", sortOrder: 3, windowStart: "2026-05-05"),                    // open
+            makeTodo(id: "t04", sortOrder: 4, windowStart: "2026-05-07", status: .deleted),
+            makeTodo(id: "t05", sortOrder: 5, windowStart: "2026-05-09"),                    // open
+            makeTodo(id: "t06", sortOrder: 6, windowStart: "2026-05-11", status: .done),
+            makeTodo(id: "t07", sortOrder: 7, windowStart: "2026-05-13"),                    // open
+            makeTodo(id: "t08", sortOrder: 8, windowStart: "2026-05-15", status: .deleted),
+            makeTodo(id: "t09", sortOrder: 9, windowStart: "2026-05-17"),                    // open
+            makeTodo(id: "t10", sortOrder: 10, windowStart: "2026-05-19")                    // open
         ]
 
         let results = ScheduleShiftService.shiftWithChain(
@@ -886,7 +886,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
             makeTodo(id: "t5", sortOrder: 5, windowStart: "2026-05-20", status: .done),
             makeTodo(id: "t6", sortOrder: 6, windowStart: "2026-05-25", status: .deleted),
             makeTodo(id: "t7", sortOrder: 7, windowStart: "2026-05-30", status: .done),
-            makeTodo(id: "t8", sortOrder: 8, windowStart: "2026-06-05"),                   // open (last)
+            makeTodo(id: "t8", sortOrder: 8, windowStart: "2026-06-05")                   // open (last)
         ]
 
         let results = ScheduleShiftService.shiftWithChain(
@@ -916,7 +916,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-10"),
             makeTodo(id: "t3", sortOrder: 3, windowStart: "2026-05-20"),
-            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01"),
+            makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-06-01")
         ]
 
         // Chain #1: shift all from t1 by +3
@@ -970,7 +970,7 @@ final class ScheduleShiftChainInvariantTests: XCTestCase {
 
     func testChainShift_singleOpenItem_preservesInvariant() {
         let allTodos = [
-            makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01"),
+            makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-05-01")
         ]
 
         let results = ScheduleShiftService.shiftWithChain(

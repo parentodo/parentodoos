@@ -265,10 +265,10 @@ struct TodoItemRowFigma: View {
     let todo: Todo
     let memberName: String?
     var isExpanded: Bool = false
-    var onExpand: (() -> Void)? = nil
-    var onScheduleEdit: (() -> Void)? = nil
-    var onDelete: (() -> Void)? = nil
-    var onComplete: (() -> Void)? = nil
+    var onExpand: (() -> Void)?
+    var onScheduleEdit: (() -> Void)?
+    var onDelete: (() -> Void)?
+    var onComplete: (() -> Void)?
 
     private var isCompleted: Bool { todo.status == .done }
 

@@ -444,7 +444,7 @@ struct ScheduleResolverInvariantTests {
     private static let sampleAnchors: [(label: String, date: Date)] = [
         ("2020-01-01", makeDate(year: 2020, month: 1, day: 1)),
         ("2015-07-15", makeDate(year: 2015, month: 7, day: 15)),
-        ("2018-09-01", makeDate(year: 2018, month: 9, day: 1)),
+        ("2018-09-01", makeDate(year: 2018, month: 9, day: 1))
     ]
 
     @Test("all guides: windowEnd >= windowStart")

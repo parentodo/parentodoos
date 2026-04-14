@@ -10,7 +10,7 @@ enum NotificationPriority: Int, Comparable, Codable, Sendable {
     case high = 2
     case critical = 3
 
-    static func < (lhs: NotificationPriority, rhs: NotificationPriority) -> Bool {
+    static func < (lhs: Self, rhs: Self) -> Bool {
         lhs.rawValue < rhs.rawValue
     }
 }

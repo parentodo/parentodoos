@@ -112,9 +112,9 @@ struct TodoRepositoryIntegrationTests {
         #expect(todoData?["assigned_member_id"] as? String == memberId)
         #expect(todoData?["status"] as? String == "open")
         #expect(todoData?["user_delta_days"] as? Int == 0)
-        #expect(todoData?["window_start"] as? String != nil)
-        #expect(todoData?["window_end"] as? String != nil)
-        #expect(todoData?["precision"] as? String != nil)
+        #expect(todoData?["window_start"] is String)
+        #expect(todoData?["window_end"] is String)
+        #expect(todoData?["precision"] is String)
     }
 
     // MARK: - fetchTodos
