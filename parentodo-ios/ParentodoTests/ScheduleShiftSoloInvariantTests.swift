@@ -592,24 +592,26 @@ final class ScheduleShiftSoloInvariantTests: XCTestCase {
         XCTAssertTrue(result2.allSatisfy { $0.id != "d1" }, "Done excluded from second shift")
     }
 
-    // MARK: - Scope: Shift to past date (below today boundary)
+    // MARK: - Scope: Shift to past date (whole-chain semantics)
 
-    func test_soloShift_shiftToPastDate_targetExcludedByTodayFilter() {
+    func test_soloShift_shiftToPastDate_targetIncludedAndReSortedToFirst() {
         let today = "2026-04-15"
         let target = makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-04-15", windowEnd: "2026-04-22")
         let sib = makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-04-20", windowEnd: "2026-04-27")
 
-        // Shift target to a date before today
+        // Shift target to before today. Status filter is the only membership
+        // filter — date is irrelevant. Target is included with new windowStart
+        // and re-sorted to position 1.
         let result = ScheduleShiftService.shiftSolo(
             target: target, allTodos: [target, sib], newStartDate: "2026-04-10", today: today
         )
 
-        // After mutation, target.windowStart = 04-10 < today(04-15),
-        // so target is filtered out by windowStart >= today in reassignSortOrder.
-        // Only sib remains.
-        if !result.isEmpty {
-            assertInvariant(result, message: "Shift to past: target may be excluded by today filter")
-        }
+        XCTAssertEqual(result.count, 2)
+        let targetResult = result.first(where: { $0.id == "t1" })
+        XCTAssertEqual(targetResult?.windowStart, "2026-04-10")
+        XCTAssertEqual(targetResult?.sortOrder, 1)
+        XCTAssertEqual(result.first(where: { $0.id == "t2" })?.sortOrder, 2)
+        assertInvariant(result, message: "Past-shifted target stays in result with re-sorted position")
     }
 
     // MARK: - Scope: Sole open target with both done AND deleted siblings

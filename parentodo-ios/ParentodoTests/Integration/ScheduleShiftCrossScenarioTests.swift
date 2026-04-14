@@ -731,11 +731,14 @@ struct ScheduleShiftCrossScenarioTests {
         assertSequentialSortOrder(allTodos, after: "solo t2 -10")
     }
 
-    // MARK: - Past Event Exclusion in Cross-Scenario
+    // MARK: - Past Event Participation in Cross-Scenario
 
-    @Test("Past-dated open events are excluded from shift targets in cross-scenario")
-    func pastEventsExcludedCrossScenario() {
-        // t1 is in the past (before today=2026-04-01), t2-t4 are future
+    @Test("Past-dated open events participate in re-sort and chain when applicable")
+    func pastEventsParticipateCrossScenario() {
+        // Whole-chain semantics: status filter is the only membership filter.
+        // Date-based exclusion was removed — past open items participate in
+        // solo re-sort and shift with the chain when their windowStart is at
+        // or after the chain target's windowStart.
         var allTodos = [
             makeTodo(id: "t1", sortOrder: 1, windowStart: "2026-03-15"),
             makeTodo(id: "t2", sortOrder: 2, windowStart: "2026-05-01"),
@@ -743,7 +746,8 @@ struct ScheduleShiftCrossScenarioTests {
             makeTodo(id: "t4", sortOrder: 4, windowStart: "2026-05-20"),
         ]
 
-        // Solo shift: move t3 backward — t1 (past) should not be re-sorted
+        // Solo shift: move t3 backward to 04-15. Re-sort sees all open members
+        // (including past t1) so sortOrder stays contiguous across the guide.
         var mutations = ScheduleShiftService.shiftSolo(
             target: allTodos.first { $0.id == "t3" }!,
             allTodos: allTodos,
@@ -752,16 +756,19 @@ struct ScheduleShiftCrossScenarioTests {
         )
         allTodos = applyMutations(mutations, to: allTodos)
 
-        // t1 should not appear in mutations (past event excluded)
         let mutatedIds = Set(mutations.map(\.id))
-        #expect(!mutatedIds.contains("t1"), "Past event t1 should not be in solo shift results")
+        #expect(mutatedIds.contains("t1"),
+                "Past event t1 must appear in solo re-sort output (whole-guide membership)")
+        // sortOrder by windowStart: t1(03-15)=1, t3(04-15)=2, t2(05-01)=3, t4(05-20)=4
+        #expect(mutations.first { $0.id == "t1" }?.sortOrder == 1)
+        #expect(mutations.first { $0.id == "t3" }?.sortOrder == 2)
+        #expect(mutations.first { $0.id == "t2" }?.sortOrder == 3)
+        #expect(mutations.first { $0.id == "t4" }?.sortOrder == 4)
+        #expect(ScheduleShiftService.verifySortOrderMatchesWindowStart(allTodos.filter { $0.status == .open }),
+                "Invariant must hold across all open todos after solo")
 
-        // Future open todos should have correct invariant
-        let futureOpen = allTodos.filter { $0.status == .open && $0.windowStart >= today }
-        #expect(ScheduleShiftService.verifySortOrderMatchesWindowStart(futureOpen),
-                "Invariant should hold for future open todos after solo")
-
-        // Chain shift from t2 (+5 days) — t1 (past) should not be shifted
+        // Chain shift from t2 (+5 days). Chain membership is windowStart >=
+        // target.windowStart — t1 (03-15 < 05-01) stays put; t2/t3/t4 shift.
         let t1Before = allTodos.first { $0.id == "t1" }!
         mutations = ScheduleShiftService.shiftWithChain(
             target: allTodos.first { $0.id == "t2" }!,
@@ -773,14 +780,13 @@ struct ScheduleShiftCrossScenarioTests {
 
         let t1After = allTodos.first { $0.id == "t1" }!
         #expect(t1After.windowStart == t1Before.windowStart,
-                "Past event t1 should not be shifted by chain")
-        #expect(t1After.sortOrder == t1Before.sortOrder,
-                "Past event t1 sortOrder should not change")
-
-        // Future open todos still satisfy invariant
-        let futureOpenAfterChain = allTodos.filter { $0.status == .open && $0.windowStart >= today }
-        #expect(ScheduleShiftService.verifySortOrderMatchesWindowStart(futureOpenAfterChain),
-                "Invariant should hold for future open todos after chain")
+                "t1 windowStart unchanged — it's before chain target")
+        // t1 still participates in re-sort output, so it appears with possibly
+        // updated sortOrder reflecting its global position. After chain, the
+        // window order is t1(03-15)=1, t3(04-15)=2, t2(05-06)=3, t4(05-25)=4.
+        #expect(allTodos.first { $0.id == "t1" }?.sortOrder == 1)
+        #expect(ScheduleShiftService.verifySortOrderMatchesWindowStart(allTodos.filter { $0.status == .open }),
+                "Invariant must hold across all open todos after chain")
     }
 
     // MARK: - Exact sortOrder == Sequential Numeric Invariant
