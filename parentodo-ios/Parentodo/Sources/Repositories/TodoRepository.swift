@@ -301,7 +301,11 @@ final class TodoRepository: TodoRepositoryProtocol {
             assignedMemberId: data["assigned_member_id"] as? String ?? "",
             scheduleRule: nil, // Not decoded from Firestore (immutable, guide definition has it)
             userDeltaDays: data["user_delta_days"] as? Int ?? 0,
-            sortOrder: data["sort_order"] as? Int ?? 0,
+            // Missing sort_order (pre-migration doc) defaults to Int.max so the todo
+            // sorts to the back until the next shift re-assigns 1-based sortOrder.
+            // Do NOT default to 0: would displace 1-based sortOrder assignments
+            // and violate the sortOrder==windowStart invariant on first load.
+            sortOrder: data["sort_order"] as? Int ?? .max,
             windowStart: windowStart,
             windowEnd: windowEnd,
             precision: precision,

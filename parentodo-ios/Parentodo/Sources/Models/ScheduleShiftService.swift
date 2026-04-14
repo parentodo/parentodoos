@@ -210,22 +210,27 @@ enum ScheduleShiftService {
 
     // MARK: - Helpers
 
-    /// Sort comparator: windowStart ascending, then createdAt ascending as tie-breaker.
-    /// Todos with nil createdAt sort after those with a value (stable for legacy data).
+    /// Sort comparator: windowStart ascending, then createdAt ascending, then id ascending.
+    /// Deterministic tie-break — input order does not affect the result.
+    /// - Todos with nil createdAt sort after those with a value.
+    /// - When windowStart and createdAt both tie, `id` ascending breaks the tie.
+    ///   This makes the sort **total** (total order), so callers observing the
+    ///   post-shift ordering get identical results regardless of input ordering.
     static func windowStartThenCreatedAt(_ a: Todo, _ b: Todo) -> Bool {
         if a.windowStart != b.windowStart {
             return a.windowStart < b.windowStart
         }
         switch (a.createdAt, b.createdAt) {
         case let (aDate?, bDate?):
-            return aDate < bDate
+            if aDate != bDate { return aDate < bDate }
         case (nil, .some):
             return false  // nil sorts after non-nil
         case (.some, nil):
             return true   // non-nil sorts before nil
         case (nil, nil):
-            return false  // stable: equal
+            break  // fall through to id tie-break
         }
+        return a.id < b.id
     }
 
     /// Calculate days between two YYYY-MM-DD date strings.

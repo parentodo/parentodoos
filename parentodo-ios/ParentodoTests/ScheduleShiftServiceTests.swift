@@ -266,13 +266,15 @@ final class ScheduleShiftServiceTests: XCTestCase {
         XCTAssertFalse(ScheduleShiftService.windowStartThenCreatedAt(withoutDate, withDate))
     }
 
-    func test_windowStartThenCreatedAt_bothNilCreatedAtIsStable() {
+    func test_windowStartThenCreatedAt_bothNilCreatedAtFallsBackToId() {
         let a = makeTodo(id: "a", createdAt: nil)
         let b = makeTodo(id: "b", createdAt: nil)
 
-        // Both nil — neither should sort before the other (stable)
-        XCTAssertFalse(ScheduleShiftService.windowStartThenCreatedAt(a, b))
-        XCTAssertFalse(ScheduleShiftService.windowStartThenCreatedAt(b, a))
+        // Both createdAt nil → total order via id ascending.
+        // Deterministic sort is required so post-shift ordering doesn't
+        // depend on the caller's input ordering.
+        XCTAssertTrue(ScheduleShiftService.windowStartThenCreatedAt(a, b))   // "a" < "b"
+        XCTAssertFalse(ScheduleShiftService.windowStartThenCreatedAt(b, a))  // "b" not < "a"
     }
 
     func test_windowStartThenCreatedAt_differentWindowStartIgnoresCreatedAt() {
