@@ -315,8 +315,9 @@ private struct GuideDetailView: View {
 
                         // Item preview
                         if selectedChild != nil {
+                            let items = resolvedItems
                             VStack(alignment: .leading, spacing: 12) {
-                                if resolvedItems.contains(where: { $0.isPast }) {
+                                if items.contains(where: { $0.isPast }) {
                                     Text("이미 날짜가 지난 일정은 추가 되지 않습니다.")
                                         .font(.system(size: 13))
                                         .foregroundColor(.secondary)
@@ -324,7 +325,7 @@ private struct GuideDetailView: View {
                                 }
 
                                 VStack(spacing: 0) {
-                                    ForEach(resolvedItems, id: \.item.id) { entry in
+                                    ForEach(items, id: \.item.id) { entry in
                                         HStack {
                                             Text(entry.item.title)
                                                 .font(.system(size: 15, weight: .semibold))
@@ -336,7 +337,7 @@ private struct GuideDetailView: View {
                                         .padding(.horizontal, 20)
                                         .padding(.vertical, 12)
 
-                                        if entry.item.id != resolvedItems.last?.item.id {
+                                        if entry.item.id != items.last?.item.id {
                                             Divider().padding(.leading, 20)
                                         }
                                     }
@@ -444,10 +445,14 @@ private struct GuideDetailView: View {
         return month >= 1 && month <= 12 ? names[month] : "\(month)월"
     }
 
+    private static let dateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
     private static func dateString(from date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: date)
+        dateFormatter.string(from: date)
     }
 
 }
