@@ -62,6 +62,15 @@ curl -s "https://firestore.googleapis.com/v1/projects/parentodo-4e4c6/databases/
 
 최초 설정: `make setup` / 상세: [`docs/ios-distribution-pipeline.md`](docs/ios-distribution-pipeline.md)
 
+### Make 타깃
+
+| 명령 | 용도 |
+|------|------|
+| `make setup` | git hooks + launchd 폴러 + Fastlane 의존성 설치 (1회) |
+| `make uninstall-poller` | launchd 폴러 제거 |
+
+빌드/테스트는 Make 타깃이 아님 — `./scripts/local-build.sh` 또는 `./scripts/local-dev.sh` 직접 호출.
+
 ## VSCode 개발 환경
 
 `Cmd+Shift+B` → xcodebuild 빌드. Run Task → `build & run` → 시뮬레이터 실행. 상세: `.vscode/tasks.json`
@@ -117,7 +126,10 @@ curl -s "https://firestore.googleapis.com/v1/projects/parentodo-4e4c6/databases/
 
 ## Firebase & 에뮬레이터 주의사항
 
-로컬 개발에 Firebase 에뮬레이터를 사용한다. 주요 함정:
+에뮬레이터 실행/로그인 방법은 위 "로컬 개발 (Firebase Emulator)" 섹션 참조.
+이 섹션은 **테스트 작성/실행 시 주의사항**이다.
+
+주요 함정:
 
 - 테스트에서 Firestore 싱글턴 설정을 사용할 것
 - 기존 데이터 구조를 파악하지 않고 `setData(merge:true)` 사용 금지
