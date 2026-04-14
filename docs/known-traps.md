@@ -46,6 +46,42 @@
 
   **발견 경위**: 2026-04-14 HomeView reschedule 후 label 미갱신 버그. `StatusView`/`ContentsView` audit 결과 sibling ForEach가 서로 다른 도메인 타입을 iterate하거나 LazyVStack 밖에 있어 재현 조건 성립 안 함 — 현 시점 `HomeView`만 취약.
 
+## Notifications / Diff 기반 Reconciler
+
+- **Firestore batch write → snapshot listener N회 방출 → instance churn 파괴 패턴**: Firestore batch write(N개 문서)는 snapshot listener에 N개의 개별 변경 이벤트를 순차 emit한다. SwiftUI `.onChange(of:)` 또는 `@Observable` 트래킹이 이에 반응해 객체를 재생성하면 N번의 재생성이 1초 이내에 연속 발생.
+
+  이 패턴은 **"인스턴스 로컬 in-memory 상태 + 외부 큐 diff"** 구조의 reconciler를 파괴한다. 새 인스턴스는 빈 in-memory 상태로 시작 → diff 결과가 "외부에 있는 것을 모두 삭제 후 재등록"으로 계산됨 → 직전 인스턴스가 방금 등록한 항목을 즉시 삭제.
+
+  **실제 사례** (`RescheduleCoordinator`, 2026-04-14): Guide batch shift 후 12개 todo가 한꺼번에 업데이트됨 → `todosRevision` 12회 bump → `.onChange` 콜백 12회 발화 → coordinator가 12회 재생성 → 각 인스턴스가 `removeAllPendingNotifications()` 호출 → 최종 pending notifications 0개.
+
+  **수정 패턴**: diff reconciler의 in-memory 상태는 인스턴스 프로퍼티가 아닌 `@MainActor private static var`로 프로세스 전역에 유지.
+
+  ```swift
+  // ❌ 인스턴스 프로퍼티 — 재생성 시 초기화됨 → diff 파괴
+  final class RescheduleCoordinator {
+      private var hasPerformedLaunchCleanup = false
+      private var scheduledIdentifiers: Set<String> = []
+  }
+
+  // ✅ static 프로퍼티 — 프로세스 수명 동안 유지
+  final class RescheduleCoordinator {
+      @MainActor private static var processLaunchCleanupDone = false
+      @MainActor private static var scheduledIdentifiers: Set<String> = []
+
+      // 테스트 격리용 리셋 헬퍼 (Swift Testing의 .serialized는 suite 간 race 못 막음)
+      #if DEBUG
+      @MainActor static func resetProcessLaunchCleanupForTesting() {
+          processLaunchCleanupDone = false
+          scheduledIdentifiers = []
+      }
+      #endif
+  }
+  ```
+
+  **진단 방법**: `Documents/notif_debug.log`에 `removeAllPendingNotifications` / "launch cleanup" 로그가 연속으로 찍히고 그 횟수가 도메인 수치(todos 개수, 멤버 수)와 일치하면 이 패턴을 의심. "프로세스 N회 재시작" 가설보다 "1 프로세스 안에서 N회 트리거" 가설을 먼저 검증.
+
+- **Swift Testing `.serialized`는 suite 내부만 직렬화**: static 상태를 공유하는 테스트는 `@Suite(.serialized)`로 충분히 격리되지 않음 (suite 경계를 넘어 병렬 실행됨). 반드시 각 테스트 시작 지점에 명시적 reset 헬퍼를 호출해야 한다. 또는 대상 코드가 static을 갖지 않도록 재설계.
+
 ## Firestore 데이터 규칙
 
 - **모든 문서에 타임스탬프 필수**: `created_at` (생성 시), `updated_at` (매 쓰기 시) — UserRepository, FamilyRepository 등 모든 Repository에 적용
@@ -109,7 +145,14 @@ Firebase plist은 gitignored이므로 worktree에서 빌드하려면 추가 작�
 ```bash
 # 1. 메인 레포에서 Firebase plist 복사
 cp ../parentodoos/parentodo-ios/GoogleService-Info-dev.plist parentodo-ios/
-# 2. xcodegen 재생성 (plist이 번들 리소스에 포함되도록)
+cp ../parentodoos/parentodo-ios/GoogleService-Info-prod.plist parentodo-ios/
+# 2. Resources/ plist도 미리 복사 (아래 "xcodegen 순서" 함정 참조)
+cp parentodo-ios/GoogleService-Info-dev.plist parentodo-ios/Parentodo/Resources/GoogleService-Info.plist
+# 3. xcodegen (plist이 번들 리소스로 등록되도록)
 cd parentodo-ios && xcodegen generate
-# 3. 빌드 (CODE_SIGNING_ALLOWED=NO 사용 금지 — Google Sign-In 키체인 접근 불가)
+# 4. 빌드 (CODE_SIGNING_ALLOWED=NO 사용 금지 — Google Sign-In 키체인 접근 불가)
 ```
+
+- **xcodegen 순서 함정 (SIGABRT)**: `project.yml`의 pre-build script가 `$CONFIGURATION`에 따라 `GoogleService-Info-dev.plist`를 `Parentodo/Resources/GoogleService-Info.plist`로 복사한다. 그런데 xcodegen은 `Parentodo/Resources/`를 **generate 시점**에 스캔하므로, Resources/plist가 아직 없는 상태(신규 worktree 첫 빌드 전)에서 `xcodegen generate`를 실행하면 plist가 xcodeproj의 리소스 목록에서 누락됨 → 빌드는 성공하지만 런타임 `FIRApp.configure()`에서 SIGABRT (bundle에 plist 없음). 위 순서대로 Resources/plist를 먼저 복사하거나, 첫 빌드 후 `xcodegen generate`를 다시 실행해 두 번째 빌드부터 정상.
+
+- **`.worktrees/` gitlink 함정**: `.worktrees/`는 이미 `.gitignore`에 등록되어 있지만, 활성 worktree 디렉토리 안에서 `git add -A`를 실행하면 해당 `.worktrees/<name>/`이 mode 160000 gitlink(submodule-like 엔트리)로 staging된다. git이 경고는 출력하지만 커밋은 허용됨 — 그대로 push하면 다른 clone/pull 시 subrepo 에러. **복구**: `git rm --cached .worktrees/<name>` 후 후속 커밋. `.gitignore` 항목이 있어도 이미 tracked된 경로에는 적용되지 않으므로 명시적 un-track 필요.
