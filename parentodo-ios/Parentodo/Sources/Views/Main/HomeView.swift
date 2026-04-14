@@ -1,5 +1,22 @@
 import SwiftUI
 
+/// Per-row identity wrapper so sibling ForEach blocks in HomeView (reschedule
+/// section vs. time-category sections) produce disjoint identities. Previously
+/// the LazyVStack relied on `.id(todosRevision)` to force teardown when a todo
+/// moved between sibling ForEach blocks, but that destroys scroll position and
+/// expansion state on every revision bump. Prefixing each row's identity with
+/// its section keeps per-ForEach identities disjoint while letting the parent
+/// LazyVStack preserve its own identity across revision bumps.
+struct IdentifiedTodoRow: Identifiable {
+    let id: String
+    let todo: Todo
+
+    init(sectionPrefix: String, todo: Todo) {
+        self.id = "\(sectionPrefix):\(todo.renderIdentity)"
+        self.todo = todo
+    }
+}
+
 struct HomeView: View {
     @Environment(AppState.self) private var appState
     @Environment(FamilyDataStore.self) private var store
@@ -40,9 +57,11 @@ struct HomeView: View {
                             )
 
                             if isRescheduleExpanded {
-                                ForEach(store.rescheduleItems, id: \.renderIdentity) { todo in
-                                    let name = store.members.first { $0.id == todo.assignedMemberId }?.name
-                                    todoRow(todo: todo, memberName: name, proxy: proxy)
+                                ForEach(store.rescheduleItems.map {
+                                    IdentifiedTodoRow(sectionPrefix: "reschedule", todo: $0)
+                                }) { row in
+                                    let name = store.members.first { $0.id == row.todo.assignedMemberId }?.name
+                                    todoRow(todo: row.todo, memberName: name, proxy: proxy)
                                 }
                             }
                         }
@@ -55,15 +74,16 @@ struct HomeView: View {
                                     onAdd: { showNewTodo = true }
                                 )
 
-                                ForEach(items, id: \.renderIdentity) { todo in
-                                    let name = store.members.first { $0.id == todo.assignedMemberId }?.name
-                                    todoRow(todo: todo, memberName: name, proxy: proxy)
+                                ForEach(items.map {
+                                    IdentifiedTodoRow(sectionPrefix: category.id, todo: $0)
+                                }) { row in
+                                    let name = store.members.first { $0.id == row.todo.assignedMemberId }?.name
+                                    todoRow(todo: row.todo, memberName: name, proxy: proxy)
                                 }
                             }
                         }
                     }
                     .padding(.bottom, 80)
-                    .id(store.todosRevision)
                 }
                 .background(Color.parentodoBg)
                 .onTapGesture {
