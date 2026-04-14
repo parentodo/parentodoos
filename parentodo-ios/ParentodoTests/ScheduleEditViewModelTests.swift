@@ -279,4 +279,41 @@ struct ScheduleEditViewModelTests {
         vm.adjustDays(1)
         #expect(vm.shiftConfirmText.contains("을"))
     }
+
+    // MARK: - Live Snapshot Regression (Critical #2 — stale Todo double-shift)
+
+    /// Regression: while the reschedule sheet was open, a Firestore listener
+    /// updated `store.todos` so the underlying windowStart moved from A to A'.
+    /// executeShift must rebase the stepper delta onto the LIVE windowStart,
+    /// so the user's "+2 days" intent produces A' + 2 (not A + 2, which would
+    /// silently undo the concurrent update).
+    @Test("executeShift rebases stepper delta on live store snapshot")
+    @MainActor func executeShiftUsesLiveLookupNotStaleSnapshot() async {
+        // Seed store with todo A at 2026-06-01 (guide todo — .solo requires guideId)
+        let snapshot = makeTodo(guideId: "guide-1", windowStart: "2026-06-01", windowEnd: "2026-06-07")
+        let store = FamilyDataStore(
+            todoRepo: MockTodoRepository(),
+            familyRepo: MockFamilyRepository(),
+            userRepo: MockUserRepository()
+        )
+        store.familyId = "fam-1"
+        store.todos = [snapshot]
+
+        // Sheet opens with snapshot A
+        let vm = ScheduleEditViewModel(todo: snapshot, store: store)
+
+        // Firestore listener pushes A' (A shifted by +1 day) while sheet is open
+        var aPrime = snapshot
+        aPrime.windowStart = "2026-06-02"
+        aPrime.windowEnd = "2026-06-08"
+        store.todos = [aPrime]
+
+        // User picks "+2 days" via stepper and confirms with .solo
+        vm.adjustDays(2)
+        await vm.executeShift(mode: .solo)
+
+        // Expected final: A' + 2 = 2026-06-04 (not A + 2 = 2026-06-03)
+        #expect(store.todos.first?.windowStart == "2026-06-04")
+        #expect(vm.isDismissed == true)
+    }
 }
