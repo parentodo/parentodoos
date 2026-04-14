@@ -2037,7 +2037,7 @@ struct LifecycleTests {
 
 // MARK: - RescheduleCoordinator Tests
 
-@Suite("RescheduleCoordinator")
+@Suite("RescheduleCoordinator", .serialized)
 struct RescheduleCoordinatorTests {
 
     @Test("schedulePendingReschedule does not crash")
@@ -2073,6 +2073,7 @@ struct RescheduleCoordinatorTests {
     /// prevent the spawned performReschedule Task from ever running.
     @Test("first reschedule of a session wipes OS pending queue")
     @MainActor func firstRescheduleClearsOSQueue() async throws {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
         coordinator.todos = []
@@ -2086,6 +2087,7 @@ struct RescheduleCoordinatorTests {
     /// would be removed and re-added on every change, thrashing the 64-slot budget.
     @Test("subsequent reschedules in same session do not re-wipe")
     @MainActor func subsequentReschedulesDoNotRewipe() async throws {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
         coordinator.todos = []
@@ -2104,6 +2106,7 @@ struct RescheduleCoordinatorTests {
     /// OS queue is cleared — not skip the cycle and leave stale notifications.
     @Test("empty todos still trigger reschedule (does not crash)")
     @MainActor func emptyTodosReschedule() async throws {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
         coordinator.todos = []

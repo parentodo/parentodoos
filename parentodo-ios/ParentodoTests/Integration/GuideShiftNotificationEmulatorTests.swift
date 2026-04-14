@@ -29,6 +29,10 @@ struct GuideShiftNotificationEmulatorTests {
     @Test("E2E: create 8th-grade guide → shift first to today → Firestore roundtrip → notifications scheduled")
     @MainActor
     func fullScenarioWithFirestore() async throws {
+        // Reset process-wide coordinator state so this test is isolated from prior
+        // tests that may have populated the shared `scheduledIdentifiers` set.
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
+
         // === Step 1: Seed family + 7th grader (born 2012, CA) ===
         let familyId = "integ-shift-\(UUID().uuidString.prefix(8))"
         let childBirthDate = Self.makeDate(year: 2012, month: 6, day: 15)
@@ -143,10 +147,11 @@ struct GuideShiftNotificationEmulatorTests {
                 "After shift + Firestore roundtrip: should have notifications, got \(afterCount)")
 
         // === Step 9: Verify optimistic (pre-listener) todos with FRESH coordinator ===
-        // Must use a new coordinator because the existing one's scheduledIdentifiers
-        // already contain the briefing IDs from Step 8 — diff-based reconciliation
-        // correctly skips them (toAdd is empty). This mirrors the real app behavior:
-        // the optimistic update fires first, and the Firestore listener update is a no-op.
+        // Reset process-wide `scheduledIdentifiers` first: the fix for coordinator
+        // identity churn (`RescheduleCoordinator` static launch-cleanup flag) means a
+        // fresh coordinator inherits prior add-set unless we simulate a clean process.
+        // We want to prove the optimistic path still schedules from a pristine state.
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let optimisticMock = MockNotificationCenter()
         let optimisticCoordinator = RescheduleCoordinator(notificationCenter: optimisticMock)
         optimisticCoordinator.todos = store.todos

@@ -30,13 +30,27 @@ final class RescheduleCoordinator {
     private var currentFamilyId: String?
 
     /// Tracks which notification IDs are currently scheduled (for diff-based reconciliation).
-    /// Rebuilt from zero at process launch; see `hasPerformedLaunchCleanup` for OS-side sync.
-    private var scheduledIdentifiers: Set<String> = []
+    /// **Process-wide** — survives instance churn so successive coordinators share the same
+    /// `toRemove = scheduledIdentifiers - newIdentifiers` accounting and don't lose the
+    /// identifiers added by a prior instance (previously `private var` on each instance, which
+    /// caused every new coordinator to see an empty set and fail to remove stale entries).
+    @MainActor private static var scheduledIdentifiers: Set<String> = []
 
-    /// Flips to true after the first reschedule of the session wipes the OS pending queue.
-    /// Prevents stale notifications (from a previous launch) lingering because the in-memory
-    /// `scheduledIdentifiers` Set starts empty and cannot compute `toRemove` for them.
-    private var hasPerformedLaunchCleanup = false
+    /// Flips to true after the first reschedule of the process wipes the OS pending queue.
+    /// **Process-wide** — `@State` identity churn (observed in production as 77+ cleanups in
+    /// one log file, bursts of 12 per Firestore batch shift) would otherwise recreate a fresh
+    /// coordinator, re-run `removeAllPendingNotifications()`, and destroy the pending
+    /// notifications the previous instance just scheduled.
+    @MainActor private static var processLaunchCleanupDone = false
+
+    #if DEBUG
+    /// Resets process-wide static state. For test isolation only.
+    @MainActor
+    static func resetProcessLaunchCleanupForTesting() {
+        processLaunchCleanupDone = false
+        scheduledIdentifiers = []
+    }
+    #endif
 
     /// File URL for local HabitStreak persistence.
     private static var habitStreaksFileURL: URL {
@@ -163,9 +177,9 @@ final class RescheduleCoordinator {
         // First reschedule of the session: wipe any notifications that survived from
         // a previous launch. `scheduledIdentifiers` is in-memory, so without this the
         // diff below cannot remove identifiers the OS still holds from last session.
-        if !hasPerformedLaunchCleanup {
+        if !Self.processLaunchCleanupDone {
             notificationCenter.removeAllPendingNotifications()
-            hasPerformedLaunchCleanup = true
+            Self.processLaunchCleanupDone = true
             Self.debugLog("launch cleanup: removed all pending notifications")
         }
 
@@ -268,8 +282,8 @@ final class RescheduleCoordinator {
             Self.debugLog("  track2: \(todo.title) ws=\(todo.windowStart) we=\(todo.windowEnd) window=\(win?.rawValue ?? "nil")")
         }
         let newIdentifiers = Set(allocated.map(\.identifier))
-        let toRemove = scheduledIdentifiers.subtracting(newIdentifiers)
-        let toAdd = newIdentifiers.subtracting(scheduledIdentifiers)
+        let toRemove = Self.scheduledIdentifiers.subtracting(newIdentifiers)
+        let toAdd = newIdentifiers.subtracting(Self.scheduledIdentifiers)
 
         // Remove stale notifications
         if !toRemove.isEmpty {
@@ -315,7 +329,7 @@ final class RescheduleCoordinator {
             }
         }
 
-        scheduledIdentifiers = newIdentifiers
+        Self.scheduledIdentifiers = newIdentifiers
     }
     // swiftlint:enable cyclomatic_complexity function_body_length
 

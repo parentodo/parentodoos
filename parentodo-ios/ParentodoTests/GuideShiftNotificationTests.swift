@@ -221,6 +221,10 @@ struct GuideShiftNotificationTests {
     @Test("Full scenario: before shift → 0 notifications, after shift → notifications scheduled")
     @MainActor
     func fullScenarioWithCoordinator() async throws {
+        // Reset process-wide coordinator state so this test's first reschedule
+        // observes an empty `scheduledIdentifiers` set and a pristine launch-cleanup flag.
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
+
         // Use real Date() for coordinator (it calls Date() internally in performReschedule)
         let now = Date()
         var todos = Self.buildTodosFromGuide()
