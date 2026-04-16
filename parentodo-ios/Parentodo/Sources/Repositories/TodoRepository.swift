@@ -70,6 +70,17 @@ protocol TodoRepositoryProtocol: Sendable {
     func fetchBriefingConfig(familyId: String) async throws -> BriefingConfig
     func saveBriefingConfig(_ config: BriefingConfig, familyId: String) async throws
     func updateTaskTypes(familyId: String, updates: [(todoId: String, taskType: TaskType)]) async throws
+
+    func createCustomTodos(
+        familyId: String,
+        title: String,
+        memberIds: [String],
+        guideId: String?,
+        windowStart: String,
+        windowEnd: String,
+        precision: Precision,
+        dueAt: Date?
+    ) async throws
 }
 
 // MARK: - Implementation
@@ -128,6 +139,54 @@ final class TodoRepository: TodoRepositoryProtocol {
 
             // due_at: only for exact-day precision
             if let dueAt = window.dueAt {
+                data["due_at"] = Timestamp(date: dueAt)
+            } else {
+                data["due_at"] = NSNull()
+            }
+
+            batch.setData(data, forDocument: todoRef)
+        }
+
+        try await batch.commit()
+    }
+
+    /// Create custom todos atomically via batch write.
+    /// One todo per member. sortOrder = Int.max; reassignSortOrder corrects on next shift.
+    func createCustomTodos(
+        familyId: String,
+        title: String,
+        memberIds: [String],
+        guideId: String?,
+        windowStart: String,
+        windowEnd: String,
+        precision: Precision,
+        dueAt: Date?
+    ) async throws {
+        let familyRef = db.collection("family").document(familyId)
+        let batch = db.batch()
+
+        for memberId in memberIds {
+            let todoRef = familyRef.collection("todos").document()
+            var data: [String: Any] = [
+                "title": title,
+                "assigned_member_id": memberId,
+                "guide_id": guideId.map { $0 as Any } ?? NSNull(),
+                "guide_item_id": NSNull(),
+                "schedule_rule": NSNull(),
+                "user_delta_days": 0,
+                "sort_order": Int.max,
+                "window_start": windowStart,
+                "window_end": windowEnd,
+                "precision": precision.rawValue,
+                "status": TodoStatus.open.rawValue,
+                "memo": NSNull(),
+                "completed_at": NSNull(),
+                "task_type": NSNull(),
+                "created_at": FieldValue.serverTimestamp(),
+                "updated_at": FieldValue.serverTimestamp()
+            ]
+
+            if let dueAt {
                 data["due_at"] = Timestamp(date: dueAt)
             } else {
                 data["due_at"] = NSNull()

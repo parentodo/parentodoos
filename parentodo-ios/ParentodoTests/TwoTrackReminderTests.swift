@@ -78,15 +78,15 @@ struct TrackClassifierTests {
         #expect(TrackClassifier.classify(.calendarMonthAnchor) == .track2Briefing)
     }
 
-    @Test("nil taskType → Track 1 safety default")
+    @Test("nil taskType → Track 2 briefing")
     func nilTaskType() {
-        #expect(TrackClassifier.classify(nil) == .track1Individual)
+        #expect(TrackClassifier.classify(nil) == .track2Briefing)
     }
 
-    @Test("custom todo (guideId nil) → Track 1 regardless of taskType")
-    func customTodoAlwaysTrack1() {
+    @Test("custom todo (guideId nil) → Track 2 briefing")
+    func customTodoAlwaysTrack2() {
         let customTodo = makeTodo(guideId: nil, guideItemId: nil, taskType: .trueFuzzyWindow)
-        #expect(TrackClassifier.classify(todo: customTodo) == .track1Individual)
+        #expect(TrackClassifier.classify(todo: customTodo) == .track2Briefing)
     }
 
     @Test("canPromote Track2→Track1 returns true")
@@ -602,18 +602,18 @@ struct InvariantTests {
         #expect(TrackClassifier.canPromote(from: .track1Individual, to: .track2Briefing) == false)
     }
 
-    @Test("Custom todos (guideId nil) are always Track 1")
-    func customTodosAlwaysTrack1() {
+    @Test("Custom todos (guideId nil) are always Track 2")
+    func customTodosAlwaysTrack2() {
         for taskType in TaskType.allCases {
             let customTodo = makeTodo(guideId: nil, guideItemId: nil, taskType: taskType)
             #expect(
-                TrackClassifier.classify(todo: customTodo) == .track1Individual,
-                "Custom todo with taskType \(taskType) must be Track 1"
+                TrackClassifier.classify(todo: customTodo) == .track2Briefing,
+                "Custom todo with taskType \(taskType) must be Track 2"
             )
         }
         // Also nil taskType
         let nilType = makeTodo(guideId: nil, guideItemId: nil, taskType: nil)
-        #expect(TrackClassifier.classify(todo: nilType) == .track1Individual)
+        #expect(TrackClassifier.classify(todo: nilType) == .track2Briefing)
     }
 }
 
@@ -817,8 +817,8 @@ struct MigrationTests {
         let guide = makeGuide(id: "guide-1", itemId: "item-1")
         let results = TaskTypeMigration.migrateIfNeeded(todos: [todo], guides: [guide])
         #expect(results.isEmpty)
-        // Orphaned todos remain nil → TrackClassifier treats them as Track 1
-        #expect(TrackClassifier.classify(nil) == .track1Individual)
+        // Orphaned todos remain nil → TrackClassifier treats them as Track 2
+        #expect(TrackClassifier.classify(nil) == .track2Briefing)
     }
 
     @Test("todos without guideId are skipped (custom todos)")
@@ -1929,10 +1929,10 @@ struct TrackClassifierExtendedTests {
         }
     }
 
-    @Test("Todo with guideId but nil taskType is Track 1 (safety default)")
-    func guidedTodoNilTaskTypeIsTrack1() {
+    @Test("Todo with guideId but nil taskType is Track 2 (briefing)")
+    func guidedTodoNilTaskTypeIsTrack2() {
         let todo = makeTodo(guideId: "guide-1", guideItemId: "item-1", taskType: nil)
-        #expect(TrackClassifier.classify(todo: todo) == .track1Individual)
+        #expect(TrackClassifier.classify(todo: todo) == .track2Briefing)
     }
 
     @Test("canPromote same track returns false")
@@ -2078,7 +2078,12 @@ struct RescheduleCoordinatorTests {
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
         coordinator.todos = []
         coordinator.rescheduleOnForeground()
-        try await Task.sleep(for: .milliseconds(300))
+        // Allow spawned Task to run on MainActor — yield multiple times
+        for _ in 0..<10 {
+            try await Task.sleep(for: .milliseconds(100))
+            await Task.yield()
+            if mock.allRemoved { break }
+        }
         #expect(mock.allRemoved == true)
     }
 
@@ -2111,7 +2116,12 @@ struct RescheduleCoordinatorTests {
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
         coordinator.todos = []
         coordinator.rescheduleOnForeground()
-        try await Task.sleep(for: .milliseconds(300))
+        // Allow spawned Task to run on MainActor
+        for _ in 0..<10 {
+            try await Task.sleep(for: .milliseconds(100))
+            await Task.yield()
+            if mock.allRemoved { break }
+        }
         #expect(mock.addedIdentifiers.isEmpty)
         #expect(mock.allRemoved == true)  // Launch cleanup fired, confirming path ran
     }

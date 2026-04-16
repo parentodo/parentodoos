@@ -83,4 +83,25 @@ final class MockTodoRepository: TodoRepositoryProtocol {
     func updateTaskTypes(familyId: String, updates: [(todoId: String, taskType: TaskType)]) async throws {
         capturedTaskTypeUpdates = updates
     }
+
+    var createCustomTodosCalled = false
+    var capturedCustomTodoTitle: String?
+    var capturedCustomTodoGuideId: String?
+    var capturedCustomTodoMemberIds: [String] = []
+
+    func createCustomTodos(
+        familyId: String,
+        title: String,
+        memberIds: [String],
+        guideId: String?,
+        windowStart: String,
+        windowEnd: String,
+        precision: Precision,
+        dueAt: Date?
+    ) async throws {
+        createCustomTodosCalled = true
+        capturedCustomTodoTitle = title
+        capturedCustomTodoGuideId = guideId
+        capturedCustomTodoMemberIds = memberIds
+    }
 }

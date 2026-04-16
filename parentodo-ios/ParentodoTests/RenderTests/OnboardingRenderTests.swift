@@ -46,7 +46,7 @@ struct NewEditViewExtendedRenderTests {
             FamilyMemberInfo(id: "m1", name: "Yu", role: "child", gender: "Boy", isBorn: true, birthDate: Date())
         ]
         store.familyId = "fam-1"
-        let view = NewEditView().environment(store)
+        let view = NewEditView(store: store).environment(store)
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }
@@ -59,7 +59,7 @@ struct NewEditViewExtendedRenderTests {
             FamilyMemberInfo(id: "m2", name: "Aki", role: "child", gender: "Girl", isBorn: true, birthDate: Date())
         ]
         store.familyId = "fam-1"
-        let view = NewEditView().environment(store)
+        let view = NewEditView(store: store).environment(store)
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }

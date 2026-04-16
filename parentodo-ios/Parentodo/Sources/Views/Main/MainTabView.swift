@@ -4,6 +4,7 @@ struct MainTabView: View {
     let authRepository: AuthRepositoryProtocol
     let familyRepository: FamilyRepositoryProtocol
     let userRepository: UserRepositoryProtocol
+    @Environment(FamilyDataStore.self) private var store
     @Environment(RescheduleCoordinator.self) private var rescheduleCoordinator
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab: MainTab = .home
@@ -50,7 +51,7 @@ struct MainTabView: View {
         }
         .tint(.parentodoPinkDark)
         .sheet(isPresented: $showNewTodo) {
-            NewEditView()
+            NewEditView(store: store)
         }
         .sheet(isPresented: $showFilter) {
             FilterView()

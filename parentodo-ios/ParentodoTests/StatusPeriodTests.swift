@@ -125,40 +125,6 @@ struct StatusPeriodTests {
     }
 }
 
-// MARK: - OptionChip Additional Tests
-
-@Suite("OptionChip Additional")
-struct OptionChipAdditionalTests {
-
-    @Test("id matches rawValue")
-    func idIsRawValue() {
-        for chip in OptionChip.allCases {
-            #expect(chip.id == chip.rawValue)
-        }
-    }
-
-    @Test("all chips have non-empty rawValue")
-    func nonEmptyRawValues() {
-        for chip in OptionChip.allCases {
-            #expect(!chip.rawValue.isEmpty)
-        }
-    }
-
-    @Test("all chips have non-empty icon")
-    func nonEmptyIcons() {
-        for chip in OptionChip.allCases {
-            #expect(!chip.icon.isEmpty)
-        }
-    }
-
-    @Test("specific chip values")
-    func specificValues() {
-        #expect(OptionChip.memo.rawValue == "Memo")
-        #expect(OptionChip.photo.rawValue == "Photo")
-        #expect(OptionChip.repeatOption.rawValue == "Repeat")
-        #expect(OptionChip.reminder.rawValue == "Reminder")
-    }
-}
 
 // MARK: - MainTab Additional Tests
 

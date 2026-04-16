@@ -511,3 +511,36 @@ enum StatusPeriod: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 }
+
+// MARK: - Custom Todo Creation (extension to stay under type_body_length)
+
+extension FamilyDataStore {
+
+    func createCustomTodos(
+        title: String,
+        memberIds: [String],
+        guideId: String?,
+        windowStart: String,
+        windowEnd: String,
+        precision: Precision,
+        dueAt: Date?
+    ) async throws {
+        guard let familyId else {
+            throw NSError(
+                domain: "FamilyDataStore", code: 1,
+                userInfo: [NSLocalizedDescriptionKey:
+                    "Family not loaded. Please try again."]
+            )
+        }
+        try await todoRepo.createCustomTodos(
+            familyId: familyId,
+            title: title,
+            memberIds: memberIds,
+            guideId: guideId,
+            windowStart: windowStart,
+            windowEnd: windowEnd,
+            precision: precision,
+            dueAt: dueAt
+        )
+    }
+}

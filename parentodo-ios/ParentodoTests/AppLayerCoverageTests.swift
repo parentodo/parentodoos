@@ -1043,4 +1043,10 @@ private final class FailingMockTodoRepository: TodoRepositoryProtocol {
     func updateTaskTypes(familyId: String, updates: [(todoId: String, taskType: TaskType)]) async throws {
         throw MockError()
     }
+    func createCustomTodos(
+        familyId: String, title: String, memberIds: [String], guideId: String?,
+        windowStart: String, windowEnd: String, precision: Precision, dueAt: Date?
+    ) async throws {
+        throw MockError()
+    }
 }

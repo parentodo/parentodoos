@@ -138,7 +138,18 @@ enum BriefingScheduler {
             let windowConfig = briefingConfig.windowConfig(for: window)
             guard windowConfig.enabled else { continue }
 
-            let pending = windowTodos.filter { $0.status == .open }
+            // Progressive exposure: for long-window todos (≥21 days),
+            // only include them on their exposure dates (start/middle/end).
+            let exposed = windowTodos.filter { todo in
+                let dates = exposureDates(todo: todo)
+                // Short windows (< 3 exposure dates) always included
+                guard dates.count >= 3 else { return true }
+                return shouldExpose(todo: todo, today: today)
+            }
+            // Re-filter: if all todos in this window were suppressed, skip.
+            guard !exposed.isEmpty else { continue }
+
+            let pending = exposed.filter { $0.status == .open }
             let allDone = pending.isEmpty && !windowTodos.isEmpty
 
             let content = buildContent(

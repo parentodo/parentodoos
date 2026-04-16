@@ -273,7 +273,7 @@ struct NewEditViewRenderTests {
     @Test("renders empty form")
     @MainActor func emptyFormRender() {
         let store = FamilyDataStore()
-        let view = NewEditView().environment(store)
+        let view = NewEditView(store: store).environment(store)
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }

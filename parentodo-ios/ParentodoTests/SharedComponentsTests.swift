@@ -65,16 +65,4 @@ struct SharedComponentsTests {
         #expect(StatusPeriod.allCases.count == 4)
     }
 
-    @Test("OptionChip has correct icons")
-    func optionChipIcons() {
-        #expect(OptionChip.memo.icon == "note.text")
-        #expect(OptionChip.photo.icon == "camera.fill")
-        #expect(OptionChip.repeatOption.icon == "repeat")
-        #expect(OptionChip.reminder.icon == "bell.fill")
-    }
-
-    @Test("OptionChip has 4 cases")
-    func optionChipCount() {
-        #expect(OptionChip.allCases.count == 4)
-    }
 }

@@ -27,6 +27,11 @@ the build. Auto-fixes are applied transparently. JSON report at
 `/tmp/parentodo-preflight.json`. See `/skill preflight-doctor` for details.
 
 - Take $ARGUMENTS and use above command appropriately.
+- Always run `local-build.sh` via `run_in_background: true`. Then start a **Monitor** to poll progress every 10 seconds:
+  ```
+  Monitor(description="local-build progress", timeout_ms=600000, persistent=false,
+    command='while kill -0 $(pgrep -f "local-build.sh" | head -1) 2>/dev/null; do tail -1 /tmp/parentodo-build.log 2>/dev/null | head -c 120; echo; sleep 10; done; echo "BUILD DONE (exit $(cat /tmp/parentodo-build-exit 2>/dev/null || echo ?))"')
+  ```
 - On failure, the script prints only the last 30 lines. Full log is at `/tmp/parentodo-build.log` — read specific sections with `tail` or `grep` instead of `cat` to avoid ingesting the entire log.
 - Fix errors and re-run until build is clean.
 
