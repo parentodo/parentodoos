@@ -181,7 +181,7 @@ cd "$WORKTREE_DIR/parentodo-ios" || { log_err "parentodo-ios not found in worktr
 BUILD_START=$(date +%s)
 BUILD_LOG="/tmp/parentodo-build-output.log"
 
-# Run build, capturing output for Slack/Claude analysis while still logging to stdout
+# Run build, capturing output for Slack analysis while still logging to stdout
 (set -o pipefail; LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 bundle exec fastlane dev skip_tests:true 2>&1 | tee "$BUILD_LOG")
 BUILD_EXIT=$?
 
@@ -276,107 +276,104 @@ except:
 $(echo "$TEST_FAILURE_DETAILS" | head -c 1000)"
   fi
 
-  # Claude CLI analysis (non-blocking)
+  # Claude CLI analysis (non-blocking) — disabled
   # Requires ANTHROPIC_API_KEY in .env for daemon context
-  CLAUDE_ANALYSIS=""
-  ANTHROPIC_API_KEY=$(grep '^ANTHROPIC_API_KEY=' "$ENV_FILE" 2>/dev/null | cut -d'=' -f2-)
-  export ANTHROPIC_API_KEY
-  if command -v claude &> /dev/null && [ -n "$ANTHROPIC_API_KEY" ]; then
-    log "Running Claude analysis on build failure..."
-
-    # Extract meaningful error lines: grep for error/failure patterns + last 30 lines for context
-    ERROR_LINES=$(grep -inE '(error:|failure|failed|✗|fatal|undefined|cannot find)' "$BUILD_LOG" | tail -30)
-    ERROR_TAIL=$(tail -30 "$BUILD_LOG")
-    ERROR_FOR_CLAUDE="${ERROR_LINES}
-
---- Last 30 lines ---
-${ERROR_TAIL}"
-
-    # Append detailed test failures for Claude analysis
-    if [ -n "$TEST_FAILURE_DETAILS" ]; then
-      ERROR_FOR_CLAUDE="${ERROR_FOR_CLAUDE}
-
---- Failed Tests (from xcresult) ---
-${TEST_FAILURE_DETAILS}"
-    fi
-
-    # ── OpenTelemetry: start Collector before Claude, stop after ─────────
-    # Collector runs only during Claude analysis to avoid idle Docker container.
-    OTEL_COLLECTOR_CONFIG="$WORKTREE_DIR/scripts/otel-collector-config.yaml"
-    ADC_PATH="$HOME/.config/gcloud/application_default_credentials.json"
-    OTEL_STARTED=false
-    if [ -f "$OTEL_COLLECTOR_CONFIG" ] && [ -f "$ADC_PATH" ]; then
-      docker rm -f otel-collector 2>/dev/null
-      docker run -d --name otel-collector \
-        -p 4317:4317 -p 4318:4318 \
-        -v "$OTEL_COLLECTOR_CONFIG":/etc/otelcol-contrib/config.yaml \
-        -v "$ADC_PATH":/etc/gcloud/adc.json \
-        -e GOOGLE_APPLICATION_CREDENTIALS=/etc/gcloud/adc.json \
-        otel/opentelemetry-collector-contrib:latest >/dev/null 2>&1
-      sleep 2
-      if docker ps --filter name=otel-collector --format '{{.Names}}' | grep -q otel-collector; then
-        OTEL_STARTED=true
-        log "OTel Collector started for telemetry export"
-      else
-        log "Warning: OTel Collector failed to start — telemetry will be lost"
-      fi
-    else
-      log "Warning: OTel Collector config or ADC not found — skipping telemetry"
-    fi
-
-    export CLAUDE_CODE_ENABLE_TELEMETRY=1
-    export OTEL_LOGS_EXPORTER=otlp
-    export OTEL_EXPORTER_OTLP_PROTOCOL=grpc
-    export OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4317"
-    export OTEL_LOGS_EXPORT_INTERVAL=5000      # flush logs every 5s
-
-    # macOS doesn't have GNU timeout — use background process + temp file
-    # Run claude from REPO_DIR so it picks up CLAUDE.md as project context
-    CLAUDE_TMP=$(mktemp /tmp/claude-analysis-XXXXXX.txt)
-    (cd "$WORKTREE_DIR" && claude --print --bare \
-      "아래는 iOS dev/build 빌드 에러 로그입니다. 실패 원인을 진단하고 수정 방향을 제안해주세요. 한국어로, 간결하게 3-5줄로 답변하세요.
-
-${ERROR_FOR_CLAUDE}") > "$CLAUDE_TMP" 2>/dev/null &
-    CLAUDE_PID=$!
-    CLAUDE_TIMEOUT=600
-    for i in $(seq 1 $CLAUDE_TIMEOUT); do
-      kill -0 "$CLAUDE_PID" 2>/dev/null || break
-      sleep 1
-    done
-    if kill -0 "$CLAUDE_PID" 2>/dev/null; then
-      kill "$CLAUDE_PID" 2>/dev/null
-      wait "$CLAUDE_PID" 2>/dev/null
-      log "Claude analysis timed out (${CLAUDE_TIMEOUT}s)"
-    fi
-    CLAUDE_ANALYSIS=$(cat "$CLAUDE_TMP" 2>/dev/null)
-    rm -f "$CLAUDE_TMP"
-    if [ -z "$CLAUDE_ANALYSIS" ]; then
-      CLAUDE_ANALYSIS="Claude 분석 타임아웃 또는 실패"
-    fi
-    log "Claude analysis complete"
-
-    # ── Stop OTel Collector (flush + remove) ──────────────────────────────
-    if [ "$OTEL_STARTED" = true ]; then
-      # docker stop sends SIGTERM → collector flushes batched data before exiting
-      docker stop --time 15 otel-collector >/dev/null 2>&1
-      docker rm otel-collector >/dev/null 2>&1
-      log "OTel Collector stopped"
-    fi
-  elif command -v claude &> /dev/null; then
-    CLAUDE_ANALYSIS="ANTHROPIC_API_KEY가 .env에 없음 — Claude 분석 스킵"
-  else
-    CLAUDE_ANALYSIS="claude CLI를 찾을 수 없음 (PATH 확인 필요)"
-  fi
+  # CLAUDE_ANALYSIS=""
+  # ANTHROPIC_API_KEY=$(grep '^ANTHROPIC_API_KEY=' "$ENV_FILE" 2>/dev/null | cut -d'=' -f2-)
+  # export ANTHROPIC_API_KEY
+  # if command -v claude &> /dev/null && [ -n "$ANTHROPIC_API_KEY" ]; then
+  #   log "Running Claude analysis on build failure..."
+  #
+  #   # Extract meaningful error lines: grep for error/failure patterns + last 30 lines for context
+  #   ERROR_LINES=$(grep -inE '(error:|failure|failed|✗|fatal|undefined|cannot find)' "$BUILD_LOG" | tail -30)
+  #   ERROR_TAIL=$(tail -30 "$BUILD_LOG")
+  #   ERROR_FOR_CLAUDE="${ERROR_LINES}
+  #
+  # --- Last 30 lines ---
+  # ${ERROR_TAIL}"
+  #
+  #   # Append detailed test failures for Claude analysis
+  #   if [ -n "$TEST_FAILURE_DETAILS" ]; then
+  #     ERROR_FOR_CLAUDE="${ERROR_FOR_CLAUDE}
+  #
+  # --- Failed Tests (from xcresult) ---
+  # ${TEST_FAILURE_DETAILS}"
+  #   fi
+  #
+  #   # ── OpenTelemetry: start Collector before Claude, stop after ─────────
+  #   # Collector runs only during Claude analysis to avoid idle Docker container.
+  #   OTEL_COLLECTOR_CONFIG="$WORKTREE_DIR/scripts/otel-collector-config.yaml"
+  #   ADC_PATH="$HOME/.config/gcloud/application_default_credentials.json"
+  #   OTEL_STARTED=false
+  #   if [ -f "$OTEL_COLLECTOR_CONFIG" ] && [ -f "$ADC_PATH" ]; then
+  #     docker rm -f otel-collector 2>/dev/null
+  #     docker run -d --name otel-collector \
+  #       -p 4317:4317 -p 4318:4318 \
+  #       -v "$OTEL_COLLECTOR_CONFIG":/etc/otelcol-contrib/config.yaml \
+  #       -v "$ADC_PATH":/etc/gcloud/adc.json \
+  #       -e GOOGLE_APPLICATION_CREDENTIALS=/etc/gcloud/adc.json \
+  #       otel/opentelemetry-collector-contrib:latest >/dev/null 2>&1
+  #     sleep 2
+  #     if docker ps --filter name=otel-collector --format '{{.Names}}' | grep -q otel-collector; then
+  #       OTEL_STARTED=true
+  #       log "OTel Collector started for telemetry export"
+  #     else
+  #       log "Warning: OTel Collector failed to start — telemetry will be lost"
+  #     fi
+  #   else
+  #     log "Warning: OTel Collector config or ADC not found — skipping telemetry"
+  #   fi
+  #
+  #   export CLAUDE_CODE_ENABLE_TELEMETRY=1
+  #   export OTEL_LOGS_EXPORTER=otlp
+  #   export OTEL_EXPORTER_OTLP_PROTOCOL=grpc
+  #   export OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4317"
+  #   export OTEL_LOGS_EXPORT_INTERVAL=5000      # flush logs every 5s
+  #
+  #   # macOS doesn't have GNU timeout — use background process + temp file
+  #   # Run claude from REPO_DIR so it picks up CLAUDE.md as project context
+  #   CLAUDE_TMP=$(mktemp /tmp/claude-analysis-XXXXXX.txt)
+  #   (cd "$WORKTREE_DIR" && claude --print --bare \
+  #     "아래는 iOS dev/build 빌드 에러 로그입니다. 실패 원인을 진단하고 수정 방향을 제안해주세요. 한국어로, 간결하게 3-5줄로 답변하세요.
+  #
+  # ${ERROR_FOR_CLAUDE}") > "$CLAUDE_TMP" 2>/dev/null &
+  #   CLAUDE_PID=$!
+  #   CLAUDE_TIMEOUT=600
+  #   for i in $(seq 1 $CLAUDE_TIMEOUT); do
+  #     kill -0 "$CLAUDE_PID" 2>/dev/null || break
+  #     sleep 1
+  #   done
+  #   if kill -0 "$CLAUDE_PID" 2>/dev/null; then
+  #     kill "$CLAUDE_PID" 2>/dev/null
+  #     wait "$CLAUDE_PID" 2>/dev/null
+  #     log "Claude analysis timed out (${CLAUDE_TIMEOUT}s)"
+  #   fi
+  #   CLAUDE_ANALYSIS=$(cat "$CLAUDE_TMP" 2>/dev/null)
+  #   rm -f "$CLAUDE_TMP"
+  #   if [ -z "$CLAUDE_ANALYSIS" ]; then
+  #     CLAUDE_ANALYSIS="Claude 분석 타임아웃 또는 실패"
+  #   fi
+  #   log "Claude analysis complete"
+  #
+  #   # ── Stop OTel Collector (flush + remove) ──────────────────────────────
+  #   if [ "$OTEL_STARTED" = true ]; then
+  #     # docker stop sends SIGTERM → collector flushes batched data before exiting
+  #     docker stop --time 15 otel-collector >/dev/null 2>&1
+  #     docker rm otel-collector >/dev/null 2>&1
+  #     log "OTel Collector stopped"
+  #   fi
+  # elif command -v claude &> /dev/null; then
+  #   CLAUDE_ANALYSIS="ANTHROPIC_API_KEY가 .env에 없음 — Claude 분석 스킵"
+  # else
+  #   CLAUDE_ANALYSIS="claude CLI를 찾을 수 없음 (PATH 확인 필요)"
+  # fi
 
   send_slack ":x: *dev/build 빌드 실패*
 • 커밋: \`${COMMIT_SHORT}\` — ${COMMIT_MSG}
 • 작성자: ${COMMIT_AUTHOR}
 • 소요 시간: ${DURATION_FMT}
 • 에러 로그 (마지막 20줄):
-\`\`\`${ERROR_SHORT}\`\`\`
-
-:mag: *Claude 분석:*
-${CLAUDE_ANALYSIS}"
+\`\`\`${ERROR_SHORT}\`\`\`"
 fi
 
 # Clean up build output log
