@@ -125,6 +125,23 @@ final class FamilyDataStore {
 
             members = try await fetchedMembers
             activeGuides = try await fetchedGuides
+
+            // Supplement availableGuides with cross-region guides from active family guides.
+            // GuideLoader.load(id:) ignores locale filter, loading by bundle filename.
+            let loadedIds = Set(availableGuides.map(\.id))
+            for record in activeGuides where !loadedIds.contains(record.sourceGuideId) {
+                if let guide = GuideLoader.load(id: record.sourceGuideId) {
+                    availableGuides.append(guide)
+                } else {
+                    CrashLogger.debugLog(
+                        "[FamilyDataStore] cross-region guide not in bundle: \(record.sourceGuideId)"
+                    )
+                }
+            }
+            if availableGuides.count > loadedIds.count {
+                availableGuides.sort { $0.id < $1.id }
+            }
+
             isLoaded = true
 
             // Backfill task_type for todos created before taskType was introduced
@@ -260,38 +277,6 @@ final class FamilyDataStore {
         let total = totalCount(for: period)
         guard total > 0 else { return 0 }
         return completedCount(for: period) * 100 / total
-    }
-
-    func memberStats(for period: StatusPeriod) -> [MemberStat] {
-        let open = filteredTodos(for: period).filter { $0.status != .deleted }
-        var statsByMember: [String: (completed: Int, total: Int)] = [:]
-        for todo in open {
-            let memberName = members.first { $0.id == todo.assignedMemberId }?.name ?? todo.assignedMemberId
-            var stat = statsByMember[memberName] ?? (0, 0)
-            stat.total += 1
-            if todo.status == .done { stat.completed += 1 }
-            statsByMember[memberName] = stat
-        }
-        return statsByMember
-            .map { MemberStat(name: $0.key, completed: $0.value.completed, total: $0.value.total) }
-            .sorted { $0.name < $1.name }
-    }
-
-    func memberStats() -> [MemberStat] {
-        let openTodos = todos.filter { $0.status != .deleted }
-        var statsByMember: [String: (completed: Int, total: Int)] = [:]
-
-        for todo in openTodos {
-            let memberId = todo.assignedMemberId
-            let memberName = members.first { $0.id == memberId }?.name ?? memberId
-            var stat = statsByMember[memberName] ?? (0, 0)
-            stat.total += 1
-            if todo.status == .done { stat.completed += 1 }
-            statsByMember[memberName] = stat
-        }
-
-        return statsByMember.map { MemberStat(name: $0.key, completed: $0.value.completed, total: $0.value.total) }
-            .sorted { $0.name < $1.name }
     }
 
     func todosFor(_ category: TimeCategory) -> [Todo] {
@@ -489,7 +474,7 @@ final class FamilyDataStore {
     }
 }
 
-// MARK: - Member lookup
+// MARK: - Member lookup + Guide browsing (extension to stay under type_body_length)
 
 extension FamilyDataStore {
     /// O(1) lookup by member id. Recomputed whenever `members` changes and
@@ -498,6 +483,58 @@ extension FamilyDataStore {
     /// `members.first { $0.id == memberId }` which were O(N) per row.
     var membersById: [String: FamilyMemberInfo] {
         Dictionary(uniqueKeysWithValues: members.map { ($0.id, $0) })
+    }
+
+    /// Locale-filtered guides for discovery/browsing (ContentsView only).
+    /// Cross-region guides already activated by the family are excluded here
+    /// to prevent duplicate activation. Use `availableGuides` for lookups.
+    var browsableGuides: [Guide] {
+        let region = GuideLoader.currentRegion
+        return availableGuides.filter { guide in
+            guard let prefix = guide.id.split(separator: "_").first.map(String.init) else {
+                return true
+            }
+            return GuideLoader.prefixToRegion[prefix] == region
+                || !GuideLoader.prefixToRegion.keys.contains(prefix)
+        }
+    }
+
+    func memberStats(for period: StatusPeriod) -> [MemberStat] {
+        let open = filteredTodos(for: period).filter { $0.status != .deleted }
+        var statsByMember: [String: (completed: Int, total: Int)] = [:]
+        for todo in open {
+            let memberName = resolveMemberName(for: todo)
+            var stat = statsByMember[memberName] ?? (0, 0)
+            stat.total += 1
+            if todo.status == .done { stat.completed += 1 }
+            statsByMember[memberName] = stat
+        }
+        return statsByMember
+            .map { MemberStat(name: $0.key, completed: $0.value.completed, total: $0.value.total) }
+            .sorted { $0.name < $1.name }
+    }
+
+    func memberStats() -> [MemberStat] {
+        let openTodos = todos.filter { $0.status != .deleted }
+        var statsByMember: [String: (completed: Int, total: Int)] = [:]
+        for todo in openTodos {
+            let memberName = resolveMemberName(for: todo)
+            var stat = statsByMember[memberName] ?? (0, 0)
+            stat.total += 1
+            if todo.status == .done { stat.completed += 1 }
+            statsByMember[memberName] = stat
+        }
+        return statsByMember
+            .map { MemberStat(name: $0.key, completed: $0.value.completed, total: $0.value.total) }
+            .sorted { $0.name < $1.name }
+    }
+
+    private func resolveMemberName(for todo: Todo) -> String {
+        if let memberId = todo.assignedMemberId,
+           let name = members.first(where: { $0.id == memberId })?.name {
+            return name
+        }
+        return "Family"
     }
 }
 

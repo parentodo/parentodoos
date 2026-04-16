@@ -98,16 +98,13 @@ struct NewEditViewModelTests {
 
     // MARK: - canSave
 
-    @Test func canSaveRequiresTitleAndChild() {
+    @Test func canSaveRequiresOnlyTitle() {
         let store = makeStore()
         let vm = NewEditViewModel(store: store)
 
         #expect(vm.canSave == false)
 
         vm.title = "Test"
-        #expect(vm.canSave == false)
-
-        vm.selectedChildIds = Set(["child-1"])
         #expect(vm.canSave == true)
     }
 
@@ -197,15 +194,14 @@ struct NewEditViewModelTests {
         #expect(vm.showTitleError == true)
     }
 
-    @Test func validateNoChildReturnsNoChild() async {
+    @Test func validateNoChildCreatesUnassignedTodo() async {
         let store = makeStore()
         store.familyId = "test-family"
         let vm = NewEditViewModel(store: store)
         vm.title = "Test"
 
         let result = await vm.validateAndSave()
-        #expect(result == .noChildSelected)
-        #expect(vm.saveError != nil)
+        #expect(result == .success)
     }
 
     @Test func saveMissingFamilyIdSetsError() async {

@@ -20,7 +20,7 @@ struct ContentsView: View {
 
                 // Cards
                 LazyVStack(spacing: 16) {
-                    ForEach(store.availableGuides) { guide in
+                    ForEach(store.browsableGuides) { guide in
                         Button {
                             selectedSet = guide
                         } label: {

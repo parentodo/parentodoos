@@ -166,14 +166,14 @@ struct FamilyDataStoreShiftTests {
         #expect(store.memberStats().isEmpty)
     }
 
-    @Test("memberStats uses memberId as name when member not found")
+    @Test("memberStats falls back to Family for unknown or nil member")
     @MainActor func memberStatsUnknownMember() {
         let store = FamilyDataStore()
         store.members = []
         store.todos = [makeTodo(id: "t1")]
         let stats = store.memberStats()
         #expect(stats.count == 1)
-        #expect(stats.first?.name == "m1")
+        #expect(stats.first?.name == "Family")
     }
 }
 

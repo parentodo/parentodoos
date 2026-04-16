@@ -2073,13 +2073,18 @@ struct RescheduleCoordinatorTests {
     /// prevent the spawned performReschedule Task from ever running.
     @Test("first reschedule of a session wipes OS pending queue")
     @MainActor func firstRescheduleClearsOSQueue() async throws {
-        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
         coordinator.todos = []
-        coordinator.rescheduleOnForeground()
-        // Allow spawned Task to run on MainActor — yield multiple times
-        for _ in 0..<10 {
+        // Re-arm loop: concurrent suites sharing the process-wide
+        // processLaunchCleanupDone flag can steal our reset between
+        // the reset call and the spawned Task's execution. Re-arming
+        // inside the loop makes this test resilient to that race.
+        for _ in 0..<20 {
+            if !mock.allRemoved {
+                RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
+                coordinator.rescheduleOnForeground()
+            }
             try await Task.sleep(for: .milliseconds(100))
             await Task.yield()
             if mock.allRemoved { break }
@@ -2097,12 +2102,22 @@ struct RescheduleCoordinatorTests {
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
         coordinator.todos = []
         coordinator.rescheduleOnForeground()
-        try await Task.sleep(for: .milliseconds(300))
+        // Use retry loop instead of fixed sleep — MainActor may be busy
+        // when other suites run concurrently.
+        for _ in 0..<20 {
+            try await Task.sleep(for: .milliseconds(100))
+            await Task.yield()
+            if mock.allRemoved { break }
+        }
         #expect(mock.allRemoved == true)
 
         mock.allRemoved = false
         coordinator.rescheduleOnForeground()
-        try await Task.sleep(for: .milliseconds(300))
+        // Second reschedule must NOT call removeAll again
+        for _ in 0..<10 {
+            try await Task.sleep(for: .milliseconds(100))
+            await Task.yield()
+        }
         #expect(mock.allRemoved == false)
     }
 

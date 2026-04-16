@@ -39,7 +39,7 @@ final class NewEditViewModel {
     var canSave: Bool {
         !title.trimmingCharacters(
             in: .whitespacesAndNewlines
-        ).isEmpty && !selectedChildIds.isEmpty
+        ).isEmpty
     }
 
     var todayDateString: String {
@@ -130,20 +130,18 @@ final class NewEditViewModel {
     enum SaveValidation {
         case success
         case emptyTitle
-        case noChildSelected
+        case saveFailed
     }
 
     func validateAndSave() async -> SaveValidation {
+        guard !isSaving else { return .saveFailed }
+
         let trimmed = title.trimmingCharacters(
             in: .whitespacesAndNewlines
         )
         if trimmed.isEmpty {
             showTitleError = true
             return .emptyTitle
-        }
-        if selectedChildIds.isEmpty {
-            saveError = "Please select at least one child."
-            return .noChildSelected
         }
 
         isSaving = true
@@ -171,7 +169,7 @@ final class NewEditViewModel {
             CrashLogger.debugLog(
                 "[NewEditViewModel] save error: \(error)"
             )
-            return .noChildSelected
+            return .saveFailed
         }
     }
 }

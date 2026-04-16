@@ -9,7 +9,7 @@ struct Todo: Identifiable, Sendable, Equatable {
     let guideId: String?                // null = custom todo
     let guideItemId: String?       // null = custom todo
     var title: String
-    let assignedMemberId: String
+    let assignedMemberId: String?
     let scheduleRule: ScheduleRule?   // immutable, null for custom
     var userDeltaDays: Int
     var sortOrder: Int
@@ -165,11 +165,14 @@ final class TodoRepository: TodoRepositoryProtocol {
         let familyRef = db.collection("family").document(familyId)
         let batch = db.batch()
 
-        for memberId in memberIds {
+        // Empty memberIds → single unassigned todo (label is optional)
+        let effectiveIds: [String?] = memberIds.isEmpty ? [nil] : memberIds
+
+        for memberId in effectiveIds {
             let todoRef = familyRef.collection("todos").document()
             var data: [String: Any] = [
                 "title": title,
-                "assigned_member_id": memberId,
+                "assigned_member_id": memberId ?? NSNull() as Any,
                 "guide_id": guideId.map { $0 as Any } ?? NSNull(),
                 "guide_item_id": NSNull(),
                 "schedule_rule": NSNull(),
@@ -366,7 +369,7 @@ final class TodoRepository: TodoRepositoryProtocol {
             guideId: data["guide_id"] as? String,
             guideItemId: data["guide_item_id"] as? String,
             title: data["title"] as? String ?? "",
-            assignedMemberId: data["assigned_member_id"] as? String ?? "",
+            assignedMemberId: data["assigned_member_id"] as? String,
             scheduleRule: nil, // Not decoded from Firestore (immutable, guide definition has it)
             userDeltaDays: data["user_delta_days"] as? Int ?? 0,
             // Missing sort_order (pre-migration doc) defaults to Int.max so the todo

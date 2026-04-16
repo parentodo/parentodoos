@@ -45,14 +45,14 @@ enum GuideLoader {
     ]
 
     /// Map ID prefix → region code (ISO 3166-1 alpha-2)
-    private static let prefixToRegion: [String: String] = [
+    static let prefixToRegion: [String: String] = [
         "kr": "KR",
         "jp": "JP",
         "us": "US"
     ]
 
     /// Region code for the current device locale
-    private static var currentRegion: String {
+    static var currentRegion: String {
         Locale.current.region?.identifier ?? "US"
     }
 

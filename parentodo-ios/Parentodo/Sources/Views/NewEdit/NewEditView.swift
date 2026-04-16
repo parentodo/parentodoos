@@ -54,7 +54,7 @@ struct NewEditView: View {
                 dismiss()
             case .emptyTitle:
                 titleFocused = true
-            case .noChildSelected:
+            case .saveFailed:
                 break
             }
         }
@@ -227,7 +227,7 @@ struct NewEditView: View {
 
     private var labelSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            NewEditSectionLabel(title: "My Kids")
+            NewEditSectionLabel(title: "Label")
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 16) {
