@@ -505,7 +505,7 @@ if [ "$DEVICE" = true ]; then
   fi
 
   # Find the built .app and install on device
-  APP_PATH=$(find ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphoneos -name "Parentodo.app" -maxdepth 1 2>/dev/null | head -1)
+  APP_PATH=$(ls -td ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphoneos/Parentodo.app 2>/dev/null | head -1)
   if [ -z "$APP_PATH" ]; then
     log "ERROR: Could not find Parentodo.app in DerivedData"
     exit 1
@@ -540,8 +540,8 @@ elif [ -z "$DEPLOY" ]; then
     exit 1
   fi
 
-  # Find the built .app bundle
-  APP_PATH=$(find ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator -name "Parentodo.app" -maxdepth 1 2>/dev/null | head -1)
+  # Find the built .app bundle (ls -td picks the most recent build; find|head picks filesystem order)
+  APP_PATH=$(ls -td ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator/Parentodo.app 2>/dev/null | head -1)
   if [ -z "$APP_PATH" ]; then
     log "ERROR: Could not find Parentodo.app in DerivedData"
     exit 1
