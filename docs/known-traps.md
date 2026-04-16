@@ -82,6 +82,18 @@
 
 - **Swift Testing `.serialized`는 suite 내부만 직렬화**: static 상태를 공유하는 테스트는 `@Suite(.serialized)`로 충분히 격리되지 않음 (suite 경계를 넘어 병렬 실행됨). 반드시 각 테스트 시작 지점에 명시적 reset 헬퍼를 호출해야 한다. 또는 대상 코드가 static을 갖지 않도록 재설계.
 
+## Scheduling / BriefingScheduler
+
+- **Progressive exposure — shouldExpose 미연결 주의**: `BriefingScheduler.shouldExpose()`는 ≥21일 window todo를 exposure dates(시작/중간/끝)에만 브리핑에 포함시키는 필터다. `descriptors()` 안에서 반드시 호출해야 한다. 헬퍼만 정의하고 `descriptors()`에서 호출하지 않으면 모든 todo가 매일 노출됨 (2026-04-16 수정됨).
+
+- **TrackClassifier 변경 시 테스트 연쇄 수정**: `TrackClassifier.classify()`의 라우팅 규칙을 변경하면 `TwoTrackReminderTests`의 기대값이 연쇄 변경된다. 특히 `nil taskType`, `guideId == nil` 케이스의 Track 결과를 검증하는 테스트가 5개 이상 존재.
+
+## 테스트 패턴
+
+- **필터 제거 시 기존 테스트 함께 수정**: 동작에서 필터(exclusion guard)를 제거하면, 해당 필터의 **제외 측(exclusion side)을 검증하던 기존 테스트가 실패**한다. 필터 제거 PR에는 반드시 (1) 관련 stale 테스트 업데이트, (2) "이제 포함된다"를 확인하는 regression test를 함께 포함해야 한다.
+
+- **`Task.sleep`으로 MainActor Task 완료를 기다리지 않는다**: `Task.sleep(milliseconds: 300)`은 wall-clock 대기일 뿐, MainActor에 dispatch된 Task의 실행을 보장하지 않는다. `await Task.yield()` 반복으로 cooperative scheduler를 drain해야 한다.
+
 ## Firestore 데이터 규칙
 
 - **모든 문서에 타임스탬프 필수**: `created_at` (생성 시), `updated_at` (매 쓰기 시) — UserRepository, FamilyRepository 등 모든 Repository에 적용

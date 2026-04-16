@@ -296,6 +296,24 @@ final class FamilyDataStore {
 
 ---
 
+### Custom Todo 데이터 계약
+
+Guide에 연결되지 않은 사용자 직접 생성 할일의 필드 규칙:
+
+| 필드 | 값 | 이유 |
+|------|----|------|
+| `guideId` | `nil` 또는 GuideRecord ID | Guide 미연결 시 nil, 연결 시 해당 ID |
+| `guideItemId` | `nil` | 번들 GuideItem이 아닌 사용자 생성 |
+| `scheduleRule` | `nil` | anchor 기반 재계산 없음 |
+| `taskType` | `nil` | 미분류 → TrackClassifier가 Track 2로 라우팅 |
+
+- **Firestore 저장**: 다중 자녀 선택 시 `WriteBatch`로 단일 원자 write.
+- **TrackClassifier**: `guideId == nil` 또는 `taskType == nil`이면 Track 2 (Briefing)로 라우팅.
+- **ScheduleShiftService**: `guideId`만으로 체인에 포함 — `scheduleRule` 미참조.
+- **@Environment 금지**: `NewEditView`는 단일 `FamilyDataStore` 경로만 사용 (ViewModel init 주입).
+
+---
+
 ### 빌드 시 강제 검사
 
 매 빌드마다 두 페이즈가 자동 실행됨:
@@ -489,6 +507,7 @@ Parentodo/Sources/
 │   ├── ScheduleRule.swift          # 일정 규칙 정의
 │   ├── ParentodoUser.swift         # 사용자 모델
 │   ├── HardcodedData.swift         # 번들 Guide 정의 데이터
+│   ├── DateSelection.swift         # Fuzzy Date 칩 → ResolvedWindow 변환 (순수 함수)
 │   └── ...                         # AuthResult, CryptoExtensions, AttentionPolicy 등
 ├── Repositories/
 │   ├── AuthRepository.swift        # Firebase Auth
@@ -502,7 +521,8 @@ Parentodo/Sources/
 │   ├── OnboardingFlowViewModel.swift # 온보딩 플로우
 │   ├── SettingViewModel.swift      # 설정
 │   ├── StatusViewModel.swift       # 상태/통계
-│   └── InviteCodeEntryViewModel.swift # 초대 코드 입력
+│   ├── InviteCodeEntryViewModel.swift # 초대 코드 입력
+│   └── NewEditViewModel.swift      # 새 할일 생성 화면
 ├── Navigation/
 │   ├── AppState.swift              # 앱 네비게이션 상태 (@Observable)
 │   ├── SharedComponents.swift      # 공통 UI 컴포넌트 (BottomActionButton 등)
@@ -514,7 +534,7 @@ Parentodo/Sources/
     ├── Onboarding/                 # ChildCountView, ChildProfileView, GuideSelectionView
     ├── Tutorial/                   # TutorialView (4페이지 스와이프)
     ├── Main/                       # MainTabView, HomeView (시간 기반 할일 목록)
-    ├── NewEdit/                    # NewEditView (할일 생성/수정)
+    ├── NewEdit/                    # NewEditView (할일 생성/수정), NewEditChips (SelectableChip)
     ├── Setting/                    # SettingView (가족, 뷰설정, 플랜)
     ├── Status/                     # StatusView (진행률, 멤버별 통계)
     ├── Contents/                   # ContentsView (Guide 브라우징)
