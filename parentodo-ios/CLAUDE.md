@@ -1,0 +1,261 @@
+# Parentodo iOS
+
+육아 할 일 관리 앱 — iOS 클라이언트
+
+## Firebase
+
+- **프로젝트 콘솔**: https://console.firebase.google.com/u/0/project/parentodo-4e4c6/overview
+- **프로젝트 ID**: parentodo-4e4c6
+- 현재 Firestore 연동 없음 (모든 데이터 하드코딩)
+- **Firebase 설정 파일**: 빌드 시 `$CONFIGURATION`에 따라 자동 복사
+  - Debug → `GoogleService-Info-dev.plist` (`com.2pac.parentodo.dev`)
+  - Release → `GoogleService-Info-prod.plist` (`com.2pac.parentodo.prod`)
+
+## 배포 파이프라인 (CI/CD)
+
+로컬 맥북이 빌드 머신. Fastlane 기반.
+
+| 브랜치 | 트리거 | 배포 |
+|--------|--------|------|
+| `dev/build` | launchd 10분 자동 폴링 → `parentodo-ios/` 변경 감지 시 | TestFlight dev (`com.2pac.parentodo.dev`) |
+| `prod/build` | `git pull origin prod/build` 수동 | TestFlight prod (`com.2pac.parentodo.prod`) → App Store |
+
+```bash
+# 수동 실행
+bundle exec fastlane dev      # dev 빌드 → TestFlight (com.2pac.parentodo.dev)
+bundle exec fastlane release  # release 빌드 → TestFlight (com.2pac.parentodo.prod)
+```
+
+### 환경 변수 (`parentodo-ios/.env`, gitignore됨)
+
+```bash
+MATCH_GIT_URL=git@github.com:your-org/parentodo-cert.git
+MATCH_PASSWORD=xxxx
+APP_STORE_CONNECT_API_KEY_ID=XXXXXXXXXX
+APP_STORE_CONNECT_ISSUER_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+APP_STORE_CONNECT_API_KEY_CONTENT="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"
+DEVELOPMENT_TEAM=XXXXXXXXXX
+APPLE_ID=your@email.com
+```
+
+### Fastlane 파일
+
+| 파일 | 역할 |
+|------|------|
+| `fastlane/Fastfile` | `lane :dev`, `lane :release` 정의 |
+| `fastlane/Matchfile` | 인증서/프로파일 저장소 설정 |
+| `fastlane/Appfile` | 번들 ID, Apple ID |
+| `Gemfile` | Ruby 의존성 (fastlane) |
+
+### 최초 설정 (1회)
+
+```bash
+# 루트에서
+make setup
+
+# iOS 디렉토리에서
+bundle exec fastlane match init      # 인증서 저장소 초기화
+bundle exec fastlane match appstore  # 양쪽 앱 인증서/프로파일 생성
+```
+
+상세 내용 → [`docs/ios-distribution-pipeline.md`](../docs/ios-distribution-pipeline.md)
+
+## 빌드 & 실행
+
+```bash
+# 프로젝트 생성 (project.yml → .xcodeproj)
+cd parentodo-ios
+xcodegen generate
+
+# 시뮬레이터용 빌드
+xcodebuild -project Parentodo.xcodeproj \
+  -scheme Parentodo \
+  -sdk iphonesimulator \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+  build
+
+# 시뮬레이터에서 실행
+xcrun simctl boot "iPhone 17 Pro" 2>/dev/null; \
+xcodebuild -project Parentodo.xcodeproj \
+  -scheme Parentodo \
+  -sdk iphonesimulator \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+  build && \
+xcrun simctl install booted \
+  ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator/Parentodo.app && \
+xcrun simctl launch booted com.2pac.parentodo.dev
+```
+
+## 아키텍처 (MVVM + Repository)
+
+### 레이어 구조 및 의존성 흐름
+
+```
+Views → ViewModels → Repositories → Firebase
+              ↑
+          Models (공통 도메인 타입)
+```
+
+### 레이어별 디렉토리 및 규칙
+
+| 레이어 | 경로 | 허용 import | 금지 import | 네이밍 |
+|-------|------|------------|------------|-------|
+| **Models** | `Sources/Models/` | Foundation | SwiftUI, UIKit, Firebase | 자유 |
+| **Repositories** | `Sources/Repositories/` | Foundation, FirebaseFirestore | SwiftUI, UIKit | `*Repository.swift` |
+| **ViewModels** | `Sources/ViewModels/` | Foundation, Observation | SwiftUI, UIKit, Firebase | `*ViewModel.swift` |
+| **Views** | `Sources/Views/` | SwiftUI, Foundation | Firebase (직접) | 자유 |
+| **Navigation** | `Sources/Navigation/` | SwiftUI, Foundation | Firebase | 자유 |
+| **App** | `Sources/App/` | 모두 허용 (DI 루트) | — | 자유 |
+
+### 핵심 패턴
+
+- `@Observable` 사용 (`ObservableObject`/`@Published` 금지)
+- Views: `@State`(뷰 소유), `@Environment`(앱 전역), `@Bindable`(바인딩 필요), `let`(읽기만)
+- 비동기: State-as-Bridge 패턴 (UI 상태 변경은 동기, async 작업은 Task에서)
+
+### ⛔ 절대 금지 패턴 (빌드 체크 미적용 — AI가 스스로 지켜야 함)
+
+아래 두 패턴은 빌드 단계에서 자동으로 잡히지 않는다.
+**AI가 코드를 생성하거나 수정할 때 반드시 직접 검사하고 준수해야 한다. 예외는 없다.**
+
+---
+
+#### ❌ FORBIDDEN: View body 안에 비즈니스 로직
+
+View의 `body` 프로퍼티는 **오직 UI 선언만** 포함해야 한다.
+데이터 변환, 필터링, 정렬, 계산이 `body` 안에 있으면 **즉시 ViewModel로 이동시켜라.**
+
+```swift
+// ❌ 절대 금지 — body 안에서 데이터를 변환하는 모든 코드
+var body: some View {
+    let sorted = items.sorted { $0.date < $1.date }        // ← 금지
+    let filtered = items.filter { !$0.isCompleted }        // ← 금지
+    let total = items.reduce(0) { $0 + $1.count }          // ← 금지
+    let formatter = DateFormatter()                        // ← 금지
+    let displayName = user.firstName + " " + user.lastName // ← 금지
+
+    return List(sorted) { ... }
+}
+
+// ✅ 올바른 방법 — 모든 데이터 변환은 ViewModel의 프로퍼티로
+@Observable final class TodoListViewModel {
+    var items: [TodoItem] = []
+    var sortedItems: [TodoItem] { items.sorted { $0.date < $1.date } }
+    var activeItems: [TodoItem] { items.filter { !$0.isCompleted } }
+}
+
+var body: some View {
+    List(viewModel.sortedItems) { ... }  // body는 UI만
+}
+```
+
+**원칙**: `body` 안에 `let`/`var` 선언이 있으면 그 즉시 ViewModel로 추출 대상이다.
+
+---
+
+#### ❌ FORBIDDEN: ViewModel 안에서 다른 ViewModel을 직접 생성
+
+ViewModel은 다른 ViewModel을 `init` 안에서 직접 인스턴스화하지 않는다.
+이는 의존성을 숨기고, 테스트를 불가능하게 만들며, 레이어 구조를 붕괴시킨다.
+
+```swift
+// ❌ 절대 금지 — ViewModel이 다른 ViewModel을 직접 생성
+@Observable final class HomeViewModel {
+    let filterVM = FilterViewModel()          // ← 금지
+    let statsVM = StatusViewModel()           // ← 금지
+    let detailVM = TodoDetailViewModel()      // ← 금지
+}
+
+// ✅ 올바른 방법 1 — 상위 레이어(View 또는 App)에서 주입
+struct HomeView: View {
+    let viewModel: HomeViewModel
+    let filterViewModel: FilterViewModel  // 상위에서 주입
+
+    var body: some View {
+        FilterView(viewModel: filterViewModel)
+    }
+}
+
+// ✅ 올바른 방법 2 — 공통 상태는 @Observable 모델로 분리 후 양쪽에 주입
+@Observable final class HomeViewModel {
+    var filter: FilterState = FilterState()  // 공유 상태는 값 타입으로
+}
+```
+
+**원칙**: ViewModel의 `init` 파라미터에는 Repository(프로토콜), 공유 상태 모델만 허용된다.
+다른 ViewModel 타입이 `init` 파라미터나 프로퍼티에 등장하면 설계를 재검토하라.
+
+---
+
+### 빌드 시 강제 검사
+
+매 빌드마다 두 페이즈가 자동 실행됨:
+
+1. **`[Arch] Enforce Layer Boundaries (SwiftSyntax)`** — `ArchitectureRules/` Swift Package
+   - SwiftSyntax AST 분석 기반 (grep이 아님) → 결정론적 보장
+   - 레이어 경계 위반 시 `[ARCH:RULE_ID]` 에러 + 구체적 수정 방법 출력
+   - 최초 실행 시 binary 빌드 (~2분), 이후 캐시된 binary 사용 (즉각)
+   - 규칙 수정: `ArchitectureRules/Sources/architecture-check/LayerConfig.swift`
+2. **`[Lint] SwiftLint`** — `.swiftlint.yml` (strict 모드)
+   - 스타일/안전성 위반 시 `[LINT:RULE_NAME]` 에러 + 수정 방법 출력
+
+새 레이어 디렉토리 추가 시 반드시 `xcodegen generate` 재실행.
+
+## 기술 스택
+
+| 항목 | 선택 |
+|------|------|
+| UI 프레임워크 | SwiftUI |
+| 최소 지원 | iOS 17.0 |
+| Swift 버전 | 6.0 |
+| 프로젝트 생성 | XcodeGen (`project.yml`) |
+| 상태 관리 | `@Observable` (Observation framework) |
+| 데이터 | 모두 하드코딩 (`HardcodedData.swift`) |
+| 빌드 자동화 | Fastlane (`fastlane/Fastfile`) |
+| 코드 서명 | Fastlane Match (appstore type) |
+| 개발 배포 | TestFlight (`com.2pac.parentodo.dev`) |
+| 프로덕션 배포 | TestFlight (`com.2pac.parentodo.prod`) → App Store |
+
+## 프로젝트 구조
+
+```
+Parentodo/Sources/
+├── App/
+│   ├── ParentodoApp.swift          # @main 엔트리 포인트
+│   └── RootView.swift              # 플로우 라우터 (splash→start→onboarding→tutorial→main)
+├── Models/
+│   └── HardcodedData.swift         # 모든 하드코딩 데이터 (Child, TodoItem, TodoSet 등)
+├── Navigation/
+│   ├── AppState.swift              # 앱 네비게이션 상태 (@Observable)
+│   └── SharedComponents.swift      # 공통 UI 컴포넌트 (BottomActionButton 등)
+└── Views/
+    ├── Splash/                     # SplashView, StartView
+    ├── Onboarding/                 # ChildCountView, ChildProfileView, TodoSetSelectionView
+    ├── Tutorial/                   # TutorialView (4페이지 스와이프)
+    ├── Main/                       # MainTabView, HomeView (시간 기반 할일 목록)
+    ├── NewEdit/                    # NewEditView (할일 생성/수정)
+    ├── Setting/                    # SettingView (가족, 뷰설정, 플랜)
+    ├── Status/                     # StatusView (진행률, 멤버별 통계)
+    ├── Contents/                   # ContentsView (할일 세트 브라우징)
+    └── Filter/                     # FilterView (멤버, 시간 카테고리 필터)
+```
+
+## 화면 플로우
+
+```
+Splash (2초) → Start → Onboarding
+  ├── 1. 자녀 수 선택 (1~3명/쌍둥이)
+  ├── 2. 자녀 프로필 입력 (반복)
+  └── 3. 할일 세트 선택
+→ Tutorial (4페이지) → Main (탭 바)
+  ├── ホーム — 시간 카테고리별 할일 목록 (+새 할일, 필터)
+  ├── コンテンツ — 할일 세트 브라우징
+  ├── ステータス — 진행률 & 통계
+  └── 設定 — 가족, 표시, 플랜 관리
+```
+
+## Figma 디자인
+
+- **파일**: https://www.figma.com/design/kl944gKRmxe30KATkLOQKy/2pac?node-id=1-3873
+()
+

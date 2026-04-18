@@ -1,0 +1,278 @@
+# =============================================================================
+# Parentodo iOS — SwiftLint Configuration
+# =============================================================================
+#
+# Philosophy: Strict, deterministic, AI-actionable.
+# Every violation message includes [LINT:RULE_NAME] for automated fixes.
+#
+# Rules are organized by:
+#   1. Safety  — prevent crashes and data loss
+#   2. Style   — enforce single code style across the codebase
+#   3. Custom  — project-specific conventions
+# =============================================================================
+
+included:
+  - Parentodo/Sources
+
+excluded:
+  - .build
+  - DerivedData
+  - Pods
+
+# =============================================================================
+# Opt-in Rules (not enabled by default, but required here)
+# =============================================================================
+
+opt_in_rules:
+  # Safety
+  - force_unwrapping                     # No `value!` — use guard/if let
+  - implicitly_unwrapped_optional        # No `var x: String!`
+  - unowned_variable_capture             # No `[unowned self]` in closures
+
+  # Correctness
+  - contains_over_filter_count           # .filter{}.count > 0 → .contains{}
+  - contains_over_filter_is_empty        # .filter{}.isEmpty → !.contains{}
+  - contains_over_first_not_nil          # .first{} != nil → .contains{}
+  - contains_over_range_nil_comparison   # .range(of:) != nil → .contains()
+  - empty_collection_literal             # == [] → .isEmpty
+  - empty_count                          # .count == 0 → .isEmpty
+  - empty_string                         # == "" → .isEmpty
+  - first_where                          # .filter{}.first → .first{}
+  - flatmap_over_map_reduce              # .map{}.reduce([]) → .flatMap{}
+  - identical_operands                   # x == x is always true (bug)
+  - joined_default_parameter             # .joined(separator: "") → .joined()
+  - last_where                           # .filter{}.last → .last{}
+  - prefer_zero_over_explicit_init       # CGFloat(0) → .zero
+  - reduce_into                          # .reduce([]) into .reduce(into:)
+  - redundant_nil_coalescing             # x ?? nil → x
+  - sorted_first_last                    # .sorted().first → .min()
+  - toggle_bool                          # x = !x → x.toggle()
+  - yoda_condition                       # 0 == x → x == 0
+
+  # Code clarity
+  - closure_spacing                      # { x } not {x}
+  - collection_alignment                 # Align multi-line collection literals
+  - discouraged_none_name                # var none = ... is confusing
+  - explicit_init                        # .init() → Type()
+  - literal_expression_end_indentation   # Consistent closing bracket indent
+  - lower_acl_than_parent                # private > internal (child more restricted)
+  - modifier_order                       # Consistent modifier order
+  - optional_enum_case_matching          # if case .value? → if case .some(.value)
+  - prefer_self_in_static_references     # Type.method() → Self.method() inside type
+  - prefer_self_type_over_type_of_self   # type(of: self) → Self
+  - redundant_self                        # [self] capture not needed if @MainActor
+  - self_binding                         # guard let self = self
+  - shorthand_optional_binding           # if let x = x (iOS 16+)
+  - unneeded_parentheses_in_closure_argument # { (x) in } → { x in }
+
+# Rules that require `swiftlint analyze` (needs build log)
+analyzer_rules:
+  - unused_import                        # Remove imports that aren't used
+  # unused_import is moved to analyzer_rules below (requires swiftlint analyze)
+
+# =============================================================================
+# Disabled Rules
+# =============================================================================
+
+disabled_rules:
+  - trailing_whitespace                  # Too noisy with SwiftUI multiline closures
+
+# =============================================================================
+# Thresholds
+# =============================================================================
+
+line_length:
+  warning: 120
+  error: 150
+  ignores_comments: true
+  ignores_urls: true
+
+file_length:
+  warning: 300
+  error: 500
+  ignore_comment_only_lines: true
+
+function_body_length:
+  warning: 40
+  error: 80
+
+type_body_length:
+  warning: 200
+  error: 350
+
+cyclomatic_complexity:
+  warning: 5
+  error: 10
+  ignores_case_statements: true
+
+nesting:
+  type_level:
+    warning: 2
+    error: 3
+  function_level:
+    warning: 3
+    error: 5
+
+identifier_name:
+  min_length:
+    warning: 1
+    error: 1
+  max_length:
+    warning: 50
+    error: 60
+  excluded:
+    - id
+    - x
+    - y
+    - z
+    - i
+    - j
+    - to
+    - in
+
+type_name:
+  min_length: 2
+  max_length: 50
+
+# =============================================================================
+# Custom Rules
+# =============================================================================
+# All messages include [LINT:RULE_NAME] for automated identification and fixing.
+
+custom_rules:
+
+  # ---------------------------------------------------------------------------
+  # Safety: No print() — must use Logger
+  # ---------------------------------------------------------------------------
+  no_print_statement:
+    name: "No print() — Use Logger"
+    regex: '(?<![A-Za-z0-9_])print\s*\('
+    message: |
+      [LINT:NO_PRINT] Replace print() with os.Logger.
+      Fix: Add 'import OSLog' and declare:
+        private let logger = Logger(subsystem: "com.parentodo.app", category: "FileName")
+      Then: logger.debug("message") / logger.error("error: \(err)")
+      Why: print() is stripped silently in Release builds. Logger persists in Console.app and Xcode debug console.
+    severity: error
+    excluded: ".*Tests.*\\.swift$"
+
+  # ---------------------------------------------------------------------------
+  # Safety: No NSLog — must use Logger
+  # ---------------------------------------------------------------------------
+  no_nslog:
+    name: "No NSLog — Use Logger"
+    regex: '\bNSLog\s*\('
+    message: |
+      [LINT:NO_NSLOG] Replace NSLog with os.Logger.
+      Fix: import OSLog, use Logger(subsystem:category:).
+    severity: error
+
+  # ---------------------------------------------------------------------------
+  # Safety: No fatalError() — must use throws/Result
+  # ---------------------------------------------------------------------------
+  no_fatal_error:
+    name: "No fatalError() — Use throws or Result"
+    regex: '\bfatalError\s*\('
+    message: |
+      [LINT:NO_FATAL_ERROR] fatalError() crashes the app immediately with no recovery.
+      Fix: Throw a typed error, return Result<T, Error>, or handle the case gracefully.
+      Exception: Only acceptable in App/ParentodoApp.swift for unrecoverable launch failures.
+    severity: warning
+    excluded: ".*App/ParentodoApp\\.swift$"
+
+  # ---------------------------------------------------------------------------
+  # Style: TODO must reference a GitHub issue number
+  # ---------------------------------------------------------------------------
+  todo_with_ticket:
+    name: "TODO must reference GitHub issue"
+    regex: '//\s*TODO(?!:\s*\[#\d+\])'
+    message: |
+      [LINT:TODO_FORMAT] TODOs must reference a GitHub issue number.
+      Fix: Format as: // TODO: [#123] description of what needs to be done
+      Create a GitHub issue at https://github.com/your-org/parentodoos/issues first.
+    severity: warning
+
+  # ---------------------------------------------------------------------------
+  # Style: FIXME must reference a GitHub issue number
+  # ---------------------------------------------------------------------------
+  fixme_with_ticket:
+    name: "FIXME must reference GitHub issue"
+    regex: '//\s*FIXME(?!:\s*\[#\d+\])'
+    message: |
+      [LINT:FIXME_FORMAT] FIXMEs must reference a GitHub issue number.
+      Fix: Format as: // FIXME: [#123] description of what needs to be fixed
+    severity: warning
+
+  # ---------------------------------------------------------------------------
+  # Style: No hardcoded hex color strings
+  # ---------------------------------------------------------------------------
+  no_hardcoded_hex_color:
+    name: "No hardcoded hex color strings"
+    regex: '"#[0-9A-Fa-f]{3}([0-9A-Fa-f]{3})?"'
+    message: |
+      [LINT:NO_HARDCODED_COLOR] Hardcoded hex color strings bypass the design system.
+      Fix: Add the color to Assets.xcassets as a Color Set, then use Color("colorName").
+      Or define in a DesignSystem enum: extension Color { static let brand = Color("brand") }
+    severity: warning
+
+  # ---------------------------------------------------------------------------
+  # Style: No magic numbers (except common constants)
+  # ---------------------------------------------------------------------------
+  no_magic_number_in_view:
+    name: "No magic numbers in View body — use named constants"
+    regex: '(padding|spacing|frame|cornerRadius|fontSize)\s*\(\s*(?!0\.0|0|1\.0|1\b)[2-9][0-9]*(\.[0-9]+)?\s*\)'
+    message: |
+      [LINT:NO_MAGIC_NUMBER] Magic numbers in View layout make the design system fragile.
+      Fix: Extract to a named constant in a DesignTokens file:
+        enum Spacing { static let md: CGFloat = 16 }
+        enum Radius { static let card: CGFloat = 12 }
+      Then: .padding(Spacing.md) / .cornerRadius(Radius.card)
+    severity: warning
+    included: ".*Views/.*\\.swift$"
+
+  # ---------------------------------------------------------------------------
+  # Architecture: ViewModel files must use @Observable, not ObservableObject
+  # ---------------------------------------------------------------------------
+  use_observable_not_observableobject:
+    name: "Use @Observable, not ObservableObject"
+    regex: ':\s*ObservableObject\b'
+    message: |
+      [LINT:USE_OBSERVABLE] This project uses Swift Observation (@Observable), not Combine's ObservableObject.
+      Fix: Replace 'class Foo: ObservableObject' with '@Observable class Foo'.
+      Replace '@Published var x' with plain 'var x'.
+      Replace @ObservedObject/@StateObject in Views with @State/@Bindable/@Environment.
+      Reference: WWDC 2023 Session 10149 — Discover Observation in SwiftUI.
+    severity: error
+
+  # ---------------------------------------------------------------------------
+  # Architecture: No @Published (belongs to ObservableObject/Combine)
+  # ---------------------------------------------------------------------------
+  no_published_wrapper:
+    name: "No @Published — Use @Observable"
+    regex: '@Published\b'
+    message: |
+      [LINT:NO_PUBLISHED] @Published is for ObservableObject (Combine). This project uses @Observable.
+      Fix: Remove @Published. With @Observable, all stored properties are automatically observed.
+      Just declare: var myProperty: String = ""
+    severity: error
+
+  # ---------------------------------------------------------------------------
+  # Architecture: No @StateObject or @ObservedObject in Views
+  # ---------------------------------------------------------------------------
+  no_stateobject:
+    name: "No @StateObject — Use @State"
+    regex: '@StateObject\b'
+    message: |
+      [LINT:NO_STATEOBJECT] @StateObject is for ObservableObject. This project uses @Observable.
+      Fix: Replace '@StateObject private var vm = MyViewModel()' with '@State private var vm = MyViewModel()'.
+    severity: error
+
+  no_observedobject:
+    name: "No @ObservedObject — Use plain property or @Bindable"
+    regex: '@ObservedObject\b'
+    message: |
+      [LINT:NO_OBSERVEDOBJECT] @ObservedObject is for ObservableObject. This project uses @Observable.
+      Fix: If the view owns the model, use '@State private var vm = MyViewModel()'.
+           If the parent owns the model, use 'let vm: MyViewModel' (no wrapper needed).
+           If you need $bindings, use '@Bindable var vm: MyViewModel'.
+    severity: error

@@ -1,0 +1,37 @@
+REPO_DIR := $(shell pwd)
+HOME_DIR := $(HOME)
+
+.PHONY: setup uninstall-poller
+
+## Run once after cloning: activates git hook + launchd poller + installs Fastlane deps
+setup:
+	@echo "→ Activating git hooks (.githooks/post-merge)"
+	git config core.hooksPath .githooks
+	chmod +x .githooks/post-merge
+
+	@echo "→ Making poll script executable"
+	chmod +x scripts/poll-dev-build.sh
+
+	@echo "→ Installing launchd poller (polls dev/build every 10 min)"
+	sed -e "s|REPO_PATH|$(REPO_DIR)|g" \
+	    -e "s|HOME_PATH|$(HOME_DIR)|g" \
+	    scripts/com.parentodo.dev-build-poller.plist \
+	    > $(HOME_DIR)/Library/LaunchAgents/com.parentodo.dev-build-poller.plist
+	launchctl load $(HOME_DIR)/Library/LaunchAgents/com.parentodo.dev-build-poller.plist
+
+	@echo "→ Installing Fastlane Ruby dependencies"
+	cd parentodo-ios && bundle install
+
+	@echo ""
+	@echo "✓ Setup complete."
+	@echo "  Poller status : launchctl list | grep parentodo"
+	@echo "  Poller logs   : tail -f /tmp/parentodo-dev-build-poller.log"
+	@echo "  Manual dev    : cd parentodo-ios && bundle exec fastlane dev"
+	@echo "  Manual release: cd parentodo-ios && bundle exec fastlane release"
+
+## Remove the launchd poller daemon
+uninstall-poller:
+	@echo "→ Unloading launchd poller"
+	launchctl unload $(HOME_DIR)/Library/LaunchAgents/com.parentodo.dev-build-poller.plist || true
+	rm -f $(HOME_DIR)/Library/LaunchAgents/com.parentodo.dev-build-poller.plist
+	@echo "✓ Poller removed."

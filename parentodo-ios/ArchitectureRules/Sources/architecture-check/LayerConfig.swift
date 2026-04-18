@@ -1,0 +1,282 @@
+// =============================================================================
+// LayerConfig.swift — Parentodo Architecture Layer Definitions
+// =============================================================================
+//
+// This file is the single source of truth for ALL architecture rules.
+// Adding a new rule here is all that's needed — the visitor picks it up
+// automatically.
+//
+// ARCHITECTURE:
+//   Views → ViewModels → Repositories → Firebase
+//                 ↑
+//             Models (pure domain types)
+// =============================================================================
+
+// A rule that applies to files in a specific layer directory.
+enum LayerRule {
+    /// The layer must not contain an import statement matching `pattern`.
+    case forbidImport(
+        pattern: String,
+        ruleID: String,
+        message: String,
+        fix: String
+    )
+
+    /// Every `class *<suffix>` in the layer must have the given attribute annotation.
+    /// Only classes whose name ends with `classNameSuffix` are checked.
+    case requireAnnotationOnClass(
+        annotation: String,
+        classNameSuffix: String,
+        ruleID: String,
+        message: String,
+        fix: String
+    )
+
+    /// No `var body: some View` declaration is allowed in this layer.
+    /// Used to detect Views accidentally placed inside ViewModel files.
+    case forbidViewBody(
+        ruleID: String,
+        message: String,
+        fix: String
+    )
+
+    /// No `class ... : View` declaration allowed — Views must be structs.
+    case forbidClassConformingToView(
+        ruleID: String,
+        message: String,
+        fix: String
+    )
+
+    /// Every Swift file in this layer must have a filename ending with `suffix`.
+    /// Checked at the filename level (no AST needed).
+    case requireFileSuffix(
+        suffix: String,
+        ruleID: String,
+        message: String,
+        fix: String
+    )
+}
+
+struct LayerConfig {
+    let name: String
+    let subdirectory: String  // Relative to Sources/
+    let rules: [LayerRule]
+}
+
+// MARK: - Parentodo Layer Definitions
+
+extension LayerConfig {
+    static let all: [LayerConfig] = [views, viewModels, models, repositories, navigation]
+
+    // -------------------------------------------------------------------------
+    // VIEWS  (Sources/Views/)
+    // Allowed imports: SwiftUI, Foundation
+    // Forbidden: any Firebase framework
+    // Views are value types (struct), not classes
+    // -------------------------------------------------------------------------
+    static let views = LayerConfig(
+        name: "Views",
+        subdirectory: "Views",
+        rules: [
+            .forbidImport(
+                pattern: "Firebase",
+                ruleID: "VIEW_NO_FIREBASE",
+                message: "Views/ must not import Firebase. Views get data through ViewModels only.",
+                fix: """
+                Remove the Firebase import from this View file. \
+                Steps: (1) Create a ViewModel in Sources/ViewModels/*ViewModel.swift. \
+                (2) Create a Repository in Sources/Repositories/*Repository.swift that uses FirebaseFirestore. \
+                (3) Inject the ViewModel into this View via @Environment or initializer.
+                """
+            ),
+            .forbidClassConformingToView(
+                ruleID: "VIEW_MUST_BE_STRUCT",
+                message: "SwiftUI View declared as 'class'. Views must always be 'struct'.",
+                fix: """
+                Change 'class FooView: View { }' to 'struct FooView: View { }'. \
+                SwiftUI's diffing algorithm and animations depend on Views being value types (structs). \
+                A class-based View breaks identity tracking and can cause subtle memory and animation bugs.
+                """
+            )
+        ]
+    )
+
+    // -------------------------------------------------------------------------
+    // VIEWMODELS  (Sources/ViewModels/)
+    // Allowed imports: Foundation, Observation (implicit via @Observable)
+    // Forbidden: SwiftUI, UIKit, Firebase (use Repository protocols instead)
+    // Every *ViewModel class must be @Observable
+    // No 'var body: some View' (that's a View, not a ViewModel)
+    // Files must be named *ViewModel.swift
+    // -------------------------------------------------------------------------
+    static let viewModels = LayerConfig(
+        name: "ViewModels",
+        subdirectory: "ViewModels",
+        rules: [
+            .forbidImport(
+                pattern: "SwiftUI",
+                ruleID: "VIEWMODEL_NO_SWIFTUI",
+                message: "ViewModels/ must not import SwiftUI. ViewModels are UI-framework independent.",
+                fix: """
+                Remove 'import SwiftUI'. Use Foundation-only types: \
+                String (not LocalizedStringKey), Bool, URL, Data. \
+                Never reference Color, Font, Image, or View in a ViewModel. \
+                Convert to SwiftUI types only in the View layer.
+                """
+            ),
+            .forbidImport(
+                pattern: "UIKit",
+                ruleID: "VIEWMODEL_NO_UIKIT",
+                message: "ViewModels/ must not import UIKit.",
+                fix: """
+                Remove 'import UIKit'. Store images as Data or URL. \
+                Convert to UIImage/Image in the View layer, not in the ViewModel.
+                """
+            ),
+            .forbidImport(
+                pattern: "Firebase",
+                ruleID: "VIEWMODEL_NO_FIREBASE",
+                message: "ViewModels/ must not import Firebase. ViewModels call Repositories (protocols), not Firebase directly.",
+                fix: """
+                Remove the Firebase import. \
+                (1) Define a protocol in Sources/Repositories/ (e.g. TodoRepositoryProtocol). \
+                (2) Implement it with Firestore in FirestoreTodoRepository. \
+                (3) Inject the protocol: init(repository: TodoRepositoryProtocol). \
+                This enables unit testing with a MockTodoRepository.
+                """
+            ),
+            .requireAnnotationOnClass(
+                annotation: "Observable",
+                classNameSuffix: "ViewModel",
+                ruleID: "VIEWMODEL_MUST_USE_OBSERVABLE",
+                message: "ViewModel class is missing @Observable. All *ViewModel classes must use @Observable.",
+                fix: """
+                Add @Observable before the class declaration:
+                  @Observable
+                  final class FooViewModel {
+                    var state: String = ""
+                  }
+                Do NOT use 'class Foo: ObservableObject' — that is the deprecated Combine pattern. \
+                With @Observable, all stored properties are automatically observed. \
+                Remove any @Published annotations.
+                """
+            ),
+            .forbidViewBody(
+                ruleID: "VIEWMODEL_NO_VIEW_BODY",
+                message: "ViewModel file contains 'var body: some View'. A SwiftUI View was placed in the ViewModel layer.",
+                fix: """
+                Move the View struct to Sources/Views/ in a file named *View.swift. \
+                ViewModels are @Observable classes with state and business logic — they never have 'var body'. \
+                Rule: if a type has 'var body: some View', it belongs in Sources/Views/.
+                """
+            ),
+            .requireFileSuffix(
+                suffix: "ViewModel",
+                ruleID: "VIEWMODEL_NAMING",
+                message: "File in ViewModels/ is not named *ViewModel.swift.",
+                fix: """
+                Rename to *ViewModel.swift (e.g. HomeViewModel.swift). \
+                If this file is not a ViewModel, move it to the correct layer: \
+                Models/ for domain types, Views/ for UI, Repositories/ for data access.
+                """
+            )
+        ]
+    )
+
+    // -------------------------------------------------------------------------
+    // MODELS  (Sources/Models/)
+    // Allowed imports: Foundation only
+    // Forbidden: SwiftUI, UIKit, Firebase
+    // Pure domain value types — zero dependencies on UI or backend SDKs
+    // -------------------------------------------------------------------------
+    static let models = LayerConfig(
+        name: "Models",
+        subdirectory: "Models",
+        rules: [
+            .forbidImport(
+                pattern: "SwiftUI",
+                ruleID: "MODEL_NO_SWIFTUI",
+                message: "Models/ must not import SwiftUI. Models are pure domain objects.",
+                fix: """
+                Remove 'import SwiftUI'. \
+                Represent colors as String (hex code) or an enum. \
+                Represent images as URL or Data. \
+                Convert to SwiftUI Color/Image in the View layer.
+                """
+            ),
+            .forbidImport(
+                pattern: "UIKit",
+                ruleID: "MODEL_NO_UIKIT",
+                message: "Models/ must not import UIKit.",
+                fix: "Remove 'import UIKit'. Use Foundation types (URL, Data, String)."
+            ),
+            .forbidImport(
+                pattern: "Firebase",
+                ruleID: "MODEL_NO_FIREBASE",
+                message: "Models/ must not import Firebase. Models have no backend dependency.",
+                fix: """
+                Remove the Firebase import. \
+                If you need Firestore-specific types (Timestamp, GeoPoint, DocumentID), \
+                create a DTO in Sources/Repositories/ that maps between Firestore types and your domain Model.
+                """
+            )
+        ]
+    )
+
+    // -------------------------------------------------------------------------
+    // REPOSITORIES  (Sources/Repositories/)
+    // Allowed imports: Foundation, FirebaseFirestore, FirebaseAuth
+    // Forbidden: SwiftUI, UIKit
+    // Data access layer — talks to Firebase, returns domain Models
+    // Files must be named *Repository.swift
+    // -------------------------------------------------------------------------
+    static let repositories = LayerConfig(
+        name: "Repositories",
+        subdirectory: "Repositories",
+        rules: [
+            .forbidImport(
+                pattern: "SwiftUI",
+                ruleID: "REPOSITORY_NO_SWIFTUI",
+                message: "Repositories/ must not import SwiftUI. Repositories handle data access only.",
+                fix: "Remove 'import SwiftUI'. Use Foundation types in Repository interfaces and return types."
+            ),
+            .forbidImport(
+                pattern: "UIKit",
+                ruleID: "REPOSITORY_NO_UIKIT",
+                message: "Repositories/ must not import UIKit.",
+                fix: "Remove 'import UIKit'. Use Data or URL instead of UIImage in Repository interfaces."
+            ),
+            .requireFileSuffix(
+                suffix: "Repository",
+                ruleID: "REPOSITORY_NAMING",
+                message: "File in Repositories/ is not named *Repository.swift.",
+                fix: """
+                Rename to *Repository.swift (e.g. TodoRepository.swift). \
+                If this file is not a Repository, move it to the correct layer.
+                """
+            )
+        ]
+    )
+
+    // -------------------------------------------------------------------------
+    // NAVIGATION  (Sources/Navigation/)
+    // Allowed imports: SwiftUI, Foundation
+    // Forbidden: Firebase (auth state goes through AuthViewModel)
+    // -------------------------------------------------------------------------
+    static let navigation = LayerConfig(
+        name: "Navigation",
+        subdirectory: "Navigation",
+        rules: [
+            .forbidImport(
+                pattern: "Firebase",
+                ruleID: "NAVIGATION_NO_FIREBASE",
+                message: "Navigation/ must not import Firebase. Auth state belongs in a ViewModel.",
+                fix: """
+                Remove the Firebase import from Navigation code. \
+                Create an AuthViewModel in Sources/ViewModels/ that wraps Firebase Auth state (isSignedIn, currentUser). \
+                Observe the AuthViewModel from AppState or RootView via @Environment.
+                """
+            )
+        ]
+    )
+}

@@ -1,0 +1,6 @@
+app_identifier("com.2pac.parentodo.prod")
+
+# Set via environment variable — never hardcode credentials here
+apple_id(ENV["APPLE_ID"])
+team_id(ENV["DEVELOPMENT_TEAM"])
+itc_team_id(ENV["ITC_TEAM_ID"])  # App Store Connect team ID (same as team_id for most accounts)

@@ -1,0 +1,26 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Build & Run (Simulator)",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "echo 'Done.'",
+      "preLaunchTask": "build & run"
+    },
+    {
+      "name": "Build Only",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "echo 'Build complete.'",
+      "preLaunchTask": "build"
+    },
+    {
+      "name": "Run (Skip Build)",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "echo 'App launched.'",
+      "preLaunchTask": "run-only"
+    }
+  ]
+}

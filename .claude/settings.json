@@ -1,0 +1,18 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'Context compaction warning. Make sure to remind followings' && echo '\\n=== CLAUDE.md ===\\n' && cat CLAUDE.md"
+          }
+        ]
+      }
+    ]
+  },
+  "enabledPlugins": {
+    "axiom@axiom-marketplace": true
+  }
+}

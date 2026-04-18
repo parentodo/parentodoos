@@ -1,0 +1,112 @@
+default_platform(:ios)
+
+# Ensure UTF-8 locale (Korean filenames in xcodeproj cause US-ASCII errors otherwise)
+ENV["LANG"] ||= "en_US.UTF-8"
+ENV["LC_ALL"] ||= "en_US.UTF-8"
+ENV["FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT"] ||= "30"
+
+# Load .env file if present (local credentials, gitignored)
+Dotenv.overload(".env") if File.exist?(".env")
+
+platform :ios do
+
+  # ─── Dev Lane ────────────────────────────────────────────────────────────────
+  # Triggered by: post-merge hook on dev/build branch (auto every 10 min via launchd)
+  # Output: Signed .ipa uploaded to TestFlight (com.2pac.parentodo.dev)
+  desc "Build dev IPA and upload to TestFlight"
+  lane :dev do
+    # Regenerate .xcodeproj from project.yml (XcodeGen)
+    sh("cd .. && xcodegen generate")
+
+    # Sync certificates and provisioning profiles for dev bundle ID
+    match(
+      type: "appstore",
+      app_identifier: "com.2pac.parentodo.dev",
+      readonly: false
+    )
+
+    # Set up App Store Connect API key (needed for build number + TestFlight upload)
+    app_store_connect_api_key(
+      key_id: ENV["APP_STORE_CONNECT_API_KEY_ID"],
+      issuer_id: ENV["APP_STORE_CONNECT_ISSUER_ID"],
+      key_content: ENV["APP_STORE_CONNECT_API_KEY_CONTENT"]
+    )
+
+    # Auto-increment build number from TestFlight (dev app)
+    increment_build_number(
+      build_number: latest_testflight_build_number(
+        app_identifier: "com.2pac.parentodo.dev"
+      ) + 1
+    )
+
+    # Archive and export for App Store (Debug config, dev bundle ID)
+    build_ios_app(
+      scheme: "Parentodo",
+      configuration: "Debug",
+      export_method: "app-store",
+      xcargs: "DEVELOPMENT_TEAM=#{ENV['DEVELOPMENT_TEAM']}",
+      output_directory: "./build/dev",
+      output_name: "Parentodo-dev.ipa"
+    )
+
+    # Upload to TestFlight
+    upload_to_testflight(
+      app_identifier: "com.2pac.parentodo.dev",
+      skip_waiting_for_build_processing: true,
+      changelog: last_git_commit[:message]
+    )
+
+    UI.success("Dev build uploaded to TestFlight! (com.2pac.parentodo.dev)")
+  end
+
+  # ─── Release Lane ────────────────────────────────────────────────────────────
+  # Triggered by: post-merge hook on prod/build branch (manual git pull)
+  # Output: Signed .ipa uploaded to TestFlight (com.2pac.parentodo.prod)
+  desc "Build signed release IPA and upload to TestFlight"
+  lane :release do
+    # Ensure working directory is clean
+    ensure_git_status_clean
+
+    # Regenerate .xcodeproj from project.yml (XcodeGen)
+    sh("cd .. && xcodegen generate")
+
+    # Sync certificates and provisioning profiles via Match
+    match(
+      type: "appstore",
+      app_identifier: "com.2pac.parentodo.prod",
+      readonly: false
+    )
+
+    # Auto-increment build number using App Store Connect API
+    app_store_connect_api_key(
+      key_id: ENV["APP_STORE_CONNECT_API_KEY_ID"],
+      issuer_id: ENV["APP_STORE_CONNECT_ISSUER_ID"],
+      key_content: ENV["APP_STORE_CONNECT_API_KEY_CONTENT"]
+    )
+    increment_build_number(
+      build_number: latest_testflight_build_number(
+        app_identifier: "com.2pac.parentodo.prod"
+      ) + 1
+    )
+
+    # Archive and export for App Store
+    build_ios_app(
+      scheme: "Parentodo",
+      configuration: "Release",
+      export_method: "app-store",
+      xcargs: "DEVELOPMENT_TEAM=#{ENV['DEVELOPMENT_TEAM']}",
+      output_directory: "./build/release",
+      output_name: "Parentodo.ipa"
+    )
+
+    # Upload to TestFlight
+    upload_to_testflight(
+      app_identifier: "com.2pac.parentodo.prod",
+      skip_waiting_for_build_processing: true,
+      changelog: last_git_commit[:message]
+    )
+
+    UI.success("Release build uploaded to TestFlight!")
+  end
+
+end

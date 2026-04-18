@@ -1,0 +1,14 @@
+# Fastlane Match — manages certificates and provisioning profiles in a private git repo.
+# One-time setup: bundle exec fastlane match init
+# Sync certs:     bundle exec fastlane match appstore
+
+git_url(ENV["MATCH_GIT_URL"])
+storage_mode("git")
+
+type("appstore")  # default type; overridden per-lane as needed
+
+app_identifier(["com.2pac.parentodo.prod", "com.2pac.parentodo.dev"])
+username(ENV["APPLE_ID"])
+
+# Encrypt the certs repo with MATCH_PASSWORD env var
+# Never set readonly(true) on the build machine — we may need to regenerate certs
