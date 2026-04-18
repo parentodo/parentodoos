@@ -1,0 +1,3305 @@
+{
+  "version": "2.11",
+  "children": [
+    {
+      "type": "frame",
+      "id": "gJAqp",
+      "x": 0,
+      "y": 0,
+      "name": "Components",
+      "width": 850,
+      "height": 1232,
+      "fill": "$color.neutral.50",
+      "layout": "vertical",
+      "gap": 32,
+      "padding": 32,
+      "children": [
+        {
+          "type": "frame",
+          "id": "6lvoO",
+          "name": "Atoms - Buttons",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 16,
+          "children": [
+            {
+              "type": "text",
+              "id": "Z7LBE",
+              "name": "btnLabel",
+              "fill": "$color.text-secondary",
+              "content": "Buttons",
+              "fontFamily": "Inter",
+              "fontSize": 13,
+              "fontWeight": "600"
+            },
+            {
+              "type": "frame",
+              "id": "TvW4I",
+              "name": "btn-row",
+              "width": "fill_container",
+              "gap": 12,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "wQXu4",
+                  "name": "Button/Primary/Md/Default",
+                  "reusable": true,
+                  "height": 44,
+                  "fill": "$color.primary",
+                  "cornerRadius": "$radius.md",
+                  "padding": [
+                    0,
+                    "$comp.padding.x.lg"
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "fN97R",
+                      "name": "label",
+                      "fill": "$color.text-on-primary",
+                      "content": "완료하기",
+                      "fontFamily": "Inter",
+                      "fontSize": 15,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "8jMke",
+                  "name": "Button/Secondary/Md/Default",
+                  "reusable": true,
+                  "height": 44,
+                  "fill": "$color.surface",
+                  "cornerRadius": "$radius.md",
+                  "stroke": {
+                    "align": "inside",
+                    "thickness": 1,
+                    "fill": "$color.border"
+                  },
+                  "padding": [
+                    0,
+                    "$comp.padding.x.lg"
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Jz7ct",
+                      "name": "label",
+                      "fill": "$color.text-primary",
+                      "content": "취소",
+                      "fontFamily": "Inter",
+                      "fontSize": 15,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "26n28",
+                  "name": "Button/Ghost/Md/Default",
+                  "reusable": true,
+                  "height": 44,
+                  "cornerRadius": "$radius.md",
+                  "padding": [
+                    0,
+                    "$comp.padding.x.lg"
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "yvOO6",
+                      "name": "label",
+                      "fill": "$color.primary",
+                      "content": "더보기",
+                      "fontFamily": "Inter",
+                      "fontSize": 15,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "Uf8PI",
+                  "name": "Button/Danger/Md/Default",
+                  "reusable": true,
+                  "height": 44,
+                  "fill": "$color.error",
+                  "cornerRadius": "$radius.md",
+                  "padding": [
+                    0,
+                    "$comp.padding.x.lg"
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "mpA4f",
+                      "name": "label",
+                      "fill": "$color.text-on-primary",
+                      "content": "삭제",
+                      "fontFamily": "Inter",
+                      "fontSize": 15,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "RuSrU",
+          "name": "Atoms - Checkbox",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 16,
+          "children": [
+            {
+              "type": "text",
+              "id": "A2ECj",
+              "name": "cbLabel",
+              "fill": "$color.text-secondary",
+              "content": "Checkbox",
+              "fontFamily": "Inter",
+              "fontSize": 13,
+              "fontWeight": "600"
+            },
+            {
+              "type": "frame",
+              "id": "wANUf",
+              "name": "cb-row",
+              "width": "fill_container",
+              "gap": 24,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "WVlp8",
+                  "name": "Checkbox/Unchecked",
+                  "reusable": true,
+                  "gap": "$comp.gap.sm",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "9oM34",
+                      "name": "box",
+                      "width": 22,
+                      "height": 22,
+                      "cornerRadius": 6,
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 2,
+                        "fill": "$color.border"
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "0J2Ek",
+                      "name": "label",
+                      "fill": "$color.text-primary",
+                      "content": "할일 항목",
+                      "fontFamily": "Inter",
+                      "fontSize": 15
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "3ed0K",
+                  "name": "Checkbox/Checked",
+                  "reusable": true,
+                  "gap": "$comp.gap.sm",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "h164N",
+                      "name": "box",
+                      "width": 22,
+                      "height": 22,
+                      "fill": "$color.primary",
+                      "cornerRadius": 6,
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon_font",
+                          "id": "i0bvO",
+                          "name": "check",
+                          "width": 14,
+                          "height": 14,
+                          "iconFontName": "check",
+                          "iconFontFamily": "lucide",
+                          "fill": "$color.text-on-primary"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "eIkcR",
+                      "name": "label",
+                      "fill": "$color.text-disabled",
+                      "content": "완료된 항목",
+                      "fontFamily": "Inter",
+                      "fontSize": 15
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "u0O6y",
+          "name": "Atoms - Toggle",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 16,
+          "children": [
+            {
+              "type": "text",
+              "id": "UjIdV",
+              "name": "togLabel",
+              "fill": "$color.text-secondary",
+              "content": "Toggle",
+              "fontFamily": "Inter",
+              "fontSize": 13,
+              "fontWeight": "600"
+            },
+            {
+              "type": "frame",
+              "id": "vSii1",
+              "name": "togRow",
+              "width": "fill_container",
+              "gap": 24,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "EKVPJ",
+                  "name": "Toggle/Off",
+                  "reusable": true,
+                  "gap": "$comp.gap.sm",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "8HldY",
+                      "name": "track",
+                      "width": 50,
+                      "height": 30,
+                      "fill": "$color.border",
+                      "cornerRadius": 15,
+                      "padding": 3,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "q2uyH",
+                          "name": "thumb",
+                          "width": 24,
+                          "height": 24,
+                          "fill": "$color.neutral.0",
+                          "cornerRadius": 12
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "bEzLJ",
+                  "name": "Toggle/On",
+                  "reusable": true,
+                  "gap": "$comp.gap.sm",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "C8k7e",
+                      "name": "track",
+                      "width": 50,
+                      "height": 30,
+                      "fill": "$color.primary",
+                      "cornerRadius": 15,
+                      "padding": 3,
+                      "justifyContent": "end",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "h6UzU",
+                          "name": "thumb",
+                          "width": 24,
+                          "height": 24,
+                          "fill": "$color.neutral.0",
+                          "cornerRadius": 12
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "6iKZa",
+          "name": "Atoms - Badge",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 16,
+          "children": [
+            {
+              "type": "text",
+              "id": "bpr4W",
+              "name": "badgeLabel",
+              "fill": "$color.text-secondary",
+              "content": "Badge",
+              "fontFamily": "Inter",
+              "fontSize": 13,
+              "fontWeight": "600"
+            },
+            {
+              "type": "frame",
+              "id": "ChnZL",
+              "name": "badgeRow",
+              "width": "fill_container",
+              "gap": 12,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "dOmwo",
+                  "name": "Badge/Primary",
+                  "reusable": true,
+                  "fill": "$color.primary-subtle",
+                  "cornerRadius": 999,
+                  "padding": [
+                    "$comp.padding.y.badge",
+                    "$comp.padding.x.badge"
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Lr6wC",
+                      "name": "label",
+                      "fill": "$color.primary",
+                      "content": "진행중",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "GO0AC",
+                  "name": "Badge/Success",
+                  "reusable": true,
+                  "fill": "#3DA35D1F",
+                  "cornerRadius": 999,
+                  "padding": [
+                    "$comp.padding.y.badge",
+                    "$comp.padding.x.badge"
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "l3XLp",
+                      "name": "label",
+                      "fill": "$color.success",
+                      "content": "완료",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "YkWVH",
+                  "name": "Badge/Warning",
+                  "reusable": true,
+                  "fill": "#E5A0201F",
+                  "cornerRadius": 999,
+                  "padding": [
+                    "$comp.padding.y.badge",
+                    "$comp.padding.x.badge"
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "UFytY",
+                      "name": "label",
+                      "fill": "$color.warning",
+                      "content": "오늘 마감",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "1CK2R",
+                  "name": "Badge/Error",
+                  "reusable": true,
+                  "fill": "#D935351F",
+                  "cornerRadius": 999,
+                  "padding": [
+                    "$comp.padding.y.badge",
+                    "$comp.padding.x.badge"
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Dl1VD",
+                      "name": "label",
+                      "fill": "$color.error",
+                      "content": "지남",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "1e7QL",
+                  "name": "Badge/Neutral",
+                  "reusable": true,
+                  "fill": "$color.surface",
+                  "cornerRadius": 999,
+                  "padding": [
+                    "$comp.padding.y.badge",
+                    "$comp.padding.x.badge"
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "triuJ",
+                      "name": "label",
+                      "fill": "$color.text-secondary",
+                      "content": "일반",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pTy4K",
+          "name": "Molecules",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 16,
+          "children": [
+            {
+              "type": "text",
+              "id": "YOTZu",
+              "name": "molLabel",
+              "fill": "$color.text-secondary",
+              "content": "Molecules",
+              "fontFamily": "Inter",
+              "fontSize": 13,
+              "fontWeight": "600"
+            },
+            {
+              "type": "frame",
+              "id": "0kpCW",
+              "name": "TodoItem/Default",
+              "reusable": true,
+              "width": 375,
+              "fill": "$color.background",
+              "cornerRadius": "$radius.lg",
+              "stroke": {
+                "align": "inside",
+                "thickness": 1,
+                "fill": "$color.border"
+              },
+              "gap": "$comp.gap.md",
+              "padding": [
+                "$comp.padding.y.lg",
+                "$comp.padding.x.md"
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "NSmba",
+                  "name": "checkbox",
+                  "width": 22,
+                  "height": 22,
+                  "cornerRadius": 6,
+                  "stroke": {
+                    "align": "inside",
+                    "thickness": 2,
+                    "fill": "$color.border"
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "l1pzS",
+                  "name": "content",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 4,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "7LEPS",
+                      "name": "title",
+                      "fill": "$color.text-primary",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "아이 예방접종 예약하기",
+                      "fontFamily": "Inter",
+                      "fontSize": 15,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "5vSlG",
+                      "name": "meta",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "kunA2",
+                          "name": "child-tag",
+                          "fill": "#E8725A1A",
+                          "cornerRadius": 999,
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "mAdfm",
+                              "name": "todoTagText",
+                              "fill": "$color.primary",
+                              "content": "지우",
+                              "fontFamily": "Inter",
+                              "fontSize": 11,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "j5Q04",
+                          "name": "due-date",
+                          "fill": "$color.text-secondary",
+                          "content": "오늘 오후 3시",
+                          "fontFamily": "Inter",
+                          "fontSize": 11
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "XCmVB",
+              "name": "TodoItem/Done",
+              "reusable": true,
+              "width": 375,
+              "fill": "$color.surface",
+              "cornerRadius": "$radius.lg",
+              "gap": "$comp.gap.md",
+              "padding": [
+                "$comp.padding.y.lg",
+                "$comp.padding.x.md"
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "yUVXG",
+                  "name": "checkbox",
+                  "width": 22,
+                  "height": 22,
+                  "fill": "$color.primary",
+                  "cornerRadius": 6,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon_font",
+                      "id": "RbY2Y",
+                      "name": "check",
+                      "width": 14,
+                      "height": 14,
+                      "iconFontName": "check",
+                      "iconFontFamily": "lucide",
+                      "fill": "$color.text-on-primary"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "LP2u3",
+                  "name": "content",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 4,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "WBpTW",
+                      "name": "title",
+                      "fill": "$color.text-disabled",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "아이 예방접종 예약하기",
+                      "fontFamily": "Inter",
+                      "fontSize": 15,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "QIcG4",
+                      "name": "meta",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "HYexE",
+                          "name": "child-tag",
+                          "fill": "$color.surface",
+                          "cornerRadius": 999,
+                          "stroke": {
+                            "align": "inside",
+                            "thickness": 1,
+                            "fill": "$color.border"
+                          },
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "oeduS",
+                              "name": "todoDoneTagText",
+                              "fill": "$color.text-disabled",
+                              "content": "지우",
+                              "fontFamily": "Inter",
+                              "fontSize": 11,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "QsUaA",
+                          "name": "due-date",
+                          "fill": "$color.text-disabled",
+                          "content": "오늘 오후 3시",
+                          "fontFamily": "Inter",
+                          "fontSize": 11
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "906h8",
+              "name": "Card/Elevated",
+              "reusable": true,
+              "width": 375,
+              "fill": "$color.background",
+              "cornerRadius": "$radius.lg",
+              "effect": {
+                "type": "shadow",
+                "shadowType": "outer",
+                "color": "#00000014",
+                "offset": {
+                  "x": 0,
+                  "y": 2
+                },
+                "blur": 8
+              },
+              "layout": "vertical",
+              "gap": "$comp.gap.sm",
+              "padding": "$comp.padding.x.md",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "R6CLM",
+                  "name": "title",
+                  "fill": "$color.text-primary",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "카드 제목",
+                  "fontFamily": "Inter",
+                  "fontSize": 17,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "2Ka3M",
+                  "name": "description",
+                  "fill": "$color.text-secondary",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "카드 설명 텍스트가 여기 들어갑니다.",
+                  "fontFamily": "Inter",
+                  "fontSize": 14
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "JnVcH",
+              "name": "ListItem",
+              "reusable": true,
+              "width": 375,
+              "fill": "$color.background",
+              "stroke": {
+                "align": "outside",
+                "thickness": 1,
+                "fill": "$color.border"
+              },
+              "gap": "$comp.gap.md",
+              "padding": [
+                "$comp.padding.y.md",
+                "$comp.padding.x.md"
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "KDQY2",
+                  "name": "left-slot",
+                  "width": 40,
+                  "height": 40,
+                  "fill": "$color.surface",
+                  "cornerRadius": "$radius.md",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon_font",
+                      "id": "x1OEK",
+                      "name": "icon",
+                      "width": 20,
+                      "height": 20,
+                      "iconFontName": "circle",
+                      "iconFontFamily": "lucide",
+                      "fill": "$color.text-secondary"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "hZ7a6",
+                  "name": "content",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 2,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "EO56E",
+                      "name": "title",
+                      "fill": "$color.text-primary",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "목록 항목",
+                      "fontFamily": "Inter",
+                      "fontSize": 15,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "dL9Fy",
+                      "name": "subtitle",
+                      "fill": "$color.text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "서브 텍스트",
+                      "fontFamily": "Inter",
+                      "fontSize": 13
+                    }
+                  ]
+                },
+                {
+                  "type": "icon_font",
+                  "id": "D0ajO",
+                  "name": "right-icon",
+                  "width": 16,
+                  "height": 16,
+                  "iconFontName": "chevron-right",
+                  "iconFontFamily": "lucide",
+                  "fill": "$color.text-disabled"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "cbrNz",
+          "name": "Organisms",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 20,
+          "children": [
+            {
+              "type": "text",
+              "id": "75xuT",
+              "name": "orgLabel",
+              "fill": "$color.text-secondary",
+              "content": "Organisms",
+              "fontFamily": "Inter",
+              "fontSize": 13,
+              "fontWeight": "600"
+            },
+            {
+              "type": "frame",
+              "id": "jAHUS",
+              "name": "AppBar",
+              "reusable": true,
+              "width": 375,
+              "height": 56,
+              "fill": "$color.background",
+              "stroke": {
+                "align": "outside",
+                "thickness": 1,
+                "fill": "$color.border"
+              },
+              "padding": [
+                0,
+                "$comp.padding.x.md"
+              ],
+              "justifyContent": "space_between",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon_font",
+                  "id": "PCiB9",
+                  "name": "left-action",
+                  "width": 24,
+                  "height": 24,
+                  "iconFontName": "chevron-left",
+                  "iconFontFamily": "lucide",
+                  "fill": "$color.text-primary"
+                },
+                {
+                  "type": "text",
+                  "id": "Q8o36",
+                  "name": "title",
+                  "fill": "$color.text-primary",
+                  "content": "오늘의 할일",
+                  "fontFamily": "Inter",
+                  "fontSize": 17,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "icon_font",
+                  "id": "SDLA6",
+                  "name": "right-action",
+                  "width": 24,
+                  "height": 24,
+                  "iconFontName": "plus",
+                  "iconFontFamily": "lucide",
+                  "fill": "$color.primary"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "UhNNm",
+              "name": "BottomTabBar",
+              "reusable": true,
+              "width": 375,
+              "height": 62,
+              "fill": "$color.background",
+              "cornerRadius": 36,
+              "stroke": {
+                "align": "inside",
+                "thickness": 1,
+                "fill": "$color.border"
+              },
+              "padding": 4,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "3lkIU",
+                  "name": "tab-home",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "fill": "$color.primary",
+                  "cornerRadius": 26,
+                  "layout": "vertical",
+                  "gap": 3,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon_font",
+                      "id": "7pNOo",
+                      "name": "tab1Icon",
+                      "width": 18,
+                      "height": 18,
+                      "iconFontName": "house",
+                      "iconFontFamily": "lucide",
+                      "fill": "$color.text-on-primary"
+                    },
+                    {
+                      "type": "text",
+                      "id": "TQthR",
+                      "name": "tab1Label",
+                      "fill": "$color.text-on-primary",
+                      "content": "HOME",
+                      "fontFamily": "Inter",
+                      "fontSize": 10,
+                      "fontWeight": "600",
+                      "letterSpacing": 0.5
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "x6Uha",
+                  "name": "tab-today",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "cornerRadius": 26,
+                  "layout": "vertical",
+                  "gap": 3,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon_font",
+                      "id": "iL7Ct",
+                      "name": "tab2Icon",
+                      "width": 18,
+                      "height": 18,
+                      "iconFontName": "calendar",
+                      "iconFontFamily": "lucide",
+                      "fill": "$color.text-disabled"
+                    },
+                    {
+                      "type": "text",
+                      "id": "5IN9N",
+                      "name": "tab2Label",
+                      "fill": "$color.text-disabled",
+                      "content": "TODAY",
+                      "fontFamily": "Inter",
+                      "fontSize": 10,
+                      "fontWeight": "600",
+                      "letterSpacing": 0.5
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "2FmE8",
+                  "name": "tab-child",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "cornerRadius": 26,
+                  "layout": "vertical",
+                  "gap": 3,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon_font",
+                      "id": "jtFRC",
+                      "name": "tab3Icon",
+                      "width": 18,
+                      "height": 18,
+                      "iconFontName": "baby",
+                      "iconFontFamily": "lucide",
+                      "fill": "$color.text-disabled"
+                    },
+                    {
+                      "type": "text",
+                      "id": "Ko1xP",
+                      "name": "tab3Label",
+                      "fill": "$color.text-disabled",
+                      "content": "KIDS",
+                      "fontFamily": "Inter",
+                      "fontSize": 10,
+                      "fontWeight": "600",
+                      "letterSpacing": 0.5
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "0qwmB",
+                  "name": "tab-settings",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "cornerRadius": 26,
+                  "layout": "vertical",
+                  "gap": 3,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon_font",
+                      "id": "o0dSJ",
+                      "name": "tab4Icon",
+                      "width": 18,
+                      "height": 18,
+                      "iconFontName": "settings",
+                      "iconFontFamily": "lucide",
+                      "fill": "$color.text-disabled"
+                    },
+                    {
+                      "type": "text",
+                      "id": "gy4vO",
+                      "name": "tab4Label",
+                      "fill": "$color.text-disabled",
+                      "content": "MORE",
+                      "fontFamily": "Inter",
+                      "fontSize": 10,
+                      "fontWeight": "600",
+                      "letterSpacing": 0.5
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "WMk5r",
+              "name": "BottomSheet",
+              "reusable": true,
+              "width": 375,
+              "fill": "$color.background",
+              "cornerRadius": "$radius.xl",
+              "effect": {
+                "type": "shadow",
+                "shadowType": "outer",
+                "color": "#00000018",
+                "offset": {
+                  "x": 0,
+                  "y": -4
+                },
+                "blur": 24
+              },
+              "layout": "vertical",
+              "padding": [
+                12,
+                0,
+                24,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "0dNcI",
+                  "name": "handle",
+                  "width": 36,
+                  "height": 4,
+                  "fill": "$color.border",
+                  "cornerRadius": 2
+                },
+                {
+                  "type": "frame",
+                  "id": "SGn7G",
+                  "name": "header",
+                  "width": "fill_container",
+                  "padding": [
+                    12,
+                    16,
+                    8,
+                    16
+                  ],
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "UDQNA",
+                      "name": "title",
+                      "fill": "$color.text-primary",
+                      "content": "새 할일 추가",
+                      "fontFamily": "Inter",
+                      "fontSize": 17,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "icon_font",
+                      "id": "NA35l",
+                      "name": "close",
+                      "width": 20,
+                      "height": 20,
+                      "iconFontName": "x",
+                      "iconFontFamily": "lucide",
+                      "fill": "$color.text-secondary"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "KsPjm",
+                  "name": "content-slot",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 16,
+                  "padding": [
+                    8,
+                    16,
+                    0,
+                    16
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "5iS4p",
+                      "name": "sheetContentPlaceholder",
+                      "fill": "$color.text-disabled",
+                      "content": "콘텐츠 영역",
+                      "fontFamily": "Inter",
+                      "fontSize": 14
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "LWcrg",
+          "name": "Button Variations",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 20,
+          "children": [
+            {
+              "type": "text",
+              "id": "BuUec",
+              "name": "varTitle",
+              "fill": "$color.text-secondary",
+              "content": "Button Variations",
+              "fontFamily": "Inter",
+              "fontSize": 13,
+              "fontWeight": "600"
+            },
+            {
+              "type": "frame",
+              "id": "6fn4u",
+              "name": "style-primary",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 6,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "UXtec",
+                  "name": "priTitle",
+                  "fill": "$color.text-disabled",
+                  "content": "Primary",
+                  "fontFamily": "Inter",
+                  "fontSize": 11,
+                  "fontWeight": "500"
+                },
+                {
+                  "type": "frame",
+                  "id": "8Qapp",
+                  "name": "row-sm",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "ePvCc",
+                      "name": "Button/Primary/Sm/Default",
+                      "reusable": true,
+                      "fill": "$color.primary",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.md"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Faejt",
+                          "name": "label",
+                          "fill": "$color.text-on-primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "FLyar",
+                      "name": "Button/Primary/Sm/Hover",
+                      "reusable": true,
+                      "fill": "$color.brand.300",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.md"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "TSbM1",
+                          "name": "label",
+                          "fill": "$color.text-on-primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "JLYod",
+                      "name": "Button/Primary/Sm/Press",
+                      "reusable": true,
+                      "fill": "$color.primary-hover",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.md"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "y7OQQ",
+                          "name": "label",
+                          "fill": "$color.text-on-primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "CaaNK",
+                      "name": "Button/Primary/Sm/Disable",
+                      "reusable": true,
+                      "fill": "$color.surface",
+                      "cornerRadius": "$radius.md",
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "$color.border"
+                      },
+                      "padding": [
+                        0,
+                        "$comp.padding.x.md"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "RZTAr",
+                          "name": "label",
+                          "fill": "$color.text-disabled",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "bpxp9",
+                  "name": "row-md",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "amXst",
+                      "name": "Button/Primary/Md/Hover",
+                      "reusable": true,
+                      "fill": "$color.brand.300",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "MxShx",
+                          "name": "label",
+                          "fill": "$color.text-on-primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "KUM1S",
+                      "name": "Button/Primary/Md/Press",
+                      "reusable": true,
+                      "fill": "$color.primary-hover",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "uUGmJ",
+                          "name": "label",
+                          "fill": "$color.text-on-primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "VEvvF",
+                      "name": "Button/Primary/Md/Disable",
+                      "reusable": true,
+                      "fill": "$color.surface",
+                      "cornerRadius": "$radius.md",
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "$color.border"
+                      },
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "JWiP1",
+                          "name": "label",
+                          "fill": "$color.text-disabled",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "Au4v7",
+                  "name": "row-lg",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "DnQA1",
+                      "name": "Button/Primary/Lg/Default",
+                      "reusable": true,
+                      "fill": "$color.primary",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "0BWoB",
+                          "name": "label",
+                          "fill": "$color.text-on-primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 17,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "LQZ7r",
+                      "name": "Button/Primary/Lg/Hover",
+                      "reusable": true,
+                      "fill": "$color.brand.300",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "3uaaE",
+                          "name": "label",
+                          "fill": "$color.text-on-primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 17,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "nhZHs",
+                      "name": "Button/Primary/Lg/Press",
+                      "reusable": true,
+                      "fill": "$color.primary-hover",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "vo33j",
+                          "name": "label",
+                          "fill": "$color.text-on-primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 17,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "5Bf7E",
+                      "name": "Button/Primary/Lg/Disable",
+                      "reusable": true,
+                      "fill": "$color.surface",
+                      "cornerRadius": "$radius.md",
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "$color.border"
+                      },
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Vczfg",
+                          "name": "label",
+                          "fill": "$color.text-disabled",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 17,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "Ew59e",
+              "name": "style-secondary",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 6,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "vQLkS",
+                  "name": "secTitle",
+                  "fill": "$color.text-disabled",
+                  "content": "Secondary",
+                  "fontFamily": "Inter",
+                  "fontSize": 11,
+                  "fontWeight": "500"
+                },
+                {
+                  "type": "frame",
+                  "id": "BxXCP",
+                  "name": "row-sm",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "b5SWS",
+                      "name": "Button/Secondary/Sm/Default",
+                      "reusable": true,
+                      "fill": "$color.surface",
+                      "cornerRadius": "$radius.md",
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "$color.border"
+                      },
+                      "padding": [
+                        0,
+                        "$comp.padding.x.md"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "KAjzA",
+                          "name": "label",
+                          "fill": "$color.text-primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "GlCmT",
+                      "name": "Button/Secondary/Sm/Hover",
+                      "reusable": true,
+                      "fill": "$color.neutral.200",
+                      "cornerRadius": "$radius.md",
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "$color.border"
+                      },
+                      "padding": [
+                        0,
+                        "$comp.padding.x.md"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "aB0mX",
+                          "name": "label",
+                          "fill": "$color.text-primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "JarZF",
+                      "name": "Button/Secondary/Sm/Press",
+                      "reusable": true,
+                      "fill": "$color.neutral.300",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.md"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "KmaKe",
+                          "name": "label",
+                          "fill": "$color.text-primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "FQiPB",
+                      "name": "Button/Secondary/Sm/Disable",
+                      "reusable": true,
+                      "fill": "$color.surface",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.md"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "RwfBq",
+                          "name": "label",
+                          "fill": "$color.text-disabled",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "Sfrro",
+                  "name": "row-md",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "OR3kJ",
+                      "name": "Button/Secondary/Md/Hover",
+                      "reusable": true,
+                      "fill": "$color.neutral.200",
+                      "cornerRadius": "$radius.md",
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "$color.border"
+                      },
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "w4h48",
+                          "name": "label",
+                          "fill": "$color.text-primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "uzo22",
+                      "name": "Button/Secondary/Md/Press",
+                      "reusable": true,
+                      "fill": "$color.neutral.300",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "AcTTJ",
+                          "name": "label",
+                          "fill": "$color.text-primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "hUoVx",
+                      "name": "Button/Secondary/Md/Disable",
+                      "reusable": true,
+                      "fill": "$color.surface",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "IlfY2",
+                          "name": "label",
+                          "fill": "$color.text-disabled",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "LJ5c9",
+                  "name": "row-lg",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "cGw82",
+                      "name": "Button/Secondary/Lg/Default",
+                      "reusable": true,
+                      "fill": "$color.surface",
+                      "cornerRadius": "$radius.md",
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "$color.border"
+                      },
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "jPB3f",
+                          "name": "label",
+                          "fill": "$color.text-primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 17,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "3ZUSB",
+                      "name": "Button/Secondary/Lg/Hover",
+                      "reusable": true,
+                      "fill": "$color.neutral.200",
+                      "cornerRadius": "$radius.md",
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "$color.border"
+                      },
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "lgVxI",
+                          "name": "label",
+                          "fill": "$color.text-primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 17,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fyas7",
+                      "name": "Button/Secondary/Lg/Press",
+                      "reusable": true,
+                      "fill": "$color.neutral.300",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "5kZjh",
+                          "name": "label",
+                          "fill": "$color.text-primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 17,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "kUzDa",
+                      "name": "Button/Secondary/Lg/Disable",
+                      "reusable": true,
+                      "fill": "$color.surface",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "FS5I7",
+                          "name": "label",
+                          "fill": "$color.text-disabled",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 17,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "pQw93",
+              "name": "style-ghost",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 6,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "wsTDF",
+                  "name": "ghoTitle",
+                  "fill": "$color.text-disabled",
+                  "content": "Ghost",
+                  "fontFamily": "Inter",
+                  "fontSize": 11,
+                  "fontWeight": "500"
+                },
+                {
+                  "type": "frame",
+                  "id": "Am6aH",
+                  "name": "row-sm",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "FBCpJ",
+                      "name": "Button/Ghost/Sm/Default",
+                      "reusable": true,
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.md"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "oFh3W",
+                          "name": "label",
+                          "fill": "$color.primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "YwEos",
+                      "name": "Button/Ghost/Sm/Hover",
+                      "reusable": true,
+                      "fill": "$color.primary-subtle",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.md"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "l5Zhb",
+                          "name": "label",
+                          "fill": "$color.primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "wsr3i",
+                      "name": "Button/Ghost/Sm/Press",
+                      "reusable": true,
+                      "fill": "$color.brand.100",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.md"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "fZXgn",
+                          "name": "label",
+                          "fill": "$color.primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "3inzP",
+                      "name": "Button/Ghost/Sm/Disable",
+                      "reusable": true,
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.md"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "NZPIo",
+                          "name": "label",
+                          "fill": "$color.text-disabled",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "L7J0v",
+                  "name": "row-md",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "NH8CJ",
+                      "name": "Button/Ghost/Md/Hover",
+                      "reusable": true,
+                      "fill": "$color.primary-subtle",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "zqXFT",
+                          "name": "label",
+                          "fill": "$color.primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "4armY",
+                      "name": "Button/Ghost/Md/Press",
+                      "reusable": true,
+                      "fill": "$color.brand.100",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "wE8ED",
+                          "name": "label",
+                          "fill": "$color.primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "K850T",
+                      "name": "Button/Ghost/Md/Disable",
+                      "reusable": true,
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "EptgB",
+                          "name": "label",
+                          "fill": "$color.text-disabled",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "fUx0R",
+                  "name": "row-lg",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "N1P2T",
+                      "name": "Button/Ghost/Lg/Default",
+                      "reusable": true,
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "IH2GI",
+                          "name": "label",
+                          "fill": "$color.primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 17,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "JLqym",
+                      "name": "Button/Ghost/Lg/Hover",
+                      "reusable": true,
+                      "fill": "$color.primary-subtle",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "9TMaj",
+                          "name": "label",
+                          "fill": "$color.primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 17,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "s8JXw",
+                      "name": "Button/Ghost/Lg/Press",
+                      "reusable": true,
+                      "fill": "$color.brand.100",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "NNFgl",
+                          "name": "label",
+                          "fill": "$color.primary",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 17,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "CO4eF",
+                      "name": "Button/Ghost/Lg/Disable",
+                      "reusable": true,
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "W2N9d",
+                          "name": "label",
+                          "fill": "$color.text-disabled",
+                          "content": "버튼",
+                          "fontFamily": "Inter",
+                          "fontSize": 17,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "1xYZu",
+              "name": "style-danger",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 6,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "Z7gDA",
+                  "name": "danTitle",
+                  "fill": "$color.text-disabled",
+                  "content": "Danger",
+                  "fontFamily": "Inter",
+                  "fontSize": 11,
+                  "fontWeight": "500"
+                },
+                {
+                  "type": "frame",
+                  "id": "xaREQ",
+                  "name": "row-sm",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "WBkwy",
+                      "name": "Button/Danger/Sm/Default",
+                      "reusable": true,
+                      "fill": "$color.error",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.md"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "eTFii",
+                          "name": "label",
+                          "fill": "$color.text-on-primary",
+                          "content": "삭제",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rYXQo",
+                      "name": "Button/Danger/Sm/Hover",
+                      "reusable": true,
+                      "fill": "#EF5050",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.md"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "5EYFQ",
+                          "name": "label",
+                          "fill": "$color.text-on-primary",
+                          "content": "삭제",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dWrwe",
+                      "name": "Button/Danger/Sm/Press",
+                      "reusable": true,
+                      "fill": "#B82B2B",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.md"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "d6n9y",
+                          "name": "label",
+                          "fill": "$color.text-on-primary",
+                          "content": "삭제",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "lvAVu",
+                      "name": "Button/Danger/Sm/Disable",
+                      "reusable": true,
+                      "fill": "$color.surface",
+                      "cornerRadius": "$radius.md",
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "$color.border"
+                      },
+                      "padding": [
+                        0,
+                        "$comp.padding.x.md"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "oPkWb",
+                          "name": "label",
+                          "fill": "$color.text-disabled",
+                          "content": "삭제",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "woK0c",
+                  "name": "row-md",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "eVImA",
+                      "name": "Button/Danger/Md/Hover",
+                      "reusable": true,
+                      "fill": "#EF5050",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "rOWUm",
+                          "name": "label",
+                          "fill": "$color.text-on-primary",
+                          "content": "삭제",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "PVIzj",
+                      "name": "Button/Danger/Md/Press",
+                      "reusable": true,
+                      "fill": "#B82B2B",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "tVaFo",
+                          "name": "label",
+                          "fill": "$color.text-on-primary",
+                          "content": "삭제",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "4q56W",
+                      "name": "Button/Danger/Md/Disable",
+                      "reusable": true,
+                      "fill": "$color.surface",
+                      "cornerRadius": "$radius.md",
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "$color.border"
+                      },
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "JyBDM",
+                          "name": "label",
+                          "fill": "$color.text-disabled",
+                          "content": "삭제",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "ehOoy",
+                  "name": "row-lg",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "GFCJF",
+                      "name": "Button/Danger/Lg/Default",
+                      "reusable": true,
+                      "fill": "$color.error",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "BjOLT",
+                          "name": "label",
+                          "fill": "$color.text-on-primary",
+                          "content": "삭제",
+                          "fontFamily": "Inter",
+                          "fontSize": 17,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "reJmL",
+                      "name": "Button/Danger/Lg/Hover",
+                      "reusable": true,
+                      "fill": "#EF5050",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "wVrLU",
+                          "name": "label",
+                          "fill": "$color.text-on-primary",
+                          "content": "삭제",
+                          "fontFamily": "Inter",
+                          "fontSize": 17,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "6tQkp",
+                      "name": "Button/Danger/Lg/Press",
+                      "reusable": true,
+                      "fill": "#B82B2B",
+                      "cornerRadius": "$radius.md",
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "ePsPV",
+                          "name": "label",
+                          "fill": "$color.text-on-primary",
+                          "content": "삭제",
+                          "fontFamily": "Inter",
+                          "fontSize": 17,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "zDnyG",
+                      "name": "Button/Danger/Lg/Disable",
+                      "reusable": true,
+                      "fill": "$color.surface",
+                      "cornerRadius": "$radius.md",
+                      "stroke": {
+                        "align": "inside",
+                        "thickness": 1,
+                        "fill": "$color.border"
+                      },
+                      "padding": [
+                        0,
+                        "$comp.padding.x.lg"
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "oFhmc",
+                          "name": "label",
+                          "fill": "$color.text-disabled",
+                          "content": "삭제",
+                          "fontFamily": "Inter",
+                          "fontSize": 17,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "themes": {
+    "mode": [
+      "Default",
+      "Dark"
+    ],
+    "locale": [
+      "ja",
+      "en",
+      "Default"
+    ]
+  },
+  "variables": {
+    "color.brand.500": {
+      "type": "color",
+      "value": "#E8725A"
+    },
+    "spacing.4": {
+      "type": "number",
+      "value": 16
+    },
+    "color.brand.100": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#FFE4DC",
+          "theme": {
+            "mode": "Default"
+          }
+        },
+        {
+          "value": "#5C2519",
+          "theme": {
+            "mode": "Dark"
+          }
+        }
+      ]
+    },
+    "color.brand.300": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#F5A08A",
+          "theme": {
+            "mode": "Default"
+          }
+        },
+        {
+          "value": "#C46044",
+          "theme": {
+            "mode": "Dark"
+          }
+        }
+      ]
+    },
+    "color.brand.50": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#FFF5F2",
+          "theme": {
+            "mode": "Default"
+          }
+        },
+        {
+          "value": "#3D1A14",
+          "theme": {
+            "mode": "Dark"
+          }
+        }
+      ]
+    },
+    "color.brand.700": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#C4503A",
+          "theme": {
+            "mode": "Default"
+          }
+        },
+        {
+          "value": "#F28F78",
+          "theme": {
+            "mode": "Dark"
+          }
+        }
+      ]
+    },
+    "color.brand.900": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#8C2E1E",
+          "theme": {
+            "mode": "Default"
+          }
+        },
+        {
+          "value": "#FBC4B6",
+          "theme": {
+            "mode": "Dark"
+          }
+        }
+      ]
+    },
+    "color.neutral.0": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#FFFFFF",
+          "theme": {
+            "mode": "Default"
+          }
+        },
+        {
+          "value": "#111110",
+          "theme": {
+            "mode": "Dark"
+          }
+        }
+      ]
+    },
+    "color.neutral.100": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#F5F1EC",
+          "theme": {
+            "mode": "Default"
+          }
+        },
+        {
+          "value": "#242220",
+          "theme": {
+            "mode": "Dark"
+          }
+        }
+      ]
+    },
+    "color.neutral.200": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#EAE5DF",
+          "theme": {
+            "mode": "Default"
+          }
+        },
+        {
+          "value": "#2E2C29",
+          "theme": {
+            "mode": "Dark"
+          }
+        }
+      ]
+    },
+    "color.neutral.300": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#D4CECA",
+          "theme": {
+            "mode": "Default"
+          }
+        },
+        {
+          "value": "#3D3B38",
+          "theme": {
+            "mode": "Dark"
+          }
+        }
+      ]
+    },
+    "color.neutral.50": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#FBF8F5",
+          "theme": {
+            "mode": "Default"
+          }
+        },
+        {
+          "value": "#1A1917",
+          "theme": {
+            "mode": "Dark"
+          }
+        }
+      ]
+    },
+    "color.neutral.500": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#8C8681",
+          "theme": {
+            "mode": "Default"
+          }
+        },
+        {
+          "value": "#7A7570",
+          "theme": {
+            "mode": "Dark"
+          }
+        }
+      ]
+    },
+    "color.neutral.700": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#4A4640",
+          "theme": {
+            "mode": "Default"
+          }
+        },
+        {
+          "value": "#B8B3AE",
+          "theme": {
+            "mode": "Dark"
+          }
+        }
+      ]
+    },
+    "color.neutral.900": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#1A1714",
+          "theme": {
+            "mode": "Default"
+          }
+        },
+        {
+          "value": "#F0EDE8",
+          "theme": {
+            "mode": "Dark"
+          }
+        }
+      ]
+    },
+    "color.semantic.error": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#D93535",
+          "theme": {
+            "mode": "Default"
+          }
+        },
+        {
+          "value": "#F04545",
+          "theme": {
+            "mode": "Dark"
+          }
+        }
+      ]
+    },
+    "color.semantic.success": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#3DA35D",
+          "theme": {
+            "mode": "Default"
+          }
+        },
+        {
+          "value": "#4DBF70",
+          "theme": {
+            "mode": "Dark"
+          }
+        }
+      ]
+    },
+    "color.semantic.warning": {
+      "type": "color",
+      "value": [
+        {
+          "value": "#E5A020",
+          "theme": {
+            "mode": "Default"
+          }
+        },
+        {
+          "value": "#F5B030",
+          "theme": {
+            "mode": "Dark"
+          }
+        }
+      ]
+    },
+    "color.background": {
+      "type": "color",
+      "value": "$color.neutral.0"
+    },
+    "color.border": {
+      "type": "color",
+      "value": "$color.neutral.300"
+    },
+    "color.error": {
+      "type": "color",
+      "value": "$color.semantic.error"
+    },
+    "color.primary": {
+      "type": "color",
+      "value": "$color.brand.500"
+    },
+    "color.primary-hover": {
+      "type": "color",
+      "value": "$color.brand.700"
+    },
+    "color.primary-subtle": {
+      "type": "color",
+      "value": "$color.brand.50"
+    },
+    "color.success": {
+      "type": "color",
+      "value": "$color.semantic.success"
+    },
+    "color.surface": {
+      "type": "color",
+      "value": "$color.neutral.100"
+    },
+    "color.text-disabled": {
+      "type": "color",
+      "value": "$color.neutral.300"
+    },
+    "color.text-on-primary": {
+      "type": "color",
+      "value": "$color.neutral.0"
+    },
+    "color.text-primary": {
+      "type": "color",
+      "value": "$color.neutral.900"
+    },
+    "color.text-secondary": {
+      "type": "color",
+      "value": "$color.neutral.700"
+    },
+    "color.warning": {
+      "type": "color",
+      "value": "$color.semantic.warning"
+    },
+    "font.size.2xl": {
+      "type": "number",
+      "value": 24
+    },
+    "font.size.3xl": {
+      "type": "number",
+      "value": 30
+    },
+    "font.size.4xl": {
+      "type": "number",
+      "value": 36
+    },
+    "font.size.lg": {
+      "type": "number",
+      "value": 17
+    },
+    "font.size.md": {
+      "type": "number",
+      "value": 15
+    },
+    "font.size.sm": {
+      "type": "number",
+      "value": 13
+    },
+    "font.size.xl": {
+      "type": "number",
+      "value": 20
+    },
+    "font.size.xs": {
+      "type": "number",
+      "value": 11
+    },
+    "font.weight.bold": {
+      "type": "number",
+      "value": 700
+    },
+    "font.weight.medium": {
+      "type": "number",
+      "value": 500
+    },
+    "font.weight.regular": {
+      "type": "number",
+      "value": 400
+    },
+    "font.weight.semibold": {
+      "type": "number",
+      "value": [
+        {
+          "value": 600,
+          "theme": {
+            "locale": "Default"
+          }
+        },
+        {
+          "value": 600,
+          "theme": {
+            "locale": "en"
+          }
+        },
+        {
+          "value": 500,
+          "theme": {
+            "locale": "ja"
+          }
+        }
+      ]
+    },
+    "radius.2xl": {
+      "type": "number",
+      "value": 24
+    },
+    "radius.full": {
+      "type": "number",
+      "value": 9999
+    },
+    "radius.lg": {
+      "type": "number",
+      "value": 12
+    },
+    "radius.md": {
+      "type": "number",
+      "value": 8
+    },
+    "radius.sm": {
+      "type": "number",
+      "value": 4
+    },
+    "radius.xl": {
+      "type": "number",
+      "value": 16
+    },
+    "spacing.1": {
+      "type": "number",
+      "value": 4
+    },
+    "spacing.10": {
+      "type": "number",
+      "value": 40
+    },
+    "spacing.12": {
+      "type": "number",
+      "value": 48
+    },
+    "spacing.2": {
+      "type": "number",
+      "value": 8
+    },
+    "spacing.3": {
+      "type": "number",
+      "value": 12
+    },
+    "spacing.5": {
+      "type": "number",
+      "value": 20
+    },
+    "spacing.6": {
+      "type": "number",
+      "value": 24
+    },
+    "spacing.8": {
+      "type": "number",
+      "value": 32
+    },
+    "font.family.sans": {
+      "type": "string",
+      "value": [
+        {
+          "value": "Pretendard, Apple SD Gothic Neo, sans-serif",
+          "theme": {
+            "locale": "Default"
+          }
+        },
+        {
+          "value": "Inter, system-ui, sans-serif",
+          "theme": {
+            "locale": "en"
+          }
+        },
+        {
+          "value": "Noto Sans JP, Hiragino Sans, sans-serif",
+          "theme": {
+            "locale": "ja"
+          }
+        }
+      ]
+    },
+    "font.letterSpacing.normal": {
+      "type": "number",
+      "value": [
+        {
+          "value": -0.01,
+          "theme": {
+            "locale": "Default"
+          }
+        },
+        {
+          "value": 0,
+          "theme": {
+            "locale": "en"
+          }
+        },
+        {
+          "value": 0.04,
+          "theme": {
+            "locale": "ja"
+          }
+        }
+      ]
+    },
+    "font.letterSpacing.tight": {
+      "type": "number",
+      "value": [
+        {
+          "value": -0.04,
+          "theme": {
+            "locale": "Default"
+          }
+        },
+        {
+          "value": -0.02,
+          "theme": {
+            "locale": "en"
+          }
+        },
+        {
+          "value": 0,
+          "theme": {
+            "locale": "ja"
+          }
+        }
+      ]
+    },
+    "font.letterSpacing.wide": {
+      "type": "number",
+      "value": [
+        {
+          "value": 0.02,
+          "theme": {
+            "locale": "Default"
+          }
+        },
+        {
+          "value": 0.04,
+          "theme": {
+            "locale": "en"
+          }
+        },
+        {
+          "value": 0.08,
+          "theme": {
+            "locale": "ja"
+          }
+        }
+      ]
+    },
+    "font.lineHeight.normal": {
+      "type": "number",
+      "value": [
+        {
+          "value": 1.6,
+          "theme": {
+            "locale": "Default"
+          }
+        },
+        {
+          "value": 1.5,
+          "theme": {
+            "locale": "en"
+          }
+        },
+        {
+          "value": 1.75,
+          "theme": {
+            "locale": "ja"
+          }
+        }
+      ]
+    },
+    "font.lineHeight.relaxed": {
+      "type": "number",
+      "value": [
+        {
+          "value": 1.9,
+          "theme": {
+            "locale": "Default"
+          }
+        },
+        {
+          "value": 1.75,
+          "theme": {
+            "locale": "en"
+          }
+        },
+        {
+          "value": 2,
+          "theme": {
+            "locale": "ja"
+          }
+        }
+      ]
+    },
+    "font.lineHeight.tight": {
+      "type": "number",
+      "value": [
+        {
+          "value": 1.3,
+          "theme": {
+            "locale": "Default"
+          }
+        },
+        {
+          "value": 1.2,
+          "theme": {
+            "locale": "en"
+          }
+        },
+        {
+          "value": 1.4,
+          "theme": {
+            "locale": "ja"
+          }
+        }
+      ]
+    },
+    "comp.gap.lg": {
+      "type": "number",
+      "value": 16
+    },
+    "comp.gap.md": {
+      "type": "number",
+      "value": 12
+    },
+    "comp.gap.sm": {
+      "type": "number",
+      "value": 8
+    },
+    "comp.gap.xs": {
+      "type": "number",
+      "value": 4
+    },
+    "comp.height.appbar": {
+      "type": "number",
+      "value": 56
+    },
+    "comp.height.lg": {
+      "type": "number",
+      "value": 48
+    },
+    "comp.height.md": {
+      "type": "number",
+      "value": 44
+    },
+    "comp.height.sm": {
+      "type": "number",
+      "value": 32
+    },
+    "comp.height.tabbar": {
+      "type": "number",
+      "value": 62
+    },
+    "comp.padding.x.badge": {
+      "type": "number",
+      "value": 10
+    },
+    "comp.padding.x.lg": {
+      "type": "number",
+      "value": 20
+    },
+    "comp.padding.x.md": {
+      "type": "number",
+      "value": 16
+    },
+    "comp.padding.y.badge": {
+      "type": "number",
+      "value": 4
+    },
+    "comp.padding.y.lg": {
+      "type": "number",
+      "value": 14
+    },
+    "comp.padding.y.md": {
+      "type": "number",
+      "value": 12
+    }
+  }
+}

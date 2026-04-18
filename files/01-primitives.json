@@ -1,0 +1,386 @@
+{
+  "primitives": {
+    "color": {
+      "red": {
+        "50": {
+          "value": "#FFF6F7",
+          "type": "color"
+        },
+        "100": {
+          "value": "#FFE6E7",
+          "type": "color"
+        },
+        "200": {
+          "value": "#FFC8C8",
+          "type": "color"
+        },
+        "300": {
+          "value": "#FFA09E",
+          "type": "color"
+        },
+        "400": {
+          "value": "#FF6C6B",
+          "type": "color"
+        },
+        "500": {
+          "value": "#E64042",
+          "type": "color"
+        },
+        "600": {
+          "value": "#C5031A",
+          "type": "color"
+        },
+        "700": {
+          "value": "#92020C",
+          "type": "color"
+        },
+        "800": {
+          "value": "#4D0003",
+          "type": "color"
+        },
+        "900": {
+          "value": "#320001",
+          "type": "color"
+        }
+      },
+      "brown": {
+        "50": {
+          "value": "#FFFBF9",
+          "type": "color"
+        },
+        "100": {
+          "value": "#FAEFE9",
+          "type": "color"
+        },
+        "200": {
+          "value": "#E8DCD5",
+          "type": "color"
+        },
+        "300": {
+          "value": "#CEC0B9",
+          "type": "color"
+        },
+        "400": {
+          "value": "#AF9F97",
+          "type": "color"
+        },
+        "500": {
+          "value": "#8D7D74",
+          "type": "color"
+        },
+        "600": {
+          "value": "#6D5C53",
+          "type": "color"
+        },
+        "700": {
+          "value": "#503F36",
+          "type": "color"
+        },
+        "800": {
+          "value": "#37261D",
+          "type": "color"
+        },
+        "900": {
+          "value": "#221109",
+          "type": "color"
+        }
+      },
+      "neutral": {
+        "50": {
+          "value": "#F8F8F8",
+          "type": "color"
+        },
+        "100": {
+          "value": "#F2F2F2",
+          "type": "color"
+        },
+        "150": {
+          "value": "#E9E9E9",
+          "type": "color"
+        },
+        "200": {
+          "value": "#DCDCDC",
+          "type": "color"
+        },
+        "250": {
+          "value": "#CCCCCC",
+          "type": "color"
+        },
+        "300": {
+          "value": "#BABABA",
+          "type": "color"
+        },
+        "400": {
+          "value": "#A6A6A6",
+          "type": "color"
+        },
+        "500": {
+          "value": "#919191",
+          "type": "color"
+        },
+        "550": {
+          "value": "#7B7B7B",
+          "type": "color"
+        },
+        "600": {
+          "value": "#666666",
+          "type": "color"
+        },
+        "700": {
+          "value": "#525252",
+          "type": "color"
+        },
+        "750": {
+          "value": "#404040",
+          "type": "color"
+        },
+        "800": {
+          "value": "#313131",
+          "type": "color"
+        },
+        "900": {
+          "value": "#242424",
+          "type": "color"
+        }
+      },
+      "base": {
+        "white": {
+          "value": "#FFFFFF",
+          "type": "color"
+        },
+        "black1000": {
+          "value": "#403B3B",
+          "type": "color"
+        }
+      }
+    },
+    "font": {
+      "size": {
+        "3xs": {
+          "value": "8",
+          "type": "fontSizes"
+        },
+        "2xs": {
+          "value": "10",
+          "type": "fontSizes"
+        },
+        "xs": {
+          "value": "12",
+          "type": "fontSizes"
+        },
+        "sm": {
+          "value": "16",
+          "type": "fontSizes"
+        },
+        "md": {
+          "value": "20",
+          "type": "fontSizes"
+        },
+        "lg": {
+          "value": "24",
+          "type": "fontSizes"
+        },
+        "xl": {
+          "value": "28",
+          "type": "fontSizes"
+        },
+        "2xl": {
+          "value": "32",
+          "type": "fontSizes"
+        },
+        "3xl": {
+          "value": "40",
+          "type": "fontSizes"
+        }
+      },
+      "lineHeight": {
+        "tight": {
+          "value": "120%",
+          "type": "lineHeights"
+        },
+        "relaxed": {
+          "value": "160%",
+          "type": "lineHeights"
+        }
+      },
+      "weight": {
+        "regular": {
+          "value": "Regular",
+          "type": "fontWeights"
+        }
+      },
+      "letterSpacing": {
+        "normal": {
+          "value": "0",
+          "type": "letterSpacing"
+        }
+      },
+      "family": {
+        "ko": {
+          "value": "Jua",
+          "type": "fontFamilies"
+        },
+        "ja": {
+          "value": "Zen Maru Gothic",
+          "type": "fontFamilies"
+        },
+        "zh-cn": {
+          "value": "YOUSHEhaoshenti",
+          "type": "fontFamilies"
+        },
+        "zh-tw": {
+          "value": "jf-openhuninn-2.1",
+          "type": "fontFamilies"
+        },
+        "th": {
+          "value": "Mali",
+          "type": "fontFamilies"
+        },
+        "latin": {
+          "value": "Fredoka",
+          "type": "fontFamilies"
+        }
+      }
+    },
+    "space": {
+      "0": {
+        "value": "0",
+        "type": "spacing"
+      },
+      "1": {
+        "value": "2",
+        "type": "spacing"
+      },
+      "2": {
+        "value": "4",
+        "type": "spacing"
+      },
+      "3": {
+        "value": "8",
+        "type": "spacing"
+      },
+      "4": {
+        "value": "12",
+        "type": "spacing"
+      },
+      "5": {
+        "value": "16",
+        "type": "spacing"
+      },
+      "6": {
+        "value": "20",
+        "type": "spacing"
+      },
+      "7": {
+        "value": "24",
+        "type": "spacing"
+      },
+      "8": {
+        "value": "32",
+        "type": "spacing"
+      },
+      "9": {
+        "value": "40",
+        "type": "spacing"
+      },
+      "10": {
+        "value": "48",
+        "type": "spacing"
+      },
+      "11": {
+        "value": "64",
+        "type": "spacing"
+      },
+      "12": {
+        "value": "80",
+        "type": "spacing"
+      },
+      "13": {
+        "value": "96",
+        "type": "spacing"
+      }
+    },
+    "size": {
+      "icon": {
+        "sm": {
+          "value": "16",
+          "type": "sizing"
+        },
+        "md": {
+          "value": "20",
+          "type": "sizing"
+        },
+        "lg": {
+          "value": "24",
+          "type": "sizing"
+        },
+        "xl": {
+          "value": "32",
+          "type": "sizing"
+        },
+        "2xl": {
+          "value": "48",
+          "type": "sizing"
+        }
+      },
+      "control": {
+        "sm": {
+          "value": "32",
+          "type": "sizing"
+        },
+        "md": {
+          "value": "44",
+          "type": "sizing"
+        },
+        "lg": {
+          "value": "48",
+          "type": "sizing"
+        },
+        "xl": {
+          "value": "56",
+          "type": "sizing"
+        }
+      },
+      "touch": {
+        "min": {
+          "value": "44",
+          "type": "sizing"
+        }
+      }
+    },
+    "radius": {
+      "none": {
+        "value": "0",
+        "type": "borderRadius"
+      },
+      "xs": {
+        "value": "4",
+        "type": "borderRadius"
+      },
+      "sm": {
+        "value": "8",
+        "type": "borderRadius"
+      },
+      "md": {
+        "value": "12",
+        "type": "borderRadius"
+      },
+      "lg": {
+        "value": "16",
+        "type": "borderRadius"
+      },
+      "xl": {
+        "value": "24",
+        "type": "borderRadius"
+      },
+      "2xl": {
+        "value": "32",
+        "type": "borderRadius"
+      },
+      "full": {
+        "value": "9999",
+        "type": "borderRadius"
+      }
+    }
+  }
+}

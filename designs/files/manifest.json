@@ -1,0 +1,7 @@
+{
+  "name": "ParenTodo Button Generator",
+  "id": "parentodo-button-gen",
+  "api": "1.0.0",
+  "main": "code.js",
+  "editorType": ["figma"]
+}

@@ -1,0 +1,12 @@
+{
+  "semantic": {
+    "font": {
+      "family": {
+        "default": {
+          "value": "{primitives.font.family.latin}",
+          "type": "fontFamilies"
+        }
+      }
+    }
+  }
+}

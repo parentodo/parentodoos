@@ -1,0 +1,224 @@
+{
+  "semantic": {
+    "display": {
+      "large": {
+        "value": {
+          "fontFamily": "{semantic.font.family.default}",
+          "fontWeight": "{primitives.font.weight.regular}",
+          "fontSize": "{primitives.font.size.3xl}",
+          "lineHeight": "{primitives.font.lineHeight.tight}",
+          "letterSpacing": "{primitives.font.letterSpacing.normal}"
+        },
+        "type": "typography"
+      },
+      "medium": {
+        "value": {
+          "fontFamily": "{semantic.font.family.default}",
+          "fontWeight": "{primitives.font.weight.regular}",
+          "fontSize": "{primitives.font.size.2xl}",
+          "lineHeight": "{primitives.font.lineHeight.tight}",
+          "letterSpacing": "{primitives.font.letterSpacing.normal}"
+        },
+        "type": "typography"
+      }
+    },
+    "heading": {
+      "h1": {
+        "value": {
+          "fontFamily": "{semantic.font.family.default}",
+          "fontWeight": "{primitives.font.weight.regular}",
+          "fontSize": "{primitives.font.size.xl}",
+          "lineHeight": "{primitives.font.lineHeight.tight}",
+          "letterSpacing": "{primitives.font.letterSpacing.normal}"
+        },
+        "type": "typography"
+      },
+      "h2": {
+        "value": {
+          "fontFamily": "{semantic.font.family.default}",
+          "fontWeight": "{primitives.font.weight.regular}",
+          "fontSize": "{primitives.font.size.lg}",
+          "lineHeight": "{primitives.font.lineHeight.relaxed}",
+          "letterSpacing": "{primitives.font.letterSpacing.normal}"
+        },
+        "type": "typography"
+      },
+      "h3": {
+        "value": {
+          "fontFamily": "{semantic.font.family.default}",
+          "fontWeight": "{primitives.font.weight.regular}",
+          "fontSize": "{primitives.font.size.md}",
+          "lineHeight": "{primitives.font.lineHeight.relaxed}",
+          "letterSpacing": "{primitives.font.letterSpacing.normal}"
+        },
+        "type": "typography"
+      }
+    },
+    "body": {
+      "large": {
+        "value": {
+          "fontFamily": "{semantic.font.family.default}",
+          "fontWeight": "{primitives.font.weight.regular}",
+          "fontSize": "{primitives.font.size.sm}",
+          "lineHeight": "{primitives.font.lineHeight.relaxed}",
+          "letterSpacing": "{primitives.font.letterSpacing.normal}"
+        },
+        "type": "typography"
+      },
+      "small": {
+        "value": {
+          "fontFamily": "{semantic.font.family.default}",
+          "fontWeight": "{primitives.font.weight.regular}",
+          "fontSize": "{primitives.font.size.xs}",
+          "lineHeight": "{primitives.font.lineHeight.relaxed}",
+          "letterSpacing": "{primitives.font.letterSpacing.normal}"
+        },
+        "type": "typography"
+      }
+    },
+    "label": {
+      "micro": {
+        "value": {
+          "fontFamily": "{semantic.font.family.default}",
+          "fontWeight": "{primitives.font.weight.regular}",
+          "fontSize": "{primitives.font.size.2xs}",
+          "lineHeight": "{primitives.font.lineHeight.relaxed}",
+          "letterSpacing": "{primitives.font.letterSpacing.normal}"
+        },
+        "type": "typography"
+      },
+      "nano": {
+        "value": {
+          "fontFamily": "{semantic.font.family.default}",
+          "fontWeight": "{primitives.font.weight.regular}",
+          "fontSize": "{primitives.font.size.3xs}",
+          "lineHeight": "{primitives.font.lineHeight.relaxed}",
+          "letterSpacing": "{primitives.font.letterSpacing.normal}"
+        },
+        "type": "typography"
+      }
+    },
+    "inset": {
+      "xs": {
+        "value": "{primitives.space.3}",
+        "type": "spacing"
+      },
+      "sm": {
+        "value": "{primitives.space.4}",
+        "type": "spacing"
+      },
+      "md": {
+        "value": "{primitives.space.5}",
+        "type": "spacing"
+      },
+      "lg": {
+        "value": "{primitives.space.6}",
+        "type": "spacing"
+      },
+      "xl": {
+        "value": "{primitives.space.7}",
+        "type": "spacing"
+      },
+      "2xl": {
+        "value": "{primitives.space.8}",
+        "type": "spacing"
+      }
+    },
+    "stack": {
+      "xs": {
+        "value": "{primitives.space.2}",
+        "type": "spacing"
+      },
+      "sm": {
+        "value": "{primitives.space.3}",
+        "type": "spacing"
+      },
+      "md": {
+        "value": "{primitives.space.5}",
+        "type": "spacing"
+      },
+      "lg": {
+        "value": "{primitives.space.7}",
+        "type": "spacing"
+      },
+      "xl": {
+        "value": "{primitives.space.8}",
+        "type": "spacing"
+      },
+      "2xl": {
+        "value": "{primitives.space.10}",
+        "type": "spacing"
+      }
+    },
+    "inline": {
+      "xs": {
+        "value": "{primitives.space.2}",
+        "type": "spacing"
+      },
+      "sm": {
+        "value": "{primitives.space.3}",
+        "type": "spacing"
+      },
+      "md": {
+        "value": "{primitives.space.5}",
+        "type": "spacing"
+      },
+      "lg": {
+        "value": "{primitives.space.7}",
+        "type": "spacing"
+      }
+    },
+    "layout": {
+      "screen-padding": {
+        "value": "{primitives.space.5}",
+        "type": "spacing"
+      },
+      "screen-padding-top": {
+        "value": "{primitives.space.7}",
+        "type": "spacing"
+      },
+      "safe-gap": {
+        "value": "{primitives.space.4}",
+        "type": "spacing"
+      }
+    },
+    "shape": {
+      "input": {
+        "value": "{primitives.radius.md}",
+        "type": "borderRadius"
+      },
+      "chip": {
+        "value": "{primitives.radius.full}",
+        "type": "borderRadius"
+      },
+      "button": {
+        "value": "{primitives.radius.full}",
+        "type": "borderRadius"
+      },
+      "card-sm": {
+        "value": "{primitives.radius.md}",
+        "type": "borderRadius"
+      },
+      "card-md": {
+        "value": "{primitives.radius.lg}",
+        "type": "borderRadius"
+      },
+      "card-lg": {
+        "value": "{primitives.radius.xl}",
+        "type": "borderRadius"
+      },
+      "sheet": {
+        "value": "{primitives.radius.xl}",
+        "type": "borderRadius"
+      },
+      "avatar": {
+        "value": "{primitives.radius.full}",
+        "type": "borderRadius"
+      },
+      "thumbnail": {
+        "value": "{primitives.radius.md}",
+        "type": "borderRadius"
+      }
+    }
+  }
+}
