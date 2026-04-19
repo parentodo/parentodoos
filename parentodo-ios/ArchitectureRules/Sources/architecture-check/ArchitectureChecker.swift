@@ -50,8 +50,11 @@ struct ArchitectureChecker {
         let filename = URL(fileURLWithPath: filePath).lastPathComponent
         for rule in layer.rules {
             guard case let .requireFileSuffix(suffix, ruleID, message, fix) = rule else { continue }
-            if !filename.hasSuffix("\(suffix).swift") {
-                let stem = filename.replacingOccurrences(of: ".swift", with: "")
+            // Allow both "FooViewModel.swift" and "FooViewModel+Extension.swift" patterns.
+            // For extension files (containing '+'), check if the base name before '+' ends with the suffix.
+            let stem = filename.replacingOccurrences(of: ".swift", with: "")
+            let baseName = stem.split(separator: "+").first.map(String.init) ?? stem
+            if !baseName.hasSuffix(suffix) {
                 violations.append(Violation(
                     file: filePath,
                     line: 1,

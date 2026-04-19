@@ -1,0 +1,46 @@
+{
+  "firestore": [
+    {
+      "database": "parentodo-dev",
+      "rules": "parentodo-ios/firestore.rules"
+    },
+    {
+      "database": "parentodo-prod",
+      "rules": "parentodo-ios/firestore.rules"
+    }
+  ],
+  "emulators": {
+    "auth": { "port": 9099 },
+    "firestore": { "port": 8080 },
+    "ui": { "enabled": true, "port": 4000 }
+  },
+  "hosting": {
+    "public": "parentodo-web/public",
+    "ignore": [
+      "firebase.json",
+      "**/node_modules/**"
+    ],
+    "headers": [
+      {
+        "source": "/.well-known/apple-app-site-association",
+        "headers": [
+          { "key": "Content-Type", "value": "application/json" }
+        ]
+      }
+    ],
+    "rewrites": [
+      {
+        "source": "/dev/invite/**",
+        "destination": "/dev-invite.html"
+      },
+      {
+        "source": "/invite/**",
+        "destination": "/invite.html"
+      },
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
+  }
+}

@@ -1,13 +1,14 @@
 import SwiftUI
 
 struct StatusView: View {
+    @Environment(FamilyDataStore.self) private var store
     @State private var selectedPeriod: StatusPeriod = .thisMonth
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 20) {
+            LazyVStack(spacing: 20) {
                 // Inline title (Figma: ~20pt, not iOS large NavigationTitle)
-                Text("完了状況")
+                Text("Completion Status")
                     .font(.system(size: 22, weight: .bold))
                     .foregroundColor(.parentodoText)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -41,65 +42,74 @@ struct StatusView: View {
                             .frame(width: 140, height: 140)
 
                         Circle()
-                            .trim(from: 0, to: Double(HardcodedData.completionPercentage) / 100.0)
+                            .trim(from: 0, to: store.completionRatio(for: selectedPeriod))
                             .stroke(Color.parentodoPinkDark, style: StrokeStyle(lineWidth: 12, lineCap: .round))
                             .frame(width: 140, height: 140)
                             .rotationEffect(.degrees(-90))
 
-                        Text("\(HardcodedData.completionPercentage)%")
+                        Text("\(store.completionPercentage(for: selectedPeriod))%")
                             .font(.system(size: 32, weight: .bold))
                             .foregroundColor(.parentodoText)
                     }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Completion progress")
+                    .accessibilityValue("\(store.completionPercentage(for: selectedPeriod)) percent")
 
-                    Text("頑張っていますね！")
+                    Text("You're doing great!")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundColor(.parentodoTextSecondary)
                 }
 
                 // Stats rows
                 VStack(spacing: 0) {
-                    StatRow(label: "全てのやったこと", value: "\(HardcodedData.completedTodos)/\(HardcodedData.totalTodos)")
+                    StatRow(
+                        label: "All Completed",
+                        value: "\(store.completedCount(for: selectedPeriod))/\(store.totalCount(for: selectedPeriod))"
+                    )
                     Divider().padding(.leading, 16)
-                    StatRow(label: "削除したやること", value: "\(HardcodedData.deletedTodos)/\(HardcodedData.totalTodos)")
+                    StatRow(label: "Deleted Todos", value: "\(store.deletedCount(for: selectedPeriod))/\(store.totalCount(for: selectedPeriod))")
                 }
                 .padding(.horizontal, 16)
 
-                // Member stats with progress bars (Figma shows pink bars)
+                // Member stats with progress bars
                 VStack(spacing: 0) {
-                    ForEach(HardcodedData.memberStats, id: \.name) { stat in
+                    let stats = store.memberStats(for: selectedPeriod)
+                    ForEach(Array(stats.enumerated()), id: \.element.name) { index, stat in
                         MemberStatRow(
                             name: stat.name,
-                            avatarStyle: HardcodedData.avatarStyleForAssignee(stat.name),
+                            avatarStyle: store.members.first { $0.name == stat.name }?.avatarStyle ?? .baby,
                             completed: stat.completed,
                             total: stat.total
                         )
-                        if stat.name != HardcodedData.memberStats.last?.name {
+                        if index < stats.count - 1 {
                             Divider().padding(.leading, 60)
                         }
                     }
                 }
                 .padding(.horizontal, 16)
 
-                // Todo set stats
+                // Guide stats
                 VStack(spacing: 0) {
-                    ForEach(HardcodedData.todoSets) { todoSet in
+                    ForEach(Array(store.availableGuides.enumerated()), id: \.element.id) { index, guide in
                         HStack(spacing: 12) {
-                            TodoSetImageView(todoSet: todoSet, size: 32)
+                            Text(guide.icon)
+                                .font(.system(size: 24))
+                                .frame(width: 32, height: 32)
 
-                            Text(todoSet.title)
+                            Text(guide.title)
                                 .font(.system(size: 15))
                                 .foregroundColor(.parentodoText)
 
                             Spacer()
 
-                            Text("\(HardcodedData.completedTodos)/\(HardcodedData.totalTodos)")
+                            Text("\(store.completedCount(for: selectedPeriod))/\(store.totalCount(for: selectedPeriod))")
                                 .font(.system(size: 14))
                                 .foregroundColor(.parentodoTextSecondary)
                         }
                         .padding(.vertical, 10)
                         .padding(.horizontal, 8)
 
-                        if todoSet.id != HardcodedData.todoSets.last?.id {
+                        if index < store.availableGuides.count - 1 {
                             Divider().padding(.leading, 52)
                         }
                     }
@@ -110,17 +120,6 @@ struct StatusView: View {
         }
         .background(Color.parentodoBg)
     }
-}
-
-// MARK: - Period Filter
-
-enum StatusPeriod: String, CaseIterable, Identifiable {
-    case all = "全期間"
-    case thisYear = "今年"
-    case thisMonth = "今月"
-    case thisWeek = "今週"
-
-    var id: String { rawValue }
 }
 
 // MARK: - Stat Row
@@ -185,6 +184,9 @@ struct MemberStatRow: View {
                     }
                 }
                 .frame(height: 8)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(name) progress")
+                .accessibilityValue("\(completed) of \(total)")
             }
         }
         .padding(.vertical, 10)

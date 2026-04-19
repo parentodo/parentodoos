@@ -1,8 +1,11 @@
 default_platform(:ios)
 
-# Ensure UTF-8 locale (Korean filenames in xcodeproj cause US-ASCII errors otherwise)
-ENV["LANG"] ||= "en_US.UTF-8"
-ENV["LC_ALL"] ||= "en_US.UTF-8"
+# Force UTF-8 locale (Korean filenames in xcodeproj cause US-ASCII errors otherwise)
+# Use = not ||= because launchd may set LANG to empty string
+ENV["LANG"] = "en_US.UTF-8"
+ENV["LC_ALL"] = "en_US.UTF-8"
+Encoding.default_external = Encoding::UTF_8
+Encoding.default_internal = Encoding::UTF_8
 ENV["FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT"] ||= "30"
 
 # Load .env file if present (local credentials, gitignored)
@@ -10,11 +13,38 @@ Dotenv.overload(".env") if File.exist?(".env")
 
 platform :ios do
 
+  # ─── Test Lane ──────────────────────────────────────────────────────────────
+  # Run unit tests with code coverage. Called standalone or as gate before builds.
+  desc "Run unit tests with code coverage"
+  lane :test do
+    sh("cd .. && xcodegen generate")
+
+    run_tests(
+      scheme: "Parentodo",
+      testplan: "Parentodo",
+      device: "iPhone 17 Pro",
+      code_coverage: true,
+      result_bundle: true,
+      output_directory: "./build/test_output",
+      xcargs: "CODE_SIGNING_ALLOWED=NO"
+    )
+
+    UI.success("All tests passed with coverage!")
+  end
+
   # ─── Dev Lane ────────────────────────────────────────────────────────────────
   # Triggered by: post-merge hook on dev/build branch (auto every 10 min via launchd)
   # Output: Signed .ipa uploaded to TestFlight (com.2pac.parentodo.dev)
   desc "Build dev IPA and upload to TestFlight"
-  lane :dev do
+  lane :dev do |options|
+    # Run tests as quality gate (skip with: fastlane dev skip_tests:true)
+    test unless options[:skip_tests]
+
+    # Pre-copy GoogleService-Info plist so xcodegen can resolve the resource reference.
+    # The file is gitignored — without this, a fresh clone has no plist and the build
+    # bundles an empty resource, causing FirebaseApp.configure() to crash.
+    sh("cp ../GoogleService-Info-dev.plist ../Parentodo/Resources/GoogleService-Info.plist")
+
     # Regenerate .xcodeproj from project.yml (XcodeGen)
     sh("cd .. && xcodegen generate")
 
@@ -22,7 +52,7 @@ platform :ios do
     match(
       type: "appstore",
       app_identifier: "com.2pac.parentodo.dev",
-      readonly: false
+      readonly: true
     )
 
     # Set up App Store Connect API key (needed for build number + TestFlight upload)
@@ -49,6 +79,15 @@ platform :ios do
       output_name: "Parentodo-dev.ipa"
     )
 
+    # Upload dSYM files to Firebase Crashlytics
+    upload_dsym = Dir.glob(File.expand_path("~/Library/Developer/Xcode/DerivedData/Parentodo-*/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/upload-symbols")).first
+    dsym_path = lane_context[SharedValues::DSYM_OUTPUT_PATH]
+    if upload_dsym && dsym_path
+      sh("'#{upload_dsym}' -gsp '../GoogleService-Info-dev.plist' -p ios '#{dsym_path}'")
+    else
+      UI.important("dSYM upload skipped — binary: #{upload_dsym ? 'found' : 'missing'}, dSYM: #{dsym_path ? 'found' : 'missing'}")
+    end
+
     # Upload to TestFlight
     upload_to_testflight(
       app_identifier: "com.2pac.parentodo.dev",
@@ -67,6 +106,12 @@ platform :ios do
     # Ensure working directory is clean
     ensure_git_status_clean
 
+    # Run tests as quality gate
+    test
+
+    # Pre-copy GoogleService-Info plist (prod) before xcodegen resolves resources
+    sh("cp ../GoogleService-Info-prod.plist ../Parentodo/Resources/GoogleService-Info.plist")
+
     # Regenerate .xcodeproj from project.yml (XcodeGen)
     sh("cd .. && xcodegen generate")
 
@@ -74,7 +119,7 @@ platform :ios do
     match(
       type: "appstore",
       app_identifier: "com.2pac.parentodo.prod",
-      readonly: false
+      readonly: true
     )
 
     # Auto-increment build number using App Store Connect API
@@ -98,6 +143,15 @@ platform :ios do
       output_directory: "./build/release",
       output_name: "Parentodo.ipa"
     )
+
+    # Upload dSYM files to Firebase Crashlytics
+    upload_dsym = Dir.glob(File.expand_path("~/Library/Developer/Xcode/DerivedData/Parentodo-*/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/upload-symbols")).first
+    dsym_path = lane_context[SharedValues::DSYM_OUTPUT_PATH]
+    if upload_dsym && dsym_path
+      sh("'#{upload_dsym}' -gsp '../GoogleService-Info-prod.plist' -p ios '#{dsym_path}'")
+    else
+      UI.important("dSYM upload skipped — binary: #{upload_dsym ? 'found' : 'missing'}, dSYM: #{dsym_path ? 'found' : 'missing'}")
+    end
 
     # Upload to TestFlight
     upload_to_testflight(

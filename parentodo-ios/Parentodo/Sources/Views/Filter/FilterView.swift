@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct FilterView: View {
+    @Environment(FamilyDataStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var selectedItems: Set<String> = []
 
@@ -8,7 +9,7 @@ struct FilterView: View {
         VStack(spacing: 0) {
             // Header (Figma: "全てのやること" with pink checkmark icon)
             HStack {
-                Text("全てのやること")
+                Text("All Todos")
                     .font(.system(size: 18, weight: .bold))
 
                 Spacer()
@@ -26,41 +27,42 @@ struct FilterView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     // Family members
-                    ForEach(HardcodedData.familyMembers) { member in
+                    ForEach(store.members) { member in
                         FilterRow(
                             icon: { AvatarImageView(style: member.avatarStyle, size: 36) },
                             title: member.name,
-                            isSelected: selectedItems.contains(member.name)
-                        ) {
-                            toggleSelection(member.name)
-                        }
+                            isSelected: selectedItems.contains(member.id),
+                            action: { toggleSelection(member.id) }
+                        )
                     }
 
-                    // Todo sets
-                    ForEach(HardcodedData.todoSets) { todoSet in
+                    // Guides
+                    ForEach(store.availableGuides) { guide in
                         FilterRow(
-                            icon: { TodoSetImageView(todoSet: todoSet, size: 32) },
-                            title: todoSet.title,
-                            isSelected: selectedItems.contains(todoSet.title)
-                        ) {
-                            toggleSelection(todoSet.title)
-                        }
+                            icon: {
+                                Text(guide.icon)
+                                    .font(.system(size: 20))
+                                    .frame(width: 32, height: 32)
+                            },
+                            title: guide.title,
+                            isSelected: selectedItems.contains(guide.id),
+                            action: { toggleSelection(guide.id) }
+                        )
                     }
 
                     // その他
                     FilterRow(
                         icon: {
-                            Image(systemName: "ellipsis.circle")
-                                .font(.system(size: 24))
-                                .foregroundColor(.secondary)
+                            Image(systemName: "ellipsis.circle.fill")
+                                .font(.system(size: 20))
+                                .foregroundColor(.gray)
+                                .frame(width: 32, height: 32)
                         },
-                        title: "その他",
-                        isSelected: selectedItems.contains("その他")
-                    ) {
-                        toggleSelection("その他")
-                    }
+                        title: "Others",
+                        isSelected: selectedItems.contains("others"),
+                        action: { toggleSelection("others") }
+                    )
                 }
-                .padding(.horizontal, 20)
             }
         }
         .background(Color.parentodoBg)
@@ -75,9 +77,9 @@ struct FilterView: View {
     }
 }
 
-// MARK: - Filter Row (flat Figma style)
+// MARK: - Filter Row (Figma: avatar/icon + text + pink checkmark)
 
-private struct FilterRow<Icon: View>: View {
+struct FilterRow<Icon: View>: View {
     @ViewBuilder let icon: () -> Icon
     let title: String
     let isSelected: Bool
@@ -85,23 +87,23 @@ private struct FilterRow<Icon: View>: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 icon()
-                    .frame(width: 36, height: 36)
 
                 Text(title)
-                    .font(.system(size: 16))
+                    .font(.system(size: 15))
                     .foregroundColor(.primary)
 
                 Spacer()
 
-                if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 20))
-                        .foregroundColor(.parentodoPinkDark)
-                }
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 22))
+                    .foregroundColor(isSelected ? .parentodoPinkDark : .gray.opacity(0.3))
             }
+            .padding(.horizontal, 20)
             .padding(.vertical, 12)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
     }
 }

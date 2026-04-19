@@ -1,0 +1,50 @@
+# OTel Collector config for Claude Code → GCP
+# Receives logs from Claude Code via OTLP, forwards to GCP Cloud Logging.
+# Metrics pipeline disabled to avoid Cloud Monitoring costs.
+#
+# Start collector:
+#   docker run -d --name otel-collector \
+#     -p 4317:4317 -p 4318:4318 \
+#     -v $(pwd)/scripts/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml \
+#     -v $HOME/.config/gcloud/application_default_credentials.json:/etc/gcloud/adc.json \
+#     -e GOOGLE_APPLICATION_CREDENTIALS=/etc/gcloud/adc.json \
+#     otel/opentelemetry-collector-contrib:latest
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch:
+    timeout: 10s
+    send_batch_size: 256
+  resource:
+    attributes:
+      - key: gcp.project_id
+        value: parentodo-4e4c6
+        action: upsert
+
+exporters:
+  googlecloud:
+    project: parentodo-4e4c6
+    log:
+      default_log_name: claude-code-telemetry
+
+  debug:
+    verbosity: basic
+
+service:
+  pipelines:
+    logs:
+      receivers: [otlp]
+      processors: [batch, resource]
+      exporters: [googlecloud, debug]
+    # metrics pipeline disabled to avoid Cloud Monitoring costs
+    # metrics:
+    #   receivers: [otlp]
+    #   processors: [batch, resource]
+    #   exporters: [googlecloud]

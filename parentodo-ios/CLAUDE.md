@@ -6,7 +6,7 @@
 
 - **프로젝트 콘솔**: https://console.firebase.google.com/u/0/project/parentodo-4e4c6/overview
 - **프로젝트 ID**: parentodo-4e4c6
-- 현재 Firestore 연동 없음 (모든 데이터 하드코딩)
+- Firestore 연동 완료 (Auth, Family, Todo, User, Geo Repository)
 - **Firebase 설정 파일**: 빌드 시 `$CONFIGURATION`에 따라 자동 복사
   - Debug → `GoogleService-Info-dev.plist` (`com.2pac.parentodo.dev`)
   - Release → `GoogleService-Info-prod.plist` (`com.2pac.parentodo.prod`)
@@ -17,7 +17,7 @@
 
 | 브랜치 | 트리거 | 배포 |
 |--------|--------|------|
-| `dev/build` | launchd 10분 자동 폴링 → `parentodo-ios/` 변경 감지 시 | TestFlight dev (`com.2pac.parentodo.dev`) |
+| `dev/build` | launchd 1분 자동 폴링 → `parentodo-ios/` 변경 감지 시 | TestFlight dev (`com.2pac.parentodo.dev`) |
 | `prod/build` | `git pull origin prod/build` 수동 | TestFlight prod (`com.2pac.parentodo.prod`) → App Store |
 
 ```bash
@@ -120,6 +120,55 @@ Views → ViewModels → Repositories → Firebase
 
 ---
 
+#### ❌ FORBIDDEN: View/ViewModel에서 Repository 직접 인스턴스화
+
+View나 ViewModel에서 `XxxRepository()`를 직접 생성하지 않는다.
+이 패턴은 **빌드 단계에서 자동으로 잡힌다** (`VIEW_NO_REPOSITORY_INSTANTIATION`, `VIEWMODEL_NO_REPOSITORY_INSTANTIATION`).
+
+```swift
+// ❌ 절대 금지 — View 또는 ViewModel에서 Repository 직접 생성
+struct ContentsView: View {
+    let repo = TodoRepository()    // ← 금지
+}
+
+@Observable final class HomeViewModel {
+    let repo = TodoRepository()    // ← 금지 (init 내부도 포함)
+}
+
+// ✅ 올바른 방법 — 프로토콜로 주입
+@Observable final class HomeViewModel {
+    init(todoRepo: TodoRepositoryProtocol) { ... }  // 프로토콜 주입
+}
+
+// DI 루트 (Sources/App/)에서만 구체 타입 생성
+HomeViewModel(todoRepo: TodoRepository())
+```
+
+**원칙**: `XxxRepository()`는 오직 `Sources/App/` (DI 루트)에서만 사용한다.
+
+---
+
+#### ❌ FORBIDDEN: 프로토콜 → 구체 Repository 다운캐스트
+
+`repo as? TodoRepository` 패턴은 프로토콜이 필요한 메서드를 누락했다는 신호다.
+이 패턴은 **빌드 단계에서 자동으로 잡힌다** (`MODEL_NO_REPOSITORY_DOWNCAST`).
+
+```swift
+// ❌ 절대 금지 — 프로토콜을 구체 타입으로 다운캐스트
+if let concrete = todoRepo as? TodoRepository {  // ← 금지
+    concrete.specialMethod()
+}
+
+// ✅ 올바른 방법 — 필요한 메서드를 프로토콜에 추가
+protocol TodoRepositoryProtocol {
+    func specialMethod() async throws  // 프로토콜에 추가
+}
+```
+
+**원칙**: 구체 타입에만 있는 메서드가 필요하다면 프로토콜이 불완전한 것이다. 프로토콜에 추가하라.
+
+---
+
 #### ❌ FORBIDDEN: View body 안에 비즈니스 로직
 
 View의 `body` 프로퍼티는 **오직 UI 선언만** 포함해야 한다.
@@ -187,6 +236,84 @@ struct HomeView: View {
 
 ---
 
+#### ❌ FORBIDDEN: Models/에서 `AnyObject?` / `Any?`로 저장된 cancellable 핸들
+
+Firestore snapshot listener, Combine subscription, Timer 등 **cancellable 리소스**를
+`AnyObject?` / `Any?`로 저장하면 타입 시스템이 `.cancel()` 호출을 추적할 수 없다.
+그 결과 cleanup 누락 → gRPC 채널이 계속 살아 있어 **테스트 프로세스 종료 실패**
+(증상: 모든 테스트 pass 후 300s xcodebuild timeout). 실제로 발생했던 사건임.
+
+```swift
+// ❌ 절대 금지 — 타입 지운 핸들은 cleanup 추적 불가
+@Observable @MainActor
+final class FamilyDataStore {
+    private var todosListenerHandle: AnyObject?   // ← 금지
+    // deinit 없어도 컴파일됨 → 누수
+
+    func loadIfNeeded(...) {
+        todosListenerHandle = todoRepo.listenToTodos(...)  // 반환 타입도 AnyObject?
+    }
+}
+
+// ✅ 올바른 방법 — Firebase-free 타입드 프로토콜 + 강제 cleanup
+// (1) Sources/Models/ListenerHandle.swift
+protocol ListenerHandle: AnyObject {
+    func cancel()
+}
+
+// (2) Sources/Repositories/TodoRepository.swift — Firebase 래퍼
+final class FirestoreListenerHandle: ListenerHandle {
+    private var registration: ListenerRegistration?
+    init(_ registration: ListenerRegistration) { self.registration = registration }
+    func cancel() { registration?.remove(); registration = nil }
+    deinit { registration?.remove() }
+}
+
+// (3) Protocol 반환 타입은 타입드 ListenerHandle?
+func listenToTodos(...) -> ListenerHandle? {
+    return FirestoreListenerHandle(db.collection(...).addSnapshotListener {...})
+}
+
+// (4) Models에서 타입드 저장 + 필수 deinit cleanup
+@Observable @MainActor
+final class FamilyDataStore {
+    nonisolated private var todosListenerHandle: ListenerHandle?  // nonisolated: deinit 접근용
+    deinit { todosListenerHandle?.cancel() }  // ← 필수
+}
+```
+
+**자동 검사 규칙** (빌드 시 강제):
+
+| Rule ID | 검사 내용 |
+|---------|----------|
+| `MODEL_NO_UNTYPED_HANDLE` | Models/에서 `AnyObject?`/`Any?` 저장 프로퍼티 이름이 `*Handle`, `*Listener`, `*Registration`, `*Subscription`, `*Cancellable` 패턴이면 fail |
+| `HANDLE_REQUIRES_DEINIT_CLEANUP` | `ListenerHandle?`을 저장하는 class/actor에 `deinit`가 없거나 `deinit` 안에서 `.cancel()` 호출이 없으면 fail |
+| `REPOSITORY_LISTEN_FUNC_RETURN_TYPE` | Repository에서 이름이 `listen*`로 시작하는 func의 반환 타입이 `ListenerHandle?`이 아니면 fail |
+
+**런타임 방어**: `ParentodoTests/Integration/FirestoreShutdownObserver.swift`가
+`testBundleDidFinish`에서 `Firestore.terminate()`를 5초 내 완료 요구. 실패 시
+`exit(1)`로 즉시 종료 → 300s watchdog hang 대신 명확한 실패 메시지.
+
+---
+
+### Custom Todo 데이터 계약
+
+Guide에 연결되지 않은 사용자 직접 생성 할일의 필드 규칙:
+
+| 필드 | 값 | 이유 |
+|------|----|------|
+| `guideId` | `nil` 또는 GuideRecord ID | Guide 미연결 시 nil, 연결 시 해당 ID |
+| `guideItemId` | `nil` | 번들 GuideItem이 아닌 사용자 생성 |
+| `scheduleRule` | `nil` | anchor 기반 재계산 없음 |
+| `taskType` | `nil` | 미분류 → TrackClassifier가 Track 2로 라우팅 |
+
+- **Firestore 저장**: 다중 자녀 선택 시 `WriteBatch`로 단일 원자 write.
+- **TrackClassifier**: `guideId == nil` 또는 `taskType == nil`이면 Track 2 (Briefing)로 라우팅.
+- **ScheduleShiftService**: `guideId`만으로 체인에 포함 — `scheduleRule` 미참조.
+- **@Environment 금지**: `NewEditView`는 단일 `FamilyDataStore` 경로만 사용 (ViewModel init 주입).
+
+---
+
 ### 빌드 시 강제 검사
 
 매 빌드마다 두 페이즈가 자동 실행됨:
@@ -196,21 +323,171 @@ struct HomeView: View {
    - 레이어 경계 위반 시 `[ARCH:RULE_ID]` 에러 + 구체적 수정 방법 출력
    - 최초 실행 시 binary 빌드 (~2분), 이후 캐시된 binary 사용 (즉각)
    - 규칙 수정: `ArchitectureRules/Sources/architecture-check/LayerConfig.swift`
+   - **자동 검사 규칙 목록**:
+     | Rule ID | 대상 레이어 | 설명 |
+     |---------|------------|------|
+     | `VIEW_NO_FIREBASE` | Views | Firebase 직접 import 금지 |
+     | `VIEW_MUST_BE_STRUCT` | Views | View는 반드시 struct |
+     | `VIEW_NO_REPOSITORY_INSTANTIATION` | Views | `XxxRepository()` 직접 생성 금지 |
+     | `VIEWMODEL_NO_SWIFTUI` | ViewModels | SwiftUI import 금지 |
+     | `VIEWMODEL_NO_UIKIT` | ViewModels | UIKit import 금지 |
+     | `VIEWMODEL_NO_FIREBASE` | ViewModels | Firebase import 금지 |
+     | `VIEWMODEL_MUST_USE_OBSERVABLE` | ViewModels | `@Observable` 필수 |
+     | `VIEWMODEL_NO_VIEW_BODY` | ViewModels | `var body: some View` 금지 |
+     | `VIEWMODEL_NAMING` | ViewModels | 파일명 `*ViewModel.swift` 필수 |
+     | `VIEWMODEL_NO_REPOSITORY_INSTANTIATION` | ViewModels | `XxxRepository()` 직접 생성 금지 |
+     | `MODEL_NO_SWIFTUI` | Models | SwiftUI import 금지 |
+     | `MODEL_NO_UIKIT` | Models | UIKit import 금지 |
+     | `MODEL_NO_FIREBASE` | Models | Firebase import 금지 |
+     | `MODEL_NO_REPOSITORY_DOWNCAST` | Models | `as? XxxRepository` 다운캐스트 금지 |
+     | `MODEL_NO_UNTYPED_HANDLE` | Models | `AnyObject?`/`Any?` 타입으로 `*Handle`/`*Listener`/`*Registration`/`*Subscription`/`*Cancellable` 저장 금지 |
+     | `HANDLE_REQUIRES_DEINIT_CLEANUP` | Models | `ListenerHandle?` 저장하면 `deinit`에서 `.cancel()` 호출 필수 |
+     | `REPOSITORY_LISTEN_FUNC_RETURN_TYPE` | Repositories | `listen*` 함수는 `ListenerHandle?` 반환 필수 (`AnyObject?` 금지) |
+     | `REPOSITORY_NO_SWIFTUI` | Repositories | SwiftUI import 금지 |
+     | `REPOSITORY_NO_UIKIT` | Repositories | UIKit import 금지 |
+     | `REPOSITORY_NAMING` | Repositories | 파일명 `*Repository.swift` 필수 |
+     | `NAVIGATION_NO_FIREBASE` | Navigation | Firebase import 금지 |
 2. **`[Lint] SwiftLint`** — `.swiftlint.yml` (strict 모드)
    - 스타일/안전성 위반 시 `[LINT:RULE_NAME]` 에러 + 수정 방법 출력
 
 새 레이어 디렉토리 추가 시 반드시 `xcodegen generate` 재실행.
 
+## 테스트 구조
+
+### Unit/Integration 분리 + MainActor/Firestore 데드락 회피
+
+Firestore 싱글턴 상태가 unit test와 integration test 사이에서 공유되면 MainActor
+데드락이 발생한다 (`../CLAUDE.md`의 "MainActor/Firebase 데드락" 경고 참조).
+이를 피하기 위해 `scripts/local-build.sh`는 **세 개의 별도 xcodebuild 프로세스**로
+테스트를 실행한다:
+
+1. **Unit pass** — `-skip-testing:` 로 integration suite 모두 제외, coverage 측정
+2. **Integration pass** — `-only-testing:` 로 integration suite만, coverage 측정,
+   `-parallel-testing-enabled NO` **필수**
+3. **UI pass** — `-only-testing:ParentodoUITests`, coverage 미측정
+
+Integration suite는 하드코딩하지 않고 **네이밍 컨벤션 기반 자동 discovery**한다.
+
+### ⚠️ `-parallel-testing-enabled NO` 제거 금지
+
+Integration pass의 `-parallel-testing-enabled NO` 플래그는 **load-bearing**이다.
+제거하면 `-enableCodeCoverage YES` 하에 테스트가 300초 watchdog timeout으로
+행 걸린다.
+
+**왜?** Swift Testing은 `@Suite` struct 를 **기본적으로 병렬 실행**한다.
+`.serialized` trait은 suite **내부** 테스트만 직렬화할 뿐, suite들 끼리는
+병렬로 돈다. 8개 integration suite가 동시에 Firestore emulator에 접근하면서
+각각이 gRPC C-core 스레드를 스폰하면, LLVM 커버리지 instrumentation의
+`__llvm_profile_lock` × Firestore 내부 shutdown lock 사이에서 락 경합이
+발생해 ~5개 suite가 0.3s~300s 사이에 데드락 상태가 된다. 커버리지를 끄면
+경합이 사라져 증상이 숨겨지지만, 이는 근본 치료가 아니다.
+
+플래그 추가 후 full pipeline 22초 내로 수렴, `MIN_COVERAGE=80` 통과 확인
+(2026-04-14). 관련 Memory: `project_coverage_split_tradeoff.md`.
+
+### 통합 테스트 네이밍 컨벤션 (자동화 전제)
+
+아래 규칙을 어기면 `local-build.sh` 시작 시 **빌드가 즉시 실패**한다 (enforcement
+가드 내장).
+
+1. **모든 integration test는 `parentodo-ios/ParentodoTests/Integration/` 하위에 둔다.**
+2. **최상위 선언은 `struct <이름>Tests` 또는 `class <이름>Tests`로 끝나야 한다.**
+   (Swift Testing struct든 XCTest class든 무관. 접미사가 `Test`여도 허용.)
+3. **Integration/ 폴더 밖의 테스트 파일은 `EmulatorSetup`, `useEmulator(` 등
+   emulator helper를 참조하지 않는다.**
+
+**예외**: `XCTestObservation`을 채택한 파일 (예: `FirestoreShutdownObserver.swift`)은
+테스트 인프라로 간주되어 Integration/ 안에 있어도 `*Tests` 스위트 네이밍 요구에서
+제외된다. 프로토콜 메서드 (`testBundleDidFinish` 등)의 `test*` prefix는 XCTest의
+lifecycle hook이지 테스트 케이스가 아니기 때문.
+
+**왜?** xcodebuild의 `-skip-testing` / `-only-testing`는 디렉토리가 아닌
+`<TestTarget>/<TypeName>` 식별자로만 필터한다. 자동 discovery는 위 3개 규칙을
+충족하는 파일만 안전하게 탐지할 수 있다. 컨벤션을 어긴 파일은 unit pass에
+섞여 들어가 Firestore singleton 공유 → 데드락 → 300초 timeout이 재발한다.
+
+**위반 시 수정 방법**:
+
+- 테스트 함수가 있는데 `<이름>Tests` 구조체가 없으면 → 구조체를 만들고 안으로 옮긴다.
+- Integration 테스트가 Integration/ 폴더 밖에 있으면 → `Integration/`으로 이동.
+- 불가피하게 unit test에서 Firestore를 사용해야 한다면 → mock Repository로 대체.
+
+## SwiftUI + UIKit 브리징 패턴
+
+### UIViewRepresentable에서 onChange 신뢰 금지
+
+`UIViewRepresentable`의 Coordinator에서 시작된 `Task`가 `@Observable` 저장 프로퍼티를 변경하면,
+해당 변경을 감지하는 `.onChange(of: computedProperty)`가 **호출되지 않을 수 있음**.
+
+```swift
+// ❌ 위험 — onChange가 발화하지 않을 수 있음
+AppleSignInButton {  // UIViewRepresentable
+    Task {
+        await viewModel.signIn()  // authResult 설정
+        // .onChange(of: viewModel.isAuthenticated)에 의존 → 네비게이션 실패
+    }
+}
+.onChange(of: viewModel.isAuthenticated) { _, isAuth in
+    if isAuth { navigate() }  // 호출 안 됨!
+}
+
+// ✅ 안전 — 직접 네비게이션
+AppleSignInButton {
+    Task {
+        await viewModel.signIn()
+        if viewModel.isAuthenticated {
+            navigate()  // 같은 async 컨텍스트에서 직접 실행
+        }
+    }
+}
+```
+
+**원인**: UIViewRepresentable Coordinator의 클로저는 `makeCoordinator()` 시점에 캡처됨.
+SwiftUI의 observation 그래프와 분리된 실행 컨텍스트에서 상태 변경이 발생하면,
+렌더 사이클 간 값 전이가 coalesce되어 onChange가 변화를 감지하지 못함.
+
+**적용 범위**:
+- `UIViewRepresentable` + `@Observable` computed property + `.onChange` 조합 전체
+- 일반 SwiftUI `Button`은 이 문제 없음 (렌더마다 클로저 재생성)
+- 발견: Issue #45 (Apple Sign-In 재로그인 버그)
+
+### ASAuthorizationController 수명 관리
+
+`ASAuthorizationController`를 로컬 변수로 생성하면 `withCheckedThrowingContinuation` 클로저가
+반환된 후 ARC가 해제할 수 있음. 반드시 프로퍼티로 유지할 것.
+
+```swift
+// ❌ 위험 — 컨트롤러가 delegate 콜백 전에 해제될 수 있음
+func signIn() async throws -> ASAuthorization {
+    let controller = ASAuthorizationController(...)
+    return try await withCheckedThrowingContinuation { cont in
+        controller.performRequests()  // controller는 로컬 → ARC 해제 가능
+    }
+}
+
+// ✅ 안전 — 프로퍼티로 유지
+private var activeController: ASAuthorizationController?
+
+func signIn() async throws -> ASAuthorization {
+    let controller = ASAuthorizationController(...)
+    activeController = controller  // 강한 참조 유지
+    return try await withCheckedThrowingContinuation { cont in
+        controller.performRequests()
+    }
+}
+```
+
 ## 기술 스택
 
 | 항목 | 선택 |
 |------|------|
+| Firestore | Named DB (`parentodo-dev`/`parentodo-prod`). collectionGroup 쿼리 시 컴포짓 인덱스 필수 → [`docs/software-architecture.md`](../docs/software-architecture.md) |
 | UI 프레임워크 | SwiftUI |
 | 최소 지원 | iOS 17.0 |
 | Swift 버전 | 6.0 |
 | 프로젝트 생성 | XcodeGen (`project.yml`) |
 | 상태 관리 | `@Observable` (Observation framework) |
-| 데이터 | 모두 하드코딩 (`HardcodedData.swift`) |
+| 데이터 | Firestore (named DB) + 번들 JSON (Guide 정의) |
 | 빌드 자동화 | Fastlane (`fastlane/Fastfile`) |
 | 코드 서명 | Fastlane Match (appstore type) |
 | 개발 배포 | TestFlight (`com.2pac.parentodo.dev`) |
@@ -222,21 +499,45 @@ struct HomeView: View {
 Parentodo/Sources/
 ├── App/
 │   ├── ParentodoApp.swift          # @main 엔트리 포인트
-│   └── RootView.swift              # 플로우 라우터 (splash→start→onboarding→tutorial→main)
+│   ├── RootView.swift              # 플로우 라우터 (splash→start→onboarding→tutorial→main)
+│   └── CrashLogger.swift           # 크래시 로깅 (Crashlytics 연동)
 ├── Models/
-│   └── HardcodedData.swift         # 모든 하드코딩 데이터 (Child, TodoItem, TodoSet 등)
+│   ├── FamilyDataStore.swift       # 가족 데이터 스토어 (@Observable)
+│   ├── ScheduleResolver.swift      # Guide 일정 resolve 로직
+│   ├── ScheduleRule.swift          # 일정 규칙 정의
+│   ├── ParentodoUser.swift         # 사용자 모델
+│   ├── HardcodedData.swift         # 번들 Guide 정의 데이터
+│   ├── DateSelection.swift         # Fuzzy Date 칩 → ResolvedWindow 변환 (순수 함수)
+│   └── ...                         # AuthResult, CryptoExtensions, AttentionPolicy 등
+├── Repositories/
+│   ├── AuthRepository.swift        # Firebase Auth
+│   ├── FamilyRepository.swift      # 가족 CRUD (Firestore)
+│   ├── TodoRepository.swift        # 할일 CRUD (Firestore)
+│   ├── UserRepository.swift        # 사용자 CRUD (Firestore)
+│   └── GeoRepository.swift         # 위치 기반 서비스
+├── ViewModels/
+│   ├── HomeViewModel.swift         # 홈 화면
+│   ├── LoginViewModel.swift        # 로그인 (+ MagicLink 확장)
+│   ├── OnboardingFlowViewModel.swift # 온보딩 플로우
+│   ├── SettingViewModel.swift      # 설정
+│   ├── StatusViewModel.swift       # 상태/통계
+│   ├── InviteCodeEntryViewModel.swift # 초대 코드 입력
+│   └── NewEditViewModel.swift      # 새 할일 생성 화면
 ├── Navigation/
 │   ├── AppState.swift              # 앱 네비게이션 상태 (@Observable)
-│   └── SharedComponents.swift      # 공통 UI 컴포넌트 (BottomActionButton 등)
+│   ├── SharedComponents.swift      # 공통 UI 컴포넌트 (BottomActionButton 등)
+│   ├── FeltDollViews.swift         # 펠트 인형 일러스트 컴포넌트
+│   └── ImageAsset.swift            # 이미지 에셋 관리
 └── Views/
+    ├── Auth/                       # LoginView, AppleSignInCoordinator, ATTPromptView
     ├── Splash/                     # SplashView, StartView
-    ├── Onboarding/                 # ChildCountView, ChildProfileView, TodoSetSelectionView
+    ├── Onboarding/                 # ChildCountView, ChildProfileView, GuideSelectionView
     ├── Tutorial/                   # TutorialView (4페이지 스와이프)
     ├── Main/                       # MainTabView, HomeView (시간 기반 할일 목록)
-    ├── NewEdit/                    # NewEditView (할일 생성/수정)
+    ├── NewEdit/                    # NewEditView (할일 생성/수정), NewEditChips (SelectableChip)
     ├── Setting/                    # SettingView (가족, 뷰설정, 플랜)
     ├── Status/                     # StatusView (진행률, 멤버별 통계)
-    ├── Contents/                   # ContentsView (할일 세트 브라우징)
+    ├── Contents/                   # ContentsView (Guide 브라우징)
     └── Filter/                     # FilterView (멤버, 시간 카테고리 필터)
 ```
 
@@ -248,14 +549,12 @@ Splash (2초) → Start → Onboarding
   ├── 2. 자녀 프로필 입력 (반복)
   └── 3. 할일 세트 선택
 → Tutorial (4페이지) → Main (탭 바)
-  ├── ホーム — 시간 카테고리별 할일 목록 (+새 할일, 필터)
-  ├── コンテンツ — 할일 세트 브라우징
-  ├── ステータス — 진행률 & 통계
-  └── 設定 — 가족, 표시, 플랜 관리
+  ├── 홈 — 시간 카테고리별 할일 목록 (+새 할일, 필터)
+  ├── 콘텐츠 — Guide 브라우징
+  ├── 상태 — 진행률 & 통계
+  └── 설정 — 가족, 표시, 플랜 관리
 ```
 
 ## Figma 디자인
 
 - **파일**: https://www.figma.com/design/kl944gKRmxe30KATkLOQKy/2pac?node-id=1-3873
-()
-

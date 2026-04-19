@@ -1,0 +1,15 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appID": "7PZY3LVVAR.com.2pac.parentodo.dev",
+        "paths": ["/dev/invite/*", "/__/auth/*"]
+      },
+      {
+        "appID": "7PZY3LVVAR.com.2pac.parentodo.prod",
+        "paths": ["/invite/*", "/__/auth/*"]
+      }
+    ]
+  }
+}

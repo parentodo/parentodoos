@@ -1,6 +1,12 @@
 import SwiftUI
 
 struct MainTabView: View {
+    let authRepository: AuthRepositoryProtocol
+    let familyRepository: FamilyRepositoryProtocol
+    let userRepository: UserRepositoryProtocol
+    @Environment(FamilyDataStore.self) private var store
+    @Environment(RescheduleCoordinator.self) private var rescheduleCoordinator
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab: MainTab = .home
     @State private var showNewTodo = false
     @State private var showFilter = false
@@ -10,37 +16,50 @@ struct MainTabView: View {
             HomeView(showNewTodo: $showNewTodo, showFilter: $showFilter)
                 .tabItem {
                     Image(systemName: "list.bullet.rectangle.portrait")
-                    Text("ホーム")
+                    Text("Home")
                 }
                 .tag(MainTab.home)
+                .accessibilityIdentifier("tab-home")
 
             ContentsView()
                 .tabItem {
                     Image(systemName: "list.bullet")
-                    Text("コンテンツ")
+                    Text("Guides")
                 }
                 .tag(MainTab.contents)
+                .accessibilityIdentifier("tab-guides")
 
             StatusView()
                 .tabItem {
                     Image(systemName: "checkmark.circle")
-                    Text("ステータス")
+                    Text("Status")
                 }
                 .tag(MainTab.status)
+                .accessibilityIdentifier("tab-status")
 
-            SettingView()
+            SettingView(
+                authRepository: authRepository,
+                familyRepository: familyRepository,
+                userRepository: userRepository
+            )
                 .tabItem {
                     Image(systemName: "slider.horizontal.3")
-                    Text("設定")
+                    Text("Settings")
                 }
                 .tag(MainTab.setting)
+                .accessibilityIdentifier("tab-settings")
         }
         .tint(.parentodoPinkDark)
         .sheet(isPresented: $showNewTodo) {
-            NewEditView()
+            NewEditView(store: store)
         }
         .sheet(isPresented: $showFilter) {
             FilterView()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                rescheduleCoordinator.rescheduleOnForeground()
+            }
         }
     }
 }

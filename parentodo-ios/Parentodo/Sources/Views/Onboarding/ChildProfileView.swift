@@ -4,8 +4,25 @@ struct ChildProfileView: View {
     @Bindable var state: OnboardingState
     @State private var name = ""
     @State private var birthday = ""
+    @State private var selectedBirthDate: Date = {
+        #if DEBUG
+        if let debugDate = UserDefaults.standard.string(forKey: "debug_childBirthDate") {
+            let f = DateFormatter()
+            f.dateFormat = "yyyy/MM/dd"
+            if let d = f.date(from: debugDate) { return d }
+        }
+        #endif
+        return Date()
+    }()
     @State private var selectedGender: Child.Gender = .unknown
+    @State private var isBorn = true
     var onBack: () -> Void
+
+    private static let dateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy/MM/dd"
+        return f
+    }()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -24,29 +41,67 @@ struct ChildProfileView: View {
                             .fill(Color.parentodoLighterGrey)
                             .frame(width: 200, height: 200)
 
-                        AvatarImageView(style: avatarStyleForGender, size: 160)
+                        AvatarImageView(style: selectedGender.familyAvatarStyle, size: 160)
                     }
 
                     // Form fields — Figma: h=52 each, rounded=20, border=#F7F7F7, gap=12
                     VStack(spacing: 12) {
                         // Photo registration
-                        ProfileInputRow(placeholder: "写真登録")
+                        ProfileInputRow(placeholder: "Add Photo")
 
                         // Name
-                        ProfileInputRow(placeholder: "名前（胎児ネーム）", text: $name)
+                        ProfileInputRow(placeholder: "Name (or baby nickname)", text: $name)
+                            .accessibilityIdentifier("onboarding-child-name")
 
-                        // Birthday
-                        ProfileInputRow(placeholder: "誕生日（出産予定日）", text: $birthday)
+                        // Born / Pregnant toggle
+                        HStack(spacing: 0) {
+                            ForEach(["Born", "Pregnant"], id: \.self) { option in
+                                Button {
+                                    isBorn = (option == "Born")
+                                } label: {
+                                    Text(option)
+                                        .font(.zenMaru(16))
+                                        .foregroundColor(
+                                            (option == "Born") == isBorn ? .parentodoPink : .parentodoTextSecondary
+                                        )
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 52)
+                                        .background(Color.white)
+                                }
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 20))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 20)
+                                .stroke(Color.parentodoLighterGrey, lineWidth: 4)
+                        )
+
+                        // Date picker — birthday or due date
+                        DatePicker(
+                            isBorn ? "Birthday" : "Due Date",
+                            selection: $selectedBirthDate,
+                            displayedComponents: .date
+                        )
+                        .datePickerStyle(.compact)
+                        .font(.zenMaru(16))
+                        .frame(height: 52)
+                        .padding(.horizontal, 12)
+                        .accessibilityIdentifier("onboarding-child-date")
 
                         // Gender toggle — Figma: h=52, rounded edges, border=#F7F7F7
                         HStack(spacing: 0) {
-                            ForEach(Array(Child.Gender.allCases.enumerated()), id: \.element.rawValue) { index, gender in
+                            ForEach(
+                                Array(Child.Gender.allCases.enumerated()),
+                                id: \.element.rawValue
+                            ) { index, gender in
                                 Button {
                                     selectedGender = gender
                                 } label: {
                                     Text(gender.rawValue)
                                         .font(.zenMaru(16))
-                                        .foregroundColor(selectedGender == gender ? .parentodoPink : .parentodoTextSecondary)
+                                        .foregroundColor(
+                                            selectedGender == gender ? .parentodoPink : .parentodoTextSecondary
+                                        )
                                         .frame(maxWidth: .infinity)
                                         .frame(height: 52)
                                         .background(Color.white)
@@ -55,6 +110,9 @@ struct ChildProfileView: View {
                                                 .stroke(Color.parentodoLighterGrey, lineWidth: 4)
                                         )
                                 }
+                                .accessibilityIdentifier("onboarding-child-gender-\(gender.rawValue.lowercased())")
+                                .accessibilityLabel(gender.rawValue)
+                                .accessibilityAddTraits(selectedGender == gender ? .isSelected : [])
                             }
                         }
                         .clipShape(RoundedRectangle(cornerRadius: 20))
@@ -69,49 +127,36 @@ struct ChildProfileView: View {
                         state.currentChildIndex -= 1
                         state.children.removeLast()
                         name = ""
-                        birthday = ""
+                        selectedBirthDate = Date()
                         selectedGender = .unknown
+                        isBorn = true
                     } else {
                         onBack()
                     }
                 },
                 onNext: {
                     let child = Child(
-                        name: name.isEmpty ? "子供\(state.currentChildIndex + 1)" : name,
-                        birthday: birthday.isEmpty ? "2024/01/01" : birthday,
+                        name: name.isEmpty ? "Child \(state.currentChildIndex + 1)" : name,
+                        birthday: Self.dateFormatter.string(from: selectedBirthDate),
                         gender: selectedGender,
-                        avatarStyle: avatarStyleFromGender(selectedGender)
+                        avatarStyle: selectedGender.childAvatarStyle,
+                        isBorn: isBorn
                     )
                     state.children.append(child)
                     state.currentChildIndex += 1
 
                     if state.currentChildIndex < state.totalChildrenToRegister {
                         name = ""
-                        birthday = ""
+                        selectedBirthDate = Date()
                         selectedGender = .unknown
+                        isBorn = true
                     } else {
-                        state.step = .todoSetSelection
+                        state.step = .guideSelection
                     }
                 }
             )
         }
         .navigationBarBackButtonHidden()
-    }
-
-    private var avatarStyleForGender: FamilyMember.FamilyAvatarStyle {
-        switch selectedGender {
-        case .male: return .toddlerBoy
-        case .female: return .toddlerGirl
-        case .unknown: return .baby
-        }
-    }
-
-    private func avatarStyleFromGender(_ gender: Child.Gender) -> Child.AvatarStyle {
-        switch gender {
-        case .male: return .toddlerBoy
-        case .female: return .toddlerGirl
-        case .unknown: return .baby
-        }
     }
 }
 

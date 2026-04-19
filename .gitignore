@@ -71,6 +71,7 @@ parentodo-ios/vendor/bundle/
 parentodo-ios/fastlane/build/
 parentodo-ios/build/
 parentodo-ios/build_sim/
+parentodo-ios/.derivedData/
 
 # Certificates and keys — never commit these
 *.p12
@@ -86,4 +87,17 @@ parentodo-ios/Parentodo/Resources/GoogleService-Info.plist
 docs/figma-screenshot/
 docs/app-screenshots/
 scratch/
-
+.DS_Store
+.crashlytics/
+.omc/
+.firebase
+docs/todo-template/
+.mcp.json
+.claude
+.codex
+deploy-log.md
+firestore-debug.log
+*.code-workspace
+.accessibility-audit-report.json
+parentodo-ios/Parentodo.xcodeproj/project.pbxproj
+.worktrees/

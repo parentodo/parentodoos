@@ -1,29 +1,32 @@
+// swiftlint:disable file_length
 import SwiftUI
 
 struct ContentsView: View {
-    @State private var selectedSet: TodoSet?
+    @Environment(FamilyDataStore.self) private var store
+    @State private var selectedSet: Guide?
 
     var body: some View {
         ScrollView {
             VStack(spacing: 8) {
                 // Header
-                Text("やることセット")
+                Text("Guides")
                     .font(.system(size: 22, weight: .bold))
                     .padding(.top, 16)
 
-                Text("たくさんのやることを一気に保存")
+                Text("Save many todos at once")
                     .font(.system(size: 14))
                     .foregroundColor(.secondary)
                     .padding(.bottom, 8)
 
                 // Cards
-                VStack(spacing: 16) {
-                    ForEach(HardcodedData.todoSets) { todoSet in
+                LazyVStack(spacing: 16) {
+                    ForEach(store.browsableGuides) { guide in
                         Button {
-                            selectedSet = todoSet
+                            selectedSet = guide
                         } label: {
-                            TodoSetCard(todoSet: todoSet)
+                            GuideCard(guide: guide)
                         }
+                        .accessibilityIdentifier("contents-guide-card-\(guide.id)")
                     }
                 }
                 .padding(.horizontal, 16)
@@ -31,175 +34,462 @@ struct ContentsView: View {
             }
         }
         .background(Color.parentodoBg)
-        .sheet(item: $selectedSet) { todoSet in
-            TodoSetDetailView(todoSet: todoSet)
+        .sheet(item: $selectedSet) { guide in
+            GuideDetailView(guide: guide)
         }
     }
 }
 
-// MARK: - Todo Set Card
+// MARK: - Guide Card
 
-struct TodoSetCard: View {
-    let todoSet: TodoSet
+private struct GuideCard: View {
+    let guide: Guide
 
     var body: some View {
         HStack(spacing: 16) {
-            // Large illustration area
-            TodoSetIllustration(icon: todoSet.icon)
-                .frame(width: 80, height: 80)
+            Text(guide.icon)
+                .font(.system(size: 32))
+                .frame(width: 60, height: 60)
+                .background(
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(Color.parentodoPink.opacity(0.2))
+                )
 
-            // Text content
-            VStack(alignment: .leading, spacing: 6) {
-                Text(todoSet.title)
-                    .font(.system(size: 17, weight: .bold))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(guide.title)
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(.primary)
-                    .lineLimit(1)
 
-                Text(todoSet.description)
+                Text(guide.subtitle)
                     .font(.system(size: 13))
                     .foregroundColor(.secondary)
-                    .lineLimit(3)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
+
+                Text("\(guide.items.count) items")
+                    .font(.system(size: 12))
+                    .foregroundColor(.parentodoPinkDark)
             }
 
-            Spacer(minLength: 0)
+            Spacer()
+
+            Image(systemName: "chevron.right")
+                .font(.system(size: 14))
+                .foregroundColor(.secondary)
         }
         .padding(16)
-        .frame(minHeight: 120)
-        .background(Color.white)
-        .cornerRadius(16)
-        .shadow(color: .black.opacity(0.06), radius: 8, y: 4)
-    }
-}
-
-// MARK: - Todo Set Illustration
-
-struct TodoSetIllustration: View {
-    let icon: String
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 14)
-                .fill(illustrationGradient)
-
-            illustrationContent
-        }
-    }
-
-    private var illustrationGradient: LinearGradient {
-        LinearGradient(
-            colors: gradientColors,
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
+        .background(
+            RoundedRectangle(cornerRadius: 16)
+                .fill(Color.white)
         )
-    }
-
-    private var gradientColors: [Color] {
-        switch icon {
-        case "stethoscope":
-            return [
-                Color(red: 0.96, green: 0.92, blue: 0.95),
-                Color(red: 0.93, green: 0.88, blue: 0.93)
-            ]
-        case "bag.fill":
-            return [
-                Color(red: 0.93, green: 0.95, blue: 0.97),
-                Color(red: 0.88, green: 0.92, blue: 0.96)
-            ]
-        case "heart.fill":
-            return [
-                Color(red: 0.97, green: 0.93, blue: 0.93),
-                Color(red: 0.95, green: 0.89, blue: 0.89)
-            ]
-        case "syringe":
-            return [
-                Color(red: 0.93, green: 0.96, blue: 0.93),
-                Color(red: 0.89, green: 0.94, blue: 0.89)
-            ]
-        default:
-            return [
-                Color(red: 0.96, green: 0.94, blue: 0.92),
-                Color(red: 0.94, green: 0.92, blue: 0.9)
-            ]
-        }
-    }
-
-    @ViewBuilder
-    private var illustrationContent: some View {
-        switch icon {
-        case "stethoscope":
-            // Mama with stethoscope icon
-            VStack(spacing: 2) {
-                FeltDollAvatar(style: .mama, size: 44)
-                Image(systemName: "stethoscope")
-                    .font(.system(size: 14))
-                    .foregroundColor(Color(red: 0.7, green: 0.5, blue: 0.65))
-            }
-        case "bag.fill":
-            // Baby with bag icon
-            VStack(spacing: 2) {
-                FeltDollAvatar(style: .baby, size: 44)
-                Image(systemName: "bag.fill")
-                    .font(.system(size: 14))
-                    .foregroundColor(Color(red: 0.5, green: 0.6, blue: 0.75))
-            }
-        case "heart.fill":
-            // Mama with heart
-            VStack(spacing: 2) {
-                FeltDollAvatar(style: .mama, size: 44)
-                Image(systemName: "heart.fill")
-                    .font(.system(size: 14))
-                    .foregroundColor(Color(red: 0.85, green: 0.55, blue: 0.55))
-            }
-        case "syringe":
-            // Baby with syringe icon
-            VStack(spacing: 2) {
-                FeltDollAvatar(style: .baby, size: 44)
-                Image(systemName: "syringe")
-                    .font(.system(size: 14))
-                    .foregroundColor(Color(red: 0.5, green: 0.7, blue: 0.5))
-            }
-        default:
-            Image(systemName: icon)
-                .font(.system(size: 32))
-                .foregroundColor(.parentodoPinkDark)
-        }
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(Color.gray.opacity(0.15), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.04), radius: 6, y: 3)
     }
 }
 
-// MARK: - Todo Set Detail
+// MARK: - Resolved Guide Entry
 
-struct TodoSetDetailView: View {
+private struct ResolvedGuideEntry {
+    let item: GuideItem
+    let window: ResolvedWindow
+    let isPast: Bool
+}
+
+// MARK: - Guide Detail View
+
+// swiftlint:disable:next type_body_length
+private struct GuideDetailView: View {
+    let guide: Guide
+    @Environment(FamilyDataStore.self) private var store
+    @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
-    let todoSet: TodoSet
+
+    @State private var selectedChild: FamilyMemberInfo?
+    @State private var isSaving = false
+    @State private var savedCount: Int?
+    @State private var showDatePicker = false
+    @State private var pickedDate = Date()
+    @State private var entryYearAdjust = 0  // -1, 0, +1 for school entry year
+
+    /// Children who don't already have this guide assigned
+    private var availableChildren: [FamilyMemberInfo] {
+        let assignedIds = Set(
+            store.activeGuides
+                .filter { $0.sourceGuideId == guide.id }
+                .flatMap(\.assignedMemberIds)
+        )
+        return store.childMembers.filter { !assignedIds.contains($0.id) }
+    }
+
+    private var isSchoolGuide: Bool {
+        guide.anchorType == .schoolEntryDate
+    }
+
+    /// Auto-calculated school entry year (before adjustment)
+    private var baseEntryYear: Int? {
+        let bd = selectedChild?.birthDate ?? (showDatePicker ? nil : pickedDate)
+        guard isSchoolGuide, let bd else { return nil }
+        let birthYear = Calendar.current.component(.year, from: bd)
+        let offset = guide.schoolSystem?.birthYearOffset ?? 6
+        return birthYear + offset
+    }
+
+    /// Final entry year with user adjustment
+    private var adjustedEntryYear: Int? {
+        guard let base = baseEntryYear else { return nil }
+        return base + entryYearAdjust
+    }
+
+    private var resolvedItems: [ResolvedGuideEntry] {
+        guard let child = selectedChild else { return [] }
+        let birthDate: Date
+        if let bd = child.birthDate {
+            birthDate = bd
+        } else {
+            birthDate = pickedDate
+        }
+        guard child.birthDate != nil || !showDatePicker else { return [] }
+
+        let anchorDate: Date
+        if isSchoolGuide, let year = adjustedEntryYear {
+            // Use adjusted entry year override
+            anchorDate = ScheduleResolver.resolveAnchorDate(
+                anchorType: guide.anchorType,
+                birthDate: birthDate,
+                isBorn: child.isBorn,
+                schoolSystem: guide.schoolSystem,
+                schoolEntryYearOverride: year
+            )
+        } else {
+            anchorDate = ScheduleResolver.resolveAnchorDate(
+                anchorType: guide.anchorType,
+                birthDate: birthDate,
+                isBorn: child.isBorn,
+                schoolSystem: guide.schoolSystem
+            )
+        }
+
+        let todayStr = Self.dateString(from: Date())
+        return guide.items.map { item in
+            let window = ScheduleResolver.resolve(anchor: anchorDate, rule: item.scheduleRule)
+            let isPast = window.windowStart < todayStr
+            return ResolvedGuideEntry(item: item, window: window, isPast: isPast)
+        }.sorted { $0.item.sortOrder < $1.item.sortOrder }
+    }
+
+    private var futureItemCount: Int {
+        resolvedItems.filter { !$0.isPast }.count
+    }
 
     var body: some View {
         NavigationStack {
-            List {
-                ForEach(todoSet.items) { item in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(item.title)
-                                .font(.system(size: 16))
-                            Text(item.period)
-                                .font(.system(size: 13))
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        // Header
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(guide.title)
+                                .font(.system(size: 22, weight: .bold))
+                            Text(guide.subtitle)
+                                .font(.system(size: 14))
                                 .foregroundColor(.secondary)
                         }
-                        Spacer()
-                        Image(systemName: "circle")
-                            .foregroundColor(.gray.opacity(0.4))
+                        .padding(.horizontal, 20)
+                        .padding(.top, 20)
+
+                        // Child selection
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("아이 생일을 알려 주세요")
+                                .font(.system(size: 16, weight: .semibold))
+                                .padding(.horizontal, 20)
+
+                            if availableChildren.isEmpty {
+                                Text("모든 아이에게 이미 할당되었습니다.")
+                                    .font(.system(size: 14))
+                                    .foregroundColor(.secondary)
+                                    .padding(.horizontal, 20)
+                            } else {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 12) {
+                                        ForEach(availableChildren) { child in
+                                            ChildDateCard(
+                                                child: child,
+                                                isSelected: selectedChild?.id == child.id
+                                            )
+                                            .onTapGesture {
+                                                selectedChild = child
+                                                entryYearAdjust = 0
+                                                if child.birthDate == nil {
+                                                    showDatePicker = true
+                                                } else {
+                                                    showDatePicker = false
+                                                }
+                                            }
+                                        }
+                                    }
+                                    .padding(.horizontal, 20)
+                                }
+                            }
+
+                            // Inline date picker when birthDate is missing
+                            if selectedChild != nil && selectedChild?.birthDate == nil {
+                                VStack(spacing: 8) {
+                                    Text("\(selectedChild?.name ?? "")의 생년월일을 선택해 주세요")
+                                        .font(.system(size: 14))
+                                        .foregroundColor(.secondary)
+                                    DatePicker(
+                                        "",
+                                        selection: $pickedDate,
+                                        in: ...Date(),
+                                        displayedComponents: .date
+                                    )
+                                    .datePickerStyle(.wheel)
+                                    .labelsHidden()
+                                    .frame(height: 150)
+                                    .clipped()
+
+                                    Button {
+                                        showDatePicker = false
+                                    } label: {
+                                        Text("확인")
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundColor(.white)
+                                            .padding(.horizontal, 24)
+                                            .padding(.vertical, 8)
+                                            .background(Color.parentodoPink)
+                                            // swiftlint:disable:next no_magic_number_in_view
+                                            .cornerRadius(8)
+                                    }
+                                }
+                                .padding(.horizontal, 20)
+                            }
+                        }
+
+                        // School entry year adjustment
+                        if isSchoolGuide, selectedChild != nil, let entryYear = adjustedEntryYear {
+                            let sys = guide.schoolSystem
+                            let monthName = Self.monthName(sys?.entryMonth ?? 9)
+                            VStack(spacing: 8) {
+                                Text("입학 예정년도")
+                                    .font(.system(size: 16, weight: .semibold))
+                                HStack(spacing: 16) {
+                                    Button {
+                                        entryYearAdjust -= 1
+                                    } label: {
+                                        Text("-1")
+                                            .font(.system(size: 15, weight: .semibold))
+                                            .frame(width: 44, height: 36)
+                                            .background(Color.gray.opacity(0.12))
+                                            // swiftlint:disable:next no_magic_number_in_view
+                                            .cornerRadius(8)
+                                    }
+                                    .accessibilityLabel("입학년도 1년 감소")
+                                    .accessibilityIdentifier("contents-entry-year-minus")
+
+                                    Text("\(entryYear)년 \(monthName)")
+                                        .font(.system(size: 18, weight: .bold))
+                                        .monospacedDigit()
+
+                                    Button {
+                                        entryYearAdjust += 1
+                                    } label: {
+                                        Text("+1")
+                                            .font(.system(size: 15, weight: .semibold))
+                                            .frame(width: 44, height: 36)
+                                            .background(Color.gray.opacity(0.12))
+                                            // swiftlint:disable:next no_magic_number_in_view
+                                            .cornerRadius(8)
+                                    }
+                                    .accessibilityLabel("입학년도 1년 증가")
+                                    .accessibilityIdentifier("contents-entry-year-plus")
+                                }
+                                if entryYearAdjust != 0 {
+                                    Text("자동 계산 기준에서 \(entryYearAdjust > 0 ? "+" : "")\(entryYearAdjust)년 조정됨")
+                                        .font(.system(size: 12))
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                            .padding(.horizontal, 20)
+                        }
+
+                        // Item preview
+                        if selectedChild != nil {
+                            let items = resolvedItems
+                            VStack(alignment: .leading, spacing: 12) {
+                                if items.contains(where: { $0.isPast }) {
+                                    Text("이미 날짜가 지난 일정은 추가 되지 않습니다.")
+                                        .font(.system(size: 13))
+                                        .foregroundColor(.secondary)
+                                        .padding(.horizontal, 20)
+                                }
+
+                                VStack(spacing: 0) {
+                                    ForEach(items, id: \.item.id) { entry in
+                                        HStack {
+                                            Text(entry.item.title)
+                                                .font(.system(size: 15, weight: .semibold))
+                                            Spacer()
+                                            Text(WindowDisplayFormatter.format(entry.window))
+                                                .font(.system(size: 13))
+                                        }
+                                        .foregroundColor(entry.isPast ? .secondary.opacity(0.5) : .primary)
+                                        .padding(.horizontal, 20)
+                                        .padding(.vertical, 12)
+
+                                        if entry.item.id != items.last?.item.id {
+                                            Divider().padding(.leading, 20)
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            Text("아이를 선택해 주세요")
+                                .font(.system(size: 15))
+                                .foregroundColor(.secondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 40)
+                        }
                     }
-                    .padding(.vertical, 4)
+                    .padding(.bottom, 80)
                 }
+
+                // Bottom buttons
+                HStack(spacing: 12) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Text("닫기")
+                            .font(.system(size: 16, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(Color.gray.opacity(0.12))
+                            .foregroundColor(.primary)
+                            .cornerRadius(12)
+                    }
+
+                    Button {
+                        Task { await saveTemplate() }
+                    } label: {
+                        Text("저장")
+                            .font(.system(size: 16, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(
+                                selectedChild != nil && !isSaving
+                                    ? Color.parentodoPink : Color.gray.opacity(0.3)
+                            )
+                            .foregroundColor(.white)
+                            .cornerRadius(12)
+                    }
+                    .disabled(selectedChild == nil || isSaving)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .background(Color.white)
             }
-            .navigationTitle(todoSet.title)
+            .background(Color.parentodoBg)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("閉じる") { dismiss() }
+            .alert(
+                "\(savedCount ?? 0)개의\n일정이 추가되었습니다.",
+                isPresented: Binding(
+                    get: { savedCount != nil },
+                    set: { if !$0 { savedCount = nil; dismiss() } }
+                )
+            ) {
+                Button("확인") {
+                    savedCount = nil
+                    dismiss()
                 }
             }
         }
+    }
+
+    // MARK: - Save
+
+    private func saveTemplate() async {
+        guard let child = selectedChild,
+              store.familyId != nil else { return }
+        let birthDate = child.birthDate ?? pickedDate
+
+        isSaving = true
+        defer { isSaving = false }
+
+        let anchorDate = ScheduleResolver.resolveAnchorDate(
+            anchorType: guide.anchorType,
+            birthDate: birthDate,
+            isBorn: child.isBorn,
+            schoolSystem: guide.schoolSystem,
+            schoolEntryYearOverride: isSchoolGuide ? adjustedEntryYear : nil
+        )
+
+        do {
+            try await store.createFromGuide(
+                guide: guide,
+                memberId: child.id,
+                anchorDate: anchorDate
+            )
+
+            savedCount = futureItemCount
+
+            // Snapshot listener auto-refreshes todos in the store
+        } catch {
+            CrashLogger.debugLog("[ContentsView] save error: \(error)")
+        }
+    }
+
+    // MARK: - Helpers
+
+    private static func monthName(_ month: Int) -> String {
+        let names = ["", "1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월", "12월"]
+        return month >= 1 && month <= 12 ? names[month] : "\(month)월"
+    }
+
+    private static let dateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    private static func dateString(from date: Date) -> String {
+        dateFormatter.string(from: date)
+    }
+
+}
+
+// MARK: - Child Date Card
+
+private struct ChildDateCard: View {
+    let child: FamilyMemberInfo
+    let isSelected: Bool
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text(child.name)
+                .font(.system(size: 14, weight: .semibold))
+            if let birthDate = child.birthDate {
+                Text(Self.formatDate(birthDate))
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(isSelected ? Color.parentodoPink.opacity(0.15) : Color.white)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(isSelected ? Color.parentodoPink : Color.gray.opacity(0.2), lineWidth: isSelected ? 2 : 1)
+        )
+    }
+
+    private static func formatDate(_ date: Date) -> String {
+        let cal = Calendar.current
+        let y = cal.component(.year, from: date)
+        let m = cal.component(.month, from: date)
+        let d = cal.component(.day, from: date)
+        return "\(y).\(m).\(d)"
     }
 }

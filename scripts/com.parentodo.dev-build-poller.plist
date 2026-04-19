@@ -15,9 +15,9 @@
     <string>REPO_PATH/scripts/poll-dev-build.sh</string>
   </array>
 
-  <!-- Run every 600 seconds (10 minutes) -->
+  <!-- Run every 60 seconds (1 minute) -->
   <key>StartInterval</key>
-  <integer>600</integer>
+  <integer>60</integer>
 
   <!-- Also run immediately when loaded (on login / make setup) -->
   <key>RunAtLoad</key>
@@ -33,7 +33,7 @@
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key>
-    <string>HOME_PATH/.rbenv/shims:/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin</string>
+    <string>HOME_PATH/.rbenv/shims:HOME_PATH/.local/bin:/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin</string>
     <key>HOME</key>
     <string>HOME_PATH</string>
     <key>LANG</key>

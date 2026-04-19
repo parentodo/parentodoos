@@ -8,5 +8,22 @@
 		<string>ZenMaruGothic-Medium.ttf</string>
 		<string>ZenMaruGothic-Bold.ttf</string>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(REVERSED_CLIENT_ID)</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>We use this to show you relevant parenting content and offers.</string>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.parentodo.reminderRefill</string>
+	</array>
 </dict>
 </plist>

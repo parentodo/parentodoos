@@ -1,0 +1,182 @@
+# Parentodo 그로스 스택 리서치 요약
+
+> **날짜**: 2026-03-28
+> **범위**: 가족 초대 링크 (Deferred Deep Link) + 위치 기반 기능 (IP Geolocation) + 데이터 분석 (GA4 + MS Clarity)
+> **원본**: `claudedocs/research_ip_geolocation_20260328.md`, `claudedocs/research_deferred_deeplink_20260328.md`
+
+---
+
+## 한눈에 보는 추천 스택
+
+| 기능 | 추천 솔루션 | 비용 | 구현 난이도 |
+|------|-----------|------|:----------:|
+| 가족 초대 링크 (Deferred Deep Link) | **DIY (Firebase Hosting + Firestore)** | 무료 (기존 인프라) | 보통 (4~6h) |
+| IP 기반 위치 파악 | **freeipapi.com** | 무료 (60 req/min) | 쉬움 (1~2h) |
+| 정량 분석 (이벤트/퍼널/코호트) | **GA4 (Firebase Analytics)** | 무료 | 보통 (이미 통합됨) |
+| 정성 분석 (세션 녹화/히트맵) | **MS Clarity** | 무료 | 쉬움 (SDK 추가) |
+
+**총 월 비용: $0** — 초기 단계에서 4개 도구 모두 무료 운영 가능.
+
+---
+
+## 핵심 인사이트
+
+### 1. Deferred Deep Link는 직접 구현이 최선
+
+Firebase Dynamic Links 종료(2025.08.25)로 deep link 서비스 교체가 필수. 서드파티(Smler.io, Branch.io) 대신 **기존 Firebase 인프라 위에 직접 구현**하는 것이 가장 합리적:
+
+- 이미 사용 중인 Firebase Hosting + Firestore로 추가 비용 $0
+- 서드파티 의존성 제거 → 서비스 종료 리스크 원천 차단
+- Firebase Analytics(GA4)는 그대로 유지 → 기존 이벤트 트래킹 자산 보존
+- MS Clarity 추가로 Firebase에 없던 **세션 녹화/히트맵** 기능 확보
+
+### 2. "신생 서비스" 리스크는 IP Geolocation에만 해당
+
+Deep Link를 직접 구현하므로, 서드파티 의존은 freeipapi.com 하나로 축소됨.
+
+| 솔루션 | 설립/공개 | 리스크 |
+|--------|----------|--------|
+| freeipapi.com | 최근 | 서비스 지속성 불확실 |
+
+**대응 전략**: GeoLocation 서비스에 **추상화 레이어**를 두고 구현하여, 서비스 종료 시 빠르게 교체할 수 있도록 설계.
+
+```
+// 추상화 예시
+protocol GeoLocationService { func getLocation(ip: String) -> Location }
+
+// 현재: FreeIPAPIGeoService
+// 교체 시: IPWhoisGeoService, CountryIsGeoService
+```
+
+### 3. DIY Deferred Deep Link 아키텍처
+
+서드파티 없이, Firebase 인프라만으로 **심리스한 deferred deep link**를 구현하는 3단계 폴백 전략:
+
+```text
+초대 링크 클릭 (parentodo.app/invite/{token})
+    │
+    ├─ 앱 설치됨 → Universal Link → 바로 가족 합류 ✅
+    │
+    └─ 앱 미설치 → Firebase Hosting 웹페이지 로드
+                    ├─ ① Firestore에 {token, IP, UA, timestamp} 저장
+                    ├─ ② JS로 토큰을 클립보드에 복사
+                    └─ ③ App Store로 리다이렉트
+                        │
+                        설치 후 첫 실행
+                        │
+                        ├─ 시도 1: 서버 핑거프린트 매칭 (무음, UI 없음)
+                        │   IP + UA + 30분 윈도우 → 매칭 성공 → 자동 합류 ✅
+                        │
+                        ├─ 시도 2: 클립보드 읽기 (시도 1 실패 시)
+                        │   UIPasteboard → URL 패턴 감지 → 토큰 추출 → 합류 ✅
+                        │   (iOS 16+: "붙여넣기 허용" 배너 1탭)
+                        │
+                        └─ 시도 3: 온보딩에서 초대 코드 입력 (극히 드문 최후 수단)
+```
+
+**핑거프린트 매칭이 여기서 괜찮은 이유:**
+- 광고 어트리뷰션(Apple이 싫어하는 것)이 아닌, **사용자가 의도적으로 클릭한 초대의 컨텍스트 복원**
+- 매칭 윈도우 30분 (광고는 7~30일)
+- 특정 토큰 1개에 대한 1:1 매칭 (대량 트래킹 아님)
+- 같은 초대 링크를 같은 IP에서 30분 내 2명이 클릭할 확률은 극히 낮음
+- 예상 매칭 성공률: **90%+**
+
+**필요한 컴포넌트:**
+
+| 컴포넌트 | 상태 | 비용 |
+|----------|:----:|:----:|
+| Firebase Hosting (리다이렉트 웹페이지) | 이미 있음 | $0 |
+| Firestore (`pending_invites` 컬렉션) | 이미 있음 | $0 |
+| `apple-app-site-association` 파일 | 새로 추가 | $0 |
+| iOS 클라이언트 매칭 로직 | 새로 구현 | $0 |
+
+### 4. 초대 링크 → 설치 → 가입 전체 퍼널을 $0으로 추적 가능
+
+```text
+[사용자 여정]
+초대 링크 공유 (카카오톡/문자/인스타)
+    ↓ Firebase Hosting: 웹페이지 로드 로그
+앱스토어 이동 + 앱 설치
+    ↓ DIY 핑거프린트 매칭 → 설치 어트리뷰션
+앱 첫 실행 → 가족 가입 화면
+    ↓ GA4: family_invite_opened 이벤트
+    ↓ Clarity: 세션 녹화 (UX 병목 발견)
+가족 가입 완료
+    ↓ GA4: family_joined 이벤트
+
+[측정 가능한 지표]
+- 초대 링크 클릭 수 (Firestore pending_invites)
+- 설치 전환율 (pending_invites → GA4 first_open)
+- 가입 완료율 (GA4 퍼널)
+- 이탈 원인 (Clarity 세션 녹화)
+- 초대받은 사용자 리텐션 (GA4 코호트)
+```
+
+### 5. IP Geolocation + Deep Link 시너지
+
+IP 위치 정보를 초대 링크와 결합하면:
+
+- **지역별 초대 성과 분석**: UTM에 `utm_content={inviter_city}` 추가 → 어떤 도시에서 초대가 활발한지 파악
+- **언어 자동 감지**: IP 위치 기반으로 앱 첫 실행 시 적절한 언어 제안 (글로벌 타깃 앱)
+- **지역 맞춤 온보딩**: 국가별 육아 문화에 맞는 온보딩 메시지 분기
+
+### 6. 프라이버시 고려사항 — App Store 심사 대비
+
+| 데이터 | Privacy Label 선언 | 비고 |
+|--------|-------------------|------|
+| IP → 도시/국가 | **Coarse Location** | freeipapi.com에 IP 전송 |
+| 초대 링크 클릭 | **Analytics** | Smler.io에 클릭 데이터 전송 |
+| 앱 사용 이벤트 | **Analytics** | GA4 + Clarity에 이벤트 전송 |
+| 세션 녹화 | **Analytics** | Clarity PII 자동 마스킹 |
+
+모든 서드파티 서비스(freeipapi, Smler, GA4, Clarity)에 대해:
+- Privacy Manifest (`PrivacyInfo.xcprivacy`) 업데이트 필요
+- Privacy Policy에 각 서비스 데이터 전송 명시
+- GDPR/CCPA 지역 사용자에게는 동의 UI 필요할 수 있음
+
+---
+
+## 구현 우선순위
+
+| 순서 | 작업 | 이유 | 예상 소요 |
+|:----:|------|------|:---------:|
+| 1 | GA4 이벤트 설계 | 기반 인프라, 이미 Firebase 통합됨 | 2~4h |
+| 2 | DIY Deferred Deep Link 구현 | 핵심 기능 (가족 초대), 서드파티 의존 없음 | 4~6h |
+| 3 | MS Clarity SDK 추가 | 낮은 리스크, 높은 가치 | 1~2h |
+| 4 | freeipapi.com 연동 | 부가 기능, 독립적 | 1~2h |
+| 5 | Privacy Manifest + Privacy Policy 업데이트 | App Store 제출 전 필수 | 2~4h |
+
+**총 예상 소요: 10~18시간**
+
+---
+
+## 리스크 & 대안 매트릭스
+
+| 리스크 | 확률 | 영향 | 대안 |
+|--------|:----:|:----:|------|
+| iOS 핑거프린트 매칭 정확도 저하 | 낮음 | 중 | 클립보드 폴백 → 수동 입력 3단계 보장 |
+| Apple이 클립보드 읽기 정책 강화 | 낮음 | 낮음 | 핑거프린트 매칭이 1차, 클립보드는 2차 |
+| freeipapi.com 서비스 종료 | 중 | 낮음 | ipwhois.io 또는 country.is로 교체 |
+| GA4 → GA5 마이그레이션 | 낮음 | 중 | Google이 마이그레이션 경로 제공할 것 |
+| Clarity 모바일 SDK 버그 | 낮음 | 낮음 | SDK 제거해도 핵심 기능에 영향 없음 |
+
+---
+
+## Sources
+
+### Deep Link (DIY)
+- [Firebase Dynamic Links Deprecation FAQ](https://firebase.google.com/support/dynamic-links-faq)
+- [Apple Universal Links 문서](https://developer.apple.com/documentation/xcode/allowing-apps-and-websites-to-link-to-your-content)
+- [apple-app-site-association 설정](https://developer.apple.com/documentation/bundleresources/applinks)
+- [Firebase Hosting Custom Domain 설정](https://firebase.google.com/docs/hosting/custom-domain)
+
+### IP Geolocation
+- [FreeIPAPI.com](https://freeipapi.com/)
+- [IPWHOIS.io](https://ipwhois.io/)
+- [Apple User Privacy and Data Use](https://developer.apple.com/app-store/user-privacy-and-data-use/)
+
+### 분석 도구
+- [MS Clarity Mobile SDK](https://learn.microsoft.com/en-us/clarity/mobile-sdk/mobile-sdk-overview)
+- [Clarity + GA Integration](https://learn.microsoft.com/en-us/clarity/ga-integration/ga-integration)
+- [GA4 App Install Attribution](https://infotrust.com/articles/app-install-attribution-in-google-analytics-4/)
+- [Campaign Attribution for Deep Linking](https://developers.google.com/analytics/solutions/mobile-campaign-deep-link)

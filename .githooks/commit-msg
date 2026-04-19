@@ -1,0 +1,45 @@
+#!/bin/bash
+# commit-msg hook — enforces Conventional Commits format.
+#
+# Format: type(scope): description
+#   type  (required): feat|fix|chore|docs|refactor|test|style|perf|ci
+#   scope (optional): ios|android|firebase|docs|scripts|ci
+#   description (required): lowercase start, no period
+#
+# Exempt: Merge commits, Revert commits
+# Skip with: git commit --no-verify
+# Activate:  make setup
+
+set -euo pipefail
+
+MSG_FILE="$1"
+MSG=$(head -1 "$MSG_FILE")
+LOG_PREFIX="[commit-msg]"
+
+# Exempt merge and revert commits
+if echo "$MSG" | grep -qE '^Merge |^Revert "'; then
+  exit 0
+fi
+
+# Conventional Commits pattern
+PATTERN='^(feat|fix|chore|docs|refactor|test|style|perf|ci)(\([a-z0-9-]+\))?: .+'
+
+if ! echo "$MSG" | grep -qE "$PATTERN"; then
+  echo ""
+  echo "$LOG_PREFIX ❌ Commit message does not follow Conventional Commits format."
+  echo ""
+  echo "  Expected: type(scope): description"
+  echo ""
+  echo "  Types:  feat, fix, chore, docs, refactor, test, style, perf, ci"
+  echo "  Scopes: ios, android, firebase, docs, scripts, ci (optional)"
+  echo ""
+  echo "  Examples:"
+  echo "    feat(ios): add family invite deep link handling"
+  echo "    fix(firebase): resolve named database deploy"
+  echo "    chore(scripts): update poller log rotation"
+  echo "    docs: update service overview"
+  echo ""
+  echo "  Your message: $MSG"
+  echo ""
+  exit 1
+fi

@@ -4,158 +4,164 @@
 
 ## 문서 언어 규칙
 
-- 프로젝트 공식 언어: **한국어**
-- `docs/` 폴더의 모든 문서는 **반드시 한국어**로 작성
-- 코드 주석, 커밋 메시지, PR 설명은 영어/한국어 모두 허용
-- CLAUDE.md 파일은 한국어로 작성
+- 프로젝트 공식 언어: **한국어** (`docs/` 필수, 코드/커밋은 영어 허용)
+
+## Ubiquitous Language (DDD)
+
+코드, UI, 문서 전체에서 동일한 용어를 사용한다. "template", "set" 등 내부 구현 용어를 사용하지 않는다.
+
+| 도메인 용어 | 의미 | 코드 타입 |
+|------------|------|----------|
+| **Guide** | 육아 일정 가이드 (번들 JSON 정의) | `Guide` |
+| **Todo** | 사용자에게 할당된 개별 할 일 | `Todo` |
+| **Member** | 가족 구성원 (부모/아이) | `FamilyMemberInfo` |
+
+**금지 용어**: `template`, `todoSet`, `set` (도메인 맥락에서)
 
 ## Project Structure
 
-모노레포 구조. iOS/Android 앱 코드와 기획 문서를 한 레포에서 관리.
+모노레포: `docs/` (기획), `scripts/` (CI), `parentodo-ios/` (iOS), `parentodo-web/` (Web)
 
-```text
-parentodoos/
-├── docs/                  # 기획 문서, 서비스 정의
-├── scripts/               # 로컬 CI 자동화 스크립트
-├── .githooks/             # 프로젝트 공유 git 훅
-├── Makefile               # 개발 환경 셋업 (make setup)
-├── parentodo-ios/         # iOS 앱 (Swift/Xcode)
-└── parentodo-android/     # Android 앱
+## Firebase 배포
+
+- **프로젝트**: `parentodo-4e4c6` / DB: `parentodo-dev` (Debug), `parentodo-prod` (Release) — named database
+- **Rules 배포**: `firebase deploy --only firestore:parentodo-dev` (❌ `firestore:rules`는 default DB만 배포)
+- **배포 전 확인**: `firebase use` 또는 `--project parentodo-4e4c6` 명시 (CLI 캐시 함정 주의 → [`docs/known-traps.md`](docs/known-traps.md))
+
+### Firestore 데이터 직접 조회 (디버깅용)
+
+시뮬레이터 로그 캡처(`Logger.debug` → 저장 안 됨, `print` → xclog stderr 미포함)보다 **REST API 직접 조회가 가장 빠르다.**
+
+```bash
+# 1. gcloud 인증 토큰 발급
+TOKEN=$(gcloud auth print-access-token)
+
+# 2. 컬렉션 전체 조회 (필드 타입까지 확인 가능)
+curl -s "https://firestore.googleapis.com/v1/projects/parentodo-4e4c6/databases/parentodo-dev/documents/family/{familyId}/todos?pageSize=100" \
+  -H "Authorization: Bearer $TOKEN" | python3 -c "
+import json, sys
+data = json.load(sys.stdin)
+for doc in data.get('documents', []):
+    fields = doc.get('fields', {})
+    print(doc['name'].split('/')[-1], {k: list(v.keys())[0] for k, v in fields.items()})
+"
+
+# 3. 특정 문서 조회
+curl -s "https://firestore.googleapis.com/v1/projects/parentodo-4e4c6/databases/parentodo-dev/documents/family/{familyId}/todos/{docId}" \
+  -H "Authorization: Bearer $TOKEN" | python3 -m json.tool
 ```
+
+**주의**: `firebase-admin` npm은 설치 안 되어 있음. `gcloud auth` + REST API 사용할 것.
 
 ## CI/CD (로컬 빌드 머신)
 
-클라우드 CI 없음. 개발자 맥북이 빌드 머신. 두 가지 트리거 방식:
-
 | 브랜치 | 트리거 | 배포 대상 |
 |--------|--------|-----------|
-| `dev/build` | launchd 데몬이 10분마다 자동 폴링 | TestFlight dev (`com.2pac.parentodo.dev`) |
-| `prod/build` | `git pull origin prod/build` 수동 실행 | TestFlight prod (`com.2pac.parentodo.prod`) → App Store |
+| `dev/build` | launchd 1분 폴링 | TestFlight dev (`com.2pac.parentodo.dev`) |
+| `prod/build` | 수동 `git pull` | TestFlight prod → App Store |
 
-**핵심 동작**: 폴링 데몬은 `parentodo-ios/` 디렉토리에 변경이 있을 때만 빌드를 트리거함. 커밋 해시(OLD vs NEW) 직접 비교 방식.
+최초 설정: `make setup` / 상세: [`docs/ios-distribution-pipeline.md`](docs/ios-distribution-pipeline.md)
 
-**주의**: 로컬에서 직접 push한 경우 폴러가 빌드를 트리거하지 않음 (로컬/리모트 해시 동일). 수동 실행 필요:
-```bash
-cd parentodo-ios && bundle exec fastlane dev
-```
+### Make 타깃
 
-**폴러 로그 모니터링**:
-```bash
-./scripts/watch-poller.sh           # 실시간 폴링 로그 (빌드/에러 하이라이트)
-./scripts/watch-poller.sh --errors  # 에러 로그만
-```
+| 명령 | 용도 |
+|------|------|
+| `make setup` | git hooks + launchd 폴러 + Fastlane 의존성 설치 (1회) |
+| `make uninstall-poller` | launchd 폴러 제거 |
 
-**최초 설정 (머신당 1회)**:
-```bash
-make setup
-```
-
-상세 내용 → [`docs/ios-distribution-pipeline.md`](docs/ios-distribution-pipeline.md)
+빌드/테스트는 Make 타깃이 아님 — `./scripts/local-build.sh` 또는 `./scripts/local-dev.sh` 직접 호출.
 
 ## VSCode 개발 환경
 
-`.vscode/tasks.json`에 iOS 시뮬레이터 빌드/실행 태스크가 정의되어 있음.
+`Cmd+Shift+B` → xcodebuild 빌드. Run Task → `build & run` → 시뮬레이터 실행. 상세: `.vscode/tasks.json`
 
-| 단축키 / 태스크 | 동작 |
-|------------------|------|
-| `Cmd+Shift+B` | xcodebuild 빌드 (기본 빌드 태스크) |
-| Run Task → `run` | 빌드 후 iPhone 17 Pro 시뮬레이터에서 실행 |
-| Run Task → `build & run` | 빌드 + 실행 한번에 |
-| Run Task → `xcodegen` | project.yml → .xcodeproj 재생성 |
-| Run Task → `clean` | 빌드 캐시 정리 |
+## 로컬 개발 (Firebase Emulator)
 
-빌드 에러는 VSCode Problems 탭(`Cmd+Shift+M`)에 자동 표시.
-
-## Figma 디자인 검증 프로토콜
-
-Figma 디자인과 앱 구현을 비교할 때 **반드시** 아래 프로토콜을 따를 것.
-
-### 참조 자료
-- Figma 스크린샷: `docs/figma-screenshot/` (01_start.png ~ 43_component1.png)
-- 화면-파일 매핑: `docs/figma-app-validation-plan.md`
-
-### 비교 절차 (절대 생략 금지)
-
-1. **코드만 보고 판단하지 말 것** — "요소가 존재하는가?" ≠ "디자인과 일치하는가"
-2. **반드시 스크린샷을 캡처** — 모든 UI 변경 후 `build → install → AXe 캡처 → Figma와 비교`
-3. **구성(composition)을 비교** — 요소 체크리스트가 아닌 아래 항목을 확인:
-   - 수직 중심점(visual center of gravity)이 동일한가?
-   - 요소 간 간격 비율(spacing ratio)이 동일한가?
-   - 여백 분포(whitespace above vs below)가 동일한가?
-   - 전체 화면 대비 각 요소의 비율이 동일한가?
-   - 배경색 블렌딩이 자연스러운가?
-4. **점수를 매기기 전에 차이점을 먼저 서술** — 차이점 나열 → 그 다음 점수. 순서 바꾸지 말 것.
-5. **자기 수정에 관대하지 말 것** — "이전보다 나아졌다" ≠ "Figma와 일치한다"
-
-### 자동 비교 스크립트
 ```bash
-./scripts/figma-compare.sh          # 전체 화면 자동 캡처 + 비교 리포트
-./scripts/figma-compare.sh start    # 특정 화면만 캡처
+./scripts/local-dev.sh              # 에뮬레이터 + 빌드 + 시뮬레이터 실행
+./scripts/local-dev.sh --skip-build # 에뮬레이터만 시작 (기존 빌드 사용)
+./scripts/local-dev.sh --emulators-only  # 에뮬레이터만 (앱 실행 안 함)
+./scripts/local-dev.sh --stop       # 에뮬레이터 종료
 ```
 
-### 도구
-- **AXe** (`brew install cameroncooke/axe/axe`): 시뮬레이터 UI 자동화 (탭, 스와이프, 텍스트 입력)
-- **simctl**: 시뮬레이터 제어 (부팅, 설치, 스크린샷)
-- 두 도구를 함께 사용: simctl로 디바이스 제어, AXe로 UI 네비게이션
+- **에뮬레이터 UI**: http://127.0.0.1:4000
+- **DB 제약**: 에뮬레이터는 named database 미지원 → `--useEmulators` 시 `(default)` DB 사용
+- **코드 서명**: 에뮬레이터 빌드는 `CODE_SIGN_IDENTITY=-` (ad-hoc) 필수. `CODE_SIGNING_ALLOWED=NO`이면 키체인 접근 불가 → Firebase Auth 실패
+- **OAuth 불가**: Google/Apple 로그인은 에뮬레이터에서 작동 안 함. **이메일/비밀번호** 사용
+
+### 에뮬레이터 로그인 방법
+
+1. 이메일 입력 → "Send sign-in link" 탭
+2. "Sign in with password" (회색 텍스트) 탭
+3. 비밀번호 입력 → Continue
+4. 계정이 없으면 자동 생성됨 (error 17011 → `createAccountWithEmail` fallback)
+
+### 알려진 함정
+
+- `Firestore.firestore()`와 `Firestore.firestore(database: "(default)")`는 **별도 싱글턴**일 수 있음 → 양쪽 모두 에뮬레이터 설정 필요
+- DerivedData에 여러 `Parentodo-*` 폴더 존재 시 `find | head -1`은 **최신이 아닌** 폴더 선택 → `ls -td | head -1` 사용
+
+## Worktree 규칙
+
+피처 브랜치는 반드시 `dev/build`에서 생성한다. **절대 `main`에서 분기하지 않는다.** 코드 변경 시 항상 해당 worktree 디렉토리 안에서 작업하고, 메인 레포 디렉토리에서 직접 수정하지 않는다.
+
+### 병렬 세션 / 에이전트 격리
+
+- 같은 작업 디렉토리에서 **백그라운드 에이전트(Ouroboros, parallel worker 등)와 인터랙티브 세션을 동시에 돌리지 않는다.** 각 에이전트는 독립된 worktree에서 작업한다 (uncommitted 변경이 서로 덮어쓰여 작업 유실 사례 다수).
+- 작업 시작 전 `git status`와 `git worktree list`로 다른 세션의 진행 중인 변경이 있는지 확인. uncommitted 변경이 있으면 **무엇이 진행 중인지 사용자에게 묻고** 임의로 stash/discard 하지 않는다.
+- worktree에서 빌드/테스트할 때는 `-derivedDataPath /tmp/wt-<name>`로 DerivedData를 격리한다. 메인 레포 세션의 `xcodebuild`와 build.db 락 경합 (`database is locked`) 을 회피.
+- 편집 전에 항상 현재 디렉토리가 의도한 worktree인지(`pwd`) 확인.
+
+## 빌드 & 배포
+
+- 코드 변경 후 커밋 전에 반드시 빌드를 실행하여 컴파일 에러를 조기에 잡는다.
+- 현재 worktree 컨텍스트 밖의 파일을 수정하지 않는다.
+- 빌드 실패 시 심층 디버깅 전에 DerivedData 캐시 만료 및 코드 서명 설정을 먼저 확인한다.
+
+### 완료 보고 정확성
+
+- "완료(done)"와 "환경 문제로 검증 차단(blocked)"을 명확히 구분한다. SPM/sandbox/시뮬레이터 lock 등으로 빌드/테스트 검증을 못 하면 **검증 안 됐다고 그대로 보고**하고 done으로 표시하지 않는다.
+- Swift 리팩토링 시 `sed` (특히 word boundary 패턴) 금지 — 테스트 파일을 정규식으로 손상시킨 사례 있음. 항상 `Edit` 도구로 정확한 범위만 치환한다.
+- Figma 데이터 필요 시 web URL fetch 대신 **Figma REST API + 설정된 토큰** 사용. URL 스크래핑은 인증 필요한 노드를 못 가져옴.
+
+## Firebase & 에뮬레이터 주의사항
+
+에뮬레이터 실행/로그인 방법은 위 "로컬 개발 (Firebase Emulator)" 섹션 참조.
+이 섹션은 **테스트 작성/실행 시 주의사항**이다.
+
+주요 함정:
+
+- 테스트에서 Firestore 싱글턴 설정을 사용할 것
+- 기존 데이터 구조를 파악하지 않고 `setData(merge:true)` 사용 금지
+- 통합 테스트는 `clearFirestore` 대신 테스트별 고유 데이터를 사용할 것
+- 통합 테스트 + 유닛 테스트 동시 실행 시 MainActor/Firebase 데드락 주의
+
+### 테스트 실행 규칙
+
+- **에뮬레이터 없이 테스트를 돌리지 않는다.** Integration 테스트가 에뮬레이터에 의존하며, 에뮬레이터 없이 실행하면 연결 실패로 오류가 발생한다.
+- `./scripts/local-build.sh`는 에뮬레이터를 자동으로 시작/종료하므로, **테스트는 반드시 `local-build.sh`를 통해 실행한다.**
+- `xcodebuild test`를 직접 실행해야 할 경우, 먼저 `firebase emulators:start --only auth,firestore --project parentodo-4e4c6`로 에뮬레이터를 시작할 것.
+- 에뮬레이터 연결 실패 (`error code: -1004`, `127.0.0.1:8080`) → "에뮬레이터가 안 돌아가는 것"이지 코드 문제가 아님. **이 오류를 무시하고 넘어가지 않는다.**
+
+## 보안 경계
+
+- `.env`, 인증서, API 키 **절대 커밋 금지**
+- Firebase Rules / 인증 플로우 / 데이터 마이그레이션 → **수동 리뷰 필수**
+- `prod/build` 직접 조작 금지, prod 접근 전 반드시 dev 검증
 
 ## Deep Dives
 
-| Directory / File | Description |
+| Document | Description |
 | --- | --- |
-| `docs/` | Parentodo Document 폴더. 프로젝트의 목표, 정책, 계획 등 |
-| `docs/service-overview.md` | Parentodo 서비스 개요 (Figma 디자인 기반 분석) |
-| `docs/ios-distribution-pipeline.md` | iOS 배포 파이프라인 전체 설명 (빌드→고객 설치) |
-| `scripts/poll-dev-build.sh` | dev/build 폴링 스크립트 (launchd가 10분마다 실행) |
-| `scripts/watch-poller.sh` | 폴러 로그 실시간 모니터링 (`--errors`로 에러만) |
-| `scripts/com.parentodo.dev-build-poller.plist` | launchd 에이전트 템플릿 (`make setup`으로 설치) |
-| `.githooks/post-merge` | git pull 후 브랜치별 Fastlane 레인 자동 실행 |
-| `Makefile` | `make setup` / `make uninstall-poller` |
-| `parentodo-ios/` | Parentodo iOS 앱 (Swift/Xcode). `parentodo-ios/CLAUDE.md` 참조 |
-| `parentodo-android/` | Parentodo Android 앱 |
-
-<!-- ooo:START -->
-<!-- ooo:VERSION:0.14.0 -->
-# Ouroboros — Specification-First AI Development
-
-> Before telling AI what to build, define what should be built.
-> As Socrates asked 2,500 years ago — "What do you truly know?"
-> Ouroboros turns that question into an evolutionary AI workflow engine.
-
-Most AI coding fails at the input, not the output. Ouroboros fixes this by
-**exposing hidden assumptions before any code is written**.
-
-1. **Socratic Clarity** — Question until ambiguity ≤ 0.2
-2. **Ontological Precision** — Solve the root problem, not symptoms
-3. **Evolutionary Loops** — Each evaluation cycle feeds back into better specs
-
-```
-Interview → Seed → Execute → Evaluate
-    ↑                           ↓
-    └─── Evolutionary Loop ─────┘
-```
-
-## ooo Commands
-
-Each command loads its agent/MCP on-demand. Details in each skill file.
-
-| Command | Loads |
-|---------|-------|
-| `ooo` | — |
-| `ooo interview` | `ouroboros:socratic-interviewer` |
-| `ooo seed` | `ouroboros:seed-architect` |
-| `ooo run` | MCP required |
-| `ooo evolve` | MCP: `evolve_step` |
-| `ooo evaluate` | `ouroboros:evaluator` |
-| `ooo unstuck` | `ouroboros:{persona}` |
-| `ooo status` | MCP: `session_status` |
-| `ooo setup` | — |
-| `ooo help` | — |
-
-## Agents
-
-Loaded on-demand — not preloaded.
-
-**Core**: socratic-interviewer, ontologist, seed-architect, evaluator,
-wonder, reflect, advocate, contrarian, judge
-**Support**: hacker, simplifier, researcher, architect
-<!-- ooo:END -->
+| [`docs/ai-agent-rules.md`](docs/ai-agent-rules.md) | Git 규약, 멀티 에이전트 규칙, 위임 경계, worktree 규칙 |
+| [`docs/known-traps.md`](docs/known-traps.md) | XcodeGen, Firebase, SwiftUI, Firestore 함정 모음 |
+| [`docs/figma-validation-protocol.md`](docs/figma-validation-protocol.md) | Figma ↔ 구현 비교 절차, AXe/simctl 도구 |
+| [`docs/parentodo-master-document.md`](docs/parentodo-master-document.md) | 마스터 문서 (데이터 모델, Firestore 스키마, 도메인 규칙) |
+| [`docs/service-overview.md`](docs/service-overview.md) | 서비스 개요 (Figma 디자인 기반) |
+| [`docs/software-architecture.md`](docs/software-architecture.md) | Firestore 접근 패턴, 인증 아키텍처 |
+| [`docs/user-state-diagram.md`](docs/user-state-diagram.md) | 인증/네비게이션 상태 다이어그램 |
+| [`docs/family-invite-flow.md`](docs/family-invite-flow.md) | 가족 초대 플로우 (딥링크, 코드 생성, 권한) |
+| [`docs/ios-distribution-pipeline.md`](docs/ios-distribution-pipeline.md) | iOS 배포 파이프라인 (빌드→설치) |
+| [`docs/env-setup-guide.md`](docs/env-setup-guide.md) | CI/CD 환경 변수 설정 가이드 (.env) |
+| [`docs/simulator-debugging.md`](docs/simulator-debugging.md) | 시뮬레이터 디버깅 (xclog, CrashLogger, 딥링크) |
+| [`parentodo-ios/`](parentodo-ios/) | iOS 앱. `parentodo-ios/CLAUDE.md` 참조 |

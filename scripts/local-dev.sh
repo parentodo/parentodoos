@@ -1,0 +1,124 @@
+#!/bin/bash
+# Local development with Firebase Emulators.
+#
+# Usage:
+#   ./scripts/local-dev.sh              # start emulators + build + run in simulator
+#   ./scripts/local-dev.sh --skip-build # start emulators only (app already built)
+#   ./scripts/local-dev.sh --seed       # seed test data after emulators start
+#   ./scripts/local-dev.sh --emulators-only  # start emulators, no build/launch
+#   ./scripts/local-dev.sh --stop       # stop running emulators
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_DIR="$(dirname "$SCRIPT_DIR")"
+IOS_DIR="$REPO_DIR/parentodo-ios"
+LOG_PREFIX="[local-dev]"
+SEED=false
+SKIP_BUILD=false
+EMULATORS_ONLY=false
+
+log() { echo "$LOG_PREFIX $(date '+%H:%M:%S') $1"; }
+
+# shellcheck source=scripts/emulator-lib.sh
+source "$SCRIPT_DIR/emulator-lib.sh"
+
+# ── Parse arguments ──────────────────────────────────────────────────────────
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --stop)
+      force_stop_emulators
+      exit 0
+      ;;
+    --seed) SEED=true; shift ;;
+    --skip-build) SKIP_BUILD=true; shift ;;
+    --emulators-only) EMULATORS_ONLY=true; shift ;;
+    *) echo "$LOG_PREFIX Unknown option '$1'" >&2; exit 1 ;;
+  esac
+done
+
+trap cleanup_emulators EXIT SIGINT SIGTERM
+
+# ── Step 1: Start or reuse Firebase emulators ────────────────────────────────
+if ! start_or_reuse_emulators "$REPO_DIR"; then
+  log "ERROR: Failed to start Firebase emulators — aborting"
+  exit 1
+fi
+
+if [ "$_EMU_I_STARTED" = "false" ]; then
+  log "Reusing existing Firebase emulators"
+fi
+
+# ── Step 3: Seed test data (optional) ────────────────────────────────────────
+if [ "$SEED" = true ]; then
+  log "Seeding test data..."
+  node "$SCRIPT_DIR/seed-emulator-data.js"
+  log "Test data seeded."
+fi
+
+if [ "$EMULATORS_ONLY" = true ]; then
+  log "Emulators running. Press Ctrl-C to stop."
+  log "  Auth emulator:      http://127.0.0.1:9099"
+  log "  Firestore emulator: http://127.0.0.1:8080"
+  log "  Emulator UI:        http://127.0.0.1:4000"
+  if [ "$_EMU_I_STARTED" = "true" ] && [ -f "$EMU_PID_FILE" ]; then
+    wait "$(cat "$EMU_PID_FILE")"
+  else
+    while emulators_running; do sleep 5; done
+  fi
+  exit 0
+fi
+
+# ── Step 4: Build iOS app ────────────────────────────────────────────────────
+if [ "$SKIP_BUILD" = false ]; then
+  log "Regenerating Xcode project..."
+  (cd "$IOS_DIR" && xcodegen generate 2>&1)
+
+  BUILD_START=$(date +%s)
+  log "Building for simulator..."
+  xcodebuild build \
+    -project "$IOS_DIR/Parentodo.xcodeproj" \
+    -scheme Parentodo \
+    -sdk iphonesimulator \
+    -destination "platform=iOS Simulator,name=iPhone 17 Pro" \
+    -configuration Debug \
+    CODE_SIGN_IDENTITY=- \
+    -quiet \
+    2>&1
+
+  BUILD_END=$(date +%s)
+  log "Build succeeded ($((BUILD_END - BUILD_START))s)"
+fi
+
+# ── Step 5: Install and launch with --useEmulators flag ──────────────────────
+# Pick the most recently modified .app to avoid stale DerivedData copies
+APP_PATH=$(ls -td ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator/Parentodo.app 2>/dev/null | head -1)
+
+if [ -z "$APP_PATH" ]; then
+  log "ERROR: Could not find Parentodo.app in DerivedData"
+  exit 1
+fi
+
+log "Booting iPhone 17 Pro simulator..."
+xcrun simctl boot "iPhone 17 Pro" 2>/dev/null || true
+open -a Simulator
+
+log "Installing app..."
+xcrun simctl terminate booted com.2pac.parentodo.dev 2>/dev/null || true
+xcrun simctl install booted "$APP_PATH"
+
+log "Launching app with --useEmulators..."
+xcrun simctl launch booted com.2pac.parentodo.dev --useEmulators
+
+log "App running with Firebase Emulators."
+log "  Auth emulator:      http://127.0.0.1:9099"
+log "  Firestore emulator: http://127.0.0.1:8080"
+log "  Emulator UI:        http://127.0.0.1:4000"
+log "Press Ctrl-C to stop emulators."
+
+# Keep script alive so trap cleanup runs on Ctrl-C
+if [ "$_EMU_I_STARTED" = "true" ] && [ -f "$EMU_PID_FILE" ]; then
+  wait "$(cat "$EMU_PID_FILE")"
+else
+  while emulators_running; do sleep 5; done
+fi

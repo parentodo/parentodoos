@@ -7,7 +7,7 @@ let package = Package(
     dependencies: [
         .package(
             url: "https://github.com/swiftlang/swift-syntax.git",
-            from: "600.0.0"
+            "600.0.0"..<"700.0.0"
         )
     ],
     targets: [
@@ -15,7 +15,7 @@ let package = Package(
             name: "architecture-check",
             dependencies: [
                 .product(name: "SwiftSyntax", package: "swift-syntax"),
-                .product(name: "SwiftParser", package: "swift-syntax"),
+                .product(name: "SwiftParser", package: "swift-syntax")
             ]
         )
     ]

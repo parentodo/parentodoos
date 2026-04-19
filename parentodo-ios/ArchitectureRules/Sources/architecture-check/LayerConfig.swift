@@ -55,6 +55,60 @@ enum LayerRule {
         message: String,
         fix: String
     )
+
+    /// No expression matching `callPattern` (a suffix/fragment of a call expression) is allowed.
+    /// Used to detect concrete type instantiation: `TodoRepository()`, `FooRepository()`, etc.
+    /// `callPattern` is matched against the full text of function call expressions.
+    case forbidCallExpression(
+        callPattern: String,
+        ruleID: String,
+        message: String,
+        fix: String
+    )
+
+    /// No `as? <pattern>` type-cast expression is allowed where the target type matches `typePattern`.
+    /// Used to detect protocol-to-concrete downcasts: `repo as? TodoRepository`.
+    case forbidTypeDowncast(
+        typePattern: String,
+        ruleID: String,
+        message: String,
+        fix: String
+    )
+
+    /// Stored properties whose name ends in any `nameSuffixes` are forbidden to
+    /// have a type matching any `forbiddenTypes` (case-insensitive suffix match
+    /// against the trimmed type description, stripping trailing `?`/`!`).
+    /// Catches "type-erased subscription handles" that bypass cleanup enforcement.
+    case forbidUntypedStoredProperty(
+        forbiddenTypes: [String],
+        nameSuffixes: [String],
+        ruleID: String,
+        message: String,
+        fix: String
+    )
+
+    /// Any class/actor that stores a property whose type contains `propertyTypePattern`
+    /// must declare a `deinit` whose body references `.<cleanupMethodName>(`.
+    /// Catches "holder of a cancellable resource without a cleanup path".
+    case requireDeinitCleanup(
+        propertyTypePattern: String,
+        cleanupMethodName: String,
+        ruleID: String,
+        message: String,
+        fix: String
+    )
+
+    /// Every function whose name starts with `funcNamePrefix` must declare a
+    /// return type matching one of `allowedReturnTypes` (trimmed descriptions
+    /// compared exactly). Catches regressions to untyped `AnyObject?` or
+    /// missing return types on listener-style APIs.
+    case requireFunctionReturnType(
+        funcNamePrefix: String,
+        allowedReturnTypes: [String],
+        ruleID: String,
+        message: String,
+        fix: String
+    )
 }
 
 struct LayerConfig {
@@ -96,6 +150,18 @@ extension LayerConfig {
                 Change 'class FooView: View { }' to 'struct FooView: View { }'. \
                 SwiftUI's diffing algorithm and animations depend on Views being value types (structs). \
                 A class-based View breaks identity tracking and can cause subtle memory and animation bugs.
+                """
+            ),
+            .forbidCallExpression(
+                callPattern: "Repository()",
+                ruleID: "VIEW_NO_REPOSITORY_INSTANTIATION",
+                message: "Views/ must not directly instantiate concrete Repository types. Views receive data through ViewModels only.",
+                fix: """
+                Remove 'XxxRepository()' from this View. \
+                Steps: (1) The ViewModel (in Sources/ViewModels/) should own the Repository. \
+                (2) Inject the ViewModel into this View via @Environment or let property. \
+                (3) The View reads data from the ViewModel's published properties — never from a Repository directly. \
+                Pattern: struct MyView: View { let viewModel: MyViewModel }
                 """
             )
         ]
@@ -179,6 +245,18 @@ extension LayerConfig {
                 If this file is not a ViewModel, move it to the correct layer: \
                 Models/ for domain types, Views/ for UI, Repositories/ for data access.
                 """
+            ),
+            .forbidCallExpression(
+                callPattern: "Repository()",
+                ruleID: "VIEWMODEL_NO_REPOSITORY_INSTANTIATION",
+                message: "ViewModels/ must not directly instantiate concrete Repository types. Inject the repository protocol via init instead.",
+                fix: """
+                Remove 'XxxRepository()' from this ViewModel. \
+                Steps: (1) Define a protocol in Sources/Repositories/ (e.g. TodoRepositoryProtocol). \
+                (2) Accept the protocol in init: init(todoRepo: TodoRepositoryProtocol). \
+                (3) At the DI root (Sources/App/), inject the real implementation: TodoRepository(). \
+                This enables unit testing with MockTodoRepository without hitting Firestore.
+                """
             )
         ]
     )
@@ -219,6 +297,65 @@ extension LayerConfig {
                 If you need Firestore-specific types (Timestamp, GeoPoint, DocumentID), \
                 create a DTO in Sources/Repositories/ that maps between Firestore types and your domain Model.
                 """
+            ),
+            .forbidImport(
+                pattern: "UserNotifications",
+                ruleID: "MODEL_NO_USERNOTIFICATIONS",
+                message: "Models/ must not import UserNotifications. Notification scheduling belongs in Sources/App/ (DI root).",
+                fix: """
+                Remove 'import UserNotifications'. \
+                Define a pure protocol in Models/ using Foundation types only. \
+                Move the UNUserNotificationCenter conformance to Sources/App/. \
+                Move mocks to the test target.
+                """
+            ),
+            .forbidImport(
+                pattern: "BackgroundTasks",
+                ruleID: "MODEL_NO_BACKGROUNDTASKS",
+                message: "Models/ must not import BackgroundTasks. BGTaskScheduler usage belongs in Sources/App/.",
+                fix: """
+                Remove 'import BackgroundTasks'. \
+                Background task registration and handling belongs in Sources/App/ (DI root) \
+                where all imports are allowed.
+                """
+            ),
+            .forbidTypeDowncast(
+                typePattern: "Repository",
+                ruleID: "MODEL_NO_REPOSITORY_DOWNCAST",
+                message: "Models/ must not downcast a protocol to a concrete Repository type (e.g. 'repo as? TodoRepository'). If you need a method that only the concrete type has, add it to the protocol instead.",
+                fix: """
+                Remove 'x as? XxxRepository'. \
+                If you need access to a method only on the concrete type, add that method to the Repository protocol. \
+                Downcasting a protocol to its concrete implementation breaks dependency inversion and makes the code untestable. \
+                If the concrete type truly needs special behaviour, inject it directly via a separate protocol.
+                """
+            ),
+            .forbidUntypedStoredProperty(
+                forbiddenTypes: ["AnyObject", "Any"],
+                nameSuffixes: ["Handle", "Listener", "Registration", "Subscription", "Cancellable"],
+                ruleID: "MODEL_NO_UNTYPED_HANDLE",
+                message: "Models/ must not store cancellable resources as 'AnyObject?' or 'Any?'. Type-erased handles defeat the compile-time .cancel() enforcement and historically caused a 300s xcodebuild hang from leaked Firestore listeners.",
+                fix: """
+                Replace 'AnyObject?' / 'Any?' with the typed 'ListenerHandle?' protocol (declared in Sources/Models/ListenerHandle.swift). \
+                Repositories return a concrete conformer (e.g. FirestoreListenerHandle) that wraps the SDK handle. \
+                Example: 'private var todosListenerHandle: ListenerHandle?' instead of 'private var todosListenerHandle: AnyObject?'. \
+                Then you MUST add a 'deinit { todosListenerHandle?.cancel() }' — the HANDLE_REQUIRES_DEINIT_CLEANUP rule enforces this.
+                """
+            ),
+            .requireDeinitCleanup(
+                propertyTypePattern: "ListenerHandle",
+                cleanupMethodName: "cancel",
+                ruleID: "HANDLE_REQUIRES_DEINIT_CLEANUP",
+                message: "Type stores a ListenerHandle? without a deinit that calls .cancel(). A leaked listener keeps the Firestore gRPC channel alive and blocks process exit.",
+                fix: """
+                Add a deinit to the class/actor that calls .cancel() on every ListenerHandle? stored property. \
+                Example:
+                  deinit {
+                      todosListenerHandle?.cancel()
+                  }
+                For @MainActor classes in Swift 6, mark the handle 'nonisolated private var ...' so the nonisolated deinit can access it. \
+                Idempotency is guaranteed by FirestoreListenerHandle.cancel() — belt-and-suspenders with explicit close() is fine.
+                """
             )
         ]
     )
@@ -253,6 +390,19 @@ extension LayerConfig {
                 fix: """
                 Rename to *Repository.swift (e.g. TodoRepository.swift). \
                 If this file is not a Repository, move it to the correct layer.
+                """
+            ),
+            .requireFunctionReturnType(
+                funcNamePrefix: "listen",
+                allowedReturnTypes: ["ListenerHandle?", "ListenerHandle"],
+                ruleID: "REPOSITORY_LISTEN_FUNC_RETURN_TYPE",
+                message: "Repository 'listen*' functions must return 'ListenerHandle?'. Returning 'AnyObject?' / 'Any?' bypasses compile-time .cancel() enforcement and allows the caller to silently leak the Firestore gRPC channel.",
+                fix: """
+                Change the return type to 'ListenerHandle?' (declared in Sources/Models/ListenerHandle.swift). \
+                Wrap the Firestore ListenerRegistration in 'FirestoreListenerHandle' before returning: \
+                  let reg = db.collection(...).addSnapshotListener { ... } \
+                  return FirestoreListenerHandle(reg) \
+                This gives callers a typed handle that the compiler can track through cleanup paths.
                 """
             )
         ]

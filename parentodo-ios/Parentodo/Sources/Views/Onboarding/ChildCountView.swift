@@ -15,15 +15,15 @@ struct ChildCountView: View {
 
     private let options: [ChildCountOption] = [
         ChildCountOption(
-            id: "single", count: 1, isTwins: false, label: "1人",
+            id: "single", count: 1, isTwins: false, label: "1 Child",
             illustration: .singleBaby, imageAssetName: "child_single"
         ),
         ChildCountOption(
-            id: "twins", count: 2, isTwins: true, label: "双子",
+            id: "twins", count: 2, isTwins: true, label: "Twins",
             illustration: .twins, imageAssetName: "child_twins"
         ),
         ChildCountOption(
-            id: "two_kids", count: 2, isTwins: false, label: "2人",
+            id: "two_kids", count: 2, isTwins: false, label: "2 Children",
             illustration: .twoKids, imageAssetName: "child_two_kids"
         )
     ]
@@ -34,10 +34,10 @@ struct ChildCountView: View {
                 VStack(spacing: 24) {
                     // Header — Figma: H4 20px Bold, centered, #616161 + H7 14px #9E9E9E
                     VStack(spacing: 4) {
-                        Text("子供は何人ですか？")
+                        Text("How many children do you have?")
                             .font(.zenMaru(20))
                             .foregroundColor(.parentodoText)
-                        Text("お腹の子供も含めて")
+                        Text("Including unborn children")
                             .font(.zenMaru(14))
                             .foregroundColor(.parentodoTextSecondary)
                     }
@@ -57,13 +57,14 @@ struct ChildCountView: View {
                                     isSelected: isOptionSelected(option)
                                 )
                             }
+                            .accessibilityIdentifier("onboarding-child-count-\(option.id)")
                         }
                     }
                     .padding(.horizontal, 24)
                 }
             }
 
-            // Dual buttons matching Figma (戻る + 次へ)
+            // Dual buttons matching Figma (back + next)
             DualBottomButtons(
                 onBack: onBack,
                 onNext: {

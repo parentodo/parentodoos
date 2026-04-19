@@ -5,12 +5,17 @@ import SwiftUI
 @Observable @MainActor
 final class AppState {
     var currentFlow: AppFlow = .splash
+    var currentUserUID: String?
+    var pendingMagicLinkURL: URL?
+    var pendingInviteToken: String?
 
     enum AppFlow {
         case splash
         case start
+        case login
         case onboarding
         case tutorial
+        case att
         case main
     }
 }
@@ -24,12 +29,14 @@ final class OnboardingState {
     var isTwins: Bool = false
     var children: [Child] = []
     var currentChildIndex: Int = 0
-    var selectedTodoSets: Set<String> = []
+    var selectedGuides: Set<String> = []
 
     enum OnboardingStep {
+        case invitePrompt
+        case inviteCodeEntry
         case childCount
         case childProfile
-        case todoSetSelection
+        case guideSelection
     }
 
     var totalChildrenToRegister: Int {
@@ -39,24 +46,32 @@ final class OnboardingState {
     var currentChildLabel: String {
         let count = totalChildrenToRegister
         if count == 1 {
-            return "子供のプロフィール"
+            return "Child's Profile"
         }
         switch currentChildIndex {
-        case 0: return "下の子のプロフィール"
-        case 1 where count == 2: return "上の子のプロフィール"
-        case 1: return "真ん中の子のプロフィール"
-        case 2: return "上の子のプロフィール"
-        default: return "子供のプロフィール"
+        case 0: return "Youngest Child's Profile"
+        case 1 where count == 2: return "Oldest Child's Profile"
+        case 1: return "Middle Child's Profile"
+        case 2: return "Oldest Child's Profile"
+        default: return "Child's Profile"
         }
     }
 
+    var selectedCountLabel: String {
+        let count = selectedGuides.count
+        if count > 0 {
+            return "Next (\(count))"
+        }
+        return "Next"
+    }
+
     func reset() {
-        step = .childCount
+        step = .invitePrompt
         selectedChildCount = 1
         isTwins = false
         children = []
         currentChildIndex = 0
-        selectedTodoSets = []
+        selectedGuides = []
     }
 }
 
@@ -70,10 +85,10 @@ enum MainTab: Int, CaseIterable {
 
     var title: String {
         switch self {
-        case .home: return "ホーム"
-        case .contents: return "コンテンツ"
-        case .status: return "ステータス"
-        case .setting: return "設定"
+        case .home: return "Home"
+        case .contents: return "Contents"
+        case .status: return "Status"
+        case .setting: return "Settings"
         }
     }
 

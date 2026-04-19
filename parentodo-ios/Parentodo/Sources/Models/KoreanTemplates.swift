@@ -1,0 +1,129 @@
+import Foundation
+
+// MARK: - Template Types
+
+/// School system metadata for anchor date calculation.
+struct SchoolSystem: Codable, Equatable, Sendable {
+    let entryMonth: Int       // e.g., 4 for Japan/Korea, 9 for US
+    let entryDay: Int         // e.g., 1
+    let birthYearOffset: Int  // birth_year + offset = entry year (e.g., 7 for Korean elementary)
+
+    static let koreanElementary = Self(entryMonth: 3, entryDay: 1, birthYearOffset: 7)
+}
+
+/// A guide definition loaded from bundled JSON.
+struct Guide: Identifiable, Codable, Sendable {
+    let id: String
+    let anchorType: AnchorType
+    let schoolSystem: SchoolSystem?  // non-nil for school_entry_date anchors
+    let title: String
+    let subtitle: String
+    let icon: String
+    let items: [GuideItem]
+}
+
+/// A single todo template within a set.
+struct GuideItem: Identifiable, Codable, Sendable {
+    let id: String
+    let title: String
+    let scheduleRule: ScheduleRule
+    let sortOrder: Int
+    let taskType: TaskType?  // nil for legacy items → classified as Track 1 (safety default)
+}
+
+// MARK: - Guide Loader
+
+enum GuideLoader {
+
+    /// Known template file names (bundled flat in app root by XcodeGen)
+    private static let templateFileNames = [
+        "kr_birth_preparation",
+        "kr_grade3_events",
+        "jp_middle_school_1",
+        "jp_high_school_2",
+        "us_ca_grade_8"
+    ]
+
+    /// Map ID prefix → region code (ISO 3166-1 alpha-2)
+    static let prefixToRegion: [String: String] = [
+        "kr": "KR",
+        "jp": "JP",
+        "us": "US"
+    ]
+
+    /// Region code for the current device locale
+    static var currentRegion: String {
+        Locale.current.region?.identifier ?? "US"
+    }
+
+    /// Load all guides from bundled JSON files, filtered by device locale.
+    static func loadAll() -> [Guide] {
+        let region = currentRegion
+        let filtered = templateFileNames.filter { name in
+            guard let prefix = name.split(separator: "_").first.map(String.init) else { return false }
+            return prefixToRegion[prefix] == region
+        }
+
+        let files = filtered.compactMap { name in
+            Bundle.main.url(forResource: name, withExtension: "json")
+        }
+
+        if files.isEmpty {
+            CrashLogger.debugLog("[GuideLoader] No guides for region \(region)")
+            return []
+        }
+
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+
+        return files.compactMap { url in
+            do {
+                let data = try Data(contentsOf: url)
+                return try decoder.decode(Guide.self, from: data)
+            } catch {
+                CrashLogger.debugLog("[GuideLoader] Failed to decode \(url.lastPathComponent): \(error)")
+                return nil
+            }
+        }.sorted { $0.id < $1.id }
+    }
+
+    /// Load ALL guides regardless of locale (for testing/validation).
+    static func loadAllUnfiltered() -> [Guide] {
+        let files = templateFileNames.compactMap { name in
+            Bundle.main.url(forResource: name, withExtension: "json")
+        }
+
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+
+        return files.compactMap { url in
+            do {
+                let data = try Data(contentsOf: url)
+                return try decoder.decode(Guide.self, from: data)
+            } catch {
+                CrashLogger.debugLog("[GuideLoader] Failed to decode \(url.lastPathComponent): \(error)")
+                return nil
+            }
+        }.sorted { $0.id < $1.id }
+    }
+
+    /// Load a specific template by ID (ignores locale filter)
+    static func load(id: String) -> Guide? {
+        guard let url = Bundle.main.url(forResource: id, withExtension: "json") else { return nil }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try? decoder.decode(Guide.self, from: Data(contentsOf: url))
+    }
+
+    /// Filter guides appropriate for a child based on born/pregnant status.
+    static func setsForChild(isBorn: Bool, allSets: [Guide]? = nil) -> [Guide] {
+        let sets = allSets ?? loadAll()
+        return sets.filter { set in
+            if isBorn {
+                return set.anchorType == .birthDate || set.anchorType == .schoolEntryDate
+            } else {
+                return set.anchorType == .dueDate
+            }
+        }
+    }
+}
