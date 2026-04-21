@@ -32,3 +32,7 @@ Figma 디자인과 앱 구현을 비교할 때 **반드시** 아래 프로토콜
 - **AXe** (`brew install cameroncooke/axe/axe`): 시뮬레이터 UI 자동화 (탭, 스와이프, 텍스트 입력)
 - **simctl**: 시뮬레이터 제어 (부팅, 설치, 스크린샷)
 - 두 도구를 함께 사용: simctl로 디바이스 제어, AXe로 UI 네비게이션
+
+## Related
+- [[figma-app-validation-plan]]
+- [[visual-testing-guide-for-designer]]

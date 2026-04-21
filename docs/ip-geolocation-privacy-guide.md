@@ -122,3 +122,7 @@ Apple 문서에 따르면, IP 주소를 서버에 전송하되 **보관(retain)�
 - [Apple User Privacy and Data Use](https://developer.apple.com/app-store/user-privacy-and-data-use/)
 - [Apple App Privacy Details](https://developer.apple.com/app-store/app-privacy-details/)
 - [freeipapi.com](https://freeipapi.com/)
+
+## Related
+- [[firestore-region-strategy]]
+- [[software-architecture]]

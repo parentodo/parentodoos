@@ -35,3 +35,7 @@ flowchart LR
   C1 --> D1
   C2 --> D2
 ```
+
+## Related
+- [[service-overview]]
+- [[growth-stack-research]]

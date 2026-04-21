@@ -181,3 +181,7 @@ erDiagram
 - Cloud Function: IP 해싱 + `pending_invites` 저장
 - 앱 첫 실행 시 자동 매칭 (사용자 액션 없음)
 - GA4 이벤트로 매칭 성공률 측정
+
+## Related
+- [[firestore-region-strategy]]
+- [[architecture/FamilyRepository]]

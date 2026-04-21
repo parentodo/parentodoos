@@ -26,3 +26,7 @@
 1. `docs/known-traps.md` 확인
 2. 스크립트 경로/DerivedData 상태 확인
 3. 그 다음 코드 레벨 디버깅
+
+## Related
+- [[known-traps]]
+- [[ios-distribution-pipeline]]

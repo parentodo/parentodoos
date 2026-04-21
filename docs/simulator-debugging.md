@@ -111,3 +111,7 @@ CrashLogger.log("중요한 브레드크럼")
 // 비치명적 에러 기록
 CrashLogger.recordError(error, context: ["action": "signIn"])
 ```
+
+## Related
+- [[known-traps]]
+- [[build-traps]]

@@ -790,3 +790,7 @@ Key research insights retained in this strategy:
 - **Notification fatigue budget**: Briefing batching directly addresses the 5+/week opt-out risk identified by all three research agents
 - **Event-based prospective memory**: Briefings naturally anchor todos to time contexts ("this week") rather than abstract dates
 - **Sleep-deprived parent PM deficit**: Zero-config defaults and auto-classification eliminate cognitive burden of setup
+
+## Related
+- [[fuzzy-date-reminder-strategy]]
+- [[architecture/ScheduleShiftService]]

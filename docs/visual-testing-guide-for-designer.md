@@ -261,3 +261,7 @@ Figma에서 텍스트 없이 아이콘만 있는 버튼을 디자인할 때,
 
 `screen-flow.json` 작성이나 스크린샷 명명에 대해 모르면 개발팀에 문의하세요.
 자동화 테스트 설정은 개발자가 담당하며, 디자이너는 **스크린샷과 흐름 명세 제공**에 집중하면 됩니다.
+
+## Related
+- [[figma-validation-protocol]]
+- [[simulator-debugging]]

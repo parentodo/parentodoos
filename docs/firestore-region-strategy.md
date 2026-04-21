@@ -257,3 +257,7 @@ multi-region 대비 operation 비용 50% 절감. 육아 투두앱 특성상 writ
 - [Google Cloud Region Picker](https://cloud.withgoogle.com/region-picker/) — 리전 선택 도구
 - [Airbyte Firestore Pricing Guide](https://airbyte.com/data-engineering-resources/google-firestore-pricing) — 가격 가이드 및 최적화 팁
 - [Firebase Cost Breakdown](https://candoconsulting.medium.com/firebase-costs-a-comprehensive-breakdown-27da1c403873) — 규모별 비용 시뮬레이션
+
+## Related
+- [[software-architecture]]
+- [[family-invite-flow]]

@@ -168,3 +168,7 @@ cd parentodo-ios && xcodegen generate
 - **xcodegen 순서 함정 (SIGABRT)**: `project.yml`의 pre-build script가 `$CONFIGURATION`에 따라 `GoogleService-Info-dev.plist`를 `Parentodo/Resources/GoogleService-Info.plist`로 복사한다. 그런데 xcodegen은 `Parentodo/Resources/`를 **generate 시점**에 스캔하므로, Resources/plist가 아직 없는 상태(신규 worktree 첫 빌드 전)에서 `xcodegen generate`를 실행하면 plist가 xcodeproj의 리소스 목록에서 누락됨 → 빌드는 성공하지만 런타임 `FIRApp.configure()`에서 SIGABRT (bundle에 plist 없음). 위 순서대로 Resources/plist를 먼저 복사하거나, 첫 빌드 후 `xcodegen generate`를 다시 실행해 두 번째 빌드부터 정상.
 
 - **`.worktrees/` gitlink 함정**: `.worktrees/`는 이미 `.gitignore`에 등록되어 있지만, 활성 worktree 디렉토리 안에서 `git add -A`를 실행하면 해당 `.worktrees/<name>/`이 mode 160000 gitlink(submodule-like 엔트리)로 staging된다. git이 경고는 출력하지만 커밋은 허용됨 — 그대로 push하면 다른 clone/pull 시 subrepo 에러. **복구**: `git rm --cached .worktrees/<name>` 후 후속 커밋. `.gitignore` 항목이 있어도 이미 tracked된 경로에는 적용되지 않으므로 명시적 un-track 필요.
+
+## Related
+- [[build-traps]]
+- [[simulator-debugging]]
