@@ -174,6 +174,13 @@ cd parentodo-ios && xcodegen generate
 - **Stop 훅 재진입 무한 루프**: Stop 훅에서 `claude -p`를 호출하면 자식 프로세스가 새 세션을 열고 다시 Stop 훅을 발화 → 무한 루프. 반드시 `VAULT_SYNC_IN_PROGRESS=1` 환경변수 가드를 스크립트 첫 줄에 추가하고, `claude -p` 호출 전 `export VAULT_SYNC_IN_PROGRESS=1`로 설정할 것.
 - **`claude -p` 파일 쓰기 조용히 실패**: `claude -p`는 기본 권한(default permissions)으로 실행되어 `Write`/`Edit` 도구가 비활성화됨. `--allowedTools "Write,Edit,Read,Bash"` 플래그 없이 vault 업데이트를 시도하면 오류 없이 아무것도 쓰지 않음. 스크립트에서 반드시 `--allowedTools` 명시 필요.
 
+## OMC TeamCreate
+
+- **단일-리더 불변성**: `TeamCreate`는 세션당 하나만 허용. 두 번째 호출 시 "A leader can only manage one team at a time" 에러. 진짜 병렬 2팀이 필요하면 별개 Claude Code 세션을 띄워야 함
+- **Deferred tool 스키마 누락**: VSCode extension에서 `TeamCreate`를 직접 호출하면 `InputValidationError`. 반드시 `ToolSearch(query: "select:TeamCreate,TeamDelete,SendMessage,TaskOutput,TaskStop")` 로 스키마를 먼저 로드할 것
+- **N=1 팀은 `Agent` 툴로 대체**: 워커 1명짜리 팀은 `Agent(subagent_type="executor", ...)` 보다 오버헤드(config 파일 생성 + shutdown protocol + TeamDelete)만 추가. 단일 작업에는 `Agent` 툴이 맞음
+- **TeamCreate 수명주기 정리 필수**: 팀 종료 시 `shutdown_request` → `shutdown_response` 대기 → `TeamDelete` → orphan scan 순서를 지키지 않으면 `~/.claude/teams/`, `~/.claude/tasks/` 하위에 스테일 파일이 남음
+
 ## Related
 - [[build-traps]]
 - [[simulator-debugging]]
