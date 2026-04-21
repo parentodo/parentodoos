@@ -169,6 +169,11 @@ cd parentodo-ios && xcodegen generate
 
 - **`.worktrees/` gitlink 함정**: `.worktrees/`는 이미 `.gitignore`에 등록되어 있지만, 활성 worktree 디렉토리 안에서 `git add -A`를 실행하면 해당 `.worktrees/<name>/`이 mode 160000 gitlink(submodule-like 엔트리)로 staging된다. git이 경고는 출력하지만 커밋은 허용됨 — 그대로 push하면 다른 clone/pull 시 subrepo 에러. **복구**: `git rm --cached .worktrees/<name>` 후 후속 커밋. `.gitignore` 항목이 있어도 이미 tracked된 경로에는 적용되지 않으므로 명시적 un-track 필요.
 
+## Claude Code 훅
+
+- **Stop 훅 재진입 무한 루프**: Stop 훅에서 `claude -p`를 호출하면 자식 프로세스가 새 세션을 열고 다시 Stop 훅을 발화 → 무한 루프. 반드시 `VAULT_SYNC_IN_PROGRESS=1` 환경변수 가드를 스크립트 첫 줄에 추가하고, `claude -p` 호출 전 `export VAULT_SYNC_IN_PROGRESS=1`로 설정할 것.
+- **`claude -p` 파일 쓰기 조용히 실패**: `claude -p`는 기본 권한(default permissions)으로 실행되어 `Write`/`Edit` 도구가 비활성화됨. `--allowedTools "Write,Edit,Read,Bash"` 플래그 없이 vault 업데이트를 시도하면 오류 없이 아무것도 쓰지 않음. 스크립트에서 반드시 `--allowedTools` 명시 필요.
+
 ## Related
 - [[build-traps]]
 - [[simulator-debugging]]
