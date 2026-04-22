@@ -74,3 +74,7 @@ git worktree remove ./claude/worktrees/<feature-name>
 - worktree 간 DerivedData 충돌 방지: 각 worktree에서 별도 빌드 캐시 사용됨
 - 작업 완료 후 feature 브랜치를 `dev/build`로 머지
 - ⚠️ Worktree iOS 빌드 전 Firebase plist 복사 필수 → [`docs/known-traps.md`](known-traps.md) 참조
+
+## Related
+- [[env-setup-guide]]
+- [[known-traps]]

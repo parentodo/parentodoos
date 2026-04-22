@@ -992,3 +992,8 @@ func loadTemplates(region: String) async -> [TemplateSet] {
 - [Calendar.Identifier](https://developer.apple.com/documentation/foundation/calendar/identifier) — 지원 달력 목록
 - [DateComponents.Specification](https://developer.apple.com/documentation/foundation/datecomponents/specification) — iOS 26 Foundation Models용
 - [Foundation Models](https://developer.apple.com/documentation/FoundationModels) — iOS 26 on-device AI (NLP 파싱 후보)
+
+## Related
+- [[guide-authoring]]
+- [[seed-firestore-data-model]]
+- [[software-architecture]]

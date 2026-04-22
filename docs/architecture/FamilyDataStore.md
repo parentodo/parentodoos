@@ -1,0 +1,21 @@
+# FamilyDataStore
+
+**Kind:** Service
+**Source:** parentodo-ios/Parentodo/Sources/Models/FamilyDataStore.swift
+
+## Responsibility
+
+가족 전체 데이터의 단일 진실 공급원이다. Firestore 실시간 리스너로 `todos`를 수신하고, 멤버·Guide 정보를 보관하며, `TimeCategory`별 그룹핑과 완료 통계를 계산한다. `@Environment`로 앱 전역에 공유된다.
+
+## Key relationships
+
+- [[architecture/FamilyRepository]]
+- [[architecture/TodoRepository]]
+- [[architecture/HomeViewModel]]
+
+## Notes
+
+- `todos` didSet에서 `recompute()`가 호출되어 `groupedTodos`·`completedCount`·`totalCount`가 동기적으로 갱신된다. SwiftUI observer는 하나의 일관된 상태만 본다.
+- `todosListenerHandle`은 `ListenerHandle?` 타입으로, `@ObservationIgnored nonisolated(unsafe)`로 선언된다. `deinit`에서 `.cancel()`을 호출해 gRPC 채널을 해제한다. 미해제 시 테스트 300초 timeout이 발생한다.
+- `applyOptimistic`은 변경된 todos를 단일 `todos = next` 할당으로 적용한다. N번의 didSet 대신 한 번만 fired된다.
+- `migrateTaskTypesIfNeeded`는 `taskType` 필드가 없는 레거시 할일을 백필한다. `UserDefaults` 플래그로 프로세스 당 최대 한 번 실행된다.

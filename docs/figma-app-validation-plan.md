@@ -217,3 +217,7 @@ Figma의 프로토타입 연결과 동일한지 자동으로 확인합니다.
 ## 문의
 
 이 문서에 대한 질문이나 `screen-flow.json` 작성 시 도움이 필요하면 개발팀에 연락해주세요.
+
+## Related
+- [[figma-validation-protocol]]
+- [[service-overview]]

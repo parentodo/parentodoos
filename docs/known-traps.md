@@ -168,3 +168,19 @@ cd parentodo-ios && xcodegen generate
 - **xcodegen 순서 함정 (SIGABRT)**: `project.yml`의 pre-build script가 `$CONFIGURATION`에 따라 `GoogleService-Info-dev.plist`를 `Parentodo/Resources/GoogleService-Info.plist`로 복사한다. 그런데 xcodegen은 `Parentodo/Resources/`를 **generate 시점**에 스캔하므로, Resources/plist가 아직 없는 상태(신규 worktree 첫 빌드 전)에서 `xcodegen generate`를 실행하면 plist가 xcodeproj의 리소스 목록에서 누락됨 → 빌드는 성공하지만 런타임 `FIRApp.configure()`에서 SIGABRT (bundle에 plist 없음). 위 순서대로 Resources/plist를 먼저 복사하거나, 첫 빌드 후 `xcodegen generate`를 다시 실행해 두 번째 빌드부터 정상.
 
 - **`.worktrees/` gitlink 함정**: `.worktrees/`는 이미 `.gitignore`에 등록되어 있지만, 활성 worktree 디렉토리 안에서 `git add -A`를 실행하면 해당 `.worktrees/<name>/`이 mode 160000 gitlink(submodule-like 엔트리)로 staging된다. git이 경고는 출력하지만 커밋은 허용됨 — 그대로 push하면 다른 clone/pull 시 subrepo 에러. **복구**: `git rm --cached .worktrees/<name>` 후 후속 커밋. `.gitignore` 항목이 있어도 이미 tracked된 경로에는 적용되지 않으므로 명시적 un-track 필요.
+
+## Claude Code 훅
+
+- **Stop 훅 재진입 무한 루프**: Stop 훅에서 `claude -p`를 호출하면 자식 프로세스가 새 세션을 열고 다시 Stop 훅을 발화 → 무한 루프. 반드시 `VAULT_SYNC_IN_PROGRESS=1` 환경변수 가드를 스크립트 첫 줄에 추가하고, `claude -p` 호출 전 `export VAULT_SYNC_IN_PROGRESS=1`로 설정할 것.
+- **`claude -p` 파일 쓰기 조용히 실패**: `claude -p`는 기본 권한(default permissions)으로 실행되어 `Write`/`Edit` 도구가 비활성화됨. `--allowedTools "Write,Edit,Read,Bash"` 플래그 없이 vault 업데이트를 시도하면 오류 없이 아무것도 쓰지 않음. 스크립트에서 반드시 `--allowedTools` 명시 필요.
+
+## OMC TeamCreate
+
+- **단일-리더 불변성**: `TeamCreate`는 세션당 하나만 허용. 두 번째 호출 시 "A leader can only manage one team at a time" 에러. 진짜 병렬 2팀이 필요하면 별개 Claude Code 세션을 띄워야 함
+- **Deferred tool 스키마 누락**: VSCode extension에서 `TeamCreate`를 직접 호출하면 `InputValidationError`. 반드시 `ToolSearch(query: "select:TeamCreate,TeamDelete,SendMessage,TaskOutput,TaskStop")` 로 스키마를 먼저 로드할 것
+- **N=1 팀은 `Agent` 툴로 대체**: 워커 1명짜리 팀은 `Agent(subagent_type="executor", ...)` 보다 오버헤드(config 파일 생성 + shutdown protocol + TeamDelete)만 추가. 단일 작업에는 `Agent` 툴이 맞음
+- **TeamCreate 수명주기 정리 필수**: 팀 종료 시 `shutdown_request` → `shutdown_response` 대기 → `TeamDelete` → orphan scan 순서를 지키지 않으면 `~/.claude/teams/`, `~/.claude/tasks/` 하위에 스테일 파일이 남음
+
+## Related
+- [[build-traps]]
+- [[simulator-debugging]]

@@ -149,3 +149,8 @@ stateDiagram-v2
         온보딩으로 라우팅
     end note
 ```
+
+## Related
+- [[software-architecture]]
+- [[family-invite-flow]]
+- [[architecture/AppState]]

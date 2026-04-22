@@ -560,3 +560,7 @@ distance로 이동한 달 안에서 **정확한 위치**를 지정한다. `null`
    - day == 7 또는 weekOfMonth/weekOfYear → week
    - 그 외 day > 0 → period
 ```
+
+## Related
+- [[parentodo-master-document]]
+- [[architecture/Guide]]

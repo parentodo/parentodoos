@@ -180,3 +180,7 @@ IP 위치 정보를 초대 링크와 결합하면:
 - [Clarity + GA Integration](https://learn.microsoft.com/en-us/clarity/ga-integration/ga-integration)
 - [GA4 App Install Attribution](https://infotrust.com/articles/app-install-attribution-in-google-analytics-4/)
 - [Campaign Attribution for Deep Linking](https://developers.google.com/analytics/solutions/mobile-campaign-deep-link)
+
+## Related
+- [[service-overview]]
+- [[isoapp-ad-architecture]]

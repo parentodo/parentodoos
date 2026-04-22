@@ -151,17 +151,14 @@ curl -s "https://firestore.googleapis.com/v1/projects/parentodo-4e4c6/databases/
 
 ## Deep Dives
 
-| Document | Description |
-| --- | --- |
-| [`docs/ai-agent-rules.md`](docs/ai-agent-rules.md) | Git 규약, 멀티 에이전트 규칙, 위임 경계, worktree 규칙 |
-| [`docs/known-traps.md`](docs/known-traps.md) | XcodeGen, Firebase, SwiftUI, Firestore 함정 모음 |
-| [`docs/figma-validation-protocol.md`](docs/figma-validation-protocol.md) | Figma ↔ 구현 비교 절차, AXe/simctl 도구 |
-| [`docs/parentodo-master-document.md`](docs/parentodo-master-document.md) | 마스터 문서 (데이터 모델, Firestore 스키마, 도메인 규칙) |
-| [`docs/service-overview.md`](docs/service-overview.md) | 서비스 개요 (Figma 디자인 기반) |
-| [`docs/software-architecture.md`](docs/software-architecture.md) | Firestore 접근 패턴, 인증 아키텍처 |
-| [`docs/user-state-diagram.md`](docs/user-state-diagram.md) | 인증/네비게이션 상태 다이어그램 |
-| [`docs/family-invite-flow.md`](docs/family-invite-flow.md) | 가족 초대 플로우 (딥링크, 코드 생성, 권한) |
-| [`docs/ios-distribution-pipeline.md`](docs/ios-distribution-pipeline.md) | iOS 배포 파이프라인 (빌드→설치) |
-| [`docs/env-setup-guide.md`](docs/env-setup-guide.md) | CI/CD 환경 변수 설정 가이드 (.env) |
-| [`docs/simulator-debugging.md`](docs/simulator-debugging.md) | 시뮬레이터 디버깅 (xclog, CrashLogger, 딥링크) |
-| [`parentodo-ios/`](parentodo-ios/) | iOS 앱. `parentodo-ios/CLAUDE.md` 참조 |
+프로젝트 지식 베이스: @docs/INDEX.md
+
+**탐색 규칙**: 아래 작업을 시작하기 전에 INDEX.md의 해당 카테고리 섹션을 먼저 읽고, 필요한 문서를 `[[wikilink]]` 로 따라가라.
+
+| 작업 유형 | INDEX 카테고리 |
+|-----------|----------------|
+| 데이터 모델·도메인 변경 | 🏠 도메인 규칙 |
+| 아키텍처·코드 구조 파악 | 🏗 소프트웨어 아키텍처 |
+| 빌드·배포·CI | 🚀 인프라·배포 |
+| Firebase·Firestore 작업 | 🔥 Firebase·Firestore |
+| 빌드 오류·이상 동작 디버깅 | ⚠️ 함정·디버깅 |

@@ -109,3 +109,7 @@ bundle exec fastlane match appstore
 bundle exec fastlane dev      # dev 빌드 → TestFlight (com.2pac.parentodo.dev)
 bundle exec fastlane release  # prod 빌드 → TestFlight (com.2pac.parentodo.prod)
 ```
+
+## Related
+- [[ios-distribution-pipeline]]
+- [[ai-agent-rules]]

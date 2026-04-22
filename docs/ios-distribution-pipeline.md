@@ -159,3 +159,7 @@ cd parentodo-ios
 bundle exec fastlane dev      # dev 빌드 → TestFlight (dev)
 bundle exec fastlane release  # prod 빌드 → TestFlight (prod)
 ```
+
+## Related
+- [[env-setup-guide]]
+- [[build-traps]]

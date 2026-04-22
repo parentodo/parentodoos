@@ -219,3 +219,7 @@ USER(앱 계정)와 FAMILY_MEMBER(엄마/아빠/아이)는 별개 엔티티인�
 1. 각 질문의 **"리뷰어 의견"** 란에 동의/이의를 작성해주세요
 2. 이의가 있으면 대안과 이유를 함께 적어주세요
 3. 모든 항목에 합의되면 `parentodo-master-document.md` 를 최종 확정합니다
+
+## Related
+- [[parentodo-master-document]]
+- [[seed-firestore-data-model]]

@@ -131,3 +131,7 @@ Splash → Start → Onboarding(자녀수) → 자녀 프로필(반복) → 할�
 3. **자동 리스케줄** — 기한을 넘긴 항목은 자동으로 "리스케"로 이동
 4. **가족 공유** — 부부 + 자녀 단위로 할 일 할당 및 진행 추적
 5. **격려 기반 UX** — 진행률과 격려 메시지로 동기 부여
+
+## Related
+- [[parentodo-master-document]]
+- [[software-architecture]]
