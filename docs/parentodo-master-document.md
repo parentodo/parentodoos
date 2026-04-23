@@ -1,5 +1,7 @@
 # ParenTodo 마스터 문서
 
+> **SUPERSEDED (2026-04-23)** — Phase 1 데이터 모델의 canonical 소스는 [`data-model-decisions.md`](data-model-decisions.md) 이다. 이 문서의 ER 다이어그램·vocabulary (`todoSet`, `set_id`, `assigned_member_id`, `user_delta_days`, `open|done|deleted`, `families/` 플러럴) 는 **사용 금지**. Phase 1 구현 기준은 `data-model-decisions.md §5 스냅샷` + `§5.1 와이어 포맷` + `§5.2 인덱스`. 이 문서는 역사적 맥락 보존 및 설계 원칙(§설계 원칙, §부모는 잊어버린다 등 서술 파트)만 참조용으로 유지.
+
 > Seed: [`docs/seed-firestore-data-model.yaml`](seed-firestore-data-model.yaml) 기반
 > 최종 업데이트: 2026-04-05
 
