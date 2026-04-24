@@ -82,8 +82,11 @@ CLAUDE.md의 도메인 용어를 엄격하게 유지한다.
 enum ShiftIntent {
     case none
     case relativeOffset(DateComponents)
-    case pinned(start: Date, end: Date, precision: Precision)
+    case pinned(start: String, end: String, precision: Precision)  // civil date string (YYYY-MM-DD), NOT Date
 }
+```
+
+**타입 명시**: `pinned`의 `start`/`end`는 **Swift 런타임 타입도 `String` (civil date "YYYY-MM-DD")**. Date 타입 아님. Firestore 와이어 포맷도 동일 String (§5.1). TZ 이동 시 밀림 방지 (D2).
 
 struct Todo {
     var scheduleRule: ScheduleRule?       // Guide 정의 Todo (Guide 버전 업그레이드 시 in-place 갱신 — §2.6)
@@ -658,11 +661,12 @@ archived (pendingPurgeAt=nil) ──(유저 복원)──▶ pending / done / sk
 **복원 시 원 상태 판정**: archived 진입 직전 status가 `pending`이면 pending으로, `done`/`skipped`면 해당 상태로 복구. 복원 시 `archivedAt = nil`, `pendingPurgeAt = nil` 동시 리셋. 구체 구현(보조 필드 `previousStatus` vs Activity Log 참조)은 §4.4 코드 정리 범위.
 
 **필드 요건 (Todo에 추가)**:
-- `archivedAt: Timestamp?` — archived 진입 시각 (30일 만료 기준). 불변식: `status == .archived` ⇔ `archivedAt != nil`.
-- `pendingPurgeAt: Timestamp?` — 영구삭제 pending 진입 시각 (10s Undo window 기준). `status == .archived && pendingPurgeAt != nil` = "영구삭제 예정".
-- Cloud Function 요건:
-  - `(a) archived && pendingPurgeAt != nil && pendingPurgeAt + 10s < now` → hard delete (유저 확인 경로)
-  - `(b) archived && pendingPurgeAt == nil && archivedAt + 30d < now` → hard delete 직접 (자동 경로)
+- `archivedAt: Timestamp?` — archived 진입 시각 (30일 만료 기준). **반드시 Firestore `serverTimestamp()` 기록**. 불변식: `status == .archived` ⇔ `archivedAt != nil`.
+- `pendingPurgeAt: Timestamp?` — 영구삭제 pending 진입 시각 (10s Undo window 기준). **반드시 Firestore `serverTimestamp()` 기록**. `status == .archived && pendingPurgeAt != nil` = "영구삭제 예정".
+- Cloud Function 요건 (두 가지 경로, 각각 명시):
+  - **(a) 유저 확인 경로**: `archived && pendingPurgeAt != nil && pendingPurgeAt + 10s < server_now` → hard delete. Cloud Tasks로 정확히 10초 후 hard delete dispatch, 또는 Scheduled Function으로 1분 폴링(실제 purge 지연 = 10~70초 사이 랜덤, UX "10초 Undo"와 불일치 주의).
+  - **(b) 자동 경로**: `archived && pendingPurgeAt == nil && archivedAt + 30d < server_now` → hard delete (Undo 없음). Scheduled Function 1분 폴링으로 충분.
+- **오프라인 Undo 규약**: 사용자가 오프라인 상태에서 Undo 탭 → local mutation `pendingPurgeAt = nil` + 네트워크 복구 후 server sync. 만약 server 도달 실패 시 토스트 "복원 실패, 앱을 다시 열어 확인하세요" 노출. Server state가 이미 purge 상태여도 local cache는 복원 상태 유지 (conflict resolution 정책은 §4.4 선택).
 
 대량 영구 삭제 확인 단계:
 
@@ -764,6 +768,20 @@ family/{familyId}/guideSubscriptions/{subscriptionId}
 
 `subscriptionId` 생성 규칙 (Round 2): **deterministic `${guideId}__${memberId}`**. 재구독 시 같은 문서 재사용으로 done/skipped Todo의 참조 무결성 자연 유지. (§D3)
 
+**Firestore Document ID 제약 검증**:
+- **정규식**: `^[a-z0-9_]+__[A-Za-z0-9_-]{1,50}$` (guideId 부분: 소문자+숫자+언더스코어, memberId 부분: 영문+숫자+언더스코어+하이픈, 총 길이 ≤ 500바이트). Phase 1에서는 guideId가 내부 통제(kr_dtap, kr_grade3_math 등)이고 memberId는 Firestore autoId(20자)이므로 충돌 없음. Phase 2에서 사용자 커스텀 guideId 또는 memberId 형식 변경 시 위 정규식 강제 필수.
+- **Firestore Rules 검증 예시**:
+  ```javascript
+  match /family/{fid}/guideSubscriptions/{sid} {
+    allow create: if sid.matches('^[a-z0-9_]+__[A-Za-z0-9_-]{1,50}$')
+      && sid == request.resource.data.guideId + '__' + request.resource.data.ownerMemberId;
+    allow update: if resource.data.guideId == request.resource.data.guideId
+      && resource.data.ownerMemberId == request.resource.data.ownerMemberId;
+    allow delete: never;  // subscription은 hard delete 불가, archive만 가능
+  }
+  ```
+- **재구독 규약**: 재구독 경로에서는 `set()`이 아닌 **`update(unsubscribedAt: nil)`만 허용**. 기존 subscription 문서의 `subscribedAt`, `pendingUpgradeTo` 등 원본 값이 overwrite되는 버그 방지. Rules에 명시 필수.
+
 #### 해지 시맨틱 (Round 2: Dormant)
 
 해지 = `unsubscribedAt = timestamp` 토글. subscription 문서 자체는 유지하며 다음 속성을 가진다:
@@ -778,33 +796,60 @@ family/{familyId}/guideSubscriptions/{subscriptionId}
 해지 상태 subscription을 다시 활성화하는 두 경로. 유저의 편집 이력 존재 여부로 자동 분기:
 
 ```swift
-func resubscribe(subscription: GuideSubscription) async {
-    let archivedPending = await fetchArchivedPending(subscriptionId: subscription.id)
-    let hasEdits = archivedPending.contains {
-        $0.shiftIntent != .none || $0.anchorOffset != nil
+func resubscribe(subscription: GuideSubscription) async throws {
+    // TRANSACTION START: fetch 부터 restore/create까지 한 트랜잭션으로 묶기.
+    // (다른 기기가 archived Todo를 복원/purge하면 race 방지)
+    
+    // Step 1: 상태 수집 (트랜잭션 내 read)
+    let archivedPending = try await fetchArchivedPending(subscriptionId: subscription.id)
+    let doneTodos = try await fetchDoneTodos(subscriptionId: subscription.id)
+    
+    // Step 2: hasEdits vs hasHistory 분리 판정
+    let hasEdits = archivedPending.contains { 
+        $0.shiftIntent != .none || $0.anchorOffset != nil 
     }
+    let hasHistory = !doneTodos.isEmpty  // 완료 기록 존재
 
-    if !hasEdits {
-        // 조용한 복원: 데이터 결과가 재생성과 동일하므로 다이얼로그 불필요
-        await restore(archivedPending)   // archived → 원 status (§2.5 복원 시 원 상태 판정)
-        await update(subscription, unsubscribedAt: nil)
+    if !hasEdits && !hasHistory {
+        // 완전 fresh: 조용한 복원
+        try await db.transaction { tx in
+            tx.updateData(["unsubscribedAt": FieldValue.delete()], forDocument: subscription.ref)
+            for todo in archivedPending {
+                tx.updateData(["status": restoreStatus(todo)], forDocument: todo.ref)
+            }
+        }
         // Activity: .subscriptionSubscribed (targetTodoIds: 복원 대상)
-    } else {
+    } else if hasEdits || hasHistory {
         // 다이얼로그: "이어서 하기" vs "처음부터"
         let choice = await showResubscribeDialog(
             completedCount: doneTodos.count,
             editedCount: archivedPending.filter { /* hasEdits 조건 */ }.count
         )
-        switch choice {
-        case .resume:
-            await restore(archivedPending)   // 모든 편집(shiftIntent 등) 보존, windowEnd<today는 Rescheduling 패널로
-        case .reset:
-            // archived Todo 그대로 유지 (30일 내 개별 복원 가능, 경과 시 auto purge)
-            // 새 Todo는 today 이후로 생성 (§2.6 기본 추가 정책)
-            await createFreshTodos(subscription)
+        
+        try await db.transaction { tx in
+            switch choice {
+            case .resume:
+                // 모든 archived pending을 원 상태로 복원. shiftIntent/anchorOffset 보존.
+                for todo in archivedPending {
+                    let originalStatus = restoreStatus(todo)
+                    tx.updateData(
+                        ["status": originalStatus, "archivedAt": FieldValue.delete()],
+                        forDocument: todo.ref
+                    )
+                }
+            case .reset:
+                // archived pending 그대로 유지. 새 fresh Todo만 today 이후로 생성.
+                let freshTodos = generateTodos(from: subscription, startingFrom: Date())
+                for freshTodo in freshTodos {
+                    tx.setData(freshTodo.encodable, forDocument: freshTodo.docRef)
+                }
+            }
+            
+            // 공통: subscription 재활성화
+            tx.updateData(["unsubscribedAt": FieldValue.delete()], forDocument: subscription.ref)
         }
-        await update(subscription, unsubscribedAt: nil)
-        // Activity: .subscriptionSubscribed + (reset 경로인 경우 .todoCreated 묶음)
+        
+        // Activity: .subscriptionSubscribed + reset 경로인 경우 .todoCreated 묶음
     }
 }
 ```
@@ -1094,6 +1139,7 @@ Round 2에서 도입된 "archive = 유저 직접 입력만" 제약과 그로부�
 1. 유저가 Member archive 시도
 2. 시스템이 `subjectMemberId == 해당 멤버 && status ∈ {pending, done, skipped}` Todo 개수 집계
 3. 다이얼로그: `"[멤버명]을 archive 합니다. 이 멤버의 Todo N개도 같이 archive 할까요? [예, 같이] [멤버만]"`
+   - **UI 미정 사항** (§4.1): 다이얼로그에 Todo 개수만 표시할지, 목록까지 표시할지는 UI 정책 트랙에서 결정 예정. 개발자는 일단 개수 집계 + batch write만 구현 (구체 UI는 Design에서 제공).
 4. 선택대로 batch write — Member `archivedAt` + (선택 시) Todos `archivedAt` 동시 세팅
 5. Activity Log: `.memberArchived` 1건 + `targetTodoIds`에 연쇄 대상 포함 (chain shift 로깅 패턴 재사용, §2.4 Action 카탈로그)
 
