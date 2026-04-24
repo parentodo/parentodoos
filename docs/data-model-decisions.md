@@ -1559,6 +1559,106 @@ try container.encodeIfPresent(day, forKey: .day)
 // encode(_:forKey:) (non-If)는 nil도 저장하므로 사용 금지.
 ```
 
+### DateComponentsWrapper — 검증 타입 (C2)
+
+**목적**: DateComponents 직렬화 시 항상 검증 불변식 보장. 허용 필드만 포함, 금지 필드(hour/minute/second/nanosecond) 차단.
+
+```swift
+/// Firestore 와이어 포맷용 DateComponents 래퍼.
+/// - 허용 필드: year, month, weekOfYear, day
+/// - 금지 필드: hour, minute, second, nanosecond (DST/TZ 버그 차단, §2.1)
+/// - 직렬화: nil 필드는 JSON key 생략 (null 저장 금지, Firestore Rules 검증 용이)
+struct DateComponentsWrapper: Codable {
+    var year: Int?
+    var month: Int?
+    var weekOfYear: Int?
+    var day: Int?
+    
+    enum CodingKeys: String, CodingKey {
+        case year, month, weekOfYear, day
+    }
+    
+    /// 유효한 DateComponentsWrapper 생성. 금지 필드 존재 시 fatalError.
+    init(year: Int? = nil, month: Int? = nil, weekOfYear: Int? = nil, day: Int? = nil) {
+        // Phase 1에서는 허용 필드만 설정 가능 (시간 이하 단위 금지)
+        self.year = year
+        self.month = month
+        self.weekOfYear = weekOfYear
+        self.day = day
+    }
+    
+    /// Firestore에서 디코드.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.year = try container.decodeIfPresent(Int.self, forKey: .year)
+        self.month = try container.decodeIfPresent(Int.self, forKey: .month)
+        self.weekOfYear = try container.decodeIfPresent(Int.self, forKey: .weekOfYear)
+        self.day = try container.decodeIfPresent(Int.self, forKey: .day)
+        
+        // 검증: 금지 필드 없음 확인 (Firestore Rules과 이중화)
+        let allKeys = Set(container.allKeys)
+        let forbiddenKeys = ["hour", "minute", "second", "nanosecond"]
+        for key in forbiddenKeys {
+            if allKeys.contains(CodingKey(stringValue: key)!) {
+                throw DecodingError.dataCorruptedError(
+                    in: container,
+                    debugDescription: "DateComponents: '\(key)' 필드 금지 (Phase 1은 date units만 허용)"
+                )
+            }
+        }
+    }
+    
+    /// Firestore에 인코드. nil 필드는 key 생략.
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(year, forKey: .year)
+        try container.encodeIfPresent(month, forKey: .month)
+        try container.encodeIfPresent(weekOfYear, forKey: .weekOfYear)
+        try container.encodeIfPresent(day, forKey: .day)
+    }
+    
+    /// DateComponents로 변환 (사용 시점).
+    func toDateComponents() -> DateComponents {
+        var dc = DateComponents()
+        dc.year = year
+        dc.month = month
+        dc.weekOfYear = weekOfYear
+        dc.day = day
+        return dc
+    }
+}
+
+**용례**:
+```json
+// 유효: 1년 7개월 상대 이동
+{ "year": 1, "month": 7 }
+
+// 유효: 2주 상대 이동 (weekOfYear 기반)
+{ "weekOfYear": 2 }
+
+// 유효: 10일 상대 이동
+{ "day": 10 }
+
+// 금지 (Rules/Client 양쪽에서 거부):
+{ "year": 1, "hour": 12 }   // hour 포함 → 디코드 실패
+{ "day": 5, "minute": 30 }  // minute 포함 → 디코드 실패
+```
+
+**사용 위치**:
+- `ShiftIntent.relativeOffset(DateComponentsWrapper)` — 사용자 상대 편집 의도
+- `ScheduleRule.min_interval_from_previous: DateComponentsWrapper?` — 의료 안전 제약
+- `Todo.anchor_offset: DateComponentsWrapper?` — 가이드 내 커스텀 오프셋
+
+**Firestore Rules 검증** (Phase 2 이중화):
+```javascript
+// DateComponentsWrapper 유효성 = 허용 필드만 존재 + 금지 필드 없음
+function isValidDateComponentsWrapper(dc) {
+  return dc is map
+    && !("hour" in dc) && !("minute" in dc) 
+    && !("second" in dc) && !("nanosecond" in dc)
+}
+```
+
 ### 허용 DateComponents 필드 (Phase 1)
 
 - **허용**: `year`, `month`, `weekOfYear`, `day`
@@ -1578,6 +1678,14 @@ try container.encodeIfPresent(day, forKey: .day)
 | `Family.deleted_at`, `scheduled_hard_delete_at` | Firestore Timestamp | — | 가족 삭제 유예 타이머 |
 
 ISO 8601 `YYYY-MM-DD` 문자열은 zero-padded이므로 **문자열 정렬 = 시간 정렬** 성립. Rescheduling 쿼리 `where window_end < todayString` 에서 인덱스 정상 동작.
+
+### Acceptance (C2 — DateComponentsWrapper)
+
+- DateComponentsWrapper 직렬화: year/month/weekOfYear/day만 JSON key 존재 (nil 필드 생략)
+- DateComponentsWrapper 역직렬화: hour/minute/second/nanosecond 발견 시 DecodingError throw
+- DateComponentsWrapper 사용: ShiftIntent.relativeOffset / ScheduleRule.min_interval_from_previous / Todo.anchor_offset 3곳 명시
+- Firestore Rules 검증: `!("hour" in dc) && !("minute" in dc) && !("second" in dc) && !("nanosecond" in dc)` 규칙 배포 예정 (Phase 2)
+- Snapshot test: 유효/금지 케이스 각 3종 (JSON ↔ 구조체 round-trip 정합성)
 
 ---
 
