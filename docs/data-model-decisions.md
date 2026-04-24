@@ -442,15 +442,15 @@ struct Todo {
 Activity Log 구조:
 
 ```
-family/{familyId}/activities/{activityId}
-  - actorMemberId: String
+family/{family_id}/activities/{activity_id}
+  - actor_member_id: String
   - action: enum                    // 아래 action 카탈로그 참조
-  - targetTodoIds: [String]         // chain 시 여러 개, Member cascade 시 여러 개
-  - targetMemberId: String?         // .memberArchived / .memberRestored 대상 (해당 action만)
-  - targetSubscriptionId: String?   // .subscription* / .guideMigrationApplied (해당 action만)
-  - beforeSnapshot: [TodoSnapshot]  // action 직전 상태 (§ TodoSnapshot 참조)
-  - afterSnapshot: [TodoSnapshot]   // action 직후 상태. .todoCreated는 before=[] afterOnly
-  - createdAt: Timestamp
+  - target_todo_ids: [String]       // chain 시 여러 개, Member cascade 시 여러 개
+  - target_member_id: String?       // .memberArchived / .memberRestored 대상 (해당 action만)
+  - target_subscription_id: String? // .subscription* / .guideMigrationApplied (해당 action만)
+  - before_snapshot: [TodoSnapshot] // action 직전 상태 (§ TodoSnapshot 참조)
+  - after_snapshot: [TodoSnapshot]  // action 직후 상태. .todoCreated는 before=[] afterOnly
+  - created_at: Timestamp
 ```
 
 #### Action 카탈로그
@@ -480,7 +480,7 @@ TodoSnapshot 스키마 (M4):
 ```swift
 struct TodoSnapshot: Codable {
     // 식별 + UI 피드 표시용
-    let todoId: String
+    let todo_id: String
     let title: String                 // 피드 메시지에 노출
 
     // 핵심 state
@@ -804,9 +804,10 @@ family/{familyId}/guideSubscriptions/{subscription_id}
   ```javascript
   match /family/{fid}/guideSubscriptions/{sid} {
     allow create: if sid.matches('^[a-z0-9_]+__[A-Za-z0-9_-]{1,50}$')
-      && sid == request.resource.data.guide_id + '__' + request.resource.data.owner_member_id;
+      && sid == request.resource.data.guide_id + '__' + request.resource.data.anchor_ref.owner_member_id;
     allow update: if resource.data.guide_id == request.resource.data.guide_id
-      && resource.data.owner_member_id == request.resource.data.owner_member_id;
+      && resource.data.anchor_ref.owner_member_id == request.resource.data.anchor_ref.owner_member_id
+      && resource.data.anchor_ref.kind == request.resource.data.anchor_ref.kind;
     allow delete: never;  // subscription은 hard delete 불가, archive만 가능
   }
   ```
@@ -1437,7 +1438,7 @@ enum SubjectKind: String, Codable {
 /// Round 2: pinned start/end는 String "YYYY-MM-DD" (civil date).
 enum ShiftIntent: Codable, Equatable {
     case none
-    case relativeOffset(DateComponents)
+    case relativeOffset(DateComponentsWrapper)
     case pinned(start: String, end: String, precision: Precision)
 }
 
@@ -1457,8 +1458,8 @@ struct ScheduleRule: Codable, Equatable, Sendable {
     let distance: DateComponents                 // anchor에서 거리 (e.g., year: 2, month: 7)
     let target: DateComponents?                  // 월 내 정렬 (e.g., day: 15, weekOfMonth: 2)
     let window_duration: WindowDuration?          // fuzzy 범위 (nil = exact day)
-    let min_interval_from_previous: DateComponents? // 의료 안전 invariant (§2.3 M2)
-    // DateComponents 허용 필드 제약(§2.1 Shift 연산자 시맨틱 (2)): year/month/weekOfYear/day만.
+    let min_interval_from_previous: DateComponentsWrapper? // 의료 안전 invariant (§2.3 M2)
+    // DateComponentsWrapper는 year/month/weekOfYear/day만 허용 (§5.1 C2).
 }
 
 /// DateComponents 기반 구간 또는 월 분할(MonthPortion).
@@ -1500,7 +1501,7 @@ struct Todo {
 
     // 스케줄 소스
     var schedule_rule: ScheduleRule?   // 마이그레이션 시 in-place 갱신. 규칙 삭제 시 v1 스냅샷 보존(§2.1 #3)
-    var anchor_offset: DateComponents? // year/month/weekOfYear/day만 (§2.1)
+    var anchor_offset: DateComponentsWrapper? // year/month/weekOfYear/day만. DateComponentsWrapper로 검증 (C2)
     var anchor_ref: AnchorRef?         // schedule_rule/anchor_offset 있을 때 필수
 
     // 편집 의도
@@ -1658,15 +1659,14 @@ struct DateComponentsWrapper: Codable {
         self.day = try container.decodeIfPresent(Int.self, forKey: .day)
         
         // 검증: 금지 필드 없음 확인 (Firestore Rules과 이중화)
-        let allKeys = Set(container.allKeys)
-        let forbiddenKeys = ["hour", "minute", "second", "nanosecond"]
-        for key in forbiddenKeys {
-            if allKeys.contains(CodingKey(stringValue: key)!) {
-                throw DecodingError.dataCorruptedError(
-                    in: container,
-                    debugDescription: "DateComponents: '\(key)' 필드 금지 (Phase 1은 date units만 허용)"
-                )
-            }
+        let decodedKeyStrings = Set(container.allKeys.map { $0.stringValue })
+        let forbiddenKeys = Set(["hour", "minute", "second", "nanosecond"])
+        let overlap = decodedKeyStrings.intersection(forbiddenKeys)
+        if !overlap.isEmpty {
+            throw DecodingError.dataCorruptedError(
+                in: container,
+                debugDescription: "DateComponents: forbidden fields \(overlap.joined(separator: ", ")) (Phase 1은 year/month/weekOfYear/day만 허용)"
+            )
         }
     }
     
