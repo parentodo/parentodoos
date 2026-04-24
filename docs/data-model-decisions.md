@@ -332,7 +332,8 @@ chain 대상 판정: **`resolvedWindow.start > edited.resolvedWindow.start` (chr
 - **범위**: 동일 `subscription_id` 내로 한정. 다른 Guide·다른 자녀 구독·수동 Todo(`subscription_id == nil`)는 제외.
 - **후보**: `schedule_rule != nil`인 **Rule 기반 Todo만**. 사용자가 같은 Guide 안에 편입한 커스텀 Todo(`schedule_rule == nil, anchor_offset != nil` 혹은 `.pinned` 기반)는 sequence에 표시되지만 min-interval 계산에서는 **제외**.
   - *이유*: 사용자 커스텀 삽입이 의료 안전 invariant를 의도 없이 풀어버리는 우회로가 되면 안 됨. 예방접종 사이 4주 제약은 Rule 대 Rule 간 관계이며, 사이에 "상담" 같은 커스텀을 끼워도 제약은 여전히 DTaP 1차 ↔ 2차에 적용.
-- **순서**: Guide의 배포 시점에 정의된 순서 (`sort_order` 기반). 정확한 필드 시맨틱과 사용자 reorder 허용 여부는 §4.1 UI 정책 트랙에서 확정 예정.
+- **순서** (M1): Guide의 배포 시점에 정의된 순서 (`sort_order` 기반). **Phase 1에서는 Rule 기반 Todo의 sort_order는 immutable** (read-only, UI에 reorder 어포던스 없음). 사용자 커스텀 편입 Todo만 같은 subscription 내에서 드래그 reorder 가능. 재정렬 후 min_interval 검증은 **최종 sort_order 기반** (마지막 상태 사용, 중간 상태 무관).
+  - *Phase 2에서는 옵션*: Rule Todo도 reorder 허용할지, Rules 제약 자동 재평가할지 별도 결정 예정. Phase 1은 "Rule Todo immutable"로 의료 안전 invariant 고정.
 - **첫 Todo** (앞에 Rule 기반 Todo가 없음): 검증 자동 통과.
 
 > 주의: 이 "previous"는 min-interval 전용이며, 위 chain 대상 판정(chronologically 이후)과 **다른 의미**이다. chain은 사용자 편집 전파, min-interval은 Rule 간 의료 안전으로 **판정 기준이 서로 다름**.
@@ -395,6 +396,14 @@ Chain 전파 경로에 `.done` 상태 Todo가 끼어있는 경우:
 - `min_interval_from_previous` 위반 시 hard block + 가능한 최소 날짜 제안값 반환 (warning 아님)
 - Chain 경로에 `.done` Todo 존재 시 건너뛰고 다음 pending에 전파 계속 (§2.3 M8)
 - done → pending revert 시 본인 min-interval 위반이면 확인 다이얼로그 + "간격 위반" 배지, 사용자 취소 시 revert 철회
+
+#### Acceptance (M1 — "Previous" 정의 안정화)
+
+- **Rule 기반 Todo의 sort_order immutable**: Phase 1에서는 UI에 reorder 어포던스 없음 (read-only)
+- **커스텀 Todo의 sort_order mutable**: 같은 subscription 내 드래그 reorder 가능
+- **min_interval 검증 시점**: sort_order 최종 상태 기반 (마지막 sort_order로 판정, 중간 변화 무관)
+- **재정렬 후 min_interval**: 새로운 sort_order에서 "previous" 후보를 다시 판정하여 검증 재수행
+- **Phase 2 defer**: Rule Todo reorder 허용 여부 / 자동 min_interval 재평가 여부는 향후 결정 명시
 
 ---
 
