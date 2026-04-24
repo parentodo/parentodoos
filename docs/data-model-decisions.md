@@ -84,7 +84,6 @@ enum ShiftIntent {
     case relativeOffset(DateComponents)
     case pinned(start: String, end: String, precision: Precision)  // civil date string (YYYY-MM-DD), NOT Date
 }
-```
 
 **타입 명시**: `pinned`의 `start`/`end`는 **Swift 런타임 타입도 `String` (civil date "YYYY-MM-DD")**. Date 타입 아님. Firestore 와이어 포맷도 동일 String (§5.1). TZ 이동 시 밀림 방지 (D2).
 
@@ -268,7 +267,7 @@ Phase 1은 Todo-to-Todo 직접 앵커 미지원 (`anchorRef`는 Member+AnchorKin
 
 **🅒 중간 정책**: anchor 정정/Guide 업데이트로 재계산 시,
 
-> `status ∈ {done, skipped, deleted, archived}` 또는 `shiftIntent = .pinned`면 건드리지 않는다. 그 외는 baseline 재계산, shiftIntent는 유지.
+> `status ∈ {done, skipped, archived}` 또는 `shiftIntent = .pinned`면 건드리지 않는다. 그 외는 baseline 재계산, shiftIntent는 유지.
 
 한 줄 규칙: **pinned와 종료 상태는 불변, 나머지는 baseline만 갱신.**
 
@@ -276,7 +275,7 @@ Phase 1은 Todo-to-Todo 직접 앵커 미지원 (`anchorRef`는 Member+AnchorKin
 
 - `.pinned`는 "절대 움직이지 마"라는 사용자 명시 의도. anchor 변경도 무시해야 일관.
 - `.relativeOffset`은 "baseline 대비 Δ" 의도. baseline이 바뀌어도 Δ는 유지하고 따라감.
-- done/skipped/deleted/archived는 과거 기록 → 불변.
+- done/skipped/archived는 과거 기록 → 불변.
 
 #### 대안과 기각 이유
 
@@ -1043,7 +1042,7 @@ struct Todo {
     let guideId: String?             // Guide 자체는 불변 (버전만 바뀜)
     var guideVersion: Int?           // var: 마이그레이션 승인 시 갱신 (§2.6)
     var sortOrder: Int
-    var status: Status               // pending/done/skipped/deleted/archived
+    var status: Status               // 4-state: pending/done/skipped/archived (Round 2)
 
     // 스케줄 소스
     var scheduleRule: ScheduleRule?  // var: 버전 마이그레이션 시 in-place 갱신 (§2.2/§2.6)
