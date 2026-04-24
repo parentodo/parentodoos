@@ -680,7 +680,7 @@ archived (pending_purge_at=nil) ──(유저 복원)──▶ pending / done / 
 **필드 요건 (Todo에 추가)**:
 - `archived_at: Timestamp?` — archived 진입 시각 (30일 만료 기준). **반드시 Firestore `serverTimestamp()` 기록**. 불변식: `status == .archived` ⇔ `archived_at != nil`.
 - `pending_purge_at: Timestamp?` — 영구삭제 pending 진입 시각 (10s Undo window 기준). **반드시 Firestore `serverTimestamp()` 기록**. `status == .archived && pending_purge_at != nil` = "영구삭제 예정".
-- `previousStatus: Status?` — archived 진입 직전의 상태값 (pending/done/skipped 중 하나). **오직 status == .archived일 때만 non-nil**. 복원(Undo) 시 `status = previousStatus`, `archived_at = nil`, `pending_purge_at = nil`, `previousStatus = nil` 동시 리셋. Activity Log TTL(Phase 2)에 무관하게 복원 가능성 보장 (M5).
+- `previous_status: Status?` — archived 진입 직전의 상태값 (pending/done/skipped 중 하나). **오직 status == .archived일 때만 non-nil**. 복원(Undo) 시 `status = previous_status`, `archived_at = nil`, `pending_purge_at = nil`, `previous_status = nil` 동시 리셋. Activity Log TTL(Phase 2)에 무관하게 복원 가능성 보장 (M5).
 - Cloud Function 요건 (두 가지 경로, 각각 명시):
   - **(a) 유저 확인 경로**: `archived && pending_purge_at != nil && pending_purge_at + 10s < server_now` → hard delete. Cloud Tasks로 정확히 10초 후 hard delete dispatch, 또는 Scheduled Function으로 1분 폴링(실제 purge 지연 = 10~70초 사이 랜덤, UX "10초 Undo"와 불일치 주의).
   - **(b) 자동 경로**: `archived && pending_purge_at == nil && archived_at + 30d < server_now` → hard delete (Undo 없음). Scheduled Function 1분 폴링으로 충분.
@@ -1515,7 +1515,7 @@ struct Todo {
     // Archive / Purge 상태 (§2.5 M3, Round 2)
     var archived_at: Timestamp?        // status == .archived ⇔ archived_at != nil
     var pending_purge_at: Timestamp?    // archived + != nil → 영구삭제 pending (10s Undo)
-    var previousStatus: Status?         // 복원용. archived 진입 직전 상태 (pending/done/skipped). Activity Log TTL 독립성 보장 (M5)
+    var previous_status: Status?        // 복원용. archived 진입 직전 상태 (pending/done/skipped). Activity Log TTL 독립성 보장 (M5)
 
     // 메타데이터
     var updated_at: Timestamp
