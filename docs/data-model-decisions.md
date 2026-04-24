@@ -204,7 +204,7 @@ Shift 연산(`anchor_offset`, `ShiftIntent.relativeOffset`, `ScheduleRule.min_in
 - `Int`, 기본 간격 1000 (Rule들은 1000/2000/3000…).
 - Rule 기반 Todo: Guide bundle의 publication array index × 1000 (예: index 0 → 1000).
 - 사용자 커스텀 편입 Todo: 인접 이웃의 midpoint (예: 1000과 2000 사이 → 1500).
-- Manual Todo (`subscription_id == nil`): sort_order 미사용 (표시는 window/createdAt, §4.1).
+- Manual Todo (`subscription_id == nil`): sort_order 미사용 (표시는 window/created_at, §4.1).
 
 **변경 가능 여부**:
 
@@ -213,7 +213,7 @@ Shift 연산(`anchor_offset`, `ShiftIntent.relativeOffset`, `ScheduleRule.min_in
 
 **sort_order ⊥ window (두 축은 독립)**:
 
-sort_order = 표시/sequence 순서. window = scheduleSource로 독립 계산된 실제 일정. 엇갈려도 데이터 유효. 뷰마다 사용 축이 다름 — 구독 상세 리스트는 sort_order, 홈·월간 캘린더·Rescheduling 패널은 chronological, Activity feed는 createdAt DESC (§2.4).
+sort_order = 표시/sequence 순서. window = scheduleSource로 독립 계산된 실제 일정. 엇갈려도 데이터 유효. 뷰마다 사용 축이 다름 — 구독 상세 리스트는 sort_order, 홈·월간 캘린더·Rescheduling 패널은 chronological, Activity feed는 created_at DESC (§2.4).
 
 **Todo 간 날짜 간격 유지**:
 
@@ -509,7 +509,7 @@ struct TodoSnapshot: Codable {
 포함·제외 원칙:
 
 - **포함**: 피드 표시, dangling-ref 회피, chain/shift 이유 재구성에 필요한 최소 집합.
-- **제외**: `anchor_ref`/`anchor_offset`/`schedule_rule` (대부분 변하지 않음, 변경은 `shift_intent`로 간접 반영), `sort_order` (Activity 차원에서 노출 대상 아님), `updated_by`/`updated_at` (Activity Log 자체의 `actorMemberId`/`createdAt`과 중복).
+- **제외**: `anchor_ref`/`anchor_offset`/`schedule_rule` (대부분 변하지 않음, 변경은 `shift_intent`로 간접 반영), `sort_order` (Activity 차원에서 노출 대상 아님), `updated_by`/`updated_at` (Activity Log 자체의 `actor_member_id`/`created_at`과 중복).
 
 용량 견적: 1 snapshot ≈ 300~500 bytes. Chain 50 Todo × before/after × 400B ≈ 40KB (Firestore 1MB 한도 대비 충분).
 
@@ -552,7 +552,7 @@ family/{familyId}/
 필요 인덱스:
 
 - `todos`: `(status, window_end)` — Rescheduling 패널용
-- `activities`: `(createdAt DESC)` — 피드용
+- `activities`: `(created_at DESC)` — 피드용
 
 #### 근거
 
@@ -676,7 +676,7 @@ archived (pending_purge_at=nil) ──(유저 복원)──▶ pending / done / 
 > - ~~`pending → archived via Guide 버전 마이그레이션 규칙 삭제 (시스템)`~~ — 새 제약 하에서 불가. 규칙 삭제 시 `schedule_rule` 스냅샷 보존 (§2.1 Client Invariants #3, §X2).
 > - ~~`archived → deleted`, `deleted → archived`, `deleted → (문서 완전 삭제)`~~ — `deleted` 상태 제거됨. 대체 경로: `archived` sub-state + Cloud Function 이중 purge 로직.
 
-**복원 시 원 상태 판정**: archived 진입 직전 status가 `pending`이면 pending으로, `done`/`skipped`면 해당 상태로 복구. 복원 시 `archived_at = nil`, `pending_purge_at = nil` 동시 리셋. **M5 결정**: 보조 필드 `previousStatus: Status?`를 Todo에 추가하여 Activity Log TTL 정책(Phase 2)으로부터 복원 메커니즘을 독립시킴. 이 필드는 status == .archived일 때만 non-nil이며, archived 진입 시점의 status 값을 기록함 (pending/done/skipped 중 하나). 영구삭제 Undo 시 `previousStatus` 값으로 복원.
+**복원 시 원 상태 판정**: archived 진입 직전 status가 `pending`이면 pending으로, `done`/`skipped`면 해당 상태로 복구. 복원 시 `archived_at = nil`, `pending_purge_at = nil` 동시 리셋. **M5 결정**: 보조 필드 `previous_status: Status?`를 Todo에 추가하여 Activity Log TTL 정책(Phase 2)으로부터 복원 메커니즘을 독립시킴. 이 필드는 status == .archived일 때만 non-nil이며, archived 진입 시점의 status 값을 기록함 (pending/done/skipped 중 하나). 영구삭제 Undo 시 `previous_status` 값으로 복원.
 
 **필드 요건 (Todo에 추가)**:
 - `archived_at: Timestamp?` — archived 진입 시각 (30일 만료 기준). **반드시 Firestore `serverTimestamp()` 기록**. 불변식: `status == .archived` ⇔ `archived_at != nil`.
@@ -1367,7 +1367,7 @@ Round 2에서 도입된 "archive = 유저 직접 입력만" 제약과 그로부�
   2. Todo에 `archived_at: Timestamp?`, `pending_purge_at: Timestamp?` 필드 추가 (§2.5 전이 표 필드 요건). 불변식: `status == .archived` ⇔ `archived_at != nil`.
   3. 개별 archive 트리거 → `status = .archived`, `archived_at = now`, `pending_purge_at = nil` 세팅.
   4. 유저 "영구삭제" 클릭 → `pending_purge_at = now` 세팅 (status/archived_at 변경 없음). 10초 Undo 토스트 노출 — Undo 시 `pending_purge_at = nil` 롤백.
-  5. 복원 트리거 → `status = previousStatus`, `archived_at = nil`, `pending_purge_at = nil`, `previousStatus = nil` 일괄 리셋 (M5 결정: `previousStatus` 필드 사용). Activity Log TTL 정책(Phase 2)과 독립적으로 복원 가능성 보장.
+  5. 복원 트리거 → `status = previous_status`, `archived_at = nil`, `pending_purge_at = nil`, `previous_status = nil` 일괄 리셋 (M5 결정: `previous_status` 필드 사용). Activity Log TTL 정책(Phase 2)과 독립적으로 복원 가능성 보장.
   6. Cloud Function 2개:
      - `(a) archived && pending_purge_at != nil && pending_purge_at + 10s < now` → hard delete (유저 확인 경로)
      - `(b) archived && pending_purge_at == nil && archived_at + 30d < now` → hard delete 직접 (자동 경로)
@@ -1779,7 +1779,7 @@ ISO 8601 `YYYY-MM-DD` 문자열은 zero-padded이므로 **문자열 정렬 = 시
 | 구독별 마이그레이션 필터 | `family/{fid}/todos` | `subscription_id`, `status` | ASC, ASC |
 | Subject별 필터 UI | `family/{fid}/todos` | `subject_member_id`, `status` | ASC, ASC |
 | Member archive cascade 집계 | `family/{fid}/todos` | `subject_member_id`, `status` | ASC, ASC (위와 공용) |
-| Activity Feed | `family/{fid}/activities` | `createdAt` | DESC |
+| Activity Feed | `family/{fid}/activities` | `created_at` | DESC |
 | Active subscription 조회 | `family/{fid}/guideSubscriptions` | `unsubscribed_at`, `guide_id` | ASC, ASC |
 | Cloud Function — archived_at+30d purge | `family/{fid}/todos` | `status`, `archived_at` | ASC, ASC |
 | Cloud Function — pending_purge_at+10s purge | `family/{fid}/todos` | `status`, `pending_purge_at` | ASC, ASC |
