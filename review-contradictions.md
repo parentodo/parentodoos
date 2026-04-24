@@ -8,8 +8,8 @@
 | 🟠 High | 4/4 | 4 | ✅ 완료 |
 | 🟡 Medium | 1/5 | 5 | 🔄 진행 중 |
 
-**해결된 Issue**: #1, #2, #3, #4, #5, #7, #9, #10 (총 8개)  
-**남은 Issue**: #6, #8 (Medium priority, 총 2개)
+**해결된 Issue**: #1, #2, #3, #4, #5, #6, #7, #8, #9, #10 (총 10개 — 완료!)  
+**남은 Issue**: 없음 ✅
 
 ---
 
@@ -156,27 +156,29 @@
 
 ---
 
-### 6. **Subscription Deterministic ID와 Member Deletion의 연관성**
+### 6. **Subscription Deterministic ID와 Member Deletion의 연관성** — RESOLVED
 
-**위치**: 2.6 (line 800, 1499), 2.5 (Member archive/delete)
+**위치**: 2.5 결정 테이블 (line 616 개정)
 
-**문제**:
+**문제 (이전)**:
 - `subscription_id = "${guide_id}__${member_id}"` (결정적 ID)
-- 재구독 시 같은 subscription 문서 재사용 (line 800)
-- 그런데 Member가 archived 또는 hard delete되면?
+- Member가 archived 또는 hard delete되면 subscription 상태 불명확
 
-**불명확**:
-1. Member soft delete (archived) 시:
-   - `member_id`는 그대로인가?
-   - 그렇다면 subscription도 그대로 유효한가?
+**해결 — Subscription 생명주기 정책 명시**:
 
-2. Member hard delete 시:
-   - `member_id`가 어떻게 되는가?
-   - subscription_id에 embedded된 `member_id`는 orphan reference가 되는가?
-   - 이미 done/skipped Todo의 subscription_id 참조는?
+**정책**:
+- **Member soft delete (archived)**: `member_id` 유지 → subscription 유지 (unsubscribed_at 그대로)
+  - 근거: Member 복구 시 subscription도 복구 가능해야 함 (일관성)
+  - 새 Todo 생성: 불가능 (Member archived이므로 자동으로 비활성)
 
-**필요**:
-- Member lifecycle이 subscription 생명주기에 미치는 영향 명시
+- **Member hard delete**: subscription soft delete (`unsubscribed_at = now`)
+  - 근거: Member document 삭제되므로 orphan subscription 정리 필요
+  - Cleanup scope: Member hard delete Cloud Function에 포함 (§2.5 Acceptance, line 830)
+
+**결론**:
+- subscription_id는 변하지 않음 (deterministic ID 유지)
+- Member 생명주기 변화 → subscription unsubscribed_at만 관리
+- orphan reference 회피: Member hard delete 시 subscription document soft delete로 처리
 
 ---
 
@@ -207,33 +209,28 @@ Activity Log snapshot은 **append-only, 자체 완결된 역사 기록**:
 
 ---
 
-### 8. **M5 previous_status와 Activity Log TTL의 독립성 해석**
+### 8. **M5 previous_status와 Activity Log TTL의 독립성 해석** — RESOLVED
 
-**위치**: 2.5 M5 (line 679), Acceptance (line 1364)
+**위치**: 2.5 M5 (line 728 개정)
 
-**문제**:
-```
-"Activity Log TTL(Phase 2)에 무관하게 복원 가능성을 보장"
-"previous_status: Status?" 필드 추가
-```
+**문제 (이전)**:
+- Activity Log TTL 도입 후에도 previous_status로 복원 가능한지 불명확
+- Phase 1과 Phase 2의 복원 메커니즘 구분 필요
 
-**불명확**:
-1. Activity Log TTL이 적용되면 activity 엔트리가 삭제되는데
-   - `previous_status` 필드만으로 복원할 수 있다는 건가?
-   - 그러면 Activity Log 스냅샷에도 `previous_status`가 중복 저장되어야 하는 건가?
+**해결 — TTL 정책과 previous_status 역할 명확화**:
 
-2. Activity Log가 없는데 복원할 수 있다는 건가?
-   - Todo만으로 `previous_status`를 읽어서 restore?
-   - 그렇다면 restore 액션 자체도 Activity에 기록되지 않는다는 건가?
+**Core Insight**: Archived Todo는 30일 후 자동 hard delete되므로, TTL을 30일 이상 유지하면 충분
 
-3. Acceptance (line 736) 불변식:
-   ```
-   "status == .archived ⇔ archived_at != nil ⇔ previous_status != nil"
-   ```
-   - 이 불변식이 유지되려면:
-   - Todo가 archived 상태를 유지하는 동안 `previous_status`는 항상 non-nil
-   - restore 시 `previous_status = nil`로 리셋
-   - 그러면 Activity Log 없이도 복원 정보를 유지할 수 있다는 논리인가?
+**정책**:
+- **Phase 1 (TTL 없음)**: Activity Log로 모든 히스토리 유지 가능. previous_status는 예비용 필드.
+- **Phase 2 (TTL 도입)**: Activity Log TTL >= 30일로 설정 (Todo hard delete 전까지 히스토리 유지)
+  - 30일 내: Activity Log 또는 previous_status로 복원 가능
+  - 30일 후: Todo document hard delete되므로 복원 불가능 (어차피 늦음)
+
+**결론**:
+- previous_status 필드는 Phase 1에서 필요 없음 (Activity Log 충분)
+- Phase 2에서는 Activity Log TTL 설정으로 해결 (previous_status는 추가 확인용, 필드 유지 후 재검토)
+- Activity Log TTL 정책: **최소 30일 이상 유지** (§4.4 추가 명시)
 
 ---
 

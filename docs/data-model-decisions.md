@@ -614,6 +614,7 @@ family/{familyId}/
 | Parent 추방 | Soft delete + `removedBy` + Activity Log |
 | 마지막 Parent 탈퇴 | 가족 30일 유예 삭제 + **가족 이름 직접 타이핑 확인** |
 | Auth 계정 삭제 (onDelete) | 조건부 cascade (마지막 Parent면 가족 30일 유예, 아니면 Member만 soft delete) |
+| **Subscription 생명주기** | **Soft delete (archived) → subscription 유지; Hard delete → subscription soft delete** |
 | Archived 보관기간 | 30일 후 hard delete (Cloud Function) |
 | 영구 삭제 UX | 전체/복수/Guide 단위 선택 + 규모별 차등 확인 + Undo |
 | Archived Todo 보호 | Member archived 동안 개별 영구삭제 불가 (Member 먼저 복구 or 영구삭제) |
@@ -725,7 +726,9 @@ archived (pending_purge_at=nil) ──(유저 복원)──▶ pending / done / 
 **필드 요건 (Todo에 추가)**:
 - `archived_at: Timestamp?` — archived 진입 시각 (30일 만료 기준). **반드시 Firestore `serverTimestamp()` 기록**. 불변식: `status == .archived` ⇔ `archived_at != nil`.
 - `pending_purge_at: Timestamp?` — 영구삭제 pending 진입 시각 (10s Undo window 기준). **반드시 Firestore `serverTimestamp()` 기록**. `status == .archived && pending_purge_at != nil` = "영구삭제 예정".
-- `previous_status: Status?` — archived 진입 직전의 상태값 (pending/done/skipped 중 하나). **오직 status == .archived일 때만 non-nil**. 복원(Undo) 시 `status = previous_status`, `archived_at = nil`, `pending_purge_at = nil`, `previous_status = nil` 동시 리셋. Activity Log TTL(Phase 2)에 무관하게 복원 가능성 보장 (M5).
+- `previous_status: Status?` — archived 진입 직전의 상태값 (pending/done/skipped 중 하나). **오직 status == .archived일 때만 non-nil**. 복원(Undo) 시 `status = previous_status`, `archived_at = nil`, `pending_purge_at = nil`, `previous_status = nil` 동시 리셋.
+  - **Phase 1**: 30일 내 hard delete이므로 Activity Log로 충분. previous_status는 예비용.
+  - **Phase 2 TTL 도입**: Activity Log TTL >= 30일로 설정 (Todo hard delete 전까지는 히스토리 유지). previous_status는 추가 확인용으로만 필요 (필드 유지되나 Phase 2에서 재검토).
 - Cloud Function 요건 (두 가지 경로, 각각 명시):
   - **(a) 유저 확인 경로**: `archived && pending_purge_at != nil && pending_purge_at + 10s < server_now` → hard delete. Cloud Tasks로 정확히 10초 후 hard delete dispatch, 또는 Scheduled Function으로 1분 폴링(실제 purge 지연 = 10~70초 사이 랜덤, UX "10초 Undo"와 불일치 주의).
   - **(b) 자동 경로**: `archived && pending_purge_at == nil && archived_at + 30d < server_now` → hard delete (Undo 없음). Scheduled Function 1분 폴링으로 충분.
