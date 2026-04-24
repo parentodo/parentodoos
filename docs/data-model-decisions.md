@@ -295,9 +295,20 @@ Phase 1은 Todo-to-Todo 직접 앵커 미지원 (`anchor_ref`는 Member+AnchorKi
 
 - **Archived 상태 보관 중**: anchor 변경 → baseline 미갱신 (보기만 가능, 변경 불가)
 - **Restore 시** (archived → pending/done/skipped): 현재 anchor 기반으로 **baseline 재계산** (shift_intent는 보존). 필드 리셋(previous_status 등)은 R2-M5 참조.
-  - *예*: archived_at=2024년 당시 anchor=2020-01-01, 현재 anchor=2020-02-01로 수정됨 → restore 시 baseline은 2020-02-01 기준으로 재계산.
-  - *예외*: `.pinned` shift_intent인 경우 baseline 재계산하지 않음 (절대 날짜 고정 의도 유지).
-- **restore 후 baseline**: resolve(anchor, schedule_rule/anchor_offset) + shift_intent 재적용
+
+**구체 시나리오 (Shift Intent 타입별)**:
+
+| Shift Intent | 보관 당시 | Restore 후 |
+|-------------|---------|----------|
+| `.none` | Baseline: 2020-01-01 | Baseline: 2020-02-01 (anchor 변경에 따라 갱신) |
+| `.relativeOffset(+3M)` | Baseline: 2020-01-01 + 3M = 2020-04-01 | Baseline: 2020-02-01 + 3M = 2020-05-01 (Δ는 보존, baseline은 최신 anchor 기반 재계산) |
+| `.pinned(2024-06-15)` | 절대 날짜: 2024-06-15 (baseline 무관) | 2024-06-15 (anchor 변경 무관, 절대 날짜 고정) |
+
+**주의: `.relativeOffset` 복원의 동작**:
+- Offset 값(+3M)은 **변하지 않음** — 유저 의도 보존
+- Baseline은 **현재 anchor 기반 재계산** — 가족 구성원 나이 변화(Child 생일) 같은 시간 경과 반영
+- 결과: 예방접종 첫 시간이 미뤄졌다면, "1차 후 3개월" 규칙은 여전히 따름. 다만 첫 시간이 바뀌므로 결과 날짜도 변함.
+
 - **Activity Log**: `.todoRestored` 기록 (baseline 변경 여부는 히스토리에 암묵적)
 - **Offline Undo 3-path**: R2-M2 Acceptance 참조 (경로 1/2/3: server성공/hard-delete완료/network error)
 
@@ -354,11 +365,12 @@ chain 대상 판정: **`resolvedWindow.start > edited.resolvedWindow.start` (chr
 
 Chain 전파 경로에 `.done` 상태 Todo가 끼어있는 경우:
 
-1. **전파 계속**: done Todo는 건너뛰고 sort_order상 다음 pending Todo까지 전파 계속 (§2.2 immutable 원칙 유지).
+1. **전파 계속**: done Todo는 건너뛰고 **chronologically 이후인 다음 pending Todo**까지 전파 계속 (§2.2 immutable 원칙 유지).
+   - 주의: 이는 line 349의 "chain 대상 판정 = window 기준"을 따름. `sort_order` 순서와 다를 수 있음 (사용자가 2→1→3 순서로 배치한 경우 등). 따라서 done Todo를 "sort_order 기반"으로 건너뛰는 게 아니라, **chronologically 이후인 pending**을 찾아 계속 전파.
 2. **"Previous" 후보 포함**: M2 규칙 그대로 — status 구분 없음. Done Todo도 후속 pending의 "previous" 후보.
 3. **Min-interval 검증 활성 범위**: Shift로 영향받은 Todo 중 **pending 상태인 것만** 자신의 `min_interval_from_previous` 재검증. Done Todo 본인의 min-interval은 **retroactive 재검증하지 않음** (완료된 과거 사실은 재확인 의미 없음).
 4. **위반 시 처리**:
-   - Pending Todo의 본인 제약 위반이면 → **hard block** + 가능한 최대 shift 범위 제안.
+   - Pending Todo의 본인 제약 위반이면 → **hard block** + 가능한 최대 shift 범위 제안. (이유: 유저가 의도적으로 todo를 밀고 있으므로, 의료 안전 위반은 명시적 차단 필요)
    - Done Todo의 retroactive 제약만 관련되는 경우 → **허용** (예: pending A가 done B 뒤로 이동하는 경우, B 관점의 min-interval은 재검증 안 함).
 
 #### Done → Pending revert 처리 (M8 보강)
@@ -369,7 +381,10 @@ Chain 전파 경로에 `.done` 상태 Todo가 끼어있는 경우:
 - **window/shift_intent 보존**: 현재 window, shift_intent, sort_order 등 다른 상태는 **그대로 유지**. Revert는 "완료 취소"이지 "재스케줄"이 아님.
 - **Min-interval 재검증 + 위반 처리** (하이브리드 B+C):
   - Revert 후 본인(B)의 min-interval이 위반 상태이면(예: done인 동안 이전 Todo가 shift되어 B가 뒤로 밀린 A와 충돌) → **확인 dialog**: "[A]가 [B]보다 뒤에 있어 N주 간격 제약 위반 — 계속하시겠어요?"
-  - 사용자가 확인 → revert 완료. 단 B를 **"간격 위반" UI 배지로 표시**해 사용자가 A 또는 B를 조정해 해소하도록 유도 (hard block 없음).
+  - **Hard block 대신 dialog를 사용하는 이유** (Chain shift와 다른 정책):
+    - Chain shift: 유저가 **의도적으로** todo를 밀고 있음 → 의료 안전 위반은 명시적 차단
+    - Revert: 유저가 **완료 취소**를 하고 있음 (위치 이동 아님) → 위반은 과거 shift의 **부수 효과**. Revert 자체는 합리적 (완료 취소는 문제없음). 유저가 인식하도록 배지로 표시하고 나중에 A/B를 조정하도록 유도.
+  - 사용자가 확인 → revert 완료. 단 B를 **"간격 위반" UI 배지로 표시**해 사용자가 A 또는 B를 조정해 해소하도록 유도.
   - 사용자가 취소 → revert 철회.
 - **Activity Log**: `.todoUncompleted` action으로 기록 (§2.4 action enum).
 
@@ -508,8 +523,18 @@ struct TodoSnapshot: Codable {
 
 포함·제외 원칙:
 
-- **포함**: 피드 표시, dangling-ref 회피, chain/shift 이유 재구성에 필요한 최소 집합.
+- **포함**: 피드 표시, 계약 보존, chain/shift 이유 재구성에 필요한 최소 집합.
+  - `subject_member_id`: Member hard delete 후에도 보존. **이는 dangling-ref 아님** (아래 참조).
 - **제외**: `anchor_ref`/`anchor_offset`/`schedule_rule` (대부분 변하지 않음, 변경은 `shift_intent`로 간접 반영), `sort_order` (Activity 차원에서 노출 대상 아님), `updated_by`/`updated_at` (Activity Log 자체의 `actor_member_id`/`created_at`과 중복).
+
+**Dangling Reference 회피 원칙 (중요)**:
+- Activity Log snapshot은 **append-only, 자체 완결된 역사 기록**. Todo 최신 상태를 참조하지 않음.
+- `subject_member_id` ≠ Member 문서로의 live reference. 대신, **"그 당시 subject_member_id가 누였는가"를 보존하는 denormalized 값**.
+  - Member hard delete 후에도 snapshot에 ID가 남음 (O) → Activity Log는 "이 action이 누구에게 영향을 미쳤는가"를 영구 기록
+  - 피드/히스토리 표시 시 "Member A가 실행" → Member 문서 조회는 필요 없음 (snapshot이 충분)
+- **Real dangling-ref 회피**:
+  - ❌ `todo_id` 참조가 todo hard delete 후 깨지는 상황 → ✅ snapshot 내 todo 상태 완전 포함으로 해결
+  - ❌ Snapshot이 최신 Todo 상태를 참조하는 경우 → ✅ snapshot이 자체 state 보유로 해결
 
 용량 견적: 1 snapshot ≈ 300~500 bytes. Chain 50 Todo × before/after × 400B ≈ 40KB (Firestore 1MB 한도 대비 충분).
 
@@ -626,10 +651,29 @@ enum Status {
 
 > **Round 2 변경**: 기존 5-state (`…archived, deleted`)에서 **`deleted` 제거**. Status는 4개로 축소하고 `archived`의 sub-state를 `pending_purge_at` 필드 유무로 구분. 구 "`deleted` = 영구삭제 확정 pre-purge" 의미는 `archived + pending_purge_at != nil` 로 대체. `deleted` 참조 코드는 §4.4에서 일괄 정리.
 
-#### Archive 제약 (Round 2 추가)
+#### Archive 제약 (Round 2 추가) — "유저 의도" 원칙
 
-- **Archive = 유저 직접 입력만**. 시스템 cascade 금지.
-- 예외: Member archive 다이얼로그(§X1, "이 멤버의 Todo N개도 같이?") 에서 유저가 "예" 선택 시, 해당 승인을 1회의 "직접 입력"으로 해석하여 연쇄 archive.
+**원칙**: Archive는 **유저가 아카이브 의도를 직접 표명한 경우에만 일어난다.** System이 유저 인식 없이 자동 cascade하는 것은 금지.
+
+**세 가지 아카이브 경로**:
+
+| 경로 | 트리거 | 유저 의도 | Cascade 여부 | 예시 |
+|------|--------|---------|------------|------|
+| **경로 A: 직접 아카이브** | 유저가 Todo 개별 체크 → "보관" 클릭 | "이 할 일을 보관하겠다" (명시) | 없음 | Todo 1개 보관 |
+| **경로 B: Member 아카이브 + 다이얼로그** | 유저가 Member archive 시도 → 다이얼로그 "이 멤버의 Todo N개도 같이?" | "이 멤버을 아카이브하겠다. 그 멤버의 일정들도." (명시) | **있음** — 다이얼로그로 명시적 동의 | Member 삭제 시 관련 Todo들 함께 보관 |
+| **경로 C: 구독 종료 + 자동 정리** | 유저가 Guide unsubscribe 클릭 | "이 가이드를 그만 사용하겠다" (구독 해제로 명시, pending은 자동 정리) | **있음** — 구독 종료의 자연스러운 결과 | 아기 예방접종 가이드 해지 → pending 일정들은 자동 보관 |
+
+**금지되는 cascade**: 유저 모르게 system이 자동으로 archive하는 경로.
+- ❌ 규칙 삭제 시 자동 archive (X2 — 스냅샷 보존으로 대체)
+- ❌ Guide 버전 업그레이드 시 이전 버전 규칙 기반 Todo 자동 archive
+
+**해석**:
+- "아카이브 의도" = 유저가 archive 결정을 직접 했거나, 다이얼로그/해제 액션의 필연적 결과
+- 경로 A: 유저가 "이 Todo를 보관하겠다"고 직접 선택
+- 경로 B: 유저가 "이 Member를 아카이브하겠다"고 선택 → 다이얼로그에서 "Todo도 함께" 동의
+- 경로 C: 유저가 "이 가이드 그만 쓰겠다"고 선택 → pending Todo들이 진행 불가 → 자동 정리 (유저 인식함)
+- 경로 B, C는 다이얼로그/피드백으로 유저에게 결과를 알림 (surprise 없음)
+
 - Hard delete 경로는 (a) 유저 "영구삭제" 클릭 → 10s Undo → purge, (b) archived_at + 30일 경과 → 직접 purge 두 가지만 허용.
 
 #### Status 전이 (M3)
@@ -689,7 +733,12 @@ archived (pending_purge_at=nil) ──(유저 복원)──▶ pending / done / 
   - **경로 1: Server가 아직 hard delete 안 함** (pending_purge_at + 10s 미도래): update 성공 → Todo 복원.
   - **경로 2: Server가 이미 hard delete함** (pending_purge_at + 10s 경과): update 실패 (404/missing) → **local cache는 복원 상태 유지, UI는 복원 표시**. 토스트 "복원되었습니다" (낙관적 UI, LWW 철학 준수). 동기화 재확인 시 server 반영 확인 불가 → "혹시 모르니 어디 다시 확인하세요" 문구 없음 (UX noise 방지).
   - **Network error 경우**: 토스트 "네트워크 연결 확인 후 다시 시도해주세요" (재시도 권고).
-  - **Rationale**: Phase 1은 LWW (Last-Write-Wins) — client의 최후 write를 local cache에 반영하는 것이 원칙. Server hard delete 완료 후 충돌은 드물고(10s window), 발생해도 Todo 복원 시도 = 사용자 의도(Undo). Phase 2에서 이벤트 소싱/CRDT 도입 시 정확한 conflict resolution 재검토.
+  - **Rationale**: Phase 1은 **Optimistic Update + Eventual Consistency** 전략.
+    - "LWW (Last-Write-Wins)" 표현: client의 최후 write를 local cache에 우선 반영 (낙관적)
+    - 경로 2 발생은 드문 시나리오 (10s window, 동시 hard delete 경합 거의 없음)
+    - 발생 시: 사용자가 "복원" 클릭은 intentional undo 요청 → local state 우선, UI 반영
+    - 동기화 시: server의 hard delete 상태가 ground truth (server가 최종 이기지만, 이미 낙관적으로 표시함)
+    - Phase 2에서는 이벤트 소싱/CRDT로 정확한 conflict resolution 검토 예정.
 
 대량 영구 삭제 확인 단계:
 
@@ -742,17 +791,89 @@ Archived Member 복구 시 관련 archived Todo 처리는 **사용자에게 묻�
 - **Network error**: 토스트 "네트워크 연결 확인 후 다시 시도해주세요"
 - **LWW 원칙**: client 최후 write (pending_purge_at = nil)를 local cache에 반영 (server 미반영해도 낙관적 처리)
 - **Unit test**: 3개 경로 각각 (update success / 404 / network timeout) 검증
+  
+  **Test Cases (Network Failure Scenarios — R2-M2)**:
+  1. **경로 1: Update Success** — Server hard delete 미도래 상태에서 Undo 실행
+     - Setup: `archived_at + 5초` 상태 (10초 window 내)
+     - Action: Offline 상태 → Undo → Server 연결 복구
+     - Expected: Firestore update 성공, `pending_purge_at = nil` 반영, UI "복원되었습니다" 토스트, local cache 동기화
+  
+  2. **경로 2: Server Hard Delete 완료** — Undo 창 지나간 후 네트워크 복구
+     - Setup: `pending_purge_at + 11초` 경과 상태 (Cloud Function hard delete 완료됨)
+     - Action: Offline 상태에서 Undo → Server 연결 복구
+     - Expected: Firestore update 실패 (404 Not Found), local cache 복원 상태 유지, UI "복원되었습니다" 표시 (낙관적), 오류 토스트 없음
+  
+  3. **경로 2-B: Race Condition** — Undo와 Cloud Function 동시 실행
+     - Setup: `pending_purge_at + 9초` 상태에서 Undo 요청, Cloud Function이 같은 문서 hard delete 시작
+     - Expected: Update와 delete 중 하나 먼저 실행 → update 실패(404) → 경로 2와 동일 처리
+  
+  4. **Network Error: Timeout** — 요청이 응답 없이 지연
+     - Setup: Firestore update 요청이 30초 이상 응답 없음
+     - Action: App이 재시도 정책 적용 (exponential backoff, max 3회)
+     - Expected: 재시도 후에도 실패 → 토스트 "네트워크 연결 확인 후 다시 시도해주세요", local pending_purge_at 값 그대로 유지
+  
+  5. **Network Error: Intermittent Failure** — 네트워크 일시 끊김 후 복구
+     - Setup: Undo 시도 중 네트워크 끊김 (경로 3 실행 중)
+     - Action: 네트워크 복구 → 자동 재시도 또는 유저 수동 재시도
+     - Expected: 재시도 성공 시 경로 1 또는 2로 진행, 최종 상태 일관성 보장
+  
+  6. **Invariant: Local Cache Consistency** — 모든 경로에서 불변식 검증
+     - Expected: 네트워크 오류 발생 후에도 `status == .archived && pending_purge_at == nil` ⇔ `복원 시각적 표시` 일관성 유지
+
+#### Acceptance (Member Hard Delete — Cloud Function Policy)
+
+**Member Archive 자동 hard delete** (30일 유예):
+- `Member.archived_at != nil && Member.deletion_reason == null && archived_at + 30d < now` 매칭 → Scheduled Cloud Function 폴링(1분 간격) 실행
+- Hard delete 시 `Member.deletion_reason = selfLeft` (기본값, GDPR 추적성) 또는 archive 시점 사유 명시 (removedByOther / accountDeleted)
+- **Cleanup scope**:
+  1. 해당 Member의 모든 Todo (`subject_member_id == member.id`)를 hard delete (§2.5 Todo purge와 동일 규칙)
+  2. 해당 Member의 GuideSubscription 모두 soft delete (unsubscribed_at = now, 기록 유지)
+  3. 해당 Member가 생성한 Activity Log entries 모두 hard delete (문서 제거)
+  4. 해당 Member의 orphaned subscription references 정리 (FamilyDataStore.member_subscriptions, FamilyMember에서 subscription_id 참조 제거)
+  5. Member document 완전 제거
+
+**Auth onDelete 트리거 — 조건부 cascade**:
+- Auth 사용자가 계정 삭제 → Cloud Function `auth_onDelete(uid: string)` 트리거
+- **Case A: 단독 Parent (last-parent check)**
+  - 해당 uid의 Member.role == parent && 가족 내 다른 parent 없음
+  - 결정: 가족 전체 30일 유예 hard delete (§2.5 마지막 Parent 탈퇴 규칙)
+  - `Family.deleted_at = now`, `Family.scheduled_hard_delete_at = now + 30d`
+  - 30일 후 자동 정리: 가족 문서 제거 + 모든 하위 member/subscription/todo/activity hard delete
+- **Case B: 다중 Parent (non-last-parent)**
+  - 결정: 해당 Member만 soft delete (가족 유지)
+  - `Member.archived_at = now`, `Member.deletion_reason = accountDeleted`, `Member.scheduled_hard_delete_at = now + 30d`
+  - 해당 Member의 Todo들 batch archive (Member archive 경로 적용)
+  - 남은 Parent들에게 알림 "OOO님 계정이 삭제되어 보관되었습니다"
+
+**Cloud Function 실행 순서**:
+1. Member document 참조 제거 (subscription_id refs)
+2. GuideSubscription batch soft delete (unsubscribed_at = now)
+3. Todo hard delete (subject_member_id 필터)
+4. Activity Log hard delete (actor_member_id 필터)
+5. Member document 제거
+
+**Idempotency** (재실행 안전성):
+- 여러 번 실행해도 멱등 (document 이미 없으면 skip)
+- 부분 실패 시 Retry 정책: exponential backoff, max 5회, 최종 실패는 로깅 후 30일 뒤 재시도
 
 ---
 
-### 2.6. Guide membership (가)
+### 2.6. Guide 구독 (Subscription) — Lifecycle과 Archive (가)
+
+#### 핵심 개념
+
+**Guide = Todo 집합 (구독 단위).**
+- 유저가 "이 가이드를 사용하겠다" → subscription 생성 + Todo 생성
+- 유저가 "이 가이드를 그만 사용하겠다" → subscription 해지 + pending Todo 아카이브
+- **아카이브는 항상 유저 조작의 결과**: "구독 버튼 클릭" → pending 일정들이 자동으로 진행 불가 상태
 
 #### 결정
 
 | 논점 | 결정 |
 |------|------|
 | Guide 추가 시 Todo 생성 범위 | 🅑 **today 이후만** |
-| Guide 제거 시 Todo 처리 | 🅐 pending archive, done/skipped **유지** |
+| **구독 종료 시 진행 중(pending) 일정** | **🅐 archived (구독 해제의 결과)** |
+| **구독 종료 시 완료 기록(done/skipped)** | **유지 (독립적 기록)** |
 | Guide 버전 업데이트 | 🅑 사용자 알림 + 명시적 승인 (**done/archived 제외**) |
 | 나이 기반 자동 편입 | 🅑 **추천 알림** (자동 편입 아님) |
 | 최초 Child 등록 UI | 나이대 기반 추천 Guide 사전 선택 + "나중에 추가할 수 있습니다" 안내 |
@@ -818,14 +939,35 @@ family/{familyId}/guideSubscriptions/{subscription_id}
   - **`subscribed_at` 유지**: 최초 구독 타임스탠프는 변경하지 않음 (구독 이력 추적용).
   - **Firestore Rules**: `allow update: if resource.data.guide_id == request.resource.data.guide_id ...` 로 guide_id/anchor_ref 불변 강제 + `unsubscribed_at` 필드만 업데이트 허용.
 
-#### 해지 시맨틱 (Round 2: Dormant)
+#### Guide 구독 Lifecycle
 
-해지 = `unsubscribed_at = timestamp` 토글. subscription 문서 자체는 유지하며 다음 속성을 가진다:
+```
+① 구독 활성 (subscribed_at != nil, unsubscribed_at == nil)
+   ├─ pending Todo: 사용자가 수동으로 조작 (shift, complete, skip, 개별 archive)
+   ├─ done/skipped: 기록으로 유지
+   └─ 개별 Todo archive: 유저 직접 조작만
 
-- `unsubscribed_at != nil` 동안 subscription은 **읽기만 가능한 역사 기록** 상태. `pending_upgrade_to` 세팅 금지, 마이그레이션 대상 아님.
-- done/skipped Todo들의 `subscription_id` 참조는 그대로 유효 (참조 무결성 유지).
-- 해지 직후 해당 subscription의 pending Todo → archive (§3.10 원 결정 유지).
-- 해지 시점의 `guide_version` 값 보존. 재구독 후 v2 업그레이드 승인 플로우를 통해 교체 가능.
+② 구독 종료 (unsubscribed_at = timestamp 설정) ← 유저가 "이 가이드 그만 사용" 클릭
+   결과:
+   ├─ pending Todo들 모두 archived
+   │  (왜?: 구독이 종료되었으므로 더 이상 진행할 수 없음 = 아카이브의 "원인"이 아니라 "결과")
+   └─ done/skipped: 유지 (이미 끝난 일이므로 구독과 무관)
+
+③ 구독 종료 후 상태 (unsubscribed_at != nil)
+   - subscription은 **읽기 전용 역사 기록**. `pending_upgrade_to` 세팅 금지, 마이그레이션 대상 아님
+   - done/skipped Todo들의 `subscription_id` 참조: 유효 유지
+   - `guide_version`: 해지 시점 값 보존
+
+④ 재구독 (unsubscribed_at = nil로 복구) ← 유저가 "다시 사용" 클릭
+   결과:
+   ├─ archived pending Todo들 복원 (원 status로)
+   └─ subscription 재활성화
+```
+
+**"Archive = 유저 직접 입력만" 원칙 유지:**
+- 유저가 구독 해제 버튼 클릭 ← 직접 조작
+- pending Todo들이 자동으로 archived ← 구독 해제의 자연스러운 결과 (시스템 cascade 아님)
+- 비유: 도서를 반납하면 (유저 조작), "현재 읽고 있던 책" (Todo)은 더 이상 읽을 수 없게 됨 (자동 결과)
 
 #### 재구독 정책 (Round 2)
 
@@ -927,6 +1069,18 @@ UI 목업 (최종 디자인은 §4.1):
 
 #### 근거
 
+**핵심: "Archive = 유저 직접"과 "구독 종료 시 pending archive"의 일관성**
+- 유저가 "이 가이드를 그만 사용하겠다" 클릭 = 직접 조작
+- 그 결과로 pending Todo들이 archived = 자연스러운 결과 (시스템 cascade 아님)
+- 비유: "쓰레기통에 버렸다(유저 조작)" → "쓰레기들도 함께 버려짐(자동 결과)"
+
+**구독 종료 vs v2 규칙 삭제의 구분** (§2.8 X2와 연결):
+- **구독 종료**: subscription을 inactive 상태로 변경 (유저가 이 가이드를 더 이상 사용 안 함)
+  - 결과: pending Todo들 archived
+- **규칙 삭제**: guide의 내용만 변경 (subscription은 여전히 활성)
+  - 결과: schedule_rule 스냅샷 보존, pending Todo들은 아카이브하지 않음 (§2.8 X2)
+
+**기타 근거**:
 - "추가 시점 이후만 생성"이 가장 단순 + Rescheduling 패널 폭발 방지.
 - 자동 마이그레이션은 사용자 모르게 Todo 변경 → 투명성 원칙 위배.
 - 나이 기반 자동 편입은 사용자 의도 침범. 추천 알림으로 충분.
@@ -946,6 +1100,8 @@ UI 목업 (최종 디자인은 §4.1):
 - v2 규칙 삭제는 Todo archive 트리거하지 않음 — `schedule_rule` 스냅샷 보존 확인 (§2.1 #3, §X2)
 - Guide v2 승인 다이얼로그에 "삭제된 N개 — 기존 Todo 유지" 섹션 노출
 - Activity: 재구독은 `.subscriptionSubscribed` 1건 (개별 `.todoRestored` 분리 안 됨)
+  - **Reset 경로**: `.subscriptionSubscribed` + 신규 생성 Todo들의 `.todoCreated` 묶음 1건 (§2.4 Action 카탈로그). 개별 Todo별 분리하지 않음.
+  - **Resume 경로**: `.subscriptionSubscribed` 1건만 기록. 복원된 Todo들은 action 분리 없음 (archived 상태 역전이므로 history 상 "일어나지 않은 일"로 취급).
 
 #### Acceptance (C3 — 재구독 필드 의미론)
 
@@ -1202,6 +1358,22 @@ Round 2에서 도입된 "archive = 유저 직접 입력만" 제약과 그로부�
 5. Activity Log: `.memberArchived` 1건 + `target_todo_ids`에 연쇄 대상 포함 (chain shift 로깅 패턴 재사용, §2.4 Action 카탈로그)
 
 **원칙 유지 해석**: 다이얼로그 "예, 같이" 탭 = 유저의 **단 한 번의 직접 의도 표명**. 따라서 "archive = 유저 직접" 원칙과 모순 없음.
+
+#### X1.1. deletion_reason 정책 — Archive vs Hard Delete 구분
+
+**정의**:
+- **Archive** (다이얼로그 "예, 같이" 또는 단계적 보관):
+  - `Member.archived_at = now`
+  - `Member.deletion_reason = null` (아직 hard delete 아님 — 임시 숨김 상태)
+  - Todos도 함께 `archived_at = now` (deletion_reason 변경 없음, archived 상태만 표시)
+  - 30일 후 자동 hard delete 또는 유저 수동 선택으로 진행 가능
+
+- **Hard Delete** (30일 후 자동 또는 "영구삭제" 수동 선택):
+  - `Member.deletion_reason ∈ {selfLeft, removedByOther, accountDeleted}` 중 하나로 세팅
+  - Cloud Function: 관련 Todo / Activity Log 하드 삭제 또는 익명화 처리 (§2.8 Cloud Functions)
+  - 일반 고아 subscription reference는 30일 후 자동 정리 (orphaned subscription cleanup)
+
+**근거**: Archive는 "유저가 언제든 복원 가능한 상태"이므로 deletion_reason을 설정하지 않음. Hard delete 시점에만 삭제 사유를 확정하여 compliance 추적성 유지.
 
 #### X2. Guide 버전 마이그레이션 — 규칙 삭제 시 schedule_rule 스냅샷 보존
 
