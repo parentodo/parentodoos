@@ -456,8 +456,8 @@ family/{family_id}/activities/{activity_id}
 
 #### Action 카탈로그
 
-| action | 설명 | targetTodoIds | before | after |
-|--------|------|---------------|--------|-------|
+| action | 설명 | target_todo_ids | before | after |
+|--------|------|------------------|--------|-------|
 | `.todoCreated` | 신규 Todo 생성 | [1] | `[]` | `[1]` |
 | `.todoCompleted` | pending → done | [1] | `[1]` | `[1]` |
 | `.todoUncompleted` | done → pending (§2.3 M8) | [1] | `[1]` | `[1]` |
@@ -468,7 +468,7 @@ family/{family_id}/activities/{activity_id}
 | `.todoArchived` | pending/done/skipped → archived (유저 직접 or Member cascade 다이얼로그 승인) | [N] | `[N]` | `[N]` |
 | `.todoRestored` | archived → 원 status 복구 (유저 복원 or 재구독 "이어서") | [N] | `[N]` | `[N]` |
 | `.todoPurged` | pending_purge_at 세팅 (영구삭제 예정) | [N] | `[N]` | `[N]` |
-| `.memberArchived` | Member soft delete (§2.5). cascade 승인 시 `targetTodoIds`에 연쇄 Todo 포함 | [0..N] | `[N]` | `[N]` |
+| `.memberArchived` | Member soft delete (§2.5). cascade 승인 시 `target_todo_ids`에 연쇄 Todo 포함 | [0..N] | `[N]` | `[N]` |
 | `.memberRestored` | Member archive 해제 | [0..N] | `[N]` | `[N]` |
 | `.subscriptionSubscribed` | 신규 구독 또는 재구독 (`unsubscribed_at=nil` 복구) | [0..N] | `[]` or `[N]` (재구독 복원 대상) | `[N]` |
 | `.subscriptionUnsubscribed` | 구독 해지 (`unsubscribed_at` 세팅 + pending Todos archive) | [N] | `[N]` | `[N]` |
@@ -572,7 +572,7 @@ family/{familyId}/
 
 - 동시 편집 시나리오 (2 디바이스, 타임스탬프 2초 차이) → LWW로 뒤 write 승리. Activity Log에 2개 엔트리 모두 기록
 - Chain transaction OCC retry 5회 초과 시 전체 롤백 (원자성 유지) + Activity Log에 중간 시도 기록 없음
-- Chain transaction 성공 시 Activity 1건 + `targetTodoIds`에 N개 포함 (N=50 기준 snapshot 총 ~40KB, Firestore 1MB 한도 내)
+- Chain transaction 성공 시 Activity 1건 + `target_todo_ids`에 N개 포함 (N=50 기준 snapshot 총 ~40KB, Firestore 1MB 한도 내)
 - `TodoSnapshot`은 §2.4에 명시된 필드만 포함 (anchor_ref/anchor_offset/schedule_rule 제외, shift_intent 포함)
 - Retry 시 B가 mid-transaction에 `.pinned(X)` 세팅 → A의 `+1주` chain이 retry하면 `.pinned(X+1주)`로 재적용 (LWW 일관)
 
@@ -797,7 +797,7 @@ family/{familyId}/guideSubscriptions/{subscription_id}
 
 구독으로 생성되는 Todo는 `subscription_id`·`guide_id`·`guide_version`·`anchor_ref`를 스냅샷으로 가진다. 마이그레이션·앵커 변경 재계산·해지 시 archive 대상 필터가 모두 subscription 기반으로 정확히 작동한다.
 
-`subscription_id` 생성 규칙 (Round 2): **deterministic `${guide_id}__${memberId}`**. 재구독 시 같은 문서 재사용으로 done/skipped Todo의 참조 무결성 자연 유지. (§D3)
+`subscription_id` 생성 규칙 (Round 2): **deterministic `${guide_id}__${member_id}`**. 재구독 시 같은 문서 재사용으로 done/skipped Todo의 참조 무결성 자연 유지. (§D3)
 
 **Firestore Document ID 제약 검증**:
 - **정규식**: `^[a-z0-9_]+__[A-Za-z0-9_-]{1,50}$` (guide_id 부분: 소문자+숫자+언더스코어, memberId 부분: 영문+숫자+언더스코어+하이픈, 총 길이 ≤ 500바이트). Phase 1에서는 guide_id가 내부 통제(kr_dtap, kr_grade3_math 등)이고 memberId는 Firestore autoId(20자)이므로 충돌 없음. Phase 2에서 사용자 커스텀 guide_id 또는 memberId 형식 변경 시 위 정규식 강제 필수.
@@ -859,7 +859,7 @@ func resubscribe(subscription: GuideSubscription) async throws {
                 tx.updateData(["status": restoreStatus(todo)], forDocument: todo.ref)
             }
         }
-        // Activity: .subscriptionSubscribed (targetTodoIds: 복원 대상)
+        // Activity: .subscriptionSubscribed (target_todo_ids: 복원 대상)
     } else if hasEdits || hasHistory {
         // 다이얼로그: "이어서 하기" vs "처음부터"
         let choice = await showResubscribeDialog(
@@ -923,7 +923,7 @@ UI 목업 (최종 디자인은 §4.1):
 두 경로 공통:
 - 마지막에 `subscription.unsubscribed_at = nil` 복구
 - `guide_version` 해지 시점 값 유지 — v2가 먼저 나와 있으면 재구독 직후 기존 업그레이드 승인 다이얼로그 재노출 (§2.6 Guide 버전 업데이트)
-- Activity 로그는 묶음 1건(`.subscriptionSubscribed`) + targetTodoIds 리스트로 기록. 복원 대상 하나하나를 별개 `.todoRestored`로 분리하지 않음.
+- Activity 로그는 묶음 1건(`.subscriptionSubscribed`) + target_todo_ids 리스트로 기록. 복원 대상 하나하나를 별개 `.todoRestored`로 분리하지 않음.
 
 #### 근거
 
@@ -937,7 +937,7 @@ UI 목업 (최종 디자인은 §4.1):
 
 #### Acceptance (§2.6)
 
-- 구독 생성 시 `subscription_id == "${guide_id}__${memberId}"` 형태. 같은 (guide, member) 조합 재구독 시 동일 ID 재사용
+- 구독 생성 시 `subscription_id == "${guide_id}__${member_id}"` 형태. 같은 (guide, member) 조합 재구독 시 동일 ID 재사용
 - 해지 → `unsubscribed_at = timestamp` 토글, document 유지. pending Todo archive (done/skipped 유지)
 - 재구독 `hasEdits == false` → 다이얼로그 없이 silent restore (archived pending → 원 status)
 - 재구독 `hasEdits == true` → 다이얼로그 노출. "이어서 하기" → 모든 편집(shift_intent, anchor_offset) 보존 복원. "처음부터" → archived 유지 + 새 Todo today 이후 생성
@@ -1005,8 +1005,8 @@ enum MemberRole: String, Codable {
 }
 
 struct Member {
-    let memberId: String
-    let familyId: String
+    let member_id: String
+    let family_id: String
     var name: String                  // 사용자가 붙이는 라벨. 자유 입력.
     var role: MemberRole
     var auth_uid: String?              // role == .parent만 non-nil
@@ -1089,8 +1089,8 @@ Guide 구독의 경우 Phase 1은 앵커 제공자만 Guide를 구독할 수 있
 
 ```swift
 struct Todo {
-    let todoId: String
-    let familyId: String
+    let todo_id: String
+    let family_id: String
 
     // Subject (누구에 대한 일인가)
     var subject_kind: SubjectKind
@@ -1199,7 +1199,7 @@ Round 2에서 도입된 "archive = 유저 직접 입력만" 제약과 그로부�
 3. 다이얼로그: `"[멤버명]을 archive 합니다. 이 멤버의 Todo N개도 같이 archive 할까요? [예, 같이] [멤버만]"`
    - **UI 미정 사항** (§4.1): 다이얼로그에 Todo 개수만 표시할지, 목록까지 표시할지는 UI 정책 트랙에서 결정 예정. 개발자는 일단 개수 집계 + batch write만 구현 (구체 UI는 Design에서 제공).
 4. 선택대로 batch write — Member `archived_at` + (선택 시) Todos `archived_at` 동시 세팅
-5. Activity Log: `.memberArchived` 1건 + `targetTodoIds`에 연쇄 대상 포함 (chain shift 로깅 패턴 재사용, §2.4 Action 카탈로그)
+5. Activity Log: `.memberArchived` 1건 + `target_todo_ids`에 연쇄 대상 포함 (chain shift 로깅 패턴 재사용, §2.4 Action 카탈로그)
 
 **원칙 유지 해석**: 다이얼로그 "예, 같이" 탭 = 유저의 **단 한 번의 직접 의도 표명**. 따라서 "archive = 유저 직접" 원칙과 모순 없음.
 
@@ -1361,21 +1361,21 @@ Round 2에서 도입된 "archive = 유저 직접 입력만" 제약과 그로부�
 - Export 포맷 (PDF / JSON / 양쪽)
 - Firestore index 실제 배포 순서
 - **코드 정리 (M5-dueAt)**: `dueAt` 필드 및 관련 로직 제거 — 실제 notification scheduler(HardLegal=window_end, Briefing=window_start, Daily=자체 로직)가 읽지 않는 orphan 필드 확인됨. 대상: `ScheduleResolver`, `ScheduleShiftService`, `TodoRepository`, `FamilyDataStore`, `DateSelection`, `NewEditViewModel`. Firestore `due_at` 필드는 앱 미출시 상태라 데이터 마이그레이션 불필요.
-- **필드 추가 (M5-previousStatus)**: `previousStatus: Status?` 필드를 Todo에 추가. Archived 진입 직전의 상태값(pending/done/skipped)을 기록하여, Activity Log TTL(Phase 2)과 무관하게 복원(Undo) 가능성을 보장. 필드는 status == .archived일 때만 non-nil. Firestore 필드명: `previous_status`. 복원 시 `status = previousStatus`, `previousStatus = nil` 동시 리셋 (§2.5, §4.4 step 5 참조).
+- **필드 추가 (M5-previousStatus)**: `previous_status: Status?` 필드를 Todo에 추가 (Firestore 필드명). Archived 진입 직전의 상태값(pending/done/skipped)을 기록하여, Activity Log TTL(Phase 2)과 무관하게 복원(Undo) 가능성을 보장. 필드는 status == .archived일 때만 non-nil. 복원 시 Firestore: `status = previous_status`, `previous_status = nil` 동시 리셋 (§2.5, §4.4 step 5 참조).
 - **코드 정리 (M3 결정, Round 2 개정)**: Status enum 4-state 로 축소 (`pending/done/skipped/archived`). `deleted` 제거. 필요 작업:
   1. 코드 전체에서 `Status.deleted` 참조 제거 — 대상: `FamilyDataStore`(여러 위치), `TodoRepository`, `Todo` model, Firestore Rules enum whitelist. `.deleted` 를 세팅하던 모든 경로(개별 삭제 optimistic UI 포함)는 아래 대체 경로로 이동.
   2. Todo에 `archived_at: Timestamp?`, `pending_purge_at: Timestamp?` 필드 추가 (§2.5 전이 표 필드 요건). 불변식: `status == .archived` ⇔ `archived_at != nil`.
   3. 개별 archive 트리거 → `status = .archived`, `archived_at = now`, `pending_purge_at = nil` 세팅.
   4. 유저 "영구삭제" 클릭 → `pending_purge_at = now` 세팅 (status/archived_at 변경 없음). 10초 Undo 토스트 노출 — Undo 시 `pending_purge_at = nil` 롤백.
-  5. 복원 트리거 → `status = previous_status`, `archived_at = nil`, `pending_purge_at = nil`, `previous_status = nil` 일괄 리셋 (M5 결정: `previous_status` 필드 사용). Activity Log TTL 정책(Phase 2)과 독립적으로 복원 가능성 보장.
+  5. 복원 트리거 → Firestore: `status = previous_status`, `archived_at = nil`, `pending_purge_at = nil`, `previous_status = nil` 일괄 리셋 (M5 결정: snake_case `previous_status` 필드 사용). Activity Log TTL 정책(Phase 2)과 독립적으로 복원 가능성 보장.
   6. Cloud Function 2개:
      - `(a) archived && pending_purge_at != nil && pending_purge_at + 10s < now` → hard delete (유저 확인 경로)
      - `(b) archived && pending_purge_at == nil && archived_at + 30d < now` → hard delete 직접 (자동 경로)
   7. 인덱스 `(status, archived_at)` + `(status, pending_purge_at)` 배포 (§5.2).
 - **코드 추가 (Round 2: 재구독 로직, §2.6)**: `hasEdits` 판정(`shift_intent != .none || anchor_offset != nil`) 및 다이얼로그 분기 구현. 대상: `GuideSubscriptionService`(신규 가능), `TodoRepository.restore(_:)`. Activity `.subscriptionSubscribed` 묶음 기록.
-- **코드 추가 (Round 2: Member archive 다이얼로그, §X1)**: Member archive 액션에 앞서 `subject_member_id == member.id && status ∈ {pending, done, skipped}` Todo 개수 집계 → 다이얼로그 노출 → "예, 같이" 시 batch archive. Activity `.memberArchived` 1건 + `targetTodoIds` 포함.
+- **코드 추가 (Round 2: Member archive 다이얼로그, §X1)**: Member archive 액션에 앞서 `subject_member_id == member.id && status ∈ {pending, done, skipped}` Todo 개수 집계 → 다이얼로그 노출 → "예, 같이" 시 batch archive. Activity `.memberArchived` 1건 + `target_todo_ids` 포함.
 - **코드 추가 (Round 2: Firestore 와이어 포맷, §5.1)**: `ShiftIntent` / `DateComponents` / `WindowDuration` Codable 커스텀 구현 — flat discriminator, `encodeIfPresent` 사용.
-- **코드 정리 (Round 2: subscription_id deterministic)**: 구독 생성 시 `"${guide_id}__${memberId}"` 형태로 ID 강제. 대상: Guide 구독 Create 경로.
+- **코드 정리 (Round 2: subscription_id deterministic)**: 구독 생성 시 `"${guide_id}__${member_id}"` 형태로 ID 강제. 대상: Guide 구독 Create 경로.
 
 ---
 
@@ -1407,8 +1407,8 @@ struct AnchorRef: Codable {
 }
 
 struct Member {
-    let memberId: String
-    let familyId: String
+    let member_id: String
+    let family_id: String
     var name: String
     var role: MemberRole
     var auth_uid: String?              // role == .parent만 non-nil
@@ -1488,15 +1488,15 @@ enum Precision: String, Codable, Sendable {
 }
 
 struct Todo {
-    let todoId: String
-    let familyId: String
+    let todo_id: String
+    let family_id: String
 
     // Subject (누구에 대한 일인가)
     var subject_kind: SubjectKind
     var subject_member_id: String?      // subject_kind == .member일 때만 non-nil (§2.7 불변식)
 
     // Guide 구독 연결
-    let subscription_id: String?       // deterministic ID "${guide_id}__${memberId}" (§2.6)
+    let subscription_id: String?       // deterministic ID "${guide_id}__${member_id}" (§2.6)
     let guide_id: String?
     var guide_version: Int?            // 마이그레이션 시 갱신
     var sort_order: Int
@@ -1562,7 +1562,7 @@ family/{familyId}/
 - **schedule_rule 유효 조건 = 유효한 anchor_ref 보유**
 - **subject ⊥ anchor** (별개 개념)
 - **구독 단위 = (Guide × Member) 쌍** (N명 = N개 subscription)
-- **subscription_id = deterministic `${guide_id}__${memberId}`** (재구독 참조 무결성, Round 2)
+- **subscription_id = deterministic `${guide_id}__${member_id}`** (재구독 참조 무결성, Round 2)
 - **Status 4-state**: `archived` sub-state는 `pending_purge_at` 필드 유무로 구분 (Round 2)
 - **Archive = 유저 직접 입력만** (system cascade 금지. Member archive 다이얼로그 승인이 유일 예외, §X1)
 - **window 값은 civil date 문자열 "YYYY-MM-DD"** (ShiftIntent.pinned 포함. TZ 무관 저장 보장)
@@ -1748,7 +1748,7 @@ ISO 8601 `YYYY-MM-DD` 문자열은 zero-padded이므로 **문자열 정렬 = 시
 
 - Firestore 모든 필드명: snake_case (camelCase 금지)
   - 문서별 적용: Activity Log, Todo, GuideSubscription, Member, MemberAnchor, Family
-  - 예: `createdAt` → `created_at`, `targetTodoIds` → `target_todo_ids`, `previousStatus` → `previous_status`
+  - 예: `createdAt` → `created_at`, `target_todo_ids` → `target_todo_ids`, `previousStatus` → `previous_status`
 - Swift Codable 구현: 명시적 `CodingKeys` enum으로 Firestore wire-format 매핑
   - 예: `struct Todo { var createdAt: Date }` + `enum CodingKeys: String, CodingKey { case createdAt = "created_at" }`
 - Snapshot test: 모든 타입의 encode/decode round-trip에서 JSON key가 snake_case 유지 확인
