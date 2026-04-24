@@ -674,7 +674,11 @@ archived (pending_purge_at=nil) ──(유저 복원)──▶ pending / done / 
 - Cloud Function 요건 (두 가지 경로, 각각 명시):
   - **(a) 유저 확인 경로**: `archived && pending_purge_at != nil && pending_purge_at + 10s < server_now` → hard delete. Cloud Tasks로 정확히 10초 후 hard delete dispatch, 또는 Scheduled Function으로 1분 폴링(실제 purge 지연 = 10~70초 사이 랜덤, UX "10초 Undo"와 불일치 주의).
   - **(b) 자동 경로**: `archived && pending_purge_at == nil && archived_at + 30d < server_now` → hard delete (Undo 없음). Scheduled Function 1분 폴링으로 충분.
-- **오프라인 Undo 규약**: 사용자가 오프라인 상태에서 Undo 탭 → local mutation `pending_purge_at = nil` + 네트워크 복구 후 server sync. 만약 server 도달 실패 시 토스트 "복원 실패, 앱을 다시 열어 확인하세요" 노출. Server state가 이미 purge 상태여도 local cache는 복원 상태 유지 (conflict resolution 정책은 §4.4 선택).
+- **오프라인 Undo 규약** (M2): 사용자가 오프라인 상태에서 Undo 탭 → local mutation `pending_purge_at = nil` + 네트워크 복구 후 server sync.
+  - **경로 1: Server가 아직 hard delete 안 함** (pending_purge_at + 10s 미도래): update 성공 → Todo 복원.
+  - **경로 2: Server가 이미 hard delete함** (pending_purge_at + 10s 경과): update 실패 (404/missing) → **local cache는 복원 상태 유지, UI는 복원 표시**. 토스트 "복원되었습니다" (낙관적 UI, LWW 철학 준수). 동기화 재확인 시 server 반영 확인 불가 → "혹시 모르니 어디 다시 확인하세요" 문구 없음 (UX noise 방지).
+  - **Network error 경우**: 토스트 "네트워크 연결 확인 후 다시 시도해주세요" (재시도 권고).
+  - **Rationale**: Phase 1은 LWW (Last-Write-Wins) — client의 최후 write를 local cache에 반영하는 것이 원칙. Server hard delete 완료 후 충돌은 드물고(10s window), 발생해도 Todo 복원 시도 = 사용자 의도(Undo). Phase 2에서 이벤트 소싱/CRDT 도입 시 정확한 conflict resolution 재검토.
 
 대량 영구 삭제 확인 단계:
 
@@ -719,6 +723,14 @@ Archived Member 복구 시 관련 archived Todo 처리는 **사용자에게 묻�
 - Member archive "멤버만" 승인 → 해당 멤버 archived, Todo는 pending/done/skipped 그대로 (orphan subject)
 - Status enum은 4-state (`pending/done/skipped/archived`) — 코드에서 `.deleted` 참조 없음 (§4.4 정리 후 검증)
 - 불변식: `status == .archived` ⇔ `archived_at != nil` (snapshot test)
+
+#### Acceptance (M2 — 오프라인 Undo 충돌 해결)
+
+- **경로 1**: Server hard delete 미도래 → update 성공 → Todo 복원
+- **경로 2**: Server hard delete 완료 → update 실패 (404) → local cache 복원 상태 유지, 낙관적 UI "복원되었습니다"
+- **Network error**: 토스트 "네트워크 연결 확인 후 다시 시도해주세요"
+- **LWW 원칙**: client 최후 write (pending_purge_at = nil)를 local cache에 반영 (server 미반영해도 낙관적 처리)
+- **Unit test**: 3개 경로 각각 (update success / 404 / network timeout) 검증
 
 ---
 
