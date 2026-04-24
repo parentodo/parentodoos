@@ -294,11 +294,12 @@ Phase 1은 Todo-to-Todo 직접 앵커 미지원 (`anchor_ref`는 Member+AnchorKi
 #### Acceptance (M3 — Archived Todo Restore 시 Baseline 재계산)
 
 - **Archived 상태 보관 중**: anchor 변경 → baseline 미갱신 (보기만 가능, 변경 불가)
-- **Restore 시** (archived → pending/done/skipped): 현재 anchor 기반으로 **baseline 재계산** (shift_intent는 보존)
+- **Restore 시** (archived → pending/done/skipped): 현재 anchor 기반으로 **baseline 재계산** (shift_intent는 보존). 필드 리셋(previous_status 등)은 R2-M5 참조.
   - *예*: archived_at=2024년 당시 anchor=2020-01-01, 현재 anchor=2020-02-01로 수정됨 → restore 시 baseline은 2020-02-01 기준으로 재계산.
   - *예외*: `.pinned` shift_intent인 경우 baseline 재계산하지 않음 (절대 날짜 고정 의도 유지).
 - **restore 후 baseline**: resolve(anchor, schedule_rule/anchor_offset) + shift_intent 재적용
 - **Activity Log**: `.todoRestored` 기록 (baseline 변경 여부는 히스토리에 암묵적)
+- **Offline Undo 3-path**: R2-M2 Acceptance 참조 (경로 1/2/3: server성공/hard-delete완료/network error)
 
 ---
 
@@ -724,17 +725,17 @@ Archived Member 복구 시 관련 archived Todo 처리는 **사용자에게 묻�
 - **Undo 윈도우 Phase 2 연기**: 결국 Phase 1 포함으로 변경됨.
 - 초안의 "🅒 Archive (명시적 보관) — 삭제 개념 회피": soft delete와 UX만 다른 사실상 동일 구조라 통합됨.
 
-#### Acceptance (§2.5)
+#### Acceptance (§2.5 — Archive 및 Purge)
 
 - Todo archive 후 30일 경과 → Cloud Function이 `archived && pending_purge_at == nil && archived_at+30d<now` 매칭 → hard delete (Undo 없음)
 - 유저 "영구삭제" 클릭 → `pending_purge_at = now` + 10초 Undo 토스트 노출 → Cloud Function `archived && pending_purge_at+10s<now` → hard delete
-- Undo 10초 내 클릭 → `pending_purge_at = nil` 롤백, Todo archived 상태 복귀
-- Member archive 다이얼로그 "예, 같이" 승인 → `subject_member_id == 해당 멤버` Todo들 batch archive + Activity `.memberArchived` 1건 + `targetTodoIds`에 N개 포함
+- Undo 10초 내 클릭 → `pending_purge_at = nil` 롤백, Todo archived 상태 복귀. 복원 필드 리셋은 R2-M2 참조 (오프라인 경로 포함)
+- Member archive 다이얼로그 "예, 같이" 승인 → `subject_member_id == 해당 멤버` Todo들 batch archive + Activity `.memberArchived` 1건 + `target_todo_ids`에 N개 포함
 - Member archive "멤버만" 승인 → 해당 멤버 archived, Todo는 pending/done/skipped 그대로 (orphan subject)
 - Status enum은 4-state (`pending/done/skipped/archived`) — 코드에서 `.deleted` 참조 없음 (§4.4 정리 후 검증)
-- 불변식: `status == .archived` ⇔ `archived_at != nil` (snapshot test)
+- 불변식: `status == .archived` ⇔ `archived_at != nil` ⇔ `previous_status != nil` (R2-M5, snapshot test)
 
-#### Acceptance (M2 — 오프라인 Undo 충돌 해결)
+#### Acceptance (R2-M2 — 오프라인 Undo 충돌 해결)
 
 - **경로 1**: Server hard delete 미도래 → update 성공 → Todo 복원
 - **경로 2**: Server hard delete 완료 → update 실패 (404) → local cache 복원 상태 유지, 낙관적 UI "복원되었습니다"
@@ -1480,7 +1481,9 @@ enum Precision: String, Codable, Sendable {
     case month_portion  // window_duration.portion ∈ {early, mid, late} — 달 내 구간 (15일 기준 분기)
     case year          // window_duration.distance = {year: ≥1} — 연 단위
     
-    // **Phase 1 제약** (M4): weekOfMonth / weekOfYear 키 미사용. "주" 개념은 day: 7로만 표현.
+    // **Phase 1 제약 (M4)**: window_duration(Precision 결정용)에서 weekOfMonth/weekOfYear 미사용.
+    // "주" 정밀도는 day: 7로만 표현. 단, anchor_offset / ShiftIntent.relativeOffset / min_interval은
+    // weekOfYear 허용 (DateComponentsWrapper로 검증).
     // Phase 2 후보: "음력 n주" 등 복잡한 캘린더 지원 시 weekOfMonth 도입 검토.
 }
 
@@ -1740,6 +1743,21 @@ function isValidDateComponentsWrapper(dc) {
 | `Family.deleted_at`, `scheduled_hard_delete_at` | Firestore Timestamp | — | 가족 삭제 유예 타이머 |
 
 ISO 8601 `YYYY-MM-DD` 문자열은 zero-padded이므로 **문자열 정렬 = 시간 정렬** 성립. Rescheduling 쿼리 `where window_end < todayString` 에서 인덱스 정상 동작.
+
+### Acceptance (C1 — Wire-format snake_case 표준화)
+
+- Firestore 모든 필드명: snake_case (camelCase 금지)
+  - 문서별 적용: Activity Log, Todo, GuideSubscription, Member, MemberAnchor, Family
+  - 예: `createdAt` → `created_at`, `targetTodoIds` → `target_todo_ids`, `previousStatus` → `previous_status`
+- Swift Codable 구현: 명시적 `CodingKeys` enum으로 Firestore wire-format 매핑
+  - 예: `struct Todo { var createdAt: Date }` + `enum CodingKeys: String, CodingKey { case createdAt = "created_at" }`
+- Snapshot test: 모든 타입의 encode/decode round-trip에서 JSON key가 snake_case 유지 확인
+  - 테스트 범위: Activity Log, Todo, GuideSubscription, ScheduleRule, ShiftIntent, DateComponentsWrapper
+  - enum raw value (ShiftIntent.none → "none") 및 Precision enum은 예외 (정의된 그대로 사용)
+- Firestore Rules: field reference는 snake_case 사용 (예: `resource.data.created_at`, `request.resource.data.owner_member_id`)
+- 검증: grep/regex로 Firestore 직렬화 코드에서 camelCase 키가 없음 확인
+
+---
 
 ### Acceptance (C2 — DateComponentsWrapper)
 
