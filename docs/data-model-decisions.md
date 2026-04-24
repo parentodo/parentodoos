@@ -286,10 +286,19 @@ Phase 1은 Todo-to-Todo 직접 앵커 미지원 (`anchor_ref`는 Member+AnchorKi
 
 #### Acceptance (§2.2)
 
-- `status ∈ {done, skipped, archived}` Todo는 anchor 변경 재계산 대상 아님 (노터치)
+- `status ∈ {done, skipped, archived}` Todo는 anchor 변경 **보관 중** 재계산 대상 아님 (노터치)
 - `shift_intent == .pinned` Todo는 anchor 변경에도 window 불변
 - `shift_intent == .relativeOffset(Δ)` Todo는 anchor 변경 시 baseline 갱신 후 Δ 재적용
 - 5 × 3 (Status × ShiftIntent) 매트릭스 통합 테스트 통과
+
+#### Acceptance (M3 — Archived Todo Restore 시 Baseline 재계산)
+
+- **Archived 상태 보관 중**: anchor 변경 → baseline 미갱신 (보기만 가능, 변경 불가)
+- **Restore 시** (archived → pending/done/skipped): 현재 anchor 기반으로 **baseline 재계산** (shift_intent는 보존)
+  - *예*: archived_at=2024년 당시 anchor=2020-01-01, 현재 anchor=2020-02-01로 수정됨 → restore 시 baseline은 2020-02-01 기준으로 재계산.
+  - *예외*: `.pinned` shift_intent인 경우 baseline 재계산하지 않음 (절대 날짜 고정 의도 유지).
+- **restore 후 baseline**: resolve(anchor, schedule_rule/anchor_offset) + shift_intent 재적용
+- **Activity Log**: `.todoRestored` 기록 (baseline 변경 여부는 히스토리에 암묵적)
 
 ---
 
