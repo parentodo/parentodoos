@@ -675,11 +675,12 @@ archived (pending_purge_at=nil) ──(유저 복원)──▶ pending / done / 
 > - ~~`pending → archived via Guide 버전 마이그레이션 규칙 삭제 (시스템)`~~ — 새 제약 하에서 불가. 규칙 삭제 시 `schedule_rule` 스냅샷 보존 (§2.1 Client Invariants #3, §X2).
 > - ~~`archived → deleted`, `deleted → archived`, `deleted → (문서 완전 삭제)`~~ — `deleted` 상태 제거됨. 대체 경로: `archived` sub-state + Cloud Function 이중 purge 로직.
 
-**복원 시 원 상태 판정**: archived 진입 직전 status가 `pending`이면 pending으로, `done`/`skipped`면 해당 상태로 복구. 복원 시 `archived_at = nil`, `pending_purge_at = nil` 동시 리셋. 구체 구현(보조 필드 `previousStatus` vs Activity Log 참조)은 §4.4 코드 정리 범위.
+**복원 시 원 상태 판정**: archived 진입 직전 status가 `pending`이면 pending으로, `done`/`skipped`면 해당 상태로 복구. 복원 시 `archived_at = nil`, `pending_purge_at = nil` 동시 리셋. **M5 결정**: 보조 필드 `previousStatus: Status?`를 Todo에 추가하여 Activity Log TTL 정책(Phase 2)으로부터 복원 메커니즘을 독립시킴. 이 필드는 status == .archived일 때만 non-nil이며, archived 진입 시점의 status 값을 기록함 (pending/done/skipped 중 하나). 영구삭제 Undo 시 `previousStatus` 값으로 복원.
 
 **필드 요건 (Todo에 추가)**:
 - `archived_at: Timestamp?` — archived 진입 시각 (30일 만료 기준). **반드시 Firestore `serverTimestamp()` 기록**. 불변식: `status == .archived` ⇔ `archived_at != nil`.
 - `pending_purge_at: Timestamp?` — 영구삭제 pending 진입 시각 (10s Undo window 기준). **반드시 Firestore `serverTimestamp()` 기록**. `status == .archived && pending_purge_at != nil` = "영구삭제 예정".
+- `previousStatus: Status?` — archived 진입 직전의 상태값 (pending/done/skipped 중 하나). **오직 status == .archived일 때만 non-nil**. 복원(Undo) 시 `status = previousStatus`, `archived_at = nil`, `pending_purge_at = nil`, `previousStatus = nil` 동시 리셋. Activity Log TTL(Phase 2)에 무관하게 복원 가능성 보장 (M5).
 - Cloud Function 요건 (두 가지 경로, 각각 명시):
   - **(a) 유저 확인 경로**: `archived && pending_purge_at != nil && pending_purge_at + 10s < server_now` → hard delete. Cloud Tasks로 정확히 10초 후 hard delete dispatch, 또는 Scheduled Function으로 1분 폴링(실제 purge 지연 = 10~70초 사이 랜덤, UX "10초 Undo"와 불일치 주의).
   - **(b) 자동 경로**: `archived && pending_purge_at == nil && archived_at + 30d < server_now` → hard delete (Undo 없음). Scheduled Function 1분 폴링으로 충분.
@@ -1357,13 +1358,14 @@ Round 2에서 도입된 "archive = 유저 직접 입력만" 제약과 그로부�
 - Cloud Function: Auth onDelete 트리거 + 30일 후 hard delete purge
 - Export 포맷 (PDF / JSON / 양쪽)
 - Firestore index 실제 배포 순서
-- **코드 정리 (M5 결정)**: `dueAt` 필드 및 관련 로직 제거 — 실제 notification scheduler(HardLegal=window_end, Briefing=window_start, Daily=자체 로직)가 읽지 않는 orphan 필드 확인됨. 대상: `ScheduleResolver`, `ScheduleShiftService`, `TodoRepository`, `FamilyDataStore`, `DateSelection`, `NewEditViewModel`. Firestore `due_at` 필드는 앱 미출시 상태라 데이터 마이그레이션 불필요.
+- **코드 정리 (M5-dueAt)**: `dueAt` 필드 및 관련 로직 제거 — 실제 notification scheduler(HardLegal=window_end, Briefing=window_start, Daily=자체 로직)가 읽지 않는 orphan 필드 확인됨. 대상: `ScheduleResolver`, `ScheduleShiftService`, `TodoRepository`, `FamilyDataStore`, `DateSelection`, `NewEditViewModel`. Firestore `due_at` 필드는 앱 미출시 상태라 데이터 마이그레이션 불필요.
+- **필드 추가 (M5-previousStatus)**: `previousStatus: Status?` 필드를 Todo에 추가. Archived 진입 직전의 상태값(pending/done/skipped)을 기록하여, Activity Log TTL(Phase 2)과 무관하게 복원(Undo) 가능성을 보장. 필드는 status == .archived일 때만 non-nil. Firestore 필드명: `previous_status`. 복원 시 `status = previousStatus`, `previousStatus = nil` 동시 리셋 (§2.5, §4.4 step 5 참조).
 - **코드 정리 (M3 결정, Round 2 개정)**: Status enum 4-state 로 축소 (`pending/done/skipped/archived`). `deleted` 제거. 필요 작업:
   1. 코드 전체에서 `Status.deleted` 참조 제거 — 대상: `FamilyDataStore`(여러 위치), `TodoRepository`, `Todo` model, Firestore Rules enum whitelist. `.deleted` 를 세팅하던 모든 경로(개별 삭제 optimistic UI 포함)는 아래 대체 경로로 이동.
   2. Todo에 `archived_at: Timestamp?`, `pending_purge_at: Timestamp?` 필드 추가 (§2.5 전이 표 필드 요건). 불변식: `status == .archived` ⇔ `archived_at != nil`.
   3. 개별 archive 트리거 → `status = .archived`, `archived_at = now`, `pending_purge_at = nil` 세팅.
   4. 유저 "영구삭제" 클릭 → `pending_purge_at = now` 세팅 (status/archived_at 변경 없음). 10초 Undo 토스트 노출 — Undo 시 `pending_purge_at = nil` 롤백.
-  5. 복원 트리거 → `status = <원 status>`, `archived_at = nil`, `pending_purge_at = nil` 일괄 리셋. 원 상태 판정 메커니즘 결정 (`previousStatus` 보조 필드 vs Activity Log 참조, 추후 세션).
+  5. 복원 트리거 → `status = previousStatus`, `archived_at = nil`, `pending_purge_at = nil`, `previousStatus = nil` 일괄 리셋 (M5 결정: `previousStatus` 필드 사용). Activity Log TTL 정책(Phase 2)과 독립적으로 복원 가능성 보장.
   6. Cloud Function 2개:
      - `(a) archived && pending_purge_at != nil && pending_purge_at + 10s < now` → hard delete (유저 확인 경로)
      - `(b) archived && pending_purge_at == nil && archived_at + 30d < now` → hard delete 직접 (자동 경로)
@@ -1471,11 +1473,14 @@ enum MonthPortion: String, Codable { case early, mid, late }
 /// window_duration에서 유도되는 해상도. ShiftIntent.pinned에서도 사용.
 enum Precision: String, Codable, Sendable {
     case day           // window_duration == nil
-    case week          // day == 7 또는 weekOfMonth/weekOfYear 키
-    case period        // day > 0 (7 제외)
-    case month         // month ≥ 1
-    case month_portion  // WindowDuration.portion (early/mid/late)
-    case year          // year ≥ 1
+    case week          // window_duration.distance = {day: 7} — 정확히 7일. "주" 정밀도 (M4)
+    case period        // window_duration.distance = {day: N} where N ≠ 7 — 커스텀 기간 (예: 10일)
+    case month         // window_duration.distance = {month: ≥1} — 월 단위
+    case month_portion  // window_duration.portion ∈ {early, mid, late} — 달 내 구간 (15일 기준 분기)
+    case year          // window_duration.distance = {year: ≥1} — 연 단위
+    
+    // **Phase 1 제약** (M4): weekOfMonth / weekOfYear 키 미사용. "주" 개념은 day: 7로만 표현.
+    // Phase 2 후보: "음력 n주" 등 복잡한 캘린더 지원 시 weekOfMonth 도입 검토.
 }
 
 struct Todo {
@@ -1509,6 +1514,7 @@ struct Todo {
     // Archive / Purge 상태 (§2.5 M3, Round 2)
     var archived_at: Timestamp?        // status == .archived ⇔ archived_at != nil
     var pending_purge_at: Timestamp?    // archived + != nil → 영구삭제 pending (10s Undo)
+    var previousStatus: Status?         // 복원용. archived 진입 직전 상태 (pending/done/skipped). Activity Log TTL 독립성 보장 (M5)
 
     // 메타데이터
     var updated_at: Timestamp
