@@ -14,7 +14,7 @@
 |-----------|------|------|
 | [`parentodo-master-document.md`](parentodo-master-document.md) | SUPERSEDED | 헤더에 배너 (용어·스키마 drift 큼) |
 | [`seed-firestore-data-model.yaml`](seed-firestore-data-model.yaml) | SUPERSEDED | 헤더에 배너 (구 스키마) |
-| [`guide-authoring.md`](guide-authoring.md) | 부분 일치 | Phase 1 구현 시점에 `minIntervalFromPrevious` 등 신규 필드 반영 |
+| [`guide-authoring.md`](guide-authoring.md) | 부분 일치 | Phase 1 구현 시점에 `min_interval_from_previous` 등 신규 필드 반영 |
 | `architecture/Todo.md` / `Guide.md` / `FamilyMember.md` | 구현 이후 동기화 | 실제 코드 리라이트 시 함께 업데이트 |
 
 **Phase 1 구현자는 이 문서 §5 스냅샷을 기준으로 Swift 타입·Firestore Rules·인덱스를 작성한다.** 구 문서의 vocabulary (`todoSet`, `set_id`, `assigned_member_id`, `user_delta_days`, `open|done|deleted`) 는 사용 금지.
@@ -23,11 +23,11 @@
 
 | 구 vocabulary | 현 vocabulary | 위치 |
 |--------------|--------------|------|
-| `todoSet` / `set_id` | `GuideSubscription` / `subscriptionId` | §2.6 |
-| `assignedMemberId` | `subjectMemberId` + `subjectKind` | §2.7 |
+| `todoSet` / `set_id` | `GuideSubscription` / `subscription_id` | §2.6 |
+| `assignedMemberId` | `subject_member_id` + `subject_kind` | §2.7 |
 | `userDeltaDays: Int` | `ShiftIntent.relativeOffset(DateComponents)` | §2.1 |
 | `status: open` | `status: pending` | §2.5 |
-| `status: deleted` (영구삭제 pre-purge) | `status: archived` + `pendingPurgeAt != nil` | §2.5 |
+| `status: deleted` (영구삭제 pre-purge) | `status: archived` + `pending_purge_at != nil` | §2.5 |
 | `followAnchor: Bool` | 제거됨 (`.pinned`로 흡수) | §2.1 |
 
 ### Firestore 경로 규약
@@ -58,11 +58,11 @@ CLAUDE.md의 도메인 용어를 엄격하게 유지한다.
 | **MemberRole** | `parent`(Auth 보유), `child`(기본 anchor 보유), `extended`(할아버지/할머니 등 자유 라벨) |
 | **Anchor** | 스케줄 계산 기준점. Member 소유 `(AnchorKind, Date)` 쌍 |
 | **AnchorKind** | anchor 종류 enum (Phase 1은 `.birthDate`만 실사용, 스키마는 확장 가능) |
-| **AnchorRef** | 구독·Todo가 참조하는 anchor 좌표 `{ownerMemberId, kind}` |
+| **AnchorRef** | 구독·Todo가 참조하는 anchor 좌표 `{owner_member_id, kind}` |
 | **Subject** | Todo가 "누구에 대한 일인가" (라벨/분류). Anchor와는 별개 개념 |
 | **SubjectKind** | `member / family / undetermined` 3종 enum |
 | **GuideSubscription** | `(Guide × Member)` 쌍 단위. 동일 Guide에 N명 아이 선택 = N개 subscription |
-| **baseline** | `shiftIntent` 적용 *이전*의 window (anchor + rule/anchorOffset 결과) |
+| **baseline** | `shift_intent` 적용 *이전*의 window (anchor + rule/anchor_offset 결과) |
 | **ShiftIntent** | 사용자가 Todo 날짜에 개입한 의도를 표현하는 enum |
 | **chain** | 같은 Guide 내 chronologically 이후 Todo들에 변화를 전파하는 동작 |
 
@@ -88,16 +88,16 @@ enum ShiftIntent {
 **타입 명시**: `pinned`의 `start`/`end`는 **Swift 런타임 타입도 `String` (civil date "YYYY-MM-DD")**. Date 타입 아님. Firestore 와이어 포맷도 동일 String (§5.1). TZ 이동 시 밀림 방지 (D2).
 
 struct Todo {
-    var scheduleRule: ScheduleRule?       // Guide 정의 Todo (Guide 버전 업그레이드 시 in-place 갱신 — §2.6)
-    var anchorOffset: DateComponents?     // Guide 내부 커스텀 Todo
-    var shiftIntent: ShiftIntent = .none  // 사용자 편집 의도
+    var schedule_rule: ScheduleRule?       // Guide 정의 Todo (Guide 버전 업그레이드 시 in-place 갱신 — §2.6)
+    var anchor_offset: DateComponents?     // Guide 내부 커스텀 Todo
+    var shift_intent: ShiftIntent = .none  // 사용자 편집 의도
     // (followAnchor 제거 — C)
     // (userDeltaDays 제거 — D)
 }
 
 struct ScheduleRule {
     // ... 기존 필드 유지
-    let minIntervalFromPrevious: DateComponents?  // B: 의료 간격 검증용
+    let min_interval_from_previous: DateComponents?  // B: 의료 간격 검증용
 }
 ```
 
@@ -106,12 +106,12 @@ Resolve 로직:
 ```swift
 func resolveWindow(_ todo: Todo, anchor: Date) -> Window {
     let baseline: Window
-    switch (todo.scheduleRule, todo.anchorOffset) {
+    switch (todo.schedule_rule, todo.anchor_offset) {
     case (let rule?, _):      baseline = resolve(anchor, rule)
     case (nil, let offset?):  baseline = Window(start: anchor + offset, span: defaultSpan)
     case (nil, nil):          baseline = nil  // pinned 필수
     }
-    switch todo.shiftIntent {
+    switch todo.shift_intent {
     case .none:                      return baseline!
     case .relativeOffset(let Δ):     return baseline!.shifted(by: Δ)
     case .pinned(let s, let e, _):   return Window(s, e)
@@ -124,20 +124,20 @@ func resolveWindow(_ todo: Todo, anchor: Date) -> Window {
 다음 조합은 절대 저장되지 않도록 UI 레이어가 차단한다:
 
 **스케줄 소스 불변식**:
-- `(scheduleRule=nil, anchorOffset=nil, shiftIntent=.none)` — 스케줄 소스 없음
-- `(scheduleRule=nil, anchorOffset=nil, shiftIntent=.relativeOffset)` — baseline 없이 offset 불가
-- `(scheduleRule != nil, anchorRef == nil)` — rule 쓰려면 anchor 참조 필수
-- `(anchorOffset != nil, anchorRef == nil)` — offset 쓰려면 anchor 참조 필수
+- `(schedule_rule=nil, anchor_offset=nil, shift_intent=.none)` — 스케줄 소스 없음
+- `(schedule_rule=nil, anchor_offset=nil, shift_intent=.relativeOffset)` — baseline 없이 offset 불가
+- `(schedule_rule != nil, anchor_ref == nil)` — rule 쓰려면 anchor 참조 필수
+- `(anchor_offset != nil, anchor_ref == nil)` — offset 쓰려면 anchor 참조 필수
 
 **Subject 불변식** (§2.7):
-- `(subjectKind == .member, subjectMemberId == nil)` — member subject는 memberId 필수
-- `(subjectKind != .member, subjectMemberId != nil)` — family/undetermined는 memberId 금지
+- `(subject_kind == .member, subject_member_id == nil)` — member subject는 memberId 필수
+- `(subject_kind != .member, subject_member_id != nil)` — family/undetermined는 memberId 금지
 
 달성 방법:
 
-1. **신규 Todo 생성 시**: Guide 구독 / anchorOffset+anchorRef / `.pinned(date)` 셋 중 하나를 반드시 선택하게 UI가 강제. "날짜 미정" 저장 금지. Subject 선택 시 kind=member면 memberId 자동 매칭, family/undetermined면 memberId 자동 nil.
-2. **`shiftIntent` 리셋 액션**: `scheduleRule`·`anchorOffset`이 모두 nil인 수동 Todo에 대해서는 노출하지 않음 (리셋할 baseline이 없음). 대신 "날짜 재지정" 액션 제공.
-3. **Guide 버전 마이그레이션 시 규칙 삭제**: Todo의 `scheduleRule` 필드를 **v1 스냅샷으로 보존** (nil 전환 아님). Todo는 자기 scheduleRule로 자립적 resolve 가능. v2 업그레이드 승인 다이얼로그(§2.6)에 "삭제된 항목 N개 — 기존 Todo 유지" 고지. 개별 Todo에 "가이드 최신 버전에서 제외" 시각 배지 (§4.1). 유저가 원하면 수동 archive 가능. **system cascade 금지** (archive = 유저 직접 입력 원칙, §2.5).
+1. **신규 Todo 생성 시**: Guide 구독 / anchor_offset+anchor_ref / `.pinned(date)` 셋 중 하나를 반드시 선택하게 UI가 강제. "날짜 미정" 저장 금지. Subject 선택 시 kind=member면 memberId 자동 매칭, family/undetermined면 memberId 자동 nil.
+2. **`shift_intent` 리셋 액션**: `schedule_rule`·`anchor_offset`이 모두 nil인 수동 Todo에 대해서는 노출하지 않음 (리셋할 baseline이 없음). 대신 "날짜 재지정" 액션 제공.
+3. **Guide 버전 마이그레이션 시 규칙 삭제**: Todo의 `schedule_rule` 필드를 **v1 스냅샷으로 보존** (nil 전환 아님). Todo는 자기 schedule_rule로 자립적 resolve 가능. v2 업그레이드 승인 다이얼로그(§2.6)에 "삭제된 항목 N개 — 기존 Todo 유지" 고지. 개별 Todo에 "가이드 최신 버전에서 제외" 시각 배지 (§4.1). 유저가 원하면 수동 archive 가능. **system cascade 금지** (archive = 유저 직접 입력 원칙, §2.5).
 
 이 불변식이 깨지면 `resolveWindow`가 크래시. Phase 1 출시 시점(iOS 단독, import/서드파티 연동 없음)에서는 UI 검증만으로 충분하지만, **Phase 2에서 플랫폼 확장·import·서드파티 연동이 추가되면 Firestore Rules + Swift-level validator로 이중화 필요** (§4.2 참조).
 
@@ -183,7 +183,7 @@ extension DateComponents {
 
 **(2) 허용 필드 제약**
 
-Shift 연산(`anchorOffset`, `ShiftIntent.relativeOffset`, `ScheduleRule.minIntervalFromPrevious`)의 `DateComponents`는 **날짜 단위만** 허용:
+Shift 연산(`anchor_offset`, `ShiftIntent.relativeOffset`, `ScheduleRule.min_interval_from_previous`)의 `DateComponents`는 **날짜 단위만** 허용:
 
 - 허용: `year`, `month`, `weekOfYear`, `day`
 - 금지: `hour`, `minute`, `second`, `nanosecond`
@@ -195,45 +195,45 @@ Shift 연산(`anchorOffset`, `ShiftIntent.relativeOffset`, `ScheduleRule.minInte
 - **Calendar**: 항상 `.gregorian`. 사용자 device가 이슬람력/불기/일본 연호여도 내부 계산은 그레고리안 고정 (의학·공공 기준과 정합, QA 환경과 실사용자 환경 차이 차단).
 - **TimeZone**: Phase 1은 device TimeZone 사용. 가족 구성원이 다른 TZ에 있는 케이스는 Phase 2에서 `Family.timeZone` 도입 검토.
 
-#### sortOrder 시맨틱
+#### sort_order 시맨틱
 
-**스코프**: 동일 `subscriptionId` 내 상대 순서. 구독 간·family 전체 비교에는 사용 안 함. Mixed view(홈/캘린더/Rescheduling)는 window(날짜) 기준으로 별도 정렬.
+**스코프**: 동일 `subscription_id` 내 상대 순서. 구독 간·family 전체 비교에는 사용 안 함. Mixed view(홈/캘린더/Rescheduling)는 window(날짜) 기준으로 별도 정렬.
 
 **값 형식 & 초기화**:
 
 - `Int`, 기본 간격 1000 (Rule들은 1000/2000/3000…).
 - Rule 기반 Todo: Guide bundle의 publication array index × 1000 (예: index 0 → 1000).
 - 사용자 커스텀 편입 Todo: 인접 이웃의 midpoint (예: 1000과 2000 사이 → 1500).
-- Manual Todo (`subscriptionId == nil`): sortOrder 미사용 (표시는 window/createdAt, §4.1).
+- Manual Todo (`subscription_id == nil`): sort_order 미사용 (표시는 window/createdAt, §4.1).
 
 **변경 가능 여부**:
 
 - Rule 기반 Todo: **immutable**. UI reorder 어포던스 미노출. M2 의료 안전 invariant 자동 보호.
 - 사용자 커스텀 Todo: **mutable**. 같은 subscription 내에서 드래그 reorder 자유.
 
-**sortOrder ⊥ window (두 축은 독립)**:
+**sort_order ⊥ window (두 축은 독립)**:
 
-sortOrder = 표시/sequence 순서. window = scheduleSource로 독립 계산된 실제 일정. 엇갈려도 데이터 유효. 뷰마다 사용 축이 다름 — 구독 상세 리스트는 sortOrder, 홈·월간 캘린더·Rescheduling 패널은 chronological, Activity feed는 createdAt DESC (§2.4).
+sort_order = 표시/sequence 순서. window = scheduleSource로 독립 계산된 실제 일정. 엇갈려도 데이터 유효. 뷰마다 사용 축이 다름 — 구독 상세 리스트는 sort_order, 홈·월간 캘린더·Rescheduling 패널은 chronological, Activity feed는 createdAt DESC (§2.4).
 
 **Todo 간 날짜 간격 유지**:
 
-Phase 1은 Todo-to-Todo 직접 앵커 미지원 (`anchorRef`는 Member+AnchorKind만 참조). 같은 구독의 anchor-relative Todo끼리는 공통 anchor 덕분에 offset 기반으로 간격 자연 유지. 개별 `shiftIntent` 이동 시에는 chain shift(§2.3 Option ③)으로 동반 이동해야 간격 보존.
+Phase 1은 Todo-to-Todo 직접 앵커 미지원 (`anchor_ref`는 Member+AnchorKind만 참조). 같은 구독의 anchor-relative Todo끼리는 공통 anchor 덕분에 offset 기반으로 간격 자연 유지. 개별 `shift_intent` 이동 시에는 chain shift(§2.3 Option ③)으로 동반 이동해야 간격 보존.
 
 **Guide 버전 업그레이드 시** (§2.6 마이그레이션과 연결):
 
-- Rule 기반 Todo: v2 publication order로 sortOrder **재스탬프** (`newIndex × 1000`).
-- 사용자 커스텀 Todo: sortOrder **보존**. 재스탬프 후 Rule 순서가 달라져 커스텀이 odd position에 놓일 수 있으나, 사용자가 상황 보고 수동 재배치.
+- Rule 기반 Todo: v2 publication order로 sort_order **재스탬프** (`newIndex × 1000`).
+- 사용자 커스텀 Todo: sort_order **보존**. 재스탬프 후 Rule 순서가 달라져 커스텀이 odd position에 놓일 수 있으나, 사용자가 상황 보고 수동 재배치.
 
 **Gap 소진 (드물게 발생)**:
 
-인접 Todo 사이의 정수 간격이 소진되면(예: 1000과 1001 사이에 새 삽입) silent rebalance 수행 — 해당 subscription 의 모든 Todo sortOrder를 1000 간격으로 재할당. 실무에선 같은 위치 100+회 연속 삽입 같은 경우에만.
+인접 Todo 사이의 정수 간격이 소진되면(예: 1000과 1001 사이에 새 삽입) silent rebalance 수행 — 해당 subscription 의 모든 Todo sort_order를 1000 간격으로 재할당. 실무에선 같은 위치 100+회 연속 삽입 같은 경우에만.
 
 #### 근거
 
-핵심 불변: **소스(rule/anchorOffset) + 의도(shiftIntent) = 결과(window)**. 편집 의도는 soft delete 없이 `.none`으로 리셋 가능 (단, rule/anchorOffset이 있을 때만 — 위 Client Invariants 참조).
+핵심 불변: **소스(rule/anchor_offset) + 의도(shift_intent) = 결과(window)**. 편집 의도는 soft delete 없이 `.none`으로 리셋 가능 (단, rule/anchor_offset이 있을 때만 — 위 Client Invariants 참조).
 
 - **A. relativeOffset = DateComponents** — 사용자가 "한 달 밀기"를 반복하면 `Int(days)` 기반은 "1/31 + 1month + 1month ≠ 1/31 + 56days" 식으로 누적 드리프트. DateComponents는 Apple Calendar로 자연스러운 월/주 산술 유지.
-- **B. minIntervalFromPrevious 독립 저장** — 예방접종 간격(DTaP 4주, Hep B 4/8주 등) 같은 의료 안전 조건을 명시적으로 rule에 표기. `chainParent` 참조는 도입하지 않음.
+- **B. min_interval_from_previous 독립 저장** — 예방접종 간격(DTaP 4주, Hep B 4/8주 등) 같은 의료 안전 조건을 명시적으로 rule에 표기. `chainParent` 참조는 도입하지 않음.
 - **C. followAnchor 제거** — `followAnchor=false`와 `.pinned`가 같은 상태를 두 번 저장하던 중복. `.pinned` 하나로 "anchor 무시" 의미 단독 담당.
 - **D. userDeltaDays 제거** — `userDeltaDays: Int`는 `.relativeOffset({day: n})`의 부분집합. 표현력 손실 없이 흡수되어 단일 진입점 유지.
 
@@ -249,7 +249,7 @@ Phase 1은 Todo-to-Todo 직접 앵커 미지원 (`anchorRef`는 Member+AnchorKin
 
 #### 중간 논의에서 나온 버려진 아이디어
 
-- **원터치 프리셋 (오늘/내일/이번주/다음주/다음달)**: 탭 시점에 절대 날짜로 resolve하여 `.pinned`로 저장. 데이터 모델에는 프리셋 자체를 저장하지 않음. UI 계층에서 resolve → shiftIntent 작성. (UI 결정으로 미뤄짐)
+- **원터치 프리셋 (오늘/내일/이번주/다음주/다음달)**: 탭 시점에 절대 날짜로 resolve하여 `.pinned`로 저장. 데이터 모델에는 프리셋 자체를 저장하지 않음. UI 계층에서 resolve → shift_intent 작성. (UI 결정으로 미뤄짐)
 
 #### Acceptance (§2.1)
 
@@ -267,7 +267,7 @@ Phase 1은 Todo-to-Todo 직접 앵커 미지원 (`anchorRef`는 Member+AnchorKin
 
 **🅒 중간 정책**: anchor 정정/Guide 업데이트로 재계산 시,
 
-> `status ∈ {done, skipped, archived}` 또는 `shiftIntent = .pinned`면 건드리지 않는다. 그 외는 baseline 재계산, shiftIntent는 유지.
+> `status ∈ {done, skipped, archived}` 또는 `shift_intent = .pinned`면 건드리지 않는다. 그 외는 baseline 재계산, shift_intent는 유지.
 
 한 줄 규칙: **pinned와 종료 상태는 불변, 나머지는 baseline만 갱신.**
 
@@ -282,13 +282,13 @@ Phase 1은 Todo-to-Todo 직접 앵커 미지원 (`anchorRef`는 Member+AnchorKin
 | 대안 | 기각 이유 |
 |------|---------|
 | 🅐 완전 보수적 (`.pinned`도 offset만 유지) | 실질적으로 🅒와 동일 |
-| 🅑 공격적 (shiftIntent 리셋하고 재계산) | 사용자가 애써 넣은 `.relativeOffset`/`.pinned` 의도가 사라짐 |
+| 🅑 공격적 (shift_intent 리셋하고 재계산) | 사용자가 애써 넣은 `.relativeOffset`/`.pinned` 의도가 사라짐 |
 
 #### Acceptance (§2.2)
 
 - `status ∈ {done, skipped, archived}` Todo는 anchor 변경 재계산 대상 아님 (노터치)
-- `shiftIntent == .pinned` Todo는 anchor 변경에도 window 불변
-- `shiftIntent == .relativeOffset(Δ)` Todo는 anchor 변경 시 baseline 갱신 후 Δ 재적용
+- `shift_intent == .pinned` Todo는 anchor 변경에도 window 불변
+- `shift_intent == .relativeOffset(Δ)` Todo는 anchor 변경 시 baseline 갱신 후 Δ 재적용
 - 5 × 3 (Status × ShiftIntent) 매트릭스 통합 테스트 통과
 
 ---
@@ -299,8 +299,8 @@ Phase 1은 Todo-to-Todo 직접 앵커 미지원 (`anchorRef`는 Member+AnchorKin
 
 과거로 밀려난 Todo는 **Rescheduling 패널**로 라우팅:
 
-- 쿼리: `status = .pending AND windowEnd < today`
-- 필요 인덱스: `(status ASC, windowEnd ASC)` on `todos`
+- 쿼리: `status = .pending AND window_end < today`
+- 필요 인덱스: `(status ASC, window_end ASC)` on `todos`
 
 모든 재조정/편집은 **3-pattern 다이얼로그**로 분기:
 
@@ -314,25 +314,25 @@ chain 전파 규칙:
 
 ```swift
 func shiftChain(_ todo: inout Todo, by delta: DateComponents) {
-    switch todo.shiftIntent {
+    switch todo.shift_intent {
     case .none:
-        todo.shiftIntent = .relativeOffset(delta)
+        todo.shift_intent = .relativeOffset(delta)
     case .relativeOffset(let existing):
-        todo.shiftIntent = .relativeOffset(existing + delta)
+        todo.shift_intent = .relativeOffset(existing + delta)
     case .pinned(let s, let e, let p):
-        todo.shiftIntent = .pinned(s + delta, e + delta, p)
+        todo.shift_intent = .pinned(s + delta, e + delta, p)
     }
 }
 ```
 
-chain 대상 판정: **`resolvedWindow.start > edited.resolvedWindow.start` (chronologically 이후)**. `sortOrder`가 아님.
+chain 대상 판정: **`resolvedWindow.start > edited.resolvedWindow.start` (chronologically 이후)**. `sort_order`가 아님.
 
-`minIntervalFromPrevious` 검증 — **"Previous" 정의** (의료 안전 invariant):
+`min_interval_from_previous` 검증 — **"Previous" 정의** (의료 안전 invariant):
 
-- **범위**: 동일 `subscriptionId` 내로 한정. 다른 Guide·다른 자녀 구독·수동 Todo(`subscriptionId == nil`)는 제외.
-- **후보**: `scheduleRule != nil`인 **Rule 기반 Todo만**. 사용자가 같은 Guide 안에 편입한 커스텀 Todo(`scheduleRule == nil, anchorOffset != nil` 혹은 `.pinned` 기반)는 sequence에 표시되지만 min-interval 계산에서는 **제외**.
+- **범위**: 동일 `subscription_id` 내로 한정. 다른 Guide·다른 자녀 구독·수동 Todo(`subscription_id == nil`)는 제외.
+- **후보**: `schedule_rule != nil`인 **Rule 기반 Todo만**. 사용자가 같은 Guide 안에 편입한 커스텀 Todo(`schedule_rule == nil, anchor_offset != nil` 혹은 `.pinned` 기반)는 sequence에 표시되지만 min-interval 계산에서는 **제외**.
   - *이유*: 사용자 커스텀 삽입이 의료 안전 invariant를 의도 없이 풀어버리는 우회로가 되면 안 됨. 예방접종 사이 4주 제약은 Rule 대 Rule 간 관계이며, 사이에 "상담" 같은 커스텀을 끼워도 제약은 여전히 DTaP 1차 ↔ 2차에 적용.
-- **순서**: Guide의 배포 시점에 정의된 순서 (`sortOrder` 기반). 정확한 필드 시맨틱과 사용자 reorder 허용 여부는 §4.1 UI 정책 트랙에서 확정 예정.
+- **순서**: Guide의 배포 시점에 정의된 순서 (`sort_order` 기반). 정확한 필드 시맨틱과 사용자 reorder 허용 여부는 §4.1 UI 정책 트랙에서 확정 예정.
 - **첫 Todo** (앞에 Rule 기반 Todo가 없음): 검증 자동 통과.
 
 > 주의: 이 "previous"는 min-interval 전용이며, 위 chain 대상 판정(chronologically 이후)과 **다른 의미**이다. chain은 사용자 편집 전파, min-interval은 Rule 간 의료 안전으로 **판정 기준이 서로 다름**.
@@ -343,9 +343,9 @@ chain 대상 판정: **`resolvedWindow.start > edited.resolvedWindow.start` (chr
 
 Chain 전파 경로에 `.done` 상태 Todo가 끼어있는 경우:
 
-1. **전파 계속**: done Todo는 건너뛰고 sortOrder상 다음 pending Todo까지 전파 계속 (§2.2 immutable 원칙 유지).
+1. **전파 계속**: done Todo는 건너뛰고 sort_order상 다음 pending Todo까지 전파 계속 (§2.2 immutable 원칙 유지).
 2. **"Previous" 후보 포함**: M2 규칙 그대로 — status 구분 없음. Done Todo도 후속 pending의 "previous" 후보.
-3. **Min-interval 검증 활성 범위**: Shift로 영향받은 Todo 중 **pending 상태인 것만** 자신의 `minIntervalFromPrevious` 재검증. Done Todo 본인의 min-interval은 **retroactive 재검증하지 않음** (완료된 과거 사실은 재확인 의미 없음).
+3. **Min-interval 검증 활성 범위**: Shift로 영향받은 Todo 중 **pending 상태인 것만** 자신의 `min_interval_from_previous` 재검증. Done Todo 본인의 min-interval은 **retroactive 재검증하지 않음** (완료된 과거 사실은 재확인 의미 없음).
 4. **위반 시 처리**:
    - Pending Todo의 본인 제약 위반이면 → **hard block** + 가능한 최대 shift 범위 제안.
    - Done Todo의 retroactive 제약만 관련되는 경우 → **허용** (예: pending A가 done B 뒤로 이동하는 경우, B 관점의 min-interval은 재검증 안 함).
@@ -354,8 +354,8 @@ Chain 전파 경로에 `.done` 상태 Todo가 끼어있는 경우:
 
 사용자가 완료 표시를 취소하는 경우:
 
-- **필드 정리**: `status: .done → .pending`, `completedBy: nil`, `completedAt: nil`.
-- **window/shiftIntent 보존**: 현재 window, shiftIntent, sortOrder 등 다른 상태는 **그대로 유지**. Revert는 "완료 취소"이지 "재스케줄"이 아님.
+- **필드 정리**: `status: .done → .pending`, `completed_by: nil`, `completed_at: nil`.
+- **window/shift_intent 보존**: 현재 window, shift_intent, sort_order 등 다른 상태는 **그대로 유지**. Revert는 "완료 취소"이지 "재스케줄"이 아님.
 - **Min-interval 재검증 + 위반 처리** (하이브리드 B+C):
   - Revert 후 본인(B)의 min-interval이 위반 상태이면(예: done인 동안 이전 Todo가 shift되어 B가 뒤로 밀린 A와 충돌) → **확인 dialog**: "[A]가 [B]보다 뒤에 있어 N주 간격 제약 위반 — 계속하시겠어요?"
   - 사용자가 확인 → revert 완료. 단 B를 **"간격 위반" UI 배지로 표시**해 사용자가 A 또는 B를 조정해 해소하도록 유도 (hard block 없음).
@@ -365,8 +365,8 @@ Chain 전파 경로에 `.done` 상태 Todo가 끼어있는 경우:
 #### 근거
 
 - 재조정은 "지금 이 시점에 하겠다"는 사용자 의식적 결정 → `.pinned`가 정확한 의도 모델링.
-- pinned 데이터는 *실제 날짜*를 고정. "다음주" 라벨은 `(today, windowStart)` 계산식 → 시간 흐르면 자연히 "이번주"로 전환됨 (UI 레이어).
-- chain 대상을 `sortOrder` 대신 *chronologically 이후*로 둔 이유: 사용자가 2→1→3 순서로 Todo를 배치할 경우에도 의도에 맞게 동작.
+- pinned 데이터는 *실제 날짜*를 고정. "다음주" 라벨은 `(today, window_start)` 계산식 → 시간 흐르면 자연히 "이번주"로 전환됨 (UI 레이어).
+- chain 대상을 `sort_order` 대신 *chronologically 이후*로 둔 이유: 사용자가 2→1→3 순서로 Todo를 배치할 경우에도 의도에 맞게 동작.
 - 의료 간격은 hard block. 경고만 띄우고 저장 허용하면 실질적 안전 장치가 되지 못함.
 
 #### 대안과 기각 이유
@@ -375,12 +375,12 @@ Chain 전파 경로에 `.done` 상태 Todo가 끼어있는 경우:
 |------|---------|
 | 프리셋 탭을 `.relativeOffset`로 저장 | 이미 과거가 된 baseline 기준으로 +N일을 저장하는 것은 의미 불명확. `.pinned`가 명확 |
 | chain 자동 전파 (🅒 하이브리드 초안) | 사용자 반례: Guide에 Todo 3개가 있고 `2=이번주, 1=재조정중, 3=다음달`인 상태에서 1을 다음주로 바꾸면 3까지 자동으로 미는 건 의도와 다름. 따라서 **3-pattern 다이얼로그**로 사용자에게 선택 위임 |
-| chain 대상 = `sortOrder > edited.sortOrder` | 위 반례에서 sortOrder 순서와 chronological 순서가 달라 오동작 |
+| chain 대상 = `sort_order > edited.sort_order` | 위 반례에서 sort_order 순서와 chronological 순서가 달라 오동작 |
 | minInterval 위반 = warning만 | 의료 안전 관점에서 부적합 |
 
 #### 버려진 아이디어 / 중간 논의
 
-- **🅐 완전 독립 (Todo만 움직이고 뒤 Todo 그대로)**: 의료 간격(minIntervalFromPrevious) 위반 위험 지적으로 보강됨.
+- **🅐 완전 독립 (Todo만 움직이고 뒤 Todo 그대로)**: 의료 간격(min_interval_from_previous) 위반 위험 지적으로 보강됨.
 - **🅒 자동 cascade hybrid**: 사용자 반례 (`1=다음주, 2=이번주, 3=다음달`에서 1만 움직여야 하는 케이스)로 철회. 사용자 선택(3-pattern)으로 대체.
 - **auto-reschedule / auto-complete / confirm dialog**: 과거 window 처리 대안으로 검토했으나 모두 기각:
   - auto-reschedule: #2의 "사용자 의도 존중" 원칙 위배
@@ -389,10 +389,10 @@ Chain 전파 경로에 `.done` 상태 Todo가 끼어있는 경우:
 
 #### Acceptance (§2.3)
 
-- Rescheduling 쿼리 `where status == "pending" && windowEnd < todayString` 이 string 비교로 동작 (`today = Date().civilDateString`)
-- 3-pattern 다이얼로그 각 옵션(①soloRelative, ②soloPinned, ③withChain)이 shiftIntent 상태를 올바르게 전이
-- chain 대상 판정 = `windowStart > edited.windowStart` (cached string 비교). 동일 windowStart 타이 시 sortOrder ASC tiebreaker
-- `minIntervalFromPrevious` 위반 시 hard block + 가능한 최소 날짜 제안값 반환 (warning 아님)
+- Rescheduling 쿼리 `where status == "pending" && window_end < todayString` 이 string 비교로 동작 (`today = Date().civilDateString`)
+- 3-pattern 다이얼로그 각 옵션(①soloRelative, ②soloPinned, ③withChain)이 shift_intent 상태를 올바르게 전이
+- chain 대상 판정 = `window_start > edited.window_start` (cached string 비교). 동일 window_start 타이 시 sort_order ASC tiebreaker
+- `min_interval_from_previous` 위반 시 hard block + 가능한 최소 날짜 제안값 반환 (warning 아님)
 - Chain 경로에 `.done` Todo 존재 시 건너뛰고 다음 pending에 전파 계속 (§2.3 M8)
 - done → pending revert 시 본인 min-interval 위반이면 확인 다이얼로그 + "간격 위반" 배지, 사용자 취소 시 revert 철회
 
@@ -413,10 +413,10 @@ Chain 전파 경로에 `.done` 상태 Todo가 끼어있는 경우:
 ```swift
 struct Todo {
     // ... 기존 필드
-    var updatedAt: Timestamp
-    var updatedBy: String       // memberId
-    var completedBy: String?    // 누가 완료했는지
-    var completedAt: Timestamp?
+    var updated_at: Timestamp
+    var updated_by: String       // memberId
+    var completed_by: String?    // 누가 완료했는지
+    var completed_at: Timestamp?
     // version 필드는 추가 안 함 (LWW 결정)
 }
 ```
@@ -448,11 +448,11 @@ family/{familyId}/activities/{activityId}
 | `.todoPinned` | `.pinned` 명시 설정 (프리셋 탭 등) | [1] | `[1]` | `[1]` |
 | `.todoArchived` | pending/done/skipped → archived (유저 직접 or Member cascade 다이얼로그 승인) | [N] | `[N]` | `[N]` |
 | `.todoRestored` | archived → 원 status 복구 (유저 복원 or 재구독 "이어서") | [N] | `[N]` | `[N]` |
-| `.todoPurged` | pendingPurgeAt 세팅 (영구삭제 예정) | [N] | `[N]` | `[N]` |
+| `.todoPurged` | pending_purge_at 세팅 (영구삭제 예정) | [N] | `[N]` | `[N]` |
 | `.memberArchived` | Member soft delete (§2.5). cascade 승인 시 `targetTodoIds`에 연쇄 Todo 포함 | [0..N] | `[N]` | `[N]` |
 | `.memberRestored` | Member archive 해제 | [0..N] | `[N]` | `[N]` |
-| `.subscriptionSubscribed` | 신규 구독 또는 재구독 (`unsubscribedAt=nil` 복구) | [0..N] | `[]` or `[N]` (재구독 복원 대상) | `[N]` |
-| `.subscriptionUnsubscribed` | 구독 해지 (`unsubscribedAt` 세팅 + pending Todos archive) | [N] | `[N]` | `[N]` |
+| `.subscriptionSubscribed` | 신규 구독 또는 재구독 (`unsubscribed_at=nil` 복구) | [0..N] | `[]` or `[N]` (재구독 복원 대상) | `[N]` |
+| `.subscriptionUnsubscribed` | 구독 해지 (`unsubscribed_at` 세팅 + pending Todos archive) | [N] | `[N]` | `[N]` |
 | `.guideMigrationApplied` | Guide v2 승인 완료 (규칙 수정/추가 반영) | [0..N] | `[N]` | `[N]` |
 
 > `.todoReschedule` / `.todoChainShift` 는 Round 1 문서의 구 표기. Round 2에서 `.todoShiftedSolo` / `.todoShiftedChain` 로 분할. 마이그레이션 불필요 (미출시 + Activity Log 신규 컬렉션).
@@ -467,30 +467,30 @@ struct TodoSnapshot: Codable {
 
     // 핵심 state
     let status: Status
-    let windowStart: String           // YYYY-MM-DD
-    let windowEnd: String
+    let window_start: String           // YYYY-MM-DD
+    let window_end: String
     let precision: Precision
-    let shiftIntent: ShiftIntent      // chain/shift 이유 재구성
+    let shift_intent: ShiftIntent      // chain/shift 이유 재구성
 
     // Subject (Member hard delete 후에도 의미 보존)
-    let subjectKind: SubjectKind
-    let subjectMemberId: String?
+    let subject_kind: SubjectKind
+    let subject_member_id: String?
 
     // Guide 컨텍스트
-    let guideId: String?
-    let guideVersion: Int?
-    let subscriptionId: String?
+    let guide_id: String?
+    let guide_version: Int?
+    let subscription_id: String?
 
     // 완료 정보 (.todoCompleted / .todoUncompleted 액션 재구성)
-    let completedBy: String?
-    let completedAt: Timestamp?
+    let completed_by: String?
+    let completed_at: Timestamp?
 }
 ```
 
 포함·제외 원칙:
 
 - **포함**: 피드 표시, dangling-ref 회피, chain/shift 이유 재구성에 필요한 최소 집합.
-- **제외**: `anchorRef`/`anchorOffset`/`scheduleRule` (대부분 변하지 않음, 변경은 `shiftIntent`로 간접 반영), `sortOrder` (Activity 차원에서 노출 대상 아님), `updatedBy`/`updatedAt` (Activity Log 자체의 `actorMemberId`/`createdAt`과 중복).
+- **제외**: `anchor_ref`/`anchor_offset`/`schedule_rule` (대부분 변하지 않음, 변경은 `shift_intent`로 간접 반영), `sort_order` (Activity 차원에서 노출 대상 아님), `updated_by`/`updated_at` (Activity Log 자체의 `actorMemberId`/`createdAt`과 중복).
 
 용량 견적: 1 snapshot ≈ 300~500 bytes. Chain 50 Todo × before/after × 400B ≈ 40KB (Firestore 1MB 한도 대비 충분).
 
@@ -527,12 +527,12 @@ family/{familyId}/
   ├── todos/{todoId}           # LWW, 최신 상태만
   ├── activities/{activityId}  # append-only
   ├── members/{memberId}
-  └── guideSubscriptions/{subscriptionId}   # 2.6 참조
+  └── guideSubscriptions/{subscription_id}   # 2.6 참조
 ```
 
 필요 인덱스:
 
-- `todos`: `(status, windowEnd)` — Rescheduling 패널용
+- `todos`: `(status, window_end)` — Rescheduling 패널용
 - `activities`: `(createdAt DESC)` — 피드용
 
 #### 근거
@@ -554,7 +554,7 @@ family/{familyId}/
 - 동시 편집 시나리오 (2 디바이스, 타임스탬프 2초 차이) → LWW로 뒤 write 승리. Activity Log에 2개 엔트리 모두 기록
 - Chain transaction OCC retry 5회 초과 시 전체 롤백 (원자성 유지) + Activity Log에 중간 시도 기록 없음
 - Chain transaction 성공 시 Activity 1건 + `targetTodoIds`에 N개 포함 (N=50 기준 snapshot 총 ~40KB, Firestore 1MB 한도 내)
-- `TodoSnapshot`은 §2.4에 명시된 필드만 포함 (anchorRef/anchorOffset/scheduleRule 제외, shiftIntent 포함)
+- `TodoSnapshot`은 §2.4에 명시된 필드만 포함 (anchor_ref/anchor_offset/schedule_rule 제외, shift_intent 포함)
 - Retry 시 B가 mid-transaction에 `.pinned(X)` 세팅 → A의 `+1주` chain이 retry하면 `.pinned(X+1주)`로 재적용 (LWW 일관)
 
 ---
@@ -580,15 +580,15 @@ family/{familyId}/
 
 ```swift
 struct Family {
-    var deletedAt: Timestamp?
-    var scheduledHardDeleteAt: Timestamp?  // deletedAt + 30일
+    var deleted_at: Timestamp?
+    var scheduled_hard_delete_at: Timestamp?  // deleted_at + 30일
 }
 
 struct Member {
-    var archivedAt: Timestamp?
-    var archivedBy: String?
-    var deletionReason: DeletionReason?
-    var scheduledHardDeleteAt: Timestamp?
+    var archived_at: Timestamp?
+    var archived_by: String?
+    var deletion_reason: DeletionReason?
+    var scheduled_hard_delete_at: Timestamp?
 }
 
 enum DeletionReason {
@@ -601,17 +601,17 @@ enum Status {
     case pending     // 활성 (UI에 표시)
     case done        // 완료 (종료 기록, 불변)
     case skipped     // 건너뜀 (종료 기록, 불변)
-    case archived    // 치워둠. pendingPurgeAt == nil → 복원 가능 / != nil → 영구삭제 pending (10s Undo)
+    case archived    // 치워둠. pending_purge_at == nil → 복원 가능 / != nil → 영구삭제 pending (10s Undo)
 }
 ```
 
-> **Round 2 변경**: 기존 5-state (`…archived, deleted`)에서 **`deleted` 제거**. Status는 4개로 축소하고 `archived`의 sub-state를 `pendingPurgeAt` 필드 유무로 구분. 구 "`deleted` = 영구삭제 확정 pre-purge" 의미는 `archived + pendingPurgeAt != nil` 로 대체. `deleted` 참조 코드는 §4.4에서 일괄 정리.
+> **Round 2 변경**: 기존 5-state (`…archived, deleted`)에서 **`deleted` 제거**. Status는 4개로 축소하고 `archived`의 sub-state를 `pending_purge_at` 필드 유무로 구분. 구 "`deleted` = 영구삭제 확정 pre-purge" 의미는 `archived + pending_purge_at != nil` 로 대체. `deleted` 참조 코드는 §4.4에서 일괄 정리.
 
 #### Archive 제약 (Round 2 추가)
 
 - **Archive = 유저 직접 입력만**. 시스템 cascade 금지.
 - 예외: Member archive 다이얼로그(§X1, "이 멤버의 Todo N개도 같이?") 에서 유저가 "예" 선택 시, 해당 승인을 1회의 "직접 입력"으로 해석하여 연쇄 archive.
-- Hard delete 경로는 (a) 유저 "영구삭제" 클릭 → 10s Undo → purge, (b) archivedAt + 30일 경과 → 직접 purge 두 가지만 허용.
+- Hard delete 경로는 (a) 유저 "영구삭제" 클릭 → 10s Undo → purge, (b) archived_at + 30일 경과 → 직접 purge 두 가지만 허용.
 
 #### Status 전이 (M3)
 
@@ -619,23 +619,23 @@ enum Status {
 pending ─┬─(완료)──▶ done     ┐ 종료 기록
          ├─(건너뜀)──▶ skipped ┘ (불변)
          │
-         └─(유저 archive)──▶ archived (pendingPurgeAt=nil)
+         └─(유저 archive)──▶ archived (pending_purge_at=nil)
                                  │   ▲
-                                 │   │ (archivedAt+30일 경과, Cloud Function)
+                                 │   │ (archived_at+30일 경과, Cloud Function)
                                  │   └────────────────────────▶ [hard delete 직접]
                                  │
                                  │ (유저 "영구삭제" 클릭)
                                  ▼
-                             archived (pendingPurgeAt=now)
+                             archived (pending_purge_at=now)
                                  │        ▲
                                  │        │ (Undo 클릭)
-                                 │        └── archived (pendingPurgeAt=nil)
+                                 │        └── archived (pending_purge_at=nil)
                                  │
-                                 │ (pendingPurgeAt+10s 경과, Cloud Function)
+                                 │ (pending_purge_at+10s 경과, Cloud Function)
                                  ▼
                              [hard delete]
 
-archived (pendingPurgeAt=nil) ──(유저 복원)──▶ pending / done / skipped (원 상태)
+archived (pending_purge_at=nil) ──(유저 복원)──▶ pending / done / skipped (원 상태)
 ```
 
 **트리거 상세**:
@@ -645,27 +645,27 @@ archived (pendingPurgeAt=nil) ──(유저 복원)──▶ pending / done / sk
 | pending | done | 완료 표시 | 사용자 |
 | pending | skipped | 건너뜀 표시 | 사용자 |
 | done | pending | 완료 취소 (revert, §2.3 M8) | 사용자 |
-| pending / done / skipped | archived (pendingPurgeAt=nil) | 개별 Todo archive | **사용자 직접** |
-| pending / done / skipped | archived (pendingPurgeAt=nil) | Member archive 다이얼로그 "예, 같이" 승인 (§X1) | **사용자 (다이얼로그 확인)** |
-| archived (pendingPurgeAt=nil) | pending / done / skipped | 복원 (원 상태 복구) | 사용자 |
-| archived (pendingPurgeAt=nil) | archived (pendingPurgeAt=now) | 유저 "영구삭제" 클릭 + 10s Undo 창 진입 | 사용자 직접 |
-| archived (pendingPurgeAt=now) | archived (pendingPurgeAt=nil) | Undo 토스트(10s) 내 취소 | 사용자 |
-| archived (pendingPurgeAt=now) | **hard delete** | pendingPurgeAt + 10s < now | Cloud Function |
-| archived (pendingPurgeAt=nil) | **hard delete** | archivedAt + 30일 < now (auto purge, Undo 없음) | Cloud Function |
+| pending / done / skipped | archived (pending_purge_at=nil) | 개별 Todo archive | **사용자 직접** |
+| pending / done / skipped | archived (pending_purge_at=nil) | Member archive 다이얼로그 "예, 같이" 승인 (§X1) | **사용자 (다이얼로그 확인)** |
+| archived (pending_purge_at=nil) | pending / done / skipped | 복원 (원 상태 복구) | 사용자 |
+| archived (pending_purge_at=nil) | archived (pending_purge_at=now) | 유저 "영구삭제" 클릭 + 10s Undo 창 진입 | 사용자 직접 |
+| archived (pending_purge_at=now) | archived (pending_purge_at=nil) | Undo 토스트(10s) 내 취소 | 사용자 |
+| archived (pending_purge_at=now) | **hard delete** | pending_purge_at + 10s < now | Cloud Function |
+| archived (pending_purge_at=nil) | **hard delete** | archived_at + 30일 < now (auto purge, Undo 없음) | Cloud Function |
 
 > **제거된 전이 (Round 2)**:
-> - ~~`pending → archived via Guide 버전 마이그레이션 규칙 삭제 (시스템)`~~ — 새 제약 하에서 불가. 규칙 삭제 시 `scheduleRule` 스냅샷 보존 (§2.1 Client Invariants #3, §X2).
+> - ~~`pending → archived via Guide 버전 마이그레이션 규칙 삭제 (시스템)`~~ — 새 제약 하에서 불가. 규칙 삭제 시 `schedule_rule` 스냅샷 보존 (§2.1 Client Invariants #3, §X2).
 > - ~~`archived → deleted`, `deleted → archived`, `deleted → (문서 완전 삭제)`~~ — `deleted` 상태 제거됨. 대체 경로: `archived` sub-state + Cloud Function 이중 purge 로직.
 
-**복원 시 원 상태 판정**: archived 진입 직전 status가 `pending`이면 pending으로, `done`/`skipped`면 해당 상태로 복구. 복원 시 `archivedAt = nil`, `pendingPurgeAt = nil` 동시 리셋. 구체 구현(보조 필드 `previousStatus` vs Activity Log 참조)은 §4.4 코드 정리 범위.
+**복원 시 원 상태 판정**: archived 진입 직전 status가 `pending`이면 pending으로, `done`/`skipped`면 해당 상태로 복구. 복원 시 `archived_at = nil`, `pending_purge_at = nil` 동시 리셋. 구체 구현(보조 필드 `previousStatus` vs Activity Log 참조)은 §4.4 코드 정리 범위.
 
 **필드 요건 (Todo에 추가)**:
-- `archivedAt: Timestamp?` — archived 진입 시각 (30일 만료 기준). **반드시 Firestore `serverTimestamp()` 기록**. 불변식: `status == .archived` ⇔ `archivedAt != nil`.
-- `pendingPurgeAt: Timestamp?` — 영구삭제 pending 진입 시각 (10s Undo window 기준). **반드시 Firestore `serverTimestamp()` 기록**. `status == .archived && pendingPurgeAt != nil` = "영구삭제 예정".
+- `archived_at: Timestamp?` — archived 진입 시각 (30일 만료 기준). **반드시 Firestore `serverTimestamp()` 기록**. 불변식: `status == .archived` ⇔ `archived_at != nil`.
+- `pending_purge_at: Timestamp?` — 영구삭제 pending 진입 시각 (10s Undo window 기준). **반드시 Firestore `serverTimestamp()` 기록**. `status == .archived && pending_purge_at != nil` = "영구삭제 예정".
 - Cloud Function 요건 (두 가지 경로, 각각 명시):
-  - **(a) 유저 확인 경로**: `archived && pendingPurgeAt != nil && pendingPurgeAt + 10s < server_now` → hard delete. Cloud Tasks로 정확히 10초 후 hard delete dispatch, 또는 Scheduled Function으로 1분 폴링(실제 purge 지연 = 10~70초 사이 랜덤, UX "10초 Undo"와 불일치 주의).
-  - **(b) 자동 경로**: `archived && pendingPurgeAt == nil && archivedAt + 30d < server_now` → hard delete (Undo 없음). Scheduled Function 1분 폴링으로 충분.
-- **오프라인 Undo 규약**: 사용자가 오프라인 상태에서 Undo 탭 → local mutation `pendingPurgeAt = nil` + 네트워크 복구 후 server sync. 만약 server 도달 실패 시 토스트 "복원 실패, 앱을 다시 열어 확인하세요" 노출. Server state가 이미 purge 상태여도 local cache는 복원 상태 유지 (conflict resolution 정책은 §4.4 선택).
+  - **(a) 유저 확인 경로**: `archived && pending_purge_at != nil && pending_purge_at + 10s < server_now` → hard delete. Cloud Tasks로 정확히 10초 후 hard delete dispatch, 또는 Scheduled Function으로 1분 폴링(실제 purge 지연 = 10~70초 사이 랜덤, UX "10초 Undo"와 불일치 주의).
+  - **(b) 자동 경로**: `archived && pending_purge_at == nil && archived_at + 30d < server_now` → hard delete (Undo 없음). Scheduled Function 1분 폴링으로 충분.
+- **오프라인 Undo 규약**: 사용자가 오프라인 상태에서 Undo 탭 → local mutation `pending_purge_at = nil` + 네트워크 복구 후 server sync. 만약 server 도달 실패 시 토스트 "복원 실패, 앱을 다시 열어 확인하세요" 노출. Server state가 이미 purge 상태여도 local cache는 복원 상태 유지 (conflict resolution 정책은 §4.4 선택).
 
 대량 영구 삭제 확인 단계:
 
@@ -676,7 +676,7 @@ archived (pendingPurgeAt=nil) ──(유저 복원)──▶ pending / done / sk
 | 20개 초과 or Guide 단위 | 확인 + 3초 대기 타이머 |
 | 전체 선택 | "영구삭제" 텍스트 직접 입력 |
 
-영구삭제 확인 완료 시 해당 Todo들의 `pendingPurgeAt = now` 세팅 + 10s Undo 토스트 노출. Undo 시 `pendingPurgeAt = nil` 롤백.
+영구삭제 확인 완료 시 해당 Todo들의 `pending_purge_at = now` 세팅 + 10s Undo 토스트 노출. Undo 시 `pending_purge_at = nil` 롤백.
 
 Archived Member 복구 시 관련 archived Todo 처리는 **사용자에게 묻기** (복원 / 영구삭제 / 유지).
 이름 충돌은 허용 (archived는 검색 대상 제외).
@@ -703,13 +703,13 @@ Archived Member 복구 시 관련 archived Todo 처리는 **사용자에게 묻�
 
 #### Acceptance (§2.5)
 
-- Todo archive 후 30일 경과 → Cloud Function이 `archived && pendingPurgeAt == nil && archivedAt+30d<now` 매칭 → hard delete (Undo 없음)
-- 유저 "영구삭제" 클릭 → `pendingPurgeAt = now` + 10초 Undo 토스트 노출 → Cloud Function `archived && pendingPurgeAt+10s<now` → hard delete
-- Undo 10초 내 클릭 → `pendingPurgeAt = nil` 롤백, Todo archived 상태 복귀
-- Member archive 다이얼로그 "예, 같이" 승인 → `subjectMemberId == 해당 멤버` Todo들 batch archive + Activity `.memberArchived` 1건 + `targetTodoIds`에 N개 포함
+- Todo archive 후 30일 경과 → Cloud Function이 `archived && pending_purge_at == nil && archived_at+30d<now` 매칭 → hard delete (Undo 없음)
+- 유저 "영구삭제" 클릭 → `pending_purge_at = now` + 10초 Undo 토스트 노출 → Cloud Function `archived && pending_purge_at+10s<now` → hard delete
+- Undo 10초 내 클릭 → `pending_purge_at = nil` 롤백, Todo archived 상태 복귀
+- Member archive 다이얼로그 "예, 같이" 승인 → `subject_member_id == 해당 멤버` Todo들 batch archive + Activity `.memberArchived` 1건 + `targetTodoIds`에 N개 포함
 - Member archive "멤버만" 승인 → 해당 멤버 archived, Todo는 pending/done/skipped 그대로 (orphan subject)
 - Status enum은 4-state (`pending/done/skipped/archived`) — 코드에서 `.deleted` 참조 없음 (§4.4 정리 후 검증)
-- 불변식: `status == .archived` ⇔ `archivedAt != nil` (snapshot test)
+- 불변식: `status == .archived` ⇔ `archived_at != nil` (snapshot test)
 
 ---
 
@@ -724,16 +724,16 @@ Archived Member 복구 시 관련 archived Todo 처리는 **사용자에게 묻�
 | Guide 버전 업데이트 | 🅑 사용자 알림 + 명시적 승인 (**done/archived 제외**) |
 | 나이 기반 자동 편입 | 🅑 **추천 알림** (자동 편입 아님) |
 | 최초 Child 등록 UI | 나이대 기반 추천 Guide 사전 선택 + "나중에 추가할 수 있습니다" 안내 |
-| `guideVersion` 스냅샷 Todo 필드 추가 | ✅ |
+| `guide_version` 스냅샷 Todo 필드 추가 | ✅ |
 
 버전 마이그레이션 대상 필터:
 
 ```swift
-$0.subscriptionId == subscription.subscriptionId
+$0.subscription_id == subscription.subscription_id
   && $0.status == .pending
-  && $0.shiftIntent != .pinned
-  && subscription.unsubscribedAt == nil   // 해지된 구독은 마이그레이션 대상 아님 (Round 2)
-// 주의: guideId가 아니라 subscriptionId로 필터링 — 같은 Guide에
+  && $0.shift_intent != .pinned
+  && subscription.unsubscribed_at == nil   // 해지된 구독은 마이그레이션 대상 아님 (Round 2)
+// 주의: guide_id가 아니라 subscription_id로 필터링 — 같은 Guide에
 // 자녀 2명의 별개 subscription이 있을 때 한쪽만 업그레이드 가능해야 함.
 ```
 
@@ -746,49 +746,49 @@ $0.subscriptionId == subscription.subscriptionId
 **최종 구조** (2.7과 함께 Family 레벨로 승격):
 
 ```
-family/{familyId}/guideSubscriptions/{subscriptionId}
-  - guideId: String
-  - anchorRef: {                 // 스케줄 계산 기준
-      ownerMemberId: String      // Phase 1: Child memberId
+family/{familyId}/guideSubscriptions/{subscription_id}
+  - guide_id: String
+  - anchor_ref: {                 // 스케줄 계산 기준
+      owner_member_id: String      // Phase 1: Child memberId
       kind: AnchorKind           // Phase 1: .birthDate
     }
-  - subjectKind: SubjectKind     // UI 라벨용. Phase 1 제약: 항상 .member
+  - subject_kind: SubjectKind     // UI 라벨용. Phase 1 제약: 항상 .member
                                  // Phase 2: .family(가족 공용 Guide), .undetermined(미정 북마크) 확장 가능
-  - subjectMemberId: String?     // subjectKind == .member일 때만 non-nil
-                                 // Phase 1: anchorRef.ownerMemberId와 자동 동기 → non-nil
-  - guideVersion: Int            // 구독 당시 버전 (스냅샷)
-  - subscribedAt: Timestamp
-  - unsubscribedAt: Timestamp?   // 해지는 해당 subscription만 archive
-  - pendingUpgradeTo: Int?       // 버전 업그레이드도 subscription 단위로 승인
-  - subscribedBy: String         // 어느 Parent가 구독했는지
+  - subject_member_id: String?     // subject_kind == .member일 때만 non-nil
+                                 // Phase 1: anchor_ref.owner_member_id와 자동 동기 → non-nil
+  - guide_version: Int            // 구독 당시 버전 (스냅샷)
+  - subscribed_at: Timestamp
+  - unsubscribed_at: Timestamp?   // 해지는 해당 subscription만 archive
+  - pending_upgrade_to: Int?       // 버전 업그레이드도 subscription 단위로 승인
+  - subscribed_by: String         // 어느 Parent가 구독했는지
 ```
 
-구독으로 생성되는 Todo는 `subscriptionId`·`guideId`·`guideVersion`·`anchorRef`를 스냅샷으로 가진다. 마이그레이션·앵커 변경 재계산·해지 시 archive 대상 필터가 모두 subscription 기반으로 정확히 작동한다.
+구독으로 생성되는 Todo는 `subscription_id`·`guide_id`·`guide_version`·`anchor_ref`를 스냅샷으로 가진다. 마이그레이션·앵커 변경 재계산·해지 시 archive 대상 필터가 모두 subscription 기반으로 정확히 작동한다.
 
-`subscriptionId` 생성 규칙 (Round 2): **deterministic `${guideId}__${memberId}`**. 재구독 시 같은 문서 재사용으로 done/skipped Todo의 참조 무결성 자연 유지. (§D3)
+`subscription_id` 생성 규칙 (Round 2): **deterministic `${guide_id}__${memberId}`**. 재구독 시 같은 문서 재사용으로 done/skipped Todo의 참조 무결성 자연 유지. (§D3)
 
 **Firestore Document ID 제약 검증**:
-- **정규식**: `^[a-z0-9_]+__[A-Za-z0-9_-]{1,50}$` (guideId 부분: 소문자+숫자+언더스코어, memberId 부분: 영문+숫자+언더스코어+하이픈, 총 길이 ≤ 500바이트). Phase 1에서는 guideId가 내부 통제(kr_dtap, kr_grade3_math 등)이고 memberId는 Firestore autoId(20자)이므로 충돌 없음. Phase 2에서 사용자 커스텀 guideId 또는 memberId 형식 변경 시 위 정규식 강제 필수.
+- **정규식**: `^[a-z0-9_]+__[A-Za-z0-9_-]{1,50}$` (guide_id 부분: 소문자+숫자+언더스코어, memberId 부분: 영문+숫자+언더스코어+하이픈, 총 길이 ≤ 500바이트). Phase 1에서는 guide_id가 내부 통제(kr_dtap, kr_grade3_math 등)이고 memberId는 Firestore autoId(20자)이므로 충돌 없음. Phase 2에서 사용자 커스텀 guide_id 또는 memberId 형식 변경 시 위 정규식 강제 필수.
 - **Firestore Rules 검증 예시**:
   ```javascript
   match /family/{fid}/guideSubscriptions/{sid} {
     allow create: if sid.matches('^[a-z0-9_]+__[A-Za-z0-9_-]{1,50}$')
-      && sid == request.resource.data.guideId + '__' + request.resource.data.ownerMemberId;
-    allow update: if resource.data.guideId == request.resource.data.guideId
-      && resource.data.ownerMemberId == request.resource.data.ownerMemberId;
+      && sid == request.resource.data.guide_id + '__' + request.resource.data.owner_member_id;
+    allow update: if resource.data.guide_id == request.resource.data.guide_id
+      && resource.data.owner_member_id == request.resource.data.owner_member_id;
     allow delete: never;  // subscription은 hard delete 불가, archive만 가능
   }
   ```
-- **재구독 규약**: 재구독 경로에서는 `set()`이 아닌 **`update(unsubscribedAt: nil)`만 허용**. 기존 subscription 문서의 `subscribedAt`, `pendingUpgradeTo` 등 원본 값이 overwrite되는 버그 방지. Rules에 명시 필수.
+- **재구독 규약**: 재구독 경로에서는 `set()`이 아닌 **`update(unsubscribed_at: nil)`만 허용**. 기존 subscription 문서의 `subscribed_at`, `pending_upgrade_to` 등 원본 값이 overwrite되는 버그 방지. Rules에 명시 필수.
 
 #### 해지 시맨틱 (Round 2: Dormant)
 
-해지 = `unsubscribedAt = timestamp` 토글. subscription 문서 자체는 유지하며 다음 속성을 가진다:
+해지 = `unsubscribed_at = timestamp` 토글. subscription 문서 자체는 유지하며 다음 속성을 가진다:
 
-- `unsubscribedAt != nil` 동안 subscription은 **읽기만 가능한 역사 기록** 상태. `pendingUpgradeTo` 세팅 금지, 마이그레이션 대상 아님.
-- done/skipped Todo들의 `subscriptionId` 참조는 그대로 유효 (참조 무결성 유지).
+- `unsubscribed_at != nil` 동안 subscription은 **읽기만 가능한 역사 기록** 상태. `pending_upgrade_to` 세팅 금지, 마이그레이션 대상 아님.
+- done/skipped Todo들의 `subscription_id` 참조는 그대로 유효 (참조 무결성 유지).
 - 해지 직후 해당 subscription의 pending Todo → archive (§3.10 원 결정 유지).
-- 해지 시점의 `guideVersion` 값 보존. 재구독 후 v2 업그레이드 승인 플로우를 통해 교체 가능.
+- 해지 시점의 `guide_version` 값 보존. 재구독 후 v2 업그레이드 승인 플로우를 통해 교체 가능.
 
 #### 재구독 정책 (Round 2)
 
@@ -800,19 +800,19 @@ func resubscribe(subscription: GuideSubscription) async throws {
     // (다른 기기가 archived Todo를 복원/purge하면 race 방지)
     
     // Step 1: 상태 수집 (트랜잭션 내 read)
-    let archivedPending = try await fetchArchivedPending(subscriptionId: subscription.id)
-    let doneTodos = try await fetchDoneTodos(subscriptionId: subscription.id)
+    let archivedPending = try await fetchArchivedPending(subscription_id: subscription.id)
+    let doneTodos = try await fetchDoneTodos(subscription_id: subscription.id)
     
     // Step 2: hasEdits vs hasHistory 분리 판정
     let hasEdits = archivedPending.contains { 
-        $0.shiftIntent != .none || $0.anchorOffset != nil 
+        $0.shift_intent != .none || $0.anchor_offset != nil 
     }
     let hasHistory = !doneTodos.isEmpty  // 완료 기록 존재
 
     if !hasEdits && !hasHistory {
         // 완전 fresh: 조용한 복원
         try await db.transaction { tx in
-            tx.updateData(["unsubscribedAt": FieldValue.delete()], forDocument: subscription.ref)
+            tx.updateData(["unsubscribed_at": FieldValue.delete()], forDocument: subscription.ref)
             for todo in archivedPending {
                 tx.updateData(["status": restoreStatus(todo)], forDocument: todo.ref)
             }
@@ -828,11 +828,11 @@ func resubscribe(subscription: GuideSubscription) async throws {
         try await db.transaction { tx in
             switch choice {
             case .resume:
-                // 모든 archived pending을 원 상태로 복원. shiftIntent/anchorOffset 보존.
+                // 모든 archived pending을 원 상태로 복원. shift_intent/anchor_offset 보존.
                 for todo in archivedPending {
                     let originalStatus = restoreStatus(todo)
                     tx.updateData(
-                        ["status": originalStatus, "archivedAt": FieldValue.delete()],
+                        ["status": originalStatus, "archived_at": FieldValue.delete()],
                         forDocument: todo.ref
                     )
                 }
@@ -845,7 +845,7 @@ func resubscribe(subscription: GuideSubscription) async throws {
             }
             
             // 공통: subscription 재활성화
-            tx.updateData(["unsubscribedAt": FieldValue.delete()], forDocument: subscription.ref)
+            tx.updateData(["unsubscribed_at": FieldValue.delete()], forDocument: subscription.ref)
         }
         
         // Activity: .subscriptionSubscribed + reset 경로인 경우 .todoCreated 묶음
@@ -867,12 +867,12 @@ UI 목업 (최종 디자인은 §4.1):
 └──────────────────────────────────────┘
 ```
 
-**"이어서 하기"**: archived pending을 원 status로 복원. shiftIntent·anchorOffset 등 모든 편집 보존. `windowEnd < today`는 Rescheduling 패널로 자동 라우팅.
+**"이어서 하기"**: archived pending을 원 status로 복원. shift_intent·anchor_offset 등 모든 편집 보존. `window_end < today`는 Rescheduling 패널로 자동 라우팅.
 **"처음부터"**: archived pending 그대로 보존 (30일 내 개별 복원 가능). 새 Todo는 today 이후로 신규 생성.
 
 두 경로 공통:
-- 마지막에 `subscription.unsubscribedAt = nil` 복구
-- `guideVersion` 해지 시점 값 유지 — v2가 먼저 나와 있으면 재구독 직후 기존 업그레이드 승인 다이얼로그 재노출 (§2.6 Guide 버전 업데이트)
+- 마지막에 `subscription.unsubscribed_at = nil` 복구
+- `guide_version` 해지 시점 값 유지 — v2가 먼저 나와 있으면 재구독 직후 기존 업그레이드 승인 다이얼로그 재노출 (§2.6 Guide 버전 업데이트)
 - Activity 로그는 묶음 1건(`.subscriptionSubscribed`) + targetTodoIds 리스트로 기록. 복원 대상 하나하나를 별개 `.todoRestored`로 분리하지 않음.
 
 #### 근거
@@ -880,20 +880,20 @@ UI 목업 (최종 디자인은 §4.1):
 - "추가 시점 이후만 생성"이 가장 단순 + Rescheduling 패널 폭발 방지.
 - 자동 마이그레이션은 사용자 모르게 Todo 변경 → 투명성 원칙 위배.
 - 나이 기반 자동 편입은 사용자 의도 침범. 추천 알림으로 충분.
-- `guideVersion` 스냅샷은 마이그레이션 시 "이 Todo는 어느 버전 규칙으로 만들어졌는가"를 판단하는 유일한 확증.
+- `guide_version` 스냅샷은 마이그레이션 시 "이 Todo는 어느 버전 규칙으로 만들어졌는가"를 판단하는 유일한 확증.
 - `(Guide × Member)` 쌍을 단위로 삼으면, 형제 중 한 명의 Guide만 해지/업그레이드하거나 앵커(생일)를 한쪽만 고쳐도 다른 쪽에 영향이 없다. "한 아이의 가이드 = 한 구독" 직관과도 일치.
-- `anchorRef`를 별도 필드로 두면 Phase 2에서 `dueDate` / `schoolEntryDate` / `weddingDate` 등 다른 AnchorKind의 Guide를 추가할 때 스키마 변경 없이 수용된다.
-- `subjectKind` + `subjectMemberId` 2필드 구조는 Todo(§2.7)·GuideSubscription·§5 스냅샷에서 동일. Phase 1은 `.member`만 실사용하지만, Phase 2에 "가족 공용 Guide"(.family)나 "미정 북마크"(.undetermined)가 추가되어도 스키마 변경 없이 수용. 초기 단일 필드 + 센티넬 문자열 안은 §3.7에 기각 기록.
+- `anchor_ref`를 별도 필드로 두면 Phase 2에서 `dueDate` / `schoolEntryDate` / `weddingDate` 등 다른 AnchorKind의 Guide를 추가할 때 스키마 변경 없이 수용된다.
+- `subject_kind` + `subject_member_id` 2필드 구조는 Todo(§2.7)·GuideSubscription·§5 스냅샷에서 동일. Phase 1은 `.member`만 실사용하지만, Phase 2에 "가족 공용 Guide"(.family)나 "미정 북마크"(.undetermined)가 추가되어도 스키마 변경 없이 수용. 초기 단일 필드 + 센티넬 문자열 안은 §3.7에 기각 기록.
 
 #### Acceptance (§2.6)
 
-- 구독 생성 시 `subscriptionId == "${guideId}__${memberId}"` 형태. 같은 (guide, member) 조합 재구독 시 동일 ID 재사용
-- 해지 → `unsubscribedAt = timestamp` 토글, document 유지. pending Todo archive (done/skipped 유지)
+- 구독 생성 시 `subscription_id == "${guide_id}__${memberId}"` 형태. 같은 (guide, member) 조합 재구독 시 동일 ID 재사용
+- 해지 → `unsubscribed_at = timestamp` 토글, document 유지. pending Todo archive (done/skipped 유지)
 - 재구독 `hasEdits == false` → 다이얼로그 없이 silent restore (archived pending → 원 status)
-- 재구독 `hasEdits == true` → 다이얼로그 노출. "이어서 하기" → 모든 편집(shiftIntent, anchorOffset) 보존 복원. "처음부터" → archived 유지 + 새 Todo today 이후 생성
-- 재구독 후 `subscription.unsubscribedAt == nil` 확인
-- 마이그레이션 필터가 `unsubscribedAt != nil` subscription 제외 (해지 상태 subscription에는 v2 업그레이드 적용 안 됨)
-- v2 규칙 삭제는 Todo archive 트리거하지 않음 — `scheduleRule` 스냅샷 보존 확인 (§2.1 #3, §X2)
+- 재구독 `hasEdits == true` → 다이얼로그 노출. "이어서 하기" → 모든 편집(shift_intent, anchor_offset) 보존 복원. "처음부터" → archived 유지 + 새 Todo today 이후 생성
+- 재구독 후 `subscription.unsubscribed_at == nil` 확인
+- 마이그레이션 필터가 `unsubscribed_at != nil` subscription 제외 (해지 상태 subscription에는 v2 업그레이드 적용 안 됨)
+- v2 규칙 삭제는 Todo archive 트리거하지 않음 — `schedule_rule` 스냅샷 보존 확인 (§2.1 #3, §X2)
 - Guide v2 승인 다이얼로그에 "삭제된 N개 — 기존 Todo 유지" 섹션 노출
 - Activity: 재구독은 `.subscriptionSubscribed` 1건 (개별 `.todoRestored` 분리 안 됨)
 
@@ -912,7 +912,7 @@ UI 목업 (최종 디자인은 §4.1):
 | `assigneeMemberId` | **제거** — 누구나 완료 가능 |
 | `watcherMemberIds` | **제거** — 모두가 관리자이므로 모두 참관 |
 | `visibleToMemberIds` | **제거** — 가족 내 모든 Todo가 모든 Parent에게 노출 |
-| subject (누구에 대한 일인가) | **유지** — `SubjectKind` + `subjectMemberId` 두 필드로 표현 |
+| subject (누구에 대한 일인가) | **유지** — `SubjectKind` + `subject_member_id` 두 필드로 표현 |
 
 Firestore 쿼리 (subcollection 스키마 기준):
 
@@ -950,14 +950,14 @@ struct Member {
     let familyId: String
     var name: String                  // 사용자가 붙이는 라벨. 자유 입력.
     var role: MemberRole
-    var authUid: String?              // role == .parent만 non-nil
+    var auth_uid: String?              // role == .parent만 non-nil
     var anchors: [MemberAnchor]       // role == .child는 birthDate 필수. 그 외는 optional.
 
     // 삭제/archive (2.5)
-    var archivedAt: Timestamp?
-    var archivedBy: String?
-    var deletionReason: DeletionReason?
-    var scheduledHardDeleteAt: Timestamp?
+    var archived_at: Timestamp?
+    var archived_by: String?
+    var deletion_reason: DeletionReason?
+    var scheduled_hard_delete_at: Timestamp?
 }
 ```
 
@@ -981,16 +981,16 @@ struct MemberAnchor: Codable {       // Member가 소유
 }
 
 struct AnchorRef: Codable {          // GuideSubscription / Todo가 참조
-    let ownerMemberId: String
+    let owner_member_id: String
     let kind: AnchorKind
 }
 ```
 
 `Member.anchors: [MemberAnchor]`는 해당 멤버가 "가질 수 있는" 기준일들을 담고, `AnchorRef`는 "누구의 어떤 기준일을 쓸 것인가"의 좌표다. 앵커 날짜가 정정되면 모든 참조 subscription/Todo가 baseline 재계산 대상이 된다 (2.2 규칙: `.pinned` / 종료 상태 제외).
 
-Phase 1 UI는 가이드 추가 시 **아이 선택 = `{ownerMemberId: 선택한 child, kind: .birthDate}` 자동 설정**이므로 사용자는 "앵커"라는 개념을 인지할 필요가 없다. Phase 2에서 Guide가 요구하는 `AnchorKind`가 다양해지면 그 Guide의 선택 UI만 바꾸면 된다.
+Phase 1 UI는 가이드 추가 시 **아이 선택 = `{owner_member_id: 선택한 child, kind: .birthDate}` 자동 설정**이므로 사용자는 "앵커"라는 개념을 인지할 필요가 없다. Phase 2에서 Guide가 요구하는 `AnchorKind`가 다양해지면 그 Guide의 선택 UI만 바꾸면 된다.
 
-#### Subject 모델 (SubjectKind + subjectMemberId)
+#### Subject 모델 (SubjectKind + subject_member_id)
 
 Subject는 **UI 라벨/분류**이며 Anchor와 완전히 분리된다. 세 가지 의미상 구분되는 상태가 있다:
 
@@ -1002,11 +1002,11 @@ enum SubjectKind: String, Codable {
 }
 
 // Todo / GuideSubscription 공통 저장 형태
-//   subjectKind: SubjectKind
-//   subjectMemberId: String?   // subjectKind == .member일 때만 non-nil
+//   subject_kind: SubjectKind
+//   subject_member_id: String?   // subject_kind == .member일 때만 non-nil
 ```
 
-`family`와 `undetermined`는 모두 `subjectMemberId == nil`이지만 **의미가 다르다**:
+`family`와 `undetermined`는 모두 `subject_member_id == nil`이지만 **의미가 다르다**:
 - `.family` = 사용자가 "이건 가족 공통 일정"이라고 적극적으로 선택한 상태.
 - `.undetermined` = "누구 일인지 아직 안 정했음." 추후 라벨링 독려 대상.
 
@@ -1024,7 +1024,7 @@ Todo/Guide 생성 시 subject 선택 패널:
 
 `[+ 라벨 추가]`는 이름을 자유 입력받아 `role = .extended`인 Member를 생성하고 그대로 subject로 선택한다. 이후 목록에 계속 노출된다.
 
-Guide 구독의 경우 Phase 1은 앵커 제공자만 Guide를 구독할 수 있다. 즉 `subjectKind = .member` 이면서 `subjectMemberId`는 앵커 소유 멤버(Phase 1: Child)에 자동 매칭된다.
+Guide 구독의 경우 Phase 1은 앵커 제공자만 Guide를 구독할 수 있다. 즉 `subject_kind = .member` 이면서 `subject_member_id`는 앵커 소유 멤버(Phase 1: Child)에 자동 매칭된다.
 
 #### Todo 최종 모델
 
@@ -1034,49 +1034,49 @@ struct Todo {
     let familyId: String
 
     // Subject (누구에 대한 일인가)
-    var subjectKind: SubjectKind
-    var subjectMemberId: String?     // subjectKind == .member일 때만 non-nil
+    var subject_kind: SubjectKind
+    var subject_member_id: String?     // subject_kind == .member일 때만 non-nil
 
     // Guide 구독 연결
-    let subscriptionId: String?      // Guide 구독으로 생성된 Todo. 구독 자체는 불변
-    let guideId: String?             // Guide 자체는 불변 (버전만 바뀜)
-    var guideVersion: Int?           // var: 마이그레이션 승인 시 갱신 (§2.6)
-    var sortOrder: Int
+    let subscription_id: String?      // Guide 구독으로 생성된 Todo. 구독 자체는 불변
+    let guide_id: String?             // Guide 자체는 불변 (버전만 바뀜)
+    var guide_version: Int?           // var: 마이그레이션 승인 시 갱신 (§2.6)
+    var sort_order: Int
     var status: Status               // 4-state: pending/done/skipped/archived (Round 2)
 
     // 스케줄 소스
-    var scheduleRule: ScheduleRule?  // var: 버전 마이그레이션 시 in-place 갱신 (§2.2/§2.6)
-    var anchorOffset: DateComponents?
-    var anchorRef: AnchorRef?        // scheduleRule/anchorOffset이 쓰일 때 필수
+    var schedule_rule: ScheduleRule?  // var: 버전 마이그레이션 시 in-place 갱신 (§2.2/§2.6)
+    var anchor_offset: DateComponents?
+    var anchor_ref: AnchorRef?        // schedule_rule/anchor_offset이 쓰일 때 필수
 
     // 편집 의도
-    var shiftIntent: ShiftIntent = .none
+    var shift_intent: ShiftIntent = .none
 
     // 캐시된 결과
-    var windowStart: String
-    var windowEnd: String
+    var window_start: String
+    var window_end: String
     var precision: Precision
 
     // 메타데이터
-    var updatedAt: Timestamp
-    var updatedBy: String
-    var completedBy: String?
-    var completedAt: Timestamp?
+    var updated_at: Timestamp
+    var updated_by: String
+    var completed_by: String?
+    var completed_at: Timestamp?
 }
 ```
 
-`scheduleRule` 적용 조건 = **유효한 `anchorRef`가 있을 때**. (subject가 Child인지는 판정 기준이 아님. 앵커 유무가 본질.) 수동 Todo에 subject만 지정하는 것은 항상 가능 — subject와 스케줄 소스는 독립이다.
+`schedule_rule` 적용 조건 = **유효한 `anchor_ref`가 있을 때**. (subject가 Child인지는 판정 기준이 아님. 앵커 유무가 본질.) 수동 Todo에 subject만 지정하는 것은 항상 가능 — subject와 스케줄 소스는 독립이다.
 
 #### subject ≠ anchor (별개 개념)
 
 | 개념 | 용도 | 결정 방식 |
 |------|------|----------|
-| `subjectKind` + `subjectMemberId` | "누구에 대한 일인가" — UI 라벨/분류 | 사용자 직접 선택 |
-| `anchorRef` | 스케줄 rule 계산 기준일 좌표 | Guide 구독 시 앵커 소유 Member·AnchorKind로 자동 도출 |
+| `subject_kind` + `subject_member_id` | "누구에 대한 일인가" — UI 라벨/분류 | 사용자 직접 선택 |
+| `anchor_ref` | 스케줄 rule 계산 기준일 좌표 | Guide 구독 시 앵커 소유 Member·AnchorKind로 자동 도출 |
 
 예시:
 
-| Todo | subjectKind | subjectMemberId | anchorRef | 관계 |
+| Todo | subject_kind | subject_member_id | anchor_ref | 관계 |
 |------|-------------|-----------------|-----------|------|
 | 첫째 DTaP 1차 | `.member` | child_1 | `{child_1, .birthDate}` | subject와 앵커 소유자가 자연히 일치 |
 | 둘째 DTaP 1차 | `.member` | child_2 | `{child_2, .birthDate}` | 같은 Guide를 둘째도 구독 → 별개 subscription |
@@ -1085,26 +1085,26 @@ struct Todo {
 | 라벨 미정 Todo | `.undetermined` | nil | nil | 나중에 라벨링 유도 |
 | 할아버지 생신 | `.member` | extended_g1 | nil | Extended Member subject. Phase 1은 rule 없음 |
 
-Phase 1 제약: Guide 구독의 `anchorRef.kind == .birthDate` (즉 Child 소유만 실사용). `.dueDate` 등은 스키마만 열어두고 실제 Guide는 Phase 2에 공개. Extended Member의 anchor 활용도 Phase 2.
+Phase 1 제약: Guide 구독의 `anchor_ref.kind == .birthDate` (즉 Child 소유만 실사용). `.dueDate` 등은 스키마만 열어두고 실제 Guide는 Phase 2에 공개. Extended Member의 anchor 활용도 Phase 2.
 
 #### 근거
 
 - "모두 관리자" 전제가 권한 모델 자체를 단순화. 복잡한 쿼리/Rule 분기가 모두 소멸.
 - subject는 Todo 분류/필터용 라벨. 권한과 분리되므로 명시적 3-kind enum이 자연스럽다 (`.member / .family / .undetermined`).
-- "가족 전체"와 "미정"은 체감 의미가 다르다. 둘 다 `subjectMemberId == nil`로 몰면 나중에 "라벨 붙이도록 유도" 같은 UX를 만들 수 없다 → `SubjectKind`로 분리.
+- "가족 전체"와 "미정"은 체감 의미가 다르다. 둘 다 `subject_member_id == nil`로 몰면 나중에 "라벨 붙이도록 유도" 같은 UX를 만들 수 없다 → `SubjectKind`로 분리.
 - Member에 `role = .extended`를 도입하면 할아버지·할머니·반려동물·친구 같은 자유 라벨을 "가상 엔티티"가 아닌 **일관된 Member 모델**로 다룰 수 있다. 삭제/archive 정책도 Child와 같은 파이프라인을 재사용.
 - `AnchorKind` enum + `MemberAnchor`/`AnchorRef` 3-계층은 Phase 2 Guide 확장에 필요한 최소 구조. 당장 Phase 1에서는 `.birthDate` 하나만 쓰이지만, Phase 2 추가 시 스키마 변경 없음.
-- `scheduleRule` 유효 조건을 "subject가 Child"가 아닌 **"유효한 anchorRef가 있음"** 으로 재정의하면 타입 커플링이 사라진다. Extended Member가 앵커를 갖게 되는 Phase 2 시나리오도 자연스럽게 수용.
+- `schedule_rule` 유효 조건을 "subject가 Child"가 아닌 **"유효한 anchor_ref가 있음"** 으로 재정의하면 타입 커플링이 사라진다. Extended Member가 앵커를 갖게 되는 Phase 2 시나리오도 자연스럽게 수용.
 
 #### 대안과 기각 이유
 
 | 대안 | 기각 이유 |
 |------|---------|
-| 🅑 다중 할당 + 개인별 완료 추적 (`assignedMemberIds: [String]` + `completedBy: [String: Timestamp]`) | Phase 1 수요 대비 복잡. Rule/쿼리/UI 전부 영향 |
+| 🅑 다중 할당 + 개인별 완료 추적 (`assignedMemberIds: [String]` + `completed_by: [String: Timestamp]`) | Phase 1 수요 대비 복잡. Rule/쿼리/UI 전부 영향 |
 | 🅒 Primary + Watchers 초안 | "모두 관리자" 전제로 불필요해짐 |
 | `visibleToMemberIds` denormalization | "모두 관리자"로 쿼리 단순화되어 불필요 |
-| `subjectMemberId: String?` 단일 필드 | "가족 전체"와 "미정"이 같은 nil로 표현되어 의미 충돌 → `SubjectKind` 분리 |
-| `subjectMemberId` + "family"/"undetermined" 센티넬 문자열 | 매직 스트링 회피 — 명시적 enum 선호 |
+| `subject_member_id: String?` 단일 필드 | "가족 전체"와 "미정"이 같은 nil로 표현되어 의미 충돌 → `SubjectKind` 분리 |
+| `subject_member_id` + "family"/"undetermined" 센티넬 문자열 | 매직 스트링 회피 — 명시적 enum 선호 |
 | "가족 전체" 가상 Member 등록 | 실제 사람 아닌 entity를 Member로 다루면 어색 |
 | Child `subscribedGuides` 중첩 | Parent/가족 Guide 담을 곳 없음 → Family 레벨로 승격 |
 | Anchor = Child.birthDate 직접 참조 (AnchorRef 없음) | Phase 2 Guide가 다른 AnchorKind를 요구하면 스키마 전면 수정 필요 |
@@ -1113,11 +1113,11 @@ Phase 1 제약: Guide 구독의 `anchorRef.kind == .birthDate` (즉 Child 소유
 
 #### Acceptance (§2.7)
 
-- Guide 구독 시 anchorRef = `{ownerMemberId: 선택한 Child, kind: .birthDate}` 자동 설정 (Phase 1)
-- Todo 저장 시 Subject 불변식 2종 통과 (`kind == .member ⇔ subjectMemberId != nil`)
+- Guide 구독 시 anchor_ref = `{owner_member_id: 선택한 Child, kind: .birthDate}` 자동 설정 (Phase 1)
+- Todo 저장 시 Subject 불변식 2종 통과 (`kind == .member ⇔ subject_member_id != nil`)
 - Role enum 3종(parent/child/extended) 각각에 대해 anchor·subject·삭제 정책이 §2.5/§2.7 표에 따라 동작
-- `role == .parent` ⇔ `authUid != nil` (다른 role은 authUid nil)
-- subjectKind == .family / .undetermined 인 Todo는 subjectMemberId == nil 유지
+- `role == .parent` ⇔ `auth_uid != nil` (다른 role은 auth_uid nil)
+- subject_kind == .family / .undetermined 인 Todo는 subject_member_id == nil 유지
 - Extended Member subject Todo의 archive 정책은 Child와 동일 (§2.5 다이얼로그 cascade 경로)
 
 ---
@@ -1136,32 +1136,32 @@ Round 2에서 도입된 "archive = 유저 직접 입력만" 제약과 그로부�
 
 **거동**:
 1. 유저가 Member archive 시도
-2. 시스템이 `subjectMemberId == 해당 멤버 && status ∈ {pending, done, skipped}` Todo 개수 집계
+2. 시스템이 `subject_member_id == 해당 멤버 && status ∈ {pending, done, skipped}` Todo 개수 집계
 3. 다이얼로그: `"[멤버명]을 archive 합니다. 이 멤버의 Todo N개도 같이 archive 할까요? [예, 같이] [멤버만]"`
    - **UI 미정 사항** (§4.1): 다이얼로그에 Todo 개수만 표시할지, 목록까지 표시할지는 UI 정책 트랙에서 결정 예정. 개발자는 일단 개수 집계 + batch write만 구현 (구체 UI는 Design에서 제공).
-4. 선택대로 batch write — Member `archivedAt` + (선택 시) Todos `archivedAt` 동시 세팅
+4. 선택대로 batch write — Member `archived_at` + (선택 시) Todos `archived_at` 동시 세팅
 5. Activity Log: `.memberArchived` 1건 + `targetTodoIds`에 연쇄 대상 포함 (chain shift 로깅 패턴 재사용, §2.4 Action 카탈로그)
 
 **원칙 유지 해석**: 다이얼로그 "예, 같이" 탭 = 유저의 **단 한 번의 직접 의도 표명**. 따라서 "archive = 유저 직접" 원칙과 모순 없음.
 
-#### X2. Guide 버전 마이그레이션 — 규칙 삭제 시 scheduleRule 스냅샷 보존
+#### X2. Guide 버전 마이그레이션 — 규칙 삭제 시 schedule_rule 스냅샷 보존
 
 **제약**: Archive = 유저 직접. System trigger 금지 (X1과 동일 원칙).
 
 **문제**: Guide v2에서 특정 규칙 삭제 시 기존 Todo를 어떻게 처리할 것인가. Round 1은 "해당 Todo를 archived로" 였으나 (§2.1 Client Invariants #3 구안) — system cascade이므로 새 제약과 충돌.
 
-**결정**: **Todo의 `scheduleRule` 필드를 v1 스냅샷으로 보존**. System archive 트리거하지 않음.
+**결정**: **Todo의 `schedule_rule` 필드를 v1 스냅샷으로 보존**. System archive 트리거하지 않음.
 
 **거동**:
 1. Guide v2 승인 다이얼로그(§2.6 Guide 버전 업데이트)에 섹션 추가: `"삭제된 항목 N개 — 기존 Todo 유지"`
-2. 해당 Todo들은 `scheduleRule` v1 스냅샷 그대로 유지 → `resolveWindow` 자립적 작동
+2. 해당 Todo들은 `schedule_rule` v1 스냅샷 그대로 유지 → `resolveWindow` 자립적 작동
 3. 개별 Todo에 **"가이드 최신 버전에서 제외" 시각 배지** 노출 (구체 디자인은 §4.1)
 4. 유저가 원하면 수동 archive 가능 (§2.5 개별 archive 경로)
 
 **예외 케이스 처리**:
 - Todo가 `.pinned` 상태 + 규칙 삭제 → 스냅샷 보존으로 통일 처리. pinned 날짜 그대로 작동.
-- `done`/`skipped` Todo + 규칙 삭제 → 과거 기록이므로 변경 없음. scheduleRule 스냅샷 그대로.
-- 유저가 `.pinned` → `.none` 리셋 시도 → 경고 없이 baseline resolve (v1 scheduleRule 사용). 규칙이 v2에서 "이제 권장 안 됨"이더라도 과거 의도 반영.
+- `done`/`skipped` Todo + 규칙 삭제 → 과거 기록이므로 변경 없음. schedule_rule 스냅샷 그대로.
+- 유저가 `.pinned` → `.none` 리셋 시도 → 경고 없이 baseline resolve (v1 schedule_rule 사용). 규칙이 v2에서 "이제 권장 안 됨"이더라도 과거 의도 반영.
 
 **근거**: "규칙 저자의 컨텐츠 업데이트" 와 "유저의 Todo 소유권" 은 별개. 유저가 이미 받아들인 Todo를 system이 무단 archive 하는 것은 부적절. 시각 배지로 고지하면 유저가 판단.
 
@@ -1191,7 +1191,7 @@ Round 2에서 도입된 "archive = 유저 직접 입력만" 제약과 그로부�
 - **옵션 3. 24시간 쿨다운**: "3일 후 깨달음" 케이스 대응 불가
 - **옵션 4. 잠금 + 명시적 해제**: UX 깊이로 실수 방지
 
-→ **"Guide member = anchor source"** 프레이밍으로 논의 자체가 재정의됨. 텍스트 오염/통계 왜곡/알림 재등록이 모두 **담당자 필드(assignee) ≠ anchor member** 분리로 자연 소멸. 최종적으로 scheduleRule + subject + anchor 삼분법으로 해결 (2.1, 2.7).
+→ **"Guide member = anchor source"** 프레이밍으로 논의 자체가 재정의됨. 텍스트 오염/통계 왜곡/알림 재등록이 모두 **담당자 필드(assignee) ≠ anchor member** 분리로 자연 소멸. 최종적으로 schedule_rule + subject + anchor 삼분법으로 해결 (2.1, 2.7).
 
 ### 3.3. 사용자 의도 분류: 상대 vs 절대
 
@@ -1208,13 +1208,13 @@ Round 2에서 도입된 "archive = 유저 직접 입력만" 제약과 그로부�
 
 - 🅐 완전 독립 (뒤 Todo 불변)
 - 🅑 자동 chain shift (shiftWithChain 재도입)
-- 🅒 하이브리드 (shiftIntent=.none인 것만 자동)
+- 🅒 하이브리드 (shift_intent=.none인 것만 자동)
 
 사용자 반례로 🅒 기각 → **3-pattern 다이얼로그로 사용자에게 선택 위임**으로 착지.
 
 ### 3.5. chainParent 필드 도입 검토
 
-예방접종 간격 보장을 위해 `chainParent: TodoID?` 명시 참조를 둘지 논의. 참조 무결성 비용 + 유연성 저하로 기각 → `ScheduleRule.minIntervalFromPrevious: DateComponents?` 독립 저장 + 재조정 시점 validation으로 해결.
+예방접종 간격 보장을 위해 `chainParent: TodoID?` 명시 참조를 둘지 논의. 참조 무결성 비용 + 유연성 저하로 기각 → `ScheduleRule.min_interval_from_previous: DateComponents?` 독립 저장 + 재조정 시점 validation으로 해결.
 
 ### 3.6. pinned 구조 선택
 
@@ -1226,8 +1226,8 @@ Round 2에서 도입된 "archive = 유저 직접 입력만" 제약과 그로부�
 ### 3.7. Member 관련 초안 (기각)
 
 - Child `subscribedGuides` 중첩 → Family 레벨 컬렉션으로 승격 (2.6)
-- `subjectMemberId` "family"/"undetermined" 센티넬 문자열 → `SubjectKind` enum + nullable `subjectMemberId` 2필드 구조로 변경 (2.7)
-- 단일 `subjectMemberId: String?` (nil = 가족 전체) → "가족 전체"와 "미정"이 같은 nil로 표현되어 의미 충돌 → `SubjectKind`로 분리 (2.7)
+- `subject_member_id` "family"/"undetermined" 센티넬 문자열 → `SubjectKind` enum + nullable `subject_member_id` 2필드 구조로 변경 (2.7)
+- 단일 `subject_member_id: String?` (nil = 가족 전체) → "가족 전체"와 "미정"이 같은 nil로 표현되어 의미 충돌 → `SubjectKind`로 분리 (2.7)
 - "가족 전체" 가상 Member 등록 → 부자연스러워 기각
 - `Member.isChild: Bool` 플래그 → Extended 추가 필요로 `MemberRole` 3-enum으로 확장 (2.7)
 - Anchor = `Child.birthDate` 직접 런타임 참조 (별도 필드 없음) → Phase 2 다른 AnchorKind 대응 위해 `AnchorKind` + `MemberAnchor` + `AnchorRef` 3-계층으로 재설계 (2.7)
@@ -1283,8 +1283,8 @@ Round 2에서 도입된 "archive = 유저 직접 입력만" 제약과 그로부�
 - `family.parents`에 포함된 `request.auth.uid`만 read/write 허용
 - Archived Member/Todo의 status 전환 불가
 - 소유권 기반 삭제 권한
-- **Todo 계약 불변식 enforcement** (§2.1 Client Invariants): `scheduleRule==null && anchorOffset==null`일 때 `shiftIntent.kind == "pinned"` 강제. Phase 2 플랫폼 확장 전 반드시 배포.
-- **Shift 연산 필드 제약** (§2.1 Shift 연산자 시맨틱 (2)): `anchorOffset`, `ShiftIntent.relativeOffset`, `ScheduleRule.minIntervalFromPrevious`의 `DateComponents`는 `year`/`month`/`weekOfYear`/`day`만 허용. `hour`/`minute`/`second`/`nanosecond` 포함 시 write 거부.
+- **Todo 계약 불변식 enforcement** (§2.1 Client Invariants): `schedule_rule==null && anchor_offset==null`일 때 `shift_intent.kind == "pinned"` 강제. Phase 2 플랫폼 확장 전 반드시 배포.
+- **Shift 연산 필드 제약** (§2.1 Shift 연산자 시맨틱 (2)): `anchor_offset`, `ShiftIntent.relativeOffset`, `ScheduleRule.min_interval_from_previous`의 `DateComponents`는 `year`/`month`/`weekOfYear`/`day`만 허용. `hour`/`minute`/`second`/`nanosecond` 포함 시 write 거부.
 
 ### 4.3. Phase 2로 미룬 항목
 
@@ -1292,7 +1292,7 @@ Round 2에서 도입된 "archive = 유저 직접 입력만" 제약과 그로부�
 - 개인별 알림 설정 (mute)
 - `.dueDate` / `.schoolEntryDate` / `.weddingDate` 기반 Guide 공개 (스키마는 Phase 1에 이미 준비됨)
 - Extended Member의 anchor 활용 (할아버지 기일 기반 리마인더 등)
-- Parent 대상 scheduleRule 허용 (산후 회복 가이드 등)
+- Parent 대상 schedule_rule 허용 (산후 회복 가이드 등)
 - "언제부터" 선택식 Guide 추가 (🅒 옵션)
 
 ### 4.4. 기타 확인 필요
@@ -1301,21 +1301,21 @@ Round 2에서 도입된 "archive = 유저 직접 입력만" 제약과 그로부�
 - Cloud Function: Auth onDelete 트리거 + 30일 후 hard delete purge
 - Export 포맷 (PDF / JSON / 양쪽)
 - Firestore index 실제 배포 순서
-- **코드 정리 (M5 결정)**: `dueAt` 필드 및 관련 로직 제거 — 실제 notification scheduler(HardLegal=windowEnd, Briefing=windowStart, Daily=자체 로직)가 읽지 않는 orphan 필드 확인됨. 대상: `ScheduleResolver`, `ScheduleShiftService`, `TodoRepository`, `FamilyDataStore`, `DateSelection`, `NewEditViewModel`. Firestore `due_at` 필드는 앱 미출시 상태라 데이터 마이그레이션 불필요.
+- **코드 정리 (M5 결정)**: `dueAt` 필드 및 관련 로직 제거 — 실제 notification scheduler(HardLegal=window_end, Briefing=window_start, Daily=자체 로직)가 읽지 않는 orphan 필드 확인됨. 대상: `ScheduleResolver`, `ScheduleShiftService`, `TodoRepository`, `FamilyDataStore`, `DateSelection`, `NewEditViewModel`. Firestore `due_at` 필드는 앱 미출시 상태라 데이터 마이그레이션 불필요.
 - **코드 정리 (M3 결정, Round 2 개정)**: Status enum 4-state 로 축소 (`pending/done/skipped/archived`). `deleted` 제거. 필요 작업:
   1. 코드 전체에서 `Status.deleted` 참조 제거 — 대상: `FamilyDataStore`(여러 위치), `TodoRepository`, `Todo` model, Firestore Rules enum whitelist. `.deleted` 를 세팅하던 모든 경로(개별 삭제 optimistic UI 포함)는 아래 대체 경로로 이동.
-  2. Todo에 `archivedAt: Timestamp?`, `pendingPurgeAt: Timestamp?` 필드 추가 (§2.5 전이 표 필드 요건). 불변식: `status == .archived` ⇔ `archivedAt != nil`.
-  3. 개별 archive 트리거 → `status = .archived`, `archivedAt = now`, `pendingPurgeAt = nil` 세팅.
-  4. 유저 "영구삭제" 클릭 → `pendingPurgeAt = now` 세팅 (status/archivedAt 변경 없음). 10초 Undo 토스트 노출 — Undo 시 `pendingPurgeAt = nil` 롤백.
-  5. 복원 트리거 → `status = <원 status>`, `archivedAt = nil`, `pendingPurgeAt = nil` 일괄 리셋. 원 상태 판정 메커니즘 결정 (`previousStatus` 보조 필드 vs Activity Log 참조, 추후 세션).
+  2. Todo에 `archived_at: Timestamp?`, `pending_purge_at: Timestamp?` 필드 추가 (§2.5 전이 표 필드 요건). 불변식: `status == .archived` ⇔ `archived_at != nil`.
+  3. 개별 archive 트리거 → `status = .archived`, `archived_at = now`, `pending_purge_at = nil` 세팅.
+  4. 유저 "영구삭제" 클릭 → `pending_purge_at = now` 세팅 (status/archived_at 변경 없음). 10초 Undo 토스트 노출 — Undo 시 `pending_purge_at = nil` 롤백.
+  5. 복원 트리거 → `status = <원 status>`, `archived_at = nil`, `pending_purge_at = nil` 일괄 리셋. 원 상태 판정 메커니즘 결정 (`previousStatus` 보조 필드 vs Activity Log 참조, 추후 세션).
   6. Cloud Function 2개:
-     - `(a) archived && pendingPurgeAt != nil && pendingPurgeAt + 10s < now` → hard delete (유저 확인 경로)
-     - `(b) archived && pendingPurgeAt == nil && archivedAt + 30d < now` → hard delete 직접 (자동 경로)
-  7. 인덱스 `(status, archivedAt)` + `(status, pendingPurgeAt)` 배포 (§5.2).
-- **코드 추가 (Round 2: 재구독 로직, §2.6)**: `hasEdits` 판정(`shiftIntent != .none || anchorOffset != nil`) 및 다이얼로그 분기 구현. 대상: `GuideSubscriptionService`(신규 가능), `TodoRepository.restore(_:)`. Activity `.subscriptionSubscribed` 묶음 기록.
-- **코드 추가 (Round 2: Member archive 다이얼로그, §X1)**: Member archive 액션에 앞서 `subjectMemberId == member.id && status ∈ {pending, done, skipped}` Todo 개수 집계 → 다이얼로그 노출 → "예, 같이" 시 batch archive. Activity `.memberArchived` 1건 + `targetTodoIds` 포함.
+     - `(a) archived && pending_purge_at != nil && pending_purge_at + 10s < now` → hard delete (유저 확인 경로)
+     - `(b) archived && pending_purge_at == nil && archived_at + 30d < now` → hard delete 직접 (자동 경로)
+  7. 인덱스 `(status, archived_at)` + `(status, pending_purge_at)` 배포 (§5.2).
+- **코드 추가 (Round 2: 재구독 로직, §2.6)**: `hasEdits` 판정(`shift_intent != .none || anchor_offset != nil`) 및 다이얼로그 분기 구현. 대상: `GuideSubscriptionService`(신규 가능), `TodoRepository.restore(_:)`. Activity `.subscriptionSubscribed` 묶음 기록.
+- **코드 추가 (Round 2: Member archive 다이얼로그, §X1)**: Member archive 액션에 앞서 `subject_member_id == member.id && status ∈ {pending, done, skipped}` Todo 개수 집계 → 다이얼로그 노출 → "예, 같이" 시 batch archive. Activity `.memberArchived` 1건 + `targetTodoIds` 포함.
 - **코드 추가 (Round 2: Firestore 와이어 포맷, §5.1)**: `ShiftIntent` / `DateComponents` / `WindowDuration` Codable 커스텀 구현 — flat discriminator, `encodeIfPresent` 사용.
-- **코드 정리 (Round 2: subscriptionId deterministic)**: 구독 생성 시 `"${guideId}__${memberId}"` 형태로 ID 강제. 대상: Guide 구독 Create 경로.
+- **코드 정리 (Round 2: subscription_id deterministic)**: 구독 생성 시 `"${guide_id}__${memberId}"` 형태로 ID 강제. 대상: Guide 구독 Create 경로.
 
 ---
 
@@ -1342,7 +1342,7 @@ struct MemberAnchor: Codable {
 }
 
 struct AnchorRef: Codable {
-    let ownerMemberId: String
+    let owner_member_id: String
     let kind: AnchorKind
 }
 
@@ -1351,14 +1351,14 @@ struct Member {
     let familyId: String
     var name: String
     var role: MemberRole
-    var authUid: String?              // role == .parent만 non-nil
+    var auth_uid: String?              // role == .parent만 non-nil
     var anchors: [MemberAnchor]       // role == .child면 .birthDate 필수
 
     // 삭제/archive (2.5)
-    var archivedAt: Timestamp?
-    var archivedBy: String?
-    var deletionReason: DeletionReason?
-    var scheduledHardDeleteAt: Timestamp?
+    var archived_at: Timestamp?
+    var archived_by: String?
+    var deletion_reason: DeletionReason?
+    var scheduled_hard_delete_at: Timestamp?
 }
 
 enum DeletionReason: String, Codable {
@@ -1374,7 +1374,7 @@ enum SubjectKind: String, Codable {
 
 // ───── Schedule / Todo ────────────────────────────────────────────────
 
-/// 편집 의도. "소스(rule/anchorOffset) + 의도(shiftIntent) = 결과(window)" 의 의도 부분.
+/// 편집 의도. "소스(rule/anchor_offset) + 의도(shift_intent) = 결과(window)" 의 의도 부분.
 /// Firestore 와이어 포맷: §5.1 Flat discriminator 참조.
 /// Round 2: pinned start/end는 String "YYYY-MM-DD" (civil date).
 enum ShiftIntent: Codable, Equatable {
@@ -1384,22 +1384,22 @@ enum ShiftIntent: Codable, Equatable {
 }
 
 /// Round 2: 4-state (기존 5-state에서 `deleted` 제거).
-/// archived의 sub-state는 Todo.pendingPurgeAt 필드 유무로 구분:
-///   - pendingPurgeAt == nil → 일반 archived (복원 가능)
-///   - pendingPurgeAt != nil → 영구삭제 pending (10s Undo)
+/// archived의 sub-state는 Todo.pending_purge_at 필드 유무로 구분:
+///   - pending_purge_at == nil → 일반 archived (복원 가능)
+///   - pending_purge_at != nil → 영구삭제 pending (10s Undo)
 /// 전이 규칙: §2.5 "Status 전이" 참조.
 enum Status: String, Codable {
     case pending, done, skipped, archived
 }
 
-/// Guide 번들 JSON의 schedule_rule 정의. Immutable (유저 편집은 shiftIntent로만).
+/// Guide 번들 JSON의 schedule_rule 정의. Immutable (유저 편집은 shift_intent로만).
 /// Round 2: 기존 round 1의 부분 스니펫을 완전 명시.
 struct ScheduleRule: Codable, Equatable, Sendable {
     let calendar: Calendar.Identifier            // .gregorian 고정 (Phase 1 연산 축)
     let distance: DateComponents                 // anchor에서 거리 (e.g., year: 2, month: 7)
     let target: DateComponents?                  // 월 내 정렬 (e.g., day: 15, weekOfMonth: 2)
-    let windowDuration: WindowDuration?          // fuzzy 범위 (nil = exact day)
-    let minIntervalFromPrevious: DateComponents? // 의료 안전 invariant (§2.3 M2)
+    let window_duration: WindowDuration?          // fuzzy 범위 (nil = exact day)
+    let min_interval_from_previous: DateComponents? // 의료 안전 invariant (§2.3 M2)
     // DateComponents 허용 필드 제약(§2.1 Shift 연산자 시맨틱 (2)): year/month/weekOfYear/day만.
 }
 
@@ -1412,13 +1412,13 @@ enum WindowDuration: Codable, Equatable, Sendable {
 
 enum MonthPortion: String, Codable { case early, mid, late }
 
-/// windowDuration에서 유도되는 해상도. ShiftIntent.pinned에서도 사용.
+/// window_duration에서 유도되는 해상도. ShiftIntent.pinned에서도 사용.
 enum Precision: String, Codable, Sendable {
-    case day           // windowDuration == nil
+    case day           // window_duration == nil
     case week          // day == 7 또는 weekOfMonth/weekOfYear 키
     case period        // day > 0 (7 제외)
     case month         // month ≥ 1
-    case monthPortion  // WindowDuration.portion (early/mid/late)
+    case month_portion  // WindowDuration.portion (early/mid/late)
     case year          // year ≥ 1
 }
 
@@ -1427,57 +1427,57 @@ struct Todo {
     let familyId: String
 
     // Subject (누구에 대한 일인가)
-    var subjectKind: SubjectKind
-    var subjectMemberId: String?      // subjectKind == .member일 때만 non-nil (§2.7 불변식)
+    var subject_kind: SubjectKind
+    var subject_member_id: String?      // subject_kind == .member일 때만 non-nil (§2.7 불변식)
 
     // Guide 구독 연결
-    let subscriptionId: String?       // deterministic ID "${guideId}__${memberId}" (§2.6)
-    let guideId: String?
-    var guideVersion: Int?            // 마이그레이션 시 갱신
-    var sortOrder: Int
+    let subscription_id: String?       // deterministic ID "${guide_id}__${memberId}" (§2.6)
+    let guide_id: String?
+    var guide_version: Int?            // 마이그레이션 시 갱신
+    var sort_order: Int
     var status: Status                // 4-state (Round 2)
 
     // 스케줄 소스
-    var scheduleRule: ScheduleRule?   // 마이그레이션 시 in-place 갱신. 규칙 삭제 시 v1 스냅샷 보존(§2.1 #3)
-    var anchorOffset: DateComponents? // year/month/weekOfYear/day만 (§2.1)
-    var anchorRef: AnchorRef?         // scheduleRule/anchorOffset 있을 때 필수
+    var schedule_rule: ScheduleRule?   // 마이그레이션 시 in-place 갱신. 규칙 삭제 시 v1 스냅샷 보존(§2.1 #3)
+    var anchor_offset: DateComponents? // year/month/weekOfYear/day만 (§2.1)
+    var anchor_ref: AnchorRef?         // schedule_rule/anchor_offset 있을 때 필수
 
     // 편집 의도
-    var shiftIntent: ShiftIntent = .none
+    var shift_intent: ShiftIntent = .none
 
     // 캐시된 결과 (모두 civil date 문자열, §5.1 참조)
-    var windowStart: String           // "YYYY-MM-DD"
-    var windowEnd: String             // "YYYY-MM-DD"
+    var window_start: String           // "YYYY-MM-DD"
+    var window_end: String             // "YYYY-MM-DD"
     var precision: Precision
 
     // Archive / Purge 상태 (§2.5 M3, Round 2)
-    var archivedAt: Timestamp?        // status == .archived ⇔ archivedAt != nil
-    var pendingPurgeAt: Timestamp?    // archived + != nil → 영구삭제 pending (10s Undo)
+    var archived_at: Timestamp?        // status == .archived ⇔ archived_at != nil
+    var pending_purge_at: Timestamp?    // archived + != nil → 영구삭제 pending (10s Undo)
 
     // 메타데이터
-    var updatedAt: Timestamp
-    var updatedBy: String
-    var completedBy: String?          // memberId
-    var completedAt: Timestamp?
+    var updated_at: Timestamp
+    var updated_by: String
+    var completed_by: String?          // memberId
+    var completed_at: Timestamp?
 }
 
 // ───── Family / Subscription ─────────────────────────────────────────
 struct Family {
-    var deletedAt: Timestamp?
-    var scheduledHardDeleteAt: Timestamp?
+    var deleted_at: Timestamp?
+    var scheduled_hard_delete_at: Timestamp?
 }
 
 struct GuideSubscription {
-    let subscriptionId: String
-    let guideId: String
-    let anchorRef: AnchorRef          // Phase 1: { child, .birthDate }
-    var subjectKind: SubjectKind      // Phase 1: .member
-    var subjectMemberId: String?      // Phase 1: anchorRef.ownerMemberId
-    var guideVersion: Int             // 버전 업그레이드 승인 시 in-place 갱신
-    let subscribedAt: Timestamp
-    var unsubscribedAt: Timestamp?
-    var pendingUpgradeTo: Int?
-    let subscribedBy: String
+    let subscription_id: String
+    let guide_id: String
+    let anchor_ref: AnchorRef          // Phase 1: { child, .birthDate }
+    var subject_kind: SubjectKind      // Phase 1: .member
+    var subject_member_id: String?      // Phase 1: anchor_ref.owner_member_id
+    var guide_version: Int             // 버전 업그레이드 승인 시 in-place 갱신
+    let subscribed_at: Timestamp
+    var unsubscribed_at: Timestamp?
+    var pending_upgrade_to: Int?
+    let subscribed_by: String
 }
 ```
 
@@ -1488,16 +1488,16 @@ family/{familyId}/
   ├── todos/{todoId}
   ├── activities/{activityId}
   ├── members/{memberId}          # role = parent / child / extended
-  └── guideSubscriptions/{subscriptionId}   # (Guide × Member) 쌍 단위
+  └── guideSubscriptions/{subscription_id}   # (Guide × Member) 쌍 단위
 ```
 
 핵심 불변:
-- **소스(rule/anchorOffset) + 의도(shiftIntent) = 결과(window)**
-- **scheduleRule 유효 조건 = 유효한 anchorRef 보유**
+- **소스(rule/anchor_offset) + 의도(shift_intent) = 결과(window)**
+- **schedule_rule 유효 조건 = 유효한 anchor_ref 보유**
 - **subject ⊥ anchor** (별개 개념)
 - **구독 단위 = (Guide × Member) 쌍** (N명 = N개 subscription)
-- **subscriptionId = deterministic `${guideId}__${memberId}`** (재구독 참조 무결성, Round 2)
-- **Status 4-state**: `archived` sub-state는 `pendingPurgeAt` 필드 유무로 구분 (Round 2)
+- **subscription_id = deterministic `${guide_id}__${memberId}`** (재구독 참조 무결성, Round 2)
+- **Status 4-state**: `archived` sub-state는 `pending_purge_at` 필드 유무로 구분 (Round 2)
 - **Archive = 유저 직접 입력만** (system cascade 금지. Member archive 다이얼로그 승인이 유일 예외, §X1)
 - **window 값은 civil date 문자열 "YYYY-MM-DD"** (ShiftIntent.pinned 포함. TZ 무관 저장 보장)
 
@@ -1532,11 +1532,11 @@ Swift 타입을 Firestore JSON으로 저장할 때의 규약. Codable 기본 동
 
 **Firestore Rules 예시**:
 ```javascript
-let si = request.resource.data.shiftIntent;
+let si = request.resource.data.shift_intent;
 si.kind == "pinned"
   && si.start is string
   && si.end is string
-  && si.precision in ["day", "week", "period", "month", "monthPortion", "year"]
+  && si.precision in ["day", "week", "period", "month", "month_portion", "year"]
 ```
 
 ### DateComponents — nil 필드 omit
@@ -1569,15 +1569,15 @@ try container.encodeIfPresent(day, forKey: .day)
 
 | 필드 | 타입 | 예시 | 이유 |
 |------|------|------|------|
-| `Todo.windowStart`, `windowEnd` | `string` (civil date) | `"2026-05-10"` | 사람 인식 날짜. TZ 이동 시 밀림 방지 (D2) |
+| `Todo.window_start`, `window_end` | `string` (civil date) | `"2026-05-10"` | 사람 인식 날짜. TZ 이동 시 밀림 방지 (D2) |
 | `ShiftIntent.pinned.start/end` | `string` (civil date) | `"2026-05-10"` | window와 통일 (D2) |
-| `TodoSnapshot.windowStart/End` | `string` (civil date) | `"2026-05-10"` | 동상 |
-| `Todo.completedAt`, `updatedAt`, `archivedAt`, `pendingPurgeAt` | Firestore Timestamp | — | 진짜 instant (완료 시각, Undo 창 측정) |
-| `GuideSubscription.subscribedAt`, `unsubscribedAt` | Firestore Timestamp | — | 구독 이벤트 시각 |
+| `TodoSnapshot.window_start/End` | `string` (civil date) | `"2026-05-10"` | 동상 |
+| `Todo.completed_at`, `updated_at`, `archived_at`, `pending_purge_at` | Firestore Timestamp | — | 진짜 instant (완료 시각, Undo 창 측정) |
+| `GuideSubscription.subscribed_at`, `unsubscribed_at` | Firestore Timestamp | — | 구독 이벤트 시각 |
 | `MemberAnchor.date` | Firestore Timestamp | — | 생일/예정일 (구현 시 UTC noon 정규화 권장) |
-| `Family.deletedAt`, `scheduledHardDeleteAt` | Firestore Timestamp | — | 가족 삭제 유예 타이머 |
+| `Family.deleted_at`, `scheduled_hard_delete_at` | Firestore Timestamp | — | 가족 삭제 유예 타이머 |
 
-ISO 8601 `YYYY-MM-DD` 문자열은 zero-padded이므로 **문자열 정렬 = 시간 정렬** 성립. Rescheduling 쿼리 `where windowEnd < todayString` 에서 인덱스 정상 동작.
+ISO 8601 `YYYY-MM-DD` 문자열은 zero-padded이므로 **문자열 정렬 = 시간 정렬** 성립. Rescheduling 쿼리 `where window_end < todayString` 에서 인덱스 정상 동작.
 
 ---
 
@@ -1587,20 +1587,20 @@ ISO 8601 `YYYY-MM-DD` 문자열은 zero-padded이므로 **문자열 정렬 = 시
 
 | 용도 | Collection | 필드 (순서대로) | 정렬 |
 |------|-----------|----------------|------|
-| Rescheduling 패널 | `family/{fid}/todos` | `status`, `windowEnd` | ASC, ASC |
-| 구독별 마이그레이션 필터 | `family/{fid}/todos` | `subscriptionId`, `status` | ASC, ASC |
-| Subject별 필터 UI | `family/{fid}/todos` | `subjectMemberId`, `status` | ASC, ASC |
-| Member archive cascade 집계 | `family/{fid}/todos` | `subjectMemberId`, `status` | ASC, ASC (위와 공용) |
+| Rescheduling 패널 | `family/{fid}/todos` | `status`, `window_end` | ASC, ASC |
+| 구독별 마이그레이션 필터 | `family/{fid}/todos` | `subscription_id`, `status` | ASC, ASC |
+| Subject별 필터 UI | `family/{fid}/todos` | `subject_member_id`, `status` | ASC, ASC |
+| Member archive cascade 집계 | `family/{fid}/todos` | `subject_member_id`, `status` | ASC, ASC (위와 공용) |
 | Activity Feed | `family/{fid}/activities` | `createdAt` | DESC |
-| Active subscription 조회 | `family/{fid}/guideSubscriptions` | `unsubscribedAt`, `guideId` | ASC, ASC |
-| Cloud Function — archivedAt+30d purge | `family/{fid}/todos` | `status`, `archivedAt` | ASC, ASC |
-| Cloud Function — pendingPurgeAt+10s purge | `family/{fid}/todos` | `status`, `pendingPurgeAt` | ASC, ASC |
+| Active subscription 조회 | `family/{fid}/guideSubscriptions` | `unsubscribed_at`, `guide_id` | ASC, ASC |
+| Cloud Function — archived_at+30d purge | `family/{fid}/todos` | `status`, `archived_at` | ASC, ASC |
+| Cloud Function — pending_purge_at+10s purge | `family/{fid}/todos` | `status`, `pending_purge_at` | ASC, ASC |
 
 ### 인덱스 없이 가능한 쿼리 (Firestore 자동 단일 필드 인덱스)
 
 - `family/{fid}/members` where `role == "parent"`
-- `family/{fid}/guideSubscriptions/{subscriptionId}` — 문서 직접 참조 (deterministic ID)
-- `family/{fid}/todos` where `subscriptionId == X` (단일 필드)
+- `family/{fid}/guideSubscriptions/{subscription_id}` — 문서 직접 참조 (deterministic ID)
+- `family/{fid}/todos` where `subscription_id == X` (단일 필드)
 
 ---
 
