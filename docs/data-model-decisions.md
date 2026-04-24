@@ -779,7 +779,11 @@ family/{familyId}/guideSubscriptions/{subscription_id}
     allow delete: never;  // subscription은 hard delete 불가, archive만 가능
   }
   ```
-- **재구독 규약**: 재구독 경로에서는 `set()`이 아닌 **`update(unsubscribed_at: nil)`만 허용**. 기존 subscription 문서의 `subscribed_at`, `pending_upgrade_to` 등 원본 값이 overwrite되는 버그 방지. Rules에 명시 필수.
+- **재구독 규약** (C3): 재구독 경로에서는 `set()`이 아닌 **`update()` 전용**. 기존 subscription 문서의 `subscribed_at`, `guide_version` 등 원본 값이 overwrite되는 버그 방지. Rules에 명시 필수.
+  - **`unsubscribed_at` 해지 해제**: **`FieldValue.delete()` 사용** (nil이 아님). 이유: nil과 delete()는 Firestore에서 다르게 처리됨 → nil은 필드 유지(쿼리 필터링 시 혼란), delete()는 필드 제거(선택적 필드 명확성).
+  - **`pending_upgrade_to` 정리**: 재구독 시 유저가 구글 업그레이드 승인을 다시 선택해야 하므로, **`pending_upgrade_to: FieldValue.delete()`로 리셋** (기존 upgrade 의도 폐기). 해지 직후 새로운 version 판정 기반으로 재제안 가능.
+  - **`subscribed_at` 유지**: 최초 구독 타임스탠프는 변경하지 않음 (구독 이력 추적용).
+  - **Firestore Rules**: `allow update: if resource.data.guide_id == request.resource.data.guide_id ...` 로 guide_id/anchor_ref 불변 강제 + `unsubscribed_at` 필드만 업데이트 허용.
 
 #### 해지 시맨틱 (Round 2: Dormant)
 
@@ -810,9 +814,14 @@ func resubscribe(subscription: GuideSubscription) async throws {
     let hasHistory = !doneTodos.isEmpty  // 완료 기록 존재
 
     if !hasEdits && !hasHistory {
-        // 완전 fresh: 조용한 복원
+        // 완전 fresh: 조용한 복원 (C3: 해지 해제 + pending_upgrade_to 정리)
         try await db.transaction { tx in
-            tx.updateData(["unsubscribed_at": FieldValue.delete()], forDocument: subscription.ref)
+            // unsubscribed_at: FieldValue.delete() (nil이 아님 — 필드 자체 제거)
+            // pending_upgrade_to: FieldValue.delete() (기존 upgrade 의도 폐기)
+            tx.updateData([
+                "unsubscribed_at": FieldValue.delete(),
+                "pending_upgrade_to": FieldValue.delete()
+            ], forDocument: subscription.ref)
             for todo in archivedPending {
                 tx.updateData(["status": restoreStatus(todo)], forDocument: todo.ref)
             }
@@ -829,6 +838,11 @@ func resubscribe(subscription: GuideSubscription) async throws {
             switch choice {
             case .resume:
                 // 모든 archived pending을 원 상태로 복원. shift_intent/anchor_offset 보존.
+                // subscription: unsubscribed_at/pending_upgrade_to 정리 (C3)
+                tx.updateData([
+                    "unsubscribed_at": FieldValue.delete(),
+                    "pending_upgrade_to": FieldValue.delete()
+                ], forDocument: subscription.ref)
                 for todo in archivedPending {
                     let originalStatus = restoreStatus(todo)
                     tx.updateData(
@@ -844,8 +858,11 @@ func resubscribe(subscription: GuideSubscription) async throws {
                 }
             }
             
-            // 공통: subscription 재활성화
-            tx.updateData(["unsubscribed_at": FieldValue.delete()], forDocument: subscription.ref)
+            // 공통: subscription 재활성화 (C3: FieldValue.delete() 일관성)
+            tx.updateData([
+                "unsubscribed_at": FieldValue.delete(),
+                "pending_upgrade_to": FieldValue.delete()
+            ], forDocument: subscription.ref)
         }
         
         // Activity: .subscriptionSubscribed + reset 경로인 경우 .todoCreated 묶음
@@ -896,6 +913,15 @@ UI 목업 (최종 디자인은 §4.1):
 - v2 규칙 삭제는 Todo archive 트리거하지 않음 — `schedule_rule` 스냅샷 보존 확인 (§2.1 #3, §X2)
 - Guide v2 승인 다이얼로그에 "삭제된 N개 — 기존 Todo 유지" 섹션 노출
 - Activity: 재구독은 `.subscriptionSubscribed` 1건 (개별 `.todoRestored` 분리 안 됨)
+
+#### Acceptance (C3 — 재구독 필드 의미론)
+
+- **`unsubscribed_at` 해제**: `FieldValue.delete()` 사용 (nil이 아님) — 필드 자체 제거로 선택적 필드 명확성
+- **`pending_upgrade_to` 정리**: 재구독 시 `FieldValue.delete()` 호출 — 기존 upgrade 의도 폐기, 새로운 version 판정 가능
+- **`subscribed_at` 유지**: 재구독해도 최초 구독 timestamp 변경 없음 (구독 이력 추적)
+- **Transaction 범위**: 해지 해제 + 다이얼로그 분기 + Todo 복원/생성을 단일 transaction으로 묶음 (race 방지)
+- **Firestore Rules**: `allow update:` 규칙 적용, guide_id/anchor_ref 불변 강제 + unsubscribed_at/pending_upgrade_to 필드만 업데이트 허용
+- **hasEdits 판정**: `shift_intent != .none || anchor_offset != nil` 조건으로 정확히 구현 (코드 단위 test)
 
 ---
 
