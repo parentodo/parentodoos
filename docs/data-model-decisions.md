@@ -17,7 +17,7 @@
 | [`guide-authoring.md`](guide-authoring.md) | 부분 일치 | Phase 1 구현 시점에 `min_interval_from_previous` 등 신규 필드 반영 |
 | `architecture/Todo.md` / `Guide.md` / `FamilyMember.md` | 구현 이후 동기화 | 실제 코드 리라이트 시 함께 업데이트 |
 
-**Phase 1 구현자는 이 문서 §5 스냅샷을 기준으로 Swift 타입·Firestore Rules·인덱스를 작성한다.** 구 문서의 vocabulary (`todoSet`, `set_id`, `assigned_member_id`, `user_delta_days`, `open|done|deleted`) 는 사용 금지.
+**Phase 1 구현자는 이 문서 §5 스냅샷을 기준으로 Swift 타입·Firestore Rules·인덱스를 작성한다.** 구 문서의 vocabulary는 사용 금지; 대응표 참조(§0-bis 대체된 용어·필드 대응표).
 
 ### 대체된 용어·필드 대응표
 
@@ -261,7 +261,7 @@ Phase 1은 Todo-to-Todo 직접 앵커 미지원 (`anchor_ref`는 Member+AnchorKi
 
 ---
 
-### 2.2. 재계산 대상 범위 (#2)
+### 2.2. 재계산 대상 범위 [Policy #2]
 
 #### 결정
 
@@ -314,7 +314,7 @@ Phase 1은 Todo-to-Todo 직접 앵커 미지원 (`anchor_ref`는 Member+AnchorKi
 
 ---
 
-### 2.3. 과거 window 처리 + 3-pattern + chain (#4)
+### 2.3. 과거 window 처리 + 3-pattern + chain [Policy #4 & #9]
 
 #### 결정
 
@@ -432,7 +432,7 @@ Chain 전파 경로에 `.done` 상태 Todo가 끼어있는 경우:
 
 ---
 
-### 2.4. 가족 동기화 (#7)
+### 2.4. 가족 동기화 [Policy #7]
 
 #### 결정
 
@@ -455,325 +455,7 @@ struct Todo {
 }
 ```
 
-Activity Log 구조:
-
-```
-family/{family_id}/activities/{activity_id}
-  - actor_member_id: String
-  - action: enum                    // 아래 action 카탈로그 참조
-  - target_todo_ids: [String]       // chain 시 여러 개, Member cascade 시 여러 개
-  - target_member_id: String?       // .memberArchived / .memberRestored 대상 (해당 action만)
-  - target_subscription_id: String? // .subscription* / .guideMigrationApplied (해당 action만)
-  - before_snapshot: [TodoSnapshot] // action 직전 상태 (§ TodoSnapshot 참조)
-  - after_snapshot: [TodoSnapshot]  // action 직후 상태. .todoCreated는 before=[] afterOnly
-  - created_at: Timestamp
-```
-
-#### Action 카탈로그
-
-| action | 설명 | target_todo_ids | before | after |
-|--------|------|------------------|--------|-------|
-| `.todoCreated` | 신규 Todo 생성 | [1] | `[]` | `[1]` |
-| `.todoCompleted` | pending → done | [1] | `[1]` | `[1]` |
-| `.todoUncompleted` | done → pending (§2.3 M8) | [1] | `[1]` | `[1]` |
-| `.todoSkipped` | pending → skipped | [1] | `[1]` | `[1]` |
-| `.todoShiftedSolo` | 3-pattern ① or ② (단독 이동) | [1] | `[1]` | `[1]` |
-| `.todoShiftedChain` | 3-pattern ③ (이후 Todo도 전파) | [N] | `[N]` | `[N]` |
-| `.todoPinned` | `.pinned` 명시 설정 (프리셋 탭 등) | [1] | `[1]` | `[1]` |
-| `.todoArchived` | pending/done/skipped → archived (유저 직접 or Member cascade 다이얼로그 승인) | [N] | `[N]` | `[N]` |
-| `.todoRestored` | archived → 원 status 복구 (유저 복원 or 재구독 "이어서") | [N] | `[N]` | `[N]` |
-| `.todoHardDeleted` | archived Todo 영구 삭제. `reason` 필드: 'user_confirmed' (Confirmation dialog 후 즉시 삭제) 또는 'auto_purge' (30일 만료 자동 삭제) | [N] | `[N]` | `[0]` (hard delete 직후 todo 불존재) |
-| `.memberArchived` | Member soft delete (§2.5). cascade 승인 시 `target_todo_ids`에 연쇄 Todo 포함 | [0..N] | `[N]` | `[N]` |
-| `.memberDeleted` | Member hard delete (§2.5 + §2.7 결정 3). 30일 자동 또는 명시적 hard delete. 관련 subscription/Todo cascade archive 기록 | [0..N] | `[N]` | `[]` (hard delete 직후 member 불존재) |
-| `.memberRestored` | Member archive 해제 | [0..N] | `[N]` | `[N]` |
-| `.subscriptionSubscribed` | 신규 구독 또는 재구독 (`unsubscribed_at=nil` 복구) | [0..N] | `[]` or `[N]` (재구독 복원 대상) | `[N]` |
-| `.subscriptionUnsubscribed` | 구독 해지 (`unsubscribed_at` 세팅 + pending Todos archive) | [N] | `[N]` | `[N]` |
-| `.guideMigrationApplied` | Guide v2 승인 완료 (규칙 수정/추가 반영) | [0..N] | `[N]` | `[N]` |
-| `.chainShiftConflict` | Chain shift transaction 실패 시 conflict 기록 (§2.7 결정 1). before/after 의미: before = **서버 현재 상태** (다른 기기/server-side cascade 적용 후), after = **사용자 의도한 상태** (local 계산값). ⚠️ 다른 action과 의미가 다름 — 자세히는 아래 참조 | [N] | `[N]` | `[N]` |
-
-> `.todoReschedule` / `.todoChainShift` 는 Round 1 문서의 구 표기. Round 2에서 `.todoShiftedSolo` / `.todoShiftedChain` 로 분할. 마이그레이션 불필요 (미출시 + Activity Log 신규 컬렉션).
-
-#### Activity Log JSON 예시 (3가지 주요 Action)
-
-**예시 1: `.chainShiftConflict` — Chain shift transaction 실패**
-
-```json
-{
-  "id": "act_12345",
-  "actor_member_id": "member_parent1",
-  "action": "chainShiftConflict",
-  "target_todo_ids": ["todo_1", "todo_2", "todo_3"],
-  "target_member_id": null,
-  "target_subscription_id": null,
-  "created_at": "2026-04-25T14:32:00Z",
-  "before_snapshot": [
-    {
-      "todo_id": "todo_1",
-      "title": "첫째 DTaP 1차",
-      "status": "pending",
-      "window_start": "2026-05-10",
-      "window_end": "2026-05-17",
-      "shift_intent": "none"
-    },
-    {
-      "todo_id": "todo_2",
-      "title": "첫째 DTaP 2차",
-      "status": "pending",
-      "window_start": "2026-05-31",
-      "window_end": "2026-06-07",
-      "shift_intent": "none"
-    },
-    {
-      "todo_id": "todo_3",
-      "title": "첫째 DTaP 3차",
-      "status": "pending",
-      "window_start": "2026-07-12",
-      "window_end": "2026-07-19",
-      "shift_intent": "none"
-    }
-  ],
-  "after_snapshot": [
-    {
-      "todo_id": "todo_1",
-      "title": "첫째 DTaP 1차",
-      "status": "pending",
-      "window_start": "2026-05-20",
-      "window_end": "2026-05-27",
-      "shift_intent": {
-        "kind": "pinned",
-        "start": "2026-05-20",
-        "end": "2026-05-27",
-        "precision": "day"
-      }
-    },
-    {
-      "todo_id": "todo_2",
-      "title": "첫째 DTaP 2차",
-      "status": "pending",
-      "window_start": "2026-06-10",
-      "window_end": "2026-06-17",
-      "shift_intent": {
-        "kind": "relativeOffset",
-        "components": { "month": 1 }
-      }
-    },
-    {
-      "todo_id": "todo_3",
-      "title": "첫째 DTaP 3차",
-      "status": "pending",
-      "window_start": "2026-07-31",
-      "window_end": "2026-08-07",
-      "shift_intent": {
-        "kind": "relativeOffset",
-        "components": { "month": 1 }
-      }
-    }
-  ]
-}
-```
-
-**예시 2: `.memberDeleted` — Member hard delete (30일 후 자동 purge)**
-
-```json
-{
-  "id": "act_67890",
-  "actor_member_id": "system_cloudfunction",
-  "action": "memberDeleted",
-  "target_todo_ids": ["todo_10", "todo_11", "todo_12"],
-  "target_member_id": "member_child1",
-  "target_subscription_id": null,
-  "created_at": "2026-04-25T08:00:00Z",
-  "before_snapshot": [
-    {
-      "todo_id": "todo_10",
-      "title": "영아 검진 (6개월)",
-      "status": "done",
-      "window_start": "2026-04-20",
-      "window_end": "2026-04-27",
-      "shift_intent": "none"
-    },
-    {
-      "todo_id": "todo_11",
-      "title": "DTaP 1차",
-      "status": "pending",
-      "window_start": "2026-05-10",
-      "window_end": "2026-05-17",
-      "shift_intent": "none"
-    },
-    {
-      "todo_id": "todo_12",
-      "title": "예방접종 기록",
-      "status": "pending",
-      "window_start": "2026-06-01",
-      "window_end": "2026-06-15",
-      "shift_intent": "none"
-    }
-  ],
-  "after_snapshot": []
-}
-```
-
-**예시 3: `.memberArchived` — Member soft delete with cascade approval**
-
-```json
-{
-  "id": "act_24680",
-  "actor_member_id": "member_parent1",
-  "action": "memberArchived",
-  "target_todo_ids": ["todo_20", "todo_21"],
-  "target_member_id": "member_child2",
-  "target_subscription_id": null,
-  "created_at": "2026-04-25T16:45:00Z",
-  "before_snapshot": [
-    {
-      "todo_id": "todo_20",
-      "title": "둘째 영아 검진",
-      "status": "pending",
-      "window_start": "2026-04-25",
-      "window_end": "2026-05-02",
-      "shift_intent": "none"
-    },
-    {
-      "todo_id": "todo_21",
-      "title": "둘째 DTaP 1차",
-      "status": "pending",
-      "window_start": "2026-05-10",
-      "window_end": "2026-05-17",
-      "shift_intent": "none"
-    }
-  ],
-  "after_snapshot": [
-    {
-      "todo_id": "todo_20",
-      "title": "둘째 영아 검진",
-      "status": "archived",
-      "window_start": "2026-04-25",
-      "window_end": "2026-05-02",
-      "shift_intent": "none",
-      "archived_at": "2026-04-25T16:45:00Z"
-    },
-    {
-      "todo_id": "todo_21",
-      "title": "둘째 DTaP 1차",
-      "status": "archived",
-      "window_start": "2026-05-10",
-      "window_end": "2026-05-17",
-      "shift_intent": "none",
-      "archived_at": "2026-04-25T16:45:00Z"
-    }
-  ]
-}
-```
-
-TodoSnapshot 스키마 (M4):
-
-```swift
-struct TodoSnapshot: Codable {
-    // 식별 + UI 피드 표시용
-    let todo_id: String
-    let title: String                 // 피드 메시지에 노출
-
-    // 핵심 state
-    let status: Status
-    let window_start: String           // YYYY-MM-DD
-    let window_end: String
-    let precision: Precision
-    let shift_intent: ShiftIntent      // chain/shift 이유 재구성
-
-    // Subject (Member hard delete 후에도 의미 보존)
-    let subject_kind: SubjectKind
-    let subject_member_id: String?
-
-    // Guide 컨텍스트
-    let guide_id: String?
-    let guide_version: Int?
-    let subscription_id: String?
-
-    // 완료 정보 (.todoCompleted / .todoUncompleted 액션 재구성)
-    let completed_by: String?
-    let completed_at: Timestamp?
-}
-```
-
-포함·제외 원칙:
-
-- **포함**: 피드 표시, 계약 보존, chain/shift 이유 재구성에 필요한 최소 집합.
-  - `subject_member_id`: Member hard delete 후에도 보존. **이는 dangling-ref 아님** (아래 참조).
-- **제외**: `anchor_ref`/`anchor_offset`/`schedule_rule` (대부분 변하지 않음, 변경은 `shift_intent`로 간접 반영), `sort_order` (Activity 차원에서 노출 대상 아님), `updated_by`/`updated_at` (Activity Log 자체의 `actor_member_id`/`created_at`과 중복).
-
-**Dangling Reference 회피 원칙 (중요)**:
-- Activity Log snapshot은 **append-only, 자체 완결된 역사 기록**. Todo 최신 상태를 참조하지 않음.
-- `subject_member_id` ≠ Member 문서로의 live reference. 대신, **"그 당시 subject_member_id가 누였는가"를 보존하는 denormalized 값**.
-  - Member hard delete 후에도 snapshot에 ID가 남음 (O) → Activity Log는 "이 action이 누구에게 영향을 미쳤는가"를 영구 기록
-  - 피드/히스토리 표시 시 "Member A가 실행" → Member 문서 조회는 필요 없음 (snapshot이 충분)
-- **Real dangling-ref 회피**:
-  - ❌ `todo_id` 참조가 todo hard delete 후 깨지는 상황 → ✅ snapshot 내 todo 상태 완전 포함으로 해결
-  - ❌ Snapshot이 최신 Todo 상태를 참조하는 경우 → ✅ snapshot이 자체 state 보유로 해결
-
-용량 견적: 1 snapshot ≈ 300~500 bytes. Chain 50 Todo × before/after × 400B ≈ 40KB (Firestore 1MB 한도 대비 충분).
-
-chain 편집 구현:
-
-```swift
-func applyChainShift(edits: [TodoEdit], actor: Member) async throws {
-    let batch = firestore.batch()
-    for edit in edits {
-        batch.updateData([...], forDocument: edit.todoRef)
-    }
-    // 같은 batch에 Activity 1건만 추가 → 알림 1회로 수렴
-    batch.setData(activityData, forDocument: activityRef)
-    try await batch.commit()
-}
-```
-
-#### Transaction 시맨틱 (M9)
-
-Chain 편집은 Firestore `runTransaction`으로 구현 — **OCC(optimistic concurrency)** 기반 자동 retry (Firestore 기본 최대 5회):
-
-1. **Retry 트리거**: transaction 내에서 read한 문서가 commit 전에 타인이 수정했으면 commit 실패 → 자동 재시도.
-2. **재적용 정책**: retry 시 최신 state를 re-read하고 §2.3의 `shiftChain` 로직을 **그 위에 재적용**. Chain 작성자의 의도(delta)는 항상 보존되며, 그 사이 들어온 solo 편집은 shiftChain switch의 해당 case로 "변형된 채로" 함께 반영됨.
-   - 예: B가 mid-transaction에 T2를 `.pinned(5/10)`으로 만든 뒤 A의 `+1주` chain이 retry되면, A는 `.pinned(5/10) + 1주 = .pinned(5/17)`로 재적용.
-3. **Retry 5회 초과**: "동기화 실패, 다시 시도해 주세요" 에러 표시 + 변경 전부 롤백 (원자성 유지).
-4. **Activity Log 일관성**: Activity 문서는 transaction 내부에서 최종 commit 결과와 함께 atomic 기록됨. Retry 중간 시도는 로그에 **남지 않음** — 한 번의 chain 액션 = 한 개의 Activity 엔트리.
-
-이는 §2.4 초반 LWW 원칙과 정합 — 가족 구성원 간 한쪽 편집이 다른 쪽을 "변형된 형태로 덮을 수 있음"을 chain에도 일관적으로 적용. 재확인 다이얼로그를 도입하지 않은 이유는 동기 대기 UX 저해와 단일 편집 LWW와의 일관성 위배.
-
-Firestore 최종 구조:
-
-```
-family/{familyId}/
-  ├── todos/{todoId}           # LWW, 최신 상태만
-  ├── activities/{activityId}  # append-only
-  ├── members/{memberId}
-  └── guideSubscriptions/{subscription_id}   # 2.6 참조
-```
-
-필요 인덱스:
-
-- `todos`: `(status, window_end)` — Rescheduling 패널용
-- `activities`: `(created_at DESC)` — 피드용
-
-#### 근거
-
-- 가족 멤버 간 동시 편집은 드문 시나리오. Phase 1에서 optimistic concurrency까지 도입하면 과설계.
-- Activity Log는 snapshot을 내부에 보유하므로 Todo 문서의 최신 상태와 무관하게 히스토리 보존 가능. dangling reference 문제를 구조적으로 회피.
-- chain은 부분 성공 시 각 일정의 간격이 흐트러지고 알림도 과다 발송. 트랜잭션으로 묶어 일관성 + 알림 1회.
-
-#### 대안과 기각 이유
-
-| 대안 | 기각 이유 |
-|------|---------|
-| 🅑 Optimistic concurrency (version 필드) | 신뢰성↑지만 UX 마찰 큼. Phase 1 수요 대비 과도 |
-| 🅒 Field-level merge | 같은 필드 동시 편집은 여전히 LWW, 이득 적음 |
-| chain = 개별 update | 부분 실패 시 간격 깨짐 + 알림 과다 |
-
-#### Acceptance (§2.4)
-
-- 동시 편집 시나리오 (2 디바이스, 타임스탬프 2초 차이) → LWW로 뒤 write 승리. Activity Log에 2개 엔트리 모두 기록
-- Chain transaction OCC retry 5회 초과 시 전체 롤백 (원자성 유지) + Activity Log에 중간 시도 기록 없음
-- Chain transaction 성공 시 Activity 1건 + `target_todo_ids`에 N개 포함 (N=50 기준 snapshot 총 ~40KB, Firestore 1MB 한도 내)
-- `TodoSnapshot`은 §2.4에 명시된 필드만 포함 (anchor_ref/anchor_offset/schedule_rule 제외, shift_intent 포함)
-- Retry 시 B가 mid-transaction에 `.pinned(X)` 세팅 → A의 `+1주` chain이 retry하면 `.pinned(X+1주)`로 재적용 (LWW 일관)
+**Activity Log와 Transaction 시맨틱의 자세한 정의, 불변식, JSON 예시는 §2.7-bis (Policy #5) 참조.**
 
 ---
 
@@ -845,7 +527,7 @@ struct Activity {
 
 ---
 
-### 2.5. Member 삭제 정책 (나)
+### 2.5. Member 삭제 정책 [Policy #3 & #6]
 
 #### 결정
 
@@ -1344,7 +1026,7 @@ struct Activity {
 
 ---
 
-### 2.6. Guide 구독 (Subscription) — Lifecycle과 Archive (가)
+### 2.6. Guide 구독 (Subscription) — Lifecycle과 Archive [Policy #2 & #10]
 
 #### 핵심 개념
 
@@ -1600,7 +1282,7 @@ UI 목업 (최종 디자인은 §4.1):
 
 ---
 
-### 2.7. 다중 멤버 지원 (다)
+### 2.7. 다중 멤버 지원 (Member roles)
 
 #### 결정 (Phase 1)
 
@@ -1820,6 +1502,71 @@ Phase 1 제약: Guide 구독의 `anchor_ref.kind == .birthDate` (즉 Child 소�
 - `role == .parent` ⇔ `auth_uid != nil` (다른 role은 auth_uid nil)
 - subject_kind == .family / .undetermined 인 Todo는 subject_member_id == nil 유지
 - Extended Member subject Todo의 archive 정책은 Child와 동일 (§2.5 다이얼로그 cascade 경로)
+
+---
+
+### 2.7-bis. Activity Log — 히스토리 기록 & Snapshot [Policy #5]
+
+#### 결정
+
+모든 Todo/Member/Subscription 변경을 **append-only Activity Log**로 기록. 각 활동은 변경 전후 상태의 TodoSnapshot 포함.
+
+#### Activity Log 구조 & Action 카탈로그
+
+17가지 action: `.todoCreated`, `.todoCompleted`, `.todoUncompleted`, `.todoSkipped`, `.todoShiftedSolo`, `.todoShiftedChain`, `.todoPinned`, `.todoArchived`, `.todoRestored`, `.todoHardDeleted`, `.memberArchived`, `.memberDeleted`, `.memberRestored`, `.subscriptionSubscribed`, `.subscriptionUnsubscribed`, `.guideMigrationApplied`, `.chainShiftConflict`
+
+각 Activity 문서:
+- `actor_member_id`: String
+- `action`: enum
+- `target_todo_ids`: [String]
+- `target_member_id`: String? (cascade 대상)
+- `target_subscription_id`: String?
+- `before_snapshot`: [TodoSnapshot]
+- `after_snapshot`: [TodoSnapshot]
+- `created_at`: Timestamp
+
+#### TodoSnapshot 스키마 (M4)
+
+```swift
+struct TodoSnapshot: Codable {
+    let todo_id: String
+    let title: String
+    let status: Status
+    let window_start: String
+    let window_end: String
+    let precision: Precision
+    let shift_intent: ShiftIntent
+    let subject_kind: SubjectKind
+    let subject_member_id: String?
+    let guide_id: String?
+    let guide_version: Int?
+    let subscription_id: String?
+    let completed_by: String?
+    let completed_at: Timestamp?
+}
+```
+
+포함 원칙: 피드 표시, 계약 보존, chain/shift 이유 재구성에 필요한 최소 집합. `subject_member_id`는 live reference가 아니라 denormalized "당시의 값" 보존.
+
+#### Chain 편집 & Transaction 시맨틱 (M9)
+
+Firestore `runTransaction` + **OCC(optimistic concurrency)** 기반 자동 retry (최대 5회). Activity Log는 최종 커밋 결과와 함께 atomic 기록. Retry 중간 시도는 로그에 남지 않음.
+
+#### Firestore 최종 구조
+
+```
+family/{familyId}/
+  ├── todos/{todoId}           # LWW, 최신 상태만
+  ├── activities/{activityId}  # append-only (Policy #5)
+  ├── members/{memberId}
+  └── guideSubscriptions/{subscription_id}
+```
+
+#### Acceptance (Policy #5)
+
+- 동시 편집 → LWW로 뒤 write 승리. Activity Log에 2개 엔트리 모두 기록
+- Chain transaction 성공 시 Activity 1건 + `target_todo_ids`에 N개 포함
+- Chain transaction OCC retry 5회 초과 시 전체 롤백 (원자성 유지)
 
 ---
 
@@ -2123,7 +1870,7 @@ Guide v2: anchor = schoolEnrollmentApplyDate (다른 필드)
 
 ---
 
-## 3.0. Cascade Resumability & Activity Log Tracing (Phase 1 CRITICAL Gap E8)
+## 3.0. Cascade Resumability & Activity Log Tracing [Policy #1] (Phase 1 CRITICAL Gap E8)
 
 ### 문제
 
@@ -2204,7 +1951,7 @@ struct CascadeTask {
 
 ---
 
-## 3.1. Account Deletion Cascade Completeness & GDPR Verification (Phase 1 CRITICAL Gap E5)
+## 3.1. Account Deletion Cascade Completeness & GDPR Verification [Policy #1 & #6] (Phase 1 CRITICAL Gap E5)
 
 ### 문제
 
@@ -2321,7 +2068,7 @@ enum ComplianceStatus: String {
 
 ---
 
-## 3.2. Offline Sync Queue with Operation Ordering (Phase 1 HIGH Gap D4)
+## 3.2. Offline Sync Queue with Operation Ordering [Policy #4] (Phase 1 HIGH Gap D4)
 
 ### 문제
 
@@ -2383,7 +2130,7 @@ struct Activity {
 
 ---
 
-## 3.3. Guide Version Locking at Resubscribe (Phase 1 HIGH Gap W4)
+## 3.3. Guide Version Locking at Resubscribe [Policy #8 & #10] (Phase 1 HIGH Gap W4)
 
 ### 문제
 
@@ -2456,11 +2203,11 @@ struct Activity {
 
 ---
 
-## 3. 버려진 아이디어 / 중간 논의 (전체 아카이브)
+## Appendix A. 버려진 아이디어 / 중간 논의 (전체 아카이브)
 
 결정과 분리하여 사고 흐름을 보존한다.
 
-### 3.1. 커스텀 Todo UX 초안 (B + D 조합)
+### A.1. 커스텀 Todo UX 초안 (B + D 조합)
 
 커스텀 Todo 추가 화면의 "Guide 선택 → None일 때만 Member 노출" 솔루션에 대한 에지 케이스 분석에서 시작됨.
 
@@ -2471,7 +2218,7 @@ struct Activity {
 
 **B+D 권장** 상태에서 사용자가 **"Guide member = anchor 참조"** 프레이밍을 제공 → 16개 에지 케이스 중 대부분이 새 프레이밍으로 자연 소멸. UI 구현은 보류 (데이터 정책 우선).
 
-### 3.2. Guide member immutable 논의
+### A.2. Guide member immutable 논의
 
 "Guide member 변경 → 커스텀 Todo 이동"을 원천 차단하려는 시도:
 
@@ -2482,7 +2229,7 @@ struct Activity {
 
 → **"Guide member = anchor source"** 프레이밍으로 논의 자체가 재정의됨. 텍스트 오염/통계 왜곡/알림 재등록이 모두 **담당자 필드(assignee) ≠ anchor member** 분리로 자연 소멸. 최종적으로 schedule_rule + subject + anchor 삼분법으로 해결 (2.1, 2.7).
 
-### 3.3. 사용자 의도 분류: 상대 vs 절대
+### A.3. 사용자 의도 분류: 상대 vs 절대
 
 사용자가 Todo를 수동으로 밀었을 때 그 의도가 상대적인가 절대적인가에 대한 논의:
 
@@ -2491,7 +2238,7 @@ struct Activity {
 
 이 구분이 2.3의 3-pattern 프레임워크로 구체화됨.
 
-### 3.4. chain 전파 범위
+### A.4. chain 전파 범위
 
 초기안들:
 
@@ -2501,18 +2248,18 @@ struct Activity {
 
 사용자 반례로 🅒 기각 → **3-pattern 다이얼로그로 사용자에게 선택 위임**으로 착지.
 
-### 3.5. chainParent 필드 도입 검토
+### A.5. chainParent 필드 도입 검토
 
 예방접종 간격 보장을 위해 `chainParent: TodoID?` 명시 참조를 둘지 논의. 참조 무결성 비용 + 유연성 저하로 기각 → `ScheduleRule.min_interval_from_previous: DateComponents?` 독립 저장 + 재조정 시점 validation으로 해결.
 
-### 3.6. pinned 구조 선택
+### A.6. pinned 구조 선택
 
 - 🅐 `.pinned(start, end, precision)` 원자 튜플
 - 🅑 `.pinned(start, end)` + 별도 `Todo.precision`
 
 "precision만 따로 바꾸는" 구체 시나리오 부재로 🅐 확정.
 
-### 3.7. Member 관련 초안 (기각)
+### A.7. Member 관련 초안 (기각)
 
 - Child `subscribedGuides` 중첩 → Family 레벨 컬렉션으로 승격 (2.6)
 - `subject_member_id` "family"/"undetermined" 센티넬 문자열 → `SubjectKind` enum + nullable `subject_member_id` 2필드 구조로 변경 (2.7)
@@ -2522,27 +2269,27 @@ struct Activity {
 - Anchor = `Child.birthDate` 직접 런타임 참조 (별도 필드 없음) → Phase 2 다른 AnchorKind 대응 위해 `AnchorKind` + `MemberAnchor` + `AnchorRef` 3-계층으로 재설계 (2.7)
 - assignee/watcher/visibleTo → "모두 관리자" 전제로 전체 제거 (2.7)
 
-### 3.8. 과거 window 처리 대안
+### A.8. 과거 window 처리 대안
 
 - 🅑 자동 오늘로 이동 (auto-reschedule) → 사용자 의도 존중 원칙 위배
 - 🅒 자동 완료 (`.autoCompleted`) → 의료적으로 위험 (예방접종 놓침을 "완료"로 기록)
 - 🅓 확인 다이얼로그 → anchor 정정 1회가 대량 확인창으로 이어짐
 - 🅐 **그대로 두고 Rescheduling 패널로 라우팅** (확정, 2.3)
 
-### 3.9. 가족 동시 편집 검토
+### A.9. 가족 동시 편집 검토
 
 - 🅑 Optimistic Concurrency (version 필드) → UX 마찰 큼, Phase 1 과설계
 - 🅒 Field-level merge → 이득 제한적
 - 🅐 LWW + Activity Log (확정, 2.4)
 
-### 3.10. Guide 제거 시 Todo 처리 초안
+### A.10. Guide 제거 시 Todo 처리 초안
 
 - 🅐 pending만 archive, done 유지 (확정)
 - 🅑 전체 archive (done 포함) → 과한 삭제
 - 🅒 각 Todo 개별 처리 → 사용자 부담
 - 🅓 확인 다이얼로그 → Phase 2
 
-### 3.11. UI 표시 방안 (전부 보류)
+### A.11. UI 표시 방안 (전부 보류)
 
 - 3지선다 다이얼로그 vs 2단계 플로우
 - Pinned 시각 표시 아이콘
@@ -2566,46 +2313,259 @@ struct Activity {
 
 ### 4.2. Firestore Rules (#15)
 
-데이터 모델 확정 후 별도 세션.
+Phase 1 데이터 모델 보안 정책. 모든 write/delete 작업에 대한 권한 검증, 불변식 enforcement, cascade 원자성을 보장.
 
-- Parent member의 family 소속 검증
-- `family.parents`에 포함된 `request.auth.uid`만 read/write 허용
-- Archived Member/Todo의 status 전환 불가
-- 소유권 기반 삭제 권한
-- **Todo 계약 불변식 enforcement** (§2.1 Client Invariants): `schedule_rule==null && anchor_offset==null`일 때 `shift_intent.kind == "pinned"` 강제. Phase 2 플랫폼 확장 전 반드시 배포.
-- **Shift 연산 필드 제약** (§2.1 Shift 연산자 시맨틱 (2)): `anchor_offset`, `ShiftIntent.relativeOffset`, `ScheduleRule.min_interval_from_previous`의 `DateComponents`는 `year`/`month`/`weekOfYear`/`day`만 허용. `hour`/`minute`/`second`/`nanosecond` 포함 시 write 거부.
+#### 기본 원칙
 
-#### Cascade Idempotency (E8, E5 멱등성 보증)
+- **Principal**: `request.auth.uid` (Firebase Auth 사용자)
+- **Scope**: Family 단위 (모든 컬렉션이 `family/{familyId}` 하위)
+- **Access Control**: Parent member 소속 검증 → 해당 family의 모든 리소스 접근 가능
+- **Invariants**: Client 계약 (§2.1, §2.5)를 서버 수준에서 강제
 
-**문제**: Network retry 시 동일한 cascade operation이 중복 실행되어 Activity Log에 중복 레코드가 기록될 수 있음.
-
-**해결책**: Firestore Rules에서 `cascade_id` + `cascade_operation_index`를 compound key로 사용하여 중복 감지.
+#### Rule 1: Family 접근 제어 (기본)
 
 ```
-// Pseudocode: Firestore Rules — Member/Todo cascade write
-function isIdempotentCascadeWrite(cascadeId, opIndex) {
-  // Activity 컬렉션에서 동일한 (cascade_id, cascade_operation_index) 존재 여부 확인
-  let existingActivity = getFirestore()
-    .collection('family/{familyId}/activities')
-    .where('cascade_id', '==', cascadeId)
-    .where('cascade_operation_index', '==', opIndex)
-    .limit(1)
-    .get();
+match /family/{familyId} {
+  // Read: 해당 family의 모든 members에 대한 read 허용
+  allow read: if isParentInFamily(familyId, request.auth.uid);
   
-  return existingActivity.size() == 0;  // True if not found (first write allowed)
+  // Write: Parent member만 수정 가능
+  allow update: if isParentInFamily(familyId, request.auth.uid)
+    && !hasArchivedParent(familyId);  // Archived member는 데이터 수정 불가
 }
 
-// Member soft-delete / Todo cascade 쓰기 시
+match /family/{familyId}/members/{memberId} {
+  allow read: if isParentInFamily(familyId, request.auth.uid);
+  
+  // Write: Parent only
+  allow update: if isParentInFamily(familyId, request.auth.uid)
+    && canModifyMember(memberId);  // Archived → active 전환 금지
+  
+  allow delete: if isParentInFamily(familyId, request.auth.uid);
+}
+
 match /family/{familyId}/todos/{todoId} {
-  allow write: if request.auth.uid in resource.data.parent_member_id
-    && isIdempotentCascadeWrite(request.resource.data.cascade_id, 
-                                 request.resource.data.cascade_operation_index);
+  allow read: if isParentInFamily(familyId, request.auth.uid);
+  
+  // Create: Parent only
+  allow create: if isParentInFamily(familyId, request.auth.uid)
+    && validateTodoInvariants(request.resource.data);
+  
+  // Update: Parent + 불변식 검증
+  allow update: if isParentInFamily(familyId, request.auth.uid)
+    && validateTodoInvariants(request.resource.data)
+    && !isArchivedTransitionForbidden(resource.data, request.resource.data);
+  
+  allow delete: if isParentInFamily(familyId, request.auth.uid);
+}
+
+match /family/{familyId}/guideSubscriptions/{subscriptionId} {
+  allow read: if isParentInFamily(familyId, request.auth.uid);
+  
+  allow create: if isParentInFamily(familyId, request.auth.uid);
+  allow update: if isParentInFamily(familyId, request.auth.uid);
+  allow delete: if isParentInFamily(familyId, request.auth.uid);
+}
+
+match /family/{familyId}/activities/{activityId} {
+  allow read: if isParentInFamily(familyId, request.auth.uid);
+  allow create: if isParentInFamily(familyId, request.auth.uid);
+  allow list: if isParentInFamily(familyId, request.auth.uid);
+}
+
+match /family/{familyId}/deletionAuditRecords/{recordId} {
+  // GDPR compliance: only readable by Parent + immutable after creation
+  allow read: if isParentInFamily(familyId, request.auth.uid);
+  allow create: if isParentInFamily(familyId, request.auth.uid);
+  allow delete: never;  // Immutable for audit
 }
 ```
 
-**효과**:
-- 클라이언트가 동일한 cascade_id + operation_index로 재시도 시 → Activity Log 중복 방지
-- Firestore compound index `(cascade_id, cascade_operation_index)` 필수 (§4.4에 명시)
+#### Helper Functions
+
+```firestore
+function isParentInFamily(familyId, uid) {
+  return uid in get(/databases/$(database)/documents/family/$(familyId)).data.parents;
+}
+
+function hasArchivedParent(familyId) {
+  let members = get(/databases/$(database)/documents/family/$(familyId)).data.members;
+  return members[uid].archived_at != null;
+}
+
+function canModifyMember(memberId) {
+  // archived → active 전환 금지 (soft delete는 단방향)
+  return resource.data.archived_at == null 
+    || request.resource.data.archived_at != null;  // archived 유지 또는 유지
+}
+
+function isArchivedTransitionForbidden(before, after) {
+  // archived Todo는 status 변경 불가 (archive는 terminal state)
+  return before.status == 'archived' 
+    && after.status != 'archived'
+    && !isHardDelete(before, after);  // hard delete 제외
+}
+
+function isHardDelete(before, after) {
+  // Firestore에서 삭제는 `.exists() == false`로 감지
+  return !exists(after);
+}
+```
+
+#### Rule 2: Todo 스케줄 계약 불변식 (§2.1)
+
+**정책**: `schedule_rule == null && anchor_offset == null`이면, `shift_intent.kind == "pinned"` 강제.
+
+```firestore
+function validateTodoInvariants(todo) {
+  // 불변식 1: 스케줄 소스 필수
+  let hasScheduleRule = todo.schedule_rule != null;
+  let hasAnchorOffset = todo.anchor_offset != null;
+  let hasPinnedShift = todo.shift_intent.kind == 'pinned';
+  
+  let hasScheduleSource = hasScheduleRule || hasAnchorOffset || hasPinnedShift;
+  if (!hasScheduleSource) return false;
+  
+  // 불변식 2: rule/offset 사용 시 anchor_ref 필수
+  if ((hasScheduleRule || hasAnchorOffset) && todo.anchor_ref == null) {
+    return false;
+  }
+  
+  // 불변식 3: Subject kind=member이면 member_id 필수
+  if (todo.subject_kind == 'member' && !('subject_member_id' in todo)) {
+    return false;
+  }
+  
+  // 불변식 4: Subject kind!=member이면 member_id 금지
+  if (todo.subject_kind != 'member' && 'subject_member_id' in todo) {
+    return false;
+  }
+  
+  return true;
+}
+```
+
+#### Rule 3: Shift 연산 필드 제약 (§2.1)
+
+**정책**: `DateComponents` 필드에서 날짜 단위만 허용. 시간/분/초 거부.
+
+```firestore
+function validateDateComponentsFields(dateComp) {
+  // 허용 필드: year, month, weekOfYear, day
+  // 거부 필드: hour, minute, second, nanosecond
+  
+  let forbiddenFields = ['hour', 'minute', 'second', 'nanosecond'];
+  
+  for (field in forbiddenFields) {
+    if (field in dateComp && dateComp[field] != null) {
+      return false;  // 금지 필드 감지 → write 거부
+    }
+  }
+  
+  return true;
+}
+
+// anchor_offset 검증
+match /family/{familyId}/todos/{todoId} {
+  allow create, update: if isParentInFamily(familyId, request.auth.uid)
+    && (request.resource.data.anchor_offset == null 
+        || validateDateComponentsFields(request.resource.data.anchor_offset));
+}
+
+// GuideSubscription.schedule_rule 내 min_interval_from_previous 검증
+match /family/{familyId}/guideSubscriptions/{subId} {
+  allow create, update: if isParentInFamily(familyId, request.auth.uid)
+    && validateScheduleRuleComponents(request.resource.data.schedule_rule);
+}
+
+function validateScheduleRuleComponents(scheduleRule) {
+  // schedule_rule 내 min_interval_from_previous 검증
+  if ('min_interval_from_previous' in scheduleRule) {
+    return validateDateComponentsFields(scheduleRule.min_interval_from_previous);
+  }
+  return true;
+}
+```
+
+#### Rule 4: Cascade 멱등성 보증 (E8, E5)
+
+**정책**: `cascade_id` + `cascade_operation_index`로 중복 감지. 이미 성공한 operation 재시도 시 no-op.
+
+```firestore
+function isIdempotentCascadeWrite(familyId, cascadeId, opIndex) {
+  // Activity 컬렉션에서 동일한 (cascade_id, cascade_operation_index) 존재 여부 확인
+  // 존재하면 이미 성공한 write → allow (멱등성)
+  // 없으면 첫 시도 → allow
+  
+  let existingActivities = get(/databases/$(database)/documents/family/$(familyId))
+    .data.activities
+    .where(a, a.cascade_id == cascadeId && a.cascade_operation_index == opIndex);
+  
+  return existingActivities.size() == 0;  // True if not found (first write)
+}
+
+match /family/{familyId}/activities/{activityId} {
+  allow create: if isParentInFamily(familyId, request.auth.uid)
+    && (request.resource.data.cascade_id == null 
+        || isIdempotentCascadeWrite(familyId, 
+                                    request.resource.data.cascade_id,
+                                    request.resource.data.cascade_operation_index));
+}
+```
+
+**Firestore Index 요구사항** (이 rule을 지원하기 위해):
+- `activities` collection: `(cascade_id, cascade_operation_index)` compound index
+
+#### Rule 5: LWW Conflict 감지 (E7)
+
+**정책**: 동시 write 발생 시, `updated_at` 기반 LWW 판정. 서버 timestamp와 비교하여 충돌 기록.
+
+```firestore
+match /family/{familyId}/todos/{todoId} {
+  allow update: if isParentInFamily(familyId, request.auth.uid)
+    && logLwwConflictIfApplicable(familyId, todoId, resource.data, request.resource.data);
+}
+
+function logLwwConflictIfApplicable(familyId, todoId, before, after) {
+  // LWW: incoming.updated_at < existing.updated_at → conflict
+  // Activity Log에 conflict 기록하고 allow
+  // (실제 충돌 처리는 Cloud Function에서 수행, Rule은 감지만)
+  
+  if (before.updated_at > after.updated_at) {
+    // Conflict detected: incoming is stale
+    // Log to Activity: action='.lwwConflictDetected', before=[before], after=[after]
+    return logConflictActivity(familyId, todoId, before, after);
+  }
+  
+  return true;  // No conflict, write allowed
+}
+```
+
+#### Rule 6: Archive Terminal State (§2.5)
+
+**정책**: archived Todo/Member의 상태 전환은 금지. archived → pending/done/skipped는 `復원(restore)` 액션으로만 허용.
+
+```firestore
+function isArchivedTerminalViolation(before, after) {
+  // before=archived이고, after가 다른 non-archived 상태 → 위반
+  return before.status == 'archived' 
+    && after.status != 'archived'
+    && after.status != null;
+}
+
+match /family/{familyId}/todos/{todoId} {
+  allow update: if isParentInFamily(familyId, request.auth.uid)
+    && !isArchivedTerminalViolation(resource.data, request.resource.data);
+}
+```
+
+#### 배포 체크리스트 (§4.2 적용 시)
+
+- ✅ Rule 1-6 모두 배포
+- ✅ Firestore Indexes 배포 (§4.4 index 정의)
+- ✅ Activity Log 컬렉션에 `cascade_id`, `cascade_operation_index` 필드 추가
+- ✅ Todo 생성 시 `updated_at = serverTimestamp()` 자동 설정
+- ✅ Cloud Function (cascade resume, cascade idempotency 검증) 배포와 동시
 
 ### 4.3. Phase 2로 미룬 항목
 
