@@ -1309,7 +1309,7 @@ struct Activity {
    - Activity 기록: `.todoPurgeWarningNotified`
    - UI: "이 항목이 3일 뒤 삭제됩니다."
 
-2. **Countdown UI (보관함)** (Phase 1):
+2. **Countdown UI ⏸️ (Phase 2)**:
    - `archived_at`로부터 경과일 계산: `remaining_days = 30 - (today - archived_at)`
    - 색상 코딩:
      - Green: 8~30일
@@ -1330,9 +1330,10 @@ struct Activity {
 
 **Phase 1**:
 - ✅ Archive 생성 시: `status = .archived`, `archived_at = serverTimestamp()` 설정
-- ✅ Day 27 도달 시: Activity `.todoPurgeWarningNotified` 생성, 알림 발송 (선택사항)
-- ✅ 보관함 UI: "3일 뒤 삭제" (빨강), "10일 뒤 삭제" (노랑) 표시
+- ✅ Day 27 도달 시: Cloud Function 트리거 → 알림 발송 (선택사항)
+- ✅ 보관함 UI: 남은 일수 표시 ("3일", "10일") — 색상 구분 없음
 - ✅ Day 30 auto-purge: Scheduled Cloud Function hard delete, Activity `.todoHardDeleted` 기록
+- ⏸️ Countdown UI 색상 코딩 (Green/Yellow/Red): **Phase 2에서 구현**
 - ⏸️ [보관 연장]: **Phase 2에서 구현** (Phase 1은 연장 불가)
 - ⏸️ Medical record 예외: **Phase 2에서 구현** (Phase 1은 모든 archive 30일 hard delete)
 
@@ -2574,6 +2575,38 @@ struct Activity {
 - **Todo 계약 불변식 enforcement** (§2.1 Client Invariants): `schedule_rule==null && anchor_offset==null`일 때 `shift_intent.kind == "pinned"` 강제. Phase 2 플랫폼 확장 전 반드시 배포.
 - **Shift 연산 필드 제약** (§2.1 Shift 연산자 시맨틱 (2)): `anchor_offset`, `ShiftIntent.relativeOffset`, `ScheduleRule.min_interval_from_previous`의 `DateComponents`는 `year`/`month`/`weekOfYear`/`day`만 허용. `hour`/`minute`/`second`/`nanosecond` 포함 시 write 거부.
 
+#### Cascade Idempotency (E8, E5 멱등성 보증)
+
+**문제**: Network retry 시 동일한 cascade operation이 중복 실행되어 Activity Log에 중복 레코드가 기록될 수 있음.
+
+**해결책**: Firestore Rules에서 `cascade_id` + `cascade_operation_index`를 compound key로 사용하여 중복 감지.
+
+```
+// Pseudocode: Firestore Rules — Member/Todo cascade write
+function isIdempotentCascadeWrite(cascadeId, opIndex) {
+  // Activity 컬렉션에서 동일한 (cascade_id, cascade_operation_index) 존재 여부 확인
+  let existingActivity = getFirestore()
+    .collection('family/{familyId}/activities')
+    .where('cascade_id', '==', cascadeId)
+    .where('cascade_operation_index', '==', opIndex)
+    .limit(1)
+    .get();
+  
+  return existingActivity.size() == 0;  // True if not found (first write allowed)
+}
+
+// Member soft-delete / Todo cascade 쓰기 시
+match /family/{familyId}/todos/{todoId} {
+  allow write: if request.auth.uid in resource.data.parent_member_id
+    && isIdempotentCascadeWrite(request.resource.data.cascade_id, 
+                                 request.resource.data.cascade_operation_index);
+}
+```
+
+**효과**:
+- 클라이언트가 동일한 cascade_id + operation_index로 재시도 시 → Activity Log 중복 방지
+- Firestore compound index `(cascade_id, cascade_operation_index)` 필수 (§4.4에 명시)
+
 ### 4.3. Phase 2로 미룬 항목
 
 - 진짜 multi-assign (공동 작업 "공동 완료")
@@ -2725,6 +2758,14 @@ struct Activity {
       "queryScope": "Collection",
       "fields": [
         { "fieldPath": "created_at", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "activities",
+      "queryScope": "Collection",
+      "fields": [
+        { "fieldPath": "cascade_id", "order": "ASCENDING" },
+        { "fieldPath": "cascade_operation_index", "order": "ASCENDING" }
       ]
     }
   ]
