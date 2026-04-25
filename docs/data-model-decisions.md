@@ -484,10 +484,12 @@ family/{family_id}/activities/{activity_id}
 | `.todoRestored` | archived → 원 status 복구 (유저 복원 or 재구독 "이어서") | [N] | `[N]` | `[N]` |
 | `.todoPurged` | pending_purge_at 세팅 (영구삭제 예정) | [N] | `[N]` | `[N]` |
 | `.memberArchived` | Member soft delete (§2.5). cascade 승인 시 `target_todo_ids`에 연쇄 Todo 포함 | [0..N] | `[N]` | `[N]` |
+| `.memberDeleted` | Member hard delete (§2.5 + §2.7 결정 3). 30일 자동 또는 명시적 hard delete. 관련 subscription/Todo cascade archive 기록 | [0..N] | `[N]` | `[]` (hard delete 직후 member 불존재) |
 | `.memberRestored` | Member archive 해제 | [0..N] | `[N]` | `[N]` |
 | `.subscriptionSubscribed` | 신규 구독 또는 재구독 (`unsubscribed_at=nil` 복구) | [0..N] | `[]` or `[N]` (재구독 복원 대상) | `[N]` |
 | `.subscriptionUnsubscribed` | 구독 해지 (`unsubscribed_at` 세팅 + pending Todos archive) | [N] | `[N]` | `[N]` |
 | `.guideMigrationApplied` | Guide v2 승인 완료 (규칙 수정/추가 반영) | [0..N] | `[N]` | `[N]` |
+| `.chainShiftConflict` | Chain shift transaction 실패 시 conflict 기록 (§2.7 결정 1). before/after 의미: before = **서버 현재 상태** (다른 기기/server-side cascade 적용 후), after = **사용자 의도한 상태** (local 계산값). ⚠️ 다른 action과 의미가 다름 — 자세히는 아래 참조 | [N] | `[N]` | `[N]` |
 
 > `.todoReschedule` / `.todoChainShift` 는 Round 1 문서의 구 표기. Round 2에서 `.todoShiftedSolo` / `.todoShiftedChain` 로 분할. 마이그레이션 불필요 (미출시 + Activity Log 신규 컬렉션).
 
@@ -2234,36 +2236,82 @@ struct Activity {
 - Parent 대상 schedule_rule 허용 (산후 회복 가이드 등)
 - "언제부터" 선택식 Guide 추가 (🅒 옵션)
 
-### 4.4. 기타 확인 필요
+### 4.4. Phase 1 필수 준비 항목 (구현 계획서)
 
-- Activity Log TTL 정책 (Phase 2)
-- Cloud Function: Auth onDelete 트리거 + 30일 후 hard delete purge
-- Export 포맷 (PDF / JSON / 양쪽)
-- Firestore index 실제 배포 순서
-- **코드 정리 (M5-dueAt)**: `dueAt` 필드 및 관련 로직 제거 — 실제 notification scheduler(HardLegal=window_end, Briefing=window_start, Daily=자체 로직)가 읽지 않는 orphan 필드 확인됨. 대상: `ScheduleResolver`, `ScheduleShiftService`, `TodoRepository`, `FamilyDataStore`, `DateSelection`, `NewEditViewModel`. Firestore `due_at` 필드는 앱 미출시 상태라 데이터 마이그레이션 불필요.
-- **필드 추가 (M5-previousStatus)**: `previous_status: Status?` 필드를 Todo에 추가 (Firestore 필드명). Archived 진입 직전의 상태값(pending/done/skipped)을 기록하여, Activity Log TTL(Phase 2)과 무관하게 복원(Undo) 가능성을 보장. 필드는 status == .archived일 때만 non-nil. 복원 시 Firestore: `status = previous_status`, `previous_status = nil` 동시 리셋 (§2.5, §4.4 step 5 참조).
-- **코드 정리 (M3 결정, Round 2 개정)**: Status enum 4-state 로 축소 (`pending/done/skipped/archived`). `deleted` 제거. 필요 작업:
-  1. 코드 전체에서 `Status.deleted` 참조 제거 — 대상: `FamilyDataStore`(여러 위치), `TodoRepository`, `Todo` model, Firestore Rules enum whitelist. `.deleted` 를 세팅하던 모든 경로(개별 삭제 optimistic UI 포함)는 아래 대체 경로로 이동.
-  2. Todo에 `archived_at: Timestamp?`, `pending_purge_at: Timestamp?` 필드 추가 (§2.5 전이 표 필드 요건). 불변식: `status == .archived` ⇔ `archived_at != nil`.
-  3. 개별 archive 트리거 → `status = .archived`, `archived_at = now`, `pending_purge_at = nil` 세팅.
-  4. 유저 "영구삭제" 클릭 → `pending_purge_at = now` 세팅 (status/archived_at 변경 없음). 10초 Undo 토스트 노출 — Undo 시 `pending_purge_at = nil` 롤백.
-  5. 복원 트리거 → Firestore: `status = previous_status`, `archived_at = nil`, `pending_purge_at = nil`, `previous_status = nil` 일괄 리셋 (M5 결정: snake_case `previous_status` 필드 사용). Activity Log TTL 정책(Phase 2)과 독립적으로 복원 가능성 보장.
-  6. Cloud Function 2개:
-     - `(a) archived && pending_purge_at != nil && pending_purge_at + 10s < now` → hard delete (유저 확인 경로)
-     - `(b) archived && pending_purge_at == nil && archived_at + 30d < now` → hard delete 직접 (자동 경로)
-  7. 인덱스 `(status, archived_at)` + `(status, pending_purge_at)` 배포 (§5.2).
-- **Cloud Function (Member hard delete cascade, §2.5 + §2.6)**: Member hard delete 정책 — 30일 자동 hard delete(Phase 1 포함) + cascade archive.
-  1. 30일 자동 hard delete 트리거: Member.archived_at + 30일 경과 시 Cloud Function이 deletion_reason을 non-null 값(selfLeft, removedByOther, accountDeleted 등)으로 설정하여 hard delete 진행.
-  2. Cascade archive 트리거: Member 문서가 hard delete될 때 (deletion_reason non-null 세팅 시점 또는 명시적 hard delete 경로) 실행. 목적: anchor_ref가 삭제된 Member를 참조하는 pending Todo들을 자동 cascade archive (resolveWindow 호출 실패 방지).
-  3. Query: 동일 family 내 `subscription_id`로 분류된 Todo 중 `anchor_ref.owner_member_id == deleted_member_id && status == pending`
-  4. Action: 해당 Todo들을 `status = .archived, archived_at = now, pending_purge_at = nil, previous_status = status` 로 일괄 업데이트
-  5. Activity Log: `.memberDeleted` 1건 기록 (target_member_id = deleted_member_id, target_todo_ids = cascade 대상)
-  6. Note: done/skipped Todo는 변경 없음 (historical record 보존). Subject 이관은 Phase 2.
-  7. Acceptance: Member hard delete 직후 subscription 기반 Todo 재계산 시 anchor fetch → null 처리 (fallback 필요), cascade archive된 pending todo는 정상 상태로 표시.
-- **코드 추가 (Round 2: 재구독 로직, §2.6)**: `hasEdits` 판정(`shift_intent != .none || anchor_offset != nil`) 및 다이얼로그 분기 구현. 대상: `GuideSubscriptionService`(신규 가능), `TodoRepository.restore(_:)`. Activity `.subscriptionSubscribed` 묶음 기록.
-- **코드 추가 (Round 2: Member archive 다이얼로그, §X1)**: Member archive 액션에 앞서 `subject_member_id == member.id && status ∈ {pending, done, skipped}` Todo 개수 집계 → 다이얼로그 노출 → "예, 같이" 시 batch archive. Activity `.memberArchived` 1건 + `target_todo_ids` 포함.
-- **코드 추가 (Round 2: Firestore 와이어 포맷, §5.1)**: `ShiftIntent` / `DateComponents` / `WindowDuration` Codable 커스텀 구현 — flat discriminator, `encodeIfPresent` 사용.
-- **코드 정리 (Round 2: subscription_id deterministic)**: 구독 생성 시 `"${guide_id}__${member_id}"` 형태로 ID 강제. 대상: Guide 구독 Create 경로.
+다음 항목들은 **문서상 완벽하게 정의됨**, 구현 시 참조 대상:
+
+#### **M3 — Status enum 축소 (§2.5 "Status 전이")**
+- 정의: `enum Status { pending, done, skipped, archived }` (4-state, `.deleted` 제거)
+- Firestore 스키마: §5 L2543-2545 완벽 정의됨
+- 구현 가이드: 
+  - `Status.deleted` 참조 50곳 제거 (코드베이스)
+  - 대체 경로: `.archived` + `pending_purge_at` 필드 사용
+
+#### **M5 — previousStatus 필드 추가 (§2.5 "복원 가능성")**
+- 정의: `previous_status: Status?` (archived 진입 직전 상태 기록)
+- Firestore 스키마: §5 L2613 완벽 정의됨
+- 불변식: `status == .archived` ⇔ `previous_status != nil`
+
+#### **M5 — dueAt 필드 제거 (§2.5 orphan 정리)**
+- 현황: Firestore에는 `due_at` 존재, 코드에는 `dueAt` 존재하지만 미사용 (orphan)
+- 대상 파일: `ScheduleResolver`, `ScheduleShiftService`, `TodoRepository`, `FamilyDataStore`, `DateSelection`, `NewEditViewModel`
+- 주의: 앱 미출시 상태 → 데이터 마이그레이션 불필요
+
+#### **Firestore 인덱스 배포 (§5.2)**
+정책:
+- 인덱스: `(status, archived_at)` + `(status, pending_purge_at)` 추가
+- 배포: Cloud Function 2개 hard delete trigger 배포와 동시 (§2.5 L2254-2255)
+
+#### **Cloud Function 2개 배포 (§2.5 "자동 경로")**
+| Trigger | 조건 | Action |
+|---------|------|--------|
+| Hard delete (사용자 확인) | `archived && pending_purge_at != nil && pending_purge_at + 10s < now` | 문서 hard delete + Activity TTL cascade |
+| Hard delete (자동) | `archived && pending_purge_at == nil && archived_at + 30d < now` | 문서 hard delete + Activity TTL cascade |
+
+상세 구현: §2.5 L2253-2256 의사코드 참조
+
+#### **Cloud Function: Member hard delete cascade (§2.5 + §2.7 D1)**
+정책:
+1. 30일 자동: Member.archived_at + 30d 초과 시 `deletion_reason` 설정
+2. Cascade: Member hard delete 시 anchor_ref 참조 pending Todo들을 자동 archive
+   - Query: `anchor_ref.owner_member_id == deleted_member_id && status == pending`
+   - Action: batch update → `.archived` + `previous_status` 기록
+   - Activity Log: `.memberDeleted` 1건 기록
+
+상세 구현: §2.5 L2257-2264 의사코드 참조
+
+#### **Firestore Wire Format (§5.1 "Codable 구현")**
+정의: `ShiftIntent` / `DateComponents` / `WindowDuration` flat discriminator 구현
+- 예시: ShiftIntent.relativeOffset → `{ "kind": "relativeOffset", "value": { "month": 1 } }`
+- 구현 가이드: §5.1 L2649-2835 완벽 명시
+
+#### **재구독 로직 (§2.6 "Member 추가 → Guide 재구독")**
+정책: Member 추가 후 이전 Guide 구독 복원 시:
+- `hasEdits` 판정: `shift_intent != .none || anchor_offset != nil` 여부 확인
+- 다이얼로그: 편집 이력 있음 → "이어서" vs "처음부터" 선택
+- Activity Log: `.subscriptionSubscribed` 1건 기록
+
+상세: §2.6 L2458-2461 결정 참조
+
+#### **Member archive 다이얼로그 (§2.5 "Member lifecycle")**
+정책: Member soft delete (archive) 시:
+1. 대상 Todo 집계: `subject_member_id == member.id && status ∈ {pending, done, skipped}`
+2. 다이얼로그 노출: "X명의 할 일도 정리하시겠어요?" + 개수 표시
+3. 배치 archive: "예, 같이" 선택 시 일괄 archive
+4. Activity Log: `.memberArchived` 1건 + `target_todo_ids` 포함
+
+#### **subscription_id deterministic (§2.6 "구독 무결성")**
+정책: 구독 생성 시 ID 형식 강제
+- 형식: `${guide_id}__${member_id}` (예: `guide123__member456`)
+- 목적: 재구독 시 동일 subscription_id 재사용 (anchor_ref 무결성 보장)
+
+---
+
+### 4.5. Phase 2 미루기
+
+- **Activity Log TTL 정책**: 30일 자동 삭제 (§2.7 D2에서 정의했으나 Cloud Function 배포는 Phase 2)
+- **Export 포맷** (PDF / JSON / 양쪽)
+- **Cloud Function: Auth onDelete 트리거** (사용자 계정 삭제 시 cascade)
 
 ---
 
@@ -2291,18 +2339,31 @@ struct Activity {
      - **경로 2 (conflict)**: 
        - transaction 실패 (409 conflict 또는 precondition failed)
        - Client: local cache의 shift_intent 변경을 **롤백** (서버 상태로 복원)
-       - **Activity Log에 conflict 기록**: `.chainShiftConflict` action
-         ```
-         {
-           action: ".chainShiftConflict",
-           subject_kind: "todo",
-           subject_id: "[todo_id]",
-           conflict_reason: "other_client_modified | server_side_cascade_applied",
-           original_intent: shifted_intent,
-           actual_current: server_current_intent,
-           affected_todos: [id1, id2, id3]  // 의도했던 chain 대상들
+       - **Activity Log에 conflict 기록**: `.chainShiftConflict` action (표준 Activity 구조, before/after 의미 재정의)
+         ```swift
+         Activity {
+           action: .chainShiftConflict,
+           target_todo_ids: [id1, id2, id3],  // 의도했던 chain 대상들
+           before_snapshot: [server_current_state],  
+           // ⚠️ before = "다른 기디/server-side cascade 적용된 현재 서버 상태"
+           // (일반적인 action과는 다름: 사용자 변경 전 상태가 아니라, 
+           //  conflict 발생 당시의 최신 서버 상태를 의미)
+           
+           after_snapshot: [user_intended_state],
+           // ⚠️ after = "사용자가 local에서 의도한 상태 (실패한 시도)"
+           // (일반적인 action과는 다름: 실제 반영된 상태가 아니라, 
+           //  사용자가 transaction에서 보낸 shift_intent 값)
+           
+           // 사용자 관점: "내가 [after]로 바꾸려고 했는데, 
+           //            서버는 [before]라고 했어요. 확인 후 다시 해주세요."
+           
+           created_at: serverTimestamp
          }
          ```
+         **before/after 의미 정의** (§2.1 E번 항목 결정 문서화):
+         - 일반적인 action (shift, archive, create): before = 변경 직전, after = 변경 직후 (서버 반영 완료)
+         - `.chainShiftConflict` **예외**: before = 현재 **서버 상태**, after = 사용자 **의도한 상태** (실패)
+         - 이유: conflict 발생 시 transaction이 rollback되었으므로, 사용자의 의도를 기록하지 않으면 나중에 "뭐가 됐는데?"를 확인 불가
        - **UI**: 
          - 로컬 변경 사항이 원복되었음을 사용자에게 알림 (배너 또는 토스트)
          - "누군가 다른 기기에서 이 일정을 조정했어요. 확인 후 다시 조정해주세요" 메시지
