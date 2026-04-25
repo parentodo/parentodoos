@@ -10,6 +10,21 @@
 - [[seed-firestore-data-model]] — Firestore seed 스키마
 - [[architecture/Todo]] | [[architecture/Guide]] | [[architecture/FamilyMember]]
 
+### 📊 데이터 모델 검증 (Phase 1)
+
+종합 정책 검증: 10개 해결된 정책을 28개 사용자 시나리오와 4개 심각도 차원에서 검증
+
+- [[VALIDATION-SUMMARY]] — 검증 결과 요약 (4 CRITICAL + 2 HIGH 갭 식별, 3주간 개선 로드맵)
+- [[invariant-inventory]] — Step 0: 20개 불변식 (5개 상태 머신 정책)
+- [[scenarios-by-frequency]] — Step 1: 28개 사용자 시나리오 (일일/주간/월간/엣지)
+- [[cascade-composition-catalog]] — Step 1.5: 6개 캐스케이드 + 15개 오버랩 분석
+- [[criticality-classification-matrix]] — Step 2: 빈도 × 영향 매트릭스 (3 CRITICAL, 3 HIGH 식별)
+- [[coverage-matrix-step3]] — Step 3: 정책×시나리오, 정책×불변식, 정책×캐스케이드 커버리지
+- [[step4-deep-dives]] — Step 4: 6가지 CRITICAL+HIGH 시나리오를 5개 차원 검증
+- [[step5-gaps-recommendations]] — Step 5: 근본 원인 분석 + 3주간 로드맵
+- [[step6-integration-tests]] — Step 6: 8개 Gherkin 통합 테스트 (QA 구현용)
+- [[CRITICAL-gaps-solutions]] — 4가지 CRITICAL 갭 정책 강화안 (E7, E8, E9, E5); data-model-decisions.md 통합 대상
+
 ## 🏗 소프트웨어 아키텍처
 
 - [[software-architecture]] — Firestore 접근 패턴, 인증 아키텍처

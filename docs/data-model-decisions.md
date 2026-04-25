@@ -603,6 +603,69 @@ family/{familyId}/
 
 ---
 
+### 2.4-bis. LWW Conflict Resolution + Revert Notification & Undo Window (Phase 1 CRITICAL Gap E7)
+
+#### 결정 (Gap E7 해결)
+
+LWW (Last-Write-Wins)로 동시 충돌을 결정론적으로 해결하되, **사용자에게 상태 변화를 알리고 10초 Undo 윈도우 제공**.
+
+| 논점 | 결정 |
+|------|------|
+| 충돌 감지 | 서버에서 timestamp 기반 LWW 판정 (§2.4 기존) |
+| 충돌 시 사용자 알림 | ✅ 필수: "다른 디바이스 편집이 우선됨" 알림 |
+| Undo 윈도우 | ✅ 10초 (사용자가 복구 결정 가능) |
+| Activity Log | ✅ 새 필드 추가: `conflict_resolved_by`, `conflict_marker` |
+
+#### 데이터 모델 확장
+
+```swift
+struct Todo {
+    // ... 기존 필드
+    // NEW for E7:
+    var conflict_marker: ConflictMarker?     // 임시 UI 힌트 (Firestore 저장 안 함)
+}
+
+enum ConflictMarker {
+    case lwwRevert(winnerValue: String, at: Timestamp, undo_until: Timestamp)
+}
+
+struct Activity {
+    // ... 기존 필드
+    // NEW for E7:
+    var conflict_resolved_by: String?        // "lww-device-{device_id}" — 승자 추적
+    var before_snapshot: [TodoSnapshot]      // 패배 버전 (loser)
+    var after_snapshot: [TodoSnapshot]       // 승리 버전 (winner)
+}
+```
+
+#### Policy Rules (§2.4-bis)
+
+1. **충돌 감지 & 기록** (Server):
+   - 두 디바이스가 동시(또는 거의 동시)에 같은 Todo를 편집 → LWW로 `updated_at` 큰 쪽 승리
+   - Activity Log에 `.lwwConflictResolved` 기록: `before_snapshot=[loser]`, `after_snapshot=[winner]`, `conflict_resolved_by="lww-device-{device_id}"`
+
+2. **Undo 윈도우** (Client):
+   - Sync 응답: `{conflict_marker: .lwwRevert(winnerValue, undo_until: now+10s), reason: "Device B edit took priority"}`
+   - UI: 알림 "다른 디바이스 편집이 우선됨 [실행취소] (10초)"
+   - 사용자 액션:
+     - [실행취소] 클릭 → `updated_at = now` 설정 후 재 sync (A의 값이 새 winner)
+     - 10초 timeout → 알림 해제, B의 상태 유지
+
+3. **Temporal Correctness**:
+   - LWW는 서버 timestamp 기반 → client 클록 스큐 영향 없음 (§2.4 ServerTimestamp)
+   - Undo 후 재 sync: 새 `updated_at > B의 updated_at` → 결정론적 재승리
+
+#### Acceptance (§2.4-bis — E7 Gap 해결)
+
+- Device A `.done` 편집, Device B 동시 reschedule → LWW 승자 Activity Log에 `conflict_resolved_by` 기록 ✅
+- Device A가 Sync 응답에서 `.lwwRevert` marker 수신 → 2초 내 알림 표시 ✅
+- 사용자 [실행취소] 10초 내 클릭 → Device A 값 복구, Activity `.todoUndoAccepted` 기록 ✅
+- 10초 timeout → 알림 해제, B의 최종 상태 유지 ✅
+- Snapshot test: `conflict_resolved_by` 필드 device ID 포함 ✅
+- Integration test: E7-001 2-device conflict + LWW revert notification (Step 6) ✅
+
+---
+
 ### 2.5. Member 삭제 정책 (나)
 
 #### 결정
@@ -858,6 +921,76 @@ Archived Member 복구 시 관련 archived Todo 처리는 **사용자에게 묻�
 **Idempotency** (재실행 안전성):
 - 여러 번 실행해도 멱등 (document 이미 없으면 skip)
 - 부분 실패 시 Retry 정책: exponential backoff, max 5회, 최종 실패는 로깅 후 30일 뒤 재시도
+
+---
+
+### 2.5-bis. Archive Expiry Notification + Medical Record Exemption (Phase 1 CRITICAL Gap E9)
+
+#### 결정 (Gap E9 해결)
+
+자동 purge(30일 후)는 조용하게 진행되지 않음. **Day 27에 사전 알림 제공** + **의료 기록은 영구 보관**.
+
+| 논점 | 결정 |
+|------|------|
+| 만료 전 알림 | ✅ Day 27: "3일 뒤 삭제됨" 알림 + [보관 연장] [지금 삭제] |
+| Countdown UI | ✅ 보관함 목록: "3일 뒤 삭제", "27일 뒤 삭제" 색상 구분 |
+| 의료 기록 예외 | ✅ `is_medical_record = true` → auto-purge 제외, 영구 보관 |
+
+#### 데이터 모델 확장
+
+```swift
+struct Todo {
+    // ... 기존 필드 (archived_at, pending_purge_at)
+    // NEW for E9:
+    var is_medical_record: Bool = false      // Vaccine, medical visit 등
+    var purge_warning_sent_at: Timestamp?    // Day 27 알림 발송 추적
+}
+
+struct Activity {
+    // NEW for E9:
+    var action: enum {
+        // ... 기존
+        case todoPurgeWarningNotified        // Day 27 알림 발송
+        case todoPurged                      // 실제 hard delete
+        case todoExpiryExtended              // [보관 연장] 클릭 → pending_purge_at 재설정
+    }
+}
+```
+
+#### Policy Rules (§2.5-bis)
+
+1. **Day 27 Pre-Purge 알림**:
+   - `archived_at + 27일` 도래 시 Cloud Function 트리거
+   - `purge_warning_sent_at = nil`인 경우만 알림 발송 (중복 방지)
+   - Activity 기록: `.todoPurgeWarningNotified`
+   - UI: "이 항목이 3일 뒤 삭제됩니다. [보관 연장] [지금 삭제]"
+
+2. **Countdown UI (보관함)**:
+   - `archived_at`로부터 경과일 계산: `remaining_days = 30 - (today - archived_at)`
+   - 색상 코딩:
+     - Green: 8~30일
+     - Yellow: 3~7일
+     - Red: 1~2일, 그리고 "오늘 삭제됨"
+
+3. **의료 기록 예외**:
+   - `is_medical_record = true` → `pending_purge_at` **설정 안 함** (영구 archive)
+   - UI 배지: "🏥 의료 기록 (영구 보관)"
+   - Vaccine/Medical Visit 같은 Guide에서 생성된 Todo는 자동 `is_medical_record = true`
+
+4. **[보관 연장] 동작**:
+   - 사용자 클릭 → `pending_purge_at = now + 30일` 재설정
+   - Activity: `.todoExpiryExtended` 기록
+   - UI: "30일 더 보관됩니다"
+
+#### Acceptance (§2.5-bis — E9 Gap 해결)
+
+- Archive 생성 시: `pending_purge_at = now + 30일` ✅
+- Day 27 도달 시: Activity `.todoPurgeWarningNotified` 생성, user notification 발송 ✅
+- 보관함 UI: "3일 뒤 삭제" (빨강), "10일 뒤 삭제" (노랑) 표시 ✅
+- [보관 연장] 클릭 → `pending_purge_at` 60일로 재설정, Activity `.todoExpiryExtended` ✅
+- Medical record (`is_medical_record = true`) → no purge timer, "🏥 의료 기록" 배지 ✅
+- Day 30 auto-purge (user action 없을 때): Cloud Function hard delete, Activity `.todoPurged` ✅
+- Integration test: E9-001 archive expiry lifecycle (Step 6) ✅
 
 ---
 
@@ -1637,6 +1770,339 @@ Guide v2: anchor = schoolEnrollmentApplyDate (다른 필드)
 - Cloud Function: Guide v2 배포 trigger 시 `anchor_migration` 규칙 읽고 적용
 - Activity 기록: `.guideAnchorMigrated` (old anchor_ref, new anchor_ref)
 - Test: migration 후 ResolvedWindow 정확한지 확인
+
+---
+
+## 3.0. Cascade Resumability & Activity Log Tracing (Phase 1 CRITICAL Gap E8)
+
+### 문제
+
+사용자가 가족 멤버를 soft-delete하면 Policy #1 (Archive Cascade)이 멤버의 모든 Todo를 bulk archive한다. 10/20 Todos를 archive한 후 네트워크가 끊어진다. 클라이언트가 재시도하지만 진행 상황을 추적하지 않으므로 10개 Todo는 archived, 10개는 pending 상태로 남는다. Activity Log도 불완전하다.
+
+**GDPR 준수 위험**: "right to be forgotten" (E5 계정 삭제)은 **완전한 cascade**를 요구하며, 부분 실행은 compliance 위반이다.
+
+### 결정
+
+#### 강화 정책: Policy #1 (Archive Cascade) & Policy #6 (Member Lifecycle)
+
+**새 데이터 모델 필드**:
+
+```swift
+struct Activity {
+    // ... 기존 필드
+    // NEW for E8 solution:
+    var cascade_id: String?                  // UUID; cascade의 모든 operation을 그룹핑
+    var cascade_operation_index: Int?        // 0-based; cascade 시퀀스 내 위치
+    var cascade_status: CascadeStatus?       // pending / succeeded / failed_retriable / failed_permanent
+}
+
+enum CascadeStatus: String {
+    case pending              // 대기 중, 아직 sync 안 됨
+    case succeeded            // 서버 확인됨
+    case failed_retriable      // 일시적 에러; 재시도 가능
+    case failed_permanent      // 영구적 에러; 수동 개입 필요
+}
+
+// NEW: Cascade Resume Queue (local client-side, Firestore에 persist하지 않음)
+struct CascadeTask {
+    var cascade_id: String
+    var operation_index: Int
+    var action: CascadeAction               // archive, delete 등
+    var target_ids: [String]                // 영향을 받는 Todo/Member ID들
+    var status: CascadeStatus = .pending
+    var retry_count: Int = 0
+    var created_at: Date
+}
+```
+
+**정책 규칙**:
+
+1. **Cascade 식별 및 그룹핑**:
+   - Cascade를 시작하는 모든 작업(Member soft-delete, unsubscribe)이 고유한 `cascade_id` (UUID)를 생성한다.
+   - Cascade의 일부로 생성되는 모든 Activity 레코드는 같은 `cascade_id`를 공유한다.
+   - 예: Member soft-delete cascade C1이 `cascade_id = "abc-123"`을 생성하면, 20개 Todo archive는 각각 `cascade_id = "abc-123"`로 태그된 20개의 Activity 레코드를 생성한다.
+
+2. **복구 메커니즘 (Resumability)**:
+   - 클라이언트가 로컬 **Cascade Resume Queue** (메모리 또는 SQLite, Firestore에 sync하지 않음)를 유지한다.
+   - Cascade 시작 시: 모든 operation을 queue에 추가하고 status = `.pending`으로 설정.
+   - 각 operation이 성공적으로 sync되면: Activity Log에서 status = `.succeeded`로 표시.
+   - 네트워크 에러 발생 시:
+     - Operation을 status = `.failed_retriable`로 표시.
+     - Cascade queue를 일시 중지.
+     - 네트워크 복구 시: 첫 번째 `.pending` 또는 `.failed_retriable` operation부터 queue를 재개.
+     - **멱등성 보증**: 이미 성공한 operation을 재적용하는 것(Firestore Doc의 `updated_at` timestamp로 판정)은 LWW 하에서 안전 — Todo가 이미 archived되어 있으면 archive를 재적용해도 no-op이다.
+
+3. **Cascade 구성 안전성** (O1-O15 Overlaps):
+   - 여러 cascade가 충돌할 수 있을 때(예: Member soft-delete C1이 unsubscribe C3와 겹침), **Activity Log가 순서 보증을 제공**: Cascade는 `cascade_id` 생성 timestamp로 순서가 정해진다. 순서대로 replay하면 결정론적 결과를 보장한다.
+   - **Active Member Guard** (O7, O10 overlap): Soft-delete된 멤버의 cascade가 active 멤버의 cascade와 겹치면, Activity Log sequencing + Firestore LWW는 한 cascade가 완전히 완료된 후에 다른 cascade가 시작하도록 보장한다.
+
+4. **모니터링 & 알림**:
+   - 클라이언트가 cascade 진행 상황을 로깅: "C1-Member-Delete: 10/20 operations synced".
+   - Cascade status = `.failed_retriable`이 5분 이상 지속되면: **Debug 배너** ("Archiving in progress… stuck. Please check connection.")
+   - Cascade가 최대 재시도(3회)에 도달하면: status = `.failed_permanent`로 표시, analytics에 escalate (data integrity incident).
+
+#### 수용 기준
+
+- ✅ Member soft-delete cascade가 Activity Log에서 고유한 `cascade_id` 생성
+- ✅ 각 cascading Todo archive는 같은 `cascade_id` + sequential `cascade_operation_index`로 태그됨
+- ✅ Cascade 중 네트워크 에러: Queue가 `.failed_retriable`로 표시되고 일시 중지됨
+- ✅ 네트워크 복구: Resume queue가 첫 번째 pending operation부터 계속됨
+- ✅ 이미 archived된 Todo 재적용 (멱등성): Firestore Batch가 기존 archive 상태를 감지하여 중복 레코드 없음
+- ✅ Activity Log: Cascade_id로 태그된 N개 operation이 모두 succeeded 상태로 표시됨 (recovery 후)
+- ✅ Integration test: Member soft-delete 중 시뮬레이션된 네트워크 drop (E8-001)
+- ✅ Compliance test: 여러 네트워크 interruption이 있어도 계정 삭제(E5) cascade가 100% 완료됨
+
+---
+
+## 3.1. Account Deletion Cascade Completeness & GDPR Verification (Phase 1 CRITICAL Gap E5)
+
+### 문제
+
+사용자가 계정 삭제를 요청한다. Policy #6 (Member Lifecycle)이 multi-member cascade C2 (모든 멤버의 데이터 hard-delete)를 트리거한다. Member A 삭제 후(20개 operation), 가족에도 Member B(15개 operation)가 있다. B 삭제가 5개 operation만 진행된 후 실패하면, 요청이 완료된 것처럼 보이지만 10개의 orphaned Todos/subscriptions이 남는다. 사용자 데이터가 완전히 삭제되지 않는다. GDPR "right to be forgotten" 위반.
+
+### 결정
+
+#### 강화 정책: Policy #6 (Member Lifecycle) + Cascade 완전성 검증
+
+**새 데이터 모델 필드**:
+
+```swift
+struct FamilyMember {
+    // ... 기존 필드
+    // NEW for E5 solution:
+    var deletion_requested_at: Timestamp?    // 삭제 초기화 표시 (아직 deleted 아님)
+    var deletion_verified_at: Timestamp?     // 삭제 후 검증 완료
+    var deletion_verification_hash: String?  // 삭제된 데이터 snapshot의 SHA-256 hash (audit용)
+}
+
+// Audit Log (Activity Log와 별개, compliance용):
+struct DeletionAuditRecord {
+    var deletion_request_id: String          // UUID; 전체 삭제 요청 추적
+    var member_id: String
+    var family_id: String
+    var initiated_by: String                 // 삭제를 요청한 memberId
+    var initiated_at: Timestamp
+    var cascade_id: String                   // Activity Log cascade와 링크
+    
+    // 삭제 검증:
+    var deletion_completed_at: Timestamp?
+    var verification_results: VerificationResults
+    var compliance_status: ComplianceStatus  // pending / verified / failed
+}
+
+enum VerificationResults {
+    case complete(
+        todos_deleted: Int,
+        subscriptions_deleted: Int,
+        members_deleted: Int,
+        verification_hash: String
+    )
+    case incomplete(
+        todos_deleted: Int,
+        todos_remaining: Int,
+        subscriptions_deleted: Int,
+        subscriptions_remaining: Int
+    )
+    case error(message: String)
+}
+
+enum ComplianceStatus: String {
+    case pending
+    case verified         // ✅ GDPR 준수 삭제 확인됨
+    case failed           // ❌ 불완전; 수동 개입 필요
+}
+```
+
+**정책 규칙**:
+
+1. **삭제 요청 초기화**:
+   - 사용자가 계정 삭제를 요청 → 서버가 `compliance_status = .pending`인 DeletionAuditRecord를 생성.
+   - Parent family Member에 `deletion_requested_at = now` 설정 (삭제 표시, 아직 hard delete는 하지 않음).
+   - 확인 다이얼로그 표시: "모든 가족 데이터가 영구 삭제됩니다 (N Todos, M subscriptions). 이는 취소할 수 없습니다."
+
+2. **Cascade 완전성 (Multi-Member C2)**:
+   - 가족 삭제는 **모든 active 멤버**(삭제 요청자만 아님)를 터치한다.
+   - Deletion cascade C2가 단일 `cascade_id`를 생성하며, operation은 순차적으로 진행:
+     - Phase 1: 모든 멤버를 soft-delete (`status = archived`, `deletion_requested_at` 설정).
+     - Phase 2: 모든 멤버의 모든 Todos 삭제.
+     - Phase 3: 모든 멤버의 모든 GuideSubscriptions 삭제.
+     - Phase 4: 모든 멤버 레코드 hard-delete.
+   - **원자성 의미**: 모든 phase가 성공하거나 cascade가 rollback (Firestore Batch atomic semantics).
+   - 네트워크 실패 시: Resume queue (§3.0 Cascade Resumability)가 completion까지 계속됨.
+
+3. **삭제 후 검증** (Compliance 검증):
+   - Cascade가 status = `.succeeded`로 완료된 후:
+     - 서버가 검증 쿼리를 실행: 모든 삭제된 멤버의 remaining Todos/Subscriptions 개수 카운트.
+     - Count == 0이면 → `compliance_status = .verified`, snapshot hash 기록.
+     - Count > 0이면 → `compliance_status = .failed`, orphans 로그, operator에 escalate.
+   - VerificationResults를 DeletionAuditRecord에 저장 (audit trail용, immutable).
+   - `deletion_verified_at = now` 설정 (삭제가 legally complete된 timestamp).
+
+4. **Cascade Resume 통합** (E8과 공유):
+   - E5 cascade는 **E8과 동일한 resume queue mechanism** 사용 — 중복 구현 불필요.
+   - DeletionAuditRecord는 Activity Log의 `cascade_id`를 통해 완전한 추적성 제공.
+   - Resume queue가 cascade 중 네트워크 실패 처리 (A의 20개 operation sync, B의 15개 중 5개 후 실패 → resume은 operation 6부터 계속).
+
+5. **삭제 검증 Hash**:
+   - 삭제 시작 전: 모든 대상 데이터의 SHA-256 hash 계산:
+     ```
+     hash(sorted_todo_ids + sorted_subscription_ids + member_ids)
+     ```
+   - 삭제 후: 남은 데이터에서 같은 hash 재계산 (empty여야 하며, hash mismatch면 감지).
+   - DeletionAuditRecord에 original hash 저장 (audit trail: 무엇을 대상으로 했는지 증명).
+
+6. **Activity Log + Compliance Audit**:
+   - Activity Log: `.memberHardDeleted` action이 cascade 형태로 정상 진행 (각 Todo 삭제에 대한 Activity 레코드), `cascade_id`로 태그됨.
+   - Compliance Audit: Separate immutable DeletionAuditRecord (Activity Log 제외) — 법적 보관(7-10년).
+   - 둘 다 `deletion_request_id` + `cascade_id`를 통해 완전한 추적성 제공.
+
+#### 수용 기준
+
+- ✅ Members A, B, C가 있는 가족 → deletion_request가 `compliance_status = .pending`인 DeletionAuditRecord 생성
+- ✅ Cascade C2가 모든 멤버의 데이터를 원자적으로 삭제 (모든 phase 성공)
+- ✅ Cascade 후 검증: A, B, C의 remaining Todos/Subscriptions 개수 = 0
+- ✅ DeletionAuditRecord 업데이트: `compliance_status = .verified`, `deletion_verified_at = now`, `deletion_verification_hash` 값 채워짐
+- ✅ Orphan 감지: 5/20 Todos 남음 → `compliance_status = .failed`, VerificationResults에 불완전한 개수 표시
+- ✅ Activity Log: 모든 member + todo deletion action이 같은 `cascade_id` + sequential `cascade_operation_index`로 태그됨
+- ✅ Audit Log: DeletionAuditRecord immutable, 10년간 보관 (Firestore Rules TTL과 별개)
+- ✅ Hash 검증: Pre-deletion hash ≠ post-deletion hash가 데이터 실제 제거 증명
+- ✅ Integration test: Mid-cascade 네트워크 실패가 있어도 multi-member 계정 삭제 (E5-001)
+- ✅ Compliance audit: DeletionAuditRecord가 삭제 후 verified 상태 올바르게 표시
+
+---
+
+## 3.2. Offline Sync Queue with Operation Ordering (Phase 1 HIGH Gap D4)
+
+### 문제
+
+사용자가 offline 상태에서 Undo를 수행한다. 클라이언트가 timestamp를 비교하는 LWW를 사용하기 때문에, 클라이언트의 clock skew나 시간 역행으로 인해 Undo operation의 순서가 뒤바뀔 수 있다. 예: 사용자가 "편집 → Undo"를 수행했으나 network sync 시 "Undo → 편집" 순서로 적용되어 Undo가 무효화된다.
+
+**근본 원인**: Policy #4 (Offline Sync)가 LWW (timestamp 기반)만 사용하며, 같은 device 내 operation sequence를 보존하지 않음.
+
+### 결정
+
+#### 강화 정책: Policy #4 (Offline Sync) + FIFO Queue
+
+**새 데이터 모델 필드**:
+
+```swift
+struct TodoWriteOperation {
+    // ... 기존 필드
+    // NEW for D4 solution:
+    var local_seq_num: Int              // Client-generated sequence number (monotonically increasing per device)
+    var device_id: String               // Device identifier (e.g., UUID)
+}
+
+struct Activity {
+    // ... 기존 필드
+    var operation_sequence: Int?        // Server-assigned sequence for audit trail
+    var device_id: String?              // Identifies which device sent the write
+}
+```
+
+**정책 규칙**:
+
+1. **FIFO Sync Queue (Client-side)**:
+   - 모든 offline write가 로컬 queue에 추가될 때, `local_seq_num`을 monotonically 증가시키며 할당.
+   - Example: Edit (seq=1), Undo (seq=2), Pin (seq=3) → 순서대로 queue 저장.
+   - Network 복구 시: queue를 순서대로 sync.
+
+2. **Server-side Operation Sequencing**:
+   - 각 write 요청에 `local_seq_num` + `device_id` 포함.
+   - Server: 같은 device_id에 대해 `local_seq_num` 오름차순으로 operation 적용.
+   - Conflict 감지: 들어온 operation의 `local_seq_num < server가 마지막으로 본 seq_num`이면 out-of-order → Activity Log 기록 후 discard (이미 적용됨).
+
+3. **Activity Log Recording**:
+   - 각 operation 적용 시: `operation_sequence` = server-assigned sequence 기록.
+   - `device_id` = write 출처 device 기록.
+   - Offline undo race 감지 시: Activity action `.offlineSyncConflict` 생성.
+
+4. **Idempotency & Fallback**:
+   - Out-of-order operation detected → client re-sync (마지막 성공한 seq_num 이후부터).
+   - Server log는 audit trail로 보존 (나중에 "뭐가 됐는데?" 추적 가능).
+
+#### 수용 기준
+
+- ✅ Offline 상태에서 Edit (seq=1) → Undo (seq=2) → Online sync
+- ✅ Server: Edit, 그 다음 Undo 순서대로 적용 (LWW timestamp가 아닌 seq_num 기준)
+- ✅ Clock skew 시나리오: Undo의 server timestamp가 Edit보다 이전이어도 seq_num 순서 보장
+- ✅ Out-of-order operation 감지 시 Activity Log `.offlineSyncConflict` 기록
+- ✅ Client re-sync: 마지막 성공한 seq_num 이후 operation부터 재시도
+- ✅ Undo atomicity: sequence ordering으로 보장 (timestamp skew에 불변)
+- ✅ Integration test: Offline undo race (D4-001)
+
+---
+
+## 3.3. Guide Version Locking at Resubscribe (Phase 1 HIGH Gap W4)
+
+### 문제
+
+사용자가 Guide 재구독 다이얼로그를 열어놓은 상태에서, 서버가 Guide를 v1→v2로 업데이트한다 (예: min-interval 규칙 변경). 사용자가 "Reset"을 클릭하면, 시스템이 최신 v2 규칙을 사용하여 todos를 생성한다. 하지만 사용자는 v1 규칙 정보를 바탕으로 결정했으므로 의료 안전 위험이 생긴다 (권장되는 최소 간격이 달라짐).
+
+**근본 원인**: Policy #2 (Subscription), #8 (Baseline Recalc), #10 (Resubscribe)이 resubscribe flow 중 guide version을 잠그지 않음.
+
+### 결정
+
+#### 강화 정책: Policy #2, #8, #10 (Version Locking at Resubscribe)
+
+**새 데이터 모델 필드**:
+
+```swift
+struct GuideSubscription {
+    // ... 기존 필드
+    // NEW for W4 solution:
+    var resubscribe_locked_guide_version: Int?    // Version locked when resubscribe dialog opened
+    var version_mismatch_detected_at: Timestamp?  // If guide was updated during dialog
+    var version_applied_at: Timestamp?            // When C4/C5 cascade actually applied version
+}
+
+struct Activity {
+    // ... 기존 필드
+    var guide_version_used: Int?                  // Version applied (for audit)
+    var guide_version_available: Int?             // Latest version at time of action
+}
+```
+
+**정책 규칙**:
+
+1. **Version Locking at Dialog Open**:
+   - 사용자가 Guide 재구독 다이얼로그를 열 때: `resubscribe_locked_guide_version = 현재 guide version` 저장.
+   - Reset/Resume 다이얼로그가 열려있는 동안 guide가 v2로 업데이트 → `version_mismatch_detected_at = now` 세팅 (숨겨진 상태).
+
+2. **Version Mismatch Detection & UI**:
+   - Reset/Resume 선택 직전: 
+     - `latest_version > resubscribe_locked_guide_version` 확인.
+     - True이면 → 사용자에게 UI 알림: **"가이드가 업데이트되었습니다. 변경사항 확인?"** 
+     - Button options: `[확인하기]` (changelog 표시) or `[그대로 진행]` (locked version 사용).
+
+3. **Changelog Display (Optional)**:
+   - User가 `[확인하기]` 클릭 → Changelog 표시:
+     ```
+     v1: min_interval = 4주
+     v2: min_interval = 3주 (변경사항)
+     ```
+   - Major version bump (의료 규칙 변경) 감지 시 경고 배지.
+
+4. **Cascade with Locked Version**:
+   - C4 (Reset cascade) / C5 (Resume cascade): `resubscribe_locked_guide_version` 사용하여 Todos 생성.
+   - 최신 version 무시하고 locked version의 rules 적용.
+   - Activity Log: `guide_version_used = locked_version`, `guide_version_available = latest_version` 기록.
+
+5. **Medical Safety**:
+   - Major version bump (min_interval/baseline 변경) detected → 자동 경고.
+   - User의 선택을 존중 (locked version으로 진행하거나, changelog 보고 다시 결정).
+
+#### 수용 기준
+
+- ✅ 사용자가 재구독 다이얼로그 열기 → `resubscribe_locked_guide_version = 현재 version` 저장
+- ✅ Dialog 열려있는 동안 guide v1→v2 업데이트
+- ✅ Reset/Resume 선택 직전: Version mismatch 감지 → UI 알림 표시
+- ✅ User `[확인하기]` → Changelog 표시 (v1→v2 변경사항)
+- ✅ User `[그대로 진행]` → C4/C5 cascade가 locked v1 규칙 사용하여 Todos 생성
+- ✅ Activity Log: `guide_version_used`, `guide_version_available` 모두 기록
+- ✅ Medical rule 변경 감지: 경고 배지 표시
+- ✅ Todos 생성 후 검증: 생성된 todos가 v1 rules 적용 확인
+- ✅ Integration test: Version-aware resubscribe (W4-001)
 
 ---
 
