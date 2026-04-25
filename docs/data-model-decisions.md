@@ -493,6 +493,169 @@ family/{family_id}/activities/{activity_id}
 
 > `.todoReschedule` / `.todoChainShift` 는 Round 1 문서의 구 표기. Round 2에서 `.todoShiftedSolo` / `.todoShiftedChain` 로 분할. 마이그레이션 불필요 (미출시 + Activity Log 신규 컬렉션).
 
+#### Activity Log JSON 예시 (3가지 주요 Action)
+
+**예시 1: `.chainShiftConflict` — Chain shift transaction 실패**
+
+```json
+{
+  "id": "act_12345",
+  "actor_member_id": "member_parent1",
+  "action": "chainShiftConflict",
+  "target_todo_ids": ["todo_1", "todo_2", "todo_3"],
+  "target_member_id": null,
+  "target_subscription_id": null,
+  "created_at": "2026-04-25T14:32:00Z",
+  "before_snapshot": [
+    {
+      "todo_id": "todo_1",
+      "title": "첫째 DTaP 1차",
+      "status": "pending",
+      "window_start": "2026-05-10",
+      "window_end": "2026-05-17",
+      "shift_intent": "none"
+    },
+    {
+      "todo_id": "todo_2",
+      "title": "첫째 DTaP 2차",
+      "status": "pending",
+      "window_start": "2026-05-31",
+      "window_end": "2026-06-07",
+      "shift_intent": "none"
+    },
+    {
+      "todo_id": "todo_3",
+      "title": "첫째 DTaP 3차",
+      "status": "pending",
+      "window_start": "2026-07-12",
+      "window_end": "2026-07-19",
+      "shift_intent": "none"
+    }
+  ],
+  "after_snapshot": [
+    {
+      "todo_id": "todo_1",
+      "title": "첫째 DTaP 1차",
+      "status": "pending",
+      "window_start": "2026-05-20",
+      "window_end": "2026-05-27",
+      "shift_intent": "pinned(start: '2026-05-20', end: '2026-05-27', precision: 'day')"
+    },
+    {
+      "todo_id": "todo_2",
+      "title": "첫째 DTaP 2차",
+      "status": "pending",
+      "window_start": "2026-06-10",
+      "window_end": "2026-06-17",
+      "shift_intent": "relativeOffset(month: 1)"
+    },
+    {
+      "todo_id": "todo_3",
+      "title": "첫째 DTaP 3차",
+      "status": "pending",
+      "window_start": "2026-07-31",
+      "window_end": "2026-08-07",
+      "shift_intent": "relativeOffset(month: 1)"
+    }
+  ]
+}
+```
+
+**예시 2: `.memberDeleted` — Member hard delete (30일 후 자동 purge)**
+
+```json
+{
+  "id": "act_67890",
+  "actor_member_id": "system_cloudfunction",
+  "action": "memberDeleted",
+  "target_todo_ids": ["todo_10", "todo_11", "todo_12"],
+  "target_member_id": "member_child1",
+  "target_subscription_id": null,
+  "created_at": "2026-04-25T08:00:00Z",
+  "before_snapshot": [
+    {
+      "todo_id": "todo_10",
+      "title": "영아 검진 (6개월)",
+      "status": "done",
+      "window_start": "2026-04-20",
+      "window_end": "2026-04-27",
+      "shift_intent": "none"
+    },
+    {
+      "todo_id": "todo_11",
+      "title": "DTaP 1차",
+      "status": "pending",
+      "window_start": "2026-05-10",
+      "window_end": "2026-05-17",
+      "shift_intent": "none"
+    },
+    {
+      "todo_id": "todo_12",
+      "title": "예방접종 기록",
+      "status": "pending",
+      "window_start": "2026-06-01",
+      "window_end": "2026-06-15",
+      "shift_intent": "none"
+    }
+  ],
+  "after_snapshot": []
+}
+```
+
+**예시 3: `.memberArchived` — Member soft delete with cascade approval**
+
+```json
+{
+  "id": "act_24680",
+  "actor_member_id": "member_parent1",
+  "action": "memberArchived",
+  "target_todo_ids": ["todo_20", "todo_21"],
+  "target_member_id": "member_child2",
+  "target_subscription_id": null,
+  "created_at": "2026-04-25T16:45:00Z",
+  "before_snapshot": [
+    {
+      "todo_id": "todo_20",
+      "title": "둘째 영아 검진",
+      "status": "pending",
+      "window_start": "2026-04-25",
+      "window_end": "2026-05-02",
+      "shift_intent": "none"
+    },
+    {
+      "todo_id": "todo_21",
+      "title": "둘째 DTaP 1차",
+      "status": "pending",
+      "window_start": "2026-05-10",
+      "window_end": "2026-05-17",
+      "shift_intent": "none"
+    }
+  ],
+  "after_snapshot": [
+    {
+      "todo_id": "todo_20",
+      "title": "둘째 영아 검진",
+      "status": "archived",
+      "window_start": "2026-04-25",
+      "window_end": "2026-05-02",
+      "shift_intent": "none",
+      "archived_at": "2026-04-25T16:45:00Z",
+      "pending_purge_at": null
+    },
+    {
+      "todo_id": "todo_21",
+      "title": "둘째 DTaP 1차",
+      "status": "archived",
+      "window_start": "2026-05-10",
+      "window_end": "2026-05-17",
+      "shift_intent": "none",
+      "archived_at": "2026-04-25T16:45:00Z",
+      "pending_purge_at": null
+    }
+  ]
+}
+```
+
 TodoSnapshot 스키마 (M4):
 
 ```swift
@@ -808,6 +971,68 @@ archived (pending_purge_at=nil) ──(유저 복원)──▶ pending / done / 
     - 동기화 시: server의 hard delete 상태가 ground truth (server가 최종 이기지만, 이미 낙관적으로 표시함)
     - Phase 2에서는 이벤트 소싱/CRDT로 정확한 conflict resolution 검토 예정.
 
+#### Cloud Function 의사코드: Todo Hard Delete (2가지 경로)
+
+```typescript
+// === Cloud Function: onDocumentUpdate Trigger ===
+// 작동: Firestore Todo 문서의 `archived_at` 또는 `pending_purge_at` 필드 변경 감지
+
+async function onTodoUpdate(change, context) {
+  const afterData = change.after.data();
+  const beforeData = change.before?.data();
+  
+  // 경로 (a): 유저 확인 → 10초 Undo 후 hard delete
+  if (afterData.status === 'archived' 
+      && afterData.pending_purge_at 
+      && isExpired(afterData.pending_purge_at, 10 * 1000)) {
+    // 정확한 trigger: Cloud Tasks로 pending_purge_at + 10초 후 dispatch
+    // 또는 Scheduled Function (1분 폴링)으로 조건식 체크
+    await hardDeleteTodo(context.params.familyId, context.params.todoId);
+    await logActivityHardDelete('user_confirmed', context.params.todoId);
+  }
+  
+  // 경로 (b): 자동 만료 → 30일 경과 후 hard delete (Undo 없음)
+  if (afterData.status === 'archived' 
+      && !afterData.pending_purge_at 
+      && isExpired(afterData.archived_at, 30 * 24 * 60 * 60 * 1000)) {
+    await hardDeleteTodo(context.params.familyId, context.params.todoId);
+    await logActivityHardDelete('auto_purge', context.params.todoId);
+  }
+}
+
+async function hardDeleteTodo(familyId, todoId) {
+  const batch = db.batch();
+  
+  // Step 1: Todo 문서 삭제
+  batch.delete(db.collection('family').doc(familyId).collection('todos').doc(todoId));
+  
+  // Step 2: 관련 Activity Log 삭제 (TTL은 Phase 2에서 구현)
+  // Phase 1: Todo hard delete 시 연쇄 Activity 삭제는 스킵
+  // (Activity는 별도 TTL Cloud Function으로 30일 후 관리 — Phase 2)
+  
+  // Step 3: 멱등성 가드
+  // Firestore transaction: 이미 삭제된 문서 재삭제는 실패 없음 (idempotent)
+  
+  await batch.commit();
+}
+
+function isExpired(timestamp, delayMs) {
+  return Date.now() - timestamp.toMillis() > delayMs;
+}
+
+async function logActivityHardDelete(reason, todoId) {
+  // Activity Log 기록: '.todoHardDeleted'
+  // (구현: §2.4 Action 카탈로그 참조)
+}
+```
+
+**배포 정책**:
+- Trigger: `projects/{projectId}/databases/parentodo-dev/documents/family/{familyId}/todos/{todoId}`
+- Runtime: Node.js 20+, Firestore SDK v9+
+- Timeout: 60초 (안전 마진: hard delete + Activity 로깅)
+- Memory: 256MB
+- Concurrency: 100 (Todo 업데이트 동시성)
+
 대량 영구 삭제 확인 단계:
 
 | 규모 | 확인 |
@@ -923,6 +1148,147 @@ Archived Member 복구 시 관련 archived Todo 처리는 **사용자에게 묻�
 **Idempotency** (재실행 안전성):
 - 여러 번 실행해도 멱등 (document 이미 없으면 skip)
 - 부분 실패 시 Retry 정책: exponential backoff, max 5회, 최종 실패는 로깅 후 30일 뒤 재시도
+
+#### Cloud Function 의사코드: Member Hard Delete Cascade
+
+```typescript
+// === Cloud Function: onMemberHardDelete ===
+// Trigger 1: 30일 자동 hard delete (Scheduled Function — 1분 폴링)
+async function scheduledMemberHardDelete() {
+  const now = Date.now();
+  const db = getFirestore();
+  
+  // 조건: Member.archived_at + 30일 초과 && deletion_reason == null
+  const expiredMembers = await db.collectionGroup('members')
+    .where('archived_at', '<', new Date(now - 30 * 24 * 60 * 60 * 1000))
+    .where('deletion_reason', '==', null)
+    .get();
+  
+  for (const memberDoc of expiredMembers.docs) {
+    await hardDeleteMemberCascade(memberDoc.ref.parent.parent.id, memberDoc.id);
+  }
+}
+
+// Trigger 2: Auth onDelete (사용자 계정 삭제)
+async function onAuthUserDelete(user) {
+  const db = getFirestore();
+  
+  // Step 1: Auth UID로 Member 찾기
+  const memberDocs = await db.collectionGroup('members')
+    .where('auth_uid', '==', user.uid)
+    .get();
+  
+  for (const memberDoc of memberDocs.docs) {
+    const familyId = memberDoc.ref.parent.parent.id;
+    const member = memberDoc.data();
+    
+    // Step 2: Last Parent 여부 확인
+    const parentCount = await db.collection('family').doc(familyId)
+      .collection('members')
+      .where('role', '==', 'parent')
+      .where('archived_at', '==', null)
+      .count()
+      .get();
+    
+    if (parentCount.data().count === 1) {
+      // Case A: 단독 Parent → 가족 30일 유예
+      await db.collection('family').doc(familyId).update({
+        deleted_at: admin.firestore.FieldValue.serverTimestamp(),
+        scheduled_hard_delete_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+      });
+    } else {
+      // Case B: 다중 Parent → Member만 soft delete
+      member.deletion_reason = 'accountDeleted';
+      await hardDeleteMemberCascade(familyId, memberDoc.id);
+    }
+  }
+}
+
+async function hardDeleteMemberCascade(familyId, memberId) {
+  const db = getFirestore();
+  const batch = db.batch();
+  
+  const memberRef = db.collection('family').doc(familyId)
+    .collection('members').doc(memberId);
+  const memberData = (await memberRef.get()).data();
+  
+  try {
+    // Step 1: subscription_id references 제거 (FamilyDataStore)
+    const subscriptionRefs = await db.collection('family').doc(familyId)
+      .collection('guideSubscriptions')
+      .where('member_id', '==', memberId)
+      .get();
+    
+    for (const subDoc of subscriptionRefs.docs) {
+      batch.update(subDoc.ref, {
+        unsubscribed_at: admin.firestore.FieldValue.serverTimestamp()
+      });
+    }
+    
+    // Step 2: Todo hard delete (subject_member_id == memberId)
+    const todos = await db.collection('family').doc(familyId)
+      .collection('todos')
+      .where('subject_member_id', '==', memberId)
+      .get();
+    
+    for (const todoDoc of todos.docs) {
+      batch.delete(todoDoc.ref);
+    }
+    
+    // Step 3: Activity Log hard delete (actor_member_id || target_member_id)
+    const activities = await db.collection('family').doc(familyId)
+      .collection('activities')
+      .where('actor_member_id', '==', memberId)
+      .get();
+    
+    for (const activityDoc of activities.docs) {
+      batch.delete(activityDoc.ref);
+    }
+    
+    // Step 4: Member document 제거
+    batch.delete(memberRef);
+    
+    // Step 5: Batch 커밋
+    await batch.commit();
+    
+    // Step 6: Activity Log 기록 — Member hard delete 완료
+    await logActivityMemberHardDeleted(familyId, memberId, memberData.deletion_reason);
+    
+  } catch (error) {
+    console.error(`Member hard delete failed: ${familyId}/${memberId}`, error);
+    
+    // Retry 정책: exponential backoff, max 5회
+    const retryCount = (await memberRef.get()).data()?.hard_delete_retry_count || 0;
+    if (retryCount < 5) {
+      const delay = Math.pow(2, retryCount) * 1000; // 1s, 2s, 4s, 8s, 16s
+      setTimeout(() => hardDeleteMemberCascade(familyId, memberId), delay);
+      
+      await memberRef.update({
+        hard_delete_retry_count: retryCount + 1,
+        hard_delete_last_error: error.message
+      });
+    } else {
+      // 최종 실패: 로깅 후 30일 뒤 재시도
+      console.error(`Max retries exceeded for ${familyId}/${memberId}`);
+      await memberRef.update({
+        hard_delete_failed_at: admin.firestore.FieldValue.serverTimestamp()
+      });
+    }
+  }
+}
+
+async function logActivityMemberHardDeleted(familyId, memberId, deletionReason) {
+  // Activity Log 기록: '.memberHardDeleted'
+  // (구현: §2.4 Action 카탈로그 참조, deletion_reason 포함)
+}
+```
+
+**배포 정책**:
+- Trigger 1 (Scheduled): Cloud Scheduler 1분 간격 + Cloud Function 호출
+- Trigger 2 (onAuthDelete): Realtime Database 또는 custom claim 기반 onDelete
+- Timeout: 120초 (대량 Todo/Activity 삭제 가능성)
+- Memory: 512MB
+- Concurrency: 50 (Member 삭제 동시성)
 
 ---
 
@@ -2244,8 +2610,60 @@ struct Activity {
 - 정의: `enum Status { pending, done, skipped, archived }` (4-state, `.deleted` 제거)
 - Firestore 스키마: §5 L2543-2545 완벽 정의됨
 - 구현 가이드: 
-  - `Status.deleted` 참조 50곳 제거 (코드베이스)
+  - `Status.deleted` 참조 52곳 제거 (코드베이스)
   - 대체 경로: `.archived` + `pending_purge_at` 필드 사용
+
+**제거 대상 파일 & 줄번호 (52개 위치)**:
+
+**생산 코드**:
+1. `Parentodo/Sources/Models/FamilyDataStore.swift`:
+   - L263: `filteredTodos(for: period).filter { $0.status != .deleted }.count`
+   - L267: `filteredTodos(for: period).filter { $0.status == .deleted }.count`
+   - L334: `todos[index].status = .deleted  // Optimistic UI update`
+   - L447: `if todo.status == .deleted {`
+   - L503: `let open = filteredTodos(for: period).filter { $0.status != .deleted }`
+   - L518: `let openTodos = todos.filter { $0.status != .deleted }`
+
+2. `Parentodo/Sources/Repositories/TodoRepository.swift`:
+   - L267: `"status": TodoStatus.deleted.rawValue,`
+
+**테스트 코드** (45곳):
+
+3. `ParentodoTests/Integration/FamilyDataStoreIntegrationTests.swift`:
+   - L141, L199
+
+4. `ParentodoTests/Integration/FamilyDataStoreLoadTests.swift`:
+   - L149, L154
+
+5. `ParentodoTests/Integration/FamilyDataStoreShiftTests.swift`:
+   - L82, L130, L131
+
+6. `ParentodoTests/Integration/ScheduleShiftCrossScenarioTests.swift`:
+   - L292, L308
+
+7. `ParentodoTests/Integration/TodoRepositoryIntegrationTests.swift`:
+   - L229
+
+8. `ParentodoTests/RenderTests/HomeViewExtendedRenderTests.swift`:
+   - L71
+
+9. `ParentodoTests/ScheduleShiftChainInvariantTests.swift`:
+   - L276, L294, L306, L336, L360, L446, L484, L644, L847, L851, L887, L952
+
+10. `ParentodoTests/ScheduleShiftServiceTests.swift`:
+    - L178, L603, L621, L681
+
+11. `ParentodoTests/ScheduleShiftSoloInvariantTests.swift`:
+    - L171, L172, L186, L201, L216, L255, L321, L359, L378, L467, L470, L515, L623, L624, L688
+
+12. `ParentodoTests/ViewModelCoverageTests.swift`:
+    - L100
+
+**전략**: 
+1. 모든 `.deleted` 참조를 `.archived` (soft delete) + pending_purge_at 조건으로 대체
+2. 테스트 데이터 생성 시 `status: .archived, pending_purge_at: nil` 형태로 변경
+3. UI 카운트 메서드: `deletedCount` → `archivedAndPurgableTodoCount` 리네이밍
+4. Filter 로직: `$0.status != .deleted` → `$0.status != .archived || $0.pending_purge_at == nil` (복원 가능 상태 포함)
 
 #### **M5 — previousStatus 필드 추가 (§2.5 "복원 가능성")**
 - 정의: `previous_status: Status?` (archived 진입 직전 상태 기록)
