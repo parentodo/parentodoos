@@ -1103,7 +1103,7 @@ UI 목업 (최종 디자인은 §4.1):
 - v2 규칙 삭제는 Todo archive 트리거하지 않음 — `schedule_rule` 스냅샷 보존 확인 (§2.1 #3, §X2)
 - Guide v2 승인 다이얼로그에 "삭제된 N개 — 기존 Todo 유지" 섹션 노출
 - Activity: 재구독은 `.subscriptionSubscribed` 1건 (개별 `.todoRestored` 분리 안 됨)
-  - **Reset 경로**: `.subscriptionSubscribed` + 신규 생성 Todo들의 `.todoCreated` 묶음 1건 (§2.4 Action 카탈로그). 개별 Todo별 분리하지 않음.
+  - **Reset 경로**: `.subscriptionSubscribed` 1건 + 신규 생성 Todo들 각각의 `.todoCreated` 기록 (§2.4 Action 카탈로그, Option A). 개별 Todo별로 분리하여 생성 이력 추적 가능.
   - **Resume 경로**: `.subscriptionSubscribed` 1건만 기록. 복원된 Todo들은 action 분리 없음 (archived 상태 역전이므로 history 상 "일어나지 않은 일"로 취급).
 
 #### Acceptance (C3 — 재구독 필드 의미론)
@@ -1401,6 +1401,245 @@ Round 2에서 도입된 "archive = 유저 직접 입력만" 제약과 그로부�
 
 ---
 
+## 2.8. Critical Clarifications — 저빈도 크리티컬 패턴 (Round 4)
+
+Phase 1 구현 전 **마지막 검토 라운드**. 5개 항목은 빈도는 낮지만 실패 시 의료 오류·데이터 손실·가족 신뢰 문제 초래.
+
+---
+
+### 2.8.1. Member.birthDate 설정 시 Anchor 재계산 Trigger
+
+#### 문제
+
+아이가 태어나면 `birthDate` 설정. 이 시점에 기존 pending todo (null anchor 상태)들이 window를 계산할 수 있게 되어야 함.
+
+```
+Timeline:
+- 예정일 2026-05-01: dueDate 설정 → subscription "신생아 예방접종" 구독
+  → todo window = null (anchor 부재)
+- 출생 2026-04-28: birthDate 설정
+  → 기존 pending todo들 window 재계산 필요
+```
+
+#### 결정
+
+**Member.birthDate update → Cloud Function trigger (D1의 cascade 로직 재사용)**:
+
+1. Client: `Member.birthDate` update (또는 dueDate → birthDate 마이그레이션)
+2. Cloud Function trigger (Firestore `onDocumentUpdate`):
+   - Query: `family/[familyId]/todos where anchor_ref.owner_member_id == [member_id] && status == "pending" && shift_intent == ".none"`
+   - ResolvedWindow 재계산
+   - `resolved_window` 필드 update (또는 UI에서 계산)
+
+#### Acceptance
+
+- Cloud Function (또는 SDK): `Member` field update hook
+- 대상: null anchor → valid anchor 전환하는 모든 Member field (birthDate, schoolEntryDate 등)
+- Test: birthDate 설정 후 1초 내 pending todo의 window 반영 확인
+
+---
+
+### 2.8.2. Guide 업그레이드 Trigger (Critical vs Flexible)
+
+#### 문제
+
+Guide v2 배포 시 기존 pending todo들의 schedule_rule을 v2로 업데이트할지 v1 유지할지 명확하지 않음. **의료/행정 guide는 즉시 반영, 일반 guide는 사용자 선택**.
+
+```
+시나리오: "신생아 예방접종" v1 → v2 (간격 4주 → 3주)
+- 기존 pending todo: v1 규칙 (4주)
+- v2 배포됨
+- 사용자의 pending todo: 자동 3주로? 유지 4주?
+```
+
+#### 결정
+
+**Guide 메타데이터에 `update_policy` field 추가**:
+
+```json
+{
+  "guide_id": "newborn_vaccination",
+  "version": "2.0",
+  "category": "medical",
+  "update_policy": "critical"  // critical | flexible
+}
+```
+
+**Critical guide** (의료/행정):
+- v2 배포 → pending todo들의 `schedule_rule` 자동 update (v1 → v2)
+- ResolvedWindow 자동 재계산
+- UI 알림: "새로운 가이드 정보가 적용되었습니다"
+
+**Flexible guide** (취미, 일반 육아):
+- v2 배포 → Dialog: "새 버전을 적용할까요?"
+  - "적용": schedule_rule 업데이트
+  - "유지": v1 스냅샷 보존
+- Resubscribe: 현재 version 기준
+
+#### Acceptance
+
+- Guide JSON `update_policy` 필드 명시
+- Cloud Function (또는 Realtime Database trigger):
+  - critical guide: `guide_version` update → pending todo batch update
+  - flexible guide: UI에서만 선택지 제공 (Cloud Function 개입 X)
+- Activity 기록: `.guideUpgradeApplied` (critical) 또는 사용자 선택 (flexible)
+
+---
+
+### 2.8.3. Chain Shift 동시성 (Concurrent Write 중 LWW)
+
+#### 문제
+
+Client A가 chain shift 실행 중, Client B가 chain 대상 todo 직접 수정.
+
+```
+Timeline:
+1. A: T1 이동 (chain: T1, T2, T3 함께)
+   → Cloud Function 시작 (§2.7: T2, T3 재계산)
+2. B: T2 직접 수정 (다른 offset)
+   → Firestore write 완료
+3. A의 Cloud Function: T2 update 시도
+   → LWW: A vs B? Conflict?
+```
+
+#### 결정
+
+**Cloud Function transaction atomicity + Firestore Rules precondition**:
+
+```javascript
+// Pseudo-code: Cloud Function batch update
+db.runTransaction { tx in
+    // 1. Read current state (timestamp 캡처)
+    let currentT2 = try tx.getDocument(T2Ref)
+    let currentT3 = try tx.getDocument(T3Ref)
+    
+    // 2. Precondition: T2/T3가 예상 상태인지 확인
+    if currentT2.updated_at != expectedT2UpdateTime {
+        // Conflict: B가 이미 수정함
+        throw ConflictError("T2 modified by other client")
+    }
+    
+    // 3. Update batch (atomically)
+    try tx.updateDocument(T2Ref, data: computedT2)
+    try tx.updateDocument(T3Ref, data: computedT3)
+}
+```
+
+**실패 시 (409 Conflict)**:
+- Client: local cache 원복 (§2.7의 `.chainShiftConflict` Activity)
+- UI: "누군가 다른 기기에서 수정했어요" 배너
+- 사용자: 다시 shift 시도 가능
+
+#### Acceptance
+
+- Cloud Function: `before` 상태 캡처 후 `updated_at` precondition 검증
+- Firestore Rules: `allow write if transaction with precondition`
+- Test: Concurrent T1 shift + B의 T2 direct update → conflict detect
+
+---
+
+### 2.8.4. Resubscribe Flow (기존 subscription 복구)
+
+#### 문제
+
+Guide 구독 해지 후 재구독 시:
+- 기존 subscription restore? 새로 생성? 
+- 기존 pending todo는 어디로?
+
+```
+Timeline:
+- 2026-03: subscription 생성 → pending T1, T2, T3
+- 2026-04: 구독 해지 (unsubscribed_at = 2026-04-01)
+- 2026-05: 재구독 "이어서"
+  → T1, T2, T3 복원?
+  → 새로운 T4, T5는?
+```
+
+#### 결정
+
+**Subscription deterministic ID 재활용 + conditional restore**:
+
+```
+subscription_id = "${guide_id}__${member_id}"  (deterministic)
+
+Resubscribe "이어서":
+  1. Query: subscription_id로 기존 subscription 조회
+  2. 있으면: unsubscribed_at = nil (복구)
+     - 기존 pending todo 유지
+     - 새 규칙 기준 missing todo 생성 (2026-04-01 ~ 2026-05-01 범위)
+  3. 없으면: 새 subscription 생성
+     - 새 규칙 기준 모든 todo 새로 생성
+
+Resubscribe "처음부터":
+  1. 새 subscription 생성 (또는 기존 unsubscribed_at 초기화 후 reset)
+  2. 기존 pending todo: 명시적으로 archive? 또는 orphan 유지?
+     → 정책: "orphan 유지, 사용자가 수동 archive" (system cascade 금지)
+```
+
+#### Acceptance
+
+- `subscription.unsubscribed_at` field 명시
+- Resubscribe dialog: "이어서 (기존 항목 유지)" vs "처음부터 (새로 시작)" 명시
+- Cloud Function (또는 SDK):
+  - "이어서" 선택 → unsubscribed_at = nil, 새 todo batch create
+  - "처음부터" 선택 → reset (기존 pending은 orphan)
+- Test: 두 경로 모두 todo 중복 없음 확인
+
+---
+
+### 2.8.5. Guide Metadata Versioning (Anchor Field 변경)
+
+#### 문제
+
+Guide v1: anchor = schoolEntryDate
+Guide v2: anchor = schoolEnrollmentApplyDate (다른 필드)
+
+기존 pending todo는 v1 anchor 참조. v2 배포 시 AnchorRef 필드 자체 변경 필요.
+
+```
+문제: 
+- Todo.anchor_ref.kind = "schoolEntryDate" (v1)
+- Guide v2: anchor = "schoolEnrollmentApplyDate"
+- ResolvedWindow 계산 실패 (kind mismatch)
+```
+
+#### 결정
+
+**Guide 메타데이터에 `anchor_migration` 필드 추가**:
+
+```json
+{
+  "guide_id": "elementary_prep",
+  "version": "1.0",
+  "anchor_kind": "schoolEntryDate",
+  "---": "v2로 업그레이드 시"
+},
+{
+  "guide_id": "elementary_prep",
+  "version": "2.0",
+  "anchor_kind": "schoolEnrollmentApplyDate",
+  "anchor_migration": {
+    "from": "schoolEntryDate",
+    "to": "schoolEnrollmentApplyDate",
+    "offset_adjustment": { "day": 7 }  // 신청일 → 입학일 대체
+  }
+}
+```
+
+**업그레이드 시 처리** (critical guide라 가정):
+- 기존 pending todo: `anchor_ref.kind` migrate (schoolEntryDate → schoolEnrollmentApplyDate)
+- ResolvedWindow 재계산 (새 anchor 기준)
+- offset_adjustment 적용 (필요 시)
+
+#### Acceptance
+
+- Guide JSON에 `anchor_migration` 정책 선택 (있음/없음)
+- Cloud Function: Guide v2 배포 trigger 시 `anchor_migration` 규칙 읽고 적용
+- Activity 기록: `.guideAnchorMigrated` (old anchor_ref, new anchor_ref)
+- Test: migration 후 ResolvedWindow 정확한지 확인
+
+---
+
 ## 3. 버려진 아이디어 / 중간 논의 (전체 아카이브)
 
 결정과 분리하여 사고 흐름을 보존한다.
@@ -1547,10 +1786,207 @@ Round 2에서 도입된 "archive = 유저 직접 입력만" 제약과 그로부�
      - `(a) archived && pending_purge_at != nil && pending_purge_at + 10s < now` → hard delete (유저 확인 경로)
      - `(b) archived && pending_purge_at == nil && archived_at + 30d < now` → hard delete 직접 (자동 경로)
   7. 인덱스 `(status, archived_at)` + `(status, pending_purge_at)` 배포 (§5.2).
+- **Cloud Function (Member hard delete cascade, §2.5 + §2.6)**: Member hard delete 정책 — 30일 자동 hard delete(Phase 1 포함) + cascade archive.
+  1. 30일 자동 hard delete 트리거: Member.archived_at + 30일 경과 시 Cloud Function이 deletion_reason을 non-null 값(selfLeft, removedByOther, accountDeleted 등)으로 설정하여 hard delete 진행.
+  2. Cascade archive 트리거: Member 문서가 hard delete될 때 (deletion_reason non-null 세팅 시점 또는 명시적 hard delete 경로) 실행. 목적: anchor_ref가 삭제된 Member를 참조하는 pending Todo들을 자동 cascade archive (resolveWindow 호출 실패 방지).
+  3. Query: 동일 family 내 `subscription_id`로 분류된 Todo 중 `anchor_ref.owner_member_id == deleted_member_id && status == pending`
+  4. Action: 해당 Todo들을 `status = .archived, archived_at = now, pending_purge_at = nil, previous_status = status` 로 일괄 업데이트
+  5. Activity Log: `.memberDeleted` 1건 기록 (target_member_id = deleted_member_id, target_todo_ids = cascade 대상)
+  6. Note: done/skipped Todo는 변경 없음 (historical record 보존). Subject 이관은 Phase 2.
+  7. Acceptance: Member hard delete 직후 subscription 기반 Todo 재계산 시 anchor fetch → null 처리 (fallback 필요), cascade archive된 pending todo는 정상 상태로 표시.
 - **코드 추가 (Round 2: 재구독 로직, §2.6)**: `hasEdits` 판정(`shift_intent != .none || anchor_offset != nil`) 및 다이얼로그 분기 구현. 대상: `GuideSubscriptionService`(신규 가능), `TodoRepository.restore(_:)`. Activity `.subscriptionSubscribed` 묶음 기록.
 - **코드 추가 (Round 2: Member archive 다이얼로그, §X1)**: Member archive 액션에 앞서 `subject_member_id == member.id && status ∈ {pending, done, skipped}` Todo 개수 집계 → 다이얼로그 노출 → "예, 같이" 시 batch archive. Activity `.memberArchived` 1건 + `target_todo_ids` 포함.
 - **코드 추가 (Round 2: Firestore 와이어 포맷, §5.1)**: `ShiftIntent` / `DateComponents` / `WindowDuration` Codable 커스텀 구현 — flat discriminator, `encodeIfPresent` 사용.
 - **코드 정리 (Round 2: subscription_id deterministic)**: 구독 생성 시 `"${guide_id}__${member_id}"` 형태로 ID 강제. 대상: Guide 구독 Create 경로.
+
+---
+
+## 2.7. Chain Shift, Activity TTL, Subscription Lifecycle (Round 3 Critical Decisions)
+
+### 결정 1: Chain Shift 구현 — Client-side + Offline Conflict Detection
+
+#### 결정
+
+**Chain shift는 client-side에서 local compute** (optim istic update). 3-pattern 다이얼로그(soloRelative/soloPinned/withChain) 선택 후:
+
+1. **Local compute** (UI 스레드):
+   - 대상 todo와 이후 pending todo들 계산 (launchd 함께)
+   - 각 todo의 `shift_intent` 업데이트
+   - Local cache에 즉시 반영
+
+2. **Batch update to Firestore** (transaction 단위):
+   - 편집된 todo들을 하나의 transaction으로 업로드
+   - Firestore Rules: todo 편집 권한 검증 (family 소유권만, min-interval 재검증 없음 — client에서 이미 했으므로)
+
+3. **Offline 중 conflict detection**:
+   - Offline: todo들의 shift_intent 변경을 local cache에만 반영
+   - Online 복구 → Firestore sync:
+     - **경로 1 (성공)**: transaction 전체 커밋. Activity `.todoShifted` 기록 (각 todo별).
+     - **경로 2 (conflict)**: 
+       - transaction 실패 (409 conflict 또는 precondition failed)
+       - Client: local cache의 shift_intent 변경을 **롤백** (서버 상태로 복원)
+       - **Activity Log에 conflict 기록**: `.chainShiftConflict` action
+         ```
+         {
+           action: ".chainShiftConflict",
+           subject_kind: "todo",
+           subject_id: "[todo_id]",
+           conflict_reason: "other_client_modified | server_side_cascade_applied",
+           original_intent: shifted_intent,
+           actual_current: server_current_intent,
+           affected_todos: [id1, id2, id3]  // 의도했던 chain 대상들
+         }
+         ```
+       - **UI**: 
+         - 로컬 변경 사항이 원복되었음을 사용자에게 알림 (배너 또는 토스트)
+         - "누군가 다른 기기에서 이 일정을 조정했어요. 확인 후 다시 조정해주세요" 메시지
+         - 해당 todo들의 배지: "다른 기기에서 수정됨" 표시
+
+#### 근거
+
+- **Client-side 선택 이유**: 
+  - 3-pattern 다이얼로그는 현재 상태의 UI 계산이 필요 (server 왕복 비효율)
+  - Chain 대상 판정은 deterministic (chronologically 이후)하므로 client에서 정확히 계산 가능
+  - Offline 환경에서도 UI 반응성 보장
+  
+- **Conflict detection 필요 이유**:
+  - Offline 중 다른 기기에서 같은 subscription의 todo를 수정할 수 있음
+  - Server sync 후 local cache가 stale해질 수 있음
+  - 사용자가 "내가 방금 shift했는데 왜 안 변했지?"라고 혼동하면 안 됨
+  - Activity Log에 기록 → 나중에 "뭐가 됐는데?" 확인 가능
+
+#### Acceptance (§2.3 보강)
+
+- **Offline chain shift**:
+  - `pending_purge_at == nil` 제약: offline 중 영구삭제 직후에는 chain shift 불가능 (pending_purge_at != nil 상태에서는 touch 금지, §2.5)
+  - offline 중 각 todo의 `shift_intent` 변경 → local cache only
+  - Online 후 transaction batch update
+  - **성공**: Activity `.todoShifted` (shift_intent 변경만 기록, min-interval 위반은 이미 client에서 검증)
+  - **실패 (409 Conflict)**: Activity `.chainShiftConflict` + UI 알림 + local cache 원복
+  
+- **Test Cases**:
+  1. Offline에서 A todo를 shift → B, C 자동 따라감 → Online 후 성공 반영
+  2. Offline에서 A shift 중에 다른 기기에서 B 직접 수정 → Online 후 conflict detect → Activity log 기록 + UI 배너
+  3. Offline 30분 중 Server가 해당 subscription의 anchor 변경됨 → Online 후 chain shift transaction 실패 → conflict 처리
+
+---
+
+### 결정 2: Activity Log TTL — 30일 (Todo hard delete와 동시)
+
+#### 결정
+
+**Activity Log는 Todo hard delete와 동시에 TTL 적용** (30일 ± 1일 자동):
+
+```
+Activity 생성 시: created_at = serverTimestamp()
+TTL rule: created_at + 30일 지나면 자동 hard delete
+```
+
+**Todo hard delete 시점과 Activity 삭제 동시성**:
+
+- Todo hard delete Cloud Function (§2.5 "자동 경로", archived_at + 30d < now):
+  1. Todo document hard delete
+  2. **같은 transaction에서** 관련 Activity documents도 hard delete
+     - Query: `todo_id == [hard_deleted_todo_id]`인 모든 Activity
+     - 또는 TTL 시스템이 자동으로 처리 (Firestore TTL은 collection-level)
+
+**Activity TTL 위치**: 
+- `family/{familyId}/activities` 컬렉션에 TTL 정책 설정
+- Firestore Console: TTL field = `created_at`, 30일 자동 삭제
+
+#### 근거
+
+- **30일 선택**: Todo hard delete 기준과 동일화. Archive → hard delete 사이의 30일 내 Activity 조회 가능.
+- **동시 삭제**: Activity만 남고 Todo가 없는 상태 방지 (referential integrity)
+- **GDPR 준수**: 30일 내 Activity 조회 가능 → 사용자 데이터 열람권/삭제권 보장. 30일 후 자동 삭제 → "잊혀질 권리" 준수 (의료 기록 제외, Phase 2 검토 예정).
+
+#### Acceptance (§4.4 보강)
+
+- **Cloud Function (자동 hard delete 경로)**: `archived_at + 30d < now` 조건의 todo hard delete 시, **같은 tx에서** `todo_id` 기반 Activity 문서들도 hard delete.
+  ```swift
+  // Pseudo-code
+  db.runTransaction { tx in
+      let todo = try tx.getDocument(todoRef)
+      if todo.archived_at + 30days < now {
+          try tx.deleteDocument(todoRef)  // Todo hard delete
+          
+          // Activity hard delete
+          let activities = try tx.getDocuments(
+              db.collection("family/\(familyId)/activities")
+                  .whereField("todo_id", isEqualTo: todoId)
+          )
+          for activity in activities {
+              try tx.deleteDocument(activity.reference)
+          }
+      }
+  }
+  ```
+
+- **TTL Fallback**: Cloud Function이 Activity를 놓친 경우, Firestore TTL이 30일 후 자동 정리.
+
+---
+
+### 결정 3: Subscription Lifecycle — Member Hard Delete 시 Hard Delete
+
+#### 결정
+
+**Member hard delete 시 subscription도 함께 hard delete** (anchor_ref 무결성):
+
+```
+Member hard delete → deletion_reason = {selfLeft, removedByOther, accountDeleted}
+  ↓
+Cascade archive pending todos (§4.4)
+  ↓
+subscription soft delete가 아니라 **hard delete**
+  Query: subscription_id = "${guide_id}__${deleted_member_id}"
+  Action: subscription document hard delete
+```
+
+**Resubscribe 불가능** (Member 자체가 hard delete되었으므로):
+- subscription_id = "${guide_id}__${member_id}"는 deterministic
+- 하지만 Member document 삭제 → orphan subscription 유지할 이유 없음
+
+**다시 구독하려면**:
+- 새 Member 추가 필요 (예: 아이 복구 불가, 새 자녀는 새 Member)
+- 새 subscription_id 자동 생성 (deterministic)
+
+#### 근거
+
+- **Hard delete 선택**: 
+  - subscription의 anchor_ref.owner_member_id = deleted_member_id → dangling reference
+  - soft delete (unsubscribed_at = now)는 orphan data 누적 (cleanup 불명확)
+  - 규칙 불변: subscription 존재 ⇔ anchor_ref.owner_member_id가 유효한 Member
+  
+- **Deterministic ID 보존**: subscription_id 형식은 유지하되, Member 삭제 → subscription 삭제로 identity 정리
+
+#### Acceptance (§2.6 + §4.4 보강)
+
+- **Member hard delete 시**:
+  1. Cascade archive pending todos (이미 정의, §4.4 라인 1553)
+  2. **subscription hard delete**: 
+     ```
+     Query: subscription.anchor_ref.owner_member_id == deleted_member_id
+     Action: subscription document hard delete
+     Activity: `.subscriptionDeleted` 1건 기록 (reason: "member_hard_deleted")
+     ```
+
+- **Resubscribe 불가능**: 
+  - subscription이 hard delete되었으므로, unsubscribed_at 필드 조회 불가
+  - Client: "이 가이드는 더 이상 구독할 수 없어요" 메시지 (Member 삭제됨 알림)
+
+- **새 Member → 새 subscription**:
+  - Member 추가 → Guide 구독 시 새 subscription_id = "${guide_id}__${new_member_id}" 자동 생성
+  - 이전 구독 데이터 없음 (hard delete되었으므로)
+
+---
+
+## 요약: 3개 Critical Decision
+
+| 결정 | 선택 | 구현 책임 | 핵심 메커니즘 |
+|------|------|----------|-------------|
+| **D3: Chain Shift** | Client-side | UI + Firestore transaction | Local compute → batch update → conflict detection → Activity log |
+| **D5: Activity TTL** | 30일 (동시) | Cloud Function + Firestore TTL | Todo hard delete 시 Activity도 hard delete |
+| **D6: Subscription** | Hard delete | Cloud Function | Member hard delete → subscription hard delete |
 
 ---
 
@@ -1964,6 +2400,176 @@ ISO 8601 `YYYY-MM-DD` 문자열은 zero-padded이므로 **문자열 정렬 = 시
 - `family/{fid}/members` where `role == "parent"`
 - `family/{fid}/guideSubscriptions/{subscription_id}` — 문서 직접 참조 (deterministic ID)
 - `family/{fid}/todos` where `subscription_id == X` (단일 필드)
+
+---
+
+## 5.3. Firestore Rules 검증 (§2.8 Critical Clarifications 지원)
+
+### 개요
+
+§2.8의 5개 항목을 Firestore Rules에서 enforce하는 규칙. 각 항목별로 **data validation** 또는 **transaction precondition** 형태.
+
+### Rule 항목
+
+#### 1. Member birthDate Update (2.8.1 지원)
+
+```javascript
+// family/{familyId}/members/{memberId}
+match /members/{memberId} {
+  allow write: if
+    // 기존 권한 (family 부모만)
+    isParent() &&
+    // birthDate 또는 dueDate 업데이트만 허용
+    (request.resource.data.keys().hasOnly(['birthDate', 'dueDate', /* 다른 허용 필드 */])) &&
+    // 과거 날짜 방지 (선택)
+    (request.resource.data.birthDate == null || 
+     request.resource.data.birthDate <= now);
+}
+```
+
+**Cloud Function Trigger**: (Rules가 아닌 Cloud Function로 구현)
+- `onCreate` / `onUpdate` of `members/{memberId}` where `birthDate != null && birthDate.changed()`
+- Action: Query & recompute `todos` for this member
+
+---
+
+#### 2. Todo Edit — Min-interval Hard Block (2.1 D4 지원)
+
+```javascript
+// family/{familyId}/todos/{todoId}
+match /todos/{todoId} {
+  allow update: if
+    isParent() &&
+    // min-interval 위반 shift 불가능
+    (
+      !request.resource.data.shift_intent.exists() ||  // shift_intent 없음 = 기본값
+      canShiftWithMinInterval(
+        request.resource.data.shift_intent,
+        resource.data.subscription_id,
+        resource.data.subject_member_id,
+        resource.data.status
+      )
+    );
+}
+
+function canShiftWithMinInterval(newShift, subId, memberId, status) {
+  // 상세 구현은 Phase 2 (min-interval 규칙 로드)
+  // Phase 1: Hard block은 client-side에서만 검증 (Rules는 future-proof만)
+  return status == 'pending';  // pending만 shift 가능
+}
+```
+
+**실제 Min-interval Check**: Client + Cloud Function (Rules precondition X, 규칙이 동적)
+
+---
+
+#### 3. Chain Shift Transaction Precondition (2.8.3 지원)
+
+```javascript
+// Cloud Function batch write precondition (SDK에서 구현)
+// Rules로는 transaction precondition을 직접 검증할 수 없으므로,
+// Cloud Function에서 beforeWrite 후 transaction 실행
+
+// Pseudo-code (Cloud Function 수준)
+async function chainShift(todoIds, computedStates) {
+  return db.runTransaction(async tx => {
+    // 1. Read current state
+    const currentDocs = await Promise.all(
+      todoIds.map(id => tx.get(db.collection('todos').doc(id)))
+    );
+    
+    // 2. Precondition: updated_at 일치 검증
+    const expectedUpdatedAt = { ... };  // 클라이언트에서 전송
+    for (let i = 0; i < currentDocs.length; i++) {
+      if (currentDocs[i].data().updated_at != expectedUpdatedAt[i]) {
+        throw new Error('Conflict: todo modified by other client');
+      }
+    }
+    
+    // 3. Batch update
+    for (let i = 0; i < todoIds.length; i++) {
+      await tx.update(db.collection('todos').doc(todoIds[i]), computedStates[i]);
+    }
+  });
+}
+```
+
+**Firestore Rules**: write는 허용하되, **precondition check는 Cloud Function 담당**
+
+---
+
+#### 4. Subscription Restore on Resubscribe (2.8.4 지원)
+
+```javascript
+// family/{familyId}/guideSubscriptions/{subscriptionId}
+match /guideSubscriptions/{subscriptionId} {
+  allow write: if
+    isParent() &&
+    // Resubscribe 시: unsubscribed_at = null로만 update 가능
+    (
+      request.resource.data.unsubscribed_at == null ||  // 신규 구독 또는 복구
+      request.resource.data.unsubscribed_at == now      // 구독 해지만 허용
+    ) &&
+    // subscription_id = ${guide_id}__${member_id} 고정 (변경 금지)
+    request.resource.data.subscription_id == resource.data.subscription_id;
+}
+```
+
+**Cloud Function**: Resubscribe "이어서" 선택 시
+- Query: `unsubscribed_at != null && guide_id == X && member_id == Y`
+- Action: `unsubscribed_at = null` + batch create missing todos
+
+---
+
+#### 5. Guide Metadata Update (2.8.2, 2.8.5 지원)
+
+```javascript
+// guides collection (또는 Cloud Storage JSON)
+// Rules로 검증 불가능 (외부 컨텐츠)
+
+// 대신 Cloud Function이 Guide JSON 로드 시:
+// - update_policy = "critical" → pending todo batch update 트리거
+// - anchor_migration 규칙 읽기 → anchor_ref 마이그레이션
+```
+
+**Firestore Rules**: Guide metadata는 read-only (클라이언트 신뢰, 변경 금지)
+
+```javascript
+match /guides/{guideId} {
+  allow read: if true;  // 누구나 읽기 가능 (public metadata)
+  allow write: if false;  // 쓰기 금지 (admin 수동 배포)
+}
+```
+
+---
+
+### Activity Log Append-only Enforcement
+
+```javascript
+// family/{familyId}/activities/{activityId}
+match /activities/{activityId} {
+  allow create: if
+    isParent() &&
+    request.resource.data.created_at == now &&
+    request.resource.data.keys().hasAll(['action', 'created_at']);
+  
+  allow read: if isParent();
+  allow update, delete: if false;  // Append-only: update/delete 금지
+}
+```
+
+---
+
+### Summary: Rules 배포 체크리스트
+
+| 항목 | Rules | Cloud Function | 검증 |
+|------|-------|----------------|------|
+| 2.8.1 birthDate trigger | read-only | onChange trigger | birthDate == null → pending todo.window != null |
+| 2.8.2 Guide upgrade | read-only | onWrite trigger + batch | activity `.guideUpgradeApplied` 확인 |
+| 2.8.3 Chain shift | write허용 | precondition check | concurrent write 후 conflict 감지 |
+| 2.8.4 Resubscribe | unsubscribed_at 제약 | batch create | 재구독 후 missing todo 없음 |
+| 2.8.5 Anchor migration | read-only | onWrite trigger | todo.anchor_ref.kind 변경 기록 |
+| Activity append-only | create-only | — | delete 불가능 확인 |
 
 ---
 

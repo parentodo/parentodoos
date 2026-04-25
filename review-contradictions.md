@@ -243,7 +243,7 @@ Activity Log snapshot은 **append-only, 자체 완결된 역사 기록**:
 - Reset 경로에서 새로 생성된 Todo도 activity에 기록되는지 불명확
 
 **해결**:
-- **Reset 경로**: `.subscriptionSubscribed` + 신규 생성 Todo들의 `.todoCreated` 묶음 1건 기록 (§2.4 Action 카탈로그). 개별 Todo별 분리하지 않음.
+- **Reset 경로**: `.subscriptionSubscribed` 1건 + 신규 생성 Todo들 각각의 `.todoCreated` 기록 (§2.4 Action 카탈로그, Option A). 개별 Todo별로 분리하여 생성 이력 추적 가능.
 - **Resume 경로**: `.subscriptionSubscribed` 1건만 기록. 복원된 Todo들은 action 분리 없음 (archived 상태 역전이므로 history 상 "일어나지 않은 일"로 취급).
 
 **관련 개정**: 2.6 Acceptance (line 1039-1040)에 reset/resume 경로 활동 로깅 명확화
