@@ -738,6 +738,83 @@ Archived Member 복구 시 관련 archived Todo 처리는 **사용자에게 묻�
 - **Status enum**: 4-state (`pending/done/skipped/archived`) — 코드에서 `.deleted` 참조 없음
 - **불변식**: `status == .archived` ⇔ `archived_at != nil`
 
+#### Member Restore (M6: 30일 복구 유예 메커니즘)
+
+**M6 갭 해결**: Member soft-delete 후 복구 기능 명시화
+
+**복구 가능 조건**:
+- `Member.archived_at != nil` (soft delete 상태)
+- `Member.scheduled_hard_delete_at > now` (hard delete 예정 시간 전)
+- 재조건: `archived_at + 30일 < now`이면 복구 불가 (자동 hard delete 예정)
+
+**복구 프로세스**:
+
+1. **UI 다이얼로그 (복구 결정)**:
+   - Dialog: "'{memberName}'을(를) 복구하시겠어요?"
+   - SubText: "이 멤버의 보관된 {N}개 할 일을 어떻게 처리할까요?"
+   - 선택지:
+     - **[복원]**: 보관된 할 일들을 원래 상태로 복구
+     - **[유지]**: 보관 상태로 유지 (나중에 개별 복구 가능)
+     - **[취소]**: 복구 안 함
+
+2. **데이터 변경** (transaction):
+   ```
+   Member document:
+     - archived_at = FieldValue.delete()          // 보관 해제
+     - scheduled_hard_delete_at = FieldValue.delete()
+     - deletion_reason = FieldValue.delete()      // (E5 관련 필드)
+     
+   [복원 경로만]:
+     - archived Todos: 
+       - status → Activity.before_snapshot의 원 상태 복구
+       - archived_at = FieldValue.delete()
+   ```
+
+3. **Activity 기록**:
+   - Action: `.memberRestored`
+   - target_member_id: 복구된 멤버 ID
+   - target_todo_ids: [복원된 todo ids] (복원 선택 시만)
+   - before_snapshot: 멤버의 archived 상태, todos의 archived 상태
+   - after_snapshot: 멤버의 활성화 상태, todos의 복구된 상태
+
+4. **복구 불가 상황**:
+   - `scheduled_hard_delete_at <= now`: Cloud Function이 이미 hard delete 진행 중 → "복구 불가" 토스트
+   - Member 문서가 삭제됨: hard delete 완료 → 복구 불가능
+
+#### Acceptance (M6 — Member Restore)
+
+- Member archived_at != nil && scheduled_hard_delete_at > now인 경우 UI에서 [복구] 버튼 활성화
+- [복원] 선택 시 archived Todos 모두 원 상태로 복구 (Activity.before_snapshot 기준)
+- [유지] 선택 시 Member만 복구, Todos는 보관 상태 유지
+- 복구 후 Member.archived_at == nil 확인
+- 복구된 Todos의 status는 Activity.before_snapshot 값으로 매칭 (동일 todo_id)
+- Activity `.memberRestored` 기록 (before/after snapshot 포함)
+- Hard delete 예정 시간(scheduled_hard_delete_at) 지났으면 복구 차단 (비가역적)
+
+#### Acceptance (M6+Cascade — Member Restore + Guide Subscription Resumption)
+
+**[복원] 선택 시 GuideSubscription 재개 옵션** (Pattern Combination M6+Cascade):
+
+- 복구 다이얼로그 추가 항목: "☐ 이전 Guide 구독도 재개하시겠어요?"
+- 체크박스 설명: 멤버가 보관 전 구독 중이던 Guide들을 다시 활성화 (unsubscribed_at = null)
+- 멤버 복구 transaction 중:
+  - **[복원] + 체크함**: 
+    - Member archived_at 제거
+    - Archived Todos 원 상태로 복구
+    - GuideSubscription batch unsubscribe-at = null (멤버가 구독 중이던 guide 재개)
+    - Activity `.memberRestored` + `.subscriptionResumed` 연쇄 기록
+  - **[복원] + 체크 안 함**: 
+    - Member archived_at 제거
+    - Archived Todos 원 상태로 복구
+    - GuideSubscription 유지 (기존 unsubscribed 상태)
+  - **[유지]**: GuideSubscription 변경 없음 (멤버 active 상태지만 subscription은 paused)
+- Activity Log:
+  - `.memberRestored` (todos 복구 기록)
+  - `.guideSubscriptionsResumed` (subscription batch reactivation, subscription_ids 목록 포함) — 체크 시만
+- 재개된 Subscription의 pending todos 재생성 필요 없음 (member archive 기간 중 이미 cascade-skipped 상태)
+
+---
+
 #### Acceptance (R2-M2 — Hard Delete 동안 오프라인 상태 처리)
 
 Confirmation dialog 후 hard delete 요청은 **네트워크 연결 필요** (오프라인에서는 dialog 제출 불가). 다음 시나리오는 hard delete 제출 후 응답 대기 중 네트워크 끊김:
@@ -1856,10 +1933,36 @@ Guide v2: anchor = schoolEnrollmentApplyDate (다른 필드)
 }
 ```
 
-**업그레이드 시 처리** (critical guide라 가정):
-- 기존 pending todo: `anchor_ref.kind` migrate (schoolEntryDate → schoolEnrollmentApplyDate)
-- ResolvedWindow 재계산 (새 anchor 기준)
-- offset_adjustment 적용 (필요 시)
+**업그레이드 시 처리 (W4: Anchor Migration 규칙 명시화)**:
+
+1. **마이그레이션 대상 식별** (critical guide라 가정):
+   - Query: `subscription.guide_id == 해당 guide && guide_version < 2.0 && status ∈ {pending, done, skipped}`
+   - 예외: archived todos는 제외 (30일 후 자동 hard delete 예정이므로 마이그레이션 의미 없음)
+
+2. **anchor_ref 변환** (E3: Baseline Recalc):
+   - 기존: `AnchorRef{owner_member_id: ..., kind: .birthDate}`
+   - 신규: `AnchorRef{owner_member_id: ..., kind: .schoolEntryDate}`
+   - 매칭 규칙: Guide JSON의 `anchor_migration.from` ↔ `anchor_migration.to` 필드로 매핑
+
+3. **window_start / window_end 재계산**:
+   - 신규 anchor_ref 기준으로 ScheduleRule 재적용 (새 anchor kind의 baseline 계산)
+   - offset_adjustment 적용: `anchor_migration.offset_adjustment`가 있으면 새 window에 반영
+     - 예: `offset_adjustment = {day: 7}` → window_end에 +7일 추가
+   - **최종 ResolvedWindow** = baseline + offset_adjustment (새 anchor 기준)
+
+4. **anchor_offset (사용자 편집) 유지**:
+   - 기존 todo의 `anchor_offset` (shift_intent와 별개)는 **그대로 유지** (사용자 재조정 이력 보존)
+   - 신규 window는 "신규 anchor baseline + offset_adjustment + 기존 anchor_offset" 조합으로 계산
+
+5. **마이그레이션 UI 플로우**:
+   - Confirmation dialog: "'{guideName}' 가이드가 업데이트되어 {N}개 예정 항목의 날짜가 변경될 예정입니다. 진행하시겠어요? [승인] [취소]"
+   - [승인]: transaction에서 todos batch update + Activity 기록 + guide_version 갱신
+   - [취소]: guide_version 유지, pending_upgrade_to 리셋 (유저가 나중에 재시도 가능)
+
+6. **Activity 기록**:
+   - `.guideMigrationApplied` action (1건) + `target_todo_ids`에 마이그레이션 대상 리스트
+   - before_snapshot: 기존 anchor_ref, window_start, window_end, guide_version
+   - after_snapshot: 신규 anchor_ref, 재계산 window_start, window_end, 신규 guide_version
 
 #### Acceptance
 
@@ -1948,6 +2051,18 @@ struct CascadeTask {
 - ✅ Activity Log: Cascade_id로 태그된 N개 operation이 모두 succeeded 상태로 표시됨 (recovery 후)
 - ✅ Integration test: Member soft-delete 중 시뮬레이션된 네트워크 drop (E8-001)
 - ✅ Compliance test: 여러 네트워크 interruption이 있어도 계정 삭제(E5) cascade가 100% 완료됨
+
+#### 패턴 조합 정책: Cascade 진행 중 Undo 차단 (E8 + D4)
+
+**상황**: Member/Family delete cascade 진행 중(cascade_status ∈ {pending, failed_retriable})에 사용자가 [복구] 버튼을 누름
+
+**정책**: Cascade 진행 중 Undo 불가
+- cascade_status = pending 또는 failed_retriable이면 archive된 Todos의 [복구] 버튼 비활성화
+- 또는 UI 메시지: "삭제가 진행 중입니다. 완료 후 개별 복구 가능합니다."
+- Resume queue가 마지막 operation 완료(cascade_status = succeeded)한 후에야 Undo 허용
+- **이유**: 부분 복구되면 cascade 재시작 시 데이터 불일치 (GDPR compliance 위반 risk)
+
+**구현**: cascade_status 조회 → UI에서 [복구] 버튼 활성화 조건으로 검증
 
 ---
 
@@ -2127,6 +2242,61 @@ struct Activity {
 - ✅ Client re-sync: 마지막 성공한 seq_num 이후 operation부터 재시도
 - ✅ Undo atomicity: sequence ordering으로 보장 (timestamp skew에 불변)
 - ✅ Integration test: Offline undo race (D4-001)
+
+---
+
+### 3.2-bis. Offline Sync + Guide Migration Operation Ordering [Policy #4 + #8] (Pattern Combination W4+D5)
+
+#### 문제
+
+사용자가 offline 상태에서 todos를 편집한 후, 동시에 서버가 Guide를 업그레이드하여 anchor_migration이 필요해진다. 클라이언트가 온라인 복구 시, offline todos의 sync와 anchor_migration 중 어느 것이 먼저 적용되는지에 따라 todo의 예정 날짜가 달라질 수 있다.
+
+**시나리오**:
+- 사용자 offline 상태: Edit todo (anchor_ref 유지됨, local_seq_num=1)
+- 서버: Guide v1→v2 업그레이드 (anchor_migration 필요)
+- 온라인 복구: offline todos sync 먼저 할 것인가, anchor_migration 먼저 할 것인가?
+
+**근본 원인**: Policy #4 (Offline Sync)와 Policy #8 (Guide Migration)의 실행 순서가 미명시되어 있음.
+
+#### 결정
+
+**정책 규칙: Offline Sync → Guide Migration 순서 보장**
+
+1. **Client-side Sync 우선**:
+   - 온라인 복구 시: 먼저 로컬 sync queue의 모든 operation을 `local_seq_num` 순서대로 적용.
+   - 예: Edit (seq=1) → Undo (seq=2) → Pin (seq=3) 순서로 모두 서버 commit.
+   - Activity Log: `.offlineSyncCompleted` action 기록 (cascade_id와 함께, 모든 operation 완료 표시).
+
+2. **Sync 완료 후 Migration 적용**:
+   - Server: Offline sync queue 모든 operation이 성공한 후, **별도 phase**에서 anchor_migration 판별.
+   - Migration needed: `subscription.guide_version < latest_guide_version && pending_upgrade_to != nil` 감지.
+   - 만약 sync 과정에서 todo status 변경이 있었으면 (예: pending→done), migration 대상 재필터링.
+   - **원자성**: 최종 todo snapshot (sync 후 상태)에 migration 적용.
+
+3. **Migration 적용 시 기준**:
+   - Migration decision은 **sync 완료 후 현재 todo 상태**를 기준으로 판단.
+   - 예: offline 중 "Edit, Undo, Pin"을 모두 적용한 후의 최종 상태로부터 migration 계산.
+   - Anchor change: `AnchorRef{kind: schoolEntryDate}` → `AnchorRef{kind: schoolEnrollmentApplyDate}` 변경 (migration rule 기준).
+   - Window recalculation: 신규 anchor 기준으로 ResolvedWindow 재계산.
+
+4. **Activity Log 순서**:
+   - Phase 1: `.offlineSyncCompleted` (모든 offline operation 끝)
+   - Phase 2: `.guideMigrationApplied` (anchor_ref, window 변경 기록)
+   - 둘 다 동일 family/subscription 기준으로 순차 Activity.
+
+5. **Conflict Resolution**:
+   - Migration 과정 중 새로운 sync 요청이 들어올 수 있음 → cascade_id + cascade_operation_index로 멱등성 보장.
+   - Sync 도중 guide version 업그레이드 감지 시 → Activity `.guideVersionChanged` 기록하되, 이미 진행 중인 sync queue는 interruption 없이 완료.
+
+#### 수용 기준
+
+- ✅ Offline 상태: Edit (seq=1) → Guide v2 업그레이드 신호 수신 (not synced yet)
+- ✅ 온라인 복구: Edit (seq=1) 먼저 적용, Activity `.offlineSyncCompleted` 기록
+- ✅ Sync 완료 직후: anchor_migration 판별 (pending todo 여전히 있는가?)
+- ✅ Migration 적용: 최종 todo 상태 기준으로 anchor_ref 변경 + window recalculate
+- ✅ Activity Log: `.offlineSyncCompleted` → `.guideMigrationApplied` 순서 명확
+- ✅ Cascade idempotency: sync + migration 중 네트워크 실패 후 재시도 시 중복 적용 방지
+- ✅ Integration test: Offline sync + guide migration (W4+D5-001)
 
 ---
 
