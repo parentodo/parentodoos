@@ -27,7 +27,7 @@
 | `assignedMemberId` | `subject_member_id` + `subject_kind` | §2.7 |
 | `userDeltaDays: Int` | `ShiftIntent.relativeOffset(DateComponents)` | §2.1 |
 | `status: open` | `status: pending` | §2.5 |
-| `status: deleted` (영구삭제 pre-purge) | `status: archived` + `pending_purge_at != nil` | §2.5 |
+| `status: deleted` (영구삭제 pre-purge) | `status: archived` (soft delete, 30일 후 자동 hard delete) | §2.5 |
 | `followAnchor: Bool` | 제거됨 (`.pinned`로 흡수) | §2.1 |
 
 ### Firestore 경로 규약
@@ -294,7 +294,7 @@ Phase 1은 Todo-to-Todo 직접 앵커 미지원 (`anchor_ref`는 Member+AnchorKi
 #### Acceptance (M3 — Archived Todo Restore 시 Baseline 재계산)
 
 - **Archived 상태 보관 중**: anchor 변경 → baseline 미갱신 (보기만 가능, 변경 불가)
-- **Restore 시** (archived → pending/done/skipped): 현재 anchor 기반으로 **baseline 재계산** (shift_intent는 보존). 필드 리셋(previous_status 등)은 R2-M5 참조.
+- **Restore 시** (archived → pending/done/skipped): 현재 anchor 기반으로 **baseline 재계산** (shift_intent는 보존). `archived_at` 필드는 nil로 리셋.
 
 **구체 시나리오 (Shift Intent 타입별)**:
 
@@ -482,7 +482,7 @@ family/{family_id}/activities/{activity_id}
 | `.todoPinned` | `.pinned` 명시 설정 (프리셋 탭 등) | [1] | `[1]` | `[1]` |
 | `.todoArchived` | pending/done/skipped → archived (유저 직접 or Member cascade 다이얼로그 승인) | [N] | `[N]` | `[N]` |
 | `.todoRestored` | archived → 원 status 복구 (유저 복원 or 재구독 "이어서") | [N] | `[N]` | `[N]` |
-| `.todoPurged` | pending_purge_at 세팅 (영구삭제 예정) | [N] | `[N]` | `[N]` |
+| `.todoHardDeleted` | archived Todo 영구 삭제. `reason` 필드: 'user_confirmed' (Confirmation dialog 후 즉시 삭제) 또는 'auto_purge' (30일 만료 자동 삭제) | [N] | `[N]` | `[0]` (hard delete 직후 todo 불존재) |
 | `.memberArchived` | Member soft delete (§2.5). cascade 승인 시 `target_todo_ids`에 연쇄 Todo 포함 | [0..N] | `[N]` | `[N]` |
 | `.memberDeleted` | Member hard delete (§2.5 + §2.7 결정 3). 30일 자동 또는 명시적 hard delete. 관련 subscription/Todo cascade archive 기록 | [0..N] | `[N]` | `[]` (hard delete 직후 member 불존재) |
 | `.memberRestored` | Member archive 해제 | [0..N] | `[N]` | `[N]` |
@@ -539,7 +539,12 @@ family/{family_id}/activities/{activity_id}
       "status": "pending",
       "window_start": "2026-05-20",
       "window_end": "2026-05-27",
-      "shift_intent": "pinned(start: '2026-05-20', end: '2026-05-27', precision: 'day')"
+      "shift_intent": {
+        "kind": "pinned",
+        "start": "2026-05-20",
+        "end": "2026-05-27",
+        "precision": "day"
+      }
     },
     {
       "todo_id": "todo_2",
@@ -547,7 +552,10 @@ family/{family_id}/activities/{activity_id}
       "status": "pending",
       "window_start": "2026-06-10",
       "window_end": "2026-06-17",
-      "shift_intent": "relativeOffset(month: 1)"
+      "shift_intent": {
+        "kind": "relativeOffset",
+        "components": { "month": 1 }
+      }
     },
     {
       "todo_id": "todo_3",
@@ -555,7 +563,10 @@ family/{family_id}/activities/{activity_id}
       "status": "pending",
       "window_start": "2026-07-31",
       "window_end": "2026-08-07",
-      "shift_intent": "relativeOffset(month: 1)"
+      "shift_intent": {
+        "kind": "relativeOffset",
+        "components": { "month": 1 }
+      }
     }
   ]
 }
@@ -639,8 +650,7 @@ family/{family_id}/activities/{activity_id}
       "window_start": "2026-04-25",
       "window_end": "2026-05-02",
       "shift_intent": "none",
-      "archived_at": "2026-04-25T16:45:00Z",
-      "pending_purge_at": null
+      "archived_at": "2026-04-25T16:45:00Z"
     },
     {
       "todo_id": "todo_21",
@@ -649,8 +659,7 @@ family/{family_id}/activities/{activity_id}
       "window_start": "2026-05-10",
       "window_end": "2026-05-17",
       "shift_intent": "none",
-      "archived_at": "2026-04-25T16:45:00Z",
-      "pending_purge_at": null
+      "archived_at": "2026-04-25T16:45:00Z"
     }
   ]
 }
@@ -768,18 +777,18 @@ family/{familyId}/
 
 ---
 
-### 2.4-bis. LWW Conflict Resolution + Revert Notification & Undo Window (Phase 1 CRITICAL Gap E7)
+### 2.4-bis. LWW Conflict Resolution + Confirmation Dialog (Phase 1 CRITICAL Gap E7)
 
 #### 결정 (Gap E7 해결)
 
-LWW (Last-Write-Wins)로 동시 충돌을 결정론적으로 해결하되, **사용자에게 상태 변화를 알리고 10초 Undo 윈도우 제공**.
+LWW (Last-Write-Wins)로 동시 충돌을 결정론적으로 해결하되, **사용자에게 충돌 상황을 알리고 Confirmation Dialog를 통해 즉시 결정 수집**.
 
 | 논점 | 결정 |
 |------|------|
 | 충돌 감지 | 서버에서 timestamp 기반 LWW 판정 (§2.4 기존) |
-| 충돌 시 사용자 알림 | ✅ 필수: "다른 디바이스 편집이 우선됨" 알림 |
-| Undo 윈도우 | ✅ 10초 (사용자가 복구 결정 가능) |
-| Activity Log | ✅ 새 필드 추가: `conflict_resolved_by`, `conflict_marker` |
+| 충돌 시 사용자 알림 | ✅ 필수: "다른 디바이스 편집이 우선됨" + 사용자 선택 다이얼로그 |
+| 사용자 결정 수집 | ✅ Confirmation Dialog: [내 버전 복구] 또는 [다른 디바이스 버전 유지] |
+| Activity Log | ✅ 새 필드 추가: `conflict_resolved_by`, `conflict_resolution_choice` |
 
 #### 데이터 모델 확장
 
@@ -791,15 +800,16 @@ struct Todo {
 }
 
 enum ConflictMarker {
-    case lwwRevert(winnerValue: String, at: Timestamp, undo_until: Timestamp)
+    case lwwConflict(loserValue: String, winnerValue: String, loserUpdatedAt: Timestamp, winnerUpdatedAt: Timestamp)
 }
 
 struct Activity {
     // ... 기존 필드
     // NEW for E7:
-    var conflict_resolved_by: String?        // "lww-device-{device_id}" — 승자 추적
+    var conflict_resolved_by: String?        // "lww-device-{device_id}" — 충돌 승자 device
+    var conflict_resolution_choice: String?  // "restore_loser" 또는 "keep_winner" — 사용자의 최종 선택
     var before_snapshot: [TodoSnapshot]      // 패배 버전 (loser)
-    var after_snapshot: [TodoSnapshot]       // 승리 버전 (winner)
+    var after_snapshot: [TodoSnapshot]       // 충돌 시점의 승리 버전
 }
 ```
 
@@ -807,27 +817,31 @@ struct Activity {
 
 1. **충돌 감지 & 기록** (Server):
    - 두 디바이스가 동시(또는 거의 동시)에 같은 Todo를 편집 → LWW로 `updated_at` 큰 쪽 승리
-   - Activity Log에 `.lwwConflictResolved` 기록: `before_snapshot=[loser]`, `after_snapshot=[winner]`, `conflict_resolved_by="lww-device-{device_id}"`
+   - Activity Log에 `.lwwConflictDetected` 기록: `before_snapshot=[loser]`, `after_snapshot=[winner]`, `conflict_resolved_by="lww-device-{device_id}"`
+   - Sync 응답에 conflict marker 포함 (winner 값 및 loser 값 모두 전달)
 
-2. **Undo 윈도우** (Client):
-   - Sync 응답: `{conflict_marker: .lwwRevert(winnerValue, undo_until: now+10s), reason: "Device B edit took priority"}`
-   - UI: 알림 "다른 디바이스 편집이 우선됨 [실행취소] (10초)"
-   - 사용자 액션:
-     - [실행취소] 클릭 → `updated_at = now` 설정 후 재 sync (A의 값이 새 winner)
-     - 10초 timeout → 알림 해제, B의 상태 유지
+2. **Confirmation Dialog** (Client):
+   - Sync 응답에서 conflict marker 수신 → 즉시 다이얼로그 표시 (시간 제한 없음)
+   - 다이얼로그 UI: "다른 디바이스 편집이 우선되었습니다. 내 버전을 복구하시겠어요?"
+   - 두 가지 선택지:
+     - **[내 버전 복구]** → `updated_at = now` 설정 후 재 sync (Device A의 값이 새 winner) → Activity에 `conflict_resolution_choice = "restore_loser"` 기록
+     - **[다른 디바이스 버전 유지]** → 아무 조치 없음, 현재 상태 유지 → Activity에 `conflict_resolution_choice = "keep_winner"` 기록
+   - 다이얼로그를 닫거나 navigate하면 자동으로 "keep_winner" 선택으로 처리
 
 3. **Temporal Correctness**:
    - LWW는 서버 timestamp 기반 → client 클록 스큐 영향 없음 (§2.4 ServerTimestamp)
-   - Undo 후 재 sync: 새 `updated_at > B의 updated_at` → 결정론적 재승리
+   - 사용자가 [내 버전 복구] 선택 후 재 sync: 새 `updated_at > winner의 updated_at` → 결정론적 재승리
+   - Activity Log: 양쪽 선택 모두 기록 (감시/audit trail 목적)
 
 #### Acceptance (§2.4-bis — E7 Gap 해결)
 
 - Device A `.done` 편집, Device B 동시 reschedule → LWW 승자 Activity Log에 `conflict_resolved_by` 기록 ✅
-- Device A가 Sync 응답에서 `.lwwRevert` marker 수신 → 2초 내 알림 표시 ✅
-- 사용자 [실행취소] 10초 내 클릭 → Device A 값 복구, Activity `.todoUndoAccepted` 기록 ✅
-- 10초 timeout → 알림 해제, B의 최종 상태 유지 ✅
-- Snapshot test: `conflict_resolved_by` 필드 device ID 포함 ✅
-- Integration test: E7-001 2-device conflict + LWW revert notification (Step 6) ✅
+- Device A가 Sync 응답에서 conflict marker 수신 → 2초 내 다이얼로그 표시 ✅
+- 사용자 [내 버전 복구] 클릭 → Device A 값이 새 winner, Activity `conflict_resolution_choice = "restore_loser"` 기록 ✅
+- 사용자 [다른 디바이스 버전 유지] 클릭 → 현재 상태 유지, Activity `conflict_resolution_choice = "keep_winner"` 기록 ✅
+- 다이얼로그 닫기 (진출) → 자동으로 `conflict_resolution_choice = "keep_winner"` 처리 ✅
+- Snapshot test: `conflict_resolved_by` + `conflict_resolution_choice` 필드 값 확인 ✅
+- Integration test: E7-001 2-device conflict + Confirmation Dialog (Step 6) ✅
 
 ---
 
@@ -874,11 +888,11 @@ enum Status {
     case pending     // 활성 (UI에 표시)
     case done        // 완료 (종료 기록, 불변)
     case skipped     // 건너뜀 (종료 기록, 불변)
-    case archived    // 치워둠. pending_purge_at == nil → 복원 가능 / != nil → 영구삭제 pending (10s Undo)
+    case archived    // 치워둠 (soft delete, 30일 후 자동 완전 삭제)
 }
 ```
 
-> **Round 2 변경**: 기존 5-state (`…archived, deleted`)에서 **`deleted` 제거**. Status는 4개로 축소하고 `archived`의 sub-state를 `pending_purge_at` 필드 유무로 구분. 구 "`deleted` = 영구삭제 확정 pre-purge" 의미는 `archived + pending_purge_at != nil` 로 대체. `deleted` 참조 코드는 §4.4에서 일괄 정리.
+> **Round 2 변경**: 기존 5-state (`…archived, deleted`)에서 **`deleted` 제거**. Status는 4개로 축소. `archived` 상태는 30일 자동 hard delete 대기 (10초 undo 미제공, confirmation dialog로 1회 확인). `deleted` 참조 코드는 §4.4에서 일괄 정리.
 
 #### Archive 제약 (Round 2 추가) — "유저 의도" 원칙
 
@@ -889,7 +903,7 @@ enum Status {
 | 경로 | 트리거 | 유저 의도 | Cascade 여부 | 예시 |
 |------|--------|---------|------------|------|
 | **경로 A: 직접 아카이브** | 유저가 Todo 개별 체크 → "보관" 클릭 | "이 할 일을 보관하겠다" (명시) | 없음 | Todo 1개 보관 |
-| **경로 B: Member 아카이브 + 다이얼로그** | 유저가 Member archive 시도 → 다이얼로그 "이 멤버의 Todo N개도 같이?" | "이 멤버을 아카이브하겠다. 그 멤버의 일정들도." (명시) | **있음** — 다이얼로그로 명시적 동의 | Member 삭제 시 관련 Todo들 함께 보관 |
+| **경로 B: Member 아카이브 + 다이얼로그** | 유저가 Member archive 시도 → 다이얼로그 "이 멤버의 Todo N개도 같이?" | "이 멤버를 아카이브하겠다. 그 멤버의 일정들도." (명시) | **있음** — 다이얼로그로 명시적 동의 | Member 삭제 시 관련 Todo들 함께 보관 |
 | **경로 C: 구독 종료 + 자동 정리** | 유저가 Guide unsubscribe 클릭 | "이 가이드를 그만 사용하겠다" (구독 해제로 명시, pending은 자동 정리) | **있음** — 구독 종료의 자연스러운 결과 | 아기 예방접종 가이드 해지 → pending 일정들은 자동 보관 |
 
 **금지되는 cascade**: 유저 모르게 system이 자동으로 archive하는 경로.
@@ -903,31 +917,22 @@ enum Status {
 - 경로 C: 유저가 "이 가이드 그만 쓰겠다"고 선택 → pending Todo들이 진행 불가 → 자동 정리 (유저 인식함)
 - 경로 B, C는 다이얼로그/피드백으로 유저에게 결과를 알림 (surprise 없음)
 
-- Hard delete 경로는 (a) 유저 "영구삭제" 클릭 → 10s Undo → purge, (b) archived_at + 30일 경과 → 직접 purge 두 가지만 허용.
+**Hard delete 경로** (M2): 유저 "삭제" 클릭 → Confirmation dialog "정말 삭제하시겠습니까? (되돌릴 수 없습니다)" → "예" → 즉시 hard delete (Undo 없음).
 
-#### Status 전이 (M3)
+#### Status 전이 (M2)
 
 ```
 pending ─┬─(완료)──▶ done     ┐ 종료 기록
          ├─(건너뜀)──▶ skipped ┘ (불변)
          │
-         └─(유저 archive)──▶ archived (pending_purge_at=nil)
-                                 │   ▲
-                                 │   │ (archived_at+30일 경과, Cloud Function)
-                                 │   └────────────────────────▶ [hard delete 직접]
-                                 │
-                                 │ (유저 "영구삭제" 클릭)
-                                 ▼
-                             archived (pending_purge_at=now)
-                                 │        ▲
-                                 │        │ (Undo 클릭)
-                                 │        └── archived (pending_purge_at=nil)
-                                 │
-                                 │ (pending_purge_at+10s 경과, Cloud Function)
-                                 ▼
-                             [hard delete]
+         └─(유저 archive / Member cascade)──▶ archived
+                                                 │
+                                                 │ (archived_at + 30일 경과)
+                                                 ▼
+                                             [hard delete]
+                                             (Cloud Function)
 
-archived (pending_purge_at=nil) ──(유저 복원)──▶ pending / done / skipped (원 상태)
+archived ──(유저 복원)──▶ pending / done / skipped (원 상태)
 ```
 
 **트리거 상세**:
@@ -937,112 +942,85 @@ archived (pending_purge_at=nil) ──(유저 복원)──▶ pending / done / 
 | pending | done | 완료 표시 | 사용자 |
 | pending | skipped | 건너뜀 표시 | 사용자 |
 | done | pending | 완료 취소 (revert, §2.3 M8) | 사용자 |
-| pending / done / skipped | archived (pending_purge_at=nil) | 개별 Todo archive | **사용자 직접** |
-| pending / done / skipped | archived (pending_purge_at=nil) | Member archive 다이얼로그 "예, 같이" 승인 (§X1) | **사용자 (다이얼로그 확인)** |
-| archived (pending_purge_at=nil) | pending / done / skipped | 복원 (원 상태 복구) | 사용자 |
-| archived (pending_purge_at=nil) | archived (pending_purge_at=now) | 유저 "영구삭제" 클릭 + 10s Undo 창 진입 | 사용자 직접 |
-| archived (pending_purge_at=now) | archived (pending_purge_at=nil) | Undo 토스트(10s) 내 취소 | 사용자 |
-| archived (pending_purge_at=now) | **hard delete** | pending_purge_at + 10s < now | Cloud Function |
-| archived (pending_purge_at=nil) | **hard delete** | archived_at + 30일 < now (auto purge, Undo 없음) | Cloud Function |
+| pending / done / skipped | archived | 개별 Todo archive ("보관" 클릭) | **사용자 직접** |
+| pending / done / skipped | archived | Member archive 다이얼로그 "예, 같이" 승인 | **사용자 (다이얼로그 확인)** |
+| pending / done / skipped | **hard delete** | 유저 "삭제" 클릭 + Confirmation dialog "정말 삭제?" → "예" | **사용자 직접** (즉시 hard delete) |
+| archived | pending / done / skipped | 복원 (원 상태 복구) | 사용자 |
+| archived | **hard delete** | archived_at + 30일 < now (자동 완전 삭제) | Cloud Function |
 
 > **제거된 전이 (Round 2)**:
 > - ~~`pending → archived via Guide 버전 마이그레이션 규칙 삭제 (시스템)`~~ — 새 제약 하에서 불가. 규칙 삭제 시 `schedule_rule` 스냅샷 보존 (§2.1 Client Invariants #3, §X2).
-> - ~~`archived → deleted`, `deleted → archived`, `deleted → (문서 완전 삭제)`~~ — `deleted` 상태 제거됨. 대체 경로: `archived` sub-state + Cloud Function 이중 purge 로직.
+> - ~~`archived → deleted`, `deleted → archived`, `deleted → (문서 완전 삭제)`~~ — `deleted` 상태 제거됨.
+> - ~~10초 Undo 윈도우~~ — Round 3에서 Confirmation dialog로 대체. Hard delete는 유저 1회 확인 후 즉시 실행.
 
-**복원 시 원 상태 판정**: archived 진입 직전 status가 `pending`이면 pending으로, `done`/`skipped`면 해당 상태로 복구. 복원 시 `archived_at = nil`, `pending_purge_at = nil` 동시 리셋. **M5 결정**: 보조 필드 `previous_status: Status?`를 Todo에 추가하여 Activity Log TTL 정책(Phase 2)으로부터 복원 메커니즘을 독립시킴. 이 필드는 status == .archived일 때만 non-nil이며, archived 진입 시점의 status 값을 기록함 (pending/done/skipped 중 하나). 영구삭제 Undo 시 `previous_status` 값으로 복원.
+**복원 시 원 상태 판정**: Activity Log의 `before_snapshot`에서 archived 진입 직전 status를 기록. 복원 시 해당 status로 복구. `archived_at = nil` 리셋.
 
 **필드 요건 (Todo에 추가)**:
 - `archived_at: Timestamp?` — archived 진입 시각 (30일 만료 기준). **반드시 Firestore `serverTimestamp()` 기록**. 불변식: `status == .archived` ⇔ `archived_at != nil`.
-- `pending_purge_at: Timestamp?` — 영구삭제 pending 진입 시각 (10s Undo window 기준). **반드시 Firestore `serverTimestamp()` 기록**. `status == .archived && pending_purge_at != nil` = "영구삭제 예정".
-- `previous_status: Status?` — archived 진입 직전의 상태값 (pending/done/skipped 중 하나). **오직 status == .archived일 때만 non-nil**. 복원(Undo) 시 `status = previous_status`, `archived_at = nil`, `pending_purge_at = nil`, `previous_status = nil` 동시 리셋.
-  - **Phase 1**: 30일 내 hard delete이므로 Activity Log로 충분. previous_status는 예비용.
-  - **Phase 2 TTL 도입**: Activity Log TTL >= 30일로 설정 (Todo hard delete 전까지는 히스토리 유지). previous_status는 추가 확인용으로만 필요 (필드 유지되나 Phase 2에서 재검토).
-- Cloud Function 요건 (두 가지 경로, 각각 명시):
-  - **(a) 유저 확인 경로**: `archived && pending_purge_at != nil && pending_purge_at + 10s < server_now` → hard delete. Cloud Tasks로 정확히 10초 후 hard delete dispatch, 또는 Scheduled Function으로 1분 폴링(실제 purge 지연 = 10~70초 사이 랜덤, UX "10초 Undo"와 불일치 주의).
-  - **(b) 자동 경로**: `archived && pending_purge_at == nil && archived_at + 30d < server_now` → hard delete (Undo 없음). Scheduled Function 1분 폴링으로 충분.
-- **오프라인 Undo 규약** (M2): 사용자가 오프라인 상태에서 Undo 탭 → local mutation `pending_purge_at = nil` + 네트워크 복구 후 server sync.
-  - **경로 1: Server가 아직 hard delete 안 함** (pending_purge_at + 10s 미도래): update 성공 → Todo 복원.
-  - **경로 2: Server가 이미 hard delete함** (pending_purge_at + 10s 경과): update 실패 (404/missing) → **local cache는 복원 상태 유지, UI는 복원 표시**. 토스트 "복원되었습니다" (낙관적 UI, LWW 철학 준수). 동기화 재확인 시 server 반영 확인 불가 → "혹시 모르니 어디 다시 확인하세요" 문구 없음 (UX noise 방지).
-  - **Network error 경우**: 토스트 "네트워크 연결 확인 후 다시 시도해주세요" (재시도 권고).
-  - **Rationale**: Phase 1은 **Optimistic Update + Eventual Consistency** 전략.
-    - "LWW (Last-Write-Wins)" 표현: client의 최후 write를 local cache에 우선 반영 (낙관적)
-    - 경로 2 발생은 드문 시나리오 (10s window, 동시 hard delete 경합 거의 없음)
-    - 발생 시: 사용자가 "복원" 클릭은 intentional undo 요청 → local state 우선, UI 반영
-    - 동기화 시: server의 hard delete 상태가 ground truth (server가 최종 이기지만, 이미 낙관적으로 표시함)
-    - Phase 2에서는 이벤트 소싱/CRDT로 정확한 conflict resolution 검토 예정.
 
-#### Cloud Function 의사코드: Todo Hard Delete (2가지 경로)
+#### Cloud Function 의사코드: Todo Hard Delete (자동 30일 삭제)
 
 ```typescript
-// === Cloud Function: onDocumentUpdate Trigger ===
-// 작동: Firestore Todo 문서의 `archived_at` 또는 `pending_purge_at` 필드 변경 감지
+// === Scheduled Cloud Function: 1분 폴링으로 archived Todo 자동 정리 ===
+// 작동: 1분마다 모든 archived Todo 중 archived_at + 30일 초과 문서 hard delete
 
-async function onTodoUpdate(change, context) {
-  const afterData = change.after.data();
-  const beforeData = change.before?.data();
+async function archiveCleanupScheduled(req, res) {
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
   
-  // 경로 (a): 유저 확인 → 10초 Undo 후 hard delete
-  if (afterData.status === 'archived' 
-      && afterData.pending_purge_at 
-      && isExpired(afterData.pending_purge_at, 10 * 1000)) {
-    // 정확한 trigger: Cloud Tasks로 pending_purge_at + 10초 후 dispatch
-    // 또는 Scheduled Function (1분 폴링)으로 조건식 체크
-    await hardDeleteTodo(context.params.familyId, context.params.todoId);
-    await logActivityHardDelete('user_confirmed', context.params.todoId);
+  // archived 상태이며 archived_at <= 30일 경과 Todo 조회
+  const query = db.collectionGroup('todos')
+    .where('status', '==', 'archived')
+    .where('archived_at', '<=', thirtyDaysAgo);
+  
+  const snapshot = await query.get();
+  
+  if (snapshot.empty) {
+    res.status(200).send('No expired archived todos found');
+    return;
   }
   
-  // 경로 (b): 자동 만료 → 30일 경과 후 hard delete (Undo 없음)
-  if (afterData.status === 'archived' 
-      && !afterData.pending_purge_at 
-      && isExpired(afterData.archived_at, 30 * 24 * 60 * 60 * 1000)) {
-    await hardDeleteTodo(context.params.familyId, context.params.todoId);
-    await logActivityHardDelete('auto_purge', context.params.todoId);
-  }
-}
-
-async function hardDeleteTodo(familyId, todoId) {
+  // Batch delete (최대 500개 단위, 필요시 반복)
   const batch = db.batch();
+  let count = 0;
   
-  // Step 1: Todo 문서 삭제
-  batch.delete(db.collection('family').doc(familyId).collection('todos').doc(todoId));
-  
-  // Step 2: 관련 Activity Log 삭제 (TTL은 Phase 2에서 구현)
-  // Phase 1: Todo hard delete 시 연쇄 Activity 삭제는 스킵
-  // (Activity는 별도 TTL Cloud Function으로 30일 후 관리 — Phase 2)
-  
-  // Step 3: 멱등성 가드
-  // Firestore transaction: 이미 삭제된 문서 재삭제는 실패 없음 (idempotent)
+  snapshot.docs.forEach(doc => {
+    if (count >= 500) {
+      return;
+    }
+    batch.delete(doc.ref);
+    count++;
+  });
   
   await batch.commit();
-}
-
-function isExpired(timestamp, delayMs) {
-  return Date.now() - timestamp.toMillis() > delayMs;
+  
+  // Activity Log 기록: hard delete 사유 = 'auto_purge'
+  // (구현: §2.4 Action 카탈로그 참조)
+  
+  res.status(200).send(`Hard deleted ${count} archived todos`);
 }
 
 async function logActivityHardDelete(reason, todoId) {
   // Activity Log 기록: '.todoHardDeleted'
-  // (구현: §2.4 Action 카탈로그 참조)
+  // reason = 'auto_purge' (Phase 1에는 user_confirmed 경로 없음)
 }
 ```
 
 **배포 정책**:
-- Trigger: `projects/{projectId}/databases/parentodo-dev/documents/family/{familyId}/todos/{todoId}`
+- Trigger: Scheduled Cloud Function (Google Cloud Scheduler로 1분 주기 호출)
 - Runtime: Node.js 20+, Firestore SDK v9+
-- Timeout: 60초 (안전 마진: hard delete + Activity 로깅)
+- Timeout: 60초 (안전 마진: collectionGroup 쿼리 + batch delete + Activity 로깅)
 - Memory: 256MB
-- Concurrency: 100 (Todo 업데이트 동시성)
+- Batch size: 최대 500개 Todo (한 번의 scheduled run)
 
-대량 영구 삭제 확인 단계:
+**Hard Delete 사용자 확인 흐름** (Confirmation dialog):
 
-| 규모 | 확인 |
-|------|------|
-| 1~5개 | 확인 다이얼로그 1회 |
-| 6~20개 | 확인 + 목록 표시 |
-| 20개 초과 or Guide 단위 | 확인 + 3초 대기 타이머 |
-| 전체 선택 | "영구삭제" 텍스트 직접 입력 |
+| 삭제 규모 | UX |
+|-----------|-----|
+| 1~5개 | Confirmation dialog: "이 {n}개 할 일이 삭제됩니다. 이 작업은 취소할 수 없습니다." (Cancel / Delete) |
+| 6~20개 | Confirmation dialog + 삭제 목록 표시 (스크롤 가능) |
+| 20개 초과 or Guide 단위 | Confirmation dialog + "'{guideName}' 의 {n}개 할 일이 모두 삭제됩니다." |
 
-영구삭제 확인 완료 시 해당 Todo들의 `pending_purge_at = now` 세팅 + 10s Undo 토스트 노출. Undo 시 `pending_purge_at = nil` 롤백.
+Confirmation dialog 확인 후 **즉시 hard delete** (Undo window 없음). Activity Log 기록: `reason = 'user_confirmed'`.
 
 Archived Member 복구 시 관련 archived Todo 처리는 **사용자에게 묻기** (복원 / 영구삭제 / 유지).
 이름 충돌은 허용 (archived는 검색 대상 제외).
@@ -1067,51 +1045,47 @@ Archived Member 복구 시 관련 archived Todo 처리는 **사용자에게 묻�
 - **Undo 윈도우 Phase 2 연기**: 결국 Phase 1 포함으로 변경됨.
 - 초안의 "🅒 Archive (명시적 보관) — 삭제 개념 회피": soft delete와 UX만 다른 사실상 동일 구조라 통합됨.
 
-#### Acceptance (§2.5 — Archive 및 Purge)
+#### Acceptance (§2.5 — Archive 및 Hard Delete)
 
-- Todo archive 후 30일 경과 → Cloud Function이 `archived && pending_purge_at == nil && archived_at+30d<now` 매칭 → hard delete (Undo 없음)
-- 유저 "영구삭제" 클릭 → `pending_purge_at = now` + 10초 Undo 토스트 노출 → Cloud Function `archived && pending_purge_at+10s<now` → hard delete
-- Undo 10초 내 클릭 → `pending_purge_at = nil` 롤백, Todo archived 상태 복귀. 복원 필드 리셋은 R2-M2 참조 (오프라인 경로 포함)
-- Member archive 다이얼로그 "예, 같이" 승인 → `subject_member_id == 해당 멤버` Todo들 batch archive + Activity `.memberArchived` 1건 + `target_todo_ids`에 N개 포함
-- Member archive "멤버만" 승인 → 해당 멤버 archived, Todo는 pending/done/skipped 그대로 (orphan subject)
-- Status enum은 4-state (`pending/done/skipped/archived`) — 코드에서 `.deleted` 참조 없음 (§4.4 정리 후 검증)
-- 불변식: `status == .archived` ⇔ `archived_at != nil` ⇔ `previous_status != nil` (R2-M5, snapshot test)
+- **Archive (soft delete)**: 유저 또는 Member cascade에 의해 `status: .archived`, `archived_at: serverTimestamp()` 설정 → 보관 상태 진입. 30일 후 자동 완전 삭제 예정.
+- **Hard Delete 경로 1 (즉시 - 유저 확인)**: 유저 "삭제" 클릭 → Confirmation dialog ("이 {n}개 할 일이 삭제됩니다. 이 작업은 취소할 수 없습니다.") → 유저 "Delete" 확인 → 즉시 hard delete (Undo 없음) + Activity `.todoHardDeleted` 기록 (`reason: 'user_confirmed'`)
+- **Hard Delete 경로 2 (자동 - 30일 만료)**: Scheduled Cloud Function 1분 폴링 → `archived && archived_at + 30d < now` 매칭 → hard delete + Activity `.todoHardDeleted` 기록 (`reason: 'auto_purge'`)
+- **Member cascade 정책**:
+  - Archive: "예, 같이" 승인 → `subject_member_id == 해당 멤버` Todo들 batch archive + Activity `.memberArchived` + `target_todo_ids` 포함
+  - "멤버만" 승인 → 멤버만 archived, Todo는 pending/done/skipped 유지 (orphan subject)
+- **Status enum**: 4-state (`pending/done/skipped/archived`) — 코드에서 `.deleted` 참조 없음
+- **불변식**: `status == .archived` ⇔ `archived_at != nil`
 
-#### Acceptance (R2-M2 — 오프라인 Undo 충돌 해결)
+#### Acceptance (R2-M2 — Hard Delete 동안 오프라인 상태 처리)
 
-- **경로 1**: Server hard delete 미도래 → update 성공 → Todo 복원
-- **경로 2**: Server hard delete 완료 → update 실패 (404) → local cache 복원 상태 유지, 낙관적 UI "복원되었습니다"
-- **Network error**: 토스트 "네트워크 연결 확인 후 다시 시도해주세요"
-- **LWW 원칙**: client 최후 write (pending_purge_at = nil)를 local cache에 반영 (server 미반영해도 낙관적 처리)
-- **Unit test**: 3개 경로 각각 (update success / 404 / network timeout) 검증
+Confirmation dialog 후 hard delete 요청은 **네트워크 연결 필요** (오프라인에서는 dialog 제출 불가). 다음 시나리오는 hard delete 제출 후 응답 대기 중 네트워크 끊김:
+
+**Test Cases (Network Failure Scenarios — R2-M2)**:
+  1. **경로 1: Hard Delete 성공** — 네트워크 정상 상태에서 hard delete 완료
+     - Setup: Todo archived, `archived_at + 5일` 상태 (네트워크 연결)
+     - Action: Confirmation dialog 제출 → Server hard delete 처리
+     - Expected: Firestore delete 성공, UI에서 Todo 즉시 제거, Activity `.todoHardDeleted` 기록
   
-  **Test Cases (Network Failure Scenarios — R2-M2)**:
-  1. **경로 1: Update Success** — Server hard delete 미도래 상태에서 Undo 실행
-     - Setup: `archived_at + 5초` 상태 (10초 window 내)
-     - Action: Offline 상태 → Undo → Server 연결 복구
-     - Expected: Firestore update 성공, `pending_purge_at = nil` 반영, UI "복원되었습니다" 토스트, local cache 동기화
+  2. **경로 2: Hard Delete 중 네트워크 끊김** — Confirmation 후 hard delete 요청 진행 중 끊김
+     - Setup: Confirmation dialog 제출 직후 네트워크 끊김
+     - Action: Offline 상태 진입 → local mutation `status: .pending` 롤백 또는 optimistic state 유지
+     - Expected: 토스트 "네트워크 연결 확인 후 다시 시도해주세요" + 재시도 버튼 제공
   
-  2. **경로 2: Server Hard Delete 완료** — Undo 창 지나간 후 네트워크 복구
-     - Setup: `pending_purge_at + 11초` 경과 상태 (Cloud Function hard delete 완료됨)
-     - Action: Offline 상태에서 Undo → Server 연결 복구
-     - Expected: Firestore update 실패 (404 Not Found), local cache 복원 상태 유지, UI "복원되었습니다" 표시 (낙관적), 오류 토스트 없음
+  3. **경로 3: 부분 삭제 (경합)** — Hard delete와 동시에 다른 기기에서 Todo 수정
+     - Setup: Hard delete 요청 진행 중 다른 기기에서 `status: pending`으로 변경
+     - Expected: 선착순 처리 (마지막 write wins). 만약 hard delete가 먼저 실행되면 다른 기기 update는 404 실패.
   
-  3. **경로 2-B: Race Condition** — Undo와 Cloud Function 동시 실행
-     - Setup: `pending_purge_at + 9초` 상태에서 Undo 요청, Cloud Function이 같은 문서 hard delete 시작
-     - Expected: Update와 delete 중 하나 먼저 실행 → update 실패(404) → 경로 2와 동일 처리
+  4. **경로 4: Network Timeout** — Hard delete 요청에 응답 없음
+     - Setup: Firestore delete 요청이 30초 이상 응답 없음
+     - Action: App 재시도 정책 (exponential backoff, max 3회)
+     - Expected: 재시도 후에도 실패 → 토스트 "네트워크 연결 확인 후 다시 시도해주세요" + 수동 재시도 권고
   
-  4. **Network Error: Timeout** — 요청이 응답 없이 지연
-     - Setup: Firestore update 요청이 30초 이상 응답 없음
-     - Action: App이 재시도 정책 적용 (exponential backoff, max 3회)
-     - Expected: 재시도 후에도 실패 → 토스트 "네트워크 연결 확인 후 다시 시도해주세요", local pending_purge_at 값 그대로 유지
+  5. **경로 5: 아카이브에서 복구 가능** — Hard delete 후 실수 복구
+     - Expected: Hard delete는 영구적 (Undo 없음). 단, Archive 기간 내 다른 Todo는 보관 상태에서 복구 가능 (실수 방지)
   
-  5. **Network Error: Intermittent Failure** — 네트워크 일시 끊김 후 복구
-     - Setup: Undo 시도 중 네트워크 끊김 (경로 3 실행 중)
-     - Action: 네트워크 복구 → 자동 재시도 또는 유저 수동 재시도
-     - Expected: 재시도 성공 시 경로 1 또는 2로 진행, 최종 상태 일관성 보장
-  
-  6. **Invariant: Local Cache Consistency** — 모든 경로에서 불변식 검증
-     - Expected: 네트워크 오류 발생 후에도 `status == .archived && pending_purge_at == nil` ⇔ `복원 시각적 표시` 일관성 유지
+  6. **Invariant: Idempotent Delete** — 중복 hard delete 요청
+     - Setup: 같은 Todo에 대해 hard delete 요청 2회 (네트워크 재시도 또는 중복 클릭)
+     - Expected: 첫 번째 delete 성공 → 두 번째 요청 404 (Not Found) → 앱이 오류로 처리하지 않음 (이미 삭제된 상태는 성공으로 간주)
 
 #### Acceptance (Member Hard Delete — Cloud Function Policy)
 
@@ -1304,61 +1278,68 @@ async function logActivityMemberHardDeleted(familyId, memberId, deletionReason) 
 | Countdown UI | ✅ 보관함 목록: "3일 뒤 삭제", "27일 뒤 삭제" 색상 구분 |
 | 의료 기록 예외 | ✅ `is_medical_record = true` → auto-purge 제외, 영구 보관 |
 
-#### 데이터 모델 확장
+#### 데이터 모델 확장 (Phase 2 — Archive Expiry Management)
+
+**⚠️ Phase 2 미래 기능. Phase 1은 30일 자동 hard delete 고정 (연장 불가).**
 
 ```swift
 struct Todo {
-    // ... 기존 필드 (archived_at, pending_purge_at)
-    // NEW for E9:
+    // ... 기존 필드 (status, archived_at)
+    // NEW for Phase 2:
     var is_medical_record: Bool = false      // Vaccine, medical visit 등
     var purge_warning_sent_at: Timestamp?    // Day 27 알림 발송 추적
+    var purge_extension_count: Int = 0       // 보관 연장 횟수 추적 (Phase 2)
 }
 
 struct Activity {
-    // NEW for E9:
+    // NEW for Phase 2:
     var action: enum {
         // ... 기존
         case todoPurgeWarningNotified        // Day 27 알림 발송
-        case todoPurged                      // 실제 hard delete
-        case todoExpiryExtended              // [보관 연장] 클릭 → pending_purge_at 재설정
+        case todoExpiryExtended              // [보관 연장] 클릭 → archived_at 갱신 또는 한 번만 연장 allowed
     }
 }
 ```
 
-#### Policy Rules (§2.5-bis)
+#### Policy Rules (§2.5-bis — Phase 2)
 
-1. **Day 27 Pre-Purge 알림**:
+1. **Day 27 Pre-Purge 알림** (Phase 1에서도 구현 가능):
    - `archived_at + 27일` 도래 시 Cloud Function 트리거
    - `purge_warning_sent_at = nil`인 경우만 알림 발송 (중복 방지)
    - Activity 기록: `.todoPurgeWarningNotified`
-   - UI: "이 항목이 3일 뒤 삭제됩니다. [보관 연장] [지금 삭제]"
+   - UI: "이 항목이 3일 뒤 삭제됩니다."
 
-2. **Countdown UI (보관함)**:
+2. **Countdown UI (보관함)** (Phase 1):
    - `archived_at`로부터 경과일 계산: `remaining_days = 30 - (today - archived_at)`
    - 색상 코딩:
      - Green: 8~30일
      - Yellow: 3~7일
-     - Red: 1~2일, 그리고 "오늘 삭제됨"
+     - Red: 1~2일, 그리고 "내일 삭제됨"
 
-3. **의료 기록 예외**:
-   - `is_medical_record = true` → `pending_purge_at` **설정 안 함** (영구 archive)
+3. **의료 기록 예외** (Phase 2):
+   - `is_medical_record = true` → **영구 archive** (hard delete 안 함)
    - UI 배지: "🏥 의료 기록 (영구 보관)"
    - Vaccine/Medical Visit 같은 Guide에서 생성된 Todo는 자동 `is_medical_record = true`
 
-4. **[보관 연장] 동작**:
-   - 사용자 클릭 → `pending_purge_at = now + 30일` 재설정
+4. **[보관 연장] 동작** (Phase 2):
+   - 사용자 클릭 → `archived_at` 갱신 (또는 횟수 제한 with `purge_extension_count`)
    - Activity: `.todoExpiryExtended` 기록
    - UI: "30일 더 보관됩니다"
 
 #### Acceptance (§2.5-bis — E9 Gap 해결)
 
-- Archive 생성 시: `pending_purge_at = now + 30일` ✅
-- Day 27 도달 시: Activity `.todoPurgeWarningNotified` 생성, user notification 발송 ✅
-- 보관함 UI: "3일 뒤 삭제" (빨강), "10일 뒤 삭제" (노랑) 표시 ✅
-- [보관 연장] 클릭 → `pending_purge_at` 60일로 재설정, Activity `.todoExpiryExtended` ✅
-- Medical record (`is_medical_record = true`) → no purge timer, "🏥 의료 기록" 배지 ✅
-- Day 30 auto-purge (user action 없을 때): Cloud Function hard delete, Activity `.todoPurged` ✅
-- Integration test: E9-001 archive expiry lifecycle (Step 6) ✅
+**Phase 1**:
+- ✅ Archive 생성 시: `status = .archived`, `archived_at = serverTimestamp()` 설정
+- ✅ Day 27 도달 시: Activity `.todoPurgeWarningNotified` 생성, 알림 발송 (선택사항)
+- ✅ 보관함 UI: "3일 뒤 삭제" (빨강), "10일 뒤 삭제" (노랑) 표시
+- ✅ Day 30 auto-purge: Scheduled Cloud Function hard delete, Activity `.todoHardDeleted` 기록
+- ⏸️ [보관 연장]: **Phase 2에서 구현** (Phase 1은 연장 불가)
+- ⏸️ Medical record 예외: **Phase 2에서 구현** (Phase 1은 모든 archive 30일 hard delete)
+
+**Phase 2 로드맵**:
+- `is_medical_record` 필드 추가 + 영구 archive 예외 처리
+- `purge_extension_count` 추가 + [보관 연장] UI/Logic
+- `purge_warning_sent_at` 추가 + 중복 알림 방지
 
 ---
 
@@ -2608,10 +2589,10 @@ struct Activity {
 
 #### **M3 — Status enum 축소 (§2.5 "Status 전이")**
 - 정의: `enum Status { pending, done, skipped, archived }` (4-state, `.deleted` 제거)
-- Firestore 스키마: §5 L2543-2545 완벽 정의됨
+- Firestore 스키마: §5 Todo 구조체 정의됨
 - 구현 가이드: 
   - `Status.deleted` 참조 52곳 제거 (코드베이스)
-  - 대체 경로: `.archived` + `pending_purge_at` 필드 사용
+  - 대체 경로: `.archived` (soft delete, 30일 후 자동 hard delete)
 
 **제거 대상 파일 & 줄번호 (52개 위치)**:
 
@@ -2660,15 +2641,10 @@ struct Activity {
     - L100
 
 **전략**: 
-1. 모든 `.deleted` 참조를 `.archived` (soft delete) + pending_purge_at 조건으로 대체
-2. 테스트 데이터 생성 시 `status: .archived, pending_purge_at: nil` 형태로 변경
-3. UI 카운트 메서드: `deletedCount` → `archivedAndPurgableTodoCount` 리네이밍
-4. Filter 로직: `$0.status != .deleted` → `$0.status != .archived || $0.pending_purge_at == nil` (복원 가능 상태 포함)
-
-#### **M5 — previousStatus 필드 추가 (§2.5 "복원 가능성")**
-- 정의: `previous_status: Status?` (archived 진입 직전 상태 기록)
-- Firestore 스키마: §5 L2613 완벽 정의됨
-- 불변식: `status == .archived` ⇔ `previous_status != nil`
+1. 모든 `.deleted` 참조를 `.archived` (soft delete)로 대체
+2. 테스트 데이터 생성 시 `status: .archived` 형태로 변경
+3. UI 카운트 메서드: `deletedCount` → `archivedTodoCount` 리네이밍
+4. Filter 로직: `$0.status != .deleted` → `$0.status != .archived` (soft delete 제외)
 
 #### **M5 — dueAt 필드 제거 (§2.5 orphan 정리)**
 - 현황: Firestore에는 `due_at` 존재, 코드에는 `dueAt` 존재하지만 미사용 (orphan)
@@ -2677,26 +2653,25 @@ struct Activity {
 
 #### **Firestore 인덱스 배포 (§5.2)**
 정책:
-- 인덱스: `(status, archived_at)` + `(status, pending_purge_at)` 추가
-- 배포: Cloud Function 2개 hard delete trigger 배포와 동시 (§2.5 L2254-2255)
+- 인덱스: `(status, archived_at)` (archived Todo의 30일 만료 쿼리용)
+- 배포: Scheduled Cloud Function 배포와 동시
 
-#### **Cloud Function 2개 배포 (§2.5 "자동 경로")**
+#### **Scheduled Cloud Function 배포 (§2.5 "자동 30일 삭제")**
 | Trigger | 조건 | Action |
 |---------|------|--------|
-| Hard delete (사용자 확인) | `archived && pending_purge_at != nil && pending_purge_at + 10s < now` | 문서 hard delete + Activity TTL cascade |
-| Hard delete (자동) | `archived && pending_purge_at == nil && archived_at + 30d < now` | 문서 hard delete + Activity TTL cascade |
+| Hard delete (자동 purge) | `archived && archived_at + 30d < now` | 배치 hard delete + Activity `.todoHardDeleted` 기록 |
 
-상세 구현: §2.5 L2253-2256 의사코드 참조
+상세 구현: §2.5 의사코드 참조 (Scheduled Function 1분 폴링)
 
 #### **Cloud Function: Member hard delete cascade (§2.5 + §2.7 D1)**
 정책:
 1. 30일 자동: Member.archived_at + 30d 초과 시 `deletion_reason` 설정
 2. Cascade: Member hard delete 시 anchor_ref 참조 pending Todo들을 자동 archive
    - Query: `anchor_ref.owner_member_id == deleted_member_id && status == pending`
-   - Action: batch update → `.archived` + `previous_status` 기록
-   - Activity Log: `.memberDeleted` 1건 기록
+   - Action: batch update → `status: .archived`, `archived_at: serverTimestamp()` 기록
+   - Activity Log: `.memberDeleted` 1건 기록 (cascade된 Todo 목록은 `target_todo_ids` 포함)
 
-상세 구현: §2.5 L2257-2264 의사코드 참조
+상세 구현: §2.5 의사코드 참조
 
 #### **Firestore Wire Format (§5.1 "Codable 구현")**
 정의: `ShiftIntent` / `DateComponents` / `WindowDuration` flat discriminator 구현
@@ -2722,6 +2697,51 @@ struct Activity {
 정책: 구독 생성 시 ID 형식 강제
 - 형식: `${guide_id}__${member_id}` (예: `guide123__member456`)
 - 목적: 재구독 시 동일 subscription_id 재사용 (anchor_ref 무결성 보장)
+
+#### **Firestore 인덱스 명시 (§2.5 + §4.4 배포 정책)**
+정책: Phase 1 배포 시 다음 인덱스 필수 배포
+
+```json
+{
+  "indexes": [
+    {
+      "collectionGroup": "todos",
+      "queryScope": "Collection",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "archived_at", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "todos",
+      "queryScope": "Collection",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "window_end", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "activities",
+      "queryScope": "Collection",
+      "fields": [
+        { "fieldPath": "created_at", "order": "DESCENDING" }
+      ]
+    }
+  ]
+}
+```
+
+**배포 명령**:
+```bash
+firebase deploy --only firestore:parentodo-dev --project parentodo-4e4c6
+# 또는 firebaserc 설정 후
+firebase deploy --only firestore:parentodo-dev
+```
+
+**인덱스별 쓰임**:
+- `(status, archived_at)`: 30일 자동 hard delete 조회 (Scheduled Function, archived_at + 30d < now)
+- `(status, window_end)`: Rescheduling 패널 조회 (완료 대기 중인 Todo 필터링)
+- `activities.created_at DESC`: Activity 피드 최신순 조회
 
 ---
 
@@ -2803,11 +2823,11 @@ struct Activity {
 #### Acceptance (§2.3 보강)
 
 - **Offline chain shift**:
-  - `pending_purge_at == nil` 제약: offline 중 영구삭제 직후에는 chain shift 불가능 (pending_purge_at != nil 상태에서는 touch 금지, §2.5)
   - offline 중 각 todo의 `shift_intent` 변경 → local cache only
   - Online 후 transaction batch update
   - **성공**: Activity `.todoShifted` (shift_intent 변경만 기록, min-interval 위반은 이미 client에서 검증)
   - **실패 (409 Conflict)**: Activity `.chainShiftConflict` + UI 알림 + local cache 원복
+  - **제약**: status == .archived인 Todo는 shift 불가 (read-only)
   
 - **Test Cases**:
   1. Offline에서 A todo를 shift → B, C 자동 따라감 → Online 후 성공 반영
@@ -2999,10 +3019,8 @@ enum ShiftIntent: Codable, Equatable {
     case pinned(start: String, end: String, precision: Precision)
 }
 
-/// Round 2: 4-state (기존 5-state에서 `deleted` 제거).
-/// archived의 sub-state는 Todo.pending_purge_at 필드 유무로 구분:
-///   - pending_purge_at == nil → 일반 archived (복원 가능)
-///   - pending_purge_at != nil → 영구삭제 pending (10s Undo)
+/// Round 2: 4-state (`pending`, `done`, `skipped`, `archived`). `deleted` 상태 제거.
+/// archived는 soft delete — 30일 후 Cloud Function이 hard delete.
 /// 전이 규칙: §2.5 "Status 전이" 참조.
 enum Status: String, Codable {
     case pending, done, skipped, archived
@@ -3072,9 +3090,7 @@ struct Todo {
     var precision: Precision
 
     // Archive / Purge 상태 (§2.5 M3, Round 2)
-    var archived_at: Timestamp?        // status == .archived ⇔ archived_at != nil
-    var pending_purge_at: Timestamp?    // archived + != nil → 영구삭제 pending (10s Undo)
-    var previous_status: Status?        // 복원용. archived 진입 직전 상태 (pending/done/skipped). Activity Log TTL 독립성 보장 (M5)
+    var archived_at: Timestamp?        // status == .archived ⇔ archived_at != nil. 30일 후 auto-purge 기준
 
     // 메타데이터
     var updated_at: Timestamp
@@ -3119,7 +3135,7 @@ family/{familyId}/
 - **subject ⊥ anchor** (별개 개념)
 - **구독 단위 = (Guide × Member) 쌍** (N명 = N개 subscription)
 - **subscription_id = deterministic `${guide_id}__${member_id}`** (재구독 참조 무결성, Round 2)
-- **Status 4-state**: `archived` sub-state는 `pending_purge_at` 필드 유무로 구분 (Round 2)
+- **Status 4-state**: `pending`, `done`, `skipped`, `archived` (`.deleted` 제거, Round 2)
 - **Archive = 유저 직접 입력만** (system cascade 금지. Member archive 다이얼로그 승인이 유일 예외, §X1)
 - **window 값은 civil date 문자열 "YYYY-MM-DD"** (ShiftIntent.pinned 포함. TZ 무관 저장 보장)
 
@@ -3293,7 +3309,7 @@ function isValidDateComponentsWrapper(dc) {
 | `Todo.window_start`, `window_end` | `string` (civil date) | `"2026-05-10"` | 사람 인식 날짜. TZ 이동 시 밀림 방지 (D2) |
 | `ShiftIntent.pinned.start/end` | `string` (civil date) | `"2026-05-10"` | window와 통일 (D2) |
 | `TodoSnapshot.window_start/End` | `string` (civil date) | `"2026-05-10"` | 동상 |
-| `Todo.completed_at`, `updated_at`, `archived_at`, `pending_purge_at` | Firestore Timestamp | — | 진짜 instant (완료 시각, Undo 창 측정) |
+| `Todo.completed_at`, `updated_at`, `archived_at` | Firestore Timestamp | — | 진짜 instant (완료 시각, archive 입력 시각) |
 | `GuideSubscription.subscribed_at`, `unsubscribed_at` | Firestore Timestamp | — | 구독 이벤트 시각 |
 | `MemberAnchor.date` | Firestore Timestamp | — | 생일/예정일 (구현 시 UTC noon 정규화 권장) |
 | `Family.deleted_at`, `scheduled_hard_delete_at` | Firestore Timestamp | — | 가족 삭제 유예 타이머 |
@@ -3304,7 +3320,7 @@ ISO 8601 `YYYY-MM-DD` 문자열은 zero-padded이므로 **문자열 정렬 = 시
 
 - Firestore 모든 필드명: snake_case (camelCase 금지)
   - 문서별 적용: Activity Log, Todo, GuideSubscription, Member, MemberAnchor, Family
-  - 예: `createdAt` → `created_at`, `target_todo_ids` → `target_todo_ids`, `previousStatus` → `previous_status`
+  - 예: `createdAt` → `created_at`, `archivedAt` → `archived_at`, `target_todo_ids` → `target_todo_ids`
 - Swift Codable 구현: 명시적 `CodingKeys` enum으로 Firestore wire-format 매핑
   - 예: `struct Todo { var createdAt: Date }` + `enum CodingKeys: String, CodingKey { case createdAt = "created_at" }`
 - Snapshot test: 모든 타입의 encode/decode round-trip에서 JSON key가 snake_case 유지 확인
@@ -3337,8 +3353,7 @@ ISO 8601 `YYYY-MM-DD` 문자열은 zero-padded이므로 **문자열 정렬 = 시
 | Member archive cascade 집계 | `family/{fid}/todos` | `subject_member_id`, `status` | ASC, ASC (위와 공용) |
 | Activity Feed | `family/{fid}/activities` | `created_at` | DESC |
 | Active subscription 조회 | `family/{fid}/guideSubscriptions` | `unsubscribed_at`, `guide_id` | ASC, ASC |
-| Cloud Function — archived_at+30d purge | `family/{fid}/todos` | `status`, `archived_at` | ASC, ASC |
-| Cloud Function — pending_purge_at+10s purge | `family/{fid}/todos` | `status`, `pending_purge_at` | ASC, ASC |
+| Scheduled Cloud Function — 30일 auto hard delete | `family/{fid}/todos` | `status`, `archived_at` | ASC, ASC |
 
 ### 인덱스 없이 가능한 쿼리 (Firestore 자동 단일 필드 인덱스)
 
