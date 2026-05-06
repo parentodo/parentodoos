@@ -1,4 +1,12 @@
 {
+  "permissions": {
+    "allow": [
+      "Bash(bun --filter '@ds/core' typecheck)",
+      "Bash(bun --filter '@ds/plugin' typecheck)",
+      "Bash(git commit -m ' *)",
+      "Bash(bun ds *)"
+    ]
+  },
   "hooks": {
     "SessionStart": [
       {
