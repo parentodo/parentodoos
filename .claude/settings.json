@@ -1,4 +1,19 @@
 {
+  "permissions": {
+    "allow": [
+      "Bash(xcodegen generate *)",
+      "Bash(.build/debug/architecture-check ../Parentodo/Sources)",
+      "Bash(git commit -m ' *)",
+      "Bash(ArchitectureRules/.build/arm64-apple-macosx/debug/architecture-check Parentodo/Sources)",
+      "Bash(xcodebuild -project Parentodo.xcodeproj -scheme Parentodo -sdk iphonesimulator -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath /tmp/wt-phase10b-day2 build)",
+      "Bash(swiftlint lint *)",
+      "Bash(gh pr create --base dev/build --title 'Phase 10b Day 1–3: DesignSystem layer + tokens + 5 components' --body ' *)",
+      "Bash(python3 /Users/enjay/.claude/plugins/cache/Claudest/claude-memory/0.8.71/skills/recall-conversations/scripts/recent_chats.py --n 12 --project ParenTodo --verbose)"
+    ],
+    "additionalDirectories": [
+      "/Users/enjay/.claude"
+    ]
+  },
   "hooks": {
     "SessionStart": [
       {
