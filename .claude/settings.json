@@ -8,7 +8,24 @@
       "Bash(xcodebuild -project Parentodo.xcodeproj -scheme Parentodo -sdk iphonesimulator -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath /tmp/wt-phase10b-day2 build)",
       "Bash(swiftlint lint *)",
       "Bash(gh pr create --base dev/build --title 'Phase 10b Day 1–3: DesignSystem layer + tokens + 5 components' --body ' *)",
-      "Bash(python3 /Users/enjay/.claude/plugins/cache/Claudest/claude-memory/0.8.71/skills/recall-conversations/scripts/recent_chats.py --n 12 --project ParenTodo --verbose)"
+      "Bash(python3 /Users/enjay/.claude/plugins/cache/Claudest/claude-memory/0.8.71/skills/recall-conversations/scripts/recent_chats.py --n 12 --project ParenTodo --verbose)",
+      "Bash(gh pr *)",
+      "Bash(bun ds *)",
+      "Bash(tee /tmp/dogfood-ds-new.log)",
+      "Bash(python3 -c ' *)",
+      "Bash(tee /tmp/dogfood-ds-regen.log)",
+      "Bash(tee /tmp/dogfood-ds-export.log)",
+      "Bash(bun typecheck *)",
+      "Bash(DS_DEBUG_SHADOW=1 bun ds export stillpoint --target ios --out design-systems/stillpoint/ios-export --non-interactive)",
+      "Bash(open design-systems/stillpoint/preview-stillpoint.html)",
+      "Bash(open design-systems/stillpoint/preview-stillpoint-pages.html)",
+      "Bash(open /Users/enjay/Desktop/Private/design-system-builder/design-systems/stillpoint/preview-stillpoint-pages.html)",
+      "Bash(open /Users/enjay/Desktop/Private/design-system-builder/design-systems/stillpoint/preview-headspace-mockup.html)",
+      "Bash(tee /tmp/calmspace-new.log)",
+      "Bash(open /Users/enjay/Desktop/Private/design-system-builder/design-systems/calmspace/preview-calmspace-pages.html)",
+      "Bash(wait)",
+      "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\(json.dumps\\(d, indent=2\\)[:1500]\\)\")",
+      "Bash(awk 'NR==126 || NR==142 || NR==156 || NR==173 || NR==191 || NR==198 || NR==236 || NR==245 || NR==286 || NR==312 || NR==325 || NR==348 || NR==356 || NR==389 || NR==410 {prev=\"\"; for\\(i=1; i<=8; i++\\) {if \\(NR-i > 0\\) {getline line < \"/dev/stdin\"; prev = line \" | \" prev}} print NR\": \"$0}' /Users/enjay/Desktop/Private/design-system-builder/design-systems/calmspace/preview-calmspace-pages.html)"
     ],
     "additionalDirectories": [
       "/Users/enjay/.claude"
