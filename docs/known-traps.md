@@ -181,6 +181,11 @@ cd parentodo-ios && xcodegen generate
 - **N=1 팀은 `Agent` 툴로 대체**: 워커 1명짜리 팀은 `Agent(subagent_type="executor", ...)` 보다 오버헤드(config 파일 생성 + shutdown protocol + TeamDelete)만 추가. 단일 작업에는 `Agent` 툴이 맞음
 - **TeamCreate 수명주기 정리 필수**: 팀 종료 시 `shutdown_request` → `shutdown_response` 대기 → `TeamDelete` → orphan scan 순서를 지키지 않으면 `~/.claude/teams/`, `~/.claude/tasks/` 하위에 스테일 파일이 남음
 
+## Ouroboros / OMC 플러그인
+
+- **버전 업 후 `mcp.json` 수동 수정 필수**: Ouroboros v0.39.0부터 실행 방식이 로컬 바이너리(`~/.local/bin/ouroboros`)에서 `uvx ouroboros`로 변경됨. `omc update`로 플러그인 캐시를 갱신해도 `~/.claude/mcp.json`의 `command` 필드는 자동으로 바뀌지 않으므로 직접 `"uvx"`로 수정해야 MCP 서버가 기동됨.
+- **`omc update`는 수동 호출**: OMC 업데이트 알림이 세션 시작 시 표시되지만 자동 적용되지 않음. 업데이트 후에는 Claude Code를 재시작해야 MCP 재연결이 이뤄짐.
+
 ## Related
 - [[build-traps]]
 - [[simulator-debugging]]
