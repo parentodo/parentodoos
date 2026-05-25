@@ -25,7 +25,14 @@
       "Bash(open /Users/enjay/Desktop/Private/design-system-builder/design-systems/calmspace/preview-calmspace-pages.html)",
       "Bash(wait)",
       "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\(json.dumps\\(d, indent=2\\)[:1500]\\)\")",
-      "Bash(awk 'NR==126 || NR==142 || NR==156 || NR==173 || NR==191 || NR==198 || NR==236 || NR==245 || NR==286 || NR==312 || NR==325 || NR==348 || NR==356 || NR==389 || NR==410 {prev=\"\"; for\\(i=1; i<=8; i++\\) {if \\(NR-i > 0\\) {getline line < \"/dev/stdin\"; prev = line \" | \" prev}} print NR\": \"$0}' /Users/enjay/Desktop/Private/design-system-builder/design-systems/calmspace/preview-calmspace-pages.html)"
+      "Bash(awk 'NR==126 || NR==142 || NR==156 || NR==173 || NR==191 || NR==198 || NR==236 || NR==245 || NR==286 || NR==312 || NR==325 || NR==348 || NR==356 || NR==389 || NR==410 {prev=\"\"; for\\(i=1; i<=8; i++\\) {if \\(NR-i > 0\\) {getline line < \"/dev/stdin\"; prev = line \" | \" prev}} print NR\": \"$0}' /Users/enjay/Desktop/Private/design-system-builder/design-systems/calmspace/preview-calmspace-pages.html)",
+      "Bash(awk -F'\\(' '{print $1}')",
+      "Bash(open /tmp/phase-a-m3-color-preview.html)",
+      "Bash(open /tmp/phase-a-rainbow-soft-preview.html)",
+      "Bash(open /tmp/phase-b-i18n-typography-preview.html)",
+      "Bash(open /tmp/preview-components.html)",
+      "Bash(open /tmp/preview-transforms.html)",
+      "Bash(open /tmp/preview-playground.html)"
     ],
     "additionalDirectories": [
       "/Users/enjay/.claude"
