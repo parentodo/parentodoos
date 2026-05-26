@@ -32,7 +32,8 @@
       "Bash(open /tmp/phase-b-i18n-typography-preview.html)",
       "Bash(open /tmp/preview-components.html)",
       "Bash(open /tmp/preview-transforms.html)",
-      "Bash(open /tmp/preview-playground.html)"
+      "Bash(open /tmp/preview-playground.html)",
+      "Bash(grep -E \"^dist/$|^dist$|node_modules\" .gitignore)"
     ],
     "additionalDirectories": [
       "/Users/enjay/.claude"
