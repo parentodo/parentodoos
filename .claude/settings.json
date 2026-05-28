@@ -33,7 +33,11 @@
       "Bash(open /tmp/preview-components.html)",
       "Bash(open /tmp/preview-transforms.html)",
       "Bash(open /tmp/preview-playground.html)",
-      "Bash(grep -E \"^dist/$|^dist$|node_modules\" .gitignore)"
+      "Bash(grep -E \"^dist/$|^dist$|node_modules\" .gitignore)",
+      "Bash(pbcopy)",
+      "Bash(bun /Users/enjay/Desktop/Private/design-system-builder/packages/cli/src/cli.ts publish parentodo)",
+      "Bash(pbpaste)",
+      "Bash(echo \"clipboard bytes: $\\(pbpaste)"
     ],
     "additionalDirectories": [
       "/Users/enjay/.claude"
