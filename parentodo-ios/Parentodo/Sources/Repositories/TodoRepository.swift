@@ -8,15 +8,15 @@ struct Todo: Identifiable, Sendable, Equatable {
     let id: String                    // Firestore document ID
     let guideId: String?                // null = custom todo
     let guideItemId: String?       // null = custom todo
-    let subscriptionId: String? = nil   // GuideSubscription document ID; nil for manual todos
+    let subscriptionId: String?          // GuideSubscription document ID; nil for manual todos
     var title: String
     let assignedMemberId: String?
-    let subjectKindOverride: SubjectKind? = nil
-    let anchorRef: AnchorRef? = nil
-    let anchorOffset: DateComponents? = nil
+    let subjectKindOverride: SubjectKind?
+    let anchorRef: AnchorRef?
+    let anchorOffset: DateComponents?
     let scheduleRule: ScheduleRule?   // immutable, null for custom
-    var shiftIntent: ShiftIntent? = nil
-    let guideVersion: Int? = nil
+    var shiftIntent: ShiftIntent?
+    let guideVersion: Int?
     var userDeltaDays: Int
     var sortOrder: Int
     var windowStart: String           // "YYYY-MM-DD"
@@ -28,10 +28,68 @@ struct Todo: Identifiable, Sendable, Equatable {
     var completedAt: Date?
     let taskType: TaskType?           // immutable, set at creation from GuideItem; nil = Track 1 safety default
     let createdAt: Date?              // Firestore created_at; used as tie-breaker when windowStart is identical
-    let archivedAt: Date? = nil
-    let archivedBy: String? = nil
-    let deletedAt: Date? = nil
-    let pendingPurgeAt: Date? = nil
+    let archivedAt: Date?
+    let archivedBy: String?
+    let deletedAt: Date?
+    let pendingPurgeAt: Date?
+
+    init(
+        id: String,
+        guideId: String?,
+        guideItemId: String?,
+        subscriptionId: String? = nil,
+        title: String,
+        assignedMemberId: String?,
+        subjectKindOverride: SubjectKind? = nil,
+        anchorRef: AnchorRef? = nil,
+        anchorOffset: DateComponents? = nil,
+        scheduleRule: ScheduleRule?,
+        shiftIntent: ShiftIntent? = nil,
+        guideVersion: Int? = nil,
+        userDeltaDays: Int,
+        sortOrder: Int,
+        windowStart: String,
+        windowEnd: String,
+        precision: Precision,
+        dueAt: Date?,
+        memo: String?,
+        status: TodoStatus,
+        completedAt: Date?,
+        taskType: TaskType?,
+        createdAt: Date?,
+        archivedAt: Date? = nil,
+        archivedBy: String? = nil,
+        deletedAt: Date? = nil,
+        pendingPurgeAt: Date? = nil
+    ) {
+        self.id = id
+        self.guideId = guideId
+        self.guideItemId = guideItemId
+        self.subscriptionId = subscriptionId
+        self.title = title
+        self.assignedMemberId = assignedMemberId
+        self.subjectKindOverride = subjectKindOverride
+        self.anchorRef = anchorRef
+        self.anchorOffset = anchorOffset
+        self.scheduleRule = scheduleRule
+        self.shiftIntent = shiftIntent
+        self.guideVersion = guideVersion
+        self.userDeltaDays = userDeltaDays
+        self.sortOrder = sortOrder
+        self.windowStart = windowStart
+        self.windowEnd = windowEnd
+        self.precision = precision
+        self.dueAt = dueAt
+        self.memo = memo
+        self.status = status
+        self.completedAt = completedAt
+        self.taskType = taskType
+        self.createdAt = createdAt
+        self.archivedAt = archivedAt
+        self.archivedBy = archivedBy
+        self.deletedAt = deletedAt
+        self.pendingPurgeAt = pendingPurgeAt
+    }
 
     /// Composite identity used by ForEach to force row teardown/rebuild whenever
     /// the schedule shifts or status changes. Including windowStart / windowEnd
@@ -51,11 +109,33 @@ struct GuideRecord: Identifiable, Sendable {
     let sourceGuideId: String         // matches Guide.id
     let anchorType: AnchorType
     let assignedMemberIds: [String]
-    let guideVersion: Int = 1
-    let createdAt: Date? = nil
-    let updatedAt: Date? = nil
-    let unsubscribedAt: Date? = nil
-    let pendingUpgradeTo: Int? = nil
+    let guideVersion: Int
+    let createdAt: Date?
+    let updatedAt: Date?
+    let unsubscribedAt: Date?
+    let pendingUpgradeTo: Int?
+
+    init(
+        id: String,
+        sourceGuideId: String,
+        anchorType: AnchorType,
+        assignedMemberIds: [String],
+        guideVersion: Int = 1,
+        createdAt: Date? = nil,
+        updatedAt: Date? = nil,
+        unsubscribedAt: Date? = nil,
+        pendingUpgradeTo: Int? = nil
+    ) {
+        self.id = id
+        self.sourceGuideId = sourceGuideId
+        self.anchorType = anchorType
+        self.assignedMemberIds = assignedMemberIds
+        self.guideVersion = guideVersion
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.unsubscribedAt = unsubscribedAt
+        self.pendingUpgradeTo = pendingUpgradeTo
+    }
 }
 
 // MARK: - Data model policy projections
@@ -508,6 +588,89 @@ final class TodoRepository: TodoRepositoryProtocol {
 
     // MARK: - Private Helpers
 
+    private func encodeAnchorRef(_ ref: AnchorRef) -> [String: Any] {
+        [
+            "member_id": ref.memberId,
+            "kind": ref.kind.rawValue
+        ]
+    }
+
+    private func decodeAnchorRef(_ value: Any?) -> AnchorRef? {
+        guard let data = value as? [String: Any],
+              let memberId = data["member_id"] as? String,
+              let kindRaw = data["kind"] as? String,
+              let kind = AnchorKind(rawValue: kindRaw) else { return nil }
+        return AnchorRef(memberId: memberId, kind: kind)
+    }
+
+    private func encodeShiftIntent(_ intent: ShiftIntent) -> [String: Any] {
+        switch intent {
+        case .none:
+            return ["kind": "none"]
+        case .relativeOffset(let offset):
+            return [
+                "kind": "relativeOffset",
+                "offset": encodeDateComponents(offset)
+            ]
+        case .pinned(let windowStart, let windowEnd, let precision):
+            return [
+                "kind": "pinned",
+                "window_start": Timestamp(date: windowStart),
+                "window_end": Timestamp(date: windowEnd),
+                "precision": precision.rawValue
+            ]
+        }
+    }
+
+    private func decodeShiftIntent(_ value: Any?) -> ShiftIntent? {
+        guard let data = value as? [String: Any],
+              let kind = data["kind"] as? String else { return nil }
+        switch kind {
+        case "none":
+            return .none
+        case "relativeOffset":
+            return .relativeOffset(decodeDateComponents(data["offset"]) ?? DateComponents())
+        case "pinned":
+            guard let start = (data["window_start"] as? Timestamp)?.dateValue(),
+                  let end = (data["window_end"] as? Timestamp)?.dateValue(),
+                  let precisionRaw = data["precision"] as? String,
+                  let precision = Precision(rawValue: precisionRaw) else { return nil }
+            return .pinned(windowStart: start, windowEnd: end, precision: precision)
+        default:
+            return nil
+        }
+    }
+
+    private func encodeDateComponents(_ components: DateComponents) -> [String: Any] {
+        var data: [String: Any] = [:]
+        if let year = components.year { data["year"] = year }
+        if let month = components.month { data["month"] = month }
+        if let weekOfYear = components.weekOfYear { data["week_of_year"] = weekOfYear }
+        if let day = components.day { data["day"] = day }
+        return data
+    }
+
+    private func decodeDateComponents(_ value: Any?) -> DateComponents? {
+        guard let data = value as? [String: Any] else { return nil }
+        var components = DateComponents()
+        components.year = data["year"] as? Int
+        components.month = data["month"] as? Int
+        components.weekOfYear = data["week_of_year"] as? Int
+        components.day = data["day"] as? Int
+        return components == DateComponents() ? nil : components
+    }
+
+    private func decodeMemberAnchors(_ value: Any?) -> [MemberAnchor] {
+        guard let rows = value as? [[String: Any]] else { return [] }
+        return rows.compactMap { row in
+            guard let memberId = row["member_id"] as? String,
+                  let kindRaw = row["kind"] as? String,
+                  let kind = AnchorKind(rawValue: kindRaw),
+                  let date = (row["date"] as? Timestamp)?.dateValue() else { return nil }
+            return MemberAnchor(memberId: memberId, kind: kind, date: date)
+        }
+    }
+
     private func todoFromDocument(_ doc: QueryDocumentSnapshot) -> Todo? {
         let data = doc.data()
         guard let windowStart = data["window_start"] as? String,
@@ -606,6 +769,14 @@ final class TodoRepository: TodoRepositoryProtocol {
               let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { return nil }
         return dict
+    }
+
+    private func decodeScheduleRule(_ value: Any?) -> ScheduleRule? {
+        guard let dict = value as? [String: Any],
+              JSONSerialization.isValidJSONObject(dict),
+              let data = try? JSONSerialization.data(withJSONObject: dict)
+        else { return nil }
+        return try? JSONDecoder().decode(ScheduleRule.self, from: data)
     }
 
     private func encodeBriefingWindowConfig(_ w: BriefingWindowConfig) -> [String: Any] {
