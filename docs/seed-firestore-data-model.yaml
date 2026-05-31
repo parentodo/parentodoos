@@ -4,12 +4,12 @@
 
 goal: >
   Parentodo(육아 할일 관리 앱)의 Firestore 데이터 모델을 설계하고 구현한다.
-  템플릿 기반 TODO 생성, 모호한 일정(fuzzy scheduling), 멀티 자녀 지원,
+  Guide 기반 TODO 생성, 모호한 일정(fuzzy scheduling), 멀티 자녀 지원,
   실시간 가족 공유를 지원하는 스키마를 정의한다.
 
 constraints:
   - Firestore (us-central1 regional DB) 사용
-  - 템플릿 컨텐츠는 앱 번들(JSON)에 저장, Firestore에 저장하지 않음
+  - Guide 컨텐츠는 앱 번들(JSON)에 저장, Firestore에 저장하지 않음
   - MVP 범위: 1 User = 1 Family (향후 N:N 확장 가능하게 설계)
   - MVP 제외 기능: 반복 TODO, 메모/사진 첨부, 리마인더 커스텀, 가족 초대
   - iOS/Swift 클라이언트 (SwiftUI)
@@ -18,15 +18,15 @@ constraints:
   - Firestore 코드 리뷰 체크리스트 준수 (listener 해제, 쿼리 스코핑, N+1 방지)
 
 acceptance_criteria:
-  - 온보딩에서 템플릿 세트 선택 시 CSV 행마다 개별 TODO 생성 (아이별 항목 복제)
+  - 온보딩에서 Guide 선택 시 CSV 행마다 개별 TODO 생성 (아이별 항목 복제)
   - 각 TODO는 schedule 객체 보유 (window_start_at, window_end_at, due_at, notify_at)
   - 모호한 일정("이번 주")은 생성 시점에 절대 날짜 범위로 변환하여 저장
-  - 기한 초과 감지: due_at < now && status == open → "리스케" 카테고리
+  - 기한 초과 감지: due_at < now && status == pending → "리스케" 카테고리
   - 메인 화면 시간 버킷 분류: reschedule/today/tomorrow/this_week/next_week/this_month/next_month/this_year/future
-  - 템플릿 TODO는 template_item_id 참조, 표시 텍스트는 앱 번들에서 로드
+  - Guide TODO는 source_guide_item_id 참조, 표시 텍스트는 앱 번들에서 로드
   - 커스텀 TODO는 title 필드에 직접 저장
-  - TodoSet 그룹핑으로 세트 단위 삭제 지원
-  - 3상태 라이프사이클: open → done (복원 가능) → deleted (soft delete)
+  - GuideSubscription으로 Guide 단위 구독 해제와 Todo 아카이브를 지원
+  - Todo 라이프사이클: pending → done/skipped/archived/deleted
   - 자녀 프로필에 birth_date + due_date 별도 필드 지원 (태아/출생아 모두)
   - USER → FAMILY_MEMBER 연결 (linked_member_id)
 
@@ -34,7 +34,7 @@ ontology_schema:
   name: ParentodoFirestoreSchema
   description: >
     Parentodo의 Firestore 컬렉션 구조. Family를 루트로 하여
-    TodoSet, Todo, FamilyMember를 관리하고, User는 최상위 컬렉션으로 분리.
+    GuideSubscription, Todo, FamilyMember를 관리하고, User는 최상위 컬렉션으로 분리.
 
   collections:
 
@@ -125,95 +125,97 @@ ontology_schema:
           type: timestamp
           description: "생성일"
 
-    # ─── 서브: 할일 세트 ───
-    - name: todoSets
-      path: "families/{familyId}/todoSets/{setId}"
+    # ─── 서브: 할일 Guide ───
+    - name: guideSubscriptions
+      path: "families/{familyId}/guideSubscriptions/{subscriptionId}"
       description: >
-        템플릿 세트 인스턴스. 온보딩 또는 컨텐츠 화면에서 세트 선택 시 생성.
-        세트 삭제 시 하위 todos를 WriteBatch로 일괄 삭제.
+        Guide 구독 인스턴스. 온보딩 또는 컨텐츠 화면에서 Guide 선택 시 생성.
+        Guide 구독 해제 시 연결된 Todos를 정책에 따라 archived/deleted 상태로 전환.
       fields:
-        - name: set_id
+        - name: subscription_id
           type: string
           description: "Firestore 자동 생성 ID"
-        - name: template_set_id
+        - name: guide_document_id
           type: string
-          description: "앱 번들 내 템플릿 세트 식별자 (예: '11_vaccinations')"
+          description: "앱 번들 내 Guide 문서 식별자. Guide.id 및 guides/{locale}/{guide_document_id}.json 파일명과 동일"
         - name: anchor_type
           type: string
           description: "기준일 타입: 'birth_date' | 'due_date'"
-        - name: assigned_member_ids
+        - name: subject_member_ids
           type: array
-          description: "할당된 가족 구성원 ID 배열"
+          description: "Guide 적용 대상 Member ID 배열"
         - name: created_at
           type: timestamp
-          description: "세트 추가일"
+          description: "구독 생성일"
 
     # ─── 서브: 할일 아이템 (플랫) ───
     - name: todos
       path: "families/{familyId}/todos/{todoId}"
       description: >
-        개별 할일 아이템. 템플릿 TODO와 커스텀 TODO 모두 이 컬렉션에 저장.
-        메인 화면 쿼리: families/{fid}/todos where status == 'open' orderBy due_at
+        개별 할일 아이템. Guide TODO와 커스텀 TODO 모두 이 컬렉션에 저장.
+        메인 화면 쿼리: families/{fid}/todos where status == 'pending' orderBy due_at
       fields:
         # ── 식별 ──
         - name: todo_id
           type: string
           description: "Firestore 자동 생성 ID"
-        - name: set_id
+        - name: subscription_id
           type: string
-          description: "소속 TodoSet ID (커스텀 TODO는 null)"
+          description: "소속 GuideSubscription ID (커스텀 TODO는 null)"
           nullable: true
-        - name: template_item_id
+        - name: source_guide_item_id
           type: string
-          description: "앱 번들 내 템플릿 아이템 식별자 (커스텀은 null)"
+          description: "앱 번들 내 Guide 아이템 식별자 (커스텀은 null)"
           nullable: true
 
         # ── 컨텐츠 (커스텀 TODO용) ──
         - name: title
           type: string
-          description: "할일 제목 (커스텀 TODO만 사용. 템플릿은 앱 번들에서 로드)"
+          description: "할일 제목 (커스텀 TODO만 사용. Guide는 앱 번들에서 로드)"
           nullable: true
 
-        # ── 할당 ──
-        - name: assigned_member_id
+        # ── Subject ──
+        - name: subject_kind
           type: string
-          description: "담당 가족 구성원 ID"
+          description: "'member' | 'family' | 'undetermined'"
+        - name: subject_member_id
+          type: string
+          description: "subject_kind가 member일 때의 대상 Member ID"
+          nullable: true
 
         # ── 스케줄 ──
-        - name: schedule
+        - name: schedule_rule
           type: object
-          description: "일정 정보 (fuzzy/precise 모두 동일 구조)"
-          fields:
-            - name: kind
-              type: string
-              description: "'fuzzy' (모호한 일정) | 'precise' (정확한 날짜)"
-            - name: precision
-              type: string
-              description: "'day' | 'week' | 'month' | 'year' | 'future'"
-            - name: window_start_at
-              type: timestamp
-              description: "기간 시작"
-            - name: window_end_at
-              type: timestamp
-              description: "기간 끝"
-            - name: due_at
-              type: timestamp
-              description: "마감일 (= window_end_at). 인덱스 쿼리용"
-            - name: notify_at
-              type: timestamp
-              description: "로컬 푸시 알림 시각"
-              nullable: true
-            - name: timezone
-              type: string
-              description: "타임존 (예: Asia/Tokyo)"
+          description: "Guide 기준 상대 일정 규칙. 커스텀 TODO는 null"
+          nullable: true
+        - name: shift_intent
+          type: object
+          description: "none | relativeOffset | pinned 이동 의도"
+        - name: window_start
+          type: string
+          description: "기간 시작일 (YYYY-MM-DD)"
+        - name: window_end
+          type: string
+          description: "기간 종료일 (YYYY-MM-DD)"
+        - name: precision
+          type: string
+          description: "'day' | 'week' | 'period' | 'month' | 'monthPortion' | 'year'"
+        - name: due_at
+          type: timestamp
+          description: "정확한 날짜 마감일. 기간형/미정 일정은 null"
+          nullable: true
 
         # ── 상태 ──
         - name: status
           type: string
-          description: "'open' | 'done' | 'deleted'"
+          description: "'pending' | 'done' | 'skipped' | 'archived' | 'deleted'"
         - name: completed_at
           type: timestamp
           description: "완료 시각"
+          nullable: true
+        - name: archived_at
+          type: timestamp
+          description: "보관 시각"
           nullable: true
         - name: deleted_at
           type: timestamp
@@ -276,21 +278,21 @@ ontology_schema:
   # ─── 앱 번들 구조 (Firestore 아님) ───
   app_bundle:
     description: >
-      템플릿 컨텐츠는 앱 번들에 JSON으로 포함.
-      locale별 디렉토리 구조: templates/{locale}/{set_id}.json
+      Guide 컨텐츠는 앱 번들에 JSON으로 포함.
+      locale별 디렉토리 구조: guides/{locale}/{guide_document_id}.json
 
-    template_set:
-      description: "템플릿 세트 메타데이터"
+    guide:
+      description: "Guide 메타데이터"
       fields:
-        - name: set_id
+        - name: guide_document_id
           type: string
-          description: "세트 식별자 (예: '11_vaccinations')"
+          description: "Guide 식별자. JSON의 id 및 파일명과 동일"
         - name: name
           type: string
-          description: "세트 이름 (로컬라이즈됨)"
+          description: "Guide 이름 (로컬라이즈됨)"
         - name: description
           type: string
-          description: "세트 설명"
+          description: "Guide 설명"
         - name: image_name
           type: string
           description: "썸네일 이미지 에셋 이름"
@@ -299,14 +301,14 @@ ontology_schema:
           description: "'birth_date' | 'due_date'"
         - name: items
           type: array
-          description: "세트 내 아이템 배열"
+          description: "Guide 내 아이템 배열"
 
-    template_item:
-      description: "템플릿 개별 아이템"
+    guide_item:
+      description: "Guide 개별 아이템"
       fields:
         - name: item_id
           type: string
-          description: "아이템 식별자 (세트 내 고유)"
+          description: "아이템 식별자 (Guide 내 고유)"
         - name: theme
           type: string
           description: "CSV Theme 칼럼"
@@ -334,31 +336,31 @@ ontology_schema:
   # ─── Firestore 인덱스 ───
   firestore_indexes:
     - collection: "families/{familyId}/todos"
-      fields: ["status ASC", "schedule.due_at ASC"]
-      description: "메인 화면: 열린 TODO를 마감일순으로 조회"
+      fields: ["status ASC", "window_end ASC"]
+      description: "메인 화면: pending TODO를 마감일순으로 조회"
     - collection: "families/{familyId}/todos"
-      fields: ["status ASC", "assigned_member_id ASC", "schedule.due_at ASC"]
-      description: "구성원별 필터: 특정 멤버의 열린 TODO 조회"
+      fields: ["status ASC", "subject_member_id ASC", "window_end ASC"]
+      description: "구성원별 필터: 특정 Member의 pending TODO 조회"
     - collection: "families/{familyId}/todos"
-      fields: ["set_id ASC", "status ASC"]
-      description: "세트 삭제: 특정 세트의 모든 TODO 조회"
+      fields: ["subscription_id ASC", "status ASC"]
+      description: "Guide 구독 해제: 특정 GuideSubscription의 TODO 조회"
 
   # ─── 쿼리 패턴 ───
   query_patterns:
-    - name: "메인 화면 - 열린 TODO 전체"
+    - name: "메인 화면 - pending TODO 전체"
       query: >
         families/{fid}/todos
-        .where(status, ==, 'open')
-        .orderBy(schedule.due_at, asc)
+        .where(status, ==, 'pending')
+        .orderBy(window_end, asc)
         .limit(100)
       note: "클라이언트에서 시간 버킷으로 분류"
 
     - name: "구성원별 필터"
       query: >
         families/{fid}/todos
-        .where(status, ==, 'open')
-        .where(assigned_member_id, ==, memberId)
-        .orderBy(schedule.due_at, asc)
+        .where(status, ==, 'pending')
+        .where(subject_member_id, ==, memberId)
+        .orderBy(window_end, asc)
 
     - name: "완료된 TODO (복원/삭제용)"
       query: >
@@ -367,10 +369,10 @@ ontology_schema:
         .orderBy(completed_at, desc)
         .limit(50)
 
-    - name: "세트 삭제 시 일괄 조회"
+    - name: "Guide 구독 해제 시 일괄 조회"
       query: >
         families/{fid}/todos
-        .where(set_id, ==, setId)
+        .where(subscription_id, ==, subscriptionId)
 
 evaluation_principles:
   - name: query_efficiency
@@ -380,7 +382,7 @@ evaluation_principles:
     description: "오프라인 환경에서 모든 읽기가 캐시에서 작동하는가"
     weight: 0.20
   - name: data_integrity
-    description: "세트 삭제/상태 변경 시 데이터 일관성이 유지되는가"
+    description: "Guide 구독 해제/상태 변경 시 데이터 일관성이 유지되는가"
     weight: 0.20
   - name: extensibility
     description: "MVP 이후 기능(반복, 메모, 초대, 멀티가족) 추가 시 스키마 변경 최소화"
@@ -395,16 +397,16 @@ evaluation_principles:
 exit_conditions:
   - name: schema_complete
     description: "모든 컬렉션과 필드가 정의됨"
-    criteria: "users, families, familyMembers, todoSets, todos, invites 컬렉션 정의 완료"
+    criteria: "users, families, familyMembers, guideSubscriptions, todos, invites 컬렉션 정의 완료"
   - name: indexes_defined
     description: "필수 복합 인덱스가 정의됨"
-    criteria: "메인 화면, 구성원 필터, 세트 삭제 쿼리용 인덱스 정의"
+    criteria: "메인 화면, 구성원 필터, Guide 구독 해제 쿼리용 인덱스 정의"
   - name: query_patterns_validated
     description: "핵심 쿼리 패턴이 검증됨"
-    criteria: "메인 화면, 필터, 완료 목록, 세트 삭제 쿼리 패턴 정의 및 인덱스 매칭"
+    criteria: "메인 화면, 필터, 완료 목록, Guide 구독 해제 쿼리 패턴 정의 및 인덱스 매칭"
   - name: app_bundle_schema_defined
-    description: "앱 번들 템플릿 구조가 정의됨"
-    criteria: "template_set, template_item JSON 구조 정의 완료"
+    description: "앱 번들 Guide JSON 구조가 정의됨"
+    criteria: "guide, guide_item JSON 구조 정의 완료"
 
 metadata:
   version: "1.0.0"
@@ -413,15 +415,20 @@ metadata:
   source: "ouroboros interview (13 questions)"
   interview_decisions:
     Q01_structure: "개별 TODO 생성 (CSV 행마다)"
-    Q02_multi_child: "하나의 세트, 멀티 할당 → 항목 복제"
-    Q03_anchor: "세트별 고정 기준 (birth_date | due_date)"
+    Q02_multi_child: "하나의 Guide, 멀티 Subject → 항목 복제"
+    Q03_anchor: "Guide별 고정 기준 (birth_date | due_date)"
     Q04_storage: "앱 번들 (JSON)"
     Q05_fuzzy_schedule: "절대 기간 범위 (Codex 협업 결과)"
     Q06_child_profile: "birth_date + due_date 별도 필드"
-    Q07_collection: "플랫 컬렉션 (todos + todoSets)"
-    Q08_status: "3상태 (open/done/deleted) soft delete"
+    Q07_collection: "플랫 컬렉션 (todos + guideSubscriptions)"
+    Q08_status: "pending/done/skipped/archived/deleted lifecycle"
     Q09_mvp: "반복/메모/사진/리마인더 나중에 구현"
     Q10_invite: "링크 공유 방식, 나중에 구현"
     Q11_user_member: "USER → FAMILY_MEMBER 연결"
-    Q12_localization: "template_item_id 참조, 앱 번들 로드"
+    Q12_localization: "source_guide_item_id 참조, 앱 번들 로드"
     Q13_multi_family: "MVP 1:1, 확장 가능 설계"
+
+# 2026-05 data-model-refactor note:
+# - Emulator seed script now writes policy-aligned Subject/GuideSubscription/ShiftIntent fields.
+# - Legacy todo fields assigned_member_id, user_delta_days, guide_item_id are rejected at rules boundary.
+# - Emulator uses (default) DB; named DB deployment remains parentodo-dev / parentodo-prod.

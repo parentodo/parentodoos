@@ -17,7 +17,8 @@ final class ScheduleEditViewModel {
     }
 
     enum ShiftMode {
-        case solo
+        case soloRelative
+        case soloPinned
         case withChain
     }
 
@@ -216,8 +217,18 @@ final class ScheduleEditViewModel {
         switch mode {
         case .withChain:
             await store.applyShiftWithChain(todoId: todo.id, deltaDays: delta)
-        case .solo:
-            await store.applyShiftSolo(todoId: todo.id, newStartDate: targetString)
+        case .soloRelative:
+            await store.applyShiftSolo(
+                todoId: todo.id,
+                newStartDate: targetString,
+                intent: .relative
+            )
+        case .soloPinned:
+            await store.applyShiftSolo(
+                todoId: todo.id,
+                newStartDate: targetString,
+                intent: .pinned
+            )
         }
 
         isLoading = false

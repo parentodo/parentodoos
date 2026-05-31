@@ -13,6 +13,7 @@ struct ScheduleRuleTests {
         #expect(rule.calendar == .gregorian)
         #expect(rule.target == nil)
         #expect(rule.windowDuration == nil)
+        #expect(rule.minIntervalFromPrevious == nil)
     }
 
     @Test("Equatable: identical rules are equal")
@@ -20,12 +21,14 @@ struct ScheduleRuleTests {
         let a = ScheduleRule(
             distance: DateComponents(year: 2),
             target: DateComponents(month: 3, day: 1),
-            windowDuration: .components(DateComponents(day: 10))
+            windowDuration: .components(DateComponents(day: 10)),
+            minIntervalFromPrevious: DateComponents(day: 3)
         )
         let b = ScheduleRule(
             distance: DateComponents(year: 2),
             target: DateComponents(month: 3, day: 1),
-            windowDuration: .components(DateComponents(day: 10))
+            windowDuration: .components(DateComponents(day: 10)),
+            minIntervalFromPrevious: DateComponents(day: 3)
         )
         #expect(a == b)
     }
@@ -43,7 +46,8 @@ struct ScheduleRuleTests {
             calendar: .gregorian,
             distance: DateComponents(year: 2),
             target: DateComponents(month: 5, weekOfMonth: 2),
-            windowDuration: .components(DateComponents(day: 7))
+            windowDuration: .components(DateComponents(day: 7)),
+            minIntervalFromPrevious: DateComponents(day: 2)
         )
         let data = try JSONEncoder().encode(rule)
         let decoded = try JSONDecoder().decode(ScheduleRule.self, from: data)
@@ -58,6 +62,7 @@ struct ScheduleRuleTests {
         #expect(decoded == rule)
         #expect(decoded.target == nil)
         #expect(decoded.windowDuration == nil)
+        #expect(decoded.minIntervalFromPrevious == nil)
     }
 
     @Test("Codable: portion string decodes correctly")

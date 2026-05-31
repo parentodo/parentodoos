@@ -49,6 +49,19 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         // stub
     }
 
+    var unsubscribeGuideCalled = false
+    var approveGuideUpgradeCalled = false
+    var capturedApprovedGuideVersion: Int?
+
+    func unsubscribeGuide(familyId: String, guide: GuideRecord) async throws {
+        unsubscribeGuideCalled = true
+    }
+
+    func approveGuideUpgrade(familyId: String, guide: GuideRecord, toVersion: Int) async throws {
+        approveGuideUpgradeCalled = true
+        capturedApprovedGuideVersion = toVersion
+    }
+
     var batchUpdateCalled = false
     var capturedBatchUpdates: [(todoId: String, fields: [String: Any])] = []
 
@@ -88,11 +101,13 @@ final class MockTodoRepository: TodoRepositoryProtocol {
     var capturedCustomTodoTitle: String?
     var capturedCustomTodoGuideId: String?
     var capturedCustomTodoMemberIds: [String] = []
+    var capturedCustomTodoSubjectKind: SubjectKind?
 
     func createCustomTodos(
         familyId: String,
         title: String,
         memberIds: [String],
+        subjectKind: SubjectKind,
         guideId: String?,
         windowStart: String,
         windowEnd: String,
@@ -103,5 +118,6 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         capturedCustomTodoTitle = title
         capturedCustomTodoGuideId = guideId
         capturedCustomTodoMemberIds = memberIds
+        capturedCustomTodoSubjectKind = subjectKind
     }
 }

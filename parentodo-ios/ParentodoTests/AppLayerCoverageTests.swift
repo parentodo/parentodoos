@@ -924,7 +924,7 @@ struct BriefingConfigCoverageTests {
 
 // MARK: - LiveNotificationCenter Tests (interface only)
 
-@Suite("LiveNotificationCenter")
+@Suite("LiveNotificationCenter", .serialized)
 struct LiveNotificationCenterTests {
 
     @Test("LiveNotificationCenter conforms to NotificationScheduling")
@@ -970,6 +970,46 @@ struct LiveNotificationCenterTests {
         ])
     }
 
+    @Test("addNotification stores pending requests for every interruption level")
+    func addNotificationCoversInterruptionLevels() async throws {
+        let live = LiveNotificationCenter()
+        let identifiers = [
+            "live-coverage-passive-\(UUID().uuidString)",
+            "live-coverage-active-\(UUID().uuidString)",
+            "live-coverage-time-sensitive-\(UUID().uuidString)"
+        ]
+        live.removePendingNotifications(withIdentifiers: identifiers)
+        defer { live.removePendingNotifications(withIdentifiers: identifiers) }
+
+        var trigger = DateComponents()
+        trigger.calendar = Calendar(identifier: .gregorian)
+        trigger.year = 2099
+        trigger.month = 1
+        trigger.day = 1
+        trigger.hour = 9
+        trigger.minute = 30
+
+        for (identifier, level) in zip(identifiers, [1, 2, 3]) {
+            try await live.addNotification(
+                identifier: identifier,
+                title: "Coverage",
+                body: "Level \(level)",
+                triggerDateComponents: trigger,
+                repeats: false,
+                categoryIdentifier: NotificationCategory.hardLegal,
+                userInfo: [NotificationUserInfoKey.todoId: identifier],
+                interruptionLevel: level
+            )
+        }
+
+        let pending = await UNUserNotificationCenter.current().pendingNotificationRequests()
+        let coverageRequests = pending.filter { identifiers.contains($0.identifier) }
+        #expect(coverageRequests.count == identifiers.count)
+        #expect(coverageRequests.contains { $0.content.interruptionLevel == .passive })
+        #expect(coverageRequests.contains { $0.content.interruptionLevel == .active })
+        #expect(coverageRequests.contains { $0.content.interruptionLevel == .timeSensitive })
+    }
+
     @Test("pendingNotificationCount returns a value")
     func pendingCount() async {
         let live = LiveNotificationCenter()
@@ -986,6 +1026,15 @@ struct BackgroundTaskRegistrarTests {
     @Test("taskIdentifier has correct value")
     func taskIdentifier() {
         #expect(BackgroundTaskRegistrar.taskIdentifier == "com.parentodo.reminderRefill")
+    }
+
+    @Test("makeRefreshRequest configures identifier and earliest begin date")
+    func makeRefreshRequest() {
+        let now = Date(timeIntervalSinceReferenceDate: 1_000)
+        let request = BackgroundTaskRegistrar.makeRefreshRequest(now: now)
+
+        #expect(request.identifier == BackgroundTaskRegistrar.taskIdentifier)
+        #expect(request.earliestBeginDate == now.addingTimeInterval(15 * 60))
     }
 }
 
@@ -1033,6 +1082,10 @@ private final class FailingMockTodoRepository: TodoRepositoryProtocol {
         throw MockError()
     }
     func softDeleteTodo(familyId: String, todoId: String) async throws { throw MockError() }
+    func unsubscribeGuide(familyId: String, guide: GuideRecord) async throws { throw MockError() }
+    func approveGuideUpgrade(familyId: String, guide: GuideRecord, toVersion: Int) async throws {
+        throw MockError()
+    }
     func batchUpdateTodos(familyId: String, updates: [(todoId: String, fields: [String: Any])]) async throws {
         throw MockError()
     }
@@ -1044,7 +1097,7 @@ private final class FailingMockTodoRepository: TodoRepositoryProtocol {
         throw MockError()
     }
     func createCustomTodos(
-        familyId: String, title: String, memberIds: [String], guideId: String?,
+        familyId: String, title: String, memberIds: [String], subjectKind: SubjectKind, guideId: String?,
         windowStart: String, windowEnd: String, precision: Precision, dueAt: Date?
     ) async throws {
         throw MockError()

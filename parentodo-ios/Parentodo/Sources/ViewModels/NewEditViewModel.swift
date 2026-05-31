@@ -15,6 +15,7 @@ final class NewEditViewModel {
     var selectedPortion: MonthPortionSelection?
     var selectedDate: Date?
     var selectedChildIds: Set<String> = []
+    var selectedSubjectKind: SubjectKind = .family
     var isSaving = false
     var saveError: String?
     var showCalendarPicker = false
@@ -74,7 +75,7 @@ final class NewEditViewModel {
         let maxEnd: String? = {
             guard let gid = selectedGuide?.id else { return nil }
             return store.todos
-                .filter { $0.guideId == gid && $0.status == .open }
+                .filter { $0.guideId == gid && $0.status.isActive }
                 .map(\.windowEnd).max()
         }()
         return DateSelection.monthChips(
@@ -99,7 +100,30 @@ final class NewEditViewModel {
     func selectGuide(_ guide: GuideRecord?) {
         selectedGuide = guide
         if let guide {
-            selectedChildIds = Set(guide.assignedMemberIds)
+            selectedChildIds = Set(guide.guideSubscriptions.compactMap(\.subjectMemberId))
+            selectedSubjectKind = .member
+        }
+    }
+
+    func selectFamilySubject() {
+        selectedSubjectKind = .family
+        selectedChildIds.removeAll()
+    }
+
+    func selectUndeterminedSubject() {
+        selectedSubjectKind = .undetermined
+        selectedChildIds.removeAll()
+    }
+
+    func toggleMemberSubject(_ id: String) {
+        selectedSubjectKind = .member
+        if selectedChildIds.contains(id) {
+            selectedChildIds.remove(id)
+            if selectedChildIds.isEmpty {
+                selectedSubjectKind = .family
+            }
+        } else {
+            selectedChildIds.insert(id)
         }
     }
 
@@ -150,11 +174,13 @@ final class NewEditViewModel {
         let window = resolvedWindow
         let guideId = selectedGuide?.id
         let memberIds = Array(selectedChildIds)
+        let subjectKind: SubjectKind = memberIds.isEmpty ? selectedSubjectKind : .member
 
         do {
             try await store.createCustomTodos(
                 title: trimmed,
                 memberIds: memberIds,
+                subjectKind: subjectKind,
                 guideId: guideId,
                 windowStart: window.windowStart,
                 windowEnd: window.windowEnd,

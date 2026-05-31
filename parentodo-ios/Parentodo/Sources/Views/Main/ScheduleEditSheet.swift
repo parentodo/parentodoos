@@ -237,7 +237,8 @@ struct ScheduleEditSheet: View {
 
             // Shift mode selection buttons
             VStack(spacing: 12) {
-                shiftModeButton(label: "이 일정만", mode: .solo)
+                shiftModeButton(label: "이 일정만 밀기", mode: .soloRelative)
+                shiftModeButton(label: "이 일정만 핀 고정", mode: .soloPinned)
                 shiftModeButton(label: "이후 일정도 같이", mode: .withChain)
             }
 

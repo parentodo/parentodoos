@@ -1,54 +1,6 @@
 import Foundation
 import FirebaseFirestore
 
-// MARK: - Todo Firestore Model
-
-/// Firestore document representation of a resolved todo.
-struct Todo: Identifiable, Sendable, Equatable {
-    let id: String                    // Firestore document ID
-    let guideId: String?                // null = custom todo
-    let guideItemId: String?       // null = custom todo
-    var title: String
-    let assignedMemberId: String?
-    let scheduleRule: ScheduleRule?   // immutable, null for custom
-    var userDeltaDays: Int
-    var sortOrder: Int
-    var windowStart: String           // "YYYY-MM-DD"
-    var windowEnd: String             // "YYYY-MM-DD"
-    var precision: Precision
-    var dueAt: Date?
-    var memo: String?
-    var status: TodoStatus
-    var completedAt: Date?
-    let taskType: TaskType?           // immutable, set at creation from GuideItem; nil = Track 1 safety default
-    let createdAt: Date?              // Firestore created_at; used as tie-breaker when windowStart is identical
-
-    /// Composite identity used by ForEach to force row teardown/rebuild whenever
-    /// the schedule shifts or status changes. Including windowStart / windowEnd
-    /// / userDeltaDays / sortOrder / status means a mutation produces a fresh
-    /// ForEach element identity, which bypasses SwiftUI's stale-body cache on
-    /// @Observable updates.
-    var renderIdentity: String {
-        "\(id)|\(windowStart)|\(windowEnd)|\(userDeltaDays)|\(sortOrder)|\(status.rawValue)"
-    }
-}
-
-enum TodoStatus: String, Codable, Sendable {
-    case open
-    case done
-    case deleted
-}
-
-// MARK: - Guide Firestore Model
-
-/// Firestore document for a guide instance (created when user picks a template).
-struct GuideRecord: Identifiable, Sendable {
-    let id: String                    // Firestore document ID
-    let sourceGuideId: String         // matches Guide.id
-    let anchorType: AnchorType
-    let assignedMemberIds: [String]
-}
-
 // MARK: - Protocol
 
 @MainActor
@@ -64,6 +16,8 @@ protocol TodoRepositoryProtocol: Sendable {
     func fetchGuides(familyId: String) async throws -> [GuideRecord]
     func toggleTodoStatus(familyId: String, todoId: String, currentStatus: TodoStatus) async throws
     func softDeleteTodo(familyId: String, todoId: String) async throws
+    func unsubscribeGuide(familyId: String, guide: GuideRecord) async throws
+    func approveGuideUpgrade(familyId: String, guide: GuideRecord, toVersion: Int) async throws
     func batchUpdateTodos(familyId: String, updates: [(todoId: String, fields: [String: Any])]) async throws
     func listenToTodos(familyId: String, onChange: @MainActor @escaping ([Todo]) -> Void) -> ListenerHandle?
     func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo]
@@ -71,10 +25,12 @@ protocol TodoRepositoryProtocol: Sendable {
     func saveBriefingConfig(_ config: BriefingConfig, familyId: String) async throws
     func updateTaskTypes(familyId: String, updates: [(todoId: String, taskType: TaskType)]) async throws
 
+    // swiftlint:disable:next function_parameter_count
     func createCustomTodos(
         familyId: String,
         title: String,
         memberIds: [String],
+        subjectKind: SubjectKind,
         guideId: String?,
         windowStart: String,
         windowEnd: String,
@@ -97,36 +53,55 @@ final class TodoRepository: TodoRepositoryProtocol {
         anchorDate: Date
     ) async throws {
         let familyRef = db.collection("family").document(familyId)
-        let guideRef = familyRef.collection("guides").document()
+        let subscriptionRef = familyRef.collection("guideSubscriptions").document()
         let batch = db.batch()
+        let anchorRef = AnchorRef(memberId: memberId, kind: AnchorKind(anchorType: guide.anchorType))
 
-        // 1. Create guide document
+        // 1. Create one subscription per Guide × Member pair. This document is
+        // the lifecycle boundary for unsubscribe/version approval.
         batch.setData([
-            "source_guide_id": guide.id,
-            "anchor_type": guide.anchorType.rawValue,
-            "assigned_member_ids": [memberId],
+            "guide_id": guide.id,
+            "guide_document_id": guide.id,
+            "subject_kind": SubjectKind.member.rawValue,
+            "subject_member_id": memberId,
+            "anchor_ref": encodeAnchorRef(anchorRef),
+            "guide_version": 1,
+            "started_at": FieldValue.serverTimestamp(),
+            "unsubscribed_at": NSNull(),
+            "pending_upgrade_to": NSNull(),
+            "approved_at": NSNull(),
             "created_at": FieldValue.serverTimestamp(),
             "updated_at": FieldValue.serverTimestamp()
-        ], forDocument: guideRef)
+        ], forDocument: subscriptionRef)
 
-        // 2. Create individual todo documents
+        // 3. Create individual todo documents
         for item in guide.items {
             let window = ScheduleResolver.resolve(anchor: anchorDate, rule: item.scheduleRule)
             let todoRef = familyRef.collection("todos").document()
 
             var data: [String: Any] = [
-                "guide_id": guideRef.documentID,
-                "guide_item_id": item.id,
+                "guide_id": guide.id,
+                "source_guide_id": guide.id,
+                "source_guide_item_id": item.id,
+                "subscription_id": subscriptionRef.documentID,
+                "guide_version": 1,
                 "title": item.title,
-                "assigned_member_id": memberId,
-                "user_delta_days": 0,
+                "subject_kind": SubjectKind.member.rawValue,
+                "subject_member_id": memberId,
+                "anchor_ref": encodeAnchorRef(anchorRef),
+                "anchor_offset": NSNull(),
                 "sort_order": item.sortOrder,
                 "window_start": window.windowStart,
                 "window_end": window.windowEnd,
                 "precision": window.precision.rawValue,
-                "status": TodoStatus.open.rawValue,
+                "status": TodoStatus.pending.rawValue,
                 "memo": NSNull(),
                 "completed_at": NSNull(),
+                "shift_intent": encodeShiftIntent(.none),
+                "archived_at": NSNull(),
+                "archived_by": NSNull(),
+                "deleted_at": NSNull(),
+                "pending_purge_at": NSNull(),
                 "task_type": item.taskType?.rawValue as Any? ?? NSNull(),
                 "created_at": FieldValue.serverTimestamp(),
                 "updated_at": FieldValue.serverTimestamp()
@@ -156,6 +131,7 @@ final class TodoRepository: TodoRepositoryProtocol {
         familyId: String,
         title: String,
         memberIds: [String],
+        subjectKind requestedSubjectKind: SubjectKind = .member,
         guideId: String?,
         windowStart: String,
         windowEnd: String,
@@ -165,25 +141,46 @@ final class TodoRepository: TodoRepositoryProtocol {
         let familyRef = db.collection("family").document(familyId)
         let batch = db.batch()
 
-        // Empty memberIds → single unassigned todo (label is optional)
-        let effectiveIds: [String?] = memberIds.isEmpty ? [nil] : memberIds
+        // Empty memberIds → single family/undetermined todo depending on the
+        // explicit subject selector. Member subjects still create one Todo per
+        // selected member.
+        let subjectKind = memberIds.isEmpty
+            ? (requestedSubjectKind == .member ? .family : requestedSubjectKind)
+            : SubjectKind.member
+        let effectiveIds: [String?] = subjectKind == .member ? memberIds.map(Optional.some) : [nil]
 
         for memberId in effectiveIds {
             let todoRef = familyRef.collection("todos").document()
+            let (startDate, endDate) = try parsePinnedWindow(start: windowStart, end: windowEnd)
+            let shiftIntent: ShiftIntent = .pinned(
+                windowStart: startDate,
+                windowEnd: endDate,
+                precision: precision
+            )
             var data: [String: Any] = [
                 "title": title,
-                "assigned_member_id": memberId ?? NSNull() as Any,
+                "subject_kind": subjectKind.rawValue,
+                "subject_member_id": memberId ?? NSNull() as Any,
                 "guide_id": guideId.map { $0 as Any } ?? NSNull(),
-                "guide_item_id": NSNull(),
+                "source_guide_id": NSNull(),
+                "source_guide_item_id": NSNull(),
+                "subscription_id": NSNull(),
+                "guide_version": NSNull(),
+                "anchor_ref": NSNull(),
+                "anchor_offset": NSNull(),
                 "schedule_rule": NSNull(),
-                "user_delta_days": 0,
+                "shift_intent": encodeShiftIntent(shiftIntent),
                 "sort_order": Int.max,
                 "window_start": windowStart,
                 "window_end": windowEnd,
                 "precision": precision.rawValue,
-                "status": TodoStatus.open.rawValue,
+                "status": TodoStatus.pending.rawValue,
                 "memo": NSNull(),
                 "completed_at": NSNull(),
+                "archived_at": NSNull(),
+                "archived_by": NSNull(),
+                "deleted_at": NSNull(),
+                "pending_purge_at": NSNull(),
                 "task_type": NSNull(),
                 "created_at": FieldValue.serverTimestamp(),
                 "updated_at": FieldValue.serverTimestamp()
@@ -201,6 +198,18 @@ final class TodoRepository: TodoRepositoryProtocol {
         try await batch.commit()
     }
 
+    private func parsePinnedWindow(start: String, end: String) throws -> (Date, Date) {
+        guard let startDate = Date.fromISODateString(start),
+              let endDate = Date.fromISODateString(end) else {
+            throw NSError(
+                domain: "TodoRepository",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Invalid custom Todo schedule window."]
+            )
+        }
+        return (startDate, endDate)
+    }
+
     /// Fetch all todos for a family, ordered by window_start.
     func fetchTodos(familyId: String) async throws -> [Todo] {
         let snapshot = try await db.collection("family").document(familyId)
@@ -215,27 +224,7 @@ final class TodoRepository: TodoRepositoryProtocol {
         return result
     }
 
-    func fetchGuides(familyId: String) async throws -> [GuideRecord] {
-        let snapshot = try await db.collection("family").document(familyId)
-            .collection("guides")
-            .getDocuments()
-
-        return snapshot.documents.compactMap { doc in
-            let data = doc.data()
-            guard let sourceGuideId = data["source_guide_id"] as? String,
-                  let anchorTypeRaw = data["anchor_type"] as? String,
-                  let anchorType = AnchorType(rawValue: anchorTypeRaw) else { return nil }
-            let memberValues = data["assigned_member_ids"] as? [String] ?? []
-            return GuideRecord(
-                id: doc.documentID,
-                sourceGuideId: sourceGuideId,
-                anchorType: anchorType,
-                assignedMemberIds: memberValues
-            )
-        }
-    }
-
-    /// Toggle a todo between open and done.
+    /// Toggle a todo between pending and done.
     func toggleTodoStatus(
         familyId: String,
         todoId: String,
@@ -244,7 +233,7 @@ final class TodoRepository: TodoRepositoryProtocol {
         let ref = db.collection("family").document(familyId)
             .collection("todos").document(todoId)
 
-        let newStatus: TodoStatus = (currentStatus == .open) ? .done : .open
+        let newStatus: TodoStatus = currentStatus.isActive ? .done : .pending
         var updates: [String: Any] = [
             "status": newStatus.rawValue,
             "updated_at": FieldValue.serverTimestamp()
@@ -259,12 +248,14 @@ final class TodoRepository: TodoRepositoryProtocol {
         try await ref.updateData(updates)
     }
 
-    /// Soft-delete a todo by setting its status to deleted.
+    /// Soft-delete a todo by archiving it. The deleted state is reserved for
+    /// purge-confirmed documents waiting for hard deletion.
     func softDeleteTodo(familyId: String, todoId: String) async throws {
         let ref = db.collection("family").document(familyId)
             .collection("todos").document(todoId)
         try await ref.updateData([
-            "status": TodoStatus.deleted.rawValue,
+            "status": TodoStatus.archived.rawValue,
+            "archived_at": FieldValue.serverTimestamp(),
             "updated_at": FieldValue.serverTimestamp()
         ])
     }
@@ -333,60 +324,15 @@ final class TodoRepository: TodoRepositoryProtocol {
                 role: role,
                 gender: gender,
                 isBorn: data["is_born"] as? Bool ?? true,
-                birthDate: birthDate
+                birthDate: birthDate,
+                anchors: decodeMemberAnchors(data["anchors"]),
+                archivedAt: (data["archived_at"] as? Timestamp)?.dateValue(),
+                archivedBy: data["archived_by"] as? String,
+                deletedAt: (data["deleted_at"] as? Timestamp)?.dateValue(),
+                scheduledHardDeleteAt: (data["scheduled_hard_delete_at"] as? Timestamp)?.dateValue(),
+                userId: data["user_id"] as? String
             )
         }
-    }
-
-    // MARK: - Private Helpers
-
-    private func todoFromDocument(_ doc: QueryDocumentSnapshot) -> Todo? {
-        let data = doc.data()
-        guard let windowStart = data["window_start"] as? String,
-              let windowEnd = data["window_end"] as? String,
-              let precisionRaw = data["precision"] as? String,
-              let precision = Precision(rawValue: precisionRaw),
-              let statusRaw = data["status"] as? String,
-              let status = TodoStatus(rawValue: statusRaw) else {
-            let ws = data["window_start"]
-            let we = data["window_end"]
-            let pr = data["precision"]
-            let st = data["status"]
-            CrashLogger.log("[TodoRepo] SKIP \(doc.documentID) ws=\(ws != nil) we=\(we != nil) pr=\(pr ?? "nil") st=\(st ?? "nil")")
-            return nil
-        }
-
-        // Decode task_type (nil for legacy todos or custom todos → Track 1 safety default)
-        let taskType: TaskType?
-        if let taskTypeRaw = data["task_type"] as? String {
-            taskType = TaskType(rawValue: taskTypeRaw)
-        } else {
-            taskType = nil
-        }
-
-        return Todo(
-            id: doc.documentID,
-            guideId: data["guide_id"] as? String,
-            guideItemId: data["guide_item_id"] as? String,
-            title: data["title"] as? String ?? "",
-            assignedMemberId: data["assigned_member_id"] as? String,
-            scheduleRule: nil, // Not decoded from Firestore (immutable, guide definition has it)
-            userDeltaDays: data["user_delta_days"] as? Int ?? 0,
-            // Missing sort_order (pre-migration doc) defaults to Int.max so the todo
-            // sorts to the back until the next shift re-assigns 1-based sortOrder.
-            // Do NOT default to 0: would displace 1-based sortOrder assignments
-            // and violate the sortOrder==windowStart invariant on first load.
-            sortOrder: data["sort_order"] as? Int ?? .max,
-            windowStart: windowStart,
-            windowEnd: windowEnd,
-            precision: precision,
-            dueAt: (data["due_at"] as? Timestamp)?.dateValue(),
-            memo: data["memo"] as? String,
-            status: status,
-            completedAt: (data["completed_at"] as? Timestamp)?.dateValue(),
-            taskType: taskType,
-            createdAt: (data["created_at"] as? Timestamp)?.dateValue()
-        )
     }
 
     /// Fetch BriefingConfig from the family document. Returns systemDefault if not set.
@@ -423,11 +369,19 @@ final class TodoRepository: TodoRepositoryProtocol {
         try await batch.commit()
     }
 
-    private func encodeScheduleRule(_ rule: ScheduleRule) -> [String: Any]? {
+    func encodeScheduleRule(_ rule: ScheduleRule) -> [String: Any]? {
         guard let data = try? JSONEncoder().encode(rule),
               let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { return nil }
         return dict
+    }
+
+    func decodeScheduleRule(_ value: Any?) -> ScheduleRule? {
+        guard let dict = value as? [String: Any],
+              JSONSerialization.isValidJSONObject(dict),
+              let data = try? JSONSerialization.data(withJSONObject: dict)
+        else { return nil }
+        return try? JSONDecoder().decode(ScheduleRule.self, from: data)
     }
 
     private func encodeBriefingWindowConfig(_ w: BriefingWindowConfig) -> [String: Any] {
@@ -467,33 +421,5 @@ final class TodoRepository: TodoRepositoryProtocol {
             withinAMonth = BriefingConfig.systemDefault.withinAMonth
         }
         return BriefingConfig(today: today, thisWeek: thisWeek, nextWeek: nextWeek, withinAMonth: withinAMonth)
-    }
-}
-
-// MARK: - ListenerHandle Wrapper
-
-/// Firebase-free conformer to `ListenerHandle` that wraps a Firestore
-/// `ListenerRegistration`. Lives in the Repositories/ layer (which is allowed
-/// to import FirebaseFirestore) so Models/ can hold the listener via the
-/// pure-Foundation `ListenerHandle` protocol.
-///
-/// `cancel()` is idempotent — subsequent calls are no-ops after the first.
-/// `deinit` acts as a belt-and-suspenders safety net: if the holder forgets
-/// to call `cancel()` before being deallocated, the listener is still torn
-/// down before the Firestore gRPC channel holds the process alive.
-final class FirestoreListenerHandle: ListenerHandle {
-    private var registration: ListenerRegistration?
-
-    init(_ registration: ListenerRegistration) {
-        self.registration = registration
-    }
-
-    func cancel() {
-        registration?.remove()
-        registration = nil
-    }
-
-    deinit {
-        registration?.remove()
     }
 }

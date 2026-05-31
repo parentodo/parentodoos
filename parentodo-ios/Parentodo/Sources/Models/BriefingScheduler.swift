@@ -149,7 +149,7 @@ enum BriefingScheduler {
             // Re-filter: if all todos in this window were suppressed, skip.
             guard !exposed.isEmpty else { continue }
 
-            let pending = exposed.filter { $0.status == .open }
+            let pending = exposed.filter { $0.status.isActive }
             let allDone = pending.isEmpty && !windowTodos.isEmpty
 
             let content = buildContent(
