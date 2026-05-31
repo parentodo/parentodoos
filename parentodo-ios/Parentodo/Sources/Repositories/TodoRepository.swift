@@ -205,27 +205,55 @@ final class TodoRepository: TodoRepositoryProtocol {
     ) async throws {
         let familyRef = db.collection("family").document(familyId)
         let guideRef = familyRef.collection("guides").document()
+        let subscriptionRef = familyRef.collection("guideSubscriptions").document()
         let batch = db.batch()
+        let anchorRef = AnchorRef(memberId: memberId, kind: AnchorKind(anchorType: guide.anchorType))
 
         // 1. Create guide document
         batch.setData([
             "source_guide_id": guide.id,
             "anchor_type": guide.anchorType.rawValue,
             "assigned_member_ids": [memberId],
+            "guide_version": 1,
             "created_at": FieldValue.serverTimestamp(),
             "updated_at": FieldValue.serverTimestamp()
         ], forDocument: guideRef)
 
-        // 2. Create individual todo documents
+        // 2. Create one subscription per Guide × Member pair. The legacy guide
+        // document remains for existing UI, while this document is the precise
+        // lifecycle boundary for unsubscribe/version approval.
+        batch.setData([
+            "guide_id": guide.id,
+            "guide_document_id": guideRef.documentID,
+            "subject_kind": SubjectKind.member.rawValue,
+            "subject_member_id": memberId,
+            "anchor_ref": encodeAnchorRef(anchorRef),
+            "guide_version": 1,
+            "started_at": FieldValue.serverTimestamp(),
+            "unsubscribed_at": NSNull(),
+            "pending_upgrade_to": NSNull(),
+            "approved_at": NSNull(),
+            "created_at": FieldValue.serverTimestamp(),
+            "updated_at": FieldValue.serverTimestamp()
+        ], forDocument: subscriptionRef)
+
+        // 3. Create individual todo documents
         for item in guide.items {
             let window = ScheduleResolver.resolve(anchor: anchorDate, rule: item.scheduleRule)
             let todoRef = familyRef.collection("todos").document()
 
             var data: [String: Any] = [
                 "guide_id": guideRef.documentID,
+                "source_guide_id": guide.id,
                 "guide_item_id": item.id,
+                "subscription_id": subscriptionRef.documentID,
+                "guide_version": 1,
                 "title": item.title,
                 "assigned_member_id": memberId,
+                "subject_kind": SubjectKind.member.rawValue,
+                "subject_member_id": memberId,
+                "anchor_ref": encodeAnchorRef(anchorRef),
+                "anchor_offset": NSNull(),
                 "user_delta_days": 0,
                 "sort_order": item.sortOrder,
                 "window_start": window.windowStart,
@@ -234,6 +262,11 @@ final class TodoRepository: TodoRepositoryProtocol {
                 "status": TodoStatus.open.rawValue,
                 "memo": NSNull(),
                 "completed_at": NSNull(),
+                "shift_intent": encodeShiftIntent(.none),
+                "archived_at": NSNull(),
+                "archived_by": NSNull(),
+                "deleted_at": NSNull(),
+                "pending_purge_at": NSNull(),
                 "task_type": item.taskType?.rawValue as Any? ?? NSNull(),
                 "created_at": FieldValue.serverTimestamp(),
                 "updated_at": FieldValue.serverTimestamp()
