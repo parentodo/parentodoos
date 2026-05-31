@@ -231,3 +231,9 @@ struct TodoRepositorySchemaIntegrationTests {
         #expect(reloaded.taskType == validTodo.taskType)
     }
 }
+
+// MARK: - Skip helper
+
+private struct EmulatorSkip: Error, CustomStringConvertible {
+    let description = "Firebase emulator not reachable — skipping integration tests"
+}

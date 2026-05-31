@@ -1,241 +1,6 @@
 import Foundation
 import FirebaseFirestore
 
-// MARK: - Todo Firestore Model
-
-/// Firestore document representation of a resolved todo.
-struct Todo: Identifiable, Sendable, Equatable {
-    let id: String                    // Firestore document ID
-    let guideId: String?                // null = custom todo
-    let guideItemId: String?       // null = custom todo
-    let subscriptionId: String?          // GuideSubscription document ID; nil for manual todos
-    var title: String
-    let assignedMemberId: String?
-    let subjectKindOverride: SubjectKind?
-    let anchorRef: AnchorRef?
-    let anchorOffset: DateComponents?
-    let scheduleRule: ScheduleRule?   // immutable, null for custom
-    var shiftIntent: ShiftIntent?
-    let guideVersion: Int?
-    var userDeltaDays: Int
-    var sortOrder: Int
-    var windowStart: String           // "YYYY-MM-DD"
-    var windowEnd: String             // "YYYY-MM-DD"
-    var precision: Precision
-    var dueAt: Date?
-    var memo: String?
-    var status: TodoStatus
-    var completedAt: Date?
-    let taskType: TaskType?           // immutable, set at creation from GuideItem; nil = Track 1 safety default
-    let createdAt: Date?              // Firestore created_at; used as tie-breaker when windowStart is identical
-    let archivedAt: Date?
-    let archivedBy: String?
-    let deletedAt: Date?
-    let pendingPurgeAt: Date?
-
-    init(
-        id: String,
-        guideId: String?,
-        guideItemId: String?,
-        subscriptionId: String? = nil,
-        title: String,
-        assignedMemberId: String?,
-        subjectKindOverride: SubjectKind? = nil,
-        anchorRef: AnchorRef? = nil,
-        anchorOffset: DateComponents? = nil,
-        scheduleRule: ScheduleRule?,
-        shiftIntent: ShiftIntent? = nil,
-        guideVersion: Int? = nil,
-        userDeltaDays: Int,
-        sortOrder: Int,
-        windowStart: String,
-        windowEnd: String,
-        precision: Precision,
-        dueAt: Date?,
-        memo: String?,
-        status: TodoStatus,
-        completedAt: Date?,
-        taskType: TaskType?,
-        createdAt: Date?,
-        archivedAt: Date? = nil,
-        archivedBy: String? = nil,
-        deletedAt: Date? = nil,
-        pendingPurgeAt: Date? = nil
-    ) {
-        self.id = id
-        self.guideId = guideId
-        self.guideItemId = guideItemId
-        self.subscriptionId = subscriptionId
-        self.title = title
-        self.assignedMemberId = assignedMemberId
-        self.subjectKindOverride = subjectKindOverride
-        self.anchorRef = anchorRef
-        self.anchorOffset = anchorOffset
-        self.scheduleRule = scheduleRule
-        self.shiftIntent = shiftIntent
-        self.guideVersion = guideVersion
-        self.userDeltaDays = userDeltaDays
-        self.sortOrder = sortOrder
-        self.windowStart = windowStart
-        self.windowEnd = windowEnd
-        self.precision = precision
-        self.dueAt = dueAt
-        self.memo = memo
-        self.status = status
-        self.completedAt = completedAt
-        self.taskType = taskType
-        self.createdAt = createdAt
-        self.archivedAt = archivedAt
-        self.archivedBy = archivedBy
-        self.deletedAt = deletedAt
-        self.pendingPurgeAt = pendingPurgeAt
-    }
-
-    /// Composite identity used by ForEach to force row teardown/rebuild whenever
-    /// the schedule shifts or status changes. Including windowStart / windowEnd
-    /// / userDeltaDays / sortOrder / status means a mutation produces a fresh
-    /// ForEach element identity, which bypasses SwiftUI's stale-body cache on
-    /// @Observable updates.
-    var renderIdentity: String {
-        "\(id)|\(windowStart)|\(windowEnd)|\(userDeltaDays)|\(sortOrder)|\(status.rawValue)"
-    }
-}
-
-// MARK: - Guide Firestore Model
-
-/// Firestore document for a guide instance (created when user picks a template).
-struct GuideRecord: Identifiable, Sendable {
-    let id: String                    // Firestore document ID
-    let sourceGuideId: String         // matches Guide.id
-    let anchorType: AnchorType
-    let assignedMemberIds: [String]
-    let guideVersion: Int
-    let createdAt: Date?
-    let updatedAt: Date?
-    let unsubscribedAt: Date?
-    let pendingUpgradeTo: Int?
-
-    init(
-        id: String,
-        sourceGuideId: String,
-        anchorType: AnchorType,
-        assignedMemberIds: [String],
-        guideVersion: Int = 1,
-        createdAt: Date? = nil,
-        updatedAt: Date? = nil,
-        unsubscribedAt: Date? = nil,
-        pendingUpgradeTo: Int? = nil
-    ) {
-        self.id = id
-        self.sourceGuideId = sourceGuideId
-        self.anchorType = anchorType
-        self.assignedMemberIds = assignedMemberIds
-        self.guideVersion = guideVersion
-        self.createdAt = createdAt
-        self.updatedAt = updatedAt
-        self.unsubscribedAt = unsubscribedAt
-        self.pendingUpgradeTo = pendingUpgradeTo
-    }
-}
-
-// MARK: - Data model policy projections
-
-extension AnchorKind {
-    init(anchorType: AnchorType) {
-        switch anchorType {
-        case .birthDate:
-            self = .birthDate
-        case .dueDate:
-            self = .dueDate
-        case .schoolEntryDate:
-            self = .schoolEntryDate
-        }
-    }
-}
-
-extension GuideRecord {
-    /// One subscription per Guide × Member pair. Legacy guide docs stored member
-    /// ids as an array; repository callers can project that document into the
-    /// new domain contract without changing the Firestore shape in-place.
-    var guideSubscriptions: [GuideSubscription] {
-        assignedMemberIds.map { memberId in
-            GuideSubscription(
-                id: "\(id):\(memberId)",
-                guideId: sourceGuideId,
-                subjectKind: .member,
-                subjectMemberId: memberId,
-                anchorRef: AnchorRef(memberId: memberId, kind: AnchorKind(anchorType: anchorType)),
-                guideVersion: guideVersion,
-                startedAt: createdAt ?? Date(timeIntervalSince1970: 0),
-                unsubscribedAt: unsubscribedAt,
-                pendingUpgradeTo: pendingUpgradeTo
-            )
-        }
-    }
-}
-
-extension Todo {
-    var subjectKind: SubjectKind {
-        subjectKindOverride ?? (assignedMemberId == nil ? .family : .member)
-    }
-
-    var subjectMemberId: String? {
-        subjectKind == .member ? assignedMemberId : nil
-    }
-
-    /// Contract projection used by repository boundaries and validators while
-    /// Firestore migration remains backward-compatible with legacy fields.
-    var persistenceContract: TodoContract {
-        TodoContract(
-            id: id,
-            guideId: guideId,
-            guideItemId: guideItemId,
-            subscriptionId: subscriptionId,
-            title: title,
-            subjectKind: subjectKind,
-            subjectMemberId: subjectMemberId,
-            anchorRef: resolvedAnchorRef,
-            anchorOffset: anchorOffset,
-            scheduleRule: scheduleRule,
-            shiftIntent: resolvedShiftIntent,
-            status: status
-        )
-    }
-
-    var activitySnapshot: TodoSnapshot {
-        TodoSnapshot(
-            title: title,
-            guideId: guideId,
-            guideItemId: guideItemId,
-            subscriptionId: subscriptionId,
-            subjectKind: subjectKind,
-            subjectMemberId: subjectMemberId,
-            status: status,
-            windowStart: Date.fromISODateString(windowStart) ?? Self.fallbackSnapshotDate,
-            windowEnd: Date.fromISODateString(windowEnd) ?? Self.fallbackSnapshotDate,
-            precision: precision,
-            dueAt: dueAt
-        )
-    }
-
-    private var resolvedAnchorRef: AnchorRef? {
-        if let anchorRef { return anchorRef }
-        guard scheduleRule != nil, let assignedMemberId else { return nil }
-        return AnchorRef(memberId: assignedMemberId, kind: AnchorKind.birthDate)
-    }
-
-    private var resolvedShiftIntent: ShiftIntent {
-        if let shiftIntent { return shiftIntent }
-        let start = Date.fromISODateString(windowStart) ?? Self.fallbackSnapshotDate
-        let end = Date.fromISODateString(windowEnd) ?? start
-        return .pinned(windowStart: start, windowEnd: end, precision: precision)
-    }
-
-    private static var fallbackSnapshotDate: Date {
-        Date(timeIntervalSince1970: 0)
-    }
-}
-
 // MARK: - Protocol
 
 @MainActor
@@ -391,9 +156,12 @@ final class TodoRepository: TodoRepositoryProtocol {
         for memberId in effectiveIds {
             let todoRef = familyRef.collection("todos").document()
             let subjectKind: SubjectKind = memberId == nil ? .family : .member
+            let fallbackDate = Date(timeIntervalSince1970: 0)
+            let startDate = Date.fromISODateString(windowStart) ?? fallbackDate
+            let endDate = Date.fromISODateString(windowEnd) ?? startDate
             let shiftIntent: ShiftIntent = .pinned(
-                windowStart: Date.fromISODateString(windowStart) ?? Date(timeIntervalSince1970: 0),
-                windowEnd: Date.fromISODateString(windowEnd) ?? Date.fromISODateString(windowStart) ?? Date(timeIntervalSince1970: 0),
+                windowStart: startDate,
+                windowEnd: endDate,
                 precision: precision
             )
             var data: [String: Any] = [
@@ -586,150 +354,6 @@ final class TodoRepository: TodoRepositoryProtocol {
         }
     }
 
-    // MARK: - Private Helpers
-
-    private func encodeAnchorRef(_ ref: AnchorRef) -> [String: Any] {
-        [
-            "member_id": ref.memberId,
-            "kind": ref.kind.rawValue
-        ]
-    }
-
-    private func decodeAnchorRef(_ value: Any?) -> AnchorRef? {
-        guard let data = value as? [String: Any],
-              let memberId = data["member_id"] as? String,
-              let kindRaw = data["kind"] as? String,
-              let kind = AnchorKind(rawValue: kindRaw) else { return nil }
-        return AnchorRef(memberId: memberId, kind: kind)
-    }
-
-    private func encodeShiftIntent(_ intent: ShiftIntent) -> [String: Any] {
-        switch intent {
-        case .none:
-            return ["kind": "none"]
-        case .relativeOffset(let offset):
-            return [
-                "kind": "relativeOffset",
-                "offset": encodeDateComponents(offset)
-            ]
-        case .pinned(let windowStart, let windowEnd, let precision):
-            return [
-                "kind": "pinned",
-                "window_start": Timestamp(date: windowStart),
-                "window_end": Timestamp(date: windowEnd),
-                "precision": precision.rawValue
-            ]
-        }
-    }
-
-    private func decodeShiftIntent(_ value: Any?) -> ShiftIntent? {
-        guard let data = value as? [String: Any],
-              let kind = data["kind"] as? String else { return nil }
-        switch kind {
-        case "none":
-            return .none
-        case "relativeOffset":
-            return .relativeOffset(decodeDateComponents(data["offset"]) ?? DateComponents())
-        case "pinned":
-            guard let start = (data["window_start"] as? Timestamp)?.dateValue(),
-                  let end = (data["window_end"] as? Timestamp)?.dateValue(),
-                  let precisionRaw = data["precision"] as? String,
-                  let precision = Precision(rawValue: precisionRaw) else { return nil }
-            return .pinned(windowStart: start, windowEnd: end, precision: precision)
-        default:
-            return nil
-        }
-    }
-
-    private func encodeDateComponents(_ components: DateComponents) -> [String: Any] {
-        var data: [String: Any] = [:]
-        if let year = components.year { data["year"] = year }
-        if let month = components.month { data["month"] = month }
-        if let weekOfYear = components.weekOfYear { data["week_of_year"] = weekOfYear }
-        if let day = components.day { data["day"] = day }
-        return data
-    }
-
-    private func decodeDateComponents(_ value: Any?) -> DateComponents? {
-        guard let data = value as? [String: Any] else { return nil }
-        var components = DateComponents()
-        components.year = data["year"] as? Int
-        components.month = data["month"] as? Int
-        components.weekOfYear = data["week_of_year"] as? Int
-        components.day = data["day"] as? Int
-        return components == DateComponents() ? nil : components
-    }
-
-    private func decodeMemberAnchors(_ value: Any?) -> [MemberAnchor] {
-        guard let rows = value as? [[String: Any]] else { return [] }
-        return rows.compactMap { row in
-            guard let memberId = row["member_id"] as? String,
-                  let kindRaw = row["kind"] as? String,
-                  let kind = AnchorKind(rawValue: kindRaw),
-                  let date = (row["date"] as? Timestamp)?.dateValue() else { return nil }
-            return MemberAnchor(memberId: memberId, kind: kind, date: date)
-        }
-    }
-
-    private func todoFromDocument(_ doc: QueryDocumentSnapshot) -> Todo? {
-        let data = doc.data()
-        guard let windowStart = data["window_start"] as? String,
-              let windowEnd = data["window_end"] as? String,
-              let precisionRaw = data["precision"] as? String,
-              let precision = Precision(rawValue: precisionRaw),
-              let statusRaw = data["status"] as? String,
-              let status = TodoStatus(rawValue: statusRaw) else {
-            let ws = data["window_start"]
-            let we = data["window_end"]
-            let pr = data["precision"]
-            let st = data["status"]
-            CrashLogger.log("[TodoRepo] SKIP \(doc.documentID) ws=\(ws != nil) we=\(we != nil) pr=\(pr ?? "nil") st=\(st ?? "nil")")
-            return nil
-        }
-
-        // Decode task_type (nil for legacy todos or custom todos → Track 1 safety default)
-        let taskType: TaskType?
-        if let taskTypeRaw = data["task_type"] as? String {
-            taskType = TaskType(rawValue: taskTypeRaw)
-        } else {
-            taskType = nil
-        }
-
-        return Todo(
-            id: doc.documentID,
-            guideId: data["guide_id"] as? String,
-            guideItemId: data["guide_item_id"] as? String,
-            subscriptionId: data["subscription_id"] as? String,
-            title: data["title"] as? String ?? "",
-            assignedMemberId: data["assigned_member_id"] as? String,
-            subjectKindOverride: (data["subject_kind"] as? String).flatMap(SubjectKind.init(rawValue:)),
-            anchorRef: decodeAnchorRef(data["anchor_ref"]),
-            anchorOffset: decodeDateComponents(data["anchor_offset"]),
-            scheduleRule: decodeScheduleRule(data["schedule_rule"]),
-            shiftIntent: decodeShiftIntent(data["shift_intent"]),
-            guideVersion: data["guide_version"] as? Int,
-            userDeltaDays: data["user_delta_days"] as? Int ?? 0,
-            // Missing sort_order (pre-migration doc) defaults to Int.max so the todo
-            // sorts to the back until the next shift re-assigns 1-based sortOrder.
-            // Do NOT default to 0: would displace 1-based sortOrder assignments
-            // and violate the sortOrder==windowStart invariant on first load.
-            sortOrder: data["sort_order"] as? Int ?? .max,
-            windowStart: windowStart,
-            windowEnd: windowEnd,
-            precision: precision,
-            dueAt: (data["due_at"] as? Timestamp)?.dateValue(),
-            memo: data["memo"] as? String,
-            status: status,
-            completedAt: (data["completed_at"] as? Timestamp)?.dateValue(),
-            taskType: taskType,
-            createdAt: (data["created_at"] as? Timestamp)?.dateValue(),
-            archivedAt: (data["archived_at"] as? Timestamp)?.dateValue(),
-            archivedBy: data["archived_by"] as? String,
-            deletedAt: (data["deleted_at"] as? Timestamp)?.dateValue(),
-            pendingPurgeAt: (data["pending_purge_at"] as? Timestamp)?.dateValue()
-        )
-    }
-
     /// Fetch BriefingConfig from the family document. Returns systemDefault if not set.
     func fetchBriefingConfig(familyId: String) async throws -> BriefingConfig {
         let doc = try await db.collection("family").document(familyId).getDocument()
@@ -764,14 +388,14 @@ final class TodoRepository: TodoRepositoryProtocol {
         try await batch.commit()
     }
 
-    private func encodeScheduleRule(_ rule: ScheduleRule) -> [String: Any]? {
+    func encodeScheduleRule(_ rule: ScheduleRule) -> [String: Any]? {
         guard let data = try? JSONEncoder().encode(rule),
               let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { return nil }
         return dict
     }
 
-    private func decodeScheduleRule(_ value: Any?) -> ScheduleRule? {
+    func decodeScheduleRule(_ value: Any?) -> ScheduleRule? {
         guard let dict = value as? [String: Any],
               JSONSerialization.isValidJSONObject(dict),
               let data = try? JSONSerialization.data(withJSONObject: dict)
@@ -816,33 +440,5 @@ final class TodoRepository: TodoRepositoryProtocol {
             withinAMonth = BriefingConfig.systemDefault.withinAMonth
         }
         return BriefingConfig(today: today, thisWeek: thisWeek, nextWeek: nextWeek, withinAMonth: withinAMonth)
-    }
-}
-
-// MARK: - ListenerHandle Wrapper
-
-/// Firebase-free conformer to `ListenerHandle` that wraps a Firestore
-/// `ListenerRegistration`. Lives in the Repositories/ layer (which is allowed
-/// to import FirebaseFirestore) so Models/ can hold the listener via the
-/// pure-Foundation `ListenerHandle` protocol.
-///
-/// `cancel()` is idempotent — subsequent calls are no-ops after the first.
-/// `deinit` acts as a belt-and-suspenders safety net: if the holder forgets
-/// to call `cancel()` before being deallocated, the listener is still torn
-/// down before the Firestore gRPC channel holds the process alive.
-final class FirestoreListenerHandle: ListenerHandle {
-    private var registration: ListenerRegistration?
-
-    init(_ registration: ListenerRegistration) {
-        self.registration = registration
-    }
-
-    func cancel() {
-        registration?.remove()
-        registration = nil
-    }
-
-    deinit {
-        registration?.remove()
     }
 }
