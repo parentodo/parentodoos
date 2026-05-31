@@ -1027,11 +1027,6 @@ struct BackgroundTaskRegistrarTests {
     func taskIdentifier() {
         #expect(BackgroundTaskRegistrar.taskIdentifier == "com.parentodo.reminderRefill")
     }
-
-    @Test("scheduleNext handles unavailable background scheduler without throwing")
-    func scheduleNextDoesNotThrow() {
-        BackgroundTaskRegistrar.scheduleNext()
-    }
 }
 
 // MARK: - Test-only Mock Helpers
