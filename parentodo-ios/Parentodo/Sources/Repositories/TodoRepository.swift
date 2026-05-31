@@ -33,12 +33,6 @@ struct Todo: Identifiable, Sendable, Equatable {
     }
 }
 
-enum TodoStatus: String, Codable, Sendable {
-    case open
-    case done
-    case deleted
-}
-
 // MARK: - Guide Firestore Model
 
 /// Firestore document for a guide instance (created when user picks a template).
@@ -47,6 +41,95 @@ struct GuideRecord: Identifiable, Sendable {
     let sourceGuideId: String         // matches Guide.id
     let anchorType: AnchorType
     let assignedMemberIds: [String]
+}
+
+// MARK: - Data model policy projections
+
+extension AnchorKind {
+    init(anchorType: AnchorType) {
+        switch anchorType {
+        case .birthDate:
+            self = .birthDate
+        case .dueDate:
+            self = .dueDate
+        case .schoolEntryDate:
+            self = .schoolEntryDate
+        }
+    }
+}
+
+extension GuideRecord {
+    /// One subscription per Guide × Member pair. Legacy guide docs stored member
+    /// ids as an array; repository callers can project that document into the
+    /// new domain contract without changing the Firestore shape in-place.
+    var guideSubscriptions: [GuideSubscription] {
+        assignedMemberIds.map { memberId in
+            GuideSubscription(
+                id: "\(id):\(memberId)",
+                guideId: sourceGuideId,
+                subjectMemberId: memberId,
+                anchorRef: AnchorRef(memberId: memberId, kind: AnchorKind(anchorType: anchorType)),
+                guideVersion: 1,
+                startedAt: Date(timeIntervalSince1970: 0)
+            )
+        }
+    }
+}
+
+extension Todo {
+    var subjectKind: SubjectKind {
+        assignedMemberId == nil ? .family : .member
+    }
+
+    var subjectMemberId: String? {
+        assignedMemberId
+    }
+
+    /// Contract projection used by repository boundaries and validators while
+    /// Firestore migration remains backward-compatible with legacy fields.
+    var persistenceContract: TodoContract {
+        TodoContract(
+            id: id,
+            guideId: guideId,
+            guideItemId: guideItemId,
+            title: title,
+            subjectKind: subjectKind,
+            subjectMemberId: subjectMemberId,
+            anchorRef: resolvedAnchorRef,
+            anchorOffset: nil,
+            scheduleRule: scheduleRule,
+            shiftIntent: resolvedShiftIntent,
+            status: status
+        )
+    }
+
+    var activitySnapshot: TodoSnapshot {
+        TodoSnapshot(
+            title: title,
+            subjectKind: subjectKind,
+            subjectMemberId: subjectMemberId,
+            status: status,
+            windowStart: Date.fromISODateString(windowStart) ?? Self.fallbackSnapshotDate,
+            windowEnd: Date.fromISODateString(windowEnd) ?? Self.fallbackSnapshotDate,
+            precision: precision,
+            dueAt: dueAt
+        )
+    }
+
+    private var resolvedAnchorRef: AnchorRef? {
+        guard scheduleRule != nil, let assignedMemberId else { return nil }
+        return AnchorRef(memberId: assignedMemberId, kind: AnchorKind.birthDate)
+    }
+
+    private var resolvedShiftIntent: ShiftIntent {
+        let start = Date.fromISODateString(windowStart) ?? Self.fallbackSnapshotDate
+        let end = Date.fromISODateString(windowEnd) ?? start
+        return .pinned(windowStart: start, windowEnd: end, precision: precision)
+    }
+
+    private static var fallbackSnapshotDate: Date {
+        Date(timeIntervalSince1970: 0)
+    }
 }
 
 // MARK: - Protocol

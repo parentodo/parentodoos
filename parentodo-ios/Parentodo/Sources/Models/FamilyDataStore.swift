@@ -5,16 +5,17 @@ import Observation
 struct FamilyMemberInfo: Identifiable, Sendable {
     let id: String
     let name: String
-    let role: String       // "parent" or "child"
+    let role: String       // raw Firestore value; prefer memberRole in new code
     let gender: String
     let isBorn: Bool
     let birthDate: Date?
 
-    var isChild: Bool { role == "child" }
-    var isParent: Bool { role == "parent" }
+    var memberRole: MemberRole? { MemberRole(rawValue: role) }
+    var isChild: Bool { memberRole == .child }
+    var isParent: Bool { memberRole == .parent }
 
     var avatarStyle: FamilyMember.FamilyAvatarStyle {
-        if role == "parent" {
+        if memberRole == .parent {
             return gender == "female" ? .mama : .papa
         }
         switch gender {
