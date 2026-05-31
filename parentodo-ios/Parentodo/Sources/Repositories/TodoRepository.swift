@@ -536,9 +536,15 @@ final class TodoRepository: TodoRepositoryProtocol {
             id: doc.documentID,
             guideId: data["guide_id"] as? String,
             guideItemId: data["guide_item_id"] as? String,
+            subscriptionId: data["subscription_id"] as? String,
             title: data["title"] as? String ?? "",
             assignedMemberId: data["assigned_member_id"] as? String,
-            scheduleRule: nil, // Not decoded from Firestore (immutable, guide definition has it)
+            subjectKindOverride: (data["subject_kind"] as? String).flatMap(SubjectKind.init(rawValue:)),
+            anchorRef: decodeAnchorRef(data["anchor_ref"]),
+            anchorOffset: decodeDateComponents(data["anchor_offset"]),
+            scheduleRule: decodeScheduleRule(data["schedule_rule"]),
+            shiftIntent: decodeShiftIntent(data["shift_intent"]),
+            guideVersion: data["guide_version"] as? Int,
             userDeltaDays: data["user_delta_days"] as? Int ?? 0,
             // Missing sort_order (pre-migration doc) defaults to Int.max so the todo
             // sorts to the back until the next shift re-assigns 1-based sortOrder.
@@ -553,7 +559,11 @@ final class TodoRepository: TodoRepositoryProtocol {
             status: status,
             completedAt: (data["completed_at"] as? Timestamp)?.dateValue(),
             taskType: taskType,
-            createdAt: (data["created_at"] as? Timestamp)?.dateValue()
+            createdAt: (data["created_at"] as? Timestamp)?.dateValue(),
+            archivedAt: (data["archived_at"] as? Timestamp)?.dateValue(),
+            archivedBy: data["archived_by"] as? String,
+            deletedAt: (data["deleted_at"] as? Timestamp)?.dateValue(),
+            pendingPurgeAt: (data["pending_purge_at"] as? Timestamp)?.dateValue()
         )
     }
 
