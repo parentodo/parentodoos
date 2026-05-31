@@ -9,8 +9,41 @@ struct FamilyMemberInfo: Identifiable, Sendable {
     let gender: String
     let isBorn: Bool
     let birthDate: Date?
+    let anchors: [MemberAnchor]
+    let archivedAt: Date?
+    let archivedBy: String?
+    let deletedAt: Date?
+    let scheduledHardDeleteAt: Date?
+
+    init(
+        id: String,
+        name: String,
+        role: String,
+        gender: String,
+        isBorn: Bool,
+        birthDate: Date?,
+        anchors: [MemberAnchor] = [],
+        archivedAt: Date? = nil,
+        archivedBy: String? = nil,
+        deletedAt: Date? = nil,
+        scheduledHardDeleteAt: Date? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.role = role
+        self.gender = gender
+        self.isBorn = isBorn
+        self.birthDate = birthDate
+        self.anchors = anchors
+        self.archivedAt = archivedAt
+        self.archivedBy = archivedBy
+        self.deletedAt = deletedAt
+        self.scheduledHardDeleteAt = scheduledHardDeleteAt
+    }
 
     var memberRole: MemberRole? { MemberRole(rawValue: role) }
+    var isArchived: Bool { archivedAt != nil }
+    var isDeleted: Bool { deletedAt != nil }
     var isChild: Bool { memberRole == .child }
     var isParent: Bool { memberRole == .parent }
 

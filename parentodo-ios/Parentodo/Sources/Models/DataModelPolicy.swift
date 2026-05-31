@@ -134,40 +134,83 @@ extension DateComponents {
 struct GuideSubscription: Identifiable, Codable, Equatable, Sendable {
     let id: String
     let guideId: String
-    let subjectMemberId: String
+    let subjectKind: SubjectKind
+    let subjectMemberId: String?
     let anchorRef: AnchorRef?
     let guideVersion: Int
     let startedAt: Date
     let unsubscribedAt: Date?
     let pendingUpgradeTo: Int?
+    let approvedAt: Date?
 
     init(
         id: String,
         guideId: String,
-        subjectMemberId: String,
+        subjectKind: SubjectKind = .member,
+        subjectMemberId: String?,
         anchorRef: AnchorRef?,
         guideVersion: Int,
         startedAt: Date,
         unsubscribedAt: Date? = nil,
-        pendingUpgradeTo: Int? = nil
+        pendingUpgradeTo: Int? = nil,
+        approvedAt: Date? = nil
     ) {
         self.id = id
         self.guideId = guideId
+        self.subjectKind = subjectKind
         self.subjectMemberId = subjectMemberId
         self.anchorRef = anchorRef
         self.guideVersion = guideVersion
         self.startedAt = startedAt
         self.unsubscribedAt = unsubscribedAt
         self.pendingUpgradeTo = pendingUpgradeTo
+        self.approvedAt = approvedAt
     }
 
     var isActive: Bool {
         unsubscribedAt == nil
     }
+
+    var isUpgradePending: Bool {
+        pendingUpgradeTo != nil
+    }
+
+    func unsubscribed(at date: Date) -> Self {
+        Self(
+            id: id,
+            guideId: guideId,
+            subjectKind: subjectKind,
+            subjectMemberId: subjectMemberId,
+            anchorRef: anchorRef,
+            guideVersion: guideVersion,
+            startedAt: startedAt,
+            unsubscribedAt: date,
+            pendingUpgradeTo: pendingUpgradeTo,
+            approvedAt: approvedAt
+        )
+    }
+
+    func approvingPendingUpgrade(at date: Date) -> Self {
+        Self(
+            id: id,
+            guideId: guideId,
+            subjectKind: subjectKind,
+            subjectMemberId: subjectMemberId,
+            anchorRef: anchorRef,
+            guideVersion: pendingUpgradeTo ?? guideVersion,
+            startedAt: startedAt,
+            unsubscribedAt: unsubscribedAt,
+            pendingUpgradeTo: nil,
+            approvedAt: date
+        )
+    }
 }
 
 struct TodoSnapshot: Codable, Equatable, Sendable {
     let title: String
+    let guideId: String?
+    let guideItemId: String?
+    let subscriptionId: String?
     let subjectKind: SubjectKind
     let subjectMemberId: String?
     let status: TodoStatus
@@ -175,6 +218,32 @@ struct TodoSnapshot: Codable, Equatable, Sendable {
     let windowEnd: Date
     let precision: Precision
     let dueAt: Date?
+
+    init(
+        title: String,
+        guideId: String? = nil,
+        guideItemId: String? = nil,
+        subscriptionId: String? = nil,
+        subjectKind: SubjectKind,
+        subjectMemberId: String?,
+        status: TodoStatus,
+        windowStart: Date,
+        windowEnd: Date,
+        precision: Precision,
+        dueAt: Date?
+    ) {
+        self.title = title
+        self.guideId = guideId
+        self.guideItemId = guideItemId
+        self.subscriptionId = subscriptionId
+        self.subjectKind = subjectKind
+        self.subjectMemberId = subjectMemberId
+        self.status = status
+        self.windowStart = windowStart
+        self.windowEnd = windowEnd
+        self.precision = precision
+        self.dueAt = dueAt
+    }
 }
 
 enum TodoActivityKind: String, Codable, CaseIterable, Sendable {
@@ -203,6 +272,7 @@ struct TodoContract: Identifiable, Codable, Equatable, Sendable {
     let id: String
     let guideId: String?
     let guideItemId: String?
+    let subscriptionId: String?
     let title: String
     let subjectKind: SubjectKind
     let subjectMemberId: String?
@@ -211,6 +281,34 @@ struct TodoContract: Identifiable, Codable, Equatable, Sendable {
     let scheduleRule: ScheduleRule?
     let shiftIntent: ShiftIntent
     let status: TodoStatus
+
+    init(
+        id: String,
+        guideId: String?,
+        guideItemId: String?,
+        subscriptionId: String? = nil,
+        title: String,
+        subjectKind: SubjectKind,
+        subjectMemberId: String?,
+        anchorRef: AnchorRef?,
+        anchorOffset: DateComponents?,
+        scheduleRule: ScheduleRule?,
+        shiftIntent: ShiftIntent,
+        status: TodoStatus
+    ) {
+        self.id = id
+        self.guideId = guideId
+        self.guideItemId = guideItemId
+        self.subscriptionId = subscriptionId
+        self.title = title
+        self.subjectKind = subjectKind
+        self.subjectMemberId = subjectMemberId
+        self.anchorRef = anchorRef
+        self.anchorOffset = anchorOffset
+        self.scheduleRule = scheduleRule
+        self.shiftIntent = shiftIntent
+        self.status = status
+    }
 
     func validationErrors() -> [TodoValidationError] {
         var errors: [TodoValidationError] = []
