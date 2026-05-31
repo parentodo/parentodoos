@@ -25,6 +25,8 @@ struct TodoRepositoryIntegrationTests {
         try await db.collection("family").document(familyId).setData([
             "created_by": "test-user",
             "user_ids": ["test-user"],
+            "active_parent_user_ids": ["test-user"],
+            "archived_parent_user_ids": [],
             "created_at": FieldValue.serverTimestamp(),
             "updated_at": FieldValue.serverTimestamp()
         ])
@@ -89,14 +91,15 @@ struct TodoRepositoryIntegrationTests {
 
         let db = UserRepository.firestoreDB
 
-        // Guide document created
-        let guidesSnap = try await db.collection("family").document(familyId)
-            .collection("guides").getDocuments()
-        #expect(guidesSnap.documents.count == 1)
-        let guideData = guidesSnap.documents.first?.data()
-        #expect(guideData?["source_guide_id"] as? String == guide.id)
-        #expect(guideData?["anchor_type"] as? String == "birth_date")
-        #expect((guideData?["assigned_member_ids"] as? [String])?.first == memberId)
+        // GuideSubscription document created as the authoritative lifecycle unit.
+        let subscriptionSnap = try await db.collection("family").document(familyId)
+            .collection("guideSubscriptions").getDocuments()
+        #expect(subscriptionSnap.documents.count == 1)
+        let subscriptionDoc = try #require(subscriptionSnap.documents.first)
+        let subscriptionData = subscriptionDoc.data()
+        #expect(subscriptionData["guide_id"] as? String == guide.id)
+        #expect(subscriptionData["guide_document_id"] as? String == subscriptionDoc.documentID)
+        #expect(subscriptionData["subject_member_id"] as? String == memberId)
 
         // Todo documents created
         let todosSnap = try await db.collection("family").document(familyId)
@@ -109,6 +112,8 @@ struct TodoRepositoryIntegrationTests {
         }
         let todoData = firstTodo?.data()
         #expect(todoData?["title"] as? String == "Test Todo 1")
+        #expect(todoData?["guide_id"] as? String == subscriptionDoc.documentID)
+        #expect(todoData?["subscription_id"] as? String == subscriptionDoc.documentID)
         #expect(todoData?["subject_member_id"] as? String == memberId)
         #expect(todoData?["assigned_member_id"] == nil)
         #expect(todoData?["status"] as? String == "pending")

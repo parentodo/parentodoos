@@ -24,6 +24,8 @@ struct TodoRepositorySchemaIntegrationTests {
         try await UserRepository.firestoreDB.collection("family").document(familyId).setData([
             "created_by": "test-user",
             "user_ids": ["test-user"],
+            "active_parent_user_ids": ["test-user"],
+            "archived_parent_user_ids": [],
             "created_at": FieldValue.serverTimestamp(),
             "updated_at": FieldValue.serverTimestamp()
         ])
@@ -123,15 +125,16 @@ struct TodoRepositorySchemaIntegrationTests {
         )
 
         let db = UserRepository.firestoreDB
-        let guideDoc = try #require(try await db.collection("family").document(familyId)
-            .collection("guides").getDocuments().documents.first)
+        let subscriptionDoc = try #require(try await db.collection("family").document(familyId)
+            .collection("guideSubscriptions").getDocuments().documents.first)
         let todoDocs = try await db.collection("family").document(familyId)
             .collection("todos").order(by: "sort_order").getDocuments()
         #expect(todoDocs.documents.count == guide.items.count)
 
         try zip(todoDocs.documents, guide.items).forEach { doc, item in
             let data = doc.data()
-            #expect(data["guide_id"] as? String == guideDoc.documentID)
+            #expect(data["guide_id"] as? String == subscriptionDoc.documentID)
+            #expect(data["subscription_id"] as? String == subscriptionDoc.documentID)
             #expect(data["source_guide_item_id"] as? String == item.id)
             #expect(data["subject_member_id"] as? String == memberId)
             #expect(data["assigned_member_id"] == nil)
@@ -143,7 +146,8 @@ struct TodoRepositorySchemaIntegrationTests {
         }
 
         for todo in try await repo.fetchTodos(familyId: familyId) {
-            #expect(todo.guideId == guideDoc.documentID)
+            #expect(todo.guideId == subscriptionDoc.documentID)
+            #expect(todo.subscriptionId == subscriptionDoc.documentID)
             #expect(todo.subjectKind == .member)
             try todo.persistenceContract.validatePersistence()
             #expect(todo.activitySnapshot.subjectMemberId == memberId)

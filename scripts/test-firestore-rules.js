@@ -66,10 +66,11 @@ async function expectDenied(label, promise) {
   return res;
 }
 
-function familyDoc(uid, archivedParents = []) {
+function familyDoc(uid, archivedParents = [], userIds = [uid], activeParentIds = [uid]) {
   return {
     created_by: s(uid),
-    user_ids: arr([s(uid)]),
+    user_ids: arr(userIds.map(s)),
+    active_parent_user_ids: arr(activeParentIds.map(s)),
     archived_parent_user_ids: arr(archivedParents.map(s)),
     created_at: ts(),
     updated_at: ts(),
@@ -160,10 +161,17 @@ function activity(overrides = {}) {
 async function main() {
   const owner = await signUp("owner");
   const outsider = await signUp("outsider");
+  const familyUser = await signUp("family-user");
   const familyId = `rules-${Date.now()}`;
   const root = `family/${familyId}`;
 
   await expectAllowed("owner can create own family", firestore("PATCH", root, owner.idToken, familyDoc(owner.localId)));
+  await expectAllowed("active parent can add family user outside active-parent list", firestore(
+    "PATCH",
+    root,
+    owner.idToken,
+    familyDoc(owner.localId, [], [owner.localId, familyUser.localId], [owner.localId])
+  ));
   await expectAllowed("owner can create parent member", firestore("PATCH", `${root}/members/parent-1`, owner.idToken, memberDoc(owner.localId)));
   await expectAllowed("owner can create child member", firestore("PATCH", `${root}/members/child-1`, owner.idToken, memberDoc(null, "child")));
   await expectDenied("non-member cannot write family todo", firestore("PATCH", `${root}/todos/nonmember`, outsider.idToken, validTodo()));
@@ -189,6 +197,12 @@ async function main() {
   await expectAllowed("archived todo with timestamp is accepted", firestore("PATCH", `${root}/todos/todo-archived`, owner.idToken, validTodo({ status: s("archived"), archived_at: ts(), archived_by: s(owner.localId) })));
   await expectDenied("archived todo cannot jump directly to done", firestore("PATCH", `${root}/todos/todo-archived`, owner.idToken, validTodo({ status: s("done"), completed_at: ts() })));
 
+  await expectDenied("family user outside active-parent list cannot archive member", firestore("PATCH", `${root}/members/child-1`, familyUser.idToken, {
+    ...memberDoc(null, "child"),
+    archived_at: ts(),
+    archived_by: s(familyUser.localId),
+    deletion_reason: s("memberArchived"),
+  }));
   await expectAllowed("owner can mark self archived in family policy", firestore("PATCH", root, owner.idToken, familyDoc(owner.localId, [owner.localId])));
   await expectDenied("inactive archived parent cannot perform destructive member lifecycle write", firestore("PATCH", `${root}/members/child-1`, owner.idToken, {
     ...memberDoc(null, "child"),

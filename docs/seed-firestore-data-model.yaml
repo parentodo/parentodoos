@@ -184,40 +184,38 @@ ontology_schema:
           nullable: true
 
         # ── 스케줄 ──
-        - name: schedule
+        - name: schedule_rule
           type: object
-          description: "일정 정보 (fuzzy/precise 모두 동일 구조)"
-          fields:
-            - name: kind
-              type: string
-              description: "'fuzzy' (모호한 일정) | 'precise' (정확한 날짜)"
-            - name: precision
-              type: string
-              description: "'day' | 'week' | 'month' | 'year' | 'future'"
-            - name: window_start_at
-              type: timestamp
-              description: "기간 시작"
-            - name: window_end_at
-              type: timestamp
-              description: "기간 끝"
-            - name: due_at
-              type: timestamp
-              description: "마감일 (= window_end_at). 인덱스 쿼리용"
-            - name: notify_at
-              type: timestamp
-              description: "로컬 푸시 알림 시각"
-              nullable: true
-            - name: timezone
-              type: string
-              description: "타임존 (예: Asia/Tokyo)"
+          description: "Guide 기준 상대 일정 규칙. 커스텀 TODO는 null"
+          nullable: true
+        - name: shift_intent
+          type: object
+          description: "none | relativeOffset | pinned 이동 의도"
+        - name: window_start
+          type: string
+          description: "기간 시작일 (YYYY-MM-DD)"
+        - name: window_end
+          type: string
+          description: "기간 종료일 (YYYY-MM-DD)"
+        - name: precision
+          type: string
+          description: "'day' | 'week' | 'period' | 'month' | 'monthPortion' | 'year'"
+        - name: due_at
+          type: timestamp
+          description: "정확한 날짜 마감일. 기간형/미정 일정은 null"
+          nullable: true
 
         # ── 상태 ──
         - name: status
           type: string
-          description: "'pending' | 'done' | 'deleted'"
+          description: "'pending' | 'done' | 'skipped' | 'archived' | 'deleted'"
         - name: completed_at
           type: timestamp
           description: "완료 시각"
+          nullable: true
+        - name: archived_at
+          type: timestamp
+          description: "보관 시각"
           nullable: true
         - name: deleted_at
           type: timestamp
@@ -286,7 +284,7 @@ ontology_schema:
     guide:
       description: "Guide 메타데이터"
       fields:
-        - name: subscription_id
+        - name: guide_document_id
           type: string
           description: "Guide 식별자 (예: '11_vaccinations')"
         - name: name
@@ -338,10 +336,10 @@ ontology_schema:
   # ─── Firestore 인덱스 ───
   firestore_indexes:
     - collection: "families/{familyId}/todos"
-      fields: ["status ASC", "schedule.due_at ASC"]
+      fields: ["status ASC", "window_end ASC"]
       description: "메인 화면: pending TODO를 마감일순으로 조회"
     - collection: "families/{familyId}/todos"
-      fields: ["status ASC", "subject_member_id ASC", "schedule.due_at ASC"]
+      fields: ["status ASC", "subject_member_id ASC", "window_end ASC"]
       description: "구성원별 필터: 특정 Member의 pending TODO 조회"
     - collection: "families/{familyId}/todos"
       fields: ["subscription_id ASC", "status ASC"]
@@ -353,7 +351,7 @@ ontology_schema:
       query: >
         families/{fid}/todos
         .where(status, ==, 'pending')
-        .orderBy(schedule.due_at, asc)
+        .orderBy(window_end, asc)
         .limit(100)
       note: "클라이언트에서 시간 버킷으로 분류"
 
@@ -362,7 +360,7 @@ ontology_schema:
         families/{fid}/todos
         .where(status, ==, 'pending')
         .where(subject_member_id, ==, memberId)
-        .orderBy(schedule.due_at, asc)
+        .orderBy(window_end, asc)
 
     - name: "완료된 TODO (복원/삭제용)"
       query: >

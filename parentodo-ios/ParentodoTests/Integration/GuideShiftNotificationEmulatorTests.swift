@@ -292,6 +292,8 @@ struct GuideShiftNotificationEmulatorTests {
         try await db.collection("family").document(familyId).setData([
             "created_by": "test-user",
             "user_ids": ["test-user"],
+            "active_parent_user_ids": ["test-user"],
+            "archived_parent_user_ids": [],
             "created_at": FieldValue.serverTimestamp(),
             "updated_at": FieldValue.serverTimestamp()
         ])

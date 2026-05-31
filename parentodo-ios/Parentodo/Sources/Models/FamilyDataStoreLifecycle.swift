@@ -7,13 +7,15 @@ extension FamilyDataStore {
     func unsubscribeGuide(_ guide: GuideRecord) async throws {
         guard let familyId else { return }
         let archivedAt = Date()
+        let subscriptionIds = Set(guide.guideSubscriptions.map(\.id))
         try await todoRepo.unsubscribeGuide(familyId: familyId, guide: guide)
         activeGuides = activeGuides.map {
             $0.id == guide.id
                 ? $0.lifecycleCopy(unsubscribedAt: archivedAt, clearsPendingUpgrade: true)
                 : $0
         }
-        for index in todos.indices where todos[index].guideId == guide.id && todos[index].status.isActive {
+        for index in todos.indices
+        where subscriptionIds.contains(todos[index].subscriptionId ?? "") && todos[index].status.isActive {
             todos[index].status = .archived
         }
     }
@@ -110,7 +112,21 @@ private extension GuideRecord {
             createdAt: createdAt,
             updatedAt: Date(),
             unsubscribedAt: unsubscribedAt ?? self.unsubscribedAt,
-            pendingUpgradeTo: clearsPendingUpgrade ? nil : self.pendingUpgradeTo
+            pendingUpgradeTo: clearsPendingUpgrade ? nil : self.pendingUpgradeTo,
+            subscriptions: guideSubscriptions.map { subscription in
+                GuideSubscription(
+                    id: subscription.id,
+                    guideId: subscription.guideId,
+                    subjectKind: subscription.subjectKind,
+                    subjectMemberId: subscription.subjectMemberId,
+                    anchorRef: subscription.anchorRef,
+                    guideVersion: guideVersion ?? subscription.guideVersion,
+                    startedAt: subscription.startedAt,
+                    unsubscribedAt: unsubscribedAt ?? subscription.unsubscribedAt,
+                    pendingUpgradeTo: clearsPendingUpgrade ? nil : subscription.pendingUpgradeTo,
+                    approvedAt: guideVersion == nil ? subscription.approvedAt : Date()
+                )
+            }
         )
     }
 }

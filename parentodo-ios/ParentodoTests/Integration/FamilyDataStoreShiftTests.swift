@@ -221,8 +221,8 @@ struct FamilyDataStoreShiftTests {
         store.familyId = "test-fam"
         store.activeGuides = [makeGuideRecord(pendingUpgradeTo: 2)]
         store.todos = [
-            makeTodo(id: "active", guideId: "guide-doc-1", status: .pending),
-            makeTodo(id: "done", guideId: "guide-doc-1", status: .done),
+            makeTodo(id: "active", guideId: "guide-doc-1", status: .pending, subscriptionId: "guide-doc-1:m1"),
+            makeTodo(id: "done", guideId: "guide-doc-1", status: .done, subscriptionId: "guide-doc-1:m1"),
             makeTodo(id: "other", guideId: "other-guide", status: .pending)
         ]
 

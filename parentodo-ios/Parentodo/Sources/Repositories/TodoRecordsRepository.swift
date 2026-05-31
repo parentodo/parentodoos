@@ -117,6 +117,7 @@ struct GuideRecord: Identifiable, Sendable {
     let updatedAt: Date?
     let unsubscribedAt: Date?
     let pendingUpgradeTo: Int?
+    let subscriptions: [GuideSubscription]
 
     init(
         id: String,
@@ -127,7 +128,8 @@ struct GuideRecord: Identifiable, Sendable {
         createdAt: Date? = nil,
         updatedAt: Date? = nil,
         unsubscribedAt: Date? = nil,
-        pendingUpgradeTo: Int? = nil
+        pendingUpgradeTo: Int? = nil,
+        subscriptions: [GuideSubscription] = []
     ) {
         self.id = id
         self.sourceGuideId = sourceGuideId
@@ -138,5 +140,6 @@ struct GuideRecord: Identifiable, Sendable {
         self.updatedAt = updatedAt
         self.unsubscribedAt = unsubscribedAt
         self.pendingUpgradeTo = pendingUpgradeTo
+        self.subscriptions = subscriptions
     }
 }

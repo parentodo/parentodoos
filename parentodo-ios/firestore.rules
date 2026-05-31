@@ -31,6 +31,8 @@ service cloud.firestore {
 
     function isActiveParent(familyId) {
       return isFamilyMember(familyId)
+        && ('active_parent_user_ids' in familyData(familyId))
+        && request.auth.uid in familyData(familyId).active_parent_user_ids
         && !(('archived_parent_user_ids' in familyData(familyId))
           && request.auth.uid in familyData(familyId).archived_parent_user_ids)
         && !(('deleted_at' in familyData(familyId)) && familyData(familyId).deleted_at != null);
@@ -124,13 +126,17 @@ service cloud.firestore {
     }
 
     function validFamilyCreate(data) {
-      return data.keys().hasAll(['created_by', 'user_ids'])
+      return data.keys().hasAll(['created_by', 'user_ids', 'active_parent_user_ids'])
         && data.created_by == request.auth.uid
-        && request.auth.uid in data.user_ids;
+        && data.user_ids is list
+        && data.active_parent_user_ids is list
+        && request.auth.uid in data.user_ids
+        && request.auth.uid in data.active_parent_user_ids;
     }
 
     function validFamilyUpdate(data) {
       return data.user_ids is list
+        && data.active_parent_user_ids is list
         && request.auth.uid in data.user_ids;
     }
 
@@ -141,7 +147,14 @@ service cloud.firestore {
     match /family/{familyId} {
       allow create: if signedIn() && validFamilyCreate(request.resource.data);
       allow read: if isFamilyMember(familyId);
-      allow update: if isFamilyMember(familyId) && validFamilyUpdate(request.resource.data);
+      allow update: if isFamilyMember(familyId)
+        && validFamilyUpdate(request.resource.data)
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'active_parent_user_ids', 'archived_parent_user_ids', 'deleted_at', 'scheduled_hard_delete_at'
+          ])
+          || isActiveParent(familyId)
+        );
       allow delete: if false;
 
       match /members/{memberId} {
@@ -182,8 +195,8 @@ service cloud.firestore {
       }
 
       match /guides/{guideId} {
-        allow read, create, update: if isFamilyMember(familyId);
-        allow delete: if false;
+        allow read: if isFamilyMember(familyId);
+        allow create, update, delete: if false;
       }
 
       match /invites/{inviteId} {

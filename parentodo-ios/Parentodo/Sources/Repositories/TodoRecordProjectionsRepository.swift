@@ -15,12 +15,28 @@ extension AnchorKind {
     }
 }
 
+extension AnchorType {
+    init(anchorKind: AnchorKind) {
+        switch anchorKind {
+        case .birthDate:
+            self = .birthDate
+        case .dueDate:
+            self = .dueDate
+        case .schoolEntryDate:
+            self = .schoolEntryDate
+        }
+    }
+}
+
 extension GuideRecord {
     /// One subscription per Guide × Member pair. Legacy guide docs stored member
     /// ids as an array; repository callers can project that document into the
     /// new domain contract without changing the Firestore shape in-place.
     var guideSubscriptions: [GuideSubscription] {
-        assignedMemberIds.map { memberId in
+        if !subscriptions.isEmpty {
+            return subscriptions
+        }
+        return assignedMemberIds.map { memberId in
             GuideSubscription(
                 id: "\(id):\(memberId)",
                 guideId: sourceGuideId,

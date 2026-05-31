@@ -53,27 +53,15 @@ final class TodoRepository: TodoRepositoryProtocol {
         anchorDate: Date
     ) async throws {
         let familyRef = db.collection("family").document(familyId)
-        let guideRef = familyRef.collection("guides").document()
         let subscriptionRef = familyRef.collection("guideSubscriptions").document()
         let batch = db.batch()
         let anchorRef = AnchorRef(memberId: memberId, kind: AnchorKind(anchorType: guide.anchorType))
 
-        // 1. Create guide document
-        batch.setData([
-            "source_guide_id": guide.id,
-            "anchor_type": guide.anchorType.rawValue,
-            "assigned_member_ids": [memberId],
-            "guide_version": 1,
-            "created_at": FieldValue.serverTimestamp(),
-            "updated_at": FieldValue.serverTimestamp()
-        ], forDocument: guideRef)
-
-        // 2. Create one subscription per Guide × Member pair. The legacy guide
-        // document remains for existing UI, while this document is the precise
-        // lifecycle boundary for unsubscribe/version approval.
+        // 1. Create one subscription per Guide × Member pair. This document is
+        // the lifecycle boundary for unsubscribe/version approval.
         batch.setData([
             "guide_id": guide.id,
-            "guide_document_id": guideRef.documentID,
+            "guide_document_id": subscriptionRef.documentID,
             "subject_kind": SubjectKind.member.rawValue,
             "subject_member_id": memberId,
             "anchor_ref": encodeAnchorRef(anchorRef),
@@ -92,7 +80,7 @@ final class TodoRepository: TodoRepositoryProtocol {
             let todoRef = familyRef.collection("todos").document()
 
             var data: [String: Any] = [
-                "guide_id": guideRef.documentID,
+                "guide_id": subscriptionRef.documentID,
                 "source_guide_id": guide.id,
                 "source_guide_item_id": item.id,
                 "subscription_id": subscriptionRef.documentID,
@@ -234,31 +222,6 @@ final class TodoRepository: TodoRepositoryProtocol {
         }
         CrashLogger.debugLog("[TodoRepo] fetchTodos: \(result.count)/\(snapshot.documents.count) docs")
         return result
-    }
-
-    func fetchGuides(familyId: String) async throws -> [GuideRecord] {
-        let snapshot = try await db.collection("family").document(familyId)
-            .collection("guides")
-            .getDocuments()
-
-        return snapshot.documents.compactMap { doc in
-            let data = doc.data()
-            guard let sourceGuideId = data["source_guide_id"] as? String,
-                  let anchorTypeRaw = data["anchor_type"] as? String,
-                  let anchorType = AnchorType(rawValue: anchorTypeRaw) else { return nil }
-            let memberValues = data["assigned_member_ids"] as? [String] ?? []
-            return GuideRecord(
-                id: doc.documentID,
-                sourceGuideId: sourceGuideId,
-                anchorType: anchorType,
-                assignedMemberIds: memberValues,
-                guideVersion: data["guide_version"] as? Int ?? 1,
-                createdAt: (data["created_at"] as? Timestamp)?.dateValue(),
-                updatedAt: (data["updated_at"] as? Timestamp)?.dateValue(),
-                unsubscribedAt: (data["unsubscribed_at"] as? Timestamp)?.dateValue(),
-                pendingUpgradeTo: data["pending_upgrade_to"] as? Int
-            )
-        }
     }
 
     /// Toggle a todo between pending and done.

@@ -76,6 +76,8 @@ final class FamilyRepository: FamilyRepositoryProtocol {
         batch.setData([
             "created_by": userId,
             "user_ids": [userId],
+            "active_parent_user_ids": [userId],
+            "archived_parent_user_ids": [],
             "created_at": FieldValue.serverTimestamp(),
             "updated_at": FieldValue.serverTimestamp()
         ], forDocument: familyRef)
@@ -129,6 +131,7 @@ final class FamilyRepository: FamilyRepositoryProtocol {
 
         batch.updateData([
             "user_ids": FieldValue.arrayUnion([userId]),
+            "active_parent_user_ids": FieldValue.arrayUnion([userId]),
             "updated_at": FieldValue.serverTimestamp()
         ], forDocument: familyRef)
         batch.setData([
