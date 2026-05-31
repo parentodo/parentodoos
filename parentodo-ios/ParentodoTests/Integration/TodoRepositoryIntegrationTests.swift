@@ -98,7 +98,7 @@ struct TodoRepositoryIntegrationTests {
         let subscriptionDoc = try #require(subscriptionSnap.documents.first)
         let subscriptionData = subscriptionDoc.data()
         #expect(subscriptionData["guide_id"] as? String == guide.id)
-        #expect(subscriptionData["guide_document_id"] as? String == subscriptionDoc.documentID)
+        #expect(subscriptionData["guide_document_id"] as? String == guide.id)
         #expect(subscriptionData["subject_member_id"] as? String == memberId)
 
         // Todo documents created
@@ -112,7 +112,7 @@ struct TodoRepositoryIntegrationTests {
         }
         let todoData = firstTodo?.data()
         #expect(todoData?["title"] as? String == "Test Todo 1")
-        #expect(todoData?["guide_id"] as? String == subscriptionDoc.documentID)
+        #expect(todoData?["guide_id"] as? String == guide.id)
         #expect(todoData?["subscription_id"] as? String == subscriptionDoc.documentID)
         #expect(todoData?["subject_member_id"] as? String == memberId)
         #expect(todoData?["assigned_member_id"] == nil)

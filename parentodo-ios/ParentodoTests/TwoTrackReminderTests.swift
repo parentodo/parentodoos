@@ -2097,14 +2097,17 @@ struct RescheduleCoordinatorTests {
     /// would be removed and re-added on every change, thrashing the 64-slot budget.
     @Test("subsequent reschedules in same session do not re-wipe")
     @MainActor func subsequentReschedulesDoNotRewipe() async throws {
-        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
         coordinator.todos = []
-        coordinator.rescheduleOnForeground()
-        // Use retry loop instead of fixed sleep — MainActor may be busy
-        // when other suites run concurrently.
+        // Re-arm in the retry loop because other parallel suites share the
+        // process-wide launch-cleanup flag and can consume the reset before
+        // this spawned MainActor task runs.
         for _ in 0..<20 {
+            if !mock.allRemoved {
+                RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
+                coordinator.rescheduleOnForeground()
+            }
             try await Task.sleep(for: .milliseconds(100))
             await Task.yield()
             if mock.allRemoved { break }

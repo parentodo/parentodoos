@@ -133,7 +133,7 @@ struct TodoRepositorySchemaIntegrationTests {
 
         try zip(todoDocs.documents, guide.items).forEach { doc, item in
             let data = doc.data()
-            #expect(data["guide_id"] as? String == subscriptionDoc.documentID)
+            #expect(data["guide_id"] as? String == guide.id)
             #expect(data["subscription_id"] as? String == subscriptionDoc.documentID)
             #expect(data["source_guide_item_id"] as? String == item.id)
             #expect(data["subject_member_id"] as? String == memberId)
@@ -146,7 +146,7 @@ struct TodoRepositorySchemaIntegrationTests {
         }
 
         for todo in try await repo.fetchTodos(familyId: familyId) {
-            #expect(todo.guideId == subscriptionDoc.documentID)
+            #expect(todo.guideId == guide.id)
             #expect(todo.subscriptionId == subscriptionDoc.documentID)
             #expect(todo.subjectKind == .member)
             try todo.persistenceContract.validatePersistence()

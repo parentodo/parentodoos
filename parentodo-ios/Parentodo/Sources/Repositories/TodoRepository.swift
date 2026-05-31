@@ -61,7 +61,7 @@ final class TodoRepository: TodoRepositoryProtocol {
         // the lifecycle boundary for unsubscribe/version approval.
         batch.setData([
             "guide_id": guide.id,
-            "guide_document_id": subscriptionRef.documentID,
+            "guide_document_id": guide.id,
             "subject_kind": SubjectKind.member.rawValue,
             "subject_member_id": memberId,
             "anchor_ref": encodeAnchorRef(anchorRef),
@@ -80,7 +80,7 @@ final class TodoRepository: TodoRepositoryProtocol {
             let todoRef = familyRef.collection("todos").document()
 
             var data: [String: Any] = [
-                "guide_id": subscriptionRef.documentID,
+                "guide_id": guide.id,
                 "source_guide_id": guide.id,
                 "source_guide_item_id": item.id,
                 "subscription_id": subscriptionRef.documentID,

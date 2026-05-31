@@ -137,7 +137,7 @@ ontology_schema:
           description: "Firestore 자동 생성 ID"
         - name: guide_document_id
           type: string
-          description: "앱 번들 내 Guide 문서 식별자 (예: '11_vaccinations')"
+          description: "앱 번들 내 Guide 문서 식별자. Guide.id 및 guides/{locale}/{guide_document_id}.json 파일명과 동일"
         - name: anchor_type
           type: string
           description: "기준일 타입: 'birth_date' | 'due_date'"
@@ -286,7 +286,7 @@ ontology_schema:
       fields:
         - name: guide_document_id
           type: string
-          description: "Guide 식별자 (예: '11_vaccinations')"
+          description: "Guide 식별자. JSON의 id 및 파일명과 동일"
         - name: name
           type: string
           description: "Guide 이름 (로컬라이즈됨)"

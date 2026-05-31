@@ -329,9 +329,16 @@ if [ "$SKIP_TESTS" = false ]; then
   done
 
   # Pass 1: Unit tests. Coverage=YES, measures unit coverage %.
+  #
+  # `-parallel-testing-enabled NO` is also load-bearing for unit tests because
+  # Swift Testing can run suites that mutate RescheduleCoordinator process-wide
+  # notification state concurrently. Those tests intentionally verify a
+  # process-wide invariant, so cross-suite interleaving turns deterministic
+  # assertions into order-dependent failures.
   if ! run_test_pass "unit" "$XCRESULT_UNIT" YES \
         "${SKIP_INTEGRATION_FLAGS[@]}" \
-        "-skip-testing:ParentodoUITests"; then
+        "-skip-testing:ParentodoUITests" \
+        "-parallel-testing-enabled" "NO"; then
     exit 1
   fi
 

@@ -122,7 +122,7 @@ async function main() {
 
   await writeDoc(`family/${familyId}/guideSubscriptions/${subscriptionId}`, {
     guide_id: string("birth-basic"),
-    guide_document_id: string("guide-birth-basic"),
+    guide_document_id: string("birth-basic"),
     subject_kind: string("member"),
     subject_member_id: string(childMemberId),
     anchor_ref: map({ member_id: string(childMemberId), kind: string("birth_date") }),
@@ -137,7 +137,7 @@ async function main() {
 
   await writeDoc(`family/${familyId}/todos/todo-1`, {
     title: string("예방접종 확인"),
-    guide_id: string("guide-birth-basic"),
+    guide_id: string("birth-basic"),
     source_guide_id: string("birth-basic"),
     source_guide_item_id: string("vaccination-check"),
     subscription_id: string(subscriptionId),
