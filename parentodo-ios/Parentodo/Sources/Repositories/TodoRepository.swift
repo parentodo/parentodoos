@@ -310,12 +310,26 @@ final class TodoRepository: TodoRepositoryProtocol {
 
         for memberId in effectiveIds {
             let todoRef = familyRef.collection("todos").document()
+            let subjectKind: SubjectKind = memberId == nil ? .family : .member
+            let shiftIntent: ShiftIntent = .pinned(
+                windowStart: Date.fromISODateString(windowStart) ?? Date(timeIntervalSince1970: 0),
+                windowEnd: Date.fromISODateString(windowEnd) ?? Date.fromISODateString(windowStart) ?? Date(timeIntervalSince1970: 0),
+                precision: precision
+            )
             var data: [String: Any] = [
                 "title": title,
                 "assigned_member_id": memberId ?? NSNull() as Any,
+                "subject_kind": subjectKind.rawValue,
+                "subject_member_id": memberId ?? NSNull() as Any,
                 "guide_id": guideId.map { $0 as Any } ?? NSNull(),
+                "source_guide_id": NSNull(),
                 "guide_item_id": NSNull(),
+                "subscription_id": NSNull(),
+                "guide_version": NSNull(),
+                "anchor_ref": NSNull(),
+                "anchor_offset": NSNull(),
                 "schedule_rule": NSNull(),
+                "shift_intent": encodeShiftIntent(shiftIntent),
                 "user_delta_days": 0,
                 "sort_order": Int.max,
                 "window_start": windowStart,
@@ -324,6 +338,10 @@ final class TodoRepository: TodoRepositoryProtocol {
                 "status": TodoStatus.open.rawValue,
                 "memo": NSNull(),
                 "completed_at": NSNull(),
+                "archived_at": NSNull(),
+                "archived_by": NSNull(),
+                "deleted_at": NSNull(),
+                "pending_purge_at": NSNull(),
                 "task_type": NSNull(),
                 "created_at": FieldValue.serverTimestamp(),
                 "updated_at": FieldValue.serverTimestamp()
@@ -370,7 +388,12 @@ final class TodoRepository: TodoRepositoryProtocol {
                 id: doc.documentID,
                 sourceGuideId: sourceGuideId,
                 anchorType: anchorType,
-                assignedMemberIds: memberValues
+                assignedMemberIds: memberValues,
+                guideVersion: data["guide_version"] as? Int ?? 1,
+                createdAt: (data["created_at"] as? Timestamp)?.dateValue(),
+                updatedAt: (data["updated_at"] as? Timestamp)?.dateValue(),
+                unsubscribedAt: (data["unsubscribed_at"] as? Timestamp)?.dateValue(),
+                pendingUpgradeTo: data["pending_upgrade_to"] as? Int
             )
         }
     }
