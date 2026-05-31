@@ -8,9 +8,15 @@ struct Todo: Identifiable, Sendable, Equatable {
     let id: String                    // Firestore document ID
     let guideId: String?                // null = custom todo
     let guideItemId: String?       // null = custom todo
+    let subscriptionId: String? = nil   // GuideSubscription document ID; nil for manual todos
     var title: String
     let assignedMemberId: String?
+    let subjectKindOverride: SubjectKind? = nil
+    let anchorRef: AnchorRef? = nil
+    let anchorOffset: DateComponents? = nil
     let scheduleRule: ScheduleRule?   // immutable, null for custom
+    var shiftIntent: ShiftIntent? = nil
+    let guideVersion: Int? = nil
     var userDeltaDays: Int
     var sortOrder: Int
     var windowStart: String           // "YYYY-MM-DD"
@@ -22,6 +28,10 @@ struct Todo: Identifiable, Sendable, Equatable {
     var completedAt: Date?
     let taskType: TaskType?           // immutable, set at creation from GuideItem; nil = Track 1 safety default
     let createdAt: Date?              // Firestore created_at; used as tie-breaker when windowStart is identical
+    let archivedAt: Date? = nil
+    let archivedBy: String? = nil
+    let deletedAt: Date? = nil
+    let pendingPurgeAt: Date? = nil
 
     /// Composite identity used by ForEach to force row teardown/rebuild whenever
     /// the schedule shifts or status changes. Including windowStart / windowEnd
@@ -41,6 +51,11 @@ struct GuideRecord: Identifiable, Sendable {
     let sourceGuideId: String         // matches Guide.id
     let anchorType: AnchorType
     let assignedMemberIds: [String]
+    let guideVersion: Int = 1
+    let createdAt: Date? = nil
+    let updatedAt: Date? = nil
+    let unsubscribedAt: Date? = nil
+    let pendingUpgradeTo: Int? = nil
 }
 
 // MARK: - Data model policy projections
@@ -67,10 +82,13 @@ extension GuideRecord {
             GuideSubscription(
                 id: "\(id):\(memberId)",
                 guideId: sourceGuideId,
+                subjectKind: .member,
                 subjectMemberId: memberId,
                 anchorRef: AnchorRef(memberId: memberId, kind: AnchorKind(anchorType: anchorType)),
-                guideVersion: 1,
-                startedAt: Date(timeIntervalSince1970: 0)
+                guideVersion: guideVersion,
+                startedAt: createdAt ?? Date(timeIntervalSince1970: 0),
+                unsubscribedAt: unsubscribedAt,
+                pendingUpgradeTo: pendingUpgradeTo
             )
         }
     }
@@ -78,11 +96,11 @@ extension GuideRecord {
 
 extension Todo {
     var subjectKind: SubjectKind {
-        assignedMemberId == nil ? .family : .member
+        subjectKindOverride ?? (assignedMemberId == nil ? .family : .member)
     }
 
     var subjectMemberId: String? {
-        assignedMemberId
+        subjectKind == .member ? assignedMemberId : nil
     }
 
     /// Contract projection used by repository boundaries and validators while
@@ -92,11 +110,12 @@ extension Todo {
             id: id,
             guideId: guideId,
             guideItemId: guideItemId,
+            subscriptionId: subscriptionId,
             title: title,
             subjectKind: subjectKind,
             subjectMemberId: subjectMemberId,
             anchorRef: resolvedAnchorRef,
-            anchorOffset: nil,
+            anchorOffset: anchorOffset,
             scheduleRule: scheduleRule,
             shiftIntent: resolvedShiftIntent,
             status: status
@@ -106,6 +125,9 @@ extension Todo {
     var activitySnapshot: TodoSnapshot {
         TodoSnapshot(
             title: title,
+            guideId: guideId,
+            guideItemId: guideItemId,
+            subscriptionId: subscriptionId,
             subjectKind: subjectKind,
             subjectMemberId: subjectMemberId,
             status: status,
@@ -117,11 +139,13 @@ extension Todo {
     }
 
     private var resolvedAnchorRef: AnchorRef? {
+        if let anchorRef { return anchorRef }
         guard scheduleRule != nil, let assignedMemberId else { return nil }
         return AnchorRef(memberId: assignedMemberId, kind: AnchorKind.birthDate)
     }
 
     private var resolvedShiftIntent: ShiftIntent {
+        if let shiftIntent { return shiftIntent }
         let start = Date.fromISODateString(windowStart) ?? Self.fallbackSnapshotDate
         let end = Date.fromISODateString(windowEnd) ?? start
         return .pinned(windowStart: start, windowEnd: end, precision: precision)
