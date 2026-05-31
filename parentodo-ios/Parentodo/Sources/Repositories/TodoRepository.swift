@@ -496,7 +496,12 @@ final class TodoRepository: TodoRepositoryProtocol {
                 role: role,
                 gender: gender,
                 isBorn: data["is_born"] as? Bool ?? true,
-                birthDate: birthDate
+                birthDate: birthDate,
+                anchors: decodeMemberAnchors(data["anchors"]),
+                archivedAt: (data["archived_at"] as? Timestamp)?.dateValue(),
+                archivedBy: data["archived_by"] as? String,
+                deletedAt: (data["deleted_at"] as? Timestamp)?.dateValue(),
+                scheduledHardDeleteAt: (data["scheduled_hard_delete_at"] as? Timestamp)?.dateValue()
             )
         }
     }
