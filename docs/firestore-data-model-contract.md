@@ -1,0 +1,69 @@
+# Firestore 데이터 모델 계약 (2026-05 리팩토링)
+
+> 범위: iOS 단독 Phase 1 데이터 모델. Cloud Functions 삭제 수명주기와 Export 기능은 구현하지 않고 이슈 아티팩트로 남긴다.
+
+## 컬렉션
+
+- `users/{userId}`: Auth UID 소유자만 읽기/쓰기.
+- `family/{familyId}`: `user_ids`에 포함된 사용자만 읽기/쓰기. `delete`는 금지하고 가족 삭제는 `deleted_at`, `scheduled_hard_delete_at`, `deletion_requested_by` 필드로 pending 상태를 기록한다.
+- `family/{familyId}/members/{memberId}`: `role = parent | child | extended`. archive/delete 계열 필드 변경은 active Parent만 가능하다.
+- `family/{familyId}/guideSubscriptions/{subscriptionId}`: `(Guide × Member)` 구독 단위. `subject_kind`, `subject_member_id`, `guide_version`, `started_at`, `unsubscribed_at`, `pending_upgrade_to`를 필수로 둔다.
+- `family/{familyId}/todos/{todoId}`: Subject, ShiftIntent, cached window, lifecycle 필드를 저장한다. 레거시 `assigned_member_id`, `user_delta_days`, `guide_item_id` 쓰기는 거부한다.
+- `family/{familyId}/activities/{activityId}`: Todo Activity Log. 생성만 허용하고 update/delete는 금지한다.
+
+## Rules / Swift 검증 분리
+
+Swift/domain layer가 전체 스케줄 계산과 의료·간격 정책을 검증한다. Firestore Rules는 서버 경계에서 표현 가능한 최소 계약을 강제한다.
+
+Rules가 강제하는 항목:
+
+1. 가족 membership 기반 접근 제어.
+2. `Todo.status` enum: `pending | done | skipped | archived | deleted`.
+3. Subject 일관성: `member`는 `subject_member_id` 필수, `family/undetermined`는 null.
+4. 스케줄 source 일관성: `schedule_rule == null && anchor_offset == null`이면 `shift_intent.kind == pinned`.
+5. DateComponents 맵 허용 필드: `year/month/week_of_year/weekOfYear/day`.
+6. Activity append-only.
+7. archive/delete 상태의 필수 timestamp.
+8. 명백한 레거시 필드(`assigned_member_id`, `user_delta_days`, `guide_item_id`) 쓰기 거부.
+
+Rules가 하지 않는 항목:
+
+- Calendar 기반 window 재계산.
+- `minIntervalFromPrevious` 실제 날짜 비교.
+- Guide 버전 diff/마이그레이션 계산.
+- Cloud Functions 기반 hard delete 스케줄링.
+
+## Indexes
+
+`firestore.indexes.json`은 다음 쿼리 목적을 포함한다.
+
+- invite lookup: `token + used`, `short_code + used`.
+- Rescheduling/Home: `todos(status ASC, window_end ASC)`.
+- subscription-scoped guide/todo 조회: `todos(guide_id ASC, subscription_id ASC, window_start ASC)`.
+- Guide lifecycle 조회: `guideSubscriptions(guide_document_id ASC, unsubscribed_at ASC)`.
+- Activity history: `activities(todo_id ASC, occurred_at DESC)`.
+
+## Emulator seed
+
+`scripts/seed-emulator-data.js`는 Auth + Firestore emulator에 다음을 생성한다.
+
+- 테스트 사용자 1명.
+- 가족 문서와 parent/child Member.
+- `guideSubscriptions` 1개.
+- policy-aligned Todo 1개.
+
+에뮬레이터는 named database를 지원하지 않으므로 seed는 `(default)` DB를 사용한다. 실제 배포 대상은 `parentodo-dev` / `parentodo-prod` named DB이다.
+
+## 배포
+
+개발 Rules/Indexes 검증은 아래 명령만 사용한다.
+
+```bash
+firebase deploy --only firestore:parentodo-dev --project parentodo-4e4c6
+```
+
+`firestore:rules`는 default DB만 배포하므로 사용하지 않는다. `prod` 배포는 이 리팩토링 검증 범위에서 제외한다.
+
+## Export 범위 조정
+
+`docs/data-model-decisions.md` §2.5에는 Export가 Phase 1 후보로 남아 있지만, 2026-05-30 consensus plan에서는 Export를 구현 제외로 확정했다. 현재 실행 범위는 Export prompt/API 구현이 아니라 `docs/issues/export-feature.md` 이슈 아티팩트 작성까지다.

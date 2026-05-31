@@ -2,17 +2,26 @@
   "firestore": [
     {
       "database": "parentodo-dev",
-      "rules": "parentodo-ios/firestore.rules"
+      "rules": "parentodo-ios/firestore.rules",
+      "indexes": "firestore.indexes.json"
     },
     {
       "database": "parentodo-prod",
-      "rules": "parentodo-ios/firestore.rules"
+      "rules": "parentodo-ios/firestore.rules",
+      "indexes": "firestore.indexes.json"
     }
   ],
   "emulators": {
-    "auth": { "port": 9099 },
-    "firestore": { "port": 8080 },
-    "ui": { "enabled": true, "port": 4000 }
+    "auth": {
+      "port": 9099
+    },
+    "firestore": {
+      "port": 8080
+    },
+    "ui": {
+      "enabled": true,
+      "port": 4000
+    }
   },
   "hosting": {
     "public": "parentodo-web/public",
@@ -24,7 +33,10 @@
       {
         "source": "/.well-known/apple-app-site-association",
         "headers": [
-          { "key": "Content-Type", "value": "application/json" }
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
         ]
       }
     ],

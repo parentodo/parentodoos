@@ -37,12 +37,46 @@ extension GuideRecord {
 }
 
 extension Todo {
+    func replacingTaskType(_ taskType: TaskType) -> Todo {
+        Todo(
+            id: id,
+            guideId: guideId,
+            guideItemId: guideItemId,
+            subscriptionId: subscriptionId,
+            title: title,
+            assignedMemberId: assignedMemberId,
+            subjectKindOverride: subjectKindOverride,
+            subjectMemberIdOverride: subjectMemberIdOverride,
+            anchorRef: anchorRef,
+            anchorOffset: anchorOffset,
+            scheduleRule: scheduleRule,
+            shiftIntent: shiftIntent,
+            guideVersion: guideVersion,
+            userDeltaDays: userDeltaDays,
+            sortOrder: sortOrder,
+            windowStart: windowStart,
+            windowEnd: windowEnd,
+            precision: precision,
+            dueAt: dueAt,
+            memo: memo,
+            status: status,
+            completedAt: completedAt,
+            taskType: taskType,
+            createdAt: createdAt,
+            archivedAt: archivedAt,
+            archivedBy: archivedBy,
+            deletedAt: deletedAt,
+            pendingPurgeAt: pendingPurgeAt
+        )
+    }
+
     var subjectKind: SubjectKind {
-        subjectKindOverride ?? (assignedMemberId == nil ? .family : .member)
+        subjectKindOverride ?? ((subjectMemberIdOverride ?? assignedMemberId) == nil ? .family : .member)
     }
 
     var subjectMemberId: String? {
-        subjectKind == .member ? assignedMemberId : nil
+        guard subjectKind == .member else { return nil }
+        return subjectMemberIdOverride ?? assignedMemberId
     }
 
     /// Contract projection used by repository boundaries and validators while
@@ -82,8 +116,8 @@ extension Todo {
 
     private var resolvedAnchorRef: AnchorRef? {
         if let anchorRef { return anchorRef }
-        guard scheduleRule != nil, let assignedMemberId else { return nil }
-        return AnchorRef(memberId: assignedMemberId, kind: AnchorKind.birthDate)
+        guard scheduleRule != nil, let subjectMemberId else { return nil }
+        return AnchorRef(memberId: subjectMemberId, kind: AnchorKind.birthDate)
     }
 
     private var resolvedShiftIntent: ShiftIntent {

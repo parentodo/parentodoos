@@ -123,11 +123,12 @@ extension TodoRepository {
         return Todo(
             id: doc.documentID,
             guideId: data["guide_id"] as? String,
-            guideItemId: data["guide_item_id"] as? String,
+            guideItemId: data["source_guide_item_id"] as? String ?? data["guide_item_id"] as? String,
             subscriptionId: data["subscription_id"] as? String,
             title: data["title"] as? String ?? "",
             assignedMemberId: data["assigned_member_id"] as? String,
             subjectKindOverride: (data["subject_kind"] as? String).flatMap(SubjectKind.init(rawValue:)),
+            subjectMemberIdOverride: data["subject_member_id"] as? String,
             anchorRef: decodeAnchorRef(data["anchor_ref"]),
             anchorOffset: decodeDateComponents(data["anchor_offset"]),
             scheduleRule: decodeScheduleRule(data["schedule_rule"]),

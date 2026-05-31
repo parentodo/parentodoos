@@ -12,6 +12,7 @@ struct Todo: Identifiable, Sendable, Equatable {
     var title: String
     let assignedMemberId: String?
     let subjectKindOverride: SubjectKind?
+    let subjectMemberIdOverride: String?
     let anchorRef: AnchorRef?
     let anchorOffset: DateComponents?
     let scheduleRule: ScheduleRule?   // immutable, null for custom
@@ -41,6 +42,7 @@ struct Todo: Identifiable, Sendable, Equatable {
         title: String,
         assignedMemberId: String?,
         subjectKindOverride: SubjectKind? = nil,
+        subjectMemberIdOverride: String? = nil,
         anchorRef: AnchorRef? = nil,
         anchorOffset: DateComponents? = nil,
         scheduleRule: ScheduleRule?,
@@ -69,6 +71,7 @@ struct Todo: Identifiable, Sendable, Equatable {
         self.title = title
         self.assignedMemberId = assignedMemberId
         self.subjectKindOverride = subjectKindOverride
+        self.subjectMemberIdOverride = subjectMemberIdOverride
         self.anchorRef = anchorRef
         self.anchorOffset = anchorOffset
         self.scheduleRule = scheduleRule

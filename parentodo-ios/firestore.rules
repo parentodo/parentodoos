@@ -1,35 +1,201 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
 
-    // Users: only owner can read/write their own document
+    function familyPath(familyId) {
+      return /databases/$(database)/documents/family/$(familyId);
+    }
+
+    function familyData(familyId) {
+      return get(familyPath(familyId)).data;
+    }
+
+    function familyAfterData(familyId) {
+      return getAfter(familyPath(familyId)).data;
+    }
+
+    function isFamilyMember(familyId) {
+      return signedIn()
+        && exists(familyPath(familyId))
+        && request.auth.uid in familyData(familyId).user_ids;
+    }
+
+    function isFamilyMemberAfter(familyId) {
+      return signedIn()
+        && existsAfter(familyPath(familyId))
+        && request.auth.uid in familyAfterData(familyId).user_ids;
+    }
+
+    function isActiveParent(familyId) {
+      return isFamilyMember(familyId)
+        && !(('archived_parent_user_ids' in familyData(familyId))
+          && request.auth.uid in familyData(familyId).archived_parent_user_ids)
+        && !(('deleted_at' in familyData(familyId)) && familyData(familyId).deleted_at != null);
+    }
+
+    function allowedDateComponents(value) {
+      return value == null
+        || (value is map && value.keys().hasOnly(['year', 'month', 'week_of_year', 'weekOfYear', 'day']));
+    }
+
+    function allowedStatus(value) {
+      return value in ['pending', 'done', 'skipped', 'archived', 'deleted'];
+    }
+
+    function validSubject(data) {
+      return data.subject_kind in ['member', 'family', 'undetermined']
+        && (
+          (data.subject_kind == 'member' && data.subject_member_id is string)
+          || (data.subject_kind != 'member' && data.subject_member_id == null)
+        );
+    }
+
+    function validShiftIntent(value) {
+      return value is map
+        && value.kind in ['none', 'relativeOffset', 'pinned']
+        && (value.kind != 'relativeOffset' || allowedDateComponents(value.offset))
+        && (value.kind != 'pinned' || (
+          value.window_start != null
+          && value.window_end != null
+          && value.precision in ['day', 'week', 'period', 'month', 'monthPortion', 'year']
+        ));
+    }
+
+    function validScheduleRule(value) {
+      return value == null || (
+        value is map
+        && allowedDateComponents(value.distance)
+        && allowedDateComponents(value.minIntervalFromPrevious)
+        && allowedDateComponents(value.min_interval_from_previous)
+      );
+    }
+
+    function hasNoRejectedTodoFields(data) {
+      return !data.keys().hasAny(['assigned_member_id', 'user_delta_days', 'guide_item_id']);
+    }
+
+    function validTodo(data) {
+      return hasNoRejectedTodoFields(data)
+        && data.keys().hasAll([
+          'title', 'subject_kind', 'subject_member_id', 'shift_intent',
+          'window_start', 'window_end', 'precision', 'status'
+        ])
+        && allowedStatus(data.status)
+        && validSubject(data)
+        && validShiftIntent(data.shift_intent)
+        && validScheduleRule(data.schedule_rule)
+        && allowedDateComponents(data.anchor_offset)
+        && (!(data.schedule_rule == null && data.anchor_offset == null)
+          || data.shift_intent.kind == 'pinned')
+        && (!(data.status == 'archived') || data.archived_at != null)
+        && (!(data.status == 'deleted') || data.deleted_at != null);
+    }
+
+    function validTodoTransition() {
+      return !('status' in resource.data)
+        || resource.data.status != 'archived'
+        || request.resource.data.status in ['archived', 'pending', 'deleted'];
+    }
+
+    function validGuideSubscription(data) {
+      return data.keys().hasAll([
+          'guide_id', 'subject_kind', 'subject_member_id', 'guide_version',
+          'started_at', 'unsubscribed_at', 'pending_upgrade_to'
+        ])
+        && validSubject(data)
+        && data.guide_id is string
+        && data.guide_version is int
+        && (data.pending_upgrade_to == null || data.pending_upgrade_to is int);
+    }
+
+    function validMember(data) {
+      return data.keys().hasAll(['name', 'role'])
+        && data.role in ['parent', 'child', 'extended']
+        && (!(('archived_at' in data) && data.archived_at != null) || data.archived_by is string)
+        && (!(('deleted_at' in data) && data.deleted_at != null) || data.scheduled_hard_delete_at != null);
+    }
+
+    function validActivity(data) {
+      return data.keys().hasAll(['todo_id', 'kind', 'occurred_at'])
+        && data.kind in ['created', 'completed', 'skipped', 'archived', 'deleted', 'shifted', 'restored'];
+    }
+
+    function validFamilyCreate(data) {
+      return data.keys().hasAll(['created_by', 'user_ids'])
+        && data.created_by == request.auth.uid
+        && request.auth.uid in data.user_ids;
+    }
+
+    function validFamilyUpdate(data) {
+      return data.user_ids is list
+        && request.auth.uid in data.user_ids;
+    }
+
     match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read, write: if signedIn() && request.auth.uid == userId;
     }
 
-    // Family: members can read; joining user can update (add self to user_ids)
     match /family/{familyId} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null;
-      allow update: if request.auth != null;
+      allow create: if signedIn() && validFamilyCreate(request.resource.data);
+      allow read: if isFamilyMember(familyId);
+      allow update: if isFamilyMember(familyId) && validFamilyUpdate(request.resource.data);
+      allow delete: if false;
 
-      // Members subcollection: authenticated users can read/write
       match /members/{memberId} {
-        allow read, write: if request.auth != null;
+        allow read: if isFamilyMember(familyId);
+        allow create: if (isFamilyMember(familyId) || isFamilyMemberAfter(familyId))
+          && validMember(request.resource.data);
+        allow update: if isFamilyMember(familyId)
+          && validMember(request.resource.data)
+          && (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+              'archived_at', 'archived_by', 'deletion_reason', 'deleted_at', 'scheduled_hard_delete_at'
+            ])
+            || isActiveParent(familyId)
+          );
+        allow delete: if false;
       }
 
-      // Invites: authenticated users can read (for lookup); family members can create
+      match /todos/{todoId} {
+        allow read: if isFamilyMember(familyId);
+        allow create: if isFamilyMember(familyId) && validTodo(request.resource.data);
+        allow update: if isFamilyMember(familyId)
+          && validTodo(request.resource.data)
+          && validTodoTransition();
+        allow delete: if false;
+      }
+
+      match /guideSubscriptions/{subscriptionId} {
+        allow read: if isFamilyMember(familyId);
+        allow create, update: if isFamilyMember(familyId)
+          && validGuideSubscription(request.resource.data);
+        allow delete: if false;
+      }
+
+      match /activities/{activityId} {
+        allow read: if isFamilyMember(familyId);
+        allow create: if isFamilyMember(familyId) && validActivity(request.resource.data);
+        allow update, delete: if false;
+      }
+
+      match /guides/{guideId} {
+        allow read, create, update: if isFamilyMember(familyId);
+        allow delete: if false;
+      }
+
       match /invites/{inviteId} {
-        allow read: if request.auth != null;
-        allow create: if request.auth != null;
-        allow update: if request.auth != null;
+        allow read: if signedIn();
+        allow create: if isActiveParent(familyId);
+        allow update: if isFamilyMember(familyId);
+        allow delete: if false;
       }
     }
 
-    // Catch-all: any other collection — authenticated users can access
-    // (preserves original behavior for collections not yet migrated)
     match /{document=**} {
-      allow read, write: if request.auth != null;
+      allow read, write: if false;
     }
   }
 }

@@ -206,25 +206,7 @@ final class FamilyDataStore {
             // Optimistically apply to in-memory todos
             for update in updates {
                 if let idx = todos.firstIndex(where: { $0.id == update.todoId }) {
-                    todos[idx] = Todo(
-                        id: todos[idx].id,
-                        guideId: todos[idx].guideId,
-                        guideItemId: todos[idx].guideItemId,
-                        title: todos[idx].title,
-                        assignedMemberId: todos[idx].assignedMemberId,
-                        scheduleRule: todos[idx].scheduleRule,
-                        userDeltaDays: todos[idx].userDeltaDays,
-                        sortOrder: todos[idx].sortOrder,
-                        windowStart: todos[idx].windowStart,
-                        windowEnd: todos[idx].windowEnd,
-                        precision: todos[idx].precision,
-                        dueAt: todos[idx].dueAt,
-                        memo: todos[idx].memo,
-                        status: todos[idx].status,
-                        completedAt: todos[idx].completedAt,
-                        taskType: update.taskType,
-                        createdAt: nil
-                    )
+                    todos[idx] = todos[idx].replacingTaskType(update.taskType)
                 }
             }
             UserDefaults.standard.set(true, forKey: Self.hasMigratedTaskTypesKey)
@@ -471,7 +453,6 @@ final class FamilyDataStore {
         var fields: [String: Any] = [
             "window_start": todo.windowStart,
             "window_end": todo.windowEnd,
-            "user_delta_days": todo.userDeltaDays,
             "sort_order": todo.sortOrder,
             "shift_intent": encodeShiftIntent(todo.shiftIntent ?? .none)
         ]

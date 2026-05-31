@@ -83,10 +83,10 @@ struct TodoRepositorySchemaIntegrationTests {
     private func assertCustomTodoDocument(_ data: [String: Any]) throws {
         #expect(data["title"] as? String == "Bring documents")
         #expect(data["guide_id"] is NSNull)
-        #expect(data["guide_item_id"] is NSNull)
+        #expect(data["source_guide_item_id"] is NSNull)
         #expect(data["schedule_rule"] is NSNull)
         #expect(data["task_type"] is NSNull)
-        #expect(data["user_delta_days"] as? Int == 0)
+        #expect(data["user_delta_days"] == nil)
         #expect(data["sort_order"] as? Int == Int.max)
         #expect(data["window_start"] as? String == "2026-05-01")
         #expect(data["window_end"] as? String == "2026-05-01")
@@ -132,8 +132,9 @@ struct TodoRepositorySchemaIntegrationTests {
         try zip(todoDocs.documents, guide.items).forEach { doc, item in
             let data = doc.data()
             #expect(data["guide_id"] as? String == guideDoc.documentID)
-            #expect(data["guide_item_id"] as? String == item.id)
-            #expect(data["assigned_member_id"] as? String == memberId)
+            #expect(data["source_guide_item_id"] as? String == item.id)
+            #expect(data["subject_member_id"] as? String == memberId)
+            #expect(data["assigned_member_id"] == nil)
             #expect(data["sort_order"] as? Int == item.sortOrder)
             #expect(data["schedule_rule"] is [String: Any])
             #expect(data["task_type"] as? String == item.taskType?.rawValue)
@@ -172,9 +173,9 @@ struct TodoRepositorySchemaIntegrationTests {
         )
 
         let snapshot = try await UserRepository.firestoreDB.collection("family")
-            .document(familyId).collection("todos").order(by: "assigned_member_id").getDocuments()
+            .document(familyId).collection("todos").order(by: "subject_member_id").getDocuments()
         #expect(snapshot.documents.count == 2)
-        #expect(Set(snapshot.documents.compactMap { $0.data()["assigned_member_id"] as? String }) == Set([
+        #expect(Set(snapshot.documents.compactMap { $0.data()["subject_member_id"] as? String }) == Set([
             firstMemberId,
             secondMemberId
         ]))

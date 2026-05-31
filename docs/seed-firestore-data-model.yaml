@@ -425,3 +425,8 @@ metadata:
     Q11_user_member: "USER → FAMILY_MEMBER 연결"
     Q12_localization: "template_item_id 참조, 앱 번들 로드"
     Q13_multi_family: "MVP 1:1, 확장 가능 설계"
+
+# 2026-05 data-model-refactor note:
+# - Emulator seed script now writes policy-aligned Subject/GuideSubscription/ShiftIntent fields.
+# - Legacy todo fields assigned_member_id, user_delta_days, guide_item_id are rejected at rules boundary.
+# - Emulator uses (default) DB; named DB deployment remains parentodo-dev / parentodo-prod.

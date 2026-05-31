@@ -109,9 +109,10 @@ struct TodoRepositoryIntegrationTests {
         }
         let todoData = firstTodo?.data()
         #expect(todoData?["title"] as? String == "Test Todo 1")
-        #expect(todoData?["assigned_member_id"] as? String == memberId)
+        #expect(todoData?["subject_member_id"] as? String == memberId)
+        #expect(todoData?["assigned_member_id"] == nil)
         #expect(todoData?["status"] as? String == "pending")
-        #expect(todoData?["user_delta_days"] as? Int == 0)
+        #expect(todoData?["user_delta_days"] == nil)
         #expect(todoData?["window_start"] is String)
         #expect(todoData?["window_end"] is String)
         #expect(todoData?["precision"] is String)
@@ -143,7 +144,7 @@ struct TodoRepositoryIntegrationTests {
         let first = todos.first!
         #expect(!first.id.isEmpty)
         #expect(first.status == .pending)
-        #expect(first.assignedMemberId == memberId)
+        #expect(first.subjectMemberId == memberId)
     }
 
     @Test("fetchTodos returns empty for family with no todos")
