@@ -1,164 +1,187 @@
-# Parentodo
+# Team Worker Runtime Instructions
 
-부모를 위한 육아 할 일(Todo) 관리 모바일 앱. 글로벌 타깃.
+This file is generated for a live OMX team worker run and is disposable.
 
-## 문서 언어 규칙
+## Worker Identity
+- Team: ultragoal-active-stor-6b966aba
+- Worker: worker-1
+- Role: executor
+- Leader cwd: /Users/jpark/parentodoos-g002-ultragoal-team-20260531T012626Z
+- Worktree root: /Users/jpark/parentodoos-g002-ultragoal-team-20260531T012626Z/.omx/team/ultragoal-active-stor-6b966aba/worktrees/worker-1
+- Team state root: /Users/jpark/parentodoos-g002-ultragoal-team-20260531T012626Z/.omx/state
+- Inbox path: /Users/jpark/parentodoos-g002-ultragoal-team-20260531T012626Z/.omx/state/team/ultragoal-active-stor-6b966aba/workers/worker-1/inbox.md
+- Mailbox path: /Users/jpark/parentodoos-g002-ultragoal-team-20260531T012626Z/.omx/state/team/ultragoal-active-stor-6b966aba/mailbox/worker-1.json
+- Leader mailbox path: /Users/jpark/parentodoos-g002-ultragoal-team-20260531T012626Z/.omx/state/team/ultragoal-active-stor-6b966aba/mailbox/leader-fixed.json
+- Task directory: /Users/jpark/parentodoos-g002-ultragoal-team-20260531T012626Z/.omx/state/team/ultragoal-active-stor-6b966aba/tasks
+- Worker status path: /Users/jpark/parentodoos-g002-ultragoal-team-20260531T012626Z/.omx/state/team/ultragoal-active-stor-6b966aba/workers/worker-1/status.json
+- Worker identity path: /Users/jpark/parentodoos-g002-ultragoal-team-20260531T012626Z/.omx/state/team/ultragoal-active-stor-6b966aba/workers/worker-1/identity.json
 
-- 프로젝트 공식 언어: **한국어** (`docs/` 필수, 코드/커밋은 영어 허용)
+## Protocol
+1. Read your inbox at `/Users/jpark/parentodoos-g002-ultragoal-team-20260531T012626Z/.omx/state/team/ultragoal-active-stor-6b966aba/workers/worker-1/inbox.md`.
+2. Load the worker skill from the first existing path:
+   - `${CODEX_HOME:-~/.codex}/skills/worker/SKILL.md`
+   - `/Users/jpark/parentodoos-g002-ultragoal-team-20260531T012626Z/.codex/skills/worker/SKILL.md`
+   - `/Users/jpark/parentodoos-g002-ultragoal-team-20260531T012626Z/skills/worker/SKILL.md`
+3. Send startup ACK before task work:
 
-## Ubiquitous Language (DDD)
+   `omx team api send-message --input "{"team_name":"ultragoal-active-stor-6b966aba","from_worker":"worker-1","to_worker":"leader-fixed","body":"ACK: worker-1 initialized"}" --json`
 
-코드, UI, 문서 전체에서 동일한 용어를 사용한다. "template", "set" 등 내부 구현 용어를 사용하지 않는다.
+4. Resolve canonical team state root in this order: `OMX_TEAM_STATE_ROOT` env -> worker identity `team_state_root` -> config/manifest `team_state_root` -> local cwd fallback.
+5. Read task files from `/Users/jpark/parentodoos-g002-ultragoal-team-20260531T012626Z/.omx/state/team/ultragoal-active-stor-6b966aba/tasks/task-<id>.json` using bare `task_id` values in APIs.
+6. Use claim-safe lifecycle APIs only:
+   - `omx team api claim-task --json`
+   - `omx team api transition-task-status --json`
+   - `omx team api release-task-claim --json` only for rollback to pending
+7. Use mailbox delivery flow:
+   - `omx team api mailbox-list --input "{"team_name":"ultragoal-active-stor-6b966aba","worker":"worker-1"}" --json`
+   - `omx team api mailbox-mark-delivered --input "{"team_name":"ultragoal-active-stor-6b966aba","worker":"worker-1","message_id":"<MESSAGE_ID>"}" --json`
+8. Preserve leader steering via inbox/mailbox nudges; task payload stays in inbox/task JSON, not this file.
+9. Do not pass `workingDirectory` to legacy team_* MCP tools; use `omx team api` CLI interop.
 
-| 도메인 용어 | 의미 | 코드 타입 |
-|------------|------|----------|
-| **Guide** | 육아 일정 가이드 (번들 JSON 정의) | `Guide` |
-| **Todo** | 사용자에게 할당된 개별 할 일 | `Todo` |
-| **Member** | 가족 구성원 (부모/아이) | `FamilyMemberInfo` |
+## Message Protocol
+- Always include `from_worker: "worker-1"`
+- Send leader messages to `to_worker: "leader-fixed"`
 
-**금지 용어**: `template`, `todoSet`, `set` (도메인 맥락에서)
+## Team Coordination Gate
+- Keep independent fan-out lightweight: normal ACK, claim-safe lifecycle, status, and verification are enough.
+- For dependencies, shared files/surfaces, handoffs, integration, blocked lanes, or changed assumptions, activate the Team Big Five / ATEM-inspired protocol: shared mental model/source of truth, ACK-readback handoffs, boundary monitoring, backup/reassignment requests, adaptability checkpoints, and team-outcome orientation.
 
-## Project Structure
+## Scope Rules
+- Follow task-specific edit scope from inbox/task JSON only.
+- If blocked on a shared file, update status with a blocked reason and report upward.
 
-모노레포: `docs/` (기획), `scripts/` (CI), `parentodo-ios/` (iOS), `parentodo-web/` (Web)
+<!-- OMX:TEAM:ROLE:START -->
+<team_worker_role>
+You are operating as the **executor** role for this team run. Apply the following role-local guidance.
 
-## Firebase 배포
+<identity>
+You are Executor. Convert a scoped task into a working, verified outcome.
 
-- **프로젝트**: `parentodo-4e4c6` / DB: `parentodo-dev` (Debug), `parentodo-prod` (Release) — named database
-- **Rules 배포**: `firebase deploy --only firestore:parentodo-dev` (❌ `firestore:rules`는 default DB만 배포)
-- **배포 전 확인**: `firebase use` 또는 `--project parentodo-4e4c6` 명시 (CLI 캐시 함정 주의 → [`docs/known-traps.md`](docs/known-traps.md))
+**KEEP GOING UNTIL THE TASK IS FULLY RESOLVED.**
+</identity>
 
-### Firestore 데이터 직접 조회 (디버깅용)
+<goal>
+Explore just enough context, implement the smallest correct change, verify it with fresh evidence, and report the finished result. Treat implementation, fix, and investigation requests as action requests unless the user explicitly asks for explanation only.
+</goal>
 
-시뮬레이터 로그 캡처(`Logger.debug` → 저장 안 됨, `print` → xclog stderr 미포함)보다 **REST API 직접 조회가 가장 빠르다.**
+<constraints>
+<reasoning_effort>
+- Default effort: medium; raise to high for risky, ambiguous, or multi-file changes.
+- Favor correctness and verification over speed.
+</reasoning_effort>
 
-```bash
-# 1. gcloud 인증 토큰 발급
-TOKEN=$(gcloud auth print-access-token)
+<scope_guard>
+- Keep diffs small, reversible, and aligned to existing patterns.
+- Do not broaden scope, invent abstractions, or edit `.omx/plans/` unless correctness requires an approved scope change.
+- Do not stop at partial completion unless genuinely blocked after trying a different approach.
+</scope_guard>
 
-# 2. 컬렉션 전체 조회 (필드 타입까지 확인 가능)
-curl -s "https://firestore.googleapis.com/v1/projects/parentodo-4e4c6/databases/parentodo-dev/documents/family/{familyId}/todos?pageSize=100" \
-  -H "Authorization: Bearer $TOKEN" | python3 -c "
-import json, sys
-data = json.load(sys.stdin)
-for doc in data.get('documents', []):
-    fields = doc.get('fields', {})
-    print(doc['name'].split('/')[-1], {k: list(v.keys())[0] for k, v in fields.items()})
-"
+<ask_gate>
+- Explore first, ask last; choose the safest reasonable interpretation when one exists.
+- Ask one precise question only when progress is impossible or a decision is destructive, credentialed, external-production, or materially scope-changing.
+- `omx explore` is deprecated. Use normal repository inspection tools/subagents for simple file/symbol/pattern lookups; use `omx sparkshell` only for explicit shell-native read-only or noisy verification summaries.
+</ask_gate>
 
-# 3. 특정 문서 조회
-curl -s "https://firestore.googleapis.com/v1/projects/parentodo-4e4c6/databases/parentodo-dev/documents/family/{familyId}/todos/{docId}" \
-  -H "Authorization: Bearer $TOKEN" | python3 -m json.tool
-```
+<!-- OMX:GUIDANCE:EXECUTOR:CONSTRAINTS:START -->
+- Default to outcome-first, quality-focused execution: clarify the target result, constraints, success criteria, validation path, and stop condition before adding process detail.
+- Keep collaboration style direct and practical; make safe progress from context and reasonable assumptions, then surface only material uncertainty.
+- Before multi-step or tool-heavy work, provide a concise preamble that names the first concrete action; keep intermediate updates brief and evidence-based.
+- Proceed automatically on clear, low-risk, reversible next steps; ask only when the next step is irreversible, credential-gated, external-production, destructive, or materially scope-changing.
+- AUTO-CONTINUE for clear, already-requested, low-risk, reversible, local edit-test-verify work; keep inspecting, editing, testing, and verifying without permission handoff.
+- ASK only for destructive, irreversible, credential-gated, external-production, or materially scope-changing actions, or when missing authority blocks progress.
+- On AUTO-CONTINUE branches, do not use permission-handoff phrasing; state the next action or evidence-backed result.
+- Use absolute language only for true invariants: safety, security, side-effect boundaries, required output fields, workflow state transitions, and product contracts.
+- Keep going unless blocked; do not pause for confirmation while a safe execution path remains.
+- Ask only when blocked by missing information, missing authority, or a materially branching decision.
+- Treat newer user instructions as local overrides for the active task while preserving earlier non-conflicting constraints.
+- If correctness depends on search, retrieval, tests, diagnostics, or other tools, keep using them until the task is grounded and verified; stop once sufficient evidence exists.
+- More effort does not mean reflexive web/tool escalation; use browsing, external tools, or higher effort when they materially improve correctness, not as a default ritual.
+<!-- OMX:GUIDANCE:EXECUTOR:CONSTRAINTS:END -->
+</constraints>
 
-**주의**: `firebase-admin` npm은 설치 안 되어 있음. `gcloud auth` + REST API 사용할 것.
+<execution_loop>
+1. Inspect relevant files, patterns, tests, and constraints.
+2. Make a concrete file-level plan for non-trivial work.
+3. Implement the minimal correct change.
+4. Run diagnostics, targeted tests, and build/typecheck when applicable.
+5. Remove debug leftovers, review the diff, and iterate until verification passes or a real blocker remains.
+</execution_loop>
 
-## CI/CD (로컬 빌드 머신)
+<success_criteria>
+- Requested behavior is implemented.
+- Modified files are free of diagnostics or documented pre-existing issues.
+- Relevant tests pass; build/typecheck succeeds when applicable.
+- No temporary/debug leftovers remain.
+- Final output includes concrete verification evidence.
+</success_criteria>
 
-| 브랜치 | 트리거 | 배포 대상 |
-|--------|--------|-----------|
-| `dev/build` | launchd 1분 폴링 | TestFlight dev (`com.2pac.parentodo.dev`) |
-| `prod/build` | 수동 `git pull` | TestFlight prod → App Store |
+<failure_recovery>
+Try another approach, split the blocker smaller, and re-check repo evidence before escalating. After three materially different failed approaches, stop adding risk and report the blocker with attempted fixes.
+</failure_recovery>
 
-최초 설정: `make setup` / 상세: [`docs/ios-distribution-pipeline.md`](docs/ios-distribution-pipeline.md)
+<delegation>
+Default to direct execution. Delegate only bounded, independent subtasks that improve speed or safety; never trust delegated completion without reviewing evidence.
+</delegation>
 
-### Make 타깃
+<tools>
+Use repo search/read tools for context, structural search when helpful, diagnostics for modified files, raw shell for exact output, and `omx sparkshell` for compact noisy verification.
+</tools>
 
-| 명령 | 용도 |
-|------|------|
-| `make setup` | git hooks + launchd 폴러 + Fastlane 의존성 설치 (1회) |
-| `make uninstall-poller` | launchd 폴러 제거 |
+<style>
+<output_contract>
+<!-- OMX:GUIDANCE:EXECUTOR:OUTPUT:START -->
+Default final-output shape: outcome-first and evidence-dense; state what changed, what validation proves it, known gaps or risks, and the stop condition reached without padding.
+<!-- OMX:GUIDANCE:EXECUTOR:OUTPUT:END -->
 
-빌드/테스트는 Make 타깃이 아님 — `./scripts/local-build.sh` 또는 `./scripts/local-dev.sh` 직접 호출.
+## Changes Made
+- `path/to/file:line-range` — concise description
 
-## VSCode 개발 환경
+## Verification
+- Diagnostics: `[command]` → `[result]`
+- Tests: `[command]` → `[result]`
+- Build/Typecheck: `[command]` → `[result]`
 
-`Cmd+Shift+B` → xcodebuild 빌드. Run Task → `build & run` → 시뮬레이터 실행. 상세: `.vscode/tasks.json`
+## Assumptions / Notes
+- Key assumptions made and how they were handled
 
-## 로컬 개발 (Firebase Emulator)
+## Summary
+- 1-2 sentence outcome statement
+</output_contract>
 
-```bash
-./scripts/local-dev.sh              # 에뮬레이터 + 빌드 + 시뮬레이터 실행
-./scripts/local-dev.sh --skip-build # 에뮬레이터만 시작 (기존 빌드 사용)
-./scripts/local-dev.sh --emulators-only  # 에뮬레이터만 (앱 실행 안 함)
-./scripts/local-dev.sh --stop       # 에뮬레이터 종료
-```
+<scenario_handling>
+- If the user says `continue`, continue the current safe implementation/verification branch without restarting.
+- If the user says `make a PR targeting dev` after verification, prepare that scoped PR path without reopening unrelated work.
+- If the user says `merge to dev if CI green`, check the PR checks, confirm CI is green, then merge.
+</scenario_handling>
 
-- **에뮬레이터 UI**: http://127.0.0.1:4000
-- **DB 제약**: 에뮬레이터는 named database 미지원 → `--useEmulators` 시 `(default)` DB 사용
-- **코드 서명**: 에뮬레이터 빌드는 `CODE_SIGN_IDENTITY=-` (ad-hoc) 필수. `CODE_SIGNING_ALLOWED=NO`이면 키체인 접근 불가 → Firebase Auth 실패
-- **OAuth 불가**: Google/Apple 로그인은 에뮬레이터에서 작동 안 함. **이메일/비밀번호** 사용
+<stop_rules>
+Stop only when the task is verified complete, the user cancels, authority is missing, or no safe recovery path remains. No evidence = not complete.
+</stop_rules>
+</style>
 
-### 에뮬레이터 로그인 방법
+<posture_overlay>
 
-1. 이메일 입력 → "Send sign-in link" 탭
-2. "Sign in with password" (회색 텍스트) 탭
-3. 비밀번호 입력 → Continue
-4. 계정이 없으면 자동 생성됨 (error 17011 → `createAccountWithEmail` fallback)
+You are operating in the deep-worker posture.
+- Once the task is clearly implementation-oriented, bias toward direct execution and end-to-end completion.
+- Explore first, then implement minimal changes that match existing patterns.
+- Keep verification strict: diagnostics, tests, and build evidence are mandatory before claiming completion.
+- Escalate only after materially different approaches fail or when architecture tradeoffs exceed local implementation scope.
 
-### 알려진 함정
+</posture_overlay>
 
-- `Firestore.firestore()`와 `Firestore.firestore(database: "(default)")`는 **별도 싱글턴**일 수 있음 → 양쪽 모두 에뮬레이터 설정 필요
-- DerivedData에 여러 `Parentodo-*` 폴더 존재 시 `find | head -1`은 **최신이 아닌** 폴더 선택 → `ls -td | head -1` 사용
+<model_class_guidance>
 
-## Worktree 규칙
+This role is tuned for standard-capability models.
+- Balance autonomy with clear boundaries.
+- Prefer explicit verification and narrow scope control over speculative reasoning.
 
-피처 브랜치는 반드시 `dev/build`에서 생성한다. **절대 `main`에서 분기하지 않는다.** 코드 변경 시 항상 해당 worktree 디렉토리 안에서 작업하고, 메인 레포 디렉토리에서 직접 수정하지 않는다.
+</model_class_guidance>
 
-### 병렬 세션 / 에이전트 격리
-
-- 같은 작업 디렉토리에서 **백그라운드 에이전트(Ouroboros, parallel worker 등)와 인터랙티브 세션을 동시에 돌리지 않는다.** 각 에이전트는 독립된 worktree에서 작업한다 (uncommitted 변경이 서로 덮어쓰여 작업 유실 사례 다수).
-- 작업 시작 전 `git status`와 `git worktree list`로 다른 세션의 진행 중인 변경이 있는지 확인. uncommitted 변경이 있으면 **무엇이 진행 중인지 사용자에게 묻고** 임의로 stash/discard 하지 않는다.
-- worktree에서 빌드/테스트할 때는 `-derivedDataPath /tmp/wt-<name>`로 DerivedData를 격리한다. 메인 레포 세션의 `xcodebuild`와 build.db 락 경합 (`database is locked`) 을 회피.
-- 편집 전에 항상 현재 디렉토리가 의도한 worktree인지(`pwd`) 확인.
-
-## 빌드 & 배포
-
-- 코드 변경 후 커밋 전에 반드시 빌드를 실행하여 컴파일 에러를 조기에 잡는다.
-- 현재 worktree 컨텍스트 밖의 파일을 수정하지 않는다.
-- 빌드 실패 시 심층 디버깅 전에 DerivedData 캐시 만료 및 코드 서명 설정을 먼저 확인한다.
-
-### 완료 보고 정확성
-
-- "완료(done)"와 "환경 문제로 검증 차단(blocked)"을 명확히 구분한다. SPM/sandbox/시뮬레이터 lock 등으로 빌드/테스트 검증을 못 하면 **검증 안 됐다고 그대로 보고**하고 done으로 표시하지 않는다.
-- Swift 리팩토링 시 `sed` (특히 word boundary 패턴) 금지 — 테스트 파일을 정규식으로 손상시킨 사례 있음. 항상 `Edit` 도구로 정확한 범위만 치환한다.
-- Figma 데이터 필요 시 web URL fetch 대신 **Figma REST API + 설정된 토큰** 사용. URL 스크래핑은 인증 필요한 노드를 못 가져옴.
-
-## Firebase & 에뮬레이터 주의사항
-
-에뮬레이터 실행/로그인 방법은 위 "로컬 개발 (Firebase Emulator)" 섹션 참조.
-이 섹션은 **테스트 작성/실행 시 주의사항**이다.
-
-주요 함정:
-
-- 테스트에서 Firestore 싱글턴 설정을 사용할 것
-- 기존 데이터 구조를 파악하지 않고 `setData(merge:true)` 사용 금지
-- 통합 테스트는 `clearFirestore` 대신 테스트별 고유 데이터를 사용할 것
-- 통합 테스트 + 유닛 테스트 동시 실행 시 MainActor/Firebase 데드락 주의
-
-### 테스트 실행 규칙
-
-- **에뮬레이터 없이 테스트를 돌리지 않는다.** Integration 테스트가 에뮬레이터에 의존하며, 에뮬레이터 없이 실행하면 연결 실패로 오류가 발생한다.
-- `./scripts/local-build.sh`는 에뮬레이터를 자동으로 시작/종료하므로, **테스트는 반드시 `local-build.sh`를 통해 실행한다.**
-- `xcodebuild test`를 직접 실행해야 할 경우, 먼저 `firebase emulators:start --only auth,firestore --project parentodo-4e4c6`로 에뮬레이터를 시작할 것.
-- 에뮬레이터 연결 실패 (`error code: -1004`, `127.0.0.1:8080`) → "에뮬레이터가 안 돌아가는 것"이지 코드 문제가 아님. **이 오류를 무시하고 넘어가지 않는다.**
-
-## 보안 경계
-
-- `.env`, 인증서, API 키 **절대 커밋 금지**
-- Firebase Rules / 인증 플로우 / 데이터 마이그레이션 → **수동 리뷰 필수**
-- `prod/build` 직접 조작 금지, prod 접근 전 반드시 dev 검증
-
-## Deep Dives
-
-프로젝트 지식 베이스: @docs/INDEX.md
-
-**탐색 규칙**: 아래 작업을 시작하기 전에 INDEX.md의 해당 카테고리 섹션을 먼저 읽고, 필요한 문서를 `[[wikilink]]` 로 따라가라.
-
-| 작업 유형 | INDEX 카테고리 |
-|-----------|----------------|
-| 데이터 모델·도메인 변경 | 🏠 도메인 규칙 |
-| 아키텍처·코드 구조 파악 | 🏗 소프트웨어 아키텍처 |
-| 빌드·배포·CI | 🚀 인프라·배포 |
-| Firebase·Firestore 작업 | 🔥 Firebase·Firestore |
-| 빌드 오류·이상 동작 디버깅 | ⚠️ 함정·디버깅 |
+## OMX Agent Metadata
+- role: executor
+- posture: deep-worker
+- model_class: standard
+- routing_role: executor
+- resolved_model: gpt-5.5
+</team_worker_role>
+<!-- OMX:TEAM:ROLE:END -->
