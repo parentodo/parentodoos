@@ -60,10 +60,9 @@ struct HomeView: View {
                                 ForEach(store.rescheduleItems.map {
                                     IdentifiedTodoRow(sectionPrefix: "reschedule", todo: $0)
                                 }) { row in
-                                    let name = row.todo.assignedMemberId.flatMap { store.membersById[$0]?.name }
                                     todoRow(
                                         todo: row.todo,
-                                        memberName: name,
+                                        memberName: store.subjectDisplayName(for: row.todo),
                                         rowID: row.id,
                                         proxy: proxy
                                     )
@@ -82,10 +81,9 @@ struct HomeView: View {
                                 ForEach(items.map {
                                     IdentifiedTodoRow(sectionPrefix: category.id, todo: $0)
                                 }) { row in
-                                    let name = row.todo.assignedMemberId.flatMap { store.membersById[$0]?.name }
                                     todoRow(
                                         todo: row.todo,
-                                        memberName: name,
+                                        memberName: store.subjectDisplayName(for: row.todo),
                                         rowID: row.id,
                                         proxy: proxy
                                     )

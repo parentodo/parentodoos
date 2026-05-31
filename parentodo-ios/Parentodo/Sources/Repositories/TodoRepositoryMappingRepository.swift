@@ -58,6 +58,11 @@ extension TodoRepository {
         }
     }
 
+    func isPinnedShiftIntent(_ value: Any?) -> Bool {
+        guard let data = value as? [String: Any] else { return false }
+        return data["kind"] as? String == "pinned"
+    }
+
     func encodeDateComponents(_ components: DateComponents) -> [String: Any] {
         var data: [String: Any] = [:]
         if let year = components.year { data["year"] = year }

@@ -110,7 +110,7 @@ struct TodoRepositoryIntegrationTests {
         let todoData = firstTodo?.data()
         #expect(todoData?["title"] as? String == "Test Todo 1")
         #expect(todoData?["assigned_member_id"] as? String == memberId)
-        #expect(todoData?["status"] as? String == "open")
+        #expect(todoData?["status"] as? String == "pending")
         #expect(todoData?["user_delta_days"] as? Int == 0)
         #expect(todoData?["window_start"] is String)
         #expect(todoData?["window_end"] is String)
@@ -142,7 +142,7 @@ struct TodoRepositoryIntegrationTests {
         // Verify fields parsed correctly
         let first = todos.first!
         #expect(!first.id.isEmpty)
-        #expect(first.status == .open)
+        #expect(first.status == .pending)
         #expect(first.assignedMemberId == memberId)
     }
 
@@ -177,7 +177,7 @@ struct TodoRepositoryIntegrationTests {
 
     // MARK: - toggleTodoStatus
 
-    @Test("toggleTodoStatus flips open to done and back")
+    @Test("toggleTodoStatus flips pending to done and back")
     @MainActor func toggleTodoStatusRoundTrip() async throws {
         let repo = TodoRepository()
         let familyId = try await seedFamily()
@@ -191,24 +191,24 @@ struct TodoRepositoryIntegrationTests {
 
         var todos = try await repo.fetchTodos(familyId: familyId)
         let todoId = todos.first!.id
-        #expect(todos.first!.status == .open)
+        #expect(todos.first!.status == .pending)
 
-        // Toggle open → done
-        try await repo.toggleTodoStatus(familyId: familyId, todoId: todoId, currentStatus: .open)
+        // Toggle pending → done
+        try await repo.toggleTodoStatus(familyId: familyId, todoId: todoId, currentStatus: .pending)
         todos = try await repo.fetchTodos(familyId: familyId)
         #expect(todos.first!.status == .done)
         #expect(todos.first!.completedAt != nil)
 
-        // Toggle done → open
+        // Toggle done → pending
         try await repo.toggleTodoStatus(familyId: familyId, todoId: todoId, currentStatus: .done)
         todos = try await repo.fetchTodos(familyId: familyId)
-        #expect(todos.first!.status == .open)
+        #expect(todos.first!.status == .pending)
         #expect(todos.first!.completedAt == nil)
     }
 
     // MARK: - softDeleteTodo
 
-    @Test("softDeleteTodo sets status to deleted")
+    @Test("softDeleteTodo archives todo")
     @MainActor func softDeleteTodoBasic() async throws {
         let repo = TodoRepository()
         let familyId = try await seedFamily()
@@ -226,7 +226,7 @@ struct TodoRepositoryIntegrationTests {
         try await repo.softDeleteTodo(familyId: familyId, todoId: todoId)
 
         let updated = try await repo.fetchTodos(familyId: familyId)
-        #expect(updated.first!.status == .deleted)
+        #expect(updated.first!.status == .archived)
     }
 
     // MARK: - batchUpdateTodos

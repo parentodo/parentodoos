@@ -174,8 +174,8 @@ final class RescheduleCoordinator {
     // swiftlint:disable cyclomatic_complexity function_body_length
     private func performReschedule() async {
         let now = Date()
-        let openTodos = todos.filter { $0.status == .open }
-        Self.debugLog("performReschedule: \(openTodos.count) open todos")
+        let openTodos = todos.filter { $0.status.isActive }
+        Self.debugLog("performReschedule: \(openTodos.count) active todos")
 
         // First reschedule of the session: wipe any notifications that survived from
         // a previous launch. `scheduledIdentifiers` is in-memory, so without this the
@@ -361,9 +361,8 @@ final class RescheduleCoordinator {
     ) -> String {
         guard let todoId = desc.userInfo["todoId"],
               let todo = todos.first(where: { $0.id == todoId }),
-              let member = members.first(where: {
-                  $0.id == todo.assignedMemberId
-              }) else {
+              let memberId = todo.subjectMemberId,
+              let member = members.first(where: { $0.id == memberId }) else {
             return desc.body
         }
         return "[\(member.name)] \(desc.body)"

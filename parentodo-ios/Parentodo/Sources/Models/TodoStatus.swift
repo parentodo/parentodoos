@@ -25,6 +25,10 @@ enum TodoStatus: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    var isRemoved: Bool {
+        self == .archived || self == .deleted
+    }
+
     func canTransition(to next: Self) -> Bool {
         switch (self, next) {
         case let (current, proposed) where current == proposed:

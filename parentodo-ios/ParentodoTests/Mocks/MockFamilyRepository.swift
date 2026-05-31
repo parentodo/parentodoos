@@ -42,4 +42,32 @@ final class MockFamilyRepository: FamilyRepositoryProtocol {
     func joinFamily(familyId: String, userId: String, inviteToken: String, children: [ChildInput]) async throws {
         joinFamilyCalled = true
     }
+
+    var archiveMemberCalled = false
+    var restoreMemberCalled = false
+    var markFamilyPendingDeletionCalled = false
+    var capturedArchivedMemberId: String?
+    var capturedArchivedByUserId: String?
+    var capturedArchiveReason: String?
+    var capturedRestoredMemberId: String?
+    var capturedDeletionUserId: String?
+    var capturedDeletionConfirmationName: String?
+
+    func archiveMember(familyId: String, memberId: String, userId: String, reason: String) async throws {
+        archiveMemberCalled = true
+        capturedArchivedMemberId = memberId
+        capturedArchivedByUserId = userId
+        capturedArchiveReason = reason
+    }
+
+    func restoreMember(familyId: String, memberId: String) async throws {
+        restoreMemberCalled = true
+        capturedRestoredMemberId = memberId
+    }
+
+    func markFamilyPendingDeletion(familyId: String, userId: String, confirmationName: String) async throws {
+        markFamilyPendingDeletionCalled = true
+        capturedDeletionUserId = userId
+        capturedDeletionConfirmationName = confirmationName
+    }
 }

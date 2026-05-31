@@ -16,6 +16,8 @@ protocol TodoRepositoryProtocol: Sendable {
     func fetchGuides(familyId: String) async throws -> [GuideRecord]
     func toggleTodoStatus(familyId: String, todoId: String, currentStatus: TodoStatus) async throws
     func softDeleteTodo(familyId: String, todoId: String) async throws
+    func unsubscribeGuide(familyId: String, guide: GuideRecord) async throws
+    func approveGuideUpgrade(familyId: String, guide: GuideRecord, toVersion: Int) async throws
     func batchUpdateTodos(familyId: String, updates: [(todoId: String, fields: [String: Any])]) async throws
     func listenToTodos(familyId: String, onChange: @MainActor @escaping ([Todo]) -> Void) -> ListenerHandle?
     func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo]
@@ -23,10 +25,12 @@ protocol TodoRepositoryProtocol: Sendable {
     func saveBriefingConfig(_ config: BriefingConfig, familyId: String) async throws
     func updateTaskTypes(familyId: String, updates: [(todoId: String, taskType: TaskType)]) async throws
 
+    // swiftlint:disable:next function_parameter_count
     func createCustomTodos(
         familyId: String,
         title: String,
         memberIds: [String],
+        subjectKind: SubjectKind,
         guideId: String?,
         windowStart: String,
         windowEnd: String,
@@ -104,7 +108,7 @@ final class TodoRepository: TodoRepositoryProtocol {
                 "window_start": window.windowStart,
                 "window_end": window.windowEnd,
                 "precision": window.precision.rawValue,
-                "status": TodoStatus.open.rawValue,
+                "status": TodoStatus.pending.rawValue,
                 "memo": NSNull(),
                 "completed_at": NSNull(),
                 "shift_intent": encodeShiftIntent(.none),
@@ -141,6 +145,7 @@ final class TodoRepository: TodoRepositoryProtocol {
         familyId: String,
         title: String,
         memberIds: [String],
+        subjectKind requestedSubjectKind: SubjectKind = .member,
         guideId: String?,
         windowStart: String,
         windowEnd: String,
@@ -150,12 +155,16 @@ final class TodoRepository: TodoRepositoryProtocol {
         let familyRef = db.collection("family").document(familyId)
         let batch = db.batch()
 
-        // Empty memberIds → single unassigned todo (label is optional)
-        let effectiveIds: [String?] = memberIds.isEmpty ? [nil] : memberIds
+        // Empty memberIds → single family/undetermined todo depending on the
+        // explicit subject selector. Member subjects still create one Todo per
+        // selected member.
+        let subjectKind = memberIds.isEmpty
+            ? (requestedSubjectKind == .member ? .family : requestedSubjectKind)
+            : SubjectKind.member
+        let effectiveIds: [String?] = subjectKind == .member ? memberIds.map(Optional.some) : [nil]
 
         for memberId in effectiveIds {
             let todoRef = familyRef.collection("todos").document()
-            let subjectKind: SubjectKind = memberId == nil ? .family : .member
             let fallbackDate = Date(timeIntervalSince1970: 0)
             let startDate = Date.fromISODateString(windowStart) ?? fallbackDate
             let endDate = Date.fromISODateString(windowEnd) ?? startDate
@@ -183,7 +192,7 @@ final class TodoRepository: TodoRepositoryProtocol {
                 "window_start": windowStart,
                 "window_end": windowEnd,
                 "precision": precision.rawValue,
-                "status": TodoStatus.open.rawValue,
+                "status": TodoStatus.pending.rawValue,
                 "memo": NSNull(),
                 "completed_at": NSNull(),
                 "archived_at": NSNull(),
@@ -246,7 +255,7 @@ final class TodoRepository: TodoRepositoryProtocol {
         }
     }
 
-    /// Toggle a todo between open and done.
+    /// Toggle a todo between pending and done.
     func toggleTodoStatus(
         familyId: String,
         todoId: String,
@@ -255,7 +264,7 @@ final class TodoRepository: TodoRepositoryProtocol {
         let ref = db.collection("family").document(familyId)
             .collection("todos").document(todoId)
 
-        let newStatus: TodoStatus = (currentStatus == .open) ? .done : .open
+        let newStatus: TodoStatus = currentStatus.isActive ? .done : .pending
         var updates: [String: Any] = [
             "status": newStatus.rawValue,
             "updated_at": FieldValue.serverTimestamp()
@@ -270,12 +279,14 @@ final class TodoRepository: TodoRepositoryProtocol {
         try await ref.updateData(updates)
     }
 
-    /// Soft-delete a todo by setting its status to deleted.
+    /// Soft-delete a todo by archiving it. The deleted state is reserved for
+    /// purge-confirmed documents waiting for hard deletion.
     func softDeleteTodo(familyId: String, todoId: String) async throws {
         let ref = db.collection("family").document(familyId)
             .collection("todos").document(todoId)
         try await ref.updateData([
-            "status": TodoStatus.deleted.rawValue,
+            "status": TodoStatus.archived.rawValue,
+            "archived_at": FieldValue.serverTimestamp(),
             "updated_at": FieldValue.serverTimestamp()
         ])
     }
@@ -349,7 +360,8 @@ final class TodoRepository: TodoRepositoryProtocol {
                 archivedAt: (data["archived_at"] as? Timestamp)?.dateValue(),
                 archivedBy: data["archived_by"] as? String,
                 deletedAt: (data["deleted_at"] as? Timestamp)?.dateValue(),
-                scheduledHardDeleteAt: (data["scheduled_hard_delete_at"] as? Timestamp)?.dateValue()
+                scheduledHardDeleteAt: (data["scheduled_hard_delete_at"] as? Timestamp)?.dateValue(),
+                userId: data["user_id"] as? String
             )
         }
     }

@@ -7,6 +7,11 @@ import Foundation
 /// Mirrors ScheduleResolver pattern: enum + static methods.
 enum ScheduleShiftService {
 
+    enum SoloIntent {
+        case relative
+        case pinned
+    }
+
     // MARK: - Shift With Chain
 
     /// 연동 이동: 대상 todo + 같은 가이드의 후속 open todo 일괄 이동.
@@ -16,7 +21,7 @@ enum ScheduleShiftService {
     ///   - deltaDays: 이동할 일수 (양수=미래, 음수=과거)
     /// - Returns: 변경된 todo 배열 (대상 + 후속 open todo들)
     /// - Note: guideId로 같은 세트 필터링 (마스터 문서의 setId = 코드의 guideId).
-    ///   status == .open인 todo만 이동 대상.
+    ///   active todo만 이동 대상.
     static func shiftWithChain(
         target: Todo,
         allTodos: [Todo],
@@ -24,14 +29,16 @@ enum ScheduleShiftService {
         today: String = Date().isoDateString
     ) -> [Todo] {
         guard let guideId = target.guideId else { return [] }
+        let scopeSubscriptionId = target.subscriptionId
 
         // Past items in the same guide MUST shift too — rescheduling is a whole-chain
         // operation. Excluding past items causes the target itself to be skipped when
         // the user is shifting a past item, which breaks the expected UX.
         let subsequent = allTodos.filter {
             $0.guideId == guideId
-                && $0.windowStart >= target.windowStart
-                && $0.status == .open
+                && $0.status.isActive
+                && isAtOrAfterTarget($0, target: target)
+                && (scopeSubscriptionId == nil || $0.subscriptionId == scopeSubscriptionId)
         }
 
         var mutations: [String: Todo] = [:]
@@ -43,11 +50,20 @@ enum ScheduleShiftService {
                 shifted.dueAt = Calendar.current.date(byAdding: .day, value: deltaDays, to: dueAt)
             }
             shifted.userDeltaDays += deltaDays
+            shifted.shiftIntent = shiftChainIntent(for: todo, deltaDays: deltaDays)
             mutations[todo.id] = shifted
         }
 
         // Guide-wide re-sort: reassign sortOrder from 1 based on windowStart ascending
         return reassignSortOrder(guideId: guideId, allTodos: allTodos, mutations: mutations, today: today)
+    }
+
+    /// Chain scope is target plus items at or after the target in guide order.
+    /// Same-day siblings are ordered by createdAt/id, so a chain shift from the
+    /// first same-window item moves the whole same-window run while a later
+    /// same-window target leaves earlier siblings unchanged.
+    private static func isAtOrAfterTarget(_ candidate: Todo, target: Todo) -> Bool {
+        candidate.id == target.id || !windowStartThenCreatedAt(candidate, target)
     }
 
     // MARK: - Shift Solo
@@ -66,6 +82,7 @@ enum ScheduleShiftService {
         target: Todo,
         allTodos: [Todo],
         newStartDate: String,
+        intent: SoloIntent = .relative,
         today: String = Date().isoDateString
     ) -> [Todo] {
         guard let guideId = target.guideId else { return [] }
@@ -82,6 +99,11 @@ enum ScheduleShiftService {
             shifted.dueAt = Calendar.current.date(byAdding: .day, value: deltaDays, to: dueAt)
         }
         shifted.userDeltaDays += deltaDays
+        shifted.shiftIntent = shiftSoloIntent(
+            for: shifted,
+            deltaDays: deltaDays,
+            intent: intent
+        )
 
         // Guide-wide re-sort: reassign sortOrder from 1 based on windowStart ascending
         return reassignSortOrder(guideId: guideId, allTodos: allTodos, mutations: [target.id: shifted], today: today)
@@ -108,6 +130,7 @@ enum ScheduleShiftService {
             shifted.dueAt = Calendar.current.date(byAdding: .day, value: deltaDays, to: dueAt)
         }
         shifted.userDeltaDays += deltaDays
+        shifted.shiftIntent = pinnedIntent(for: shifted)
         return shifted
     }
 
@@ -122,7 +145,7 @@ enum ScheduleShiftService {
         mutations: [String: Todo],
         today: String = Date().isoDateString
     ) -> [Todo] {
-        var setMembers = allTodos.filter { $0.guideId == guideId && $0.status == .open }
+        var setMembers = allTodos.filter { $0.guideId == guideId && $0.status.isActive }
 
         // Apply mutations
         for (i, member) in setMembers.enumerated() {
@@ -158,7 +181,7 @@ enum ScheduleShiftService {
     /// Returns true when the invariant holds, false otherwise.
     static func verifySortOrderMatchesWindowStart(_ todos: [Todo]) -> Bool {
         // Group by guideId — invariant is per-guide
-        let grouped = Dictionary(grouping: todos.filter { $0.guideId != nil && $0.status == .open },
+        let grouped = Dictionary(grouping: todos.filter { $0.guideId != nil && $0.status.isActive },
                                  by: { $0.guideId! })
         for (_, members) in grouped {
             guard members.count > 1 else { continue }
@@ -187,7 +210,7 @@ enum ScheduleShiftService {
     /// Returns one `InvariantViolation` per guide that breaks the invariant.
     /// Pure function — no side effects; callers decide how to log.
     static func diagnoseInvariantViolations(_ todos: [Todo]) -> [InvariantViolation] {
-        let grouped = Dictionary(grouping: todos.filter { $0.guideId != nil && $0.status == .open },
+        let grouped = Dictionary(grouping: todos.filter { $0.guideId != nil && $0.status.isActive },
                                  by: { $0.guideId! })
         var violations: [InvariantViolation] = []
         for (guideId, members) in grouped {
@@ -241,6 +264,39 @@ enum ScheduleShiftService {
               let toDate = Date.fromISODateString(to) else { return 0 }
         let cal = Calendar.current
         return cal.dateComponents([.day], from: fromDate, to: toDate).day ?? 0
+    }
+
+    private static func shiftChainIntent(for todo: Todo, deltaDays: Int) -> ShiftIntent {
+        let delta = DateComponents(day: deltaDays)
+        switch todo.shiftIntent ?? .none {
+        case .none:
+            return .relativeOffset(delta)
+        case .relativeOffset(let existing):
+            return .relativeOffset(existing.addingTodoSchedulingFields(delta))
+        case .pinned(let start, let end, let precision):
+            let shiftedStart = Calendar.current.date(byAdding: .day, value: deltaDays, to: start) ?? start
+            let shiftedEnd = Calendar.current.date(byAdding: .day, value: deltaDays, to: end) ?? end
+            return .pinned(windowStart: shiftedStart, windowEnd: shiftedEnd, precision: precision)
+        }
+    }
+
+    private static func shiftSoloIntent(
+        for todo: Todo,
+        deltaDays: Int,
+        intent: SoloIntent
+    ) -> ShiftIntent {
+        switch intent {
+        case .relative:
+            return .relativeOffset(DateComponents(day: deltaDays))
+        case .pinned:
+            return pinnedIntent(for: todo)
+        }
+    }
+
+    private static func pinnedIntent(for todo: Todo) -> ShiftIntent {
+        let start = Date.fromISODateString(todo.windowStart) ?? Date(timeIntervalSince1970: 0)
+        let end = Date.fromISODateString(todo.windowEnd) ?? start
+        return .pinned(windowStart: start, windowEnd: end, precision: todo.precision)
     }
 
     /// Add days to a YYYY-MM-DD date string, returning a new YYYY-MM-DD string.

@@ -19,7 +19,7 @@ struct NewEditView: View {
                         titleSection
                         guideSection
                         dateTimeSection
-                        labelSection
+                        subjectSection
                     }
                     .padding(.top, 16)
                     .padding(.bottom, 32)
@@ -223,34 +223,41 @@ struct NewEditView: View {
         }
     }
 
-    // MARK: - Label Section
+    // MARK: - Subject Section
 
-    private var labelSection: some View {
+    private var subjectSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            NewEditSectionLabel(title: "Label")
+            NewEditSectionLabel(title: "Subject")
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 16) {
+                    SubjectChip(
+                        label: "Family",
+                        isSelected: viewModel.selectedSubjectKind == .family
+                            && viewModel.selectedChildIds.isEmpty
+                    ) {
+                        viewModel.selectFamilySubject()
+                    }
+
+                    SubjectChip(
+                        label: "Undetermined",
+                        isSelected: viewModel.selectedSubjectKind == .undetermined
+                    ) {
+                        viewModel.selectUndeterminedSubject()
+                    }
+
                     ForEach(viewModel.childMembers) { member in
                         ChildAvatarCard(
                             member: member,
                             isSelected: viewModel
                                 .selectedChildIds.contains(member.id)
                         ) {
-                            toggleChild(member.id)
+                            viewModel.toggleMemberSubject(member.id)
                         }
                     }
                 }
                 .padding(.horizontal, 24)
             }
-        }
-    }
-
-    private func toggleChild(_ id: String) {
-        if viewModel.selectedChildIds.contains(id) {
-            viewModel.selectedChildIds.remove(id)
-        } else {
-            viewModel.selectedChildIds.insert(id)
         }
     }
 }
@@ -328,5 +335,28 @@ private struct ChildAvatarCard: View {
                         : Color.parentodoPink.opacity(0.4)
                 )
             )
+    }
+}
+
+private struct SubjectChip: View {
+    let label: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(label)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(isSelected ? .white : .parentodoPinkDark)
+                .padding(.horizontal, 14)
+                .frame(height: 36)
+                .background(
+                    Capsule().fill(
+                        isSelected
+                            ? Color.parentodoPinkDark
+                            : Color.parentodoPink.opacity(0.4)
+                    )
+                )
+        }
     }
 }

@@ -14,6 +14,7 @@ struct FamilyMemberInfo: Identifiable, Sendable {
     let archivedBy: String?
     let deletedAt: Date?
     let scheduledHardDeleteAt: Date?
+    let userId: String?
 
     init(
         id: String,
@@ -26,7 +27,8 @@ struct FamilyMemberInfo: Identifiable, Sendable {
         archivedAt: Date? = nil,
         archivedBy: String? = nil,
         deletedAt: Date? = nil,
-        scheduledHardDeleteAt: Date? = nil
+        scheduledHardDeleteAt: Date? = nil,
+        userId: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -39,6 +41,7 @@ struct FamilyMemberInfo: Identifiable, Sendable {
         self.archivedBy = archivedBy
         self.deletedAt = deletedAt
         self.scheduledHardDeleteAt = scheduledHardDeleteAt
+        self.userId = userId
     }
 
     var memberRole: MemberRole? { MemberRole(rawValue: role) }
@@ -63,8 +66,8 @@ struct FamilyMemberInfo: Identifiable, Sendable {
 /// Single source of truth: loaded once, shared across all tabs.
 @Observable @MainActor
 final class FamilyDataStore {
-    private let todoRepo: TodoRepositoryProtocol
-    private let familyRepo: FamilyRepositoryProtocol
+    let todoRepo: TodoRepositoryProtocol
+    let familyRepo: FamilyRepositoryProtocol
     private let userRepo: UserRepositoryProtocol
 
     // Raw data
@@ -235,11 +238,11 @@ final class FamilyDataStore {
     // MARK: - Computed Access
 
     var childMembers: [FamilyMemberInfo] {
-        members.filter(\.isChild)
+        members.filter { $0.isChild && !$0.isArchived && !$0.isDeleted }
     }
 
     var parentMembers: [FamilyMemberInfo] {
-        members.filter(\.isParent)
+        members.filter { $0.isParent && !$0.isArchived && !$0.isDeleted }
     }
 
     var completionPercentage: Int {
@@ -294,11 +297,11 @@ final class FamilyDataStore {
     }
 
     func totalCount(for period: StatusPeriod) -> Int {
-        filteredTodos(for: period).filter { $0.status != .deleted }.count
+        filteredTodos(for: period).filter { !$0.status.isRemoved }.count
     }
 
     func deletedCount(for period: StatusPeriod) -> Int {
-        filteredTodos(for: period).filter { $0.status == .deleted }.count
+        filteredTodos(for: period).filter(\.status.isRemoved).count
     }
 
     func completionRatio(for period: StatusPeriod) -> Double {
@@ -318,7 +321,7 @@ final class FamilyDataStore {
     }
 
     var rescheduleItems: [Todo] {
-        groupedTodos[.reschedule]?.filter { $0.status == .open } ?? []
+        groupedTodos[.reschedule]?.filter { $0.status.isActive } ?? []
     }
 
     // MARK: - Guide Creation
@@ -341,7 +344,7 @@ final class FamilyDataStore {
 
         lastError = nil
         let currentStatus = todos[index].status
-        let newStatus: TodoStatus = (currentStatus == .open) ? .done : .open
+        let newStatus: TodoStatus = currentStatus.isActive ? .done : .pending
         todos[index].status = newStatus
 
         Task {
@@ -365,7 +368,7 @@ final class FamilyDataStore {
 
         lastError = nil
         let previousStatus = todos[index].status
-        todos[index].status = .deleted  // Optimistic UI update
+        todos[index].status = .archived  // Optimistic UI update
 
         Task {
             do {
@@ -393,13 +396,23 @@ final class FamilyDataStore {
         persistShift(familyId: familyId, changed: changed, snapshot: snapshot, label: "applyShiftWithChain")
     }
 
-    func applyShiftSolo(todoId: String, newStartDate: String) async {
+    func applyShiftSolo(
+        todoId: String,
+        newStartDate: String,
+        intent: ScheduleShiftService.SoloIntent = .relative
+    ) async {
         guard let familyId else { return }
         guard let target = todos.first(where: { $0.id == todoId }) else { return }
 
         lastError = nil
         let snapshot = todos
-        let changed = ScheduleShiftService.shiftSolo(target: target, allTodos: todos, newStartDate: newStartDate, today: Date().isoDateString)
+        let changed = ScheduleShiftService.shiftSolo(
+            target: target,
+            allTodos: todos,
+            newStartDate: newStartDate,
+            intent: intent,
+            today: Date().isoDateString
+        )
         guard !changed.isEmpty else { return }
 
         applyOptimistic(changed)
@@ -459,7 +472,8 @@ final class FamilyDataStore {
             "window_start": todo.windowStart,
             "window_end": todo.windowEnd,
             "user_delta_days": todo.userDeltaDays,
-            "sort_order": todo.sortOrder
+            "sort_order": todo.sortOrder,
+            "shift_intent": encodeShiftIntent(todo.shiftIntent ?? .none)
         ]
         if let dueAt = todo.dueAt {
             fields["due_at"] = dueAt
@@ -478,7 +492,7 @@ final class FamilyDataStore {
         var deleted = 0
 
         for todo in todos {
-            if todo.status == .deleted {
+            if todo.status.isRemoved {
                 deleted += 1
                 continue
             }
@@ -506,6 +520,7 @@ final class FamilyDataStore {
     private func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo] {
         return try await todoRepo.fetchMembers(familyId: familyId)
     }
+
 }
 
 // MARK: - Member lookup + Guide browsing (extension to stay under type_body_length)
@@ -534,7 +549,7 @@ extension FamilyDataStore {
     }
 
     func memberStats(for period: StatusPeriod) -> [MemberStat] {
-        let open = filteredTodos(for: period).filter { $0.status != .deleted }
+        let open = filteredTodos(for: period).filter { !$0.status.isRemoved }
         var statsByMember: [String: (completed: Int, total: Int)] = [:]
         for todo in open {
             let memberName = resolveMemberName(for: todo)
@@ -549,7 +564,7 @@ extension FamilyDataStore {
     }
 
     func memberStats() -> [MemberStat] {
-        let openTodos = todos.filter { $0.status != .deleted }
+        let openTodos = todos.filter { !$0.status.isRemoved }
         var statsByMember: [String: (completed: Int, total: Int)] = [:]
         for todo in openTodos {
             let memberName = resolveMemberName(for: todo)
@@ -564,11 +579,30 @@ extension FamilyDataStore {
     }
 
     private func resolveMemberName(for todo: Todo) -> String {
-        if let memberId = todo.assignedMemberId,
+        if let memberId = todo.subjectMemberId,
            let name = members.first(where: { $0.id == memberId })?.name {
             return name
         }
-        return "Family"
+        switch todo.subjectKind {
+        case .family:
+            return "Family"
+        case .undetermined:
+            return "Undetermined"
+        case .member:
+            return "Member"
+        }
+    }
+
+    func subjectDisplayName(for todo: Todo) -> String? {
+        switch todo.subjectKind {
+        case .member:
+            guard let memberId = todo.subjectMemberId else { return nil }
+            return membersById[memberId]?.name
+        case .family:
+            return "Family"
+        case .undetermined:
+            return "Undetermined"
+        }
     }
 }
 
@@ -581,37 +615,4 @@ enum StatusPeriod: String, CaseIterable, Identifiable {
     case thisWeek = "This Week"
 
     var id: String { rawValue }
-}
-
-// MARK: - Custom Todo Creation (extension to stay under type_body_length)
-
-extension FamilyDataStore {
-
-    func createCustomTodos(
-        title: String,
-        memberIds: [String],
-        guideId: String?,
-        windowStart: String,
-        windowEnd: String,
-        precision: Precision,
-        dueAt: Date?
-    ) async throws {
-        guard let familyId else {
-            throw NSError(
-                domain: "FamilyDataStore", code: 1,
-                userInfo: [NSLocalizedDescriptionKey:
-                    "Family not loaded. Please try again."]
-            )
-        }
-        try await todoRepo.createCustomTodos(
-            familyId: familyId,
-            title: title,
-            memberIds: memberIds,
-            guideId: guideId,
-            windowStart: windowStart,
-            windowEnd: windowEnd,
-            precision: precision,
-            dueAt: dueAt
-        )
-    }
 }

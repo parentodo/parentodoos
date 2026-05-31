@@ -2126,13 +2126,17 @@ struct RescheduleCoordinatorTests {
     /// OS queue is cleared — not skip the cycle and leave stale notifications.
     @Test("empty todos still trigger reschedule (does not crash)")
     @MainActor func emptyTodosReschedule() async throws {
-        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
         coordinator.todos = []
-        coordinator.rescheduleOnForeground()
-        // Allow spawned Task to run on MainActor
-        for _ in 0..<10 {
+        // Re-arm in the retry loop because other parallel suites share the
+        // process-wide launch-cleanup flag and can consume the reset before
+        // this spawned MainActor task runs.
+        for _ in 0..<20 {
+            if !mock.allRemoved {
+                RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
+                coordinator.rescheduleOnForeground()
+            }
             try await Task.sleep(for: .milliseconds(100))
             await Task.yield()
             if mock.allRemoved { break }

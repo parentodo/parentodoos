@@ -924,7 +924,7 @@ struct BriefingConfigCoverageTests {
 
 // MARK: - LiveNotificationCenter Tests (interface only)
 
-@Suite("LiveNotificationCenter")
+@Suite("LiveNotificationCenter", .serialized)
 struct LiveNotificationCenterTests {
 
     @Test("LiveNotificationCenter conforms to NotificationScheduling")
@@ -1082,6 +1082,10 @@ private final class FailingMockTodoRepository: TodoRepositoryProtocol {
         throw MockError()
     }
     func softDeleteTodo(familyId: String, todoId: String) async throws { throw MockError() }
+    func unsubscribeGuide(familyId: String, guide: GuideRecord) async throws { throw MockError() }
+    func approveGuideUpgrade(familyId: String, guide: GuideRecord, toVersion: Int) async throws {
+        throw MockError()
+    }
     func batchUpdateTodos(familyId: String, updates: [(todoId: String, fields: [String: Any])]) async throws {
         throw MockError()
     }
@@ -1093,7 +1097,7 @@ private final class FailingMockTodoRepository: TodoRepositoryProtocol {
         throw MockError()
     }
     func createCustomTodos(
-        familyId: String, title: String, memberIds: [String], guideId: String?,
+        familyId: String, title: String, memberIds: [String], subjectKind: SubjectKind, guideId: String?,
         windowStart: String, windowEnd: String, precision: Precision, dueAt: Date?
     ) async throws {
         throw MockError()
