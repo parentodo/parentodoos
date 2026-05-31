@@ -163,9 +163,7 @@ final class TodoRepository: TodoRepositoryProtocol {
 
         for memberId in effectiveIds {
             let todoRef = familyRef.collection("todos").document()
-            let fallbackDate = Date(timeIntervalSince1970: 0)
-            let startDate = Date.fromISODateString(windowStart) ?? fallbackDate
-            let endDate = Date.fromISODateString(windowEnd) ?? startDate
+            let (startDate, endDate) = try parsePinnedWindow(start: windowStart, end: windowEnd)
             let shiftIntent: ShiftIntent = .pinned(
                 windowStart: startDate,
                 windowEnd: endDate,
@@ -210,6 +208,18 @@ final class TodoRepository: TodoRepositoryProtocol {
         }
 
         try await batch.commit()
+    }
+
+    private func parsePinnedWindow(start: String, end: String) throws -> (Date, Date) {
+        guard let startDate = Date.fromISODateString(start),
+              let endDate = Date.fromISODateString(end) else {
+            throw NSError(
+                domain: "TodoRepository",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Invalid custom Todo schedule window."]
+            )
+        }
+        return (startDate, endDate)
     }
 
     /// Fetch all todos for a family, ordered by window_start.
