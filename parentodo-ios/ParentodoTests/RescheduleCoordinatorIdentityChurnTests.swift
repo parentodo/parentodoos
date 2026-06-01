@@ -89,14 +89,11 @@ struct RescheduleCoordinatorIdentityChurnTests {
             Todo(
                 id: "todo-churn-1",
                 guideId: "g",
-                guideItemId: "gi-1",
                 title: "Test Today Briefing",
-                assignedMemberId: "m-1",
                 scheduleRule: ScheduleRule(
                     distance: DateComponents(),
                     windowDuration: .components(DateComponents(day: 3))
                 ),
-                userDeltaDays: 0,
                 sortOrder: 1,
                 windowStart: startStr,
                 windowEnd: endStr,

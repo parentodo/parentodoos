@@ -122,7 +122,7 @@ fi
 if [ -n "$RULES_CHANGED" ]; then
   log "Firestore rules changed — deploying..."
   cd "$REPO_DIR"
-  if firebase deploy --only firestore:rules --project parentodo-4e4c6 2>&1; then
+  if firebase deploy --only firestore:parentodo-dev --project parentodo-4e4c6 2>&1; then
     log "✅ Firestore rules deployed"
   else
     log "❌ Firestore rules deploy failed"

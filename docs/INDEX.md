@@ -30,6 +30,7 @@
 - [[firestore-region-strategy]] — 리전 전략
 - [[family-invite-flow]] — 가족 초대 딥링크
 - [[managed-agents-architecture]] — 관리형 에이전트 구조
+- [[firestore-data-model-contract]] — Firestore Rules/Indexes/Seed 계약
 
 ## ⚠️ 함정·디버깅
 

@@ -51,18 +51,19 @@ final class OnboardingFlowViewModel {
 
     // MARK: - Onboarding Actions
 
+    @discardableResult
     func completeOnboarding(
         uid: String,
         onboardingState: OnboardingState,
         onSuccess: @escaping () -> Void,
         onCrash: @escaping (Error, String) -> Void
-    ) {
-        guard !isCreatingFamily else { return }
+    ) -> Task<Void, Never>? {
+        guard !isCreatingFamily else { return nil }
         isCreatingFamily = true
 
         let childInputs = buildChildInputs(from: onboardingState)
 
-        Task {
+        let task = Task {
             do {
                 let familyResult = try await submitFamily(uid: uid, childInputs: childInputs)
 
@@ -79,6 +80,7 @@ final class OnboardingFlowViewModel {
                 }
 
                 try await userRepository.setOnboarded(uid: uid)
+                isCreatingFamily = false
                 onSuccess()
             } catch let error as InviteError {
                 isCreatingFamily = false
@@ -91,6 +93,7 @@ final class OnboardingFlowViewModel {
                 onCrash(error, action)
             }
         }
+        return task
     }
 
     func buildChildInputs(from state: OnboardingState) -> [ChildInput] {
@@ -177,6 +180,8 @@ final class OnboardingFlowViewModel {
                     matches = !child.isBorn
                 case .birthDate, .schoolEntryDate:
                     matches = child.isBorn
+                case .weddingDate:
+                    matches = false
                 }
 
                 guard matches else { continue }

@@ -181,6 +181,12 @@ cd parentodo-ios && xcodegen generate
 - **N=1 팀은 `Agent` 툴로 대체**: 워커 1명짜리 팀은 `Agent(subagent_type="executor", ...)` 보다 오버헤드(config 파일 생성 + shutdown protocol + TeamDelete)만 추가. 단일 작업에는 `Agent` 툴이 맞음
 - **TeamCreate 수명주기 정리 필수**: 팀 종료 시 `shutdown_request` → `shutdown_response` 대기 → `TeamDelete` → orphan scan 순서를 지키지 않으면 `~/.claude/teams/`, `~/.claude/tasks/` 하위에 스테일 파일이 남음
 
+## Ouroboros / OMC 플러그인
+
+- **버전 업 후 `mcp.json` 수동 수정 필수**: Ouroboros v0.39.0부터 실행 방식이 로컬 바이너리(`~/.local/bin/ouroboros`)에서 `uvx ouroboros`로 변경됨. `omc update`로 플러그인 캐시를 갱신해도 `~/.claude/mcp.json`의 `command` 필드는 자동으로 바뀌지 않으므로 직접 `"uvx"`로 수정해야 MCP 서버가 기동됨.
+- **`omc update`는 수동 호출**: OMC 업데이트 알림이 세션 시작 시 표시되지만 자동 적용되지 않음. 업데이트 후에는 Claude Code를 재시작해야 MCP 재연결이 이뤄짐.
+- **MCP 서버 생존 확인(ping) 패턴**: MCP에 내장 ping은 없음. 아무 도구나 더미 파라미터로 호출해 응답 종류로 판단: 도메인 에러("Session not found" 등) = 서버 정상, 트랜스포트 에러(`ECONNREFUSED`, `JSON-RPC method not found`) = 서버 장애. `PostToolUseFailure` 훅은 의도적 probe 에러와 실제 장애를 구분 못 하므로 에러 메시지 내용을 직접 확인할 것.
+
 ## Related
 - [[build-traps]]
 - [[simulator-debugging]]

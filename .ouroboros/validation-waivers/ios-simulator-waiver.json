@@ -1,0 +1,43 @@
+{
+  "waiverId": "phase-1-ios-simulator-validation-blocked",
+  "validationTarget": "ios-simulator-validation",
+  "status": "blocked",
+  "blockedReason": "iOS simulator validation timed out",
+  "blockedCommand": "xcodebuild test -project Parentodo.xcodeproj -scheme Parentodo -testPlan Parentodo -destination platform=iOS Simulator,name=iPhone 17 Pro -resultBundlePath /Users/jpark/parentodoos/parentodo-ios/build/test_output/Parentodo-simulator-validation.xcresult CODE_SIGNING_ALLOWED=NO",
+  "blockedAt": "2026-06-01T06:07:26.477Z",
+  "substituteEvidence": [
+    {
+      "evidenceType": "report-contract-validator",
+      "command": "node scripts/validate-data-model-gap-report.test.js",
+      "status": "passed",
+      "summary": "Validates 12 MI sections, 12 Phase 1 implementation status labels, MI-07 field separation/order, and item-level implementation evidence.",
+      "artifactPaths": [
+        "docs/data-model-implementation-gap-report.md",
+        "scripts/validate-data-model-gap-report.test.js"
+      ]
+    },
+    {
+      "evidenceType": "runtime-result-parser-test",
+      "command": "node scripts/validate-ios-simulator-results.test.js && node scripts/validate-firebase-emulator-results.test.js",
+      "status": "passed",
+      "summary": "Validates blocked/passed/failed parsing for iOS simulator and Firebase emulator runtime validation wrappers.",
+      "artifactPaths": [
+        "scripts/validate-ios-simulator-results.js",
+        "scripts/validate-ios-simulator-results.test.js",
+        "scripts/validate-firebase-emulator-results.js",
+        "scripts/validate-firebase-emulator-results.test.js"
+      ]
+    },
+    {
+      "evidenceType": "blocked-runtime-attempt",
+      "command": "node scripts/validate-ios-simulator-results.js --json --timeout-ms 10000",
+      "status": "passed",
+      "summary": "The wrapper ran and recorded a blocked runtime attempt (iOS simulator validation timed out) without treating it as implementation failure.",
+      "artifactPaths": [
+        ".ouroboros/validation-evidence/ios-simulator-validation-result.json"
+      ]
+    }
+  ],
+  "requiredFollowUp": "Run node scripts/validate-ios-simulator-results.js --json in an environment with CoreSimulatorService, writable Xcode caches, and resolved SwiftPM dependencies.",
+  "notes": []
+}

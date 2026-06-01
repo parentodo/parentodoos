@@ -23,11 +23,7 @@ final class LiveNotificationCenter: NotificationScheduling, @unchecked Sendable 
         content.body = body
         content.categoryIdentifier = categoryIdentifier
         content.userInfo = userInfo
-        switch interruptionLevel {
-        case 3: content.interruptionLevel = .timeSensitive
-        case 2: content.interruptionLevel = .active
-        default: content.interruptionLevel = .passive
-        }
+        content.interruptionLevel = Self.resolvedInterruptionLevel(for: interruptionLevel)
         let trigger = UNCalendarNotificationTrigger(dateMatching: triggerDateComponents, repeats: repeats)
         let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
         try await center.add(request)
@@ -40,6 +36,14 @@ final class LiveNotificationCenter: NotificationScheduling, @unchecked Sendable 
             "next=\(trigger.nextTriggerDate()?.description ?? "nil")"
         )
         #endif
+    }
+
+    nonisolated static func resolvedInterruptionLevel(for rawValue: Int) -> UNNotificationInterruptionLevel {
+        switch rawValue {
+        case 3: return .timeSensitive
+        case 2: return .active
+        default: return .passive
+        }
     }
 
     func removePendingNotifications(withIdentifiers identifiers: [String]) {

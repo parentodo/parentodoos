@@ -21,15 +21,22 @@ struct FamilyDataStoreTests {
         #expect(store.todos.isEmpty)
     }
 
-    @Test("rescheduleItems filters by past window_start")
+    @Test("rescheduleItems returns pending overdue todos ordered by windowEnd")
     @MainActor func rescheduleItems() {
         let store = FamilyDataStore()
+        let today = Date().isoDateString
         store.todos = [
-            makeTodo(id: "past", windowStart: "2020-01-01"),
-            makeTodo(id: "future", windowStart: "2099-01-01")
+            makeTodo(id: "later", windowStart: "2020-01-01", windowEnd: "2020-01-10", status: .pending),
+            makeTodo(id: "earlier", windowStart: "2020-01-01", windowEnd: "2020-01-02", status: .pending),
+            makeTodo(id: "active", windowStart: "2020-01-01", windowEnd: today, status: .pending),
+            makeTodo(id: "done", windowStart: "2020-01-01", windowEnd: "2020-01-03", status: .done),
+            makeTodo(id: "skipped", windowStart: "2020-01-01", windowEnd: "2020-01-04", status: .skipped),
+            makeTodo(id: "archived", windowStart: "2020-01-01", windowEnd: "2020-01-05", status: .archived),
+            makeTodo(id: "deleted", windowStart: "2020-01-01", windowEnd: "2020-01-06", status: .deleted),
+            makeTodo(id: "legacy-open", windowStart: "2020-01-01", windowEnd: "2020-01-07", status: .open),
+            makeTodo(id: "future", windowStart: "2099-01-01", windowEnd: "2099-01-07", status: .pending)
         ]
-        #expect(store.rescheduleItems.count == 1)
-        #expect(store.rescheduleItems.first?.id == "past")
+        #expect(store.rescheduleItems.map(\.id) == ["earlier", "later"])
     }
 
     @Test("ongoing window containing today is classified as today, not rescheduled")
@@ -41,11 +48,8 @@ struct FamilyDataStoreTests {
             Todo(
                 id: "ongoing",
                 guideId: "g1",
-                guideItemId: "gi1",
                 title: "Ongoing",
-                assignedMemberId: "m1",
                 scheduleRule: nil,
-                userDeltaDays: 0,
                 sortOrder: 1,
                 windowStart: threeDaysAgo,
                 windowEnd: threeDaysOut,
@@ -72,14 +76,28 @@ struct FamilyDataStoreTests {
     }
 
     @Test("toggleTodo flips status")
-    @MainActor func toggleTodo() {
+    @MainActor func toggleTodo() async {
         let mock = MockTodoRepository()
         let store = FamilyDataStore(todoRepo: mock)
         store.todos = [makeTodo(id: "t1", windowStart: Date().isoDateString)]
         store.familyId = "test-family"
-        #expect(store.todos.first?.status == .open)
+        store.currentUserId = "user-1"
+        store.members = [
+            FamilyMemberInfo(
+                id: "parent-1",
+                name: "Parent",
+                role: "parent",
+                gender: "female",
+                isBorn: true,
+                birthDate: nil,
+                userId: "user-1"
+            )
+        ]
+        #expect(store.todos.first?.status == .pending)
         store.toggleTodo("t1")
+        await waitUntil { mock.capturedActorMemberId != nil }
         #expect(store.todos.first?.status == .done)
+        #expect(mock.capturedActorMemberId == "parent-1")
     }
 
     @Test("toggleTodo with unknown ID does nothing")
@@ -105,17 +123,35 @@ struct FamilyDataStoreTests {
         #expect(store.completionPercentage == 50)
     }
 
-    private func makeTodo(id: String, windowStart: String, status: TodoStatus = .open) -> Todo {
+    private func makeTodo(
+        id: String,
+        windowStart: String,
+        windowEnd: String? = nil,
+        status: TodoStatus = .pending
+    ) -> Todo {
         Todo(
-            id: id, guideId: nil, guideItemId: nil,
-            title: "Test \(id)", assignedMemberId: "m1",
-            scheduleRule: nil, userDeltaDays: 0, sortOrder: 1,
-            windowStart: windowStart, windowEnd: windowStart,
+            id: id, guideId: nil,
+            title: "Test \(id)",
+            scheduleRule: nil, sortOrder: 1,
+            windowStart: windowStart, windowEnd: windowEnd ?? windowStart,
             precision: .day, dueAt: nil, memo: nil,
             status: status, completedAt: nil,
             taskType: nil,
             createdAt: nil
         )
+    }
+}
+
+@MainActor
+private func waitUntil(
+    timeoutNanoseconds: UInt64 = 500_000_000,
+    _ predicate: @MainActor @escaping () -> Bool
+) async {
+    let step: UInt64 = 10_000_000
+    var waited: UInt64 = 0
+    while predicate() == false && waited < timeoutNanoseconds {
+        try? await Task.sleep(nanoseconds: step)
+        waited += step
     }
 }
 

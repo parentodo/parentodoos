@@ -16,9 +16,9 @@ struct HomeViewExtendedRenderTests {
         guideId: String? = "g1"
     ) -> Todo {
         Todo(
-            id: id, guideId: guideId, guideItemId: guideId != nil ? "gi1" : nil,
-            title: "Todo \(id)", assignedMemberId: memberId,
-            scheduleRule: nil, userDeltaDays: 0, sortOrder: 1,
+            id: id, guideId: guideId,
+            title: "Todo \(id)",
+            scheduleRule: nil, sortOrder: 1,
             windowStart: windowStart, windowEnd: windowEnd,
             precision: .week, dueAt: nil, memo: nil,
             status: status, completedAt: status == .done ? Date() : nil, taskType: nil, createdAt: nil

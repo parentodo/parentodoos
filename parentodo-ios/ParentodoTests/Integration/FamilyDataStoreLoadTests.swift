@@ -117,6 +117,8 @@ struct FamilyDataStoreLoadTests {
         let store = FamilyDataStore()
         store.familyId = familyId
         store.todos = todos
+        store.currentUserId = uid
+        store.members = try await todoRepo.fetchMembers(familyId: familyId)
 
         // Toggle open → done (optimistic)
         store.toggleTodo(todoId)
@@ -144,6 +146,8 @@ struct FamilyDataStoreLoadTests {
         let store = FamilyDataStore()
         store.familyId = familyId
         store.todos = todos
+        store.currentUserId = uid
+        store.members = try await todoRepo.fetchMembers(familyId: familyId)
 
         store.softDeleteTodo(todoId)
         #expect(store.todos.first { $0.id == todoId }?.status == .deleted)
@@ -158,7 +162,7 @@ struct FamilyDataStoreLoadTests {
 
     @Test("applyShiftWithChain persists window changes")
     @MainActor func shiftWithChainPersists() async throws {
-        let (familyId, memberId, _) = try await seedFullFamily()
+        let (familyId, memberId, uid) = try await seedFullFamily()
         try await seedTodos(familyId: familyId, memberId: memberId)
 
         let todoRepo = TodoRepository()
@@ -167,6 +171,8 @@ struct FamilyDataStoreLoadTests {
         let store = FamilyDataStore()
         store.familyId = familyId
         store.todos = todos
+        store.currentUserId = uid
+        store.members = try await todoRepo.fetchMembers(familyId: familyId)
 
         let targetId = todos.first!.id
         let originalStart = todos.first!.windowStart

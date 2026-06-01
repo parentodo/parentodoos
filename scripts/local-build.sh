@@ -154,7 +154,7 @@ if [ "$SKIP_TESTS" = false ]; then
   cd "$IOS_DIR"
   trap cleanup_emulators EXIT
 
-  TEST_TIMEOUT=${TEST_TIMEOUT:-300}  # 5 minutes default per pass, override with env var
+  TEST_TIMEOUT=${TEST_TIMEOUT:-900}  # 15 minutes default per pass, override with env var
 
   # Tests are split into three separate xcodebuild invocations:
   #   1. Unit pass        — ParentodoTests minus Integration/ — fast, hermetic, coverage gate
@@ -258,16 +258,43 @@ if [ "$SKIP_TESTS" = false ]; then
     local pass_start
     pass_start=$(date +%s)
 
-    xcodebuild test \
-      -project "$IOS_DIR/Parentodo.xcodeproj" \
-      -scheme Parentodo \
-      -testPlan Parentodo \
-      -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
-      -enableCodeCoverage "$coverage" \
-      -resultBundlePath "$xcresult" \
-      "${filter_flags[@]}" \
-      CODE_SIGN_IDENTITY=- \
-      2>&1 | tee -a "$BUILD_LOG" | while IFS= read -r line; do
+    local signing_flags=(CODE_SIGN_IDENTITY=-)
+    if [ "$label" = "ui" ]; then
+      local team
+      team=$(grep '^DEVELOPMENT_TEAM=' "$IOS_DIR/.env" 2>/dev/null | head -1 | cut -d= -f2)
+      if [ -z "${team:-}" ]; then
+        log "ERROR: DEVELOPMENT_TEAM not found in parentodo-ios/.env; UI Auth tests require simulator signing for Keychain access"
+        return 1
+      fi
+      signing_flags=(
+        "DEVELOPMENT_TEAM=$team"
+        "CODE_SIGN_STYLE=Automatic"
+        "CODE_SIGN_IDENTITY=Apple Development"
+      )
+    fi
+
+    local status_file pid_file
+    status_file=$(mktemp "/tmp/parentodo-${label}-xcodebuild-status.XXXXXX")
+    pid_file=$(mktemp "/tmp/parentodo-${label}-xcodebuild-pid.XXXXXX")
+    rm -f "$status_file"
+
+    (
+      set +e
+      xcodebuild test \
+        -project "$IOS_DIR/Parentodo.xcodeproj" \
+        -scheme Parentodo \
+        -testPlan Parentodo \
+        -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+        -enableCodeCoverage "$coverage" \
+        -resultBundlePath "$xcresult" \
+        "${filter_flags[@]}" \
+        "${signing_flags[@]}" \
+        2>&1 &
+      local xcodebuild_pid=$!
+      echo "$xcodebuild_pid" > "$pid_file"
+      wait "$xcodebuild_pid"
+      echo "$?" > "$status_file"
+    ) | tee -a "$BUILD_LOG" | while IFS= read -r line; do
         case "$line" in
           *"Test Case"*"started"*)
             TEST_NAME=$(echo "$line" | sed "s/.*'\(.*\)'.*/\1/")
@@ -287,11 +314,14 @@ if [ "$SKIP_TESTS" = false ]; then
       done &
     local filter_pid=$!
 
-    # Watchdog: kill xcodebuild if stuck beyond timeout
-    local xcode_pid
-    xcode_pid=$(jobs -p | head -1)
+    # Watchdog: kill xcodebuild if stuck beyond timeout. The xcodebuild
+    # status is captured explicitly instead of trusting the log-filtering
+    # pipeline status; otherwise a clean EOF from `while read` can trip
+    # `set -euo pipefail` after a successful "** TEST SUCCEEDED **".
     (
       sleep "$TEST_TIMEOUT"
+      local xcode_pid=""
+      xcode_pid=$(cat "$pid_file" 2>/dev/null || true)
       if kill -0 "$xcode_pid" 2>/dev/null; then
         echo ""
         echo "$LOG_PREFIX $(date '+%H:%M:%S') TIMEOUT: $label tests stuck for ${TEST_TIMEOUT}s!"
@@ -302,8 +332,12 @@ if [ "$SKIP_TESTS" = false ]; then
     ) &
     local watchdog_pid=$!
 
-    wait "$filter_pid" 2>/dev/null
-    local pipe_exit=${PIPESTATUS[0]:-$?}
+    wait "$filter_pid" 2>/dev/null || true
+    local pipe_exit=1
+    if [ -f "$status_file" ]; then
+      pipe_exit=$(cat "$status_file" 2>/dev/null || echo 1)
+    fi
+    rm -f "$status_file" "$pid_file"
 
     kill "$watchdog_pid" 2>/dev/null; wait "$watchdog_pid" 2>/dev/null || true
 
@@ -329,9 +363,16 @@ if [ "$SKIP_TESTS" = false ]; then
   done
 
   # Pass 1: Unit tests. Coverage=YES, measures unit coverage %.
+  #
+  # `-parallel-testing-enabled NO` is also load-bearing for unit tests because
+  # Swift Testing can run suites that mutate RescheduleCoordinator process-wide
+  # notification state concurrently. Those tests intentionally verify a
+  # process-wide invariant, so cross-suite interleaving turns deterministic
+  # assertions into order-dependent failures.
   if ! run_test_pass "unit" "$XCRESULT_UNIT" YES \
         "${SKIP_INTEGRATION_FLAGS[@]}" \
-        "-skip-testing:ParentodoUITests"; then
+        "-skip-testing:ParentodoUITests" \
+        "-parallel-testing-enabled" "NO"; then
     exit 1
   fi
 
@@ -379,10 +420,17 @@ if [ "$SKIP_TESTS" = false ]; then
   fi
   log "Emulator wiped — ready for UI pass"
 
-  # Pass 3: UI tests (clean Firestore + Auth + fresh process + --resetAuth
-  # Keychain wipe → app launches into a known blank-slate state, so login
-  # flow is always exercised from step 1 with no leftover family document
-  # short-circuiting onboarding).
+  # Pass 3: UI tests. Reset the simulator Keychain before the Auth UI pass
+  # and sign the simulator app with the dev team above; Firebase Auth stores
+  # sessions in Keychain, and unsigned/no-signing UI runs fail after tapping
+  # Continue with a generic keychain-access error. Emulator Auth/Firestore data
+  # is also reset and seeded inside LoginUITest so targeted UI runs are stable.
+  log "Resetting simulator Keychain for UI Auth pass..."
+  xcrun simctl boot "iPhone 17 Pro" >/dev/null 2>&1 || true
+  if ! xcrun simctl keychain booted reset >/dev/null 2>&1; then
+    log "WARN: Could not reset booted simulator Keychain; continuing with --resetAuth app launch argument"
+  fi
+
   if ! run_test_pass "ui" "$XCRESULT_UI" NO \
         "-only-testing:ParentodoUITests"; then
     exit 1

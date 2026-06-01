@@ -117,7 +117,9 @@ private struct GuideDetailView: View {
         let assignedIds = Set(
             store.activeGuides
                 .filter { $0.sourceGuideId == guide.id }
-                .flatMap(\.assignedMemberIds)
+                .flatMap(\.guideSubscriptions)
+                .filter(\.isActive)
+                .compactMap(\.subjectMemberId)
         )
         return store.childMembers.filter { !assignedIds.contains($0.id) }
     }

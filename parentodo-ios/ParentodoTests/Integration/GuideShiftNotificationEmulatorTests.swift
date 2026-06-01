@@ -72,10 +72,12 @@ struct GuideShiftNotificationEmulatorTests {
         // === Step 4: Wire up FamilyDataStore + Coordinator ===
         let store = FamilyDataStore()
         store.familyId = familyId
+        store.currentUserId = "test-user"
         store.todos = todos
         store.members = [
             FamilyMemberInfo(id: memberId, name: "Alex", role: "child",
-                             gender: "Boy", isBorn: true, birthDate: childBirthDate)
+                             gender: "Boy", isBorn: true, birthDate: childBirthDate),
+            Self.parentMember()
         ]
 
         let mockCenter = MockNotificationCenter()
@@ -118,10 +120,9 @@ struct GuideShiftNotificationEmulatorTests {
                     "taskType lost after batchUpdate: '\(todo.title)' has \(String(describing: todo.taskType))")
         }
 
-        // userDeltaDays must persist
+        // ShiftIntent must persist; legacy day-delta field is no longer written to Firestore.
         for todo in refreshed {
-            #expect(todo.userDeltaDays == deltaDays,
-                    "userDeltaDays should be \(deltaDays) for '\(todo.title)', got \(todo.userDeltaDays)")
+            #expect(todo.shiftIntent != nil, "shiftIntent should persist for \(todo.title)")
         }
 
         // === Step 8: Simulate app wiring with Firestore-roundtripped todos ===
@@ -191,7 +192,9 @@ struct GuideShiftNotificationEmulatorTests {
         let todos = try await todoRepo.fetchTodos(familyId: familyId)
         let store = FamilyDataStore()
         store.familyId = familyId
+        store.currentUserId = "test-user"
         store.todos = todos
+        store.members = [Self.parentMember()]
 
         let revisionBefore = store.todosRevision
 
@@ -204,7 +207,7 @@ struct GuideShiftNotificationEmulatorTests {
 
     // MARK: - Field preservation after batchUpdate
 
-    @Test("batchUpdateTodos preserves taskType, guideId, title, assignedMemberId after shift")
+    @Test("batchUpdateTodos preserves taskType, guideId, title, subject after shift")
     @MainActor
     func batchUpdatePreservesFields() async throws {
         let familyId = "integ-fields-\(UUID().uuidString.prefix(8))"
@@ -231,7 +234,7 @@ struct GuideShiftNotificationEmulatorTests {
         let beforeTaskType = first.taskType
         let beforeGuideId = first.guideId
         let beforeTitle = first.title
-        let beforeMember = first.assignedMemberId
+        let beforeMember = first.subjectMemberId
 
         #expect(beforeTaskType == .annualCalendarEvent)
 
@@ -244,8 +247,8 @@ struct GuideShiftNotificationEmulatorTests {
             var fields: [String: Any] = [
                 "window_start": todo.windowStart,
                 "window_end": todo.windowEnd,
-                "user_delta_days": todo.userDeltaDays,
-                "sort_order": todo.sortOrder
+                "sort_order": todo.sortOrder,
+                "shift_intent": ["kind": "relativeOffset", "offset": ["day": -100]]
             ]
             if let dueAt = todo.dueAt {
                 fields["due_at"] = Timestamp(date: dueAt)
@@ -254,7 +257,11 @@ struct GuideShiftNotificationEmulatorTests {
             }
             return (todoId: todo.id, fields: fields)
         }
-        try await todoRepo.batchUpdateTodos(familyId: familyId, updates: updates)
+        try await todoRepo.batchUpdateTodos(
+            familyId: familyId,
+            updates: updates,
+            actorMemberId: "parent-actor"
+        )
 
         // Fetch after roundtrip
         let after = try await todoRepo.fetchTodos(familyId: familyId)
@@ -265,11 +272,11 @@ struct GuideShiftNotificationEmulatorTests {
                 "taskType lost: \(String(describing: afterFirst.taskType)) vs \(String(describing: beforeTaskType))")
         #expect(afterFirst.guideId == beforeGuideId, "guideId preserved")
         #expect(afterFirst.title == beforeTitle, "title preserved")
-        #expect(afterFirst.assignedMemberId == beforeMember, "assignedMemberId preserved")
+        #expect(afterFirst.subjectMemberId == beforeMember, "subjectMemberId preserved")
 
         // Fields that should be updated
         #expect(afterFirst.windowStart != first.windowStart, "windowStart should change")
-        #expect(afterFirst.userDeltaDays == -100, "userDeltaDays = -100")
+        #expect(afterFirst.shiftIntent != nil, "shiftIntent persisted")
     }
 
     // MARK: - Helpers
@@ -285,6 +292,18 @@ struct GuideShiftNotificationEmulatorTests {
         return Calendar(identifier: .gregorian).date(from: components)!
     }
 
+    private static func parentMember() -> FamilyMemberInfo {
+        FamilyMemberInfo(
+            id: "parent-actor",
+            name: "Parent",
+            role: MemberRole.parent.rawValue,
+            gender: "female",
+            isBorn: true,
+            birthDate: nil,
+            userId: "test-user"
+        )
+    }
+
     @MainActor
     private func seedFamilyAndMember(
         familyId: String, childName: String, birthDate: Date
@@ -293,6 +312,8 @@ struct GuideShiftNotificationEmulatorTests {
         try await db.collection("family").document(familyId).setData([
             "created_by": "test-user",
             "user_ids": ["test-user"],
+            "active_parent_user_ids": ["test-user"],
+            "archived_parent_user_ids": [],
             "created_at": FieldValue.serverTimestamp(),
             "updated_at": FieldValue.serverTimestamp()
         ])
@@ -307,6 +328,16 @@ struct GuideShiftNotificationEmulatorTests {
             "created_at": FieldValue.serverTimestamp(),
             "updated_at": FieldValue.serverTimestamp()
         ])
+        try await db.collection("family").document(familyId).collection("members")
+            .document("parent-actor").setData([
+                "name": "Parent",
+                "role": MemberRole.parent.rawValue,
+                "gender": "female",
+                "is_born": true,
+                "user_id": "test-user",
+                "created_at": FieldValue.serverTimestamp(),
+                "updated_at": FieldValue.serverTimestamp()
+            ])
         return memberRef.documentID
     }
 

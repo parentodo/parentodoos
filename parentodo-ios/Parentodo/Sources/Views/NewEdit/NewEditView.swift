@@ -19,7 +19,7 @@ struct NewEditView: View {
                         titleSection
                         guideSection
                         dateTimeSection
-                        labelSection
+                        subjectSection
                     }
                     .padding(.top, 16)
                     .padding(.bottom, 32)
@@ -29,6 +29,7 @@ struct NewEditView: View {
                 DualBottomButtons(
                     backTitle: "Cancel",
                     nextTitle: "Save",
+                    nextDisabled: !viewModel.canSave || viewModel.isSaving,
                     onBack: { dismiss() },
                     onNext: handleSave
                 )
@@ -223,34 +224,79 @@ struct NewEditView: View {
         }
     }
 
-    // MARK: - Label Section
+    // MARK: - Subject Section
 
-    private var labelSection: some View {
+    private var subjectSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            NewEditSectionLabel(title: "Label")
+            NewEditSectionLabel(title: "Subject")
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 16) {
-                    ForEach(viewModel.childMembers) { member in
-                        ChildAvatarCard(
-                            member: member,
-                            isSelected: viewModel
-                                .selectedChildIds.contains(member.id)
-                        ) {
-                            toggleChild(member.id)
+                    ForEach(viewModel.subjectPickerOptions) { option in
+                        switch option.category {
+                        case .family, .undetermined:
+                            SubjectChip(
+                                label: option.label,
+                                isSelected: viewModel.isSubjectOptionSelected(option)
+                            ) {
+                                viewModel.selectSubjectOption(option)
+                            }
+                        case .member, .extended:
+                            if let member = option.member {
+                                ChildAvatarCard(
+                                    member: member,
+                                    isSelected: viewModel.isSubjectOptionSelected(option)
+                                ) {
+                                    viewModel.selectSubjectOption(option)
+                                }
+                            }
                         }
                     }
                 }
                 .padding(.horizontal, 24)
             }
+
+            extendedMemberEntry
         }
     }
 
-    private func toggleChild(_ id: String) {
-        if viewModel.selectedChildIds.contains(id) {
-            viewModel.selectedChildIds.remove(id)
-        } else {
-            viewModel.selectedChildIds.insert(id)
+    private var extendedMemberEntry: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                TextField("Extended member label", text: $viewModel.extendedMemberLabel)
+                    .font(.system(size: 14))
+                    .textInputAutocapitalization(.words)
+                    .padding(.horizontal, 12)
+                    .frame(height: 40)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color.gray.opacity(0.3), lineWidth: 1)
+                    )
+
+                Button("Add") {
+                    Task { await viewModel.createAndSelectExtendedMember() }
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(.white)
+                .frame(width: 64, height: 40)
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(
+                            viewModel.canCreateExtendedMember
+                                ? Color.parentodoPinkDark
+                                : Color.gray.opacity(0.4)
+                        )
+                )
+                .disabled(!viewModel.canCreateExtendedMember)
+            }
+            .padding(.horizontal, 24)
+
+            if let error = viewModel.extendedMemberError {
+                Text(error)
+                    .font(.system(size: 12))
+                    .foregroundColor(.red)
+                    .padding(.horizontal, 24)
+            }
         }
     }
 }
@@ -328,5 +374,28 @@ private struct ChildAvatarCard: View {
                         : Color.parentodoPink.opacity(0.4)
                 )
             )
+    }
+}
+
+private struct SubjectChip: View {
+    let label: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(label)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(isSelected ? .white : .parentodoPinkDark)
+                .padding(.horizontal, 14)
+                .frame(height: 36)
+                .background(
+                    Capsule().fill(
+                        isSelected
+                            ? Color.parentodoPinkDark
+                            : Color.parentodoPink.opacity(0.4)
+                    )
+                )
+        }
     }
 }

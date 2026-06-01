@@ -230,18 +230,19 @@ struct FamilyDataStoreIntegrationTests {
         #expect(futureTodos.count == 1)
     }
 
-    @Test("rescheduleItems returns only open reschedule todos")
+    @Test("rescheduleItems returns only pending overdue todos")
     @MainActor func rescheduleItemsFiltering() async throws {
         let store = FamilyDataStore()
         let yesterday = Calendar.current.date(byAdding: .day, value: -10, to: Date())!.isoDateString
         let pastEnd = Calendar.current.date(byAdding: .day, value: -5, to: Date())!.isoDateString
         store.todos = [
-            makeTodo(id: "t1", windowStart: yesterday, windowEnd: pastEnd, status: .open),
+            makeTodo(id: "t1", windowStart: yesterday, windowEnd: pastEnd, status: .pending),
             makeTodo(id: "t2", windowStart: yesterday, windowEnd: pastEnd, status: .done)
         ]
 
         let items = store.rescheduleItems
-        #expect(items.allSatisfy { $0.status == .open })
+        #expect(items.map(\.id) == ["t1"])
+        #expect(items.allSatisfy { $0.status == .pending && $0.windowEnd < Date().isoDateString })
     }
 
     // MARK: - Test Helpers
@@ -256,11 +257,10 @@ struct FamilyDataStoreIntegrationTests {
         Todo(
             id: id,
             guideId: "g1",
-            guideItemId: "gi1",
             title: "Todo \(id)",
-            assignedMemberId: memberId,
+            subjectKindOverride: .member,
+            subjectMemberIdOverride: memberId,
             scheduleRule: nil,
-            userDeltaDays: 0,
             sortOrder: 1,
             windowStart: windowStart,
             windowEnd: windowEnd,

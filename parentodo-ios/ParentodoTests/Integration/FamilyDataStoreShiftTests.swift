@@ -22,39 +22,113 @@ struct FamilyDataStoreShiftTests {
         windowStart: String = "2026-06-01",
         windowEnd: String = "2026-06-07",
         status: TodoStatus = .open,
-        dueAt: Date? = nil
+        dueAt: Date? = nil,
+        memberId: String? = "m1",
+        subscriptionId: String? = nil,
+        previousStatus: TodoStatus? = nil
     ) -> Todo {
         Todo(
-            id: id, guideId: guideId, guideItemId: guideId != nil ? "gi1" : nil,
-            title: "Todo \(id)", assignedMemberId: "m1",
-            scheduleRule: nil, userDeltaDays: 0, sortOrder: sortOrder,
+            id: id, guideId: guideId,
+            subscriptionId: subscriptionId,
+            title: "Todo \(id)",
+            subjectKindOverride: memberId == nil ? .family : .member,
+            subjectMemberIdOverride: memberId,
+            scheduleRule: nil, sortOrder: sortOrder,
             windowStart: windowStart, windowEnd: windowEnd,
             precision: .week, dueAt: dueAt, memo: nil,
             status: status, completedAt: nil,
-            taskType: nil, createdAt: nil
+            taskType: nil, createdAt: nil,
+            previousStatus: previousStatus
         )
+    }
+
+    private func makeGuideRecord(
+        pendingUpgradeTo: Int? = nil,
+        unsubscribedAt: Date? = nil
+    ) -> GuideRecord {
+        GuideRecord(
+            id: "guide-doc-1",
+            sourceGuideId: "guide-1",
+            anchorType: .birthDate,
+            guideVersion: 1,
+            unsubscribedAt: unsubscribedAt,
+            pendingUpgradeTo: pendingUpgradeTo,
+            subscriptions: [
+                GuideSubscription(
+                    id: "guide-doc-1:m1",
+                    guideId: "guide-1",
+                    subjectMemberId: "m1",
+                    anchorRef: AnchorRef(memberId: "m1", kind: .birthDate),
+                    guideVersion: 1,
+                    startedAt: Date(timeIntervalSince1970: 1_700_000_000),
+                    unsubscribedAt: unsubscribedAt,
+                    pendingUpgradeTo: pendingUpgradeTo
+                )
+            ]
+        )
+    }
+
+    private func makeMember(
+        id: String = "m1",
+        role: MemberRole = .child,
+        archivedAt: Date? = nil,
+        userId: String? = nil
+    ) -> FamilyMemberInfo {
+        FamilyMemberInfo(
+            id: id,
+            name: "Member \(id)",
+            role: role.rawValue,
+            gender: "Boy",
+            isBorn: true,
+            birthDate: Date(timeIntervalSince1970: 1_700_000_000),
+            archivedAt: archivedAt,
+            userId: userId
+        )
+    }
+
+    @MainActor
+    private func configureActor(_ store: FamilyDataStore) {
+        store.currentUserId = "user-1"
+        store.members = [makeMember(id: "parent-1", role: .parent, userId: "user-1")]
     }
 
     // MARK: - toggleTodo
 
     @Test("toggleTodo changes status optimistically")
     @MainActor func toggleTodoOptimistic() {
-        let store = FamilyDataStore()
+        let store = FamilyDataStore(todoRepo: MockTodoRepository())
         store.familyId = "test-fam"
-        store.todos = [makeTodo(id: "t1")]
+        configureActor(store)
+        store.todos = [makeTodo(id: "t1", status: .pending)]
 
-        #expect(store.todos[0].status == .open)
+        #expect(store.todos[0].status == .pending)
         store.toggleTodo("t1")
         #expect(store.todos[0].status == .done)
 
         store.toggleTodo("t1")
+        #expect(store.todos[0].status == .pending)
+    }
+
+    @Test("toggleTodo rejects legacy open status before repository write")
+    @MainActor func toggleTodoRejectsOpenBeforeRepositoryWrite() {
+        let repo = MockTodoRepository()
+        let store = FamilyDataStore(todoRepo: repo)
+        store.familyId = "test-fam"
+        configureActor(store)
+        store.todos = [makeTodo(id: "t1", status: .open)]
+
+        store.toggleTodo("t1")
+
         #expect(store.todos[0].status == .open)
+        #expect(store.lastError == "Choose a pending or completed Todo before saving this status change.")
+        #expect(repo.toggleCalled == false)
     }
 
     @Test("toggleTodo does nothing for unknown id")
     @MainActor func toggleTodoUnknownId() {
-        let store = FamilyDataStore()
+        let store = FamilyDataStore(todoRepo: MockTodoRepository())
         store.familyId = "test-fam"
+        configureActor(store)
         store.todos = [makeTodo(id: "t1")]
 
         store.toggleTodo("nonexistent")
@@ -72,10 +146,11 @@ struct FamilyDataStoreShiftTests {
 
     // MARK: - softDeleteTodo
 
-    @Test("softDeleteTodo sets status to deleted optimistically")
+    @Test("softDeleteTodo marks deleted optimistically")
     @MainActor func softDeleteOptimistic() {
-        let store = FamilyDataStore()
+        let store = FamilyDataStore(todoRepo: MockTodoRepository())
         store.familyId = "test-fam"
+        configureActor(store)
         store.todos = [makeTodo(id: "t1")]
 
         store.softDeleteTodo("t1")
@@ -166,14 +241,140 @@ struct FamilyDataStoreShiftTests {
         #expect(store.memberStats().isEmpty)
     }
 
-    @Test("memberStats falls back to Family for unknown or nil member")
+    @Test("memberStats falls back to generic member label for unknown member subject")
     @MainActor func memberStatsUnknownMember() {
         let store = FamilyDataStore()
         store.members = []
         store.todos = [makeTodo(id: "t1")]
         let stats = store.memberStats()
         #expect(stats.count == 1)
-        #expect(stats.first?.name == "Family")
+        #expect(stats.first?.name == "Member")
+    }
+
+    // MARK: - Lifecycle actions
+
+    @Test("unsubscribeGuide archives active todos and clears pending upgrade locally")
+    @MainActor func unsubscribeGuideArchivesActiveTodos() async throws {
+        let repo = MockTodoRepository()
+        let store = FamilyDataStore(todoRepo: repo)
+        store.familyId = "test-fam"
+        store.activeGuides = [makeGuideRecord(pendingUpgradeTo: 2)]
+        store.todos = [
+            makeTodo(id: "active", guideId: "guide-doc-1", status: .pending, subscriptionId: "guide-doc-1:m1"),
+            makeTodo(id: "done", guideId: "guide-doc-1", status: .done, subscriptionId: "guide-doc-1:m1"),
+            makeTodo(id: "other", guideId: "other-guide", status: .pending)
+        ]
+
+        try await store.unsubscribeGuide(store.activeGuides[0])
+
+        #expect(repo.unsubscribeGuideCalled)
+        #expect(store.activeGuides[0].unsubscribedAt != nil)
+        #expect(store.activeGuides[0].pendingUpgradeTo == nil)
+        #expect(store.todos.first { $0.id == "active" }?.status == .archived)
+        #expect(store.todos.first { $0.id == "done" }?.status == .done)
+        #expect(store.todos.first { $0.id == "other" }?.status == .pending)
+    }
+
+    @Test("approveGuideUpgrade updates guide version and clears pending upgrade")
+    @MainActor func approveGuideUpgradeClearsPendingUpgrade() async throws {
+        let repo = MockTodoRepository()
+        let store = FamilyDataStore(todoRepo: repo)
+        store.familyId = "test-fam"
+        store.activeGuides = [makeGuideRecord(pendingUpgradeTo: 3)]
+
+        try await store.approveGuideUpgrade(store.activeGuides[0])
+
+        #expect(repo.approveGuideUpgradeCalled)
+        #expect(repo.capturedApprovedGuideVersion == 3)
+        #expect(store.activeGuides[0].guideVersion == 3)
+        #expect(store.activeGuides[0].pendingUpgradeTo == nil)
+    }
+
+    @Test("archiveMember archives active member todos and preserves terminal history")
+    @MainActor func archiveMemberArchivesActiveTodos() async throws {
+        let todoRepo = MockTodoRepository()
+        let familyRepo = MockFamilyRepository()
+        let store = FamilyDataStore(todoRepo: todoRepo, familyRepo: familyRepo)
+        store.familyId = "test-fam"
+        store.members = [
+            makeMember(),
+            makeMember(id: "parent-1", role: .parent, userId: "user-1")
+        ]
+        store.todos = [
+            makeTodo(id: "active", status: .pending, memberId: "m1"),
+            makeTodo(id: "done", status: .done, memberId: "m1"),
+            makeTodo(id: "other", status: .pending, memberId: "m2")
+        ]
+
+        try await store.archiveMember(memberId: "m1", by: "user-1", reason: "memberArchived")
+
+        #expect(familyRepo.archiveMemberCalled)
+        #expect(familyRepo.capturedArchivedMemberId == "m1")
+        #expect(familyRepo.capturedArchivedByUserId == "user-1")
+        #expect(todoRepo.batchUpdateCalled)
+        #expect(todoRepo.capturedBatchUpdates.map(\.todoId) == ["active"])
+        #expect(
+            todoRepo.capturedBatchUpdates.first?.fields["previous_status"] as? String
+                == TodoStatus.pending.rawValue
+        )
+        #expect(todoRepo.capturedActorMemberId == "parent-1")
+        #expect(store.members[0].isArchived)
+        #expect(store.members[0].archivedBy == "user-1")
+        #expect(store.todos.first { $0.id == "active" }?.status == .archived)
+        #expect(store.todos.first { $0.id == "active" }?.previousStatus == .pending)
+        #expect(store.todos.first { $0.id == "done" }?.status == .done)
+        #expect(store.todos.first { $0.id == "other" }?.status == .pending)
+    }
+
+    @Test("restoreMember restores archived member todos to stored previous status")
+    @MainActor func restoreMemberRestoresArchivedTodos() async throws {
+        let todoRepo = MockTodoRepository()
+        let familyRepo = MockFamilyRepository()
+        let store = FamilyDataStore(todoRepo: todoRepo, familyRepo: familyRepo)
+        store.familyId = "test-fam"
+        store.currentUserId = "user-1"
+        store.members = [
+            makeMember(archivedAt: Date()),
+            makeMember(id: "parent-1", role: .parent, userId: "user-1")
+        ]
+        store.todos = [
+            makeTodo(
+                id: "archived",
+                status: .archived,
+                memberId: "m1",
+                previousStatus: .skipped
+            ),
+            makeTodo(id: "done", status: .done, memberId: "m1")
+        ]
+
+        try await store.restoreMember(memberId: "m1", restoreTodos: true)
+
+        #expect(familyRepo.restoreMemberCalled)
+        #expect(familyRepo.capturedRestoredMemberId == "m1")
+        #expect(todoRepo.batchUpdateCalled)
+        #expect(todoRepo.capturedBatchUpdates.map(\.todoId) == ["archived"])
+        #expect(
+            todoRepo.capturedBatchUpdates.first?.fields["status"] as? String
+                == TodoStatus.skipped.rawValue
+        )
+        #expect(todoRepo.capturedActorMemberId == "parent-1")
+        #expect(store.members[0].isArchived == false)
+        #expect(store.todos.first { $0.id == "archived" }?.status == .skipped)
+        #expect(store.todos.first { $0.id == "archived" }?.previousStatus == nil)
+        #expect(store.todos.first { $0.id == "done" }?.status == .done)
+    }
+
+    @Test("requestFamilyDeletion records confirmation through repository")
+    @MainActor func requestFamilyDeletionRecordsConfirmation() async throws {
+        let familyRepo = MockFamilyRepository()
+        let store = FamilyDataStore(familyRepo: familyRepo)
+        store.familyId = "test-fam"
+
+        try await store.requestFamilyDeletion(by: "user-1", confirmationName: "Parentodo")
+
+        #expect(familyRepo.markFamilyPendingDeletionCalled)
+        #expect(familyRepo.capturedDeletionUserId == "user-1")
+        #expect(familyRepo.capturedDeletionConfirmationName == "Parentodo")
     }
 }
 

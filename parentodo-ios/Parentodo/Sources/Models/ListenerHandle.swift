@@ -1,13 +1,12 @@
 import Foundation
 
-/// Firebase-free protocol for cancellable long-lived subscriptions
-/// (Firestore snapshot listeners, Combine subscriptions, etc.).
+/// Backend-free protocol for cancellable long-lived subscriptions
+/// (database snapshot listeners, Combine subscriptions, etc.).
 ///
 /// Models/ may store and cancel listeners through this protocol without
-/// importing the Firebase SDK (which would violate `MODEL_NO_FIREBASE`).
+/// importing backend SDKs (which would violate `MODEL_NO_FIREBASE`).
 /// Concrete conformers live in the Repositories/ layer and wrap the
-/// underlying SDK handle (e.g. `FirestoreListenerHandle` wraps
-/// `ListenerRegistration`).
+/// underlying SDK handle.
 ///
 /// Contract: `cancel()` must be idempotent — calling it multiple times
 /// (e.g. explicit cleanup plus `deinit` belt-and-suspenders) is harmless.

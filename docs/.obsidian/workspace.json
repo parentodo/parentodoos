@@ -11,10 +11,17 @@
             "id": "d3470c844adfdb5e",
             "type": "leaf",
             "state": {
-              "type": "graph",
-              "state": {},
-              "icon": "lucide-git-fork",
-              "title": "Graph view"
+              "type": "canvas",
+              "state": {
+                "file": "Untitled.canvas",
+                "viewState": {
+                  "x": 0,
+                  "y": 0,
+                  "zoom": 0
+                }
+              },
+              "icon": "lucide-layout-dashboard",
+              "title": "Untitled"
             }
           }
         ]
@@ -178,6 +185,7 @@
   },
   "active": "d3470c844adfdb5e",
   "lastOpenFiles": [
+    "Untitled.canvas",
     "sessions/2026-04-21.md",
     "sessions",
     "architecture/FamilyDataStore.md",
