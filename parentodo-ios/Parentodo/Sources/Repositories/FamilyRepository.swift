@@ -47,6 +47,7 @@ protocol FamilyRepositoryProtocol: Sendable {
     func createInvite(familyId: String, userId: String) async throws -> InviteResult
     func lookupInvite(token: String) async throws -> Invite?
     func lookupInviteByShortCode(_ code: String) async throws -> Invite?
+    func createExtendedMember(familyId: String, label: String) async throws -> FamilyMemberInfo
     func joinFamily(
         familyId: String, userId: String,
         inviteToken: String, children: [ChildInput]
@@ -110,6 +111,44 @@ final class FamilyRepository: FamilyRepositoryProtocol {
             .whereField("birth_date", isEqualTo: NSNull())
             .getDocuments()
         return snapshot.documents.map { $0.data() }
+    }
+
+    func createExtendedMember(familyId: String, label: String) async throws -> FamilyMemberInfo {
+        let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            throw NSError(
+                domain: "FamilyRepository",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Enter a label before adding an extended member."]
+            )
+        }
+
+        let ref = db.collection("family").document(familyId)
+            .collection("members").document()
+        try await ref.setData([
+            "name": trimmed,
+            "role": MemberRole.extended.rawValue,
+            "gender": "unknown",
+            "is_born": true,
+            "birth_date": NSNull(),
+            "anchors": [],
+            "user_id": NSNull(),
+            "archived_at": NSNull(),
+            "archived_by": NSNull(),
+            "deleted_at": NSNull(),
+            "scheduled_hard_delete_at": NSNull(),
+            "created_at": FieldValue.serverTimestamp(),
+            "updated_at": FieldValue.serverTimestamp()
+        ])
+
+        return FamilyMemberInfo(
+            id: ref.documentID,
+            name: trimmed,
+            role: MemberRole.extended.rawValue,
+            gender: "unknown",
+            isBorn: true,
+            birthDate: nil
+        )
     }
 
     // MARK: - Join Family

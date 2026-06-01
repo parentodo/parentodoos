@@ -102,3 +102,5 @@ firestore-debug.log
 parentodo-ios/Parentodo.xcodeproj/project.pbxproj
 .worktrees/
 claudedocs/
+docs/.obsidian/*
+parentodo-ios/.serena/*

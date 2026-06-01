@@ -121,6 +121,7 @@ struct AnchorTypeTests {
         #expect(AnchorType.birthDate.rawValue == "birth_date")
         #expect(AnchorType.dueDate.rawValue == "due_date")
         #expect(AnchorType.schoolEntryDate.rawValue == "school_entry_date")
+        #expect(AnchorType.weddingDate.rawValue == "wedding_date")
     }
 }
 

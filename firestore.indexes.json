@@ -45,8 +45,7 @@
       "collectionGroup": "activities",
       "queryScope": "COLLECTION_GROUP",
       "fields": [
-        { "fieldPath": "todo_id", "order": "ASCENDING" },
-        { "fieldPath": "occurred_at", "order": "DESCENDING" }
+        { "fieldPath": "created_at", "order": "DESCENDING" }
       ]
     }
   ],

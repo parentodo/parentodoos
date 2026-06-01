@@ -69,6 +69,7 @@ enum AnchorType: String, Codable, Sendable {
     case birthDate = "birth_date"
     case dueDate = "due_date"
     case schoolEntryDate = "school_entry_date"
+    case weddingDate = "wedding_date"
 }
 
 // MARK: - ScheduleRule

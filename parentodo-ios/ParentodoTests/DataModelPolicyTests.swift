@@ -19,11 +19,20 @@ struct DataModelPolicyTests {
     @Test("TodoStatus transition policy preserves archive before deleted")
     func todoStatusTransitionPolicy() {
         #expect(TodoStatus.pending.canTransition(to: .done))
+        #expect(TodoStatus.pending.canTransition(to: .skipped))
         #expect(TodoStatus.done.canTransition(to: .pending))
+        #expect(TodoStatus.open.canTransition(to: .pending))
+        #expect(TodoStatus.pending.canTransition(to: .open))
         #expect(TodoStatus.pending.canTransition(to: .archived))
         #expect(TodoStatus.archived.canTransition(to: .deleted))
+        #expect(TodoStatus.archived.canTransition(to: .done))
+        #expect(TodoStatus.archived.canTransition(to: .pending))
+        #expect(TodoStatus.archived.canTransition(to: .skipped))
+        #expect(TodoStatus.deleted.canTransition(to: .pending))
+        #expect(TodoStatus.deleted.canTransition(to: .done))
+        #expect(TodoStatus.deleted.canTransition(to: .skipped))
         #expect(!TodoStatus.pending.canTransition(to: .deleted))
-        #expect(!TodoStatus.deleted.canTransition(to: .pending))
+        #expect(!TodoStatus.deleted.canTransition(to: .archived))
     }
 
     @Test("MemberRole and anchor policy use Firestore-safe raw values")
@@ -33,6 +42,7 @@ struct DataModelPolicyTests {
         #expect(AnchorKind.birthDate.rawValue == "birth_date")
         #expect(AnchorKind.dueDate.rawValue == "due_date")
         #expect(AnchorKind.schoolEntryDate.rawValue == "school_entry_date")
+        #expect(AnchorKind.weddingDate.rawValue == "wedding_date")
     }
 
     @Test("DateComponents policy adds fields before a single calendar application")
@@ -57,10 +67,15 @@ struct DataModelPolicyTests {
     func dateComponentsPolicyRejectsUnsupportedFields() {
         let allowed = DateComponents(year: 1, month: 2, day: 3)
             .addingTodoSchedulingFields(DateComponents(weekOfYear: 1))
-        let unsupported = DateComponents(hour: 1, weekOfMonth: 2)
+        var unsupported = DateComponents(
+            calendar: Calendar(identifier: .buddhist),
+            timeZone: TimeZone(secondsFromGMT: 0)
+        )
+        unsupported.hour = 1
+        unsupported.weekOfMonth = 2
 
         #expect(allowed.usesOnlyTodoSchedulingFields)
-        #expect(unsupported.unsupportedTodoSchedulingFields == ["hour", "weekOfMonth"])
+        #expect(unsupported.unsupportedTodoSchedulingFields == ["calendar", "timeZone", "hour", "weekOfMonth"])
         #expect(unsupported.applyingAsSingleTodoOffset(to: Date()) == nil)
     }
 
@@ -87,6 +102,12 @@ struct DataModelPolicyTests {
     func todoPersistenceValidatorCoreInvariants() throws {
         let validPinned = makeContract(anchorRef: nil, scheduleRule: nil, shiftIntent: pinnedIntent())
         try validPinned.validatePersistence()
+
+        let blankId = makeContract(id: " ", shiftIntent: pinnedIntent())
+        #expect(blankId.validationErrors().contains(.blankTodoId))
+
+        let blankTitle = makeContract(title: " ", shiftIntent: pinnedIntent())
+        #expect(blankTitle.validationErrors().contains(.blankTodoTitle))
 
         let missingMember = makeContract(subjectKind: .member, subjectMemberId: nil, shiftIntent: pinnedIntent())
         #expect(missingMember.validationErrors().contains(.memberSubjectRequiresMemberId))
@@ -149,19 +170,36 @@ struct DataModelPolicyTests {
         #expect(subscription.subjectMemberId == "child-1")
     }
 
-    @Test("GuideRecord projects legacy guide docs to guide-member subscriptions")
+    @Test("GuideRecord uses subscription records instead of legacy assignee arrays")
     func guideRecordProjectsSubscriptions() {
         let record = GuideRecord(
             id: "guide-doc-1",
             sourceGuideId: "bundle-guide-1",
             anchorType: .dueDate,
-            assignedMemberIds: ["child-1", "child-2"]
+            subscriptions: [
+                GuideSubscription(
+                    id: "sub-1",
+                    guideId: "bundle-guide-1",
+                    subjectMemberId: "child-1",
+                    anchorRef: AnchorRef(memberId: "child-1", kind: .dueDate),
+                    guideVersion: 1,
+                    startedAt: Date(timeIntervalSince1970: 0)
+                ),
+                GuideSubscription(
+                    id: "sub-2",
+                    guideId: "bundle-guide-1",
+                    subjectMemberId: "child-2",
+                    anchorRef: AnchorRef(memberId: "child-2", kind: .dueDate),
+                    guideVersion: 1,
+                    startedAt: Date(timeIntervalSince1970: 0)
+                )
+            ]
         )
 
         let subscriptions = record.guideSubscriptions
 
         #expect(subscriptions.count == 2)
-        #expect(subscriptions[0].id == "guide-doc-1:child-1")
+        #expect(subscriptions[0].id == "sub-1")
         #expect(subscriptions[0].guideId == "bundle-guide-1")
         #expect(subscriptions[0].subjectMemberId == "child-1")
         #expect(subscriptions[0].anchorRef?.kind == .dueDate)
@@ -169,10 +207,9 @@ struct DataModelPolicyTests {
         #expect(subscriptions[1].isActive)
     }
 
-    @Test("Todo projects legacy fields to subject, shift, snapshot, and persistence contract")
+    @Test("Todo projects Phase 1 subject, shift, snapshot, and persistence contract")
     func todoProjectsPolicyContractAndSnapshot() throws {
         let familyTodo = makeTodo(
-            assignedMemberId: nil,
             scheduleRule: nil,
             windowStart: "2026-05-01",
             windowEnd: "2026-05-03",
@@ -181,12 +218,16 @@ struct DataModelPolicyTests {
 
         #expect(familyTodo.subjectKind == .family)
         #expect(familyTodo.subjectMemberId == nil)
-        #expect(familyTodo.activitySnapshot.windowStart.isoDateString == "2026-05-01")
-        #expect(familyTodo.activitySnapshot.windowEnd.isoDateString == "2026-05-03")
+        #expect(familyTodo.activitySnapshot.todoId == "todo-1")
+        #expect(familyTodo.activitySnapshot.windowStart == "2026-05-01")
+        #expect(familyTodo.activitySnapshot.windowEnd == "2026-05-03")
+        #expect(familyTodo.activitySnapshot.shiftIntent == familyTodo.persistenceContract.shiftIntent)
         #expect(familyTodo.persistenceContract.validationErrors().isEmpty)
 
         let memberTodo = makeTodo(
-            assignedMemberId: "child-1",
+            subjectKind: .member,
+            subjectMemberId: "child-1",
+            anchorRef: AnchorRef(memberId: "child-1", kind: .birthDate),
             scheduleRule: ScheduleRule(distance: DateComponents(day: 1)),
             windowStart: "2026-06-01",
             windowEnd: "2026-06-01",
@@ -208,6 +249,8 @@ struct DataModelPolicyTests {
     }
 
     private func makeContract(
+        id: String = "todo-1",
+        title: String = "Check policy",
         subjectKind: SubjectKind = .family,
         subjectMemberId: String? = nil,
         anchorRef: AnchorRef? = nil,
@@ -215,10 +258,9 @@ struct DataModelPolicyTests {
         shiftIntent: ShiftIntent = .none
     ) -> TodoContract {
         TodoContract(
-            id: "todo-1",
+            id: id,
             guideId: nil,
-            guideItemId: nil,
-            title: "Check policy",
+            title: title,
             subjectKind: subjectKind,
             subjectMemberId: subjectMemberId,
             anchorRef: anchorRef,
@@ -230,7 +272,9 @@ struct DataModelPolicyTests {
     }
 
     private func makeTodo(
-        assignedMemberId: String?,
+        subjectKind: SubjectKind? = nil,
+        subjectMemberId: String? = nil,
+        anchorRef: AnchorRef? = nil,
         scheduleRule: ScheduleRule?,
         windowStart: String,
         windowEnd: String,
@@ -239,11 +283,11 @@ struct DataModelPolicyTests {
         Todo(
             id: "todo-1",
             guideId: nil,
-            guideItemId: nil,
             title: "Check policy",
-            assignedMemberId: assignedMemberId,
+            subjectKindOverride: subjectKind,
+            subjectMemberIdOverride: subjectMemberId,
+            anchorRef: anchorRef,
             scheduleRule: scheduleRule,
-            userDeltaDays: 0,
             sortOrder: Int.max,
             windowStart: windowStart,
             windowEnd: windowEnd,

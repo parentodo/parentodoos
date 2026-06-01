@@ -29,6 +29,7 @@ struct NewEditView: View {
                 DualBottomButtons(
                     backTitle: "Cancel",
                     nextTitle: "Save",
+                    nextDisabled: !viewModel.canSave || viewModel.isSaving,
                     onBack: { dismiss() },
                     onNext: handleSave
                 )
@@ -231,32 +232,70 @@ struct NewEditView: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 16) {
-                    SubjectChip(
-                        label: "Family",
-                        isSelected: viewModel.selectedSubjectKind == .family
-                            && viewModel.selectedChildIds.isEmpty
-                    ) {
-                        viewModel.selectFamilySubject()
-                    }
-
-                    SubjectChip(
-                        label: "Undetermined",
-                        isSelected: viewModel.selectedSubjectKind == .undetermined
-                    ) {
-                        viewModel.selectUndeterminedSubject()
-                    }
-
-                    ForEach(viewModel.childMembers) { member in
-                        ChildAvatarCard(
-                            member: member,
-                            isSelected: viewModel
-                                .selectedChildIds.contains(member.id)
-                        ) {
-                            viewModel.toggleMemberSubject(member.id)
+                    ForEach(viewModel.subjectPickerOptions) { option in
+                        switch option.category {
+                        case .family, .undetermined:
+                            SubjectChip(
+                                label: option.label,
+                                isSelected: viewModel.isSubjectOptionSelected(option)
+                            ) {
+                                viewModel.selectSubjectOption(option)
+                            }
+                        case .member, .extended:
+                            if let member = option.member {
+                                ChildAvatarCard(
+                                    member: member,
+                                    isSelected: viewModel.isSubjectOptionSelected(option)
+                                ) {
+                                    viewModel.selectSubjectOption(option)
+                                }
+                            }
                         }
                     }
                 }
                 .padding(.horizontal, 24)
+            }
+
+            extendedMemberEntry
+        }
+    }
+
+    private var extendedMemberEntry: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                TextField("Extended member label", text: $viewModel.extendedMemberLabel)
+                    .font(.system(size: 14))
+                    .textInputAutocapitalization(.words)
+                    .padding(.horizontal, 12)
+                    .frame(height: 40)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color.gray.opacity(0.3), lineWidth: 1)
+                    )
+
+                Button("Add") {
+                    Task { await viewModel.createAndSelectExtendedMember() }
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(.white)
+                .frame(width: 64, height: 40)
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(
+                            viewModel.canCreateExtendedMember
+                                ? Color.parentodoPinkDark
+                                : Color.gray.opacity(0.4)
+                        )
+                )
+                .disabled(!viewModel.canCreateExtendedMember)
+            }
+            .padding(.horizontal, 24)
+
+            if let error = viewModel.extendedMemberError {
+                Text(error)
+                    .font(.system(size: 12))
+                    .foregroundColor(.red)
+                    .padding(.horizontal, 24)
             }
         }
     }

@@ -19,6 +19,7 @@ const ts = (value = new Date()) => ({ timestampValue: new Date(value).toISOStrin
 const arr = (values) => ({ arrayValue: { values } });
 const map = (fields) => ({ mapValue: { fields } });
 const n = () => ({ nullValue: null });
+const minutesFromNow = (minutes) => new Date(Date.now() + minutes * 60 * 1000);
 
 let passed = 0;
 
@@ -66,7 +67,7 @@ async function expectDenied(label, promise) {
   return res;
 }
 
-function familyDoc(uid, archivedParents = [], userIds = [uid], activeParentIds = [uid]) {
+function familyDoc(uid, archivedParents = [], userIds = [uid], activeParentIds = [uid], overrides = {}) {
   return {
     created_by: s(uid),
     user_ids: arr(userIds.map(s)),
@@ -74,10 +75,11 @@ function familyDoc(uid, archivedParents = [], userIds = [uid], activeParentIds =
     archived_parent_user_ids: arr(archivedParents.map(s)),
     created_at: ts(),
     updated_at: ts(),
+    ...overrides,
   };
 }
 
-function memberDoc(uid, role = "parent") {
+function memberDoc(uid, role = "parent", overrides = {}) {
   return {
     name: s(role === "parent" ? "부모" : "아이"),
     role: s(role),
@@ -87,6 +89,7 @@ function memberDoc(uid, role = "parent") {
     deleted_at: n(),
     created_at: ts(),
     updated_at: ts(),
+    ...overrides,
   };
 }
 
@@ -113,19 +116,45 @@ function validTodo(overrides = {}) {
     window_start: s("2026-06-01"),
     window_end: s("2026-06-01"),
     precision: s("day"),
-    due_at: ts("2026-06-01T00:00:00.000Z"),
     status: s("pending"),
     memo: n(),
     completed_at: n(),
+    completed_by: n(),
     archived_at: n(),
     archived_by: n(),
     deleted_at: n(),
     pending_purge_at: n(),
+    previous_status: n(),
     task_type: n(),
     created_at: ts(),
     updated_at: ts(),
+    updated_by: s("parent-1"),
     ...overrides,
   };
+}
+
+
+function validGuideTodo(overrides = {}) {
+  return validTodo({
+    guide_id: s("us_ca_grade8_events"),
+    source_guide_id: s("us_ca_grade8_events"),
+    source_guide_item_id: s("us_ca_g8_01"),
+    subscription_id: s("sub-1"),
+    guide_version: i(1),
+    subject_kind: s("member"),
+    subject_member_id: s("child-1"),
+    anchor_ref: map({ member_id: s("child-1"), kind: s("school_entry_date") }),
+    schedule_rule: map({
+      calendar: s("gregorian"),
+      distance: map({ year: i(0), month: i(2) }),
+      target: map({ day: i(1) }),
+      windowDuration: map({ day: i(7) }),
+    }),
+    shift_intent: map({ kind: s("none") }),
+    sort_order: i(1),
+    task_type: s("annual_calendar_event"),
+    ...overrides,
+  });
 }
 
 function guideSubscription(overrides = {}) {
@@ -148,12 +177,12 @@ function guideSubscription(overrides = {}) {
 
 function activity(overrides = {}) {
   return {
-    todo_id: s("todo-ok"),
-    kind: s("created"),
-    occurred_at: ts(),
-    actor_member_id: n(),
-    previous_snapshot: n(),
-    next_snapshot: n(),
+    actor_member_id: s("parent-1"),
+    action: s("todoCreated"),
+    target_todo_ids: arr([s("todo-ok")]),
+    before_snapshot: arr([]),
+    after_snapshot: arr([]),
+    created_at: ts(),
     ...overrides,
   };
 }
@@ -174,28 +203,577 @@ async function main() {
   ));
   await expectAllowed("owner can create parent member", firestore("PATCH", `${root}/members/parent-1`, owner.idToken, memberDoc(owner.localId)));
   await expectAllowed("owner can create child member", firestore("PATCH", `${root}/members/child-1`, owner.idToken, memberDoc(null, "child")));
+  await expectAllowed("owner can create extended member label", firestore("PATCH", `${root}/members/extended-1`, owner.idToken, memberDoc(null, "extended")));
+  await expectDenied("family document with unsupported field is rejected", firestore(
+    "PATCH",
+    root,
+    owner.idToken,
+    familyDoc(owner.localId, [], [owner.localId, familyUser.localId], [owner.localId], { household_name: s("Legacy") })
+  ));
+  await expectDenied("member document with unsupported field is rejected", firestore(
+    "PATCH",
+    `${root}/members/member-unsupported-field`,
+    owner.idToken,
+    memberDoc(null, "child", { legacy_avatar_url: s("https://example.invalid/avatar.png") })
+  ));
   await expectDenied("non-member cannot write family todo", firestore("PATCH", `${root}/todos/nonmember`, outsider.idToken, validTodo()));
 
   await expectAllowed("valid pinned family todo is accepted", firestore("PATCH", `${root}/todos/todo-ok`, owner.idToken, validTodo()));
   await expectAllowed("valid guide subscription is accepted", firestore("PATCH", `${root}/guideSubscriptions/sub-1`, owner.idToken, guideSubscription()));
-  await expectAllowed("activity create is accepted", firestore("PATCH", `${root}/activities/act-1`, owner.idToken, activity()));
-  await expectDenied("activity update is rejected", firestore("PATCH", `${root}/activities/act-1`, owner.idToken, activity({ kind: s("shifted") })));
-  await expectDenied("activity delete is rejected", firestore("DELETE", `${root}/activities/act-1`, owner.idToken));
+  await expectDenied("guide subscription with unsupported field is rejected", firestore(
+    "PATCH",
+    `${root}/guideSubscriptions/sub-unsupported-field`,
+    owner.idToken,
+    guideSubscription({ legacy_guide_item_id: s("legacy-rule") })
+  ));
+  await expectAllowed("valid guide todo with app schedule rule is accepted", firestore("PATCH", `${root}/todos/guide-ok`, owner.idToken, validGuideTodo()));
+  await expectAllowed("valid guide todo with week-of-month target is accepted", firestore(
+    "PATCH",
+    `${root}/todos/guide-week-of-month`,
+    owner.idToken,
+    validGuideTodo({
+      source_guide_item_id: s("us_ca_g8_10"),
+      schedule_rule: map({
+        calendar: s("gregorian"),
+        distance: map({ year: i(8), month: i(8) }),
+        target: map({ weekOfMonth: i(2) }),
+        windowDuration: map({ day: i(7) }),
+      }),
+    })
+  ));
+  await expectAllowed("valid schedule rule with month portion window and minimum interval is accepted", firestore(
+    "PATCH",
+    `${root}/todos/guide-min-interval`,
+    owner.idToken,
+    validGuideTodo({
+      source_guide_item_id: s("us_ca_g8_11"),
+      schedule_rule: map({
+        calendar: s("gregorian"),
+        distance: map({ year: i(1), weekOfYear: i(2), day: i(3) }),
+        target: map({ month: i(5), day: i(15) }),
+        windowDuration: s("mid"),
+        minIntervalFromPrevious: map({ day: i(14) }),
+      }),
+    })
+  ));
+  await expectAllowed("valid schedule rule with snake_case schedule aliases is accepted", firestore(
+    "PATCH",
+    `${root}/todos/guide-snake-case-schedule`,
+    owner.idToken,
+    validGuideTodo({
+      source_guide_item_id: s("us_ca_g8_12"),
+      schedule_rule: map({
+        calendar: s("gregorian"),
+        distance: map({ year: i(2), week_of_year: i(1), day: i(4) }),
+        target: map({ week_of_month: i(3), day: i(2) }),
+        window_duration: map({ day: i(5) }),
+        min_interval_from_previous: map({ month: i(1) }),
+      }),
+    })
+  ));
+  await expectDenied("guide todo with schedule rule but no anchor ref is rejected", firestore(
+    "PATCH",
+    `${root}/todos/guide-no-anchor`,
+    owner.idToken,
+    validGuideTodo({ anchor_ref: n() })
+  ));
+  await expectDenied("anchor offset todo without anchor ref is rejected", firestore(
+    "PATCH",
+    `${root}/todos/offset-no-anchor`,
+    owner.idToken,
+    validTodo({
+      anchor_offset: map({ day: i(3) }),
+      shift_intent: map({ kind: s("none") }),
+    })
+  ));
+  await expectDenied("guide subscription without anchor ref is rejected", firestore(
+    "PATCH",
+    `${root}/guideSubscriptions/sub-no-anchor`,
+    owner.idToken,
+    guideSubscription({ anchor_ref: n() })
+  ));
+  await expectAllowed("activity append first entry is accepted", firestore("PATCH", `${root}/activities/act-1`, owner.idToken, activity()));
+  await expectAllowed("activity append second entry is accepted while existing entries remain immutable", firestore(
+    "PATCH",
+    `${root}/activities/act-2`,
+    owner.idToken,
+    activity({ action: s("todoCompleted"), target_todo_ids: arr([s("todo-ok"), s("todo-done")]) })
+  ));
+  await expectDenied("activity with unsupported top-level field is rejected", firestore(
+    "PATCH",
+    `${root}/activities/act-unsupported-field`,
+    owner.idToken,
+    activity({ occurred_at: ts() })
+  ));
+  await expectDenied("activity update of existing first entry is rejected", firestore(
+    "PATCH",
+    `${root}/activities/act-1`,
+    owner.idToken,
+    activity({ action: s("todoChainShift") })
+  ));
+  await expectDenied("activity update of existing second entry is rejected", firestore(
+    "PATCH",
+    `${root}/activities/act-2`,
+    owner.idToken,
+    activity({ action: s("todoUncompleted") })
+  ));
+  await expectDenied("activity delete of existing first entry is rejected", firestore("DELETE", `${root}/activities/act-1`, owner.idToken));
+  await expectDenied("activity delete of existing second entry is rejected", firestore("DELETE", `${root}/activities/act-2`, owner.idToken));
+  await expectDenied("activity without actor member id is rejected", firestore(
+    "PATCH",
+    `${root}/activities/act-no-actor`,
+    owner.idToken,
+    activity({ actor_member_id: n() })
+  ));
+  await expectDenied("activity missing actor member id is rejected", firestore(
+    "PATCH",
+    `${root}/activities/act-missing-actor`,
+    owner.idToken,
+    activity({ actor_member_id: undefined })
+  ));
+  await expectDenied("activity with empty actor member id is rejected", firestore(
+    "PATCH",
+    `${root}/activities/act-empty-actor`,
+    owner.idToken,
+    activity({ actor_member_id: s("") })
+  ));
+  await expectDenied("activity with non-string actor member id is rejected", firestore(
+    "PATCH",
+    `${root}/activities/act-non-string-actor`,
+    owner.idToken,
+    activity({ actor_member_id: i(1) })
+  ));
+  await expectDenied("activity with non-timestamp created_at is rejected", firestore(
+    "PATCH",
+    `${root}/activities/act-created-at-type`,
+    owner.idToken,
+    activity({ created_at: s("2026-06-01") })
+  ));
+  await expectDenied("legacy activity shape is rejected", firestore("PATCH", `${root}/activities/act-legacy`, owner.idToken, {
+    todo_id: s("todo-ok"),
+    kind: s("created"),
+    occurred_at: ts(),
+  }));
 
   await expectDenied("invalid status is rejected", firestore("PATCH", `${root}/todos/bad-status`, owner.idToken, validTodo({ status: s("open") })));
+  await expectDenied("todo without updated_by is rejected", firestore("PATCH", `${root}/todos/bad-updated-by`, owner.idToken, validTodo({ updated_by: undefined })));
+  await expectDenied("todo with empty updated_by is rejected", firestore("PATCH", `${root}/todos/bad-empty-updated-by`, owner.idToken, validTodo({ updated_by: s("") })));
+  await expectDenied("todo with non-timestamp updated_at is rejected", firestore("PATCH", `${root}/todos/bad-updated-at-type`, owner.idToken, validTodo({ updated_at: s("2026-06-01") })));
+  await expectDenied("todo update without updated_by is rejected", firestore(
+    "PATCH",
+    `${root}/todos/todo-ok`,
+    owner.idToken,
+    validTodo({ updated_by: undefined })
+  ));
+  await expectDenied("todo update with non-timestamp updated_at is rejected", firestore(
+    "PATCH",
+    `${root}/todos/todo-ok`,
+    owner.idToken,
+    validTodo({ updated_at: s("2026-06-01") })
+  ));
+  await expectDenied("done todo without completed_by is rejected", firestore("PATCH", `${root}/todos/bad-done-actor`, owner.idToken, validTodo({ status: s("done"), completed_at: ts() })));
+  await expectDenied("done todo update without completed_by is rejected", firestore(
+    "PATCH",
+    `${root}/todos/todo-ok`,
+    owner.idToken,
+    validTodo({ status: s("done"), completed_at: ts() })
+  ));
+  await expectDenied("done todo with empty completed_by is rejected", firestore("PATCH", `${root}/todos/bad-empty-completed-by`, owner.idToken, validTodo({ status: s("done"), completed_at: ts(), completed_by: s("") })));
+  await expectDenied("done todo with non-timestamp completed_at is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-completed-at-type`,
+    owner.idToken,
+    validTodo({ status: s("done"), completed_at: s("2026-06-01"), completed_by: s("parent-1") })
+  ));
+  await expectDenied("todo with only completed_by is rejected", firestore("PATCH", `${root}/todos/bad-completion-pair`, owner.idToken, validTodo({ completed_by: s("parent-1") })));
+  await expectDenied("pending todo with completion timestamp and actor is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-pending-completion-pair`,
+    owner.idToken,
+    validTodo({ completed_at: ts(), completed_by: s("parent-1") })
+  ));
+  await expectAllowed("done todo with completion actor and timestamp is accepted", firestore(
+    "PATCH",
+    `${root}/todos/todo-done`,
+    owner.idToken,
+    validTodo({
+      status: s("done"),
+      completed_at: ts(),
+      completed_by: s("parent-1"),
+    })
+  ));
   await expectDenied("member subject without member id is rejected", firestore("PATCH", `${root}/todos/bad-subject-1`, owner.idToken, validTodo({ subject_kind: s("member"), subject_member_id: n() })));
   await expectDenied("family subject with member id is rejected", firestore("PATCH", `${root}/todos/bad-subject-2`, owner.idToken, validTodo({ subject_kind: s("family"), subject_member_id: s("child-1") })));
+  await expectDenied("member subject with empty member id is rejected", firestore("PATCH", `${root}/todos/bad-subject-empty-member`, owner.idToken, validTodo({ subject_kind: s("member"), subject_member_id: s("") })));
+  await expectDenied("member subject with non-string member id is rejected", firestore("PATCH", `${root}/todos/bad-subject-non-string-member`, owner.idToken, validTodo({ subject_kind: s("member"), subject_member_id: i(1) })));
+  await expectDenied("undetermined subject with member id is rejected", firestore("PATCH", `${root}/todos/bad-subject-undetermined-member`, owner.idToken, validTodo({ subject_kind: s("undetermined"), subject_member_id: s("child-1") })));
+  await expectDenied("unknown subject kind is rejected", firestore("PATCH", `${root}/todos/bad-subject-kind`, owner.idToken, validTodo({ subject_kind: s("household"), subject_member_id: n() })));
+  await expectDenied("null subject kind is rejected", firestore("PATCH", `${root}/todos/bad-subject-null-kind`, owner.idToken, validTodo({ subject_kind: n(), subject_member_id: n() })));
+  await expectAllowed("valid undetermined subject todo is accepted", firestore("PATCH", `${root}/todos/todo-undetermined-subject`, owner.idToken, validTodo({ subject_kind: s("undetermined"), subject_member_id: n() })));
+  await expectDenied("todo with unsupported top-level field is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-unsupported-field`,
+    owner.idToken,
+    validTodo({ legacy_visibility: arr([s("parent-1")]) })
+  ));
   await expectDenied("floating todo without pinned shift intent is rejected", firestore("PATCH", `${root}/todos/bad-source`, owner.idToken, validTodo({ shift_intent: map({ kind: s("none") }) })));
   await expectDenied("forbidden DateComponents field is rejected", firestore("PATCH", `${root}/todos/bad-date-components`, owner.idToken, validTodo({ shift_intent: map({ kind: s("relativeOffset"), offset: map({ hour: i(1) }) }) })));
+  await expectDenied("DateComponents value with non-integer field is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-date-components-value`,
+    owner.idToken,
+    validTodo({ shift_intent: map({ kind: s("relativeOffset"), offset: map({ day: s("1") }) }) })
+  ));
+  await expectDenied("schedule rule with unsupported distance field is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-schedule-distance-field`,
+    owner.idToken,
+    validGuideTodo({ schedule_rule: map({ calendar: s("gregorian"), distance: map({ hour: i(1) }) }) })
+  ));
+  await expectDenied("schedule rule with non-map distance is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-schedule-distance-type`,
+    owner.idToken,
+    validGuideTodo({ schedule_rule: map({ calendar: s("gregorian"), distance: s("one-month") }) })
+  ));
+  await expectDenied("schedule rule with unsupported target field is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-schedule-target-field`,
+    owner.idToken,
+    validGuideTodo({ schedule_rule: map({ calendar: s("gregorian"), distance: map({ month: i(1) }), target: map({ minute: i(30) }) }) })
+  ));
+  await expectDenied("schedule rule with unsupported window duration field is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-schedule-window-duration-field`,
+    owner.idToken,
+    validGuideTodo({ schedule_rule: map({ calendar: s("gregorian"), distance: map({ month: i(1) }), windowDuration: map({ second: i(30) }) }) })
+  ));
+  await expectDenied("schedule rule with unsupported window duration label is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-schedule-window-duration-label`,
+    owner.idToken,
+    validGuideTodo({ schedule_rule: map({ calendar: s("gregorian"), distance: map({ month: i(1) }), windowDuration: s("soon") }) })
+  ));
+  await expectDenied("schedule rule with unsupported min interval field is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-schedule-min-interval-field`,
+    owner.idToken,
+    validGuideTodo({ schedule_rule: map({ calendar: s("gregorian"), distance: map({ month: i(1) }), minIntervalFromPrevious: map({ nanosecond: i(1) }) }) })
+  ));
+  await expectDenied("schedule rule with non-integer snake_case min interval is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-schedule-snake-min-interval-value`,
+    owner.idToken,
+    validGuideTodo({ schedule_rule: map({ calendar: s("gregorian"), distance: map({ month: i(1) }), min_interval_from_previous: map({ day: s("14") }) }) })
+  ));
+  await expectDenied("schedule rule with unknown field is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-schedule-unknown-field`,
+    owner.idToken,
+    validGuideTodo({ schedule_rule: map({ calendar: s("gregorian"), distance: map({ month: i(1) }), weekday: i(1) }) })
+  ));
+  await expectDenied("schedule rule with non-map value is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-schedule-type`,
+    owner.idToken,
+    validGuideTodo({ schedule_rule: s("monthly") })
+  ));
+  await expectDenied("schedule rule with unsupported calendar is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-schedule-calendar`,
+    owner.idToken,
+    validGuideTodo({ schedule_rule: map({ calendar: s("iso8601"), distance: map({ month: i(1) }) }) })
+  ));
   await expectDenied("archived status without archive timestamp is rejected", firestore("PATCH", `${root}/todos/bad-archive`, owner.idToken, validTodo({ status: s("archived"), archived_at: n() })));
+  await expectDenied("archived status with empty archive actor is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-archive-empty-actor`,
+    owner.idToken,
+    validTodo({ status: s("archived"), archived_at: ts(), archived_by: s(""), previous_status: s("pending") })
+  ));
+  await expectDenied("archived status without archive actor is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-archive-missing-actor`,
+    owner.idToken,
+    validTodo({ status: s("archived"), archived_at: ts(), archived_by: n(), previous_status: s("pending") })
+  ));
+  await expectDenied("archived status with non-timestamp archive time is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-archive-time-type`,
+    owner.idToken,
+    validTodo({ status: s("archived"), archived_at: s("2026-06-01"), archived_by: s("parent-1"), previous_status: s("pending") })
+  ));
+  await expectDenied("archived status without previous_status is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-archive-missing-previous`,
+    owner.idToken,
+    validTodo({ status: s("archived"), archived_at: ts(), archived_by: s("parent-1"), previous_status: n() })
+  ));
+  await expectDenied("pending todo with archive timestamp and actor is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-pending-archive-fields`,
+    owner.idToken,
+    validTodo({ archived_at: ts(), archived_by: s("parent-1") })
+  ));
+  await expectDenied("deleted status without undo purge deadline is rejected", firestore("PATCH", `${root}/todos/bad-delete`, owner.idToken, validTodo({ status: s("deleted"), deleted_at: ts(), pending_purge_at: n(), previous_status: s("pending") })));
+  await expectDenied("deleted status with non-timestamp deleted_at is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-delete-time-type`,
+    owner.idToken,
+    validTodo({ status: s("deleted"), deleted_at: s("2026-06-01"), pending_purge_at: ts(), previous_status: s("pending") })
+  ));
+  await expectDenied("deleted status with non-timestamp pending_purge_at is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-purge-time-type`,
+    owner.idToken,
+    validTodo({ status: s("deleted"), deleted_at: ts(), pending_purge_at: s("2026-06-02"), previous_status: s("pending") })
+  ));
+  await expectDenied("deleted status without previous_status is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-delete-missing-previous`,
+    owner.idToken,
+    validTodo({ status: s("deleted"), deleted_at: ts(), pending_purge_at: ts(), previous_status: n() })
+  ));
+  await expectDenied("pending todo with deleted lifecycle fields is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-pending-delete-fields`,
+    owner.idToken,
+    validTodo({ deleted_at: ts(), pending_purge_at: ts(minutesFromNow(5)) })
+  ));
+  await expectDenied("pending todo with previous_status is rejected", firestore(
+    "PATCH",
+    `${root}/todos/bad-pending-previous-status`,
+    owner.idToken,
+    validTodo({ previous_status: s("pending") })
+  ));
 
-  for (const field of ["assigned_member_id", "user_delta_days", "guide_item_id"]) {
-    const legacy = validTodo({ [field]: field === "user_delta_days" ? i(1) : s("legacy") });
+  for (const field of ["assigned_member_id", "user_delta_days", "guide_item_id", "due_at"]) {
+    const legacy = validTodo({ [field]: field === "user_delta_days" ? i(1) : field === "due_at" ? ts() : s("legacy") });
     await expectDenied(`legacy todo field ${field} is rejected`, firestore("PATCH", `${root}/todos/legacy-${field}`, owner.idToken, legacy));
   }
 
-  await expectAllowed("archived todo with timestamp is accepted", firestore("PATCH", `${root}/todos/todo-archived`, owner.idToken, validTodo({ status: s("archived"), archived_at: ts(), archived_by: s(owner.localId) })));
+  await expectAllowed("archived todo with timestamp is accepted", firestore("PATCH", `${root}/todos/todo-archived`, owner.idToken, validTodo({ status: s("archived"), archived_at: ts(), archived_by: s(owner.localId), previous_status: s("pending") })));
   await expectDenied("archived todo cannot jump directly to done", firestore("PATCH", `${root}/todos/todo-archived`, owner.idToken, validTodo({ status: s("done"), completed_at: ts() })));
+  await expectAllowed("deleted todo with undo deadline is accepted", firestore("PATCH", `${root}/todos/todo-deleted`, owner.idToken, validTodo({ status: s("deleted"), deleted_at: ts(), pending_purge_at: ts(), previous_status: s("pending") })));
+
+  await expectAllowed("pending todo can be archived with previous-status recovery fields", firestore(
+    "PATCH",
+    `${root}/todos/lifecycle-archive`,
+    owner.idToken,
+    validTodo()
+  ));
+  await expectAllowed("archive lifecycle update is accepted", firestore(
+    "PATCH",
+    `${root}/todos/lifecycle-archive`,
+    owner.idToken,
+    validTodo({
+      status: s("archived"),
+      archived_at: ts(),
+      archived_by: s("parent-1"),
+      previous_status: s("pending"),
+    })
+  ));
+  await expectAllowed("archived todo restores to previous status and clears lifecycle fields", firestore(
+    "PATCH",
+    `${root}/todos/lifecycle-archive`,
+    owner.idToken,
+    validTodo()
+  ));
+  const archivedLifecycleTime = ts();
+  await expectAllowed("archived todo fixture for rejected transition writes is accepted", firestore(
+    "PATCH",
+    `${root}/todos/lifecycle-archive-reject`,
+    owner.idToken,
+    validTodo({
+      status: s("archived"),
+      archived_at: archivedLifecycleTime,
+      archived_by: s("parent-1"),
+      previous_status: s("pending"),
+    })
+  ));
+  await expectDenied("archived todo cannot transition directly to done", firestore(
+    "PATCH",
+    `${root}/todos/lifecycle-archive-reject`,
+    owner.idToken,
+    validTodo({
+      status: s("done"),
+      completed_at: ts(),
+      completed_by: s("parent-1"),
+    })
+  ));
+  await expectDenied("archived todo cannot mutate archived_at while remaining archived", firestore(
+    "PATCH",
+    `${root}/todos/lifecycle-archive-reject`,
+    owner.idToken,
+    validTodo({
+      status: s("archived"),
+      archived_at: ts(minutesFromNow(1)),
+      archived_by: s("parent-1"),
+      previous_status: s("pending"),
+    })
+  ));
+  await expectDenied("archived todo cannot mutate previous_status while remaining archived", firestore(
+    "PATCH",
+    `${root}/todos/lifecycle-archive-reject`,
+    owner.idToken,
+    validTodo({
+      status: s("archived"),
+      archived_at: archivedLifecycleTime,
+      archived_by: s("parent-1"),
+      previous_status: s("done"),
+    })
+  ));
+  await expectAllowed("pending todo can enter deleted undo window", firestore(
+    "PATCH",
+    `${root}/todos/lifecycle-delete`,
+    owner.idToken,
+    validTodo()
+  ));
+  await expectAllowed("soft delete writes deleted_at pending_purge_at and previous_status", firestore(
+    "PATCH",
+    `${root}/todos/lifecycle-delete`,
+    owner.idToken,
+    validTodo({
+      status: s("deleted"),
+      deleted_at: ts(),
+      pending_purge_at: ts(minutesFromNow(5)),
+      previous_status: s("pending"),
+    })
+  ));
+  await expectAllowed("undo delete restores previous status and clears purge fields", firestore(
+    "PATCH",
+    `${root}/todos/lifecycle-delete`,
+    owner.idToken,
+    validTodo()
+  ));
+  await expectDenied("archive rejects mismatched previous_status", firestore(
+    "PATCH",
+    `${root}/todos/todo-ok`,
+    owner.idToken,
+    validTodo({
+      status: s("archived"),
+      archived_at: ts(),
+      archived_by: s("parent-1"),
+      previous_status: s("done"),
+    })
+  ));
+  await expectDenied("soft delete rejects missing deleted_at", firestore(
+    "PATCH",
+    `${root}/todos/todo-ok`,
+    owner.idToken,
+    validTodo({
+      status: s("deleted"),
+      deleted_at: n(),
+      pending_purge_at: ts(minutesFromNow(5)),
+      previous_status: s("pending"),
+    })
+  ));
+  await expectDenied("soft delete rejects missing pending_purge_at", firestore(
+    "PATCH",
+    `${root}/todos/todo-ok`,
+    owner.idToken,
+    validTodo({
+      status: s("deleted"),
+      deleted_at: ts(),
+      pending_purge_at: n(),
+      previous_status: s("pending"),
+    })
+  ));
+  const deletedLifecycleTime = ts();
+  const deletedLifecyclePurgeTime = ts(minutesFromNow(5));
+  await expectAllowed("deleted todo fixture for rejected undo writes is accepted", firestore(
+    "PATCH",
+    `${root}/todos/lifecycle-undo-reject`,
+    owner.idToken,
+    validTodo({
+      status: s("deleted"),
+      deleted_at: deletedLifecycleTime,
+      pending_purge_at: deletedLifecyclePurgeTime,
+      previous_status: s("pending"),
+    })
+  ));
+  await expectDenied("undo delete rejects uncleared pending_purge_at", firestore(
+    "PATCH",
+    `${root}/todos/lifecycle-undo-reject`,
+    owner.idToken,
+    validTodo({ pending_purge_at: ts(minutesFromNow(5)) })
+  ));
+  await expectDenied("deleted todo cannot mutate deleted_at while remaining deleted", firestore(
+    "PATCH",
+    `${root}/todos/lifecycle-undo-reject`,
+    owner.idToken,
+    validTodo({
+      status: s("deleted"),
+      deleted_at: ts(minutesFromNow(1)),
+      pending_purge_at: ts(minutesFromNow(6)),
+      previous_status: s("pending"),
+    })
+  ));
+  await expectDenied("deleted todo cannot transition directly to archived", firestore(
+    "PATCH",
+    `${root}/todos/lifecycle-undo-reject`,
+    owner.idToken,
+    validTodo({
+      status: s("archived"),
+      archived_at: ts(),
+      archived_by: s("parent-1"),
+      previous_status: s("pending"),
+    })
+  ));
+  await expectDenied("deleted todo cannot mutate previous_status while remaining deleted", firestore(
+    "PATCH",
+    `${root}/todos/lifecycle-undo-reject`,
+    owner.idToken,
+    validTodo({
+      status: s("deleted"),
+      deleted_at: deletedLifecycleTime,
+      pending_purge_at: deletedLifecyclePurgeTime,
+      previous_status: s("done"),
+    })
+  ));
+  await expectAllowed("deleted todo pending future purge exists", firestore(
+    "PATCH",
+    `${root}/todos/lifecycle-purge-future`,
+    owner.idToken,
+    validTodo({
+      status: s("deleted"),
+      deleted_at: ts(),
+      pending_purge_at: ts(minutesFromNow(5)),
+      previous_status: s("pending"),
+    })
+  ));
+  await expectDenied("permanent purge rejects before pending_purge_at", firestore(
+    "DELETE",
+    `${root}/todos/lifecycle-purge-future`,
+    owner.idToken
+  ));
+  await expectAllowed("deleted todo past purge deadline exists", firestore(
+    "PATCH",
+    `${root}/todos/lifecycle-purge-past`,
+    owner.idToken,
+    validTodo({
+      status: s("deleted"),
+      deleted_at: ts(minutesFromNow(-10)),
+      pending_purge_at: ts(minutesFromNow(-5)),
+      previous_status: s("pending"),
+    })
+  ));
+  await expectAllowed("permanent purge deletes after pending_purge_at", firestore(
+    "DELETE",
+    `${root}/todos/lifecycle-purge-past`,
+    owner.idToken
+  ));
+  await expectAllowed("deleted todo past purge deadline remains for archived-parent denial", firestore(
+    "PATCH",
+    `${root}/todos/lifecycle-purge-archived-parent`,
+    owner.idToken,
+    validTodo({
+      status: s("deleted"),
+      deleted_at: ts(minutesFromNow(-10)),
+      pending_purge_at: ts(minutesFromNow(-5)),
+      previous_status: s("pending"),
+    })
+  ));
 
   await expectDenied("family user outside active-parent list cannot archive member", firestore("PATCH", `${root}/members/child-1`, familyUser.idToken, {
     ...memberDoc(null, "child"),
@@ -210,6 +788,55 @@ async function main() {
     archived_by: s(owner.localId),
     deletion_reason: s("memberArchived"),
   }));
+  await expectDenied("inactive archived parent cannot create todo", firestore(
+    "PATCH",
+    `${root}/todos/archived-parent-create`,
+    owner.idToken,
+    validTodo()
+  ));
+  await expectDenied("inactive archived parent cannot complete todo", firestore(
+    "PATCH",
+    `${root}/todos/todo-ok`,
+    owner.idToken,
+    validTodo({
+      status: s("done"),
+      completed_at: ts(),
+      completed_by: s("parent-1"),
+    })
+  ));
+  await expectDenied("inactive archived parent cannot archive todo", firestore(
+    "PATCH",
+    `${root}/todos/todo-ok`,
+    owner.idToken,
+    validTodo({
+      status: s("archived"),
+      archived_at: ts(),
+      archived_by: s("parent-1"),
+      previous_status: s("pending"),
+    })
+  ));
+  await expectDenied("inactive archived parent cannot soft-delete todo", firestore(
+    "PATCH",
+    `${root}/todos/todo-ok`,
+    owner.idToken,
+    validTodo({
+      status: s("deleted"),
+      deleted_at: ts(),
+      pending_purge_at: ts(),
+      previous_status: s("pending"),
+    })
+  ));
+  await expectDenied("inactive archived parent cannot permanently purge todo", firestore(
+    "DELETE",
+    `${root}/todos/lifecycle-purge-archived-parent`,
+    owner.idToken
+  ));
+  await expectDenied("inactive archived parent cannot create todo lifecycle activity", firestore(
+    "PATCH",
+    `${root}/activities/act-archived-parent`,
+    owner.idToken,
+    activity({ action: s("todoCompleted") })
+  ));
 
   console.log(`Firestore rules tests passed: ${passed}`);
 }

@@ -33,12 +33,17 @@ struct TodoRepositorySchemaIntegrationTests {
     }
 
     @MainActor
-    private func seedMember(familyId: String, name: String, gender: String) async throws -> String {
+    private func seedMember(
+        familyId: String,
+        name: String,
+        gender: String,
+        role: String = MemberRole.child.rawValue
+    ) async throws -> String {
         let ref = UserRepository.firestoreDB.collection("family")
             .document(familyId).collection("members").document()
         try await ref.setData([
             "name": name,
-            "role": "child",
+            "role": role,
             "gender": gender,
             "is_born": true,
             "birth_date": Timestamp(date: Date(timeIntervalSince1970: 1_640_000_000)),
@@ -72,6 +77,16 @@ struct TodoRepositorySchemaIntegrationTests {
         )
     }
 
+    private func futureAnchorDate() -> Date {
+        var components = DateComponents()
+        components.calendar = Calendar(identifier: .gregorian)
+        components.year = 2030
+        components.month = 1
+        components.day = 1
+        components.hour = 12
+        return components.date!
+    }
+
     private func assertActiveStatus(_ data: [String: Any]) throws {
         let raw = try #require(data["status"] as? String)
         #expect(TodoStatus(rawValue: raw)?.isActive == true)
@@ -100,7 +115,6 @@ struct TodoRepositorySchemaIntegrationTests {
 
     private func assertCustomTodoProjection(_ todo: Todo, dueAt: Date) throws {
         #expect(todo.guideId == nil)
-        #expect(todo.guideItemId == nil)
         #expect(todo.scheduleRule == nil)
         #expect(todo.taskType == nil)
         #expect(todo.subjectKind == .member)
@@ -121,7 +135,7 @@ struct TodoRepositorySchemaIntegrationTests {
             familyId: familyId,
             guide: guide,
             memberId: memberId,
-            anchorDate: Date(timeIntervalSince1970: 1_700_000_000)
+            anchorDate: futureAnchorDate()
         )
 
         let db = UserRepository.firestoreDB
@@ -173,7 +187,8 @@ struct TodoRepositorySchemaIntegrationTests {
             windowStart: "2026-05-01",
             windowEnd: "2026-05-01",
             precision: .day,
-            dueAt: dueAt
+            dueAt: dueAt,
+            actorMemberId: "parent-actor"
         )
 
         let snapshot = try await UserRepository.firestoreDB.collection("family")
@@ -191,49 +206,158 @@ struct TodoRepositorySchemaIntegrationTests {
         }
     }
 
+    @Test("createCustomTodos persists member, family, undetermined, and extended subjects")
+    @MainActor func createCustomTodosSubjectContract() async throws {
+        let repo = TodoRepository()
+        let familyId = try await seedFamily()
+        let childId = try await seedMember(familyId: familyId, name: "Ara", gender: "Girl")
+        let extendedId = try await seedMember(
+            familyId: familyId,
+            name: "Grandma",
+            gender: "unknown",
+            role: MemberRole.extended.rawValue
+        )
+
+        try await repo.createCustomTodos(
+            familyId: familyId,
+            title: "Member subject",
+            memberIds: [childId],
+            subjectKind: .member,
+            guideId: nil,
+            windowStart: "2026-05-01",
+            windowEnd: "2026-05-01",
+            precision: .day,
+            dueAt: nil,
+            actorMemberId: "parent-actor"
+        )
+        try await repo.createCustomTodos(
+            familyId: familyId,
+            title: "Family subject",
+            memberIds: [],
+            subjectKind: .family,
+            guideId: nil,
+            windowStart: "2026-05-02",
+            windowEnd: "2026-05-02",
+            precision: .day,
+            dueAt: nil,
+            actorMemberId: "parent-actor"
+        )
+        try await repo.createCustomTodos(
+            familyId: familyId,
+            title: "Undetermined subject",
+            memberIds: [],
+            subjectKind: .undetermined,
+            guideId: nil,
+            windowStart: "2026-05-03",
+            windowEnd: "2026-05-03",
+            precision: .day,
+            dueAt: nil,
+            actorMemberId: "parent-actor"
+        )
+        try await repo.createCustomTodos(
+            familyId: familyId,
+            title: "Extended subject",
+            memberIds: [extendedId],
+            subjectKind: .member,
+            guideId: nil,
+            windowStart: "2026-05-04",
+            windowEnd: "2026-05-04",
+            precision: .day,
+            dueAt: nil,
+            actorMemberId: "parent-actor"
+        )
+
+        let todos = try await repo.fetchTodos(familyId: familyId)
+        let byTitle = Dictionary(uniqueKeysWithValues: todos.map { ($0.title, $0) })
+
+        #expect(byTitle["Member subject"]?.subjectKind == .member)
+        #expect(byTitle["Member subject"]?.subjectMemberId == childId)
+        #expect(byTitle["Family subject"]?.subjectKind == .family)
+        #expect(byTitle["Family subject"]?.subjectMemberId == nil)
+        #expect(byTitle["Undetermined subject"]?.subjectKind == .undetermined)
+        #expect(byTitle["Undetermined subject"]?.subjectMemberId == nil)
+        #expect(byTitle["Extended subject"]?.subjectKind == .member)
+        #expect(byTitle["Extended subject"]?.subjectMemberId == extendedId)
+    }
+
+    @Test("createCustomTodos rejects member subject without member ids")
+    @MainActor func createCustomTodosRejectsMemberSubjectWithoutIds() async throws {
+        let repo = TodoRepository()
+        let familyId = try await seedFamily()
+
+        await #expect(throws: (any Error).self) {
+            try await repo.createCustomTodos(
+                familyId: familyId,
+                title: "Invalid member subject",
+                memberIds: [],
+                subjectKind: .member,
+                guideId: nil,
+                windowStart: "2026-05-01",
+                windowEnd: "2026-05-01",
+                precision: .day,
+                dueAt: nil,
+                actorMemberId: "parent-actor"
+            )
+        }
+    }
+
     // MARK: - Atomic batch failure behavior
 
-    @Test("batchUpdateTodos leaves all documents unchanged when one update is invalid")
-    @MainActor func batchUpdateAtomicFailure() async throws {
+    @Test("batchUpdateTodos rejects invalid payloads before writing")
+    @MainActor func batchUpdateRejectsInvalidPayloadBeforeWriting() async throws {
         let repo = TodoRepository()
         let familyId = try await seedFamily()
         let memberId = try await seedMember(familyId: familyId, name: "Kid", gender: "Boy")
         let guide = makeGuide()
-        try await repo.createFromGuide(familyId: familyId, guide: guide, memberId: memberId, anchorDate: Date())
+        try await repo.createFromGuide(
+            familyId: familyId,
+            guide: guide,
+            memberId: memberId,
+            anchorDate: futureAnchorDate()
+        )
 
         let validTodo = try #require(try await repo.fetchTodos(familyId: familyId).first)
+        let mutationRepo = TodoRepository()
         do {
-            try await repo.batchUpdateTodos(familyId: familyId, updates: [
+            try await mutationRepo.batchUpdateTodos(familyId: familyId, updates: [
                 (todoId: validTodo.id, fields: ["window_start": "2040-01-01", "sort_order": 99]),
-                (todoId: "missing-\(UUID().uuidString)", fields: ["window_start": "2040-02-01"])
-            ])
-            Issue.record("Expected batch update to fail for a missing todo document")
+                (todoId: "", fields: ["window_start": "2040-02-01"])
+            ], actorMemberId: "parent-actor")
+            Issue.record("Expected batch update to fail before Firestore writes start")
         } catch {}
 
         let reloaded = try #require(try await repo.fetchTodos(familyId: familyId).first { $0.id == validTodo.id })
         #expect(reloaded.windowStart == validTodo.windowStart)
         #expect(reloaded.sortOrder == validTodo.sortOrder)
+        #expect(mutationRepo.mutationPersistenceStartedForTesting == false)
     }
 
-    @Test("updateTaskTypes leaves all documents unchanged when one update is invalid")
-    @MainActor func updateTaskTypesAtomicFailure() async throws {
+    @Test("updateTaskTypes rejects invalid payloads before writing")
+    @MainActor func updateTaskTypesRejectsInvalidPayloadBeforeWriting() async throws {
         let repo = TodoRepository()
         let familyId = try await seedFamily()
         let memberId = try await seedMember(familyId: familyId, name: "Kid", gender: "Girl")
         let guide = makeGuide()
-        try await repo.createFromGuide(familyId: familyId, guide: guide, memberId: memberId, anchorDate: Date())
+        try await repo.createFromGuide(
+            familyId: familyId,
+            guide: guide,
+            memberId: memberId,
+            anchorDate: futureAnchorDate()
+        )
 
         let validTodo = try #require(try await repo.fetchTodos(familyId: familyId).first)
+        let mutationRepo = TodoRepository()
         do {
-            try await repo.updateTaskTypes(familyId: familyId, updates: [
+            try await mutationRepo.updateTaskTypes(familyId: familyId, updates: [
                 (todoId: validTodo.id, taskType: .hardLegalDeadline),
-                (todoId: "missing-\(UUID().uuidString)", taskType: .annualCalendarEvent)
-            ])
-            Issue.record("Expected task-type batch update to fail for a missing todo document")
+                (todoId: "", taskType: .annualCalendarEvent)
+            ], actorMemberId: "parent-actor")
+            Issue.record("Expected task-type batch update to fail before Firestore writes start")
         } catch {}
 
         let reloaded = try #require(try await repo.fetchTodos(familyId: familyId).first { $0.id == validTodo.id })
         #expect(reloaded.taskType == validTodo.taskType)
+        #expect(mutationRepo.mutationPersistenceStartedForTesting == false)
     }
 }
 

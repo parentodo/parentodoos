@@ -157,6 +157,42 @@ struct OnboardingFlowViewModelExtendedTests {
         #expect(vm.isCreatingFamily == true)
     }
 
+    @Test("completeOnboarding calls success after family and onboarded writes finish")
+    @MainActor func completeOnboardingSuccessFinishesCreating() async {
+        let user = MockUserRepository()
+        let family = MockFamilyRepository()
+        family.stubbedChildMemberIds = []
+        let vm = OnboardingFlowViewModel(
+            userRepository: user,
+            familyRepository: family,
+            familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository())
+        )
+        let state = OnboardingState()
+        state.children = [
+            Child(
+                name: "Yu",
+                birthday: "2023/06/15",
+                gender: .male,
+                avatarStyle: .toddlerBoy,
+                isBorn: true
+            )
+        ]
+
+        var successCalled = false
+        let task = vm.completeOnboarding(
+            uid: "test-uid",
+            onboardingState: state,
+            onSuccess: { successCalled = true },
+            onCrash: { _, _ in }
+        )
+
+        await task?.value
+        #expect(family.createFamilyCalled == true)
+        #expect(user.setOnboardedCalled == true)
+        #expect(successCalled == true)
+        #expect(vm.isCreatingFamily == false)
+    }
+
     @Test("completeOnboarding with invite sets isCreatingFamily")
     @MainActor func completeOnboardingWithInvite() {
         let vm = makeVM(inviteToken: "tok", inviteFamilyId: "fam")

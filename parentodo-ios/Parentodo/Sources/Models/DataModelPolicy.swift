@@ -12,6 +12,7 @@ enum AnchorKind: String, Codable, CaseIterable, Sendable {
     case birthDate = "birth_date"
     case dueDate = "due_date"
     case schoolEntryDate = "school_entry_date"
+    case weddingDate = "wedding_date"
 }
 
 struct MemberAnchor: Codable, Equatable, Sendable {
@@ -100,9 +101,17 @@ extension DateComponents {
     }
 
     var unsupportedTodoSchedulingFields: [String] {
-        Self.unsupportedTodoSchedulingComponents.compactMap { name, keyPath in
-            self[keyPath: keyPath] == nil ? nil : name
+        var fields: [String] = []
+        if let calendar, calendar.identifier != .gregorian {
+            fields.append("calendar")
         }
+        if timeZone != nil {
+            fields.append("timeZone")
+        }
+        fields.append(contentsOf: Self.unsupportedTodoSchedulingComponents.compactMap { name, keyPath in
+            self[keyPath: keyPath] == nil ? nil : name
+        })
+        return fields
     }
 
     var usesOnlyTodoSchedulingFields: Bool {
@@ -207,63 +216,75 @@ struct GuideSubscription: Identifiable, Codable, Equatable, Sendable {
 }
 
 struct TodoSnapshot: Codable, Equatable, Sendable {
+    let todoId: String
     let title: String
-    let guideId: String?
-    let guideItemId: String?
-    let subscriptionId: String?
+    let status: TodoStatus
+    let windowStart: String
+    let windowEnd: String
+    let precision: Precision
+    let shiftIntent: ShiftIntent
     let subjectKind: SubjectKind
     let subjectMemberId: String?
-    let status: TodoStatus
-    let windowStart: Date
-    let windowEnd: Date
-    let precision: Precision
-    let dueAt: Date?
+    let guideId: String?
+    let guideVersion: Int?
+    let subscriptionId: String?
+    let updatedBy: String?
+    let completedBy: String?
+    let completedAt: Date?
 
     init(
+        todoId: String,
         title: String,
-        guideId: String? = nil,
-        guideItemId: String? = nil,
-        subscriptionId: String? = nil,
+        status: TodoStatus,
+        windowStart: String,
+        windowEnd: String,
+        precision: Precision,
+        shiftIntent: ShiftIntent,
         subjectKind: SubjectKind,
         subjectMemberId: String?,
-        status: TodoStatus,
-        windowStart: Date,
-        windowEnd: Date,
-        precision: Precision,
-        dueAt: Date?
+        guideId: String? = nil,
+        guideVersion: Int? = nil,
+        subscriptionId: String? = nil,
+        updatedBy: String? = nil,
+        completedBy: String? = nil,
+        completedAt: Date? = nil
     ) {
+        self.todoId = todoId
         self.title = title
-        self.guideId = guideId
-        self.guideItemId = guideItemId
-        self.subscriptionId = subscriptionId
-        self.subjectKind = subjectKind
-        self.subjectMemberId = subjectMemberId
         self.status = status
         self.windowStart = windowStart
         self.windowEnd = windowEnd
         self.precision = precision
-        self.dueAt = dueAt
+        self.shiftIntent = shiftIntent
+        self.subjectKind = subjectKind
+        self.subjectMemberId = subjectMemberId
+        self.guideId = guideId
+        self.guideVersion = guideVersion
+        self.subscriptionId = subscriptionId
+        self.updatedBy = updatedBy
+        self.completedBy = completedBy
+        self.completedAt = completedAt
     }
 }
 
-enum TodoActivityKind: String, Codable, CaseIterable, Sendable {
-    case created
-    case completed
-    case skipped
-    case archived
-    case deleted
-    case shifted
-    case restored
+enum TodoActivityAction: String, Codable, CaseIterable, Sendable {
+    case todoCreated
+    case todoCompleted
+    case todoUncompleted
+    case todoSkipped
+    case todoReschedule
+    case todoChainShift
+    case todoPinned
 }
 
 struct TodoActivity: Identifiable, Codable, Equatable, Sendable {
     let id: String
-    let todoId: String
-    let kind: TodoActivityKind
     let actorMemberId: String?
-    let occurredAt: Date
-    let previousSnapshot: TodoSnapshot?
-    let nextSnapshot: TodoSnapshot?
+    let action: TodoActivityAction
+    let targetTodoIds: [String]
+    let beforeSnapshot: [TodoSnapshot]
+    let afterSnapshot: [TodoSnapshot]
+    let createdAt: Date
 }
 
 // MARK: - Todo persistence validation
@@ -271,7 +292,6 @@ struct TodoActivity: Identifiable, Codable, Equatable, Sendable {
 struct TodoContract: Identifiable, Codable, Equatable, Sendable {
     let id: String
     let guideId: String?
-    let guideItemId: String?
     let subscriptionId: String?
     let title: String
     let subjectKind: SubjectKind
@@ -285,7 +305,6 @@ struct TodoContract: Identifiable, Codable, Equatable, Sendable {
     init(
         id: String,
         guideId: String?,
-        guideItemId: String?,
         subscriptionId: String? = nil,
         title: String,
         subjectKind: SubjectKind,
@@ -298,7 +317,6 @@ struct TodoContract: Identifiable, Codable, Equatable, Sendable {
     ) {
         self.id = id
         self.guideId = guideId
-        self.guideItemId = guideItemId
         self.subscriptionId = subscriptionId
         self.title = title
         self.subjectKind = subjectKind
@@ -312,6 +330,7 @@ struct TodoContract: Identifiable, Codable, Equatable, Sendable {
 
     func validationErrors() -> [TodoValidationError] {
         var errors: [TodoValidationError] = []
+        appendIdentityErrors(to: &errors)
         appendSubjectErrors(to: &errors)
         appendAnchorErrors(to: &errors)
         appendDateComponentErrors(to: &errors)
@@ -321,6 +340,15 @@ struct TodoContract: Identifiable, Codable, Equatable, Sendable {
     func validatePersistence() throws {
         if let firstError = validationErrors().first {
             throw firstError
+        }
+    }
+
+    private func appendIdentityErrors(to errors: inout [TodoValidationError]) {
+        if id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            errors.append(.blankTodoId)
+        }
+        if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            errors.append(.blankTodoTitle)
         }
     }
 
@@ -365,12 +393,37 @@ extension ShiftIntent {
 }
 
 enum TodoValidationError: Error, Equatable, Sendable {
+    case blankTodoId
+    case blankTodoTitle
     case memberSubjectRequiresMemberId
     case onlyMemberSubjectCanStoreMemberId
     case anchorDrivenTodoRequiresAnchorRef
     case floatingTodoRequiresPinnedWindow
     case pinnedWindowStartAfterEnd
     case unsupportedDateComponents(context: String, fields: [String])
+}
+
+extension TodoValidationError: LocalizedError {
+    var errorDescription: String? {
+        switch self {
+        case .blankTodoId:
+            return "Unable to create a valid Todo ID. Please try again."
+        case .blankTodoTitle:
+            return "Enter a Todo title before saving."
+        case .memberSubjectRequiresMemberId:
+            return "Choose a member, Family, or Undetermined before saving this Todo."
+        case .onlyMemberSubjectCanStoreMemberId:
+            return "Only member Todos can include a selected member."
+        case .anchorDrivenTodoRequiresAnchorRef:
+            return "Guide Todos require a valid anchor member before saving."
+        case .floatingTodoRequiresPinnedWindow:
+            return "Choose a date before saving this Todo."
+        case .pinnedWindowStartAfterEnd:
+            return "Todo schedule start must be on or before the end date."
+        case .unsupportedDateComponents(let context, let fields):
+            return "\(context) uses unsupported schedule fields: \(fields.joined(separator: ", "))."
+        }
+    }
 }
 
 private extension Array where Element == TodoValidationError {

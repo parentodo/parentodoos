@@ -41,7 +41,7 @@ Rules가 하지 않는 항목:
 - Rescheduling/Home: `todos(status ASC, window_end ASC)`.
 - subscription-scoped guide/todo 조회: `todos(guide_id ASC, subscription_id ASC, window_start ASC)`.
 - Guide lifecycle 조회: `guideSubscriptions(guide_document_id ASC, unsubscribed_at ASC)`.
-- Activity history: `activities(todo_id ASC, occurred_at DESC)`.
+- Activity feed: `activities(created_at DESC)`. The base family feed does not filter by `todo_id`; Todo IDs live inside activity snapshot/target payloads.
 
 ## Emulator seed
 

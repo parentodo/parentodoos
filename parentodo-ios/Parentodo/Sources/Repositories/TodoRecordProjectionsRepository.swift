@@ -11,6 +11,8 @@ extension AnchorKind {
             self = .dueDate
         case .schoolEntryDate:
             self = .schoolEntryDate
+        case .weddingDate:
+            self = .weddingDate
         }
     }
 }
@@ -24,31 +26,17 @@ extension AnchorType {
             self = .dueDate
         case .schoolEntryDate:
             self = .schoolEntryDate
+        case .weddingDate:
+            self = .weddingDate
         }
     }
 }
 
 extension GuideRecord {
-    /// One subscription per Guide × Member pair. Legacy guide docs stored member
-    /// ids as an array; repository callers can project that document into the
-    /// new domain contract without changing the Firestore shape in-place.
+    /// Guide subscriptions are the authoritative Phase 1 guide-member lifecycle
+    /// records. Legacy guide assignee arrays are intentionally ignored.
     var guideSubscriptions: [GuideSubscription] {
-        if !subscriptions.isEmpty {
-            return subscriptions
-        }
-        return assignedMemberIds.map { memberId in
-            GuideSubscription(
-                id: "\(id):\(memberId)",
-                guideId: sourceGuideId,
-                subjectKind: .member,
-                subjectMemberId: memberId,
-                anchorRef: AnchorRef(memberId: memberId, kind: AnchorKind(anchorType: anchorType)),
-                guideVersion: guideVersion,
-                startedAt: createdAt ?? Date(timeIntervalSince1970: 0),
-                unsubscribedAt: unsubscribedAt,
-                pendingUpgradeTo: pendingUpgradeTo
-            )
-        }
+        subscriptions
     }
 }
 
@@ -57,10 +45,8 @@ extension Todo {
         Todo(
             id: id,
             guideId: guideId,
-            guideItemId: guideItemId,
             subscriptionId: subscriptionId,
             title: title,
-            assignedMemberId: assignedMemberId,
             subjectKindOverride: subjectKindOverride,
             subjectMemberIdOverride: subjectMemberIdOverride,
             anchorRef: anchorRef,
@@ -68,7 +54,6 @@ extension Todo {
             scheduleRule: scheduleRule,
             shiftIntent: shiftIntent,
             guideVersion: guideVersion,
-            userDeltaDays: userDeltaDays,
             sortOrder: sortOrder,
             windowStart: windowStart,
             windowEnd: windowEnd,
@@ -76,6 +61,8 @@ extension Todo {
             dueAt: dueAt,
             memo: memo,
             status: status,
+            updatedBy: updatedBy,
+            completedBy: completedBy,
             completedAt: completedAt,
             taskType: taskType,
             createdAt: createdAt,
@@ -87,12 +74,12 @@ extension Todo {
     }
 
     var subjectKind: SubjectKind {
-        subjectKindOverride ?? ((subjectMemberIdOverride ?? assignedMemberId) == nil ? .family : .member)
+        subjectKindOverride ?? (subjectMemberIdOverride == nil ? .family : .member)
     }
 
     var subjectMemberId: String? {
         guard subjectKind == .member else { return nil }
-        return subjectMemberIdOverride ?? assignedMemberId
+        return subjectMemberIdOverride
     }
 
     /// Contract projection used by repository boundaries and validators while
@@ -101,7 +88,6 @@ extension Todo {
         TodoContract(
             id: id,
             guideId: guideId,
-            guideItemId: guideItemId,
             subscriptionId: subscriptionId,
             title: title,
             subjectKind: subjectKind,
@@ -116,17 +102,21 @@ extension Todo {
 
     var activitySnapshot: TodoSnapshot {
         TodoSnapshot(
+            todoId: id,
             title: title,
-            guideId: guideId,
-            guideItemId: guideItemId,
-            subscriptionId: subscriptionId,
+            status: status,
+            windowStart: windowStart,
+            windowEnd: windowEnd,
+            precision: precision,
+            shiftIntent: resolvedShiftIntent,
             subjectKind: subjectKind,
             subjectMemberId: subjectMemberId,
-            status: status,
-            windowStart: Date.fromISODateString(windowStart) ?? Self.fallbackSnapshotDate,
-            windowEnd: Date.fromISODateString(windowEnd) ?? Self.fallbackSnapshotDate,
-            precision: precision,
-            dueAt: dueAt
+            guideId: guideId,
+            guideVersion: guideVersion,
+            subscriptionId: subscriptionId,
+            updatedBy: updatedBy,
+            completedBy: completedBy,
+            completedAt: completedAt
         )
     }
 

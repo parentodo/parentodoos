@@ -60,7 +60,6 @@ extension TodoRepository {
     ) -> GuideRecord? {
         guard let first = subscriptions.first,
               let anchorKind = first.anchorRef?.kind else { return nil }
-        let memberValues = subscriptions.compactMap(\.subjectMemberId)
         let unsubscribedAt = subscriptions.allSatisfy { $0.unsubscribedAt != nil }
             ? subscriptions.compactMap(\.unsubscribedAt).max()
             : nil
@@ -68,7 +67,6 @@ extension TodoRepository {
             id: guideDocumentId,
             sourceGuideId: first.guideId,
             anchorType: AnchorType(anchorKind: anchorKind),
-            assignedMemberIds: memberValues,
             guideVersion: subscriptions.map(\.guideVersion).max() ?? first.guideVersion,
             createdAt: subscriptions.map(\.startedAt).min(),
             updatedAt: subscriptions.compactMap(\.approvedAt).max(),

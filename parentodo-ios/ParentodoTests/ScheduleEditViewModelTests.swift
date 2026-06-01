@@ -2,6 +2,8 @@ import Testing
 import Foundation
 @testable import Parentodo
 
+// swiftlint:disable type_body_length
+
 // MARK: - ScheduleEditViewModel Tests
 
 @Suite("ScheduleEditViewModel")
@@ -22,26 +24,32 @@ struct ScheduleEditViewModelTests {
 
     private func makeTodo(
         guideId: String? = "guide-1",
+        subscriptionId: String? = "sub-1",
+        id: String = "todo-1",
         windowStart: String = "2026-06-01",
-        windowEnd: String = "2026-06-07"
+        windowEnd: String = "2026-06-07",
+        sortOrder: Int = 1,
+        minIntervalFromPrevious: DateComponents? = nil,
+        taskType: TaskType? = nil
     ) -> Todo {
         Todo(
-            id: "todo-1",
+            id: id,
             guideId: guideId,
-            guideItemId: guideId != nil ? "item-1" : nil,
+            subscriptionId: guideId == nil ? nil : subscriptionId,
             title: "예방접종",
-            assignedMemberId: "m1",
-            scheduleRule: nil,
-            userDeltaDays: 0,
-            sortOrder: 1,
+            scheduleRule: guideId == nil ? nil : ScheduleRule(
+                distance: DateComponents(day: sortOrder),
+                minIntervalFromPrevious: minIntervalFromPrevious
+            ),
+            sortOrder: sortOrder,
             windowStart: windowStart,
             windowEnd: windowEnd,
             precision: .week,
             dueAt: nil,
             memo: nil,
-            status: .open,
+            status: .pending,
             completedAt: nil,
-            taskType: nil,
+            taskType: taskType,
             createdAt: nil
         )
     }
@@ -249,6 +257,43 @@ struct ScheduleEditViewModelTests {
         #expect(vm.isDismissed == false)
     }
 
+    @Test("confirmDateSelection blocks min interval violation before mode selection and repository write")
+    @MainActor func confirmDateSelectionBlocksMinIntervalBeforeSave() async {
+        let previous = makeTodo(
+            id: "dose-1",
+            windowStart: "2026-05-01",
+            windowEnd: "2026-05-01",
+            sortOrder: 1
+        )
+        let target = makeTodo(
+            id: "dose-2",
+            windowStart: "2026-06-01",
+            windowEnd: "2026-06-01",
+            sortOrder: 2,
+            minIntervalFromPrevious: DateComponents(weekOfYear: 4)
+        )
+        let repo = MockTodoRepository()
+        let store = FamilyDataStore(
+            todoRepo: repo,
+            familyRepo: MockFamilyRepository(),
+            userRepo: MockUserRepository()
+        )
+        seedActor(in: store)
+        store.todos = [previous, target]
+
+        let vm = ScheduleEditViewModel(todo: target, store: store)
+        vm.adjustDays(-14)
+        vm.confirmDateSelection()
+        await waitForRepositoryTask()
+
+        #expect(vm.errorMessage?.contains("Earliest allowed date is 2026-05-29") == true)
+        #expect(vm.sheetStep == .stepperSelect)
+        #expect(vm.isDismissed == false)
+        #expect(store.todos.first { $0.id == "dose-2" }?.windowStart == "2026-06-01")
+        #expect(!repo.batchUpdateCalled)
+        #expect(!repo.chainShiftTransactionCalled)
+    }
+
     @Test("confirmDateSelection executes immediately for custom todo")
     @MainActor func confirmDateSelectionCustomTodo() async throws {
         let vm = makeVM(guideId: nil)
@@ -257,6 +302,35 @@ struct ScheduleEditViewModelTests {
         // Custom todos trigger executeCustomShift via Task — isDismissed may be set async
         // Just verify it didn't go to shiftModeSelect
         #expect(vm.sheetStep != .shiftModeSelect)
+    }
+
+    @Test("custom schedule edit rejects unsupported selected time before save")
+    @MainActor func customScheduleEditRejectsUnsupportedTimeBeforeSave() async {
+        let target = makeTodo(
+            guideId: nil,
+            windowStart: "2026-06-01",
+            windowEnd: "2026-06-01"
+        )
+        let repo = MockTodoRepository()
+        let store = FamilyDataStore(
+            todoRepo: repo,
+            familyRepo: MockFamilyRepository(),
+            userRepo: MockUserRepository()
+        )
+        seedActor(in: store)
+        store.todos = [target]
+
+        let vm = ScheduleEditViewModel(todo: target, store: store)
+        vm.sheetStep = .datePicker
+        vm.selectedDate = makeDate(year: 2026, month: 6, day: 3, hour: 9, minute: 30)
+        vm.confirmDateSelection()
+        await waitForRepositoryTask()
+
+        #expect(vm.errorMessage?.contains("Unsupported fields: hour, minute") == true)
+        #expect(vm.isDismissed == false)
+        #expect(vm.sheetStep == .datePicker)
+        #expect(!repo.batchUpdateCalled)
+        #expect(store.todos.first?.windowStart == "2026-06-01")
     }
 
     // MARK: - shiftConfirmText
@@ -291,12 +365,13 @@ struct ScheduleEditViewModelTests {
     @MainActor func executeShiftUsesLiveLookupNotStaleSnapshot() async {
         // Seed store with todo A at 2026-06-01 (guide todo — solo shift requires guideId)
         let snapshot = makeTodo(guideId: "guide-1", windowStart: "2026-06-01", windowEnd: "2026-06-07")
+        let repo = MockTodoRepository()
         let store = FamilyDataStore(
-            todoRepo: MockTodoRepository(),
+            todoRepo: repo,
             familyRepo: MockFamilyRepository(),
             userRepo: MockUserRepository()
         )
-        store.familyId = "fam-1"
+        seedActor(in: store)
         store.todos = [snapshot]
 
         // Sheet opens with snapshot A
@@ -315,5 +390,187 @@ struct ScheduleEditViewModelTests {
         // Expected final: A' + 2 = 2026-06-04 (not A + 2 = 2026-06-03)
         #expect(store.todos.first?.windowStart == "2026-06-04")
         #expect(vm.isDismissed == true)
+        await waitForRepositoryTask()
+        #expect(repo.batchUpdateCalled)
+        #expect(repo.capturedBatchUpdates.count == 1)
+        #expect(repo.capturedBatchUpdates.first?.fields["window_start"] as? String == "2026-06-04")
+    }
+
+    @Test("executeShift surfaces interval validator errors and does not persist")
+    @MainActor func executeShiftBlocksValidatorViolationBeforeSave() async {
+        let previous = makeTodo(
+            id: "dose-1",
+            windowStart: "2026-05-01",
+            windowEnd: "2026-05-01",
+            sortOrder: 1
+        )
+        let target = makeTodo(
+            id: "dose-2",
+            windowStart: "2026-06-01",
+            windowEnd: "2026-06-01",
+            sortOrder: 2,
+            minIntervalFromPrevious: DateComponents(weekOfYear: 4)
+        )
+        let repo = MockTodoRepository()
+        let store = FamilyDataStore(
+            todoRepo: repo,
+            familyRepo: MockFamilyRepository(),
+            userRepo: MockUserRepository()
+        )
+        seedActor(in: store)
+        store.todos = [previous, target]
+
+        let vm = ScheduleEditViewModel(todo: target, store: store)
+        vm.adjustDays(-14)
+        await vm.executeShift(mode: .soloRelative)
+
+        #expect(store.todos.first { $0.id == "dose-2" }?.windowStart == "2026-06-01")
+        #expect(!repo.batchUpdateCalled)
+        #expect(vm.isDismissed == false)
+        #expect(vm.errorMessage?.contains("Earliest allowed date is 2026-05-29") == true)
+    }
+
+    @Test("executeShift with chain surfaces interval validator errors and does not persist")
+    @MainActor func executeShiftWithChainBlocksValidatorViolationBeforeSave() async {
+        let previous = makeTodo(
+            id: "dose-1",
+            windowStart: "2026-05-01",
+            windowEnd: "2026-05-01",
+            sortOrder: 1
+        )
+        let target = makeTodo(
+            id: "dose-2",
+            windowStart: "2026-06-01",
+            windowEnd: "2026-06-01",
+            sortOrder: 2,
+            minIntervalFromPrevious: DateComponents(weekOfYear: 4)
+        )
+        let repo = MockTodoRepository()
+        let store = FamilyDataStore(
+            todoRepo: repo,
+            familyRepo: MockFamilyRepository(),
+            userRepo: MockUserRepository()
+        )
+        seedActor(in: store)
+        store.todos = [previous, target]
+
+        let vm = ScheduleEditViewModel(todo: target, store: store)
+        vm.sheetStep = .shiftModeSelect
+        vm.adjustDays(-14)
+        await vm.executeShift(mode: .withChain)
+
+        #expect(store.todos.first { $0.id == "dose-2" }?.windowStart == "2026-06-01")
+        #expect(!repo.batchUpdateCalled)
+        #expect(!repo.chainShiftTransactionCalled)
+        #expect(vm.sheetStep == .shiftModeSelect)
+        #expect(vm.isDismissed == false)
+        #expect(vm.errorMessage?.contains("Earliest allowed date is 2026-05-29") == true)
+    }
+
+    @Test("guide schedule edit rejects unsupported selected time before repository write")
+    @MainActor func guideScheduleEditRejectsUnsupportedTimeBeforeRepositoryWrite() async {
+        let target = makeTodo(
+            guideId: "guide-1",
+            windowStart: "2026-06-01",
+            windowEnd: "2026-06-01"
+        )
+        let repo = MockTodoRepository()
+        let store = FamilyDataStore(
+            todoRepo: repo,
+            familyRepo: MockFamilyRepository(),
+            userRepo: MockUserRepository()
+        )
+        seedActor(in: store)
+        store.todos = [target]
+
+        let vm = ScheduleEditViewModel(todo: target, store: store)
+        vm.sheetStep = .shiftModeSelect
+        vm.selectedShiftMode = .soloRelative
+        vm.selectedDate = makeDate(year: 2026, month: 6, day: 3, hour: 9, minute: 30)
+        await vm.executeShift(mode: .soloRelative)
+        await waitForRepositoryTask()
+
+        #expect(vm.errorMessage?.contains("Unsupported fields: hour, minute") == true)
+        #expect(vm.isDismissed == false)
+        #expect(vm.sheetStep == .shiftModeSelect)
+        #expect(!repo.batchUpdateCalled)
+        #expect(!repo.chainShiftTransactionCalled)
+        #expect(store.todos.first?.windowStart == "2026-06-01")
+    }
+
+    @Test("view model shift can drive coordinator reschedule without duplicate notifications")
+    @MainActor func shiftedTodoReschedulesCoordinatorWithoutDuplicateNotifications() async {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
+        let today = Date().isoDateString
+        let tomorrow = ScheduleShiftService.addDays(1, to: today)
+        let target = makeTodo(
+            id: "briefing-target",
+            windowStart: tomorrow,
+            windowEnd: tomorrow,
+            taskType: .annualCalendarEvent
+        )
+        let repo = MockTodoRepository()
+        let store = FamilyDataStore(
+            todoRepo: repo,
+            familyRepo: MockFamilyRepository(),
+            userRepo: MockUserRepository()
+        )
+        seedActor(in: store)
+        store.todos = [target]
+
+        let vm = ScheduleEditViewModel(todo: target, store: store)
+        vm.selectedDate = Date.fromISODateString(today)
+        await vm.executeShift(mode: .soloRelative)
+
+        let mockCenter = MockNotificationCenter()
+        let coordinator = RescheduleCoordinator(notificationCenter: mockCenter)
+        coordinator.todos = store.todos
+        mockCenter.drainMutationSignals()
+        coordinator.rescheduleOnForeground()
+        #expect(mockCenter.waitForQuiescence())
+        await waitForRepositoryTask()
+
+        #expect(Set(mockCenter.addedIdentifiers).count == mockCenter.addedIdentifiers.count)
+        #expect(store.todos.first?.windowStart == today)
+        #expect(repo.capturedBatchUpdates.count == 1)
+    }
+
+    @MainActor
+    private func seedActor(in store: FamilyDataStore) {
+        store.familyId = "fam-1"
+        store.currentUserId = "user-1"
+        store.members = [
+            FamilyMemberInfo(
+                id: "parent-1",
+                name: "Parent",
+                role: "parent",
+                gender: "female",
+                isBorn: true,
+                birthDate: nil,
+                userId: "user-1"
+            )
+        ]
+    }
+
+    private func waitForRepositoryTask() async {
+        try? await Task.sleep(for: .milliseconds(100))
+    }
+
+    private func makeDate(
+        year: Int,
+        month: Int,
+        day: Int,
+        hour: Int,
+        minute: Int = 0
+    ) -> Date {
+        var components = DateComponents()
+        components.year = year
+        components.month = month
+        components.day = day
+        components.hour = hour
+        components.minute = minute
+        return ScheduleResolver.gregorianCalendar.date(from: components) ?? Date()
     }
 }
+
+// swiftlint:enable type_body_length

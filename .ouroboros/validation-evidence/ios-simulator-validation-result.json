@@ -1,0 +1,11 @@
+{
+  "status": "blocked",
+  "passed": false,
+  "exitCode": 1,
+  "testsRun": null,
+  "testsFailed": 0,
+  "failures": [],
+  "blockedReason": "iOS simulator validation timed out",
+  "durationMs": 10030,
+  "command": "xcodebuild test -project Parentodo.xcodeproj -scheme Parentodo -testPlan Parentodo -destination platform=iOS Simulator,name=iPhone 17 Pro -resultBundlePath /Users/jpark/parentodoos/parentodo-ios/build/test_output/Parentodo-simulator-validation.xcresult CODE_SIGNING_ALLOWED=NO"
+}

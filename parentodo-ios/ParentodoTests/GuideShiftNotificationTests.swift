@@ -117,7 +117,7 @@ struct GuideShiftNotificationTests {
 
         print("=== Phase 4: After shift (delta: \(deltaDays)d) ===")
         for todo in todos {
-            print("  \(todo.title): \(todo.windowStart) ~ \(todo.windowEnd) (deltaDays=\(todo.userDeltaDays))")
+            print("  \(todo.title): \(todo.windowStart) ~ \(todo.windowEnd)")
         }
 
         // First todo should now start around today
@@ -125,9 +125,13 @@ struct GuideShiftNotificationTests {
         let daysDiff = abs(ScheduleShiftService.daysBetween(firstStart, today.isoDateString))
         #expect(daysDiff <= 1, "First todo should be within 1d of today, got \(firstStart) (diff=\(daysDiff))")
 
-        // All todos should accumulate the same userDeltaDays
+        // All todos should accumulate the same relative shift intent.
         for todo in todos {
-            #expect(todo.userDeltaDays == deltaDays, "\(todo.title) deltaDays=\(todo.userDeltaDays), expected \(deltaDays)")
+            guard case .relativeOffset(let offset) = todo.shiftIntent else {
+                Issue.record("\(todo.title) expected relativeOffset shift intent")
+                continue
+            }
+            #expect(offset.day == deltaDays, "\(todo.title) day offset=\(offset.day ?? 0), expected \(deltaDays)")
         }
 
         // Relative spacing preserved: item 2 should be ~30d after item 1
@@ -378,11 +382,8 @@ struct GuideShiftNotificationTests {
             return Todo(
                 id: "todo-g8-\(idx + 1)",
                 guideId: guideId,
-                guideItemId: item.id,
                 title: item.title,
-                assignedMemberId: "child-1",
                 scheduleRule: item.scheduleRule,
-                userDeltaDays: 0,
                 sortOrder: item.sortOrder,
                 windowStart: window.windowStart,
                 windowEnd: window.windowEnd,

@@ -436,9 +436,9 @@ struct HomeSubComponentsRenderTests {
     @Test("TodoItemRowFigma renders")
     @MainActor func todoItemRow() {
         let todo = Todo(
-            id: "render-1", guideId: nil, guideItemId: nil,
-            title: "Test Todo", assignedMemberId: "m1",
-            scheduleRule: nil, userDeltaDays: 0, sortOrder: 1,
+            id: "render-1", guideId: nil,
+            title: "Test Todo",
+            scheduleRule: nil, sortOrder: 1,
             windowStart: Date().isoDateString, windowEnd: Date().isoDateString,
             precision: .day, dueAt: nil, memo: nil,
             status: .open, completedAt: nil,
@@ -452,9 +452,9 @@ struct HomeSubComponentsRenderTests {
     @Test("TodoItemRowFigma renders completed item")
     @MainActor func todoItemRowCompleted() {
         let todo = Todo(
-            id: "render-2", guideId: nil, guideItemId: nil,
-            title: "Done Todo", assignedMemberId: "m1",
-            scheduleRule: nil, userDeltaDays: 0, sortOrder: 1,
+            id: "render-2", guideId: nil,
+            title: "Done Todo",
+            scheduleRule: nil, sortOrder: 1,
             windowStart: Date().isoDateString, windowEnd: Date().isoDateString,
             precision: .day, dueAt: nil, memo: nil,
             status: .done, completedAt: Date(), taskType: nil, createdAt: nil

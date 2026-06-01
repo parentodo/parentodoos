@@ -72,10 +72,12 @@ struct GuideShiftNotificationEmulatorTests {
         // === Step 4: Wire up FamilyDataStore + Coordinator ===
         let store = FamilyDataStore()
         store.familyId = familyId
+        store.currentUserId = "test-user"
         store.todos = todos
         store.members = [
             FamilyMemberInfo(id: memberId, name: "Alex", role: "child",
-                             gender: "Boy", isBorn: true, birthDate: childBirthDate)
+                             gender: "Boy", isBorn: true, birthDate: childBirthDate),
+            Self.parentMember()
         ]
 
         let mockCenter = MockNotificationCenter()
@@ -118,7 +120,7 @@ struct GuideShiftNotificationEmulatorTests {
                     "taskType lost after batchUpdate: '\(todo.title)' has \(String(describing: todo.taskType))")
         }
 
-        // ShiftIntent must persist; legacy userDeltaDays is no longer written to Firestore.
+        // ShiftIntent must persist; legacy day-delta field is no longer written to Firestore.
         for todo in refreshed {
             #expect(todo.shiftIntent != nil, "shiftIntent should persist for \(todo.title)")
         }
@@ -190,7 +192,9 @@ struct GuideShiftNotificationEmulatorTests {
         let todos = try await todoRepo.fetchTodos(familyId: familyId)
         let store = FamilyDataStore()
         store.familyId = familyId
+        store.currentUserId = "test-user"
         store.todos = todos
+        store.members = [Self.parentMember()]
 
         let revisionBefore = store.todosRevision
 
@@ -253,7 +257,11 @@ struct GuideShiftNotificationEmulatorTests {
             }
             return (todoId: todo.id, fields: fields)
         }
-        try await todoRepo.batchUpdateTodos(familyId: familyId, updates: updates)
+        try await todoRepo.batchUpdateTodos(
+            familyId: familyId,
+            updates: updates,
+            actorMemberId: "parent-actor"
+        )
 
         // Fetch after roundtrip
         let after = try await todoRepo.fetchTodos(familyId: familyId)
@@ -284,6 +292,18 @@ struct GuideShiftNotificationEmulatorTests {
         return Calendar(identifier: .gregorian).date(from: components)!
     }
 
+    private static func parentMember() -> FamilyMemberInfo {
+        FamilyMemberInfo(
+            id: "parent-actor",
+            name: "Parent",
+            role: MemberRole.parent.rawValue,
+            gender: "female",
+            isBorn: true,
+            birthDate: nil,
+            userId: "test-user"
+        )
+    }
+
     @MainActor
     private func seedFamilyAndMember(
         familyId: String, childName: String, birthDate: Date
@@ -308,6 +328,16 @@ struct GuideShiftNotificationEmulatorTests {
             "created_at": FieldValue.serverTimestamp(),
             "updated_at": FieldValue.serverTimestamp()
         ])
+        try await db.collection("family").document(familyId).collection("members")
+            .document("parent-actor").setData([
+                "name": "Parent",
+                "role": MemberRole.parent.rawValue,
+                "gender": "female",
+                "is_born": true,
+                "user_id": "test-user",
+                "created_at": FieldValue.serverTimestamp(),
+                "updated_at": FieldValue.serverTimestamp()
+            ])
         return memberRef.documentID
     }
 

@@ -7,10 +7,8 @@ import FirebaseFirestore
 struct Todo: Identifiable, Sendable, Equatable {
     let id: String                    // Firestore document ID
     let guideId: String?                // null = custom todo
-    let guideItemId: String?       // null = custom todo
     let subscriptionId: String?          // GuideSubscription document ID; nil for manual todos
     var title: String
-    let assignedMemberId: String?
     let subjectKindOverride: SubjectKind?
     let subjectMemberIdOverride: String?
     let anchorRef: AnchorRef?
@@ -18,7 +16,6 @@ struct Todo: Identifiable, Sendable, Equatable {
     let scheduleRule: ScheduleRule?   // immutable, null for custom
     var shiftIntent: ShiftIntent?
     let guideVersion: Int?
-    var userDeltaDays: Int
     var sortOrder: Int
     var windowStart: String           // "YYYY-MM-DD"
     var windowEnd: String             // "YYYY-MM-DD"
@@ -26,6 +23,8 @@ struct Todo: Identifiable, Sendable, Equatable {
     var dueAt: Date?
     var memo: String?
     var status: TodoStatus
+    var updatedBy: String?
+    var completedBy: String?
     var completedAt: Date?
     let taskType: TaskType?           // immutable, assigned at creation from GuideItem; nil = Track 1 safety default
     let createdAt: Date?              // Firestore created_at; used as tie-breaker when windowStart is identical
@@ -33,14 +32,13 @@ struct Todo: Identifiable, Sendable, Equatable {
     let archivedBy: String?
     let deletedAt: Date?
     let pendingPurgeAt: Date?
+    let previousStatus: TodoStatus?
 
     init(
         id: String,
         guideId: String?,
-        guideItemId: String?,
         subscriptionId: String? = nil,
         title: String,
-        assignedMemberId: String?,
         subjectKindOverride: SubjectKind? = nil,
         subjectMemberIdOverride: String? = nil,
         anchorRef: AnchorRef? = nil,
@@ -48,7 +46,6 @@ struct Todo: Identifiable, Sendable, Equatable {
         scheduleRule: ScheduleRule?,
         shiftIntent: ShiftIntent? = nil,
         guideVersion: Int? = nil,
-        userDeltaDays: Int,
         sortOrder: Int,
         windowStart: String,
         windowEnd: String,
@@ -56,20 +53,21 @@ struct Todo: Identifiable, Sendable, Equatable {
         dueAt: Date?,
         memo: String?,
         status: TodoStatus,
+        updatedBy: String? = nil,
+        completedBy: String? = nil,
         completedAt: Date?,
         taskType: TaskType?,
         createdAt: Date?,
         archivedAt: Date? = nil,
         archivedBy: String? = nil,
         deletedAt: Date? = nil,
-        pendingPurgeAt: Date? = nil
+        pendingPurgeAt: Date? = nil,
+        previousStatus: TodoStatus? = nil
     ) {
         self.id = id
         self.guideId = guideId
-        self.guideItemId = guideItemId
         self.subscriptionId = subscriptionId
         self.title = title
-        self.assignedMemberId = assignedMemberId
         self.subjectKindOverride = subjectKindOverride
         self.subjectMemberIdOverride = subjectMemberIdOverride
         self.anchorRef = anchorRef
@@ -77,7 +75,6 @@ struct Todo: Identifiable, Sendable, Equatable {
         self.scheduleRule = scheduleRule
         self.shiftIntent = shiftIntent
         self.guideVersion = guideVersion
-        self.userDeltaDays = userDeltaDays
         self.sortOrder = sortOrder
         self.windowStart = windowStart
         self.windowEnd = windowEnd
@@ -85,6 +82,8 @@ struct Todo: Identifiable, Sendable, Equatable {
         self.dueAt = dueAt
         self.memo = memo
         self.status = status
+        self.updatedBy = updatedBy
+        self.completedBy = completedBy
         self.completedAt = completedAt
         self.taskType = taskType
         self.createdAt = createdAt
@@ -92,15 +91,15 @@ struct Todo: Identifiable, Sendable, Equatable {
         self.archivedBy = archivedBy
         self.deletedAt = deletedAt
         self.pendingPurgeAt = pendingPurgeAt
+        self.previousStatus = previousStatus
     }
 
     /// Composite identity used by ForEach to force row teardown/rebuild whenever
-    /// the schedule shifts or status changes. Including windowStart / windowEnd
-    /// / userDeltaDays / sortOrder / status means a mutation produces a fresh
-    /// ForEach element identity, which bypasses SwiftUI's stale-body cache on
-    /// @Observable updates.
+    /// the schedule shifts or status changes. Including windowStart / windowEnd /
+    /// sortOrder / status means a mutation produces a fresh ForEach element identity,
+    /// which bypasses SwiftUI's stale-body cache on @Observable updates.
     var renderIdentity: String {
-        "\(id)|\(windowStart)|\(windowEnd)|\(userDeltaDays)|\(sortOrder)|\(status.rawValue)"
+        "\(id)|\(windowStart)|\(windowEnd)|\(sortOrder)|\(status.rawValue)"
     }
 }
 
@@ -111,7 +110,6 @@ struct GuideRecord: Identifiable, Sendable {
     let id: String                    // Firestore document ID
     let sourceGuideId: String         // matches Guide.id
     let anchorType: AnchorType
-    let assignedMemberIds: [String]
     let guideVersion: Int
     let createdAt: Date?
     let updatedAt: Date?
@@ -123,7 +121,6 @@ struct GuideRecord: Identifiable, Sendable {
         id: String,
         sourceGuideId: String,
         anchorType: AnchorType,
-        assignedMemberIds: [String],
         guideVersion: Int = 1,
         createdAt: Date? = nil,
         updatedAt: Date? = nil,
@@ -134,7 +131,6 @@ struct GuideRecord: Identifiable, Sendable {
         self.id = id
         self.sourceGuideId = sourceGuideId
         self.anchorType = anchorType
-        self.assignedMemberIds = assignedMemberIds
         self.guideVersion = guideVersion
         self.createdAt = createdAt
         self.updatedAt = updatedAt

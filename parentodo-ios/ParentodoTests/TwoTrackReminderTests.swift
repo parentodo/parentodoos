@@ -7,9 +7,7 @@ import Foundation
 private func makeTodo(
     id: String = "todo-1",
     guideId: String? = "guide-1",
-    guideItemId: String? = "item-1",
     title: String = "Test Todo",
-    assignedMemberId: String = "member-1",
     taskType: TaskType? = .hardLegalDeadline,
     windowStart: String = "2026-04-01",
     windowEnd: String = "2026-04-30",
@@ -18,11 +16,8 @@ private func makeTodo(
     Todo(
         id: id,
         guideId: guideId,
-        guideItemId: guideItemId,
         title: title,
-        assignedMemberId: assignedMemberId,
         scheduleRule: nil,
-        userDeltaDays: 0,
         sortOrder: 0,
         windowStart: windowStart,
         windowEnd: windowEnd,
@@ -85,7 +80,7 @@ struct TrackClassifierTests {
 
     @Test("custom todo (guideId nil) → Track 2 briefing")
     func customTodoAlwaysTrack2() {
-        let customTodo = makeTodo(guideId: nil, guideItemId: nil, taskType: .trueFuzzyWindow)
+        let customTodo = makeTodo(guideId: nil, taskType: .trueFuzzyWindow)
         #expect(TrackClassifier.classify(todo: customTodo) == .track2Briefing)
     }
 
@@ -605,14 +600,14 @@ struct InvariantTests {
     @Test("Custom todos (guideId nil) are always Track 2")
     func customTodosAlwaysTrack2() {
         for taskType in TaskType.allCases {
-            let customTodo = makeTodo(guideId: nil, guideItemId: nil, taskType: taskType)
+            let customTodo = makeTodo(guideId: nil, taskType: taskType)
             #expect(
                 TrackClassifier.classify(todo: customTodo) == .track2Briefing,
                 "Custom todo with taskType \(taskType) must be Track 2"
             )
         }
         // Also nil taskType
-        let nilType = makeTodo(guideId: nil, guideItemId: nil, taskType: nil)
+        let nilType = makeTodo(guideId: nil, taskType: nil)
         #expect(TrackClassifier.classify(todo: nilType) == .track2Briefing)
     }
 }
@@ -793,19 +788,17 @@ struct MigrationTests {
         )
     }
 
-    @Test("todos with nil taskType get backfilled from guide")
-    func backfillsNilTaskType() {
-        let todo = makeTodo(guideId: "guide-1", guideItemId: "item-1", taskType: nil)
+    @Test("todos with nil taskType are not backfilled without legacy guide item identity")
+    func nilTaskTypeIsNotBackfilled() {
+        let todo = makeTodo(guideId: "guide-1", taskType: nil)
         let guide = makeGuide(id: "guide-1", itemId: "item-1", taskType: .preEventCountdown)
         let results = TaskTypeMigration.migrateIfNeeded(todos: [todo], guides: [guide])
-        #expect(results.count == 1)
-        #expect(results.first?.todoId == "todo-1")
-        #expect(results.first?.taskType == .preEventCountdown)
+        #expect(results.isEmpty)
     }
 
     @Test("todos with existing taskType are skipped")
     func skipsExistingTaskType() {
-        let todo = makeTodo(guideId: "guide-1", guideItemId: "item-1", taskType: .hardLegalDeadline)
+        let todo = makeTodo(guideId: "guide-1", taskType: .hardLegalDeadline)
         let guide = makeGuide(id: "guide-1", itemId: "item-1", taskType: .preEventCountdown)
         let results = TaskTypeMigration.migrateIfNeeded(todos: [todo], guides: [guide])
         #expect(results.isEmpty)
@@ -813,7 +806,7 @@ struct MigrationTests {
 
     @Test("orphaned todos (no guide match) are omitted — Track 1 safety default applies")
     func orphanedTodosOmitted() {
-        let todo = makeTodo(guideId: "guide-99", guideItemId: "item-99", taskType: nil)
+        let todo = makeTodo(guideId: "guide-99", taskType: nil)
         let guide = makeGuide(id: "guide-1", itemId: "item-1")
         let results = TaskTypeMigration.migrateIfNeeded(todos: [todo], guides: [guide])
         #expect(results.isEmpty)
@@ -823,20 +816,19 @@ struct MigrationTests {
 
     @Test("todos without guideId are skipped (custom todos)")
     func customTodosSkipped() {
-        let todo = makeTodo(guideId: nil, guideItemId: nil, taskType: nil)
+        let todo = makeTodo(guideId: nil, taskType: nil)
         let guide = makeGuide()
         let results = TaskTypeMigration.migrateIfNeeded(todos: [todo], guides: [guide])
         #expect(results.isEmpty)
     }
 
-    @Test("multiple todos only backfills those with nil taskType")
-    func mixedBatchOnlyBackfillsNil() {
-        let nilTodo = makeTodo(id: "todo-nil", guideId: "guide-1", guideItemId: "item-1", taskType: nil)
-        let existingTodo = makeTodo(id: "todo-existing", guideId: "guide-1", guideItemId: "item-1", taskType: .dailyRecurringHabit)
+    @Test("multiple todos are not backfilled without legacy guide item identity")
+    func mixedBatchIsNotBackfilled() {
+        let nilTodo = makeTodo(id: "todo-nil", guideId: "guide-1", taskType: nil)
+        let existingTodo = makeTodo(id: "todo-existing", guideId: "guide-1", taskType: .dailyRecurringHabit)
         let guide = makeGuide(id: "guide-1", itemId: "item-1", taskType: .preEventCountdown)
         let results = TaskTypeMigration.migrateIfNeeded(todos: [nilTodo, existingTodo], guides: [guide])
-        #expect(results.count == 1)
-        #expect(results.first?.todoId == "todo-nil")
+        #expect(results.isEmpty)
     }
 }
 
@@ -1707,21 +1699,20 @@ struct MigrationExtendedTests {
 
     @Test("Guide item with nil taskType is excluded from lookup")
     func guideItemWithNilTaskTypeExcluded() {
-        let todo = makeTodo(guideId: "g1", guideItemId: "i1", taskType: nil)
+        let todo = makeTodo(guideId: "g1", taskType: nil)
         let guide = makeGuide(id: "g1", itemId: "i1", taskType: nil)  // item has no taskType
         let results = TaskTypeMigration.migrateIfNeeded(todos: [todo], guides: [guide])
         // Orphaned because guide item has nil taskType → omitted
         #expect(results.isEmpty)
     }
 
-    @Test("Multiple guides, correct guide matched")
-    func multipleGuidesCorrectMatch() {
-        let todo = makeTodo(guideId: "g2", guideItemId: "i2", taskType: nil)
+    @Test("Multiple guides do not infer taskType without guide item identity")
+    func multipleGuidesDoNotInferTaskType() {
+        let todo = makeTodo(guideId: "g2", taskType: nil)
         let guide1 = makeGuide(id: "g1", itemId: "i1", taskType: .hardLegalDeadline)
         let guide2 = makeGuide(id: "g2", itemId: "i2", taskType: .dailyRecurringHabit)
         let results = TaskTypeMigration.migrateIfNeeded(todos: [todo], guides: [guide1, guide2])
-        #expect(results.count == 1)
-        #expect(results.first?.taskType == .dailyRecurringHabit)
+        #expect(results.isEmpty)
     }
 
     @Test("Empty todos list returns empty results")
@@ -1733,18 +1724,18 @@ struct MigrationExtendedTests {
 
     @Test("Empty guides list returns empty results")
     func emptyGuidesReturnsEmpty() {
-        let todo = makeTodo(guideId: "g1", guideItemId: "i1", taskType: nil)
+        let todo = makeTodo(guideId: "g1", taskType: nil)
         let results = TaskTypeMigration.migrateIfNeeded(todos: [todo], guides: [])
         #expect(results.isEmpty)
     }
 
-    @Test("All 6 taskTypes can be recovered from guide")
-    func allTaskTypesRecovered() {
+    @Test("All taskTypes remain nil when guide item identity is unavailable")
+    func allTaskTypesRemainUninferred() {
         for taskType in TaskType.allCases {
-            let todo = makeTodo(guideId: "g", guideItemId: "i", taskType: nil)
+            let todo = makeTodo(guideId: "g", taskType: nil)
             let guide = makeGuide(id: "g", itemId: "i", taskType: taskType)
             let results = TaskTypeMigration.migrateIfNeeded(todos: [todo], guides: [guide])
-            #expect(results.first?.taskType == taskType, "Expected \(taskType) to be recovered")
+            #expect(results.isEmpty, "Expected \(taskType) not to be inferred")
         }
     }
 }
@@ -1931,7 +1922,7 @@ struct TrackClassifierExtendedTests {
 
     @Test("Todo with guideId but nil taskType is Track 2 (briefing)")
     func guidedTodoNilTaskTypeIsTrack2() {
-        let todo = makeTodo(guideId: "guide-1", guideItemId: "item-1", taskType: nil)
+        let todo = makeTodo(guideId: "guide-1", taskType: nil)
         #expect(TrackClassifier.classify(todo: todo) == .track2Briefing)
     }
 

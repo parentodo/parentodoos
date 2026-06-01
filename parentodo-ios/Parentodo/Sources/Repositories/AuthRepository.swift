@@ -12,6 +12,10 @@ protocol AuthRepositoryProtocol: Sendable {
     /// Check if user has persisted session. Returns AuthResult if signed in.
     func currentAuthResult() -> AuthResult?
 
+    /// Verify the persisted session can still refresh a Firebase token.
+    /// Returns nil when there is no persisted user.
+    func validateCurrentSession() async throws -> AuthResult?
+
     /// Sign in with Google. Requires a presenting window for the Google Sign-In UI.
     func signInWithGoogle(presenting window: Any) async throws -> AuthResult
 
@@ -55,6 +59,12 @@ final class AuthRepository: AuthRepositoryProtocol {
 
     func currentAuthResult() -> AuthResult? {
         guard let user = Auth.auth().currentUser else { return nil }
+        return mapUser(user, providerID: user.providerData.first?.providerID ?? "unknown")
+    }
+
+    func validateCurrentSession() async throws -> AuthResult? {
+        guard let user = Auth.auth().currentUser else { return nil }
+        _ = try await user.getIDTokenResult(forcingRefresh: true)
         return mapUser(user, providerID: user.providerData.first?.providerID ?? "unknown")
     }
 

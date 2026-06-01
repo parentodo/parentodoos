@@ -50,6 +50,8 @@ struct ScheduleEditSheet: View {
                 shiftedDatePreview
             }
 
+            errorText
+
             Spacer()
 
             // 상세 지정 / 초기화 버튼
@@ -194,13 +196,15 @@ struct ScheduleEditSheet: View {
                 "날짜 선택",
                 selection: Binding(
                     get: { viewModel.selectedDate ?? Date() },
-                    set: { viewModel.selectedDate = $0 }
+                    set: { viewModel.normalizeDatePickerSelection($0) }
                 ),
                 in: Date()...,
-                displayedComponents: [.date, .hourAndMinute]
+                displayedComponents: [.date]
             )
             .datePickerStyle(.graphical)
             .labelsHidden()
+
+            errorText
 
             Spacer()
 
@@ -233,6 +237,8 @@ struct ScheduleEditSheet: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 16)
 
+            errorText
+
             Spacer()
 
             // Shift mode selection buttons
@@ -261,6 +267,18 @@ struct ScheduleEditSheet: View {
     }
 
     // MARK: - Shift Mode Button
+
+    @ViewBuilder
+    private var errorText: some View {
+        if let errorMessage = viewModel.errorMessage {
+            Text(errorMessage)
+                .font(.system(size: 13))
+                .foregroundColor(.red)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 16)
+                .accessibilityIdentifier("schedule-edit-error")
+        }
+    }
 
     private func shiftModeButton(
         label: String,

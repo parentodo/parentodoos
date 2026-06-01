@@ -9,6 +9,7 @@ final class MockAuthRepository: AuthRepositoryProtocol {
     var stubbedCurrentAuthResult: AuthResult?
     var stubbedSignInResult: AuthResult?
     var stubbedError: Error?
+    var stubbedSessionValidationError: Error?
     var stubbedIsSignInLink = false
 
     // MARK: - Call tracking
@@ -24,6 +25,13 @@ final class MockAuthRepository: AuthRepositoryProtocol {
 
     func currentAuthResult() -> AuthResult? {
         stubbedCurrentAuthResult
+    }
+
+    func validateCurrentSession() async throws -> AuthResult? {
+        if let error = stubbedSessionValidationError ?? stubbedError {
+            throw error
+        }
+        return stubbedCurrentAuthResult
     }
 
     func signInWithGoogle(presenting window: Any) async throws -> AuthResult {

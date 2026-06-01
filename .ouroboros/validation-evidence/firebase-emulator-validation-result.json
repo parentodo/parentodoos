@@ -1,0 +1,10 @@
+{
+  "status": "blocked",
+  "passed": false,
+  "exitCode": 1,
+  "assertionsPassed": null,
+  "failures": [],
+  "blockedReason": "Firebase emulator port is already in use",
+  "durationMs": 6577,
+  "command": "firebase emulators:exec --only auth,firestore --project parentodo-4e4c6 node scripts/test-firestore-rules.js"
+}

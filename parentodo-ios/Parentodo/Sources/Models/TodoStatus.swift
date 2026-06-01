@@ -39,9 +39,13 @@ enum TodoStatus: String, Codable, CaseIterable, Sendable {
             return true
         case (.pending, .done), (.pending, .skipped), (.pending, .archived):
             return true
-        case (.done, .pending), (.skipped, .pending), (.archived, .pending):
+        case (.done, .pending), (.skipped, .pending):
+            return true
+        case (.archived, .pending), (.archived, .done), (.archived, .skipped):
             return true
         case (.archived, .deleted):
+            return true
+        case (.deleted, .pending), (.deleted, .done), (.deleted, .skipped):
             return true
         default:
             return false

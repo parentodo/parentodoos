@@ -51,6 +51,7 @@ struct StartView: View {
                     .background(Color(red: 1.0, green: 0.67, blue: 0.67)) // #FAA
                     .clipShape(RoundedRectangle(cornerRadius: Radius.capsuleButton))
             }
+            .accessibilityIdentifier("start-next-button")
             .padding(.horizontal, 24)
             .padding(.bottom, 60)
         }

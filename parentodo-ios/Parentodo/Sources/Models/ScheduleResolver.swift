@@ -111,6 +111,10 @@ enum ScheduleResolver {
             }
             let sys = schoolSystem ?? SchoolSystem.koreanElementary
             return resolveSchoolEntryDate(birthDate: birthDate, schoolSystem: sys)
+
+        case .weddingDate:
+            // Phase 2 schema-only anchor kind. Callers pass the selected anchor date through this slot.
+            return birthDate
         }
     }
 

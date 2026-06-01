@@ -31,12 +31,13 @@ final class ScheduleEditViewModel {
     var selectedDate: Date?
     var isLoading = false
     var isDismissed = false
+    var errorMessage: String?
 
     // MARK: - Dependencies
 
     let todo: Todo
     private let store: FamilyDataStore
-    private let calendar = Calendar.current
+    private let calendar = ScheduleResolver.gregorianCalendar
 
     // MARK: - Init
 
@@ -93,7 +94,7 @@ final class ScheduleEditViewModel {
     /// 퀵 선택 또는 DatePicker에서 결정된 최종 날짜.
     var resolvedTargetDate: Date? {
         if let selectedDate {
-            return selectedDate
+            return normalizedDateOnly(selectedDate)
         }
         if hasStepperChanges {
             return shiftedStartDate
@@ -179,6 +180,7 @@ final class ScheduleEditViewModel {
         shiftWeeks = 0
         shiftMonths = 0
         selectedDate = nil
+        errorMessage = nil
     }
 
     // MARK: - Actions: Navigation
@@ -193,12 +195,15 @@ final class ScheduleEditViewModel {
 
     /// 날짜 확정 후 호출. Guide todo면 shift 선택, 커스텀이면 바로 실행.
     func confirmDateSelection() {
+        guard validateDatePickerSelection() else { return }
+
         guard deltaDays != 0 else {
             isDismissed = true
             return
         }
 
         if isGuideTodo {
+            guard validateGuideIntervalSelection() else { return }
             sheetStep = .shiftModeSelect
         } else {
             Task { await executeCustomShift() }
@@ -207,44 +212,55 @@ final class ScheduleEditViewModel {
 
     /// shiftWithChain 또는 shiftSolo 실행.
     func executeShift(mode: ShiftMode) async {
+        guard validateDatePickerSelection() else { return }
         guard let live = store.todos.first(where: { $0.id == todo.id }) else { return }
         guard let targetDate = liveTargetDate(live: live) else { return }
         isLoading = true
+        errorMessage = nil
 
-        let targetString = targetDate.isoDateString
-        let delta = ScheduleShiftService.daysBetween(live.windowStart, targetString)
+        let offset = liveShiftOffset(live: live, targetDate: targetDate)
 
         switch mode {
         case .withChain:
-            await store.applyShiftWithChain(todoId: todo.id, deltaDays: delta)
+            await store.applyShiftWithChain(todoId: todo.id, offset: offset)
         case .soloRelative:
             await store.applyShiftSolo(
                 todoId: todo.id,
-                newStartDate: targetString,
+                offset: offset,
                 intent: .relative
             )
         case .soloPinned:
             await store.applyShiftSolo(
                 todoId: todo.id,
-                newStartDate: targetString,
+                offset: offset,
                 intent: .pinned
             )
         }
 
         isLoading = false
+        if let lastError = store.lastError {
+            errorMessage = lastError
+            return
+        }
         isDismissed = true
     }
 
     /// 커스텀 todo 바로 변경.
     func executeCustomShift() async {
+        guard validateDatePickerSelection() else { return }
         guard let live = store.todos.first(where: { $0.id == todo.id }) else { return }
         guard let targetDate = liveTargetDate(live: live) else { return }
         isLoading = true
+        errorMessage = nil
 
         let targetString = targetDate.isoDateString
         await store.applyCustomShift(todoId: todo.id, newStartDate: targetString)
 
         isLoading = false
+        if let lastError = store.lastError {
+            errorMessage = lastError
+            return
+        }
         isDismissed = true
     }
 
@@ -255,11 +271,16 @@ final class ScheduleEditViewModel {
     ///   double-shift (the sheet showed snapshot A but live has already moved to A').
     private func liveTargetDate(live: Todo) -> Date? {
         if let selectedDate {
-            return selectedDate
+            return normalizedDateOnly(selectedDate)
         }
         guard hasStepperChanges else { return nil }
         let base = Date.fromISODateString(live.windowStart) ?? currentStartDate
         return applyStepperDelta(to: base)
+    }
+
+    private func liveShiftOffset(live: Todo, targetDate: Date) -> DateComponents {
+        guard selectedDate != nil else { return stepperShiftOffset }
+        return DateComponents(day: ScheduleShiftService.daysBetween(live.windowStart, targetDate.isoDateString))
     }
 
     // MARK: - Private Helpers
@@ -267,15 +288,75 @@ final class ScheduleEditViewModel {
     /// Apply current stepper delta (months + weeks + days) to a base date.
     /// Always computed from the original date to avoid month-boundary irreversibility.
     private func applyStepperDelta(to base: Date) -> Date {
-        var date = base
-        if shiftMonths != 0 {
-            date = calendar.date(byAdding: .month, value: shiftMonths, to: date) ?? date
+        let shifted = stepperShiftOffset.applyingAsSingleTodoOffset(to: base, calendar: calendar)
+        return shifted ?? base
+    }
+
+    private var stepperShiftOffset: DateComponents {
+        DateComponents(month: shiftMonths.nilIfZero, day: shiftDays.nilIfZero, weekOfYear: shiftWeeks.nilIfZero)
+    }
+
+    func normalizeDatePickerSelection(_ date: Date) {
+        selectedDate = normalizedDateOnly(date)
+        errorMessage = nil
+    }
+
+    private func validateDatePickerSelection() -> Bool {
+        guard let selectedDate else { return true }
+        let unsupportedFields = unsupportedDatePickerFields(in: selectedDate)
+        guard !unsupportedFields.isEmpty else { return true }
+
+        errorMessage = "Schedule edits support date-only changes. Unsupported fields: "
+            + "\(unsupportedFields.joined(separator: ", "))."
+        isLoading = false
+        isDismissed = false
+        return false
+    }
+
+    private func validateGuideIntervalSelection() -> Bool {
+        guard let live = store.todos.first(where: { $0.id == todo.id }) else { return true }
+        guard let targetDate = liveTargetDate(live: live) else { return true }
+
+        do {
+            _ = try ScheduleShiftService.shiftSolo(
+                target: live,
+                allTodos: store.todos,
+                offset: liveShiftOffset(live: live, targetDate: targetDate),
+                intent: .relative
+            )
+            errorMessage = nil
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            isLoading = false
+            isDismissed = false
+            return false
         }
-        let extraDays = shiftWeeks * 7 + shiftDays
-        if extraDays != 0 {
-            date = calendar.date(byAdding: .day, value: extraDays, to: date) ?? date
+    }
+
+    private func unsupportedDatePickerFields(in date: Date) -> [String] {
+        let components = calendar.dateComponents(
+            [.hour, .minute, .second, .nanosecond],
+            from: date
+        )
+        var fields: [String] = []
+        if let hour = components.hour, hour != 0, hour != 12 {
+            fields.append("hour")
         }
-        return date
+        if let minute = components.minute, minute != 0 {
+            fields.append("minute")
+        }
+        if let second = components.second, second != 0 {
+            fields.append("second")
+        }
+        if let nanosecond = components.nanosecond, nanosecond != 0 {
+            fields.append("nanosecond")
+        }
+        return fields
+    }
+
+    private func normalizedDateOnly(_ date: Date) -> Date {
+        Date.fromISODateString(date.isoDateString) ?? date
     }
 
     /// Format an absolute day count as a Korean period string (e.g. "하루", "3일", "2주", "1주 3일").
@@ -291,11 +372,7 @@ final class ScheduleEditViewModel {
     /// WindowDisplayFormatter.format()을 활용한 날짜 포맷.
     private func formatDate(_ date: Date) -> String {
         let dateString = date.isoDateString
-        return WindowDisplayFormatter.format(
-            windowStart: dateString,
-            windowEnd: dateString,
-            precision: .day
-        )
+        return WindowDisplayFormatter.format(windowStart: dateString, windowEnd: dateString, precision: .day)
     }
 
     /// 을/를 조사 선택 (받침 유무).
@@ -305,4 +382,8 @@ final class ScheduleEditViewModel {
         guard unicode >= 0xAC00, unicode <= 0xD7A3 else { return "을" }
         return (unicode - 0xAC00) % 28 == 0 ? "를" : "을"
     }
+}
+
+private extension Int {
+    var nilIfZero: Int? { self == 0 ? nil : self }
 }
