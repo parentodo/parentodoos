@@ -120,7 +120,7 @@ struct LayerConfig {
 // MARK: - Parentodo Layer Definitions
 
 extension LayerConfig {
-    static let all: [LayerConfig] = [views, viewModels, models, repositories, navigation]
+    static let all: [LayerConfig] = [views, viewModels, models, repositories, navigation, designSystem]
 
     // -------------------------------------------------------------------------
     // VIEWS  (Sources/Views/)
@@ -425,6 +425,37 @@ extension LayerConfig {
                 Remove the Firebase import from Navigation code. \
                 Create an AuthViewModel in Sources/ViewModels/ that wraps Firebase Auth state (isSignedIn, currentUser). \
                 Observe the AuthViewModel from AppState or RootView via @Environment.
+                """
+            )
+        ]
+    )
+
+    // -------------------------------------------------------------------------
+    // DESIGN SYSTEM  (Sources/DesignSystem/)
+    // Phase 10b — design tokens + reusable SwiftUI components consumed by
+    // Views and ViewModels alike. Auto-generated Tokens (DSColor / DSDimension /
+    // DSFont) come from `ds export --target ios` against design-system-builder
+    // and are checked in under DesignSystem/Tokens/. Hand-written compound
+    // components (Chip, Button, Modal, BottomSheet, TabBar) live under
+    // DesignSystem/Components/.
+    //
+    // Allowed imports: SwiftUI, UIKit (DSColor uses UITraitCollection for the
+    //   light/dark resolver), Foundation, CoreGraphics
+    // Forbidden: Firebase (this layer is presentation-only — never talks to
+    //   the network or persistence)
+    // -------------------------------------------------------------------------
+    static let designSystem = LayerConfig(
+        name: "DesignSystem",
+        subdirectory: "DesignSystem",
+        rules: [
+            .forbidImport(
+                pattern: "Firebase",
+                ruleID: "DESIGN_SYSTEM_NO_FIREBASE",
+                message: "DesignSystem/ must not import Firebase. Design tokens and components are presentation-only.",
+                fix: """
+                Remove the Firebase import from DesignSystem code. \
+                The DesignSystem layer must remain a pure presentation layer — colors, sizing, fonts, and reusable components only. \
+                Any data dependency belongs in a ViewModel or Repository.
                 """
             )
         ]
