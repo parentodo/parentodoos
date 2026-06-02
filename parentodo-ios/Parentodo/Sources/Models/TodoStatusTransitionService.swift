@@ -26,7 +26,7 @@ enum TodoLifecycleError: Error, Equatable, LocalizedError {
         case .missingDeletedAt:
             return "This deleted Todo is missing its deletion timestamp."
         case .missingPendingPurgeAt:
-            return "This deleted Todo is missing its purge deadline."
+            return "This archived Todo is missing its purge deadline."
         case .missingActorMemberId:
             return "Unable to save this Todo change because the active parent member is missing."
         case .protectedArchivedMemberTodo:
@@ -55,9 +55,11 @@ struct TodoLifecycleTransition: Equatable {
 
 struct TodoStatusTransitionService {
     let undoWindow: TimeInterval
+    let archiveRetention: TimeInterval
 
-    init(undoWindow: TimeInterval = 5 * 60) {
+    init(undoWindow: TimeInterval = 10, archiveRetention: TimeInterval = 30 * 24 * 60 * 60) {
         self.undoWindow = undoWindow
+        self.archiveRetention = archiveRetention
     }
 
     func archive(todo: Todo, actorMemberId: String, now: Date) throws -> TodoLifecycleTransition {
@@ -70,18 +72,20 @@ struct TodoStatusTransitionService {
             todo: todo,
             status: .archived,
             actorMemberId: actorMemberId,
-            archivedAt: now,
-            archivedBy: actorMemberId,
+            archivedAt: nil,
+            archivedBy: nil,
             deletedAt: nil,
-            pendingPurgeAt: nil,
+            pendingPurgeAt: now.addingTimeInterval(archiveRetention),
             previousStatus: recoverableStatus(from: todo),
             updatedAt: now,
             fields: [
                 "status": TodoStatus.archived.rawValue,
-                "archived_at": now,
-                "archived_by": actorMemberId,
+                "completed_at": NSNull(),
+                "completed_by": NSNull(),
+                "archived_at": NSNull(),
+                "archived_by": NSNull(),
                 "deleted_at": NSNull(),
-                "pending_purge_at": NSNull(),
+                "pending_purge_at": now.addingTimeInterval(archiveRetention),
                 "previous_status": recoverableStatus(from: todo).rawValue
             ]
         )
@@ -102,6 +106,16 @@ struct TodoStatusTransitionService {
             throw TodoLifecycleError.missingPreviousStatus(action: .restore)
         }
 
+        var restoreFields: [String: Any] = [
+            "status": previousStatus.rawValue,
+            "archived_at": NSNull(),
+            "archived_by": NSNull(),
+            "deleted_at": NSNull(),
+            "pending_purge_at": NSNull(),
+            "previous_status": NSNull()
+        ]
+        applyCompletionFieldsIfNeeded(status: previousStatus, fields: &restoreFields, actorMemberId: actorMemberId, now: now)
+
         return transition(
             todo: todo,
             status: previousStatus,
@@ -112,14 +126,7 @@ struct TodoStatusTransitionService {
             pendingPurgeAt: nil,
             previousStatus: nil,
             updatedAt: now,
-            fields: [
-                "status": previousStatus.rawValue,
-                "archived_at": NSNull(),
-                "archived_by": NSNull(),
-                "deleted_at": NSNull(),
-                "pending_purge_at": NSNull(),
-                "previous_status": NSNull()
-            ]
+            fields: restoreFields
         )
     }
 
@@ -131,25 +138,29 @@ struct TodoStatusTransitionService {
     ) throws -> TodoLifecycleTransition {
         try validateActor(actorMemberId)
         try validateArchivedMemberProtection(archivedMemberProtected)
-        guard todo.status != .deleted else {
+        guard todo.status != .archived && todo.status != .deleted else {
             throw TodoLifecycleError.invalidTransition(from: todo.status, action: .softDelete)
         }
         let previousStatus = recoverableStatus(from: todo)
-        let pendingPurgeAt = now.addingTimeInterval(undoWindow)
+        let pendingPurgeAt = now.addingTimeInterval(archiveRetention)
 
         return transition(
             todo: todo,
-            status: .deleted,
+            status: .archived,
             actorMemberId: actorMemberId,
-            archivedAt: todo.archivedAt,
-            archivedBy: todo.archivedBy,
-            deletedAt: now,
+            archivedAt: nil,
+            archivedBy: nil,
+            deletedAt: nil,
             pendingPurgeAt: pendingPurgeAt,
             previousStatus: previousStatus,
             updatedAt: now,
             fields: [
-                "status": TodoStatus.deleted.rawValue,
-                "deleted_at": now,
+                "status": TodoStatus.archived.rawValue,
+                "completed_at": NSNull(),
+                "completed_by": NSNull(),
+                "archived_at": NSNull(),
+                "archived_by": NSNull(),
+                "deleted_at": NSNull(),
                 "pending_purge_at": pendingPurgeAt,
                 "previous_status": previousStatus.rawValue
             ]
@@ -164,11 +175,8 @@ struct TodoStatusTransitionService {
     ) throws -> TodoLifecycleTransition {
         try validateActor(actorMemberId)
         try validateArchivedMemberProtection(archivedMemberProtected)
-        guard todo.status == .deleted else {
+        guard todo.status == .archived || todo.status == .deleted else {
             throw TodoLifecycleError.invalidTransition(from: todo.status, action: .undoDelete)
-        }
-        guard todo.deletedAt != nil else {
-            throw TodoLifecycleError.missingDeletedAt(action: .undoDelete)
         }
         guard todo.pendingPurgeAt != nil else {
             throw TodoLifecycleError.missingPendingPurgeAt(action: .undoDelete)
@@ -176,6 +184,16 @@ struct TodoStatusTransitionService {
         guard let previousStatus = todo.previousStatus, !previousStatus.isRemoved else {
             throw TodoLifecycleError.missingPreviousStatus(action: .undoDelete)
         }
+
+        var undoFields: [String: Any] = [
+            "status": previousStatus.rawValue,
+            "archived_at": NSNull(),
+            "archived_by": NSNull(),
+            "deleted_at": NSNull(),
+            "pending_purge_at": NSNull(),
+            "previous_status": NSNull()
+        ]
+        applyCompletionFieldsIfNeeded(status: previousStatus, fields: &undoFields, actorMemberId: actorMemberId, now: now)
 
         return transition(
             todo: todo,
@@ -187,14 +205,7 @@ struct TodoStatusTransitionService {
             pendingPurgeAt: nil,
             previousStatus: nil,
             updatedAt: now,
-            fields: [
-                "status": previousStatus.rawValue,
-                "archived_at": NSNull(),
-                "archived_by": NSNull(),
-                "deleted_at": NSNull(),
-                "pending_purge_at": NSNull(),
-                "previous_status": NSNull()
-            ]
+            fields: undoFields
         )
     }
 
@@ -248,15 +259,23 @@ struct TodoStatusTransitionService {
         return todo.status == .open ? .pending : todo.status
     }
 
+    private func applyCompletionFieldsIfNeeded(
+        status: TodoStatus,
+        fields: inout [String: Any],
+        actorMemberId: String,
+        now: Date
+    ) {
+        guard status == .done else { return }
+        fields["completed_at"] = now
+        fields["completed_by"] = actorMemberId
+    }
+
     private func purgeBlockerMessage(todo: Todo, archivedMemberProtected: Bool) -> String? {
-        if todo.status != .deleted {
-            return "Only deleted Todos can be permanently deleted."
+        if todo.status != .archived {
+            return "Only archived Todos can be permanently deleted."
         }
         if archivedMemberProtected {
             return TodoLifecycleError.protectedArchivedMemberTodo.localizedDescription
-        }
-        if todo.deletedAt == nil {
-            return TodoLifecycleError.missingDeletedAt(action: .purge).localizedDescription
         }
         if todo.pendingPurgeAt == nil {
             return TodoLifecycleError.missingPendingPurgeAt(action: .purge).localizedDescription
@@ -271,14 +290,11 @@ struct TodoStatusTransitionService {
         todo: Todo,
         archivedMemberProtected: Bool
     ) -> TodoLifecycleError? {
-        if todo.status != .deleted {
+        if todo.status != .archived {
             return .invalidTransition(from: todo.status, action: .purge)
         }
         if archivedMemberProtected {
             return .protectedArchivedMemberTodo
-        }
-        if todo.deletedAt == nil {
-            return .missingDeletedAt(action: .purge)
         }
         if todo.pendingPurgeAt == nil {
             return .missingPendingPurgeAt(action: .purge)
@@ -327,8 +343,8 @@ struct TodoStatusTransitionService {
                 memo: todo.memo,
                 status: status,
                 updatedBy: actorMemberId,
-                completedBy: todo.completedBy,
-                completedAt: todo.completedAt,
+                completedBy: status == .done ? (todo.completedBy ?? actorMemberId) : nil,
+                completedAt: status == .done ? (todo.completedAt ?? updatedAt) : nil,
                 taskType: todo.taskType,
                 createdAt: todo.createdAt,
                 archivedAt: archivedAt,

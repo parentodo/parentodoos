@@ -176,17 +176,12 @@ extension FamilyDataStore {
 
     func unsubscribeGuide(_ guide: GuideRecord) async throws {
         guard let familyId else { return }
-        let archivedAt = Date()
-        let subscriptionIds = Set(guide.guideSubscriptions.map(\.id))
+        let unsubscribedAt = Date()
         try await todoRepo.unsubscribeGuide(familyId: familyId, guide: guide)
         activeGuides = activeGuides.map {
             $0.id == guide.id
-                ? $0.lifecycleCopy(unsubscribedAt: archivedAt, clearsPendingUpgrade: true)
+                ? $0.lifecycleCopy(unsubscribedAt: unsubscribedAt, clearsPendingUpgrade: true)
                 : $0
-        }
-        for index in todos.indices
-        where subscriptionIds.contains(todos[index].subscriptionId ?? "") && todos[index].status.isActive {
-            todos[index].status = .archived
         }
     }
 
@@ -209,7 +204,6 @@ extension FamilyDataStore {
         let updates = try related.map { todo in
             let transition = try service.archive(todo: todo, actorMemberId: actorMemberId, now: archivedAt)
             var fields = transition.fields
-            fields["archive_reason"] = reason
             fields.removeValue(forKey: "updated_at")
             fields.removeValue(forKey: "updated_by")
             return (todoId: todo.id, fields: fields)
@@ -249,7 +243,6 @@ extension FamilyDataStore {
         let updates = try related.map { todo in
             let transition = try service.restore(todo: todo, actorMemberId: actorMemberId, now: restoredAt)
             var fields = transition.fields
-            fields["archive_reason"] = NSNull()
             fields.removeValue(forKey: "updated_at")
             fields.removeValue(forKey: "updated_by")
             return (todoId: todo.id, fields: fields)

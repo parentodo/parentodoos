@@ -184,7 +184,11 @@ extension FamilyDataStore {
                     affectedTodoIds: affectedTodoIds,
                     offset: offset,
                     actorMemberId: actorMemberId,
-                    today: Date().isoDateString
+                    today: Date().isoDateString,
+                    expectedUpdatedAtByTodoId: Self.updatedAtPreconditions(
+                        from: snapshot,
+                        todoIds: affectedTodoIds
+                    )
                 )
                 applyOptimistic(committed)
             } catch {
@@ -202,5 +206,13 @@ extension FamilyDataStore {
             "sort_order": todo.sortOrder,
             "shift_intent": encodeShiftIntent(todo.shiftIntent ?? .none)
         ]
+    }
+
+    private static func updatedAtPreconditions(from todos: [Todo], todoIds: [String]) -> [String: Date] {
+        let todoIdSet = Set(todoIds)
+        return Dictionary(uniqueKeysWithValues: todos.compactMap { todo in
+            guard todoIdSet.contains(todo.id), let updatedAt = todo.updatedAt else { return nil }
+            return (todo.id, updatedAt)
+        })
     }
 }

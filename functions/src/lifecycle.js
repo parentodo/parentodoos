@@ -1,0 +1,341 @@
+const ARCHIVE_RETENTION_DAYS = 30;
+const ACTIVE_TODO_STATUSES = new Set(["pending", "done", "skipped"]);
+const ANCHOR_FIELDS = ["birth_date", "is_born", "anchors"];
+
+function toDate(value) {
+  if (!value) return null;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  if (typeof value.toDate === "function") return value.toDate();
+  if (typeof value === "string" || typeof value === "number") {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+  if (typeof value === "object" && typeof value.seconds === "number") {
+    return new Date(value.seconds * 1000 + Math.floor((value.nanoseconds || 0) / 1000000));
+  }
+  return null;
+}
+
+function addDays(date, days) {
+  const next = new Date(date.getTime());
+  next.setUTCDate(next.getUTCDate() + days);
+  return next;
+}
+
+function archiveFields(previousStatus, now) {
+  if (!ACTIVE_TODO_STATUSES.has(previousStatus)) {
+    throw new Error(`Cannot archive non-recoverable todo status: ${previousStatus}`);
+  }
+  return {
+    status: "archived",
+    archived_at: null,
+    archived_by: null,
+    deleted_at: null,
+    completed_at: null,
+    completed_by: null,
+    pending_purge_at: addDays(now, ARCHIVE_RETENTION_DAYS),
+    previous_status: previousStatus,
+    updated_at: now,
+  };
+}
+
+function isExpiredArchivedTodo(todo, now) {
+  const purgeAt = toDate(todo.pending_purge_at);
+  return todo.status === "archived" && purgeAt != null && purgeAt.getTime() <= now.getTime();
+}
+
+function planExpiredTodoPurge({ todos = [], activities = [] }, now = new Date()) {
+  const todoIds = new Set(todos.filter((todo) => isExpiredArchivedTodo(todo, now)).map((todo) => todo.id));
+  return {
+    todoIds: [...todoIds].sort(),
+    activityIds: activities
+      .filter((activity) => (activity.target_todo_ids || []).some((id) => todoIds.has(id)))
+      .map((activity) => activity.id)
+      .sort(),
+  };
+}
+
+function planMemberHardDeleteCascade({ todos = [], subscriptions = [] }, memberId, now = new Date()) {
+  const todoUpdates = todos
+    .filter((todo) => todo.subject_member_id === memberId && ACTIVE_TODO_STATUSES.has(todo.status))
+    .map((todo) => ({
+      id: todo.id,
+      fields: archiveFields(todo.status, now),
+      before: todo,
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+
+  const subscriptionIds = subscriptions
+    .filter((subscription) => subscription.subject_member_id === memberId)
+    .map((subscription) => subscription.id)
+    .sort();
+
+  const targetTodoIds = todoUpdates.map((update) => update.id);
+  const activities = targetTodoIds.length === 0 ? [] : [{
+    action: ".memberDeleted",
+    created_by: "system",
+    target_todo_ids: targetTodoIds,
+    before_snapshot: todoUpdates.map((update) => update.before),
+    after_snapshot: todoUpdates.map((update) => ({ ...update.before, ...update.fields })),
+    previous_status: null,
+    created_at: now,
+  }];
+
+  return { todoUpdates, subscriptionIds, activities };
+}
+
+function componentsValue(components, camelName, snakeName = null) {
+  if (!components || typeof components !== "object") return 0;
+  if (typeof components[camelName] === "number") return components[camelName];
+  if (snakeName && typeof components[snakeName] === "number") return components[snakeName];
+  return 0;
+}
+
+function addComponents(date, components = {}) {
+  const next = new Date(Date.UTC(
+    date.getUTCFullYear(),
+    date.getUTCMonth(),
+    date.getUTCDate(),
+    12,
+    0,
+    0,
+    0,
+  ));
+  const years = componentsValue(components, "year");
+  const months = componentsValue(components, "month");
+  const weeks = componentsValue(components, "weekOfYear", "week_of_year")
+    + componentsValue(components, "weekOfMonth", "week_of_month");
+  const days = componentsValue(components, "day");
+  if (years) next.setUTCFullYear(next.getUTCFullYear() + years);
+  if (months) next.setUTCMonth(next.getUTCMonth() + months);
+  if (weeks || days) next.setUTCDate(next.getUTCDate() + weeks * 7 + days);
+  return next;
+}
+
+function isoDateString(date) {
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
+}
+
+function resolveMonthPortion(baseDate, portion) {
+  const year = baseDate.getUTCFullYear();
+  const month = baseDate.getUTCMonth();
+  if (portion === "early") {
+    return [new Date(Date.UTC(year, month, 1, 12)), new Date(Date.UTC(year, month, 10, 12))];
+  }
+  if (portion === "mid") {
+    return [new Date(Date.UTC(year, month, 11, 12)), new Date(Date.UTC(year, month, 20, 12))];
+  }
+  if (portion === "late") {
+    return [new Date(Date.UTC(year, month, 21, 12)), new Date(Date.UTC(year, month + 1, 0, 12))];
+  }
+  return [baseDate, baseDate];
+}
+
+function alignTarget(baseDate, target) {
+  if (!target || typeof target !== "object") return baseDate;
+  const month = componentsValue(target, "month");
+  const day = componentsValue(target, "day");
+  const weekOfMonth = componentsValue(target, "weekOfMonth", "week_of_month");
+  const next = new Date(baseDate.getTime());
+  if (month > 0) next.setUTCMonth(month - 1);
+  if (day > 0) next.setUTCDate(day);
+  if (weekOfMonth > 0) {
+    next.setUTCDate(1 + (weekOfMonth - 1) * 7);
+  }
+  return next;
+}
+
+function precisionForWindowDuration(windowDuration) {
+  if (windowDuration == null) return "day";
+  if (["early", "mid", "late"].includes(windowDuration)) return "monthPortion";
+  if (componentsValue(windowDuration, "year") > 0) return "year";
+  if (componentsValue(windowDuration, "month") > 0) return "month";
+  const weeks = componentsValue(windowDuration, "weekOfYear", "week_of_year")
+    + componentsValue(windowDuration, "weekOfMonth", "week_of_month");
+  const days = componentsValue(windowDuration, "day");
+  if (weeks > 0 || days === 7) return "week";
+  return days > 0 ? "period" : "day";
+}
+
+function resolveWindow(anchorDate, scheduleRule, deltaDays = 0) {
+  const base = alignTarget(addComponents(anchorDate, scheduleRule.distance || {}), scheduleRule.target);
+  const duration = scheduleRule.windowDuration || scheduleRule.window_duration;
+  let start = base;
+  let end = base;
+  if (["early", "mid", "late"].includes(duration)) {
+    [start, end] = resolveMonthPortion(base, duration);
+  } else if (duration && typeof duration === "object") {
+    end = addComponents(base, duration);
+  }
+  if (deltaDays) {
+    start = addDays(start, deltaDays);
+    end = addDays(end, deltaDays);
+  }
+  return {
+    window_start: isoDateString(start),
+    window_end: isoDateString(end),
+    precision: precisionForWindowDuration(duration),
+  };
+}
+
+function anchorFromAnchors(member, kind, memberId) {
+  const anchors = Array.isArray(member.anchors) ? member.anchors : [];
+  const row = anchors.find((anchor) => anchor && anchor.kind === kind && (!anchor.member_id || anchor.member_id === memberId));
+  return row ? toDate(row.date) : null;
+}
+
+function resolveMemberAnchorDate(member, kind, memberId) {
+  const explicit = anchorFromAnchors(member, kind, memberId);
+  if (explicit) return explicit;
+  if (kind === "birth_date" || kind === "due_date") return toDate(member.birth_date);
+  if (kind === "school_entry_date") {
+    const schoolEntry = toDate(member.school_entry_date);
+    if (schoolEntry) return schoolEntry;
+    const birthDate = toDate(member.birth_date);
+    if (!birthDate) return null;
+    return new Date(Date.UTC(birthDate.getUTCFullYear() + 7, 2, 1, 12));
+  }
+  return null;
+}
+
+function anchorChanged(before = {}, after = {}) {
+  return ANCHOR_FIELDS.some((field) => JSON.stringify(before[field] ?? null) !== JSON.stringify(after[field] ?? null));
+}
+
+function relativeOffsetDays(todo) {
+  const intent = todo.shift_intent || {};
+  if (intent.kind !== "relativeOffset") return 0;
+  return componentsValue(intent.offset, "day");
+}
+
+function planMemberAnchorRecalculation({ todos = [] }, memberId, beforeMember = {}, afterMember = {}, now = new Date()) {
+  if (!anchorChanged(beforeMember, afterMember)) return [];
+  return todos
+    .filter((todo) => todo.status === "pending")
+    .filter((todo) => todo.anchor_ref && todo.anchor_ref.member_id === memberId)
+    .filter((todo) => todo.schedule_rule && todo.shift_intent?.kind !== "pinned")
+    .flatMap((todo) => {
+      const kind = todo.anchor_ref.kind;
+      const anchorDate = resolveMemberAnchorDate(afterMember, kind, memberId);
+      if (!anchorDate) return [];
+      const window = resolveWindow(anchorDate, todo.schedule_rule, relativeOffsetDays(todo));
+      return [{
+        id: todo.id,
+        fields: {
+          ...window,
+          updated_at: now,
+          updated_by: "system",
+        },
+      }];
+    })
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+function intervalDays(components) {
+  return componentsValue(components, "day")
+    + componentsValue(components, "weekOfYear", "week_of_year") * 7
+    + componentsValue(components, "weekOfMonth", "week_of_month") * 7
+    + componentsValue(components, "month") * 30
+    + componentsValue(components, "year") * 365;
+}
+
+function dateFromWindowStart(todo) {
+  if (!todo.window_start) return null;
+  const date = new Date(`${todo.window_start}T12:00:00.000Z`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function validateMinIntervalChain(todos = []) {
+  const sorted = [...todos].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+  const violations = [];
+  for (let index = 1; index < sorted.length; index += 1) {
+    const todo = sorted[index];
+    const previous = sorted[index - 1];
+    const minInterval = todo.schedule_rule?.minIntervalFromPrevious
+      || todo.schedule_rule?.min_interval_from_previous;
+    const requiredDays = intervalDays(minInterval);
+    if (!requiredDays) continue;
+    const previousDate = dateFromWindowStart(previous);
+    const currentDate = dateFromWindowStart(todo);
+    if (!previousDate || !currentDate) continue;
+    const actualDays = Math.floor((currentDate.getTime() - previousDate.getTime()) / 86400000);
+    if (actualDays < requiredDays) {
+      violations.push({
+        todoId: todo.id,
+        previousTodoId: previous.id,
+        requiredDays,
+        actualDays,
+      });
+    }
+  }
+  return violations;
+}
+
+function planChainShiftCommit({ beforeTodos = [], updates = [], actorMemberId = "system", now = new Date() }) {
+  const beforeById = new Map(beforeTodos.map((todo) => [todo.id, todo]));
+  const stale = [];
+  const merged = beforeTodos.map((todo) => {
+    const update = updates.find((row) => row.id === todo.id);
+    if (!update) return todo;
+    if (update.expected_updated_at) {
+      const expected = toDate(update.expected_updated_at);
+      const actual = toDate(todo.updated_at);
+      if (!expected || !actual || expected.getTime() !== actual.getTime()) stale.push(todo.id);
+    }
+    return { ...todo, ...(update.fields || {}) };
+  });
+  if (stale.length) {
+    return chainShiftConflictResult(stale, beforeTodos, actorMemberId, now);
+  }
+  const violations = validateMinIntervalChain(merged.filter((todo) => ACTIVE_TODO_STATUSES.has(todo.status)));
+  if (violations.length) {
+    return chainShiftConflictResult(violations.map((row) => row.todoId), beforeTodos, actorMemberId, now, violations);
+  }
+  return {
+    ok: true,
+    todoUpdates: updates.map((update) => ({
+      id: update.id,
+      fields: {
+        ...(update.fields || {}),
+        updated_at: now,
+        updated_by: actorMemberId,
+      },
+      before: beforeById.get(update.id),
+    })),
+  };
+}
+
+function chainShiftConflictResult(todoIds, beforeTodos, actorMemberId, now, violations = []) {
+  const uniqueIds = [...new Set(todoIds)].sort();
+  return {
+    ok: false,
+    reason: violations.length ? "min_interval" : "stale_updated_at",
+    violations,
+    activity: {
+      action: ".chainShiftConflict",
+      created_by: actorMemberId,
+      target_todo_ids: uniqueIds,
+      before_snapshot: beforeTodos.filter((todo) => uniqueIds.includes(todo.id)),
+      after_snapshot: [],
+      previous_status: null,
+      created_at: now,
+    },
+  };
+}
+
+module.exports = {
+  ARCHIVE_RETENTION_DAYS,
+  ACTIVE_TODO_STATUSES,
+  addDays,
+  archiveFields,
+  isExpiredArchivedTodo,
+  planExpiredTodoPurge,
+  planMemberHardDeleteCascade,
+  anchorChanged,
+  resolveMemberAnchorDate,
+  resolveWindow,
+  planMemberAnchorRecalculation,
+  validateMinIntervalChain,
+  planChainShiftCommit,
+  toDate,
+};

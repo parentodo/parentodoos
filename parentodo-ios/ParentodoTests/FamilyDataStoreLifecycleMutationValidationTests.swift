@@ -22,31 +22,26 @@ struct FamilyDataStoreLifecycleMutationValidationTests {
             wroteToRepository: { $0.restoreCalled }
         )
         assertInvalidLifecycleMutation(
-            todo: makeTodo(status: .deleted, pendingPurgeAt: nil, previousStatus: .pending),
+            todo: makeTodo(status: .archived, pendingPurgeAt: nil, previousStatus: .pending),
             action: { $0.undoDeleteTodo("todo-1") },
-            expectedError: "This deleted Todo is missing its purge deadline.",
+            expectedError: "This archived Todo is missing its purge deadline.",
             wroteToRepository: { $0.undoDeleteCalled }
         )
         assertInvalidLifecycleMutation(
-            todo: makeTodo(
-                status: .deleted,
-                includeDeletedAt: false,
-                pendingPurgeAt: now,
-                previousStatus: .pending
-            ),
+            todo: makeTodo(status: .deleted, pendingPurgeAt: now, previousStatus: .pending),
             action: { $0.permanentlyDeleteTodo("todo-1", now: now) },
-            expectedError: "This deleted Todo is missing its deletion timestamp.",
+            expectedError: "This Todo cannot be moved to the requested lifecycle state.",
             wroteToRepository: { $0.permanentDeleteCalled }
         )
         assertInvalidLifecycleMutation(
-            todo: makeTodo(status: .deleted, pendingPurgeAt: nil, previousStatus: .pending),
+            todo: makeTodo(status: .archived, pendingPurgeAt: nil, previousStatus: .pending),
             action: { $0.permanentlyDeleteTodo("todo-1", now: now) },
-            expectedError: "This deleted Todo is missing its purge deadline.",
+            expectedError: "This archived Todo is missing its purge deadline.",
             wroteToRepository: { $0.permanentDeleteCalled }
         )
         assertInvalidLifecycleMutation(
             todo: makeTodo(
-                status: .deleted,
+                status: .archived,
                 pendingPurgeAt: now.addingTimeInterval(1),
                 previousStatus: .pending
             ),
@@ -60,7 +55,7 @@ struct FamilyDataStoreLifecycleMutationValidationTests {
     func dataStoreRejectsEarlyPurgeBeforeRepositoryWrite() {
         assertInvalidLifecycleMutation(
             todo: makeTodo(
-                status: .deleted,
+                status: .archived,
                 pendingPurgeAt: now.addingTimeInterval(1),
                 previousStatus: .pending
             ),
@@ -86,7 +81,7 @@ struct FamilyDataStoreLifecycleMutationValidationTests {
         )
         assertInvalidLifecycleMutation(
             todo: makeTodo(
-                status: .deleted,
+                status: .archived,
                 pendingPurgeAt: now,
                 previousStatus: .pending,
                 protectedArchivedMember: true
@@ -97,7 +92,7 @@ struct FamilyDataStoreLifecycleMutationValidationTests {
         )
         assertInvalidLifecycleMutation(
             todo: makeTodo(
-                status: .deleted,
+                status: .archived,
                 pendingPurgeAt: now,
                 previousStatus: .pending,
                 protectedArchivedMember: true

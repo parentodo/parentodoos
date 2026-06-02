@@ -160,6 +160,64 @@ struct TodoRepositoryChainShiftTransactionTests {
             actorMemberId: "parent-actor"
         )
     }
+
+    @Test("chain shift transaction records conflict activity when updatedAt precondition is stale")
+    @MainActor func chainShiftTransactionRecordsConflictActivityForStaleUpdatedAt() async throws {
+        let repo = TodoRepository()
+        configureGuideCreation(repo)
+        let familyId = try await seedFamily()
+        let memberId = try await seedMember(familyId: familyId)
+        let actorMemberId = "parent-actor"
+
+        try await seedGuideTodos(repo: repo, familyId: familyId, memberId: memberId, itemCount: 2)
+        let original = try await repo.fetchTodos(familyId: familyId)
+        let expectedUpdatedAtByTodoId = Dictionary(uniqueKeysWithValues: original.compactMap { todo in
+            todo.updatedAt.map { (todo.id, $0) }
+        })
+        #expect(expectedUpdatedAtByTodoId.count == original.count)
+
+        try await UserRepository.firestoreDB
+            .collection("family").document(familyId)
+            .collection("todos").document(original[0].id)
+            .updateData([
+                "updated_at": Timestamp(date: Date(timeIntervalSince1970: 1_800_000_000)),
+                "updated_by": "other-parent"
+            ])
+
+        do {
+            _ = try await repo.shiftTodosWithChainTransaction(
+                familyId: familyId,
+                targetTodoId: original[0].id,
+                affectedTodoIds: original.map(\.id),
+                offset: DateComponents(day: 2),
+                actorMemberId: actorMemberId,
+                today: "2026-01-01",
+                expectedUpdatedAtByTodoId: expectedUpdatedAtByTodoId
+            )
+            Issue.record("Expected chain-shift updated_at precondition conflict")
+        } catch let error as TodoRepositoryTransactionError {
+            switch error {
+            case .conflictingUpdatedAt(let todoId):
+                #expect(todoId == original[0].id)
+            default:
+                Issue.record("Expected conflictingUpdatedAt, got \(error)")
+            }
+            #expect(error.localizedDescription == "Unable to save the chain shift because the schedule changed at the same time. Please try again.")
+        } catch {
+            Issue.record("Expected TodoRepositoryTransactionError.conflictingUpdatedAt, got \(error)")
+        }
+
+        let refreshed = try await repo.fetchTodos(familyId: familyId)
+        #expect(refreshed.map(\.windowStart) == original.map(\.windowStart))
+        let activities = try await activitiesQuery(familyId: familyId).getDocuments()
+        let conflicts = activities.documents
+            .map { $0.data() }
+            .filter { $0["action"] as? String == TodoActivityAction.chainShiftConflict.rawValue }
+        #expect(conflicts.count == 1)
+        let conflict = try #require(conflicts.first)
+        #expect(conflict["created_by"] as? String == actorMemberId)
+        #expect(conflict["target_todo_ids"] as? [String] == original.map(\.id).sorted())
+    }
 }
 
 private struct EmulatorSkip: Error, CustomStringConvertible {
@@ -313,10 +371,10 @@ private extension TodoRepositoryChainShiftTransactionTests {
         let activities = try await activitiesQuery(familyId: familyId).getDocuments()
         let chainShiftActivities = activities.documents
             .map { $0.data() }
-            .filter { $0["action"] as? String == TodoActivityAction.todoChainShift.rawValue }
+            .filter { $0["action"] as? String == TodoActivityAction.todoShifted.rawValue }
         #expect(chainShiftActivities.count == expectedTotal)
         guard expectedTotal > 0 else { return }
-        #expect(chainShiftActivities.allSatisfy { $0["actor_member_id"] as? String == actorMemberId })
+        #expect(chainShiftActivities.allSatisfy { $0["created_by"] as? String == actorMemberId })
         #expect(chainShiftActivities.allSatisfy {
             $0["target_todo_ids"] as? [String] == expectedTargetTodoIds.sorted()
         })

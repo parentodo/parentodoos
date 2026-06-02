@@ -31,15 +31,15 @@ struct TodoLifecycleArchivedMemberProtectionTests {
         #expect(!repo.restoreCalled)
 
         store.todos = [makeTodo(
-            status: .deleted,
+            status: .archived,
             subjectMemberId: "child-1",
             pendingPurgeAt: now,
             previousStatus: .pending
         )]
-        #expect(!viewModel.canPerformSecondaryLifecycleAction(store.todos[0], store: store))
-        viewModel.performSecondaryLifecycleAction(store.todos[0], store: store)
+        #expect(!viewModel.canUndoDelete(store.todos[0], store: store))
+        viewModel.undoDelete(store.todos[0], store: store)
         try await waitForRepositoryTask()
-        #expect(store.todos[0].status == .deleted)
+        #expect(store.todos[0].status == .archived)
         #expect(viewModel.errorMessage == protectedMessage)
         #expect(!repo.undoDeleteCalled)
     }

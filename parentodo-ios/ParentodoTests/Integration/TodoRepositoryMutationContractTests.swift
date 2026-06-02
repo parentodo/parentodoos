@@ -163,8 +163,8 @@ struct TodoRepositoryMutationContractTests {
             updatedBy: "delete-actor",
             completedBy: nil
         )
-        #expect(taskTypeData["status"] as? String == TodoStatus.deleted.rawValue)
-        #expect(taskTypeData["deleted_at"] is Timestamp)
+        #expect(taskTypeData["status"] as? String == TodoStatus.archived.rawValue)
+        #expect(taskTypeData["deleted_at"] is NSNull)
         #expect(taskTypeData["pending_purge_at"] is Timestamp)
     }
 

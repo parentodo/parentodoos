@@ -56,7 +56,7 @@ struct FamilyDataStoreTests {
                 precision: .week,
                 dueAt: nil,
                 memo: nil,
-                status: .open,
+                status: .pending,
                 completedAt: nil,
                 taskType: .annualCalendarEvent,
                 createdAt: nil
@@ -64,6 +64,23 @@ struct FamilyDataStoreTests {
         ]
         #expect(store.rescheduleItems.isEmpty)
         #expect(store.todosFor(.today).map(\.id) == ["ongoing"])
+    }
+
+    @Test("home category lists include only pending todos")
+    @MainActor func homeCategoriesArePendingOnly() {
+        let store = FamilyDataStore()
+        let today = Date().isoDateString
+        store.todos = [
+            makeTodo(id: "pending", windowStart: today, status: .pending),
+            makeTodo(id: "done", windowStart: today, status: .done),
+            makeTodo(id: "skipped", windowStart: today, status: .skipped),
+            makeTodo(id: "archived", windowStart: today, status: .archived)
+        ]
+
+        #expect(store.todosFor(.today).map(\.id) == ["pending"])
+        #expect(store.totalCount == 3)
+        #expect(store.completedCount == 1)
+        #expect(store.deletedCount == 1)
     }
 
     @Test("todosFor filters by computed TimeCategory")

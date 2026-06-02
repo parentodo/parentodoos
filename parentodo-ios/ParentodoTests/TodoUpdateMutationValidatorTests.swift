@@ -93,11 +93,10 @@ struct TodoUpdateMutationValidatorTests {
             ),
             (
                 [
-                    "status": TodoStatus.deleted.rawValue,
-                    "deleted_at": timestamp,
+                    "status": TodoStatus.archived.rawValue,
                     "pending_purge_at": timestamp.addingTimeInterval(300)
                 ],
-                "Deleted Todos require a recoverable previous status before saving."
+                "Archived Todos require a recoverable previous status before saving."
             )
         ]
 

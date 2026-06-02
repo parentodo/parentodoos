@@ -26,6 +26,7 @@ struct HomeView: View {
     @State private var expandedTodoId: String?
     @State private var lifecycleViewModel: TodoLifecycleViewModel
     @State private var scheduleEditTodo: Todo?
+    @State private var completionUndoPrompt: CompletionUndoPrompt?
 
     init(showNewTodo: Binding<Bool>, showFilter: Binding<Bool>) {
         _showNewTodo = showNewTodo
@@ -161,6 +162,19 @@ struct HomeView: View {
                 )
             }
         }
+        .overlay(alignment: .bottom) {
+            if let completionUndoPrompt {
+                CompletionUndoToast(
+                    todoTitle: completionUndoPrompt.todoTitle,
+                    onUndo: { undoCompletedTodo(completionUndoPrompt) },
+                    onDismiss: { self.completionUndoPrompt = nil }
+                )
+                .padding(.horizontal, 16)
+                .padding(.bottom, 16)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .accessibilityIdentifier("todo-completion-undo-toast")
+            }
+        }
         .task {
             if let uid = appState.currentUserUID {
                 await store.loadIfNeeded(uid: uid)
@@ -205,10 +219,44 @@ struct HomeView: View {
                 withAnimation(.spring()) { expandedTodoId = nil }
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(500))
-                    store.toggleTodo(todo.id)
+                    completeTodo(todo)
                 }
             }
         )
+    }
+
+    private func completeTodo(_ todo: Todo) {
+        let shouldOfferUndo = todo.status == .pending
+        store.toggleTodo(todo.id)
+        if shouldOfferUndo {
+            showCompletionUndo(for: todo)
+        }
+    }
+
+    private func showCompletionUndo(for todo: Todo) {
+        let prompt = CompletionUndoPrompt(todoId: todo.id, todoTitle: todo.title)
+        withAnimation(.spring()) {
+            completionUndoPrompt = prompt
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(10))
+            if completionUndoPrompt?.id == prompt.id {
+                withAnimation(.spring()) {
+                    completionUndoPrompt = nil
+                }
+            }
+        }
+    }
+
+    private func undoCompletedTodo(_ prompt: CompletionUndoPrompt) {
+        guard store.todos.first(where: { $0.id == prompt.todoId })?.status == .done else {
+            completionUndoPrompt = nil
+            return
+        }
+        store.toggleTodo(prompt.todoId)
+        withAnimation(.spring()) {
+            completionUndoPrompt = nil
+        }
     }
 
     private func expandTodo(_ id: String, scrollTarget: String, proxy: ScrollViewProxy) {
@@ -442,99 +490,5 @@ struct TodoItemRowFigma: View {
         }
         .id(rowID)
         .accessibilityIdentifier("todo-row-\(todo.id)")
-    }
-}
-
-// MARK: - Todo Expansion Panel
-
-struct TodoExpansionPanelView: View {
-    let memo: String?
-    let deleteTitle: String
-    let canDelete: Bool
-    let archiveTitle: String
-    let canArchive: Bool
-    let onDelete: () -> Void
-    let onArchive: () -> Void
-    let onComplete: () -> Void
-    @State private var showCheckAnimation = false
-
-    var body: some View {
-        VStack(spacing: 12) {
-            // Photo placeholder (always visible)
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [6]))
-                .foregroundColor(.gray.opacity(0.4))
-                .frame(height: 120)
-                .overlay {
-                    Image(systemName: "photo")
-                        .font(.system(size: 28))
-                        .foregroundColor(.gray.opacity(0.3))
-                }
-
-            // Memo (only if exists)
-            if let memo, !memo.isEmpty {
-                Text(memo)
-                    .font(.system(size: 14))
-                    .foregroundColor(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            // Action buttons
-            HStack(spacing: 12) {
-                Button(action: onDelete) {
-                    Text(deleteTitle)
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(canDelete ? .red : .red.opacity(0.4))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(Color.red.opacity(0.08))
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                }
-                .disabled(!canDelete)
-                .accessibilityLabel("Delete todo")
-                .accessibilityIdentifier("todo-delete-button")
-
-                Button(action: onArchive) {
-                    Text(archiveTitle)
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(canArchive ? .secondary : .secondary.opacity(0.4))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(Color.gray.opacity(0.08))
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                }
-                .disabled(!canArchive)
-                .accessibilityLabel(archiveTitle)
-                .accessibilityIdentifier("todo-archive-button")
-
-                Button {
-                    withAnimation(.spring()) { showCheckAnimation = true }
-                    Task {
-                        try? await Task.sleep(for: .milliseconds(500))
-                        onComplete()
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        if showCheckAnimation {
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundColor(.green)
-                                .transition(.scale)
-                        }
-                        Text("완료")
-                            .font(.system(size: 14, weight: .medium))
-                    }
-                    .foregroundColor(.parentodoPinkDark)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(Color.parentodoPinkDark.opacity(0.08))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                }
-                .accessibilityLabel("Complete todo")
-                .accessibilityIdentifier("todo-complete-button")
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Color.white)
     }
 }

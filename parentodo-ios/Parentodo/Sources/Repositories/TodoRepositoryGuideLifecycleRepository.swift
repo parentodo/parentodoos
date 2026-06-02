@@ -5,8 +5,9 @@ import FirebaseFirestore
 
 extension TodoRepository {
 
-    /// Unsubscribe a guide subscription group and archive remaining active
-    /// pending/open Todos. Terminal history (done/skipped) stays readable.
+    /// Unsubscribe a guide subscription group without cascading into Todo
+    /// lifecycle. Integration scenarios keep pending Todos visible/history-safe
+    /// and create only missing gap Todos on a later resubscribe path.
     func unsubscribeGuide(familyId: String, guide: GuideRecord) async throws {
         let familyRef = db.collection("family").document(familyId)
         let batch = db.batch()
@@ -16,24 +17,6 @@ extension TodoRepository {
                 "unsubscribed_at": FieldValue.serverTimestamp(),
                 "updated_at": FieldValue.serverTimestamp()
             ], forDocument: familyRef.collection("guideSubscriptions").document(subscription.id))
-
-            let todoDocs = try await familyRef.collection("todos")
-                .whereField("subscription_id", isEqualTo: subscription.id)
-                .getDocuments()
-            for doc in todoDocs.documents {
-                guard let rawStatus = doc.data()["status"] as? String,
-                      TodoStatus(rawValue: rawStatus)?.isActive == true else { continue }
-                batch.updateData([
-                    "status": TodoStatus.archived.rawValue,
-                    "archived_at": FieldValue.serverTimestamp(),
-                    "archived_by": "system",
-                    "archive_reason": "guideUnsubscribed",
-                    "previous_status": rawStatus == TodoStatus.open.rawValue
-                        ? TodoStatus.pending.rawValue
-                        : rawStatus,
-                    "updated_at": FieldValue.serverTimestamp()
-                ], forDocument: doc.reference)
-            }
         }
 
         try await batch.commit()
@@ -51,6 +34,7 @@ extension TodoRepository {
             approvedGuide: approvedGuide
         )
         let familyRef = db.collection("family").document(familyId)
+        let activitiesCollection = familyRef.collection("activities")
         let batch = db.batch()
 
         for subscription in guide.guideSubscriptions {
@@ -76,8 +60,23 @@ extension TodoRepository {
                 anchorDate: anchorDate,
                 toVersion: toVersion
             )
+            var activityUpdates: [TodoRepositoryPreparedActivityUpdate] = []
             for doc in todoDocs.documents {
-                try appendGuideUpgradeTodoMigration(doc: doc, context: migrationContext)
+                if let update = try appendGuideUpgradeTodoMigration(doc: doc, context: migrationContext) {
+                    activityUpdates.append(update)
+                }
+            }
+
+            if !activityUpdates.isEmpty {
+                batch.setData(
+                    TodoRepository.activityDataForTransaction(
+                        action: .guideUpgradeApplied,
+                        actorMemberId: subscription.subjectMemberId ?? "system-guide-upgrade",
+                        before: activityUpdates.map(\.before),
+                        after: activityUpdates.map(\.after)
+                    ),
+                    forDocument: activitiesCollection.document()
+                )
             }
         }
 
@@ -87,7 +86,7 @@ extension TodoRepository {
     private func appendGuideUpgradeTodoMigration(
         doc: QueryDocumentSnapshot,
         context: GuideUpgradeTodoMigrationContext
-    ) throws {
+    ) throws -> TodoRepositoryPreparedActivityUpdate? {
         let migration = try guideUpgradeTodoMigration(
             data: doc.data(),
             currentGuide: context.currentGuide,
@@ -95,11 +94,20 @@ extension TodoRepository {
             anchorDate: context.anchorDate,
             toVersion: context.toVersion
         )
+        guard let before = TodoRepository.todoFromTransactionData(id: doc.documentID, data: doc.data()) else {
+            return nil
+        }
         switch migration {
         case .noChange:
-            return
+            return nil
         case .update(let fields), .archive(let fields):
             context.batch.updateData(fields, forDocument: doc.reference)
+            return TodoRepositoryPreparedActivityUpdate(
+                ref: doc.reference,
+                before: before,
+                fields: fields,
+                after: TodoRepository.todoByApplyingFirestoreFieldsForTransaction(fields, to: before)
+            )
         }
     }
 
@@ -135,12 +143,13 @@ extension TodoRepository {
     private func guideRuleRemovedMigrationFields(rawStatus: String) -> [String: Any] {
         [
             "status": TodoStatus.archived.rawValue,
-            "archived_at": FieldValue.serverTimestamp(),
-            "archived_by": "system",
-            "archive_reason": "guideRuleRemoved",
+            "archived_at": NSNull(),
+            "archived_by": NSNull(),
             "previous_status": rawStatus == TodoStatus.open.rawValue
                 ? TodoStatus.pending.rawValue
                 : rawStatus,
+            "pending_purge_at": Calendar(identifier: .gregorian)
+                .date(byAdding: .day, value: 30, to: Date()) ?? Date(),
             "updated_at": FieldValue.serverTimestamp()
         ]
     }
@@ -244,6 +253,126 @@ extension TodoRepository {
             sortOrder: item.sortOrder,
             taskType: item.taskType
         )
+    }
+
+    // swiftlint:disable:next function_parameter_count
+    func appendGuideTodoCreation(
+        resolvedItem: ResolvedGuideTodoItem,
+        familyRef: DocumentReference,
+        subscriptionId: String,
+        batch: WriteBatch,
+        guide: Guide,
+        memberId: String,
+        anchorRef: AnchorRef
+    ) throws {
+        let item = resolvedItem.item
+        let todoRef = familyRef.collection("todos").document()
+        try validateGuideTodoCreate(
+            todoId: todoRef.documentID,
+            item: item,
+            memberId: memberId,
+            guideId: guide.id,
+            subscriptionId: subscriptionId,
+            anchorRef: anchorRef
+        )
+
+        let data = guideTodoData(
+            item: item,
+            window: resolvedItem.window,
+            guide: guide,
+            subscriptionId: subscriptionId,
+            memberId: memberId,
+            anchorRef: anchorRef
+        )
+        batch.setData(data, forDocument: todoRef)
+        appendGuideTodoCreatedActivity(
+            data: data,
+            todoId: todoRef.documentID,
+            familyRef: familyRef,
+            batch: batch,
+            memberId: memberId
+        )
+    }
+
+    private func appendGuideTodoCreatedActivity(
+        data: [String: Any],
+        todoId: String,
+        familyRef: DocumentReference,
+        batch: WriteBatch,
+        memberId: String
+    ) {
+        guard let createdTodo = todoFromData(id: todoId, data: data) else { return }
+        batch.setData(
+            activityData(
+                action: .todoCreated,
+                actorMemberId: memberId,
+                before: [],
+                after: [createdTodo]
+            ),
+            forDocument: familyRef.collection("activities").document()
+        )
+    }
+
+    private func guideTodoData(
+        item: GuideItem,
+        window: ResolvedWindow,
+        guide: Guide,
+        subscriptionId: String,
+        memberId: String,
+        anchorRef: AnchorRef
+    ) -> [String: Any] {
+        var data = guideTodoBaseData(
+            item: item,
+            window: window,
+            guide: guide,
+            subscriptionId: subscriptionId,
+            memberId: memberId,
+            anchorRef: anchorRef
+        )
+        if let ruleData = encodeScheduleRule(item.scheduleRule) {
+            data["schedule_rule"] = ruleData
+        }
+        return data
+    }
+
+    private func guideTodoBaseData(
+        item: GuideItem,
+        window: ResolvedWindow,
+        guide: Guide,
+        subscriptionId: String,
+        memberId: String,
+        anchorRef: AnchorRef
+    ) -> [String: Any] {
+        [
+            "guide_id": guide.id,
+            "source_guide_id": guide.id,
+            "source_guide_item_id": item.id,
+            "subscription_id": subscriptionId,
+            "guide_version": 1,
+            "title": item.title,
+            "subject_kind": SubjectKind.member.rawValue,
+            "subject_member_id": memberId,
+            "anchor_ref": encodeAnchorRef(anchorRef),
+            "anchor_offset": NSNull(),
+            "sort_order": item.sortOrder,
+            "window_start": window.windowStart,
+            "window_end": window.windowEnd,
+            "precision": window.precision.rawValue,
+            "status": TodoStatus.pending.rawValue,
+            "memo": NSNull(),
+            "completed_at": NSNull(),
+            "shift_intent": encodeShiftIntent(.none),
+            "archived_at": NSNull(),
+            "archived_by": NSNull(),
+            "deleted_at": NSNull(),
+            "pending_purge_at": NSNull(),
+            "previous_status": NSNull(),
+            "task_type": item.taskType?.rawValue as Any? ?? NSNull(),
+            "created_at": FieldValue.serverTimestamp(),
+            "updated_at": FieldValue.serverTimestamp(),
+            "updated_by": memberId,
+            "completed_by": NSNull()
+        ]
     }
 }
 

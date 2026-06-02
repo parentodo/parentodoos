@@ -1046,6 +1046,14 @@ private final class FailingMockTodoRepository: TodoRepositoryProtocol {
     }
     func fetchTodos(familyId: String) async throws -> [Todo] { throw MockError() }
     func fetchOverduePendingTodos(familyId: String, today: String) async throws -> [Todo] { throw MockError() }
+    func fetchActivityFeed(
+        familyId: String,
+        startDate: Date,
+        endDate: Date,
+        limit: Int
+    ) async throws -> [TodoActivity] {
+        throw MockError()
+    }
     func fetchGuides(familyId: String) async throws -> [GuideRecord] { throw MockError() }
     func toggleTodoStatus(
         familyId: String,
@@ -1079,7 +1087,8 @@ private final class FailingMockTodoRepository: TodoRepositoryProtocol {
         affectedTodoIds: [String],
         offset: DateComponents,
         actorMemberId: String,
-        today: String
+        today: String,
+        expectedUpdatedAtByTodoId: [String: Date]
     ) async throws -> [Todo] {
         throw MockError()
     }

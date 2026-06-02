@@ -5,6 +5,7 @@ enum TodoRepositoryTransactionError: LocalizedError, Equatable {
     case missingAffectedTodo(String)
     case targetNotInTransactionScope(String)
     case retryExhausted(String)
+    case conflictingUpdatedAt(String)
 
     var errorDescription: String? {
         switch self {
@@ -13,6 +14,8 @@ enum TodoRepositoryTransactionError: LocalizedError, Equatable {
         case .targetNotInTransactionScope:
             return "Unable to save the chain shift because the selected Todo changed or no longer exists."
         case .retryExhausted:
+            return "Unable to save the chain shift because the schedule changed at the same time. Please try again."
+        case .conflictingUpdatedAt:
             return "Unable to save the chain shift because the schedule changed at the same time. Please try again."
         }
     }
@@ -41,6 +44,12 @@ private struct TodoChainShiftTransactionContext {
     let actorMemberId: String
     let activitiesCollection: CollectionReference
     let failureInjection: TodoRepositoryChainShiftFailureInjection?
+    let expectedUpdatedAtByTodoId: [String: Date]
+}
+
+private enum TodoChainShiftConflictMarker {
+    static let domain = "TodoRepositoryChainShiftConflict"
+    static let todoIdKey = "todo_id"
 }
 
 extension TodoRepository {
@@ -50,7 +59,8 @@ extension TodoRepository {
         affectedTodoIds: [String],
         offset: DateComponents,
         actorMemberId: String,
-        today: String
+        today: String,
+        expectedUpdatedAtByTodoId: [String: Date] = [:]
     ) async throws -> [Todo] {
         try validateActorMemberId(actorMemberId)
         try ScheduleShiftService.validateShiftOffset(offset)
@@ -73,11 +83,21 @@ extension TodoRepository {
                 todosCollection: todosCollection,
                 actorMemberId: actorMemberId,
                 activitiesCollection: activitiesCollection,
-                failureInjection: failureInjection
+                failureInjection: failureInjection,
+                expectedUpdatedAtByTodoId: expectedUpdatedAtByTodoId
             )
             nonisolated(unsafe) let transactionBlock = Self.makeChainShiftTransactionBlock(context)
             let result = try await db.runTransaction(transactionBlock)
             return (result as? TodoChainShiftTransactionResult)?.changed ?? []
+        } catch let error as NSError where isChainShiftConflictError(error) {
+            try await recordChainShiftConflictActivity(
+                activitiesCollection: activitiesCollection,
+                actorMemberId: actorMemberId,
+                targetTodoIds: transactionTodoIds
+            )
+            throw TodoRepositoryTransactionError.conflictingUpdatedAt(
+                error.userInfo[TodoChainShiftConflictMarker.todoIdKey] as? String ?? targetTodoId
+            )
         } catch let error as NSError where isRetryExhaustedTransactionError(error) {
             throw TodoRepositoryTransactionError.retryExhausted(error.localizedDescription)
         }
@@ -101,6 +121,11 @@ extension TodoRepository {
                 guard let latestTarget = latestTodos.first(where: { $0.id == context.targetTodoId }) else {
                     throw TodoRepositoryTransactionError.targetNotInTransactionScope(context.targetTodoId)
                 }
+
+                try TodoRepository.validateChainShiftUpdatedAtPreconditionsForTransaction(
+                    latestTodos,
+                    expectedUpdatedAtByTodoId: context.expectedUpdatedAtByTodoId
+                )
 
                 let changed = try ScheduleShiftService.shiftWithChain(
                     target: latestTarget,
@@ -182,15 +207,68 @@ extension TodoRepository {
         after: [Todo]
     ) -> [String: Any] {
         activityDataForTransaction(
-            action: .todoChainShift,
+            action: .todoShifted,
             actorMemberId: actorMemberId,
             before: before,
             after: after
         )
     }
 
+    nonisolated static func chainShiftConflictActivityDataForTransaction(
+        actorMemberId: String,
+        targetTodoIds: [String]
+    ) -> [String: Any] {
+        [
+            "created_by": actorMemberId,
+            "action": TodoActivityAction.chainShiftConflict.rawValue,
+            "target_todo_ids": Array(Set(targetTodoIds)).sorted(),
+            "before_snapshot": [],
+            "after_snapshot": [],
+            "created_at": FieldValue.serverTimestamp(),
+            "previous_status": NSNull()
+        ]
+    }
+
+    nonisolated static func validateChainShiftUpdatedAtPreconditionsForTransaction(
+        _ latestTodos: [Todo],
+        expectedUpdatedAtByTodoId: [String: Date]
+    ) throws {
+        guard !expectedUpdatedAtByTodoId.isEmpty else { return }
+        for todo in latestTodos {
+            guard let expected = expectedUpdatedAtByTodoId[todo.id],
+                  let actual = todo.updatedAt else { continue }
+            if actual != expected {
+                throw NSError(
+                    domain: TodoChainShiftConflictMarker.domain,
+                    code: 1,
+                    userInfo: [
+                        TodoChainShiftConflictMarker.todoIdKey: todo.id,
+                        NSLocalizedDescriptionKey: "Todo \(todo.id) changed during chain shift."
+                    ]
+                )
+            }
+        }
+    }
+
     nonisolated private func isRetryExhaustedTransactionError(_ error: NSError) -> Bool {
         error.domain == FirestoreErrorDomain && error.code == 10
+    }
+
+    nonisolated private func isChainShiftConflictError(_ error: NSError) -> Bool {
+        error.domain == TodoChainShiftConflictMarker.domain
+    }
+
+    private func recordChainShiftConflictActivity(
+        activitiesCollection: CollectionReference,
+        actorMemberId: String,
+        targetTodoIds: [String]
+    ) async throws {
+        try await activitiesCollection.document().setData(
+            Self.chainShiftConflictActivityDataForTransaction(
+                actorMemberId: actorMemberId,
+                targetTodoIds: targetTodoIds
+            )
+        )
     }
 
     nonisolated static func throwInjectedChainShiftFailureIfNeededForTransaction(

@@ -12,6 +12,7 @@ struct ParentodoApp: App {
     @State private var rescheduleCoordinator = RescheduleCoordinator(
         notificationCenter: LiveNotificationCenter()
     )
+    @Environment(\.scenePhase) private var scenePhase
     private let notificationDelegate = NotificationDelegate()
     private let authRepository: AuthRepository
     private let userRepository: UserRepository
@@ -45,7 +46,7 @@ struct ParentodoApp: App {
             for db in [Firestore.firestore(), Firestore.firestore(database: "(default)")] {
                 let settings = db.settings
                 settings.host = "\(host):8080"
-                settings.cacheSettings = MemoryCacheSettings()
+                settings.cacheSettings = FirestoreCachePolicy.emulatorCacheSettings()
                 settings.isSSLEnabled = false
                 db.settings = settings
             }
@@ -69,6 +70,12 @@ struct ParentodoApp: App {
             UserDefaults.standard.removeObject(forKey: "debug_childBirthDate")
         }
         #endif
+
+        if !UserRepository.useEmulators {
+            for db in [Firestore.firestore(), Firestore.firestore(database: UserRepository.databaseName)] {
+                FirestoreCachePolicy.applyProductionCache(to: db)
+            }
+        }
 
         Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)
 
@@ -160,6 +167,10 @@ struct ParentodoApp: App {
                             repository: todoRepository
                         )
                     }
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    guard phase == .active else { return }
+                    FirestoreSyncRecoveryPolicy.scheduleRecoverySync()
                 }
                 .onOpenURL { url in
                     // Priority 1: Magic link sign-in

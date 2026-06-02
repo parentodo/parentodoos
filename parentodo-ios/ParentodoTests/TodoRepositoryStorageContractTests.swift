@@ -170,8 +170,8 @@ struct TodoRepositoryStorageContractTests {
             after: after
         )
 
-        #expect(data["actor_member_id"] as? String == "parent-actor")
-        #expect(data["action"] as? String == TodoActivityAction.todoChainShift.rawValue)
+        #expect(data["created_by"] as? String == "parent-actor")
+        #expect(data["action"] as? String == TodoActivityAction.todoShifted.rawValue)
         #expect(data["target_todo_ids"] as? [String] == ["chain-1", "chain-2"])
         #expect(data["created_at"] != nil)
         let beforeSnapshots = try #require(data["before_snapshot"] as? [[String: Any]])
@@ -277,10 +277,9 @@ struct TodoRepositoryStorageContractTests {
             archived.fields,
             status: .archived,
             updatedBy: actorMemberId,
-            archivedAt: now,
-            archivedBy: actorMemberId,
+            pendingPurgeAt: now.addingTimeInterval(30 * 24 * 60 * 60),
             previousStatus: .pending,
-            clearedKeys: ["deleted_at", "pending_purge_at"]
+            clearedKeys: ["archived_at", "archived_by", "deleted_at"]
         )
         try TodoUpdateMutationValidator.validateMaterializedTodo(archived.todo)
 
@@ -312,11 +311,11 @@ struct TodoRepositoryStorageContractTests {
 
         try assertLifecycleFields(
             deleted.fields,
-            status: .deleted,
+            status: .archived,
             updatedBy: actorMemberId,
-            deletedAt: now,
-            pendingPurgeAt: now.addingTimeInterval(300),
-            previousStatus: .pending
+            pendingPurgeAt: now.addingTimeInterval(30 * 24 * 60 * 60),
+            previousStatus: .pending,
+            clearedKeys: ["archived_at", "archived_by", "deleted_at"]
         )
         try TodoUpdateMutationValidator.validateMaterializedTodo(deleted.todo)
 

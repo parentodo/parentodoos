@@ -10,6 +10,7 @@ final class MockTodoRepository: TodoRepositoryProtocol {
     var capturedAnchorDate: Date?
 
     var stubbedTodos: [Todo] = []
+    var stubbedActivities: [TodoActivity] = []
     var toggleCalled = false
     var softDeleteCalled = false
     var archiveCalled = false
@@ -39,6 +40,18 @@ final class MockTodoRepository: TodoRepositoryProtocol {
 
     func fetchOverduePendingTodos(familyId: String, today: String) async throws -> [Todo] {
         FamilyDataStore.overduePendingTodos(from: stubbedTodos, today: today)
+    }
+
+    func fetchActivityFeed(
+        familyId: String,
+        startDate: Date,
+        endDate: Date,
+        limit: Int
+    ) async throws -> [TodoActivity] {
+        stubbedActivities
+            .filter { $0.createdAt >= startDate && $0.createdAt <= endDate }
+            .prefix(limit)
+            .map { $0 }
     }
 
     var stubbedGuides: [GuideRecord] = []
@@ -107,6 +120,7 @@ final class MockTodoRepository: TodoRepositoryProtocol {
     var capturedChainShiftTargetTodoId: String?
     var capturedChainShiftAffectedTodoIds: [String] = []
     var capturedChainShiftOffset: DateComponents?
+    var capturedExpectedUpdatedAtByTodoId: [String: Date] = [:]
     var chainShiftTransactionError: Error?
     var chainShiftTransactionResult: [Todo]?
 
@@ -126,13 +140,15 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         affectedTodoIds: [String],
         offset: DateComponents,
         actorMemberId: String,
-        today: String
+        today: String,
+        expectedUpdatedAtByTodoId: [String: Date]
     ) async throws -> [Todo] {
         chainShiftTransactionCalled = true
         capturedFamilyId = familyId
         capturedChainShiftTargetTodoId = targetTodoId
         capturedChainShiftAffectedTodoIds = affectedTodoIds
         capturedChainShiftOffset = offset
+        capturedExpectedUpdatedAtByTodoId = expectedUpdatedAtByTodoId
         capturedActorMemberId = actorMemberId
         if let chainShiftTransactionError {
             throw chainShiftTransactionError

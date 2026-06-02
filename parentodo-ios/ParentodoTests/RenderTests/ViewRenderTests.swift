@@ -463,6 +463,13 @@ struct HomeSubComponentsRenderTests {
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }
+
+    @Test("Completion undo toast renders")
+    @MainActor func completionUndoToast() {
+        let view = CompletionUndoToast(todoTitle: "Done Todo", onUndo: {}, onDismiss: {})
+        let image = RenderTestHelpers.render(view)
+        #expect(image != nil)
+    }
 }
 
 // ContentsView sub-components are now private — tested via ContentsView render test
@@ -571,5 +578,39 @@ struct AuthErrorTests {
         for error in cases {
             #expect(error.errorDescription != nil)
         }
+    }
+}
+
+@Suite("ActivityFeedView Render")
+struct ActivityFeedViewRenderTests {
+    @Test("renders todoDone activity row")
+    @MainActor func activityRowRender() {
+        let store = FamilyDataStore()
+        store.activityFeed = [
+            TodoActivity(
+                id: "activity-1",
+                actorMemberId: "parent-1",
+                action: .todoDone,
+                targetTodoIds: ["todo-1"],
+                beforeSnapshot: [],
+                afterSnapshot: [
+                    TodoSnapshot(
+                        todoId: "todo-1",
+                        title: "BCG vaccination",
+                        status: .done,
+                        windowStart: "2026-04-28",
+                        windowEnd: "2026-04-28",
+                        precision: .day,
+                        shiftIntent: .none,
+                        subjectKind: .member,
+                        subjectMemberId: "child-1"
+                    )
+                ],
+                createdAt: Date(timeIntervalSince1970: 1_777_334_400)
+            )
+        ]
+        let view = ActivityFeedView().environment(store)
+        let image = RenderTestHelpers.render(view)
+        #expect(image != nil)
     }
 }

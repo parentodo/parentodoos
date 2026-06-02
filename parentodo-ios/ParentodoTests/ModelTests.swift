@@ -155,17 +155,18 @@ struct MainTabTests {
         }
     }
 
-    @Test("tab count is 4")
+    @Test("tab count is 5")
     func tabCount() {
-        #expect(MainTab.allCases.count == 4)
+        #expect(MainTab.allCases.count == 5)
     }
 
     @Test("rawValues are sequential from 0")
     func rawValues() {
         #expect(MainTab.home.rawValue == 0)
         #expect(MainTab.contents.rawValue == 1)
-        #expect(MainTab.status.rawValue == 2)
-        #expect(MainTab.setting.rawValue == 3)
+        #expect(MainTab.activity.rawValue == 2)
+        #expect(MainTab.status.rawValue == 3)
+        #expect(MainTab.setting.rawValue == 4)
     }
 }
 

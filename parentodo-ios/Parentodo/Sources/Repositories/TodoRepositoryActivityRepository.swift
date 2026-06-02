@@ -15,14 +15,16 @@ extension TodoRepository {
         before: [Todo],
         after: [Todo]
     ) -> [String: Any] {
-        [
-            "actor_member_id": actorMemberId ?? NSNull(),
+        var data: [String: Any] = [
+            "created_by": actorMemberId ?? NSNull(),
             "action": action.rawValue,
             "target_todo_ids": activityTargetTodoIdsForTransaction(before: before, after: after),
             "before_snapshot": before.map(activitySnapshotDataForTransaction),
             "after_snapshot": after.map(activitySnapshotDataForTransaction),
             "created_at": FieldValue.serverTimestamp()
         ]
+        data["previous_status"] = before.count == 1 ? before[0].status.rawValue : NSNull()
+        return data
     }
 
     nonisolated static func todoByApplyingFirestoreFieldsForTransaction(
@@ -32,12 +34,20 @@ extension TodoRepository {
         var updated = todo
         for (key, value) in fields {
             switch key {
+            case "title":
+                if let value = value as? String { updated.title = value }
             case "window_start":
                 if let value = value as? String { updated.windowStart = value }
             case "window_end":
                 if let value = value as? String { updated.windowEnd = value }
             case "sort_order":
                 if let value = value as? Int { updated.sortOrder = value }
+            case "guide_version":
+                if let value = value as? Int { updated.guideVersion = value }
+            case "precision":
+                if let value = value as? String, let precision = Precision(rawValue: value) {
+                    updated.precision = precision
+                }
             case "status":
                 if let rawValue = value as? String, let status = TodoStatus(rawValue: rawValue) {
                     updated.status = status
@@ -110,19 +120,19 @@ extension TodoRepository {
     ) -> TodoActivityAction {
         if after.contains(where: { $0.status == .done })
             && before.contains(where: { $0.status.isActive }) {
-            return .todoCompleted
+            return .todoDone
         }
         if after.contains(where: { $0.status == .skipped }) {
             return .todoSkipped
         }
         if after.contains(where: { $0.status.isActive })
             && before.contains(where: { $0.status == .done || $0.status == .skipped }) {
-            return .todoUncompleted
+            return .todoUndone
         }
         if fields.contains(where: { isPinnedShiftIntentForTransaction($0["shift_intent"]) }) {
             return .todoPinned
         }
-        return .todoReschedule
+        return .todoShifted
     }
 
     nonisolated private static func activitySnapshotDataForTransaction(for todo: Todo) -> [String: Any] {
@@ -178,7 +188,7 @@ extension TodoRepository {
 
         return TodoActivity(
             id: id,
-            actorMemberId: data["actor_member_id"] as? String,
+            actorMemberId: (data["created_by"] as? String) ?? (data["actor_member_id"] as? String),
             action: action,
             targetTodoIds: targetTodoIds,
             beforeSnapshot: activitySnapshots(from: data["before_snapshot"]),
@@ -193,14 +203,16 @@ extension TodoRepository {
         before: [Todo],
         after: [Todo]
     ) -> [String: Any] {
-        [
-            "actor_member_id": actorMemberId ?? NSNull(),
+        var data: [String: Any] = [
+            "created_by": actorMemberId ?? NSNull(),
             "action": action.rawValue,
             "target_todo_ids": activityTargetTodoIds(before: before, after: after),
             "before_snapshot": before.map(activitySnapshotData),
             "after_snapshot": after.map(activitySnapshotData),
             "created_at": FieldValue.serverTimestamp()
         ]
+        data["previous_status"] = before.count == 1 ? before[0].status.rawValue : NSNull()
+        return data
     }
 
     nonisolated func activitySnapshotData(for todo: Todo) -> [String: Any] {
@@ -345,19 +357,19 @@ extension TodoRepository {
     ) -> TodoActivityAction {
         if after.contains(where: { $0.status == .done })
             && before.contains(where: { $0.status.isActive }) {
-            return .todoCompleted
+            return .todoDone
         }
         if after.contains(where: { $0.status == .skipped }) {
             return .todoSkipped
         }
         if after.contains(where: { $0.status.isActive })
             && before.contains(where: { $0.status == .done || $0.status == .skipped }) {
-            return .todoUncompleted
+            return .todoUndone
         }
         if fields.contains(where: { isPinnedShiftIntent($0["shift_intent"]) }) {
             return .todoPinned
         }
-        return .todoReschedule
+        return .todoShifted
     }
 
     nonisolated private func activityTargetTodoIds(before: [Todo], after: [Todo]) -> [String] {

@@ -33,6 +33,7 @@ struct TodoRepositoryGuideUpgradeIntegrationTests {
         #expect(subscriptionData["guide_version"] as? Int == 2)
         #expect(subscriptionData["pending_upgrade_to"] is NSNull)
         try await assertMigratedTodos(repo: repo, familyRef: fixture.familyRef)
+        try await assertGuideUpgradeActivity(familyRef: fixture.familyRef, actorMemberId: fixture.memberId)
     }
 
     @MainActor
@@ -64,7 +65,8 @@ struct TodoRepositoryGuideUpgradeIntegrationTests {
                     startedAt: anchorDate,
                     pendingUpgradeTo: 2
                 )]
-            )
+            ),
+            memberId: memberId
         )
     }
 
@@ -90,7 +92,7 @@ struct TodoRepositoryGuideUpgradeIntegrationTests {
         let removed = try #require(try await familyRef.collection("todos").document("removed").getDocument().data())
         #expect(removed["status"] as? String == TodoStatus.archived.rawValue)
         #expect(removed["previous_status"] as? String == TodoStatus.pending.rawValue)
-        #expect(removed["archive_reason"] as? String == "guideRuleRemoved")
+        #expect(removed["archive_reason"] == nil)
 
         let removedModified = try #require(
             try await familyRef.collection("todos").document("removed-modified").getDocument().data()
@@ -107,6 +109,27 @@ struct TodoRepositoryGuideUpgradeIntegrationTests {
         let terminal = try #require(try await familyRef.collection("todos").document("terminal").getDocument().data())
         #expect(terminal["guide_version"] as? Int == 1)
         #expect(terminal["status"] as? String == TodoStatus.done.rawValue)
+    }
+
+    @MainActor
+    private func assertGuideUpgradeActivity(familyRef: DocumentReference, actorMemberId: String) async throws {
+        let docs = try await familyRef.collection("activities").getDocuments().documents
+        let activities = docs
+            .map { $0.data() }
+            .filter { $0["action"] as? String == TodoActivityAction.guideUpgradeApplied.rawValue }
+        #expect(activities.count == 1)
+        let activity = try #require(activities.first)
+        #expect(activity["created_by"] as? String == actorMemberId)
+        #expect(activity["target_todo_ids"] as? [String] == ["custom-order", "removed", "restamp"])
+
+        let before = try #require(activity["before_snapshot"] as? [[String: Any]])
+        let after = try #require(activity["after_snapshot"] as? [[String: Any]])
+        #expect(before.count == 3)
+        #expect(after.count == 3)
+        #expect(before.compactMap { $0["guide_version"] as? Int }.allSatisfy { $0 == 1 })
+        #expect(after.first { $0["todo_id"] as? String == "restamp" }?["guide_version"] as? Int == 2)
+        #expect(after.first { $0["todo_id"] as? String == "custom-order" }?["guide_version"] as? Int == 2)
+        #expect(after.first { $0["todo_id"] as? String == "removed" }?["status"] as? String == TodoStatus.archived.rawValue)
     }
 
     private func seedFamily(_ familyRef: DocumentReference) async throws {
@@ -309,6 +332,7 @@ private struct MigrationFixture {
     let familyRef: DocumentReference
     let subscriptionRef: DocumentReference
     let guideRecord: GuideRecord
+    let memberId: String
 }
 
 private struct GuideUpgradeEmulatorSkip: Error, CustomStringConvertible {

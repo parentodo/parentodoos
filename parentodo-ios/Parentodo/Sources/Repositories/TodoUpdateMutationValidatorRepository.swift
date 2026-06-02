@@ -106,26 +106,11 @@ enum TodoUpdateMutationValidator {
                 message: "Archived Todos require a recoverable previous status before saving."
             )
             try requirePresentNonNull(
-                fields["archived_at"],
-                message: "Archived Todos require an archive time before saving."
-            )
-            try requireNonEmpty(
-                fields["archived_by"] as? String ?? "",
-                message: "Archived Todos require the archiving parent member before saving."
+                fields["pending_purge_at"],
+                message: "Archived Todos require a purge deadline before saving."
             )
         case .deleted:
-            try validateRecoverablePreviousStatus(
-                fields["previous_status"],
-                message: "Deleted Todos require a recoverable previous status before saving."
-            )
-            try requirePresentNonNull(
-                fields["deleted_at"],
-                message: "Deleted Todos require a deletion time before saving."
-            )
-            try requirePresentNonNull(
-                fields["pending_purge_at"],
-                message: "Deleted Todos require a purge deadline before saving."
-            )
+            throw error("Deleted Todo status is superseded; archive with pending_purge_at instead.")
         case .pending, .done, .skipped, .open:
             return
         }
@@ -155,7 +140,7 @@ enum TodoUpdateMutationValidator {
 
     private static func validateStatus(_ value: Any?) throws {
         if let statusRaw = value as? String {
-            guard let status = TodoStatus(rawValue: statusRaw), status != .open else {
+            guard let status = TodoStatus(rawValue: statusRaw), status != .open, status != .deleted else {
                 throw error("Choose a valid Todo status before saving changes.")
             }
         }

@@ -85,6 +85,8 @@ final class FamilyDataStore {
     var members: [FamilyMemberInfo] = []
     var activeGuides: [GuideRecord] = []
     var availableGuides: [Guide] = []
+    var activityFeed: [TodoActivity] = []
+    var isActivityFeedLoading = false
 
     // Computed stats
     private(set) var groupedTodos: [TimeCategory: [Todo]] = [:]
@@ -323,6 +325,30 @@ final class FamilyDataStore {
         OverduePendingTodoQuery(today: today).apply(to: todos)
     }
 
+
+    // MARK: - Activity Feed
+
+    func loadActivityFeed(
+        startDate: Date,
+        endDate: Date,
+        limit: Int = 50
+    ) async {
+        guard let familyId else { return }
+        isActivityFeedLoading = true
+        defer { isActivityFeedLoading = false }
+        do {
+            activityFeed = try await todoRepo.fetchActivityFeed(
+                familyId: familyId,
+                startDate: startDate,
+                endDate: endDate,
+                limit: limit
+            )
+        } catch {
+            lastError = error.localizedDescription
+            CrashLogger.debugLog("[FamilyDataStore] loadActivityFeed error: \(error)")
+        }
+    }
+
     // MARK: - Guide Creation
 
     func createFromGuide(guide: Guide, memberId: String, anchorDate: Date) async throws {
@@ -362,6 +388,8 @@ final class FamilyDataStore {
         }
 
         let currentStatus = todos[index].status
+        let previousCompletedAt = todos[index].completedAt
+        let previousCompletedBy = todos[index].completedBy
         do {
             try TodoUpdateMutationValidator.validateStatusToggle(
                 familyId: familyId,
@@ -376,6 +404,13 @@ final class FamilyDataStore {
 
         let newStatus: TodoStatus = currentStatus == .pending ? .done : .pending
         todos[index].status = newStatus
+        if newStatus == .done {
+            todos[index].completedAt = Date()
+            todos[index].completedBy = actorMemberId
+        } else {
+            todos[index].completedAt = nil
+            todos[index].completedBy = nil
+        }
 
         Task {
             do {
@@ -387,6 +422,8 @@ final class FamilyDataStore {
                 )
             } catch {
                 todos[index].status = currentStatus
+                todos[index].completedAt = previousCompletedAt
+                todos[index].completedBy = previousCompletedBy
                 lastError = error.localizedDescription
                 CrashLogger.debugLog("[FamilyDataStore] toggleTodo error: \(error)")
             }
@@ -408,6 +445,7 @@ final class FamilyDataStore {
             }
             total += 1
             if todo.status == .done { completed += 1 }
+            guard todo.status == .pending else { continue }
             let category = TimeCategory.from(windowStart: todo.windowStart, windowEnd: todo.windowEnd)
             grouped[category, default: []].append(todo)
         }

@@ -82,10 +82,10 @@ struct TodoRepositoryIntegrationTests {
             "memo": NSNull(),
             "completed_at": status == .done ? Timestamp(date: Date(timeIntervalSince1970: 1_700_000_000)) : NSNull(),
             "completed_by": status == .done ? "parent-actor" : NSNull(),
-            "archived_at": status == .archived ? Timestamp(date: Date(timeIntervalSince1970: 1_700_000_000)) : NSNull(),
-            "archived_by": status == .archived ? "parent-actor" : NSNull(),
-            "deleted_at": status == .deleted ? Timestamp(date: Date(timeIntervalSince1970: 1_700_000_000)) : NSNull(),
-            "pending_purge_at": status == .deleted ? Timestamp(date: Date(timeIntervalSince1970: 1_700_000_300)) : NSNull(),
+            "archived_at": NSNull(),
+            "archived_by": NSNull(),
+            "deleted_at": NSNull(),
+            "pending_purge_at": status == .archived ? Timestamp(date: Date(timeIntervalSince1970: 1_700_000_300)) : NSNull(),
             "previous_status": status.isRemoved ? TodoStatus.pending.rawValue : NSNull(),
             "task_type": NSNull(),
             "created_at": FieldValue.serverTimestamp(),
@@ -171,11 +171,55 @@ struct TodoRepositoryIntegrationTests {
         #expect(createdActivities.count == 3)
         #expect(createdActivities.allSatisfy { ($0["before_snapshot"] as? [Any])?.isEmpty == true })
         #expect(createdActivities.allSatisfy { ($0["after_snapshot"] as? [Any])?.count == 1 })
-        #expect(createdActivities.allSatisfy { $0["actor_member_id"] as? String == memberId })
+        #expect(createdActivities.allSatisfy { $0["created_by"] as? String == memberId })
         for activity in createdActivities {
             let after = try #require(activity["after_snapshot"] as? [[String: Any]])
             assertTodoActivitySnapshotComplete(try #require(after.first), actorMemberId: memberId)
         }
+    }
+
+    @Test("createFromGuide resubscribe reactivates deterministic subscription and creates only gap todos")
+    @MainActor func createFromGuideResubscribeGapFillsWithoutDuplicates() async throws {
+        let repo = TodoRepository()
+        let familyId = try await seedFamily()
+        let memberId = try await seedMember(familyId: familyId, name: "Yu", role: "child", gender: "Boy")
+        let guide = makeTestGuide(itemCount: 2)
+
+        try await repo.createFromGuide(familyId: familyId, guide: guide, memberId: memberId, anchorDate: Date())
+        let db = UserRepository.firestoreDB
+        let familyRef = db.collection("family").document(familyId)
+        let beforeDocs = try await familyRef.collection("todos").getDocuments().documents
+        let beforeIdsByItem = Dictionary(
+            uniqueKeysWithValues: beforeDocs.compactMap { doc -> (String, String)? in
+                guard let itemId = doc.data()["source_guide_item_id"] as? String else { return nil }
+                return (itemId, doc.documentID)
+            }
+        )
+
+        let guideRecord = try #require(try await repo.fetchGuides(familyId: familyId).first)
+        try await repo.unsubscribeGuide(familyId: familyId, guide: guideRecord)
+
+        let expandedGuide = Guide(
+            id: guide.id,
+            anchorType: guide.anchorType,
+            schoolSystem: guide.schoolSystem,
+            title: guide.title,
+            subtitle: guide.subtitle,
+            icon: guide.icon,
+            items: makeTestGuide(itemCount: 3).items
+        )
+        try await repo.createFromGuide(familyId: familyId, guide: expandedGuide, memberId: memberId, anchorDate: Date())
+
+        let subscriptionDocs = try await familyRef.collection("guideSubscriptions").getDocuments().documents
+        #expect(subscriptionDocs.count == 1)
+        #expect(subscriptionDocs.first?.data()["unsubscribed_at"] is NSNull)
+
+        let afterDocs = try await familyRef.collection("todos").getDocuments().documents
+        #expect(afterDocs.count == 3)
+        let itemIds = afterDocs.compactMap { $0.data()["source_guide_item_id"] as? String }.sorted()
+        #expect(itemIds == ["item-1", "item-2", "item-3"])
+        #expect(afterDocs.first { $0.data()["source_guide_item_id"] as? String == "item-1" }?.documentID == beforeIdsByItem["item-1"])
+        #expect(afterDocs.first { $0.data()["source_guide_item_id"] as? String == "item-2" }?.documentID == beforeIdsByItem["item-2"])
     }
 
     // MARK: - fetchTodos
@@ -233,7 +277,7 @@ struct TodoRepositoryIntegrationTests {
             SeedRow(id: "done-past", end: "2026-05-20", status: .done),
             SeedRow(id: "skipped-past", end: "2026-05-20", status: .skipped),
             SeedRow(id: "archived-past", end: "2026-05-20", status: .archived),
-            SeedRow(id: "deleted-past", end: "2026-05-20", status: .deleted),
+            SeedRow(id: "archived-purge-past", end: "2026-05-20", status: .archived),
             SeedRow(id: "open-past", end: "2026-05-20", status: .open)
         ]
 
@@ -310,7 +354,7 @@ struct TodoRepositoryIntegrationTests {
         #expect(todos.first!.completedBy == actorMemberId)
         try await expectActivity(
             familyId: familyId,
-            action: .todoCompleted,
+            action: .todoDone,
             beforeStatus: .pending,
             afterStatus: .done,
             actorMemberId: actorMemberId
@@ -353,7 +397,7 @@ struct TodoRepositoryIntegrationTests {
 
     // MARK: - softDeleteTodo
 
-    @Test("softDeleteTodo marks todo deleted with undo deadline")
+    @Test("softDeleteTodo archives todo with purge deadline")
     @MainActor func softDeleteTodoBasic() async throws {
         let repo = TodoRepository()
         let familyId = try await seedFamily()
@@ -372,9 +416,9 @@ struct TodoRepositoryIntegrationTests {
         try await repo.softDeleteTodo(familyId: familyId, todoId: todoId, actorMemberId: actorMemberId)
 
         let updated = try await repo.fetchTodos(familyId: familyId)
-        #expect(updated.first!.status == .deleted)
+        #expect(updated.first!.status == .archived)
         #expect(updated.first!.updatedBy == actorMemberId)
-        #expect(updated.first!.deletedAt != nil)
+        #expect(updated.first!.deletedAt == nil)
         #expect(updated.first!.pendingPurgeAt != nil)
         #expect(updated.first!.previousStatus == .pending)
     }
@@ -425,7 +469,7 @@ struct TodoRepositoryIntegrationTests {
 
         let rescheduleActivities = try await activities(familyId: familyId, action: .todoReschedule)
         let activity = try #require(rescheduleActivities.first)
-        #expect(activity["actor_member_id"] as? String == actorMemberId)
+        #expect(activity["created_by"] as? String == actorMemberId)
         let before = try #require(activity["before_snapshot"] as? [[String: Any]])
         let after = try #require(activity["after_snapshot"] as? [[String: Any]])
         assertTodoActivitySnapshotComplete(try #require(before.first))
@@ -541,7 +585,7 @@ private extension TodoRepositoryIntegrationTests {
     ) async throws {
         let matching = try await activities(familyId: familyId, action: action)
         let activity = try #require(matching.first)
-        #expect(activity["actor_member_id"] as? String == actorMemberId)
+        #expect(activity["created_by"] as? String == actorMemberId)
         let before = try #require(activity["before_snapshot"] as? [[String: Any]])
         let after = try #require(activity["after_snapshot"] as? [[String: Any]])
         #expect(before.count == 1)

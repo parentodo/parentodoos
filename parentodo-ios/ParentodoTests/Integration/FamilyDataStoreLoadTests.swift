@@ -150,12 +150,12 @@ struct FamilyDataStoreLoadTests {
         store.members = try await todoRepo.fetchMembers(familyId: familyId)
 
         store.softDeleteTodo(todoId)
-        #expect(store.todos.first { $0.id == todoId }?.status == .deleted)
+        #expect(store.todos.first { $0.id == todoId }?.status == .archived)
 
         try await Task.sleep(for: .milliseconds(500))
 
         let refreshed = try await todoRepo.fetchTodos(familyId: familyId)
-        #expect(refreshed.first { $0.id == todoId }?.status == .deleted)
+        #expect(refreshed.first { $0.id == todoId }?.status == .archived)
     }
 
     // MARK: - applyShiftWithChain via emulator

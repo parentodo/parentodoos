@@ -1,0 +1,156 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {
+  addDays,
+  archiveFields,
+  planExpiredTodoPurge,
+  planMemberHardDeleteCascade,
+  planMemberAnchorRecalculation,
+  validateMinIntervalChain,
+  planChainShiftCommit,
+} = require("../src/lifecycle");
+
+const now = new Date("2026-06-01T12:00:00.000Z");
+
+test("archiveFields uses archived status with pending_purge_at 30 days later", () => {
+  const fields = archiveFields("pending", now);
+  assert.equal(fields.status, "archived");
+  assert.equal(fields.archived_at, null);
+  assert.equal(fields.deleted_at, null);
+  assert.equal(fields.previous_status, "pending");
+  assert.equal(fields.pending_purge_at.toISOString(), addDays(now, 30).toISOString());
+});
+
+test("expired purge deletes archived todos and all activities referencing them", () => {
+  const plan = planExpiredTodoPurge({
+    todos: [
+      { id: "expired", status: "archived", pending_purge_at: "2026-05-01T00:00:00.000Z" },
+      { id: "future", status: "archived", pending_purge_at: "2026-07-01T00:00:00.000Z" },
+      { id: "pending", status: "pending", pending_purge_at: "2026-05-01T00:00:00.000Z" },
+    ],
+    activities: [
+      { id: "act-expired", target_todo_ids: ["expired"] },
+      { id: "act-mixed", target_todo_ids: ["future", "expired"] },
+      { id: "act-future", target_todo_ids: ["future"] },
+    ],
+  }, now);
+  assert.deepEqual(plan.todoIds, ["expired"]);
+  assert.deepEqual(plan.activityIds, ["act-expired", "act-mixed"]);
+});
+
+test("member hard delete archives recoverable todos and deletes only that member subscriptions", () => {
+  const plan = planMemberHardDeleteCascade({
+    todos: [
+      { id: "todo-1", subject_member_id: "child-3", status: "pending" },
+      { id: "todo-2", subject_member_id: "child-3", status: "done" },
+      { id: "todo-3", subject_member_id: "child-2", status: "pending" },
+      { id: "todo-4", subject_member_id: "child-3", status: "archived" },
+    ],
+    subscriptions: [
+      { id: "guide-a__child-3", subject_member_id: "child-3" },
+      { id: "guide-a__child-2", subject_member_id: "child-2" },
+    ],
+  }, "child-3", now);
+  assert.deepEqual(plan.todoUpdates.map((row) => row.id), ["todo-1", "todo-2"]);
+  assert.deepEqual(plan.subscriptionIds, ["guide-a__child-3"]);
+  assert.equal(plan.todoUpdates[0].fields.status, "archived");
+  assert.equal(plan.todoUpdates[0].fields.pending_purge_at.toISOString(), "2026-07-01T12:00:00.000Z");
+  assert.equal(plan.activities[0].action, ".memberDeleted");
+  assert.deepEqual(plan.activities[0].target_todo_ids, ["todo-1", "todo-2"]);
+});
+
+test("member anchor recalculation updates only affected member pending todos", () => {
+  const updates = planMemberAnchorRecalculation({
+    todos: [
+      {
+        id: "affected",
+        status: "pending",
+        anchor_ref: { member_id: "child-1", kind: "birth_date" },
+        schedule_rule: { calendar: "gregorian", distance: { month: 1 }, windowDuration: { day: 7 } },
+        shift_intent: { kind: "none" },
+      },
+      {
+        id: "sibling",
+        status: "pending",
+        anchor_ref: { member_id: "child-2", kind: "birth_date" },
+        schedule_rule: { calendar: "gregorian", distance: { month: 1 } },
+        shift_intent: { kind: "none" },
+      },
+      {
+        id: "done",
+        status: "done",
+        anchor_ref: { member_id: "child-1", kind: "birth_date" },
+        schedule_rule: { calendar: "gregorian", distance: { month: 1 } },
+        shift_intent: { kind: "none" },
+      },
+    ],
+  }, "child-1", { birth_date: null }, { birth_date: "2026-04-28T12:00:00.000Z" }, now);
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0].id, "affected");
+  assert.deepEqual(updates[0].fields.window_start, "2026-05-28");
+  assert.deepEqual(updates[0].fields.window_end, "2026-06-04");
+  assert.deepEqual(updates[0].fields.precision, "week");
+});
+
+test("school_entry_date anchor recalculation derives default school entry from birth date", () => {
+  const updates = planMemberAnchorRecalculation({
+    todos: [{
+      id: "school",
+      status: "pending",
+      anchor_ref: { member_id: "child-1", kind: "school_entry_date" },
+      schedule_rule: { calendar: "gregorian", distance: { month: 1 }, target: { day: 1 } },
+      shift_intent: { kind: "none" },
+    }],
+  }, "child-1", { birth_date: "2022-01-10T12:00:00.000Z" }, { birth_date: "2023-01-10T12:00:00.000Z" }, now);
+  assert.equal(updates[0].fields.window_start, "2030-04-01");
+});
+
+test("min interval validator reports hard-block violation", () => {
+  const violations = validateMinIntervalChain([
+    { id: "bcg", sort_order: 1, window_start: "2026-04-28", schedule_rule: { distance: { day: 0 } } },
+    {
+      id: "hep-a",
+      sort_order: 2,
+      window_start: "2026-05-23",
+      schedule_rule: { distance: { day: 25 }, min_interval_from_previous: { day: 28 } },
+    },
+  ]);
+  assert.deepEqual(violations, [{ todoId: "hep-a", previousTodoId: "bcg", requiredDays: 28, actualDays: 25 }]);
+});
+
+test("chain shift commit rejects stale updated_at and emits conflict activity", () => {
+  const result = planChainShiftCommit({
+    actorMemberId: "parent-1",
+    now,
+    beforeTodos: [
+      { id: "t1", status: "pending", sort_order: 1, updated_at: "2026-06-01T00:00:00.000Z", window_start: "2026-06-01" },
+      { id: "t2", status: "pending", sort_order: 2, updated_at: "2026-06-02T00:00:00.000Z", window_start: "2026-06-15" },
+    ],
+    updates: [
+      { id: "t1", expected_updated_at: "2026-06-01T00:00:00.000Z", fields: { window_start: "2026-06-03" } },
+      { id: "t2", expected_updated_at: "2026-06-01T00:00:00.000Z", fields: { window_start: "2026-06-17" } },
+    ],
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "stale_updated_at");
+  assert.equal(result.activity.action, ".chainShiftConflict");
+  assert.deepEqual(result.activity.target_todo_ids, ["t2"]);
+});
+
+test("chain shift commit rejects min-interval violation at server boundary", () => {
+  const result = planChainShiftCommit({
+    actorMemberId: "parent-1",
+    now,
+    beforeTodos: [
+      { id: "bcg", status: "pending", sort_order: 1, updated_at: "2026-06-01T00:00:00.000Z", window_start: "2026-04-28", schedule_rule: { distance: { day: 0 } } },
+      { id: "hep-a", status: "pending", sort_order: 2, updated_at: "2026-06-01T00:00:00.000Z", window_start: "2026-05-26", schedule_rule: { distance: { day: 28 }, minIntervalFromPrevious: { day: 28 } } },
+    ],
+    updates: [
+      { id: "hep-a", expected_updated_at: "2026-06-01T00:00:00.000Z", fields: { window_start: "2026-05-23" } },
+    ],
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "min_interval");
+  assert.equal(result.activity.action, ".chainShiftConflict");
+  assert.deepEqual(result.violations, [{ todoId: "hep-a", previousTodoId: "bcg", requiredDays: 28, actualDays: 25 }]);
+});

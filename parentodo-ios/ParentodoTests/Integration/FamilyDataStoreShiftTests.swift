@@ -104,9 +104,13 @@ struct FamilyDataStoreShiftTests {
         #expect(store.todos[0].status == .pending)
         store.toggleTodo("t1")
         #expect(store.todos[0].status == .done)
+        #expect(store.todos[0].completedAt != nil)
+        #expect(store.todos[0].completedBy == "parent-1")
 
         store.toggleTodo("t1")
         #expect(store.todos[0].status == .pending)
+        #expect(store.todos[0].completedAt == nil)
+        #expect(store.todos[0].completedBy == nil)
     }
 
     @Test("toggleTodo rejects legacy open status before repository write")
@@ -154,7 +158,7 @@ struct FamilyDataStoreShiftTests {
         store.todos = [makeTodo(id: "t1")]
 
         store.softDeleteTodo("t1")
-        #expect(store.todos[0].status == .deleted)
+        #expect(store.todos[0].status == .archived)
     }
 
     @Test("softDeleteTodo does nothing for unknown id")
@@ -270,7 +274,7 @@ struct FamilyDataStoreShiftTests {
         #expect(repo.unsubscribeGuideCalled)
         #expect(store.activeGuides[0].unsubscribedAt != nil)
         #expect(store.activeGuides[0].pendingUpgradeTo == nil)
-        #expect(store.todos.first { $0.id == "active" }?.status == .archived)
+        #expect(store.todos.first { $0.id == "active" }?.status == .pending)
         #expect(store.todos.first { $0.id == "done" }?.status == .done)
         #expect(store.todos.first { $0.id == "other" }?.status == .pending)
     }

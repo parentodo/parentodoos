@@ -29,6 +29,15 @@ struct MainTabView: View {
                 .tag(MainTab.contents)
                 .accessibilityIdentifier("tab-guides")
 
+
+            ActivityFeedView()
+                .tabItem {
+                    Image(systemName: "clock.arrow.circlepath")
+                    Text("Activity")
+                }
+                .tag(MainTab.activity)
+                .accessibilityIdentifier("tab-activity")
+
             StatusView()
                 .tabItem {
                     Image(systemName: "checkmark.circle")

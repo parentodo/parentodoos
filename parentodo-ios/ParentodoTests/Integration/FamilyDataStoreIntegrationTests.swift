@@ -136,6 +136,7 @@ struct FamilyDataStoreIntegrationTests {
         #expect(store.totalCount == 2)
         #expect(store.completedCount == 1)
         #expect(store.completionPercentage == 50)
+        #expect(!store.groupedTodos.values.flatMap { $0 }.contains { $0.status == .done })
 
         // Mark one as deleted
         todos[1].status = .deleted
@@ -218,8 +219,8 @@ struct FamilyDataStoreIntegrationTests {
         let store = FamilyDataStore()
         let today = Date().isoDateString
         store.todos = [
-            makeTodo(id: "t1", windowStart: today, windowEnd: today),
-            makeTodo(id: "t2", windowStart: "2099-01-01", windowEnd: "2099-01-07")
+            makeTodo(id: "t1", windowStart: today, windowEnd: today, status: .pending),
+            makeTodo(id: "t2", windowStart: "2099-01-01", windowEnd: "2099-01-07", status: .pending)
         ]
 
         let todayTodos = store.todosFor(.today)

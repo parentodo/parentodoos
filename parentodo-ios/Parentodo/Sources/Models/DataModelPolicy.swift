@@ -267,14 +267,126 @@ struct TodoSnapshot: Codable, Equatable, Sendable {
     }
 }
 
-enum TodoActivityAction: String, Codable, CaseIterable, Sendable {
+enum TodoActivityAction: Codable, CaseIterable, RawRepresentable, Sendable {
     case todoCreated
-    case todoCompleted
-    case todoUncompleted
+    case todoDone
+    case todoUndone
     case todoSkipped
-    case todoReschedule
-    case todoChainShift
+    case todoShifted
     case todoPinned
+    case todoArchived
+    case todoRestored
+    case todoHardDeleted
+    case memberArchived
+    case memberDeleted
+    case memberRestored
+    case subscriptionSubscribed
+    case subscriptionUnsubscribed
+    case guideUpgradeApplied
+    case chainShiftConflict
+
+    static let allCases: [TodoActivityAction] = [
+        .todoCreated,
+        .todoDone,
+        .todoUndone,
+        .todoSkipped,
+        .todoShifted,
+        .todoPinned,
+        .todoArchived,
+        .todoRestored,
+        .todoHardDeleted,
+        .memberArchived,
+        .memberDeleted,
+        .memberRestored,
+        .subscriptionSubscribed,
+        .subscriptionUnsubscribed,
+        .guideUpgradeApplied,
+        .chainShiftConflict
+    ]
+
+    /// Deprecated aliases kept so older tests/call-sites compile while the
+    /// Firestore wire value follows the integration-test source of truth.
+    static let todoCompleted: Self = .todoDone
+    static let todoUncompleted: Self = .todoUndone
+    static let todoReschedule: Self = .todoShifted
+    static let todoChainShift: Self = .todoShifted
+
+    init?(rawValue: String) {
+        switch rawValue {
+        case ".todoCreated", "todoCreated":
+            self = .todoCreated
+        case ".todoDone", "todoDone", "todoCompleted", ".todoCompleted":
+            self = .todoDone
+        case ".todoUndone", "todoUndone", "todoUncompleted", ".todoUncompleted":
+            self = .todoUndone
+        case ".todoSkipped", "todoSkipped":
+            self = .todoSkipped
+        case ".todoShifted", "todoShifted", "todoReschedule", ".todoReschedule",
+             "todoChainShift", ".todoChainShift":
+            self = .todoShifted
+        case ".todoPinned", "todoPinned":
+            self = .todoPinned
+        case ".todoArchived", "todoArchived":
+            self = .todoArchived
+        case ".todoRestored", "todoRestored":
+            self = .todoRestored
+        case ".todoHardDeleted", "todoHardDeleted":
+            self = .todoHardDeleted
+        case ".memberArchived", "memberArchived":
+            self = .memberArchived
+        case ".memberDeleted", "memberDeleted":
+            self = .memberDeleted
+        case ".memberRestored", "memberRestored":
+            self = .memberRestored
+        case ".subscriptionSubscribed", "subscriptionSubscribed":
+            self = .subscriptionSubscribed
+        case ".subscriptionUnsubscribed", "subscriptionUnsubscribed":
+            self = .subscriptionUnsubscribed
+        case ".guideUpgradeApplied", "guideUpgradeApplied", "guideMigrationApplied", ".guideMigrationApplied":
+            self = .guideUpgradeApplied
+        case ".chainShiftConflict", "chainShiftConflict":
+            self = .chainShiftConflict
+        default:
+            return nil
+        }
+    }
+
+    var rawValue: String {
+        switch self {
+        case .todoCreated:
+            return ".todoCreated"
+        case .todoDone:
+            return ".todoDone"
+        case .todoUndone:
+            return ".todoUndone"
+        case .todoSkipped:
+            return ".todoSkipped"
+        case .todoShifted:
+            return ".todoShifted"
+        case .todoPinned:
+            return ".todoPinned"
+        case .todoArchived:
+            return ".todoArchived"
+        case .todoRestored:
+            return ".todoRestored"
+        case .todoHardDeleted:
+            return ".todoHardDeleted"
+        case .memberArchived:
+            return ".memberArchived"
+        case .memberDeleted:
+            return ".memberDeleted"
+        case .memberRestored:
+            return ".memberRestored"
+        case .subscriptionSubscribed:
+            return ".subscriptionSubscribed"
+        case .subscriptionUnsubscribed:
+            return ".subscriptionUnsubscribed"
+        case .guideUpgradeApplied:
+            return ".guideUpgradeApplied"
+        case .chainShiftConflict:
+            return ".chainShiftConflict"
+        }
+    }
 }
 
 struct TodoActivity: Identifiable, Codable, Equatable, Sendable {

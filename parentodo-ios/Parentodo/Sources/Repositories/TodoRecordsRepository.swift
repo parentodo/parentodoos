@@ -15,7 +15,7 @@ struct Todo: Identifiable, Sendable, Equatable {
     let anchorOffset: DateComponents?
     let scheduleRule: ScheduleRule?   // immutable, null for custom
     var shiftIntent: ShiftIntent?
-    let guideVersion: Int?
+    var guideVersion: Int?
     var sortOrder: Int
     var windowStart: String           // "YYYY-MM-DD"
     var windowEnd: String             // "YYYY-MM-DD"
@@ -23,6 +23,7 @@ struct Todo: Identifiable, Sendable, Equatable {
     var dueAt: Date?
     var memo: String?
     var status: TodoStatus
+    let updatedAt: Date?
     var updatedBy: String?
     var completedBy: String?
     var completedAt: Date?
@@ -53,6 +54,7 @@ struct Todo: Identifiable, Sendable, Equatable {
         dueAt: Date?,
         memo: String?,
         status: TodoStatus,
+        updatedAt: Date? = nil,
         updatedBy: String? = nil,
         completedBy: String? = nil,
         completedAt: Date?,
@@ -82,6 +84,7 @@ struct Todo: Identifiable, Sendable, Equatable {
         self.dueAt = dueAt
         self.memo = memo
         self.status = status
+        self.updatedAt = updatedAt
         self.updatedBy = updatedBy
         self.completedBy = completedBy
         self.completedAt = completedAt

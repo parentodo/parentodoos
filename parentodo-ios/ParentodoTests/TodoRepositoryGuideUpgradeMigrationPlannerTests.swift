@@ -61,7 +61,7 @@ struct TodoRepositoryGuideUpgradeMigrationPlannerTests {
         }
         #expect(archivedFields["status"] as? String == TodoStatus.archived.rawValue)
         #expect(archivedFields["previous_status"] as? String == TodoStatus.pending.rawValue)
-        #expect(archivedFields["archive_reason"] as? String == "guideRuleRemoved")
+        #expect(archivedFields["archive_reason"] == nil)
     }
 
     private func assertExceptionsArePreserved() throws {

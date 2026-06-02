@@ -14,6 +14,12 @@ protocol TodoRepositoryProtocol: Sendable {
 
     func fetchTodos(familyId: String) async throws -> [Todo]
     func fetchOverduePendingTodos(familyId: String, today: String) async throws -> [Todo]
+    func fetchActivityFeed(
+        familyId: String,
+        startDate: Date,
+        endDate: Date,
+        limit: Int
+    ) async throws -> [TodoActivity]
     func fetchGuides(familyId: String) async throws -> [GuideRecord]
     func toggleTodoStatus(
         familyId: String,
@@ -39,7 +45,8 @@ protocol TodoRepositoryProtocol: Sendable {
         affectedTodoIds: [String],
         offset: DateComponents,
         actorMemberId: String,
-        today: String
+        today: String,
+        expectedUpdatedAtByTodoId: [String: Date]
     ) async throws -> [Todo]
     func listenToTodos(familyId: String, onChange: @MainActor @escaping ([Todo]) -> Void) -> ListenerHandle?
     func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo]
@@ -94,16 +101,30 @@ final class TodoRepository: TodoRepositoryProtocol {
             memberId: memberId
         )
         let familyRef = db.collection("family").document(familyId)
-        let subscriptionRef = familyRef.collection("guideSubscriptions").document()
+        let subscriptionRef = familyRef.collection("guideSubscriptions")
+            .document("\(guide.id)__\(memberId)")
+        let subscriptionExists = try await subscriptionRef.getDocument().exists
+        let existingSourceItemIds = try await existingGuideTodoSourceItemIds(
+            familyRef: familyRef,
+            subscriptionId: subscriptionRef.documentID
+        )
         let batch = db.batch()
         let anchorRef = AnchorRef(memberId: memberId, kind: AnchorKind(anchorType: guide.anchorType))
 
-        // 1. Create one subscription per Guide × Member pair. This document is
-        // the lifecycle boundary for unsubscribe/version approval.
-        batch.setData(
-            guideSubscriptionData(guideId: guide.id, memberId: memberId, anchorRef: anchorRef),
-            forDocument: subscriptionRef
-        )
+        // 1. Create or reactivate one subscription per Guide × Member pair.
+        // The deterministic document id is the lifecycle boundary for
+        // unsubscribe/version approval and resubscribe gap-fill.
+        if subscriptionExists {
+            batch.updateData(
+                guideSubscriptionResubscribeData(guideId: guide.id, memberId: memberId, anchorRef: anchorRef),
+                forDocument: subscriptionRef
+            )
+        } else {
+            batch.setData(
+                guideSubscriptionData(guideId: guide.id, memberId: memberId, anchorRef: anchorRef),
+                forDocument: subscriptionRef
+            )
+        }
 
         let resolvedItems = GuideTodoCreationFilter.itemsToCreate(
             guide: guide,
@@ -112,68 +133,19 @@ final class TodoRepository: TodoRepositoryProtocol {
             calendar: guideCreationCalendar
         )
 
-        // 3. Create individual todo documents
-        for resolvedItem in resolvedItems {
-            let item = resolvedItem.item
-            let window = resolvedItem.window
-            let todoRef = familyRef.collection("todos").document()
-            try validateGuideTodoCreate(
-                todoId: todoRef.documentID,
-                item: item,
-                memberId: memberId,
-                guideId: guide.id,
+        // 3. Create only missing Todo documents. This keeps deterministic
+        // resubscribe idempotent and gap-fills guide items added while a
+        // subscription was inactive.
+        for resolvedItem in resolvedItems where !existingSourceItemIds.contains(resolvedItem.item.id) {
+            try appendGuideTodoCreation(
+                resolvedItem: resolvedItem,
+                familyRef: familyRef,
                 subscriptionId: subscriptionRef.documentID,
-                anchorRef: anchorRef,
+                batch: batch,
+                guide: guide,
+                memberId: memberId,
+                anchorRef: anchorRef
             )
-
-            var data: [String: Any] = [
-                "guide_id": guide.id,
-                "source_guide_id": guide.id,
-                "source_guide_item_id": item.id,
-                "subscription_id": subscriptionRef.documentID,
-                "guide_version": 1,
-                "title": item.title,
-                "subject_kind": SubjectKind.member.rawValue,
-                "subject_member_id": memberId,
-                "anchor_ref": encodeAnchorRef(anchorRef),
-                "anchor_offset": NSNull(),
-                "sort_order": item.sortOrder,
-                "window_start": window.windowStart,
-                "window_end": window.windowEnd,
-                "precision": window.precision.rawValue,
-                "status": TodoStatus.pending.rawValue,
-                "memo": NSNull(),
-                "completed_at": NSNull(),
-                "shift_intent": encodeShiftIntent(.none),
-                "archived_at": NSNull(),
-                "archived_by": NSNull(),
-                "deleted_at": NSNull(),
-                "pending_purge_at": NSNull(),
-                "previous_status": NSNull(),
-                "task_type": item.taskType?.rawValue as Any? ?? NSNull(),
-                "created_at": FieldValue.serverTimestamp(),
-                "updated_at": FieldValue.serverTimestamp(),
-                "updated_by": memberId,
-                "completed_by": NSNull()
-            ]
-
-            // Encode schedule_rule as nested map
-            if let ruleData = encodeScheduleRule(item.scheduleRule) {
-                data["schedule_rule"] = ruleData
-            }
-
-            batch.setData(data, forDocument: todoRef)
-            if let createdTodo = todoFromData(id: todoRef.documentID, data: data) {
-                batch.setData(
-                    activityData(
-                        action: .todoCreated,
-                        actorMemberId: memberId,
-                        before: [],
-                        after: [createdTodo]
-                    ),
-                    forDocument: familyRef.collection("activities").document()
-                )
-            }
         }
 
         mutationPersistenceStartedForTesting = true
@@ -201,8 +173,37 @@ final class TodoRepository: TodoRepositoryProtocol {
         ]
     }
 
+    private func guideSubscriptionResubscribeData(
+        guideId: String,
+        memberId: String,
+        anchorRef: AnchorRef
+    ) -> [String: Any] {
+        [
+            "guide_id": guideId,
+            "guide_document_id": guideId,
+            "subject_kind": SubjectKind.member.rawValue,
+            "subject_member_id": memberId,
+            "anchor_ref": encodeAnchorRef(anchorRef),
+            "guide_version": 1,
+            "unsubscribed_at": NSNull(),
+            "pending_upgrade_to": NSNull(),
+            "approved_at": NSNull(),
+            "updated_at": FieldValue.serverTimestamp()
+        ]
+    }
+
+    private func existingGuideTodoSourceItemIds(
+        familyRef: DocumentReference,
+        subscriptionId: String
+    ) async throws -> Set<String> {
+        let snapshot = try await familyRef.collection("todos")
+            .whereField("subscription_id", isEqualTo: subscriptionId)
+            .getDocuments(source: .server)
+        return Set(snapshot.documents.compactMap { $0.data()["source_guide_item_id"] as? String })
+    }
+
     // swiftlint:disable:next function_parameter_count
-    private func validateGuideTodoCreate(
+    func validateGuideTodoCreate(
         todoId: String,
         item: GuideItem,
         memberId: String,
@@ -241,8 +242,24 @@ final class TodoRepository: TodoRepositoryProtocol {
 
     /// Fetch append-only activity feed entries newest first.
     func fetchActivityFeed(familyId: String, limit: Int = 50) async throws -> [TodoActivity] {
+        try await fetchActivityFeed(
+            familyId: familyId,
+            startDate: .distantPast,
+            endDate: .distantFuture,
+            limit: limit
+        )
+    }
+
+    func fetchActivityFeed(
+        familyId: String,
+        startDate: Date,
+        endDate: Date,
+        limit: Int = 50
+    ) async throws -> [TodoActivity] {
         let snapshot = try await db.collection("family").document(familyId)
             .collection("activities")
+            .whereField("created_at", isGreaterThanOrEqualTo: Timestamp(date: startDate))
+            .whereField("created_at", isLessThanOrEqualTo: Timestamp(date: endDate))
             .order(by: "created_at", descending: true)
             .limit(to: limit)
             .getDocuments(source: .server)

@@ -62,7 +62,7 @@ service cloud.firestore {
     }
 
     function allowedStatus(value) {
-      return value in ['pending', 'done', 'skipped', 'archived', 'deleted'];
+      return value in ['pending', 'done', 'skipped', 'archived'];
     }
 
     function recoverableTodoStatus(value) {
@@ -86,17 +86,10 @@ service cloud.firestore {
 
     function validTodoLifecycleFields(data) {
       return validTimestampActorPair(data.completed_at, data.completed_by)
-        && validTimestampActorPair(data.archived_at, data.archived_by)
-        && (
-          (
-            data.deleted_at == null
-            && data.pending_purge_at == null
-          )
-          || (
-            data.deleted_at is timestamp
-            && data.pending_purge_at is timestamp
-          )
-        );
+        && data.archived_at == null
+        && data.archived_by == null
+        && data.deleted_at == null
+        && (data.pending_purge_at == null || data.pending_purge_at is timestamp);
     }
 
     function validAnchorRef(value) {
@@ -166,6 +159,29 @@ service cloud.firestore {
       );
     }
 
+    function hasMinIntervalFromPrevious(data) {
+      return data.schedule_rule is map
+        && (
+          (('minIntervalFromPrevious' in data.schedule_rule) && data.schedule_rule.minIntervalFromPrevious != null)
+          || (('min_interval_from_previous' in data.schedule_rule) && data.schedule_rule.min_interval_from_previous != null)
+        );
+    }
+
+    function validMinIntervalBoundary() {
+      return !hasMinIntervalFromPrevious(request.resource.data)
+        || !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'window_start', 'window_end', 'shift_intent', 'sort_order',
+          'schedule_rule', 'subscription_id', 'source_guide_item_id'
+        ])
+        || (
+          request.resource.data.window_start >= resource.data.window_start
+          && request.resource.data.sort_order == resource.data.sort_order
+          && request.resource.data.schedule_rule == resource.data.schedule_rule
+          && request.resource.data.subscription_id == resource.data.subscription_id
+          && request.resource.data.source_guide_item_id == resource.data.source_guide_item_id
+        );
+    }
+
     function hasNoRejectedTodoFields(data) {
       return !data.keys().hasAny(['assigned_member_id', 'user_delta_days', 'guide_item_id', 'due_at']);
     }
@@ -217,24 +233,14 @@ service cloud.firestore {
         && (!(data.schedule_rule == null && data.anchor_offset == null)
           || data.shift_intent.kind == 'pinned')
         && (!(data.status == 'archived') || (
-          data.archived_at is timestamp
-          && nonEmptyString(data.archived_by)
+          data.pending_purge_at is timestamp
           && recoverableTodoStatus(data.previous_status)
         ))
-        && (!(data.status != 'archived') || (
-          data.archived_at == null
-          && data.archived_by == null
-        ))
-        && (!(data.status == 'deleted') || (
-          data.deleted_at is timestamp
-          && data.pending_purge_at is timestamp
-          && recoverableTodoStatus(data.previous_status)
-        ))
-        && (!(data.status != 'deleted') || (
-          data.deleted_at == null
-          && data.pending_purge_at == null
-        ))
-        && (!(data.status in ['archived', 'deleted']) || data.previous_status != null)
+        && (!(data.status != 'archived') || data.pending_purge_at == null)
+        && data.archived_at == null
+        && data.archived_by == null
+        && data.deleted_at == null
+        && (!(data.status == 'archived') || data.previous_status != null)
         && (!(data.status in ['pending', 'done', 'skipped']) || data.previous_status == null);
     }
 
@@ -257,40 +263,13 @@ service cloud.firestore {
           recoverableTodoStatus(resource.data.status)
           && request.resource.data.status == 'archived'
           && request.resource.data.previous_status == resource.data.status
-          && request.resource.data.archived_at is timestamp
-          && nonEmptyString(request.resource.data.archived_by)
+          && request.resource.data.archived_at == null
+          && request.resource.data.archived_by == null
           && request.resource.data.deleted_at == null
-          && request.resource.data.pending_purge_at == null
-        )
-        || (
-          recoverableTodoStatus(resource.data.status)
-          && request.resource.data.status == 'deleted'
-          && request.resource.data.previous_status == resource.data.status
-          && request.resource.data.deleted_at is timestamp
           && request.resource.data.pending_purge_at is timestamp
         )
         || (
           resource.data.status == 'archived'
-          && (
-            (
-              request.resource.data.status == 'deleted'
-              && request.resource.data.previous_status == resource.data.previous_status
-              && request.resource.data.deleted_at is timestamp
-              && request.resource.data.pending_purge_at is timestamp
-            )
-            || (
-              request.resource.data.status == resource.data.previous_status
-              && recoverableTodoStatus(resource.data.previous_status)
-              && request.resource.data.archived_at == null
-              && request.resource.data.archived_by == null
-              && request.resource.data.deleted_at == null
-              && request.resource.data.pending_purge_at == null
-              && request.resource.data.previous_status == null
-            )
-          )
-        )
-        || (
-          resource.data.status == 'deleted'
           && request.resource.data.status == resource.data.previous_status
           && recoverableTodoStatus(resource.data.previous_status)
           && request.resource.data.archived_at == null
@@ -302,8 +281,7 @@ service cloud.firestore {
     }
 
     function validTodoPurgeDelete() {
-      return resource.data.status == 'deleted'
-        && resource.data.deleted_at is timestamp
+      return resource.data.status == 'archived'
         && resource.data.pending_purge_at is timestamp
         && resource.data.pending_purge_at <= request.time
         && recoverableTodoStatus(resource.data.previous_status);
@@ -350,18 +328,22 @@ service cloud.firestore {
 
     function validActivity(data) {
       return data.keys().hasOnly([
-          'actor_member_id', 'action', 'target_todo_ids',
-          'before_snapshot', 'after_snapshot', 'created_at'
+          'created_by', 'action', 'target_todo_ids',
+          'before_snapshot', 'after_snapshot', 'created_at', 'previous_status'
         ])
         && data.keys().hasAll([
-          'actor_member_id', 'action', 'target_todo_ids',
+          'created_by', 'action', 'target_todo_ids',
           'before_snapshot', 'after_snapshot', 'created_at'
         ])
-        && data.actor_member_id is string
-        && data.actor_member_id.size() > 0
+        && data.created_by is string
+        && data.created_by.size() > 0
+        && (!('previous_status' in data) || data.previous_status == null || recoverableTodoStatus(data.previous_status))
         && data.action in [
-          'todoCreated', 'todoCompleted', 'todoUncompleted', 'todoSkipped',
-          'todoReschedule', 'todoChainShift', 'todoPinned'
+          '.todoCreated', '.todoDone', '.todoUndone', '.todoSkipped',
+          '.todoShifted', '.todoPinned', '.todoArchived', '.todoRestored',
+          '.todoHardDeleted', '.memberArchived', '.memberDeleted',
+          '.memberRestored', '.subscriptionSubscribed', '.subscriptionUnsubscribed',
+          '.guideUpgradeApplied', '.chainShiftConflict'
         ]
         && data.created_at is timestamp
         && data.target_todo_ids is list
@@ -433,15 +415,22 @@ service cloud.firestore {
         allow update: if isFamilyMember(familyId)
           && (!isTodoLifecycleUpdate() || isActiveFamilyWriter(familyId))
           && validTodo(request.resource.data)
-          && validTodoTransition();
+          && validTodoTransition()
+          && validMinIntervalBoundary();
         allow delete: if isActiveFamilyWriter(familyId) && validTodoPurgeDelete();
       }
 
       match /guideSubscriptions/{subscriptionId} {
         allow read: if isFamilyMember(familyId);
-        allow create, update: if isFamilyMember(familyId)
-          && validGuideSubscription(request.resource.data);
-        allow delete: if false;
+        allow create: if isFamilyMember(familyId)
+          && validGuideSubscription(request.resource.data)
+          && subscriptionId == request.resource.data.guide_id + '__' + request.resource.data.anchor_ref.member_id;
+        allow update: if isFamilyMember(familyId)
+          && validGuideSubscription(request.resource.data)
+          && request.resource.data.guide_id == resource.data.guide_id
+          && request.resource.data.anchor_ref == resource.data.anchor_ref
+          && request.resource.data.subject_member_id == resource.data.subject_member_id;
+        allow delete: if isActiveParent(familyId);
       }
 
       match /activities/{activityId} {

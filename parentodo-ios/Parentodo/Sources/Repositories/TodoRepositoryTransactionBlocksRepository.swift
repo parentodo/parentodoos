@@ -19,7 +19,7 @@ extension TodoRepository {
                     throw TodoRepositoryTransactionError.missingAffectedTodo(todoId)
                 }
                 let after = Self.todoByApplyingFirestoreFieldsForTransaction(updates, to: before)
-                let action: TodoActivityAction = newStatus == .done ? .todoCompleted : .todoUncompleted
+                let action: TodoActivityAction = newStatus == .done ? .todoDone : .todoUndone
                 transaction.updateData(updates, forDocument: ref)
                 transaction.setData(
                     Self.activityDataForTransaction(
