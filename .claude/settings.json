@@ -1,6 +1,10 @@
 {
   "permissions": {
     "allow": [
+      "Bash(bun --filter '@ds/core' typecheck)",
+      "Bash(bun --filter '@ds/plugin' typecheck)",
+      "Bash(git commit -m ' *)",
+      "Bash(bun ds *)"
       "Bash(xcodegen generate *)",
       "Bash(.build/debug/architecture-check ../Parentodo/Sources)",
       "Bash(git commit -m ' *)",

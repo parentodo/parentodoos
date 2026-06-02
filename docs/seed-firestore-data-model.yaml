@@ -1,6 +1,16 @@
 # Ouroboros Seed Specification
 # Generated from interview session on 2026-03-28
 # Topic: Parentodo Firestore Data Model Design
+#
+# ----------------------------------------------------------------------------
+# SUPERSEDED (2026-04-23)
+# ----------------------------------------------------------------------------
+# Phase 1 데이터 모델의 canonical 소스는 docs/data-model-decisions.md 이다.
+# 이 파일의 스키마(families/ 플러럴, todoSets, assigned_member_id, user_delta_days,
+# schedule{} 중첩 객체, status open|done|deleted 등) 는 사용 금지.
+# Phase 1 구현 기준 = data-model-decisions.md §5 스냅샷 + §5.1 와이어 포맷 + §5.2 인덱스.
+# 이 파일은 역사적 맥락 (ontology schema, evaluation_principles 등 설계 의도) 보존용으로만 유지.
+# ----------------------------------------------------------------------------
 
 goal: >
   Parentodo(육아 할일 관리 앱)의 Firestore 데이터 모델을 설계하고 구현한다.
