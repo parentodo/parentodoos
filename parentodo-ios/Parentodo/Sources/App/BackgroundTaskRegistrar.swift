@@ -42,9 +42,7 @@ enum BackgroundTaskRegistrar {
     /// Schedule the next background refresh execution.
     /// Call after each task completion and at app launch.
     static func scheduleNext() {
-        let request = BGAppRefreshTaskRequest(identifier: taskIdentifier)
-        // Earliest begin date: 15 minutes from now to avoid hammering
-        request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        let request = makeRefreshRequest()
 
         do {
             try BGTaskScheduler.shared.submit(request)
@@ -52,6 +50,15 @@ enum BackgroundTaskRegistrar {
         } catch {
             logger.error("Failed to schedule BGAppRefreshTask: \(error)")
         }
+    }
+
+    /// Creates a scheduler request without submitting it, so tests can verify
+    /// the app's refresh policy without touching the process-wide scheduler.
+    static func makeRefreshRequest(now: Date = Date()) -> BGAppRefreshTaskRequest {
+        let request = BGAppRefreshTaskRequest(identifier: taskIdentifier)
+        // Earliest begin date: 15 minutes from now to avoid hammering
+        request.earliestBeginDate = now.addingTimeInterval(15 * 60)
+        return request
     }
 
     // MARK: - Private

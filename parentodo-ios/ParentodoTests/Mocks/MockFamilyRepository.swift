@@ -9,7 +9,13 @@ final class MockFamilyRepository: FamilyRepositoryProtocol {
     var stubbedChildMemberIds: [String] = ["mock-child-1"]
     var stubbedNullBirthDateMembers: [[String: Any]] = []
 
-    func createFamily(userId: String, memberName: String, gender: String, birthDate: Date?, children: [ChildInput]) async throws -> FamilyCreationResult {
+    func createFamily(
+        userId: String,
+        memberName: String,
+        gender: String,
+        birthDate: Date?,
+        children: [ChildInput]
+    ) async throws -> FamilyCreationResult {
         createFamilyCalled = true
         capturedBirthDate = .some(birthDate)
         return FamilyCreationResult(familyId: stubbedFamilyId, childMemberIds: stubbedChildMemberIds)
@@ -17,6 +23,25 @@ final class MockFamilyRepository: FamilyRepositoryProtocol {
 
     func fetchMembersWithNullBirthDate(familyId: String) async throws -> [[String: Any]] {
         stubbedNullBirthDateMembers
+    }
+
+    var createExtendedMemberCalled = false
+    var capturedExtendedMemberFamilyId: String?
+    var capturedExtendedMemberLabel: String?
+    var stubbedExtendedMember = FamilyMemberInfo(
+        id: "extended-1",
+        name: "Grandma",
+        role: MemberRole.extended.rawValue,
+        gender: "unknown",
+        isBorn: true,
+        birthDate: nil
+    )
+
+    func createExtendedMember(familyId: String, label: String) async throws -> FamilyMemberInfo {
+        createExtendedMemberCalled = true
+        capturedExtendedMemberFamilyId = familyId
+        capturedExtendedMemberLabel = label
+        return stubbedExtendedMember
     }
 
     // MARK: - Invite stubs
@@ -41,5 +66,33 @@ final class MockFamilyRepository: FamilyRepositoryProtocol {
 
     func joinFamily(familyId: String, userId: String, inviteToken: String, children: [ChildInput]) async throws {
         joinFamilyCalled = true
+    }
+
+    var archiveMemberCalled = false
+    var restoreMemberCalled = false
+    var markFamilyPendingDeletionCalled = false
+    var capturedArchivedMemberId: String?
+    var capturedArchivedByUserId: String?
+    var capturedArchiveReason: String?
+    var capturedRestoredMemberId: String?
+    var capturedDeletionUserId: String?
+    var capturedDeletionConfirmationName: String?
+
+    func archiveMember(familyId: String, memberId: String, userId: String, reason: String) async throws {
+        archiveMemberCalled = true
+        capturedArchivedMemberId = memberId
+        capturedArchivedByUserId = userId
+        capturedArchiveReason = reason
+    }
+
+    func restoreMember(familyId: String, memberId: String) async throws {
+        restoreMemberCalled = true
+        capturedRestoredMemberId = memberId
+    }
+
+    func markFamilyPendingDeletion(familyId: String, userId: String, confirmationName: String) async throws {
+        markFamilyPendingDeletionCalled = true
+        capturedDeletionUserId = userId
+        capturedDeletionConfirmationName = confirmationName
     }
 }

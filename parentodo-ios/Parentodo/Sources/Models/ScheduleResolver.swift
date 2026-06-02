@@ -14,7 +14,7 @@ enum ScheduleResolver {
     /// 1. Apply distance to anchor → base date
     /// 2. Align to target (if present) using Calendar.nextDate
     /// 3. Compute window end from windowDuration
-    /// 4. Apply user_delta_days adjustment
+    /// 4. Apply relative day offset supplied by ShiftIntent projection
     /// 5. Derive precision from windowDuration
     static func resolve(
         anchor: Date,
@@ -70,7 +70,7 @@ enum ScheduleResolver {
             end = start
         }
 
-        // Step 4: user_delta_days
+        // Step 4: relative day offset
         let adjustedStart = cal.date(byAdding: .day, value: deltaDays, to: windowStart) ?? windowStart
         let adjustedEnd = cal.date(byAdding: .day, value: deltaDays, to: end) ?? end
 
@@ -111,6 +111,10 @@ enum ScheduleResolver {
             }
             let sys = schoolSystem ?? SchoolSystem.koreanElementary
             return resolveSchoolEntryDate(birthDate: birthDate, schoolSystem: sys)
+
+        case .weddingDate:
+            // Phase 2 schema-only anchor kind. Callers pass the selected anchor date through this slot.
+            return birthDate
         }
     }
 

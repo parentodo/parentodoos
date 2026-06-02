@@ -69,11 +69,12 @@ enum AnchorType: String, Codable, Sendable {
     case birthDate = "birth_date"
     case dueDate = "due_date"
     case schoolEntryDate = "school_entry_date"
+    case weddingDate = "wedding_date"
 }
 
 // MARK: - ScheduleRule
 
-/// Immutable template rule that describes *when* a todo should appear
+/// Immutable guide rule that describes *when* a todo should appear
 /// relative to an anchor date. Stored on each todo; never mutated after creation.
 ///
 /// - `calendar`: Which calendar system to use (.gregorian, .chinese, etc.)
@@ -82,22 +83,26 @@ enum AnchorType: String, Codable, Sendable {
 ///   For birth_date/due_date anchors, month stays in target (absolute calendar position).
 /// - `target`: Optional alignment within the distance month (e.g., day:15, weekOfMonth:2)
 /// - `windowDuration`: Fuzzy range duration. nil = exact day.
+/// - `minIntervalFromPrevious`: Minimum gap from the previous todo in the same guide chain.
 struct ScheduleRule: Codable, Equatable, Sendable {
     let calendar: Calendar.Identifier
     let distance: DateComponents
     let target: DateComponents?
     let windowDuration: WindowDuration?
+    let minIntervalFromPrevious: DateComponents?
 
     init(
         calendar: Calendar.Identifier = .gregorian,
         distance: DateComponents,
         target: DateComponents? = nil,
-        windowDuration: WindowDuration? = nil
+        windowDuration: WindowDuration? = nil,
+        minIntervalFromPrevious: DateComponents? = nil
     ) {
         self.calendar = calendar
         self.distance = distance
         self.target = target
         self.windowDuration = windowDuration
+        self.minIntervalFromPrevious = minIntervalFromPrevious
     }
 
     // Custom Codable: encode/decode calendar as plain string ("gregorian")
@@ -105,7 +110,7 @@ struct ScheduleRule: Codable, Equatable, Sendable {
     // This makes JSON files human-editable by non-developers.
 
     private enum CodingKeys: String, CodingKey {
-        case calendar, distance, target, windowDuration
+        case calendar, distance, target, windowDuration, minIntervalFromPrevious
     }
 
     init(from decoder: Decoder) throws {
@@ -115,6 +120,10 @@ struct ScheduleRule: Codable, Equatable, Sendable {
         self.distance = try container.decode(DateComponents.self, forKey: .distance)
         self.target = try container.decodeIfPresent(DateComponents.self, forKey: .target)
         self.windowDuration = try container.decodeIfPresent(WindowDuration.self, forKey: .windowDuration)
+        self.minIntervalFromPrevious = try container.decodeIfPresent(
+            DateComponents.self,
+            forKey: .minIntervalFromPrevious
+        )
     }
 
     func encode(to encoder: Encoder) throws {
@@ -123,6 +132,7 @@ struct ScheduleRule: Codable, Equatable, Sendable {
         try container.encode(distance, forKey: .distance)
         try container.encodeIfPresent(target, forKey: .target)
         try container.encodeIfPresent(windowDuration, forKey: .windowDuration)
+        try container.encodeIfPresent(minIntervalFromPrevious, forKey: .minIntervalFromPrevious)
     }
 
     private static let calendarMap: [(String, Calendar.Identifier)] = [

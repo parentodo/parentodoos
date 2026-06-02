@@ -3,14 +3,14 @@ import Foundation
 import UserNotifications
 @testable import Parentodo
 
+// swiftlint:disable file_length
+
 // MARK: - Test Helpers (local to this file)
 
 private func makeTodo(
     id: String = "todo-1",
     guideId: String? = "guide-1",
-    guideItemId: String? = "item-1",
     title: String = "Test Todo",
-    assignedMemberId: String = "member-1",
     taskType: TaskType? = .hardLegalDeadline,
     windowStart: String = "2026-04-01",
     windowEnd: String = "2026-04-30",
@@ -19,11 +19,8 @@ private func makeTodo(
     Todo(
         id: id,
         guideId: guideId,
-        guideItemId: guideItemId,
         title: title,
-        assignedMemberId: assignedMemberId,
         scheduleRule: nil,
-        userDeltaDays: 0,
         sortOrder: 0,
         windowStart: windowStart,
         windowEnd: windowEnd,
@@ -378,7 +375,6 @@ struct RescheduleCoordinatorFullRescheduleTests {
         let todo = makeTodo(
             id: "enrich-1",
             title: "Vaccination appointment",
-            assignedMemberId: "child-1",
             taskType: .dailyRecurringHabit,
             windowStart: "2026-01-01",
             windowEnd: "2026-12-31",
@@ -924,7 +920,7 @@ struct BriefingConfigCoverageTests {
 
 // MARK: - LiveNotificationCenter Tests (interface only)
 
-@Suite("LiveNotificationCenter")
+@Suite("LiveNotificationCenter", .serialized)
 struct LiveNotificationCenterTests {
 
     @Test("LiveNotificationCenter conforms to NotificationScheduling")
@@ -970,6 +966,18 @@ struct LiveNotificationCenterTests {
         ])
     }
 
+    @Test("interruption levels map without relying on simulator notification authorization")
+    func addNotificationCoversInterruptionLevels() {
+        // Unit tests must not depend on the host simulator's notification
+        // authorization state: UNUserNotificationCenter can accept add() but
+        // keep no pending requests when the app/test bundle is unauthorized.
+        // The production mapping is pure, so cover it directly here.
+        #expect(LiveNotificationCenter.resolvedInterruptionLevel(for: 1) == .passive)
+        #expect(LiveNotificationCenter.resolvedInterruptionLevel(for: 2) == .active)
+        #expect(LiveNotificationCenter.resolvedInterruptionLevel(for: 3) == .timeSensitive)
+        #expect(LiveNotificationCenter.resolvedInterruptionLevel(for: 99) == .passive)
+    }
+
     @Test("pendingNotificationCount returns a value")
     func pendingCount() async {
         let live = LiveNotificationCenter()
@@ -986,6 +994,15 @@ struct BackgroundTaskRegistrarTests {
     @Test("taskIdentifier has correct value")
     func taskIdentifier() {
         #expect(BackgroundTaskRegistrar.taskIdentifier == "com.parentodo.reminderRefill")
+    }
+
+    @Test("makeRefreshRequest configures identifier and earliest begin date")
+    func makeRefreshRequest() {
+        let now = Date(timeIntervalSinceReferenceDate: 1_000)
+        let request = BackgroundTaskRegistrar.makeRefreshRequest(now: now)
+
+        #expect(request.identifier == BackgroundTaskRegistrar.taskIdentifier)
+        #expect(request.earliestBeginDate == now.addingTimeInterval(15 * 60))
     }
 }
 
@@ -1028,24 +1045,59 @@ private final class FailingMockTodoRepository: TodoRepositoryProtocol {
         throw MockError()
     }
     func fetchTodos(familyId: String) async throws -> [Todo] { throw MockError() }
+    func fetchOverduePendingTodos(familyId: String, today: String) async throws -> [Todo] { throw MockError() }
     func fetchGuides(familyId: String) async throws -> [GuideRecord] { throw MockError() }
-    func toggleTodoStatus(familyId: String, todoId: String, currentStatus: TodoStatus) async throws {
+    func toggleTodoStatus(
+        familyId: String,
+        todoId: String,
+        currentStatus: TodoStatus,
+        actorMemberId: String
+    ) async throws {
         throw MockError()
     }
-    func softDeleteTodo(familyId: String, todoId: String) async throws { throw MockError() }
-    func batchUpdateTodos(familyId: String, updates: [(todoId: String, fields: [String: Any])]) async throws {
+    func softDeleteTodo(familyId: String, todoId: String, actorMemberId: String) async throws { throw MockError() }
+    func archiveTodo(familyId: String, todoId: String, actorMemberId: String) async throws { throw MockError() }
+    func restoreTodo(familyId: String, todoId: String, actorMemberId: String) async throws { throw MockError() }
+    func undoDeleteTodo(familyId: String, todoId: String, actorMemberId: String) async throws { throw MockError() }
+    func permanentlyDeleteTodo(familyId: String, todoId: String, actorMemberId: String) async throws {
+        throw MockError()
+    }
+    func unsubscribeGuide(familyId: String, guide: GuideRecord) async throws { throw MockError() }
+    func approveGuideUpgrade(familyId: String, guide: GuideRecord, toVersion: Int) async throws {
+        throw MockError()
+    }
+    func batchUpdateTodos(
+        familyId: String,
+        updates: [(todoId: String, fields: [String: Any])],
+        actorMemberId: String
+    ) async throws {
+        throw MockError()
+    }
+    func shiftTodosWithChainTransaction(
+        familyId: String,
+        targetTodoId: String,
+        affectedTodoIds: [String],
+        offset: DateComponents,
+        actorMemberId: String,
+        today: String
+    ) async throws -> [Todo] {
         throw MockError()
     }
     func listenToTodos(familyId: String, onChange: @MainActor @escaping ([Todo]) -> Void) -> ListenerHandle? { nil }
     func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo] { throw MockError() }
     func fetchBriefingConfig(familyId: String) async throws -> BriefingConfig { throw MockError() }
     func saveBriefingConfig(_ config: BriefingConfig, familyId: String) async throws { throw MockError() }
-    func updateTaskTypes(familyId: String, updates: [(todoId: String, taskType: TaskType)]) async throws {
+    func updateTaskTypes(
+        familyId: String,
+        updates: [(todoId: String, taskType: TaskType)],
+        actorMemberId: String
+    ) async throws {
         throw MockError()
     }
+    // swiftlint:disable:next function_parameter_count
     func createCustomTodos(
-        familyId: String, title: String, memberIds: [String], guideId: String?,
-        windowStart: String, windowEnd: String, precision: Precision, dueAt: Date?
+        familyId: String, title: String, memberIds: [String], subjectKind: SubjectKind, guideId: String?,
+        windowStart: String, windowEnd: String, precision: Precision, dueAt: Date?, actorMemberId: String
     ) async throws {
         throw MockError()
     }

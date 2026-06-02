@@ -1,0 +1,43 @@
+{
+  "waiverId": "phase-1-firebase-emulator-validation-blocked",
+  "validationTarget": "firebase-emulator-validation",
+  "status": "blocked",
+  "blockedReason": "Firebase emulator port is already in use",
+  "blockedCommand": "firebase emulators:exec --only auth,firestore --project parentodo-4e4c6 node scripts/test-firestore-rules.js",
+  "blockedAt": "2026-06-01T06:07:26.478Z",
+  "substituteEvidence": [
+    {
+      "evidenceType": "report-contract-validator",
+      "command": "node scripts/validate-data-model-gap-report.test.js",
+      "status": "passed",
+      "summary": "Validates 12 MI sections, 12 Phase 1 implementation status labels, MI-07 field separation/order, and item-level implementation evidence.",
+      "artifactPaths": [
+        "docs/data-model-implementation-gap-report.md",
+        "scripts/validate-data-model-gap-report.test.js"
+      ]
+    },
+    {
+      "evidenceType": "runtime-result-parser-test",
+      "command": "node scripts/validate-ios-simulator-results.test.js && node scripts/validate-firebase-emulator-results.test.js",
+      "status": "passed",
+      "summary": "Validates blocked/passed/failed parsing for iOS simulator and Firebase emulator runtime validation wrappers.",
+      "artifactPaths": [
+        "scripts/validate-ios-simulator-results.js",
+        "scripts/validate-ios-simulator-results.test.js",
+        "scripts/validate-firebase-emulator-results.js",
+        "scripts/validate-firebase-emulator-results.test.js"
+      ]
+    },
+    {
+      "evidenceType": "blocked-runtime-attempt",
+      "command": "node scripts/validate-firebase-emulator-results.js --json --timeout-ms 10000",
+      "status": "passed",
+      "summary": "The wrapper ran and recorded a blocked runtime attempt (Firebase emulator port is already in use) without treating it as implementation failure.",
+      "artifactPaths": [
+        ".ouroboros/validation-evidence/firebase-emulator-validation-result.json"
+      ]
+    }
+  ],
+  "requiredFollowUp": "Run node scripts/validate-firebase-emulator-results.js --json in an environment where Firebase auth/firestore emulators can bind local ports.",
+  "notes": []
+}

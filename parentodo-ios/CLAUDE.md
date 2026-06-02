@@ -291,8 +291,10 @@ final class FamilyDataStore {
 | `REPOSITORY_LISTEN_FUNC_RETURN_TYPE` | Repository에서 이름이 `listen*`로 시작하는 func의 반환 타입이 `ListenerHandle?`이 아니면 fail |
 
 **런타임 방어**: `ParentodoTests/Integration/FirestoreShutdownObserver.swift`가
-`testBundleDidFinish`에서 `Firestore.terminate()`를 5초 내 완료 요구. 실패 시
-`exit(1)`로 즉시 종료 → 300s watchdog hang 대신 명확한 실패 메시지.
+`testBundleDidFinish`에서 `EmulatorSetup.shutdown()` 완료를 최대 30초 기다린다.
+기본 모드에서는 테스트 bundle이 이미 끝난 뒤 warning을 남기고 `_exit(0)`로 종료해
+XCTest 0-test retry loop를 막는다. shutdown 지연을 fatal diagnostic으로 다룰 때만
+`PARENTODO_STRICT_FIRESTORE_SHUTDOWN=1`을 설정한다.
 
 ---
 
@@ -384,6 +386,43 @@ Integration pass의 `-parallel-testing-enabled NO` 플래그는 **load-bearing**
 
 플래그 추가 후 full pipeline 22초 내로 수렴, `MIN_COVERAGE=80` 통과 확인
 (2026-04-14). 관련 Memory: `project_coverage_split_tradeoff.md`.
+
+### Firestore transaction actor-isolation 규칙
+
+`TodoRepository`는 `@MainActor`이지만 Firestore `runTransaction` update block은
+Firebase의 `com.google.firebase.firestore.transaction` background queue에서 실행된다.
+Swift 6에서는 `@MainActor` 격리를 상속한 transaction closure가 그 queue에서 실행되면
+`_swift_task_checkIsolatedSwift` / `dispatch_assert_queue` SIGTRAP으로 앱이 죽는다.
+
+재발 방지 규칙:
+
+- `runTransaction` block 안에서 `self`, instance helper, actor-isolated closure/property를
+  직접 사용하지 않는다.
+- block은 `nonisolated static` factory로 만들고, body 안에서는 static
+  `*ForTransaction` helper만 호출한다.
+- transaction에 필요한 `DocumentReference`, `CollectionReference`, scalar 값은 block
+  생성 전에 캡처한다.
+- Firebase callback 타입의 Sendable 한계 때문에 `nonisolated(unsafe)`가 필요하면,
+  nonisolated static factory가 반환한 지역 `transactionBlock`에만 좁게 붙인다.
+  actor isolation 오류를 숨기는 용도로 쓰지 않는다.
+- batch update 테스트는 materialized Todo가 유효하도록 `window_start`와 `window_end`를
+  함께 갱신한다. 입력 차단 테스트는 persistence 시작 전(preflight) reject를 선호한다.
+
+### UI Auth/Onboarding 테스트 전제
+
+`ParentodoUITests/LoginUITest.testFullOnboarding`은 Auth emulator, Firestore
+emulator, simulator Keychain을 함께 사용한다. 재발 방지 규칙:
+
+- 테스트 코드는 launch 전에 emulator Auth/Firestore를 reset하고
+  `test@test.com / test1234` 계정을 seed한다. 수동 Auth seed를 전제로 두지 않는다.
+- UI Auth pass는 `DEVELOPMENT_TEAM` + `CODE_SIGN_STYLE=Automatic`으로 실행한다.
+  `CODE_SIGNING_ALLOWED=NO` 또는 no-signing UI Auth run은 Firebase Auth Keychain
+  접근 오류를 만든다.
+- UI pass 직전 `xcrun simctl keychain <device> reset`을 best-effort로 실행한다.
+  app launch의 `--resetAuth`는 앱 내부 sign-out이고, 손상/불일치한 simulator
+  Keychain 자체를 복구하지는 못한다.
+- XCUITest/AXe 조작은 label/좌표가 아니라 `accessibilityIdentifier`를 사용한다.
+  AXe가 빈 tree를 반환하면 XCUITest `debugDescription`으로 앱 tree를 교차검증한다.
 
 ### 통합 테스트 네이밍 컨벤션 (자동화 전제)
 

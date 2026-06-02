@@ -47,10 +47,14 @@ protocol FamilyRepositoryProtocol: Sendable {
     func createInvite(familyId: String, userId: String) async throws -> InviteResult
     func lookupInvite(token: String) async throws -> Invite?
     func lookupInviteByShortCode(_ code: String) async throws -> Invite?
+    func createExtendedMember(familyId: String, label: String) async throws -> FamilyMemberInfo
     func joinFamily(
         familyId: String, userId: String,
         inviteToken: String, children: [ChildInput]
     ) async throws
+    func archiveMember(familyId: String, memberId: String, userId: String, reason: String) async throws
+    func restoreMember(familyId: String, memberId: String) async throws
+    func markFamilyPendingDeletion(familyId: String, userId: String, confirmationName: String) async throws
 }
 
 // MARK: - Implementation
@@ -73,6 +77,8 @@ final class FamilyRepository: FamilyRepositoryProtocol {
         batch.setData([
             "created_by": userId,
             "user_ids": [userId],
+            "active_parent_user_ids": [userId],
+            "archived_parent_user_ids": [],
             "created_at": FieldValue.serverTimestamp(),
             "updated_at": FieldValue.serverTimestamp()
         ], forDocument: familyRef)
@@ -107,6 +113,44 @@ final class FamilyRepository: FamilyRepositoryProtocol {
         return snapshot.documents.map { $0.data() }
     }
 
+    func createExtendedMember(familyId: String, label: String) async throws -> FamilyMemberInfo {
+        let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            throw NSError(
+                domain: "FamilyRepository",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Enter a label before adding an extended member."]
+            )
+        }
+
+        let ref = db.collection("family").document(familyId)
+            .collection("members").document()
+        try await ref.setData([
+            "name": trimmed,
+            "role": MemberRole.extended.rawValue,
+            "gender": "unknown",
+            "is_born": true,
+            "birth_date": NSNull(),
+            "anchors": [],
+            "user_id": NSNull(),
+            "archived_at": NSNull(),
+            "archived_by": NSNull(),
+            "deleted_at": NSNull(),
+            "scheduled_hard_delete_at": NSNull(),
+            "created_at": FieldValue.serverTimestamp(),
+            "updated_at": FieldValue.serverTimestamp()
+        ])
+
+        return FamilyMemberInfo(
+            id: ref.documentID,
+            name: trimmed,
+            role: MemberRole.extended.rawValue,
+            gender: "unknown",
+            isBorn: true,
+            birthDate: nil
+        )
+    }
+
     // MARK: - Join Family
 
     func joinFamily(
@@ -126,6 +170,7 @@ final class FamilyRepository: FamilyRepositoryProtocol {
 
         batch.updateData([
             "user_ids": FieldValue.arrayUnion([userId]),
+            "active_parent_user_ids": FieldValue.arrayUnion([userId]),
             "updated_at": FieldValue.serverTimestamp()
         ], forDocument: familyRef)
         batch.setData([
@@ -148,6 +193,44 @@ final class FamilyRepository: FamilyRepositoryProtocol {
         ], forDocument: inviteRef)
 
         try await batch.commit()
+    }
+
+    func archiveMember(familyId: String, memberId: String, userId: String, reason: String) async throws {
+        try await db.collection("family").document(familyId)
+            .collection("members").document(memberId)
+            .updateData([
+                "archived_at": FieldValue.serverTimestamp(),
+                "archived_by": userId,
+                "deletion_reason": reason,
+                "updated_at": FieldValue.serverTimestamp()
+            ])
+    }
+
+    func restoreMember(familyId: String, memberId: String) async throws {
+        try await db.collection("family").document(familyId)
+            .collection("members").document(memberId)
+            .updateData([
+                "archived_at": NSNull(),
+                "archived_by": NSNull(),
+                "deletion_reason": NSNull(),
+                "updated_at": FieldValue.serverTimestamp()
+            ])
+    }
+
+    func markFamilyPendingDeletion(
+        familyId: String,
+        userId: String,
+        confirmationName: String
+    ) async throws {
+        let scheduledHardDeleteAt = Calendar.current.date(byAdding: .day, value: 30, to: Date()) ?? Date()
+        try await db.collection("family").document(familyId)
+            .updateData([
+                "deleted_at": FieldValue.serverTimestamp(),
+                "scheduled_hard_delete_at": Timestamp(date: scheduledHardDeleteAt),
+                "deletion_requested_by": userId,
+                "deletion_confirmation_name": confirmationName,
+                "updated_at": FieldValue.serverTimestamp()
+            ])
     }
 
     // MARK: - Private Helpers

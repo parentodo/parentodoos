@@ -2,6 +2,7 @@ import SwiftUI
 
 struct GuideSelectionView: View {
     @Bindable var state: OnboardingState
+    var isCompleting = false
     var onBack: () -> Void
     var onComplete: () -> Void
 
@@ -49,9 +50,11 @@ struct GuideSelectionView: View {
             // Dual buttons - "Next" with selected count badge
             DualBottomButtons(
                 backTitle: "Back",
-                nextTitle: state.selectedCountLabel,
+                nextTitle: isCompleting ? "Saving..." : state.selectedCountLabel,
                 backIdentifier: "onboarding-guide-back",
                 nextIdentifier: "onboarding-guide-next",
+                backDisabled: isCompleting,
+                nextDisabled: isCompleting || state.selectedGuides.isEmpty,
                 onBack: onBack,
                 onNext: onComplete
             )

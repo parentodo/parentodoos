@@ -121,6 +121,19 @@ struct LoginViewModelTests {
         #expect(vm.isAuthenticated == false)
     }
 
+    @Test("checkExistingSession signs out invalid persisted session")
+    @MainActor func invalidPersistedSessionSignsOut() async {
+        let (vm, auth, _) = Self.makeSUT()
+        auth.stubbedCurrentAuthResult = Self.testResult
+        auth.stubbedSessionValidationError = AuthError.missingGoogleToken
+
+        let result = await vm.checkExistingSession()
+
+        #expect(result == nil)
+        #expect(vm.isAuthenticated == false)
+        #expect(auth.signOutCalled == true)
+    }
+
     // MARK: - Post-Login Routing
 
     @Test("onLogin routes to onboarding when not onboarded")

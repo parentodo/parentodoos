@@ -24,9 +24,14 @@ struct HomeView: View {
     @Binding var showFilter: Bool
     @State private var isRescheduleExpanded = false
     @State private var expandedTodoId: String?
-    @State private var showDeleteConfirm = false
-    @State private var todoToDelete: String?
+    @State private var lifecycleViewModel: TodoLifecycleViewModel
     @State private var scheduleEditTodo: Todo?
+
+    init(showNewTodo: Binding<Bool>, showFilter: Binding<Bool>) {
+        _showNewTodo = showNewTodo
+        _showFilter = showFilter
+        _lifecycleViewModel = State(initialValue: TodoLifecycleViewModel())
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -60,10 +65,9 @@ struct HomeView: View {
                                 ForEach(store.rescheduleItems.map {
                                     IdentifiedTodoRow(sectionPrefix: "reschedule", todo: $0)
                                 }) { row in
-                                    let name = row.todo.assignedMemberId.flatMap { store.membersById[$0]?.name }
                                     todoRow(
                                         todo: row.todo,
-                                        memberName: name,
+                                        memberName: store.subjectDisplayName(for: row.todo),
                                         rowID: row.id,
                                         proxy: proxy
                                     )
@@ -82,10 +86,9 @@ struct HomeView: View {
                                 ForEach(items.map {
                                     IdentifiedTodoRow(sectionPrefix: category.id, todo: $0)
                                 }) { row in
-                                    let name = row.todo.assignedMemberId.flatMap { store.membersById[$0]?.name }
                                     todoRow(
                                         todo: row.todo,
-                                        memberName: name,
+                                        memberName: store.subjectDisplayName(for: row.todo),
                                         rowID: row.id,
                                         proxy: proxy
                                     )
@@ -102,17 +105,55 @@ struct HomeView: View {
                     }
                 }
             }
-            .alert("할 일 삭제", isPresented: $showDeleteConfirm) {
-                Button("취소", role: .cancel) { todoToDelete = nil }
-                Button("삭제", role: .destructive) {
-                    if let id = todoToDelete {
-                        withAnimation(.spring()) { expandedTodoId = nil }
-                        store.softDeleteTodo(id)
-                        todoToDelete = nil
+            .alert("할 일 삭제", isPresented: Binding(
+                get: { lifecycleViewModel.isSoftDeleteConfirmationPresented },
+                set: { isPresented in
+                    if !isPresented {
+                        lifecycleViewModel.cancelSoftDeleteConfirmation()
                     }
+                }
+            )) {
+                Button("취소", role: .cancel) {
+                    lifecycleViewModel.cancelSoftDeleteConfirmation()
+                }
+                Button("삭제", role: .destructive) {
+                    withAnimation(.spring()) { expandedTodoId = nil }
+                    lifecycleViewModel.confirmSoftDelete(store: store)
                 }
             } message: {
                 Text("선택한 할일을 삭제한 할일로 옮깁니다.")
+            }
+            .alert("영구 삭제", isPresented: Binding(
+                get: { lifecycleViewModel.isPermanentDeleteConfirmationPresented },
+                set: { isPresented in
+                    if !isPresented {
+                        lifecycleViewModel.cancelPermanentDeleteConfirmation()
+                    }
+                }
+            )) {
+                Button("취소", role: .cancel) {
+                    lifecycleViewModel.cancelPermanentDeleteConfirmation()
+                }
+                Button("영구 삭제", role: .destructive) {
+                    withAnimation(.spring()) { expandedTodoId = nil }
+                    lifecycleViewModel.confirmPermanentDelete(store: store)
+                }
+            } message: {
+                Text("선택한 삭제된 할일을 영구적으로 삭제합니다.")
+            }
+            .alert("Lifecycle Error", isPresented: Binding(
+                get: { lifecycleViewModel.errorMessage != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        lifecycleViewModel.errorMessage = nil
+                    }
+                }
+            )) {
+                Button("확인", role: .cancel) {
+                    lifecycleViewModel.errorMessage = nil
+                }
+            } message: {
+                Text(lifecycleViewModel.errorMessage ?? "")
             }
             .sheet(item: $scheduleEditTodo) { todo in
                 ScheduleEditSheet(
@@ -141,11 +182,24 @@ struct HomeView: View {
             rowID: rowID,
             memberName: memberName,
             isExpanded: expandedTodoId == todo.id,
+            deleteTitle: lifecycleViewModel.softDeleteButtonTitle(for: todo),
+            archiveTitle: lifecycleViewModel.secondaryLifecycleButtonTitle(for: todo),
+            canDelete: todo.status == .deleted
+                ? lifecycleViewModel.canRequestPermanentDelete(todo, store: store)
+                : lifecycleViewModel.canSoftDelete(todo, store: store),
+            canArchive: lifecycleViewModel.canPerformSecondaryLifecycleAction(todo, store: store),
             onExpand: { expandTodo(todo.id, scrollTarget: rowID, proxy: proxy) },
             onScheduleEdit: { scheduleEditTodo = todo },
             onDelete: {
-                todoToDelete = todo.id
-                showDeleteConfirm = true
+                if todo.status == .deleted {
+                    lifecycleViewModel.requestPermanentDeleteConfirmation(for: todo, store: store)
+                } else {
+                    lifecycleViewModel.requestSoftDeleteConfirmation(for: todo, store: store)
+                }
+            },
+            onArchive: {
+                withAnimation(.spring()) { expandedTodoId = nil }
+                lifecycleViewModel.performSecondaryLifecycleAction(todo, store: store)
             },
             onComplete: {
                 withAnimation(.spring()) { expandedTodoId = nil }
@@ -302,9 +356,14 @@ struct TodoItemRowFigma: View {
     let rowID: String
     let memberName: String?
     var isExpanded: Bool = false
+    var deleteTitle = "삭제"
+    var archiveTitle = "보관"
+    var canDelete: Bool = true
+    var canArchive: Bool = true
     var onExpand: (() -> Void)?
     var onScheduleEdit: (() -> Void)?
     var onDelete: (() -> Void)?
+    var onArchive: (() -> Void)?
     var onComplete: (() -> Void)?
 
     private var isCompleted: Bool { todo.status == .done }
@@ -368,7 +427,12 @@ struct TodoItemRowFigma: View {
             if isExpanded {
                 TodoExpansionPanelView(
                     memo: todo.memo,
+                    deleteTitle: deleteTitle,
+                    canDelete: canDelete,
+                    archiveTitle: archiveTitle,
+                    canArchive: canArchive,
                     onDelete: { onDelete?() },
+                    onArchive: { onArchive?() },
                     onComplete: { onComplete?() }
                 )
                 .transition(.opacity.combined(with: .move(edge: .top)))
@@ -385,7 +449,12 @@ struct TodoItemRowFigma: View {
 
 struct TodoExpansionPanelView: View {
     let memo: String?
+    let deleteTitle: String
+    let canDelete: Bool
+    let archiveTitle: String
+    let canArchive: Bool
     let onDelete: () -> Void
+    let onArchive: () -> Void
     let onComplete: () -> Void
     @State private var showCheckAnimation = false
 
@@ -413,16 +482,30 @@ struct TodoExpansionPanelView: View {
             // Action buttons
             HStack(spacing: 12) {
                 Button(action: onDelete) {
-                    Text("삭제")
+                    Text(deleteTitle)
                         .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(.red)
+                        .foregroundColor(canDelete ? .red : .red.opacity(0.4))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
                         .background(Color.red.opacity(0.08))
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
+                .disabled(!canDelete)
                 .accessibilityLabel("Delete todo")
                 .accessibilityIdentifier("todo-delete-button")
+
+                Button(action: onArchive) {
+                    Text(archiveTitle)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(canArchive ? .secondary : .secondary.opacity(0.4))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(Color.gray.opacity(0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                .disabled(!canArchive)
+                .accessibilityLabel(archiveTitle)
+                .accessibilityIdentifier("todo-archive-button")
 
                 Button {
                     withAnimation(.spring()) { showCheckAnimation = true }

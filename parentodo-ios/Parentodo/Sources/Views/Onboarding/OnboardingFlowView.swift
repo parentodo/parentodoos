@@ -64,7 +64,10 @@ struct OnboardingFlowView: View {
                     if viewModel.effectiveInviteToken != nil {
                         Color.clear.onAppear { triggerCompleteOnboarding() }
                     } else {
-                        GuideSelectionView(state: onboardingState) {
+                        GuideSelectionView(
+                            state: onboardingState,
+                            isCompleting: viewModel.isCreatingFamily
+                        ) {
                             onboardingState.step = .childProfile
                             onboardingState.currentChildIndex = max(
                                 0, onboardingState.currentChildIndex - 1
@@ -90,7 +93,11 @@ struct OnboardingFlowView: View {
     }
 
     private func triggerCompleteOnboarding() {
-        guard let uid = appState.currentUserUID else { return }
+        guard let uid = appState.currentUserUID else {
+            viewModel.joinError = "Your sign-in session expired. Please sign in again."
+            appState.currentFlow = .login
+            return
+        }
         viewModel.completeOnboarding(
             uid: uid,
             onboardingState: onboardingState,

@@ -11,11 +11,8 @@ struct ScheduleEditSheetRenderTests {
         Todo(
             id: "render-todo-1",
             guideId: guideId,
-            guideItemId: guideId != nil ? "gi1" : nil,
             title: "예방접종 맞기",
-            assignedMemberId: "m1",
             scheduleRule: nil,
-            userDeltaDays: 0,
             sortOrder: 1,
             windowStart: "2026-06-01",
             windowEnd: "2026-06-07",

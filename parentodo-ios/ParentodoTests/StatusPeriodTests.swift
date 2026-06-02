@@ -12,11 +12,8 @@ struct StatusPeriodFilterTests {
         Todo(
             id: id,
             guideId: nil,
-            guideItemId: nil,
             title: "T",
-            assignedMemberId: "m1",
             scheduleRule: nil,
-            userDeltaDays: 0,
             sortOrder: 0,
             windowStart: windowStart,
             windowEnd: windowStart,

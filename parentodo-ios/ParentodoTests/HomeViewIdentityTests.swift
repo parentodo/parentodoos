@@ -25,11 +25,8 @@ struct HomeViewIdentityTests {
         Todo(
             id: id,
             guideId: nil,
-            guideItemId: nil,
             title: id,
-            assignedMemberId: "m1",
             scheduleRule: nil,
-            userDeltaDays: 0,
             sortOrder: sortOrder,
             windowStart: windowStart,
             windowEnd: "2026-01-08",

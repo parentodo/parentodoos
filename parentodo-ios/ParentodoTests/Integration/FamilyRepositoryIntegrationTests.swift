@@ -113,6 +113,32 @@ struct FamilyRepositoryIntegrationTests {
         #expect(childNames == ["Aki", "Yu"])
     }
 
+    @Test("createExtendedMember persists an extended member label")
+    @MainActor func createExtendedMemberPersistsLabel() async throws {
+        let repo = FamilyRepository()
+        let userId = "integ-extended-\(UUID().uuidString.prefix(8))"
+        try await seedUser(uid: userId)
+        let familyId = try await repo.createFamily(
+            userId: userId,
+            memberName: "Mom",
+            gender: "female",
+            birthDate: nil,
+            children: []
+        ).familyId
+
+        let member = try await repo.createExtendedMember(familyId: familyId, label: " Grandma ")
+
+        #expect(member.name == "Grandma")
+        #expect(member.memberRole == .extended)
+
+        let doc = try await UserRepository.firestoreDB.collection("family")
+            .document(familyId).collection("members").document(member.id).getDocument()
+        let data = try #require(doc.data())
+        #expect(data["name"] as? String == "Grandma")
+        #expect(data["role"] as? String == MemberRole.extended.rawValue)
+        #expect(data["user_id"] is NSNull)
+    }
+
     @Test("createFamily with nil birthDate stores NSNull")
     @MainActor func createFamilyNilBirthDate() async throws {
         let repo = FamilyRepository()

@@ -1,12 +1,12 @@
+import Foundation
 import XCTest
 
 /// UI test: log in + onboard a child + select guide.
-/// After this test, Firebase Auth session + family data persist in Keychain/Firestore,
-/// so subsequent `simctl launch` enables AXe automation for verification.
 ///
-/// Prerequisites:
-///   - Firebase emulator running
-///   - Auth user created: curl -X POST 'http://127.0.0.1:9099/.../accounts:signUp?key=fake' ...
+/// The test owns its Firebase emulator data precondition: it resets Auth/Firestore
+/// and seeds the password-fallback user before launch. The app still exercises
+/// Firebase Auth + Firestore emulators end-to-end; the only external requirement
+/// is that the emulator processes are already running.
 @MainActor
 final class LoginUITest: XCTestCase {
 
@@ -14,11 +14,11 @@ final class LoginUITest: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
-        // Emulator data reset (Firestore + Auth) is handled at shell level in
-        // `scripts/local-build.sh` — the UI pass restarts the emulator suite
-        // before invoking xcodebuild so this test launches into a blank-slate
-        // state. `--resetAuth` also clears the simulator's Firebase Auth
-        // Keychain on first screen so login flow runs from step 1.
+        try UITestEmulator.resetAndSeed()
+
+        // `--resetAuth` clears the simulator Firebase Auth Keychain on first
+        // screen so the login flow runs from step 1 even if a previous AXe or
+        // manual session left persisted Auth state behind.
         app = XCUIApplication()
         app.launchArguments.append("--useEmulators")
         app.launchArguments.append("--resetAuth")
@@ -40,7 +40,7 @@ final class LoginUITest: XCTestCase {
 
         // === Step 3: Child Count → "1 Child" already selected → Next ===
         let nextBtn = app.buttons["dual-next"]
-        XCTAssertTrue(nextBtn.waitForExistence(timeout: 5), "Next button should appear on child count")
+        assertExists(nextBtn, timeout: 5, message: "Next button should appear on child count")
         nextBtn.tap()
 
         // === Step 4: Child Profile ===
@@ -49,8 +49,7 @@ final class LoginUITest: XCTestCase {
         if nameField.waitForExistence(timeout: 5) {
             nameField.tap()
             nameField.typeText("Alex")
-            // Dismiss keyboard
-            app.keyboards.buttons["return"].tap()
+            dismissKeyboard(context: "child profile name")
         }
 
         // Birthday: pre-filled by --childBirthDate=2013/06/15 (no interaction needed)
@@ -119,40 +118,191 @@ final class LoginUITest: XCTestCase {
 
     // MARK: - Helpers
 
+    private func assertExists(_ element: XCUIElement, timeout: TimeInterval, message: String) {
+        if !element.waitForExistence(timeout: timeout) {
+            attachCurrentUIState(named: message)
+            XCTFail(message)
+        }
+    }
+
+    private func attachCurrentUIState(named name: String) {
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "\(name)-screenshot"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+
+        let debug = XCTAttachment(string: app.debugDescription)
+        debug.name = "\(name)-accessibility-tree"
+        debug.lifetime = .keepAlways
+        add(debug)
+    }
+
     private func performLogin() throws {
         // Start screen → Next (splash takes longer on fresh install)
-        let startNext = app.buttons["Next"]
+        let startNext = app.buttons["start-next-button"]
         XCTAssertTrue(startNext.waitForExistence(timeout: 15), "Start screen Next button not found")
         startNext.tap()
 
         // Type email
-        let emailField = app.textFields.firstMatch
-        XCTAssertTrue(emailField.waitForExistence(timeout: 3))
+        let emailField = app.textFields["login-email-field"]
+        XCTAssertTrue(emailField.waitForExistence(timeout: 3), "Email field not found")
         emailField.tap()
         emailField.typeText("test@test.com")
 
         // Send sign-in link
-        let sendBtn = app.buttons["Send sign-in link"]
+        let sendBtn = app.buttons["login-send-link-button"]
         XCTAssertTrue(sendBtn.waitForExistence(timeout: 5), "Send sign-in link button not found")
         sendBtn.tap()
 
         // Sign in with password (may take time for emulator roundtrip)
-        let pwButton = app.buttons["Sign in with password"]
+        let pwButton = app.buttons["login-password-fallback-button"]
         XCTAssertTrue(pwButton.waitForExistence(timeout: 10), "Sign in with password not found")
         pwButton.tap()
 
         // Type password
-        let pwField = app.secureTextFields.firstMatch
+        let pwField = app.secureTextFields["login-password-field"]
         XCTAssertTrue(pwField.waitForExistence(timeout: 5), "Password field not found")
         pwField.tap()
         Thread.sleep(forTimeInterval: 0.3)
         pwField.typeText("test1234")
 
         // Dismiss keyboard, then Continue
-        app.keyboards.buttons["return"].tap()
-        let continueBtn = app.buttons["Continue"]
-        XCTAssertTrue(continueBtn.waitForExistence(timeout: 3))
+        dismissKeyboard(context: "password")
+        let continueBtn = app.buttons["login-password-continue-button"]
+        XCTAssertTrue(continueBtn.waitForExistence(timeout: 3), "Password continue button not found")
         continueBtn.tap()
+    }
+
+    private func dismissKeyboard(context: String) {
+        guard app.keyboards.element.waitForExistence(timeout: 2) else {
+            return
+        }
+
+        for identifier in ["return", "Return", "done", "Done", "continue", "Continue"] {
+            let button = app.keyboards.buttons[identifier]
+            if button.exists {
+                button.tap()
+                return
+            }
+        }
+
+        let returnLabel = app.keyboards.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "return")
+        ).firstMatch
+        if returnLabel.exists {
+            returnLabel.tap()
+            return
+        }
+
+        let doneLabel = app.keyboards.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS %@", "done", "완료")
+        ).firstMatch
+        if doneLabel.exists {
+            doneLabel.tap()
+            return
+        }
+
+        app.typeText("\n")
+        if app.keyboards.element.waitForExistence(timeout: 1) {
+            attachCurrentUIState(named: "keyboard-dismiss-\(context)")
+            XCTFail("Could not dismiss keyboard during \(context)")
+        }
+    }
+}
+
+// MARK: - Firebase emulator fixture
+
+private enum UITestEmulator {
+    private static let projectId = "parentodo-4e4c6"
+    private static let authBaseURL = "http://127.0.0.1:9099"
+    private static let firestoreBaseURL = "http://127.0.0.1:8080"
+    private static let email = "test@test.com"
+    private static let password = "test1234"
+
+    static func resetAndSeed() throws {
+        try request(
+            method: "DELETE",
+            urlString: "\(authBaseURL)/emulator/v1/projects/\(projectId)/accounts"
+        )
+        try request(
+            method: "DELETE",
+            urlString: "\(firestoreBaseURL)/emulator/v1/projects/\(projectId)/databases/(default)/documents"
+        )
+        try request(
+            method: "POST",
+            urlString: "\(authBaseURL)/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake-api-key",
+            jsonBody: [
+                "email": email,
+                "password": password,
+                "returnSecureToken": true
+            ]
+        )
+    }
+
+    private static func request(
+        method: String,
+        urlString: String,
+        jsonBody: [String: Any]? = nil
+    ) throws {
+        guard let url = URL(string: urlString) else {
+            throw FixtureError.invalidURL(urlString)
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        if let jsonBody {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: jsonBody)
+        }
+
+        let semaphore = DispatchSemaphore(value: 0)
+        final class Box: @unchecked Sendable {
+            var statusCode: Int?
+            var body: String?
+            var error: Error?
+        }
+        let box = Box()
+
+        URLSession.shared.dataTask(with: request) { data, response, error in
+            box.error = error
+            box.statusCode = (response as? HTTPURLResponse)?.statusCode
+            if let data, !data.isEmpty {
+                box.body = String(data: data, encoding: .utf8)
+            }
+            semaphore.signal()
+        }.resume()
+
+        guard semaphore.wait(timeout: .now() + 10) == .success else {
+            throw FixtureError.timeout(method: method, url: urlString)
+        }
+        if let error = box.error {
+            throw error
+        }
+        guard let statusCode = box.statusCode, (200..<300).contains(statusCode) else {
+            throw FixtureError.httpFailure(
+                method: method,
+                url: urlString,
+                statusCode: box.statusCode ?? -1,
+                body: box.body ?? ""
+            )
+        }
+    }
+
+    enum FixtureError: LocalizedError {
+        case invalidURL(String)
+        case timeout(method: String, url: String)
+        case httpFailure(method: String, url: String, statusCode: Int, body: String)
+
+        var errorDescription: String? {
+            switch self {
+            case .invalidURL(let url):
+                "Invalid emulator fixture URL: \(url)"
+            case .timeout(let method, let url):
+                "Timed out calling emulator fixture endpoint: \(method) \(url)"
+            case .httpFailure(let method, let url, let statusCode, let body):
+                "Emulator fixture endpoint failed: \(method) \(url) status=\(statusCode) body=\(body)"
+            }
+        }
     }
 }
 
