@@ -40,6 +40,21 @@
         { "fieldPath": "guide_document_id", "order": "ASCENDING" },
         { "fieldPath": "unsubscribed_at", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "guideSubscriptions",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        { "fieldPath": "guide_id", "order": "ASCENDING" },
+        { "fieldPath": "guide_version", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "activities",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        { "fieldPath": "created_at", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

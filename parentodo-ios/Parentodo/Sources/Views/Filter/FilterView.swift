@@ -3,7 +3,9 @@ import SwiftUI
 struct FilterView: View {
     @Environment(FamilyDataStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @State private var selectedItems: Set<String> = []
+    @State private var selectedMemberIds: Set<String> = []
+    @State private var selectedGuideIds: Set<String> = []
+    @State private var includesUnguided = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -14,11 +16,19 @@ struct FilterView: View {
 
                 Spacer()
 
-                Button { dismiss() } label: {
+                Button {
+                    store.setHomeFilters(
+                        memberIds: selectedMemberIds,
+                        guideIds: selectedGuideIds,
+                        includesUnguided: includesUnguided
+                    )
+                    dismiss()
+                } label: {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 24))
                         .foregroundColor(.parentodoPinkDark)
                 }
+                .accessibilityLabel("Apply filters")
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 16)
@@ -31,8 +41,8 @@ struct FilterView: View {
                         FilterRow(
                             icon: { AvatarImageView(style: member.avatarStyle, size: 36) },
                             title: member.name,
-                            isSelected: selectedItems.contains(member.id),
-                            action: { toggleSelection(member.id) }
+                            isSelected: selectedMemberIds.contains(member.id),
+                            action: { toggleSelection(member.id, in: &selectedMemberIds) }
                         )
                     }
 
@@ -45,8 +55,8 @@ struct FilterView: View {
                                     .frame(width: 32, height: 32)
                             },
                             title: guide.title,
-                            isSelected: selectedItems.contains(guide.id),
-                            action: { toggleSelection(guide.id) }
+                            isSelected: selectedGuideIds.contains(guide.id),
+                            action: { toggleSelection(guide.id, in: &selectedGuideIds) }
                         )
                     }
 
@@ -59,20 +69,25 @@ struct FilterView: View {
                                 .frame(width: 32, height: 32)
                         },
                         title: "Others",
-                        isSelected: selectedItems.contains("others"),
-                        action: { toggleSelection("others") }
+                        isSelected: includesUnguided,
+                        action: { includesUnguided.toggle() }
                     )
                 }
             }
         }
         .background(Color.parentodoBg)
+        .onAppear {
+            selectedMemberIds = store.selectedFilterMemberIds
+            selectedGuideIds = store.selectedFilterGuideIds
+            includesUnguided = store.includesUnguidedFilter
+        }
     }
 
-    private func toggleSelection(_ item: String) {
-        if selectedItems.contains(item) {
-            selectedItems.remove(item)
+    private func toggleSelection(_ item: String, in selection: inout Set<String>) {
+        if selection.contains(item) {
+            selection.remove(item)
         } else {
-            selectedItems.insert(item)
+            selection.insert(item)
         }
     }
 }

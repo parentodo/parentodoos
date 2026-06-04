@@ -1,4 +1,6 @@
 import Foundation
+import FirebaseAuth
+import FirebaseCore
 @preconcurrency import FirebaseFirestore
 
 enum TodoRepositoryTransactionError: LocalizedError, Equatable {
@@ -72,6 +74,17 @@ extension TodoRepository {
         let activitiesCollection = familyRef.collection("activities")
         let todoRefs = transactionTodoIds.map { todosCollection.document($0) }
         let failureInjection = chainShiftFailureInjection
+        if failureInjection == nil && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            return try await shiftTodosWithChainCallable(
+                familyId: familyId,
+                targetTodoId: targetTodoId,
+                transactionTodoIds: transactionTodoIds,
+                offset: offset,
+                actorMemberId: actorMemberId,
+                today: today,
+                expectedUpdatedAtByTodoId: expectedUpdatedAtByTodoId
+            )
+        }
 
         do {
             let context = TodoChainShiftTransactionContext(
@@ -100,6 +113,157 @@ extension TodoRepository {
             )
         } catch let error as NSError where isRetryExhaustedTransactionError(error) {
             throw TodoRepositoryTransactionError.retryExhausted(error.localizedDescription)
+        }
+    }
+
+    private func shiftTodosWithChainCallable(
+        familyId: String,
+        targetTodoId: String,
+        transactionTodoIds: [String],
+        offset: DateComponents,
+        actorMemberId: String,
+        today: String,
+        expectedUpdatedAtByTodoId: [String: Date]
+    ) async throws -> [Todo] {
+        let familyRef = db.collection("family").document(familyId)
+        var snapshots: [Todo] = []
+        for todoId in transactionTodoIds {
+            let doc = try await familyRef.collection("todos").document(todoId).getDocument(source: .server)
+            if doc.exists, let data = doc.data(),
+               let todo = TodoRepository.todoFromTransactionData(id: todoId, data: data) {
+                snapshots.append(todo)
+            }
+        }
+        snapshots.sort { $0.sortOrder < $1.sortOrder }
+        guard snapshots.count == transactionTodoIds.count else {
+            let foundIds = Set(snapshots.map(\.id))
+            let missing = transactionTodoIds.first { !foundIds.contains($0) } ?? targetTodoId
+            throw TodoRepositoryTransactionError.missingAffectedTodo(missing)
+        }
+        guard let target = snapshots.first(where: { $0.id == targetTodoId }) else {
+            throw TodoRepositoryTransactionError.targetNotInTransactionScope(targetTodoId)
+        }
+        let changed = try ScheduleShiftService.shiftWithChain(
+            target: target,
+            allTodos: snapshots,
+            offset: offset,
+            today: today
+        )
+        guard !changed.isEmpty else { return [] }
+        let updates = changed.map { todo in
+            [
+                "id": todo.id,
+                "expected_updated_at": expectedUpdatedAtByTodoId[todo.id].map(Self.isoTimestampString) ?? NSNull(),
+                "fields": Self.jsonValue(chainShiftFields(for: todo, actorMemberId: actorMemberId))
+            ] as [String: Any]
+        }
+        try await callCommitChainShift(
+            familyId: familyRef.documentID,
+            actorMemberId: actorMemberId,
+            updates: updates
+        )
+        return changed.map { Self.todoWithAuditForTransaction($0, updatedBy: actorMemberId) }
+    }
+
+    private func callCommitChainShift(
+        familyId: String,
+        actorMemberId: String,
+        updates: [[String: Any]]
+    ) async throws {
+        let endpoint = try Self.commitChainShiftEndpoint()
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let token = try await Self.currentIDToken() {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        let payload: [String: Any] = [
+            "data": [
+                "databaseId": UserRepository.databaseName,
+                "familyId": familyId,
+                "actorMemberId": actorMemberId,
+                "updates": updates
+            ]
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { return }
+        if (200..<300).contains(http.statusCode),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           json["error"] == nil {
+            return
+        }
+        throw Self.chainShiftCallableError(from: data, statusCode: http.statusCode, fallbackTodoId: updates.first?["id"] as? String)
+    }
+
+    private static func currentIDToken() async throws -> String? {
+        guard let user = Auth.auth().currentUser else { return nil }
+        return try await withCheckedThrowingContinuation { continuation in
+            user.getIDToken { token, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume(returning: token)
+                }
+            }
+        }
+    }
+
+    private static func commitChainShiftEndpoint() throws -> URL {
+        let projectID = FirebaseApp.app()?.options.projectID ?? "parentodo-4e4c6"
+        let urlString: String
+        if UserRepository.useEmulators {
+            urlString = "http://127.0.0.1:5001/\(projectID)/us-central1/commitChainShift"
+        } else {
+            urlString = "https://us-central1-\(projectID).cloudfunctions.net/commitChainShift"
+        }
+        guard let url = URL(string: urlString) else {
+            throw TodoRepositoryTransactionError.retryExhausted("Invalid Cloud Function endpoint.")
+        }
+        return url
+    }
+
+    private static func chainShiftCallableError(from data: Data, statusCode: Int, fallbackTodoId: String?) -> Error {
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        let error = json?["error"] as? [String: Any]
+        let details = error?["details"] as? [String: Any]
+        if statusCode == 401 || error?["status"] as? String == "UNAUTHENTICATED"
+            || error?["status"] as? String == "PERMISSION_DENIED" {
+            return NSError(
+                domain: "TodoRepositoryCommitChainShift",
+                code: statusCode,
+                userInfo: [NSLocalizedDescriptionKey: "Unable to save the chain shift because your family permissions changed."]
+            )
+        }
+        if let reason = details?["reason"] as? String, reason == "stale_updated_at" || reason == "min_interval" {
+            let todoId = ((details?["activity"] as? [String: Any])?["target_todo_ids"] as? [String])?.first
+            return TodoRepositoryTransactionError.conflictingUpdatedAt(todoId ?? fallbackTodoId ?? "")
+        }
+        return TodoRepositoryTransactionError.retryExhausted(
+            (error?["message"] as? String) ?? "Cloud Function commit failed."
+        )
+    }
+
+    private static func isoTimestampString(_ date: Date) -> String {
+        ISO8601DateFormatter().string(from: date)
+    }
+
+    private static func jsonValue(_ value: Any) -> Any {
+        switch value {
+        case let timestamp as Timestamp:
+            return isoTimestampString(timestamp.dateValue())
+        case let fieldValue as FieldValue where "\(fieldValue)".contains("FIRServerTimestampFieldValue"):
+            return isoTimestampString(Date())
+        case _ as FieldValue:
+            return isoTimestampString(Date())
+        case let date as Date:
+            return isoTimestampString(date)
+        case let dict as [String: Any]:
+            return dict.mapValues(jsonValue)
+        case let array as [Any]:
+            return array.map(jsonValue)
+        default:
+            return value
         }
     }
 

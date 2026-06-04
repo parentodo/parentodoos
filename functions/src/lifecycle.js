@@ -305,6 +305,84 @@ function planChainShiftCommit({ beforeTodos = [], updates = [], actorMemberId = 
   };
 }
 
+function normalizeGuideItems(guide = {}) {
+  const items = Array.isArray(guide.items) ? guide.items : [];
+  return new Map(items
+    .filter((item) => item && item.id)
+    .map((item, index) => [item.id, {
+      ...item,
+      schedule_rule: item.schedule_rule || item.scheduleRule,
+      sort_order: item.sort_order ?? item.sortOrder ?? index,
+    }]));
+}
+
+function activeTodoForGuideUpgrade(todo) {
+  return ACTIVE_TODO_STATUSES.has(todo.status) && todo.shift_intent?.kind !== "pinned";
+}
+
+function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = [], guide = {}, toVersion, now = new Date() }) {
+  const itemsById = normalizeGuideItems(guide);
+  const membersById = new Map(members.map((member) => [member.id, member]));
+  const subscriptionIds = new Set(subscriptions.map((subscription) => subscription.id));
+  const subscriptionUpdates = subscriptions.map((subscription) => ({
+    id: subscription.id,
+    fields: {
+      guide_version: toVersion,
+      pending_upgrade_to: null,
+      approved_at: now,
+      updated_at: now,
+    },
+  })).sort((a, b) => a.id.localeCompare(b.id));
+
+  const todoUpdates = [];
+  for (const todo of todos) {
+    if (!subscriptionIds.has(todo.subscription_id) || !activeTodoForGuideUpgrade(todo)) continue;
+    const item = itemsById.get(todo.source_guide_item_id);
+    if (!item || !item.schedule_rule) continue;
+    const anchorRef = todo.anchor_ref || subscriptions.find((row) => row.id === todo.subscription_id)?.anchor_ref;
+    const memberId = anchorRef?.member_id || todo.subject_member_id;
+    const member = membersById.get(memberId);
+    const anchorDate = member && resolveMemberAnchorDate(member, anchorRef?.kind || "birth_date", memberId);
+    if (!anchorDate) continue;
+    const window = resolveWindow(anchorDate, item.schedule_rule, relativeOffsetDays(todo));
+    todoUpdates.push({
+      id: todo.id,
+      ref: todo.ref,
+      before: todo,
+      fields: {
+        title: item.title || todo.title,
+        task_type: item.task_type ?? item.taskType ?? todo.task_type ?? null,
+        schedule_rule: item.schedule_rule,
+        guide_version: toVersion,
+        sort_order: item.sort_order,
+        ...window,
+        updated_at: now,
+        updated_by: "system-guide-upgrade",
+      },
+    });
+  }
+  todoUpdates.sort((a, b) => a.id.localeCompare(b.id));
+
+  const activitiesBySubscription = new Map();
+  for (const update of todoUpdates) {
+    const key = update.before.subscription_id;
+    const row = activitiesBySubscription.get(key) || [];
+    row.push(update);
+    activitiesBySubscription.set(key, row);
+  }
+  const activities = [...activitiesBySubscription.values()].map((updates) => ({
+    action: ".guideUpgradeApplied",
+    created_by: "system-guide-upgrade",
+    target_todo_ids: updates.map((update) => update.id).sort(),
+    before_snapshot: updates.map((update) => update.before),
+    after_snapshot: updates.map((update) => ({ ...update.before, ...update.fields })),
+    previous_status: null,
+    created_at: now,
+  }));
+
+  return { subscriptionUpdates, todoUpdates, activities };
+}
+
 function chainShiftConflictResult(todoIds, beforeTodos, actorMemberId, now, violations = []) {
   const uniqueIds = [...new Set(todoIds)].sort();
   return {
@@ -337,5 +415,6 @@ module.exports = {
   planMemberAnchorRecalculation,
   validateMinIntervalChain,
   planChainShiftCommit,
+  planCriticalGuideUpgrade,
   toDate,
 };

@@ -1,5 +1,6 @@
 import FirebaseFirestore
 import Foundation
+import Network
 
 /// App-level recovery nudge for the integration-test requirement that online
 /// recovery starts within 2–5 seconds while preserving Firestore's queued write
@@ -31,5 +32,46 @@ enum FirestoreSyncRecoveryPolicy {
             return [Firestore.firestore(), Firestore.firestore(database: "(default)")]
         }
         return [Firestore.firestore(), Firestore.firestore(database: UserRepository.databaseName)]
+    }
+}
+
+@MainActor
+final class FirestoreNetworkRecoveryMonitor {
+    private let monitor: NWPathMonitor
+    private let queue = DispatchQueue(label: "parentodo.firestore-network-recovery")
+    private var wasUnsatisfied = false
+    private var isStarted = false
+
+    init(monitor: NWPathMonitor = NWPathMonitor()) {
+        self.monitor = monitor
+    }
+
+    func start() {
+        guard !isStarted else { return }
+        isStarted = true
+        monitor.pathUpdateHandler = { [weak self] path in
+            Task { @MainActor in
+                self?.handle(path.status)
+            }
+        }
+        monitor.start(queue: queue)
+    }
+
+    func cancel() {
+        monitor.cancel()
+    }
+
+    private func handle(_ status: NWPath.Status) {
+        switch status {
+        case .unsatisfied, .requiresConnection:
+            wasUnsatisfied = true
+        case .satisfied:
+            if wasUnsatisfied {
+                FirestoreSyncRecoveryPolicy.scheduleRecoverySync()
+            }
+            wasUnsatisfied = false
+        @unknown default:
+            break
+        }
     }
 }
