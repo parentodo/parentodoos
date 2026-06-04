@@ -42,8 +42,26 @@ struct HomeView: View {
 
                 Spacer()
 
-                // TODO: Wire FilterView selections to FamilyDataStore
-                // Filter button hidden until FilterView is functional
+                if store.hasHomeFilters {
+                    Button("Clear") {
+                        store.clearHomeFilters()
+                    }
+                    .font(.callout.weight(.medium))
+                    .foregroundColor(.parentodoPinkDark)
+                    .accessibilityLabel("Clear todo filters")
+                }
+
+                Button {
+                    showFilter = true
+                } label: {
+                    let icon = store.hasHomeFilters
+                        ? "line.3.horizontal.decrease.circle.fill"
+                        : "line.3.horizontal.decrease.circle"
+                    Image(systemName: icon)
+                        .font(.system(size: 22))
+                        .foregroundColor(.parentodoPinkDark)
+                }
+                .accessibilityLabel("Filter todos")
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -160,6 +178,18 @@ struct HomeView: View {
                 ScheduleEditSheet(
                     viewModel: ScheduleEditViewModel(todo: todo, store: store)
                 )
+            }
+            .alert("Guide Update", isPresented: Binding(
+                get: { store.guideUpgradeNotice != nil },
+                set: { isPresented in
+                    if !isPresented { store.guideUpgradeNotice = nil }
+                }
+            )) {
+                Button("확인", role: .cancel) {
+                    store.guideUpgradeNotice = nil
+                }
+            } message: {
+                Text(store.guideUpgradeNotice ?? "")
             }
         }
         .overlay(alignment: .bottom) {

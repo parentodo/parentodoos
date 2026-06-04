@@ -19,6 +19,7 @@ struct ParentodoApp: App {
     private let familyRepository: FamilyRepositoryProtocol
     private let todoRepository: TodoRepository
     private let geoRepository: GeoRepository
+    private let firestoreRecoveryMonitor = FirestoreNetworkRecoveryMonitor()
 
     init() {
         // Skip ALL Firebase in test host — the worktree build may not have
@@ -171,6 +172,9 @@ struct ParentodoApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active else { return }
                     FirestoreSyncRecoveryPolicy.scheduleRecoverySync()
+                }
+                .task {
+                    firestoreRecoveryMonitor.start()
                 }
                 .onOpenURL { url in
                     // Priority 1: Magic link sign-in

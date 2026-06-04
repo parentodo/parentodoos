@@ -5,6 +5,7 @@ struct ActivityFeedView: View {
     @State private var startDate = ActivityFeedDateRange.currentMonthStart()
     @State private var endDate = ActivityFeedDateRange.currentMonthEnd()
     @State private var actionFilter: TodoActivityAction = .todoDone
+    @State private var loadTask: Task<Void, Never>?
 
     private var filteredActivities: [TodoActivity] {
         store.activityFeed.filter { $0.action == actionFilter }
@@ -24,6 +25,9 @@ struct ActivityFeedView: View {
                 }
             }
             .task { await load() }
+        }
+        .onDisappear {
+            loadTask?.cancel()
         }
         .accessibilityIdentifier("activity-feed")
     }
@@ -74,15 +78,18 @@ struct ActivityFeedView: View {
     }
 
     private func reload() {
-        Task { await load() }
+        loadTask?.cancel()
+        loadTask = Task { await load() }
     }
 
     private func load() async {
+        guard !Task.isCancelled else { return }
         await store.loadActivityFeed(startDate: startDate, endDate: ActivityFeedDateRange.endOfDay(endDate))
     }
 }
 
 private struct ActivityFeedRow: View {
+    @Environment(FamilyDataStore.self) private var store
     let activity: TodoActivity
 
     private var primarySnapshot: TodoSnapshot? {
@@ -105,15 +112,31 @@ private struct ActivityFeedRow: View {
                     .foregroundStyle(.primary)
             }
             HStack(spacing: 8) {
-                Text("By \(activity.actorMemberId ?? "unknown")")
+                Text("By \(actorDisplayName)")
                 Text("•")
-                Text(activity.targetTodoIds.joined(separator: ", "))
+                Text(guideDisplayText)
             }
             .font(.caption)
             .foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("activity-row-\(activity.id)")
+    }
+
+    private var actorDisplayName: String {
+        guard let actorMemberId = activity.actorMemberId else { return "unknown" }
+        return store.membersById[actorMemberId]?.name ?? actorMemberId
+    }
+
+    private var guideDisplayText: String {
+        if let guideId = primarySnapshot?.guideId {
+            let title = store.availableGuides.first { $0.id == guideId }?.title ?? guideId
+            if let version = primarySnapshot?.guideVersion {
+                return "\(title) v\(version)"
+            }
+            return title
+        }
+        return activity.targetTodoIds.joined(separator: ", ")
     }
 }
 

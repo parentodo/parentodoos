@@ -7,13 +7,16 @@ const {
   purgeExpiredArchivedTodos,
   recalculateMemberAnchors,
   cascadeMemberHardDelete,
+  applyCriticalGuideUpgrade,
   commitChainShift,
+  validateChainShiftActor,
 } = require("./src/firestore-adapter");
 
 admin.initializeApp();
 
 const DATABASES = ["parentodo-dev", "parentodo-prod"];
 const MEMBER_DOCUMENT = "family/{familyId}/members/{memberId}";
+const GUIDE_DOCUMENT = "guides/{guideId}";
 
 exports.purgeExpiredArchivedTodos = onSchedule("every 24 hours", async () => {
   const results = [];
@@ -31,7 +34,7 @@ function memberUpdatedHandler(databaseId) {
     const after = event.data?.after?.data() || {};
     const { familyId, memberId } = event.params;
     const recalc = await recalculateMemberAnchors(databaseId, familyId, memberId, before, after);
-    if ((before.deleted_at == null && after.deleted_at != null) || before.deletion_reason !== after.deletion_reason) {
+    if (before.deleted_at == null && after.deleted_at != null) {
       const cascade = await cascadeMemberHardDelete(databaseId, familyId, memberId);
       logger.info("Member deletion cascade complete", { databaseId, familyId, memberId, recalc, cascade });
       return { recalc, cascade };
@@ -67,6 +70,32 @@ exports.onMemberDeletedParentodoProd = onDocumentDeleted(
   memberDeletedHandler("parentodo-prod"),
 );
 
+function guideUpdatedHandler(databaseId) {
+  return async (event) => {
+    const before = event.data?.before?.data() || {};
+    const after = event.data?.after?.data() || {};
+    const { guideId } = event.params;
+    const beforeVersion = Number(before.version || before.guide_version || 0);
+    const afterVersion = Number(after.version || after.guide_version || 0);
+    if (after.update_policy !== "critical" || afterVersion <= beforeVersion) {
+      logger.info("Guide update did not require critical migration", { databaseId, guideId, beforeVersion, afterVersion });
+      return { ok: true, skipped: true };
+    }
+    const result = await applyCriticalGuideUpgrade(databaseId, guideId, after, afterVersion);
+    logger.info("Critical guide upgrade applied", { databaseId, guideId, afterVersion, result });
+    return result;
+  };
+}
+
+exports.onGuideUpdatedParentodoDev = onDocumentUpdated(
+  { database: "parentodo-dev", document: GUIDE_DOCUMENT },
+  guideUpdatedHandler("parentodo-dev"),
+);
+exports.onGuideUpdatedParentodoProd = onDocumentUpdated(
+  { database: "parentodo-prod", document: GUIDE_DOCUMENT },
+  guideUpdatedHandler("parentodo-prod"),
+);
+
 exports.commitChainShift = onCall(async (request) => {
   if (!request.auth?.uid) {
     throw new HttpsError("unauthenticated", "Authentication is required.");
@@ -77,6 +106,10 @@ exports.commitChainShift = onCall(async (request) => {
   }
   if (!familyId || !actorMemberId || !Array.isArray(updates) || updates.length === 0) {
     throw new HttpsError("invalid-argument", "familyId, actorMemberId, and updates are required.");
+  }
+  const actor = await validateChainShiftActor(databaseId, familyId, actorMemberId, request.auth.uid);
+  if (!actor.ok) {
+    throw new HttpsError("permission-denied", actor.reason, actor);
   }
   const result = await commitChainShift(databaseId, familyId, actorMemberId, updates);
   if (!result.ok) {

@@ -3,6 +3,7 @@ const {
   planExpiredTodoPurge,
   planMemberAnchorRecalculation,
   planMemberHardDeleteCascade,
+  planCriticalGuideUpgrade,
   planChainShiftCommit,
 } = require("./lifecycle");
 
@@ -98,6 +99,33 @@ async function cascadeMemberHardDelete(databaseId, familyId, memberId, now = new
   };
 }
 
+async function validateChainShiftActor(databaseId, familyId, actorMemberId, uid) {
+  const db = dbFor(databaseId);
+  const familyRef = db.collection("family").doc(familyId);
+  const [familySnap, actorSnap] = await Promise.all([
+    familyRef.get(),
+    familyRef.collection("members").doc(actorMemberId).get(),
+  ]);
+  if (!familySnap.exists) return { ok: false, reason: "family_not_found" };
+  const family = familySnap.data() || {};
+  if (!Array.isArray(family.user_ids) || !family.user_ids.includes(uid)) {
+    return { ok: false, reason: "not_family_member" };
+  }
+  if (family.deleted_at != null) return { ok: false, reason: "family_deleted" };
+  if (Array.isArray(family.archived_parent_user_ids) && family.archived_parent_user_ids.includes(uid)) {
+    return { ok: false, reason: "archived_parent" };
+  }
+  if (!Array.isArray(family.active_parent_user_ids) || !family.active_parent_user_ids.includes(uid)) {
+    return { ok: false, reason: "not_active_parent" };
+  }
+  if (!actorSnap.exists) return { ok: false, reason: "actor_member_not_found" };
+  const actor = actorSnap.data() || {};
+  if (actor.role !== "parent" || actor.user_id !== uid || actor.archived_at != null || actor.deleted_at != null) {
+    return { ok: false, reason: "actor_member_mismatch" };
+  }
+  return { ok: true };
+}
+
 async function commitChainShift(databaseId, familyId, actorMemberId, updates, now = new Date()) {
   const db = dbFor(databaseId);
   const familyRef = db.collection("family").doc(familyId);
@@ -127,6 +155,67 @@ async function commitChainShift(databaseId, familyId, actorMemberId, updates, no
   return { ok: true, updatedTodoIds: todoIds };
 }
 
+async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersion, now = new Date()) {
+  const db = dbFor(databaseId);
+  const subscriptionSnapshot = await db.collectionGroup("guideSubscriptions")
+    .where("guide_id", "==", guideId)
+    .where("guide_version", "<", toVersion)
+    .get();
+  const familyGroups = new Map();
+  for (const subscriptionSnap of subscriptionSnapshot.docs) {
+    const familyRef = subscriptionSnap.ref.parent.parent;
+    if (!familyRef) continue;
+    const key = familyRef.id;
+    if (!familyGroups.has(key)) familyGroups.set(key, { familyRef, subscriptions: [] });
+    familyGroups.get(key).subscriptions.push(dataWithId(subscriptionSnap));
+  }
+
+  let updatedTodoCount = 0;
+  let updatedSubscriptionCount = 0;
+  let activityCount = 0;
+  for (const { familyRef, subscriptions } of familyGroups.values()) {
+    const memberIds = [...new Set(subscriptions.map((row) => row.subject_member_id).filter(Boolean))];
+    const [memberSnaps, todoSnapsBySubscription] = await Promise.all([
+      Promise.all(memberIds.map((memberId) => familyRef.collection("members").doc(memberId).get())),
+      Promise.all(subscriptions.map(async (subscription) => ({
+        subscriptionId: subscription.id,
+        snapshot: await familyRef.collection("todos")
+          .where("subscription_id", "==", subscription.id)
+          .get(),
+      }))),
+    ]);
+    const members = memberSnaps.filter((snap) => snap.exists).map(dataWithId);
+    const todos = todoSnapsBySubscription.flatMap(({ snapshot }) => snapshot.docs.map((doc) => ({
+      ref: doc.ref,
+      ...dataWithId(doc),
+    })));
+    const plan = planCriticalGuideUpgrade({
+      subscriptions,
+      todos,
+      members,
+      guide: { id: guideId, ...guideData },
+      toVersion,
+      now,
+    });
+    if (!plan.todoUpdates.length && !plan.subscriptionUpdates.length) continue;
+    const batch = db.batch();
+    for (const update of plan.subscriptionUpdates) {
+      batch.update(familyRef.collection("guideSubscriptions").doc(update.id), update.fields);
+    }
+    for (const update of plan.todoUpdates) {
+      batch.update(update.ref, update.fields);
+    }
+    for (const activity of plan.activities) {
+      batch.create(familyRef.collection("activities").doc(), activity);
+    }
+    await batch.commit();
+    updatedTodoCount += plan.todoUpdates.length;
+    updatedSubscriptionCount += plan.subscriptionUpdates.length;
+    activityCount += plan.activities.length;
+  }
+  return { ok: true, updatedTodoCount, updatedSubscriptionCount, activityCount };
+}
+
 function serverTimestamp() {
   return FieldValue.serverTimestamp();
 }
@@ -136,6 +225,8 @@ module.exports = {
   purgeExpiredArchivedTodos,
   recalculateMemberAnchors,
   cascadeMemberHardDelete,
+  validateChainShiftActor,
   commitChainShift,
+  applyCriticalGuideUpgrade,
   serverTimestamp,
 };

@@ -80,7 +80,7 @@ start_or_reuse_emulators() {
   clean_stale_emulator_state
 
   _emu_log "Starting Firebase emulators..."
-  (cd "$repo_dir" && firebase emulators:start --only auth,firestore --project parentodo-4e4c6 > /tmp/parentodo-emulators.log 2>&1) &
+  (cd "$repo_dir" && firebase emulators:start --only auth,firestore,functions --project parentodo-4e4c6 > /tmp/parentodo-emulators.log 2>&1) &
   local emu_pid=$!
   echo "$emu_pid" > "$EMU_PID_FILE"
   echo "$$" > "$EMU_OWNER_FILE"

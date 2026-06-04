@@ -27,33 +27,40 @@ struct CompletionUndoToast: View {
     private var label: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("완료됨")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.caption.weight(.semibold))
                 .foregroundColor(.white)
             Text(todoTitle)
-                .font(.system(size: 12))
+                .font(.subheadline)
                 .foregroundColor(.white.opacity(0.85))
-                .lineLimit(1)
+                .lineLimit(2)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(todoTitle) completed")
     }
 
     private var undoButton: some View {
         Button("Undo", action: onUndo)
-            .font(.system(size: 14, weight: .bold))
+            .font(.callout.weight(.bold))
             .foregroundColor(.parentodoPinkDark)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
+            .frame(minHeight: 44)
             .background(Color.white)
             .clipShape(Capsule())
+            .accessibilityLabel("Undo completion")
+            .accessibilityHint("Restores \(todoTitle) to pending")
             .accessibilityIdentifier("todo-completion-undo-button")
     }
 
     private var dismissButton: some View {
         Button(action: onDismiss) {
             Image(systemName: "xmark")
-                .font(.system(size: 12, weight: .bold))
+                .font(.caption.weight(.bold))
                 .foregroundColor(.white.opacity(0.9))
+                .frame(width: 44, height: 44)
         }
         .accessibilityLabel("Dismiss undo")
+        .accessibilityHint("Closes the completion undo message")
         .accessibilityIdentifier("todo-completion-undo-dismiss")
     }
 }

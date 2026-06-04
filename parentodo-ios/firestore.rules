@@ -172,13 +172,6 @@ service cloud.firestore {
         || !request.resource.data.diff(resource.data).affectedKeys().hasAny([
           'window_start', 'window_end', 'shift_intent', 'sort_order',
           'schedule_rule', 'subscription_id', 'source_guide_item_id'
-        ])
-        || (
-          request.resource.data.window_start >= resource.data.window_start
-          && request.resource.data.sort_order == resource.data.sort_order
-          && request.resource.data.schedule_rule == resource.data.schedule_rule
-          && request.resource.data.subscription_id == resource.data.subscription_id
-          && request.resource.data.source_guide_item_id == resource.data.source_guide_item_id
         );
     }
 

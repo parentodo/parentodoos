@@ -8,6 +8,7 @@ const {
   planMemberAnchorRecalculation,
   validateMinIntervalChain,
   planChainShiftCommit,
+  planCriticalGuideUpgrade,
 } = require("../src/lifecycle");
 
 const now = new Date("2026-06-01T12:00:00.000Z");
@@ -153,4 +154,63 @@ test("chain shift commit rejects min-interval violation at server boundary", () 
   assert.equal(result.reason, "min_interval");
   assert.equal(result.activity.action, ".chainShiftConflict");
   assert.deepEqual(result.violations, [{ todoId: "hep-a", previousTodoId: "bcg", requiredDays: 28, actualDays: 25 }]);
+});
+
+test("critical guide upgrade planner updates subscriptions, pending todos, and activity", () => {
+  const plan = planCriticalGuideUpgrade({
+    toVersion: 2,
+    now,
+    guide: {
+      id: "infant",
+      items: [{
+        id: "visit-1",
+        title: "Updated visit",
+        schedule_rule: { calendar: "gregorian", distance: { month: 1 }, windowDuration: { day: 7 } },
+        task_type: "deadline",
+        sort_order: 4,
+      }],
+    },
+    subscriptions: [{
+      id: "infant__child-1",
+      guide_id: "infant",
+      guide_version: 1,
+      anchor_ref: { member_id: "child-1", kind: "birth_date" },
+      subject_member_id: "child-1",
+    }],
+    members: [{
+      id: "child-1",
+      birth_date: "2026-01-15T12:00:00.000Z",
+    }],
+    todos: [{
+      id: "todo-1",
+      ref: "ref",
+      subscription_id: "infant__child-1",
+      source_guide_item_id: "visit-1",
+      subject_member_id: "child-1",
+      status: "pending",
+      title: "Old visit",
+      window_start: "2026-02-10",
+      window_end: "2026-02-10",
+      sort_order: 1,
+      schedule_rule: { calendar: "gregorian", distance: { day: 25 } },
+      shift_intent: { kind: "none" },
+      guide_version: 1,
+    }],
+  });
+  assert.deepEqual(plan.subscriptionUpdates, [{
+    id: "infant__child-1",
+    fields: {
+      guide_version: 2,
+      pending_upgrade_to: null,
+      approved_at: now,
+      updated_at: now,
+    },
+  }]);
+  assert.equal(plan.todoUpdates.length, 1);
+  assert.equal(plan.todoUpdates[0].fields.title, "Updated visit");
+  assert.equal(plan.todoUpdates[0].fields.guide_version, 2);
+  assert.equal(plan.todoUpdates[0].fields.window_start, "2026-02-15");
+  assert.equal(plan.todoUpdates[0].fields.window_end, "2026-02-22");
+  assert.equal(plan.activities[0].action, ".guideUpgradeApplied");
+  assert.deepEqual(plan.activities[0].target_todo_ids, ["todo-1"]);
 });

@@ -92,6 +92,29 @@ struct FamilyDataStoreTests {
         #expect(todayItems.count == 1)
     }
 
+    @Test("home filters limit pending todos by selected member")
+    @MainActor func homeFiltersByMember() {
+        let store = FamilyDataStore()
+        let today = Date().isoDateString
+        store.todos = [
+            makeTodo(id: "child-1-todo", windowStart: today, subjectMemberId: "child-1"),
+            makeTodo(id: "child-2-todo", windowStart: today, subjectMemberId: "child-2")
+        ]
+        store.setHomeFilters(memberIds: ["child-1"], guideIds: [], includesUnguided: false)
+
+        #expect(store.todosFor(.today).map(\.id) == ["child-1-todo"])
+    }
+
+    @Test("guide upgrade notice appears only after an existing todo version increases")
+    @MainActor func guideUpgradeNotice() {
+        let store = FamilyDataStore()
+        let today = Date().isoDateString
+        store.todos = [makeTodo(id: "guide-todo", guideId: "infant", guideVersion: 1, windowStart: today)]
+        #expect(store.guideUpgradeNotice == nil)
+        store.todos = [makeTodo(id: "guide-todo", guideId: "infant", guideVersion: 2, windowStart: today)]
+        #expect(store.guideUpgradeNotice == "새로운 정보 적용됨")
+    }
+
     @Test("toggleTodo flips status")
     @MainActor func toggleTodo() async {
         let mock = MockTodoRepository()
@@ -142,14 +165,21 @@ struct FamilyDataStoreTests {
 
     private func makeTodo(
         id: String,
+        guideId: String? = nil,
+        guideVersion: Int? = nil,
         windowStart: String,
         windowEnd: String? = nil,
-        status: TodoStatus = .pending
+        status: TodoStatus = .pending,
+        subjectMemberId: String? = nil
     ) -> Todo {
         Todo(
-            id: id, guideId: nil,
+            id: id, guideId: guideId,
             title: "Test \(id)",
-            scheduleRule: nil, sortOrder: 1,
+            subjectKindOverride: subjectMemberId == nil ? nil : .member,
+            subjectMemberIdOverride: subjectMemberId,
+            scheduleRule: nil,
+            guideVersion: guideVersion,
+            sortOrder: 1,
             windowStart: windowStart, windowEnd: windowEnd ?? windowStart,
             precision: .day, dueAt: nil, memo: nil,
             status: status, completedAt: nil,

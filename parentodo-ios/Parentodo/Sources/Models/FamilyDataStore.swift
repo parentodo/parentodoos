@@ -73,6 +73,7 @@ final class FamilyDataStore {
     // Raw data
     var todos: [Todo] = [] {
         didSet {
+            detectGuideUpgradeNotice(oldTodos: oldValue, newTodos: todos)
             recompute()
             todosRevision += 1
         }
@@ -87,6 +88,11 @@ final class FamilyDataStore {
     var availableGuides: [Guide] = []
     var activityFeed: [TodoActivity] = []
     var isActivityFeedLoading = false
+    private var activityFeedRequestID = UUID()
+    var selectedFilterMemberIds: Set<String> = []
+    var selectedFilterGuideIds: Set<String> = []
+    var includesUnguidedFilter = false
+    var guideUpgradeNotice: String?
 
     // Computed stats
     private(set) var groupedTodos: [TimeCategory: [Todo]] = [:]
@@ -314,11 +320,11 @@ final class FamilyDataStore {
     }
 
     func todosFor(_ category: TimeCategory) -> [Todo] {
-        groupedTodos[category] ?? []
+        applyHomeFilters(to: groupedTodos[category] ?? [])
     }
 
     var rescheduleItems: [Todo] {
-        Self.overduePendingTodos(from: todos, today: Date().isoDateString)
+        applyHomeFilters(to: Self.overduePendingTodos(from: todos, today: Date().isoDateString))
     }
 
     static func overduePendingTodos(from todos: [Todo], today: String) -> [Todo] {
@@ -334,16 +340,25 @@ final class FamilyDataStore {
         limit: Int = 50
     ) async {
         guard let familyId else { return }
+        let requestID = UUID()
+        activityFeedRequestID = requestID
         isActivityFeedLoading = true
-        defer { isActivityFeedLoading = false }
+        defer {
+            if activityFeedRequestID == requestID {
+                isActivityFeedLoading = false
+            }
+        }
         do {
-            activityFeed = try await todoRepo.fetchActivityFeed(
+            let loaded = try await todoRepo.fetchActivityFeed(
                 familyId: familyId,
                 startDate: startDate,
                 endDate: endDate,
                 limit: limit
             )
+            guard activityFeedRequestID == requestID else { return }
+            activityFeed = loaded
         } catch {
+            guard activityFeedRequestID == requestID else { return }
             lastError = error.localizedDescription
             CrashLogger.debugLog("[FamilyDataStore] loadActivityFeed error: \(error)")
         }
@@ -542,6 +557,46 @@ extension FamilyDataStore {
             return "Family"
         case .undetermined:
             return "Undetermined"
+        }
+    }
+
+    var hasHomeFilters: Bool {
+        !selectedFilterMemberIds.isEmpty || !selectedFilterGuideIds.isEmpty || includesUnguidedFilter
+    }
+
+    func setHomeFilters(memberIds: Set<String>, guideIds: Set<String>, includesUnguided: Bool) {
+        selectedFilterMemberIds = memberIds
+        selectedFilterGuideIds = guideIds
+        includesUnguidedFilter = includesUnguided
+    }
+
+    func clearHomeFilters() {
+        selectedFilterMemberIds = []
+        selectedFilterGuideIds = []
+        includesUnguidedFilter = false
+    }
+
+    func applyHomeFilters(to source: [Todo]) -> [Todo] {
+        guard hasHomeFilters else { return source }
+        return source.filter { todo in
+            let memberMatch = selectedFilterMemberIds.isEmpty
+                || todo.subjectMemberId.map(selectedFilterMemberIds.contains) == true
+            let guideMatch = selectedFilterGuideIds.isEmpty
+                || todo.guideId.map(selectedFilterGuideIds.contains) == true
+                || (includesUnguidedFilter && todo.guideId == nil)
+            return memberMatch && guideMatch
+        }
+    }
+
+    private func detectGuideUpgradeNotice(oldTodos: [Todo], newTodos: [Todo]) {
+        guard !oldTodos.isEmpty else { return }
+        let oldVersions = Dictionary(uniqueKeysWithValues: oldTodos.map { ($0.id, $0.guideVersion ?? 0) })
+        if newTodos.contains(where: { todo in
+            guard let oldVersion = oldVersions[todo.id],
+                  let newVersion = todo.guideVersion else { return false }
+            return newVersion > oldVersion
+        }) {
+            guideUpgradeNotice = "새로운 정보 적용됨"
         }
     }
 }
