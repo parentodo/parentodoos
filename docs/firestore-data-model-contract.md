@@ -1,6 +1,6 @@
 # Firestore 데이터 모델 계약 (2026-05 리팩토링)
 
-> 범위: iOS 단독 Phase 1 데이터 모델. Cloud Functions 삭제 수명주기와 Export 기능은 구현하지 않고 이슈 아티팩트로 남긴다.
+> 범위: Phase 1 데이터 모델, iOS 클라이언트, Firestore Rules/Indexes, Cloud Functions lifecycle 자동화. Export 기능은 아직 구현하지 않고 이슈 아티팩트로 남긴다.
 
 ## 컬렉션
 
@@ -31,7 +31,16 @@ Rules가 하지 않는 항목:
 - Calendar 기반 window 재계산.
 - `minIntervalFromPrevious` 실제 날짜 비교.
 - Guide 버전 diff/마이그레이션 계산.
-- Cloud Functions 기반 hard delete 스케줄링.
+- Cloud Functions 기반 lifecycle 작업 자체(예: hard delete 스케줄링, member anchor 재계산, chain shift callable 실행). Rules는 해당 작업이 쓰는 필드 계약만 검증한다.
+
+## Cloud Functions lifecycle 자동화
+
+`functions/index.js`와 `functions/src/firestore-adapter.js`는 named DB(`parentodo-dev`, `parentodo-prod`)를 대상으로 다음 lifecycle 작업을 제공한다.
+
+- `purgeExpiredArchivedTodos`: 24시간마다 실행되어 `status == archived && pending_purge_at <= now`인 Todo와 해당 Todo를 참조하는 Activity를 batch 삭제한다.
+- `onMemberUpdatedParentodoDev` / `onMemberUpdatedParentodoProd`: Member의 anchor 변경 시 pending Todo window를 재계산하고, `deleted_at`/`deletion_reason` 변경 시 member hard-delete cascade를 실행한다.
+- `onMemberDeletedParentodoDev` / `onMemberDeletedParentodoProd`: Member 문서 삭제 이벤트에서 관련 Todo archive 및 Guide subscription 삭제 cascade를 실행한다.
+- `commitChainShift`: 인증된 callable 함수로 chain shift 업데이트를 서버 batch로 커밋하며, 실패 시 Activity에 실패 기록을 남긴다.
 
 ## Indexes
 

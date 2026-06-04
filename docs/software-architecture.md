@@ -26,17 +26,15 @@ Parentodo는 `(default)` 데이터베이스를 사용하지 않음. 반드시 na
 |-----------------|------|------|
 | `invites` | `token` ASC + `used` ASC | 초대 토큰으로 조회 |
 | `invites` | `short_code` ASC + `used` ASC | 6자리 코드로 조회 (레거시 폴백) |
+| `todos` | `status` ASC + `window_end` ASC | overdue/pending Todo 조회 |
+| `todos` | `guide_id` ASC + `subscription_id` ASC + `window_start` ASC | Guide lifecycle 및 subscription 범위 Todo 조회 |
+| `guideSubscriptions` | `guide_document_id` ASC + `unsubscribed_at` ASC | Guide 구독 상태 조회 |
 
 배포:
 ```bash
-# gcloud으로 직접 생성 (firebase deploy는 named DB 미지원)
-gcloud firestore indexes composite create \
-  --project=parentodo-4e4c6 \
-  --database=parentodo-dev \
-  --collection-group=invites \
-  --field-config field-path=token,order=ascending \
-  --field-config field-path=used,order=ascending \
-  --query-scope=COLLECTION_GROUP
+# firebase.json의 named DB 타깃(parentodo-dev/parentodo-prod)을 사용한다.
+# firestore:rules는 default DB만 배포하므로 사용하지 않는다.
+firebase deploy --only firestore:parentodo-dev --project parentodo-4e4c6
 ```
 
 ### FieldPath.documentID() 제약
