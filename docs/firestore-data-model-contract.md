@@ -21,7 +21,7 @@ Rules가 강제하는 항목:
 2. `Todo.status` enum: `pending | done | skipped | archived | deleted`.
 3. Subject 일관성: `member`는 `subject_member_id` 필수, `family/undetermined`는 null.
 4. 스케줄 source 일관성: `schedule_rule == null && anchor_offset == null`이면 `shift_intent.kind == pinned`.
-5. DateComponents 맵 허용 필드: `year/month/week_of_year/weekOfYear/day`.
+5. DateComponents 맵 허용 필드: `year/month/week_of_year/weekOfYear/week_of_month/weekOfMonth/day`.
 6. Activity append-only.
 7. archive/delete 상태의 필수 timestamp.
 8. 명백한 레거시 필드(`assigned_member_id`, `user_delta_days`, `guide_item_id`) 쓰기 거부.
@@ -40,6 +40,7 @@ Rules가 하지 않는 항목:
 - `purgeExpiredArchivedTodos`: 24시간마다 실행되어 `status == archived && pending_purge_at <= now`인 Todo와 해당 Todo를 참조하는 Activity를 batch 삭제한다.
 - `onMemberUpdatedParentodoDev` / `onMemberUpdatedParentodoProd`: Member의 anchor 변경 시 pending Todo window를 재계산하고, `deleted_at`/`deletion_reason` 변경 시 member hard-delete cascade를 실행한다.
 - `onMemberDeletedParentodoDev` / `onMemberDeletedParentodoProd`: Member 문서 삭제 이벤트에서 관련 Todo archive 및 Guide subscription 삭제 cascade를 실행한다.
+- `onGuideUpdatedParentodoDev` / `onGuideUpdatedParentodoProd`: `guides/{guideId}` 문서가 업데이트될 때 `update_policy == "critical"`이고 버전이 증가한 경우, `guide_id`/`guide_version`으로 대상 구독을 찾고 서버 batch로 구독 버전과 대상 Todo window를 갱신한다.
 - `commitChainShift`: 인증된 callable 함수로 chain shift 업데이트를 서버 batch로 커밋하며, 실패 시 Activity에 실패 기록을 남긴다.
 
 ## Indexes
@@ -50,7 +51,8 @@ Rules가 하지 않는 항목:
 - Rescheduling/Home: `todos(status ASC, window_end ASC)`.
 - subscription-scoped guide/todo 조회: `todos(guide_id ASC, subscription_id ASC, window_start ASC)`.
 - Guide lifecycle 조회: `guideSubscriptions(guide_document_id ASC, unsubscribed_at ASC)`.
-- Activity feed: `activities(created_at DESC)`. The base family feed does not filter by `todo_id`; Todo IDs live inside activity snapshot/target payloads.
+- critical Guide 업데이트 대상 구독 조회: `guideSubscriptions(guide_id ASC, guide_version ASC)`.
+- Activity feed: `activities(created_at DESC)`. 기본 family feed는 `todo_id`로 필터링하지 않으며, Todo ID는 Activity의 snapshot/target payload에 들어간다.
 
 ## Emulator seed
 
