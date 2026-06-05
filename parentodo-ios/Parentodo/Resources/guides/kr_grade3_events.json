@@ -22,7 +22,12 @@
         "window_duration": "early"
       },
       "sort_order": 1,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "First day of school",
+        "ko": "개학일",
+        "ja": "始業日"
+      }
     },
     {
       "id": "kr_g3_02",
@@ -37,7 +42,12 @@
         "window_duration": "mid"
       },
       "sort_order": 2,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Parent-teacher conference",
+        "ko": "학부모 상담",
+        "ja": "保護者面談"
+      }
     },
     {
       "id": "kr_g3_03",
@@ -56,7 +66,12 @@
         }
       },
       "sort_order": 3,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Spring field trip",
+        "ko": "봄 현장체험학습",
+        "ja": "春の遠足"
+      }
     },
     {
       "id": "kr_g3_04",
@@ -73,7 +88,12 @@
         }
       },
       "sort_order": 4,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Swimming class",
+        "ko": "수영 수업",
+        "ja": "水泳授業"
+      }
     },
     {
       "id": "kr_g3_05",
@@ -90,7 +110,12 @@
         "window_duration": null
       },
       "sort_order": 5,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Summer break starts",
+        "ko": "여름방학 시작",
+        "ja": "夏休み開始"
+      }
     },
     {
       "id": "kr_g3_06",
@@ -105,7 +130,12 @@
         "window_duration": "early"
       },
       "sort_order": 6,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Second semester starts",
+        "ko": "2학기 시작",
+        "ja": "2学期開始"
+      }
     },
     {
       "id": "kr_g3_07",
@@ -122,7 +152,12 @@
         }
       },
       "sort_order": 7,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Sports day",
+        "ko": "운동회",
+        "ja": "運動会"
+      }
     },
     {
       "id": "kr_g3_08",
@@ -137,7 +172,12 @@
         "window_duration": "late"
       },
       "sort_order": 8,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "School performance",
+        "ko": "학예회",
+        "ja": "学芸会"
+      }
     },
     {
       "id": "kr_g3_09",
@@ -152,7 +192,12 @@
         "window_duration": "late"
       },
       "sort_order": 9,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Winter break",
+        "ko": "겨울방학",
+        "ja": "冬休み"
+      }
     },
     {
       "id": "kr_g3_10",
@@ -167,7 +212,22 @@
         "window_duration": "mid"
       },
       "sort_order": 10,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "End-of-year ceremony",
+        "ko": "종업식",
+        "ja": "終業式"
+      }
     }
-  ]
+  ],
+  "localized_title": {
+    "en": "Elementary Grade 3 (Korea)",
+    "ko": "초등학교 3학년 (한국)",
+    "ja": "小学3年生（韓国）"
+  },
+  "localized_subtitle": {
+    "en": "Major events for 3rd grade",
+    "ko": "3학년 주요 학사일정",
+    "ja": "3年生の主な学校行事"
+  }
 }

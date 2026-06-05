@@ -16,7 +16,7 @@ struct MainTabView: View {
             HomeView(showNewTodo: $showNewTodo, showFilter: $showFilter)
                 .tabItem {
                     Image(systemName: "list.bullet.rectangle.portrait")
-                    Text("Home")
+                    Text(AppStrings.localized("tab.home", defaultValue: "Home"))
                 }
                 .tag(MainTab.home)
                 .accessibilityIdentifier("tab-home")
@@ -24,16 +24,15 @@ struct MainTabView: View {
             ContentsView()
                 .tabItem {
                     Image(systemName: "list.bullet")
-                    Text("Guides")
+                    Text(AppStrings.localized("tab.guides", defaultValue: "Guides"))
                 }
                 .tag(MainTab.contents)
                 .accessibilityIdentifier("tab-guides")
 
-
             ActivityFeedView()
                 .tabItem {
                     Image(systemName: "clock.arrow.circlepath")
-                    Text("Activity")
+                    Text(AppStrings.localized("tab.activity", defaultValue: "Activity"))
                 }
                 .tag(MainTab.activity)
                 .accessibilityIdentifier("tab-activity")
@@ -41,7 +40,7 @@ struct MainTabView: View {
             StatusView()
                 .tabItem {
                     Image(systemName: "checkmark.circle")
-                    Text("Status")
+                    Text(AppStrings.localized("tab.status", defaultValue: "Status"))
                 }
                 .tag(MainTab.status)
                 .accessibilityIdentifier("tab-status")
@@ -53,7 +52,7 @@ struct MainTabView: View {
             )
                 .tabItem {
                     Image(systemName: "slider.horizontal.3")
-                    Text("Settings")
+                    Text(AppStrings.localized("tab.settings", defaultValue: "Settings"))
                 }
                 .tag(MainTab.setting)
                 .accessibilityIdentifier("tab-settings")

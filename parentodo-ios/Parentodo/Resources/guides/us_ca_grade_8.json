@@ -23,7 +23,12 @@
         "window_duration": "mid"
       },
       "sort_order": 1,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "First day of school",
+        "ko": "개학일",
+        "ja": "始業日"
+      }
     },
     {
       "id": "us_ca_g8_02",
@@ -41,7 +46,12 @@
         }
       },
       "sort_order": 2,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Back-to-School Night",
+        "ko": "신학기 학부모 설명회",
+        "ja": "バック・トゥ・スクール・ナイト"
+      }
     },
     {
       "id": "us_ca_g8_03",
@@ -56,7 +66,12 @@
         "window_duration": "mid"
       },
       "sort_order": 3,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Fall parent-teacher conferences",
+        "ko": "가을 학부모 상담",
+        "ja": "秋の保護者面談"
+      }
     },
     {
       "id": "us_ca_g8_04",
@@ -75,7 +90,12 @@
         }
       },
       "sort_order": 4,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Thanksgiving break",
+        "ko": "추수감사절 방학",
+        "ja": "感謝祭休暇"
+      }
     },
     {
       "id": "us_ca_g8_05",
@@ -94,7 +114,12 @@
         }
       },
       "sort_order": 5,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Winter break",
+        "ko": "겨울방학",
+        "ja": "冬休み"
+      }
     },
     {
       "id": "us_ca_g8_06",
@@ -113,7 +138,12 @@
         }
       },
       "sort_order": 6,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Second semester starts",
+        "ko": "2학기 시작",
+        "ja": "2学期開始"
+      }
     },
     {
       "id": "us_ca_g8_07",
@@ -132,7 +162,12 @@
         }
       },
       "sort_order": 7,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "High school application deadline",
+        "ko": "고등학교 지원 마감",
+        "ja": "高校出願締切"
+      }
     },
     {
       "id": "us_ca_g8_08",
@@ -149,7 +184,12 @@
         }
       },
       "sort_order": 8,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "CAASPP/SBAC state testing",
+        "ko": "CAASPP/SBAC 주 시험",
+        "ja": "CAASPP/SBAC州テスト"
+      }
     },
     {
       "id": "us_ca_g8_09",
@@ -168,7 +208,12 @@
         }
       },
       "sort_order": 9,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Spring break",
+        "ko": "봄방학",
+        "ja": "春休み"
+      }
     },
     {
       "id": "us_ca_g8_10",
@@ -187,7 +232,12 @@
         }
       },
       "sort_order": 10,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Field Day / Spring event",
+        "ko": "필드데이 / 봄 행사",
+        "ja": "フィールドデー／春の行事"
+      }
     },
     {
       "id": "us_ca_g8_11",
@@ -206,7 +256,12 @@
         }
       },
       "sort_order": 11,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "8th grade promotion ceremony",
+        "ko": "8학년 진급식",
+        "ja": "8年生進級式"
+      }
     },
     {
       "id": "us_ca_g8_12",
@@ -225,7 +280,22 @@
         }
       },
       "sort_order": 12,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Last day of school",
+        "ko": "종업일",
+        "ja": "終業日"
+      }
     }
-  ]
+  ],
+  "localized_title": {
+    "en": "8th Grade (California)",
+    "ko": "8학년 (캘리포니아)",
+    "ja": "8年生（カリフォルニア）"
+  },
+  "localized_subtitle": {
+    "en": "Major events for 8th grade in California",
+    "ko": "캘리포니아 8학년 주요 일정",
+    "ja": "カリフォルニア8年生の主な行事"
+  }
 }

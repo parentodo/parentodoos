@@ -68,3 +68,4 @@
 ## 📅 세션 로그
 
 `docs/sessions/` — Stop hook이 자동 생성하는 세션별 요약
+- [Parentodo i18n Figma 핸드오프와 QA 매트릭스](i18n-figma-handoff-and-qa.md)

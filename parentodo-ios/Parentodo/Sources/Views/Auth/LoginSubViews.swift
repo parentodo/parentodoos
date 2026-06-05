@@ -9,7 +9,7 @@ struct EmailIdleView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            TextField("Email", text: $emailText)
+            TextField(AppStrings.localized("auth.email.field.placeholder", defaultValue: "Email"), text: $emailText)
                 .textContentType(.emailAddress)
                 .keyboardType(.emailAddress)
                 .autocapitalization(.none)
@@ -21,7 +21,7 @@ struct EmailIdleView: View {
             Button {
                 onSend()
             } label: {
-                Text("Send sign-in link")
+                Text(AppStrings.localized("auth.email.send_link", defaultValue: "Send sign-in link"))
                     .font(.zenMaruMedium(16))
                     .frame(maxWidth: .infinity)
                     .frame(height: 50)
@@ -48,11 +48,16 @@ struct EmailWaitingView: View {
                 .font(.system(size: 40))
                 .foregroundStyle(Color.parentodoPink)
 
-            Text("Check your email")
+            Text(AppStrings.localized("auth.email.check", defaultValue: "Check your email"))
                 .font(.zenMaruMedium(16))
                 .foregroundStyle(Color.parentodoText)
 
-            Text("A link was sent to \(viewModel.pendingEmail)")
+            Text(
+                String(
+                    format: AppStrings.localized("auth.email.link_sent", defaultValue: "A link was sent to %@"),
+                    viewModel.pendingEmail
+                )
+            )
                 .font(.zenMaruRegular(14))
                 .foregroundStyle(Color.parentodoTextSecondary)
                 .multilineTextAlignment(.center)
@@ -60,7 +65,7 @@ struct EmailWaitingView: View {
             Button {
                 Task { await viewModel.resendMagicLink() }
             } label: {
-                Text("Resend")
+                Text(AppStrings.localized("auth.email.resend", defaultValue: "Resend"))
                     .font(.zenMaruMedium(16))
                     .frame(maxWidth: .infinity)
                     .frame(height: 50)
@@ -80,7 +85,7 @@ struct EmailWaitingView: View {
             Button {
                 onResetEmail()
             } label: {
-                Text("Change email address")
+                Text(AppStrings.localized("auth.email.change", defaultValue: "Change email address"))
                     .font(.zenMaruRegular(14))
                     .foregroundStyle(Color.parentodoPink)
             }
@@ -89,7 +94,7 @@ struct EmailWaitingView: View {
             Button {
                 viewModel.showPasswordFallback()
             } label: {
-                Text("Sign in with password")
+                Text(AppStrings.localized("auth.password.sign_in", defaultValue: "Sign in with password"))
                     .font(.zenMaruRegular(14))
                     .foregroundStyle(Color.parentodoTextSecondary)
             }
@@ -115,7 +120,10 @@ struct PasswordFallbackView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            SecureField("Password", text: $passwordText)
+            SecureField(
+                AppStrings.localized("auth.password.field.placeholder", defaultValue: "Password"),
+                text: $passwordText
+            )
                 .textContentType(.password)
                 .padding()
                 .background(Color.parentodoLighterGrey.opacity(0.5))
@@ -134,7 +142,7 @@ struct PasswordFallbackView: View {
                     }
                 }
             } label: {
-                Text("Continue")
+                Text(AppStrings.localized("auth.password.continue", defaultValue: "Continue"))
                     .font(.zenMaruMedium(16))
                     .frame(maxWidth: .infinity)
                     .frame(height: 50)
@@ -148,7 +156,7 @@ struct PasswordFallbackView: View {
             Button {
                 viewModel.hidePasswordFallback()
             } label: {
-                Text("Back to link")
+                Text(AppStrings.localized("auth.password.back_to_link", defaultValue: "Back to link"))
                     .font(.zenMaruRegular(14))
                     .foregroundStyle(Color.parentodoPink)
             }

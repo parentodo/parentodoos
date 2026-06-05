@@ -54,6 +54,47 @@ struct ScheduleEditViewModelTests {
         )
     }
 
+    private func localizedDirection(forward: Bool) -> String {
+        AppStrings.localized(
+            forward ? "schedule.shift.direction.forward" : "schedule.shift.direction.backward",
+            defaultValue: forward ? "later" : "earlier"
+        )
+    }
+
+    private func localizedPeriod(days absDays: Int) -> String {
+        if absDays == 0 { return "" }
+        if absDays < 7 {
+            let key = absDays == 1 ? "schedule.period.day" : "schedule.period.days"
+            let fallback = absDays == 1 ? "%d day" : "%d days"
+            return String(format: AppStrings.localized(key, defaultValue: fallback), absDays)
+        }
+
+        let weeks = absDays / 7
+        let remainDays = absDays % 7
+        let weekKey = weeks == 1 ? "schedule.period.week" : "schedule.period.weeks"
+        let weekFallback = weeks == 1 ? "%d week" : "%d weeks"
+        let weekText = String(format: AppStrings.localized(weekKey, defaultValue: weekFallback), weeks)
+
+        guard remainDays > 0 else { return weekText }
+
+        let dayKey = remainDays == 1 ? "schedule.period.day" : "schedule.period.days"
+        let dayFallback = remainDays == 1 ? "%d day" : "%d days"
+        let dayText = String(format: AppStrings.localized(dayKey, defaultValue: dayFallback), remainDays)
+        return "\(weekText) \(dayText)"
+    }
+
+    private func localizedShiftConfirmText(title: String, period: String, direction: String) -> String {
+        String(
+            format: AppStrings.localized(
+                "schedule.shift.confirm",
+                defaultValue: "\"%@\" will move %@ %@.\nMove following todos too?"
+            ),
+            title,
+            period,
+            direction
+        )
+    }
+
     // MARK: - Initial State
 
     @Test("initial state has zero shifts and stepperSelect step")
@@ -171,30 +212,30 @@ struct ScheduleEditViewModelTests {
     @MainActor func deltaDescriptionDays() {
         let vm = makeVM()
         vm.adjustDays(3)
-        #expect(vm.deltaDescription.contains("3일"))
-        #expect(vm.deltaDescription.contains("미룹니다"))
+        #expect(vm.deltaDescription.contains(localizedPeriod(days: 3)))
+        #expect(vm.deltaDescription.contains(localizedDirection(forward: true)))
     }
 
     @Test("deltaDescription for negative days")
     @MainActor func deltaDescriptionNegativeDays() {
         let vm = makeVM()
         vm.adjustDays(-2)
-        #expect(vm.deltaDescription.contains("2일"))
-        #expect(vm.deltaDescription.contains("앞당깁니다"))
+        #expect(vm.deltaDescription.contains(localizedPeriod(days: 2)))
+        #expect(vm.deltaDescription.contains(localizedDirection(forward: false)))
     }
 
-    @Test("deltaDescription for 1 day shows 하루")
+    @Test("deltaDescription for 1 day uses localized singular day")
     @MainActor func deltaDescriptionOneDay() {
         let vm = makeVM()
         vm.adjustDays(1)
-        #expect(vm.deltaDescription.contains("하루"))
+        #expect(vm.deltaDescription.contains(localizedPeriod(days: 1)))
     }
 
     @Test("deltaDescription for weeks")
     @MainActor func deltaDescriptionWeeks() {
         let vm = makeVM()
         vm.adjustWeeks(2)
-        #expect(vm.deltaDescription.contains("2주"))
+        #expect(vm.deltaDescription.contains(localizedPeriod(days: 14)))
     }
 
     @Test("deltaDescription for weeks + days")
@@ -202,9 +243,7 @@ struct ScheduleEditViewModelTests {
         let vm = makeVM()
         vm.adjustWeeks(1)
         vm.adjustDays(3)
-        // 10 days = 1주 3일
-        #expect(vm.deltaDescription.contains("1주"))
-        #expect(vm.deltaDescription.contains("3일"))
+        #expect(vm.deltaDescription.contains(localizedPeriod(days: 10)))
     }
 
     @Test("deltaDescription empty when no changes")
@@ -225,8 +264,8 @@ struct ScheduleEditViewModelTests {
         // Set selectedDate to 7 days later
         let futureDate = Calendar.current.date(byAdding: .day, value: 7, to: vm.currentStartDate)!
         vm.selectedDate = futureDate
-        #expect(vm.shiftPeriodText == "1주")
-        #expect(vm.shiftDirectionText == "미룹니다")
+        #expect(vm.shiftPeriodText == localizedPeriod(days: 7))
+        #expect(vm.shiftDirectionText == localizedDirection(forward: true))
     }
 
     // MARK: - openDatePicker
@@ -341,17 +380,25 @@ struct ScheduleEditViewModelTests {
         vm.adjustDays(7)
         let text = vm.shiftConfirmText
         #expect(text.contains("예방접종"))
-        #expect(text.contains("미룹니다") || text.contains("미룰까요?"))
+        #expect(text.contains(localizedDirection(forward: true)))
+        #expect(text == localizedShiftConfirmText(
+            title: "예방접종",
+            period: localizedPeriod(days: 7),
+            direction: localizedDirection(forward: true)
+        ))
     }
 
-    // MARK: - Korean Particle (을/를)
+    // MARK: - Localized Confirmation Template
 
-    @Test("shiftConfirmText uses correct Korean particle")
-    @MainActor func koreanParticle() {
-        // "예방접종" ends with 종 (has 받침) → 을
+    @Test("shiftConfirmText uses localized confirmation template")
+    @MainActor func localizedConfirmTemplate() {
         let vm = makeVM()
         vm.adjustDays(1)
-        #expect(vm.shiftConfirmText.contains("을"))
+        #expect(vm.shiftConfirmText == localizedShiftConfirmText(
+            title: "예방접종",
+            period: localizedPeriod(days: 1),
+            direction: localizedDirection(forward: true)
+        ))
     }
 
     // MARK: - Live Snapshot Regression (Critical #2 — stale Todo double-shift)

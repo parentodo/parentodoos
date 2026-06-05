@@ -19,6 +19,7 @@ extension TodoRepository {
         return Todo(
             id: id,
             guideId: data["guide_id"] as? String,
+            sourceGuideItemId: data["source_guide_item_id"] as? String,
             subscriptionId: data["subscription_id"] as? String,
             title: data["title"] as? String ?? "",
             subjectKindOverride: (data["subject_kind"] as? String).flatMap(SubjectKind.init(rawValue:)),
@@ -248,6 +249,7 @@ extension TodoRepository {
         return Todo(
             id: id,
             guideId: data["guide_id"] as? String,
+            sourceGuideItemId: data["source_guide_item_id"] as? String,
             subscriptionId: data["subscription_id"] as? String,
             title: data["title"] as? String ?? "",
             subjectKindOverride: (data["subject_kind"] as? String).flatMap(SubjectKind.init(rawValue:)),

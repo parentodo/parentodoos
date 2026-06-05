@@ -9,11 +9,11 @@ struct ContentsView: View {
         ScrollView {
             VStack(spacing: 8) {
                 // Header
-                Text("Guides")
+                Text(AppStrings.localized("content.guides.title", defaultValue: "Guides"))
                     .font(.system(size: 22, weight: .bold))
                     .padding(.top, 16)
 
-                Text("Save many todos at once")
+                Text(AppStrings.localized("content.guides.subtitle", defaultValue: "Save many todos at once"))
                     .font(.system(size: 14))
                     .foregroundColor(.secondary)
                     .padding(.bottom, 8)
@@ -56,15 +56,20 @@ private struct GuideCard: View {
                 )
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(guide.title)
+                Text(guide.displayTitle)
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(.primary)
 
-                Text(guide.subtitle)
+                Text(guide.displaySubtitle)
                     .font(.system(size: 13))
                     .foregroundColor(.secondary)
 
-                Text("\(guide.items.count) items")
+                Text(
+                    String(
+                        format: AppStrings.localized("content.guide.item_count", defaultValue: "%d items"),
+                        guide.items.count
+                    )
+                )
                     .font(.system(size: 12))
                     .foregroundColor(.parentodoPinkDark)
             }
@@ -191,9 +196,9 @@ private struct GuideDetailView: View {
                     VStack(alignment: .leading, spacing: 20) {
                         // Header
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(guide.title)
+                            Text(guide.displayTitle)
                                 .font(.system(size: 22, weight: .bold))
-                            Text(guide.subtitle)
+                            Text(guide.displaySubtitle)
                                 .font(.system(size: 14))
                                 .foregroundColor(.secondary)
                         }
@@ -202,12 +207,22 @@ private struct GuideDetailView: View {
 
                         // Child selection
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("아이 생일을 알려 주세요")
+                            Text(
+                                AppStrings.localized(
+                                    "content.assignment.child_birthdate.title",
+                                    defaultValue: "Tell us your child's birth date"
+                                )
+                            )
                                 .font(.system(size: 16, weight: .semibold))
                                 .padding(.horizontal, 20)
 
                             if availableChildren.isEmpty {
-                                Text("모든 아이에게 이미 할당되었습니다.")
+                                Text(
+                                    AppStrings.localized(
+                                        "content.assignment.no_available_children",
+                                        defaultValue: "This Guide has already been assigned to every child."
+                                    )
+                                )
                                     .font(.system(size: 14))
                                     .foregroundColor(.secondary)
                                     .padding(.horizontal, 20)
@@ -237,11 +252,22 @@ private struct GuideDetailView: View {
                             // Inline date picker when birthDate is missing
                             if selectedChild != nil && selectedChild?.birthDate == nil {
                                 VStack(spacing: 8) {
-                                    Text("\(selectedChild?.name ?? "")의 생년월일을 선택해 주세요")
+                                    Text(
+                                        String(
+                                            format: AppStrings.localized(
+                                                "content.assignment.select_birthdate",
+                                                defaultValue: "Select %@'s birth date"
+                                            ),
+                                            selectedChild?.name ?? ""
+                                        )
+                                    )
                                         .font(.system(size: 14))
                                         .foregroundColor(.secondary)
                                     DatePicker(
-                                        "",
+                                        AppStrings.localized(
+                                            "content.assignment.birthdate_picker",
+                                            defaultValue: "Select birth date"
+                                        ),
                                         selection: $pickedDate,
                                         in: ...Date(),
                                         displayedComponents: .date
@@ -254,7 +280,7 @@ private struct GuideDetailView: View {
                                     Button {
                                         showDatePicker = false
                                     } label: {
-                                        Text("확인")
+                                        Text(AppStrings.localized("app.action.confirm", defaultValue: "Confirm"))
                                             .font(.system(size: 14, weight: .semibold))
                                             .foregroundColor(.white)
                                             .padding(.horizontal, 24)
@@ -273,7 +299,12 @@ private struct GuideDetailView: View {
                             let sys = guide.schoolSystem
                             let monthName = Self.monthName(sys?.entryMonth ?? 9)
                             VStack(spacing: 8) {
-                                Text("입학 예정년도")
+                                Text(
+                                    AppStrings.localized(
+                                        "content.assignment.entry_year.title",
+                                        defaultValue: "Expected school entry year"
+                                    )
+                                )
                                     .font(.system(size: 16, weight: .semibold))
                                 HStack(spacing: 16) {
                                     Button {
@@ -286,10 +317,15 @@ private struct GuideDetailView: View {
                                             // swiftlint:disable:next no_magic_number_in_view
                                             .cornerRadius(8)
                                     }
-                                    .accessibilityLabel("입학년도 1년 감소")
+                                    .accessibilityLabel(
+                                        AppStrings.localized(
+                                            "content.assignment.entry_year.decrease",
+                                            defaultValue: "Decrease entry year by 1 year"
+                                        )
+                                    )
                                     .accessibilityIdentifier("contents-entry-year-minus")
 
-                                    Text("\(entryYear)년 \(monthName)")
+                                    Text(entryYearDisplay(entryYear: entryYear, monthName: monthName))
                                         .font(.system(size: 18, weight: .bold))
                                         .monospacedDigit()
 
@@ -303,11 +339,16 @@ private struct GuideDetailView: View {
                                             // swiftlint:disable:next no_magic_number_in_view
                                             .cornerRadius(8)
                                     }
-                                    .accessibilityLabel("입학년도 1년 증가")
+                                    .accessibilityLabel(
+                                        AppStrings.localized(
+                                            "content.assignment.entry_year.increase",
+                                            defaultValue: "Increase entry year by 1 year"
+                                        )
+                                    )
                                     .accessibilityIdentifier("contents-entry-year-plus")
                                 }
                                 if entryYearAdjust != 0 {
-                                    Text("자동 계산 기준에서 \(entryYearAdjust > 0 ? "+" : "")\(entryYearAdjust)년 조정됨")
+                                    Text(entryYearAdjustmentDisplay)
                                         .font(.system(size: 12))
                                         .foregroundColor(.secondary)
                                 }
@@ -320,7 +361,12 @@ private struct GuideDetailView: View {
                             let items = resolvedItems
                             VStack(alignment: .leading, spacing: 12) {
                                 if items.contains(where: { $0.isPast }) {
-                                    Text("이미 날짜가 지난 일정은 추가 되지 않습니다.")
+                                    Text(
+                                        AppStrings.localized(
+                                            "content.assignment.past_items_skipped",
+                                            defaultValue: "Todos whose dates have already passed will not be added."
+                                        )
+                                    )
                                         .font(.system(size: 13))
                                         .foregroundColor(.secondary)
                                         .padding(.horizontal, 20)
@@ -329,7 +375,7 @@ private struct GuideDetailView: View {
                                 VStack(spacing: 0) {
                                     ForEach(items, id: \.item.id) { entry in
                                         HStack {
-                                            Text(entry.item.title)
+                                            Text(entry.item.displayTitle)
                                                 .font(.system(size: 15, weight: .semibold))
                                             Spacer()
                                             Text(WindowDisplayFormatter.format(entry.window))
@@ -346,7 +392,12 @@ private struct GuideDetailView: View {
                                 }
                             }
                         } else {
-                            Text("아이를 선택해 주세요")
+                            Text(
+                                AppStrings.localized(
+                                    "content.assignment.select_child",
+                                    defaultValue: "Select a child"
+                                )
+                            )
                                 .font(.system(size: 15))
                                 .foregroundColor(.secondary)
                                 .frame(maxWidth: .infinity)
@@ -361,7 +412,7 @@ private struct GuideDetailView: View {
                     Button {
                         dismiss()
                     } label: {
-                        Text("닫기")
+                        Text(AppStrings.localized("app.action.close", defaultValue: "Close"))
                             .font(.system(size: 16, weight: .semibold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
@@ -373,7 +424,7 @@ private struct GuideDetailView: View {
                     Button {
                         Task { await saveTemplate() }
                     } label: {
-                        Text("저장")
+                        Text(AppStrings.localized("app.action.save", defaultValue: "Save"))
                             .font(.system(size: 16, weight: .semibold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
@@ -393,13 +444,19 @@ private struct GuideDetailView: View {
             .background(Color.parentodoBg)
             .navigationBarTitleDisplayMode(.inline)
             .alert(
-                "\(savedCount ?? 0)개의\n일정이 추가되었습니다.",
+                String(
+                    format: AppStrings.localized(
+                        "content.assignment.save_success",
+                        defaultValue: "%d todos\nwere added."
+                    ),
+                    savedCount ?? 0
+                ),
                 isPresented: Binding(
                     get: { savedCount != nil },
                     set: { if !$0 { savedCount = nil; dismiss() } }
                 )
             ) {
-                Button("확인") {
+                Button(AppStrings.localized("app.action.confirm", defaultValue: "Confirm")) {
                     savedCount = nil
                     dismiss()
                 }
@@ -413,6 +470,7 @@ private struct GuideDetailView: View {
         guard let child = selectedChild,
               store.familyId != nil else { return }
         let birthDate = child.birthDate ?? pickedDate
+        let savedItemCount = futureItemCount
 
         isSaving = true
         defer { isSaving = false }
@@ -432,7 +490,7 @@ private struct GuideDetailView: View {
                 anchorDate: anchorDate
             )
 
-            savedCount = futureItemCount
+            savedCount = savedItemCount
 
             // Snapshot listener auto-refreshes todos in the store
         } catch {
@@ -443,8 +501,35 @@ private struct GuideDetailView: View {
     // MARK: - Helpers
 
     private static func monthName(_ month: Int) -> String {
-        let names = ["", "1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월", "12월"]
-        return month >= 1 && month <= 12 ? names[month] : "\(month)월"
+        guard month >= 1 && month <= 12 else { return "\(month)" }
+        guard let date = Calendar(identifier: .gregorian).date(
+            from: DateComponents(year: 2_000, month: month, day: 1)
+        ) else {
+            return "\(month)"
+        }
+        return date.formatted(.dateTime.month(.wide))
+    }
+
+    private func entryYearDisplay(entryYear: Int, monthName: String) -> String {
+        String(
+            format: AppStrings.localized(
+                "content.assignment.entry_year.value",
+                defaultValue: "%2$@ %1$d"
+            ),
+            entryYear,
+            monthName
+        )
+    }
+
+    private var entryYearAdjustmentDisplay: String {
+        let signedAdjustment = entryYearAdjust > 0 ? "+\(entryYearAdjust)" : "\(entryYearAdjust)"
+        return String(
+            format: AppStrings.localized(
+                "content.assignment.entry_year.adjusted",
+                defaultValue: "Adjusted %@ years from automatic calculation"
+            ),
+            signedAdjustment
+        )
     }
 
     private static let dateFormatter: DateFormatter = {

@@ -11,7 +11,7 @@ struct FilterView: View {
         VStack(spacing: 0) {
             // Header (Figma: "全てのやること" with pink checkmark icon)
             HStack {
-                Text("All Todos")
+                Text(AppStrings.localized("filter.title", defaultValue: "All Todos"))
                     .font(.system(size: 18, weight: .bold))
 
                 Spacer()
@@ -28,7 +28,7 @@ struct FilterView: View {
                         .font(.system(size: 24))
                         .foregroundColor(.parentodoPinkDark)
                 }
-                .accessibilityLabel("Apply filters")
+                .accessibilityLabel(AppStrings.localized("filter.apply", defaultValue: "Apply filters"))
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 16)
@@ -54,7 +54,7 @@ struct FilterView: View {
                                     .font(.system(size: 20))
                                     .frame(width: 32, height: 32)
                             },
-                            title: guide.title,
+                            title: guide.displayTitle,
                             isSelected: selectedGuideIds.contains(guide.id),
                             action: { toggleSelection(guide.id, in: &selectedGuideIds) }
                         )
@@ -68,7 +68,7 @@ struct FilterView: View {
                                 .foregroundColor(.gray)
                                 .frame(width: 32, height: 32)
                         },
-                        title: "Others",
+                        title: AppStrings.localized("filter.others", defaultValue: "Others"),
                         isSelected: includesUnguided,
                         action: { includesUnguided.toggle() }
                     )

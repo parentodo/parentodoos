@@ -37,18 +37,20 @@ struct HomeView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("All Todos")
+                Text(AppStrings.localized("home.title", defaultValue: "All Todos"))
                     .font(.system(size: 22, weight: .bold))
 
                 Spacer()
 
                 if store.hasHomeFilters {
-                    Button("Clear") {
+                    Button(AppStrings.localized("home.action.clear", defaultValue: "Clear")) {
                         store.clearHomeFilters()
                     }
                     .font(.callout.weight(.medium))
                     .foregroundColor(.parentodoPinkDark)
-                    .accessibilityLabel("Clear todo filters")
+                    .accessibilityLabel(
+                        AppStrings.localized("home.accessibility.clear_filters", defaultValue: "Clear todo filters")
+                    )
                 }
 
                 Button {
@@ -61,7 +63,9 @@ struct HomeView: View {
                         .font(.system(size: 22))
                         .foregroundColor(.parentodoPinkDark)
                 }
-                .accessibilityLabel("Filter todos")
+                .accessibilityLabel(
+                    AppStrings.localized("home.accessibility.filter_todos", defaultValue: "Filter todos")
+                )
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -86,6 +90,7 @@ struct HomeView: View {
                                 }) { row in
                                     todoRow(
                                         todo: row.todo,
+                                        displayTitle: store.displayTitle(for: row.todo),
                                         memberName: store.subjectDisplayName(for: row.todo),
                                         rowID: row.id,
                                         proxy: proxy
@@ -107,6 +112,7 @@ struct HomeView: View {
                                 }) { row in
                                     todoRow(
                                         todo: row.todo,
+                                        displayTitle: store.displayTitle(for: row.todo),
                                         memberName: store.subjectDisplayName(for: row.todo),
                                         rowID: row.id,
                                         proxy: proxy
@@ -124,51 +130,73 @@ struct HomeView: View {
                     }
                 }
             }
-            .alert("할 일 삭제", isPresented: Binding(
-                get: { lifecycleViewModel.isSoftDeleteConfirmationPresented },
-                set: { isPresented in
-                    if !isPresented {
-                        lifecycleViewModel.cancelSoftDeleteConfirmation()
+            .alert(
+                AppStrings.localized("home.alert.delete.title", defaultValue: "Delete Todo"),
+                isPresented: Binding(
+                    get: { lifecycleViewModel.isSoftDeleteConfirmationPresented },
+                    set: { isPresented in
+                        if !isPresented {
+                            lifecycleViewModel.cancelSoftDeleteConfirmation()
+                        }
                     }
-                }
-            )) {
-                Button("취소", role: .cancel) {
+                )
+            ) {
+                Button(AppStrings.localized("app.action.cancel", defaultValue: "Cancel"), role: .cancel) {
                     lifecycleViewModel.cancelSoftDeleteConfirmation()
                 }
-                Button("삭제", role: .destructive) {
+                Button(AppStrings.localized("home.lifecycle.delete", defaultValue: "Delete"), role: .destructive) {
                     withAnimation(.spring()) { expandedTodoId = nil }
                     lifecycleViewModel.confirmSoftDelete(store: store)
                 }
             } message: {
-                Text("선택한 할일을 삭제한 할일로 옮깁니다.")
+                Text(
+                    AppStrings.localized(
+                        "home.alert.delete.message",
+                        defaultValue: "Moves the selected todo to deleted todos."
+                    )
+                )
             }
-            .alert("영구 삭제", isPresented: Binding(
-                get: { lifecycleViewModel.isPermanentDeleteConfirmationPresented },
-                set: { isPresented in
-                    if !isPresented {
-                        lifecycleViewModel.cancelPermanentDeleteConfirmation()
+            .alert(
+                AppStrings.localized("home.alert.permanent_delete.title", defaultValue: "Permanent Delete"),
+                isPresented: Binding(
+                    get: { lifecycleViewModel.isPermanentDeleteConfirmationPresented },
+                    set: { isPresented in
+                        if !isPresented {
+                            lifecycleViewModel.cancelPermanentDeleteConfirmation()
+                        }
                     }
-                }
-            )) {
-                Button("취소", role: .cancel) {
+                )
+            ) {
+                Button(AppStrings.localized("app.action.cancel", defaultValue: "Cancel"), role: .cancel) {
                     lifecycleViewModel.cancelPermanentDeleteConfirmation()
                 }
-                Button("영구 삭제", role: .destructive) {
+                Button(
+                    AppStrings.localized("home.lifecycle.permanent_delete", defaultValue: "Permanent Delete"),
+                    role: .destructive
+                ) {
                     withAnimation(.spring()) { expandedTodoId = nil }
                     lifecycleViewModel.confirmPermanentDelete(store: store)
                 }
             } message: {
-                Text("선택한 삭제된 할일을 영구적으로 삭제합니다.")
+                Text(
+                    AppStrings.localized(
+                        "home.alert.permanent_delete.message",
+                        defaultValue: "Permanently deletes the selected deleted todo."
+                    )
+                )
             }
-            .alert("Lifecycle Error", isPresented: Binding(
-                get: { lifecycleViewModel.errorMessage != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        lifecycleViewModel.errorMessage = nil
+            .alert(
+                AppStrings.localized("home.alert.error.title", defaultValue: "Lifecycle Error"),
+                isPresented: Binding(
+                    get: { lifecycleViewModel.errorMessage != nil },
+                    set: { isPresented in
+                        if !isPresented {
+                            lifecycleViewModel.errorMessage = nil
+                        }
                     }
-                }
-            )) {
-                Button("확인", role: .cancel) {
+                )
+            ) {
+                Button(AppStrings.localized("app.action.confirm", defaultValue: "Confirm"), role: .cancel) {
                     lifecycleViewModel.errorMessage = nil
                 }
             } message: {
@@ -179,13 +207,16 @@ struct HomeView: View {
                     viewModel: ScheduleEditViewModel(todo: todo, store: store)
                 )
             }
-            .alert("Guide Update", isPresented: Binding(
-                get: { store.guideUpgradeNotice != nil },
-                set: { isPresented in
-                    if !isPresented { store.guideUpgradeNotice = nil }
-                }
-            )) {
-                Button("확인", role: .cancel) {
+            .alert(
+                AppStrings.localized("home.alert.guide_update.title", defaultValue: "Guide Update"),
+                isPresented: Binding(
+                    get: { store.guideUpgradeNotice != nil },
+                    set: { isPresented in
+                        if !isPresented { store.guideUpgradeNotice = nil }
+                    }
+                )
+            ) {
+                Button(AppStrings.localized("app.action.confirm", defaultValue: "Confirm"), role: .cancel) {
                     store.guideUpgradeNotice = nil
                 }
             } message: {
@@ -217,12 +248,14 @@ struct HomeView: View {
     @ViewBuilder
     private func todoRow(
         todo: Todo,
+        displayTitle: String,
         memberName: String?,
         rowID: String,
         proxy: ScrollViewProxy
     ) -> some View {
         TodoItemRowFigma(
             todo: todo,
+            displayTitle: displayTitle,
             rowID: rowID,
             memberName: memberName,
             isExpanded: expandedTodoId == todo.id,
@@ -264,7 +297,7 @@ struct HomeView: View {
     }
 
     private func showCompletionUndo(for todo: Todo) {
-        let prompt = CompletionUndoPrompt(todoId: todo.id, todoTitle: todo.title)
+        let prompt = CompletionUndoPrompt(todoId: todo.id, todoTitle: store.displayTitle(for: todo))
         withAnimation(.spring()) {
             completionUndoPrompt = prompt
         }
@@ -333,10 +366,10 @@ struct AdBannerView: View {
 
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("AD")
+                        Text(AppStrings.localized("home.ad.label", defaultValue: "AD"))
                             .font(.system(size: 10, weight: .bold))
                             .foregroundColor(.secondary)
-                        Text("Supporting your safe family trips.")
+                        Text(AppStrings.localized("home.ad.copy", defaultValue: "Supporting your safe family trips."))
                             .font(.system(size: 14, weight: .medium))
                             .foregroundColor(.primary.opacity(0.8))
                     }
@@ -367,7 +400,7 @@ struct RescheduleHeaderView: View {
             }
         } label: {
             HStack(spacing: 8) {
-                Text("Rescheduled")
+                Text(AppStrings.localized("home.rescheduled.title", defaultValue: "Rescheduled"))
                     .font(.system(size: 15, weight: .medium))
                     .foregroundColor(.primary)
 
@@ -416,7 +449,7 @@ struct TimeSectionHeader: View {
                     .font(.system(size: 22))
                     .foregroundColor(.parentodoPinkDark)
             }
-            .accessibilityLabel("Add todo")
+            .accessibilityLabel(AppStrings.localized("home.accessibility.add_todo", defaultValue: "Add todo"))
             .accessibilityIdentifier("home-add-todo-button")
         }
         .padding(.horizontal, 16)
@@ -431,11 +464,12 @@ struct TimeSectionHeader: View {
 
 struct TodoItemRowFigma: View {
     let todo: Todo
+    var displayTitle: String?
     let rowID: String
     let memberName: String?
     var isExpanded: Bool = false
-    var deleteTitle = "삭제"
-    var archiveTitle = "보관"
+    var deleteTitle = AppStrings.localized("home.lifecycle.delete", defaultValue: "Delete")
+    var archiveTitle = AppStrings.localized("home.lifecycle.archive", defaultValue: "Archive")
     var canDelete: Bool = true
     var canArchive: Bool = true
     var onExpand: (() -> Void)?
@@ -457,7 +491,7 @@ struct TodoItemRowFigma: View {
                         .foregroundColor(isCompleted ? .parentodoPinkDark : .gray.opacity(0.3))
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(todo.title)
+                        Text(displayTitle ?? todo.title)
                             .font(.system(size: 16))
                             .foregroundColor(isCompleted ? .secondary : .primary)
                             .strikethrough(isCompleted)
@@ -494,11 +528,14 @@ struct TodoItemRowFigma: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .background(Color.white)
-            .accessibilityLabel(todo.title)
+            .accessibilityLabel(displayTitle ?? todo.title)
             .accessibilityHint(
                 isExpanded
-                    ? "Expanded. Double tap to collapse."
-                    : "Double tap to expand."
+                    ? AppStrings.localized(
+                        "home.accessibility.row.collapse_hint",
+                        defaultValue: "Expanded. Double tap to collapse."
+                    )
+                    : AppStrings.localized("home.accessibility.row.expand_hint", defaultValue: "Double tap to expand.")
             )
 
             // Expansion panel (conditional)

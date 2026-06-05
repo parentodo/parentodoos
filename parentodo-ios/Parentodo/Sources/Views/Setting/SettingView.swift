@@ -29,91 +29,45 @@ struct SettingView: View {
 
     var body: some View {
         NavigationStack {
-            settingsList
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .task {
-                if viewModel == nil {
-                    let vm = SettingViewModel(
-                        authRepository: authRepository,
-                        appState: appState
-                    )
-                    vm.configureInvite(
-                        userRepository: userRepository,
-                        familyRepository: familyRepository
-                    )
-                    viewModel = vm
-                }
-            }
-            .sheet(isPresented: Binding(
-                get: { viewModel?.inviteURL != nil },
-                set: { if !$0 { viewModel?.inviteURL = nil } }
-            )) {
-                if let url = viewModel?.inviteURL {
-                    ShareSheet(items: ["Join my family on Parentodo! \(url)"])
-                }
-            }
-            .alert("Error", isPresented: Binding(
-                get: { viewModel?.inviteError != nil },
-                set: { if !$0 { viewModel?.inviteError = nil } }
-            )) {
-                Button("OK") { viewModel?.inviteError = nil }
-            } message: {
-                Text(viewModel?.inviteError ?? "")
-            }
-            .alert("Backup", isPresented: $showBackupAlert) {
-                Button("OK") {}
-            } message: {
-                Text("Backup not available in demo version")
-            }
-            .alert("Lifecycle Error", isPresented: Binding(
-                get: { lifecycleError != nil },
-                set: { if !$0 { lifecycleError = nil } }
-            )) {
-                Button("OK") { lifecycleError = nil }
-            } message: {
-                Text(lifecycleError ?? "")
-            }
-            .alert("Request family deletion", isPresented: $showFamilyDeletionConfirmation) {
-                TextField("Type family name", text: $familyDeletionName)
-                Button("Cancel", role: .cancel) { familyDeletionName = "" }
-                Button("Request deletion", role: .destructive) {
-                    Task { await requestFamilyDeletion() }
-                }
-            } message: {
-                Text("This marks the family for pending deletion. Type the family name or confirmation label to continue.")
-            }
-            .alert(
-                "Log Out",
-                isPresented: Binding(
-                    get: { viewModel?.showLogoutConfirmation ?? false },
-                    set: { viewModel?.showLogoutConfirmation = $0 }
-                )
-            ) {
-                Button("Cancel", role: .cancel) {}
-                Button("Log Out", role: .destructive) {
-                    Task { await viewModel?.performLogout() }
-                }
-            } message: {
-                Text("Are you sure you want to log out?")
-            }
-            .alert(
-                "Error",
-                isPresented: Binding(
-                    get: { viewModel?.logoutError != nil },
-                    set: { if !$0 { viewModel?.logoutError = nil } }
-                )
-            ) {
-                Button("OK") { viewModel?.logoutError = nil }
-            } message: {
-                Text(viewModel?.logoutError ?? "")
-            }
+            settingsContent
         }
     }
 
 }
 
 private extension SettingView {
+    private var settingsContent: some View {
+        settingsList
+            .navigationTitle(AppStrings.localized("settings.title", defaultValue: "Settings"))
+            .navigationBarTitleDisplayMode(.inline)
+            .task { configureViewModelIfNeeded() }
+            .modifier(InvitePresentationModifier(viewModel: $viewModel))
+            .modifier(BackupAndLifecycleAlertModifier(showBackupAlert: $showBackupAlert, lifecycleError: $lifecycleError))
+            .modifier(
+                FamilyDeletionAlertModifier(
+                    showFamilyDeletionConfirmation: $showFamilyDeletionConfirmation,
+                    familyDeletionName: $familyDeletionName,
+                    requestFamilyDeletion: {
+                        Task { await requestFamilyDeletion() }
+                    }
+                )
+            )
+            .modifier(LogoutAlertModifier(viewModel: $viewModel))
+    }
+
+    private func configureViewModelIfNeeded() {
+        guard viewModel == nil else { return }
+        let vm = SettingViewModel(
+            authRepository: authRepository,
+            appState: appState
+        )
+        vm.configureInvite(
+            userRepository: userRepository,
+            familyRepository: familyRepository
+        )
+        viewModel = vm
+    }
+
     private var settingsList: some View {
         List {
             familySection
@@ -134,7 +88,7 @@ private extension SettingView {
             }
         } header: {
             HStack {
-                Text("Family")
+                Text(AppStrings.localized("settings.family.title", defaultValue: "Family"))
                 Spacer()
                 inviteButton
             }
@@ -150,7 +104,7 @@ private extension SettingView {
                     .font(.system(size: 16, weight: .medium))
                     .foregroundColor(.parentodoText)
                 if member.isArchived {
-                    Text("Archived")
+                    Text(AppStrings.localized("settings.member.archived", defaultValue: "Archived"))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -176,7 +130,7 @@ private extension SettingView {
     @ViewBuilder
     private func memberLifecycleButton(_ member: FamilyMemberInfo) -> some View {
         if member.isArchived {
-            Button("Restore") {
+            Button(AppStrings.localized("settings.member.restore", defaultValue: "Restore")) {
                 Task { await restoreMember(member) }
             }
             .font(.system(size: 14, weight: .medium))
@@ -191,7 +145,7 @@ private extension SettingView {
     }
 
     private var activeGuidesSection: some View {
-        Section("Active Guides") {
+        Section(AppStrings.localized("settings.active_guides.title", defaultValue: "Active Guides")) {
             ForEach(store.activeGuides.filter { $0.unsubscribedAt == nil }) { record in
                 activeGuideRow(record)
             }
@@ -206,7 +160,7 @@ private extension SettingView {
                 .frame(width: 32, height: 32)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(guide?.title ?? record.sourceGuideId)
+                Text(guide?.displayTitle ?? record.sourceGuideId)
                     .font(.system(size: 16))
                     .foregroundColor(.parentodoText)
                 Text(guideSubjectSummary(record))
@@ -217,14 +171,14 @@ private extension SettingView {
             Spacer()
 
             if record.pendingUpgradeTo != nil {
-                Button("Upgrade") {
+                Button(AppStrings.localized("settings.guide.upgrade", defaultValue: "Upgrade")) {
                     Task { await approveGuideUpgrade(record) }
                 }
                 .font(.system(size: 14))
                 .foregroundColor(.parentodoPinkDark)
             }
 
-            Button("Remove", role: .destructive) {
+            Button(AppStrings.localized("settings.guide.remove", defaultValue: "Remove"), role: .destructive) {
                 Task { await unsubscribeGuide(record) }
             }
             .font(.system(size: 14))
@@ -232,7 +186,7 @@ private extension SettingView {
     }
 
     private var periodDisplaySection: some View {
-        Section("Period Display") {
+        Section(AppStrings.localized("settings.period_display.title", defaultValue: "Period Display")) {
             ForEach(TimeCategory.allCases) { category in
                 Toggle(category.displayName, isOn: periodBinding(for: category))
                     .tint(.parentodoPinkDark)
@@ -247,7 +201,7 @@ private extension SettingView {
                     .font(.system(size: 20))
                     .foregroundColor(.yellow)
 
-                Text("Premium Plan (Ad-Free)")
+                Text(AppStrings.localized("settings.premium_plan", defaultValue: "Premium Plan (Ad-Free)"))
                     .font(.system(size: 16, weight: .medium))
                     .foregroundColor(.parentodoText)
 
@@ -263,7 +217,7 @@ private extension SettingView {
                 showBackupAlert = true
             } label: {
                 HStack {
-                    Text("Backup")
+                    Text(AppStrings.localized("settings.backup.title", defaultValue: "Backup"))
                         .foregroundColor(.parentodoText)
                     Spacer()
                 }
@@ -273,26 +227,40 @@ private extension SettingView {
 
     private var familyDeletionSection: some View {
         Section {
-            Button("Request family deletion", role: .destructive) {
+            Button(
+                AppStrings.localized("settings.family_deletion.request", defaultValue: "Request family deletion"),
+                role: .destructive
+            ) {
                 showFamilyDeletionConfirmation = true
             }
         } header: {
-            Text("Family deletion")
+            Text(AppStrings.localized("settings.family_deletion.title", defaultValue: "Family deletion"))
         } footer: {
-            Text("Last-parent deletion enters pending deletion; hard-delete automation is tracked separately.")
+            Text(
+                AppStrings.localized(
+                    "settings.family_deletion.footer",
+                    defaultValue: "Last-parent deletion enters pending deletion; "
+                        + "hard-delete automation is tracked separately."
+                )
+            )
         }
     }
 
     @ViewBuilder
     private var debugSection: some View {
         #if DEBUG
-        Section("Debug") {
+        Section(AppStrings.localized("settings.debug.title", defaultValue: "Debug")) {
             NavigationLink {
                 DebugNotificationsView()
             } label: {
                 HStack {
                     Image(systemName: "bell.badge")
-                    Text("Scheduled Notifications")
+                    Text(
+                        AppStrings.localized(
+                            "settings.debug.scheduled_notifications",
+                            defaultValue: "Scheduled Notifications"
+                        )
+                    )
                 }
             }
             .accessibilityIdentifier("debug-scheduled-notifications")
@@ -308,7 +276,7 @@ private extension SettingView {
                     vm.showLogoutConfirmation = true
                 } label: {
                     HStack {
-                        Text("Log Out")
+                        Text(AppStrings.localized("settings.logout.title", defaultValue: "Log Out"))
                         Spacer()
                     }
                 }
@@ -318,7 +286,9 @@ private extension SettingView {
     }
 
     private func memberLifecycleActionTitle(_ member: FamilyMemberInfo) -> String {
-        member.isParent && member.userId == appState.currentUserUID ? "Leave" : "Archive"
+        member.isParent && member.userId == appState.currentUserUID
+            ? AppStrings.localized("settings.member.leave", defaultValue: "Leave")
+            : AppStrings.localized("settings.member.archive", defaultValue: "Archive")
     }
 
     private func periodBinding(for category: TimeCategory) -> Binding<Bool> {
@@ -338,9 +308,18 @@ private extension SettingView {
         let names = record.guideSubscriptions.compactMap { subscription in
             subscription.subjectMemberId.flatMap { store.membersById[$0]?.name }
         }
-        let subject = names.isEmpty ? "Family" : names.joined(separator: ", ")
+        let subject = names.isEmpty
+            ? AppStrings.localized("settings.family.title", defaultValue: "Family")
+            : names.joined(separator: ", ")
         if let pending = record.pendingUpgradeTo {
-            return "\(subject) · upgrade v\(pending) available"
+            return String(
+                format: AppStrings.localized(
+                    "settings.guide.upgrade_available",
+                    defaultValue: "%@ · upgrade v%d available"
+                ),
+                subject,
+                pending
+            )
         }
         return subject
     }
@@ -351,7 +330,10 @@ private extension SettingView {
             let reason = member.isParent && member.userId == uid ? "selfLeft" : "memberArchived"
             try await store.archiveMember(memberId: member.id, by: uid, reason: reason)
         } catch {
-            lifecycleError = "Failed to archive member."
+            lifecycleError = AppStrings.localized(
+                "settings.member.archive_failed",
+                defaultValue: "Failed to archive member."
+            )
             CrashLogger.recordError(error, context: ["action": "archiveMember"])
         }
     }
@@ -360,7 +342,10 @@ private extension SettingView {
         do {
             try await store.restoreMember(memberId: member.id, restoreTodos: true)
         } catch {
-            lifecycleError = "Failed to restore member."
+            lifecycleError = AppStrings.localized(
+                "settings.member.restore_failed",
+                defaultValue: "Failed to restore member."
+            )
             CrashLogger.recordError(error, context: ["action": "restoreMember"])
         }
     }
@@ -369,7 +354,10 @@ private extension SettingView {
         do {
             try await store.unsubscribeGuide(record)
         } catch {
-            lifecycleError = "Failed to remove guide."
+            lifecycleError = AppStrings.localized(
+                "settings.guide.remove_failed",
+                defaultValue: "Failed to remove guide."
+            )
             CrashLogger.recordError(error, context: ["action": "unsubscribeGuide"])
         }
     }
@@ -378,7 +366,10 @@ private extension SettingView {
         do {
             try await store.approveGuideUpgrade(record)
         } catch {
-            lifecycleError = "Failed to approve guide upgrade."
+            lifecycleError = AppStrings.localized(
+                "settings.guide.upgrade_failed",
+                defaultValue: "Failed to approve guide upgrade."
+            )
             CrashLogger.recordError(error, context: ["action": "approveGuideUpgrade"])
         }
     }
@@ -389,7 +380,10 @@ private extension SettingView {
             try await store.requestFamilyDeletion(by: uid, confirmationName: familyDeletionName)
             familyDeletionName = ""
         } catch {
-            lifecycleError = "Failed to request family deletion."
+            lifecycleError = AppStrings.localized(
+                "settings.family_deletion.failed",
+                defaultValue: "Failed to request family deletion."
+            )
             CrashLogger.recordError(error, context: ["action": "requestFamilyDeletion"])
         }
     }
@@ -405,29 +399,4 @@ struct ShareSheet: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
-}
-
-// MARK: - Sort Settings
-
-struct SortSettingsView: View {
-    @State private var selectedSort = "By Time Category"
-    private let sortOptions = ["By Time Category", "By Assignee", "By Label", "By Date Created"]
-
-    var body: some View {
-        List {
-            ForEach(sortOptions, id: \.self) { option in
-                HStack {
-                    Text(option)
-                    Spacer()
-                    if option == selectedSort {
-                        Image(systemName: "checkmark")
-                            .foregroundColor(.parentodoPinkDark)
-                    }
-                }
-                .contentShape(Rectangle())
-                .onTapGesture { selectedSort = option }
-            }
-        }
-        .navigationTitle("Sort Order")
-    }
 }

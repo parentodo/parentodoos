@@ -56,12 +56,12 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
         // Track 1 — Hard Legal Deadline
         let doneAction = UNNotificationAction(
             identifier: NotificationAction.done,
-            title: NSLocalizedString("Done", comment: "Mark todo as done"),
+            title: AppStrings.localized("notification.action.done", defaultValue: "Done"),
             options: [.authenticationRequired]
         )
         let snoozeAction = UNNotificationAction(
             identifier: NotificationAction.snooze,
-            title: NSLocalizedString("Snooze", comment: "Snooze reminder"),
+            title: AppStrings.localized("notification.action.snooze", defaultValue: "Snooze"),
             options: []
         )
         let hardLegalCategory = UNNotificationCategory(
@@ -74,7 +74,7 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
         // Track 1 — Daily Habit
         let skipTodayAction = UNNotificationAction(
             identifier: NotificationAction.skipToday,
-            title: NSLocalizedString("Skip Today", comment: "Skip today's habit"),
+            title: AppStrings.localized("notification.action.skip_today", defaultValue: "Skip Today"),
             options: []
         )
         let dailyHabitCategory = UNNotificationCategory(
@@ -87,7 +87,7 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
         // Track 2 — Briefing Digest
         let openAction = UNNotificationAction(
             identifier: NotificationAction.open,
-            title: NSLocalizedString("Open", comment: "Open app to see briefing"),
+            title: AppStrings.localized("notification.action.open", defaultValue: "Open"),
             options: [.foreground]
         )
         let briefingCategory = UNNotificationCategory(

@@ -29,8 +29,13 @@ extension TodoRepository {
         guard let approvedGuide = loadGuidePayload(guide.sourceGuideId, toVersion) else {
             throw GuideUpgradeMigrationError.missingApprovedPayload(guideId: guide.sourceGuideId, version: toVersion)
         }
+        let previousGuide = loadGuidePayload(guide.sourceGuideId, guide.guideVersion)
+        if let previousGuide, !guideUpgradeHasMaterialPublicationChange(previousGuide, approvedGuide) {
+            try await clearPendingGuideUpgrade(familyId: familyId, guide: guide)
+            return
+        }
         let currentGuide = guideUpgradeCurrentGuide(
-            from: loadGuidePayload(guide.sourceGuideId, guide.guideVersion),
+            from: previousGuide,
             approvedGuide: approvedGuide
         )
         let familyRef = db.collection("family").document(familyId)
@@ -83,6 +88,18 @@ extension TodoRepository {
         try await batch.commit()
     }
 
+    private func clearPendingGuideUpgrade(familyId: String, guide: GuideRecord) async throws {
+        let familyRef = db.collection("family").document(familyId)
+        let batch = db.batch()
+        for subscription in guide.guideSubscriptions {
+            batch.updateData([
+                "pending_upgrade_to": NSNull(),
+                "updated_at": FieldValue.serverTimestamp()
+            ], forDocument: familyRef.collection("guideSubscriptions").document(subscription.id))
+        }
+        try await batch.commit()
+    }
+
     private func appendGuideUpgradeTodoMigration(
         doc: QueryDocumentSnapshot,
         context: GuideUpgradeTodoMigrationContext
@@ -131,6 +148,9 @@ extension TodoRepository {
         }
 
         guard !shouldPreserveUserModifiedGuideTodo(data: data, currentItem: currentItem) else { return .noChange }
+        if let currentItem, !hasMaterialGuideItemChange(currentItem: currentItem, approvedItem: approvedItem) {
+            return .noChange
+        }
         return .update(try guideUpgradeTodoFields(
             data: data,
             approvedItem: approvedItem,
@@ -237,18 +257,26 @@ extension TodoRepository {
         return data["sort_order"] as? Int == currentItem.sortOrder
     }
 
-    private func guideUpgradeCurrentGuide(from candidate: Guide?, approvedGuide: Guide) -> Guide? {
-        guard let candidate else { return nil }
-        return hasSamePublication(candidate, approvedGuide) ? nil : candidate
+    private func hasMaterialGuideItemChange(currentItem: GuideItem, approvedItem: GuideItem) -> Bool {
+        currentItem.title != approvedItem.title
+            || currentItem.scheduleRule != approvedItem.scheduleRule
+            || currentItem.sortOrder != approvedItem.sortOrder
+            || currentItem.taskType != approvedItem.taskType
     }
 
-    private func hasSamePublication(_ lhs: Guide, _ rhs: Guide) -> Bool {
-        lhs.items.map(guideUpgradePublicationKey) == rhs.items.map(guideUpgradePublicationKey)
+    private func guideUpgradeCurrentGuide(from candidate: Guide?, approvedGuide: Guide) -> Guide? {
+        guard let candidate else { return nil }
+        return guideUpgradeHasMaterialPublicationChange(candidate, approvedGuide) ? candidate : nil
+    }
+
+    func guideUpgradeHasMaterialPublicationChange(_ lhs: Guide, _ rhs: Guide) -> Bool {
+        lhs.items.map(guideUpgradePublicationKey) != rhs.items.map(guideUpgradePublicationKey)
     }
 
     private func guideUpgradePublicationKey(_ item: GuideItem) -> GuideUpgradePublicationKey {
         GuideUpgradePublicationKey(
             id: item.id,
+            title: item.title,
             scheduleRule: item.scheduleRule,
             sortOrder: item.sortOrder,
             taskType: item.taskType
@@ -395,6 +423,7 @@ private enum GuideUpgradeMigrationError: LocalizedError {
 
 private struct GuideUpgradePublicationKey: Equatable {
     let id: String
+    let title: String
     let scheduleRule: ScheduleRule
     let sortOrder: Int
     let taskType: TaskType?

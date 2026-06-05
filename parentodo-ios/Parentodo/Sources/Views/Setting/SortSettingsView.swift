@@ -1,0 +1,63 @@
+import SwiftUI
+
+// MARK: - Sort Settings
+
+struct SortSettingsView: View {
+    @State private var selectedSortKey = SortOption.byTimeCategory.key
+    private let sortOptions = SortOption.allCases
+
+    var body: some View {
+        List {
+            ForEach(sortOptions, id: \.self) { option in
+                HStack {
+                    Text(option.localizedTitle)
+                    Spacer()
+                    if option.key == selectedSortKey {
+                        Image(systemName: "checkmark")
+                            .foregroundColor(.parentodoPinkDark)
+                    }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { selectedSortKey = option.key }
+            }
+        }
+        .navigationTitle(AppStrings.localized("settings.sort.title", defaultValue: "Sort Order"))
+    }
+}
+
+private enum SortOption: CaseIterable, Hashable {
+    case byTimeCategory
+    case byAssignee
+    case byLabel
+    case byDateCreated
+
+    var key: String {
+        switch self {
+        case .byTimeCategory:
+            "settings.sort.by_time_category"
+        case .byAssignee:
+            "settings.sort.by_assignee"
+        case .byLabel:
+            "settings.sort.by_label"
+        case .byDateCreated:
+            "settings.sort.by_date_created"
+        }
+    }
+
+    var defaultTitle: String {
+        switch self {
+        case .byTimeCategory:
+            "By Time Category"
+        case .byAssignee:
+            "By Assignee"
+        case .byLabel:
+            "By Label"
+        case .byDateCreated:
+            "By Date Created"
+        }
+    }
+
+    var localizedTitle: String {
+        AppStrings.localized(key, defaultValue: defaultTitle)
+    }
+}

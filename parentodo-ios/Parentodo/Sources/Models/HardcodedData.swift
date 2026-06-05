@@ -54,11 +54,24 @@ enum TimeCategory: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var displayName: String { rawValue }
+    var displayName: String {
+        switch self {
+        case .reschedule: AppStrings.localized("time.category.rescheduled", defaultValue: rawValue)
+        case .today: AppStrings.localized("time.category.today", defaultValue: rawValue)
+        case .tomorrow: AppStrings.localized("time.category.tomorrow", defaultValue: rawValue)
+        case .thisWeek: AppStrings.localized("time.category.this_week", defaultValue: rawValue)
+        case .nextWeek: AppStrings.localized("time.category.next_week", defaultValue: rawValue)
+        case .thisMonth: AppStrings.localized("time.category.this_month", defaultValue: rawValue)
+        case .nextMonth: AppStrings.localized("time.category.next_month", defaultValue: rawValue)
+        case .thisYear: AppStrings.localized("time.category.this_year", defaultValue: rawValue)
+        case .future: AppStrings.localized("time.category.future", defaultValue: rawValue)
+        }
+    }
 
     private static let dateLabelFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.dateFormat = "M/d EEE"
+        f.locale = .current
+        f.setLocalizedDateFormatFromTemplate("MdEEE")
         return f
     }()
 

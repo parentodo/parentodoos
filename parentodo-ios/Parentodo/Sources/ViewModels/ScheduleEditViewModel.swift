@@ -86,7 +86,7 @@ final class ScheduleEditViewModel {
     var guideName: String? {
         guard let guideId = todo.guideId else { return nil }
         guard let guideRecord = store.activeGuides.first(where: { $0.id == guideId }) else { return nil }
-        return store.availableGuides.first(where: { $0.id == guideRecord.sourceGuideId })?.title
+        return store.availableGuides.first(where: { $0.id == guideRecord.sourceGuideId })?.displayTitle
     }
 
     // MARK: - Computed: Display Text
@@ -131,13 +131,17 @@ final class ScheduleEditViewModel {
     var deltaDescription: String {
         let days = totalDeltaDays
         guard days != 0 else { return "" }
-        let direction = days > 0 ? "미룹니다" : "앞당깁니다"
+        let direction = days > 0
+            ? AppStrings.localized("schedule.shift.direction.forward", defaultValue: "later")
+            : AppStrings.localized("schedule.shift.direction.backward", defaultValue: "earlier")
         return "\(periodText(for: abs(days))) \(direction)"
     }
 
     /// delta 방향 텍스트 (미룹니다/앞당깁니다).
     var shiftDirectionText: String {
-        deltaDays > 0 ? "미룹니다" : "앞당깁니다"
+        deltaDays > 0
+            ? AppStrings.localized("schedule.shift.direction.forward", defaultValue: "later")
+            : AppStrings.localized("schedule.shift.direction.backward", defaultValue: "earlier")
     }
 
     /// delta 기간 텍스트.
@@ -147,11 +151,15 @@ final class ScheduleEditViewModel {
 
     /// shiftWithChain/shiftSolo 선택 화면 본문 텍스트.
     var shiftConfirmText: String {
-        let particle = objectParticle(todo.title)
-        let direction = shiftDirectionText
-        let question = deltaDays > 0 ? "미룰까요?" : "앞당길까요?"
-        return "\"\(todo.title)\"\(particle) \(shiftPeriodText) \(direction).\n"
-            + "이후 일정도 함께 \(question)"
+        String(
+            format: AppStrings.localized(
+                "schedule.shift.confirm",
+                defaultValue: "\"%@\" will move %@ %@.\nMove following todos too?"
+            ),
+            store.displayTitle(for: todo),
+            shiftPeriodText,
+            shiftDirectionText
+        )
     }
 
     // MARK: - State: Shift Mode Selection
@@ -362,25 +370,27 @@ final class ScheduleEditViewModel {
     /// Format an absolute day count as a Korean period string (e.g. "하루", "3일", "2주", "1주 3일").
     private func periodText(for absDays: Int) -> String {
         if absDays == 0 { return "" }
-        if absDays == 1 { return "하루" }
-        if absDays < 7 { return "\(absDays)일" }
+        if absDays < 7 {
+            let key = absDays == 1 ? "schedule.period.day" : "schedule.period.days"
+            let fallback = absDays == 1 ? "%d day" : "%d days"
+            return String(format: AppStrings.localized(key, defaultValue: fallback), absDays)
+        }
         let weeks = absDays / 7
         let remainDays = absDays % 7
-        return remainDays == 0 ? "\(weeks)주" : "\(weeks)주 \(remainDays)일"
+        let weekKey = weeks == 1 ? "schedule.period.week" : "schedule.period.weeks"
+        let weekFallback = weeks == 1 ? "%d week" : "%d weeks"
+        let weekText = String(format: AppStrings.localized(weekKey, defaultValue: weekFallback), weeks)
+        guard remainDays > 0 else { return weekText }
+        let dayKey = remainDays == 1 ? "schedule.period.day" : "schedule.period.days"
+        let dayFallback = remainDays == 1 ? "%d day" : "%d days"
+        let dayText = String(format: AppStrings.localized(dayKey, defaultValue: dayFallback), remainDays)
+        return "\(weekText) \(dayText)"
     }
 
     /// WindowDisplayFormatter.format()을 활용한 날짜 포맷.
     private func formatDate(_ date: Date) -> String {
         let dateString = date.isoDateString
         return WindowDisplayFormatter.format(windowStart: dateString, windowEnd: dateString, precision: .day)
-    }
-
-    /// 을/를 조사 선택 (받침 유무).
-    private func objectParticle(_ text: String) -> String {
-        guard let last = text.last else { return "을" }
-        let unicode = last.unicodeScalars.first?.value ?? 0
-        guard unicode >= 0xAC00, unicode <= 0xD7A3 else { return "을" }
-        return (unicode - 0xAC00) % 28 == 0 ? "를" : "을"
     }
 }
 

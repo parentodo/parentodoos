@@ -53,15 +53,21 @@ final class TodoLifecycleViewModel {
     }
 
     func softDeleteButtonTitle(for todo: Todo) -> String {
-        todo.status == .deleted ? "영구 삭제" : "삭제"
+        todo.status == .deleted
+            ? AppStrings.localized("home.lifecycle.permanent_delete", defaultValue: "Permanent Delete")
+            : AppStrings.localized("home.lifecycle.delete", defaultValue: "Delete")
     }
 
     func archiveButtonTitle(for todo: Todo) -> String {
-        todo.status == .archived ? "보관됨" : "보관"
+        todo.status == .archived
+            ? AppStrings.localized("home.lifecycle.archived", defaultValue: "Archived")
+            : AppStrings.localized("home.lifecycle.archive", defaultValue: "Archive")
     }
 
     func restoreButtonTitle(for todo: Todo) -> String {
-        todo.status == .deleted ? "삭제 취소" : "복원"
+        todo.status == .deleted
+            ? AppStrings.localized("home.lifecycle.undo_delete", defaultValue: "Undo Delete")
+            : AppStrings.localized("app.action.restore", defaultValue: "Restore")
     }
 
     func secondaryLifecycleButtonTitle(for todo: Todo) -> String {

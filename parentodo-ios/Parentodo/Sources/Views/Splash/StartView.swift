@@ -18,18 +18,18 @@ struct StartView: View {
             // Figma: white text overlay, pt-160 from top
             VStack(spacing: 20) {
                 // Figma: Zen Maru Gothic Bold 40px, white, lineHeight 1.2
-                Text("Parentodo")
+                Text(AppStrings.localized("app.name", defaultValue: "Parentodo"))
                     .font(.custom("ZenMaruGothic-Bold", size: 40))
                     .foregroundColor(.white)
                     .lineSpacing(40 * 0.2)
 
                 // Figma: Zen Maru Gothic Bold 20px, white, lineHeight 1.6
                 VStack(spacing: 0) {
-                    Text("Everything parents")
+                    Text(AppStrings.localized("onboarding.start.tagline1", defaultValue: "Everything parents"))
                         .font(.custom("ZenMaruGothic-Bold", size: 20))
                         .foregroundColor(.white)
                         .lineSpacing(20 * 0.6)
-                    Text("need to do, in one place")
+                    Text(AppStrings.localized("onboarding.start.tagline2", defaultValue: "need to do, in one place"))
                         .font(.custom("ZenMaruGothic-Bold", size: 20))
                         .foregroundColor(.white)
                         .lineSpacing(20 * 0.6)
@@ -43,7 +43,7 @@ struct StartView: View {
             Button {
                 appState.currentFlow = .login
             } label: {
-                Text("Next")
+                Text(AppStrings.localized("onboarding.start.next", defaultValue: "Next"))
                     .font(.custom("ZenMaruGothic-Bold", size: 16))
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)

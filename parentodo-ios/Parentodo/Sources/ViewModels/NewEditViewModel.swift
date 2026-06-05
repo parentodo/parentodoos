@@ -125,7 +125,7 @@ final class NewEditViewModel {
             ) else { return nil }
             return GuideDisplayItem(
                 record: record,
-                title: guide.title,
+                title: guide.displayTitle,
                 icon: guide.icon
             )
         }

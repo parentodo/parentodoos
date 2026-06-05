@@ -7,6 +7,7 @@ import FirebaseFirestore
 struct Todo: Identifiable, Sendable, Equatable {
     let id: String                    // Firestore document ID
     let guideId: String?                // null = custom todo
+    let sourceGuideItemId: String?       // GuideItem provenance; nil for manual/custom todos
     let subscriptionId: String?          // GuideSubscription document ID; nil for manual todos
     var title: String
     let subjectKindOverride: SubjectKind?
@@ -38,6 +39,7 @@ struct Todo: Identifiable, Sendable, Equatable {
     init(
         id: String,
         guideId: String?,
+        sourceGuideItemId: String? = nil,
         subscriptionId: String? = nil,
         title: String,
         subjectKindOverride: SubjectKind? = nil,
@@ -68,6 +70,7 @@ struct Todo: Identifiable, Sendable, Equatable {
     ) {
         self.id = id
         self.guideId = guideId
+        self.sourceGuideItemId = sourceGuideItemId
         self.subscriptionId = subscriptionId
         self.title = title
         self.subjectKindOverride = subjectKindOverride

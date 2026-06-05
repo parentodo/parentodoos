@@ -63,7 +63,7 @@ struct TodoExpansionPanelView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8))
         }
         .disabled(!canDelete)
-        .accessibilityLabel("Delete todo")
+        .accessibilityLabel(AppStrings.localized("home.lifecycle.delete", defaultValue: "Delete"))
         .accessibilityIdentifier("todo-delete-button")
     }
 
@@ -96,7 +96,7 @@ struct TodoExpansionPanelView: View {
                         .foregroundColor(.green)
                         .transition(.scale)
                 }
-                Text("완료")
+                Text(AppStrings.localized("home.lifecycle.complete", defaultValue: "Complete"))
                     .font(.system(size: 14, weight: .medium))
             }
             .foregroundColor(.parentodoPinkDark)
@@ -105,7 +105,7 @@ struct TodoExpansionPanelView: View {
             .background(Color.parentodoPinkDark.opacity(0.08))
             .clipShape(RoundedRectangle(cornerRadius: 8))
         }
-        .accessibilityLabel("Complete todo")
+        .accessibilityLabel(AppStrings.localized("home.lifecycle.complete", defaultValue: "Complete"))
         .accessibilityIdentifier("todo-complete-button")
     }
 }

@@ -23,14 +23,18 @@ enum DateChipCategory: Hashable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .today: return "Today"
-        case .tomorrow: return "Tomorrow"
-        case .thisWeek: return "This Week"
-        case .nextWeek: return "Next Week"
-        case .month(_, let month):
-            let formatter = DateFormatter()
-            formatter.locale = Locale.current
-            return formatter.shortMonthSymbols[month - 1]
+        case .today: return AppStrings.localized("time.category.today", defaultValue: "Today")
+        case .tomorrow: return AppStrings.localized("time.category.tomorrow", defaultValue: "Tomorrow")
+        case .thisWeek: return AppStrings.localized("time.category.this_week", defaultValue: "This Week")
+        case .nextWeek: return AppStrings.localized("time.category.next_week", defaultValue: "Next Week")
+        case .month(let year, let month):
+            guard (1...12).contains(month),
+                  let date = Calendar(identifier: .gregorian).date(
+                      from: DateComponents(year: year, month: month, day: 1)
+                  ) else {
+                return "\(month)"
+            }
+            return date.formatted(.dateTime.month(.abbreviated))
         }
     }
 

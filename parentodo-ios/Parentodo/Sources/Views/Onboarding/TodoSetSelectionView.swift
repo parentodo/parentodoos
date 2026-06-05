@@ -15,9 +15,14 @@ struct GuideSelectionView: View {
                 VStack(alignment: .leading, spacing: 24) {
                     // Header - Figma: "Guides" / "Save many todos at once"
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Guides")
+                        Text(AppStrings.localized("onboarding.guides.title", defaultValue: "Guides"))
                             .font(.system(size: 24, weight: .bold))
-                        Text("Save many todos at once")
+                        Text(
+                            AppStrings.localized(
+                                "onboarding.guides.subtitle",
+                                defaultValue: "Save many todos at once"
+                            )
+                        )
                             .font(.system(size: 16))
                             .foregroundColor(.secondary)
                     }
@@ -49,8 +54,8 @@ struct GuideSelectionView: View {
 
             // Dual buttons - "Next" with selected count badge
             DualBottomButtons(
-                backTitle: "Back",
-                nextTitle: isCompleting ? "Saving..." : state.selectedCountLabel,
+                backTitle: AppStrings.localized("app.action.back", defaultValue: "Back"),
+                nextTitle: nextButtonTitle,
                 backIdentifier: "onboarding-guide-back",
                 nextIdentifier: "onboarding-guide-next",
                 backDisabled: isCompleting,
@@ -60,6 +65,20 @@ struct GuideSelectionView: View {
             )
         }
         .navigationBarBackButtonHidden()
+    }
+
+    private var nextButtonTitle: String {
+        if isCompleting {
+            return AppStrings.localized("app.state.saving", defaultValue: "Saving...")
+        }
+        let count = state.selectedGuides.count
+        guard count > 0 else {
+            return AppStrings.localized("app.action.next", defaultValue: "Next")
+        }
+        return String(
+            format: AppStrings.localized("onboarding.guides.next_count", defaultValue: "Next (%d)"),
+            count
+        )
     }
 }
 
@@ -91,17 +110,22 @@ private struct GuideSelectionCard: View {
 
             // Title + subtitle + item count
             VStack(alignment: .leading, spacing: 6) {
-                Text(guide.title)
+                Text(guide.displayTitle)
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(.primary)
 
-                Text(guide.subtitle)
+                Text(guide.displaySubtitle)
                     .font(.system(size: 14))
                     .foregroundColor(.secondary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
 
-                Text("\(guide.items.count)개 항목")
+                Text(
+                    String(
+                        format: AppStrings.localized("content.guide.item_count", defaultValue: "%d items"),
+                        guide.items.count
+                    )
+                )
                     .font(.system(size: 12))
                     .foregroundColor(.parentodoPinkDark)
             }

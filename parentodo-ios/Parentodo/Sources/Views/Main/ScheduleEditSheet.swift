@@ -31,7 +31,7 @@ struct ScheduleEditSheet: View {
 
     private var stepperView: some View {
         VStack(spacing: 20) {
-            Text("일시 편집")
+            Text(AppStrings.localized("schedule.title.edit", defaultValue: "Edit Schedule"))
                 .font(.system(size: 18, weight: .bold))
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -40,9 +40,25 @@ struct ScheduleEditSheet: View {
 
             // 3-row stepper
             VStack(spacing: 12) {
-                stepperRow(label: "1일", onMinus: { viewModel.adjustDays(-1) }, onPlus: { viewModel.adjustDays(1) })
-                stepperRow(label: "1주", onMinus: { viewModel.adjustWeeks(-1) }, onPlus: { viewModel.adjustWeeks(1) }, emphasized: true)
-                stepperRow(label: "1달", onMinus: { viewModel.adjustMonths(-1) }, onPlus: { viewModel.adjustMonths(1) })
+                stepperRow(
+                    id: "day",
+                    label: AppStrings.localized("schedule.step.day", defaultValue: "1 day"),
+                    onMinus: { viewModel.adjustDays(-1) },
+                    onPlus: { viewModel.adjustDays(1) }
+                )
+                stepperRow(
+                    id: "week",
+                    label: AppStrings.localized("schedule.step.week", defaultValue: "1 week"),
+                    onMinus: { viewModel.adjustWeeks(-1) },
+                    onPlus: { viewModel.adjustWeeks(1) },
+                    emphasized: true
+                )
+                stepperRow(
+                    id: "month",
+                    label: AppStrings.localized("schedule.step.month", defaultValue: "1 month"),
+                    onMinus: { viewModel.adjustMonths(-1) },
+                    onPlus: { viewModel.adjustMonths(1) }
+                )
             }
 
             // 변경 후 날짜 미리보기
@@ -59,7 +75,7 @@ struct ScheduleEditSheet: View {
                 Button {
                     viewModel.openDatePicker()
                 } label: {
-                    Text("상세 지정")
+                    Text(AppStrings.localized("schedule.action.detail", defaultValue: "Choose date"))
                         .font(.system(size: 13, weight: .medium))
                         .foregroundColor(.white)
                         .padding(.horizontal, 12)
@@ -72,7 +88,7 @@ struct ScheduleEditSheet: View {
                     Button {
                         viewModel.resetShift()
                     } label: {
-                        Text("초기화")
+                        Text(AppStrings.localized("app.action.reset", defaultValue: "Reset"))
                             .font(.system(size: 13, weight: .medium))
                             .foregroundColor(.gray)
                             .padding(.horizontal, 12)
@@ -101,7 +117,7 @@ struct ScheduleEditSheet: View {
 
     private var currentDateDisplay: some View {
         VStack(spacing: 4) {
-            Text("현재")
+            Text(AppStrings.localized("schedule.current", defaultValue: "Current"))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundColor(.gray)
             Text("\(viewModel.formattedCurrentStart) ~ \(viewModel.formattedCurrentEnd)")
@@ -138,6 +154,7 @@ struct ScheduleEditSheet: View {
     // MARK: - Stepper Row
 
     private func stepperRow(
+        id: String,
         label: String,
         onMinus: @escaping () -> Void,
         onPlus: @escaping () -> Void,
@@ -160,8 +177,16 @@ struct ScheduleEditSheet: View {
                             .fill(Color.gray.opacity(0.1))
                     )
             }
-            .accessibilityLabel("\(label) 감소")
-            .accessibilityIdentifier("schedule-edit-\(label)-minus")
+            .accessibilityLabel(
+                String(
+                    format: AppStrings.localized(
+                        "schedule.accessibility.decrease",
+                        defaultValue: "Decrease %@"
+                    ),
+                    label
+                )
+            )
+            .accessibilityIdentifier("schedule-edit-\(id)-minus")
 
             Button(action: onPlus) {
                 Image(systemName: "chevron.right")
@@ -173,8 +198,16 @@ struct ScheduleEditSheet: View {
                             .fill(Color.gray.opacity(0.1))
                     )
             }
-            .accessibilityLabel("\(label) 증가")
-            .accessibilityIdentifier("schedule-edit-\(label)-plus")
+            .accessibilityLabel(
+                String(
+                    format: AppStrings.localized(
+                        "schedule.accessibility.increase",
+                        defaultValue: "Increase %@"
+                    ),
+                    label
+                )
+            )
+            .accessibilityIdentifier("schedule-edit-\(id)-plus")
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
@@ -188,12 +221,12 @@ struct ScheduleEditSheet: View {
 
     private var datePickerView: some View {
         VStack(spacing: 20) {
-            Text("달력 & 시간")
+            Text(AppStrings.localized("schedule.title.calendar", defaultValue: "Calendar & Time"))
                 .font(.system(size: 18, weight: .bold))
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             DatePicker(
-                "날짜 선택",
+                AppStrings.localized("schedule.date_picker.label", defaultValue: "Select date"),
                 selection: Binding(
                     get: { viewModel.selectedDate ?? Date() },
                     set: { viewModel.normalizeDatePickerSelection($0) }
@@ -221,7 +254,7 @@ struct ScheduleEditSheet: View {
 
     private var shiftModeView: some View {
         VStack(spacing: 20) {
-            Text("일시 편집")
+            Text(AppStrings.localized("schedule.title.edit", defaultValue: "Edit Schedule"))
                 .font(.system(size: 18, weight: .bold))
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -243,9 +276,18 @@ struct ScheduleEditSheet: View {
 
             // Shift mode selection buttons
             VStack(spacing: 12) {
-                shiftModeButton(label: "이 일정만 밀기", mode: .soloRelative)
-                shiftModeButton(label: "이 일정만 핀 고정", mode: .soloPinned)
-                shiftModeButton(label: "이후 일정도 같이", mode: .withChain)
+                shiftModeButton(
+                    label: AppStrings.localized("schedule.mode.solo_relative", defaultValue: "Move only this todo"),
+                    mode: .soloRelative
+                )
+                shiftModeButton(
+                    label: AppStrings.localized("schedule.mode.solo_pinned", defaultValue: "Pin only this todo"),
+                    mode: .soloPinned
+                )
+                shiftModeButton(
+                    label: AppStrings.localized("schedule.mode.with_chain", defaultValue: "Move following todos too"),
+                    mode: .withChain
+                )
             }
 
             bottomButtons(
@@ -335,7 +377,7 @@ struct ScheduleEditSheet: View {
     ) -> some View {
         HStack(spacing: 12) {
             Button(action: onCancel) {
-                Text("취소")
+                Text(AppStrings.localized("app.action.cancel", defaultValue: "Cancel"))
                     .font(.system(size: 18, weight: .medium))
                     .foregroundColor(.primary)
                     .frame(maxWidth: .infinity)
@@ -348,14 +390,17 @@ struct ScheduleEditSheet: View {
 
             if let onConfirm {
                 Button(action: onConfirm) {
-                    Text("확인")
+                    Text(AppStrings.localized("app.action.confirm", defaultValue: "Confirm"))
                         .font(.system(size: 18, weight: .medium))
                         .foregroundColor(confirmDisabled ? .gray : .primary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 16)
                         .background(
                             RoundedRectangle(cornerRadius: 12)
-                                .stroke(confirmDisabled ? Color.gray.opacity(0.2) : Color.gray.opacity(0.3), lineWidth: 1)
+                                .stroke(
+                                    confirmDisabled ? Color.gray.opacity(0.2) : Color.gray.opacity(0.3),
+                                    lineWidth: 1
+                                )
                         )
                 }
                 .disabled(confirmDisabled)

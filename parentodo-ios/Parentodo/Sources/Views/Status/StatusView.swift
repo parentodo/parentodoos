@@ -8,7 +8,7 @@ struct StatusView: View {
         ScrollView {
             LazyVStack(spacing: 20) {
                 // Inline title (Figma: ~20pt, not iOS large NavigationTitle)
-                Text("Completion Status")
+                Text(AppStrings.localized("status.title", defaultValue: "Completion Status"))
                     .font(.system(size: 22, weight: .bold))
                     .foregroundColor(.parentodoText)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -21,7 +21,7 @@ struct StatusView: View {
                         Button {
                             selectedPeriod = period
                         } label: {
-                            Text(period.rawValue)
+                            Text(period.displayName)
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundColor(selectedPeriod == period ? .white : .parentodoTextSecondary)
                                 .padding(.horizontal, 14)
@@ -52,10 +52,17 @@ struct StatusView: View {
                             .foregroundColor(.parentodoText)
                     }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Completion progress")
-                    .accessibilityValue("\(store.completionPercentage(for: selectedPeriod)) percent")
+                    .accessibilityLabel(
+                        AppStrings.localized("status.accessibility.progress", defaultValue: "Completion progress")
+                    )
+                    .accessibilityValue(
+                        String(
+                            format: AppStrings.localized("status.accessibility.percent", defaultValue: "%d percent"),
+                            store.completionPercentage(for: selectedPeriod)
+                        )
+                    )
 
-                    Text("You're doing great!")
+                    Text(AppStrings.localized("status.encouragement", defaultValue: "You're doing great!"))
                         .font(.system(size: 14, weight: .medium))
                         .foregroundColor(.parentodoTextSecondary)
                 }
@@ -63,11 +70,14 @@ struct StatusView: View {
                 // Stats rows
                 VStack(spacing: 0) {
                     StatRow(
-                        label: "All Completed",
+                        label: AppStrings.localized("status.all_completed", defaultValue: "All Completed"),
                         value: "\(store.completedCount(for: selectedPeriod))/\(store.totalCount(for: selectedPeriod))"
                     )
                     Divider().padding(.leading, 16)
-                    StatRow(label: "Deleted Todos", value: "\(store.deletedCount(for: selectedPeriod))/\(store.totalCount(for: selectedPeriod))")
+                    StatRow(
+                        label: AppStrings.localized("status.deleted_todos", defaultValue: "Deleted Todos"),
+                        value: "\(store.deletedCount(for: selectedPeriod))/\(store.totalCount(for: selectedPeriod))"
+                    )
                 }
                 .padding(.horizontal, 16)
 
@@ -96,13 +106,16 @@ struct StatusView: View {
                                 .font(.system(size: 24))
                                 .frame(width: 32, height: 32)
 
-                            Text(guide.title)
+                            Text(guide.displayTitle)
                                 .font(.system(size: 15))
                                 .foregroundColor(.parentodoText)
 
                             Spacer()
 
-                            Text("\(store.completedCount(for: selectedPeriod))/\(store.totalCount(for: selectedPeriod))")
+                            Text(
+                                "\(store.completedCount(for: selectedPeriod))"
+                                    + "/\(store.totalCount(for: selectedPeriod))"
+                            )
                                 .font(.system(size: 14))
                                 .foregroundColor(.parentodoTextSecondary)
                         }
@@ -185,8 +198,25 @@ struct MemberStatRow: View {
                 }
                 .frame(height: 8)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(name) progress")
-                .accessibilityValue("\(completed) of \(total)")
+                .accessibilityLabel(
+                    String(
+                        format: AppStrings.localized(
+                            "status.member.accessibility.progress",
+                            defaultValue: "%@ progress"
+                        ),
+                        name
+                    )
+                )
+                .accessibilityValue(
+                    String(
+                        format: AppStrings.localized(
+                            "status.member.accessibility.value",
+                            defaultValue: "%d of %d completed"
+                        ),
+                        completed,
+                        total
+                    )
+                )
             }
         }
         .padding(.vertical, 10)

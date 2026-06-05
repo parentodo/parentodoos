@@ -27,20 +27,20 @@ struct NewEditView: View {
                 .background(Color.parentodoBg)
 
                 DualBottomButtons(
-                    backTitle: "Cancel",
-                    nextTitle: "Save",
+                    backTitle: AppStrings.localized("app.action.cancel", defaultValue: "Cancel"),
+                    nextTitle: AppStrings.localized("app.action.save", defaultValue: "Save"),
                     nextDisabled: !viewModel.canSave || viewModel.isSaving,
                     onBack: { dismiss() },
                     onNext: handleSave
                 )
             }
-            .navigationTitle("New Todo")
+            .navigationTitle(AppStrings.localized("new_edit.title", defaultValue: "New Todo"))
             .navigationBarTitleDisplayMode(.inline)
-            .alert("Error", isPresented: .init(
+            .alert(AppStrings.localized("app.alert.error", defaultValue: "Error"), isPresented: .init(
                 get: { viewModel.saveError != nil },
                 set: { if !$0 { viewModel.saveError = nil } }
             )) {
-                Button("OK") { viewModel.saveError = nil }
+                Button(AppStrings.localized("app.action.ok", defaultValue: "OK")) { viewModel.saveError = nil }
             } message: {
                 Text(viewModel.saveError ?? "")
             }
@@ -65,9 +65,9 @@ struct NewEditView: View {
 
     private var titleSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            NewEditSectionLabel(title: "Title")
+            NewEditSectionLabel(title: AppStrings.localized("new_edit.section.title", defaultValue: "Title"))
 
-            TextField("Enter", text: $viewModel.title)
+            TextField(AppStrings.localized("new_edit.placeholder.title", defaultValue: "Enter"), text: $viewModel.title)
                 .font(.system(size: 16))
                 .foregroundColor(.primary)
                 .focused($titleFocused)
@@ -96,12 +96,12 @@ struct NewEditView: View {
 
     private var guideSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            NewEditSectionLabel(title: "Guide")
+            NewEditSectionLabel(title: AppStrings.localized("new_edit.section.guide", defaultValue: "Guide"))
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     SelectableChip(
-                        label: "None",
+                        label: AppStrings.localized("new_edit.guide.none", defaultValue: "None"),
                         isSelected: viewModel.selectedGuide == nil
                     ) {
                         withAnimation(.spring(duration: 0.3)) {
@@ -139,7 +139,7 @@ struct NewEditView: View {
 
     private var dateTimeHeader: some View {
         HStack {
-            NewEditSectionLabel(title: "Date & Time")
+            NewEditSectionLabel(title: AppStrings.localized("new_edit.section.date_time", defaultValue: "Date & Time"))
             Spacer()
             Text(viewModel.todayDateString)
                 .font(.system(size: 13))
@@ -209,7 +209,7 @@ struct NewEditView: View {
     private var calendarPicker: some View {
         if viewModel.showCalendarPicker {
             DatePicker(
-                "Select Date",
+                AppStrings.localized("new_edit.date_picker.title", defaultValue: "Select Date"),
                 selection: Binding(
                     get: { viewModel.selectedDate ?? Date() },
                     set: { viewModel.selectSpecificDate($0) }
@@ -228,7 +228,7 @@ struct NewEditView: View {
 
     private var subjectSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            NewEditSectionLabel(title: "Subject")
+            NewEditSectionLabel(title: AppStrings.localized("new_edit.section.subject", defaultValue: "Subject"))
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 16) {
@@ -263,7 +263,13 @@ struct NewEditView: View {
     private var extendedMemberEntry: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                TextField("Extended member label", text: $viewModel.extendedMemberLabel)
+                TextField(
+                    AppStrings.localized(
+                        "new_edit.extended_member.placeholder",
+                        defaultValue: "Extended member label"
+                    ),
+                    text: $viewModel.extendedMemberLabel
+                )
                     .font(.system(size: 14))
                     .textInputAutocapitalization(.words)
                     .padding(.horizontal, 12)
@@ -273,7 +279,7 @@ struct NewEditView: View {
                             .stroke(Color.gray.opacity(0.3), lineWidth: 1)
                     )
 
-                Button("Add") {
+                Button(AppStrings.localized("app.action.add", defaultValue: "Add")) {
                     Task { await viewModel.createAndSelectExtendedMember() }
                 }
                 .font(.system(size: 13, weight: .semibold))

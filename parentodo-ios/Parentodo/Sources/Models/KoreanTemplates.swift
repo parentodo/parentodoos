@@ -18,17 +18,82 @@ struct Guide: Identifiable, Codable, Sendable {
     let schoolSystem: SchoolSystem?  // non-nil for school_entry_date anchors
     let title: String
     let subtitle: String
+    let localizedTitle: [String: String]?
+    let localizedSubtitle: [String: String]?
     let icon: String
     let items: [GuideItem]
+
+    init(
+        id: String,
+        anchorType: AnchorType,
+        schoolSystem: SchoolSystem?,
+        title: String,
+        subtitle: String,
+        localizedTitle: [String: String]? = nil,
+        localizedSubtitle: [String: String]? = nil,
+        icon: String,
+        items: [GuideItem]
+    ) {
+        self.id = id
+        self.anchorType = anchorType
+        self.schoolSystem = schoolSystem
+        self.title = title
+        self.subtitle = subtitle
+        self.localizedTitle = localizedTitle
+        self.localizedSubtitle = localizedSubtitle
+        self.icon = icon
+        self.items = items
+    }
+
+    var displayTitle: String {
+        displayTitle(locale: .current)
+    }
+
+    var displaySubtitle: String {
+        displaySubtitle(locale: .current)
+    }
+
+    func displayTitle(locale: Locale) -> String {
+        LocalizedTextResolver.resolve(localizedTitle, fallback: title, locale: locale)
+    }
+
+    func displaySubtitle(locale: Locale) -> String {
+        LocalizedTextResolver.resolve(localizedSubtitle, fallback: subtitle, locale: locale)
+    }
 }
 
 /// A single todo template within a set.
 struct GuideItem: Identifiable, Codable, Sendable {
     let id: String
     let title: String
+    let localizedTitle: [String: String]?
     let scheduleRule: ScheduleRule
     let sortOrder: Int
     let taskType: TaskType?  // nil for legacy items → classified as Track 1 (safety default)
+
+    init(
+        id: String,
+        title: String,
+        localizedTitle: [String: String]? = nil,
+        scheduleRule: ScheduleRule,
+        sortOrder: Int,
+        taskType: TaskType?
+    ) {
+        self.id = id
+        self.title = title
+        self.localizedTitle = localizedTitle
+        self.scheduleRule = scheduleRule
+        self.sortOrder = sortOrder
+        self.taskType = taskType
+    }
+
+    var displayTitle: String {
+        displayTitle(locale: .current)
+    }
+
+    func displayTitle(locale: Locale) -> String {
+        LocalizedTextResolver.resolve(localizedTitle, fallback: title, locale: locale)
+    }
 }
 
 // MARK: - Guide Loader

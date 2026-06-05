@@ -3,6 +3,7 @@ options:
   deploymentTarget:
     iOS: "17.0"
   xcodeVersion: "16.0"
+  developmentLanguage: en
   generateEmptyDirectories: true
 
 packages:

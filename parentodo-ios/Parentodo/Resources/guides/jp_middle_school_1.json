@@ -26,7 +26,12 @@
         }
       },
       "sort_order": 1,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Entrance ceremony",
+        "ko": "입학식",
+        "ja": "入学式"
+      }
     },
     {
       "id": "jp_ms1_02",
@@ -45,7 +50,12 @@
         }
       },
       "sort_order": 2,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Buy school uniform & supplies",
+        "ko": "교복과 학용품 구입",
+        "ja": "制服と学用品を購入する"
+      }
     },
     {
       "id": "jp_ms1_03",
@@ -61,7 +71,12 @@
         }
       },
       "sort_order": 3,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Health checkup",
+        "ko": "건강검진",
+        "ja": "健康診断"
+      }
     },
     {
       "id": "jp_ms1_04",
@@ -76,7 +91,12 @@
         "window_duration": "mid"
       },
       "sort_order": 4,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Class observation day",
+        "ko": "수업 참관일",
+        "ja": "授業参観"
+      }
     },
     {
       "id": "jp_ms1_05",
@@ -91,7 +111,12 @@
         "window_duration": "mid"
       },
       "sort_order": 5,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "First midterm exams",
+        "ko": "첫 중간고사",
+        "ja": "初めての中間テスト"
+      }
     },
     {
       "id": "jp_ms1_06",
@@ -108,7 +133,12 @@
         "window_duration": null
       },
       "sort_order": 6,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Summer break starts",
+        "ko": "여름방학 시작",
+        "ja": "夏休み開始"
+      }
     },
     {
       "id": "jp_ms1_07",
@@ -125,7 +155,12 @@
         "window_duration": null
       },
       "sort_order": 7,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Second semester starts",
+        "ko": "2학기 시작",
+        "ja": "2学期開始"
+      }
     },
     {
       "id": "jp_ms1_08",
@@ -142,7 +177,12 @@
         }
       },
       "sort_order": 8,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Sports festival",
+        "ko": "체육대회",
+        "ja": "体育祭"
+      }
     },
     {
       "id": "jp_ms1_09",
@@ -159,7 +199,12 @@
         }
       },
       "sort_order": 9,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Culture festival",
+        "ko": "문화제",
+        "ja": "文化祭"
+      }
     },
     {
       "id": "jp_ms1_10",
@@ -174,7 +219,12 @@
         "window_duration": "late"
       },
       "sort_order": 10,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Second term exams",
+        "ko": "2학기 기말고사",
+        "ja": "2学期期末テスト"
+      }
     },
     {
       "id": "jp_ms1_11",
@@ -191,7 +241,12 @@
         "window_duration": null
       },
       "sort_order": 11,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Winter break starts",
+        "ko": "겨울방학 시작",
+        "ja": "冬休み開始"
+      }
     },
     {
       "id": "jp_ms1_12",
@@ -208,7 +263,12 @@
         "window_duration": null
       },
       "sort_order": 12,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Third semester starts",
+        "ko": "3학기 시작",
+        "ja": "3学期開始"
+      }
     },
     {
       "id": "jp_ms1_13",
@@ -223,7 +283,12 @@
         "window_duration": "late"
       },
       "sort_order": 13,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Final exams",
+        "ko": "학년말 시험",
+        "ja": "学年末テスト"
+      }
     },
     {
       "id": "jp_ms1_14",
@@ -240,7 +305,22 @@
         "window_duration": null
       },
       "sort_order": 14,
-      "task_type": "annual_calendar_event"
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "End-of-year ceremony",
+        "ko": "수료식",
+        "ja": "修了式"
+      }
     }
-  ]
+  ],
+  "localized_title": {
+    "en": "Middle School 1st Year (Japan)",
+    "ko": "중학교 1학년 (일본)",
+    "ja": "中学1年生（日本）"
+  },
+  "localized_subtitle": {
+    "en": "Major events for 1st year of Japanese middle school",
+    "ko": "일본 중학교 1학년 주요 일정",
+    "ja": "日本の中学1年生の主な行事"
+  }
 }

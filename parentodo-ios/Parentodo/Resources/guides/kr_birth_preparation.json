@@ -18,7 +18,12 @@
         "window_duration": null
       },
       "sort_order": 1,
-      "task_type": "pre_event_countdown"
+      "task_type": "pre_event_countdown",
+      "localized_title": {
+        "en": "Prepare swaddles & diapers",
+        "ko": "속싸개와 기저귀 준비하기",
+        "ja": "おくるみとおむつを準備する"
+      }
     },
     {
       "id": "kr_bp_02",
@@ -32,7 +37,12 @@
         "window_duration": null
       },
       "sort_order": 2,
-      "task_type": "pre_event_countdown"
+      "task_type": "pre_event_countdown",
+      "localized_title": {
+        "en": "Install car seat",
+        "ko": "카시트 설치하기",
+        "ja": "チャイルドシートを取り付ける"
+      }
     },
     {
       "id": "kr_bp_03",
@@ -46,7 +56,12 @@
         "window_duration": null
       },
       "sort_order": 3,
-      "task_type": "pre_event_countdown"
+      "task_type": "pre_event_countdown",
+      "localized_title": {
+        "en": "Pack hospital bag",
+        "ko": "출산 가방 챙기기",
+        "ja": "入院バッグを準備する"
+      }
     },
     {
       "id": "kr_bp_04",
@@ -60,7 +75,12 @@
         "window_duration": null
       },
       "sort_order": 4,
-      "task_type": "pre_event_countdown"
+      "task_type": "pre_event_countdown",
+      "localized_title": {
+        "en": "Prepare bottles & sterilizer",
+        "ko": "젖병과 소독기 준비하기",
+        "ja": "哺乳瓶と消毒器を準備する"
+      }
     },
     {
       "id": "kr_bp_05",
@@ -74,7 +94,12 @@
         "window_duration": null
       },
       "sort_order": 5,
-      "task_type": "pre_event_countdown"
+      "task_type": "pre_event_countdown",
+      "localized_title": {
+        "en": "Postpartum pads & discharge outfit",
+        "ko": "산모패드와 퇴원복 챙기기",
+        "ja": "産褥パッドと退院用の服を準備する"
+      }
     },
     {
       "id": "kr_bp_06",
@@ -88,7 +113,12 @@
         "window_duration": null
       },
       "sort_order": 6,
-      "task_type": "pre_event_countdown"
+      "task_type": "pre_event_countdown",
+      "localized_title": {
+        "en": "Buy baby carrier",
+        "ko": "아기띠 구입하기",
+        "ja": "抱っこひもを購入する"
+      }
     },
     {
       "id": "kr_bp_07",
@@ -102,7 +132,12 @@
         "window_duration": null
       },
       "sort_order": 7,
-      "task_type": "pre_event_countdown"
+      "task_type": "pre_event_countdown",
+      "localized_title": {
+        "en": "Buy stroller",
+        "ko": "유모차 구입하기",
+        "ja": "ベビーカーを購入する"
+      }
     },
     {
       "id": "kr_bp_08",
@@ -116,7 +151,22 @@
         "window_duration": null
       },
       "sort_order": 8,
-      "task_type": "pre_event_countdown"
+      "task_type": "pre_event_countdown",
+      "localized_title": {
+        "en": "Prepare baby food supplies",
+        "ko": "이유식 용품 준비하기",
+        "ja": "離乳食用品を準備する"
+      }
     }
-  ]
+  ],
+  "localized_title": {
+    "en": "Birth Preparation",
+    "ko": "출산 준비",
+    "ja": "出産準備"
+  },
+  "localized_subtitle": {
+    "en": "Things to prepare before and after birth",
+    "ko": "출산 전후 준비할 일",
+    "ja": "出産前後に準備すること"
+  }
 }

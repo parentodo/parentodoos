@@ -331,7 +331,6 @@ final class FamilyDataStore {
         OverduePendingTodoQuery(today: today).apply(to: todos)
     }
 
-
     // MARK: - Activity Feed
 
     func loadActivityFeed(
@@ -540,11 +539,11 @@ extension FamilyDataStore {
         }
         switch todo.subjectKind {
         case .family:
-            return "Family"
+            return AppStrings.localized("app.subject.family", defaultValue: "Family")
         case .undetermined:
-            return "Undetermined"
+            return AppStrings.localized("app.subject.undetermined", defaultValue: "Undetermined")
         case .member:
-            return "Member"
+            return AppStrings.localized("app.subject.member", defaultValue: "Member")
         }
     }
 
@@ -554,10 +553,14 @@ extension FamilyDataStore {
             guard let memberId = todo.subjectMemberId else { return nil }
             return membersById[memberId]?.name
         case .family:
-            return "Family"
+            return AppStrings.localized("app.subject.family", defaultValue: "Family")
         case .undetermined:
-            return "Undetermined"
+            return AppStrings.localized("app.subject.undetermined", defaultValue: "Undetermined")
         }
+    }
+
+    func displayTitle(for todo: Todo, locale: Locale = .current) -> String {
+        TodoTitleResolver.displayTitle(for: todo, guides: availableGuides, locale: locale)
     }
 
     var hasHomeFilters: Bool {
@@ -596,7 +599,7 @@ extension FamilyDataStore {
                   let newVersion = todo.guideVersion else { return false }
             return newVersion > oldVersion
         }) {
-            guideUpgradeNotice = "새로운 정보 적용됨"
+            guideUpgradeNotice = AppStrings.localized("home.alert.guide_update.title", defaultValue: "Guide Update")
         }
     }
 }
@@ -610,4 +613,13 @@ enum StatusPeriod: String, CaseIterable, Identifiable {
     case thisWeek = "This Week"
 
     var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .all: AppStrings.localized("time.category.all_time", defaultValue: rawValue)
+        case .thisYear: AppStrings.localized("time.category.this_year", defaultValue: rawValue)
+        case .thisMonth: AppStrings.localized("time.category.this_month", defaultValue: rawValue)
+        case .thisWeek: AppStrings.localized("time.category.this_week", defaultValue: rawValue)
+        }
+    }
 }
