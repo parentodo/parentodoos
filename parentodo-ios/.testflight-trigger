@@ -1,0 +1,5 @@
+# TestFlight dev build trigger
+
+This file is intentionally updated when a dev/build TestFlight rebuild must be forced without app code changes.
+
+Last trigger: 2026-06-04T20:00:00+09:00
