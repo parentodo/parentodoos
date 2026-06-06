@@ -7,7 +7,7 @@
 - `users/{userId}`: Auth UID 소유자만 읽기/쓰기.
 - `family/{familyId}`: `user_ids`에 포함된 사용자만 읽기/쓰기. `delete`는 금지하고 가족 삭제는 `deleted_at`, `scheduled_hard_delete_at`, `deletion_requested_by` 필드로 pending 상태를 기록한다.
 - `family/{familyId}/members/{memberId}`: `role = parent | child | extended`. archive/delete 계열 필드 변경은 active Parent만 가능하다.
-- `family/{familyId}/guideSubscriptions/{subscriptionId}`: `(Guide × Member)` 구독 단위. `subject_kind`, `subject_member_id`, `guide_version`, `started_at`, `unsubscribed_at`, `pending_upgrade_to`를 필수로 둔다.
+- `family/{familyId}/guideSubscriptions/{subscriptionId}`: `(Guide × Subject)` 구독 단위. `guide_id`, `guide_document_id`, `subject_kind`, `subject_member_id`, `anchor_ref`, `guide_version`, `started_at`, `unsubscribed_at`, `pending_upgrade_to`, `approved_at`를 저장한다. Rules 기준 필수 필드는 `guide_id`, `subject_kind`, `subject_member_id`, `anchor_ref`, `guide_version`, `started_at`, `unsubscribed_at`, `pending_upgrade_to`이며, `guide_document_id`와 `approved_at`는 허용 필드다.
 - `family/{familyId}/todos/{todoId}`: Subject, ShiftIntent, cached window, lifecycle 필드를 저장한다. 레거시 `assigned_member_id`, `user_delta_days`, `guide_item_id` 쓰기는 거부한다.
 - `family/{familyId}/activities/{activityId}`: Todo Activity Log. 생성만 허용하고 update/delete는 금지한다.
 

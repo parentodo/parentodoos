@@ -14,7 +14,7 @@ Parentodo는 `(default)` 데이터베이스를 사용하지 않음. 반드시 na
 | Debug | `parentodo-dev` | `com.2pac.parentodo.dev` |
 | Release | `parentodo-prod` | `com.2pac.parentodo.prod` |
 
-앱 코드에서 접근: `Firestore.firestore(database: "parentodo-dev")`
+앱 코드에서 접근: `UserRepository.databaseName`으로 bundle ID에 따라 Debug(`com.2pac.parentodo.dev`)는 `parentodo-dev`, Release(`com.2pac.parentodo.prod`)는 `parentodo-prod`를 선택한 뒤 `Firestore.firestore(database:)`에 전달한다. 에뮬레이터 실행(`--useEmulators`) 시에는 named DB가 아니라 `(default)` / `Firestore.firestore()` 경로를 사용한다.
 
 ### 컴포짓 인덱스 (Collection Group)
 
