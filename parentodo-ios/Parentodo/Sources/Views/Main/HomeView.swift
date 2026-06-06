@@ -85,9 +85,7 @@ struct HomeView: View {
                             )
 
                             if isRescheduleExpanded {
-                                ForEach(store.rescheduleItems.map {
-                                    IdentifiedTodoRow(sectionPrefix: "reschedule", todo: $0)
-                                }) { row in
+                                ForEach(identifiedRows(store.rescheduleItems, sectionPrefix: "reschedule")) { row in
                                     todoRow(
                                         todo: row.todo,
                                         displayTitle: store.displayTitle(for: row.todo),
@@ -100,25 +98,7 @@ struct HomeView: View {
                         }
 
                         ForEach(HomeViewModel.nonRescheduleCategories) { category in
-                            let items = store.todosFor(category)
-                            if !items.isEmpty {
-                                TimeSectionHeader(
-                                    category: category,
-                                    onAdd: { showNewTodo = true }
-                                )
-
-                                ForEach(items.map {
-                                    IdentifiedTodoRow(sectionPrefix: category.id, todo: $0)
-                                }) { row in
-                                    todoRow(
-                                        todo: row.todo,
-                                        displayTitle: store.displayTitle(for: row.todo),
-                                        memberName: store.subjectDisplayName(for: row.todo),
-                                        rowID: row.id,
-                                        proxy: proxy
-                                    )
-                                }
-                            }
+                            timeSection(category, items: store.todosFor(category), proxy: proxy)
                         }
                     }
                     .padding(.bottom, 80)
@@ -126,7 +106,7 @@ struct HomeView: View {
                 .background(Color.parentodoBg)
                 .onTapGesture {
                     if expandedTodoId != nil {
-                        withAnimation(.spring()) { expandedTodoId = nil }
+                        collapseExpandedTodo()
                     }
                 }
             }
@@ -145,7 +125,7 @@ struct HomeView: View {
                     lifecycleViewModel.cancelSoftDeleteConfirmation()
                 }
                 Button(AppStrings.localized("home.lifecycle.delete", defaultValue: "Delete"), role: .destructive) {
-                    withAnimation(.spring()) { expandedTodoId = nil }
+                    collapseExpandedTodo()
                     lifecycleViewModel.confirmSoftDelete(store: store)
                 }
             } message: {
@@ -174,7 +154,7 @@ struct HomeView: View {
                     AppStrings.localized("home.lifecycle.permanent_delete", defaultValue: "Permanent Delete"),
                     role: .destructive
                 ) {
-                    withAnimation(.spring()) { expandedTodoId = nil }
+                    collapseExpandedTodo()
                     lifecycleViewModel.confirmPermanentDelete(store: store)
                 }
             } message: {
@@ -246,6 +226,27 @@ struct HomeView: View {
     // MARK: - Helpers
 
     @ViewBuilder
+    private func timeSection(_ category: TimeCategory, items: [Todo], proxy: ScrollViewProxy) -> some View {
+        if !items.isEmpty {
+            TimeSectionHeader(category: category, onAdd: { showNewTodo = true })
+
+            ForEach(identifiedRows(items, sectionPrefix: category.id)) { row in
+                todoRow(
+                    todo: row.todo,
+                    displayTitle: store.displayTitle(for: row.todo),
+                    memberName: store.subjectDisplayName(for: row.todo),
+                    rowID: row.id,
+                    proxy: proxy
+                )
+            }
+        }
+    }
+
+    private func identifiedRows(_ todos: [Todo], sectionPrefix: String) -> [IdentifiedTodoRow] {
+        todos.map { IdentifiedTodoRow(sectionPrefix: sectionPrefix, todo: $0) }
+    }
+
+    @ViewBuilder
     private func todoRow(
         todo: Todo,
         displayTitle: String,
@@ -275,11 +276,11 @@ struct HomeView: View {
                 }
             },
             onArchive: {
-                withAnimation(.spring()) { expandedTodoId = nil }
+                collapseExpandedTodo()
                 lifecycleViewModel.performSecondaryLifecycleAction(todo, store: store)
             },
             onComplete: {
-                withAnimation(.spring()) { expandedTodoId = nil }
+                collapseExpandedTodo()
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(500))
                     completeTodo(todo)
@@ -287,6 +288,8 @@ struct HomeView: View {
             }
         )
     }
+
+    private func collapseExpandedTodo() { withAnimation(.spring()) { expandedTodoId = nil } }
 
     private func completeTodo(_ todo: Todo) {
         let shouldOfferUndo = todo.status == .pending

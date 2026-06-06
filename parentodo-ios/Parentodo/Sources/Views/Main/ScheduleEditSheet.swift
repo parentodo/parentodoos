@@ -35,10 +35,8 @@ struct ScheduleEditSheet: View {
                 .font(.system(size: 18, weight: .bold))
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            // 현재 날짜 표시
             currentDateDisplay
 
-            // 3-row stepper
             VStack(spacing: 12) {
                 stepperRow(
                     id: "day",
@@ -70,40 +68,28 @@ struct ScheduleEditSheet: View {
 
             Spacer()
 
-            // 상세 지정 / 초기화 버튼
             HStack(spacing: 12) {
-                Button {
+                smallActionButton(
+                    title: AppStrings.localized("schedule.action.detail", defaultValue: "Choose date"),
+                    foregroundColor: .white,
+                    background: .fill(Color.black)
+                ) {
                     viewModel.openDatePicker()
-                } label: {
-                    Text(AppStrings.localized("schedule.action.detail", defaultValue: "Choose date"))
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Color.black)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
                 }
 
                 if viewModel.hasStepperChanges {
-                    Button {
+                    smallActionButton(
+                        title: AppStrings.localized("app.action.reset", defaultValue: "Reset"),
+                        foregroundColor: .gray,
+                        background: .stroke(Color.gray.opacity(0.3))
+                    ) {
                         viewModel.resetShift()
-                    } label: {
-                        Text(AppStrings.localized("app.action.reset", defaultValue: "Reset"))
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundColor(.gray)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .stroke(Color.gray.opacity(0.3), lineWidth: 1)
-                            )
                     }
                 }
 
                 Spacer()
             }
 
-            // 취소/확인 buttons
             bottomButtons(
                 onCancel: { dismiss() },
                 onConfirm: { viewModel.confirmDateSelection() },
@@ -116,38 +102,20 @@ struct ScheduleEditSheet: View {
     // MARK: - Current Date Display
 
     private var currentDateDisplay: some View {
-        VStack(spacing: 4) {
-            Text(AppStrings.localized("schedule.current", defaultValue: "Current"))
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(.gray)
-            Text("\(viewModel.formattedCurrentStart) ~ \(viewModel.formattedCurrentEnd)")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(.primary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(Color.gray.opacity(0.08))
+        ScheduleDateRangeCard(
+            title: AppStrings.localized("schedule.current", defaultValue: "Current"),
+            range: "\(viewModel.formattedCurrentStart) ~ \(viewModel.formattedCurrentEnd)",
+            backgroundColor: Color.gray.opacity(0.08)
         )
     }
 
     // MARK: - Shifted Date Preview
 
     private var shiftedDatePreview: some View {
-        VStack(spacing: 4) {
-            Text("\(viewModel.formattedShiftedStart) ~ \(viewModel.formattedShiftedEnd)")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(.primary)
-            Text(viewModel.deltaDescription)
-                .font(.system(size: 13))
-                .foregroundColor(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(Color.blue.opacity(0.08))
+        ScheduleDateRangeCard(
+            range: "\(viewModel.formattedShiftedStart) ~ \(viewModel.formattedShiftedEnd)",
+            subtitle: viewModel.deltaDescription,
+            backgroundColor: Color.blue.opacity(0.08)
         )
     }
 
@@ -167,16 +135,7 @@ struct ScheduleEditSheet: View {
 
             Spacer()
 
-            Button(action: onMinus) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(.primary)
-                    .frame(width: 44, height: 44)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(Color.gray.opacity(0.1))
-                    )
-            }
+            stepperButton(systemName: "chevron.left", action: onMinus)
             .accessibilityLabel(
                 String(
                     format: AppStrings.localized(
@@ -188,16 +147,7 @@ struct ScheduleEditSheet: View {
             )
             .accessibilityIdentifier("schedule-edit-\(id)-minus")
 
-            Button(action: onPlus) {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(.primary)
-                    .frame(width: 44, height: 44)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(Color.gray.opacity(0.1))
-                    )
-            }
+            stepperButton(systemName: "chevron.right", action: onPlus)
             .accessibilityLabel(
                 String(
                     format: AppStrings.localized(
@@ -228,10 +178,10 @@ struct ScheduleEditSheet: View {
             DatePicker(
                 AppStrings.localized("schedule.date_picker.label", defaultValue: "Select date"),
                 selection: Binding(
-                    get: { viewModel.selectedDate ?? Date() },
+                    get: { viewModel.selectedDate ?? Date.now },
                     set: { viewModel.normalizeDatePickerSelection($0) }
                 ),
-                in: Date()...,
+                in: Date.now...,
                 displayedComponents: [.date]
             )
             .datePickerStyle(.graphical)
@@ -260,10 +210,8 @@ struct ScheduleEditSheet: View {
 
             Spacer()
 
-            // Timeline diagram placeholder (의미 전달용)
             timelineDiagram
 
-            // Confirmation text
             Text(viewModel.shiftConfirmText)
                 .font(.system(size: 15))
                 .foregroundColor(.primary)
@@ -274,7 +222,6 @@ struct ScheduleEditSheet: View {
 
             Spacer()
 
-            // Shift mode selection buttons
             VStack(spacing: 12) {
                 shiftModeButton(
                     label: AppStrings.localized("schedule.mode.solo_relative", defaultValue: "Move only this todo"),
@@ -308,7 +255,7 @@ struct ScheduleEditSheet: View {
         }
     }
 
-    // MARK: - Shift Mode Button
+    // MARK: - Controls
 
     @ViewBuilder
     private var errorText: some View {
@@ -319,6 +266,52 @@ struct ScheduleEditSheet: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 16)
                 .accessibilityIdentifier("schedule-edit-error")
+        }
+    }
+
+    private func stepperButton(systemName: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(.primary)
+                .frame(width: 44, height: 44)
+                .background(
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(Color.gray.opacity(0.1))
+                )
+        }
+    }
+
+    private enum SmallActionBackground {
+        case fill(Color)
+        case stroke(Color)
+    }
+
+    private func smallActionButton(
+        title: String,
+        foregroundColor: Color,
+        background: SmallActionBackground,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(foregroundColor)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(smallActionBackground(background))
+        }
+    }
+
+    @ViewBuilder
+    private func smallActionBackground(_ background: SmallActionBackground) -> some View {
+        switch background {
+        case .fill(let color):
+            RoundedRectangle(cornerRadius: 6)
+                .fill(color)
+        case .stroke(let color):
+            RoundedRectangle(cornerRadius: 6)
+                .stroke(color, lineWidth: 1)
         }
     }
 
@@ -406,5 +399,36 @@ struct ScheduleEditSheet: View {
                 .disabled(confirmDisabled)
             }
         }
+    }
+}
+
+private struct ScheduleDateRangeCard: View {
+    var title: String? = nil
+    let range: String
+    var subtitle: String? = nil
+    let backgroundColor: Color
+
+    var body: some View {
+        VStack(spacing: 4) {
+            if let title {
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(.gray)
+            }
+            Text(range)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(.primary)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.system(size: 13))
+                    .foregroundColor(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(backgroundColor)
+        )
     }
 }

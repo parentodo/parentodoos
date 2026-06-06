@@ -104,7 +104,7 @@ struct NewEditView: View {
                         label: AppStrings.localized("new_edit.guide.none", defaultValue: "None"),
                         isSelected: viewModel.selectedGuide == nil
                     ) {
-                        withAnimation(.spring(duration: 0.3)) {
+                        animateChipSelection {
                             viewModel.selectGuide(nil)
                         }
                     }
@@ -115,7 +115,7 @@ struct NewEditView: View {
                             isSelected: viewModel.selectedGuide?.id
                                 == item.record.id
                         ) {
-                            withAnimation(.spring(duration: 0.3)) {
+                            animateChipSelection {
                                 viewModel.selectGuide(item.record)
                             }
                         }
@@ -160,7 +160,7 @@ struct NewEditView: View {
                         label: chip.displayName,
                         isSelected: viewModel.selectedChip == chip
                     ) {
-                        withAnimation(.spring(duration: 0.3)) {
+                        animateChipSelection {
                             viewModel.selectChip(chip)
                         }
                     }
@@ -171,7 +171,7 @@ struct NewEditView: View {
                         label: chip.displayName,
                         isSelected: viewModel.selectedChip == chip
                     ) {
-                        withAnimation(.spring(duration: 0.3)) {
+                        animateChipSelection {
                             viewModel.selectChip(chip)
                         }
                     }
@@ -191,7 +191,7 @@ struct NewEditView: View {
                             portion: p,
                             isSelected: viewModel.selectedPortion == p
                         ) {
-                            withAnimation(.spring(duration: 0.3)) {
+                            animateChipSelection {
                                 viewModel.selectPortion(p)
                             }
                         }
@@ -211,7 +211,7 @@ struct NewEditView: View {
             DatePicker(
                 AppStrings.localized("new_edit.date_picker.title", defaultValue: "Select Date"),
                 selection: Binding(
-                    get: { viewModel.selectedDate ?? Date() },
+                    get: { viewModel.selectedDate ?? Date.now },
                     set: { viewModel.selectSpecificDate($0) }
                 ),
                 displayedComponents: .date
@@ -303,6 +303,12 @@ struct NewEditView: View {
                     .foregroundColor(.red)
                     .padding(.horizontal, 24)
             }
+        }
+    }
+
+    private func animateChipSelection(_ action: () -> Void) {
+        withAnimation(.spring(duration: 0.3)) {
+            action()
         }
     }
 }

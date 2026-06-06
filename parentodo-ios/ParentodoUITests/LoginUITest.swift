@@ -180,7 +180,7 @@ final class LoginUITest: XCTestCase {
 
         for identifier in ["return", "Return", "done", "Done", "continue", "Continue"] {
             let button = app.keyboards.buttons[identifier]
-            if button.exists {
+            if button.exists, button.isHittable {
                 button.tap()
                 return
             }
@@ -189,7 +189,7 @@ final class LoginUITest: XCTestCase {
         let returnLabel = app.keyboards.buttons.matching(
             NSPredicate(format: "label CONTAINS[c] %@", "return")
         ).firstMatch
-        if returnLabel.exists {
+        if returnLabel.exists, returnLabel.isHittable {
             returnLabel.tap()
             return
         }
@@ -197,7 +197,7 @@ final class LoginUITest: XCTestCase {
         let doneLabel = app.keyboards.buttons.matching(
             NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS %@", "done", "완료")
         ).firstMatch
-        if doneLabel.exists {
+        if doneLabel.exists, doneLabel.isHittable {
             doneLabel.tap()
             return
         }

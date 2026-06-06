@@ -146,21 +146,24 @@ private extension SettingView {
 
     private var activeGuidesSection: some View {
         Section(AppStrings.localized("settings.active_guides.title", defaultValue: "Active Guides")) {
-            ForEach(store.activeGuides.filter { $0.unsubscribedAt == nil }) { record in
+            ForEach(activeGuideRecords) { record in
                 activeGuideRow(record)
             }
         }
     }
 
+    private var activeGuideRecords: [GuideRecord] {
+        store.activeGuides.filter { $0.unsubscribedAt == nil }
+    }
+
     private func activeGuideRow(_ record: GuideRecord) -> some View {
-        let guide = store.availableGuides.first { $0.id == record.sourceGuideId }
-        return HStack(spacing: 12) {
-            Text(guide?.icon ?? "📌")
+        HStack(spacing: 12) {
+            Text(guideIcon(for: record))
                 .font(.system(size: 20))
                 .frame(width: 32, height: 32)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(guide?.displayTitle ?? record.sourceGuideId)
+                Text(guideTitle(for: record))
                     .font(.system(size: 16))
                     .foregroundColor(.parentodoText)
                 Text(guideSubjectSummary(record))
@@ -183,6 +186,18 @@ private extension SettingView {
             }
             .font(.system(size: 14))
         }
+    }
+
+    private func guideIcon(for record: GuideRecord) -> String {
+        availableGuide(for: record)?.icon ?? "📌"
+    }
+
+    private func guideTitle(for record: GuideRecord) -> String {
+        availableGuide(for: record)?.displayTitle ?? record.sourceGuideId
+    }
+
+    private func availableGuide(for record: GuideRecord) -> Guide? {
+        store.availableGuides.first { $0.id == record.sourceGuideId }
     }
 
     private var periodDisplaySection: some View {

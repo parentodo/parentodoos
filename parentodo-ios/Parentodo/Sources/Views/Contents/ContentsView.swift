@@ -114,7 +114,7 @@ private struct GuideDetailView: View {
     @State private var isSaving = false
     @State private var savedCount: Int?
     @State private var showDatePicker = false
-    @State private var pickedDate = Date()
+    @State private var pickedDate = Date.now
     @State private var entryYearAdjust = 0  // -1, 0, +1 for school entry year
 
     /// Children who don't already have this guide assigned
@@ -177,7 +177,7 @@ private struct GuideDetailView: View {
             )
         }
 
-        let todayStr = Self.dateString(from: Date())
+        let todayStr = Date.now.isoDateString
         return guide.items.map { item in
             let window = ScheduleResolver.resolve(anchor: anchorDate, rule: item.scheduleRule)
             let isPast = window.windowStart < todayStr
@@ -186,7 +186,7 @@ private struct GuideDetailView: View {
     }
 
     private var futureItemCount: Int {
-        resolvedItems.filter { !$0.isPast }.count
+        resolvedItems.count { !$0.isPast }
     }
 
     var body: some View {
@@ -269,7 +269,7 @@ private struct GuideDetailView: View {
                                             defaultValue: "Select birth date"
                                         ),
                                         selection: $pickedDate,
-                                        in: ...Date(),
+                                        in: ...Date.now,
                                         displayedComponents: .date
                                     )
                                     .datePickerStyle(.wheel)
@@ -356,53 +356,7 @@ private struct GuideDetailView: View {
                             .padding(.horizontal, 20)
                         }
 
-                        // Item preview
-                        if selectedChild != nil {
-                            let items = resolvedItems
-                            VStack(alignment: .leading, spacing: 12) {
-                                if items.contains(where: { $0.isPast }) {
-                                    Text(
-                                        AppStrings.localized(
-                                            "content.assignment.past_items_skipped",
-                                            defaultValue: "Todos whose dates have already passed will not be added."
-                                        )
-                                    )
-                                        .font(.system(size: 13))
-                                        .foregroundColor(.secondary)
-                                        .padding(.horizontal, 20)
-                                }
-
-                                VStack(spacing: 0) {
-                                    ForEach(items, id: \.item.id) { entry in
-                                        HStack {
-                                            Text(entry.item.displayTitle)
-                                                .font(.system(size: 15, weight: .semibold))
-                                            Spacer()
-                                            Text(WindowDisplayFormatter.format(entry.window))
-                                                .font(.system(size: 13))
-                                        }
-                                        .foregroundColor(entry.isPast ? .secondary.opacity(0.5) : .primary)
-                                        .padding(.horizontal, 20)
-                                        .padding(.vertical, 12)
-
-                                        if entry.item.id != items.last?.item.id {
-                                            Divider().padding(.leading, 20)
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            Text(
-                                AppStrings.localized(
-                                    "content.assignment.select_child",
-                                    defaultValue: "Select a child"
-                                )
-                            )
-                                .font(.system(size: 15))
-                                .foregroundColor(.secondary)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 40)
-                        }
+                        itemPreview
                     }
                     .padding(.bottom, 80)
                 }
@@ -422,7 +376,7 @@ private struct GuideDetailView: View {
                     }
 
                     Button {
-                        Task { await saveTemplate() }
+                        Task { await saveGuide() }
                     } label: {
                         Text(AppStrings.localized("app.action.save", defaultValue: "Save"))
                             .font(.system(size: 16, weight: .semibold))
@@ -466,7 +420,7 @@ private struct GuideDetailView: View {
 
     // MARK: - Save
 
-    private func saveTemplate() async {
+    private func saveGuide() async {
         guard let child = selectedChild,
               store.familyId != nil else { return }
         let birthDate = child.birthDate ?? pickedDate
@@ -532,16 +486,65 @@ private struct GuideDetailView: View {
         )
     }
 
-    private static let dateFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        return f
-    }()
+}
 
-    private static func dateString(from date: Date) -> String {
-        dateFormatter.string(from: date)
+private extension GuideDetailView {
+    @ViewBuilder
+    var itemPreview: some View {
+        if selectedChild != nil {
+            GuideItemPreview(items: resolvedItems)
+        } else {
+            Text(
+                AppStrings.localized(
+                    "content.assignment.select_child",
+                    defaultValue: "Select a child"
+                )
+            )
+                .font(.system(size: 15))
+                .foregroundColor(.secondary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 40)
+        }
     }
+}
 
+private struct GuideItemPreview: View {
+    let items: [ResolvedGuideEntry]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if items.contains(where: \.isPast) {
+                Text(
+                    AppStrings.localized(
+                        "content.assignment.past_items_skipped",
+                        defaultValue: "Todos whose dates have already passed will not be added."
+                    )
+                )
+                    .font(.system(size: 13))
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, 20)
+            }
+
+            VStack(spacing: 0) {
+                ForEach(items, id: \.item.id) { entry in
+                    HStack {
+                        Text(entry.item.displayTitle)
+                            .font(.system(size: 15, weight: .semibold))
+                        Spacer()
+                        Text(WindowDisplayFormatter.format(entry.window))
+                            .font(.system(size: 13))
+                    }
+                    .foregroundColor(entry.isPast ? .secondary.opacity(0.5) : .primary)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+
+                    if entry.item.id != items.last?.item.id {
+                        Divider().padding(.leading, 20)
+                    }
+                }
+            }
+        }
+    }
 }
 
 // MARK: - Child Date Card
