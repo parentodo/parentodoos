@@ -11,6 +11,7 @@ const FIRESTORE_URL = process.env.FIRESTORE_EMULATOR_HOST
 const PROJECT_ID = process.env.GCLOUD_PROJECT || "parentodo-4e4c6";
 const DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || "(default)";
 const BASE = `${FIRESTORE_URL}/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents`;
+const DOCUMENT_NAME_BASE = `projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents`;
 
 const s = (value) => value == null ? { nullValue: null } : { stringValue: value };
 const i = (value) => ({ integerValue: String(value) });
@@ -46,6 +47,24 @@ async function firestore(method, path, token, fields) {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body,
+  });
+}
+
+async function commit(writes, token) {
+  return fetch(`${BASE}:commit`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({
+      writes: writes.map(({ path, fields }) => ({
+        update: {
+          name: `${DOCUMENT_NAME_BASE}/${path}`,
+          fields,
+        },
+      })),
+    }),
   });
 }
 
@@ -88,6 +107,15 @@ function memberDoc(uid, role = "parent", overrides = {}) {
     archived_at: n(),
     deleted_at: n(),
     created_at: ts(),
+    updated_at: ts(),
+    ...overrides,
+  };
+}
+
+function userDoc(familyId, memberId, overrides = {}) {
+  return {
+    family_id: familyId == null ? n() : s(familyId),
+    member_id: memberId == null ? n() : s(memberId),
     updated_at: ts(),
     ...overrides,
   };
@@ -798,6 +826,142 @@ async function main() {
     owner.idToken,
     activity({ action: s(".todoDone") })
   ));
+
+  const departing = await signUp("departing-parent");
+  const remaining = await signUp("remaining-parent");
+  const departureFamilyId = `depart-${Date.now()}`;
+  const departureRoot = `family/${departureFamilyId}`;
+  const departureFamilyCreatedAt = ts("2026-06-01T00:00:00.000Z");
+  const departingMemberCreatedAt = ts("2026-06-01T00:01:00.000Z");
+  const remainingMemberCreatedAt = ts("2026-06-01T00:02:00.000Z");
+  await expectAllowed("departing parent can create user link fixture", firestore(
+    "PATCH",
+    `users/${departing.localId}`,
+    departing.idToken,
+    userDoc(departureFamilyId, "departing-parent-member")
+  ));
+  await expectAllowed("remaining parent can create user link fixture", firestore(
+    "PATCH",
+    `users/${remaining.localId}`,
+    remaining.idToken,
+    userDoc(departureFamilyId, "remaining-parent-member")
+  ));
+  await expectAllowed("departing parent can create family fixture", firestore(
+    "PATCH",
+    departureRoot,
+    departing.idToken,
+    familyDoc(
+      departing.localId,
+      [],
+      [departing.localId, remaining.localId],
+      [departing.localId, remaining.localId],
+      { created_at: departureFamilyCreatedAt }
+    )
+  ));
+  await expectAllowed("departing parent can create own parent member fixture", firestore(
+    "PATCH",
+    `${departureRoot}/members/departing-parent-member`,
+    departing.idToken,
+    memberDoc(departing.localId, "parent", { created_at: departingMemberCreatedAt })
+  ));
+  await expectAllowed("departing parent can create remaining parent member fixture", firestore(
+    "PATCH",
+    `${departureRoot}/members/remaining-parent-member`,
+    departing.idToken,
+    memberDoc(remaining.localId, "parent", { created_at: remainingMemberCreatedAt })
+  ));
+  await expectAllowed("atomic self parent departure is allowed", commit([
+    {
+      path: departureRoot,
+      fields: familyDoc(
+        departing.localId,
+        [departing.localId],
+        [remaining.localId],
+        [remaining.localId],
+        { created_at: departureFamilyCreatedAt }
+      ),
+    },
+    {
+      path: `${departureRoot}/members/departing-parent-member`,
+      fields: memberDoc(departing.localId, "parent", {
+        archived_at: ts(),
+        archived_by: s(departing.localId),
+        deletion_reason: s("selfLeft"),
+        deleted_at: n(),
+        scheduled_hard_delete_at: n(),
+        created_at: departingMemberCreatedAt,
+      }),
+    },
+    {
+      path: `users/${departing.localId}`,
+      fields: userDoc(null, null),
+    },
+  ], departing.idToken));
+  await expectDenied("archived departed parent cannot write family after leaving", firestore(
+    "PATCH",
+    departureRoot,
+    departing.idToken,
+    familyDoc(
+      departing.localId,
+      [departing.localId],
+      [remaining.localId, departing.localId],
+      [remaining.localId]
+    )
+  ));
+
+  const partial = await signUp("partial-departure");
+  const partialFamilyId = `partial-${Date.now()}`;
+  const partialRoot = `family/${partialFamilyId}`;
+  const partialFamilyCreatedAt = ts("2026-06-01T00:03:00.000Z");
+  const partialMemberCreatedAt = ts("2026-06-01T00:04:00.000Z");
+  await expectAllowed("partial departure user fixture is created", firestore(
+    "PATCH",
+    `users/${partial.localId}`,
+    partial.idToken,
+    userDoc(partialFamilyId, "partial-parent-member")
+  ));
+  await expectAllowed("partial departure family fixture is created", firestore(
+    "PATCH",
+    partialRoot,
+    partial.idToken,
+    familyDoc(partial.localId, [], [partial.localId], [partial.localId], {
+      created_at: partialFamilyCreatedAt,
+    })
+  ));
+  await expectAllowed("partial departure parent member fixture is created", firestore(
+    "PATCH",
+    `${partialRoot}/members/partial-parent-member`,
+    partial.idToken,
+    memberDoc(partial.localId, "parent", { created_at: partialMemberCreatedAt })
+  ));
+  await expectDenied("partial self departure without user link clear is denied", commit([
+    {
+      path: partialRoot,
+      fields: familyDoc(
+        partial.localId,
+        [partial.localId],
+        [],
+        [],
+        {
+          deleted_at: ts(),
+          scheduled_hard_delete_at: ts(minutesFromNow(30 * 24 * 60)),
+          deletion_requested_by: s(partial.localId),
+          created_at: partialFamilyCreatedAt,
+        }
+      ),
+    },
+    {
+      path: `${partialRoot}/members/partial-parent-member`,
+      fields: memberDoc(partial.localId, "parent", {
+        archived_at: ts(),
+        archived_by: s(partial.localId),
+        deletion_reason: s("selfLeft"),
+        deleted_at: n(),
+        scheduled_hard_delete_at: n(),
+        created_at: partialMemberCreatedAt,
+      }),
+    },
+  ], partial.idToken));
 
   console.log(`Firestore rules tests passed: ${passed}`);
 }

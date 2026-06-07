@@ -368,17 +368,21 @@ struct FamilyDataStoreShiftTests {
         #expect(store.todos.first { $0.id == "done" }?.status == .done)
     }
 
-    @Test("requestFamilyDeletion records confirmation through repository")
-    @MainActor func requestFamilyDeletionRecordsConfirmation() async throws {
+    @Test("departParent archives self parent through repository")
+    @MainActor func departParentArchivesSelfParent() async throws {
         let familyRepo = MockFamilyRepository()
         let store = FamilyDataStore(familyRepo: familyRepo)
         store.familyId = "test-fam"
+        store.members = [
+            makeMember(id: "parent-1", role: .parent, userId: "user-1")
+        ]
 
-        try await store.requestFamilyDeletion(by: "user-1", confirmationName: "Parentodo")
+        try await store.departParent(memberId: "parent-1", userId: "user-1")
 
-        #expect(familyRepo.markFamilyPendingDeletionCalled)
-        #expect(familyRepo.capturedDeletionUserId == "user-1")
-        #expect(familyRepo.capturedDeletionConfirmationName == "Parentodo")
+        #expect(familyRepo.departParentCalled)
+        #expect(familyRepo.capturedDepartedMemberId == "parent-1")
+        #expect(familyRepo.capturedDepartedUserId == "user-1")
+        #expect(store.members[0].isArchived)
     }
 }
 

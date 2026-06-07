@@ -4,8 +4,10 @@ const {
   addDays,
   archiveFields,
   planExpiredTodoPurge,
+  familyHardDeleteEligibility,
   planMemberHardDeleteCascade,
   planMemberAnchorRecalculation,
+  planFamilyHardDelete,
   validateMinIntervalChain,
   planChainShiftCommit,
   planCriticalGuideUpgrade,
@@ -58,6 +60,91 @@ test("member hard delete archives recoverable todos and deletes only that member
   assert.equal(plan.todoUpdates[0].fields.pending_purge_at.toISOString(), "2026-07-01T12:00:00.000Z");
   assert.equal(plan.activities[0].action, ".memberDeleted");
   assert.deepEqual(plan.activities[0].target_todo_ids, ["todo-1", "todo-2"]);
+});
+
+test("family hard delete is eligible only when deleted and scheduled time expired", () => {
+  assert.deepEqual(
+    familyHardDeleteEligibility({
+      id: "fam",
+      deleted_at: "2026-05-01T00:00:00.000Z",
+      scheduled_hard_delete_at: "2026-05-31T00:00:00.000Z",
+      user_ids: ["u1"],
+      active_parent_user_ids: [],
+      archived_parent_user_ids: ["u1"],
+    }, now),
+    { eligible: true, reason: "eligible", userIds: ["u1"] },
+  );
+  assert.deepEqual(
+    familyHardDeleteEligibility({
+      id: "fam",
+      scheduled_hard_delete_at: "2026-05-31T00:00:00.000Z",
+    }, now),
+    { eligible: false, reason: "missing_deleted_at" },
+  );
+  assert.deepEqual(
+    familyHardDeleteEligibility({
+      id: "fam",
+      deleted_at: "2026-05-01T00:00:00.000Z",
+      scheduled_hard_delete_at: "2026-07-01T00:00:00.000Z",
+    }, now),
+    { eligible: false, reason: "not_due" },
+  );
+});
+
+test("family hard delete plans stale user cleanup only for matching family links", () => {
+  const plan = planFamilyHardDelete({
+    family: {
+      id: "fam",
+      deleted_at: "2026-05-01T00:00:00.000Z",
+      scheduled_hard_delete_at: "2026-05-31T00:00:00.000Z",
+      user_ids: ["u1"],
+      active_parent_user_ids: ["u2"],
+      archived_parent_user_ids: ["u1", "u3"],
+      deletion_requested_by: "u4",
+    },
+    users: {
+      u1: { family_id: "fam" },
+      u2: { family_id: "other" },
+      u3: { family_id: null },
+      u4: { family_id: "fam" },
+    },
+    subcollectionCounts: {},
+  }, now);
+  assert.equal(plan.ok, true);
+  assert.deepEqual(plan.userIds, ["u1", "u2", "u3", "u4"]);
+  assert.deepEqual(plan.userIdsToClear, ["u1", "u4"]);
+  assert.equal(plan.deleteFamily, true);
+});
+
+test("family hard delete chunks subcollection deletes and leaves family until empty", () => {
+  const plan = planFamilyHardDelete({
+    family: {
+      id: "fam",
+      deleted_at: "2026-05-01T00:00:00.000Z",
+      scheduled_hard_delete_at: "2026-05-31T00:00:00.000Z",
+    },
+    subcollectionCounts: {
+      todos: 350,
+      activities: 100,
+      members: 2,
+    },
+  }, now, 400);
+  assert.equal(plan.ok, true);
+  assert.equal(plan.reason, "partial");
+  assert.equal(plan.deleteFamily, false);
+  assert.equal(plan.remainingDocs, 52);
+  assert.equal(Object.values(plan.subcollectionDeletes).reduce((sum, count) => sum + count, 0), 400);
+
+  const rerun = planFamilyHardDelete({
+    family: {
+      id: "fam",
+      deleted_at: "2026-05-01T00:00:00.000Z",
+      scheduled_hard_delete_at: "2026-05-31T00:00:00.000Z",
+    },
+    subcollectionCounts: {},
+  }, now, 400);
+  assert.equal(rerun.reason, "complete");
+  assert.equal(rerun.deleteFamily, true);
 });
 
 test("member anchor recalculation updates only affected member pending todos", () => {

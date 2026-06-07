@@ -12,8 +12,6 @@ struct SettingView: View {
     @State private var enabledCategories: Set<TimeCategory> = Set(TimeCategory.allCases)
     @State private var showBackupAlert = false
     @State private var lifecycleError: String?
-    @State private var showFamilyDeletionConfirmation = false
-    @State private var familyDeletionName = ""
 
     init(
         authRepository: AuthRepositoryProtocol,
@@ -43,15 +41,6 @@ private extension SettingView {
             .task { configureViewModelIfNeeded() }
             .modifier(InvitePresentationModifier(viewModel: $viewModel))
             .modifier(BackupAndLifecycleAlertModifier(showBackupAlert: $showBackupAlert, lifecycleError: $lifecycleError))
-            .modifier(
-                FamilyDeletionAlertModifier(
-                    showFamilyDeletionConfirmation: $showFamilyDeletionConfirmation,
-                    familyDeletionName: $familyDeletionName,
-                    requestFamilyDeletion: {
-                        Task { await requestFamilyDeletion() }
-                    }
-                )
-            )
             .modifier(LogoutAlertModifier(viewModel: $viewModel))
     }
 
@@ -75,7 +64,6 @@ private extension SettingView {
             periodDisplaySection
             premiumPlanSection
             backupSection
-            familyDeletionSection
             debugSection
             logoutSection
         }
@@ -240,27 +228,6 @@ private extension SettingView {
         }
     }
 
-    private var familyDeletionSection: some View {
-        Section {
-            Button(
-                AppStrings.localized("settings.family_deletion.request", defaultValue: "Request family deletion"),
-                role: .destructive
-            ) {
-                showFamilyDeletionConfirmation = true
-            }
-        } header: {
-            Text(AppStrings.localized("settings.family_deletion.title", defaultValue: "Family deletion"))
-        } footer: {
-            Text(
-                AppStrings.localized(
-                    "settings.family_deletion.footer",
-                    defaultValue: "Last-parent deletion enters pending deletion; "
-                        + "hard-delete automation is tracked separately."
-                )
-            )
-        }
-    }
-
     @ViewBuilder
     private var debugSection: some View {
         #if DEBUG
@@ -342,8 +309,11 @@ private extension SettingView {
     private func archiveMember(_ member: FamilyMemberInfo) async {
         guard let uid = appState.currentUserUID else { return }
         do {
-            let reason = member.isParent && member.userId == uid ? "selfLeft" : "memberArchived"
-            try await store.archiveMember(memberId: member.id, by: uid, reason: reason)
+            if member.isParent && member.userId == uid {
+                try await store.departParent(memberId: member.id, userId: uid)
+            } else {
+                try await store.archiveMember(memberId: member.id, by: uid, reason: "memberArchived")
+            }
         } catch {
             lifecycleError = AppStrings.localized(
                 "settings.member.archive_failed",
@@ -389,19 +359,6 @@ private extension SettingView {
         }
     }
 
-    private func requestFamilyDeletion() async {
-        guard let uid = appState.currentUserUID else { return }
-        do {
-            try await store.requestFamilyDeletion(by: uid, confirmationName: familyDeletionName)
-            familyDeletionName = ""
-        } catch {
-            lifecycleError = AppStrings.localized(
-                "settings.family_deletion.failed",
-                defaultValue: "Failed to request family deletion."
-            )
-            CrashLogger.recordError(error, context: ["action": "requestFamilyDeletion"])
-        }
-    }
 }
 
 // MARK: - Share Sheet

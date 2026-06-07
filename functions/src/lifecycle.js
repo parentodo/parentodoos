@@ -1,6 +1,14 @@
 const ARCHIVE_RETENTION_DAYS = 30;
 const ACTIVE_TODO_STATUSES = new Set(["pending", "done", "skipped"]);
 const ANCHOR_FIELDS = ["birth_date", "is_born", "anchors"];
+const FAMILY_HARD_DELETE_SUBCOLLECTIONS = [
+  "members",
+  "todos",
+  "activities",
+  "guideSubscriptions",
+  "invites",
+  "guides",
+];
 
 function toDate(value) {
   if (!value) return null;
@@ -52,6 +60,63 @@ function planExpiredTodoPurge({ todos = [], activities = [] }, now = new Date())
       .filter((activity) => (activity.target_todo_ids || []).some((id) => todoIds.has(id)))
       .map((activity) => activity.id)
       .sort(),
+  };
+}
+
+function uniqueStrings(values = []) {
+  return [...new Set(values.filter((value) => typeof value === "string" && value.length > 0))].sort();
+}
+
+function candidateFamilyHardDeleteUserIds(family = {}) {
+  return uniqueStrings([
+    ...(Array.isArray(family.user_ids) ? family.user_ids : []),
+    ...(Array.isArray(family.active_parent_user_ids) ? family.active_parent_user_ids : []),
+    ...(Array.isArray(family.archived_parent_user_ids) ? family.archived_parent_user_ids : []),
+    family.deletion_requested_by,
+  ]);
+}
+
+function familyHardDeleteEligibility(family = {}, now = new Date()) {
+  const scheduledAt = toDate(family.scheduled_hard_delete_at);
+  if (!scheduledAt || scheduledAt.getTime() > now.getTime()) {
+    return { eligible: false, reason: "not_due" };
+  }
+  if (family.deleted_at == null) {
+    return { eligible: false, reason: "missing_deleted_at" };
+  }
+  return {
+    eligible: true,
+    reason: "eligible",
+    userIds: candidateFamilyHardDeleteUserIds(family),
+  };
+}
+
+function planFamilyHardDelete({ family = {}, users = {}, subcollectionCounts = {} }, now = new Date(), batchLimit = 400) {
+  const eligibility = familyHardDeleteEligibility(family, now);
+  if (!eligibility.eligible) {
+    return { ok: false, reason: eligibility.reason, userIds: [], userIdsToClear: [], subcollectionDeletes: {}, deleteFamily: false };
+  }
+
+  const userIdsToClear = eligibility.userIds.filter((uid) => users[uid]?.family_id === family.id);
+  let remainingBudget = batchLimit;
+  const subcollectionDeletes = {};
+  let remainingDocs = 0;
+  for (const name of FAMILY_HARD_DELETE_SUBCOLLECTIONS) {
+    const count = Number(subcollectionCounts[name] || 0);
+    const deleteCount = Math.min(count, remainingBudget);
+    subcollectionDeletes[name] = deleteCount;
+    remainingBudget -= deleteCount;
+    remainingDocs += count - deleteCount;
+  }
+
+  return {
+    ok: true,
+    reason: remainingDocs > 0 ? "partial" : "complete",
+    userIds: eligibility.userIds,
+    userIdsToClear,
+    subcollectionDeletes,
+    deleteFamily: remainingDocs === 0,
+    remainingDocs,
   };
 }
 
@@ -404,10 +469,14 @@ function chainShiftConflictResult(todoIds, beforeTodos, actorMemberId, now, viol
 module.exports = {
   ARCHIVE_RETENTION_DAYS,
   ACTIVE_TODO_STATUSES,
+  FAMILY_HARD_DELETE_SUBCOLLECTIONS,
   addDays,
   archiveFields,
   isExpiredArchivedTodo,
   planExpiredTodoPurge,
+  candidateFamilyHardDeleteUserIds,
+  familyHardDeleteEligibility,
+  planFamilyHardDelete,
   planMemberHardDeleteCascade,
   anchorChanged,
   resolveMemberAnchorDate,

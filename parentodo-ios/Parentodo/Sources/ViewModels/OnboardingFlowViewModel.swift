@@ -133,14 +133,16 @@ final class OnboardingFlowViewModel {
     ) async throws -> FamilyCreationResult {
         if let token = effectiveInviteToken,
            let familyId = effectiveFamilyId {
-            try await familyRepo.joinFamily(
+            let joinResult = try await familyRepo.joinFamily(
                 familyId: familyId,
                 userId: uid,
                 inviteToken: token,
                 children: childInputs
             )
-            // joinFamily doesn't return child IDs — skip todo creation for invited users
-            return FamilyCreationResult(familyId: familyId, childMemberIds: [])
+            return FamilyCreationResult(
+                familyId: joinResult.familyId,
+                childMemberIds: joinResult.childMemberIds
+            )
         } else {
             return try await familyRepo.createFamily(
                 userId: uid,

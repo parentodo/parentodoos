@@ -49,6 +49,11 @@ final class MockFamilyRepository: FamilyRepositoryProtocol {
     var createInviteCalled = false
     var stubbedInviteResult = InviteResult(token: "mock-invite-token", shortCode: "123456")
     var joinFamilyCalled = false
+    var stubbedJoinFamilyResult = JoinFamilyResult(
+        familyId: "mock-family-id",
+        parentMemberId: "mock-parent-1",
+        childMemberIds: ["mock-child-1"]
+    )
     var stubbedInvite: Invite?
 
     func createInvite(familyId: String, userId: String) async throws -> InviteResult {
@@ -64,19 +69,25 @@ final class MockFamilyRepository: FamilyRepositoryProtocol {
         stubbedInvite
     }
 
-    func joinFamily(familyId: String, userId: String, inviteToken: String, children: [ChildInput]) async throws {
+    func joinFamily(
+        familyId: String,
+        userId: String,
+        inviteToken: String,
+        children: [ChildInput]
+    ) async throws -> JoinFamilyResult {
         joinFamilyCalled = true
+        return stubbedJoinFamilyResult
     }
 
     var archiveMemberCalled = false
     var restoreMemberCalled = false
-    var markFamilyPendingDeletionCalled = false
+    var departParentCalled = false
     var capturedArchivedMemberId: String?
     var capturedArchivedByUserId: String?
     var capturedArchiveReason: String?
     var capturedRestoredMemberId: String?
-    var capturedDeletionUserId: String?
-    var capturedDeletionConfirmationName: String?
+    var capturedDepartedMemberId: String?
+    var capturedDepartedUserId: String?
 
     func archiveMember(familyId: String, memberId: String, userId: String, reason: String) async throws {
         archiveMemberCalled = true
@@ -90,9 +101,9 @@ final class MockFamilyRepository: FamilyRepositoryProtocol {
         capturedRestoredMemberId = memberId
     }
 
-    func markFamilyPendingDeletion(familyId: String, userId: String, confirmationName: String) async throws {
-        markFamilyPendingDeletionCalled = true
-        capturedDeletionUserId = userId
-        capturedDeletionConfirmationName = confirmationName
+    func departParent(familyId: String, memberId: String, userId: String) async throws {
+        departParentCalled = true
+        capturedDepartedMemberId = memberId
+        capturedDepartedUserId = userId
     }
 }

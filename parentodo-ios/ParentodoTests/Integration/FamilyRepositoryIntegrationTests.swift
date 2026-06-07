@@ -403,6 +403,87 @@ struct FamilyRepositoryIntegrationTests {
         }
     }
 
+    // MARK: - departParent
+
+    @Test("departParent archives self parent and keeps family active when another parent remains")
+    @MainActor func departParentWithRemainingParent() async throws {
+        let repo = FamilyRepository()
+        let creatorId = "integ-depart-creator-\(UUID().uuidString.prefix(8))"
+        let joinerId = "integ-depart-joiner-\(UUID().uuidString.prefix(8))"
+        try await seedUser(uid: creatorId)
+        try await seedUser(uid: joinerId)
+
+        let familyId = try await repo.createFamily(
+            userId: creatorId,
+            memberName: "Creator",
+            gender: "female",
+            birthDate: nil,
+            children: []
+        ).familyId
+        let inviteResult = try await repo.createInvite(familyId: familyId, userId: creatorId)
+        let joinResult = try await repo.joinFamily(
+            familyId: familyId,
+            userId: joinerId,
+            inviteToken: inviteResult.token,
+            children: []
+        )
+
+        try await repo.departParent(familyId: familyId, memberId: joinResult.parentMemberId, userId: joinerId)
+
+        let db = UserRepository.firestoreDB
+        let familySnap = try await db.collection("family").document(familyId).getDocument()
+        let family = familySnap.data()
+        #expect((family?["user_ids"] as? [String]) == [creatorId])
+        #expect((family?["active_parent_user_ids"] as? [String]) == [creatorId])
+        #expect((family?["archived_parent_user_ids"] as? [String])?.contains(joinerId) == true)
+        #expect(family?["deleted_at"] == nil)
+        #expect(family?["scheduled_hard_delete_at"] == nil)
+
+        let memberSnap = try await db.collection("family").document(familyId)
+            .collection("members").document(joinResult.parentMemberId).getDocument()
+        #expect((memberSnap.data()?["archived_at"] as? Timestamp) != nil)
+        #expect(memberSnap.data()?["archived_by"] as? String == joinerId)
+        #expect(memberSnap.data()?["deletion_reason"] as? String == "selfLeft")
+
+        let userSnap = try await db.collection("users").document(joinerId).getDocument()
+        #expect(userSnap.data()?["family_id"] is NSNull)
+        #expect(userSnap.data()?["member_id"] is NSNull)
+    }
+
+    @Test("departParent marks family pending deletion when last parent leaves")
+    @MainActor func departParentLastParentSchedulesFamilyDeletion() async throws {
+        let repo = FamilyRepository()
+        let userId = "integ-depart-last-\(UUID().uuidString.prefix(8))"
+        try await seedUser(uid: userId)
+
+        let familyId = try await repo.createFamily(
+            userId: userId,
+            memberName: "Solo",
+            gender: "female",
+            birthDate: nil,
+            children: []
+        ).familyId
+        let db = UserRepository.firestoreDB
+        let userSnap = try await db.collection("users").document(userId).getDocument()
+        let memberId = try #require(userSnap.data()?["member_id"] as? String)
+
+        try await repo.departParent(familyId: familyId, memberId: memberId, userId: userId)
+
+        let familySnap = try await db.collection("family").document(familyId).getDocument()
+        let family = familySnap.data()
+        #expect((family?["user_ids"] as? [String])?.isEmpty == true)
+        #expect((family?["active_parent_user_ids"] as? [String])?.isEmpty == true)
+        #expect((family?["archived_parent_user_ids"] as? [String])?.contains(userId) == true)
+        #expect((family?["deleted_at"] as? Timestamp) != nil)
+        #expect((family?["scheduled_hard_delete_at"] as? Timestamp) != nil)
+        #expect(family?["deletion_requested_by"] as? String == userId)
+        #expect(family?["deletion_confirmation_name"] == nil)
+
+        let departedUserSnap = try await db.collection("users").document(userId).getDocument()
+        #expect(departedUserSnap.data()?["family_id"] is NSNull)
+        #expect(departedUserSnap.data()?["member_id"] is NSNull)
+    }
+
     // MARK: - fetchMembersWithNullBirthDate
 
     @Test("fetchMembersWithNullBirthDate returns members with null birth_date")

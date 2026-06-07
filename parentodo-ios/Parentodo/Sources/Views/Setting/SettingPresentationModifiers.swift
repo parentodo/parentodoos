@@ -83,41 +83,6 @@ struct BackupAndLifecycleAlertModifier: ViewModifier {
     }
 }
 
-struct FamilyDeletionAlertModifier: ViewModifier {
-    @Binding var showFamilyDeletionConfirmation: Bool
-    @Binding var familyDeletionName: String
-    let requestFamilyDeletion: () -> Void
-
-    func body(content: Content) -> some View {
-        content
-            .alert(
-                AppStrings.localized("settings.family_deletion.request", defaultValue: "Request family deletion"),
-                isPresented: $showFamilyDeletionConfirmation
-            ) {
-                TextField(
-                    AppStrings.localized("settings.family_deletion.type_name", defaultValue: "Type family name"),
-                    text: $familyDeletionName
-                )
-                Button(AppStrings.localized("app.action.cancel", defaultValue: "Cancel"), role: .cancel) {
-                    familyDeletionName = ""
-                }
-                Button(
-                    AppStrings.localized("settings.family_deletion.request_short", defaultValue: "Request deletion"),
-                    role: .destructive,
-                    action: requestFamilyDeletion
-                )
-            } message: {
-                Text(
-                    AppStrings.localized(
-                        "settings.family_deletion.warning",
-                        defaultValue: "This marks the family for pending deletion. "
-                            + "Type the family name or confirmation label to continue."
-                    )
-                )
-            }
-    }
-}
-
 struct LogoutAlertModifier: ViewModifier {
     @Binding var viewModel: SettingViewModel?
 

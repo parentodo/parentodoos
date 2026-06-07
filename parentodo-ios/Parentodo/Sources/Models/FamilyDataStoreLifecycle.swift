@@ -265,13 +265,19 @@ extension FamilyDataStore {
         }
     }
 
-    func requestFamilyDeletion(by userId: String, confirmationName: String) async throws {
+    func departParent(memberId: String, userId: String) async throws {
         guard let familyId else { return }
-        try await familyRepo.markFamilyPendingDeletion(
+        try await familyRepo.departParent(
             familyId: familyId,
-            userId: userId,
-            confirmationName: confirmationName
+            memberId: memberId,
+            userId: userId
         )
+        members = members.map {
+            $0.id == memberId ? $0.lifecycleCopy(archivedAt: Date(), archivedBy: userId) : $0
+        }
+        if members.filter({ $0.isParent && !$0.isArchived }).isEmpty {
+            self.familyId = nil
+        }
     }
 }
 

@@ -5,6 +5,8 @@ const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const logger = require("firebase-functions/logger");
 const {
   purgeExpiredArchivedTodos,
+  purgeExpiredDeletedFamilies,
+  acceptJoinFamily,
   recalculateMemberAnchors,
   cascadeMemberHardDelete,
   applyCriticalGuideUpgrade,
@@ -25,6 +27,16 @@ exports.purgeExpiredArchivedTodos = onSchedule("every 24 hours", async () => {
     results.push({ databaseId, ...result });
   }
   logger.info("Expired archived todo purge complete", { results });
+  return results;
+});
+
+exports.purgeExpiredDeletedFamilies = onSchedule("every 24 hours", async () => {
+  const results = [];
+  for (const databaseId of DATABASES) {
+    const result = await purgeExpiredDeletedFamilies(databaseId);
+    results.push({ databaseId, ...result });
+  }
+  logger.info("Expired deleted family purge complete", { results });
   return results;
 });
 
@@ -116,4 +128,38 @@ exports.commitChainShift = onCall(async (request) => {
     throw new HttpsError("failed-precondition", result.reason, result);
   }
   return result;
+});
+
+exports.acceptJoinFamily = onCall(async (request) => {
+  if (!request.auth?.uid) {
+    throw new HttpsError("unauthenticated", "Authentication is required.");
+  }
+  const {
+    databaseId = "parentodo-dev",
+    familyId,
+    userId,
+    inviteToken,
+    children = [],
+  } = request.data || {};
+  if (!DATABASES.includes(databaseId)) {
+    throw new HttpsError("invalid-argument", "Unsupported databaseId.");
+  }
+  if (request.auth.uid !== userId) {
+    throw new HttpsError("permission-denied", "Authenticated user must match userId.");
+  }
+  if (!familyId || !userId || !inviteToken || !Array.isArray(children)) {
+    throw new HttpsError("invalid-argument", "familyId, userId, inviteToken, and children are required.");
+  }
+  try {
+    return await acceptJoinFamily(databaseId, { familyId, userId, inviteToken, children });
+  } catch (error) {
+    const reason = error?.message || "join_failed";
+    if (["family_not_found", "invite_not_found"].includes(reason)) {
+      throw new HttpsError("not-found", reason);
+    }
+    if (["family_deleted", "invite_already_used", "invite_expired", "already_in_family"].includes(reason)) {
+      throw new HttpsError("failed-precondition", reason);
+    }
+    throw error;
+  }
 });

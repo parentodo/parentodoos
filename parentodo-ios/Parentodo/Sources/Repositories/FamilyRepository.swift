@@ -1,5 +1,7 @@
 import Foundation
-import FirebaseFirestore
+import FirebaseAuth
+import FirebaseCore
+@preconcurrency import FirebaseFirestore
 
 // MARK: - Protocol (Foundation-only types)
 
@@ -13,6 +15,12 @@ struct ChildInput {
 struct FamilyCreationResult: Sendable {
     let familyId: String
     let childMemberIds: [String]  // ordered same as input children
+}
+
+struct JoinFamilyResult: Sendable {
+    let familyId: String
+    let parentMemberId: String
+    let childMemberIds: [String]
 }
 
 struct InviteResult: Sendable {
@@ -37,6 +45,15 @@ enum InviteError: Error {
     case familyNotFound
 }
 
+struct DepartParentTransactionContext {
+    let familyRef: DocumentReference
+    let memberRef: DocumentReference
+    let userRef: DocumentReference
+    let memberId: String
+    let userId: String
+    let now: Date
+}
+
 @MainActor
 protocol FamilyRepositoryProtocol: Sendable {
     func createFamily(
@@ -51,10 +68,10 @@ protocol FamilyRepositoryProtocol: Sendable {
     func joinFamily(
         familyId: String, userId: String,
         inviteToken: String, children: [ChildInput]
-    ) async throws
+    ) async throws -> JoinFamilyResult
     func archiveMember(familyId: String, memberId: String, userId: String, reason: String) async throws
     func restoreMember(familyId: String, memberId: String) async throws
-    func markFamilyPendingDeletion(familyId: String, userId: String, confirmationName: String) async throws
+    func departParent(familyId: String, memberId: String, userId: String) async throws
 }
 
 // MARK: - Implementation
@@ -158,7 +175,29 @@ final class FamilyRepository: FamilyRepositoryProtocol {
         userId: String,
         inviteToken: String,
         children: [ChildInput]
-    ) async throws {
+    ) async throws -> JoinFamilyResult {
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            return try await callAcceptJoinFamily(
+                familyId: familyId,
+                userId: userId,
+                inviteToken: inviteToken,
+                children: children
+            )
+        }
+        return try await joinFamilyDirectlyForTesting(
+            familyId: familyId,
+            userId: userId,
+            inviteToken: inviteToken,
+            children: children
+        )
+    }
+
+    private func joinFamilyDirectlyForTesting(
+        familyId: String,
+        userId: String,
+        inviteToken: String,
+        children: [ChildInput]
+    ) async throws -> JoinFamilyResult {
         let familyRef = db.collection("family").document(familyId)
         let inviteRef = familyRef.collection("invites").document(inviteToken)
         let userRef = db.collection("users").document(userId)
@@ -171,6 +210,7 @@ final class FamilyRepository: FamilyRepositoryProtocol {
         batch.updateData([
             "user_ids": FieldValue.arrayUnion([userId]),
             "active_parent_user_ids": FieldValue.arrayUnion([userId]),
+            "archived_parent_user_ids": FieldValue.arrayRemove([userId]),
             "updated_at": FieldValue.serverTimestamp()
         ], forDocument: familyRef)
         batch.setData([
@@ -180,7 +220,7 @@ final class FamilyRepository: FamilyRepositoryProtocol {
             "updated_at": FieldValue.serverTimestamp()
         ], forDocument: parentMemberRef)
 
-        addChildMembers(to: batch, familyRef: familyRef, children: children)
+        let childMemberIds = addChildMembers(to: batch, familyRef: familyRef, children: children)
 
         batch.updateData([
             "family_id": familyId,
@@ -193,6 +233,11 @@ final class FamilyRepository: FamilyRepositoryProtocol {
         ], forDocument: inviteRef)
 
         try await batch.commit()
+        return JoinFamilyResult(
+            familyId: familyId,
+            parentMemberId: parentMemberRef.documentID,
+            childMemberIds: childMemberIds
+        )
     }
 
     func archiveMember(familyId: String, memberId: String, userId: String, reason: String) async throws {
@@ -217,20 +262,22 @@ final class FamilyRepository: FamilyRepositoryProtocol {
             ])
     }
 
-    func markFamilyPendingDeletion(
+    func departParent(
         familyId: String,
-        userId: String,
-        confirmationName: String
+        memberId: String,
+        userId: String
     ) async throws {
-        let scheduledHardDeleteAt = Calendar.current.date(byAdding: .day, value: 30, to: Date()) ?? Date()
-        try await db.collection("family").document(familyId)
-            .updateData([
-                "deleted_at": FieldValue.serverTimestamp(),
-                "scheduled_hard_delete_at": Timestamp(date: scheduledHardDeleteAt),
-                "deletion_requested_by": userId,
-                "deletion_confirmation_name": confirmationName,
-                "updated_at": FieldValue.serverTimestamp()
-            ])
+        let familyRef = db.collection("family").document(familyId)
+        let context = DepartParentTransactionContext(
+            familyRef: familyRef,
+            memberRef: familyRef.collection("members").document(memberId),
+            userRef: db.collection("users").document(userId),
+            memberId: memberId,
+            userId: userId,
+            now: Date()
+        )
+        nonisolated(unsafe) let transactionBlock = Self.makeDepartParentTransactionBlock(context)
+        _ = try await db.runTransaction(transactionBlock)
     }
 
     // MARK: - Private Helpers
