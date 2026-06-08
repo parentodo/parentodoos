@@ -15,32 +15,48 @@ struct MainTabView: View {
         TabView(selection: $selectedTab) {
             HomeView(showNewTodo: $showNewTodo, showFilter: $showFilter)
                 .tabItem {
-                    Image(systemName: "list.bullet.rectangle.portrait")
-                    Text(AppStrings.localized("tab.home", defaultValue: "Home"))
+                    Label {
+                        Text(AppStrings.localized("tab.home", defaultValue: "Home"))
+                    } icon: {
+                        Image(systemName: "list.bullet.rectangle.portrait")
+                    }
+                    .accessibilityIdentifier("tab-home")
                 }
                 .tag(MainTab.home)
                 .accessibilityIdentifier("tab-home")
 
             ContentsView()
                 .tabItem {
-                    Image(systemName: "list.bullet")
-                    Text(AppStrings.localized("tab.guides", defaultValue: "Guides"))
+                    Label {
+                        Text(AppStrings.localized("tab.guides", defaultValue: "Guides"))
+                    } icon: {
+                        Image(systemName: "list.bullet")
+                    }
+                    .accessibilityIdentifier("tab-guides")
                 }
                 .tag(MainTab.contents)
                 .accessibilityIdentifier("tab-guides")
 
             ActivityFeedView()
                 .tabItem {
-                    Image(systemName: "clock.arrow.circlepath")
-                    Text(AppStrings.localized("tab.activity", defaultValue: "Activity"))
+                    Label {
+                        Text(AppStrings.localized("tab.activity", defaultValue: "Activity"))
+                    } icon: {
+                        Image(systemName: "clock.arrow.circlepath")
+                    }
+                    .accessibilityIdentifier("tab-activity")
                 }
                 .tag(MainTab.activity)
                 .accessibilityIdentifier("tab-activity")
 
             StatusView()
                 .tabItem {
-                    Image(systemName: "checkmark.circle")
-                    Text(AppStrings.localized("tab.status", defaultValue: "Status"))
+                    Label {
+                        Text(AppStrings.localized("tab.status", defaultValue: "Status"))
+                    } icon: {
+                        Image(systemName: "checkmark.circle")
+                    }
+                    .accessibilityIdentifier("tab-status")
                 }
                 .tag(MainTab.status)
                 .accessibilityIdentifier("tab-status")
@@ -51,8 +67,12 @@ struct MainTabView: View {
                 userRepository: userRepository
             )
                 .tabItem {
-                    Image(systemName: "slider.horizontal.3")
-                    Text(AppStrings.localized("tab.settings", defaultValue: "Settings"))
+                    Label {
+                        Text(AppStrings.localized("tab.settings", defaultValue: "Settings"))
+                    } icon: {
+                        Image(systemName: "slider.horizontal.3")
+                    }
+                    .accessibilityIdentifier("tab-settings")
                 }
                 .tag(MainTab.setting)
                 .accessibilityIdentifier("tab-settings")

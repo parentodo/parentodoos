@@ -162,12 +162,46 @@ struct GuideSelectionViewRenderTests {
         #expect(image != nil)
     }
 
-    @Test("renders with selections")
-    @MainActor func withSelectionsRender() {
+    @Test("renders with selection")
+    @MainActor func withSelectionRender() {
         let state = OnboardingState()
         state.step = .guideSelection
-        state.selectedGuides = ["出産準備", "予防接種", "離乳食"]
+        state.selectedGuides = ["us_ca_kindergarten_launch"]
         let view = GuideSelectionView(state: state, onBack: {}, onComplete: {})
+        let image = RenderTestHelpers.render(view)
+        #expect(image != nil)
+    }
+}
+
+@Suite("GuideTodoTitlePreview Render")
+struct GuideTodoTitlePreviewRenderTests {
+    @Test("renders todo title preview")
+    @MainActor func defaultRender() {
+        let guide = Guide(
+            id: "preview_test",
+            anchorType: .birthDate,
+            schoolSystem: nil,
+            title: "Preview Guide",
+            subtitle: "Shows Todo titles first",
+            icon: "checkmark",
+            items: [
+                GuideItem(
+                    id: "first",
+                    title: "First Todo",
+                    scheduleRule: ScheduleRule(distance: DateComponents(day: 1)),
+                    sortOrder: 1,
+                    taskType: nil
+                ),
+                GuideItem(
+                    id: "second",
+                    title: "Second Todo",
+                    scheduleRule: ScheduleRule(distance: DateComponents(day: 2)),
+                    sortOrder: 2,
+                    taskType: nil
+                )
+            ]
+        )
+        let view = GuideTodoTitlePreview(guide: guide, onClose: {})
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }

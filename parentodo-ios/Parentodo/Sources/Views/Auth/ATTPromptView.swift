@@ -40,6 +40,7 @@ struct ATTPromptView: View {
             .padding(.horizontal, 32)
             .disabled(!sceneIsReady)
             .opacity(sceneIsReady ? 1.0 : 0.5)
+            .accessibilityIdentifier("att-continue")
 
             Spacer()
         }

@@ -22,7 +22,7 @@ final class LoginUITest: XCTestCase {
         app = XCUIApplication()
         app.launchArguments.append("--useEmulators")
         app.launchArguments.append("--resetAuth")
-        app.launchArguments.append("--childBirthDate=2013/06/15")
+        app.launchArguments.append("--childBirthDate=2021/06/15")
         app.launch()
     }
 
@@ -52,7 +52,8 @@ final class LoginUITest: XCTestCase {
             dismissKeyboard(context: "child profile name")
         }
 
-        // Birthday: pre-filled by --childBirthDate=2013/06/15 (no interaction needed)
+        // Birthday: pre-filled by --childBirthDate=2021/06/15 so the selected
+        // Kindergarten Guide creates future Todos visible on Home.
 
         // Gender: tap Boy
         let boyButton = app.buttons["onboarding-child-gender-boy"]
@@ -77,6 +78,11 @@ final class LoginUITest: XCTestCase {
             }
         }
 
+        let guidePreviewConfirm = app.buttons["onboarding-guide-preview-confirm"]
+        XCTAssertTrue(guidePreviewConfirm.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["onboarding-guide-preview-close"].exists)
+        guidePreviewConfirm.tap()
+
         // Tap Next to complete guide selection
         let guideNext = app.buttons["onboarding-guide-next"]
         XCTAssertTrue(guideNext.waitForExistence(timeout: 3))
@@ -85,13 +91,10 @@ final class LoginUITest: XCTestCase {
         // === Step 6: Tutorial (if shown) → skip through ===
         // Tutorial has a "Skip" or swipe-through pattern
         for _ in 0..<5 {
-            if app.buttons["Next"].exists {
-                app.buttons["Next"].tap()
-            } else if app.buttons["Start"].exists {
-                app.buttons["Start"].tap()
-                break
-            } else if app.buttons["Get Started"].exists {
-                app.buttons["Get Started"].tap()
+            if app.buttons["tutorial-next"].exists {
+                app.buttons["tutorial-next"].tap()
+            } else if app.buttons["tutorial-start"].exists {
+                app.buttons["tutorial-start"].tap()
                 break
             } else {
                 // Swipe left to advance tutorial pages
@@ -100,10 +103,14 @@ final class LoginUITest: XCTestCase {
             Thread.sleep(forTimeInterval: 0.5)
         }
 
+        let attContinue = app.buttons["att-continue"]
+        if attContinue.waitForExistence(timeout: 3) {
+            attContinue.tap()
+        }
+
         // === Step 7: Should be on Main screen now ===
         // Wait for the home tab content to appear
-        let mainAppeared = app.staticTexts["All Todos"].waitForExistence(timeout: 10)
-            || app.staticTexts["Today"].waitForExistence(timeout: 5)
+        let mainAppeared = app.buttons["tab-home"].waitForExistence(timeout: 10)
 
         if !mainAppeared {
             let screenshot = app.screenshot()
@@ -114,6 +121,10 @@ final class LoginUITest: XCTestCase {
             let allLabels = app.staticTexts.allElementsBoundByIndex.map { $0.label }
             XCTFail("Did not reach main screen after onboarding. Labels: \(allLabels)")
         }
+
+        assertGuideTodosVisibleOnHome()
+
+        try verifyContentsGuidePreviewBoundary()
     }
 
     // MARK: - Helpers
@@ -171,6 +182,57 @@ final class LoginUITest: XCTestCase {
         let continueBtn = app.buttons["login-password-continue-button"]
         XCTAssertTrue(continueBtn.waitForExistence(timeout: 3), "Password continue button not found")
         continueBtn.tap()
+    }
+
+    private func assertGuideTodosVisibleOnHome() {
+        let todoRowPredicate = NSPredicate(format: "identifier BEGINSWITH %@", "todo-row-")
+        let firstTodoRow = app.descendants(matching: .any).matching(todoRowPredicate).firstMatch
+        for _ in 0..<4 {
+            if firstTodoRow.waitForExistence(timeout: 3) {
+                return
+            }
+            app.swipeUp()
+        }
+
+        attachCurrentUIState(named: "home-guide-todos-missing")
+        let allLabels = app.staticTexts.allElementsBoundByIndex.map { $0.label }
+        XCTFail("Guide selection completed, but no Home todo rows were visible. Labels: \(allLabels)")
+    }
+
+    private func verifyContentsGuidePreviewBoundary() throws {
+        let guidesTab = app.buttons["tab-guides"]
+        XCTAssertTrue(guidesTab.waitForExistence(timeout: 5), "Guides tab should be available")
+        guidesTab.tap()
+
+        let guideButton = app.buttons["contents-guide-card-us_ca_childcare_hunt"]
+        if !guideButton.waitForExistence(timeout: 5) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(guideButton.waitForExistence(timeout: 5), "Contents guide card should be available")
+        guideButton.tap()
+
+        let previewConfirm = app.buttons["contents-guide-preview-confirm"]
+        let previewCancel = app.buttons["contents-guide-preview-cancel"]
+        XCTAssertTrue(previewConfirm.waitForExistence(timeout: 3), "Contents Guide tap should open Todo title preview first")
+        XCTAssertTrue(previewCancel.exists, "Contents preview should allow cancel before assignment")
+        XCTAssertFalse(app.buttons["contents-guide-assignment-save"].exists, "Save should not be available before preview confirmation")
+
+        previewCancel.tap()
+        XCTAssertFalse(previewConfirm.waitForExistence(timeout: 2), "Cancel should dismiss preview without entering assignment")
+
+        XCTAssertTrue(guideButton.waitForExistence(timeout: 5), "Guide card should be visible after cancel")
+        guideButton.tap()
+        XCTAssertTrue(previewConfirm.waitForExistence(timeout: 3), "Contents preview should reopen on Guide tap")
+        previewConfirm.tap()
+
+        XCTAssertTrue(
+            app.buttons["contents-guide-assignment-save"].waitForExistence(timeout: 3),
+            "Confirm should enter the existing child/date/save assignment step"
+        )
+        XCTAssertTrue(
+            app.buttons["contents-guide-assignment-close"].exists,
+            "Assignment step should keep the existing close action"
+        )
     }
 
     private func dismissKeyboard(context: String) {

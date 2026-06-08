@@ -3,7 +3,7 @@ import SwiftUI
 
 struct ContentsView: View {
     @Environment(FamilyDataStore.self) private var store
-    @State private var selectedSet: Guide?
+    @State private var selectedGuide: Guide?
 
     var body: some View {
         ScrollView {
@@ -22,7 +22,7 @@ struct ContentsView: View {
                 LazyVStack(spacing: 16) {
                     ForEach(store.browsableGuides) { guide in
                         Button {
-                            selectedSet = guide
+                            selectedGuide = guide
                         } label: {
                             GuideCard(guide: guide)
                         }
@@ -34,7 +34,7 @@ struct ContentsView: View {
             }
         }
         .background(Color.parentodoBg)
-        .sheet(item: $selectedSet) { guide in
+        .sheet(item: $selectedGuide) { guide in
             GuideDetailView(guide: guide)
         }
     }
@@ -105,11 +105,17 @@ private struct ResolvedGuideEntry {
 
 // swiftlint:disable:next type_body_length
 private struct GuideDetailView: View {
+    private enum Step {
+        case todoTitlePreview
+        case assignment
+    }
+
     let guide: Guide
     @Environment(FamilyDataStore.self) private var store
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
 
+    @State private var step: Step = .todoTitlePreview
     @State private var selectedChild: FamilyMemberInfo?
     @State private var isSaving = false
     @State private var savedCount: Int?
@@ -191,19 +197,31 @@ private struct GuideDetailView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
-                        // Header
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(guide.displayTitle)
-                                .font(.system(size: 22, weight: .bold))
-                            Text(guide.displaySubtitle)
-                                .font(.system(size: 14))
-                                .foregroundColor(.secondary)
-                        }
-                        .padding(.horizontal, 20)
-                        .padding(.top, 20)
+            if step == .todoTitlePreview {
+                GuideTodoTitlePreview(
+                    guide: guide,
+                    primaryTitle: AppStrings.localized("app.action.confirm", defaultValue: "Confirm"),
+                    primaryIdentifier: "contents-guide-preview-confirm",
+                    closeTitle: AppStrings.localized("app.action.cancel", defaultValue: "Cancel"),
+                    closeIdentifier: "contents-guide-preview-cancel",
+                    onPrimary: { step = .assignment },
+                    onClose: { dismiss() }
+                )
+                .navigationBarTitleDisplayMode(.inline)
+            } else {
+                VStack(spacing: 0) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 20) {
+                            // Header
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(guide.displayTitle)
+                                    .font(.system(size: 22, weight: .bold))
+                                Text(guide.displaySubtitle)
+                                    .font(.system(size: 14))
+                                    .foregroundColor(.secondary)
+                            }
+                            .padding(.horizontal, 20)
+                            .padding(.top, 20)
 
                         // Child selection
                         VStack(alignment: .leading, spacing: 12) {
@@ -374,6 +392,7 @@ private struct GuideDetailView: View {
                             .foregroundColor(.primary)
                             .cornerRadius(12)
                     }
+                    .accessibilityIdentifier("contents-guide-assignment-close")
 
                     Button {
                         Task { await saveGuide() }
@@ -390,6 +409,7 @@ private struct GuideDetailView: View {
                             .cornerRadius(12)
                     }
                     .disabled(selectedChild == nil || isSaving)
+                    .accessibilityIdentifier("contents-guide-assignment-save")
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
@@ -413,6 +433,7 @@ private struct GuideDetailView: View {
                 Button(AppStrings.localized("app.action.confirm", defaultValue: "Confirm")) {
                     savedCount = nil
                     dismiss()
+                }
                 }
             }
         }

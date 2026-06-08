@@ -6,6 +6,8 @@ struct GuideSelectionView: View {
     var onBack: () -> Void
     var onComplete: () -> Void
 
+    @State private var previewGuide: Guide?
+
     // Load once, not per render
     private let guides = GuideLoader.loadAll()
 
@@ -33,11 +35,7 @@ struct GuideSelectionView: View {
                     VStack(spacing: 16) {
                         ForEach(guides) { guide in
                             Button {
-                                if state.selectedGuides.contains(guide.id) {
-                                    state.selectedGuides.remove(guide.id)
-                                } else {
-                                    state.selectedGuides.insert(guide.id)
-                                }
+                                previewGuide = guide
                             } label: {
                                 GuideSelectionCard(
                                     guide: guide,
@@ -52,7 +50,7 @@ struct GuideSelectionView: View {
                 .padding(.bottom, 16)
             }
 
-            // Dual buttons - "Next" with selected count badge
+            // Dual buttons - "Next" stays available after at least one confirmed Guide.
             DualBottomButtons(
                 backTitle: AppStrings.localized("app.action.back", defaultValue: "Back"),
                 nextTitle: nextButtonTitle,
@@ -65,20 +63,42 @@ struct GuideSelectionView: View {
             )
         }
         .navigationBarBackButtonHidden()
+        .sheet(item: $previewGuide) { guide in
+            GuideTodoTitlePreview(
+                guide: guide,
+                primaryTitle: previewPrimaryTitle(for: guide),
+                primaryIdentifier: "onboarding-guide-preview-confirm",
+                closeTitle: AppStrings.localized("app.action.cancel", defaultValue: "Cancel"),
+                closeIdentifier: "onboarding-guide-preview-close",
+                onPrimary: {
+                    toggleSelection(for: guide)
+                    previewGuide = nil
+                },
+                onClose: { previewGuide = nil }
+            )
+        }
     }
 
     private var nextButtonTitle: String {
         if isCompleting {
             return AppStrings.localized("app.state.saving", defaultValue: "Saving...")
         }
-        let count = state.selectedGuides.count
-        guard count > 0 else {
-            return AppStrings.localized("app.action.next", defaultValue: "Next")
+        return AppStrings.localized("app.action.next", defaultValue: "Next")
+    }
+
+    private func previewPrimaryTitle(for guide: Guide) -> String {
+        if state.selectedGuides.contains(guide.id) {
+            return AppStrings.localized("settings.guide.remove", defaultValue: "Remove")
         }
-        return String(
-            format: AppStrings.localized("onboarding.guides.next_count", defaultValue: "Next (%d)"),
-            count
-        )
+        return AppStrings.localized("app.action.add", defaultValue: "Add")
+    }
+
+    private func toggleSelection(for guide: Guide) {
+        if state.selectedGuides.contains(guide.id) {
+            state.selectedGuides.remove(guide.id)
+        } else {
+            state.selectedGuides.insert(guide.id)
+        }
     }
 }
 

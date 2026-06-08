@@ -102,12 +102,14 @@ struct TutorialView: View {
     private var bottomButtons: some View {
         if currentPage == pages.count - 1 {
             // Final page: single action button
-            BottomActionButton(title: "Let's get started") {
+            BottomActionButton(title: "Let's get started", identifier: "tutorial-start") {
                 appState.currentFlow = .att
             }
         } else {
             // Non-final pages: dual buttons
             DualBottomButtons(
+                backIdentifier: "tutorial-back",
+                nextIdentifier: "tutorial-next",
                 onBack: {
                     if currentPage > 0 {
                         withAnimation { currentPage -= 1 }

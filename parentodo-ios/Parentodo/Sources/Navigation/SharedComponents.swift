@@ -50,6 +50,7 @@ extension Font {
 
 struct BottomActionButton: View {
     let title: String
+    var identifier: String = "bottom-action-button"
     let action: () -> Void
 
     var body: some View {
@@ -63,6 +64,7 @@ struct BottomActionButton: View {
                     .background(Color.parentodoPink)
                     .clipShape(RoundedRectangle(cornerRadius: 30)) // Figma: rounded-30
             }
+            .accessibilityIdentifier(identifier)
             .padding(.horizontal, 24)             // Figma: px-24
             .padding(.top, 20)                    // Figma: pt-20
             .padding(.bottom, 36)                 // Figma: pb-36
