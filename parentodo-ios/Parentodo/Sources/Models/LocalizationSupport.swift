@@ -13,8 +13,9 @@ enum AppStrings {
 
 // MARK: - LocalizedTextResolver
 
-/// Resolves display-only localized metadata using language-region, language,
-/// English source, then legacy scalar fallback.
+/// Resolves display-only localized metadata using language-script-region,
+/// language-script, language-region, language, English source, then legacy
+/// scalar fallback.
 enum LocalizedTextResolver {
     static let englishLanguageCode = "en"
 
@@ -35,8 +36,15 @@ enum LocalizedTextResolver {
     static func localeCandidates(for locale: Locale) -> [String] {
         var candidates: [String] = []
         if let languageCode = locale.language.languageCode?.identifier, !languageCode.isEmpty {
+            let scriptCode = locale.language.script?.identifier
             if let region = locale.region?.identifier, !region.isEmpty {
+                if let scriptCode, !scriptCode.isEmpty {
+                    candidates.append("\(languageCode)-\(scriptCode)-\(region)")
+                }
                 candidates.append("\(languageCode)-\(region)")
+            }
+            if let scriptCode, !scriptCode.isEmpty {
+                candidates.append("\(languageCode)-\(scriptCode)")
             }
             candidates.append(languageCode)
         }

@@ -1,0 +1,212 @@
+{
+  "id": "us_ny_childcare_hunt",
+  "anchor_type": "birth_date",
+  "school_system": null,
+  "title": "Childcare Hunt (New York)",
+  "subtitle": "Daycare tours, waitlists, forms, and backup care planning",
+  "icon": "🏡",
+  "items": [
+    {
+      "id": "us_ny_ch_01",
+      "title": "List childcare needs and commute limits",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": 1
+        },
+        "target": null,
+        "window_duration": {
+          "day": 14
+        }
+      },
+      "sort_order": 1,
+      "task_type": "true_fuzzy_window",
+      "localized_title": {
+        "en": "List childcare needs and commute limits",
+        "es": "Anotar necesidades de cuidado y límites de traslado",
+        "zh": "列出托育需求和通勤范围",
+        "zh-Hant": "列出托育需求和通勤範圍",
+        "vi": "Liệt kê nhu cầu giữ trẻ và giới hạn đi lại",
+        "ko": "돌봄 조건과 통근 가능 범위 정리하기",
+        "tl": "Ilista ang childcare needs at commute limits",
+        "ja": "保育条件と通える範囲を整理する"
+      }
+    },
+    {
+      "id": "us_ny_ch_02",
+      "title": "Join daycare waitlists",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": 2
+        },
+        "target": null,
+        "window_duration": {
+          "month": 1
+        }
+      },
+      "sort_order": 2,
+      "task_type": "calendar_month_anchor",
+      "localized_title": {
+        "en": "Join daycare waitlists",
+        "es": "Inscribirse en listas de espera de guardería",
+        "zh": "加入托育候补名单",
+        "zh-Hant": "加入托育候補名單",
+        "vi": "Đăng ký danh sách chờ nhà trẻ",
+        "ko": "데이케어 대기자 명단에 등록하기",
+        "tl": "Magpalista sa daycare waitlists",
+        "ja": "保育施設の待機リストに登録する"
+      }
+    },
+    {
+      "id": "us_ny_ch_03",
+      "title": "Tour three childcare options",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": 3
+        },
+        "target": null,
+        "window_duration": {
+          "month": 1
+        }
+      },
+      "sort_order": 3,
+      "task_type": "calendar_month_anchor",
+      "localized_title": {
+        "en": "Tour three childcare options",
+        "es": "Visitar tres opciones de cuidado infantil",
+        "zh": "参观三个托育选择",
+        "zh-Hant": "參觀三個托育選擇",
+        "vi": "Tham quan ba lựa chọn giữ trẻ",
+        "ko": "돌봄 기관 세 곳 둘러보기",
+        "tl": "Bumisita sa tatlong childcare options",
+        "ja": "3つの保育候補を見学する"
+      }
+    },
+    {
+      "id": "us_ny_ch_04",
+      "title": "Ask about sick-day and pickup policies",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": 4
+        },
+        "target": null,
+        "window_duration": {
+          "day": 14
+        }
+      },
+      "sort_order": 4,
+      "task_type": "true_fuzzy_window",
+      "localized_title": {
+        "en": "Ask about sick-day and pickup policies",
+        "es": "Preguntar por políticas de enfermedad y recogida",
+        "zh": "询问病假日和接送政策",
+        "zh-Hant": "詢問病假日和接送政策",
+        "vi": "Hỏi về quy định ngày ốm và đón trẻ",
+        "ko": "아픈 날과 픽업 정책 물어보기",
+        "tl": "Itanong ang sick-day at pickup policies",
+        "ja": "病欠日とお迎えルールを確認する"
+      }
+    },
+    {
+      "id": "us_ny_ch_05",
+      "title": "Prepare immunization and physician forms",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": 5
+        },
+        "target": null,
+        "window_duration": {
+          "day": 21
+        }
+      },
+      "sort_order": 5,
+      "task_type": "hard_legal_deadline",
+      "localized_title": {
+        "en": "Prepare immunization and physician forms",
+        "es": "Preparar vacunas y formularios médicos",
+        "zh": "准备免疫记录和医生表格",
+        "zh-Hant": "準備免疫紀錄和醫師表格",
+        "vi": "Chuẩn bị hồ sơ tiêm chủng và mẫu của bác sĩ",
+        "ko": "예방접종 기록과 의사 서류 준비하기",
+        "tl": "Ihanda ang immunization at physician forms",
+        "ja": "予防接種記録と医師書類を準備する"
+      }
+    },
+    {
+      "id": "us_ny_ch_06",
+      "title": "Confirm start date and deposit",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": 6
+        },
+        "target": null,
+        "window_duration": {
+          "day": 14
+        }
+      },
+      "sort_order": 6,
+      "task_type": "hard_legal_deadline",
+      "localized_title": {
+        "en": "Confirm start date and deposit",
+        "es": "Confirmar fecha de inicio y depósito",
+        "zh": "确认入托日期和押金",
+        "zh-Hant": "確認入托日期和押金",
+        "vi": "Xác nhận ngày bắt đầu và tiền đặt cọc",
+        "ko": "시작일과 보증금 확인하기",
+        "tl": "Kumpirmahin ang start date at deposit",
+        "ja": "開始日とデポジットを確認する"
+      }
+    },
+    {
+      "id": "us_ny_ch_07",
+      "title": "Build a backup-care contact list",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": 7
+        },
+        "target": null,
+        "window_duration": {
+          "month": 1
+        }
+      },
+      "sort_order": 7,
+      "task_type": "calendar_month_anchor",
+      "localized_title": {
+        "en": "Build a backup-care contact list",
+        "es": "Crear una lista de cuidado de respaldo",
+        "zh": "建立备用照护联系人清单",
+        "zh-Hant": "建立備用照護聯絡人清單",
+        "vi": "Lập danh sách liên hệ chăm sóc dự phòng",
+        "ko": "백업 돌봄 연락처 목록 만들기",
+        "tl": "Gumawa ng backup-care contact list",
+        "ja": "予備の預け先リストを作る"
+      }
+    }
+  ],
+  "localized_title": {
+    "en": "Childcare Hunt (New York)",
+    "es": "Búsqueda de cuidado infantil (Nueva York)",
+    "zh": "托育寻找指南（纽约州）",
+    "zh-Hant": "托育尋找指南（紐約州）",
+    "vi": "Tìm dịch vụ giữ trẻ (New York)",
+    "ko": "돌봄 기관 찾기 (뉴욕)",
+    "tl": "Paghahanap ng Childcare (New York)",
+    "ja": "保育探し（ニューヨーク州）"
+  },
+  "localized_subtitle": {
+    "en": "Daycare tours, waitlists, forms, and backup care planning",
+    "es": "Visitas, listas de espera, formularios y cuidado de respaldo",
+    "zh": "托育参观、候补名单、表格和备用照护",
+    "zh-Hant": "托育參觀、候補名單、表格和備用照護",
+    "vi": "Tham quan nhà trẻ, danh sách chờ, giấy tờ và chăm sóc dự phòng",
+    "ko": "데이케어 투어, 대기자 명단, 서류, 백업 돌봄",
+    "tl": "Daycare tours, waitlists, forms, at backup care planning",
+    "ja": "見学、待機リスト、書類、予備の預け先準備"
+  }
+}

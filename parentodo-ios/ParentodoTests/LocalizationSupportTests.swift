@@ -91,6 +91,30 @@ struct LocalizationSupportTests {
         )
     }
 
+    @Test("resolver uses script-specific Chinese before base language")
+    func resolverUsesScriptSpecificChineseBeforeBaseLanguage() {
+        let values = [
+            "en": "English",
+            "zh": "Simplified Chinese",
+            "zh-Hant": "Traditional Chinese"
+        ]
+
+        #expect(
+            LocalizedTextResolver.resolve(
+                values,
+                fallback: "Legacy",
+                locale: Locale(identifier: "zh_Hans_CN")
+            ) == "Simplified Chinese"
+        )
+        #expect(
+            LocalizedTextResolver.resolve(
+                values,
+                fallback: "Legacy",
+                locale: Locale(identifier: "zh_Hant_TW")
+            ) == "Traditional Chinese"
+        )
+    }
+
     @Test("Guide decoding accepts optional localized display fields")
     func guideLocalizedFieldsDecodeAndDisplay() throws {
         let json = """
@@ -356,6 +380,65 @@ struct LocalizationSupportTests {
                 #expect(item.localizedTitle?.keys.contains("ja") == true)
             }
         }
+    }
+
+    @Test("US state market guides include supported display languages")
+    func usStateMarketGuidesIncludeSupportedDisplayLanguages() throws {
+        let requiredGuideIds = [
+            "us_ca_baby_first_year",
+            "us_ca_childcare_hunt",
+            "us_ca_kindergarten_launch",
+            "us_ca_summer_coverage",
+            "us_ca_back_to_school",
+            "us_tx_baby_first_year",
+            "us_tx_childcare_hunt",
+            "us_tx_kindergarten_launch",
+            "us_tx_summer_coverage",
+            "us_tx_back_to_school",
+            "us_ny_baby_first_year",
+            "us_ny_childcare_hunt",
+            "us_ny_kindergarten_launch",
+            "us_ny_summer_coverage",
+            "us_ny_back_to_school"
+        ]
+        let requiredLanguageKeys = ["en", "es", "zh", "zh-Hant", "vi", "ko", "tl", "ja"]
+        let guidesById = Dictionary(uniqueKeysWithValues: GuideLoader.loadAllUnfiltered().map { ($0.id, $0) })
+
+        for guideId in requiredGuideIds {
+            let guide = try #require(guidesById[guideId])
+            for languageKey in requiredLanguageKeys {
+                #expect(guide.localizedTitle?.keys.contains(languageKey) == true)
+                #expect(guide.localizedSubtitle?.keys.contains(languageKey) == true)
+            }
+
+            for item in guide.items {
+                for languageKey in requiredLanguageKeys {
+                    #expect(item.localizedTitle?.keys.contains(languageKey) == true)
+                }
+            }
+        }
+    }
+
+    @Test("US region loads state market guides")
+    func usRegionLoadsStateMarketGuides() {
+        let ids = Set(GuideLoader.loadAll(region: "US").map(\.id))
+
+        #expect(ids.contains("us_ca_baby_first_year"))
+        #expect(ids.contains("us_ca_childcare_hunt"))
+        #expect(ids.contains("us_ca_kindergarten_launch"))
+        #expect(ids.contains("us_ca_summer_coverage"))
+        #expect(ids.contains("us_ca_back_to_school"))
+        #expect(ids.contains("us_tx_baby_first_year"))
+        #expect(ids.contains("us_tx_childcare_hunt"))
+        #expect(ids.contains("us_tx_kindergarten_launch"))
+        #expect(ids.contains("us_tx_summer_coverage"))
+        #expect(ids.contains("us_tx_back_to_school"))
+        #expect(ids.contains("us_ny_baby_first_year"))
+        #expect(ids.contains("us_ny_childcare_hunt"))
+        #expect(ids.contains("us_ny_kindergarten_launch"))
+        #expect(ids.contains("us_ny_summer_coverage"))
+        #expect(ids.contains("us_ny_back_to_school"))
+        #expect(ids.contains("us_ca_grade_8"))
     }
 
     private func makeGuide(item: GuideItem) -> Guide {

@@ -65,8 +65,8 @@ final class LoginUITest: XCTestCase {
         XCTAssertTrue(profileNext.waitForExistence(timeout: 3))
         profileNext.tap()
 
-        // === Step 5: Guide Selection → select us_ca_grade_8 ===
-        let guideButton = app.buttons["onboarding-guide-us_ca_grade_8"]
+        // === Step 5: Guide Selection → select a California market guide ===
+        let guideButton = app.buttons["onboarding-guide-us_ca_kindergarten_launch"]
         if guideButton.waitForExistence(timeout: 5) {
             guideButton.tap()
         } else {

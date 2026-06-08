@@ -1,0 +1,242 @@
+{
+  "id": "us_ca_kindergarten_launch",
+  "anchor_type": "school_entry_date",
+  "school_system": {
+    "entry_month": 9,
+    "entry_day": 1,
+    "birth_year_offset": 6
+  },
+  "title": "Kindergarten Launch (California)",
+  "subtitle": "Enrollment checks, records, school forms, and first-week prep",
+  "icon": "🎒",
+  "items": [
+    {
+      "id": "us_ca_kg_01",
+      "title": "Check TK or kindergarten eligibility",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": -8
+        },
+        "target": null,
+        "window_duration": {
+          "month": 1
+        }
+      },
+      "sort_order": 1,
+      "task_type": "calendar_month_anchor",
+      "localized_title": {
+        "en": "Check TK or kindergarten eligibility",
+        "es": "Revisar elegibilidad para TK o kindergarten",
+        "zh": "确认TK或幼儿园入学资格",
+        "zh-Hant": "確認TK或幼兒園入學資格",
+        "vi": "Kiểm tra điều kiện TK hoặc mẫu giáo",
+        "ko": "TK 또는 킨더 입학 자격 확인하기",
+        "tl": "Suriin ang eligibility para sa TK o kindergarten",
+        "ja": "TKまたはキンダー入学資格を確認する"
+      }
+    },
+    {
+      "id": "us_ca_kg_02",
+      "title": "Find district registration window",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": -7
+        },
+        "target": null,
+        "window_duration": {
+          "month": 1
+        }
+      },
+      "sort_order": 2,
+      "task_type": "true_fuzzy_window",
+      "localized_title": {
+        "en": "Find district registration window",
+        "es": "Buscar el periodo de inscripción del distrito",
+        "zh": "查找学区注册时间窗口",
+        "zh-Hant": "查找學區註冊時間窗口",
+        "vi": "Tìm thời gian đăng ký của học khu",
+        "ko": "학군 등록 기간 찾기",
+        "tl": "Hanapin ang registration window ng district",
+        "ja": "学区の登録期間を確認する"
+      }
+    },
+    {
+      "id": "us_ca_kg_03",
+      "title": "Gather proof of age and residence",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": -6
+        },
+        "target": null,
+        "window_duration": {
+          "day": 21
+        }
+      },
+      "sort_order": 3,
+      "task_type": "hard_legal_deadline",
+      "localized_title": {
+        "en": "Gather proof of age and residence",
+        "es": "Reunir comprobantes de edad y residencia",
+        "zh": "准备年龄和住址证明",
+        "zh-Hant": "準備年齡和住址證明",
+        "vi": "Chuẩn bị giấy tờ chứng minh tuổi và nơi cư trú",
+        "ko": "나이와 거주지 증명 서류 모으기",
+        "tl": "Ihanda ang proof of age at residence",
+        "ja": "年齢と住所の証明書類を集める"
+      }
+    },
+    {
+      "id": "us_ca_kg_04",
+      "title": "Request immunization records",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": -5
+        },
+        "target": null,
+        "window_duration": {
+          "day": 21
+        }
+      },
+      "sort_order": 4,
+      "task_type": "hard_legal_deadline",
+      "localized_title": {
+        "en": "Request immunization records",
+        "es": "Solicitar registros de vacunación",
+        "zh": "索取免疫接种记录",
+        "zh-Hant": "索取免疫接種紀錄",
+        "vi": "Yêu cầu hồ sơ tiêm chủng",
+        "ko": "예방접종 기록 요청하기",
+        "tl": "Humingi ng immunization records",
+        "ja": "予防接種記録を取り寄せる"
+      }
+    },
+    {
+      "id": "us_ca_kg_05",
+      "title": "Submit kindergarten registration",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": -4
+        },
+        "target": null,
+        "window_duration": {
+          "month": 1
+        }
+      },
+      "sort_order": 5,
+      "task_type": "hard_legal_deadline",
+      "localized_title": {
+        "en": "Submit kindergarten registration",
+        "es": "Enviar inscripción de kindergarten",
+        "zh": "提交幼儿园注册",
+        "zh-Hant": "提交幼兒園註冊",
+        "vi": "Nộp đăng ký mẫu giáo",
+        "ko": "킨더 등록 제출하기",
+        "tl": "Isumite ang kindergarten registration",
+        "ja": "キンダー登録を提出する"
+      }
+    },
+    {
+      "id": "us_ca_kg_06",
+      "title": "Register for after-school care",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": -3
+        },
+        "target": null,
+        "window_duration": {
+          "month": 1
+        }
+      },
+      "sort_order": 6,
+      "task_type": "true_fuzzy_window",
+      "localized_title": {
+        "en": "Register for after-school care",
+        "es": "Inscribirse en cuidado después de clases",
+        "zh": "注册课后照护",
+        "zh-Hant": "註冊課後照護",
+        "vi": "Đăng ký chăm sóc sau giờ học",
+        "ko": "방과 후 돌봄 등록하기",
+        "tl": "Mag-register para sa after-school care",
+        "ja": "放課後ケアに登録する"
+      }
+    },
+    {
+      "id": "us_ca_kg_07",
+      "title": "Attend orientation or school tour",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": -1
+        },
+        "target": null,
+        "window_duration": {
+          "month": 1
+        }
+      },
+      "sort_order": 7,
+      "task_type": "annual_calendar_event",
+      "localized_title": {
+        "en": "Attend orientation or school tour",
+        "es": "Asistir a orientación o visita escolar",
+        "zh": "参加迎新或校园参观",
+        "zh-Hant": "參加入學說明或校園參觀",
+        "vi": "Tham dự buổi định hướng hoặc tham quan trường",
+        "ko": "오리엔테이션 또는 학교 투어 참석하기",
+        "tl": "Dumalo sa orientation o school tour",
+        "ja": "オリエンテーションまたは学校見学に参加する"
+      }
+    },
+    {
+      "id": "us_ca_kg_08",
+      "title": "Prepare first-week pickup plan",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "weekOfYear": -2
+        },
+        "target": null,
+        "window_duration": {
+          "day": 14
+        }
+      },
+      "sort_order": 8,
+      "task_type": "pre_event_countdown",
+      "localized_title": {
+        "en": "Prepare first-week pickup plan",
+        "es": "Preparar el plan de recogida de la primera semana",
+        "zh": "准备第一周接送计划",
+        "zh-Hant": "準備第一週接送計畫",
+        "vi": "Chuẩn bị kế hoạch đón trẻ tuần đầu",
+        "ko": "첫 주 등하교 픽업 계획 세우기",
+        "tl": "Ihanda ang pickup plan para sa unang linggo",
+        "ja": "最初の週のお迎え計画を準備する"
+      }
+    }
+  ],
+  "localized_title": {
+    "en": "Kindergarten Launch (California)",
+    "es": "Inicio de kindergarten (California)",
+    "zh": "幼儿园入学启动（加州）",
+    "zh-Hant": "幼兒園入學啟動（加州）",
+    "vi": "Bắt đầu mẫu giáo (California)",
+    "ko": "킨더 입학 준비 (캘리포니아)",
+    "tl": "Kindergarten Launch (California)",
+    "ja": "キンダー入学準備（カリフォルニア）"
+  },
+  "localized_subtitle": {
+    "en": "Enrollment checks, records, school forms, and first-week prep",
+    "es": "Elegibilidad, registros, formularios y primera semana",
+    "zh": "入学资格、记录、学校表格和第一周准备",
+    "zh-Hant": "入學資格、紀錄、學校表格和第一週準備",
+    "vi": "Điều kiện nhập học, hồ sơ, mẫu đơn và tuần đầu tiên",
+    "ko": "등록 확인, 기록, 학교 서류, 첫 주 준비",
+    "tl": "Enrollment checks, records, school forms, at first-week prep",
+    "ja": "入学確認、記録、学校書類、最初の週の準備"
+  }
+}

@@ -1,0 +1,190 @@
+{
+  "id": "us_ca_summer_coverage",
+  "anchor_type": "school_entry_date",
+  "school_system": {
+    "entry_month": 9,
+    "entry_day": 1,
+    "birth_year_offset": 6
+  },
+  "title": "Summer Camp & Break Coverage (California)",
+  "subtitle": "Camp search, registration windows, forms, and backup weeks",
+  "icon": "☀️",
+  "items": [
+    {
+      "id": "us_ca_sc_01",
+      "title": "Map school break and care gap weeks",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": 4
+        },
+        "target": null,
+        "window_duration": {
+          "month": 1
+        }
+      },
+      "sort_order": 1,
+      "task_type": "calendar_month_anchor",
+      "localized_title": {
+        "en": "Map school break and care gap weeks",
+        "es": "Mapear vacaciones escolares y semanas sin cuidado",
+        "zh": "标出学校假期和照护空档周",
+        "zh-Hant": "標出學校假期和照護空檔週",
+        "vi": "Đánh dấu kỳ nghỉ học và các tuần thiếu chăm sóc",
+        "ko": "방학과 돌봄 공백 주간 표시하기",
+        "tl": "I-map ang school break at care gap weeks",
+        "ja": "休校期間と預け先の空白週を整理する"
+      }
+    },
+    {
+      "id": "us_ca_sc_02",
+      "title": "Research camp registration opening dates",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": 5
+        },
+        "target": null,
+        "window_duration": {
+          "month": 1
+        }
+      },
+      "sort_order": 2,
+      "task_type": "true_fuzzy_window",
+      "localized_title": {
+        "en": "Research camp registration opening dates",
+        "es": "Investigar fechas de apertura de campamentos",
+        "zh": "查询营队报名开放日期",
+        "zh-Hant": "查詢營隊報名開放日期",
+        "vi": "Tìm ngày mở đăng ký trại hè",
+        "ko": "캠프 등록 시작일 조사하기",
+        "tl": "Alamin ang camp registration opening dates",
+        "ja": "キャンプ申込開始日を調べる"
+      }
+    },
+    {
+      "id": "us_ca_sc_03",
+      "title": "Budget for summer care",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": 5
+        },
+        "target": null,
+        "window_duration": {
+          "day": 21
+        }
+      },
+      "sort_order": 3,
+      "task_type": "true_fuzzy_window",
+      "localized_title": {
+        "en": "Budget for summer care",
+        "es": "Preparar presupuesto para cuidado de verano",
+        "zh": "规划暑期照护预算",
+        "zh-Hant": "規劃暑期照護預算",
+        "vi": "Lập ngân sách chăm sóc mùa hè",
+        "ko": "여름 돌봄 예산 세우기",
+        "tl": "Mag-budget para sa summer care",
+        "ja": "夏休みの預け先費用を予算化する"
+      }
+    },
+    {
+      "id": "us_ca_sc_04",
+      "title": "Register for priority camp weeks",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": 6
+        },
+        "target": null,
+        "window_duration": {
+          "month": 1
+        }
+      },
+      "sort_order": 4,
+      "task_type": "hard_legal_deadline",
+      "localized_title": {
+        "en": "Register for priority camp weeks",
+        "es": "Inscribirse en las semanas prioritarias de campamento",
+        "zh": "报名优先需要的营队周次",
+        "zh-Hant": "報名優先需要的營隊週次",
+        "vi": "Đăng ký các tuần trại hè ưu tiên",
+        "ko": "우선순위 캠프 주간 등록하기",
+        "tl": "Mag-register para sa priority camp weeks",
+        "ja": "優先したい週のキャンプに申し込む"
+      }
+    },
+    {
+      "id": "us_ca_sc_05",
+      "title": "Complete medical and allergy forms",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": 7
+        },
+        "target": null,
+        "window_duration": {
+          "day": 21
+        }
+      },
+      "sort_order": 5,
+      "task_type": "hard_legal_deadline",
+      "localized_title": {
+        "en": "Complete medical and allergy forms",
+        "es": "Completar formularios médicos y de alergias",
+        "zh": "完成医疗和过敏表格",
+        "zh-Hant": "完成醫療和過敏表格",
+        "vi": "Hoàn tất mẫu y tế và dị ứng",
+        "ko": "의료 및 알레르기 서류 작성하기",
+        "tl": "Kumpletuhin ang medical at allergy forms",
+        "ja": "医療・アレルギー書類を記入する"
+      }
+    },
+    {
+      "id": "us_ca_sc_06",
+      "title": "Confirm pickup contacts and camp gear",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": 8
+        },
+        "target": null,
+        "window_duration": {
+          "day": 14
+        }
+      },
+      "sort_order": 6,
+      "task_type": "pre_event_countdown",
+      "localized_title": {
+        "en": "Confirm pickup contacts and camp gear",
+        "es": "Confirmar contactos de recogida y equipo de campamento",
+        "zh": "确认接送联系人和营队用品",
+        "zh-Hant": "確認接送聯絡人和營隊用品",
+        "vi": "Xác nhận người đón và đồ dùng trại hè",
+        "ko": "픽업 연락처와 캠프 준비물 확인하기",
+        "tl": "Kumpirmahin ang pickup contacts at camp gear",
+        "ja": "お迎え連絡先とキャンプ用品を確認する"
+      }
+    }
+  ],
+  "localized_title": {
+    "en": "Summer Camp & Break Coverage (California)",
+    "es": "Campamento de verano y cobertura de vacaciones (California)",
+    "zh": "暑期营与假期照护（加州）",
+    "zh-Hant": "暑期營與假期照護（加州）",
+    "vi": "Trại hè và chăm sóc kỳ nghỉ (California)",
+    "ko": "여름 캠프와 방학 돌봄 (캘리포니아)",
+    "tl": "Summer Camp at Break Coverage (California)",
+    "ja": "サマーキャンプと休暇中の預け先（カリフォルニア）"
+  },
+  "localized_subtitle": {
+    "en": "Camp search, registration windows, forms, and backup weeks",
+    "es": "Búsqueda, inscripción, formularios y semanas de respaldo",
+    "zh": "营队搜索、报名窗口、表格和备用周",
+    "zh-Hant": "營隊搜尋、報名窗口、表格和備用週",
+    "vi": "Tìm trại hè, thời gian đăng ký, giấy tờ và tuần dự phòng",
+    "ko": "캠프 검색, 등록 기간, 서류, 백업 주간",
+    "tl": "Camp search, registration windows, forms, at backup weeks",
+    "ja": "キャンプ探し、申込期間、書類、予備週"
+  }
+}

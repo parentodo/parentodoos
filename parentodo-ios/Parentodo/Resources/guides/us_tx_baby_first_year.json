@@ -1,0 +1,238 @@
+{
+  "id": "us_tx_baby_first_year",
+  "anchor_type": "birth_date",
+  "school_system": null,
+  "title": "Baby First Year Admin & Health (Texas)",
+  "subtitle": "Health visits, records, insurance, and care setup for the first year",
+  "icon": "🍼",
+  "items": [
+    {
+      "id": "us_tx_bfy_01",
+      "title": "Confirm newborn pediatric visit",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "weekOfYear": 0
+        },
+        "target": null,
+        "window_duration": {
+          "day": 7
+        }
+      },
+      "sort_order": 1,
+      "task_type": "hard_legal_deadline",
+      "localized_title": {
+        "en": "Confirm newborn pediatric visit",
+        "es": "Confirmar la visita pediátrica del recién nacido",
+        "zh": "确认新生儿儿科就诊",
+        "zh-Hant": "確認新生兒兒科就診",
+        "vi": "Xác nhận lịch khám nhi cho trẻ sơ sinh",
+        "ko": "신생아 소아과 방문 확인하기",
+        "tl": "Kumpirmahin ang unang pediatric visit ng sanggol",
+        "ja": "新生児の小児科受診を確認する"
+      }
+    },
+    {
+      "id": "us_tx_bfy_02",
+      "title": "Add baby to health insurance",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "weekOfYear": 2
+        },
+        "target": null,
+        "window_duration": {
+          "day": 14
+        }
+      },
+      "sort_order": 2,
+      "task_type": "hard_legal_deadline",
+      "localized_title": {
+        "en": "Add baby to health insurance",
+        "es": "Agregar al bebé al seguro médico",
+        "zh": "将宝宝加入健康保险",
+        "zh-Hant": "將寶寶加入健康保險",
+        "vi": "Thêm bé vào bảo hiểm y tế",
+        "ko": "아기를 건강보험에 추가하기",
+        "tl": "Idagdag ang sanggol sa health insurance",
+        "ja": "赤ちゃんを健康保険に追加する"
+      }
+    },
+    {
+      "id": "us_tx_bfy_03",
+      "title": "Order birth certificate copies",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "weekOfYear": 3
+        },
+        "target": null,
+        "window_duration": {
+          "day": 14
+        }
+      },
+      "sort_order": 3,
+      "task_type": "pre_event_countdown",
+      "localized_title": {
+        "en": "Order birth certificate copies",
+        "es": "Pedir copias del acta de nacimiento",
+        "zh": "申请出生证明副本",
+        "zh-Hant": "申請出生證明副本",
+        "vi": "Đặt bản sao giấy khai sinh",
+        "ko": "출생증명서 사본 신청하기",
+        "tl": "Umorder ng mga kopya ng birth certificate",
+        "ja": "出生証明書のコピーを申請する"
+      }
+    },
+    {
+      "id": "us_tx_bfy_04",
+      "title": "Prepare questions for the 2-month checkup",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": 2
+        },
+        "target": null,
+        "window_duration": {
+          "day": 7
+        }
+      },
+      "sort_order": 4,
+      "task_type": "true_fuzzy_window",
+      "localized_title": {
+        "en": "Prepare questions for the 2-month checkup",
+        "es": "Preparar preguntas para la revisión de los 2 meses",
+        "zh": "准备2个月体检的问题",
+        "zh-Hant": "準備2個月健檢的問題",
+        "vi": "Chuẩn bị câu hỏi cho lần khám 2 tháng",
+        "ko": "생후 2개월 검진 질문 준비하기",
+        "tl": "Maghanda ng mga tanong para sa 2-buwang checkup",
+        "ja": "生後2か月健診の質問を準備する"
+      }
+    },
+    {
+      "id": "us_tx_bfy_05",
+      "title": "Review daycare waitlists and backup care",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": 3
+        },
+        "target": null,
+        "window_duration": {
+          "day": 14
+        }
+      },
+      "sort_order": 5,
+      "task_type": "true_fuzzy_window",
+      "localized_title": {
+        "en": "Review daycare waitlists and backup care",
+        "es": "Revisar listas de espera de guardería y cuidado de respaldo",
+        "zh": "查看托育候补名单和备用照护",
+        "zh-Hant": "查看托育候補名單和備用照護",
+        "vi": "Kiểm tra danh sách chờ nhà trẻ và phương án chăm sóc dự phòng",
+        "ko": "데이케어 대기자 명단과 백업 돌봄 확인하기",
+        "tl": "Suriin ang daycare waitlists at backup care",
+        "ja": "保育施設の待機リストと予備の預け先を確認する"
+      }
+    },
+    {
+      "id": "us_tx_bfy_06",
+      "title": "Prepare questions for the 6-month checkup",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": 6
+        },
+        "target": null,
+        "window_duration": {
+          "day": 7
+        }
+      },
+      "sort_order": 6,
+      "task_type": "true_fuzzy_window",
+      "localized_title": {
+        "en": "Prepare questions for the 6-month checkup",
+        "es": "Preparar preguntas para la revisión de los 6 meses",
+        "zh": "准备6个月体检的问题",
+        "zh-Hant": "準備6個月健檢的問題",
+        "vi": "Chuẩn bị câu hỏi cho lần khám 6 tháng",
+        "ko": "생후 6개월 검진 질문 준비하기",
+        "tl": "Maghanda ng mga tanong para sa 6-buwang checkup",
+        "ja": "生後6か月健診の質問を準備する"
+      }
+    },
+    {
+      "id": "us_tx_bfy_07",
+      "title": "Check dental home and first-tooth guidance",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": 9
+        },
+        "target": null,
+        "window_duration": {
+          "month": 1
+        }
+      },
+      "sort_order": 7,
+      "task_type": "calendar_month_anchor",
+      "localized_title": {
+        "en": "Check dental home and first-tooth guidance",
+        "es": "Consultar sobre dentista infantil y primeros dientes",
+        "zh": "确认牙科护理和第一颗牙建议",
+        "zh-Hant": "確認牙科照護和第一顆牙建議",
+        "vi": "Hỏi về nha khoa trẻ em và hướng dẫn khi mọc răng đầu tiên",
+        "ko": "소아 치과와 첫니 관리 확인하기",
+        "tl": "Alamin ang dental home at gabay sa unang ngipin",
+        "ja": "小児歯科と最初の歯のケアを確認する"
+      }
+    },
+    {
+      "id": "us_tx_bfy_08",
+      "title": "Prepare for the 12-month checkup and records",
+      "schedule_rule": {
+        "calendar": "gregorian",
+        "distance": {
+          "month": 12
+        },
+        "target": null,
+        "window_duration": {
+          "day": 14
+        }
+      },
+      "sort_order": 8,
+      "task_type": "true_fuzzy_window",
+      "localized_title": {
+        "en": "Prepare for the 12-month checkup and records",
+        "es": "Prepararse para la revisión de 12 meses y los registros",
+        "zh": "准备12个月体检和记录",
+        "zh-Hant": "準備12個月健檢和紀錄",
+        "vi": "Chuẩn bị cho lần khám 12 tháng và hồ sơ",
+        "ko": "생후 12개월 검진과 기록 준비하기",
+        "tl": "Maghanda para sa 12-buwang checkup at records",
+        "ja": "生後12か月健診と記録を準備する"
+      }
+    }
+  ],
+  "localized_title": {
+    "en": "Baby First Year Admin & Health (Texas)",
+    "es": "Primer año del bebé: trámites y salud (Texas)",
+    "zh": "宝宝第一年行政与健康（德州）",
+    "zh-Hant": "寶寶第一年行政與健康（德州）",
+    "vi": "Năm đầu của bé: giấy tờ và sức khỏe (Texas)",
+    "ko": "아기 첫해 행정 및 건강 가이드 (텍사스)",
+    "tl": "Unang Taon ng Sanggol: Admin at Health (Texas)",
+    "ja": "赤ちゃんの1年目 手続きと健康（テキサス）"
+  },
+  "localized_subtitle": {
+    "en": "Health visits, records, insurance, and care setup for the first year",
+    "es": "Visitas de salud, documentos, seguro y cuidado durante el primer año",
+    "zh": "第一年的就诊、证件、保险和照护准备",
+    "zh-Hant": "第一年的就診、證件、保險和照護準備",
+    "vi": "Lịch khám, giấy tờ, bảo hiểm và chăm sóc trong năm đầu",
+    "ko": "첫해 건강 방문, 서류, 보험, 돌봄 준비",
+    "tl": "Health visits, records, insurance, at care setup sa unang taon",
+    "ja": "1年目の受診、書類、保険、預け先準備"
+  }
+}

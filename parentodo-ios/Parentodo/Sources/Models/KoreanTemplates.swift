@@ -106,6 +106,21 @@ enum GuideLoader {
         "kr_grade3_events",
         "jp_middle_school_1",
         "jp_high_school_2",
+        "us_ca_baby_first_year",
+        "us_ca_childcare_hunt",
+        "us_ca_kindergarten_launch",
+        "us_ca_summer_coverage",
+        "us_ca_back_to_school",
+        "us_tx_baby_first_year",
+        "us_tx_childcare_hunt",
+        "us_tx_kindergarten_launch",
+        "us_tx_summer_coverage",
+        "us_tx_back_to_school",
+        "us_ny_baby_first_year",
+        "us_ny_childcare_hunt",
+        "us_ny_kindergarten_launch",
+        "us_ny_summer_coverage",
+        "us_ny_back_to_school",
         "us_ca_grade_8"
     ]
 
@@ -122,8 +137,7 @@ enum GuideLoader {
     }
 
     /// Load all guides from bundled JSON files, filtered by device locale.
-    static func loadAll() -> [Guide] {
-        let region = currentRegion
+    static func loadAll(region: String = currentRegion) -> [Guide] {
         let filtered = templateFileNames.filter { name in
             guard let prefix = name.split(separator: "_").first.map(String.init) else { return false }
             return prefixToRegion[prefix] == region
