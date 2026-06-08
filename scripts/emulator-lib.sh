@@ -64,6 +64,45 @@ clean_stale_emulator_state() {
   fi
 }
 
+clean_stale_firestore_port() {
+  local pids pid waited command
+  pids=$(lsof -nP -tiTCP:8080 -sTCP:LISTEN 2>/dev/null || true)
+  if [ -z "$pids" ]; then
+    return 0
+  fi
+
+  for pid in $pids; do
+    if [ -z "$pid" ]; then
+      continue
+    fi
+    command=$(ps -p "$pid" -o comm= 2>/dev/null || true)
+    _emu_log "Stopping stale Firestore emulator port holder PID $pid${command:+ ($command)}"
+    kill "$pid" 2>/dev/null || _emu_log "WARNING: TERM failed for PID $pid"
+  done
+
+  for waited in $(seq 1 10); do
+    pids=$(lsof -nP -tiTCP:8080 -sTCP:LISTEN 2>/dev/null || true)
+    [ -z "$pids" ] && return 0
+    sleep 1
+  done
+
+  for pid in $pids; do
+    if [ -n "$pid" ]; then
+      _emu_log "Force-stopping stale Firestore emulator port holder PID $pid"
+      kill -KILL "$pid" 2>/dev/null || _emu_log "WARNING: KILL failed for PID $pid"
+    fi
+  done
+
+  for waited in $(seq 1 5); do
+    pids=$(lsof -nP -tiTCP:8080 -sTCP:LISTEN 2>/dev/null || true)
+    [ -z "$pids" ] && return 0
+    sleep 1
+  done
+
+  _emu_log "ERROR: Firestore emulator port 8080 is still occupied by PID(s): $pids"
+  return 1
+}
+
 start_or_reuse_emulators() {
   local repo_dir="$1"
   mkdir -p "$EMU_STATE_DIR"
@@ -78,6 +117,10 @@ start_or_reuse_emulators() {
   fi
 
   clean_stale_emulator_state
+  if ! clean_stale_firestore_port; then
+    release_emulator_lock
+    return 1
+  fi
 
   _emu_log "Starting Firebase emulators..."
   (cd "$repo_dir" && firebase emulators:start --only auth,firestore,functions --project parentodo-4e4c6 > /tmp/parentodo-emulators.log 2>&1) &
