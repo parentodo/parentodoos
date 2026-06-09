@@ -83,7 +83,7 @@ Start 화면
 | `02_splash.png` | 스플래시 | `SplashView.swift` |
 | `03_onboarding01.png` | 자녀 수 선택 | `ChildCountView.swift` |
 | `04_onboarding02-1a.png` ~ `09_onboarding02-3.png` | 자녀 프로필 입력 | `ChildProfileView.swift` |
-| `10_onboarding03.png` ~ `14_onboarding03_detail_d.png` | 할일 세트 선택 | `TodoSetSelectionView.swift` |
+| `10_onboarding03.png` ~ `14_onboarding03_detail_d.png` | Guide 선택 및 Todo 제목 미리보기 | `TodoSetSelectionView.swift`, `GuideTodoTitlePreview.swift` |
 | `15_contents.png` | 컨텐츠 | `ContentsView.swift` |
 | `16_complete_a.png` ~ `20_complete_e.png` | 튜토리얼 | `TutorialView.swift` |
 | `21_setting_a.png`, `22_setting_b.png` | 설정 | `SettingView.swift` |
@@ -105,7 +105,7 @@ Start 화면
 
 | 검증 항목 | 예시 |
 |---|---|
-| 온보딩 흐름 | Splash → Start → 자녀수 → 프로필 → 세트선택 → 튜토리얼 → 메인 |
+| 온보딩 흐름 | Splash → Start → 자녀수 → 프로필 → Guide 선택/미리보기 → 튜토리얼 → 메인 |
 | 탭 전환 | 홈/컨텐츠/상태/설정 탭 간 전환 |
 | 시트 표시 | 홈에서 + 버튼 → 새 할일 시트 |
 | 뒤로가기 | 온보딩 중 戻る → 이전 단계 |

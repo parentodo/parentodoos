@@ -38,10 +38,12 @@ Rules가 하지 않는 항목:
 `functions/index.js`와 `functions/src/firestore-adapter.js`는 named DB(`parentodo-dev`, `parentodo-prod`)를 대상으로 다음 lifecycle 작업을 제공한다.
 
 - `purgeExpiredArchivedTodos`: 24시간마다 실행되어 `status == archived && pending_purge_at <= now`인 Todo와 해당 Todo를 참조하는 Activity를 batch 삭제한다.
+- `purgeExpiredDeletedFamilies`: 24시간마다 실행되어 `scheduled_hard_delete_at <= now`이고 `deleted_at`이 있는 Family의 사용자 링크(`users.family_id/member_id`)를 해제하고, `members`, `todos`, `activities`, `guideSubscriptions`, `invites`, `guides` 하위 컬렉션을 청크 단위로 삭제한 뒤 남은 문서가 없으면 Family 문서를 삭제한다.
 - `onMemberUpdatedParentodoDev` / `onMemberUpdatedParentodoProd`: Member의 anchor 변경 시 pending Todo window를 재계산하고, `deleted_at`/`deletion_reason` 변경 시 member hard-delete cascade를 실행한다.
 - `onMemberDeletedParentodoDev` / `onMemberDeletedParentodoProd`: Member 문서 삭제 이벤트에서 관련 Todo archive 및 Guide subscription 삭제 cascade를 실행한다.
 - `onGuideUpdatedParentodoDev` / `onGuideUpdatedParentodoProd`: `guides/{guideId}` 문서가 업데이트될 때 `update_policy == "critical"`이고 버전이 증가한 경우, `guide_id`/`guide_version`으로 대상 구독을 찾고 서버 batch로 구독 버전과 대상 Todo window를 갱신한다.
 - `commitChainShift`: 인증된 callable 함수로 chain shift 업데이트를 서버 batch로 커밋하며, 실패 시 Activity에 실패 기록을 남긴다.
+- `acceptJoinFamily`: 인증된 callable 함수로 초대 수락을 서버 트랜잭션에서 처리한다. 삭제 대기 Family, 만료/사용된 invite, 이미 가족에 속한 사용자, `request.auth.uid != userId`는 거부한다.
 
 ## Indexes
 

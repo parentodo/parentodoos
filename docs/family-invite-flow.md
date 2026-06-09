@@ -1,8 +1,8 @@
 # 가족 초대 플로우 (Family Invite Flow)
 
 > **날짜**: 2026-03-29
-> **상태**: Phase 1 구현 완료
-> **브랜치**: feature/family-invite
+> **상태**: 구현 갱신됨 (2026-06-09 기준: Universal Link/커스텀 URL + 6자리 코드 + callable 수락)
+> **브랜치**: `dev/build`
 
 ## 개요
 
@@ -14,8 +14,10 @@ Firebase Dynamic Links 종료(2025.08.25) 이후, Parentodo 가족 초대를 위
 | 단계 | 방법 | 구현 상태 |
 |:----:|------|:---------:|
 | 1 | 핑거프린트 매칭 (IP+UA+30분) | Phase 3 예정 |
-| 2 | PasteButton (클립보드, 다이얼로그 없음) | Phase 2 예정 |
+| 2 | Universal Link / 커스텀 URL로 invite token 전달 | ✅ 구현 |
 | 3 | 6자리 초대 코드 수동 입력 | ✅ Phase 1 완료 |
+
+> 보안/심사 정책: iOS `Sources/`에서 `UIPasteboard` 사용은 금지한다. 구조 테스트(`ForbiddenAPIsTests.noPasteboardReferencesInSources`)가 Pasteboard API 재도입을 차단하므로 PasteButton/클립보드 기반 초대는 현재 로드맵에서 제외한다.
 
 ---
 
@@ -46,7 +48,7 @@ flowchart TD
     O -->|Yes| Q["'이미 가족에 속해있습니다'\n메시지 표시 → 메인"]
 
     P --> R["childCount → childProfile"]
-    R --> S["joinFamily()\ncreateFamily() 대신"]
+    R --> S["acceptJoinFamily callable\n서버 트랜잭션"]
     S --> T["가족 합류 완료 ✅\n→ Tutorial → Main"]
 ```
 
@@ -82,9 +84,9 @@ stateDiagram-v2
 
         state InviteCheck <<choice>>
         InviteCheck --> JoinFamily: inviteToken 있음
-        InviteCheck --> TodoSetSelection: inviteToken 없음
+        InviteCheck --> GuideSelection: inviteToken 없음
 
-        TodoSetSelection --> CreateFamily
+        GuideSelection --> CreateFamily
         CreateFamily --> SetOnboarded
         JoinFamily --> SetOnboarded
         SetOnboarded --> [*]
@@ -151,8 +153,9 @@ erDiagram
 | URL 수신 | `ParentodoApp.swift` | `onOpenURL` + `onContinueUserActivity` |
 | 토큰 저장 | `AppState.swift` | `pendingInviteToken: String?` |
 | 초대 해석 | `RootView.swift` | `resolveInviteIfNeeded()` → Firestore lookup |
-| 가족 합류 | `OnboardingFlowView.swift` | invite 분기 → `joinFamily()` |
-| Firestore | `FamilyRepository.swift` | `createInvite`, `lookupInvite`, `joinFamily` |
+| 가족 합류 | `OnboardingFlowView.swift` | invite 분기 → `FamilyRepository.joinFamily()` 호출 |
+| 서버 수락 | `functions/index.js`, `functions/src/firestore-adapter.js` | `acceptJoinFamily` callable → Family/User/Member/invite 트랜잭션 |
+| Firestore | `FamilyRepository.swift`, `FamilyDeletionLifecycleRepository.swift` | `createInvite`, `lookupInvite`, `lookupInviteByShortCode`, callable 호출 |
 | 웹 랜딩 | `parentodo-web/public/invite.html` | 정적 HTML, 코드 표시 |
 | 라우팅 | `firebase.json` | `/invite/**` → `invite.html` |
 | 보안 | `firestore.rules` | 컬렉션별 접근 제어 |
@@ -172,10 +175,9 @@ erDiagram
 - 앱 내 joinFamily 로직
 - SettingView 초대 생성 + Share Sheet
 
-### Phase 2 (예정) — PasteButton
-- 웹 페이지: JS `navigator.clipboard.writeText(token)` 추가
-- iOS: SwiftUI `PasteButton`으로 클립보드에서 토큰 읽기
-- 시스템 "붙여넣기 허용" 다이얼로그 없음
+### 제외 — PasteButton / 클립보드
+- `UIPasteboard`는 App Store Required Reasons API 리스크 때문에 사용하지 않는다.
+- invite token 전달은 Universal Link/커스텀 URL과 6자리 코드 fallback을 사용한다.
 
 ### Phase 3 (예정) — 핑거프린트 매칭
 - Cloud Function: IP 해싱 + `pending_invites` 저장
