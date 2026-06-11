@@ -45,12 +45,18 @@ stateDiagram-v2
     }
 
     state Onboarding {
-        [*] --> ChildCount: 자녀 수 선택
+        [*] --> InvitePrompt: inviteToken 없음
+        [*] --> ChildCount: inviteToken 있음
+        InvitePrompt --> InviteCodeEntry: "코드가 있어요"
+        InviteCodeEntry --> ChildCount: 코드 해석 성공
+        InvitePrompt --> ChildCount: "초대 없이 시작"
         ChildCount --> ChildProfile: 다음
-        ChildProfile --> GuideSelection: 프로필 완료
+        ChildProfile --> GuideSelection: 프로필 완료 + invite 없음
+        ChildProfile --> JoinFamily: 프로필 완료 + invite 있음
         GuideSelection --> GuidePreview: Guide 카드 탭
         GuidePreview --> GuideSelection: Add/Remove 확정 또는 Cancel
         GuideSelection --> [*]: 선택된 Guide가 1개 이상이면 완료 (onboarded=true 저장)
+        JoinFamily --> [*]: acceptJoinFamily 완료 (onboarded=true 저장)
     }
 
     Onboarding --> Tutorial: 온보딩 완료

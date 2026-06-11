@@ -48,8 +48,15 @@ flowchart TD
     O -->|Yes| Q["'이미 가족에 속해있습니다'\n메시지 표시 → 메인"]
 
     P --> R["childCount → childProfile"]
-    R --> S["acceptJoinFamily callable\n서버 트랜잭션"]
-    S --> T["가족 합류 완료 ✅\n→ Tutorial → Main"]
+    R --> S["Guide 선택은 건너뛰고\nacceptJoinFamily callable\n서버 트랜잭션"]
+    S --> T["가족 합류 완료 ✅\n→ Tutorial → ATT → Main"]
+
+    M --> U["초대 토큰 없음"]
+    U --> V["InvitePromptView"]
+    V -->|"코드 있음"| W["InviteCodeEntryView\n6자리 코드 lookup"]
+    W --> R
+    V -->|"코드 없음"| X["childCount → childProfile\n→ GuideSelection"]
+    X --> Y["선택한 Guide의 Todo 생성\n→ Tutorial → ATT → Main"]
 ```
 
 ## 앱 상태 다이어그램
@@ -78,13 +85,17 @@ stateDiagram-v2
     OnboardedWithInvite --> Main: "이미 가족에 속해있습니다"
 
     state Onboarding {
-        [*] --> ChildCount
+        [*] --> InvitePrompt: inviteToken 없음
+        [*] --> ChildCount: inviteToken 있음
+        InvitePrompt --> InviteCodeEntry: 6자리 코드 입력
+        InviteCodeEntry --> ChildCount: invite 해석 성공
+        InvitePrompt --> ChildCount: 초대 없음
         ChildCount --> ChildProfile
         ChildProfile --> InviteCheck
 
         state InviteCheck <<choice>>
-        InviteCheck --> JoinFamily: inviteToken 있음
-        InviteCheck --> GuideSelection: inviteToken 없음
+        InviteCheck --> JoinFamily: inviteToken 있음 / 코드 해석 invite 있음
+        InviteCheck --> GuideSelection: invite 없음
 
         GuideSelection --> CreateFamily
         CreateFamily --> SetOnboarded
@@ -93,7 +104,7 @@ stateDiagram-v2
     }
 
     Onboarding --> Tutorial
-    Tutorial --> Main
+    Tutorial --> ATT
 
     ATT_Check --> ATT: notDetermined
     ATT_Check --> Main: 이미 결정됨
@@ -118,6 +129,10 @@ erDiagram
         string id PK
         string created_by FK
         array user_ids
+        array active_parent_user_ids
+        array archived_parent_user_ids
+        timestamp deleted_at
+        timestamp scheduled_hard_delete_at
     }
 
     MEMBERS {
@@ -125,15 +140,19 @@ erDiagram
         string name
         string gender
         date birth_date
-        string role "parent | child"
+        boolean is_born "child/extended에서 사용; parent는 없을 수 있음"
+        string role "parent | child | extended"
         string user_id FK
+        timestamp archived_at
+        string archived_by FK
+        string deletion_reason
     }
 
     INVITES {
-        string token PK "= document ID"
+        string token "= document ID"
         string family_id FK
         string created_by FK
-        string short_code "토큰 마지막 6자"
+        string short_code "6자리 숫자 코드"
         timestamp expires_at "생성 후 7일"
         boolean used
         string used_by FK
@@ -153,7 +172,7 @@ erDiagram
 | URL 수신 | `ParentodoApp.swift` | `onOpenURL` + `onContinueUserActivity` |
 | 토큰 저장 | `AppState.swift` | `pendingInviteToken: String?` |
 | 초대 해석 | `RootView.swift` | `resolveInviteIfNeeded()` → Firestore lookup |
-| 가족 합류 | `OnboardingFlowView.swift` | invite 분기 → `FamilyRepository.joinFamily()` 호출 |
+| 가족 합류 | `OnboardingFlowView.swift` | Universal Link invite는 `invitePrompt`를 건너뛰고, 코드 입력 invite는 `InviteCodeEntryView`에서 해석한 뒤 `FamilyRepository.joinFamily()` 호출 |
 | 서버 수락 | `functions/index.js`, `functions/src/firestore-adapter.js` | `acceptJoinFamily` callable → Family/User/Member/invite 트랜잭션 |
 | Firestore | `FamilyRepository.swift`, `FamilyDeletionLifecycleRepository.swift` | `createInvite`, `lookupInvite`, `lookupInviteByShortCode`, callable 호출 |
 | 웹 랜딩 | `parentodo-web/public/invite.html` | 정적 HTML, 코드 표시 |
@@ -163,10 +182,10 @@ erDiagram
 ## 보안 모델
 
 - **invite 토큰**: Firestore auto-ID (20자) — brute-force 불가
-- **short_code**: 표시용 (토큰 마지막 6자) — lookup은 collectionGroup 쿼리
+- **short_code**: 표시용 6자리 숫자 코드 — `generateUniqueNumericCode()`로 중복을 피하고 lookup은 collectionGroup 쿼리를 사용
 - **Firestore rules**: 인증된 사용자만 invite 읽기/생성 가능
 - **일회용**: `joinFamily` 시 invite를 `used: true`로 마킹
-- **만료**: 7일 후 자동 만료 (앱에서 `expires_at` 검증)
+- **만료**: 7일 후 만료 (`lookupInvite`/`lookupInviteByShortCode` 이후 수락 경로의 precondition 및 callable 트랜잭션에서 `expires_at` 검증)
 
 ## Phase 로드맵
 
