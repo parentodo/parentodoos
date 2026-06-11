@@ -50,7 +50,7 @@ protocol GeoLocationService { func getLocation(ip: String) -> Location }
 
 ### 3. DIY Deferred Deep Link 아키텍처
 
-서드파티 없이, Firebase 인프라만으로 **심리스한 deferred deep link**를 구현하는 3단계 폴백 전략:
+서드파티 없이, Firebase 인프라만으로 **심리스한 deferred deep link**를 구현하는 3단계 폴백 전략. 2026-06 source 기준으로는 Universal Link/커스텀 URL과 6자리 코드가 구현되어 있고, 클립보드 기반 전달은 금지한다.
 
 ```text
 초대 링크 클릭 (parentodo.app/invite/{token})
@@ -58,21 +58,19 @@ protocol GeoLocationService { func getLocation(ip: String) -> Location }
     ├─ 앱 설치됨 → Universal Link → 바로 가족 합류 ✅
     │
     └─ 앱 미설치 → Firebase Hosting 웹페이지 로드
-                    ├─ ① Firestore에 {token, IP, UA, timestamp} 저장
-                    ├─ ② JS로 토큰을 클립보드에 복사
-                    └─ ③ App Store로 리다이렉트
+                    ├─ ① 6자리 short_code 표시
+                    ├─ ② App Store 링크 제공
+                    └─ ③ (예정) 서버 핑거프린트 매칭용 클릭 컨텍스트 저장
                         │
                         설치 후 첫 실행
                         │
-                        ├─ 시도 1: 서버 핑거프린트 매칭 (무음, UI 없음)
+                        ├─ 시도 1: (예정) 서버 핑거프린트 매칭 (무음, UI 없음)
                         │   IP + UA + 30분 윈도우 → 매칭 성공 → 자동 합류 ✅
                         │
-                        ├─ 시도 2: 클립보드 읽기 (시도 1 실패 시)
-                        │   UIPasteboard → URL 패턴 감지 → 토큰 추출 → 합류 ✅
-                        │   (iOS 16+: "붙여넣기 허용" 배너 1탭)
-                        │
-                        └─ 시도 3: 온보딩에서 초대 코드 입력 (극히 드문 최후 수단)
+                        └─ 시도 2: 온보딩에서 6자리 초대 코드 입력 → 합류 ✅
 ```
+
+> `UIPasteboard`/클립보드 읽기는 App Store Required Reasons API 리스크 때문에 현재 정책상 제외한다. iOS `Sources/` 내 `UIPasteboard` 참조는 `ForbiddenAPIsTests.noPasteboardReferencesInSources`가 차단한다.
 
 **핑거프린트 매칭이 여기서 괜찮은 이유:**
 - 광고 어트리뷰션(Apple이 싫어하는 것)이 아닌, **사용자가 의도적으로 클릭한 초대의 컨텍스트 복원**
@@ -86,9 +84,10 @@ protocol GeoLocationService { func getLocation(ip: String) -> Location }
 | 컴포넌트 | 상태 | 비용 |
 |----------|:----:|:----:|
 | Firebase Hosting (리다이렉트 웹페이지) | 이미 있음 | $0 |
-| Firestore (`pending_invites` 컬렉션) | 이미 있음 | $0 |
-| `apple-app-site-association` 파일 | 새로 추가 | $0 |
-| iOS 클라이언트 매칭 로직 | 새로 구현 | $0 |
+| Firestore `family/{familyId}/invites/{token}` + `short_code` | 구현됨 | $0 |
+| `apple-app-site-association` 파일 | 구현됨 | $0 |
+| iOS URL 수신/토큰 해석/6자리 코드 조회 | 구현됨 | $0 |
+| 서버 핑거프린트 매칭(`pending_invites` 등) | 예정 / 확인 필요 | $0 |
 
 ### 4. 초대 링크 → 설치 → 가입 전체 퍼널을 $0으로 추적 가능
 
@@ -105,8 +104,8 @@ protocol GeoLocationService { func getLocation(ip: String) -> Location }
     ↓ GA4: family_joined 이벤트
 
 [측정 가능한 지표]
-- 초대 링크 클릭 수 (Firestore pending_invites)
-- 설치 전환율 (pending_invites → GA4 first_open)
+- 초대 링크 클릭 수 (Hosting 로그 또는 향후 `pending_invites`)
+- 설치 전환율 (향후 `pending_invites` → GA4 first_open; 현재 source 근거 부족)
 - 가입 완료율 (GA4 퍼널)
 - 이탈 원인 (Clarity 세션 녹화)
 - 초대받은 사용자 리텐션 (GA4 코호트)
@@ -154,8 +153,8 @@ IP 위치 정보를 초대 링크와 결합하면:
 
 | 리스크 | 확률 | 영향 | 대안 |
 |--------|:----:|:----:|------|
-| iOS 핑거프린트 매칭 정확도 저하 | 낮음 | 중 | 클립보드 폴백 → 수동 입력 3단계 보장 |
-| Apple이 클립보드 읽기 정책 강화 | 낮음 | 낮음 | 핑거프린트 매칭이 1차, 클립보드는 2차 |
+| iOS 핑거프린트 매칭 정확도 저하 | 낮음 | 중 | 6자리 수동 입력 fallback 보장 |
+| Apple이 클립보드 읽기 정책 강화 | 낮음 | 낮음 | 클립보드 기반 전달은 정책상 제외 |
 | freeipapi.com 서비스 종료 | 중 | 낮음 | ipwhois.io 또는 country.is로 교체 |
 | GA4 → GA5 마이그레이션 | 낮음 | 중 | Google이 마이그레이션 경로 제공할 것 |
 | Clarity 모바일 SDK 버그 | 낮음 | 낮음 | SDK 제거해도 핵심 기능에 영향 없음 |

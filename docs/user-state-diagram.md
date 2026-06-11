@@ -47,8 +47,10 @@ stateDiagram-v2
     state Onboarding {
         [*] --> ChildCount: 자녀 수 선택
         ChildCount --> ChildProfile: 다음
-        ChildProfile --> TodoSetSelection: 프로필 완료
-        TodoSetSelection --> [*]: 완료 (onboarded=true 저장)
+        ChildProfile --> GuideSelection: 프로필 완료
+        GuideSelection --> GuidePreview: Guide 카드 탭
+        GuidePreview --> GuideSelection: Add/Remove 확정 또는 Cancel
+        GuideSelection --> [*]: 선택된 Guide가 1개 이상이면 완료 (onboarded=true 저장)
     }
 
     Onboarding --> Tutorial: 온보딩 완료

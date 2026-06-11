@@ -76,11 +76,14 @@ Apple Sign-In nonce를 `@State`에 저장하면 안 됨. `onRequest` 콜백에�
 
 ## 초대 플로우 타이밍
 
-클립보드 기반 deferred deep link는 `RootView.task` 에서 감지. 주의:
+현재 초대 토큰 전달은 Universal Link / 커스텀 URL과 6자리 코드 fallback만 사용한다. `UIPasteboard`/클립보드 기반 deferred deep link는 App Store Required Reasons API 리스크 때문에 금지되어 있으며, `ForbiddenAPIsTests.noPasteboardReferencesInSources`가 `Sources/` 내 재도입을 차단한다.
 
-1. 클립보드 체크는 **앱 시작 시 + 로그아웃 후** 모두 실행해야 함
-2. 초대 resolve는 **즉시** (로그인 전에도) 시작 — `Task { await resolveInviteToken(token) }`
-3. `resolvedInvite`가 설정되면 `OnboardingFlowView`에 자동 전달
+주의:
+
+1. `ParentodoApp`은 `onOpenURL`에서 이메일 매직 링크를 먼저 처리하고, Google OAuth 콜백을 전달한 뒤, `/dev/invite/{token}` 또는 `/invite/{token}` 경로에서 `appState.pendingInviteToken`을 설정한다.
+2. Universal Link(`onContinueUserActivity`)도 동일하게 매직 링크 우선 처리 후 초대 토큰을 추출한다.
+3. `RootView.resolveInviteIfNeeded()`는 `pendingInviteToken`이 있을 때 `FamilyRepository.lookupInvite(token:)`를 호출한다. 조회 성공/미존재 시 pending token을 비우고, 네트워크 등 오류 시에는 로그인 이후 재시도할 수 있도록 pending token을 유지한다.
+4. `resolvedInvite`가 설정되면 `OnboardingFlowView`에 전달되고, 초대 수락은 `acceptJoinFamily` callable 경로를 사용한다.
 
 상세 플로우: [`family-invite-flow.md`](family-invite-flow.md)
 
