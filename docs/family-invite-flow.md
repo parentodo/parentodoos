@@ -97,7 +97,9 @@ stateDiagram-v2
         InviteCheck --> JoinFamily: inviteToken 있음 / 코드 해석 invite 있음
         InviteCheck --> GuideSelection: invite 없음
 
-        GuideSelection --> CreateFamily
+        GuideSelection --> GuidePreview: Guide 카드 탭
+        GuidePreview --> GuideSelection: Add/Remove 확정 또는 Cancel
+        GuideSelection --> CreateFamily: 선택된 Guide가 1개 이상
         CreateFamily --> SetOnboarded
         JoinFamily --> SetOnboarded
         SetOnboarded --> [*]

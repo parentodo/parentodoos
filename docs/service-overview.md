@@ -108,6 +108,7 @@ Splash → Start → Onboarding(자녀수) → 자녀 프로필(반복) → Guid
     → 튜토리얼 → Main(할일 목록)
                     ├── New/Edit (할일 생성·수정)
                     ├── Setting (가족·뷰·플랜 관리)
+                    ├── Activity (변경 이력 피드)
                     ├── Status (진행 상황)
                     ├── Contents (Guide 브라우징)
                     └── Filter (필터링)

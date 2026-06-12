@@ -76,9 +76,11 @@ stateDiagram-v2
     state Main {
         [*] --> Home
         Home --> Contents: 탭 전환
+        Home --> Activity: 탭 전환
         Home --> Status: 탭 전환
         Home --> Setting: 탭 전환
         Contents --> Home: 탭 전환
+        Activity --> Home: 탭 전환
         Status --> Home: 탭 전환
         Setting --> Home: 탭 전환
     }
