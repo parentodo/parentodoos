@@ -1,0 +1,29 @@
+# Parentodo Scripts
+
+루트 운영/검증 스크립트. 앱 빌드 시스템이 아니라 로컬 개발, CI 보조, 데이터 모델 검증 도구다.
+
+## 구조
+
+- `local-build.sh`: iOS 빌드/테스트/커버리지/시뮬레이터 실행의 표준 진입점.
+- `local-dev.sh`: Firebase emulator와 앱 실행 진입점.
+- `emulator-lib.sh`: Auth/Firestore emulator 시작/재사용 공통 로직.
+- `validate-*.js`, `extract-*.js`, `render-*.js`: 문서/데이터 모델 검증용 Node 스크립트. 같은 이름의 `*.test.js`와 함께 유지한다.
+
+## 규칙
+
+- 쉘 스크립트는 `set -euo pipefail`을 기본으로 유지한다. `emulator-lib.sh`처럼 sourcing 전제인 파일은 호출자가 strict mode를 제어한다.
+- 스크립트에서 iOS 테스트를 직접 쪼갤 때도 `local-build.sh`의 세 pass 구조(Unit, Integration, UI)를 보존한다.
+- Integration pass의 `-parallel-testing-enabled NO`는 제거하지 않는다.
+- Firebase emulator 연결 실패를 테스트 실패로 둔갑시키지 않는다. blocked로 분류한다.
+- DerivedData 선택은 `find | head -1`이 아니라 최신 경로 기준(`ls -td | head -1`)을 쓴다.
+
+## Node 스크립트
+
+- CommonJS를 사용한다. 새 JS 파일은 인접한 `*.test.js`를 추가하거나 기존 테스트에 케이스를 보강한다.
+- 테스트는 `node --test scripts/*.test.js` 또는 대상 파일 단위로 실행한다.
+- 검증 스크립트는 실패 원인이 사람이 바로 고칠 수 있게 구체적인 파일/항목 id를 출력한다.
+
+## 보안
+
+- `.env`, 인증서, API 키를 출력하거나 기록하지 않는다.
+- Firebase 운영 프로젝트에 쓰는 명령은 `--project parentodo-4e4c6` 또는 현재 `firebase use` 상태 확인을 요구한다.

@@ -16,11 +16,25 @@
 | **Todo** | 사용자에게 할당된 개별 할 일 | `Todo` |
 | **Member** | 가족 구성원 (부모/아이) | `FamilyMemberInfo` |
 
-**금지 용어**: `template`, `todoSet`, `set` (도메인 맥락에서)
+**금지 용어**: `template`, `todoSet`, `set`, `assignee` (도메인 맥락에서)
 
 ## Project Structure
 
-모노레포: `docs/` (기획), `scripts/` (CI), `parentodo-ios/` (iOS), `parentodo-web/` (Web)
+모노레포: `docs/` (기획), `scripts/` (CI/검증), `parentodo-ios/` (iOS), `parentodo-web/` (Web), `functions/` (Firebase Functions)
+
+### 하위 AGENTS.md
+
+더 좁은 범위의 규칙이 있으면 해당 파일을 우선한다.
+
+| 경로 | 범위 |
+|------|------|
+| `docs/AGENTS.md` | 문서/Obsidian 지식 베이스 |
+| `scripts/AGENTS.md` | 루트 운영·검증 스크립트 |
+| `functions/AGENTS.md` | Firebase Cloud Functions |
+| `parentodo-ios/AGENTS.md` | iOS 프로젝트 전체 |
+| `parentodo-ios/Parentodo/Sources/AGENTS.md` | iOS 앱 소스 레이어 |
+| `parentodo-ios/ParentodoTests/AGENTS.md` | iOS unit/integration/render tests |
+| `parentodo-web/AGENTS.md` | Firebase Hosting 정적 웹 |
 
 ## Firebase 배포
 
