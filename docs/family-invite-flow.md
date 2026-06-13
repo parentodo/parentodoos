@@ -174,7 +174,7 @@ erDiagram
 | URL 수신 | `ParentodoApp.swift` | `onOpenURL` + `onContinueUserActivity` |
 | 토큰 저장 | `AppState.swift` | `pendingInviteToken: String?` |
 | 초대 해석 | `RootView.swift` | `resolveInviteIfNeeded()` → Firestore lookup |
-| 가족 합류 | `OnboardingFlowView.swift` | Universal Link invite는 `invitePrompt`를 건너뛰고, 코드 입력 invite는 `InviteCodeEntryView`에서 해석한 뒤 `FamilyRepository.joinFamily()` 호출 |
+| 가족 합류 | `OnboardingFlowView.swift`, `OnboardingFlowViewModel.swift` | Universal Link invite는 `invitePrompt`를 건너뛰고, 코드 입력 invite는 `InviteCodeEntryView`에서 해석한 뒤 ViewModel이 `FamilyRepository.joinFamily()` 호출 |
 | 서버 수락 | `functions/index.js`, `functions/src/firestore-adapter.js` | `acceptJoinFamily` callable → Family/User/Member/invite 트랜잭션 |
 | Firestore | `FamilyRepository.swift`, `FamilyDeletionLifecycleRepository.swift` | `createInvite`, `lookupInvite`, `lookupInviteByShortCode`, callable 호출 |
 | 웹 랜딩 | `parentodo-web/public/invite.html` | 정적 HTML, 코드 표시 |
