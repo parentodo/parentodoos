@@ -54,8 +54,8 @@ stateDiagram-v2
         ChildProfile --> GuideSelection: 프로필 완료 + invite 없음
         ChildProfile --> JoinFamily: 프로필 완료 + invite 있음
         GuideSelection --> GuidePreview: Guide 카드 탭
-        GuidePreview --> GuideSelection: Add/Remove 확정 또는 Cancel
-        GuideSelection --> [*]: 선택된 Guide가 1개 이상이면 완료 (onboarded=true 저장)
+        GuidePreview --> GuideSelection: Todo 제목 미리보기 후 Add/Remove 확정 또는 Cancel
+        GuideSelection --> [*]: 미리보기에서 Add 확정된 Guide가 1개 이상이면 완료 (onboarded=true 저장)
         JoinFamily --> [*]: acceptJoinFamily 완료 (onboarded=true 저장)
     }
 
