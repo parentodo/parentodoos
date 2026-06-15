@@ -118,7 +118,7 @@ Splash → Start → Onboarding(자녀수) → 자녀 프로필(반복) → Guid
 
 ## 플랫폼 & 디자인
 
-- **플랫폼**: 모바일 (iOS / Android)
+- **현재 구현 플랫폼**: iOS 앱(`parentodo-ios/`)과 정적 웹(`parentodo-web/`). Android 클라이언트는 현재 레포에 구현되어 있지 않음.
 - **화면 크기**: 375 x 812px (iPhone 13 mini 기준)
 - **UI 언어**: 일본어
 - **하단 탭 바**: 있음 (tab 컴포넌트)
