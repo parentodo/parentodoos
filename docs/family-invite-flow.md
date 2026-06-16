@@ -48,7 +48,7 @@ flowchart TD
     O -->|Yes| Q["'이미 가족에 속해있습니다'\n메시지 표시 → 메인"]
 
     P --> R["childCount → childProfile"]
-    R --> S["Guide 선택은 건너뛰고\nacceptJoinFamily callable\n서버 트랜잭션"]
+    R --> S["guideSelection step 진입 후\ninviteToken 있으면 화면 표시 없이\nacceptJoinFamily callable 실행"]
     S --> T["가족 합류 완료 ✅\n→ Tutorial → ATT → Main"]
 
     M --> U["초대 토큰 없음"]
@@ -91,15 +91,12 @@ stateDiagram-v2
         InviteCodeEntry --> ChildCount: invite 해석 성공
         InvitePrompt --> ChildCount: 초대 없음
         ChildCount --> ChildProfile
-        ChildProfile --> InviteCheck
-
-        state InviteCheck <<choice>>
-        InviteCheck --> JoinFamily: inviteToken 있음 / 코드 해석 invite 있음
-        InviteCheck --> GuideSelection: invite 없음
+        ChildProfile --> GuideSelection
+        GuideSelection --> JoinFamily: inviteToken 있음 / 코드 해석 invite 있음이면 화면 표시 없이 자동 완료
 
         GuideSelection --> GuidePreview: Guide 카드 탭
         GuidePreview --> GuideSelection: Add/Remove 확정 또는 Cancel
-        GuideSelection --> CreateFamily: 선택된 Guide가 1개 이상
+        GuideSelection --> CreateFamily: invite 없음 + 선택된 Guide가 1개 이상
         CreateFamily --> SetOnboarded
         JoinFamily --> SetOnboarded
         SetOnboarded --> [*]
