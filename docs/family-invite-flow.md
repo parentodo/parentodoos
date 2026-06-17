@@ -27,7 +27,7 @@ Firebase Dynamic Links 종료(2025.08.25) 이후, Parentodo 가족 초대를 위
 flowchart TD
     A["기존 사용자\n(Settings 화면)"] -->|"'+' 버튼 탭"| B["createInvite()"]
     B --> C["Firestore에 invite 문서 생성\nfamily/{id}/invites/{token}"]
-    C --> D["Share Sheet 표시\nhttps://parentodo-4e4c6.firebaseapp.com/invite/{token}"]
+    C --> D["Share Sheet 표시\nprod: /invite/{token}?c={shortCode}\ndev: /dev/invite/{token}?c={shortCode}"]
     D -->|"카카오톡/문자/DM으로 공유"| E["피초대자가 링크 클릭"]
 
     E --> F{"앱 설치됨?"}
@@ -175,13 +175,13 @@ erDiagram
 | 서버 수락 | `functions/index.js`, `functions/src/firestore-adapter.js` | `acceptJoinFamily` callable → Family/User/Member/invite 트랜잭션 |
 | Firestore | `FamilyRepository.swift`, `FamilyDeletionLifecycleRepository.swift` | `createInvite`, `lookupInvite`, `lookupInviteByShortCode`, callable 호출 |
 | 웹 랜딩 | `parentodo-web/public/invite.html` | 정적 HTML, 코드 표시 |
-| 라우팅 | `firebase.json` | `/invite/**` → `invite.html` |
+| 라우팅 | `firebase.json` | `/invite/**` → `invite.html`, `/dev/invite/**` → `dev-invite.html` |
 | 보안 | `firestore.rules` | 컬렉션별 접근 제어 |
 
 ## 보안 모델
 
 - **invite 토큰**: Firestore auto-ID (20자) — brute-force 불가
-- **short_code**: 표시용 6자리 숫자 코드 — `generateUniqueNumericCode()`로 중복을 피하고 lookup은 collectionGroup 쿼리를 사용
+- **short_code**: 표시용 6자리 숫자 코드 — `generateUniqueNumericCode()`로 중복을 피하고 lookup은 collectionGroup 쿼리를 사용. 공유 URL에는 `?c={shortCode}`로 포함되어 웹 랜딩 페이지가 코드를 표시한다.
 - **Firestore rules**: 인증된 사용자만 invite 읽기/생성 가능
 - **일회용**: `joinFamily` 시 invite를 `used: true`로 마킹
 - **만료**: 7일 후 만료 (`lookupInvite`/`lookupInviteByShortCode` 이후 수락 경로의 precondition 및 callable 트랜잭션에서 `expires_at` 검증)
