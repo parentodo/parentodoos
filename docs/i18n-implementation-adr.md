@@ -34,12 +34,14 @@ Parentodo의 i18n은 저장소와 Xcode를 기준으로 운영한다.
 
 Guide의 localized 표시 필드는 **표시 전용 메타데이터**다. 번역만 바뀐 경우 Guide 버전 상승, Todo 마이그레이션, 중요 업그레이드 활동을 기본적으로 만들지 않는다.
 
-Guide 표시 텍스트 fallback 순서:
+Guide 표시 텍스트 fallback 순서(`LocalizedTextResolver.localeCandidates(for:)` 기준):
 
-1. 전체 언어-지역 식별자, 예: `ja-JP`, `ko-KR`.
-2. 언어 식별자, 예: `ja`, `ko`.
-3. 영어 원천값, `en`.
-4. 레거시 단일 문자열 필드(`title`, `subtitle`, `items[].title`).
+1. 언어-스크립트-지역 식별자, 예: `zh-Hant-TW`.
+2. 언어-지역 식별자, 예: `ja-JP`, `ko-KR`.
+3. 언어-스크립트 식별자, 예: `zh-Hant`.
+4. 언어 식별자, 예: `ja`, `ko`.
+5. 영어 원천값, `en`.
+6. 레거시 단일 문자열 필드(`title`, `subtitle`, `items[].title`).
 
 ## Todo 제목 규칙
 
