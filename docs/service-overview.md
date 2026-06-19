@@ -104,8 +104,8 @@ Todo는 가족 전체, 미정, 특정 Member 대상을 가질 수 있고, Member
 ## 화면 플로우
 
 ```
-Splash → Start → Onboarding(자녀수) → 자녀 프로필(반복) → Guide 선택
-    → 튜토리얼 → Main(할일 목록)
+Splash → Start → Login → Onboarding(초대 확인/코드 입력) → 자녀 수 → 자녀 프로필(반복) → Guide 선택
+    → 튜토리얼 → ATT 동의 요청 → Main(할일 목록)
                     ├── New/Edit (할일 생성·수정)
                     ├── Setting (가족·뷰·플랜 관리)
                     ├── Activity (변경 이력 피드)

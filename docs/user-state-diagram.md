@@ -66,7 +66,7 @@ stateDiagram-v2
         Page1 --> Page2
         Page2 --> Page3
         Page3 --> Page4
-        Page4 --> [*]: "さあ、はじめましょう"
+        Page4 --> [*]: "Let's get started"
     }
 
     Tutorial --> ATT: ATT 동의 요청

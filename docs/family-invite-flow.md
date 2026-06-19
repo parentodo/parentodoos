@@ -182,8 +182,8 @@ erDiagram
 
 - **invite 토큰**: Firestore auto-ID (20자) — brute-force 불가
 - **short_code**: 표시용 6자리 숫자 코드 — `generateUniqueNumericCode()`로 중복을 피하고 lookup은 collectionGroup 쿼리를 사용. 공유 URL에는 `?c={shortCode}`로 포함되어 웹 랜딩 페이지가 코드를 표시한다.
-- **Firestore rules**: 인증된 사용자만 invite 읽기/생성 가능
-- **일회용**: `joinFamily` 시 invite를 `used: true`로 마킹
+- **Firestore rules**: invite 읽기는 로그인 사용자에게 허용된다. 생성은 `isActiveParent(familyId)`인 기존 활성 부모만 가능하고, 업데이트는 `isFamilyMember(familyId)` 범위에서만 가능하며, 클라이언트 삭제는 금지된다.
+- **일회용**: `joinFamily` 시 `acceptJoinFamily` callable 경로가 invite를 `used: true`로 마킹한다. 로컬 에뮬레이터 테스트에서는 `joinFamilyDirectlyForTesting` 경로가 같은 계약을 검증한다.
 - **만료**: 7일 후 만료 (`lookupInvite`/`lookupInviteByShortCode` 이후 수락 경로의 precondition 및 callable 트랜잭션에서 `expires_at` 검증)
 
 ## Phase 로드맵
