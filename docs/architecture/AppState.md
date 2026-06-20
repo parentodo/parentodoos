@@ -18,4 +18,4 @@
 - `@Observable @MainActor`로 선언되어 `@Environment`를 통해 앱 전역에서 접근된다.
 - `pendingMagicLinkURL`과 `pendingInviteToken`은 딥링크 수신 시 설정되고, 적절한 플로우에서 소비 후 `nil`로 초기화해야 한다.
 - `OnboardingState`도 같은 파일에 정의되어 있으며 온보딩 단계별 상태를 독립적으로 관리한다.
-- `MainTab`은 탭바의 4개 탭(홈, 콘텐츠, 상태, 설정)을 정의하며 SF Symbol 아이콘과 한국어 타이틀을 포함한다.
+- `MainTab`은 5개 탭(`home`, `contents`, `activity`, `status`, `setting`)의 라우팅 값을 정의한다. 실제 탭 라벨·아이콘은 `MainTabView`에서 String Catalog 키(`tab.home`, `tab.guides`, `tab.activity`, `tab.status`, `tab.settings`)와 SF Symbol로 렌더링한다.
