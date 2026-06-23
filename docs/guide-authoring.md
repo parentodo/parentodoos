@@ -1,6 +1,6 @@
 # Guide JSON 작성 가이드
 
-> 최종 업데이트: 2026-04-05
+> 최종 업데이트: 2026-06-23
 > 대상: 가이드 콘텐츠 작성자 (개발자 + 기획자)
 
 ---
@@ -26,6 +26,9 @@ parentodo-ios/Parentodo/Resources/guides/
 ├── kr_grade3_events.json         # 한국 초등3학년
 ├── jp_middle_school_1.json       # 일본 중학교 1학년
 ├── jp_high_school_2.json         # 일본 고등학교 2학년
+├── us_ca_baby_first_year.json    # 미국 캘리포니아 영아 첫해
+├── us_tx_kindergarten_launch.json # 미국 텍사스 유치원 입학
+├── us_ny_back_to_school.json     # 미국 뉴욕 새 학년 준비
 └── us_ca_grade_8.json            # 미국 캘리포니아 8학년
 ```
 
@@ -37,7 +40,7 @@ parentodo-ios/Parentodo/Resources/guides/
 | `jp_`  | 일본 |
 | `us_`  | 미국 (주 코드 포함: `us_ca_`) |
 
-새 파일 추가 후 반드시 `GuideLoader.templateFileNames`에 파일명을 등록해야 한다.
+새 파일 추가 후 반드시 `GuideLoader`의 번들 Guide 파일명 목록에 파일명을 등록해야 한다.
 → [KoreanTemplates.swift](../parentodo-ios/Parentodo/Sources/Models/KoreanTemplates.swift)
 
 ---
@@ -67,10 +70,39 @@ parentodo-ios/Parentodo/Resources/guides/
 | `id` | string | ✅ | 고유 식별자. 파일명과 동일하게 |
 | `anchor_type` | string | ✅ | 기준일 유형 (아래 참조) |
 | `school_system` | object\|null | 조건부 | `anchor_type`이 `school_entry_date`일 때 필수 |
-| `title` | string | ✅ | 가이드 제목 (UI 표시용) |
-| `subtitle` | string | ✅ | 가이드 부제목 |
+| `title` | string | ✅ | 기본/폴백 가이드 제목. 현재 번들 Guide는 영어 기본값을 사용한다. |
+| `subtitle` | string | ✅ | 기본/폴백 가이드 부제목 |
+| `localized_title` | object\|null | 권장 | 언어별 표시 제목 맵. `Guide.localizedTitle`로 디코딩된다. |
+| `localized_subtitle` | object\|null | 권장 | 언어별 표시 부제목 맵. `Guide.localizedSubtitle`로 디코딩된다. |
 | `icon` | string | ✅ | 이모지 아이콘 |
 | `items` | array | ✅ | 할 일 항목 배열 |
+
+### 표시 언어 필드
+
+앱은 `LocalizedTextResolver`를 통해 `localized_title` / `localized_subtitle`에서 현재 `Locale`에 맞는 값을 찾고, 없으면 `title` / `subtitle`로 fallback한다. 지역 코드(`ko-KR`, `ja-JP`)가 있으면 우선 사용하고, 없으면 언어 코드(`ko`, `ja`)를 사용한다.
+
+현재 테스트 계약:
+
+- 모든 번들 Guide는 Guide/Item 표시 맵에 최소 `en`, `ko`, `ja`를 포함해야 한다.
+- 미국 주별 시장 Guide(`us_ca_*`, `us_tx_*`, `us_ny_*`)는 `en`, `es`, `zh`, `zh-Hant`, `vi`, `ko`, `tl`, `ja`를 포함해야 한다.
+- `title`, `subtitle`, item `title`은 호환성용 fallback으로 계속 필수다.
+
+```json
+{
+  "title": "Baby First Year Admin & Health (California)",
+  "subtitle": "Health visits, records, insurance, and care setup for the first year",
+  "localized_title": {
+    "en": "Baby First Year Admin & Health (California)",
+    "ko": "아기 첫해 행정·건강 준비 (캘리포니아)",
+    "ja": "赤ちゃんの1年目の手続きと健康（カリフォルニア）"
+  },
+  "localized_subtitle": {
+    "en": "Health visits, records, insurance, and care setup for the first year",
+    "ko": "첫해 건강검진, 기록, 보험, 돌봄 준비",
+    "ja": "1年目の健診、記録、保険、ケア準備"
+  }
+}
+```
 
 ### anchor_type — 기준일 유형
 
@@ -239,6 +271,21 @@ distance로 이동한 달 안에서 **정확한 위치**를 지정한다. `null`
 | `{ "year": 1 }` | `year` | `2029년` |
 
 > **Precision 결정 규칙**: day=7 또는 weekOfMonth/weekOfYear 키가 있으면 `week`, month 키가 있으면 `month`, year 키가 있으면 `year`, 그 외 day 값이 있으면 `period`.
+
+### 5. item 표시/분류 필드
+
+각 `items[]` 항목은 다음 표시/분류 필드를 함께 가진다.
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `id` | string | ✅ | Guide 내 고유 항목 ID |
+| `title` | string | ✅ | 기본/폴백 Todo 제목 |
+| `localized_title` | object\|null | 권장 | 언어별 Todo 제목 맵. `GuideItem.localizedTitle`로 디코딩된다. |
+| `schedule_rule` | object | ✅ | 위 일정 규칙 |
+| `sort_order` | number | ✅ | 시간순 정렬 키 |
+| `task_type` | string\|null | 권장 | 알림 트랙 분류용 불변 타입. 누락 시 안전 기본값(Track 1)으로 취급된다. |
+
+현재 `TaskType` 값은 `hard_legal_deadline`, `daily_recurring_habit`, `true_fuzzy_window`, `pre_event_countdown`, `annual_calendar_event`, `calendar_month_anchor`다.
 
 ---
 
@@ -453,8 +500,15 @@ distance로 이동한 달 안에서 **정확한 위치**를 지정한다. `null`
 
 ### 2. 코드 등록
 
-- [ ] `GuideLoader.templateFileNames`에 파일명 추가
+- [ ] `GuideLoader`의 번들 Guide 파일명 목록에 파일명 추가
 - [ ] `GuideLoader.prefixToRegion`에 국가 접두사 매핑 추가 (새 국가인 경우)
+
+### 2.5. 표시 언어 검증
+
+- [ ] Guide 최상위 `localized_title`, `localized_subtitle`에 지원 언어 키 추가
+- [ ] 모든 item의 `localized_title`에 지원 언어 키 추가
+- [ ] `title` / `subtitle` / item `title` fallback 값 유지
+- [ ] 미국 주별 Guide인 경우 `en`, `es`, `zh`, `zh-Hant`, `vi`, `ko`, `tl`, `ja` 모두 포함
 
 ### 3. 검증
 
