@@ -20,16 +20,30 @@ Guide는 "특정 시점에 부모가 해야 할 일"을 정의하는 JSON 파일
 
 ## 파일 위치 및 네이밍
 
+현재 번들 Guide 파일은 20개이며, 실제 로드 대상은 `GuideLoader`의 파일명 목록과 이 디렉터리의 JSON 파일이 함께 맞아야 한다.
+
 ```
 parentodo-ios/Parentodo/Resources/guides/
-├── kr_birth_preparation.json     # 한국 출산준비
-├── kr_grade3_events.json         # 한국 초등3학년
-├── jp_middle_school_1.json       # 일본 중학교 1학년
-├── jp_high_school_2.json         # 일본 고등학교 2학년
-├── us_ca_baby_first_year.json    # 미국 캘리포니아 영아 첫해
-├── us_tx_kindergarten_launch.json # 미국 텍사스 유치원 입학
-├── us_ny_back_to_school.json     # 미국 뉴욕 새 학년 준비
-└── us_ca_grade_8.json            # 미국 캘리포니아 8학년
+├── kr_birth_preparation.json
+├── kr_grade3_events.json
+├── jp_middle_school_1.json
+├── jp_high_school_2.json
+├── us_ca_baby_first_year.json
+├── us_ca_back_to_school.json
+├── us_ca_childcare_hunt.json
+├── us_ca_grade_8.json
+├── us_ca_kindergarten_launch.json
+├── us_ca_summer_coverage.json
+├── us_ny_baby_first_year.json
+├── us_ny_back_to_school.json
+├── us_ny_childcare_hunt.json
+├── us_ny_kindergarten_launch.json
+├── us_ny_summer_coverage.json
+├── us_tx_baby_first_year.json
+├── us_tx_back_to_school.json
+├── us_tx_childcare_hunt.json
+├── us_tx_kindergarten_launch.json
+└── us_tx_summer_coverage.json
 ```
 
 **네이밍 규칙**: `{국가코드}_{카테고리}_{세부}.json`
@@ -79,7 +93,7 @@ parentodo-ios/Parentodo/Resources/guides/
 
 ### 표시 언어 필드
 
-앱은 `LocalizedTextResolver`를 통해 `localized_title` / `localized_subtitle`에서 현재 `Locale`에 맞는 값을 찾고, 없으면 `title` / `subtitle`로 fallback한다. 지역 코드(`ko-KR`, `ja-JP`)가 있으면 우선 사용하고, 없으면 언어 코드(`ko`, `ja`)를 사용한다.
+앱은 `LocalizedTextResolver`를 통해 `localized_title` / `localized_subtitle`에서 현재 `Locale`에 맞는 값을 찾고, 없으면 `title` / `subtitle`로 fallback한다. 후보 순서는 언어-스크립트-지역(`zh-Hant-TW`) → 언어-지역(`ko-KR`, `ja-JP`) → 언어-스크립트(`zh-Hant`) → 언어(`ko`, `ja`) → 영어(`en`) → 기본 문자열이다.
 
 현재 테스트 계약:
 
