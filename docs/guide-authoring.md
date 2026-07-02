@@ -166,15 +166,20 @@ parentodo-ios/Parentodo/Resources/guides/
 
 ### 1. calendar — 달력 체계
 
-| 값 | 용도 |
-|----|------|
-| `"gregorian"` | 대부분의 경우 (기본) |
-| `"chinese"` | 음력 행사 (추석, 설날) |
-| `"islamic"` | 이슬람력 행사 (라마단) |
-| `"japanese"` | 일본 연호 기반 |
-| `"hebrew"` | 히브리력 |
-| `"persian"` | 페르시아력 |
-| `"buddhist"` | 불교력 |
+현재 실제 생성 가능한 번들 Guide Todo는 **`"gregorian"`만 사용**해야 한다. `ScheduleRule` 디코더는 아래 문자열을 `Calendar.Identifier`로 해석할 수 있지만, `TodoCreateMutationValidator.validateGuideCreate`가 Guide Todo 생성 전 `rule.calendar == .gregorian`을 강제하므로 비그레고리안 값은 현재 프로덕션 Guide 작성 대상이 아니다.
+
+| 값 | 현재 상태 |
+|----|-----------|
+| `"gregorian"` | ✅ 번들 Guide Todo 생성 허용 |
+| `"chinese"` | 디코딩만 가능, Guide Todo 생성 전 검증에서 거부 |
+| `"islamic"` | 디코딩만 가능, Guide Todo 생성 전 검증에서 거부 |
+| `"japanese"` | 디코딩만 가능, Guide Todo 생성 전 검증에서 거부 |
+| `"hebrew"` | 디코딩만 가능, Guide Todo 생성 전 검증에서 거부 |
+| `"persian"` | 디코딩만 가능, Guide Todo 생성 전 검증에서 거부 |
+| `"buddhist"` | 디코딩만 가능, Guide Todo 생성 전 검증에서 거부 |
+| `"iso8601"` | 디코딩만 가능, Guide Todo 생성 전 검증에서 거부 |
+
+> 코드 근거: `ScheduleRule.calendarMap`은 여러 identifier를 디코딩하지만, `TodoCreateMutationValidator.validateGuideItemSchedule`은 "Guide Todo schedule calendar must be Gregorian." 오류로 비그레고리안 Guide Todo 생성을 막는다. 2026-07-02 점검 기준 20개 번들 Guide의 163개 item은 모두 `"gregorian"`을 사용한다.
 
 ### 2. distance — anchor로부터의 상대 거리
 
@@ -511,6 +516,7 @@ distance로 이동한 달 안에서 **정확한 위치**를 지정한다. `null`
 - [ ] `anchor_type` 설정 (`school_entry_date`면 `school_system` 필수)
 - [ ] 각 item의 `id`가 가이드 내에서 고유한지 확인
 - [ ] `sort_order`가 시간순으로 정렬되어 있는지 확인
+- [ ] 각 item의 `schedule_rule.calendar`가 `"gregorian"`인지 확인 (현재 Guide Todo 생성 검증은 비그레고리안 calendar를 거부)
 
 ### 2. 코드 등록
 
@@ -526,7 +532,7 @@ distance로 이동한 달 안에서 **정확한 위치**를 지정한다. `null`
 
 ### 3. 검증
 
-- [ ] 빌드 성공 확인 (`xcodebuild build`)
+- [ ] 표준 로컬 검증 성공 확인 (`./scripts/local-build.sh`, 빠른 컴파일 확인만 필요하면 `./scripts/local-build.sh --skip-tests`)
 - [ ] 앱에서 해당 가이드가 콘텐츠 탭에 표시되는지 확인
 - [ ] 아이 프로필에 적용 시 날짜가 올바르게 계산되는지 확인
 
