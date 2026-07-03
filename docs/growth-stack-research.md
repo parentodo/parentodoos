@@ -1,7 +1,8 @@
 # Parentodo 그로스 스택 리서치 요약
 
 > **날짜**: 2026-03-28
-> **범위**: 가족 초대 링크 (Deferred Deep Link) + 위치 기반 기능 (IP Geolocation) + 데이터 분석 (GA4 + MS Clarity)
+> **범위**: 가족 초대 링크 (Deferred Deep Link) + 위치 기반 기능 (IP Geolocation) + 데이터 분석 후보(GA4 + MS Clarity)
+> **구현 상태 메모(2026-07-03 source audit)**: `project.yml`에는 FirebaseCore/Auth/Firestore/Crashlytics와 GoogleSignIn만 연결되어 있으며, FirebaseAnalytics/MS Clarity SDK 또는 `Analytics.logEvent` 호출은 현재 소스에서 확인되지 않는다. `GeoRepository`는 `https://freeipapi.com/api/json`을 호출해 로그인 시 city/country만 메모리 캐시한다.
 > **원본**: `claudedocs/research_ip_geolocation_20260328.md`, `claudedocs/research_deferred_deeplink_20260328.md`
 
 ---
@@ -12,8 +13,8 @@
 |------|-----------|------|:----------:|
 | 가족 초대 링크 (Deferred Deep Link) | **DIY (Firebase Hosting + Firestore)** | 무료 (기존 인프라) | 보통 (4~6h) |
 | IP 기반 위치 파악 | **freeipapi.com** | 무료 (60 req/min) | 쉬움 (1~2h) |
-| 정량 분석 (이벤트/퍼널/코호트) | **GA4 (Firebase Analytics)** | 무료 | 보통 (이미 통합됨) |
-| 정성 분석 (세션 녹화/히트맵) | **MS Clarity** | 무료 | 쉬움 (SDK 추가) |
+| 정량 분석 (이벤트/퍼널/코호트) | **GA4 (Firebase Analytics)** | 무료 | 보통 (후보, 현재 iOS 소스 미연동) |
+| 정성 분석 (세션 녹화/히트맵) | **MS Clarity** | 무료 | 쉬움 (후보, 현재 iOS 소스 미연동) |
 
 **총 월 비용: $0** — 초기 단계에서 4개 도구 모두 무료 운영 가능.
 
@@ -27,8 +28,8 @@ Firebase Dynamic Links 종료(2025.08.25)로 deep link 서비스 교체가 필�
 
 - 이미 사용 중인 Firebase Hosting + Firestore로 추가 비용 $0
 - 서드파티 의존성 제거 → 서비스 종료 리스크 원천 차단
-- Firebase Analytics(GA4)는 그대로 유지 → 기존 이벤트 트래킹 자산 보존
-- MS Clarity 추가로 Firebase에 없던 **세션 녹화/히트맵** 기능 확보
+- Firebase Analytics(GA4)는 후보 스택이다. 현재 iOS 소스에는 `FirebaseAnalytics` 의존성이나 이벤트 로깅 호출이 없으므로 도입 전 이벤트 계약을 별도 확정해야 한다.
+- MS Clarity도 후보 스택이다. 현재 iOS 소스에는 Clarity SDK 의존성이 없으므로 Privacy Manifest/개인정보 처리방침 검토 후 추가해야 한다.
 
 ### 2. "신생 서비스" 리스크는 IP Geolocation에만 해당
 
@@ -92,23 +93,23 @@ protocol GeoLocationService { func getLocation(ip: String) -> Location }
 ### 4. 초대 링크 → 설치 → 가입 전체 퍼널을 $0으로 추적 가능
 
 ```text
-[사용자 여정]
+[사용자 여정 — 분석 도구 도입 후 측정안]
 초대 링크 공유 (카카오톡/문자/인스타)
     ↓ Firebase Hosting: 웹페이지 로드 로그
 앱스토어 이동 + 앱 설치
     ↓ DIY 핑거프린트 매칭 → 설치 어트리뷰션
 앱 첫 실행 → 가족 가입 화면
-    ↓ GA4: family_invite_opened 이벤트
-    ↓ Clarity: 세션 녹화 (UX 병목 발견)
+    ↓ (후보) GA4: family_invite_opened 이벤트
+    ↓ (후보) Clarity: 세션 녹화 (UX 병목 발견)
 가족 가입 완료
-    ↓ GA4: family_joined 이벤트
+    ↓ (후보) GA4: family_joined 이벤트
 
 [측정 가능한 지표]
 - 초대 링크 클릭 수 (Hosting 로그 또는 향후 `pending_invites`)
 - 설치 전환율 (향후 `pending_invites` → GA4 first_open; 현재 source 근거 부족)
-- 가입 완료율 (GA4 퍼널)
-- 이탈 원인 (Clarity 세션 녹화)
-- 초대받은 사용자 리텐션 (GA4 코호트)
+- 가입 완료율 (GA4 퍼널 — 현재 source 근거 부족)
+- 이탈 원인 (Clarity 세션 녹화 — 현재 source 근거 부족)
+- 초대받은 사용자 리텐션 (GA4 코호트 — 현재 source 근거 부족)
 ```
 
 ### 5. IP Geolocation + Deep Link 시너지
@@ -124,11 +125,11 @@ IP 위치 정보를 초대 링크와 결합하면:
 | 데이터 | Privacy Label 선언 | 비고 |
 |--------|-------------------|------|
 | IP → 도시/국가 | **Coarse Location** | freeipapi.com에 IP 전송 |
-| 초대 링크 클릭 | **Analytics** | Smler.io에 클릭 데이터 전송 |
-| 앱 사용 이벤트 | **Analytics** | GA4 + Clarity에 이벤트 전송 |
-| 세션 녹화 | **Analytics** | Clarity PII 자동 마스킹 |
+| 초대 링크 클릭 | **Analytics** | 현재는 Firebase Hosting 정적 페이지/서버 로그 또는 향후 `pending_invites`; Smler.io 사용 근거 없음 |
+| 앱 사용 이벤트 | **Analytics** | GA4 도입 시 해당. 현재 iOS 소스 근거 부족 |
+| 세션 녹화 | **Analytics** | Clarity 도입 시 해당. 현재 iOS 소스 근거 부족 |
 
-모든 서드파티 서비스(freeipapi, Smler, GA4, Clarity)에 대해:
+실제로 도입한/도입할 서드파티 서비스(freeipapi, 향후 GA4/Clarity 등)에 대해:
 - Privacy Manifest (`PrivacyInfo.xcprivacy`) 업데이트 필요
 - Privacy Policy에 각 서비스 데이터 전송 명시
 - GDPR/CCPA 지역 사용자에게는 동의 UI 필요할 수 있음
@@ -139,7 +140,7 @@ IP 위치 정보를 초대 링크와 결합하면:
 
 | 순서 | 작업 | 이유 | 예상 소요 |
 |:----:|------|------|:---------:|
-| 1 | GA4 이벤트 설계 | 기반 인프라, 이미 Firebase 통합됨 | 2~4h |
+| 1 | GA4 이벤트 설계 | 후보 분석 인프라. 현재 앱 타깃에는 FirebaseAnalytics 미연동 | 2~4h |
 | 2 | DIY Deferred Deep Link 구현 | 핵심 기능 (가족 초대), 서드파티 의존 없음 | 4~6h |
 | 3 | MS Clarity SDK 추가 | 낮은 리스크, 높은 가치 | 1~2h |
 | 4 | freeipapi.com 연동 | 부가 기능, 독립적 | 1~2h |

@@ -1,6 +1,7 @@
 # IP Geolocation 도입 시 Apple 심사 대비 가이드
 
 > 작성일: 2026-03-28
+> 구현 상태 메모(2026-07-03 source audit): `GeoRepository.fetchLoginCity()`는 `https://freeipapi.com/api/json`을 호출하고, 응답의 `cityName`/`countryName`만 앱 세션 메모리에 캐시한 뒤 `UserRepository.createOrUpdateUser(... loginCity:loginCountry:)`로 저장한다. 현재 `PrivacyInfo.xcprivacy`에는 Email/UserID/CrashData/UserDefaults만 있고 Coarse Location 항목은 아직 확인되지 않았다.
 > 관련 조사: `claudedocs/research_ip_geolocation_20260328.md`
 
 ## 선택한 서비스
@@ -8,9 +9,11 @@
 **[freeipapi.com](https://freeipapi.com)** — API key 불필요, HTTPS 지원, 상업적 사용 허용
 
 ```
-GET https://freeipapi.com/api/json/{ip}
+GET https://freeipapi.com/api/json
 → { "cityName": "Seoul", "countryName": "South Korea", ... }
 ```
+
+> 특정 IP를 경로에 넣는 예시는 사용하지 않는다. 현재 앱 구현은 클라이언트 요청의 IP를 freeipapi가 판별하는 `/api/json` 엔드포인트를 사용한다.
 
 ---
 
@@ -54,6 +57,8 @@ processing. A third-party service (freeipapi.com) is used for geolocation.
 freeipapi.com은 HTTPS를 지원하므로 **ATS 예외 설정 불필요**. Info.plist 수정 없이 사용 가능.
 
 ### 4. Privacy Manifest (PrivacyInfo.xcprivacy)
+
+현재 리포지토리의 `Parentodo/Resources/PrivacyInfo.xcprivacy`에는 Coarse Location 선언이 아직 없으므로, IP geolocation을 유지한 채 App Store 제출 전에는 아래 항목 추가 여부를 수동 검토해야 한다.
 
 iOS 17+ 앱은 Privacy Manifest에 수집 데이터를 선언해야 함:
 
