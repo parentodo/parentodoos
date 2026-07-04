@@ -190,7 +190,7 @@ erDiagram
 
 ### Phase 1 (완료) — 6자리 코드 입력
 - 정적 웹 랜딩 페이지
-- 앱 내 joinFamily 로직
+- `acceptJoinFamily` callable 기반 가족 합류 로직 (프로덕션은 서버 트랜잭션, 테스트는 직접 Firestore 경로로 동일 계약 검증)
 - SettingView 초대 생성 + Share Sheet
 
 ### 제외 — PasteButton / 클립보드
