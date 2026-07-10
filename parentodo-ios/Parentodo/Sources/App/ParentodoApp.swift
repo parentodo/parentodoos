@@ -121,7 +121,8 @@ struct ParentodoApp: App {
             family = FamilyRepository()
             let store = Self.makeMutationStore()
             mutationStore = store
-            todo = TodoRepository(mutationStore: store)
+            let api = TodoLifecycleAPIClientRepository()
+            todo = TodoRepository(mutationStore: store, serverMutationAPI: api, lifecycleAPI: api)
             geo = GeoRepository()
         }) {
             recordStartupException(error)

@@ -9,17 +9,22 @@ extension TodoRepository {
     /// lifecycle. Integration scenarios keep pending Todos visible/history-safe
     /// and create only missing gap Todos on a later resubscribe path.
     func unsubscribeGuide(familyId: String, guide: GuideRecord) async throws {
-        let familyRef = db.collection("family").document(familyId)
-        let batch = db.batch()
-
+        guard let api = lifecycleAPI else { throw TodoRepositoryMutationError.storeUnavailable }
+        let subscriptions = db.collection("family").document(familyId)
+            .collection("guideSubscriptions")
         for subscription in guide.guideSubscriptions {
-            batch.updateData([
-                "unsubscribed_at": FieldValue.serverTimestamp(),
-                "updated_at": FieldValue.serverTimestamp()
-            ], forDocument: familyRef.collection("guideSubscriptions").document(subscription.id))
+            guard let memberId = subscription.subjectMemberId else { continue }
+            let snapshot = try await subscriptions.document(subscription.id).getDocument(source: .server)
+            guard let revision = snapshot.data()?["revision"] as? Int else {
+                throw TodoLifecycleAPIError.schema("Guide subscription revision is missing")
+            }
+            try await api.unsubscribeGuide(
+                guideId: subscription.guideId,
+                memberId: memberId,
+                expectedRevision: revision
+            )
         }
-
-        try await batch.commit()
+        markMutationPersistenceStartedForTesting()
     }
 
     /// Approve a pending guide version and migrate eligible active rule Todos
@@ -283,126 +288,6 @@ extension TodoRepository {
         )
     }
 
-    // swiftlint:disable:next function_parameter_count
-    func appendGuideTodoCreation(
-        resolvedItem: ResolvedGuideTodoItem,
-        familyRef: DocumentReference,
-        subscriptionId: String,
-        batch: WriteBatch,
-        guide: Guide,
-        memberId: String,
-        anchorRef: AnchorRef
-    ) throws {
-        let item = resolvedItem.item
-        let todoRef = familyRef.collection("todos").document()
-        try validateGuideTodoCreate(
-            todoId: todoRef.documentID,
-            item: item,
-            memberId: memberId,
-            guideId: guide.id,
-            subscriptionId: subscriptionId,
-            anchorRef: anchorRef
-        )
-
-        let data = guideTodoData(
-            item: item,
-            window: resolvedItem.window,
-            guide: guide,
-            subscriptionId: subscriptionId,
-            memberId: memberId,
-            anchorRef: anchorRef
-        )
-        batch.setData(data, forDocument: todoRef)
-        appendGuideTodoCreatedActivity(
-            data: data,
-            todoId: todoRef.documentID,
-            familyRef: familyRef,
-            batch: batch,
-            memberId: memberId
-        )
-    }
-
-    private func appendGuideTodoCreatedActivity(
-        data: [String: Any],
-        todoId: String,
-        familyRef: DocumentReference,
-        batch: WriteBatch,
-        memberId: String
-    ) {
-        guard let createdTodo = todoFromData(id: todoId, data: data) else { return }
-        batch.setData(
-            activityData(
-                action: .todoCreated,
-                actorMemberId: memberId,
-                before: [],
-                after: [createdTodo]
-            ),
-            forDocument: familyRef.collection("activities").document()
-        )
-    }
-
-    private func guideTodoData(
-        item: GuideItem,
-        window: ResolvedWindow,
-        guide: Guide,
-        subscriptionId: String,
-        memberId: String,
-        anchorRef: AnchorRef
-    ) -> [String: Any] {
-        var data = guideTodoBaseData(
-            item: item,
-            window: window,
-            guide: guide,
-            subscriptionId: subscriptionId,
-            memberId: memberId,
-            anchorRef: anchorRef
-        )
-        if let ruleData = encodeScheduleRule(item.scheduleRule) {
-            data["schedule_rule"] = ruleData
-        }
-        return data
-    }
-
-    private func guideTodoBaseData(
-        item: GuideItem,
-        window: ResolvedWindow,
-        guide: Guide,
-        subscriptionId: String,
-        memberId: String,
-        anchorRef: AnchorRef
-    ) -> [String: Any] {
-        [
-            "guide_id": guide.id,
-            "source_guide_id": guide.id,
-            "source_guide_item_id": item.id,
-            "subscription_id": subscriptionId,
-            "guide_version": 1,
-            "title": item.title,
-            "subject_kind": SubjectKind.member.rawValue,
-            "subject_member_id": memberId,
-            "anchor_ref": encodeAnchorRef(anchorRef),
-            "anchor_offset": NSNull(),
-            "sort_order": item.sortOrder,
-            "window_start": window.windowStart,
-            "window_end": window.windowEnd,
-            "precision": window.precision.rawValue,
-            "status": TodoStatus.pending.rawValue,
-            "memo": NSNull(),
-            "completed_at": NSNull(),
-            "shift_intent": encodeShiftIntent(.none),
-            "archived_at": NSNull(),
-            "archived_by": NSNull(),
-            "deleted_at": NSNull(),
-            "pending_purge_at": NSNull(),
-            "previous_status": NSNull(),
-            "task_type": item.taskType?.rawValue as Any? ?? NSNull(),
-            "created_at": FieldValue.serverTimestamp(),
-            "updated_at": FieldValue.serverTimestamp(),
-            "updated_by": memberId,
-            "completed_by": NSNull()
-        ]
-    }
-}
 
 private enum GuideUpgradeMigrationError: LocalizedError {
     case missingApprovedPayload(guideId: String, version: Int)
