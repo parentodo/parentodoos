@@ -8,6 +8,11 @@ const FAMILY_HARD_DELETE_SUBCOLLECTIONS = [
   "guideSubscriptions",
   "invites",
   "guides",
+  "lifecycleOperations",
+  "lifecycleMarkers",
+  "migrationOperations",
+  "migrationMarkers",
+  "migrationQuarantine",
 ];
 
 function toDate(value) {
@@ -464,8 +469,12 @@ function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = []
   const subscriptionUpdates = subscriptions.map((subscription) => ({
     id: subscription.id,
     fields: {
-      pending_upgrade_to: toVersion,
-      pending_upgrade_hash: guide.hash || guide.guide_hash || null,
+      pending_generation: {
+        operation_id: null,
+        version: toVersion,
+        hash: guide.hash || guide.guide_hash || null,
+        status: "hidden",
+      },
       updated_at: now,
     },
   })).sort((a, b) => a.id.localeCompare(b.id));
@@ -486,13 +495,20 @@ function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = []
       ref: todo.ref,
       before: todo,
       fields: {
-        title: item.title || todo.title,
-        task_type: item.task_type ?? item.taskType ?? todo.task_type ?? null,
-        schedule_rule: item.schedule_rule,
+        pending_generation: {
+          operation_id: null,
+          version: toVersion,
+          hash: guide.hash || guide.guide_hash || null,
+          payload: {
+            title: item.title || todo.title,
+            task_type: item.task_type ?? item.taskType ?? todo.task_type ?? null,
+            schedule_rule: item.schedule_rule,
+            sort_order: item.sort_order,
+            ...window,
+          },
+        },
         pending_guide_version: toVersion,
         pending_guide_hash: guide.hash || guide.guide_hash || null,
-        sort_order: item.sort_order,
-        ...window,
         updated_at: now,
         updated_by: "system",
       },
@@ -517,7 +533,7 @@ function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = []
     created_at: now,
   }));
 
-  return { subscriptionUpdates, todoUpdates, activities };
+  return { subscriptionUpdates, todoUpdates, activities, generation: { version: toVersion, hash: guide.hash || guide.guide_hash || null } };
 }
 function planLegacyDocumentAliasReconciliation(
   before = {},
@@ -571,6 +587,12 @@ function chainShiftConflictResult(todoIds, beforeTodos, actorMemberId, now, viol
 }
 
 module.exports = {
+  isStrictCivilDate,
+  validateChainIntent,
+  validateMinIntervalChain,
+  planCriticalGuideUpgrade,
+  planLegacyDocumentAliasReconciliation,
+  toDate,
   ARCHIVE_RETENTION_DAYS,
   ACTIVE_TODO_STATUSES,
   FAMILY_HARD_DELETE_SUBCOLLECTIONS,
