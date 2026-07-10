@@ -290,18 +290,19 @@ test("critical guide upgrade planner updates subscriptions, pending todos, and a
   assert.deepEqual(plan.subscriptionUpdates, [{
     id: "infant__child-1",
     fields: {
-      guide_version: 2,
-      pending_upgrade_to: null,
-      approved_at: now,
+      pending_upgrade_to: 2,
+      pending_upgrade_hash: null,
       updated_at: now,
     },
   }]);
   assert.equal(plan.todoUpdates.length, 1);
   assert.equal(plan.todoUpdates[0].fields.title, "Updated visit");
-  assert.equal(plan.todoUpdates[0].fields.guide_version, 2);
+  assert.equal(plan.todoUpdates[0].fields.pending_guide_version, 2);
+  assert.equal(plan.todoUpdates[0].fields.guide_version, undefined);
   assert.equal(plan.todoUpdates[0].fields.window_start, "2026-02-15");
   assert.equal(plan.todoUpdates[0].fields.window_end, "2026-02-22");
-  assert.equal(plan.activities[0].action, ".guideUpgradeApplied");
+  assert.equal(plan.activities[0].action, ".guideUpgradePrepared");
+  assert.equal(plan.activities[0].created_by, "system");
   assert.deepEqual(plan.activities[0].target_todo_ids, ["todo-1"]);
 });
 test("legacy alias reconciliation is document-local and rejects schedule deltas", () => {

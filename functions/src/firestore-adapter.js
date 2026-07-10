@@ -1,10 +1,21 @@
+const {
+  deterministicOperationId,
+  deterministicActivityId,
+  operationManifest,
+  operationChunk,
+  MAX_WRITES,
+  digest,
+  leaseAvailable,
+} = require("./lifecycle-operations");
+const { planMigration } = require("./data-model-migration");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const {
   planExpiredTodoPurge,
   planMemberAnchorRecalculation,
-  planMemberHardDeleteCascade,
   planCriticalGuideUpgrade,
   planChainShiftCommit,
+  resolveMemberAnchorDate,
+  resolveWindow,
   archiveFields,
   isExpiredArchivedTodo,
   FAMILY_HARD_DELETE_SUBCOLLECTIONS,
@@ -257,23 +268,31 @@ async function cascadeMemberHardDelete(databaseId, familyId, memberId, now = new
     queryFamilyTodos(db, familyId, memberId),
     queryFamilySubscriptions(db, familyId, memberId),
   ]);
-  const plan = planMemberHardDeleteCascade({ todos, subscriptions }, memberId, now);
-  const batch = db.batch();
-  const familyRef = db.collection("family").doc(familyId);
-  for (const update of plan.todoUpdates) {
-    batch.update(familyRef.collection("todos").doc(update.id), update.fields);
-  }
-  for (const id of plan.subscriptionIds) {
-    batch.delete(familyRef.collection("guideSubscriptions").doc(id));
-  }
-  for (const activity of plan.activities) {
-    batch.create(familyRef.collection("activities").doc(), activity);
-  }
-  if (plan.todoUpdates.length || plan.subscriptionIds.length || plan.activities.length) await batch.commit();
-  return {
-    archivedTodoIds: plan.todoUpdates.map((update) => update.id),
-    deletedSubscriptionIds: plan.subscriptionIds,
-  };
+  const targetIds = [
+    ...todos.filter((todo) => todo.status === "pending").map((todo) => `todo:${todo.id}`),
+    ...subscriptions.filter((subscription) => subscription.subject_member_id === memberId).map((subscription) => `subscription:${subscription.id}`),
+  ];
+  const operation = await createLifecycleOperation(databaseId, familyId, "member-cascade", targetIds, {}, now);
+  let result;
+  do {
+    result = await claimLifecycleOperationChunk(databaseId, familyId, operation.operationId, "member-cascade", async (transaction, target, familyRef) => {
+      const isTodo = target.targetId.startsWith("todo:");
+      const id = target.targetId.slice(target.targetId.indexOf(":") + 1);
+      const ref = familyRef.collection(isTodo ? "todos" : "guideSubscriptions").doc(id);
+      const snap = await transaction.get(ref);
+      if (!snap.exists) return;
+      const before = dataWithId(snap);
+      if (isTodo) {
+        if (before.status !== "pending") return;
+        const fields = archiveFields("pending", now);
+        transaction.update(ref, fields);
+        transaction.create(familyRef.collection("activities").doc(deterministicActivityId(operation.operationId, target.markerId)), { action: ".memberDeleted", created_by: "system", target_todo_ids: [id], before_snapshot: [before], after_snapshot: [{ ...before, ...fields }], previous_status: "pending", created_at: now });
+      } else {
+        transaction.update(ref, { subject_member_id: null, member_deleted_at: now, deleted_subscription_snapshot: before, updated_at: now });
+      }
+    }, now);
+  } while (result.state !== "complete" && result.state !== "failed");
+  return { operationId: operation.operationId, archivedTodoIds: targetIds.filter((id) => id.startsWith("todo:")).map((id) => id.slice(5)), clearedSubscriptionIds: targetIds.filter((id) => id.startsWith("subscription:")).map((id) => id.slice(13)), state: result.state };
 }
 
 async function validateChainShiftActor(databaseId, familyId, actorMemberId, uid) {
@@ -382,50 +401,63 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
     familyGroups.get(key).subscriptions.push(dataWithId(subscriptionSnap));
   }
 
-  let updatedTodoCount = 0;
-  let updatedSubscriptionCount = 0;
-  let activityCount = 0;
+  const results = [];
   for (const { familyRef, subscriptions } of familyGroups.values()) {
     const memberIds = [...new Set(subscriptions.map((row) => row.subject_member_id).filter(Boolean))];
     const [memberSnaps, todoSnapsBySubscription] = await Promise.all([
       Promise.all(memberIds.map((memberId) => familyRef.collection("members").doc(memberId).get())),
       Promise.all(subscriptions.map(async (subscription) => ({
         subscriptionId: subscription.id,
-        snapshot: await familyRef.collection("todos")
-          .where("subscription_id", "==", subscription.id)
-          .get(),
+        snapshot: await familyRef.collection("todos").where("subscription_id", "==", subscription.id).get(),
       }))),
     ]);
     const members = memberSnaps.filter((snap) => snap.exists).map(dataWithId);
-    const todos = todoSnapsBySubscription.flatMap(({ snapshot }) => snapshot.docs.map((doc) => ({
-      ref: doc.ref,
-      ...dataWithId(doc),
-    })));
-    const plan = planCriticalGuideUpgrade({
-      subscriptions,
-      todos,
-      members,
-      guide: { id: guideId, ...guideData },
-      toVersion,
-      now,
-    });
-    if (!plan.todoUpdates.length && !plan.subscriptionUpdates.length) continue;
-    const batch = db.batch();
-    for (const update of plan.subscriptionUpdates) {
-      batch.update(familyRef.collection("guideSubscriptions").doc(update.id), update.fields);
+    const todos = todoSnapsBySubscription.flatMap(({ snapshot }) => snapshot.docs.map((doc) => ({ ref: doc.ref, ...dataWithId(doc) })));
+    const plan = planCriticalGuideUpgrade({ subscriptions, todos, members, guide: { id: guideId, ...guideData }, toVersion, now });
+    const targetUpdates = plan.todoUpdates;
+    const todoTargetIds = targetUpdates.map((row) => row.id);
+    const pendingSubscriptionFields = Object.fromEntries(subscriptions.map((row) => [row.id, { pending_upgrade_to: toVersion, pending_upgrade_hash: guideData.hash || guideData.guide_hash || null, updated_at: now }]));
+    const targetIds = [...todoTargetIds, ...subscriptions.map((row) => `subscription:${row.id}`)];
+    const targetHashes = Object.fromEntries([
+      ...targetUpdates.map((row) => [row.id, digest(row.fields)]),
+      ...subscriptions.map((row) => [`subscription:${row.id}`, digest(pendingSubscriptionFields[row.id])]),
+    ]);
+    if (!targetIds.length) continue;
+    const operation = await createLifecycleOperation(databaseId, familyRef.id, `guide-upgrade-${guideId}-${toVersion}`, targetIds, targetHashes, now);
+    const operationRef = familyRef.collection("lifecycleOperations").doc(operation.operationId);
+    await operationRef.set({
+      guide_id: guideId,
+      to_version: toVersion,
+      subscription_ids: subscriptions.map((row) => row.id).sort(),
+      target_hashes: targetHashes,
+    }, { merge: true });
+
+    let chunk;
+    do {
+      chunk = await claimLifecycleOperationChunk(databaseId, familyRef.id, operation.operationId, "guide-upgrade", async (transaction, target, familyRoot) => {
+        if (target.targetId.startsWith("subscription:")) {
+          const subscriptionId = target.targetId.slice("subscription:".length);
+          transaction.update(familyRoot.collection("guideSubscriptions").doc(subscriptionId), pendingSubscriptionFields[subscriptionId]);
+          return;
+        }
+        const update = targetUpdates.find((row) => row.id === target.targetId);
+        if (!update) throw new Error("guide_target_missing");
+        transaction.update(familyRoot.collection("todos").doc(update.id), update.fields);
+      }, now);
+    } while (chunk.state !== "finalizing" && chunk.state !== "complete" && chunk.state !== "failed" && chunk.reason !== "marker_mismatch");
+
+    if (chunk.state === "finalizing") {
+      results.push(await finalizeLifecycleOperation(databaseId, familyRef.id, operation.operationId, async (transaction, familyRoot, op) => {
+        const activeFields = { guide_version: toVersion, guide_hash: guideData.hash || guideData.guide_hash || null, pending_upgrade_to: null, pending_upgrade_hash: null, active_generation: toVersion, updated_at: now };
+        for (const subscriptionId of op.subscription_ids || []) transaction.update(familyRoot.collection("guideSubscriptions").doc(subscriptionId), activeFields);
+        const activityId = deterministicActivityId(operation.operationId, "finalize");
+        transaction.create(familyRoot.collection("activities").doc(activityId), { action: ".guideUpgradeApplied", created_by: "system", target_todo_ids: todoTargetIds.sort(), before_snapshot: [], after_snapshot: [], previous_status: null, created_at: now });
+      }, now));
+    } else {
+      results.push({ operationId: operation.operationId, state: chunk.state, retryable: true });
     }
-    for (const update of plan.todoUpdates) {
-      batch.update(update.ref, update.fields);
-    }
-    for (const activity of plan.activities) {
-      batch.create(familyRef.collection("activities").doc(), activity);
-    }
-    await batch.commit();
-    updatedTodoCount += plan.todoUpdates.length;
-    updatedSubscriptionCount += plan.subscriptionUpdates.length;
-    activityCount += plan.activities.length;
   }
-  return { ok: true, updatedTodoCount, updatedSubscriptionCount, activityCount };
+  return { ok: true, results };
 }
 
 async function resolveAuthContext(databaseId, uid) {
@@ -531,6 +563,230 @@ async function hardDeleteExpiredTodo(databaseId, familyId, actorMemberId, todoId
   });
 }
 
+function deterministicSubscriptionId(guideId, memberId) {
+  if (typeof guideId !== "string" || typeof memberId !== "string" || !guideId || !memberId || guideId.includes("/") || memberId.includes("/")) {
+    throw new Error("invalid_subscription_id");
+  }
+  return `${guideId}__${memberId}`;
+}
+function deterministicTodoId(subscriptionId, itemId) {
+  if (typeof subscriptionId !== "string" || typeof itemId !== "string" || !subscriptionId || !itemId || itemId.includes("/")) throw new Error("invalid_todo_id");
+  return `${subscriptionId}__${itemId}`;
+}
+function approvedGuideVersion(guide) {
+  const version = Number(guide.active_version ?? guide.version ?? guide.guide_version ?? 0);
+  if (!Number.isInteger(version) || version < 1) throw new Error("guide_not_approved");
+  return { version, hash: guide.active_hash ?? guide.hash ?? guide.guide_hash ?? null };
+}
+function canonicalGuideTodo({ item, guideId, subscriptionId, memberId, member, approved, now, actorMemberId }) {
+  const scheduleRule = item.schedule_rule || item.scheduleRule;
+  if (!item.id || !scheduleRule) throw new Error("guide_item_incomplete");
+  const anchorKind = item.anchor_ref?.kind || item.anchor_kind || "birth_date";
+  const anchorDate = resolveMemberAnchorDate(member, anchorKind, memberId);
+  if (!anchorDate) throw new Error("member_anchor_missing");
+  const window = resolveWindow(anchorDate, scheduleRule, 0);
+  return {
+    guide_id: guideId, subscription_id: subscriptionId, source_guide_item_id: item.id,
+    subject_member_id: memberId, subject_kind: member.role || "member", title: item.title || "",
+    task_type: item.task_type ?? item.taskType ?? null, schedule_rule: scheduleRule,
+    window_start: window.window_start, window_end: window.window_end, precision: window.precision,
+    shift_intent: { kind: "none" }, anchor_ref: { ...(item.anchor_ref || {}), kind: anchorKind, member_id: memberId, owner_member_id: memberId },
+    anchor_offset: item.anchor_offset || {}, guide_version: approved.version, guide_hash: approved.hash,
+    status: "pending", created_by: actorMemberId || "system", created_at: now, updated_at: now,
+  };
+}
+async function subscribeGuide(databaseId, { familyId, guideId, memberId, actorMemberId }, now = new Date()) {
+  const db = dbFor(databaseId);
+  const familyRef = db.collection("family").doc(familyId);
+  const guideRef = db.collection("guides").doc(guideId);
+  const subscriptionId = deterministicSubscriptionId(guideId, memberId);
+  const subscriptionRef = familyRef.collection("guideSubscriptions").doc(subscriptionId);
+  return db.runTransaction(async (transaction) => {
+    const [familySnap, memberSnap, guideSnap, subscriptionSnap] = await Promise.all([
+      transaction.get(familyRef), transaction.get(familyRef.collection("members").doc(memberId)), transaction.get(guideRef), transaction.get(subscriptionRef),
+    ]);
+    if (!familySnap.exists || familySnap.data()?.deleted_at != null) throw new Error("family_not_found");
+    if (!memberSnap.exists || memberSnap.data()?.deleted_at != null) throw new Error("member_not_found");
+    if (!guideSnap.exists) throw new Error("guide_not_found");
+    const guide = guideSnap.data() || {};
+    const approved = approvedGuideVersion(guide);
+    const member = dataWithId(memberSnap);
+    const existing = subscriptionSnap.exists ? subscriptionSnap.data() : null;
+    if (existing && existing.unsubscribed_at == null) {
+      const missing = [];
+      for (const item of (guide.items || [])) {
+        const todoId = deterministicTodoId(subscriptionId, item.id);
+        const todoRef = familyRef.collection("todos").doc(todoId);
+        const todoSnap = await transaction.get(todoRef);
+        if (!todoSnap.exists) missing.push({ item, todoRef });
+      }
+      const todos = missing.map(({ item }) => ({ item, todo: canonicalGuideTodo({ item, guideId, subscriptionId, memberId, member, approved, now, actorMemberId }) }));
+      for (const row of todos) transaction.create(familyRef.collection("todos").doc(deterministicTodoId(subscriptionId, row.item.id)), row.todo);
+      return { subscriptionId, created: false, todoIds: todos.map((row) => deterministicTodoId(subscriptionId, row.item.id)) };
+    }
+    const subscription = {
+      guide_id: guideId, subject_member_id: memberId, guide_version: approved.version, guide_hash: approved.hash,
+      subscribed_at: now, subscribed_by: actorMemberId || "system", started_at: now,
+      anchor_ref: { member_id: memberId, owner_member_id: memberId, kind: "birth_date" },
+      active: true, unsubscribed_at: null, updated_at: now, revision: Number(existing?.revision || 0) + 1,
+    };
+    const rows = (guide.items || []).map((item) => ({ item, todo: canonicalGuideTodo({ item, guideId, subscriptionId, memberId, member, approved, now, actorMemberId }) }));
+    transaction.set(subscriptionRef, subscription);
+    for (const row of rows) transaction.create(familyRef.collection("todos").doc(deterministicTodoId(subscriptionId, row.item.id)), row.todo);
+    return { subscriptionId, created: true, todoIds: rows.map((row) => deterministicTodoId(subscriptionId, row.item.id)) };
+  });
+}
+async function resubscribeGuide(databaseId, args, now = new Date()) { return subscribeGuide(databaseId, args, now); }
+async function unsubscribeGuide(databaseId, { familyId, guideId, memberId, actorMemberId, expectedRevision }, now = new Date()) {
+  const db = dbFor(databaseId);
+  const id = deterministicSubscriptionId(guideId, memberId);
+  const familyRef = db.collection("family").doc(familyId);
+  const ref = familyRef.collection("guideSubscriptions").doc(id);
+  return db.runTransaction(async (transaction) => {
+    const snap = await transaction.get(ref);
+    if (!snap.exists) throw new Error("subscription_not_found");
+    const current = snap.data() || {};
+    if (!Number.isInteger(Number(expectedRevision)) || Number(current.revision || 0) !== Number(expectedRevision)) throw new Error("stale_subscription_revision");
+    const revision = Number(current.revision || 0) + 1;
+    transaction.update(ref, { active: false, unsubscribed_at: now, unsubscribed_by: actorMemberId || "system", updated_at: now, revision });
+    const activityId = `subscriptionUnsubscribed-${id}-${revision}`;
+    transaction.create(familyRef.collection("activities").doc(activityId), {
+      action: ".subscriptionUnsubscribed", created_by: actorMemberId || "system", subscription_id: id,
+      target_todo_ids: [], previous_status: null, created_at: now, revision,
+    });
+    return { subscriptionId: id, unsubscribed: true, revision };
+  });
+}
+async function planMigrationForFamily(databaseId, familyId, collection, now = new Date()) {
+  const db = dbFor(databaseId);
+  const snapshot = await db.collection("family").doc(familyId).collection(collection).get();
+  return planMigration({ collection, documents: snapshot.docs.map(dataWithId), now });
+}
+async function migrateFamilyDocuments(databaseId, familyId, collection, now = new Date(), limit = 199) {
+  const db = dbFor(databaseId);
+  const familyRef = db.collection("family").doc(familyId);
+  const checkpointRef = familyRef.collection("migrationOperations").doc(collection);
+  const checkpointSnap = await checkpointRef.get();
+  const pageSize = Math.min(199, Math.max(1, Number.isInteger(limit) ? limit : 199));
+  let query = familyRef.collection(collection).orderBy("__name__").limit(pageSize);
+  const lastDocumentId = checkpointSnap.data()?.lastDocumentId;
+  if (lastDocumentId) query = query.startAfter(lastDocumentId);
+  const snapshot = await query.get();
+  const plan = planMigration({ collection, documents: snapshot.docs.map(dataWithId), now });
+  let writes = 0;
+  await db.runTransaction(async (transaction) => {
+    const checkpointSnap = await transaction.get(checkpointRef);
+    const checkpoint = checkpointSnap.data() || { counters: { scanned: 0, migrated: 0, quarantined: 0 } };
+    const markerSnaps = await Promise.all(plan.rows.map((row) => transaction.get(familyRef.collection("migrationMarkers").doc(row.markerId))));
+    const documentSnaps = await Promise.all(plan.rows.map((row) => transaction.get(familyRef.collection(collection).doc(row.documentId))));
+    for (let index = 0; index < plan.rows.length; index += 1) {
+      const row = plan.rows[index];
+      const markerSnap = markerSnaps[index];
+      const documentSnap = documentSnaps[index];
+      if (markerSnap.exists && markerSnap.data()?.sourceHash === row.sourceHash) continue;
+      if (documentSnap.exists && digest(dataWithId(documentSnap)) !== row.sourceHash) continue;
+      if (row.status === "planned" && writes + 2 <= MAX_WRITES) {
+        const ref = familyRef.collection(collection).doc(row.documentId);
+        transaction.update(ref, { ...row.fields, updated_at: now });
+        transaction.set(familyRef.collection("migrationMarkers").doc(row.markerId), { status: "complete", sourceHash: row.sourceHash || null, migratedHash: row.migratedHash || null, checkpoint: row.checkpoint, updated_at: now });
+        writes += 2;
+      } else if (row.status === "quarantine" && writes + 2 <= MAX_WRITES) {
+        transaction.set(familyRef.collection("migrationQuarantine").doc(row.markerId), { ...row, updated_at: now });
+        transaction.set(familyRef.collection("migrationMarkers").doc(row.markerId), { status: "quarantined", sourceHash: row.sourceHash || null, checkpoint: row.checkpoint, updated_at: now });
+        writes += 2;
+      }
+    }
+    transaction.set(checkpointRef, { collection, lastDocumentId: plan.rows.at(-1)?.documentId || null, checkpoint: plan.checkpoint, counters: { scanned: (checkpoint.counters.scanned || 0) + plan.counters.scanned, migrated: (checkpoint.counters.migrated || 0) + plan.counters.migrated, quarantined: (checkpoint.counters.quarantined || 0) + plan.counters.quarantined }, updated_at: now }, { merge: true });
+  });
+  return { ...plan.counters, writes, checkpoint: plan.checkpoint };
+}
+async function createLifecycleOperation(databaseId, familyId, type, targetIds, targetHashes = {}, now = new Date()) {
+  const db = dbFor(databaseId);
+  const operationId = deterministicOperationId(type, familyId, targetIds);
+  const ref = db.collection("family").doc(familyId).collection("lifecycleOperations").doc(operationId);
+  const manifest = operationManifest({ operationId, type, targets: targetIds, targetHashes, createdAt: now });
+  await db.runTransaction(async (transaction) => {
+    const snap = await transaction.get(ref);
+    if (!snap.exists) transaction.create(ref, manifest);
+  });
+  return { operationId, manifest };
+}
+async function claimLifecycleOperationChunk(databaseId, familyId, operationId, owner, targetEffect, now = new Date()) {
+  const db = dbFor(databaseId);
+  const familyRef = db.collection("family").doc(familyId);
+  const opRef = familyRef.collection("lifecycleOperations").doc(operationId);
+  await db.runTransaction(async (transaction) => {
+    const snap = await transaction.get(opRef);
+    if (!snap.exists) throw new Error("operation_not_found");
+    const current = snap.data() || {};
+    if (current.state === "complete" || current.state === "failed") return;
+    if (current.lease && current.lease.owner !== owner && !leaseAvailable(current.lease, now)) throw new Error("operation_leased");
+    transaction.update(opRef, { state: "running", lease: { owner, acquiredAt: now, expiresAt: new Date(now.getTime() + 60000) }, updatedAt: now });
+  });
+  return db.runTransaction(async (transaction) => {
+    const opSnap = await transaction.get(opRef);
+    if (!opSnap.exists) throw new Error("operation_not_found");
+    const operation = opSnap.data();
+    if (operation.state === "complete" || operation.state === "failed") return { state: operation.state, cursor: operation.cursor || 0, writes: 0 };
+    const requested = Math.floor((MAX_WRITES - 2) / 3);
+    const chunk = operationChunk({ manifest: operation, cursor: operation.cursor || 0, requested });
+    let writes = 1;
+    for (const target of chunk.targets) {
+      const markerRef = familyRef.collection("lifecycleMarkers").doc(target.markerId);
+      const markerSnap = await transaction.get(markerRef);
+      if (markerSnap.exists && markerSnap.data()?.status === "complete") {
+        if (markerSnap.data()?.hash !== (target.hash || null)) {
+          transaction.update(opRef, { state: "retryable", failure: { reason: "marker_mismatch", targetId: target.targetId }, lease: null, updatedAt: now });
+          return { state: "retryable", reason: "marker_mismatch", cursor: operation.cursor || 0, writes: 1 };
+        }
+        continue;
+      }
+      await targetEffect(transaction, target, familyRef);
+      transaction.create(markerRef, { operation_id: operationId, target_id: target.targetId, hash: target.hash || null, status: "complete", completed_at: now });
+      writes += 2;
+    }
+    transaction.update(opRef, { state: chunk.complete ? "finalizing" : "retryable", cursor: chunk.nextCursor, completed_count: chunk.nextCursor, target_count: operation.targetCount, lease: null, updatedAt: now, failure: null });
+    return { state: chunk.complete ? "finalizing" : "retryable", cursor: chunk.nextCursor, completedCount: chunk.nextCursor, writes };
+  });
+}
+async function retryLifecycleOperation(databaseId, familyId, operationId, error, now = new Date()) {
+  const db = dbFor(databaseId);
+  await db.collection("family").doc(familyId).collection("lifecycleOperations").doc(operationId).set({ state: "retryable", failure: { message: String(error?.message || error), at: now }, lease: null, updatedAt: now }, { merge: true });
+  return { operationId, state: "retryable" };
+}
+async function finalizeLifecycleOperation(databaseId, familyId, operationId, finalizer, now = new Date()) {
+  const db = dbFor(databaseId);
+  const familyRef = db.collection("family").doc(familyId);
+  const opRef = familyRef.collection("lifecycleOperations").doc(operationId);
+  return db.runTransaction(async (transaction) => {
+    const opSnap = await transaction.get(opRef);
+    if (!opSnap.exists) throw new Error("operation_not_found");
+    const operation = opSnap.data();
+    if (operation.state !== "finalizing") throw new Error("operation_not_finalizable");
+    const manifest = operation.targetManifest || [];
+    const markerSnaps = await Promise.all(manifest.map((row) => transaction.get(familyRef.collection("lifecycleMarkers").doc(row.markerId))));
+    for (let index = 0; index < manifest.length; index += 1) {
+      const marker = markerSnaps[index];
+      const expected = manifest[index];
+      if (!marker.exists || marker.data()?.status !== "complete" || marker.data()?.hash !== expected.hash) {
+        transaction.update(opRef, { state: "retryable", failure: { reason: "marker_mismatch", targetId: expected.targetId }, updatedAt: now });
+        return { operationId, state: "retryable", reason: "marker_mismatch" };
+      }
+    }
+    if (Array.isArray(operation.subscription_ids) && operation.subscription_ids.length + 2 > MAX_WRITES) {
+      transaction.update(opRef, { state: "retryable", failure: { reason: "finalize_write_budget" }, updatedAt: now });
+      return { operationId, state: "retryable", reason: "finalize_write_budget" };
+    }
+    await finalizer(transaction, familyRef, operation);
+    transaction.update(opRef, { state: "complete", lease: null, finalizedAt: now, updatedAt: now });
+    return { operationId, state: "complete", completedCount: manifest.length };
+  });
+}
+async function permanentlyFailLifecycleOperation(databaseId, familyId, operationId, error, now = new Date()) {
+  const db = dbFor(databaseId);
+  await db.collection("family").doc(familyId).collection("lifecycleOperations").doc(operationId).set({ state: "failed", lease: null, failure: { message: String(error?.message || error), permanent: true, at: now }, updatedAt: now }, { merge: true });
+  return { operationId, state: "failed" };
+}
 function serverTimestamp() {
   return FieldValue.serverTimestamp();
 }
@@ -550,5 +806,18 @@ module.exports = {
   restoreTodo,
   hardDeleteExpiredTodo,
   applyCriticalGuideUpgrade,
+  deterministicSubscriptionId,
+  deterministicTodoId,
+  subscribeGuide,
+  resubscribeGuide,
+  unsubscribeGuide,
+  planMigrationForFamily,
+  migrateFamilyDocuments,
+  createLifecycleOperation,
+  claimLifecycleOperationChunk,
+  retryLifecycleOperation,
+  finalizeLifecycleOperation,
+  permanentlyFailLifecycleOperation,
+  approvedGuideVersion,
   serverTimestamp,
 };

@@ -11,8 +11,10 @@ const {
   cascadeMemberHardDelete,
   applyCriticalGuideUpgrade,
   commitChainShift,
+  subscribeGuide,
+  resubscribeGuide,
+  unsubscribeGuide,
   resolveAuthContext,
-  validateChainShiftActor,
   transitionTodoStatus,
   archiveTodo,
   restoreTodo,
@@ -216,3 +218,30 @@ function lifecycleHandler(operation) {
 exports.archiveTodo = lifecycleHandler(archiveTodo);
 exports.restoreTodo = lifecycleHandler(restoreTodo);
 exports.hardDeleteExpiredTodo = lifecycleHandler(hardDeleteExpiredTodo);
+exports.subscribeGuide = onCall(async (request) => {
+  if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
+  const { databaseId = "parentodo-dev", guideId, memberId } = request.data || {};
+  if (!DATABASES.includes(databaseId) || typeof guideId !== "string" || typeof memberId !== "string") throw new HttpsError("invalid-argument", "guideId and memberId are required.");
+  try {
+    const context = await resolveAuthContext(databaseId, request.auth.uid);
+    return await subscribeGuide(databaseId, { familyId: context.familyId, guideId, memberId, actorMemberId: context.actorMemberId });
+  } catch (error) { throw new HttpsError("failed-precondition", error.message); }
+});
+exports.resubscribeGuide = onCall(async (request) => {
+  if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
+  const { databaseId = "parentodo-dev", guideId, memberId } = request.data || {};
+  if (!DATABASES.includes(databaseId) || typeof guideId !== "string" || typeof memberId !== "string") throw new HttpsError("invalid-argument", "guideId and memberId are required.");
+  try {
+    const context = await resolveAuthContext(databaseId, request.auth.uid);
+    return await resubscribeGuide(databaseId, { familyId: context.familyId, guideId, memberId, actorMemberId: context.actorMemberId });
+  } catch (error) { throw new HttpsError("failed-precondition", error.message); }
+});
+exports.unsubscribeGuide = onCall(async (request) => {
+  if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
+  const { databaseId = "parentodo-dev", guideId, memberId, expectedRevision } = request.data || {};
+  if (!DATABASES.includes(databaseId) || typeof guideId !== "string" || typeof memberId !== "string" || !Number.isInteger(Number(expectedRevision))) throw new HttpsError("invalid-argument", "guideId, memberId, and expectedRevision are required.");
+  try {
+    const context = await resolveAuthContext(databaseId, request.auth.uid);
+    return await unsubscribeGuide(databaseId, { familyId: context.familyId, guideId, memberId, actorMemberId: context.actorMemberId, expectedRevision });
+  } catch (error) { throw new HttpsError("failed-precondition", error.message); }
+});
