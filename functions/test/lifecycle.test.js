@@ -212,14 +212,24 @@ test("chain shift commit rejects stale updated_at and emits conflict activity", 
   const result = planChainShiftCommit({
     actorMemberId: "parent-1",
     now,
+    targetTodoId: "t1",
+    chainIntent: { kind: "relativeOffset", offset: { day: 2 } },
     beforeTodos: [
-      { id: "t1", status: "pending", sort_order: 1, updated_at: "2026-06-01T00:00:00.000Z", window_start: "2026-06-01" },
-      { id: "t2", status: "pending", sort_order: 2, updated_at: "2026-06-02T00:00:00.000Z", window_start: "2026-06-15" },
+      {
+        id: "t1", status: "pending", sort_order: 1,
+        updated_at: "2026-06-01T00:00:00.000Z",
+        window_start: "2026-06-01", window_end: "2026-06-01",
+      },
+      {
+        id: "t2", status: "pending", sort_order: 2,
+        updated_at: "2026-06-02T00:00:00.000Z",
+        window_start: "2026-06-15", window_end: "2026-06-15",
+      },
     ],
-    updates: [
-      { id: "t1", expected_updated_at: "2026-06-01T00:00:00.000Z", fields: { window_start: "2026-06-03" } },
-      { id: "t2", expected_updated_at: "2026-06-01T00:00:00.000Z", fields: { window_start: "2026-06-17" } },
-    ],
+    expectedUpdatedAtByTodoId: {
+      t1: "2026-06-01T00:00:00.000Z",
+      t2: "2026-06-01T00:00:00.000Z",
+    },
   });
   assert.equal(result.ok, false);
   assert.equal(result.reason, "stale_updated_at");
@@ -231,19 +241,43 @@ test("chain shift commit rejects min-interval violation at server boundary", () 
   const result = planChainShiftCommit({
     actorMemberId: "parent-1",
     now,
+    targetTodoId: "hep-a",
+    chainIntent: {
+      kind: "pinned",
+      window_start: "2026-05-23",
+      window_end: "2026-05-23",
+    },
     beforeTodos: [
-      { id: "bcg", status: "pending", sort_order: 1, updated_at: "2026-06-01T00:00:00.000Z", window_start: "2026-04-28", schedule_rule: { distance: { day: 0 } } },
-      { id: "hep-a", status: "pending", sort_order: 2, updated_at: "2026-06-01T00:00:00.000Z", window_start: "2026-05-26", schedule_rule: { distance: { day: 28 }, minIntervalFromPrevious: { day: 28 } } },
+      {
+        id: "bcg", status: "pending", sort_order: 1,
+        updated_at: "2026-06-01T00:00:00.000Z",
+        window_start: "2026-04-28", window_end: "2026-04-28",
+        schedule_rule: { distance: { day: 0 } },
+      },
+      {
+        id: "hep-a", status: "pending", sort_order: 2,
+        updated_at: "2026-06-01T00:00:00.000Z",
+        window_start: "2026-05-26", window_end: "2026-05-26",
+        schedule_rule: {
+          distance: { day: 28 },
+          minIntervalFromPrevious: { day: 28 },
+        },
+      },
     ],
-    updates: [
-      { id: "bcg", expected_updated_at: "2026-06-01T00:00:00.000Z", fields: {} },
-      { id: "hep-a", expected_updated_at: "2026-06-01T00:00:00.000Z", fields: { window_start: "2026-05-23" } },
-    ],
+    expectedUpdatedAtByTodoId: {
+      bcg: "2026-06-01T00:00:00.000Z",
+      "hep-a": "2026-06-01T00:00:00.000Z",
+    },
   });
   assert.equal(result.ok, false);
   assert.equal(result.reason, "min_interval");
   assert.equal(result.activity.action, ".chainShiftConflict");
-  assert.deepEqual(result.violations, [{ todoId: "hep-a", previousTodoId: "bcg", requiredDays: 28, actualDays: 25 }]);
+  assert.deepEqual(result.violations, [{
+    todoId: "hep-a",
+    previousTodoId: "bcg",
+    requiredDays: 28,
+    actualDays: 25,
+  }]);
 });
 
 test("critical guide upgrade planner updates subscriptions, pending todos, and activity", () => {
@@ -311,4 +345,64 @@ test("legacy alias reconciliation is document-local and rejects schedule deltas"
   const result = planLegacyDocumentAliasReconciliation(before, after, now);
   assert.equal(result.quarantine, true);
   assert.equal(result.reconcile, false);
+});
+test("chain shift requires exact revision map and rejects caller-authored fields", () => {
+  const beforeTodos = [{
+    id: "t1",
+    status: "pending",
+    sort_order: 1,
+    updated_at: now,
+    window_start: "2026-01-31",
+    window_end: "2026-01-31",
+  }];
+  assert.throws(() => planChainShiftCommit({
+    beforeTodos,
+    targetTodoId: "t1",
+    chainIntent: { kind: "relativeOffset", offset: { month: 1 } },
+    expectedUpdatedAtByTodoId: {},
+  }), /incomplete_chain_scope/);
+  assert.throws(() => planChainShiftCommit({
+    beforeTodos,
+    targetTodoId: "t1",
+    chainIntent: { kind: "relativeOffset", offset: { month: 1 } },
+    expectedUpdatedAtByTodoId: { t1: now },
+    updates: [{ id: "t1", fields: { schedule_rule: {} } }],
+  }), /raw_shift_fields_rejected/);
+});
+
+test("calendar components clamp January 31 and preserve leap-day behavior", () => {
+  const result = planChainShiftCommit({
+    beforeTodos: [{
+      id: "t1",
+      status: "pending",
+      sort_order: 1,
+      updated_at: now,
+      window_start: "2024-01-31",
+      window_end: "2024-01-31",
+    }],
+    targetTodoId: "t1",
+    chainIntent: { kind: "relativeOffset", offset: { month: 1 } },
+    expectedUpdatedAtByTodoId: { t1: now },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.todoUpdates[0].fields.window_start, "2024-02-29");
+});
+
+test("chain conflict receipts are deterministic", () => {
+  const input = {
+    beforeTodos: [{
+      id: "t1",
+      status: "pending",
+      sort_order: 1,
+      updated_at: now,
+      window_start: "2026-06-01",
+      window_end: "2026-06-01",
+    }],
+    targetTodoId: "t1",
+    chainIntent: { kind: "relativeOffset", offset: { day: 1 } },
+    expectedUpdatedAtByTodoId: { t1: "2026-05-01T00:00:00.000Z" },
+    actorMemberId: "parent-1",
+    now,
+  };
+  assert.deepEqual(planChainShiftCommit(input), planChainShiftCommit(input));
 });
