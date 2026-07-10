@@ -1,115 +1,12 @@
 import Foundation
 @preconcurrency import FirebaseFirestore
 
-// MARK: - Protocol
-
-@MainActor
-protocol TodoRepositoryProtocol: Sendable {
-    func createFromGuide(
-        familyId: String,
-        guide: Guide,
-        memberId: String,
-        anchorDate: Date
-    ) async throws
-
-    func fetchTodos(familyId: String) async throws -> [Todo]
-    func fetchOverduePendingTodos(familyId: String, today: String) async throws -> [Todo]
-    func fetchActivityFeed(
-        familyId: String,
-        startDate: Date,
-        endDate: Date,
-        limit: Int
-    ) async throws -> [TodoActivity]
-    func fetchGuides(familyId: String) async throws -> [GuideRecord]
-    func toggleTodoStatus(
-        familyId: String,
-        todoId: String,
-        currentStatus: TodoStatus,
-        actorMemberId: String
-    ) async throws
-    func softDeleteTodo(familyId: String, todoId: String, actorMemberId: String) async throws
-    func archiveTodo(familyId: String, todoId: String, actorMemberId: String) async throws
-    func restoreTodo(familyId: String, todoId: String, actorMemberId: String) async throws
-    func undoDeleteTodo(familyId: String, todoId: String, actorMemberId: String) async throws
-    func permanentlyDeleteTodo(familyId: String, todoId: String, actorMemberId: String) async throws
-    func unsubscribeGuide(familyId: String, guide: GuideRecord) async throws
-    func approveGuideUpgrade(familyId: String, guide: GuideRecord, toVersion: Int) async throws
-    func batchUpdateTodos(
-        familyId: String,
-        updates: [(todoId: String, fields: [String: Any])],
-        actorMemberId: String
-    ) async throws
-    func shiftTodosWithChainTransaction(
-        familyId: String,
-        targetTodoId: String,
-        affectedTodoIds: [String],
-        offset: DateComponents,
-        actorMemberId: String,
-        today: String,
-        expectedUpdatedAtByTodoId: [String: Date]
-    ) async throws -> [Todo]
-    func listenToTodos(familyId: String, onChange: @MainActor @escaping ([Todo]) -> Void) -> ListenerHandle?
-    func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo]
-    func fetchBriefingConfig(familyId: String) async throws -> BriefingConfig
-    func saveBriefingConfig(_ config: BriefingConfig, familyId: String) async throws
-    func updateTaskTypes(
-        familyId: String,
-        updates: [(todoId: String, taskType: TaskType)],
-        actorMemberId: String
-    ) async throws
-
-    // swiftlint:disable:next function_parameter_count
-    func createCustomTodos(
-        familyId: String,
-        title: String,
-        memberIds: [String],
-        subjectKind: SubjectKind,
-        guideId: String?,
-        windowStart: String,
-        windowEnd: String,
-        precision: Precision,
-        dueAt: Date?,
-        actorMemberId: String
-    ) async throws
-    func enqueue(_ operation: TodoMutationOperation) throws
-    func nextQueuedMutation(familyId: String, todoId: String) throws -> TodoMutationOperation?
-    func replay(_ operation: TodoMutationOperation) async throws -> TodoMutationResult
-    func clearPendingMutations(familyId: String) throws
-}
-
-protocol TodoServerMutationAPI: Sendable {
-    func apply(_ operation: TodoMutationOperation) async throws -> TodoMutationResult
-}
-
-enum TodoRepositoryMutationError: Error {
-    case storeUnavailable
-}
-
-extension TodoRepositoryProtocol {
-    func enqueue(_ operation: TodoMutationOperation) throws {
-        throw TodoRepositoryMutationError.storeUnavailable
-    }
-
-    func nextQueuedMutation(familyId: String, todoId: String) throws -> TodoMutationOperation? {
-        throw TodoRepositoryMutationError.storeUnavailable
-    }
-
-    func replay(_ operation: TodoMutationOperation) async throws -> TodoMutationResult {
-        throw TodoRepositoryMutationError.storeUnavailable
-    }
-
-    func clearPendingMutations(familyId: String) throws {
-        throw TodoRepositoryMutationError.storeUnavailable
-    }
-}
-
 // MARK: - Implementation
 
 @MainActor
-// swiftlint:disable:next type_body_length
 final class TodoRepository: TodoRepositoryProtocol {
-    private let mutationStore: (any TodoMutationStore)?
-    private let serverMutationAPI: (any TodoServerMutationAPI)?
+    let mutationStore: (any TodoMutationStore)?
+    let serverMutationAPI: (any TodoServerMutationAPI)?
 
     init(mutationStore: (any TodoMutationStore)? = nil,
          serverMutationAPI: (any TodoServerMutationAPI)? = nil) {
@@ -117,41 +14,15 @@ final class TodoRepository: TodoRepositoryProtocol {
         self.serverMutationAPI = serverMutationAPI
     }
 
-    func enqueue(_ operation: TodoMutationOperation) throws {
-        guard let mutationStore else { throw TodoRepositoryMutationError.storeUnavailable }
-        try mutationStore.append(operation)
-    }
-
-    func nextQueuedMutation(familyId: String, todoId: String) throws -> TodoMutationOperation? {
-        guard let mutationStore else { throw TodoRepositoryMutationError.storeUnavailable }
-        return try mutationStore.nextHead(familyId: familyId, todoId: todoId)
-    }
-
-    func replay(_ operation: TodoMutationOperation) async throws -> TodoMutationResult {
-        guard let mutationStore, let serverMutationAPI else {
-            throw TodoRepositoryMutationError.storeUnavailable
-        }
-        try mutationStore.markInFlight(id: operation.id)
-        do {
-            let result = try await serverMutationAPI.apply(operation)
-            try mutationStore.acknowledge(id: operation.id, result: result)
-            return result
-        } catch {
-            try mutationStore.retry(id: operation.id, error: String(describing: error))
-            throw error
-        }
-    }
-
-    func clearPendingMutations(familyId: String) throws {
-        guard let mutationStore else { throw TodoRepositoryMutationError.storeUnavailable }
-        try mutationStore.removeFamily(familyId: familyId)
-    }
     lazy var db = Firestore.firestore(database: UserRepository.databaseName)
     var chainShiftFailureInjection: TodoRepositoryChainShiftFailureInjection?
     var guideCreationTodayProvider: @Sendable () -> Date = { Date() }
     var guideCreationCalendar = Calendar(identifier: .gregorian)
     private(set) var mutationPersistenceStartedForTesting = false
 
+}
+@MainActor
+extension TodoRepository {
     func markMutationPersistenceStartedForTesting() {
         mutationPersistenceStartedForTesting = true
     }
@@ -270,25 +141,26 @@ final class TodoRepository: TodoRepositoryProtocol {
         return Set(snapshot.documents.compactMap { $0.data()["source_guide_item_id"] as? String })
     }
 
-    // swiftlint:disable:next function_parameter_count
-    func validateGuideTodoCreate(
-        todoId: String,
-        item: GuideItem,
-        memberId: String,
-        guideId: String,
-        subscriptionId: String,
-        anchorRef: AnchorRef
-    ) throws {
+    struct GuideTodoCreateInput {
+        let todoId: String
+        let item: GuideItem
+        let memberId: String
+        let guideId: String
+        let subscriptionId: String
+        let anchorRef: AnchorRef
+    }
+
+    func validateGuideTodoCreate(_ input: GuideTodoCreateInput) throws {
         try TodoCreateMutationValidator.validateTodoDocumentCreate(
-            todoId: todoId,
-            title: item.title,
+            todoId: input.todoId,
+            title: input.item.title,
             subjectKind: .member,
-            subjectMemberId: memberId,
-            guideId: guideId,
-            subscriptionId: subscriptionId,
-            anchorRef: anchorRef,
+            subjectMemberId: input.memberId,
+            guideId: input.guideId,
+            subscriptionId: input.subscriptionId,
+            anchorRef: input.anchorRef,
             anchorOffset: nil,
-            scheduleRule: item.scheduleRule,
+            scheduleRule: input.item.scheduleRule,
             shiftIntent: .none,
             status: .pending
         )
