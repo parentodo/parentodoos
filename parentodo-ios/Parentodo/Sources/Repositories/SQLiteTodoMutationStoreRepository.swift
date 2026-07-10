@@ -11,38 +11,86 @@ final class SQLiteTodoMutationStoreRepository: @unchecked Sendable {
         case noRowChanged
     }
 
-    private static let schemaVersion = 2
-    private var db: OpaquePointer?
-    private let lock = NSLock()
+    static let schemaVersion = 2
+    var db: OpaquePointer?
+    let lock = NSLock()
+    let databaseURL: URL
 
     init(applicationSupportDirectory: URL? = nil) throws {
         let base = applicationSupportDirectory ??
             FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let directory = base.appendingPathComponent("Parentodo", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try prepareDirectory(directory)
         let url = directory.appendingPathComponent("todo-mutations.sqlite")
-        var handle: OpaquePointer?
-        let flags = SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX
-        guard sqlite3_open_v2(url.path, &handle, flags, nil) == SQLITE_OK else {
-            let code = sqlite3_errcode(handle)
-            sqlite3_close(handle)
-            throw StoreError.open(code)
-        }
+        databaseURL = url
+        let handle = try openDatabase(url)
         db = handle
         do {
-            let attributes: [FileAttributeKey: Any] = [
-                .protectionKey: FileProtectionType.completeUntilFirstUserAuthentication
-            ]
-            try FileManager.default.setAttributes(attributes, ofItemAtPath: url.path)
-            var values = URLResourceValues()
-            values.isExcludedFromBackup = true
-            var protectedURL = url
-            try protectedURL.setResourceValues(values)
+            try configureDatabase(url: url)
             try migrate()
+            try configureSidecars(url)
         } catch {
             sqlite3_close(handle)
             db = nil
             throw error
+        }
+    }
+
+    private func prepareDirectory(_ directory: URL) throws {
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true
+        )
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try directory.setResourceValues(values)
+        let attributes: [FileAttributeKey: Any] = [
+            .protectionKey: FileProtectionType.completeUntilFirstUserAuthentication
+        ]
+        try FileManager.default.setAttributes(
+            attributes,
+            ofItemAtPath: directory.path
+        )
+    }
+
+    private func openDatabase(_ url: URL) throws -> OpaquePointer {
+        var handle: OpaquePointer?
+        let flags = SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX
+        guard sqlite3_open_v2(url.path, &handle, flags, nil) == SQLITE_OK,
+              let handle else {
+            let code = sqlite3_errcode(handle)
+            sqlite3_close(handle)
+            throw StoreError.open(code)
+        }
+        return handle
+    }
+
+    private func configureDatabase(url: URL) throws {
+        let attributes: [FileAttributeKey: Any] = [
+            .protectionKey: FileProtectionType.completeUntilFirstUserAuthentication
+        ]
+        try FileManager.default.setAttributes(attributes, ofItemAtPath: url.path)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try url.setResourceValues(values)
+        try execute("PRAGMA journal_mode=WAL;")
+        try execute("PRAGMA synchronous=FULL;")
+    }
+
+    private func configureSidecars(_ url: URL) throws {
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        let attributes: [FileAttributeKey: Any] = [
+            .protectionKey: FileProtectionType.completeUntilFirstUserAuthentication
+        ]
+        for suffix in ["-wal", "-shm", "-journal"] {
+            let sidecar = URL(fileURLWithPath: url.path + suffix)
+            guard FileManager.default.fileExists(atPath: sidecar.path) else { continue }
+            try? sidecar.setResourceValues(values)
+            try? FileManager.default.setAttributes(
+                attributes,
+                ofItemAtPath: sidecar.path
+            )
         }
     }
 
@@ -53,245 +101,7 @@ final class SQLiteTodoMutationStoreRepository: @unchecked Sendable {
     }
 }
 
-// MARK: - Schema and SQLite primitives
 
-private extension SQLiteTodoMutationStoreRepository {
-    func migrate() throws {
-        try execute("PRAGMA foreign_keys = ON;")
-        try execute(
-            "CREATE TABLE IF NOT EXISTS mutation_meta " +
-            "(key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);"
-        )
-        let version = try scalarInt(
-            "SELECT COALESCE((SELECT value FROM mutation_meta " +
-            "WHERE key='schema_version'), '0');"
-        )
-        guard version <= Self.schemaVersion else {
-            throw StoreError.migration("Unsupported schema version \(version)")
-        }
-        if version == 1 {
-            throw StoreError.migration(
-                "Schema v1 uses integer revisions and cannot be migrated " +
-                "without losing conflict semantics"
-            )
-        }
-        if version == 0 {
-            try execute("""
-                CREATE TABLE mutation_log (
-                  id TEXT PRIMARY KEY NOT NULL,
-                  family_id TEXT NOT NULL,
-                  todo_id TEXT NOT NULL,
-                  sequence INTEGER NOT NULL,
-                  kind TEXT NOT NULL,
-                  payload BLOB NOT NULL,
-                  expected_updated_at REAL NOT NULL,
-                  created_at REAL NOT NULL,
-                  state TEXT NOT NULL,
-                  attempt_count INTEGER NOT NULL DEFAULT 0,
-                  result BLOB,
-                  last_error TEXT,
-                  UNIQUE(family_id, todo_id, sequence)
-                );
-                CREATE TABLE mutation_dead_letters (
-                  id TEXT PRIMARY KEY NOT NULL,
-                  family_id TEXT NOT NULL,
-                  todo_id TEXT NOT NULL,
-                  error TEXT NOT NULL,
-                  moved_at REAL NOT NULL
-                );
-                CREATE INDEX mutation_fifo
-                  ON mutation_log(family_id, todo_id, sequence);
-                INSERT INTO mutation_meta(key, value) VALUES('schema_version', '2');
-                """)
-        }
-    }
-
-    func withLock<T>(_ body: () throws -> T) rethrows -> T {
-        lock.lock()
-        defer { lock.unlock() }
-        return try body()
-    }
-
-    func execute(_ sql: String) throws {
-        guard let db else {
-            throw StoreError.sqlite("closed")
-        }
-        var message: UnsafeMutablePointer<Int8>?
-        defer {
-            if let message {
-                sqlite3_free(message)
-            }
-        }
-        guard sqlite3_exec(db, sql, nil, nil, &message) == SQLITE_OK else {
-            throw StoreError.sqlite(message.map { String(cString: $0) } ?? errorMessage)
-        }
-    }
-
-    func scalarInt(_ sql: String) throws -> Int {
-        guard let db else {
-            throw StoreError.sqlite("closed")
-        }
-        var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
-            throw StoreError.sqlite(errorMessage)
-        }
-        defer { sqlite3_finalize(statement) }
-        guard sqlite3_step(statement) == SQLITE_ROW else {
-            throw StoreError.sqlite(errorMessage)
-        }
-        return Int(sqlite3_column_int(statement, 0))
-    }
-
-    var errorMessage: String {
-        db.map { String(cString: sqlite3_errmsg($0)) } ?? "closed"
-    }
-
-    func bind(_ value: String, _ statement: OpaquePointer?, _ index: Int32) {
-        sqlite3_bind_text(
-            statement,
-            index,
-            value,
-            -1,
-            unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-        )
-    }
-
-    func bind(_ value: Data, _ statement: OpaquePointer?, _ index: Int32) {
-        _ = value.withUnsafeBytes {
-            sqlite3_bind_blob(
-                statement,
-                index,
-                $0.baseAddress,
-                Int32(value.count),
-                unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-            )
-        }
-    }
-}
-
-// MARK: - Codable payload and result support
-
-private extension SQLiteTodoMutationStoreRepository {
-    var dateEncoder: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .secondsSince1970
-        return encoder
-    }
-
-    var dateDecoder: JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .secondsSince1970
-        return decoder
-    }
-
-    func decode(_ statement: OpaquePointer?) throws -> TodoMutationOperation {
-        guard let statement,
-              let family = sqlite3_column_text(statement, 1),
-              let todo = sqlite3_column_text(statement, 2),
-              let kind = sqlite3_column_text(statement, 4),
-              let state = sqlite3_column_text(statement, 8),
-              let blob = sqlite3_column_blob(statement, 5),
-              let payload = try? dateDecoder.decode(
-                  TodoMutationPayload.self,
-                  from: Data(
-                      bytes: blob,
-                      count: Int(sqlite3_column_bytes(statement, 5))
-                  )
-              ),
-              let mutationKind = TodoMutationKind(rawValue: String(cString: kind)),
-              let mutationState = TodoMutationState(rawValue: String(cString: state)) else {
-            throw StoreError.invalidRow
-        }
-        _ = mutationKind
-        var result: TodoMutationResult?
-        if let resultBlob = sqlite3_column_blob(statement, 10) {
-            result = try? dateDecoder.decode(
-                TodoMutationResult.self,
-                from: Data(
-                    bytes: resultBlob,
-                    count: Int(sqlite3_column_bytes(statement, 10))
-                )
-            )
-        }
-        return TodoMutationOperation(
-            familyId: String(cString: family),
-            todoId: String(cString: todo),
-            sequence: sqlite3_column_int64(statement, 3),
-            payload: payload,
-            expectedUpdatedAt: Date(timeIntervalSince1970: sqlite3_column_double(statement, 6)),
-            createdAt: Date(timeIntervalSince1970: sqlite3_column_double(statement, 7)),
-            state: mutationState,
-            attemptCount: Int(sqlite3_column_int(statement, 9)),
-            result: result,
-            lastError: sqlite3_column_text(statement, 11).map { String(cString: $0) }
-        )
-    }
-}
-
-// MARK: - Mutation log queries
-
-private extension SQLiteTodoMutationStoreRepository {
-    func appendOperation(_ operation: TodoMutationOperation) throws {
-        try withLock {
-            guard let db, let payload = try? dateEncoder.encode(operation.payload) else {
-                throw StoreError.encoding
-            }
-            var statement: OpaquePointer?
-            let sql = """
-                INSERT INTO mutation_log(
-                  id, family_id, todo_id, sequence, kind, payload,
-                  expected_updated_at, created_at, state, attempt_count
-                ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-                """
-            guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
-                throw StoreError.sqlite(errorMessage)
-            }
-            defer { sqlite3_finalize(statement) }
-            bind(operation.id, statement, 1)
-            bind(operation.familyId, statement, 2)
-            bind(operation.todoId, statement, 3)
-            sqlite3_bind_int64(statement, 4, operation.sequence)
-            bind(operation.kind.rawValue, statement, 5)
-            bind(payload, statement, 6)
-            sqlite3_bind_double(statement, 7, operation.expectedUpdatedAt.timeIntervalSince1970)
-            sqlite3_bind_double(statement, 8, operation.createdAt.timeIntervalSince1970)
-            bind(operation.state.rawValue, statement, 9)
-            sqlite3_bind_int(statement, 10, Int32(operation.attemptCount))
-            guard sqlite3_step(statement) == SQLITE_DONE else {
-                throw StoreError.sqlite(errorMessage)
-            }
-        }
-    }
-
-    func fetchHead(familyId: String, todoId: String) throws -> TodoMutationOperation? {
-        try withLock {
-            guard let db else {
-                throw StoreError.sqlite("closed")
-            }
-            var statement: OpaquePointer?
-            let sql = """
-                SELECT id, family_id, todo_id, sequence, kind, payload,
-                       expected_updated_at, created_at, state, attempt_count,
-                       result, last_error
-                FROM mutation_log
-                WHERE family_id = ? AND todo_id = ?
-                  AND state IN ('queued', 'inFlight')
-                ORDER BY sequence
-                LIMIT 1;
-                """
-            guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
-                throw StoreError.sqlite(errorMessage)
-            }
-            defer { sqlite3_finalize(statement) }
-            bind(familyId, statement, 1)
-            bind(todoId, statement, 2)
-            guard sqlite3_step(statement) == SQLITE_ROW else {
-                return nil
-            }
-            return try decode(statement)
-        }
-    }
-}
 
 // MARK: - State transitions
 
@@ -311,7 +121,8 @@ extension SQLiteTodoMutationStoreRepository {
             SET state = ?,
                 attempt_count = attempt_count + CASE WHEN ? = 'inFlight' THEN 1 ELSE 0 END,
                 last_error = ?,
-                result = ?
+                result = ?,
+                next_retry_at = CASE WHEN ? = 'queued' THEN ? ELSE next_retry_at END
             WHERE id = ? AND state IN ('queued', 'inFlight');
             """
         guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
@@ -320,17 +131,11 @@ extension SQLiteTodoMutationStoreRepository {
         defer { sqlite3_finalize(statement) }
         bind(state.rawValue, statement, 1)
         bind(state.rawValue, statement, 2)
-        if let error {
-            bind(error, statement, 3)
-        } else {
-            sqlite3_bind_null(statement, 3)
-        }
-        if let result, let data = try? dateEncoder.encode(result) {
-            bind(data, statement, 4)
-        } else {
-            sqlite3_bind_null(statement, 4)
-        }
-        bind(id, statement, 5)
+        bindOptional(error, statement: statement, index: 3)
+        bindOptionalResult(result, statement: statement, index: 4)
+        bind(state.rawValue, statement, 5)
+        bindRetryDate(state, statement: statement, index: 6)
+        bind(id, statement, 7)
         guard sqlite3_step(statement) == SQLITE_DONE else {
             throw StoreError.sqlite(errorMessage)
         }
@@ -343,6 +148,35 @@ extension SQLiteTodoMutationStoreRepository {
         try withLock { try transition(id, state: .inFlight) }
     }
 
+    func nextReady(familyId: String, now: Date) throws -> TodoMutationOperation? {
+        try withLock {
+            guard let db else { throw StoreError.sqlite("closed") }
+            var statement: OpaquePointer?
+            let sql = """
+                SELECT id, family_id, todo_id, sequence, kind, payload,
+                       expected_updated_at, created_at, state, attempt_count,
+                       result, last_error
+                FROM mutation_log m
+                WHERE family_id = ? AND state = 'queued'
+                  AND (next_retry_at = 0 OR next_retry_at <= ?)
+                  AND NOT EXISTS (
+                    SELECT 1 FROM mutation_log p
+                    WHERE p.family_id=m.family_id AND p.todo_id=m.todo_id
+                      AND p.sequence < m.sequence
+                      AND p.state IN ('queued','inFlight')
+                  )
+                ORDER BY sequence, created_at LIMIT 1;
+                """
+            guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+                throw StoreError.sqlite(errorMessage)
+            }
+            defer { sqlite3_finalize(statement) }
+            bind(familyId, statement, 1)
+            sqlite3_bind_double(statement, 2, now.timeIntervalSince1970)
+            guard sqlite3_step(statement) == SQLITE_ROW else { return nil }
+            return try decode(statement)
+        }
+    }
     func acknowledge(id: String, result: TodoMutationResult) throws {
         try withLock { try transition(id, state: .acknowledged, result: result) }
     }
@@ -359,6 +193,43 @@ extension SQLiteTodoMutationStoreRepository {
 // MARK: - TodoMutationStore conformance
 
 extension SQLiteTodoMutationStoreRepository: TodoMutationStore {
+    func appendAtomically(
+        familyId: String,
+        todoId: String,
+        payload: TodoMutationPayload,
+        expectedUpdatedAt: Date
+    ) throws -> TodoMutationOperation {
+        try execute("BEGIN IMMEDIATE;")
+        do {
+            guard let db else { throw StoreError.sqlite("closed") }
+            var statement: OpaquePointer?
+            let query = "SELECT COALESCE(MAX(sequence), 0) + 1 "
+                + "FROM mutation_log WHERE family_id=? AND todo_id=?;"
+            guard sqlite3_prepare_v2(db, query, -1, &statement, nil) == SQLITE_OK else {
+                throw StoreError.sqlite(errorMessage)
+            }
+            defer { sqlite3_finalize(statement) }
+            bind(familyId, statement, 1)
+            bind(todoId, statement, 2)
+            guard sqlite3_step(statement) == SQLITE_ROW else {
+                throw StoreError.sqlite(errorMessage)
+            }
+            let sequence = sqlite3_column_int64(statement, 0)
+            let operation = TodoMutationOperation(
+                familyId: familyId,
+                todoId: todoId,
+                sequence: sequence,
+                payload: payload,
+                expectedUpdatedAt: expectedUpdatedAt
+            )
+            try appendOperation(operation)
+            try execute("COMMIT;")
+            return operation
+        } catch {
+            try? execute("ROLLBACK;")
+            throw error
+        }
+    }
     func append(_ operation: TodoMutationOperation) throws {
         try appendOperation(operation)
     }
@@ -424,5 +295,102 @@ extension SQLiteTodoMutationStoreRepository: TodoMutationStore {
                 sqlite3_finalize(statement)
             }
         }
+    }
+}
+private extension SQLiteTodoMutationStoreRepository {
+    func appendOperation(_ operation: TodoMutationOperation) throws {
+        guard let db,
+              let payload = try? dateEncoder.encode(operation.payload) else {
+            throw StoreError.encoding
+        }
+        var statement: OpaquePointer?
+        let sql = """
+            INSERT INTO mutation_log (
+              id, family_id, todo_id, sequence, kind, payload,
+              expected_updated_at, created_at, state, attempt_count,
+              result, last_error, operation_id, next_retry_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StoreError.sqlite(errorMessage)
+        }
+        defer { sqlite3_finalize(statement) }
+        bind(operation.id, statement, 1)
+        bind(operation.familyId, statement, 2)
+        bind(operation.todoId, statement, 3)
+        sqlite3_bind_int64(statement, 4, operation.sequence)
+        bind(operation.kind.rawValue, statement, 5)
+        bind(payload, statement, 6)
+        sqlite3_bind_double(
+            statement, 7, operation.expectedUpdatedAt.timeIntervalSince1970
+        )
+        sqlite3_bind_double(
+            statement, 8, operation.createdAt.timeIntervalSince1970
+        )
+        bind(operation.state.rawValue, statement, 9)
+        sqlite3_bind_int(statement, 10, Int32(operation.attemptCount))
+        sqlite3_bind_null(statement, 11)
+        sqlite3_bind_null(statement, 12)
+        bind(operation.id, statement, 13)
+        sqlite3_bind_double(statement, 14, 0)
+        sqlite3_bind_double(
+            statement, 15, operation.createdAt.timeIntervalSince1970
+        )
+        guard sqlite3_step(statement) == SQLITE_DONE else {
+            throw StoreError.sqlite(errorMessage)
+        }
+    }
+
+    func fetchHead(familyId: String, todoId: String) throws -> TodoMutationOperation? {
+        guard let db else { throw StoreError.sqlite("closed") }
+        var statement: OpaquePointer?
+        let sql = """
+            SELECT id, family_id, todo_id, sequence, kind, payload,
+                   expected_updated_at, created_at, state, attempt_count,
+                   result, last_error
+            FROM mutation_log
+            WHERE family_id=? AND todo_id=?
+            ORDER BY sequence LIMIT 1;
+            """
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StoreError.sqlite(errorMessage)
+        }
+        defer { sqlite3_finalize(statement) }
+        bind(familyId, statement, 1)
+        bind(todoId, statement, 2)
+        guard sqlite3_step(statement) == SQLITE_ROW else { return nil }
+        return try decode(statement)
+    }
+}
+private extension SQLiteTodoMutationStoreRepository {
+    func bindOptional(_ value: String?, statement: OpaquePointer?, index: Int32) {
+        guard let value else {
+            sqlite3_bind_null(statement, index)
+            return
+        }
+        bind(value, statement, index)
+    }
+
+    func bindOptionalResult(
+        _ result: TodoMutationResult?,
+        statement: OpaquePointer?,
+        index: Int32
+    ) {
+        guard let result, let data = try? dateEncoder.encode(result) else {
+            sqlite3_bind_null(statement, index)
+            return
+        }
+        bind(data, statement, index)
+    }
+
+    func bindRetryDate(
+        _ state: TodoMutationState,
+        statement: OpaquePointer?,
+        index: Int32
+    ) {
+        let date = state == .queued
+            ? Date().addingTimeInterval(2).timeIntervalSince1970
+            : 0
+        sqlite3_bind_double(statement, index, date)
     }
 }
