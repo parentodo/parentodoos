@@ -1,112 +1,9 @@
 import Foundation
 @preconcurrency import FirebaseFirestore
 
-// MARK: - Protocol
-
-@MainActor
-protocol TodoRepositoryProtocol: Sendable {
-    func createFromGuide(
-        familyId: String,
-        guide: Guide,
-        memberId: String,
-        anchorDate: Date
-    ) async throws
-
-    func fetchTodos(familyId: String) async throws -> [Todo]
-    func fetchOverduePendingTodos(familyId: String, today: String) async throws -> [Todo]
-    func fetchActivityFeed(
-        familyId: String,
-        startDate: Date,
-        endDate: Date,
-        limit: Int
-    ) async throws -> [TodoActivity]
-    func fetchGuides(familyId: String) async throws -> [GuideRecord]
-    func toggleTodoStatus(
-        familyId: String,
-        todoId: String,
-        currentStatus: TodoStatus,
-        actorMemberId: String
-    ) async throws
-    func softDeleteTodo(familyId: String, todoId: String, actorMemberId: String) async throws
-    func archiveTodo(familyId: String, todoId: String, actorMemberId: String) async throws
-    func restoreTodo(familyId: String, todoId: String, actorMemberId: String) async throws
-    func undoDeleteTodo(familyId: String, todoId: String, actorMemberId: String) async throws
-    func permanentlyDeleteTodo(familyId: String, todoId: String, actorMemberId: String) async throws
-    func unsubscribeGuide(familyId: String, guide: GuideRecord) async throws
-    func approveGuideUpgrade(familyId: String, guide: GuideRecord, toVersion: Int) async throws
-    func batchUpdateTodos(
-        familyId: String,
-        updates: [(todoId: String, fields: [String: Any])],
-        actorMemberId: String
-    ) async throws
-    func shiftTodosWithChainTransaction(
-        familyId: String,
-        targetTodoId: String,
-        affectedTodoIds: [String],
-        offset: DateComponents,
-        actorMemberId: String,
-        today: String,
-        expectedUpdatedAtByTodoId: [String: Date]
-    ) async throws -> [Todo]
-    func listenToTodos(familyId: String, onChange: @MainActor @escaping ([Todo]) -> Void) -> ListenerHandle?
-    func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo]
-    func fetchBriefingConfig(familyId: String) async throws -> BriefingConfig
-    func saveBriefingConfig(_ config: BriefingConfig, familyId: String) async throws
-    func updateTaskTypes(
-        familyId: String,
-        updates: [(todoId: String, taskType: TaskType)],
-        actorMemberId: String
-    ) async throws
-
-    // swiftlint:disable:next function_parameter_count
-    func createCustomTodos(
-        familyId: String,
-        title: String,
-        memberIds: [String],
-        subjectKind: SubjectKind,
-        guideId: String?,
-        windowStart: String,
-        windowEnd: String,
-        precision: Precision,
-        dueAt: Date?,
-        actorMemberId: String
-    ) async throws
-    func enqueue(_ operation: TodoMutationOperation) throws
-    func nextQueuedMutation(familyId: String, todoId: String) throws -> TodoMutationOperation?
-    func replay(_ operation: TodoMutationOperation) async throws -> TodoMutationResult
-    func clearPendingMutations(familyId: String) throws
-}
-
-protocol TodoServerMutationAPI: Sendable {
-    func apply(_ operation: TodoMutationOperation) async throws -> TodoMutationResult
-}
-
-enum TodoRepositoryMutationError: Error {
-    case storeUnavailable
-}
-
-extension TodoRepositoryProtocol {
-    func enqueue(_ operation: TodoMutationOperation) throws {
-        throw TodoRepositoryMutationError.storeUnavailable
-    }
-
-    func nextQueuedMutation(familyId: String, todoId: String) throws -> TodoMutationOperation? {
-        throw TodoRepositoryMutationError.storeUnavailable
-    }
-
-    func replay(_ operation: TodoMutationOperation) async throws -> TodoMutationResult {
-        throw TodoRepositoryMutationError.storeUnavailable
-    }
-
-    func clearPendingMutations(familyId: String) throws {
-        throw TodoRepositoryMutationError.storeUnavailable
-    }
-}
-
 // MARK: - Implementation
 
 @MainActor
-// swiftlint:disable:next type_body_length
 final class TodoRepository: TodoRepositoryProtocol {
     let lifecycleAPI: (any TodoLifecycleAPIClient)?
     let mutationStore: (any TodoMutationStore)?
@@ -126,6 +23,9 @@ final class TodoRepository: TodoRepositoryProtocol {
     var guideCreationCalendar = Calendar(identifier: .gregorian)
     private(set) var mutationPersistenceStartedForTesting = false
 
+}
+@MainActor
+extension TodoRepository {
     func markMutationPersistenceStartedForTesting() {
         mutationPersistenceStartedForTesting = true
     }
@@ -154,9 +54,17 @@ final class TodoRepository: TodoRepositoryProtocol {
             .document("\(guide.id)__\(memberId)")
         let exists = try await subscriptionRef.getDocument(source: .server).exists
         if exists {
-            try await api.resubscribeGuide(guideId: guide.id, memberId: memberId)
+            try await api.resubscribeGuide(
+                guideId: guide.id,
+                subjectMemberId: memberId,
+                expectedSubscriptionUpdatedAt: nil
+            )
         } else {
-            try await api.subscribeGuide(guideId: guide.id, memberId: memberId)
+            try await api.subscribeGuide(
+                guideId: guide.id,
+                subjectMemberId: memberId,
+                expectedSubscriptionUpdatedAt: nil
+            )
         }
         markMutationPersistenceStartedForTesting()
     }
@@ -228,15 +136,12 @@ final class TodoRepository: TodoRepositoryProtocol {
             actorMemberId: actorMemberId,
             expectedUpdatedAt: expected
         )
-        let sequence = Int64(Date().timeIntervalSince1970 * 1_000)
-        let operation = TodoMutationOperation(
+        let operation = try mutationStore.appendAtomically(
             familyId: familyId,
             todoId: todoId,
-            sequence: sequence,
             payload: .statusTransition(payload),
             expectedUpdatedAt: expected
         )
-        try mutationStore.append(operation)
         mutationPersistenceStartedForTesting = true
         _ = try await replay(operation)
     }

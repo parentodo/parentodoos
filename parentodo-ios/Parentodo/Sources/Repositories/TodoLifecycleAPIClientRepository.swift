@@ -28,13 +28,26 @@ protocol TodoLifecycleAPIClient: TodoServerMutationAPI, Sendable {
         expectedUpdatedAt: Date
     ) async throws -> TodoMutationResult
 
-    func subscribeGuide(guideId: String, memberId: String) async throws
-    func resubscribeGuide(guideId: String, memberId: String) async throws
-
+    func subscribeGuide(
+        guideId: String,
+        subjectMemberId: String,
+        expectedSubscriptionUpdatedAt: Date?
+    ) async throws
+    func resubscribeGuide(
+        guideId: String,
+        subjectMemberId: String,
+        expectedSubscriptionUpdatedAt: Date?
+    ) async throws
+    func upgradeGuide(
+        guideId: String,
+        subjectMemberId: String,
+        toVersion: Int,
+        expectedSubscriptionUpdatedAt: Date?
+    ) async throws
     func unsubscribeGuide(
         guideId: String,
-        memberId: String,
-        expectedRevision: Int
+        subjectMemberId: String,
+        expectedSubscriptionUpdatedAt: Date?
     ) async throws
 
     func shiftChain(
@@ -158,37 +171,63 @@ final class TodoLifecycleAPIClientRepository: TodoLifecycleAPIClient, @unchecked
         )
     }
 
-    func subscribeGuide(guideId: String, memberId: String) async throws {
+    func subscribeGuide(
+        guideId: String,
+        subjectMemberId: String,
+        expectedSubscriptionUpdatedAt: Date? = nil
+    ) async throws {
         _ = try await call(
             "subscribeGuide",
             [
                 "guideId": guideId,
-                "memberId": memberId
+                "subjectMemberId": subjectMemberId,
+                "expectedSubscriptionUpdatedAt": expectedSubscriptionUpdatedAt.map(iso) ?? NSNull()
             ]
         )
     }
 
-    func resubscribeGuide(guideId: String, memberId: String) async throws {
+    func resubscribeGuide(
+        guideId: String,
+        subjectMemberId: String,
+        expectedSubscriptionUpdatedAt: Date? = nil
+    ) async throws {
         _ = try await call(
             "resubscribeGuide",
             [
                 "guideId": guideId,
-                "memberId": memberId
+                "subjectMemberId": subjectMemberId,
+                "expectedSubscriptionUpdatedAt": expectedSubscriptionUpdatedAt.map(iso) ?? NSNull()
             ]
         )
     }
 
     func unsubscribeGuide(
         guideId: String,
-        memberId: String,
-        expectedRevision: Int
+        subjectMemberId: String,
+        expectedSubscriptionUpdatedAt: Date? = nil
     ) async throws {
         _ = try await call(
             "unsubscribeGuide",
             [
                 "guideId": guideId,
-                "memberId": memberId,
-                "expectedRevision": expectedRevision
+                "subjectMemberId": subjectMemberId,
+                "expectedSubscriptionUpdatedAt": expectedSubscriptionUpdatedAt.map(iso) ?? NSNull()
+            ]
+        )
+    }
+    func upgradeGuide(
+        guideId: String,
+        subjectMemberId: String,
+        toVersion: Int,
+        expectedSubscriptionUpdatedAt: Date? = nil
+    ) async throws {
+        _ = try await call(
+            "upgradeGuide",
+            [
+                "guideId": guideId,
+                "subjectMemberId": subjectMemberId,
+                "toVersion": toVersion,
+                "expectedSubscriptionUpdatedAt": expectedSubscriptionUpdatedAt.map(iso) ?? NSNull()
             ]
         )
     }
@@ -207,23 +246,20 @@ final class TodoLifecycleAPIClientRepository: TodoLifecycleAPIClient, @unchecked
             throw TodoLifecycleAPIError.invalidRequest("Incomplete chain scope")
         }
 
-        let updates = affectedTodoIds.map { todoID in
-            [
-                "id": todoID,
-                "expected_updated_at": iso(expectedUpdatedAtByTodoId[todoID]!)
-            ]
-        }
-        let offsetPayload: [String: Int] = [
-            "day": offset.day ?? 0,
-            "month": offset.month ?? 0,
-            "year": offset.year ?? 0
+        let chainIntent: [String: Any] = [
+            "offset": [
+                "day": offset.day ?? 0,
+                "month": offset.month ?? 0,
+                "year": offset.year ?? 0
+            ],
+            "affectedTodoIds": affectedTodoIds
         ]
         _ = try await call(
             "commitChainShift",
             [
                 "targetTodoId": targetTodoId,
-                "updates": updates,
-                "offset": offsetPayload
+                "chainIntent": chainIntent,
+                "expectedUpdatedAtByTodoId": expectedUpdatedAtByTodoId.mapValues(iso)
             ]
         )
     }
@@ -332,54 +368,5 @@ final class TodoLifecycleAPIClientRepository: TodoLifecycleAPIClient, @unchecked
 
     private func iso(_ date: Date) -> String {
         ISO8601DateFormatter().string(from: date)
-    }
-}
-
-@MainActor
-extension TodoRepository {
-    func enqueue(_ operation: TodoMutationOperation) throws {
-        guard let mutationStore else {
-            throw TodoRepositoryMutationError.storeUnavailable
-        }
-        try mutationStore.append(operation)
-    }
-
-    func nextQueuedMutation(familyId: String, todoId: String) throws -> TodoMutationOperation? {
-        guard let mutationStore else {
-            throw TodoRepositoryMutationError.storeUnavailable
-        }
-        return try mutationStore.nextHead(familyId: familyId, todoId: todoId)
-    }
-
-    func replay(_ operation: TodoMutationOperation) async throws -> TodoMutationResult {
-        guard let mutationStore, let serverMutationAPI else {
-            throw TodoRepositoryMutationError.storeUnavailable
-        }
-        try mutationStore.markInFlight(id: operation.id)
-        do {
-            let result = try await serverMutationAPI.apply(operation)
-            try mutationStore.acknowledge(id: operation.id, result: result)
-            return result
-        } catch let error as TodoLifecycleAPIError {
-            switch error {
-            case .network:
-                try mutationStore.retry(id: operation.id, error: String(describing: error))
-            case .stale, .schema, .unauthenticated, .permissionDenied, .notFound, .invalidRequest:
-                try mutationStore.deadLetter(id: operation.id, error: String(describing: error))
-            case .server:
-                try mutationStore.retry(id: operation.id, error: String(describing: error))
-            }
-            throw error
-        } catch {
-            try mutationStore.retry(id: operation.id, error: String(describing: error))
-            throw error
-        }
-    }
-
-    func clearPendingMutations(familyId: String) throws {
-        guard let mutationStore else {
-            throw TodoRepositoryMutationError.storeUnavailable
-        }
-        try mutationStore.removeFamily(familyId: familyId)
     }
 }

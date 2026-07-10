@@ -10,18 +10,12 @@ extension TodoRepository {
     /// and create only missing gap Todos on a later resubscribe path.
     func unsubscribeGuide(familyId: String, guide: GuideRecord) async throws {
         guard let api = lifecycleAPI else { throw TodoRepositoryMutationError.storeUnavailable }
-        let subscriptions = db.collection("family").document(familyId)
-            .collection("guideSubscriptions")
         for subscription in guide.guideSubscriptions {
             guard let memberId = subscription.subjectMemberId else { continue }
-            let snapshot = try await subscriptions.document(subscription.id).getDocument(source: .server)
-            guard let revision = snapshot.data()?["revision"] as? Int else {
-                throw TodoLifecycleAPIError.schema("Guide subscription revision is missing")
-            }
             try await api.unsubscribeGuide(
                 guideId: subscription.guideId,
-                memberId: memberId,
-                expectedRevision: revision
+                subjectMemberId: memberId,
+                expectedSubscriptionUpdatedAt: nil
             )
         }
         markMutationPersistenceStartedForTesting()
@@ -30,108 +24,25 @@ extension TodoRepository {
     /// Approve a pending guide version and migrate eligible active rule Todos
     /// to the approved payload in-place.
     func approveGuideUpgrade(familyId: String, guide: GuideRecord, toVersion: Int) async throws {
-        let loadGuidePayload = TodoRepositoryGuideUpgradePayloadProvider.load
-        guard let approvedGuide = loadGuidePayload(guide.sourceGuideId, toVersion) else {
-            throw GuideUpgradeMigrationError.missingApprovedPayload(guideId: guide.sourceGuideId, version: toVersion)
+        guard TodoRepositoryGuideUpgradePayloadProvider.load(guide.sourceGuideId, toVersion) != nil else {
+            throw GuideUpgradeMigrationError.missingApprovedPayload(
+                guideId: guide.sourceGuideId,
+                version: toVersion
+            )
         }
-        let previousGuide = loadGuidePayload(guide.sourceGuideId, guide.guideVersion)
-        if let previousGuide, !guideUpgradeHasMaterialPublicationChange(previousGuide, approvedGuide) {
-            try await clearPendingGuideUpgrade(familyId: familyId, guide: guide)
-            return
-        }
-        let currentGuide = guideUpgradeCurrentGuide(
-            from: previousGuide,
-            approvedGuide: approvedGuide
-        )
-        let familyRef = db.collection("family").document(familyId)
-        let activitiesCollection = familyRef.collection("activities")
-        let batch = db.batch()
-
+        guard let api = lifecycleAPI else { throw TodoRepositoryMutationError.storeUnavailable }
         for subscription in guide.guideSubscriptions {
-            batch.updateData([
-                "guide_version": toVersion,
-                "pending_upgrade_to": NSNull(),
-                "approved_at": FieldValue.serverTimestamp(),
-                "updated_at": FieldValue.serverTimestamp()
-            ], forDocument: familyRef.collection("guideSubscriptions").document(subscription.id))
-
-            let todoDocs = try await familyRef.collection("todos")
-                .whereField("subscription_id", isEqualTo: subscription.id)
-                .getDocuments()
-            let anchorDate = try await guideUpgradeAnchorDate(
-                familyRef: familyRef,
-                subscription: subscription,
-                approvedGuide: approvedGuide
-            )
-            let migrationContext = GuideUpgradeTodoMigrationContext(
-                batch: batch,
-                currentGuide: currentGuide,
-                approvedGuide: approvedGuide,
-                anchorDate: anchorDate,
-                toVersion: toVersion
-            )
-            var activityUpdates: [TodoRepositoryPreparedActivityUpdate] = []
-            for doc in todoDocs.documents {
-                if let update = try appendGuideUpgradeTodoMigration(doc: doc, context: migrationContext) {
-                    activityUpdates.append(update)
-                }
-            }
-
-            if !activityUpdates.isEmpty {
-                batch.setData(
-                    TodoRepository.activityDataForTransaction(
-                        action: .guideUpgradeApplied,
-                        actorMemberId: subscription.subjectMemberId ?? "system-guide-upgrade",
-                        before: activityUpdates.map(\.before),
-                        after: activityUpdates.map(\.after)
-                    ),
-                    forDocument: activitiesCollection.document()
-                )
-            }
-        }
-
-        try await batch.commit()
-    }
-
-    private func clearPendingGuideUpgrade(familyId: String, guide: GuideRecord) async throws {
-        let familyRef = db.collection("family").document(familyId)
-        let batch = db.batch()
-        for subscription in guide.guideSubscriptions {
-            batch.updateData([
-                "pending_upgrade_to": NSNull(),
-                "updated_at": FieldValue.serverTimestamp()
-            ], forDocument: familyRef.collection("guideSubscriptions").document(subscription.id))
-        }
-        try await batch.commit()
-    }
-
-    private func appendGuideUpgradeTodoMigration(
-        doc: QueryDocumentSnapshot,
-        context: GuideUpgradeTodoMigrationContext
-    ) throws -> TodoRepositoryPreparedActivityUpdate? {
-        let migration = try guideUpgradeTodoMigration(
-            data: doc.data(),
-            currentGuide: context.currentGuide,
-            approvedGuide: context.approvedGuide,
-            anchorDate: context.anchorDate,
-            toVersion: context.toVersion
-        )
-        guard let before = TodoRepository.todoFromTransactionData(id: doc.documentID, data: doc.data()) else {
-            return nil
-        }
-        switch migration {
-        case .noChange:
-            return nil
-        case .update(let fields), .archive(let fields):
-            context.batch.updateData(fields, forDocument: doc.reference)
-            return TodoRepositoryPreparedActivityUpdate(
-                ref: doc.reference,
-                before: before,
-                fields: fields,
-                after: TodoRepository.todoByApplyingFirestoreFieldsForTransaction(fields, to: before)
+            guard let memberId = subscription.subjectMemberId else { continue }
+            try await api.upgradeGuide(
+                guideId: subscription.guideId,
+                subjectMemberId: memberId,
+                toVersion: toVersion,
+                expectedSubscriptionUpdatedAt: nil
             )
         }
+        markMutationPersistenceStartedForTesting()
     }
+
 
     func guideUpgradeTodoMigration(
         data: [String: Any],
@@ -179,25 +90,6 @@ extension TodoRepository {
         ]
     }
 
-    private func guideUpgradeAnchorDate(
-        familyRef: DocumentReference,
-        subscription: GuideSubscription,
-        approvedGuide: Guide
-    ) async throws -> Date {
-        let memberId = subscription.anchorRef?.memberId ?? subscription.subjectMemberId
-        guard let memberId else { throw GuideUpgradeMigrationError.missingAnchorMember }
-        let memberDoc = try await familyRef.collection("members").document(memberId).getDocument()
-        guard let data = memberDoc.data(),
-              let birthDate = (data["birth_date"] as? Timestamp)?.dateValue() else {
-            throw GuideUpgradeMigrationError.missingAnchorDate(memberId: memberId)
-        }
-        return ScheduleResolver.resolveAnchorDate(
-            anchorType: approvedGuide.anchorType,
-            birthDate: birthDate,
-            isBorn: data["is_born"] as? Bool ?? true,
-            schoolSystem: approvedGuide.schoolSystem
-        )
-    }
 
     private func guideUpgradeTodoFields(
         data: [String: Any],
@@ -314,13 +206,6 @@ private struct GuideUpgradePublicationKey: Equatable {
     let taskType: TaskType?
 }
 
-private struct GuideUpgradeTodoMigrationContext {
-    let batch: WriteBatch
-    let currentGuide: Guide?
-    let approvedGuide: Guide
-    let anchorDate: Date
-    let toVersion: Int
-}
 
 enum GuideUpgradeTodoMigration {
     case noChange

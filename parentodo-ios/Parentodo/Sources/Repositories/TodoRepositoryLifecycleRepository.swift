@@ -2,6 +2,9 @@ import Foundation
 import FirebaseFirestore
 
 extension TodoRepository {
+    /// Archive through the authenticated lifecycle API. The server owns the
+    /// status transition and append-only activity write; no local Firestore
+    /// mutation is performed.
     func softDeleteTodo(familyId: String, todoId: String, actorMemberId: String) async throws {
         try await archiveTodo(familyId: familyId, todoId: todoId, actorMemberId: actorMemberId)
     }
