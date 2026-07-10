@@ -115,26 +115,36 @@ exports.onGuideUpdatedParentodoProd = onDocumentUpdated(
 
 exports.commitChainShift = onCall(async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
-  const { databaseId = "parentodo-dev", targetTodoId, updates } = request.data || {};
-  if (!DATABASES.includes(databaseId) || !Array.isArray(updates) || updates.length === 0) {
-    throw new HttpsError("invalid-argument", "updates are required.");
-  }
-  let context;
-  try {
-    context = await resolveAuthContext(databaseId, request.auth.uid);
-  } catch (error) {
-    throw new HttpsError("permission-denied", error.message);
+  const { databaseId = "parentodo-dev", targetTodoId, chainIntent, expectedUpdatedAtByTodoId } = request.data || {};
+  if (!DATABASES.includes(databaseId) || typeof targetTodoId !== "string"
+    || !chainIntent || !expectedUpdatedAtByTodoId || Array.isArray(expectedUpdatedAtByTodoId)) {
+    throw new HttpsError("invalid-argument", "targetTodoId, chainIntent, and expectedUpdatedAtByTodoId are required.");
   }
   try {
-    const result = await commitChainShift(databaseId, context.familyId, context.actorMemberId, updates, targetTodoId);
+    const result = await commitChainShift(
+      databaseId,
+      request.auth.uid,
+      targetTodoId,
+      chainIntent,
+      expectedUpdatedAtByTodoId,
+    );
     if (!result.ok) throw new HttpsError("failed-precondition", result.reason, result);
     return result;
   } catch (error) {
     if (error instanceof HttpsError) throw error;
-    if (["expected_updated_at_required", "disallowed_shift_field", "incomplete_chain_scope", "updates_required"].includes(error.message)) {
+    if ([
+      "expected_updated_at_by_todo_id_required",
+      "invalid_chain_intent",
+      "incomplete_chain_scope",
+      "target_todo_required",
+      "invalid_existing_civil_date",
+    ].includes(error.message)) {
       throw new HttpsError("invalid-argument", error.message);
     }
-    throw error;
+    if (["todo_not_found", "target_not_pending", "target_not_in_scope"].includes(error.message)) {
+      throw new HttpsError("failed-precondition", error.message);
+    }
+    throw new HttpsError("permission-denied", error.message);
   }
 });
 exports.transitionTodoStatus = onCall(async (request) => {

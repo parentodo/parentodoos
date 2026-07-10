@@ -303,67 +303,75 @@ async function validateChainShiftActor(databaseId, familyId, actorMemberId, uid)
   return { ok: true };
 }
 
-async function commitChainShift(databaseId, familyId, actorMemberId, updates, targetTodoId, now = new Date()) {
+async function commitChainShift(databaseId, uid, targetTodoId, chainIntent, expectedUpdatedAtByTodoId, now = new Date()) {
   const db = dbFor(databaseId);
-  const familyRef = db.collection("family").doc(familyId);
   return db.runTransaction(async (transaction) => {
-    if (!Array.isArray(updates) || !updates.length) throw new Error("updates_required");
-    const requestedTargetId = targetTodoId || updates[0]?.id;
-    if (typeof requestedTargetId !== "string") throw new Error("target_todo_required");
-    const targetRef = familyRef.collection("todos").doc(requestedTargetId);
+    const userRef = db.collection("users").doc(uid);
+    const userSnap = await transaction.get(userRef);
+    if (!userSnap.exists || !userSnap.data()?.family_id) throw new Error("not_family_member");
+    const familyId = userSnap.data().family_id;
+    const scopedFamilyRef = db.collection("family").doc(familyId);
+    const memberId = userSnap.data().member_id;
+    const [familySnap, actorSnap] = await Promise.all([
+      transaction.get(scopedFamilyRef),
+      transaction.get(scopedFamilyRef.collection("members").doc(memberId)),
+    ]);
+    if (!familySnap.exists || familySnap.data()?.deleted_at != null) throw new Error("family_not_found");
+    const family = familySnap.data() || {};
+    if (!family.active_parent_user_ids?.includes(uid)
+      || family.archived_parent_user_ids?.includes(uid)) throw new Error("not_active_parent");
+    if (!actorSnap.exists || actorSnap.data()?.role !== "parent" || actorSnap.data()?.user_id !== uid
+      || actorSnap.data()?.archived_at != null || actorSnap.data()?.deleted_at != null) {
+      throw new Error("actor_member_mismatch");
+    }
+
+    const targetRef = scopedFamilyRef.collection("todos").doc(targetTodoId);
     const targetSnapshot = await transaction.get(targetRef);
     if (!targetSnapshot.exists) throw new Error("todo_not_found");
     const target = dataWithId(targetSnapshot);
     if (target.status !== "pending") throw new Error("target_not_pending");
-    let candidates;
-    if (!target.subscription_id && !target.guide_id) {
-      candidates = [target];
-    } else {
-      const scopeQuery = familyRef.collection("todos")
-        .where(target.subscription_id ? "subscription_id" : "guide_id", "==", target.subscription_id || target.guide_id);
-      const scopeSnapshot = await transaction.get(scopeQuery);
-      candidates = scopeSnapshot.docs.map(dataWithId)
-        .filter((todo) => todo.status === "pending")
-        .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.id.localeCompare(b.id));
+    const scopeKey = target.subscription_id ? "subscription_id" : "guide_id";
+    let scopeSnapshot;
+    if (target.subscription_id || target.guide_id) {
+      scopeSnapshot = await transaction.get(scopedFamilyRef.collection("todos")
+        .where(scopeKey, "==", target.subscription_id || target.guide_id));
     }
-    const targetIndex = candidates.findIndex((todo) => todo.id === requestedTargetId);
+    const candidates = scopeSnapshot
+      ? scopeSnapshot.docs.map(dataWithId).filter((todo) => todo.status === "pending"
+        && todo.subject_member_id === target.subject_member_id)
+      : [target];
+    candidates.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.id.localeCompare(b.id));
+    const targetIndex = candidates.findIndex((todo) => todo.id === targetTodoId);
     if (targetIndex < 0) throw new Error("target_not_in_scope");
     const predecessor = [...candidates.slice(0, targetIndex)].reverse()[0];
-    const authoritative = [
-      ...(predecessor ? [predecessor] : []),
-      ...candidates.slice(targetIndex),
-    ];
-    const authoritativeIds = authoritative.map((todo) => todo.id).sort();
-    const updateIds = updates.map((update) => update.id).sort();
-    if (authoritativeIds.length !== updateIds.length || authoritativeIds.some((id, index) => id !== updateIds[index])) {
-      throw new Error("incomplete_chain_scope");
-    }
-    const beforeById = new Map(authoritative.map((todo) => [todo.id, todo]));
+    const beforeTodos = [...(predecessor ? [predecessor] : []), ...candidates.slice(targetIndex)];
     const result = planChainShiftCommit({
-      beforeTodos: authoritative,
-      updates,
-      actorMemberId,
+      beforeTodos,
+      targetTodoId,
+      chainIntent,
+      expectedUpdatedAtByTodoId,
+      actorMemberId: memberId,
       now,
     });
-    const activityRef = familyRef.collection("activities").doc();
+    const activityRef = scopedFamilyRef.collection("activities").doc();
     if (!result.ok) {
       transaction.create(activityRef, { ...result.activity, family_id: familyId });
       return result;
     }
     for (const update of result.todoUpdates) {
-      transaction.update(familyRef.collection("todos").doc(update.id), update.fields);
+      transaction.update(scopedFamilyRef.collection("todos").doc(update.id), update.fields);
     }
     transaction.create(activityRef, {
       action: ".todoShifted",
       family_id: familyId,
-      created_by: actorMemberId,
+      created_by: memberId,
       target_todo_ids: result.todoUpdates.map((update) => update.id).sort(),
-      before_snapshot: authoritative,
+      before_snapshot: beforeTodos,
       after_snapshot: result.todoUpdates.map((update) => ({ ...update.before, ...update.fields })),
       previous_status: null,
       created_at: now,
     });
-    return { ok: true, updatedTodoIds: result.todoUpdates.map((update) => update.id).sort(), contextTodoIds: [predecessor?.id].filter(Boolean) };
+    return { ok: true, updatedTodoIds: result.todoUpdates.map((update) => update.id).sort() };
   });
 }
 
