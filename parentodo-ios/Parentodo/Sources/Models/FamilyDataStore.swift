@@ -584,8 +584,9 @@ extension FamilyDataStore {
         return source.filter { todo in
             let memberMatch = selectedFilterMemberIds.isEmpty
                 || todo.subjectMemberId.map(selectedFilterMemberIds.contains) == true
+                || todo.anchorRef.map { selectedFilterMemberIds.contains($0.ownerMemberId) } == true
             let guideMatch = selectedFilterGuideIds.isEmpty
-                || todo.guideId.map(selectedFilterGuideIds.contains) == true
+                || todo.guideId.map { selectedFilterGuideIds.contains($0) } == true
                 || (includesUnguidedFilter && todo.guideId == nil)
             return memberMatch && guideMatch
         }

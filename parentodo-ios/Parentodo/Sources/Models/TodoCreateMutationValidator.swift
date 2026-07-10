@@ -20,7 +20,7 @@ enum TodoCreateMutationValidator {
             try requireNonEmpty(guideId, message: "Choose a valid guide before saving this Todo.")
         }
         try validateSubject(subjectKind: subjectKind, memberIds: memberIds)
-        let (startDate, endDate) = try validateWindow(start: windowStart, end: windowEnd)
+        _ = try validateWindow(start: windowStart, end: windowEnd)
 
         let subjectMemberId = subjectKind == .member ? memberIds.first : nil
         try TodoContract(
@@ -32,7 +32,7 @@ enum TodoCreateMutationValidator {
             anchorRef: nil,
             anchorOffset: nil,
             scheduleRule: nil,
-            shiftIntent: .pinned(windowStart: startDate, windowEnd: endDate, precision: precision),
+            shiftIntent: .pinned(start: windowStart, end: windowEnd, precision: precision),
             status: .pending
         ).validatePersistence()
     }
@@ -149,10 +149,7 @@ enum TodoCreateMutationValidator {
     }
 
     private static func exactISODate(_ value: String) -> Date? {
-        guard let date = Date.fromISODateString(value), date.isoDateString == value else {
-            return nil
-        }
-        return date
+        CivilDatePolicy.parse(value)
     }
 
     private static func requireNonEmpty(_ value: String, message: String) throws {

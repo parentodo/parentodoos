@@ -47,7 +47,6 @@ extension TodoRepository {
                 actorMemberId: actorMemberId
             )
             let subjectMemberId = requestedSubjectKind == .member ? memberId : nil
-            let (startDate, endDate) = try parsePinnedWindow(start: windowStart, end: windowEnd)
             try TodoCreateMutationValidator.validateTodoDocumentCreate(
                 todoId: todoRef.documentID,
                 title: title,
@@ -58,7 +57,7 @@ extension TodoRepository {
                 anchorRef: nil,
                 anchorOffset: nil,
                 scheduleRule: nil,
-                shiftIntent: .pinned(windowStart: startDate, windowEnd: endDate, precision: precision),
+                shiftIntent: .pinned(start: windowStart, end: windowEnd, precision: precision),
                 status: .pending
             )
 
@@ -89,10 +88,10 @@ extension TodoRepository {
         dueAt: Date?,
         actorMemberId: String
     ) throws -> [String: Any] {
-        let (startDate, endDate) = try parsePinnedWindow(start: windowStart, end: windowEnd)
+        try TodoCreateMutationValidator.validateWindow(start: windowStart, end: windowEnd)
         let shiftIntent: ShiftIntent = .pinned(
-            windowStart: startDate,
-            windowEnd: endDate,
+            start: windowStart,
+            end: windowEnd,
             precision: precision
         )
         return [
@@ -148,7 +147,4 @@ extension TodoRepository {
         )
     }
 
-    private func parsePinnedWindow(start: String, end: String) throws -> (Date, Date) {
-        try TodoCreateMutationValidator.validateWindow(start: start, end: end)
-    }
 }

@@ -14,7 +14,7 @@ extension TodoRepository {
             return nil
         }
 
-        let taskType = (data["task_type"] as? String).flatMap(TaskType.init(rawValue:))
+        let taskType = (data["task_type"] as? String).flatMap { TaskType(rawValue: $0) }
 
         return Todo(
             id: id,
@@ -22,7 +22,7 @@ extension TodoRepository {
             sourceGuideItemId: data["source_guide_item_id"] as? String,
             subscriptionId: data["subscription_id"] as? String,
             title: data["title"] as? String ?? "",
-            subjectKindOverride: (data["subject_kind"] as? String).flatMap(SubjectKind.init(rawValue:)),
+            subjectKindOverride: (data["subject_kind"] as? String).flatMap { SubjectKind(rawValue: $0) },
             subjectMemberIdOverride: data["subject_member_id"] as? String,
             anchorRef: decodeAnchorRefForTransaction(data["anchor_ref"]),
             anchorOffset: decodeDateComponentsForTransaction(data["anchor_offset"]),
@@ -46,7 +46,7 @@ extension TodoRepository {
             archivedBy: data["archived_by"] as? String,
             deletedAt: (data["deleted_at"] as? Timestamp)?.dateValue(),
             pendingPurgeAt: (data["pending_purge_at"] as? Timestamp)?.dateValue(),
-            previousStatus: (data["previous_status"] as? String).flatMap(TodoStatus.init(rawValue:))
+            previousStatus: (data["previous_status"] as? String).flatMap { TodoStatus(rawValue: $0) }
         )
     }
 
@@ -59,11 +59,11 @@ extension TodoRepository {
                 "kind": "relativeOffset",
                 "offset": encodeDateComponentsForTransaction(offset)
             ]
-        case .pinned(let windowStart, let windowEnd, let precision):
+        case .pinned(let start, let end, let precision):
             return [
                 "kind": "pinned",
-                "window_start": Timestamp(date: windowStart),
-                "window_end": Timestamp(date: windowEnd),
+                "start": start,
+                "end": end,
                 "precision": precision.rawValue
             ]
         }
@@ -78,14 +78,40 @@ extension TodoRepository {
         case "relativeOffset":
             return .relativeOffset(decodeDateComponentsForTransaction(data["offset"]) ?? DateComponents())
         case "pinned":
-            guard let start = (data["window_start"] as? Timestamp)?.dateValue(),
-                  let end = (data["window_end"] as? Timestamp)?.dateValue(),
-                  let precisionRaw = data["precision"] as? String,
-                  let precision = Precision(rawValue: precisionRaw) else { return nil }
-            return .pinned(windowStart: start, windowEnd: end, precision: precision)
+            return decodePinnedShiftIntent(data)
         default:
             return nil
         }
+    }
+    nonisolated private static func decodePinnedShiftIntent(_ data: [String: Any]) -> ShiftIntent? {
+        let canonicalStart = data["start"] as? String
+        let canonicalEnd = data["end"] as? String
+        let legacyStart = (data["window_start"] as? Timestamp).map { $0.dateValue().isoDateString }
+        let legacyEnd = (data["window_end"] as? Timestamp).map { $0.dateValue().isoDateString }
+        guard let start = canonicalStart ?? legacyStart,
+              let end = canonicalEnd ?? legacyEnd,
+              canonicalStart == nil || canonicalStart == legacyStart,
+              canonicalEnd == nil || canonicalEnd == legacyEnd,
+              civilDateForMapping(start) != nil,
+              civilDateForMapping(end) != nil,
+              start <= end,
+              let rawPrecision = data["precision"] as? String,
+              let precision = Precision(rawValue: rawPrecision) else { return nil }
+        return .pinned(start: start, end: end, precision: precision)
+    }
+
+    nonisolated private static func civilDateForMapping(_ value: String) -> Date? {
+        guard value.count == 10,
+              value[value.index(value.startIndex, offsetBy: 4)] == "-",
+              value[value.index(value.startIndex, offsetBy: 7)] == "-" else { return nil }
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.isLenient = false
+        guard let date = formatter.date(from: value), date.isoDateString == value else { return nil }
+        return date
     }
 
     nonisolated static func isPinnedShiftIntentForTransaction(_ value: Any?) -> Bool {
@@ -95,10 +121,13 @@ extension TodoRepository {
 
     nonisolated private static func decodeAnchorRefForTransaction(_ value: Any?) -> AnchorRef? {
         guard let data = value as? [String: Any],
-              let memberId = data["member_id"] as? String,
+              let ownerMemberId = (data["owner_member_id"] as? String) ?? (data["member_id"] as? String),
               let kindRaw = data["kind"] as? String,
               let kind = AnchorKind(rawValue: kindRaw) else { return nil }
-        return AnchorRef(memberId: memberId, kind: kind)
+        if let canonical = data["owner_member_id"] as? String,
+           let legacy = data["member_id"] as? String,
+           canonical != legacy { return nil }
+        return AnchorRef(ownerMemberId: ownerMemberId, kind: kind)
     }
 
     nonisolated private static func encodeDateComponentsForTransaction(_ components: DateComponents) -> [String: Any] {
@@ -130,17 +159,20 @@ extension TodoRepository {
 
     nonisolated func encodeAnchorRef(_ ref: AnchorRef) -> [String: Any] {
         [
-            "member_id": ref.memberId,
+            "owner_member_id": ref.ownerMemberId,
             "kind": ref.kind.rawValue
         ]
     }
 
     nonisolated func decodeAnchorRef(_ value: Any?) -> AnchorRef? {
         guard let data = value as? [String: Any],
-              let memberId = data["member_id"] as? String,
+              let ownerMemberId = (data["owner_member_id"] as? String) ?? (data["member_id"] as? String),
               let kindRaw = data["kind"] as? String,
               let kind = AnchorKind(rawValue: kindRaw) else { return nil }
-        return AnchorRef(memberId: memberId, kind: kind)
+        if let canonical = data["owner_member_id"] as? String,
+           let legacy = data["member_id"] as? String,
+           canonical != legacy { return nil }
+        return AnchorRef(ownerMemberId: ownerMemberId, kind: kind)
     }
 
     nonisolated func encodeShiftIntent(_ intent: ShiftIntent) -> [String: Any] {
@@ -152,11 +184,11 @@ extension TodoRepository {
                 "kind": "relativeOffset",
                 "offset": encodeDateComponents(offset)
             ]
-        case .pinned(let windowStart, let windowEnd, let precision):
+        case .pinned(let start, let end, let precision):
             return [
                 "kind": "pinned",
-                "window_start": Timestamp(date: windowStart),
-                "window_end": Timestamp(date: windowEnd),
+                "start": start,
+                "end": end,
                 "precision": precision.rawValue
             ]
         }
@@ -171,11 +203,7 @@ extension TodoRepository {
         case "relativeOffset":
             return .relativeOffset(decodeDateComponents(data["offset"]) ?? DateComponents())
         case "pinned":
-            guard let start = (data["window_start"] as? Timestamp)?.dateValue(),
-                  let end = (data["window_end"] as? Timestamp)?.dateValue(),
-                  let precisionRaw = data["precision"] as? String,
-                  let precision = Precision(rawValue: precisionRaw) else { return nil }
-            return .pinned(windowStart: start, windowEnd: end, precision: precision)
+            return Self.decodePinnedShiftIntent(data)
         default:
             return nil
         }
@@ -252,7 +280,7 @@ extension TodoRepository {
             sourceGuideItemId: data["source_guide_item_id"] as? String,
             subscriptionId: data["subscription_id"] as? String,
             title: data["title"] as? String ?? "",
-            subjectKindOverride: (data["subject_kind"] as? String).flatMap(SubjectKind.init(rawValue:)),
+            subjectKindOverride: (data["subject_kind"] as? String).flatMap { SubjectKind(rawValue: $0) },
             subjectMemberIdOverride: data["subject_member_id"] as? String,
             anchorRef: decodeAnchorRef(data["anchor_ref"]),
             anchorOffset: decodeDateComponents(data["anchor_offset"]),
@@ -280,7 +308,7 @@ extension TodoRepository {
             archivedBy: data["archived_by"] as? String,
             deletedAt: (data["deleted_at"] as? Timestamp)?.dateValue(),
             pendingPurgeAt: (data["pending_purge_at"] as? Timestamp)?.dateValue(),
-            previousStatus: (data["previous_status"] as? String).flatMap(TodoStatus.init(rawValue:))
+            previousStatus: (data["previous_status"] as? String).flatMap { TodoStatus(rawValue: $0) }
         )
     }
 

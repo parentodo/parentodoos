@@ -16,9 +16,11 @@ extension TodoRepository {
         after: [Todo]
     ) -> [String: Any] {
         var data: [String: Any] = [
-            "created_by": actorMemberId ?? NSNull(),
+            "created_by": actorMemberId.map { $0 as Any } ?? NSNull(),
             "action": action.rawValue,
             "target_todo_ids": activityTargetTodoIdsForTransaction(before: before, after: after),
+            "target_member_ids": activityTargetMemberIdsForTransaction(before: before, after: after),
+            "target_subscription_ids": activityTargetSubscriptionIdsForTransaction(before: before, after: after),
             "before_snapshot": before.map(activitySnapshotDataForTransaction),
             "after_snapshot": after.map(activitySnapshotDataForTransaction),
             "created_at": FieldValue.serverTimestamp()
@@ -104,7 +106,7 @@ extension TodoRepository {
                     archivedBy: updated.archivedBy,
                     deletedAt: updated.deletedAt,
                     pendingPurgeAt: updated.pendingPurgeAt,
-                    previousStatus: (value as? String).flatMap(TodoStatus.init(rawValue:))
+                    previousStatus: (value as? String).flatMap { TodoStatus(rawValue: $0) }
                 )
             default:
                 continue
@@ -130,7 +132,7 @@ extension TodoRepository {
             return .todoUndone
         }
         if fields.contains(where: { isPinnedShiftIntentForTransaction($0["shift_intent"]) }) {
-            return .todoPinned
+            return .todoShifted
         }
         return .todoShifted
     }
@@ -146,19 +148,26 @@ extension TodoRepository {
             "precision": snapshot.precision.rawValue,
             "shift_intent": encodeShiftIntentForTransaction(snapshot.shiftIntent),
             "subject_kind": snapshot.subjectKind.rawValue,
-            "subject_member_id": snapshot.subjectMemberId ?? NSNull(),
-            "guide_id": snapshot.guideId ?? NSNull(),
-            "guide_version": snapshot.guideVersion ?? NSNull(),
-            "subscription_id": snapshot.subscriptionId ?? NSNull(),
-            "updated_by": snapshot.updatedBy ?? NSNull(),
-            "completed_by": snapshot.completedBy ?? NSNull(),
-            "completed_at": snapshot.completedAt.map(Timestamp.init(date:)) ?? NSNull()
+            "subject_member_id": snapshot.subjectMemberId.map { $0 as Any } ?? NSNull(),
+            "guide_id": snapshot.guideId.map { $0 as Any } ?? NSNull(),
+            "guide_version": snapshot.guideVersion.map { $0 as Any } ?? NSNull(),
+            "subscription_id": snapshot.subscriptionId.map { $0 as Any } ?? NSNull(),
+            "updated_by": snapshot.updatedBy.map { $0 as Any } ?? NSNull(),
+            "completed_by": snapshot.completedBy.map { $0 as Any } ?? NSNull(),
+            "completed_at": snapshot.completedAt.map { Timestamp(date: $0) as Any } ?? NSNull()
         ]
     }
 
     nonisolated private static func activityTargetTodoIdsForTransaction(before: [Todo], after: [Todo]) -> [String] {
         let ids = before.map(\.id) + after.map(\.id)
         return Array(Set(ids)).sorted()
+    }
+    nonisolated private static func activityTargetMemberIdsForTransaction(before: [Todo], after: [Todo]) -> [String] {
+        Array(Set((before + after).compactMap(\.subjectMemberId))).sorted()
+    }
+
+    nonisolated private static func activityTargetSubscriptionIdsForTransaction(before: [Todo], after: [Todo]) -> [String] {
+        Array(Set((before + after).compactMap(\.subscriptionId))).sorted()
     }
 
     nonisolated private static func dateValueForTransaction(_ value: Any) -> Date? {
@@ -190,7 +199,11 @@ extension TodoRepository {
             id: id,
             actorMemberId: (data["created_by"] as? String) ?? (data["actor_member_id"] as? String),
             action: action,
+            targetFamilyId: data["target_family_id"] as? String,
+            targetMemberIds: data["target_member_ids"] as? [String] ?? [],
+            targetSubscriptionIds: data["target_subscription_ids"] as? [String] ?? [],
             targetTodoIds: targetTodoIds,
+            previousStatus: (data["previous_status"] as? String).flatMap { TodoStatus(rawValue: $0) },
             beforeSnapshot: activitySnapshots(from: data["before_snapshot"]),
             afterSnapshot: activitySnapshots(from: data["after_snapshot"]),
             createdAt: createdAt
@@ -204,9 +217,11 @@ extension TodoRepository {
         after: [Todo]
     ) -> [String: Any] {
         var data: [String: Any] = [
-            "created_by": actorMemberId ?? NSNull(),
+            "created_by": actorMemberId.map { $0 as Any } ?? NSNull(),
             "action": action.rawValue,
             "target_todo_ids": activityTargetTodoIds(before: before, after: after),
+            "target_member_ids": activityTargetMemberIds(before: before, after: after),
+            "target_subscription_ids": activityTargetSubscriptionIds(before: before, after: after),
             "before_snapshot": before.map(activitySnapshotData),
             "after_snapshot": after.map(activitySnapshotData),
             "created_at": FieldValue.serverTimestamp()
@@ -226,13 +241,13 @@ extension TodoRepository {
             "precision": snapshot.precision.rawValue,
             "shift_intent": encodeShiftIntent(snapshot.shiftIntent),
             "subject_kind": snapshot.subjectKind.rawValue,
-            "subject_member_id": snapshot.subjectMemberId ?? NSNull(),
-            "guide_id": snapshot.guideId ?? NSNull(),
-            "guide_version": snapshot.guideVersion ?? NSNull(),
-            "subscription_id": snapshot.subscriptionId ?? NSNull(),
-            "updated_by": snapshot.updatedBy ?? NSNull(),
-            "completed_by": snapshot.completedBy ?? NSNull(),
-            "completed_at": snapshot.completedAt.map(Timestamp.init(date:)) ?? NSNull()
+            "subject_member_id": snapshot.subjectMemberId.map { $0 as Any } ?? NSNull(),
+            "guide_id": snapshot.guideId.map { $0 as Any } ?? NSNull(),
+            "guide_version": snapshot.guideVersion.map { $0 as Any } ?? NSNull(),
+            "subscription_id": snapshot.subscriptionId.map { $0 as Any } ?? NSNull(),
+            "updated_by": snapshot.updatedBy.map { $0 as Any } ?? NSNull(),
+            "completed_by": snapshot.completedBy.map { $0 as Any } ?? NSNull(),
+            "completed_at": snapshot.completedAt.map { Timestamp(date: $0) as Any } ?? NSNull()
         ]
     }
 
@@ -341,7 +356,7 @@ extension TodoRepository {
                     archivedBy: updated.archivedBy,
                     deletedAt: updated.deletedAt,
                     pendingPurgeAt: updated.pendingPurgeAt,
-                    previousStatus: (value as? String).flatMap(TodoStatus.init(rawValue:))
+                    previousStatus: (value as? String).flatMap { TodoStatus(rawValue: $0) }
                 )
             default:
                 continue
@@ -367,7 +382,7 @@ extension TodoRepository {
             return .todoUndone
         }
         if fields.contains(where: { isPinnedShiftIntent($0["shift_intent"]) }) {
-            return .todoPinned
+            return .todoShifted
         }
         return .todoShifted
     }
@@ -377,6 +392,13 @@ extension TodoRepository {
         return Array(Set(ids)).sorted()
     }
 
+    nonisolated private func activityTargetMemberIds(before: [Todo], after: [Todo]) -> [String] {
+        Array(Set((before + after).compactMap(\.subjectMemberId))).sorted()
+    }
+
+    nonisolated private func activityTargetSubscriptionIds(before: [Todo], after: [Todo]) -> [String] {
+        Array(Set((before + after).compactMap(\.subscriptionId))).sorted()
+    }
     nonisolated private func dateValue(_ value: Any) -> Date? {
         if let timestamp = value as? Timestamp {
             return timestamp.dateValue()

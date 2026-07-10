@@ -92,7 +92,7 @@ extension Todo {
             title: title,
             subjectKind: subjectKind,
             subjectMemberId: subjectMemberId,
-            anchorRef: resolvedAnchorRef,
+            anchorRef: anchorRef,
             anchorOffset: anchorOffset,
             scheduleRule: scheduleRule,
             shiftIntent: resolvedShiftIntent,
@@ -120,20 +120,7 @@ extension Todo {
         )
     }
 
-    private var resolvedAnchorRef: AnchorRef? {
-        if let anchorRef { return anchorRef }
-        guard scheduleRule != nil, let subjectMemberId else { return nil }
-        return AnchorRef(memberId: subjectMemberId, kind: AnchorKind.birthDate)
-    }
-
     private var resolvedShiftIntent: ShiftIntent {
-        if let shiftIntent { return shiftIntent }
-        let start = Date.fromISODateString(windowStart) ?? Self.fallbackSnapshotDate
-        let end = Date.fromISODateString(windowEnd) ?? start
-        return .pinned(windowStart: start, windowEnd: end, precision: precision)
-    }
-
-    private static var fallbackSnapshotDate: Date {
-        Date(timeIntervalSince1970: 0)
+        shiftIntent ?? .pinned(start: windowStart, end: windowEnd, precision: precision)
     }
 }
