@@ -962,6 +962,46 @@ async function main() {
       }),
     },
   ], partial.idToken));
+  // Lane E1b: every direct lifecycle/shift mutation is denied; callable Functions own these writes.
+  await expectDenied("E1b direct pinned write is denied", firestore(
+    "PATCH",
+    `${root}/todos/todo-ok`,
+    owner.idToken,
+    validTodo({
+      window_start: s("2026-06-02"),
+      window_end: s("2026-06-02"),
+      shift_intent: map({
+        kind: s("pinned"),
+        window_start: ts("2026-06-02T00:00:00.000Z"),
+        window_end: ts("2026-06-02T00:00:00.000Z"),
+        precision: s("day"),
+      }),
+    })
+  ));
+  await expectDenied("E1b direct window write is denied", firestore(
+    "PATCH",
+    `${root}/todos/todo-ok`,
+    owner.idToken,
+    validTodo({ window_start: s("2026-06-02"), window_end: s("2026-06-02") })
+  ));
+  await expectDenied("E1b direct schedule write is denied", firestore(
+    "PATCH",
+    `${root}/todos/todo-ok`,
+    owner.idToken,
+    validTodo({ schedule_rule: map({ calendar: s("gregorian"), target: map({ day: i(2) }) }) })
+  ));
+  await expectDenied("E1b direct shift write is denied", firestore(
+    "PATCH",
+    `${root}/todos/todo-ok`,
+    owner.idToken,
+    validTodo({ shift_intent: map({ kind: s("relativeOffset"), offset: map({ day: i(1) }) }) })
+  ));
+  await expectDenied("E1b direct chain write is denied", firestore(
+    "PATCH",
+    `${root}/todos/todo-ok`,
+    owner.idToken,
+    validTodo({ anchor_offset: map({ day: i(1) }) })
+  ));
 
   console.log(`Firestore rules tests passed: ${passed}`);
 }
