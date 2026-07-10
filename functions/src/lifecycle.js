@@ -8,6 +8,11 @@ const FAMILY_HARD_DELETE_SUBCOLLECTIONS = [
   "guideSubscriptions",
   "invites",
   "guides",
+  "lifecycleOperations",
+  "lifecycleMarkers",
+  "migrationOperations",
+  "migrationMarkers",
+  "migrationQuarantine",
 ];
 
 function toDate(value) {
@@ -165,24 +170,7 @@ function componentsValue(components, camelName, snakeName = null) {
 }
 
 function addComponents(date, components = {}) {
-  const next = new Date(Date.UTC(
-    date.getUTCFullYear(),
-    date.getUTCMonth(),
-    date.getUTCDate(),
-    12,
-    0,
-    0,
-    0,
-  ));
-  const years = componentsValue(components, "year");
-  const months = componentsValue(components, "month");
-  const weeks = componentsValue(components, "weekOfYear", "week_of_year")
-    + componentsValue(components, "weekOfMonth", "week_of_month");
-  const days = componentsValue(components, "day");
-  if (years) next.setUTCFullYear(next.getUTCFullYear() + years);
-  if (months) next.setUTCMonth(next.getUTCMonth() + months);
-  if (weeks || days) next.setUTCDate(next.getUTCDate() + weeks * 7 + days);
-  return next;
+  return addCalendarComponents(date, components);
 }
 
 function isoDateString(date) {
@@ -359,64 +347,101 @@ function validateMinIntervalChain(todos = []) {
   return violations;
 }
 
-function planChainShiftCommit({ beforeTodos = [], updates = [], actorMemberId = "system", now = new Date() }) {
-  const allowedCivil = /^\d{4}-\d{2}-\d{2}$/;
-  const allowedFields = new Set(["window_start", "window_end", "precision", "shift_intent", "anchor_offset"]);
-  const validFields = (fields) => {
-    if (!fields || typeof fields !== "object" || Array.isArray(fields)) return false;
-    if (Object.prototype.hasOwnProperty.call(fields, "window_start")
-      && (typeof fields.window_start !== "string" || !allowedCivil.test(fields.window_start))) return false;
-    if (Object.prototype.hasOwnProperty.call(fields, "window_end")
-      && (typeof fields.window_end !== "string" || !allowedCivil.test(fields.window_end))) return false;
-    if (Object.prototype.hasOwnProperty.call(fields, "precision")
-      && !["day", "week", "period", "month", "monthPortion", "year"].includes(fields.precision)) return false;
-    if (Object.prototype.hasOwnProperty.call(fields, "shift_intent")) {
-      const intent = fields.shift_intent;
-      if (!intent || typeof intent !== "object" || !["none", "relativeOffset", "pinned"].includes(intent.kind)) return false;
-      if (intent.kind === "pinned" && (!allowedCivil.test(intent.window_start) || !allowedCivil.test(intent.window_end))) return false;
+function isStrictCivilDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T12:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && isoDateString(date) === value;
+}
+
+function validateChainIntent(intent) {
+  if (!intent || typeof intent !== "object" || Array.isArray(intent)
+    || !["relativeOffset", "pinned"].includes(intent.kind)) throw new Error("invalid_chain_intent");
+  if (intent.kind === "relativeOffset") {
+    if (!intent.offset || typeof intent.offset !== "object"
+      || Object.keys(intent.offset).some((key) => !["year", "month", "weekOfYear", "week_of_year", "weekOfMonth", "week_of_month", "day"].includes(key))
+      || Object.values(intent.offset).some((value) => !Number.isInteger(value))) {
+      throw new Error("invalid_chain_intent");
     }
-    if (Object.prototype.hasOwnProperty.call(fields, "anchor_offset")) {
-      if (!fields.anchor_offset || typeof fields.anchor_offset !== "object"
-        || Object.values(fields.anchor_offset).some((value) => !Number.isInteger(value))) return false;
-    }
-    return true;
-  };
-  if (!Array.isArray(updates) || !updates.length) throw new Error("updates_required");
-  const ids = new Set(beforeTodos.map((todo) => todo.id));
-  const updateIds = new Set(updates.map((update) => update.id));
-  if (ids.size !== updateIds.size || [...ids].some((id) => !updateIds.has(id))) throw new Error("incomplete_chain_scope");
-  for (const update of updates) {
-    if (!update || typeof update.id !== "string" || !update.expected_updated_at) throw new Error("expected_updated_at_required");
-    if (!update.fields || Object.keys(update.fields).some((field) => !allowedFields.has(field)) || !validFields(update.fields)) throw new Error("disallowed_shift_field");
   }
-  const beforeById = new Map(beforeTodos.map((todo) => [todo.id, todo]));
-  const stale = [];
-  const merged = beforeTodos.map((todo) => {
-    const update = updates.find((row) => row.id === todo.id);
-    if (!update) return todo;
-    if (update.expected_updated_at) {
-      const expected = toDate(update.expected_updated_at);
-      const actual = toDate(todo.updated_at);
-      if (!expected || !actual || expected.getTime() !== actual.getTime()) stale.push(todo.id);
+  if (intent.kind === "pinned"
+    && (!isStrictCivilDate(intent.window_start) || !isStrictCivilDate(intent.window_end))) {
+    throw new Error("invalid_chain_intent");
+  }
+  return intent;
+}
+
+function planChainShiftCommit({
+  beforeTodos = [],
+  targetTodoId,
+  chainIntent,
+  expectedUpdatedAtByTodoId,
+  updates: rawUpdates,
+  actorMemberId = "system",
+  now = new Date(),
+}) {
+  if (rawUpdates !== undefined) throw new Error("raw_shift_fields_rejected");
+  if (!Array.isArray(beforeTodos) || !beforeTodos.length) throw new Error("incomplete_chain_scope");
+  if (typeof targetTodoId !== "string" || !targetTodoId) throw new Error("target_todo_required");
+  validateChainIntent(chainIntent);
+  if (!expectedUpdatedAtByTodoId || typeof expectedUpdatedAtByTodoId !== "object"
+    || Array.isArray(expectedUpdatedAtByTodoId)) throw new Error("expected_updated_at_by_todo_id_required");
+
+  const targetIndex = beforeTodos.findIndex((todo) => todo.id === targetTodoId);
+  if (targetIndex < 0) throw new Error("target_not_in_scope");
+  const predecessor = [...beforeTodos.slice(0, targetIndex)].reverse()[0];
+  const authoritative = [...(predecessor ? [predecessor] : []), ...beforeTodos.slice(targetIndex)];
+  const expectedIds = authoritative.map((todo) => todo.id).sort();
+  const suppliedIds = Object.keys(expectedUpdatedAtByTodoId).sort();
+  if (expectedIds.length !== suppliedIds.length || expectedIds.some((id, index) => id !== suppliedIds[index])) {
+    throw new Error("incomplete_chain_scope");
+  }
+
+  const beforeById = new Map(authoritative.map((todo) => [todo.id, todo]));
+  const stale = authoritative.filter((todo) => {
+    const expected = toDate(expectedUpdatedAtByTodoId[todo.id]);
+    const actual = toDate(todo.updated_at);
+    return !expected || !actual || expected.getTime() !== actual.getTime();
+  }).map((todo) => todo.id);
+  if (stale.length) return chainShiftConflictResult(stale, authoritative, actorMemberId, now);
+
+  const updates = authoritative.map((todo) => {
+    const currentStart = dateFromWindowStart(todo);
+    const currentEnd = todo.window_end ? new Date(`${todo.window_end}T12:00:00.000Z`) : currentStart;
+    if (!currentStart || !currentEnd || !isStrictCivilDate(todo.window_start) || !isStrictCivilDate(todo.window_end)) {
+      throw new Error("invalid_existing_civil_date");
     }
-    return { ...todo, ...(update.fields || {}) };
+    let start = currentStart;
+    let end = currentEnd;
+    if (chainIntent.kind === "pinned" && todo.id === targetTodoId) {
+      start = new Date(`${chainIntent.window_start}T12:00:00.000Z`);
+      end = new Date(`${chainIntent.window_end}T12:00:00.000Z`);
+    } else if (chainIntent.kind === "relativeOffset") {
+      start = addCalendarComponents(currentStart, chainIntent.offset);
+      end = addCalendarComponents(currentEnd, chainIntent.offset);
+    }
+    return {
+      id: todo.id,
+      fields: {
+        window_start: isoDateString(start),
+        window_end: isoDateString(end),
+        precision: todo.precision || "day",
+        shift_intent: chainIntent,
+        anchor_offset: chainIntent.offset || todo.anchor_offset || {},
+      },
+    };
   });
-  if (stale.length) {
-    return chainShiftConflictResult(stale, beforeTodos, actorMemberId, now);
-  }
+  const merged = authoritative.map((todo) => {
+    const update = updates.find((row) => row.id === todo.id);
+    return { ...todo, ...update.fields };
+  });
   const violations = validateMinIntervalChain(merged.filter((todo) => ACTIVE_TODO_STATUSES.has(todo.status)));
-  if (violations.length) {
-    return chainShiftConflictResult(violations.map((row) => row.todoId), beforeTodos, actorMemberId, now, violations);
-  }
+  if (violations.length) return chainShiftConflictResult(violations.map((row) => row.todoId), authoritative, actorMemberId, now, violations);
+
   return {
     ok: true,
-    todoUpdates: updates.filter((update) => Object.keys(update.fields || {}).length > 0).map((update) => ({
+    todoUpdates: updates.map((update) => ({
       id: update.id,
-      fields: {
-        ...(update.fields || {}),
-        updated_at: now,
-        updated_by: actorMemberId,
-      },
+      fields: { ...update.fields, updated_at: now, updated_by: actorMemberId },
       before: beforeById.get(update.id),
     })),
   };
@@ -444,8 +469,12 @@ function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = []
   const subscriptionUpdates = subscriptions.map((subscription) => ({
     id: subscription.id,
     fields: {
-      pending_upgrade_to: toVersion,
-      pending_upgrade_hash: guide.hash || guide.guide_hash || null,
+      pending_generation: {
+        operation_id: null,
+        version: toVersion,
+        hash: guide.hash || guide.guide_hash || null,
+        status: "hidden",
+      },
       updated_at: now,
     },
   })).sort((a, b) => a.id.localeCompare(b.id));
@@ -466,13 +495,20 @@ function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = []
       ref: todo.ref,
       before: todo,
       fields: {
-        title: item.title || todo.title,
-        task_type: item.task_type ?? item.taskType ?? todo.task_type ?? null,
-        schedule_rule: item.schedule_rule,
+        pending_generation: {
+          operation_id: null,
+          version: toVersion,
+          hash: guide.hash || guide.guide_hash || null,
+          payload: {
+            title: item.title || todo.title,
+            task_type: item.task_type ?? item.taskType ?? todo.task_type ?? null,
+            schedule_rule: item.schedule_rule,
+            sort_order: item.sort_order,
+            ...window,
+          },
+        },
         pending_guide_version: toVersion,
         pending_guide_hash: guide.hash || guide.guide_hash || null,
-        sort_order: item.sort_order,
-        ...window,
         updated_at: now,
         updated_by: "system",
       },
@@ -497,24 +533,38 @@ function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = []
     created_at: now,
   }));
 
-  return { subscriptionUpdates, todoUpdates, activities };
+  return { subscriptionUpdates, todoUpdates, activities, generation: { version: toVersion, hash: guide.hash || guide.guide_hash || null } };
 }
-function planLegacyDocumentAliasReconciliation(before = {}, after = {}, now = new Date()) {
+function planLegacyDocumentAliasReconciliation(
+  before = {},
+  after = {},
+  now = new Date(),
+  expectedRevision = null,
+  updatedBy = null,
+) {
   const forbidden = ["window_start", "window_end", "schedule_rule", "shift_intent", "anchor_ref", "anchor_offset", "chain_id"];
   if (forbidden.some((field) => JSON.stringify(before[field] ?? null) !== JSON.stringify(after[field] ?? null))) {
     return { reconcile: false, quarantine: true, noOp: false, reason: "schedule_delta_rejected" };
+  }
+  if (expectedRevision != null && before.revision !== expectedRevision) {
+    return { reconcile: false, quarantine: true, noOp: false, reason: "stale_revision" };
+  }
+  if (updatedBy != null && typeof updatedBy !== "string") {
+    return { reconcile: false, quarantine: true, noOp: false, reason: "updated_by_required" };
   }
   const subscribedAt = after.subscribed_at ?? before.subscribed_at;
   const startedAt = after.started_at ?? before.started_at;
   if (subscribedAt != null && startedAt != null && JSON.stringify(subscribedAt) !== JSON.stringify(startedAt)) {
     return { reconcile: false, quarantine: true, noOp: false, reason: "alias_mismatch" };
   }
+  const value = subscribedAt ?? startedAt;
   return {
-    reconcile: subscribedAt != null || startedAt != null,
+    reconcile: value != null,
     quarantine: false,
-    noOp: subscribedAt == null && startedAt == null,
-    fields: { subscribed_at: subscribedAt ?? startedAt, started_at: subscribedAt ?? startedAt },
-    updated_at: now,
+    noOp: value == null,
+    fields: { subscribed_at: value, started_at: value, revision: (before.revision || 0) + 1, updated_by: updatedBy, updated_at: now },
+    marker: `alias-reconciled:${(before.revision || 0) + 1}`,
+    checkpoint: (before.revision || 0) + 1,
   };
 }
 
@@ -537,6 +587,12 @@ function chainShiftConflictResult(todoIds, beforeTodos, actorMemberId, now, viol
 }
 
 module.exports = {
+  isStrictCivilDate,
+  validateChainIntent,
+  validateMinIntervalChain,
+  planCriticalGuideUpgrade,
+  planLegacyDocumentAliasReconciliation,
+  toDate,
   ARCHIVE_RETENTION_DAYS,
   ACTIVE_TODO_STATUSES,
   FAMILY_HARD_DELETE_SUBCOLLECTIONS,

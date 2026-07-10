@@ -540,15 +540,12 @@ service cloud.firestore {
       match /todos/{todoId} {
         allow read: if isFamilyMember(familyId);
         allow create: if isActiveFamilyWriter(familyId) && validTodo(request.resource.data);
-        allow update: if isFamilyMember(familyId)
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-            'status', 'completed_at', 'completed_by', 'archived_at', 'archived_by',
-            'deleted_at', 'pending_purge_at', 'previous_status',
-            'window_start', 'window_end', 'precision', 'shift_intent',
-            'schedule_rule', 'anchor_ref', 'anchor_offset', 'sort_order',
-            'subscription_id', 'source_guide_item_id'
+        allow update: if isActiveFamilyWriter(familyId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'title', 'memo', 'updated_at', 'updated_by'
           ])
-          && validTodo(request.resource.data);
+          && request.resource.data.updated_at is timestamp
+          && request.resource.data.updated_by == request.auth.uid;
         allow delete: if false;
       }
 
