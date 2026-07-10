@@ -130,10 +130,18 @@ function planMemberHardDeleteCascade({ todos = [], subscriptions = [] }, memberI
     }))
     .sort((a, b) => a.id.localeCompare(b.id));
 
-  const subscriptionIds = subscriptions
+  const subscriptionUpdates = subscriptions
     .filter((subscription) => subscription.subject_member_id === memberId)
-    .map((subscription) => subscription.id)
-    .sort();
+    .map((subscription) => ({
+      id: subscription.id,
+      fields: {
+        subject_member_id: null,
+        member_deleted_at: now,
+        deleted_subscription_snapshot: subscription,
+        updated_at: now,
+      },
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id));
 
   const targetTodoIds = todoUpdates.map((update) => update.id);
   const activities = targetTodoIds.length === 0 ? [] : [{
@@ -146,7 +154,7 @@ function planMemberHardDeleteCascade({ todos = [], subscriptions = [] }, memberI
     created_at: now,
   }];
 
-  return { todoUpdates, subscriptionIds, activities };
+  return { todoUpdates, subscriptionUpdates, subscriptionIds: subscriptionUpdates.map((row) => row.id), activities };
 }
 
 function componentsValue(components, camelName, snakeName = null) {
@@ -436,9 +444,8 @@ function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = []
   const subscriptionUpdates = subscriptions.map((subscription) => ({
     id: subscription.id,
     fields: {
-      guide_version: toVersion,
-      pending_upgrade_to: null,
-      approved_at: now,
+      pending_upgrade_to: toVersion,
+      pending_upgrade_hash: guide.hash || guide.guide_hash || null,
       updated_at: now,
     },
   })).sort((a, b) => a.id.localeCompare(b.id));
@@ -447,12 +454,12 @@ function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = []
   for (const todo of todos) {
     if (!subscriptionIds.has(todo.subscription_id) || !activeTodoForGuideUpgrade(todo)) continue;
     const item = itemsById.get(todo.source_guide_item_id);
-    if (!item || !item.schedule_rule) continue;
+    if (!item || !item.schedule_rule) throw new Error("incomplete_guide_payload");
     const anchorRef = todo.anchor_ref || subscriptions.find((row) => row.id === todo.subscription_id)?.anchor_ref;
-    const memberId = anchorRef?.member_id || todo.subject_member_id;
+    const memberId = anchorRef?.owner_member_id || anchorRef?.member_id || todo.subject_member_id;
     const member = membersById.get(memberId);
     const anchorDate = member && resolveMemberAnchorDate(member, anchorRef?.kind || "birth_date", memberId);
-    if (!anchorDate) continue;
+    if (!anchorDate) throw new Error("incomplete_guide_anchor");
     const window = resolveWindow(anchorDate, item.schedule_rule, relativeOffsetDays(todo));
     todoUpdates.push({
       id: todo.id,
@@ -462,11 +469,12 @@ function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = []
         title: item.title || todo.title,
         task_type: item.task_type ?? item.taskType ?? todo.task_type ?? null,
         schedule_rule: item.schedule_rule,
-        guide_version: toVersion,
+        pending_guide_version: toVersion,
+        pending_guide_hash: guide.hash || guide.guide_hash || null,
         sort_order: item.sort_order,
         ...window,
         updated_at: now,
-        updated_by: "system-guide-upgrade",
+        updated_by: "system",
       },
     });
   }
@@ -480,8 +488,8 @@ function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = []
     activitiesBySubscription.set(key, row);
   }
   const activities = [...activitiesBySubscription.values()].map((updates) => ({
-    action: ".guideUpgradeApplied",
-    created_by: "system-guide-upgrade",
+    action: ".guideUpgradePrepared",
+    created_by: "system",
     target_todo_ids: updates.map((update) => update.id).sort(),
     before_snapshot: updates.map((update) => update.before),
     after_snapshot: updates.map((update) => ({ ...update.before, ...update.fields })),
