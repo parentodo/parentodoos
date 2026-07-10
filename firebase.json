@@ -1,6 +1,11 @@
 {
   "firestore": [
     {
+      "database": "(default)",
+      "rules": "parentodo-ios/firestore.rules",
+      "indexes": "firestore.indexes.json"
+    },
+    {
       "database": "parentodo-dev",
       "rules": "parentodo-ios/firestore.rules",
       "indexes": "firestore.indexes.json"
