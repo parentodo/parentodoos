@@ -14,6 +14,7 @@ const {
   subscribeGuide,
   resubscribeGuide,
   unsubscribeGuide,
+  reconcileLegacyTodoAliases,
   resolveAuthContext,
   transitionTodoStatus,
   archiveTodo,
@@ -89,6 +90,22 @@ exports.onMemberDeletedParentodoProd = onDocumentDeleted(
   memberDeletedHandler("parentodo-prod"),
 );
 
+function todoAliasUpdatedHandler(databaseId) {
+  return async (event) => {
+    const { familyId, todoId } = event.params;
+    return reconcileLegacyTodoAliases(databaseId, familyId, todoId,
+      event.data?.before?.data() || {}, event.data?.after?.data() || {}, event.authId || null);
+  };
+}
+
+exports.onTodoAliasUpdatedParentodoDev = onDocumentUpdated(
+  { database: "parentodo-dev", document: "family/{familyId}/todos/{todoId}" },
+  todoAliasUpdatedHandler("parentodo-dev"),
+);
+exports.onTodoAliasUpdatedParentodoProd = onDocumentUpdated(
+  { database: "parentodo-prod", document: "family/{familyId}/todos/{todoId}" },
+  todoAliasUpdatedHandler("parentodo-prod"),
+);
 function guideUpdatedHandler(databaseId) {
   return async (event) => {
     const before = event.data?.before?.data() || {};
@@ -158,7 +175,7 @@ exports.transitionTodoStatus = onCall(async (request) => {
   let context;
   try {
     context = await resolveAuthContext(databaseId, request.auth.uid);
-    return await transitionTodoStatus(databaseId, context.familyId, context.actorMemberId, todoId, targetStatus, expectedUpdatedAt);
+    return await transitionTodoStatus(databaseId, request.auth.uid, context.familyId, context.actorMemberId, todoId, targetStatus, expectedUpdatedAt);
   } catch (error) {
     if (error.message === "stale_updated_at") throw new HttpsError("failed-precondition", error.message);
     if (["todo_not_found", "invalid_status_transition"].includes(error.message)) throw new HttpsError("failed-precondition", error.message);
@@ -187,7 +204,7 @@ exports.acceptJoinFamily = onCall(async (request) => {
     throw new HttpsError("invalid-argument", "familyId, userId, inviteToken, and children are required.");
   }
   try {
-    return await acceptJoinFamily(databaseId, { familyId, userId, inviteToken, children });
+    return await acceptJoinFamily(databaseId, { uid: request.auth.uid, familyId, userId, inviteToken, children });
   } catch (error) {
     const reason = error?.message || "join_failed";
     if (["family_not_found", "invite_not_found"].includes(reason)) {
@@ -218,7 +235,7 @@ function lifecycleHandler(operation) {
     }
     try {
       const context = await resolveAuthContext(databaseId, request.auth.uid);
-      return await operation(databaseId, context.familyId, context.actorMemberId, todoId, expectedUpdatedAt);
+      return await operation(databaseId, request.auth.uid, context.familyId, context.actorMemberId, todoId, expectedUpdatedAt);
     } catch (error) {
       throw lifecycleError(error);
     }
@@ -230,28 +247,28 @@ exports.restoreTodo = lifecycleHandler(restoreTodo);
 exports.hardDeleteExpiredTodo = lifecycleHandler(hardDeleteExpiredTodo);
 exports.subscribeGuide = onCall(async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
-  const { databaseId = "parentodo-dev", guideId, memberId } = request.data || {};
-  if (!DATABASES.includes(databaseId) || typeof guideId !== "string" || typeof memberId !== "string") throw new HttpsError("invalid-argument", "guideId and memberId are required.");
+  const { databaseId = "parentodo-dev", guideId, subjectMemberId, expectedSubscriptionUpdatedAt } = request.data || {};
+  if (!DATABASES.includes(databaseId) || typeof guideId !== "string" || typeof subjectMemberId !== "string") throw new HttpsError("invalid-argument", "guideId and subjectMemberId are required.");
   try {
     const context = await resolveAuthContext(databaseId, request.auth.uid);
-    return await subscribeGuide(databaseId, { familyId: context.familyId, guideId, memberId, actorMemberId: context.actorMemberId });
+    return await subscribeGuide(databaseId, { uid: request.auth.uid, familyId: context.familyId, guideId, subjectMemberId, expectedSubscriptionUpdatedAt, actorMemberId: context.actorMemberId });
   } catch (error) { throw new HttpsError("failed-precondition", error.message); }
 });
 exports.resubscribeGuide = onCall(async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
-  const { databaseId = "parentodo-dev", guideId, memberId } = request.data || {};
-  if (!DATABASES.includes(databaseId) || typeof guideId !== "string" || typeof memberId !== "string") throw new HttpsError("invalid-argument", "guideId and memberId are required.");
+  const { databaseId = "parentodo-dev", guideId, subjectMemberId, expectedSubscriptionUpdatedAt } = request.data || {};
+  if (!DATABASES.includes(databaseId) || typeof guideId !== "string" || typeof subjectMemberId !== "string") throw new HttpsError("invalid-argument", "guideId and subjectMemberId are required.");
   try {
     const context = await resolveAuthContext(databaseId, request.auth.uid);
-    return await resubscribeGuide(databaseId, { familyId: context.familyId, guideId, memberId, actorMemberId: context.actorMemberId });
+    return await resubscribeGuide(databaseId, { uid: request.auth.uid, familyId: context.familyId, guideId, subjectMemberId, expectedSubscriptionUpdatedAt, actorMemberId: context.actorMemberId });
   } catch (error) { throw new HttpsError("failed-precondition", error.message); }
 });
 exports.unsubscribeGuide = onCall(async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
-  const { databaseId = "parentodo-dev", guideId, memberId, expectedRevision } = request.data || {};
-  if (!DATABASES.includes(databaseId) || typeof guideId !== "string" || typeof memberId !== "string" || !Number.isInteger(Number(expectedRevision))) throw new HttpsError("invalid-argument", "guideId, memberId, and expectedRevision are required.");
+  const { databaseId = "parentodo-dev", guideId, subjectMemberId, expectedSubscriptionUpdatedAt } = request.data || {};
+  if (!DATABASES.includes(databaseId) || typeof guideId !== "string" || typeof subjectMemberId !== "string") throw new HttpsError("invalid-argument", "guideId and subjectMemberId are required.");
   try {
     const context = await resolveAuthContext(databaseId, request.auth.uid);
-    return await unsubscribeGuide(databaseId, { familyId: context.familyId, guideId, memberId, actorMemberId: context.actorMemberId, expectedRevision });
+    return await unsubscribeGuide(databaseId, { uid: request.auth.uid, familyId: context.familyId, guideId, subjectMemberId, expectedSubscriptionUpdatedAt, actorMemberId: context.actorMemberId });
   } catch (error) { throw new HttpsError("failed-precondition", error.message); }
 });

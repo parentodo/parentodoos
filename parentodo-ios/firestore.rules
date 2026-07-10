@@ -539,7 +539,12 @@ service cloud.firestore {
 
       match /todos/{todoId} {
         allow read: if isFamilyMember(familyId);
-        allow create: if isActiveFamilyWriter(familyId) && validTodo(request.resource.data);
+        allow create: if isActiveFamilyWriter(familyId)
+          && validTodo(request.resource.data)
+          && request.resource.data.shift_intent.kind == 'none'
+          && request.resource.data.schedule_rule == null
+          && request.resource.data.anchor_ref == null
+          && request.resource.data.anchor_offset == null;
         allow update: if isActiveFamilyWriter(familyId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'title', 'memo', 'updated_at', 'updated_by'

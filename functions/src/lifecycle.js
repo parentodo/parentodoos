@@ -229,8 +229,8 @@ function resolveWindow(anchorDate, scheduleRule, deltaDays = 0) {
     end = addComponents(base, duration);
   }
   if (deltaDays) {
-    start = addDays(start, deltaDays);
-    end = addDays(end, deltaDays);
+    start = typeof deltaDays === "object" ? addCalendarComponents(start, deltaDays) : addDays(start, deltaDays);
+    end = typeof deltaDays === "object" ? addCalendarComponents(end, deltaDays) : addDays(end, deltaDays);
   }
   return {
     window_start: isoDateString(start),
@@ -263,10 +263,11 @@ function anchorChanged(before = {}, after = {}) {
   return ANCHOR_FIELDS.some((field) => JSON.stringify(before[field] ?? null) !== JSON.stringify(after[field] ?? null));
 }
 
-function relativeOffsetDays(todo) {
+function relativeOffsetComponents(todo) {
   const intent = todo.shift_intent || {};
-  if (intent.kind !== "relativeOffset") return 0;
-  return componentsValue(intent.offset, "day");
+  return intent.kind === "relativeOffset" && intent.offset && typeof intent.offset === "object"
+    ? intent.offset
+    : {};
 }
 
 function planMemberAnchorRecalculation({ todos = [] }, memberId, beforeMember = {}, afterMember = {}, now = new Date()) {
@@ -279,7 +280,7 @@ function planMemberAnchorRecalculation({ todos = [] }, memberId, beforeMember = 
       const kind = todo.anchor_ref.kind;
       const anchorDate = resolveMemberAnchorDate(afterMember, kind, memberId);
       if (!anchorDate) return [];
-      const window = resolveWindow(anchorDate, todo.schedule_rule, relativeOffsetDays(todo));
+      const window = resolveWindow(anchorDate, todo.schedule_rule, relativeOffsetComponents(todo));
       return [{
         id: todo.id,
         fields: {
@@ -489,7 +490,7 @@ function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = []
     const member = membersById.get(memberId);
     const anchorDate = member && resolveMemberAnchorDate(member, anchorRef?.kind || "birth_date", memberId);
     if (!anchorDate) throw new Error("incomplete_guide_anchor");
-    const window = resolveWindow(anchorDate, item.schedule_rule, relativeOffsetDays(todo));
+    const window = resolveWindow(anchorDate, item.schedule_rule, relativeOffsetComponents(todo));
     todoUpdates.push({
       id: todo.id,
       ref: todo.ref,

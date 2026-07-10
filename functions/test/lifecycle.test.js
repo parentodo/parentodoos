@@ -35,6 +35,15 @@ test("operation manifest is frozen, deterministic, and bounded to 400 writes", (
 });
 
 const now = new Date("2026-06-01T12:00:00.000Z");
+test("Gregorian component resolution clamps month ends and preserves full relative offsets", () => {
+  const { resolveWindow } = require("../src/lifecycle");
+  const window = resolveWindow(
+    new Date("2024-01-31T12:00:00.000Z"),
+    { distance: { month: 1, day: 2 }, windowDuration: { weekOfMonth: 1 } },
+  );
+  assert.equal(window.window_start, "2024-03-02");
+  assert.equal(window.window_end, "2024-03-09");
+});
 
 test("archiveFields uses archived status with pending_purge_at 30 days later", () => {
   const fields = archiveFields("pending", now);
