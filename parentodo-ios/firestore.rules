@@ -541,30 +541,24 @@ service cloud.firestore {
         allow read: if isFamilyMember(familyId);
         allow create: if isActiveFamilyWriter(familyId) && validTodo(request.resource.data);
         allow update: if isFamilyMember(familyId)
-          && (!isTodoLifecycleUpdate() || isActiveFamilyWriter(familyId))
-          && validTodo(request.resource.data)
-          && validTodoTransition()
-          && validMinIntervalBoundary();
-        allow delete: if isActiveFamilyWriter(familyId) && validTodoPurgeDelete();
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'status', 'completed_at', 'completed_by', 'archived_at', 'archived_by',
+            'deleted_at', 'pending_purge_at', 'previous_status',
+            'window_start', 'window_end', 'precision', 'shift_intent',
+            'schedule_rule', 'anchor_ref', 'anchor_offset', 'sort_order',
+            'subscription_id', 'source_guide_item_id'
+          ])
+          && validTodo(request.resource.data);
+        allow delete: if false;
       }
 
       match /guideSubscriptions/{subscriptionId} {
         allow read: if isFamilyMember(familyId);
-        allow create: if isFamilyMember(familyId)
-          && validGuideSubscription(request.resource.data)
-          && subscriptionId == request.resource.data.guide_id + '__' + request.resource.data.anchor_ref.member_id;
-        allow update: if isFamilyMember(familyId)
-          && validGuideSubscription(request.resource.data)
-          && request.resource.data.guide_id == resource.data.guide_id
-          && request.resource.data.anchor_ref == resource.data.anchor_ref
-          && request.resource.data.subject_member_id == resource.data.subject_member_id;
-        allow delete: if isActiveParent(familyId);
+        allow create, update, delete: if false;
       }
-
       match /activities/{activityId} {
         allow read: if isFamilyMember(familyId);
-        allow create: if isActiveFamilyWriter(familyId) && validActivity(request.resource.data);
-        allow update, delete: if false;
+        allow create: if false;
       }
 
       match /guides/{guideId} {

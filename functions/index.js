@@ -11,7 +11,12 @@ const {
   cascadeMemberHardDelete,
   applyCriticalGuideUpgrade,
   commitChainShift,
+  resolveAuthContext,
   validateChainShiftActor,
+  transitionTodoStatus,
+  archiveTodo,
+  restoreTodo,
+  hardDeleteExpiredTodo,
 } = require("./src/firestore-adapter");
 
 admin.initializeApp();
@@ -109,25 +114,44 @@ exports.onGuideUpdatedParentodoProd = onDocumentUpdated(
 );
 
 exports.commitChainShift = onCall(async (request) => {
-  if (!request.auth?.uid) {
-    throw new HttpsError("unauthenticated", "Authentication is required.");
+  if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
+  const { databaseId = "parentodo-dev", targetTodoId, updates } = request.data || {};
+  if (!DATABASES.includes(databaseId) || !Array.isArray(updates) || updates.length === 0) {
+    throw new HttpsError("invalid-argument", "updates are required.");
   }
-  const { databaseId = "parentodo-dev", familyId, actorMemberId, updates } = request.data || {};
-  if (!DATABASES.includes(databaseId)) {
-    throw new HttpsError("invalid-argument", "Unsupported databaseId.");
+  let context;
+  try {
+    context = await resolveAuthContext(databaseId, request.auth.uid);
+  } catch (error) {
+    throw new HttpsError("permission-denied", error.message);
   }
-  if (!familyId || !actorMemberId || !Array.isArray(updates) || updates.length === 0) {
-    throw new HttpsError("invalid-argument", "familyId, actorMemberId, and updates are required.");
+  try {
+    const result = await commitChainShift(databaseId, context.familyId, context.actorMemberId, updates, targetTodoId);
+    if (!result.ok) throw new HttpsError("failed-precondition", result.reason, result);
+    return result;
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    if (["expected_updated_at_required", "disallowed_shift_field", "incomplete_chain_scope", "updates_required"].includes(error.message)) {
+      throw new HttpsError("invalid-argument", error.message);
+    }
+    throw error;
   }
-  const actor = await validateChainShiftActor(databaseId, familyId, actorMemberId, request.auth.uid);
-  if (!actor.ok) {
-    throw new HttpsError("permission-denied", actor.reason, actor);
+});
+exports.transitionTodoStatus = onCall(async (request) => {
+  if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
+  const { databaseId = "parentodo-dev", todoId, expectedUpdatedAt, targetStatus } = request.data || {};
+  if (!DATABASES.includes(databaseId) || typeof todoId !== "string" || typeof targetStatus !== "string" || !expectedUpdatedAt) {
+    throw new HttpsError("invalid-argument", "todoId, expectedUpdatedAt, and targetStatus are required.");
   }
-  const result = await commitChainShift(databaseId, familyId, actorMemberId, updates);
-  if (!result.ok) {
-    throw new HttpsError("failed-precondition", result.reason, result);
+  let context;
+  try {
+    context = await resolveAuthContext(databaseId, request.auth.uid);
+    return await transitionTodoStatus(databaseId, context.familyId, context.actorMemberId, todoId, targetStatus, expectedUpdatedAt);
+  } catch (error) {
+    if (error.message === "stale_updated_at") throw new HttpsError("failed-precondition", error.message);
+    if (["todo_not_found", "invalid_status_transition"].includes(error.message)) throw new HttpsError("failed-precondition", error.message);
+    throw new HttpsError("permission-denied", error.message);
   }
-  return result;
 });
 
 exports.acceptJoinFamily = onCall(async (request) => {
@@ -163,3 +187,32 @@ exports.acceptJoinFamily = onCall(async (request) => {
     throw error;
   }
 });
+function lifecycleError(error) {
+  if (error instanceof HttpsError) return error;
+  if (error.message === "todo_not_found") return new HttpsError("not-found", "Todo not found.");
+  if (["stale_updated_at", "invalid_archive_transition", "invalid_restore_transition", "todo_not_expired"].includes(error.message)) {
+    return new HttpsError("failed-precondition", "Todo state has changed.");
+  }
+  return new HttpsError("internal", "Lifecycle operation failed.");
+}
+
+function lifecycleHandler(operation) {
+  return onCall(async (request) => {
+    if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
+    const { databaseId = "parentodo-dev", todoId, expectedUpdatedAt } = request.data || {};
+    if (!DATABASES.includes(databaseId) || typeof todoId !== "string" || !todoId
+      || typeof expectedUpdatedAt !== "string" || !expectedUpdatedAt) {
+      throw new HttpsError("invalid-argument", "todoId and expectedUpdatedAt are required.");
+    }
+    try {
+      const context = await resolveAuthContext(databaseId, request.auth.uid);
+      return await operation(databaseId, context.familyId, context.actorMemberId, todoId, expectedUpdatedAt);
+    } catch (error) {
+      throw lifecycleError(error);
+    }
+  });
+}
+
+exports.archiveTodo = lifecycleHandler(archiveTodo);
+exports.restoreTodo = lifecycleHandler(restoreTodo);
+exports.hardDeleteExpiredTodo = lifecycleHandler(hardDeleteExpiredTodo);

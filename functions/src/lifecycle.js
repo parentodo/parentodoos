@@ -122,7 +122,7 @@ function planFamilyHardDelete({ family = {}, users = {}, subcollectionCounts = {
 
 function planMemberHardDeleteCascade({ todos = [], subscriptions = [] }, memberId, now = new Date()) {
   const todoUpdates = todos
-    .filter((todo) => todo.subject_member_id === memberId && ACTIVE_TODO_STATUSES.has(todo.status))
+    .filter((todo) => todo.subject_member_id === memberId && todo.status === "pending")
     .map((todo) => ({
       id: todo.id,
       fields: archiveFields(todo.status, now),
@@ -277,7 +277,7 @@ function planMemberAnchorRecalculation({ todos = [] }, memberId, beforeMember = 
   if (!anchorChanged(beforeMember, afterMember)) return [];
   return todos
     .filter((todo) => todo.status === "pending")
-    .filter((todo) => todo.anchor_ref && todo.anchor_ref.member_id === memberId)
+    .filter((todo) => todo.anchor_ref && (todo.anchor_ref.owner_member_id || todo.anchor_ref.member_id) === memberId)
     .filter((todo) => todo.schedule_rule && todo.shift_intent?.kind !== "pinned")
     .flatMap((todo) => {
       const kind = todo.anchor_ref.kind;
@@ -288,6 +288,8 @@ function planMemberAnchorRecalculation({ todos = [] }, memberId, beforeMember = 
         id: todo.id,
         fields: {
           ...window,
+          anchor_ref: { ...todo.anchor_ref, owner_member_id: todo.anchor_ref.owner_member_id || memberId },
+          anchor_offset: todo.anchor_offset || todo.shift_intent?.offset || {},
           updated_at: now,
           updated_by: "system",
         },
@@ -299,9 +301,24 @@ function planMemberAnchorRecalculation({ todos = [] }, memberId, beforeMember = 
 function intervalDays(components) {
   return componentsValue(components, "day")
     + componentsValue(components, "weekOfYear", "week_of_year") * 7
+    + componentsValue(components, "weekOfMonth", "week_of_month") * 7;
+}
+
+function addCalendarComponents(date, components = {}) {
+  const next = new Date(date.getTime());
+  const year = next.getUTCFullYear() + componentsValue(components, "year");
+  const month = next.getUTCMonth() + componentsValue(components, "month");
+  const day = next.getUTCDate();
+  next.setUTCDate(1);
+  next.setUTCFullYear(year);
+  next.setUTCMonth(month);
+  const lastDay = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0, 12)).getUTCDate();
+  next.setUTCDate(Math.min(day, lastDay));
+  next.setUTCDate(next.getUTCDate()
+    + componentsValue(components, "weekOfYear", "week_of_year") * 7
     + componentsValue(components, "weekOfMonth", "week_of_month") * 7
-    + componentsValue(components, "month") * 30
-    + componentsValue(components, "year") * 365;
+    + componentsValue(components, "day"));
+  return next;
 }
 
 function dateFromWindowStart(todo) {
@@ -318,18 +335,16 @@ function validateMinIntervalChain(todos = []) {
     const previous = sorted[index - 1];
     const minInterval = todo.schedule_rule?.minIntervalFromPrevious
       || todo.schedule_rule?.min_interval_from_previous;
-    const requiredDays = intervalDays(minInterval);
-    if (!requiredDays) continue;
     const previousDate = dateFromWindowStart(previous);
     const currentDate = dateFromWindowStart(todo);
     if (!previousDate || !currentDate) continue;
-    const actualDays = Math.floor((currentDate.getTime() - previousDate.getTime()) / 86400000);
-    if (actualDays < requiredDays) {
+    const requiredDate = addCalendarComponents(previousDate, minInterval);
+    if (currentDate.getTime() < requiredDate.getTime()) {
       violations.push({
         todoId: todo.id,
         previousTodoId: previous.id,
-        requiredDays,
-        actualDays,
+        requiredDays: Math.ceil((requiredDate.getTime() - previousDate.getTime()) / 86400000),
+        actualDays: Math.floor((currentDate.getTime() - previousDate.getTime()) / 86400000),
       });
     }
   }
@@ -337,6 +352,35 @@ function validateMinIntervalChain(todos = []) {
 }
 
 function planChainShiftCommit({ beforeTodos = [], updates = [], actorMemberId = "system", now = new Date() }) {
+  const allowedCivil = /^\d{4}-\d{2}-\d{2}$/;
+  const allowedFields = new Set(["window_start", "window_end", "precision", "shift_intent", "anchor_offset"]);
+  const validFields = (fields) => {
+    if (!fields || typeof fields !== "object" || Array.isArray(fields)) return false;
+    if (Object.prototype.hasOwnProperty.call(fields, "window_start")
+      && (typeof fields.window_start !== "string" || !allowedCivil.test(fields.window_start))) return false;
+    if (Object.prototype.hasOwnProperty.call(fields, "window_end")
+      && (typeof fields.window_end !== "string" || !allowedCivil.test(fields.window_end))) return false;
+    if (Object.prototype.hasOwnProperty.call(fields, "precision")
+      && !["day", "week", "period", "month", "monthPortion", "year"].includes(fields.precision)) return false;
+    if (Object.prototype.hasOwnProperty.call(fields, "shift_intent")) {
+      const intent = fields.shift_intent;
+      if (!intent || typeof intent !== "object" || !["none", "relativeOffset", "pinned"].includes(intent.kind)) return false;
+      if (intent.kind === "pinned" && (!allowedCivil.test(intent.window_start) || !allowedCivil.test(intent.window_end))) return false;
+    }
+    if (Object.prototype.hasOwnProperty.call(fields, "anchor_offset")) {
+      if (!fields.anchor_offset || typeof fields.anchor_offset !== "object"
+        || Object.values(fields.anchor_offset).some((value) => !Number.isInteger(value))) return false;
+    }
+    return true;
+  };
+  if (!Array.isArray(updates) || !updates.length) throw new Error("updates_required");
+  const ids = new Set(beforeTodos.map((todo) => todo.id));
+  const updateIds = new Set(updates.map((update) => update.id));
+  if (ids.size !== updateIds.size || [...ids].some((id) => !updateIds.has(id))) throw new Error("incomplete_chain_scope");
+  for (const update of updates) {
+    if (!update || typeof update.id !== "string" || !update.expected_updated_at) throw new Error("expected_updated_at_required");
+    if (!update.fields || Object.keys(update.fields).some((field) => !allowedFields.has(field)) || !validFields(update.fields)) throw new Error("disallowed_shift_field");
+  }
   const beforeById = new Map(beforeTodos.map((todo) => [todo.id, todo]));
   const stale = [];
   const merged = beforeTodos.map((todo) => {
@@ -358,7 +402,7 @@ function planChainShiftCommit({ beforeTodos = [], updates = [], actorMemberId = 
   }
   return {
     ok: true,
-    todoUpdates: updates.map((update) => ({
+    todoUpdates: updates.filter((update) => Object.keys(update.fields || {}).length > 0).map((update) => ({
       id: update.id,
       fields: {
         ...(update.fields || {}),
@@ -382,7 +426,7 @@ function normalizeGuideItems(guide = {}) {
 }
 
 function activeTodoForGuideUpgrade(todo) {
-  return ACTIVE_TODO_STATUSES.has(todo.status) && todo.shift_intent?.kind !== "pinned";
+  return todo.status === "pending" && todo.shift_intent?.kind !== "pinned";
 }
 
 function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = [], guide = {}, toVersion, now = new Date() }) {
@@ -447,6 +491,24 @@ function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = []
 
   return { subscriptionUpdates, todoUpdates, activities };
 }
+function planLegacyDocumentAliasReconciliation(before = {}, after = {}, now = new Date()) {
+  const forbidden = ["window_start", "window_end", "schedule_rule", "shift_intent", "anchor_ref", "anchor_offset", "chain_id"];
+  if (forbidden.some((field) => JSON.stringify(before[field] ?? null) !== JSON.stringify(after[field] ?? null))) {
+    return { reconcile: false, quarantine: true, noOp: false, reason: "schedule_delta_rejected" };
+  }
+  const subscribedAt = after.subscribed_at ?? before.subscribed_at;
+  const startedAt = after.started_at ?? before.started_at;
+  if (subscribedAt != null && startedAt != null && JSON.stringify(subscribedAt) !== JSON.stringify(startedAt)) {
+    return { reconcile: false, quarantine: true, noOp: false, reason: "alias_mismatch" };
+  }
+  return {
+    reconcile: subscribedAt != null || startedAt != null,
+    quarantine: false,
+    noOp: subscribedAt == null && startedAt == null,
+    fields: { subscribed_at: subscribedAt ?? startedAt, started_at: subscribedAt ?? startedAt },
+    updated_at: now,
+  };
+}
 
 function chainShiftConflictResult(todoIds, beforeTodos, actorMemberId, now, violations = []) {
   const uniqueIds = [...new Set(todoIds)].sort();
@@ -485,5 +547,6 @@ module.exports = {
   validateMinIntervalChain,
   planChainShiftCommit,
   planCriticalGuideUpgrade,
+  planLegacyDocumentAliasReconciliation,
   toDate,
 };
