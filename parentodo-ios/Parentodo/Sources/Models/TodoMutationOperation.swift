@@ -91,8 +91,17 @@ struct TodoMutationOperation: Codable, Hashable, Sendable, Identifiable {
         "mutation_\(familyId)_\(todoId)_\(sequence)"
     }
 }
+enum TodoMutationReplayOutcome: Sendable, Equatable {
+    case acknowledged(activityId: String?)
+    case retryable(code: String, retryAt: Date)
+    case conflict(code: String, refetchRequired: Bool)
+    case permanent(code: String)
+}
 
 protocol TodoMutationStore: Sendable {
+    func nextReady(familyId: String, now: Date) throws -> TodoMutationOperation?
+    func appendAtomically(familyId: String, todoId: String, payload: TodoMutationPayload,
+                          expectedUpdatedAt: Date) throws -> TodoMutationOperation
     func append(_ operation: TodoMutationOperation) throws
     func nextHead(familyId: String, todoId: String) throws -> TodoMutationOperation?
     func markInFlight(id: String) throws
