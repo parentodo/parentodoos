@@ -7,137 +7,16 @@ enum MemberRole: String, Codable, CaseIterable, Sendable {
     case child
     case extended
 }
-
-enum AnchorKind: String, Codable, CaseIterable, Sendable {
-    case birthDate = "birth_date"
-    case dueDate = "due_date"
-    case schoolEntryDate = "school_entry_date"
-    case weddingDate = "wedding_date"
-}
-
 struct MemberAnchor: Codable, Equatable, Sendable {
     let memberId: String
     let kind: AnchorKind
     let date: Date
 }
-
-struct AnchorRef: Codable, Equatable, Sendable {
-    let memberId: String
-    let kind: AnchorKind
-}
-
 enum SubjectKind: String, Codable, CaseIterable, Sendable {
     case member
     case family
     case undetermined
 }
-
-// MARK: - Scheduling policy
-
-enum ShiftIntent: Codable, Equatable, Sendable {
-    case none
-    case relativeOffset(DateComponents)
-    case pinned(windowStart: Date, windowEnd: Date, precision: Precision)
-
-    private enum CodingKeys: String, CodingKey {
-        case kind, offset, windowStart, windowEnd, precision
-    }
-
-    private enum Kind: String, Codable {
-        case none, relativeOffset, pinned
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        switch try container.decode(Kind.self, forKey: .kind) {
-        case .none:
-            self = .none
-        case .relativeOffset:
-            self = .relativeOffset(try container.decode(DateComponents.self, forKey: .offset))
-        case .pinned:
-            self = .pinned(
-                windowStart: try container.decode(Date.self, forKey: .windowStart),
-                windowEnd: try container.decode(Date.self, forKey: .windowEnd),
-                precision: try container.decode(Precision.self, forKey: .precision)
-            )
-        }
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        switch self {
-        case .none:
-            try container.encode(Kind.none, forKey: .kind)
-        case .relativeOffset(let offset):
-            try container.encode(Kind.relativeOffset, forKey: .kind)
-            try container.encode(offset, forKey: .offset)
-        case .pinned(let windowStart, let windowEnd, let precision):
-            try container.encode(Kind.pinned, forKey: .kind)
-            try container.encode(windowStart, forKey: .windowStart)
-            try container.encode(windowEnd, forKey: .windowEnd)
-            try container.encode(precision, forKey: .precision)
-        }
-    }
-}
-
-extension DateComponents {
-    static var todoSchedulingComponentNames: [String] {
-        ["year", "month", "weekOfYear", "day"]
-    }
-
-    private static var unsupportedTodoSchedulingComponents: [(String, KeyPath<DateComponents, Int?>)] {
-        [
-            ("era", \.era),
-            ("hour", \.hour),
-            ("minute", \.minute),
-            ("second", \.second),
-            ("nanosecond", \.nanosecond),
-            ("weekday", \.weekday),
-            ("weekdayOrdinal", \.weekdayOrdinal),
-            ("quarter", \.quarter),
-            ("weekOfMonth", \.weekOfMonth),
-            ("yearForWeekOfYear", \.yearForWeekOfYear)
-        ]
-    }
-
-    var unsupportedTodoSchedulingFields: [String] {
-        var fields: [String] = []
-        if let calendar, calendar.identifier != .gregorian {
-            fields.append("calendar")
-        }
-        if timeZone != nil {
-            fields.append("timeZone")
-        }
-        fields.append(contentsOf: Self.unsupportedTodoSchedulingComponents.compactMap { name, keyPath in
-            self[keyPath: keyPath] == nil ? nil : name
-        })
-        return fields
-    }
-
-    var usesOnlyTodoSchedulingFields: Bool {
-        unsupportedTodoSchedulingFields.isEmpty
-    }
-
-    func addingTodoSchedulingFields(_ other: DateComponents) -> DateComponents {
-        var result = DateComponents()
-        result.year = combined(year, other.year)
-        result.month = combined(month, other.month)
-        result.weekOfYear = combined(weekOfYear, other.weekOfYear)
-        result.day = combined(day, other.day)
-        return result
-    }
-
-    func applyingAsSingleTodoOffset(to date: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> Date? {
-        guard usesOnlyTodoSchedulingFields else { return nil }
-        return calendar.date(byAdding: self, to: date)
-    }
-
-    private func combined(_ lhs: Int?, _ rhs: Int?) -> Int? {
-        let value = (lhs ?? 0) + (rhs ?? 0)
-        return value == 0 ? nil : value
-    }
-}
-
 // MARK: - Guide subscription and todo audit policy
 
 struct GuideSubscription: Identifiable, Codable, Equatable, Sendable {
@@ -147,6 +26,7 @@ struct GuideSubscription: Identifiable, Codable, Equatable, Sendable {
     let subjectMemberId: String?
     let anchorRef: AnchorRef?
     let guideVersion: Int
+    let revisionDate: Date?
     let startedAt: Date
     let unsubscribedAt: Date?
     let pendingUpgradeTo: Int?
@@ -160,6 +40,7 @@ struct GuideSubscription: Identifiable, Codable, Equatable, Sendable {
         anchorRef: AnchorRef?,
         guideVersion: Int,
         startedAt: Date,
+        revisionDate: Date? = nil,
         unsubscribedAt: Date? = nil,
         pendingUpgradeTo: Int? = nil,
         approvedAt: Date? = nil
@@ -170,6 +51,7 @@ struct GuideSubscription: Identifiable, Codable, Equatable, Sendable {
         self.subjectMemberId = subjectMemberId
         self.anchorRef = anchorRef
         self.guideVersion = guideVersion
+        self.revisionDate = revisionDate
         self.startedAt = startedAt
         self.unsubscribedAt = unsubscribedAt
         self.pendingUpgradeTo = pendingUpgradeTo
@@ -193,6 +75,7 @@ struct GuideSubscription: Identifiable, Codable, Equatable, Sendable {
             anchorRef: anchorRef,
             guideVersion: guideVersion,
             startedAt: startedAt,
+            revisionDate: revisionDate,
             unsubscribedAt: date,
             pendingUpgradeTo: pendingUpgradeTo,
             approvedAt: approvedAt
@@ -208,6 +91,7 @@ struct GuideSubscription: Identifiable, Codable, Equatable, Sendable {
             anchorRef: anchorRef,
             guideVersion: pendingUpgradeTo ?? guideVersion,
             startedAt: startedAt,
+            revisionDate: revisionDate,
             unsubscribedAt: unsubscribedAt,
             pendingUpgradeTo: nil,
             approvedAt: date
@@ -364,7 +248,7 @@ enum TodoActivityAction: Codable, CaseIterable, RawRepresentable, Sendable {
         case .todoShifted:
             return ".todoShifted"
         case .todoPinned:
-            return ".todoPinned"
+            return ".todoShifted"
         case .todoArchived:
             return ".todoArchived"
         case .todoRestored:
@@ -393,10 +277,77 @@ struct TodoActivity: Identifiable, Codable, Equatable, Sendable {
     let id: String
     let actorMemberId: String?
     let action: TodoActivityAction
+    let targetFamilyId: String?
+    let targetMemberIds: [String]
+    let targetSubscriptionIds: [String]
     let targetTodoIds: [String]
+    let previousStatus: TodoStatus?
     let beforeSnapshot: [TodoSnapshot]
     let afterSnapshot: [TodoSnapshot]
     let createdAt: Date
+
+    init(
+        id: String,
+        actorMemberId: String?,
+        action: TodoActivityAction,
+        targetFamilyId: String? = nil,
+        targetMemberIds: [String] = [],
+        targetSubscriptionIds: [String] = [],
+        targetTodoIds: [String],
+        previousStatus: TodoStatus? = nil,
+        beforeSnapshot: [TodoSnapshot],
+        afterSnapshot: [TodoSnapshot],
+        createdAt: Date
+    ) {
+        self.id = id
+        self.actorMemberId = actorMemberId
+        self.action = action
+        self.targetFamilyId = targetFamilyId
+        self.targetMemberIds = targetMemberIds
+        self.targetSubscriptionIds = targetSubscriptionIds
+        self.targetTodoIds = targetTodoIds
+        self.previousStatus = previousStatus
+        self.beforeSnapshot = beforeSnapshot
+        self.afterSnapshot = afterSnapshot
+        self.createdAt = createdAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, actorMemberId, action, targetFamilyId, targetMemberIds, targetSubscriptionIds
+        case targetTodoIds, previousStatus, beforeSnapshot, afterSnapshot, createdAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try c.decode(String.self, forKey: .id),
+            actorMemberId: try c.decodeIfPresent(String.self, forKey: .actorMemberId),
+            action: try c.decode(TodoActivityAction.self, forKey: .action),
+            targetFamilyId: try c.decodeIfPresent(String.self, forKey: .targetFamilyId),
+            targetMemberIds: try c.decodeIfPresent([String].self, forKey: .targetMemberIds) ?? [],
+            targetSubscriptionIds: try c.decodeIfPresent([String].self, forKey: .targetSubscriptionIds) ?? [],
+            targetTodoIds: try c.decode([String].self, forKey: .targetTodoIds),
+            previousStatus: try c.decodeIfPresent(TodoStatus.self, forKey: .previousStatus),
+            beforeSnapshot: try c.decode([TodoSnapshot].self, forKey: .beforeSnapshot),
+            afterSnapshot: try c.decode([TodoSnapshot].self, forKey: .afterSnapshot),
+            createdAt: try c.decode(Date.self, forKey: .createdAt)
+        )
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encodeIfPresent(actorMemberId, forKey: .actorMemberId)
+        try c.encode(action, forKey: .action)
+        try c.encodeIfPresent(targetFamilyId, forKey: .targetFamilyId)
+        try c.encode(targetMemberIds, forKey: .targetMemberIds)
+        try c.encode(targetSubscriptionIds, forKey: .targetSubscriptionIds)
+        try c.encode(targetTodoIds, forKey: .targetTodoIds)
+        try c.encodeIfPresent(previousStatus, forKey: .previousStatus)
+        try c.encode(beforeSnapshot, forKey: .beforeSnapshot)
+        try c.encode(afterSnapshot, forKey: .afterSnapshot)
+        try c.encode(createdAt, forKey: .createdAt)
+    }
 }
 
 // MARK: - Todo persistence validation
@@ -475,14 +426,18 @@ struct TodoContract: Identifiable, Codable, Equatable, Sendable {
 
     private func appendAnchorErrors(to errors: inout [TodoValidationError]) {
         let hasAnchorDrivenSchedule = scheduleRule != nil || anchorOffset != nil
+        if let anchorRef,
+           anchorRef.ownerMemberId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            errors.append(.anchorRefRequiresOwnerMemberId)
+        }
         if hasAnchorDrivenSchedule && anchorRef == nil {
             errors.append(.anchorDrivenTodoRequiresAnchorRef)
         }
         if !hasAnchorDrivenSchedule && !shiftIntent.isPinned {
             errors.append(.floatingTodoRequiresPinnedWindow)
         }
-        if case .pinned(let windowStart, let windowEnd, _) = shiftIntent,
-           windowStart > windowEnd {
+        if case .pinned(let start, let end, _) = shiftIntent,
+           start > end {
             errors.append(.pinnedWindowStartAfterEnd)
         }
     }
@@ -497,12 +452,6 @@ struct TodoContract: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
-extension ShiftIntent {
-    var isPinned: Bool {
-        if case .pinned = self { return true }
-        return false
-    }
-}
 
 enum TodoValidationError: Error, Equatable, Sendable {
     case blankTodoId
@@ -510,6 +459,7 @@ enum TodoValidationError: Error, Equatable, Sendable {
     case memberSubjectRequiresMemberId
     case onlyMemberSubjectCanStoreMemberId
     case anchorDrivenTodoRequiresAnchorRef
+    case anchorRefRequiresOwnerMemberId
     case floatingTodoRequiresPinnedWindow
     case pinnedWindowStartAfterEnd
     case unsupportedDateComponents(context: String, fields: [String])
@@ -528,6 +478,8 @@ extension TodoValidationError: LocalizedError {
             return "Only member Todos can include a selected member."
         case .anchorDrivenTodoRequiresAnchorRef:
             return "Guide Todos require a valid anchor member before saving."
+        case .anchorRefRequiresOwnerMemberId:
+            return "Guide Todos require a valid anchor owner member before saving."
         case .floatingTodoRequiresPinnedWindow:
             return "Choose a date before saving this Todo."
         case .pinnedWindowStartAfterEnd:

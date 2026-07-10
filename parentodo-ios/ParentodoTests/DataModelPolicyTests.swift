@@ -84,11 +84,7 @@ struct DataModelPolicyTests {
         let intents: [ShiftIntent] = [
             .none,
             .relativeOffset(DateComponents(day: 3)),
-            .pinned(
-                windowStart: Date(timeIntervalSince1970: 1_000),
-                windowEnd: Date(timeIntervalSince1970: 2_000),
-                precision: .day
-            )
+            .pinned(start: "2026-01-01", end: "2026-01-02", precision: .day)
         ]
 
         for intent in intents {
@@ -98,6 +94,27 @@ struct DataModelPolicyTests {
         }
     }
 
+    @Test("Pinned schedule action preserves civil-date authority")
+    func pinnedScheduleActionUsesCivilDates() throws {
+        let todo = makeTodo(
+            subjectKind: .member,
+            subjectMemberId: "child-1",
+            scheduleRule: nil,
+            windowStart: "2026-06-01",
+            windowEnd: "2026-06-02",
+            precision: .day,
+            guideId: "guide-1"
+        )
+        let shifted = try ScheduleShiftService.shiftSolo(
+            target: todo,
+            allTodos: [todo],
+            offset: DateComponents(day: 2),
+            intent: .pinned
+        )
+        #expect(shifted[0].shiftIntent == .pinned(
+            start: "2026-06-03", end: "2026-06-04", precision: .day
+        ))
+    }
     @Test("Todo persistence validator enforces subject, anchor, and pinned-window invariants")
     func todoPersistenceValidatorCoreInvariants() throws {
         let validPinned = makeContract(anchorRef: nil, scheduleRule: nil, shiftIntent: pinnedIntent())
@@ -122,8 +139,8 @@ struct DataModelPolicyTests {
         #expect(floatingRelative.validationErrors().contains(.floatingTodoRequiresPinnedWindow))
 
         let invalidPinned = makeContract(shiftIntent: .pinned(
-            windowStart: Date(timeIntervalSince1970: 2_000),
-            windowEnd: Date(timeIntervalSince1970: 1_000),
+            start: "2026-06-02",
+            end: "2026-06-01",
             precision: .day
         ))
         #expect(invalidPinned.validationErrors().contains(.pinnedWindowStartAfterEnd))
@@ -241,11 +258,7 @@ struct DataModelPolicyTests {
     }
 
     private func pinnedIntent() -> ShiftIntent {
-        .pinned(
-            windowStart: Date(timeIntervalSince1970: 1_000),
-            windowEnd: Date(timeIntervalSince1970: 2_000),
-            precision: .day
-        )
+        .pinned(start: "2026-01-01", end: "2026-01-02", precision: .day)
     }
 
     private func makeContract(
@@ -278,11 +291,12 @@ struct DataModelPolicyTests {
         scheduleRule: ScheduleRule?,
         windowStart: String,
         windowEnd: String,
-        precision: Precision
+        precision: Precision,
+        guideId: String? = nil
     ) -> Todo {
         Todo(
             id: "todo-1",
-            guideId: nil,
+            guideId: guideId,
             title: "Check policy",
             subjectKindOverride: subjectKind,
             subjectMemberIdOverride: subjectMemberId,
