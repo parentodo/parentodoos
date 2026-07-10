@@ -11,6 +11,7 @@ const {
   validateMinIntervalChain,
   planChainShiftCommit,
   planCriticalGuideUpgrade,
+  planLegacyDocumentAliasReconciliation,
 } = require("../src/lifecycle");
 
 const now = new Date("2026-06-01T12:00:00.000Z");
@@ -41,11 +42,11 @@ test("expired purge deletes archived todos and all activities referencing them",
   assert.deepEqual(plan.activityIds, ["act-expired", "act-mixed"]);
 });
 
-test("member hard delete archives recoverable todos and deletes only that member subscriptions", () => {
+test("member hard delete archives pending todos and preserves completed history", () => {
   const plan = planMemberHardDeleteCascade({
     todos: [
       { id: "todo-1", subject_member_id: "child-3", status: "pending" },
-      { id: "todo-2", subject_member_id: "child-3", status: "done" },
+      { id: "todo-2", subject_member_id: "child-3", status: "done", completed_at: now, completed_by: "parent-1" },
       { id: "todo-3", subject_member_id: "child-2", status: "pending" },
       { id: "todo-4", subject_member_id: "child-3", status: "archived" },
     ],
@@ -54,12 +55,13 @@ test("member hard delete archives recoverable todos and deletes only that member
       { id: "guide-a__child-2", subject_member_id: "child-2" },
     ],
   }, "child-3", now);
-  assert.deepEqual(plan.todoUpdates.map((row) => row.id), ["todo-1", "todo-2"]);
+  assert.deepEqual(plan.todoUpdates.map((row) => row.id), ["todo-1"]);
   assert.deepEqual(plan.subscriptionIds, ["guide-a__child-3"]);
   assert.equal(plan.todoUpdates[0].fields.status, "archived");
   assert.equal(plan.todoUpdates[0].fields.pending_purge_at.toISOString(), "2026-07-01T12:00:00.000Z");
   assert.equal(plan.activities[0].action, ".memberDeleted");
-  assert.deepEqual(plan.activities[0].target_todo_ids, ["todo-1", "todo-2"]);
+  assert.deepEqual(plan.activities[0].target_todo_ids, ["todo-1"]);
+  assert.equal(plan.todoUpdates.some((row) => row.id === "todo-2"), false);
 });
 
 test("family hard delete is eligible only when deleted and scheduled time expired", () => {
@@ -234,6 +236,7 @@ test("chain shift commit rejects min-interval violation at server boundary", () 
       { id: "hep-a", status: "pending", sort_order: 2, updated_at: "2026-06-01T00:00:00.000Z", window_start: "2026-05-26", schedule_rule: { distance: { day: 28 }, minIntervalFromPrevious: { day: 28 } } },
     ],
     updates: [
+      { id: "bcg", expected_updated_at: "2026-06-01T00:00:00.000Z", fields: {} },
       { id: "hep-a", expected_updated_at: "2026-06-01T00:00:00.000Z", fields: { window_start: "2026-05-23" } },
     ],
   });
@@ -300,4 +303,11 @@ test("critical guide upgrade planner updates subscriptions, pending todos, and a
   assert.equal(plan.todoUpdates[0].fields.window_end, "2026-02-22");
   assert.equal(plan.activities[0].action, ".guideUpgradeApplied");
   assert.deepEqual(plan.activities[0].target_todo_ids, ["todo-1"]);
+});
+test("legacy alias reconciliation is document-local and rejects schedule deltas", () => {
+  const before = { subscribed_at: "x", window_start: "2026-01-01" };
+  const after = { started_at: "x", window_start: "2026-01-02" };
+  const result = planLegacyDocumentAliasReconciliation(before, after, now);
+  assert.equal(result.quarantine, true);
+  assert.equal(result.reconcile, false);
 });

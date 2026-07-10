@@ -5,6 +5,8 @@ const {
   planMemberHardDeleteCascade,
   planCriticalGuideUpgrade,
   planChainShiftCommit,
+  archiveFields,
+  isExpiredArchivedTodo,
   FAMILY_HARD_DELETE_SUBCOLLECTIONS,
   familyHardDeleteEligibility,
 } = require("./lifecycle");
@@ -301,33 +303,68 @@ async function validateChainShiftActor(databaseId, familyId, actorMemberId, uid)
   return { ok: true };
 }
 
-async function commitChainShift(databaseId, familyId, actorMemberId, updates, now = new Date()) {
+async function commitChainShift(databaseId, familyId, actorMemberId, updates, targetTodoId, now = new Date()) {
   const db = dbFor(databaseId);
   const familyRef = db.collection("family").doc(familyId);
-  const todoIds = updates.map((update) => update.id);
-  const todoSnapshots = await db.getAll(...todoIds.map((id) => familyRef.collection("todos").doc(id)));
-  const beforeTodos = todoSnapshots.filter((snap) => snap.exists).map(dataWithId);
-  const result = planChainShiftCommit({ beforeTodos, updates, actorMemberId, now });
-  const batch = db.batch();
-  if (!result.ok) {
-    batch.create(familyRef.collection("activities").doc(), result.activity);
-    await batch.commit();
-    return result;
-  }
-  for (const update of result.todoUpdates) {
-    batch.update(familyRef.collection("todos").doc(update.id), update.fields);
-  }
-  batch.create(familyRef.collection("activities").doc(), {
-    action: ".todoShifted",
-    created_by: actorMemberId,
-    target_todo_ids: todoIds,
-    before_snapshot: beforeTodos,
-    after_snapshot: result.todoUpdates.map((update) => ({ ...update.before, ...update.fields })),
-    previous_status: null,
-    created_at: now,
+  return db.runTransaction(async (transaction) => {
+    if (!Array.isArray(updates) || !updates.length) throw new Error("updates_required");
+    const requestedTargetId = targetTodoId || updates[0]?.id;
+    if (typeof requestedTargetId !== "string") throw new Error("target_todo_required");
+    const targetRef = familyRef.collection("todos").doc(requestedTargetId);
+    const targetSnapshot = await transaction.get(targetRef);
+    if (!targetSnapshot.exists) throw new Error("todo_not_found");
+    const target = dataWithId(targetSnapshot);
+    if (target.status !== "pending") throw new Error("target_not_pending");
+    let candidates;
+    if (!target.subscription_id && !target.guide_id) {
+      candidates = [target];
+    } else {
+      const scopeQuery = familyRef.collection("todos")
+        .where(target.subscription_id ? "subscription_id" : "guide_id", "==", target.subscription_id || target.guide_id);
+      const scopeSnapshot = await transaction.get(scopeQuery);
+      candidates = scopeSnapshot.docs.map(dataWithId)
+        .filter((todo) => todo.status === "pending")
+        .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.id.localeCompare(b.id));
+    }
+    const targetIndex = candidates.findIndex((todo) => todo.id === requestedTargetId);
+    if (targetIndex < 0) throw new Error("target_not_in_scope");
+    const predecessor = [...candidates.slice(0, targetIndex)].reverse()[0];
+    const authoritative = [
+      ...(predecessor ? [predecessor] : []),
+      ...candidates.slice(targetIndex),
+    ];
+    const authoritativeIds = authoritative.map((todo) => todo.id).sort();
+    const updateIds = updates.map((update) => update.id).sort();
+    if (authoritativeIds.length !== updateIds.length || authoritativeIds.some((id, index) => id !== updateIds[index])) {
+      throw new Error("incomplete_chain_scope");
+    }
+    const beforeById = new Map(authoritative.map((todo) => [todo.id, todo]));
+    const result = planChainShiftCommit({
+      beforeTodos: authoritative,
+      updates,
+      actorMemberId,
+      now,
+    });
+    const activityRef = familyRef.collection("activities").doc();
+    if (!result.ok) {
+      transaction.create(activityRef, { ...result.activity, family_id: familyId });
+      return result;
+    }
+    for (const update of result.todoUpdates) {
+      transaction.update(familyRef.collection("todos").doc(update.id), update.fields);
+    }
+    transaction.create(activityRef, {
+      action: ".todoShifted",
+      family_id: familyId,
+      created_by: actorMemberId,
+      target_todo_ids: result.todoUpdates.map((update) => update.id).sort(),
+      before_snapshot: authoritative,
+      after_snapshot: result.todoUpdates.map((update) => ({ ...update.before, ...update.fields })),
+      previous_status: null,
+      created_at: now,
+    });
+    return { ok: true, updatedTodoIds: result.todoUpdates.map((update) => update.id).sort(), contextTodoIds: [predecessor?.id].filter(Boolean) };
   });
-  await batch.commit();
-  return { ok: true, updatedTodoIds: todoIds };
 }
 
 async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersion, now = new Date()) {
@@ -391,6 +428,109 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
   return { ok: true, updatedTodoCount, updatedSubscriptionCount, activityCount };
 }
 
+async function resolveAuthContext(databaseId, uid) {
+  const db = dbFor(databaseId);
+  const userSnap = await db.collection("users").doc(uid).get();
+  const user = userSnap.data() || {};
+  if (!userSnap.exists || !user.family_id) throw new Error("not_family_member");
+  const familyRef = db.collection("family").doc(user.family_id);
+  const familySnap = await familyRef.get();
+  const family = familySnap.data() || {};
+  if (!familySnap.exists || family.deleted_at != null) throw new Error("family_not_found");
+  if (!family.active_parent_user_ids?.includes(uid) || family.archived_parent_user_ids?.includes(uid)) throw new Error("not_active_parent");
+  const memberSnap = await familyRef.collection("members").doc(user.member_id).get();
+  if (!memberSnap.exists || memberSnap.data()?.role !== "parent" || memberSnap.data()?.user_id !== uid) throw new Error("actor_member_mismatch");
+  return { familyId: user.family_id, actorMemberId: user.member_id };
+}
+async function transitionTodoStatus(databaseId, familyId, actorMemberId, todoId, targetStatus, expectedUpdatedAt, now = new Date()) {
+  const db = dbFor(databaseId);
+  const ref = db.collection("family").doc(familyId).collection("todos").doc(todoId);
+  return db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(ref);
+    if (!snapshot.exists) throw new Error("todo_not_found");
+    const todo = snapshot.data();
+    if (!expectedUpdatedAt) throw new Error("expected_updated_at_required");
+    const expected = expectedUpdatedAt instanceof Date ? expectedUpdatedAt : new Date(expectedUpdatedAt);
+    const actual = typeof todo.updated_at?.toDate === "function" ? todo.updated_at.toDate() : new Date(todo.updated_at);
+    if (Number.isNaN(expected.getTime()) || Number.isNaN(actual.getTime()) || actual.getTime() !== expected.getTime()) throw new Error("stale_updated_at");
+    if (!((todo.status === "pending" && targetStatus === "done")
+      || (todo.status === "done" && targetStatus === "pending"))) throw new Error("invalid_status_transition");
+    const fields = { status: targetStatus, completed_at: targetStatus === "done" ? now : null, completed_by: targetStatus === "done" ? actorMemberId : null, updated_at: now, updated_by: actorMemberId };
+    transaction.update(ref, fields);
+    transaction.create(db.collection("family").doc(familyId).collection("activities").doc(), {
+      action: targetStatus === "done" ? ".todoDone" : ".todoUndone", family_id: familyId, created_by: actorMemberId,
+      target_todo_ids: [todoId], before_snapshot: [dataWithId(snapshot)],
+      after_snapshot: [{ id: todoId, ...todo, ...fields }], previous_status: todo.status, created_at: now,
+    });
+    return { ok: true, todoId, status: targetStatus };
+  });
+}
+async function archiveTodo(databaseId, familyId, actorMemberId, todoId, expectedUpdatedAt, now = new Date()) {
+  const db = dbFor(databaseId);
+  const familyRef = db.collection("family").doc(familyId);
+  const todoRef = familyRef.collection("todos").doc(todoId);
+  return db.runTransaction(async (transaction) => {
+    const snap = await transaction.get(todoRef);
+    if (!snap.exists) throw new Error("todo_not_found");
+    const todo = dataWithId(snap);
+    const expected = new Date(expectedUpdatedAt);
+    const actual = typeof todo.updated_at?.toDate === "function" ? todo.updated_at.toDate() : new Date(todo.updated_at);
+    if (Number.isNaN(expected.getTime()) || expected.getTime() !== actual.getTime()) throw new Error("stale_updated_at");
+    if (!["pending", "done", "skipped"].includes(todo.status)) throw new Error("invalid_archive_transition");
+    const fields = archiveFields(todo.status, now);
+    transaction.update(todoRef, { ...fields, updated_by: actorMemberId });
+    transaction.create(familyRef.collection("activities").doc(), {
+      family_id: familyId, action: ".todoArchived", created_by: actorMemberId,
+      target_todo_ids: [todoId], before_snapshot: [todo],
+      after_snapshot: [{ ...todo, ...fields, updated_by: actorMemberId }],
+      previous_status: todo.status, created_at: now,
+    });
+    return { ok: true, todoId, status: "archived" };
+  });
+}
+
+async function restoreTodo(databaseId, familyId, actorMemberId, todoId, expectedUpdatedAt, now = new Date()) {
+  const db = dbFor(databaseId);
+  const familyRef = db.collection("family").doc(familyId);
+  const todoRef = familyRef.collection("todos").doc(todoId);
+  return db.runTransaction(async (transaction) => {
+    const snap = await transaction.get(todoRef);
+    if (!snap.exists) throw new Error("todo_not_found");
+    const todo = dataWithId(snap);
+    const expected = new Date(expectedUpdatedAt);
+    const actual = typeof todo.updated_at?.toDate === "function" ? todo.updated_at.toDate() : new Date(todo.updated_at);
+    if (Number.isNaN(expected.getTime()) || expected.getTime() !== actual.getTime()) throw new Error("stale_updated_at");
+    if (todo.status !== "archived" || !["pending", "done", "skipped"].includes(todo.previous_status)) throw new Error("invalid_restore_transition");
+    const fields = { status: todo.previous_status, previous_status: null, pending_purge_at: null, updated_at: now, updated_by: actorMemberId };
+    transaction.update(todoRef, fields);
+    transaction.create(familyRef.collection("activities").doc(), {
+      family_id: familyId, action: ".todoRestored", created_by: actorMemberId,
+      target_todo_ids: [todoId], before_snapshot: [todo],
+      after_snapshot: [{ ...todo, ...fields }], previous_status: "archived", created_at: now,
+    });
+    return { ok: true, todoId, status: fields.status };
+  });
+}
+
+async function hardDeleteExpiredTodo(databaseId, familyId, actorMemberId, todoId, expectedUpdatedAt, now = new Date()) {
+  const db = dbFor(databaseId);
+  const familyRef = db.collection("family").doc(familyId);
+  const todoRef = familyRef.collection("todos").doc(todoId);
+  return db.runTransaction(async (transaction) => {
+    const snap = await transaction.get(todoRef);
+    if (!snap.exists) throw new Error("todo_not_found");
+    const todo = dataWithId(snap);
+    const expected = new Date(expectedUpdatedAt);
+    const actual = typeof todo.updated_at?.toDate === "function" ? todo.updated_at.toDate() : new Date(todo.updated_at);
+    if (Number.isNaN(expected.getTime()) || expected.getTime() !== actual.getTime()) throw new Error("stale_updated_at");
+    if (!isExpiredArchivedTodo(todo, now)) throw new Error("todo_not_expired");
+    const activities = await transaction.get(familyRef.collection("activities").where("target_todo_ids", "array-contains", todoId));
+    transaction.delete(todoRef);
+    activities.docs.forEach((activity) => transaction.delete(activity.ref));
+    return { ok: true, todoId, deletedActivityCount: activities.size };
+  });
+}
+
 function serverTimestamp() {
   return FieldValue.serverTimestamp();
 }
@@ -404,6 +544,11 @@ module.exports = {
   cascadeMemberHardDelete,
   validateChainShiftActor,
   commitChainShift,
+  resolveAuthContext,
+  transitionTodoStatus,
+  archiveTodo,
+  restoreTodo,
+  hardDeleteExpiredTodo,
   applyCriticalGuideUpgrade,
   serverTimestamp,
 };
