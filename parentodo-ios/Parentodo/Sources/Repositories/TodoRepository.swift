@@ -71,6 +71,36 @@ protocol TodoRepositoryProtocol: Sendable {
         dueAt: Date?,
         actorMemberId: String
     ) async throws
+    func enqueue(_ operation: TodoMutationOperation) throws
+    func nextQueuedMutation(familyId: String, todoId: String) throws -> TodoMutationOperation?
+    func replay(_ operation: TodoMutationOperation) async throws -> TodoMutationResult
+    func clearPendingMutations(familyId: String) throws
+}
+
+protocol TodoServerMutationAPI: Sendable {
+    func apply(_ operation: TodoMutationOperation) async throws -> TodoMutationResult
+}
+
+enum TodoRepositoryMutationError: Error {
+    case storeUnavailable
+}
+
+extension TodoRepositoryProtocol {
+    func enqueue(_ operation: TodoMutationOperation) throws {
+        throw TodoRepositoryMutationError.storeUnavailable
+    }
+
+    func nextQueuedMutation(familyId: String, todoId: String) throws -> TodoMutationOperation? {
+        throw TodoRepositoryMutationError.storeUnavailable
+    }
+
+    func replay(_ operation: TodoMutationOperation) async throws -> TodoMutationResult {
+        throw TodoRepositoryMutationError.storeUnavailable
+    }
+
+    func clearPendingMutations(familyId: String) throws {
+        throw TodoRepositoryMutationError.storeUnavailable
+    }
 }
 
 // MARK: - Implementation
@@ -78,6 +108,44 @@ protocol TodoRepositoryProtocol: Sendable {
 @MainActor
 // swiftlint:disable:next type_body_length
 final class TodoRepository: TodoRepositoryProtocol {
+    private let mutationStore: (any TodoMutationStore)?
+    private let serverMutationAPI: (any TodoServerMutationAPI)?
+
+    init(mutationStore: (any TodoMutationStore)? = nil,
+         serverMutationAPI: (any TodoServerMutationAPI)? = nil) {
+        self.mutationStore = mutationStore
+        self.serverMutationAPI = serverMutationAPI
+    }
+
+    func enqueue(_ operation: TodoMutationOperation) throws {
+        guard let mutationStore else { throw TodoRepositoryMutationError.storeUnavailable }
+        try mutationStore.append(operation)
+    }
+
+    func nextQueuedMutation(familyId: String, todoId: String) throws -> TodoMutationOperation? {
+        guard let mutationStore else { throw TodoRepositoryMutationError.storeUnavailable }
+        return try mutationStore.nextHead(familyId: familyId, todoId: todoId)
+    }
+
+    func replay(_ operation: TodoMutationOperation) async throws -> TodoMutationResult {
+        guard let mutationStore, let serverMutationAPI else {
+            throw TodoRepositoryMutationError.storeUnavailable
+        }
+        try mutationStore.markInFlight(id: operation.id)
+        do {
+            let result = try await serverMutationAPI.apply(operation)
+            try mutationStore.acknowledge(id: operation.id, result: result)
+            return result
+        } catch {
+            try mutationStore.retry(id: operation.id, error: String(describing: error))
+            throw error
+        }
+    }
+
+    func clearPendingMutations(familyId: String) throws {
+        guard let mutationStore else { throw TodoRepositoryMutationError.storeUnavailable }
+        try mutationStore.removeFamily(familyId: familyId)
+    }
     lazy var db = Firestore.firestore(database: UserRepository.databaseName)
     var chainShiftFailureInjection: TodoRepositoryChainShiftFailureInjection?
     var guideCreationTodayProvider: @Sendable () -> Date = { Date() }

@@ -18,6 +18,7 @@ struct ParentodoApp: App {
     private let userRepository: UserRepository
     private let familyRepository: FamilyRepositoryProtocol
     private let todoRepository: TodoRepository
+    private let mutationStore: SQLiteTodoMutationStoreRepository
     private let geoRepository: GeoRepository
     private let firestoreRecoveryMonitor = FirestoreNetworkRecoveryMonitor()
 
@@ -28,7 +29,9 @@ struct ParentodoApp: App {
             authRepository = AuthRepository()
             userRepository = UserRepository()
             familyRepository = FamilyRepository()
-            todoRepository = TodoRepository()
+            let store = Self.makeMutationStore()
+            mutationStore = store
+            todoRepository = TodoRepository(mutationStore: store)
             geoRepository = GeoRepository()
             return
         }
@@ -81,6 +84,7 @@ struct ParentodoApp: App {
         Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)
 
         let repos = Self.initRepositoriesWithObjCGuard()
+        mutationStore = repos.mutationStore
         authRepository = repos.auth
         userRepository = repos.user
         familyRepository = repos.family
@@ -94,6 +98,7 @@ struct ParentodoApp: App {
         let family: FamilyRepository
         let todo: TodoRepository
         let geo: GeoRepository
+        let mutationStore: SQLiteTodoMutationStoreRepository
     }
 
     /// Wrap post-Firebase setup in ObjC exception catcher.
@@ -105,6 +110,7 @@ struct ParentodoApp: App {
         var family: FamilyRepository?
         var todo: TodoRepository?
         var geo: GeoRepository?
+        var mutationStore: SQLiteTodoMutationStoreRepository?
 
         if let error = ObjCExceptionCatcher.runCatching({
             if let clientID = FirebaseApp.app()?.options.clientID {
@@ -113,17 +119,20 @@ struct ParentodoApp: App {
             auth = AuthRepository()
             user = UserRepository()
             family = FamilyRepository()
-            todo = TodoRepository()
+            let store = Self.makeMutationStore()
+            mutationStore = store
+            todo = TodoRepository(mutationStore: store)
             geo = GeoRepository()
         }) {
             recordStartupException(error)
         }
 
         guard let authValue = auth, let userValue = user,
-              let familyValue = family, let todoValue = todo, let geoValue = geo else {
+              let familyValue = family, let todoValue = todo, let geoValue = geo,
+              let storeValue = mutationStore else {
             fatalError("Repository initialization failed silently")
         }
-        return Repositories(auth: authValue, user: userValue, family: familyValue, todo: todoValue, geo: geoValue)
+        return Repositories(auth: authValue, user: userValue, family: familyValue, todo: todoValue, geo: geoValue, mutationStore: storeValue)
     }
 
     private static func recordStartupException(_ error: Error) -> Never {
@@ -136,6 +145,15 @@ struct ParentodoApp: App {
         ])
         CrashLogger.log("FATAL NSException during startup: \(name) — \(reason)")
         fatalError("Startup NSException recorded to Crashlytics: \(name) — \(reason)")
+    }
+
+    private static func makeMutationStore() -> SQLiteTodoMutationStoreRepository {
+        do {
+            return try SQLiteTodoMutationStoreRepository()
+        } catch {
+            CrashLogger.recordError(error, context: ["phase": "mutation-store-migration"])
+            fatalError("Durable mutation store initialization failed: \(error)")
+        }
     }
 
     private static let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
