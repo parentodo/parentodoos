@@ -8,7 +8,7 @@ import GoogleSignIn
 @main
 struct ParentodoApp: App {
     @State private var appState = AppState()
-    @State private var familyDataStore = FamilyDataStore()
+    @State private var familyDataStore: FamilyDataStore
     @State private var rescheduleCoordinator = RescheduleCoordinator(
         notificationCenter: LiveNotificationCenter()
     )
@@ -18,28 +18,79 @@ struct ParentodoApp: App {
     private let userRepository: UserRepository
     private let familyRepository: FamilyRepositoryProtocol
     private let todoRepository: TodoRepository
+    private let mutationStore: SQLiteTodoMutationStoreRepository
     private let geoRepository: GeoRepository
     private let firestoreRecoveryMonitor = FirestoreNetworkRecoveryMonitor()
 
     init() {
-        // Skip ALL Firebase in test host — the worktree build may not have
-        // GoogleService-Info.plist bundled, and tests use mocks anyway.
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
-            authRepository = AuthRepository()
-            userRepository = UserRepository()
-            familyRepository = FamilyRepository()
-            todoRepository = TodoRepository()
-            geoRepository = GeoRepository()
+        if Self.isTesting {
+            if FirebaseApp.app() == nil {
+                FirebaseApp.configure()
+            }
+            let repos = Self.makeTestRepositories()
+            authRepository = repos.auth
+            userRepository = repos.user
+            familyRepository = repos.family
+            todoRepository = repos.todo
+            mutationStore = repos.mutationStore
+            geoRepository = repos.geo
+            _familyDataStore = State(initialValue: FamilyDataStore(
+                todoRepo: todoRepository, familyRepo: familyRepository, userRepo: userRepository
+            ))
             return
         }
 
         UNUserNotificationCenter.current().delegate = notificationDelegate
+        Self.configureFirebase()
+        let repos = Self.initRepositoriesWithObjCGuard()
+        authRepository = repos.auth
+        userRepository = repos.user
+        familyRepository = repos.family
+        todoRepository = repos.todo
+        mutationStore = repos.mutationStore
+        geoRepository = repos.geo
+        _familyDataStore = State(initialValue: FamilyDataStore(
+            todoRepo: todoRepository, familyRepo: familyRepository, userRepo: userRepository
+        ))
+    }
 
+}
+
+extension ParentodoApp {
+    private static func makeTestRepositories() -> Repositories {
+        let auth = AuthRepository()
+        let user = UserRepository()
+        let family = FamilyRepository()
+        let mutationStore = makeMutationStore()
+        let api = TodoLifecycleAPIClientRepository()
+        let todo = TodoRepository(
+            mutationStore: mutationStore,
+            serverMutationAPI: api,
+            lifecycleAPI: api
+        )
+        return Repositories(
+            auth: auth, user: user, family: family, todo: todo,
+            geo: GeoRepository(), mutationStore: mutationStore
+        )
+    }
+
+    private static func configureFirebase() {
         if FirebaseApp.app() == nil {
             FirebaseApp.configure()
         }
-
         #if DEBUG
+        configureDebugFirebase()
+        #endif
+        if !UserRepository.useEmulators {
+            for db in [Firestore.firestore(), Firestore.firestore(database: UserRepository.databaseName)] {
+                FirestoreCachePolicy.applyProductionCache(to: db)
+            }
+        }
+        Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)
+    }
+
+    #if DEBUG
+    private static func configureDebugFirebase() {
         if CommandLine.arguments.contains("--useEmulators") {
             UserRepository.useEmulators = true
             let host = "127.0.0.1"
@@ -55,38 +106,22 @@ struct ParentodoApp: App {
                 "Connected to Firebase Emulators (Auth:\(host):9099, Firestore:\(host):8080, DB:default)"
             )
         }
-        // --resetAuth: sign out any persisted Firebase Auth session before the app
-        // takes the first screen decision. UI tests that expect the Start screen
-        // (unauthenticated flow) pass this so simulator Keychain state from prior
-        // sessions doesn't short-circuit the login path.
         if CommandLine.arguments.contains("--resetAuth") {
             try? Auth.auth().signOut()
             CrashLogger.debugLog("--resetAuth: Firebase Auth session cleared")
         }
-        // Parse --childBirthDate=yyyy/MM/dd for AXe UI automation (skips DatePicker interaction)
+        configureDebugChildBirthDate()
+    }
+
+    private static func configureDebugChildBirthDate() {
         if let dateArg = CommandLine.arguments.first(where: { $0.hasPrefix("--childBirthDate=") }) {
             let value = String(dateArg.dropFirst("--childBirthDate=".count))
             UserDefaults.standard.set(value, forKey: "debug_childBirthDate")
         } else {
             UserDefaults.standard.removeObject(forKey: "debug_childBirthDate")
         }
-        #endif
-
-        if !UserRepository.useEmulators {
-            for db in [Firestore.firestore(), Firestore.firestore(database: UserRepository.databaseName)] {
-                FirestoreCachePolicy.applyProductionCache(to: db)
-            }
-        }
-
-        Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)
-
-        let repos = Self.initRepositoriesWithObjCGuard()
-        authRepository = repos.auth
-        userRepository = repos.user
-        familyRepository = repos.family
-        todoRepository = repos.todo
-        geoRepository = repos.geo
     }
+    #endif
 
     private struct Repositories {
         let auth: AuthRepository
@@ -94,6 +129,7 @@ struct ParentodoApp: App {
         let family: FamilyRepository
         let todo: TodoRepository
         let geo: GeoRepository
+        let mutationStore: SQLiteTodoMutationStoreRepository
     }
 
     /// Wrap post-Firebase setup in ObjC exception catcher.
@@ -105,6 +141,7 @@ struct ParentodoApp: App {
         var family: FamilyRepository?
         var todo: TodoRepository?
         var geo: GeoRepository?
+        var mutationStore: SQLiteTodoMutationStoreRepository?
 
         if let error = ObjCExceptionCatcher.runCatching({
             if let clientID = FirebaseApp.app()?.options.clientID {
@@ -113,17 +150,24 @@ struct ParentodoApp: App {
             auth = AuthRepository()
             user = UserRepository()
             family = FamilyRepository()
-            todo = TodoRepository()
+            let store = Self.makeMutationStore()
+            mutationStore = store
+            let api = TodoLifecycleAPIClientRepository()
+            todo = TodoRepository(mutationStore: store, serverMutationAPI: api, lifecycleAPI: api)
             geo = GeoRepository()
         }) {
             recordStartupException(error)
         }
 
         guard let authValue = auth, let userValue = user,
-              let familyValue = family, let todoValue = todo, let geoValue = geo else {
+              let familyValue = family, let todoValue = todo, let geoValue = geo,
+              let storeValue = mutationStore else {
             fatalError("Repository initialization failed silently")
         }
-        return Repositories(auth: authValue, user: userValue, family: familyValue, todo: todoValue, geo: geoValue)
+        return Repositories(
+            auth: authValue, user: userValue, family: familyValue,
+            todo: todoValue, geo: geoValue, mutationStore: storeValue
+        )
     }
 
     private static func recordStartupException(_ error: Error) -> Never {
@@ -136,6 +180,15 @@ struct ParentodoApp: App {
         ])
         CrashLogger.log("FATAL NSException during startup: \(name) — \(reason)")
         fatalError("Startup NSException recorded to Crashlytics: \(name) — \(reason)")
+    }
+
+    private static func makeMutationStore() -> SQLiteTodoMutationStoreRepository {
+        do {
+            return try SQLiteTodoMutationStoreRepository()
+        } catch {
+            CrashLogger.recordError(error, context: ["phase": "mutation-store-migration"])
+            fatalError("Durable mutation store initialization failed: \(error)")
+        }
     }
 
     private static let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -154,6 +207,13 @@ struct ParentodoApp: App {
                 .environment(appState)
                 .environment(familyDataStore)
                 .environment(rescheduleCoordinator)
+                .onChange(of: appState.currentUserUID) { _, _ in
+                    familyDataStore.resetSession()
+                }
+                .onChange(of: appState.currentFlow) { old, new in
+                    guard old == .main, new == .login || new == .onboarding else { return }
+                    familyDataStore.resetSession()
+                }
                 .onChange(of: familyDataStore.todosRevision) { _, _ in
                     rescheduleCoordinator.todos = familyDataStore.todos
                     rescheduleCoordinator.members = familyDataStore.members
@@ -167,11 +227,15 @@ struct ParentodoApp: App {
                             familyId: familyId,
                             repository: todoRepository
                         )
+                        await todoRepository.drainMutations(familyId: familyId)
                     }
                 }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active else { return }
                     FirestoreSyncRecoveryPolicy.scheduleRecoverySync()
+                    if let familyId = familyDataStore.familyId {
+                        Task { await todoRepository.drainMutations(familyId: familyId) }
+                    }
                 }
                 .task {
                     firestoreRecoveryMonitor.start()

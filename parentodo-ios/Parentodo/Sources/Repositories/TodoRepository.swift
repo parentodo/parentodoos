@@ -1,242 +1,123 @@
 import Foundation
 @preconcurrency import FirebaseFirestore
 
-// MARK: - Protocol
-
-@MainActor
-protocol TodoRepositoryProtocol: Sendable {
-    func createFromGuide(
-        familyId: String,
-        guide: Guide,
-        memberId: String,
-        anchorDate: Date
-    ) async throws
-
-    func fetchTodos(familyId: String) async throws -> [Todo]
-    func fetchOverduePendingTodos(familyId: String, today: String) async throws -> [Todo]
-    func fetchActivityFeed(
-        familyId: String,
-        startDate: Date,
-        endDate: Date,
-        limit: Int
-    ) async throws -> [TodoActivity]
-    func fetchGuides(familyId: String) async throws -> [GuideRecord]
-    func toggleTodoStatus(
-        familyId: String,
-        todoId: String,
-        currentStatus: TodoStatus,
-        actorMemberId: String
-    ) async throws
-    func softDeleteTodo(familyId: String, todoId: String, actorMemberId: String) async throws
-    func archiveTodo(familyId: String, todoId: String, actorMemberId: String) async throws
-    func restoreTodo(familyId: String, todoId: String, actorMemberId: String) async throws
-    func undoDeleteTodo(familyId: String, todoId: String, actorMemberId: String) async throws
-    func permanentlyDeleteTodo(familyId: String, todoId: String, actorMemberId: String) async throws
-    func unsubscribeGuide(familyId: String, guide: GuideRecord) async throws
-    func approveGuideUpgrade(familyId: String, guide: GuideRecord, toVersion: Int) async throws
-    func batchUpdateTodos(
-        familyId: String,
-        updates: [(todoId: String, fields: [String: Any])],
-        actorMemberId: String
-    ) async throws
-    func shiftTodosWithChainTransaction(
-        familyId: String,
-        targetTodoId: String,
-        affectedTodoIds: [String],
-        offset: DateComponents,
-        actorMemberId: String,
-        today: String,
-        expectedUpdatedAtByTodoId: [String: Date]
-    ) async throws -> [Todo]
-    func listenToTodos(familyId: String, onChange: @MainActor @escaping ([Todo]) -> Void) -> ListenerHandle?
-    func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo]
-    func fetchBriefingConfig(familyId: String) async throws -> BriefingConfig
-    func saveBriefingConfig(_ config: BriefingConfig, familyId: String) async throws
-    func updateTaskTypes(
-        familyId: String,
-        updates: [(todoId: String, taskType: TaskType)],
-        actorMemberId: String
-    ) async throws
-
-    // swiftlint:disable:next function_parameter_count
-    func createCustomTodos(
-        familyId: String,
-        title: String,
-        memberIds: [String],
-        subjectKind: SubjectKind,
-        guideId: String?,
-        windowStart: String,
-        windowEnd: String,
-        precision: Precision,
-        dueAt: Date?,
-        actorMemberId: String
-    ) async throws
-}
-
 // MARK: - Implementation
 
 @MainActor
-// swiftlint:disable:next type_body_length
 final class TodoRepository: TodoRepositoryProtocol {
-    lazy var db = Firestore.firestore(database: UserRepository.databaseName)
-    var chainShiftFailureInjection: TodoRepositoryChainShiftFailureInjection?
-    var guideCreationTodayProvider: @Sendable () -> Date = { Date() }
-    var guideCreationCalendar = Calendar(identifier: .gregorian)
-    private(set) var mutationPersistenceStartedForTesting = false
+    let lifecycleAPI: (any TodoLifecycleAPIClient)?
+    let mutationStore: (any TodoMutationStore)?
+    let serverMutationAPI: (any TodoServerMutationAPI)?
 
-    func markMutationPersistenceStartedForTesting() {
-        mutationPersistenceStartedForTesting = true
+    init(mutationStore: (any TodoMutationStore)? = nil,
+         serverMutationAPI: (any TodoServerMutationAPI)? = nil,
+         lifecycleAPI: (any TodoLifecycleAPIClient)? = nil) {
+        self.mutationStore = mutationStore
+        self.serverMutationAPI = serverMutationAPI
+        self.lifecycleAPI = lifecycleAPI
     }
 
-    /// Create a guide and all its resolved todos in a single atomic batch.
+    lazy var db = Firestore.firestore(database: UserRepository.databaseName)
+    var guideCreationTodayProvider: @Sendable () -> Date = { Date() }
+    var mutationRetryClock: @Sendable () -> Date = { Date() }
+    var mutationRetrySleeper: @Sendable (UInt64) async -> Void = { nanoseconds in
+        try? await Task.sleep(nanoseconds: nanoseconds)
+    }
+    var guideCreationCalendar = Calendar(identifier: .gregorian)
+    struct MutationDrainState {
+        var running = false
+        var wakeRequested = false
+        var retryTask: Task<Void, Never>?
+        var retryAt: Date?
+    }
+    var mutationDrainStates: [String: MutationDrainState] = [:]
+    func scheduleMutationDrain(familyId: String) {
+        Task { @MainActor [weak self] in
+            await self?.drainMutations(familyId: familyId)
+        }
+    }
+
+    func scheduleMutationRetry(familyId: String, retryAt: Date) {
+        var state = mutationDrainStates[familyId] ?? MutationDrainState()
+        if let scheduled = state.retryAt, scheduled <= retryAt {
+            return
+        }
+        state.retryTask?.cancel()
+        state.retryAt = retryAt
+        let delay = max(0, retryAt.timeIntervalSince(mutationRetryClock()))
+        state.retryTask = Task { @MainActor [weak self] in
+            let nanoseconds = UInt64(min(delay, 86_400) * 1_000_000_000)
+            await self?.mutationRetrySleeper(nanoseconds)
+            guard !Task.isCancelled else { return }
+            await self?.drainMutations(familyId: familyId)
+        }
+        mutationDrainStates[familyId] = state
+    }
+    var mutationConflictRefetch: (@MainActor @Sendable (String) async throws -> Void)?
+
+}
+@MainActor
+extension TodoRepository {
+
+    /// Creates or reactivates a Guide subscription through the authenticated API.
+    /// The server derives the canonical anchor from the authoritative Member.
     func createFromGuide(
         familyId: String,
         guide: Guide,
-        memberId: String,
-        anchorDate: Date
+        memberId: String
     ) async throws {
         try TodoCreateMutationValidator.validateGuideCreate(
             familyId: familyId,
             guide: guide,
             memberId: memberId
         )
-        let familyRef = db.collection("family").document(familyId)
-        let subscriptionRef = familyRef.collection("guideSubscriptions")
-            .document("\(guide.id)__\(memberId)")
-        let subscriptionExists = try await subscriptionRef.getDocument().exists
-        let existingSourceItemIds = try await existingGuideTodoSourceItemIds(
-            familyRef: familyRef,
-            subscriptionId: subscriptionRef.documentID
-        )
-        let batch = db.batch()
-        let anchorRef = AnchorRef(memberId: memberId, kind: AnchorKind(anchorType: guide.anchorType))
+        guard let api = lifecycleAPI else {
+            throw TodoRepositoryMutationError.storeUnavailable
+        }
 
-        // 1. Create or reactivate one subscription per Guide × Member pair.
-        // The deterministic document id is the lifecycle boundary for
-        // unsubscribe/version approval and resubscribe gap-fill.
-        if subscriptionExists {
-            batch.updateData(
-                guideSubscriptionResubscribeData(guideId: guide.id, memberId: memberId, anchorRef: anchorRef),
-                forDocument: subscriptionRef
+        let subscriptionRef = db.collection("family").document(familyId)
+            .collection("guideSubscriptions")
+            .document("\(guide.id)__\(memberId)")
+        let subscription = try await subscriptionRef.getDocument(source: .server)
+        if subscription.exists {
+            try await api.resubscribeGuide(
+                guideId: guide.id,
+                subjectMemberId: memberId,
+                expectedSubscriptionUpdatedAt: (subscription.data()?["updated_at"] as? Timestamp)?.dateValue()
             )
         } else {
-            batch.setData(
-                guideSubscriptionData(guideId: guide.id, memberId: memberId, anchorRef: anchorRef),
-                forDocument: subscriptionRef
+            try await api.subscribeGuide(
+                guideId: guide.id,
+                subjectMemberId: memberId,
+                expectedSubscriptionUpdatedAt: nil
             )
         }
-
-        let resolvedItems = GuideTodoCreationFilter.itemsToCreate(
-            guide: guide,
-            anchorDate: anchorDate,
-            today: guideCreationTodayProvider(),
-            calendar: guideCreationCalendar
-        )
-
-        // 3. Create only missing Todo documents. This keeps deterministic
-        // resubscribe idempotent and gap-fills guide items added while a
-        // subscription was inactive.
-        for resolvedItem in resolvedItems where !existingSourceItemIds.contains(resolvedItem.item.id) {
-            try appendGuideTodoCreation(
-                resolvedItem: resolvedItem,
-                familyRef: familyRef,
-                subscriptionId: subscriptionRef.documentID,
-                batch: batch,
-                guide: guide,
-                memberId: memberId,
-                anchorRef: anchorRef
-            )
-        }
-
-        mutationPersistenceStartedForTesting = true
-        try await batch.commit()
     }
 
-    private func guideSubscriptionData(
-        guideId: String,
-        memberId: String,
-        anchorRef: AnchorRef
-    ) -> [String: Any] {
-        [
-            "guide_id": guideId,
-            "guide_document_id": guideId,
-            "subject_kind": SubjectKind.member.rawValue,
-            "subject_member_id": memberId,
-            "anchor_ref": encodeAnchorRef(anchorRef),
-            "guide_version": 1,
-            "started_at": FieldValue.serverTimestamp(),
-            "unsubscribed_at": NSNull(),
-            "pending_upgrade_to": NSNull(),
-            "approved_at": NSNull(),
-            "created_at": FieldValue.serverTimestamp(),
-            "updated_at": FieldValue.serverTimestamp()
-        ]
-    }
 
-    private func guideSubscriptionResubscribeData(
-        guideId: String,
-        memberId: String,
-        anchorRef: AnchorRef
-    ) -> [String: Any] {
-        [
-            "guide_id": guideId,
-            "guide_document_id": guideId,
-            "subject_kind": SubjectKind.member.rawValue,
-            "subject_member_id": memberId,
-            "anchor_ref": encodeAnchorRef(anchorRef),
-            "guide_version": 1,
-            "unsubscribed_at": NSNull(),
-            "pending_upgrade_to": NSNull(),
-            "approved_at": NSNull(),
-            "updated_at": FieldValue.serverTimestamp()
-        ]
-    }
-
-    private func existingGuideTodoSourceItemIds(
-        familyRef: DocumentReference,
-        subscriptionId: String
-    ) async throws -> Set<String> {
-        let snapshot = try await familyRef.collection("todos")
-            .whereField("subscription_id", isEqualTo: subscriptionId)
-            .getDocuments(source: .server)
-        return Set(snapshot.documents.compactMap { $0.data()["source_guide_item_id"] as? String })
-    }
-
-    // swiftlint:disable:next function_parameter_count
-    func validateGuideTodoCreate(
-        todoId: String,
-        item: GuideItem,
-        memberId: String,
-        guideId: String,
-        subscriptionId: String,
-        anchorRef: AnchorRef
-    ) throws {
-        try TodoCreateMutationValidator.validateTodoDocumentCreate(
-            todoId: todoId,
-            title: item.title,
-            subjectKind: .member,
-            subjectMemberId: memberId,
-            guideId: guideId,
-            subscriptionId: subscriptionId,
-            anchorRef: anchorRef,
-            anchorOffset: nil,
-            scheduleRule: item.scheduleRule,
-            shiftIntent: .none,
-            status: .pending
-        )
-    }
-
-    /// Fetch all todos for a family, ordered by window_start.
+    /// Fetch all todos for a family, resolving Guide generations after reading
+    /// the subscription pointer. Sorting occurs after projection.
     func fetchTodos(familyId: String) async throws -> [Todo] {
-        let snapshot = try await db.collection("family").document(familyId)
-            .collection("todos")
-            .order(by: "window_start")
-            .getDocuments(source: .server)
-
-        let result = snapshot.documents.compactMap { doc in
-            todoFromDocument(doc)
-        }
-        CrashLogger.debugLog("[TodoRepo] fetchTodos: \(result.count)/\(snapshot.documents.count) docs")
+        let family = db.collection("family").document(familyId)
+        let todos = try await family.collection("todos").getDocuments(source: .server)
+        let subscriptions = try await family.collection("guideSubscriptions").getDocuments(source: .server)
+        let operations = Dictionary(uniqueKeysWithValues: subscriptions.documents.compactMap { doc -> (String, String)? in
+            let value = doc.data()["active_generation"]
+            if let operation = value as? String { return (doc.documentID, operation) }
+            if let pointer = value as? [String: Any],
+               let operation = pointer["operation_id"] as? String { return (doc.documentID, operation) }
+            return nil
+        })
+        let inactiveSubscriptions = Set(subscriptions.documents.compactMap { document in
+            document.data()["active"] as? Bool == false ? document.documentID : nil
+        })
+        let rows = todos.documents.map { ($0.documentID, $0.data()) }
+        let result = projectedTodos(
+            documents: rows,
+            activeOperationBySubscription: operations,
+            inactiveSubscriptionIds: inactiveSubscriptions
+        )
+        CrashLogger.debugLog("[TodoRepo] fetchTodos: \(result.count)/\(todos.documents.count) docs")
         return result
     }
 
@@ -267,7 +148,8 @@ final class TodoRepository: TodoRepositoryProtocol {
         return snapshot.documents.compactMap(activityFromDocument)
     }
 
-    /// Toggle a todo between pending and done.
+    /// Toggle a todo between pending and done through the callable API. The
+    /// durable operation is appended before any optimistic success is exposed.
     func toggleTodoStatus(
         familyId: String,
         todoId: String,
@@ -280,87 +162,105 @@ final class TodoRepository: TodoRepositoryProtocol {
             currentStatus: currentStatus,
             actorMemberId: actorMemberId
         )
-        mutationPersistenceStartedForTesting = true
-
-        let ref = db.collection("family").document(familyId)
-            .collection("todos").document(todoId)
-
-        let newStatus: TodoStatus = currentStatus == .pending ? .done : .pending
-        let updates = Self.statusToggleFieldsForTransaction(
-            currentStatus: currentStatus,
-            actorMemberId: actorMemberId
-        )
-        let activitiesCollection = db.collection("family").document(familyId)
-            .collection("activities")
-
-        nonisolated(unsafe) let transactionBlock = Self.makeStatusToggleTransactionBlock(
-            ref: ref,
-            todoId: todoId,
-            updates: updates,
-            newStatus: newStatus,
-            actorMemberId: actorMemberId,
-            activitiesCollection: activitiesCollection
-        )
-        _ = try await db.runTransaction(transactionBlock)
-    }
-
-    /// Batch update multiple todos atomically.
-    func batchUpdateTodos(
-        familyId: String,
-        updates: [(todoId: String, fields: [String: Any])],
-        actorMemberId: String
-    ) async throws {
-        try TodoUpdateMutationValidator.validateBatchUpdate(
+        guard let mutationStore else {
+            throw TodoRepositoryMutationError.storeUnavailable
+        }
+        let expected: Date
+        if let unresolved = try mutationStore.latestUnresolvedStatus(
             familyId: familyId,
-            updates: updates,
-            actorMemberId: actorMemberId
-        )
-        guard !updates.isEmpty else { return }
-        mutationPersistenceStartedForTesting = true
-
-        let familyRef = db.collection("family").document(familyId)
-        let todosCollection = familyRef.collection("todos")
-        let activitiesCollection = familyRef.collection("activities")
-        nonisolated(unsafe) let transactionBlock = Self.makeBatchUpdateTransactionBlock(
-            updates: updates,
-            todosCollection: todosCollection,
+            todoId: todoId
+        ) {
+            expected = unresolved.expectedUpdatedAt
+        } else {
+            let cached = try await db.collection("family")
+                .document(familyId)
+                .collection("todos")
+                .document(todoId)
+                .getDocument(source: .cache)
+            guard let timestamp = cached.data()?["updated_at"] as? Timestamp else {
+                throw TodoLifecycleAPIError.schema(
+                    "Todo updated_at is unavailable in the local revision cache"
+                )
+            }
+            expected = timestamp.dateValue()
+        }
+        let target: TodoStatus = currentStatus == .pending ? .done : .pending
+        let payload = TodoStatusTransitionPayload(
+            from: currentStatus,
+            to: target,
             actorMemberId: actorMemberId,
-            activitiesCollection: activitiesCollection
+            expectedUpdatedAt: expected
         )
-        _ = try await db.runTransaction(transactionBlock)
+        _ = try mutationStore.appendAtomically(
+            familyId: familyId,
+            todoId: todoId,
+            payload: .statusTransition(payload),
+            expectedUpdatedAt: expected
+        )
+        scheduleMutationDrain(familyId: familyId)
     }
+
 
     /// Listen to all todos for a family in real-time via snapshot listener.
-    /// Returns a `ListenerHandle` the caller MUST retain and cancel — otherwise the
-    /// underlying Firestore gRPC channel stays alive and the process won't exit
-    /// cleanly (manifested historically as a 300s xcodebuild timeout after all
-    /// tests pass). `FamilyDataStore.deinit` is the canonical cleanup site.
     func listenToTodos(
         familyId: String,
         onChange: @MainActor @escaping ([Todo]) -> Void
     ) -> ListenerHandle? {
-        let registration = db.collection("family").document(familyId)
-            .collection("todos")
-            .order(by: "window_start")
-            .addSnapshotListener { [weak self] snapshot, error in
-                if let error {
-                    CrashLogger.log("[TodoRepo] listener error: \(error)")
-                    return
-                }
-                guard let self, let snapshot else {
-                    CrashLogger.log("[TodoRepo] listener: self or snapshot nil")
-                    return
-                }
-                let todos = snapshot.documents.compactMap { doc in
-                    self.todoFromDocument(doc)
-                }
-                let src = snapshot.metadata.isFromCache ? "cache" : "server"
-                CrashLogger.log("[TodoRepo] listener: \(todos.count)/\(snapshot.documents.count) [\(src)]")
-                Task { @MainActor in
-                    onChange(todos)
-                }
+        listenToTodos(familyId: familyId, onChange: onChange, onListenerEvent: { _ in })
+    }
+
+    func listenToTodos(
+        familyId: String,
+        onChange: @MainActor @escaping ([Todo]) -> Void,
+        onListenerEvent: @MainActor @escaping (TodoListenerEvent) -> Void
+    ) -> ListenerHandle? {
+        let family = db.collection("family").document(familyId)
+        let state = TodoGenerationListenerState(
+            repository: self,
+            onChange: onChange,
+            onListenerEvent: onListenerEvent
+        )
+        let todoRegistration = family.collection("todos").addSnapshotListener { snapshot, error in
+            if let error {
+                CrashLogger.log("[TodoRepo] listener error: \(error)")
+                Task { @MainActor in state.updateTodosFailure(error.localizedDescription) }
+                return
             }
-        return FirestoreListenerHandle(registration)
+            guard let snapshot else { return }
+            let rows = snapshot.documents.map { ($0.documentID, $0.data()) }
+            Task { @MainActor in state.updateTodos(rows) }
+        }
+        let subscriptionRegistration = family.collection("guideSubscriptions").addSnapshotListener { snapshot, error in
+            if let error {
+                CrashLogger.log("[TodoRepo] subscription listener error: \(error)")
+                Task { @MainActor in state.updateSubscriptionsFailure(error.localizedDescription) }
+                return
+            }
+            guard let snapshot else { return }
+            let operations = Dictionary(uniqueKeysWithValues: snapshot.documents.compactMap { doc -> (String, String)? in
+                let value = doc.data()["active_generation"]
+                if let operation = value as? String { return (doc.documentID, operation) }
+                if let pointer = value as? [String: Any],
+                   let operation = pointer["operation_id"] as? String { return (doc.documentID, operation) }
+                return nil
+            })
+            let inactiveSubscriptions = Set(snapshot.documents.compactMap { document in
+                document.data()["active"] as? Bool == false ? document.documentID : nil
+            })
+            Task { @MainActor in
+                state.updateSubscriptions(
+                    operations,
+                    inactiveSubscriptionIds: inactiveSubscriptions
+                )
+            }
+        }
+        return CompositeFirestoreListenerHandle(
+            [
+                FirestoreListenerHandle(todoRegistration),
+                FirestoreListenerHandle(subscriptionRegistration)
+            ],
+            onCancel: { Task { @MainActor in state.invalidate() } }
+        )
     }
 
     /// Fetch all family members as FamilyMemberInfo (Foundation-only type).
@@ -411,31 +311,6 @@ final class TodoRepository: TodoRepositoryProtocol {
         ])
     }
 
-    /// Batch update task_type for multiple todos (used by TaskTypeMigration).
-    func updateTaskTypes(
-        familyId: String,
-        updates: [(todoId: String, taskType: TaskType)],
-        actorMemberId: String
-    ) async throws {
-        try TodoUpdateMutationValidator.validateTaskTypeUpdate(
-            familyId: familyId,
-            updates: updates,
-            actorMemberId: actorMemberId
-        )
-        guard !updates.isEmpty else { return }
-        mutationPersistenceStartedForTesting = true
-        let batch = db.batch()
-        for update in updates {
-            let ref = db.collection("family").document(familyId)
-                .collection("todos").document(update.todoId)
-            batch.updateData([
-                "task_type": update.taskType.rawValue,
-                "updated_at": FieldValue.serverTimestamp(),
-                "updated_by": actorMemberId
-            ], forDocument: ref)
-        }
-        try await batch.commit()
-    }
 
     nonisolated func encodeScheduleRule(_ rule: ScheduleRule) -> [String: Any]? {
         guard let data = try? JSONEncoder().encode(rule),

@@ -11,7 +11,11 @@ struct SettingViewModelCoverageTests {
     private func makeVM(uid: String? = "test-uid") -> SettingViewModel {
         let appState = AppState()
         appState.currentUserUID = uid
-        let vm = SettingViewModel(authRepository: MockAuthRepository(), appState: appState)
+        let vm = SettingViewModel(
+            authRepository: MockAuthRepository(),
+            todoRepository: MockTodoRepository(),
+            appState: appState
+        )
         vm.configureInvite(
             userRepository: MockUserRepository(),
             familyRepository: MockFamilyRepository()
@@ -39,8 +43,17 @@ struct SettingViewModelCoverageTests {
         let appState = AppState()
         appState.currentUserUID = "test-uid"
         appState.currentFlow = .main
-        let vm = SettingViewModel(authRepository: MockAuthRepository(), appState: appState)
+        let vm = SettingViewModel(
+            authRepository: MockAuthRepository(),
+            todoRepository: MockTodoRepository(),
+            appState: appState
+        )
+        vm.configureInvite(
+            userRepository: MockUserRepository(),
+            familyRepository: MockFamilyRepository()
+        )
 
+        await vm.requestLogoutConfirmation()
         await vm.performLogout()
 
         #expect(appState.currentFlow == .login)
@@ -61,21 +74,23 @@ struct SettingViewModelCoverageTests {
 
     // MARK: - configureInvite
 
-    @Test("configureInvite sets repositories")
-    @MainActor func configureInvite() {
+    @Test("configureInvite wires repositories for invite creation")
+    @MainActor func configureInvite() async throws {
         let appState = AppState()
+        appState.currentUserUID = "test-uid"
         let vm = SettingViewModel(authRepository: MockAuthRepository(), appState: appState)
+        let userRepo = MockUserRepository()
+        let familyRepo = MockFamilyRepository()
+        vm.configureInvite(userRepository: userRepo, familyRepository: familyRepo)
 
-        // Before configure — createAndShareInvite should be a no-op
         vm.createAndShareInvite()
-        #expect(vm.isCreatingInvite == false)
+        while vm.isCreatingInvite {
+            try await Task.sleep(nanoseconds: 1_000_000)
+        }
 
-        // After configure
-        vm.configureInvite(
-            userRepository: MockUserRepository(),
-            familyRepository: MockFamilyRepository()
-        )
-        // Now repos are set (can't verify directly but state is configured)
+        #expect(familyRepo.createInviteCalled)
+        #expect(vm.inviteError == nil)
+        #expect(vm.inviteURL?.contains("mock-invite-token") == true)
     }
 
     // MARK: - createAndShareInvite

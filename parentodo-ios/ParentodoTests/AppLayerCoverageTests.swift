@@ -7,19 +7,29 @@ import UserNotifications
 
 // MARK: - Test Helpers (local to this file)
 
+private func relativeDateString(_ offsetDays: Int) -> String {
+    let formatter = DateFormatter()
+    formatter.calendar = Calendar.current
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.dateFormat = "yyyy-MM-dd"
+    return formatter.string(from: Calendar.current.date(byAdding: .day, value: offsetDays, to: Date())!)
+}
+
 private func makeTodo(
     id: String = "todo-1",
     guideId: String? = "guide-1",
     title: String = "Test Todo",
     taskType: TaskType? = .hardLegalDeadline,
-    windowStart: String = "2026-04-01",
-    windowEnd: String = "2026-04-30",
+    subjectMemberId: String? = nil,
+    windowStart: String = relativeDateString(-30),
+    windowEnd: String = relativeDateString(365),
     status: TodoStatus = .open
 ) -> Todo {
     Todo(
         id: id,
         guideId: guideId,
         title: title,
+        subjectMemberIdOverride: subjectMemberId,
         scheduleRule: nil,
         sortOrder: 0,
         windowStart: windowStart,
@@ -32,6 +42,20 @@ private func makeTodo(
         taskType: taskType,
         createdAt: nil
     )
+}
+@MainActor
+private func awaitForegroundReschedule(_ coordinator: RescheduleCoordinator) async throws {
+    let generation = coordinator.rescheduleGeneration
+    coordinator.rescheduleOnForeground()
+    try await coordinator.waitForRescheduleForTesting(after: generation)
+}
+
+@MainActor
+private func awaitRescheduleCompletion(
+    _ coordinator: RescheduleCoordinator,
+    after generation: Int
+) async throws {
+    try await coordinator.waitForRescheduleForTesting(after: generation)
 }
 
 private func date(_ year: Int, _ month: Int, _ day: Int, hour: Int = 0, minute: Int = 0) -> Date {
@@ -117,6 +141,7 @@ struct RescheduleCoordinatorHabitTests {
 
     @Test("recordHabitCompletion creates and updates streak")
     @MainActor func recordCompletion() {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
         let today = Date()
@@ -130,6 +155,7 @@ struct RescheduleCoordinatorHabitTests {
 
     @Test("recordHabitMiss creates and updates streak")
     @MainActor func recordMiss() {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
         let today = Date()
@@ -143,6 +169,7 @@ struct RescheduleCoordinatorHabitTests {
 
     @Test("recordHabitCompletion then miss resets streak")
     @MainActor func completionThenMiss() {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
         let today = Date()
@@ -159,6 +186,7 @@ struct RescheduleCoordinatorHabitTests {
 
     @Test("multiple misses accumulate")
     @MainActor func multipleMisses() {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
         let today = Date()
@@ -176,18 +204,18 @@ struct RescheduleCoordinatorFullRescheduleTests {
 
     @Test("rescheduleOnForeground with empty todos produces no notifications")
     @MainActor func emptyTodos() async throws {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
         coordinator.todos = []
         coordinator.members = []
-        coordinator.rescheduleOnForeground()
-        // Wait for the internal Task to complete
-        try await Task.sleep(for: .milliseconds(100))
+        try await awaitForegroundReschedule(coordinator)
         #expect(mock.addedIdentifiers.isEmpty)
     }
 
     @Test("rescheduleOnForeground with hard legal todo schedules notifications")
     @MainActor func hardLegalTodo() async throws {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
         // Create a todo with a future deadline
@@ -195,39 +223,38 @@ struct RescheduleCoordinatorFullRescheduleTests {
             id: "legal-1",
             title: "Submit passport application",
             taskType: .hardLegalDeadline,
-            windowStart: "2026-04-10",
-            windowEnd: "2026-04-20",
-            status: .open
+            windowStart: relativeDateString(30),
+            windowEnd: relativeDateString(60),
+            status: .pending
         )
         coordinator.todos = [todo]
         coordinator.members = []
-        coordinator.rescheduleOnForeground()
-        try await Task.sleep(for: .milliseconds(200))
-        // Should have scheduled some notifications (exact count depends on date logic)
-        // The key thing is it doesn't crash and processes the todo
+        try await awaitForegroundReschedule(coordinator)
+        #expect(mock.addedIdentifiers.contains { $0.contains("legal-1") }, "Expected hard-legal notification descriptor")
     }
 
     @Test("rescheduleOnForeground with daily habit todo schedules repeating initial")
     @MainActor func dailyHabitTodo() async throws {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
         let todo = makeTodo(
             id: "habit-1",
             title: "Morning teeth brushing",
             taskType: .dailyRecurringHabit,
-            windowStart: "2026-04-01",
-            windowEnd: "2026-12-31",
-            status: .open
+            windowStart: relativeDateString(-30),
+            windowEnd: relativeDateString(365),
+            status: .pending
         )
         coordinator.todos = [todo]
         coordinator.members = []
-        coordinator.rescheduleOnForeground()
-        try await Task.sleep(for: .milliseconds(200))
-        // Initial descriptors should be added
+        try await awaitForegroundReschedule(coordinator)
+        #expect(mock.addedIdentifiers.contains("habit-1_initial_daily"), "Expected daily-habit initial descriptor")
     }
 
     @Test("rescheduleOnForeground with track 2 briefing todo schedules briefing")
     @MainActor func briefingTodo() async throws {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
         // Use a todo with future window that falls into "thisWeek" or "nextWeek"
@@ -245,20 +272,20 @@ struct RescheduleCoordinatorFullRescheduleTests {
         let todo = makeTodo(
             id: "briefing-1",
             title: "Check kindergarten registration",
-            taskType: .trueFuzzyWindow,
+            taskType: .annualCalendarEvent,
             windowStart: fmt.string(from: monday),
             windowEnd: fmt.string(from: sunday),
-            status: .open
+            status: .pending
         )
         coordinator.todos = [todo]
         coordinator.members = []
-        coordinator.rescheduleOnForeground()
-        try await Task.sleep(for: .milliseconds(200))
-        // Should schedule briefing descriptors for the matching window
+        try await awaitForegroundReschedule(coordinator)
+        #expect(mock.addedIdentifiers.contains { $0.contains("briefing") }, "Expected briefing descriptor")
     }
 
     @Test("rescheduleOnForeground skips done todos")
     @MainActor func skipsDoneTodos() async throws {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
         let todo = makeTodo(
@@ -267,22 +294,22 @@ struct RescheduleCoordinatorFullRescheduleTests {
             status: .done
         )
         coordinator.todos = [todo]
-        coordinator.rescheduleOnForeground()
-        try await Task.sleep(for: .milliseconds(200))
+        try await awaitForegroundReschedule(coordinator)
         #expect(mock.addedIdentifiers.isEmpty)
     }
 
     @Test("rescheduleOnForeground with cooldown habit skips follow-ups")
     @MainActor func cooldownHabitSkipsFollowups() async throws {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
         let todo = makeTodo(
             id: "habit-cool",
             title: "Exercise",
             taskType: .dailyRecurringHabit,
-            windowStart: "2026-01-01",
-            windowEnd: "2026-12-31",
-            status: .open
+            windowStart: relativeDateString(-30),
+            windowEnd: relativeDateString(365),
+            status: .pending
         )
         // Build up a streak past cooldown threshold (21 days)
         let today = Date()
@@ -293,22 +320,23 @@ struct RescheduleCoordinatorFullRescheduleTests {
 
         coordinator.todos = [todo]
         coordinator.members = []
-        coordinator.rescheduleOnForeground()
-        try await Task.sleep(for: .milliseconds(200))
-        // Follow-ups should be skipped due to cooldown; only initial descriptor should fire
+        try await awaitForegroundReschedule(coordinator)
+        #expect(mock.addedIdentifiers.contains("habit-cool_initial_daily"), "Expected cooldown initial descriptor")
+        #expect(!mock.addedIdentifiers.contains { $0.contains("followup") }, "Cooldown must suppress follow-ups")
     }
 
     @Test("rescheduleOnForeground with miss recovery adds suggestion to body")
     @MainActor func missRecoveryBody() async throws {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
         let todo = makeTodo(
             id: "habit-miss",
             title: "Reading",
             taskType: .dailyRecurringHabit,
-            windowStart: "2026-01-01",
-            windowEnd: "2026-12-31",
-            status: .open
+            windowStart: relativeDateString(-30),
+            windowEnd: relativeDateString(365),
+            status: .pending
         )
         // Record 3+ misses to trigger recovery suggestion
         let today = Date()
@@ -319,12 +347,19 @@ struct RescheduleCoordinatorFullRescheduleTests {
 
         coordinator.todos = [todo]
         coordinator.members = []
-        coordinator.rescheduleOnForeground()
-        try await Task.sleep(for: .milliseconds(200))
+        try await awaitForegroundReschedule(coordinator)
+        let suggestion = coordinator.habitStreaks["habit-miss"]?.missRecoverySuggestion
+        let recoveryBodies = Array(mock.addedBodies.values)
+        #expect(!recoveryBodies.isEmpty, "Expected emitted recovery notification")
+        #expect(suggestion != nil)
+        if let suggestion {
+            #expect(recoveryBodies.contains { $0.contains(suggestion) }, "Expected emitted body to contain the recovery suggestion")
+        }
     }
 
     @Test("rescheduleOnForeground removes stale notifications on second call")
     @MainActor func removesStaleNotifications() async throws {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
 
@@ -334,14 +369,12 @@ struct RescheduleCoordinatorFullRescheduleTests {
         let todo1 = makeTodo(
             id: "stale-1",
             taskType: .dailyRecurringHabit,
-            windowStart: "2026-01-01",
-            windowEnd: "2026-12-31",
-            status: .open
+            windowStart: relativeDateString(-30),
+            windowEnd: relativeDateString(365),
+            status: .pending
         )
         coordinator.todos = [todo1]
-        mock.drainMutationSignals()
-        coordinator.rescheduleOnForeground()
-        #expect(mock.waitForQuiescence(), "First rescheduleOnForeground did not go quiescent within timeout")
+        try await awaitForegroundReschedule(coordinator)
 
         let firstCallIds = mock.addedIdentifiers
 
@@ -351,34 +384,30 @@ struct RescheduleCoordinatorFullRescheduleTests {
         let todo2 = makeTodo(
             id: "fresh-1",
             taskType: .dailyRecurringHabit,
-            windowStart: "2026-01-01",
-            windowEnd: "2026-12-31",
-            status: .open
+            windowStart: relativeDateString(-30),
+            windowEnd: relativeDateString(365),
+            status: .pending
         )
         coordinator.todos = [todo2]
-        mock.drainMutationSignals()
-        coordinator.rescheduleOnForeground()
-        #expect(mock.waitForQuiescence(), "Second rescheduleOnForeground did not go quiescent within timeout")
+        try await awaitForegroundReschedule(coordinator)
 
-        // The old notification IDs from first call should have been removed.
-        // Gate on firstCallIds.isEmpty — if the first call didn't schedule
-        // anything (e.g. no qualifying todos), there's nothing to remove.
-        if !firstCallIds.isEmpty {
-            #expect(!mock.removedIdentifiers.isEmpty)
-        }
+        #expect(!firstCallIds.isEmpty, "First reschedule must emit identifiers before stale-removal assertion")
+        #expect(!mock.removedIdentifiers.isEmpty)
     }
 
     @Test("rescheduleOnForeground enriches body with member name")
     @MainActor func enrichesBodyWithMemberName() async throws {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
         let todo = makeTodo(
             id: "enrich-1",
             title: "Vaccination appointment",
             taskType: .dailyRecurringHabit,
-            windowStart: "2026-01-01",
-            windowEnd: "2026-12-31",
-            status: .open
+            subjectMemberId: "child-1",
+            windowStart: relativeDateString(-30),
+            windowEnd: relativeDateString(365),
+            status: .pending
         )
         let member = FamilyMemberInfo(
             id: "child-1",
@@ -390,23 +419,25 @@ struct RescheduleCoordinatorFullRescheduleTests {
         )
         coordinator.todos = [todo]
         coordinator.members = [member]
-        coordinator.rescheduleOnForeground()
-        try await Task.sleep(for: .milliseconds(200))
-        // Body enrichment is internal — we verify no crash and notifications were added
+        try await awaitForegroundReschedule(coordinator)
+        #expect(mock.addedBodies.values.contains { $0.contains("[Mina]") }, "Expected emitted body to contain member name")
     }
 
     @Test("schedulePendingReschedule debounces multiple calls")
     @MainActor func debounceMultipleCalls() async throws {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
         coordinator.todos = []
-        // Call multiple times rapidly — only the last should fire
+        let generation = coordinator.rescheduleGeneration
+
+        // Two rapid calls must coalesce into one completed reschedule.
         coordinator.schedulePendingReschedule()
         coordinator.schedulePendingReschedule()
-        coordinator.schedulePendingReschedule()
-        // Wait past debounce (2s) + buffer
-        try await Task.sleep(for: .milliseconds(2200))
-        // No crash, and the debounce correctly cancelled earlier tasks
+        try await awaitRescheduleCompletion(coordinator, after: generation)
+
+        #expect(coordinator.rescheduleGeneration == generation + 1)
+        #expect(mock.addedIdentifiers.isEmpty, "Empty todo debounce should not schedule notifications")
     }
 
     @Test("rescheduleOnForeground refreshes repeating notifications when content changes but identifier stays the same")
@@ -424,7 +455,7 @@ struct RescheduleCoordinatorFullRescheduleTests {
             taskType: .annualCalendarEvent,
             windowStart: todayString,
             windowEnd: todayString,
-            status: .open
+            status: .pending
         )
         coordinator.todos = [todo]
 
@@ -435,8 +466,7 @@ struct RescheduleCoordinatorFullRescheduleTests {
             withinAMonth: BriefingWindowConfig(hour: 20, minute: 0, weekday: 1, enabled: true)
         )
         await coordinator.loadBriefingConfig(familyId: "fam-1", repository: repo)
-        coordinator.rescheduleOnForeground()
-        try await Task.sleep(for: .milliseconds(300))
+        try await awaitForegroundReschedule(coordinator)
         #expect(mock.addHistory.filter { $0 == "briefing_today_repeating" }.count == 1)
 
         repo.stubbedBriefingConfig = BriefingConfig(
@@ -447,8 +477,7 @@ struct RescheduleCoordinatorFullRescheduleTests {
         )
         mock.removedIdentifiers.removeAll()
         await coordinator.loadBriefingConfig(familyId: "fam-1", repository: repo)
-        coordinator.rescheduleOnForeground()
-        try await Task.sleep(for: .milliseconds(300))
+        try await awaitForegroundReschedule(coordinator)
         #expect(mock.removedIdentifiers.contains("briefing_today_repeating"))
         #expect(mock.addHistory.filter { $0 == "briefing_today_repeating" }.count == 2)
     }
@@ -456,7 +485,7 @@ struct RescheduleCoordinatorFullRescheduleTests {
 
 // MARK: - NotificationDelegate Tests
 
-@Suite("NotificationDelegate — Categories & Actions")
+@Suite("NotificationDelegate — Categories & Actions", .serialized)
 struct NotificationDelegateTests {
 
     @Test("init registers categories without crash")
@@ -502,8 +531,8 @@ struct NotificationDelegateTests {
     @Test("retryPendingActions with empty queue does nothing")
     func retryEmpty() {
         let delegate = NotificationDelegate()
-        // Clear any leftover data
         UserDefaults.standard.removeObject(forKey: "pendingNotificationActions")
+        defer { UserDefaults.standard.removeObject(forKey: "pendingNotificationActions") }
         delegate.retryPendingActions()
         // No crash — early return on empty
     }
@@ -511,47 +540,63 @@ struct NotificationDelegateTests {
     // retryPendingActions tests removed — internal notification posting
     // uses async dispatch that doesn't complete synchronously in test context.
 
-    @Test("retryPendingActions processes valid entries without crash")
+    @Test("retryPendingActions processes valid entries and emits actions")
     func retryClearsDefaults() {
         let delegate = NotificationDelegate()
+        let capture = ActionCapture()
+        let center = NotificationCenter.default
+        let tokens = [
+            center.addObserver(forName: .notificationActionDone, object: nil, queue: nil) { note in
+                capture.values.append(note.userInfo?[NotificationUserInfoKey.todoId] as? String ?? "")
+            },
+            center.addObserver(forName: .notificationActionSnooze, object: nil, queue: nil) { note in
+                capture.values.append(note.userInfo?[NotificationUserInfoKey.todoId] as? String ?? "")
+            }
+        ]
+        defer {
+            tokens.forEach(center.removeObserver)
+            UserDefaults.standard.removeObject(forKey: "pendingNotificationActions")
+        }
         let pending: [[String: String]] = [
             ["todoId": "todo-1", "action": "done"],
             ["todoId": "todo-2", "action": "snooze"]
         ]
         UserDefaults.standard.set(pending, forKey: "pendingNotificationActions")
-
-        // Should not crash
         delegate.retryPendingActions()
-
-        // Cleanup for test isolation
-        UserDefaults.standard.removeObject(forKey: "pendingNotificationActions")
+        #expect(capture.values == ["todo-1", "todo-2"])
+        #expect(UserDefaults.standard.array(forKey: "pendingNotificationActions") == nil)
     }
 
-    @Test("retryPendingActions handles invalid entries without crash")
+    @Test("retryPendingActions rejects invalid entries without emitting actions")
     func retrySkipsInvalid() {
         let delegate = NotificationDelegate()
+        let capture = ActionCapture()
+        let token = NotificationCenter.default.addObserver(forName: .notificationActionDone, object: nil, queue: nil) { _ in
+            capture.count += 1
+        }
+        defer {
+            NotificationCenter.default.removeObserver(token)
+            UserDefaults.standard.removeObject(forKey: "pendingNotificationActions")
+        }
         let pending: [[String: String]] = [
-            ["todoId": "todo-1"],  // missing "action"
-            ["action": "done"],  // missing "todoId"
-            ["todoId": "todo-2", "action": "unknownAction"]  // invalid action
+            ["todoId": "todo-1"],
+            ["action": "done"],
+            ["todoId": "todo-2", "action": "unknownAction"]
         ]
         UserDefaults.standard.set(pending, forKey: "pendingNotificationActions")
-
-        // Should not crash even with invalid entries
         delegate.retryPendingActions()
-
-        // Cleanup for test isolation
-        UserDefaults.standard.removeObject(forKey: "pendingNotificationActions")
+        #expect(capture.count == 0)
+        #expect(UserDefaults.standard.array(forKey: "pendingNotificationActions") == nil)
     }
-}
 
+}
 // MARK: - BriefingScheduler Extended Tests
 
 @Suite("BriefingScheduler — triggerTime & withinAMonth")
 struct BriefingSchedulerCoverageTests {
 
     @Test("triggerTime for today window uses configured hour/minute")
-    func triggerTimeToday() {
+    func triggerTimeToday() throws {
         let today = date(2026, 4, 12)
         let config = BriefingConfig(
             today: BriefingWindowConfig(hour: 7, minute: 30, weekday: nil, enabled: true),
@@ -572,13 +617,12 @@ struct BriefingSchedulerCoverageTests {
         )
         #expect(!descs.isEmpty)
         // The descriptor for "today" should have hour=7, minute=30
-        if let todayDesc = descs.first(where: { $0.identifier.contains("today") }) {
-            let cal = Calendar.current
-            let h = cal.component(.hour, from: todayDesc.triggerDate)
-            let m = cal.component(.minute, from: todayDesc.triggerDate)
-            #expect(h == 7)
-            #expect(m == 30)
-        }
+        let todayDesc = try #require(descs.first(where: { $0.identifier.contains("today") }))
+        let cal = Calendar.current
+        let h = cal.component(.hour, from: todayDesc.triggerDate)
+        let m = cal.component(.minute, from: todayDesc.triggerDate)
+        #expect(h == 7)
+        #expect(m == 30)
     }
 
     @Test("withinAMonth window assigns correctly for 3-week-out todo")
@@ -657,7 +701,7 @@ struct BriefingSchedulerCoverageTests {
     }
 
     @Test("descriptors produces congratulatory for done todos")
-    func congratulatoryForDone() {
+    func congratulatoryForDone() throws {
         let today = date(2026, 4, 12)
         let todo = makeTodo(
             id: "cong-1",
@@ -667,10 +711,9 @@ struct BriefingSchedulerCoverageTests {
             status: .done
         )
         let descs = BriefingScheduler.descriptors(track2Todos: [todo], today: today)
-        if let todayDesc = descs.first(where: { $0.identifier.contains("today") }) {
-            #expect(todayDesc.priority == .low)
-            #expect(todayDesc.title.contains("all done"))
-        }
+        let todayDesc = try #require(descs.first(where: { $0.identifier.contains("today") }))
+        #expect(todayDesc.priority == .low)
+        #expect(todayDesc.title.contains("all done"))
     }
 
     @Test("descriptors for thisWeek window")
@@ -778,7 +821,7 @@ struct BriefingSchedulerCoverageTests {
     }
 
     @Test("descriptors truncates preview to maxPreviewItems")
-    func previewTruncation() {
+    func previewTruncation() throws {
         let today = date(2026, 4, 12)
         // Create 5 todos in the same window
         let todos = (1...5).map { i in
@@ -795,14 +838,12 @@ struct BriefingSchedulerCoverageTests {
         let descs = BriefingScheduler.descriptors(
             track2Todos: todos, today: today, displayConfig: config
         )
-        if let todayDesc = descs.first(where: { $0.identifier.contains("today") }) {
-            // Body should contain "+3 more" (5 - 2 = 3)
-            #expect(todayDesc.body.contains("+3 more"))
-        }
+        let todayDesc = try #require(descs.first(where: { $0.identifier.contains("today") }))
+        #expect(todayDesc.body.contains("+3 more"))
     }
 
     @Test("descriptors with mix of open and done todos")
-    func mixedOpenAndDone() {
+    func mixedOpenAndDone() throws {
         let today = date(2026, 4, 12)
         let openTodo = makeTodo(
             id: "mix-open",
@@ -823,14 +864,13 @@ struct BriefingSchedulerCoverageTests {
         let descs = BriefingScheduler.descriptors(
             track2Todos: [openTodo, doneTodo], today: today
         )
-        if let todayDesc = descs.first(where: { $0.identifier.contains("today") }) {
-            #expect(todayDesc.title.contains("1 task pending"))
-            #expect(todayDesc.priority == .medium)
-        }
+        let todayDesc = try #require(descs.first(where: { $0.identifier.contains("today") }))
+        #expect(todayDesc.title.contains("1 task pending"))
+        #expect(todayDesc.priority == .medium)
     }
 
     @Test("withinAMonth triggerTime uses configured weekday and time")
-    func withinAMonthTriggerTime() {
+    func withinAMonthTriggerTime() throws {
         let today = date(2026, 4, 12)
         let config = BriefingConfig(
             today: BriefingWindowConfig(hour: 8, minute: 0, weekday: nil, enabled: true),
@@ -848,12 +888,11 @@ struct BriefingSchedulerCoverageTests {
         let descs = BriefingScheduler.descriptors(
             track2Todos: [todo], today: today, briefingConfig: config
         )
-        if let wamDesc = descs.first(where: { $0.identifier.contains("within_a_month") }) {
-            let cal = Calendar.current
-            let h = cal.component(.hour, from: wamDesc.triggerDate)
-            #expect(h == 21)
-            #expect(wamDesc.repeats == true)
-        }
+        let wamDesc = try #require(descs.first(where: { $0.identifier.contains("within_a_month") }))
+        let cal = Calendar.current
+        let h = cal.component(.hour, from: wamDesc.triggerDate)
+        #expect(h == 21)
+        #expect(wamDesc.repeats == true)
     }
 }
 
@@ -1041,7 +1080,7 @@ private final class ThrowingMockNotificationCenter: NotificationScheduling, @unc
 private final class FailingMockTodoRepository: TodoRepositoryProtocol {
     struct MockError: Error {}
 
-    func createFromGuide(familyId: String, guide: Guide, memberId: String, anchorDate: Date) async throws {
+    func createFromGuide(familyId: String, guide: Guide, memberId: String) async throws {
         throw MockError()
     }
     func fetchTodos(familyId: String) async throws -> [Todo] { throw MockError() }
@@ -1063,6 +1102,7 @@ private final class FailingMockTodoRepository: TodoRepositoryProtocol {
     ) async throws {
         throw MockError()
     }
+    func undoTodoStatus(familyId: String, todoId: String, actorMemberId: String) async throws { throw MockError() }
     func softDeleteTodo(familyId: String, todoId: String, actorMemberId: String) async throws { throw MockError() }
     func archiveTodo(familyId: String, todoId: String, actorMemberId: String) async throws { throw MockError() }
     func restoreTodo(familyId: String, todoId: String, actorMemberId: String) async throws { throw MockError() }
@@ -1081,33 +1121,39 @@ private final class FailingMockTodoRepository: TodoRepositoryProtocol {
     ) async throws {
         throw MockError()
     }
-    func shiftTodosWithChainTransaction(
+    func shiftTodosWithChainCommitted(
         familyId: String,
         targetTodoId: String,
         affectedTodoIds: [String],
         offset: DateComponents,
         actorMemberId: String,
-        today: String,
         expectedUpdatedAtByTodoId: [String: Date]
     ) async throws -> [Todo] {
         throw MockError()
     }
     func listenToTodos(familyId: String, onChange: @MainActor @escaping ([Todo]) -> Void) -> ListenerHandle? { nil }
+    func listenToTodos(
+        familyId: String,
+        onChange: @MainActor @escaping ([Todo]) -> Void,
+        onListenerEvent: @MainActor @escaping (TodoListenerEvent) -> Void
+    ) -> ListenerHandle? { nil }
     func fetchMembers(familyId: String) async throws -> [FamilyMemberInfo] { throw MockError() }
     func fetchBriefingConfig(familyId: String) async throws -> BriefingConfig { throw MockError() }
     func saveBriefingConfig(_ config: BriefingConfig, familyId: String) async throws { throw MockError() }
-    func updateTaskTypes(
-        familyId: String,
-        updates: [(todoId: String, taskType: TaskType)],
-        actorMemberId: String
-    ) async throws {
-        throw MockError()
-    }
-    // swiftlint:disable:next function_parameter_count
     func createCustomTodos(
-        familyId: String, title: String, memberIds: [String], subjectKind: SubjectKind, guideId: String?,
-        windowStart: String, windowEnd: String, precision: Precision, dueAt: Date?, actorMemberId: String
+        familyId: String,
+        request: TodoCustomTodoRequest
     ) async throws {
         throw MockError()
     }
+    func enqueue(_ operation: TodoMutationOperation) throws { throw MockError() }
+    func nextQueuedMutation(familyId: String, todoId: String) throws -> TodoMutationOperation? { throw MockError() }
+    func nextReadyMutation(familyId: String, now: Date) throws -> TodoMutationOperation? { throw MockError() }
+    func replay(_ operation: TodoMutationOperation) async throws -> TodoMutationResult { throw MockError() }
+    func pendingMutationSummary(familyId: String) throws -> TodoMutationPendingSummary { throw MockError() }
+    func clearPendingMutations(familyId: String) throws { throw MockError() }
+}
+private final class ActionCapture: @unchecked Sendable {
+    var values: [String] = []
+    var count = 0
 }

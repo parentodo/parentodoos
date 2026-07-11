@@ -64,10 +64,13 @@ struct FamilyDataStoreCoverageAdditionalTests {
         #expect(store.completedCount(for: .all) == 1)
         #expect(store.deletedCount(for: .all) == 1)
         #expect(store.totalCount(for: .all) == 4)
-        #expect(store.totalCount(for: .thisYear) >= 3)
-        #expect(store.totalCount(for: .thisMonth) >= 2)
-        #expect(store.totalCount(for: .thisWeek) >= 1)
-        #expect(store.completionRatio(for: .thisWeek) >= 0)
+        #expect(store.totalCount(for: .thisYear) == 3)
+        #expect(store.totalCount(for: .thisMonth) == 2)
+        #expect(store.totalCount(for: .thisWeek) == 1)
+        #expect(store.completedCount(for: .thisWeek) == 1)
+        #expect(store.deletedCount(for: .thisWeek) == 1)
+        #expect(store.completionRatio(for: .thisWeek) == 1.0)
+        #expect(store.completionPercentage(for: .thisWeek) == 100)
         #expect(store.completionPercentage(for: .all) == 25)
     }
 
@@ -114,16 +117,6 @@ struct FamilyDataStoreCoverageAdditionalTests {
 
     @Test("loadIfNeeded populates family state from repositories once")
     @MainActor func loadIfNeededPopulatesFamilyStateOnce() async {
-        let migrationDefaultsKey = "hasMigratedTaskTypes"
-        let previousMigrationValue = UserDefaults.standard.object(forKey: migrationDefaultsKey)
-        UserDefaults.standard.removeObject(forKey: migrationDefaultsKey)
-        defer {
-            if let previousMigrationValue {
-                UserDefaults.standard.set(previousMigrationValue, forKey: migrationDefaultsKey)
-            } else {
-                UserDefaults.standard.removeObject(forKey: migrationDefaultsKey)
-            }
-        }
         let todoRepo = MockTodoRepository()
         let userRepo = MockUserRepository()
         todoRepo.stubbedMembers = [makeMember(id: "child-1", role: .child)]
@@ -141,6 +134,10 @@ struct FamilyDataStoreCoverageAdditionalTests {
         #expect(store.members.map(\.id) == ["child-1"])
         #expect(store.activeGuides.map(\.id) == ["active-1"])
         #expect(store.isLoaded)
+        #expect(userRepo.fetchFamilyIdCallCount == 1)
+        #expect(todoRepo.fetchMembersCallCount == 1)
+        #expect(todoRepo.fetchGuidesCallCount == 1)
+        #expect(todoRepo.listenToTodosCallCount == 1)
     }
 
     @Test("activity feed guard and success paths update loading state")
@@ -179,7 +176,7 @@ struct FamilyDataStoreCoverageAdditionalTests {
         }
 
         do {
-            try await store.createFromGuide(guide: guide, memberId: "child-1", anchorDate: Date())
+            try await store.createFromGuide(guide: guide, memberId: "child-1")
             Issue.record("expected missing family error")
         } catch {
             #expect(error.localizedDescription == "Family not loaded. Please try again.")

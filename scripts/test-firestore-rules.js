@@ -12,6 +12,31 @@ const PROJECT_ID = process.env.GCLOUD_PROJECT || "parentodo-4e4c6";
 const DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || "(default)";
 const BASE = `${FIRESTORE_URL}/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents`;
 const DOCUMENT_NAME_BASE = `projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents`;
+const admin = require("../functions/node_modules/firebase-admin");
+const adminApp = admin.initializeApp({ projectId: PROJECT_ID }, `rules-harness-${Date.now()}`);
+const adminDb = adminApp.firestore();
+
+function decodeValue(value) {
+  if (value == null || !value) return value;
+  if ("nullValue" in value) return null;
+  if ("stringValue" in value) return value.stringValue;
+  if ("integerValue" in value) return Number(value.integerValue);
+  if ("doubleValue" in value) return value.doubleValue;
+  if ("booleanValue" in value) return value.booleanValue;
+  if ("timestampValue" in value) return new Date(value.timestampValue);
+  if ("arrayValue" in value) return (value.arrayValue.values || []).map(decodeValue);
+  if ("mapValue" in value) return Object.fromEntries(Object.entries(value.mapValue.fields || {}).map(([k, v]) => [k, decodeValue(v)]));
+  throw new Error(`Unsupported fixture value: ${JSON.stringify(value)}`);
+}
+
+async function seedAdmin(path, fields) {
+  await adminDb.doc(path).set(Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, decodeValue(v)])));
+}
+
+async function readAdmin(path) {
+  const snapshot = await adminDb.doc(path).get();
+  return snapshot.exists ? snapshot.data() : null;
+}
 
 const s = (value) => value == null ? { nullValue: null } : { stringValue: value };
 const i = (value) => ({ integerValue: String(value) });
@@ -38,9 +63,19 @@ async function signUp(label) {
   return res.json();
 }
 
-async function firestore(method, path, token, fields) {
+async function firestore(method, path, token, fields, { seed = false } = {}) {
   const body = fields === undefined ? undefined : JSON.stringify({ fields });
-  return fetch(`${BASE}/${path}`, {
+  const protectedMutation = (path.includes("/todos/") || path.includes("/activities/"))
+    && ["PATCH", "DELETE"].includes(method);
+  const before = protectedMutation ? await readAdmin(path) : null;
+  if (protectedMutation && seed && before == null) {
+    await seedAdmin(path, fields || (path.includes("/activities/") ? activity() : validTodo()));
+  }
+  const seeded = protectedMutation ? await readAdmin(path) : null;
+  if (protectedMutation && seed && !seeded) {
+    throw new Error(`${path}: Admin fixture was not seeded before protected mutation`);
+  }
+  const res = await fetch(`${BASE}/${path}`, {
     method,
     headers: {
       ...(body ? { "Content-Type": "application/json" } : {}),
@@ -48,6 +83,13 @@ async function firestore(method, path, token, fields) {
     },
     body,
   });
+  if (protectedMutation && seeded && [401, 403].includes(res.status)) {
+    const after = await readAdmin(path);
+    if (JSON.stringify(after) !== JSON.stringify(seeded)) {
+      throw new Error(`${path}: denied mutation changed the Admin-seeded document`);
+    }
+  }
+  return res;
 }
 
 async function commit(writes, token) {
@@ -244,18 +286,57 @@ async function main() {
     owner.idToken,
     memberDoc(null, "child", { legacy_avatar_url: s("https://example.invalid/avatar.png") })
   ));
+  await expectDenied("non-active family user cannot add outsider user id", firestore(
+    "PATCH",
+    root,
+    familyUser.idToken,
+    familyDoc(owner.localId, [], [owner.localId, familyUser.localId, outsider.localId], [owner.localId])
+  ));
+  await expectDenied("non-active family user cannot rebind family creator", firestore(
+    "PATCH",
+    root,
+    familyUser.idToken,
+    familyDoc(outsider.localId, [], [owner.localId, familyUser.localId], [owner.localId])
+  ));
+  await expectDenied("non-active family user cannot promote parent list", firestore(
+    "PATCH",
+    root,
+    familyUser.idToken,
+    familyDoc(owner.localId, [], [owner.localId, familyUser.localId], [owner.localId, familyUser.localId])
+  ));
+  await expectDenied("non-active family user cannot rebind member role", firestore(
+    "PATCH",
+    `${root}/members/child-1`,
+    familyUser.idToken,
+    memberDoc(null, "parent")
+  ));
+  await expectDenied("non-active family user cannot rebind member user id", firestore(
+    "PATCH",
+    `${root}/members/child-1`,
+    familyUser.idToken,
+    memberDoc(familyUser.localId, "child")
+  ));
   await expectDenied("non-member cannot write family todo", firestore("PATCH", `${root}/todos/nonmember`, outsider.idToken, validTodo()));
 
-  await expectAllowed("valid pinned family todo is accepted", firestore("PATCH", `${root}/todos/todo-ok`, owner.idToken, validTodo()));
-  await expectAllowed("valid guide subscription is accepted", firestore("PATCH", `${root}/guideSubscriptions/birth-basic__child-1`, owner.idToken, guideSubscription()));
+  await expectDenied("client Todo create is denied; Admin fixture remains unchanged", firestore("PATCH", `${root}/todos/todo-ok`, owner.idToken, validTodo()));
+  await seedAdmin(`${root}/todos/todo-ok`, validTodo());
+  const metadataTodo = validTodo();
+  await seedAdmin(`${root}/todos/metadata-only`, metadataTodo);
+  await expectAllowed("document-local memo metadata update remains allowed", firestore(
+    "PATCH",
+    `${root}/todos/metadata-only`,
+    owner.idToken,
+    { ...metadataTodo, memo: s("metadata-only"), updated_at: ts() }
+  ));
+  await expectDenied("client guide subscription write is denied", firestore("PATCH", `${root}/guideSubscriptions/birth-basic__child-1`, owner.idToken, guideSubscription()));
   await expectDenied("guide subscription with unsupported field is rejected", firestore(
     "PATCH",
     `${root}/guideSubscriptions/birth-basic__child-1-unsupported`,
     owner.idToken,
     guideSubscription({ legacy_guide_item_id: s("legacy-rule") })
   ));
-  await expectAllowed("valid guide todo with app schedule rule is accepted", firestore("PATCH", `${root}/todos/guide-ok`, owner.idToken, validGuideTodo()));
-  await expectAllowed("valid guide todo with week-of-month target is accepted", firestore(
+  await expectDenied("client guide todo create with schedule rule is denied", firestore("PATCH", `${root}/todos/guide-ok`, owner.idToken, validGuideTodo()));
+  await expectDenied("client guide todo with week-of-month target is denied", firestore(
     "PATCH",
     `${root}/todos/guide-week-of-month`,
     owner.idToken,
@@ -269,7 +350,7 @@ async function main() {
       }),
     })
   ));
-  await expectAllowed("valid schedule rule with month portion window and minimum interval is accepted", firestore(
+  await expectDenied("client schedule rule with minimum interval is denied", firestore(
     "PATCH",
     `${root}/todos/guide-min-interval`,
     owner.idToken,
@@ -301,7 +382,7 @@ async function main() {
       }),
     })
   ));
-  await expectAllowed("valid schedule rule with snake_case schedule aliases is accepted", firestore(
+  await expectDenied("client schedule rule with snake_case aliases is denied", firestore(
     "PATCH",
     `${root}/todos/guide-snake-case-schedule`,
     owner.idToken,
@@ -337,13 +418,18 @@ async function main() {
     owner.idToken,
     guideSubscription({ anchor_ref: n() })
   ));
-  await expectAllowed("activity append first entry is accepted", firestore("PATCH", `${root}/activities/act-1`, owner.idToken, activity()));
-  await expectAllowed("activity append second entry is accepted while existing entries remain immutable", firestore(
+  await expectDenied("client activity append is denied", firestore("PATCH", `${root}/activities/act-1`, owner.idToken, activity()));
+  await expectDenied("client activity append remains denied", firestore(
     "PATCH",
     `${root}/activities/act-2`,
     owner.idToken,
     activity({ action: s(".todoDone"), target_todo_ids: arr([s("todo-ok"), s("todo-done")]) })
   ));
+  await seedAdmin(`${root}/activities/act-1`, activity());
+  await seedAdmin(
+    `${root}/activities/act-2`,
+    activity({ action: s(".todoDone"), target_todo_ids: arr([s("todo-ok"), s("todo-done")]) })
+  );
   await expectDenied("activity with unsupported top-level field is rejected", firestore(
     "PATCH",
     `${root}/activities/act-unsupported-field`,
@@ -437,7 +523,8 @@ async function main() {
     owner.idToken,
     validTodo({ completed_at: ts(), completed_by: s("parent-1") })
   ));
-  await expectAllowed("done todo with completion actor and timestamp is accepted", firestore(
+  await seedAdmin(`${root}/todos/todo-done`, validTodo());
+  await expectDenied("client status update is denied", firestore(
     "PATCH",
     `${root}/todos/todo-done`,
     owner.idToken,
@@ -454,7 +541,7 @@ async function main() {
   await expectDenied("undetermined subject with member id is rejected", firestore("PATCH", `${root}/todos/bad-subject-undetermined-member`, owner.idToken, validTodo({ subject_kind: s("undetermined"), subject_member_id: s("child-1") })));
   await expectDenied("unknown subject kind is rejected", firestore("PATCH", `${root}/todos/bad-subject-kind`, owner.idToken, validTodo({ subject_kind: s("household"), subject_member_id: n() })));
   await expectDenied("null subject kind is rejected", firestore("PATCH", `${root}/todos/bad-subject-null-kind`, owner.idToken, validTodo({ subject_kind: n(), subject_member_id: n() })));
-  await expectAllowed("valid undetermined subject todo is accepted", firestore("PATCH", `${root}/todos/todo-undetermined-subject`, owner.idToken, validTodo({ subject_kind: s("undetermined"), subject_member_id: n() })));
+  await expectDenied("client todo write with undetermined subject is denied", firestore("PATCH", `${root}/todos/todo-undetermined-subject`, owner.idToken, validTodo({ subject_kind: s("undetermined"), subject_member_id: n() })));
   await expectDenied("todo with unsupported top-level field is rejected", firestore(
     "PATCH",
     `${root}/todos/bad-unsupported-field`,
@@ -589,12 +676,20 @@ async function main() {
     await expectDenied(`legacy todo field ${field} is rejected`, firestore("PATCH", `${root}/todos/legacy-${field}`, owner.idToken, legacy));
   }
 
-  await expectAllowed("archived todo with purge deadline and previous status is accepted", firestore(
+  await expectDenied("client archived todo write is denied", firestore(
     "PATCH",
     `${root}/todos/todo-archived`,
     owner.idToken,
     validTodo({ status: s("archived"), pending_purge_at: ts(minutesFromNow(30 * 24 * 60)), previous_status: s("pending") })
   ));
+  await seedAdmin(
+    `${root}/todos/todo-archived`,
+    validTodo({
+      status: s("archived"),
+      pending_purge_at: ts(minutesFromNow(30 * 24 * 60)),
+      previous_status: s("pending")
+    })
+  );
   await expectDenied("archived todo cannot jump directly to done", firestore(
     "PATCH",
     `${root}/todos/todo-archived`,
@@ -602,13 +697,14 @@ async function main() {
     validTodo({ status: s("done"), completed_at: ts(), completed_by: s("parent-1") })
   ));
 
-  await expectAllowed("pending todo can be archived with previous-status recovery fields", firestore(
+  await expectDenied("client lifecycle fixture write is denied", firestore(
     "PATCH",
     `${root}/todos/lifecycle-archive`,
     owner.idToken,
     validTodo()
   ));
-  await expectAllowed("archive lifecycle update is accepted", firestore(
+  await seedAdmin(`${root}/todos/lifecycle-archive`, validTodo());
+  await expectDenied("client archive lifecycle update is denied", firestore(
     "PATCH",
     `${root}/todos/lifecycle-archive`,
     owner.idToken,
@@ -618,14 +714,22 @@ async function main() {
       previous_status: s("pending"),
     })
   ));
-  await expectAllowed("archived todo restores to previous status and clears lifecycle fields", firestore(
+  await seedAdmin(
+    `${root}/todos/lifecycle-archive`,
+    validTodo({
+      status: s("archived"),
+      pending_purge_at: ts(minutesFromNow(30 * 24 * 60)),
+      previous_status: s("pending")
+    })
+  );
+  await expectDenied("client restore lifecycle update is denied", firestore(
     "PATCH",
     `${root}/todos/lifecycle-archive`,
     owner.idToken,
     validTodo()
   ));
   const archivedLifecyclePurgeTime = ts(minutesFromNow(30 * 24 * 60));
-  await expectAllowed("archived todo fixture for rejected transition writes is accepted", firestore(
+  await expectDenied("client lifecycle transition fixture write is denied", firestore(
     "PATCH",
     `${root}/todos/lifecycle-archive-reject`,
     owner.idToken,
@@ -635,6 +739,14 @@ async function main() {
       previous_status: s("pending"),
     })
   ));
+  await seedAdmin(
+    `${root}/todos/lifecycle-archive-reject`,
+    validTodo({
+      status: s("archived"),
+      pending_purge_at: archivedLifecyclePurgeTime,
+      previous_status: s("pending")
+    })
+  );
   await expectDenied("archived todo cannot transition directly to done", firestore(
     "PATCH",
     `${root}/todos/lifecycle-archive-reject`,
@@ -665,7 +777,7 @@ async function main() {
       previous_status: s("done"),
     })
   ));
-  await expectAllowed("done todo can be archived with completion fields cleared", firestore(
+  await expectDenied("client done lifecycle update is denied", firestore(
     "PATCH",
     `${root}/todos/lifecycle-archive-done`,
     owner.idToken,
@@ -675,7 +787,11 @@ async function main() {
       completed_by: s("parent-1"),
     })
   ));
-  await expectAllowed("archive done lifecycle update clears completion fields", firestore(
+  await seedAdmin(
+    `${root}/todos/lifecycle-archive-done`,
+    validTodo({ status: s("done"), completed_at: ts(), completed_by: s("parent-1") })
+  );
+  await expectDenied("client done archive lifecycle update is denied", firestore(
     "PATCH",
     `${root}/todos/lifecycle-archive-done`,
     owner.idToken,
@@ -687,7 +803,17 @@ async function main() {
       previous_status: s("done"),
     })
   ));
-  await expectAllowed("restore archived done writes completion pair", firestore(
+  await seedAdmin(
+    `${root}/todos/lifecycle-archive-done`,
+    validTodo({
+      status: s("archived"),
+      completed_at: n(),
+      completed_by: n(),
+      pending_purge_at: ts(minutesFromNow(30 * 24 * 60)),
+      previous_status: s("done")
+    })
+  );
+  await expectDenied("client restore lifecycle completion update is denied", firestore(
     "PATCH",
     `${root}/todos/lifecycle-archive-done`,
     owner.idToken,
@@ -725,7 +851,7 @@ async function main() {
     owner.idToken,
     validTodo({ pending_purge_at: ts(minutesFromNow(5)) })
   ));
-  await expectAllowed("archived todo pending future purge exists", firestore(
+  await expectDenied("client future purge fixture write is denied", firestore(
     "PATCH",
     `${root}/todos/lifecycle-purge-future`,
     owner.idToken,
@@ -735,12 +861,20 @@ async function main() {
       previous_status: s("pending"),
     })
   ));
+  await seedAdmin(
+    `${root}/todos/lifecycle-purge-future`,
+    validTodo({
+      status: s("archived"),
+      pending_purge_at: ts(minutesFromNow(5)),
+      previous_status: s("pending")
+    })
+  );
   await expectDenied("permanent purge rejects before pending_purge_at", firestore(
     "DELETE",
     `${root}/todos/lifecycle-purge-future`,
     owner.idToken
   ));
-  await expectAllowed("archived todo past purge deadline exists", firestore(
+  await expectDenied("client past purge fixture write is denied", firestore(
     "PATCH",
     `${root}/todos/lifecycle-purge-past`,
     owner.idToken,
@@ -750,12 +884,20 @@ async function main() {
       previous_status: s("pending"),
     })
   ));
-  await expectAllowed("permanent purge deletes after pending_purge_at", firestore(
+  await seedAdmin(
+    `${root}/todos/lifecycle-purge-past`,
+    validTodo({
+      status: s("archived"),
+      pending_purge_at: ts(minutesFromNow(-5)),
+      previous_status: s("pending")
+    })
+  );
+  await expectDenied("client permanent purge is denied", firestore(
     "DELETE",
     `${root}/todos/lifecycle-purge-past`,
     owner.idToken
   ));
-  await expectAllowed("archived todo past purge deadline remains for archived-parent denial", firestore(
+  await expectDenied("client archived-parent purge fixture write is denied", firestore(
     "PATCH",
     `${root}/todos/lifecycle-purge-archived-parent`,
     owner.idToken,
@@ -765,6 +907,14 @@ async function main() {
       previous_status: s("pending"),
     })
   ));
+  await seedAdmin(
+    `${root}/todos/lifecycle-purge-archived-parent`,
+    validTodo({
+      status: s("archived"),
+      pending_purge_at: ts(minutesFromNow(-5)),
+      previous_status: s("pending")
+    })
+  );
 
   await expectDenied("family user outside active-parent list cannot archive member", firestore("PATCH", `${root}/members/child-1`, familyUser.idToken, {
     ...memberDoc(null, "child"),
@@ -962,11 +1112,53 @@ async function main() {
       }),
     },
   ], partial.idToken));
+  // Lane E1b: every direct lifecycle/shift mutation is denied; callable Functions own these writes.
+  await expectDenied("E1b direct pinned write is denied", firestore(
+    "PATCH",
+    `${root}/todos/todo-ok`,
+    owner.idToken,
+    validTodo({
+      window_start: s("2026-06-02"),
+      window_end: s("2026-06-02"),
+      shift_intent: map({
+        kind: s("pinned"),
+        window_start: ts("2026-06-02T00:00:00.000Z"),
+        window_end: ts("2026-06-02T00:00:00.000Z"),
+        precision: s("day"),
+      }),
+    })
+  ));
+  await expectDenied("E1b direct window write is denied", firestore(
+    "PATCH",
+    `${root}/todos/todo-ok`,
+    owner.idToken,
+    validTodo({ window_start: s("2026-06-02"), window_end: s("2026-06-02") })
+  ));
+  await expectDenied("E1b direct schedule write is denied", firestore(
+    "PATCH",
+    `${root}/todos/todo-ok`,
+    owner.idToken,
+    validTodo({ schedule_rule: map({ calendar: s("gregorian"), target: map({ day: i(2) }) }) })
+  ));
+  await expectDenied("E1b direct shift write is denied", firestore(
+    "PATCH",
+    `${root}/todos/todo-ok`,
+    owner.idToken,
+    validTodo({ shift_intent: map({ kind: s("relativeOffset"), offset: map({ day: i(1) }) }) })
+  ));
+  await expectDenied("E1b direct chain write is denied", firestore(
+    "PATCH",
+    `${root}/todos/todo-ok`,
+    owner.idToken,
+    validTodo({ anchor_offset: map({ day: i(1) }) })
+  ));
 
   console.log(`Firestore rules tests passed: ${passed}`);
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+main()
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(() => adminApp.delete());

@@ -102,10 +102,12 @@ final class ScheduleShiftServiceTests: XCTestCase {
     }
 
     func test_pinnedChainShiftMovesPinnedWindowByDelta() throws {
-        let start = try XCTUnwrap(Date.fromISODateString("2026-04-10"))
-        let end = try XCTUnwrap(Date.fromISODateString("2026-04-12"))
         let target = makeTodo(
-            shiftIntent: .pinned(windowStart: start, windowEnd: end, precision: .period)
+            shiftIntent: .pinned(
+                start: "2026-04-10",
+                end: "2026-04-12",
+                precision: .period
+            )
         )
 
         let result = try ScheduleShiftService.shiftWithChain(
@@ -117,20 +119,11 @@ final class ScheduleShiftServiceTests: XCTestCase {
         guard case .pinned(let shiftedStart, let shiftedEnd, let precision) = result.first?.shiftIntent else {
             return XCTFail("Expected pinned shift intent")
         }
-        XCTAssertEqual(shiftedStart.isoDateString, "2026-04-13")
-        XCTAssertEqual(shiftedEnd.isoDateString, "2026-04-15")
-        XCTAssertEqual(precision, .period)
+        XCTAssertEqual(shiftedStart, "2026-04-13")
+        XCTAssertEqual(shiftedEnd, "2026-04-15")
+        XCTAssertEqual(precision, Precision.period)
     }
 
-    func test_sortOrderWindowDiagnosticsAreRetired() {
-        let mismatched = [
-            makeTodo(id: "a", sortOrder: 2_000, windowStart: "2026-04-01"),
-            makeTodo(id: "b", sortOrder: 1_000, windowStart: "2026-05-01")
-        ]
-
-        XCTAssertTrue(ScheduleShiftService.verifySortOrderMatchesWindowStart(mismatched))
-        XCTAssertTrue(ScheduleShiftService.diagnoseInvariantViolations(mismatched).isEmpty)
-    }
 
     func test_shiftCustomTodoPinsManualTodoAndPreservesSortOrder() throws {
         let todo = makeTodo(guideId: nil, subscriptionId: nil, sortOrder: Int.max)

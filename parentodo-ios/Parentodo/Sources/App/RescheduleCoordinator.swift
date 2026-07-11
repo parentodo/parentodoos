@@ -1,4 +1,3 @@
-import os
 import Foundation
 
 // swiftlint:disable type_body_length
@@ -39,8 +38,7 @@ final class RescheduleCoordinator {
     @MainActor private static var scheduledSignatures: [String: String] = [:]
 
     /// Flips to true after the first reschedule of the process wipes the OS pending queue.
-    /// **Process-wide** — `@State` identity churn (observed in production as 77+ cleanups in
-    /// one log file, bursts of 12 per Firestore batch shift) would otherwise recreate a fresh
+    /// **Process-wide** — `@State` identity churn would otherwise recreate a fresh
     /// coordinator, re-run `removeAllPendingNotifications()`, and destroy the pending
     /// notifications the previous instance just scheduled.
     @MainActor private static var processLaunchCleanupDone = false
@@ -52,6 +50,36 @@ final class RescheduleCoordinator {
         processLaunchCleanupDone = false
         scheduledIdentifiers = []
         scheduledSignatures = [:]
+        do {
+            try FileManager.default.removeItem(at: habitStreaksFileURL)
+        } catch CocoaError.fileNoSuchFile {
+            // Idempotent reset: the persisted state may not exist yet.
+        } catch {
+            assertionFailure("Failed to reset persisted habit streaks: \(error)")
+        }
+    }
+
+    /// Test-only generation that advances after each completed reschedule.
+    private(set) var rescheduleGeneration = 0
+
+    enum RescheduleWaitError: Error, Equatable {
+        case timedOut(after: Int)
+    }
+
+    @MainActor
+    func waitForRescheduleForTesting(after generation: Int) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while rescheduleGeneration <= generation {
+            try Task.checkCancellation()
+            guard ContinuousClock.now < deadline else {
+                throw RescheduleWaitError.timedOut(after: generation)
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+    }
+
+    private func finishRescheduleForTesting() {
+        rescheduleGeneration += 1
     }
     #endif
 
@@ -84,7 +112,6 @@ final class RescheduleCoordinator {
     // MARK: - AC16: Debounced Reschedule
 
     func schedulePendingReschedule() {
-        Self.debugLog("schedulePendingReschedule: \(todos.count) todos")
         debounceTask?.cancel()
         debounceTask = Task { [weak self] in
             do {
@@ -149,33 +176,12 @@ final class RescheduleCoordinator {
         saveHabitStreamsToDisk()
     }
 
-    // MARK: - Debug File Logging
-
-    private static func debugLog(_ message: String) {
-        #if DEBUG
-        let logURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("notif_debug.log")
-        let line = "\(Date()) [Reschedule] \(message)\n"
-        if let data = line.data(using: .utf8) {
-            if FileManager.default.fileExists(atPath: logURL.path) {
-                let handle = try? FileHandle(forWritingTo: logURL)
-                handle?.seekToEndOfFile()
-                handle?.write(data)
-                handle?.closeFile()
-            } else {
-                try? data.write(to: logURL)
-            }
-        }
-        #endif
-    }
-
     // MARK: - Core Scheduling Engine
 
     // swiftlint:disable cyclomatic_complexity function_body_length
     private func performReschedule() async {
         let now = Date()
         let openTodos = todos.filter { $0.status.isActive }
-        Self.debugLog("performReschedule: \(openTodos.count) active todos")
 
         // First reschedule of the session: wipe any notifications that survived from
         // a previous launch. `scheduledIdentifiers` is in-memory, so without this the
@@ -183,7 +189,6 @@ final class RescheduleCoordinator {
         if !Self.processLaunchCleanupDone {
             notificationCenter.removeAllPendingNotifications()
             Self.processLaunchCleanupDone = true
-            Self.debugLog("launch cleanup: removed all pending notifications")
         }
 
         // Step 1: Classify todos into tracks
@@ -224,7 +229,22 @@ final class RescheduleCoordinator {
         }
         let habitInitials = DailyHabitScheduler.initialDescriptors(
             for: habitTodos, now: now
-        )
+        ).map { descriptor in
+            guard let todoId = descriptor.userInfo[NotificationUserInfoKey.todoId],
+                  let suggestion = habitStreaks[todoId]?.missRecoverySuggestion else {
+                return descriptor
+            }
+            return NotificationDescriptor(
+                identifier: descriptor.identifier,
+                title: descriptor.title,
+                body: suggestion,
+                triggerDate: descriptor.triggerDate,
+                repeats: descriptor.repeats,
+                priority: descriptor.priority,
+                categoryIdentifier: descriptor.categoryIdentifier,
+                userInfo: descriptor.userInfo
+            )
+        }
         fixedDescriptors.append(contentsOf: habitInitials)
 
         for todo in habitTodos {
@@ -278,18 +298,6 @@ final class RescheduleCoordinator {
         )
 
         // Step 4: Diff-based reconciliation
-        Self.debugLog(
-            "allocated \(allocated.count) notifications "
-                + "(fixed:\(fixedDescriptors.count) dynamic:\(dynamicDescriptors.count))"
-        )
-        Self.debugLog("track1: \(track1Todos.count) track2: \(track2Todos.count)")
-        for todo in track2Todos {
-            let win = BriefingScheduler.assignBriefingWindow(todo: todo, today: now)
-            Self.debugLog(
-                "  track2: \(todo.title) ws=\(todo.windowStart) "
-                    + "we=\(todo.windowEnd) window=\(win?.rawValue ?? "nil")"
-            )
-        }
         let newIdentifiers = Set(allocated.map(\.identifier))
         let newSignatures = Dictionary(uniqueKeysWithValues: allocated.map {
             ($0.identifier, Self.descriptorSignature(for: $0))
@@ -350,6 +358,9 @@ final class RescheduleCoordinator {
 
         Self.scheduledIdentifiers = newIdentifiers
         Self.scheduledSignatures = newSignatures
+        #if DEBUG
+        finishRescheduleForTesting()
+        #endif
     }
     // swiftlint:enable cyclomatic_complexity function_body_length
 

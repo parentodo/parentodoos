@@ -146,22 +146,19 @@ struct FamilyDataStoreLifecycleMutationValidationTests {
         }
     }
 
-    @Test("member restore rejects malformed related Todo before repository writes")
-    func memberRestoreRejectsMalformedRelatedTodoBeforeRepositoryWrites() async {
+    @Test("member restore delegates related Todo validation to the server")
+    func memberRestoreDelegatesRelatedTodoValidationToServer() async throws {
         let todoRepo = MockTodoRepository()
         let familyRepo = MockFamilyRepository()
         let store = makeStore(repo: todoRepo, familyRepo: familyRepo)
         store.todos = [makeTodo(status: .archived)]
 
-        do {
-            try await store.restoreMember(memberId: "child-1", restoreTodos: true)
-            Issue.record("Expected malformed related Todo validation to throw")
-        } catch {
-            #expect(error.localizedDescription == missingPreviousStatusMessage)
-        }
+        try await store.restoreMember(memberId: "child-1", restoreTodos: true)
 
         #expect(store.todos[0].status == .archived)
-        #expect(familyRepo.restoreMemberCalled == false)
+        #expect(familyRepo.restoreMemberCalled)
+        #expect(familyRepo.capturedRestoredMemberId == "child-1")
+        #expect(todoRepo.restoreCalled == false)
         #expect(todoRepo.batchUpdateCalled == false)
     }
 
@@ -210,7 +207,6 @@ struct FamilyDataStoreLifecycleMutationValidationTests {
         } catch {
             #expect(error.localizedDescription == missingActorMessage)
         }
-        #expect(repo.mutationPersistenceStartedForTesting == false)
     }
 
     private func makeStore(

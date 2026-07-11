@@ -8,7 +8,6 @@ struct SettingView: View {
     let userRepository: UserRepositoryProtocol
 
     @State private var viewModel: SettingViewModel?
-    @State private var showAddMember = false
     @State private var enabledCategories: Set<TimeCategory> = Set(TimeCategory.allCases)
     @State private var showBackupAlert = false
     @State private var lifecycleError: String?
@@ -35,24 +34,30 @@ struct SettingView: View {
 
 private extension SettingView {
     private var settingsContent: some View {
-        settingsList
+        let presentedSettings = settingsList
             .navigationTitle(AppStrings.localized("settings.title", defaultValue: "Settings"))
             .navigationBarTitleDisplayMode(.inline)
             .task { configureViewModelIfNeeded() }
             .modifier(InvitePresentationModifier(viewModel: $viewModel))
-            .modifier(BackupAndLifecycleAlertModifier(showBackupAlert: $showBackupAlert, lifecycleError: $lifecycleError))
             .modifier(LogoutAlertModifier(viewModel: $viewModel))
+            .modifier(
+                BackupAndLifecycleAlertModifier(
+                    showBackupAlert: $showBackupAlert,
+                    lifecycleError: $lifecycleError
+                )
+            )
+
+        return presentedSettings
     }
 
     private func configureViewModelIfNeeded() {
         guard viewModel == nil else { return }
         let vm = SettingViewModel(
             authRepository: authRepository,
-            appState: appState
-        )
-        vm.configureInvite(
             userRepository: userRepository,
-            familyRepository: familyRepository
+            familyRepository: familyRepository,
+            todoRepository: store.todoRepo,
+            appState: appState
         )
         viewModel = vm
     }
@@ -113,6 +118,12 @@ private extension SettingView {
                 .foregroundColor(.parentodoPinkDark)
         }
         .disabled(viewModel?.isCreatingInvite ?? true)
+        .accessibilityLabel(
+            AppStrings.localized(
+                "settings.invite.accessibility_label",
+                defaultValue: "Invite a family member"
+            )
+        )
     }
 
     @ViewBuilder
@@ -125,7 +136,11 @@ private extension SettingView {
             .foregroundColor(.parentodoPinkDark)
         } else {
             Button(memberLifecycleActionTitle(member)) {
-                Task { await archiveMember(member) }
+                if member.isParent && member.userId == appState.currentUserUID {
+                    Task { await viewModel?.requestLeaveConfirmation(memberID: member.id) }
+                } else {
+                    Task { await archiveMember(member) }
+                }
             }
             .font(.system(size: 14, weight: .medium))
             .foregroundColor(.parentodoPinkDark)
@@ -134,58 +149,50 @@ private extension SettingView {
 
     private var activeGuidesSection: some View {
         Section(AppStrings.localized("settings.active_guides.title", defaultValue: "Active Guides")) {
-            ForEach(activeGuideRecords) { record in
-                activeGuideRow(record)
+            ForEach(activeGuideRows) { row in
+                activeGuideRow(row)
             }
         }
     }
 
-    private var activeGuideRecords: [GuideRecord] {
-        store.activeGuides.filter { $0.unsubscribedAt == nil }
+    private var activeGuideRows: [SettingViewModel.GuidePresentationRow] {
+        viewModel?.guidePresentationRows(
+            records: store.activeGuides,
+            availableGuides: store.availableGuides,
+            membersById: store.membersById
+        ) ?? []
     }
 
-    private func activeGuideRow(_ record: GuideRecord) -> some View {
+    private func activeGuideRow(_ row: SettingViewModel.GuidePresentationRow) -> some View {
         HStack(spacing: 12) {
-            Text(guideIcon(for: record))
+            Text(row.icon)
                 .font(.system(size: 20))
                 .frame(width: 32, height: 32)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(guideTitle(for: record))
+                Text(row.title)
                     .font(.system(size: 16))
                     .foregroundColor(.parentodoText)
-                Text(guideSubjectSummary(record))
-                    .font(.caption)
+                Text(row.subjectSummary)
+                    .font(.body)
                     .foregroundColor(.secondary)
             }
 
             Spacer()
 
-            if record.pendingUpgradeTo != nil {
+            if row.hasPendingUpgrade {
                 Button(AppStrings.localized("settings.guide.upgrade", defaultValue: "Upgrade")) {
-                    Task { await approveGuideUpgrade(record) }
+                    Task { await approveGuideUpgrade(row.record) }
                 }
                 .font(.system(size: 14))
                 .foregroundColor(.parentodoPinkDark)
             }
 
             Button(AppStrings.localized("settings.guide.remove", defaultValue: "Remove"), role: .destructive) {
-                Task { await unsubscribeGuide(record) }
+                Task { await unsubscribeGuide(row.record) }
             }
             .font(.system(size: 14))
         }
-    }
-
-    private func guideIcon(for record: GuideRecord) -> String {
-        availableGuide(for: record)?.icon ?? "📌"
-    }
-
-    private func guideTitle(for record: GuideRecord) -> String {
-        availableGuide(for: record)?.displayTitle ?? record.sourceGuideId
-    }
-
-    private func availableGuide(for record: GuideRecord) -> Guide? {
-        store.availableGuides.first { $0.id == record.sourceGuideId }
     }
 
     private var periodDisplaySection: some View {
@@ -255,7 +262,7 @@ private extension SettingView {
         if let vm = viewModel {
             Section {
                 Button(role: .destructive) {
-                    vm.showLogoutConfirmation = true
+                    Task { await vm.requestLogoutConfirmation() }
                 } label: {
                     HStack {
                         Text(AppStrings.localized("settings.logout.title", defaultValue: "Log Out"))
@@ -286,34 +293,11 @@ private extension SettingView {
         )
     }
 
-    private func guideSubjectSummary(_ record: GuideRecord) -> String {
-        let names = record.guideSubscriptions.compactMap { subscription in
-            subscription.subjectMemberId.flatMap { store.membersById[$0]?.name }
-        }
-        let subject = names.isEmpty
-            ? AppStrings.localized("settings.family.title", defaultValue: "Family")
-            : names.joined(separator: ", ")
-        if let pending = record.pendingUpgradeTo {
-            return String(
-                format: AppStrings.localized(
-                    "settings.guide.upgrade_available",
-                    defaultValue: "%@ · upgrade v%d available"
-                ),
-                subject,
-                pending
-            )
-        }
-        return subject
-    }
 
     private func archiveMember(_ member: FamilyMemberInfo) async {
         guard let uid = appState.currentUserUID else { return }
         do {
-            if member.isParent && member.userId == uid {
-                try await store.departParent(memberId: member.id, userId: uid)
-            } else {
-                try await store.archiveMember(memberId: member.id, by: uid, reason: "memberArchived")
-            }
+            try await store.archiveMember(memberId: member.id, by: uid, reason: "memberArchived")
         } catch {
             lifecycleError = AppStrings.localized(
                 "settings.member.archive_failed",

@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 import FirebaseFirestore
+import FirebaseAuth
 @testable import Parentodo
 
 // MARK: - FamilyRepository Integration Tests (Firebase Emulator)
@@ -15,6 +16,25 @@ struct FamilyRepositoryIntegrationTests {
         await EmulatorSetup.configure()
         await MainActor.run { UserRepository.useEmulators = true }
         // No clearFirestore — tests use unique UUID IDs, clearing causes SDK cache staleness
+    }
+    private struct TestUser {
+        let uid: String
+        let email: String
+        let password: String
+    }
+
+    @MainActor
+    private func makeAuthenticatedUser(prefix: String) async throws -> TestUser {
+        let email = "\(prefix)-\(UUID().uuidString.prefix(8))@test.com".lowercased()
+        let password = "TestPass123!"
+        let result = try await AuthRepository().createAccountWithEmail(email: email, password: password)
+        return TestUser(uid: result.uid, email: email, password: password)
+    }
+
+    @MainActor
+    private func signIn(_ user: TestUser) async throws {
+        try? Auth.auth().signOut()
+        _ = try await AuthRepository().signInWithEmail(email: user.email, password: user.password)
     }
 
     // MARK: - Helpers
@@ -253,21 +273,25 @@ struct FamilyRepositoryIntegrationTests {
     @Test("joinFamily adds user to family and marks invite used")
     @MainActor func joinFamilyBasic() async throws {
         let repo = FamilyRepository()
-        let creatorId = "integ-creator-\(UUID().uuidString.prefix(8))"
-        let joinerId = "integ-joiner-\(UUID().uuidString.prefix(8))"
-        try await seedUser(uid: creatorId)
-        try await seedUser(uid: joinerId)
+        let creator = try await makeAuthenticatedUser(prefix: "integ-creator")
+        let joiner = try await makeAuthenticatedUser(prefix: "integ-joiner")
+        try await signIn(creator)
+        try await seedUser(uid: creator.uid)
+        try await signIn(joiner)
+        try await seedUser(uid: joiner.uid)
+        try await signIn(creator)
 
         let familyId = try await repo.createFamily(
-            userId: creatorId, memberName: "Mom", gender: "female",
+            userId: creator.uid, memberName: "Mom", gender: "female",
             birthDate: nil, children: []
         ).familyId
 
-        let inviteResult = try await repo.createInvite(familyId: familyId, userId: creatorId)
+        let inviteResult = try await repo.createInvite(familyId: familyId, userId: creator.uid)
+        try await signIn(joiner)
 
         try await repo.joinFamily(
             familyId: familyId,
-            userId: joinerId,
+            userId: joiner.uid,
             inviteToken: inviteResult.token,
             children: []
         )
@@ -277,18 +301,18 @@ struct FamilyRepositoryIntegrationTests {
         // Family should now have both user IDs
         let familySnap = try await db.collection("family").document(familyId).getDocument()
         let userIds = familySnap.data()?["user_ids"] as? [String] ?? []
-        #expect(userIds.contains(creatorId))
-        #expect(userIds.contains(joinerId))
+        #expect(userIds.contains(creator.uid))
+        #expect(userIds.contains(joiner.uid))
 
         // Joiner should have family_id set
-        let joinerSnap = try await db.collection("users").document(joinerId).getDocument()
+        let joinerSnap = try await db.collection("users").document(joiner.uid).getDocument()
         #expect(joinerSnap.data()?["family_id"] as? String == familyId)
 
         // Invite should be marked as used
         let inviteSnap = try await db.collection("family").document(familyId)
             .collection("invites").document(inviteResult.token).getDocument()
         #expect(inviteSnap.data()?["used"] as? Bool == true)
-        #expect(inviteSnap.data()?["used_by"] as? String == joinerId)
+        #expect(inviteSnap.data()?["used_by"] as? String == joiner.uid)
 
         // Should have 2 parent members now
         let membersSnap = try await db.collection("family").document(familyId)
@@ -302,17 +326,21 @@ struct FamilyRepositoryIntegrationTests {
     @Test("joinFamily with children adds child members")
     @MainActor func joinFamilyWithChildren() async throws {
         let repo = FamilyRepository()
-        let creatorId = "integ-jc-creator-\(UUID().uuidString.prefix(8))"
-        let joinerId = "integ-jc-joiner-\(UUID().uuidString.prefix(8))"
-        try await seedUser(uid: creatorId)
-        try await seedUser(uid: joinerId)
+        let creator = try await makeAuthenticatedUser(prefix: "integ-jc-creator")
+        let joiner = try await makeAuthenticatedUser(prefix: "integ-jc-joiner")
+        try await signIn(creator)
+        try await seedUser(uid: creator.uid)
+        try await signIn(joiner)
+        try await seedUser(uid: joiner.uid)
+        try await signIn(creator)
 
         let familyId = try await repo.createFamily(
-            userId: creatorId, memberName: "Mom", gender: "female",
+            userId: creator.uid, memberName: "Mom", gender: "female",
             birthDate: nil, children: []
         ).familyId
 
-        let inviteResult = try await repo.createInvite(familyId: familyId, userId: creatorId)
+        let inviteResult = try await repo.createInvite(familyId: familyId, userId: creator.uid)
+        try await signIn(joiner)
 
         let children = [
             ChildInput(name: "Sora", gender: "Boy", birthDate: Date(), isBorn: true)
@@ -320,7 +348,7 @@ struct FamilyRepositoryIntegrationTests {
 
         try await repo.joinFamily(
             familyId: familyId,
-            userId: joinerId,
+            userId: joiner.uid,
             inviteToken: inviteResult.token,
             children: children
         )
@@ -339,26 +367,29 @@ struct FamilyRepositoryIntegrationTests {
     @Test("joinFamily throws alreadyInFamily when user has family_id")
     @MainActor func joinFamilyAlreadyInFamily() async throws {
         let repo = FamilyRepository()
-        let creatorId = "integ-aif-creator-\(UUID().uuidString.prefix(8))"
-        let joinerId = "integ-aif-joiner-\(UUID().uuidString.prefix(8))"
-        try await seedUser(uid: creatorId)
-        try await seedUser(uid: joinerId)
-
+        let creator = try await makeAuthenticatedUser(prefix: "integ-aif-creator")
+        let joiner = try await makeAuthenticatedUser(prefix: "integ-aif-joiner")
+        try await signIn(creator)
+        try await seedUser(uid: creator.uid)
+        try await signIn(joiner)
+        try await seedUser(uid: joiner.uid)
+        try await signIn(creator)
         let familyId = try await repo.createFamily(
-            userId: creatorId, memberName: "Mom", gender: "female",
+            userId: creator.uid, memberName: "Mom", gender: "female",
             birthDate: nil, children: []
         ).familyId
 
         // Give joiner an existing family_id
         let db = UserRepository.firestoreDB
-        try await db.collection("users").document(joinerId).updateData(["family_id": "other-fam"])
-
-        let inviteResult = try await repo.createInvite(familyId: familyId, userId: creatorId)
-
+        try await signIn(joiner)
+        try await db.collection("users").document(joiner.uid).updateData(["family_id": "other-fam"])
+        try await signIn(creator)
+        let inviteResult = try await repo.createInvite(familyId: familyId, userId: creator.uid)
+        try await signIn(joiner)
         do {
             try await repo.joinFamily(
                 familyId: familyId,
-                userId: joinerId,
+                userId: joiner.uid,
                 inviteToken: inviteResult.token,
                 children: []
             )
@@ -371,30 +402,36 @@ struct FamilyRepositoryIntegrationTests {
     @Test("joinFamily throws inviteAlreadyUsed for used invite")
     @MainActor func joinFamilyUsedInvite() async throws {
         let repo = FamilyRepository()
-        let creatorId = "integ-used-creator-\(UUID().uuidString.prefix(8))"
-        let joiner1 = "integ-used-j1-\(UUID().uuidString.prefix(8))"
-        let joiner2 = "integ-used-j2-\(UUID().uuidString.prefix(8))"
-        try await seedUser(uid: creatorId)
-        try await seedUser(uid: joiner1)
-        try await seedUser(uid: joiner2)
+        let creator = try await makeAuthenticatedUser(prefix: "integ-used-creator")
+        let joiner1 = try await makeAuthenticatedUser(prefix: "integ-used-j1")
+        let joiner2 = try await makeAuthenticatedUser(prefix: "integ-used-j2")
+        try await signIn(creator)
+        try await seedUser(uid: creator.uid)
+        try await signIn(joiner1)
+        try await seedUser(uid: joiner1.uid)
+        try await signIn(joiner2)
+        try await seedUser(uid: joiner2.uid)
+        try await signIn(creator)
 
         let familyId = try await repo.createFamily(
-            userId: creatorId, memberName: "Mom", gender: "female",
+            userId: creator.uid, memberName: "Mom", gender: "female",
             birthDate: nil, children: []
         ).familyId
 
-        let inviteResult = try await repo.createInvite(familyId: familyId, userId: creatorId)
+        let inviteResult = try await repo.createInvite(familyId: familyId, userId: creator.uid)
+        try await signIn(joiner1)
 
         // First join succeeds
         try await repo.joinFamily(
-            familyId: familyId, userId: joiner1,
+            familyId: familyId, userId: joiner1.uid,
             inviteToken: inviteResult.token, children: []
         )
 
         // Second join with same invite should fail
         do {
+            try await signIn(joiner2)
             try await repo.joinFamily(
-                familyId: familyId, userId: joiner2,
+                familyId: familyId, userId: joiner2.uid,
                 inviteToken: inviteResult.token, children: []
             )
             Issue.record("Expected InviteError.inviteAlreadyUsed")
@@ -408,44 +445,48 @@ struct FamilyRepositoryIntegrationTests {
     @Test("departParent archives self parent and keeps family active when another parent remains")
     @MainActor func departParentWithRemainingParent() async throws {
         let repo = FamilyRepository()
-        let creatorId = "integ-depart-creator-\(UUID().uuidString.prefix(8))"
-        let joinerId = "integ-depart-joiner-\(UUID().uuidString.prefix(8))"
-        try await seedUser(uid: creatorId)
-        try await seedUser(uid: joinerId)
+        let creator = try await makeAuthenticatedUser(prefix: "integ-depart-creator")
+        let joiner = try await makeAuthenticatedUser(prefix: "integ-depart-joiner")
+        try await signIn(creator)
+        try await seedUser(uid: creator.uid)
+        try await signIn(joiner)
+        try await seedUser(uid: joiner.uid)
+        try await signIn(creator)
 
         let familyId = try await repo.createFamily(
-            userId: creatorId,
+            userId: creator.uid,
             memberName: "Creator",
             gender: "female",
             birthDate: nil,
             children: []
         ).familyId
-        let inviteResult = try await repo.createInvite(familyId: familyId, userId: creatorId)
+        let inviteResult = try await repo.createInvite(familyId: familyId, userId: creator.uid)
+        try await signIn(joiner)
         let joinResult = try await repo.joinFamily(
             familyId: familyId,
-            userId: joinerId,
+            userId: joiner.uid,
             inviteToken: inviteResult.token,
             children: []
         )
 
-        try await repo.departParent(familyId: familyId, memberId: joinResult.parentMemberId, userId: joinerId)
+        try await repo.departParent(familyId: familyId, memberId: joinResult.parentMemberId, userId: joiner.uid)
 
         let db = UserRepository.firestoreDB
         let familySnap = try await db.collection("family").document(familyId).getDocument()
         let family = familySnap.data()
-        #expect((family?["user_ids"] as? [String]) == [creatorId])
-        #expect((family?["active_parent_user_ids"] as? [String]) == [creatorId])
-        #expect((family?["archived_parent_user_ids"] as? [String])?.contains(joinerId) == true)
+        #expect((family?["user_ids"] as? [String]) == [creator.uid])
+        #expect((family?["active_parent_user_ids"] as? [String]) == [creator.uid])
+        #expect((family?["archived_parent_user_ids"] as? [String])?.contains(joiner.uid) == true)
         #expect(family?["deleted_at"] == nil)
         #expect(family?["scheduled_hard_delete_at"] == nil)
 
         let memberSnap = try await db.collection("family").document(familyId)
             .collection("members").document(joinResult.parentMemberId).getDocument()
         #expect((memberSnap.data()?["archived_at"] as? Timestamp) != nil)
-        #expect(memberSnap.data()?["archived_by"] as? String == joinerId)
+        #expect(memberSnap.data()?["archived_by"] as? String == joiner.uid)
         #expect(memberSnap.data()?["deletion_reason"] as? String == "selfLeft")
 
-        let userSnap = try await db.collection("users").document(joinerId).getDocument()
+        let userSnap = try await db.collection("users").document(joiner.uid).getDocument()
         #expect(userSnap.data()?["family_id"] is NSNull)
         #expect(userSnap.data()?["member_id"] is NSNull)
     }

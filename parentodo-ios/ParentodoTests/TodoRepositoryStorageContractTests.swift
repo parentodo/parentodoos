@@ -7,68 +7,54 @@ import Testing
 // swiftlint:disable:next type_body_length
 struct TodoRepositoryStorageContractTests {
 
-    @Test("custom Todo document builder writes Phase 1 storage shape")
-    @MainActor func customTodoDocumentBuilderWritesPhase1StorageShape() throws {
-        let repo = TodoRepository()
-        let dueAt = Date(timeIntervalSince1970: 1_710_000_000)
 
-        let data = try repo.customTodoData(
-            title: "Call school",
+    @Test("custom Todo creation does not fall back to client Firestore writes")
+    @MainActor func customTodoCreationRequiresServerLifecycleTransport() async {
+        let request = TodoCustomTodoRequest(
+            title: "Server-created Todo",
+            memberIds: ["child-1"],
             subjectKind: .member,
-            memberId: "extended-member-1",
             guideId: nil,
             windowStart: "2026-05-01",
-            windowEnd: "2026-05-02",
+            windowEnd: "2026-05-01",
             precision: .day,
-            dueAt: dueAt,
+            dueAt: nil,
             actorMemberId: "parent-actor"
         )
-
-        assertMemberCustomTodoDocument(data)
-        let todo = try #require(repo.todoFromData(id: "custom-storage-todo", data: data))
-        #expect(todo.subjectKind == .member)
-        #expect(todo.subjectMemberId == "extended-member-1")
-        #expect(todo.updatedBy == "parent-actor")
-        #expect(todo.completedBy == nil)
-        #expect(todo.activitySnapshot.subjectMemberId == "extended-member-1")
-        #expect(todo.activitySnapshot.updatedBy == "parent-actor")
-        try todo.persistenceContract.validatePersistence()
-    }
-
-    @Test("custom Todo document builder writes null subject member for family and undetermined subjects")
-    @MainActor func customTodoDocumentBuilderWritesNullSubjectMemberForNonMemberSubjects() throws {
         let repo = TodoRepository()
 
-        for subjectKind in [SubjectKind.family, .undetermined] {
-            let data = try repo.customTodoData(
-                title: "\(subjectKind.rawValue) Todo",
-                subjectKind: subjectKind,
-                memberId: nil,
-                guideId: nil,
-                windowStart: "2026-05-01",
-                windowEnd: "2026-05-01",
-                precision: .day,
-                dueAt: nil,
-                actorMemberId: "parent-actor"
-            )
-
-            #expect(data["subject_kind"] as? String == subjectKind.rawValue)
-            #expect(data["subject_member_id"] is NSNull)
-            let todo = try #require(repo.todoFromData(id: "\(subjectKind.rawValue)-todo", data: data))
-            #expect(todo.subjectKind == subjectKind)
-            #expect(todo.subjectMemberId == nil)
-            try todo.persistenceContract.validatePersistence()
+        do {
+            _ = try await repo.createCustomTodos(familyId: "family-1", request: request)
+            #expect(Bool(false), "Expected missing lifecycle transport to be rejected")
+        } catch {
+            guard let mutationError = error as? TodoRepositoryMutationError else {
+                #expect(Bool(false), "Expected storeUnavailable, got \(error)")
+                return
+            }
+            if case .storeUnavailable = mutationError {
+                // Valid requests reach the transport guard and do not fall back to Firestore.
+            } else {
+                #expect(Bool(false), "Expected storeUnavailable, got \(error)")
+            }
         }
     }
 
-    @Test("repository custom create rejects invalid storage contracts before save")
-    @MainActor func repositoryCustomCreateRejectsInvalidContractsBeforeSave() async {
-        for (name, attempt) in invalidCustomCreateCases() {
+    @Test("custom Todo request validation rejects invalid inputs before server transport")
+    @MainActor func customTodoRequestValidationRejectsInvalidInputsBeforeTransport() async {
+        for (name, familyId, request, expectedMessage) in invalidCustomCreateRequests() {
             let repo = TodoRepository()
-            await #expect(throws: (any Error).self, "Expected rejection for \(name)") {
-                try await attempt(repo)
+            do {
+                _ = try await repo.createCustomTodos(familyId: familyId, request: request)
+                #expect(Bool(false), "Expected validation rejection for \(name)")
+            } catch {
+                let validationError = error as NSError
+                #expect(validationError.domain == "TodoCreateMutationValidator")
+                #expect(validationError.code == 1)
+                #expect(
+                    validationError.localizedDescription == expectedMessage,
+                    "Expected validation error for \(name), got \(validationError.localizedDescription)"
+                )
             }
-            #expect(repo.mutationPersistenceStartedForTesting == false)
         }
     }
 
@@ -95,95 +81,22 @@ struct TodoRepositoryStorageContractTests {
         )
 
         let repo = TodoRepository()
-        await #expect(throws: (any Error).self) {
+        do {
             try await repo.createFromGuide(
                 familyId: "family-1",
                 guide: guide,
-                memberId: "child-1",
-                anchorDate: Date(timeIntervalSince1970: 1_700_000_000)
+                memberId: "child-1"
+            )
+            #expect(Bool(false), "Expected guide validation rejection")
+        } catch {
+            #expect(
+                error.localizedDescription
+                    == "scheduleRule.distance uses unsupported schedule fields: hour.",
+                "Expected guide schedule validation before storeUnavailable, got \(error)"
             )
         }
-        #expect(repo.mutationPersistenceStartedForTesting == false)
     }
 
-    @Test("chain shift transaction update fields use Phase 1 storage shape")
-    @MainActor func chainShiftTransactionUpdateFieldsUsePhase1StorageShape() throws {
-        let repo = TodoRepository()
-        let shiftedTodo = makeChainShiftStorageTodo(
-            id: "chain-2",
-            windowStart: "2026-05-05",
-            windowEnd: "2026-05-12",
-            sortOrder: 2,
-            shiftIntent: .relativeOffset(DateComponents(month: 1, day: 2, weekOfYear: 1))
-        )
-
-        let data = repo.chainShiftFields(for: shiftedTodo, actorMemberId: "parent-actor")
-
-        #expect(data["window_start"] as? String == "2026-05-05")
-        #expect(data["window_end"] as? String == "2026-05-12")
-        #expect(data["sort_order"] as? Int == 2)
-        #expect(data["updated_by"] as? String == "parent-actor")
-        #expect(data["updated_at"] != nil)
-        let shiftIntent = try #require(data["shift_intent"] as? [String: Any])
-        #expect(shiftIntent["kind"] as? String == "relativeOffset")
-        let relativeOffset = try #require(shiftIntent["offset"] as? [String: Any])
-        #expect(relativeOffset["month"] as? Int == 1)
-        #expect(relativeOffset["week_of_year"] as? Int == 1)
-        #expect(relativeOffset["day"] as? Int == 2)
-        #expect(relativeOffset["hour"] == nil)
-        #expect(data["assigned_member_id"] == nil)
-        #expect(data["guide_item_id"] == nil)
-        #expect(data["user_delta_days"] == nil)
-        #expect(data["completed_at"] == nil)
-        #expect(data["completed_by"] == nil)
-        #expect(data["archived_at"] == nil)
-        #expect(data["deleted_at"] == nil)
-    }
-
-    @Test("chain shift transaction activity stores complete before and after snapshots")
-    @MainActor func chainShiftTransactionActivityStoresCompleteSnapshots() throws {
-        let repo = TodoRepository()
-        let before = [
-            makeChainShiftStorageTodo(id: "chain-1", windowStart: "2026-04-01", windowEnd: "2026-04-02"),
-            makeChainShiftStorageTodo(id: "chain-2", windowStart: "2026-04-03", windowEnd: "2026-04-04")
-        ]
-        let after = [
-            makeChainShiftStorageTodo(
-                id: "chain-1",
-                windowStart: "2026-04-08",
-                windowEnd: "2026-04-09",
-                updatedBy: "parent-actor",
-                shiftIntent: .relativeOffset(DateComponents(day: 7))
-            ),
-            makeChainShiftStorageTodo(
-                id: "chain-2",
-                windowStart: "2026-04-10",
-                windowEnd: "2026-04-11",
-                updatedBy: "parent-actor",
-                shiftIntent: .relativeOffset(DateComponents(day: 7))
-            )
-        ]
-
-        let data = repo.chainShiftActivityData(
-            actorMemberId: "parent-actor",
-            before: before,
-            after: after
-        )
-
-        #expect(data["created_by"] as? String == "parent-actor")
-        #expect(data["action"] as? String == TodoActivityAction.todoShifted.rawValue)
-        #expect(data["target_todo_ids"] as? [String] == ["chain-1", "chain-2"])
-        #expect(data["created_at"] != nil)
-        let beforeSnapshots = try #require(data["before_snapshot"] as? [[String: Any]])
-        let afterSnapshots = try #require(data["after_snapshot"] as? [[String: Any]])
-        #expect(beforeSnapshots.count == 2)
-        #expect(afterSnapshots.count == 2)
-        try assertChainShiftSnapshot(beforeSnapshots[0], todoId: "chain-1", updatedBy: nil)
-        try assertChainShiftSnapshot(afterSnapshots[0], todoId: "chain-1", updatedBy: "parent-actor")
-        #expect(afterSnapshots.allSatisfy { $0["assigned_member_id"] == nil })
-        #expect(afterSnapshots.allSatisfy { $0["guide_item_id"] == nil })
-        #expect(afterSnapshots.allSatisfy { $0["user_delta_days"] == nil })
-    }
 
     @Test("status mutation fields write actor and timestamp completion contract")
     @MainActor func statusMutationFieldsWriteActorAndTimestampContract() throws {
@@ -200,11 +113,6 @@ struct TodoRepositoryStorageContractTests {
         #expect(completeFields["completed_by"] as? String == "parent-actor")
         #expect(completeFields["completed_at"] is FieldValue)
 
-        let completedTodo = repo.todoByApplyingFirestoreFields(
-            completeFields,
-            to: makeChainShiftStorageTodo(id: "complete-todo", windowStart: "2026-05-01", windowEnd: "2026-05-01")
-        )
-        try TodoUpdateMutationValidator.validateMaterializedTodo(completedTodo)
 
         let reopenFields = repo.statusToggleFields(
             currentStatus: .done,
@@ -232,11 +140,6 @@ struct TodoRepositoryStorageContractTests {
         #expect(doneFields["updated_at"] is FieldValue)
         #expect(doneFields["completed_by"] as? String == "batch-actor")
         #expect(doneFields["completed_at"] is FieldValue)
-        let doneTodo = repo.todoByApplyingFirestoreFields(
-            doneFields,
-            to: makeChainShiftStorageTodo(id: "done-todo", windowStart: "2026-05-01", windowEnd: "2026-05-01")
-        )
-        try TodoUpdateMutationValidator.validateMaterializedTodo(doneTodo)
 
         let pendingFields = repo.normalizedBatchUpdateFields(
             ["status": TodoStatus.pending.rawValue],
@@ -340,68 +243,122 @@ struct TodoRepositoryStorageContractTests {
         try TodoUpdateMutationValidator.validateMaterializedTodo(undone.todo)
     }
 
-    private func assertMemberCustomTodoDocument(_ data: [String: Any]) {
-        #expect(data["title"] as? String == "Call school")
-        #expect(data["subject_kind"] as? String == SubjectKind.member.rawValue)
-        #expect(data["subject_member_id"] as? String == "extended-member-1")
-        #expect(data["guide_id"] is NSNull)
-        #expect(data["source_guide_id"] is NSNull)
-        #expect(data["source_guide_item_id"] is NSNull)
-        #expect(data["subscription_id"] is NSNull)
-        #expect(data["anchor_ref"] is NSNull)
-        #expect(data["anchor_offset"] is NSNull)
-        #expect(data["schedule_rule"] is NSNull)
-        #expect(data["sort_order"] as? Int == Int.max)
-        #expect(data["window_start"] as? String == "2026-05-01")
-        #expect(data["window_end"] as? String == "2026-05-02")
-        #expect(data["precision"] as? String == Precision.day.rawValue)
-        #expect(data["status"] as? String == TodoStatus.pending.rawValue)
-        #expect(data["due_at"] is Timestamp)
-        #expect(data["completed_at"] is NSNull)
-        #expect(data["archived_at"] is NSNull)
-        #expect(data["archived_by"] is NSNull)
-        #expect(data["deleted_at"] is NSNull)
-        #expect(data["pending_purge_at"] is NSNull)
-        #expect(data["previous_status"] is NSNull)
-        #expect(data["updated_by"] as? String == "parent-actor")
-        #expect(data["completed_by"] is NSNull)
-        #expect(data["assigned_member_id"] == nil)
-        #expect(data["guide_item_id"] == nil)
-        #expect(data["user_delta_days"] == nil)
-        #expect(data["created_at"] != nil)
-        #expect(data["updated_at"] != nil)
+    @Test("live activity parsing enforces canonical actor and drops invalid snapshots")
+    @MainActor func liveActivityParsingRejectsInvalidActivitiesAndDropsInvalidSnapshots() throws {
+        let repo = TodoRepository()
+        let required: [String: Any] = [
+            "action": TodoActivityAction.todoDone.rawValue,
+            "created_by": "canonical-actor",
+            "target_todo_ids": ["todo-1"],
+            "created_at": Timestamp(date: Date(timeIntervalSince1970: 100))
+        ]
+
+        for key in ["action", "created_by", "target_todo_ids", "created_at"] {
+            var missing = required
+            missing.removeValue(forKey: key)
+            #expect(repo.activityFromData(id: "missing-\(key)", data: missing) == nil)
+        }
+        var invalidAction = required
+        invalidAction["action"] = "not-a-real-action"
+        #expect(repo.activityFromData(id: "invalid-action", data: invalidAction) == nil)
+
+        var malformedSnapshot = required
+        malformedSnapshot["before_snapshot"] = [[
+            "todo_id": "todo-1",
+            "title": "Incomplete",
+            "status": TodoStatus.pending.rawValue
+        ]]
+        let parsed = try #require(repo.activityFromData(id: "valid-activity", data: malformedSnapshot))
+        #expect(parsed.targetTodoIds == ["todo-1"])
+        #expect(parsed.beforeSnapshot.isEmpty)
     }
 
-    private func invalidCustomCreateCases() -> [(String, @MainActor (TodoRepository) async throws -> Void)] {
+    @Test("activity parsing rejects empty, alias-only, non-string, and conflicting actors")
+    @MainActor func activityParsingRejectsAmbiguousActorFields() {
+        let repo = TodoRepository()
+        let base: [String: Any] = [
+            "action": TodoActivityAction.todoDone.rawValue,
+            "target_todo_ids": ["todo-1"],
+            "created_at": Timestamp(date: Date(timeIntervalSince1970: 100))
+        ]
+
+        var emptyCanonical = base
+        emptyCanonical["created_by"] = ""
+        #expect(repo.activityFromData(id: "empty-canonical", data: emptyCanonical) == nil)
+
+        var aliasOnly = base
+        aliasOnly["actor_member_id"] = "legacy-actor"
+        #expect(repo.activityFromData(id: "alias-only", data: aliasOnly) == nil)
+
+        var nonStringCanonical = base
+        nonStringCanonical["created_by"] = 42
+        #expect(repo.activityFromData(id: "non-string-canonical", data: nonStringCanonical) == nil)
+
+        var conflicting = base
+        conflicting["created_by"] = "canonical-actor"
+        conflicting["actor_member_id"] = "legacy-actor"
+        #expect(repo.activityFromData(id: "conflicting-actors", data: conflicting) == nil)
+
+        var duplicatedAlias = base
+        duplicatedAlias["created_by"] = "canonical-actor"
+        duplicatedAlias["actor_member_id"] = "canonical-actor"
+        #expect(repo.activityFromData(id: "duplicated-alias", data: duplicatedAlias) == nil)
+    }
+
+
+
+
+    private func invalidCustomCreateRequests() -> [(String, String, TodoCustomTodoRequest, String)] {
         [
-            ("blank family id", customCreateAttempt(familyId: " ")),
-            ("member subject without member", customCreateAttempt(memberIds: [])),
-            ("family subject with member", customCreateAttempt(memberIds: ["child-1"], subjectKind: .family)),
-            ("time-bearing start date", customCreateAttempt(windowStart: "2026-05-01T12:00:00Z")),
-            ("start after end", customCreateAttempt(windowStart: "2026-05-02"))
+            (
+                "blank family id",
+                " ",
+                makeCustomTodoRequest(),
+                "Family not loaded. Please try again."
+            ),
+            (
+                "member subject without member",
+                "family-1",
+                makeCustomTodoRequest(memberIds: []),
+                "Choose a member, Family, or Undetermined before saving this Todo."
+            ),
+            (
+                "family subject with member",
+                "family-1",
+                makeCustomTodoRequest(memberIds: ["child-1"], subjectKind: .family),
+                "Family Todos cannot include selected members."
+            ),
+            (
+                "time-bearing start date",
+                "family-1",
+                makeCustomTodoRequest(windowStart: "2026-05-01T12:00:00Z"),
+                "Choose a valid date-only schedule before saving this Todo."
+            ),
+            (
+                "start after end",
+                "family-1",
+                makeCustomTodoRequest(windowStart: "2026-05-02"),
+                "Todo schedule start must be on or before the end date."
+            )
         ]
     }
 
-    private func customCreateAttempt(
-        familyId: String = "family-1",
+    private func makeCustomTodoRequest(
         memberIds: [String] = ["child-1"],
         subjectKind: SubjectKind = .member,
         windowStart: String = "2026-05-01"
-    ) -> @MainActor (TodoRepository) async throws -> Void {
-        { repo in
-            try await repo.createCustomTodos(
-                familyId: familyId,
-                title: "Invalid",
-                memberIds: memberIds,
-                subjectKind: subjectKind,
-                guideId: nil,
-                windowStart: windowStart,
-                windowEnd: "2026-05-01",
-                precision: .day,
-                dueAt: nil,
-                actorMemberId: "parent-actor"
-            )
-        }
+    ) -> TodoCustomTodoRequest {
+        TodoCustomTodoRequest(
+            title: "Invalid",
+            memberIds: memberIds,
+            subjectKind: subjectKind,
+            guideId: nil,
+            windowStart: windowStart,
+            windowEnd: "2026-05-01",
+            precision: .day,
+            dueAt: nil,
+            actorMemberId: "parent-actor"
+        )
     }
 
     private func makeChainShiftStorageTodo(
@@ -410,7 +367,8 @@ struct TodoRepositoryStorageContractTests {
         windowEnd: String,
         sortOrder: Int = 1,
         updatedBy: String? = nil,
-        shiftIntent: ShiftIntent = .none
+        shiftIntent: ShiftIntent = .none,
+        status: TodoStatus = .pending
     ) -> Todo {
         Todo(
             id: id,
@@ -419,6 +377,7 @@ struct TodoRepositoryStorageContractTests {
             title: "Chain Todo \(id)",
             subjectKindOverride: .member,
             subjectMemberIdOverride: "child-1",
+            anchorRef: AnchorRef(memberId: "child-1", kind: .birthDate),
             scheduleRule: ScheduleRule(distance: DateComponents(day: sortOrder)),
             shiftIntent: shiftIntent,
             guideVersion: 1,
@@ -428,7 +387,7 @@ struct TodoRepositoryStorageContractTests {
             precision: .day,
             dueAt: nil,
             memo: nil,
-            status: .pending,
+            status: status,
             updatedBy: updatedBy,
             completedBy: nil,
             completedAt: nil,
@@ -498,26 +457,4 @@ struct TodoRepositoryStorageContractTests {
         #expect(actual == expected)
     }
 
-    private func assertChainShiftSnapshot(
-        _ snapshot: [String: Any],
-        todoId: String,
-        updatedBy: String?
-    ) throws {
-        #expect(snapshot["todo_id"] as? String == todoId)
-        #expect(snapshot["title"] as? String == "Chain Todo \(todoId)")
-        #expect(snapshot["status"] as? String == TodoStatus.pending.rawValue)
-        #expect(snapshot["window_start"] is String)
-        #expect(snapshot["window_end"] is String)
-        #expect(snapshot["precision"] as? String == Precision.day.rawValue)
-        #expect(snapshot["subject_kind"] as? String == SubjectKind.member.rawValue)
-        #expect(snapshot["subject_member_id"] as? String == "child-1")
-        #expect(snapshot["guide_id"] as? String == "guide-1")
-        #expect(snapshot["guide_version"] as? Int == 1)
-        #expect(snapshot["subscription_id"] as? String == "subscription-1")
-        #expect(snapshot["updated_by"] as? String == updatedBy)
-        #expect(snapshot["completed_by"] is NSNull)
-        #expect(snapshot["completed_at"] is NSNull)
-        let shiftIntent = try #require(snapshot["shift_intent"] as? [String: Any])
-        #expect(shiftIntent["kind"] is String)
-    }
 }

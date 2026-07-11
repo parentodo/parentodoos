@@ -120,25 +120,27 @@ struct FamilyDataStoreCreateValidationTests {
         #expect(repo.createCustomTodosCalled == false)
     }
 
-    @Test("custom create rejects non-date-only window before repository write")
-    func customCreateRejectsNonDateOnlyWindowBeforeRepositoryWrite() async {
-        let repo = MockTodoRepository()
-        let store = makeStore(repo: repo)
+    @Test("custom create rejects malformed civil dates before repository write")
+    func customCreateRejectsMalformedCivilDatesBeforeRepositoryWrite() async {
+        for invalid in ["2026-05-01T00:00:00Z", "2026-02-30", "2026-5-01", "2025-02-29"] {
+            let repo = MockTodoRepository()
+            let store = makeStore(repo: repo)
 
-        await expectCreateError("Choose a valid date-only schedule before saving this Todo.") {
-            try await store.createCustomTodos(
-                title: "Bad Date Shape",
-                memberIds: [],
-                subjectKind: .undetermined,
-                guideId: nil,
-                windowStart: "2026-05-01T00:00:00Z",
-                windowEnd: "2026-05-01",
-                precision: .day,
-                dueAt: nil
-            )
+            await expectCreateError("Choose a valid date-only schedule before saving this Todo.") {
+                try await store.createCustomTodos(
+                    title: "Bad Date Shape",
+                    memberIds: [],
+                    subjectKind: .undetermined,
+                    guideId: nil,
+                    windowStart: invalid,
+                    windowEnd: "2026-05-01",
+                    precision: .day,
+                    dueAt: nil
+                )
+            }
+
+            #expect(repo.createCustomTodosCalled == false)
         }
-
-        #expect(repo.createCustomTodosCalled == false)
     }
 
     @Test("repository custom create rejects invalid windows before persistence starts")
@@ -153,6 +155,21 @@ struct FamilyDataStoreCreateValidationTests {
                 start: "2026-05-01",
                 end: "2026-05-01T00:00:00Z",
                 error: "Choose a valid date-only schedule before saving this Todo."
+            ),
+            (
+                start: "2026-02-30",
+                end: "2026-03-01",
+                error: "Choose a valid date-only schedule before saving this Todo."
+            ),
+            (
+                start: "2026-5-01",
+                end: "2026-05-02",
+                error: "Choose a valid date-only schedule before saving this Todo."
+            ),
+            (
+                start: "2025-02-29",
+                end: "2025-03-01",
+                error: "Choose a valid date-only schedule before saving this Todo."
             )
         ] {
             let repo = TodoRepository()
@@ -160,19 +177,20 @@ struct FamilyDataStoreCreateValidationTests {
             await expectCreateError(invalidWindow.error) {
                 try await repo.createCustomTodos(
                     familyId: "family-1",
-                    title: "Repository Bad Window",
-                    memberIds: [],
-                    subjectKind: .undetermined,
-                    guideId: nil,
-                    windowStart: invalidWindow.start,
-                    windowEnd: invalidWindow.end,
-                    precision: .day,
-                    dueAt: nil,
-                    actorMemberId: "parent-1"
+                    request: TodoCustomTodoRequest(
+                        title: "Repository Bad Window",
+                        memberIds: [],
+                        subjectKind: .undetermined,
+                        guideId: nil,
+                        windowStart: invalidWindow.start,
+                        windowEnd: invalidWindow.end,
+                        precision: .day,
+                        dueAt: nil,
+                        actorMemberId: "parent-1"
+                    )
                 )
             }
 
-            #expect(repo.mutationPersistenceStartedForTesting == false)
         }
     }
 
@@ -184,8 +202,7 @@ struct FamilyDataStoreCreateValidationTests {
         await expectCreateError("Choose a member before creating guide Todos.") {
             try await store.createFromGuide(
                 guide: makeGuide(),
-                memberId: " ",
-                anchorDate: Date(timeIntervalSince1970: 1_700_000_000)
+                memberId: " "
             )
         }
 
@@ -211,8 +228,7 @@ struct FamilyDataStoreCreateValidationTests {
         await expectCreateError("Guide contains an invalid Todo item.") {
             try await store.createFromGuide(
                 guide: guide,
-                memberId: "child-1",
-                anchorDate: Date(timeIntervalSince1970: 1_700_000_000)
+                memberId: "child-1"
             )
         }
 
@@ -238,8 +254,7 @@ struct FamilyDataStoreCreateValidationTests {
         await expectCreateError("scheduleRule.distance uses unsupported schedule fields: hour.") {
             try await store.createFromGuide(
                 guide: guide,
-                memberId: "child-1",
-                anchorDate: Date(timeIntervalSince1970: 1_700_000_000)
+                memberId: "child-1"
             )
         }
 
@@ -268,8 +283,7 @@ struct FamilyDataStoreCreateValidationTests {
         await expectCreateError("Guide Todo schedule target uses unsupported fields: minute.") {
             try await store.createFromGuide(
                 guide: guide,
-                memberId: "child-1",
-                anchorDate: Date(timeIntervalSince1970: 1_700_000_000)
+                memberId: "child-1"
             )
         }
 
@@ -323,11 +337,9 @@ struct FamilyDataStoreCreateValidationTests {
                             )
                         ]
                     ),
-                    memberId: "child-1",
-                    anchorDate: Date(timeIntervalSince1970: 1_700_000_000)
+                    memberId: "child-1"
                 )
             }
-            #expect(repo.mutationPersistenceStartedForTesting == false)
         }
     }
 
@@ -345,8 +357,8 @@ struct FamilyDataStoreCreateValidationTests {
                 anchorOffset: nil,
                 scheduleRule: nil,
                 shiftIntent: .pinned(
-                    windowStart: Date(timeIntervalSince1970: 1_000),
-                    windowEnd: Date(timeIntervalSince1970: 1_000),
+                    start: "1970-01-01",
+                    end: "1970-01-01",
                     precision: .day
                 ),
                 status: .pending

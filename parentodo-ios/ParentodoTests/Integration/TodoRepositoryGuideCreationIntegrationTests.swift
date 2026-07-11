@@ -1,144 +1,128 @@
 import Foundation
-import FirebaseFirestore
 import Testing
 @testable import Parentodo
 
 @Suite("TodoRepository Guide Creation Integration", .serialized, .tags(.integration))
 struct TodoRepositoryGuideCreationIntegrationTests {
+    @Test("createFromGuide routes subscription to the lifecycle boundary")
+    @MainActor
+    func createFromGuideRoutesToLifecycleAPI() async throws {
+        let api = RecordingGuideLifecycleAPI()
+        let repo = TodoRepository(lifecycleAPI: api)
+        let guide = Guide(id: "guide-test", anchorType: .birthDate, schoolSystem: nil, title: "Guide", subtitle: "Test guide", icon: "calendar", items: [GuideItem(id: "item-1", title: "Todo", scheduleRule: ScheduleRule(distance: DateComponents(day: 1)), sortOrder: 1, taskType: .annualCalendarEvent)])
+        try await repo.createFromGuide(familyId: "family-1", guide: guide, memberId: "member-1")
+        #expect(api.subscribeRequests.count == 1)
+        #expect(api.subscribeRequests.first?.guideId == guide.id)
+        #expect(api.subscribeRequests.first?.memberId == "member-1")
+        #expect(api.subscribeRequests.first?.revision == nil)
+    }
 
-    init() async throws {
-        guard await EmulatorSetup.isEmulatorReachable() else {
-            throw EmulatorSkip()
+    @Test("createFromGuide propagates lifecycle errors before local persistence")
+    @MainActor
+    func createFromGuidePropagatesLifecycleError() async throws {
+        let api = RecordingGuideLifecycleAPI()
+        api.error = TodoLifecycleAPIError.server("rejected")
+        let repo = TodoRepository(lifecycleAPI: api)
+        let guide = Guide(id: "guide-error", anchorType: .birthDate, schoolSystem: nil, title: "Guide", subtitle: "Test guide", icon: "calendar", items: [GuideItem(id: "item-1", title: "Todo", scheduleRule: ScheduleRule(distance: DateComponents(day: 1)), sortOrder: 1, taskType: .annualCalendarEvent)])
+        await #expect(throws: TodoLifecycleAPIError.server("rejected")) {
+            try await repo.createFromGuide(familyId: "family-1", guide: guide, memberId: "member-1")
         }
-        await EmulatorSetup.configure()
-        await MainActor.run { UserRepository.useEmulators = true }
     }
 
-    @Test("createFromGuide filters historical guide items at subscription time")
-    @MainActor func createFromGuideFiltersHistoricalItems() async throws {
-        let today = try #require(Date.fromISODateString("2026-05-31"))
+    @Test("unsubscribeGuide rejects a memberless group before any API call")
+    @MainActor
+    func unsubscribeGuideRejectsMemberlessGroupBeforeAPI() async throws {
+        let api = RecordingGuideLifecycleAPI()
+        let repo = TodoRepository(lifecycleAPI: api)
+        let guide = GuideRecord(id: "record-1", sourceGuideId: "guide-1", anchorType: .birthDate, subscriptions: [GuideSubscription(id: "subscription-1", guideId: "guide-1", subjectMemberId: nil, anchorRef: nil, guideVersion: 1, startedAt: Date())])
+        await #expect(throws: GuideLifecycleMutationError.self) {
+            try await repo.unsubscribeGuide(familyId: "family-1", guide: guide)
+        }
+        #expect(api.unsubscribeRequests.isEmpty)
+    }
+
+    @Test("unsubscribeGuide attempts remaining subscriptions and preserves failures")
+    @MainActor
+    func unsubscribeGuideAttemptsAllSubscriptions() async throws {
+        let api = RecordingGuideLifecycleAPI()
+        api.errorsByMember["member-2"] = TodoLifecycleAPIError.server("later failure")
+        let repo = TodoRepository(lifecycleAPI: api)
+        let guide = makeGuideRecord(memberIDs: ["member-1", "member-2", "member-3"])
+        do { try await repo.unsubscribeGuide(familyId: "family-1", guide: guide); Issue.record("Expected per-subscription failure") }
+        catch let error as GuideLifecycleMutationError {
+            guard case .subscriptionFailures(let failures) = error else { Issue.record("Expected subscription failure evidence"); return }
+            #expect(failures.count == 1)
+            #expect(failures[0].memberId == "member-2")
+        }
+        #expect(api.unsubscribeRequests.map(\.memberId) == ["member-1", "member-2", "member-3"])
+    }
+
+    @Test("stale revisions without verified postconditions remain conflicts")
+    @MainActor
+    func unsubscribeGuideStaleRevisionRequiresVerifiedPostcondition() async throws {
+        let api = RecordingGuideLifecycleAPI()
+        let repo = TodoRepository(lifecycleAPI: api)
+        let guide = makeGuideRecord(memberIDs: ["member-1", "member-2"])
+        api.errorsByMember["member-1"] = TodoLifecycleAPIError.stale
+        api.errorsByMember["member-2"] = TodoLifecycleAPIError.stale
+        await #expect(throws: GuideLifecycleMutationError.self) {
+            try await repo.unsubscribeGuide(familyId: "family-1", guide: guide)
+        }
+        #expect(api.unsubscribeRequests.count == 2)
+    }
+
+    @Test("lifecycle operation fails closed when API is unavailable")
+    @MainActor
+    func lifecycleOperationRejectsUnavailableAPI() async throws {
         let repo = TodoRepository()
-        repo.guideCreationTodayProvider = { today }
-
-        let familyId = try await seedFamily()
-        let memberId = try await seedMember(familyId: familyId)
-        let guide = makeFilterGuide()
-
-        try await repo.createFromGuide(
-            familyId: familyId,
-            guide: guide,
-            memberId: memberId,
-            anchorDate: today
-        )
-
-        let familyRef = UserRepository.firestoreDB.collection("family").document(familyId)
-        let subscriptionDoc = try #require(
-            try await familyRef.collection("guideSubscriptions").getDocuments().documents.first
-        )
-        let subscriptionData = subscriptionDoc.data()
-        #expect(subscriptionData["guide_id"] as? String == guide.id)
-        #expect(subscriptionData["subject_member_id"] as? String == memberId)
-
-        let todoDocs = try await familyRef.collection("todos").order(by: "sort_order").getDocuments()
-        #expect(todoDocs.documents.count == 2)
-        #expect(todoDocs.documents.map { $0.data()["source_guide_item_id"] as? String } == ["ends-today", "future"])
-        #expect(todoDocs.documents.map { $0.data()["window_end"] as? String } == ["2026-05-31", "2026-06-01"])
-        #expect(todoDocs.documents.allSatisfy { $0.data()["subscription_id"] as? String == subscriptionDoc.documentID })
-
-        let activityDocs = try await familyRef.collection("activities")
-            .whereField("action", isEqualTo: TodoActivityAction.todoCreated.rawValue)
-            .getDocuments()
-        #expect(activityDocs.documents.count == 2)
+        let guide = makeGuideRecord(memberIDs: ["member-1"])
+        await #expect(throws: TodoRepositoryMutationError.storeUnavailable) {
+            try await repo.unsubscribeGuide(familyId: "family-1", guide: guide)
+        }
     }
 
-    @MainActor
-    private func seedFamily() async throws -> String {
-        let familyId = "integ-guide-filter-\(UUID().uuidString.prefix(8))"
-        try await UserRepository.firestoreDB.collection("family").document(familyId).setData([
-            "created_by": "test-user",
-            "user_ids": ["test-user"],
-            "active_parent_user_ids": ["test-user"],
-            "archived_parent_user_ids": [],
-            "created_at": FieldValue.serverTimestamp(),
-            "updated_at": FieldValue.serverTimestamp()
-        ])
-        return familyId
+    private func makeGuideRecord(memberIDs: [String]) -> GuideRecord {
+        GuideRecord(id: "record-1", sourceGuideId: "guide-1", anchorType: .birthDate, subscriptions: memberIDs.enumerated().map { index, memberID in
+            GuideSubscription(id: "subscription-\(index)", guideId: "guide-1", subjectMemberId: memberID, anchorRef: nil, guideVersion: 1, startedAt: Date())
+        })
     }
-
-    @MainActor
-    private func seedMember(
-        familyId: String,
-        birthDate: Date = Date(timeIntervalSince1970: 1_640_000_000)
-    ) async throws -> String {
-        let ref = UserRepository.firestoreDB.collection("family").document(familyId)
-            .collection("members").document()
-        try await ref.setData([
-            "name": "Ren",
-            "role": "child",
-            "gender": "Boy",
-            "is_born": true,
-            "birth_date": Timestamp(date: birthDate),
-            "created_at": FieldValue.serverTimestamp(),
-            "updated_at": FieldValue.serverTimestamp()
-        ])
-        return ref.documentID
-    }
-
-    private func makeFilterGuide() -> Guide {
-        Guide(
-            id: "filtered-guide-\(UUID().uuidString.prefix(6))",
-            anchorType: .birthDate,
-            schoolSystem: nil,
-            title: "Filtered Guide",
-            subtitle: "For filtering tests",
-            icon: "calendar",
-            items: [
-                makeItem(
-                    id: "past",
-                    title: "Past backlog",
-                    distance: DateComponents(day: -10),
-                    duration: DateComponents(day: 7),
-                    sortOrder: 1
-                ),
-                makeItem(
-                    id: "ends-today",
-                    title: "Ends today",
-                    distance: DateComponents(day: -1),
-                    duration: DateComponents(day: 1),
-                    sortOrder: 2
-                ),
-                GuideItem(
-                    id: "future",
-                    title: "Future item",
-                    scheduleRule: ScheduleRule(distance: DateComponents(day: 1)),
-                    sortOrder: 3,
-                    taskType: .annualCalendarEvent
-                )
-            ]
-        )
-    }
-
-    private func makeItem(
-        id: String,
-        title: String,
-        distance: DateComponents,
-        duration: DateComponents,
-        sortOrder: Int
-    ) -> GuideItem {
-        GuideItem(
-            id: id,
-            title: title,
-            scheduleRule: ScheduleRule(
-                distance: distance,
-                windowDuration: .components(duration)
-            ),
-            sortOrder: sortOrder,
-            taskType: .preEventCountdown
-        )
-    }
-
 }
 
-private struct EmulatorSkip: Error, CustomStringConvertible {
-    let description = "Firebase emulator not reachable — skipping integration tests"
+@MainActor
+private final class RecordingGuideLifecycleAPI: TodoLifecycleAPIClient, @unchecked Sendable {
+    struct SubscribeRequest { let guideId: String; let memberId: String; let revision: Date? }
+    struct UnsubscribeRequest { let guideId: String; let memberId: String; let revision: Date? }
+    var subscribeRequests: [SubscribeRequest] = []
+    var unsubscribeRequests: [UnsubscribeRequest] = []
+    var error: Error?
+    var errorsByMember: [String: Error] = [:]
+
+    func subscribeGuide(guideId: String, subjectMemberId: String, expectedSubscriptionUpdatedAt: Date?) async throws {
+        if let error { throw error }; subscribeRequests.append(.init(guideId: guideId, memberId: subjectMemberId, revision: expectedSubscriptionUpdatedAt))
+    }
+    func resubscribeGuide(guideId: String, subjectMemberId: String, expectedSubscriptionUpdatedAt: Date?) async throws { if let error { throw error } }
+    func upgradeGuide(guideId: String, subjectMemberId: String, toVersion: Int, expectedSubscriptionUpdatedAt: Date?) async throws { if let error { throw error } }
+    func unsubscribeGuide(guideId: String, subjectMemberId: String, expectedSubscriptionUpdatedAt: Date?) async throws {
+        unsubscribeRequests.append(.init(guideId: guideId, memberId: subjectMemberId, revision: expectedSubscriptionUpdatedAt))
+        if let error = errorsByMember[subjectMemberId] { throw error }
+        if let error { throw error }
+    }
+    func shiftChain(familyId: String, targetTodoId: String, affectedTodoIds: [String], offset: DateComponents, expectedUpdatedAtByTodoId: [String: Date]) async throws { if let error { throw error } }
+    func shiftChainCommitted(
+        familyId: String,
+        targetTodoId: String,
+        affectedTodoIds: [String],
+        offset: DateComponents,
+        expectedUpdatedAtByTodoId: [String: Date]
+    ) async throws -> [TodoLifecycleMutationReceipt] {
+        throw error ?? TodoLifecycleAPIError.invalidRequest("unused")
+    }
+    func createCustomTodos(familyId: String, request: TodoCustomTodoRequest) async throws -> [Todo] {
+        throw error ?? TodoLifecycleAPIError.invalidRequest("unused")
+    }
+    func transitionTodoStatus(familyId: String, todoId: String, targetStatus: TodoStatus, expectedUpdatedAt: Date) async throws -> TodoMutationResult { throw error ?? TodoLifecycleAPIError.invalidRequest("unused") }
+    func archiveTodo(familyId: String, todoId: String, expectedUpdatedAt: Date) async throws -> TodoMutationResult { throw error ?? TodoLifecycleAPIError.invalidRequest("unused") }
+    func restoreTodo(familyId: String, todoId: String, expectedUpdatedAt: Date) async throws -> TodoMutationResult { throw error ?? TodoLifecycleAPIError.invalidRequest("unused") }
+    func hardDeleteExpiredTodo(familyId: String, todoId: String, expectedUpdatedAt: Date) async throws -> TodoMutationResult { throw error ?? TodoLifecycleAPIError.invalidRequest("unused") }
+    func apply(_ operation: TodoMutationOperation) async throws -> TodoMutationResult { throw error ?? TodoLifecycleAPIError.invalidRequest("unused") }
 }

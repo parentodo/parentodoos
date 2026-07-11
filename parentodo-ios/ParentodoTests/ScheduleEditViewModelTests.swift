@@ -6,6 +6,22 @@ import Foundation
 
 // MARK: - ScheduleEditViewModel Tests
 
+private enum ScheduleEditTestWaitFailure: Error, CustomStringConvertible {
+    case timeout(String)
+    case cancelled(String)
+    case invalidDate(String)
+
+    var description: String {
+        switch self {
+        case .timeout(let operation):
+            return "Timed out waiting for \(operation) to complete."
+        case .cancelled(let operation):
+            return "Cancelled while waiting for \(operation) to complete."
+        case .invalidDate(let date):
+            return "Could not construct date fixture \(date)."
+        }
+    }
+}
 @Suite("ScheduleEditViewModel")
 struct ScheduleEditViewModelTests {
 
@@ -19,6 +35,7 @@ struct ScheduleEditViewModelTests {
     ) -> ScheduleEditViewModel {
         let todo = makeTodo(guideId: guideId, windowStart: windowStart, windowEnd: windowEnd)
         let store = FamilyDataStore()
+        store.todos = [todo]
         return ScheduleEditViewModel(todo: todo, store: store)
     }
 
@@ -262,7 +279,11 @@ struct ScheduleEditViewModelTests {
         #expect(vm.shiftPeriodText == "")
 
         // Set selectedDate to 7 days later
-        let futureDate = Calendar.current.date(byAdding: .day, value: 7, to: vm.currentStartDate)!
+        guard let currentStartDate = vm.currentStartDate,
+              let futureDate = Calendar.current.date(byAdding: .day, value: 7, to: currentStartDate) else {
+            Issue.record("Expected a valid current start date")
+            return
+        }
         vm.selectedDate = futureDate
         #expect(vm.shiftPeriodText == localizedPeriod(days: 7))
         #expect(vm.shiftDirectionText == localizedDirection(forward: true))
@@ -286,6 +307,32 @@ struct ScheduleEditViewModelTests {
         vm.confirmDateSelection()
         #expect(vm.isDismissed == true)
     }
+    @Test("delta uses exact Gregorian civil days across month and leap boundaries")
+    @MainActor func deltaUsesCivilDateBoundaries() {
+        let monthBoundary = makeVM(windowStart: "2026-01-31", windowEnd: "2026-02-01")
+        monthBoundary.selectedDate = Date.fromISODateString("2026-02-02")
+        #expect(monthBoundary.deltaDays == 2)
+
+        let leapBoundary = makeVM(windowStart: "2024-02-28", windowEnd: "2024-03-01")
+        leapBoundary.selectedDate = Date.fromISODateString("2024-03-01")
+        #expect(leapBoundary.deltaDays == 2)
+    }
+
+    @Test("malformed civil date keeps the sheet open with a concrete error")
+    @MainActor func malformedCivilDateKeepsSheetOpen() {
+        let vm = makeVM(windowStart: "2026-02-30", windowEnd: "2026-03-01")
+        vm.confirmDateSelection()
+        #expect(vm.isDismissed == false)
+        #expect(vm.errorMessage?.contains("date-only Gregorian") == true)
+        #expect(vm.errorMessage?.contains("2026-02-30") == true)
+    }
+
+    @Test("reversed civil date remains a valid negative delta")
+    @MainActor func reversedCivilDateIsNegativeDelta() {
+        let vm = makeVM(windowStart: "2026-03-01", windowEnd: "2026-03-07")
+        vm.selectedDate = Date.fromISODateString("2026-02-27")
+        #expect(vm.deltaDays == -2)
+    }
 
     @Test("confirmDateSelection goes to shiftModeSelect for guide todo")
     @MainActor func confirmDateSelectionGuideTodo() {
@@ -297,7 +344,7 @@ struct ScheduleEditViewModelTests {
     }
 
     @Test("confirmDateSelection blocks min interval violation before mode selection and repository write")
-    @MainActor func confirmDateSelectionBlocksMinIntervalBeforeSave() async {
+    @MainActor func confirmDateSelectionBlocksMinIntervalBeforeSave() async throws {
         let previous = makeTodo(
             id: "dose-1",
             windowStart: "2026-05-01",
@@ -323,7 +370,9 @@ struct ScheduleEditViewModelTests {
         let vm = ScheduleEditViewModel(todo: target, store: store)
         vm.adjustDays(-14)
         vm.confirmDateSelection()
-        await waitForRepositoryTask()
+        try await waitForRepositoryCompletion("interval validation", timeout: 10) {
+            vm.errorMessage != nil && !vm.isLoading
+        }
 
         #expect(vm.errorMessage?.contains("Earliest allowed date is 2026-05-29") == true)
         #expect(vm.sheetStep == .stepperSelect)
@@ -335,16 +384,37 @@ struct ScheduleEditViewModelTests {
 
     @Test("confirmDateSelection executes immediately for custom todo")
     @MainActor func confirmDateSelectionCustomTodo() async throws {
-        let vm = makeVM(guideId: nil)
+        let target = makeTodo(guideId: nil)
+        let repo = MockTodoRepository()
+        repo.chainShiftTransactionResult = [
+            try ScheduleShiftService.shiftCustomTodo(target: target, newStartDate: "2026-06-04")
+        ]
+        let store = FamilyDataStore(
+            todoRepo: repo,
+            familyRepo: MockFamilyRepository(),
+            userRepo: MockUserRepository()
+        )
+        seedActor(in: store)
+        store.todos = [target]
+
+        let vm = ScheduleEditViewModel(todo: target, store: store)
         vm.adjustDays(3)
         vm.confirmDateSelection()
-        // Custom todos trigger executeCustomShift via Task — isDismissed may be set async
-        // Just verify it didn't go to shiftModeSelect
-        #expect(vm.sheetStep != .shiftModeSelect)
+
+        try await waitForRepositoryCompletion("custom shift persistence", timeout: 10) {
+            repo.chainShiftTransactionCalled && !vm.isLoading
+        }
+
+        #expect(store.todos.first?.windowStart == "2026-06-04")
+        #expect(store.todos.first?.windowEnd == "2026-06-10")
+        #expect(repo.chainShiftTransactionCalled)
+        #expect(vm.isLoading == false)
+        #expect(vm.errorMessage == nil)
+        #expect(vm.isDismissed == true)
     }
 
     @Test("custom schedule edit rejects unsupported selected time before save")
-    @MainActor func customScheduleEditRejectsUnsupportedTimeBeforeSave() async {
+    @MainActor func customScheduleEditRejectsUnsupportedTimeBeforeSave() async throws {
         let target = makeTodo(
             guideId: nil,
             windowStart: "2026-06-01",
@@ -361,9 +431,11 @@ struct ScheduleEditViewModelTests {
 
         let vm = ScheduleEditViewModel(todo: target, store: store)
         vm.sheetStep = .datePicker
-        vm.selectedDate = makeDate(year: 2026, month: 6, day: 3, hour: 9, minute: 30)
+        vm.selectedDate = try makeDate(year: 2026, month: 6, day: 3, hour: 9, minute: 30)
         vm.confirmDateSelection()
-        await waitForRepositoryTask()
+        try await waitForRepositoryCompletion("custom validation", timeout: 10) {
+            vm.errorMessage != nil && !vm.isLoading
+        }
 
         #expect(vm.errorMessage?.contains("Unsupported fields: hour, minute") == true)
         #expect(vm.isDismissed == false)
@@ -409,7 +481,7 @@ struct ScheduleEditViewModelTests {
     /// so the user's "+2 days" intent produces A' + 2 (not A + 2, which would
     /// silently undo the concurrent update).
     @Test("executeShift rebases stepper delta on live store snapshot")
-    @MainActor func executeShiftUsesLiveLookupNotStaleSnapshot() async {
+    @MainActor func executeShiftUsesLiveLookupNotStaleSnapshot() async throws {
         // Seed store with todo A at 2026-06-01 (guide todo — solo shift requires guideId)
         let snapshot = makeTodo(guideId: "guide-1", windowStart: "2026-06-01", windowEnd: "2026-06-07")
         let repo = MockTodoRepository()
@@ -420,6 +492,7 @@ struct ScheduleEditViewModelTests {
         )
         seedActor(in: store)
         store.todos = [snapshot]
+        let today = Date().isoDateString
 
         // Sheet opens with snapshot A
         let vm = ScheduleEditViewModel(todo: snapshot, store: store)
@@ -429,6 +502,11 @@ struct ScheduleEditViewModelTests {
         aPrime.windowStart = "2026-06-02"
         aPrime.windowEnd = "2026-06-08"
         store.todos = [aPrime]
+        var committed = aPrime
+        committed.windowStart = "2026-06-04"
+        committed.windowEnd = "2026-06-10"
+        committed.title = "Committed shift"
+        repo.chainShiftTransactionResult = [committed]
 
         // User picks "+2 days" via stepper and confirms with .soloRelative
         vm.adjustDays(2)
@@ -437,10 +515,18 @@ struct ScheduleEditViewModelTests {
         // Expected final: A' + 2 = 2026-06-04 (not A + 2 = 2026-06-03)
         #expect(store.todos.first?.windowStart == "2026-06-04")
         #expect(vm.isDismissed == true)
-        await waitForRepositoryTask()
-        #expect(repo.batchUpdateCalled)
-        #expect(repo.capturedBatchUpdates.count == 1)
-        #expect(repo.capturedBatchUpdates.first?.fields["window_start"] as? String == "2026-06-04")
+        try await waitForRepositoryCompletion("live shift persistence", timeout: 10) {
+            repo.chainShiftTransactionCalled
+                && store.lastError == nil
+                && store.todos.first?.title == "Committed shift"
+        }
+        #expect(repo.chainShiftTransactionCalled)
+        #expect(repo.batchUpdateCalled == false)
+        #expect(repo.capturedChainShiftTargetTodoId == snapshot.id)
+        #expect(repo.capturedChainShiftAffectedTodoIds == [snapshot.id])
+        #expect(repo.capturedChainShiftOffset?.day == 2)
+        #expect(repo.capturedActorMemberId == "parent-1")
+        #expect(repo.capturedExpectedUpdatedAtByTodoId == [:])
     }
 
     @Test("executeShift surfaces interval validator errors and does not persist")
@@ -515,7 +601,7 @@ struct ScheduleEditViewModelTests {
     }
 
     @Test("guide schedule edit rejects unsupported selected time before repository write")
-    @MainActor func guideScheduleEditRejectsUnsupportedTimeBeforeRepositoryWrite() async {
+    @MainActor func guideScheduleEditRejectsUnsupportedTimeBeforeRepositoryWrite() async throws {
         let target = makeTodo(
             guideId: "guide-1",
             windowStart: "2026-06-01",
@@ -533,9 +619,11 @@ struct ScheduleEditViewModelTests {
         let vm = ScheduleEditViewModel(todo: target, store: store)
         vm.sheetStep = .shiftModeSelect
         vm.selectedShiftMode = .soloRelative
-        vm.selectedDate = makeDate(year: 2026, month: 6, day: 3, hour: 9, minute: 30)
+        vm.selectedDate = try makeDate(year: 2026, month: 6, day: 3, hour: 9, minute: 30)
         await vm.executeShift(mode: .soloRelative)
-        await waitForRepositoryTask()
+        try await waitForRepositoryCompletion("guide validation", timeout: 10) {
+            vm.errorMessage != nil && !vm.isLoading
+        }
 
         #expect(vm.errorMessage?.contains("Unsupported fields: hour, minute") == true)
         #expect(vm.isDismissed == false)
@@ -546,10 +634,10 @@ struct ScheduleEditViewModelTests {
     }
 
     @Test("view model shift can drive coordinator reschedule without duplicate notifications")
-    @MainActor func shiftedTodoReschedulesCoordinatorWithoutDuplicateNotifications() async {
+    @MainActor func shiftedTodoReschedulesCoordinatorWithoutDuplicateNotifications() async throws {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let today = Date().isoDateString
-        let tomorrow = ScheduleShiftService.addDays(1, to: today)
+        let tomorrow = try ScheduleShiftService.addDays(1, to: today)
         let target = makeTodo(
             id: "briefing-target",
             windowStart: tomorrow,
@@ -557,6 +645,14 @@ struct ScheduleEditViewModelTests {
             taskType: .annualCalendarEvent
         )
         let repo = MockTodoRepository()
+        var committed = try ScheduleShiftService.shiftSolo(
+            target: target,
+            allTodos: [target],
+            offset: DateComponents(day: -1),
+            today: today
+        )
+        committed[0].title = "Committed shift"
+        repo.chainShiftTransactionResult = committed
         let store = FamilyDataStore(
             todoRepo: repo,
             familyRepo: MockFamilyRepository(),
@@ -572,14 +668,24 @@ struct ScheduleEditViewModelTests {
         let mockCenter = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mockCenter)
         coordinator.todos = store.todos
-        mockCenter.drainMutationSignals()
+        let generation = coordinator.rescheduleGeneration
         coordinator.rescheduleOnForeground()
-        #expect(mockCenter.waitForQuiescence())
-        await waitForRepositoryTask()
+        try await coordinator.waitForRescheduleForTesting(after: generation)
+        try await waitForRepositoryCompletion("coordinator shift persistence", timeout: 10) {
+            repo.chainShiftTransactionCalled
+                && store.lastError == nil
+                && store.todos.first?.title == "Committed shift"
+        }
 
         #expect(Set(mockCenter.addedIdentifiers).count == mockCenter.addedIdentifiers.count)
         #expect(store.todos.first?.windowStart == today)
-        #expect(repo.capturedBatchUpdates.count == 1)
+        #expect(repo.chainShiftTransactionCalled)
+        #expect(repo.batchUpdateCalled == false)
+        #expect(repo.capturedChainShiftTargetTodoId == target.id)
+        #expect(repo.capturedChainShiftAffectedTodoIds == [target.id])
+        #expect(repo.capturedChainShiftOffset?.day == -1)
+        #expect(repo.capturedActorMemberId == "parent-1")
+        #expect(repo.capturedExpectedUpdatedAtByTodoId == [:])
     }
 
     @MainActor
@@ -599,8 +705,24 @@ struct ScheduleEditViewModelTests {
         ]
     }
 
-    private func waitForRepositoryTask() async {
-        try? await Task.sleep(for: .milliseconds(100))
+    @MainActor
+    private func waitForRepositoryCompletion(
+        _ operation: String,
+        timeout: Int,
+        condition: @escaping @MainActor () -> Bool
+    ) async throws {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(timeout))
+        while clock.now < deadline {
+            do {
+                try Task.checkCancellation()
+            } catch {
+                throw ScheduleEditTestWaitFailure.cancelled(operation)
+            }
+            if condition() { return }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        throw ScheduleEditTestWaitFailure.timeout(operation)
     }
 
     private func makeDate(
@@ -609,14 +731,17 @@ struct ScheduleEditViewModelTests {
         day: Int,
         hour: Int,
         minute: Int = 0
-    ) -> Date {
+    ) throws -> Date {
         var components = DateComponents()
         components.year = year
         components.month = month
         components.day = day
         components.hour = hour
         components.minute = minute
-        return ScheduleResolver.gregorianCalendar.date(from: components) ?? Date()
+        guard let date = ScheduleResolver.gregorianCalendar.date(from: components) else {
+            throw ScheduleEditTestWaitFailure.invalidDate("\(year)-\(month)-\(day)")
+        }
+        return date
     }
 }
 

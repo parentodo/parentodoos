@@ -11,14 +11,68 @@ const {
   validateMinIntervalChain,
   planChainShiftCommit,
   planCriticalGuideUpgrade,
+  planLegacyDocumentAliasReconciliation,
 } = require("../src/lifecycle");
+const { planDocumentMigration } = require("../src/data-model-migration");
+const {
+  operationManifest,
+  operationChunk,
+  targetRows,
+  targetOrdinal,
+  OPERATION_STATES,
+  deterministicOperationId,
+} = require("../src/lifecycle-operations");
+
+test("migration accepts only real paired civil dates and quarantines malformed actor rows", () => {
+  const row = planDocumentMigration({ collection: "todos", documentId: "t1", before: { window_start: "2026-02-28", window_end: "2026-03-01", created_by: "system" } });
+  assert.equal(row.status, "planned");
+  assert.deepEqual(row.fields.shift_intent, { kind: "pinned", start: "2026-02-28", end: "2026-03-01" });
+  const bad = planDocumentMigration({ collection: "todos", documentId: "t2", before: { window_start: "2026-02-30", window_end: "2026-03-01" } });
+  assert.equal(bad.status, "quarantine");
+  assert.match(bad.quarantinePath, /^todos\/t2$/);
+});
+
+test("operation manifest is frozen, deterministic, and bounded to 400 writes", () => {
+  const operationId = deterministicOperationId("cascade", "family-a", "member-a", 1, "pub-hash");
+  const targets = Array.from({ length: 501 }, (_, index) => `todo-${String(index).padStart(3, "0")}`);
+  const rows = targetRows({ operationId, targets });
+  const manifest = operationManifest({ operationId, type: "cascade", targets });
+  assert.equal(manifest.state, OPERATION_STATES.PREPARED);
+  assert.equal(manifest.targetCount, 501);
+  assert.equal("targetManifest" in manifest, false);
+  assert.match(manifest.manifestDigest, /^[a-f0-9]{64}$/);
+  assert.equal(targetOrdinal(2), "000000000002");
+  const chunk = operationChunk({ manifest, targets: rows, requested: 501 });
+  assert.equal(chunk.targets.length, 399);
+  assert.equal(chunk.withinLimit, true);
+  assert.equal(chunk.writes, 400);
+  const resumed = operationChunk({
+    manifest,
+    targets: rows,
+    cursor: chunk.nextCursor,
+    requested: 501,
+  });
+  assert.equal(resumed.targets.length, 102);
+  assert.equal(resumed.complete, true);
+});
 
 const now = new Date("2026-06-01T12:00:00.000Z");
+test("Gregorian component resolution clamps month ends and preserves full relative offsets", () => {
+  const { resolveWindow } = require("../src/lifecycle");
+  const window = resolveWindow(
+    new Date("2024-01-31T12:00:00.000Z"),
+    { distance: { month: 1, day: 2 }, windowDuration: { weekOfMonth: 1 } },
+  );
+  assert.equal(window.window_start, "2024-03-02");
+  assert.equal(window.window_end, "2024-03-09");
+});
 
 test("archiveFields uses archived status with pending_purge_at 30 days later", () => {
   const fields = archiveFields("pending", now);
   assert.equal(fields.status, "archived");
-  assert.equal(fields.archived_at, null);
+  assert.equal(fields.archived_at.toISOString(), now.toISOString());
+  assert.equal(fields.archived_by, "system");
+  assert.equal(fields.updated_by, "system");
   assert.equal(fields.deleted_at, null);
   assert.equal(fields.previous_status, "pending");
   assert.equal(fields.pending_purge_at.toISOString(), addDays(now, 30).toISOString());
@@ -41,11 +95,11 @@ test("expired purge deletes archived todos and all activities referencing them",
   assert.deepEqual(plan.activityIds, ["act-expired", "act-mixed"]);
 });
 
-test("member hard delete archives recoverable todos and deletes only that member subscriptions", () => {
+test("member hard delete archives pending todos and preserves completed history", () => {
   const plan = planMemberHardDeleteCascade({
     todos: [
       { id: "todo-1", subject_member_id: "child-3", status: "pending" },
-      { id: "todo-2", subject_member_id: "child-3", status: "done" },
+      { id: "todo-2", subject_member_id: "child-3", status: "done", completed_at: now, completed_by: "parent-1" },
       { id: "todo-3", subject_member_id: "child-2", status: "pending" },
       { id: "todo-4", subject_member_id: "child-3", status: "archived" },
     ],
@@ -54,12 +108,13 @@ test("member hard delete archives recoverable todos and deletes only that member
       { id: "guide-a__child-2", subject_member_id: "child-2" },
     ],
   }, "child-3", now);
-  assert.deepEqual(plan.todoUpdates.map((row) => row.id), ["todo-1", "todo-2"]);
+  assert.deepEqual(plan.todoUpdates.map((row) => row.id), ["todo-1"]);
   assert.deepEqual(plan.subscriptionIds, ["guide-a__child-3"]);
   assert.equal(plan.todoUpdates[0].fields.status, "archived");
   assert.equal(plan.todoUpdates[0].fields.pending_purge_at.toISOString(), "2026-07-01T12:00:00.000Z");
   assert.equal(plan.activities[0].action, ".memberDeleted");
-  assert.deepEqual(plan.activities[0].target_todo_ids, ["todo-1", "todo-2"]);
+  assert.deepEqual(plan.activities[0].target_todo_ids, ["todo-1"]);
+  assert.equal(plan.todoUpdates.some((row) => row.id === "todo-2"), false);
 });
 
 test("family hard delete is eligible only when deleted and scheduled time expired", () => {
@@ -210,14 +265,24 @@ test("chain shift commit rejects stale updated_at and emits conflict activity", 
   const result = planChainShiftCommit({
     actorMemberId: "parent-1",
     now,
+    targetTodoId: "t1",
+    chainIntent: { kind: "relativeOffset", offset: { day: 2 } },
     beforeTodos: [
-      { id: "t1", status: "pending", sort_order: 1, updated_at: "2026-06-01T00:00:00.000Z", window_start: "2026-06-01" },
-      { id: "t2", status: "pending", sort_order: 2, updated_at: "2026-06-02T00:00:00.000Z", window_start: "2026-06-15" },
+      {
+        id: "t1", status: "pending", sort_order: 1,
+        updated_at: "2026-06-01T00:00:00.000Z",
+        window_start: "2026-06-01", window_end: "2026-06-01",
+      },
+      {
+        id: "t2", status: "pending", sort_order: 2,
+        updated_at: "2026-06-02T00:00:00.000Z",
+        window_start: "2026-06-15", window_end: "2026-06-15",
+      },
     ],
-    updates: [
-      { id: "t1", expected_updated_at: "2026-06-01T00:00:00.000Z", fields: { window_start: "2026-06-03" } },
-      { id: "t2", expected_updated_at: "2026-06-01T00:00:00.000Z", fields: { window_start: "2026-06-17" } },
-    ],
+    expectedUpdatedAtByTodoId: {
+      t1: "2026-06-01T00:00:00.000Z",
+      t2: "2026-06-01T00:00:00.000Z",
+    },
   });
   assert.equal(result.ok, false);
   assert.equal(result.reason, "stale_updated_at");
@@ -229,21 +294,46 @@ test("chain shift commit rejects min-interval violation at server boundary", () 
   const result = planChainShiftCommit({
     actorMemberId: "parent-1",
     now,
+    targetTodoId: "hep-a",
+    chainIntent: {
+      kind: "pinned",
+      window_start: "2026-05-23",
+      window_end: "2026-05-23",
+    },
     beforeTodos: [
-      { id: "bcg", status: "pending", sort_order: 1, updated_at: "2026-06-01T00:00:00.000Z", window_start: "2026-04-28", schedule_rule: { distance: { day: 0 } } },
-      { id: "hep-a", status: "pending", sort_order: 2, updated_at: "2026-06-01T00:00:00.000Z", window_start: "2026-05-26", schedule_rule: { distance: { day: 28 }, minIntervalFromPrevious: { day: 28 } } },
+      {
+        id: "bcg", status: "pending", sort_order: 1,
+        updated_at: "2026-06-01T00:00:00.000Z",
+        window_start: "2026-04-28", window_end: "2026-04-28",
+        schedule_rule: { distance: { day: 0 } },
+      },
+      {
+        id: "hep-a", status: "pending", sort_order: 2,
+        updated_at: "2026-06-01T00:00:00.000Z",
+        window_start: "2026-05-26", window_end: "2026-05-26",
+        schedule_rule: {
+          distance: { day: 28 },
+          minIntervalFromPrevious: { day: 28 },
+        },
+      },
     ],
-    updates: [
-      { id: "hep-a", expected_updated_at: "2026-06-01T00:00:00.000Z", fields: { window_start: "2026-05-23" } },
-    ],
+    expectedUpdatedAtByTodoId: {
+      bcg: "2026-06-01T00:00:00.000Z",
+      "hep-a": "2026-06-01T00:00:00.000Z",
+    },
   });
   assert.equal(result.ok, false);
   assert.equal(result.reason, "min_interval");
   assert.equal(result.activity.action, ".chainShiftConflict");
-  assert.deepEqual(result.violations, [{ todoId: "hep-a", previousTodoId: "bcg", requiredDays: 28, actualDays: 25 }]);
+  assert.deepEqual(result.violations, [{
+    todoId: "hep-a",
+    previousTodoId: "bcg",
+    requiredDays: 28,
+    actualDays: 25,
+  }]);
 });
 
-test("critical guide upgrade planner updates subscriptions, pending todos, and activity", () => {
+test("critical guide upgrade planner stages a hidden generation and activity", () => {
   const plan = planCriticalGuideUpgrade({
     toVersion: 2,
     now,
@@ -284,20 +374,132 @@ test("critical guide upgrade planner updates subscriptions, pending todos, and a
       guide_version: 1,
     }],
   });
-  assert.deepEqual(plan.subscriptionUpdates, [{
-    id: "infant__child-1",
-    fields: {
-      guide_version: 2,
-      pending_upgrade_to: null,
-      approved_at: now,
-      updated_at: now,
-    },
-  }]);
+  const stagedSubscription = plan.subscriptionUpdates[0];
+  assert.equal(stagedSubscription.id, "infant__child-1");
+  assert.equal(stagedSubscription.fields.pending_generation.operation_id, null);
+  assert.equal(stagedSubscription.fields.pending_generation.version, 2);
+  assert.equal(stagedSubscription.fields.pending_generation.status, "hidden");
+  assert.deepEqual(stagedSubscription.fields.pending_generation.payload, {
+    guide_version: 2,
+    guide_hash: null,
+  });
+  assert.match(stagedSubscription.fields.pending_generation.hash, /^[a-f0-9]{64}$/);
+  assert.equal(stagedSubscription.fields.updated_at, now);
   assert.equal(plan.todoUpdates.length, 1);
-  assert.equal(plan.todoUpdates[0].fields.title, "Updated visit");
-  assert.equal(plan.todoUpdates[0].fields.guide_version, 2);
-  assert.equal(plan.todoUpdates[0].fields.window_start, "2026-02-15");
-  assert.equal(plan.todoUpdates[0].fields.window_end, "2026-02-22");
-  assert.equal(plan.activities[0].action, ".guideUpgradeApplied");
+  const stagedPayload = plan.todoUpdates[0].fields.pending_generation.payload;
+  assert.equal(stagedPayload.title, "Updated visit");
+  assert.match(plan.todoUpdates[0].fields.pending_generation.hash, /^[a-f0-9]{64}$/);
+  assert.equal(plan.todoUpdates[0].fields.guide_version, undefined);
+  assert.equal(plan.todoUpdates[0].fields.title, undefined);
+  assert.equal(stagedPayload.window_start, "2026-02-15");
+  assert.equal(stagedPayload.window_end, "2026-02-22");
+  assert.equal(plan.activities[0].action, ".guideUpgradePrepared");
+  assert.equal(plan.activities[0].created_by, "system");
   assert.deepEqual(plan.activities[0].target_todo_ids, ["todo-1"]);
+});
+test("legacy alias reconciliation is document-local and rejects schedule deltas", () => {
+  const before = { subscribed_at: "x", window_start: "2026-01-01" };
+  const after = { started_at: "x", window_start: "2026-01-02" };
+  const result = planLegacyDocumentAliasReconciliation(before, after, now);
+  assert.equal(result.quarantine, true);
+  assert.equal(result.reconcile, false);
+});
+test("chain shift requires exact revision map and rejects caller-authored fields", () => {
+  const beforeTodos = [{
+    id: "t1",
+    status: "pending",
+    sort_order: 1,
+    updated_at: now,
+    window_start: "2026-01-31",
+    window_end: "2026-01-31",
+  }];
+  assert.throws(() => planChainShiftCommit({
+    beforeTodos,
+    targetTodoId: "t1",
+    chainIntent: { kind: "relativeOffset", offset: { month: 1 } },
+    expectedUpdatedAtByTodoId: {},
+  }), /incomplete_chain_scope/);
+  assert.throws(() => planChainShiftCommit({
+    beforeTodos,
+    targetTodoId: "t1",
+    chainIntent: { kind: "relativeOffset", offset: { month: 1 } },
+    expectedUpdatedAtByTodoId: { t1: now },
+    updates: [{ id: "t1", fields: { schedule_rule: {} } }],
+  }), /raw_shift_fields_rejected/);
+});
+
+test("calendar components clamp January 31 and preserve leap-day behavior", () => {
+  const result = planChainShiftCommit({
+    beforeTodos: [{
+      id: "t1",
+      status: "pending",
+      sort_order: 1,
+      updated_at: now,
+      window_start: "2024-01-31",
+      window_end: "2024-01-31",
+    }],
+    targetTodoId: "t1",
+    chainIntent: { kind: "relativeOffset", offset: { month: 1 } },
+    expectedUpdatedAtByTodoId: { t1: now },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.todoUpdates[0].fields.window_start, "2024-02-29");
+});
+
+test("chain conflict receipts are deterministic", () => {
+  const input = {
+    beforeTodos: [{
+      id: "t1",
+      status: "pending",
+      sort_order: 1,
+      updated_at: now,
+      window_start: "2026-06-01",
+      window_end: "2026-06-01",
+    }],
+    targetTodoId: "t1",
+    chainIntent: { kind: "relativeOffset", offset: { day: 1 } },
+    expectedUpdatedAtByTodoId: { t1: "2026-05-01T00:00:00.000Z" },
+    actorMemberId: "parent-1",
+    now,
+  };
+  assert.deepEqual(planChainShiftCommit(input), planChainShiftCommit(input));
+});
+test("migration quarantines alias conflicts and preserves deterministic marker identity", () => {
+  const first = planDocumentMigration({
+    collection: "guideSubscriptions",
+    documentId: "sub-1",
+    before: {
+      subscribed_at: "2026-01-01",
+      started_at: "2026-01-02",
+      window_start: "2026-01-31",
+      window_end: "2026-02-01",
+      updated_by: "system",
+    },
+  });
+  const second = planDocumentMigration({
+    collection: "guideSubscriptions",
+    documentId: "sub-1",
+    before: {
+      subscribed_at: "2026-01-01",
+      started_at: "2026-01-02",
+      window_start: "2026-01-31",
+      window_end: "2026-02-01",
+      updated_by: "system",
+    },
+  });
+  assert.equal(first.status, "quarantine");
+  assert.equal(first.reason, "subscribed_at_alias_mismatch");
+  assert.equal(first.markerId, second.markerId);
+});
+
+test("operation target rows preserve hashes and deterministic ordinals", () => {
+  const operationId = deterministicOperationId("cascade", "family", "member", 2, "publication");
+  const targets = Array.from({ length: 501 }, (_, index) => `target-${String(index).padStart(3, "0")}`);
+  const hashes = Object.fromEntries(targets.map((target) => [target, `hash-${target}`]));
+  const rows = targetRows({ operationId, targets, targetHashes: hashes });
+  assert.equal(rows.length, 501);
+  assert.equal(rows[0].ordinal, 0);
+  assert.equal(rows[500].ordinal, 500);
+  assert.equal(rows[500].hash, hashes[rows[500].targetId]);
+  assert.equal(new Set(rows.map((row) => row.markerId)).size, 501);
 });

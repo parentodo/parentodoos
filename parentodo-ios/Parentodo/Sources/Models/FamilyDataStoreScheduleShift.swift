@@ -8,8 +8,14 @@ extension FamilyDataStore {
     }
 
     func applyShiftWithChain(todoId: String, offset: DateComponents) async {
-        guard let familyId else { return }
-        guard let target = todos.first(where: { $0.id == todoId }) else { return }
+        guard let familyId else {
+            lastError = "No family is selected."
+            return
+        }
+        guard let target = todos.first(where: { $0.id == todoId }) else {
+            lastError = "The selected Todo is no longer available."
+            return
+        }
 
         lastError = nil
         let snapshot = todos
@@ -25,7 +31,10 @@ extension FamilyDataStore {
             lastError = error.localizedDescription
             return
         }
-        guard !changed.isEmpty else { return }
+        guard !changed.isEmpty else {
+            lastError = "This Todo is not part of an active guide chain."
+            return
+        }
         let actorMemberId: String
         do {
             actorMemberId = try currentActorMemberId()
@@ -35,7 +44,7 @@ extension FamilyDataStore {
         }
 
         applyOptimistic(changed)
-        persistChainShift(
+        await persistChainShift(
             familyId: familyId,
             targetTodoId: todoId,
             offset: offset,
@@ -51,8 +60,17 @@ extension FamilyDataStore {
         newStartDate: String,
         intent: ScheduleShiftService.SoloIntent = .relative
     ) async {
-        guard let target = todos.first(where: { $0.id == todoId }) else { return }
-        let deltaDays = ScheduleShiftService.daysBetween(target.windowStart, newStartDate)
+        guard let target = todos.first(where: { $0.id == todoId }) else {
+            lastError = "The selected Todo is no longer available."
+            return
+        }
+        let deltaDays: Int
+        do {
+            deltaDays = try ScheduleShiftService.daysBetween(target.windowStart, newStartDate)
+        } catch {
+            lastError = error.localizedDescription
+            return
+        }
         await applyShiftSolo(todoId: todoId, offset: DateComponents(day: deltaDays), intent: intent)
     }
 
@@ -61,8 +79,14 @@ extension FamilyDataStore {
         offset: DateComponents,
         intent: ScheduleShiftService.SoloIntent = .relative
     ) async {
-        guard let familyId else { return }
-        guard let target = todos.first(where: { $0.id == todoId }) else { return }
+        guard let familyId else {
+            lastError = "No family is selected."
+            return
+        }
+        guard let target = todos.first(where: { $0.id == todoId }) else {
+            lastError = "The selected Todo is no longer available."
+            return
+        }
 
         lastError = nil
         let snapshot = todos
@@ -79,7 +103,10 @@ extension FamilyDataStore {
             lastError = error.localizedDescription
             return
         }
-        guard !changed.isEmpty else { return }
+        guard !changed.isEmpty else {
+            lastError = "This Todo cannot be shifted with the selected mode."
+            return
+        }
         let actorMemberId: String
         do {
             actorMemberId = try currentActorMemberId()
@@ -89,8 +116,10 @@ extension FamilyDataStore {
         }
 
         applyOptimistic(changed)
-        persistShift(
+        await persistChainShift(
             familyId: familyId,
+            targetTodoId: todoId,
+            offset: offset,
             changed: changed,
             snapshot: snapshot,
             label: "applyShiftSolo",
@@ -99,14 +128,27 @@ extension FamilyDataStore {
     }
 
     func applyCustomShift(todoId: String, newStartDate: String) async {
-        guard let familyId else { return }
-        guard let target = todos.first(where: { $0.id == todoId }) else { return }
+        guard let familyId else {
+            lastError = "No family is selected."
+            return
+        }
+        guard let target = todos.first(where: { $0.id == todoId }) else {
+            lastError = "The selected Todo is no longer available."
+            return
+        }
 
         lastError = nil
         let snapshot = todos
         let shifted: Todo
         do {
             shifted = try ScheduleShiftService.shiftCustomTodo(target: target, newStartDate: newStartDate)
+        } catch {
+            lastError = error.localizedDescription
+            return
+        }
+        let offsetDays: Int
+        do {
+            offsetDays = try ScheduleShiftService.daysBetween(target.windowStart, shifted.windowStart)
         } catch {
             lastError = error.localizedDescription
             return
@@ -120,8 +162,10 @@ extension FamilyDataStore {
         }
 
         applyOptimistic([shifted])
-        persistShift(
+        await persistChainShift(
             familyId: familyId,
+            targetTodoId: todoId,
+            offset: DateComponents(day: offsetDays),
             changed: [shifted],
             snapshot: snapshot,
             label: "applyCustomShift",
@@ -139,31 +183,6 @@ extension FamilyDataStore {
         todos = next
     }
 
-    private func persistShift(
-        familyId: String,
-        changed: [Todo],
-        snapshot: [Todo],
-        label: String,
-        actorMemberId: String
-    ) {
-        let updates = changed.map { todo in
-            (todoId: todo.id, fields: shiftFields(for: todo))
-        }
-
-        Task {
-            do {
-                try await todoRepo.batchUpdateTodos(
-                    familyId: familyId,
-                    updates: updates,
-                    actorMemberId: actorMemberId
-                )
-            } catch {
-                todos = snapshot
-                lastError = error.localizedDescription
-                CrashLogger.debugLog("[FamilyDataStore] \(label) error: \(error)")
-            }
-        }
-    }
 
     private func persistChainShift(
         familyId: String,
@@ -173,40 +192,77 @@ extension FamilyDataStore {
         snapshot: [Todo],
         label: String,
         actorMemberId: String
-    ) {
+    ) async {
         let affectedTodoIds = changed.map(\.id)
 
-        Task {
-            do {
-                let committed = try await todoRepo.shiftTodosWithChainTransaction(
-                    familyId: familyId,
-                    targetTodoId: targetTodoId,
-                    affectedTodoIds: affectedTodoIds,
-                    offset: offset,
-                    actorMemberId: actorMemberId,
-                    today: Date().isoDateString,
-                    expectedUpdatedAtByTodoId: Self.updatedAtPreconditions(
-                        from: snapshot,
-                        todoIds: affectedTodoIds
-                    )
+        do {
+            let committed = try await todoRepo.shiftTodosWithChainCommitted(
+                familyId: familyId,
+                targetTodoId: targetTodoId,
+                affectedTodoIds: affectedTodoIds,
+                offset: offset,
+                actorMemberId: actorMemberId,
+                expectedUpdatedAtByTodoId: Self.updatedAtPreconditions(
+                    from: snapshot,
+                    todoIds: affectedTodoIds
                 )
-                applyOptimistic(committed)
-            } catch {
-                todos = snapshot
-                lastError = error.localizedDescription
-                CrashLogger.debugLog("[FamilyDataStore] \(label) error: \(error)")
+            )
+            if !applyCommitted(
+                committed,
+                affectedTodoIds: affectedTodoIds,
+                optimistic: changed
+            ) {
+                rollbackOptimistic(changed, to: snapshot, affectedTodoIds: affectedTodoIds)
             }
+        } catch {
+            rollbackOptimistic(
+                changed,
+                to: snapshot,
+                affectedTodoIds: affectedTodoIds
+            )
+            lastError = error.localizedDescription
+            CrashLogger.debugLog("[FamilyDataStore] \(label) error: \(error)")
         }
     }
 
-    private func shiftFields(for todo: Todo) -> [String: Any] {
-        [
-            "window_start": todo.windowStart,
-            "window_end": todo.windowEnd,
-            "sort_order": todo.sortOrder,
-            "shift_intent": encodeShiftIntent(todo.shiftIntent ?? .none)
-        ]
+    @discardableResult
+    private func applyCommitted(
+        _ committed: [Todo],
+        affectedTodoIds: [String],
+        optimistic: [Todo]
+    ) -> Bool {
+        let committedById = Dictionary(uniqueKeysWithValues: committed.map { ($0.id, $0) })
+        guard committed.count == affectedTodoIds.count,
+              Set(committedById.keys) == Set(affectedTodoIds) else {
+            lastError = "The server returned an incomplete Todo update."
+            return false
+        }
+
+        let optimisticById = Dictionary(uniqueKeysWithValues: optimistic.map { ($0.id, $0) })
+        for index in todos.indices {
+            let id = todos[index].id
+            guard let committed = committedById[id],
+                  todos[index] == optimisticById[id] else {
+                continue
+            }
+            todos[index] = committed
+        }
+        return true
     }
+    private func rollbackOptimistic(
+        _ optimistic: [Todo],
+        to snapshot: [Todo],
+        affectedTodoIds: [String]
+    ) {
+        let optimisticById = Dictionary(uniqueKeysWithValues: optimistic.map { ($0.id, $0) })
+        let snapshotById = Dictionary(uniqueKeysWithValues: snapshot.map { ($0.id, $0) })
+        for index in todos.indices where affectedTodoIds.contains(todos[index].id) {
+            let id = todos[index].id
+            guard todos[index] == optimisticById[id], let prior = snapshotById[id] else { continue }
+            todos[index] = prior
+        }
+    }
+
 
     private static func updatedAtPreconditions(from todos: [Todo], todoIds: [String]) -> [String: Date] {
         let todoIdSet = Set(todoIds)

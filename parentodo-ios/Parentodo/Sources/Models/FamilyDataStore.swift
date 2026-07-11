@@ -15,6 +15,7 @@ struct FamilyMemberInfo: Identifiable, Sendable {
     let deletedAt: Date?
     let scheduledHardDeleteAt: Date?
     let userId: String?
+    let revision: Int
 
     init(
         id: String,
@@ -28,7 +29,8 @@ struct FamilyMemberInfo: Identifiable, Sendable {
         archivedBy: String? = nil,
         deletedAt: Date? = nil,
         scheduledHardDeleteAt: Date? = nil,
-        userId: String? = nil
+        userId: String? = nil,
+        revision: Int = 0
     ) {
         self.id = id
         self.name = name
@@ -42,6 +44,7 @@ struct FamilyMemberInfo: Identifiable, Sendable {
         self.deletedAt = deletedAt
         self.scheduledHardDeleteAt = scheduledHardDeleteAt
         self.userId = userId
+        self.revision = revision
     }
 
     var memberRole: MemberRole? { MemberRole(rawValue: role) }
@@ -102,6 +105,8 @@ final class FamilyDataStore {
 
     var lastError: String?
     var isLoaded = false
+    private var todosListenerFailed = false
+    private var subscriptionsListenerFailed = false
     var familyId: String?
     var currentUserId: String?
     /// Typed handle for the Firestore snapshot listener — the wrapper lives in
@@ -132,12 +137,26 @@ final class FamilyDataStore {
         self.availableGuides = GuideLoader.loadAll()
     }
 
-    /// Idempotent cleanup — cancels the active Firestore listener so the
-    /// underlying gRPC channel can be released. Tests call this explicitly
-    /// between suites; `deinit` is the last-line safety net.
-    func close() {
+    /// Idempotent reset owned by the data store. Cancels listeners and clears all
+    /// session-scoped state so the next authenticated session starts clean.
+    func resetSession() {
         todosListenerHandle?.cancel()
         todosListenerHandle = nil
+        activityFeedRequestID = UUID()
+        todosListenerFailed = false
+        subscriptionsListenerFailed = false
+        todos = []
+        members = []
+        activeGuides = []
+        activityFeed = []
+        isActivityFeedLoading = false
+        clearHomeFilters()
+        guideUpgradeNotice = nil
+        lastError = nil
+        familyId = nil
+        currentUserId = nil
+        isLoaded = false
+        availableGuides = GuideLoader.loadAll()
     }
 
     deinit {
@@ -153,82 +172,67 @@ final class FamilyDataStore {
         guard !isLoaded else { return }
         do {
             currentUserId = uid
-            if familyId == nil {
-                familyId = try await userRepo.fetchFamilyId(uid: uid)
-            }
-            guard let familyId else { return }
+            guard let familyId = try await ensureFamilyId(for: uid) else { return }
 
-            // Start real-time listener for todos (picks up changes from other devices)
-            if todosListenerHandle == nil {
-                let handle = todoRepo.listenToTodos(familyId: familyId) { [weak self] newTodos in
-                    self?.todos = newTodos
-                }
-                todosListenerHandle = handle
-            }
-
-            // One-shot fetch for members and guides (change infrequently)
-            async let fetchedMembers = fetchMembers(familyId: familyId)
-            async let fetchedGuides = todoRepo.fetchGuides(familyId: familyId)
-
-            members = try await fetchedMembers
-            activeGuides = try await fetchedGuides
-
-            // Supplement availableGuides with cross-region guides from active family guides.
-            // GuideLoader.load(id:) ignores locale filter, loading by bundle filename.
-            let loadedIds = Set(availableGuides.map(\.id))
-            for record in activeGuides where !loadedIds.contains(record.sourceGuideId) {
-                if let guide = GuideLoader.load(id: record.sourceGuideId) {
-                    availableGuides.append(guide)
-                } else {
-                    CrashLogger.debugLog(
-                        "[FamilyDataStore] cross-region guide not in bundle: \(record.sourceGuideId)"
-                    )
-                }
-            }
-            if availableGuides.count > loadedIds.count {
-                availableGuides.sort { $0.id < $1.id }
-            }
-
+            startTodosListenerIfNeeded(familyId: familyId)
+            try await loadFamilyData(familyId: familyId)
             isLoaded = true
-
-            // Backfill task_type for todos created before taskType was introduced
-            await migrateTaskTypesIfNeeded(familyId: familyId)
         } catch {
+            lastError = error.localizedDescription
             CrashLogger.debugLog("[FamilyDataStore] load error: \(error)")
         }
     }
 
-    // MARK: - Task Type Migration
+    private func ensureFamilyId(for uid: String) async throws -> String? {
+        if familyId == nil { familyId = try await userRepo.fetchFamilyId(uid: uid) }
+        return familyId
+    }
 
-    private static let hasMigratedTaskTypesKey = "hasMigratedTaskTypes"
+    private func startTodosListenerIfNeeded(familyId: String) {
+        guard todosListenerHandle == nil else { return }
 
-    private func migrateTaskTypesIfNeeded(familyId: String) async {
-        guard !UserDefaults.standard.bool(forKey: Self.hasMigratedTaskTypesKey) else { return }
+        let handle = todoRepo.listenToTodos(
+            familyId: familyId,
+            onChange: { [weak self] newTodos in self?.todos = newTodos },
+            onListenerEvent: { [weak self] event in self?.handleTodosListenerEvent(event) }
+        )
+        todosListenerHandle = handle
+    }
 
-        let updates = TaskTypeMigration.migrateIfNeeded(todos: todos, guides: availableGuides)
-        guard !updates.isEmpty else {
-            UserDefaults.standard.set(true, forKey: Self.hasMigratedTaskTypesKey)
-            return
+    private func handleTodosListenerEvent(_ event: TodoListenerEvent) {
+        switch event {
+        case .failed(let projection, let message):
+            lastError = message
+            setListenerFailure(true, for: projection)
+        case .recovered(let projection):
+            setListenerFailure(false, for: projection)
+            if !todosListenerFailed && !subscriptionsListenerFailed { lastError = nil }
         }
+    }
 
-        do {
-            let actorMemberId = try currentActorMemberId()
-            try await todoRepo.updateTaskTypes(
-                familyId: familyId,
-                updates: updates,
-                actorMemberId: actorMemberId
-            )
-            // Optimistically apply to in-memory todos
-            for update in updates {
-                if let idx = todos.firstIndex(where: { $0.id == update.todoId }) {
-                    todos[idx] = todos[idx].replacingTaskType(update.taskType)
-                }
+    private func setListenerFailure(_ failed: Bool, for projection: TodoListenerProjection) {
+        if projection == .todos { todosListenerFailed = failed } else { subscriptionsListenerFailed = failed }
+    }
+
+    private func loadFamilyData(familyId: String) async throws {
+        async let fetchedMembers = fetchMembers(familyId: familyId)
+        async let fetchedGuides = todoRepo.fetchGuides(familyId: familyId)
+        members = try await fetchedMembers
+        activeGuides = try await fetchedGuides
+        supplementAvailableGuides()
+    }
+
+    private func supplementAvailableGuides() {
+        let loadedIds = Set(availableGuides.map(\.id))
+        for record in activeGuides where !loadedIds.contains(record.sourceGuideId) {
+            if let guide = GuideLoader.load(id: record.sourceGuideId) { availableGuides.append(guide) } else {
+                CrashLogger.debugLog(
+                    "[FamilyDataStore] cross-region guide not in bundle: \(record.sourceGuideId)"
+                )
             }
-            UserDefaults.standard.set(true, forKey: Self.hasMigratedTaskTypesKey)
-            CrashLogger.debugLog("[FamilyDataStore] migrated \(updates.count) task types")
-        } catch {
-            CrashLogger.debugLog("[FamilyDataStore] migrateTaskTypes error: \(error)")
-            // Do not set the flag — retry on next launch
+        }
+        if availableGuides.count > loadedIds.count {
+            availableGuides.sort { $0.id < $1.id }
         }
     }
 
@@ -258,78 +262,6 @@ final class FamilyDataStore {
         return Double(completedCount) / Double(totalCount)
     }
 
-    // MARK: - Period-Filtered Access
-
-    private func filteredTodos(for period: StatusPeriod) -> [Todo] {
-        let cal = Calendar.current
-        let now = Date()
-        switch period {
-        case .all:
-            return todos
-        case .thisYear:
-            let prefix = String(format: "%04d", cal.component(.year, from: now))
-            return todos.filter { $0.windowStart.hasPrefix(prefix) }
-        case .thisMonth:
-            let prefix = String(
-                format: "%04d-%02d",
-                cal.component(.year, from: now),
-                cal.component(.month, from: now)
-            )
-            return todos.filter { $0.windowStart.hasPrefix(prefix) }
-        case .thisWeek:
-            let today = cal.startOfDay(for: now)
-            guard let weekStart = cal.date(byAdding: .day, value: -6, to: today) else { return [] }
-            let startStr = Self.isoDateString(from: weekStart)
-            let endStr = Self.isoDateString(from: today)
-            return todos.filter { $0.windowStart >= startStr && $0.windowStart <= endStr }
-        }
-    }
-
-    private static func isoDateString(from date: Date) -> String {
-        let cal = Calendar.current
-        return String(
-            format: "%04d-%02d-%02d",
-            cal.component(.year, from: date),
-            cal.component(.month, from: date),
-            cal.component(.day, from: date)
-        )
-    }
-
-    func completedCount(for period: StatusPeriod) -> Int {
-        filteredTodos(for: period).filter { $0.status == .done }.count
-    }
-
-    func totalCount(for period: StatusPeriod) -> Int {
-        filteredTodos(for: period).filter { !$0.status.isRemoved }.count
-    }
-
-    func deletedCount(for period: StatusPeriod) -> Int {
-        filteredTodos(for: period).filter(\.status.isRemoved).count
-    }
-
-    func completionRatio(for period: StatusPeriod) -> Double {
-        let total = totalCount(for: period)
-        guard total > 0 else { return 0 }
-        return Double(completedCount(for: period)) / Double(total)
-    }
-
-    func completionPercentage(for period: StatusPeriod) -> Int {
-        let total = totalCount(for: period)
-        guard total > 0 else { return 0 }
-        return completedCount(for: period) * 100 / total
-    }
-
-    func todosFor(_ category: TimeCategory) -> [Todo] {
-        applyHomeFilters(to: groupedTodos[category] ?? [])
-    }
-
-    var rescheduleItems: [Todo] {
-        applyHomeFilters(to: Self.overduePendingTodos(from: todos, today: Date().isoDateString))
-    }
-
-    static func overduePendingTodos(from todos: [Todo], today: String) -> [Todo] {
-        OverduePendingTodoQuery(today: today).apply(to: todos)
-    }
 
     // MARK: - Activity Feed
 
@@ -365,7 +297,7 @@ final class FamilyDataStore {
 
     // MARK: - Guide Creation
 
-    func createFromGuide(guide: Guide, memberId: String, anchorDate: Date) async throws {
+    func createFromGuide(guide: Guide, memberId: String) async throws {
         guard let familyId else {
             throw NSError(
                 domain: "FamilyDataStore", code: 1,
@@ -381,8 +313,7 @@ final class FamilyDataStore {
         try await todoRepo.createFromGuide(
             familyId: familyId,
             guide: guide,
-            memberId: memberId,
-            anchorDate: anchorDate
+            memberId: memberId
         )
     }
 
@@ -584,8 +515,9 @@ extension FamilyDataStore {
         return source.filter { todo in
             let memberMatch = selectedFilterMemberIds.isEmpty
                 || todo.subjectMemberId.map(selectedFilterMemberIds.contains) == true
+                || todo.anchorRef.map { selectedFilterMemberIds.contains($0.ownerMemberId) } == true
             let guideMatch = selectedFilterGuideIds.isEmpty
-                || todo.guideId.map(selectedFilterGuideIds.contains) == true
+                || todo.guideId.map { selectedFilterGuideIds.contains($0) } == true
                 || (includesUnguidedFilter && todo.guideId == nil)
             return memberMatch && guideMatch
         }

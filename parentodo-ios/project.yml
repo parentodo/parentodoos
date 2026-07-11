@@ -41,6 +41,7 @@ targets:
       - package: GoogleSignIn
         product: GoogleSignInSwift
       - sdk: AppTrackingTransparency.framework
+      - sdk: libsqlite3.tbd
     preBuildScripts:
       - name: "[Firebase] Copy GoogleService-Info.plist"
         script: |

@@ -89,23 +89,24 @@ struct LogoutAlertModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .alert(
-                AppStrings.localized("settings.logout.title", defaultValue: "Log Out"),
+                viewModel?.confirmationTitle ?? AppStrings.localized(
+                    "settings.logout.title",
+                    defaultValue: "Log Out"
+                ),
                 isPresented: logoutConfirmationBinding
             ) {
                 Button(AppStrings.localized("app.action.cancel", defaultValue: "Cancel"), role: .cancel) {}
-                Button(
-                    AppStrings.localized("settings.logout.title", defaultValue: "Log Out"),
-                    role: .destructive
-                ) {
-                    Task { await viewModel?.performLogout() }
+                Button(viewModel?.confirmationTitle ?? "", role: .destructive) {
+                    Task {
+                        if viewModel?.confirmationAction == .leaveFamily {
+                            await viewModel?.performLeave()
+                        } else {
+                            await viewModel?.performLogout()
+                        }
+                    }
                 }
             } message: {
-                Text(
-                    AppStrings.localized(
-                        "settings.logout.confirm_message",
-                        defaultValue: "Are you sure you want to log out?"
-                    )
-                )
+                Text(viewModel?.confirmationMessage ?? "")
             }
             .alert(
                 AppStrings.localized("app.alert.error", defaultValue: "Error"),
@@ -116,6 +117,16 @@ struct LogoutAlertModifier: ViewModifier {
                 }
             } message: {
                 Text(viewModel?.logoutError ?? "")
+            }
+            .alert(
+                AppStrings.localized("app.alert.error", defaultValue: "Error"),
+                isPresented: pendingSummaryErrorBinding
+            ) {
+                Button(AppStrings.localized("app.action.ok", defaultValue: "OK")) {
+                    viewModel?.pendingSummaryError = nil
+                }
+            } message: {
+                Text(viewModel?.pendingSummaryError ?? "")
             }
     }
 
@@ -130,6 +141,12 @@ struct LogoutAlertModifier: ViewModifier {
         Binding(
             get: { viewModel?.logoutError != nil },
             set: { if !$0 { viewModel?.logoutError = nil } }
+        )
+    }
+    private var pendingSummaryErrorBinding: Binding<Bool> {
+        Binding(
+            get: { viewModel?.pendingSummaryError != nil },
+            set: { if !$0 { viewModel?.pendingSummaryError = nil } }
         )
     }
 }

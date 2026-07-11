@@ -247,96 +247,7 @@ struct LocalizationSupportTests {
         )
     }
 
-    @Test("Guide upgrade ignores translation-only localized display changes")
-    @MainActor func guideUpgradeIgnoresTranslationOnlyChanges() throws {
-        let repo = TodoRepository()
-        let anchorDate = try #require(Date.fromISODateString("2026-01-01"))
-        let currentItem = GuideItem(
-            id: "item-1",
-            title: "Stable Title",
-            localizedTitle: ["ko": "기존 번역", "ja": "既存の翻訳"],
-            scheduleRule: ScheduleRule(distance: DateComponents(day: 1)),
-            sortOrder: 1,
-            taskType: .annualCalendarEvent
-        )
-        let approvedItem = GuideItem(
-            id: "item-1",
-            title: "Stable Title",
-            localizedTitle: ["ko": "새 번역", "ja": "新しい翻訳"],
-            scheduleRule: currentItem.scheduleRule,
-            sortOrder: currentItem.sortOrder,
-            taskType: currentItem.taskType
-        )
-        let currentGuide = makeGuide(item: currentItem)
-        let approvedGuide = makeGuide(item: approvedItem)
-        let window = ScheduleResolver.resolve(anchor: anchorDate, rule: currentItem.scheduleRule)
 
-        let migration = try repo.guideUpgradeTodoMigration(
-            data: [
-                "source_guide_item_id": currentItem.id,
-                "title": currentItem.title,
-                "status": TodoStatus.pending.rawValue,
-                "shift_intent": repo.encodeShiftIntent(.none),
-                "schedule_rule": repo.encodeScheduleRule(currentItem.scheduleRule) ?? [:],
-                "sort_order": currentItem.sortOrder,
-                "task_type": currentItem.taskType?.rawValue as Any,
-                "window_start": window.windowStart,
-                "window_end": window.windowEnd,
-                "precision": window.precision.rawValue
-            ],
-            currentGuide: currentGuide,
-            approvedGuide: approvedGuide,
-            anchorDate: anchorDate,
-            toVersion: 2
-        )
-
-        guard case .noChange = migration else {
-            Issue.record("Translation-only localized display changes should not migrate existing todos.")
-            return
-        }
-    }
-
-    @Test("Guide publication comparison ignores localized metadata but detects canonical changes")
-    @MainActor func guidePublicationComparisonIgnoresLocalizedMetadata() {
-        let repo = TodoRepository()
-        let currentItem = GuideItem(
-            id: "item-1",
-            title: "Stable Title",
-            localizedTitle: ["ko": "기존 번역", "ja": "既存の翻訳"],
-            scheduleRule: ScheduleRule(distance: DateComponents(day: 1)),
-            sortOrder: 1,
-            taskType: .annualCalendarEvent
-        )
-        let localizedOnlyItem = GuideItem(
-            id: "item-1",
-            title: "Stable Title",
-            localizedTitle: ["ko": "새 번역", "ja": "新しい翻訳"],
-            scheduleRule: currentItem.scheduleRule,
-            sortOrder: currentItem.sortOrder,
-            taskType: currentItem.taskType
-        )
-        let canonicalTitleChangedItem = GuideItem(
-            id: "item-1",
-            title: "Changed Title",
-            localizedTitle: ["ko": "새 번역", "ja": "新しい翻訳"],
-            scheduleRule: currentItem.scheduleRule,
-            sortOrder: currentItem.sortOrder,
-            taskType: currentItem.taskType
-        )
-
-        #expect(
-            !repo.guideUpgradeHasMaterialPublicationChange(
-                makeGuide(item: currentItem),
-                makeGuide(item: localizedOnlyItem)
-            )
-        )
-        #expect(
-            repo.guideUpgradeHasMaterialPublicationChange(
-                makeGuide(item: currentItem),
-                makeGuide(item: canonicalTitleChangedItem)
-            )
-        )
-    }
 
     @Test("String Catalog includes required EN, KO, and JA surface translations")
     func stringCatalogContainsRequiredSurfaceTranslations() throws {
@@ -441,17 +352,6 @@ struct LocalizationSupportTests {
         #expect(ids.contains("us_ca_grade_8"))
     }
 
-    private func makeGuide(item: GuideItem) -> Guide {
-        Guide(
-            id: "guide-1",
-            anchorType: .birthDate,
-            schoolSystem: nil,
-            title: "Guide",
-            subtitle: "Subtitle",
-            icon: "calendar",
-            items: [item]
-        )
-    }
 
     private func makeTodo(title: String, guideId: String?, sourceGuideItemId: String?) -> Todo {
         Todo(

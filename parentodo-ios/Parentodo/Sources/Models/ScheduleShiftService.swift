@@ -29,7 +29,7 @@ private struct ScheduleValidatedShiftOffset {
                 value: dateString
             )
         }
-        return shifted.isoDateString
+        return CivilDatePolicy.format(shifted)
     }
 }
 
@@ -47,6 +47,7 @@ enum ScheduleShiftService {
         case unsupportedDateComponents(fields: [String])
         case invalidDatePayload(field: String, value: String)
         case invalidWindowOrder(todoId: String, windowStart: String, windowEnd: String)
+        case missingSubscriptionScope(todoId: String)
 
         var errorDescription: String? {
             switch self {
@@ -58,6 +59,8 @@ enum ScheduleShiftService {
                     + "\(field) was '\(value)'."
             case .invalidWindowOrder:
                 return "Todo schedule start must be on or before the end date."
+            case .missingSubscriptionScope:
+                return "This Guide Todo is missing its subscription scope and cannot be shifted."
             }
         }
     }
@@ -80,7 +83,9 @@ enum ScheduleShiftService {
     ) throws -> [Todo] {
         let validatedOffset = try ScheduleValidatedShiftOffset(offset)
         guard let guideId = target.guideId else { return [] }
-        let scopeSubscriptionId = target.subscriptionId
+        guard let scopeSubscriptionId = target.subscriptionId else {
+            throw ShiftValidationError.missingSubscriptionScope(todoId: target.id)
+        }
 
         // Past items in the same guide MUST shift too — rescheduling is a whole-chain
         // operation. Excluding past items causes the target itself to be skipped when
@@ -89,7 +94,7 @@ enum ScheduleShiftService {
             $0.guideId == guideId
                 && $0.status.isActive
                 && isAtOrAfterTarget($0, target: target)
-                && (scopeSubscriptionId == nil || $0.subscriptionId == scopeSubscriptionId)
+                && $0.subscriptionId == scopeSubscriptionId
         }
 
         var mutations: [String: Todo] = [:]
@@ -115,13 +120,13 @@ enum ScheduleShiftService {
         allTodos: [Todo],
         deltaDays: Int,
         today: String = Date().isoDateString
-    ) -> [Todo] {
-        (try? shiftWithChain(
+    ) throws -> [Todo] {
+        try shiftWithChain(
             target: target,
             allTodos: allTodos,
             offset: DateComponents(day: deltaDays),
             today: today
-        )) ?? []
+        )
     }
 
     /// Chain scope is target plus items at or after the target in guide order.
@@ -158,7 +163,7 @@ enum ScheduleShiftService {
         var shifted = target
         shifted.windowStart = try validatedOffset.applying(to: target.windowStart, field: "windowStart")
         shifted.windowEnd = try validatedOffset.applying(to: target.windowEnd, field: "windowEnd")
-        shifted.shiftIntent = shiftSoloIntent(
+        shifted.shiftIntent = try shiftSoloIntent(
             for: shifted,
             offset: validatedOffset,
             intent: intent
@@ -177,15 +182,15 @@ enum ScheduleShiftService {
         newStartDate: String,
         intent: SoloIntent = .relative,
         today: String = Date().isoDateString
-    ) -> [Todo] {
-        let deltaDays = daysBetween(target.windowStart, newStartDate)
-        return (try? shiftSolo(
+    ) throws -> [Todo] {
+        let deltaDays = try daysBetween(target.windowStart, newStartDate)
+        return try shiftSolo(
             target: target,
             allTodos: allTodos,
             offset: DateComponents(day: deltaDays),
             intent: intent,
             today: today
-        )) ?? []
+        )
     }
 
     // MARK: - Shift Custom Todo
@@ -199,38 +204,21 @@ enum ScheduleShiftService {
         target: Todo,
         newStartDate: String
     ) throws -> Todo {
-        let deltaDays = daysBetween(target.windowStart, newStartDate)
+        _ = try dateOnlyPayload(from: target.windowStart, field: "windowStart")
+        _ = try dateOnlyPayload(from: target.windowEnd, field: "windowEnd")
+        _ = try dateOnlyPayload(from: newStartDate, field: "newStartDate")
+        let deltaDays = try daysBetween(target.windowStart, newStartDate)
         guard deltaDays != 0 else { return target }
 
         var shifted = target
         shifted.windowStart = newStartDate
-        shifted.windowEnd = addDays(deltaDays, to: target.windowEnd)
-        shifted.shiftIntent = pinnedIntent(for: shifted)
+        shifted.windowEnd = try addDays(deltaDays, to: target.windowEnd)
+        shifted.shiftIntent = try pinnedIntent(for: shifted)
         try validateWindowOrder(shifted)
         return shifted
     }
 
     // MARK: - Post-Condition Invariant
-
-    /// Legacy diagnostic: sortOrder/windowStart matching is no longer an invariant.
-    /// Kept as a no-op compatibility shim while old callers/tests are removed.
-    static func verifySortOrderMatchesWindowStart(_ todos: [Todo]) -> Bool {
-        true
-    }
-
-    // MARK: - Read-Time Invariant Diagnostics
-
-    /// Legacy diagnostic payload retained for compatibility while callers/tests migrate.
-    struct InvariantViolation: Sendable {
-        let guideId: String
-        let expectedIdOrder: [String]   // ids sorted by windowStart (then createdAt)
-        let actualIdOrder: [String]     // ids sorted by sortOrder
-    }
-
-    /// No-op: sortOrder/windowStart matching is not a data-model invariant.
-    static func diagnoseInvariantViolations(_ todos: [Todo]) -> [InvariantViolation] {
-        []
-    }
 
     // MARK: - Helpers
 
@@ -258,10 +246,13 @@ enum ScheduleShiftService {
     }
 
     /// Calculate days between two YYYY-MM-DD date strings.
-    static func daysBetween(_ from: String, _ to: String) -> Int {
-        guard let fromDate = Date.fromISODateString(from),
-              let toDate = Date.fromISODateString(to) else { return 0 }
-        return ScheduleResolver.gregorianCalendar.dateComponents([.day], from: fromDate, to: toDate).day ?? 0
+    static func daysBetween(_ from: String, _ to: String) throws -> Int {
+        let fromDate = try dateOnlyPayload(from: from, field: "from")
+        let toDate = try dateOnlyPayload(from: to, field: "to")
+        guard let days = CivilDatePolicy.calendar.dateComponents([.day], from: fromDate, to: toDate).day else {
+            throw ShiftValidationError.invalidDatePayload(field: "to", value: to)
+        }
+        return days
     }
 
     private static func shiftChainIntent(for todo: Todo, offset: ScheduleValidatedShiftOffset) throws -> ShiftIntent {
@@ -271,14 +262,20 @@ enum ScheduleShiftService {
         case .relativeOffset(let existing):
             return .relativeOffset(existing.addingTodoSchedulingFields(offset.components))
         case .pinned(let start, let end, let precision):
-            guard let shiftedStart = offset.applying(to: start),
-                  let shiftedEnd = offset.applying(to: end) else {
+            guard let startDate = CivilDatePolicy.parse(start),
+                  let endDate = CivilDatePolicy.parse(end),
+                  let shiftedStart = offset.applying(to: startDate),
+                  let shiftedEnd = offset.applying(to: endDate) else {
                 throw ShiftValidationError.invalidDatePayload(
                     field: "shiftIntent.pinned",
-                    value: "\(start.isoDateString)-\(end.isoDateString)"
+                    value: "\(start)-\(end)"
                 )
             }
-            return .pinned(windowStart: shiftedStart, windowEnd: shiftedEnd, precision: precision)
+            return .pinned(
+                start: CivilDatePolicy.format(shiftedStart),
+                end: CivilDatePolicy.format(shiftedEnd),
+                precision: precision
+            )
         }
     }
 
@@ -286,19 +283,25 @@ enum ScheduleShiftService {
         for todo: Todo,
         offset: ScheduleValidatedShiftOffset,
         intent: SoloIntent
-    ) -> ShiftIntent {
+    ) throws -> ShiftIntent {
         switch intent {
         case .relative:
             return .relativeOffset(offset.components)
         case .pinned:
-            return pinnedIntent(for: todo)
+            return try pinnedIntent(for: todo)
         }
     }
 
-    private static func pinnedIntent(for todo: Todo) -> ShiftIntent {
-        let start = Date.fromISODateString(todo.windowStart) ?? Date(timeIntervalSince1970: 0)
-        let end = Date.fromISODateString(todo.windowEnd) ?? start
-        return .pinned(windowStart: start, windowEnd: end, precision: todo.precision)
+    private static func pinnedIntent(for todo: Todo) throws -> ShiftIntent {
+        guard CivilDatePolicy.isCanonical(todo.windowStart),
+              CivilDatePolicy.isCanonical(todo.windowEnd) else {
+            throw ShiftValidationError.invalidDatePayload(
+                field: "window",
+                value: "\(todo.windowStart)-\(todo.windowEnd)"
+            )
+        }
+        try validateWindowOrder(todo)
+        return .pinned(start: todo.windowStart, end: todo.windowEnd, precision: todo.precision)
     }
 
 }
@@ -312,8 +315,7 @@ extension ScheduleShiftService {
     }
 
     static func dateOnlyPayload(from value: String, field: String) throws -> Date {
-        guard let date = Date.fromISODateString(value),
-              date.isoDateString == value else {
+        guard let date = CivilDatePolicy.parse(value) else {
             throw ShiftValidationError.invalidDatePayload(field: field, value: value)
         }
         return date
@@ -332,21 +334,18 @@ extension ScheduleShiftService {
     }
 
     /// Add days to a YYYY-MM-DD date string, returning a new YYYY-MM-DD string.
-    static func addDays(_ days: Int, to dateString: String) -> String {
-        addOffset(DateComponents(day: days), to: dateString)
+    static func addDays(_ days: Int, to dateString: String) throws -> String {
+        try addOffset(DateComponents(day: days), to: dateString)
     }
 
-    static func addOffset(_ offset: DateComponents, to dateString: String) -> String {
-        guard let validatedOffset = try? ScheduleValidatedShiftOffset(offset) else { return dateString }
-        return (try? validatedOffset.applying(to: dateString, field: "date")) ?? dateString
+    static func addOffset(_ offset: DateComponents, to dateString: String) throws -> String {
+        let validatedOffset = try ScheduleValidatedShiftOffset(offset)
+        return try validatedOffset.applying(to: dateString, field: "date")
     }
 }
 
-private extension DateComponents {
-    var isZeroTodoSchedulingOffset: Bool {
-        normalizedTodoSchedulingOffset == DateComponents()
-    }
 
+extension DateComponents {
     var normalizedTodoSchedulingOffset: DateComponents {
         DateComponents().addingTodoSchedulingFields(self)
     }

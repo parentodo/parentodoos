@@ -70,9 +70,15 @@ protocol FamilyRepositoryProtocol: Sendable {
         inviteToken: String, children: [ChildInput]
     ) async throws -> JoinFamilyResult
     func archiveMember(familyId: String, memberId: String, userId: String, reason: String) async throws
-    func restoreMember(familyId: String, memberId: String) async throws
+    func restoreMember(
+        familyId: String,
+        memberId: String,
+        restoreTodos: Bool,
+        expectedMemberRevision: Int
+    ) async throws
     func departParent(familyId: String, memberId: String, userId: String) async throws
 }
+
 
 // MARK: - Implementation
 
@@ -176,67 +182,11 @@ final class FamilyRepository: FamilyRepositoryProtocol {
         inviteToken: String,
         children: [ChildInput]
     ) async throws -> JoinFamilyResult {
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
-            return try await callAcceptJoinFamily(
-                familyId: familyId,
-                userId: userId,
-                inviteToken: inviteToken,
-                children: children
-            )
-        }
-        return try await joinFamilyDirectlyForTesting(
+        return try await callAcceptJoinFamily(
             familyId: familyId,
             userId: userId,
             inviteToken: inviteToken,
             children: children
-        )
-    }
-
-    private func joinFamilyDirectlyForTesting(
-        familyId: String,
-        userId: String,
-        inviteToken: String,
-        children: [ChildInput]
-    ) async throws -> JoinFamilyResult {
-        let familyRef = db.collection("family").document(familyId)
-        let inviteRef = familyRef.collection("invites").document(inviteToken)
-        let userRef = db.collection("users").document(userId)
-
-        try await validateJoinPreconditions(inviteRef: inviteRef, userRef: userRef)
-
-        let parentMemberRef = familyRef.collection("members").document()
-        let batch = db.batch()
-
-        batch.updateData([
-            "user_ids": FieldValue.arrayUnion([userId]),
-            "active_parent_user_ids": FieldValue.arrayUnion([userId]),
-            "archived_parent_user_ids": FieldValue.arrayRemove([userId]),
-            "updated_at": FieldValue.serverTimestamp()
-        ], forDocument: familyRef)
-        batch.setData([
-            "name": "", "gender": "", "birth_date": NSNull(),
-            "role": "parent", "user_id": userId,
-            "created_at": FieldValue.serverTimestamp(),
-            "updated_at": FieldValue.serverTimestamp()
-        ], forDocument: parentMemberRef)
-
-        let childMemberIds = addChildMembers(to: batch, familyRef: familyRef, children: children)
-
-        batch.updateData([
-            "family_id": familyId,
-            "member_id": parentMemberRef.documentID,
-            "updated_at": FieldValue.serverTimestamp()
-        ], forDocument: userRef)
-        batch.updateData([
-            "used": true, "used_by": userId,
-            "updated_at": FieldValue.serverTimestamp()
-        ], forDocument: inviteRef)
-
-        try await batch.commit()
-        return JoinFamilyResult(
-            familyId: familyId,
-            parentMemberId: parentMemberRef.documentID,
-            childMemberIds: childMemberIds
         )
     }
 
@@ -250,17 +200,51 @@ final class FamilyRepository: FamilyRepositoryProtocol {
                 "updated_at": FieldValue.serverTimestamp()
             ])
     }
-
-    func restoreMember(familyId: String, memberId: String) async throws {
-        try await db.collection("family").document(familyId)
-            .collection("members").document(memberId)
-            .updateData([
-                "archived_at": NSNull(),
-                "archived_by": NSNull(),
-                "deletion_reason": NSNull(),
-                "updated_at": FieldValue.serverTimestamp()
-            ])
+    func restoreMember(
+        familyId: String,
+        memberId: String,
+        restoreTodos: Bool,
+        expectedMemberRevision: Int
+    ) async throws {
+        let projectID = FirebaseApp.app()?.options.projectID ?? "parentodo-4e4c6"
+        let baseURL: String
+        if UserRepository.useEmulators {
+            baseURL = "http://127.0.0.1:5001/\(projectID)/us-central1/restoreMember"
+        } else {
+            baseURL = "https://us-central1-\(projectID).cloudfunctions.net/restoreMember"
+        }
+        guard let url = URL(string: baseURL) else { throw URLError(.badURL) }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let user = Auth.auth().currentUser {
+            let token: String = try await withCheckedThrowingContinuation { continuation in
+                user.getIDToken { token, error in
+                    if let error {
+                        continuation.resume(throwing: error)
+                    } else if let token {
+                        continuation.resume(returning: token)
+                    } else {
+                        continuation.resume(throwing: URLError(.userAuthenticationRequired))
+                    }
+                }
+            }
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "data": [
+                "databaseId": UserRepository.databaseName,
+                "memberId": memberId,
+                "restoreTodos": restoreTodos,
+                "expectedMemberRevision": expectedMemberRevision,
+            ],
+        ])
+        let (_, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
     }
+
 
     func departParent(
         familyId: String,

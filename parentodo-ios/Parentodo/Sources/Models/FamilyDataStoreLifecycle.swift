@@ -1,5 +1,22 @@
 import Foundation
 
+enum FamilyDataStoreLifecycleError: LocalizedError, Equatable {
+    case familyUnavailable
+    case guideUpgradeUnavailable
+    case memberUnavailable
+
+    var errorDescription: String? {
+        switch self {
+        case .familyUnavailable:
+            return "Family not loaded. Please try again."
+        case .guideUpgradeUnavailable:
+            return "This Guide upgrade is no longer available."
+        case .memberUnavailable:
+            return "The selected family member is no longer available."
+        }
+    }
+}
+
 // MARK: - Todo lifecycle UI actions
 
 extension FamilyDataStore {
@@ -105,7 +122,9 @@ extension FamilyDataStore {
                     actorMemberId: actorMemberId
                 )
             } catch {
-                todos.insert(removedTodo, at: min(index, todos.count))
+                if !todos.contains(where: { $0.id == id }) {
+                    todos.append(removedTodo)
+                }
                 lastError = error.localizedDescription
                 CrashLogger.debugLog("[FamilyDataStore] permanentlyDeleteTodo error: \(error)")
             }
@@ -157,7 +176,10 @@ extension FamilyDataStore {
             do {
                 try await persist(todoRepo, familyId, id, actorMemberId)
             } catch {
-                todos[index] = previousTodo
+                if let currentIndex = todos.firstIndex(where: { $0.id == id }),
+                   todos[currentIndex] == lifecycleTransition.todo {
+                    todos[currentIndex] = previousTodo
+                }
                 lastError = error.localizedDescription
                 CrashLogger.debugLog("[FamilyDataStore] \(logName) error: \(error)")
             }
@@ -175,7 +197,7 @@ extension FamilyDataStore {
 extension FamilyDataStore {
 
     func unsubscribeGuide(_ guide: GuideRecord) async throws {
-        guard let familyId else { return }
+        guard let familyId else { throw FamilyDataStoreLifecycleError.familyUnavailable }
         let unsubscribedAt = Date()
         try await todoRepo.unsubscribeGuide(familyId: familyId, guide: guide)
         activeGuides = activeGuides.map {
@@ -186,7 +208,10 @@ extension FamilyDataStore {
     }
 
     func approveGuideUpgrade(_ guide: GuideRecord) async throws {
-        guard let familyId, let version = guide.pendingUpgradeTo else { return }
+        guard let familyId else { throw FamilyDataStoreLifecycleError.familyUnavailable }
+        guard let version = guide.pendingUpgradeTo else {
+            throw FamilyDataStoreLifecycleError.guideUpgradeUnavailable
+        }
         try await todoRepo.approveGuideUpgrade(familyId: familyId, guide: guide, toVersion: version)
         activeGuides = activeGuides.map {
             $0.id == guide.id
@@ -196,17 +221,13 @@ extension FamilyDataStore {
     }
 
     func archiveMember(memberId: String, by userId: String, reason: String = "memberArchived") async throws {
-        guard let familyId else { return }
+        guard let familyId else { throw FamilyDataStoreLifecycleError.familyUnavailable }
         let archivedAt = Date()
         let actorMemberId = try actorMemberId(for: userId)
         let related = todos.filter { $0.subjectMemberId == memberId && $0.status.isActive }
         let service = TodoStatusTransitionService()
-        let updates = try related.map { todo in
-            let transition = try service.archive(todo: todo, actorMemberId: actorMemberId, now: archivedAt)
-            var fields = transition.fields
-            fields.removeValue(forKey: "updated_at")
-            fields.removeValue(forKey: "updated_by")
-            return (todoId: todo.id, fields: fields)
+        let archivedTodos = try related.map {
+            (id: $0.id, todo: try service.archive(todo: $0, actorMemberId: actorMemberId, now: archivedAt).todo)
         }
 
         try await familyRepo.archiveMember(familyId: familyId, memberId: memberId, userId: userId, reason: reason)
@@ -214,59 +235,32 @@ extension FamilyDataStore {
         members = members.map {
             $0.id == memberId ? $0.lifecycleCopy(archivedAt: archivedAt, archivedBy: userId) : $0
         }
-        if !updates.isEmpty {
-            try await todoRepo.batchUpdateTodos(
-                familyId: familyId,
-                updates: updates,
-                actorMemberId: actorMemberId
-            )
-        }
-        for index in todos.indices where todos[index].subjectMemberId == memberId && todos[index].status.isActive {
-            todos[index] = try service.archive(todo: todos[index], actorMemberId: actorMemberId, now: archivedAt).todo
+        for index in todos.indices
+        where todos[index].subjectMemberId == memberId && todos[index].status.isActive {
+            if let archived = archivedTodos.first(where: { $0.id == todos[index].id })?.todo {
+                todos[index] = archived
+            }
         }
     }
 
     func restoreMember(memberId: String, restoreTodos: Bool) async throws {
-        guard let familyId else { return }
-        guard restoreTodos else {
-            try await familyRepo.restoreMember(familyId: familyId, memberId: memberId)
-            members = members.map {
-                $0.id == memberId ? $0.lifecycleCopy(archivedAt: nil, archivedBy: nil) : $0
-            }
-            return
+        guard let familyId else { throw FamilyDataStoreLifecycleError.familyUnavailable }
+        guard let member = members.first(where: { $0.id == memberId }) else {
+            throw FamilyDataStoreLifecycleError.memberUnavailable
         }
-
-        let actorMemberId = try currentActorMemberId()
-        let related = todos.filter { $0.subjectMemberId == memberId && $0.status == .archived }
-        let service = TodoStatusTransitionService()
-        let restoredAt = Date()
-        let updates = try related.map { todo in
-            let transition = try service.restore(todo: todo, actorMemberId: actorMemberId, now: restoredAt)
-            var fields = transition.fields
-            fields.removeValue(forKey: "updated_at")
-            fields.removeValue(forKey: "updated_by")
-            return (todoId: todo.id, fields: fields)
-        }
-
-        try await familyRepo.restoreMember(familyId: familyId, memberId: memberId)
+        try await familyRepo.restoreMember(
+            familyId: familyId,
+            memberId: memberId,
+            restoreTodos: restoreTodos,
+            expectedMemberRevision: member.revision
+        )
         members = members.map {
             $0.id == memberId ? $0.lifecycleCopy(archivedAt: nil, archivedBy: nil) : $0
-        }
-
-        if !updates.isEmpty {
-            try await todoRepo.batchUpdateTodos(
-                familyId: familyId,
-                updates: updates,
-                actorMemberId: actorMemberId
-            )
-        }
-        for index in todos.indices where todos[index].subjectMemberId == memberId && todos[index].status == .archived {
-            todos[index] = try service.restore(todo: todos[index], actorMemberId: actorMemberId, now: restoredAt).todo
         }
     }
 
     func departParent(memberId: String, userId: String) async throws {
-        guard let familyId else { return }
+        guard let familyId else { throw FamilyDataStoreLifecycleError.familyUnavailable }
         try await familyRepo.departParent(
             familyId: familyId,
             memberId: memberId,
@@ -328,7 +322,83 @@ private extension FamilyMemberInfo {
             archivedBy: archivedBy,
             deletedAt: deletedAt,
             scheduledHardDeleteAt: scheduledHardDeleteAt,
-            userId: userId
+            userId: userId,
+            revision: revision
+        )
+    }
+}
+
+extension FamilyDataStore {
+    func completedCount(for period: StatusPeriod) -> Int {
+        filteredTodos(for: period).filter { $0.status == .done }.count
+    }
+
+    func totalCount(for period: StatusPeriod) -> Int {
+        filteredTodos(for: period).filter { !$0.status.isRemoved }.count
+    }
+
+    func deletedCount(for period: StatusPeriod) -> Int {
+        filteredTodos(for: period).filter(\.status.isRemoved).count
+    }
+
+    func completionRatio(for period: StatusPeriod) -> Double {
+        let total = totalCount(for: period)
+        guard total > 0 else { return 0 }
+        return Double(completedCount(for: period)) / Double(total)
+    }
+
+    func completionPercentage(for period: StatusPeriod) -> Int {
+        let total = totalCount(for: period)
+        guard total > 0 else { return 0 }
+        return completedCount(for: period) * 100 / total
+    }
+
+    func todosFor(_ category: TimeCategory) -> [Todo] {
+        applyHomeFilters(to: groupedTodos[category] ?? [])
+    }
+
+    var rescheduleItems: [Todo] {
+        applyHomeFilters(to: Self.overduePendingTodos(from: todos, today: Date().isoDateString))
+    }
+
+    static func overduePendingTodos(from todos: [Todo], today: String) -> [Todo] {
+        OverduePendingTodoQuery(today: today).apply(to: todos)
+    }
+
+    func filteredTodos(for period: StatusPeriod) -> [Todo] {
+        let calendar = Calendar.current
+        let now = Date()
+        switch period {
+        case .all:
+            return todos
+        case .thisYear:
+            let prefix = String(format: "%04d", calendar.component(.year, from: now))
+            return todos.filter { $0.windowStart.hasPrefix(prefix) }
+        case .thisMonth:
+            let prefix = String(
+                format: "%04d-%02d",
+                calendar.component(.year, from: now),
+                calendar.component(.month, from: now)
+            )
+            return todos.filter { $0.windowStart.hasPrefix(prefix) }
+        case .thisWeek:
+            let today = calendar.startOfDay(for: now)
+            guard let weekStart = calendar.date(byAdding: .day, value: -6, to: today) else {
+                return []
+            }
+            let start = Self.isoDateString(from: weekStart)
+            let end = Self.isoDateString(from: today)
+            return todos.filter { $0.windowStart >= start && $0.windowStart <= end }
+        }
+    }
+
+    private static func isoDateString(from date: Date) -> String {
+        let calendar = Calendar.current
+        return String(
+            format: "%04d-%02d-%02d",
+            calendar.component(.year, from: date),
+            calendar.component(.month, from: date),
+            calendar.component(.day, from: date)
         )
     }
 }

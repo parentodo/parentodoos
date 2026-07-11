@@ -13,7 +13,15 @@ struct SettingViewModelAdditionalTests {
         let appState = AppState()
         appState.currentFlow = .main
         appState.currentUserUID = "test-uid"
-        let vm = SettingViewModel(authRepository: auth, appState: appState)
+        let vm = SettingViewModel(
+            authRepository: auth,
+            todoRepository: MockTodoRepository(),
+            appState: appState
+        )
+        vm.configureInvite(
+            userRepository: MockUserRepository(),
+            familyRepository: MockFamilyRepository()
+        )
         return (vm, auth, appState)
     }
 
@@ -41,6 +49,7 @@ struct SettingViewModelAdditionalTests {
     @MainActor func clearsPendingMagicLink() async {
         let (vm, _, appState) = Self.makeSUT()
         appState.pendingMagicLinkURL = URL(string: "https://example.com")
+        await vm.requestLogoutConfirmation()
         await vm.performLogout()
         #expect(appState.pendingMagicLinkURL == nil)
     }
@@ -49,6 +58,7 @@ struct SettingViewModelAdditionalTests {
     @MainActor func clearsCurrentUserUID() async {
         let (vm, _, appState) = Self.makeSUT()
         #expect(appState.currentUserUID == "test-uid")
+        await vm.requestLogoutConfirmation()
         await vm.performLogout()
         #expect(appState.currentUserUID == nil)
     }
@@ -57,6 +67,7 @@ struct SettingViewModelAdditionalTests {
     @MainActor func setsFlowToLogin() async {
         let (vm, _, appState) = Self.makeSUT()
         #expect(appState.currentFlow == .main)
+        await vm.requestLogoutConfirmation()
         await vm.performLogout()
         #expect(appState.currentFlow == .login)
     }
@@ -65,10 +76,12 @@ struct SettingViewModelAdditionalTests {
     @MainActor func errorPreservesState() async {
         let (vm, _, appState) = Self.makeSUT(authError: AuthError.noRootViewController)
         appState.currentUserUID = "uid-to-preserve"
+        await vm.requestLogoutConfirmation()
         await vm.performLogout()
-        // When signOut throws, the code still tries to update state
-        // but logoutError is set
+        // Authentication failure must leave AppState untouched while surfacing the error.
         #expect(vm.logoutError != nil)
+        #expect(appState.currentUserUID == "uid-to-preserve")
+        #expect(appState.currentFlow == .main)
     }
 
     @Test("multiple performLogout calls are guarded")

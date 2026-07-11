@@ -52,42 +52,59 @@ struct FamilyDataStoreIntegrationTests {
             ]
         )
 
-        let childMemberId = result.childMemberIds.first ?? ""
+        guard let childMemberId = result.childMemberIds.first, !childMemberId.isEmpty else {
+            throw FixtureError.missingChildMemberId
+        }
         return (result.familyId, childMemberId, uid)
     }
 
-    /// Create a minimal guide and seed todos into emulator via TodoRepository.
+    /// Seed valid DMV2 guide/subscription/todo projections directly into the emulator.
     @MainActor
     private func seedTodos(familyId: String, memberId: String, count: Int = 3) async throws {
-        let repo = TodoRepository()
-        let items = (1...count).map { i in
-            GuideItem(
-                id: "ds-item-\(i)",
-                title: "DS Todo \(i)",
-                scheduleRule: ScheduleRule(
-                    distance: DateComponents(month: i),
-                    windowDuration: .components(DateComponents(day: 7))
-                ),
-                sortOrder: i,
-                taskType: .preEventCountdown
-            )
-        }
-        let guide = Guide(
-            id: "ds-guide-\(UUID().uuidString.prefix(6))",
-            anchorType: .birthDate,
-            schoolSystem: nil,
-            title: "DS Guide",
-            subtitle: "Test",
-            icon: "star",
-            items: items
-        )
+        let db = UserRepository.firestoreDB
+        let guideId = "ds-guide-\(UUID().uuidString.prefix(6))"
+        let subscriptionId = "\(guideId)__\(memberId)"
+        let anchorRef: [String: Any] = [
+            "kind": AnchorKind.birthDate.rawValue,
+            "owner_member_id": memberId
+        ]
 
-        try await repo.createFromGuide(
-            familyId: familyId,
-            guide: guide,
-            memberId: memberId,
-            anchorDate: Date()
-        )
+        try await db.collection("family").document(familyId)
+            .collection("guideSubscriptions").document(subscriptionId).setData([
+                "guide_id": guideId,
+                "guide_document_id": guideId,
+                "subject_kind": "member",
+                "subject_member_id": memberId,
+                "anchor_ref": anchorRef,
+                "guide_version": 1,
+                "active": true,
+                "active_generation": "generation-1",
+                "created_at": FieldValue.serverTimestamp(),
+                "started_at": FieldValue.serverTimestamp(),
+                "updated_at": FieldValue.serverTimestamp()
+            ])
+
+        let todos = db.collection("family").document(familyId).collection("todos")
+        for i in 1...count {
+            try await todos.document("ds-todo-\(i)").setData([
+                "guide_id": guideId,
+                "source_guide_item_id": "ds-item-\(i)",
+                "subscription_id": subscriptionId,
+                "title": "DS Todo \(i)",
+                "subject_kind": "member",
+                "subject_member_id": memberId,
+                "anchor_ref": anchorRef,
+                "guide_version": 1,
+                "sort_order": i,
+                "window_start": "2099-0\(i)-01",
+                "window_end": "2099-0\(i)-07",
+                "precision": "week",
+                "status": "pending",
+                "task_type": "pre_event_countdown",
+                "created_at": FieldValue.serverTimestamp(),
+                "updated_at": FieldValue.serverTimestamp()
+            ])
+        }
     }
 
     // MARK: - Computed Properties (recompute)
@@ -278,4 +295,7 @@ struct FamilyDataStoreIntegrationTests {
 
 private struct EmulatorSkip: Error, CustomStringConvertible {
     let description = "Firebase emulator not reachable — skipping integration tests"
+}
+private enum FixtureError: Error {
+    case missingChildMemberId
 }

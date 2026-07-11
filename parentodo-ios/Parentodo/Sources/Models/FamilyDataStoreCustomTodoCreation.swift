@@ -50,15 +50,17 @@ extension FamilyDataStore {
         try validateCustomTodoSubjectMembers(memberIds: memberIds, subjectKind: subjectKind)
         try await todoRepo.createCustomTodos(
             familyId: familyId,
-            title: title,
-            memberIds: memberIds,
-            subjectKind: subjectKind,
-            guideId: guideId,
-            windowStart: windowStart,
-            windowEnd: windowEnd,
-            precision: precision,
-            dueAt: dueAt,
-            actorMemberId: actorMemberId
+            request: TodoCustomTodoRequest(
+                title: title,
+                memberIds: memberIds,
+                subjectKind: subjectKind,
+                guideId: guideId,
+                windowStart: windowStart,
+                windowEnd: windowEnd,
+                precision: precision,
+                dueAt: dueAt,
+                actorMemberId: actorMemberId
+            )
         )
     }
 

@@ -28,3 +28,99 @@ final class FirestoreListenerHandle: ListenerHandle {
         registration?.remove()
     }
 }
+final class CompositeFirestoreListenerHandle: ListenerHandle {
+    private var handles: [ListenerHandle]
+    private let onCancel: (() -> Void)?
+
+    init(_ handles: [ListenerHandle], onCancel: (() -> Void)? = nil) {
+        var seen = Set<ObjectIdentifier>()
+        self.handles = handles.filter { seen.insert(ObjectIdentifier($0)).inserted }
+        self.onCancel = onCancel
+    }
+
+    func cancel() {
+        let current = handles
+        handles.removeAll()
+        onCancel?()
+        current.forEach { $0.cancel() }
+    }
+
+    deinit {
+        cancel()
+    }
+}
+
+@MainActor
+final class TodoGenerationListenerState {
+    private weak var repository: TodoRepository?
+    private let onChange: @MainActor ([Todo]) -> Void
+    private let onListenerEvent: @MainActor (TodoListenerEvent) -> Void
+    private var rows: [(id: String, data: [String: Any])] = []
+    private var operations: [String: String] = [:]
+    private var inactiveSubscriptionIds: Set<String> = []
+    private var todosInitialized = false
+    private var subscriptionsInitialized = false
+    private var todosFailed = false
+    private var subscriptionsFailed = false
+    private var valid = true
+
+    init(
+        repository: TodoRepository,
+        onChange: @MainActor @escaping ([Todo]) -> Void,
+        onListenerEvent: @MainActor @escaping (TodoListenerEvent) -> Void = { _ in }
+    ) {
+        self.repository = repository
+        self.onChange = onChange
+        self.onListenerEvent = onListenerEvent
+    }
+    func invalidate() {
+        valid = false
+    }
+
+    func updateTodos(_ rows: [(id: String, data: [String: Any])]) {
+        guard valid else { return }
+        if todosFailed {
+            todosFailed = false
+            onListenerEvent(.recovered(projection: .todos))
+        }
+        self.rows = rows
+        todosInitialized = true
+        emit()
+    }
+
+    func updateTodosFailure(_ message: String) {
+        guard valid else { return }
+        todosFailed = true
+        onListenerEvent(.failed(projection: .todos, message: message))
+    }
+
+    func updateSubscriptions(
+        _ operations: [String: String],
+        inactiveSubscriptionIds: Set<String>
+    ) {
+        guard valid else { return }
+        self.operations = operations
+        self.inactiveSubscriptionIds = inactiveSubscriptionIds
+        subscriptionsInitialized = true
+        if subscriptionsFailed {
+            subscriptionsFailed = false
+            onListenerEvent(.recovered(projection: .guideSubscriptions))
+        }
+        emit()
+    }
+
+    func updateSubscriptionsFailure(_ message: String) {
+        guard valid else { return }
+        subscriptionsFailed = true
+        onListenerEvent(.failed(projection: .guideSubscriptions, message: message))
+    }
+
+    private func emit() {
+        guard todosInitialized, subscriptionsInitialized, let repository else { return }
+        onChange(repository.projectedTodos(
+            documents: rows,
+            activeOperationBySubscription: operations,
+            inactiveSubscriptionIds: inactiveSubscriptionIds
+        ))
+    }
+}

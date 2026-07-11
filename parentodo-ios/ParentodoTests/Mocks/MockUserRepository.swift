@@ -37,8 +37,10 @@ final class MockUserRepository: UserRepositoryProtocol {
     }
 
     var stubbedFamilyId: String? = "mock-family-id"
+    var fetchFamilyIdCallCount = 0
 
     func fetchFamilyId(uid: String) async throws -> String? {
-        stubbedFamilyId
+        fetchFamilyIdCallCount += 1
+        return stubbedFamilyId
     }
 }

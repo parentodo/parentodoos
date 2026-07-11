@@ -444,25 +444,15 @@ private struct GuideDetailView: View {
     private func saveGuide() async {
         guard let child = selectedChild,
               store.familyId != nil else { return }
-        let birthDate = child.birthDate ?? pickedDate
         let savedItemCount = futureItemCount
 
         isSaving = true
         defer { isSaving = false }
 
-        let anchorDate = ScheduleResolver.resolveAnchorDate(
-            anchorType: guide.anchorType,
-            birthDate: birthDate,
-            isBorn: child.isBorn,
-            schoolSystem: guide.schoolSystem,
-            schoolEntryYearOverride: isSchoolGuide ? adjustedEntryYear : nil
-        )
-
         do {
             try await store.createFromGuide(
                 guide: guide,
-                memberId: child.id,
-                anchorDate: anchorDate
+                memberId: child.id
             )
 
             savedCount = savedItemCount

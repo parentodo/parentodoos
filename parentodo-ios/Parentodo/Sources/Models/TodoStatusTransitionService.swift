@@ -8,7 +8,7 @@ enum TodoLifecycleAction: Equatable {
     case purge
 }
 
-enum TodoLifecycleError: Error, Equatable, LocalizedError {
+private enum TodoLifecycleError: Error, Equatable, LocalizedError {
     case invalidTransition(from: TodoStatus, action: TodoLifecycleAction)
     case missingPreviousStatus(action: TodoLifecycleAction)
     case missingDeletedAt(action: TodoLifecycleAction)

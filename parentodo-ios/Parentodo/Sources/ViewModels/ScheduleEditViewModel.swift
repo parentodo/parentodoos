@@ -48,26 +48,23 @@ final class ScheduleEditViewModel {
 
     // MARK: - Computed: Original Dates
 
-    var currentStartDate: Date {
-        Date.fromISODateString(todo.windowStart) ?? Date()
+    var currentStartDate: Date? {
+        Date.fromISODateString(todo.windowStart)
     }
 
-    var currentEndDate: Date {
-        Date.fromISODateString(todo.windowEnd) ?? Date()
+    var currentEndDate: Date? {
+        Date.fromISODateString(todo.windowEnd)
     }
 
     // MARK: - Computed: Shifted Dates (항상 원본 기준)
 
-    /// 원본 windowStart에 stepper 누적값을 적용한 결과.
-    /// 월 경계 비가역 방지: 중간 결과가 아닌 항상 원본에서 계산.
-    var shiftedStartDate: Date { applyStepperDelta(to: currentStartDate) }
+    var shiftedStartDate: Date? { applyStepperDelta(to: currentStartDate) }
 
-    /// windowEnd에 같은 delta 적용 (window span 보존).
-    var shiftedEndDate: Date { applyStepperDelta(to: currentEndDate) }
+    var shiftedEndDate: Date? { applyStepperDelta(to: currentEndDate) }
 
-    /// stepper 누적 결과의 총 delta (일수).
     var totalDeltaDays: Int {
-        calendar.dateComponents([.day], from: currentStartDate, to: shiftedStartDate).day ?? 0
+        guard let currentStartDate, let shiftedStartDate else { return 0 }
+        return calendar.dateComponents([.day], from: currentStartDate, to: shiftedStartDate).day ?? 0
     }
 
     /// stepper에 변경이 있는지.
@@ -103,10 +100,11 @@ final class ScheduleEditViewModel {
     }
 
     /// 선택된 날짜와 현재 windowStart 간의 delta.
-    var deltaDays: Int {
-        guard let targetDate = resolvedTargetDate else { return 0 }
+    /// 선택된 날짜와 현재 windowStart 간의 delta.
+    var deltaDays: Int? {
+        guard let targetDate = resolvedTargetDate else { return nil }
         let targetString = targetDate.isoDateString
-        return ScheduleShiftService.daysBetween(todo.windowStart, targetString)
+        return try? ScheduleShiftService.daysBetween(todo.windowStart, targetString)
     }
 
     /// 현재 날짜 포맷 (예: "4/7 (월)").
@@ -118,7 +116,6 @@ final class ScheduleEditViewModel {
         formatDate(currentEndDate)
     }
 
-    /// 변경 후 날짜 포맷.
     var formattedShiftedStart: String {
         formatDate(shiftedStartDate)
     }
@@ -139,14 +136,14 @@ final class ScheduleEditViewModel {
 
     /// delta 방향 텍스트 (미룹니다/앞당깁니다).
     var shiftDirectionText: String {
-        deltaDays > 0
+        (deltaDays ?? 0) > 0
             ? AppStrings.localized("schedule.shift.direction.forward", defaultValue: "later")
             : AppStrings.localized("schedule.shift.direction.backward", defaultValue: "earlier")
     }
 
     /// delta 기간 텍스트.
     var shiftPeriodText: String {
-        periodText(for: abs(deltaDays))
+        periodText(for: abs(deltaDays ?? 0))
     }
 
     /// shiftWithChain/shiftSolo 선택 화면 본문 텍스트.
@@ -205,7 +202,17 @@ final class ScheduleEditViewModel {
     func confirmDateSelection() {
         guard validateDatePickerSelection() else { return }
 
-        guard deltaDays != 0 else {
+        let delta: Int
+        do {
+            delta = try validatedDeltaDays()
+        } catch {
+            errorMessage = error.localizedDescription
+            isLoading = false
+            isDismissed = false
+            return
+        }
+
+        guard delta != 0 else {
             isDismissed = true
             return
         }
@@ -221,12 +228,27 @@ final class ScheduleEditViewModel {
     /// shiftWithChain 또는 shiftSolo 실행.
     func executeShift(mode: ShiftMode) async {
         guard validateDatePickerSelection() else { return }
-        guard let live = store.todos.first(where: { $0.id == todo.id }) else { return }
-        guard let targetDate = liveTargetDate(live: live) else { return }
+        guard let live = store.todos.first(where: { $0.id == todo.id }) else {
+            errorMessage = "The selected Todo is no longer available."
+            return
+        }
+        guard let targetDate = liveTargetDate(live: live) else {
+            if errorMessage == nil {
+                errorMessage = "The selected schedule date is invalid."
+            }
+            return
+        }
         isLoading = true
         errorMessage = nil
 
-        let offset = liveShiftOffset(live: live, targetDate: targetDate)
+        let offset: DateComponents
+        do {
+            offset = try liveShiftOffset(live: live, targetDate: targetDate)
+        } catch {
+            errorMessage = error.localizedDescription
+            isLoading = false
+            return
+        }
 
         switch mode {
         case .withChain:
@@ -256,8 +278,16 @@ final class ScheduleEditViewModel {
     /// 커스텀 todo 바로 변경.
     func executeCustomShift() async {
         guard validateDatePickerSelection() else { return }
-        guard let live = store.todos.first(where: { $0.id == todo.id }) else { return }
-        guard let targetDate = liveTargetDate(live: live) else { return }
+        guard let live = store.todos.first(where: { $0.id == todo.id }) else {
+            errorMessage = "The selected Todo is no longer available."
+            return
+        }
+        guard let targetDate = liveTargetDate(live: live) else {
+            if errorMessage == nil {
+                errorMessage = "The selected schedule date is invalid."
+            }
+            return
+        }
         isLoading = true
         errorMessage = nil
 
@@ -282,22 +312,25 @@ final class ScheduleEditViewModel {
             return normalizedDateOnly(selectedDate)
         }
         guard hasStepperChanges else { return nil }
-        let base = Date.fromISODateString(live.windowStart) ?? currentStartDate
+        guard let base = Date.fromISODateString(live.windowStart) else {
+            errorMessage = "The current Todo has an invalid start date."
+            return nil
+        }
         return applyStepperDelta(to: base)
     }
 
-    private func liveShiftOffset(live: Todo, targetDate: Date) -> DateComponents {
+    private func liveShiftOffset(live: Todo, targetDate: Date) throws -> DateComponents {
         guard selectedDate != nil else { return stepperShiftOffset }
-        return DateComponents(day: ScheduleShiftService.daysBetween(live.windowStart, targetDate.isoDateString))
+        return DateComponents(day: try ScheduleShiftService.daysBetween(live.windowStart, targetDate.isoDateString))
     }
 
     // MARK: - Private Helpers
 
     /// Apply current stepper delta (months + weeks + days) to a base date.
     /// Always computed from the original date to avoid month-boundary irreversibility.
-    private func applyStepperDelta(to base: Date) -> Date {
-        let shifted = stepperShiftOffset.applyingAsSingleTodoOffset(to: base, calendar: calendar)
-        return shifted ?? base
+    private func applyStepperDelta(to base: Date?) -> Date? {
+        guard let base else { return nil }
+        return stepperShiftOffset.applyingAsSingleTodoOffset(to: base, calendar: calendar)
     }
 
     private var stepperShiftOffset: DateComponents {
@@ -322,14 +355,23 @@ final class ScheduleEditViewModel {
     }
 
     private func validateGuideIntervalSelection() -> Bool {
-        guard let live = store.todos.first(where: { $0.id == todo.id }) else { return true }
-        guard let targetDate = liveTargetDate(live: live) else { return true }
+        guard let live = store.todos.first(where: { $0.id == todo.id }) else {
+            errorMessage = "The selected Todo is no longer available."
+            return false
+        }
+        guard let targetDate = liveTargetDate(live: live) else {
+            if errorMessage == nil {
+                errorMessage = "The selected Todo has an invalid schedule."
+            }
+            return false
+        }
 
         do {
+            let offset = try liveShiftOffset(live: live, targetDate: targetDate)
             _ = try ScheduleShiftService.shiftSolo(
                 target: live,
                 allTodos: store.todos,
-                offset: liveShiftOffset(live: live, targetDate: targetDate),
+                offset: offset,
                 intent: .relative
             )
             errorMessage = nil
@@ -388,12 +430,21 @@ final class ScheduleEditViewModel {
     }
 
     /// WindowDisplayFormatter.format()을 활용한 날짜 포맷.
-    private func formatDate(_ date: Date) -> String {
+    private func formatDate(_ date: Date?) -> String {
+        guard let date else {
+            return AppStrings.localized(
+                "schedule.error.invalid_date",
+                defaultValue: "This Todo has invalid schedule dates."
+            )
+        }
         let dateString = date.isoDateString
         return WindowDisplayFormatter.format(windowStart: dateString, windowEnd: dateString, precision: .day)
     }
+    private func validatedDeltaDays() throws -> Int {
+        let targetString = resolvedTargetDate?.isoDateString ?? todo.windowStart
+        return try ScheduleShiftService.daysBetween(todo.windowStart, targetString)
+    }
 }
-
 private extension Int {
     var nilIfZero: Int? { self == 0 ? nil : self }
 }
