@@ -110,8 +110,6 @@ private final class RecordingChainLifecycleAPI: TodoLifecycleAPIClient, @uncheck
             )
         ]
     }
-    func subscribeGuide(guideId: String, subjectMemberId: String, expectedSubscriptionUpdatedAt: Date?) async throws {}
-    func resubscribeGuide(guideId: String, subjectMemberId: String, expectedSubscriptionUpdatedAt: Date?) async throws {}
     func upgradeGuide(guideId: String, subjectMemberId: String, toVersion: Int, expectedSubscriptionUpdatedAt: Date?) async throws {}
     func unsubscribeGuide(guideId: String, subjectMemberId: String, expectedSubscriptionUpdatedAt: Date?) async throws {}
     func createCustomTodos(familyId: String, request: TodoCustomTodoRequest) async throws -> [Todo] {

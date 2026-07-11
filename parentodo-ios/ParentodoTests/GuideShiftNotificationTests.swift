@@ -310,7 +310,7 @@ struct GuideShiftNotificationTests {
                 precision: window.precision,
                 dueAt: window.dueAt,
                 memo: nil,
-                status: .open,
+                status: .pending,
                 completedAt: nil,
                 taskType: item.taskType,
                 createdAt: nil

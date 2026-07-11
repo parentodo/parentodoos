@@ -33,8 +33,6 @@ struct TodoRepositoryOverdueQueryTests {
             makeTodo(id: "done-overdue", windowStart: "2026-06-01", windowEnd: "2026-06-09", status: .done),
             makeTodo(id: "skipped-overdue", windowStart: "2026-06-01", windowEnd: "2026-06-09", status: .skipped),
             makeTodo(id: "archived-overdue", windowStart: "2026-06-01", windowEnd: "2026-06-09", status: .archived),
-            makeTodo(id: "deleted-overdue", windowStart: "2026-06-01", windowEnd: "2026-06-09", status: .deleted),
-            makeTodo(id: "legacy-open-overdue", windowStart: "2026-06-01", windowEnd: "2026-06-09", status: .open),
             makeTodo(id: "started-before-today", windowStart: "2026-06-01", windowEnd: today, status: .pending)
         ]
 

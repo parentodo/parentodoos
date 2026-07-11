@@ -4,8 +4,6 @@
 # Usage:
 #   ./scripts/local-build.sh              # test + coverage check + build + run in simulator
 #   ./scripts/local-build.sh --device      # build + install on connected USB device
-#   ./scripts/local-build.sh --deploy dev  # test + coverage check + build + TestFlight (dev)
-#   ./scripts/local-build.sh --deploy prod # test + coverage check + build + TestFlight (prod)
 #   ./scripts/local-build.sh --skip-tests  # build without tests/coverage
 #   ./scripts/local-build.sh --min-coverage 80  # override minimum coverage (default: 80)
 #   ./scripts/local-build.sh --clean        # clean stale DerivedData before building
@@ -19,7 +17,6 @@ IOS_DIR="$REPO_DIR/parentodo-ios"
 LOG_PREFIX="[local-build]"
 
 # ── Parse arguments ──────────────────────────────────────────────────────────
-DEPLOY=""
 DEVICE=false
 SKIP_TESTS=false
 MIN_COVERAGE=80  # Merged unit + integration coverage
@@ -29,18 +26,6 @@ SKIP_PREFLIGHT=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --deploy)
-      if [[ -z "${2:-}" ]]; then
-        echo "$LOG_PREFIX ERROR: --deploy requires 'dev' or 'prod'" >&2
-        exit 1
-      fi
-      DEPLOY="$2"
-      if [[ "$DEPLOY" != "dev" && "$DEPLOY" != "prod" ]]; then
-        echo "$LOG_PREFIX ERROR: --deploy must be 'dev' or 'prod' (got '$DEPLOY')" >&2
-        exit 1
-      fi
-      shift 2
-      ;;
     --device)
       DEVICE=true
       shift
@@ -70,13 +55,11 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     -h|--help)
-      echo "Usage: $0 [--skip-tests] [--device] [--deploy dev|prod] [--min-coverage N] [--clean] [--clean-only]"
+      echo "Usage: $0 [--skip-tests] [--device] [--min-coverage N] [--clean] [--clean-only]"
       echo ""
       echo "Options:"
       echo "  --skip-tests       Skip running tests and coverage check"
       echo "  --device           Build and install on connected USB device"
-      echo "  --deploy dev       Build and upload to TestFlight (dev)"
-      echo "  --deploy prod      Build and upload to TestFlight (prod)"
       echo "  --min-coverage N   Minimum merged unit + integration coverage percentage (default: $MIN_COVERAGE)"
       echo "  --clean            Clean stale DerivedData before building"
       echo "  --clean-only       Just clean stale data, no build"
@@ -512,7 +495,7 @@ else
   log "Skipping tests and coverage check (--skip-tests)"
 fi
 
-# ── Step 3: Build / Deploy ──────────────────────────────────────────────────
+# ── Step 3: Build ───────────────────────────────────────────────────────────
 BUILD_START=$(date +%s)
 
 if [ "$DEVICE" = true ]; then
@@ -575,7 +558,7 @@ if [ "$DEVICE" = true ]; then
 
   log "App running on $DEVICE_NAME"
 
-elif [ -z "$DEPLOY" ]; then
+else
   # Build for simulator, install, and launch
   log "Building for simulator..."
   if xcodebuild build \
@@ -624,29 +607,6 @@ elif [ -z "$DEPLOY" ]; then
     SRCROOT="$IOS_DIR" "$AUDIT_SCRIPT" || true  # Never fail the build
   fi
 
-elif [ "$DEPLOY" = "dev" ]; then
-  log "Building and uploading to TestFlight (dev)..."
-  if (cd "$IOS_DIR" && bundle exec fastlane dev skip_tests:true) > "$BUILD_LOG" 2>&1; then
-    BUILD_END=$(date +%s)
-    log "Dev build uploaded to TestFlight ($((BUILD_END - BUILD_START))s)"
-  else
-    BUILD_END=$(date +%s)
-    log "Dev build FAILED ($((BUILD_END - BUILD_START))s) — last $FAIL_TAIL lines:"
-    tail -"$FAIL_TAIL" "$BUILD_LOG"
-    exit 1
-  fi
-
-elif [ "$DEPLOY" = "prod" ]; then
-  log "Building and uploading to TestFlight (prod)..."
-  if (cd "$IOS_DIR" && bundle exec fastlane release) > "$BUILD_LOG" 2>&1; then
-    BUILD_END=$(date +%s)
-    log "Prod build uploaded to TestFlight ($((BUILD_END - BUILD_START))s)"
-  else
-    BUILD_END=$(date +%s)
-    log "Prod build FAILED ($((BUILD_END - BUILD_START))s) — last $FAIL_TAIL lines:"
-    tail -"$FAIL_TAIL" "$BUILD_LOG"
-    exit 1
-  fi
 fi
 
 log "Done."

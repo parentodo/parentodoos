@@ -17,34 +17,11 @@ extension SQLiteTodoMutationStoreRepository {
     }
 
     private func migrateWithinTransaction() throws {
-        let hasLog = try tableExists("mutation_log")
-        let version = try schemaVersion(hasMeta: try tableExists("mutation_meta"))
-        guard version <= Self.schemaVersion else {
-            throw StoreError.migration("Unsupported schema version \(version)")
-        }
-        if !hasLog {
-            try createV2Schema()
-        } else {
-            let hasV2Log = try isV2Log()
-            if version < Self.schemaVersion || !hasV2Log {
-                try migrateLegacyLog()
-            } else {
-                try ensureV2Objects()
-            }
-        }
+        try createV2Schema()
         try ensureMetaVersion()
         try execute("PRAGMA user_version = 2;")
     }
 
-    private func schemaVersion(hasMeta: Bool) throws -> Int {
-        guard hasMeta else { return try scalarInt("PRAGMA user_version;") }
-        let query = "SELECT value FROM mutation_meta "
-            + "WHERE key='schema_version' LIMIT 1;"
-        guard let value = try scalarString(query), let version = Int(value) else {
-            throw StoreError.migration("malformed schema metadata")
-        }
-        return version
-    }
 
     private func createV2Schema() throws {
         try execute("""
@@ -72,82 +49,6 @@ extension SQLiteTodoMutationStoreRepository {
             """)
     }
 
-    private func migrateLegacyLog() throws {
-        guard try tableExists("mutation_log") else {
-            try createV2Schema()
-            return
-        }
-        let required = [
-            "id", "family_id", "todo_id", "sequence", "kind", "payload",
-            "expected_updated_at", "created_at", "state"
-        ]
-        guard try required.allSatisfy({ try tableHasColumn("mutation_log", $0) }) else {
-            throw StoreError.migration("legacy mutation_log is missing required columns")
-        }
-        if try tableExists("mutation_log_v1_backup") {
-            try execute("DROP TABLE mutation_log;")
-        } else {
-            try execute("ALTER TABLE mutation_log RENAME TO mutation_log_v1_backup;")
-        }
-        try createV2Schema()
-        try copyLegacyRows()
-        try validateLegacyCopy()
-    }
-
-    private func copyLegacyRows() throws {
-        try execute("""
-            INSERT INTO mutation_log (
-              id, family_id, todo_id, sequence, kind, payload,
-              expected_updated_at, created_at, state, attempt_count,
-              result, last_error, operation_id, next_retry_at,
-              server_activity_id, last_error_code, updated_at, acked_at
-            )
-            SELECT id, family_id, todo_id, sequence, kind, payload,
-              expected_updated_at, created_at, state, COALESCE(attempt_count, 0),
-              result, last_error, id, 0, NULL, last_error, created_at, NULL
-            FROM mutation_log_v1_backup;
-            """)
-    }
-
-    private func validateLegacyCopy() throws {
-        let source = try scalarInt("SELECT COUNT(*) FROM mutation_log_v1_backup;")
-        let copied = try scalarInt("SELECT COUNT(*) FROM mutation_log;")
-        let sourceBytes = try scalarInt(
-            "SELECT COALESCE(SUM(length(payload)), 0) "
-                + "FROM mutation_log_v1_backup;"
-        )
-        let copiedBytes = try scalarInt(
-            "SELECT COALESCE(SUM(length(payload)), 0) FROM mutation_log;"
-        )
-        guard source == copied, sourceBytes == copiedBytes else {
-            throw StoreError.migration("legacy mutation_log copy validation failed")
-        }
-    }
-
-    private func isV2Log() throws -> Bool {
-        let required = ["operation_id", "next_retry_at", "updated_at", "acked_at"]
-        return try required.allSatisfy { try tableHasColumn("mutation_log", $0) }
-    }
-
-    private func ensureV2Objects() throws {
-        try createV2Schema()
-        let columns = [
-            ("operation_id", "TEXT"),
-            ("next_retry_at", "REAL NOT NULL DEFAULT 0"),
-            ("server_activity_id", "TEXT"),
-            ("last_error_code", "TEXT"),
-            ("updated_at", "REAL NOT NULL DEFAULT 0"),
-            ("acked_at", "REAL"),
-            ("provenance_operation_id", "TEXT")
-        ]
-        for (name, definition) in columns where try !tableHasColumn("mutation_log", name) {
-            try execute("ALTER TABLE mutation_log ADD COLUMN \(name) \(definition);")
-        }
-        try execute("UPDATE mutation_log SET operation_id=id "
-            + "WHERE operation_id IS NULL;")
-        try execute("UPDATE mutation_log SET updated_at=created_at "
-            + "WHERE updated_at=0;")
-    }
 
     private func ensureMetaVersion() throws {
         try execute("""
@@ -161,28 +62,6 @@ extension SQLiteTodoMutationStoreRepository {
             """)
     }
 
-    func retainedV1BackupExists() throws -> Bool {
-        try withLock { try tableExists("mutation_log_v1_backup") }
-    }
-
-
-    func acknowledgeV2Reconciliation() throws {
-        try withLock {
-            try execute("BEGIN IMMEDIATE;")
-            do {
-                try execute("DROP TABLE IF EXISTS mutation_log_v1_backup;")
-                try execute("""
-                    INSERT INTO mutation_meta(key, value)
-                      VALUES('last_reconciled_at', strftime('%s', 'now'))
-                    ON CONFLICT(key) DO UPDATE SET value=excluded.value;
-                    """)
-                try execute("COMMIT;")
-            } catch {
-                try? execute("ROLLBACK;")
-                throw error
-            }
-        }
-    }
 
     func withLock<T>(_ body: () throws -> T) rethrows -> T {
         lock.lock()
@@ -198,58 +77,30 @@ extension SQLiteTodoMutationStoreRepository {
             throw StoreError.sqlite(message.map { String(cString: $0) } ?? errorMessage)
         }
     }
-
-    func scalarInt(_ sql: String) throws -> Int {
-        guard let db else { throw StoreError.sqlite("closed") }
-        var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
-            throw StoreError.sqlite(errorMessage)
-        }
-        defer { sqlite3_finalize(statement) }
-        guard sqlite3_step(statement) == SQLITE_ROW else {
-            throw StoreError.sqlite(errorMessage)
-        }
-        return Int(sqlite3_column_int64(statement, 0))
-    }
-
     func execute(_ sql: String, binds: [Any]) throws {
         guard let db else { throw StoreError.sqlite("closed") }
         var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { throw StoreError.sqlite(errorMessage) }
-        defer { sqlite3_finalize(statement) }
-        for (offset, value) in binds.enumerated() {
-            let index = Int32(offset + 1)
-            if let text = value as? String { bind(text, statement, index) }
-            else if let number = value as? Double { sqlite3_bind_double(statement, index, number) }
-            else if let data = value as? Data { bind(data, statement, index) }
-            else { throw StoreError.sqlite("unsupported bind") }
-        }
-        guard sqlite3_step(statement) == SQLITE_DONE else { throw StoreError.sqlite(errorMessage) }
-    }
-    private func scalarString(_ sql: String) throws -> String? {
-        guard let db else { throw StoreError.sqlite("closed") }
-        var statement: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
             throw StoreError.sqlite(errorMessage)
         }
         defer { sqlite3_finalize(statement) }
-        guard sqlite3_step(statement) == SQLITE_ROW,
-              let value = sqlite3_column_text(statement, 0) else { return nil }
-        return String(cString: value)
+        for (offset, value) in binds.enumerated() {
+            let index = Int32(offset + 1)
+            if let text = value as? String {
+                bind(text, statement, index)
+            } else if let number = value as? Double {
+                sqlite3_bind_double(statement, index, number)
+            } else if let data = value as? Data {
+                bind(data, statement, index)
+            } else {
+                throw StoreError.sqlite("unsupported bind")
+            }
+        }
+        guard sqlite3_step(statement) == SQLITE_DONE else {
+            throw StoreError.sqlite(errorMessage)
+        }
     }
 
-    private func tableExists(_ name: String) throws -> Bool {
-        let escaped = name.replacingOccurrences(of: "'", with: "''")
-        let query = "SELECT COUNT(*) FROM sqlite_master "
-            + "WHERE type='table' AND name='\(escaped)';"
-        return try scalarInt(query) > 0
-    }
-
-    private func tableHasColumn(_ table: String, _ column: String) throws -> Bool {
-        let query = "SELECT COUNT(*) FROM pragma_table_info('\(table)') "
-            + "WHERE name='\(column)';"
-        return try scalarInt(query) > 0
-    }
 
     var errorMessage: String {
         db.map { String(cString: sqlite3_errmsg($0)) } ?? "closed"

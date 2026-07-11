@@ -53,9 +53,7 @@ final class TodoLifecycleViewModel {
     }
 
     func softDeleteButtonTitle(for todo: Todo) -> String {
-        todo.status == .deleted
-            ? AppStrings.localized("home.lifecycle.permanent_delete", defaultValue: "Permanent Delete")
-            : AppStrings.localized("home.lifecycle.delete", defaultValue: "Delete")
+        AppStrings.localized("home.lifecycle.delete", defaultValue: "Delete")
     }
 
     func archiveButtonTitle(for todo: Todo) -> String {
@@ -65,16 +63,14 @@ final class TodoLifecycleViewModel {
     }
 
     func restoreButtonTitle(for todo: Todo) -> String {
-        todo.status == .deleted
-            ? AppStrings.localized("home.lifecycle.undo_delete", defaultValue: "Undo Delete")
-            : AppStrings.localized("app.action.restore", defaultValue: "Restore")
+        AppStrings.localized("app.action.restore", defaultValue: "Restore")
     }
 
     func secondaryLifecycleButtonTitle(for todo: Todo) -> String {
         switch todo.status {
-        case .archived, .deleted:
+        case .archived:
             return restoreButtonTitle(for: todo)
-        case .pending, .open, .done, .skipped:
+        case .pending, .done, .skipped:
             return archiveButtonTitle(for: todo)
         }
     }
@@ -83,9 +79,7 @@ final class TodoLifecycleViewModel {
         switch todo.status {
         case .archived:
             return canRestore(todo, store: store)
-        case .deleted:
-            return canUndoDelete(todo, store: store)
-        case .pending, .open, .done, .skipped:
+        case .pending, .done, .skipped:
             return canArchive(todo)
         }
     }
@@ -158,9 +152,7 @@ final class TodoLifecycleViewModel {
         switch todo.status {
         case .archived:
             restore(todo, store: store)
-        case .deleted:
-            undoDelete(todo, store: store)
-        case .pending, .open, .done, .skipped:
+        case .pending, .done, .skipped:
             archive(todo, store: store)
         }
     }

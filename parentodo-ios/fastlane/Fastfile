@@ -33,7 +33,7 @@ platform :ios do
   end
 
   # ─── Dev Lane ────────────────────────────────────────────────────────────────
-  # Triggered by: post-merge hook on dev/build branch (auto every 10 min via launchd)
+  # Triggered manually by scripts/tf-deploy.sh from dev/build.
   # Output: Signed .ipa uploaded to TestFlight (com.2pac.parentodo.dev)
   desc "Build dev IPA and upload to TestFlight"
   lane :dev do |options|
@@ -99,7 +99,7 @@ platform :ios do
   end
 
   # ─── Release Lane ────────────────────────────────────────────────────────────
-  # Triggered by: post-merge hook on prod/build branch (manual git pull)
+  # Triggered manually from prod/build.
   # Output: Signed .ipa uploaded to TestFlight (com.2pac.parentodo.prod)
   desc "Build signed release IPA and upload to TestFlight"
   lane :release do

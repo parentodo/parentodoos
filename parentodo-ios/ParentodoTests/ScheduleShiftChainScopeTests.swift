@@ -88,7 +88,7 @@ final class ScheduleShiftChainScopeTests: XCTestCase {
             title: id,
             subjectKindOverride: .member,
             subjectMemberIdOverride: "m1",
-            anchorRef: AnchorRef(memberId: "m1", kind: .birthDate),
+            anchorRef: AnchorRef(ownerMemberId: "m1", kind: .birthDate),
             anchorOffset: nil,
             scheduleRule: ScheduleRule(distance: DateComponents(day: 1)),
             shiftIntent: .none,

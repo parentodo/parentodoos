@@ -24,7 +24,7 @@ final class ScheduleShiftServiceTests: XCTestCase {
             title: title,
             subjectKindOverride: .member,
             subjectMemberIdOverride: "m1",
-            anchorRef: guideId != nil ? AnchorRef(memberId: "m1", kind: .birthDate) : nil,
+            anchorRef: guideId != nil ? AnchorRef(ownerMemberId: "m1", kind: .birthDate) : nil,
             anchorOffset: nil,
             scheduleRule: guideId != nil && hasScheduleRule
                 ? ScheduleRule(

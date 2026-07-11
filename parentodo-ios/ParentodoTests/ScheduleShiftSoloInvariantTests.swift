@@ -30,7 +30,7 @@ final class ScheduleShiftSoloInvariantTests: XCTestCase {
             title: "target",
             subjectKindOverride: .member,
             subjectMemberIdOverride: "m1",
-            anchorRef: AnchorRef(memberId: "m1", kind: .birthDate),
+            anchorRef: AnchorRef(ownerMemberId: "m1", kind: .birthDate),
             anchorOffset: nil,
             scheduleRule: ScheduleRule(distance: DateComponents(day: 1)),
             shiftIntent: .none,

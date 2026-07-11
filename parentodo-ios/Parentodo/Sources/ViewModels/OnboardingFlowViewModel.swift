@@ -68,8 +68,12 @@ final class OnboardingFlowViewModel {
                 let familyResult = try await submitFamily(uid: uid, childInputs: childInputs)
 
                 // Create todos from selected guides
-                // Set familyId on the store so createFromGuide can write to the right family.
-                familyDataStore.familyId = familyResult.familyId
+                // Prepare the actor context before createFromGuide resolves the signed-in
+                // user's active parent member.
+                try await familyDataStore.prepareFamilyContext(
+                    familyId: familyResult.familyId,
+                    uid: uid
+                )
                 if !familyResult.childMemberIds.isEmpty {
                     try await createTodosFromSelectedGuides(
                         childMemberIds: familyResult.childMemberIds,
@@ -188,9 +192,16 @@ final class OnboardingFlowViewModel {
 
                 guard matches else { continue }
 
+                let anchorDate = ScheduleResolver.resolveAnchorDate(
+                    anchorType: guide.anchorType,
+                    birthDate: input.birthDate,
+                    isBorn: input.isBorn,
+                    schoolSystem: guide.schoolSystem
+                )
                 try await familyDataStore.createFromGuide(
                     guide: guide,
-                    memberId: memberId
+                    memberId: memberId,
+                    anchorDate: anchorDate
                 )
             }
         }

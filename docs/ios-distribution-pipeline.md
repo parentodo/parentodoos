@@ -42,17 +42,17 @@ feature 브랜치에서 PR 오픈
 
 ## 브랜치 전략
 
-### `dev/build` — 개발 빌드 (자동)
+### `dev/build` — 개발 빌드 (수동)
 
-- **트리거**: 로컬 macOS `launchd` 데몬이 10분마다 GitHub를 폴링
-- **새 커밋 감지 시**: 자동으로 `git pull` → post-merge 훅 실행
-- **빌드 설정**: Debug configuration, App Store 서명 (`com.2pac.parentodo.dev`)
-- **배포 대상**: TestFlight (dev 앱) → 내부 테스터
-- **특징**: Apple 리뷰 없음, 빌드마다 즉시 배포 가능
+- **트리거**: 개발자가 루트에서 `./scripts/tf-deploy.sh` 실행
+- **검증**: iOS 로컬 빌드·에뮬레이터 테스트, Functions lint/unit/emulator integration test
+- **백엔드 배포**: Cloud Functions와 `parentodo-dev` Firestore Rules
+- **앱 배포**: Debug configuration, App Store 서명 (`com.2pac.parentodo.dev`) → TestFlight
+- **실패 정책**: 검증 또는 백엔드 배포가 실패하면 앱을 업로드하지 않음
 
 ### `prod/build` — 프로덕션 빌드 (수동)
 
-- **트리거**: 개발자가 직접 `git pull origin prod/build` 실행
+- **트리거**: 개발자가 `prod/build`에서 `bundle exec fastlane release` 실행
 - **빌드 설정**: Release configuration, App Store 서명 (`com.2pac.parentodo.prod`)
 - **배포 대상**: TestFlight (prod 앱) → (검증 후) App Store 심사 제출
 - **특징**: 동일한 `.ipa`가 TestFlight 테스트 후 App Store에 제출됨
@@ -75,14 +75,14 @@ Ad-hoc 배포는 기기별 UDID 등록(최대 100대/년)이 필요하고 관리
 
 ### 2단계: 내부 테스트 — TestFlight (dev)
 
-- `dev/build` 브랜치에 머지 → 자동 빌드 트리거
+- `dev/build` 브랜치에서 `./scripts/tf-deploy.sh`를 수동 실행
 - TestFlight 내부 테스터(최대 25명) 즉시 접근 가능
 - "Parentodo Dev" 앱으로 설치됨 (prod 앱과 공존)
 - 빌드 유효기간: 90일
 
 ### 3단계: QA 검증 — TestFlight (prod)
 
-- `prod/build` 브랜치에 머지 → 수동 `git pull` → 자동 빌드 + 업로드
+- `prod/build` 브랜치에서 `bundle exec fastlane release`를 수동 실행
 - "Parentodo" 앱으로 설치됨
 - 내부 테스터(최대 25명) 즉시 접근 가능
 - 외부 베타 테스터(최대 10,000명)는 App Store 심사 후 초대 가능
@@ -112,9 +112,9 @@ make setup
 ```
 
 `make setup`이 하는 일:
-1. `.githooks/post-merge` 훅 활성화
-2. `launchd` 폴링 데몬 등록 (10분마다 `dev/build` 감시)
-3. Fastlane Ruby 의존성 설치 (`bundle install`)
+1. pre-commit/commit-msg Git hook 활성화
+2. Fastlane Ruby 의존성 설치 (`bundle install`)
+3. `tf-deploy.sh` 실행 권한 설정
 
 ---
 
@@ -139,25 +139,14 @@ APPLE_ID=your@email.com
 
 ---
 
-## 문제 해결
+## 실행 명령
 
-### 폴링 데몬 상태 확인
 ```bash
-launchctl list | grep parentodo
-tail -f /tmp/parentodo-dev-build-poller.log
-```
+./scripts/local-build.sh  # 로컬 에뮬레이터 빌드·테스트만 수행
+./scripts/tf-deploy.sh    # dev 앱·Functions 전체 검증 및 수동 TestFlight 배포
 
-### 폴링 데몬 재시작
-```bash
-launchctl unload ~/Library/LaunchAgents/com.parentodo.dev-build-poller.plist
-launchctl load ~/Library/LaunchAgents/com.parentodo.dev-build-poller.plist
-```
-
-### 수동으로 Fastlane 실행
-```bash
 cd parentodo-ios
-bundle exec fastlane dev      # dev 빌드 → TestFlight (dev)
-bundle exec fastlane release  # prod 빌드 → TestFlight (prod)
+bundle exec fastlane release  # prod TestFlight 수동 배포
 ```
 
 ## Related

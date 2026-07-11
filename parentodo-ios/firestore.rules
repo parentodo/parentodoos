@@ -36,6 +36,33 @@ service cloud.firestore {
     function memberAfterData(familyId, memberId) {
       return getAfter(memberPath(familyId, memberId)).data;
     }
+    function subscriptionAfterData(familyId, subscriptionId) {
+      return getAfter(/databases/$(database)/documents/family/$(familyId)/guideSubscriptions/$(subscriptionId)).data;
+    }
+
+    function todoAfterPath(familyId, todoId) {
+      return /databases/$(database)/documents/family/$(familyId)/todos/$(todoId);
+    }
+    function activityAfterPath(familyId, activityId) {
+      return /databases/$(database)/documents/family/$(familyId)/activities/$(activityId);
+    }
+
+    function activityAfterData(familyId, activityId) {
+      return getAfter(activityAfterPath(familyId, activityId)).data;
+    }
+
+    function todoAfterData(familyId, todoId) {
+      return getAfter(todoAfterPath(familyId, todoId)).data;
+    }
+
+    function activeChildMember(familyId, memberId) {
+      return memberId is string
+        && exists(memberPath(familyId, memberId))
+        && get(memberPath(familyId, memberId)).data.role == 'child'
+        && get(memberPath(familyId, memberId)).data.get('archived_at', null) == null
+        && get(memberPath(familyId, memberId)).data.get('deleted_at', null) == null;
+    }
+
 
     function currentUserMemberId() {
       return userData(request.auth.uid).member_id;
@@ -123,7 +150,7 @@ service cloud.firestore {
 
     function validAnchorRef(value) {
       return value is map
-        && value.member_id is string
+        && value.owner_member_id is string
         && value.kind in ['birth_date', 'due_date', 'school_entry_date', 'wedding_date'];
     }
 
@@ -265,6 +292,58 @@ service cloud.firestore {
         && (!(data.status == 'archived') || data.previous_status != null)
         && (!(data.status in ['pending', 'done', 'skipped']) || data.previous_status == null);
     }
+    function validGuideTodoFields(data) {
+      return data.keys().hasOnly([
+          'title', 'guide_id', 'source_guide_id', 'source_guide_item_id',
+          'subscription_id', 'guide_version', 'subject_kind', 'subject_member_id',
+          'anchor_ref', 'anchor_offset', 'schedule_rule', 'shift_intent',
+          'sort_order', 'window_start', 'window_end', 'precision', 'status',
+          'memo', 'completed_at', 'completed_by', 'archived_at', 'archived_by',
+          'deleted_at', 'pending_purge_at', 'previous_status', 'task_type',
+          'created_at', 'updated_at', 'updated_by'
+        ])
+        && data.keys().hasAll([
+          'title', 'guide_id', 'source_guide_id', 'source_guide_item_id',
+          'subscription_id', 'guide_version', 'subject_kind', 'subject_member_id',
+          'anchor_ref', 'schedule_rule', 'shift_intent', 'window_start',
+          'window_end', 'precision', 'status', 'updated_at', 'updated_by'
+        ])
+        && data.title is string
+        && data.guide_id is string
+        && data.source_guide_id is string
+        && data.source_guide_item_id is string
+        && data.subscription_id is string
+        && data.guide_version is int
+        && data.guide_version > 0
+        && data.subject_kind == 'member'
+        && data.subject_member_id is string
+        && data.anchor_ref is map
+        && data.schedule_rule is map
+        && validScheduleRule(data.schedule_rule)
+        && validShiftIntent(data.shift_intent)
+        && data.window_start is string
+        && data.window_end is string
+        && data.precision in ['day', 'week', 'period', 'month', 'monthPortion', 'year']
+        && data.status == 'pending'
+        && data.completed_at == null
+        && data.completed_by == null
+        && data.archived_at == null
+        && data.archived_by == null
+        && data.deleted_at == null
+        && data.pending_purge_at == null
+        && data.previous_status == null
+        && data.updated_at is timestamp
+        && nonEmptyString(data.updated_by)
+        && data.created_at is timestamp
+        && (data.sort_order is int)
+        && (data.memo == null || data.memo is string)
+        && (data.task_type == null || data.task_type in [
+          'hard_legal_deadline', 'daily_recurring_habit', 'true_fuzzy_window',
+          'pre_event_countdown', 'annual_calendar_event', 'calendar_month_anchor'
+        ])
+        && (data.anchor_offset == null || allowedDateComponents(data.anchor_offset))
+        && validAnchorRef(data.anchor_ref);
+    }
 
     function validTodoTransition() {
       return !('status' in resource.data)
@@ -321,19 +400,81 @@ service cloud.firestore {
       return data.keys().hasOnly([
           'guide_id', 'guide_document_id',
           'subject_kind', 'subject_member_id', 'anchor_ref', 'guide_version',
-          'started_at', 'unsubscribed_at', 'pending_upgrade_to', 'approved_at',
+          'subscribed_at', 'unsubscribed_at', 'pending_upgrade_to', 'approved_at',
           'created_at', 'updated_at'
         ])
         && data.keys().hasAll([
           'guide_id', 'subject_kind', 'subject_member_id', 'anchor_ref', 'guide_version',
-          'started_at', 'unsubscribed_at', 'pending_upgrade_to'
+          'subscribed_at', 'unsubscribed_at', 'pending_upgrade_to'
         ])
-        && validSubject(data)
-        && validAnchorRef(data.anchor_ref)
         && data.guide_id is string
+        && data.subject_kind == 'member'
+        && data.subject_member_id is string
+        && data.anchor_ref.owner_member_id == data.subject_member_id
+        && data.anchor_ref.kind in ['birth_date', 'due_date', 'school_entry_date', 'wedding_date']
         && data.guide_version is int
-        && (data.pending_upgrade_to == null || data.pending_upgrade_to is int);
+        && data.guide_version > 0
+        && data.subscribed_at is timestamp
+        && data.unsubscribed_at == null
+        && data.pending_upgrade_to == null
+        && data.created_at is timestamp
+        && data.guide_document_id == data.guide_id
+        && data.updated_at is timestamp;
     }
+
+    function validGuideSubscriptionCreate(familyId, subscriptionId) {
+      return isActiveParent(familyId)
+        && validGuideSubscription(request.resource.data)
+        && activeChildMember(familyId, request.resource.data.subject_member_id)
+        && subscriptionId == request.resource.data.guide_id + '__' + request.resource.data.subject_member_id
+        && existsAfter(/databases/$(database)/documents/family/$(familyId)/activities/$(subscriptionId + '__subscribed'))
+        && activityAfterData(familyId, subscriptionId + '__subscribed').action == '.subscriptionSubscribed'
+        && activityAfterData(familyId, subscriptionId + '__subscribed').target_todo_ids is list
+        && activityAfterData(familyId, subscriptionId + '__subscribed').target_todo_ids.size() > 0
+        && activityAfterData(familyId, subscriptionId + '__subscribed').target_todo_ids[0] is string;
+    }
+
+    function validGuideSubscriptionResubscribe(familyId, subscriptionId) {
+      return isActiveParent(familyId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'unsubscribed_at', 'updated_at'
+        ])
+        && request.resource.data.unsubscribed_at == null
+        && request.resource.data.updated_at is timestamp
+        && subscriptionId == resource.data.guide_id + '__' + resource.data.subject_member_id;
+    }
+
+    function validGuideTodoCreate(familyId, todoId) {
+      return isActiveParent(familyId)
+        && validGuideTodoFields(request.resource.data)
+        && request.resource.data.source_guide_id == request.resource.data.guide_id
+        && request.resource.data.subscription_id == request.resource.data.guide_id + '__' + request.resource.data.subject_member_id
+        && todoId == request.resource.data.subscription_id + '__' + request.resource.data.source_guide_item_id
+        && activeChildMember(familyId, request.resource.data.subject_member_id)
+        && request.resource.data.anchor_ref.owner_member_id == request.resource.data.subject_member_id
+        && request.resource.data.updated_by == currentUserMemberId()
+        && existsAfter(/databases/$(database)/documents/family/$(familyId)/guideSubscriptions/$(request.resource.data.subscription_id))
+        && subscriptionAfterData(familyId, request.resource.data.subscription_id).guide_id == request.resource.data.guide_id
+        && subscriptionAfterData(familyId, request.resource.data.subscription_id).guide_version == request.resource.data.guide_version;
+    }
+
+    function validGuideSubscriptionActivityCreate(familyId, activityId) {
+      return isActiveParent(familyId)
+        && request.resource.data.keys().hasOnly([
+          'created_by', 'action', 'target_todo_ids',
+          'before_snapshot', 'after_snapshot', 'created_at', 'previous_status'
+        ])
+        && request.resource.data.action == '.subscriptionSubscribed'
+        && request.resource.data.created_by == currentUserMemberId()
+        && request.resource.data.target_todo_ids is list
+        && request.resource.data.target_todo_ids.size() > 0
+        && request.resource.data.target_todo_ids[0] is string
+        && existsAfter(todoAfterPath(familyId, request.resource.data.target_todo_ids[0]))
+        && activityId == todoAfterData(familyId, request.resource.data.target_todo_ids[0]).subscription_id + '__subscribed'
+        && existsAfter(/databases/$(database)/documents/family/$(familyId)/guideSubscriptions/$(todoAfterData(familyId, request.resource.data.target_todo_ids[0]).subscription_id))
+        && request.resource.data.created_at is timestamp;
+    }
+
 
     function validMember(data) {
       return data.keys().hasOnly([
@@ -552,7 +693,7 @@ service cloud.firestore {
 
       match /todos/{todoId} {
         allow read: if isFamilyMember(familyId);
-        allow create: if false;
+        allow create: if validGuideTodoCreate(familyId, todoId);
         allow update: if isActiveFamilyWriter(familyId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'title', 'memo', 'updated_at', 'updated_by'
@@ -565,11 +706,12 @@ service cloud.firestore {
 
       match /guideSubscriptions/{subscriptionId} {
         allow read: if isFamilyMember(familyId);
-        allow create, update, delete: if false;
+        allow create: if validGuideSubscriptionCreate(familyId, subscriptionId);
+        allow update: if validGuideSubscriptionResubscribe(familyId, subscriptionId);
       }
       match /activities/{activityId} {
         allow read: if isFamilyMember(familyId);
-        allow create: if false;
+        allow create: if validGuideSubscriptionActivityCreate(familyId, activityId);
       }
 
       match /guides/{guideId} {

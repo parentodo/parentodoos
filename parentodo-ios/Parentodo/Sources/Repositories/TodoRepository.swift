@@ -59,42 +59,62 @@ final class TodoRepository: TodoRepositoryProtocol {
 @MainActor
 extension TodoRepository {
 
-    /// Creates or reactivates a Guide subscription through the authenticated API.
-    /// The server derives the canonical anchor from the authoritative Member.
+    /// Creates or reactivates a Guide subscription and its missing Todos atomically.
     func createFromGuide(
         familyId: String,
         guide: Guide,
-        memberId: String
+        memberId: String,
+        anchorDate: Date,
+        actorMemberId: String
     ) async throws {
         try TodoCreateMutationValidator.validateGuideCreate(
             familyId: familyId,
             guide: guide,
             memberId: memberId
         )
-        guard let api = lifecycleAPI else {
-            throw TodoRepositoryMutationError.storeUnavailable
-        }
+        try validateActorMemberId(actorMemberId)
 
-        let subscriptionRef = db.collection("family").document(familyId)
-            .collection("guideSubscriptions")
-            .document("\(guide.id)__\(memberId)")
-        let subscription = try await subscriptionRef.getDocument(source: .server)
-        if subscription.exists {
-            try await api.resubscribeGuide(
-                guideId: guide.id,
-                subjectMemberId: memberId,
-                expectedSubscriptionUpdatedAt: (subscription.data()?["updated_at"] as? Timestamp)?.dateValue()
-            )
-        } else {
-            try await api.subscribeGuide(
-                guideId: guide.id,
-                subjectMemberId: memberId,
-                expectedSubscriptionUpdatedAt: nil
+        let familyRef = db.collection("family").document(familyId)
+        let subscriptionId = "\(guide.id)__\(memberId)"
+        let subscriptionRef = familyRef.collection("guideSubscriptions").document(subscriptionId)
+        let todoRefs = guide.items.map {
+            familyRef.collection("todos").document("\(subscriptionId)__\($0.id)")
+        }
+        let activityRef = familyRef.collection("activities").document("\(subscriptionId)__subscribed")
+        let anchorRef: [String: Any] = [
+            "owner_member_id": memberId,
+            "kind": AnchorKind(anchorType: guide.anchorType).rawValue
+        ]
+        let payloads = try guideTodoPayloads(
+            guide: guide,
+            memberId: memberId,
+            actorMemberId: actorMemberId,
+            anchorDate: anchorDate,
+            subscriptionId: subscriptionId,
+            anchorRef: anchorRef
+        )
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            db.runTransaction(
+                Self.makeGuideCreationTransactionBlock(
+                    subscriptionRef: subscriptionRef,
+                    todoRefs: todoRefs,
+                    activityRef: activityRef,
+                    guide: guide,
+                    memberId: memberId,
+                    anchorRef: anchorRef,
+                    payloads: payloads,
+                    actorMemberId: actorMemberId
+                ),
+                completion: { _, error in
+                    if let error {
+                        continuation.resume(throwing: error)
+                    } else {
+                        continuation.resume(returning: ())
+                    }
+                }
             )
         }
     }
-
-
     /// Fetch all todos for a family, resolving Guide generations after reading
     /// the subscription pointer. Sorting occurs after projection.
     func fetchTodos(familyId: String) async throws -> [Todo] {
@@ -103,7 +123,6 @@ extension TodoRepository {
         let subscriptions = try await family.collection("guideSubscriptions").getDocuments(source: .server)
         let operations = Dictionary(uniqueKeysWithValues: subscriptions.documents.compactMap { doc -> (String, String)? in
             let value = doc.data()["active_generation"]
-            if let operation = value as? String { return (doc.documentID, operation) }
             if let pointer = value as? [String: Any],
                let operation = pointer["operation_id"] as? String { return (doc.documentID, operation) }
             return nil
@@ -239,7 +258,6 @@ extension TodoRepository {
             guard let snapshot else { return }
             let operations = Dictionary(uniqueKeysWithValues: snapshot.documents.compactMap { doc -> (String, String)? in
                 let value = doc.data()["active_generation"]
-                if let operation = value as? String { return (doc.documentID, operation) }
                 if let pointer = value as? [String: Any],
                    let operation = pointer["operation_id"] as? String { return (doc.documentID, operation) }
                 return nil

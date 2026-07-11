@@ -17,11 +17,12 @@ protocol TodoServerMutationAPI: Sendable {
 enum TodoRepositoryMutationError: Error, Sendable {
     case storeUnavailable
     case unsupportedServerAuthoritativeMutation
+    case invalidPayload
 }
 
 @MainActor
 protocol TodoRepositoryProtocol: Sendable {
-    func createFromGuide(familyId: String, guide: Guide, memberId: String) async throws
+    func createFromGuide(familyId: String, guide: Guide, memberId: String, anchorDate: Date, actorMemberId: String) async throws
     func fetchTodos(familyId: String) async throws -> [Todo]
     func fetchOverduePendingTodos(familyId: String, today: String) async throws -> [Todo]
     func fetchActivityFeed(familyId: String, startDate: Date, endDate: Date, limit: Int) async throws -> [TodoActivity]

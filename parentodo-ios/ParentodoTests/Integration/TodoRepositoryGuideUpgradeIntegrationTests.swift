@@ -49,7 +49,7 @@ struct TodoRepositoryGuideUpgradeIntegrationTests {
             "guide_version": 2,
             "pending_upgrade_to": NSNull(),
             "active_generation": ["operation_id": operationId, "version": 2],
-            "started_at": FieldValue.serverTimestamp(),
+            "subscribed_at": FieldValue.serverTimestamp(),
             "created_at": FieldValue.serverTimestamp(),
             "updated_at": FieldValue.serverTimestamp()
         ])

@@ -202,7 +202,8 @@ struct FamilyDataStoreCreateValidationTests {
         await expectCreateError("Choose a member before creating guide Todos.") {
             try await store.createFromGuide(
                 guide: makeGuide(),
-                memberId: " "
+                memberId: " ",
+                anchorDate: Date()
             )
         }
 
@@ -228,7 +229,8 @@ struct FamilyDataStoreCreateValidationTests {
         await expectCreateError("Guide contains an invalid Todo item.") {
             try await store.createFromGuide(
                 guide: guide,
-                memberId: "child-1"
+                memberId: "child-1",
+                anchorDate: Date()
             )
         }
 
@@ -254,7 +256,8 @@ struct FamilyDataStoreCreateValidationTests {
         await expectCreateError("scheduleRule.distance uses unsupported schedule fields: hour.") {
             try await store.createFromGuide(
                 guide: guide,
-                memberId: "child-1"
+                memberId: "child-1",
+                anchorDate: Date()
             )
         }
 
@@ -283,7 +286,8 @@ struct FamilyDataStoreCreateValidationTests {
         await expectCreateError("Guide Todo schedule target uses unsupported fields: minute.") {
             try await store.createFromGuide(
                 guide: guide,
-                memberId: "child-1"
+                memberId: "child-1",
+                anchorDate: Date()
             )
         }
 
@@ -337,7 +341,9 @@ struct FamilyDataStoreCreateValidationTests {
                             )
                         ]
                     ),
-                    memberId: "child-1"
+                    memberId: "child-1",
+                    anchorDate: Date(),
+                    actorMemberId: "parent-1"
                 )
             }
         }
@@ -366,6 +372,36 @@ struct FamilyDataStoreCreateValidationTests {
         } throws: { error in
             error.localizedDescription == "Unable to create a valid Todo ID. Please try again."
         }
+    }
+    @Test("prepareFamilyContext loads the active actor before guide creation")
+    func prepareFamilyContextLoadsActorBeforeGuideCreation() async throws {
+        let repo = MockTodoRepository()
+        repo.stubbedMembers = [
+            FamilyMemberInfo(
+                id: "parent-1",
+                name: "Parent",
+                role: MemberRole.parent.rawValue,
+                gender: "female",
+                isBorn: true,
+                birthDate: nil,
+                userId: "user-1"
+            )
+        ]
+        let store = FamilyDataStore(todoRepo: repo)
+
+        try await store.prepareFamilyContext(familyId: "family-1", uid: "user-1")
+        try await store.createFromGuide(
+            guide: makeGuide(),
+            memberId: "child-1",
+            anchorDate: Date()
+        )
+
+        #expect(store.familyId == "family-1")
+        #expect(store.currentUserId == "user-1")
+        #expect(store.isLoaded)
+        #expect(repo.fetchMembersCallCount == 1)
+        #expect(repo.fetchGuidesCallCount == 1)
+        #expect(repo.capturedActorMemberId == "parent-1")
     }
 }
 

@@ -105,9 +105,9 @@ bundle exec fastlane match init
 # 2. 양쪽 앱의 인증서/프로파일 생성 및 저장
 bundle exec fastlane match appstore
 
-# 3. 동작 확인
-bundle exec fastlane dev      # dev 빌드 → TestFlight (com.2pac.parentodo.dev)
-bundle exec fastlane release  # prod 빌드 → TestFlight (com.2pac.parentodo.prod)
+# 3. 수동 배포 확인
+../scripts/tf-deploy.sh           # dev 앱·Functions 검증 및 TestFlight 배포
+bundle exec fastlane release     # prod TestFlight 배포
 ```
 
 ## Related

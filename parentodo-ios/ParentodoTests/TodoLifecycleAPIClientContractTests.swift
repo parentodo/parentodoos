@@ -124,7 +124,7 @@ struct TodoLifecycleAPIClientContractTests {
         #expect(data["expectedUpdatedAt"] as? String == ISO8601DateFormatter().string(from: expected))
     }
 
-    @Test("chain shift and guide subscription preserve field names, nulls, and ISO dates")
+    @Test("chain shift preserves canonical field names and ISO dates")
     @MainActor
     func representativePayloadContracts() async throws {
         let requestBox = LockedRequestBox()
@@ -139,9 +139,8 @@ struct TodoLifecycleAPIClientContractTests {
         let client = TodoLifecycleAPIClientRepository(session: session, bearerTokenProvider: { "test-bearer-token" }, baseURL: baseURL, databaseID: databaseID)
         let date = Date(timeIntervalSince1970: 1_700_000_000)
         try await client.shiftChain(familyId: "family-1", targetTodoId: "todo-1", affectedTodoIds: ["todo-1", "todo-2"], offset: DateComponents(year: 3, month: 2, day: 1), expectedUpdatedAtByTodoId: ["todo-1": date, "todo-2": date])
-        try await client.subscribeGuide(guideId: "guide-1", subjectMemberId: "member-1", expectedSubscriptionUpdatedAt: nil)
         let requests = requestBox.requests
-        #expect(requests.count == 2)
+        #expect(requests.count == 1)
         let shift = try #require(requests.first?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
         let shiftData = try #require(shift["data"] as? [String: Any])
         #expect(shiftData["databaseId"] as? String == databaseID)
@@ -154,12 +153,6 @@ struct TodoLifecycleAPIClientContractTests {
         let expectedDates = try #require(shiftData["expectedUpdatedAtByTodoId"] as? [String: String])
         #expect(expectedDates["todo-1"] == ISO8601DateFormatter().string(from: date))
         #expect(Set(expectedDates.keys) == Set(["todo-1", "todo-2"]))
-        let guide = try #require(requests.last?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
-        let guideData = try #require(guide["data"] as? [String: Any])
-        #expect(guideData["familyId"] == nil)
-        #expect(guideData["guideId"] as? String == "guide-1")
-        #expect(guideData["subjectMemberId"] as? String == "member-1")
-        #expect(guideData["expectedSubscriptionUpdatedAt"] is NSNull)
     }
 
     @Test("archive, restore, and hard delete use canonical envelopes")
@@ -203,14 +196,12 @@ struct TodoLifecycleAPIClientContractTests {
         configuration.protocolClasses = [RecordingURLProtocol.self]
         let client = TodoLifecycleAPIClientRepository(session: URLSession(configuration: configuration), bearerTokenProvider: { "token" }, baseURL: baseURL, databaseID: databaseID)
         let expected = Date(timeIntervalSince1970: 1_752_000_000)
-        try await client.resubscribeGuide(guideId: "guide-1", subjectMemberId: "member-1", expectedSubscriptionUpdatedAt: expected)
         try await client.unsubscribeGuide(guideId: "guide-1", subjectMemberId: "member-1", expectedSubscriptionUpdatedAt: nil)
         try await client.upgradeGuide(guideId: "guide-1", subjectMemberId: "member-1", toVersion: 7, expectedSubscriptionUpdatedAt: expected)
-        #expect(requestBox.requests.map { $0.url?.lastPathComponent } == ["resubscribeGuide", "unsubscribeGuide", "upgradeGuide"])
+        #expect(requestBox.requests.map { $0.url?.lastPathComponent } == ["unsubscribeGuide", "upgradeGuide"])
         let bodies = try requestBox.requests.map { try #require($0.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["data"] as? [String: Any]) }
-        #expect(bodies[0]["expectedSubscriptionUpdatedAt"] as? String == ISO8601DateFormatter().string(from: expected))
-        #expect(bodies[1]["expectedSubscriptionUpdatedAt"] is NSNull)
-        #expect(bodies[2]["toVersion"] as? Int == 7)
+        #expect(bodies[0]["expectedSubscriptionUpdatedAt"] is NSNull)
+        #expect(bodies[1]["toVersion"] as? Int == 7)
         #expect(bodies.allSatisfy { $0["guideId"] as? String == "guide-1" && $0["subjectMemberId"] as? String == "member-1" && $0["databaseId"] as? String == databaseID })
     }
 
@@ -347,7 +338,11 @@ struct TodoLifecycleAPIClientContractTests {
     func malformedResponseClassification() async throws {
         let (client, _) = try makeClient(responseBody: ["result": "not-an-object"])
         do {
-            _ = try await client.subscribeGuide(guideId: "g", subjectMemberId: "m", expectedSubscriptionUpdatedAt: nil)
+            _ = try await client.unsubscribeGuide(
+                guideId: "g",
+                subjectMemberId: "m",
+                expectedSubscriptionUpdatedAt: nil
+            )
             Issue.record("Expected schema error")
         } catch let error as TodoLifecycleAPIError {
             #expect(error == .schema("Malformed response"))

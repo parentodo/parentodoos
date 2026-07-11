@@ -102,35 +102,6 @@ extension TodoLifecycleAPIClientRepository {
         )
     }
 
-    func subscribeGuide(
-        guideId: String,
-        subjectMemberId: String,
-        expectedSubscriptionUpdatedAt: Date? = nil
-    ) async throws {
-        _ = try await call(
-            "subscribeGuide",
-            [
-                "guideId": guideId,
-                "subjectMemberId": subjectMemberId,
-                "expectedSubscriptionUpdatedAt": expectedSubscriptionUpdatedAt.map { iso($0) as Any } ?? NSNull()
-            ]
-        )
-    }
-
-    func resubscribeGuide(
-        guideId: String,
-        subjectMemberId: String,
-        expectedSubscriptionUpdatedAt: Date? = nil
-    ) async throws {
-        _ = try await call(
-            "resubscribeGuide",
-            [
-                "guideId": guideId,
-                "subjectMemberId": subjectMemberId,
-                "expectedSubscriptionUpdatedAt": expectedSubscriptionUpdatedAt.map { iso($0) as Any } ?? NSNull()
-            ]
-        )
-    }
 
     func unsubscribeGuide(
         guideId: String,

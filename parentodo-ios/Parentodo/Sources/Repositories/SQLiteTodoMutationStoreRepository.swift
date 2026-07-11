@@ -5,14 +5,12 @@ import SQLite3
 final class SQLiteTodoMutationStoreRepository: @unchecked Sendable {
     enum StoreError: Error {
         case open(Int32)
-        case migration(String)
         case sqlite(String)
         case invalidRow
         case encoding
         case noRowChanged
     }
 
-    static let schemaVersion = 2
     private typealias FileAttributes = [FileAttributeKey: Any]
     var db: OpaquePointer?
     let lock = NSLock()
@@ -577,6 +575,18 @@ extension SQLiteTodoMutationStoreRepository: TodoMutationStore {
         }
     }
 
+    private func scalarInt(_ sql: String) throws -> Int {
+        guard let db else { throw StoreError.sqlite("closed") }
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw StoreError.sqlite(errorMessage)
+        }
+        defer { sqlite3_finalize(statement) }
+        guard sqlite3_step(statement) == SQLITE_ROW else {
+            throw StoreError.sqlite(errorMessage)
+        }
+        return Int(sqlite3_column_int64(statement, 0))
+    }
 }
 private extension SQLiteTodoMutationStoreRepository {
     func fetchDependentOperation(sourceId: String) throws -> TodoMutationOperation? {

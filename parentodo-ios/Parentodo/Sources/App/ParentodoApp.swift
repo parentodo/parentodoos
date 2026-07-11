@@ -186,7 +186,7 @@ extension ParentodoApp {
         do {
             return try SQLiteTodoMutationStoreRepository()
         } catch {
-            CrashLogger.recordError(error, context: ["phase": "mutation-store-migration"])
+            CrashLogger.recordError(error, context: ["phase": "mutation-store-initialization"])
             fatalError("Durable mutation store initialization failed: \(error)")
         }
     }

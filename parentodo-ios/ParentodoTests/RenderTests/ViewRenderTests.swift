@@ -475,7 +475,7 @@ struct HomeSubComponentsRenderTests {
             scheduleRule: nil, sortOrder: 1,
             windowStart: Date().isoDateString, windowEnd: Date().isoDateString,
             precision: .day, dueAt: nil, memo: nil,
-            status: .open, completedAt: nil,
+            status: .pending, completedAt: nil,
             taskType: nil, createdAt: nil
         )
         let view = TodoItemRowFigma(todo: todo, rowID: "render-row-1", memberName: nil)

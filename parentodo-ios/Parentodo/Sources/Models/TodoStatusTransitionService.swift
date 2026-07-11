@@ -138,7 +138,7 @@ struct TodoStatusTransitionService {
     ) throws -> TodoLifecycleTransition {
         try validateActor(actorMemberId)
         try validateArchivedMemberProtection(archivedMemberProtected)
-        guard todo.status != .archived && todo.status != .deleted else {
+        guard todo.status != .archived else {
             throw TodoLifecycleError.invalidTransition(from: todo.status, action: .softDelete)
         }
         let previousStatus = recoverableStatus(from: todo)
@@ -175,7 +175,7 @@ struct TodoStatusTransitionService {
     ) throws -> TodoLifecycleTransition {
         try validateActor(actorMemberId)
         try validateArchivedMemberProtection(archivedMemberProtected)
-        guard todo.status == .archived || todo.status == .deleted else {
+        guard todo.status == .archived else {
             throw TodoLifecycleError.invalidTransition(from: todo.status, action: .undoDelete)
         }
         guard todo.pendingPurgeAt != nil else {
@@ -256,7 +256,7 @@ struct TodoStatusTransitionService {
         if todo.status.isRemoved {
             return .pending
         }
-        return todo.status == .open ? .pending : todo.status
+        return todo.status
     }
 
     private func applyCompletionFieldsIfNeeded(

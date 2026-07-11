@@ -65,16 +65,10 @@ struct TodoRepositoryCivilMappingTests {
         }
     }
 
-    @Test("conflicting pinned windows and unsafe ordering are rejected")
-    func unsafeWindowInputsAreRejected() throws {
+    @Test("unsafe pinned window ordering is rejected")
+    func unsafeWindowInputsAreRejected() {
         let reversed = ShiftIntent.pinned(start: "2026-05-03", end: "2026-05-01", precision: .week)
         #expect((try? JSONEncoder().encode(reversed)) == nil)
-
-        let conflicting = try JSONSerialization.data(withJSONObject: [
-            "kind": "pinned", "start": "2026-05-01", "windowStart": "2026-05-02",
-            "end": "2026-05-03", "precision": Precision.week.rawValue
-        ])
-        #expect((try? JSONDecoder().decode(ShiftIntent.self, from: conflicting)) == nil)
     }
 
 

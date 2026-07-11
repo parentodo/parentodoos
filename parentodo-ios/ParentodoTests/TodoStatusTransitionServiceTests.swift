@@ -47,17 +47,8 @@ struct TodoStatusTransitionServiceTests {
         #expect(throws: (any Error).self) {
             try service.archive(todo: makeTodo(status: .archived, pendingPurgeAt: purgeAt, previousStatus: .pending), actorMemberId: actorMemberId, now: now)
         }
-        #expect(throws: (any Error).self) {
-            try service.archive(todo: makeTodo(status: .deleted, pendingPurgeAt: purgeAt, previousStatus: .pending), actorMemberId: actorMemberId, now: now)
-        }
     }
 
-    @Test("legacy open status remains an archive compatibility case")
-    func archiveAllowsLegacyOpenCompatibilityStatus() throws {
-        let transition = try service.archive(todo: makeTodo(status: .open), actorMemberId: actorMemberId, now: now)
-        #expect(transition.todo.status == .archived)
-        #expect(transition.todo.previousStatus == .pending)
-    }
 
     @Test("restore recovers previous status and clears lifecycle fields")
     func restoreRecoversPreviousStatus() throws {

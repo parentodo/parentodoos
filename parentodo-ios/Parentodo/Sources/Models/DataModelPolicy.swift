@@ -188,47 +188,39 @@ enum TodoActivityAction: Codable, CaseIterable, RawRepresentable, Sendable {
         .chainShiftConflict
     ]
 
-    /// Deprecated aliases kept so older tests/call-sites compile while the
-    /// Firestore wire value follows the integration-test source of truth.
-    static let todoCompleted: Self = .todoDone
-    static let todoUncompleted: Self = .todoUndone
-    static let todoReschedule: Self = .todoShifted
-    static let todoChainShift: Self = .todoShifted
-
     init?(rawValue: String) {
         switch rawValue {
-        case ".todoCreated", "todoCreated":
+        case ".todoCreated":
             self = .todoCreated
-        case ".todoDone", "todoDone", "todoCompleted", ".todoCompleted":
+        case ".todoDone":
             self = .todoDone
-        case ".todoUndone", "todoUndone", "todoUncompleted", ".todoUncompleted":
+        case ".todoUndone":
             self = .todoUndone
-        case ".todoSkipped", "todoSkipped":
+        case ".todoSkipped":
             self = .todoSkipped
-        case ".todoShifted", "todoShifted", "todoReschedule", ".todoReschedule",
-             "todoChainShift", ".todoChainShift":
+        case ".todoShifted":
             self = .todoShifted
-        case ".todoPinned", "todoPinned":
+        case ".todoPinned":
             self = .todoPinned
-        case ".todoArchived", "todoArchived":
+        case ".todoArchived":
             self = .todoArchived
-        case ".todoRestored", "todoRestored":
+        case ".todoRestored":
             self = .todoRestored
-        case ".todoHardDeleted", "todoHardDeleted":
+        case ".todoHardDeleted":
             self = .todoHardDeleted
-        case ".memberArchived", "memberArchived":
+        case ".memberArchived":
             self = .memberArchived
-        case ".memberDeleted", "memberDeleted":
+        case ".memberDeleted":
             self = .memberDeleted
-        case ".memberRestored", "memberRestored":
+        case ".memberRestored":
             self = .memberRestored
-        case ".subscriptionSubscribed", "subscriptionSubscribed":
+        case ".subscriptionSubscribed":
             self = .subscriptionSubscribed
-        case ".subscriptionUnsubscribed", "subscriptionUnsubscribed":
+        case ".subscriptionUnsubscribed":
             self = .subscriptionUnsubscribed
-        case ".guideUpgradeApplied", "guideUpgradeApplied", "guideMigrationApplied", ".guideMigrationApplied":
+        case ".guideUpgradeApplied":
             self = .guideUpgradeApplied
-        case ".chainShiftConflict", "chainShiftConflict":
+        case ".chainShiftConflict":
             self = .chainShiftConflict
         default:
             return nil

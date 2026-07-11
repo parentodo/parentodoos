@@ -50,7 +50,7 @@ struct NewEditViewModelTests {
                     id: "\(id):\(memberId)",
                     guideId: sourceGuideId,
                     subjectMemberId: memberId,
-                    anchorRef: AnchorRef(memberId: memberId, kind: .birthDate),
+                    anchorRef: AnchorRef(ownerMemberId: memberId, kind: .birthDate),
                     guideVersion: 1,
                     startedAt: Date(timeIntervalSince1970: 0)
                 )

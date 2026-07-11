@@ -98,7 +98,7 @@ struct TodoLifecycleArchivedMemberProtectionTests {
             createdAt: now,
             archivedAt: status == .archived ? now : nil,
             archivedBy: status == .archived ? "parent-1" : nil,
-            deletedAt: status == .deleted ? now : nil,
+            deletedAt: nil,
             pendingPurgeAt: pendingPurgeAt,
             previousStatus: previousStatus
         )

@@ -11,20 +11,16 @@
   - Debug → `GoogleService-Info-dev.plist` (`com.2pac.parentodo.dev`)
   - Release → `GoogleService-Info-prod.plist` (`com.2pac.parentodo.prod`)
 
-## 배포 파이프라인 (CI/CD)
+## 수동 배포 파이프라인
 
 로컬 맥북이 빌드 머신. Fastlane 기반.
 
-| 브랜치 | 트리거 | 배포 |
-|--------|--------|------|
-| `dev/build` | launchd 1분 자동 폴링 → `parentodo-ios/` 변경 감지 시 | TestFlight dev (`com.2pac.parentodo.dev`) |
-| `prod/build` | `git pull origin prod/build` 수동 | TestFlight prod (`com.2pac.parentodo.prod`) → App Store |
+|브랜치|명령|배포|
+|---|---|---|
+|`dev/build`|루트 `./scripts/tf-deploy.sh`|앱·Functions 전체 검증 후 Firebase dev + TestFlight dev|
+|`prod/build`|`bundle exec fastlane release`|TestFlight prod → App Store|
 
-```bash
-# 수동 실행
-bundle exec fastlane dev      # dev 빌드 → TestFlight (com.2pac.parentodo.dev)
-bundle exec fastlane release  # release 빌드 → TestFlight (com.2pac.parentodo.prod)
-```
+`local-build.sh`는 로컬 검증 전용이며 TestFlight 또는 Firebase 원격 배포를 수행하지 않는다.
 
 ### 환경 변수 (`parentodo-ios/.env`, gitignore됨)
 

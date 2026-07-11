@@ -100,7 +100,7 @@ struct RescheduleCoordinatorIdentityChurnTests {
                 precision: .day,
                 dueAt: nil,
                 memo: nil,
-                status: .open,
+                status: .pending,
                 completedAt: nil,
                 taskType: .annualCalendarEvent,
                 createdAt: nil

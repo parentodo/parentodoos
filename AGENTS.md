@@ -67,23 +67,23 @@ curl -s "https://firestore.googleapis.com/v1/projects/parentodo-4e4c6/databases/
 
 **주의**: `firebase-admin` npm은 설치 안 되어 있음. `gcloud auth` + REST API 사용할 것.
 
-## CI/CD (로컬 빌드 머신)
+## 빌드 및 배포 (로컬 빌드 머신)
 
-| 브랜치 | 트리거 | 배포 대상 |
-|--------|--------|-----------|
-| `dev/build` | launchd 1분 폴링 | TestFlight dev (`com.2pac.parentodo.dev`) |
-| `prod/build` | 수동 `git pull` | TestFlight prod → App Store |
+|명령|목적|
+|---|---|
+|`./scripts/local-build.sh`|에뮬레이터 기반 iOS 빌드·테스트. 배포하지 않음|
+|`./scripts/tf-deploy.sh`|`dev/build`에서 앱/Functions 전체 검증 → dev Firebase 및 TestFlight 수동 배포|
+|`bundle exec fastlane release`|`prod/build`에서 TestFlight prod → App Store 수동 배포|
 
 최초 설정: `make setup` / 상세: [`docs/ios-distribution-pipeline.md`](docs/ios-distribution-pipeline.md)
 
 ### Make 타깃
 
-| 명령 | 용도 |
-|------|------|
-| `make setup` | git hooks + launchd 폴러 + Fastlane 의존성 설치 (1회) |
-| `make uninstall-poller` | launchd 폴러 제거 |
+|명령|용도|
+|---|---|
+|`make setup`|git hooks + Fastlane 의존성 설치 (1회)|
 
-빌드/테스트는 Make 타깃이 아님 — `./scripts/local-build.sh` 또는 `./scripts/local-dev.sh` 직접 호출.
+빌드·테스트와 배포는 명시적으로 분리한다. `local-build.sh`에서 TestFlight 또는 Firebase 원격 배포를 실행하지 않는다.
 
 ## VSCode 개발 환경
 

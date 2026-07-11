@@ -174,13 +174,20 @@ final class FamilyDataStore {
             currentUserId = uid
             guard let familyId = try await ensureFamilyId(for: uid) else { return }
 
-            startTodosListenerIfNeeded(familyId: familyId)
-            try await loadFamilyData(familyId: familyId)
-            isLoaded = true
+            try await prepareFamilyContext(familyId: familyId, uid: uid)
         } catch {
             lastError = error.localizedDescription
             CrashLogger.debugLog("[FamilyDataStore] load error: \(error)")
         }
+    }
+    /// Loads a newly created or joined family's actor context before mutations.
+    /// The operation is throwing so onboarding can surface preparation failures.
+    func prepareFamilyContext(familyId: String, uid: String) async throws {
+        currentUserId = uid
+        self.familyId = familyId
+        startTodosListenerIfNeeded(familyId: familyId)
+        try await loadFamilyData(familyId: familyId)
+        isLoaded = true
     }
 
     private func ensureFamilyId(for uid: String) async throws -> String? {
@@ -297,7 +304,7 @@ final class FamilyDataStore {
 
     // MARK: - Guide Creation
 
-    func createFromGuide(guide: Guide, memberId: String) async throws {
+    func createFromGuide(guide: Guide, memberId: String, anchorDate: Date) async throws {
         guard let familyId else {
             throw NSError(
                 domain: "FamilyDataStore", code: 1,
@@ -305,6 +312,7 @@ final class FamilyDataStore {
                     "Family not loaded. Please try again."]
             )
         }
+        let actorMemberId = try currentActorMemberId()
         try TodoCreateMutationValidator.validateGuideCreate(
             familyId: familyId,
             guide: guide,
@@ -313,7 +321,9 @@ final class FamilyDataStore {
         try await todoRepo.createFromGuide(
             familyId: familyId,
             guide: guide,
-            memberId: memberId
+            memberId: memberId,
+            anchorDate: anchorDate,
+            actorMemberId: actorMemberId
         )
     }
 

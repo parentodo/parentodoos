@@ -14,8 +14,8 @@ struct DataModelSchedulePolicyTests {
         #expect(leap.map(CivilDatePolicy.format) == "2024-02-29")
     }
 
-    @Test("Pinned intent rejects canonical and legacy window disagreement")
-    func pinnedIntentRejectsCanonicalLegacyMismatch() throws {
+    @Test("Pinned intent decodes canonical fields and ignores unknown fields")
+    func pinnedIntentUsesCanonicalFields() throws {
         let data = try JSONSerialization.data(withJSONObject: [
             "kind": "pinned",
             "start": "2026-01-01",
@@ -23,23 +23,20 @@ struct DataModelSchedulePolicyTests {
             "end": "2026-01-03",
             "precision": "day"
         ])
-        #expect(throws: (any Error).self) {
-            try JSONDecoder().decode(ShiftIntent.self, from: data)
-        }
+        let intent = try JSONDecoder().decode(ShiftIntent.self, from: data)
+        #expect(intent == .pinned(start: "2026-01-01", end: "2026-01-03", precision: .day))
     }
 
-    @Test("AnchorRef preserves owner-member semantics")
+    @Test("AnchorRef decodes canonical owner field and ignores unknown fields")
     func anchorRefUsesOwnerMember() throws {
         let data = try JSONSerialization.data(withJSONObject: [
             "ownerMemberId": "parent-1",
             "memberId": "child-1",
             "kind": "birth_date"
         ])
-        #expect(throws: (any Error).self) {
-            try JSONDecoder().decode(AnchorRef.self, from: data)
-        }
-        let ref = AnchorRef(ownerMemberId: "parent-1", kind: .birthDate)
-        #expect(ref.memberId == "parent-1")
+        let ref = try JSONDecoder().decode(AnchorRef.self, from: data)
+        #expect(ref.ownerMemberId == "parent-1")
+        #expect(ref.kind == .birthDate)
     }
 
     @Test("DateComponents clamps month and year boundaries in one calendar operation")

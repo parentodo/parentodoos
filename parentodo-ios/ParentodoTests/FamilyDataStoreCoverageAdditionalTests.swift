@@ -52,7 +52,7 @@ struct FamilyDataStoreCoverageAdditionalTests {
             makeTodo(id: "done-week", windowStart: today, status: .done),
             makeTodo(id: "pending-month", windowStart: "\(currentMonthPrefix)-01", status: .pending),
             makeTodo(id: "pending-year", windowStart: "\(currentYearPrefix)-01-01", status: .pending),
-            makeTodo(id: "deleted", windowStart: today, status: .deleted),
+            makeTodo(id: "archived", windowStart: today, status: .archived),
             makeTodo(id: "old", windowStart: "2000-01-01", status: .pending)
         ]
 
@@ -176,7 +176,11 @@ struct FamilyDataStoreCoverageAdditionalTests {
         }
 
         do {
-            try await store.createFromGuide(guide: guide, memberId: "child-1")
+            try await store.createFromGuide(
+                guide: guide,
+                memberId: "child-1",
+                anchorDate: Date()
+            )
             Issue.record("expected missing family error")
         } catch {
             #expect(error.localizedDescription == "Family not loaded. Please try again.")

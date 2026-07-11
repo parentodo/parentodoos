@@ -11,7 +11,7 @@ struct HomeViewExtendedRenderTests {
         id: String,
         windowStart: String,
         windowEnd: String,
-        status: TodoStatus = .open,
+        status: TodoStatus = .pending,
         memberId: String = "m1",
         guideId: String? = "g1"
     ) -> Todo {
@@ -62,13 +62,13 @@ struct HomeViewExtendedRenderTests {
 
     // MARK: - Mixed Status
 
-    @Test("renders with mixed open/done/deleted todos")
+    @Test("renders with mixed pending/done/archived todos")
     @MainActor func renderMixedStatus() {
         let today = Date().isoDateString
         let todos = [
-            makeTodo(id: "t1", windowStart: today, windowEnd: today, status: .open),
+            makeTodo(id: "t1", windowStart: today, windowEnd: today, status: .pending),
             makeTodo(id: "t2", windowStart: today, windowEnd: today, status: .done),
-            makeTodo(id: "t3", windowStart: today, windowEnd: today, status: .deleted)
+            makeTodo(id: "t3", windowStart: today, windowEnd: today, status: .archived)
         ]
         let image = renderHome(todos: todos)
         #expect(image != nil)

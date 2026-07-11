@@ -75,7 +75,7 @@ struct StatusView: View {
                     )
                     Divider().padding(.leading, 16)
                     StatRow(
-                        label: AppStrings.localized("status.deleted_todos", defaultValue: "Deleted Todos"),
+                        label: AppStrings.localized("status.archived_todos", defaultValue: "Archived Todos"),
                         value: "\(store.deletedCount(for: selectedPeriod))/\(store.totalCount(for: selectedPeriod))"
                     )
                 }

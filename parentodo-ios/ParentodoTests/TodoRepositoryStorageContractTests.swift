@@ -85,7 +85,9 @@ struct TodoRepositoryStorageContractTests {
             try await repo.createFromGuide(
                 familyId: "family-1",
                 guide: guide,
-                memberId: "child-1"
+                memberId: "child-1",
+                anchorDate: Date(),
+                actorMemberId: "parent-1"
             )
             #expect(Bool(false), "Expected guide validation rejection")
         } catch {
@@ -377,7 +379,7 @@ struct TodoRepositoryStorageContractTests {
             title: "Chain Todo \(id)",
             subjectKindOverride: .member,
             subjectMemberIdOverride: "child-1",
-            anchorRef: AnchorRef(memberId: "child-1", kind: .birthDate),
+            anchorRef: AnchorRef(ownerMemberId: "child-1", kind: .birthDate),
             scheduleRule: ScheduleRule(distance: DateComponents(day: sortOrder)),
             shiftIntent: shiftIntent,
             guideVersion: 1,

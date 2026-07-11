@@ -14,10 +14,7 @@ const {
   upgradeGuide,
   commitChainShift,
   createCustomTodos,
-  subscribeGuide,
-  resubscribeGuide,
   unsubscribeGuide,
-  reconcileLegacyTodoAliases,
   resolveAuthContext,
   transitionTodoStatus,
   archiveTodo,
@@ -112,22 +109,6 @@ if (process.env.FIRESTORE_EMULATOR_HOST) {
   );
 }
 
-function todoAliasUpdatedHandler(databaseId) {
-  return async (event) => {
-    const { familyId, todoId } = event.params;
-    return reconcileLegacyTodoAliases(databaseId, familyId, todoId,
-      event.data?.before?.data() || {}, event.data?.after?.data() || {}, event.authId || null);
-  };
-}
-
-exports.onTodoAliasUpdatedParentodoDev = onDocumentUpdated(
-  { database: "parentodo-dev", document: "family/{familyId}/todos/{todoId}" },
-  todoAliasUpdatedHandler("parentodo-dev"),
-);
-exports.onTodoAliasUpdatedParentodoProd = onDocumentUpdated(
-  { database: "parentodo-prod", document: "family/{familyId}/todos/{todoId}" },
-  todoAliasUpdatedHandler("parentodo-prod"),
-);
 function guideUpdatedHandler(databaseId) {
   return async (event) => {
     const before = event.data?.before?.data() || {};
@@ -352,36 +333,6 @@ exports.restoreMember = onCall(async (request) => {
       "failed-precondition": ["stale_member_revision", "member_not_archived", "operation_identity_mismatch"],
       "not-found": ["member_not_found"],
       "permission-denied": ["not_family_member", "not_active_parent", "actor_member_mismatch", "family_deleted"],
-    });
-  }
-});
-exports.subscribeGuide = onCall(async (request) => {
-  if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
-  const { databaseId = "parentodo-dev", guideId, subjectMemberId, expectedSubscriptionUpdatedAt } = request.data || {};
-  if (!CALLABLE_DATABASES.includes(databaseId) || typeof guideId !== "string" || typeof subjectMemberId !== "string") throw new HttpsError("invalid-argument", "guideId and subjectMemberId are required.");
-  try {
-    const context = await resolveAuthContext(databaseId, request.auth.uid);
-    return await subscribeGuide(databaseId, { uid: request.auth.uid, familyId: context.familyId, guideId, subjectMemberId, expectedSubscriptionUpdatedAt, actorMemberId: context.actorMemberId });
-  } catch (error) {
-    throw callableError(error, "subscribeGuide", { databaseId, uid: request.auth.uid, guideId, subjectMemberId }, {
-      "permission-denied": ["not_family_member", "not_active_parent", "actor_member_mismatch"],
-      "not-found": ["family_not_found", "member_not_found", "guide_not_found", "subscription_not_found"],
-      "failed-precondition": ["stale_subscription_updated_at", "guide_generation_incomplete", "guide_not_approved"],
-    });
-  }
-});
-exports.resubscribeGuide = onCall(async (request) => {
-  if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
-  const { databaseId = "parentodo-dev", guideId, subjectMemberId, expectedSubscriptionUpdatedAt } = request.data || {};
-  if (!CALLABLE_DATABASES.includes(databaseId) || typeof guideId !== "string" || typeof subjectMemberId !== "string") throw new HttpsError("invalid-argument", "guideId and subjectMemberId are required.");
-  try {
-    const context = await resolveAuthContext(databaseId, request.auth.uid);
-    return await resubscribeGuide(databaseId, { uid: request.auth.uid, familyId: context.familyId, guideId, subjectMemberId, expectedSubscriptionUpdatedAt, actorMemberId: context.actorMemberId });
-  } catch (error) {
-    throw callableError(error, "resubscribeGuide", { databaseId, uid: request.auth.uid, guideId, subjectMemberId }, {
-      "permission-denied": ["not_family_member", "not_active_parent", "actor_member_mismatch"],
-      "not-found": ["family_not_found", "member_not_found", "guide_not_found", "subscription_not_found"],
-      "failed-precondition": ["stale_subscription_updated_at", "guide_generation_incomplete", "guide_not_approved"],
     });
   }
 });

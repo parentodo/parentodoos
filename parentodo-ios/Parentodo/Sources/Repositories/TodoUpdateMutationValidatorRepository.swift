@@ -109,16 +109,14 @@ enum TodoUpdateMutationValidator {
                 fields["pending_purge_at"],
                 message: "Archived Todos require a purge deadline before saving."
             )
-        case .deleted:
-            throw error("Deleted Todo status is superseded; archive with pending_purge_at instead.")
-        case .pending, .done, .skipped, .open:
+        case .pending, .done, .skipped:
             return
         }
     }
 
     private static func validateRecoverablePreviousStatus(_ value: Any?, message: String) throws {
         let previousStatus = (value as? String).flatMap(TodoStatus.init(rawValue:))
-        guard previousStatus?.isRemoved == false, previousStatus != .open else {
+        guard previousStatus?.isRemoved == false else {
             throw error(message)
         }
     }
@@ -140,7 +138,7 @@ enum TodoUpdateMutationValidator {
 
     private static func validateStatus(_ value: Any?) throws {
         if let statusRaw = value as? String {
-            guard let status = TodoStatus(rawValue: statusRaw), status != .open, status != .deleted else {
+            guard TodoStatus(rawValue: statusRaw) != nil else {
                 throw error("Choose a valid Todo status before saving changes.")
             }
         }

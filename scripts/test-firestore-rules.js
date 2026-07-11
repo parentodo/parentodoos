@@ -46,6 +46,13 @@ const arr = (values) => ({ arrayValue: { values } });
 const map = (fields) => ({ mapValue: { fields } });
 const n = () => ({ nullValue: null });
 const minutesFromNow = (minutes) => new Date(Date.now() + minutes * 60 * 1000);
+function withServerTimestamps(fields, fieldPaths) {
+  const omitted = new Set(fieldPaths);
+  return {
+    fields: Object.fromEntries(Object.entries(fields).filter(([key]) => !omitted.has(key))),
+    transforms: fieldPaths.map(fieldPath => ({ fieldPath, setToServerValue: "REQUEST_TIME" })),
+  };
+}
 
 let passed = 0;
 
@@ -100,11 +107,12 @@ async function commit(writes, token) {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify({
-      writes: writes.map(({ path, fields }) => ({
+      writes: writes.map(({ path, fields, transforms = [] }) => ({
         update: {
           name: `${DOCUMENT_NAME_BASE}/${path}`,
           fields,
         },
+        ...(transforms.length > 0 ? { updateTransforms: transforms } : {}),
       })),
     }),
   });
@@ -213,7 +221,7 @@ function validGuideTodo(overrides = {}) {
     guide_version: i(1),
     subject_kind: s("member"),
     subject_member_id: s("child-1"),
-    anchor_ref: map({ member_id: s("child-1"), kind: s("school_entry_date") }),
+    anchor_ref: map({ owner_member_id: s("child-1"), kind: s("school_entry_date") }),
     schedule_rule: map({
       calendar: s("gregorian"),
       distance: map({ year: i(0), month: i(2) }),
@@ -229,13 +237,13 @@ function validGuideTodo(overrides = {}) {
 
 function guideSubscription(overrides = {}) {
   return {
-    guide_id: s("birth-basic"),
-    guide_document_id: s("guide-doc"),
+    guide_id: s("us_ca_grade8_events"),
+    guide_document_id: s("us_ca_grade8_events"),
     subject_kind: s("member"),
     subject_member_id: s("child-1"),
-    anchor_ref: map({ member_id: s("child-1"), kind: s("birth_date") }),
+    anchor_ref: map({ owner_member_id: s("child-1"), kind: s("school_entry_date") }),
     guide_version: i(1),
-    started_at: ts(),
+    subscribed_at: ts(),
     unsubscribed_at: n(),
     pending_upgrade_to: n(),
     approved_at: n(),
@@ -274,6 +282,12 @@ async function main() {
   await expectAllowed("owner can create parent member", firestore("PATCH", `${root}/members/parent-1`, owner.idToken, memberDoc(owner.localId)));
   await expectAllowed("owner can create child member", firestore("PATCH", `${root}/members/child-1`, owner.idToken, memberDoc(null, "child")));
   await expectAllowed("owner can create extended member label", firestore("PATCH", `${root}/members/extended-1`, owner.idToken, memberDoc(null, "extended")));
+  await expectAllowed("owner user link identifies authenticated parent member", firestore(
+    "PATCH",
+    `users/${owner.localId}`,
+    owner.idToken,
+    userDoc(familyId, "parent-1")
+  ));
   await expectDenied("family document with unsupported field is rejected", firestore(
     "PATCH",
     root,
@@ -329,6 +343,160 @@ async function main() {
     { ...metadataTodo, memo: s("metadata-only"), updated_at: ts() }
   ));
   await expectDenied("client guide subscription write is denied", firestore("PATCH", `${root}/guideSubscriptions/birth-basic__child-1`, owner.idToken, guideSubscription()));
+  const guideSubscriptionId = "us_ca_grade8_events__child-1";
+  const guideTodoId = `${guideSubscriptionId}__us_ca_g8_01`;
+  const atomicGuideSubscription = guideSubscription();
+  const atomicGuideTodo = validGuideTodo({
+    subscription_id: s(guideSubscriptionId),
+    updated_by: s("parent-1"),
+  });
+  await expectAllowed("active parent can atomically add Guide subscription, Todo, and Activity", commit([
+    {
+      path: `${root}/guideSubscriptions/${guideSubscriptionId}`,
+      fields: atomicGuideSubscription,
+    },
+    {
+      path: `${root}/todos/${guideTodoId}`,
+      fields: atomicGuideTodo,
+    },
+    {
+      path: `${root}/activities/${guideSubscriptionId}__subscribed`,
+      fields: activity({
+        action: s(".subscriptionSubscribed"),
+        target_todo_ids: arr([s(guideTodoId)]),
+      }),
+    },
+  ], owner.idToken));
+  await expectDenied("Guide Todo with unsupported precision is rejected", commit([
+    {
+      path: `${root}/guideSubscriptions/invalid-precision-guide__child-1`,
+      fields: guideSubscription({
+        guide_id: s("invalid-precision-guide"),
+        guide_document_id: s("invalid-precision-guide"),
+      }),
+    },
+    {
+      path: `${root}/todos/invalid-precision-guide__child-1__us_ca_g8_01`,
+      fields: validGuideTodo({
+        guide_id: s("invalid-precision-guide"),
+        source_guide_id: s("invalid-precision-guide"),
+        subscription_id: s("invalid-precision-guide__child-1"),
+        precision: s("quarter"),
+      }),
+    },
+    {
+      path: `${root}/activities/invalid-precision-guide__child-1__subscribed`,
+      fields: activity({
+        action: s(".subscriptionSubscribed"),
+        target_todo_ids: arr([s("invalid-precision-guide__child-1__us_ca_g8_01")]),
+      }),
+    },
+  ], owner.idToken));
+  await expectDenied("Guide Todo with unsupported task type is rejected", commit([
+    {
+      path: `${root}/guideSubscriptions/invalid-task-type-guide__child-1`,
+      fields: guideSubscription({
+        guide_id: s("invalid-task-type-guide"),
+        guide_document_id: s("invalid-task-type-guide"),
+      }),
+    },
+    {
+      path: `${root}/todos/invalid-task-type-guide__child-1__us_ca_g8_01`,
+      fields: validGuideTodo({
+        guide_id: s("invalid-task-type-guide"),
+        source_guide_id: s("invalid-task-type-guide"),
+        subscription_id: s("invalid-task-type-guide__child-1"),
+        task_type: s("unsupported_task_type"),
+      }),
+    },
+    {
+      path: `${root}/activities/invalid-task-type-guide__child-1__subscribed`,
+      fields: activity({
+        action: s(".subscriptionSubscribed"),
+        target_todo_ids: arr([s("invalid-task-type-guide__child-1__us_ca_g8_01")]),
+      }),
+    },
+  ], owner.idToken));
+  const transformedSubscriptionId = "timestamp-guide__child-1";
+  const transformedTodoId = `${transformedSubscriptionId}__timestamp-item`;
+  const transformedSubscription = withServerTimestamps(guideSubscription({
+    guide_id: s("timestamp-guide"),
+    guide_document_id: s("timestamp-guide"),
+  }), ["subscribed_at", "created_at", "updated_at"]);
+  const transformedTodo = withServerTimestamps(validGuideTodo({
+    guide_id: s("timestamp-guide"),
+    source_guide_id: s("timestamp-guide"),
+    source_guide_item_id: s("timestamp-item"),
+    subscription_id: s(transformedSubscriptionId),
+  }), ["updated_at"]);
+  const transformedActivity = withServerTimestamps(activity({
+    target_todo_ids: arr([s(transformedTodoId)]),
+    action: s(".subscriptionSubscribed"),
+  }), ["created_at"]);
+  await expectAllowed("atomic Guide creation accepts server timestamp transforms", commit([
+    { path: `${root}/guideSubscriptions/${transformedSubscriptionId}`, ...transformedSubscription },
+    { path: `${root}/todos/${transformedTodoId}`, ...transformedTodo },
+    { path: `${root}/activities/${transformedSubscriptionId}__subscribed`, ...transformedActivity },
+  ], owner.idToken));
+  await expectDenied("replayed Guide creation cannot mutate an existing atomic projection", commit([
+    { path: `${root}/guideSubscriptions/${guideSubscriptionId}`, fields: atomicGuideSubscription },
+    { path: `${root}/todos/${guideTodoId}`, fields: atomicGuideTodo },
+    {
+      path: `${root}/activities/${guideSubscriptionId}__subscribed`,
+      fields: activity({
+        action: s(".subscriptionSubscribed"),
+        target_todo_ids: arr([s(guideTodoId)]),
+      }),
+    },
+  ], owner.idToken));
+  await expectDenied("standalone valid Guide subscription is denied", commit([
+    {
+      path: `${root}/guideSubscriptions/standalone__child-1`,
+      fields: guideSubscription({
+        guide_id: s("standalone"),
+        guide_document_id: s("standalone"),
+      }),
+    },
+  ], owner.idToken));
+  await expectDenied("Guide subscription Activity with arbitrary ID is denied", commit([
+    {
+      path: `${root}/activities/arbitrary-activity-id`,
+      fields: activity({
+        action: s(".subscriptionSubscribed"),
+        target_todo_ids: arr([s(guideTodoId)]),
+      }),
+    },
+  ], owner.idToken));
+  await expectDenied("Guide Todo with wrong deterministic ID is denied", commit([
+    {
+      path: `${root}/todos/wrong-guide-todo-id`,
+      fields: atomicGuideTodo,
+    },
+  ], owner.idToken));
+  await expectDenied("Guide Todo with child actor is denied", commit([
+    {
+      path: `${root}/todos/${guideSubscriptionId}__wrong-actor`,
+      fields: validGuideTodo({
+        subscription_id: s(guideSubscriptionId),
+        source_guide_item_id: s("wrong-actor"),
+        updated_by: s("child-1"),
+      }),
+    },
+  ], owner.idToken));
+  await expectDenied("Guide Todo without matching subscription is denied", commit([
+    {
+      path: `${root}/todos/missing-subscription__us_ca_g8_01`,
+      fields: validGuideTodo({
+        subscription_id: s("missing-subscription"),
+      }),
+    },
+  ], owner.idToken));
+  await expectDenied("Guide subscription with mismatched guide document ID is rejected", firestore(
+    "PATCH",
+    `${root}/guideSubscriptions/mismatched-guide-document`,
+    owner.idToken,
+    guideSubscription({ guide_document_id: s("other-guide") })
+  ));
   await expectDenied("guide subscription with unsupported field is rejected", firestore(
     "PATCH",
     `${root}/guideSubscriptions/birth-basic__child-1-unsupported`,

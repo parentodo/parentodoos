@@ -5,34 +5,24 @@ import Testing
 @Suite("Data model policy")
 struct DataModelPolicyTests {
 
-    @Test("TodoStatus exposes new lifecycle values while keeping legacy open transitional")
+    @Test("TodoStatus exposes current lifecycle values")
     func todoStatusLifecycle() {
         #expect(TodoStatus.pending.rawValue == "pending")
         #expect(TodoStatus.done.isTerminal)
         #expect(TodoStatus.skipped.isTerminal)
         #expect(TodoStatus.archived.isTerminal)
-        #expect(TodoStatus.deleted.isTerminal)
         #expect(TodoStatus.pending.isActive)
-        #expect(TodoStatus.open.isActive)
     }
 
-    @Test("TodoStatus transition policy preserves archive before deleted")
+    @Test("TodoStatus transition policy permits only current lifecycle states")
     func todoStatusTransitionPolicy() {
         #expect(TodoStatus.pending.canTransition(to: .done))
         #expect(TodoStatus.pending.canTransition(to: .skipped))
         #expect(TodoStatus.done.canTransition(to: .pending))
-        #expect(TodoStatus.open.canTransition(to: .pending))
-        #expect(TodoStatus.pending.canTransition(to: .open))
         #expect(TodoStatus.pending.canTransition(to: .archived))
-        #expect(TodoStatus.archived.canTransition(to: .deleted))
         #expect(TodoStatus.archived.canTransition(to: .done))
         #expect(TodoStatus.archived.canTransition(to: .pending))
         #expect(TodoStatus.archived.canTransition(to: .skipped))
-        #expect(TodoStatus.deleted.canTransition(to: .pending))
-        #expect(TodoStatus.deleted.canTransition(to: .done))
-        #expect(TodoStatus.deleted.canTransition(to: .skipped))
-        #expect(!TodoStatus.pending.canTransition(to: .deleted))
-        #expect(!TodoStatus.deleted.canTransition(to: .archived))
     }
 
     @Test("MemberRole and anchor policy use Firestore-safe raw values")
@@ -153,7 +143,7 @@ struct DataModelPolicyTests {
             minIntervalFromPrevious: DateComponents(hour: 2)
         )
         let invalidTodo = makeContract(
-            anchorRef: AnchorRef(memberId: "child-1", kind: .birthDate),
+            anchorRef: AnchorRef(ownerMemberId: "child-1", kind: .birthDate),
             scheduleRule: invalidRule,
             shiftIntent: .relativeOffset(DateComponents(minute: 5))
         )
@@ -175,7 +165,7 @@ struct DataModelPolicyTests {
             id: "sub-1",
             guideId: "guide-1",
             subjectMemberId: "child-1",
-            anchorRef: AnchorRef(memberId: "child-1", kind: .birthDate),
+            anchorRef: AnchorRef(ownerMemberId: "child-1", kind: .birthDate),
             guideVersion: 3,
             startedAt: Date(timeIntervalSince1970: 1_000),
             pendingUpgradeTo: 4
@@ -198,7 +188,7 @@ struct DataModelPolicyTests {
                     id: "sub-1",
                     guideId: "bundle-guide-1",
                     subjectMemberId: "child-1",
-                    anchorRef: AnchorRef(memberId: "child-1", kind: .dueDate),
+                    anchorRef: AnchorRef(ownerMemberId: "child-1", kind: .dueDate),
                     guideVersion: 1,
                     startedAt: Date(timeIntervalSince1970: 0)
                 ),
@@ -206,7 +196,7 @@ struct DataModelPolicyTests {
                     id: "sub-2",
                     guideId: "bundle-guide-1",
                     subjectMemberId: "child-2",
-                    anchorRef: AnchorRef(memberId: "child-2", kind: .dueDate),
+                    anchorRef: AnchorRef(ownerMemberId: "child-2", kind: .dueDate),
                     guideVersion: 1,
                     startedAt: Date(timeIntervalSince1970: 0)
                 )
@@ -244,7 +234,7 @@ struct DataModelPolicyTests {
         let memberTodo = makeTodo(
             subjectKind: .member,
             subjectMemberId: "child-1",
-            anchorRef: AnchorRef(memberId: "child-1", kind: .birthDate),
+            anchorRef: AnchorRef(ownerMemberId: "child-1", kind: .birthDate),
             scheduleRule: ScheduleRule(distance: DateComponents(day: 1)),
             windowStart: "2026-06-01",
             windowEnd: "2026-06-01",
@@ -252,7 +242,7 @@ struct DataModelPolicyTests {
         )
 
         #expect(memberTodo.subjectKind == .member)
-        #expect(memberTodo.persistenceContract.anchorRef?.memberId == "child-1")
+        #expect(memberTodo.persistenceContract.anchorRef?.ownerMemberId == "child-1")
         #expect(memberTodo.persistenceContract.anchorRef?.kind == .birthDate)
         try memberTodo.persistenceContract.validatePersistence()
     }

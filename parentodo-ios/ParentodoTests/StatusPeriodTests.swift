@@ -8,7 +8,7 @@ import Foundation
 @Suite("StatusPeriod filter — FamilyDataStore")
 struct StatusPeriodFilterTests {
 
-    private func makeTodo(id: String, windowStart: String, status: TodoStatus = .open) -> Todo {
+    private func makeTodo(id: String, windowStart: String, status: TodoStatus = .pending) -> Todo {
         Todo(
             id: id,
             guideId: nil,
@@ -81,7 +81,7 @@ struct StatusPeriodFilterTests {
 
         store.todos = [
             makeTodo(id: "t1", windowStart: inThisWeek, status: .done),
-            makeTodo(id: "t2", windowStart: longAgo, status: .open)
+            makeTodo(id: "t2", windowStart: longAgo, status: .pending)
         ]
 
         // thisWeek: 1 done / 1 total = 100%

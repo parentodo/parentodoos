@@ -11,9 +11,6 @@ const FAMILY_HARD_DELETE_SUBCOLLECTIONS = [
   "guides",
   "lifecycleOperations",
   "lifecycleMarkers",
-  "migrationOperations",
-  "migrationMarkers",
-  "migrationQuarantine",
 ];
 
 function toDate(value) {
@@ -609,38 +606,6 @@ function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = []
 
   return { subscriptionUpdates, todoUpdates, activities, generation: { version: toVersion, hash: guideHash } };
 }
-function planLegacyDocumentAliasReconciliation(
-  before = {},
-  after = {},
-  now = new Date(),
-  expectedRevision = null,
-  updatedBy = null,
-) {
-  const forbidden = ["window_start", "window_end", "schedule_rule", "shift_intent", "anchor_ref", "anchor_offset", "chain_id"];
-  if (forbidden.some((field) => JSON.stringify(before[field] ?? null) !== JSON.stringify(after[field] ?? null))) {
-    return { reconcile: false, quarantine: true, noOp: false, reason: "schedule_delta_rejected" };
-  }
-  if (expectedRevision != null && before.revision !== expectedRevision) {
-    return { reconcile: false, quarantine: true, noOp: false, reason: "stale_revision" };
-  }
-  if (updatedBy != null && typeof updatedBy !== "string") {
-    return { reconcile: false, quarantine: true, noOp: false, reason: "updated_by_required" };
-  }
-  const subscribedAt = after.subscribed_at ?? before.subscribed_at;
-  const startedAt = after.started_at ?? before.started_at;
-  if (subscribedAt != null && startedAt != null && JSON.stringify(subscribedAt) !== JSON.stringify(startedAt)) {
-    return { reconcile: false, quarantine: true, noOp: false, reason: "alias_mismatch" };
-  }
-  const value = subscribedAt ?? startedAt;
-  return {
-    reconcile: value != null,
-    quarantine: false,
-    noOp: value == null,
-    fields: { subscribed_at: value, started_at: value, revision: (before.revision || 0) + 1, updated_by: updatedBy, updated_at: now },
-    marker: `alias-reconciled:${(before.revision || 0) + 1}`,
-    checkpoint: (before.revision || 0) + 1,
-  };
-}
 
 function chainShiftConflictResult(todoIds, beforeTodos, actorMemberId, now, violations = []) {
   const uniqueIds = [...new Set(todoIds)].sort();
@@ -681,6 +646,5 @@ module.exports = {
   validateMinIntervalChain,
   planChainShiftCommit,
   planCriticalGuideUpgrade,
-  planLegacyDocumentAliasReconciliation,
   toDate,
 };

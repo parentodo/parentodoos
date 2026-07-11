@@ -193,7 +193,7 @@ final class ScheduleIntervalValidatorTests: XCTestCase {
             title: "Dose",
             subjectKindOverride: .member,
             subjectMemberIdOverride: "member-1",
-            anchorRef: AnchorRef(memberId: "member-1", kind: .birthDate),
+            anchorRef: AnchorRef(ownerMemberId: "member-1", kind: .birthDate),
             anchorOffset: nil,
             scheduleRule: hasScheduleRule
                 ? ScheduleRule(

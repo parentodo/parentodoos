@@ -18,7 +18,7 @@ import Testing
 struct HomeViewIdentityTests {
     private func make(
         _ id: String,
-        status: TodoStatus = .open,
+        status: TodoStatus = .pending,
         windowStart: String = "2026-01-01",
         sortOrder: Int = 0
     ) -> Todo {
@@ -58,9 +58,9 @@ struct HomeViewIdentityTests {
     // still produce a distinct render identity so SwiftUI tears the row down.
     @Test("renderIdentity changes when status or window shifts")
     func renderIdentityReflectsMutation() {
-        let open = make("t1", status: .open)
+        let pending = make("t1", status: .pending)
         let done = make("t1", status: .done)
-        #expect(open.renderIdentity != done.renderIdentity)
+        #expect(pending.renderIdentity != done.renderIdentity)
 
         let early = make("t1", windowStart: "2026-01-01")
         let late = make("t1", windowStart: "2026-02-15")

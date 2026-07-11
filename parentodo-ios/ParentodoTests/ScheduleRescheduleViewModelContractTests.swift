@@ -34,11 +34,11 @@ struct ScheduleRescheduleViewModelContractTests {
                 status: .archived
             ),
             makeTodo(
-                id: "deleted-overdue",
+                id: "archived-overdue-2",
                 windowStart: "2026-05-01",
                 windowEnd: "2026-05-02",
                 sortOrder: 8,
-                status: .deleted
+                status: .archived
             )
         ]
 

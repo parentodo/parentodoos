@@ -106,7 +106,7 @@ struct TodoUpdateMutationValidatorTests {
             try TodoUpdateMutationValidator.validateBatchUpdate(
                 familyId: "family-1",
                 updates: [
-                    (todoId: "todo-1", fields: ["status": "open"])
+                    (todoId: "todo-1", fields: ["status": "not-a-status"])
                 ],
                 actorMemberId: "parent-1"
             )
@@ -145,23 +145,23 @@ struct TodoUpdateMutationValidatorTests {
         }
     }
 
-    @Test("toggle status rejects legacy open status before repository persistence starts")
-    @MainActor func toggleStatusRejectsOpenBeforePersistence() async {
+    @Test("toggle status rejects archived status before repository persistence starts")
+    @MainActor func toggleStatusRejectsArchivedBeforePersistence() async {
         let repo = TodoRepository()
 
         await expectMutationError("Choose a pending or completed Todo before saving this status change.") {
             try await repo.toggleTodoStatus(
                 familyId: "family-1",
                 todoId: "todo-1",
-                currentStatus: .open,
+                currentStatus: .archived,
                 actorMemberId: "parent-1"
             )
         }
 
     }
 
-    @Test("FamilyDataStore rejects legacy open status before repository write")
-    @MainActor func familyDataStoreRejectsOpenStatusBeforeRepositoryWrite() {
+    @Test("FamilyDataStore rejects archived status before repository write")
+    @MainActor func familyDataStoreRejectsArchivedStatusBeforeRepositoryWrite() {
         let repo = MockTodoRepository()
         let store = FamilyDataStore(todoRepo: repo)
         store.familyId = "family-1"
@@ -177,11 +177,11 @@ struct TodoUpdateMutationValidatorTests {
                 userId: "user-1"
             )
         ]
-        store.todos = [makeTodo(status: .open)]
+        store.todos = [makeTodo(status: .archived)]
 
         store.toggleTodo("todo-1")
 
-        #expect(store.todos[0].status == .open)
+        #expect(store.todos[0].status == .archived)
         #expect(store.lastError == "Choose a pending or completed Todo before saving this status change.")
         #expect(repo.toggleCalled == false)
     }

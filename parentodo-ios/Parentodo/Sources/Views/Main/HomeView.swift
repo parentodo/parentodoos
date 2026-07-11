@@ -262,18 +262,12 @@ struct HomeView: View {
             isExpanded: expandedTodoId == todo.id,
             deleteTitle: lifecycleViewModel.softDeleteButtonTitle(for: todo),
             archiveTitle: lifecycleViewModel.secondaryLifecycleButtonTitle(for: todo),
-            canDelete: todo.status == .deleted
-                ? lifecycleViewModel.canRequestPermanentDelete(todo, store: store)
-                : lifecycleViewModel.canSoftDelete(todo, store: store),
+            canDelete: lifecycleViewModel.canSoftDelete(todo, store: store),
             canArchive: lifecycleViewModel.canPerformSecondaryLifecycleAction(todo, store: store),
             onExpand: { expandTodo(todo.id, scrollTarget: rowID, proxy: proxy) },
             onScheduleEdit: { scheduleEditTodo = todo },
             onDelete: {
-                if todo.status == .deleted {
-                    lifecycleViewModel.requestPermanentDeleteConfirmation(for: todo, store: store)
-                } else {
-                    lifecycleViewModel.requestSoftDeleteConfirmation(for: todo, store: store)
-                }
+                lifecycleViewModel.requestSoftDeleteConfirmation(for: todo, store: store)
             },
             onArchive: {
                 collapseExpandedTodo()

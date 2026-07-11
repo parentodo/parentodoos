@@ -30,16 +30,6 @@ protocol TodoLifecycleAPIClient: TodoServerMutationAPI, Sendable {
         expectedUpdatedAt: Date
     ) async throws -> TodoMutationResult
 
-    func subscribeGuide(
-        guideId: String,
-        subjectMemberId: String,
-        expectedSubscriptionUpdatedAt: Date?
-    ) async throws
-    func resubscribeGuide(
-        guideId: String,
-        subjectMemberId: String,
-        expectedSubscriptionUpdatedAt: Date?
-    ) async throws
     func upgradeGuide(
         guideId: String,
         subjectMemberId: String,

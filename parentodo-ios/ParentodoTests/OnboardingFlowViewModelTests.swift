@@ -210,4 +210,66 @@ struct OnboardingFlowViewModelExtendedTests {
 
         #expect(vm.isCreatingFamily == true)
     }
+    @Test("completeOnboarding prepares actor context before creating selected guides")
+    @MainActor func completeOnboardingPreparesActorContext() async {
+        let user = MockUserRepository()
+        let family = MockFamilyRepository()
+        family.stubbedFamilyId = "family-1"
+        family.stubbedChildMemberIds = ["child-1"]
+        let todo = MockTodoRepository()
+        todo.stubbedMembers = [
+            FamilyMemberInfo(
+                id: "parent-1",
+                name: "Parent",
+                role: MemberRole.parent.rawValue,
+                gender: "female",
+                isBorn: true,
+                birthDate: nil,
+                userId: "test-uid"
+            ),
+            FamilyMemberInfo(
+                id: "child-1",
+                name: "Child",
+                role: MemberRole.child.rawValue,
+                gender: "Boy",
+                isBorn: true,
+                birthDate: nil
+            )
+        ]
+        let store = FamilyDataStore(todoRepo: todo)
+        let vm = OnboardingFlowViewModel(
+            userRepository: user,
+            familyRepository: family,
+            familyDataStore: store
+        )
+        let state = OnboardingState()
+        state.children = [
+            Child(
+                name: "Child",
+                birthday: "2023/06/15",
+                gender: .male,
+                avatarStyle: .toddlerBoy,
+                isBorn: true
+            )
+        ]
+        guard let guide = GuideLoader.loadAll().first(where: {
+            $0.anchorType == .birthDate || $0.anchorType == .schoolEntryDate
+        }) else {
+            Issue.record("Expected a born-child guide in the bundled catalog")
+            return
+        }
+        state.selectedGuides = [guide.id]
+
+        let task = vm.completeOnboarding(
+            uid: "test-uid",
+            onboardingState: state,
+            onSuccess: {},
+            onCrash: { _, _ in }
+        )
+        await task?.value
+
+        #expect(todo.capturedActorMemberId == "parent-1")
+        #expect(todo.capturedFamilyId == "family-1")
+        #expect(todo.fetchMembersCallCount == 1)
+    }
 }

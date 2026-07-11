@@ -28,12 +28,15 @@ final class MockTodoRepository: TodoRepositoryProtocol {
     func createFromGuide(
         familyId: String,
         guide: Guide,
-        memberId: String
+        memberId: String,
+        anchorDate: Date,
+        actorMemberId: String
     ) async throws {
         createTodosCalled = true
         capturedFamilyId = familyId
         capturedGuideId = guide.id
         capturedMemberId = memberId
+        capturedActorMemberId = actorMemberId
     }
 
     func fetchTodos(familyId: String) async throws -> [Todo] {

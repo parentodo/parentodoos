@@ -115,17 +115,6 @@ async function seedTodo(familyRef, todoId, overrides = {}) {
   return value;
 }
 
-async function seedGuide(guideId, items, overrides = {}) {
-  const value = { guide_id: guideId, version: 1, active_version: 1, hash: `hash-${guideId}`,
-    update_policy: "normal", generation_complete: true, items, updated_at: timestamp(), ...overrides };
-  await db.collection("guides").doc(guideId).set(value);
-  return value;
-}
-
-function guideItem(itemId, day = 1) {
-  return { id: itemId, title: `Item ${itemId}`, task_type: "task", anchor_ref: { kind: "birth_date" },
-    schedule_rule: { calendar: "gregorian", month: 1, day } };
-}
 
 async function callable(name, token, data) {
   const response = await fetch(`${callableBase}/${name}`, {
@@ -261,115 +250,6 @@ test("status transition, archive, restore, and hard-delete prove state and Activ
   assert.equal(await read(familyRef.collection("todos").doc(expiringId)), null);
 });
 
-test("Guide subscribe/resubscribe/unsubscribe uses subjectMemberId, version/hash pointers, and idempotency", async () => {
-  const { user, familyRef, parentId } = await fixture("guide");
-  const guideId = id("guide");
-  const item = guideItem("item-1");
-  const guide = await seedGuide(guideId, [item]);
-  const subscriptionRef = familyRef.collection("guideSubscriptions").doc(`${guideId}__${parentId}`);
-  let result = await callable("subscribeGuide", user.idToken, { guideId, subjectMemberId: parentId, expectedSubscriptionUpdatedAt: null });
-  assert.equal(result.response.ok, true, JSON.stringify(result.body));
-  let subscription = await read(subscriptionRef);
-  assert.equal(subscription.guide_version, guide.version);
-  assert.equal(subscription.guide_hash, guide.hash);
-  assert.equal(subscription.active, true);
-  assert.equal(subscription.anchor_ref.owner_member_id, parentId);
-  const revision = subscription.revision;
-  const updatedAt = iso(subscription.updated_at);
-  const beforeActivities = (await familyRef.collection("activities").where("action", "==", ".subscriptionSubscribed").get()).size;
-  result = await callable("subscribeGuide", user.idToken, { guideId, subjectMemberId: parentId, expectedSubscriptionUpdatedAt: updatedAt });
-  assert.equal(result.response.ok, true, JSON.stringify(result.body));
-  subscription = await read(subscriptionRef);
-  assert.equal(subscription.revision, revision);
-  const afterActivities = (await familyRef.collection("activities").where("action", "==", ".subscriptionSubscribed").get()).size;
-  assert.equal(afterActivities, beforeActivities);
-  result = await callable("unsubscribeGuide", user.idToken, { guideId, subjectMemberId: parentId, expectedSubscriptionUpdatedAt: iso(subscription.updated_at) });
-  assert.equal(result.response.ok, true, JSON.stringify(result.body));
-  const firstUnsubscribeReceipt = result.body.data;
-  assert.equal(firstUnsubscribeReceipt.updatedAt, firstUnsubscribeReceipt.acknowledgedAt);
-  assert.equal(typeof firstUnsubscribeReceipt.updatedAt, "string");
-  subscription = await read(subscriptionRef);
-  assert.equal(subscription.active, false);
-  result = await callable("unsubscribeGuide", user.idToken, { guideId, subjectMemberId: parentId, expectedSubscriptionUpdatedAt: iso(subscription.updated_at) });
-  assert.equal(result.response.ok, true, JSON.stringify(result.body));
-  assert.equal(result.body.data.updatedAt, firstUnsubscribeReceipt.updatedAt);
-  assert.equal(result.body.data.acknowledgedAt, firstUnsubscribeReceipt.acknowledgedAt);
-  const unsubscribeActivity = await read(familyRef.collection("activities").doc(
-    `subscriptionUnsubscribed-${subscriptionRef.id}-${subscription.revision}`,
-  ));
-  assert.equal(unsubscribeActivity.action, ".subscriptionUnsubscribed");
-  assert.equal(unsubscribeActivity.subscription_id, subscriptionRef.id);
-  assert.equal(unsubscribeActivity.revision, subscription.revision);
-  assert.equal(iso(unsubscribeActivity.updated_at), firstUnsubscribeReceipt.updatedAt);
-  assert.equal(iso(unsubscribeActivity.acknowledged_at), firstUnsubscribeReceipt.acknowledgedAt);
-  assert.equal((await read(subscriptionRef)).revision, subscription.revision);
-  result = await callable("resubscribeGuide", user.idToken, { guideId, subjectMemberId: parentId, expectedSubscriptionUpdatedAt: iso(subscription.updated_at) });
-  assert.equal(result.response.ok, true, JSON.stringify(result.body));
-  subscription = await read(subscriptionRef);
-  assert.equal(subscription.active, true);
-  assert.equal(subscription.anchor_ref.owner_member_id, parentId);
-  const generatedTodo = await read(familyRef.collection("todos").doc(`${guideId}__${parentId}__item-1`));
-  assert.equal(generatedTodo.guide_version, guide.version);
-  assert.equal(generatedTodo.subject_kind, "member");
-  assert.equal(generatedTodo.source_guide_id, guideId);
-  assert.equal(generatedTodo.updated_by, parentId);
-  assert.equal("created_by" in generatedTodo, false);
-  assert.equal("guide_hash" in generatedTodo, false);
-});
-test("unsubscribe replay fails closed for missing and malformed deterministic Activity receipts", async () => {
-  const { user, familyRef, parentId } = await fixture("guide-replay-receipt");
-  const guideId = id("guide-replay-receipt-guide");
-  await seedGuide(guideId, [guideItem("item-1")]);
-  const subscriptionRef = familyRef.collection("guideSubscriptions").doc(`${guideId}__${parentId}`);
-  let result = await callable("subscribeGuide", user.idToken, {
-    guideId, subjectMemberId: parentId, expectedSubscriptionUpdatedAt: null,
-  });
-  assert.equal(result.response.ok, true, JSON.stringify(result.body));
-  let subscription = await read(subscriptionRef);
-  result = await callable("unsubscribeGuide", user.idToken, {
-    guideId, subjectMemberId: parentId, expectedSubscriptionUpdatedAt: iso(subscription.updated_at),
-  });
-  assert.equal(result.response.ok, true, JSON.stringify(result.body));
-  subscription = await read(subscriptionRef);
-  const missingActivityRef = familyRef.collection("activities").doc(
-    `subscriptionUnsubscribed-${subscriptionRef.id}-${subscription.revision}`,
-  );
-  await missingActivityRef.delete();
-  await expectError("unsubscribeGuide", user.idToken, {
-    guideId, subjectMemberId: parentId, expectedSubscriptionUpdatedAt: iso(subscription.updated_at),
-  }, "INVALID_ARGUMENT");
-
-  result = await callable("resubscribeGuide", user.idToken, {
-    guideId, subjectMemberId: parentId, expectedSubscriptionUpdatedAt: iso(subscription.updated_at),
-  });
-  assert.equal(result.response.ok, true, JSON.stringify(result.body));
-  subscription = await read(subscriptionRef);
-  result = await callable("unsubscribeGuide", user.idToken, {
-    guideId, subjectMemberId: parentId, expectedSubscriptionUpdatedAt: iso(subscription.updated_at),
-  });
-  assert.equal(result.response.ok, true, JSON.stringify(result.body));
-  subscription = await read(subscriptionRef);
-  const malformedActivityRef = familyRef.collection("activities").doc(
-    `subscriptionUnsubscribed-${subscriptionRef.id}-${subscription.revision}`,
-  );
-  await malformedActivityRef.update({
-    action: ".subscriptionSubscribed",
-    acknowledged_at: null,
-    updated_at: null,
-  });
-  await expectError("unsubscribeGuide", user.idToken, {
-    guideId, subjectMemberId: parentId, expectedSubscriptionUpdatedAt: iso(subscription.updated_at),
-  }, "INVALID_ARGUMENT");
-});
-
-test("incomplete Guide generation rejects and does not create a subscription pointer", async () => {
-  const { user, familyRef, parentId } = await fixture("incomplete-guide");
-  const guideId = id("incomplete");
-  await seedGuide(guideId, [guideItem("item-1")], { generation_complete: false });
-  const result = await callable("subscribeGuide", user.idToken, { guideId, subjectMemberId: parentId, expectedSubscriptionUpdatedAt: null });
-  assert.notEqual(result.response.ok, true, JSON.stringify(result.body));
-  assert.equal(await read(familyRef.collection("guideSubscriptions").doc(`${guideId}__${parentId}`)), null);
-});
 
 test("member cascade archives pending only, clears live subscription_id, and preserves provenance", async () => {
   const { familyId, familyRef } = await fixture("cascade");
@@ -392,48 +272,6 @@ test("member cascade archives pending only, clears live subscription_id, and pre
   assert.equal(familyId.startsWith("cascade-family-"), true);
 });
 
-test("Guide generation over 500 targets chunks under 400 writes and replay markers are idempotent", async () => {
-  const { user, familyId, familyRef, parentId } = await fixture("chunks");
-  const guideId = id("large-guide");
-  const items = Array.from({ length: 501 }, (_, index) => guideItem(`item-${index}`, (index % 12) + 1));
-  await seedGuide(guideId, items);
-  const result = await callable("subscribeGuide", user.idToken, { guideId, subjectMemberId: parentId, expectedSubscriptionUpdatedAt: null });
-  assert.equal(result.response.ok, true, JSON.stringify(result.body));
-  const operations = await familyRef.collection("lifecycleOperations").where("type", "==", "guide-subscribe").get();
-  assert.equal(operations.size, 1);
-  const operation = operations.docs[0].data();
-  const targetRows = await familyRef.collection("lifecycleOperationTargets").doc(operation.operationId).collection("items").get();
-  const markers = await familyRef.collection("lifecycleMarkers").where("operation_id", "==", operation.operationId).get();
-  assert.equal(operation.targetCount, 502);
-  assert.equal(operation.completed_count, 502);
-  assert.equal(targetRows.size, 502);
-  assert.equal(markers.size, 502);
-  assert.equal(operation.counters.markers, 502);
-  assert.ok(operation.counters.writes >= 502 * 2);
-  assert.ok(operation.counters.writes <= 4 * 500);
-  assert.ok(operation.finalizedAt);
-  const finalizedActivities = await familyRef.collection("activities").where("action", "==", ".subscriptionSubscribed").get();
-  assert.equal(finalizedActivities.size, 1);
-  assert.equal(finalizedActivities.docs[0].data().target_todo_ids.length, items.length);
-  assert.ok(markers.docs.every((marker) => marker.data().effect_writes <= 2));
-  const representative = await read(familyRef.collection("todos").doc(`${guideId}__${parentId}__item-0`));
-  for (const field of ["guide_id", "subscription_id", "source_guide_id", "source_guide_item_id", "subject_member_id",
-    "status", "title", "window_start", "window_end", "schedule_rule", "shift_intent", "created_at", "updated_at"]) {
-    assert.ok(field in representative, `missing generated Todo field ${field}`);
-  }
-  assert.equal(representative.pending_generation, null);
-  const transitioned = await callable("transitionTodoStatus", user.idToken, {
-    todoId: `${guideId}__${parentId}__item-0`, targetStatus: "done", expectedUpdatedAt: iso(representative.updated_at),
-  });
-  assert.equal(transitioned.response.ok, true, JSON.stringify(transitioned.body));
-  assert.equal((await read(familyRef.collection("todos").doc(`${guideId}__${parentId}__item-0`))).status, "done");
-  const beforeActivities = (await familyRef.collection("activities").where("action", "==", ".subscriptionSubscribed").get()).size;
-  const replay = await callable("resubscribeGuide", user.idToken, { guideId, subjectMemberId: parentId, expectedSubscriptionUpdatedAt: iso((await read(familyRef.collection("guideSubscriptions").doc(`${guideId}__${parentId}`))).updated_at) });
-  assert.equal(replay.response.ok, true, JSON.stringify(replay.body));
-  const afterActivities = (await familyRef.collection("activities").where("action", "==", ".subscriptionSubscribed").get()).size;
-  assert.equal(afterActivities, beforeActivities);
-  assert.equal(familyId.startsWith("chunks-family-"), true);
-});
 test("non-first chain shift uses chronological scope, preserves predecessor, and replays its receipt", async () => {
   const { user, familyRef, parentId } = await fixture("chain-order");
   const subscriptionId = id("ordered-sub");

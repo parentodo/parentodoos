@@ -71,7 +71,7 @@ struct FamilyDataStoreLoadTests {
                 "active": true,
                 "active_generation": "generation-1",
                 "created_at": FieldValue.serverTimestamp(),
-                "started_at": FieldValue.serverTimestamp(),
+                "subscribed_at": FieldValue.serverTimestamp(),
                 "updated_at": FieldValue.serverTimestamp()
             ])
 

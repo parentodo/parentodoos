@@ -123,7 +123,7 @@ struct TodoRepositoryMappingTests {
 
         #expect(todo.subjectKind == .member)
         #expect(todo.subjectMemberId == "subject-member")
-        #expect(todo.persistenceContract.anchorRef?.memberId == "subject-member")
+        #expect(todo.persistenceContract.anchorRef?.ownerMemberId == "subject-member")
         #expect(todo.activitySnapshot.subjectMemberId == "subject-member")
         try todo.persistenceContract.validatePersistence()
     }

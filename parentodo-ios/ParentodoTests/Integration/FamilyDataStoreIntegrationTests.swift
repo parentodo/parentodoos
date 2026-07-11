@@ -80,7 +80,7 @@ struct FamilyDataStoreIntegrationTests {
                 "active": true,
                 "active_generation": "generation-1",
                 "created_at": FieldValue.serverTimestamp(),
-                "started_at": FieldValue.serverTimestamp(),
+                "subscribed_at": FieldValue.serverTimestamp(),
                 "updated_at": FieldValue.serverTimestamp()
             ])
 
@@ -155,11 +155,11 @@ struct FamilyDataStoreIntegrationTests {
         #expect(store.completionPercentage == 50)
         #expect(!store.groupedTodos.values.flatMap { $0 }.contains { $0.status == .done })
 
-        // Mark one as deleted
-        todos[1].status = .deleted
+        // Archive one todo
+        todos[1].status = .archived
         store.todos = todos
 
-        #expect(store.totalCount == 1) // deleted excluded from total
+        #expect(store.totalCount == 1) // archived excluded from total
         #expect(store.completedCount == 1)
         #expect(store.deletedCount == 1)
         #expect(store.completionPercentage == 100)
@@ -210,11 +210,11 @@ struct FamilyDataStoreIntegrationTests {
             FamilyMemberInfo(id: "m2", name: "Aki", role: "child", gender: "Girl", isBorn: true, birthDate: nil)
         ]
         store.todos = [
-            makeTodo(id: "t1", memberId: "m1", status: .open),
+            makeTodo(id: "t1", memberId: "m1", status: .pending),
             makeTodo(id: "t2", memberId: "m1", status: .done),
-            makeTodo(id: "t3", memberId: "m2", status: .open),
+            makeTodo(id: "t3", memberId: "m2", status: .pending),
             makeTodo(id: "t4", memberId: "m2", status: .done),
-            makeTodo(id: "t5", memberId: "m2", status: .deleted) // excluded from stats
+            makeTodo(id: "t5", memberId: "m2", status: .archived) // excluded from stats
         ]
 
         let stats = store.memberStats()
@@ -226,7 +226,7 @@ struct FamilyDataStoreIntegrationTests {
 
         let akiStat = stats.first { $0.name == "Aki" }
         #expect(akiStat?.completed == 1)
-        #expect(akiStat?.total == 2) // deleted excluded
+        #expect(akiStat?.total == 2) // archived excluded
     }
 
     // MARK: - todosFor / rescheduleItems
@@ -270,7 +270,7 @@ struct FamilyDataStoreIntegrationTests {
         memberId: String = "m1",
         windowStart: String = "2026-06-01",
         windowEnd: String = "2026-06-07",
-        status: TodoStatus = .open
+        status: TodoStatus = .pending
     ) -> Todo {
         Todo(
             id: id,

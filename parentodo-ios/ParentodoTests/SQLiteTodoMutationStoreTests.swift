@@ -310,37 +310,6 @@ struct SQLiteTodoMutationStoreTests {
         #expect(summary.count == 1)
         #expect(summary.earliestSequence == source.sequence)
     }
-    @Test("v1 migration is rerun-safe and retains backup until reconciliation")
-    func migrationBackupLifecycle() throws {
-        let root = try directory()
-        let parentodo = root.appendingPathComponent("Parentodo", isDirectory: true)
-        try FileManager.default.createDirectory(at: parentodo, withIntermediateDirectories: true)
-        let path = parentodo.appendingPathComponent("todo-mutations.sqlite").path
-        var handle: OpaquePointer?
-        #expect(sqlite3_open(path, &handle) == SQLITE_OK)
-        defer { sqlite3_close(handle) }
-        let legacy = """
-            PRAGMA user_version=1;
-            CREATE TABLE mutation_log (
-              id TEXT PRIMARY KEY NOT NULL, family_id TEXT NOT NULL, todo_id TEXT NOT NULL,
-              sequence INTEGER NOT NULL, kind TEXT NOT NULL, payload BLOB NOT NULL,
-              expected_updated_at REAL NOT NULL, created_at REAL NOT NULL, state TEXT NOT NULL,
-              attempt_count INTEGER NOT NULL DEFAULT 0, result BLOB, last_error TEXT
-            );
-            CREATE TABLE mutation_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
-            INSERT INTO mutation_meta(key,value) VALUES('schema_version','1');
-            """
-        #expect(sqlite3_exec(handle, legacy, nil, nil, nil) == SQLITE_OK)
-        sqlite3_close(handle)
-        handle = nil
-
-        let migrated = try SQLiteTodoMutationStoreRepository(applicationSupportDirectory: root)
-        #expect(try migrated.retainedV1BackupExists())
-        let reopened = try SQLiteTodoMutationStoreRepository(applicationSupportDirectory: root)
-        #expect(try reopened.retainedV1BackupExists())
-        try reopened.acknowledgeV2Reconciliation()
-        #expect(!(try reopened.retainedV1BackupExists()))
-    }
 
     @Test("queue directory, database, and sidecars are excluded from backup and protected")
     func storagePolicy() throws {

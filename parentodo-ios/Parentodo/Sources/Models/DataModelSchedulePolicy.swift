@@ -18,33 +18,6 @@ struct AnchorRef: Codable, Equatable, Sendable {
         self.kind = kind
     }
 
-    init(memberId: String, kind: AnchorKind) {
-        self.init(ownerMemberId: memberId, kind: kind)
-    }
-
-    var memberId: String { ownerMemberId }
-
-    private enum CodingKeys: String, CodingKey { case ownerMemberId, memberId, kind }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        let owner = try container.decodeIfPresent(String.self, forKey: .ownerMemberId)
-        let legacy = try container.decodeIfPresent(String.self, forKey: .memberId)
-        guard let id = owner ?? legacy, !id.isEmpty, owner == nil || legacy == nil || owner == legacy else {
-            throw DecodingError.dataCorruptedError(
-                forKey: .ownerMemberId, in: container,
-                debugDescription: "AnchorRef ownerMemberId/memberId are missing or disagree"
-            )
-        }
-        self.ownerMemberId = id
-        self.kind = try container.decode(AnchorKind.self, forKey: .kind)
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(ownerMemberId, forKey: .ownerMemberId)
-        try container.encode(kind, forKey: .kind)
-    }
 }
 
 /// Strict, timezone-independent Gregorian civil-date policy.
@@ -103,10 +76,6 @@ enum ShiftIntent: Codable, Equatable, Sendable {
         case offset
         case start
         case end
-        case windowStart
-        case windowEnd
-        case legacyWindowStart = "window_start"
-        case legacyWindowEnd = "window_end"
         case precision
     }
     private enum Kind: String, Codable {
@@ -122,22 +91,9 @@ enum ShiftIntent: Codable, Equatable, Sendable {
         case .relativeOffset:
             self = .relativeOffset(try container.decode(DateComponents.self, forKey: .offset))
         case .pinned:
-            let canonicalStart = try container.decodeIfPresent(String.self, forKey: .start)
-            let legacyStart = try container.decodeIfPresent(String.self, forKey: .windowStart)
-            let legacySnakeStart = try container.decodeIfPresent(String.self, forKey: .legacyWindowStart)
-            let canonicalEnd = try container.decodeIfPresent(String.self, forKey: .end)
-            let legacyEnd = try container.decodeIfPresent(String.self, forKey: .windowEnd)
-            let legacySnakeEnd = try container.decodeIfPresent(String.self, forKey: .legacyWindowEnd)
-            guard let start = canonicalStart ?? legacyStart ?? legacySnakeStart,
-                  let end = canonicalEnd ?? legacyEnd ?? legacySnakeEnd,
-                  legacyStart == nil || legacySnakeStart == nil || legacyStart == legacySnakeStart,
-                  canonicalStart == nil
-                    || (legacyStart ?? legacySnakeStart) == nil
-                    || canonicalStart == (legacyStart ?? legacySnakeStart),
-                  legacyEnd == nil || legacySnakeEnd == nil || legacyEnd == legacySnakeEnd,
-                  canonicalEnd == nil
-                    || (legacyEnd ?? legacySnakeEnd) == nil
-                    || canonicalEnd == (legacyEnd ?? legacySnakeEnd),
+            let start = try container.decode(String.self, forKey: .start)
+            let end = try container.decode(String.self, forKey: .end)
+            guard
                   CivilDatePolicy.isCanonical(start),
                   CivilDatePolicy.isCanonical(end),
                   start <= end else {

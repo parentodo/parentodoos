@@ -13,7 +13,7 @@ struct FamilyDataStoreShiftTests {
         sortOrder: Int = 1,
         windowStart: String = "2026-06-01",
         windowEnd: String = "2026-06-07",
-        status: TodoStatus = .open,
+        status: TodoStatus = .pending,
         dueAt: Date? = nil,
         memberId: String? = "m1",
         subscriptionId: String? = nil,
@@ -50,7 +50,7 @@ struct FamilyDataStoreShiftTests {
                     id: "guide-doc-1:m1",
                     guideId: "guide-1",
                     subjectMemberId: "m1",
-                    anchorRef: AnchorRef(memberId: "m1", kind: .birthDate),
+                    anchorRef: AnchorRef(ownerMemberId: "m1", kind: .birthDate),
                     guideVersion: 1,
                     startedAt: Date(timeIntervalSince1970: 1_700_000_000),
                     unsubscribedAt: unsubscribedAt,
@@ -105,17 +105,17 @@ struct FamilyDataStoreShiftTests {
         #expect(store.todos[0].completedBy == nil)
     }
 
-    @Test("toggleTodo rejects legacy open status before repository write")
-    @MainActor func toggleTodoRejectsOpenBeforeRepositoryWrite() {
+    @Test("toggleTodo rejects archived status before repository write")
+    @MainActor func toggleTodoRejectsArchivedBeforeRepositoryWrite() {
         let repo = MockTodoRepository()
         let store = FamilyDataStore(todoRepo: repo)
         store.familyId = "test-fam"
         configureActor(store)
-        store.todos = [makeTodo(id: "t1", status: .open)]
+        store.todos = [makeTodo(id: "t1", status: .archived)]
 
         store.toggleTodo("t1")
 
-        #expect(store.todos[0].status == .open)
+        #expect(store.todos[0].status == .archived)
         #expect(store.lastError == "Choose a pending or completed Todo before saving this status change.")
         #expect(repo.toggleCalled == false)
     }
@@ -128,7 +128,7 @@ struct FamilyDataStoreShiftTests {
         store.todos = [makeTodo(id: "t1")]
 
         store.toggleTodo("nonexistent")
-        #expect(store.todos[0].status == .open)
+        #expect(store.todos[0].status == .pending)
     }
 
     @Test("toggleTodo does nothing without familyId")
@@ -137,12 +137,12 @@ struct FamilyDataStoreShiftTests {
         store.todos = [makeTodo(id: "t1")]
 
         store.toggleTodo("t1")
-        #expect(store.todos[0].status == .open)
+        #expect(store.todos[0].status == .pending)
     }
 
     // MARK: - softDeleteTodo
 
-    @Test("softDeleteTodo marks deleted optimistically")
+    @Test("softDeleteTodo archives optimistically")
     @MainActor func softDeleteOptimistic() {
         let store = FamilyDataStore(todoRepo: MockTodoRepository())
         store.familyId = "test-fam"
@@ -160,7 +160,7 @@ struct FamilyDataStoreShiftTests {
         store.todos = [makeTodo(id: "t1")]
 
         store.softDeleteTodo("nonexistent")
-        #expect(store.todos[0].status == .open)
+        #expect(store.todos[0].status == .pending)
     }
 
     @Test("softDeleteTodo does nothing without familyId")
@@ -169,7 +169,7 @@ struct FamilyDataStoreShiftTests {
         store.todos = [makeTodo(id: "t1")]
 
         store.softDeleteTodo("t1")
-        #expect(store.todos[0].status == .open)
+        #expect(store.todos[0].status == .pending)
     }
 
     // MARK: - FamilyMemberInfo computed properties
@@ -194,12 +194,12 @@ struct FamilyDataStoreShiftTests {
 
     // MARK: - Recompute edge cases
 
-    @Test("recompute handles all-deleted todos")
-    @MainActor func recomputeAllDeleted() {
+    @Test("recompute handles all-archived todos")
+    @MainActor func recomputeAllArchived() {
         let store = FamilyDataStore()
         store.todos = [
-            makeTodo(id: "t1", status: .deleted),
-            makeTodo(id: "t2", status: .deleted)
+            makeTodo(id: "t1", status: .archived),
+            makeTodo(id: "t2", status: .archived)
         ]
         #expect(store.totalCount == 0)
         #expect(store.completedCount == 0)

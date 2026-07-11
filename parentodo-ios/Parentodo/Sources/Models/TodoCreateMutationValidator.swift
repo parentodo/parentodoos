@@ -130,7 +130,7 @@ enum TodoCreateMutationValidator {
             title: "Guide Todo",
             subjectKind: .member,
             subjectMemberId: memberId,
-            anchorRef: AnchorRef(memberId: memberId, kind: .birthDate),
+            anchorRef: AnchorRef(ownerMemberId: memberId, kind: .birthDate),
             anchorOffset: nil,
             scheduleRule: rule,
             shiftIntent: .none,

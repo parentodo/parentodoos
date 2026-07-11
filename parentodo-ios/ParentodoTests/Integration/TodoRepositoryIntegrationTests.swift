@@ -71,7 +71,7 @@ struct TodoRepositoryIntegrationTests {
             "guide_id": guideId, "guide_document_id": guideId, "subject_kind": SubjectKind.member.rawValue,
             "subject_member_id": memberId, "guide_version": 1,
             "anchor_ref": ["owner_member_id": memberId, "kind": AnchorKind.birthDate.rawValue],
-            "started_at": Timestamp(date: Date(timeIntervalSince1970: 1_700_000_000)),
+            "subscribed_at": Timestamp(date: Date(timeIntervalSince1970: 1_700_000_000)),
             "created_at": Timestamp(date: Date(timeIntervalSince1970: 1_700_000_000)),
             "updated_at": Timestamp(date: updatedAt ?? Date(timeIntervalSince1970: 1_700_000_000)),
             "unsubscribed_at": unsubscribed ? Timestamp(date: Date()) : NSNull()
@@ -122,23 +122,6 @@ struct TodoRepositoryIntegrationTests {
         #expect(result.count == 1); #expect(result[0].isChild)
     }
 
-    @Test("createFromGuide routes a new subscription to subscribe")
-    @MainActor func createRoutesSubscribe() async throws {
-        let id = try await family(); let memberId = try await member(id); let g = guide()
-        let api = RecordingLifecycleAPI(); let repo = TodoRepository(lifecycleAPI: api)
-        try await repo.createFromGuide(familyId: id, guide: g, memberId: memberId)
-        #expect(api.calls == [.subscribe(guideId: g.id, memberId: memberId, revision: nil)])
-    }
-
-    @Test("createFromGuide routes an existing subscription to resubscribe with its revision")
-    @MainActor func createRoutesResubscribe() async throws {
-        let id = try await family(); let memberId = try await member(id); let g = guide()
-        let revision = Date(timeIntervalSince1970: 1_700_000_123)
-        try await subscription(id, guideId: g.id, memberId: memberId, updatedAt: revision, unsubscribed: true)
-        let api = RecordingLifecycleAPI(); let repo = TodoRepository(lifecycleAPI: api)
-        try await repo.createFromGuide(familyId: id, guide: g, memberId: memberId)
-        #expect(api.calls == [.resubscribe(guideId: g.id, memberId: memberId, revision: revision)])
-    }
 
     @Test("softDeleteTodo routes archive with the cached revision")
     @MainActor func archiveRoutesLifecycleAPI() async throws {
@@ -152,18 +135,16 @@ struct TodoRepositoryIntegrationTests {
 
 @MainActor
 private final class RecordingLifecycleAPI: TodoLifecycleAPIClient, @unchecked Sendable {
-    enum Call: Equatable { case subscribe(guideId: String, memberId: String, revision: Date?), resubscribe(guideId: String, memberId: String, revision: Date?), archive(familyId: String, todoId: String, revision: Date) }
+    enum Call: Equatable { case archive(familyId: String, todoId: String, revision: Date) }
     var calls: [Call] = []
     func apply(_ operation: TodoMutationOperation) async throws -> TodoMutationResult { TodoMutationResult(updatedAt: Date(), activityId: nil, acknowledgedAt: Date()) }
     func transitionTodoStatus(familyId: String, todoId: String, targetStatus: TodoStatus, expectedUpdatedAt: Date) async throws -> TodoMutationResult { result(at: expectedUpdatedAt) }
     func archiveTodo(familyId: String, todoId: String, expectedUpdatedAt: Date) async throws -> TodoMutationResult { calls.append(.archive(familyId: familyId, todoId: todoId, revision: expectedUpdatedAt)); return TodoMutationResult(updatedAt: expectedUpdatedAt, activityId: nil, acknowledgedAt: expectedUpdatedAt) }
     func restoreTodo(familyId: String, todoId: String, expectedUpdatedAt: Date) async throws -> TodoMutationResult { result(at: expectedUpdatedAt) }
     func hardDeleteExpiredTodo(familyId: String, todoId: String, expectedUpdatedAt: Date) async throws -> TodoMutationResult { result(at: expectedUpdatedAt) }
-    func subscribeGuide(guideId: String, subjectMemberId: String, expectedSubscriptionUpdatedAt: Date?) async throws { calls.append(.subscribe(guideId: guideId, memberId: subjectMemberId, revision: expectedSubscriptionUpdatedAt)) }
     private func result(at date: Date) -> TodoMutationResult {
         TodoMutationResult(updatedAt: date, activityId: nil, acknowledgedAt: date)
     }
-    func resubscribeGuide(guideId: String, subjectMemberId: String, expectedSubscriptionUpdatedAt: Date?) async throws { calls.append(.resubscribe(guideId: guideId, memberId: subjectMemberId, revision: expectedSubscriptionUpdatedAt)) }
     func upgradeGuide(guideId: String, subjectMemberId: String, toVersion: Int, expectedSubscriptionUpdatedAt: Date?) async throws {}
     func unsubscribeGuide(guideId: String, subjectMemberId: String, expectedSubscriptionUpdatedAt: Date?) async throws {}
     func shiftChain(familyId: String, targetTodoId: String, affectedTodoIds: [String], offset: DateComponents, expectedUpdatedAtByTodoId: [String: Date]) async throws {}

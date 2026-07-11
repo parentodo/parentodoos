@@ -19,7 +19,7 @@ struct ScheduleEditSheetRenderTests {
             precision: .week,
             dueAt: nil,
             memo: nil,
-            status: .open,
+            status: .pending,
             completedAt: nil,
             taskType: nil,
             createdAt: nil

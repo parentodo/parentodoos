@@ -10,7 +10,7 @@ struct FamilyDataStoreLifecycleMutationValidationTests {
     @Test("data store rejects invalid lifecycle states before repository write")
     func dataStoreRejectsInvalidLifecycleStatesBeforeRepositoryWrite() {
         assertInvalidLifecycleMutation(
-            todo: makeTodo(status: .deleted, pendingPurgeAt: now, previousStatus: .pending),
+            todo: makeTodo(status: .archived, pendingPurgeAt: now, previousStatus: .pending),
             action: { $0.archiveTodo("todo-1") },
             expectedError: "This Todo cannot be moved to the requested lifecycle state.",
             wroteToRepository: { $0.archiveCalled }
@@ -28,7 +28,7 @@ struct FamilyDataStoreLifecycleMutationValidationTests {
             wroteToRepository: { $0.undoDeleteCalled }
         )
         assertInvalidLifecycleMutation(
-            todo: makeTodo(status: .deleted, pendingPurgeAt: now, previousStatus: .pending),
+            todo: makeTodo(status: .pending, pendingPurgeAt: now, previousStatus: .pending),
             action: { $0.permanentlyDeleteTodo("todo-1", now: now) },
             expectedError: "This Todo cannot be moved to the requested lifecycle state.",
             wroteToRepository: { $0.permanentDeleteCalled }
@@ -121,7 +121,7 @@ struct FamilyDataStoreLifecycleMutationValidationTests {
             wroteToRepository: { $0.softDeleteCalled }
         )
         assertInvalidActorLifecycleMutation(
-            todo: makeTodo(status: .deleted, pendingPurgeAt: now, previousStatus: .pending),
+            todo: makeTodo(status: .pending, pendingPurgeAt: now, previousStatus: .pending),
             action: { $0.permanentlyDeleteTodo("todo-1", now: now) },
             wroteToRepository: { $0.permanentDeleteCalled }
         )
@@ -250,7 +250,6 @@ struct FamilyDataStoreLifecycleMutationValidationTests {
 
     private func makeTodo(
         status: TodoStatus,
-        includeDeletedAt: Bool = true,
         pendingPurgeAt: Date? = nil,
         previousStatus: TodoStatus? = nil,
         protectedArchivedMember: Bool = false
@@ -274,7 +273,7 @@ struct FamilyDataStoreLifecycleMutationValidationTests {
             createdAt: now,
             archivedAt: status == .archived ? now : nil,
             archivedBy: status == .archived ? "parent-1" : nil,
-            deletedAt: status == .deleted && includeDeletedAt ? now : nil,
+            deletedAt: nil,
             pendingPurgeAt: pendingPurgeAt,
             previousStatus: previousStatus
         )

@@ -32,8 +32,6 @@ struct FamilyDataStoreTests {
             makeTodo(id: "done", windowStart: "2020-01-01", windowEnd: "2020-01-03", status: .done),
             makeTodo(id: "skipped", windowStart: "2020-01-01", windowEnd: "2020-01-04", status: .skipped),
             makeTodo(id: "archived", windowStart: "2020-01-01", windowEnd: "2020-01-05", status: .archived),
-            makeTodo(id: "deleted", windowStart: "2020-01-01", windowEnd: "2020-01-06", status: .deleted),
-            makeTodo(id: "legacy-open", windowStart: "2020-01-01", windowEnd: "2020-01-07", status: .open),
             makeTodo(id: "future", windowStart: "2099-01-01", windowEnd: "2099-01-07", status: .pending)
         ]
         #expect(store.rescheduleItems.map(\.id) == ["earlier", "later"])
@@ -156,9 +154,9 @@ struct FamilyDataStoreTests {
     @MainActor func completionStats() {
         let store = FamilyDataStore()
         store.todos = [
-            makeTodo(id: "open1", windowStart: "2099-01-01", status: .open),
+            makeTodo(id: "pending1", windowStart: "2099-01-01", status: .pending),
             makeTodo(id: "done1", windowStart: "2099-01-02", status: .done),
-            makeTodo(id: "deleted1", windowStart: "2099-01-03", status: .deleted)
+            makeTodo(id: "archived1", windowStart: "2099-01-03", status: .archived)
         ]
         #expect(store.totalCount == 2)
         #expect(store.completedCount == 1)

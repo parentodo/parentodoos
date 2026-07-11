@@ -23,7 +23,7 @@ private func makeTodo(
     subjectMemberId: String? = nil,
     windowStart: String = relativeDateString(-30),
     windowEnd: String = relativeDateString(365),
-    status: TodoStatus = .open
+    status: TodoStatus = .pending
 ) -> Todo {
     Todo(
         id: id,
@@ -610,7 +610,7 @@ struct BriefingSchedulerCoverageTests {
             taskType: .trueFuzzyWindow,
             windowStart: "2026-04-12",
             windowEnd: "2026-04-12",
-            status: .open
+            status: .pending
         )
         let descs = BriefingScheduler.descriptors(
             track2Todos: [todo], today: today, briefingConfig: config
@@ -634,7 +634,7 @@ struct BriefingSchedulerCoverageTests {
             taskType: .trueFuzzyWindow,
             windowStart: "2026-05-01",
             windowEnd: "2026-05-05",
-            status: .open
+            status: .pending
         )
         let window = BriefingScheduler.assignBriefingWindow(todo: todo, today: today)
         #expect(window == .withinAMonth)
@@ -648,7 +648,7 @@ struct BriefingSchedulerCoverageTests {
             taskType: .trueFuzzyWindow,
             windowStart: "2026-05-01",
             windowEnd: "2026-05-05",
-            status: .open
+            status: .pending
         )
         let descs = BriefingScheduler.descriptors(track2Todos: [todo], today: today)
         #expect(descs.contains { $0.identifier == "briefing_within_a_month_repeating" })
@@ -662,7 +662,7 @@ struct BriefingSchedulerCoverageTests {
             taskType: .trueFuzzyWindow,
             windowStart: "2026-06-15",
             windowEnd: "2026-06-20",
-            status: .open
+            status: .pending
         )
         let window = BriefingScheduler.assignBriefingWindow(todo: todo, today: today)
         #expect(window == nil)
@@ -690,7 +690,7 @@ struct BriefingSchedulerCoverageTests {
             taskType: .trueFuzzyWindow,
             windowStart: "2026-04-12",
             windowEnd: "2026-04-12",
-            status: .open
+            status: .pending
         )
         let descs = BriefingScheduler.descriptors(
             track2Todos: [todo], today: today, briefingConfig: config
@@ -725,7 +725,7 @@ struct BriefingSchedulerCoverageTests {
             taskType: .trueFuzzyWindow,
             windowStart: "2026-04-08",
             windowEnd: "2026-04-14",
-            status: .open
+            status: .pending
         )
         let window = BriefingScheduler.assignBriefingWindow(todo: todo, today: today)
         // Should be thisWeek (range overlaps with Mon-Sun of current week)
@@ -741,7 +741,7 @@ struct BriefingSchedulerCoverageTests {
             taskType: .trueFuzzyWindow,
             windowStart: "2026-04-15",
             windowEnd: "2026-04-18",
-            status: .open
+            status: .pending
         )
         let window = BriefingScheduler.assignBriefingWindow(todo: todo, today: today)
         // Depending on calendar, should be nextWeek or thisWeek
@@ -831,7 +831,7 @@ struct BriefingSchedulerCoverageTests {
                 taskType: .trueFuzzyWindow,
                 windowStart: "2026-04-12",
                 windowEnd: "2026-04-12",
-                status: .open
+                status: .pending
             )
         }
         let config = BriefingDisplayConfig(maxPreviewItems: 2, locale: .current)
@@ -842,16 +842,16 @@ struct BriefingSchedulerCoverageTests {
         #expect(todayDesc.body.contains("+3 more"))
     }
 
-    @Test("descriptors with mix of open and done todos")
-    func mixedOpenAndDone() throws {
+    @Test("descriptors with mix of pending and done todos")
+    func mixedPendingAndDone() throws {
         let today = date(2026, 4, 12)
-        let openTodo = makeTodo(
-            id: "mix-open",
-            title: "Open task",
+        let pendingTodo = makeTodo(
+            id: "mix-pending",
+            title: "Pending task",
             taskType: .trueFuzzyWindow,
             windowStart: "2026-04-12",
             windowEnd: "2026-04-12",
-            status: .open
+            status: .pending
         )
         let doneTodo = makeTodo(
             id: "mix-done",
@@ -862,7 +862,7 @@ struct BriefingSchedulerCoverageTests {
             status: .done
         )
         let descs = BriefingScheduler.descriptors(
-            track2Todos: [openTodo, doneTodo], today: today
+            track2Todos: [pendingTodo, doneTodo], today: today
         )
         let todayDesc = try #require(descs.first(where: { $0.identifier.contains("today") }))
         #expect(todayDesc.title.contains("1 task pending"))
@@ -883,7 +883,7 @@ struct BriefingSchedulerCoverageTests {
             taskType: .trueFuzzyWindow,
             windowStart: "2026-05-01",
             windowEnd: "2026-05-05",
-            status: .open
+            status: .pending
         )
         let descs = BriefingScheduler.descriptors(
             track2Todos: [todo], today: today, briefingConfig: config
@@ -1080,7 +1080,13 @@ private final class ThrowingMockNotificationCenter: NotificationScheduling, @unc
 private final class FailingMockTodoRepository: TodoRepositoryProtocol {
     struct MockError: Error {}
 
-    func createFromGuide(familyId: String, guide: Guide, memberId: String) async throws {
+    func createFromGuide(
+        familyId: String,
+        guide: Guide,
+        memberId: String,
+        anchorDate: Date,
+        actorMemberId: String
+    ) async throws {
         throw MockError()
     }
     func fetchTodos(familyId: String) async throws -> [Todo] { throw MockError() }
