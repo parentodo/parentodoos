@@ -15,6 +15,7 @@
 종합 정책 검증: 10개 해결된 정책을 28개 사용자 시나리오와 4개 심각도 차원에서 검증
 
 - [[data-model-decisions.integration-test-v2]] — Integration Test 우선 데이터 모델 결정 v2 (H1-H10, C1-C5 반영)
+- [[review-data-model-v2-implementation-bugs-2026-07-10]] — 데이터 모델 v2 대비 현재 구현 버그 검토 보고서 (BLOCK)
 - [[review-integration-test-scenarios]] — Phase 1 구현 검증용 Integration Test 시나리오
 - [[VALIDATION-SUMMARY]] — 검증 결과 요약 (4 CRITICAL + 2 HIGH 갭 식별, 3주간 개선 로드맵)
 - [[invariant-inventory]] — Step 0: 20개 불변식 (5개 상태 머신 정책)
