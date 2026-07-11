@@ -4,16 +4,8 @@ import Foundation
 
 // MARK: - FamilyDataStore Shift & Mutation Tests
 
-@Suite("FamilyDataStore Shifts", .serialized, .tags(.integration))
+@Suite("FamilyDataStore Shifts")
 struct FamilyDataStoreShiftTests {
-
-    init() async throws {
-        guard await EmulatorSetup.isEmulatorReachable() else {
-            throw EmulatorSkip()
-        }
-        await EmulatorSetup.configure()
-        await MainActor.run { UserRepository.useEmulators = true }
-    }
 
     private func makeTodo(
         id: String,
@@ -315,13 +307,7 @@ struct FamilyDataStoreShiftTests {
         #expect(familyRepo.archiveMemberCalled)
         #expect(familyRepo.capturedArchivedMemberId == "m1")
         #expect(familyRepo.capturedArchivedByUserId == "user-1")
-        #expect(todoRepo.batchUpdateCalled)
-        #expect(todoRepo.capturedBatchUpdates.map(\.todoId) == ["active"])
-        #expect(
-            todoRepo.capturedBatchUpdates.first?.fields["previous_status"] as? String
-                == TodoStatus.pending.rawValue
-        )
-        #expect(todoRepo.capturedActorMemberId == "parent-1")
+        #expect(todoRepo.batchUpdateCalled == false)
         #expect(store.members[0].isArchived)
         #expect(store.members[0].archivedBy == "user-1")
         #expect(store.todos.first { $0.id == "active" }?.status == .archived)
@@ -330,8 +316,8 @@ struct FamilyDataStoreShiftTests {
         #expect(store.todos.first { $0.id == "other" }?.status == .pending)
     }
 
-    @Test("restoreMember restores archived member todos to stored previous status")
-    @MainActor func restoreMemberRestoresArchivedTodos() async throws {
+    @Test("restoreMember delegates one server operation without sequential Todo restores")
+    @MainActor func restoreMemberDelegatesOneServerOperation() async throws {
         let todoRepo = MockTodoRepository()
         let familyRepo = MockFamilyRepository()
         let store = FamilyDataStore(todoRepo: todoRepo, familyRepo: familyRepo)
@@ -355,17 +341,10 @@ struct FamilyDataStoreShiftTests {
 
         #expect(familyRepo.restoreMemberCalled)
         #expect(familyRepo.capturedRestoredMemberId == "m1")
-        #expect(todoRepo.batchUpdateCalled)
-        #expect(todoRepo.capturedBatchUpdates.map(\.todoId) == ["archived"])
-        #expect(
-            todoRepo.capturedBatchUpdates.first?.fields["status"] as? String
-                == TodoStatus.skipped.rawValue
-        )
-        #expect(todoRepo.capturedActorMemberId == "parent-1")
+        #expect(!todoRepo.restoreCalled)
         #expect(store.members[0].isArchived == false)
-        #expect(store.todos.first { $0.id == "archived" }?.status == .skipped)
-        #expect(store.todos.first { $0.id == "archived" }?.previousStatus == nil)
-        #expect(store.todos.first { $0.id == "done" }?.status == .done)
+        #expect(store.todos.first { $0.id == "archived" }?.status == .archived)
+        #expect(store.todos.first { $0.id == "archived" }?.previousStatus == .skipped)
     }
 
     @Test("departParent archives self parent through repository")
@@ -384,8 +363,4 @@ struct FamilyDataStoreShiftTests {
         #expect(familyRepo.capturedDepartedUserId == "user-1")
         #expect(store.members[0].isArchived)
     }
-}
-
-private struct EmulatorSkip: Error, CustomStringConvertible {
-    let description = "Firebase emulator not reachable — skipping integration tests"
 }

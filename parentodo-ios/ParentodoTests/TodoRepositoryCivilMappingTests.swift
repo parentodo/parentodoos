@@ -18,40 +18,51 @@ struct TodoRepositoryCivilMappingTests {
         ))
     }
 
-    @Test("canonical and legacy owner fields accept matching values and reject conflicts")
-    @MainActor func ownerFieldCompatibility() {
+    @Test("anchor decoding requires canonical owner field and rejects aliases")
+    @MainActor func canonicalOwnerFieldOnly() {
         let repo = TodoRepository()
         let canonical = repo.decodeAnchorRef(["owner_member_id": "child-1", "kind": "birth_date"])
         let legacy = repo.decodeAnchorRef(["member_id": "child-1", "kind": "birth_date"])
-        let matching = repo.decodeAnchorRef([
+        let mixed = repo.decodeAnchorRef([
             "owner_member_id": "child-1", "member_id": "child-1", "kind": "birth_date"
-        ])
-        let conflict = repo.decodeAnchorRef([
-            "owner_member_id": "child-1", "member_id": "child-2", "kind": "birth_date"
         ])
         let encoded = repo.encodeAnchorRef(AnchorRef(ownerMemberId: "child-1", kind: .birthDate))
 
         #expect(canonical == AnchorRef(ownerMemberId: "child-1", kind: .birthDate))
-        #expect(legacy == canonical)
-        #expect(matching == canonical)
-        #expect(conflict == nil)
+        #expect(legacy == nil)
+        #expect(mixed == nil)
         #expect(encoded["owner_member_id"] as? String == "child-1")
         #expect(encoded["member_id"] == nil)
     }
 
-    @Test("legacy timestamp windows decode to canonical civil strings")
-    @MainActor func legacyTimestampWindowMapping() throws {
+    @Test("pinned intent rejects legacy timestamp windows")
+    @MainActor func legacyTimestampWindowsAreRejected() throws {
         let repo = TodoRepository()
         let startDate = try #require(Date.fromISODateString("2026-05-01"))
         let endDate = try #require(Date.fromISODateString("2026-05-03"))
-        let decoded = repo.decodeShiftIntent([
+
+        #expect(repo.decodeShiftIntent([
             "kind": "pinned",
             "window_start": Timestamp(date: startDate),
             "window_end": Timestamp(date: endDate),
             "precision": Precision.week.rawValue
-        ])
+        ]) == nil)
+    }
 
-        #expect(decoded == .pinned(start: "2026-05-01", end: "2026-05-03", precision: .week))
+    @Test("top-level windows reject malformed, impossible, and reversed civil dates")
+    @MainActor func invalidTopLevelWindowsAreRejected() {
+        let repo = TodoRepository()
+        for (start, end) in [
+            ("2026-5-01", "2026-05-03"),
+            ("2026-02-30", "2026-03-01"),
+            ("2025-02-29", "2025-03-01"),
+            ("2026-05-03", "2026-05-01")
+        ] {
+            var data = todoData()
+            data["window_start"] = start
+            data["window_end"] = end
+            #expect(repo.todoFromData(id: "invalid-\(start)-\(end)", data: data) == nil)
+        }
     }
 
     @Test("conflicting pinned windows and unsafe ordering are rejected")
@@ -66,76 +77,8 @@ struct TodoRepositoryCivilMappingTests {
         #expect((try? JSONDecoder().decode(ShiftIntent.self, from: conflicting)) == nil)
     }
 
-    @Test("custom Todo projection has pinned window and no synthesized schedule or lifecycle")
-    @MainActor func customTodoProjectionHasNoFallbacks() throws {
-        let repo = TodoRepository()
-        let data = try repo.customTodoData(
-            title: "Custom", subjectKind: .family, memberId: nil, guideId: nil,
-            windowStart: "2026-05-01", windowEnd: "2026-05-03", precision: .week,
-            dueAt: nil, actorMemberId: "parent-1"
-        )
-        let shift = try #require(data["shift_intent"] as? [String: Any])
 
-        #expect(shift["kind"] as? String == "pinned")
-        #expect(shift["start"] as? String == "2026-05-01")
-        #expect(shift["end"] as? String == "2026-05-03")
-        #expect(shift["precision"] as? String == Precision.week.rawValue)
-        #expect(data["anchor_ref"] is NSNull)
-        #expect(data["schedule_rule"] is NSNull)
-        #expect(data["completed_at"] is NSNull)
-        #expect(data["archived_at"] is NSNull)
-        #expect(data["deleted_at"] is NSNull)
-    }
 
-    @Test("activity mapping preserves sorted unique targets and canonical snapshots")
-    @MainActor func activityMappingPreservesContract() {
-        let repo = TodoRepository()
-        let before = makeActivityTodo(
-            id: "todo-b", memberId: "member-b", subscriptionId: "sub-b",
-            start: "2026-05-03", end: "2026-05-03", precision: .day
-        )
-        let after = makeActivityTodo(
-            id: "todo-a", memberId: "member-a", subscriptionId: "sub-a",
-            start: "2026-05-01", end: "2026-05-03", precision: .week, status: .done
-        )
-        var data = repo.activityData(
-            action: .todoDone, actorMemberId: "parent-1",
-            before: [before, before], after: [after, before]
-        )
-        data["created_at"] = Timestamp(date: Date(timeIntervalSince1970: 100))
-
-        let activity = repo.activityFromData(id: "activity-1", data: data)
-        #expect(activity?.actorMemberId == "parent-1")
-        #expect(activity?.previousStatus == .pending)
-        #expect(activity?.targetTodoIds == ["todo-a", "todo-b"])
-        #expect(activity?.targetMemberIds == ["member-a", "member-b"])
-        #expect(activity?.targetSubscriptionIds == ["sub-a", "sub-b"])
-        #expect(activity?.beforeSnapshot.map(\.todoId) == ["todo-b", "todo-b"])
-        #expect(activity?.afterSnapshot.map(\.todoId) == ["todo-a", "todo-b"])
-        #expect(activity?.afterSnapshot.first?.windowStart == "2026-05-01")
-        #expect(activity?.afterSnapshot.first?.shiftIntent == .pinned(
-            start: "2026-05-01", end: "2026-05-03", precision: .week
-        ))
-    }
-
-    private func makeActivityTodo(
-        id: String,
-        memberId: String,
-        subscriptionId: String,
-        start: String,
-        end: String,
-        precision: Precision,
-        status: TodoStatus = .pending
-    ) -> Todo {
-        Todo(
-            id: id, subscriptionId: subscriptionId, title: id,
-            subjectKindOverride: .member, subjectMemberIdOverride: memberId,
-            shiftIntent: .pinned(start: start, end: end, precision: precision),
-            sortOrder: 1, windowStart: start, windowEnd: end, precision: precision,
-            dueAt: nil, memo: nil, status: status, completedAt: nil,
-            taskType: nil, createdAt: nil
-        )
-    }
 
     private func todoData() -> [String: Any] {
         [

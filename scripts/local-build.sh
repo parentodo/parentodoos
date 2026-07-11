@@ -7,7 +7,7 @@
 #   ./scripts/local-build.sh --deploy dev  # test + coverage check + build + TestFlight (dev)
 #   ./scripts/local-build.sh --deploy prod # test + coverage check + build + TestFlight (prod)
 #   ./scripts/local-build.sh --skip-tests  # build without tests/coverage
-#   ./scripts/local-build.sh --min-coverage 50  # override minimum coverage (default: 60)
+#   ./scripts/local-build.sh --min-coverage 80  # override minimum coverage (default: 80)
 #   ./scripts/local-build.sh --clean        # clean stale DerivedData before building
 #   ./scripts/local-build.sh --clean-only   # just clean stale data, no build
 
@@ -77,7 +77,7 @@ while [[ $# -gt 0 ]]; do
       echo "  --device           Build and install on connected USB device"
       echo "  --deploy dev       Build and upload to TestFlight (dev)"
       echo "  --deploy prod      Build and upload to TestFlight (prod)"
-      echo "  --min-coverage N   Minimum coverage percentage (default: 60, unit-only)"
+      echo "  --min-coverage N   Minimum merged unit + integration coverage percentage (default: $MIN_COVERAGE)"
       echo "  --clean            Clean stale DerivedData before building"
       echo "  --clean-only       Just clean stale data, no build"
       echo "  --skip-preflight   Skip the 14-check preflight-doctor (not recommended)"
@@ -197,10 +197,10 @@ if [ "$SKIP_TESTS" = false ]; then
     | sort -u
   )
   if [ "${#INTEGRATION_SUITES[@]}" -eq 0 ]; then
-    log "WARNING: no integration suites found in $INTEGRATION_DIR — integration pass will run all tests (may deadlock)"
-  else
-    log "Discovered ${#INTEGRATION_SUITES[@]} integration suite(s): ${INTEGRATION_SUITES[*]}"
+    log "ERROR: no integration suites found in $INTEGRATION_DIR; refusing an unfiltered pass"
+    exit 1
   fi
+  log "Discovered ${#INTEGRATION_SUITES[@]} integration suite(s): ${INTEGRATION_SUITES[*]}"
 
   # ─── Enforce integration test naming convention ──────────────────────────
   # Two violations would silently leak integration tests into the unit pass,
@@ -234,7 +234,7 @@ if [ "$SKIP_TESTS" = false ]; then
   while IFS= read -r file; do
     VIOLATIONS+=("B: $file — references emulator helpers from outside Integration/")
   done < <(
-    grep -rlE '(EmulatorSetup|\.useEmulator\()' \
+    grep -rlE --include='*.swift' '(EmulatorSetup|\.useEmulator\()' \
       "$IOS_DIR/ParentodoTests" 2>/dev/null \
       | grep -v "^${INTEGRATION_DIR}/" || true
   )
@@ -260,10 +260,12 @@ if [ "$SKIP_TESTS" = false ]; then
 
     local signing_flags=(CODE_SIGN_IDENTITY=-)
     if [ "$label" = "ui" ]; then
-      local team
-      team=$(grep '^DEVELOPMENT_TEAM=' "$IOS_DIR/.env" 2>/dev/null | head -1 | cut -d= -f2)
-      if [ -z "${team:-}" ]; then
-        log "ERROR: DEVELOPMENT_TEAM not found in parentodo-ios/.env; UI Auth tests require simulator signing for Keychain access"
+      local team="${DEVELOPMENT_TEAM:-}"
+      if [ -z "$team" ]; then
+        team=$(grep '^DEVELOPMENT_TEAM=' "$IOS_DIR/.env" 2>/dev/null | head -1 | cut -d= -f2)
+      fi
+      if [ -z "$team" ]; then
+        log "ERROR: DEVELOPMENT_TEAM is unset and absent from parentodo-ios/.env; UI Auth tests require simulator signing for Keychain access"
         return 1
       fi
       signing_flags=(
@@ -437,7 +439,7 @@ if [ "$SKIP_TESTS" = false ]; then
   fi
 
   # ── Step 2: Check code coverage ──────────────────────────────────────────
-  if [ -d "$XCRESULT_UNIT" ]; then
+  if [ -d "$XCRESULT_UNIT" ] && [ -d "$XCRESULT_INTEGRATION" ]; then
     log "Checking code coverage (minimum: ${MIN_COVERAGE}%)..."
 
     # Aggregate coverage across unit + integration xcresults. Different passes
@@ -458,11 +460,13 @@ import sys, json, subprocess
 VIEW_DIRS = ('/Views/', '/FeltDollViews.swift', '/SharedComponents.swift', 'ParentodoApp.swift', 'ObjCExceptionCatcher.m', 'AppleSignInCoordinator.swift')
 file_coverage = {}
 for xcresult in sys.argv[1:]:
-    try:
-        out = subprocess.check_output(['xcrun', 'xccov', 'view', '--report', '--json', xcresult], text=True, stderr=subprocess.DEVNULL)
-    except subprocess.CalledProcessError:
-        continue
+    out = subprocess.check_output(
+        ['xcrun', 'xccov', 'view', '--report', '--json', xcresult],
+        text=True
+    )
     data = json.loads(out)
+    if not any(t.get('name') == 'Parentodo.app' for t in data.get('targets', [])):
+        raise RuntimeError(f'Parentodo.app coverage target missing from {xcresult}')
     for t in data.get('targets', []):
         if t['name'] != 'Parentodo.app':
             continue
@@ -493,7 +497,8 @@ else:
 
     log "Coverage check passed"
   else
-    log "Warning: No xcresult bundle found at $XCRESULT — skipping coverage check"
+    log "ERROR: Unit and integration xcresult bundles are both required for coverage"
+    exit 1
   fi
 
   # Clean test bundle artifacts from app to prevent launch crashes.
@@ -563,7 +568,10 @@ if [ "$DEVICE" = true ]; then
   xcrun devicectl device install app --device "$DEVICE_ID" "$APP_PATH" 2>&1
 
   log "Launching app..."
-  xcrun devicectl device process launch --device "$DEVICE_ID" com.2pac.parentodo.dev 2>&1 || true
+  if ! xcrun devicectl device process launch --device "$DEVICE_ID" com.2pac.parentodo.dev 2>&1; then
+    log "ERROR: App installation succeeded but device launch failed"
+    exit 1
+  fi
 
   log "App running on $DEVICE_NAME"
 

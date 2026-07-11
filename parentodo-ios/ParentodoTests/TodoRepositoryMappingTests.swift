@@ -85,35 +85,102 @@ struct TodoRepositoryMappingTests {
         #expect(todo.activitySnapshot.completedBy == nil)
     }
 
-    @Test("Todo projection uses subject fields instead of legacy assignee fallback")
-    func todoProjectionUsesSubjectFieldsOnly() throws {
-        let todo = Todo(
-            id: "todo-subject",
-            guideId: "guide-1",
-            subscriptionId: "sub-1",
-            title: "Subject Todo",
-            subjectKindOverride: .member,
-            subjectMemberIdOverride: "subject-member",
-            anchorRef: AnchorRef(memberId: "subject-member", kind: .birthDate),
-            scheduleRule: ScheduleRule(distance: DateComponents(day: 1)),
-            shiftIntent: .none,
-            guideVersion: 2,
-            sortOrder: 1,
-            windowStart: "2026-06-01",
-            windowEnd: "2026-06-02",
-            precision: .day,
-            dueAt: nil,
-            memo: nil,
-            status: .pending,
-            completedAt: nil,
-            taskType: nil,
-            createdAt: nil
-        )
+    @Test("Todo decoding rejects malformed present optional metadata")
+    @MainActor func malformedOptionalMetadataIsRejected() {
+        let repo = TodoRepository()
+        for overrides: [String: Any] in [
+            ["updated_by": 42],
+            ["completed_by": ["member"]],
+            ["updated_at": "2026-05-01"],
+            ["subject_kind": "unknown"],
+            ["task_type": 7],
+            ["anchor_ref": ["member_id": "legacy", "kind": "birth_date"]]
+        ] {
+            #expect(repo.todoFromData(id: "malformed", data: todoData(overrides)) == nil)
+        }
+    }
+
+    @Test("Todo mapper uses canonical subject and anchor fields without legacy fallback")
+    @MainActor func todoProjectionUsesCanonicalSubjectFieldsOnly() throws {
+        let repo = TodoRepository()
+        let todo = try #require(repo.todoFromData(id: "todo-subject", data: todoData([
+            "guide_id": "guide-1",
+            "subscription_id": "sub-1",
+            "subject_kind": SubjectKind.member.rawValue,
+            "subject_member_id": "subject-member",
+            "assigned_member_id": "legacy-member",
+            "anchor_ref": [
+                "owner_member_id": "subject-member",
+                "kind": AnchorKind.birthDate.rawValue
+            ],
+            "shift_intent": [
+                "kind": "pinned",
+                "start": "2026-05-01",
+                "end": "2026-05-03",
+                "precision": Precision.week.rawValue
+            ]
+        ])))
 
         #expect(todo.subjectKind == .member)
         #expect(todo.subjectMemberId == "subject-member")
         #expect(todo.persistenceContract.anchorRef?.memberId == "subject-member")
         #expect(todo.activitySnapshot.subjectMemberId == "subject-member")
         try todo.persistenceContract.validatePersistence()
+    }
+    @Test("Guide generation projection is atomic and deterministic")
+    @MainActor func guideGenerationProjection() throws {
+        let repo = TodoRepository()
+        let old = todoData(["subscription_id": "sub-1", "title": "Old", "window_start": "2026-05-02"])
+        let candidate = todoData(["subscription_id": "sub-1", "title": "New", "window_start": "2026-05-01"])
+        let addition: [String: Any] = [
+            "subscription_id": "sub-1",
+            "pending_generation": [
+                "operation_id": "op-2", "version": 2, "status": "hidden",
+                "payload": todoData(["title": "Added", "window_start": "2026-05-03"])
+            ]
+        ]
+        let staged = repo.projectedTodos(
+            documents: [("old", old), ("addition", addition)],
+            activeOperationBySubscription: ["sub-1": "op-1"]
+        )
+        #expect(staged.map(\.id) == ["old"])
+        #expect(repo.projectedTodos(
+            documents: [("addition", addition)],
+            activeOperationBySubscription: [:]
+        ).isEmpty)
+        #expect(repo.projectedTodos(
+            documents: [("old", old)],
+            activeOperationBySubscription: ["sub-1": "op-1"],
+            inactiveSubscriptionIds: ["sub-1"]
+        ).isEmpty)
+
+        let flipped = repo.projectedTodos(
+            documents: [
+                ("old", old.merging(["pending_generation": [
+                    "operation_id": "op-2", "version": 2, "status": "hidden",
+                    "payload": todoData(["title": "Old replacement", "window_start": "2026-05-02"])
+                ]]) { _, new in new }),
+                ("candidate", candidate.merging(["pending_generation": [
+                    "operation_id": "op-2", "version": 2, "status": "hidden",
+                    "payload": todoData(["title": "New", "window_start": "2026-05-01"])
+                ]]) { _, new in new })
+            ],
+            activeOperationBySubscription: ["sub-1": "op-2"]
+        )
+        #expect(flipped.map(\.id) == ["candidate", "old"])
+        #expect(flipped.map(\.title) == ["New", "Old replacement"])
+    }
+
+    @Test("Legacy and custom Todos pass through generation projection")
+    @MainActor func legacyAndCustomProjection() {
+        let repo = TodoRepository()
+        let rows = repo.projectedTodos(
+            documents: [
+                ("legacy", todoData()),
+                ("custom", todoData(["title": "Custom"]))
+            ],
+            activeOperationBySubscription: [:]
+        )
+        #expect(rows.map(\.id) == ["custom", "legacy"])
     }
 }

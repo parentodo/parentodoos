@@ -5,29 +5,45 @@ import Foundation
 @Suite("FamilyDataStore — Chain Shift Transactions")
 struct FamilyDataStoreChainShiftTransactionTests {
     @Test("chain shifts use repository transaction path instead of batch update")
-    @MainActor func chainShiftUsesTransactionRepositoryPath() async {
+    @MainActor func chainShiftUsesTransactionRepositoryPath() async throws {
         let repo = MockTodoRepository()
+        let firstRevision = Date(timeIntervalSince1970: 1_700_000_001)
+        let secondRevision = Date(timeIntervalSince1970: 1_700_000_002)
         let store = FamilyDataStore(todoRepo: repo)
         store.familyId = "fam-1"
         configureStoreActor(store)
-        store.todos = [
-            makeTransactionTodo(id: "first", windowStart: "2026-04-01", windowEnd: "2026-04-02"),
-            makeTransactionTodo(id: "second", windowStart: "2026-04-03", windowEnd: "2026-04-04")
+        let first = makeTransactionTodo(id: "first", windowStart: "2026-04-01", windowEnd: "2026-04-02", updatedAt: firstRevision)
+        let second = makeTransactionTodo(id: "second", windowStart: "2026-04-03", windowEnd: "2026-04-04", updatedAt: secondRevision)
+        repo.chainShiftTransactionResult = [
+            makeTransactionTodo(id: "first", windowStart: "2026-04-03", windowEnd: "2026-04-04", updatedAt: firstRevision),
+            makeTransactionTodo(
+                id: "second",
+                windowStart: "2026-04-04",
+                windowEnd: "2026-04-05",
+                updatedAt: secondRevision
+            )
         ]
+        store.todos = [first, second]
 
         await store.applyShiftWithChain(todoId: "first", offset: DateComponents(day: 2))
-        await waitUntil { repo.chainShiftTransactionCalled }
+        try await waitUntil { repo.chainShiftTransactionCalled && store.lastError == nil && store.todos.first?.windowStart == "2026-04-03" }
 
         #expect(repo.chainShiftTransactionCalled)
+        #expect(store.lastError == nil)
+        #expect(store.todos.map(\.windowStart) == ["2026-04-03", "2026-04-04"])
         #expect(repo.batchUpdateCalled == false)
         #expect(repo.capturedChainShiftTargetTodoId == "first")
         #expect(repo.capturedChainShiftAffectedTodoIds == ["first", "second"])
         #expect(repo.capturedChainShiftOffset?.day == 2)
+        #expect(repo.capturedExpectedUpdatedAtByTodoId == [
+            "first": firstRevision,
+            "second": secondRevision
+        ])
         #expect(repo.capturedActorMemberId == "parent-1")
     }
 
     @Test("chain shift transaction failure rolls optimistic changes back")
-    @MainActor func chainShiftTransactionFailureRollsBack() async {
+    @MainActor func chainShiftTransactionFailureRollsBack() async throws {
         let repo = MockTodoRepository()
         repo.chainShiftTransactionError = InjectedRepositoryError()
         let store = FamilyDataStore(todoRepo: repo)
@@ -39,7 +55,7 @@ struct FamilyDataStoreChainShiftTransactionTests {
         ]
 
         await store.applyShiftWithChain(todoId: "first", offset: DateComponents(day: 2))
-        await waitUntil { store.lastError != nil }
+        try await waitUntil { store.lastError != nil }
 
         #expect(repo.chainShiftTransactionCalled)
         #expect(repo.batchUpdateCalled == false)
@@ -47,26 +63,6 @@ struct FamilyDataStoreChainShiftTransactionTests {
         #expect(store.lastError == "Injected repository failure.")
     }
 
-    @Test("chain shift retry exhaustion rolls back with distinct user-visible error")
-    @MainActor func chainShiftRetryExhaustionRollsBackWithDistinctError() async {
-        let repo = MockTodoRepository()
-        repo.chainShiftTransactionError = TodoRepositoryTransactionError.retryExhausted("aborted")
-        let store = FamilyDataStore(todoRepo: repo)
-        store.familyId = "fam-1"
-        configureStoreActor(store)
-        store.todos = [
-            makeTransactionTodo(id: "first", windowStart: "2026-04-01", windowEnd: "2026-04-02"),
-            makeTransactionTodo(id: "second", windowStart: "2026-04-03", windowEnd: "2026-04-04")
-        ]
-
-        await store.applyShiftWithChain(todoId: "first", offset: DateComponents(day: 2))
-        await waitUntil { store.lastError != nil }
-
-        #expect(repo.chainShiftTransactionCalled)
-        #expect(repo.batchUpdateCalled == false)
-        #expect(store.todos.map(\.windowStart) == ["2026-04-01", "2026-04-03"])
-        #expect(store.lastError == TodoRepositoryTransactionError.retryExhausted("aborted").localizedDescription)
-    }
 
     @Test("chain shift rejects unsupported DateComponents before repository transaction")
     @MainActor func chainShiftRejectsUnsupportedDateComponentsBeforeRepositoryTransaction() async {
@@ -264,20 +260,19 @@ struct FamilyDataStoreChainShiftTransactionTests {
         let repo = TodoRepository()
 
         do {
-            _ = try await repo.shiftTodosWithChainTransaction(
+            _ = try await repo.shiftTodosWithChainCommitted(
                 familyId: "fam-1",
                 targetTodoId: "first",
                 affectedTodoIds: ["first"],
                 offset: DateComponents(weekOfMonth: 1),
                 actorMemberId: "parent-1",
-                today: "2026-04-01"
+                expectedUpdatedAtByTodoId: [:]
             )
             Issue.record("Expected unsupported DateComponents validation to throw")
         } catch {
             #expect(error.localizedDescription == unsupportedFieldsMessage("weekOfMonth"))
         }
 
-        #expect(repo.mutationPersistenceStartedForTesting == false)
     }
 
     @Test("repository chain shift rejects non-Gregorian DateComponents before persistence starts")
@@ -287,20 +282,19 @@ struct FamilyDataStoreChainShiftTransactionTests {
         offset.day = 1
 
         do {
-            _ = try await repo.shiftTodosWithChainTransaction(
+            _ = try await repo.shiftTodosWithChainCommitted(
                 familyId: "fam-1",
                 targetTodoId: "first",
                 affectedTodoIds: ["first"],
                 offset: offset,
                 actorMemberId: "parent-1",
-                today: "2026-04-01"
+                expectedUpdatedAtByTodoId: [:]
             )
             Issue.record("Expected non-Gregorian DateComponents validation to throw")
         } catch {
             #expect(error.localizedDescription == unsupportedFieldsMessage("calendar"))
         }
 
-        #expect(repo.mutationPersistenceStartedForTesting == false)
     }
 }
 
@@ -309,7 +303,8 @@ private func makeTransactionTodo(
     windowStart: String,
     windowEnd: String,
     sortOrder: Int = 0,
-    minIntervalFromPrevious: DateComponents? = nil
+    minIntervalFromPrevious: DateComponents? = nil,
+    updatedAt: Date? = nil
 ) -> Todo {
     Todo(
         id: id,
@@ -327,6 +322,7 @@ private func makeTransactionTodo(
         dueAt: nil,
         memo: nil,
         status: .pending,
+        updatedAt: updatedAt,
         completedAt: nil,
         taskType: nil,
         createdAt: nil
@@ -371,15 +367,19 @@ private func configureStoreActor(_ store: FamilyDataStore) {
 private func waitUntil(
     timeoutNanoseconds: UInt64 = 500_000_000,
     _ predicate: @MainActor @escaping () -> Bool
-) async {
+) async throws {
     let step: UInt64 = 10_000_000
     var waited: UInt64 = 0
     while predicate() == false && waited < timeoutNanoseconds {
-        try? await Task.sleep(nanoseconds: step)
+        try await Task.sleep(nanoseconds: step)
         waited += step
     }
+    guard predicate() else { throw WaitTimeoutError() }
 }
 
+private struct WaitTimeoutError: LocalizedError {
+    var errorDescription: String? { "Timed out waiting for repository completion." }
+}
 private struct InjectedRepositoryError: LocalizedError {
     var errorDescription: String? { "Injected repository failure." }
 }

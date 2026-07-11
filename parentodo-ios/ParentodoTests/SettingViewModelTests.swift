@@ -3,62 +3,188 @@ import Testing
 
 @Suite("SettingViewModel")
 struct SettingViewModelTests {
+    private struct TestFailure: Error {}
 
     @MainActor
     private static func makeSUT(
         authError: Error? = nil
-    ) -> (SettingViewModel, MockAuthRepository, AppState) {
+    ) -> (SettingViewModel, MockAuthRepository, MockTodoRepository, MockUserRepository, AppState) {
         let auth = MockAuthRepository()
         auth.stubbedError = authError
+        let todo = MockTodoRepository()
+        let user = MockUserRepository()
         let appState = AppState()
         appState.currentFlow = .main
         appState.currentUserUID = "test-uid"
-        let vm = SettingViewModel(authRepository: auth, appState: appState)
-        return (vm, auth, appState)
+        let viewModel = SettingViewModel(
+            authRepository: auth,
+            todoRepository: todo,
+            appState: appState
+        )
+        viewModel.configureInvite(userRepository: user, familyRepository: MockFamilyRepository())
+        return (viewModel, auth, todo, user, appState)
     }
 
-    @Test("initial state has no errors and is not logging out")
-    @MainActor func initialState() {
-        let (vm, _, _) = Self.makeSUT()
-        #expect(vm.showLogoutConfirmation == false)
-        #expect(vm.logoutError == nil)
-        #expect(vm.isLoggingOut == false)
+    @Test("logout confirmation loads an empty pending summary before presenting")
+    @MainActor func emptySummaryConfirmation() async {
+        let (viewModel, _, _, _, _) = Self.makeSUT()
+
+        await viewModel.requestLogoutConfirmation()
+
+        #expect(viewModel.showLogoutConfirmation)
+        #expect(viewModel.pendingSummary?.hasPendingMutations == false)
+        #expect(
+            viewModel.confirmationMessage.contains(
+                AppStrings.localized(
+                    "settings.pending.none",
+                    defaultValue: "There are no pending changes."
+                )
+            )
+        )
     }
 
-    @Test("performLogout success sets flow to login and clears state")
+    @Test("logout confirmation warns with the exact pending mutation count")
+    @MainActor func pendingSummaryWarning() async {
+        let (viewModel, _, todo, _, _) = Self.makeSUT()
+        todo.pendingSummary = TodoMutationPendingSummary(count: 3, earliestSequence: 4)
+
+        await viewModel.requestLogoutConfirmation()
+
+        #expect(viewModel.showLogoutConfirmation)
+        let warning = String(
+            format: AppStrings.localized(
+                "settings.pending.count",
+                defaultValue: "%d pending changes remain."
+            ),
+            3
+        )
+        let expected = String(
+            format: AppStrings.localized(
+                "settings.logout.confirm_pending",
+                defaultValue: "Logging out clears pending changes on this device. %@ Continue?"
+            ),
+            warning
+        )
+        #expect(viewModel.confirmationMessage == expected)
+    }
+
+    @Test("summary failure blocks destructive confirmation")
+    @MainActor func summaryFailureBlocksConfirmation() async {
+        let (viewModel, _, todo, _, _) = Self.makeSUT()
+        todo.pendingSummaryError = TestFailure()
+
+        await viewModel.requestLogoutConfirmation()
+
+        #expect(viewModel.showLogoutConfirmation == false)
+        #expect(viewModel.pendingSummaryError != nil)
+    }
+
+    @Test("logout clears the family queue before signing out")
     @MainActor func performLogoutSuccess() async {
-        let (vm, auth, appState) = Self.makeSUT()
-        await vm.performLogout()
-        #expect(auth.signOutCalled == true)
+        let (viewModel, auth, todo, _, appState) = Self.makeSUT()
+        await viewModel.requestLogoutConfirmation()
+
+        await viewModel.performLogout()
+
+        #expect(todo.clearedPendingFamilyId == "mock-family-id")
+        #expect(auth.signOutCalled)
+        #expect(viewModel.eventEvidence == [
+            "logout.queue.cleanup.started",
+            "logout.queue.cleanup.committed",
+            "logout.auth.signOut.started",
+            "logout.auth.signOut.committed"
+        ])
         #expect(appState.currentFlow == .login)
         #expect(appState.currentUserUID == nil)
-        #expect(appState.pendingMagicLinkURL == nil)
-        #expect(vm.isLoggingOut == false)
     }
 
-    @Test("performLogout error sets logoutError")
-    @MainActor func performLogoutError() async {
-        let (vm, _, _) = Self.makeSUT(authError: AuthError.missingGoogleToken)
-        await vm.performLogout()
-        #expect(vm.logoutError != nil)
-        #expect(vm.isLoggingOut == false)
+    @Test("queue cleanup failure prevents sign out and preserves app state")
+    @MainActor func cleanupFailurePreventsLogout() async {
+        let (viewModel, auth, todo, _, appState) = Self.makeSUT()
+        todo.clearPendingError = TestFailure()
+        await viewModel.requestLogoutConfirmation()
+
+        await viewModel.performLogout()
+
+        #expect(auth.signOutCalled == false)
+        #expect(appState.currentFlow == .main)
+        #expect(appState.currentUserUID == "test-uid")
+        #expect(viewModel.logoutError != nil)
     }
 
-    @Test("performLogout guards against concurrent calls")
+    @Test("leaving a family departs remotely before cleaning the local queue")
+    @MainActor func performLeaveSuccess() async {
+        let auth = MockAuthRepository()
+        let todo = MockTodoRepository()
+        let family = MockFamilyRepository()
+        let user = MockUserRepository()
+        let state = AppState()
+        state.currentFlow = .main
+        state.currentUserUID = "test-uid"
+        let viewModel = SettingViewModel(authRepository: auth, todoRepository: todo, appState: state)
+        viewModel.configureInvite(userRepository: user, familyRepository: family)
+
+        await viewModel.requestLeaveConfirmation(memberID: "member-1")
+        await viewModel.performLeave()
+
+        #expect(family.departParentCalled)
+        #expect(todo.clearedPendingFamilyId == "mock-family-id")
+        #expect(viewModel.eventEvidence == [
+            "leave.remoteDeparture.started",
+            "leave.remoteDeparture.committed",
+            "leave.queue.cleanup.started",
+            "leave.queue.cleanup.committed"
+        ])
+        #expect(state.currentFlow == .onboarding)
+    }
+
+    @Test("post-departure queue cleanup failure still transitions to onboarding")
+    @MainActor func performLeaveCleanupFailure() async {
+        let auth = MockAuthRepository()
+        let todo = MockTodoRepository()
+        todo.clearPendingError = TestFailure()
+        let family = MockFamilyRepository()
+        let user = MockUserRepository()
+        let state = AppState()
+        state.currentFlow = .main
+        state.currentUserUID = "test-uid"
+        let viewModel = SettingViewModel(authRepository: auth, todoRepository: todo, appState: state)
+        viewModel.configureInvite(userRepository: user, familyRepository: family)
+
+        await viewModel.requestLeaveConfirmation(memberID: "member-1")
+        await viewModel.performLeave()
+
+        #expect(family.departParentCalled)
+        #expect(state.currentFlow == .onboarding)
+        #expect(viewModel.logoutError != nil)
+        #expect(viewModel.eventEvidence == [
+            "leave.remoteDeparture.started",
+            "leave.remoteDeparture.committed",
+            "leave.queue.cleanup.started",
+            "leave.queue.cleanup.failed"
+        ])
+    }
+    @Test("concurrent logout guard performs no auth side effect")
     @MainActor func performLogoutGuard() async {
-        let (vm, _, _) = Self.makeSUT()
-        vm.isLoggingOut = true
-        await vm.performLogout()
-        // signOut should not have been called since isLoggingOut was true
-        // isLoggingOut remains true since guard returned early
-        #expect(vm.isLoggingOut == true)
+        let (viewModel, auth, _, _, _) = Self.makeSUT()
+        viewModel.isLoggingOut = true
+
+        await viewModel.performLogout()
+
+        #expect(auth.signOutCalled == false)
+        #expect(viewModel.isLoggingOut)
     }
 
-    @Test("performLogout resets isLoggingOut after completion")
-    @MainActor func performLogoutResetsLoading() async {
-        let (vm, _, _) = Self.makeSUT()
-        #expect(vm.isLoggingOut == false)
-        await vm.performLogout()
-        #expect(vm.isLoggingOut == false)
+    @Test("missing invite dependencies produce a diagnosed error")
+    @MainActor func missingInviteDependenciesAreVisible() {
+        let auth = MockAuthRepository()
+        let state = AppState()
+        state.currentUserUID = "test-uid"
+        let viewModel = SettingViewModel(authRepository: auth, appState: state)
+
+        viewModel.createAndShareInvite()
+
+        #expect(viewModel.inviteError != nil)
+        #expect(viewModel.isCreatingInvite == false)
     }
 }

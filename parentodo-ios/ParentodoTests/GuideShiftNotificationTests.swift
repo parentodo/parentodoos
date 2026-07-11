@@ -53,10 +53,6 @@ struct GuideShiftNotificationTests {
 
         let todos = Self.buildTodosFromGuide()
 
-        print("=== Phase 2: Resolved windows (before shift) ===")
-        for todo in todos {
-            print("  \(todo.title): \(todo.windowStart) ~ \(todo.windowEnd)")
-        }
 
         for todo in todos {
             guard let startDate = Date.fromISODateString(todo.windowStart) else {
@@ -89,16 +85,16 @@ struct GuideShiftNotificationTests {
     // MARK: - Phase 4: Shift mechanics
 
     @Test("shiftWithChain moves first item to today and shifts all subsequent by same delta")
-    func shiftWithChainMechanics() {
+    func shiftWithChainMechanics() throws {
         let today = Self.referenceToday
         var todos = Self.buildTodosFromGuide()
         let firstTodo = todos[0]
 
         // Delta: pull from ~Aug 2026 to Apr 13, 2026
-        let deltaDays = ScheduleShiftService.daysBetween(firstTodo.windowStart, today.isoDateString)
+        let deltaDays = try ScheduleShiftService.daysBetween(firstTodo.windowStart, today.isoDateString)
         #expect(deltaDays < 0, "Delta should be negative (pulling future → today), got \(deltaDays)")
 
-        let shifted = ScheduleShiftService.shiftWithChain(
+        let shifted = try ScheduleShiftService.shiftWithChain(
             target: firstTodo,
             allTodos: todos,
             deltaDays: deltaDays,
@@ -115,14 +111,10 @@ struct GuideShiftNotificationTests {
             }
         }
 
-        print("=== Phase 4: After shift (delta: \(deltaDays)d) ===")
-        for todo in todos {
-            print("  \(todo.title): \(todo.windowStart) ~ \(todo.windowEnd)")
-        }
 
         // First todo should now start around today
         let firstStart = todos[0].windowStart
-        let daysDiff = abs(ScheduleShiftService.daysBetween(firstStart, today.isoDateString))
+        let daysDiff = abs(try ScheduleShiftService.daysBetween(firstStart, today.isoDateString))
         #expect(daysDiff <= 1, "First todo should be within 1d of today, got \(firstStart) (diff=\(daysDiff))")
 
         // All todos should accumulate the same relative shift intent.
@@ -135,20 +127,20 @@ struct GuideShiftNotificationTests {
         }
 
         // Relative spacing preserved: item 2 should be ~30d after item 1
-        let gap1to2 = ScheduleShiftService.daysBetween(todos[0].windowStart, todos[1].windowStart)
+        let gap1to2 = try ScheduleShiftService.daysBetween(todos[0].windowStart, todos[1].windowStart)
         #expect(gap1to2 > 20, "Gap item1→item2 should be ~1 month, got \(gap1to2)d")
     }
 
     // MARK: - Phase 5: BriefingScheduler finds windows after shift
 
     @Test("After shift, BriefingScheduler assigns windows for todos within 30-day range")
-    func windowsAfterShift() {
+    func windowsAfterShift() throws {
         let today = Self.referenceToday
         var todos = Self.buildTodosFromGuide()
 
         // Shift
-        let deltaDays = ScheduleShiftService.daysBetween(todos[0].windowStart, today.isoDateString)
-        let shifted = ScheduleShiftService.shiftWithChain(
+        let deltaDays = try ScheduleShiftService.daysBetween(todos[0].windowStart, today.isoDateString)
+        let shifted = try ScheduleShiftService.shiftWithChain(
             target: todos[0], allTodos: todos, deltaDays: deltaDays,
             today: today.isoDateString
         )
@@ -166,10 +158,6 @@ struct GuideShiftNotificationTests {
             if window != nil { inWindowCount += 1 }
         }
 
-        print("=== Phase 5: BriefingWindow assignments ===")
-        for (title, ws, we, win) in todosWithWindow {
-            print("  \(title): \(ws)~\(we) → \(win?.rawValue ?? "nil")")
-        }
 
         // First todo (shifted to today) MUST be in .today window
         #expect(
@@ -184,13 +172,13 @@ struct GuideShiftNotificationTests {
     // MARK: - Phase 6: BriefingScheduler.descriptors produces output
 
     @Test("BriefingScheduler produces descriptors for shifted todos in window")
-    func descriptorsAfterShift() {
+    func descriptorsAfterShift() throws {
         let today = Self.referenceToday
         var todos = Self.buildTodosFromGuide()
 
         // Shift
-        let deltaDays = ScheduleShiftService.daysBetween(todos[0].windowStart, today.isoDateString)
-        let shifted = ScheduleShiftService.shiftWithChain(
+        let deltaDays = try ScheduleShiftService.daysBetween(todos[0].windowStart, today.isoDateString)
+        let shifted = try ScheduleShiftService.shiftWithChain(
             target: todos[0], allTodos: todos, deltaDays: deltaDays,
             today: today.isoDateString
         )
@@ -208,10 +196,6 @@ struct GuideShiftNotificationTests {
             briefingConfig: .systemDefault
         )
 
-        print("=== Phase 6: BriefingScheduler descriptors ===")
-        for desc in descriptors {
-            print("  \(desc.identifier): \(desc.title) (repeats=\(desc.repeats), priority=\(desc.priority))")
-        }
 
         #expect(!descriptors.isEmpty, "Should produce at least 1 briefing descriptor after shift")
 
@@ -244,22 +228,27 @@ struct GuideShiftNotificationTests {
             )
         ]
 
+        let beforeGeneration = coordinator.rescheduleGeneration
         coordinator.rescheduleOnForeground()
-        // Yield main actor to let the coordinator's Task complete
-        try await Task.sleep(for: .milliseconds(300))
+        try await coordinator.waitForRescheduleForTesting(after: beforeGeneration)
 
         let beforeCount = mockCenter.addedIdentifiers.count
-        print("=== Phase 7A: Before shift — \(beforeCount) notifications ===")
-        for id in mockCenter.addedIdentifiers { print("  \(id)") }
 
         #expect(beforeCount == 0, "Before shift: no notifications expected, got \(beforeCount)")
 
         // --- Phase B: Shift first item to today ---
-        let deltaDays = ScheduleShiftService.daysBetween(todos[0].windowStart, now.isoDateString)
-        let shifted = ScheduleShiftService.shiftWithChain(
+        let deltaDays = try ScheduleShiftService.daysBetween(todos[0].windowStart, now.isoDateString)
+        let shifted = try ScheduleShiftService.shiftWithChain(
             target: todos[0], allTodos: todos, deltaDays: deltaDays,
             today: now.isoDateString
         )
+        #expect(shifted.allSatisfy { todo in
+            todo.subjectKind == .member
+                && todo.subjectMemberId == "child-1"
+                && todo.anchorRef?.ownerMemberId == "child-1"
+                && todo.anchorRef?.kind == .schoolEntryDate
+                && todo.subscriptionId == "test-subscription-8th"
+        })
         for s in shifted {
             if let idx = todos.firstIndex(where: { $0.id == s.id }) { todos[idx] = s }
         }
@@ -267,18 +256,11 @@ struct GuideShiftNotificationTests {
         // --- Phase C: After shift → should have notifications ---
         mockCenter.reset()
         coordinator.todos = todos
+        let afterGeneration = coordinator.rescheduleGeneration
         coordinator.rescheduleOnForeground()
-        try await Task.sleep(for: .milliseconds(300))
+        try await coordinator.waitForRescheduleForTesting(after: afterGeneration)
 
         let afterCount = mockCenter.addedIdentifiers.count
-
-        print("=== Phase 7C: After shift (delta: \(deltaDays)d) — \(afterCount) notifications ===")
-        for id in mockCenter.addedIdentifiers { print("  \(id)") }
-        print("--- Todo windows (with briefing window assignment) ---")
-        for todo in todos {
-            let window = BriefingScheduler.assignBriefingWindow(todo: todo, today: now)
-            print("  \(todo.title): \(todo.windowStart)~\(todo.windowEnd) → \(window?.rawValue ?? "nil")")
-        }
 
         #expect(afterCount > 0, "After shift: should have at least 1 notification, got \(afterCount)")
         #expect(
@@ -287,66 +269,6 @@ struct GuideShiftNotificationTests {
         )
     }
 
-    // MARK: - Diagnostic: print all resolved dates
-
-    @Test("Diagnostic: print full resolved timeline for us_ca_grade_8 with 7th grader")
-    func diagnosticTimeline() {
-        let today = Self.referenceToday
-        let cal = Calendar(identifier: .gregorian)
-        let todos = Self.buildTodosFromGuide()
-
-        // Shift
-        let deltaDays = ScheduleShiftService.daysBetween(todos[0].windowStart, today.isoDateString)
-        var shiftedTodos = todos
-        let shifted = ScheduleShiftService.shiftWithChain(
-            target: shiftedTodos[0], allTodos: shiftedTodos, deltaDays: deltaDays,
-            today: today.isoDateString
-        )
-        for s in shifted {
-            if let idx = shiftedTodos.firstIndex(where: { $0.id == s.id }) { shiftedTodos[idx] = s }
-        }
-
-        let thirtyDaysOut = cal.date(byAdding: .day, value: 30, to: today)!
-
-        print("========================================")
-        print("Reference today: \(today.isoDateString)")
-        print("30-day horizon:  \(thirtyDaysOut.isoDateString)")
-        print("Shift delta:     \(deltaDays) days")
-        print("========================================")
-        print("")
-        print("BEFORE SHIFT:")
-        for todo in todos {
-            let bw = BriefingScheduler.assignBriefingWindow(todo: todo, today: today)
-            print("  [\(todo.sortOrder)] \(todo.title)")
-            print("       window: \(todo.windowStart) ~ \(todo.windowEnd)")
-            print("       briefing: \(bw?.rawValue ?? "nil")")
-        }
-        print("")
-        print("AFTER SHIFT:")
-        for todo in shiftedTodos {
-            let bw = BriefingScheduler.assignBriefingWindow(todo: todo, today: today)
-            let inRange = isInRange(
-                start: todo.windowStart, end: todo.windowEnd,
-                today: today, thirtyDays: thirtyDaysOut
-            )
-            print("  [\(todo.sortOrder)] \(todo.title)")
-            print("       window: \(todo.windowStart) ~ \(todo.windowEnd)")
-            print("       briefing: \(bw?.rawValue ?? "nil")  |  in30dRange: \(inRange)")
-        }
-
-        // Descriptors
-        let track2 = shiftedTodos.filter { TrackClassifier.classify(todo: $0) == .track2Briefing }
-        let descs = BriefingScheduler.descriptors(
-            track2Todos: track2, today: today, briefingConfig: .systemDefault
-        )
-        print("")
-        print("DESCRIPTORS (\(descs.count)):")
-        for d in descs {
-            print("  \(d.identifier) — \(d.title)")
-            print("       trigger: \(d.triggerDate) repeats: \(d.repeats)")
-        }
-        print("========================================")
-    }
 
     // MARK: - Helpers
 
@@ -357,12 +279,6 @@ struct GuideShiftNotificationTests {
         components.day = day
         components.hour = 12
         return Calendar(identifier: .gregorian).date(from: components)!
-    }
-
-    private func isInRange(start: String, end: String, today: Date, thirtyDays: Date) -> Bool {
-        guard let s = Date.fromISODateString(start),
-              let e = Date.fromISODateString(end) else { return false }
-        return s <= thirtyDays && e >= today
     }
 
     /// Build Todo objects from the full us_ca_grade_8 guide resolved against the 7th grader's anchor.
@@ -382,7 +298,11 @@ struct GuideShiftNotificationTests {
             return Todo(
                 id: "todo-g8-\(idx + 1)",
                 guideId: guideId,
+                subscriptionId: "test-subscription-8th",
                 title: item.title,
+                subjectKindOverride: .member,
+                subjectMemberIdOverride: "child-1",
+                anchorRef: AnchorRef(ownerMemberId: "child-1", kind: .schoolEntryDate),
                 scheduleRule: item.scheduleRule,
                 sortOrder: item.sortOrder,
                 windowStart: window.windowStart,

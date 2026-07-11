@@ -188,17 +188,9 @@ final class OnboardingFlowViewModel {
 
                 guard matches else { continue }
 
-                let anchorDate = ScheduleResolver.resolveAnchorDate(
-                    anchorType: guide.anchorType,
-                    birthDate: input.birthDate,
-                    isBorn: input.isBorn,
-                    schoolSystem: guide.schoolSystem
-                )
-
                 try await familyDataStore.createFromGuide(
                     guide: guide,
-                    memberId: memberId,
-                    anchorDate: anchorDate
+                    memberId: memberId
                 )
             }
         }

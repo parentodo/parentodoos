@@ -24,10 +24,13 @@ extension SQLiteTodoMutationStoreRepository {
         }
         if !hasLog {
             try createV2Schema()
-        } else if version < Self.schemaVersion || !(try isV2Log()) {
-            try migrateLegacyLog()
         } else {
-            try ensureV2Objects()
+            let hasV2Log = try isV2Log()
+            if version < Self.schemaVersion || !hasV2Log {
+                try migrateLegacyLog()
+            } else {
+                try ensureV2Objects()
+            }
         }
         try ensureMetaVersion()
         try execute("PRAGMA user_version = 2;")
@@ -37,7 +40,10 @@ extension SQLiteTodoMutationStoreRepository {
         guard hasMeta else { return try scalarInt("PRAGMA user_version;") }
         let query = "SELECT value FROM mutation_meta "
             + "WHERE key='schema_version' LIMIT 1;"
-        return Int(try scalarString(query) ?? "0") ?? 0
+        guard let value = try scalarString(query), let version = Int(value) else {
+            throw StoreError.migration("malformed schema metadata")
+        }
+        return version
     }
 
     private func createV2Schema() throws {
@@ -51,7 +57,8 @@ extension SQLiteTodoMutationStoreRepository {
               result BLOB, last_error TEXT, operation_id TEXT,
               next_retry_at REAL NOT NULL DEFAULT 0, server_activity_id TEXT,
               last_error_code TEXT, updated_at REAL NOT NULL DEFAULT 0,
-              acked_at REAL, UNIQUE(family_id, todo_id, sequence)
+              acked_at REAL, provenance_operation_id TEXT,
+              UNIQUE(family_id, todo_id, sequence)
             );
             CREATE TABLE IF NOT EXISTS mutation_dead_letters (
               id TEXT PRIMARY KEY NOT NULL, family_id TEXT NOT NULL,
@@ -130,7 +137,8 @@ extension SQLiteTodoMutationStoreRepository {
             ("server_activity_id", "TEXT"),
             ("last_error_code", "TEXT"),
             ("updated_at", "REAL NOT NULL DEFAULT 0"),
-            ("acked_at", "REAL")
+            ("acked_at", "REAL"),
+            ("provenance_operation_id", "TEXT")
         ]
         for (name, definition) in columns where try !tableHasColumn("mutation_log", name) {
             try execute("ALTER TABLE mutation_log ADD COLUMN \(name) \(definition);")
@@ -153,9 +161,10 @@ extension SQLiteTodoMutationStoreRepository {
             """)
     }
 
-    var hasRetainedV1Backup: Bool {
-        (try? withLock { try tableExists("mutation_log_v1_backup") }) ?? false
+    func retainedV1BackupExists() throws -> Bool {
+        try withLock { try tableExists("mutation_log_v1_backup") }
     }
+
 
     func acknowledgeV2Reconciliation() throws {
         try withLock {
@@ -186,7 +195,7 @@ extension SQLiteTodoMutationStoreRepository {
         var message: UnsafeMutablePointer<Int8>?
         defer { if let message { sqlite3_free(message) } }
         guard sqlite3_exec(db, sql, nil, nil, &message) == SQLITE_OK else {
-            throw StoreError.sqlite(message.map(String.init(cString:)) ?? errorMessage)
+            throw StoreError.sqlite(message.map { String(cString: $0) } ?? errorMessage)
         }
     }
 
@@ -203,6 +212,20 @@ extension SQLiteTodoMutationStoreRepository {
         return Int(sqlite3_column_int64(statement, 0))
     }
 
+    func execute(_ sql: String, binds: [Any]) throws {
+        guard let db else { throw StoreError.sqlite("closed") }
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { throw StoreError.sqlite(errorMessage) }
+        defer { sqlite3_finalize(statement) }
+        for (offset, value) in binds.enumerated() {
+            let index = Int32(offset + 1)
+            if let text = value as? String { bind(text, statement, index) }
+            else if let number = value as? Double { sqlite3_bind_double(statement, index, number) }
+            else if let data = value as? Data { bind(data, statement, index) }
+            else { throw StoreError.sqlite("unsupported bind") }
+        }
+        guard sqlite3_step(statement) == SQLITE_DONE else { throw StoreError.sqlite(errorMessage) }
+    }
     private func scalarString(_ sql: String) throws -> String? {
         guard let db else { throw StoreError.sqlite("closed") }
         var statement: OpaquePointer?
@@ -262,6 +285,7 @@ extension SQLiteTodoMutationStoreRepository {
 
     func decode(_ statement: OpaquePointer?) throws -> TodoMutationOperation {
         guard let statement,
+              let id = sqlite3_column_text(statement, 0),
               let family = sqlite3_column_text(statement, 1),
               let todo = sqlite3_column_text(statement, 2),
               let kind = sqlite3_column_text(statement, 4),
@@ -278,12 +302,16 @@ extension SQLiteTodoMutationStoreRepository {
         }
         let result = try decodeResult(statement)
         return TodoMutationOperation(
+            id: String(cString: id),
             familyId: String(cString: family), todoId: String(cString: todo),
             sequence: sqlite3_column_int64(statement, 3), payload: payload,
             expectedUpdatedAt: date(statement, 6), createdAt: date(statement, 7),
             state: mutationState, attemptCount: Int(sqlite3_column_int(statement, 9)),
             result: result,
-            lastError: sqlite3_column_text(statement, 11).map(String.init(cString:))
+            lastError: sqlite3_column_text(statement, 11).map(String.init(cString:)),
+            nextRetryAt: date(statement, 13),
+            lastErrorCode: sqlite3_column_text(statement, 14).map(String.init(cString:)),
+            provenanceOperationId: sqlite3_column_text(statement, 16).map(String.init(cString:))
         )
     }
 

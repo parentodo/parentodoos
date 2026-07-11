@@ -14,7 +14,6 @@ extension TodoRepository {
         let expected = try await lifecycleUpdatedAt(familyId: familyId, todoId: todoId)
         guard let api = lifecycleAPI else { throw TodoRepositoryMutationError.storeUnavailable }
         _ = try await api.archiveTodo(familyId: familyId, todoId: todoId, expectedUpdatedAt: expected)
-        markMutationPersistenceStartedForTesting()
     }
 
     func restoreTodo(familyId: String, todoId: String, actorMemberId: String) async throws {
@@ -22,7 +21,6 @@ extension TodoRepository {
         let expected = try await lifecycleUpdatedAt(familyId: familyId, todoId: todoId)
         guard let api = lifecycleAPI else { throw TodoRepositoryMutationError.storeUnavailable }
         _ = try await api.restoreTodo(familyId: familyId, todoId: todoId, expectedUpdatedAt: expected)
-        markMutationPersistenceStartedForTesting()
     }
 
     func undoDeleteTodo(familyId: String, todoId: String, actorMemberId: String) async throws {
@@ -34,7 +32,6 @@ extension TodoRepository {
         let expected = try await lifecycleUpdatedAt(familyId: familyId, todoId: todoId)
         guard let api = lifecycleAPI else { throw TodoRepositoryMutationError.storeUnavailable }
         _ = try await api.hardDeleteExpiredTodo(familyId: familyId, todoId: todoId, expectedUpdatedAt: expected)
-        markMutationPersistenceStartedForTesting()
     }
 
     private func lifecycleUpdatedAt(familyId: String, todoId: String) async throws -> Date {

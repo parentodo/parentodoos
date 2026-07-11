@@ -1,4 +1,5 @@
 const ARCHIVE_RETENTION_DAYS = 30;
+const { digest } = require("./lifecycle-operations");
 const ACTIVE_TODO_STATUSES = new Set(["pending", "done", "skipped"]);
 const ANCHOR_FIELDS = ["birth_date", "is_born", "anchors"];
 const FAMILY_HARD_DELETE_SUBCOLLECTIONS = [
@@ -35,20 +36,29 @@ function addDays(date, days) {
   return next;
 }
 
-function archiveFields(previousStatus, now) {
+function archiveFields(previousStatus, now, completion = {}, archivedBy = "system") {
   if (!ACTIVE_TODO_STATUSES.has(previousStatus)) {
     throw new Error(`Cannot archive non-recoverable todo status: ${previousStatus}`);
   }
+  const completionProvenance = previousStatus === "done"
+    ? {
+      status: "done",
+      completed_at: completion.completed_at ?? null,
+      completed_by: completion.completed_by ?? null,
+    }
+    : null;
   return {
     status: "archived",
-    archived_at: null,
-    archived_by: null,
+    archived_at: now,
+    archived_by: archivedBy,
     deleted_at: null,
     completed_at: null,
     completed_by: null,
+    completion_provenance: completionProvenance,
     pending_purge_at: addDays(now, ARCHIVE_RETENTION_DAYS),
     previous_status: previousStatus,
     updated_at: now,
+    updated_by: archivedBy,
   };
 }
 
@@ -281,12 +291,16 @@ function planMemberAnchorRecalculation({ todos = [] }, memberId, beforeMember = 
       const anchorDate = resolveMemberAnchorDate(afterMember, kind, memberId);
       if (!anchorDate) return [];
       const window = resolveWindow(anchorDate, todo.schedule_rule, relativeOffsetComponents(todo));
+      const anchorOffset = todo.anchor_offset || todo.shift_intent?.offset || {};
       return [{
         id: todo.id,
         fields: {
           ...window,
-          anchor_ref: { ...todo.anchor_ref, owner_member_id: todo.anchor_ref.owner_member_id || memberId },
-          anchor_offset: todo.anchor_offset || todo.shift_intent?.offset || {},
+          anchor_ref: {
+            owner_member_id: todo.anchor_ref.owner_member_id || memberId,
+            kind: todo.anchor_ref.kind,
+          },
+          anchor_offset: Object.keys(anchorOffset).length ? anchorOffset : null,
           updated_at: now,
           updated_by: "system",
         },
@@ -373,6 +387,7 @@ function validateChainIntent(intent) {
 
 function planChainShiftCommit({
   beforeTodos = [],
+  predecessorTodo = null,
   targetTodoId,
   chainIntent,
   expectedUpdatedAtByTodoId,
@@ -389,11 +404,15 @@ function planChainShiftCommit({
 
   const targetIndex = beforeTodos.findIndex((todo) => todo.id === targetTodoId);
   if (targetIndex < 0) throw new Error("target_not_in_scope");
-  const predecessor = [...beforeTodos.slice(0, targetIndex)].reverse()[0];
-  const authoritative = [...(predecessor ? [predecessor] : []), ...beforeTodos.slice(targetIndex)];
+  const authoritative = beforeTodos.slice(targetIndex);
   const expectedIds = authoritative.map((todo) => todo.id).sort();
   const suppliedIds = Object.keys(expectedUpdatedAtByTodoId).sort();
-  if (expectedIds.length !== suppliedIds.length || expectedIds.some((id, index) => id !== suppliedIds[index])) {
+  const legacyFullScope = targetIndex > 0
+    && suppliedIds.length === beforeTodos.length
+    && beforeTodos.every((todo) => suppliedIds.includes(todo.id));
+  if (legacyFullScope && !predecessorTodo) predecessorTodo = beforeTodos[targetIndex - 1];
+  if (!legacyFullScope
+    && (expectedIds.length !== suppliedIds.length || expectedIds.some((id, index) => id !== suppliedIds[index]))) {
     throw new Error("incomplete_chain_scope");
   }
 
@@ -420,21 +439,44 @@ function planChainShiftCommit({
       start = addCalendarComponents(currentStart, chainIntent.offset);
       end = addCalendarComponents(currentEnd, chainIntent.offset);
     }
+    let resultingIntent = chainIntent;
+    if (chainIntent.kind === "pinned") {
+      resultingIntent = {
+        kind: "pinned",
+        start: isoDateString(start),
+        end: isoDateString(end),
+        precision: todo.precision || "day",
+      };
+    } else if (authoritative.length === 1
+      && !todo.guide_id
+      && !todo.subscription_id
+      && chainIntent.kind === "relativeOffset") {
+      resultingIntent = {
+        kind: "pinned",
+        start: isoDateString(start),
+        end: isoDateString(end),
+        precision: todo.precision || "day",
+      };
+    }
     return {
       id: todo.id,
       fields: {
         window_start: isoDateString(start),
         window_end: isoDateString(end),
         precision: todo.precision || "day",
-        shift_intent: chainIntent,
-        anchor_offset: chainIntent.offset || todo.anchor_offset || {},
+        shift_intent: resultingIntent,
+        anchor_offset: resultingIntent.offset || todo.anchor_offset || {},
       },
     };
   });
-  const merged = authoritative.map((todo) => {
-    const update = updates.find((row) => row.id === todo.id);
-    return { ...todo, ...update.fields };
-  });
+  const merged = [
+    ...beforeTodos.slice(0, targetIndex),
+    ...(predecessorTodo ? [predecessorTodo] : []),
+    ...authoritative.map((todo) => {
+      const update = updates.find((row) => row.id === todo.id);
+      return { ...todo, ...update.fields };
+    }),
+  ];
   const violations = validateMinIntervalChain(merged.filter((todo) => ACTIVE_TODO_STATUSES.has(todo.status)));
   if (violations.length) return chainShiftConflictResult(violations.map((row) => row.todoId), authoritative, actorMemberId, now, violations);
 
@@ -467,30 +509,68 @@ function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = []
   const itemsById = normalizeGuideItems(guide);
   const membersById = new Map(members.map((member) => [member.id, member]));
   const subscriptionIds = new Set(subscriptions.map((subscription) => subscription.id));
-  const subscriptionUpdates = subscriptions.map((subscription) => ({
-    id: subscription.id,
-    fields: {
-      pending_generation: {
-        operation_id: null,
-        version: toVersion,
-        hash: guide.hash || guide.guide_hash || null,
-        status: "hidden",
+  const guideHash = guide.hash || guide.guide_hash || null;
+  const subscriptionUpdates = subscriptions.map((subscription) => {
+    const payload = { guide_version: toVersion, guide_hash: guideHash };
+    return {
+      id: subscription.id,
+      fields: {
+        pending_generation: {
+          operation_id: null,
+          version: toVersion,
+          hash: digest(payload),
+          status: "hidden",
+          payload,
+        },
+        updated_at: now,
       },
-      updated_at: now,
-    },
-  })).sort((a, b) => a.id.localeCompare(b.id));
+    };
+  }).sort((a, b) => a.id.localeCompare(b.id));
 
   const todoUpdates = [];
   for (const todo of todos) {
     if (!subscriptionIds.has(todo.subscription_id) || !activeTodoForGuideUpgrade(todo)) continue;
     const item = itemsById.get(todo.source_guide_item_id);
-    if (!item || !item.schedule_rule) throw new Error("incomplete_guide_payload");
+    if (!item) {
+      const removal = {
+        operation_id: null,
+        version: toVersion,
+        hash: digest({
+          removed: true,
+          subscriptionId: todo.subscription_id,
+          sourceGuideItemId: todo.source_guide_item_id,
+        }),
+        status: "hidden",
+        removed: true,
+      };
+      todoUpdates.push({
+        id: todo.id,
+        ref: todo.ref,
+        before: todo,
+        fields: {
+          pending_generation: removal,
+          updated_at: now,
+          updated_by: "system",
+        },
+      });
+      continue;
+    }
+    if (!item.schedule_rule) throw new Error("incomplete_guide_payload");
     const anchorRef = todo.anchor_ref || subscriptions.find((row) => row.id === todo.subscription_id)?.anchor_ref;
     const memberId = anchorRef?.owner_member_id || anchorRef?.member_id || todo.subject_member_id;
     const member = membersById.get(memberId);
     const anchorDate = member && resolveMemberAnchorDate(member, anchorRef?.kind || "birth_date", memberId);
     if (!anchorDate) throw new Error("incomplete_guide_anchor");
     const window = resolveWindow(anchorDate, item.schedule_rule, relativeOffsetComponents(todo));
+    const payload = {
+      title: item.title || todo.title,
+      task_type: item.task_type ?? item.taskType ?? todo.task_type ?? null,
+      schedule_rule: item.schedule_rule,
+      sort_order: item.sort_order,
+      ...window,
+      guide_version: toVersion,
+      guide_hash: guideHash,
+    };
     todoUpdates.push({
       id: todo.id,
       ref: todo.ref,
@@ -499,17 +579,10 @@ function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = []
         pending_generation: {
           operation_id: null,
           version: toVersion,
-          hash: guide.hash || guide.guide_hash || null,
-          payload: {
-            title: item.title || todo.title,
-            task_type: item.task_type ?? item.taskType ?? todo.task_type ?? null,
-            schedule_rule: item.schedule_rule,
-            sort_order: item.sort_order,
-            ...window,
-          },
+          hash: digest(payload),
+          status: "hidden",
+          payload,
         },
-        pending_guide_version: toVersion,
-        pending_guide_hash: guide.hash || guide.guide_hash || null,
         updated_at: now,
         updated_by: "system",
       },
@@ -534,7 +607,7 @@ function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = []
     created_at: now,
   }));
 
-  return { subscriptionUpdates, todoUpdates, activities, generation: { version: toVersion, hash: guide.hash || guide.guide_hash || null } };
+  return { subscriptionUpdates, todoUpdates, activities, generation: { version: toVersion, hash: guideHash } };
 }
 function planLegacyDocumentAliasReconciliation(
   before = {},
@@ -590,10 +663,6 @@ function chainShiftConflictResult(todoIds, beforeTodos, actorMemberId, now, viol
 module.exports = {
   isStrictCivilDate,
   validateChainIntent,
-  validateMinIntervalChain,
-  planCriticalGuideUpgrade,
-  planLegacyDocumentAliasReconciliation,
-  toDate,
   ARCHIVE_RETENTION_DAYS,
   ACTIVE_TODO_STATUSES,
   FAMILY_HARD_DELETE_SUBCOLLECTIONS,

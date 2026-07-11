@@ -7,6 +7,7 @@ final class MockNotificationCenter: NotificationScheduling, @unchecked Sendable 
 
     // Spy state
     var addedIdentifiers: [String] = []
+    var addedBodies: [String: String] = [:]
     var addHistory: [String] = []
     var removedIdentifiers: [String] = []
     var allRemoved = false
@@ -38,6 +39,7 @@ final class MockNotificationCenter: NotificationScheduling, @unchecked Sendable 
         if let error = addShouldThrow { throw error }
         addedIdentifiers.append(identifier)
         addHistory.append(identifier)
+        addedBodies[identifier] = body
         mutationSignal.signal()
     }
 
@@ -75,6 +77,7 @@ final class MockNotificationCenter: NotificationScheduling, @unchecked Sendable 
         addedIdentifiers.removeAll()
         addHistory.removeAll()
         removedIdentifiers.removeAll()
+        addedBodies.removeAll()
         allRemoved = false
         authorizationRequested = false
         categoriesRegistered = false

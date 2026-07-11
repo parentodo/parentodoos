@@ -1,7 +1,9 @@
 import Foundation
 import FirebaseAuth
 import FirebaseCore
+import FirebaseFirestore
 
+@MainActor
 protocol TodoLifecycleAPIClient: TodoServerMutationAPI, Sendable {
     func transitionTodoStatus(
         familyId: String,
@@ -57,9 +59,21 @@ protocol TodoLifecycleAPIClient: TodoServerMutationAPI, Sendable {
         offset: DateComponents,
         expectedUpdatedAtByTodoId: [String: Date]
     ) async throws
+    func createCustomTodos(
+        familyId: String,
+        request: TodoCustomTodoRequest
+    ) async throws -> [Todo]
+
+    func shiftChainCommitted(
+        familyId: String,
+        targetTodoId: String,
+        affectedTodoIds: [String],
+        offset: DateComponents,
+        expectedUpdatedAtByTodoId: [String: Date]
+    ) async throws -> [TodoLifecycleMutationReceipt]
 }
 
-enum TodoLifecycleAPIError: Error, Equatable, Sendable {
+enum TodoLifecycleAPIError: LocalizedError, Equatable, Sendable {
     case unauthenticated
     case invalidRequest(String)
     case network(String)
@@ -68,241 +82,150 @@ enum TodoLifecycleAPIError: Error, Equatable, Sendable {
     case permissionDenied
     case notFound
     case server(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .unauthenticated:
+            return "Authentication is required."
+        case .invalidRequest(let message):
+            return "Invalid lifecycle request: \(message)"
+        case .network(let message):
+            return "Lifecycle API network failure: \(message)"
+        case .stale:
+            return "The lifecycle data changed before this request completed."
+        case .schema(let message):
+            return "Invalid lifecycle API response: \(message)"
+        case .permissionDenied:
+            return "Permission denied by the lifecycle API."
+        case .notFound:
+            return "The lifecycle target was not found."
+        case .server(let message):
+            return "Lifecycle API server failure: \(message)"
+        }
+    }
 }
 
+struct TodoLifecycleMutationReceipt: Sendable, Equatable {
+    let updatedAt: Date
+    let acknowledgedAt: Date
+    let todos: [Todo]
+}
+
+@MainActor
 final class TodoLifecycleAPIClientRepository: TodoLifecycleAPIClient, @unchecked Sendable {
     private let session: URLSession
-    private let auth: Auth
-    private let projectID: String
+    private let bearerTokenProvider: () async throws -> String
+    private let baseURL: URL
     private let databaseID: String
 
     init(
+        session: URLSession,
+        bearerTokenProvider: @escaping () async throws -> String,
+        baseURL: URL,
+        databaseID: String
+    ) {
+        self.session = session
+        self.bearerTokenProvider = bearerTokenProvider
+        self.baseURL = baseURL
+        self.databaseID = databaseID
+    }
+
+    convenience init(
         session: URLSession = .shared,
         auth: Auth = Auth.auth(),
         projectID: String? = nil,
         databaseID: String = UserRepository.databaseName
     ) {
-        self.session = session
-        self.auth = auth
-        self.projectID = projectID ?? FirebaseApp.app()?.options.projectID ?? "parentodo-4e4c6"
-        self.databaseID = databaseID
+        let resolvedProjectID = projectID ?? FirebaseApp.app()?.options.projectID ?? "parentodo-4e4c6"
+        let baseURL = URL(
+            string: UserRepository.useEmulators
+                ? "http://127.0.0.1:5001/\(resolvedProjectID)/us-central1"
+                : "https://us-central1-\(resolvedProjectID).cloudfunctions.net"
+        )!
+
+        self.init(
+            session: session,
+            bearerTokenProvider: {
+                guard let user = auth.currentUser else {
+                    throw TodoLifecycleAPIError.unauthenticated
+                }
+                return try await withCheckedThrowingContinuation {
+                    (continuation: CheckedContinuation<String, Error>) in
+                    user.getIDToken { token, error in
+                        if let error {
+                            continuation.resume(throwing: error)
+                        } else if let token {
+                            continuation.resume(returning: token)
+                        } else {
+                            continuation.resume(throwing: TodoLifecycleAPIError.unauthenticated)
+                        }
+                    }
+                }
+            },
+            baseURL: baseURL,
+            databaseID: databaseID
+        )
     }
 
-    func apply(_ operation: TodoMutationOperation) async throws -> TodoMutationResult {
-        switch operation.payload {
-        case .statusTransition(let payload):
-            return try await transitionTodoStatus(
-                familyId: operation.familyId,
-                todoId: operation.todoId,
-                targetStatus: payload.to,
-                expectedUpdatedAt: payload.expectedUpdatedAt
-            )
-        case .scheduleShift(let payload):
-            try await shiftChain(
-                familyId: operation.familyId,
-                targetTodoId: operation.todoId,
-                affectedTodoIds: payload.affectedTodoIds,
-                offset: payload.offset,
-                expectedUpdatedAtByTodoId: payload.expectedUpdatedAtByTodoId
-            )
-            return TodoMutationResult(
-                updatedAt: Date(),
-                activityId: nil,
-                acknowledgedAt: Date()
-            )
+    func committedCall(
+        _ name: String,
+        _ values: [String: Any],
+        snapshotKey: String = "updatedTodos"
+    ) async throws -> [TodoLifecycleMutationReceipt] {
+        let token: String
+        do { token = try await bearerTokenProvider() }
+        catch let error as TodoLifecycleAPIError { throw error }
+        catch { throw TodoLifecycleAPIError.network(String(describing: error)) }
+        var request = URLRequest(url: baseURL.appendingPathComponent(name))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "data": values.merging(["databaseId": databaseID]) { _, new in new }
+        ])
+        let data: Data
+        let response: URLResponse
+        do { (data, response) = try await session.data(for: request) }
+        catch { throw TodoLifecycleAPIError.network(String(describing: error)) }
+        guard let http = response as? HTTPURLResponse else {
+            throw TodoLifecycleAPIError.network("Invalid response")
         }
-    }
-
-    func transitionTodoStatus(
-        familyId: String,
-        todoId: String,
-        targetStatus: TodoStatus,
-        expectedUpdatedAt: Date
-    ) async throws -> TodoMutationResult {
-        try await call(
-            "transitionTodoStatus",
-            [
-                "todoId": todoId,
-                "targetStatus": targetStatus.rawValue,
-                "expectedUpdatedAt": iso(expectedUpdatedAt)
-            ]
-        )
-    }
-
-    func archiveTodo(
-        familyId: String,
-        todoId: String,
-        expectedUpdatedAt: Date
-    ) async throws -> TodoMutationResult {
-        try await call(
-            "archiveTodo",
-            [
-                "todoId": todoId,
-                "expectedUpdatedAt": iso(expectedUpdatedAt)
-            ]
-        )
-    }
-
-    func restoreTodo(
-        familyId: String,
-        todoId: String,
-        expectedUpdatedAt: Date
-    ) async throws -> TodoMutationResult {
-        try await call(
-            "restoreTodo",
-            [
-                "todoId": todoId,
-                "expectedUpdatedAt": iso(expectedUpdatedAt)
-            ]
-        )
-    }
-
-    func hardDeleteExpiredTodo(
-        familyId: String,
-        todoId: String,
-        expectedUpdatedAt: Date
-    ) async throws -> TodoMutationResult {
-        try await call(
-            "hardDeleteExpiredTodo",
-            [
-                "todoId": todoId,
-                "expectedUpdatedAt": iso(expectedUpdatedAt)
-            ]
-        )
-    }
-
-    func subscribeGuide(
-        guideId: String,
-        subjectMemberId: String,
-        expectedSubscriptionUpdatedAt: Date? = nil
-    ) async throws {
-        _ = try await call(
-            "subscribeGuide",
-            [
-                "guideId": guideId,
-                "subjectMemberId": subjectMemberId,
-                "expectedSubscriptionUpdatedAt": expectedSubscriptionUpdatedAt.map(iso) ?? NSNull()
-            ]
-        )
-    }
-
-    func resubscribeGuide(
-        guideId: String,
-        subjectMemberId: String,
-        expectedSubscriptionUpdatedAt: Date? = nil
-    ) async throws {
-        _ = try await call(
-            "resubscribeGuide",
-            [
-                "guideId": guideId,
-                "subjectMemberId": subjectMemberId,
-                "expectedSubscriptionUpdatedAt": expectedSubscriptionUpdatedAt.map(iso) ?? NSNull()
-            ]
-        )
-    }
-
-    func unsubscribeGuide(
-        guideId: String,
-        subjectMemberId: String,
-        expectedSubscriptionUpdatedAt: Date? = nil
-    ) async throws {
-        _ = try await call(
-            "unsubscribeGuide",
-            [
-                "guideId": guideId,
-                "subjectMemberId": subjectMemberId,
-                "expectedSubscriptionUpdatedAt": expectedSubscriptionUpdatedAt.map(iso) ?? NSNull()
-            ]
-        )
-    }
-    func upgradeGuide(
-        guideId: String,
-        subjectMemberId: String,
-        toVersion: Int,
-        expectedSubscriptionUpdatedAt: Date? = nil
-    ) async throws {
-        _ = try await call(
-            "upgradeGuide",
-            [
-                "guideId": guideId,
-                "subjectMemberId": subjectMemberId,
-                "toVersion": toVersion,
-                "expectedSubscriptionUpdatedAt": expectedSubscriptionUpdatedAt.map(iso) ?? NSNull()
-            ]
-        )
-    }
-
-    func shiftChain(
-        familyId: String,
-        targetTodoId: String,
-        affectedTodoIds: [String],
-        offset: DateComponents,
-        expectedUpdatedAtByTodoId: [String: Date]
-    ) async throws {
-        guard !affectedTodoIds.isEmpty,
-              affectedTodoIds.contains(targetTodoId),
-              affectedTodoIds.allSatisfy({ expectedUpdatedAtByTodoId[$0] != nil })
-        else {
-            throw TodoLifecycleAPIError.invalidRequest("Incomplete chain scope")
+        guard (200..<300).contains(http.statusCode) else { throw classify(data: data, status: http.statusCode) }
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let body = json["result"] as? [String: Any],
+              let updatedAt = (body["updatedAt"] as? String).flatMap(Self.parseISO8601),
+              let acknowledgedAt = (body["acknowledgedAt"] as? String).flatMap(Self.parseISO8601),
+              let raw = body[snapshotKey] as? [[String: Any]], !raw.isEmpty
+        else { throw TodoLifecycleAPIError.schema("Missing or malformed committed Todo snapshots") }
+        let todos = raw.compactMap { item -> Todo? in
+            guard let id = item["id"] as? String else { return nil }
+            var mapped = item
+            for key in ["updated_at", "created_at", "due_at", "completed_at", "archived_at", "deleted_at", "pending_purge_at"] {
+                if let string = mapped[key] as? String, let date = Self.parseISO8601(string) {
+                    mapped[key] = Timestamp(date: date)
+                }
+            }
+            return TodoRepository.todoFromTransactionData(id: id, data: mapped)
         }
-
-        let chainIntent: [String: Any] = [
-            "offset": [
-                "day": offset.day ?? 0,
-                "month": offset.month ?? 0,
-                "year": offset.year ?? 0
-            ],
-            "affectedTodoIds": affectedTodoIds
-        ]
-        _ = try await call(
-            "commitChainShift",
-            [
-                "targetTodoId": targetTodoId,
-                "chainIntent": chainIntent,
-                "expectedUpdatedAtByTodoId": expectedUpdatedAtByTodoId.mapValues(iso)
-            ]
-        )
+        guard todos.count == raw.count, !todos.isEmpty else {
+            throw TodoLifecycleAPIError.schema("Malformed committed Todo snapshots")
+        }
+        return [TodoLifecycleMutationReceipt(updatedAt: updatedAt, acknowledgedAt: acknowledgedAt, todos: todos)]
     }
-
-    private func call(
+    func call(
         _ name: String,
         _ values: [String: Any]
     ) async throws -> TodoMutationResult {
-        guard let user = auth.currentUser else {
-            throw TodoLifecycleAPIError.unauthenticated
-        }
-
         let token: String
         do {
-            token = try await withCheckedThrowingContinuation {
-                (continuation: CheckedContinuation<String, Error>) in
-                user.getIDToken { token, error in
-                    if let error {
-                        continuation.resume(throwing: error)
-                    } else if let token {
-                        continuation.resume(returning: token)
-                    } else {
-                        continuation.resume(
-                            throwing: TodoLifecycleAPIError.unauthenticated
-                        )
-                    }
-                }
-            }
+            token = try await bearerTokenProvider()
+        } catch let error as TodoLifecycleAPIError {
+            throw error
         } catch {
             throw TodoLifecycleAPIError.network(String(describing: error))
         }
 
-        let base: String
-        if UserRepository.useEmulators {
-            base = "http://127.0.0.1:5001/\(projectID)/us-central1"
-        } else {
-            base = "https://us-central1-\(projectID).cloudfunctions.net"
-        }
-
-        guard let url = URL(string: "\(base)/\(name)") else {
-            throw TodoLifecycleAPIError.schema("Invalid endpoint")
-        }
-
+        let url = baseURL.appendingPathComponent(name)
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -328,19 +251,31 @@ final class TodoLifecycleAPIClientRepository: TodoLifecycleAPIClient, @unchecked
             throw classify(data: data, status: http.statusCode)
         }
 
-        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        let body = (json?["result"] as? [String: Any]) ?? [:]
-        let updatedAt = (body["updatedAt"] as? String)
-            .flatMap(ISO8601DateFormatter().date) ?? Date()
+        guard
+            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let body = json["result"] as? [String: Any]
+        else {
+            throw TodoLifecycleAPIError.schema("Malformed response")
+        }
+
+        guard let updatedAtString = body["updatedAt"] as? String,
+              let updatedAt = Self.parseISO8601(updatedAtString) else {
+            throw TodoLifecycleAPIError.schema("Missing or malformed updatedAt")
+        }
+
+        guard let acknowledgedAtString = body["acknowledgedAt"] as? String,
+              let acknowledgedAt = Self.parseISO8601(acknowledgedAtString) else {
+            throw TodoLifecycleAPIError.schema("Missing or malformed acknowledgedAt")
+        }
 
         return TodoMutationResult(
             updatedAt: updatedAt,
             activityId: body["activityId"] as? String,
-            acknowledgedAt: Date()
+            acknowledgedAt: acknowledgedAt
         )
     }
 
-    private func classify(data: Data, status: Int) -> TodoLifecycleAPIError {
+    func classify(data: Data, status: Int) -> TodoLifecycleAPIError {
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         let errorBody = (json?["error"] as? [String: Any]) ?? [:]
         let message = errorBody["message"] as? String ?? "HTTP \(status)"
@@ -366,7 +301,12 @@ final class TodoLifecycleAPIClientRepository: TodoLifecycleAPIClient, @unchecked
         return .server(message)
     }
 
-    private func iso(_ date: Date) -> String {
+    private static func parseISO8601(_ value: String) -> Date? {
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return fractional.date(from: value) ?? ISO8601DateFormatter().date(from: value)
+    }
+    func iso(_ date: Date) -> String {
         ISO8601DateFormatter().string(from: date)
     }
 }

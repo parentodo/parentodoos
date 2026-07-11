@@ -70,25 +70,41 @@ struct TodoMutationOperation: Codable, Hashable, Sendable, Identifiable {
     let sequence: Int64
     let kind: TodoMutationKind
     let payload: TodoMutationPayload
-    let expectedUpdatedAt: Date
+    var expectedUpdatedAt: Date
     let createdAt: Date
     var state: TodoMutationState
     var attemptCount: Int
     var result: TodoMutationResult?
     var lastError: String?
+    var nextRetryAt: Date
+    var lastErrorCode: String?
+    var provenanceOperationId: String?
 
     init(familyId: String, todoId: String, sequence: Int64, payload: TodoMutationPayload,
          expectedUpdatedAt: Date, createdAt: Date = Date(), state: TodoMutationState = .queued,
-         attemptCount: Int = 0, result: TodoMutationResult? = nil, lastError: String? = nil) {
-        self.familyId = familyId; self.todoId = todoId; self.sequence = sequence
-        self.kind = payload.kind; self.payload = payload; self.expectedUpdatedAt = expectedUpdatedAt
-        self.createdAt = createdAt; self.state = state; self.attemptCount = attemptCount
-        self.result = result; self.lastError = lastError
-        self.id = Self.deterministicID(familyId: familyId, todoId: todoId, sequence: sequence)
+         attemptCount: Int = 0, result: TodoMutationResult? = nil, lastError: String? = nil,
+         nextRetryAt: Date = Date(), lastErrorCode: String? = nil,
+         provenanceOperationId: String? = nil) {
+        self.init(
+            id: UUID().uuidString, familyId: familyId, todoId: todoId, sequence: sequence,
+            payload: payload, expectedUpdatedAt: expectedUpdatedAt, createdAt: createdAt,
+            state: state, attemptCount: attemptCount, result: result, lastError: lastError,
+            nextRetryAt: nextRetryAt, lastErrorCode: lastErrorCode,
+            provenanceOperationId: provenanceOperationId
+        )
     }
 
-    static func deterministicID(familyId: String, todoId: String, sequence: Int64) -> String {
-        "mutation_\(familyId)_\(todoId)_\(sequence)"
+    init(id: String, familyId: String, todoId: String, sequence: Int64,
+         payload: TodoMutationPayload, expectedUpdatedAt: Date, createdAt: Date,
+         state: TodoMutationState, attemptCount: Int, result: TodoMutationResult?,
+         lastError: String?, nextRetryAt: Date = Date(), lastErrorCode: String? = nil,
+         provenanceOperationId: String? = nil) {
+        self.id = id; self.familyId = familyId; self.todoId = todoId
+        self.sequence = sequence; self.kind = payload.kind; self.payload = payload
+        self.expectedUpdatedAt = expectedUpdatedAt; self.createdAt = createdAt
+        self.state = state; self.attemptCount = attemptCount; self.result = result
+        self.lastError = lastError; self.nextRetryAt = nextRetryAt
+        self.lastErrorCode = lastErrorCode; self.provenanceOperationId = provenanceOperationId
     }
 }
 enum TodoMutationReplayOutcome: Sendable, Equatable {
@@ -97,13 +113,65 @@ enum TodoMutationReplayOutcome: Sendable, Equatable {
     case conflict(code: String, refetchRequired: Bool)
     case permanent(code: String)
 }
+extension TodoMutationOperation {
+    static let persistenceColumns =
+        "id,family_id,todo_id,sequence,kind,payload,expected_updated_at,created_at," +
+        "state,attempt_count,result,last_error,operation_id,next_retry_at,last_error_code,updated_at," +
+        "provenance_operation_id"
+
+    static func selectSQL(_ suffix: String) -> String {
+        "SELECT \(persistenceColumns) \(suffix)"
+    }
+    var isValidForPersistence: Bool {
+        guard !familyId.isEmpty, !todoId.isEmpty else { return false }
+        switch payload {
+        case .statusTransition(let value):
+            return !value.actorMemberId.isEmpty &&
+                ((value.from == .pending && value.to == .done) ||
+                 (value.from == .done && value.to == .pending)) &&
+                value.expectedUpdatedAt == expectedUpdatedAt
+        case .scheduleShift(let value):
+            return !value.actorMemberId.isEmpty &&
+                !value.affectedTodoIds.isEmpty &&
+                Set(value.affectedTodoIds).count == value.affectedTodoIds.count &&
+                value.affectedTodoIds.contains(todoId) &&
+                Set(value.affectedTodoIds) ==
+                Set(value.expectedUpdatedAtByTodoId.keys) &&
+                value.affectedTodoIds.allSatisfy({ !$0.isEmpty }) &&
+                value.expectedUpdatedAtByTodoId[todoId] == expectedUpdatedAt
+        }
+    }
+}
+struct TodoMutationPendingSummary: Equatable, Sendable {
+    let count: Int
+    let earliestSequence: Int64?
+    var hasPendingMutations: Bool { earliestSequence != nil }
+}
+struct TodoCustomTodoRequest: Sendable {
+    let title: String
+    let memberIds: [String]
+    let subjectKind: SubjectKind
+    let guideId: String?
+    let windowStart: String
+    let windowEnd: String
+    let precision: Precision
+    let dueAt: Date?
+    let actorMemberId: String
+}
 
 protocol TodoMutationStore: Sendable {
+    func claimNextReady(familyId: String, now: Date) throws -> TodoMutationOperation?
+    func claim(id: String, familyId: String, now: Date) throws -> TodoMutationOperation?
     func nextReady(familyId: String, now: Date) throws -> TodoMutationOperation?
     func appendAtomically(familyId: String, todoId: String, payload: TodoMutationPayload,
                           expectedUpdatedAt: Date) throws -> TodoMutationOperation
     func append(_ operation: TodoMutationOperation) throws
     func nextHead(familyId: String, todoId: String) throws -> TodoMutationOperation?
+    func pendingSummary(familyId: String) throws -> TodoMutationPendingSummary
+    func retry(id: String, code: String, retryAt: Date) throws
+    func latestUnresolvedStatus(familyId: String, todoId: String) throws -> TodoMutationOperation?
+    func supersedeQueuedDoneAndAppendUndo(id: String, compensationPayload: TodoMutationPayload,
+                                          expectedUpdatedAt: Date) throws -> TodoMutationOperation
     func markInFlight(id: String) throws
     func acknowledge(id: String, result: TodoMutationResult) throws
     func retry(id: String, error: String) throws

@@ -11,7 +11,7 @@ private func makeTodo(
     taskType: TaskType? = .hardLegalDeadline,
     windowStart: String = "2026-04-01",
     windowEnd: String = "2026-04-30",
-    status: TodoStatus = .open
+    status: TodoStatus = .pending
 ) -> Todo {
     Todo(
         id: id,
@@ -760,77 +760,6 @@ struct SlotLoadTests {
     }
 }
 
-// MARK: - AC29: Migration Tests
-
-@Suite("TaskTypeMigration")
-struct MigrationTests {
-
-    private func makeGuide(
-        id: String = "guide-1",
-        itemId: String = "item-1",
-        taskType: TaskType = .preEventCountdown
-    ) -> Guide {
-        let item = GuideItem(
-            id: itemId,
-            title: "Item",
-            scheduleRule: ScheduleRule(distance: DateComponents(month: 0)),
-            sortOrder: 0,
-            taskType: taskType
-        )
-        return Guide(
-            id: id,
-            anchorType: .birthDate,
-            schoolSystem: nil,
-            title: "Guide",
-            subtitle: "Sub",
-            icon: "icon",
-            items: [item]
-        )
-    }
-
-    @Test("todos with nil taskType are not backfilled without legacy guide item identity")
-    func nilTaskTypeIsNotBackfilled() {
-        let todo = makeTodo(guideId: "guide-1", taskType: nil)
-        let guide = makeGuide(id: "guide-1", itemId: "item-1", taskType: .preEventCountdown)
-        let results = TaskTypeMigration.migrateIfNeeded(todos: [todo], guides: [guide])
-        #expect(results.isEmpty)
-    }
-
-    @Test("todos with existing taskType are skipped")
-    func skipsExistingTaskType() {
-        let todo = makeTodo(guideId: "guide-1", taskType: .hardLegalDeadline)
-        let guide = makeGuide(id: "guide-1", itemId: "item-1", taskType: .preEventCountdown)
-        let results = TaskTypeMigration.migrateIfNeeded(todos: [todo], guides: [guide])
-        #expect(results.isEmpty)
-    }
-
-    @Test("orphaned todos (no guide match) are omitted — Track 1 safety default applies")
-    func orphanedTodosOmitted() {
-        let todo = makeTodo(guideId: "guide-99", taskType: nil)
-        let guide = makeGuide(id: "guide-1", itemId: "item-1")
-        let results = TaskTypeMigration.migrateIfNeeded(todos: [todo], guides: [guide])
-        #expect(results.isEmpty)
-        // Orphaned todos remain nil → TrackClassifier treats them as Track 2
-        #expect(TrackClassifier.classify(nil) == .track2Briefing)
-    }
-
-    @Test("todos without guideId are skipped (custom todos)")
-    func customTodosSkipped() {
-        let todo = makeTodo(guideId: nil, taskType: nil)
-        let guide = makeGuide()
-        let results = TaskTypeMigration.migrateIfNeeded(todos: [todo], guides: [guide])
-        #expect(results.isEmpty)
-    }
-
-    @Test("multiple todos are not backfilled without legacy guide item identity")
-    func mixedBatchIsNotBackfilled() {
-        let nilTodo = makeTodo(id: "todo-nil", guideId: "guide-1", taskType: nil)
-        let existingTodo = makeTodo(id: "todo-existing", guideId: "guide-1", taskType: .dailyRecurringHabit)
-        let guide = makeGuide(id: "guide-1", itemId: "item-1", taskType: .preEventCountdown)
-        let results = TaskTypeMigration.migrateIfNeeded(todos: [nilTodo, existingTodo], guides: [guide])
-        #expect(results.isEmpty)
-    }
-}
 
 // MARK: - AC31: Additional BriefingScheduler Coverage
 
@@ -976,7 +905,7 @@ struct BriefingSchedulerExtendedTests {
             taskType: .trueFuzzyWindow,
             windowStart: "2026-04-10",
             windowEnd: "2026-04-10",
-            status: .open
+            status: .pending
         )
         let result = BriefingScheduler.descriptors(track2Todos: [pendingTodo], today: today)
         #expect(result.first?.priority == .medium)
@@ -993,7 +922,7 @@ struct BriefingSchedulerExtendedTests {
                 taskType: .trueFuzzyWindow,
                 windowStart: "2026-04-10",
                 windowEnd: "2026-04-10",
-                status: .open
+                status: .pending
             )
         }
         let config = BriefingDisplayConfig(maxPreviewItems: 3, locale: .current)
@@ -1012,7 +941,7 @@ struct BriefingSchedulerExtendedTests {
                 taskType: .trueFuzzyWindow,
                 windowStart: "2026-04-10",
                 windowEnd: "2026-04-10",
-                status: .open
+                status: .pending
             )
         }
         let config = BriefingDisplayConfig(maxPreviewItems: 3, locale: .current)
@@ -1028,7 +957,7 @@ struct BriefingSchedulerExtendedTests {
             taskType: .trueFuzzyWindow,
             windowStart: "2026-04-10",
             windowEnd: "2026-04-10",
-            status: .open
+            status: .pending
         )
         let result = BriefingScheduler.descriptors(track2Todos: [todo], today: today)
         #expect(result.first?.identifier.contains("today") == true)
@@ -1041,7 +970,7 @@ struct BriefingSchedulerExtendedTests {
             taskType: .trueFuzzyWindow,
             windowStart: "2026-04-10",
             windowEnd: "2026-04-10",
-            status: .open
+            status: .pending
         )
         let result = BriefingScheduler.descriptors(track2Todos: [todo], today: today)
         #expect(result.first?.categoryIdentifier == "briefingCategory")
@@ -1054,7 +983,7 @@ struct BriefingSchedulerExtendedTests {
             taskType: .trueFuzzyWindow,
             windowStart: "2026-04-10",
             windowEnd: "2026-04-10",
-            status: .open
+            status: .pending
         )
         let result = BriefingScheduler.descriptors(track2Todos: [todo], today: today)
         #expect(result.first?.repeats == true)
@@ -1067,7 +996,7 @@ struct BriefingSchedulerExtendedTests {
             taskType: .trueFuzzyWindow,
             windowStart: "2026-04-10",
             windowEnd: "2026-04-10",
-            status: .open
+            status: .pending
         )
         let result = BriefingScheduler.descriptors(track2Todos: [todo], today: today)
         #expect(result.first?.title.contains("1 task pending") == true)
@@ -1082,7 +1011,7 @@ struct BriefingSchedulerExtendedTests {
                 taskType: .trueFuzzyWindow,
                 windowStart: "2026-04-10",
                 windowEnd: "2026-04-10",
-                status: .open
+                status: .pending
             )
         }
         let result = BriefingScheduler.descriptors(track2Todos: todos, today: today)
@@ -1099,7 +1028,7 @@ struct BriefingSchedulerExtendedTests {
             taskType: .trueFuzzyWindow,
             windowStart: "2026-04-10",
             windowEnd: "2026-05-10",
-            status: .open
+            status: .pending
         )
         let offDay = date(2026, 4, 15)
         let result = BriefingScheduler.descriptors(track2Todos: [todo], today: offDay)
@@ -1114,7 +1043,7 @@ struct BriefingSchedulerExtendedTests {
             taskType: .trueFuzzyWindow,
             windowStart: "2026-04-10",
             windowEnd: "2026-05-10",
-            status: .open
+            status: .pending
         )
         let startDay = date(2026, 4, 10)
         let result = BriefingScheduler.descriptors(track2Todos: [todo], today: startDay)
@@ -1669,76 +1598,6 @@ struct HabitStreakExtendedTests {
     }
 }
 
-// MARK: - AC38: Additional TaskTypeMigration Coverage
-
-@Suite("TaskTypeMigration.extended")
-struct MigrationExtendedTests {
-
-    private func makeGuide(
-        id: String,
-        itemId: String,
-        taskType: TaskType?
-    ) -> Guide {
-        let item = GuideItem(
-            id: itemId,
-            title: "Item",
-            scheduleRule: ScheduleRule(distance: DateComponents(month: 0)),
-            sortOrder: 0,
-            taskType: taskType
-        )
-        return Guide(
-            id: id,
-            anchorType: .birthDate,
-            schoolSystem: nil,
-            title: "Guide",
-            subtitle: "Sub",
-            icon: "icon",
-            items: [item]
-        )
-    }
-
-    @Test("Guide item with nil taskType is excluded from lookup")
-    func guideItemWithNilTaskTypeExcluded() {
-        let todo = makeTodo(guideId: "g1", taskType: nil)
-        let guide = makeGuide(id: "g1", itemId: "i1", taskType: nil)  // item has no taskType
-        let results = TaskTypeMigration.migrateIfNeeded(todos: [todo], guides: [guide])
-        // Orphaned because guide item has nil taskType → omitted
-        #expect(results.isEmpty)
-    }
-
-    @Test("Multiple guides do not infer taskType without guide item identity")
-    func multipleGuidesDoNotInferTaskType() {
-        let todo = makeTodo(guideId: "g2", taskType: nil)
-        let guide1 = makeGuide(id: "g1", itemId: "i1", taskType: .hardLegalDeadline)
-        let guide2 = makeGuide(id: "g2", itemId: "i2", taskType: .dailyRecurringHabit)
-        let results = TaskTypeMigration.migrateIfNeeded(todos: [todo], guides: [guide1, guide2])
-        #expect(results.isEmpty)
-    }
-
-    @Test("Empty todos list returns empty results")
-    func emptyTodosReturnsEmpty() {
-        let guide = makeGuide(id: "g1", itemId: "i1", taskType: .preEventCountdown)
-        let results = TaskTypeMigration.migrateIfNeeded(todos: [], guides: [guide])
-        #expect(results.isEmpty)
-    }
-
-    @Test("Empty guides list returns empty results")
-    func emptyGuidesReturnsEmpty() {
-        let todo = makeTodo(guideId: "g1", taskType: nil)
-        let results = TaskTypeMigration.migrateIfNeeded(todos: [todo], guides: [])
-        #expect(results.isEmpty)
-    }
-
-    @Test("All taskTypes remain nil when guide item identity is unavailable")
-    func allTaskTypesRemainUninferred() {
-        for taskType in TaskType.allCases {
-            let todo = makeTodo(guideId: "g", taskType: nil)
-            let guide = makeGuide(id: "g", itemId: "i", taskType: taskType)
-            let results = TaskTypeMigration.migrateIfNeeded(todos: [todo], guides: [guide])
-            #expect(results.isEmpty, "Expected \(taskType) not to be inferred")
-        }
-    }
-}
 
 // MARK: - AC39: Additional MockNotificationCenter Coverage
 

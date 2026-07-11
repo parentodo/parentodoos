@@ -29,7 +29,7 @@ struct FamilyDataStoreAnchorOwnerTests {
         anchor: AnchorRef?
     ) -> Todo {
         Todo(
-            id: id, title: id, subjectKindOverride: .member,
+            id: id, guideId: nil, title: id, subjectKindOverride: .member,
             subjectMemberIdOverride: subjectMemberId, anchorRef: anchor,
             scheduleRule: nil, sortOrder: 1,
             windowStart: "2026-05-01", windowEnd: "2026-05-01", precision: .day,

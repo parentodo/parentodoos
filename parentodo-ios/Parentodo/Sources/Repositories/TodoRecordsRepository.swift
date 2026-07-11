@@ -38,7 +38,7 @@ struct Todo: Identifiable, Sendable, Equatable {
 
     init(
         id: String,
-        guideId: String?,
+        guideId: String? = nil,
         sourceGuideItemId: String? = nil,
         subscriptionId: String? = nil,
         title: String,
@@ -46,7 +46,7 @@ struct Todo: Identifiable, Sendable, Equatable {
         subjectMemberIdOverride: String? = nil,
         anchorRef: AnchorRef? = nil,
         anchorOffset: DateComponents? = nil,
-        scheduleRule: ScheduleRule?,
+        scheduleRule: ScheduleRule? = nil,
         shiftIntent: ShiftIntent? = nil,
         guideVersion: Int? = nil,
         sortOrder: Int,

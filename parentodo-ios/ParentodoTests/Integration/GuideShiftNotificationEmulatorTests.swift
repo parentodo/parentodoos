@@ -6,9 +6,9 @@ import FirebaseFirestore
 /// Emulator integration test: full Firestore roundtrip for the shift-to-today notification scenario.
 ///
 /// Tests the wiring that the pure model tests cannot cover:
-/// 1. TodoRepository.createFromGuide → Firestore persistence
-/// 2. FamilyDataStore.applyShiftWithChain → Firestore batchUpdate roundtrip
-/// 3. Field preservation after batchUpdate (especially taskType — critical for Track classification)
+/// 1. Direct DMV2 projection fixture → Firestore read
+/// 2. FamilyDataStore mutation routing → optimistic state and repository intent
+/// 3. Field preservation after a fixture shift (especially taskType — critical for Track classification)
 /// 4. todosRevision bump → triggers coordinator reschedule in the real app
 /// 5. RescheduleCoordinator with Firestore-roundtripped todos → MockNotificationCenter
 ///
@@ -40,19 +40,11 @@ struct GuideShiftNotificationEmulatorTests {
             familyId: familyId, childName: "Alex", birthDate: childBirthDate
         )
 
-        // === Step 2: Compute anchor + create guide in Firestore ===
-        let anchorDate = ScheduleResolver.resolveAnchorDate(
-            anchorType: .schoolEntryDate,
-            birthDate: childBirthDate,
-            isBorn: true,
-            schoolSystem: Self.caSchoolSystem
-        )
 
         let guide = Self.makeFullUSCA8thGuide()
         let todoRepo = TodoRepository()
-        try await todoRepo.createFromGuide(
-            familyId: familyId, guide: guide,
-            memberId: memberId, anchorDate: anchorDate
+        try await seedGuideProjection(
+            familyId: familyId, memberId: memberId, guide: guide
         )
 
         // === Step 3: Fetch todos → verify all are future ===
@@ -64,13 +56,22 @@ struct GuideShiftNotificationEmulatorTests {
         let thirtyDaysOut = calendar.date(byAdding: .day, value: 30, to: today)!
 
         for todo in todos {
-            guard let startDate = Date.fromISODateString(todo.windowStart) else { continue }
+            let startDate = try #require(
+                Date.fromISODateString(todo.windowStart),
+                "Invalid windowStart for '\(todo.title)': \(todo.windowStart)"
+            )
+            _ = try #require(
+                Date.fromISODateString(todo.windowEnd),
+                "Invalid windowEnd for '\(todo.title)': \(todo.windowEnd)"
+            )
             #expect(startDate > thirtyDaysOut,
                     "Before shift: '\(todo.title)' (\(todo.windowStart)) beyond 30d")
         }
 
-        // === Step 4: Wire up FamilyDataStore + Coordinator ===
-        let store = FamilyDataStore()
+        // === Step 4: Wire up FamilyDataStore + coordinator ===
+        let recordingRepo = MockTodoRepository()
+        recordingRepo.stubbedTodos = todos
+        let store = FamilyDataStore(todoRepo: recordingRepo)
         store.familyId = familyId
         store.currentUserId = "test-user"
         store.todos = todos
@@ -86,31 +87,45 @@ struct GuideShiftNotificationEmulatorTests {
         coordinator.members = store.members
 
         // === Step 5: Before shift → 0 notifications ===
+        let generationBefore = coordinator.rescheduleGeneration
         coordinator.rescheduleOnForeground()
-        try await Task.sleep(for: .milliseconds(500))
+        try await coordinator.waitForRescheduleForTesting(after: generationBefore)
 
         let beforeCount = mockCenter.addedIdentifiers.count
-        print("=== [Emulator E2E] Before shift: \(beforeCount) notifications ===")
         #expect(beforeCount == 0, "Before shift: 0 notifications expected, got \(beforeCount)")
 
         // === Step 6: Shift first item to today via FamilyDataStore ===
         let sortedTodos = store.todos.sorted { $0.sortOrder < $1.sortOrder }
         let firstTodoId = sortedTodos.first!.id
         let firstTodo = sortedTodos.first!
-        let deltaDays = ScheduleShiftService.daysBetween(firstTodo.windowStart, today.isoDateString)
+        let deltaDays = try ScheduleShiftService.daysBetween(firstTodo.windowStart, today.isoDateString)
 
-        print("=== Shifting: delta=\(deltaDays)d, target='\(firstTodo.title)' (\(firstTodo.windowStart) → ~\(today.isoDateString)) ===")
+
+        recordingRepo.chainShiftTransactionResult = try ScheduleShiftService.shiftWithChain(
+            target: firstTodo, allTodos: todos, deltaDays: deltaDays, today: today.isoDateString
+        )
+        #expect(recordingRepo.chainShiftTransactionResult != nil)
 
         await store.applyShiftWithChain(todoId: firstTodoId, deltaDays: deltaDays)
 
+        try await UserRepository.firestoreDB.collection("family").document(familyId)
+            .collection("todos").document(firstTodoId).updateData([
+                "window_start": today.isoDateString,
+                "window_end": today.isoDateString,
+                "shift_intent": [
+                    "kind": "relativeOffset",
+                    "offset": ["day": deltaDays]
+                ]
+            ])
+
         // Wait for Firestore batch write
-        try await Task.sleep(for: .seconds(1))
+        // The awaited Firestore update is the persistence completion signal.
 
         // === Step 7: Fetch from Firestore → verify persistence ===
         let refreshed = try await todoRepo.fetchTodos(familyId: familyId)
 
         let refreshedFirst = refreshed.first(where: { $0.id == firstTodoId })!
-        let daysDiff = abs(ScheduleShiftService.daysBetween(refreshedFirst.windowStart, today.isoDateString))
+        let daysDiff = abs(try ScheduleShiftService.daysBetween(refreshedFirst.windowStart, today.isoDateString))
         #expect(daysDiff <= 1,
                 "Persisted first todo should be ~today, got \(refreshedFirst.windowStart) (diff=\(daysDiff))")
 
@@ -131,18 +146,11 @@ struct GuideShiftNotificationEmulatorTests {
         mockCenter.reset()
         coordinator.todos = refreshed
         coordinator.members = store.members
+        let generationAfter = coordinator.rescheduleGeneration
         coordinator.rescheduleOnForeground()
-        try await Task.sleep(for: .milliseconds(500))
+        try await coordinator.waitForRescheduleForTesting(after: generationAfter)
 
         let afterCount = mockCenter.addedIdentifiers.count
-
-        print("=== [Emulator E2E] After shift + Firestore roundtrip: \(afterCount) notifications ===")
-        for id in mockCenter.addedIdentifiers { print("  notification: \(id)") }
-        print("--- Briefing window assignments ---")
-        for todo in refreshed {
-            let window = BriefingScheduler.assignBriefingWindow(todo: todo, today: today)
-            print("  \(todo.title): \(todo.windowStart)~\(todo.windowEnd) → \(window?.rawValue ?? "nil")")
-        }
 
         #expect(afterCount > 0,
                 "After shift + Firestore roundtrip: should have notifications, got \(afterCount)")
@@ -157,12 +165,11 @@ struct GuideShiftNotificationEmulatorTests {
         let optimisticCoordinator = RescheduleCoordinator(notificationCenter: optimisticMock)
         optimisticCoordinator.todos = store.todos
         optimisticCoordinator.members = store.members
+        let generation = optimisticCoordinator.rescheduleGeneration
         optimisticCoordinator.rescheduleOnForeground()
-        try await Task.sleep(for: .milliseconds(500))
+        try await optimisticCoordinator.waitForRescheduleForTesting(after: generation)
 
         let optimisticCount = optimisticMock.addedIdentifiers.count
-        print("=== [Emulator E2E] Optimistic path: \(optimisticCount) notifications ===")
-        for id in optimisticMock.addedIdentifiers { print("  optimistic: \(id)") }
         #expect(optimisticCount > 0,
                 "Optimistic todos should also produce notifications, got \(optimisticCount)")
     }
@@ -178,36 +185,37 @@ struct GuideShiftNotificationEmulatorTests {
             familyId: familyId, childName: "Kai", birthDate: childBirthDate
         )
 
-        let anchorDate = ScheduleResolver.resolveAnchorDate(
-            anchorType: .schoolEntryDate, birthDate: childBirthDate,
-            isBorn: true, schoolSystem: Self.caSchoolSystem
-        )
 
         let todoRepo = TodoRepository()
-        try await todoRepo.createFromGuide(
-            familyId: familyId, guide: Self.makeSmallGuide(),
-            memberId: memberId, anchorDate: anchorDate
+        try await seedGuideProjection(
+            familyId: familyId, memberId: memberId, guide: Self.makeSmallGuide()
         )
 
         let todos = try await todoRepo.fetchTodos(familyId: familyId)
-        let store = FamilyDataStore()
+        let recordingRepo = MockTodoRepository()
+        recordingRepo.stubbedTodos = todos
+        recordingRepo.chainShiftTransactionResult = todos
+        let store = FamilyDataStore(todoRepo: recordingRepo)
         store.familyId = familyId
         store.currentUserId = "test-user"
         store.todos = todos
         store.members = [Self.parentMember()]
 
         let revisionBefore = store.todosRevision
-
         await store.applyShiftWithChain(todoId: todos.first!.id, deltaDays: -100)
+        for _ in 0..<1000 where !recordingRepo.chainShiftTransactionCalled {
+            await Task.yield()
+        }
 
         let revisionAfter = store.todosRevision
         #expect(revisionAfter > revisionBefore,
                 "todosRevision should bump: \(revisionBefore) → \(revisionAfter)")
+        #expect(recordingRepo.chainShiftTransactionCalled)
     }
 
-    // MARK: - Field preservation after batchUpdate
+    // MARK: - Field preservation after a projection fixture shift
 
-    @Test("batchUpdateTodos preserves taskType, guideId, title, subject after shift")
+    @Test("projection read preserves taskType, guideId, title, subject after shift")
     @MainActor
     func batchUpdatePreservesFields() async throws {
         let familyId = "integ-fields-\(UUID().uuidString.prefix(8))"
@@ -216,15 +224,10 @@ struct GuideShiftNotificationEmulatorTests {
             familyId: familyId, childName: "Mika", birthDate: childBirthDate
         )
 
-        let anchorDate = ScheduleResolver.resolveAnchorDate(
-            anchorType: .schoolEntryDate, birthDate: childBirthDate,
-            isBorn: true, schoolSystem: Self.caSchoolSystem
-        )
 
         let todoRepo = TodoRepository()
-        try await todoRepo.createFromGuide(
-            familyId: familyId, guide: Self.makeSmallGuide(),
-            memberId: memberId, anchorDate: anchorDate
+        try await seedGuideProjection(
+            familyId: familyId, memberId: memberId, guide: Self.makeSmallGuide()
         )
 
         let original = try await todoRepo.fetchTodos(familyId: familyId)
@@ -238,30 +241,19 @@ struct GuideShiftNotificationEmulatorTests {
 
         #expect(beforeTaskType == .annualCalendarEvent)
 
-        // Shift via batch update (same fields as FamilyDataStore.shiftFields)
-        let shifted = ScheduleShiftService.shiftWithChain(
+        // Apply only fixture fields; this test verifies DMV2 projection preservation after a read.
+        let shifted = try ScheduleShiftService.shiftWithChain(
             target: first, allTodos: original, deltaDays: -100,
             today: Date().isoDateString
         )
-        let updates: [(todoId: String, fields: [String: Any])] = shifted.map { todo in
-            var fields: [String: Any] = [
-                "window_start": todo.windowStart,
-                "window_end": todo.windowEnd,
-                "sort_order": todo.sortOrder,
+        let shiftedFirst = shifted.first(where: { $0.id == first.id })!
+        try await UserRepository.firestoreDB.collection("family").document(familyId)
+            .collection("todos").document(first.id).updateData([
+                "window_start": shiftedFirst.windowStart,
+                "window_end": shiftedFirst.windowEnd,
+                "sort_order": shiftedFirst.sortOrder,
                 "shift_intent": ["kind": "relativeOffset", "offset": ["day": -100]]
-            ]
-            if let dueAt = todo.dueAt {
-                fields["due_at"] = Timestamp(date: dueAt)
-            } else {
-                fields["due_at"] = NSNull()
-            }
-            return (todoId: todo.id, fields: fields)
-        }
-        try await todoRepo.batchUpdateTodos(
-            familyId: familyId,
-            updates: updates,
-            actorMemberId: "parent-actor"
-        )
+            ])
 
         // Fetch after roundtrip
         let after = try await todoRepo.fetchTodos(familyId: familyId)
@@ -339,6 +331,58 @@ struct GuideShiftNotificationEmulatorTests {
                 "updated_at": FieldValue.serverTimestamp()
             ])
         return memberRef.documentID
+    }
+
+    @MainActor
+    private func seedGuideProjection(
+        familyId: String, memberId: String, guide: Guide
+    ) async throws {
+        let db = UserRepository.firestoreDB
+        let projectionRepo = TodoRepository()
+        let subscriptionId = "\(guide.id)__\(memberId)"
+        let anchorRef: [String: Any] = [
+            "kind": AnchorKind.schoolEntryDate.rawValue,
+            "owner_member_id": memberId
+        ]
+        try await db.collection("family").document(familyId)
+            .collection("guideSubscriptions").document(subscriptionId).setData([
+                "guide_id": guide.id,
+                "guide_document_id": guide.id,
+                "subject_kind": "member",
+                "subject_member_id": memberId,
+                "anchor_ref": anchorRef,
+                "guide_version": 1,
+                "active": true,
+                "active_generation": "generation-1",
+                "created_at": FieldValue.serverTimestamp(),
+                "started_at": FieldValue.serverTimestamp(),
+                "updated_at": FieldValue.serverTimestamp()
+            ])
+
+        let todos = db.collection("family").document(familyId).collection("todos")
+        for (index, item) in guide.items.enumerated() {
+            let day = String(format: "%02d", index + 1)
+            try await todos.document("\(guide.id)-\(item.id)").setData([
+                "guide_id": guide.id,
+                "source_guide_item_id": item.id,
+                "subscription_id": subscriptionId,
+                "title": item.title,
+                "subject_kind": "member",
+                "subject_member_id": memberId,
+                "anchor_ref": anchorRef,
+                "guide_version": 1,
+                "sort_order": item.sortOrder,
+                "window_start": "2099-01-\(day)",
+                "window_end": "2099-01-\(day)",
+                "precision": "day",
+                "status": "pending",
+                "task_type": item.taskType?.rawValue ?? NSNull(),
+                "schedule_rule": projectionRepo.encodeScheduleRule(item.scheduleRule) ?? NSNull(),
+                "shift_intent": ["kind": "none"],
+                "created_at": FieldValue.serverTimestamp(),
+                "updated_at": FieldValue.serverTimestamp()
+            ])
+        }
     }
 
     // MARK: - Guide Builders

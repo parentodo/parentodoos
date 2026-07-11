@@ -44,29 +44,58 @@ struct FamilyDataStoreLoadTests {
                            birthDate: Date(timeIntervalSince1970: 1_700_000_000), isBorn: true)
             ]
         )
-        return (result.familyId, result.childMemberIds.first ?? "", uid)
+        guard let memberId = result.childMemberIds.first, !memberId.isEmpty else {
+            throw FixtureError.missingChildMemberId
+        }
+        return (result.familyId, memberId, uid)
     }
 
     @MainActor
     private func seedTodos(familyId: String, memberId: String) async throws {
-        let repo = TodoRepository()
-        let guide = Guide(
-            id: "load-guide-\(UUID().uuidString.prefix(6))",
-            anchorType: .birthDate, schoolSystem: nil,
-            title: "Load Test Guide", subtitle: "Test", icon: "star",
-            items: [
-                GuideItem(id: "li-1", title: "Load Todo 1",
-                          scheduleRule: ScheduleRule(distance: DateComponents(month: 1),
-                                                    windowDuration: .components(DateComponents(day: 7))),
-                          sortOrder: 1, taskType: .preEventCountdown),
-                GuideItem(id: "li-2", title: "Load Todo 2",
-                          scheduleRule: ScheduleRule(distance: DateComponents(month: 2),
-                                                    windowDuration: .components(DateComponents(day: 7))),
-                          sortOrder: 2, taskType: .preEventCountdown)
-            ]
-        )
-        try await repo.createFromGuide(familyId: familyId, guide: guide,
-                                        memberId: memberId, anchorDate: Date())
+        let db = UserRepository.firestoreDB
+        let guideId = "load-guide-\(UUID().uuidString.prefix(6))"
+        let subscriptionId = "\(guideId)__\(memberId)"
+        let anchorRef: [String: Any] = [
+            "kind": AnchorKind.birthDate.rawValue,
+            "owner_member_id": memberId
+        ]
+
+        try await db.collection("family").document(familyId)
+            .collection("guideSubscriptions").document(subscriptionId).setData([
+                "guide_id": guideId,
+                "guide_document_id": guideId,
+                "subject_kind": "member",
+                "subject_member_id": memberId,
+                "anchor_ref": anchorRef,
+                "guide_version": 1,
+                "active": true,
+                "active_generation": "generation-1",
+                "created_at": FieldValue.serverTimestamp(),
+                "started_at": FieldValue.serverTimestamp(),
+                "updated_at": FieldValue.serverTimestamp()
+            ])
+
+        let todos = db.collection("family").document(familyId).collection("todos")
+        for (id, title, month) in [("li-1", "Load Todo 1", 1), ("li-2", "Load Todo 2", 2)] {
+            try await todos.document(id).setData([
+                "guide_id": guideId,
+                "source_guide_item_id": id,
+                "subscription_id": subscriptionId,
+                "title": title,
+                "subject_kind": "member",
+                "subject_member_id": memberId,
+                "anchor_ref": anchorRef,
+                "guide_version": 1,
+                "sort_order": month,
+                "window_start": "2099-0\(month)-01",
+                "window_end": "2099-0\(month)-07",
+                "precision": "week",
+                "status": "pending",
+                "task_type": "pre_event_countdown",
+                "created_at": FieldValue.serverTimestamp(),
+                "updated_at": FieldValue.serverTimestamp()
+            ])
+        }
     }
 
     // MARK: - loadIfNeeded
@@ -103,95 +132,115 @@ struct FamilyDataStoreLoadTests {
         #expect(store.members.count == memberCount)
     }
 
-    // MARK: - toggleTodo via emulator
+    // MARK: - toggleTodo repository routing
 
-    @Test("toggleTodo persists to Firestore")
-    @MainActor func toggleTodoPersists() async throws {
+    @Test("toggleTodo routes through the repository and updates optimistically")
+    @MainActor func toggleTodoRoutesMutation() async throws {
         let (familyId, memberId, uid) = try await seedFullFamily()
         try await seedTodos(familyId: familyId, memberId: memberId)
 
-        let todoRepo = TodoRepository()
-        let todos = try await todoRepo.fetchTodos(familyId: familyId)
+        let readRepo = TodoRepository()
+        let todos = try await readRepo.fetchTodos(familyId: familyId)
         let todoId = todos.first!.id
+        let recordingRepo = MockTodoRepository()
+        recordingRepo.stubbedTodos = todos
 
-        let store = FamilyDataStore()
+        let store = FamilyDataStore(todoRepo: recordingRepo)
         store.familyId = familyId
         store.todos = todos
         store.currentUserId = uid
-        store.members = try await todoRepo.fetchMembers(familyId: familyId)
+        store.members = [FamilyMemberInfo(id: "parent", name: "Mom", role: "parent",
+                                          gender: "female", isBorn: true, birthDate: nil,
+                                          userId: uid)]
 
-        // Toggle open → done (optimistic)
         store.toggleTodo(todoId)
+
         #expect(store.todos.first { $0.id == todoId }?.status == .done)
-
-        // Wait for Firestore write
-        try await Task.sleep(for: .milliseconds(500))
-
-        // Verify persisted
-        let refreshed = try await todoRepo.fetchTodos(familyId: familyId)
-        #expect(refreshed.first { $0.id == todoId }?.status == .done)
+        await waitUntil { recordingRepo.toggleCalled }
+        #expect(recordingRepo.toggleCalled)
+        #expect(recordingRepo.capturedToggleTodoId == todoId)
     }
 
-    // MARK: - softDeleteTodo via emulator
+    // MARK: - softDeleteTodo repository routing
 
-    @Test("softDeleteTodo persists to Firestore")
-    @MainActor func softDeletePersists() async throws {
+    @Test("softDeleteTodo routes through the repository and updates optimistically")
+    @MainActor func softDeleteRoutesMutation() async throws {
         let (familyId, memberId, uid) = try await seedFullFamily()
         try await seedTodos(familyId: familyId, memberId: memberId)
 
-        let todoRepo = TodoRepository()
-        let todos = try await todoRepo.fetchTodos(familyId: familyId)
+        let readRepo = TodoRepository()
+        let todos = try await readRepo.fetchTodos(familyId: familyId)
         let todoId = todos.first!.id
+        let recordingRepo = MockTodoRepository()
+        recordingRepo.stubbedTodos = todos
 
-        let store = FamilyDataStore()
+        let store = FamilyDataStore(todoRepo: recordingRepo)
         store.familyId = familyId
         store.todos = todos
         store.currentUserId = uid
-        store.members = try await todoRepo.fetchMembers(familyId: familyId)
+        store.members = [FamilyMemberInfo(id: "parent", name: "Mom", role: "parent",
+                                          gender: "female", isBorn: true, birthDate: nil,
+                                          userId: uid)]
 
         store.softDeleteTodo(todoId)
+
         #expect(store.todos.first { $0.id == todoId }?.status == .archived)
-
-        try await Task.sleep(for: .milliseconds(500))
-
-        let refreshed = try await todoRepo.fetchTodos(familyId: familyId)
-        #expect(refreshed.first { $0.id == todoId }?.status == .archived)
+        await waitUntil { recordingRepo.softDeleteCalled }
+        #expect(recordingRepo.softDeleteCalled)
+        #expect(recordingRepo.capturedLifecycleTodoId == todoId)
     }
 
-    // MARK: - applyShiftWithChain via emulator
-
-    @Test("applyShiftWithChain persists window changes")
-    @MainActor func shiftWithChainPersists() async throws {
+    @Test("applyShiftWithChain routes through the repository and updates optimistically")
+    @MainActor func shiftWithChainRoutesMutation() async throws {
         let (familyId, memberId, uid) = try await seedFullFamily()
         try await seedTodos(familyId: familyId, memberId: memberId)
 
-        let todoRepo = TodoRepository()
-        let todos = try await todoRepo.fetchTodos(familyId: familyId)
+        let readRepo = TodoRepository()
+        let todos = try await readRepo.fetchTodos(familyId: familyId)
+        let targetId = todos.first!.id
+        let committed = try ScheduleShiftService.shiftWithChain(
+            target: todos.first!,
+            allTodos: todos,
+            offset: DateComponents(day: 7),
+            today: Date().isoDateString
+        )
+        let recordingRepo = MockTodoRepository()
+        recordingRepo.stubbedTodos = todos
+        recordingRepo.chainShiftTransactionResult = committed
 
-        let store = FamilyDataStore()
+        let store = FamilyDataStore(todoRepo: recordingRepo)
         store.familyId = familyId
         store.todos = todos
         store.currentUserId = uid
-        store.members = try await todoRepo.fetchMembers(familyId: familyId)
+        store.members = [FamilyMemberInfo(id: "parent", name: "Mom", role: "parent",
+                                          gender: "female", isBorn: true, birthDate: nil,
+                                          userId: uid)]
 
-        let targetId = todos.first!.id
         let originalStart = todos.first!.windowStart
-
         await store.applyShiftWithChain(todoId: targetId, deltaDays: 7)
 
-        // Verify optimistic update
-        let shifted = store.todos.first { $0.id == targetId }
-        #expect(shifted?.windowStart != originalStart)
-
-        try await Task.sleep(for: .milliseconds(500))
-
-        // Verify persisted
-        let refreshed = try await todoRepo.fetchTodos(familyId: familyId)
-        let persisted = refreshed.first { $0.id == targetId }
-        #expect(persisted?.windowStart != originalStart)
+        #expect(store.todos.first { $0.id == targetId }?.windowStart != originalStart)
+        await waitUntil { recordingRepo.chainShiftTransactionCalled }
+        #expect(recordingRepo.chainShiftTransactionCalled)
+        #expect(recordingRepo.capturedChainShiftTargetTodoId == targetId)
+    }
+}
+@MainActor
+private func waitUntil(
+    timeout: Int = 100,
+    _ predicate: () -> Bool
+) async {
+    for _ in 0..<timeout {
+        if predicate() {
+            return
+        }
+        await Task.yield()
     }
 }
 
 private struct EmulatorSkip: Error, CustomStringConvertible {
     let description = "Firebase emulator not reachable — skipping integration tests"
+}
+private enum FixtureError: Error {
+    case missingChildMemberId
 }

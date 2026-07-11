@@ -14,7 +14,14 @@ const {
   planLegacyDocumentAliasReconciliation,
 } = require("../src/lifecycle");
 const { planDocumentMigration } = require("../src/data-model-migration");
-const { operationManifest, operationChunk, OPERATION_STATES, deterministicOperationId } = require("../src/lifecycle-operations");
+const {
+  operationManifest,
+  operationChunk,
+  targetRows,
+  targetOrdinal,
+  OPERATION_STATES,
+  deterministicOperationId,
+} = require("../src/lifecycle-operations");
 
 test("migration accepts only real paired civil dates and quarantines malformed actor rows", () => {
   const row = planDocumentMigration({ collection: "todos", documentId: "t1", before: { window_start: "2026-02-28", window_end: "2026-03-01", created_by: "system" } });
@@ -27,11 +34,26 @@ test("migration accepts only real paired civil dates and quarantines malformed a
 
 test("operation manifest is frozen, deterministic, and bounded to 400 writes", () => {
   const operationId = deterministicOperationId("cascade", "family-a", "member-a", 1, "pub-hash");
-  const manifest = operationManifest({ operationId, type: "cascade", targets: Array.from({ length: 501 }, (_, i) => `todo-${i}`) });
+  const targets = Array.from({ length: 501 }, (_, index) => `todo-${String(index).padStart(3, "0")}`);
+  const rows = targetRows({ operationId, targets });
+  const manifest = operationManifest({ operationId, type: "cascade", targets });
   assert.equal(manifest.state, OPERATION_STATES.PREPARED);
-  const chunk = operationChunk({ manifest, requested: 501 });
+  assert.equal(manifest.targetCount, 501);
+  assert.equal("targetManifest" in manifest, false);
+  assert.match(manifest.manifestDigest, /^[a-f0-9]{64}$/);
+  assert.equal(targetOrdinal(2), "000000000002");
+  const chunk = operationChunk({ manifest, targets: rows, requested: 501 });
+  assert.equal(chunk.targets.length, 399);
   assert.equal(chunk.withinLimit, true);
-  assert.ok(chunk.writes <= 400);
+  assert.equal(chunk.writes, 400);
+  const resumed = operationChunk({
+    manifest,
+    targets: rows,
+    cursor: chunk.nextCursor,
+    requested: 501,
+  });
+  assert.equal(resumed.targets.length, 102);
+  assert.equal(resumed.complete, true);
 });
 
 const now = new Date("2026-06-01T12:00:00.000Z");
@@ -48,7 +70,9 @@ test("Gregorian component resolution clamps month ends and preserves full relati
 test("archiveFields uses archived status with pending_purge_at 30 days later", () => {
   const fields = archiveFields("pending", now);
   assert.equal(fields.status, "archived");
-  assert.equal(fields.archived_at, null);
+  assert.equal(fields.archived_at.toISOString(), now.toISOString());
+  assert.equal(fields.archived_by, "system");
+  assert.equal(fields.updated_by, "system");
   assert.equal(fields.deleted_at, null);
   assert.equal(fields.previous_status, "pending");
   assert.equal(fields.pending_purge_at.toISOString(), addDays(now, 30).toISOString());
@@ -350,22 +374,21 @@ test("critical guide upgrade planner stages a hidden generation and activity", (
       guide_version: 1,
     }],
   });
-  assert.deepEqual(plan.subscriptionUpdates, [{
-    id: "infant__child-1",
-    fields: {
-      pending_generation: {
-        operation_id: null,
-        version: 2,
-        hash: null,
-        status: "hidden",
-      },
-      updated_at: now,
-    },
-  }]);
+  const stagedSubscription = plan.subscriptionUpdates[0];
+  assert.equal(stagedSubscription.id, "infant__child-1");
+  assert.equal(stagedSubscription.fields.pending_generation.operation_id, null);
+  assert.equal(stagedSubscription.fields.pending_generation.version, 2);
+  assert.equal(stagedSubscription.fields.pending_generation.status, "hidden");
+  assert.deepEqual(stagedSubscription.fields.pending_generation.payload, {
+    guide_version: 2,
+    guide_hash: null,
+  });
+  assert.match(stagedSubscription.fields.pending_generation.hash, /^[a-f0-9]{64}$/);
+  assert.equal(stagedSubscription.fields.updated_at, now);
   assert.equal(plan.todoUpdates.length, 1);
   const stagedPayload = plan.todoUpdates[0].fields.pending_generation.payload;
   assert.equal(stagedPayload.title, "Updated visit");
-  assert.equal(plan.todoUpdates[0].fields.pending_guide_version, 2);
+  assert.match(plan.todoUpdates[0].fields.pending_generation.hash, /^[a-f0-9]{64}$/);
   assert.equal(plan.todoUpdates[0].fields.guide_version, undefined);
   assert.equal(plan.todoUpdates[0].fields.title, undefined);
   assert.equal(stagedPayload.window_start, "2026-02-15");
@@ -469,13 +492,14 @@ test("migration quarantines alias conflicts and preserves deterministic marker i
   assert.equal(first.markerId, second.markerId);
 });
 
-test("operation chunks never exceed the write boundary", () => {
-  const manifest = operationManifest({
-    operationId: deterministicOperationId("cascade", "family", "member", 2, "publication"),
-    type: "cascade",
-    targets: Array.from({ length: 501 }, (_, index) => `target-${index}`),
-  });
-  const chunk = operationChunk({ manifest, requested: 501 });
-  assert.equal(chunk.withinLimit, true);
-  assert.ok(chunk.writes <= 400);
+test("operation target rows preserve hashes and deterministic ordinals", () => {
+  const operationId = deterministicOperationId("cascade", "family", "member", 2, "publication");
+  const targets = Array.from({ length: 501 }, (_, index) => `target-${String(index).padStart(3, "0")}`);
+  const hashes = Object.fromEntries(targets.map((target) => [target, `hash-${target}`]));
+  const rows = targetRows({ operationId, targets, targetHashes: hashes });
+  assert.equal(rows.length, 501);
+  assert.equal(rows[0].ordinal, 0);
+  assert.equal(rows[500].ordinal, 500);
+  assert.equal(rows[500].hash, hashes[rows[500].targetId]);
+  assert.equal(new Set(rows.map((row) => row.markerId)).size, 501);
 });

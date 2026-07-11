@@ -35,20 +35,35 @@ struct CustomTodoCreationSubjectPersistenceTests {
         #expect(mockRepo.capturedCustomTodoSubjectKind == .member)
         #expect(mockRepo.capturedCustomTodoMemberIds == ["extended-grandma"])
 
-        let repo = TodoRepository()
-        let data = try repo.customTodoData(
-            title: try #require(mockRepo.capturedCustomTodoTitle),
-            subjectKind: try #require(mockRepo.capturedCustomTodoSubjectKind),
-            memberId: try #require(mockRepo.capturedCustomTodoMemberIds.first),
-            guideId: mockRepo.capturedCustomTodoGuideId,
-            windowStart: try #require(mockRepo.capturedCustomTodoWindowStart),
-            windowEnd: try #require(mockRepo.capturedCustomTodoWindowEnd),
-            precision: try #require(mockRepo.capturedCustomTodoPrecision),
-            dueAt: mockRepo.capturedCustomTodoDueAt,
-            actorMemberId: try #require(mockRepo.capturedActorMemberId)
+        #expect(mockRepo.capturedCustomTodoTitle == "Call Grandma")
+        #expect(mockRepo.capturedCustomTodoGuideId == nil)
+        #expect(mockRepo.capturedCustomTodoWindowStart == "2026-05-11")
+        #expect(mockRepo.capturedCustomTodoWindowEnd == "2026-05-20")
+        #expect(mockRepo.capturedCustomTodoPrecision == .monthPortion)
+        #expect(mockRepo.capturedCustomTodoDueAt == nil)
+        #expect(mockRepo.capturedActorMemberId == "parent-1")
+    }
+
+    @Test("family subject persists without member ids")
+    func familySubjectPersistsWithoutMemberIds() async throws {
+        let mockRepo = MockTodoRepository()
+        let store = makeStore(mockRepo: mockRepo)
+        store.familyId = "family-1"
+
+        try await store.createCustomTodos(
+            title: "Family planning",
+            memberIds: [],
+            subjectKind: .family,
+            guideId: nil,
+            windowStart: "2026-05-01",
+            windowEnd: "2026-05-01",
+            precision: .day,
+            dueAt: nil
         )
 
-        assertSelectedGrandmaSubjectDocument(data)
+        #expect(mockRepo.capturedCustomTodoSubjectKind == .family)
+        #expect(mockRepo.capturedCustomTodoMemberIds.isEmpty)
+        #expect(mockRepo.capturedActorMemberId == "parent-1")
     }
 
     private func makeStore(mockRepo: MockTodoRepository) -> FamilyDataStore {
@@ -76,13 +91,4 @@ struct CustomTodoCreationSubjectPersistenceTests {
         return store
     }
 
-    private func assertSelectedGrandmaSubjectDocument(_ data: [String: Any]) {
-        #expect(data["subject_kind"] as? String == SubjectKind.member.rawValue)
-        #expect(data["subject_member_id"] as? String == "extended-grandma")
-        #expect(data["guide_id"] is NSNull)
-        #expect(data["assigned_member_id"] == nil)
-        #expect(data["window_start"] as? String == "2026-05-11")
-        #expect(data["window_end"] as? String == "2026-05-20")
-        #expect(data["due_at"] is NSNull)
-    }
 }

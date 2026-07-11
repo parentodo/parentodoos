@@ -24,6 +24,9 @@ struct ParentodoApp: App {
 
     init() {
         if Self.isTesting {
+            if FirebaseApp.app() == nil {
+                FirebaseApp.configure()
+            }
             let repos = Self.makeTestRepositories()
             authRepository = repos.auth
             userRepository = repos.user
@@ -204,6 +207,13 @@ extension ParentodoApp {
                 .environment(appState)
                 .environment(familyDataStore)
                 .environment(rescheduleCoordinator)
+                .onChange(of: appState.currentUserUID) { _, _ in
+                    familyDataStore.resetSession()
+                }
+                .onChange(of: appState.currentFlow) { old, new in
+                    guard old == .main, new == .login || new == .onboarding else { return }
+                    familyDataStore.resetSession()
+                }
                 .onChange(of: familyDataStore.todosRevision) { _, _ in
                     rescheduleCoordinator.todos = familyDataStore.todos
                     rescheduleCoordinator.members = familyDataStore.members
@@ -217,11 +227,15 @@ extension ParentodoApp {
                             familyId: familyId,
                             repository: todoRepository
                         )
+                        await todoRepository.drainMutations(familyId: familyId)
                     }
                 }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active else { return }
                     FirestoreSyncRecoveryPolicy.scheduleRecoverySync()
+                    if let familyId = familyDataStore.familyId {
+                        Task { await todoRepository.drainMutations(familyId: familyId) }
+                    }
                 }
                 .task {
                     firestoreRecoveryMonitor.start()

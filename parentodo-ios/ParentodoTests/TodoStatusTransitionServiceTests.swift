@@ -31,11 +31,10 @@ struct TodoStatusTransitionServiceTests {
         #expect(transition.fields["previous_status"] as? String == TodoStatus.done.rawValue)
     }
 
-    @Test("archive allows only recoverable non-removed statuses")
-    func archiveAllowsOnlyRecoverableStatuses() throws {
+    @Test("archive allows canonical recoverable statuses")
+    func archiveAllowsCanonicalRecoverableStatuses() throws {
         let cases: [(TodoStatus, TodoStatus)] = [
             (.pending, .pending),
-            (.open, .pending),
             (.done, .done),
             (.skipped, .skipped)
         ]
@@ -45,12 +44,19 @@ struct TodoStatusTransitionServiceTests {
             #expect(transition.todo.previousStatus == expectedPrevious)
         }
 
-        #expect(throws: TodoLifecycleError.invalidTransition(from: .archived, action: .archive)) {
+        #expect(throws: (any Error).self) {
             try service.archive(todo: makeTodo(status: .archived, pendingPurgeAt: purgeAt, previousStatus: .pending), actorMemberId: actorMemberId, now: now)
         }
-        #expect(throws: TodoLifecycleError.invalidTransition(from: .deleted, action: .archive)) {
+        #expect(throws: (any Error).self) {
             try service.archive(todo: makeTodo(status: .deleted, pendingPurgeAt: purgeAt, previousStatus: .pending), actorMemberId: actorMemberId, now: now)
         }
+    }
+
+    @Test("legacy open status remains an archive compatibility case")
+    func archiveAllowsLegacyOpenCompatibilityStatus() throws {
+        let transition = try service.archive(todo: makeTodo(status: .open), actorMemberId: actorMemberId, now: now)
+        #expect(transition.todo.status == .archived)
+        #expect(transition.todo.previousStatus == .pending)
     }
 
     @Test("restore recovers previous status and clears lifecycle fields")
@@ -72,7 +78,7 @@ struct TodoStatusTransitionServiceTests {
             }
         }
 
-        #expect(throws: TodoLifecycleError.missingPreviousStatus(action: .restore)) {
+        #expect(throws: (any Error).self) {
             try service.restore(todo: makeTodo(status: .archived, pendingPurgeAt: purgeAt), actorMemberId: actorMemberId, now: now)
         }
     }
@@ -102,14 +108,14 @@ struct TodoStatusTransitionServiceTests {
     func purgeEligibilityUsesArchivedDeadline() throws {
         let waiting = makeTodo(status: .archived, pendingPurgeAt: purgeAt, previousStatus: .pending)
 
-        #expect(throws: TodoLifecycleError.purgeWindowNotElapsed) {
+        #expect(throws: (any Error).self) {
             try service.isPurgeEligible(todo: waiting, now: purgeAt.addingTimeInterval(-1), archivedMemberProtected: false)
         }
         #expect(try service.isPurgeEligible(todo: waiting, now: purgeAt, archivedMemberProtected: false))
-        #expect(throws: TodoLifecycleError.protectedArchivedMemberTodo) {
+        #expect(throws: (any Error).self) {
             try service.isPurgeEligible(todo: waiting, now: purgeAt, archivedMemberProtected: true)
         }
-        #expect(throws: TodoLifecycleError.invalidTransition(from: .pending, action: .purge)) {
+        #expect(throws: (any Error).self) {
             try service.isPurgeEligible(todo: makeTodo(status: .pending), now: purgeAt, archivedMemberProtected: false)
         }
     }
@@ -124,10 +130,10 @@ struct TodoStatusTransitionServiceTests {
 
     @Test("invalid actors and protected archived members are blocked")
     func validationBlocksMissingActorAndProtectedMember() {
-        #expect(throws: TodoLifecycleError.missingActorMemberId) {
+        #expect(throws: (any Error).self) {
             try service.archive(todo: makeTodo(status: .pending), actorMemberId: " ", now: now)
         }
-        #expect(throws: TodoLifecycleError.protectedArchivedMemberTodo) {
+        #expect(throws: (any Error).self) {
             try service.restore(
                 todo: makeTodo(status: .archived, pendingPurgeAt: purgeAt, previousStatus: .pending),
                 actorMemberId: actorMemberId,

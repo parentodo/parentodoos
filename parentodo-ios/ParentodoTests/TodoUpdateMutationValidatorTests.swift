@@ -5,12 +5,60 @@ import Foundation
 // swiftlint:disable type_body_length
 @Suite("Todo update mutation validation")
 struct TodoUpdateMutationValidatorTests {
-    @Test("batch update rejects legacy write fields before repository persistence starts")
-    @MainActor func batchUpdateRejectsLegacyFieldsBeforePersistence() async {
-        let repo = TodoRepository()
+    @Test("validator accepts canonical update, shift, task type, and audited completion")
+    func validatorAcceptsCanonicalMutations() throws {
+        try TodoUpdateMutationValidator.validateBatchUpdate(
+            familyId: "family-1",
+            updates: [
+                (
+                    todoId: "todo-1",
+                    fields: [
+                        "title": "Updated",
+                        "status": TodoStatus.pending.rawValue,
+                        "shift_intent": [
+                            "kind": "relativeOffset",
+                            "offset": ["day": 1]
+                        ]
+                    ]
+                )
+            ],
+            actorMemberId: "parent-1"
+        )
+        try TodoUpdateMutationValidator.validateTaskTypeUpdate(
+            familyId: "family-1",
+            updates: [(todoId: "todo-1", taskType: .hardLegalDeadline)],
+            actorMemberId: "parent-1"
+        )
 
+        let completedAt = Date(timeIntervalSince1970: 1_800_000_000)
+        let todo = Todo(
+            id: "todo-1",
+            guideId: nil,
+            title: "Completed",
+            shiftIntent: .pinned(
+                start: "2026-05-01",
+                end: "2026-05-01",
+                precision: .day
+            ),
+            sortOrder: Int.max,
+            windowStart: "2026-05-01",
+            windowEnd: "2026-05-01",
+            precision: .day,
+            dueAt: nil,
+            memo: nil,
+            status: .done,
+            updatedBy: "parent-1",
+            completedBy: "parent-1",
+            completedAt: completedAt,
+            taskType: nil,
+            createdAt: nil
+        )
+        try TodoUpdateMutationValidator.validateMaterializedTodo(todo)
+    }
+    @Test("validator rejects legacy write fields")
+    @MainActor func validatorRejectsLegacyFields() async {
         await expectMutationError("Todo update contains unsupported legacy field: assigned_member_id.") {
-            try await repo.batchUpdateTodos(
+            try TodoUpdateMutationValidator.validateBatchUpdate(
                 familyId: "family-1",
                 updates: [
                     (todoId: "todo-1", fields: ["assigned_member_id": "child-1"])
@@ -18,16 +66,12 @@ struct TodoUpdateMutationValidatorTests {
                 actorMemberId: "parent-1"
             )
         }
-
-        #expect(repo.mutationPersistenceStartedForTesting == false)
     }
 
-    @Test("batch update rejects invalid window before repository persistence starts")
-    @MainActor func batchUpdateRejectsInvalidWindowBeforePersistence() async {
-        let repo = TodoRepository()
-
+    @Test("validator rejects invalid window")
+    @MainActor func validatorRejectsInvalidWindow() async {
         await expectMutationError("Todo schedule start must be on or before the end date.") {
-            try await repo.batchUpdateTodos(
+            try TodoUpdateMutationValidator.validateBatchUpdate(
                 familyId: "family-1",
                 updates: [
                     (
@@ -41,16 +85,12 @@ struct TodoUpdateMutationValidatorTests {
                 actorMemberId: "parent-1"
             )
         }
-
-        #expect(repo.mutationPersistenceStartedForTesting == false)
     }
 
-    @Test("batch update rejects caller-supplied audit fields before repository persistence starts")
-    @MainActor func batchUpdateRejectsAuditFieldsBeforePersistence() async {
-        let repo = TodoRepository()
-
+    @Test("validator rejects caller-supplied audit fields")
+    @MainActor func validatorRejectsAuditFields() async {
         await expectMutationError("Todo update contains repository-managed audit field: completed_by.") {
-            try await repo.batchUpdateTodos(
+            try TodoUpdateMutationValidator.validateBatchUpdate(
                 familyId: "family-1",
                 updates: [
                     (todoId: "todo-1", fields: ["completed_by": "parent-1"])
@@ -58,16 +98,12 @@ struct TodoUpdateMutationValidatorTests {
                 actorMemberId: "parent-1"
             )
         }
-
-        #expect(repo.mutationPersistenceStartedForTesting == false)
     }
 
-    @Test("batch update rejects invalid status payload before repository persistence starts")
-    @MainActor func batchUpdateRejectsInvalidStatusBeforePersistence() async {
-        let repo = TodoRepository()
-
+    @Test("validator rejects invalid status payload")
+    @MainActor func validatorRejectsInvalidStatus() async {
         await expectMutationError("Choose a valid Todo status before saving changes.") {
-            try await repo.batchUpdateTodos(
+            try TodoUpdateMutationValidator.validateBatchUpdate(
                 familyId: "family-1",
                 updates: [
                     (todoId: "todo-1", fields: ["status": "open"])
@@ -75,12 +111,10 @@ struct TodoUpdateMutationValidatorTests {
                 actorMemberId: "parent-1"
             )
         }
-
-        #expect(repo.mutationPersistenceStartedForTesting == false)
     }
 
-    @Test("batch update rejects lifecycle payloads missing previous status before persistence starts")
-    @MainActor func batchUpdateRejectsLifecyclePayloadsMissingPreviousStatusBeforePersistence() async {
+    @Test("validator rejects lifecycle payloads missing previous status")
+    @MainActor func validatorRejectsLifecyclePayloadsMissingPreviousStatus() async {
         let timestamp = Date(timeIntervalSince1970: 1_800_000_000)
         let cases: [(fields: [String: Any], message: String)] = [
             (
@@ -101,15 +135,13 @@ struct TodoUpdateMutationValidatorTests {
         ]
 
         for testCase in cases {
-            let repo = TodoRepository()
             await expectMutationError(testCase.message) {
-                try await repo.batchUpdateTodos(
+                try TodoUpdateMutationValidator.validateBatchUpdate(
                     familyId: "family-1",
                     updates: [(todoId: "todo-1", fields: testCase.fields)],
                     actorMemberId: "parent-1"
                 )
             }
-            #expect(repo.mutationPersistenceStartedForTesting == false)
         }
     }
 
@@ -126,7 +158,6 @@ struct TodoUpdateMutationValidatorTests {
             )
         }
 
-        #expect(repo.mutationPersistenceStartedForTesting == false)
     }
 
     @Test("FamilyDataStore rejects legacy open status before repository write")
@@ -155,12 +186,10 @@ struct TodoUpdateMutationValidatorTests {
         #expect(repo.toggleCalled == false)
     }
 
-    @Test("batch update rejects unsupported shift offset fields before repository persistence starts")
-    @MainActor func batchUpdateRejectsUnsupportedShiftOffsetBeforePersistence() async {
-        let repo = TodoRepository()
-
+    @Test("validator rejects unsupported shift offset fields")
+    @MainActor func validatorRejectsUnsupportedShiftOffset() async {
         await expectMutationError("shiftIntent.relativeOffset uses unsupported schedule fields: hour.") {
-            try await repo.batchUpdateTodos(
+            try TodoUpdateMutationValidator.validateBatchUpdate(
                 familyId: "family-1",
                 updates: [
                     (
@@ -176,23 +205,17 @@ struct TodoUpdateMutationValidatorTests {
                 actorMemberId: "parent-1"
             )
         }
-
-        #expect(repo.mutationPersistenceStartedForTesting == false)
     }
 
-    @Test("task type update rejects blank Todo id before repository persistence starts")
-    @MainActor func taskTypeUpdateRejectsBlankTodoIdBeforePersistence() async {
-        let repo = TodoRepository()
-
+    @Test("task type validator rejects blank Todo id")
+    func taskTypeValidatorRejectsBlankTodoId() async {
         await expectMutationError("Choose a valid Todo before saving changes.") {
-            try await repo.updateTaskTypes(
+            try TodoUpdateMutationValidator.validateTaskTypeUpdate(
                 familyId: "family-1",
                 updates: [(todoId: " ", taskType: .hardLegalDeadline)],
                 actorMemberId: "parent-1"
             )
         }
-
-        #expect(repo.mutationPersistenceStartedForTesting == false)
     }
 
     @Test("materialized done Todo requires completion actor and timestamp")

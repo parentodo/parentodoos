@@ -15,6 +15,12 @@ final class LoginUITest: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         try UITestEmulator.resetAndSeed()
+        addUIInterruptionMonitor(withDescription: "App Tracking Transparency") { alert in
+            let denyButton = alert.buttons["Ask App Not to Track"]
+            guard denyButton.exists else { return false }
+            denyButton.tap()
+            return true
+        }
 
         // `--resetAuth` clears the simulator Firebase Auth Keychain on first
         // screen so the login flow runs from step 1 even if a previous AXe or
@@ -34,9 +40,8 @@ final class LoginUITest: XCTestCase {
 
         // === Step 2: Invite Prompt → "No, start fresh" ===
         let noButton = app.buttons["invite-no-start-fresh"]
-        if noButton.waitForExistence(timeout: 10) {
-            noButton.tap()
-        }
+        assertExists(noButton, timeout: 10, message: "Invite prompt start-fresh button should appear")
+        noButton.tap()
 
         // === Step 3: Child Count → "1 Child" already selected → Next ===
         let nextBtn = app.buttons["dual-next"]
@@ -46,20 +51,17 @@ final class LoginUITest: XCTestCase {
         // === Step 4: Child Profile ===
         // Name field
         let nameField = app.textFields["onboarding-child-name"]
-        if nameField.waitForExistence(timeout: 5) {
-            nameField.tap()
-            nameField.typeText("Alex")
-            dismissKeyboard(context: "child profile name")
-        }
+        assertExists(nameField, timeout: 5, message: "Child name field should appear")
+        nameField.tap()
+        nameField.typeText("Alex")
+        dismissKeyboard(context: "child profile name")
 
         // Birthday: pre-filled by --childBirthDate=2021/06/15 so the selected
         // Kindergarten Guide creates future Todos visible on Home.
 
-        // Gender: tap Boy
         let boyButton = app.buttons["onboarding-child-gender-boy"]
-        if boyButton.waitForExistence(timeout: 3) {
-            boyButton.tap()
-        }
+        assertExists(boyButton, timeout: 3, message: "Child gender Boy control should appear")
+        boyButton.tap()
 
         // Tap Next
         let profileNext = app.buttons["dual-next"]
@@ -68,15 +70,11 @@ final class LoginUITest: XCTestCase {
 
         // === Step 5: Guide Selection → select a California market guide ===
         let guideButton = app.buttons["onboarding-guide-us_ca_kindergarten_launch"]
-        if guideButton.waitForExistence(timeout: 5) {
-            guideButton.tap()
-        } else {
-            // Try scrolling down if not visible
+        if !guideButton.waitForExistence(timeout: 5) {
             app.swipeUp()
-            if guideButton.waitForExistence(timeout: 3) {
-                guideButton.tap()
-            }
         }
+        assertExists(guideButton, timeout: 3, message: "Kindergarten guide should appear")
+        guideButton.tap()
 
         let guidePreviewConfirm = app.buttons["onboarding-guide-preview-confirm"]
         XCTAssertTrue(guidePreviewConfirm.waitForExistence(timeout: 3))
@@ -88,24 +86,22 @@ final class LoginUITest: XCTestCase {
         XCTAssertTrue(guideNext.waitForExistence(timeout: 3))
         guideNext.tap()
 
-        // === Step 6: Tutorial (if shown) → skip through ===
-        // Tutorial has a "Skip" or swipe-through pattern
-        for _ in 0..<5 {
-            if app.buttons["tutorial-next"].exists {
-                app.buttons["tutorial-next"].tap()
-            } else if app.buttons["tutorial-start"].exists {
-                app.buttons["tutorial-start"].tap()
-                break
-            } else {
-                // Swipe left to advance tutorial pages
-                app.swipeLeft()
+        // === Step 6: Tutorial (if shown) → advance every page deterministically ===
+        let tutorialNext = app.buttons["tutorial-next"]
+        for _ in 0..<3 {
+            if tutorialNext.waitForExistence(timeout: 3) {
+                tutorialNext.tap()
             }
-            Thread.sleep(forTimeInterval: 0.5)
+        }
+        let tutorialStart = app.buttons["tutorial-start"]
+        if tutorialStart.waitForExistence(timeout: 3) {
+            tutorialStart.tap()
         }
 
         let attContinue = app.buttons["att-continue"]
         if attContinue.waitForExistence(timeout: 3) {
             attContinue.tap()
+            app.tap()
         }
 
         // === Step 7: Should be on Main screen now ===
@@ -174,7 +170,6 @@ final class LoginUITest: XCTestCase {
         let pwField = app.secureTextFields["login-password-field"]
         XCTAssertTrue(pwField.waitForExistence(timeout: 5), "Password field not found")
         pwField.tap()
-        Thread.sleep(forTimeInterval: 0.3)
         pwField.typeText("test1234")
 
         // Dismiss keyboard, then Continue
@@ -214,8 +209,14 @@ final class LoginUITest: XCTestCase {
         let previewConfirm = app.buttons["contents-guide-preview-confirm"]
         let previewCancel = app.buttons["contents-guide-preview-cancel"]
         XCTAssertTrue(previewConfirm.waitForExistence(timeout: 3), "Contents Guide tap should open Todo title preview first")
-        XCTAssertTrue(previewCancel.exists, "Contents preview should allow cancel before assignment")
-        XCTAssertFalse(app.buttons["contents-guide-assignment-save"].exists, "Save should not be available before preview confirmation")
+        XCTAssertTrue(
+            previewCancel.waitForExistence(timeout: 3),
+            "Contents preview should allow cancel before assignment"
+        )
+        XCTAssertFalse(
+            app.buttons["contents-guide-assignment-save"].waitForExistence(timeout: 0.5),
+            "Save should not be available before preview confirmation"
+        )
 
         previewCancel.tap()
         XCTAssertFalse(previewConfirm.waitForExistence(timeout: 2), "Cancel should dismiss preview without entering assignment")
@@ -230,7 +231,7 @@ final class LoginUITest: XCTestCase {
             "Confirm should enter the existing child/date/save assignment step"
         )
         XCTAssertTrue(
-            app.buttons["contents-guide-assignment-close"].exists,
+            app.buttons["contents-guide-assignment-close"].waitForExistence(timeout: 3),
             "Assignment step should keep the existing close action"
         )
     }
@@ -297,6 +298,53 @@ private enum UITestEmulator {
                 "email": email,
                 "password": password,
                 "returnSecureToken": true
+            ]
+        )
+        try request(
+            method: "PATCH",
+            urlString: "\(firestoreBaseURL)/v1/projects/\(projectId)/databases/(default)/documents/guides/us_ca_kindergarten_launch",
+            jsonBody: [
+                "fields": [
+                    "active_version": ["integerValue": "1"],
+                    "active_hash": ["stringValue": "ui-kindergarten-v1"],
+                    "generation_complete": ["booleanValue": true],
+                    "items": [
+                        "arrayValue": [
+                            "values": [
+                                [
+                                    "mapValue": [
+                                        "fields": [
+                                            "id": ["stringValue": "ui-kindergarten-start"],
+                                            "title": ["stringValue": "Prepare kindergarten enrollment"],
+                                            "task_type": ["stringValue": "pre_event_countdown"],
+                                            "schedule_rule": [
+                                                "mapValue": [
+                                                    "fields": [
+                                                        "calendar": ["stringValue": "gregorian"],
+                                                        "distance": [
+                                                            "mapValue": [
+                                                                "fields": [
+                                                                    "year": ["integerValue": "7"]
+                                                                ]
+                                                            ]
+                                                        ],
+                                                        "windowDuration": [
+                                                            "mapValue": [
+                                                                "fields": [
+                                                                    "day": ["integerValue": "7"]
+                                                                ]
+                                                            ]
+                                                        ]
+                                                    ]
+                                                ]
+                                            ]
+                                        ]
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ]
+                ]
             ]
         )
     }
