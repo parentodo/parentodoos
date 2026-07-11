@@ -18,13 +18,15 @@ Swift/domain layer가 전체 스케줄 계산과 의료·간격 정책을 검증
 Rules가 강제하는 항목:
 
 1. 가족 membership 기반 접근 제어.
-2. `Todo.status` enum: `pending | done | skipped | archived | deleted`.
+2. `Todo.status` enum: `pending | done | skipped | archived`. Swift `TodoStatus`에는 `deleted` case가 정의되어 있으나, 현재 쓰기 검증에서 `"Deleted Todo status is superseded; archive with pending_purge_at instead."` 오류로 거부되며 Rules `allowedStatus`에도 포함되지 않는다.
 3. Subject 일관성: `member`는 `subject_member_id` 필수, `family/undetermined`는 null.
 4. 스케줄 source 일관성: `schedule_rule == null && anchor_offset == null`이면 `shift_intent.kind == pinned`.
-5. DateComponents 맵 허용 필드: `year/month/week_of_year/weekOfYear/week_of_month/weekOfMonth/day`.
+5. DateComponents 허용 필드:
+   - `allowedDateComponents` (`schedule_rule.distance`, `minIntervalFromPrevious`, `min_interval_from_previous`): `year/month/week_of_year/weekOfYear/day`
+   - `allowedScheduleTargetComponents` (`schedule_rule.target`): `year/month/week_of_year/weekOfYear/week_of_month/weekOfMonth/day`
 6. Activity append-only.
 7. archive/delete 상태의 필수 timestamp.
-8. 명백한 레거시 필드(`assigned_member_id`, `user_delta_days`, `guide_item_id`) 쓰기 거부.
+8. 명백한 레거시 필드(`assigned_member_id`, `user_delta_days`, `guide_item_id`, `due_at`) 쓰기 거부. 단, `due_at`은 Swift 코드에서 일부 쓰기 경로가 포함하므로 Rules 배포와의 정합성 확인이 필요하다.
 
 Rules가 하지 않는 항목:
 
