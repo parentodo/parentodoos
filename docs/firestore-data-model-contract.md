@@ -50,14 +50,14 @@ Rules가 하지 않는 항목:
 
 ## Indexes
 
-`firestore.indexes.json`은 다음 쿼리 목적을 포함한다.
+`firestore.indexes.json`은 여러 필드 조건이나 필터·정렬 조합이 필요한 쿼리 목적을 포함한다. 단일 필드 정렬은 Firestore가 자동으로 제공하는 단일 필드 인덱스를 사용하므로 별도 복합 인덱스를 정의하지 않는다.
 
 - invite lookup: `token + used`, `short_code + used`.
 - Rescheduling/Home: `todos(status ASC, window_end ASC)`.
 - subscription-scoped guide/todo 조회: `todos(guide_id ASC, subscription_id ASC, window_start ASC)`.
 - Guide lifecycle 조회: `guideSubscriptions(guide_document_id ASC, unsubscribed_at ASC)`.
 - critical Guide 업데이트 대상 구독 조회: `guideSubscriptions(guide_id ASC, guide_version ASC)`.
-- Activity feed: `activities(created_at DESC)`. 기본 family feed는 `todo_id`로 필터링하지 않으며, Todo ID는 Activity의 snapshot/target payload에 들어간다.
+- Activity feed: `activities`를 `created_at DESC`로 정렬한다. 기본 family feed는 `todo_id`로 필터링하지 않으며, Todo ID는 Activity의 snapshot/target payload에 들어간다. 이 정렬은 Firestore 자동 단일 필드 인덱스로 처리되며, `activities(created_at DESC)` 복합 인덱스를 생성하지 않는다.
 
 ## Emulator seed
 

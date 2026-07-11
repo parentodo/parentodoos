@@ -18,7 +18,7 @@ Parentodo는 `(default)` 데이터베이스를 사용하지 않음. 반드시 na
 
 ### 컴포짓 인덱스 (Collection Group)
 
-`collectionGroup()` 쿼리에 복합 필드 조건이 있으면 **반드시 컴포짓 인덱스가 필요**. 인덱스 없으면 쿼리가 무응답 (에러도 없이 hang).
+`collectionGroup()` 쿼리에서 여러 필드 조건이나 필터·정렬 조합을 사용하면 **컴포짓 인덱스가 필요**하다. 단일 필드 조건 또는 단일 필드 정렬은 Firestore 자동 단일 필드 인덱스로 처리되므로 컴포짓 인덱스가 필요하지 않다.
 
 현재 필요한 인덱스 (`firestore.indexes.json`):
 
@@ -30,7 +30,6 @@ Parentodo는 `(default)` 데이터베이스를 사용하지 않음. 반드시 na
 | `todos` | `guide_id` ASC + `subscription_id` ASC + `window_start` ASC | Guide lifecycle 및 subscription 범위 Todo 조회 |
 | `guideSubscriptions` | `guide_document_id` ASC + `unsubscribed_at` ASC | Guide 구독 상태 조회 |
 | `guideSubscriptions` | `guide_id` ASC + `guide_version` ASC | critical Guide 업데이트 대상 구독 조회 |
-| `activities` | `created_at` DESC | Activity feed 최신순 조회 |
 
 배포:
 ```bash

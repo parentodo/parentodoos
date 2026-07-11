@@ -2887,13 +2887,6 @@ match /family/{familyId}/todos/{todoId} {
       "collectionGroup": "activities",
       "queryScope": "Collection",
       "fields": [
-        { "fieldPath": "created_at", "order": "DESCENDING" }
-      ]
-    },
-    {
-      "collectionGroup": "activities",
-      "queryScope": "Collection",
-      "fields": [
         { "fieldPath": "cascade_id", "order": "ASCENDING" },
         { "fieldPath": "cascade_operation_index", "order": "ASCENDING" }
       ]
@@ -2912,7 +2905,7 @@ firebase deploy --only firestore:parentodo-dev
 **인덱스별 쓰임**:
 - `(status, archived_at)`: 30일 자동 hard delete 조회 (Scheduled Function, archived_at + 30d < now)
 - `(status, window_end)`: Rescheduling 패널 조회 (완료 대기 중인 Todo 필터링)
-- `activities.created_at DESC`: Activity 피드 최신순 조회
+- `activities.created_at DESC`: Activity 피드 최신순 정렬. Firestore 자동 단일 필드 인덱스로 처리하며 복합 인덱스를 생성하지 않음
 
 ---
 
@@ -3514,7 +3507,7 @@ ISO 8601 `YYYY-MM-DD` 문자열은 zero-padded이므로 **문자열 정렬 = 시
 
 ## 5.2. Firestore 인덱스 (Round 2)
 
-쿼리 패턴별 필수 복합 인덱스. `firestore.indexes.json` 배포 시 이 표 기준.
+쿼리 패턴별 필수 복합 인덱스. `firestore.indexes.json` 배포 시 이 표 기준이다. 단일 필드 조건이나 단일 필드 정렬은 Firestore 자동 단일 필드 인덱스를 사용하며, 복합 인덱스가 필요하지 않다.
 
 | 용도 | Collection | 필드 (순서대로) | 정렬 |
 |------|-----------|----------------|------|
@@ -3522,7 +3515,6 @@ ISO 8601 `YYYY-MM-DD` 문자열은 zero-padded이므로 **문자열 정렬 = 시
 | 구독별 마이그레이션 필터 | `family/{fid}/todos` | `subscription_id`, `status` | ASC, ASC |
 | Subject별 필터 UI | `family/{fid}/todos` | `subject_member_id`, `status` | ASC, ASC |
 | Member archive cascade 집계 | `family/{fid}/todos` | `subject_member_id`, `status` | ASC, ASC (위와 공용) |
-| Activity Feed | `family/{fid}/activities` | `created_at` | DESC |
 | Active subscription 조회 | `family/{fid}/guideSubscriptions` | `unsubscribed_at`, `guide_id` | ASC, ASC |
 | Scheduled Cloud Function — 30일 auto hard delete | `family/{fid}/todos` | `status`, `archived_at` | ASC, ASC |
 

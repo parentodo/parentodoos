@@ -19,10 +19,10 @@ const feedIndexes = activityIndexes.filter(
     timestampFields.has(index.fields[0].fieldPath) &&
     index.fields[0].order === "DESCENDING"
 );
-
-assert.ok(
-  feedIndexes.length > 0,
-  "activities collection group must include a one-field created_at/createdAt DESC feed index"
+assert.equal(
+  feedIndexes.length,
+  0,
+  "activities collection group must not define an unnecessary one-field created_at/createdAt DESC composite index"
 );
 
 assert.equal(
