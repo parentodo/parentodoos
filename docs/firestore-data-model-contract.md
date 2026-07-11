@@ -8,7 +8,7 @@
 - `family/{familyId}`: `user_ids`에 포함된 사용자만 읽기/쓰기. `delete`는 금지하고 가족 삭제는 `deleted_at`, `scheduled_hard_delete_at`, `deletion_requested_by` 필드로 pending 상태를 기록한다.
 - `family/{familyId}/members/{memberId}`: `role = parent | child | extended`. archive/delete 계열 필드 변경은 active Parent만 가능하다.
 - `family/{familyId}/guideSubscriptions/{subscriptionId}`: `(Guide × Subject)` 구독 단위. `guide_id`, `guide_document_id`, `subject_kind`, `subject_member_id`, `anchor_ref`, `guide_version`, `started_at`, `unsubscribed_at`, `pending_upgrade_to`, `approved_at`를 저장한다. Rules 기준 필수 필드는 `guide_id`, `subject_kind`, `subject_member_id`, `anchor_ref`, `guide_version`, `started_at`, `unsubscribed_at`, `pending_upgrade_to`이며, `guide_document_id`와 `approved_at`는 허용 필드다.
-- `family/{familyId}/todos/{todoId}`: Subject, ShiftIntent, cached window, lifecycle 필드를 저장한다. 레거시 `assigned_member_id`, `user_delta_days`, `guide_item_id` 쓰기는 거부한다.
+- `family/{familyId}/todos/{todoId}`: Subject, ShiftIntent, cached window, lifecycle, audit actor 필드를 저장한다. 모든 쓰기에는 `updated_at` timestamp와 비어 있지 않은 `updated_by`가 필요하며, `status == done`이면 `completed_at` timestamp와 비어 있지 않은 `completed_by`가 함께 필요하다. 레거시 `assigned_member_id`, `user_delta_days`, `guide_item_id` 쓰기는 거부한다.
 - `family/{familyId}/activities/{activityId}`: Todo Activity Log. 생성만 허용하고 update/delete는 금지한다.
 
 ## Rules / Swift 검증 분리
@@ -25,8 +25,9 @@ Rules가 강제하는 항목:
    - `allowedDateComponents` (`schedule_rule.distance`, `minIntervalFromPrevious`, `min_interval_from_previous`): `year/month/week_of_year/weekOfYear/day`
    - `allowedScheduleTargetComponents` (`schedule_rule.target`): `year/month/week_of_year/weekOfYear/week_of_month/weekOfMonth/day`
 6. Activity append-only.
-7. archive/delete 상태의 필수 timestamp.
-8. 명백한 레거시 필드(`assigned_member_id`, `user_delta_days`, `guide_item_id`, `due_at`) 쓰기 거부. 단, `due_at`은 Swift 코드에서 일부 쓰기 경로가 포함하므로 Rules 배포와의 정합성 확인이 필요하다.
+7. 모든 Todo 쓰기의 `updated_at`/`updated_by` audit metadata와, 완료 상태의 `completed_at`/`completed_by` pair.
+8. archive/delete 상태의 필수 timestamp와 actor metadata.
+9. 명백한 레거시 필드(`assigned_member_id`, `user_delta_days`, `guide_item_id`, `due_at`) 쓰기 거부. 단, `due_at`은 Swift 코드에서 일부 쓰기 경로가 포함하므로 Rules 배포와의 정합성 확인이 필요하다.
 
 Rules가 하지 않는 항목:
 

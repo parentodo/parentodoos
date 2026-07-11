@@ -326,13 +326,13 @@ Phase 1 구현 완료 판정은 아래를 모두 만족해야 한다.
 - [x] Scheduled purge deletes expired archived Todo and related Activity together (`functions.purgeExpiredArchivedTodos` + lifecycle planner tests).
 - [x] Member birthDate/schoolEntryDate update trigger recalculates only affected member pending Todo (`onMemberUpdatedParentodoDev/Prod` + planner tests).
 - [x] Critical Guide upgrade app path batch-updates pending Todo and records `.guideUpgradeApplied` (`approveGuideUpgrade` integration test).
-- [x] Chain shift transaction checks `updated_at` preconditions and records `.chainShiftConflict` on failure.
+- [x] Chain shift는 일반 앱 실행에서 `commitChainShift` callable server boundary를 사용해 `updated_at` precondition을 검증하고 실패 시 `.chainShiftConflict`를 기록한다. 로컬 XCTest/failure-injection 경로는 같은 repository entry point에서 Firestore `runTransaction` fallback으로 검증한다.
 - [x] Member hard delete cascade archives recoverable Todo and hard-deletes member guide subscriptions (`onMemberDeleted*` / deletion request update trigger + planner tests).
 
 ### Firestore Rules
 
-- [x] `min_interval_from_previous` violation cannot be committed through the server chain-shift boundary (`commitChainShift` callable rejects with `.chainShiftConflict`). Firestore Rules alone cannot compare arbitrary sibling Todo windows, so client writes should migrate to this callable for chain shifts.
-- [x] Chain shift writes have a server boundary with `updated_at` preconditions (`commitChainShift` callable) and the app repository keeps transaction preconditions for the current client path.
+- [x] `min_interval_from_previous` violation cannot be committed through the server chain-shift boundary (`commitChainShift` callable rejects with `.chainShiftConflict`). Firestore Rules alone cannot compare arbitrary sibling Todo windows, so the app repository uses this callable for normal chain-shift writes.
+- [x] Chain shift writes have a server boundary with `updated_at` preconditions (`commitChainShift` callable). 앱 repository는 XCTest 밖 일반 실행에서 이 server boundary를 호출하고, 로컬 테스트/failure-injection coverage용으로만 transaction fallback을 유지한다.
 - [x] Subscription id must equal `${guide_id}__${member_id}`.
 - [x] Unsubscribe/resubscribe only toggles `unsubscribed_at`; it must not mutate pending Todo status.
 
