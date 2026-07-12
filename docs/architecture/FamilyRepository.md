@@ -15,6 +15,7 @@
 
 ## Notes
 
+- `createFamily`는 Family, 최초 Parent Member, 선택한 Child Member, `users/{uid}` 링크를 하나의 Firestore batch로 기록한다. 최초 Parent 문서 ID는 인증 UID와 동일한 `members/{uid}`이며, Rules는 Family·Parent·User의 상호 참조 after-state가 모두 일치할 때만 신규 Family 생성을 허용한다.
 - `joinFamily`는 일반 앱 실행 시 `FamilyDeletionLifecycleRepository.callAcceptJoinFamily`를 통해 `functions/index.js`의 `acceptJoinFamily` callable을 호출한다. callable은 인증 uid와 요청 `userId` 일치를 검증한 뒤 `functions/src/firestore-adapter.js`의 `acceptJoinFamily` 트랜잭션에서 Family/User/Member/invite를 원자적으로 갱신한다.
 - 테스트 경로 `joinFamilyDirectlyForTesting`은 초대 유효성 검사(`validateJoinPreconditions`)를 batch write 전에 수행한다. invite와 user 문서를 동시에 읽어 만료·사용 여부·이미 가족 소속 여부를 검증한다.
 - `lookupInvite`는 `token` 필드로 먼저 조회하고 실패하면 `short_code` 6자리로 fallback한다. token 필드 추가 이전 생성된 초대 코드 하위 호환을 위한 처리다.

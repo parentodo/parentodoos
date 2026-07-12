@@ -35,6 +35,7 @@ struct GuideShiftNotificationEmulatorTests {
 
         // === Step 1: Seed family + 7th grader (born 2012, CA) ===
         let familyId = "integ-shift-\(UUID().uuidString.prefix(8))"
+        let fixture = try ProjectionFixtureSupport(familyId: familyId)
         let childBirthDate = Self.makeDate(year: 2012, month: 6, day: 15)
         let memberId = try await seedFamilyAndMember(
             familyId: familyId, childName: "Alex", birthDate: childBirthDate
@@ -108,15 +109,11 @@ struct GuideShiftNotificationEmulatorTests {
 
         await store.applyShiftWithChain(todoId: firstTodoId, deltaDays: deltaDays)
 
-        try await UserRepository.firestoreDB.collection("family").document(familyId)
-            .collection("todos").document(firstTodoId).updateData([
-                "window_start": today.isoDateString,
-                "window_end": today.isoDateString,
-                "shift_intent": [
-                    "kind": "relativeOffset",
-                    "offset": ["day": deltaDays]
-                ]
-            ])
+        try await fixture.merge("todos", firstTodoId, [
+            "window_start": today.isoDateString,
+            "window_end": today.isoDateString,
+            "shift_intent": ["kind": "relativeOffset", "offset": ["day": deltaDays]]
+        ])
 
         // Wait for Firestore batch write
         // The awaited Firestore update is the persistence completion signal.
@@ -180,6 +177,7 @@ struct GuideShiftNotificationEmulatorTests {
     @MainActor
     func shiftBumpsTodosRevision() async throws {
         let familyId = "integ-rev-\(UUID().uuidString.prefix(8))"
+        let fixture = try ProjectionFixtureSupport(familyId: familyId)
         let childBirthDate = Self.makeDate(year: 2012, month: 6, day: 15)
         let memberId = try await seedFamilyAndMember(
             familyId: familyId, childName: "Kai", birthDate: childBirthDate
@@ -219,6 +217,7 @@ struct GuideShiftNotificationEmulatorTests {
     @MainActor
     func batchUpdatePreservesFields() async throws {
         let familyId = "integ-fields-\(UUID().uuidString.prefix(8))"
+        let fixture = try ProjectionFixtureSupport(familyId: familyId)
         let childBirthDate = Self.makeDate(year: 2012, month: 6, day: 15)
         let memberId = try await seedFamilyAndMember(
             familyId: familyId, childName: "Mika", birthDate: childBirthDate
@@ -247,13 +246,12 @@ struct GuideShiftNotificationEmulatorTests {
             today: Date().isoDateString
         )
         let shiftedFirst = shifted.first(where: { $0.id == first.id })!
-        try await UserRepository.firestoreDB.collection("family").document(familyId)
-            .collection("todos").document(first.id).updateData([
-                "window_start": shiftedFirst.windowStart,
-                "window_end": shiftedFirst.windowEnd,
-                "sort_order": shiftedFirst.sortOrder,
-                "shift_intent": ["kind": "relativeOffset", "offset": ["day": -100]]
-            ])
+        try await fixture.merge("todos", first.id, [
+            "window_start": shiftedFirst.windowStart,
+            "window_end": shiftedFirst.windowEnd,
+            "sort_order": shiftedFirst.sortOrder,
+            "shift_intent": ["kind": "relativeOffset", "offset": ["day": -100]]
+        ])
 
         // Fetch after roundtrip
         let after = try await todoRepo.fetchTodos(familyId: familyId)
@@ -300,87 +298,61 @@ struct GuideShiftNotificationEmulatorTests {
     private func seedFamilyAndMember(
         familyId: String, childName: String, birthDate: Date
     ) async throws -> String {
-        let db = UserRepository.firestoreDB
-        try await db.collection("family").document(familyId).setData([
+        let fixture = try ProjectionFixtureSupport(familyId: familyId)
+        try await fixture.patchFamily([
             "created_by": "test-user",
             "user_ids": ["test-user"],
             "active_parent_user_ids": ["test-user"],
             "archived_parent_user_ids": [],
-            "created_at": FieldValue.serverTimestamp(),
-            "updated_at": FieldValue.serverTimestamp()
+            "created_at": Timestamp(date: Date()),
+            "updated_at": Timestamp(date: Date())
         ])
 
-        let memberRef = db.collection("family").document(familyId).collection("members").document()
-        try await memberRef.setData([
-            "name": childName,
-            "role": "child",
-            "gender": "Boy",
-            "is_born": true,
+        let memberId = "child-\(UUID().uuidString.prefix(8))"
+        try await fixture.patch("members", memberId, [
+            "name": childName, "role": "child", "gender": "Boy", "is_born": true,
             "birth_date": Timestamp(date: birthDate),
-            "created_at": FieldValue.serverTimestamp(),
-            "updated_at": FieldValue.serverTimestamp()
+            "created_at": Timestamp(date: Date()), "updated_at": Timestamp(date: Date())
         ])
-        try await db.collection("family").document(familyId).collection("members")
-            .document("parent-actor").setData([
-                "name": "Parent",
-                "role": MemberRole.parent.rawValue,
-                "gender": "female",
-                "is_born": true,
-                "user_id": "test-user",
-                "created_at": FieldValue.serverTimestamp(),
-                "updated_at": FieldValue.serverTimestamp()
-            ])
-        return memberRef.documentID
+        try await fixture.patch("members", "parent-actor", [
+            "name": "Parent", "role": MemberRole.parent.rawValue, "gender": "female",
+            "is_born": true, "user_id": "test-user",
+            "created_at": Timestamp(date: Date()), "updated_at": Timestamp(date: Date())
+        ])
+        return memberId
     }
 
     @MainActor
     private func seedGuideProjection(
         familyId: String, memberId: String, guide: Guide
     ) async throws {
-        let db = UserRepository.firestoreDB
+        let fixture = try ProjectionFixtureSupport(familyId: familyId)
         let projectionRepo = TodoRepository()
         let subscriptionId = "\(guide.id)__\(memberId)"
         let anchorRef: [String: Any] = [
-            "kind": AnchorKind.schoolEntryDate.rawValue,
-            "owner_member_id": memberId
+            "kind": AnchorKind.schoolEntryDate.rawValue, "owner_member_id": memberId
         ]
-        try await db.collection("family").document(familyId)
-            .collection("guideSubscriptions").document(subscriptionId).setData([
-                "guide_id": guide.id,
-                "guide_document_id": guide.id,
-                "subject_kind": "member",
-                "subject_member_id": memberId,
-                "anchor_ref": anchorRef,
-                "guide_version": 1,
-                "active": true,
-                "active_generation": "generation-1",
-                "created_at": FieldValue.serverTimestamp(),
-                "subscribed_at": FieldValue.serverTimestamp(),
-                "updated_at": FieldValue.serverTimestamp()
-            ])
+        try await fixture.patch("guideSubscriptions", subscriptionId, [
+            "guide_id": guide.id, "guide_document_id": guide.id, "subject_kind": "member",
+            "subject_member_id": memberId, "anchor_ref": anchorRef, "guide_version": 1,
+            "active": true, "active_generation": "generation-1",
+            "created_at": Timestamp(date: Date()), "subscribed_at": Timestamp(date: Date()),
+            "updated_at": Timestamp(date: Date())
+        ])
 
-        let todos = db.collection("family").document(familyId).collection("todos")
         for (index, item) in guide.items.enumerated() {
             let day = String(format: "%02d", index + 1)
-            try await todos.document("\(guide.id)-\(item.id)").setData([
-                "guide_id": guide.id,
-                "source_guide_item_id": item.id,
-                "subscription_id": subscriptionId,
-                "title": item.title,
-                "subject_kind": "member",
-                "subject_member_id": memberId,
-                "anchor_ref": anchorRef,
-                "guide_version": 1,
-                "sort_order": item.sortOrder,
-                "window_start": "2099-01-\(day)",
-                "window_end": "2099-01-\(day)",
-                "precision": "day",
-                "status": "pending",
+            try await fixture.patch("todos", "\(guide.id)-\(item.id)", [
+                "guide_id": guide.id, "source_guide_item_id": item.id,
+                "subscription_id": subscriptionId, "title": item.title,
+                "subject_kind": "member", "subject_member_id": memberId,
+                "anchor_ref": anchorRef, "guide_version": 1, "sort_order": item.sortOrder,
+                "window_start": "2099-01-\(day)", "window_end": "2099-01-\(day)",
+                "precision": "day", "status": "pending",
                 "task_type": item.taskType?.rawValue ?? NSNull(),
                 "schedule_rule": projectionRepo.encodeScheduleRule(item.scheduleRule) ?? NSNull(),
                 "shift_intent": ["kind": "none"],
-                "created_at": FieldValue.serverTimestamp(),
-                "updated_at": FieldValue.serverTimestamp()
+                "created_at": Timestamp(date: Date()), "updated_at": Timestamp(date: Date())
             ])
         }
     }

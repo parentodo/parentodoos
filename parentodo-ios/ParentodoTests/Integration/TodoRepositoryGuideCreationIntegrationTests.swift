@@ -1,5 +1,4 @@
 import Foundation
-import FirebaseAuth
 import FirebaseFirestore
 import Testing
 @testable import Parentodo
@@ -111,17 +110,14 @@ struct TodoRepositoryGuideCreationEmulatorIntegrationTests {
     @Test("createFromGuide creates an actor-neutral projection and idempotently retries")
     @MainActor
     func createFromGuideCreatesAndRetriesDeterministically() async throws {
+        let fixture = try await AuthenticatedFamilyFixture.make(prefix: "guide-create", includeChild: true)
+        defer { fixture.signOut() }
         let db = UserRepository.firestoreDB
         let suffix = UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8)
-        let email = "guide-create-\(suffix)@test.com".lowercased()
-        let password = "TestPass123!"
-        let authUser = try await AuthRepository().createAccountWithEmail(email: email, password: password)
-        try? Auth.auth().signOut()
-        _ = try await AuthRepository().signInWithEmail(email: email, password: password)
-
-        let familyId = "guide-create-\(suffix)"
-        let parentId = "parent-\(suffix)"
-        let childId = "child-\(suffix)"
+        let familyId = fixture.familyId
+        let familyRef = db.collection("family").document(familyId)
+        let parentId = fixture.parentMemberId
+        let childId = try #require(fixture.childMemberIds.first)
         let guideId = "guide-\(suffix)"
         let guide = Guide(
             id: guideId,
@@ -154,42 +150,6 @@ struct TodoRepositoryGuideCreationEmulatorIntegrationTests {
             ]
         )
 
-        try await db.collection("users").document(authUser.uid).setData([
-            "uid": authUser.uid,
-            "email": email,
-            "onboarded": true,
-            "family_id": familyId,
-            "member_id": parentId,
-            "created_at": FieldValue.serverTimestamp(),
-            "updated_at": FieldValue.serverTimestamp()
-        ])
-        let familyRef = db.collection("family").document(familyId)
-        try await familyRef.setData([
-            "created_by": authUser.uid,
-            "user_ids": [authUser.uid],
-            "active_parent_user_ids": [authUser.uid],
-            "archived_parent_user_ids": [],
-            "created_at": FieldValue.serverTimestamp(),
-            "updated_at": FieldValue.serverTimestamp()
-        ])
-        try await familyRef.collection("members").document(parentId).setData([
-            "name": "Parent",
-            "role": MemberRole.parent.rawValue,
-            "gender": "female",
-            "user_id": authUser.uid,
-            "is_born": true,
-            "created_at": FieldValue.serverTimestamp(),
-            "updated_at": FieldValue.serverTimestamp()
-        ])
-        try await familyRef.collection("members").document(childId).setData([
-            "name": "Child",
-            "role": MemberRole.child.rawValue,
-            "gender": "unspecified",
-            "is_born": true,
-            "birth_date": Timestamp(date: Date(timeIntervalSince1970: 1_704_067_200)),
-            "created_at": FieldValue.serverTimestamp(),
-            "updated_at": FieldValue.serverTimestamp()
-        ])
 
         let repo = TodoRepository()
         let anchorDate = Date(timeIntervalSince1970: 1_704_067_200)

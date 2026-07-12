@@ -91,7 +91,7 @@ final class FamilyRepository: FamilyRepositoryProtocol {
         birthDate: Date?, children: [ChildInput]
     ) async throws -> FamilyCreationResult {
         let familyRef = db.collection("family").document()
-        let parentMemberRef = familyRef.collection("members").document()
+        let parentMemberRef = familyRef.collection("members").document(userId)
         let userRef = db.collection("users").document(userId)
 
         let batch = db.batch()

@@ -520,14 +520,188 @@ service cloud.firestore {
         && data.after_snapshot is list;
     }
 
-    function validFamilyCreate(data) {
-      return hasOnlyFamilyFields(data)
-        && data.keys().hasAll(['created_by', 'user_ids', 'active_parent_user_ids'])
+    function validFamilyCreate(familyId, data) {
+      return data.keys().hasOnly([
+          'created_by', 'user_ids', 'active_parent_user_ids',
+          'archived_parent_user_ids', 'created_at', 'updated_at'
+        ])
         && data.created_by == request.auth.uid
-        && data.user_ids is list
-        && data.active_parent_user_ids is list
-        && request.auth.uid in data.user_ids
-        && request.auth.uid in data.active_parent_user_ids;
+        && data.user_ids == [request.auth.uid]
+        && data.active_parent_user_ids == [request.auth.uid]
+        && data.archived_parent_user_ids == []
+        && data.created_at is timestamp
+        && data.updated_at is timestamp
+        && validBootstrapUserAfter(familyId)
+        && validBootstrapParentAfter(familyId);
+    }
+
+    function validBootstrapUserAfter(familyId) {
+      return exists(userPath(request.auth.uid))
+        && userData(request.auth.uid).family_id == null
+        && userData(request.auth.uid).member_id == null
+        && existsAfter(userPath(request.auth.uid))
+        && userAfterData(request.auth.uid).family_id == familyId
+        && userAfterData(request.auth.uid).member_id == request.auth.uid
+        && userAfterData(request.auth.uid).diff(userData(request.auth.uid)).affectedKeys().hasOnly([
+          'family_id', 'member_id', 'updated_at'
+        ])
+        && userAfterData(request.auth.uid).updated_at is timestamp;
+    }
+
+    function validBootstrapParentAfter(familyId) {
+      return existsAfter(memberPath(familyId, request.auth.uid))
+        && memberAfterData(familyId, request.auth.uid).keys().hasOnly([
+          'name', 'gender', 'birth_date', 'role', 'user_id', 'created_at', 'updated_at'
+        ])
+        && memberAfterData(familyId, request.auth.uid).name is string
+        && memberAfterData(familyId, request.auth.uid).gender is string
+        && (
+          memberAfterData(familyId, request.auth.uid).birth_date == null
+          || memberAfterData(familyId, request.auth.uid).birth_date is timestamp
+        )
+        && memberAfterData(familyId, request.auth.uid).role == 'parent'
+        && memberAfterData(familyId, request.auth.uid).user_id == request.auth.uid
+        && memberAfterData(familyId, request.auth.uid).created_at is timestamp
+        && memberAfterData(familyId, request.auth.uid).updated_at is timestamp;
+    }
+
+    function validBootstrapFamilyAfter(familyId) {
+      return familyId is string
+        && existsAfter(familyPath(familyId))
+        && familyAfterData(familyId).keys().hasOnly([
+          'created_by', 'user_ids', 'active_parent_user_ids',
+          'archived_parent_user_ids', 'created_at', 'updated_at'
+        ])
+        && familyAfterData(familyId).created_by == request.auth.uid
+        && familyAfterData(familyId).user_ids == [request.auth.uid]
+        && familyAfterData(familyId).active_parent_user_ids == [request.auth.uid]
+        && familyAfterData(familyId).archived_parent_user_ids == []
+        && familyAfterData(familyId).created_at is timestamp
+        && familyAfterData(familyId).updated_at is timestamp;
+    }
+
+    function validBootstrapParentCreate(familyId, memberId) {
+      return signedIn()
+        && memberId == request.auth.uid
+        && validBootstrapFamilyAfter(familyId)
+        && request.resource.data.keys().hasOnly([
+          'name', 'gender', 'birth_date', 'role', 'user_id', 'created_at', 'updated_at'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.gender is string
+        && (request.resource.data.birth_date == null || request.resource.data.birth_date is timestamp)
+        && request.resource.data.role == 'parent'
+        && request.resource.data.user_id == request.auth.uid
+        && request.resource.data.created_at is timestamp
+        && request.resource.data.updated_at is timestamp;
+    }
+
+    function validBootstrapChildCreate(familyId, memberId) {
+      return signedIn()
+        && memberId != request.auth.uid
+        && validBootstrapFamilyAfter(familyId)
+        && request.resource.data.keys().hasOnly([
+          'name', 'gender', 'birth_date', 'is_born', 'role',
+          'user_id', 'created_at', 'updated_at'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.gender is string
+        && request.resource.data.birth_date is timestamp
+        && request.resource.data.is_born is bool
+        && request.resource.data.role == 'child'
+        && request.resource.data.user_id == null
+        && request.resource.data.created_at is timestamp
+        && request.resource.data.updated_at is timestamp;
+    }
+
+    function validUserCore(data) {
+      return data.keys().hasOnly([
+          'uid', 'email', 'signUpDate', 'lastLoginDate', 'lastLoginCity',
+          'lastLoginCountry', 'locale', 'onboarded', 'attConsentStatus',
+          'family_id', 'member_id', 'created_at', 'updated_at'
+        ])
+        && data.keys().hasAll([
+          'uid', 'email', 'signUpDate', 'lastLoginDate', 'locale',
+          'onboarded', 'family_id', 'member_id', 'created_at', 'updated_at'
+        ])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && data.email is string
+        && data.signUpDate is timestamp
+        && data.lastLoginDate is timestamp
+        && data.locale is string
+        && data.onboarded is bool
+        && data.family_id == null
+        && data.member_id == null
+        && data.created_at is timestamp
+        && data.updated_at is timestamp
+        && (!('lastLoginCity' in data) || data.lastLoginCity is string)
+        && (!('lastLoginCountry' in data) || data.lastLoginCountry is string)
+        && (!('attConsentStatus' in data)
+          || data.attConsentStatus in [
+            'authorized', 'denied', 'restricted', 'notDetermined', 'unknown'
+          ]);
+    }
+
+    function validUserCreate() {
+      return signedIn() && validUserCore(request.resource.data);
+    }
+
+    function validUserBootstrapUpdate() {
+      return signedIn()
+        && request.resource.data.family_id is string
+        && request.resource.data.member_id is string
+        && resource.data.family_id == null
+        && resource.data.member_id == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'family_id', 'member_id', 'updated_at'
+        ])
+        && request.resource.data.updated_at is timestamp
+        && validBootstrapFamilyAfter(request.resource.data.family_id)
+        && existsAfter(memberPath(request.resource.data.family_id, request.resource.data.member_id))
+        && memberAfterData(request.resource.data.family_id, request.resource.data.member_id).role == 'parent'
+        && memberAfterData(request.resource.data.family_id, request.resource.data.member_id).user_id == request.auth.uid
+        && request.resource.data.member_id == request.auth.uid;
+    }
+
+    function validUserDepartureUpdate() {
+      return signedIn()
+        && resource.data.family_id is string
+        && resource.data.member_id is string
+        && request.resource.data.family_id == null
+        && request.resource.data.member_id == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'family_id', 'member_id', 'updated_at'
+        ])
+        && request.resource.data.updated_at is timestamp
+        && request.auth.uid == resource.data.uid
+        && isActiveParent(resource.data.family_id)
+        && validSelfParentDepartureFamilyAfter(resource.data.family_id)
+        && validSelfParentDepartureMemberAfter(
+          resource.data.family_id, resource.data.member_id
+        );
+    }
+
+    function validUserOrdinaryUpdate() {
+      return signedIn()
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.signUpDate == resource.data.signUpDate
+        && request.resource.data.created_at == resource.data.created_at
+        && request.resource.data.family_id == resource.data.family_id
+        && request.resource.data.member_id == resource.data.member_id
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'lastLoginDate', 'lastLoginCity', 'lastLoginCountry', 'locale',
+          'attConsentStatus', 'onboarded', 'updated_at'
+        ])
+        && request.resource.data.lastLoginDate is timestamp
+        && request.resource.data.locale is string
+        && request.resource.data.onboarded is bool
+        && request.resource.data.updated_at is timestamp
+        && (!('attConsentStatus' in request.resource.data)
+          || request.resource.data.attConsentStatus in [
+            'authorized', 'denied', 'restricted', 'notDetermined', 'unknown'
+          ]);
     }
 
     function validFamilyMembershipUpdate(familyId) {
@@ -662,11 +836,20 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow read, write: if signedIn() && request.auth.uid == userId;
+      allow read: if signedIn() && request.auth.uid == userId;
+      allow create: if signedIn() && request.auth.uid == userId && validUserCreate();
+      allow update: if signedIn()
+        && request.auth.uid == userId
+        && (
+          validUserBootstrapUpdate()
+          || validUserDepartureUpdate()
+          || validUserOrdinaryUpdate()
+        );
+      allow delete: if false;
     }
 
     match /family/{familyId} {
-      allow create: if signedIn() && validFamilyCreate(request.resource.data);
+      allow create: if signedIn() && validFamilyCreate(familyId, request.resource.data);
       allow read: if isFamilyMember(familyId);
       allow update: if (
           validFamilySafeUpdate(familyId)
@@ -677,8 +860,14 @@ service cloud.firestore {
 
       match /members/{memberId} {
         allow read: if isFamilyMember(familyId);
-        allow create: if isActiveParent(familyId)
-          && validMember(request.resource.data);
+        allow create: if (
+          validBootstrapParentCreate(familyId, memberId)
+          || validBootstrapChildCreate(familyId, memberId)
+          || (
+            isActiveParent(familyId)
+            && validMember(request.resource.data)
+          )
+        );
         allow update: if (
             isFamilyMember(familyId)
             && validMemberSafeUpdate()

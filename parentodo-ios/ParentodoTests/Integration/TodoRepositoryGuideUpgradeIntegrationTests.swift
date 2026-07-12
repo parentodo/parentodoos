@@ -17,73 +17,49 @@ struct TodoRepositoryGuideUpgradeIntegrationTests {
     @MainActor func approvedGuideUpgradeProjectionIsReadable() async throws {
         let db = UserRepository.firestoreDB
         let familyId = "integ-guide-upgrade-\(UUID().uuidString.prefix(8))"
+        let fixture = try ProjectionFixtureSupport(familyId: familyId)
         let memberId = "child-\(UUID().uuidString.prefix(8))"
         let guideId = "guide-\(UUID().uuidString.prefix(8))"
         let subscriptionId = "\(guideId)__\(memberId)"
         let operationId = "upgrade-\(UUID().uuidString)"
         let familyRef = db.collection("family").document(familyId)
 
-        try await familyRef.setData([
-            "created_by": "test-user",
-            "user_ids": ["test-user"],
-            "active_parent_user_ids": ["test-user"],
-            "archived_parent_user_ids": [],
-            "created_at": FieldValue.serverTimestamp(),
-            "updated_at": FieldValue.serverTimestamp()
+        try await fixture.patchFamily([
+            "created_by": "test-user", "user_ids": ["test-user"],
+            "active_parent_user_ids": ["test-user"], "archived_parent_user_ids": [],
+            "created_at": Timestamp(date: Date()), "updated_at": Timestamp(date: Date())
         ])
-        try await familyRef.collection("members").document(memberId).setData([
-            "name": "Ren",
-            "role": MemberRole.child.rawValue,
-            "gender": "Boy",
-            "is_born": true,
-            "birth_date": Timestamp(date: Date(timeIntervalSince1970: 1_767_225_600)),
-            "created_at": FieldValue.serverTimestamp(),
-            "updated_at": FieldValue.serverTimestamp()
+        try await fixture.patch("members", memberId, [
+            "name": "Ren", "role": MemberRole.child.rawValue, "gender": "Boy",
+            "is_born": true, "birth_date": Timestamp(date: Date(timeIntervalSince1970: 1_767_225_600)),
+            "created_at": Timestamp(date: Date()), "updated_at": Timestamp(date: Date())
         ])
-        try await familyRef.collection("guideSubscriptions").document(subscriptionId).setData([
-            "guide_id": guideId,
-            "guide_document_id": guideId,
-            "subject_kind": SubjectKind.member.rawValue,
-            "subject_member_id": memberId,
+        try await fixture.patch("guideSubscriptions", subscriptionId, [
+            "guide_id": guideId, "guide_document_id": guideId,
+            "subject_kind": SubjectKind.member.rawValue, "subject_member_id": memberId,
             "anchor_ref": ["kind": AnchorKind.birthDate.rawValue, "owner_member_id": memberId],
-            "guide_version": 2,
-            "pending_upgrade_to": NSNull(),
+            "guide_version": 2, "pending_upgrade_to": NSNull(),
             "active_generation": ["operation_id": operationId, "version": 2],
-            "subscribed_at": FieldValue.serverTimestamp(),
-            "created_at": FieldValue.serverTimestamp(),
-            "updated_at": FieldValue.serverTimestamp()
+            "subscribed_at": Timestamp(date: Date()), "created_at": Timestamp(date: Date()),
+            "updated_at": Timestamp(date: Date())
         ])
-        try await familyRef.collection("todos").document("upgraded-todo").setData([
-            "guide_id": guideId,
-            "source_guide_id": guideId,
-            "source_guide_item_id": "restamp",
-            "subscription_id": subscriptionId,
-            "guide_version": 2,
-            "title": "Upgraded Todo",
-            "subject_kind": SubjectKind.member.rawValue,
-            "subject_member_id": memberId,
+        try await fixture.patch("todos", "upgraded-todo", [
+            "guide_id": guideId, "source_guide_id": guideId, "source_guide_item_id": "restamp",
+            "subscription_id": subscriptionId, "guide_version": 2, "title": "Upgraded Todo",
+            "subject_kind": SubjectKind.member.rawValue, "subject_member_id": memberId,
             "anchor_ref": ["kind": AnchorKind.birthDate.rawValue, "owner_member_id": memberId],
-            "sort_order": 5,
-            "window_start": "2026-01-11",
-            "window_end": "2026-01-18",
-            "precision": Precision.week.rawValue,
-            "status": TodoStatus.pending.rawValue,
+            "sort_order": 5, "window_start": "2026-01-11", "window_end": "2026-01-18",
+            "precision": Precision.week.rawValue, "status": TodoStatus.pending.rawValue,
             "task_type": TaskType.preEventCountdown.rawValue,
-            "shift_intent": [
-                "kind": "pinned",
-                "start": "2026-01-11",
-                "end": "2026-01-18",
-                "precision": Precision.week.rawValue
-            ],
-            "created_at": FieldValue.serverTimestamp(),
-            "updated_at": FieldValue.serverTimestamp(),
+            "shift_intent": ["kind": "pinned", "start": "2026-01-11", "end": "2026-01-18",
+                             "precision": Precision.week.rawValue],
+            "created_at": Timestamp(date: Date()), "updated_at": Timestamp(date: Date()),
             "updated_by": "parent-actor"
         ])
-        try await familyRef.collection("activities").document("upgrade-activity").setData([
+        try await fixture.patch("activities", "upgrade-activity", [
             "action": TodoActivityAction.guideUpgradeApplied.rawValue,
-            "created_by": "parent-actor",
-            "target_todo_ids": ["upgraded-todo"],
-            "created_at": FieldValue.serverTimestamp()
+            "created_by": "parent-actor", "target_todo_ids": ["upgraded-todo"],
+            "created_at": Timestamp(date: Date())
         ])
 
         // Projection-only contract: callable transport/live-JS owns mutation execution and
@@ -93,7 +69,7 @@ struct TodoRepositoryGuideUpgradeIntegrationTests {
             ("a-tie", "2026-02-01", "2026-02-08"),
             ("later", "2026-03-01", "2026-03-08")
         ] {
-            try await familyRef.collection("todos").document(id).setData([
+            try await fixture.patch("todos", id, [
                 "guide_id": guideId, "source_guide_id": guideId,
                 "source_guide_item_id": id, "subscription_id": subscriptionId,
                 "guide_version": 2, "title": id,
@@ -104,7 +80,7 @@ struct TodoRepositoryGuideUpgradeIntegrationTests {
                 "task_type": TaskType.preEventCountdown.rawValue,
                 "shift_intent": ["kind": "pinned", "start": start, "end": end,
                                  "precision": Precision.week.rawValue],
-                "created_at": FieldValue.serverTimestamp(), "updated_at": FieldValue.serverTimestamp(),
+                "created_at": Timestamp(date: Date()), "updated_at": Timestamp(date: Date()),
                 "updated_by": "parent-actor"
             ])
         }

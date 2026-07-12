@@ -33,34 +33,41 @@ struct FamilyRepositoryIntegrationTests {
 
     @MainActor
     private func signIn(_ user: TestUser) async throws {
-        try? Auth.auth().signOut()
+        guard Auth.auth().currentUser?.uid != user.uid else { return }
+        if Auth.auth().currentUser != nil { try Auth.auth().signOut() }
         _ = try await AuthRepository().signInWithEmail(email: user.email, password: user.password)
+        #expect(Auth.auth().currentUser?.uid == user.uid)
     }
 
     // MARK: - Helpers
 
-    /// Seed a minimal user doc so batch writes referencing users/<uid> succeed.
+    /// Create the canonical User document for the currently authenticated identity.
     @MainActor
     private func seedUser(uid: String) async throws {
-        let db = UserRepository.firestoreDB
-        try await db.collection("users").document(uid).setData([
-            "uid": uid,
-            "email": "\(uid)@test.com",
-            "onboarded": false,
-            "family_id": NSNull(),
-            "member_id": NSNull(),
-            "created_at": FieldValue.serverTimestamp(),
-            "updated_at": FieldValue.serverTimestamp()
-        ])
+        guard let current = Auth.auth().currentUser, current.uid == uid else {
+            throw FamilyRepositoryIntegrationFixtureError.authIdentityMismatch
+        }
+        try await UserRepository().createOrUpdateUser(
+            from: AuthResult(
+                uid: uid,
+                email: current.email,
+                displayName: current.displayName,
+                photoURL: current.photoURL,
+                providerID: current.providerData.first?.providerID ?? "password"
+            ),
+            loginCity: nil,
+            loginCountry: nil
+        )
     }
 
     // MARK: - createFamily
 
     @Test("createFamily creates family, parent member, and updates user")
     @MainActor func createFamilyBasic() async throws {
+        let fixture = try await AuthenticatedFamilyFixture.make(prefix: "integ-fam", createFamily: false)
+        defer { fixture.signOut() }
         let repo = FamilyRepository()
-        let userId = "integ-fam-\(UUID().uuidString.prefix(8))"
-        try await seedUser(uid: userId)
+        let userId = fixture.uid
 
         let familyId = try await repo.createFamily(
             userId: userId,
@@ -98,9 +105,10 @@ struct FamilyRepositoryIntegrationTests {
 
     @Test("createFamily with children creates child member documents")
     @MainActor func createFamilyWithChildren() async throws {
+        let fixture = try await AuthenticatedFamilyFixture.make(prefix: "integ-famchild", createFamily: false)
+        defer { fixture.signOut() }
         let repo = FamilyRepository()
-        let userId = "integ-famchild-\(UUID().uuidString.prefix(8))"
-        try await seedUser(uid: userId)
+        let userId = fixture.uid
 
         let children = [
             ChildInput(name: "Yu", gender: "Boy", birthDate: Date(timeIntervalSince1970: 1_640_000_000), isBorn: true),
@@ -135,9 +143,10 @@ struct FamilyRepositoryIntegrationTests {
 
     @Test("createExtendedMember persists an extended member label")
     @MainActor func createExtendedMemberPersistsLabel() async throws {
+        let fixture = try await AuthenticatedFamilyFixture.make(prefix: "integ-extended", createFamily: false)
+        defer { fixture.signOut() }
         let repo = FamilyRepository()
-        let userId = "integ-extended-\(UUID().uuidString.prefix(8))"
-        try await seedUser(uid: userId)
+        let userId = fixture.uid
         let familyId = try await repo.createFamily(
             userId: userId,
             memberName: "Mom",
@@ -161,9 +170,10 @@ struct FamilyRepositoryIntegrationTests {
 
     @Test("createFamily with nil birthDate stores NSNull")
     @MainActor func createFamilyNilBirthDate() async throws {
+        let fixture = try await AuthenticatedFamilyFixture.make(prefix: "integ-famnilbd", createFamily: false)
+        defer { fixture.signOut() }
         let repo = FamilyRepository()
-        let userId = "integ-famnilbd-\(UUID().uuidString.prefix(8))"
-        try await seedUser(uid: userId)
+        let userId = fixture.uid
 
         let familyId = try await repo.createFamily(
             userId: userId,
@@ -185,9 +195,10 @@ struct FamilyRepositoryIntegrationTests {
 
     @Test("createInvite creates invite document with correct fields")
     @MainActor func createInvite() async throws {
+        let fixture = try await AuthenticatedFamilyFixture.make(prefix: "integ-inv", createFamily: false)
+        defer { fixture.signOut() }
         let repo = FamilyRepository()
-        let userId = "integ-inv-\(UUID().uuidString.prefix(8))"
-        try await seedUser(uid: userId)
+        let userId = fixture.uid
 
         let familyId = try await repo.createFamily(
             userId: userId, memberName: "Mom", gender: "female",
@@ -215,9 +226,10 @@ struct FamilyRepositoryIntegrationTests {
 
     @Test("lookupInvite finds invite by token")
     @MainActor func lookupInviteByToken() async throws {
+        let fixture = try await AuthenticatedFamilyFixture.make(prefix: "integ-lookup", createFamily: false)
+        defer { fixture.signOut() }
         let repo = FamilyRepository()
-        let userId = "integ-lookup-\(UUID().uuidString.prefix(8))"
-        try await seedUser(uid: userId)
+        let userId = fixture.uid
 
         let familyId = try await repo.createFamily(
             userId: userId, memberName: "Mom", gender: "female",
@@ -244,9 +256,10 @@ struct FamilyRepositoryIntegrationTests {
 
     @Test("lookupInviteByShortCode finds invite by 6-digit code")
     @MainActor func lookupByShortCode() async throws {
+        let fixture = try await AuthenticatedFamilyFixture.make(prefix: "integ-short", createFamily: false)
+        defer { fixture.signOut() }
         let repo = FamilyRepository()
-        let userId = "integ-short-\(UUID().uuidString.prefix(8))"
-        try await seedUser(uid: userId)
+        let userId = fixture.uid
 
         let familyId = try await repo.createFamily(
             userId: userId, memberName: "Mom", gender: "female",
@@ -379,10 +392,15 @@ struct FamilyRepositoryIntegrationTests {
             birthDate: nil, children: []
         ).familyId
 
-        // Give joiner an existing family_id
-        let db = UserRepository.firestoreDB
+        // Give joiner an existing family_id through the canonical authenticated bootstrap.
         try await signIn(joiner)
-        try await db.collection("users").document(joiner.uid).updateData(["family_id": "other-fam"])
+        try await repo.createFamily(
+            userId: joiner.uid,
+            memberName: "Other",
+            gender: "unspecified",
+            birthDate: nil,
+            children: []
+        )
         try await signIn(creator)
         let inviteResult = try await repo.createInvite(familyId: familyId, userId: creator.uid)
         try await signIn(joiner)
@@ -493,9 +511,10 @@ struct FamilyRepositoryIntegrationTests {
 
     @Test("departParent marks family pending deletion when last parent leaves")
     @MainActor func departParentLastParentSchedulesFamilyDeletion() async throws {
+        let fixture = try await AuthenticatedFamilyFixture.make(prefix: "integ-depart-last", createFamily: false)
+        defer { fixture.signOut() }
         let repo = FamilyRepository()
-        let userId = "integ-depart-last-\(UUID().uuidString.prefix(8))"
-        try await seedUser(uid: userId)
+        let userId = fixture.uid
 
         let familyId = try await repo.createFamily(
             userId: userId,
@@ -529,9 +548,10 @@ struct FamilyRepositoryIntegrationTests {
 
     @Test("fetchMembersWithNullBirthDate returns members with null birth_date")
     @MainActor func fetchNullBirthDateMembers() async throws {
+        let fixture = try await AuthenticatedFamilyFixture.make(prefix: "integ-nullbd", createFamily: false)
+        defer { fixture.signOut() }
         let repo = FamilyRepository()
-        let userId = "integ-nullbd-\(UUID().uuidString.prefix(8))"
-        try await seedUser(uid: userId)
+        let userId = fixture.uid
 
         let familyId = try await repo.createFamily(
             userId: userId, memberName: "Parent",
@@ -545,6 +565,9 @@ struct FamilyRepositoryIntegrationTests {
     }
 }
 
+private enum FamilyRepositoryIntegrationFixtureError: Error {
+    case authIdentityMismatch
+}
 // MARK: - Skip helper
 
 private struct EmulatorSkip: Error, CustomStringConvertible {

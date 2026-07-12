@@ -1,4 +1,5 @@
 default_platform(:ios)
+require_relative "family_create_release_checkpoint"
 
 # Force UTF-8 locale (Korean filenames in xcodeproj cause US-ASCII errors otherwise)
 # Use = not ||= because launchd may set LANG to empty string
@@ -33,12 +34,14 @@ platform :ios do
   end
 
   # ─── Dev Lane ────────────────────────────────────────────────────────────────
-  # Triggered manually by scripts/tf-deploy.sh from dev/build.
+  # Invoked directly after the approved local validation and release-evidence gates.
   # Output: Signed .ipa uploaded to TestFlight (com.2pac.parentodo.dev)
   desc "Build dev IPA and upload to TestFlight"
   lane :dev do |options|
     # Run tests as quality gate (skip with: fastlane dev skip_tests:true)
     test unless options[:skip_tests]
+    repo_root = File.expand_path("../..", __dir__)
+    FamilyCreateReleaseCheckpoint.validate_entry!(repo_root: repo_root)
 
     # Pre-copy GoogleService-Info plist so xcodegen can resolve the resource reference.
     # The file is gitignored — without this, a fresh clone has no plist and the build
@@ -47,6 +50,7 @@ platform :ios do
 
     # Regenerate .xcodeproj from project.yml (XcodeGen)
     sh("cd .. && xcodegen generate")
+    FamilyCreateReleaseCheckpoint.after_xcodegen!(repo_root: repo_root)
 
     # Sync certificates and provisioning profiles for dev bundle ID
     match(
@@ -68,6 +72,7 @@ platform :ios do
         app_identifier: "com.2pac.parentodo.dev"
       ) + 1
     )
+    FamilyCreateReleaseCheckpoint.after_increment!(repo_root: repo_root)
 
     # Archive and export for App Store (Debug config, dev bundle ID)
     build_ios_app(
@@ -94,6 +99,7 @@ platform :ios do
       skip_waiting_for_build_processing: true,
       changelog: last_git_commit[:message]
     )
+    FamilyCreateReleaseCheckpoint.post_lane!(repo_root: repo_root)
 
     UI.success("Dev build uploaded to TestFlight! (com.2pac.parentodo.dev)")
   end

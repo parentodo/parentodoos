@@ -14,7 +14,8 @@ struct TodoRepositoryIntegrationTests {
     @MainActor
     private func family() async throws -> String {
         let id = "integ-todo-\(UUID().uuidString.prefix(8))"
-        try await UserRepository.firestoreDB.collection("family").document(id).setData([
+        let fixture = try ProjectionFixtureSupport(familyId: id)
+        try await fixture.patchFamily([
             "created_by": "test-user", "user_ids": ["test-user"],
             "active_parent_user_ids": ["test-user"], "archived_parent_user_ids": [],
             "created_at": Timestamp(date: Date()), "updated_at": Timestamp(date: Date())
@@ -24,35 +25,35 @@ struct TodoRepositoryIntegrationTests {
 
     @MainActor
     private func member(_ familyId: String) async throws -> String {
-        let ref = UserRepository.firestoreDB.collection("family").document(familyId)
-            .collection("members").document()
-        try await ref.setData([
+        let id = "member-\(UUID().uuidString.prefix(8))"
+        let fixture = try ProjectionFixtureSupport(familyId: familyId)
+        try await fixture.patch("members", id, [
             "name": "Kid", "role": "child", "gender": "Boy", "is_born": true,
             "birth_date": Timestamp(date: Date(timeIntervalSince1970: 1_640_000_000)),
             "created_at": Timestamp(date: Date()), "updated_at": Timestamp(date: Date())
         ])
-        return ref.documentID
+        return id
     }
 
     @MainActor
     private func todo(_ familyId: String, id: String = "todo-1", status: TodoStatus = .pending,
                      windowStart: String = "2026-06-01", windowEnd: String = "2026-06-08") async throws {
-        try await UserRepository.firestoreDB.collection("family").document(familyId).collection("todos")
-            .document(id).setData([
-                "title": id, "subject_kind": SubjectKind.family.rawValue,
-                "subject_member_id": NSNull(), "guide_id": NSNull(), "source_guide_id": NSNull(),
-                "source_guide_item_id": NSNull(), "subscription_id": NSNull(), "guide_version": NSNull(),
-                "anchor_ref": NSNull(), "anchor_offset": NSNull(), "schedule_rule": NSNull(),
-                "shift_intent": ["kind": "none"], "sort_order": 1,
-                "window_start": windowStart, "window_end": windowEnd,
-                "precision": Precision.day.rawValue, "status": status.rawValue,
-                "memo": NSNull(), "completed_at": NSNull(), "completed_by": NSNull(),
-                "archived_at": NSNull(), "archived_by": NSNull(), "deleted_at": NSNull(),
-                "pending_purge_at": NSNull(), "previous_status": NSNull(), "task_type": NSNull(),
-                "created_at": Timestamp(date: Date(timeIntervalSince1970: 1_699_999_000)),
-                "updated_at": Timestamp(date: Date(timeIntervalSince1970: 1_700_000_000)),
-                "updated_by": "fixture"
-            ])
+        let fixture = try ProjectionFixtureSupport(familyId: familyId)
+        try await fixture.patch("todos", id, [
+            "title": id, "subject_kind": SubjectKind.family.rawValue,
+            "subject_member_id": NSNull(), "guide_id": NSNull(), "source_guide_id": NSNull(),
+            "source_guide_item_id": NSNull(), "subscription_id": NSNull(), "guide_version": NSNull(),
+            "anchor_ref": NSNull(), "anchor_offset": NSNull(), "schedule_rule": NSNull(),
+            "shift_intent": ["kind": "none"], "sort_order": 1,
+            "window_start": windowStart, "window_end": windowEnd,
+            "precision": Precision.day.rawValue, "status": status.rawValue,
+            "memo": NSNull(), "completed_at": NSNull(), "completed_by": NSNull(),
+            "archived_at": NSNull(), "archived_by": NSNull(), "deleted_at": NSNull(),
+            "pending_purge_at": NSNull(), "previous_status": NSNull(), "task_type": NSNull(),
+            "created_at": Timestamp(date: Date(timeIntervalSince1970: 1_699_999_000)),
+            "updated_at": Timestamp(date: Date(timeIntervalSince1970: 1_700_000_000)),
+            "updated_by": "fixture"
+        ])
     }
 
     private func guide() -> Guide {
@@ -67,7 +68,7 @@ struct TodoRepositoryIntegrationTests {
     @MainActor
     private func subscription(_ familyId: String, guideId: String, memberId: String,
                               updatedAt: Date? = nil, unsubscribed: Bool = false) async throws {
-        var data: [String: Any] = [
+        let data: [String: Any] = [
             "guide_id": guideId, "guide_document_id": guideId, "subject_kind": SubjectKind.member.rawValue,
             "subject_member_id": memberId, "guide_version": 1,
             "anchor_ref": ["owner_member_id": memberId, "kind": AnchorKind.birthDate.rawValue],
@@ -76,8 +77,8 @@ struct TodoRepositoryIntegrationTests {
             "updated_at": Timestamp(date: updatedAt ?? Date(timeIntervalSince1970: 1_700_000_000)),
             "unsubscribed_at": unsubscribed ? Timestamp(date: Date()) : NSNull()
         ]
-        try await UserRepository.firestoreDB.collection("family").document(familyId)
-            .collection("guideSubscriptions").document("\(guideId)__\(memberId)").setData(data)
+        try await ProjectionFixtureSupport(familyId: familyId)
+            .patch("guideSubscriptions", "\(guideId)__\(memberId)", data)
     }
 
     @Test("fetchTodos projects directly seeded documents in exact window order with ID tie-break")

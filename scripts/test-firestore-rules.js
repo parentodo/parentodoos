@@ -107,13 +107,32 @@ async function commit(writes, token) {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify({
-      writes: writes.map(({ path, fields, transforms = [] }) => ({
-        update: {
-          name: `${DOCUMENT_NAME_BASE}/${path}`,
-          fields,
-        },
-        ...(transforms.length > 0 ? { updateTransforms: transforms } : {}),
-      })),
+      writes: writes.map(({
+        path,
+        fields,
+        transforms = [],
+        updateMask,
+        currentDocument,
+        delete: deletePath,
+        transform,
+      }) => {
+        if (deletePath || path == null) {
+          return {
+            delete: `${DOCUMENT_NAME_BASE}/${deletePath || path}`,
+            ...(currentDocument ? { currentDocument } : {}),
+          };
+        }
+        return {
+          update: {
+            name: `${DOCUMENT_NAME_BASE}/${path}`,
+            fields,
+          },
+          ...(updateMask ? { updateMask: { fieldPaths: updateMask } } : {}),
+          ...(currentDocument ? { currentDocument } : {}),
+          ...(transforms.length > 0 ? { updateTransforms: transforms } : {}),
+          ...(transform ? { transform } : {}),
+        };
+      }),
     }),
   });
 }
@@ -164,10 +183,42 @@ function memberDoc(uid, role = "parent", overrides = {}) {
 
 function userDoc(familyId, memberId, overrides = {}) {
   return {
+    uid: overrides.uid || s("fixture-user"),
+    email: overrides.email || s("fixture@example.com"),
+    signUpDate: overrides.signUpDate || ts(),
+    lastLoginDate: overrides.lastLoginDate || ts(),
+    locale: overrides.locale || s("en_US"),
+    onboarded: overrides.onboarded || b(false),
+    created_at: overrides.created_at || ts(),
     family_id: familyId == null ? n() : s(familyId),
     member_id: memberId == null ? n() : s(memberId),
     updated_at: ts(),
     ...overrides,
+  };
+}
+
+function bootstrapParentDoc(uid) {
+  return {
+    name: s("부모"),
+    gender: s("unknown"),
+    birth_date: n(),
+    role: s("parent"),
+    user_id: s(uid),
+    created_at: ts(),
+    updated_at: ts(),
+  };
+}
+
+function bootstrapChildDoc() {
+  return {
+    name: s("아이"),
+    gender: s("unknown"),
+    birth_date: ts("2020-01-01T00:00:00.000Z"),
+    is_born: b(true),
+    role: s("child"),
+    user_id: n(),
+    created_at: ts(),
+    updated_at: ts(),
   };
 }
 
@@ -266,13 +317,73 @@ function activity(overrides = {}) {
 }
 
 async function main() {
+  for (const childCount of [0, 2, 13, 18]) {
+    const bootstrap = await signUp(`bootstrap-${childCount}`);
+    const familyId = `bootstrap-${childCount}-${Date.now()}`;
+    const root = `family/${familyId}`;
+    const parentId = bootstrap.localId;
+    const initialUser = userDoc(null, null, { uid: s(bootstrap.localId) });
+    await seedAdmin(`users/${bootstrap.localId}`, initialUser);
+    const writes = [
+      { path: root, fields: familyDoc(bootstrap.localId) },
+      { path: `${root}/members/${parentId}`, fields: bootstrapParentDoc(bootstrap.localId) },
+    ];
+    for (let index = 0; index < childCount; index += 1) {
+      writes.push({ path: `${root}/members/child-${index}`, fields: bootstrapChildDoc() });
+    }
+    writes.push({
+      path: `users/${bootstrap.localId}`,
+      fields: { ...initialUser, family_id: s(familyId), member_id: s(parentId), updated_at: ts() },
+    });
+    await expectAllowed(`bootstrap with N=${childCount} children is allowed`, commit(writes, bootstrap.idToken));
+    if (!await readAdmin(root) || !await readAdmin(`${root}/members/${parentId}`)
+      || !await readAdmin(`users/${bootstrap.localId}`)) {
+      throw new Error(`bootstrap N=${childCount}: committed graph was not readable`);
+    }
+    for (let index = 0; index < childCount; index += 1) {
+      if (!await readAdmin(`${root}/members/child-${index}`)) {
+        throw new Error(`bootstrap N=${childCount}: child ${index} was not readable`);
+      }
+    }
+    passed += 1;
+    console.log(`✓ bootstrap N=${childCount} readback is complete`);
+  }
+  {
+    const bootstrap = await signUp("bootstrap-incomplete");
+    const familyId = `bootstrap-incomplete-${Date.now()}`;
+    const root = `family/${familyId}`;
+    await seedAdmin(`users/${bootstrap.localId}`, userDoc(null, null, { uid: s(bootstrap.localId) }));
+    await expectDenied(
+      "bootstrap rejects a Family without reciprocal User and canonical Parent writes",
+      firestore("PATCH", root, bootstrap.idToken, familyDoc(bootstrap.localId))
+    );
+    if (await readAdmin(root)) throw new Error("incomplete bootstrap left a family document");
+  }
+  {
+    const bootstrap = await signUp("bootstrap-negative");
+    const familyId = `bootstrap-negative-${Date.now()}`;
+    const root = `family/${familyId}`;
+    const initialUser = userDoc(null, null, { uid: s(bootstrap.localId) });
+    await seedAdmin(`users/${bootstrap.localId}`, initialUser);
+    await expectDenied("bootstrap rejects legacy random parent member id", commit([
+      { path: root, fields: familyDoc(bootstrap.localId) },
+      { path: `${root}/members/legacy-parent`, fields: bootstrapParentDoc(bootstrap.localId) },
+      {
+        path: `users/${bootstrap.localId}`,
+        fields: { ...initialUser, family_id: s(familyId), member_id: s("legacy-parent"), updated_at: ts() },
+      },
+    ], bootstrap.idToken));
+    if (await readAdmin(root)) throw new Error("legacy random parent denial left a family document");
+  }
   const owner = await signUp("owner");
   const outsider = await signUp("outsider");
   const familyUser = await signUp("family-user");
   const familyId = `rules-${Date.now()}`;
   const root = `family/${familyId}`;
 
-  await expectAllowed("owner can create own family", firestore("PATCH", root, owner.idToken, familyDoc(owner.localId)));
+  await seedAdmin(root, familyDoc(owner.localId));
+  const ownerUser = userDoc(familyId, "parent-1", { uid: s(owner.localId) });
+  await seedAdmin(`users/${owner.localId}`, ownerUser);
   await expectAllowed("active parent can add family user outside active-parent list", firestore(
     "PATCH",
     root,
@@ -286,7 +397,7 @@ async function main() {
     "PATCH",
     `users/${owner.localId}`,
     owner.idToken,
-    userDoc(familyId, "parent-1")
+    { ...ownerUser, updated_at: ts() }
   ));
   await expectDenied("family document with unsupported field is rejected", firestore(
     "PATCH",
@@ -1152,22 +1263,12 @@ async function main() {
   const departureFamilyCreatedAt = ts("2026-06-01T00:00:00.000Z");
   const departingMemberCreatedAt = ts("2026-06-01T00:01:00.000Z");
   const remainingMemberCreatedAt = ts("2026-06-01T00:02:00.000Z");
-  await expectAllowed("departing parent can create user link fixture", firestore(
-    "PATCH",
-    `users/${departing.localId}`,
-    departing.idToken,
-    userDoc(departureFamilyId, "departing-parent-member")
-  ));
-  await expectAllowed("remaining parent can create user link fixture", firestore(
-    "PATCH",
-    `users/${remaining.localId}`,
-    remaining.idToken,
-    userDoc(departureFamilyId, "remaining-parent-member")
-  ));
-  await expectAllowed("departing parent can create family fixture", firestore(
-    "PATCH",
+  const departingUser = userDoc(departureFamilyId, "departing-parent-member", { uid: s(departing.localId) });
+  await seedAdmin(`users/${departing.localId}`, departingUser);
+  const remainingUser = userDoc(departureFamilyId, "remaining-parent-member", { uid: s(remaining.localId) });
+  await seedAdmin(`users/${remaining.localId}`, remainingUser);
+  await seedAdmin(
     departureRoot,
-    departing.idToken,
     familyDoc(
       departing.localId,
       [],
@@ -1175,19 +1276,15 @@ async function main() {
       [departing.localId, remaining.localId],
       { created_at: departureFamilyCreatedAt }
     )
-  ));
-  await expectAllowed("departing parent can create own parent member fixture", firestore(
-    "PATCH",
+  );
+  await seedAdmin(
     `${departureRoot}/members/departing-parent-member`,
-    departing.idToken,
     memberDoc(departing.localId, "parent", { created_at: departingMemberCreatedAt })
-  ));
-  await expectAllowed("departing parent can create remaining parent member fixture", firestore(
-    "PATCH",
+  );
+  await seedAdmin(
     `${departureRoot}/members/remaining-parent-member`,
-    departing.idToken,
     memberDoc(remaining.localId, "parent", { created_at: remainingMemberCreatedAt })
-  ));
+  );
   await expectAllowed("atomic self parent departure is allowed", commit([
     {
       path: departureRoot,
@@ -1212,7 +1309,7 @@ async function main() {
     },
     {
       path: `users/${departing.localId}`,
-      fields: userDoc(null, null),
+      fields: { ...departingUser, family_id: n(), member_id: n(), updated_at: ts() },
     },
   ], departing.idToken));
   await expectDenied("archived departed parent cannot write family after leaving", firestore(
@@ -1232,26 +1329,18 @@ async function main() {
   const partialRoot = `family/${partialFamilyId}`;
   const partialFamilyCreatedAt = ts("2026-06-01T00:03:00.000Z");
   const partialMemberCreatedAt = ts("2026-06-01T00:04:00.000Z");
-  await expectAllowed("partial departure user fixture is created", firestore(
-    "PATCH",
-    `users/${partial.localId}`,
-    partial.idToken,
-    userDoc(partialFamilyId, "partial-parent-member")
-  ));
-  await expectAllowed("partial departure family fixture is created", firestore(
-    "PATCH",
+  const partialUser = userDoc(partialFamilyId, "partial-parent-member", { uid: s(partial.localId) });
+  await seedAdmin(`users/${partial.localId}`, partialUser);
+  await seedAdmin(
     partialRoot,
-    partial.idToken,
     familyDoc(partial.localId, [], [partial.localId], [partial.localId], {
       created_at: partialFamilyCreatedAt,
     })
-  ));
-  await expectAllowed("partial departure parent member fixture is created", firestore(
-    "PATCH",
+  );
+  await seedAdmin(
     `${partialRoot}/members/partial-parent-member`,
-    partial.idToken,
     memberDoc(partial.localId, "parent", { created_at: partialMemberCreatedAt })
-  ));
+  );
   await expectDenied("partial self departure without user link clear is denied", commit([
     {
       path: partialRoot,
