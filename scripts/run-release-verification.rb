@@ -14,6 +14,9 @@ module ReleaseVerificationRunner
   UTC_TIMESTAMP_PATTERN = /\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\z/
   VALID_GATES = %w[strict_lint architecture test_only debug_build release_build local_build].freeze
   COVERAGE_SUMMARY_FILE = "parentodo-ios/build/test_output/coverage-summary.json"
+  PROCESS_GROUP_TERM_TIMEOUT_SECONDS = 2.0
+  PROCESS_GROUP_KILL_TIMEOUT_SECONDS = 2.0
+  PROCESS_GROUP_POLL_INTERVAL_SECONDS = 0.05
 
   class DuplicateJsonKey < StandardError; end
 
@@ -123,15 +126,60 @@ module ReleaseVerificationRunner
   end
 
   def execute_to_log!(command, log_path)
+    status = nil
+    process_group = nil
+
     File.open(log_path, File::WRONLY | File::CREAT | File::EXCL, 0o600) do |log|
-      Open3.popen2e(*command) do |stdin, output, wait_thread|
-        stdin.close
-        output.each { |chunk| log.write(chunk) }
+      begin
+        process_id = Process.spawn(*command, in: File::NULL, out: log, err: log, pgroup: true)
+        process_group = process_id
+        _waited_process_id, status = Process.wait2(process_id)
+      ensure
+        terminate_process_group!(process_group) if process_group
         log.flush
         log.fsync
-        return wait_thread.value
       end
     end
+
+    status
+  end
+
+  def terminate_process_group!(process_group)
+    return unless process_group_alive?(process_group)
+
+    signal_process_group!("TERM", process_group)
+    return if wait_for_process_group_exit(process_group, PROCESS_GROUP_TERM_TIMEOUT_SECONDS)
+
+    signal_process_group!("KILL", process_group)
+    return if wait_for_process_group_exit(process_group, PROCESS_GROUP_KILL_TIMEOUT_SECONDS)
+
+    raise "Verification command process group #{process_group} did not terminate"
+  end
+
+  def signal_process_group!(signal, process_group)
+    Process.kill(signal, -process_group)
+  rescue Errno::ESRCH
+    nil
+  end
+
+  def wait_for_process_group_exit(process_group, timeout_seconds)
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout_seconds
+
+    loop do
+      return true unless process_group_alive?(process_group)
+      return false if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+
+      sleep PROCESS_GROUP_POLL_INTERVAL_SECONDS
+    end
+  end
+
+  def process_group_alive?(process_group)
+    Process.kill(0, -process_group)
+    true
+  rescue Errno::ESRCH
+    false
+  rescue Errno::EPERM
+    true
   end
 
   def coverage_percent!(context)

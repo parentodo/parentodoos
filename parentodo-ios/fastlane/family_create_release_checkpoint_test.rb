@@ -5,6 +5,7 @@ require "minitest/autorun"
 require "open3"
 require "tmpdir"
 require "rbconfig"
+require "timeout"
 require_relative "family_create_release_checkpoint"
 
 class FamilyCreateReleaseCheckpointTest < Minitest::Test
@@ -172,6 +173,59 @@ class FamilyCreateReleaseCheckpointTest < Minitest::Test
       assert_equal 0o600, mode("#{gate}.log")
     end
   end
+  def test_runner_terminates_surviving_command_process_group_before_writing_receipt
+    descendant_path = File.join(@tmp, "descendant-process")
+    script = <<~'RUBY'
+      require "rbconfig"
+
+      descendant_process_id = Process.spawn(
+        RbConfig.ruby,
+        "-e",
+        'loop do
+          STDOUT.write("descendant output\n")
+          STDOUT.flush
+          sleep 0.05
+        end'
+      )
+      File.write(
+        ENV.fetch("DESCENDANT_PID_PATH"),
+        [descendant_process_id, Process.pid, Process.getpgrp].join(":")
+      )
+      STDOUT.write("direct command complete\n")
+      STDOUT.flush
+    RUBY
+
+    started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    output, status = run_runner_with_timeout(
+      "strict_lint",
+      RbConfig.ruby,
+      "-e",
+      script,
+      env: @env.merge("DESCENDANT_PID_PATH" => descendant_path),
+      timeout_seconds: 3,
+      command_process_group_path: descendant_path
+    )
+    elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_at
+
+    assert status.success?, output
+    assert_operator elapsed, :<, 3
+    descendant_process_id, direct_process_id, process_group = File.read(descendant_path).split(":").map(&:to_i)
+    assert_equal direct_process_id, process_group
+
+    receipt_path = File.join(@evidence, "strict_lint.receipt.json")
+    log_path = File.join(@evidence, "strict_lint.log")
+    receipt = JSON.parse(File.read(receipt_path))
+    log_contents = File.binread(log_path)
+    assert_includes log_contents, "direct command complete\n"
+    assert_equal Digest::SHA256.hexdigest(log_contents), receipt.fetch("artifact_sha256")
+    assert_equal 0o600, mode("strict_lint.receipt.json")
+    assert_equal 0o600, mode("strict_lint.log")
+
+    assert_process_gone!(descendant_process_id)
+    sleep 0.15
+    assert_equal log_contents, File.binread(log_path)
+  end
+
 
   def test_runner_rejects_failed_command_head_change_and_invalid_coverage_without_receipts
     cases = {
@@ -254,6 +308,84 @@ class FamilyCreateReleaseCheckpointTest < Minitest::Test
     File.chmod(0o600, summary_path)
   end
 
+  def run_runner_with_timeout(gate, *command, env:, timeout_seconds:, command_process_group_path:)
+    output_path = File.join(@tmp, "runner-timeout-output.log")
+    runner_process_id = nil
+    status = nil
+
+    File.open(output_path, File::WRONLY | File::CREAT | File::EXCL, 0o600) do |output|
+      runner_process_id = Process.spawn(
+        env,
+        "/usr/bin/ruby",
+        runner_path,
+        "--gate",
+        gate,
+        "--",
+        *command,
+        chdir: @root,
+        out: output,
+        err: output,
+        pgroup: true
+      )
+    end
+    status = Timeout.timeout(timeout_seconds) { Process.wait2(runner_process_id).last }
+
+    [File.binread(output_path), status]
+  ensure
+    if runner_process_id && status.nil?
+      command_process_group = process_group_from_file(command_process_group_path)
+      terminate_test_process_group!(command_process_group) if command_process_group && command_process_group != runner_process_id
+      terminate_test_process_group!(runner_process_id)
+    end
+  end
+
+  def process_group_from_file(path)
+    return unless File.file?(path)
+
+    process_group = File.read(path).split(":").last.to_i
+    process_group if process_group.positive?
+  end
+
+  def terminate_test_process_group!(process_group)
+    Process.kill("KILL", -process_group)
+  rescue Errno::ESRCH
+    nil
+  ensure
+    wait_for_test_process_exit!(process_group)
+  end
+
+  def wait_for_test_process_exit!(process_id)
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 1
+
+    loop do
+      begin
+        return if Process.waitpid(process_id, Process::WNOHANG)
+      rescue Errno::ECHILD
+        return
+      end
+
+      return if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+
+      sleep 0.01
+    end
+  end
+
+  def assert_process_gone!(process_id)
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 1
+
+    loop do
+      begin
+        Process.kill(0, process_id)
+      rescue Errno::ESRCH
+        return
+      end
+
+      break if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+      sleep 0.01
+    end
+
+    flunk "descendant process #{process_id} is still alive"
+  end
   def run_runner(gate, *command)
     Open3.capture3(@env, "/usr/bin/ruby", runner_path, "--gate", gate, "--", *command, chdir: @root)
   end
