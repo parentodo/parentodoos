@@ -34,6 +34,43 @@ extension FamilyRepository {
         return try Self.parseAcceptJoinFamilyResult(data: data, statusCode: http.statusCode)
     }
 
+    func callCreateFamilyInvite(familyId: String, userId: String) async throws -> InviteResult {
+        guard Auth.auth().currentUser?.uid == userId else {
+            throw InviteError.familyNotFound
+        }
+        let endpoint = try Self.createFamilyInviteEndpoint()
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let token = try await Self.currentIDToken() {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "data": [
+                "databaseId": UserRepository.databaseName,
+                "familyId": familyId
+            ]
+        ])
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw InviteError.familyNotFound
+        }
+        return try Self.parseCreateFamilyInviteResult(data: data, statusCode: http.statusCode)
+    }
+
+    static func parseCreateFamilyInviteResult(data: Data, statusCode: Int) throws -> InviteResult {
+        guard (200..<300).contains(statusCode),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              json["error"] == nil,
+              let result = json["result"] as? [String: Any],
+              let token = result["token"] as? String,
+              let shortCode = result["shortCode"] as? String,
+              result["expiresAt"] != nil else {
+            throw InviteError.familyNotFound
+        }
+        return InviteResult(token: token, shortCode: shortCode)
+    }
+
     static func parseAcceptJoinFamilyResult(data: Data, statusCode: Int) throws -> JoinFamilyResult {
         guard (200..<300).contains(statusCode),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -85,6 +122,20 @@ extension FamilyRepository {
             urlString = "http://127.0.0.1:5001/\(projectID)/us-central1/acceptJoinFamily"
         } else {
             urlString = "https://us-central1-\(projectID).cloudfunctions.net/acceptJoinFamily"
+        }
+        guard let url = URL(string: urlString) else {
+            throw InviteError.familyNotFound
+        }
+        return url
+    }
+
+    static func createFamilyInviteEndpoint() throws -> URL {
+        let projectID = FirebaseApp.app()?.options.projectID ?? "parentodo-4e4c6"
+        let urlString: String
+        if UserRepository.useEmulators {
+            urlString = "http://127.0.0.1:5001/\(projectID)/us-central1/createFamilyInvite"
+        } else {
+            urlString = "https://us-central1-\(projectID).cloudfunctions.net/createFamilyInvite"
         }
         guard let url = URL(string: urlString) else {
             throw InviteError.familyNotFound

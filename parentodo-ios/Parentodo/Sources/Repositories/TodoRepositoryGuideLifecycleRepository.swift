@@ -17,40 +17,85 @@ enum GuideLifecycleMutationError: Error, Equatable, Sendable {
 }
 
 extension TodoRepository {
-    /// Apply the server-authoritative unsubscribe operation to every subscription.
-    /// The group is validated before the first request and all valid requests are
-    /// attempted, so a retry can converge after a later subscription failed.
+    /// Persist each unsubscribe intent before asking the lifecycle API to apply it.
     func unsubscribeGuide(familyId: String, guide: GuideRecord) async throws {
         let subscriptions = try validateGuideSubscriptionGroup(guide)
-        guard let api = lifecycleAPI else { throw TodoRepositoryMutationError.storeUnavailable }
-        let failures = await applyGuideSubscriptions(subscriptions, familyId: familyId, verify: { $0.unsubscribedAt != nil }) { subscription in
-            try await api.unsubscribeGuide(
-                guideId: subscription.guideId,
-                subjectMemberId: subscription.subjectMemberId ?? "",
-                expectedSubscriptionUpdatedAt: subscription.revisionDate
+        let actorUID = try requiredOperationActorUID()
+        let actorMemberId = try await requiredOperationActorMemberID(
+            familyId: familyId,
+            actorUID: actorUID
+        )
+        let operations = try guideOperationsBySubscriptionID(
+            familyId: familyId,
+            subscriptions: subscriptions,
+            actorUID: actorUID
+        ) { subscription in
+            .guideUnsubscribe(
+                TodoGuideUnsubscribePayload(
+                    subscriptionId: subscription.id,
+                    subjectMemberId: subscription.subjectMemberId ?? "",
+                    guideId: subscription.guideId,
+                    guideVersion: subscription.guideVersion,
+                    actorMemberId: actorMemberId
+                )
             )
         }
-        guard failures.isEmpty else { throw GuideLifecycleMutationError.subscriptionFailures(failures) }
+        let failures = await applyGuideSubscriptions(
+            subscriptions,
+            familyId: familyId,
+            verify: { $0.unsubscribedAt != nil }
+        ) { subscription in
+            guard let operation = operations[subscription.id] else {
+                throw TodoRepositoryMutationError.invalidPayload
+            }
+            _ = try await enqueueAndReplay(operation)
+        }
+        guard failures.isEmpty else {
+            throw GuideLifecycleMutationError.subscriptionFailures(failures)
+        }
     }
 
-    /// Approve a pending guide version through the server callable. Guide Todo
-    /// migration is intentionally not performed on the client.
-    func approveGuideUpgrade(familyId: String, guide: GuideRecord, toVersion: Int) async throws {
+    /// Persist each upgrade intent before asking the lifecycle API to apply it.
+    func approveGuideUpgrade(
+        familyId: String,
+        guide: GuideRecord,
+        toVersion: Int
+    ) async throws {
         let subscriptions = try validateGuideSubscriptionGroup(guide)
-        guard let api = lifecycleAPI else { throw TodoRepositoryMutationError.storeUnavailable }
+        let actorUID = try requiredOperationActorUID()
+        let actorMemberId = try await requiredOperationActorMemberID(
+            familyId: familyId,
+            actorUID: actorUID
+        )
+        let operations = try guideOperationsBySubscriptionID(
+            familyId: familyId,
+            subscriptions: subscriptions,
+            actorUID: actorUID
+        ) { subscription in
+            .guideUpgrade(
+                TodoGuideUpgradePayload(
+                    subscriptionId: subscription.id,
+                    subjectMemberId: subscription.subjectMemberId ?? "",
+                    guideId: subscription.guideId,
+                    guideVersion: subscription.guideVersion,
+                    toVersion: toVersion,
+                    actorMemberId: actorMemberId
+                )
+            )
+        }
         let failures = await applyGuideSubscriptions(
             subscriptions,
             familyId: familyId,
             verify: { $0.guideVersion == toVersion && $0.pendingUpgradeTo == nil }
         ) { subscription in
-            try await api.upgradeGuide(
-                guideId: subscription.guideId,
-                subjectMemberId: subscription.subjectMemberId ?? "",
-                toVersion: toVersion,
-                expectedSubscriptionUpdatedAt: subscription.revisionDate
-            )
+            guard let operation = operations[subscription.id] else {
+                throw TodoRepositoryMutationError.invalidPayload
+            }
+            _ = try await enqueueAndReplay(operation)
         }
-        guard failures.isEmpty else { throw GuideLifecycleMutationError.subscriptionFailures(failures) }
+        guard failures.isEmpty else {
+            throw GuideLifecycleMutationError.subscriptionFailures(failures)
+        }
     }
 
     private func validateGuideSubscriptionGroup(_ guide: GuideRecord) throws -> [GuideSubscription] {
@@ -64,6 +109,7 @@ extension TodoRepository {
                   subscription.subjectKind == .member,
                   let memberId = subscription.subjectMemberId,
                   !memberId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  subscription.guideVersion > 0,
                   ids.insert(subscription.id).inserted
             else {
                 throw GuideLifecycleMutationError.invalidSubscriptionGroup(
@@ -74,6 +120,26 @@ extension TodoRepository {
         return guide.guideSubscriptions
     }
 
+    private func guideOperationsBySubscriptionID(
+        familyId: String,
+        subscriptions: [GuideSubscription],
+        actorUID: String,
+        payload: (GuideSubscription) -> TodoMutationPayload
+    ) throws -> [String: TodoMutationOperation] {
+        var operations: [String: TodoMutationOperation] = [:]
+        for subscription in subscriptions {
+            let operation = TodoMutationOperation(
+                familyId: familyId,
+                actorUID: actorUID,
+                payload: payload(subscription)
+            )
+            guard operation.isValidForPersistence else {
+                throw TodoRepositoryMutationError.invalidPayload
+            }
+            operations[subscription.id] = operation
+        }
+        return operations
+    }
     private func applyGuideSubscriptions(
         _ subscriptions: [GuideSubscription],
         familyId: String,

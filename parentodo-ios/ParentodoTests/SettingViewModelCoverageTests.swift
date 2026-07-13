@@ -13,7 +13,6 @@ struct SettingViewModelCoverageTests {
         appState.currentUserUID = uid
         let vm = SettingViewModel(
             authRepository: MockAuthRepository(),
-            todoRepository: MockTodoRepository(),
             appState: appState
         )
         vm.configureInvite(
@@ -45,7 +44,6 @@ struct SettingViewModelCoverageTests {
         appState.currentFlow = .main
         let vm = SettingViewModel(
             authRepository: MockAuthRepository(),
-            todoRepository: MockTodoRepository(),
             appState: appState
         )
         vm.configureInvite(

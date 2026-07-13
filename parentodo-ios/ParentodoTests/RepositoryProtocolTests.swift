@@ -423,6 +423,34 @@ struct FamilyRepositoryProtocolTests {
         #expect(result.childMemberIds == ["child-1", "child-2"])
     }
 
+    @Test("REQ-014 createFamilyInvite endpoint follows emulator flag")
+    @MainActor func req014CreateFamilyInviteEndpointFollowsEmulatorFlag() throws {
+        let previous = UserRepository.useEmulators
+        defer { UserRepository.useEmulators = previous }
+
+        UserRepository.useEmulators = true
+        #expect(try FamilyRepository.createFamilyInviteEndpoint().absoluteString.contains("127.0.0.1:5001"))
+
+        UserRepository.useEmulators = false
+        let productionEndpoint = try FamilyRepository.createFamilyInviteEndpoint().absoluteString
+        #expect(productionEndpoint.contains("cloudfunctions.net/createFamilyInvite"))
+        #expect(productionEndpoint.contains("parentodo-4e4c6"))
+    }
+
+    @Test("REQ-014 createFamilyInvite parser requires the complete server result")
+    @MainActor func req014CreateFamilyInviteParser() throws {
+        let data = try JSONSerialization.data(withJSONObject: [
+            "result": [
+                "token": "token-1",
+                "shortCode": "123456",
+                "expiresAt": "2026-07-20T00:00:00.000Z"
+            ]
+        ])
+        let result = try FamilyRepository.parseCreateFamilyInviteResult(data: data, statusCode: 200)
+        #expect(result.token == "token-1")
+        #expect(result.shortCode == "123456")
+    }
+
     @Test("departParent helpers produce last-parent deletion update")
     @MainActor func departParentHelperLastParentUpdate() throws {
         let nowDate = Date(timeIntervalSince1970: 1_700_000_000)

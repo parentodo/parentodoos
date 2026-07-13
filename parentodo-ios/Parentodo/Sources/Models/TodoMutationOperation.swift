@@ -1,152 +1,487 @@
 import Foundation
 
-/// Durable state of a local mutation. State changes are persisted before an overlay is exposed.
-enum TodoMutationState: String, Codable, Sendable {
-    case queued
-    case inFlight
-    case acknowledged
-    case deadLetter
-    case superseded
+/// The only operation document version accepted by the Firestore ABI.
+enum TodoMutationOperationSchema {
+    static let version = 1
 }
 
-enum TodoMutationKind: String, Codable, Sendable {
-    case statusTransition
-    case scheduleShift
+/// Closed operation types stored at `family/{familyId}/operations/{operationId}`.
+enum TodoMutationKind: String, Codable, CaseIterable, Sendable {
+    case guideCreate, statusTransition, scheduleShift, customTodoCreate
+    case softDeleteTodo, archiveTodo, restoreTodo, undoDeleteTodo
+    case permanentlyDeleteTodo, guideUnsubscribe, guideUpgrade
 }
 
+/// An operation can only be queued once, then acknowledged or rejected.
+enum TodoMutationState: String, Codable, CaseIterable, Sendable {
+    case queued, acknowledged, rejected
+}
+
+/// Closed retry and terminal error codes stored in Firestore operation documents.
+enum TodoMutationErrorCode: String, Codable, CaseIterable, Sendable {
+    case network, server, stale, schema, unauthenticated
+    case invalidRequest = "invalid_request"
+    case permissionDenied = "permission_denied"
+    case notFound = "not_found"
+
+    var isRetryable: Bool {
+        switch self {
+        case .network, .server: true
+        case .stale, .invalidRequest, .permissionDenied, .notFound, .schema, .unauthenticated: false
+        }
+    }
+}
+
+enum TodoMutationTerminalMapping: Sendable, Equatable {
+    case remainQueued(TodoMutationErrorCode)
+    case reject(TodoMutationErrorCode)
+}
+
+enum TodoMutationTerminalMapper {
+    static func map(_ code: TodoMutationErrorCode) -> TodoMutationTerminalMapping {
+        code.isRetryable ? .remainQueued(code) : .reject(code)
+    }
+}
+
+/// Kept as a typed bridge to the existing lifecycle API.
 struct TodoStatusTransitionPayload: Codable, Hashable, Sendable {
+    let todoId: String
     let from: TodoStatus
     let to: TodoStatus
     let actorMemberId: String
     let expectedUpdatedAt: Date
+
+    init(
+        todoId: String = "",
+        from: TodoStatus,
+        to: TodoStatus,
+        actorMemberId: String,
+        expectedUpdatedAt: Date
+    ) {
+        self.todoId = todoId
+        self.from = from
+        self.to = to
+        self.actorMemberId = actorMemberId
+        self.expectedUpdatedAt = expectedUpdatedAt
+    }
+
+    func withTodoId(_ todoId: String) -> Self {
+        Self(
+            todoId: todoId,
+            from: from,
+            to: to,
+            actorMemberId: actorMemberId,
+            expectedUpdatedAt: expectedUpdatedAt
+        )
+    }
+
+    var isValid: Bool { !todoId.isEmpty && from != to && !actorMemberId.isEmpty }
 }
 
 struct TodoScheduleShiftPayload: Codable, Hashable, Sendable {
+    let targetTodoId: String
     let offset: DateComponents
     let affectedTodoIds: [String]
     let actorMemberId: String
     let expectedUpdatedAtByTodoId: [String: Date]
-}
 
-enum TodoMutationPayload: Codable, Hashable, Sendable {
-    case statusTransition(TodoStatusTransitionPayload)
-    case scheduleShift(TodoScheduleShiftPayload)
-
-    var kind: TodoMutationKind {
-        switch self {
-        case .statusTransition: return .statusTransition
-        case .scheduleShift: return .scheduleShift
-        }
+    init(
+        targetTodoId: String = "",
+        offset: DateComponents,
+        affectedTodoIds: [String],
+        actorMemberId: String,
+        expectedUpdatedAtByTodoId: [String: Date]
+    ) {
+        self.targetTodoId = targetTodoId
+        self.offset = offset
+        self.affectedTodoIds = affectedTodoIds
+        self.actorMemberId = actorMemberId
+        self.expectedUpdatedAtByTodoId = expectedUpdatedAtByTodoId
     }
 
-    private enum CodingKeys: String, CodingKey { case kind, value }
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        switch try c.decode(TodoMutationKind.self, forKey: .kind) {
-        case .statusTransition: self = .statusTransition(try c.decode(TodoStatusTransitionPayload.self, forKey: .value))
-        case .scheduleShift: self = .scheduleShift(try c.decode(TodoScheduleShiftPayload.self, forKey: .value))
-        }
-    }
-    func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(kind, forKey: .kind)
-        switch self {
-        case .statusTransition(let value): try c.encode(value, forKey: .value)
-        case .scheduleShift(let value): try c.encode(value, forKey: .value)
-        }
-    }
-}
-
-struct TodoMutationResult: Codable, Hashable, Sendable {
-    let updatedAt: Date
-    let activityId: String?
-    let acknowledgedAt: Date
-}
-
-struct TodoMutationOperation: Codable, Hashable, Sendable, Identifiable {
-    let id: String
-    let familyId: String
-    let todoId: String
-    let sequence: Int64
-    let kind: TodoMutationKind
-    let payload: TodoMutationPayload
-    var expectedUpdatedAt: Date
-    let createdAt: Date
-    var state: TodoMutationState
-    var attemptCount: Int
-    var result: TodoMutationResult?
-    var lastError: String?
-    var nextRetryAt: Date
-    var lastErrorCode: String?
-    var provenanceOperationId: String?
-
-    init(familyId: String, todoId: String, sequence: Int64, payload: TodoMutationPayload,
-         expectedUpdatedAt: Date, createdAt: Date = Date(), state: TodoMutationState = .queued,
-         attemptCount: Int = 0, result: TodoMutationResult? = nil, lastError: String? = nil,
-         nextRetryAt: Date = Date(), lastErrorCode: String? = nil,
-         provenanceOperationId: String? = nil) {
-        self.init(
-            id: UUID().uuidString, familyId: familyId, todoId: todoId, sequence: sequence,
-            payload: payload, expectedUpdatedAt: expectedUpdatedAt, createdAt: createdAt,
-            state: state, attemptCount: attemptCount, result: result, lastError: lastError,
-            nextRetryAt: nextRetryAt, lastErrorCode: lastErrorCode,
-            provenanceOperationId: provenanceOperationId
+    func withTargetTodoId(_ todoId: String) -> Self {
+        Self(
+            targetTodoId: todoId,
+            offset: offset,
+            affectedTodoIds: affectedTodoIds,
+            actorMemberId: actorMemberId,
+            expectedUpdatedAtByTodoId: expectedUpdatedAtByTodoId
         )
     }
 
-    init(id: String, familyId: String, todoId: String, sequence: Int64,
-         payload: TodoMutationPayload, expectedUpdatedAt: Date, createdAt: Date,
-         state: TodoMutationState, attemptCount: Int, result: TodoMutationResult?,
-         lastError: String?, nextRetryAt: Date = Date(), lastErrorCode: String? = nil,
-         provenanceOperationId: String? = nil) {
-        self.id = id; self.familyId = familyId; self.todoId = todoId
-        self.sequence = sequence; self.kind = payload.kind; self.payload = payload
-        self.expectedUpdatedAt = expectedUpdatedAt; self.createdAt = createdAt
-        self.state = state; self.attemptCount = attemptCount; self.result = result
-        self.lastError = lastError; self.nextRetryAt = nextRetryAt
-        self.lastErrorCode = lastErrorCode; self.provenanceOperationId = provenanceOperationId
+    var isValid: Bool {
+        !targetTodoId.isEmpty && !actorMemberId.isEmpty && !affectedTodoIds.isEmpty &&
+            Set(affectedTodoIds).count == affectedTodoIds.count &&
+            affectedTodoIds.allSatisfy { !$0.isEmpty } && affectedTodoIds.contains(targetTodoId) &&
+            Set(affectedTodoIds) == Set(expectedUpdatedAtByTodoId.keys) &&
+            expectedUpdatedAtByTodoId[targetTodoId] != nil && hasOffset
     }
-}
-enum TodoMutationReplayOutcome: Sendable, Equatable {
-    case acknowledged(activityId: String?)
-    case retryable(code: String, retryAt: Date)
-    case conflict(code: String, refetchRequired: Bool)
-    case permanent(code: String)
-}
-extension TodoMutationOperation {
-    static let persistenceColumns =
-        "id,family_id,todo_id,sequence,kind,payload,expected_updated_at,created_at," +
-        "state,attempt_count,result,last_error,operation_id,next_retry_at,last_error_code,updated_at," +
-        "provenance_operation_id"
 
-    static func selectSQL(_ suffix: String) -> String {
-        "SELECT \(persistenceColumns) \(suffix)"
+    private var hasOffset: Bool {
+        offset.year != nil || offset.month != nil || offset.weekOfYear != nil || offset.day != nil
     }
-    var isValidForPersistence: Bool {
-        guard !familyId.isEmpty, !todoId.isEmpty else { return false }
-        switch payload {
-        case .statusTransition(let value):
-            return !value.actorMemberId.isEmpty &&
-                ((value.from == .pending && value.to == .done) ||
-                 (value.from == .done && value.to == .pending)) &&
-                value.expectedUpdatedAt == expectedUpdatedAt
-        case .scheduleShift(let value):
-            return !value.actorMemberId.isEmpty &&
-                !value.affectedTodoIds.isEmpty &&
-                Set(value.affectedTodoIds).count == value.affectedTodoIds.count &&
-                value.affectedTodoIds.contains(todoId) &&
-                Set(value.affectedTodoIds) ==
-                Set(value.expectedUpdatedAtByTodoId.keys) &&
-                value.affectedTodoIds.allSatisfy({ !$0.isEmpty }) &&
-                value.expectedUpdatedAtByTodoId[todoId] == expectedUpdatedAt
+}
+
+struct TodoCustomTodoCreatePayload: Codable, Hashable, Sendable {
+    let title: String
+    let memberIds: [String]
+    let subjectKind: SubjectKind
+    let guideId: String?
+    let windowStart: String
+    let windowEnd: String
+    let precision: Precision
+    let dueAt: Date?
+    let actorMemberId: String
+
+    var isValid: Bool {
+        let hasMemberTargets = subjectKind == .member && !memberIds.isEmpty
+        let hasNoTargets = subjectKind != .member && memberIds.isEmpty
+        return !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            (hasMemberTargets || hasNoTargets) && memberIds.allSatisfy { !$0.isEmpty } &&
+            (guideId == nil || !(guideId?.isEmpty ?? true)) &&
+            CivilDatePolicy.isCanonical(windowStart) && CivilDatePolicy.isCanonical(windowEnd) &&
+            windowStart <= windowEnd && !actorMemberId.isEmpty
+    }
+}
+
+/// Shared v1 payload shape for the five Todo lifecycle operation types.
+struct TodoLifecyclePayload: Codable, Hashable, Sendable {
+    let todoId: String
+    let actorMemberId: String
+    let expectedUpdatedAt: Date
+
+    var isValid: Bool { !todoId.isEmpty && !actorMemberId.isEmpty }
+}
+
+struct TodoGuideUnsubscribePayload: Codable, Hashable, Sendable {
+    let subscriptionId: String
+    let subjectMemberId: String
+    let guideId: String
+    let guideVersion: Int
+    let actorMemberId: String
+
+    var isValid: Bool {
+        !subscriptionId.isEmpty && subscriptionId == "\(guideId)__\(subjectMemberId)" &&
+            !subjectMemberId.isEmpty && !guideId.isEmpty && guideVersion > 0 && !actorMemberId.isEmpty
+    }
+}
+
+struct TodoGuideUpgradePayload: Codable, Hashable, Sendable {
+    let subscriptionId: String
+    let subjectMemberId: String
+    let guideId: String
+    let guideVersion: Int
+    let toVersion: Int
+    let actorMemberId: String
+
+    var isValid: Bool {
+        !subscriptionId.isEmpty && subscriptionId == "\(guideId)__\(subjectMemberId)" &&
+            !subjectMemberId.isEmpty && !guideId.isEmpty && guideVersion > 0 &&
+            toVersion > guideVersion && !actorMemberId.isEmpty
+    }
+}
+
+/// Every closed Firestore operation type has a dedicated typed payload.
+enum TodoMutationPayload: Codable, Equatable, Sendable {
+    case guideCreate(TodoGuideCreatePayload)
+    case statusTransition(TodoStatusTransitionPayload)
+    case scheduleShift(TodoScheduleShiftPayload)
+    case customTodoCreate(TodoCustomTodoCreatePayload)
+    case softDeleteTodo(TodoLifecyclePayload)
+    case archiveTodo(TodoLifecyclePayload)
+    case restoreTodo(TodoLifecyclePayload)
+    case undoDeleteTodo(TodoLifecyclePayload)
+    case permanentlyDeleteTodo(TodoLifecyclePayload)
+    case guideUnsubscribe(TodoGuideUnsubscribePayload)
+    case guideUpgrade(TodoGuideUpgradePayload)
+
+    var kind: TodoMutationKind {
+        switch self {
+        case .guideCreate: .guideCreate
+        case .statusTransition: .statusTransition
+        case .scheduleShift: .scheduleShift
+        case .customTodoCreate: .customTodoCreate
+        case .softDeleteTodo: .softDeleteTodo
+        case .archiveTodo: .archiveTodo
+        case .restoreTodo: .restoreTodo
+        case .undoDeleteTodo: .undoDeleteTodo
+        case .permanentlyDeleteTodo: .permanentlyDeleteTodo
+        case .guideUnsubscribe: .guideUnsubscribe
+        case .guideUpgrade: .guideUpgrade
+        }
+    }
+
+    var actorMemberId: String? {
+        switch self {
+        case .guideCreate: nil
+        case .statusTransition(let value): value.actorMemberId
+        case .scheduleShift(let value): value.actorMemberId
+        case .customTodoCreate(let value): value.actorMemberId
+        case .softDeleteTodo(let value), .archiveTodo(let value), .restoreTodo(let value),
+                .undoDeleteTodo(let value), .permanentlyDeleteTodo(let value): value.actorMemberId
+        case .guideUnsubscribe(let value): value.actorMemberId
+        case .guideUpgrade(let value): value.actorMemberId
+        }
+    }
+
+    var todoId: String? {
+        switch self {
+        case .statusTransition(let value): value.todoId
+        case .scheduleShift(let value): value.targetTodoId
+        case .softDeleteTodo(let value), .archiveTodo(let value), .restoreTodo(let value),
+                .undoDeleteTodo(let value), .permanentlyDeleteTodo(let value): value.todoId
+        case .guideCreate, .customTodoCreate, .guideUnsubscribe, .guideUpgrade: nil
+        }
+    }
+
+    var expectedUpdatedAt: Date? {
+        switch self {
+        case .statusTransition(let value): value.expectedUpdatedAt
+        case .scheduleShift(let value): value.expectedUpdatedAtByTodoId[value.targetTodoId]
+        case .softDeleteTodo(let value), .archiveTodo(let value), .restoreTodo(let value),
+                .undoDeleteTodo(let value), .permanentlyDeleteTodo(let value): value.expectedUpdatedAt
+        case .guideCreate(let value): value.anchorDate
+        case .customTodoCreate, .guideUnsubscribe, .guideUpgrade: nil
+        }
+    }
+
+    var isValid: Bool {
+        switch self {
+        case .guideCreate(let value): value.isValid
+        case .statusTransition(let value): value.isValid
+        case .scheduleShift(let value): value.isValid
+        case .customTodoCreate(let value): value.isValid
+        case .softDeleteTodo(let value), .archiveTodo(let value), .restoreTodo(let value),
+                .undoDeleteTodo(let value), .permanentlyDeleteTodo(let value): value.isValid
+        case .guideUnsubscribe(let value): value.isValid
+        case .guideUpgrade(let value): value.isValid
+        }
+    }
+
+    func normalizingTargetTodoId(_ todoId: String) -> Self {
+        switch self {
+        case .statusTransition(let value) where value.todoId.isEmpty:
+            .statusTransition(value.withTodoId(todoId))
+        case .scheduleShift(let value) where value.targetTodoId.isEmpty:
+            .scheduleShift(value.withTargetTodoId(todoId))
+        default: self
         }
     }
 }
-struct TodoMutationPendingSummary: Equatable, Sendable {
-    let count: Int
-    let earliestSequence: Int64?
-    var hasPendingMutations: Bool { earliestSequence != nil }
+
+/// A complete, create-only Todo snapshot carried by a `guideCreate` operation.
+struct TodoGuideTodoCreate: Codable, Equatable, Sendable, Identifiable {
+    let id: String
+    let title: String
+    let guideId: String
+    let sourceGuideId: String
+    let sourceGuideItemId: String
+    let subscriptionId: String
+    let guideVersion: Int
+    let subjectMemberId: String
+    let anchorRef: AnchorRef
+    let scheduleRule: ScheduleRule
+    let sortOrder: Int
+    let windowStart: String
+    let windowEnd: String
+    let precision: Precision
+    let taskType: TaskType?
+
+    var todo: Todo {
+        Todo(
+            id: id, guideId: guideId, sourceGuideItemId: sourceGuideItemId, subscriptionId: subscriptionId,
+            title: title, subjectKindOverride: .member, subjectMemberIdOverride: subjectMemberId,
+            anchorRef: anchorRef, anchorOffset: nil, scheduleRule: scheduleRule, shiftIntent: .none,
+            guideVersion: guideVersion, sortOrder: sortOrder, windowStart: windowStart, windowEnd: windowEnd,
+            precision: precision, dueAt: nil, memo: nil, status: .pending, updatedAt: nil, updatedBy: nil,
+            completedBy: nil, completedAt: nil, taskType: taskType, createdAt: nil
+        )
+    }
+
+    var isValid: Bool {
+        !id.isEmpty && !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !guideId.isEmpty &&
+            sourceGuideId == guideId && !sourceGuideItemId.isEmpty && !subscriptionId.isEmpty &&
+            guideVersion > 0 && !subjectMemberId.isEmpty && anchorRef.ownerMemberId == subjectMemberId &&
+            CivilDatePolicy.isCanonical(windowStart) && CivilDatePolicy.isCanonical(windowEnd) &&
+            windowStart <= windowEnd
+    }
 }
+
+/// The typed `guideCreate` Firestore payload.
+struct TodoGuideCreatePayload: Codable, Equatable, Sendable {
+    let guideId: String
+    let guideVersion: Int
+    let subjectMemberId: String
+    let anchorDate: Date
+    let anchorKind: AnchorKind
+    let subscriptionId: String
+    let activityId: String
+    let todoCreates: [TodoGuideTodoCreate]
+
+    var todos: [Todo] { todoCreates.map(\.todo) }
+
+    var isValid: Bool {
+        !guideId.isEmpty && guideVersion > 0 && !subjectMemberId.isEmpty &&
+            subscriptionId == "\(guideId)__\(subjectMemberId)" && activityId == "\(subscriptionId)__subscribed" &&
+            !todoCreates.isEmpty && Set(todoCreates.map(\.id)).count == todoCreates.count &&
+            todoCreates.allSatisfy {
+                $0.isValid && $0.id == "\(subscriptionId)__\($0.sourceGuideItemId)" &&
+                    $0.guideId == guideId && $0.subscriptionId == subscriptionId &&
+                    $0.guideVersion == guideVersion && $0.subjectMemberId == subjectMemberId &&
+                    $0.anchorRef.kind == anchorKind
+            }
+    }
+}
+
+/// Immediate local projection returned after the operation enters Firestore's cache.
+struct TodoGuideCreateProjection: Equatable, Sendable {
+    let operation: TodoMutationOperation
+    let guideCreate: TodoGuideCreatePayload
+
+    var todos: [Todo] { guideCreate.todos }
+    var subscriptionId: String { guideCreate.subscriptionId }
+}
+
+/// Firestore operation v1. Path components are `familyId` and `id`; the codec
+/// owns every persisted field and payload key.
+struct TodoMutationOperation: Equatable, Sendable, Identifiable {
+    let id: String
+    let familyId: String
+    let schemaVersion: Int
+    let type: TodoMutationKind
+    let actorUID: String
+    let actorMemberId: String
+    let todoId: String
+    let payload: TodoMutationPayload
+    let expectedUpdatedAt: Date
+    let createdAt: Date
+    let state: TodoMutationState
+    let attemptCount: Int
+    let lastErrorCode: TodoMutationErrorCode?
+    let updatedAt: Date
+
+    var kind: TodoMutationKind { type }
+    var guideCreatePayload: TodoGuideCreatePayload? {
+        guard case .guideCreate(let value) = payload else { return nil }
+        return value
+    }
+
+    init(
+        id: String = Self.makeID(),
+        familyId: String,
+        actorUID: String,
+        payload: TodoMutationPayload,
+        createdAt: Date = Date(),
+        state: TodoMutationState = .queued,
+        attemptCount: Int = 0,
+        lastErrorCode: TodoMutationErrorCode? = nil,
+        updatedAt: Date? = nil,
+        todoId: String? = nil,
+        expectedUpdatedAt: Date? = nil,
+        actorMemberId: String? = nil
+    ) {
+        let normalizedPayload = payload.normalizingTargetTodoId(todoId ?? payload.todoId ?? "")
+        self.id = id
+        self.familyId = familyId
+        self.schemaVersion = TodoMutationOperationSchema.version
+        self.type = normalizedPayload.kind
+        self.actorUID = actorUID
+        self.actorMemberId = actorMemberId ?? normalizedPayload.actorMemberId ?? ""
+        self.todoId = todoId ?? normalizedPayload.todoId ?? ""
+        self.payload = normalizedPayload
+        self.expectedUpdatedAt = expectedUpdatedAt ?? normalizedPayload.expectedUpdatedAt ?? createdAt
+        self.createdAt = createdAt
+        self.state = state
+        self.attemptCount = attemptCount
+        self.lastErrorCode = lastErrorCode
+        self.updatedAt = updatedAt ?? createdAt
+    }
+
+    /// Source-compatible initializer for existing status and schedule callers.
+    init(
+        id: String = Self.makeID(),
+        familyId: String,
+        todoId: String,
+        sequence: Int64 = 0,
+        payload: TodoMutationPayload,
+        expectedUpdatedAt: Date,
+        actorUID: String = "",
+        createdAt: Date = Date(),
+        state: TodoMutationState = .queued,
+        attemptCount: Int = 0,
+        lastErrorCode: TodoMutationErrorCode? = nil,
+        updatedAt: Date? = nil
+    ) {
+        _ = sequence
+        self.init(
+            id: id, familyId: familyId, actorUID: actorUID, payload: payload, createdAt: createdAt,
+            state: state, attemptCount: attemptCount, lastErrorCode: lastErrorCode, updatedAt: updatedAt,
+            todoId: todoId, expectedUpdatedAt: expectedUpdatedAt
+        )
+    }
+
+    static func guideCreate(
+        id: String = makeID(), familyId: String, actorUID: String, actorMemberId: String,
+        payload: TodoGuideCreatePayload, createdAt: Date = Date()
+    ) -> Self {
+        Self(
+            id: id, familyId: familyId, actorUID: actorUID, payload: .guideCreate(payload),
+            createdAt: createdAt, actorMemberId: actorMemberId
+        )
+    }
+
+    func withServerState(
+        state: TodoMutationState,
+        attemptCount: Int,
+        lastErrorCode: TodoMutationErrorCode?,
+        updatedAt: Date
+    ) -> Self {
+        Self(
+            id: id, familyId: familyId, actorUID: actorUID, payload: payload, createdAt: createdAt,
+            state: state, attemptCount: attemptCount, lastErrorCode: lastErrorCode, updatedAt: updatedAt,
+            todoId: todoId, expectedUpdatedAt: expectedUpdatedAt, actorMemberId: actorMemberId
+        )
+    }
+
+    static func makeID() -> String { "operation_\(UUID().uuidString.lowercased())" }
+
+    var isValidForPersistence: Bool {
+        guard schemaVersion == TodoMutationOperationSchema.version, !id.isEmpty, !familyId.isEmpty,
+              !actorUID.isEmpty, !actorMemberId.isEmpty, attemptCount >= 0, type == payload.kind,
+              (payload.actorMemberId == nil || actorMemberId == payload.actorMemberId), payload.isValid else {
+            return false
+        }
+        switch state {
+        case .queued: guard lastErrorCode == nil || lastErrorCode?.isRetryable == true else { return false }
+        case .acknowledged: guard lastErrorCode == nil else { return false }
+        case .rejected: guard let lastErrorCode, !lastErrorCode.isRetryable else { return false }
+        }
+        if let payloadTodoId = payload.todoId {
+            return todoId == payloadTodoId && expectedUpdatedAt == payload.expectedUpdatedAt
+        }
+        return todoId.isEmpty
+    }
+}
+
+struct TodoMutationResult: Equatable, Sendable {
+    let updatedAt: Date
+    let activityId: String?
+    let acknowledgedAt: Date
+    let todos: [Todo]
+
+    init(
+        updatedAt: Date,
+        activityId: String?,
+        acknowledgedAt: Date,
+        todos: [Todo] = []
+    ) {
+        self.updatedAt = updatedAt
+        self.activityId = activityId
+        self.acknowledgedAt = acknowledgedAt
+        self.todos = todos
+    }
+}
+
 struct TodoCustomTodoRequest: Sendable {
     let title: String
     let memberIds: [String]
@@ -157,25 +492,4 @@ struct TodoCustomTodoRequest: Sendable {
     let precision: Precision
     let dueAt: Date?
     let actorMemberId: String
-}
-
-protocol TodoMutationStore: Sendable {
-    func claimNextReady(familyId: String, now: Date) throws -> TodoMutationOperation?
-    func claim(id: String, familyId: String, now: Date) throws -> TodoMutationOperation?
-    func nextReady(familyId: String, now: Date) throws -> TodoMutationOperation?
-    func appendAtomically(familyId: String, todoId: String, payload: TodoMutationPayload,
-                          expectedUpdatedAt: Date) throws -> TodoMutationOperation
-    func append(_ operation: TodoMutationOperation) throws
-    func nextHead(familyId: String, todoId: String) throws -> TodoMutationOperation?
-    func pendingSummary(familyId: String) throws -> TodoMutationPendingSummary
-    func retry(id: String, code: String, retryAt: Date) throws
-    func latestUnresolvedStatus(familyId: String, todoId: String) throws -> TodoMutationOperation?
-    func supersedeQueuedDoneAndAppendUndo(id: String, compensationPayload: TodoMutationPayload,
-                                          expectedUpdatedAt: Date) throws -> TodoMutationOperation
-    func markInFlight(id: String) throws
-    func acknowledge(id: String, result: TodoMutationResult) throws
-    func retry(id: String, error: String) throws
-    func deadLetter(id: String, error: String) throws
-    func supersede(id: String, reason: String) throws
-    func removeFamily(familyId: String) throws
 }

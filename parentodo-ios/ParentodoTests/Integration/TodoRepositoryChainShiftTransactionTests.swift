@@ -2,13 +2,20 @@ import Foundation
 import Testing
 @testable import Parentodo
 
-@Suite("TodoRepository Chain Shift Transactions")
+@Suite("TodoRepository Chain Shift Transactions", .serialized, .tags(.integration))
 struct TodoRepositoryChainShiftTransactionTests {
+    init() async {
+        await EmulatorSetup.configure()
+        await MainActor.run { UserRepository.useEmulators = true }
+    }
     @Test("chain shift routes canonical scope and revisions to the lifecycle boundary")
     @MainActor
     func chainShiftRoutesCanonicalPayload() async throws {
         let api = RecordingChainLifecycleAPI()
         let repo = TodoRepository(lifecycleAPI: api)
+        repo.operationActorUIDProvider = { "test-uid" }
+        repo.operationEnqueueOverride = { _ in }
+        repo.operationAcknowledgementOverride = { _ in }
         let revision = Date(timeIntervalSince1970: 1_700_000_000)
         let offset = DateComponents(day: 2)
 
@@ -37,6 +44,9 @@ struct TodoRepositoryChainShiftTransactionTests {
         let api = RecordingChainLifecycleAPI()
         api.error = TodoLifecycleAPIError.stale
         let repo = TodoRepository(lifecycleAPI: api)
+        repo.operationActorUIDProvider = { "test-uid" }
+        repo.operationEnqueueOverride = { _ in }
+        repo.operationAcknowledgementOverride = { _ in }
 
         await #expect(throws: TodoLifecycleAPIError.stale) {
             _ = try await repo.shiftTodosWithChainCommitted(
@@ -119,5 +129,23 @@ private final class RecordingChainLifecycleAPI: TodoLifecycleAPIClient, @uncheck
     func archiveTodo(familyId: String, todoId: String, expectedUpdatedAt: Date) async throws -> TodoMutationResult { throw TodoLifecycleAPIError.invalidRequest("unused") }
     func restoreTodo(familyId: String, todoId: String, expectedUpdatedAt: Date) async throws -> TodoMutationResult { throw TodoLifecycleAPIError.invalidRequest("unused") }
     func hardDeleteExpiredTodo(familyId: String, todoId: String, expectedUpdatedAt: Date) async throws -> TodoMutationResult { throw TodoLifecycleAPIError.invalidRequest("unused") }
-    func apply(_ operation: TodoMutationOperation) async throws -> TodoMutationResult { throw TodoLifecycleAPIError.invalidRequest("unused") }
+    func apply(_ operation: TodoMutationOperation) async throws -> TodoMutationResult {
+        guard case .scheduleShift(let payload) = operation.payload else {
+            throw TodoLifecycleAPIError.invalidRequest("unused")
+        }
+        let receipts = try await shiftChainCommitted(
+            familyId: operation.familyId,
+            targetTodoId: payload.targetTodoId,
+            affectedTodoIds: payload.affectedTodoIds,
+            offset: payload.offset,
+            expectedUpdatedAtByTodoId: payload.expectedUpdatedAtByTodoId
+        )
+        let receipt = try #require(receipts.first)
+        return TodoMutationResult(
+            updatedAt: receipt.updatedAt,
+            activityId: nil,
+            acknowledgedAt: receipt.acknowledgedAt,
+            todos: receipt.todos
+        )
+    }
 }

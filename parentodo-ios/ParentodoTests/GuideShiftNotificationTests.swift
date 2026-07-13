@@ -216,6 +216,19 @@ struct GuideShiftNotificationTests {
         // Use real Date() for coordinator (it calls Date() internally in performReschedule)
         let now = Date()
         var todos = Self.buildTodosFromGuide()
+        let futureDate = try #require(
+            Calendar(identifier: .gregorian).date(byAdding: .day, value: 90, to: now)
+        )
+        let futureDelta = try ScheduleShiftService.daysBetween(
+            todos[0].windowStart,
+            futureDate.isoDateString
+        )
+        todos = try ScheduleShiftService.shiftWithChain(
+            target: todos[0],
+            allTodos: todos,
+            deltaDays: futureDelta,
+            today: now.isoDateString
+        )
 
         // --- Phase A: Before shift → no notifications ---
         let mockCenter = MockNotificationCenter()

@@ -74,6 +74,9 @@ final class FamilyDataStore {
     private let userRepo: UserRepositoryProtocol
 
     // Raw data
+    private var authoritativeTodos: [Todo] = []
+    private var mutationOperations: [TodoMutationOperation] = []
+    private var reportedTerminalOperationIDs: Set<String> = []
     var todos: [Todo] = [] {
         didSet {
             detectGuideUpgradeNotice(oldTodos: oldValue, newTodos: todos)
@@ -125,6 +128,8 @@ final class FamilyDataStore {
     ///     compiler for mutable stored properties.
     @ObservationIgnored
     nonisolated(unsafe) private var todosListenerHandle: ListenerHandle?
+    @ObservationIgnored
+    nonisolated(unsafe) private var mutationOperationsListenerHandle: ListenerHandle?
 
     init(
         todoRepo: TodoRepositoryProtocol? = nil,
@@ -142,9 +147,14 @@ final class FamilyDataStore {
     func resetSession() {
         todosListenerHandle?.cancel()
         todosListenerHandle = nil
+        mutationOperationsListenerHandle?.cancel()
+        mutationOperationsListenerHandle = nil
         activityFeedRequestID = UUID()
         todosListenerFailed = false
         subscriptionsListenerFailed = false
+        authoritativeTodos = []
+        mutationOperations = []
+        reportedTerminalOperationIDs = []
         todos = []
         members = []
         activeGuides = []
@@ -164,6 +174,7 @@ final class FamilyDataStore {
         // so this is a safe direct call that handles the case where `close()`
         // was never invoked explicitly.
         todosListenerHandle?.cancel()
+        mutationOperationsListenerHandle?.cancel()
     }
 
     // MARK: - Load
@@ -186,6 +197,7 @@ final class FamilyDataStore {
         currentUserId = uid
         self.familyId = familyId
         startTodosListenerIfNeeded(familyId: familyId)
+        startMutationOperationsListenerIfNeeded(familyId: familyId)
         try await loadFamilyData(familyId: familyId)
         isLoaded = true
     }
@@ -200,10 +212,43 @@ final class FamilyDataStore {
 
         let handle = todoRepo.listenToTodos(
             familyId: familyId,
-            onChange: { [weak self] newTodos in self?.todos = newTodos },
+            onChange: { [weak self] newTodos in self?.replaceAuthoritativeTodos(newTodos) },
             onListenerEvent: { [weak self] event in self?.handleTodosListenerEvent(event) }
         )
         todosListenerHandle = handle
+    }
+
+    private func startMutationOperationsListenerIfNeeded(familyId: String) {
+        guard mutationOperationsListenerHandle == nil else { return }
+        mutationOperationsListenerHandle = todoRepo.listenToOperations(
+            familyId: familyId,
+            onChange: { [weak self] operations in self?.replaceMutationOperations(operations) }
+        )
+    }
+
+    private func replaceAuthoritativeTodos(_ newTodos: [Todo]) {
+        authoritativeTodos = newTodos
+        refreshTodos()
+    }
+
+    private func replaceMutationOperations(_ operations: [TodoMutationOperation]) {
+        mutationOperations = operations
+        for operation in operations where operation.state == .rejected {
+            guard reportedTerminalOperationIDs.insert(operation.id).inserted else { continue }
+            lastError = terminalOperationMessage(for: operation)
+        }
+        refreshTodos()
+    }
+
+    /// TodoRepository publishes only after both Todo and Guide subscription listener
+    /// snapshots are initialized. Keeping a queued projection until this merged
+    /// authoritative snapshot contains every deterministic Todo prevents listener-order
+    /// flicker and preserves one visible Todo per document ID.
+    private func refreshTodos() {
+        todos = mergedTodos(
+            authoritativeTodos: authoritativeTodos,
+            operations: mutationOperations
+        )
     }
 
     private func handleTodosListenerEvent(_ event: TodoListenerEvent) {
@@ -213,7 +258,10 @@ final class FamilyDataStore {
             setListenerFailure(true, for: projection)
         case .recovered(let projection):
             setListenerFailure(false, for: projection)
-            if !todosListenerFailed && !subscriptionsListenerFailed { lastError = nil }
+            if !todosListenerFailed && !subscriptionsListenerFailed
+                && reportedTerminalOperationIDs.isEmpty {
+                lastError = nil
+            }
         }
     }
 

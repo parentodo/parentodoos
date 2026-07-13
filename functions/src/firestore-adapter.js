@@ -1,3 +1,4 @@
+const crypto = require("node:crypto");
 const {
   deterministicOperationId,
   deterministicActivityId,
@@ -11,6 +12,8 @@ const {
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const {
   planExpiredTodoPurge,
+  planTerminalOperationCleanup,
+  TERMINAL_OPERATION_STATES,
   planMemberAnchorRecalculation,
   planCriticalGuideUpgrade,
   planChainShiftCommit,
@@ -144,6 +147,45 @@ async function purgeExpiredArchivedTodos(databaseId, now = new Date(), limit = 2
   if (todoRefs.size || activityRefsById.size) await batch.commit();
   return { todoCount: todoRefs.size, activityCount: activityRefsById.size, plannedTodoIds: plan.todoIds };
 }
+async function purgeExpiredTerminalOperations(databaseId, now = new Date(), batchLimit = 400) {
+  const db = dbFor(databaseId);
+  const { cutoff, batchLimit: normalizedBatchLimit } = planTerminalOperationCleanup({}, now, batchLimit);
+  let deletedCount = 0;
+  let chunkCount = 0;
+
+  while (true) {
+    let deletedThisPass = 0;
+    for (const state of TERMINAL_OPERATION_STATES) {
+      const snapshot = await db.collectionGroup("operations")
+        .where("state", "==", state)
+        .where("updated_at", "<", cutoff)
+        .limit(normalizedBatchLimit)
+        .get();
+      const docsByPath = new Map(snapshot.docs.map((doc) => [doc.ref.path, doc]));
+      const plan = planTerminalOperationCleanup({
+        operations: snapshot.docs.map((doc) => ({ id: doc.ref.path, ...doc.data() })),
+      }, now, normalizedBatchLimit);
+      if (!plan.operationIds.length) continue;
+
+      const batch = db.batch();
+      for (const operationId of plan.operationIds) {
+        batch.delete(docsByPath.get(operationId).ref);
+      }
+      await batch.commit();
+      deletedCount += plan.operationIds.length;
+      deletedThisPass += plan.operationIds.length;
+      chunkCount += 1;
+    }
+    if (!deletedThisPass) break;
+  }
+
+  return {
+    deletedCount,
+    chunkCount,
+    cutoff: cutoff.toISOString(),
+  };
+}
+
 
 async function purgeExpiredDeletedFamilies(databaseId, now = new Date(), limit = 25, batchLimit = 400) {
   const db = dbFor(databaseId);
@@ -269,6 +311,71 @@ async function deleteFamilySubcollectionChunk(familyRef, batchLimit) {
     }
   }
   return { deletedCount, remaining };
+}
+
+function createInviteToken() {
+  return crypto.randomBytes(32).toString("base64url");
+}
+
+function createInviteShortCode() {
+  return crypto.randomInt(0, 1_000_000).toString().padStart(6, "0");
+}
+
+async function createFamilyInvite(databaseId, { uid, familyId }, now = new Date()) {
+  const db = dbFor(databaseId);
+  const familyRef = db.collection("family").doc(familyId);
+  const userRef = db.collection("users").doc(uid);
+  const expiresAt = new Date(now.getTime());
+  expiresAt.setUTCDate(expiresAt.getUTCDate() + 7);
+
+  for (let attempt = 0; attempt < 32; attempt += 1) {
+    const token = createInviteToken();
+    const shortCode = createInviteShortCode();
+    const inviteRef = familyRef.collection("invites").doc(token);
+    const shortCodeRef = db.collection("inviteShortCodes").doc(shortCode);
+
+    try {
+      return await db.runTransaction(async (transaction) => {
+        const [userSnap, inviteSnap, shortCodeSnap, matchingInvites] = await Promise.all([
+          transaction.get(userRef),
+          transaction.get(inviteRef),
+          transaction.get(shortCodeRef),
+          transaction.get(db.collectionGroup("invites").where("short_code", "==", shortCode).limit(1)),
+        ]);
+        const actorMemberId = userSnap.data()?.member_id;
+        await assertTransactionAuthority(transaction, db, uid, familyId, actorMemberId);
+        if (inviteSnap.exists) throw new Error("invite_token_collision");
+        if (shortCodeSnap.exists || !matchingInvites.empty) throw new Error("invite_short_code_collision");
+
+        transaction.create(shortCodeRef, {
+          family_id: familyId,
+          invite_token: token,
+          created_at: now,
+        });
+        transaction.create(inviteRef, {
+          token,
+          family_id: familyId,
+          created_by: uid,
+          short_code: shortCode,
+          expires_at: expiresAt,
+          used: false,
+          used_by: null,
+          created_at: now,
+          updated_at: now,
+        });
+        return {
+          token,
+          shortCode,
+          expiresAt: expiresAt.toISOString(),
+        };
+      });
+    } catch (error) {
+      if (["invite_token_collision", "invite_short_code_collision"].includes(error?.message)) continue;
+      throw error;
+    }
+  }
+
+  throw new Error("invite_short_code_exhausted");
 }
 
 async function acceptJoinFamily(databaseId, { uid, familyId, userId, inviteToken, children = [] }, now = new Date()) {
@@ -700,8 +807,25 @@ async function validateChainShiftActor(databaseId, familyId, actorMemberId, uid)
   return { ok: true };
 }
 
-async function commitChainShift(databaseId, uid, targetTodoId, chainIntent, expectedUpdatedAtByTodoId, now = new Date()) {
+function requireOperationId(operationId) {
+  if (typeof operationId !== "string" || operationId.length < 1 || operationId.length > 128
+    || !/^[A-Za-z0-9._:-]+$/.test(operationId)) {
+    throw new Error("invalid_operation_id");
+  }
+  return operationId;
+}
+
+async function commitChainShift(
+  databaseId,
+  uid,
+  targetTodoId,
+  chainIntent,
+  expectedUpdatedAtByTodoId,
+  operationId,
+  now = new Date(),
+) {
   const db = dbFor(databaseId);
+  requireOperationId(operationId);
   return db.runTransaction(async (transaction) => {
     const userRef = db.collection("users").doc(uid);
     const userSnap = await transaction.get(userRef);
@@ -746,7 +870,7 @@ async function commitChainShift(databaseId, uid, targetTodoId, chainIntent, expe
     const predecessor = targetIndex > 0 ? candidates[targetIndex - 1] : null;
     const beforeTodos = candidates.slice(targetIndex);
     const activityRef = scopedFamilyRef.collection("activities").doc(
-      deterministicActivityId(`chain-${targetTodoId}-${digest(expectedUpdatedAtByTodoId)}`, "commit"),
+      deterministicActivityId(operationId, "commit"),
     );
     const existingActivity = await transaction.get(activityRef);
     if (existingActivity.exists) {
@@ -1022,7 +1146,7 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
         subject: guideId,
         guideVersion: toVersion,
         publicationHash,
-        payloadHash: digest(targetHashes),
+        payloadHash: digest({ targetHashes, clientOperationId: scope?.operationId || null }),
       },
     );
     const operationRef = familyRef.collection("lifecycleOperations").doc(operation.operationId);
@@ -1124,8 +1248,16 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
   return { ok: true, results, updatedAt: now.toISOString(), acknowledgedAt: now.toISOString() };
 }
 
-async function upgradeGuide(databaseId, { uid, familyId, actorMemberId, guideId, subjectMemberId, toVersion, expectedSubscriptionUpdatedAt }, now = new Date()) {
+async function upgradeGuide(
+  databaseId,
+  {
+    uid, familyId, actorMemberId, operationId, guideId, subjectMemberId, toVersion,
+    expectedSubscriptionUpdatedAt,
+  },
+  now = new Date(),
+) {
   const db = dbFor(databaseId);
+  requireOperationId(operationId);
   const guideRef = db.collection("guides").doc(guideId);
   const subscriptionRef = db.collection("family").doc(familyId).collection("guideSubscriptions").doc(
     deterministicSubscriptionId(guideId, subjectMemberId),
@@ -1173,7 +1305,7 @@ async function upgradeGuide(databaseId, { uid, familyId, actorMemberId, guideId,
     checked.guide,
     Number(toVersion),
     now,
-    { familyId, subjectMemberId },
+    { familyId, subjectMemberId, operationId },
   );
 }
 async function resolveAuthContext(databaseId, uid) {
@@ -1190,16 +1322,24 @@ async function resolveAuthContext(databaseId, uid) {
   if (!memberSnap.exists || memberSnap.data()?.role !== "parent" || memberSnap.data()?.user_id !== uid) throw new Error("actor_member_mismatch");
   return { familyId: user.family_id, actorMemberId: user.member_id };
 }
-async function transitionTodoStatus(databaseId, uid, familyId, actorMemberId, todoId, targetStatus, expectedUpdatedAt, now = new Date()) {
+async function transitionTodoStatus(
+  databaseId,
+  uid,
+  familyId,
+  actorMemberId,
+  todoId,
+  targetStatus,
+  expectedUpdatedAt,
+  operationId,
+  now = new Date(),
+) {
   const db = dbFor(databaseId);
+  requireOperationId(operationId);
   const familyRef = db.collection("family").doc(familyId);
   const ref = familyRef.collection("todos").doc(todoId);
   const expected = normalizeDate(expectedUpdatedAt);
   if (!expected) throw new Error("expected_updated_at_required");
-  const activityId = deterministicActivityId(
-    `status:${familyId}:${todoId}:${expected.toISOString()}:${actorMemberId}`,
-    targetStatus,
-  );
+  const activityId = deterministicActivityId(operationId, "status");
   const activityRef = familyRef.collection("activities").doc(activityId);
   return db.runTransaction(async (transaction) => {
     await assertTransactionAuthority(transaction, db, uid, familyId, actorMemberId);
@@ -1251,6 +1391,7 @@ async function transitionTodoStatus(databaseId, uid, familyId, actorMemberId, to
       previous_status: todo.status,
       created_at: now,
       acknowledged_at: now,
+      operation_id: operationId,
     });
     return {
       ok: true,
@@ -1263,16 +1404,23 @@ async function transitionTodoStatus(databaseId, uid, familyId, actorMemberId, to
     };
   });
 }
-async function archiveTodo(databaseId, uid, familyId, actorMemberId, todoId, expectedUpdatedAt, now = new Date()) {
+async function archiveTodo(
+  databaseId,
+  uid,
+  familyId,
+  actorMemberId,
+  todoId,
+  expectedUpdatedAt,
+  operationId,
+  now = new Date(),
+) {
   const db = dbFor(databaseId);
+  requireOperationId(operationId);
   const familyRef = db.collection("family").doc(familyId);
   const todoRef = familyRef.collection("todos").doc(todoId);
   const expected = normalizeDate(expectedUpdatedAt);
   if (!expected) throw new Error("expected_updated_at_required");
-  const activityId = deterministicActivityId(
-    `archive:${familyId}:${todoId}:${expected.toISOString()}:${actorMemberId}`,
-    "archive",
-  );
+  const activityId = deterministicActivityId(operationId, "archive");
   const activityRef = familyRef.collection("activities").doc(activityId);
   return db.runTransaction(async (transaction) => {
     await assertTransactionAuthority(transaction, db, uid, familyId, actorMemberId);
@@ -1313,6 +1461,7 @@ async function archiveTodo(databaseId, uid, familyId, actorMemberId, todoId, exp
       previous_status: todo.status,
       created_at: now,
       acknowledged_at: now,
+      operation_id: operationId,
     });
     return {
       ok: true,
@@ -1326,16 +1475,23 @@ async function archiveTodo(databaseId, uid, familyId, actorMemberId, todoId, exp
   });
 }
 
-async function restoreTodo(databaseId, uid, familyId, actorMemberId, todoId, expectedUpdatedAt, now = new Date()) {
+async function restoreTodo(
+  databaseId,
+  uid,
+  familyId,
+  actorMemberId,
+  todoId,
+  expectedUpdatedAt,
+  operationId,
+  now = new Date(),
+) {
   const db = dbFor(databaseId);
+  requireOperationId(operationId);
   const familyRef = db.collection("family").doc(familyId);
   const todoRef = familyRef.collection("todos").doc(todoId);
   const expected = normalizeDate(expectedUpdatedAt);
   if (!expected) throw new Error("expected_updated_at_required");
-  const activityId = deterministicActivityId(
-    `restore:${familyId}:${todoId}:${expected.toISOString()}:${actorMemberId}`,
-    "restore",
-  );
+  const activityId = deterministicActivityId(operationId, "restore");
   const activityRef = familyRef.collection("activities").doc(activityId);
   return db.runTransaction(async (transaction) => {
     await assertTransactionAuthority(transaction, db, uid, familyId, actorMemberId);
@@ -1389,6 +1545,7 @@ async function restoreTodo(databaseId, uid, familyId, actorMemberId, todoId, exp
       previous_status: "archived",
       created_at: now,
       acknowledged_at: now,
+      operation_id: operationId,
     });
     return {
       ok: true,
@@ -1402,12 +1559,40 @@ async function restoreTodo(databaseId, uid, familyId, actorMemberId, todoId, exp
   });
 }
 
-async function hardDeleteExpiredTodo(databaseId, uid, familyId, actorMemberId, todoId, expectedUpdatedAt, now = new Date()) {
+async function hardDeleteExpiredTodo(
+  databaseId,
+  uid,
+  familyId,
+  actorMemberId,
+  todoId,
+  expectedUpdatedAt,
+  operationId,
+  now = new Date(),
+) {
   const db = dbFor(databaseId);
+  requireOperationId(operationId);
   const familyRef = db.collection("family").doc(familyId);
   const todoRef = familyRef.collection("todos").doc(todoId);
+  const receiptRef = familyRef.collection("operationReceipts").doc(operationId);
   return db.runTransaction(async (transaction) => {
     await assertTransactionAuthority(transaction, db, uid, familyId, actorMemberId);
+    const receiptSnap = await transaction.get(receiptRef);
+    if (receiptSnap.exists) {
+      const receipt = receiptSnap.data() || {};
+      if (receipt.type !== "permanentlyDeleteTodo" || receipt.todo_id !== todoId) {
+        throw new Error("invalid_idempotency_receipt");
+      }
+      const acknowledgedAt = normalizeDate(receipt.acknowledged_at);
+      if (!acknowledgedAt) throw new Error("invalid_idempotency_receipt");
+      return {
+        ok: true,
+        todoId,
+        deletedActivityCount: Number(receipt.deleted_activity_count || 0),
+        updatedAt: acknowledgedAt.toISOString(),
+        acknowledgedAt: acknowledgedAt.toISOString(),
+        replayed: true,
+      };
+    }
     const snap = await transaction.get(todoRef);
     if (!snap.exists) throw new Error("todo_not_found");
     const todo = dataWithId(snap);
@@ -1415,11 +1600,27 @@ async function hardDeleteExpiredTodo(databaseId, uid, familyId, actorMemberId, t
     const actual = typeof todo.updated_at?.toDate === "function" ? todo.updated_at.toDate() : new Date(todo.updated_at);
     if (Number.isNaN(expected.getTime()) || expected.getTime() !== actual.getTime()) throw new Error("stale_updated_at");
     if (!isExpiredArchivedTodo(todo, now)) throw new Error("todo_not_expired");
-    const activities = await transaction.get(familyRef.collection("activities").where("target_todo_ids", "array-contains", todoId).limit(MAX_WRITES - 1));
+    const activities = await transaction.get(
+      familyRef.collection("activities").where("target_todo_ids", "array-contains", todoId).limit(MAX_WRITES - 1),
+    );
     if (activities.size >= MAX_WRITES - 1) throw new Error("too_many_activity_references");
     transaction.delete(todoRef);
     activities.docs.forEach((activity) => transaction.delete(activity.ref));
-    return { ok: true, todoId, deletedActivityCount: activities.size };
+    transaction.create(receiptRef, {
+      type: "permanentlyDeleteTodo",
+      todo_id: todoId,
+      deleted_activity_count: activities.size,
+      acknowledged_at: now,
+      updated_at: now,
+    });
+    return {
+      ok: true,
+      todoId,
+      deletedActivityCount: activities.size,
+      updatedAt: now.toISOString(),
+      acknowledgedAt: now.toISOString(),
+      replayed: false,
+    };
   });
 }
 
@@ -1460,8 +1661,15 @@ function canonicalGuideTodo({ item, guideId, subscriptionId, memberId, member, a
     status: "pending", created_at: now, updated_at: now, updated_by: actor,
   };
 }
-async function unsubscribeGuide(databaseId, { uid, familyId, guideId, subjectMemberId, expectedSubscriptionUpdatedAt, actorMemberId }, now = new Date()) {
+async function unsubscribeGuide(
+  databaseId,
+  {
+    uid, familyId, operationId, guideId, subjectMemberId, expectedSubscriptionUpdatedAt, actorMemberId,
+  },
+  now = new Date(),
+) {
   const db = dbFor(databaseId);
+  requireOperationId(operationId);
   const id = deterministicSubscriptionId(guideId, subjectMemberId);
   const familyRef = db.collection("family").doc(familyId);
   const ref = familyRef.collection("guideSubscriptions").doc(id);
@@ -1476,7 +1684,7 @@ async function unsubscribeGuide(databaseId, { uid, familyId, guideId, subjectMem
       if (!expected || !actual || expected.getTime() !== actual.getTime()) throw new Error("stale_subscription_updated_at");
     }
     const currentRevision = Number(current.revision || 0);
-    const activityId = `subscriptionUnsubscribed-${id}-${currentRevision}`;
+    const activityId = deterministicActivityId(operationId, "unsubscribe");
     const activityRef = familyRef.collection("activities").doc(activityId);
     const activitySnap = await transaction.get(activityRef);
     if (current.active === false && current.unsubscribed_at != null) {
@@ -1502,12 +1710,11 @@ async function unsubscribeGuide(databaseId, { uid, familyId, guideId, subjectMem
     }
     const revision = currentRevision + 1;
     transaction.update(ref, { active: false, unsubscribed_at: now, unsubscribed_by: actorMemberId || "system", updated_at: now, revision });
-    const nextActivityId = `subscriptionUnsubscribed-${id}-${revision}`;
-    const nextActivityRef = familyRef.collection("activities").doc(nextActivityId);
-    transaction.create(nextActivityRef, {
+    transaction.create(activityRef, {
       action: ".subscriptionUnsubscribed", created_by: actorMemberId || "system", subscription_id: id,
       target_todo_ids: [], previous_status: null, created_at: now, revision,
       acknowledged_at: now, updated_at: now,
+      operation_id: operationId,
     });
     return {
       subscriptionId: id,
@@ -1665,6 +1872,8 @@ module.exports = {
   dbFor,
   purgeExpiredArchivedTodos,
   purgeExpiredDeletedFamilies,
+  purgeExpiredTerminalOperations,
+  createFamilyInvite,
   acceptJoinFamily,
   recalculateMemberAnchors,
   cascadeMemberHardDelete,

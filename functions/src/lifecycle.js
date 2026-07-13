@@ -1,4 +1,7 @@
 const ARCHIVE_RETENTION_DAYS = 30;
+const TERMINAL_OPERATION_RETENTION_DAYS = 7;
+const TERMINAL_OPERATION_STATES = new Set(["acknowledged", "rejected"]);
+const TERMINAL_OPERATION_CLEANUP_BATCH_LIMIT = 400;
 const { digest } = require("./lifecycle-operations");
 const ACTIVE_TODO_STATUSES = new Set(["pending", "done", "skipped"]);
 const ANCHOR_FIELDS = ["birth_date", "is_born", "anchors"];
@@ -8,6 +11,7 @@ const FAMILY_HARD_DELETE_SUBCOLLECTIONS = [
   "activities",
   "guideSubscriptions",
   "invites",
+  "operations",
   "guides",
   "lifecycleOperations",
   "lifecycleMarkers",
@@ -74,6 +78,35 @@ function planExpiredTodoPurge({ todos = [], activities = [] }, now = new Date())
       .sort(),
   };
 }
+function terminalOperationCleanupCutoff(now = new Date()) {
+  return addDays(now, -TERMINAL_OPERATION_RETENTION_DAYS);
+}
+
+function planTerminalOperationCleanup({ operations = [] } = {}, now = new Date(), batchLimit = TERMINAL_OPERATION_CLEANUP_BATCH_LIMIT) {
+  const cutoff = terminalOperationCleanupCutoff(now);
+  const normalizedBatchLimit = Math.max(
+    1,
+    Math.min(TERMINAL_OPERATION_CLEANUP_BATCH_LIMIT, Math.floor(Number(batchLimit) || TERMINAL_OPERATION_CLEANUP_BATCH_LIMIT)),
+  );
+  const candidateOperationIds = uniqueStrings(
+    operations
+      .filter((operation) => {
+        const updatedAt = toDate(operation.updated_at);
+        return TERMINAL_OPERATION_STATES.has(operation.state)
+          && updatedAt != null
+          && updatedAt.getTime() < cutoff.getTime();
+      })
+      .map((operation) => operation.id),
+  );
+
+  return {
+    cutoff,
+    batchLimit: normalizedBatchLimit,
+    operationIds: candidateOperationIds.slice(0, normalizedBatchLimit),
+    remainingOperationCount: Math.max(0, candidateOperationIds.length - normalizedBatchLimit),
+  };
+}
+
 
 function uniqueStrings(values = []) {
   return [...new Set(values.filter((value) => typeof value === "string" && value.length > 0))].sort();
@@ -629,12 +662,17 @@ module.exports = {
   isStrictCivilDate,
   validateChainIntent,
   ARCHIVE_RETENTION_DAYS,
+  TERMINAL_OPERATION_RETENTION_DAYS,
+  TERMINAL_OPERATION_STATES,
+  TERMINAL_OPERATION_CLEANUP_BATCH_LIMIT,
   ACTIVE_TODO_STATUSES,
   FAMILY_HARD_DELETE_SUBCOLLECTIONS,
   addDays,
   archiveFields,
   isExpiredArchivedTodo,
   planExpiredTodoPurge,
+  terminalOperationCleanupCutoff,
+  planTerminalOperationCleanup,
   candidateFamilyHardDeleteUserIds,
   familyHardDeleteEligibility,
   planFamilyHardDelete,

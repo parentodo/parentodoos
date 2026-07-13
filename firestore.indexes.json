@@ -48,6 +48,14 @@
         { "fieldPath": "guide_id", "order": "ASCENDING" },
         { "fieldPath": "guide_version", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "operations",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        { "fieldPath": "state", "order": "ASCENDING" },
+        { "fieldPath": "updated_at", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

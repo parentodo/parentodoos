@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const admin = require("firebase-admin");
 const { getFirestore, Timestamp } = require("firebase-admin/firestore");
+const { purgeExpiredTerminalOperations } = require("../src/firestore-adapter");
 
 const PROJECT_ID = process.env.GCLOUD_PROJECT || "parentodo-4e4c6";
 const AUTH_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST || "127.0.0.1:9099";
@@ -21,6 +22,7 @@ if (requiredEmulatorHosts.length > 0) {
   );
 }
 const runId = crypto.randomUUID();
+const cleanupApp = admin.initializeApp({ projectId: PROJECT_ID });
 const app = admin.initializeApp({ projectId: PROJECT_ID }, `dmv2-${runId}`);
 const db = getFirestore(app);
 const auth = admin.auth(app);
@@ -155,7 +157,7 @@ async function waitFor(predicate, timeoutMs = 5000) {
   assert.fail("Timed out waiting for emulator trigger state");
 }
 
-test.after(async () => { await app.delete(); });
+test.after(async () => { await Promise.all([app.delete(), cleanupApp.delete()]); });
 
 test("auth, scope, schema, stale revision rejection leaves seeded Todo unchanged", async () => {
   const { user, familyRef } = await fixture("reject");
@@ -165,8 +167,8 @@ test("auth, scope, schema, stale revision rejection leaves seeded Todo unchanged
   const before = await read(ref);
   await expectError("commitChainShift", null, {}, "UNAUTHENTICATED");
   await expectError("commitChainShift", user.idToken, { targetTodoId: todoId, chainIntent: {}, expectedUpdatedAtByTodoId: {} }, "INVALID_ARGUMENT");
-  await expectError("commitChainShift", user.idToken, { targetTodoId: id("outside"), chainIntent: { kind: "pinned", window_start: "2026-07-02", window_end: "2026-07-02" }, expectedUpdatedAtByTodoId: {} }, "FAILED_PRECONDITION");
-  await expectError("commitChainShift", user.idToken, { targetTodoId: todoId, chainIntent: { kind: "pinned", window_start: "2026-07-02", window_end: "2026-07-02" }, expectedUpdatedAtByTodoId: { [todoId]: new Date(0).toISOString() } }, "FAILED_PRECONDITION");
+  await expectError("commitChainShift", user.idToken, { operationId: id("outside-op"), targetTodoId: id("outside"), chainIntent: { kind: "pinned", window_start: "2026-07-02", window_end: "2026-07-02" }, expectedUpdatedAtByTodoId: {} }, "FAILED_PRECONDITION");
+  await expectError("commitChainShift", user.idToken, { operationId: id("stale-op"), targetTodoId: todoId, chainIntent: { kind: "pinned", window_start: "2026-07-02", window_end: "2026-07-02" }, expectedUpdatedAtByTodoId: { [todoId]: new Date(0).toISOString() } }, "FAILED_PRECONDITION");
   assert.deepEqual(await read(ref), before);
   assert.equal(seeded.status, "pending");
 });
@@ -176,6 +178,7 @@ test("authenticated chain shift persists canonical dates and one deterministic A
   const todoId = id("chain-todo");
   const seeded = await seedTodo(familyRef, todoId, { subscription_id: id("sub") });
   const result = await callable("commitChainShift", user.idToken, {
+    operationId: id("chain-op"),
     targetTodoId: todoId, chainIntent: { kind: "pinned", window_start: "2026-07-02", window_end: "2026-07-02" },
     expectedUpdatedAtByTodoId: { [todoId]: iso(seeded.updated_at) },
   });
@@ -213,14 +216,14 @@ test("status transition, archive, restore, and hard-delete prove state and Activ
   const { user, familyRef, parentId } = await fixture("lifecycle");
   const todoId = id("lifecycle-todo");
   let todo = await seedTodo(familyRef, todoId);
-  let result = await callable("transitionTodoStatus", user.idToken, { todoId, targetStatus: "done", expectedUpdatedAt: iso(todo.updated_at) });
+  let result = await callable("transitionTodoStatus", user.idToken, { operationId: id("status-op"), todoId, targetStatus: "done", expectedUpdatedAt: iso(todo.updated_at) });
   assert.equal(result.response.ok, true, JSON.stringify(result.body));
   todo = await read(familyRef.collection("todos").doc(todoId));
   assert.equal(todo.status, "done");
   assert.equal(typeof todo.completed_at?.toDate, "function");
   assert.equal(todo.completed_by, parentId);
   const completedAt = iso(todo.completed_at);
-  result = await callable("archiveTodo", user.idToken, { todoId, expectedUpdatedAt: iso(todo.updated_at) });
+  result = await callable("archiveTodo", user.idToken, { operationId: id("archive-op"), todoId, expectedUpdatedAt: iso(todo.updated_at) });
   assert.equal(result.response.ok, true, JSON.stringify(result.body));
   todo = await read(familyRef.collection("todos").doc(todoId));
   assert.equal(todo.status, "archived");
@@ -233,7 +236,7 @@ test("status transition, archive, restore, and hard-delete prove state and Activ
   assert.equal(todo.archived_by, parentId);
   assert.equal(todo.updated_by, parentId);
   assert.ok(todo.pending_purge_at);
-  result = await callable("restoreTodo", user.idToken, { todoId, expectedUpdatedAt: iso(todo.updated_at) });
+  result = await callable("restoreTodo", user.idToken, { operationId: id("restore-op"), todoId, expectedUpdatedAt: iso(todo.updated_at) });
   assert.equal(result.response.ok, true, JSON.stringify(result.body));
   todo = await read(familyRef.collection("todos").doc(todoId));
   assert.equal(todo.status, "done");
@@ -245,7 +248,7 @@ test("status transition, archive, restore, and hard-delete prove state and Activ
 
   const expiringId = id("expired");
   todo = await seedTodo(familyRef, expiringId, { status: "archived", previous_status: "pending", pending_purge_at: new Date(Date.now() - 1000), updated_at: timestamp() });
-  result = await callable("hardDeleteExpiredTodo", user.idToken, { todoId: expiringId, expectedUpdatedAt: iso(todo.updated_at) });
+  result = await callable("hardDeleteExpiredTodo", user.idToken, { operationId: id("delete-op"), todoId: expiringId, expectedUpdatedAt: iso(todo.updated_at) });
   assert.equal(result.response.ok, true, JSON.stringify(result.body));
   assert.equal(await read(familyRef.collection("todos").doc(expiringId)), null);
 });
@@ -293,6 +296,7 @@ test("non-first chain shift uses chronological scope, preserves predecessor, and
   const intent = { kind: "relativeOffset", offset: { week_of_year: 1 } };
   const expected = { [targetId]: iso(target.updated_at), [laterId]: iso(later.updated_at) };
   const first = await callable("commitChainShift", user.idToken, {
+    operationId: id("chain-replay-op"),
     targetTodoId: targetId, chainIntent: intent, expectedUpdatedAtByTodoId: expected,
   });
   assert.equal(first.response.ok, true, JSON.stringify(first.body));
@@ -317,6 +321,7 @@ test("non-first chain shift uses chronological scope, preserves predecessor, and
   assert.equal(rows.length, 1);
   assert.deepEqual(rows[0].target_todo_ids, [laterId, targetId].sort());
   const replay = await callable("commitChainShift", user.idToken, {
+    operationId: id("chain-replay-op"),
     targetTodoId: targetId, chainIntent: intent, expectedUpdatedAtByTodoId: expected,
   });
   assert.equal(replay.response.ok, true, JSON.stringify(replay.body));
@@ -425,11 +430,138 @@ test("restoreMember restores member-only and cascaded Todos with revision and re
   assert.equal((await cascade.familyRef.collection("activities").where("action", "==", ".memberRestored").get()).size, 2);
 });
 
+test("REQ-003 and REQ-014 createFamilyInvite waits for callable authorization and writes both lookup fields", async () => {
+  const { user, familyId, familyRef } = await fixture("invite");
+  const unauthenticated = await expectError("createFamilyInvite", null, { familyId }, "UNAUTHENTICATED");
+  assert.equal(unauthenticated.response.ok, false);
+
+  const unrelated = await authenticatedUser("invite-unrelated");
+  const unauthorized = await expectError("createFamilyInvite", unrelated.idToken, { familyId }, "PERMISSION_DENIED");
+  assert.equal(unauthorized.response.ok, false);
+
+  const invitesBeforeInactiveAttempt = await familyRef.collection("invites").get();
+  const codesBeforeInactiveAttempt = await db.collection("inviteShortCodes").get();
+  await familyRef.update({ active_parent_user_ids: [] });
+  const inactiveParent = await expectError(
+    "createFamilyInvite",
+    user.idToken,
+    { familyId },
+    "PERMISSION_DENIED",
+  );
+  assert.equal(inactiveParent.response.ok, false);
+  assert.equal((await familyRef.collection("invites").get()).size, invitesBeforeInactiveAttempt.size);
+  assert.equal((await db.collection("inviteShortCodes").get()).size, codesBeforeInactiveAttempt.size);
+  await familyRef.update({ active_parent_user_ids: [user.uid] });
+
+  const created = await callable("createFamilyInvite", user.idToken, { familyId });
+  assert.equal(created.response.ok, true, JSON.stringify(created.body));
+  const { token, shortCode, expiresAt } = created.body.data;
+  assert.match(token, /^[A-Za-z0-9_-]{43}$/);
+  assert.match(shortCode, /^\d{6}$/);
+  assert.equal(typeof expiresAt, "string");
+
+  const invite = await read(familyRef.collection("invites").doc(token));
+  assert.equal(invite.token, token);
+  assert.equal(invite.family_id, familyId);
+  assert.equal(invite.created_by, user.uid);
+  assert.equal(invite.short_code, shortCode);
+  assert.equal(invite.used, false);
+  assert.equal(invite.used_by, null);
+  assert.equal(invite.expires_at.toDate().toISOString(), expiresAt);
+  assert.equal(invite.expires_at.toDate().getTime() - invite.created_at.toDate().getTime(), 7 * 24 * 60 * 60 * 1000);
+
+  const tokenLookup = await db.collectionGroup("invites")
+    .where("token", "==", token)
+    .where("used", "==", false)
+    .get();
+  const shortCodeLookup = await db.collectionGroup("invites")
+    .where("short_code", "==", shortCode)
+    .where("used", "==", false)
+    .get();
+  assert.equal(tokenLookup.size, 1);
+  assert.equal(shortCodeLookup.size, 1);
+  const joiner = await authenticatedUser("invite-joiner");
+  await db.collection("users").doc(joiner.uid).set({
+    uid: joiner.uid,
+    family_id: null,
+    member_id: null,
+    created_at: timestamp(),
+    updated_at: timestamp(),
+  });
+  const unauthorizedAccept = await expectError("acceptJoinFamily", unrelated.idToken, {
+    familyId,
+    userId: joiner.uid,
+    inviteToken: token,
+    children: [],
+  }, "PERMISSION_DENIED");
+  assert.equal(unauthorizedAccept.response.ok, false);
+
+  const accepted = await callable("acceptJoinFamily", joiner.idToken, {
+    familyId,
+    userId: joiner.uid,
+    inviteToken: token,
+    children: [],
+  });
+  assert.equal(accepted.response.ok, true, JSON.stringify(accepted.body));
+  const usedInvite = await read(familyRef.collection("invites").doc(token));
+  assert.equal(usedInvite.used, true);
+  assert.equal(usedInvite.used_by, joiner.uid);
+
+  const second = await callable("createFamilyInvite", user.idToken, { familyId });
+  assert.equal(second.response.ok, true, JSON.stringify(second.body));
+  assert.notEqual(second.body.data.token, token);
+  assert.notEqual(second.body.data.shortCode, shortCode);
+});
+
+test("REQ-012 terminal operation cleanup deletes stale terminal documents and preserves queued readback", async () => {
+  const { familyRef } = await fixture("terminal-cleanup");
+  const cleanupNow = new Date("2026-07-13T12:00:00.000Z");
+  const operations = {
+    acknowledgedFirst: familyRef.collection("operations").doc(id("acknowledged-first")),
+    acknowledgedSecond: familyRef.collection("operations").doc(id("acknowledged-second")),
+    rejected: familyRef.collection("operations").doc(id("rejected")),
+    queued: familyRef.collection("operations").doc(id("queued")),
+    boundary: familyRef.collection("operations").doc(id("boundary")),
+    fresh: familyRef.collection("operations").doc(id("fresh")),
+  };
+  const batch = db.batch();
+  batch.set(operations.acknowledgedFirst, {
+    state: "acknowledged", updated_at: Timestamp.fromDate(new Date("2026-07-05T11:59:59.999Z")),
+  });
+  batch.set(operations.acknowledgedSecond, {
+    state: "acknowledged", updated_at: Timestamp.fromDate(new Date("2026-07-04T12:00:00.000Z")),
+  });
+  batch.set(operations.rejected, {
+    state: "rejected", updated_at: Timestamp.fromDate(new Date("2026-07-05T11:59:59.999Z")),
+  });
+  batch.set(operations.queued, {
+    state: "queued", updated_at: Timestamp.fromDate(new Date("2026-06-01T12:00:00.000Z")),
+  });
+  batch.set(operations.boundary, {
+    state: "acknowledged", updated_at: Timestamp.fromDate(new Date("2026-07-06T12:00:00.000Z")),
+  });
+  batch.set(operations.fresh, {
+    state: "rejected", updated_at: Timestamp.fromDate(new Date("2026-07-12T12:00:00.000Z")),
+  });
+  await batch.commit();
+
+  const cleanup = await purgeExpiredTerminalOperations(DATABASE_ID, cleanupNow, 2);
+  assert.equal(cleanup.deletedCount, 3);
+  assert.equal(cleanup.chunkCount, 2);
+  assert.equal(cleanup.cutoff, "2026-07-06T12:00:00.000Z");
+  assert.equal(await read(operations.acknowledgedFirst), null);
+  assert.equal(await read(operations.acknowledgedSecond), null);
+  assert.equal(await read(operations.rejected), null);
+  assert.equal((await read(operations.queued)).state, "queued");
+  assert.equal((await read(operations.boundary)).state, "acknowledged");
+  assert.equal((await read(operations.fresh)).state, "rejected");
+});
 test("explicit default database callable is accepted by the emulator harness", async () => {
   const { user, familyRef } = await fixture("default-db");
   const todoId = id("default-todo");
   const todo = await seedTodo(familyRef, todoId);
   const result = await callable("commitChainShift", user.idToken, {
+    operationId: id("default-chain-op"),
     databaseId: "(default)", targetTodoId: todoId,
     chainIntent: { kind: "pinned", window_start: "2026-07-02", window_end: "2026-07-02" },
     expectedUpdatedAtByTodoId: { [todoId]: iso(todo.updated_at) },

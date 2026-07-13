@@ -4,6 +4,7 @@ const {
   addDays,
   archiveFields,
   planExpiredTodoPurge,
+  planTerminalOperationCleanup,
   familyHardDeleteEligibility,
   planMemberHardDeleteCascade,
   planMemberAnchorRecalculation,
@@ -83,6 +84,26 @@ test("expired purge deletes archived todos and all activities referencing them",
   }, now);
   assert.deepEqual(plan.todoIds, ["expired"]);
   assert.deepEqual(plan.activityIds, ["act-expired", "act-mixed"]);
+});
+test("REQ-012 terminal operation cleanup plans only terminal operations older than seven days", () => {
+  const cleanupNow = new Date("2026-06-01T12:00:00.000Z");
+  const operations = [
+    { id: "ack-old", state: "acknowledged", updated_at: "2026-05-24T12:00:00.000Z" },
+    { id: "ack-second", state: "acknowledged", updated_at: "2026-05-23T12:00:00.000Z" },
+    { id: "rejected-old", state: "rejected", updated_at: "2026-05-24T12:00:00.000Z" },
+    { id: "queued-old", state: "queued", updated_at: "2026-05-01T12:00:00.000Z" },
+    { id: "terminal-boundary", state: "acknowledged", updated_at: "2026-05-25T12:00:00.000Z" },
+    { id: "terminal-fresh", state: "rejected", updated_at: "2026-05-31T12:00:00.000Z" },
+  ];
+
+  const fullPlan = planTerminalOperationCleanup({ operations }, cleanupNow, 10);
+  assert.equal(fullPlan.cutoff.toISOString(), "2026-05-25T12:00:00.000Z");
+  assert.deepEqual(fullPlan.operationIds, ["ack-old", "ack-second", "rejected-old"]);
+  assert.equal(fullPlan.remainingOperationCount, 0);
+
+  const chunkPlan = planTerminalOperationCleanup({ operations }, cleanupNow, 2);
+  assert.deepEqual(chunkPlan.operationIds, ["ack-old", "ack-second"]);
+  assert.equal(chunkPlan.remainingOperationCount, 1);
 });
 
 test("member hard delete archives pending todos and preserves completed history", () => {

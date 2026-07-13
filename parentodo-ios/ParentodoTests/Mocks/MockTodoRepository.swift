@@ -9,6 +9,14 @@ final class MockTodoRepository: TodoRepositoryProtocol {
     var capturedMemberId: String?
 
     var stubbedTodos: [Todo] = []
+    var stubbedOperations: [TodoMutationOperation] = []
+    var queueGuideCreateCalled = false
+    var loadOperationsCallCount = 0
+    var listenToOperationsCallCount = 0
+    var drainOperationsCallCount = 0
+    private var operationsOnChange: (@MainActor ([TodoMutationOperation]) -> Void)?
+    private var todosOnChange: (@MainActor ([Todo]) -> Void)?
+    private var todosOnListenerEvent: (@MainActor (TodoListenerEvent) -> Void)?
     var fetchTodosCallCount = 0
     var fetchMembersCallCount = 0
     var fetchGuidesCallCount = 0
@@ -37,6 +45,69 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         capturedGuideId = guide.id
         capturedMemberId = memberId
         capturedActorMemberId = actorMemberId
+    }
+    func queueGuideCreate(
+        familyId: String,
+        guide: Guide,
+        memberId: String,
+        anchorDate: Date,
+        actorMemberId: String
+    ) async throws -> TodoGuideCreateProjection {
+        createTodosCalled = true
+        queueGuideCreateCalled = true
+        capturedFamilyId = familyId
+        capturedGuideId = guide.id
+        capturedMemberId = memberId
+        capturedActorMemberId = actorMemberId
+
+        let payload = try TodoRepository().guideCreatePayload(
+            guide: guide,
+            memberId: memberId,
+            anchorDate: anchorDate
+        )
+        let operation = TodoMutationOperation.guideCreate(
+            familyId: familyId,
+            actorUID: "mock-actor-uid",
+            actorMemberId: actorMemberId,
+            payload: payload
+        )
+        stubbedOperations.append(operation)
+        operationsOnChange?(stubbedOperations)
+        return TodoGuideCreateProjection(operation: operation, guideCreate: payload)
+    }
+
+    func loadOperations(familyId: String) async throws -> [TodoMutationOperation] {
+        loadOperationsCallCount += 1
+        return stubbedOperations.filter { $0.familyId == familyId }
+    }
+
+    func listenToOperations(
+        familyId: String,
+        onChange: @MainActor @escaping ([TodoMutationOperation]) -> Void
+    ) -> ListenerHandle? {
+        listenToOperationsCallCount += 1
+        operationsOnChange = onChange
+        return MockTodoListenerHandle()
+    }
+
+    func drainOperations(familyId: String) async {
+        drainOperationsCallCount += 1
+    }
+
+    func emitOperations(_ operations: [TodoMutationOperation]) {
+        stubbedOperations = operations
+        operationsOnChange?(operations)
+    }
+
+    func emitTodos(
+        _ todos: [Todo],
+        event: TodoListenerEvent? = nil
+    ) {
+        stubbedTodos = todos
+        todosOnChange?(todos)
+        if let event {
+            todosOnListenerEvent?(event)
+        }
     }
 
     func fetchTodos(familyId: String) async throws -> [Todo] {
@@ -175,18 +246,24 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         return chainShiftTransactionResult
     }
 
-    func listenToTodos(familyId: String, onChange: @MainActor @escaping ([Todo]) -> Void) -> ListenerHandle? {
+    func listenToTodos(
+        familyId: String,
+        onChange: @MainActor @escaping ([Todo]) -> Void
+    ) -> ListenerHandle? {
         listenToTodosCallCount += 1
-        // Return nil — mock does not provide real-time listening
-        return nil
+        todosOnChange = onChange
+        return MockTodoListenerHandle()
     }
+
     func listenToTodos(
         familyId: String,
         onChange: @MainActor @escaping ([Todo]) -> Void,
         onListenerEvent: @MainActor @escaping (TodoListenerEvent) -> Void
     ) -> ListenerHandle? {
         listenToTodosCallCount += 1
-        return nil
+        todosOnChange = onChange
+        todosOnListenerEvent = onListenerEvent
+        return MockTodoListenerHandle()
     }
 
     var stubbedMembers: [FamilyMemberInfo] = []
@@ -216,38 +293,6 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         capturedBriefingFamilyId = familyId
     }
 
-    var pendingSummary = TodoMutationPendingSummary(count: 0, earliestSequence: nil)
-    var pendingSummaryError: Error?
-    var clearedPendingFamilyId: String?
-    var clearPendingError: Error?
-    var eventEvidence: [String] = []
-
-    func pendingMutationSummary(familyId: String) throws -> TodoMutationPendingSummary {
-        if let pendingSummaryError { throw pendingSummaryError }
-        return pendingSummary
-    }
-
-    func clearPendingMutations(familyId: String) throws {
-        if let clearPendingError { throw clearPendingError }
-        clearedPendingFamilyId = familyId
-        eventEvidence.append("queue.cleanup.committed")
-    }
-    func enqueue(_ operation: TodoMutationOperation) throws {
-        throw TodoRepositoryMutationError.storeUnavailable
-    }
-
-    func nextQueuedMutation(familyId: String, todoId: String) throws -> TodoMutationOperation? {
-        nil
-    }
-
-    func nextReadyMutation(familyId: String, now: Date) throws -> TodoMutationOperation? {
-        nil
-    }
-
-    func replay(_ operation: TodoMutationOperation) async throws -> TodoMutationResult {
-        throw TodoRepositoryMutationError.storeUnavailable
-    }
-
 
     var createCustomTodosCalled = false
     var capturedCustomTodoTitle: String?
@@ -273,6 +318,13 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         capturedCustomTodoPrecision = request.precision
         capturedCustomTodoDueAt = request.dueAt
         capturedActorMemberId = request.actorMemberId
+    }
+}
+private final class MockTodoListenerHandle: ListenerHandle {
+    private(set) var isCancelled = false
+
+    func cancel() {
+        isCancelled = true
     }
 }
 private enum MockTodoRepositoryError: Error {

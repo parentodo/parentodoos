@@ -22,6 +22,7 @@ struct TodoRepositoryStorageContractTests {
             actorMemberId: "parent-actor"
         )
         let repo = TodoRepository()
+        repo.operationActorUIDProvider = { "test-uid" }
 
         do {
             _ = try await repo.createCustomTodos(familyId: "family-1", request: request)
