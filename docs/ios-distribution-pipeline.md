@@ -44,11 +44,11 @@ feature 브랜치에서 PR 오픈
 
 ### `dev/build` — 개발 빌드 (수동)
 
-- **트리거**: 개발자가 루트에서 `./scripts/tf-deploy.sh` 실행
-- **검증**: iOS 로컬 빌드·에뮬레이터 테스트, Functions lint/unit/emulator integration test
+- **트리거**: `local-build.sh` 검증 완료 후 개발자가 루트에서 `./scripts/tf-deploy.sh` 실행
+- **검증**: `local-build.sh`에서 별도로 수행하며 배포 스크립트는 테스트를 반복하지 않음
 - **백엔드 배포**: Cloud Functions와 `parentodo-dev` Firestore Rules
-- **앱 배포**: Debug configuration, App Store 서명 (`com.2pac.parentodo.dev`) → TestFlight
-- **실패 정책**: 검증 또는 백엔드 배포가 실패하면 앱을 업로드하지 않음
+- **앱 배포**: Debug configuration 빌드, App Store 서명 (`com.2pac.parentodo.dev`) → TestFlight
+- **실패 정책**: 백엔드 배포 또는 앱 빌드·업로드가 실패하면 즉시 중단
 
 ### `prod/build` — 프로덕션 빌드 (수동)
 
@@ -142,8 +142,8 @@ APPLE_ID=your@email.com
 ## 실행 명령
 
 ```bash
-./scripts/local-build.sh  # 로컬 에뮬레이터 빌드·테스트만 수행
-./scripts/tf-deploy.sh    # dev 앱·Functions 전체 검증 및 수동 TestFlight 배포
+./scripts/local-build.sh  # 로컬 에뮬레이터 빌드·전체 테스트 및 커버리지 검증
+./scripts/tf-deploy.sh    # 검증된 dev/build의 Firebase 및 TestFlight 빌드·배포
 
 cd parentodo-ios
 bundle exec fastlane release  # prod TestFlight 수동 배포

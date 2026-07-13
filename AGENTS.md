@@ -71,8 +71,8 @@ curl -s "https://firestore.googleapis.com/v1/projects/parentodo-4e4c6/databases/
 
 |명령|목적|
 |---|---|
-|`./scripts/local-build.sh`|에뮬레이터 기반 iOS 빌드·테스트. 배포하지 않음|
-|`./scripts/tf-deploy.sh`|`dev/build`에서 앱/Functions 전체 검증 → dev Firebase 및 TestFlight 수동 배포|
+|`./scripts/local-build.sh`|에뮬레이터 기반 iOS 빌드·전체 테스트 및 커버리지 검증. 배포하지 않음|
+|`./scripts/tf-deploy.sh`|검증된 `dev/build`에서 테스트 반복 없이 dev Firebase 및 TestFlight 빌드·배포|
 |`bundle exec fastlane release`|`prod/build`에서 TestFlight prod → App Store 수동 배포|
 
 최초 설정: `make setup` / 상세: [`docs/ios-distribution-pipeline.md`](docs/ios-distribution-pipeline.md)

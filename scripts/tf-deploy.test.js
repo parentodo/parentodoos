@@ -17,19 +17,12 @@ test("tf-deploy is manual and does not poll or mutate branches", () => {
   assert.match(source, /git status --porcelain/);
 });
 
-test("tf-deploy verifies app and backend before deployment", () => {
-  const appTests = source.indexOf('"$SCRIPT_DIR/local-build.sh"');
-  const functionTests = source.indexOf("npm test");
-  const emulatorTests = source.indexOf("npm --prefix functions run test:emulator");
-  assert.match(source, /--config "\$REPO_DIR\/firebase\.rules-test\.json"/);
-  assert.match(source, /FUNCTIONS_EMULATOR_HOST=127\.0\.0\.1:5001/);
+test("tf-deploy deploys without repeating local verification", () => {
+  assert.doesNotMatch(source, /local-build\.sh|npm test|test:emulator|emulators:exec/);
   const functionDeploy = source.indexOf("firebase deploy --only functions");
   const rulesDeploy = source.indexOf("firebase deploy --only firestore:parentodo-dev");
   const appDeploy = source.indexOf("bundle exec fastlane dev skip_tests:true");
-  assert.ok(appTests >= 0);
-  assert.ok(functionTests > appTests);
-  assert.ok(emulatorTests > functionTests);
-  assert.ok(functionDeploy > emulatorTests);
+  assert.ok(functionDeploy >= 0);
   assert.ok(rulesDeploy > functionDeploy);
   assert.ok(appDeploy > rulesDeploy);
 });

@@ -1,6 +1,6 @@
 #!/bin/bash
-# Manual dev TestFlight deployment.
-# Verifies the app and backend, deploys Firebase dependencies, then uploads the app.
+# Manual dev Firebase and TestFlight deployment.
+# Builds and uploads the app after local-build verification has completed separately.
 
 set -euo pipefail
 
@@ -21,23 +21,7 @@ CURRENT_BRANCH=$(git branch --show-current)
 [ -z "$(git status --porcelain)" ] \
   || fail "Working tree must be clean before deployment."
 
-log "Running the complete iOS build and emulator-backed test suite..."
-"$SCRIPT_DIR/local-build.sh"
-
-log "Running Cloud Functions lint and unit tests..."
-(
-  cd "$REPO_DIR/functions"
-  npm run lint
-  npm test
-)
-
-log "Running Cloud Functions emulator integration tests..."
-firebase emulators:exec \
-  --config "$REPO_DIR/firebase.rules-test.json" \
-  --only auth,firestore,functions \
-  --project "$PROJECT_ID" \
-  "FUNCTIONS_EMULATOR_HOST=127.0.0.1:5001 npm --prefix functions run test:emulator"
-
+log "Using the separately verified dev/build commit: $(git rev-parse HEAD)"
 log "Deploying Cloud Functions..."
 firebase deploy --only functions --project "$PROJECT_ID"
 
