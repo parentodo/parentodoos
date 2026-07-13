@@ -308,8 +308,279 @@ struct TodoRepositoryStorageContractTests {
         #expect(repo.activityFromData(id: "duplicated-alias", data: duplicatedAlias) == nil)
     }
 
+    @Test("REQ-005 operation payload codecs round-trip every closed operation kind")
+    func req005OperationPayloadCodecsRoundTripEveryClosedOperationKind() throws {
+        let payloads = operationPayloadFixtures()
+        #expect(Set(payloads.map(\.kind)) == Set(TodoMutationKind.allCases))
 
+        for payload in payloads {
+            #expect(payload.isValid, "Fixture for \(payload.kind.rawValue) must be valid")
+            let decoded = try #require(
+                TodoMutationOperationPayloadDecoder.payload(
+                    type: payload.kind,
+                    data: TodoMutationOperationPayloadEncoder.data(from: payload),
+                    actorMemberId: payload.actorMemberId ?? "parent-actor"
+                )
+            )
+            #expect(decoded == payload, "Expected \(payload.kind.rawValue) payload to round-trip")
+        }
+    }
 
+    @Test("REQ-005 operation payload decoder rejects missing, invalid, and wrong-type fields")
+    func req005OperationPayloadDecoderRejectsMalformedFields() throws {
+        let payloads = operationPayloadFixtures()
+
+        let guideCreate = try #require(payloads.first { $0.kind == .guideCreate })
+        var missingGuideTodos = TodoMutationOperationPayloadEncoder.data(from: guideCreate)
+        missingGuideTodos.removeValue(forKey: "todo_creates")
+        #expect(
+            TodoMutationOperationPayloadDecoder.payload(
+                type: .guideCreate,
+                data: missingGuideTodos,
+                actorMemberId: "parent-actor"
+            ) == nil
+        )
+
+        var wrongGuideTaskType = TodoMutationOperationPayloadEncoder.data(from: guideCreate)
+        var guideTodos = try #require(wrongGuideTaskType["todo_creates"] as? [[String: Any]])
+        guideTodos[0]["task_type"] = 42
+        wrongGuideTaskType["todo_creates"] = guideTodos
+        #expect(
+            TodoMutationOperationPayloadDecoder.payload(
+                type: .guideCreate,
+                data: wrongGuideTaskType,
+                actorMemberId: "parent-actor"
+            ) == nil
+        )
+
+        let statusTransition = try #require(payloads.first { $0.kind == .statusTransition })
+        var invalidStatus = TodoMutationOperationPayloadEncoder.data(from: statusTransition)
+        invalidStatus["to"] = "not-a-status"
+        #expect(
+            TodoMutationOperationPayloadDecoder.payload(
+                type: .statusTransition,
+                data: invalidStatus,
+                actorMemberId: "parent-actor"
+            ) == nil
+        )
+
+        let scheduleShift = try #require(payloads.first { $0.kind == .scheduleShift })
+        var wrongScheduleTimestamp = TodoMutationOperationPayloadEncoder.data(from: scheduleShift)
+        let expectedUpdates: [String: Any] = [
+            "todo-shift": Date(timeIntervalSince1970: 1_800_000_001),
+            "todo-related": Timestamp(date: Date(timeIntervalSince1970: 1_800_000_001))
+        ]
+        wrongScheduleTimestamp["expected_updated_at_by_todo_id"] = expectedUpdates
+        #expect(
+            TodoMutationOperationPayloadDecoder.payload(
+                type: .scheduleShift,
+                data: wrongScheduleTimestamp,
+                actorMemberId: "parent-actor"
+            ) == nil
+        )
+
+        let customTodoCreate = try #require(payloads.first { $0.kind == .customTodoCreate })
+        var wrongCustomGuideId = TodoMutationOperationPayloadEncoder.data(from: customTodoCreate)
+        wrongCustomGuideId["guide_id"] = 1
+        #expect(
+            TodoMutationOperationPayloadDecoder.payload(
+                type: .customTodoCreate,
+                data: wrongCustomGuideId,
+                actorMemberId: "parent-actor"
+            ) == nil
+        )
+
+        var wrongCustomDueAt = TodoMutationOperationPayloadEncoder.data(from: customTodoCreate)
+        wrongCustomDueAt["due_at"] = "not-a-timestamp"
+        #expect(
+            TodoMutationOperationPayloadDecoder.payload(
+                type: .customTodoCreate,
+                data: wrongCustomDueAt,
+                actorMemberId: "parent-actor"
+            ) == nil
+        )
+
+        let archiveTodo = try #require(payloads.first { $0.kind == .archiveTodo })
+        #expect(
+            TodoMutationOperationPayloadDecoder.payload(
+                type: .archiveTodo,
+                data: TodoMutationOperationPayloadEncoder.data(from: archiveTodo),
+                actorMemberId: "different-member"
+            ) == nil
+        )
+
+        let guideUnsubscribe = try #require(payloads.first { $0.kind == .guideUnsubscribe })
+        var missingGuideVersion = TodoMutationOperationPayloadEncoder.data(from: guideUnsubscribe)
+        missingGuideVersion.removeValue(forKey: "guide_version")
+        #expect(
+            TodoMutationOperationPayloadDecoder.payload(
+                type: .guideUnsubscribe,
+                data: missingGuideVersion,
+                actorMemberId: "parent-actor"
+            ) == nil
+        )
+
+        let guideUpgrade = try #require(payloads.first { $0.kind == .guideUpgrade })
+        var wrongUpgradeVersion = TodoMutationOperationPayloadEncoder.data(from: guideUpgrade)
+        wrongUpgradeVersion["to_version"] = "2"
+        #expect(
+            TodoMutationOperationPayloadDecoder.payload(
+                type: .guideUpgrade,
+                data: wrongUpgradeVersion,
+                actorMemberId: "parent-actor"
+            ) == nil
+        )
+    }
+
+    private func operationPayloadFixtures() -> [TodoMutationPayload] {
+        let actorMemberId = "parent-actor"
+        let expectedUpdatedAt = Date(timeIntervalSince1970: 1_800_000_000)
+        var offset = DateComponents()
+        offset.year = 1
+        offset.month = 2
+        offset.weekOfYear = 3
+        offset.day = 4
+
+        let lifecycle = TodoLifecyclePayload(
+            todoId: "todo-lifecycle",
+            actorMemberId: actorMemberId,
+            expectedUpdatedAt: expectedUpdatedAt
+        )
+
+        return [
+            .guideCreate(makeGuideCreateOperationPayload()),
+            .statusTransition(
+                TodoStatusTransitionPayload(
+                    todoId: "todo-status",
+                    from: .pending,
+                    to: .done,
+                    actorMemberId: actorMemberId,
+                    expectedUpdatedAt: expectedUpdatedAt
+                )
+            ),
+            .scheduleShift(
+                TodoScheduleShiftPayload(
+                    targetTodoId: "todo-shift",
+                    offset: offset,
+                    affectedTodoIds: ["todo-shift", "todo-related"],
+                    actorMemberId: actorMemberId,
+                    expectedUpdatedAtByTodoId: [
+                        "todo-shift": expectedUpdatedAt,
+                        "todo-related": expectedUpdatedAt.addingTimeInterval(1)
+                    ]
+                )
+            ),
+            .customTodoCreate(
+                TodoCustomTodoCreatePayload(
+                    title: "Custom Todo",
+                    memberIds: ["child-1"],
+                    subjectKind: .member,
+                    guideId: nil,
+                    windowStart: "2026-05-01",
+                    windowEnd: "2026-05-01",
+                    precision: .day,
+                    dueAt: nil,
+                    actorMemberId: actorMemberId
+                )
+            ),
+            .customTodoCreate(
+                TodoCustomTodoCreatePayload(
+                    title: "Family Todo",
+                    memberIds: [],
+                    subjectKind: .family,
+                    guideId: "guide-custom",
+                    windowStart: "2026-05-02",
+                    windowEnd: "2026-05-03",
+                    precision: .day,
+                    dueAt: expectedUpdatedAt,
+                    actorMemberId: actorMemberId
+                )
+            ),
+            .softDeleteTodo(lifecycle),
+            .archiveTodo(lifecycle),
+            .restoreTodo(lifecycle),
+            .undoDeleteTodo(lifecycle),
+            .permanentlyDeleteTodo(lifecycle),
+            .guideUnsubscribe(
+                TodoGuideUnsubscribePayload(
+                    subscriptionId: "guide-lifecycle__child-1",
+                    subjectMemberId: "child-1",
+                    guideId: "guide-lifecycle",
+                    guideVersion: 1,
+                    actorMemberId: actorMemberId
+                )
+            ),
+            .guideUpgrade(
+                TodoGuideUpgradePayload(
+                    subscriptionId: "guide-lifecycle__child-1",
+                    subjectMemberId: "child-1",
+                    guideId: "guide-lifecycle",
+                    guideVersion: 1,
+                    toVersion: 2,
+                    actorMemberId: actorMemberId
+                )
+            )
+        ]
+    }
+
+    private func makeGuideCreateOperationPayload() -> TodoGuideCreatePayload {
+        let guideId = "guide-operation"
+        let subjectMemberId = "child-1"
+        let subscriptionId = "\(guideId)__\(subjectMemberId)"
+
+        return TodoGuideCreatePayload(
+            guideId: guideId,
+            guideVersion: 1,
+            subjectMemberId: subjectMemberId,
+            anchorDate: Date(timeIntervalSince1970: 1_800_000_000),
+            anchorKind: .birthDate,
+            subscriptionId: subscriptionId,
+            activityId: "\(subscriptionId)__subscribed",
+            todoCreates: [
+                makeGuideTodoCreate(
+                    sourceGuideItemId: "item-1",
+                    title: "First Guide Todo",
+                    sortOrder: 1,
+                    taskType: .preEventCountdown
+                ),
+                makeGuideTodoCreate(
+                    sourceGuideItemId: "item-2",
+                    title: "Second Guide Todo",
+                    sortOrder: 2,
+                    taskType: nil
+                )
+            ]
+        )
+    }
+
+    private func makeGuideTodoCreate(
+        sourceGuideItemId: String,
+        title: String,
+        sortOrder: Int,
+        taskType: TaskType?
+    ) -> TodoGuideTodoCreate {
+        let guideId = "guide-operation"
+        let subjectMemberId = "child-1"
+        let subscriptionId = "\(guideId)__\(subjectMemberId)"
+
+        return TodoGuideTodoCreate(
+            id: "\(subscriptionId)__\(sourceGuideItemId)",
+            title: title,
+            guideId: guideId,
+            sourceGuideId: guideId,
+            sourceGuideItemId: sourceGuideItemId,
+            subscriptionId: subscriptionId,
+            guideVersion: 1,
+            subjectMemberId: subjectMemberId,
+            anchorRef: AnchorRef(ownerMemberId: subjectMemberId, kind: .birthDate),
+            scheduleRule: ScheduleRule(distance: DateComponents(day: sortOrder)),
+            sortOrder: sortOrder,
+            windowStart: "2026-05-01",
+            windowEnd: "2026-05-01",
+            precision: .day,
+            taskType: taskType
+        )
+    }
 
     private func invalidCustomCreateRequests() -> [(String, String, TodoCustomTodoRequest, String)] {
         [
