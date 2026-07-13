@@ -141,6 +141,9 @@ public enum DSColor {
       ? UIColor(red: 0.039, green: 0.016, blue: 0.031, alpha: 1.000)
       : UIColor(red: 1.000, green: 0.957, blue: 0.992, alpha: 1.000)
   })
+}
+
+extension DSColor {
   /// content.primary.default.color
   public static let contentPrimaryDefaultColor = Color(uiColor: UIColor { trait in
     trait.userInterfaceStyle == .dark

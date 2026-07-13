@@ -11,14 +11,16 @@ struct FamilyDataStoreCreateValidationTests {
 
         await expectCreateError("Family Todos cannot include selected members.") {
             try await store.createCustomTodos(
-                title: "Family Todo",
-                memberIds: ["child-1"],
-                subjectKind: .family,
-                guideId: nil,
-                windowStart: "2026-05-01",
-                windowEnd: "2026-05-01",
-                precision: .day,
-                dueAt: nil
+                request: CustomTodoCreationRequest(
+                    title: "Family Todo",
+                    memberIds: ["child-1"],
+                    subjectKind: .family,
+                    guideId: nil,
+                    windowStart: "2026-05-01",
+                    windowEnd: "2026-05-01",
+                    precision: .day,
+                    dueAt: nil
+                )
             )
         }
 
@@ -32,14 +34,16 @@ struct FamilyDataStoreCreateValidationTests {
 
         await expectCreateError("Choose an active family member before saving.") {
             try await store.createCustomTodos(
-                title: "Stale Member Todo",
-                memberIds: ["missing-child"],
-                subjectKind: .member,
-                guideId: nil,
-                windowStart: "2026-05-01",
-                windowEnd: "2026-05-01",
-                precision: .day,
-                dueAt: nil
+                request: CustomTodoCreationRequest(
+                    title: "Stale Member Todo",
+                    memberIds: ["missing-child"],
+                    subjectKind: .member,
+                    guideId: nil,
+                    windowStart: "2026-05-01",
+                    windowEnd: "2026-05-01",
+                    precision: .day,
+                    dueAt: nil
+                )
             )
         }
 
@@ -64,14 +68,16 @@ struct FamilyDataStoreCreateValidationTests {
 
         await expectCreateError("Choose an active family member before saving.") {
             try await store.createCustomTodos(
-                title: "Archived Member Todo",
-                memberIds: ["archived-child"],
-                subjectKind: .member,
-                guideId: nil,
-                windowStart: "2026-05-01",
-                windowEnd: "2026-05-01",
-                precision: .day,
-                dueAt: nil
+                request: CustomTodoCreationRequest(
+                    title: "Archived Member Todo",
+                    memberIds: ["archived-child"],
+                    subjectKind: .member,
+                    guideId: nil,
+                    windowStart: "2026-05-01",
+                    windowEnd: "2026-05-01",
+                    precision: .day,
+                    dueAt: nil
+                )
             )
         }
 
@@ -85,14 +91,16 @@ struct FamilyDataStoreCreateValidationTests {
 
         await expectCreateError("Enter a Todo title before saving.") {
             try await store.createCustomTodos(
-                title: " \n ",
-                memberIds: [],
-                subjectKind: .undetermined,
-                guideId: nil,
-                windowStart: "2026-05-01",
-                windowEnd: "2026-05-01",
-                precision: .day,
-                dueAt: nil
+                request: CustomTodoCreationRequest(
+                    title: " \n ",
+                    memberIds: [],
+                    subjectKind: .undetermined,
+                    guideId: nil,
+                    windowStart: "2026-05-01",
+                    windowEnd: "2026-05-01",
+                    precision: .day,
+                    dueAt: nil
+                )
             )
         }
 
@@ -106,14 +114,16 @@ struct FamilyDataStoreCreateValidationTests {
 
         await expectCreateError("Todo schedule start must be on or before the end date.") {
             try await store.createCustomTodos(
-                title: "Bad Window",
-                memberIds: [],
-                subjectKind: .undetermined,
-                guideId: nil,
-                windowStart: "2026-05-03",
-                windowEnd: "2026-05-01",
-                precision: .day,
-                dueAt: nil
+                request: CustomTodoCreationRequest(
+                    title: "Bad Window",
+                    memberIds: [],
+                    subjectKind: .undetermined,
+                    guideId: nil,
+                    windowStart: "2026-05-03",
+                    windowEnd: "2026-05-01",
+                    precision: .day,
+                    dueAt: nil
+                )
             )
         }
 
@@ -128,14 +138,16 @@ struct FamilyDataStoreCreateValidationTests {
 
             await expectCreateError("Choose a valid date-only schedule before saving this Todo.") {
                 try await store.createCustomTodos(
-                    title: "Bad Date Shape",
-                    memberIds: [],
-                    subjectKind: .undetermined,
-                    guideId: nil,
-                    windowStart: invalid,
-                    windowEnd: "2026-05-01",
-                    precision: .day,
-                    dueAt: nil
+                    request: CustomTodoCreationRequest(
+                        title: "Bad Date Shape",
+                        memberIds: [],
+                        subjectKind: .undetermined,
+                        guideId: nil,
+                        windowStart: invalid,
+                        windowEnd: "2026-05-01",
+                        precision: .day,
+                        dueAt: nil
+                    )
                 )
             }
 
@@ -353,21 +365,23 @@ struct FamilyDataStoreCreateValidationTests {
     func createDocumentPreflightRejectsBlankTodoIdBeforeWrite() {
         #expect {
             try TodoCreateMutationValidator.validateTodoDocumentCreate(
-                todoId: " ",
-                title: "Valid Todo",
-                subjectKind: .family,
-                subjectMemberId: nil,
-                guideId: nil,
-                subscriptionId: nil,
-                anchorRef: nil,
-                anchorOffset: nil,
-                scheduleRule: nil,
-                shiftIntent: .pinned(
-                    start: "1970-01-01",
-                    end: "1970-01-01",
-                    precision: .day
-                ),
-                status: .pending
+                request: TodoDocumentCreateValidationRequest(
+                    todoId: " ",
+                    title: "Valid Todo",
+                    subjectKind: .family,
+                    subjectMemberId: nil,
+                    guideId: nil,
+                    subscriptionId: nil,
+                    anchorRef: nil,
+                    anchorOffset: nil,
+                    scheduleRule: nil,
+                    shiftIntent: .pinned(
+                        start: "1970-01-01",
+                        end: "1970-01-01",
+                        precision: .day
+                    ),
+                    status: .pending
+                )
             )
         } throws: { error in
             error.localizedDescription == "Unable to create a valid Todo ID. Please try again."

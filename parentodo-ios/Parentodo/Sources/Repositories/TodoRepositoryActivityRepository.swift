@@ -32,7 +32,6 @@ extension TodoRepository {
         )
     }
 
-
     nonisolated private func activitySnapshots(from value: Any?) -> [TodoSnapshot] {
         guard let rows = value as? [[String: Any]] else { return [] }
         return rows.compactMap(activitySnapshot(from:))

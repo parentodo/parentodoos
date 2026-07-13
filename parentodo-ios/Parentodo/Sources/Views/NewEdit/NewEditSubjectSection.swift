@@ -1,0 +1,189 @@
+import SwiftUI
+
+struct NewEditSubjectSection: View {
+    @Bindable var viewModel: NewEditViewModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            NewEditSectionLabel(
+                title: AppStrings.localized(
+                    "new_edit.section.subject",
+                    defaultValue: "Subject"
+                )
+            )
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 16) {
+                    ForEach(viewModel.subjectPickerOptions) { option in
+                        subjectOption(option)
+                    }
+                }
+                .padding(.horizontal, 24)
+            }
+
+            extendedMemberEntry
+        }
+    }
+
+    @ViewBuilder
+    private func subjectOption(
+        _ option: NewEditViewModel.SubjectPickerOption
+    ) -> some View {
+        switch option.category {
+        case .family, .undetermined:
+            SubjectChip(
+                label: option.label,
+                isSelected: viewModel.isSubjectOptionSelected(option)
+            ) {
+                viewModel.selectSubjectOption(option)
+            }
+        case .member, .extended:
+            if let member = option.member {
+                ChildAvatarCard(
+                    member: member,
+                    isSelected: viewModel.isSubjectOptionSelected(option)
+                ) {
+                    viewModel.selectSubjectOption(option)
+                }
+            }
+        }
+    }
+
+    private var extendedMemberEntry: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                extendedMemberTextField
+                addExtendedMemberButton
+            }
+            .padding(.horizontal, 24)
+
+            extendedMemberError
+        }
+    }
+
+    private var extendedMemberTextField: some View {
+        TextField(
+            AppStrings.localized(
+                "new_edit.extended_member.placeholder",
+                defaultValue: "Extended member label"
+            ),
+            text: $viewModel.extendedMemberLabel
+        )
+        .font(.system(size: 14))
+        .textInputAutocapitalization(.words)
+        .padding(.horizontal, 12)
+        .frame(height: 40)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(Color.gray.opacity(0.3), lineWidth: 1)
+        )
+    }
+
+    private var addExtendedMemberButton: some View {
+        Button(AppStrings.localized("app.action.add", defaultValue: "Add")) {
+            Task { await viewModel.createAndSelectExtendedMember() }
+        }
+        .font(.system(size: 13, weight: .semibold))
+        .foregroundColor(.white)
+        .frame(width: 64, height: 40)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(
+                    viewModel.canCreateExtendedMember
+                        ? Color.parentodoPinkDark
+                        : Color.gray.opacity(0.4)
+                )
+        )
+        .disabled(!viewModel.canCreateExtendedMember)
+    }
+
+    @ViewBuilder
+    private var extendedMemberError: some View {
+        if let error = viewModel.extendedMemberError {
+            Text(error)
+                .font(.system(size: 12))
+                .foregroundColor(.red)
+                .padding(.horizontal, 24)
+        }
+    }
+}
+
+private struct ChildAvatarCard: View {
+    let member: FamilyMemberInfo
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                avatarCircle
+                nameLabel
+                selectionBadge
+            }
+        }
+    }
+
+    private var avatarCircle: some View {
+        ZStack {
+            Circle()
+                .fill(
+                    isSelected
+                        ? Color.parentodoPink
+                        : Color(red: 0.96, green: 0.94, blue: 0.92)
+                )
+                .frame(width: 72, height: 72)
+
+            FeltDollAvatar(style: member.avatarStyle, size: 52)
+
+            if isSelected {
+                Circle()
+                    .stroke(Color.parentodoPinkDark, lineWidth: 2.5)
+                    .frame(width: 72, height: 72)
+            }
+        }
+    }
+
+    private var nameLabel: some View {
+        Text(member.name)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundColor(.primary)
+    }
+
+    private var selectionBadge: some View {
+        Text(isSelected ? "Remove" : "Select")
+            .font(.system(size: 11, weight: .medium))
+            .foregroundColor(isSelected ? .white : .parentodoPinkDark)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            .background(
+                Capsule().fill(
+                    isSelected
+                        ? Color.parentodoPinkDark
+                        : Color.parentodoPink.opacity(0.4)
+                )
+            )
+    }
+}
+
+private struct SubjectChip: View {
+    let label: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(label)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(isSelected ? .white : .parentodoPinkDark)
+                .padding(.horizontal, 14)
+                .frame(height: 36)
+                .background(
+                    Capsule().fill(
+                        isSelected
+                            ? Color.parentodoPinkDark
+                            : Color.parentodoPink.opacity(0.4)
+                    )
+                )
+        }
+    }
+}

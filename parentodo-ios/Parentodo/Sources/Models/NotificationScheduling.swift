@@ -8,18 +8,19 @@ import Foundation
 /// Mock conformance is in the test target.
 ///
 /// Methods use opaque types (Any/[String]) to avoid requiring UserNotifications import.
+struct NotificationSchedulingRequest: Sendable {
+    let identifier: String
+    let title: String
+    let body: String
+    let triggerDateComponents: DateComponents
+    let repeats: Bool
+    let categoryIdentifier: String
+    let userInfo: [String: String]
+    let interruptionLevel: Int
+}
+
 protocol NotificationScheduling: Sendable {
-    // swiftlint:disable:next function_parameter_count
-    func addNotification(
-        identifier: String,
-        title: String,
-        body: String,
-        triggerDateComponents: DateComponents,
-        repeats: Bool,
-        categoryIdentifier: String,
-        userInfo: [String: String],
-        interruptionLevel: Int
-    ) async throws
+    func addNotification(_ request: NotificationSchedulingRequest) async throws
     func removePendingNotifications(withIdentifiers identifiers: [String])
     func removeAllPendingNotifications()
     func pendingNotificationCount() async -> Int

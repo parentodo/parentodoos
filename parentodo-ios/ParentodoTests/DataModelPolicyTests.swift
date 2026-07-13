@@ -69,10 +69,33 @@ struct DataModelPolicyTests {
         #expect(unsupported.applyingAsSingleTodoOffset(to: Date()) == nil)
     }
 
-    @Test("ShiftIntent codable round-trip preserves relative and pinned intent")
+    @Test("ShiftIntent unchanged Codable round-trip")
+    func shiftIntentUnchangedCodableRoundTrip() throws {
+        let encoded = try JSONEncoder().encode(ShiftIntent.unchanged)
+        let decoded = try JSONDecoder().decode(ShiftIntent.self, from: encoded)
+
+        #expect(decoded == .unchanged)
+    }
+
+    @Test("ShiftIntent unchanged encodes legacy kind none")
+    func shiftIntentUnchangedEncodesLegacyKindNone() throws {
+        let encoded = try JSONEncoder().encode(ShiftIntent.unchanged)
+        let object = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: String])
+
+        #expect(object == ["kind": "none"])
+    }
+
+    @Test("ShiftIntent decodes legacy kind none as unchanged")
+    func shiftIntentDecodesLegacyKindNoneAsUnchanged() throws {
+        let legacyData = Data(#"{"kind":"none"}"#.utf8)
+        let decoded = try JSONDecoder().decode(ShiftIntent.self, from: legacyData)
+
+        #expect(decoded == .unchanged)
+    }
+
+    @Test("ShiftIntent Codable round-trip preserves relative and pinned intent")
     func shiftIntentCodableRoundTrip() throws {
         let intents: [ShiftIntent] = [
-            .none,
             .relativeOffset(DateComponents(day: 3)),
             .pinned(start: "2026-01-01", end: "2026-01-02", precision: .day)
         ]
@@ -258,7 +281,7 @@ struct DataModelPolicyTests {
         subjectMemberId: String? = nil,
         anchorRef: AnchorRef? = nil,
         scheduleRule: ScheduleRule? = nil,
-        shiftIntent: ShiftIntent = .none
+        shiftIntent: ShiftIntent = .unchanged
     ) -> TodoContract {
         TodoContract(
             id: id,

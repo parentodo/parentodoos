@@ -1,0 +1,126 @@
+import Foundation
+
+// MARK: - Schedule Resolution Context
+
+struct ScheduleResolutionRequest {
+    let anchor: Date
+    let rule: ScheduleRule
+    let deltaDays: Int
+    let firstWeekday: Int
+}
+
+struct ScheduleResolutionContext {
+    let request: ScheduleResolutionRequest
+    let calendar: Calendar
+
+    init(request: ScheduleResolutionRequest) {
+        var calendar = Calendar(identifier: request.rule.calendar)
+        calendar.firstWeekday = request.firstWeekday
+
+        self.request = request
+        self.calendar = calendar
+    }
+}
+
+struct ScheduleDateRange {
+    let start: Date
+    let end: Date
+}
+
+extension ScheduleResolver {
+    static func alignedStart(
+        from baseDate: Date,
+        target: DateComponents?,
+        calendar: Calendar
+    ) -> Date {
+        guard let target else { return baseDate }
+
+        let dayBefore = calendar.date(byAdding: .day, value: -1, to: baseDate) ?? baseDate
+        return calendar.nextDate(
+            after: dayBefore,
+            matching: target,
+            matchingPolicy: .nextTime
+        ) ?? baseDate
+    }
+
+    static func resolveDateRange(
+        from startDate: Date,
+        windowDuration: WindowDuration?,
+        calendar: Calendar
+    ) -> ScheduleDateRange {
+        guard let windowDuration else {
+            return ScheduleDateRange(start: startDate, end: startDate)
+        }
+
+        switch windowDuration {
+        case .components(let duration):
+            let endDate = calendar.date(byAdding: duration, to: startDate) ?? startDate
+            return ScheduleDateRange(start: startDate, end: endDate)
+        case .portion(let portion):
+            let portionRange = Self.resolveMonthPortion(
+                portion: portion,
+                baseDate: startDate,
+                calendar: calendar
+            )
+            return ScheduleDateRange(start: portionRange.start, end: portionRange.end)
+        }
+    }
+
+    static func shiftedDateRange(
+        _ dateRange: ScheduleDateRange,
+        by deltaDays: Int,
+        calendar: Calendar
+    ) -> ScheduleDateRange {
+        let startDate = calendar.date(
+            byAdding: .day,
+            value: deltaDays,
+            to: dateRange.start
+        ) ?? dateRange.start
+        let endDate = calendar.date(
+            byAdding: .day,
+            value: deltaDays,
+            to: dateRange.end
+        ) ?? dateRange.end
+        return ScheduleDateRange(start: startDate, end: endDate)
+    }
+
+    static func resolvedWindow(
+        from dateRange: ScheduleDateRange,
+        windowDuration: WindowDuration?,
+        calendar: Calendar
+    ) -> ResolvedWindow {
+        let precision = Self.derivePrecision(
+            windowDuration: windowDuration,
+            calendar: calendar
+        )
+        let dueAt = precision == .day ? dateRange.start : nil
+        return ResolvedWindow(
+            windowStart: dateRange.start.isoDateString,
+            windowEnd: dateRange.end.isoDateString,
+            precision: precision,
+            dueAt: dueAt
+        )
+    }
+
+    static func makeSchoolEntryDate(
+        year: Int,
+        month: Int = 3,
+        day: Int = 1
+    ) -> Date {
+        var components = DateComponents()
+        components.year = year
+        components.month = month
+        components.day = day
+        return Self.gregorianCalendar.date(from: components) ?? Date()
+    }
+
+    static func fallbackWindow(date: Date) -> ResolvedWindow {
+        let dateStr = date.isoDateString
+        return ResolvedWindow(
+            windowStart: dateStr,
+            windowEnd: dateStr,
+            precision: .day,
+            dueAt: date
+        )
+    }
+}

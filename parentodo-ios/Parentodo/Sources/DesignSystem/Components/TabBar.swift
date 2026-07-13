@@ -22,10 +22,6 @@ import SwiftUI
 //   icon.color/label.color (unselected) → SwiftUI default; refining requires
 //                           UITabBarAppearance.
 //
-// TODO(v0.2): when a UIKit bridge for UITabBarAppearance lands, wire in
-//             container.bg + container.borderColor + content.tertiary
-//             unselected color from tab-bar.json explicitly.
-//
 public struct DSTabBar<Content: View>: View {
     @Binding public var selection: Int
     private let content: Content

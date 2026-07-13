@@ -262,11 +262,13 @@ struct FamilyDataStoreChainShiftTransactionTests {
         do {
             _ = try await repo.shiftTodosWithChainCommitted(
                 familyId: "fam-1",
-                targetTodoId: "first",
-                affectedTodoIds: ["first"],
-                offset: DateComponents(weekOfMonth: 1),
-                actorMemberId: "parent-1",
-                expectedUpdatedAtByTodoId: [:]
+                payload: TodoScheduleShiftPayload(
+                    targetTodoId: "first",
+                    offset: DateComponents(weekOfMonth: 1),
+                    affectedTodoIds: ["first"],
+                    actorMemberId: "parent-1",
+                    expectedUpdatedAtByTodoId: [:]
+                )
             )
             Issue.record("Expected unsupported DateComponents validation to throw")
         } catch {
@@ -284,11 +286,13 @@ struct FamilyDataStoreChainShiftTransactionTests {
         do {
             _ = try await repo.shiftTodosWithChainCommitted(
                 familyId: "fam-1",
-                targetTodoId: "first",
-                affectedTodoIds: ["first"],
-                offset: offset,
-                actorMemberId: "parent-1",
-                expectedUpdatedAtByTodoId: [:]
+                payload: TodoScheduleShiftPayload(
+                    targetTodoId: "first",
+                    offset: offset,
+                    affectedTodoIds: ["first"],
+                    actorMemberId: "parent-1",
+                    expectedUpdatedAtByTodoId: [:]
+                )
             )
             Issue.record("Expected non-Gregorian DateComponents validation to throw")
         } catch {

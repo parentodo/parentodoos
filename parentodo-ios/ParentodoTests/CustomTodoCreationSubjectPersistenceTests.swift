@@ -51,14 +51,16 @@ struct CustomTodoCreationSubjectPersistenceTests {
         store.familyId = "family-1"
 
         try await store.createCustomTodos(
-            title: "Family planning",
-            memberIds: [],
-            subjectKind: .family,
-            guideId: nil,
-            windowStart: "2026-05-01",
-            windowEnd: "2026-05-01",
-            precision: .day,
-            dueAt: nil
+            request: CustomTodoCreationRequest(
+                title: "Family planning",
+                memberIds: [],
+                subjectKind: .family,
+                guideId: nil,
+                windowStart: "2026-05-01",
+                windowEnd: "2026-05-01",
+                precision: .day,
+                dueAt: nil
+            )
         )
 
         #expect(mockRepo.capturedCustomTodoSubjectKind == .family)

@@ -93,58 +93,6 @@ final class SettingViewModel {
         }
     }
 
-    func guidePresentationRows(
-        records: [GuideRecord],
-        availableGuides: [Guide],
-        membersById: [String: FamilyMemberInfo]
-    ) -> [GuidePresentationRow] {
-        records.filter { $0.unsubscribedAt == nil }.map { record in
-            let guide = availableGuides.first { $0.id == record.sourceGuideId }
-            if guide == nil {
-                CrashLogger.debugLog(
-                    "[SettingViewModel] missing Guide metadata: \(record.sourceGuideId)"
-                )
-            }
-            return GuidePresentationRow(
-                id: record.id,
-                record: record,
-                icon: guide?.icon ?? "📌",
-                title: guide?.displayTitle ?? AppStrings.localized(
-                    "settings.guide.unavailable",
-                    defaultValue: "Unavailable Guide"
-                ),
-                subjectSummary: guideSubjectSummary(record, membersById: membersById),
-                hasPendingUpgrade: record.pendingUpgradeTo != nil
-            )
-        }
-    }
-
-
-    var confirmationTitle: String {
-        switch confirmationAction {
-        case .logout: return AppStrings.localized("settings.logout.title", defaultValue: "로그아웃")
-        case .leaveFamily: return AppStrings.localized("settings.member.leave", defaultValue: "가족 나가기")
-        }
-    }
-
-    var confirmationMessage: String {
-        switch confirmationAction {
-        case .logout:
-            return AppStrings.localized(
-                "settings.logout.confirm_message",
-                defaultValue: "Are you sure you want to log out?"
-            )
-        case .leaveFamily:
-            return String(
-                format: AppStrings.localized(
-                    "settings.leave.confirm_pending",
-                    defaultValue: "Leaving removes access to this family and its data. %@ Continue?"
-                ),
-                ""
-            )
-        }
-    }
-
     func performLogout() async {
         guard !isLoggingOut else { return }
         isLoggingOut = true
@@ -200,7 +148,9 @@ final class SettingViewModel {
 
     func createAndShareInvite() {
         guard !isCreatingInvite else { return }
-        guard let uid = appState.currentUserUID, let userRepo = userRepository, let familyRepo = familyRepository else {
+        guard let uid = appState.currentUserUID,
+              let userRepo = userRepository,
+              let familyRepo = familyRepository else {
             inviteError = AppStrings.localized(
                 "settings.invite.unavailable",
                 defaultValue: "Invites are unavailable. Check the family setup."
@@ -221,7 +171,8 @@ final class SettingViewModel {
                     return
                 }
                 let result = try await familyRepo.createInvite(familyId: familyId, userId: uid)
-                inviteURL = "\(ParentodoApp.inviteBaseURL)\(ParentodoApp.invitePath)\(result.token)?c=\(result.shortCode)"
+                let invitationPath = "\(ParentodoApp.inviteBaseURL)\(ParentodoApp.invitePath)"
+                inviteURL = "\(invitationPath)\(result.token)?c=\(result.shortCode)"
             } catch {
                 inviteError = AppStrings.localized(
                     "settings.invite.failed",
@@ -232,10 +183,4 @@ final class SettingViewModel {
         }
     }
 
-    private func guideSubjectSummary(_ record: GuideRecord, membersById: [String: FamilyMemberInfo]) -> String {
-        let names = record.guideSubscriptions.compactMap { $0.subjectMemberId.flatMap { membersById[$0]?.name } }
-        let subject = names.isEmpty ? AppStrings.localized("settings.family.title", defaultValue: "Family") : names.joined(separator: ", ")
-        guard let pending = record.pendingUpgradeTo else { return subject }
-        return String(format: AppStrings.localized("settings.guide.upgrade_available", defaultValue: "%@ · upgrade v%d available"), subject, pending)
-    }
 }

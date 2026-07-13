@@ -12,33 +12,48 @@ extension TodoRepository {
         let operationRef = db.collection("family").document(familyId)
             .collection("operations").document(operation.id)
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            db.runTransaction({ transaction, errorPointer in
-                do {
-                    let snapshot = try transaction.getDocument(operationRef)
-                    guard let current = Self.operationFromDocument(
-                        id: snapshot.documentID,
-                        familyId: familyId,
-                        data: snapshot.data()
-                    ), current.state == .queued else {
-                        return nil
+            db.runTransaction(
+                Self.makeOperationFailureTransactionBlock(
+                    operationRef: operationRef,
+                    familyId: familyId,
+                    mapping: mapping
+                ),
+                completion: { _, transactionError in
+                    if let transactionError {
+                        continuation.resume(throwing: transactionError)
+                    } else {
+                        continuation.resume(returning: ())
                     }
-                    transaction.updateData(
-                        Self.operationFailureUpdate(mapping: mapping, current: current),
-                        forDocument: operationRef
-                    )
-                } catch {
-                    errorPointer?.pointee = error as NSError
                 }
-                return nil
-            }, completion: { _, transactionError in
-                if let transactionError {
-                    continuation.resume(throwing: transactionError)
-                } else {
-                    continuation.resume(returning: ())
-                }
-            })
+            )
         }
         return mapping
+    }
+
+    nonisolated private static func makeOperationFailureTransactionBlock(
+        operationRef: DocumentReference,
+        familyId: String,
+        mapping: TodoMutationTerminalMapping
+    ) -> (Transaction, NSErrorPointer) -> Any? {
+        { [operationRef, familyId, mapping] transaction, errorPointer in
+            do {
+                let snapshot = try transaction.getDocument(operationRef)
+                guard let current = operationFromDocument(
+                    id: snapshot.documentID,
+                    familyId: familyId,
+                    data: snapshot.data()
+                ), current.state == .queued else {
+                    return nil
+                }
+                transaction.updateData(
+                    operationFailureUpdate(mapping: mapping, current: current),
+                    forDocument: operationRef
+                )
+            } catch {
+                errorPointer?.pointee = error as NSError
+            }
+            return nil
+        }
     }
 
     nonisolated private static func operationFailureUpdate(

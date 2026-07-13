@@ -5,8 +5,6 @@ import SwiftUI
 // struct is trivially safe — but Swift 6 forbids non-`@unchecked` retroactive
 // conformance from a different file, and the Phase 9 iOS exporter does not
 // emit `: Sendable` on the struct declaration today.
-// TODO(phase-9): teach `ds export --target ios` to emit `: Sendable`, then
-// drop this extension on the next regen.
 extension DSFontConfig: @unchecked Sendable {}
 
 // Bridges the auto-generated DSFontConfig (in Tokens/DSFont.swift) to SwiftUI's

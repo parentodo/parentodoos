@@ -1,39 +1,180 @@
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
 const scriptPath = path.join(__dirname, "tf-deploy.sh");
+const checkpointPath = path.join(__dirname, "..", "parentodo-ios", "fastlane", "family_create_release_checkpoint.rb");
 const source = fs.readFileSync(scriptPath, "utf8");
 const localBuildPath = path.join(__dirname, "local-build.sh");
 const localBuildSource = fs.readFileSync(localBuildPath, "utf8");
 const rulesTestConfigPath = path.join(__dirname, "..", "firebase.rules-test.json");
 const rulesTestConfig = JSON.parse(fs.readFileSync(rulesTestConfigPath, "utf8"));
+const gates = ["strict_lint", "architecture", "test_only", "debug_build", "release_build", "local_build"];
+
+function run(command, args, options = {}) {
+  const result = spawnSync(command, args, { encoding: "utf8", ...options });
+  assert.equal(result.status, 0, `${command} ${args.join(" ")}\n${result.stderr}`);
+  return result.stdout;
+}
+
+function sha256(file) {
+  return crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+}
+
+function writeMode(file, content, mode = 0o600) {
+  fs.writeFileSync(file, content, { mode });
+  fs.chmodSync(file, mode);
+}
+
+function writeJson(file, value, mode = 0o600) {
+  writeMode(file, `${JSON.stringify(value)}\n`, mode);
+}
+
+function createFixture() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "tf-deploy-release-gate-"));
+  const repo = path.join(tmp, "repo");
+  const evidencePath = path.join(tmp, "evidence");
+  const scripts = path.join(repo, "scripts");
+  const fastlane = path.join(repo, "parentodo-ios", "fastlane");
+  const projectYml = path.join(repo, "parentodo-ios", "project.yml");
+  const bin = path.join(tmp, "bin");
+
+  fs.mkdirSync(scripts, { recursive: true });
+  fs.mkdirSync(fastlane, { recursive: true });
+  fs.mkdirSync(bin, { recursive: true });
+  fs.mkdirSync(evidencePath, { mode: 0o700 });
+  fs.chmodSync(evidencePath, 0o700);
+  const evidence = fs.realpathSync(evidencePath);
+  fs.copyFileSync(scriptPath, path.join(scripts, "tf-deploy.sh"));
+  fs.copyFileSync(checkpointPath, path.join(fastlane, "family_create_release_checkpoint.rb"));
+  fs.chmodSync(path.join(scripts, "tf-deploy.sh"), 0o755);
+  writeMode(projectYml, "name: Parentodo\n", 0o644);
+  writeMode(path.join(repo, ".gitignore"), "parentodo-ios/build/\n", 0o644);
+
+  run("git", ["init", "-q"], { cwd: repo });
+  run("git", ["config", "user.email", "test@example.com"], { cwd: repo });
+  run("git", ["config", "user.name", "Test"], { cwd: repo });
+  run("git", ["checkout", "-qb", "dev/build"], { cwd: repo });
+  run("git", ["add", "."], { cwd: repo });
+  run("git", ["commit", "-qm", "initial"], { cwd: repo });
+  const sha = run("git", ["rev-parse", "HEAD"], { cwd: repo }).trim();
+
+  for (const gate of gates) {
+    const log = path.join(evidence, `${gate}.log`);
+    writeMode(log, `${gate} verification output\n`);
+    const receipt = {
+      schema_version: 1,
+      gate,
+      status: "passed",
+      expected_release_sha: sha,
+      started_at_sha: sha,
+      completed_at_sha: sha,
+      command: ["/bin/true"],
+      artifact_path: log,
+      artifact_sha256: sha256(log),
+      started_at_utc: "2026-07-13T12:00:00.000000Z",
+      completed_at_utc: "2026-07-13T12:00:01.000000Z",
+    };
+    if (gate === "local_build") receipt.coverage_percent = 85;
+    writeJson(path.join(evidence, `${gate}.receipt.json`), receipt);
+  }
+
+  run(
+    "/usr/bin/ruby",
+    [
+      "-I",
+      fastlane,
+      "-r",
+      "family_create_release_checkpoint",
+      "-e",
+      "FamilyCreateReleaseCheckpoint.prepare_gate!(repo_root: Dir.pwd, env: ENV)",
+    ],
+    {
+      cwd: repo,
+      env: {
+        ...process.env,
+        EXPECTED_RELEASE_SHA: sha,
+        RELEASE_EVIDENCE_DIR: evidence,
+      },
+    },
+  );
+
+  writeMode(
+    path.join(bin, "firebase"),
+    `#!/bin/sh
+printf 'firebase %s\\n' "$*" >> "$CALL_LOG"
+if [ "\${MUTATE_AFTER_FUNCTIONS:-}" = "1" ] && [ "$*" = "deploy --only functions --project parentodo-4e4c6" ]; then
+  git commit --allow-empty -qm after-functions
+fi
+if [ "\${MUTATE_AFTER_RULES:-}" = "1" ] && [ "$*" = "deploy --only firestore:parentodo-dev --project parentodo-4e4c6" ]; then
+  git commit --allow-empty -qm after-rules
+fi
+`,
+    0o755,
+  );
+  writeMode(path.join(bin, "bundle"), "#!/bin/sh\nprintf 'bundle %s\\n' \"$*\" >> \"$CALL_LOG\"\n", 0o755);
+
+  return { tmp, repo, evidence, bin, sha, projectYml };
+}
+
+function disposeFixture(fixture) {
+  fs.rmSync(fixture.tmp, { recursive: true, force: true });
+}
+
+function runDeploy(fixture, extraEnv = {}) {
+  const callLog = path.join(fixture.tmp, "calls.log");
+  fs.writeFileSync(callLog, "");
+  const result = spawnSync("bash", [path.join(fixture.repo, "scripts", "tf-deploy.sh")], {
+    cwd: fixture.repo,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      ...extraEnv,
+      PATH: `${fixture.bin}:${process.env.PATH}`,
+      CALL_LOG: callLog,
+      EXPECTED_RELEASE_SHA: fixture.sha,
+      RELEASE_EVIDENCE_DIR: fixture.evidence,
+    },
+  });
+  return {
+    result,
+    calls: fs.readFileSync(callLog, "utf8").trim().split("\n").filter(Boolean),
+  };
+}
+
+function mutateJson(file, mutate) {
+  const value = JSON.parse(fs.readFileSync(file, "utf8"));
+  mutate(value);
+  writeJson(file, value);
+}
 
 test("tf-deploy is manual and does not poll or mutate branches", () => {
   assert.doesNotMatch(source, /launchctl|git fetch|git pull|git reset|LAST_SUCCESS|poll/i);
   assert.match(source, /EXPECTED_BRANCH="dev\/build"/);
   assert.match(source, /git status --porcelain/);
+  assert.match(source, /\/usr\/bin\/ruby -I "\$IOS_DIR\/fastlane"/);
 });
 
-test("tf-deploy deploys without repeating local verification", () => {
+test("tf-deploy validates before every remote phase without repeating local verification", () => {
   assert.doesNotMatch(source, /local-build\.sh|npm test|test:emulator|emulators:exec/);
+  assert.equal((source.match(/validate_release_gate/g) ?? []).length, 5);
+  const firstValidation = source.indexOf("validate_release_gate\nlog \"Using");
   const functionDeploy = source.indexOf("firebase deploy --only functions");
   const rulesDeploy = source.indexOf("firebase deploy --only firestore:parentodo-dev");
   const appDeploy = source.indexOf("bundle exec fastlane dev skip_tests:true");
-  assert.ok(functionDeploy >= 0);
+  assert.ok(firstValidation >= 0);
+  assert.ok(functionDeploy > firstValidation);
   assert.ok(rulesDeploy > functionDeploy);
   assert.ok(appDeploy > rulesDeploy);
 });
 
-test("tf-deploy deploys dev Rules before the app", () => {
-  assert.match(source, /firebase deploy --only firestore:parentodo-dev --project/);
-});
-test("tf-deploy uses the dev Firebase and app deployment targets", () => {
+test("tf-deploy deploys only the dev Firebase and app targets", () => {
   assert.equal(rulesTestConfig.firestore.rules, "parentodo-ios/firestore.rules");
   assert.equal(rulesTestConfig.functions.source, "functions");
-
   assert.match(source, /PROJECT_ID="parentodo-4e4c6"/);
   assert.match(source, /firebase deploy --only functions --project "\$PROJECT_ID"/);
   assert.deepEqual(
@@ -42,21 +183,78 @@ test("tf-deploy uses the dev Firebase and app deployment targets", () => {
   );
   assert.match(source, /bundle exec fastlane dev skip_tests:true/);
   assert.doesNotMatch(source, /fastlane release/);
+});
 
-  const deployCommands = source.match(/^firebase deploy[^\n]*$/gm) ?? [];
-  for (const command of deployCommands) {
-    assert.match(command, /--only/);
-    assert.match(command, /--project "\$PROJECT_ID"/);
+test("entry packet failures make zero remote calls", () => {
+  const cases = {
+    "detached HEAD": (fixture) => run("git", ["checkout", "--detach"], { cwd: fixture.repo }),
+    "wrong branch": (fixture) => run("git", ["checkout", "-qb", "release-candidate"], { cwd: fixture.repo }),
+    "tracked dirty tree": (fixture) => fs.appendFileSync(fixture.projectYml, "changed: true\n"),
+    "untracked dirty tree": (fixture) => fs.writeFileSync(path.join(fixture.repo, "unexpected.txt"), "dirty\n"),
+    "missing gate": (fixture) => fs.unlinkSync(path.join(fixture.evidence, "release-gate.json")),
+    "malformed gate": (fixture) => writeMode(path.join(fixture.evidence, "release-gate.json"), "{bad json\n"),
+    "unknown gate key": (fixture) => mutateJson(path.join(fixture.evidence, "release-gate.json"), (gate) => { gate.unexpected = true; }),
+    "live HEAD mismatch": (fixture) => run("git", ["commit", "--allow-empty", "-qm", "different-head"], { cwd: fixture.repo }),
+    "live project digest mismatch": (fixture) => mutateJson(path.join(fixture.evidence, "release-gate.json"), (gate) => { gate.project_yml_sha256 = "0".repeat(64); }),
+    "manifest digest mismatch": (fixture) => mutateJson(path.join(fixture.evidence, "release-gate.json"), (gate) => { gate.verification_manifest_sha256 = "0".repeat(64); }),
+    "receipt artifact mismatch": (fixture) => fs.appendFileSync(path.join(fixture.evidence, "strict_lint.log"), "tampered\n"),
+  };
+
+  for (const [name, mutate] of Object.entries(cases)) {
+    const fixture = createFixture();
+    try {
+      mutate(fixture);
+      const { result, calls } = runDeploy(fixture);
+      assert.notEqual(result.status, 0, name);
+      assert.deepEqual(calls, [], name);
+    } finally {
+      disposeFixture(fixture);
+    }
   }
 });
 
-test("local-build has no TestFlight or deployment mode", () => {
-  assert.doesNotMatch(localBuildSource, /TestFlight|fastlane dev|fastlane release|--deploy/);
-  const result = spawnSync("bash", ["-n", localBuildPath], { encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
+test("valid packet deploys Functions then parentodo-dev Rules then Fastlane", () => {
+  const fixture = createFixture();
+  try {
+    const { result, calls } = runDeploy(fixture);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(calls, [
+      "firebase deploy --only functions --project parentodo-4e4c6",
+      "firebase deploy --only firestore:parentodo-dev --project parentodo-4e4c6",
+      "bundle exec fastlane dev skip_tests:true",
+    ]);
+  } finally {
+    disposeFixture(fixture);
+  }
 });
 
-test("tf-deploy remains valid bash", () => {
+test("mutation after Functions blocks Rules and Fastlane", () => {
+  const fixture = createFixture();
+  try {
+    const { result, calls } = runDeploy(fixture, { MUTATE_AFTER_FUNCTIONS: "1" });
+    assert.notEqual(result.status, 0);
+    assert.deepEqual(calls, ["firebase deploy --only functions --project parentodo-4e4c6"]);
+  } finally {
+    disposeFixture(fixture);
+  }
+});
+
+test("mutation after Rules blocks Fastlane", () => {
+  const fixture = createFixture();
+  try {
+    const { result, calls } = runDeploy(fixture, { MUTATE_AFTER_RULES: "1" });
+    assert.notEqual(result.status, 0);
+    assert.deepEqual(calls, [
+      "firebase deploy --only functions --project parentodo-4e4c6",
+      "firebase deploy --only firestore:parentodo-dev --project parentodo-4e4c6",
+    ]);
+  } finally {
+    disposeFixture(fixture);
+  }
+});
+
+test("local-build remains deployment-free and tf-deploy remains valid bash", () => {
+  assert.doesNotMatch(localBuildSource, /TestFlight|fastlane dev|fastlane release|--deploy/);
   const result = spawnSync("bash", ["-n", scriptPath], { encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
 });

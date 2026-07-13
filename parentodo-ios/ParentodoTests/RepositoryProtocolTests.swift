@@ -546,12 +546,14 @@ struct FamilyRepositoryProtocolTests {
     ) {
         do {
             try FamilyRepository.validateDepartParentPreconditions(
-                family: family,
-                member: member,
-                user: user,
-                familyId: familyId,
-                memberId: memberId,
-                userId: userId
+                DepartParentValidationContext(
+                    family: family,
+                    member: member,
+                    user: user,
+                    familyId: familyId,
+                    memberId: memberId,
+                    userId: userId
+                )
             )
             Issue.record("Expected depart parent precondition failure")
         } catch {

@@ -224,19 +224,15 @@ final class MockTodoRepository: TodoRepositoryProtocol {
 
     func shiftTodosWithChainCommitted(
         familyId: String,
-        targetTodoId: String,
-        affectedTodoIds: [String],
-        offset: DateComponents,
-        actorMemberId: String,
-        expectedUpdatedAtByTodoId: [String: Date]
+        payload: TodoScheduleShiftPayload
     ) async throws -> [Todo] {
         chainShiftTransactionCalled = true
         capturedFamilyId = familyId
-        capturedChainShiftTargetTodoId = targetTodoId
-        capturedChainShiftAffectedTodoIds = affectedTodoIds
-        capturedChainShiftOffset = offset
-        capturedExpectedUpdatedAtByTodoId = expectedUpdatedAtByTodoId
-        capturedActorMemberId = actorMemberId
+        capturedChainShiftTargetTodoId = payload.targetTodoId
+        capturedChainShiftAffectedTodoIds = payload.affectedTodoIds
+        capturedChainShiftOffset = payload.offset
+        capturedExpectedUpdatedAtByTodoId = payload.expectedUpdatedAtByTodoId
+        capturedActorMemberId = payload.actorMemberId
         if let chainShiftTransactionError {
             throw chainShiftTransactionError
         }

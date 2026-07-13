@@ -53,49 +53,10 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     // MARK: - AC18: Category Registration
 
     private func registerCategories() {
-        // Track 1 — Hard Legal Deadline
-        let doneAction = UNNotificationAction(
-            identifier: NotificationAction.done,
-            title: AppStrings.localized("notification.action.done", defaultValue: "Done"),
-            options: [.authenticationRequired]
-        )
-        let snoozeAction = UNNotificationAction(
-            identifier: NotificationAction.snooze,
-            title: AppStrings.localized("notification.action.snooze", defaultValue: "Snooze"),
-            options: []
-        )
-        let hardLegalCategory = UNNotificationCategory(
-            identifier: NotificationCategory.hardLegal,
-            actions: [doneAction, snoozeAction],
-            intentIdentifiers: [],
-            options: []
-        )
-
-        // Track 1 — Daily Habit
-        let skipTodayAction = UNNotificationAction(
-            identifier: NotificationAction.skipToday,
-            title: AppStrings.localized("notification.action.skip_today", defaultValue: "Skip Today"),
-            options: []
-        )
-        let dailyHabitCategory = UNNotificationCategory(
-            identifier: NotificationCategory.dailyHabit,
-            actions: [doneAction, skipTodayAction],
-            intentIdentifiers: [],
-            options: []
-        )
-
-        // Track 2 — Briefing Digest
-        let openAction = UNNotificationAction(
-            identifier: NotificationAction.open,
-            title: AppStrings.localized("notification.action.open", defaultValue: "Open"),
-            options: [.foreground]
-        )
-        let briefingCategory = UNNotificationCategory(
-            identifier: NotificationCategory.briefing,
-            actions: [openAction],
-            intentIdentifiers: [],
-            options: []
-        )
+        let doneAction = Self.makeDoneAction()
+        let hardLegalCategory = Self.makeHardLegalCategory(doneAction: doneAction)
+        let dailyHabitCategory = Self.makeDailyHabitCategory(doneAction: doneAction)
+        let briefingCategory = Self.makeBriefingCategory()
 
         UNUserNotificationCenter.current().setNotificationCategories([
             hardLegalCategory,
@@ -226,6 +187,58 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
                   let action = PendingAction(rawValue: actionRaw) else { continue }
             _ = tryApplyAction(todoId: todoId, action: action)
         }
+    }
+}
+
+private extension NotificationDelegate {
+    static func makeDoneAction() -> UNNotificationAction {
+        UNNotificationAction(
+            identifier: NotificationAction.done,
+            title: AppStrings.localized("notification.action.done", defaultValue: "Done"),
+            options: [.authenticationRequired]
+        )
+    }
+
+    static func makeHardLegalCategory(doneAction: UNNotificationAction) -> UNNotificationCategory {
+        let snoozeAction = UNNotificationAction(
+            identifier: NotificationAction.snooze,
+            title: AppStrings.localized("notification.action.snooze", defaultValue: "Snooze"),
+            options: []
+        )
+        return UNNotificationCategory(
+            identifier: NotificationCategory.hardLegal,
+            actions: [doneAction, snoozeAction],
+            intentIdentifiers: [],
+            options: []
+        )
+    }
+
+    static func makeDailyHabitCategory(doneAction: UNNotificationAction) -> UNNotificationCategory {
+        let skipTodayAction = UNNotificationAction(
+            identifier: NotificationAction.skipToday,
+            title: AppStrings.localized("notification.action.skip_today", defaultValue: "Skip Today"),
+            options: []
+        )
+        return UNNotificationCategory(
+            identifier: NotificationCategory.dailyHabit,
+            actions: [doneAction, skipTodayAction],
+            intentIdentifiers: [],
+            options: []
+        )
+    }
+
+    static func makeBriefingCategory() -> UNNotificationCategory {
+        let openAction = UNNotificationAction(
+            identifier: NotificationAction.open,
+            title: AppStrings.localized("notification.action.open", defaultValue: "Open"),
+            options: [.foreground]
+        )
+        return UNNotificationCategory(
+            identifier: NotificationCategory.briefing,
+            actions: [openAction],
+            intentIdentifiers: [],
+            options: []
+        )
     }
 }
 

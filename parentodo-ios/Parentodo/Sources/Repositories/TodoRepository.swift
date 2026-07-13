@@ -37,37 +37,40 @@ final class TodoRepository: TodoRepositoryProtocol {
         }
     }
 }
+private struct TodoStatusToggleRequest {
+    let familyID: String
+    let todoID: String
+    let currentStatus: TodoStatus
+    let actorMemberID: String
+
+    var targetStatus: TodoStatus {
+        currentStatus == .pending ? .done : .pending
+    }
+
+    func operation(
+        expectedUpdatedAt: Date,
+        actorUID: String
+    ) -> TodoMutationOperation {
+        TodoMutationOperation(
+            familyId: familyID,
+            todoId: todoID,
+            payload: .statusTransition(
+                TodoStatusTransitionPayload(
+                    todoId: todoID,
+                    from: currentStatus,
+                    to: targetStatus,
+                    actorMemberId: actorMemberID,
+                    expectedUpdatedAt: expectedUpdatedAt
+                )
+            ),
+            expectedUpdatedAt: expectedUpdatedAt,
+            actorUID: actorUID
+        )
+    }
+}
 
 @MainActor
 extension TodoRepository {
-    /// Explicit one-shot fetches are authoritative refreshes; screen rendering
-    /// remains cache-first through Firestore listeners and latency compensation.
-    func fetchTodos(familyId: String) async throws -> [Todo] {
-        let family = db.collection("family").document(familyId)
-        async let cachedTodos = localFirstDocuments(in: family.collection("todos"))
-        async let cachedSubscriptions = localFirstDocuments(in: family.collection("guideSubscriptions"))
-        let todos = try await cachedTodos
-        let subscriptions = try await cachedSubscriptions
-        let operations = Dictionary(uniqueKeysWithValues: subscriptions.documents.compactMap { document -> (String, String)? in
-            let value = document.data()["active_generation"]
-            if let pointer = value as? [String: Any],
-               let operation = pointer["operation_id"] as? String {
-                return (document.documentID, operation)
-            }
-            return nil
-        })
-        let inactiveSubscriptions = Set(subscriptions.documents.compactMap { document in
-            document.data()["active"] as? Bool == false ? document.documentID : nil
-        })
-        let rows = todos.documents.map { ($0.documentID, $0.data()) }
-        let result = projectedTodos(
-            documents: rows,
-            activeOperationBySubscription: operations,
-            inactiveSubscriptionIds: inactiveSubscriptions
-        )
-        CrashLogger.debugLog("[TodoRepo] fetchTodos: \(result.count)/\(todos.documents.count) cached docs")
-        return result
-    }
 
     func fetchActivityFeed(familyId: String, limit: Int = 50) async throws -> [TodoActivity] {
         try await fetchActivityFeed(
@@ -108,41 +111,46 @@ extension TodoRepository {
             currentStatus: currentStatus,
             actorMemberId: actorMemberId
         )
-        guard let actorUID = operationActorUIDProvider()?.trimmingCharacters(in: .whitespacesAndNewlines),
+        let request = TodoStatusToggleRequest(
+            familyID: familyId,
+            todoID: todoId,
+            currentStatus: currentStatus,
+            actorMemberID: actorMemberId
+        )
+        let actorUID = try operationActorUID()
+        let expectedUpdatedAt = try await cachedTodoUpdatedAt(for: request)
+        try enqueue(request.operation(expectedUpdatedAt: expectedUpdatedAt, actorUID: actorUID))
+        Task { @MainActor [weak self] in
+            await self?.drainOperations(familyId: request.familyID)
+        }
+    }
+
+    private func operationActorUID() throws -> String {
+        guard let actorUID = operationActorUIDProvider()?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
               !actorUID.isEmpty else {
             throw TodoRepositoryMutationError.operationUnavailable
         }
+        return actorUID
+    }
 
-        let todoRef = db.collection("family").document(familyId).collection("todos").document(todoId)
-        let cached: DocumentSnapshot
+    private func cachedTodoUpdatedAt(
+        for request: TodoStatusToggleRequest
+    ) async throws -> Date {
+        let reference = db.collection("family").document(request.familyID)
+            .collection("todos").document(request.todoID)
+        let snapshot: DocumentSnapshot
         do {
-            cached = try await todoRef.getDocument(source: .cache)
+            snapshot = try await reference.getDocument(source: .cache)
         } catch {
-            cached = try await todoRef.getDocument()
+            snapshot = try await reference.getDocument()
         }
-        guard let timestamp = cached.data()?["updated_at"] as? Timestamp else {
-            throw TodoLifecycleAPIError.schema("Todo updated_at is unavailable in the local revision cache")
+        guard let timestamp = snapshot.data()?["updated_at"] as? Timestamp else {
+            throw TodoLifecycleAPIError.schema(
+                "Todo updated_at is unavailable in the local revision cache"
+            )
         }
-        let expected = timestamp.dateValue()
-        let target: TodoStatus = currentStatus == .pending ? .done : .pending
-        let operation = TodoMutationOperation(
-            familyId: familyId,
-            todoId: todoId,
-            payload: .statusTransition(
-                TodoStatusTransitionPayload(
-                    from: currentStatus,
-                    to: target,
-                    actorMemberId: actorMemberId,
-                    expectedUpdatedAt: expected
-                )
-            ),
-            expectedUpdatedAt: expected,
-            actorUID: actorUID
-        )
-        try enqueue(operation)
-        Task { @MainActor [weak self] in
-            await self?.drainOperations(familyId: familyId)
-        }
+        return timestamp.dateValue()
     }
 
     func undoTodoStatus(familyId: String, todoId: String, actorMemberId: String) async throws {
@@ -151,62 +159,6 @@ extension TodoRepository {
             todoId: todoId,
             currentStatus: .done,
             actorMemberId: actorMemberId
-        )
-    }
-
-    func listenToTodos(
-        familyId: String,
-        onChange: @MainActor @escaping ([Todo]) -> Void
-    ) -> ListenerHandle? {
-        listenToTodos(familyId: familyId, onChange: onChange, onListenerEvent: { _ in })
-    }
-
-    func listenToTodos(
-        familyId: String,
-        onChange: @MainActor @escaping ([Todo]) -> Void,
-        onListenerEvent: @MainActor @escaping (TodoListenerEvent) -> Void
-    ) -> ListenerHandle? {
-        let family = db.collection("family").document(familyId)
-        let state = TodoGenerationListenerState(
-            repository: self,
-            onChange: onChange,
-            onListenerEvent: onListenerEvent
-        )
-        let todoRegistration = family.collection("todos").addSnapshotListener { snapshot, error in
-            if let error {
-                CrashLogger.log("[TodoRepo] listener error: \(error)")
-                Task { @MainActor in state.updateTodosFailure(error.localizedDescription) }
-                return
-            }
-            guard let snapshot else { return }
-            let rows = snapshot.documents.map { ($0.documentID, $0.data()) }
-            Task { @MainActor in state.updateTodos(rows) }
-        }
-        let subscriptionRegistration = family.collection("guideSubscriptions").addSnapshotListener { snapshot, error in
-            if let error {
-                CrashLogger.log("[TodoRepo] subscription listener error: \(error)")
-                Task { @MainActor in state.updateSubscriptionsFailure(error.localizedDescription) }
-                return
-            }
-            guard let snapshot else { return }
-            let operations = Dictionary(uniqueKeysWithValues: snapshot.documents.compactMap { document -> (String, String)? in
-                let value = document.data()["active_generation"]
-                if let pointer = value as? [String: Any],
-                   let operation = pointer["operation_id"] as? String {
-                    return (document.documentID, operation)
-                }
-                return nil
-            })
-            let inactiveSubscriptions = Set(snapshot.documents.compactMap { document in
-                document.data()["active"] as? Bool == false ? document.documentID : nil
-            })
-            Task { @MainActor in
-                state.updateSubscriptions(operations, inactiveSubscriptionIds: inactiveSubscriptions)
-            }
-        }
-        return CompositeFirestoreListenerHandle(
-            [FirestoreListenerHandle(todoRegistration), FirestoreListenerHandle(subscriptionRegistration)],
-            onCancel: { Task { @MainActor in state.invalidate() } }
         )
     }
 
@@ -271,10 +223,6 @@ extension TodoRepository {
             return nil
         }
         return try? JSONDecoder().decode(ScheduleRule.self, from: data)
-    }
-
-    private func localFirstDocuments(in collection: CollectionReference) async throws -> QuerySnapshot {
-        try await collection.getDocuments()
     }
 
     private func encodeBriefingWindowConfig(_ window: BriefingWindowConfig) -> [String: Any] {

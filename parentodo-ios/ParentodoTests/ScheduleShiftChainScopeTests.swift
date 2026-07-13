@@ -91,7 +91,7 @@ final class ScheduleShiftChainScopeTests: XCTestCase {
             anchorRef: AnchorRef(ownerMemberId: "m1", kind: .birthDate),
             anchorOffset: nil,
             scheduleRule: ScheduleRule(distance: DateComponents(day: 1)),
-            shiftIntent: .none,
+            shiftIntent: .unchanged,
             sortOrder: 1,
             windowStart: windowStart,
             windowEnd: windowEnd,

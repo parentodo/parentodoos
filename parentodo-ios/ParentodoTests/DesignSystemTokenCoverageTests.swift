@@ -97,7 +97,7 @@ struct DesignSystemTokenCoverageTests {
             DSRadius.surfaceMd,
             DSRadius.surfaceLg,
             DSRadius.pill,
-            DSRadius.none,
+            DSRadius.zero,
         ]
         let spacing: [CGFloat] = [
             DSSpacing.componentPaddingXSm,

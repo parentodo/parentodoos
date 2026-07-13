@@ -1,0 +1,162 @@
+import Foundation
+
+// MARK: - Briefing Descriptor Context
+
+struct BriefingDescriptorRequest {
+    let track2Todos: [Todo]
+    let today: Date
+    let briefingConfig: BriefingConfig
+    let displayConfig: BriefingDisplayConfig
+}
+
+struct BriefingContentContext {
+    let window: BriefingWindow
+    let pending: [Todo]
+    let allDone: Bool
+    let displayConfig: BriefingDisplayConfig
+}
+
+extension BriefingScheduler {
+    static func descriptor(
+        for window: BriefingWindow,
+        request: BriefingDescriptorRequest
+    ) -> NotificationDescriptor? {
+        let windowTodos = Self.todos(in: window, request: request)
+        guard !windowTodos.isEmpty else { return nil }
+
+        let windowConfig = request.briefingConfig.windowConfig(for: window)
+        guard windowConfig.enabled else {
+            return nil
+        }
+
+        let exposedTodos = Self.exposedTodos(
+            from: windowTodos,
+            today: request.today
+        )
+        guard !exposedTodos.isEmpty else {
+            return nil
+        }
+
+        let pending = exposedTodos.filter { $0.status.isActive }
+        let allDone = pending.isEmpty && !windowTodos.isEmpty
+        let content = Self.buildContent(
+            context: BriefingContentContext(
+                window: window,
+                pending: pending,
+                allDone: allDone,
+                displayConfig: request.displayConfig
+            )
+        )
+        let triggerDate = Self.triggerTime(
+            for: window,
+            today: request.today,
+            windowConfig: windowConfig
+        )
+        return Self.notificationDescriptor(
+            window: window,
+            content: content,
+            triggerDate: triggerDate,
+            allDone: allDone
+        )
+    }
+
+    static func todos(
+        in window: BriefingWindow,
+        request: BriefingDescriptorRequest
+    ) -> [Todo] {
+        request.track2Todos.filter {
+            Self.assignBriefingWindow(todo: $0, today: request.today) == window
+        }
+    }
+    static func exposedTodos(
+        from windowTodos: [Todo],
+        today: Date
+    ) -> [Todo] {
+        windowTodos.filter { todo in
+            let dates = Self.exposureDates(todo: todo)
+            guard dates.count >= 3 else {
+                return true
+            }
+            return Self.shouldExpose(todo: todo, today: today)
+        }
+    }
+
+    static func notificationDescriptor(
+        window: BriefingWindow,
+        content: BriefingContent,
+        triggerDate: Date,
+        allDone: Bool
+    ) -> NotificationDescriptor {
+        let alertType = "briefing_\(window.rawValue)"
+        return NotificationDescriptor(
+            identifier: "briefing_\(window.rawValue)_repeating",
+            title: content.title,
+            body: content.body,
+            triggerDate: triggerDate,
+            repeats: true,
+            priority: allDone ? .low : .medium,
+            categoryIdentifier: "briefingCategory",
+            userInfo: [
+                "window": window.rawValue,
+                "alertType": alertType
+            ]
+        )
+    }
+
+    static func buildContent(
+        context: BriefingContentContext
+    ) -> BriefingContent {
+        if context.allDone {
+            return BriefingContent(
+                window: context.window,
+                title: Self.congratulatoryTitle(for: context.window),
+                body: "Great job keeping up.",
+                kind: .congratulatory
+            )
+        }
+
+        let pendingCount = context.pending.count
+        let taskSuffix = pendingCount == 1 ? "" : "s"
+        let title = "\(Self.windowLabel(for: context.window)): " +
+            "\(pendingCount) task\(taskSuffix) pending"
+        let preview = context.pending.prefix(context.displayConfig.maxPreviewItems)
+            .map { "• \($0.title)" }
+            .joined(separator: "\n")
+        let suffix = pendingCount > context.displayConfig.maxPreviewItems
+            ? "\n+\(pendingCount - context.displayConfig.maxPreviewItems) more"
+            : ""
+
+        return BriefingContent(
+            window: context.window,
+            title: title,
+            body: preview + suffix,
+            kind: .regular
+        )
+    }
+
+    static func congratulatoryTitle(for window: BriefingWindow) -> String {
+        switch window {
+        case .today:
+            return "Today's tasks — all done!"
+        case .thisWeek:
+            return "This week's tasks — all done!"
+        case .nextWeek:
+            return "Next week's tasks — looking great!"
+        case .withinAMonth:
+            return "This month's tasks — all done!"
+        }
+    }
+
+    static func windowLabel(for window: BriefingWindow) -> String {
+        switch window {
+        case .today:
+            return "Today"
+        case .thisWeek:
+            return "This week"
+        case .nextWeek:
+            return "Next week"
+        case .withinAMonth:
+            return "Coming up"
+        }
+    }
+}

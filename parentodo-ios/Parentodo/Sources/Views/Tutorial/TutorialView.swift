@@ -47,16 +47,7 @@ struct TutorialView: View {
                 Spacer()
 
                 // Title
-                Text(pages[currentPage].title)
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundColor(
-                        pages[currentPage].type == .introText
-                            ? .parentodoPinkDark
-                            : .primary
-                    )
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 32)
-                    .padding(.bottom, 24)
+                tutorialTitle
 
                 // Mock UI content for pages 2-4
                 mockContentView
@@ -64,16 +55,7 @@ struct TutorialView: View {
                 Spacer()
 
                 // Page indicator (hidden on intro page per Figma)
-                if pages[currentPage].type != .introText {
-                    HStack(spacing: 8) {
-                        ForEach(0..<pages.count, id: \.self) { index in
-                            Circle()
-                                .fill(index == currentPage ? Color.parentodoPinkDark : Color.gray.opacity(0.3))
-                                .frame(width: 8, height: 8)
-                        }
-                    }
-                    .padding(.bottom, 8)
-                }
+                pageIndicator
 
                 // Bottom buttons
                 bottomButtons
@@ -81,9 +63,40 @@ struct TutorialView: View {
         }
     }
 
+    private var currentTutorialPage: TutorialPageData {
+        pages[currentPage]
+    }
+
+    private var tutorialTitle: some View {
+        Text(currentTutorialPage.title)
+            .font(.system(size: 22, weight: .bold))
+            .foregroundColor(
+                currentTutorialPage.type == .introText
+                    ? .parentodoPinkDark
+                    : .primary
+            )
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 32)
+            .padding(.bottom, 24)
+    }
+
+    @ViewBuilder
+    private var pageIndicator: some View {
+        if currentTutorialPage.type != .introText {
+            HStack(spacing: 8) {
+                ForEach(0..<pages.count, id: \.self) { index in
+                    Circle()
+                        .fill(index == currentPage ? Color.parentodoPinkDark : Color.gray.opacity(0.3))
+                        .frame(width: 8, height: 8)
+                }
+            }
+            .padding(.bottom, 8)
+        }
+    }
+
     @ViewBuilder
     private var mockContentView: some View {
-        switch pages[currentPage].type {
+        switch currentTutorialPage.type {
         case .introText:
             EmptyView()
         case .rescheduleDemo:
@@ -128,7 +141,7 @@ struct TutorialView: View {
 private struct MockSectionHeader: View {
     let title: String
     var dateLabel: String?
-    var showAddButton: Bool = true
+    var showsAddControl: Bool = true
     var showChevron: Bool = false
     var count: Int?
 
@@ -158,7 +171,7 @@ private struct MockSectionHeader: View {
 
             Spacer()
 
-            if showAddButton {
+            if showsAddControl {
                 Image(systemName: "plus.circle.fill")
                     .font(.system(size: 18))
                     .foregroundColor(.parentodoPinkDark)
@@ -242,7 +255,7 @@ private struct TutorialMockReschedule: View {
             // Reschedule header
             MockSectionHeader(
                 title: "Rescheduled",
-                showAddButton: false,
+                showsAddControl: false,
                 showChevron: true,
                 count: 9
             )
@@ -285,7 +298,7 @@ private struct TutorialMockFuzzyDate: View {
             )
 
             // This month section
-            MockSectionHeader(title: "This Month", dateLabel: "Oct", showAddButton: true)
+            MockSectionHeader(title: "This Month", dateLabel: "Oct", showsAddControl: true)
             Divider().padding(.leading, 14)
         }
         .padding(.top, 8)

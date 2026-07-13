@@ -1,40 +1,42 @@
 import Foundation
 
 enum TodoCreateMutationValidator {
-    // swiftlint:disable:next function_parameter_count
     static func validateCustomTodoCreate(
         familyId: String,
-        title: String,
-        memberIds: [String],
-        subjectKind: SubjectKind,
-        guideId: String?,
-        windowStart: String,
-        windowEnd: String,
-        precision: Precision,
-        actorMemberId: String
+        request: TodoCustomTodoRequest
     ) throws {
         try requireNonEmpty(familyId, message: "Family not loaded. Please try again.")
-        try requireNonEmpty(actorMemberId, message: "Choose an active parent before saving this Todo.")
-        try requireNonEmpty(title, message: "Enter a Todo title before saving.")
-        if let guideId {
+        try requireNonEmpty(
+            request.actorMemberId,
+            message: "Choose an active parent before saving this Todo."
+        )
+        try requireNonEmpty(request.title, message: "Enter a Todo title before saving.")
+        if let guideId = request.guideId {
             try requireNonEmpty(guideId, message: "Choose a valid guide before saving this Todo.")
         }
-        try validateSubject(subjectKind: subjectKind, memberIds: memberIds)
-        _ = try validateWindow(start: windowStart, end: windowEnd)
+        try validateSubject(subjectKind: request.subjectKind, memberIds: request.memberIds)
+        _ = try validateWindow(start: request.windowStart, end: request.windowEnd)
 
-        let subjectMemberId = subjectKind == .member ? memberIds.first : nil
-        try TodoContract(
-            id: "create-preflight",
-            guideId: guideId,
-            title: title,
-            subjectKind: subjectKind,
-            subjectMemberId: subjectMemberId,
-            anchorRef: nil,
-            anchorOffset: nil,
-            scheduleRule: nil,
-            shiftIntent: .pinned(start: windowStart, end: windowEnd, precision: precision),
-            status: .pending
-        ).validatePersistence()
+        let subjectMemberId = request.subjectKind == .member ? request.memberIds.first : nil
+        try validateTodoDocumentCreate(
+            request: TodoDocumentCreateValidationRequest(
+                todoId: "create-preflight",
+                title: request.title,
+                subjectKind: request.subjectKind,
+                subjectMemberId: subjectMemberId,
+                guideId: request.guideId,
+                subscriptionId: nil,
+                anchorRef: nil,
+                anchorOffset: nil,
+                scheduleRule: nil,
+                shiftIntent: .pinned(
+                    start: request.windowStart,
+                    end: request.windowEnd,
+                    precision: request.precision
+                ),
+                status: .pending
+            )
+        )
     }
 
     static func validateGuideCreate(
@@ -54,32 +56,21 @@ enum TodoCreateMutationValidator {
         }
     }
 
-    // swiftlint:disable:next function_parameter_count
     static func validateTodoDocumentCreate(
-        todoId: String,
-        title: String,
-        subjectKind: SubjectKind,
-        subjectMemberId: String?,
-        guideId: String?,
-        subscriptionId: String?,
-        anchorRef: AnchorRef?,
-        anchorOffset: DateComponents?,
-        scheduleRule: ScheduleRule?,
-        shiftIntent: ShiftIntent,
-        status: TodoStatus
+        request: TodoDocumentCreateValidationRequest
     ) throws {
         try TodoContract(
-            id: todoId,
-            guideId: guideId,
-            subscriptionId: subscriptionId,
-            title: title,
-            subjectKind: subjectKind,
-            subjectMemberId: subjectMemberId,
-            anchorRef: anchorRef,
-            anchorOffset: anchorOffset,
-            scheduleRule: scheduleRule,
-            shiftIntent: shiftIntent,
-            status: status
+            id: request.todoId,
+            guideId: request.guideId,
+            subscriptionId: request.subscriptionId,
+            title: request.title,
+            subjectKind: request.subjectKind,
+            subjectMemberId: request.subjectMemberId,
+            anchorRef: request.anchorRef,
+            anchorOffset: request.anchorOffset,
+            scheduleRule: request.scheduleRule,
+            shiftIntent: request.shiftIntent,
+            status: request.status
         ).validatePersistence()
     }
 
@@ -133,7 +124,7 @@ enum TodoCreateMutationValidator {
             anchorRef: AnchorRef(ownerMemberId: memberId, kind: .birthDate),
             anchorOffset: nil,
             scheduleRule: rule,
-            shiftIntent: .none,
+            shiftIntent: .unchanged,
             status: .pending
         ).validatePersistence()
         if let unsupportedFields = unsupportedGuideTargetFields(rule.target),

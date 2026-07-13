@@ -256,8 +256,8 @@ enum ScheduleShiftService {
     }
 
     private static func shiftChainIntent(for todo: Todo, offset: ScheduleValidatedShiftOffset) throws -> ShiftIntent {
-        switch todo.shiftIntent ?? .none {
-        case .none:
+        switch todo.shiftIntent ?? .unchanged {
+        case .unchanged:
             return .relativeOffset(offset.components)
         case .relativeOffset(let existing):
             return .relativeOffset(existing.addingTodoSchedulingFields(offset.components))
@@ -343,7 +343,6 @@ extension ScheduleShiftService {
         return try validatedOffset.applying(to: dateString, field: "date")
     }
 }
-
 
 extension DateComponents {
     var normalizedTodoSchedulingOffset: DateComponents {

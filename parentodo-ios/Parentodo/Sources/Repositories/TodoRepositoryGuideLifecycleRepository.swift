@@ -43,13 +43,14 @@ extension TodoRepository {
         let failures = await applyGuideSubscriptions(
             subscriptions,
             familyId: familyId,
-            verify: { $0.unsubscribedAt != nil }
-        ) { subscription in
-            guard let operation = operations[subscription.id] else {
-                throw TodoRepositoryMutationError.invalidPayload
+            verify: { $0.unsubscribedAt != nil },
+            operation: { subscription in
+                guard let operation = operations[subscription.id] else {
+                    throw TodoRepositoryMutationError.invalidPayload
+                }
+                _ = try await enqueueAndReplay(operation)
             }
-            _ = try await enqueueAndReplay(operation)
-        }
+        )
         guard failures.isEmpty else {
             throw GuideLifecycleMutationError.subscriptionFailures(failures)
         }
@@ -86,13 +87,14 @@ extension TodoRepository {
         let failures = await applyGuideSubscriptions(
             subscriptions,
             familyId: familyId,
-            verify: { $0.guideVersion == toVersion && $0.pendingUpgradeTo == nil }
-        ) { subscription in
-            guard let operation = operations[subscription.id] else {
-                throw TodoRepositoryMutationError.invalidPayload
+            verify: { $0.guideVersion == toVersion && $0.pendingUpgradeTo == nil },
+            operation: { subscription in
+                guard let operation = operations[subscription.id] else {
+                    throw TodoRepositoryMutationError.invalidPayload
+                }
+                _ = try await enqueueAndReplay(operation)
             }
-            _ = try await enqueueAndReplay(operation)
-        }
+        )
         guard failures.isEmpty else {
             throw GuideLifecycleMutationError.subscriptionFailures(failures)
         }

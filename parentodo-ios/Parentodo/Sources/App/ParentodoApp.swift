@@ -50,7 +50,6 @@ struct ParentodoApp: App {
             todoRepo: todoRepository, familyRepo: familyRepository, userRepo: userRepository
         ))
     }
-
 }
 
 extension ParentodoApp {
@@ -171,7 +170,6 @@ extension ParentodoApp {
         CrashLogger.log("FATAL NSException during startup: \(name) — \(reason)")
         fatalError("Startup NSException recorded to Crashlytics: \(name) — \(reason)")
     }
-
 
     private static let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 

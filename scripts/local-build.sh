@@ -15,6 +15,12 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
 IOS_DIR="$REPO_DIR/parentodo-ios"
 LOG_PREFIX="[local-build]"
+CALLER_DERIVED_DATA_PATH="${XCODEBUILD_DERIVED_DATA_PATH:-}"
+PREFLIGHT_DD_HANDOFF="/tmp/parentodo-preflight-dd-path.$$"
+PREFLIGHT_DD_HANDOFF_OWNED=false
+PREFLIGHT_DD_PATH=""
+DERIVED_DATA_PATH=""
+EMULATORS_STARTED=false
 
 # ── Parse arguments ──────────────────────────────────────────────────────────
 DEVICE=false
@@ -79,17 +85,106 @@ log() { echo "$LOG_PREFIX $(date '+%H:%M:%S') $1"; }
 # shellcheck source=scripts/emulator-lib.sh
 source "$SCRIPT_DIR/emulator-lib.sh"
 
-BUILD_LOG="/tmp/parentodo-build.log"
+BUILD_LOG="${PARENTODO_BUILD_LOG:-/tmp/parentodo-build.log}"
 FAIL_TAIL=30  # lines to show on failure
 
 cd "$IOS_DIR" || { echo "$LOG_PREFIX ERROR: parentodo-ios/ not found" >&2; exit 1; }
+IOS_DIR="$(pwd -P)"
 
+cleanup_preflight_handoff() {
+  local exit_status=$?
+  if [ "$PREFLIGHT_DD_HANDOFF_OWNED" = true ] \
+     && [ -f "$PREFLIGHT_DD_HANDOFF" ] \
+     && [ ! -L "$PREFLIGHT_DD_HANDOFF" ]; then
+    rm -f "$PREFLIGHT_DD_HANDOFF" || true
+  fi
+  return "$exit_status"
+}
+
+cleanup_local_build() {
+  local exit_status=$?
+  if [ "$EMULATORS_STARTED" = true ]; then
+    cleanup_emulators || true
+  fi
+  cleanup_preflight_handoff
+  return "$exit_status"
+}
+
+create_preflight_handoff() {
+  if [ -e "$PREFLIGHT_DD_HANDOFF" ] || [ -L "$PREFLIGHT_DD_HANDOFF" ]; then
+    log "ERROR: refusing pre-existing DerivedData handoff: $PREFLIGHT_DD_HANDOFF"
+    return 1
+  fi
+  if ! (umask 077; set -o noclobber; : > "$PREFLIGHT_DD_HANDOFF"); then
+    log "ERROR: could not create DerivedData handoff: $PREFLIGHT_DD_HANDOFF"
+    return 1
+  fi
+  PREFLIGHT_DD_HANDOFF_OWNED=true
+}
+
+validate_derived_data_path() {
+  local candidate="$1"
+  local source="$2"
+
+  if [ -z "$candidate" ]; then
+    log "ERROR: $source DerivedData path is empty"
+    return 1
+  fi
+  case "$candidate" in
+    /*) ;;
+    *)
+      log "ERROR: $source DerivedData path must be absolute: $candidate"
+      return 1
+      ;;
+  esac
+  if [ -L "$candidate" ]; then
+    log "ERROR: $source DerivedData path must not be a symlink: $candidate"
+    return 1
+  fi
+  if ! mkdir -p "$candidate"; then
+    log "ERROR: could not create $source DerivedData path: $candidate"
+    return 1
+  fi
+  if [ ! -d "$candidate" ] || [ -L "$candidate" ] || [ ! -w "$candidate" ]; then
+    log "ERROR: $source DerivedData path is not a writable non-symlink directory: $candidate"
+    return 1
+  fi
+  if ! DERIVED_DATA_PATH="$(cd "$candidate" && pwd -P)"; then
+    log "ERROR: could not canonicalize $source DerivedData path: $candidate"
+    return 1
+  fi
+}
+
+select_derived_data_path() {
+  local source
+  local candidate
+  if [ -n "$CALLER_DERIVED_DATA_PATH" ]; then
+    source="caller"
+    candidate="$CALLER_DERIVED_DATA_PATH"
+  elif [ -n "$PREFLIGHT_DD_PATH" ]; then
+    source="preflight handoff"
+    candidate="$PREFLIGHT_DD_PATH"
+  else
+    source="default"
+    candidate="$IOS_DIR/.derivedData"
+  fi
+  if ! validate_derived_data_path "$candidate" "$source"; then
+    return 1
+  fi
+  export XCODEBUILD_DERIVED_DATA_PATH="$DERIVED_DATA_PATH"
+  log "Using $source DerivedData: $DERIVED_DATA_PATH"
+}
+
+trap cleanup_local_build EXIT
 # ── Step 0a: Preflight doctor (14 environment checks) ───────────────────────
 # Runs BEFORE DerivedData cleanup so a refusal aborts without side effects.
 # Skip with --skip-preflight (strongly discouraged).
 if [ "$SKIP_PREFLIGHT" = false ] && [ "$CLEAN_ONLY" = false ]; then
+  if ! create_preflight_handoff; then
+    exit 1
+  fi
   log "Running preflight-doctor..."
-  if "$SCRIPT_DIR/preflight-doctor.sh"; then
+  if PREFLIGHT_DD_HANDOFF_PATH="$PREFLIGHT_DD_HANDOFF" "$SCRIPT_DIR/preflight-doctor.sh"; then
     :  # exit 0: ok
   else
     pf_exit=$?
@@ -101,14 +196,11 @@ if [ "$SKIP_PREFLIGHT" = false ] && [ "$CLEAN_ONLY" = false ]; then
          exit "$pf_exit" ;;
     esac
   fi
-  # Pick up auto-isolated DerivedData path if preflight exported one
-  if [ -f /tmp/parentodo-preflight-dd-path ]; then
-    PREFLIGHT_DD_PATH="$(cat /tmp/parentodo-preflight-dd-path 2>/dev/null || true)"
-    if [ -n "${PREFLIGHT_DD_PATH:-}" ]; then
-      export XCODEBUILD_DERIVED_DATA_PATH="$PREFLIGHT_DD_PATH"
-      log "Using isolated DerivedData: $PREFLIGHT_DD_PATH"
-    fi
+  if [ ! -f "$PREFLIGHT_DD_HANDOFF" ] || [ -L "$PREFLIGHT_DD_HANDOFF" ]; then
+    log "ERROR: preflight DerivedData handoff was not preserved by this invocation"
+    exit 1
   fi
+  PREFLIGHT_DD_PATH="$(<"$PREFLIGHT_DD_HANDOFF")"
 fi
 
 # ── Step 0: Clean stale DerivedData ─────────────────────────────────────────
@@ -117,6 +209,9 @@ if [ "$CLEAN_ONLY" = true ]; then
   "$SCRIPT_DIR/clean-derived-data.sh" --force
   log "Done."
   exit 0
+fi
+if ! select_derived_data_path; then
+  exit 1
 fi
 
 if [ "$CLEAN" = true ]; then
@@ -135,8 +230,7 @@ if [ "$SKIP_TESTS" = false ]; then
     exit 1
   fi
   cd "$IOS_DIR"
-  trap cleanup_emulators EXIT
-
+  EMULATORS_STARTED=true
   TEST_TIMEOUT=${TEST_TIMEOUT:-900}  # 15 minutes default per pass, override with env var
 
   # Tests are split into three separate xcodebuild invocations:
@@ -147,11 +241,19 @@ if [ "$SKIP_TESTS" = false ]; then
   # state is isolated → prevents MainActor/Firebase deadlock (see CLAUDE.md:
   # "통합 테스트 + 유닛 테스트 동시 실행 시 MainActor/Firebase 데드락 주의")
   # and prevents cached Auth sessions from skipping the UI-test login flow.
-  XCRESULT_UNIT="$IOS_DIR/build/test_output/Parentodo-unit.xcresult"
-  XCRESULT_INTEGRATION="$IOS_DIR/build/test_output/Parentodo-integration.xcresult"
-  XCRESULT_UI="$IOS_DIR/build/test_output/Parentodo-ui.xcresult"
-  XCRESULT="$XCRESULT_UNIT"  # canonical result for coverage gate
+
+  TEST_OUTPUT_DIR="$IOS_DIR/build/test_output"
+  if ! mkdir -p "$TEST_OUTPUT_DIR"; then
+    log "ERROR: could not create test output directory: $TEST_OUTPUT_DIR"
+    exit 1
+  fi
+  TEST_OUTPUT_DIR="$(cd "$TEST_OUTPUT_DIR" && pwd -P)"
+  XCRESULT_UNIT="$TEST_OUTPUT_DIR/Parentodo-unit.xcresult"
+  XCRESULT_INTEGRATION="$TEST_OUTPUT_DIR/Parentodo-integration.xcresult"
+  XCRESULT_UI="$TEST_OUTPUT_DIR/Parentodo-ui.xcresult"
+  COVERAGE_SUMMARY_PATH="$TEST_OUTPUT_DIR/coverage-summary.json"
   rm -rf "$XCRESULT_UNIT" "$XCRESULT_INTEGRATION" "$XCRESULT_UI"
+  rm -f "$COVERAGE_SUMMARY_PATH"
   : > "$BUILD_LOG"  # truncate (all passes will append)
 
   # ─── Integration test discovery ──────────────────────────────────────────
@@ -270,6 +372,7 @@ if [ "$SKIP_TESTS" = false ]; then
         -scheme Parentodo \
         -testPlan Parentodo \
         -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+        -derivedDataPath "$DERIVED_DATA_PATH" \
         -enableCodeCoverage "$coverage" \
         -resultBundlePath "$xcresult" \
         "${filter_flags[@]}" \
@@ -438,8 +541,8 @@ if [ "$SKIP_TESTS" = false ]; then
     # View files are excluded: SwiftUI body code inflates line counts with
     # little unit-test value. UI pass is excluded too (same reason — mostly
     # View coverage that we already filter out).
-    COVERAGE=$(python3 -c "
-import sys, json, subprocess
+    if ! COVERAGE=$(python3 -c "
+import sys, json, math, subprocess
 VIEW_DIRS = ('/Views/', '/FeltDollViews.swift', '/SharedComponents.swift', 'ParentodoApp.swift', 'ObjCExceptionCatcher.m', 'AppleSignInCoordinator.swift')
 file_coverage = {}
 for xcresult in sys.argv[1:]:
@@ -459,6 +562,13 @@ for xcresult in sys.argv[1:]:
                 continue
             covered = f.get('coveredLines', 0)
             total = f.get('executableLines', 0)
+            try:
+                covered = float(covered)
+                total = float(total)
+            except (TypeError, ValueError):
+                raise RuntimeError(f'Non-numeric coverage values in {xcresult}: {path}')
+            if not math.isfinite(covered) or not math.isfinite(total) or covered < 0 or total < 0 or covered > total:
+                raise RuntimeError(f'Invalid coverage values in {xcresult}: {path}')
             prev = file_coverage.get(path, (0, 0))
             file_coverage[path] = (max(prev[0], covered), max(prev[1], total))
 total_covered = sum(c for c, _ in file_coverage.values())
@@ -467,18 +577,112 @@ if total_total > 0:
     print(f'{total_covered / total_total * 100:.1f}')
 else:
     print('0.0')
-" "$XCRESULT_UNIT" "$XCRESULT_INTEGRATION")
-
-    log "Coverage: ${COVERAGE}% (minimum: ${MIN_COVERAGE}%, merged unit+integration)"
-
-    # Compare as integers (bash doesn't do float comparison)
-    COVERAGE_INT=${COVERAGE%.*}
-    if [ "$COVERAGE_INT" -lt "$MIN_COVERAGE" ]; then
-      log "FAILED: Coverage ${COVERAGE}% is below minimum ${MIN_COVERAGE}%"
+" "$XCRESULT_UNIT" "$XCRESULT_INTEGRATION"); then
+      log "ERROR: could not calculate finite coverage from unit and integration xcresults"
       exit 1
     fi
 
-    log "Coverage check passed"
+    log "Coverage: ${COVERAGE}% (minimum: ${MIN_COVERAGE}%, merged unit+integration)"
+
+    if ! COVERAGE_GATE_RESULT=$(python3 - "$COVERAGE" "$MIN_COVERAGE" "$XCRESULT_UNIT" "$XCRESULT_INTEGRATION" "$COVERAGE_SUMMARY_PATH" <<'PYEOF'
+import json
+import math
+import os
+import sys
+import tempfile
+
+coverage_raw, minimum_raw, unit_xcresult, integration_xcresult, summary_path = sys.argv[1:]
+
+def parse_percent(raw, label):
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        raise ValueError(f"{label} is not a number: {raw!r}")
+    if not math.isfinite(value) or not 0.0 <= value <= 100.0:
+        raise ValueError(f"{label} must be finite and between 0 and 100: {raw!r}")
+    return value
+
+try:
+    coverage = parse_percent(coverage_raw, "coverage_percent")
+    minimum = parse_percent(minimum_raw, "minimum_percent")
+except ValueError as error:
+    print(f"invalid:{error}")
+    sys.exit(0)
+
+if coverage < minimum:
+    print("below")
+    sys.exit(0)
+
+canonical_results = []
+for result_path, label in (
+    (unit_xcresult, "unit_xcresult"),
+    (integration_xcresult, "integration_xcresult"),
+):
+    if not os.path.isabs(result_path) or not os.path.isdir(result_path):
+        print(f"invalid:{label} must be an existing absolute path")
+        sys.exit(0)
+    canonical_path = os.path.realpath(result_path)
+    if canonical_path != result_path:
+        print(f"invalid:{label} must be canonical")
+        sys.exit(0)
+    canonical_results.append(canonical_path)
+
+if not os.path.isabs(summary_path):
+    print("invalid:coverage summary path must be absolute")
+    sys.exit(0)
+
+payload = {
+    "schema_version": 1,
+    "coverage_percent": coverage,
+    "minimum_percent": minimum,
+    "unit_xcresult": canonical_results[0],
+    "integration_xcresult": canonical_results[1],
+    "status": "passed",
+}
+output_dir = os.path.dirname(summary_path)
+temporary_path = None
+try:
+    file_descriptor, temporary_path = tempfile.mkstemp(
+        prefix=".coverage-summary.",
+        dir=output_dir,
+    )
+    os.fchmod(file_descriptor, 0o600)
+    with os.fdopen(file_descriptor, "w", encoding="utf-8") as output:
+        json.dump(payload, output, indent=2)
+        output.write("\n")
+        output.flush()
+        os.fsync(output.fileno())
+    os.replace(temporary_path, summary_path)
+except OSError as error:
+    print(f"invalid:could not atomically write coverage summary: {error}")
+    sys.exit(0)
+finally:
+    if temporary_path and os.path.exists(temporary_path):
+        os.unlink(temporary_path)
+
+print("passed")
+PYEOF
+); then
+      log "ERROR: coverage summary validation failed"
+      exit 1
+    fi
+    case "$COVERAGE_GATE_RESULT" in
+      passed)
+        log "Coverage check passed"
+        ;;
+      below)
+        log "FAILED: Coverage ${COVERAGE}% is below minimum ${MIN_COVERAGE}%"
+        exit 1
+        ;;
+      invalid:*)
+        log "ERROR: invalid coverage result: ${COVERAGE_GATE_RESULT#invalid:}"
+        exit 1
+        ;;
+      *)
+        log "ERROR: unexpected coverage validation result: $COVERAGE_GATE_RESULT"
+        exit 1
+        ;;
+    esac
   else
     log "ERROR: Unit and integration xcresult bundles are both required for coverage"
     exit 1
@@ -489,8 +693,8 @@ else:
   # incremental build won't remove it — causing the app to crash on launch
   # when it tries to load the missing test bundle.
   log "Cleaning test artifacts from app bundle..."
-  find ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/*/Parentodo.app/PlugIns \
-    -name "*.xctest" -exec rm -rf {} + 2>/dev/null || true
+  find "$DERIVED_DATA_PATH/Build/Products" \
+    -type d -path "*/Parentodo.app/PlugIns/*.xctest" -prune -exec rm -rf {} + 2>/dev/null || true
 else
   log "Skipping tests and coverage check (--skip-tests)"
 fi
@@ -524,6 +728,7 @@ if [ "$DEVICE" = true ]; then
     -project Parentodo.xcodeproj \
     -scheme Parentodo \
     -destination "id=$DEVICE_ID" \
+    -derivedDataPath "$DERIVED_DATA_PATH" \
     -allowProvisioningUpdates \
     DEVELOPMENT_TEAM="$TEAM" \
     CODE_SIGN_STYLE=Automatic \
@@ -540,10 +745,10 @@ if [ "$DEVICE" = true ]; then
     exit 1
   fi
 
-  # Find the built .app and install on device
-  APP_PATH=$(ls -td ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphoneos/Parentodo.app 2>/dev/null | head -1)
-  if [ -z "$APP_PATH" ]; then
-    log "ERROR: Could not find Parentodo.app in DerivedData"
+  # Find the built .app in this invocation's canonical DerivedData.
+  APP_PATH="$DERIVED_DATA_PATH/Build/Products/Debug-iphoneos/Parentodo.app"
+  if [ ! -d "$APP_PATH" ]; then
+    log "ERROR: Could not find Parentodo.app in canonical DerivedData"
     exit 1
   fi
 
@@ -567,6 +772,7 @@ else
     -sdk iphonesimulator \
     -destination "platform=iOS Simulator,name=iPhone 17 Pro" \
     -configuration Debug \
+    -derivedDataPath "$DERIVED_DATA_PATH" \
     CODE_SIGN_IDENTITY=- \
     -quiet \
     > "$BUILD_LOG" 2>&1; then
@@ -579,10 +785,10 @@ else
     exit 1
   fi
 
-  # Find the built .app bundle (ls -td picks the most recent build; find|head picks filesystem order)
-  APP_PATH=$(ls -td ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator/Parentodo.app 2>/dev/null | head -1)
-  if [ -z "$APP_PATH" ]; then
-    log "ERROR: Could not find Parentodo.app in DerivedData"
+  # Find the built .app in this invocation's canonical DerivedData.
+  APP_PATH="$DERIVED_DATA_PATH/Build/Products/Debug-iphonesimulator/Parentodo.app"
+  if [ ! -d "$APP_PATH" ]; then
+    log "ERROR: Could not find Parentodo.app in canonical DerivedData"
     exit 1
   fi
 

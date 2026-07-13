@@ -12,7 +12,7 @@ final class ScheduleShiftServiceTests: XCTestCase {
         windowStart: String = "2026-04-10",
         windowEnd: String = "2026-04-17",
         status: TodoStatus = .pending,
-        shiftIntent: ShiftIntent? = ShiftIntent.none,
+        shiftIntent: ShiftIntent? = ShiftIntent.unchanged,
         createdAt: Date? = nil,
         hasScheduleRule: Bool = true,
         minIntervalFromPrevious: DateComponents? = nil

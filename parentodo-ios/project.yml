@@ -101,11 +101,7 @@ targets:
             echo "error: [SwiftLint] Fix: Run 'brew install swiftlint' in Terminal, then rebuild."
             exit 1
           fi
-          if [ "${CONFIGURATION}" = "Release" ]; then
-            swiftlint --config "${SRCROOT}/.swiftlint.yml" --strict
-          else
-            swiftlint --config "${SRCROOT}/.swiftlint.yml"
-          fi
+          swiftlint lint --strict --config "${SRCROOT}/.swiftlint.yml"
           touch "${DERIVED_FILE_DIR}/swiftlint.marker"
         inputFiles:
           - $(SRCROOT)/Parentodo/Sources

@@ -71,11 +71,14 @@ struct HabitStreak: Codable, Sendable {
         guard consecutiveMisses >= Self.missRecoveryThreshold else { return nil }
         switch consecutiveMisses {
         case 3:
-            return "It's okay to have a rough patch. Try starting with just 2 minutes today — small steps rebuild the habit."
+            return "It's okay to have a rough patch. Try starting with just 2 minutes " +
+                "today — small steps rebuild the habit."
         case 4...6:
-            return "Missing a few days is normal. Pick one small part of the habit and do just that today."
+            return "Missing a few days is normal. Pick one small part of the habit " +
+                "and do just that today."
         default:
-            return "Everyone takes breaks. When you're ready, start fresh — past streaks don't define future ones."
+            return "Everyone takes breaks. When you're ready, start fresh — past " +
+                "streaks don't define future ones."
         }
     }
 }

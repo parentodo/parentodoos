@@ -1,5 +1,9 @@
 import SwiftUI
 
+private enum SettingViewLayout {
+    static let premiumPlanVerticalInset: CGFloat = 4
+}
+
 struct SettingView: View {
     @Environment(AppState.self) private var appState
     @Environment(FamilyDataStore.self) private var store
@@ -15,8 +19,21 @@ struct SettingView: View {
     init(
         authRepository: AuthRepositoryProtocol,
         familyRepository: FamilyRepositoryProtocol,
+        userRepository: UserRepositoryProtocol
+    ) {
+        self.init(
+            authRepository: authRepository,
+            familyRepository: familyRepository,
+            userRepository: userRepository,
+            previewViewModel: nil
+        )
+    }
+
+    init(
+        authRepository: AuthRepositoryProtocol,
+        familyRepository: FamilyRepositoryProtocol,
         userRepository: UserRepositoryProtocol,
-        previewViewModel: SettingViewModel? = nil
+        previewViewModel: SettingViewModel?
     ) {
         self.authRepository = authRepository
         self.familyRepository = familyRepository
@@ -34,7 +51,7 @@ struct SettingView: View {
 
 private extension SettingView {
     private var settingsContent: some View {
-        let presentedSettings = settingsList
+        settingsList
             .navigationTitle(AppStrings.localized("settings.title", defaultValue: "Settings"))
             .navigationBarTitleDisplayMode(.inline)
             .task { configureViewModelIfNeeded() }
@@ -46,8 +63,6 @@ private extension SettingView {
                     lifecycleError: $lifecycleError
                 )
             )
-
-        return presentedSettings
     }
 
     private func configureViewModelIfNeeded() {
@@ -63,94 +78,36 @@ private extension SettingView {
 
     private var settingsList: some View {
         List {
-            familySection
-            activeGuidesSection
+            SettingFamilySection(
+                members: store.members,
+                isCreatingInvite: viewModel?.isCreatingInvite ?? true,
+                currentUserID: appState.currentUserUID,
+                memberActionTitle: memberLifecycleActionTitle,
+                onInvite: { viewModel?.createAndShareInvite() },
+                onRestore: { member in
+                    Task { await restoreMember(member) }
+                },
+                onLeave: { member in
+                    Task { await viewModel?.requestLeaveConfirmation(memberID: member.id) }
+                },
+                onArchive: { member in
+                    Task { await archiveMember(member) }
+                }
+            )
+            SettingActiveGuidesSection(
+                rows: activeGuideRows,
+                onUpgrade: { record in
+                    Task { await approveGuideUpgrade(record) }
+                },
+                onRemove: { record in
+                    Task { await unsubscribeGuide(record) }
+                }
+            )
             periodDisplaySection
             premiumPlanSection
             backupSection
             debugSection
             logoutSection
-        }
-    }
-
-    private var familySection: some View {
-        Section {
-            ForEach(store.members) { member in
-                familyMemberRow(member)
-            }
-        } header: {
-            HStack {
-                Text(AppStrings.localized("settings.family.title", defaultValue: "Family"))
-                Spacer()
-                inviteButton
-            }
-        }
-    }
-
-    private func familyMemberRow(_ member: FamilyMemberInfo) -> some View {
-        HStack(spacing: 12) {
-            AvatarImageView(style: member.avatarStyle, size: 40)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(member.name)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(.parentodoText)
-                if member.isArchived {
-                    Text(AppStrings.localized("settings.member.archived", defaultValue: "Archived"))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-            }
-
-            Spacer()
-            memberLifecycleButton(member)
-        }
-        .padding(.vertical, 4)
-    }
-
-    private var inviteButton: some View {
-        Button {
-            viewModel?.createAndShareInvite()
-        } label: {
-            Image(systemName: "plus.circle.fill")
-                .font(.system(size: 22))
-                .foregroundColor(.parentodoPinkDark)
-        }
-        .disabled(viewModel?.isCreatingInvite ?? true)
-        .accessibilityLabel(
-            AppStrings.localized(
-                "settings.invite.accessibility_label",
-                defaultValue: "Invite a family member"
-            )
-        )
-    }
-
-    @ViewBuilder
-    private func memberLifecycleButton(_ member: FamilyMemberInfo) -> some View {
-        if member.isArchived {
-            Button(AppStrings.localized("settings.member.restore", defaultValue: "Restore")) {
-                Task { await restoreMember(member) }
-            }
-            .font(.system(size: 14, weight: .medium))
-            .foregroundColor(.parentodoPinkDark)
-        } else {
-            Button(memberLifecycleActionTitle(member)) {
-                if member.isParent && member.userId == appState.currentUserUID {
-                    Task { await viewModel?.requestLeaveConfirmation(memberID: member.id) }
-                } else {
-                    Task { await archiveMember(member) }
-                }
-            }
-            .font(.system(size: 14, weight: .medium))
-            .foregroundColor(.parentodoPinkDark)
-        }
-    }
-
-    private var activeGuidesSection: some View {
-        Section(AppStrings.localized("settings.active_guides.title", defaultValue: "Active Guides")) {
-            ForEach(activeGuideRows) { row in
-                activeGuideRow(row)
-            }
         }
     }
 
@@ -160,38 +117,6 @@ private extension SettingView {
             availableGuides: store.availableGuides,
             membersById: store.membersById
         ) ?? []
-    }
-
-    private func activeGuideRow(_ row: SettingViewModel.GuidePresentationRow) -> some View {
-        HStack(spacing: 12) {
-            Text(row.icon)
-                .font(.system(size: 20))
-                .frame(width: 32, height: 32)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(row.title)
-                    .font(.system(size: 16))
-                    .foregroundColor(.parentodoText)
-                Text(row.subjectSummary)
-                    .font(.body)
-                    .foregroundColor(.secondary)
-            }
-
-            Spacer()
-
-            if row.hasPendingUpgrade {
-                Button(AppStrings.localized("settings.guide.upgrade", defaultValue: "Upgrade")) {
-                    Task { await approveGuideUpgrade(row.record) }
-                }
-                .font(.system(size: 14))
-                .foregroundColor(.parentodoPinkDark)
-            }
-
-            Button(AppStrings.localized("settings.guide.remove", defaultValue: "Remove"), role: .destructive) {
-                Task { await unsubscribeGuide(row.record) }
-            }
-            .font(.system(size: 14))
-        }
     }
 
     private var periodDisplaySection: some View {
@@ -205,7 +130,7 @@ private extension SettingView {
 
     private var premiumPlanSection: some View {
         Section {
-            HStack(spacing: 12) {
+            HStack(spacing: DSSpacing.gapMd) {
                 Image(systemName: "star.fill")
                     .font(.system(size: 20))
                     .foregroundColor(.yellow)
@@ -216,7 +141,7 @@ private extension SettingView {
 
                 Spacer()
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, SettingViewLayout.premiumPlanVerticalInset)
         }
     }
 
@@ -291,7 +216,9 @@ private extension SettingView {
             }
         )
     }
+}
 
+private extension SettingView {
 
     private func archiveMember(_ member: FamilyMemberInfo) async {
         guard let uid = appState.currentUserUID else { return }

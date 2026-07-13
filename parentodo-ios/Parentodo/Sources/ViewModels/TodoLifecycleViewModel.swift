@@ -13,8 +13,8 @@ final class TodoLifecycleViewModel {
     var pendingPermanentDeleteTodo: Todo?
     var errorMessage: String?
 
-    private let transitionService: TodoStatusTransitionService
-    private let nowProvider: () -> Date
+    let transitionService: TodoStatusTransitionService
+    let nowProvider: () -> Date
 
     init(
         transitionService: TodoStatusTransitionService = TodoStatusTransitionService(),
@@ -157,124 +157,4 @@ final class TodoLifecycleViewModel {
         }
     }
 
-    func permanentDeleteState(for todo: Todo, store: FamilyDataStore) -> PermanentDeleteUIState {
-        switch transitionService.purgeConfirmationState(
-            todo: todo,
-            now: nowProvider(),
-            archivedMemberProtected: isArchivedMemberProtected(todo, store: store)
-        ) {
-        case .requiresConfirmation:
-            return .requiresConfirmation
-        case let .requiresUndoWindow(pendingPurgeAt):
-            return .requiresUndoWindow(pendingPurgeAt)
-        case let .unavailable(message):
-            return .unavailable(message)
-        }
-    }
-
-    func requestPermanentDeleteConfirmation(for todo: Todo, store: FamilyDataStore) {
-        errorMessage = nil
-        switch permanentDeleteState(for: todo, store: store) {
-        case .requiresConfirmation:
-            pendingPermanentDeleteTodo = todo
-        case .requiresUndoWindow:
-            errorMessage = "Permanent delete is available after the undo window ends."
-        case let .unavailable(message):
-            errorMessage = message
-        }
-    }
-
-    func cancelPermanentDeleteConfirmation() {
-        pendingPermanentDeleteTodo = nil
-    }
-
-    func confirmPermanentDelete(store: FamilyDataStore) {
-        guard let todo = pendingPermanentDeleteTodo else { return }
-        let latestTodo = store.todos.first { $0.id == todo.id } ?? todo
-        errorMessage = nil
-        switch permanentDeleteState(for: latestTodo, store: store) {
-        case .requiresConfirmation:
-            do {
-                _ = try store.currentActorMemberId()
-                store.permanentlyDeleteTodo(latestTodo.id, now: nowProvider())
-                pendingPermanentDeleteTodo = nil
-            } catch {
-                errorMessage = error.localizedDescription
-            }
-        case .requiresUndoWindow:
-            errorMessage = "Permanent delete is available after the undo window ends."
-            pendingPermanentDeleteTodo = nil
-        case let .unavailable(message):
-            errorMessage = message
-            pendingPermanentDeleteTodo = nil
-        }
-    }
-
-    private func runValidatedTransition(
-        store: FamilyDataStore,
-        todo: Todo,
-        action: (TodoStatusTransitionService, String, Date, Bool) throws -> Void
-    ) {
-        errorMessage = nil
-        do {
-            let actorMemberId = try store.currentActorMemberId()
-            try action(
-                transitionService,
-                actorMemberId,
-                nowProvider(),
-                archivedMemberProtected(todo, store: store)
-            )
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func canApply(_ action: TodoLifecycleAction, to todo: Todo, store: FamilyDataStore? = nil) -> Bool {
-        do {
-            switch action {
-            case .archive:
-                _ = try transitionService.archive(
-                    todo: todo,
-                    actorMemberId: "preview",
-                    now: nowProvider()
-                )
-            case .restore:
-                _ = try transitionService.restore(
-                    todo: todo,
-                    actorMemberId: "preview",
-                    now: nowProvider(),
-                    archivedMemberProtected: archivedMemberProtected(todo, store: store)
-                )
-            case .softDelete:
-                _ = try transitionService.softDelete(
-                    todo: todo,
-                    actorMemberId: "preview",
-                    now: nowProvider(),
-                    archivedMemberProtected: archivedMemberProtected(todo, store: store)
-                )
-            case .undoDelete:
-                _ = try transitionService.undoDelete(
-                    todo: todo,
-                    actorMemberId: "preview",
-                    now: nowProvider(),
-                    archivedMemberProtected: archivedMemberProtected(todo, store: store)
-                )
-            case .purge:
-                return false
-            }
-            return true
-        } catch {
-            return false
-        }
-    }
-
-    private func isArchivedMemberProtected(_ todo: Todo, store: FamilyDataStore) -> Bool {
-        archivedMemberProtected(todo, store: store)
-    }
-
-    private func archivedMemberProtected(_ todo: Todo, store: FamilyDataStore?) -> Bool {
-        guard let store else { return false }
-        guard let subjectMemberId = todo.subjectMemberId else { return false }
-        return store.members.first { $0.id == subjectMemberId }?.isArchived == true
-    }
 }

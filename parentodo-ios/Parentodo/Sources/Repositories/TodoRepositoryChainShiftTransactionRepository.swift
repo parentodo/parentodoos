@@ -5,35 +5,31 @@ import FirebaseFirestore
 extension TodoRepository {
     func shiftTodosWithChainCommitted(
         familyId: String,
-        targetTodoId: String,
-        affectedTodoIds: [String],
-        offset: DateComponents,
-        actorMemberId: String,
-        expectedUpdatedAtByTodoId: [String: Date]
+        payload: TodoScheduleShiftPayload
     ) async throws -> [Todo] {
-        try validateActorMemberId(actorMemberId)
-        try ScheduleShiftService.validateShiftOffset(offset)
+        try validateActorMemberId(payload.actorMemberId)
+        try ScheduleShiftService.validateShiftOffset(payload.offset)
 
-        let normalizedTodoIds = Array(Set(affectedTodoIds + [targetTodoId])).sorted()
-        guard !normalizedTodoIds.isEmpty, normalizedTodoIds.contains(targetTodoId) else {
+        let normalizedTodoIds = Array(Set(payload.affectedTodoIds + [payload.targetTodoId])).sorted()
+        guard !normalizedTodoIds.isEmpty, normalizedTodoIds.contains(payload.targetTodoId) else {
             throw TodoLifecycleAPIError.invalidRequest("Incomplete chain scope")
         }
-        let expectedIds = Set(expectedUpdatedAtByTodoId.keys)
+        let expectedIds = Set(payload.expectedUpdatedAtByTodoId.keys)
         guard expectedIds == Set(normalizedTodoIds),
-              expectedUpdatedAtByTodoId.count == normalizedTodoIds.count else {
+              payload.expectedUpdatedAtByTodoId.count == normalizedTodoIds.count else {
             throw TodoLifecycleAPIError.invalidRequest("Incomplete chain revisions")
         }
-        let payload = TodoScheduleShiftPayload(
-            targetTodoId: targetTodoId,
-            offset: offset,
+        let normalizedPayload = TodoScheduleShiftPayload(
+            targetTodoId: payload.targetTodoId,
+            offset: payload.offset,
             affectedTodoIds: normalizedTodoIds,
-            actorMemberId: actorMemberId,
-            expectedUpdatedAtByTodoId: expectedUpdatedAtByTodoId
+            actorMemberId: payload.actorMemberId,
+            expectedUpdatedAtByTodoId: payload.expectedUpdatedAtByTodoId
         )
         let operation = TodoMutationOperation(
             familyId: familyId,
             actorUID: try requiredOperationActorUID(),
-            payload: .scheduleShift(payload)
+            payload: .scheduleShift(normalizedPayload)
         )
         let result = try await enqueueAndReplay(operation)
         guard Set(result.todos.map(\.id)) == Set(normalizedTodoIds) else {

@@ -1,0 +1,125 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const test = require("node:test");
+
+const sourcePath = path.join(__dirname, "preflight-doctor.sh");
+const source = fs.readFileSync(sourcePath, "utf8");
+
+function writeExecutable(filePath, contents) {
+  fs.writeFileSync(filePath, contents, { mode: 0o755 });
+}
+
+function makeFixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-preflight-"));
+  const mainRepo = path.join(root, "parentodoos");
+  const worktreeName = `worktree-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const worktree = path.join(root, worktreeName);
+  const iosDir = path.join(worktree, "parentodo-ios");
+  const scriptsDir = path.join(worktree, "scripts");
+  const binDir = path.join(root, "bin");
+  fs.mkdirSync(path.join(mainRepo, ".git"), { recursive: true });
+  fs.mkdirSync(path.join(iosDir, "Parentodo", "Resources"), { recursive: true });
+  fs.mkdirSync(scriptsDir, { recursive: true });
+  fs.mkdirSync(binDir, { recursive: true });
+  fs.copyFileSync(sourcePath, path.join(scriptsDir, "preflight-doctor.sh"));
+  fs.writeFileSync(path.join(iosDir, "GoogleService-Info-dev.plist"), "source\n");
+  fs.writeFileSync(path.join(iosDir, "Parentodo", "Resources", "GoogleService-Info.plist"), "generated\n");
+  fs.writeFileSync(path.join(iosDir, "project.yml"), "DEBUG_INFORMATION_FORMAT: dwarf-with-dsym\n");
+
+  writeExecutable(
+    path.join(binDir, "git"),
+    `#!/bin/bash
+case "\${1:-}" in
+  rev-parse)
+    case "\${2:-}" in
+      --show-toplevel) printf '%s\\n' "$PREFLIGHT_TEST_TOPLEVEL" ;;
+      --git-common-dir) printf '%s\\n' "$PREFLIGHT_TEST_COMMON_DIR" ;;
+      --abbrev-ref) printf '%s\\n' dev/build ;;
+    esac
+    ;;
+  worktree) printf '%s\\n' "$PREFLIGHT_TEST_TOPLEVEL" ;;
+  status) exit 0 ;;
+esac
+`,
+  );
+  writeExecutable(
+    path.join(binDir, "firebase"),
+    "#!/bin/bash\nif [ \"${1:-}\" = use ]; then printf '%s\\n' 'parentodo-4e4c6 (current)'; fi\n",
+  );
+  writeExecutable(
+    path.join(binDir, "pgrep"),
+    "#!/bin/bash\nif [ \"${1:-}\" = -fl ] && [ \"${2:-}\" = xcodebuild ]; then printf '%s\\n' '999 xcodebuild'; exit 0; fi\nexit 1\n",
+  );
+  writeExecutable(path.join(binDir, "du"), "#!/bin/bash\nprintf '%s\\n' '0'\n");
+  writeExecutable(path.join(binDir, "ps"), "#!/bin/bash\nexit 0\n");
+
+  const isolatedPath = path.join("/tmp", `wt-${worktreeName}`);
+  t.after(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(isolatedPath, { recursive: true, force: true });
+  });
+
+  return {
+    root,
+    worktree,
+    binDir,
+    scriptPath: path.join(scriptsDir, "preflight-doctor.sh"),
+    isolatedPath,
+  };
+}
+
+function runPreflight(fixture, handoffPath) {
+  return spawnSync("bash", [fixture.scriptPath, "--quiet"], {
+    cwd: fixture.worktree,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH}`,
+      PREFLIGHT_TEST_TOPLEVEL: fixture.worktree,
+      PREFLIGHT_TEST_COMMON_DIR: path.join(fixture.root, "parentodoos", ".git"),
+      PREFLIGHT_DD_HANDOFF_PATH: handoffPath,
+      PREFLIGHT_JSON_PATH: path.join(fixture.root, "preflight.json"),
+      PREFLIGHT_EMULATOR_LOCK_DIR: path.join(fixture.root, "emulator.lock"),
+      PREFLIGHT_EMULATOR_OWNER_FILE: path.join(fixture.root, "emulator.owner"),
+    },
+  });
+}
+
+test("preflight doctor uses a process-unique handoff and never restores the legacy shared handoff", () => {
+  assert.match(source, /PREFLIGHT_DD_HANDOFF_PATH="\/tmp\/parentodo-preflight-dd-path\.\$\$"/);
+  assert.match(source, /PREFLIGHT_DD_HANDOFF_EXTERNAL=true/);
+  assert.match(source, /write_preflight_dd_handoff/);
+  assert.match(source, /printf '%s\\n' "\$derived_data_path" > "\$PREFLIGHT_DD_HANDOFF_PATH"/);
+  assert.match(source, /PREFLIGHT_DD_HANDOFF_OWNED=true/);
+  assert.match(source, /rm -f "\$PREFLIGHT_DD_HANDOFF_PATH"/);
+  assert.doesNotMatch(source, /echo "\$isolated" > \/tmp\/parentodo-preflight-dd-path(?:\s|$)/);
+});
+
+test("preflight doctor writes only its supplied current-invocation handoff", (t) => {
+  const fixture = makeFixture(t);
+  const currentHandoff = path.join(fixture.root, "current-handoff");
+  const foreignHandoff = path.join(fixture.root, "foreign-handoff");
+  fs.writeFileSync(currentHandoff, "\n", { mode: 0o600 });
+  fs.writeFileSync(foreignHandoff, "foreign\n", { mode: 0o600 });
+
+  const result = runPreflight(fixture, currentHandoff);
+  assert.equal(result.status, 1, result.stderr);
+  assert.equal(fs.readFileSync(currentHandoff, "utf8"), `${fixture.isolatedPath}\n`);
+  assert.equal(fs.readFileSync(foreignHandoff, "utf8"), "foreign\n");
+  assert.equal(JSON.parse(fs.readFileSync(path.join(fixture.root, "preflight.json"), "utf8")).status, "fix_applied");
+});
+
+test("preflight doctor refuses a symlinked handoff instead of overwriting it", (t) => {
+  const fixture = makeFixture(t);
+  const target = path.join(fixture.root, "handoff-target");
+  const handoff = path.join(fixture.root, "handoff-link");
+  fs.writeFileSync(target, "foreign\n", { mode: 0o600 });
+  fs.symlinkSync(target, handoff);
+
+  const result = runPreflight(fixture, handoff);
+  assert.equal(result.status, 2, result.stderr);
+  assert.equal(fs.readFileSync(target, "utf8"), "foreign\n");
+});

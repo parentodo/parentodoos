@@ -1,0 +1,168 @@
+import Foundation
+
+struct RescheduleCoordinatorContext {
+    let now: Date
+    let openTodos: [Todo]
+    let members: [FamilyMemberInfo]
+    let briefingConfig: BriefingConfig
+    let habitStreaks: [String: HabitStreak]
+
+    @MainActor
+    init(coordinator: RescheduleCoordinator) {
+        now = Date()
+        openTodos = coordinator.todos.filter { $0.status.isActive }
+        members = coordinator.members
+        briefingConfig = coordinator.briefingConfig
+        habitStreaks = coordinator.habitStreaks
+    }
+}
+
+private struct RescheduleTracks {
+    var individual: [Todo]
+    var briefing: [Todo]
+}
+
+private struct RescheduleDescriptorGroups {
+    var fixed: [NotificationDescriptor]
+    var dynamic: [NotificationDescriptor]
+}
+
+extension RescheduleCoordinator {
+
+    func performReschedule() async {
+        let context = RescheduleCoordinatorContext(coordinator: self)
+        removePreviousLaunchNotificationsIfNeeded()
+
+        let descriptorGroups = notificationDescriptors(for: context)
+        let allocated = SlotAllocator.allocate(
+            fixed: descriptorGroups.fixed,
+            dynamic: descriptorGroups.dynamic
+        )
+        await reconcile(allocated, using: context)
+
+        #if DEBUG
+        finishRescheduleForTesting()
+        #endif
+    }
+
+    private func removePreviousLaunchNotificationsIfNeeded() {
+        guard !Self.processLaunchCleanupDone else { return }
+        notificationCenter.removeAllPendingNotifications()
+        Self.processLaunchCleanupDone = true
+    }
+
+    private func notificationDescriptors(
+        for context: RescheduleCoordinatorContext
+    ) -> RescheduleDescriptorGroups {
+        let tracks = Self.classifiedTracks(for: context)
+        let habits = tracks.individual.filter { $0.taskType == .dailyRecurringHabit }
+        let habitDescriptors = Self.habitDescriptors(for: habits, context: context)
+        let briefingDescriptors = Self.briefingDescriptors(for: tracks.briefing, context: context)
+
+        var fixed = habitDescriptors.fixed
+        fixed.append(contentsOf: briefingDescriptors.fixed)
+        var dynamic = Self.hardLegalDescriptors(for: tracks.individual, context: context)
+        dynamic.append(contentsOf: habitDescriptors.dynamic)
+        dynamic.append(contentsOf: briefingDescriptors.dynamic)
+        return RescheduleDescriptorGroups(fixed: fixed, dynamic: dynamic)
+    }
+
+    private static func classifiedTracks(
+        for context: RescheduleCoordinatorContext
+    ) -> RescheduleTracks {
+        context.openTodos.reduce(
+            into: RescheduleTracks(individual: [], briefing: [])
+        ) { tracks, todo in
+            if isIndividualTrack(todo, today: context.now) {
+                tracks.individual.append(todo)
+            } else {
+                tracks.briefing.append(todo)
+            }
+        }
+    }
+
+    private static func isIndividualTrack(_ todo: Todo, today: Date) -> Bool {
+        if PromotionEngine.checkAutoPromotion(todo: todo, today: today) != nil {
+            return true
+        }
+        return TrackClassifier.classify(todo: todo) == .track1Individual
+    }
+
+    private static func hardLegalDescriptors(
+        for todos: [Todo],
+        context: RescheduleCoordinatorContext
+    ) -> [NotificationDescriptor] {
+        todos
+            .filter { $0.taskType == .hardLegalDeadline }
+            .flatMap { HardLegalScheduler.schedule(for: $0, now: context.now) }
+    }
+
+    private static func habitDescriptors(
+        for todos: [Todo],
+        context: RescheduleCoordinatorContext
+    ) -> RescheduleDescriptorGroups {
+        let initial = habitInitialDescriptors(for: todos, context: context)
+        let followUps = todos.flatMap { habitFollowUpDescriptors(for: $0, context: context) }
+        return RescheduleDescriptorGroups(fixed: initial, dynamic: followUps)
+    }
+
+    private static func habitInitialDescriptors(
+        for todos: [Todo],
+        context: RescheduleCoordinatorContext
+    ) -> [NotificationDescriptor] {
+        DailyHabitScheduler.initialDescriptors(for: todos, now: context.now).map { descriptor in
+            guard let todoId = descriptor.userInfo[NotificationUserInfoKey.todoId],
+                  let suggestion = context.habitStreaks[todoId]?.missRecoverySuggestion else {
+                return descriptor
+            }
+            return Self.descriptor(replacingBodyOf: descriptor, with: suggestion)
+        }
+    }
+
+    private static func habitFollowUpDescriptors(
+        for todo: Todo,
+        context: RescheduleCoordinatorContext
+    ) -> [NotificationDescriptor] {
+        let streak = context.habitStreaks[todo.id]
+        guard streak?.shouldCooldown != true else { return [] }
+
+        let descriptors = DailyHabitScheduler.followUpDescriptors(
+            for: todo,
+            forDate: context.now,
+            now: context.now
+        )
+        guard let suggestion = streak?.missRecoverySuggestion else { return descriptors }
+        return descriptors.map { Self.descriptor(replacingBodyOf: $0, with: suggestion) }
+    }
+
+    private static func briefingDescriptors(
+        for todos: [Todo],
+        context: RescheduleCoordinatorContext
+    ) -> RescheduleDescriptorGroups {
+        let descriptors = BriefingScheduler.descriptors(
+            track2Todos: todos,
+            today: context.now,
+            briefingConfig: context.briefingConfig
+        )
+        return RescheduleDescriptorGroups(
+            fixed: descriptors.filter(\.repeats),
+            dynamic: descriptors.filter { !$0.repeats }
+        )
+    }
+
+    private static func descriptor(
+        replacingBodyOf descriptor: NotificationDescriptor,
+        with body: String
+    ) -> NotificationDescriptor {
+        NotificationDescriptor(
+            identifier: descriptor.identifier,
+            title: descriptor.title,
+            body: body,
+            triggerDate: descriptor.triggerDate,
+            repeats: descriptor.repeats,
+            priority: descriptor.priority,
+            categoryIdentifier: descriptor.categoryIdentifier,
+            userInfo: descriptor.userInfo
+        )
+    }
+}

@@ -3,7 +3,7 @@ import Foundation
 extension FamilyDataStore {
     func encodeShiftIntent(_ intent: ShiftIntent) -> [String: Any] {
         switch intent {
-        case .none:
+        case .unchanged:
             return ["kind": "none"]
         case .relativeOffset(let offset):
             return [

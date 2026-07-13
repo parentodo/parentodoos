@@ -58,9 +58,16 @@ IOS_SUBDIR="parentodo-ios"
 PLIST_SOURCE_NAME="GoogleService-Info-dev.plist"
 PLIST_RESOURCE_REL="Parentodo/Resources/GoogleService-Info.plist"
 DERIVED_DATA_GB_THRESHOLD=5
-EMULATOR_LOCK_DIR="/tmp/parentodo-emulators.lock"
-EMULATOR_OWNER_FILE="/tmp/parentodo-emulators/owner"
-JSON_PATH="/tmp/parentodo-preflight.json"
+EMULATOR_LOCK_DIR="${PREFLIGHT_EMULATOR_LOCK_DIR:-/tmp/parentodo-emulators.lock}"
+EMULATOR_OWNER_FILE="${PREFLIGHT_EMULATOR_OWNER_FILE:-/tmp/parentodo-emulators/owner}"
+JSON_PATH="${PREFLIGHT_JSON_PATH:-/tmp/parentodo-preflight.json}"
+if [ -n "${PREFLIGHT_DD_HANDOFF_PATH:-}" ]; then
+  PREFLIGHT_DD_HANDOFF_EXTERNAL=true
+else
+  PREFLIGHT_DD_HANDOFF_PATH="/tmp/parentodo-preflight-dd-path.$$"
+  PREFLIGHT_DD_HANDOFF_EXTERNAL=false
+fi
+PREFLIGHT_DD_HANDOFF_OWNED=false
 
 # ── State ───────────────────────────────────────────────────────────────────
 # Each check appends a compact record: "id|severity|passed|applied|msg|remediation"
@@ -91,6 +98,36 @@ record() {
   esac
   [ "$4" = "true" ] && AUTO_FIXES+=("$5")
 }
+cleanup_preflight_dd_handoff() {
+  local exit_status=$?
+  if [ "$PREFLIGHT_DD_HANDOFF_OWNED" = true ] \
+     && [ -f "$PREFLIGHT_DD_HANDOFF_PATH" ] \
+     && [ ! -L "$PREFLIGHT_DD_HANDOFF_PATH" ]; then
+    rm -f "$PREFLIGHT_DD_HANDOFF_PATH" || true
+  fi
+  return "$exit_status"
+}
+
+write_preflight_dd_handoff() {
+  local derived_data_path="$1"
+
+  if [ "$PREFLIGHT_DD_HANDOFF_EXTERNAL" = false ]; then
+    if [ -e "$PREFLIGHT_DD_HANDOFF_PATH" ] || [ -L "$PREFLIGHT_DD_HANDOFF_PATH" ]; then
+      return 1
+    fi
+    if ! (umask 077; set -o noclobber; : > "$PREFLIGHT_DD_HANDOFF_PATH"); then
+      return 1
+    fi
+    PREFLIGHT_DD_HANDOFF_OWNED=true
+  fi
+
+  if [ ! -f "$PREFLIGHT_DD_HANDOFF_PATH" ] || [ -L "$PREFLIGHT_DD_HANDOFF_PATH" ]; then
+    return 1
+  fi
+  printf '%s\n' "$derived_data_path" > "$PREFLIGHT_DD_HANDOFF_PATH"
+}
+
+trap cleanup_preflight_dd_handoff EXIT
 
 # ── Resolve repo context early (needed by almost every check) ───────────────
 REPO_TOPLEVEL="$(git rev-parse --show-toplevel 2>/dev/null || echo "")"
@@ -275,9 +312,16 @@ check_dd_lock() {
   local isolated="/tmp/wt-$WORKTREE_NAME"
   if [ "$IS_WORKTREE" = true ]; then
     info "concurrent xcodebuild detected ($active_count); recommending -derivedDataPath $isolated"
-    mkdir -p "$isolated"
-    # Export for callers that source this script; also emit to a file for local-build.sh to pick up.
-    echo "$isolated" > /tmp/parentodo-preflight-dd-path
+    if ! mkdir -p "$isolated"; then
+      err "could not create isolated DerivedData at $isolated"
+      record dd_lock refuse false false "could not create isolated DerivedData" manual
+      return
+    fi
+    if ! write_preflight_dd_handoff "$isolated"; then
+      err "could not write this invocation's DerivedData handoff"
+      record dd_lock refuse false false "could not write DerivedData handoff" manual
+      return
+    fi
     export XCODEBUILD_DERIVED_DATA_PATH="$isolated"
     warn "concurrent xcodebuild → using isolated DD at $isolated"
     record dd_lock warn true true "isolated DerivedData to $isolated" auto

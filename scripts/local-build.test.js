@@ -1,0 +1,267 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const test = require("node:test");
+
+const sourcePath = path.join(__dirname, "local-build.sh");
+const source = fs.readFileSync(sourcePath, "utf8");
+
+function writeExecutable(filePath, contents) {
+  fs.writeFileSync(filePath, contents, { mode: 0o755 });
+}
+
+function makeFixture(t, { preflightContents } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-local-build-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const scriptsDir = path.join(root, "scripts");
+  const iosDir = path.join(root, "parentodo-ios");
+  const binDir = path.join(root, "bin");
+  fs.mkdirSync(path.join(iosDir, "ParentodoTests", "Integration"), { recursive: true });
+  fs.mkdirSync(binDir, { recursive: true });
+  fs.mkdirSync(scriptsDir, { recursive: true });
+  fs.copyFileSync(sourcePath, path.join(scriptsDir, "local-build.sh"));
+  fs.writeFileSync(
+    path.join(scriptsDir, "emulator-lib.sh"),
+    [
+      "start_or_reuse_emulators() { return 0; }",
+      "cleanup_emulators() { return 0; }",
+      "emulators_running() { return 0; }",
+      "",
+    ].join("\n"),
+  );
+  writeExecutable(
+    path.join(scriptsDir, "preflight-doctor.sh"),
+    preflightContents ?? "#!/bin/bash\nexit 0\n",
+  );
+
+  writeExecutable(
+    path.join(binDir, "xcodebuild"),
+    `#!/bin/bash
+set -eu
+printf '%s\\n' "$*" >> "$XCODEBUILD_LOG"
+mode="$1"
+derived_data=""
+result_bundle=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -derivedDataPath) derived_data="$2"; shift 2 ;;
+    -resultBundlePath) result_bundle="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+if [ "$mode" = test ]; then
+  case "\${SKIP_XCRESULT_LABEL:-}" in
+    unit) if [[ "$result_bundle" == *Parentodo-unit.xcresult ]]; then exit 0; fi ;;
+    integration) if [[ "$result_bundle" == *Parentodo-integration.xcresult ]]; then exit 0; fi ;;
+  esac
+  mkdir -p "$result_bundle"
+  mkdir -p "$derived_data/Build/Products/Debug-iphonesimulator/Parentodo.app/PlugIns/Injected.xctest"
+else
+  mkdir -p "$derived_data/Build/Products/Debug-iphonesimulator/Parentodo.app"
+  mkdir -p "$derived_data/Build/Products/Debug-iphoneos/Parentodo.app"
+fi
+`,
+  );
+  writeExecutable(
+    path.join(binDir, "xcodegen"),
+    "#!/bin/bash\nexit 0\n",
+  );
+  writeExecutable(
+    path.join(binDir, "curl"),
+    "#!/bin/bash\nexit 0\n",
+  );
+  writeExecutable(
+    path.join(binDir, "open"),
+    "#!/bin/bash\nexit 0\n",
+  );
+  writeExecutable(
+    path.join(binDir, "xcrun"),
+    `#!/bin/bash
+if [ "\${1:-}" = xccov ]; then
+  case "\${FAKE_COVERAGE_MODE:-passed}" in
+    below) printf '%s\\n' '{"targets":[{"name":"Parentodo.app","files":[{"path":"/Sources/File.swift","coveredLines":79,"executableLines":100}]}]}' ;;
+    nonfinite) printf '%s\\n' '{"targets":[{"name":"Parentodo.app","files":[{"path":"/Sources/File.swift","coveredLines":NaN,"executableLines":100}]}]}' ;;
+    *) printf '%s\\n' '{"targets":[{"name":"Parentodo.app","files":[{"path":"/Sources/File.swift","coveredLines":85,"executableLines":100}]}]}' ;;
+  esac
+fi
+exit 0
+`,
+  );
+
+  fs.writeFileSync(
+    path.join(iosDir, "ParentodoTests", "Integration", "SampleIntegrationTests.swift"),
+    "final class SampleIntegrationTests {}\n",
+  );
+
+  return {
+    root,
+    iosDir,
+    binDir,
+    localBuild: path.join(scriptsDir, "local-build.sh"),
+    xcodebuildLog: path.join(root, "xcodebuild.log"),
+    buildLog: path.join(root, "build.log"),
+  };
+}
+
+function runLocalBuild(fixture, options = {}) {
+  const environment = {
+    ...process.env,
+    PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH}`,
+    PARENTODO_BUILD_LOG: fixture.buildLog,
+    XCODEBUILD_LOG: fixture.xcodebuildLog,
+    DEVELOPMENT_TEAM: "TESTTEAM",
+    ...options.environment,
+  };
+  if (options.callerPath === undefined) {
+    delete environment.XCODEBUILD_DERIVED_DATA_PATH;
+  } else {
+    environment.XCODEBUILD_DERIVED_DATA_PATH = options.callerPath;
+  }
+  return spawnSync(
+    "bash",
+    [fixture.localBuild, ...(options.args ?? ["--skip-preflight", "--skip-tests"])],
+    { cwd: fixture.root, env: environment, encoding: "utf8" },
+  );
+}
+
+function xcodebuildCalls(fixture) {
+  if (!fs.existsSync(fixture.xcodebuildLog)) return [];
+  return fs.readFileSync(fixture.xcodebuildLog, "utf8").trim().split("\n").filter(Boolean);
+}
+
+test("local-build captures and validates canonical DerivedData precedence", () => {
+  assert.match(source, /CALLER_DERIVED_DATA_PATH="\$\{XCODEBUILD_DERIVED_DATA_PATH:-\}"/);
+  assert.match(source, /PREFLIGHT_DD_HANDOFF="\/tmp\/parentodo-preflight-dd-path\.\$\$"/);
+  assert.match(source, /if \[ -n "\$CALLER_DERIVED_DATA_PATH" \]/);
+  assert.match(source, /elif \[ -n "\$PREFLIGHT_DD_PATH" \]/);
+  assert.match(source, /candidate="\$IOS_DIR\/\.derivedData"/);
+  assert.match(source, /DerivedData path must be absolute/);
+  assert.match(source, /DerivedData path must not be a symlink/);
+  assert.match(source, /could not create \$source DerivedData path/);
+});
+
+test("local-build passes the canonical path to every xcodebuild command", () => {
+  assert.equal((source.match(/\bxcodebuild (?:test|build) \\/g) ?? []).length, 3);
+  assert.equal((source.match(/-derivedDataPath "\$DERIVED_DATA_PATH"/g) ?? []).length, 3);
+});
+
+test("local-build has no global DerivedData lookup and uses only canonical cleanup and app paths", () => {
+  assert.doesNotMatch(source, /Library\/Developer\/Xcode\/DerivedData\/Parentodo-/);
+  assert.match(source, /find "\$DERIVED_DATA_PATH\/Build\/Products"/);
+  assert.match(source, /APP_PATH="\$DERIVED_DATA_PATH\/Build\/Products\/Debug-iphoneos\/Parentodo\.app"/);
+  assert.match(source, /APP_PATH="\$DERIVED_DATA_PATH\/Build\/Products\/Debug-iphonesimulator\/Parentodo\.app"/);
+});
+
+test("caller, current handoff, and default DerivedData paths take precedence in order", (t) => {
+  const callerFixture = makeFixture(t);
+  const callerPath = path.join(callerFixture.root, "caller-dd");
+  let result = runLocalBuild(callerFixture, { callerPath });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(xcodebuildCalls(callerFixture)[0].includes(`-derivedDataPath ${fs.realpathSync(callerPath)}`));
+
+  const handoffPath = path.join(os.tmpdir(), `parentodo-preflight-dd-path.foreign-${process.pid}-${Date.now()}`);
+  const foreignContents = path.join(callerFixture.root, "foreign-dd");
+  fs.writeFileSync(handoffPath, `${foreignContents}\n`, { mode: 0o600 });
+  t.after(() => fs.rmSync(handoffPath, { force: true }));
+
+  const handoffFixture = makeFixture(t, {
+    preflightContents: `#!/bin/bash
+set -eu
+printf '%s\\n' "$PREFLIGHT_DD_HANDOFF_PATH" > "$PREFLIGHT_STUB_LOG"
+printf '%s\\n' "$PREFLIGHT_STUB_DD" > "$PREFLIGHT_DD_HANDOFF_PATH"
+`,
+  });
+  const handoffDerivedData = path.join(handoffFixture.root, "handoff-dd");
+  const handoffLog = path.join(handoffFixture.root, "handoff.log");
+  result = runLocalBuild(handoffFixture, {
+    args: ["--skip-tests"],
+    environment: {
+      PREFLIGHT_STUB_DD: handoffDerivedData,
+      PREFLIGHT_STUB_LOG: handoffLog,
+    },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(xcodebuildCalls(handoffFixture)[0].includes(`-derivedDataPath ${fs.realpathSync(handoffDerivedData)}`));
+  const ownedHandoff = fs.readFileSync(handoffLog, "utf8").trim();
+  assert.equal(fs.existsSync(ownedHandoff), false);
+  assert.equal(fs.readFileSync(handoffPath, "utf8"), `${foreignContents}\n`);
+
+  const defaultFixture = makeFixture(t);
+  result = runLocalBuild(defaultFixture);
+  assert.equal(result.status, 0, result.stderr);
+  const defaultPath = fs.realpathSync(path.join(defaultFixture.iosDir, ".derivedData"));
+  assert.ok(xcodebuildCalls(defaultFixture)[0].includes(`-derivedDataPath ${defaultPath}`));
+});
+
+test("local-build rejects relative, symlink, uncreatable, and invalid handoff paths", (t) => {
+  const fixture = makeFixture(t);
+  let result = runLocalBuild(fixture, { callerPath: "relative-derived-data" });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout, /must be absolute/);
+
+  const symlinkTarget = path.join(fixture.root, "symlink-target");
+  const symlinkPath = path.join(fixture.root, "symlink-dd");
+  fs.mkdirSync(symlinkTarget);
+  fs.symlinkSync(symlinkTarget, symlinkPath);
+  result = runLocalBuild(fixture, { callerPath: symlinkPath });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout, /must not be a symlink/);
+
+  const filePath = path.join(fixture.root, "not-a-directory");
+  fs.writeFileSync(filePath, "not a directory");
+  result = runLocalBuild(fixture, { callerPath: path.join(filePath, "child") });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout, /could not create/);
+
+  const handoffFixture = makeFixture(t, {
+    preflightContents: "#!/bin/bash\nprintf '%s\\n' relative-derived-data > \"$PREFLIGHT_DD_HANDOFF_PATH\"\n",
+  });
+  result = runLocalBuild(handoffFixture, { args: ["--skip-tests"] });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout, /preflight handoff DerivedData path must be absolute/);
+});
+
+test("local-build writes an exact mode-0600 coverage summary only after a passing threshold", (t) => {
+  const fixture = makeFixture(t);
+  const result = runLocalBuild(fixture, { args: [] });
+  assert.equal(result.status, 0, result.stderr);
+
+  const outputDir = fs.realpathSync(path.join(fixture.iosDir, "build", "test_output"));
+  const summaryPath = path.join(outputDir, "coverage-summary.json");
+  assert.equal(fs.statSync(summaryPath).mode & 0o777, 0o600);
+  assert.deepEqual(JSON.parse(fs.readFileSync(summaryPath, "utf8")), {
+    schema_version: 1,
+    coverage_percent: 85.0,
+    minimum_percent: 80.0,
+    unit_xcresult: path.join(outputDir, "Parentodo-unit.xcresult"),
+    integration_xcresult: path.join(outputDir, "Parentodo-integration.xcresult"),
+    status: "passed",
+  });
+  assert.equal(
+    fs.existsSync(path.join(fixture.iosDir, ".derivedData", "Build", "Products", "Debug-iphonesimulator", "Parentodo.app", "PlugIns", "Injected.xctest")),
+    false,
+  );
+  for (const call of xcodebuildCalls(fixture)) {
+    assert.ok(call.includes(`-derivedDataPath ${fs.realpathSync(path.join(fixture.iosDir, ".derivedData"))}`));
+  }
+});
+
+test("local-build leaves no coverage summary for missing, nonfinite, or below-threshold coverage", (t) => {
+  for (const [name, environment] of [
+    ["missing", { SKIP_XCRESULT_LABEL: "integration" }],
+    ["nonfinite", { FAKE_COVERAGE_MODE: "nonfinite" }],
+    ["below", { FAKE_COVERAGE_MODE: "below" }],
+  ]) {
+    const fixture = makeFixture(t);
+    const result = runLocalBuild(fixture, { args: [], environment });
+    assert.notEqual(result.status, 0, `${name}: ${result.stderr}`);
+    assert.equal(
+      fs.existsSync(path.join(fixture.iosDir, "build", "test_output", "coverage-summary.json")),
+      false,
+      name,
+    );
+  }
+});

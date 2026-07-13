@@ -26,6 +26,13 @@ enum HardLegalScheduler {
         ]
     }
 
+    private struct ScheduleContext {
+        let deadlineDay: Date
+        let now: Date
+        let dateFormatter: DateFormatter
+        let calendar: Calendar
+    }
+
     // MARK: - Public API
 
     /// Generate notification descriptors for a hard-legal-deadline todo.
@@ -46,58 +53,76 @@ enum HardLegalScheduler {
         dateFormatter.dateFormat = "yyyy-MM-dd"
         dateFormatter.timeZone = calendar.timeZone
 
-        guard let deadline = dateFormatter.date(from: todo.windowEnd) else { return [] }
-
-        // Deadline day at midnight — use start of day for offset arithmetic
-        guard let deadlineDay = calendar.dateInterval(of: .day, for: deadline)?.start else { return [] }
-        guard let nowDay = calendar.dateInterval(of: .day, for: now)?.start else { return [] }
-
-        let daysRemaining = calendar.dateComponents([.day], from: nowDay, to: deadlineDay).day ?? 0
-
-        // Deadline already passed
-        guard daysRemaining >= 0 else { return [] }
-
-        var descriptors: [NotificationDescriptor] = []
-
-        for offset in AlertOffset.all {
-            // Only emit if this alert hasn't already passed
-            guard offset.daysBeforeDeadline <= daysRemaining else { continue }
-
-            guard let alertDay = calendar.date(byAdding: .day, value: -offset.daysBeforeDeadline, to: deadlineDay),
-                  let triggerDate = calendar.date(byAdding: .hour, value: offset.fireHour, to: alertDay)
-            else { continue }
-
-            // If trigger is in the past, skip
-            guard triggerDate > now else { continue }
-
-            let dateKey = dateFormatter.string(from: alertDay)
-            let identifier = "\(todo.id)_\(offset.alertType)_\(dateKey)"
-
-            let (title, body) = notificationContent(
-                for: offset,
-                todoTitle: todo.title,
-                daysRemaining: offset.daysBeforeDeadline,
-                deadline: deadline,
-                calendar: calendar
-            )
-
-            descriptors.append(NotificationDescriptor(
-                identifier: identifier,
-                title: title,
-                body: body,
-                triggerDate: triggerDate,
-                repeats: false,
-                priority: offset.priority,
-                categoryIdentifier: "hardLegalCategory",
-                userInfo: [
-                    "todoId": todo.id,
-                    "alertType": offset.alertType,
-                    "taskType": TaskType.hardLegalDeadline.rawValue
-                ]
-            ))
+        guard let deadline = dateFormatter.date(from: todo.windowEnd),
+              let deadlineDay = calendar.dateInterval(of: .day, for: deadline)?.start,
+              let nowDay = calendar.dateInterval(of: .day, for: now)?.start else {
+            return []
         }
 
-        return descriptors
+        let daysRemaining = calendar.dateComponents(
+            [.day],
+            from: nowDay,
+            to: deadlineDay
+        ).day ?? 0
+        guard daysRemaining >= 0 else { return [] }
+        let context = ScheduleContext(
+            deadlineDay: deadlineDay,
+            now: now,
+            dateFormatter: dateFormatter,
+            calendar: calendar
+        )
+
+        return AlertOffset.all.compactMap { offset in
+            notificationDescriptor(
+                for: offset,
+                todo: todo,
+                daysRemaining: daysRemaining,
+                context: context
+            )
+        }
+    }
+
+    private static func notificationDescriptor(
+        for offset: AlertOffset,
+        todo: Todo,
+        daysRemaining: Int,
+        context: ScheduleContext
+    ) -> NotificationDescriptor? {
+        guard offset.daysBeforeDeadline <= daysRemaining else { return nil }
+        let deadlineDay = context.deadlineDay
+        let now = context.now
+        let dateFormatter = context.dateFormatter
+        let calendar = context.calendar
+
+        guard let alertDay = calendar.date(byAdding: .day, value: -offset.daysBeforeDeadline, to: deadlineDay),
+              let triggerDate = calendar.date(byAdding: .hour, value: offset.fireHour, to: alertDay) else {
+            return nil
+        }
+
+        guard triggerDate > now else { return nil }
+
+        let dateKey = dateFormatter.string(from: alertDay)
+        let identifier = "\(todo.id)_\(offset.alertType)_\(dateKey)"
+        let (title, body) = notificationContent(
+            for: offset,
+            todoTitle: todo.title,
+            daysRemaining: offset.daysBeforeDeadline
+        )
+
+        return NotificationDescriptor(
+            identifier: identifier,
+            title: title,
+            body: body,
+            triggerDate: triggerDate,
+            repeats: false,
+            priority: offset.priority,
+            categoryIdentifier: "hardLegalCategory",
+            userInfo: [
+                "todoId": todo.id,
+                "alertType": offset.alertType,
+                "taskType": TaskType.hardLegalDeadline.rawValue
+            ]
+        )
     }
 
     // MARK: - Snooze Tracking
@@ -114,9 +139,7 @@ enum HardLegalScheduler {
     private static func notificationContent(
         for offset: AlertOffset,
         todoTitle: String,
-        daysRemaining: Int,
-        deadline: Date,
-        calendar: Calendar
+        daysRemaining: Int
     ) -> (title: String, body: String) {
         switch offset.daysBeforeDeadline {
         case 0:

@@ -201,7 +201,7 @@ final class ScheduleIntervalValidatorTests: XCTestCase {
                     minIntervalFromPrevious: minIntervalFromPrevious
                 )
                 : nil,
-            shiftIntent: .none,
+            shiftIntent: .unchanged,
             sortOrder: sortOrder,
             windowStart: windowStart,
             windowEnd: windowStart,

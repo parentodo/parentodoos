@@ -1,0 +1,185 @@
+import Foundation
+import FirebaseFirestore
+
+private struct GuideTodoWriteContext {
+    let references: [DocumentReference]
+    let existingSnapshots: [DocumentSnapshot]
+    let payloads: [TodoGuideTodoCreate]
+    let actorMemberId: String
+}
+
+private struct GuideOperationTransactionContext {
+    let operation: TodoMutationOperation
+    let payload: TodoGuideCreatePayload
+    let subscriptionRef: DocumentReference
+    let todoRefs: [DocumentReference]
+    let activityRef: DocumentReference
+}
+
+extension TodoRepository {
+    nonisolated static func makeGuideOperationTransactionBlock(
+        operationRef: DocumentReference,
+        familyRef: DocumentReference
+    ) -> (Transaction, NSErrorPointer) -> Any? {
+        { [operationRef, familyRef] transaction, errorPointer in
+            do {
+                try applyGuideOperationTransaction(
+                    transaction: transaction,
+                    operationRef: operationRef,
+                    familyRef: familyRef
+                )
+            } catch {
+                errorPointer?.pointee = error as NSError
+            }
+            return nil
+        }
+    }
+
+    nonisolated private static func applyGuideOperationTransaction(
+        transaction: Transaction,
+        operationRef: DocumentReference,
+        familyRef: DocumentReference
+    ) throws {
+        guard let context = try guideOperationTransactionContext(
+            transaction: transaction,
+            operationRef: operationRef,
+            familyRef: familyRef
+        ) else {
+            return
+        }
+        let subscription = try transaction.getDocument(context.subscriptionRef)
+        let existingTodos = try context.todoRefs.map { try transaction.getDocument($0) }
+        let activity = try transaction.getDocument(context.activityRef)
+        applyGuideSubscription(
+            transaction: transaction,
+            context: context,
+            subscription: subscription
+        )
+        writeMissingGuideTodos(
+            transaction: transaction,
+            context: GuideTodoWriteContext(
+                references: context.todoRefs,
+                existingSnapshots: existingTodos,
+                payloads: context.payload.todoCreates,
+                actorMemberId: context.operation.actorMemberId
+            )
+        )
+        applyGuideActivity(transaction: transaction, context: context, activity: activity)
+        acknowledgeGuideOperation(transaction: transaction, operationRef: operationRef, context: context)
+    }
+
+    nonisolated private static func guideOperationTransactionContext(
+        transaction: Transaction,
+        operationRef: DocumentReference,
+        familyRef: DocumentReference
+    ) throws -> GuideOperationTransactionContext? {
+        let snapshot = try transaction.getDocument(operationRef)
+        guard let operation = operationFromDocument(
+            id: snapshot.documentID,
+            familyId: familyRef.documentID,
+            data: snapshot.data()
+        ), operation.type == .guideCreate,
+           operation.state == .queued,
+           let payload = operation.guideCreatePayload else {
+            return nil
+        }
+        let subscriptionRef = familyRef.collection("guideSubscriptions").document(payload.subscriptionId)
+        let todoRefs = payload.todoCreates.map { familyRef.collection("todos").document($0.id) }
+        let activityRef = familyRef.collection("activities").document(payload.activityId)
+        return GuideOperationTransactionContext(
+            operation: operation,
+            payload: payload,
+            subscriptionRef: subscriptionRef,
+            todoRefs: todoRefs,
+            activityRef: activityRef
+        )
+    }
+
+    nonisolated private static func applyGuideSubscription(
+        transaction: Transaction,
+        context: GuideOperationTransactionContext,
+        subscription: DocumentSnapshot
+    ) {
+        guard !subscription.exists else { return }
+        transaction.setData(guideSubscriptionData(context.payload), forDocument: context.subscriptionRef)
+    }
+
+    nonisolated private static func applyGuideActivity(
+        transaction: Transaction,
+        context: GuideOperationTransactionContext,
+        activity: DocumentSnapshot
+    ) {
+        guard !activity.exists else { return }
+        transaction.setData(
+            guideActivityData(
+                todoIDs: context.todoRefs.map(\.documentID),
+                actorMemberId: context.operation.actorMemberId
+            ),
+            forDocument: context.activityRef
+        )
+    }
+
+    nonisolated private static func acknowledgeGuideOperation(
+        transaction: Transaction,
+        operationRef: DocumentReference,
+        context: GuideOperationTransactionContext
+    ) {
+        transaction.updateData([
+            "state": TodoMutationState.acknowledged.rawValue,
+            "attempt_count": context.operation.attemptCount + 1,
+            "last_error_code": NSNull(),
+            "updated_at": FieldValue.serverTimestamp()
+        ], forDocument: operationRef)
+    }
+
+    nonisolated private static func guideSubscriptionData(_ payload: TodoGuideCreatePayload) -> [String: Any] {
+        [
+            "guide_id": payload.guideId,
+            "guide_document_id": payload.guideId,
+            "subject_kind": SubjectKind.member.rawValue,
+            "subject_member_id": payload.subjectMemberId,
+            "anchor_ref": [
+                "owner_member_id": payload.subjectMemberId,
+                "kind": payload.anchorKind.rawValue
+            ],
+            "guide_version": payload.guideVersion,
+            "subscribed_at": FieldValue.serverTimestamp(),
+            "unsubscribed_at": NSNull(),
+            "pending_upgrade_to": NSNull(),
+            "approved_at": NSNull(),
+            "created_at": FieldValue.serverTimestamp(),
+            "updated_at": FieldValue.serverTimestamp()
+        ]
+    }
+
+    nonisolated private static func writeMissingGuideTodos(
+        transaction: Transaction,
+        context: GuideTodoWriteContext
+    ) {
+        for (index, reference) in context.references.enumerated()
+        where !context.existingSnapshots[index].exists {
+            transaction.setData(
+                guideTodoDocumentData(
+                    context.payloads[index],
+                    actorMemberId: context.actorMemberId
+                ),
+                forDocument: reference
+            )
+        }
+    }
+
+    nonisolated private static func guideActivityData(
+        todoIDs: [String],
+        actorMemberId: String
+    ) -> [String: Any] {
+        [
+            "action": TodoActivityAction.subscriptionSubscribed.rawValue,
+            "created_by": actorMemberId,
+            "target_todo_ids": todoIDs,
+            "before_snapshot": [],
+            "after_snapshot": [],
+            "previous_status": NSNull(),
+            "created_at": FieldValue.serverTimestamp()
+        ]
+    }
+}

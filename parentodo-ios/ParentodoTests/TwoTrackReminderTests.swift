@@ -621,10 +621,16 @@ struct MockTests {
     func tracksAddedIdentifiers() async throws {
         let mock = MockNotificationCenter()
         try await mock.addNotification(
-            identifier: "abc", title: "Test", body: "Body",
-            triggerDateComponents: DateComponents(hour: 9),
-            repeats: false, categoryIdentifier: "cat",
-            userInfo: [:], interruptionLevel: 2
+            NotificationSchedulingRequest(
+                identifier: "abc",
+                title: "Test",
+                body: "Body",
+                triggerDateComponents: DateComponents(hour: 9),
+                repeats: false,
+                categoryIdentifier: "cat",
+                userInfo: [:],
+                interruptionLevel: 2
+            )
         )
         #expect(mock.addedIdentifiers.contains("abc"))
     }
@@ -633,16 +639,28 @@ struct MockTests {
     func tracksRemovedIdentifiers() async throws {
         let mock = MockNotificationCenter()
         try await mock.addNotification(
-            identifier: "id1", title: "T", body: "B",
-            triggerDateComponents: DateComponents(hour: 9),
-            repeats: false, categoryIdentifier: "c",
-            userInfo: [:], interruptionLevel: 1
+            NotificationSchedulingRequest(
+                identifier: "id1",
+                title: "T",
+                body: "B",
+                triggerDateComponents: DateComponents(hour: 9),
+                repeats: false,
+                categoryIdentifier: "c",
+                userInfo: [:],
+                interruptionLevel: 1
+            )
         )
         try await mock.addNotification(
-            identifier: "id2", title: "T", body: "B",
-            triggerDateComponents: DateComponents(hour: 9),
-            repeats: false, categoryIdentifier: "c",
-            userInfo: [:], interruptionLevel: 1
+            NotificationSchedulingRequest(
+                identifier: "id2",
+                title: "T",
+                body: "B",
+                triggerDateComponents: DateComponents(hour: 9),
+                repeats: false,
+                categoryIdentifier: "c",
+                userInfo: [:],
+                interruptionLevel: 1
+            )
         )
         mock.removePendingNotifications(withIdentifiers: ["id1"])
         #expect(mock.removedIdentifiers.contains("id1"))
@@ -662,10 +680,16 @@ struct MockTests {
     func resetClearsSpy() async throws {
         let mock = MockNotificationCenter()
         try await mock.addNotification(
-            identifier: "x", title: "T", body: "B",
-            triggerDateComponents: DateComponents(hour: 9),
-            repeats: false, categoryIdentifier: "c",
-            userInfo: [:], interruptionLevel: 1
+            NotificationSchedulingRequest(
+                identifier: "x",
+                title: "T",
+                body: "B",
+                triggerDateComponents: DateComponents(hour: 9),
+                repeats: false,
+                categoryIdentifier: "c",
+                userInfo: [:],
+                interruptionLevel: 1
+            )
         )
         mock.removePendingNotifications(withIdentifiers: ["x"])
         mock.reset()
@@ -681,10 +705,16 @@ struct MockTests {
         mock.addShouldThrow = FakeError()
         await #expect(throws: (any Error).self) {
             try await mock.addNotification(
-                identifier: "fail", title: "T", body: "B",
-                triggerDateComponents: DateComponents(hour: 9),
-                repeats: false, categoryIdentifier: "c",
-                userInfo: [:], interruptionLevel: 1
+                NotificationSchedulingRequest(
+                    identifier: "fail",
+                    title: "T",
+                    body: "B",
+                    triggerDateComponents: DateComponents(hour: 9),
+                    repeats: false,
+                    categoryIdentifier: "c",
+                    userInfo: [:],
+                    interruptionLevel: 1
+                )
             )
         }
     }
@@ -1616,10 +1646,16 @@ struct MockNotificationCenterExtendedTests {
     func pendingCountReflectsAdds() async throws {
         let mock = MockNotificationCenter()
         try await mock.addNotification(
-            identifier: "x", title: "T", body: "B",
-            triggerDateComponents: DateComponents(hour: 9),
-            repeats: false, categoryIdentifier: "c",
-            userInfo: [:], interruptionLevel: 1
+            NotificationSchedulingRequest(
+                identifier: "x",
+                title: "T",
+                body: "B",
+                triggerDateComponents: DateComponents(hour: 9),
+                repeats: false,
+                categoryIdentifier: "c",
+                userInfo: [:],
+                interruptionLevel: 1
+            )
         )
         let count = await mock.pendingNotificationCount()
         #expect(count == 1)
@@ -1639,10 +1675,16 @@ struct MockNotificationCenterExtendedTests {
         let mock = MockNotificationCenter()
         for i in 1...3 {
             try await mock.addNotification(
-                identifier: "id-\(i)", title: "T", body: "B",
-                triggerDateComponents: DateComponents(hour: 9),
-                repeats: false, categoryIdentifier: "c",
-                userInfo: [:], interruptionLevel: 1
+                NotificationSchedulingRequest(
+                    identifier: "id-\(i)",
+                    title: "T",
+                    body: "B",
+                    triggerDateComponents: DateComponents(hour: 9),
+                    repeats: false,
+                    categoryIdentifier: "c",
+                    userInfo: [:],
+                    interruptionLevel: 1
+                )
             )
         }
         #expect(mock.addedIdentifiers.count == 3)
@@ -1654,10 +1696,16 @@ struct MockNotificationCenterExtendedTests {
         let mock = MockNotificationCenter()
         for i in 1...3 {
             try await mock.addNotification(
-                identifier: "id-\(i)", title: "T", body: "B",
-                triggerDateComponents: DateComponents(hour: 9),
-                repeats: false, categoryIdentifier: "c",
-                userInfo: [:], interruptionLevel: 1
+                NotificationSchedulingRequest(
+                    identifier: "id-\(i)",
+                    title: "T",
+                    body: "B",
+                    triggerDateComponents: DateComponents(hour: 9),
+                    repeats: false,
+                    categoryIdentifier: "c",
+                    userInfo: [:],
+                    interruptionLevel: 1
+                )
             )
         }
         mock.removeAllPendingNotifications()

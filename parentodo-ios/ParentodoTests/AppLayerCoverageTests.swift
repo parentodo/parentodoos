@@ -3,7 +3,6 @@ import Foundation
 import UserNotifications
 @testable import Parentodo
 
-// swiftlint:disable file_length
 
 // MARK: - Test Helpers (local to this file)
 
@@ -356,6 +355,29 @@ struct RescheduleCoordinatorFullRescheduleTests {
             #expect(recoveryBodies.contains { $0.contains(suggestion) }, "Expected emitted body to contain the recovery suggestion")
         }
     }
+    @Test("rescheduleOnForeground retries notifications whose previous scheduling failed")
+    @MainActor func retriesFailedScheduling() async throws {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
+        let mock = MockNotificationCenter()
+        mock.addShouldThrow = ThrowingMockNotificationCenter.MockError()
+        let coordinator = RescheduleCoordinator(notificationCenter: mock)
+        let todo = makeTodo(
+            id: "retry-habit",
+            taskType: .dailyRecurringHabit,
+            windowStart: relativeDateString(-30),
+            windowEnd: relativeDateString(365),
+            status: .pending
+        )
+        coordinator.todos = [todo]
+
+        try await awaitForegroundReschedule(coordinator)
+        #expect(mock.addedIdentifiers.isEmpty)
+
+        mock.addShouldThrow = nil
+        try await awaitForegroundReschedule(coordinator)
+
+        #expect(mock.addedIdentifiers.contains("retry-habit_initial_daily"))
+    }
 
     @Test("rescheduleOnForeground removes stale notifications on second call")
     @MainActor func removesStaleNotifications() async throws {
@@ -421,6 +443,62 @@ struct RescheduleCoordinatorFullRescheduleTests {
         coordinator.members = [member]
         try await awaitForegroundReschedule(coordinator)
         #expect(mock.addedBodies.values.contains { $0.contains("[Mina]") }, "Expected emitted body to contain member name")
+    }
+    @Test("rescheduleOnForeground replaces a stable identifier when enriched member name changes")
+    @MainActor func replacesRequestWhenEnrichedMemberNameChanges() async throws {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
+        let mock = MockNotificationCenter()
+        let coordinator = RescheduleCoordinator(notificationCenter: mock)
+        let identifier = "enrich-refresh_initial_daily"
+        let todo = makeTodo(
+            id: "enrich-refresh",
+            title: "Practice reading",
+            taskType: .dailyRecurringHabit,
+            subjectMemberId: "child-1",
+            windowStart: relativeDateString(-30),
+            windowEnd: relativeDateString(365),
+            status: .pending
+        )
+        coordinator.todos = [todo]
+        coordinator.members = [
+            FamilyMemberInfo(
+                id: "child-1",
+                name: "Mina",
+                role: "child",
+                gender: "female",
+                isBorn: true,
+                birthDate: date(2022, 3, 15)
+            )
+        ]
+
+        try await awaitForegroundReschedule(coordinator)
+
+        let initialBody = try #require(mock.addedBodies[identifier])
+        #expect(initialBody.contains("[Mina]"))
+
+        mock.removedIdentifiers.removeAll()
+        try await awaitForegroundReschedule(coordinator)
+
+        #expect(mock.removedIdentifiers.isEmpty)
+        #expect(mock.addHistory.filter { $0 == identifier }.count == 1)
+
+        coordinator.members = [
+            FamilyMemberInfo(
+                id: "child-1",
+                name: "Nora",
+                role: "child",
+                gender: "female",
+                isBorn: true,
+                birthDate: date(2022, 3, 15)
+            )
+        ]
+        try await awaitForegroundReschedule(coordinator)
+
+        let replacementBody = try #require(mock.addedBodies[identifier])
+        #expect(mock.removedIdentifiers.contains(identifier))
+        #expect(mock.addHistory.filter { $0 == identifier }.count == 2)
+        #expect(replacementBody.contains("[Nora]"))
+        #expect(replacementBody != initialBody)
     }
 
     @Test("schedulePendingReschedule debounces multiple calls")
@@ -1053,12 +1131,7 @@ private final class ThrowingMockNotificationCenter: NotificationScheduling, @unc
 
     var stubbedIsAuthorized = false
 
-    func addNotification(
-        identifier: String, title: String, body: String,
-        triggerDateComponents: DateComponents, repeats: Bool,
-        categoryIdentifier: String, userInfo: [String: String],
-        interruptionLevel: Int
-    ) async throws {}
+    func addNotification(_ request: NotificationSchedulingRequest) async throws {}
 
     func removePendingNotifications(withIdentifiers identifiers: [String]) {}
     func removeAllPendingNotifications() {}
@@ -1144,11 +1217,7 @@ private final class FailingMockTodoRepository: TodoRepositoryProtocol {
     }
     func shiftTodosWithChainCommitted(
         familyId: String,
-        targetTodoId: String,
-        affectedTodoIds: [String],
-        offset: DateComponents,
-        actorMemberId: String,
-        expectedUpdatedAtByTodoId: [String: Date]
+        payload: TodoScheduleShiftPayload
     ) async throws -> [Todo] {
         throw MockError()
     }

@@ -13,6 +13,10 @@ LOG_PREFIX="[tf-deploy]"
 
 log() { echo "$LOG_PREFIX $(date '+%H:%M:%S') $1"; }
 fail() { echo "$LOG_PREFIX ERROR: $1" >&2; exit 1; }
+validate_release_gate() {
+  /usr/bin/ruby -I "$IOS_DIR/fastlane" -r family_create_release_checkpoint \
+    -e 'FamilyCreateReleaseCheckpoint.validate_entry!(repo_root: Dir.pwd, env: ENV)'
+}
 
 cd "$REPO_DIR"
 CURRENT_BRANCH=$(git branch --show-current)
@@ -21,13 +25,18 @@ CURRENT_BRANCH=$(git branch --show-current)
 [ -z "$(git status --porcelain)" ] \
   || fail "Working tree must be clean before deployment."
 
+validate_release_gate
 log "Using the separately verified dev/build commit: $(git rev-parse HEAD)"
+
+validate_release_gate
 log "Deploying Cloud Functions..."
 firebase deploy --only functions --project "$PROJECT_ID"
 
+validate_release_gate
 log "Deploying parentodo-dev Firestore Rules..."
 firebase deploy --only firestore:parentodo-dev --project "$PROJECT_ID"
 
+validate_release_gate
 log "Building and uploading the dev app to TestFlight..."
 (
   cd "$IOS_DIR"

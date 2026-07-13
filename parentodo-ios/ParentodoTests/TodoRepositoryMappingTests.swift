@@ -38,12 +38,22 @@ struct TodoRepositoryMappingTests {
         #expect(todo.subjectKind == .family)
         #expect(todo.subjectMemberId == nil)
         #expect(todo.persistenceContract.subscriptionId == "sub-1")
-        #expect(todo.persistenceContract.shiftIntent == .none)
+        #expect(todo.persistenceContract.shiftIntent == .unchanged)
         #expect(todo.renderIdentity == "todo-legacy|2026-05-01|2026-05-03|7|pending")
         #expect(todo.updatedBy == "member-updater")
         #expect(todo.completedBy == "member-completer")
         #expect(todo.activitySnapshot.updatedBy == "member-updater")
         #expect(todo.activitySnapshot.completedBy == "member-completer")
+    }
+    @Test("Todo repository decodes legacy ShiftIntent kind none as unchanged")
+    @MainActor func todoRepositoryDecodesLegacyShiftIntentNoneAsUnchanged() throws {
+        let repo = TodoRepository()
+        let todo = try #require(repo.todoFromData(
+            id: "todo-legacy-shift-intent",
+            data: todoData(["shift_intent": ["kind": "none"]])
+        ))
+
+        #expect(todo.persistenceContract.shiftIntent == .unchanged)
     }
 
     @Test("Todo decoding maps persisted audit actor metadata")

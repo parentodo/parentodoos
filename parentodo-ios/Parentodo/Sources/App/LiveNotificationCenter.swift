@@ -7,26 +7,30 @@ final class LiveNotificationCenter: NotificationScheduling, @unchecked Sendable 
 
     private let center = UNUserNotificationCenter.current()
 
-    // swiftlint:disable:next function_parameter_count
-    func addNotification(
-        identifier: String,
-        title: String,
-        body: String,
-        triggerDateComponents: DateComponents,
-        repeats: Bool,
-        categoryIdentifier: String,
-        userInfo: [String: String],
-        interruptionLevel: Int
-    ) async throws {
+    func addNotification(_ request: NotificationSchedulingRequest) async throws {
+        let content = Self.notificationContent(for: request)
+        let trigger = UNCalendarNotificationTrigger(
+            dateMatching: request.triggerDateComponents,
+            repeats: request.repeats
+        )
+        let notificationRequest = UNNotificationRequest(
+            identifier: request.identifier,
+            content: content,
+            trigger: trigger
+        )
+        try await center.add(notificationRequest)
+    }
+
+    private static func notificationContent(
+        for request: NotificationSchedulingRequest
+    ) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        content.categoryIdentifier = categoryIdentifier
-        content.userInfo = userInfo
-        content.interruptionLevel = Self.resolvedInterruptionLevel(for: interruptionLevel)
-        let trigger = UNCalendarNotificationTrigger(dateMatching: triggerDateComponents, repeats: repeats)
-        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
-        try await center.add(request)
+        content.title = request.title
+        content.body = request.body
+        content.categoryIdentifier = request.categoryIdentifier
+        content.userInfo = request.userInfo
+        content.interruptionLevel = resolvedInterruptionLevel(for: request.interruptionLevel)
+        return content
     }
 
     nonisolated static func resolvedInterruptionLevel(for rawValue: Int) -> UNNotificationInterruptionLevel {

@@ -2,6 +2,16 @@ import Foundation
 
 // MARK: - Schedule Shift
 
+private struct ChainShiftPersistenceContext {
+    let familyId: String
+    let targetTodoId: String
+    let offset: DateComponents
+    let changed: [Todo]
+    let snapshot: [Todo]
+    let label: String
+    let actorMemberId: String
+}
+
 extension FamilyDataStore {
     func applyShiftWithChain(todoId: String, deltaDays: Int) async {
         await applyShiftWithChain(todoId: todoId, offset: DateComponents(day: deltaDays))
@@ -35,16 +45,10 @@ extension FamilyDataStore {
             lastError = "This Todo is not part of an active guide chain."
             return
         }
-        let actorMemberId: String
-        do {
-            actorMemberId = try currentActorMemberId()
-        } catch {
-            lastError = error.localizedDescription
-            return
-        }
+        guard let actorMemberId = resolvedActorMemberId() else { return }
 
         applyOptimistic(changed)
-        await persistChainShift(
+        await persistChainShift(.init(
             familyId: familyId,
             targetTodoId: todoId,
             offset: offset,
@@ -52,7 +56,7 @@ extension FamilyDataStore {
             snapshot: snapshot,
             label: "applyShiftWithChain",
             actorMemberId: actorMemberId
-        )
+        ))
     }
 
     func applyShiftSolo(
@@ -107,16 +111,10 @@ extension FamilyDataStore {
             lastError = "This Todo cannot be shifted with the selected mode."
             return
         }
-        let actorMemberId: String
-        do {
-            actorMemberId = try currentActorMemberId()
-        } catch {
-            lastError = error.localizedDescription
-            return
-        }
+        guard let actorMemberId = resolvedActorMemberId() else { return }
 
         applyOptimistic(changed)
-        await persistChainShift(
+        await persistChainShift(.init(
             familyId: familyId,
             targetTodoId: todoId,
             offset: offset,
@@ -124,7 +122,7 @@ extension FamilyDataStore {
             snapshot: snapshot,
             label: "applyShiftSolo",
             actorMemberId: actorMemberId
-        )
+        ))
     }
 
     func applyCustomShift(todoId: String, newStartDate: String) async {
@@ -153,16 +151,10 @@ extension FamilyDataStore {
             lastError = error.localizedDescription
             return
         }
-        let actorMemberId: String
-        do {
-            actorMemberId = try currentActorMemberId()
-        } catch {
-            lastError = error.localizedDescription
-            return
-        }
+        guard let actorMemberId = resolvedActorMemberId() else { return }
 
         applyOptimistic([shifted])
-        await persistChainShift(
+        await persistChainShift(.init(
             familyId: familyId,
             targetTodoId: todoId,
             offset: DateComponents(day: offsetDays),
@@ -170,7 +162,7 @@ extension FamilyDataStore {
             snapshot: snapshot,
             label: "applyCustomShift",
             actorMemberId: actorMemberId
-        )
+        ))
     }
 
     private func applyOptimistic(_ changed: [Todo]) {
@@ -183,28 +175,28 @@ extension FamilyDataStore {
         todos = next
     }
 
-
-    private func persistChainShift(
-        familyId: String,
-        targetTodoId: String,
-        offset: DateComponents,
-        changed: [Todo],
-        snapshot: [Todo],
-        label: String,
-        actorMemberId: String
-    ) async {
+    private func persistChainShift(_ context: ChainShiftPersistenceContext) async {
+        let familyId = context.familyId
+        let targetTodoId = context.targetTodoId
+        let offset = context.offset
+        let changed = context.changed
+        let snapshot = context.snapshot
+        let label = context.label
+        let actorMemberId = context.actorMemberId
         let affectedTodoIds = changed.map(\.id)
 
         do {
             let committed = try await todoRepo.shiftTodosWithChainCommitted(
                 familyId: familyId,
-                targetTodoId: targetTodoId,
-                affectedTodoIds: affectedTodoIds,
-                offset: offset,
-                actorMemberId: actorMemberId,
-                expectedUpdatedAtByTodoId: Self.updatedAtPreconditions(
-                    from: snapshot,
-                    todoIds: affectedTodoIds
+                payload: TodoScheduleShiftPayload(
+                    targetTodoId: targetTodoId,
+                    offset: offset,
+                    affectedTodoIds: affectedTodoIds,
+                    actorMemberId: actorMemberId,
+                    expectedUpdatedAtByTodoId: Self.updatedAtPreconditions(
+                        from: snapshot,
+                        todoIds: affectedTodoIds
+                    )
                 )
             )
             if !applyCommitted(
@@ -263,7 +255,14 @@ extension FamilyDataStore {
         }
     }
 
-
+    private func resolvedActorMemberId() -> String? {
+        do {
+            return try currentActorMemberId()
+        } catch {
+            lastError = error.localizedDescription
+            return nil
+        }
+    }
     private static func updatedAtPreconditions(from todos: [Todo], todoIds: [String]) -> [String: Date] {
         let todoIdSet = Set(todoIds)
         return Dictionary(uniqueKeysWithValues: todos.compactMap { todo in

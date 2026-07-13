@@ -4,7 +4,6 @@ import Testing
 @testable import Parentodo
 
 @Suite("TodoRepository storage contract")
-// swiftlint:disable:next type_body_length
 struct TodoRepositoryStorageContractTests {
 
 
@@ -39,6 +38,14 @@ struct TodoRepositoryStorageContractTests {
             }
         }
     }
+    @Test("unchanged ShiftIntent preserves the legacy Firestore wire value")
+    func unchangedShiftIntentEncodesAsLegacyNone() {
+        let fields = TodoRepository.encodeShiftIntentForTransaction(.unchanged)
+
+        #expect(fields["kind"] as? String == "none")
+        #expect(fields.count == 1)
+    }
+
 
     @Test("custom Todo request validation rejects invalid inputs before server transport")
     @MainActor func customTodoRequestValidationRejectsInvalidInputsBeforeTransport() async {
@@ -641,7 +648,7 @@ struct TodoRepositoryStorageContractTests {
         windowEnd: String,
         sortOrder: Int = 1,
         updatedBy: String? = nil,
-        shiftIntent: ShiftIntent = .none,
+        shiftIntent: ShiftIntent = .unchanged,
         status: TodoStatus = .pending
     ) -> Todo {
         Todo(
@@ -679,7 +686,7 @@ struct TodoRepositoryStorageContractTests {
             subjectKindOverride: .family,
             subjectMemberIdOverride: nil,
             scheduleRule: nil,
-            shiftIntent: .none,
+            shiftIntent: .pinned(start: "2026-05-01", end: "2026-05-01", precision: .day),
             guideVersion: nil,
             sortOrder: Int.max,
             windowStart: "2026-05-01",

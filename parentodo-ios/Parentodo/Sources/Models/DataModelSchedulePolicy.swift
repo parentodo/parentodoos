@@ -12,12 +12,6 @@ enum AnchorKind: String, Codable, CaseIterable, Sendable {
 struct AnchorRef: Codable, Equatable, Sendable {
     let ownerMemberId: String
     let kind: AnchorKind
-
-    init(ownerMemberId: String, kind: AnchorKind) {
-        self.ownerMemberId = ownerMemberId
-        self.kind = kind
-    }
-
 }
 
 /// Strict, timezone-independent Gregorian civil-date policy.
@@ -67,7 +61,7 @@ enum CivilDatePolicy {
 }
 
 enum ShiftIntent: Codable, Equatable, Sendable {
-    case none
+    case unchanged
     case relativeOffset(DateComponents)
     case pinned(start: String, end: String, precision: Precision)
 
@@ -87,7 +81,7 @@ enum ShiftIntent: Codable, Equatable, Sendable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         switch try container.decode(Kind.self, forKey: .kind) {
-        case .empty: self = .none
+        case .empty: self = .unchanged
         case .relativeOffset:
             self = .relativeOffset(try container.decode(DateComponents.self, forKey: .offset))
         case .pinned:
@@ -114,7 +108,7 @@ enum ShiftIntent: Codable, Equatable, Sendable {
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         switch self {
-        case .none:
+        case .unchanged:
             try container.encode(Kind.empty, forKey: .kind)
         case .relativeOffset(let offset):
             try container.encode(Kind.relativeOffset, forKey: .kind)

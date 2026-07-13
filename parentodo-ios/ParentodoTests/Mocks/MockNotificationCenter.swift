@@ -25,21 +25,11 @@ final class MockNotificationCenter: NotificationScheduling, @unchecked Sendable 
     /// `Task.sleep(...)` to avoid flakiness from timing assumptions.
     private let mutationSignal = DispatchSemaphore(value: 0)
 
-    // swiftlint:disable:next function_parameter_count
-    func addNotification(
-        identifier: String,
-        title: String,
-        body: String,
-        triggerDateComponents: DateComponents,
-        repeats: Bool,
-        categoryIdentifier: String,
-        userInfo: [String: String],
-        interruptionLevel: Int
-    ) async throws {
+    func addNotification(_ request: NotificationSchedulingRequest) async throws {
         if let error = addShouldThrow { throw error }
-        addedIdentifiers.append(identifier)
-        addHistory.append(identifier)
-        addedBodies[identifier] = body
+        addedIdentifiers.append(request.identifier)
+        addHistory.append(request.identifier)
+        addedBodies[request.identifier] = request.body
         mutationSignal.signal()
     }
 

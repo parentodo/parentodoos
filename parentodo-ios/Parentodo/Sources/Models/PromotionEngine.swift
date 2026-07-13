@@ -39,6 +39,7 @@ enum PromotionEngine {
         let currentTrack = TrackClassifier.classify(todo: todo)
         guard currentTrack == .track2Briefing else { return nil }
         guard TrackClassifier.canPromote(from: .track2Briefing, to: .track1Individual) else { return nil }
+        guard let taskType = todo.taskType else { return nil }
 
         let calendar = Calendar.current
         let todayStart = calendar.startOfDay(for: today)
@@ -51,46 +52,43 @@ enum PromotionEngine {
         let totalDays = max(1, calendar.dateComponents([.day], from: startDate, to: endDate).day ?? 1)
         let remainingDays = max(0, calendar.dateComponents([.day], from: todayStart, to: endDate).day ?? 0)
 
-        // Trigger 1: Pre-Event Countdown — remaining ≤ 20% of total window
-        if todo.taskType == .preEventCountdown {
+        guard shouldAutoPromote(
+            taskType: taskType,
+            totalDays: totalDays,
+            remainingDays: remainingDays,
+            todayStart: todayStart,
+            calendar: calendar
+        ) else {
+            return nil
+        }
+
+        return promotionResult(
+            for: todo,
+            fromTrack: .track2Briefing,
+            trigger: .auto,
+            timestamp: today
+        )
+    }
+
+    private static func shouldAutoPromote(
+        taskType: TaskType,
+        totalDays: Int,
+        remainingDays: Int,
+        todayStart: Date,
+        calendar: Calendar
+    ) -> Bool {
+        switch taskType {
+        case .preEventCountdown:
             let threshold = Double(totalDays) * 0.20
-            if Double(remainingDays) <= threshold {
-                return PromotionResult(
-                    todoId: todo.id,
-                    fromTrack: .track2Briefing,
-                    toTrack: .track1Individual,
-                    trigger: .auto,
-                    timestamp: today
-                )
-            }
+            return Double(remainingDays) <= threshold
+        case .trueFuzzyWindow:
+            return remainingDays <= 7
+        case .calendarMonthAnchor:
+            return daysUntilEndOfMonth(from: todayStart, calendar: calendar)
+                .map { $0 <= 7 } ?? false
+        case .hardLegalDeadline, .dailyRecurringHabit, .annualCalendarEvent:
+            return false
         }
-
-        // Trigger 2: True Fuzzy Window — windowEnd within 7 days
-        if todo.taskType == .trueFuzzyWindow, remainingDays <= 7 {
-            return PromotionResult(
-                todoId: todo.id,
-                fromTrack: .track2Briefing,
-                toTrack: .track1Individual,
-                trigger: .auto,
-                timestamp: today
-            )
-        }
-
-        // Trigger 3: Calendar Month Anchor — month end within 7 days
-        if todo.taskType == .calendarMonthAnchor {
-            if let daysUntilMonthEnd = daysUntilEndOfMonth(from: todayStart, calendar: calendar),
-               daysUntilMonthEnd <= 7 {
-                return PromotionResult(
-                    todoId: todo.id,
-                    fromTrack: .track2Briefing,
-                    toTrack: .track1Individual,
-                    trigger: .auto,
-                    timestamp: today
-                )
-            }
-        }
-
-        return nil
     }
 
     // MARK: Manual Promotion
@@ -100,16 +98,31 @@ enum PromotionEngine {
     static func promoteManually(todo: Todo, today: Date) -> PromotionResult? {
         let currentTrack = TrackClassifier.classify(todo: todo)
         guard TrackClassifier.canPromote(from: currentTrack, to: .track1Individual) else { return nil }
-        return PromotionResult(
-            todoId: todo.id,
+
+        return promotionResult(
+            for: todo,
             fromTrack: currentTrack,
-            toTrack: .track1Individual,
             trigger: .manual,
             timestamp: today
         )
     }
 
     // MARK: - Private Helpers
+
+    private static func promotionResult(
+        for todo: Todo,
+        fromTrack: ReminderTrack,
+        trigger: PromotionTrigger,
+        timestamp: Date
+    ) -> PromotionResult {
+        PromotionResult(
+            todoId: todo.id,
+            fromTrack: fromTrack,
+            toTrack: .track1Individual,
+            trigger: trigger,
+            timestamp: timestamp
+        )
+    }
 
     private static func date(from string: String) -> Date? {
         let formatter = DateFormatter()

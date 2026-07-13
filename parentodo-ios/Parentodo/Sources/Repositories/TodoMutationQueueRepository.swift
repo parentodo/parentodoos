@@ -70,11 +70,7 @@ protocol TodoRepositoryProtocol: Sendable {
     func approveGuideUpgrade(familyId: String, guide: GuideRecord, toVersion: Int) async throws
     func shiftTodosWithChainCommitted(
         familyId: String,
-        targetTodoId: String,
-        affectedTodoIds: [String],
-        offset: DateComponents,
-        actorMemberId: String,
-        expectedUpdatedAtByTodoId: [String: Date]
+        payload: TodoScheduleShiftPayload
     ) async throws -> [Todo]
     func listenToTodos(familyId: String, onChange: @MainActor @escaping ([Todo]) -> Void) -> ListenerHandle?
     func listenToTodos(
@@ -183,29 +179,9 @@ extension TodoRepository {
         }
 
         for operation in operations where operation.state == .queued {
-            do {
-                switch operation.type {
-                case .guideCreate:
-                    try await drainGuideCreate(operation, familyId: familyId)
-                default:
-                    try await drainServerOperation(operation, familyId: familyId)
-                }
-            } catch {
-                do {
-                    let mapping = try await persistOperationFailure(
-                        error,
-                        operation: operation,
-                        familyId: familyId
-                    )
-                    if case .remainQueued = mapping { return }
-                } catch {
-                    CrashLogger.log("[TodoRepo] operation drain deferred: \(error)")
-                    return
-                }
-            }
+            guard await drainQueuedOperation(operation, familyId: familyId) else { return }
         }
     }
-
 
     func enqueue(_ operation: TodoMutationOperation) throws {
         guard operation.isValidForPersistence else {
@@ -219,11 +195,52 @@ extension TodoRepository {
             .setData(Self.operationDocumentData(operation))
     }
 
-
     func replay(_ operation: TodoMutationOperation) async throws -> TodoMutationResult {
         try await drainServerOperation(operation, familyId: operation.familyId)
     }
 
+    private func drainQueuedOperation(
+        _ operation: TodoMutationOperation,
+        familyId: String
+    ) async -> Bool {
+        do {
+            try await performQueuedOperation(operation, familyId: familyId)
+            return true
+        } catch {
+            return await persistDrainFailure(error, operation: operation, familyId: familyId)
+        }
+    }
+
+    private func performQueuedOperation(
+        _ operation: TodoMutationOperation,
+        familyId: String
+    ) async throws {
+        switch operation.type {
+        case .guideCreate:
+            try await drainGuideCreate(operation, familyId: familyId)
+        default:
+            _ = try await drainServerOperation(operation, familyId: familyId)
+        }
+    }
+
+    private func persistDrainFailure(
+        _ error: Error,
+        operation: TodoMutationOperation,
+        familyId: String
+    ) async -> Bool {
+        do {
+            let mapping = try await persistOperationFailure(
+                error,
+                operation: operation,
+                familyId: familyId
+            )
+            if case .remainQueued = mapping { return false }
+            return true
+        } catch {
+            CrashLogger.log("[TodoRepo] operation drain deferred: \(error)")
+            return false
+        }
+    }
 
     private func drainGuideCreate(
         _ operation: TodoMutationOperation,
@@ -259,34 +276,47 @@ extension TodoRepository {
         }
         let operationRef = operationReference(familyId: familyId, operationID: operation.id)
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            db.runTransaction({ transaction, errorPointer in
-                do {
-                    let snapshot = try transaction.getDocument(operationRef)
-                    guard let current = Self.operationFromDocument(
-                        id: snapshot.documentID,
-                        familyId: familyId,
-                        data: snapshot.data()
-                    ), current.state == .queued else {
-                        return nil
+            db.runTransaction(
+                Self.makeOperationAcknowledgementTransactionBlock(
+                    operationRef: operationRef,
+                    familyId: familyId
+                ),
+                completion: { _, error in
+                    if let error {
+                        continuation.resume(throwing: error)
+                    } else {
+                        continuation.resume(returning: ())
                     }
-                    transaction.updateData([
-                        "state": TodoMutationState.acknowledged.rawValue,
-                        "last_error_code": NSNull(),
-                        "updated_at": FieldValue.serverTimestamp()
-                    ], forDocument: operationRef)
-                } catch {
-                    errorPointer?.pointee = error as NSError
                 }
-                return nil
-            }, completion: { _, error in
-                if let error {
-                    continuation.resume(throwing: error)
-                } else {
-                    continuation.resume(returning: ())
-                }
-            })
+            )
         }
         return result
+    }
+
+    nonisolated private static func makeOperationAcknowledgementTransactionBlock(
+        operationRef: DocumentReference,
+        familyId: String
+    ) -> (Transaction, NSErrorPointer) -> Any? {
+        { [operationRef, familyId] transaction, errorPointer in
+            do {
+                let snapshot = try transaction.getDocument(operationRef)
+                guard let current = operationFromDocument(
+                    id: snapshot.documentID,
+                    familyId: familyId,
+                    data: snapshot.data()
+                ), current.state == .queued else {
+                    return nil
+                }
+                transaction.updateData([
+                    "state": TodoMutationState.acknowledged.rawValue,
+                    "last_error_code": NSNull(),
+                    "updated_at": FieldValue.serverTimestamp()
+                ], forDocument: operationRef)
+            } catch {
+                errorPointer?.pointee = error as NSError
+            }
+            return nil
+        }
     }
 
     private func operationReference(familyId: String, operationID: String) -> DocumentReference {

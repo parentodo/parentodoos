@@ -21,11 +21,13 @@ struct TodoRepositoryChainShiftTransactionTests {
 
         let committed = try await repo.shiftTodosWithChainCommitted(
             familyId: "family-1",
-            targetTodoId: "todo-2",
-            affectedTodoIds: ["todo-3", "todo-1", "todo-2", "todo-1"],
-            offset: offset,
-            actorMemberId: "parent-1",
-            expectedUpdatedAtByTodoId: ["todo-1": revision, "todo-2": revision, "todo-3": revision]
+            payload: TodoScheduleShiftPayload(
+                targetTodoId: "todo-2",
+                offset: offset,
+                affectedTodoIds: ["todo-3", "todo-1", "todo-2", "todo-1"],
+                actorMemberId: "parent-1",
+                expectedUpdatedAtByTodoId: ["todo-1": revision, "todo-2": revision, "todo-3": revision]
+            )
         )
 
         #expect(committed.map(\.id) == ["todo-1", "todo-2", "todo-3"])
@@ -51,14 +53,16 @@ struct TodoRepositoryChainShiftTransactionTests {
         await #expect(throws: TodoLifecycleAPIError.stale) {
             _ = try await repo.shiftTodosWithChainCommitted(
                 familyId: "family-2",
-                targetTodoId: "todo-1",
-                affectedTodoIds: ["todo-1", "todo-2"],
-                offset: DateComponents(day: 1),
-                actorMemberId: "parent-1",
-                expectedUpdatedAtByTodoId: [
-                    "todo-1": Date(timeIntervalSince1970: 1_700_000_000),
-                    "todo-2": Date(timeIntervalSince1970: 1_700_000_000)
-                ]
+                payload: TodoScheduleShiftPayload(
+                    targetTodoId: "todo-1",
+                    offset: DateComponents(day: 1),
+                    affectedTodoIds: ["todo-1", "todo-2"],
+                    actorMemberId: "parent-1",
+                    expectedUpdatedAtByTodoId: [
+                        "todo-1": Date(timeIntervalSince1970: 1_700_000_000),
+                        "todo-2": Date(timeIntervalSince1970: 1_700_000_000)
+                    ]
+                )
             )
         }
         #expect(api.requests.count == 1)

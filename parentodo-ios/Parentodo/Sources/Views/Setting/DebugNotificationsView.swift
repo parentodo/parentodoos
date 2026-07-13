@@ -8,50 +8,7 @@ struct DebugNotificationsView: View {
 
     var body: some View {
         List {
-            if isLoading {
-                ProgressView("Loading...")
-            } else if notifications.isEmpty {
-                Text("No scheduled notifications")
-                    .foregroundStyle(.secondary)
-            } else {
-                Section("Pending: \(notifications.count) / 64") {
-                    ForEach(notifications) { info in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(info.identifier)
-                                .font(.caption.monospaced())
-                                .foregroundStyle(.secondary)
-                            Text(info.title)
-                                .font(.subheadline.bold())
-                            if !info.body.isEmpty {
-                                Text(info.body)
-                                    .font(.caption)
-                                    .lineLimit(2)
-                            }
-                            HStack {
-                                if let trigger = info.triggerDescription {
-                                    Text(trigger)
-                                        .font(.caption2)
-                                        .foregroundStyle(.blue)
-                                }
-                                if !info.categoryIdentifier.isEmpty {
-                                    Text(info.categoryIdentifier)
-                                        .font(.caption2)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(.gray.opacity(0.2))
-                                        .clipShape(Capsule())
-                                }
-                                if info.repeats {
-                                    Text("repeats")
-                                        .font(.caption2)
-                                        .foregroundStyle(.orange)
-                                }
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-                }
-            }
+            notificationContent
         }
         .navigationTitle("Notifications")
         .toolbar {
@@ -64,6 +21,26 @@ struct DebugNotificationsView: View {
         .task { await loadNotifications() }
     }
 
+    @ViewBuilder
+    private var notificationContent: some View {
+        if isLoading {
+            ProgressView("Loading...")
+        } else if notifications.isEmpty {
+            Text("No scheduled notifications")
+                .foregroundStyle(.secondary)
+        } else {
+            notificationSection
+        }
+    }
+
+    private var notificationSection: some View {
+        Section("Pending: \(notifications.count) / 64") {
+            ForEach(notifications) { info in
+                DebugNotificationRow(info: info)
+            }
+        }
+    }
+
     private func loadNotifications() async {
         isLoading = true
         let requests = await UNUserNotificationCenter
@@ -74,6 +51,45 @@ struct DebugNotificationsView: View {
             .map { NotificationInfo(from: $0) }
             .sorted { $0.identifier < $1.identifier }
         isLoading = false
+    }
+}
+private struct DebugNotificationRow: View {
+    let info: NotificationInfo
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(info.identifier)
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
+            Text(info.title)
+                .font(.subheadline.bold())
+            if !info.body.isEmpty {
+                Text(info.body)
+                    .font(.caption)
+                    .lineLimit(2)
+            }
+            HStack {
+                if let trigger = info.triggerDescription {
+                    Text(trigger)
+                        .font(.caption2)
+                        .foregroundStyle(.blue)
+                }
+                if !info.categoryIdentifier.isEmpty {
+                    Text(info.categoryIdentifier)
+                        .font(.caption2)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(.gray.opacity(0.2))
+                        .clipShape(Capsule())
+                }
+                if info.repeats {
+                    Text("repeats")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                }
+            }
+        }
+        .padding(.vertical, 2)
     }
 }
 
@@ -92,22 +108,30 @@ private struct NotificationInfo: Identifiable {
         self.title = request.content.title
         self.body = request.content.body
         self.categoryIdentifier = request.content.categoryIdentifier
-        if let calTrigger = request.trigger as? UNCalendarNotificationTrigger {
-            self.repeats = calTrigger.repeats
-            let dc = calTrigger.dateComponents
-            var parts: [String] = []
-            if let m = dc.month { parts.append("M:\(m)") }
-            if let d = dc.day { parts.append("D:\(d)") }
-            if let wd = dc.weekday { parts.append("WD:\(wd)") }
-            if let h = dc.hour { parts.append("\(h):\(String(format: "%02d", dc.minute ?? 0))") }
-            self.triggerDescription = parts.joined(separator: " ")
-        } else if let intTrigger = request.trigger as? UNTimeIntervalNotificationTrigger {
-            self.repeats = intTrigger.repeats
-            self.triggerDescription = "in \(Int(intTrigger.timeInterval))s"
+        if let calendarTrigger = request.trigger as? UNCalendarNotificationTrigger {
+            self.repeats = calendarTrigger.repeats
+            self.triggerDescription = Self.calendarTriggerDescription(for: calendarTrigger)
+        } else if let intervalTrigger = request.trigger as? UNTimeIntervalNotificationTrigger {
+            self.repeats = intervalTrigger.repeats
+            self.triggerDescription = "in \(Int(intervalTrigger.timeInterval))s"
         } else {
             self.repeats = false
             self.triggerDescription = nil
         }
+    }
+
+    private static func calendarTriggerDescription(
+        for trigger: UNCalendarNotificationTrigger
+    ) -> String {
+        let components = trigger.dateComponents
+        var parts: [String] = []
+        if let month = components.month { parts.append("M:\(month)") }
+        if let day = components.day { parts.append("D:\(day)") }
+        if let weekday = components.weekday { parts.append("WD:\(weekday)") }
+        if let hour = components.hour {
+            parts.append("\(hour):\(String(format: "%02d", components.minute ?? 0))")
+        }
+        return parts.joined(separator: " ")
     }
 }
 

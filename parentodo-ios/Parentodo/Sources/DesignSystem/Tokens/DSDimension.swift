@@ -16,8 +16,8 @@ public enum DSRadius {
   public static let surfaceLg: CGFloat = 20
   /// pill → radius.full
   public static let pill: CGFloat = 9999
-  /// none → radius.none
-  public static let none: CGFloat = 0
+  /// zero → radius.none
+  public static let zero: CGFloat = 0
 }
 
 public enum DSSpacing {

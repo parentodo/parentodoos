@@ -5,84 +5,50 @@ import Foundation
 /// Pure-function engine that maps (anchor: Date, rule: ScheduleRule) → ResolvedWindow.
 /// No side effects, no dependencies — Foundation only.
 enum ScheduleResolver {
-
     // MARK: - Core Resolve
 
     /// Resolve a ScheduleRule against an anchor date to produce a concrete window.
-    ///
-    /// Steps:
-    /// 1. Apply distance to anchor → base date
-    /// 2. Align to target (if present) using Calendar.nextDate
-    /// 3. Compute window end from windowDuration
-    /// 4. Apply relative day offset supplied by ShiftIntent projection
-    /// 5. Derive precision from windowDuration
     static func resolve(
         anchor: Date,
         rule: ScheduleRule,
         deltaDays: Int = 0,
         firstWeekday: Int = 2
     ) -> ResolvedWindow {
-        var cal = Calendar(identifier: rule.calendar)
-        cal.firstWeekday = firstWeekday
+        let request = ScheduleResolutionRequest(
+            anchor: anchor,
+            rule: rule,
+            deltaDays: deltaDays,
+            firstWeekday: firstWeekday
+        )
+        let context = ScheduleResolutionContext(request: request)
 
-        // Step 1: distance
-        guard let base = cal.date(byAdding: rule.distance, to: anchor) else {
-            return fallbackWindow(date: anchor)
+        guard let baseDate = context.calendar.date(
+            byAdding: context.request.rule.distance,
+            to: context.request.anchor
+        ) else {
+            return Self.fallbackWindow(date: context.request.anchor)
         }
 
-        // Step 2: target alignment
-        let start: Date
-        if let target = rule.target {
-            // Forward search from base - 1 day.
-            // With per-item distance (month precision), base is already in the
-            // correct month — forward search finds the target day/week within it.
-            let dayBefore = cal.date(byAdding: .day, value: -1, to: base) ?? base
-            if let aligned = cal.nextDate(
-                after: dayBefore,
-                matching: target,
-                matchingPolicy: .nextTime
-            ) {
-                start = aligned
-            } else {
-                start = base
-            }
-        } else {
-            start = base
-        }
+        let startDate = Self.alignedStart(
+            from: baseDate,
+            target: context.request.rule.target,
+            calendar: context.calendar
+        )
+        let unshiftedRange = Self.resolveDateRange(
+            from: startDate,
+            windowDuration: context.request.rule.windowDuration,
+            calendar: context.calendar
+        )
+        let shiftedRange = Self.shiftedDateRange(
+            unshiftedRange,
+            by: context.request.deltaDays,
+            calendar: context.calendar
+        )
 
-        // Step 3: window start/end (portion overrides start)
-        let windowStart: Date
-        let end: Date
-        if let wd = rule.windowDuration {
-            switch wd {
-            case .components(let dur):
-                windowStart = start
-                end = cal.date(byAdding: dur, to: start) ?? start
-            case .portion(let portion):
-                let (pStart, pEnd) = resolveMonthPortion(
-                    portion: portion, baseDate: start, calendar: cal
-                )
-                windowStart = pStart
-                end = pEnd
-            }
-        } else {
-            windowStart = start
-            end = start
-        }
-
-        // Step 4: relative day offset
-        let adjustedStart = cal.date(byAdding: .day, value: deltaDays, to: windowStart) ?? windowStart
-        let adjustedEnd = cal.date(byAdding: .day, value: deltaDays, to: end) ?? end
-
-        // Step 5: precision
-        let precision = derivePrecision(windowDuration: rule.windowDuration, calendar: cal)
-        let dueAt = (precision == .day) ? adjustedStart : nil
-
-        return ResolvedWindow(
-            windowStart: adjustedStart.isoDateString,
-            windowEnd: adjustedEnd.isoDateString,
-            precision: precision,
-            dueAt: dueAt
+        return Self.resolvedWindow(
+            from: shiftedRange,
+            windowDuration: context.request.rule.windowDuration,
+            calendar: context.calendar
         )
     }
 
@@ -107,10 +73,14 @@ enum ScheduleResolver {
         case .schoolEntryDate:
             if let override = schoolEntryYearOverride {
                 let sys = schoolSystem ?? SchoolSystem.koreanElementary
-                return makeSchoolEntryDate(year: override, month: sys.entryMonth, day: sys.entryDay)
+                return Self.makeSchoolEntryDate(
+                    year: override,
+                    month: sys.entryMonth,
+                    day: sys.entryDay
+                )
             }
             let sys = schoolSystem ?? SchoolSystem.koreanElementary
-            return resolveSchoolEntryDate(birthDate: birthDate, schoolSystem: sys)
+            return Self.resolveSchoolEntryDate(birthDate: birthDate, schoolSystem: sys)
 
         case .weddingDate:
             // Phase 2 schema-only anchor kind. Callers pass the selected anchor date through this slot.
@@ -131,7 +101,7 @@ enum ScheduleResolver {
         let cal = Calendar(identifier: .gregorian)
         let birthYear = cal.component(.year, from: birthDate)
         let entryYear = birthYear + schoolSystem.birthYearOffset
-        return makeSchoolEntryDate(
+        return Self.makeSchoolEntryDate(
             year: entryYear,
             month: schoolSystem.entryMonth,
             day: schoolSystem.entryDay
@@ -202,27 +172,7 @@ enum ScheduleResolver {
         return (start, end)
     }
 
-    // MARK: - Private Helpers
-
     static let gregorianCalendar = Calendar(identifier: .gregorian)
-
-    private static func makeSchoolEntryDate(year: Int, month: Int = 3, day: Int = 1) -> Date {
-        var components = DateComponents()
-        components.year = year
-        components.month = month
-        components.day = day
-        return gregorianCalendar.date(from: components) ?? Date()
-    }
-
-    private static func fallbackWindow(date: Date) -> ResolvedWindow {
-        let dateStr = date.isoDateString
-        return ResolvedWindow(
-            windowStart: dateStr,
-            windowEnd: dateStr,
-            precision: .day,
-            dueAt: date
-        )
-    }
 }
 
 // MARK: - Date ISO String Extension

@@ -109,6 +109,36 @@ enum LayerRule {
         message: String,
         fix: String
     )
+
+    /// The first argument passed to the named function must be a direct `Self`
+    /// call to a factory configured with `requireFirestoreTransactionFactoryContract`.
+    /// This prevents inline, indirect, or unvalidated transaction blocks from
+    /// reaching Firestore's transaction queue.
+    case forbidInlineClosureArgument(
+        functionName: String,
+        ruleID: String,
+        message: String,
+        fix: String
+    )
+    /// A named Firestore transaction factory and its callsite must retain the
+    /// exact owner, isolation, closure type, and capture-list contract configured here.
+    case requireFirestoreTransactionFactoryContract(
+        factoryName: String,
+        ownerTypeName: String,
+        callsiteFunctionName: String,
+        captureNames: [String],
+        ruleID: String,
+        message: String,
+        fix: String
+    )
+
+    /// SwiftLint suppression directives are prohibited in app Sources.
+    case forbidSwiftLintSuppression(
+        ruleID: String,
+        message: String,
+        fix: String
+    )
+
 }
 
 struct LayerConfig {
@@ -120,7 +150,21 @@ struct LayerConfig {
 // MARK: - Parentodo Layer Definitions
 
 extension LayerConfig {
-    static let all: [LayerConfig] = [views, viewModels, models, repositories, navigation, designSystem]
+    static let all: [LayerConfig] = [appSources, views, viewModels, models, repositories, navigation, designSystem]
+
+    /// Applies source-wide rules to every file below Parentodo/Sources/, including
+    /// directories that do not have a layer-specific architecture configuration.
+    static let appSources = LayerConfig(
+        name: "Sources",
+        subdirectory: "",
+        rules: [
+            .forbidSwiftLintSuppression(
+                ruleID: "SOURCE_NO_SWIFTLINT_SUPPRESSION",
+                message: "SwiftLint suppression directives are forbidden in app Sources.",
+                fix: "Remove the swiftlint:disable, swiftlint:enable, swiftlint:disable:this, or swiftlint:disable:next comment. Fix the reported code or make the architecture rule more precise instead."
+            )
+        ]
+    )
 
     // -------------------------------------------------------------------------
     // VIEWS  (Sources/Views/)
@@ -404,6 +448,52 @@ extension LayerConfig {
                   return FirestoreListenerHandle(reg) \
                 This gives callers a typed handle that the compiler can track through cleanup paths.
                 """
+            ),
+            .forbidInlineClosureArgument(
+                functionName: "runTransaction",
+                ruleID: "REPOSITORY_NO_INLINE_FIRESTORE_TRANSACTION",
+                message: "Firestore transaction blocks must not be declared inline in an actor-isolated Repository method. Firebase invokes the block on its transaction queue, which causes a Swift executor precondition trap.",
+                fix: """
+                Move the transaction block into a 'nonisolated static func make...TransactionBlock(...) -> (Transaction, NSErrorPointer) -> Any?' factory. \
+                Capture only DocumentReference values and immutable scalars before calling runTransaction. \
+                Pass the factory result to runTransaction; never dispatch transaction work to MainActor.
+                """
+            ),
+            .requireFirestoreTransactionFactoryContract(
+                factoryName: "makeDepartParentTransactionBlock",
+                ownerTypeName: "FamilyRepository",
+                callsiteFunctionName: "departParent",
+                captureNames: ["context"],
+                ruleID: "REPOSITORY_FIRESTORE_TRANSACTION_FACTORY_CONTRACT",
+                message: "Firestore transaction factories must be nonisolated static functions with the exact closure return type and capture list.",
+                fix: "Declare 'nonisolated static func makeDepartParentTransactionBlock(context: ...) -> (Transaction, NSErrorPointer) -> Any?' with '[context]' and pass that factory result as the first argument to runTransaction."
+            ),
+            .requireFirestoreTransactionFactoryContract(
+                factoryName: "makeOperationFailureTransactionBlock",
+                ownerTypeName: "TodoRepository",
+                callsiteFunctionName: "persistOperationFailure",
+                captureNames: ["operationRef", "familyId", "mapping"],
+                ruleID: "REPOSITORY_FIRESTORE_TRANSACTION_FACTORY_CONTRACT",
+                message: "Firestore transaction factories must be nonisolated static functions with the exact closure return type and capture list.",
+                fix: "Declare 'nonisolated static func makeOperationFailureTransactionBlock(operationRef:familyId:mapping:) -> (Transaction, NSErrorPointer) -> Any?' with '[operationRef, familyId, mapping]' and pass that factory result as the first argument to runTransaction."
+            ),
+            .requireFirestoreTransactionFactoryContract(
+                factoryName: "makeGuideOperationTransactionBlock",
+                ownerTypeName: "TodoRepository",
+                callsiteFunctionName: "drainGuideCreate",
+                captureNames: ["operationRef", "familyRef"],
+                ruleID: "REPOSITORY_FIRESTORE_TRANSACTION_FACTORY_CONTRACT",
+                message: "Firestore transaction factories must be nonisolated static functions with the exact closure return type and capture list.",
+                fix: "Declare 'nonisolated static func makeGuideOperationTransactionBlock(operationRef:familyRef:) -> (Transaction, NSErrorPointer) -> Any?' with '[operationRef, familyRef]' and pass that factory result as the first argument to runTransaction."
+            ),
+            .requireFirestoreTransactionFactoryContract(
+                factoryName: "makeOperationAcknowledgementTransactionBlock",
+                ownerTypeName: "TodoRepository",
+                callsiteFunctionName: "drainServerOperation",
+                captureNames: ["operationRef", "familyId"],
+                ruleID: "REPOSITORY_FIRESTORE_TRANSACTION_FACTORY_CONTRACT",
+                message: "Firestore transaction factories must be nonisolated static functions with the exact closure return type and capture list.",
+                fix: "Declare 'nonisolated static func makeOperationAcknowledgementTransactionBlock(operationRef:familyId:) -> (Transaction, NSErrorPointer) -> Any?' with '[operationRef, familyId]' and pass that factory result as the first argument to runTransaction."
             )
         ]
     )

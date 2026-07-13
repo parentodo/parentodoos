@@ -2,6 +2,17 @@ import Foundation
 
 // MARK: - Custom Todo Creation
 
+struct CustomTodoCreationRequest {
+    let title: String
+    let memberIds: [String]
+    let subjectKind: SubjectKind
+    let guideId: String?
+    let windowStart: String
+    let windowEnd: String
+    let precision: Precision
+    let dueAt: Date?
+}
+
 extension FamilyDataStore {
 
     func createExtendedMember(label: String) async throws -> FamilyMemberInfo {
@@ -17,17 +28,7 @@ extension FamilyDataStore {
         return member
     }
 
-    // swiftlint:disable:next function_parameter_count
-    func createCustomTodos(
-        title: String,
-        memberIds: [String],
-        subjectKind: SubjectKind = .family,
-        guideId: String?,
-        windowStart: String,
-        windowEnd: String,
-        precision: Precision,
-        dueAt: Date?
-    ) async throws {
+    func createCustomTodos(request: CustomTodoCreationRequest) async throws {
         guard let familyId else {
             throw NSError(
                 domain: "FamilyDataStore", code: 1,
@@ -36,32 +37,26 @@ extension FamilyDataStore {
             )
         }
         let actorMemberId = try currentActorMemberId()
-        try TodoCreateMutationValidator.validateCustomTodoCreate(
-            familyId: familyId,
-            title: title,
-            memberIds: memberIds,
-            subjectKind: subjectKind,
-            guideId: guideId,
-            windowStart: windowStart,
-            windowEnd: windowEnd,
-            precision: precision,
+        let todoRequest = TodoCustomTodoRequest(
+            title: request.title,
+            memberIds: request.memberIds,
+            subjectKind: request.subjectKind,
+            guideId: request.guideId,
+            windowStart: request.windowStart,
+            windowEnd: request.windowEnd,
+            precision: request.precision,
+            dueAt: request.dueAt,
             actorMemberId: actorMemberId
         )
-        try validateCustomTodoSubjectMembers(memberIds: memberIds, subjectKind: subjectKind)
-        try await todoRepo.createCustomTodos(
+        try TodoCreateMutationValidator.validateCustomTodoCreate(
             familyId: familyId,
-            request: TodoCustomTodoRequest(
-                title: title,
-                memberIds: memberIds,
-                subjectKind: subjectKind,
-                guideId: guideId,
-                windowStart: windowStart,
-                windowEnd: windowEnd,
-                precision: precision,
-                dueAt: dueAt,
-                actorMemberId: actorMemberId
-            )
+            request: todoRequest
         )
+        try validateCustomTodoSubjectMembers(
+            memberIds: request.memberIds,
+            subjectKind: request.subjectKind
+        )
+        try await todoRepo.createCustomTodos(familyId: familyId, request: todoRequest)
     }
 
     private func validateCustomTodoSubjectMembers(
