@@ -1,317 +1,216 @@
 import Foundation
+import FirebaseFirestore
 import Testing
 @testable import Parentodo
 
-@Suite("TodoRepository mutation contract", .serialized, .tags(.integration))
+@Suite("Firestore operation acceptance", .serialized, .tags(.integration))
 struct TodoRepositoryMutationContractTests {
-    @Test("status mutations are queued before replay and replay uses the frozen operation")
-    @MainActor
-    func statusMutationIsQueuedBeforeReplay() async throws {
-        let store = try makeStore()
-        let api = RecordingMutationAPI()
-        let repo = TodoRepository(mutationStore: store, serverMutationAPI: api)
-        let expectedUpdatedAt = Date(timeIntervalSince1970: 1_700_000_000)
-        let payload = TodoMutationPayload.statusTransition(
-            TodoStatusTransitionPayload(
-                from: .pending,
-                to: .done,
-                actorMemberId: "member-1",
-                expectedUpdatedAt: expectedUpdatedAt
-            )
-        )
-
-        let frozen = try store.appendAtomically(
-            familyId: "family-1",
-            todoId: "todo-1",
-            payload: payload,
-            expectedUpdatedAt: expectedUpdatedAt
-        )
-        let persisted = try #require(try repo.nextQueuedMutation(
-            familyId: frozen.familyId,
-            todoId: frozen.todoId
-        ))
-        #expect(persisted.id == frozen.id)
-        #expect(persisted.sequence == frozen.sequence)
-        #expect(persisted.payload == frozen.payload)
-        #expect(persisted.expectedUpdatedAt == frozen.expectedUpdatedAt)
-        #expect(persisted.state == .queued)
-
-        _ = try await repo.replay(frozen)
-        let applied = try #require(api.appliedOperations.first)
-        #expect(api.appliedOperations.count == 1)
-        #expect(applied.id == frozen.id)
-        #expect(applied.sequence == frozen.sequence)
-        #expect(applied.payload == frozen.payload)
-        #expect(applied.expectedUpdatedAt == frozen.expectedUpdatedAt)
-        #expect(applied.state == .inFlight)
-    }
-
-    @Test("successful replay acknowledges and persists the exact frozen result")
-    @MainActor
-    func successfulReplayAcknowledgesFrozenResult() async throws {
-        let store = try makeStore()
-        let api = RecordingMutationAPI()
-        let repo = TodoRepository(mutationStore: store, serverMutationAPI: api)
-        let operation = try appendStatusMutation(to: store, familyId: "family-2", todoId: "todo-2")
-        let result = TodoMutationResult(
-            updatedAt: Date(timeIntervalSince1970: 1_700_000_100),
-            activityId: "activity-1",
-            acknowledgedAt: Date(timeIntervalSince1970: 1_700_000_101)
-        )
-        api.result = result
-
-        let replayed = try await repo.replay(operation)
-        let persisted = try #require(try store.operation(id: operation.id))
-        #expect(replayed == result)
-        #expect(persisted.state == .acknowledged)
-        #expect(persisted.result == result)
-        #expect(persisted.id == operation.id)
-    }
-
-    @Test("transport failure requeues the frozen operation for replay")
-    @MainActor
-    func transportFailureRequeuesOperation() async throws {
-        let store = try makeStore()
-        let api = RecordingMutationAPI()
-        let repo = TodoRepository(mutationStore: store, serverMutationAPI: api)
-        let operation = try appendStatusMutation(to: store, familyId: "family-3", todoId: "todo-3")
-        api.error = TransportFailure.offline
-
-        await #expect(throws: TransportFailure.self) {
-            try await repo.replay(operation)
+    init() async throws {
+        guard await EmulatorSetup.isEmulatorReachable() else {
+            throw TodoOperationEmulatorSkip()
         }
-
-        let requeued = try #require(try repo.nextReadyMutation(
-            familyId: operation.familyId,
-            now: Date().addingTimeInterval(3)
-        ))
-        #expect(requeued.id == operation.id)
-        #expect(requeued.state == .queued)
-        #expect(requeued.lastError?.contains("offline") == true)
-        let applied = try #require(api.appliedOperations.first)
-        #expect(api.appliedOperations.count == 1)
-        #expect(applied.id == operation.id)
-        #expect(applied.sequence == operation.sequence)
-        #expect(applied.payload == operation.payload)
-        #expect(applied.expectedUpdatedAt == operation.expectedUpdatedAt)
-        #expect(applied.state == .inFlight)
+        await EmulatorSetup.configure()
+        await MainActor.run { UserRepository.useEmulators = true }
     }
-    @Test("retry timer wakes the drain without another enqueue")
+
+    @Test("REQ-004 REQ-005 operation listener observes a persisted queued Guide operation")
     @MainActor
-    func retryTimerWakesAndDrainsQueuedOperation() async throws {
-        let store = try makeStore()
-        let api = RecordingMutationAPI()
-        let repo = TodoRepository(mutationStore: store, serverMutationAPI: api)
-        let sleeperProbe = RetrySleeperProbe()
-        repo.mutationRetryClock = { Date(timeIntervalSince1970: 0) }
-        repo.mutationRetrySleeper = { nanoseconds in
-            await sleeperProbe.sleep(nanoseconds: nanoseconds)
+    func req004Req005OperationListenerObservesPersistedQueuedGuideOperation() async throws {
+        let fixture = try await AuthenticatedFamilyFixture.make(
+            prefix: "operation-listener",
+            includeChild: true
+        )
+        defer { fixture.signOut() }
+
+        let repository = TodoRepository()
+        let probe = OperationListenerProbe()
+        guard let listener = repository.listenToOperations(
+            familyId: fixture.familyId,
+            onChange: { operations in
+                Task { await probe.record(operations) }
+            }
+        ) else {
+            Issue.record("Expected operation listener")
+            return
         }
-        let operation = try appendStatusMutation(
-            to: store,
-            familyId: "family-retry-timer",
-            todoId: "todo-retry-timer"
-        )
-        try store.retry(id: operation.id, code: "offline", retryAt: Date.distantPast)
-        repo.scheduleMutationRetry(
-            familyId: operation.familyId,
-            retryAt: Date(timeIntervalSince1970: 1)
-        )
-        await sleeperProbe.waitForCall()
-        #expect(await sleeperProbe.requestedNanoseconds == 1_000_000_000)
-        #expect(api.appliedOperations.isEmpty)
-        await sleeperProbe.release()
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-        while try store.operation(id: operation.id)?.state != .acknowledged,
-              ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        defer { listener.cancel() }
 
-        #expect(await sleeperProbe.calls == 1)
-        #expect(api.appliedOperations.map(\.id) == [operation.id])
-        #expect(try store.operation(id: operation.id)?.state == .acknowledged)
-    }
-    @Test("typed replay failures persist retry and dead-letter states")
-    @MainActor
-    func typedReplayFailuresPersistStates() async throws {
-        let retryStore = try makeStore()
-        let retryAPI = RecordingMutationAPI()
-        let retryRepo = TodoRepository(mutationStore: retryStore, serverMutationAPI: retryAPI)
-        let retryOperation = try appendStatusMutation(
-            to: retryStore,
-            familyId: "family-retry",
-            todoId: "todo-retry"
+        let guide = makeGuide(id: "guide-listener-\(uniqueSuffix())")
+        let memberID = try #require(fixture.childMemberIds.first)
+        let projection = try await repository.queueGuideCreate(
+            familyId: fixture.familyId,
+            guide: guide,
+            memberId: memberID,
+            anchorDate: Date(timeIntervalSince1970: 1_704_067_200),
+            actorMemberId: fixture.parentMemberId
         )
-        retryAPI.error = TodoLifecycleAPIError.server("unavailable")
 
-        await #expect(throws: TodoLifecycleAPIError.self) {
-            try await retryRepo.replay(retryOperation)
-        }
-        let retried = try #require(try retryStore.operation(id: retryOperation.id))
-        #expect(retried.state == .queued)
-        #expect(retried.lastErrorCode == "unavailable")
-        #expect(retried.nextRetryAt > retryOperation.nextRetryAt)
-
-        let permanentStore = try makeStore()
-        let permanentAPI = RecordingMutationAPI()
-        let permanentRepo = TodoRepository(
-            mutationStore: permanentStore,
-            serverMutationAPI: permanentAPI
+        let observed = try await waitForOperation(
+            id: projection.operation.id,
+            state: .queued,
+            probe: probe
         )
-        let permanentOperation = try appendStatusMutation(
-            to: permanentStore,
-            familyId: "family-permanent",
-            todoId: "todo-permanent"
+        try await waitForPendingWrites(UserRepository.firestoreDB)
+        let loaded = try await repository.loadOperations(familyId: fixture.familyId)
+        let operationData = try #require(
+            try await UserRepository.firestoreDB
+                .collection("family")
+                .document(fixture.familyId)
+                .collection("operations")
+                .document(projection.operation.id)
+                .getDocument(source: .server)
+                .data()
         )
-        permanentAPI.error = TodoLifecycleAPIError.invalidRequest("invalid-transition")
 
-        await #expect(throws: TodoLifecycleAPIError.self) {
-            try await permanentRepo.replay(permanentOperation)
-        }
-        let deadLetter = try #require(try permanentStore.operation(id: permanentOperation.id))
-        #expect(deadLetter.state == .deadLetter)
-        #expect(deadLetter.lastError == "invalid-transition")
+        #expect(observed.id == projection.operation.id)
+        #expect(observed.state == .queued)
+        #expect(loaded.contains { $0.id == projection.operation.id && $0.state == .queued })
+        #expect(operationData["state"] as? String == TodoMutationState.queued.rawValue)
+        #expect(projection.todos.count == guide.items.count)
     }
 
-    @Test("stale replay dead-letters and refetches the authoritative family")
+    @Test("REQ-007 concurrent Guide drains preserve missing documents and one generation")
     @MainActor
-    func staleReplayRefetchesAuthoritativeFamily() async throws {
-        let store = try makeStore()
-        let api = RecordingMutationAPI()
-        let repo = TodoRepository(mutationStore: store, serverMutationAPI: api)
-        let operation = try appendStatusMutation(
-            to: store,
-            familyId: "family-stale",
-            todoId: "todo-stale"
+    func req007ConcurrentGuideDrainsPreserveMissingDocumentsAndOneGeneration() async throws {
+        let fixture = try await AuthenticatedFamilyFixture.make(
+            prefix: "operation-guide-drain",
+            includeChild: true
         )
-        var refetchedFamilyId: String?
-        repo.mutationConflictRefetch = { refetchedFamilyId = $0 }
-        api.error = TodoLifecycleAPIError.stale
+        defer { fixture.signOut() }
 
-        await #expect(throws: TodoLifecycleAPIError.self) {
-            try await repo.replay(operation)
-        }
+        let database = UserRepository.firestoreDB
+        let family = database.collection("family").document(fixture.familyId)
+        let repository = TodoRepository()
+        let guide = makeGuide(id: "guide-drain-\(uniqueSuffix())")
+        let memberID = try #require(fixture.childMemberIds.first)
+        let anchorDate = Date(timeIntervalSince1970: 1_704_067_200)
 
-        let deadLetter = try #require(try store.operation(id: operation.id))
-        #expect(deadLetter.state == .deadLetter)
-        #expect(deadLetter.lastError == "stale")
-        #expect(refetchedFamilyId == operation.familyId)
-    }
-
-    @Test("concurrent drains serialize one atomic claim")
-    @MainActor
-    func concurrentDrainsSerializeClaim() async throws {
-        let store = try makeStore()
-        let api = RecordingMutationAPI()
-        api.delayNanoseconds = 50_000_000
-        let repo = TodoRepository(mutationStore: store, serverMutationAPI: api)
-        let operation = try appendStatusMutation(
-            to: store,
-            familyId: "family-drain",
-            todoId: "todo-drain"
+        let first = try await repository.queueGuideCreate(
+            familyId: fixture.familyId,
+            guide: guide,
+            memberId: memberID,
+            anchorDate: anchorDate,
+            actorMemberId: fixture.parentMemberId
         )
+        let second = try await repository.queueGuideCreate(
+            familyId: fixture.familyId,
+            guide: guide,
+            memberId: memberID,
+            anchorDate: anchorDate,
+            actorMemberId: fixture.parentMemberId
+        )
+        try await waitForPendingWrites(database)
 
-        async let first: Void = repo.drainMutations(familyId: operation.familyId)
-        async let second: Void = repo.drainMutations(familyId: operation.familyId)
-        _ = await (first, second)
+        let todoDocumentsBeforeDrain = try await family.collection("todos").getDocuments(source: .server)
+        #expect(todoDocumentsBeforeDrain.documents.isEmpty)
+        #expect(first.subscriptionId == second.subscriptionId)
+        #expect(first.todos.map(\.id) == second.todos.map(\.id))
 
-        #expect(api.appliedOperations.map(\.id) == [operation.id])
-        #expect(try store.operation(id: operation.id)?.state == .acknowledged)
+        let firstDrainer = TodoRepository()
+        let secondDrainer = TodoRepository()
+        async let firstDrain: Void = firstDrainer.drainOperations(familyId: fixture.familyId)
+        async let secondDrain: Void = secondDrainer.drainOperations(familyId: fixture.familyId)
+        _ = await (firstDrain, secondDrain)
+        try await waitForPendingWrites(database)
+
+        let subscriptions = try await family.collection("guideSubscriptions").getDocuments(source: .server)
+        let todos = try await family.collection("todos").getDocuments(source: .server)
+        let activities = try await family.collection("activities").getDocuments(source: .server)
+        let operations = try await family.collection("operations").getDocuments(source: .server)
+
+        #expect(subscriptions.documents.count == 1)
+        #expect(todos.documents.count == guide.items.count)
+        #expect(activities.documents.count == 1)
+        let operationStates = Dictionary(uniqueKeysWithValues: operations.documents.map {
+            ($0.documentID, $0.data()["state"] as? String)
+        })
+        #expect(operationStates[first.operation.id] == TodoMutationState.acknowledged.rawValue)
+        #expect(operationStates[second.operation.id] == TodoMutationState.acknowledged.rawValue)
     }
 
-    @Test("pending summary reports durable queued work")
-    @MainActor
-    func pendingSummaryReportsQueuedWork() throws {
-        let store = try makeStore()
-        _ = try appendStatusMutation(to: store, familyId: "family-summary", todoId: "todo-summary")
-        let summary = try store.pendingSummary(familyId: "family-summary")
-        #expect(summary.count == 1)
-        #expect(summary.earliestSequence == 1)
-    }
-
-    @MainActor
-    private func makeStore() throws -> SQLiteTodoMutationStoreRepository {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("mutation-contract-\(UUID().uuidString)", isDirectory: true)
-        return try SQLiteTodoMutationStoreRepository(applicationSupportDirectory: directory)
-    }
-
-    @MainActor
-    private func appendStatusMutation(
-        to store: SQLiteTodoMutationStoreRepository,
-        familyId: String,
-        todoId: String
-    ) throws -> TodoMutationOperation {
-        let expectedUpdatedAt = Date(timeIntervalSince1970: 1_700_000_000)
-        return try store.appendAtomically(
-            familyId: familyId,
-            todoId: todoId,
-            payload: .statusTransition(
-                TodoStatusTransitionPayload(
-                    from: .pending,
-                    to: .done,
-                    actorMemberId: "member-1",
-                    expectedUpdatedAt: expectedUpdatedAt
+    private func makeGuide(id: String) -> Guide {
+        Guide(
+            id: id,
+            anchorType: .birthDate,
+            schoolSystem: nil,
+            title: "Firestore operation guide",
+            subtitle: "Acceptance fixture",
+            icon: "calendar",
+            items: [
+                GuideItem(
+                    id: "item-1",
+                    title: "First milestone",
+                    scheduleRule: ScheduleRule(
+                        distance: DateComponents(day: 1),
+                        windowDuration: .components(DateComponents(day: 7))
+                    ),
+                    sortOrder: 1,
+                    taskType: nil
+                ),
+                GuideItem(
+                    id: "item-2",
+                    title: "Second milestone",
+                    scheduleRule: ScheduleRule(
+                        distance: DateComponents(day: 14),
+                        windowDuration: .components(DateComponents(day: 7))
+                    ),
+                    sortOrder: 2,
+                    taskType: nil
                 )
-            ),
-            expectedUpdatedAt: expectedUpdatedAt
+            ]
         )
+    }
+
+    private func uniqueSuffix() -> String {
+        UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(12).lowercased()
     }
 }
-private actor RetrySleeperProbe {
-    private(set) var calls = 0
-    private(set) var requestedNanoseconds: UInt64?
-    private var callWaiters: [CheckedContinuation<Void, Never>] = []
-    private var sleepWaiters: [CheckedContinuation<Void, Never>] = []
 
-    func sleep(nanoseconds: UInt64) async {
-        calls += 1
-        requestedNanoseconds = nanoseconds
-        let pending = callWaiters
-        callWaiters.removeAll()
-        pending.forEach { $0.resume() }
-        await withCheckedContinuation { continuation in
-            sleepWaiters.append(continuation)
+private actor OperationListenerProbe {
+    private var snapshots: [[TodoMutationOperation]] = []
+
+    func record(_ operations: [TodoMutationOperation]) {
+        snapshots.append(operations)
+    }
+
+    func operation(id: String, state: TodoMutationState) -> TodoMutationOperation? {
+        snapshots.reversed().compactMap { operations in
+            operations.first { $0.id == id && $0.state == state }
+        }.first
+    }
+}
+
+private func waitForOperation(
+    id: String,
+    state: TodoMutationState,
+    probe: OperationListenerProbe
+) async throws -> TodoMutationOperation {
+    for _ in 0..<250 {
+        if let operation = await probe.operation(id: id, state: state) {
+            return operation
         }
+        try await Task.sleep(nanoseconds: 20_000_000)
     }
-
-    func waitForCall() async {
-        if calls > 0 { return }
-        await withCheckedContinuation { continuation in
-            callWaiters.append(continuation)
-        }
-    }
-
-    func release() {
-        let pending = sleepWaiters
-        sleepWaiters.removeAll()
-        pending.forEach { $0.resume() }
-    }
+    throw TodoOperationContractError.operationWasNotObserved(id)
 }
 
 @MainActor
-private final class RecordingMutationAPI: TodoServerMutationAPI, @unchecked Sendable {
-    private(set) var appliedOperations: [TodoMutationOperation] = []
-    var result = TodoMutationResult(
-        updatedAt: Date(timeIntervalSince1970: 1_700_000_010),
-        activityId: nil,
-        acknowledgedAt: Date(timeIntervalSince1970: 1_700_000_011)
-    )
-    var error: Error?
-    var delayNanoseconds: UInt64 = 0
-
-    func apply(_ operation: TodoMutationOperation) async throws -> TodoMutationResult {
-        appliedOperations.append(operation)
-        if delayNanoseconds > 0 {
-            try await Task.sleep(nanoseconds: delayNanoseconds)
+private func waitForPendingWrites(_ database: Firestore) async throws {
+    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+        database.waitForPendingWrites { error in
+            if let error {
+                continuation.resume(throwing: error)
+            } else {
+                continuation.resume()
+            }
         }
-        if let error { throw error }
-        return result
     }
 }
 
-private enum TransportFailure: Error, CustomStringConvertible {
-    case offline
+private enum TodoOperationContractError: Error {
+    case operationWasNotObserved(String)
+}
 
-    var description: String { "offline" }
+private struct TodoOperationEmulatorSkip: Error, CustomStringConvertible {
+    let description = "Firebase emulator not reachable — skipping Firestore operation acceptance tests"
 }

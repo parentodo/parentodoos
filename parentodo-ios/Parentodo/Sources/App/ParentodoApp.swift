@@ -17,8 +17,7 @@ struct ParentodoApp: App {
     private let authRepository: AuthRepository
     private let userRepository: UserRepository
     private let familyRepository: FamilyRepositoryProtocol
-    private let todoRepository: TodoRepository
-    private let mutationStore: SQLiteTodoMutationStoreRepository
+    private let todoRepository: TodoRepositoryProtocol
     private let geoRepository: GeoRepository
     private let firestoreRecoveryMonitor = FirestoreNetworkRecoveryMonitor()
 
@@ -32,7 +31,6 @@ struct ParentodoApp: App {
             userRepository = repos.user
             familyRepository = repos.family
             todoRepository = repos.todo
-            mutationStore = repos.mutationStore
             geoRepository = repos.geo
             _familyDataStore = State(initialValue: FamilyDataStore(
                 todoRepo: todoRepository, familyRepo: familyRepository, userRepo: userRepository
@@ -47,7 +45,6 @@ struct ParentodoApp: App {
         userRepository = repos.user
         familyRepository = repos.family
         todoRepository = repos.todo
-        mutationStore = repos.mutationStore
         geoRepository = repos.geo
         _familyDataStore = State(initialValue: FamilyDataStore(
             todoRepo: todoRepository, familyRepo: familyRepository, userRepo: userRepository
@@ -61,16 +58,14 @@ extension ParentodoApp {
         let auth = AuthRepository()
         let user = UserRepository()
         let family = FamilyRepository()
-        let mutationStore = makeMutationStore()
         let api = TodoLifecycleAPIClientRepository()
         let todo = TodoRepository(
-            mutationStore: mutationStore,
-            serverMutationAPI: api,
-            lifecycleAPI: api
+            lifecycleAPI: api,
+            serverMutationAPI: api
         )
         return Repositories(
             auth: auth, user: user, family: family, todo: todo,
-            geo: GeoRepository(), mutationStore: mutationStore
+            geo: GeoRepository()
         )
     }
 
@@ -127,9 +122,8 @@ extension ParentodoApp {
         let auth: AuthRepository
         let user: UserRepository
         let family: FamilyRepository
-        let todo: TodoRepository
+        let todo: TodoRepositoryProtocol
         let geo: GeoRepository
-        let mutationStore: SQLiteTodoMutationStoreRepository
     }
 
     /// Wrap post-Firebase setup in ObjC exception catcher.
@@ -141,7 +135,6 @@ extension ParentodoApp {
         var family: FamilyRepository?
         var todo: TodoRepository?
         var geo: GeoRepository?
-        var mutationStore: SQLiteTodoMutationStoreRepository?
 
         if let error = ObjCExceptionCatcher.runCatching({
             if let clientID = FirebaseApp.app()?.options.clientID {
@@ -150,23 +143,20 @@ extension ParentodoApp {
             auth = AuthRepository()
             user = UserRepository()
             family = FamilyRepository()
-            let store = Self.makeMutationStore()
-            mutationStore = store
             let api = TodoLifecycleAPIClientRepository()
-            todo = TodoRepository(mutationStore: store, serverMutationAPI: api, lifecycleAPI: api)
+            todo = TodoRepository(lifecycleAPI: api, serverMutationAPI: api)
             geo = GeoRepository()
         }) {
             recordStartupException(error)
         }
 
         guard let authValue = auth, let userValue = user,
-              let familyValue = family, let todoValue = todo, let geoValue = geo,
-              let storeValue = mutationStore else {
+              let familyValue = family, let todoValue = todo, let geoValue = geo else {
             fatalError("Repository initialization failed silently")
         }
         return Repositories(
             auth: authValue, user: userValue, family: familyValue,
-            todo: todoValue, geo: geoValue, mutationStore: storeValue
+            todo: todoValue, geo: geoValue
         )
     }
 
@@ -182,14 +172,6 @@ extension ParentodoApp {
         fatalError("Startup NSException recorded to Crashlytics: \(name) — \(reason)")
     }
 
-    private static func makeMutationStore() -> SQLiteTodoMutationStoreRepository {
-        do {
-            return try SQLiteTodoMutationStoreRepository()
-        } catch {
-            CrashLogger.recordError(error, context: ["phase": "mutation-store-initialization"])
-            fatalError("Durable mutation store initialization failed: \(error)")
-        }
-    }
 
     private static let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
@@ -227,14 +209,14 @@ extension ParentodoApp {
                             familyId: familyId,
                             repository: todoRepository
                         )
-                        await todoRepository.drainMutations(familyId: familyId)
+                        await todoRepository.drainOperations(familyId: familyId)
                     }
                 }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active else { return }
                     FirestoreSyncRecoveryPolicy.scheduleRecoverySync()
                     if let familyId = familyDataStore.familyId {
-                        Task { await todoRepository.drainMutations(familyId: familyId) }
+                        Task { await todoRepository.drainOperations(familyId: familyId) }
                     }
                 }
                 .task {

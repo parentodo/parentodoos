@@ -5,8 +5,10 @@ const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const logger = require("firebase-functions/logger");
 const {
   purgeExpiredArchivedTodos,
+  purgeExpiredTerminalOperations,
   purgeExpiredDeletedFamilies,
   acceptJoinFamily,
+  createFamilyInvite,
   recalculateMemberAnchors,
   cascadeMemberHardDelete,
   cascadeMemberArchive,
@@ -41,6 +43,16 @@ exports.purgeExpiredArchivedTodos = onSchedule("every 24 hours", async () => {
   logger.info("Expired archived todo purge complete", { results });
   return results;
 });
+exports.purgeExpiredTerminalOperations = onSchedule("every 24 hours", async () => {
+  const results = [];
+  for (const databaseId of DATABASES) {
+    const result = await purgeExpiredTerminalOperations(databaseId);
+    results.push({ databaseId, ...result });
+  }
+  logger.info("Expired terminal operation purge complete", { results });
+  return results;
+});
+
 
 exports.purgeExpiredDeletedFamilies = onSchedule("every 24 hours", async () => {
   const results = [];
@@ -151,10 +163,13 @@ function callableError(error, callable, context = {}, mappings = {}) {
 
 exports.commitChainShift = onCall(async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
-  const { databaseId = "parentodo-dev", targetTodoId, chainIntent, expectedUpdatedAtByTodoId } = request.data || {};
-  if (!CALLABLE_DATABASES.includes(databaseId) || typeof targetTodoId !== "string"
-    || !chainIntent || !expectedUpdatedAtByTodoId || Array.isArray(expectedUpdatedAtByTodoId)) {
-    throw new HttpsError("invalid-argument", "targetTodoId, chainIntent, and expectedUpdatedAtByTodoId are required.");
+  const {
+    databaseId = "parentodo-dev", operationId, targetTodoId, chainIntent, expectedUpdatedAtByTodoId,
+  } = request.data || {};
+  if (!CALLABLE_DATABASES.includes(databaseId) || typeof operationId !== "string"
+    || typeof targetTodoId !== "string" || !chainIntent
+    || !expectedUpdatedAtByTodoId || Array.isArray(expectedUpdatedAtByTodoId)) {
+    throw new HttpsError("invalid-argument", "operationId, targetTodoId, chainIntent, and expectedUpdatedAtByTodoId are required.");
   }
   try {
     const result = await commitChainShift(
@@ -163,6 +178,7 @@ exports.commitChainShift = onCall(async (request) => {
       targetTodoId,
       chainIntent,
       expectedUpdatedAtByTodoId,
+      operationId,
     );
     if (!result.ok) throw new HttpsError("failed-precondition", result.reason, result);
     return result;
@@ -173,6 +189,7 @@ exports.commitChainShift = onCall(async (request) => {
       targetTodoId,
     }, {
       "invalid-argument": [
+        "invalid_operation_id",
         "expected_updated_at_by_todo_id_required",
         "invalid_chain_intent",
         "incomplete_chain_scope",
@@ -207,14 +224,26 @@ exports.createCustomTodos = onCall(async (request) => {
 });
 exports.transitionTodoStatus = onCall(async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
-  const { databaseId = "parentodo-dev", todoId, expectedUpdatedAt, targetStatus } = request.data || {};
-  if (!CALLABLE_DATABASES.includes(databaseId) || typeof todoId !== "string" || typeof targetStatus !== "string" || !expectedUpdatedAt) {
-    throw new HttpsError("invalid-argument", "todoId, expectedUpdatedAt, and targetStatus are required.");
+  const {
+    databaseId = "parentodo-dev", operationId, todoId, expectedUpdatedAt, targetStatus,
+  } = request.data || {};
+  if (!CALLABLE_DATABASES.includes(databaseId) || typeof operationId !== "string"
+    || typeof todoId !== "string" || typeof targetStatus !== "string" || !expectedUpdatedAt) {
+    throw new HttpsError("invalid-argument", "operationId, todoId, expectedUpdatedAt, and targetStatus are required.");
   }
   let context;
   try {
     context = await resolveAuthContext(databaseId, request.auth.uid);
-    return await transitionTodoStatus(databaseId, request.auth.uid, context.familyId, context.actorMemberId, todoId, targetStatus, expectedUpdatedAt);
+    return await transitionTodoStatus(
+      databaseId,
+      request.auth.uid,
+      context.familyId,
+      context.actorMemberId,
+      todoId,
+      targetStatus,
+      expectedUpdatedAt,
+      operationId,
+    );
   } catch (error) {
     throw callableError(error, "transitionTodoStatus", {
       databaseId,
@@ -224,11 +253,35 @@ exports.transitionTodoStatus = onCall(async (request) => {
       "failed-precondition": ["stale_updated_at", "todo_not_found", "invalid_status_transition"],
       "permission-denied": ["not_family_member", "not_active_parent", "actor_member_mismatch", "family_deleted"],
       "not-found": ["family_not_found"],
-      "invalid-argument": ["expected_updated_at_required"],
+      "invalid-argument": ["expected_updated_at_required", "invalid_operation_id"],
     });
   }
 });
 
+exports.createFamilyInvite = onCall(async (request) => {
+  if (!request.auth?.uid) {
+    throw new HttpsError("unauthenticated", "Authentication is required.");
+  }
+  const { databaseId = "parentodo-dev", familyId } = request.data || {};
+  if (!CALLABLE_DATABASES.includes(databaseId)) {
+    throw new HttpsError("invalid-argument", "Unsupported databaseId.");
+  }
+  if (typeof familyId !== "string" || !familyId) {
+    throw new HttpsError("invalid-argument", "familyId is required.");
+  }
+  try {
+    return await createFamilyInvite(databaseId, { uid: request.auth.uid, familyId });
+  } catch (error) {
+    throw callableError(error, "createFamilyInvite", {
+      databaseId,
+      uid: request.auth.uid,
+      familyId,
+    }, {
+      "permission-denied": ["not_family_member", "not_active_parent", "actor_member_mismatch", "family_deleted"],
+      "resource-exhausted": ["invite_short_code_exhausted"],
+    });
+  }
+});
 exports.acceptJoinFamily = onCall(async (request) => {
   if (!request.auth?.uid) {
     throw new HttpsError("unauthenticated", "Authentication is required.");
@@ -269,6 +322,9 @@ function lifecycleError(error, context = {}) {
   if (["stale_updated_at", "invalid_archive_transition", "invalid_restore_transition", "todo_not_expired"].includes(error?.message)) {
     return new HttpsError("failed-precondition", "Todo state has changed.");
   }
+  if (["invalid_operation_id", "invalid_idempotency_receipt"].includes(error?.message)) {
+    return new HttpsError("invalid-argument", error.message);
+  }
   logger.error("Lifecycle callable failed.", {
     ...context,
     errorCode: error?.code || "unknown",
@@ -279,14 +335,25 @@ function lifecycleError(error, context = {}) {
 function lifecycleHandler(operation) {
   return onCall(async (request) => {
     if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
-    const { databaseId = "parentodo-dev", todoId, expectedUpdatedAt } = request.data || {};
-    if (!CALLABLE_DATABASES.includes(databaseId) || typeof todoId !== "string" || !todoId
+    const {
+      databaseId = "parentodo-dev", operationId, todoId, expectedUpdatedAt,
+    } = request.data || {};
+    if (!CALLABLE_DATABASES.includes(databaseId) || typeof operationId !== "string"
+      || typeof todoId !== "string" || !todoId
       || typeof expectedUpdatedAt !== "string" || !expectedUpdatedAt) {
-      throw new HttpsError("invalid-argument", "todoId and expectedUpdatedAt are required.");
+      throw new HttpsError("invalid-argument", "operationId, todoId, and expectedUpdatedAt are required.");
     }
     try {
       const context = await resolveAuthContext(databaseId, request.auth.uid);
-      return await operation(databaseId, request.auth.uid, context.familyId, context.actorMemberId, todoId, expectedUpdatedAt);
+      return await operation(
+        databaseId,
+        request.auth.uid,
+        context.familyId,
+        context.actorMemberId,
+        todoId,
+        expectedUpdatedAt,
+        operationId,
+      );
     } catch (error) {
       throw lifecycleError(error, {
         callable: operation.name || "lifecycle",
@@ -340,6 +407,7 @@ exports.upgradeGuide = onCall(async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
   const {
     databaseId = "parentodo-dev",
+    operationId,
     guideId,
     subjectMemberId,
     toVersion,
@@ -347,13 +415,14 @@ exports.upgradeGuide = onCall(async (request) => {
   } = request.data || {};
   if (
     !CALLABLE_DATABASES.includes(databaseId)
+    || typeof operationId !== "string"
     || typeof guideId !== "string"
     || typeof subjectMemberId !== "string"
     || !Number.isInteger(toVersion)
   ) {
     throw new HttpsError(
       "invalid-argument",
-      "guideId, subjectMemberId, and integer toVersion are required.",
+      "operationId, guideId, subjectMemberId, and integer toVersion are required.",
     );
   }
   try {
@@ -366,6 +435,7 @@ exports.upgradeGuide = onCall(async (request) => {
       subjectMemberId,
       toVersion,
       expectedSubscriptionUpdatedAt,
+      operationId,
     });
   } catch (error) {
     throw callableError(error, "upgradeGuide", {
@@ -377,6 +447,7 @@ exports.upgradeGuide = onCall(async (request) => {
     }, {
       "permission-denied": ["not_family_member", "not_active_parent", "actor_member_mismatch"],
       "not-found": ["family_not_found", "member_not_found", "guide_not_found", "subscription_not_found"],
+      "invalid-argument": ["invalid_operation_id"],
       "failed-precondition": [
         "stale_subscription_updated_at",
         "guide_version_not_approved",
@@ -387,17 +458,30 @@ exports.upgradeGuide = onCall(async (request) => {
 });
 exports.unsubscribeGuide = onCall(async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
-  const { databaseId = "parentodo-dev", guideId, subjectMemberId, expectedSubscriptionUpdatedAt } = request.data || {};
-  if (!CALLABLE_DATABASES.includes(databaseId) || typeof guideId !== "string" || typeof subjectMemberId !== "string") throw new HttpsError("invalid-argument", "guideId and subjectMemberId are required.");
+  const {
+    databaseId = "parentodo-dev", operationId, guideId, subjectMemberId, expectedSubscriptionUpdatedAt,
+  } = request.data || {};
+  if (!CALLABLE_DATABASES.includes(databaseId) || typeof operationId !== "string"
+    || typeof guideId !== "string" || typeof subjectMemberId !== "string") {
+    throw new HttpsError("invalid-argument", "operationId, guideId, and subjectMemberId are required.");
+  }
   try {
     const context = await resolveAuthContext(databaseId, request.auth.uid);
-    return await unsubscribeGuide(databaseId, { uid: request.auth.uid, familyId: context.familyId, guideId, subjectMemberId, expectedSubscriptionUpdatedAt, actorMemberId: context.actorMemberId });
+    return await unsubscribeGuide(databaseId, {
+      uid: request.auth.uid,
+      familyId: context.familyId,
+      operationId,
+      guideId,
+      subjectMemberId,
+      expectedSubscriptionUpdatedAt,
+      actorMemberId: context.actorMemberId,
+    });
   } catch (error) {
     throw callableError(error, "unsubscribeGuide", { databaseId, uid: request.auth.uid, guideId, subjectMemberId }, {
       "permission-denied": ["not_family_member", "not_active_parent", "actor_member_mismatch"],
       "not-found": ["family_not_found", "member_not_found", "guide_not_found", "subscription_not_found"],
       "failed-precondition": ["stale_subscription_updated_at"],
-      "invalid-argument": ["invalid_idempotency_receipt"],
+      "invalid-argument": ["invalid_operation_id", "invalid_idempotency_receipt"],
     });
   }
 });

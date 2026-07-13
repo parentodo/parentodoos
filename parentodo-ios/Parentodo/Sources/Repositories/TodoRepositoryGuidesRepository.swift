@@ -1,7 +1,7 @@
 import Foundation
 import FirebaseFirestore
 
-// MARK: - GuideSubscription-backed guide records
+// MARK: - Guide subscription records
 
 private typealias GuideSubscriptionRecord = (guideRecordId: String, subscription: GuideSubscription)
 
@@ -11,15 +11,12 @@ private enum GuideProjectionError: Error {
 }
 
 extension TodoRepository {
-
     func fetchGuides(familyId: String) async throws -> [GuideRecord] {
-        let snapshot = try await db.collection("family").document(familyId)
-            .collection("guideSubscriptions")
-            .getDocuments()
+        let query = db.collection("family").document(familyId).collection("guideSubscriptions")
+        let snapshot = try await query.getDocuments()
 
-        // A malformed subscription is schema corruption, not an absent optional row.
-        let rows = try snapshot.documents.map { doc in
-            try guideSubscriptionRecordFromDocument(id: doc.documentID, data: doc.data())
+        let rows = try snapshot.documents.map { document in
+            try guideSubscriptionRecordFromDocument(id: document.documentID, data: document.data())
         }
 
         return try Dictionary(grouping: rows, by: { $0.guideRecordId })
@@ -46,11 +43,7 @@ extension TodoRepository {
 
     private func guideSubscriptionFromDocument(id: String, data: [String: Any]) throws -> GuideSubscription {
         let identity = try guideSubscriptionIdentity(id: id, data: data)
-        let anchorRef = try guideSubscriptionAnchor(
-            id: id,
-            data: data,
-            subjectKind: identity.subjectKind
-        )
+        let anchorRef = try guideSubscriptionAnchor(id: id, data: data, subjectKind: identity.subjectKind)
         return GuideSubscription(
             id: id,
             guideId: identity.guideId,
@@ -133,25 +126,18 @@ extension TodoRepository {
     ) throws -> GuideRecord {
         guard !guideDocumentId.isEmpty, let first = subscriptions.first,
               subscriptions.allSatisfy({ $0.guideId == first.guideId }),
-              subscriptions.allSatisfy({ $0.anchorRef?.kind == first.anchorRef?.kind }) else {
-            throw GuideProjectionError.inconsistentGuideGroup(documentId: guideDocumentId)
-        }
-        guard let anchorKind = first.anchorRef?.kind else {
+              subscriptions.allSatisfy({ $0.anchorRef?.kind == first.anchorRef?.kind }),
+              let anchorKind = first.anchorRef?.kind else {
             throw GuideProjectionError.inconsistentGuideGroup(documentId: guideDocumentId)
         }
         let unsubscribedAt = subscriptions.allSatisfy { $0.unsubscribedAt != nil }
-            ? subscriptions.reduce(into: [Date]()) { dates, subscription in
-                if let date = subscription.unsubscribedAt { dates.append(date) }
-            }.max()
+            ? subscriptions.compactMap(\.unsubscribedAt).max()
             : nil
-        let updatedAt = subscriptions.reduce(into: [Date]()) { dates, subscription in
-            if let date = subscription.revisionDate { dates.append(date) }
-        }.max()
+        let updatedAt = subscriptions.compactMap(\.revisionDate).max()
         let pendingUpgradeTargets = Set(subscriptions.compactMap(\.pendingUpgradeTo))
         guard pendingUpgradeTargets.count <= 1 else {
             throw GuideProjectionError.inconsistentGuideGroup(documentId: guideDocumentId)
         }
-        let pendingUpgradeTo = pendingUpgradeTargets.first
         return GuideRecord(
             id: guideDocumentId,
             sourceGuideId: first.guideId,
@@ -160,185 +146,328 @@ extension TodoRepository {
             createdAt: subscriptions.map(\.startedAt).min(),
             updatedAt: updatedAt,
             unsubscribedAt: unsubscribedAt,
-            pendingUpgradeTo: pendingUpgradeTo,
+            pendingUpgradeTo: pendingUpgradeTargets.first,
             subscriptions: subscriptions
         )
     }
 }
+
 enum GuideCreationError: Error {
     case invalidScheduleRule
 }
 
 extension TodoRepository {
-    func guideTodoPayloads(
+    func guideCreatePayload(
         guide: Guide,
         memberId: String,
-        actorMemberId: String,
-        anchorDate: Date,
-        subscriptionId: String,
-        anchorRef: [String: Any]
-    ) throws -> [[String: Any]] {
-        try guide.items.map { item in
-            guard let scheduleRule = Self.encodeScheduleRuleForGuideCreation(item.scheduleRule) else {
-                throw GuideCreationError.invalidScheduleRule
-            }
+        anchorDate: Date
+    ) throws -> TodoGuideCreatePayload {
+        let subscriptionId = "\(guide.id)__\(memberId)"
+        let anchorRef = AnchorRef(ownerMemberId: memberId, kind: AnchorKind(anchorType: guide.anchorType))
+        let todoCreates = try guide.items.map { item in
             let window = ScheduleResolver.resolve(anchor: anchorDate, rule: item.scheduleRule)
-            return [
-                "title": item.title,
-                "guide_id": guide.id,
-                "source_guide_id": guide.id,
-                "source_guide_item_id": item.id,
-                "subscription_id": subscriptionId,
-                "guide_version": 1,
-                "subject_kind": SubjectKind.member.rawValue,
-                "subject_member_id": memberId,
-                "anchor_ref": anchorRef,
-                "anchor_offset": NSNull(),
-                "schedule_rule": scheduleRule,
-                "shift_intent": ["kind": "none"],
-                "sort_order": item.sortOrder,
-                "window_start": window.windowStart,
-                "window_end": window.windowEnd,
-                "precision": window.precision.rawValue,
-                "status": TodoStatus.pending.rawValue,
-                "memo": NSNull(),
-                "completed_at": NSNull(),
-                "completed_by": NSNull(),
-                "archived_at": NSNull(),
-                "archived_by": NSNull(),
-                "deleted_at": NSNull(),
-                "pending_purge_at": NSNull(),
-                "previous_status": NSNull(),
-                "task_type": item.taskType?.rawValue as Any? ?? NSNull(),
-                "created_at": FieldValue.serverTimestamp(),
-                "updated_at": FieldValue.serverTimestamp(),
-                "updated_by": actorMemberId
-            ]
+            let snapshot = TodoGuideTodoCreate(
+                id: "\(subscriptionId)__\(item.id)",
+                title: item.title,
+                guideId: guide.id,
+                sourceGuideId: guide.id,
+                sourceGuideItemId: item.id,
+                subscriptionId: subscriptionId,
+                guideVersion: 1,
+                subjectMemberId: memberId,
+                anchorRef: anchorRef,
+                scheduleRule: item.scheduleRule,
+                sortOrder: item.sortOrder,
+                windowStart: window.windowStart,
+                windowEnd: window.windowEnd,
+                precision: window.precision,
+                taskType: item.taskType
+            )
+            guard snapshot.isValid else { throw GuideCreationError.invalidScheduleRule }
+            return snapshot
         }
+        return TodoGuideCreatePayload(
+            guideId: guide.id,
+            guideVersion: 1,
+            subjectMemberId: memberId,
+            anchorDate: anchorDate,
+            anchorKind: anchorRef.kind,
+            subscriptionId: subscriptionId,
+            activityId: "\(subscriptionId)__subscribed",
+            todoCreates: todoCreates
+        )
     }
 
-    nonisolated static func makeGuideCreationTransactionBlock(
-        subscriptionRef: DocumentReference,
-        todoRefs: [DocumentReference],
-        activityRef: DocumentReference,
-        guide: Guide,
-        memberId: String,
-        anchorRef: [String: Any],
-        payloads: [[String: Any]],
-        actorMemberId: String
+    nonisolated static func guideOperationPayloadData(_ payload: TodoGuideCreatePayload) -> [String: Any] {
+        [
+            "guide_id": payload.guideId,
+            "guide_version": payload.guideVersion,
+            "subject_member_id": payload.subjectMemberId,
+            "anchor_date": Timestamp(date: payload.anchorDate),
+            "anchor_kind": payload.anchorKind.rawValue,
+            "subscription_id": payload.subscriptionId,
+            "activity_id": payload.activityId,
+            "todo_creates": payload.todoCreates.map(guideTodoOperationData)
+        ]
+    }
+
+    nonisolated static func guideCreatePayload(fromOperationData data: [String: Any]) -> TodoGuideCreatePayload? {
+        guard let guideId = data["guide_id"] as? String,
+              let guideVersion = data["guide_version"] as? Int,
+              let subjectMemberId = data["subject_member_id"] as? String,
+              let anchorDate = (data["anchor_date"] as? Timestamp)?.dateValue(),
+              let anchorKindRaw = data["anchor_kind"] as? String,
+              let anchorKind = AnchorKind(rawValue: anchorKindRaw),
+              let subscriptionId = data["subscription_id"] as? String,
+              let activityId = data["activity_id"] as? String,
+              let todoData = data["todo_creates"] as? [[String: Any]] else {
+            return nil
+        }
+        let todoCreates = todoData.compactMap(guideTodoOperationSnapshot)
+        guard todoCreates.count == todoData.count else { return nil }
+        let payload = TodoGuideCreatePayload(
+            guideId: guideId,
+            guideVersion: guideVersion,
+            subjectMemberId: subjectMemberId,
+            anchorDate: anchorDate,
+            anchorKind: anchorKind,
+            subscriptionId: subscriptionId,
+            activityId: activityId,
+            todoCreates: todoCreates
+        )
+        return payload.isValid ? payload : nil
+    }
+
+    nonisolated static func makeGuideOperationTransactionBlock(
+        operationRef: DocumentReference,
+        familyRef: DocumentReference
     ) -> (Transaction, NSErrorPointer) -> Any? {
         { transaction, errorPointer in
             do {
+                let operationSnapshot = try transaction.getDocument(operationRef)
+                guard let operation = operationFromDocument(
+                    id: operationSnapshot.documentID,
+                    familyId: familyRef.documentID,
+                    data: operationSnapshot.data()
+                ), operation.type == .guideCreate, operation.state == .queued,
+                   let payload = operation.guideCreatePayload else {
+                    return nil
+                }
+
+                let subscriptionRef = familyRef.collection("guideSubscriptions").document(payload.subscriptionId)
+                let todoRefs = payload.todoCreates.map {
+                    familyRef.collection("todos").document($0.id)
+                }
+                let activityRef = familyRef.collection("activities").document(payload.activityId)
                 let subscription = try transaction.getDocument(subscriptionRef)
                 let existingTodos = try todoRefs.map { try transaction.getDocument($0) }
                 let activity = try transaction.getDocument(activityRef)
-                let guideVersion = subscription.data()?["guide_version"] as? Int ?? 1
-                GuideCreationTransactionSupport.applyGuideSubscription(
-                    transaction: transaction,
-                    reference: subscriptionRef,
-                    exists: subscription.exists,
-                    guide: guide,
-                    memberId: memberId,
-                    anchorRef: anchorRef,
-                    guideVersion: guideVersion
-                )
-                GuideCreationTransactionSupport.writeMissingGuideTodos(
+
+                if !subscription.exists {
+                    transaction.setData(guideSubscriptionData(payload), forDocument: subscriptionRef)
+                }
+                writeMissingGuideTodos(
                     transaction: transaction,
                     references: todoRefs,
                     existing: existingTodos,
-                    payloads: payloads,
-                    guideVersion: guideVersion
+                    payloads: payload.todoCreates,
+                    actorMemberId: operation.actorMemberId
                 )
-                GuideCreationTransactionSupport.writeGuideActivity(
-                    transaction: transaction,
-                    reference: activityRef,
-                    exists: activity.exists,
-                    todoRefs: todoRefs,
-                    actorMemberId: actorMemberId
-                )
-                return nil
+                if !activity.exists {
+                    transaction.setData(
+                        guideActivityData(
+                            todoIDs: todoRefs.map(\.documentID),
+                            actorMemberId: operation.actorMemberId
+                        ),
+                        forDocument: activityRef
+                    )
+                }
+                transaction.updateData([
+                    "state": TodoMutationState.acknowledged.rawValue,
+                    "attempt_count": operation.attemptCount + 1,
+                    "last_error_code": NSNull(),
+                    "updated_at": FieldValue.serverTimestamp()
+                ], forDocument: operationRef)
             } catch {
                 errorPointer?.pointee = error as NSError
-                return nil
             }
+            return nil
         }
     }
 
+    nonisolated static func guideTodoDocumentData(
+        _ payload: TodoGuideTodoCreate,
+        actorMemberId: String
+    ) -> [String: Any] {
+        [
+            "title": payload.title,
+            "guide_id": payload.guideId,
+            "source_guide_id": payload.sourceGuideId,
+            "source_guide_item_id": payload.sourceGuideItemId,
+            "subscription_id": payload.subscriptionId,
+            "guide_version": payload.guideVersion,
+            "subject_kind": SubjectKind.member.rawValue,
+            "subject_member_id": payload.subjectMemberId,
+            "anchor_ref": [
+                "owner_member_id": payload.anchorRef.ownerMemberId,
+                "kind": payload.anchorRef.kind.rawValue
+            ],
+            "anchor_offset": NSNull(),
+            "schedule_rule": encodeScheduleRuleForGuideCreation(payload.scheduleRule) as Any,
+            "shift_intent": ["kind": "none"],
+            "sort_order": payload.sortOrder,
+            "window_start": payload.windowStart,
+            "window_end": payload.windowEnd,
+            "precision": payload.precision.rawValue,
+            "status": TodoStatus.pending.rawValue,
+            "memo": NSNull(),
+            "completed_at": NSNull(),
+            "completed_by": NSNull(),
+            "archived_at": NSNull(),
+            "archived_by": NSNull(),
+            "deleted_at": NSNull(),
+            "pending_purge_at": NSNull(),
+            "previous_status": NSNull(),
+            "task_type": payload.taskType?.rawValue as Any? ?? NSNull(),
+            "created_at": FieldValue.serverTimestamp(),
+            "updated_at": FieldValue.serverTimestamp(),
+            "updated_by": actorMemberId
+        ]
+    }
 
-}
-private enum GuideCreationTransactionSupport {
-    static func applyGuideSubscription(
-        transaction: Transaction,
-        reference: DocumentReference,
-        exists: Bool,
-        guide: Guide,
-        memberId: String,
-        anchorRef: [String: Any],
-        guideVersion: Int
-    ) {
-        if exists {
-            transaction.updateData([
-                "unsubscribed_at": NSNull(),
-                "updated_at": FieldValue.serverTimestamp()
-            ], forDocument: reference)
+    nonisolated static func encodeScheduleRuleForGuideCreation(_ rule: ScheduleRule) -> [String: Any]? {
+        guard let data = try? JSONEncoder().encode(rule),
+              let dictionary = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        return dictionary
+    }
+
+    nonisolated private static func guideTodoOperationData(_ payload: TodoGuideTodoCreate) -> [String: Any] {
+        [
+            "id": payload.id,
+            "title": payload.title,
+            "guide_id": payload.guideId,
+            "source_guide_id": payload.sourceGuideId,
+            "source_guide_item_id": payload.sourceGuideItemId,
+            "subscription_id": payload.subscriptionId,
+            "guide_version": payload.guideVersion,
+            "subject_member_id": payload.subjectMemberId,
+            "anchor_ref": [
+                "owner_member_id": payload.anchorRef.ownerMemberId,
+                "kind": payload.anchorRef.kind.rawValue
+            ],
+            "schedule_rule": encodeScheduleRuleForGuideCreation(payload.scheduleRule) as Any,
+            "sort_order": payload.sortOrder,
+            "window_start": payload.windowStart,
+            "window_end": payload.windowEnd,
+            "precision": payload.precision.rawValue,
+            "task_type": payload.taskType?.rawValue as Any? ?? NSNull()
+        ]
+    }
+
+    nonisolated private static func guideTodoOperationSnapshot(_ data: [String: Any]) -> TodoGuideTodoCreate? {
+        guard let id = data["id"] as? String,
+              let title = data["title"] as? String,
+              let guideId = data["guide_id"] as? String,
+              let sourceGuideId = data["source_guide_id"] as? String,
+              let sourceGuideItemId = data["source_guide_item_id"] as? String,
+              let subscriptionId = data["subscription_id"] as? String,
+              let guideVersion = data["guide_version"] as? Int,
+              let subjectMemberId = data["subject_member_id"] as? String,
+              let anchorData = data["anchor_ref"] as? [String: Any],
+              let ownerMemberId = anchorData["owner_member_id"] as? String,
+              let anchorKindRaw = anchorData["kind"] as? String,
+              let anchorKind = AnchorKind(rawValue: anchorKindRaw),
+              let scheduleRule = decodeScheduleRuleForGuideOperation(data["schedule_rule"]),
+              let sortOrder = data["sort_order"] as? Int,
+              let windowStart = data["window_start"] as? String,
+              let windowEnd = data["window_end"] as? String,
+              let precisionRaw = data["precision"] as? String,
+              let precision = Precision(rawValue: precisionRaw) else {
+            return nil
+        }
+        let rawTaskType = data["task_type"]
+        let taskType: TaskType?
+        if rawTaskType is NSNull || rawTaskType == nil {
+            taskType = nil
+        } else if let value = rawTaskType as? String, let decoded = TaskType(rawValue: value) {
+            taskType = decoded
         } else {
-            transaction.setData([
-                "guide_id": guide.id,
-                "guide_document_id": guide.id,
-                "subject_kind": SubjectKind.member.rawValue,
-                "subject_member_id": memberId,
-                "anchor_ref": anchorRef,
-                "guide_version": guideVersion,
-                "subscribed_at": FieldValue.serverTimestamp(),
-                "unsubscribed_at": NSNull(),
-                "pending_upgrade_to": NSNull(),
-                "approved_at": NSNull(),
-                "created_at": FieldValue.serverTimestamp(),
-                "updated_at": FieldValue.serverTimestamp()
-            ], forDocument: reference)
+            return nil
         }
+        return TodoGuideTodoCreate(
+            id: id,
+            title: title,
+            guideId: guideId,
+            sourceGuideId: sourceGuideId,
+            sourceGuideItemId: sourceGuideItemId,
+            subscriptionId: subscriptionId,
+            guideVersion: guideVersion,
+            subjectMemberId: subjectMemberId,
+            anchorRef: AnchorRef(ownerMemberId: ownerMemberId, kind: anchorKind),
+            scheduleRule: scheduleRule,
+            sortOrder: sortOrder,
+            windowStart: windowStart,
+            windowEnd: windowEnd,
+            precision: precision,
+            taskType: taskType
+        )
     }
 
-    static func writeMissingGuideTodos(
+    nonisolated private static func decodeScheduleRuleForGuideOperation(_ value: Any?) -> ScheduleRule? {
+        guard let dictionary = value as? [String: Any],
+              JSONSerialization.isValidJSONObject(dictionary),
+              let data = try? JSONSerialization.data(withJSONObject: dictionary) else {
+            return nil
+        }
+        return try? JSONDecoder().decode(ScheduleRule.self, from: data)
+    }
+
+    nonisolated private static func guideSubscriptionData(_ payload: TodoGuideCreatePayload) -> [String: Any] {
+        [
+            "guide_id": payload.guideId,
+            "guide_document_id": payload.guideId,
+            "subject_kind": SubjectKind.member.rawValue,
+            "subject_member_id": payload.subjectMemberId,
+            "anchor_ref": [
+                "owner_member_id": payload.subjectMemberId,
+                "kind": payload.anchorKind.rawValue
+            ],
+            "guide_version": payload.guideVersion,
+            "subscribed_at": FieldValue.serverTimestamp(),
+            "unsubscribed_at": NSNull(),
+            "pending_upgrade_to": NSNull(),
+            "approved_at": NSNull(),
+            "created_at": FieldValue.serverTimestamp(),
+            "updated_at": FieldValue.serverTimestamp()
+        ]
+    }
+
+    nonisolated private static func writeMissingGuideTodos(
         transaction: Transaction,
         references: [DocumentReference],
         existing: [DocumentSnapshot],
-        payloads: [[String: Any]],
-        guideVersion: Int
+        payloads: [TodoGuideTodoCreate],
+        actorMemberId: String
     ) {
         for (index, reference) in references.enumerated() where !existing[index].exists {
-            var payload = payloads[index]
-            payload["guide_version"] = guideVersion
-            transaction.setData(payload, forDocument: reference)
+            transaction.setData(guideTodoDocumentData(payloads[index], actorMemberId: actorMemberId), forDocument: reference)
         }
     }
 
-    static func writeGuideActivity(
-        transaction: Transaction,
-        reference: DocumentReference,
-        exists: Bool,
-        todoRefs: [DocumentReference],
+    nonisolated private static func guideActivityData(
+        todoIDs: [String],
         actorMemberId: String
-    ) {
-        guard !exists else { return }
-        transaction.setData([
+    ) -> [String: Any] {
+        [
             "action": TodoActivityAction.subscriptionSubscribed.rawValue,
             "created_by": actorMemberId,
-            "target_todo_ids": todoRefs.map(\.documentID),
+            "target_todo_ids": todoIDs,
             "before_snapshot": [],
             "after_snapshot": [],
             "previous_status": NSNull(),
             "created_at": FieldValue.serverTimestamp()
-        ], forDocument: reference)
-    }
-}
-
-extension TodoRepository {
-    nonisolated static func encodeScheduleRuleForGuideCreation(_ rule: ScheduleRule) -> [String: Any]? {
-        guard let data = try? JSONEncoder().encode(rule),
-              let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return nil
-        }
-        return dict
+        ]
     }
 }

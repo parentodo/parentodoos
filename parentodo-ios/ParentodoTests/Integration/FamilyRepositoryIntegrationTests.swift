@@ -193,8 +193,8 @@ struct FamilyRepositoryIntegrationTests {
 
     // MARK: - createInvite
 
-    @Test("createInvite creates invite document with correct fields")
-    @MainActor func createInvite() async throws {
+    @Test("REQ-014 createFamilyInvite callable creates the server-authoritative Invite")
+    @MainActor func req014CreateFamilyInviteCallable() async throws {
         let fixture = try await AuthenticatedFamilyFixture.make(prefix: "integ-inv", createFamily: false)
         defer { fixture.signOut() }
         let repo = FamilyRepository()
@@ -220,6 +220,8 @@ struct FamilyRepositoryIntegrationTests {
         #expect(invData?["created_by"] as? String == userId)
         #expect(invData?["used"] as? Bool == false)
         #expect(invData?["short_code"] as? String == inviteResult.shortCode)
+        #expect(invData?["expires_at"] is Timestamp)
+        #expect(invData?["used_by"] is NSNull)
     }
 
     // MARK: - lookupInvite

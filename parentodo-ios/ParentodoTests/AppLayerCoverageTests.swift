@@ -1089,6 +1089,21 @@ private final class FailingMockTodoRepository: TodoRepositoryProtocol {
     ) async throws {
         throw MockError()
     }
+    func queueGuideCreate(
+        familyId: String,
+        guide: Guide,
+        memberId: String,
+        anchorDate: Date,
+        actorMemberId: String
+    ) async throws -> TodoGuideCreateProjection {
+        throw MockError()
+    }
+    func loadOperations(familyId: String) async throws -> [TodoMutationOperation] { throw MockError() }
+    func listenToOperations(
+        familyId: String,
+        onChange: @MainActor @escaping ([TodoMutationOperation]) -> Void
+    ) -> ListenerHandle? { nil }
+    func drainOperations(familyId: String) async {}
     func fetchTodos(familyId: String) async throws -> [Todo] { throw MockError() }
     func fetchOverduePendingTodos(familyId: String, today: String) async throws -> [Todo] { throw MockError() }
     func fetchActivityFeed(
@@ -1152,12 +1167,6 @@ private final class FailingMockTodoRepository: TodoRepositoryProtocol {
     ) async throws {
         throw MockError()
     }
-    func enqueue(_ operation: TodoMutationOperation) throws { throw MockError() }
-    func nextQueuedMutation(familyId: String, todoId: String) throws -> TodoMutationOperation? { throw MockError() }
-    func nextReadyMutation(familyId: String, now: Date) throws -> TodoMutationOperation? { throw MockError() }
-    func replay(_ operation: TodoMutationOperation) async throws -> TodoMutationResult { throw MockError() }
-    func pendingMutationSummary(familyId: String) throws -> TodoMutationPendingSummary { throw MockError() }
-    func clearPendingMutations(familyId: String) throws { throw MockError() }
 }
 private final class ActionCapture: @unchecked Sendable {
     var values: [String] = []

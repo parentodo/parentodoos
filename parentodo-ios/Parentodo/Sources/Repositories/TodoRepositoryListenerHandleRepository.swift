@@ -30,7 +30,7 @@ final class FirestoreListenerHandle: ListenerHandle {
 }
 final class CompositeFirestoreListenerHandle: ListenerHandle {
     private var handles: [ListenerHandle]
-    private let onCancel: (() -> Void)?
+    private var onCancel: (() -> Void)?
 
     init(_ handles: [ListenerHandle], onCancel: (() -> Void)? = nil) {
         var seen = Set<ObjectIdentifier>()
@@ -40,8 +40,10 @@ final class CompositeFirestoreListenerHandle: ListenerHandle {
 
     func cancel() {
         let current = handles
+        let cancellation = onCancel
         handles.removeAll()
-        onCancel?()
+        onCancel = nil
+        cancellation?()
         current.forEach { $0.cancel() }
     }
 

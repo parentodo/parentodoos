@@ -8,7 +8,8 @@
   "scripts": {
     "lint": "node --check index.js && node --check src/lifecycle.js && node --check src/lifecycle-operations.js && node --check src/firestore-adapter.js && node --check test/lifecycle.test.js",
     "test": "node --test test/lifecycle.test.js",
-    "test:emulator": "node --test test/dmv2-emulator.integration.test.js"
+    "test:emulator": "node --test test/dmv2-emulator.integration.test.js",
+    "test:integration": "node --test test/dmv2-emulator.integration.test.js"
   },
   "dependencies": {
     "firebase-admin": "^13.0.0",

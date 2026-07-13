@@ -118,16 +118,6 @@ struct LogoutAlertModifier: ViewModifier {
             } message: {
                 Text(viewModel?.logoutError ?? "")
             }
-            .alert(
-                AppStrings.localized("app.alert.error", defaultValue: "Error"),
-                isPresented: pendingSummaryErrorBinding
-            ) {
-                Button(AppStrings.localized("app.action.ok", defaultValue: "OK")) {
-                    viewModel?.pendingSummaryError = nil
-                }
-            } message: {
-                Text(viewModel?.pendingSummaryError ?? "")
-            }
     }
 
     private var logoutConfirmationBinding: Binding<Bool> {
@@ -141,12 +131,6 @@ struct LogoutAlertModifier: ViewModifier {
         Binding(
             get: { viewModel?.logoutError != nil },
             set: { if !$0 { viewModel?.logoutError = nil } }
-        )
-    }
-    private var pendingSummaryErrorBinding: Binding<Bool> {
-        Binding(
-            get: { viewModel?.pendingSummaryError != nil },
-            set: { if !$0 { viewModel?.pendingSummaryError = nil } }
         )
     }
 }

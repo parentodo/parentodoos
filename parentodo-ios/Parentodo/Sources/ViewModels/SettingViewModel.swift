@@ -7,10 +7,8 @@ final class SettingViewModel {
     private let appState: AppState
     private var userRepository: UserRepositoryProtocol?
     private var familyRepository: FamilyRepositoryProtocol?
-    private var todoRepository: TodoRepositoryProtocol?
-    private var pendingFamilyID: String?
-    private var pendingLeaveMemberID: String?
-
+    private var confirmedFamilyID: String?
+    private var confirmedLeaveMemberID: String?
     enum DestructiveAction: Equatable { case logout, leaveFamily }
 
     struct GuidePresentationRow: Identifiable {
@@ -26,12 +24,8 @@ final class SettingViewModel {
     var confirmationAction: DestructiveAction = .logout
     var logoutError: String?
     var isLoggingOut = false
-    var isLoadingPendingSummary = false
-    var pendingSummary: TodoMutationPendingSummary?
-    var pendingSummaryError: String?
     /// Ordered evidence for destructive-action sequencing; useful for diagnostics and tests.
     private(set) var eventEvidence: [String] = []
-
     var isCreatingInvite = false
     var inviteURL: String?
     var inviteError: String?
@@ -41,22 +35,15 @@ final class SettingViewModel {
         self.appState = appState
     }
 
-    init(authRepository: AuthRepositoryProtocol, todoRepository: TodoRepositoryProtocol, appState: AppState) {
-        self.authRepository = authRepository
-        self.todoRepository = todoRepository
-        self.appState = appState
-    }
     init(
         authRepository: AuthRepositoryProtocol,
         userRepository: UserRepositoryProtocol,
         familyRepository: FamilyRepositoryProtocol,
-        todoRepository: TodoRepositoryProtocol,
         appState: AppState
     ) {
         self.authRepository = authRepository
         self.userRepository = userRepository
         self.familyRepository = familyRepository
-        self.todoRepository = todoRepository
         self.appState = appState
     }
 
@@ -65,10 +52,46 @@ final class SettingViewModel {
         self.familyRepository = familyRepository
     }
 
-    func configureCleanup(todoRepository: TodoRepositoryProtocol) { self.todoRepository = todoRepository }
+    func requestLogoutConfirmation() async {
+        guard !isLoggingOut else { return }
+        logoutError = nil
+        confirmedFamilyID = nil
+        confirmedLeaveMemberID = nil
+        confirmationAction = .logout
+        showLogoutConfirmation = true
+    }
 
-    func requestLogoutConfirmation() async { await loadPendingSummary(for: .logout, memberID: nil) }
-    func requestLeaveConfirmation(memberID: String) async { await loadPendingSummary(for: .leaveFamily, memberID: memberID) }
+    func requestLeaveConfirmation(memberID: String) async {
+        guard !isLoggingOut else { return }
+        logoutError = nil
+        guard let uid = appState.currentUserUID, let userRepository else {
+            logoutError = AppStrings.localized(
+                "settings.leave.unavailable",
+                defaultValue: "Family information could not be loaded. Try again shortly."
+            )
+            return
+        }
+        do {
+            guard let familyID = try await userRepository.fetchFamilyId(uid: uid),
+                  !familyID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                logoutError = AppStrings.localized(
+                    "settings.leave.unavailable",
+                    defaultValue: "Family information was not found. Set up a family first."
+                )
+                return
+            }
+            confirmedFamilyID = familyID
+            confirmedLeaveMemberID = memberID
+            confirmationAction = .leaveFamily
+            showLogoutConfirmation = true
+        } catch {
+            logoutError = AppStrings.localized(
+                "settings.leave.unavailable",
+                defaultValue: "Family information could not be loaded. Try again shortly."
+            )
+            CrashLogger.recordError(error, context: ["action": "leaveConfirmation"])
+        }
+    }
 
     func guidePresentationRows(
         records: [GuideRecord],
@@ -96,43 +119,6 @@ final class SettingViewModel {
         }
     }
 
-    private func loadPendingSummary(for action: DestructiveAction, memberID: String?) async {
-        guard !isLoadingPendingSummary, !isLoggingOut else { return }
-        showLogoutConfirmation = false
-        pendingSummary = nil
-        pendingSummaryError = nil
-        guard let uid = appState.currentUserUID, let userRepository, let todoRepository else {
-            pendingSummaryError = AppStrings.localized(
-                "settings.pending.load_unavailable",
-                defaultValue: "Settings could not be loaded. Try again shortly."
-            )
-            return
-        }
-        isLoadingPendingSummary = true
-        defer { isLoadingPendingSummary = false }
-        do {
-            guard let familyID = try await userRepository.fetchFamilyId(uid: uid),
-                  !familyID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                pendingSummaryError = AppStrings.localized(
-                    "settings.pending.family_missing",
-                    defaultValue: "Family information was not found. Set up a family first."
-                )
-                return
-            }
-            let summary = try todoRepository.pendingMutationSummary(familyId: familyID)
-            pendingFamilyID = familyID
-            pendingLeaveMemberID = memberID
-            pendingSummary = summary
-            confirmationAction = action
-            showLogoutConfirmation = true
-        } catch {
-            pendingSummaryError = AppStrings.localized(
-                "settings.pending.summary_failed",
-                defaultValue: "Pending changes could not be checked. Cancel and try again."
-            )
-            CrashLogger.recordError(error, context: ["action": "pendingMutationSummary"])
-        }
-    }
 
     var confirmationTitle: String {
         switch confirmationAction {
@@ -142,29 +128,11 @@ final class SettingViewModel {
     }
 
     var confirmationMessage: String {
-        let warning: String
-        if let summary = pendingSummary, summary.hasPendingMutations {
-            warning = String(
-                format: AppStrings.localized(
-                    "settings.pending.count",
-                    defaultValue: "%d pending changes remain."
-                ),
-                summary.count
-            )
-        } else {
-            warning = AppStrings.localized(
-                "settings.pending.none",
-                defaultValue: "There are no pending changes."
-            )
-        }
         switch confirmationAction {
         case .logout:
-            return String(
-                format: AppStrings.localized(
-                    "settings.logout.confirm_pending",
-                    defaultValue: "Logging out clears pending changes on this device. %@ Continue?"
-                ),
-                warning
+            return AppStrings.localized(
+                "settings.logout.confirm_message",
+                defaultValue: "Are you sure you want to log out?"
             )
         case .leaveFamily:
             return String(
@@ -172,27 +140,17 @@ final class SettingViewModel {
                     "settings.leave.confirm_pending",
                     defaultValue: "Leaving removes access to this family and its data. %@ Continue?"
                 ),
-                warning
+                ""
             )
         }
     }
 
     func performLogout() async {
         guard !isLoggingOut else { return }
-        guard let familyID = pendingFamilyID, pendingSummary != nil, let todoRepository else {
-            logoutError = AppStrings.localized(
-                "settings.pending.required",
-                defaultValue: "Check pending changes before trying again."
-            )
-            return
-        }
         isLoggingOut = true
         eventEvidence = []
         defer { isLoggingOut = false }
         do {
-            eventEvidence.append("logout.queue.cleanup.started")
-            try todoRepository.clearPendingMutations(familyId: familyID)
-            eventEvidence.append("logout.queue.cleanup.committed")
             eventEvidence.append("logout.auth.signOut.started")
             try authRepository.signOut()
             eventEvidence.append("logout.auth.signOut.committed")
@@ -202,7 +160,7 @@ final class SettingViewModel {
         } catch {
             logoutError = AppStrings.localized(
                 "settings.logout.failed",
-                defaultValue: "Logout could not be completed. Pending changes may not have been cleared."
+                defaultValue: "Logout could not be completed. Try again."
             )
             CrashLogger.recordError(error, context: ["action": "logout"])
         }
@@ -210,44 +168,32 @@ final class SettingViewModel {
 
     func performLeave() async {
         guard !isLoggingOut else { return }
-        guard let familyID = pendingFamilyID, !familyID.isEmpty, let memberID = pendingLeaveMemberID,
-              pendingSummary != nil, let uid = appState.currentUserUID, let familyRepository, let todoRepository else {
+        guard let familyID = confirmedFamilyID,
+              !familyID.isEmpty,
+              let memberID = confirmedLeaveMemberID,
+              let uid = appState.currentUserUID,
+              let familyRepository else {
             logoutError = AppStrings.localized(
-                "settings.pending.required",
-                defaultValue: "Check pending changes before trying again."
+                "settings.leave.unavailable",
+                defaultValue: "Family information could not be loaded. Try again shortly."
             )
             return
         }
         isLoggingOut = true
-        defer { isLoggingOut = false }
-        var departureCommitted = false
         eventEvidence = []
+        defer { isLoggingOut = false }
         do {
             eventEvidence.append("leave.remoteDeparture.started")
             try await familyRepository.departParent(familyId: familyID, memberId: memberID, userId: uid)
             eventEvidence.append("leave.remoteDeparture.committed")
-            departureCommitted = true
-            eventEvidence.append("leave.queue.cleanup.started")
-            try todoRepository.clearPendingMutations(familyId: familyID)
-            eventEvidence.append("leave.queue.cleanup.committed")
             appState.pendingMagicLinkURL = nil
             appState.currentFlow = .onboarding
         } catch {
-            if departureCommitted {
-                appState.pendingMagicLinkURL = nil
-                appState.currentFlow = .onboarding
-                logoutError = AppStrings.localized(
-                    "settings.leave.cleanup_failed",
-                    defaultValue: "You left the family, but pending changes on this device could not be cleared. Try again."
-                )
-                eventEvidence.append("leave.queue.cleanup.failed")
-            } else {
-                logoutError = AppStrings.localized(
-                    "settings.leave.failed",
-                    defaultValue: "Leaving the family failed. Pending changes were preserved."
-                )
-                eventEvidence.append("leave.remoteDeparture.failed")
-            }
+            logoutError = AppStrings.localized(
+                "settings.leave.failed",
+                defaultValue: "Leaving the family failed. Try again."
+            )
+            eventEvidence.append("leave.remoteDeparture.failed")
             CrashLogger.recordError(error, context: ["action": "leaveFamily"])
         }
     }

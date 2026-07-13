@@ -474,6 +474,325 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/family/$(familyId)/guideSubscriptions/$(todoAfterData(familyId, request.resource.data.target_todo_ids[0]).subscription_id))
         && request.resource.data.created_at is timestamp;
     }
+    function activeOperationTargetMember(familyId, memberId) {
+      return nonEmptyString(memberId)
+        && exists(memberPath(familyId, memberId))
+        && get(memberPath(familyId, memberId)).data.get('archived_at', null) == null
+        && get(memberPath(familyId, memberId)).data.get('deleted_at', null) == null;
+    }
+
+    function validOperationTodoSnapshot(data) {
+      return data is map
+        && data.keys().hasAll([
+          'id', 'title', 'guide_id', 'source_guide_id', 'source_guide_item_id',
+          'subscription_id', 'guide_version', 'subject_kind', 'subject_member_id',
+          'anchor_ref', 'schedule_rule', 'shift_intent', 'sort_order',
+          'window_start', 'window_end', 'precision', 'status'
+        ])
+        && nonEmptyString(data.id)
+        && nonEmptyString(data.title)
+        && nonEmptyString(data.source_guide_item_id)
+        && data.guide_version is int
+        && data.guide_version > 0
+        && data.subject_kind == 'member'
+        && nonEmptyString(data.subject_member_id)
+        && data.anchor_ref is map
+        && data.schedule_rule is map
+        && data.shift_intent is map
+        && data.sort_order is int
+        && nonEmptyString(data.window_start)
+        && nonEmptyString(data.window_end)
+        && data.precision in ['day', 'week', 'period', 'month', 'monthPortion', 'year']
+        && data.status == 'pending';
+    }
+
+    function validGuideCreateOperationPayload(familyId, payload) {
+      return payload.keys().hasOnly([
+          'guide_id', 'guide_version', 'subject_member_id', 'anchor_date',
+          'subscription_id', 'activity_id', 'todo_creates'
+        ])
+        && payload.keys().hasAll([
+          'guide_id', 'guide_version', 'subject_member_id', 'anchor_date',
+          'subscription_id', 'activity_id', 'todo_creates'
+        ])
+        && nonEmptyString(payload.guide_id)
+        && payload.guide_version is int
+        && payload.guide_version > 0
+        && activeChildMember(familyId, payload.subject_member_id)
+        && payload.anchor_date is timestamp
+        && payload.subscription_id == payload.guide_id + '__' + payload.subject_member_id
+        && payload.activity_id == payload.subscription_id + '__subscribed'
+        && payload.todo_creates is list
+        && payload.todo_creates.size() > 0
+        && payload.todo_creates[0] is map
+        && validOperationTodoSnapshot(payload.todo_creates[0])
+        && payload.todo_creates[0].id
+          == payload.subscription_id + '__' + payload.todo_creates[0].source_guide_item_id
+        && payload.todo_creates[0].guide_id == payload.guide_id
+        && payload.todo_creates[0].source_guide_id == payload.guide_id
+        && payload.todo_creates[0].subscription_id == payload.subscription_id
+        && payload.todo_creates[0].guide_version == payload.guide_version
+        && payload.todo_creates[0].subject_member_id == payload.subject_member_id
+        && payload.todo_creates[0].anchor_ref.owner_member_id == payload.subject_member_id;
+    }
+
+    function validStatusTransitionOperationPayload(familyId, payload, actorMemberId) {
+      return payload.keys().hasOnly([
+          'todo_id', 'from', 'to', 'actor_member_id', 'expected_updated_at'
+        ])
+        && payload.keys().hasAll([
+          'todo_id', 'from', 'to', 'actor_member_id', 'expected_updated_at'
+        ])
+        && nonEmptyString(payload.todo_id)
+        && exists(todoAfterPath(familyId, payload.todo_id))
+        && payload.from in ['pending', 'done', 'skipped']
+        && payload.to in ['pending', 'done', 'skipped']
+        && payload.from != payload.to
+        && payload.actor_member_id == actorMemberId
+        && payload.expected_updated_at is timestamp;
+    }
+
+    function validOperationOffset(value) {
+      return value is map
+        && value.size() > 0
+        && allowedDateComponents(value);
+    }
+
+    function validScheduleShiftOperationPayload(familyId, payload, actorMemberId) {
+      return payload.keys().hasOnly([
+          'target_todo_id', 'affected_todo_ids', 'offset', 'actor_member_id',
+          'expected_updated_at_by_todo_id'
+        ])
+        && payload.keys().hasAll([
+          'target_todo_id', 'affected_todo_ids', 'offset', 'actor_member_id',
+          'expected_updated_at_by_todo_id'
+        ])
+        && nonEmptyString(payload.target_todo_id)
+        && exists(todoAfterPath(familyId, payload.target_todo_id))
+        && payload.affected_todo_ids is list
+        && payload.affected_todo_ids.size() > 0
+        && payload.target_todo_id in payload.affected_todo_ids
+        && validOperationOffset(payload.offset)
+        && payload.actor_member_id == actorMemberId
+        && payload.expected_updated_at_by_todo_id is map
+        && payload.expected_updated_at_by_todo_id.keys().hasOnly(payload.affected_todo_ids)
+        && payload.affected_todo_ids.hasOnly(payload.expected_updated_at_by_todo_id.keys())
+        && payload.affected_todo_ids.size() == payload.expected_updated_at_by_todo_id.keys().size()
+        && payload.expected_updated_at_by_todo_id[payload.target_todo_id] is timestamp;
+    }
+
+    function validCustomTodoCreateOperationPayload(familyId, payload, actorMemberId) {
+      return payload.keys().hasOnly([
+          'title', 'member_ids', 'subject_kind', 'guide_id', 'window_start',
+          'window_end', 'precision', 'due_at', 'actor_member_id'
+        ])
+        && payload.keys().hasAll([
+          'title', 'member_ids', 'subject_kind', 'window_start', 'window_end',
+          'precision', 'actor_member_id'
+        ])
+        && nonEmptyString(payload.title)
+        && payload.member_ids is list
+        && payload.subject_kind in ['member', 'family', 'undetermined']
+        && (
+          (payload.subject_kind == 'member'
+            && payload.member_ids.size() > 0
+            && activeOperationTargetMember(familyId, payload.member_ids[0]))
+          || (payload.subject_kind != 'member' && payload.member_ids.size() == 0)
+        )
+        && (!('guide_id' in payload) || payload.guide_id == null || nonEmptyString(payload.guide_id))
+        && nonEmptyString(payload.window_start)
+        && nonEmptyString(payload.window_end)
+        && payload.precision in ['day', 'week', 'period', 'month', 'monthPortion', 'year']
+        && (!('due_at' in payload) || payload.due_at == null || payload.due_at is timestamp)
+        && payload.actor_member_id == actorMemberId;
+    }
+
+    function validTodoLifecycleOperationPayload(familyId, payload, actorMemberId) {
+      return payload.keys().hasOnly(['todo_id', 'actor_member_id', 'expected_updated_at'])
+        && payload.keys().hasAll(['todo_id', 'actor_member_id', 'expected_updated_at'])
+        && nonEmptyString(payload.todo_id)
+        && exists(todoAfterPath(familyId, payload.todo_id))
+        && payload.actor_member_id == actorMemberId
+        && payload.expected_updated_at is timestamp;
+    }
+
+    function validOperationSubscriptionTarget(familyId, payload) {
+      return existsAfter(/databases/$(database)/documents/family/$(familyId)/guideSubscriptions/$(payload.subscription_id))
+        && activeChildMember(familyId, payload.subject_member_id)
+        && subscriptionAfterData(familyId, payload.subscription_id).guide_id == payload.guide_id
+        && subscriptionAfterData(familyId, payload.subscription_id).subject_member_id
+          == payload.subject_member_id
+        && subscriptionAfterData(familyId, payload.subscription_id).guide_version == payload.guide_version;
+    }
+
+    function validGuideUnsubscribeOperationPayload(familyId, payload, actorMemberId) {
+      return payload.keys().hasOnly([
+          'subscription_id', 'subject_member_id', 'guide_id', 'guide_version', 'actor_member_id'
+        ])
+        && payload.keys().hasAll([
+          'subscription_id', 'subject_member_id', 'guide_id', 'guide_version', 'actor_member_id'
+        ])
+        && nonEmptyString(payload.subscription_id)
+        && nonEmptyString(payload.subject_member_id)
+        && nonEmptyString(payload.guide_id)
+        && payload.guide_version is int
+        && payload.guide_version > 0
+        && payload.actor_member_id == actorMemberId
+        && validOperationSubscriptionTarget(familyId, payload);
+    }
+
+    function validGuideUpgradeOperationPayload(familyId, payload, actorMemberId) {
+      return payload.keys().hasOnly([
+          'subscription_id', 'subject_member_id', 'guide_id', 'guide_version',
+          'to_version', 'actor_member_id'
+        ])
+        && payload.keys().hasAll([
+          'subscription_id', 'subject_member_id', 'guide_id', 'guide_version',
+          'to_version', 'actor_member_id'
+        ])
+        && nonEmptyString(payload.subscription_id)
+        && nonEmptyString(payload.subject_member_id)
+        && nonEmptyString(payload.guide_id)
+        && payload.guide_version is int
+        && payload.guide_version > 0
+        && payload.to_version is int
+        && payload.to_version > payload.guide_version
+        && payload.actor_member_id == actorMemberId
+        && validOperationSubscriptionTarget(familyId, payload);
+    }
+
+    function validOperationPayload(familyId, data) {
+      return data.type == 'guideCreate'
+        ? validGuideCreateOperationPayload(familyId, data.payload)
+        : data.type == 'statusTransition'
+          ? validStatusTransitionOperationPayload(
+              familyId, data.payload, data.actor_member_id
+            )
+          : data.type == 'scheduleShift'
+            ? validScheduleShiftOperationPayload(
+                familyId, data.payload, data.actor_member_id
+              )
+            : data.type == 'customTodoCreate'
+              ? validCustomTodoCreateOperationPayload(
+                  familyId, data.payload, data.actor_member_id
+                )
+              : data.type in [
+                  'softDeleteTodo', 'archiveTodo', 'restoreTodo', 'undoDeleteTodo',
+                  'permanentlyDeleteTodo'
+                ]
+                ? validTodoLifecycleOperationPayload(
+                    familyId, data.payload, data.actor_member_id
+                  )
+                : data.type == 'guideUnsubscribe'
+                  ? validGuideUnsubscribeOperationPayload(
+                      familyId, data.payload, data.actor_member_id
+                    )
+                  : data.type == 'guideUpgrade'
+                    ? validGuideUpgradeOperationPayload(
+                        familyId, data.payload, data.actor_member_id
+                      )
+                    : false;
+    }
+
+    function validOperationBase(data) {
+      return data.keys().hasOnly([
+          'schema_version', 'type', 'actor_uid', 'actor_member_id', 'payload',
+          'created_at', 'state', 'attempt_count', 'last_error_code', 'updated_at'
+        ])
+        && data.keys().hasAll([
+          'schema_version', 'type', 'actor_uid', 'actor_member_id', 'payload',
+          'created_at', 'state', 'attempt_count', 'last_error_code', 'updated_at'
+        ])
+        && data.schema_version is int
+        && data.schema_version == 1
+        && data.type in [
+          'guideCreate', 'statusTransition', 'scheduleShift', 'customTodoCreate',
+          'softDeleteTodo', 'archiveTodo', 'restoreTodo', 'undoDeleteTodo',
+          'permanentlyDeleteTodo', 'guideUnsubscribe', 'guideUpgrade'
+        ]
+        && nonEmptyString(data.actor_uid)
+        && nonEmptyString(data.actor_member_id)
+        && data.payload is map
+        && data.created_at is timestamp
+        && data.state in ['queued', 'acknowledged', 'rejected']
+        && data.attempt_count is int
+        && data.attempt_count >= 0
+        && (data.last_error_code == null || data.last_error_code is string)
+        && data.updated_at is timestamp;
+    }
+
+    function isActiveOperationActor(familyId, data) {
+      return isActiveParent(familyId)
+        && data.actor_uid == request.auth.uid
+        && exists(memberPath(familyId, data.actor_member_id))
+        && get(memberPath(familyId, data.actor_member_id)).data.role == 'parent'
+        && get(memberPath(familyId, data.actor_member_id)).data.user_id == request.auth.uid
+        && get(memberPath(familyId, data.actor_member_id)).data.get('archived_at', null) == null
+        && get(memberPath(familyId, data.actor_member_id)).data.get('deleted_at', null) == null;
+    }
+
+    function validOperationCreate(familyId) {
+      return isActiveOperationActor(familyId, request.resource.data)
+        && validOperationBase(request.resource.data)
+        && validOperationPayload(familyId, request.resource.data)
+        && request.resource.data.state == 'queued'
+        && request.resource.data.attempt_count == 0
+        && request.resource.data.last_error_code == null;
+    }
+
+    function immutableOperationContent() {
+      return request.resource.data.schema_version == resource.data.schema_version
+        && request.resource.data.type == resource.data.type
+        && request.resource.data.actor_uid == resource.data.actor_uid
+        && request.resource.data.actor_member_id == resource.data.actor_member_id
+        && request.resource.data.payload == resource.data.payload
+        && request.resource.data.created_at == resource.data.created_at;
+    }
+
+    function validQueuedOperationRetry() {
+      return request.resource.data.state == 'queued'
+        && request.resource.data.attempt_count == resource.data.attempt_count + 1
+        && request.resource.data.last_error_code in ['network', 'server']
+        && request.resource.data.updated_at == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'attempt_count', 'last_error_code', 'updated_at'
+        ]);
+    }
+
+    function validOperationAcknowledgement() {
+      return request.resource.data.state == 'acknowledged'
+        && request.resource.data.attempt_count == resource.data.attempt_count
+        && request.resource.data.last_error_code == null
+        && request.resource.data.updated_at == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'state', 'last_error_code', 'updated_at'
+        ]);
+    }
+
+    function validOperationRejection() {
+      return request.resource.data.state == 'rejected'
+        && request.resource.data.attempt_count == resource.data.attempt_count
+        && request.resource.data.last_error_code in [
+          'stale', 'invalid_request', 'permission_denied', 'not_found', 'schema', 'unauthenticated'
+        ]
+        && request.resource.data.updated_at == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'state', 'last_error_code', 'updated_at'
+        ]);
+    }
+
+    function validOperationUpdate(familyId) {
+      return isActiveParent(familyId)
+        && validOperationBase(request.resource.data)
+        && immutableOperationContent()
+        && resource.data.state == 'queued'
+        && (
+          validQueuedOperationRetry()
+          || validOperationAcknowledgement()
+          || validOperationRejection()
+        );
+    }
+
 
 
     function validMember(data) {
@@ -908,10 +1227,16 @@ service cloud.firestore {
         allow create, update, delete: if false;
       }
 
+      match /operations/{operationId} {
+        allow read: if isFamilyMember(familyId);
+        allow create: if validOperationCreate(familyId);
+        allow update: if validOperationUpdate(familyId);
+        allow delete: if false;
+      }
+
       match /invites/{inviteId} {
         allow read: if signedIn();
-        allow create: if isActiveParent(familyId);
-        allow update: if isFamilyMember(familyId);
+        allow create, update: if false;
         allow delete: if false;
       }
     }

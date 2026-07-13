@@ -128,6 +128,9 @@ struct TodoRepositoryIntegrationTests {
     @MainActor func archiveRoutesLifecycleAPI() async throws {
         let id = try await family(); try await todo(id)
         let api = RecordingLifecycleAPI(); let repo = TodoRepository(lifecycleAPI: api)
+        repo.operationActorUIDProvider = { "test-uid" }
+        repo.operationEnqueueOverride = { _ in }
+        repo.operationAcknowledgementOverride = { _ in }
         _ = try await repo.fetchTodos(familyId: id)
         try await repo.softDeleteTodo(familyId: id, todoId: "todo-1", actorMemberId: "parent-actor")
         #expect(api.calls == [.archive(familyId: id, todoId: "todo-1", revision: Date(timeIntervalSince1970: 1_700_000_000))])
@@ -138,7 +141,20 @@ struct TodoRepositoryIntegrationTests {
 private final class RecordingLifecycleAPI: TodoLifecycleAPIClient, @unchecked Sendable {
     enum Call: Equatable { case archive(familyId: String, todoId: String, revision: Date) }
     var calls: [Call] = []
-    func apply(_ operation: TodoMutationOperation) async throws -> TodoMutationResult { TodoMutationResult(updatedAt: Date(), activityId: nil, acknowledgedAt: Date()) }
+    func apply(_ operation: TodoMutationOperation) async throws -> TodoMutationResult {
+        let payload: TodoLifecyclePayload
+        switch operation.payload {
+        case .softDeleteTodo(let value), .archiveTodo(let value):
+            payload = value
+        default:
+            throw TodoLifecycleAPIError.invalidRequest("unused")
+        }
+        return try await archiveTodo(
+            familyId: operation.familyId,
+            todoId: payload.todoId,
+            expectedUpdatedAt: payload.expectedUpdatedAt
+        )
+    }
     func transitionTodoStatus(familyId: String, todoId: String, targetStatus: TodoStatus, expectedUpdatedAt: Date) async throws -> TodoMutationResult { result(at: expectedUpdatedAt) }
     func archiveTodo(familyId: String, todoId: String, expectedUpdatedAt: Date) async throws -> TodoMutationResult { calls.append(.archive(familyId: familyId, todoId: todoId, revision: expectedUpdatedAt)); return TodoMutationResult(updatedAt: expectedUpdatedAt, activityId: nil, acknowledgedAt: expectedUpdatedAt) }
     func restoreTodo(familyId: String, todoId: String, expectedUpdatedAt: Date) async throws -> TodoMutationResult { result(at: expectedUpdatedAt) }

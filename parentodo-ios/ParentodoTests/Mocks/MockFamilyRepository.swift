@@ -82,6 +82,7 @@ final class MockFamilyRepository: FamilyRepositoryProtocol {
     var archiveMemberCalled = false
     var restoreMemberCalled = false
     var departParentCalled = false
+    var departParentError: Error?
     var capturedArchivedMemberId: String?
     var capturedArchivedByUserId: String?
     var capturedArchiveReason: String?
@@ -112,6 +113,7 @@ final class MockFamilyRepository: FamilyRepositoryProtocol {
 
     func departParent(familyId: String, memberId: String, userId: String) async throws {
         departParentCalled = true
+        if let departParentError { throw departParentError }
         capturedDepartedMemberId = memberId
         capturedDepartedUserId = userId
     }

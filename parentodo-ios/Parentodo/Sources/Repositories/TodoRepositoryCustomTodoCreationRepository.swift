@@ -1,7 +1,7 @@
 import Foundation
 
 extension TodoRepository {
-    /// Create custom todos through the server-authoritative lifecycle callable.
+    /// Persist custom Todo intent before requesting the server-authoritative write.
     func createCustomTodos(
         familyId: String,
         request: TodoCustomTodoRequest
@@ -17,9 +17,23 @@ extension TodoRepository {
             precision: request.precision,
             actorMemberId: request.actorMemberId
         )
-        guard let lifecycleAPI else {
-            throw TodoRepositoryMutationError.storeUnavailable
-        }
-        _ = try await lifecycleAPI.createCustomTodos(familyId: familyId, request: request)
+        let operation = TodoMutationOperation(
+            familyId: familyId,
+            actorUID: try requiredOperationActorUID(),
+            payload: .customTodoCreate(
+                TodoCustomTodoCreatePayload(
+                    title: request.title,
+                    memberIds: request.memberIds,
+                    subjectKind: request.subjectKind,
+                    guideId: request.guideId,
+                    windowStart: request.windowStart,
+                    windowEnd: request.windowEnd,
+                    precision: request.precision,
+                    dueAt: request.dueAt,
+                    actorMemberId: request.actorMemberId
+                )
+            )
+        )
+        _ = try await enqueueAndReplay(operation)
     }
 }

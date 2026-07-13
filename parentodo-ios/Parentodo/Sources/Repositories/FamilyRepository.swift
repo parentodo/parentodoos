@@ -316,26 +316,7 @@ final class FamilyRepository: FamilyRepositoryProtocol {
     // MARK: - Invite
 
     func createInvite(familyId: String, userId: String) async throws -> InviteResult {
-        let inviteRef = db.collection("family").document(familyId)
-            .collection("invites").document()
-        let token = inviteRef.documentID
-        let shortCode = try await generateUniqueNumericCode()
-        guard let expiresAt = Calendar.current.date(byAdding: .day, value: 7, to: Date()) else {
-            return InviteResult(token: inviteRef.documentID, shortCode: shortCode)
-        }
-
-        try await inviteRef.setData([
-            "token": token,
-            "family_id": familyId,
-            "created_by": userId,
-            "short_code": shortCode,
-            "expires_at": Timestamp(date: expiresAt),
-            "used": false,
-            "used_by": NSNull(),
-            "created_at": FieldValue.serverTimestamp(),
-            "updated_at": FieldValue.serverTimestamp()
-        ])
-        return InviteResult(token: token, shortCode: shortCode)
+        try await callCreateFamilyInvite(familyId: familyId, userId: userId)
     }
 
     func lookupInvite(token: String) async throws -> Invite? {

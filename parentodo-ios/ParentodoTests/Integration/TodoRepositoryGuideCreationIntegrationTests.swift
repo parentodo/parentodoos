@@ -11,6 +11,7 @@ struct TodoRepositoryGuideCreationIntegrationTests {
     func unsubscribeGuideRejectsMemberlessGroupBeforeAPI() async throws {
         let api = RecordingGuideLifecycleAPI()
         let repo = TodoRepository(lifecycleAPI: api)
+        configureActor(on: repo)
         let guide = GuideRecord(id: "record-1", sourceGuideId: "guide-1", anchorType: .birthDate, subscriptions: [GuideSubscription(id: "subscription-1", guideId: "guide-1", subjectMemberId: nil, anchorRef: nil, guideVersion: 1, startedAt: Date())])
         await #expect(throws: GuideLifecycleMutationError.self) {
             try await repo.unsubscribeGuide(familyId: "family-1", guide: guide)
@@ -24,6 +25,7 @@ struct TodoRepositoryGuideCreationIntegrationTests {
         let api = RecordingGuideLifecycleAPI()
         api.errorsByMember["member-2"] = TodoLifecycleAPIError.server("later failure")
         let repo = TodoRepository(lifecycleAPI: api)
+        configureActor(on: repo)
         let guide = makeGuideRecord(memberIDs: ["member-1", "member-2", "member-3"])
         do { try await repo.unsubscribeGuide(familyId: "family-1", guide: guide); Issue.record("Expected per-subscription failure") }
         catch let error as GuideLifecycleMutationError {
@@ -39,6 +41,7 @@ struct TodoRepositoryGuideCreationIntegrationTests {
     func unsubscribeGuideStaleRevisionRequiresVerifiedPostcondition() async throws {
         let api = RecordingGuideLifecycleAPI()
         let repo = TodoRepository(lifecycleAPI: api)
+        configureActor(on: repo)
         let guide = makeGuideRecord(memberIDs: ["member-1", "member-2"])
         api.errorsByMember["member-1"] = TodoLifecycleAPIError.stale
         api.errorsByMember["member-2"] = TodoLifecycleAPIError.stale
@@ -52,15 +55,31 @@ struct TodoRepositoryGuideCreationIntegrationTests {
     @MainActor
     func lifecycleOperationRejectsUnavailableAPI() async throws {
         let repo = TodoRepository()
+        configureActor(on: repo)
         let guide = makeGuideRecord(memberIDs: ["member-1"])
-        await #expect(throws: TodoRepositoryMutationError.storeUnavailable) {
+        do {
             try await repo.unsubscribeGuide(familyId: "family-1", guide: guide)
+            Issue.record("Expected unavailable API failure")
+        } catch let error as GuideLifecycleMutationError {
+            guard case .subscriptionFailures(let failures) = error else {
+                Issue.record("Expected per-subscription failure evidence")
+                return
+            }
+            #expect(failures.count == 1)
+            #expect(failures[0].errorDescription == "storeUnavailable")
         }
     }
 
+    @MainActor
+    private func configureActor(on repository: TodoRepository) {
+        repository.operationActorUIDProvider = { "test-uid" }
+        repository.operationActorMemberIDProvider = { _, _ in "parent-1" }
+        repository.operationEnqueueOverride = { _ in }
+        repository.operationAcknowledgementOverride = { _ in }
+    }
     private func makeGuideRecord(memberIDs: [String]) -> GuideRecord {
-        GuideRecord(id: "record-1", sourceGuideId: "guide-1", anchorType: .birthDate, subscriptions: memberIDs.enumerated().map { index, memberID in
-            GuideSubscription(id: "subscription-\(index)", guideId: "guide-1", subjectMemberId: memberID, anchorRef: nil, guideVersion: 1, startedAt: Date())
+        GuideRecord(id: "record-1", sourceGuideId: "guide-1", anchorType: .birthDate, subscriptions: memberIDs.map { memberID in
+            GuideSubscription(id: "guide-1__\(memberID)", guideId: "guide-1", subjectMemberId: memberID, anchorRef: nil, guideVersion: 1, startedAt: Date())
         })
     }
 }
@@ -95,7 +114,27 @@ private final class RecordingGuideLifecycleAPI: TodoLifecycleAPIClient, @uncheck
     func archiveTodo(familyId: String, todoId: String, expectedUpdatedAt: Date) async throws -> TodoMutationResult { throw error ?? TodoLifecycleAPIError.invalidRequest("unused") }
     func restoreTodo(familyId: String, todoId: String, expectedUpdatedAt: Date) async throws -> TodoMutationResult { throw error ?? TodoLifecycleAPIError.invalidRequest("unused") }
     func hardDeleteExpiredTodo(familyId: String, todoId: String, expectedUpdatedAt: Date) async throws -> TodoMutationResult { throw error ?? TodoLifecycleAPIError.invalidRequest("unused") }
-    func apply(_ operation: TodoMutationOperation) async throws -> TodoMutationResult { throw error ?? TodoLifecycleAPIError.invalidRequest("unused") }
+    func apply(_ operation: TodoMutationOperation) async throws -> TodoMutationResult {
+        switch operation.payload {
+        case .guideUnsubscribe(let payload):
+            try await unsubscribeGuide(
+                guideId: payload.guideId,
+                subjectMemberId: payload.subjectMemberId,
+                expectedSubscriptionUpdatedAt: nil
+            )
+        case .guideUpgrade(let payload):
+            try await upgradeGuide(
+                guideId: payload.guideId,
+                subjectMemberId: payload.subjectMemberId,
+                toVersion: payload.toVersion,
+                expectedSubscriptionUpdatedAt: nil
+            )
+        default:
+            throw error ?? TodoLifecycleAPIError.invalidRequest("unused")
+        }
+        let now = Date()
+        return TodoMutationResult(updatedAt: now, activityId: nil, acknowledgedAt: now)
+    }
 }
 @Suite("TodoRepository Guide Creation Emulator Integration", .serialized, .tags(.integration))
 struct TodoRepositoryGuideCreationEmulatorIntegrationTests {
@@ -160,6 +199,7 @@ struct TodoRepositoryGuideCreationEmulatorIntegrationTests {
             anchorDate: anchorDate,
             actorMemberId: parentId
         )
+        await repo.drainOperations(familyId: familyId)
 
         let subscriptionId = "\(guideId)__\(childId)"
         let todoIds = guide.items.map { "\(subscriptionId)__\($0.id)" }
@@ -204,6 +244,7 @@ struct TodoRepositoryGuideCreationEmulatorIntegrationTests {
             anchorDate: anchorDate.addingTimeInterval(86_400),
             actorMemberId: parentId
         )
+        await repo.drainOperations(familyId: familyId)
 
         let secondSubscription = try #require(try await subscriptionRef.getDocument(source: .server).data())
         var secondTodos: [[String: Any]] = []

@@ -10,6 +10,7 @@
 - `family/{familyId}/guideSubscriptions/{subscriptionId}`: `(Guide × Subject)` 구독 단위. `guide_id`, `guide_document_id`, `subject_kind`, `subject_member_id`, `anchor_ref`, `guide_version`, `started_at`, `unsubscribed_at`, `pending_upgrade_to`, `approved_at`를 저장한다. Rules 기준 필수 필드는 `guide_id`, `subject_kind`, `subject_member_id`, `anchor_ref`, `guide_version`, `started_at`, `unsubscribed_at`, `pending_upgrade_to`이며, `guide_document_id`와 `approved_at`는 허용 필드다.
 - `family/{familyId}/todos/{todoId}`: Subject, ShiftIntent, cached window, lifecycle, audit actor 필드를 저장한다. 모든 쓰기에는 `updated_at` timestamp와 비어 있지 않은 `updated_by`가 필요하며, `status == done`이면 `completed_at` timestamp와 비어 있지 않은 `completed_by`가 함께 필요하다. 레거시 `assigned_member_id`, `user_delta_days`, `guide_item_id` 쓰기는 거부한다.
 - `family/{familyId}/activities/{activityId}`: Todo Activity Log. 생성만 허용하고 update/delete는 금지한다.
+- `family/{familyId}/operations/{operationId}`: 서버 경계가 필요한 intent의 내구 큐다. `schema_version = 1`, 닫힌 `type`, actor UID/Member ID, 타입별 `payload`, `state = queued | acknowledged | rejected`, retry 메타데이터를 저장한다. active parent만 같은 Family의 queued 문서를 만들 수 있고, payload/actor는 불변이며 terminal 문서는 정리 삭제 외에는 불변이다.
 
 ## Rules / Swift 검증 분리
 
@@ -27,7 +28,8 @@ Rules가 강제하는 항목:
 6. Activity append-only.
 7. 모든 Todo 쓰기의 `updated_at`/`updated_by` audit metadata와, 완료 상태의 `completed_at`/`completed_by` pair.
 8. archive/delete 상태의 필수 timestamp와 actor metadata.
-9. 명백한 레거시 필드(`assigned_member_id`, `user_delta_days`, `guide_item_id`, `due_at`) 쓰기 거부. 단, `due_at`은 Swift 코드에서 일부 쓰기 경로가 포함하므로 Rules 배포와의 정합성 확인이 필요하다.
+9. operation ABI의 schema/type/payload, actor Member, queued retry 및 terminal 상태 전이를 검증하고 교차-Family intent를 거부한다.
+10. 명백한 레거시 필드(`assigned_member_id`, `user_delta_days`, `guide_item_id`, `due_at`) 쓰기 거부. 단, `due_at`은 Swift 코드에서 일부 쓰기 경로가 포함하므로 Rules 배포와의 정합성 확인이 필요하다.
 
 Rules가 하지 않는 항목:
 
@@ -41,12 +43,14 @@ Rules가 하지 않는 항목:
 `functions/index.js`와 `functions/src/firestore-adapter.js`는 named DB(`parentodo-dev`, `parentodo-prod`)를 대상으로 다음 lifecycle 작업을 제공한다.
 
 - `purgeExpiredArchivedTodos`: 24시간마다 실행되어 `status == archived && pending_purge_at <= now`인 Todo와 해당 Todo를 참조하는 Activity를 batch 삭제한다.
+- `purgeExpiredTerminalOperations`: 24시간마다 실행되어 `updated_at`이 7일보다 오래된 `acknowledged`/`rejected` operation만 청크 삭제하고 `queued` operation은 보존한다.
 - `purgeExpiredDeletedFamilies`: 24시간마다 실행되어 `scheduled_hard_delete_at <= now`이고 `deleted_at`이 있는 Family의 사용자 링크(`users.family_id/member_id`)를 해제하고, `members`, `todos`, `activities`, `guideSubscriptions`, `invites`, `guides` 하위 컬렉션을 청크 단위로 삭제한 뒤 남은 문서가 없으면 Family 문서를 삭제한다.
 - `onMemberUpdatedParentodoDev` / `onMemberUpdatedParentodoProd`: Member의 anchor 변경 시 pending Todo window를 재계산하고, `deleted_at`/`deletion_reason` 변경 시 member hard-delete cascade를 실행한다.
 - `onMemberDeletedParentodoDev` / `onMemberDeletedParentodoProd`: Member 문서 삭제 이벤트에서 관련 Todo archive 및 Guide subscription 삭제 cascade를 실행한다.
 - `onGuideUpdatedParentodoDev` / `onGuideUpdatedParentodoProd`: `guides/{guideId}` 문서가 업데이트될 때 `update_policy == "critical"`이고 버전이 증가한 경우, `guide_id`/`guide_version`으로 대상 구독을 찾고 서버 batch로 구독 버전과 대상 Todo window를 갱신한다.
 - `commitChainShift`: 인증된 callable 함수로 chain shift 업데이트를 서버 batch로 커밋하며, 실패 시 Activity에 실패 기록을 남긴다.
 - `acceptJoinFamily`: 인증된 callable 함수로 초대 수락을 서버 트랜잭션에서 처리한다. 삭제 대기 Family, 만료/사용된 invite, 이미 가족에 속한 사용자, `request.auth.uid != userId`는 거부한다.
+- `createFamilyInvite`: 인증된 active parent 전용 callable 함수다. 서버가 token과 충돌 없는 6자리 short code를 생성하고 7일 만료 Invite를 작성한다. 클라이언트의 Invite create/update는 Rules에서 거부하며 `acceptJoinFamily`만 Invite를 갱신한다.
 
 ## Indexes
 
@@ -57,6 +61,7 @@ Rules가 하지 않는 항목:
 - subscription-scoped guide/todo 조회: `todos(guide_id ASC, subscription_id ASC, window_start ASC)`.
 - Guide lifecycle 조회: `guideSubscriptions(guide_document_id ASC, unsubscribed_at ASC)`.
 - critical Guide 업데이트 대상 구독 조회: `guideSubscriptions(guide_id ASC, guide_version ASC)`.
+- operation cleanup: `operations(state ASC, updated_at ASC)`.
 - Activity feed: `activities`를 `created_at DESC`로 정렬한다. 기본 family feed는 `todo_id`로 필터링하지 않으며, Todo ID는 Activity의 snapshot/target payload에 들어간다. 이 정렬은 Firestore 자동 단일 필드 인덱스로 처리되며, `activities(created_at DESC)` 복합 인덱스를 생성하지 않는다.
 
 ## Emulator seed

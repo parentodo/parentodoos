@@ -53,6 +53,7 @@ payload = {
   "reason": reason,
   "device_inventory_ref": inventory,
   "installed_tuple": None,
+  "guide_operation": None,
   "zero_child": None,
   "two_child": None,
   "existing_family": None,
@@ -147,6 +148,165 @@ if not value.get("screenshots"):
     raise SystemExit(2)
 PY
 }
+validate_guide_operation_evidence() {
+  local path="$1" tuple_text="$2" terminate_result="$3" relaunch_result="$4"
+  require_absolute_regular_file "$path"
+  python3 - "$path" "$tuple_text" "$terminate_result" "$relaunch_result" <<'PY'
+import json
+import os
+import sys
+
+path, tuple_text, terminate_path, relaunch_path = sys.argv[1:]
+bundle, version, build = tuple_text.split("\t")
+evidence_dir = os.path.dirname(path)
+
+def load(value_path):
+    with open(value_path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+def object_at(value, name):
+    if not isinstance(value, dict):
+        raise SystemExit(f"{name} must be an object")
+    return value
+
+def text(value, name):
+    if not isinstance(value, str) or not value:
+        raise SystemExit(f"{name} must be a non-empty string")
+    return value
+
+def integer(value, name):
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise SystemExit(f"{name} must be an integer")
+    return value
+
+def fields(value, names, name):
+    object_at(value, name)
+    missing = [key for key in names if key not in value]
+    if missing:
+        raise SystemExit(f"{name} is missing {', '.join(missing)}")
+
+def local_artifact(reference, name):
+    text(reference, name)
+    root = os.path.realpath(evidence_dir)
+    candidate = os.path.realpath(os.path.join(root, reference))
+    if os.path.commonpath([root, candidate]) != root or not os.path.isfile(candidate):
+        raise SystemExit(f"{name} must reference a regular artifact inside RELEASE_EVIDENCE_DIR")
+
+evidence = object_at(load(path), "guide operation evidence")
+fields(evidence, [
+    "result", "installed_tuple", "family_id", "actor_member_id", "guide_id",
+    "subject_member_id", "offline_add", "relaunch", "restore",
+    "server_acknowledgement", "process_artifacts", "artifact_refs"
+], "guide operation evidence")
+if evidence["result"] != "passed":
+    raise SystemExit("guide operation evidence result must be passed")
+if evidence["installed_tuple"] != {"bundle_id": bundle, "version": version, "build": build}:
+    raise SystemExit("guide operation evidence tuple does not match the installed IPA")
+for key in ("family_id", "actor_member_id", "guide_id", "subject_member_id"):
+    text(evidence[key], key)
+
+if not isinstance(load(terminate_path), dict) or not isinstance(load(relaunch_path), dict):
+    raise SystemExit("termination and relaunch results must be JSON objects")
+if evidence["process_artifacts"] != {
+    "termination": os.path.basename(terminate_path),
+    "relaunch": os.path.basename(relaunch_path),
+}:
+    raise SystemExit("guide operation evidence must reference this run's termination and relaunch artifacts")
+
+artifacts = object_at(evidence["artifact_refs"], "artifact_refs")
+fields(artifacts, ["offline_projection", "relaunch_projection", "acknowledged_operation"], "artifact_refs")
+for key in ("offline_projection", "relaunch_projection", "acknowledged_operation"):
+    local_artifact(artifacts[key], f"artifact_refs.{key}")
+
+operation_id = None
+subscription_id = None
+todo_ids = None
+
+def stage(name, expected_state, expected_network_state):
+    global operation_id, subscription_id, todo_ids
+    value = object_at(evidence[name], name)
+    fields(value, ["operation", "projection", "network_state"], name)
+    if value["network_state"] != expected_network_state:
+        raise SystemExit(f"{name} must record network_state={expected_network_state}")
+    operation = object_at(value["operation"], f"{name}.operation")
+    fields(operation, [
+        "id", "family_id", "schema_version", "type", "actor_uid", "actor_member_id",
+        "payload", "created_at", "state", "attempt_count", "last_error_code", "updated_at"
+    ], f"{name}.operation")
+    for key in ("id", "family_id", "actor_uid", "actor_member_id", "created_at", "updated_at"):
+        text(operation[key], f"{name}.operation.{key}")
+    if operation["family_id"] != evidence["family_id"] or operation["actor_member_id"] != evidence["actor_member_id"]:
+        raise SystemExit(f"{name} operation family or actor does not match the evidence root")
+    if integer(operation["schema_version"], f"{name}.operation.schema_version") != 1:
+        raise SystemExit(f"{name} operation schema_version must be 1")
+    if integer(operation["attempt_count"], f"{name}.operation.attempt_count") < 0:
+        raise SystemExit(f"{name} operation attempt_count must be non-negative")
+    if operation["type"] != "guideCreate" or operation["state"] != expected_state:
+        raise SystemExit(f"{name} must record a {expected_state} guideCreate operation")
+
+    payload = object_at(operation["payload"], f"{name}.operation.payload")
+    fields(
+        payload,
+        ["guide_id", "guide_version", "subject_member_id", "anchor_date", "subscription_id", "activity_id", "todo_creates"],
+        f"{name}.operation.payload"
+    )
+    if payload["guide_id"] != evidence["guide_id"] or payload["subject_member_id"] != evidence["subject_member_id"]:
+        raise SystemExit(f"{name} payload Guide or Member does not match the evidence root")
+    if integer(payload["guide_version"], f"{name}.operation.payload.guide_version") < 1:
+        raise SystemExit(f"{name} operation payload guide_version must be positive")
+    text(payload["anchor_date"], f"{name}.operation.payload.anchor_date")
+    candidate_subscription_id = text(payload["subscription_id"], f"{name}.operation.payload.subscription_id")
+    text(payload["activity_id"], f"{name}.operation.payload.activity_id")
+    creates = payload["todo_creates"]
+    if not isinstance(creates, list) or not creates:
+        raise SystemExit(f"{name} operation payload must include created Todos")
+    candidate_ids = []
+    for index, create in enumerate(creates):
+        object_at(create, f"{name}.operation.payload.todo_creates[{index}]")
+        candidate_ids.append(
+            text(
+                create.get("todo_id", create.get("id")),
+                f"{name}.operation.payload.todo_creates[{index}].todo_id"
+            )
+        )
+    if len(candidate_ids) != len(set(candidate_ids)):
+        raise SystemExit(f"{name} operation payload contains duplicate Todo IDs")
+
+    projection = object_at(value["projection"], f"{name}.projection")
+    fields(projection, ["operation_id", "subscription_id", "todo_ids", "todo_count"], f"{name}.projection")
+    visible_ids = projection["todo_ids"]
+    if projection["operation_id"] != operation["id"] or projection["subscription_id"] != candidate_subscription_id:
+        raise SystemExit(f"{name} projection is not tied to its operation")
+    if not isinstance(visible_ids, list) or any(not isinstance(item, str) or not item for item in visible_ids):
+        raise SystemExit(f"{name} projection Todo IDs are invalid")
+    if len(visible_ids) != len(set(visible_ids)) or integer(projection["todo_count"], f"{name}.projection.todo_count") != len(visible_ids):
+        raise SystemExit(f"{name} projection has duplicate Todo IDs or an invalid count")
+    if set(visible_ids) != set(candidate_ids):
+        raise SystemExit(f"{name} projection does not contain exactly the operation Todos")
+
+    if operation_id is None:
+        operation_id, subscription_id, todo_ids = operation["id"], candidate_subscription_id, candidate_ids
+    elif operation["id"] != operation_id or candidate_subscription_id != subscription_id or set(candidate_ids) != set(todo_ids):
+        raise SystemExit(f"{name} does not preserve the original queued Guide operation")
+    return operation
+
+offline = stage("offline_add", "queued", "offline")
+relaunch = stage("relaunch", "queued", "offline")
+restore = stage("restore", "acknowledged", "restored")
+if offline["last_error_code"] is not None or relaunch["last_error_code"] is not None:
+    raise SystemExit("queued Guide operation evidence must not hide a terminal error")
+if restore["last_error_code"] is not None:
+    raise SystemExit("acknowledged Guide operation evidence must not retain an error code")
+
+acknowledgement = object_at(evidence["server_acknowledgement"], "server_acknowledgement")
+fields(acknowledgement, ["database", "family_id", "operation_id", "state", "updated_at"], "server_acknowledgement")
+if acknowledgement["database"] != "parentodo-dev" or acknowledgement["state"] != "acknowledged":
+    raise SystemExit("server acknowledgement must be acknowledged in parentodo-dev")
+if acknowledgement["family_id"] != evidence["family_id"] or acknowledgement["operation_id"] != operation_id:
+    raise SystemExit("server acknowledgement does not match the durable Guide operation")
+text(acknowledgement["updated_at"], "server_acknowledgement.updated_at")
+PY
+}
 
 main() {
   : "${RELEASE_EVIDENCE_DIR:?RELEASE_EVIDENCE_DIR is required}"
@@ -195,6 +355,8 @@ PY
   launched_pid="$(pid_from_launch_result "$launch_result")"
   xcrun devicectl device process terminate --device "$TEST_DEVICE_UDID" --pid "$launched_pid" --json-output "$terminate_result"
   xcrun devicectl device process launch --device "$TEST_DEVICE_UDID" --json-output "$relaunch_result" "$DEV_BUNDLE_ID"
+  local guide_operation="$RELEASE_EVIDENCE_DIR/smoke-guide-offline-relaunch.json"
+  validate_guide_operation_evidence "$guide_operation" "$ipa_tuple" "$terminate_result" "$relaunch_result"
 
   local zero="$RELEASE_EVIDENCE_DIR/smoke-zero-child.json"
   local two="$RELEASE_EVIDENCE_DIR/smoke-two-child.json"
@@ -203,9 +365,9 @@ PY
   validate_flow_evidence "$two" two_child
   validate_flow_evidence "$existing" existing_family
 
-  python3 - "$RELEASE_EVIDENCE_DIR/new-build-smoke.json" "$ipa_sha" "$ipa_tuple" "$APP_STORE_CONNECT_RECEIPT" "$inventory" "$zero" "$two" "$existing" <<'PY'
+  python3 - "$RELEASE_EVIDENCE_DIR/new-build-smoke.json" "$ipa_sha" "$ipa_tuple" "$APP_STORE_CONNECT_RECEIPT" "$inventory" "$guide_operation" "$zero" "$two" "$existing" <<'PY'
 import json, sys
-output, ipa_sha, tuple_text, receipt, inventory, zero, two, existing = sys.argv[1:]
+output, ipa_sha, tuple_text, receipt, inventory, guide_operation, zero, two, existing = sys.argv[1:]
 bundle, version, build = tuple_text.split("\t")
 def load(path):
     with open(path, encoding="utf-8") as handle:
@@ -217,6 +379,7 @@ payload = {
   "installed_tuple": {"bundle_id": bundle, "version": version, "build": build},
   "app_store_connect_receipt_ref": receipt,
   "device_inventory_ref": inventory,
+  "guide_operation": load(guide_operation),
   "zero_child": load(zero),
   "two_child": load(two),
   "existing_family": load(existing),

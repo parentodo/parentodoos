@@ -15,7 +15,6 @@ struct SettingViewModelAdditionalTests {
         appState.currentUserUID = "test-uid"
         let vm = SettingViewModel(
             authRepository: auth,
-            todoRepository: MockTodoRepository(),
             appState: appState
         )
         vm.configureInvite(

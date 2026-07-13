@@ -56,7 +56,6 @@ private extension SettingView {
             authRepository: authRepository,
             userRepository: userRepository,
             familyRepository: familyRepository,
-            todoRepository: store.todoRepo,
             appState: appState
         )
         viewModel = vm
