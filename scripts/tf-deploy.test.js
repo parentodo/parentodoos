@@ -8,6 +8,7 @@ const test = require("node:test");
 
 const scriptPath = path.join(__dirname, "tf-deploy.sh");
 const checkpointPath = path.join(__dirname, "..", "parentodo-ios", "fastlane", "family_create_release_checkpoint.rb");
+const cleanupPath = path.join(__dirname, "clean-derived-data.sh");
 const source = fs.readFileSync(scriptPath, "utf8");
 const localBuildPath = path.join(__dirname, "local-build.sh");
 const localBuildSource = fs.readFileSync(localBuildPath, "utf8");
@@ -42,16 +43,24 @@ function createFixture() {
   const fastlane = path.join(repo, "parentodo-ios", "fastlane");
   const projectYml = path.join(repo, "parentodo-ios", "project.yml");
   const bin = path.join(tmp, "bin");
+  const cleanupGlobal = path.join(tmp, "cleanup-global");
+  const cleanupArchives = path.join(tmp, "cleanup-archives");
+  const cleanupWorktrees = path.join(tmp, "cleanup-worktrees");
 
   fs.mkdirSync(scripts, { recursive: true });
   fs.mkdirSync(fastlane, { recursive: true });
   fs.mkdirSync(bin, { recursive: true });
   fs.mkdirSync(evidencePath, { mode: 0o700 });
+  fs.mkdirSync(cleanupGlobal);
+  fs.mkdirSync(cleanupArchives);
+  fs.mkdirSync(cleanupWorktrees);
   fs.chmodSync(evidencePath, 0o700);
   const evidence = fs.realpathSync(evidencePath);
   fs.copyFileSync(scriptPath, path.join(scripts, "tf-deploy.sh"));
   fs.copyFileSync(checkpointPath, path.join(fastlane, "family_create_release_checkpoint.rb"));
+  fs.copyFileSync(cleanupPath, path.join(scripts, "clean-derived-data.sh"));
   fs.chmodSync(path.join(scripts, "tf-deploy.sh"), 0o755);
+  fs.chmodSync(path.join(scripts, "clean-derived-data.sh"), 0o755);
   writeMode(projectYml, "name: Parentodo\n", 0o644);
   writeMode(path.join(repo, ".gitignore"), "parentodo-ios/build/\n", 0o644);
 
@@ -118,7 +127,17 @@ fi
   );
   writeMode(path.join(bin, "bundle"), "#!/bin/sh\nprintf 'bundle %s\\n' \"$*\" >> \"$CALL_LOG\"\n", 0o755);
 
-  return { tmp, repo, evidence, bin, sha, projectYml };
+  return {
+    tmp,
+    repo,
+    evidence,
+    bin,
+    sha,
+    projectYml,
+    cleanupGlobal,
+    cleanupArchives,
+    cleanupWorktrees,
+  };
 }
 
 function disposeFixture(fixture) {
@@ -138,6 +157,9 @@ function runDeploy(fixture, extraEnv = {}) {
       CALL_LOG: callLog,
       EXPECTED_RELEASE_SHA: fixture.sha,
       RELEASE_EVIDENCE_DIR: fixture.evidence,
+      CLEAN_DERIVED_DATA_DIR: fixture.cleanupGlobal,
+      CLEAN_ARCHIVES_DIR: fixture.cleanupArchives,
+      CLEAN_WORKTREE_DERIVED_DATA_ROOT: fixture.cleanupWorktrees,
     },
   });
   return {
@@ -170,6 +192,15 @@ test("tf-deploy validates before every remote phase without repeating local veri
   assert.ok(functionDeploy > firstValidation);
   assert.ok(rulesDeploy > functionDeploy);
   assert.ok(appDeploy > rulesDeploy);
+});
+
+test("tf-deploy prunes inactive worktree caches only after a successful upload", () => {
+  const cleanup = source.indexOf('clean-derived-data.sh" --worktrees');
+  const appDeploy = source.indexOf("bundle exec fastlane dev skip_tests:true");
+  const completed = source.indexOf("Dev backend and app deployment completed");
+
+  assert.ok(cleanup > appDeploy);
+  assert.ok(completed > cleanup);
 });
 
 test("tf-deploy deploys only the dev Firebase and app targets", () => {

@@ -335,13 +335,19 @@ check_dd_lock() {
 # 8. DerivedData disk usage
 check_dd_usage() {
   local dd_root="$HOME/Library/Developer/Xcode/DerivedData"
-  [ ! -d "$dd_root" ] && { ok "no DerivedData yet"; record dd_usage info true false "no DerivedData" none; return; }
+  local worktree_dd_root="${CLEAN_WORKTREE_DERIVED_DATA_ROOT:-/tmp}"
   local kb
-  kb=$(du -sk "$dd_root"/Parentodo-* 2>/dev/null | awk '{s+=$1} END {print s+0}')
-  local gb_int=$((kb / 1048576))
+  local gb_int
+
+  kb=$(
+    du -sk "$dd_root"/Parentodo-* "$worktree_dd_root"/wt-* 2>/dev/null \
+      | awk '{s+=$1} END {print s+0}'
+  )
+  [ "$kb" -eq 0 ] && { ok "no DerivedData yet"; record dd_usage info true false "no DerivedData" none; return; }
+  gb_int=$((kb / 1048576))
   if [ "$gb_int" -ge "$DERIVED_DATA_GB_THRESHOLD" ]; then
-    warn "DerivedData=${gb_int}G (threshold ${DERIVED_DATA_GB_THRESHOLD}G) — consider ./scripts/clean-derived-data.sh --force"
-    record dd_usage warn false false "DerivedData=${gb_int}G" manual
+    warn "DerivedData=${gb_int}G including worktree caches (threshold ${DERIVED_DATA_GB_THRESHOLD}G) — consider ./scripts/clean-derived-data.sh --worktrees --force"
+    record dd_usage warn false false "DerivedData=${gb_int}G including worktree caches" manual
   else
     ok "DerivedData=${gb_int}G"
     record dd_usage info true false "DerivedData=${gb_int}G" none

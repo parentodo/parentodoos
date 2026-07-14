@@ -1,25 +1,27 @@
 #!/bin/bash
-# Clean stale Xcode DerivedData and old archives.
-#
-# Stale = DerivedData whose WorkspacePath no longer exists on disk
-# (i.e., the worktree was removed but the build cache remained).
+# Clean stale Xcode DerivedData, isolated worktree caches, and old archives.
 #
 # Usage:
-#   ./scripts/clean-derived-data.sh              # dry-run (show what would be deleted)
-#   ./scripts/clean-derived-data.sh --force       # actually delete stale data
-#   ./scripts/clean-derived-data.sh --archives 3  # also prune archives older than N days (default: off)
-#   ./scripts/clean-derived-data.sh --all         # delete ALL Parentodo DerivedData (full reset)
+#   ./scripts/clean-derived-data.sh                # dry-run stale global DerivedData
+#   ./scripts/clean-derived-data.sh --force        # actually delete selected data
+#   ./scripts/clean-derived-data.sh --worktrees 6  # include inactive worktree caches older than N hours
+#   ./scripts/clean-derived-data.sh --archives 3   # also prune archives older than N days
+#   ./scripts/clean-derived-data.sh --all           # delete ALL Parentodo global DerivedData
 
 set -euo pipefail
 
-DERIVED_DATA_DIR="$HOME/Library/Developer/Xcode/DerivedData"
-ARCHIVES_DIR="$HOME/Library/Developer/Xcode/Archives"
+DERIVED_DATA_DIR="${CLEAN_DERIVED_DATA_DIR:-$HOME/Library/Developer/Xcode/DerivedData}"
+ARCHIVES_DIR="${CLEAN_ARCHIVES_DIR:-$HOME/Library/Developer/Xcode/Archives}"
+WORKTREE_DERIVED_DATA_ROOT="${CLEAN_WORKTREE_DERIVED_DATA_ROOT:-/tmp}"
+ACTIVE_DERIVED_DATA_PATHS="${CLEAN_ACTIVE_DERIVED_DATA_PATHS:-}"
 LOG_PREFIX="[clean-dd]"
 
 # ── Parse arguments ──────────────────────────────────────────────────────────
 FORCE=false
 PRUNE_ARCHIVES=false
 ARCHIVE_KEEP_DAYS=3
+PRUNE_WORKTREES=false
+WORKTREE_KEEP_HOURS=6
 CLEAN_ALL=false
 
 while [[ $# -gt 0 ]]; do
@@ -37,18 +39,28 @@ while [[ $# -gt 0 ]]; do
         shift
       fi
       ;;
+    --worktrees)
+      PRUNE_WORKTREES=true
+      if [[ -n "${2:-}" && "$2" =~ ^[0-9]+$ ]]; then
+        WORKTREE_KEEP_HOURS="$2"
+        shift 2
+      else
+        shift
+      fi
+      ;;
     --all)
       CLEAN_ALL=true
       shift
       ;;
     -h|--help)
-      echo "Usage: $0 [--force] [--archives [N]] [--all]"
+      echo "Usage: $0 [--force] [--worktrees [N]] [--archives [N]] [--all]"
       echo ""
       echo "Options:"
-      echo "  --force        Actually delete (default is dry-run)"
-      echo "  --archives [N] Also prune archives older than N days (default: 3)"
-      echo "  --all          Delete ALL Parentodo DerivedData (full reset)"
-      echo "  -h, --help     Show this help"
+      echo "  --force          Actually delete (default is dry-run)"
+      echo "  --worktrees [N]  Prune inactive /tmp/wt-* caches older than N hours (default: 6)"
+      echo "  --archives [N]   Also prune archives older than N days (default: 3)"
+      echo "  --all            Delete ALL Parentodo global DerivedData"
+      echo "  -h, --help       Show this help"
       exit 0
       ;;
     *)
@@ -65,11 +77,56 @@ human_size() {
   du -sh "$1" 2>/dev/null | cut -f1
 }
 
+is_active_worktree_cache() {
+  local candidate="${1%/}"
+  local active
+  local pid
+  local command
+
+  while IFS= read -r active; do
+    [ -n "$active" ] && [ "${active%/}" = "$candidate" ] && return 0
+  done <<< "$ACTIVE_DERIVED_DATA_PATHS"
+
+  while IFS= read -r pid; do
+    [ -n "$pid" ] || continue
+    command=$(ps -p "$pid" -ww -o command= 2>/dev/null || true)
+    case "$command" in
+      *"$candidate"*) return 0 ;;
+    esac
+  done < <(pgrep -x xcodebuild 2>/dev/null || true)
+
+  return 1
+}
+
+is_recent_worktree_cache() {
+  local candidate="${1%/}"
+  local cutoff_epoch
+  local probe
+  local modified_epoch
+
+  cutoff_epoch=$(($(date +%s) - WORKTREE_KEEP_HOURS * 3600))
+  for probe in \
+    "$candidate" \
+    "$candidate/Logs/Build" \
+    "$candidate/Build/Products" \
+    "$candidate/Build/Intermediates.noindex"; do
+    [ -e "$probe" ] || continue
+    modified_epoch=$(stat -f %m "$probe" 2>/dev/null || echo 0)
+    [ "$modified_epoch" -gt "$cutoff_epoch" ] && return 0
+  done
+
+  return 1
+}
+
 # ── Scan DerivedData ─────────────────────────────────────────────────────────
 STALE_DIRS=()
 ACTIVE_DIRS=()
+STALE_WORKTREE_DIRS=()
+ACTIVE_WORKTREE_DIRS=()
+RECENT_WORKTREE_DIRS=()
 OLD_ARCHIVES=()
 TOTAL_STALE_KB=0
+TOTAL_WORKTREE_KB=0
 TOTAL_ARCHIVE_KB=0
 
 for dd in "$DERIVED_DATA_DIR"/Parentodo-*/; do
@@ -102,6 +159,23 @@ for dd in "$DERIVED_DATA_DIR"/Parentodo-*/; do
   fi
 done
 
+# ── Scan isolated worktree DerivedData ──────────────────────────────────────
+if [ "$PRUNE_WORKTREES" = true ]; then
+  for dd in "$WORKTREE_DERIVED_DATA_ROOT"/wt-*/; do
+    [ -d "$dd" ] || continue
+
+    if is_active_worktree_cache "$dd"; then
+      ACTIVE_WORKTREE_DIRS+=("$dd")
+    elif is_recent_worktree_cache "$dd"; then
+      RECENT_WORKTREE_DIRS+=("$dd")
+    else
+      STALE_WORKTREE_DIRS+=("$dd")
+      size_kb=$(du -sk "$dd" 2>/dev/null | cut -f1)
+      TOTAL_WORKTREE_KB=$((TOTAL_WORKTREE_KB + size_kb))
+    fi
+  done
+fi
+
 # ── Report DerivedData ───────────────────────────────────────────────────────
 echo ""
 if [ ${#ACTIVE_DIRS[@]} -gt 0 ]; then
@@ -133,6 +207,34 @@ else
   log "No stale DerivedData found."
 fi
 
+if [ "$PRUNE_WORKTREES" = true ]; then
+  echo ""
+  if [ ${#ACTIVE_WORKTREE_DIRS[@]} -gt 0 ]; then
+    log "Active worktree caches (keeping):"
+    for dd in "${ACTIVE_WORKTREE_DIRS[@]}"; do
+      echo "  ✓ $(human_size "$dd")  $(basename "$dd")"
+    done
+  fi
+
+  if [ ${#RECENT_WORKTREE_DIRS[@]} -gt 0 ]; then
+    log "Recent worktree caches under ${WORKTREE_KEEP_HOURS}h (keeping):"
+    for dd in "${RECENT_WORKTREE_DIRS[@]}"; do
+      echo "  ✓ $(human_size "$dd")  $(basename "$dd")"
+    done
+  fi
+
+  if [ ${#STALE_WORKTREE_DIRS[@]} -gt 0 ]; then
+    log "Inactive worktree caches older than ${WORKTREE_KEEP_HOURS}h:"
+    for dd in "${STALE_WORKTREE_DIRS[@]}"; do
+      echo "  ✗ $(human_size "$dd")  $(basename "$dd")"
+    done
+    TOTAL_WORKTREE_GB=$(echo "scale=1; $TOTAL_WORKTREE_KB / 1048576" | bc)
+    log "Total stale worktree caches: ${TOTAL_WORKTREE_GB} GB (${#STALE_WORKTREE_DIRS[@]} folders)"
+  else
+    log "No stale worktree caches found."
+  fi
+fi
+
 # ── Scan Archives ────────────────────────────────────────────────────────────
 if [ "$PRUNE_ARCHIVES" = true ] && [ -d "$ARCHIVES_DIR" ]; then
   echo ""
@@ -162,7 +264,7 @@ if [ "$PRUNE_ARCHIVES" = true ] && [ -d "$ARCHIVES_DIR" ]; then
 fi
 
 # ── Execute or dry-run ───────────────────────────────────────────────────────
-TOTAL_KB=$((TOTAL_STALE_KB + TOTAL_ARCHIVE_KB))
+TOTAL_KB=$((TOTAL_STALE_KB + TOTAL_WORKTREE_KB + TOTAL_ARCHIVE_KB))
 
 if [ "$TOTAL_KB" -eq 0 ]; then
   echo ""
@@ -181,10 +283,19 @@ fi
 # Actually delete
 log "Deleting ${TOTAL_GB} GB..."
 
-for dd in "${STALE_DIRS[@]}"; do
-  log "  Removing $(basename "$dd")..."
-  rm -rf "$dd"
-done
+if [ ${#STALE_DIRS[@]} -gt 0 ]; then
+  for dd in "${STALE_DIRS[@]}"; do
+    log "  Removing $(basename "$dd")..."
+    rm -rf "$dd"
+  done
+fi
+
+if [ ${#STALE_WORKTREE_DIRS[@]} -gt 0 ]; then
+  for dd in "${STALE_WORKTREE_DIRS[@]}"; do
+    log "  Removing worktree cache $(basename "$dd")..."
+    rm -rf "$dd"
+  done
+fi
 
 if [ ${#OLD_ARCHIVES[@]} -gt 0 ]; then
   for archive_dir in "${OLD_ARCHIVES[@]}"; do

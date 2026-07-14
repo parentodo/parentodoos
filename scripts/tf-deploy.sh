@@ -6,6 +6,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
+DERIVED_DATA_CLEANUP_HOURS="${DERIVED_DATA_CLEANUP_HOURS:-6}"
 IOS_DIR="$REPO_DIR/parentodo-ios"
 PROJECT_ID="parentodo-4e4c6"
 EXPECTED_BRANCH="dev/build"
@@ -42,5 +43,8 @@ log "Building and uploading the dev app to TestFlight..."
   cd "$IOS_DIR"
   LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 bundle exec fastlane dev skip_tests:true
 )
+
+log "Pruning inactive worktree DerivedData older than ${DERIVED_DATA_CLEANUP_HOURS}h..."
+"$SCRIPT_DIR/clean-derived-data.sh" --worktrees "$DERIVED_DATA_CLEANUP_HOURS" --force
 
 log "Dev backend and app deployment completed."

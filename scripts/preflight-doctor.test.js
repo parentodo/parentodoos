@@ -98,6 +98,12 @@ test("preflight doctor uses a process-unique handoff and never restores the lega
   assert.doesNotMatch(source, /echo "\$isolated" > \/tmp\/parentodo-preflight-dd-path(?:\s|$)/);
 });
 
+test("preflight doctor includes isolated worktree caches in DerivedData usage", () => {
+  assert.match(source, /CLEAN_WORKTREE_DERIVED_DATA_ROOT:-\/tmp/);
+  assert.match(source, /"\$worktree_dd_root"\/wt-\*/);
+  assert.match(source, /clean-derived-data\.sh --worktrees --force/);
+});
+
 test("preflight doctor writes only its supplied current-invocation handoff", (t) => {
   const fixture = makeFixture(t);
   const currentHandoff = path.join(fixture.root, "current-handoff");
