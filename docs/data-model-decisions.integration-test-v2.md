@@ -362,7 +362,7 @@ Phase 1 구현 완료 판정은 아래를 모두 만족해야 한다.
 Exported Functions:
 
 - `purgeExpiredArchivedTodos`: 매일 실행. `parentodo-dev`, `parentodo-prod`의 expired archived Todo를 찾고 해당 Todo를 참조하는 Activity와 같은 batch에서 삭제한다.
-- `onMemberUpdatedParentodoDev` / `onMemberUpdatedParentodoProd`: `birth_date`, `is_born`, `anchors` 변경 시 해당 member의 `pending` Todo만 window 재계산한다. `deleted_at` 또는 `deletion_reason` 변경은 hard-delete cascade도 수행한다.
+- `onMemberUpdatedParentodoDev` / `onMemberUpdatedParentodoProd`: `birth_date`, `is_born`, `anchors` 변경 시 해당 member의 `pending` Todo만 window 재계산한다. `deleted_at` 설정은 hard-delete cascade, `archived_at` 설정은 archive cascade도 수행한다.
 - `onMemberDeletedParentodoDev` / `onMemberDeletedParentodoProd`: member document hard delete 이벤트에서 해당 member Todo archive + guide subscription hard delete를 수행한다.
 - `commitChainShift`: callable server boundary. `expected_updated_at` precondition과 `minIntervalFromPrevious` / `min_interval_from_previous`를 검증하고 실패 시 `.chainShiftConflict` Activity를 남긴다.
 
