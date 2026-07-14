@@ -157,6 +157,17 @@ class FamilyCreateReleaseCheckpointTest < Minitest::Test
     payload = JSON.parse(File.read(File.join(@evidence, "fastlane-after-increment.json")))
     assert_equal [42, 42], payload.fetch("current_versions")
   end
+  def test_after_xcodegen_preserves_binary_pbxproj_bytes
+    prepare_packet!
+    project_bytes = "#{pbxproj(1)}/* 한글 */\n".encode(Encoding::UTF_8).b
+    File.binwrite(project_file, project_bytes)
+
+    FamilyCreateReleaseCheckpoint.after_xcodegen!(repo_root: @root, env: @env)
+
+    snapshot_path = File.join(@evidence, "pbxproj-after-xcodegen.pbxproj")
+    assert_equal project_bytes, File.binread(snapshot_path)
+    assert_equal 0o600, mode("pbxproj-after-xcodegen.pbxproj")
+  end
 
   def test_runner_writes_exact_receipts_for_all_six_gates
     write_coverage_summary!

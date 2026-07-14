@@ -374,6 +374,7 @@ module FamilyCreateReleaseCheckpoint
   def atomic_bytes_write!(path, bytes)
     temporary = path.dirname.join(".#{path.basename}.tmp-#{Process.pid}-#{SecureRandom.hex(8)}")
     File.open(temporary, File::WRONLY | File::CREAT | File::EXCL, 0o600) do |file|
+      file.binmode
       file.write(bytes)
       file.flush
       file.fsync
