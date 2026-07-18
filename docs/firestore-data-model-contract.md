@@ -14,7 +14,7 @@
 
 ## Rules / Swift 검증 분리
 
-Swift/domain layer가 전체 스케줄 계산과 의료·간격 정책을 검증한다. Firestore Rules는 서버 경계에서 표현 가능한 최소 계약을 강제한다.
+Swift/domain layer가 전체 스케줄 계산과 의료·간격 정책 판정을 계산한다. 단, min-interval 판정은 write 거부 게이트가 아니라 read-time 파생 배지(satisfied/violated/unknown)용이다 (`data-model-decisions.md` §2.3 "Min-interval 검증 모델 (Round 5)"). 현 구현의 클라이언트 throw(`ScheduleIntervalValidator`)와 `commitChainShift`의 `min_interval` 사유 거부는 해당 결정에 따라 제거 대상이며, `stale_updated_at` 동시성 precondition 거부는 유지한다. Firestore Rules는 서버 경계에서 표현 가능한 최소 계약을 강제한다.
 
 Rules가 강제하는 항목:
 
@@ -30,6 +30,7 @@ Rules가 강제하는 항목:
 8. `archived` Todo의 `pending_purge_at` timestamp 및 복원 가능한 `previous_status`; 클라이언트 Todo 문서에서는 `archived_at`, `archived_by`, `deleted_at`가 null이어야 한다.
 9. operation ABI의 schema/type/payload, actor Member, queued retry 및 terminal 상태 전이를 검증하고 교차-Family intent를 거부한다.
 10. 명백한 레거시 필드(`assigned_member_id`, `user_delta_days`, `guide_item_id`, `due_at`) 쓰기 거부. 단, `due_at`은 Swift 코드에서 일부 쓰기 경로가 포함하므로 Rules 배포와의 정합성 확인이 필요하다.
+11. Rule 기반(구독 생성) Todo의 `source_guide_id`/`source_guide_item_id`: 비어 있지 않은 문자열 필수, `source_guide_id == guide_id`, 문서 ID `== subscription_id + '__' + source_guide_item_id` (Guide 버전 마이그레이션 join key, Round 5).
 
 Rules가 하지 않는 항목:
 
