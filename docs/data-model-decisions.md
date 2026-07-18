@@ -29,6 +29,7 @@
 | `status: open` | `status: pending` | §2.5 |
 | `status: deleted` (영구삭제 pre-purge) | `status: archived` (soft delete, 30일 후 자동 hard delete) | §2.5 |
 | `followAnchor: Bool` | 제거됨 (`.pinned`로 흡수) | §2.1 |
+| `guide_item_id` (레거시 단일 필드) | `source_guide_id` + `source_guide_item_id` (Round 5) | §2.6 |
 
 ### Firestore 경로 규약
 
@@ -101,23 +102,35 @@ struct ScheduleRule {
 }
 ```
 
-Resolve 로직:
+Resolve 로직 (Round 5: total function — 크래시 경로 제거):
 
 ```swift
 func resolveWindow(_ todo: Todo, anchor: Date) -> Window {
-    let baseline: Window
+    let baseline: Window?
     switch (todo.schedule_rule, todo.anchor_offset) {
     case (let rule?, _):      baseline = resolve(anchor, rule)
     case (nil, let offset?):  baseline = Window(start: anchor + offset, span: defaultSpan)
-    case (nil, nil):          baseline = nil  // pinned 필수
+    case (nil, nil):          baseline = nil  // pinned 필수 (불변식 — 위반 시 아래 폴백)
     }
     switch todo.shift_intent {
-    case .none:                      return baseline!
-    case .relativeOffset(let Δ):     return baseline!.shifted(by: Δ)
-    case .pinned(let s, let e, _):   return Window(s, e)
+    case .none:
+        return baseline ?? cachedWindow(todo)
+    case .relativeOffset(let Δ):
+        return (baseline ?? cachedWindow(todo)).shifted(by: Δ)
+    case .pinned(let s, let e, _):
+        return Window(s, e)
     }
 }
+
+/// 불변식 위반 문서(레거시 데이터, LWW 병합 잔재, 마이그레이션 중간 상태)를 만나도
+/// 크래시하지 않고 마지막으로 캐시된 결과를 반환한다. 진입 시 진단 로그 필수.
+func cachedWindow(_ todo: Todo) -> Window {
+    // window_start / window_end 는 §5 스냅샷의 non-optional 캐시 필드 — 항상 존재
+    return Window(todo.window_start, todo.window_end)
+}
 ```
+
+**`occurred_on` 비입력 불변식 (Round 5)**: 실제 수행일 기록 필드 `occurred_on: String?`("YYYY-MM-DD", 기록 전용 — §2.3)은 `resolveWindow`의 입력이 **절대 아니다**. baseline은 언제나 `resolve(anchor, rule)` 또는 `anchor + anchor_offset`만으로 결정되며, 어떤 Todo의 `occurred_on`도 자신 또는 다른 Todo의 baseline·window 계산에 배선하지 않는다(간격 위반 표시는 read-time 파생 배지로만 — §2.3). *근거*: `occurred_on`을 baseline에 배선하면 "이전 Todo의 실제 수행일 → 다음 Todo의 일정"이라는 Todo 간 실행 의존성이 생겨, Appendix A.5가 참조 무결성 비용·유연성 저하로 기각한 chain 의존성(chainParent)이 데이터 흐름 형태로 부활한다.
 
 #### Client Invariants (UI가 반드시 보장)
 
@@ -139,7 +152,7 @@ func resolveWindow(_ todo: Todo, anchor: Date) -> Window {
 2. **`shift_intent` 리셋 액션**: `schedule_rule`·`anchor_offset`이 모두 nil인 수동 Todo에 대해서는 노출하지 않음 (리셋할 baseline이 없음). 대신 "날짜 재지정" 액션 제공.
 3. **Guide 버전 마이그레이션 시 규칙 삭제**: Todo의 `schedule_rule` 필드를 **v1 스냅샷으로 보존** (nil 전환 아님). Todo는 자기 schedule_rule로 자립적 resolve 가능. v2 업그레이드 승인 다이얼로그(§2.6)에 "삭제된 항목 N개 — 기존 Todo 유지" 고지. 개별 Todo에 "가이드 최신 버전에서 제외" 시각 배지 (§4.1). 유저가 원하면 수동 archive 가능. **system cascade 금지** (archive = 유저 직접 입력 원칙, §2.5).
 
-이 불변식이 깨지면 `resolveWindow`가 크래시. Phase 1 출시 시점(iOS 단독, import/서드파티 연동 없음)에서는 UI 검증만으로 충분하지만, **Phase 2에서 플랫폼 확장·import·서드파티 연동이 추가되면 Firestore Rules + Swift-level validator로 이중화 필요** (§4.2 참조).
+(Round 5) 이 불변식이 깨져도 `resolveWindow`는 크래시하지 않는다 — 위 total function이 캐시된 `window_start`/`window_end`로 폴백한다. 서버 경계에서는 Firestore Rules가 스케줄 소스 일관성(`schedule_rule == null && anchor_offset == null`이면 `shift_intent.kind == pinned`)을 이미 강제한다([[firestore-data-model-contract]] "Rules가 강제하는 항목" #4 — 종전의 "Phase 2 이중화 필요"는 이미 이행됨). 그럼에도 클라이언트 폴백이 필요한 이유: ① Rules 배포 이전에 쓰인 레거시 문서 잔존 가능, ② 오프라인 낙관적 캐시 — Rules 거부는 재접속 후에야 도착하므로 로컬 캐시에 위반 상태가 일시 존재 가능 (§3.2 Offline Sync Queue, LWW), ③ 마이그레이션 중간 상태 (§2.6 마이그레이션 원자성 — flexible 경로 transaction 실패·재시도 사이). 폴백 경로 진입 시 진단 로그를 남기고, 같은 문서에서 반복 발생하면 데이터 복구 트랙(§4.2)으로 승격한다. UI 레이어 차단(위 달성 방법 1~3)은 그대로 1차 방어선.
 
 #### Shift 연산자 시맨틱
 
@@ -190,9 +203,22 @@ Shift 연산(`anchor_offset`, `ShiftIntent.relativeOffset`, `ScheduleRule.min_in
 
 이유: Phase 1은 day-precision 스케줄링. 시간 이하 단위 허용 시 DST 경계·타임존·윤초 버그가 엔진으로 유입. Validator 단계에서 금지 단위 사용 시 거부 + Firestore Rules 동일 제약 (§4.2).
 
-**(3) Calendar / TimeZone 정책**
+**(3) Calendar / TimeZone 정책 (Round 5 개정)**
 
-- **Calendar**: 항상 `.gregorian`. 사용자 device가 이슬람력/불기/일본 연호여도 내부 계산은 그레고리안 고정 (의학·공공 기준과 정합, QA 환경과 실사용자 환경 차이 차단).
+- **Calendar — 파생 접근자로 지명 (Round 5)**: shift 산술·`resolveWindow`가 쓰는 달력은 저장 필드가 아니라 Todo별 파생 접근자로 정한다.
+
+  ```swift
+  // shift 산술의 달력 지명 규칙 (파생 접근자, Firestore 저장 안 함)
+  func calendar(for todo: Todo) -> Calendar {
+      Calendar(identifier: todo.schedule_rule?.calendar ?? .gregorian)
+  }
+  ```
+
+  - `schedule_rule`이 있는 Todo: **`schedule_rule.calendar`** (Guide 번들이 선언한 연산 축).
+  - `schedule_rule == nil`인 Todo (수동 Todo, `anchor_offset`-only): **`.gregorian`** 고정.
+  - **device 달력 차단**: `Calendar.current`는 스케줄 산술에 절대 유입 금지. 사용자 device가 이슬람력/불기/일본 연호여도 동일 (의학·공공 기준과 정합, QA 환경과 실사용자 환경 차이 차단). `anchor_offset`/`ShiftIntent.relativeOffset`의 DateComponents에 `calendar`/`timeZone` 내장도 금지 — `DateComponentsWrapper`가 year/month/weekOfYear/day만 허용하므로 와이어 포맷 레벨에서 원천 차단 (§5.1 C2).
+- **Phase 1 제약**: Guide 번들 validator가 `schedule_rule.calendar == .gregorian`만 허용 (구현: `TodoCreateMutationValidator` — "Guide Todo schedule calendar must be Gregorian."). 따라서 Phase 1 실동작은 종전 "항상 `.gregorian`"과 동일. 파생 접근자로 적어 두는 이유: Phase 2에서 `.chinese`(추석/설날 — master-document 음력 요구) 등 비그레고리안 Guide 도입 시 validator 허용 목록만 넓히면 되고, 산술 엔진·`ScheduleRule.calendar` 필드·와이어 포맷은 무변경 (§5 Precision 주석의 "음력 n주" Phase 2 후보와 정합).
+- 종전 "항상 `.gregorian`" 고정 표현은 Appendix A.14로 이동.
 - **TimeZone**: Phase 1은 device TimeZone 사용. 가족 구성원이 다른 TZ에 있는 케이스는 Phase 2에서 `Family.timeZone` 도입 검토.
 
 #### sort_order 시맨틱
@@ -221,7 +247,7 @@ Phase 1은 Todo-to-Todo 직접 앵커 미지원 (`anchor_ref`는 Member+AnchorKi
 
 **Guide 버전 업그레이드 시** (§2.6 마이그레이션과 연결):
 
-- Rule 기반 Todo: v2 publication order로 sort_order **재스탬프** (`newIndex × 1000`).
+- Rule 기반 Todo: v2 publication order로 sort_order **재스탬프** (`newIndex × 1000`). 단, 각 Todo가 v2의 어느 규칙에 대응하는지는 array index가 아니라 **`source_guide_item_id` join key 매칭**으로 판정한다 (§2.6 Guide rule join key, Round 5). v2가 규칙을 중간 삽입해도 index 밀림으로 기존 Todo가 엉뚱한 규칙과 매칭되지 않는다.
 - 사용자 커스텀 Todo: sort_order **보존**. 재스탬프 후 Rule 순서가 달라져 커스텀이 odd position에 놓일 수 있으나, 사용자가 상황 보고 수동 재배치.
 
 **Gap 소진 (드물게 발생)**:
@@ -312,6 +338,33 @@ Phase 1은 Todo-to-Todo 직접 앵커 미지원 (`anchor_ref`는 Member+AnchorKi
 - **Activity Log**: `.todoRestored` 기록 (baseline 변경 여부는 히스토리에 암묵적)
 - **Offline Undo 3-path**: R2-M2 Acceptance 참조 (경로 1/2/3: server성공/hard-delete완료/network error)
 
+#### 재계산 가시화 — Rescheduling 패널 라우팅 (Round 5)
+
+**문제**: §2.2는 anchor 정정/Guide 업데이트 시 무엇을 재계산할지만 정하고, 재계산 결과를 사용자가 어떻게 인지하는지는 정하지 않았다. A.8이 확인 다이얼로그를 기각했으므로(anchor 정정 1회 = 대량 확인창) 재계산은 현재 무통보 silent write다. 아무도 안 보는 배지는 안전장치가 아니다 — 예방접종 window가 조용히 이동하면 부모는 놓친다.
+
+**결정**: anchor 재계산(§2.8.1 Cloud Function `onMemberUpdated` 경로 포함)의 영향 Todo는 **Rescheduling 패널로 라우팅**한다. 2단 구조:
+
+1. **과거로 밀린 Todo** (재계산 후 `window_end < today`): §2.3 기존 쿼리 `status == "pending" && window_end < todayString`가 읽기 시점에 자동 포착. 추가 필드·추가 write 없음.
+2. **미래에서 미래로 이동한 Todo**: 재계산 실행 주체인 Cloud Function이 Activity `.memberAnchorRecalculated` **1건**을 기록 — `target_todo_ids`(실제 window가 변경된 Todo만) + `before_snapshot`/`after_snapshot`. Rescheduling 패널의 "최근 자동 변경" 섹션이 이 Activity를 읽어 변경분을 노출하고, 항목 선택 시 §2.3 3-pattern 다이얼로그로 진입해 유지/조정을 선택한다. (섹션 레이아웃·표시 상세는 §4.1 UI 트랙 소관)
+
+**근거**: A.8에서 확인 다이얼로그가 기각됐으므로 라우팅이 유일하게 남은 가시화 경로. Rescheduling 패널은 이미 "사용자 개입이 필요한 Todo의 수집처"(§2.3) — 새 표면 없이 재사용. 재계산이 Cloud Function 단일 지점에서 실행되므로 Activity 1건을 batch에 원자적으로 포함 가능 (`.guideMigrationApplied` + `target_todo_ids` 선례, §2.8.5). 인덱스 추가 불필요: 경로 1은 기존 `(status, window_end)` 복합 인덱스(§5.2), 경로 2는 Activity `created_at DESC` 자동 인덱스.
+
+**대안과 기각 이유**:
+
+| 대안 | 기각 이유 |
+|------|---------|
+| 확인 다이얼로그 (write 전 승인) | A.8 재확인 — anchor 정정 1회가 대량 확인창으로 이어짐 |
+| Todo 문서에 `needs_review` 플래그 저장 | 영향 Todo 수만큼 추가 write + 해제 write 필요. LWW 병합에서 플래그 유실 가능. append-only Activity 1건이 더 저렴하고 유실 없음 |
+| silent 유지 + 시각 배지만 | 아무도 안 보는 배지는 안전장치가 아님. 의료 일정의 무통보 이동은 #2 "사용자 의도 존중" 위배 |
+| Push 알림 | 알림 정책은 §4.1 소관. 데이터 모델 레벨에서는 라우팅 소스(Activity)만 확정 |
+
+**Acceptance (§2.2 재계산 가시화 — Round 5)**:
+
+- anchor 재계산으로 `window_end < today`가 된 pending Todo가 추가 write 없이 Rescheduling 패널 쿼리에 포착됨
+- Cloud Function 재계산 1회 실행 시 `.memberAnchorRecalculated` Activity 정확히 1건 (`target_todo_ids`에는 실제 window가 변경된 Todo만 — `.pinned`·종료 상태는 §2.2 결정대로 미포함)
+- window 변화가 없는 재계산은 Activity 미기록 (no-op)
+- "최근 자동 변경" 항목 선택 → §2.3 3-pattern 다이얼로그 연결 (레이아웃 상세는 §4.1)
+
 ---
 
 ### 2.3. 과거 window 처리 + 3-pattern + chain [Policy #4 & #9]
@@ -329,7 +382,7 @@ Phase 1은 Todo-to-Todo 직접 앵커 미지원 (`anchor_ref`는 Member+AnchorKi
 |---|-------|------------|
 | ① | 이것만 밀기, 연동 유지 (soloRelative) | `.relativeOffset(Δ)` — 기존 pinned 버리고 상대로 전환 |
 | ② | 이것만 밀고 핀 (soloPinned) | `.pinned(start+Δ, end+Δ, precision)` |
-| ③ | 이후 일정도 같이 밀기 (withChain) | 해당 Todo: ① 또는 ② 중 하나 + 이후 Todo도 전파 |
+| ③ | 이후 일정도 같이 밀기 (withChain) | 해당 Todo **본인 포함** chain 전체에 아래 `shiftChain` 전파 규칙을 동일 적용 (Round 5 — 본인 intent 규칙 유도, 별도 선택 단계 없음) |
 
 chain 전파 규칙:
 
@@ -348,18 +401,117 @@ func shiftChain(_ todo: inout Todo, by delta: DateComponents) {
 
 chain 대상 판정: **`resolvedWindow.start > edited.resolvedWindow.start` (chronologically 이후)**. `sort_order`가 아님.
 
+#### 패턴 ③ 본인 intent 확정 (Round 5)
+
+**결정**: withChain에서 편집 대상 Todo **본인**의 `shift_intent`는 별도 선택지가 아니라, 위 `shiftChain` 전파 규칙을 본인에게도 동일하게 적용해 **결정론적으로 유도**한다:
+
+- `.none` → `.relativeOffset(Δ)` — 재조정 대상의 지배적 케이스. ①(soloRelative)과 동일 시맨틱
+- `.relativeOffset(existing)` → `.relativeOffset(existing + Δ)` — 기존 상대 의도 누적
+- `.pinned(s, e, p)` → `.pinned(s+Δ, e+Δ, p)` — 기존 핀 의도 유지, 날짜만 이동
+
+종전 표기 "해당 Todo: ① 또는 ② 중 하나"는 두 번째 선택 단계를 암시하는 미확정 표기였으며(결정이 아니었으므로 Appendix 이동 없이 본 절에서 확정), 구현은 이미 이 규칙을 따른다: `ScheduleShiftService.shiftWithChain`은 본인을 chain 집합에 포함시켜 `shiftChainIntent`를 동일 적용하고, `applyShiftWithChain(todoId:offset:)`에는 intent 파라미터 자체가 없다.
+
+**근거**: chain 이동은 "일정 전체를 함께 민다"는 상대 의도(A.3) — `.none` 본인이 `.relativeOffset(Δ)`을 받는 것은 ① 확정과 동치. 기존 `.pinned` 본인을 무조건 상대로 전환하면 사용자가 명시한 "이 날짜 고정" 의도가 소리 없이 파괴됨 — intent 종류 보존이 사용자 의도 존중 원칙(§2.2)과 일치. 규칙 유도이므로 UI 구성과 무관하게 데이터 결과가 유일하게 결정됨.
+
+**대안과 기각 이유 (Round 5)**:
+
+| 대안 | 기각 이유 |
+|------|---------|
+| 본인 intent를 무조건 ①(.relativeOffset)로 강제 | 기존 `.pinned` 본인의 고정 의도를 소리 없이 파괴. `shiftChainIntent`의 pinned 보존 구현과 충돌 |
+| ③ 선택 후 ①/② 2단계 재선택 다이얼로그 | 재조정 빈도 대비 과도한 마찰. `applyShiftWithChain`에 intent 파라미터가 없어 코드 확장 필요 |
+| 2지선다(①/②) × "이후 일정도 같이 밀기" 체크박스 재구성 | ②+체크박스(본인 pinned + chain 전파)는 현 구현이 표현 불가한 새 조합. UI 재구성 문제로 §4.1 위임 |
+
 `min_interval_from_previous` 검증 — **"Previous" 정의** (의료 안전 invariant):
 
 - **범위**: 동일 `subscription_id` 내로 한정. 다른 Guide·다른 자녀 구독·수동 Todo(`subscription_id == nil`)는 제외.
 - **후보**: `schedule_rule != nil`인 **Rule 기반 Todo만**. 사용자가 같은 Guide 안에 편입한 커스텀 Todo(`schedule_rule == nil, anchor_offset != nil` 혹은 `.pinned` 기반)는 sequence에 표시되지만 min-interval 계산에서는 **제외**.
   - *이유*: 사용자 커스텀 삽입이 의료 안전 invariant를 의도 없이 풀어버리는 우회로가 되면 안 됨. 예방접종 사이 4주 제약은 Rule 대 Rule 간 관계이며, 사이에 "상담" 같은 커스텀을 끼워도 제약은 여전히 DTaP 1차 ↔ 2차에 적용.
+- **상태 필터 (Round 5)**: previous 후보는 `status ∈ {pending, done}`인 Rule 기반 Todo로 한정. **`.skipped` Todo는 previous 후보에서 제외.**
+  - *이유*: skipped는 "하지 않았다"는 비발생 선언. 발생하지 않은 사건의 계획상 날짜를 기준으로 "그로부터 N주"를 계산하는 것은 정의 불가 — phantom 날짜 기준 간격 판정은 의료적으로 무의미하고 오판을 유발함. (3자 독립 리뷰 동일 지적 수렴)
+  - **탐색 방식**: 커스텀 Todo 제외와 동일 — skipped Todo는 sequence에 표시되지만 min-interval 계산에서 건너뛰고, `sort_order`상 더 앞선 `{pending, done}` Rule 기반 Todo를 previous로 사용.
+  - **앞선 후보가 전부 skipped인 경우**: previous가 비므로 검증 결과는 **unknown** (3-state — 아래 "Min-interval 검증 모델 (Round 5)" 참조. read-time 파생 값, Firestore 저장 금지). "첫 Todo"와 구분: 첫 Todo는 제약이 참조할 대상이 저작 시점부터 없는 경우, skipped로 빈 경우는 기준 사건이 있어야 했으나 발생하지 않은 경우 — 둘 다 통과로 간주하지 않음.
+  - `.archived`도 후보에서 제외: `pending_purge_at` 경과 시 purge되어 어차피 부재하게 되므로, purge 타이밍에 따라 판정이 흔들리지 않도록 처음부터 제외. 복원 시 `previous_status`로 돌아오면 그 상태 기준으로 재판정.
+  - *한계 (기록)*: 중간 도스가 skipped여서 더 앞선 도스가 previous가 되면, 적용되는 `min_interval_from_previous` 값은 원래 직전 도스 기준으로 저작된 값이므로 실제 필요 간격보다 느슨할 수 있음(under-strict). 간격 표시는 참고 정보이며 의료 판단을 대체하지 않음.
 - **순서** (M1): Guide의 배포 시점에 정의된 순서 (`sort_order` 기반). **Phase 1에서는 Rule 기반 Todo의 sort_order는 immutable** (read-only, UI에 reorder 어포던스 없음). 사용자 커스텀 편입 Todo만 같은 subscription 내에서 드래그 reorder 가능. 재정렬 후 min_interval 검증은 **최종 sort_order 기반** (마지막 상태 사용, 중간 상태 무관).
+  - **정렬 결정성** (Round 5): "previous" 판정의 정렬 키는 `(sort_order ASC, todo_id ASC)` **복합 정렬**로 total order를 보장한다. midpoint 삽입·silent rebalance(Gap 소진)·LWW 병합이 겹치면 동일 `sort_order`가 일시적으로 공존할 수 있는데, 판정이 tie에서 비결정적이면 같은 데이터에서 기기·렌더마다 "previous"가 달라져 min-interval 파생 판정(배지)이 깜빡인다. `todo_id`(Firestore 문서 ID) 사전순 ASC를 최종 tiebreaker로 명시.
   - *Phase 2에서는 옵션*: Rule Todo도 reorder 허용할지, Rules 제약 자동 재평가할지 별도 결정 예정. Phase 1은 "Rule Todo immutable"로 의료 안전 invariant 고정.
-- **첫 Todo** (앞에 Rule 기반 Todo가 없음): 검증 자동 통과.
+- **첫 Todo / predecessor 부재** (Round 5 개정): "검증 자동 통과"가 아니라 검증 결과 **`unknown`** — 아래 "Min-interval 검증 모델 (Round 5)"의 3-state 참조. 대다수 사용자는 접종 시퀀스 **중간에 앱을 설치**하므로(이전 차수는 앱 밖에서 이미 접종) unknown을 통과로 접으면 바로 그 대다수에게 안전 신호가 조용히 꺼진다. 종전 "자동 통과" 결정은 Appendix A.12로 이동.
 
 > 주의: 이 "previous"는 min-interval 전용이며, 위 chain 대상 판정(chronologically 이후)과 **다른 의미**이다. chain은 사용자 편집 전파, min-interval은 Rule 간 의료 안전으로 **판정 기준이 서로 다름**.
 
-**위반 시**: hard block. "이전 접종 후 최소 N주 필요" 메시지와 함께 가능한 최소 날짜 제안.
+**위반 시** (Round 5 개정): write 거부 없음 — 아래 "Min-interval 검증 모델 (Round 5)" 참조. 위반은 read-time 파생 배지로 표시하고 §4.1 affordance(확인 dialog, 피커의 가능한 최소 날짜 제안)로 안내한다. (기존 hard block 결정은 Appendix A.12로 이동)
+
+#### Min-interval 검증 모델 (Round 5)
+
+##### 결정 요약
+
+| 논점 | 결정 |
+|------|------|
+| `Todo.occurred_on: String?` 신설 | "YYYY-MM-DD" civil date. **실제 접종/수행일 기록 전용** — baseline `resolve(anchor, rule)`에 절대 입력되지 않음 (§2.1 비입력 불변식) |
+| 검증 기준값 | `effective_date(t) = t.occurred_on ?? t.window_start` — read-time 파생, Firestore 저장 금지 |
+| 검증 술어 | 인접 Rule Todo pair `(P, S)` 위에서 정의되는 read-time 파생 술어 (write-time 트리거 검사 아님) |
+| 검증 결과 | 3-state: `satisfied` / `violated` / `unknown` |
+| 데이터 계약 enforcement | **0** — Rules·Cloud Functions·클라이언트 어디에서도 min-interval 위반을 이유로 write를 거부하지 않음 (계획/기록 × 간격미달/역전 4칸 전부) |
+| 위반 표시 | read-time 파생 배지. 결과를 **Firestore에 저장하지 않음** |
+| UI affordance | §4.1 소관 — 위반 예상 시 확인 dialog(기록 역전 포함), 피커 "가능한 최소 날짜" 제안. affordance는 안내이지 차단이 아님 |
+
+##### occurred_on (기록 전용 필드)
+
+- 완료 플로우에서 선택 입력 (기본값 = 오늘). 기록하지 않으면 nil. `completed_at`은 "완료 버튼을 누른 시각"(Timestamp)일 뿐이다 — 부모가 기록을 미루면 실제 수행일은 다른 어떤 필드에서도 복원할 수 없으므로 별도 필드로 기록한다.
+- **기록 전용 invariant**: `occurred_on`은 `window_start`/`window_end`/`shift_intent` 어느 것에도 영향을 주지 않는다. 기록 행위가 스케줄을 움직이면 안 된다 (§2.1 비입력 불변식, Appendix A.5 chain 의존성 기각과 정합).
+
+##### effective_date (비교 기준값)
+
+```
+effective_date(t) = t.occurred_on ?? t.window_start   // 둘 다 "YYYY-MM-DD" civil date
+```
+
+- pending(계획)은 항상 `window_start`, done(기록)은 실제 수행일 입력 시 `occurred_on`. 계획↔계획·계획↔기록·기록↔기록 비교가 모두 동일한 식으로 닫힌다.
+- **`completed_at`은 사용하지 않는다**: 완료 입력 시각(Timestamp instant, §5.1) ≠ 실제 수행일이고, Timestamp→로컬 날짜 변환은 TZ 이동 시 하루 밀림(D2 위반). civil date 문자열끼리 비교한다.
+- **연산 규약**: civil date 문자열은 zero-padded이므로 선후(역전) 판정은 문자열 비교로 충분. 간격(≥ N주) 계산은 gregorian Calendar 연산 (§2.1 Shift 연산자 시맨틱과 동일 축).
+- **파생값이다**: Firestore에 저장하지 않는다 — 파생값을 저장하면 LWW 병합에서 원본(`occurred_on`/`window_start`)과 불일치하는 stale 복사본이 생긴다. read-time 재계산은 항상 원본과 일치.
+
+##### pair 술어 (3-state)
+
+- **정의역**: 위 M1/M2 규칙 그대로 — 동일 `subscription_id`, Rule 기반(`schedule_rule != nil`), `status ∈ {pending, done}`(상태 필터, Round 5), 최종 `(sort_order ASC, todo_id ASC)` 순서에서 인접한 pair `(P, S)` 중 `S.schedule_rule.min_interval_from_previous != nil`인 것만 평가.
+- `satisfied` — `effective_date(S) − effective_date(P) ≥ min_interval_from_previous`
+- `violated` — 간격 미달 **또는 순서 역전** (`effective_date(S) < effective_date(P)`)
+- `unknown` — `effective_date(P)` 산출 불가 (predecessor 부재, 앞선 후보 전부 skipped, purge 등). **통과로 간주하지 않으며** violated로도 오표시하지 않는다 — "간격 확인 불가" 배지로 표시하고 이전 접종 기록 입력을 유도하는 온보딩 훅으로 기능 (§4.1).
+- **평가 시점 = read-time**: 어떤 write 경로(본인 shift, predecessor의 solo shift, chain shift, revert, LWW 병합, 오프라인 큐 반영, Guide 업그레이드)로 pair의 어느 쪽이 변하든 다음 read에서 동일 술어가 재평가되어 `S`에 배지가 표시된다 — "트리거를 누가 당겼는가" 개념 자체가 소멸.
+
+##### enforcement = 0 + 배지 저장 금지
+
+- **구현 이행 사항 (기존 게이트 해제)**: 클라이언트 `ScheduleShiftService`의 `ScheduleIntervalValidator.validate` throw 차단 제거 → 배지/affordance용 파생 계산으로 전환. Cloud Functions `commitChainShift`의 `validateMinIntervalChain` 위반 시 `reason: "min_interval"` 거부 제거 — 단 `stale_updated_at` precondition 거부는 유지 (의료 정책 게이트가 아니라 동시성 계약). Firestore Rules는 변경 없음 (원래 min-interval 실제 날짜 비교를 하지 않음 — `firestore-data-model-contract.md`).
+- **저장 금지 (명시 조항)**: `has_interval_violation`, `interval_violation`, `violation_state` 류의 파생 판정 필드를 Todo 문서(및 다른 어떤 컬렉션)에도 쓰는 것을 금지한다. §5의 `window_start`/`window_end`는 "캐시된 결과"로 저장되지만 이는 Rescheduling 쿼리·인덱스(`status ASC, window_end ASC`)가 요구하는 **쿼리 필요 예외**다. 간격 위반 여부는 어떤 쿼리/인덱스에도 쓰이지 않으므로 이 전례를 근거로 저장해서는 안 된다.
+
+##### 근거
+
+- **게이트는 위반 상태 생성을 완결하게 막지 못함**: 클라이언트 게이트는 전체 시퀀스 컨텍스트를 갖지만 오프라인 stale 데이터 기준이고, 서버 게이트(`commitChainShift`)는 해당 operation의 chain scope만 검증 — solo shift로 predecessor만 뒤로 밀면 scope에 successor가 없어 위반을 못 본다. 두 부모가 각자 오프라인에서 P·S를 편집해 병합되는 경로도 동일 (§2.4-bis LWW; §3.2 `local_seq_num`+`device_id` FIFO는 **같은 기기 내** 순서만 보장).
+- **내구 큐에서 게이트 거부는 정직한 기록 파괴**: shift·status 변경은 `family/{familyId}/operations` 내구 큐로 서버 직렬화된다(§3.2, 계약 문서). 오프라인 접수된 "의사가 실제로 이 날짜에 접종함" 기록이 온라인 복귀 시 거부되면 rejected operation으로 남아 이미 일어난 의료 사실이 유실된다. 게이트가 실제로 막는 유일한 대상은 의사 판단대로 수행하고 정직하게 기록하려는 부모 → 역효과.
+- **트리거 검사의 구조적 사각지대**: 종전 M8 모델("영향받은 Todo 본인만 재검증")은 predecessor solo shift 시 successor 위반을 아무도 검사하지 않음 — DTaP 1차를 soloPinned로 2차 뒤로 밀면 순서 역전이 무검증 통과. pair 위 read-time 술어는 트리거 열거 누락이 구조적으로 불가능하고, 병합·scope 밖 편집으로 생긴 위반까지 전부 표시 — 게이트보다 안전 커버리지가 넓다.
+- 의료적 판단 기준은 "실제 맞은 날"이지 "버튼을 누른 시각"이 아니다. 발생일 없이 `completed_at`으로 간격을 재면 검증 자체가 허구가 된다.
+
+##### 대안과 기각 이유
+
+| 대안 | 기각 이유 |
+|------|---------|
+| write-time hard block 유지 (Round 4까지의 결정) | 병합·scope 밖 경로를 못 막으면서 정직한 기록만 차단 (Appendix A.12) |
+| 트리거 확장 (이동 Todo의 successor도 write-time 검사) | 트리거 열거는 언제나 불완전 (revert·LWW 병합·큐 반영·Guide 업그레이드마다 추가 필요). 병합 위반은 여전히 못 잡음 |
+| 서버(CF) 게이트를 subscription 전체 scope로 확장 | 기술적으로 가능하나 오프라인 큐 거부 = 이미 일어난 의료 사실의 기록 유실. 차단해도 현실은 바뀌지 않음 |
+| `completed_at`을 발생일로 재사용 | 버튼 시각 ≠ 실제 수행일. 늦게 기록하면 틀린 날짜로 검증 + TZ 하루 밀림(D2 위반) |
+| `occurred_on`을 baseline에 입력해 후속 window 재계산 | "소스 + 의도 = 결과" 불변 파괴(§2.1). A.5 기각 chain 의존성 부활. 기록이 스케줄을 움직이면 정직한 기록 회피 유발 |
+| 위반 결과/`effective_date`를 Firestore 필드로 저장 | pair 반대쪽 변경·오프라인 병합 시 stale 값이 LWW로 굳음. read-time 계산은 이웃 비교 1회로 비용 무시 가능 |
+| minInterval 위반 = 일회성 warning | 일회성 경고는 휘발됨 — 위반이 해소될 때까지 지속 표시되는 배지로 대체 |
+
+##### Acceptance (Round 5)
+
+- `Todo.occurred_on` 인코드/디코드: "YYYY-MM-DD" 문자열, nil이면 null 저장 또는 key 생략 모두 허용 (§5.1)
+- `occurred_on` 유무·값과 무관하게 `resolve(anchor, rule)` 결과가 동일 (기록 전용 invariant 스냅샷 테스트)
+- `effective_date` 파생 유닛 테스트: occurred_on 최우선 / 부재 시 window_start
+- pair 술어: P만 solo shift로 이동해도 다음 read에서 S에 `violated` 배지 — DTaP 1차를 2차 뒤로 미는 순서 역전 시나리오가 read에서 감지됨
+- 위반이어도 write 성공 (계획/기록 × 간격미달/역전 4칸 전부): 커밋 성공 + read-time 배지. 배지 상태는 Firestore에 저장되지 않으며 위반 해소(previous 이동) 후 별도 쓰기 없이 소멸
+- predecessor `effective_date` 부재 시 술어 = `unknown` (satisfied/violated 어느 쪽으로도 오판 없음)
+- `commitChainShift`는 `stale_updated_at` precondition 충돌만 거부하고 `min_interval` 사유 거부를 반환하지 않음
 
 #### Chain shift 중 done Todo 처리 (M8)
 
@@ -367,23 +519,28 @@ Chain 전파 경로에 `.done` 상태 Todo가 끼어있는 경우:
 
 1. **전파 계속**: done Todo는 건너뛰고 **chronologically 이후인 다음 pending Todo**까지 전파 계속 (§2.2 immutable 원칙 유지).
    - 주의: 이는 line 349의 "chain 대상 판정 = window 기준"을 따름. `sort_order` 순서와 다를 수 있음 (사용자가 2→1→3 순서로 배치한 경우 등). 따라서 done Todo를 "sort_order 기반"으로 건너뛰는 게 아니라, **chronologically 이후인 pending**을 찾아 계속 전파.
-2. **"Previous" 후보 포함**: M2 규칙 그대로 — status 구분 없음. Done Todo도 후속 pending의 "previous" 후보.
+2. **"Previous" 후보 포함 (Round 5 개정)**: M2 상태 필터 적용 — Done Todo는 후속 pending의 "previous" 후보 (완료 = 실제 발생한 사건). **Skipped Todo는 후보에서 제외** (비발생 사건 기준 간격은 정의 불가 — M2 상태 필터 참조). 종전 초안의 "status 구분 없음"은 Appendix A.12로 이동.
 3. **Min-interval 검증 활성 범위**: Shift로 영향받은 Todo 중 **pending 상태인 것만** 자신의 `min_interval_from_previous` 재검증. Done Todo 본인의 min-interval은 **retroactive 재검증하지 않음** (완료된 과거 사실은 재확인 의미 없음).
-4. **위반 시 처리**:
-   - Pending Todo의 본인 제약 위반이면 → **hard block** + 가능한 최대 shift 범위 제안. (이유: 유저가 의도적으로 todo를 밀고 있으므로, 의료 안전 위반은 명시적 차단 필요)
-   - Done Todo의 retroactive 제약만 관련되는 경우 → **허용** (예: pending A가 done B 뒤로 이동하는 경우, B 관점의 min-interval은 재검증 안 함).
+4. **위반 시 처리** (Round 5 개정):
+   - Pending Todo의 본인 제약 위반이면 → **저장 허용 + "간격 위반" read-time 파생 배지** + §4.1 affordance(확인 dialog, 가능한 최대 shift 범위 제안). write 거부 없음 (기존 hard block은 Appendix A.12).
+   - Done Todo의 retroactive 제약만 관련되는 경우 → **허용, 배지 없음** (예: pending A가 done B 뒤로 이동하는 경우, B 관점의 min-interval은 재검증 안 함).
+
+> **(Round 5 대체)** 위 항목 3~4의 "영향받은 Todo 본인만 재검증 + hard block" 트리거 모델은 pair 기반 read-time 파생 술어로 대체되었다 (§2.3 "Min-interval 검증 모델 (Round 5)"). shift 커밋은 차단되지 않으며, 어떤 write 경로로 pair의 어느 쪽이 변하든 다음 read에서 술어가 재평가되어 배지로 드러난다. 원래 모델은 Appendix A.12 참조.
 
 #### Done → Pending revert 처리 (M8 보강)
 
 사용자가 완료 표시를 취소하는 경우:
 
-- **필드 정리**: `status: .done → .pending`, `completed_by: nil`, `completed_at: nil`.
+- **필드 정리**: `status: .done → .pending`, `completed_by: nil`, `completed_at: nil`, `occurred_on: nil` (Round 5).
+  - *`occurred_on`도 함께 지우는 이유* (Round 5): `occurred_on`(실제 수행일, "YYYY-MM-DD" — §2.3 "Min-interval 검증 모델 (Round 5)"로 신설된 기록 전용 필드, baseline 계산에 미입력)을 남겨두면 revert 후 문서가 "아직 안 했다"(`status == .pending`)와 "그날 했다"(`occurred_on != nil`)를 동시에 주장하는 모순 상태가 됨. Revert는 "완료했다는 사실 자체"의 취소이므로 완료 부속 기록 3종(`completed_by`/`completed_at`/`occurred_on`)을 한 세트로 정리한다. 이후 다시 완료하면 그 시점에 새로 입력.
+  - *병합 경로 주의* (Round 5): write 게이트가 없으므로(enforcement = 0) 두 부모의 오프라인 편집이 LWW로 병합되면 `status == .pending && occurred_on != nil` 상태가 일시적으로 생길 수 있음. 이 상태는 **거부하지 않고** read-time에서 처리한다 — `status != .done`이면 `occurred_on`을 무시(UI 미표시, min-interval 파생 배지 계산에도 미입력). 다음 정상 write(완료 또는 revert)가 자연 치유.
 - **window/shift_intent 보존**: 현재 window, shift_intent, sort_order 등 다른 상태는 **그대로 유지**. Revert는 "완료 취소"이지 "재스케줄"이 아님.
 - **Min-interval 재검증 + 위반 처리** (하이브리드 B+C):
   - Revert 후 본인(B)의 min-interval이 위반 상태이면(예: done인 동안 이전 Todo가 shift되어 B가 뒤로 밀린 A와 충돌) → **확인 dialog**: "[A]가 [B]보다 뒤에 있어 N주 간격 제약 위반 — 계속하시겠어요?"
-  - **Hard block 대신 dialog를 사용하는 이유** (Chain shift와 다른 정책):
-    - Chain shift: 유저가 **의도적으로** todo를 밀고 있음 → 의료 안전 위반은 명시적 차단
+  - **확인 dialog + 배지를 사용하는 이유** (Round 5 — chain shift와 동일한 enforcement 모델로 통일):
+    - Chain shift: 유저가 **의도적으로** todo를 밀고 있음 → 확인 dialog로 위반을 명시적으로 인지시키되 write는 거부하지 않음 (§2.3 "Min-interval 검증 모델 (Round 5)")
     - Revert: 유저가 **완료 취소**를 하고 있음 (위치 이동 아님) → 위반은 과거 shift의 **부수 효과**. Revert 자체는 합리적 (완료 취소는 문제없음). 유저가 인식하도록 배지로 표시하고 나중에 A/B를 조정하도록 유도.
+    - (Round 4까지는 chain shift = hard block, revert = dialog의 이원 정책이었음 — Appendix A.12)
   - 사용자가 확인 → revert 완료. 단 B를 **"간격 위반" UI 배지로 표시**해 사용자가 A 또는 B를 조정해 해소하도록 유도.
   - 사용자가 취소 → revert 철회.
 - **Activity Log**: `.todoUncompleted` action으로 기록 (§2.4 action enum).
@@ -393,7 +550,7 @@ Chain 전파 경로에 `.done` 상태 Todo가 끼어있는 경우:
 - 재조정은 "지금 이 시점에 하겠다"는 사용자 의식적 결정 → `.pinned`가 정확한 의도 모델링.
 - pinned 데이터는 *실제 날짜*를 고정. "다음주" 라벨은 `(today, window_start)` 계산식 → 시간 흐르면 자연히 "이번주"로 전환됨 (UI 레이어).
 - chain 대상을 `sort_order` 대신 *chronologically 이후*로 둔 이유: 사용자가 2→1→3 순서로 Todo를 배치할 경우에도 의도에 맞게 동작.
-- 의료 간격은 hard block. 경고만 띄우고 저장 허용하면 실질적 안전 장치가 되지 못함.
+- 의료 간격 위반은 read-time 파생 배지 + §4.1 affordance로 표시 (Round 5). write 게이트는 병합·scope 밖 편집으로 생기는 위반을 완결하게 못 막고 실제로 차단되는 것은 정직한 기록뿐이므로, 지속 표시되는 배지가 더 넓은 안전 커버리지를 제공함 (§2.3 "Min-interval 검증 모델 (Round 5)", 기존 결정은 Appendix A.12).
 
 #### 대안과 기각 이유
 
@@ -402,7 +559,7 @@ Chain 전파 경로에 `.done` 상태 Todo가 끼어있는 경우:
 | 프리셋 탭을 `.relativeOffset`로 저장 | 이미 과거가 된 baseline 기준으로 +N일을 저장하는 것은 의미 불명확. `.pinned`가 명확 |
 | chain 자동 전파 (🅒 하이브리드 초안) | 사용자 반례: Guide에 Todo 3개가 있고 `2=이번주, 1=재조정중, 3=다음달`인 상태에서 1을 다음주로 바꾸면 3까지 자동으로 미는 건 의도와 다름. 따라서 **3-pattern 다이얼로그**로 사용자에게 선택 위임 |
 | chain 대상 = `sort_order > edited.sort_order` | 위 반례에서 sort_order 순서와 chronological 순서가 달라 오동작 |
-| minInterval 위반 = warning만 | 의료 안전 관점에서 부적합 |
+| minInterval 위반 = warning만 (일회성 경고 후 방치) | 일회성 경고는 휘발됨. Round 5에서 **지속 표시되는 read-time 파생 배지 + 확인 dialog**로 대체 — write는 허용하되 위반이 해소될 때까지 계속 표시 (§2.3 "Min-interval 검증 모델 (Round 5)") |
 
 #### 버려진 아이디어 / 중간 논의
 
@@ -417,10 +574,16 @@ Chain 전파 경로에 `.done` 상태 Todo가 끼어있는 경우:
 
 - Rescheduling 쿼리 `where status == "pending" && window_end < todayString` 이 string 비교로 동작 (`today = Date().civilDateString`)
 - 3-pattern 다이얼로그 각 옵션(①soloRelative, ②soloPinned, ③withChain)이 shift_intent 상태를 올바르게 전이
-- chain 대상 판정 = `window_start > edited.window_start` (cached string 비교). 동일 window_start 타이 시 sort_order ASC tiebreaker
-- `min_interval_from_previous` 위반 시 hard block + 가능한 최소 날짜 제안값 반환 (warning 아님)
+- (Round 5) ③withChain에서 본인 Todo의 shift_intent가 chain 규칙으로 유도됨: `.none → .relativeOffset(Δ)`, `.relativeOffset(existing) → .relativeOffset(existing+Δ)`, `.pinned(s,e,p) → .pinned(s+Δ,e+Δ,p)` — 본인만의 별도 intent 선택 단계 없음 (`ScheduleShiftService.shiftWithChain`이 본인 포함 동일 규칙 적용)
+- chain 대상 판정 = `window_start > edited.window_start` (cached string 비교). 동일 window_start 타이 시 sort_order ASC, sort_order까지 동일하면 `todo_id` ASC tiebreaker (Round 5: 복합 정렬로 결정성 보장 — 클라이언트와 `commitChainShift` callable이 동일 순서 사용)
+- (Round 5) `min_interval_from_previous` 위반 시에도 write 성공 (클라이언트/CF/Rules 어디서도 거부 없음, 계획/기록 × 간격미달/역전 4칸 전부) + read-time pair 술어가 `violated` 배지 표시 + §4.1 affordance가 가능한 최소 날짜 제안 — P만 solo shift로 이동해도 다음 read에서 S에 배지 (§2.3 "Min-interval 검증 모델")
+- (Round 5) 배지 3-state `satisfied`/`violated`/`unknown` — read-time 파생, Firestore 문서에 `has_interval_violation` 등 파생 판정 필드가 존재하지 않음. 위반 해소(previous Todo 이동) 후 별도 쓰기 없이 배지가 사라짐
+- (Round 5) min-interval "previous" 후보 = 동일 subscription 내 `status ∈ {pending, done}` Rule 기반 Todo만. `.skipped`/`.archived`는 제외하고 `(sort_order, todo_id)`상 더 앞선 후보로 탐색 계속. 전부 제외되어 previous가 비면 검증 결과 `unknown` (통과로 간주하지 않음)
+- (Round 5) `commitChainShift`는 `stale_updated_at` precondition 충돌만 거부하고 `min_interval` 사유 거부를 반환하지 않음
 - Chain 경로에 `.done` Todo 존재 시 건너뛰고 다음 pending에 전파 계속 (§2.3 M8)
 - done → pending revert 시 본인 min-interval 위반이면 확인 다이얼로그 + "간격 위반" 배지, 사용자 취소 시 revert 철회
+- (Round 5) done → pending revert 시 `completed_by`/`completed_at`과 함께 `occurred_on`도 nil로 정리 — revert 직후 문서에 `status == "pending" && occurred_on != nil` 모순이 남지 않음
+- (Round 5) LWW 병합으로 생긴 `status != "done" && occurred_on != nil` 문서는 write 거부 없이 read-time에서 `occurred_on` 무시 (UI 미표시 + 파생 배지 계산 미입력)
 
 #### Acceptance (M1 — "Previous" 정의 안정화)
 
@@ -428,6 +591,7 @@ Chain 전파 경로에 `.done` 상태 Todo가 끼어있는 경우:
 - **커스텀 Todo의 sort_order mutable**: 같은 subscription 내 드래그 reorder 가능
 - **min_interval 검증 시점**: sort_order 최종 상태 기반 (마지막 sort_order로 판정, 중간 변화 무관)
 - **재정렬 후 min_interval**: 새로운 sort_order에서 "previous" 후보를 다시 판정하여 검증 재수행
+- **"previous" 판정 결정성** (Round 5): 정렬 키 = `(sort_order ASC, todo_id ASC)` 복합 정렬. 동일 sort_order tie에서도 같은 입력이면 항상 같은 "previous"가 나와야 함 (파생 배지 깜빡임 방지)
 - **Phase 2 defer**: Rule Todo reorder 허용 여부 / 자동 min_interval 재평가 여부는 향후 결정 명시
 
 ---
@@ -439,7 +603,7 @@ Chain 전파 경로에 `.done` 상태 Todo가 끼어있는 경우:
 | 논점 | 결정 |
 |------|------|
 | 동시 편집 충돌 | 🅐 **LWW** (Firestore 기본) + Activity Log로 히스토리 공유 |
-| chain 편집 | 🅑 **Firestore Batch/Transaction** (all-or-nothing) |
+| chain 편집 | 🅑 **(Round 5)** `commitChainShift` Cloud Functions callable 내부의 **서버 측 `runTransaction`** (all-or-nothing). 구 "Batch/Transaction" 병기는 해소 → §2.7-bis M9, Appendix A.13 |
 | 오프라인 reconciliation | LWW 수용 (A의 변경이 B를 덮음 허용) |
 
 #### 데이터 모델
@@ -544,6 +708,13 @@ struct Activity {
 | Archived Todo 보호 | Member archived 동안 개별 영구삭제 불가 (Member 먼저 복구 or 영구삭제) |
 | Activity Log | 유지 (snapshot으로 자체 완결) |
 | Export | Phase 1 포함, 가족 삭제 전 필수 안내 |
+
+> **Parent subject Todo cascade 명시 (Round 5)**: Parent도 Member이므로 `subject_kind == .member && subject_member_id == 해당 Parent`인 Todo(예: 산모 산후검진)는 Child/Extended와 동일한 role 무관 일반 Member 경로를 탄다.
+> - **Soft delete (본인 탈퇴·추방)**: §X1 다이얼로그 cascade 경로 동일 적용 — "이 멤버의 Todo N개도 같이 archive 할까요?" 1회 승인으로 batch archive. "멤버만" 선택 시 Todo는 orphan subject로 유지 (§2.5 Acceptance "Member cascade 정책"과 동일).
+> - **Auth 계정 삭제 (Case B)**: 기존 명시대로 "해당 Member의 Todo들 batch archive (Member archive 경로 적용)".
+> - **Hard delete (30일 만료)**: Member Hard Delete cascade의 `subject_member_id == member.id` 필터는 role 무관 — Parent subject Todo도 동일하게 hard delete.
+>
+> 위 표의 "Parent 본인 탈퇴 | Soft delete" 행이 Child 행과 달리 cascade를 언급하지 않아 미정의로 읽히던 것을 해소하는 명시이며, 기존 결정을 뒤집는 것이 아니라 일반 Member 경로의 적용을 확인한 것이다.
 
 #### 데이터 모델
 
@@ -1135,6 +1306,40 @@ $0.subscription_id == subscription.subscription_id
 // 자녀 2명의 별개 subscription이 있을 때 한쪽만 업그레이드 가능해야 함.
 ```
 
+#### Guide rule join key — `source_guide_id` + `source_guide_item_id` (Round 5)
+
+**문제**: 위 필터는 "어느 Todo가 마이그레이션 대상인가"만 정하고, "각 Todo가 v2의 어느 규칙에 대응하는가"는 정하지 않았다. §2.1 sort_order 시맨틱의 publication array index로 암묵 매칭하면, v2가 규칙을 **중간 삽입**할 때 index가 한 칸씩 밀려 기존 Todo의 `schedule_rule`이 엉뚱한 규칙으로 덮어써진다 (의료 Guide에서는 접종 간격 오염 위험).
+
+**결정**: Guide 규칙 대응은 index가 아니라 **명시적 join key**로 한다. 구현(firestore.rules·Cloud Functions·iOS Repository)이 이미 강제 중인 스키마를 canonical로 승격:
+
+- `source_guide_id: String` — Todo를 생성한 Guide ID. Rules가 `guide_id`와 동일함을 강제.
+- `source_guide_item_id: String` — Guide bundle 내 규칙 항목의 고유 `id` (Guide 저자가 부여, 버전 간 불변).
+- Rule 기반 Todo document ID = **deterministic `${subscription_id}__${source_guide_item_id}`** (Rules가 강제).
+
+**마이그레이션 매칭 규칙**:
+
+1. v1→v2 업그레이드 시 각 대상 Todo는 `source_guide_item_id`로 v2 items에서 대응 규칙을 조회한다 (index 미사용).
+2. 대응 규칙 존재 → `schedule_rule`/`sort_order` 갱신 (§2.1 재스탬프도 이 매칭 결과 기준).
+3. 대응 규칙 부재(v2에서 삭제) → §2.8 X2대로 v1 `schedule_rule` 스냅샷 보존 + "가이드 최신 버전에서 제외" 배지. 삭제 판정 자체가 이 join key 부재로 이뤄진다.
+4. v2 중간 삽입 규칙 → `${subscription_id}__${item.id}`로 신규 Todo 생성 (deterministic ID 덕분에 재실행해도 중복 생성 없음). 기존 Todo 매칭에 영향 없음.
+
+**레거시 필드와의 관계**: 구 단일 필드 `guide_item_id`는 **복원하지 않는다**. Rules·클라이언트 검증의 "레거시 `guide_item_id` 쓰기 거부" 계약(`firestore-data-model-contract.md`)은 그대로 유지하며, 새 2필드는 이 거부와 충돌하지 않는다.
+
+**대안과 기각 이유**:
+
+| 대안 | 기각 이유 |
+|------|---------|
+| `guideItemId`(`guide_item_id`) 단일 필드 복원 | Rules와 클라이언트 검증이 레거시 `guide_item_id` 쓰기를 이미 거부 — 계약 파기 없이 복원 불가. 구현도 이미 새 이름 2필드로 완성됨 |
+| publication array index 매칭 유지 | v2 중간 삽입 시 index 밀림 → 기존 Todo가 엉뚱한 규칙으로 덮어써짐 (§2.3 M2 의료 안전 invariant 위반) |
+| `sort_order` 값 매칭 | 커스텀 Todo midpoint 삽입·gap 소진 rebalance(§2.1)로 값이 변할 수 있어 안정적 키가 아님 |
+
+**Acceptance (§2.6 join key)**:
+
+- Rule 기반 Todo 생성 시 `source_guide_id == guide_id`, `todo_id == "${subscription_id}__${source_guide_item_id}"` (Rules 강제)
+- v2 중간 삽입 fixture: 규칙 [A, B, C] → [A, X, B, C] 업그레이드 후 B/C Todo의 `schedule_rule`이 B/C 규칙 유지 (X로 오염 없음), X는 신규 Todo로 생성
+- v2 삭제 fixture: 규칙 [A, B] → [A] 업그레이드 후 B Todo는 v1 `schedule_rule` 스냅샷 보존 + 제외 처리 (§X2)
+- 레거시 `guide_item_id` 필드 쓰기는 계속 거부
+
 #### 데이터 모델
 
 **이전 제안**: `Child.subscribedGuides: [ChildGuideSubscription]` (Child에 중첩) → Parent Guide나 가족 공동 Guide를 담을 곳 없음 → **기각**.
@@ -1348,6 +1553,31 @@ UI 목업 (최종 디자인은 §4.1):
   - **Reset 경로**: `.subscriptionSubscribed` 1건 + 신규 생성 Todo들 각각의 `.todoCreated` 기록 (§2.4 Action 카탈로그, Option A). 개별 Todo별로 분리하여 생성 이력 추적 가능.
   - **Resume 경로**: `.subscriptionSubscribed` 1건만 기록. 복원된 Todo들은 action 분리 없음 (archived 상태 역전이므로 history 상 "일어나지 않은 일"로 취급).
 
+#### 마이그레이션 원자성 (Round 5)
+
+**결정**: 버전 마이그레이션은 실행 경로별로 원자성 보장 주체를 고정한다. 부분 커밋 금지.
+
+| 경로 | 실행 주체 | 원자성 수단 |
+|------|----------|------------|
+| Critical guide (`update_policy == "critical"`, §2.8.2) | Cloud Function `onGuideUpdated*` (서버) | 서버 batch — 구독 `guide_version` 갱신 + 대상 Todo window 재계산을 한 batch로 커밋 ([[firestore-data-model-contract]] Cloud Functions lifecycle 자동화) |
+| Flexible guide 승인 마이그레이션 (§2.8.2) | 클라이언트 (승인 다이얼로그 이후) | **Firestore transaction 필수** — `subscription.guide_version` 갱신 + `pending_upgrade_to` 정리 + 대상 Todo들의 `schedule_rule` in-place 갱신·window 재계산·`sort_order` 재스탬프(§2.1)를 단일 transaction으로 커밋 |
+| Anchor migration (§2.8.5) | 승인 후 클라이언트 transaction (기존 결정 유지) | transaction에서 todos batch update + Activity 기록 + `guide_version` 갱신 |
+
+**근거**: 부분 커밋이 나면 "subscription은 v2인데 Todo 절반은 v1 rule"인 중간 상태가 생기고, §2.6 마이그레이션 대상 필터는 subscription 단위이므로 이 상태를 다시 잡아내지 못한다 (subscription이 이미 v2 → 재시도 대상에서 빠짐). Critical 경로는 계약상 이미 서버 batch로 원자적 — 여기서는 참조만 고정. Flexible 경로는 Cloud Function 개입이 없으므로(§2.8.2 Acceptance) 클라이언트 transaction이 유일한 원자성 수단. Phase 1 규모(Guide당 Todo 수십 개)에서 transaction 500 write 한도는 문제되지 않음.
+
+**대안과 기각 이유**:
+
+| 대안 | 기각 이유 |
+|------|---------|
+| Flexible 마이그레이션도 CF callable로 승격 (`commitChainShift` 방식) | 서버 왕복 필수화로 오프라인 승인 불가 + Phase 1 규모에서 과잉. transaction 한도 초과가 현실화되면 operations 내구 큐(`family/{familyId}/operations/{operationId}`, 계약 문서) 기반 서버 실행으로 승격 재검토 |
+| 순차 개별 write + 실패 시 보상(compensation) | 보상 로직 자체가 실패할 수 있고, 중간 상태가 다른 기기에 관측됨 (LWW 병합 오염) |
+
+**Acceptance (마이그레이션 원자성)**:
+
+- Flexible 승인 마이그레이션이 단일 transaction으로 커밋됨 — 실패 시 subscription/Todo 어느 쪽도 변경되지 않음 (integration test)
+- transaction 실패(충돌·오프라인) 시 `pending_upgrade_to` 유지 → 유저 재시도 가능 (§2.8.5 [취소]와 동일 경로)
+- Critical 경로: 클라이언트는 쓰기에 관여하지 않음 — CF 서버 batch 커밋만 존재 확인
+
 #### Acceptance (C3 — 재구독 필드 의미론)
 
 - **`unsubscribed_at` 해제**: `FieldValue.delete()` 사용 (nil이 아님) — 필드 자체 제거로 선택적 필드 명확성
@@ -1500,6 +1730,8 @@ struct Todo {
     // Guide 구독 연결
     let subscription_id: String?      // Guide 구독으로 생성된 Todo. 구독 자체는 불변
     let guide_id: String?             // Guide 자체는 불변 (버전만 바뀜)
+    let source_guide_id: String?      // Rule 기반 Todo 필수. Rules가 guide_id와 동일 강제 (Round 5)
+    let source_guide_item_id: String? // Guide bundle 규칙 항목의 고유 id — 마이그레이션 join key (§2.6, Round 5)
     var guide_version: Int?           // var: 마이그레이션 승인 시 갱신 (§2.6)
     var sort_order: Int
     var status: Status               // 4-state: pending/done/skipped/archived (Round 2)
@@ -1512,7 +1744,8 @@ struct Todo {
     // 편집 의도
     var shift_intent: ShiftIntent = .none
 
-    // 캐시된 결과
+    // 캐시된 결과 — window 필드 한정 예외 (Rescheduling 쿼리·인덱스 필요).
+    // min-interval 위반 여부 등 파생 판정값은 저장 금지 (§2.3 Round 5).
     var window_start: String
     var window_end: String
     var precision: Precision
@@ -1521,7 +1754,8 @@ struct Todo {
     var updated_at: Timestamp
     var updated_by: String
     var completed_by: String?
-    var completed_at: Timestamp?
+    var completed_at: Timestamp?      // 완료 버튼을 누른 시각 (instant) — 실제 수행일 아님
+    var occurred_on: String?          // "YYYY-MM-DD" 실제 수행일. 기록 전용, baseline 비입력 (§2.3 Round 5). revert 시 nil 정리
 }
 ```
 
@@ -1579,6 +1813,7 @@ Phase 1 제약: Guide 구독의 `anchor_ref.kind == .birthDate` (즉 Child 소�
 - `role == .parent` ⇔ `auth_uid != nil` (다른 role은 auth_uid nil)
 - subject_kind == .family / .undetermined 인 Todo는 subject_member_id == nil 유지
 - Extended Member subject Todo의 archive 정책은 Child와 동일 (§2.5 다이얼로그 cascade 경로)
+- Parent subject Todo의 archive/hard delete 정책도 Child와 동일 — role 무관 일반 Member 경로 (Round 5, §2.5 "Parent subject Todo cascade 명시" 참조)
 
 ---
 
@@ -1590,17 +1825,37 @@ Phase 1 제약: Guide 구독의 `anchor_ref.kind == .birthDate` (즉 Child 소�
 
 #### Activity Log 구조 & Action 카탈로그
 
-17가지 action: `.todoCreated`, `.todoCompleted`, `.todoUncompleted`, `.todoSkipped`, `.todoShiftedSolo`, `.todoShiftedChain`, `.todoPinned`, `.todoArchived`, `.todoRestored`, `.todoHardDeleted`, `.memberArchived`, `.memberDeleted`, `.memberRestored`, `.subscriptionSubscribed`, `.subscriptionUnsubscribed`, `.guideMigrationApplied`, `.chainShiftConflict`
+18가지 action: `.todoCreated`, `.todoCompleted`, `.todoUncompleted`, `.todoSkipped`, `.todoShiftedSolo`, `.todoShiftedChain`, `.todoPinned`, `.todoArchived`, `.todoRestored`, `.todoHardDeleted`, `.memberArchived`, `.memberDeleted`, `.memberRestored`, `.subscriptionSubscribed`, `.subscriptionUnsubscribed`, `.guideMigrationApplied`, `.chainShiftConflict`, `.memberAnchorRecalculated` (Round 5 — §2.2 재계산 가시화)
 
 각 Activity 문서:
 - `actor_member_id`: String
+- `actor_name`: String — 기록 시점 Member 이름 스냅샷 (Round 5)
 - `action`: enum
 - `target_todo_ids`: [String]
 - `target_member_id`: String? (cascade 대상)
+- `target_member_name`: String? — `target_member_id`의 기록 시점 이름 스냅샷 (Round 5)
 - `target_subscription_id`: String?
 - `before_snapshot`: [TodoSnapshot]
 - `after_snapshot`: [TodoSnapshot]
 - `created_at`: Timestamp
+
+#### 이름 스냅샷 — actor_name / target_member_name / subject_name (Round 5)
+
+**결정**: Activity와 TodoSnapshot의 모든 Member 참조에 **기록 시점 이름 스냅샷**을 함께 저장한다. 쓰기 시점에 작성 주체(클라이언트, 또는 `commitChainShift` 실패 기록 등 서버 작성 Activity의 경우 Cloud Function)가 Member 문서의 `name` 현재값을 denormalize한다.
+
+**문제**: Member hard delete는 Member 문서를 완전 제거한다 (§2.5 cleanup scope 5). 남은 Activity — 다른 구성원이 actor인 기록, `.memberArchived`의 target 참조, TodoSnapshot의 `subject_member_id`/`completed_by` — 는 raw member ID만 보유하므로 피드가 "알 수 없음님이 완료"로 표시된다. §2.5 표의 "Activity Log 유지 (snapshot으로 자체 완결)"는 이름 없이는 성립하지 않는다.
+
+**근거**: 포함 원칙("denormalized '당시의 값' 보존")의 자연 확장 — ID뿐 아니라 표시명도 "당시의 값"으로 보존해야 스냅샷이 자체 완결된다. 개명·라벨 수정 후에도 과거 기록은 당시 이름으로 표시되는 것이 히스토리로서 정확하다. Rules 하위 호환: activities는 create-only이고 hasOnly가 아닌 hasAll 최소 요건만 검증하므로 필드 추가가 기존 계약을 깨지 않는다 — §5.3의 hasAll에 `actor_member_id`/`actor_name`을 추가한다 (Round 5).
+
+**대안과 기각 이유**:
+
+| 대안 | 기각 이유 |
+|------|---------|
+| read-time에 Member 문서 join으로 이름 해석 | hard delete 후 원리적으로 해석 불가 — 이 문제의 원인 그 자체 |
+| Member 문서를 tombstone으로 남겨 이름만 보존 | "Member document 완전 제거" (§2.5 cleanup scope) 및 accountDeleted(GDPR) 삭제 요건과 충돌 |
+| Member hard delete 시 남은 Activity의 이름 필드 일괄 익명화 | append-only 원칙 훼손 + 가족 공유 히스토리 소실 — §2.5 "Activity Log purge" 기각 사유와 동일. 단 accountDeleted(GDPR) 한정 익명화는 Phase 2 재검토 후보 |
+
+**마이그레이션**: 미출시 상태이므로 기존 데이터 마이그레이션 불요. seed 스크립트와 Swift `Activity`/`TodoSnapshot` Codable에 필드 추가만 필요.
 
 #### TodoSnapshot 스키마 (M4)
 
@@ -1615,19 +1870,35 @@ struct TodoSnapshot: Codable {
     let shift_intent: ShiftIntent
     let subject_kind: SubjectKind
     let subject_member_id: String?
+    let subject_name: String?            // 기록 시점 이름 스냅샷 (Round 5). subject_kind == .member일 때 non-nil
     let guide_id: String?
     let guide_version: Int?
     let subscription_id: String?
     let completed_by: String?
+    let completed_by_name: String?       // 기록 시점 이름 스냅샷 (Round 5)
     let completed_at: Timestamp?
+    let occurred_on: String?             // "YYYY-MM-DD" 실제 수행일. 기록 전용 (Round 5, §2.3)
 }
 ```
 
-포함 원칙: 피드 표시, 계약 보존, chain/shift 이유 재구성에 필요한 최소 집합. `subject_member_id`는 live reference가 아니라 denormalized "당시의 값" 보존.
+포함 원칙: 피드 표시, 계약 보존, chain/shift 이유 재구성에 필요한 최소 집합. `subject_member_id`는 live reference가 아니라 denormalized "당시의 값" 보존. `subject_name`/`completed_by_name`도 동일 원칙 — Member hard delete 후에도 피드가 이름을 표시할 수 있도록 기록 시점 이름을 보존한다 (Round 5, 위 "이름 스냅샷" 결정 참조).
 
-#### Chain 편집 & Transaction 시맨틱 (M9)
+**`occurred_on` 포함 (Round 5)**:
 
-Firestore `runTransaction` + **OCC(optimistic concurrency)** 기반 자동 retry (최대 5회). Activity Log는 최종 커밋 결과와 함께 atomic 기록. Retry 중간 시도는 로그에 남지 않음.
+- **결정**: §2.3 "Min-interval 검증 모델 (Round 5)"에서 신설한 Todo의 기록 전용 필드 `occurred_on`(실제 수행일, "YYYY-MM-DD")을 TodoSnapshot에도 포함한다. 스냅샷 기록 시점에 Todo에 값이 없으면 nil.
+- **근거**: §2.5는 "예방접종·발달 이력은 의료적으로 재현 불가능"을 근거로 Child hard delete를 기각했고, Activity Log를 보존 이력으로 삼았다. 그런데 `completed_at`은 체크박스를 누른 시각일 뿐 실제 수행일이 아니다 — 실제 수행일이라는 유일한 사실값을 스냅샷이 누락하면 이력 보존 결정과 모순된다. 특히 Phase 1은 medical record 예외 없이 모든 archived Todo를 30일 후 hard delete하고(§2.5-bis), purge 시 해당 Todo를 참조하는 Activity도 함께 삭제되므로(계약 문서 purgeExpiredArchivedTodos), done 기록의 `.todoCompleted` Activity 스냅샷이 사실상 유일한 내구 이력이다.
+- **enforcement**: 없음. `occurred_on`은 baseline에 절대 입력되지 않는 기록 전용 값이며(§2.3 Round 5), Activity Rules는 hasAll 최소 요건만 검증하므로 optional 필드 추가에 Rules 변경 불요.
+- **대안과 기각 이유**: (a) TodoSnapshot 미포함 — Todo purge 후 실제 수행일 영구 소실, hard delete 기각 근거와 모순. (b) `completed_at` 대용 — 기록 시각 ≠ 실제 수행일(소급 기록 흔함).
+
+#### Chain 편집 & Transaction 시맨틱 (M9) — (Round 5) 개정
+
+**(Round 5) 결정**: Chain 편집의 원자성 경계는 클라이언트 write가 아니라 **서버**다. 클라이언트는 local compute 결과(§2.7 Round 3 결정 1)를 `commitChainShift` Cloud Functions callable로 전달하고, callable이 **서버 측 Firestore `runTransaction`** 안에서 대상 판정·precondition 검증·todo 쓰기·Activity 기록을 모두 수행한다 (`functions/src/firestore-adapter.js`, firestore-data-model-contract.md).
+
+- **Precondition (OCC)**: 클라이언트가 `expected_updated_at_by_todo_id`를 전달하고, 서버가 트랜잭션 내 현재 `updated_at`과 비교. 불일치 시 **자동 retry 없이 즉시 실패** — `.chainShiftConflict` Activity 1건 기록 + 전체 롤백. 재시도 여부는 사용자 판단(§2.7 Round 3 UI 정책).
+- **멱등성**: 호출마다 `operation_id` 필수. Activity 문서 ID가 `operation_id`에서 결정론적으로 파생되므로, 동일 `operation_id` 재호출은 새 write 없이 기존 영수증(receipt)을 replay 응답으로 반환.
+- **Activity 기록 (이중 기술 해소)**: 성공 시 `.todoShifted` **1건** + `target_todo_ids`에 N개 포함 + `before_snapshot`/`after_snapshot` 배열. "각 todo별" 분리 기록 방식은 채택하지 않음. 기록은 todo 쓰기와 같은 트랜잭션에서 atomic.
+- **근거**: 순수 클라이언트 write는 LWW+오프라인 환경에서 chain 전체의 all-or-nothing을 보장할 수 없고, Rules는 transaction precondition을 표현할 수 없음(계약 문서 "Rules가 하지 않는 항목"). 서버 callable이 유일하게 원자성+precondition+멱등성을 동시에 만족.
+- 기존 "runTransaction + OCC 자동 retry (최대 5회)" 표기는 폐기 → Appendix A.13.
 
 #### Firestore 최종 구조
 
@@ -1643,7 +1914,9 @@ family/{familyId}/
 
 - 동시 편집 → LWW로 뒤 write 승리. Activity Log에 2개 엔트리 모두 기록
 - Chain transaction 성공 시 Activity 1건 + `target_todo_ids`에 N개 포함
-- Chain transaction OCC retry 5회 초과 시 전체 롤백 (원자성 유지)
+- **(Round 5)** Chain shift는 `commitChainShift` callable의 서버 트랜잭션으로 실행. `updated_at` precondition 불일치 시 retry 없이 즉시 `.chainShiftConflict` 1건 기록 + 전체 롤백 (원자성 유지)
+- **(Round 5)** 동일 `operation_id` 재호출 → 기존 Activity 영수증 replay (중복 write 없음)
+- **(Round 5)** Todo에 `occurred_on`이 설정된 상태의 스냅샷 → `TodoSnapshot.occurred_on`에 동일 값 보존. nil이면 nil로 round-trip
 
 ---
 
@@ -1691,7 +1964,7 @@ Round 2에서 도입된 "archive = 유저 직접 입력만" 제약과 그로부�
 
 **문제**: Guide v2에서 특정 규칙 삭제 시 기존 Todo를 어떻게 처리할 것인가. Round 1은 "해당 Todo를 archived로" 였으나 (§2.1 Client Invariants #3 구안) — system cascade이므로 새 제약과 충돌.
 
-**결정**: **Todo의 `schedule_rule` 필드를 v1 스냅샷으로 보존**. System archive 트리거하지 않음.
+**결정**: **Todo의 `schedule_rule` 필드를 v1 스냅샷으로 보존**. System archive 트리거하지 않음. "규칙이 v2에서 삭제되었는가" 판정은 `source_guide_item_id` join key로 한다 — v2 items에 해당 id가 없으면 삭제로 간주 (§2.6 Guide rule join key, Round 5).
 
 **거동**:
 1. Guide v2 승인 다이얼로그(§2.6 Guide 버전 업데이트)에 섹션 추가: `"삭제된 항목 N개 — 기존 Todo 유지"`
@@ -1743,6 +2016,8 @@ Timeline:
 - Cloud Function (또는 SDK): `Member` field update hook
 - 대상: null anchor → valid anchor 전환하는 모든 Member field (birthDate, schoolEntryDate 등)
 - Test: birthDate 설정 후 1초 내 pending todo의 window 반영 확인
+- (Round 5) 재계산으로 window가 변경된 경우 `.memberAnchorRecalculated` Activity 1건 기록 (`target_todo_ids` + before/after snapshot) — §2.2 "재계산 가시화" 참조
+- (Round 5) 재계산 후 `window_end < today`가 된 pending Todo가 Rescheduling 패널 쿼리에 포착됨 (통합 테스트)
 
 ---
 
@@ -1788,7 +2063,7 @@ Guide v2 배포 시 기존 pending todo들의 schedule_rule을 v2로 업데이�
 - Guide JSON `update_policy` 필드 명시
 - Cloud Function (또는 Realtime Database trigger):
   - critical guide: `guide_version` update → pending todo batch update
-  - flexible guide: UI에서만 선택지 제공 (Cloud Function 개입 X)
+  - flexible guide: UI에서만 선택지 제공 (Cloud Function 개입 X). "적용" 선택 시 클라이언트 **단일 transaction**으로 커밋 (§2.6 마이그레이션 원자성, Round 5)
 - Activity 기록: `.guideUpgradeApplied` (critical) 또는 사용자 선택 (flexible)
 
 ---
@@ -1840,7 +2115,7 @@ db.runTransaction { tx in
 #### Acceptance
 
 - Cloud Function: `before` 상태 캡처 후 `updated_at` precondition 검증
-- Firestore Rules: `allow write if transaction with precondition`
+- **(Round 5)** Firestore Rules는 transaction precondition을 표현할 수 없다 — precondition 검증은 `commitChainShift` callable(서버) 전담이며, Rules는 필드 계약만 검증한다 (§5.3 Rule 3, firestore-data-model-contract.md "Rules가 하지 않는 항목"과 일치). 기존 "`allow write if transaction with precondition`" 표기는 폐기 → Appendix A.13
 - Test: Concurrent T1 shift + B의 T2 direct update → conflict detect
 
 ---
@@ -2465,7 +2740,29 @@ struct Activity {
 - Pinned 시각 표시 아이콘
 - 재편집 시 초기값 표시 방식
 - 프리셋 탭(오늘/내일/이번주 등) 원터치 구현
-- 사용자 피드백 UX (silent / toast / summary / diff) — #6 보류
+- 사용자 피드백 UX (silent / toast / summary / diff) — #6 보류. 단 anchor 재계산 가시화는 (Round 5) §2.2 "재계산 가시화" Rescheduling 라우팅으로 데이터 모델 레벨 확정 (패널 레이아웃·표시 방식은 여전히 §4.1)
+
+### A.12. Min-interval write-time enforcement 계열 초안 결정 (Round 5에서 폐기)
+
+§2.3 "Min-interval 검증 모델 (Round 5)"로 일괄 대체된 결정들:
+
+1. **위반 시 hard block** — "위반 시 hard block + 가능한 최소 날짜 제안", M8 항목 3~4 "영향받은 Todo 본인(pending)만 재검증 + hard block + 가능한 최대 shift 범위 제안", "의료 간격은 hard block. 경고만 띄우고 저장 허용하면 실질적 안전 장치가 되지 못함", chain shift = hard block / revert = dialog 이원 정책. 구현도 이를 따랐다 (클라이언트 `ScheduleIntervalValidator.validate` throw, `commitChainShift`의 `reason: "min_interval"` 거부). **폐기 이유**: ① 트리거가 "이동한 Todo 본인"뿐이라 predecessor solo shift 시 successor 위반 무검증 (DTaP 1차를 2차 뒤로 밀면 순서 역전 통과), ② 클라이언트 게이트 = 오프라인 stale 데이터 기준, 서버 게이트 = 해당 operation chain scope 한정 → 어느 쪽도 완결 불가하며 두 부모의 오프라인 병합 경로(§2.4-bis, §3.2)는 원리적으로 우회, ③ 내구 큐(`operations`)에서 거부 = 이미 일어난 의료 사실의 기록이 rejected operation으로 유실 — 게이트가 실제로 막는 유일한 대상은 의사 판단대로 수행하고 정직하게 기록하려는 부모.
+2. **§5.3 #2 Rules `canShiftWithMinInterval` Phase 2 이중화 계획** — 폐기. Rules는 구조 검증(`status == 'pending'`)만 유지하고, 간격 검증은 어떤 레이어의 write 게이트도 아님.
+3. **min-interval "previous" 후보의 status 무구분** (M8 항목 2 초안 "M2 규칙 그대로 — status 구분 없음") — `.skipped`는 비발생 선언이므로 그 계획상 날짜를 간격 기준점으로 쓰는 것은 정의 불가 (phantom 날짜 기준 판정, 3자 독립 리뷰 동일 지적 수렴). M2 상태 필터(`status ∈ {pending, done}`) + skipped/archived 제외 + previous 부재 시 `unknown`으로 대체.
+4. **첫 Todo min-interval 자동 통과** — 암묵 전제(앱의 첫 Rule Todo = 실제 접종 이력의 첫 차수)의 반례: 대다수 사용자는 시퀀스 중간에 앱 설치. 이전 차수는 앱 밖에서 접종되어 predecessor 데이터가 없고, 이때 자동 통과는 **거짓 안전 신호** → `unknown`("간격 확인 불가" 배지, 온보딩 훅)으로 대체.
+
+### A.13. Chain shift 원자성 표기 정리 (Round 5)
+
+- 🅐 클라이언트 직접 write + "Firestore Batch/Transaction (all-or-nothing)" 병기 (§2.4 구표기), "편집된 todo들을 하나의 transaction으로 업로드" (§2.7 Round 3 결정 1 구표기) → **기각**: 구현이 `commitChainShift` Cloud Functions callable(서버 측 `runTransaction` + `updated_at` precondition + `operation_id` 멱등 replay)로 확정되며 클라이언트 직접 write 경로 자체가 소멸 (firestore-data-model-contract.md, `functions/src/firestore-adapter.js`)
+- 🅑 클라이언트 runTransaction + OCC 자동 retry 최대 5회 (§2.7-bis M9 구표기) → **기각**: 서버 callable은 precondition 불일치 시 retry 없이 즉시 `.chainShiftConflict`로 실패시키고, 재시도는 사용자 판단(§2.7 Round 3 UI 정책)에 위임
+- 🅒 성공 시 Activity "각 todo별" 기록 (§2.7 Round 3 결정 1 경로 1 구표기) → **기각**: `.todoShifted` 1건 + `target_todo_ids` N개로 확정 (§2.7-bis Acceptance·구현 일치)
+- 🅓 "Firestore Rules: `allow write if transaction with precondition`" (§2.8.3 구 Acceptance) → **기각**: Rules는 transaction precondition을 표현할 수 없음. precondition은 callable 전담, Rules는 필드 계약만 검증 (§5.3 Rule 3)
+
+### A.14. Calendar "항상 .gregorian" 고정 표현 (Round 5에서 파생 접근자로 재정식화)
+
+§2.1 (3)의 종전 표현: "**Calendar**: 항상 `.gregorian`. 사용자 device가 이슬람력/불기/일본 연호여도 내부 계산은 그레고리안 고정."
+
+재정식화 이유: "항상 `.gregorian`"은 §5 스냅샷의 `ScheduleRule.calendar` 필드 존재, Precision 주석의 Phase 2 음력 후보("음력 n주"), master-document의 `.chinese`(추석/설날) 요구와 상충. Round 5에서 지명 규칙을 `calendar(t) = schedule_rule?.calendar ?? .gregorian` 파생 접근자로 재정식화 — Phase 1 실동작(validator가 `.gregorian`만 허용)은 동일하게 유지하고, device 달력 차단 원칙은 그대로 승계.
 
 ---
 
@@ -2473,11 +2770,12 @@ struct Activity {
 
 ### 4.1. UI 정책 트랙 (#6 및 관련)
 
-- 3-pattern 다이얼로그의 UI 구현 (3지선다 vs 2단계)
+- 3-pattern 다이얼로그의 UI 구현 (3지선다 vs 2단계 vs 2지선다×"이후 일정도 같이 밀기" 체크박스). (Round 5) 데이터 시맨틱은 §2.3 "패턴 ③ 본인 intent 확정"으로 고정 — 어떤 UI 구성을 택해도 ③의 본인 intent는 chain 규칙 유도값. ②+체크박스 조합(본인 pinned + chain 전파)을 노출하려면 `applyShiftWithChain`에 intent 파라미터 추가가 선행 조건
 - Pinned 시각 표시
 - 프리셋 탭 (오늘/내일/이번주/다음주/다음달) 원터치 UX
 - 사용자 피드백 UX (silent / toast / summary / diff)
 - Rescheduling 패널 레이아웃
+- (Round 5) min-interval pair 술어 배지 노출 (violated/unknown 구분 표시) 및 해소 유도 UX — `unknown`은 "간격 확인 불가" 표시 + 이전 접종 기록 입력을 유도하는 온보딩 플로우 (§2.3 "Min-interval 검증 모델"). 기록 역전 시 확인 dialog 권장
 - 대량 영구삭제 UI (규모별 확인 단계)
 - Export 기능 (PDF/JSON)
 
@@ -2921,6 +3219,8 @@ firebase deploy --only firestore:parentodo-dev
 
 ### 결정 1: Chain Shift 구현 — Client-side + Offline Conflict Detection
 
+> **(Round 5) 부분 대체 고지**: 아래 2번 "Batch update to Firestore (transaction 단위)" — 클라이언트가 todo들을 직접 트랜잭션으로 업로드하는 실행 경로 — 는 `commitChainShift` Cloud Functions callable(서버 측 `runTransaction` + `updated_at` precondition + `operation_id` 멱등 replay)로 대체되었다 (§2.7-bis M9 Round 5 개정 참조). 1번 local compute(optimistic 반영)와 3번 offline conflict 시 `.chainShiftConflict` 기록·UI 처리 정책은 유지된다. 또한 성공 시 Activity는 **`.todoShifted` 1건 + `target_todo_ids` N개**로 기록한다 — 아래 경로 1의 "(각 todo별)" 표기는 §2.7-bis Acceptance와 상충하던 구버전 기술로, Round 5에서 1건 방식으로 확정 (Appendix A.13).
+
 #### 결정
 
 **Chain shift는 client-side에서 local compute** (optim istic update). 3-pattern 다이얼로그(soloRelative/soloPinned/withChain) 선택 후:
@@ -2932,7 +3232,7 @@ firebase deploy --only firestore:parentodo-dev
 
 2. **Batch update to Firestore** (transaction 단위):
    - 편집된 todo들을 하나의 transaction으로 업로드
-   - Firestore Rules: todo 편집 권한 검증 (family 소유권만, min-interval 재검증 없음 — client에서 이미 했으므로)
+   - Firestore Rules: todo 편집 권한 검증 (family 소유권만, min-interval 재검증 없음 — Round 5: min-interval은 어느 레이어에서도 write-time 검증 자체가 없으며 read-time pair 술어가 배지로 파생, §2.3 "Min-interval 검증 모델 (Round 5)")
 
 3. **Offline 중 conflict detection**:
    - Offline: todo들의 shift_intent 변경을 local cache에만 반영
@@ -2989,7 +3289,7 @@ firebase deploy --only firestore:parentodo-dev
 - **Offline chain shift**:
   - offline 중 각 todo의 `shift_intent` 변경 → local cache only
   - Online 후 transaction batch update
-  - **성공**: Activity `.todoShifted` (shift_intent 변경만 기록, min-interval 위반은 이미 client에서 검증)
+  - **성공**: Activity `.todoShifted` (shift_intent 변경만 기록. Round 5 — min-interval은 write-time 검증 없음, read-time pair 술어(§2.3 "Min-interval 검증 모델")가 커밋 후 위반을 배지로 표시)
   - **실패 (409 Conflict)**: Activity `.chainShiftConflict` + UI 알림 + local cache 원복
   - **제약**: status == .archived인 Todo는 shift 불가 (read-only)
   
@@ -3193,7 +3493,7 @@ enum Status: String, Codable {
 /// Guide 번들 JSON의 schedule_rule 정의. Immutable (유저 편집은 shift_intent로만).
 /// Round 2: 기존 round 1의 부분 스니펫을 완전 명시.
 struct ScheduleRule: Codable, Equatable, Sendable {
-    let calendar: Calendar.Identifier            // .gregorian 고정 (Phase 1 연산 축)
+    let calendar: Calendar.Identifier            // 연산 축. shift 산술은 calendar(t) = schedule_rule?.calendar ?? .gregorian (§2.1 (3), Round 5). Phase 1 validator는 .gregorian만 허용, device 달력 유입 금지
     let distance: DateComponents                 // anchor에서 거리 (e.g., year: 2, month: 7)
     let target: DateComponents?                  // 월 내 정렬 (e.g., day: 15, weekOfMonth: 2)
     let window_duration: WindowDuration?          // fuzzy 범위 (nil = exact day)
@@ -3236,6 +3536,8 @@ struct Todo {
     // Guide 구독 연결
     let subscription_id: String?       // deterministic ID "${guide_id}__${member_id}" (§2.6)
     let guide_id: String?
+    let source_guide_id: String?       // Rule 기반 Todo 필수. Rules가 guide_id와 동일 강제 (Round 5)
+    let source_guide_item_id: String?  // Guide bundle 규칙 항목 고유 id — 마이그레이션 join key (§2.6, Round 5)
     var guide_version: Int?            // 마이그레이션 시 갱신
     var sort_order: Int
     var status: Status                // 4-state (Round 2)
@@ -3249,6 +3551,8 @@ struct Todo {
     var shift_intent: ShiftIntent = .none
 
     // 캐시된 결과 (모두 civil date 문자열, §5.1 참조)
+    // 주의 (Round 5): "캐시된 결과" 저장은 window 필드 한정 예외 (쿼리·인덱스 필요).
+    // has_interval_violation 등 min-interval 파생 판정 필드 추가 금지 — read-time 파생 배지로만 표시 (§2.3).
     var window_start: String           // "YYYY-MM-DD"
     var window_end: String             // "YYYY-MM-DD"
     var precision: Precision
@@ -3260,7 +3564,17 @@ struct Todo {
     var updated_at: Timestamp
     var updated_by: String
     var completed_by: String?          // memberId
-    var completed_at: Timestamp?
+    var completed_at: Timestamp?       // 완료 버튼을 누른 시각 (instant)
+
+    // 실제 수행일 기록 (Round 5, §2.3)
+    var occurred_on: String?           // "YYYY-MM-DD". 기록 전용 — resolve(anchor, rule)에 절대 미입력. revert 시 nil 정리 (§2.3 M8 보강)
+}
+
+/// (Round 5) min-interval 검증이 읽는 기준 날짜 — 파생값. Firestore 저장 금지.
+/// occurred_on(기록 전용 civil date)이 있으면 실제 수행일, 없으면 계획된 window_start.
+/// occurred_on은 resolve(anchor, rule) baseline 계산에 절대 입력되지 않는다 (§2.3 Round 5).
+extension Todo {
+    var effective_date: String { occurred_on ?? window_start }
 }
 
 // ───── Family / Subscription ─────────────────────────────────────────
@@ -3299,9 +3613,14 @@ family/{familyId}/
 - **subject ⊥ anchor** (별개 개념)
 - **구독 단위 = (Guide × Member) 쌍** (N명 = N개 subscription)
 - **subscription_id = deterministic `${guide_id}__${member_id}`** (재구독 참조 무결성, Round 2)
+- **Rule 기반 Todo ID = deterministic `${subscription_id}__${source_guide_item_id}`** (마이그레이션 join key, Round 5)
 - **Status 4-state**: `pending`, `done`, `skipped`, `archived` (`.deleted` 제거, Round 2)
 - **Archive = 유저 직접 입력만** (system cascade 금지. Member archive 다이얼로그 승인이 유일 예외, §X1)
 - **window 값은 civil date 문자열 "YYYY-MM-DD"** (ShiftIntent.pinned 포함. TZ 무관 저장 보장)
+- **`occurred_on`(실제 수행일)은 기록 전용 — baseline 비입력** (`resolveWindow` 입력은 anchor·schedule_rule·anchor_offset·shift_intent뿐. 배선 시 Appendix A.5 기각 chain 의존성 부활 — §2.1/§2.3 Round 5)
+- **min-interval 비교 기준 = `effective_date(t) = t.occurred_on ?? t.window_start`** (read-time 파생값, Firestore 저장 금지, Round 5)
+- **간격 위반 배지 = read-time 파생** — `has_interval_violation` 류 파생 판정 필드 Firestore 저장 금지 (§2.3 Round 5)
+- **resolveWindow는 total function** — 불변식 위반 문서는 캐시된 `window_start`/`window_end`로 폴백, 크래시 금지 (Round 5, §2.1)
 
 ---
 
@@ -3428,6 +3747,7 @@ struct DateComponentsWrapper: Codable {
         return dc
     }
 }
+```
 
 **용례**:
 ```json
@@ -3473,6 +3793,7 @@ function isValidDateComponentsWrapper(dc) {
 | `Todo.window_start`, `window_end` | `string` (civil date) | `"2026-05-10"` | 사람 인식 날짜. TZ 이동 시 밀림 방지 (D2) |
 | `ShiftIntent.pinned.start/end` | `string` (civil date) | `"2026-05-10"` | window와 통일 (D2) |
 | `TodoSnapshot.window_start/End` | `string` (civil date) | `"2026-05-10"` | 동상 |
+| `Todo.occurred_on`, `TodoSnapshot.occurred_on` | `string` (civil date), nullable | `"2026-05-08"` | 실제 수행일 기록 (Round 5, §2.3). 사람 인식 날짜 — `completed_at`(버튼 시각)과 구분. nil이면 null 또는 key 생략 |
 | `Todo.completed_at`, `updated_at`, `archived_at` | Firestore Timestamp | — | 진짜 instant (완료 시각, archive 입력 시각) |
 | `GuideSubscription.subscribed_at`, `unsubscribed_at` | Firestore Timestamp | — | 구독 이벤트 시각 |
 | `MemberAnchor.date` | Firestore Timestamp | — | 생일/예정일 (구현 시 UTC noon 정규화 권장) |
@@ -3556,33 +3877,26 @@ match /members/{memberId} {
 
 ---
 
-#### 2. Todo Edit — Min-interval Hard Block (2.1 D4 지원)
+#### 2. Todo Edit — Min-interval 배지 파생, Rules enforcement 없음 (Round 5 개정)
+
+(Round 4까지 이 절은 "Min-interval Hard Block"이었음 — 기각 이유는 Appendix A.12)
 
 ```javascript
 // family/{familyId}/todos/{todoId}
 match /todos/{todoId} {
   allow update: if
     isParent() &&
-    // min-interval 위반 shift 불가능
-    (
-      !request.resource.data.shift_intent.exists() ||  // shift_intent 없음 = 기본값
-      canShiftWithMinInterval(
-        request.resource.data.shift_intent,
-        resource.data.subscription_id,
-        resource.data.subject_member_id,
-        resource.data.status
-      )
-    );
+    canShiftByStatus(resource.data.status);  // 상태 게이트만: archived는 read-only (§2.7)
 }
 
-function canShiftWithMinInterval(newShift, subId, memberId, status) {
-  // 상세 구현은 Phase 2 (min-interval 규칙 로드)
-  // Phase 1: Hard block은 client-side에서만 검증 (Rules는 future-proof만)
+function canShiftByStatus(status) {
+  // min-interval은 Rules에서 검증하지 않음 (Round 5: 데이터 계약 레벨 enforcement = 0).
+  // 위반 표시는 클라이언트 read-time pair 술어 배지 (satisfied/violated/unknown) + §4.1 affordance.
   return status == 'pending';  // pending만 shift 가능
 }
 ```
 
-**실제 Min-interval Check**: Client + Cloud Function (Rules precondition X, 규칙이 동적)
+**Min-interval 처리 (Round 5)**: Rules·Cloud Functions·클라이언트 어디에서도 min-interval 위반을 이유로 write를 거부하지 않음. 클라이언트가 조회 시점에 subscription 전체 시퀀스로 pair 술어 배지를 계산하고(Firestore 저장 금지), `commitChainShift`는 `stale_updated_at` 동시성 precondition만 거부함. `canShiftWithMinInterval`의 Phase 2 확장(min-interval 규칙 로드 후 Rules 이중화) 계획은 폐기 (§2.3 "Min-interval 검증 모델 (Round 5)", Appendix A.12).
 
 ---
 
@@ -3666,6 +3980,26 @@ match /guides/{guideId} {
 
 ---
 
+#### 6. occurred_on 형식 검증 (Round 5, §2.3 지원)
+
+`occurred_on`을 Todo 허용 필드에 추가한다. Rules는 **형식만** 검증하며 날짜 비교(간격 판정)는 하지 않는다 — "Rules는 `minIntervalFromPrevious` 실제 날짜 비교를 하지 않는다"는 기존 Rules/Swift 검증 분리 원칙 유지 (`firestore-data-model-contract.md`).
+
+```javascript
+// family/{familyId}/todos/{todoId} — occurred_on: 기록 전용 optional 필드
+function isValidOccurredOn(data) {
+  return !('occurred_on' in data)
+    || data.occurred_on == null
+    || (data.occurred_on is string
+        && data.occurred_on.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+}
+```
+
+- **쓰기 게이트 없음**: `occurred_on` 값이 window·min-interval과 어떤 관계여도 write는 허용된다. 위반 판정은 read-time 파생 (§2.3 Round 5), Firestore에 저장하지 않는다.
+- `status`와 독립: Rules는 형식만 본다. done이 아닌 Todo에 기록을 허용할지는 §4.1 UI 트랙 소관.
+- 구현 시 `firestore.rules`의 Todo 필드 whitelist에 `occurred_on` 추가. `firestore-data-model-contract.md`의 todos 필드 목록 갱신은 Rules 배포와 함께 수행 (계약 문서는 배포된 구현 상태를 기술하므로 선반영 금지).
+
+---
+
 ### Activity Log Append-only Enforcement
 
 ```javascript
@@ -3674,7 +4008,8 @@ match /activities/{activityId} {
   allow create: if
     isParent() &&
     request.resource.data.created_at == now &&
-    request.resource.data.keys().hasAll(['action', 'created_at']);
+    // Round 5: 이름 스냅샷 필수 — actor 이름 없는 Activity는 Member hard delete 후 "알 수 없음" 표시를 유발
+    request.resource.data.keys().hasAll(['action', 'created_at', 'actor_member_id', 'actor_name']);
   
   allow read: if isParent();
   allow update, delete: if false;  // Append-only: update/delete 금지
@@ -3693,6 +4028,8 @@ match /activities/{activityId} {
 | 2.8.4 Resubscribe | unsubscribed_at 제약 | batch create | 재구독 후 missing todo 없음 |
 | 2.8.5 Anchor migration | read-only | onWrite trigger | todo.anchor_ref.kind 변경 기록 |
 | Activity append-only | create-only | — | delete 불가능 확인 |
+| §2.3 occurred_on (Round 5) | 형식 검증만 (YYYY-MM-DD string 또는 null), 날짜 비교 없음 | — | 잘못된 형식 거부 + 날짜 비교 없음 확인 |
+| Round 5 간격 위반 배지 | 파생 필드(`has_interval_violation`/`interval_violation`/`violation_state`) 쓰기를 레거시 필드(`guide_item_id` 등) reject 목록에 추가 | — | 해당 필드 포함 쓰기가 Rules에서 거부됨 |
 
 ---
 
