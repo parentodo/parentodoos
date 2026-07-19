@@ -66,4 +66,5 @@
 ## 참조
 
 - [[data-model-decisions]] — §2.3 "Min-interval 검증 모델 (Round 5)", §2.6 "Guide rule join key", Appendix A.12~A.14
+- [[data-model-round5-user-scenarios]] — 사용자 시나리오 가이드 (변경별 Before/After)
 - [[firestore-data-model-contract]] — Rules 강제 항목 11(join key), 제거 대상 게이트

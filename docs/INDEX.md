@@ -15,6 +15,7 @@
 종합 정책 검증: 10개 해결된 정책을 28개 사용자 시나리오와 4개 심각도 차원에서 검증
 
 - [[data-model-round5-review-summary]] — Round 5 리뷰 요약 (min-interval 배지 전환, occurred_on 신설, join key 승격)
+- [[data-model-round5-user-scenarios]] — Round 5 사용자 시나리오 가이드 (변경별 Before/After)
 - [[data-model-decisions.integration-test-v2]] — Integration Test 우선 데이터 모델 결정 v2 (H1-H10, C1-C5 반영)
 - [[review-data-model-v2-implementation-bugs-2026-07-10]] — 데이터 모델 v2 대비 현재 구현 버그 검토 보고서 (BLOCK)
 - [[review-integration-test-scenarios]] — Phase 1 구현 검증용 Integration Test 시나리오
