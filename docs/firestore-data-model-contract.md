@@ -14,7 +14,9 @@
 
 ## Rules / Swift 검증 분리
 
-Swift/domain layer가 전체 스케줄 계산과 의료·간격 정책 판정을 계산한다. 단, min-interval 판정은 write 거부 게이트가 아니라 read-time 파생 배지(satisfied/violated/unknown)용이다 (`data-model-decisions.md` §2.3 "Min-interval 검증 모델 (Round 5)"). 현 구현의 클라이언트 throw(`ScheduleIntervalValidator`)와 `commitChainShift`의 `min_interval` 사유 거부는 해당 결정에 따라 제거 대상이며, `stale_updated_at` 동시성 precondition 거부는 유지한다. Firestore Rules는 서버 경계에서 표현 가능한 최소 계약을 강제한다.
+Swift/domain layer가 전체 스케줄 계산과 의료·간격 정책 판정을 계산한다. Round 5의 목표 계약에서 min-interval 판정은 write 거부 게이트가 아니라 read-time 파생 배지(satisfied/violated/unknown)용이다 (`data-model-decisions.md` §2.3 "Min-interval 검증 모델 (Round 5)").
+
+다만 **2026-07-20 현재 구현은 아직 이 목표 계약으로 전환되지 않았다**. iOS의 `ScheduleIntervalValidator`는 이동 전 `minIntervalViolation`을 throw하고, Cloud Functions의 `commitChainShift`는 `min_interval` 충돌 결과를 반환한다. Rules는 실제 날짜 간격을 비교하지는 않지만, min-interval이 있는 Todo의 일정 관련 필드 변경을 `validMinIntervalBoundary`에서 막는다. 이 세 경계의 hard block 제거와 `occurred_on`·파생 배지 구현이 후속 작업이며, `stale_updated_at` 동시성 precondition 거부는 유지한다.
 
 Rules가 강제하는 항목:
 

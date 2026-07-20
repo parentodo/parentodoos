@@ -1,7 +1,7 @@
 # Todo
 
 **Kind:** Model
-**Source:** parentodo-ios/Parentodo/Sources/Repositories/TodoRecordsRepository.swift
+**Source:** `parentodo-ios/Parentodo/Sources/Repositories/TodoRecordsRepository.swift`
 
 ## Responsibility
 
@@ -18,5 +18,5 @@ Firestore `todos` 컬렉션의 개별 문서를 Swift 값 타입으로 표현한
 
 - `taskType == nil`이면 `TrackClassifier`가 Track 2(Briefing)으로 라우팅한다. 레거시 할일의 안전 기본값.
 - `renderIdentity`는 `id|windowStart|windowEnd|sortOrder|status`를 합친 합성 키로, ForEach에서 스케줄 변경 시 row를 강제로 재생성한다.
-- `sortOrder`의 기본값은 `Int.max`(마이그레이션 전 문서)로, 다음 shift 시 1-based 재배정이 이루어진다. `0`으로 기본값을 주면 invariant 위반이 발생한다.
-- `createdAt`은 `windowStart`가 동일한 경우 `sortOrder` 결정의 타이브레이커로 쓰인다.
+- `sortOrder`는 생성·디코드 시 명시적으로 제공되는 구독 내 순서 축이다. 단독/연쇄 일정 이동은 이 값을 변경하지 않는다.
+- `createdAt`은 `windowStart`가 동일한 경우 화면·연쇄 범위를 정하는 정렬의 타이브레이커이며, 값이 없으면 마지막에 놓고 `id`로 최종 순서를 결정한다.
