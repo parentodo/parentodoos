@@ -52,6 +52,10 @@ Rules가 하지 않는 항목:
 - `onMemberDeletedParentodoDev` / `onMemberDeletedParentodoProd`: Member 문서 삭제 이벤트에서 관련 Todo archive 및 Guide subscription 삭제 cascade를 실행한다.
 - `onGuideUpdatedParentodoDev` / `onGuideUpdatedParentodoProd`: `guides/{guideId}` 문서가 업데이트될 때 `update_policy == "critical"`이고 버전이 증가한 경우, `guide_id`/`guide_version`으로 대상 구독을 찾고 서버 batch로 구독 버전과 대상 Todo window를 갱신한다.
 - `commitChainShift`: 인증된 callable 함수로 chain shift 업데이트를 서버 batch로 커밋하며, 실패 시 Activity에 실패 기록을 남긴다.
+- `createCustomTodos`: 인증된 callable 함수로 커스텀 Todo 생성을 서버 경계에서 처리하며, operation ID로 idempotency를 보장한다.
+- `transitionTodoStatus`: 인증된 callable 함수로 Todo 상태 전환을 서버 경계에서 처리하며, operation ID와 최신 `updated_at` precondition을 사용한다.
+- `archiveTodo`, `restoreTodo`, `hardDeleteExpiredTodo`: 인증된 Todo lifecycle callable 함수다. operation ID와 최신 `updated_at` precondition을 받아 archive·restore·보존 기간이 지난 Todo의 hard delete를 서버에서 처리한다.
+- `restoreMember`, `upgradeGuide`, `unsubscribeGuide`: 인증된 callable 함수다. 각각 Member 및 선택적 Todo 복원, Guide 버전 승격, Guide 구독 해지를 서버에서 처리한다.
 - `acceptJoinFamily`: 인증된 callable 함수로 초대 수락을 서버 트랜잭션에서 처리한다. 삭제 대기 Family, 만료/사용된 invite, 이미 가족에 속한 사용자, `request.auth.uid != userId`는 거부한다.
 - `createFamilyInvite`: 인증된 active parent 전용 callable 함수다. 서버가 token과 충돌 없는 6자리 short code를 생성하고 7일 만료 Invite를 작성한다. 클라이언트의 Invite create/update는 Rules에서 거부하며 `acceptJoinFamily`만 Invite를 갱신한다.
 
