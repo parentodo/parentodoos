@@ -44,8 +44,7 @@ struct HomeViewExtendedRenderTests {
         isDateSkipped: Bool = false
     ) -> CGImage? {
         let view = TodoCompletionDateSheet(
-            selectedDate: selectedDate,
-            isDateSkipped: isDateSkipped,
+            todoTitle: "Test Todo",
             onCancel: {},
             onSave: { _ in }
         )

@@ -155,7 +155,7 @@ private final class RecordingLifecycleAPI: TodoLifecycleAPIClient, @unchecked Se
             expectedUpdatedAt: payload.expectedUpdatedAt
         )
     }
-    func transitionTodoStatus(familyId: String, todoId: String, targetStatus: TodoStatus, expectedUpdatedAt: Date) async throws -> TodoMutationResult { result(at: expectedUpdatedAt) }
+    func transitionTodoStatus(familyId: String, todoId: String, targetStatus: TodoStatus, expectedUpdatedAt: Date, occurredOn: String?) async throws -> TodoMutationResult { result(at: expectedUpdatedAt) }
     func archiveTodo(familyId: String, todoId: String, expectedUpdatedAt: Date) async throws -> TodoMutationResult { calls.append(.archive(familyId: familyId, todoId: todoId, revision: expectedUpdatedAt)); return TodoMutationResult(updatedAt: expectedUpdatedAt, activityId: nil, acknowledgedAt: expectedUpdatedAt) }
     func restoreTodo(familyId: String, todoId: String, expectedUpdatedAt: Date) async throws -> TodoMutationResult { result(at: expectedUpdatedAt) }
     func hardDeleteExpiredTodo(familyId: String, todoId: String, expectedUpdatedAt: Date) async throws -> TodoMutationResult { result(at: expectedUpdatedAt) }

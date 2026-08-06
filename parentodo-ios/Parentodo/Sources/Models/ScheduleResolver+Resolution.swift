@@ -26,6 +26,16 @@ struct ScheduleDateRange {
     let start: Date
     let end: Date
 }
+enum WindowResolutionDiagnostic: Equatable, Sendable {
+    case missingScheduleSource
+    case missingAnchor
+    case malformedCachedWindow
+}
+
+struct WindowResolution: Equatable, Sendable {
+    let window: ResolvedWindow
+    let diagnostic: WindowResolutionDiagnostic?
+}
 
 extension ScheduleResolver {
     static func alignedStart(
@@ -121,6 +131,14 @@ extension ScheduleResolver {
             windowEnd: dateStr,
             precision: .day,
             dueAt: date
+        )
+    }
+    static func fallbackWindow(civilDate: String) -> ResolvedWindow {
+        ResolvedWindow(
+            windowStart: civilDate,
+            windowEnd: civilDate,
+            precision: .day,
+            dueAt: CivilDatePolicy.parse(civilDate)
         )
     }
 }

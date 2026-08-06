@@ -16,7 +16,7 @@
 
 Swift/domain layer가 전체 스케줄 계산과 의료·간격 정책 판정을 계산한다. Round 5의 목표 계약에서 min-interval 판정은 write 거부 게이트가 아니라 read-time 파생 배지(satisfied/violated/unknown)용이다 (`data-model-decisions.md` §2.3 "Min-interval 검증 모델 (Round 5)").
 
-다만 **2026-07-20 현재 구현은 아직 이 목표 계약으로 전환되지 않았다**. iOS의 `ScheduleIntervalValidator`는 이동 전 `minIntervalViolation`을 throw하고, Cloud Functions의 `commitChainShift`는 `min_interval` 충돌 결과를 반환한다. Rules는 실제 날짜 간격을 비교하지는 않지만, min-interval이 있는 Todo의 일정 관련 필드 변경을 `validMinIntervalBoundary`에서 막는다. 이 세 경계의 hard block 제거와 `occurred_on`·파생 배지 구현이 후속 작업이며, `stale_updated_at` 동시성 precondition 거부는 유지한다.
+2026-08-06 Round 5 구현에서 iOS·Cloud Functions·Rules의 min-interval hard block을 제거했다. 완료 시 실제 발생일은 선택적 `occurred_on` civil date로 저장하고, iOS는 min-interval 상태를 `satisfied | violated | unknown` read-time 배지로만 투영한다. 일정 쓰기의 `stale_updated_at` 동시성 precondition 거부는 유지한다. Member 기준일 변경은 `lifecycleOperations`, `lifecycleOperationTargets`, `lifecycleMarkers`의 sealed manifest·chunk·marker 프로토콜로 재계산하며, 완료 후 하나의 요약 Activity를 기록한다.
 
 Rules가 강제하는 항목:
 

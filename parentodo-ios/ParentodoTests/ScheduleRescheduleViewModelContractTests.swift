@@ -49,8 +49,8 @@ struct ScheduleRescheduleViewModelContractTests {
         #expect(panelResult == ["earliest-end", "same-end-earlier-start", "same-end-later-start"])
     }
 
-    @Test("reschedule panel todo surfaces min interval block before save")
-    @MainActor func reschedulePanelTodoSurfacesMinIntervalBlockBeforeSave() async {
+    @Test("reschedule panel Todo persists despite min interval violation")
+    @MainActor func reschedulePanelTodoPersistsDespiteMinIntervalViolation() async {
         let scenario = makeRescheduleScenario()
         let store = scenario.store
         let repo = scenario.repo
@@ -64,15 +64,19 @@ struct ScheduleRescheduleViewModelContractTests {
         #expect(!store.rescheduleItems.map(\.id).contains("done-overdue"))
         #expect(!store.rescheduleItems.map(\.id).contains("active-window"))
 
+        var committed = scenario.target
+        committed.windowStart = "2026-05-15"
+        committed.windowEnd = "2026-05-15"
+        repo.chainShiftTransactionResult = [committed]
         let vm = ScheduleEditViewModel(todo: scenario.target, store: store)
         vm.selectedDate = Date.fromISODateString("2026-05-15")
         await vm.executeShift(mode: .soloRelative)
 
-        #expect(vm.errorMessage?.contains("Earliest allowed date is 2026-05-29") == true)
-        #expect(vm.isDismissed == false)
-        #expect(store.todos.first { $0.id == "dose-2" }?.windowStart == "2026-05-20")
-        #expect(!repo.batchUpdateCalled)
-        #expect(!repo.chainShiftTransactionCalled)
+        #expect(vm.errorMessage == nil)
+        #expect(vm.isDismissed == true)
+        #expect(store.todos.first { $0.id == "dose-2" }?.windowStart == "2026-05-15")
+        #expect(repo.batchUpdateCalled == false)
+        #expect(repo.chainShiftTransactionCalled)
     }
 
     @MainActor

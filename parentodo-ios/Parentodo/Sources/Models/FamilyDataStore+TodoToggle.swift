@@ -9,12 +9,13 @@ private struct TodoToggleContext: Sendable {
     let previousCompletedBy: String?
     let actorMemberId: String
     let previousOccurredOn: String?
+    let occurredOn: String?
 }
 
 extension FamilyDataStore {
     // MARK: - Mutations
 
-    func toggleTodo(_ id: String) {
+    func toggleTodo(_ id: String, occurredOn: String? = nil) {
         guard let familyId,
               let index = todos.firstIndex(where: { $0.id == id }) else { return }
 
@@ -32,7 +33,12 @@ extension FamilyDataStore {
             actorMemberId: actorMemberId
         ) else { return }
 
-        applyTodoToggle(at: index, from: currentStatus, actorMemberId: actorMemberId)
+        applyTodoToggle(
+            at: index,
+            from: currentStatus,
+            actorMemberId: actorMemberId,
+            occurredOn: occurredOn
+        )
         persistTodoToggle(
             TodoToggleContext(
                 familyId: familyId,
@@ -41,8 +47,9 @@ extension FamilyDataStore {
                 currentStatus: currentStatus,
                 previousCompletedAt: previousCompletedAt,
                 previousCompletedBy: previousCompletedBy,
+                actorMemberId: actorMemberId,
                 previousOccurredOn: previousOccurredOn,
-                actorMemberId: actorMemberId
+                occurredOn: currentStatus == .pending ? occurredOn : nil
             )
         )
     }
@@ -76,13 +83,18 @@ extension FamilyDataStore {
         }
     }
 
-    private func applyTodoToggle(at index: Int, from currentStatus: TodoStatus, actorMemberId: String) {
+    private func applyTodoToggle(
+        at index: Int,
+        from currentStatus: TodoStatus,
+        actorMemberId: String,
+        occurredOn: String?
+    ) {
         let newStatus: TodoStatus = currentStatus == .pending ? .done : .pending
         todos[index].status = newStatus
         if newStatus == .done {
             todos[index].completedAt = Date()
             todos[index].completedBy = actorMemberId
-            todos[index].occurredOn = CivilDatePolicy.format(Date())
+            todos[index].occurredOn = occurredOn
         } else {
             todos[index].completedAt = nil
             todos[index].completedBy = nil
@@ -97,7 +109,8 @@ extension FamilyDataStore {
                     familyId: context.familyId,
                     todoId: context.todoId,
                     currentStatus: context.currentStatus,
-                    actorMemberId: context.actorMemberId
+                    actorMemberId: context.actorMemberId,
+                    occurredOn: context.occurredOn
                 )
             } catch {
                 todos[context.index].status = context.currentStatus

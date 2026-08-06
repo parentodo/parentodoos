@@ -52,8 +52,12 @@ struct HomeTodoRow: View {
             },
             onComplete: {
                 onCollapse()
-                onComplete(todo)
-            }
+                Task { @MainActor [onComplete, todo] in
+                    try? await Task.sleep(for: .milliseconds(500))
+                    onComplete(todo)
+                }
+            },
+            intervalStatus: store.intervalStatus(for: todo)
         )
     }
 }
@@ -157,133 +161,5 @@ struct TimeSectionHeader: View {
         .padding(.vertical, HomeViewLayout.sectionVerticalInset)
         .background(Color.white)
         Divider().padding(.leading, DSSpacing.screenMarginMd)
-    }
-}
-
-struct TodoItemRowFigma: View {
-    let todo: Todo
-    let displayTitle: String?
-    let rowID: String
-    let memberName: String?
-    let isExpanded: Bool
-    let deleteTitle: String
-    let archiveTitle: String
-    let canDelete: Bool
-    let canArchive: Bool
-    let onExpand: (() -> Void)?
-    let onScheduleEdit: (() -> Void)?
-    let onDelete: (() -> Void)?
-    let onArchive: (() -> Void)?
-    let onComplete: (() -> Void)?
-
-    init(todo: Todo, rowID: String, memberName: String?) {
-        self.init(
-            todo: todo, displayTitle: nil, rowID: rowID, memberName: memberName, isExpanded: false,
-            deleteTitle: AppStrings.localized("home.lifecycle.delete", defaultValue: "Delete"),
-            archiveTitle: AppStrings.localized("home.lifecycle.archive", defaultValue: "Archive"),
-            canDelete: true, canArchive: true, onExpand: nil, onScheduleEdit: nil,
-            onDelete: nil, onArchive: nil, onComplete: nil
-        )
-    }
-
-    init(
-        todo: Todo, displayTitle: String?, rowID: String, memberName: String?, isExpanded: Bool,
-        deleteTitle: String, archiveTitle: String, canDelete: Bool, canArchive: Bool,
-        onExpand: (() -> Void)?, onScheduleEdit: (() -> Void)?, onDelete: (() -> Void)?,
-        onArchive: (() -> Void)?, onComplete: (() -> Void)?
-    ) {
-        self.todo = todo
-        self.displayTitle = displayTitle
-        self.rowID = rowID
-        self.memberName = memberName
-        self.isExpanded = isExpanded
-        self.deleteTitle = deleteTitle
-        self.archiveTitle = archiveTitle
-        self.canDelete = canDelete
-        self.canArchive = canArchive
-        self.onExpand = onExpand
-        self.onScheduleEdit = onScheduleEdit
-        self.onDelete = onDelete
-        self.onArchive = onArchive
-        self.onComplete = onComplete
-    }
-
-    private var isCompleted: Bool { todo.status == .done }
-
-    var body: some View {
-        VStack(spacing: .zero) {
-            todoRowContent
-            if isExpanded { expansionPanel }
-            Divider().padding(.leading, isExpanded ? DSSpacing.screenMarginMd : HomeViewLayout.expandedDividerInset)
-        }
-        .id(rowID)
-        .accessibilityIdentifier("todo-row-\(todo.id)")
-    }
-
-    private var todoRowContent: some View {
-        HStack(spacing: DSSpacing.gapMd) {
-            statusAndTitle
-            scheduleDate
-        }
-        .padding(.horizontal, DSSpacing.screenMarginMd)
-        .padding(.vertical, DSSpacing.componentPaddingYMd)
-        .background(Color.white)
-        .accessibilityLabel(displayTitle ?? todo.title)
-        .accessibilityHint(
-            isExpanded
-                ? AppStrings.localized(
-                    "home.accessibility.row.collapse_hint",
-                    defaultValue: "Expanded. Double tap to collapse."
-                )
-                : AppStrings.localized(
-                    "home.accessibility.row.expand_hint",
-                    defaultValue: "Double tap to expand."
-                )
-        )
-    }
-
-    private var statusAndTitle: some View {
-        HStack(spacing: DSSpacing.gapMd) {
-            Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 22))
-                .foregroundColor(isCompleted ? .parentodoPinkDark : .gray.opacity(0.3))
-            VStack(alignment: .leading, spacing: HomeViewLayout.compactTextSpacing) {
-                Text(displayTitle ?? todo.title)
-                    .font(.system(size: 16))
-                    .foregroundColor(isCompleted ? .secondary : .primary)
-                    .strikethrough(isCompleted)
-                    .lineLimit(1)
-                if let name = memberName {
-                    Text(name).font(.system(size: 12)).foregroundColor(.parentodoPinkDark)
-                }
-            }
-            Spacer()
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { onExpand?() }
-    }
-
-    private var scheduleDate: some View {
-        Text(
-            WindowDisplayFormatter.format(
-                windowStart: todo.windowStart,
-                windowEnd: todo.windowEnd,
-                precision: todo.precision
-            )
-        )
-            .font(.system(size: 13))
-            .foregroundColor(.secondary)
-            .frame(minWidth: HomeViewLayout.todoDateMinimumSize, minHeight: HomeViewLayout.todoDateMinimumSize)
-            .contentShape(Rectangle())
-            .onTapGesture { onScheduleEdit?() }
-    }
-
-    private var expansionPanel: some View {
-        TodoExpansionPanelView(
-            memo: todo.memo, deleteTitle: deleteTitle, canDelete: canDelete,
-            archiveTitle: archiveTitle, canArchive: canArchive,
-            onDelete: { onDelete?() }, onArchive: { onArchive?() }, onComplete: { onComplete?() }
-        )
-        .transition(.opacity.combined(with: .move(edge: .top)))
     }
 }

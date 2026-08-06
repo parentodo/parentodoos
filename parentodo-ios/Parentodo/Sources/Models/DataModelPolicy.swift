@@ -115,6 +115,9 @@ struct TodoSnapshot: Codable, Equatable, Sendable {
     let updatedBy: String?
     let completedBy: String?
     let completedAt: Date?
+    let occurredOn: String?
+    let subjectName: String?
+    let completerName: String?
 
     init(
         todoId: String,
@@ -131,7 +134,10 @@ struct TodoSnapshot: Codable, Equatable, Sendable {
         subscriptionId: String? = nil,
         updatedBy: String? = nil,
         completedBy: String? = nil,
-        completedAt: Date? = nil
+        completedAt: Date? = nil,
+        occurredOn: String? = nil,
+        subjectName: String? = nil,
+        completerName: String? = nil
     ) {
         self.todoId = todoId
         self.title = title
@@ -148,6 +154,9 @@ struct TodoSnapshot: Codable, Equatable, Sendable {
         self.updatedBy = updatedBy
         self.completedBy = completedBy
         self.completedAt = completedAt
+        self.occurredOn = occurredOn
+        self.subjectName = subjectName
+        self.completerName = completerName
     }
 }
 
@@ -194,14 +203,14 @@ enum TodoActivityAction: Codable, CaseIterable, RawRepresentable, Sendable {
         switch rawValue {
         case ".todoCreated", "todoCreated":
             self = .todoCreated
-        case ".todoDone", "todoDone", ".todoCompleted", "todoCompleted":
+        case ".todoDone", ".todoCompleted", "todoDone", "todoCompleted":
             self = .todoDone
-        case ".todoUndone", "todoUndone", ".todoUncompleted", "todoUncompleted":
+        case ".todoUndone", ".todoUncompleted", "todoUndone", "todoUncompleted":
             self = .todoUndone
         case ".todoSkipped", "todoSkipped":
             self = .todoSkipped
-        case ".todoShifted", "todoShifted", ".todoShiftedSolo", "todoShiftedSolo",
-             ".todoShiftedChain", "todoShiftedChain":
+        case ".todoShifted", ".todoShiftedSolo", ".todoShiftedChain",
+             "todoShifted", "todoShiftedSolo", "todoShiftedChain":
             self = .todoShifted
         case ".todoPinned", "todoPinned":
             self = .todoPinned
@@ -221,7 +230,8 @@ enum TodoActivityAction: Codable, CaseIterable, RawRepresentable, Sendable {
             self = .subscriptionSubscribed
         case ".subscriptionUnsubscribed", "subscriptionUnsubscribed":
             self = .subscriptionUnsubscribed
-        case ".guideUpgradeApplied", "guideUpgradeApplied", ".guideMigrationApplied", "guideMigrationApplied":
+        case ".guideUpgradeApplied", ".guideMigrationApplied",
+             "guideUpgradeApplied", "guideMigrationApplied":
             self = .guideUpgradeApplied
         case ".chainShiftConflict", "chainShiftConflict":
             self = .chainShiftConflict

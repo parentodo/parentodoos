@@ -20,7 +20,8 @@ struct TodoGuideTodoCreate: Codable, Equatable, Sendable, Identifiable {
 
     var todo: Todo {
         Todo(
-            id: id, guideId: guideId, sourceGuideItemId: sourceGuideItemId, subscriptionId: subscriptionId,
+            id: id, guideId: guideId, sourceGuideId: sourceGuideId,
+            sourceGuideItemId: sourceGuideItemId, subscriptionId: subscriptionId,
             title: title, subjectKindOverride: .member, subjectMemberIdOverride: subjectMemberId,
             anchorRef: anchorRef, anchorOffset: nil, scheduleRule: scheduleRule, shiftIntent: .unchanged,
             guideVersion: guideVersion, sortOrder: sortOrder, windowStart: windowStart, windowEnd: windowEnd,

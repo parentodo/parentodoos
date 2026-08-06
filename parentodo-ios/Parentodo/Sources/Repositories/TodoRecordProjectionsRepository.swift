@@ -45,6 +45,8 @@ extension Todo {
         Todo(
             id: id,
             guideId: guideId,
+            sourceGuideId: sourceGuideId,
+            sourceGuideItemId: sourceGuideItemId,
             subscriptionId: subscriptionId,
             title: title,
             subjectKindOverride: subjectKindOverride,

@@ -9,9 +9,13 @@ const {
   planMemberHardDeleteCascade,
   planMemberAnchorRecalculation,
   planFamilyHardDelete,
-  validateMinIntervalChain,
   planChainShiftCommit,
   planCriticalGuideUpgrade,
+  canonicalAnchorSource,
+  anchorFingerprint,
+  anchorChanged,
+  isTerminalMember,
+  terminalMemberReason,
 } = require("../src/lifecycle");
 const {
   operationManifest,
@@ -20,9 +24,69 @@ const {
   targetOrdinal,
   OPERATION_STATES,
   deterministicOperationId,
+  retryBackoff,
+  retryableOperation,
+  canClaimLease,
+  leaseFor,
 } = require("../src/lifecycle-operations");
+const { activityTodoSnapshot, activityActorFields, transitionActivity, anchorRecalcPermanentError } = require("../src/firestore-adapter");
+
+test("retryable operations back off, fence active leases, and preserve terminal failure", () => {
+  const now = new Date("2026-06-01T12:00:00.000Z");
+  assert.equal(retryBackoff(0, now).toISOString(), "2026-06-01T12:00:01.000Z");
+  assert.equal(retryBackoff(99, now).toISOString(), "2026-06-01T12:05:00.000Z");
+  assert.equal(retryableOperation(new Error("boom"), 0, now).state, OPERATION_STATES.RETRYABLE);
+  assert.equal(retryableOperation(new Error("boom"), 4, now).state, OPERATION_STATES.FAILED_PERMANENT);
+  const lease = leaseFor("operation-1", "worker-a", now, 60000);
+  assert.equal(canClaimLease({ lease }, "worker-b", now), false);
+  assert.equal(canClaimLease({ lease }, "worker-b", new Date(now.getTime() + 60000)), true);
+});
+test("anchor recalc failure classification keeps transient retries separate from permanent protocol errors", () => {
+  assert.equal(anchorRecalcPermanentError(new Error("marker_mismatch")), true);
+  assert.equal(anchorRecalcPermanentError(new Error("network unavailable")), false);
+});
+test("transition Activity ABI derives actor identity and dual-writes Todo snapshot identifiers", () => {
+  const actor = { name: "Verified Parent" };
+  assert.deepEqual(activityActorFields("parent-1", actor), {
+    created_by: "parent-1", actor_member_id: "parent-1", actor_name: "Verified Parent",
+  });
+  assert.deepEqual(activityActorFields("system"), {
+    created_by: "system", actor_member_id: null, actor_name: null,
+  });
+  assert.deepEqual(activityTodoSnapshot({ id: "todo-1", occurred_on: "2026-07-04" }), {
+    id: "todo-1", todo_id: "todo-1", occurred_on: "2026-07-04",
+  });
+  const summary = transitionActivity({
+    action: ".memberAnchorRecalculated", familyId: "family-1", now,
+    operationId: "operation-1", extra: { summary: { target_count: 0 } },
+  });
+  assert.equal(summary.created_by, "system");
+  assert.deepEqual(summary.before_snapshot, []);
+  assert.deepEqual(summary.after_snapshot, []);
+  assert.equal(summary.summary.target_count, 0);
+});
 
 
+test("anchor fingerprint ignores non-anchor edits and terminal guards are explicit", () => {
+  const baseline = {
+    birth_date: "2020-01-01T00:00:00.000Z", is_born: true,
+    anchors: { school: { day: "2030-03-02" } }, name: "Before", updated_at: "2026-01-01T00:00:00.000Z",
+  };
+  const auditOnly = { ...baseline, name: "After", updated_at: "2026-01-02T00:00:00.000Z" };
+  assert.deepEqual(Object.keys(canonicalAnchorSource(baseline)), ["birth_date", "is_born", "anchors"]);
+  assert.equal(anchorChanged(baseline, auditOnly), false);
+  assert.equal(anchorChanged(baseline, { ...baseline, birth_date: "2020-01-02T00:00:00.000Z" }), true);
+  assert.equal(isTerminalMember({ archived_at: "2026-01-01T00:00:00.000Z" }), true);
+  assert.equal(terminalMemberReason({ deleted_at: "2026-01-01T00:00:00.000Z" }), "member_deleted");
+  assert.equal(terminalMemberReason(null), "member_missing");
+});
+
+test("anchor operation event identity is deterministic across retries", () => {
+  const fingerprint = anchorFingerprint({ birth_date: "2020-01-02T00:00:00.000Z", is_born: true, anchors: null });
+  const first = deterministicOperationId("member-anchor-recalc-v2", "family-1", "member-1", "event-1", fingerprint, "parentodo-dev");
+  assert.equal(first, deterministicOperationId("member-anchor-recalc-v2", "family-1", "member-1", "event-1", fingerprint, "parentodo-dev"));
+  assert.notEqual(first, deterministicOperationId("member-anchor-recalc-v2", "family-1", "member-1", "event-2", fingerprint, "parentodo-dev"));
+});
 test("operation manifest is frozen, deterministic, and bounded to 400 writes", () => {
   const operationId = deterministicOperationId("cascade", "family-a", "member-a", 1, "pub-hash");
   const targets = Array.from({ length: 501 }, (_, index) => `todo-${String(index).padStart(3, "0")}`);
@@ -45,6 +109,20 @@ test("operation manifest is frozen, deterministic, and bounded to 400 writes", (
   });
   assert.equal(resumed.targets.length, 102);
   assert.equal(resumed.complete, true);
+});
+test("anchor target paging preserves every target across protocol boundary sizes", () => {
+  for (const count of [0, 1, 100, 101, 499, 500, 1001]) {
+    const operationId = `anchor-${count}`;
+    const targets = Array.from({ length: count }, (_, index) => `todo-${String(index).padStart(4, "0")}`);
+    const rows = targetRows({ operationId, targets });
+    const visited = [];
+    for (let cursor = 0; cursor < rows.length; cursor += 100) {
+      visited.push(...rows.slice(cursor, cursor + 100).map((row) => row.targetId));
+    }
+    assert.deepEqual(visited, targets);
+    assert.equal(new Set(visited).size, count);
+    assert.equal(rows.at(-1)?.ordinal ?? null, count ? count - 1 : null);
+  }
 });
 
 const now = new Date("2026-06-01T12:00:00.000Z");
@@ -259,18 +337,6 @@ test("school_entry_date anchor recalculation derives default school entry from b
   assert.equal(updates[0].fields.window_start, "2030-04-01");
 });
 
-test("min interval validator reports hard-block violation", () => {
-  const violations = validateMinIntervalChain([
-    { id: "bcg", sort_order: 1, window_start: "2026-04-28", schedule_rule: { distance: { day: 0 } } },
-    {
-      id: "hep-a",
-      sort_order: 2,
-      window_start: "2026-05-23",
-      schedule_rule: { distance: { day: 25 }, min_interval_from_previous: { day: 28 } },
-    },
-  ]);
-  assert.deepEqual(violations, [{ todoId: "hep-a", previousTodoId: "bcg", requiredDays: 28, actualDays: 25 }]);
-});
 
 test("chain shift commit rejects stale updated_at and emits conflict activity", () => {
   const result = planChainShiftCommit({
@@ -301,7 +367,7 @@ test("chain shift commit rejects stale updated_at and emits conflict activity", 
   assert.deepEqual(result.activity.target_todo_ids, ["t2"]);
 });
 
-test("chain shift commit rejects min-interval violation at server boundary", () => {
+test("chain shift commit permits a min-interval violation while preserving window validation", () => {
   const result = planChainShiftCommit({
     actorMemberId: "parent-1",
     now,
@@ -333,15 +399,8 @@ test("chain shift commit rejects min-interval violation at server boundary", () 
       "hep-a": "2026-06-01T00:00:00.000Z",
     },
   });
-  assert.equal(result.ok, false);
-  assert.equal(result.reason, "min_interval");
-  assert.equal(result.activity.action, ".chainShiftConflict");
-  assert.deepEqual(result.violations, [{
-    todoId: "hep-a",
-    previousTodoId: "bcg",
-    requiredDays: 28,
-    actualDays: 25,
-  }]);
+  assert.equal(result.ok, true);
+  assert.equal(result.todoUpdates[0].fields.window_start, "2026-05-23");
 });
 
 test("critical guide upgrade planner stages a hidden generation and activity", () => {

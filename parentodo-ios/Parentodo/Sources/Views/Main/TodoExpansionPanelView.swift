@@ -9,12 +9,14 @@ struct TodoExpansionPanelView: View {
     let onDelete: () -> Void
     let onArchive: () -> Void
     let onComplete: () -> Void
+    let intervalStatus: IntervalStatus
     @State private var showCheckAnimation = false
 
     var body: some View {
         VStack(spacing: 12) {
             photoPlaceholder
             memoView
+            intervalStatusView
             actions
         }
         .padding(.horizontal, 16)
@@ -41,6 +43,39 @@ struct TodoExpansionPanelView: View {
                 .font(.system(size: 14))
                 .foregroundColor(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+    @ViewBuilder
+    private var intervalStatusView: some View {
+        switch intervalStatus {
+        case .satisfied:
+            EmptyView()
+        case .violated:
+            Label(
+                AppStrings.localized("todo.interval.violated", defaultValue: "Interval conflict"),
+                systemImage: "exclamationmark.triangle.fill"
+            )
+            .font(.system(size: 13, weight: .medium))
+            .foregroundColor(.red)
+            .accessibilityLabel(
+                AppStrings.localized(
+                    "todo.interval.violated.accessibility",
+                    defaultValue: "Minimum interval is not satisfied"
+                )
+            )
+        case .unknown:
+            Label(
+                AppStrings.localized("todo.interval.unknown", defaultValue: "Interval unknown"),
+                systemImage: "questionmark.circle"
+            )
+            .font(.system(size: 13, weight: .medium))
+            .foregroundColor(.secondary)
+            .accessibilityLabel(
+                AppStrings.localized(
+                    "todo.interval.unknown.accessibility",
+                    defaultValue: "Minimum interval cannot be determined"
+                )
+            )
         }
     }
 

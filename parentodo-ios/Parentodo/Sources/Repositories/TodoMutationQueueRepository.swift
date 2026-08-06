@@ -1,23 +1,6 @@
 import Foundation
 @preconcurrency import FirebaseFirestore
 
-enum TodoListenerProjection: Sendable, Equatable {
-    case todos
-    case guideSubscriptions
-}
-
-enum TodoListenerEvent: Sendable {
-    case failed(projection: TodoListenerProjection, message: String)
-    case recovered(projection: TodoListenerProjection)
-}
-
-/// Bridge for existing lifecycle endpoints. Each endpoint must treat an
-/// operation ID as its idempotency key before it is used for a non-Guide drain.
-@MainActor
-protocol TodoServerMutationAPI: Sendable {
-    func apply(_ operation: TodoMutationOperation) async throws -> TodoMutationResult
-}
-
 enum TodoRepositoryMutationError: Error, Sendable {
     case storeUnavailable
     case operationUnavailable
@@ -58,7 +41,8 @@ protocol TodoRepositoryProtocol: Sendable {
         familyId: String,
         todoId: String,
         currentStatus: TodoStatus,
-        actorMemberId: String
+        actorMemberId: String,
+        occurredOn: String?
     ) async throws
     func undoTodoStatus(familyId: String, todoId: String, actorMemberId: String) async throws
     func softDeleteTodo(familyId: String, todoId: String, actorMemberId: String) async throws

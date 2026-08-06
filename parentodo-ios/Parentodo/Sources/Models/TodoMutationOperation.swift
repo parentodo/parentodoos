@@ -50,19 +50,22 @@ struct TodoStatusTransitionPayload: Codable, Hashable, Sendable {
     let to: TodoStatus
     let actorMemberId: String
     let expectedUpdatedAt: Date
+    let occurredOn: String?
 
     init(
         todoId: String = "",
         from: TodoStatus,
         to: TodoStatus,
         actorMemberId: String,
-        expectedUpdatedAt: Date
+        expectedUpdatedAt: Date,
+        occurredOn: String? = nil,
     ) {
         self.todoId = todoId
         self.from = from
         self.to = to
         self.actorMemberId = actorMemberId
         self.expectedUpdatedAt = expectedUpdatedAt
+        self.occurredOn = occurredOn
     }
 
     func withTodoId(_ todoId: String) -> Self {
@@ -71,11 +74,15 @@ struct TodoStatusTransitionPayload: Codable, Hashable, Sendable {
             from: from,
             to: to,
             actorMemberId: actorMemberId,
-            expectedUpdatedAt: expectedUpdatedAt
+            expectedUpdatedAt: expectedUpdatedAt,
+            occurredOn: occurredOn
         )
     }
 
-    var isValid: Bool { !todoId.isEmpty && from != to && !actorMemberId.isEmpty }
+    var isValid: Bool {
+        !todoId.isEmpty && from != to && !actorMemberId.isEmpty &&
+            (occurredOn.map(CivilDatePolicy.isCanonical) ?? true)
+    }
 }
 
 struct TodoScheduleShiftPayload: Codable, Hashable, Sendable {
@@ -160,6 +167,23 @@ struct TodoGuideUnsubscribePayload: Codable, Hashable, Sendable {
     let guideVersion: Int
     let actorMemberId: String
 
+    let expectedSubscriptionUpdatedAt: Date?
+
+    init(
+        subscriptionId: String,
+        subjectMemberId: String,
+        guideId: String,
+        guideVersion: Int,
+        actorMemberId: String,
+        expectedSubscriptionUpdatedAt: Date? = nil
+    ) {
+        self.subscriptionId = subscriptionId
+        self.subjectMemberId = subjectMemberId
+        self.guideId = guideId
+        self.guideVersion = guideVersion
+        self.actorMemberId = actorMemberId
+        self.expectedSubscriptionUpdatedAt = expectedSubscriptionUpdatedAt
+    }
     var isValid: Bool {
         !subscriptionId.isEmpty && subscriptionId == "\(guideId)__\(subjectMemberId)" &&
             !subjectMemberId.isEmpty && !guideId.isEmpty && guideVersion > 0 && !actorMemberId.isEmpty
@@ -173,6 +197,25 @@ struct TodoGuideUpgradePayload: Codable, Hashable, Sendable {
     let guideVersion: Int
     let toVersion: Int
     let actorMemberId: String
+    let expectedSubscriptionUpdatedAt: Date?
+
+    init(
+        subscriptionId: String,
+        subjectMemberId: String,
+        guideId: String,
+        guideVersion: Int,
+        toVersion: Int,
+        actorMemberId: String,
+        expectedSubscriptionUpdatedAt: Date? = nil
+    ) {
+        self.subscriptionId = subscriptionId
+        self.subjectMemberId = subjectMemberId
+        self.guideId = guideId
+        self.guideVersion = guideVersion
+        self.toVersion = toVersion
+        self.actorMemberId = actorMemberId
+        self.expectedSubscriptionUpdatedAt = expectedSubscriptionUpdatedAt
+    }
 
     var isValid: Bool {
         !subscriptionId.isEmpty && subscriptionId == "\(guideId)__\(subjectMemberId)" &&

@@ -617,3 +617,76 @@ struct ScheduleResolverInvariantTests {
         }
     }
 }
+@Suite("ScheduleResolver.resolveWindow")
+struct ScheduleResolverWindowTests {
+    @Test("missing schedule source returns cached window with diagnostic")
+    func missingScheduleSourceUsesCachedWindow() {
+        let todo = makeWindowTodo(scheduleRule: nil)
+
+        let resolution = ScheduleResolver.resolveWindow(todo: todo, anchor: makeDate(year: 2026, month: 5, day: 1))
+
+        #expect(resolution.window.windowStart == "2026-06-01")
+        #expect(resolution.window.windowEnd == "2026-06-07")
+        #expect(resolution.diagnostic == .missingScheduleSource)
+    }
+
+    @Test("missing anchor returns cached window with diagnostic")
+    func missingAnchorUsesCachedWindow() {
+        let todo = makeWindowTodo(scheduleRule: ScheduleRule(distance: DateComponents(day: 10)))
+
+        let resolution = ScheduleResolver.resolveWindow(todo: todo, anchor: nil)
+
+        #expect(resolution.window.windowStart == "2026-06-01")
+        #expect(resolution.diagnostic == .missingAnchor)
+    }
+
+    @Test("malformed cached window returns safe fallback")
+    func malformedCachedWindowUsesSafeFallback() {
+        let todo = makeWindowTodo(scheduleRule: nil, windowStart: "invalid", windowEnd: "2026-06-07")
+
+        let resolution = ScheduleResolver.resolveWindow(todo: todo, anchor: nil)
+
+        #expect(resolution.window.windowStart == "1970-01-01")
+        #expect(resolution.window.windowEnd == "1970-01-01")
+        #expect(resolution.diagnostic == .malformedCachedWindow)
+    }
+
+    @Test("occurrence date does not affect resolved schedule window")
+    func occurrenceDateDoesNotAffectResolvedWindow() {
+        let anchor = makeDate(year: 2026, month: 5, day: 1)
+        let rule = ScheduleRule(distance: DateComponents(day: 10))
+        let noOccurrence = makeWindowTodo(scheduleRule: rule, occurredOn: nil)
+        let pastOccurrence = makeWindowTodo(scheduleRule: rule, occurredOn: "2020-01-01")
+        let futureOccurrence = makeWindowTodo(scheduleRule: rule, occurredOn: "2030-01-01")
+
+        let expected = ScheduleResolver.resolveWindow(todo: noOccurrence, anchor: anchor)
+        #expect(ScheduleResolver.resolveWindow(todo: pastOccurrence, anchor: anchor) == expected)
+        #expect(ScheduleResolver.resolveWindow(todo: futureOccurrence, anchor: anchor) == expected)
+    }
+
+    private func makeWindowTodo(
+        scheduleRule: ScheduleRule?,
+        windowStart: String = "2026-06-01",
+        windowEnd: String = "2026-06-07",
+        occurredOn: String? = nil
+    ) -> Todo {
+        Todo(
+            id: "window-todo",
+            guideId: "guide-1",
+            subscriptionId: "subscription-1",
+            title: "Todo",
+            scheduleRule: scheduleRule,
+            sortOrder: 1,
+            windowStart: windowStart,
+            windowEnd: windowEnd,
+            precision: .week,
+            dueAt: nil,
+            memo: nil,
+            status: .done,
+            completedAt: nil,
+            occurredOn: occurredOn,
+            taskType: nil,
+            createdAt: nil
+        )
+    }
+}

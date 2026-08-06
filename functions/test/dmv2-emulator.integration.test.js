@@ -5,14 +5,16 @@ const admin = require("firebase-admin");
 const { getFirestore, Timestamp } = require("firebase-admin/firestore");
 const {
   purgeExpiredTerminalOperations,
+  purgeExpiredAnchorRecalculations,
   recalculateMemberAnchors,
-  createLifecycleOperation,
-  claimLifecycleOperationChunk,
-  finalizeLifecycleOperation,
-  permanentlyFailLifecycleOperation,
+  discoverAnchorRecalculations,
+  setAnchorRecalculationHooks,
+  resumeAnchorRecalculation,
+  applyCriticalGuideUpgrade,
   deterministicTodoId,
+  upgradeGuide,
+  unsubscribeGuide,
 } = require("../src/firestore-adapter");
-const { deterministicMarkerId } = require("../src/lifecycle-operations");
 
 const PROJECT_ID = process.env.GCLOUD_PROJECT || "parentodo-4e4c6";
 const AUTH_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST || "127.0.0.1:9099";
@@ -232,6 +234,14 @@ test("status transition, archive, restore, and hard-delete prove state and Activ
   assert.equal(typeof todo.completed_at?.toDate, "function");
   assert.equal(todo.completed_by, parentId);
   const completedAt = iso(todo.completed_at);
+  const doneActivity = (await activities(familyRef, todoId)).find((row) => row.action === ".todoDone");
+  assert.equal(doneActivity.created_by, parentId);
+  assert.equal(doneActivity.actor_member_id, parentId);
+  assert.equal(doneActivity.actor_name, "Parent");
+  assert.equal(doneActivity.before_snapshot[0].id, todoId);
+  assert.equal(doneActivity.before_snapshot[0].todo_id, todoId);
+  assert.equal(doneActivity.after_snapshot[0].id, todoId);
+  assert.equal(doneActivity.after_snapshot[0].todo_id, todoId);
   result = await callable("archiveTodo", user.idToken, { operationId: id("archive-op"), todoId, expectedUpdatedAt: iso(todo.updated_at) });
   assert.equal(result.response.ok, true, JSON.stringify(result.body));
   todo = await read(familyRef.collection("todos").doc(todoId));
@@ -261,8 +271,628 @@ test("status transition, archive, restore, and hard-delete prove state and Activ
   assert.equal(result.response.ok, true, JSON.stringify(result.body));
   assert.equal(await read(familyRef.collection("todos").doc(expiringId)), null);
 });
+test("status transition persists canonical occurred_on, clears it on revert, and validates optional input", async () => {
+  const { user, familyRef, parentId } = await fixture("status-occurred-on");
+  const todoId = id("occurred-on");
+  let todo = await seedTodo(familyRef, todoId);
+  const operationId = id("occurred-on-done");
+  let result = await callable("transitionTodoStatus", user.idToken, {
+    operationId, todoId, targetStatus: "done", expectedUpdatedAt: iso(todo.updated_at), occurred_on: "2026-07-04",
+  });
+  assert.equal(result.response.ok, true, JSON.stringify(result.body));
+  todo = await read(familyRef.collection("todos").doc(todoId));
+  assert.equal(todo.occurred_on, "2026-07-04");
+  assert.equal(todo.completed_by, parentId);
+  assert.equal(typeof todo.completed_at?.toDate, "function");
+  const doneUpdatedAt = iso(todo.updated_at);
+  const doneActivity = (await activities(familyRef, todoId)).find((row) => row.operation_id === operationId);
+  assert.equal(doneActivity.after_snapshot[0].occurred_on, "2026-07-04");
+
+  result = await callable("transitionTodoStatus", user.idToken, {
+    operationId, todoId, targetStatus: "done", expectedUpdatedAt: doneUpdatedAt, occurred_on: "2026-07-04",
+  });
+  assert.equal(result.response.ok, true, JSON.stringify(result.body));
+  assert.equal(result.body.data.replayed, true);
+  await expectError("transitionTodoStatus", user.idToken, {
+    operationId,
+    todoId,
+    targetStatus: "done",
+    expectedUpdatedAt: doneUpdatedAt,
+    occurred_on: "2026-07-05",
+  }, "INVALID_ARGUMENT");
+
+  result = await callable("transitionTodoStatus", user.idToken, {
+    operationId: id("occurred-on-revert"), todoId, targetStatus: "pending", expectedUpdatedAt: doneUpdatedAt,
+  });
+  assert.equal(result.response.ok, true, JSON.stringify(result.body));
+  todo = await read(familyRef.collection("todos").doc(todoId));
+  assert.equal(todo.completed_at, null);
+  assert.equal(todo.completed_by, null);
+  assert.equal(todo.occurred_on, null);
+
+  const missingId = id("occurred-on-missing");
+  let missing = await seedTodo(familyRef, missingId);
+  result = await callable("transitionTodoStatus", user.idToken, {
+    operationId: id("occurred-on-missing-op"), todoId: missingId, targetStatus: "done", expectedUpdatedAt: iso(missing.updated_at),
+  });
+  assert.equal(result.response.ok, true, JSON.stringify(result.body));
+  missing = await read(familyRef.collection("todos").doc(missingId));
+  assert.equal(missing.occurred_on, null);
+
+  const nullId = id("occurred-on-null");
+  let nullTodo = await seedTodo(familyRef, nullId);
+  result = await callable("transitionTodoStatus", user.idToken, {
+    operationId: id("occurred-on-null-op"), todoId: nullId, targetStatus: "done", expectedUpdatedAt: iso(nullTodo.updated_at), occurred_on: null,
+  });
+  assert.equal(result.response.ok, true, JSON.stringify(result.body));
+  nullTodo = await read(familyRef.collection("todos").doc(nullId));
+  assert.equal(nullTodo.occurred_on, null);
+
+  const invalidId = id("occurred-on-invalid");
+  const invalid = await seedTodo(familyRef, invalidId);
+  await expectError("transitionTodoStatus", user.idToken, {
+    operationId: id("occurred-on-invalid-op"), todoId: invalidId, targetStatus: "done",
+    expectedUpdatedAt: iso(invalid.updated_at), occurred_on: "2026-02-30",
+  }, "INVALID_ARGUMENT");
+  assert.equal((await read(familyRef.collection("todos").doc(invalidId))).status, "pending");
+});
 
 
+test("anchor recalculation resumes 501 targets and emits one terminal summary", async () => {
+  const { familyId, familyRef, childId } = await fixture("anchor-recalc");
+  const memberRef = familyRef.collection("members").doc(childId);
+  const beforeMember = (await memberRef.get()).data();
+  const afterMember = {
+    ...beforeMember,
+    birth_date: Timestamp.fromDate(new Date("2019-01-01T00:00:00Z")),
+    updated_at: timestamp(),
+  };
+  await memberRef.set(afterMember);
+
+  const targetIds = Array.from({ length: 501 }, (_, index) => id(`anchor-target-${index}`));
+  for (let offset = 0; offset < targetIds.length; offset += 400) {
+    const batch = db.batch();
+    for (const targetId of targetIds.slice(offset, offset + 400)) {
+      batch.set(familyRef.collection("todos").doc(targetId), {
+        title: targetId,
+        status: "pending",
+        subject_kind: "member",
+        subject_member_id: childId,
+        subscription_id: id("anchor-subscription"),
+        guide_id: id("anchor-guide"),
+        window_start: "2026-01-01",
+        window_end: "2026-01-01",
+        precision: "day",
+        anchor_ref: { member_id: childId, owner_member_id: childId, kind: "birth_date" },
+        schedule_rule: { calendar: "gregorian", distance: { month: 1 } },
+        shift_intent: { kind: "none" },
+        created_at: timestamp(),
+        updated_at: timestamp(),
+      });
+    }
+    await batch.commit();
+  }
+
+  const eventId = id("anchor-event");
+  const generationCrashes = new Set();
+  let effectCrashPending = true;
+  let finalizerCrashPending = true;
+  setAnchorRecalculationHooks({
+    generationPage: async ({ cursor, pageSize }) => {
+      const boundary = cursor === null ? "first" : (pageSize === 0 ? "final" : "middle");
+      if (!generationCrashes.has(boundary)) {
+        generationCrashes.add(boundary);
+        throw new Error(`injected_generation_${boundary}`);
+      }
+    },
+    effectChunk: async () => {
+      if (effectCrashPending) {
+        effectCrashPending = false;
+        throw new Error("injected_effect_chunk");
+      }
+    },
+    finalizerCommit: async () => {
+      if (finalizerCrashPending) {
+        finalizerCrashPending = false;
+        throw new Error("injected_finalizer");
+      }
+    },
+  });
+  let result = await recalculateMemberAnchors(
+    DATABASE_ID,
+    familyId,
+    childId,
+    beforeMember,
+    afterMember,
+    eventId
+  );
+  const initialOperation = await familyRef.collection("lifecycleOperations")
+    .where("type", "==", "member-anchor-recalc-v2")
+    .where("event_id", "==", eventId)
+    .limit(1)
+    .get();
+  assert.equal(initialOperation.empty, false);
+  assert.equal(initialOperation.docs[0].data().generation_cursor, null);
+  assert.equal(initialOperation.docs[0].data().cursor, 0);
+  assert.equal((await familyRef.collection("lifecycleMarkers")
+    .where("operation_id", "==", initialOperation.docs[0].id).get()).size, 0);
+  for (let attempt = 0; attempt < 40 && result.state !== "completed"; attempt += 1) {
+    const operation = await familyRef.collection("lifecycleOperations")
+      .where("type", "==", "member-anchor-recalc-v2")
+      .where("event_id", "==", eventId)
+      .limit(1)
+      .get();
+    assert.equal(operation.empty, false);
+    try {
+      if (attempt % 3 === 0) {
+        const concurrent = await Promise.all([
+          resumeAnchorRecalculation(DATABASE_ID, familyId, operation.docs[0].id),
+          resumeAnchorRecalculation(DATABASE_ID, familyId, operation.docs[0].id),
+        ]);
+        result = concurrent.at(-1);
+      } else {
+        result = await resumeAnchorRecalculation(DATABASE_ID, familyId, operation.docs[0].id);
+      }
+    } catch (error) {
+      assert.match(error.message, /^injected_generation_/);
+    }
+  }
+  const recoveredOperation = (await familyRef.collection("lifecycleOperations")
+    .doc(result.operationId).get()).data();
+  assert.equal(recoveredOperation.generation_cursor, [...targetIds].sort().at(-1));
+  assert.equal(recoveredOperation.cursor, 501);
+  setAnchorRecalculationHooks();
+
+  assert.equal(result.state, "completed");
+  const markers = await familyRef.collection("lifecycleMarkers")
+    .where("operation_id", "==", result.operationId)
+    .get();
+  assert.equal(markers.size, 501);
+  const summaries = await familyRef.collection("activities")
+    .where("operation_id", "==", result.operationId)
+    .get();
+  assert.equal(summaries.size, 1);
+  assert.equal(summaries.docs[0].data().summary.target_count, 501);
+  assert.equal(summaries.docs[0].data().summary.changed, 501);
+  assert.deepEqual([...generationCrashes].sort(), ["final", "first", "middle"]);
+  assert.equal(effectCrashPending, false);
+  assert.equal(finalizerCrashPending, false);
+});
+
+test("anchor recalculation discovery fairly cycles stable due operations", async () => {
+  const { familyRef } = await fixture("anchor-discovery");
+  const cursorRef = db.collection("systemLifecycleCursors").doc("member-anchor-recalc-v2-running");
+  await cursorRef.delete();
+
+  const dueAt = Timestamp.fromDate(new Date("2025-01-01T00:00:00Z"));
+  const operationIds = Array.from({ length: 20 }, (_, index) => id(`discovery-${String(index).padStart(2, "0")}`));
+  const batch = db.batch();
+  for (const operationId of operationIds) {
+    batch.set(familyRef.collection("lifecycleOperations").doc(operationId), {
+      type: "member-anchor-recalc-v2",
+      state: "running",
+      next_retry_at: dueAt,
+    });
+  }
+  await batch.commit();
+
+  const discovered = new Set();
+  for (let pass = 0; pass < 4; pass += 1) {
+    const rows = await discoverAnchorRecalculations(db, "running", new Date("2026-01-01T00:00:00Z"));
+    rows.forEach((row) => discovered.add(row.id));
+  }
+
+  assert.deepEqual([...discovered].sort(), operationIds.sort());
+  const cursor = (await cursorRef.get()).data();
+  assert.equal(typeof cursor.document_path, "string");
+
+  await cursorRef.delete();
+  let oldestVisits = 0;
+  const arrivalIds = [];
+  for (let pass = 0; pass < 8; pass += 1) {
+    const arrivalId = id(`z-arrival-${pass}`);
+    arrivalIds.push(arrivalId);
+    await familyRef.collection("lifecycleOperations").doc(arrivalId).set({
+      type: "member-anchor-recalc-v2",
+      state: "running",
+      next_retry_at: dueAt,
+    });
+    const rows = await discoverAnchorRecalculations(db, "running", new Date("2026-01-01T00:00:00Z"));
+    if (rows.some((row) => row.id === operationIds[0])) oldestVisits += 1;
+  }
+  assert.ok(oldestVisits >= 2, `oldest due operation was visited only ${oldestVisits} time(s)`);
+
+
+  const cleanup = db.batch();
+  for (const operationId of operationIds) {
+    cleanup.delete(familyRef.collection("lifecycleOperations").doc(operationId));
+  }
+  for (const arrivalId of arrivalIds) {
+    cleanup.delete(familyRef.collection("lifecycleOperations").doc(arrivalId));
+  }
+  cleanup.delete(cursorRef);
+  await cleanup.commit();
+
+  const loneId = id("discovery-lone");
+  await familyRef.collection("lifecycleOperations").doc(loneId).set({
+    type: "member-anchor-recalc-v2",
+    state: "running",
+    next_retry_at: dueAt,
+  });
+  const first = await discoverAnchorRecalculations(db, "running", new Date("2026-01-01T00:00:00Z"));
+  const second = await discoverAnchorRecalculations(db, "running", new Date("2026-01-01T00:00:00Z"));
+  assert.deepEqual(first.map((row) => row.id), [loneId]);
+  assert.deepEqual(second.map((row) => row.id), [loneId]);
+});
+
+test("anchor discovery index failure is retryable and has zero effects", async () => {
+  const { familyRef } = await fixture("anchor-index-failure");
+  const operationRef = familyRef.collection("lifecycleOperations").doc(id("index-failure-op"));
+  const dueAt = Timestamp.fromDate(new Date("2025-01-01T00:00:00Z"));
+  await operationRef.set({
+    type: "member-anchor-recalc-v2",
+    state: "running",
+    sealed: true,
+    cursor: 0,
+    targetCount: 1,
+    next_retry_at: dueAt,
+    updated_at: dueAt,
+  });
+  setAnchorRecalculationHooks({
+    discovery: async () => {
+      const error = new Error("injected missing index");
+      error.code = "failed-precondition";
+      throw error;
+    },
+  });
+  await assert.rejects(
+    resumeAnchorRecalculation(DATABASE_ID, null, null, new Date("2026-01-01T00:00:00Z")),
+    (error) => error.code === "anchor_recalculation_discovery_failed"
+      && error.retryable === true
+      && error.discoveryFailures.length === 4
+      && error.discoveryFailures.every((failure) => (
+        failure.event === undefined
+          && failure.code === "failed-precondition"
+          && ["generatingTargets", "running", "retryable", "finalizing"].includes(failure.state)
+      ))
+  );
+  setAnchorRecalculationHooks();
+  assert.equal((await familyRef.collection("lifecycleMarkers").get()).size, 0);
+  assert.equal((await operationRef.get()).data().cursor, 0);
+});
+
+test("anchor retention purges unsealed terminal metadata after seven days and sealed after thirty", async () => {
+  const { familyRef } = await fixture("anchor-retention");
+  const now = new Date("2026-08-06T12:00:00Z");
+  const old = (days) => Timestamp.fromDate(new Date(now.getTime() - days * 86400000));
+  const rows = {
+    unsealedOld: { sealed: false, updated_at: old(8) },
+    unsealedOld2: { sealed: false, updated_at: old(9) },
+    unsealedOld3: { sealed: false, updated_at: old(10) },
+    unsealedFresh: { sealed: false, updated_at: old(6) },
+    sealedOld: { sealed: true, updated_at: old(31) },
+    sealedOld2: { sealed: true, updated_at: old(32) },
+    sealedOld3: { sealed: true, updated_at: old(33) },
+    sealedFresh: { sealed: true, updated_at: old(29) },
+  };
+  for (const [name, fields] of Object.entries(rows)) {
+    await familyRef.collection("lifecycleOperations").doc(id(name)).set({
+      type: "member-anchor-recalc-v2",
+      state: "failedPermanent",
+      ...fields,
+    });
+  }
+
+  const result = await purgeExpiredAnchorRecalculations(DATABASE_ID, now, 4);
+  assert.equal(result.deleted, 4);
+  const remainingUnsealed = await familyRef.collection("lifecycleOperations")
+    .where("sealed", "==", false)
+    .where("state", "==", "failedPermanent")
+    .get();
+  const remainingSealed = await familyRef.collection("lifecycleOperations")
+    .where("sealed", "==", true)
+    .where("state", "==", "failedPermanent")
+    .get();
+  assert.equal(remainingUnsealed.size, 2);
+  assert.equal(remainingSealed.size, 2);
+  assert.equal((await familyRef.collection("lifecycleOperations").doc(id("unsealedFresh")).get()).exists, true);
+  assert.equal((await familyRef.collection("lifecycleOperations").doc(id("sealedFresh")).get()).exists, true);
+});
+
+test("guide upgrade insert, replay, and delete preserve deterministic Todo identity", async () => {
+  const { familyRef, parentId } = await fixture("guide-v2");
+  const guideId = id("guide-v2");
+  const subscriptionId = `${guideId}__${parentId}`;
+  const subscriptionRef = familyRef.collection("guideSubscriptions").doc(subscriptionId);
+  await subscriptionRef.set({
+    guide_id: guideId,
+    subject_member_id: parentId,
+    guide_version: 1,
+    guide_hash: "v1",
+    anchor_ref: { member_id: parentId, owner_member_id: parentId, kind: "birth_date" },
+    active: true,
+    updated_at: timestamp(),
+  });
+
+  const item = (itemId, order) => ({
+    id: itemId,
+    title: itemId,
+    sort_order: order,
+    task_type: "deadline",
+    schedule_rule: { calendar: "gregorian", distance: { day: order }, windowDuration: { day: 1 } },
+  });
+  const todoIds = Object.fromEntries(["A", "B", "C", "X"].map((itemId) => [
+    itemId,
+    deterministicTodoId(subscriptionId, itemId),
+  ]));
+  for (const [order, itemId] of ["A", "B", "C"].entries()) {
+    await seedTodo(familyRef, todoIds[itemId], {
+      guide_id: guideId,
+      subscription_id: subscriptionId,
+      source_guide_item_id: itemId,
+      subject_member_id: parentId,
+      anchor_ref: { member_id: parentId, owner_member_id: parentId, kind: "birth_date" },
+      schedule_rule: item(itemId, order + 1).schedule_rule,
+      shift_intent: { kind: "none" },
+      guide_version: 1,
+    });
+  }
+
+  await applyCriticalGuideUpgrade(
+    DATABASE_ID,
+    guideId,
+    { hash: "v2", items: [item("A", 1), item("X", 2), item("B", 3), item("C", 4)] },
+    2,
+    new Date("2026-08-06T12:00:00Z"),
+    { familyId: familyRef.id }
+  );
+  assert.equal((await familyRef.collection("todos").doc(todoIds.X).get()).exists, true);
+  for (const itemId of ["A", "B", "C"]) {
+    assert.equal((await familyRef.collection("todos").doc(todoIds[itemId]).get()).exists, true);
+  }
+
+  const replay = await applyCriticalGuideUpgrade(
+    DATABASE_ID,
+    guideId,
+    { hash: "v2", items: [item("A", 1), item("X", 2), item("B", 3), item("C", 4)] },
+    2,
+    new Date("2026-08-06T12:01:00Z"),
+    { familyId: familyRef.id }
+  );
+  assert.deepEqual(replay.results, []);
+
+  await applyCriticalGuideUpgrade(
+    DATABASE_ID,
+    guideId,
+    { hash: "v3", items: [item("A", 1)] },
+    3,
+    new Date("2026-08-06T12:02:00Z"),
+    { familyId: familyRef.id }
+  );
+  assert.equal((await familyRef.collection("todos").doc(todoIds.A).get()).data().status, "pending");
+  for (const itemId of ["X", "B", "C"]) {
+    const removed = (await familyRef.collection("todos").doc(todoIds[itemId]).get()).data();
+    assert.equal(removed.status, "archived");
+    assert.equal(removed.subscription_id, null);
+  }
+
+  const deletionActivities = await familyRef.collection("activities")
+    .where("action", "==", ".guideUpgradeApplied")
+    .get();
+  const deletionActivity = deletionActivities.docs
+    .map((row) => row.data())
+    .find((activity) => activity.after_snapshot?.some((todo) => todo.id === todoIds.B && todo.status === "archived"));
+  assert.ok(deletionActivity);
+
+  await applyCriticalGuideUpgrade(
+    DATABASE_ID,
+    guideId,
+    { hash: "v4", items: [item("A", 1), item("B", 2)] },
+    4,
+    new Date("2026-08-06T12:03:00Z"),
+    { familyId: familyRef.id }
+  );
+  const reintroduced = (await familyRef.collection("todos").doc(todoIds.B).get()).data();
+  assert.equal(reintroduced.status, "pending");
+  assert.equal(reintroduced.archived_at, null);
+  assert.equal(reintroduced.archived_by, null);
+  assert.equal(reintroduced.previous_status, null);
+});
+
+test("Guide callable receipts replay before stale subscription OCC", async () => {
+  const { user, familyRef, childId } = await fixture("guide-callable-replay");
+  const guideId = id("guide-callable-replay");
+  const subscriptionId = `${guideId}__${childId}`;
+  const subscriptionRef = familyRef.collection("guideSubscriptions").doc(subscriptionId);
+  const initialUpdatedAt = timestamp();
+  await subscriptionRef.set({
+    guide_id: guideId, subject_member_id: childId, guide_version: 1, guide_hash: "v1",
+    active: true, revision: 1, updated_at: initialUpdatedAt,
+  });
+  await db.collection("guides").doc(guideId).set({
+    guide_id: guideId, active_version: 2, active_hash: "v2", hash: "v2",
+    items: [{
+      id: "exact-replay", title: "Exact replay", sort_order: 1,
+      schedule_rule: { calendar: "gregorian", distance: { day: 1 } },
+    }],
+  });
+
+  const upgradePayload = {
+    operationId: id("guide-callable-upgrade"), guideId, subjectMemberId: childId, toVersion: 2,
+    expectedSubscriptionUpdatedAt: iso(initialUpdatedAt),
+  };
+  const upgraded = await callable("upgradeGuide", user.idToken, upgradePayload);
+  assert.equal(upgraded.response.ok, true, JSON.stringify(upgraded.body));
+  const upgradeReplay = await callable("upgradeGuide", user.idToken, {
+    ...upgradePayload,
+    expectedSubscriptionUpdatedAt: "2000-01-01T00:00:00.000Z",
+  });
+  assert.equal(upgradeReplay.response.ok, true, JSON.stringify(upgradeReplay.body));
+  assert.equal(upgradeReplay.body.data.idempotent, true);
+
+  const unsubscribePayload = {
+    operationId: id("guide-callable-unsubscribe"), guideId, subjectMemberId: childId,
+    expectedSubscriptionUpdatedAt: iso((await subscriptionRef.get()).data().updated_at),
+  };
+  const unsubscribed = await callable("unsubscribeGuide", user.idToken, unsubscribePayload);
+  assert.equal(unsubscribed.response.ok, true, JSON.stringify(unsubscribed.body));
+  const unsubscribeReplay = await callable("unsubscribeGuide", user.idToken, {
+    ...unsubscribePayload,
+    expectedSubscriptionUpdatedAt: "2000-01-01T00:00:00.000Z",
+  });
+  assert.equal(unsubscribeReplay.response.ok, true, JSON.stringify(unsubscribeReplay.body));
+  assert.equal(unsubscribeReplay.body.data.idempotent, true);
+});
+test("guide upgrade resumes after a crash between finalizer pages", async () => {
+  const { user, familyRef, parentId, childId } = await fixture("guide-finalizer-resume");
+  const guideId = id("guide-finalizer-resume");
+  const subscriptionId = `${guideId}__${childId}`;
+  const subscriptionUpdatedAt = timestamp();
+  await familyRef.collection("guideSubscriptions").doc(subscriptionId).set({
+    guide_id: guideId,
+    subject_member_id: childId,
+    guide_version: 1,
+    guide_hash: "v1",
+    anchor_ref: { member_id: childId, owner_member_id: childId, kind: "birth_date" },
+    active: true,
+    updated_at: subscriptionUpdatedAt,
+  });
+  const guideItems = Array.from({ length: 501 }, (_, index) => ({
+    id: `item-${String(index).padStart(3, "0")}`,
+    title: `Item ${index}`,
+    sort_order: index,
+    task_type: "deadline",
+    schedule_rule: { calendar: "gregorian", distance: { day: index }, windowDuration: { day: 1 } },
+  }));
+  for (let offset = 0; offset < 500; offset += 400) {
+    const batch = db.batch();
+    for (const item of guideItems.slice(offset, Math.min(offset + 400, 500))) {
+      const todoId = deterministicTodoId(subscriptionId, item.id);
+      batch.set(familyRef.collection("todos").doc(todoId), {
+        guide_id: guideId,
+        subscription_id: subscriptionId,
+        source_guide_item_id: item.id,
+        subject_member_id: childId,
+        subject_kind: "member",
+        anchor_ref: { member_id: childId, owner_member_id: childId, kind: "birth_date" },
+        schedule_rule: item.schedule_rule,
+        shift_intent: { kind: "none" },
+        status: "pending",
+        title: item.title,
+        window_start: "2026-01-01",
+        window_end: "2026-01-01",
+        guide_version: 1,
+        created_at: timestamp(),
+        updated_at: timestamp(),
+      });
+    }
+    await batch.commit();
+  }
+  const upgradedItems = [guideItems[0], guideItems.at(-1)];
+  const operationId = id("guide-finalizer-operation");
+  await db.collection("guides").doc(guideId).set({
+    guide_id: guideId,
+    active_version: 2,
+    active_hash: "v2",
+    hash: "v2",
+    items: upgradedItems,
+  });
+
+  let crashPending = true;
+  setAnchorRecalculationHooks({
+    guideFinalizerPage: async ({ cursor, totalEntries }) => {
+      if (cursor > 0 && totalEntries > 498 && crashPending) {
+        crashPending = false;
+        throw new Error("injected_guide_finalizer_crash");
+      }
+    },
+  });
+  await assert.rejects(
+    upgradeGuide(
+      DATABASE_ID,
+      {
+        uid: user.uid,
+        familyId: familyRef.id,
+        actorMemberId: parentId,
+        operationId,
+        guideId,
+        subjectMemberId: childId,
+        toVersion: 2,
+        expectedSubscriptionUpdatedAt: subscriptionUpdatedAt,
+      },
+      new Date("2026-08-06T12:00:00Z")
+    ),
+    /injected_guide_finalizer_crash/
+  );
+  assert.equal((await familyRef.collection("guideSubscriptions").doc(subscriptionId).get()).data().guide_version, 1);
+  const stagedSubscription = (await familyRef.collection("guideSubscriptions").doc(subscriptionId).get()).data();
+  await unsubscribeGuide(
+    DATABASE_ID,
+    {
+      uid: user.uid,
+      familyId: familyRef.id,
+      actorMemberId: parentId,
+      operationId: id("guide-finalizer-unsubscribe"),
+      guideId,
+      subjectMemberId: childId,
+      expectedSubscriptionUpdatedAt: stagedSubscription.updated_at,
+    },
+    new Date("2026-08-06T12:00:30Z")
+  );
+  await assert.rejects(
+    upgradeGuide(
+      DATABASE_ID,
+      {
+        uid: user.uid,
+        familyId: familyRef.id,
+        actorMemberId: parentId,
+        operationId,
+        guideId,
+        subjectMemberId: childId,
+        toVersion: 2,
+        expectedSubscriptionUpdatedAt: subscriptionUpdatedAt,
+      },
+      new Date("2026-08-06T12:00:40Z")
+    ),
+    /stale_subscription_updated_at/
+  );
+  setAnchorRecalculationHooks();
+  const unsubscribed = (await familyRef.collection("guideSubscriptions").doc(subscriptionId).get()).data();
+  assert.equal(unsubscribed.active, false);
+  assert.equal(unsubscribed.pending_generation, null);
+  const superseded = await familyRef.collection("lifecycleOperations")
+    .where("terminal_reason", "==", "subscription_unsubscribed")
+    .get();
+  assert.equal(superseded.size, 1);
+  assert.equal(superseded.docs[0].data().state, "superseded");
+  const prematureActivities = await familyRef.collection("activities")
+    .where("action", "==", ".guideUpgradeApplied")
+    .get();
+  assert.equal(prematureActivities.size, 0);
+  await familyRef.collection("guideSubscriptions").doc(subscriptionId).update({
+    active: true,
+    unsubscribed_at: null,
+    guide_version: 1,
+    updated_at: timestamp(),
+  });
+  const laterItem = { ...guideItems[0], title: "Later canonical title" };
+  await applyCriticalGuideUpgrade(
+    DATABASE_ID,
+    guideId,
+    { hash: "v3", items: [laterItem] },
+    3,
+    new Date("2026-08-06T12:01:00Z"),
+    { familyId: familyRef.id }
+  );
+  const laterTodo = (await familyRef.collection("todos")
+    .doc(deterministicTodoId(subscriptionId, laterItem.id))
+    .get()).data();
+  assert.equal(laterTodo.title, "Later canonical title");
+  const appliedActivities = await familyRef.collection("activities")
+    .where("action", "==", ".guideUpgradeApplied")
+    .get();
+  assert.equal(appliedActivities.size, 1);
+});
 test("member cascade archives pending only, clears live subscription_id, and preserves provenance", async () => {
   const { familyId, familyRef } = await fixture("cascade");
   const subscriptionId = id("cascade-sub");
@@ -577,130 +1207,149 @@ test("explicit default database callable is accepted by the emulator harness", a
   });
   assert.equal(result.response.ok, true, JSON.stringify(result.body));
 });
-test("anchor recovery partitions non-anchor, every anchor source, and terminal operation races", async () => {
-  const { familyId, familyRef, childId } = await fixture("anchor-recovery");
+test("anchor recovery partitions non-anchor fields, anchor sources, and terminal phase races", async () => {
+  const { familyId, familyRef, childId } = await fixture("anchor-terminal-partition");
   const memberRef = familyRef.collection("members").doc(childId);
-  const baseMember = await read(memberRef);
-  const anchorTodos = [
-    ["birth-date", { kind: "birth_date", owner_member_id: childId }],
-    ["is-born", { kind: "birth_date", owner_member_id: childId }],
-    ["anchors", { kind: "due_date", owner_member_id: childId }],
-  ];
-  for (const [suffix, anchorRef] of anchorTodos) {
-    await seedTodo(familyRef, id(`anchor-${suffix}`), {
-      subject_member_id: childId, member_id: childId, anchor_ref: anchorRef,
-      schedule_rule: { distance: { day: 1 } }, shift_intent: { kind: "none" },
+  const before = await read(memberRef);
+  assert.equal((await recalculateMemberAnchors(
+    DATABASE_ID, familyId, childId, before, { ...before, name: "Renamed", gender: "female" }, id("non-anchor"),
+  )).state, "ignored");
+
+  for (const [field, patch, kind] of [
+    ["birth_date", { birth_date: Timestamp.fromDate(new Date("2019-01-01T00:00:00Z")) }, "birth_date"],
+    ["is_born", { is_born: false }, "birth_date"],
+    ["anchors", { anchors: [{ kind: "due_date", member_id: childId, date: "2019-02-01" }] }, "due_date"],
+  ]) {
+    const todoId = id(`anchor-source-${field}`);
+    await seedTodo(familyRef, todoId, {
+      subject_member_id: childId, anchor_ref: { owner_member_id: childId, kind },
+      schedule_rule: { calendar: "gregorian", distance: { day: 1 } }, shift_intent: { kind: "none" },
     });
-  }
-
-  const untouched = await recalculateMemberAnchors("(default)", familyId, childId, baseMember, {
-    ...baseMember, name: "Renamed", gender: "female",
-  });
-  assert.deepEqual(untouched.updatedTodoIds, []);
-
-  const anchorCases = [
-    ["birth_date", { ...baseMember, birth_date: Timestamp.fromDate(new Date("2018-02-01T00:00:00Z")) }, "anchor-birth-date", "2018-02-02"],
-    ["is_born", { ...baseMember, is_born: true }, "anchor-is-born", "2018-01-02"],
-    ["anchors", { ...baseMember, anchors: [{ kind: "due_date", member_id: childId, date: "2018-03-01" }] }, "anchor-anchors", "2018-03-02"],
-  ];
-  for (const [field, after, prefix, expectedWindow] of anchorCases) {
-    const result = await recalculateMemberAnchors("(default)", familyId, childId, baseMember, after);
-    const updated = result.updatedTodoIds.filter((todoId) => todoId.includes(prefix));
-    assert.equal(updated.length, 1, `${field} must recalculate only its anchored Todo`);
-    assert.equal((await read(familyRef.collection("todos").doc(updated[0]))).window_start, expectedWindow);
+    const after = { ...before, ...patch };
+    await memberRef.set(after);
+    let result = await recalculateMemberAnchors(DATABASE_ID, familyId, childId, before, after, id(`anchor-${field}`));
+    while (!["completed", "superseded", "failedPermanent"].includes(result.state)) {
+      result = await resumeAnchorRecalculation(DATABASE_ID, familyId, result.operationId);
+    }
+    assert.equal(result.state, "completed");
+    const expectedWindowStart = field === "anchors" ? "2019-02-02"
+      : (field === "birth_date" ? "2019-01-02" : "2018-01-02");
+    assert.equal((await read(familyRef.collection("todos").doc(todoId))).window_start, expectedWindowStart);
+    await memberRef.set(before);
   }
 
   const terminalCases = [
-    ["generation", "archived", "target_archived"],
-    ["effect", "deleted", "target_deleted"],
-    ["finalizer", "missing", "target_missing"],
+    ["generation", "archived_at", "member_archived"],
+    ["effect", "deleted_at", "member_deleted"],
+    ["finalizer", "missing", "member_missing"],
   ];
-  for (const [phase, terminalState, reason] of terminalCases) {
-    const todoId = id(`anchor-race-${phase}`);
-    await seedTodo(familyRef, todoId);
-    const operation = await createLifecycleOperation(
-      "(default)", familyId, "anchor-recovery", [todoId], { [todoId]: `hash-${phase}` },
-      new Date("2026-08-06T12:00:00Z"), { subject: `${childId}-${phase}` },
-    );
-    let effects = 0;
-    if (phase !== "generation") {
-      const claimed = await claimLifecycleOperationChunk("(default)", familyId, operation.operationId, "anchor-recovery", (transaction, target, root) => {
-        effects += 1;
-        transaction.update(root.collection("todos").doc(target.targetId), { effect_marker: phase });
-        return 1;
-      });
-      assert.equal(claimed.cursor, 1);
-      assert.equal((await read(familyRef.collection("lifecycleMarkers").doc(
-        deterministicMarkerId(operation.operationId, todoId),
-      )))?.status, "complete");
-      if (phase === "finalizer") assert.equal(claimed.state, "finalizing");
-    }
-    if (terminalState === "missing") await familyRef.collection("todos").doc(todoId).delete();
-    else if (terminalState === "deleted") await familyRef.collection("todos").doc(todoId).update({ deleted_at: timestamp() });
-    else await familyRef.collection("todos").doc(todoId).update({ status: "archived" });
-    const failed = await permanentlyFailLifecycleOperation(
-      "(default)", familyId, operation.operationId, new Error(reason),
-    );
-    assert.equal(failed.state, "failedPermanent");
-    const terminal = await read(familyRef.collection("lifecycleOperations").doc(operation.operationId));
-    assert.equal(terminal.targetCount, 1);
-    assert.equal(terminal.counters.markers, phase === "generation" ? 0 : 1);
-    assert.equal(terminal.failure.message, reason);
-    const resumed = await claimLifecycleOperationChunk("(default)", familyId, operation.operationId, "anchor-recovery", () => {
-      effects += 1;
-      return 1;
+  for (const [phase, terminalField, reason] of terminalCases) {
+    const eventId = id(`anchor-terminal-${phase}`);
+    const todoId = id(`anchor-terminal-todo-${phase}`);
+    await seedTodo(familyRef, todoId, {
+      subject_member_id: childId, anchor_ref: { owner_member_id: childId, kind: "birth_date" },
+      schedule_rule: { calendar: "gregorian", distance: { day: 1 } }, shift_intent: { kind: "none" },
     });
-    assert.equal(resumed.state, "failedPermanent");
-    assert.equal(effects, phase === "generation" ? 0 : 1, `${phase} must not apply another Todo effect`);
+    if (phase === "effect") {
+      const batch = db.batch();
+      for (let index = 0; index < 400; index += 1) {
+        const extraId = id(`anchor-effect-extra-${index}`);
+        batch.set(familyRef.collection("todos").doc(extraId), {
+          title: extraId,
+          status: "pending",
+          subject_member_id: childId,
+          member_id: childId,
+          subscription_id: null,
+          window_start: "2026-07-01",
+          window_end: "2026-07-01",
+          precision: "day",
+          anchor_ref: { owner_member_id: childId, kind: "birth_date" },
+          schedule_rule: { calendar: "gregorian", distance: { day: 1 } },
+          shift_intent: { kind: "none" },
+          created_at: timestamp(),
+          updated_at: timestamp(),
+        });
+      }
+      await batch.commit();
+    }
+    const changed = { ...before, birth_date: Timestamp.fromDate(new Date("2019-03-01T00:00:00Z")) };
+    await memberRef.set(changed);
+    let stop = true;
+    setAnchorRecalculationHooks({
+      generationPage: async () => {
+        if (phase === "generation" && stop) { stop = false; throw new Error("pause_generation"); }
+      },
+      effectChunk: async ({ cursor }) => {
+        if (phase === "effect" && cursor > 0 && stop) { stop = false; throw new Error("pause_effect"); }
+      },
+      finalizerCommit: async () => {
+        if (phase === "finalizer" && stop) { stop = false; throw new Error("pause_finalizer"); }
+      },
+    });
+    await recalculateMemberAnchors(DATABASE_ID, familyId, childId, before, changed, eventId);
+    const operation = (await familyRef.collection("lifecycleOperations").where("event_id", "==", eventId).get()).docs[0];
+    while ((await operation.ref.get()).data().state === "generatingTargets") {
+      await resumeAnchorRecalculation(DATABASE_ID, familyId, operation.id);
+    }
+    if (phase === "effect") {
+      await resumeAnchorRecalculation(DATABASE_ID, familyId, operation.id);
+      const intermediate = await read(operation.ref);
+      assert.ok(intermediate.cursor > 0);
+      assert.ok((await familyRef.collection("lifecycleMarkers").where("operation_id", "==", operation.id).get()).size > 0);
+    } else if (phase === "finalizer") {
+      await resumeAnchorRecalculation(DATABASE_ID, familyId, operation.id);
+    }
+    if (terminalField === "missing") await memberRef.delete();
+    else await memberRef.update({ [terminalField]: timestamp() });
+    const resumed = await resumeAnchorRecalculation(DATABASE_ID, familyId, operation.id);
+    const terminal = await read(operation.ref);
+    assert.equal(resumed.state, "superseded");
+    assert.equal(terminal.terminal_reason, reason);
+    assert.equal((await familyRef.collection("activities").where("operation_id", "==", operation.id).get()).size, 0);
+    if (terminalField === "missing") await memberRef.set(before);
+    else await memberRef.set(before);
+    setAnchorRecalculationHooks();
   }
 });
 
-test("guide staged insert interruption replays one deterministic pending Todo without duplicate Activity", async () => {
-  const { familyId, familyRef, parentId } = await fixture("guide-staged-replay");
-  const subscriptionId = id("guide-staged-subscription");
-  const todoId = deterministicTodoId(subscriptionId, "new-item");
-  const operation = await createLifecycleOperation(
-    "(default)", familyId, "guide-upgrade-staged-insert", [todoId], { [todoId]: "new-item-hash" },
-    new Date("2026-08-06T12:00:00Z"), { subject: subscriptionId, guideVersion: 2, publicationHash: "guide-v2" },
-  );
+test("guide staged insert interruption replays exact operation without duplicate Todo or Activity", async () => {
+  const { user, familyRef, childId } = await fixture("guide-staged-interruption");
+  const guideId = id("guide-staged-interruption");
+  const subscriptionId = `${guideId}__${childId}`;
+  const subscriptionRef = familyRef.collection("guideSubscriptions").doc(subscriptionId);
+  const updatedAt = timestamp();
+  await subscriptionRef.set({
+    guide_id: guideId, subject_member_id: childId, guide_version: 1, guide_hash: "v1",
+    anchor_ref: { member_id: childId, owner_member_id: childId, kind: "birth_date" }, active: true, updated_at: updatedAt,
+  });
+  await db.collection("guides").doc(guideId).set({
+    guide_id: guideId, active_version: 2, active_hash: "v2", hash: "v2",
+    items: [{ id: "staged-item", title: "Staged item", sort_order: 1,
+      schedule_rule: { calendar: "gregorian", distance: { day: 1 } } }],
+  });
   const payload = {
-    id: todoId, guide_id: id("guide-staged"), subscription_id: subscriptionId, source_guide_item_id: "new-item",
-    subject_member_id: parentId, subject_kind: "member", title: "Inserted guide Todo",
-    status: "pending", window_start: "2026-08-07", window_end: "2026-08-07", precision: "day",
-    shift_intent: { kind: "none" }, created_at: timestamp(), updated_at: timestamp(), updated_by: "system",
+    uid: user.uid, familyId: familyRef.id, actorMemberId: "parent", operationId: id("guide-stage-op"),
+    guideId, subjectMemberId: childId, toVersion: 2, expectedSubscriptionUpdatedAt: updatedAt,
   };
-  const staged = await claimLifecycleOperationChunk("(default)", familyId, operation.operationId, "guide-upgrade", (transaction, target, root) => {
-    transaction.set(root.collection("todos").doc(target.targetId), {
-      ...payload,
-      pending_generation: { operation_id: operation.operationId, version: 2, hash: "new-item-hash", status: "hidden", payload },
-    });
-    return 1;
+  let interrupted = true;
+  setAnchorRecalculationHooks({
+    guideFinalizerPage: async () => {
+      if (interrupted) { interrupted = false; throw new Error("interrupt_after_staging"); }
+    },
   });
-  assert.equal(staged.state, "finalizing");
-  assert.equal(staged.cursor, 1);
-  assert.equal((await read(familyRef.collection("lifecycleMarkers").doc(
-    deterministicMarkerId(operation.operationId, todoId),
-  )))?.status, "complete");
-  assert.equal((await read(familyRef.collection("todos").doc(todoId))).pending_generation.operation_id, operation.operationId);
-  const replayedStage = await claimLifecycleOperationChunk("(default)", familyId, operation.operationId, "guide-upgrade", () => {
-    assert.fail("replay must not restage an already marked Todo");
-  });
-  assert.equal(replayedStage.state, "finalizing");
-
-  const finalize = async () => finalizeLifecycleOperation("(default)", familyId, operation.operationId, async (transaction, root) => {
-    transaction.set(root.collection("todos").doc(todoId), { ...payload, pending_generation: null, generation_operation_id: operation.operationId }, { merge: true });
-    transaction.create(root.collection("activities").doc(`${operation.operationId}-guide-finalize`), {
-      action: ".guideUpgradeApplied", target_todo_ids: [todoId], created_at: timestamp(), acknowledged_at: timestamp(),
-    });
-  });
-  assert.equal((await finalize()).state, "completed");
-  assert.equal((await finalize()).state, "completed");
+  await assert.rejects(upgradeGuide(DATABASE_ID, payload), /interrupt_after_staging/);
+  const todoId = deterministicTodoId(subscriptionId, "staged-item");
+  const staged = await read(familyRef.collection("todos").doc(todoId));
+  assert.equal(staged.pending_generation.status, "hidden");
+  assert.equal((await familyRef.collection("lifecycleMarkers").get()).size > 0, true);
+  setAnchorRecalculationHooks();
+  await upgradeGuide(DATABASE_ID, { ...payload, expectedSubscriptionUpdatedAt: "2000-01-01T00:00:00.000Z" });
   const inserted = await read(familyRef.collection("todos").doc(todoId));
-  assert.equal(inserted.id, todoId);
+  assert.equal((await familyRef.collection("todos").doc(todoId).get()).exists, true);
   assert.equal(inserted.status, "pending");
   assert.equal(inserted.pending_generation, null);
   assert.equal(inserted.archived_at ?? null, null);
   assert.equal(inserted.deleted_at ?? null, null);
-  assert.equal((await activities(familyRef, todoId)).filter((row) => row.action === ".guideUpgradeApplied").length, 1);
   assert.equal((await familyRef.collection("todos").where("subscription_id", "==", subscriptionId).get()).size, 1);
+  assert.equal((await familyRef.collection("activities").where("action", "==", ".guideUpgradeApplied").get()).size, 1);
 });

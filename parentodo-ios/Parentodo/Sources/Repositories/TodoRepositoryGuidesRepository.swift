@@ -48,11 +48,11 @@ extension TodoRepository {
         data: [String: Any]
     ) throws -> GuideSubscriptionRecord {
         let subscription = try guideSubscriptionFromDocument(id: id, data: data)
-        guard let guideRecordId = data["guide_document_id"] as? String,
+        guard let guideRecordId = (data["guide_document_id"] as? String) ?? (data["guide_id"] as? String),
               !guideRecordId.isEmpty else {
             throw GuideProjectionError.malformedSubscription(
                 documentId: id,
-                field: "guide_document_id"
+                field: "guide_document_id|guide_id"
             )
         }
         return GuideSubscriptionRecord(guideRecordId: guideRecordId, subscription: subscription)

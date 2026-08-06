@@ -70,7 +70,7 @@ struct TodoLifecycleGuideRequest {
         self.init(
             guideID: payload.guideId,
             subjectMemberID: payload.subjectMemberId,
-            expectedSubscriptionUpdatedAt: nil
+            expectedSubscriptionUpdatedAt: payload.expectedSubscriptionUpdatedAt
         )
     }
 
@@ -78,7 +78,7 @@ struct TodoLifecycleGuideRequest {
         self.init(
             guideID: payload.guideId,
             subjectMemberID: payload.subjectMemberId,
-            expectedSubscriptionUpdatedAt: nil
+            expectedSubscriptionUpdatedAt: payload.expectedSubscriptionUpdatedAt
         )
     }
 }

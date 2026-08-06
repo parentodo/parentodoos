@@ -87,14 +87,20 @@ extension TodoRepository {
         let subscriptionRef = familyRef.collection("guideSubscriptions").document(payload.subscriptionId)
         let todoRefs = payload.todoCreates.map { familyRef.collection("todos").document($0.id) }
         let activityRef = familyRef.collection("activities").document(payload.activityId)
-        let actorRef = familyRef.collection("members").document(operation.actorMemberId)
-        let actor = try transaction.getDocument(actorRef)
-        guard let actorName = actor.data()?["name"] as? String,
+        let actor = try transaction.getDocument(
+            familyRef.collection("members").document(operation.actorMemberId)
+        )
+        guard let actorData = actor.data(),
+              actorData["user_id"] as? String == operation.actorUID,
+              actorData["role"] as? String == MemberRole.parent.rawValue,
+              actorData["archived_at"] is NSNull || actorData["archived_at"] == nil,
+              actorData["deleted_at"] is NSNull || actorData["deleted_at"] == nil,
+              let actorName = actorData["name"] as? String,
               !actorName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw NSError(
                 domain: "TodoRepository",
                 code: 16,
-                userInfo: [NSLocalizedDescriptionKey: "The authenticated Member must have a name."]
+                userInfo: [NSLocalizedDescriptionKey: "The authenticated Member is unavailable."]
             )
         }
         return GuideOperationTransactionContext(

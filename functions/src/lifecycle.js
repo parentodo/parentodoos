@@ -299,8 +299,37 @@ function resolveMemberAnchorDate(member, kind, memberId) {
   return null;
 }
 
+function canonicalAnchorValue(value) {
+  const date = toDate(value);
+  if (date) return date.toISOString();
+  if (Array.isArray(value)) return value.map(canonicalAnchorValue);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonicalAnchorValue(value[key])]));
+  }
+  return value ?? null;
+}
+
+function canonicalAnchorSource(member = {}) {
+  return Object.fromEntries(ANCHOR_FIELDS.map((field) => [field, canonicalAnchorValue(member[field])]));
+}
+
+function anchorFingerprint(member = {}) {
+  return digest(canonicalAnchorSource(member));
+}
+
 function anchorChanged(before = {}, after = {}) {
-  return ANCHOR_FIELDS.some((field) => JSON.stringify(before[field] ?? null) !== JSON.stringify(after[field] ?? null));
+  return anchorFingerprint(before) !== anchorFingerprint(after);
+}
+
+function isTerminalMember(member = {}) {
+  return member.deleted_at != null || member.archived_at != null;
+}
+
+function terminalMemberReason(member) {
+  if (!member) return "member_missing";
+  if (member.deleted_at != null) return "member_deleted";
+  if (member.archived_at != null) return "member_archived";
+  return null;
 }
 
 function relativeOffsetComponents(todo) {
@@ -339,11 +368,6 @@ function planMemberAnchorRecalculation({ todos = [] }, memberId, beforeMember = 
     .sort((a, b) => a.id.localeCompare(b.id));
 }
 
-function intervalDays(components) {
-  return componentsValue(components, "day")
-    + componentsValue(components, "weekOfYear", "week_of_year") * 7
-    + componentsValue(components, "weekOfMonth", "week_of_month") * 7;
-}
 
 function addCalendarComponents(date, components = {}) {
   const next = new Date(date.getTime());
@@ -361,37 +385,11 @@ function addCalendarComponents(date, components = {}) {
     + componentsValue(components, "day"));
   return next;
 }
-
 function dateFromWindowStart(todo) {
   if (!todo.window_start) return null;
   const date = new Date(`${todo.window_start}T12:00:00.000Z`);
   return Number.isNaN(date.getTime()) ? null : date;
 }
-
-function validateMinIntervalChain(todos = []) {
-  const sorted = [...todos].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-  const violations = [];
-  for (let index = 1; index < sorted.length; index += 1) {
-    const todo = sorted[index];
-    const previous = sorted[index - 1];
-    const minInterval = todo.schedule_rule?.minIntervalFromPrevious
-      || todo.schedule_rule?.min_interval_from_previous;
-    const previousDate = dateFromWindowStart(previous);
-    const currentDate = dateFromWindowStart(todo);
-    if (!previousDate || !currentDate) continue;
-    const requiredDate = addCalendarComponents(previousDate, minInterval);
-    if (currentDate.getTime() < requiredDate.getTime()) {
-      violations.push({
-        todoId: todo.id,
-        previousTodoId: previous.id,
-        requiredDays: Math.ceil((requiredDate.getTime() - previousDate.getTime()) / 86400000),
-        actualDays: Math.floor((currentDate.getTime() - previousDate.getTime()) / 86400000),
-      });
-    }
-  }
-  return violations;
-}
-
 function isStrictCivilDate(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T12:00:00.000Z`);
@@ -499,16 +497,6 @@ function planChainShiftCommit({
       },
     };
   });
-  const merged = [
-    ...beforeTodos.slice(0, targetIndex),
-    ...(predecessorTodo ? [predecessorTodo] : []),
-    ...authoritative.map((todo) => {
-      const update = updates.find((row) => row.id === todo.id);
-      return { ...todo, ...update.fields };
-    }),
-  ];
-  const violations = validateMinIntervalChain(merged.filter((todo) => ACTIVE_TODO_STATUSES.has(todo.status)));
-  if (violations.length) return chainShiftConflictResult(violations.map((row) => row.todoId), authoritative, actorMemberId, now, violations);
 
   return {
     ok: true,
@@ -640,12 +628,11 @@ function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = []
   return { subscriptionUpdates, todoUpdates, activities, generation: { version: toVersion, hash: guideHash } };
 }
 
-function chainShiftConflictResult(todoIds, beforeTodos, actorMemberId, now, violations = []) {
+function chainShiftConflictResult(todoIds, beforeTodos, actorMemberId, now) {
   const uniqueIds = [...new Set(todoIds)].sort();
   return {
     ok: false,
-    reason: violations.length ? "min_interval" : "stale_updated_at",
-    violations,
+    reason: "stale_updated_at",
     activity: {
       action: ".chainShiftConflict",
       created_by: actorMemberId,
@@ -678,10 +665,14 @@ module.exports = {
   planFamilyHardDelete,
   planMemberHardDeleteCascade,
   anchorChanged,
+  ANCHOR_FIELDS,
+  canonicalAnchorSource,
+  anchorFingerprint,
+  isTerminalMember,
+  terminalMemberReason,
   resolveMemberAnchorDate,
   resolveWindow,
   planMemberAnchorRecalculation,
-  validateMinIntervalChain,
   planChainShiftCommit,
   planCriticalGuideUpgrade,
   toDate,

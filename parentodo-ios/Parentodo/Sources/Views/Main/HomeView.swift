@@ -46,7 +46,7 @@ private extension HomeView {
             }
     }
     private var homeContent: some View {
-        completionDateSheet(guideUpdateAlert(scheduleEditSheet(lifecycleAlerts(homeList))))
+        guideUpdateAlert(completionDateSheet(scheduleEditSheet(lifecycleAlerts(homeList))))
     }
     private var homeList: some View {
         VStack(spacing: .zero) {
@@ -205,15 +205,16 @@ private extension HomeView {
     private func completionDateSheet<Content: View>(_ content: Content) -> some View {
         content.sheet(item: $pendingCompletionTodo) { todo in
             TodoCompletionDateSheet(
+                todoTitle: store.displayTitle(for: todo),
                 onCancel: { pendingCompletionTodo = nil },
                 onSave: { occurredOn in
-                    saveCompletion(for: todo, occurredOn: occurredOn)
                     pendingCompletionTodo = nil
+                    store.toggleTodo(todo.id, occurredOn: occurredOn)
+                    showCompletionUndo(for: todo)
                 }
             )
         }
     }
-
 
     private func guideUpdateAlert<Content: View>(_ content: Content) -> some View {
         content.alert(
@@ -261,16 +262,11 @@ private extension HomeView {
     }
 
     private func completeTodo(_ todo: Todo) {
-        guard todo.status == .pending else {
-            store.toggleTodo(todo.id)
-            return
+        if todo.status == .pending {
+            pendingCompletionTodo = todo
+        } else {
+            store.toggleTodo(todo.id, occurredOn: nil)
         }
-        pendingCompletionTodo = todo
-    }
-
-    private func saveCompletion(for todo: Todo, occurredOn: String?) {
-        store.toggleTodo(todo.id)
-        showCompletionUndo(for: todo)
     }
 
     private func showCompletionUndo(for todo: Todo) {

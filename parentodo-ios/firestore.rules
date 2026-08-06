@@ -128,6 +128,12 @@ service cloud.firestore {
     function nonEmptyString(value) {
       return value is string && value.size() > 0;
     }
+    function validOptionalCivilDate(data, key) {
+      return !(key in data)
+        || data[key] == null
+        || (data[key] is string
+          && data[key].matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'));
+    }
 
     function validTimestampActorPair(timestampValue, actorValue) {
       return (
@@ -215,10 +221,20 @@ service cloud.firestore {
       );
     }
 
-    function validOccurredOn(value) {
-      return value == null
-        || (value is string
-          && value.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'));
+    function hasMinIntervalFromPrevious(data) {
+      return data.schedule_rule is map
+        && (
+          (('minIntervalFromPrevious' in data.schedule_rule) && data.schedule_rule.minIntervalFromPrevious != null)
+          || (('min_interval_from_previous' in data.schedule_rule) && data.schedule_rule.min_interval_from_previous != null)
+        );
+    }
+
+    function validMinIntervalBoundary() {
+      return !hasMinIntervalFromPrevious(request.resource.data)
+        || !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'window_start', 'window_end', 'shift_intent', 'sort_order',
+          'schedule_rule', 'subscription_id', 'source_guide_item_id'
+        ]);
     }
 
     function hasNoRejectedTodoFields(data) {
@@ -233,8 +249,8 @@ service cloud.firestore {
         'subject_kind', 'subject_member_id',
         'anchor_ref', 'anchor_offset', 'schedule_rule', 'shift_intent',
         'sort_order', 'window_start', 'window_end', 'precision',
-        'status', 'memo', 'occurred_on',
-        'completed_at', 'completed_by',
+        'status', 'memo',
+        'completed_at', 'completed_by', 'occurred_on',
         'archived_at', 'archived_by',
         'deleted_at', 'pending_purge_at', 'previous_status',
         'task_type',
@@ -257,7 +273,7 @@ service cloud.firestore {
         && data.updated_at is timestamp
         && nonEmptyString(data.updated_by)
         && validTodoLifecycleFields(data)
-        && (!('occurred_on' in data) || validOccurredOn(data.occurred_on))
+        && validOptionalCivilDate(data, 'occurred_on')
         && (!(data.status == 'done') || (
           data.completed_at is timestamp
           && nonEmptyString(data.completed_by)
@@ -289,7 +305,7 @@ service cloud.firestore {
           'subscription_id', 'guide_version', 'subject_kind', 'subject_member_id',
           'anchor_ref', 'anchor_offset', 'schedule_rule', 'shift_intent',
           'sort_order', 'window_start', 'window_end', 'precision', 'status',
-          'memo', 'occurred_on', 'completed_at', 'completed_by', 'archived_at', 'archived_by',
+          'memo', 'completed_at', 'completed_by', 'occurred_on', 'archived_at', 'archived_by',
           'deleted_at', 'pending_purge_at', 'previous_status', 'task_type',
           'created_at', 'updated_at', 'updated_by'
         ])
@@ -299,6 +315,7 @@ service cloud.firestore {
           'anchor_ref', 'schedule_rule', 'shift_intent', 'window_start',
           'window_end', 'precision', 'status', 'updated_at', 'updated_by'
         ])
+        && validOptionalCivilDate(data, 'occurred_on')
         && data.title is string
         && data.guide_id is string
         && data.source_guide_id is string
@@ -328,7 +345,6 @@ service cloud.firestore {
         && data.created_at is timestamp
         && (data.sort_order is int)
         && (data.memo == null || data.memo is string)
-        && (!('occurred_on' in data) || validOccurredOn(data.occurred_on))
         && (data.task_type == null || data.task_type in [
           'hard_legal_deadline', 'daily_recurring_habit', 'true_fuzzy_window',
           'pre_event_countdown', 'annual_calendar_event', 'calendar_month_anchor'
@@ -382,7 +398,7 @@ service cloud.firestore {
 
     function isTodoLifecycleUpdate() {
       return request.resource.data.diff(resource.data).affectedKeys().hasAny([
-        'status', 'completed_at', 'completed_by',
+        'status', 'completed_at', 'completed_by', 'occurred_on',
         'archived_at', 'archived_by',
         'deleted_at', 'pending_purge_at', 'previous_status'
       ]);
@@ -396,8 +412,8 @@ service cloud.firestore {
           'created_at', 'updated_at'
         ])
         && data.keys().hasAll([
-          'guide_id', 'subject_kind', 'subject_member_id', 'anchor_ref', 'guide_version',
-          'subscribed_at', 'unsubscribed_at', 'pending_upgrade_to'
+          'guide_id', 'subject_kind', 'subject_member_id', 'anchor_ref',
+          'guide_version', 'subscribed_at', 'unsubscribed_at', 'pending_upgrade_to'
         ])
         && data.guide_id is string
         && data.subject_kind == 'member'
@@ -410,7 +426,7 @@ service cloud.firestore {
         && data.unsubscribed_at == null
         && data.pending_upgrade_to == null
         && data.created_at is timestamp
-        && data.guide_document_id == data.guide_id
+        && (!('guide_document_id' in data) || data.guide_document_id == data.guide_id)
         && data.updated_at is timestamp;
     }
 
@@ -420,7 +436,9 @@ service cloud.firestore {
         && activeChildMember(familyId, request.resource.data.subject_member_id)
         && subscriptionId == request.resource.data.guide_id + '__' + request.resource.data.subject_member_id
         && existsAfter(/databases/$(database)/documents/family/$(familyId)/activities/$(subscriptionId + '__subscribed'))
-        && activityAfterData(familyId, subscriptionId + '__subscribed').action == '.subscriptionSubscribed'
+        && activityAfterData(familyId, subscriptionId + '__subscribed').action in [
+          '.subscriptionSubscribed', 'subscriptionSubscribed'
+        ]
         && activityAfterData(familyId, subscriptionId + '__subscribed').target_todo_ids is list
         && activityAfterData(familyId, subscriptionId + '__subscribed').target_todo_ids.size() > 0
         && activityAfterData(familyId, subscriptionId + '__subscribed').target_todo_ids[0] is string;
@@ -452,13 +470,9 @@ service cloud.firestore {
 
     function validGuideSubscriptionActivityCreate(familyId, activityId) {
       return isActiveParent(familyId)
-        && request.resource.data.keys().hasOnly([
-          'created_by', 'action', 'target_todo_ids',
-          'before_snapshot', 'after_snapshot', 'created_at', 'previous_status'
-        ])
-        && request.resource.data.action == '.subscriptionSubscribed'
+        && validActivity(familyId, request.resource.data)
         && request.resource.data.created_by == currentUserMemberId()
-        && request.resource.data.target_todo_ids is list
+        && request.resource.data.action in ['.subscriptionSubscribed', 'subscriptionSubscribed']
         && request.resource.data.target_todo_ids.size() > 0
         && request.resource.data.target_todo_ids[0] is string
         && existsAfter(todoAfterPath(familyId, request.resource.data.target_todo_ids[0]))
@@ -542,7 +556,7 @@ service cloud.firestore {
         && payload.from != payload.to
         && payload.actor_member_id == actorMemberId
         && payload.expected_updated_at is timestamp
-        && (!('occurred_on' in payload) || validOccurredOn(payload.occurred_on));
+        && validOptionalCivilDate(payload, 'occurred_on');
     }
 
     function validOperationOffset(value) {
@@ -807,29 +821,74 @@ service cloud.firestore {
         ]);
     }
 
-    function validActivity(data) {
+    function validActivitySnapshot(data) {
+      return data is map
+        && (
+          (!('id' in data) && !('todo_id' in data))
+          || (
+            ('id' in data)
+            && nonEmptyString(data.id)
+            && (!('todo_id' in data) || data.todo_id == data.id)
+          )
+          || (
+            ('todo_id' in data)
+            && nonEmptyString(data.todo_id)
+            && !('id' in data)
+          )
+        );
+    }
+    function validActivityActor(familyId, data) {
+      return (
+          data.created_by == 'system'
+          && data.get('actor_member_id', null) == null
+          && data.get('actor_name', null) == null
+        )
+        || (
+          data.created_by != 'system'
+          && (
+            (!('actor_member_id' in data) && !('actor_name' in data))
+            || (
+              nonEmptyString(data.actor_member_id)
+              && nonEmptyString(data.actor_name)
+              && data.created_by == data.actor_member_id
+              && exists(memberPath(familyId, data.actor_member_id))
+              && get(memberPath(familyId, data.actor_member_id)).data.get('user_id', null) == request.auth.uid
+              && get(memberPath(familyId, data.actor_member_id)).data.name == data.actor_name
+            )
+          )
+        );
+    }
+    function validActivity(familyId, data) {
       return data.keys().hasOnly([
-          'created_by', 'action', 'target_todo_ids',
+          'created_by', 'actor_member_id', 'actor_name', 'action', 'target_todo_ids',
           'before_snapshot', 'after_snapshot', 'created_at', 'previous_status'
         ])
         && data.keys().hasAll([
           'created_by', 'action', 'target_todo_ids',
           'before_snapshot', 'after_snapshot', 'created_at'
         ])
-        && data.created_by is string
-        && data.created_by.size() > 0
+        && nonEmptyString(data.created_by)
+        && validActivityActor(familyId, data)
         && (!('previous_status' in data) || data.previous_status == null || recoverableTodoStatus(data.previous_status))
         && data.action in [
-          '.todoCreated', '.todoDone', '.todoUndone', '.todoSkipped',
-          '.todoShifted', '.todoPinned', '.todoArchived', '.todoRestored',
-          '.todoHardDeleted', '.memberArchived', '.memberDeleted',
-          '.memberRestored', '.subscriptionSubscribed', '.subscriptionUnsubscribed',
-          '.guideUpgradeApplied', '.chainShiftConflict'
+          '.todoCreated', 'todoCreated', '.todoDone', '.todoCompleted', 'todoDone', 'todoCompleted',
+          '.todoUndone', '.todoUncompleted', 'todoUndone', 'todoUncompleted',
+          '.todoSkipped', 'todoSkipped', '.todoShifted', '.todoShiftedSolo', '.todoShiftedChain',
+          'todoShifted', 'todoShiftedSolo', 'todoShiftedChain', '.todoPinned', 'todoPinned',
+          '.todoArchived', 'todoArchived', '.todoRestored', 'todoRestored',
+          '.todoHardDeleted', 'todoHardDeleted', '.memberArchived', 'memberArchived',
+          '.memberDeleted', 'memberDeleted', '.memberRestored', 'memberRestored',
+          '.subscriptionSubscribed', 'subscriptionSubscribed', '.subscriptionUnsubscribed',
+          'subscriptionUnsubscribed', '.guideUpgradeApplied', '.guideMigrationApplied',
+          'guideUpgradeApplied', 'guideMigrationApplied', '.chainShiftConflict',
+          'chainShiftConflict', '.memberAnchorRecalculated', 'memberAnchorRecalculated'
         ]
         && data.created_at is timestamp
         && data.target_todo_ids is list
         && data.before_snapshot is list
-        && data.after_snapshot is list;
+        && data.after_snapshot is list
+        && (data.before_snapshot.size() == 0 || validActivitySnapshot(data.before_snapshot[0]))
+        && (data.after_snapshot.size() == 0 || validActivitySnapshot(data.after_snapshot[0]));
     }
 
     function validFamilyCreate(familyId, data) {
@@ -1225,6 +1284,20 @@ service cloud.firestore {
         allow create: if validOperationCreate(familyId);
         allow update: if validOperationUpdate(familyId);
         allow delete: if false;
+      }
+      match /lifecycleOperations/{operationId} {
+        allow read: if isFamilyMember(familyId);
+        allow write: if false;
+      }
+
+      match /lifecycleOperationTargets/{operationId}/items/{itemId} {
+        allow read: if isFamilyMember(familyId);
+        allow write: if false;
+      }
+
+      match /lifecycleMarkers/{markerId} {
+        allow read: if isFamilyMember(familyId);
+        allow write: if false;
       }
 
       match /invites/{inviteId} {

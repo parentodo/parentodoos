@@ -129,7 +129,7 @@ private final class RecordingChainLifecycleAPI: TodoLifecycleAPIClient, @uncheck
     func createCustomTodos(familyId: String, request: TodoCustomTodoRequest) async throws -> [Todo] {
         throw TodoLifecycleAPIError.invalidRequest("unused")
     }
-    func transitionTodoStatus(familyId: String, todoId: String, targetStatus: TodoStatus, expectedUpdatedAt: Date) async throws -> TodoMutationResult { throw TodoLifecycleAPIError.invalidRequest("unused") }
+    func transitionTodoStatus(familyId: String, todoId: String, targetStatus: TodoStatus, expectedUpdatedAt: Date, occurredOn: String?) async throws -> TodoMutationResult { throw TodoLifecycleAPIError.invalidRequest("unused") }
     func archiveTodo(familyId: String, todoId: String, expectedUpdatedAt: Date) async throws -> TodoMutationResult { throw TodoLifecycleAPIError.invalidRequest("unused") }
     func restoreTodo(familyId: String, todoId: String, expectedUpdatedAt: Date) async throws -> TodoMutationResult { throw TodoLifecycleAPIError.invalidRequest("unused") }
     func hardDeleteExpiredTodo(familyId: String, todoId: String, expectedUpdatedAt: Date) async throws -> TodoMutationResult { throw TodoLifecycleAPIError.invalidRequest("unused") }

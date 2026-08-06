@@ -135,6 +135,7 @@ struct TodoLifecycleAPIClientContractTests {
         let nullBody = try #require(nullRequest.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
         let nullData = try #require(nullBody["data"] as? [String: Any])
         #expect(nullData["occurred_on"] is NSNull)
+    }
 
     @Test("chain shift preserves canonical field names and ISO dates")
     @MainActor

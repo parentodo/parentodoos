@@ -32,6 +32,7 @@ final class MockTodoRepository: TodoRepositoryProtocol {
     var capturedToggleTodoId: String?
     var capturedLifecycleTodoId: String?
     var capturedActorMemberId: String?
+    var capturedOccurredOn: String?
 
     func createFromGuide(
         familyId: String,
@@ -142,11 +143,13 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         familyId: String,
         todoId: String,
         currentStatus: TodoStatus,
-        actorMemberId: String
+        actorMemberId: String,
+        occurredOn: String?
     ) async throws {
         toggleCalled = true
         capturedToggleTodoId = todoId
         capturedActorMemberId = actorMemberId
+        capturedOccurredOn = occurredOn
     }
     var undoStatusCalled = false
 

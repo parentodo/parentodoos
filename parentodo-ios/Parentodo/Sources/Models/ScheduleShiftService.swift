@@ -108,7 +108,6 @@ enum ScheduleShiftService {
         }
 
         let changed = Array(mutations.values)
-        try ScheduleIntervalValidator.validate(changedTodos: changed, against: allTodos)
 
         // sortOrder is a subscription sequence axis, independent from window.
         // Chain shift only changes the shifted windows and shiftIntent.
@@ -169,8 +168,6 @@ enum ScheduleShiftService {
             intent: intent
         )
         try validateWindowOrder(shifted)
-
-        try ScheduleIntervalValidator.validate(changedTodos: [shifted], against: allTodos)
 
         // sortOrder is intentionally preserved; mixed views sort by window separately.
         return [shifted]

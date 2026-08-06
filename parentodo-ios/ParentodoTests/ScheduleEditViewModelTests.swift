@@ -343,8 +343,8 @@ struct ScheduleEditViewModelTests {
         #expect(vm.isDismissed == false)
     }
 
-    @Test("confirmDateSelection blocks min interval violation before mode selection and repository write")
-    @MainActor func confirmDateSelectionBlocksMinIntervalBeforeSave() async throws {
+    @Test("confirmDateSelection allows interval violation and selects shift mode")
+    @MainActor func confirmDateSelectionAllowsIntervalViolation() {
         let previous = makeTodo(
             id: "dose-1",
             windowStart: "2026-05-01",
@@ -370,12 +370,9 @@ struct ScheduleEditViewModelTests {
         let vm = ScheduleEditViewModel(todo: target, store: store)
         vm.adjustDays(-14)
         vm.confirmDateSelection()
-        try await waitForRepositoryCompletion("interval validation", timeout: 10) {
-            vm.errorMessage != nil && !vm.isLoading
-        }
 
-        #expect(vm.errorMessage?.contains("Earliest allowed date is 2026-05-29") == true)
-        #expect(vm.sheetStep == .stepperSelect)
+        #expect(vm.errorMessage == nil)
+        #expect(vm.sheetStep == .shiftModeSelect)
         #expect(vm.isDismissed == false)
         #expect(store.todos.first { $0.id == "dose-2" }?.windowStart == "2026-06-01")
         #expect(!repo.batchUpdateCalled)
@@ -529,8 +526,8 @@ struct ScheduleEditViewModelTests {
         #expect(repo.capturedExpectedUpdatedAtByTodoId == [:])
     }
 
-    @Test("executeShift surfaces interval validator errors and does not persist")
-    @MainActor func executeShiftBlocksValidatorViolationBeforeSave() async {
+    @Test("executeShift persists an interval violation")
+    @MainActor func executeShiftPersistsIntervalViolation() async {
         let previous = makeTodo(
             id: "dose-1",
             windowStart: "2026-05-01",
@@ -544,7 +541,11 @@ struct ScheduleEditViewModelTests {
             sortOrder: 2,
             minIntervalFromPrevious: DateComponents(weekOfYear: 4)
         )
+        var committed = target
+        committed.windowStart = "2026-05-18"
+        committed.windowEnd = "2026-05-18"
         let repo = MockTodoRepository()
+        repo.chainShiftTransactionResult = [committed]
         let store = FamilyDataStore(
             todoRepo: repo,
             familyRepo: MockFamilyRepository(),
@@ -557,14 +558,14 @@ struct ScheduleEditViewModelTests {
         vm.adjustDays(-14)
         await vm.executeShift(mode: .soloRelative)
 
-        #expect(store.todos.first { $0.id == "dose-2" }?.windowStart == "2026-06-01")
-        #expect(!repo.batchUpdateCalled)
-        #expect(vm.isDismissed == false)
-        #expect(vm.errorMessage?.contains("Earliest allowed date is 2026-05-29") == true)
+        #expect(store.todos.first { $0.id == "dose-2" }?.windowStart == "2026-05-18")
+        #expect(repo.chainShiftTransactionCalled)
+        #expect(vm.isDismissed == true)
+        #expect(vm.errorMessage == nil)
     }
 
-    @Test("executeShift with chain surfaces interval validator errors and does not persist")
-    @MainActor func executeShiftWithChainBlocksValidatorViolationBeforeSave() async {
+    @Test("executeShift with chain persists an interval violation")
+    @MainActor func executeShiftWithChainPersistsIntervalViolation() async {
         let previous = makeTodo(
             id: "dose-1",
             windowStart: "2026-05-01",
@@ -578,7 +579,11 @@ struct ScheduleEditViewModelTests {
             sortOrder: 2,
             minIntervalFromPrevious: DateComponents(weekOfYear: 4)
         )
+        var committed = target
+        committed.windowStart = "2026-05-18"
+        committed.windowEnd = "2026-05-18"
         let repo = MockTodoRepository()
+        repo.chainShiftTransactionResult = [committed]
         let store = FamilyDataStore(
             todoRepo: repo,
             familyRepo: MockFamilyRepository(),
@@ -592,12 +597,10 @@ struct ScheduleEditViewModelTests {
         vm.adjustDays(-14)
         await vm.executeShift(mode: .withChain)
 
-        #expect(store.todos.first { $0.id == "dose-2" }?.windowStart == "2026-06-01")
-        #expect(!repo.batchUpdateCalled)
-        #expect(!repo.chainShiftTransactionCalled)
-        #expect(vm.sheetStep == .shiftModeSelect)
-        #expect(vm.isDismissed == false)
-        #expect(vm.errorMessage?.contains("Earliest allowed date is 2026-05-29") == true)
+        #expect(store.todos.first { $0.id == "dose-2" }?.windowStart == "2026-05-18")
+        #expect(repo.chainShiftTransactionCalled)
+        #expect(vm.isDismissed == true)
+        #expect(vm.errorMessage == nil)
     }
 
     @Test("guide schedule edit rejects unsupported selected time before repository write")

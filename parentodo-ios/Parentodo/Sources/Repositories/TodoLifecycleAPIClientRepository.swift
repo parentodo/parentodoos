@@ -9,7 +9,7 @@ protocol TodoLifecycleAPIClient: TodoServerMutationAPI, Sendable {
         todoId: String,
         targetStatus: TodoStatus,
         expectedUpdatedAt: Date,
-        occurredOn: String? = nil
+        occurredOn: String?
     ) async throws -> TodoMutationResult
 
     func archiveTodo(
@@ -68,14 +68,14 @@ extension TodoLifecycleAPIClient {
         familyId: String,
         todoId: String,
         targetStatus: TodoStatus,
-        expectedUpdatedAt: Date,
-        occurredOn: String? = nil
+        expectedUpdatedAt: Date
     ) async throws -> TodoMutationResult {
         try await transitionTodoStatus(
             familyId: familyId,
             todoId: todoId,
             targetStatus: targetStatus,
-            expectedUpdatedAt: expectedUpdatedAt
+            expectedUpdatedAt: expectedUpdatedAt,
+            occurredOn: nil
         )
     }
 }

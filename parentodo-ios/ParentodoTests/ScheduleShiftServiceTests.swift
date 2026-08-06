@@ -212,7 +212,7 @@ final class ScheduleShiftServiceTests: XCTestCase {
         }
     }
 
-    func test_chainShiftHardBlocksMinIntervalViolation() {
+    func test_chainShiftAllowsIntervalViolation() throws {
         let previous = makeTodo(
             id: "dose-1",
             sortOrder: 1_000,
@@ -228,21 +228,14 @@ final class ScheduleShiftServiceTests: XCTestCase {
             minIntervalFromPrevious: DateComponents(weekOfYear: 4)
         )
 
-        XCTAssertThrowsError(try ScheduleShiftService.shiftWithChain(
+        let result = try ScheduleShiftService.shiftWithChain(
             target: target,
             allTodos: [target, previous],
             offset: DateComponents(day: -14)
-        )) { error in
-            guard case .minIntervalViolation(let violation) =
-                    error as? ScheduleIntervalValidator.ValidationError else {
-                return XCTFail("Expected minIntervalViolation, got \(error)")
-            }
-            XCTAssertEqual(violation.todoId, "dose-2")
-            XCTAssertEqual(violation.previousTodoId, "dose-1")
-            XCTAssertEqual(violation.actualStartDate, "2026-05-18")
-            XCTAssertEqual(violation.suggestedMinimumStartDate, "2026-05-29")
-            XCTAssertEqual(violation.requiredInterval.weekOfYear, 4)
-        }
+        )
+
+        XCTAssertEqual(result.map(\.id), ["dose-2"])
+        XCTAssertEqual(result.first?.windowStart, "2026-05-18")
     }
 
     func test_soloShiftRejectsStartAfterEndWindowBeforeMutation() {
@@ -264,7 +257,7 @@ final class ScheduleShiftServiceTests: XCTestCase {
         }
     }
 
-    func test_chainShiftAllowsValidMinIntervalBoundary() throws {
+    func test_chainShiftPreservesWindowRulesWhenShifted() throws {
         let previous = makeTodo(
             id: "dose-1",
             sortOrder: 1_000,
@@ -289,7 +282,7 @@ final class ScheduleShiftServiceTests: XCTestCase {
         XCTAssertEqual(result.first?.windowStart, "2026-05-29")
     }
 
-    func test_intervalValidationIgnoresCustomTodosBetweenRuleTodos() throws {
+    func test_soloShiftDoesNotDependOnIntervalCandidates() throws {
         let previousRule = makeTodo(
             id: "dose-1",
             sortOrder: 1_000,
