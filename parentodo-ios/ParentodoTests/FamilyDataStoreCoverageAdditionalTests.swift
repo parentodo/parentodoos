@@ -45,12 +45,18 @@ struct FamilyDataStoreCoverageAdditionalTests {
     @Test("status period counters and ratios use filtered todos")
     @MainActor func statusPeriodCountersAndRatios() {
         let store = FamilyDataStore()
-        let today = Date().isoDateString
-        let currentMonthPrefix = String(today.prefix(7))
+        let now = Date()
+        let today = now.isoDateString
+        let calendar = Calendar.current
+        let monthInterval = calendar.dateInterval(of: .month, for: now)!
+        let rollingWeekStart = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: now))!
+        let monthEnd = calendar.date(byAdding: .day, value: -1, to: monthInterval.end)!
+        let monthStartIsInRollingWeek = monthInterval.start >= rollingWeekStart && monthInterval.start <= now
+        let pendingMonthDate = monthStartIsInRollingWeek ? monthEnd : monthInterval.start
         let currentYearPrefix = String(today.prefix(4))
         store.todos = [
             makeTodo(id: "done-week", windowStart: today, status: .done),
-            makeTodo(id: "pending-month", windowStart: "\(currentMonthPrefix)-01", status: .pending),
+            makeTodo(id: "pending-month", windowStart: pendingMonthDate.isoDateString, status: .pending),
             makeTodo(id: "pending-year", windowStart: "\(currentYearPrefix)-01-01", status: .pending),
             makeTodo(id: "archived", windowStart: today, status: .archived),
             makeTodo(id: "old", windowStart: "2000-01-01", status: .pending)

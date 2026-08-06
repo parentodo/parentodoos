@@ -12,7 +12,8 @@ extension TodoLifecycleAPIClientRepository {
                 "operationId": context.operationID,
                 "todoId": request.todoID,
                 "targetStatus": request.targetStatus.rawValue,
-                "expectedUpdatedAt": iso(request.expectedUpdatedAt)
+                "expectedUpdatedAt": iso(request.expectedUpdatedAt),
+                "occurred_on": request.occurredOn as Any? ?? NSNull()
             ]
         )
     }

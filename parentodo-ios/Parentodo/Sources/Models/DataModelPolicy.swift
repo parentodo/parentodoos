@@ -115,6 +115,9 @@ struct TodoSnapshot: Codable, Equatable, Sendable {
     let updatedBy: String?
     let completedBy: String?
     let completedAt: Date?
+    let occurredOn: String?
+    let subjectName: String?
+    let completerName: String?
 
     init(
         todoId: String,
@@ -131,7 +134,10 @@ struct TodoSnapshot: Codable, Equatable, Sendable {
         subscriptionId: String? = nil,
         updatedBy: String? = nil,
         completedBy: String? = nil,
-        completedAt: Date? = nil
+        completedAt: Date? = nil,
+        occurredOn: String? = nil,
+        subjectName: String? = nil,
+        completerName: String? = nil
     ) {
         self.todoId = todoId
         self.title = title
@@ -148,6 +154,9 @@ struct TodoSnapshot: Codable, Equatable, Sendable {
         self.updatedBy = updatedBy
         self.completedBy = completedBy
         self.completedAt = completedAt
+        self.occurredOn = occurredOn
+        self.subjectName = subjectName
+        self.completerName = completerName
     }
 }
 
@@ -168,6 +177,7 @@ enum TodoActivityAction: Codable, CaseIterable, RawRepresentable, Sendable {
     case subscriptionUnsubscribed
     case guideUpgradeApplied
     case chainShiftConflict
+    case memberAnchorRecalculated
 
     static let allCases: [Self] = [
         .todoCreated,
@@ -185,43 +195,48 @@ enum TodoActivityAction: Codable, CaseIterable, RawRepresentable, Sendable {
         .subscriptionSubscribed,
         .subscriptionUnsubscribed,
         .guideUpgradeApplied,
-        .chainShiftConflict
+        .chainShiftConflict,
+        .memberAnchorRecalculated
     ]
 
     init?(rawValue: String) {
         switch rawValue {
-        case ".todoCreated":
+        case ".todoCreated", "todoCreated":
             self = .todoCreated
-        case ".todoDone":
+        case ".todoDone", ".todoCompleted", "todoDone", "todoCompleted":
             self = .todoDone
-        case ".todoUndone":
+        case ".todoUndone", ".todoUncompleted", "todoUndone", "todoUncompleted":
             self = .todoUndone
-        case ".todoSkipped":
+        case ".todoSkipped", "todoSkipped":
             self = .todoSkipped
-        case ".todoShifted":
+        case ".todoShifted", ".todoShiftedSolo", ".todoShiftedChain",
+             "todoShifted", "todoShiftedSolo", "todoShiftedChain":
             self = .todoShifted
-        case ".todoPinned":
+        case ".todoPinned", "todoPinned":
             self = .todoPinned
-        case ".todoArchived":
+        case ".todoArchived", "todoArchived":
             self = .todoArchived
-        case ".todoRestored":
+        case ".todoRestored", "todoRestored":
             self = .todoRestored
-        case ".todoHardDeleted":
+        case ".todoHardDeleted", "todoHardDeleted":
             self = .todoHardDeleted
-        case ".memberArchived":
+        case ".memberArchived", "memberArchived":
             self = .memberArchived
-        case ".memberDeleted":
+        case ".memberDeleted", "memberDeleted":
             self = .memberDeleted
-        case ".memberRestored":
+        case ".memberRestored", "memberRestored":
             self = .memberRestored
-        case ".subscriptionSubscribed":
+        case ".subscriptionSubscribed", "subscriptionSubscribed":
             self = .subscriptionSubscribed
-        case ".subscriptionUnsubscribed":
+        case ".subscriptionUnsubscribed", "subscriptionUnsubscribed":
             self = .subscriptionUnsubscribed
-        case ".guideUpgradeApplied":
+        case ".guideUpgradeApplied", ".guideMigrationApplied",
+             "guideUpgradeApplied", "guideMigrationApplied":
             self = .guideUpgradeApplied
-        case ".chainShiftConflict":
+        case ".chainShiftConflict", "chainShiftConflict":
             self = .chainShiftConflict
+        case ".memberAnchorRecalculated", "memberAnchorRecalculated":
+            self = .memberAnchorRecalculated
         default:
             return nil
         }
@@ -261,6 +276,8 @@ enum TodoActivityAction: Codable, CaseIterable, RawRepresentable, Sendable {
             return ".guideUpgradeApplied"
         case .chainShiftConflict:
             return ".chainShiftConflict"
+        case .memberAnchorRecalculated:
+            return ".memberAnchorRecalculated"
         }
     }
 }

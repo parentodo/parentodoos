@@ -177,64 +177,82 @@ struct FamilyDataStoreChainShiftTransactionTests {
         #expect(store.lastError == invalidWindowOrderMessage())
     }
 
-    @Test("solo shift rejects min interval violation before repository batch update")
-    @MainActor func soloShiftRejectsMinIntervalViolationBeforeRepositoryBatchUpdate() async {
+    @Test("solo shift proceeds despite min interval violation")
+    @MainActor func soloShiftProceedsDespiteMinIntervalViolation() async throws {
         let repo = MockTodoRepository()
         let store = FamilyDataStore(todoRepo: repo)
         store.familyId = "fam-1"
         configureStoreActor(store)
-        store.todos = [
-            makeTransactionTodo(
-                id: "dose-1",
-                windowStart: "2026-05-01",
-                windowEnd: "2026-05-01",
-                sortOrder: 1
-            ),
+        let previous = makeTransactionTodo(
+            id: "dose-1",
+            windowStart: "2026-05-01",
+            windowEnd: "2026-05-01",
+            sortOrder: 1
+        )
+        let target = makeTransactionTodo(
+            id: "dose-2",
+            windowStart: "2026-06-01",
+            windowEnd: "2026-06-01",
+            sortOrder: 2,
+            minIntervalFromPrevious: DateComponents(weekOfYear: 4)
+        )
+        repo.chainShiftTransactionResult = [
             makeTransactionTodo(
                 id: "dose-2",
-                windowStart: "2026-06-01",
-                windowEnd: "2026-06-01",
+                windowStart: "2026-05-18",
+                windowEnd: "2026-05-18",
                 sortOrder: 2,
                 minIntervalFromPrevious: DateComponents(weekOfYear: 4)
             )
         ]
+        store.todos = [previous, target]
 
         await store.applyShiftSolo(todoId: "dose-2", offset: DateComponents(day: -14))
+        try await waitUntil { repo.chainShiftTransactionCalled }
 
-        #expect(repo.chainShiftTransactionCalled == false)
+        #expect(repo.chainShiftTransactionCalled)
         #expect(repo.batchUpdateCalled == false)
-        #expect(store.todos.map(\.windowStart) == ["2026-05-01", "2026-06-01"])
-        #expect(store.lastError == minIntervalMessage("2026-05-29"))
+        #expect(store.todos.map(\.windowStart) == ["2026-05-01", "2026-05-18"])
+        #expect(store.lastError == nil)
     }
 
-    @Test("chain shift rejects min interval violation before repository transaction")
-    @MainActor func chainShiftRejectsMinIntervalViolationBeforeRepositoryTransaction() async {
+    @Test("chain shift proceeds despite min interval violation")
+    @MainActor func chainShiftProceedsDespiteMinIntervalViolation() async throws {
         let repo = MockTodoRepository()
         let store = FamilyDataStore(todoRepo: repo)
         store.familyId = "fam-1"
         configureStoreActor(store)
-        store.todos = [
-            makeTransactionTodo(
-                id: "dose-1",
-                windowStart: "2026-05-01",
-                windowEnd: "2026-05-01",
-                sortOrder: 1
-            ),
+        let previous = makeTransactionTodo(
+            id: "dose-1",
+            windowStart: "2026-05-01",
+            windowEnd: "2026-05-01",
+            sortOrder: 1
+        )
+        let target = makeTransactionTodo(
+            id: "dose-2",
+            windowStart: "2026-06-01",
+            windowEnd: "2026-06-01",
+            sortOrder: 2,
+            minIntervalFromPrevious: DateComponents(weekOfYear: 4)
+        )
+        repo.chainShiftTransactionResult = [
             makeTransactionTodo(
                 id: "dose-2",
-                windowStart: "2026-06-01",
-                windowEnd: "2026-06-01",
+                windowStart: "2026-05-18",
+                windowEnd: "2026-05-18",
                 sortOrder: 2,
                 minIntervalFromPrevious: DateComponents(weekOfYear: 4)
             )
         ]
+        store.todos = [previous, target]
 
         await store.applyShiftWithChain(todoId: "dose-2", offset: DateComponents(day: -14))
+        try await waitUntil { repo.chainShiftTransactionCalled }
 
-        #expect(repo.chainShiftTransactionCalled == false)
+        #expect(repo.chainShiftTransactionCalled)
         #expect(repo.batchUpdateCalled == false)
-        #expect(store.todos.map(\.windowStart) == ["2026-05-01", "2026-06-01"])
-        #expect(store.lastError == minIntervalMessage("2026-05-29"))
+        #expect(store.todos.map(\.windowStart) == ["2026-05-01", "2026-05-18"])
+        #expect(store.lastError == nil)
     }
 
     @Test("custom shift rejects start-after-end window before repository batch update")
@@ -345,12 +363,6 @@ private func invalidDatePayloadMessage(field: String, value: String) -> String {
 private func invalidWindowOrderMessage() -> String {
     "Todo schedule start must be on or before the end date."
 }
-
-private func minIntervalMessage(_ earliestDate: String) -> String {
-    "Previous rule requires a minimum interval before this todo. "
-        + "Earliest allowed date is \(earliestDate)."
-}
-
 @MainActor
 private func configureStoreActor(_ store: FamilyDataStore) {
     store.currentUserId = "user-1"

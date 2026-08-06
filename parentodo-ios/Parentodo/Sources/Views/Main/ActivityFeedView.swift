@@ -6,6 +6,7 @@ struct ActivityFeedView: View {
     @State private var endDate = ActivityFeedDateRange.currentMonthEnd()
     @State private var actionFilter: TodoActivityAction = .todoDone
     @State private var loadTask: Task<Void, Never>?
+    @State private var scheduleEditTodo: Todo?
 
     private var filteredActivities: [TodoActivity] {
         store.activityFeed.filter { $0.action == actionFilter }
@@ -27,6 +28,9 @@ struct ActivityFeedView: View {
                 }
             }
             .task { await load() }
+            .sheet(item: $scheduleEditTodo) { todo in
+                ScheduleEditSheet(viewModel: ScheduleEditViewModel(todo: todo, store: store))
+            }
         }
         .onDisappear {
             loadTask?.cancel()
@@ -41,6 +45,8 @@ struct ActivityFeedView: View {
                 Text(TodoActivityAction.todoShifted.feedFilterTitle).tag(TodoActivityAction.todoShifted)
                 Text(TodoActivityAction.guideUpgradeApplied.feedFilterTitle).tag(TodoActivityAction.guideUpgradeApplied)
                 Text(TodoActivityAction.chainShiftConflict.feedFilterTitle).tag(TodoActivityAction.chainShiftConflict)
+                Text(TodoActivityAction.memberAnchorRecalculated.feedFilterTitle)
+                    .tag(TodoActivityAction.memberAnchorRecalculated)
             }
             .pickerStyle(.segmented)
             .accessibilityIdentifier("activity-action-filter")
@@ -86,7 +92,9 @@ struct ActivityFeedView: View {
             .accessibilityIdentifier("activity-empty")
         } else {
             List(filteredActivities) { activity in
-                ActivityFeedRow(activity: activity)
+                ActivityFeedRow(activity: activity) { todo in
+                    scheduleEditTodo = todo
+                }
             }
             .accessibilityIdentifier("activity-list")
         }
@@ -106,6 +114,7 @@ struct ActivityFeedView: View {
 private struct ActivityFeedRow: View {
     @Environment(FamilyDataStore.self) private var store
     let activity: TodoActivity
+    let onScheduleEdit: (Todo) -> Void
 
     private var primarySnapshot: TodoSnapshot? {
         activity.afterSnapshot.first ?? activity.beforeSnapshot.first
@@ -126,6 +135,34 @@ private struct ActivityFeedRow: View {
                     .font(.subheadline)
                     .foregroundStyle(.primary)
             }
+            if let occurrenceText {
+                Text(occurrenceText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if let summary = activity.recalculationSummary {
+                Text(recalculationSummaryText(summary))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if !activity.beforeSnapshot.isEmpty || !activity.afterSnapshot.isEmpty {
+                    Text(recalculationDetailText)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if activity.action == .memberAnchorRecalculated,
+               let changedTodo {
+                Button(
+                    AppStrings.localized(
+                        "activity.recalculation.review",
+                        defaultValue: "Review schedule changes"
+                    )
+                ) {
+                    onScheduleEdit(changedTodo)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("activity-recalculation-review-\(activity.id)")
+            }
             HStack(spacing: 8) {
                 Text(
                     String(
@@ -139,15 +176,53 @@ private struct ActivityFeedRow: View {
             .font(.caption)
             .foregroundStyle(.secondary)
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("activity-row-\(activity.id)")
     }
 
     private var actorDisplayName: String {
-        guard let actorMemberId = activity.actorMemberId else {
-            return AppStrings.localized("activity.actor.unknown", defaultValue: "unknown")
+        if let actorName = activity.actorName {
+            return actorName
         }
-        return store.membersById[actorMemberId]?.name ?? actorMemberId
+        guard let actorMemberId = activity.actorMemberId,
+              actorMemberId.lowercased() != "system" else {
+            return AppStrings.localized("activity.actor.system", defaultValue: "System")
+        }
+        return store.membersById[actorMemberId]?.name
+            ?? AppStrings.localized("activity.actor.unknown", defaultValue: "unknown")
+    }
+
+    private func recalculationSummaryText(_ summary: TodoActivityRecalculationSummary) -> String {
+        String(
+            format: AppStrings.localized(
+                "activity.recalculation.summary",
+                defaultValue: "%d changed · %d unchanged · %d skipped"
+            ),
+            summary.changedCount,
+            summary.noopCount,
+            summary.skippedCount
+        )
+    }
+
+    private var recalculationDetailText: String {
+        let afterById = Dictionary(uniqueKeysWithValues: activity.afterSnapshot.map { ($0.todoId, $0) })
+        return activity.beforeSnapshot.prefix(3).compactMap { before -> String? in
+            guard let after = afterById[before.todoId] else { return nil }
+            return "\(before.title): \(before.windowStart)–\(before.windowEnd) → " +
+                "\(after.windowStart)–\(after.windowEnd)"
+        }.joined(separator: "\n")
+    }
+    private var occurrenceText: String? {
+        guard let snapshot = primarySnapshot else { return nil }
+        let values = [snapshot.subjectName, snapshot.completerName, snapshot.occurredOn]
+            .compactMap { $0 }
+        return values.isEmpty ? nil : values.joined(separator: " · ")
+    }
+    private var changedTodo: Todo? {
+        let changedIds = activity.afterSnapshot.map(\.todoId) + activity.targetTodoIds
+        return changedIds.lazy.compactMap { id in
+            store.todos.first { $0.id == id }
+        }.first
     }
 
     private var guideDisplayText: String {
@@ -203,6 +278,11 @@ private extension TodoActivityAction {
             )
         case .chainShiftConflict:
             return AppStrings.localized("activity.feed.chain_shift_conflict", defaultValue: "Shift conflict")
+        case .memberAnchorRecalculated:
+            return AppStrings.localized(
+                "activity.feed.member_anchor_recalculated",
+                defaultValue: "Schedule recalculated"
+            )
         default:
             return rawValue
         }
@@ -218,6 +298,8 @@ private extension TodoActivityAction {
             return AppStrings.localized("activity.filter.guide_update", defaultValue: "Guide Update")
         case .chainShiftConflict:
             return AppStrings.localized("activity.filter.conflict", defaultValue: "Conflict")
+        case .memberAnchorRecalculated:
+            return AppStrings.localized("activity.filter.recalculated", defaultValue: "Recalculated")
         default:
             return rawValue
         }

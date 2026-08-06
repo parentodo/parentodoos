@@ -1,0 +1,184 @@
+import SwiftUI
+
+struct TodoItemRowFigma: View {
+    let todo: Todo
+    let displayTitle: String?
+    let rowID: String
+    let memberName: String?
+    let isExpanded: Bool
+    let deleteTitle: String
+    let archiveTitle: String
+    let canDelete: Bool
+    let canArchive: Bool
+    let onExpand: (() -> Void)?
+    let onScheduleEdit: (() -> Void)?
+    let onDelete: (() -> Void)?
+    let onArchive: (() -> Void)?
+    let onComplete: (() -> Void)?
+    let intervalStatus: IntervalStatus
+
+    init(todo: Todo, rowID: String, memberName: String?) {
+        self.init(
+            todo: todo, displayTitle: nil, rowID: rowID, memberName: memberName, isExpanded: false,
+            deleteTitle: AppStrings.localized("home.lifecycle.delete", defaultValue: "Delete"),
+            archiveTitle: AppStrings.localized("home.lifecycle.archive", defaultValue: "Archive"),
+            canDelete: true, canArchive: true, onExpand: nil, onScheduleEdit: nil,
+            onDelete: nil, onArchive: nil, onComplete: nil, intervalStatus: .unknown
+        )
+    }
+
+    init(
+        todo: Todo, displayTitle: String?, rowID: String, memberName: String?, isExpanded: Bool,
+        deleteTitle: String, archiveTitle: String, canDelete: Bool, canArchive: Bool,
+        onExpand: (() -> Void)?, onScheduleEdit: (() -> Void)?, onDelete: (() -> Void)?,
+        onArchive: (() -> Void)?, onComplete: (() -> Void)?, intervalStatus: IntervalStatus
+    ) {
+        self.todo = todo
+        self.displayTitle = displayTitle
+        self.rowID = rowID
+        self.memberName = memberName
+        self.isExpanded = isExpanded
+        self.deleteTitle = deleteTitle
+        self.archiveTitle = archiveTitle
+        self.canDelete = canDelete
+        self.canArchive = canArchive
+        self.onExpand = onExpand
+        self.onScheduleEdit = onScheduleEdit
+        self.onDelete = onDelete
+        self.onArchive = onArchive
+        self.onComplete = onComplete
+        self.intervalStatus = intervalStatus
+    }
+
+    private var isCompleted: Bool { todo.status == .done }
+
+    var body: some View {
+        VStack(spacing: .zero) {
+            todoRowContent
+            if isExpanded { expansionPanel }
+            Divider().padding(.leading, isExpanded ? DSSpacing.screenMarginMd : HomeViewLayout.expandedDividerInset)
+        }
+        .id(rowID)
+        .accessibilityIdentifier("todo-row-\(todo.id)")
+    }
+
+    private var todoRowContent: some View {
+        HStack(spacing: DSSpacing.gapMd) {
+            statusAndTitle
+            scheduleDate
+        }
+        .padding(.horizontal, DSSpacing.screenMarginMd)
+        .padding(.vertical, DSSpacing.componentPaddingYMd)
+        .background(Color.white)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityHint(
+            isExpanded
+                ? AppStrings.localized(
+                    "home.accessibility.row.collapse_hint",
+                    defaultValue: "Expanded. Double tap to collapse."
+                )
+                : AppStrings.localized(
+                    "home.accessibility.row.expand_hint",
+                    defaultValue: "Double tap to expand."
+                )
+        )
+    }
+
+    private var statusAndTitle: some View {
+        HStack(spacing: DSSpacing.gapMd) {
+            Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 22))
+                .foregroundColor(isCompleted ? .parentodoPinkDark : .gray.opacity(0.3))
+            VStack(alignment: .leading, spacing: HomeViewLayout.compactTextSpacing) {
+                Text(displayTitle ?? todo.title)
+                    .font(.system(size: 16))
+                    .foregroundColor(isCompleted ? .secondary : .primary)
+                    .strikethrough(isCompleted)
+                    .lineLimit(1)
+                if let name = memberName {
+                    Text(name).font(.system(size: 12)).foregroundColor(.parentodoPinkDark)
+                }
+                intervalBadge
+            }
+            Spacer()
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { onExpand?() }
+    }
+
+    @ViewBuilder
+    private var intervalBadge: some View {
+        switch intervalStatus {
+        case .satisfied:
+            EmptyView()
+        case .violated, .unknown:
+            Text(intervalBadgeText)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(intervalStatus == .violated ? .red : .secondary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background((intervalStatus == .violated ? Color.red : Color.gray).opacity(0.12))
+                .clipShape(Capsule())
+                .accessibilityLabel(intervalBadgeAccessibilityLabel)
+        }
+    }
+
+    private var intervalBadgeText: String {
+        switch intervalStatus {
+        case .satisfied:
+            return ""
+        case .violated:
+            return AppStrings.localized("todo.interval.violated", defaultValue: "Interval conflict")
+        case .unknown:
+            return AppStrings.localized("todo.interval.unknown", defaultValue: "Interval unknown")
+        }
+    }
+
+    private var intervalBadgeAccessibilityLabel: String {
+        switch intervalStatus {
+        case .satisfied:
+            return ""
+        case .violated:
+            return AppStrings.localized(
+                "todo.interval.violated.accessibility",
+                defaultValue: "Minimum interval is not satisfied"
+            )
+        case .unknown:
+            return AppStrings.localized(
+                "todo.interval.unknown.accessibility",
+                defaultValue: "Minimum interval cannot be determined"
+            )
+        }
+    }
+
+    private var accessibilityLabel: String {
+        let title = displayTitle ?? todo.title
+        guard intervalStatus != .satisfied else { return title }
+        return "\(title), \(intervalBadgeAccessibilityLabel)"
+    }
+
+    private var scheduleDate: some View {
+        Text(
+            WindowDisplayFormatter.format(
+                windowStart: todo.windowStart,
+                windowEnd: todo.windowEnd,
+                precision: todo.precision
+            )
+        )
+        .font(.system(size: 13))
+        .foregroundColor(.secondary)
+        .frame(minWidth: HomeViewLayout.todoDateMinimumSize, minHeight: HomeViewLayout.todoDateMinimumSize)
+        .contentShape(Rectangle())
+        .onTapGesture { onScheduleEdit?() }
+    }
+
+    private var expansionPanel: some View {
+        TodoExpansionPanelView(
+            memo: todo.memo, deleteTitle: deleteTitle, canDelete: canDelete,
+            archiveTitle: archiveTitle, canArchive: canArchive,
+            onDelete: { onDelete?() }, onArchive: { onArchive?() }, onComplete: { onComplete?() },
+            intervalStatus: intervalStatus
+        )
+        .transition(.opacity.combined(with: .move(edge: .top)))
+    }
+}

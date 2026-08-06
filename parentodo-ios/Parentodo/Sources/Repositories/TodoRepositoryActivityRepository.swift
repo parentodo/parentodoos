@@ -11,15 +11,22 @@ extension TodoRepository {
               let action = TodoActivityAction(rawValue: actionRaw),
               let targetTodoIds = data["target_todo_ids"] as? [String],
               let createdAt = (data["created_at"] as? Timestamp)?.dateValue(),
-              let actorMemberId = data["created_by"] as? String,
-              !actorMemberId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              data["actor_member_id"] == nil else {
+              let createdBy = data["created_by"] as? String,
+              !createdBy.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return nil
         }
+        let canonicalActor = (data["actor_member_id"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let actorMemberId = canonicalActor?.isEmpty == false
+            ? canonicalActor
+            : (createdBy == "system" ? nil : createdBy)
+        let actorName = activityActorName(from: data)
+        let recalculationSummary = activityRecalculationSummary(from: data["summary"])
 
         return TodoActivity(
             id: id,
             actorMemberId: actorMemberId,
+            actorName: actorName,
             action: action,
             targetFamilyId: data["target_family_id"] as? String,
             targetMemberIds: data["target_member_ids"] as? [String] ?? [],
@@ -28,7 +35,23 @@ extension TodoRepository {
             previousStatus: (data["previous_status"] as? String).flatMap { TodoStatus(rawValue: $0) },
             beforeSnapshot: activitySnapshots(from: data["before_snapshot"]),
             afterSnapshot: activitySnapshots(from: data["after_snapshot"]),
+            recalculationSummary: recalculationSummary,
             createdAt: createdAt
+        )
+    }
+    nonisolated private func activityActorName(from data: [String: Any]) -> String? {
+        guard let value = data["actor_name"] as? String else { return nil }
+        let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? nil : name
+    }
+
+    nonisolated private func activityRecalculationSummary(from value: Any?) -> TodoActivityRecalculationSummary? {
+        guard let summary = value as? [String: Any] else { return nil }
+        return TodoActivityRecalculationSummary(
+            targetCount: summary["target_count"] as? Int ?? 0,
+            changedCount: summary["changed"] as? Int ?? 0,
+            noopCount: summary["noop"] as? Int ?? 0,
+            skippedCount: summary["skipped"] as? Int ?? 0
         )
     }
 
@@ -38,7 +61,7 @@ extension TodoRepository {
     }
 
     nonisolated private func activitySnapshot(from data: [String: Any]) -> TodoSnapshot? {
-        guard let todoId = data["todo_id"] as? String,
+        guard let todoId = (data["todo_id"] as? String) ?? (data["id"] as? String),
               let title = data["title"] as? String,
               let statusRaw = data["status"] as? String,
               let status = TodoStatus(rawValue: statusRaw),
@@ -67,7 +90,10 @@ extension TodoRepository {
             subscriptionId: data["subscription_id"] as? String,
             updatedBy: data["updated_by"] as? String,
             completedBy: data["completed_by"] as? String,
-            completedAt: (data["completed_at"] as? Timestamp)?.dateValue()
+            completedAt: (data["completed_at"] as? Timestamp)?.dateValue(),
+            occurredOn: data["occurred_on"] as? String,
+            subjectName: data["subject_name"] as? String,
+            completerName: data["completer_name"] as? String
         )
     }
 

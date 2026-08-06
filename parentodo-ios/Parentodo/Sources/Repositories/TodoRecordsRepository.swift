@@ -7,6 +7,7 @@ import FirebaseFirestore
 struct Todo: Identifiable, Sendable, Equatable {
     let id: String                    // Firestore document ID
     let guideId: String?                // null = custom todo
+    let sourceGuideId: String?           // Canonical Guide provenance across migration aliases
     let sourceGuideItemId: String?       // GuideItem provenance; nil for manual/custom todos
     let subscriptionId: String?          // GuideSubscription document ID; nil for manual todos
     var title: String
@@ -28,6 +29,7 @@ struct Todo: Identifiable, Sendable, Equatable {
     var updatedBy: String?
     var completedBy: String?
     var completedAt: Date?
+    var occurredOn: String?           // "YYYY-MM-DD" actual occurrence date
     let taskType: TaskType?           // immutable, assigned at creation from GuideItem; nil = Track 1 safety default
     let createdAt: Date?              // Firestore created_at; used as tie-breaker when windowStart is identical
     let archivedAt: Date?
@@ -39,6 +41,7 @@ struct Todo: Identifiable, Sendable, Equatable {
     init(
         id: String,
         guideId: String? = nil,
+        sourceGuideId: String? = nil,
         sourceGuideItemId: String? = nil,
         subscriptionId: String? = nil,
         title: String,
@@ -60,6 +63,7 @@ struct Todo: Identifiable, Sendable, Equatable {
         updatedBy: String? = nil,
         completedBy: String? = nil,
         completedAt: Date?,
+        occurredOn: String? = nil,
         taskType: TaskType?,
         createdAt: Date?,
         archivedAt: Date? = nil,
@@ -70,6 +74,7 @@ struct Todo: Identifiable, Sendable, Equatable {
     ) {
         self.id = id
         self.guideId = guideId
+        self.sourceGuideId = sourceGuideId
         self.sourceGuideItemId = sourceGuideItemId
         self.subscriptionId = subscriptionId
         self.title = title
@@ -91,6 +96,7 @@ struct Todo: Identifiable, Sendable, Equatable {
         self.updatedBy = updatedBy
         self.completedBy = completedBy
         self.completedAt = completedAt
+        self.occurredOn = occurredOn
         self.taskType = taskType
         self.createdAt = createdAt
         self.archivedAt = archivedAt

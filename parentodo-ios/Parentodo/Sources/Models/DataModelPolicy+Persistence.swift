@@ -3,6 +3,7 @@ import Foundation
 struct TodoActivity: Identifiable, Codable, Equatable, Sendable {
     let id: String
     let actorMemberId: String?
+    let actorName: String?
     let action: TodoActivityAction
     let targetFamilyId: String?
     let targetMemberIds: [String]
@@ -11,11 +12,13 @@ struct TodoActivity: Identifiable, Codable, Equatable, Sendable {
     let previousStatus: TodoStatus?
     let beforeSnapshot: [TodoSnapshot]
     let afterSnapshot: [TodoSnapshot]
+    let recalculationSummary: TodoActivityRecalculationSummary?
     let createdAt: Date
 
     init(
         id: String,
         actorMemberId: String?,
+        actorName: String? = nil,
         action: TodoActivityAction,
         targetFamilyId: String? = nil,
         targetMemberIds: [String] = [],
@@ -24,10 +27,12 @@ struct TodoActivity: Identifiable, Codable, Equatable, Sendable {
         previousStatus: TodoStatus? = nil,
         beforeSnapshot: [TodoSnapshot],
         afterSnapshot: [TodoSnapshot],
+        recalculationSummary: TodoActivityRecalculationSummary? = nil,
         createdAt: Date
     ) {
         self.id = id
         self.actorMemberId = actorMemberId
+        self.actorName = actorName
         self.action = action
         self.targetFamilyId = targetFamilyId
         self.targetMemberIds = targetMemberIds
@@ -36,12 +41,13 @@ struct TodoActivity: Identifiable, Codable, Equatable, Sendable {
         self.previousStatus = previousStatus
         self.beforeSnapshot = beforeSnapshot
         self.afterSnapshot = afterSnapshot
+        self.recalculationSummary = recalculationSummary
         self.createdAt = createdAt
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, actorMemberId, action, targetFamilyId, targetMemberIds, targetSubscriptionIds
-        case targetTodoIds, previousStatus, beforeSnapshot, afterSnapshot, createdAt
+        case id, actorMemberId, actorName, action, targetFamilyId, targetMemberIds, targetSubscriptionIds
+        case targetTodoIds, previousStatus, beforeSnapshot, afterSnapshot, recalculationSummary, createdAt
     }
 
     init(from decoder: Decoder) throws {
@@ -49,6 +55,7 @@ struct TodoActivity: Identifiable, Codable, Equatable, Sendable {
         self.init(
             id: try c.decode(String.self, forKey: .id),
             actorMemberId: try c.decodeIfPresent(String.self, forKey: .actorMemberId),
+            actorName: try c.decodeIfPresent(String.self, forKey: .actorName),
             action: try c.decode(TodoActivityAction.self, forKey: .action),
             targetFamilyId: try c.decodeIfPresent(String.self, forKey: .targetFamilyId),
             targetMemberIds: try c.decodeIfPresent([String].self, forKey: .targetMemberIds) ?? [],
@@ -57,6 +64,10 @@ struct TodoActivity: Identifiable, Codable, Equatable, Sendable {
             previousStatus: try c.decodeIfPresent(TodoStatus.self, forKey: .previousStatus),
             beforeSnapshot: try c.decode([TodoSnapshot].self, forKey: .beforeSnapshot),
             afterSnapshot: try c.decode([TodoSnapshot].self, forKey: .afterSnapshot),
+            recalculationSummary: try c.decodeIfPresent(
+                TodoActivityRecalculationSummary.self,
+                forKey: .recalculationSummary
+            ),
             createdAt: try c.decode(Date.self, forKey: .createdAt)
         )
     }
@@ -65,6 +76,7 @@ struct TodoActivity: Identifiable, Codable, Equatable, Sendable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id)
         try c.encodeIfPresent(actorMemberId, forKey: .actorMemberId)
+        try c.encodeIfPresent(actorName, forKey: .actorName)
         try c.encode(action, forKey: .action)
         try c.encodeIfPresent(targetFamilyId, forKey: .targetFamilyId)
         try c.encode(targetMemberIds, forKey: .targetMemberIds)
@@ -73,7 +85,35 @@ struct TodoActivity: Identifiable, Codable, Equatable, Sendable {
         try c.encodeIfPresent(previousStatus, forKey: .previousStatus)
         try c.encode(beforeSnapshot, forKey: .beforeSnapshot)
         try c.encode(afterSnapshot, forKey: .afterSnapshot)
+        try c.encodeIfPresent(recalculationSummary, forKey: .recalculationSummary)
         try c.encode(createdAt, forKey: .createdAt)
+    }
+}
+struct TodoActivityRecalculationSummary: Codable, Equatable, Sendable {
+    let targetCount: Int
+    let changedCount: Int
+    let noopCount: Int
+    let skippedCount: Int
+
+    init(targetCount: Int = 0, changedCount: Int = 0, noopCount: Int = 0, skippedCount: Int = 0) {
+        self.targetCount = targetCount
+        self.changedCount = changedCount
+        self.noopCount = noopCount
+        self.skippedCount = skippedCount
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case targetCount, changedCount, noopCount, skippedCount
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            targetCount: try c.decodeIfPresent(Int.self, forKey: .targetCount) ?? 0,
+            changedCount: try c.decodeIfPresent(Int.self, forKey: .changedCount) ?? 0,
+            noopCount: try c.decodeIfPresent(Int.self, forKey: .noopCount) ?? 0,
+            skippedCount: try c.decodeIfPresent(Int.self, forKey: .skippedCount) ?? 0
+        )
     }
 }
 

@@ -6,10 +6,12 @@ const logger = require("firebase-functions/logger");
 const {
   purgeExpiredArchivedTodos,
   purgeExpiredTerminalOperations,
+  purgeExpiredAnchorRecalculations,
   purgeExpiredDeletedFamilies,
   acceptJoinFamily,
   createFamilyInvite,
   recalculateMemberAnchors,
+  resumeAnchorRecalculation,
   cascadeMemberHardDelete,
   cascadeMemberArchive,
   applyCriticalGuideUpgrade,
@@ -63,13 +65,23 @@ exports.purgeExpiredDeletedFamilies = onSchedule("every 24 hours", async () => {
   logger.info("Expired deleted family purge complete", { results });
   return results;
 });
+exports.resumePendingAnchorRecalculations = onSchedule("every 5 minutes", async () => {
+  const results = [];
+  for (const databaseId of DATABASES) results.push(await resumeAnchorRecalculation(databaseId, null, null));
+  return results;
+});
+exports.purgeExpiredAnchorRecalculations = onSchedule("every 24 hours", async () => {
+  const results = [];
+  for (const databaseId of DATABASES) results.push(await purgeExpiredAnchorRecalculations(databaseId));
+  return results;
+});
 
 function memberUpdatedHandler(databaseId) {
   return async (event) => {
     const before = event.data?.before?.data() || {};
     const after = event.data?.after?.data() || {};
     const { familyId, memberId } = event.params;
-    const recalc = await recalculateMemberAnchors(databaseId, familyId, memberId, before, after);
+    const recalc = await recalculateMemberAnchors(databaseId, familyId, memberId, before, after, event.id);
     if (before.deleted_at == null && after.deleted_at != null) {
       const cascade = await cascadeMemberHardDelete(databaseId, familyId, memberId);
       logger.info("Member deletion cascade complete", { databaseId, familyId, memberId, recalc, cascade });
@@ -225,7 +237,7 @@ exports.createCustomTodos = onCall(async (request) => {
 exports.transitionTodoStatus = onCall(async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
   const {
-    databaseId = "parentodo-dev", operationId, todoId, expectedUpdatedAt, targetStatus,
+    databaseId = "parentodo-dev", operationId, todoId, expectedUpdatedAt, targetStatus, occurred_on,
   } = request.data || {};
   if (!CALLABLE_DATABASES.includes(databaseId) || typeof operationId !== "string"
     || typeof todoId !== "string" || typeof targetStatus !== "string" || !expectedUpdatedAt) {
@@ -243,6 +255,7 @@ exports.transitionTodoStatus = onCall(async (request) => {
       targetStatus,
       expectedUpdatedAt,
       operationId,
+      occurred_on,
     );
   } catch (error) {
     throw callableError(error, "transitionTodoStatus", {
@@ -253,7 +266,10 @@ exports.transitionTodoStatus = onCall(async (request) => {
       "failed-precondition": ["stale_updated_at", "todo_not_found", "invalid_status_transition"],
       "permission-denied": ["not_family_member", "not_active_parent", "actor_member_mismatch", "family_deleted"],
       "not-found": ["family_not_found"],
-      "invalid-argument": ["expected_updated_at_required", "invalid_operation_id"],
+      "invalid-argument": [
+        "expected_updated_at_required", "invalid_operation_id", "invalid_occurred_on",
+        "invalid_idempotency_receipt",
+      ],
     });
   }
 });

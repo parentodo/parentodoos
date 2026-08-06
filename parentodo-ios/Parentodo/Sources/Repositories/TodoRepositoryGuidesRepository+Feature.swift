@@ -18,7 +18,7 @@ private struct GuideTodoOperationFields {
     let precision: Precision
 
     init?(data: [String: Any]) {
-        guard let id = data["id"] as? String,
+        guard let id = (data["todo_id"] as? String) ?? (data["id"] as? String),
               let title = data["title"] as? String,
               let guideId = data["guide_id"] as? String,
               let sourceGuideId = data["source_guide_id"] as? String,
@@ -137,6 +137,7 @@ extension TodoRepository {
     nonisolated static func guideTodoOperationData(_ payload: TodoGuideTodoCreate) -> [String: Any] {
         [
             "id": payload.id,
+            "todo_id": payload.id,
             "title": payload.title,
             "guide_id": payload.guideId,
             "source_guide_id": payload.sourceGuideId,

@@ -43,7 +43,8 @@ enum TodoMutationOperationPayloadDecoder {
               let toRaw = data["to"] as? String,
               let to = TodoStatus(rawValue: toRaw),
               data["actor_member_id"] as? String == actorMemberId,
-              let expectedUpdatedAt = timestamp(from: data["expected_updated_at"]) else {
+              let expectedUpdatedAt = timestamp(from: data["expected_updated_at"]),
+              let occurredOn = optionalCanonicalCivilDate(from: data["occurred_on"]) else {
             return nil
         }
         return .statusTransition(
@@ -52,7 +53,8 @@ enum TodoMutationOperationPayloadDecoder {
                 from: from,
                 to: to,
                 actorMemberId: actorMemberId,
-                expectedUpdatedAt: expectedUpdatedAt
+                expectedUpdatedAt: expectedUpdatedAt,
+                occurredOn: occurredOn
             )
         )
     }
@@ -150,7 +152,8 @@ enum TodoMutationOperationPayloadDecoder {
                 subjectMemberId: subjectMemberId,
                 guideId: guideId,
                 guideVersion: guideVersion,
-                actorMemberId: actorMemberId
+                actorMemberId: actorMemberId,
+                expectedSubscriptionUpdatedAt: timestamp(from: data["expected_subscription_updated_at"])
             )
         )
     }
@@ -174,7 +177,8 @@ enum TodoMutationOperationPayloadDecoder {
                 guideId: guideId,
                 guideVersion: guideVersion,
                 toVersion: toVersion,
-                actorMemberId: actorMemberId
+                actorMemberId: actorMemberId,
+                expectedSubscriptionUpdatedAt: timestamp(from: data["expected_subscription_updated_at"])
             )
         )
     }
@@ -196,6 +200,11 @@ enum TodoMutationOperationPayloadDecoder {
         guard let value, !(value is NSNull) else { return .some(nil) }
         guard let string = value as? String else { return nil }
         return .some(string)
+    }
+    private static func optionalCanonicalCivilDate(from value: Any?) -> String?? {
+        guard let occurredOn = optionalString(from: value) else { return nil }
+        guard occurredOn.map(CivilDatePolicy.isCanonical) ?? true else { return nil }
+        return .some(occurredOn)
     }
 
     private static func optionalTimestamp(from value: Any?) -> Date?? {

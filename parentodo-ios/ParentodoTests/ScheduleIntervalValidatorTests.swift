@@ -2,205 +2,204 @@ import XCTest
 @testable import Parentodo
 
 final class ScheduleIntervalValidatorTests: XCTestCase {
+    func test_returnsSatisfiedWhenIntervalDoesNotApply() {
+        let custom = makeTodo(
+            id: "custom",
+            guideId: nil,
+            subscriptionId: nil,
+            sortOrder: 1_000,
+            windowStart: "2026-05-01",
+            status: .pending,
+            scheduleRule: nil
+        )
 
-    func test_pendingRescheduleBeforeMinimumIntervalIsRejected() {
+        XCTAssertEqual(ScheduleIntervalEvaluator.status(for: custom, in: [custom]), .satisfied)
+    }
+    func test_returnsUnknownWithoutPredecessor() {
+        let todo = makeRuleTodo(
+            id: "dose-1",
+            sortOrder: 1_000,
+            windowStart: "2026-05-01",
+            minimumIntervalFromPrevious: DateComponents(day: 28)
+        )
+
+        XCTAssertEqual(
+            ScheduleIntervalEvaluator.status(for: todo, in: [todo]),
+            .unknown
+        )
+    }
+    func test_returnsUnknownWhenEffectiveDateIsMissing() {
         let previous = makeRuleTodo(
             id: "dose-1",
             sortOrder: 1_000,
             windowStart: "2026-05-01",
             status: .done
         )
-        let target = makeRuleTodo(
+        let todo = makeRuleTodo(
             id: "dose-2",
             sortOrder: 2_000,
-            windowStart: "2026-06-01",
-            minIntervalFromPrevious: DateComponents(weekOfYear: 4)
+            windowStart: "2026-05-20",
+            minimumIntervalFromPrevious: DateComponents(day: 10)
         )
-        var shifted = target
-        shifted.windowStart = "2026-05-18"
-        shifted.windowEnd = "2026-05-18"
 
-        XCTAssertThrowsError(try ScheduleIntervalValidator.validate(
-            changedTodos: [shifted],
-            against: [target, previous]
-        )) { error in
-            guard case .minIntervalViolation(let violation) =
-                    error as? ScheduleIntervalValidator.ValidationError else {
-                return XCTFail("Expected minIntervalViolation, got \(error)")
-            }
-            XCTAssertEqual(violation.todoId, "dose-2")
-            XCTAssertEqual(violation.previousTodoId, "dose-1")
-            XCTAssertEqual(violation.actualStartDate, "2026-05-18")
-            XCTAssertEqual(violation.suggestedMinimumStartDate, "2026-05-29")
-            XCTAssertEqual(violation.requiredInterval.weekOfYear, 4)
-        }
+        XCTAssertEqual(
+            ScheduleIntervalEvaluator.status(for: todo, in: [previous, todo]) { _ in "not-a-date" },
+            .unknown
+        )
     }
 
-    func test_pendingRescheduleAtMinimumIntervalIsAccepted() throws {
+    func test_returnsViolatedUsingDoneOccurrenceDate() {
         let previous = makeRuleTodo(
             id: "dose-1",
             sortOrder: 1_000,
-            windowStart: "2026-05-01"
+            windowStart: "2026-05-01",
+            status: .done
         )
-        let target = makeRuleTodo(
+        let todo = makeRuleTodo(
             id: "dose-2",
             sortOrder: 2_000,
-            windowStart: "2026-06-01",
-            minIntervalFromPrevious: DateComponents(weekOfYear: 4)
+            windowStart: "2026-05-25",
+            minimumIntervalFromPrevious: DateComponents(day: 10)
         )
-        var shifted = target
-        shifted.windowStart = "2026-05-29"
-        shifted.windowEnd = "2026-05-29"
 
-        XCTAssertNoThrow(try ScheduleIntervalValidator.validate(
-            changedTodos: [shifted],
-            against: [target, previous]
-        ))
+        XCTAssertEqual(
+            ScheduleIntervalEvaluator.status(for: todo, in: [previous, todo]) { candidate in
+                candidate.id == previous.id ? "2026-05-20" : nil
+            },
+            .violated
+        )
     }
 
-    func test_previousRuleUsesSameSubscriptionAndSortOrder() {
-        let previousDifferentSubscription = makeRuleTodo(
-            id: "other-dose",
+    func test_returnsSatisfiedAtMinimumInterval() {
+        let previous = makeRuleTodo(id: "dose-1", sortOrder: 1_000, windowStart: "2026-05-01")
+        let todo = makeRuleTodo(
+            id: "dose-2",
+            sortOrder: 2_000,
+            windowStart: "2026-05-11",
+            minimumIntervalFromPrevious: DateComponents(day: 10)
+        )
+
+        XCTAssertEqual(ScheduleIntervalEvaluator.status(for: todo, in: [previous, todo]), .satisfied)
+    }
+
+    func test_usesIDToOrderEqualSortOrders() {
+        let predecessor = makeRuleTodo(id: "a", sortOrder: 1_000, windowStart: "2026-05-10")
+        let todo = makeRuleTodo(
+            id: "b",
+            sortOrder: 1_000,
+            windowStart: "2026-05-15",
+            minimumIntervalFromPrevious: DateComponents(day: 10)
+        )
+
+        XCTAssertEqual(ScheduleIntervalEvaluator.status(for: todo, in: [todo, predecessor]), .violated)
+    }
+
+    func test_excludesCustomSkippedAndArchivedTodos() {
+        let predecessor = makeRuleTodo(id: "dose-1", sortOrder: 1_000, windowStart: "2026-05-01")
+        let custom = makeTodo(
+            id: "custom",
+            guideId: nil,
+            subscriptionId: nil,
+            sortOrder: 2_000,
+            windowStart: "2026-05-20",
+            status: .pending,
+            scheduleRule: nil
+        )
+        let skipped = makeRuleTodo(
+            id: "skipped",
+            sortOrder: 3_000,
+            windowStart: "2026-05-20",
+            status: .skipped
+        )
+        let archived = makeRuleTodo(
+            id: "archived",
+            sortOrder: 4_000,
+            windowStart: "2026-05-20",
+            status: .archived
+        )
+        let otherSubscription = makeTodo(
+            id: "other-subscription",
+            guideId: "guide-1",
             subscriptionId: "sub-2",
-            sortOrder: 1_500,
-            windowStart: "2026-05-25"
+            sortOrder: 4_500,
+            windowStart: "2026-05-20",
+            status: .pending,
+            scheduleRule: ScheduleRule(distance: DateComponents(day: 4_500))
         )
-        let previousSameSubscription = makeRuleTodo(
-            id: "dose-1",
-            sortOrder: 1_000,
-            windowStart: "2026-05-01"
-        )
-        let target = makeRuleTodo(
+        let todo = makeRuleTodo(
             id: "dose-2",
-            sortOrder: 2_000,
-            windowStart: "2026-06-01",
-            minIntervalFromPrevious: DateComponents(weekOfYear: 4)
+            sortOrder: 5_000,
+            windowStart: "2026-05-15",
+            minimumIntervalFromPrevious: DateComponents(day: 10)
         )
-        var shifted = target
-        shifted.windowStart = "2026-05-18"
-        shifted.windowEnd = "2026-05-18"
 
-        XCTAssertThrowsError(try ScheduleIntervalValidator.validate(
-            changedTodos: [shifted],
-            against: [target, previousDifferentSubscription, previousSameSubscription]
-        )) { error in
-            guard case .minIntervalViolation(let violation) =
-                    error as? ScheduleIntervalValidator.ValidationError else {
-                return XCTFail("Expected minIntervalViolation, got \(error)")
-            }
-            XCTAssertEqual(violation.previousTodoId, "dose-1")
-            XCTAssertEqual(violation.suggestedMinimumStartDate, "2026-05-29")
-        }
+        XCTAssertEqual(
+            ScheduleIntervalEvaluator.status(
+                for: todo,
+                in: [predecessor, custom, skipped, archived, otherSubscription, todo]
+            ),
+            .satisfied
+        )
     }
 
-    func test_customTodoBetweenRuleTodosIsNotPreviousCandidate() throws {
-        let previousRule = makeRuleTodo(
-            id: "dose-1",
-            sortOrder: 1_000,
-            windowStart: "2026-05-01"
-        )
-        let customTodo = makeRuleTodo(
-            id: "custom-checkup",
-            sortOrder: 1_500,
-            windowStart: "2026-05-28",
-            hasScheduleRule: false
-        )
-        let target = makeRuleTodo(
+    func test_shiftDoesNotRejectIntervalViolation() {
+        let previous = makeRuleTodo(id: "dose-1", sortOrder: 1_000, windowStart: "2026-05-01")
+        let todo = makeRuleTodo(
             id: "dose-2",
             sortOrder: 2_000,
             windowStart: "2026-06-01",
-            minIntervalFromPrevious: DateComponents(weekOfYear: 4)
+            minimumIntervalFromPrevious: DateComponents(day: 28)
         )
-        var shifted = target
-        shifted.windowStart = "2026-05-29"
-        shifted.windowEnd = "2026-05-29"
 
-        XCTAssertNoThrow(try ScheduleIntervalValidator.validate(
-            changedTodos: [shifted],
-            against: [target, customTodo, previousRule]
-        ))
-    }
-
-    func test_nonPendingChangedTodoDoesNotRevalidateMinimumInterval() throws {
-        let previous = makeRuleTodo(
-            id: "dose-1",
-            sortOrder: 1_000,
-            windowStart: "2026-05-01"
+        XCTAssertNoThrow(
+            try ScheduleShiftService.shiftSolo(
+                target: todo,
+                allTodos: [previous, todo],
+                offset: DateComponents(day: -20)
+            )
         )
-        var target = makeRuleTodo(
-            id: "dose-2",
-            sortOrder: 2_000,
-            windowStart: "2026-06-01",
-            status: .done,
-            minIntervalFromPrevious: DateComponents(weekOfYear: 4)
-        )
-        target.windowStart = "2026-05-18"
-        target.windowEnd = "2026-05-18"
-
-        XCTAssertNoThrow(try ScheduleIntervalValidator.validate(
-            changedTodos: [target],
-            against: [previous]
-        ))
-    }
-
-    func test_changedPreviousTodoIsOverlaidBeforeValidatingTarget() {
-        let previous = makeRuleTodo(
-            id: "dose-1",
-            sortOrder: 1_000,
-            windowStart: "2026-05-01"
-        )
-        let target = makeRuleTodo(
-            id: "dose-2",
-            sortOrder: 2_000,
-            windowStart: "2026-06-01",
-            minIntervalFromPrevious: DateComponents(day: 10)
-        )
-        var shiftedPrevious = previous
-        shiftedPrevious.windowStart = "2026-05-20"
-        shiftedPrevious.windowEnd = "2026-05-20"
-        var shiftedTarget = target
-        shiftedTarget.windowStart = "2026-05-25"
-        shiftedTarget.windowEnd = "2026-05-25"
-
-        XCTAssertThrowsError(try ScheduleIntervalValidator.validate(
-            changedTodos: [shiftedPrevious, shiftedTarget],
-            against: [previous, target]
-        )) { error in
-            guard case .minIntervalViolation(let violation) =
-                    error as? ScheduleIntervalValidator.ValidationError else {
-                return XCTFail("Expected minIntervalViolation, got \(error)")
-            }
-            XCTAssertEqual(violation.previousTodoId, "dose-1")
-            XCTAssertEqual(violation.actualStartDate, "2026-05-25")
-            XCTAssertEqual(violation.suggestedMinimumStartDate, "2026-05-30")
-            XCTAssertEqual(violation.requiredInterval.day, 10)
-        }
     }
 
     private func makeRuleTodo(
         id: String,
-        subscriptionId: String = "sub-1",
         sortOrder: Int,
         windowStart: String,
         status: TodoStatus = .pending,
-        minIntervalFromPrevious: DateComponents? = nil,
-        hasScheduleRule: Bool = true
+        minimumIntervalFromPrevious: DateComponents? = nil
+    ) -> Todo {
+        makeTodo(
+            id: id,
+            guideId: "guide-1",
+            subscriptionId: "sub-1",
+            sortOrder: sortOrder,
+            windowStart: windowStart,
+            status: status,
+            scheduleRule: ScheduleRule(
+                distance: DateComponents(day: sortOrder),
+                minIntervalFromPrevious: minimumIntervalFromPrevious
+            )
+        )
+    }
+
+    private func makeTodo(
+        id: String,
+        guideId: String?,
+        subscriptionId: String?,
+        sortOrder: Int,
+        windowStart: String,
+        status: TodoStatus,
+        scheduleRule: ScheduleRule?
     ) -> Todo {
         Todo(
             id: id,
-            guideId: "guide-1",
+            guideId: guideId,
             subscriptionId: subscriptionId,
             title: "Dose",
             subjectKindOverride: .member,
             subjectMemberIdOverride: "member-1",
             anchorRef: AnchorRef(ownerMemberId: "member-1", kind: .birthDate),
             anchorOffset: nil,
-            scheduleRule: hasScheduleRule
-                ? ScheduleRule(
-                    distance: DateComponents(day: sortOrder),
-                    minIntervalFromPrevious: minIntervalFromPrevious
-                )
-                : nil,
+            scheduleRule: scheduleRule,
             shiftIntent: .unchanged,
             sortOrder: sortOrder,
             windowStart: windowStart,

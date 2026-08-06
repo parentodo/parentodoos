@@ -596,7 +596,7 @@ async function main() {
     subscription_id: s(guideSubscriptionId),
     updated_by: s("parent-1"),
   });
-  await expectAllowed("active parent can atomically add Guide subscription, Todo, and Activity", commit([
+  await expectAllowed("Guide Activity retains the legacy created_by-only dotted-action form", commit([
     {
       path: `${root}/guideSubscriptions/${guideSubscriptionId}`,
       fields: atomicGuideSubscription,
@@ -613,6 +613,63 @@ async function main() {
       }),
     },
   ], owner.idToken));
+  function guideActivityCommit(subscriptionId, itemId, activityFields) {
+    const todoId = `${subscriptionId}__${itemId}`;
+    return commit([
+      {
+        path: `${root}/guideSubscriptions/${subscriptionId}`,
+        fields: guideSubscription({
+          guide_id: s(subscriptionId.split("__")[0]),
+          guide_document_id: s(subscriptionId.split("__")[0]),
+        }),
+      },
+      {
+        path: `${root}/todos/${todoId}`,
+        fields: validGuideTodo({
+          guide_id: s(subscriptionId.split("__")[0]),
+          source_guide_id: s(subscriptionId.split("__")[0]),
+          source_guide_item_id: s(itemId),
+          subscription_id: s(subscriptionId),
+        }),
+      },
+      {
+        path: `${root}/activities/${subscriptionId}__subscribed`,
+        fields: activity({
+          action: s("subscriptionSubscribed"),
+          target_todo_ids: arr([s(todoId)]),
+          ...activityFields,
+        }),
+      },
+    ], owner.idToken);
+  }
+  await expectAllowed(
+    "Guide Activity accepts canonical actor fields, action alias, and dual snapshot identity",
+    guideActivityCommit("canonical-activity__child-1", "canonical-item", {
+      actor_member_id: s("parent-1"),
+      actor_name: s("부모"),
+      after_snapshot: arr([map({ id: s("canonical-activity__child-1__canonical-item"), todo_id: s("canonical-activity__child-1__canonical-item") })]),
+    })
+  );
+  await expectDenied(
+    "Guide Activity rejects spoofed actor name",
+    guideActivityCommit("spoofed-actor-name__child-1", "spoofed-name-item", {
+      actor_member_id: s("parent-1"),
+      actor_name: s("다른 이름"),
+    })
+  );
+  await expectDenied(
+    "Guide Activity rejects spoofed actor member",
+    guideActivityCommit("spoofed-actor-member__child-1", "spoofed-member-item", {
+      actor_member_id: s("child-1"),
+      actor_name: s("아이"),
+    })
+  );
+  await expectDenied(
+    "Guide Activity rejects mismatched snapshot id and todo_id",
+    guideActivityCommit("mismatched-snapshot__child-1", "mismatched-item", {
+      after_snapshot: arr([map({ id: s("first-todo"), todo_id: s("second-todo") })]),
+    })
+  );
   await expectDenied("Guide Todo with unsupported precision is rejected", commit([
     {
       path: `${root}/guideSubscriptions/invalid-precision-guide__child-1`,
@@ -1232,6 +1289,38 @@ async function main() {
         to: s("pending"),
         actor_member_id: s("parent-1"),
         expected_updated_at: ts(),
+      }),
+    })
+  );
+  await expectAllowed(
+    "REQ-005 status transition accepts canonical occurred_on",
+    firestore(
+      "PATCH",
+      `${root}/operations/status-occurred-on`,
+      owner.idToken,
+      operationDoc("statusTransition", owner.localId, "parent-1", {
+        payload: map({
+          todo_id: s("todo-ok"),
+          from: s("pending"),
+          to: s("done"),
+          actor_member_id: s("parent-1"),
+          expected_updated_at: ts(),
+          occurred_on: s("2026-06-01"),
+        }),
+      })
+    )
+  );
+  await expectOperationDeniedWithoutTargetWrite(
+    "REQ-005 REQ-015 rejects non-canonical occurred_on",
+    "status-invalid-occurred-on",
+    operationDoc("statusTransition", owner.localId, "parent-1", {
+      payload: map({
+        todo_id: s("todo-ok"),
+        from: s("pending"),
+        to: s("done"),
+        actor_member_id: s("parent-1"),
+        expected_updated_at: ts(),
+        occurred_on: s("06/01/2026"),
       }),
     })
   );

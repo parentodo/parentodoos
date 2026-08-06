@@ -42,6 +42,21 @@ private struct TodoStatusToggleRequest {
     let todoID: String
     let currentStatus: TodoStatus
     let actorMemberID: String
+    let occurredOn: String?
+
+    init(
+        familyID: String,
+        todoID: String,
+        currentStatus: TodoStatus,
+        actorMemberID: String,
+        occurredOn: String? = nil
+    ) {
+        self.familyID = familyID
+        self.todoID = todoID
+        self.currentStatus = currentStatus
+        self.actorMemberID = actorMemberID
+        self.occurredOn = occurredOn
+    }
 
     var targetStatus: TodoStatus {
         currentStatus == .pending ? .done : .pending
@@ -60,7 +75,8 @@ private struct TodoStatusToggleRequest {
                     from: currentStatus,
                     to: targetStatus,
                     actorMemberId: actorMemberID,
-                    expectedUpdatedAt: expectedUpdatedAt
+                    expectedUpdatedAt: expectedUpdatedAt,
+                    occurredOn: occurredOn
                 )
             ),
             expectedUpdatedAt: expectedUpdatedAt,
@@ -105,6 +121,21 @@ extension TodoRepository {
         currentStatus: TodoStatus,
         actorMemberId: String
     ) async throws {
+        try await toggleTodoStatus(
+            familyId: familyId,
+            todoId: todoId,
+            currentStatus: currentStatus,
+            actorMemberId: actorMemberId,
+            occurredOn: nil
+        )
+    }
+    func toggleTodoStatus(
+        familyId: String,
+        todoId: String,
+        currentStatus: TodoStatus,
+        actorMemberId: String,
+        occurredOn: String?
+    ) async throws {
         try TodoUpdateMutationValidator.validateStatusToggle(
             familyId: familyId,
             todoId: todoId,
@@ -115,7 +146,8 @@ extension TodoRepository {
             familyID: familyId,
             todoID: todoId,
             currentStatus: currentStatus,
-            actorMemberID: actorMemberId
+            actorMemberID: actorMemberId,
+            occurredOn: occurredOn
         )
         let actorUID = try operationActorUID()
         let expectedUpdatedAt = try await cachedTodoUpdatedAt(for: request)
@@ -158,7 +190,8 @@ extension TodoRepository {
             familyId: familyId,
             todoId: todoId,
             currentStatus: .done,
-            actorMemberId: actorMemberId
+            actorMemberId: actorMemberId,
+            occurredOn: nil
         )
     }
 

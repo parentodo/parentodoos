@@ -188,6 +188,8 @@ private extension Todo {
         Todo(
             id: id,
             guideId: guideId,
+            sourceGuideId: sourceGuideId,
+            sourceGuideItemId: sourceGuideItemId,
             subscriptionId: subscriptionId,
             title: title,
             subjectKindOverride: subjectKindOverride,
@@ -207,6 +209,7 @@ private extension Todo {
             updatedBy: state.actorMemberId,
             completedBy: state.status == .done ? (completedBy ?? state.actorMemberId) : nil,
             completedAt: state.status == .done ? (completedAt ?? state.updatedAt) : nil,
+            occurredOn: state.status == .done ? occurredOn : nil,
             taskType: taskType,
             createdAt: createdAt,
             archivedAt: state.archivedAt,

@@ -13,22 +13,26 @@ struct TodoStatusTransitionRequest {
     let todoID: String
     let targetStatus: TodoStatus
     let expectedUpdatedAt: Date
+    let occurredOn: String?
 
     init(
         todoID: String,
         targetStatus: TodoStatus,
-        expectedUpdatedAt: Date
+        expectedUpdatedAt: Date,
+        occurredOn: String? = nil
     ) {
         self.todoID = todoID
         self.targetStatus = targetStatus
         self.expectedUpdatedAt = expectedUpdatedAt
+        self.occurredOn = occurredOn
     }
 
     init(payload: TodoStatusTransitionPayload) {
         self.init(
             todoID: payload.todoId,
             targetStatus: payload.to,
-            expectedUpdatedAt: payload.expectedUpdatedAt
+            expectedUpdatedAt: payload.expectedUpdatedAt,
+            occurredOn: payload.occurredOn
         )
     }
 }
@@ -66,7 +70,7 @@ struct TodoLifecycleGuideRequest {
         self.init(
             guideID: payload.guideId,
             subjectMemberID: payload.subjectMemberId,
-            expectedSubscriptionUpdatedAt: nil
+            expectedSubscriptionUpdatedAt: payload.expectedSubscriptionUpdatedAt
         )
     }
 
@@ -74,7 +78,7 @@ struct TodoLifecycleGuideRequest {
         self.init(
             guideID: payload.guideId,
             subjectMemberID: payload.subjectMemberId,
-            expectedSubscriptionUpdatedAt: nil
+            expectedSubscriptionUpdatedAt: payload.expectedSubscriptionUpdatedAt
         )
     }
 }

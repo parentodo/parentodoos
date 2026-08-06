@@ -1,7 +1,7 @@
 const crypto = require("crypto");
 
 const MAX_WRITES = 400;
-const OPERATION_STATES = Object.freeze({ PREPARED: "prepared", GENERATING_TARGETS: "generatingTargets", RUNNING: "running", FINALIZING: "finalizing", COMPLETED: "completed", FAILED_PERMANENT: "failedPermanent" });
+const OPERATION_STATES = Object.freeze({ PREPARED: "prepared", GENERATING_TARGETS: "generatingTargets", RUNNING: "running", RETRYABLE: "retryable", FINALIZING: "finalizing", COMPLETED: "completed", FAILED_PERMANENT: "failedPermanent" });
 
 function stable(value) {
   if (value === undefined) return null;
@@ -51,5 +51,23 @@ function leaseFor(operationId, owner, now, ttlMs = 60000) { return { operationId
 function leaseAvailable(lease, now) { return !lease || !lease.expiresAt || new Date(lease.expiresAt).getTime() <= new Date(now).getTime(); }
 function validateManifestMarkers(manifest, markers = {}) { return Object.values(markers).length === manifest.targetCount && Object.values(markers).every((marker) => marker.status === "complete"); }
 function retryState(error, attempts = 0) { return { state: attempts >= 5 ? OPERATION_STATES.FAILED_PERMANENT : OPERATION_STATES.RUNNING, failure: { message: String(error?.message || error), attempts } }; }
+function retryBackoff(attempt, now = new Date(), baseMs = 1000, maxMs = 300000) {
+  const safeAttempt = Math.max(0, Math.floor(Number(attempt) || 0));
+  return new Date(new Date(now).getTime() + Math.min(maxMs, baseMs * (2 ** safeAttempt)));
+}
 
-module.exports = { MAX_WRITES, OPERATION_STATES, stable, digest, deterministicOperationId, deterministicActivityId, deterministicMarkerId, targetOrdinal, targetRows, chunkTargets, operationManifest, operationChunk, effectWriteCount, leaseFor, leaseAvailable, validateManifestMarkers, retryState };
+function retryableOperation(error, attempt, now = new Date()) {
+  const nextAttempt = Math.max(0, Math.floor(Number(attempt) || 0)) + 1;
+  return {
+    state: nextAttempt >= 5 ? OPERATION_STATES.FAILED_PERMANENT : OPERATION_STATES.RETRYABLE,
+    attempt: nextAttempt,
+    next_retry_at: nextAttempt >= 5 ? null : retryBackoff(nextAttempt - 1, now),
+    failure: { message: String(error?.message || error), attempt: nextAttempt, at: now },
+  };
+}
+
+function canClaimLease(operation = {}, owner, now = new Date()) {
+  return Boolean(owner) && (!operation.lease || operation.lease.owner === owner || leaseAvailable(operation.lease, now));
+}
+
+module.exports = { MAX_WRITES, OPERATION_STATES, stable, digest, deterministicOperationId, deterministicActivityId, deterministicMarkerId, targetOrdinal, targetRows, chunkTargets, operationManifest, operationChunk, effectWriteCount, leaseFor, leaseAvailable, validateManifestMarkers, retryState, retryBackoff, retryableOperation, canClaimLease };

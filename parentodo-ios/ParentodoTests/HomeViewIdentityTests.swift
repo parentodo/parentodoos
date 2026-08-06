@@ -20,6 +20,7 @@ struct HomeViewIdentityTests {
         _ id: String,
         status: TodoStatus = .pending,
         windowStart: String = "2026-01-01",
+        windowEnd: String = "2026-01-08",
         sortOrder: Int = 0
     ) -> Todo {
         Todo(
@@ -29,7 +30,7 @@ struct HomeViewIdentityTests {
             scheduleRule: nil,
             sortOrder: sortOrder,
             windowStart: windowStart,
-            windowEnd: "2026-01-08",
+            windowEnd: windowEnd,
             precision: .week,
             dueAt: nil,
             memo: nil,
@@ -78,5 +79,62 @@ struct HomeViewIdentityTests {
         let first = IdentifiedTodoRow(sectionPrefix: "Today", todo: todo)
         let second = IdentifiedTodoRow(sectionPrefix: "Today", todo: todo)
         #expect(first.id == second.id)
+    }
+    @Test("Visible Todo interval status is derived from raw Todos")
+    @MainActor func visibleTodoIntervalStatusIsReadTimeOnly() {
+        let predecessor = makeIntervalTodo(
+            "dose-1",
+            sortOrder: 1_000,
+            windowStart: "2026-05-01"
+        )
+        let todo = makeIntervalTodo(
+            "dose-2",
+            sortOrder: 2_000,
+            windowStart: "2026-05-05",
+            minInterval: DateComponents(day: 10)
+        )
+        let store = FamilyDataStore()
+        store.todos = [predecessor, todo]
+
+        #expect(store.intervalStatus(for: todo) == .violated)
+    }
+
+    private func makeIntervalTodo(
+        _ id: String,
+        sortOrder: Int,
+        windowStart: String,
+        minInterval: DateComponents? = nil
+    ) -> Todo {
+        Todo(
+            id: id,
+            guideId: "guide-1",
+            subscriptionId: "subscription-1",
+            title: id,
+            scheduleRule: ScheduleRule(
+                distance: DateComponents(day: sortOrder),
+                minIntervalFromPrevious: minInterval
+            ),
+            sortOrder: sortOrder,
+            windowStart: windowStart,
+            windowEnd: windowStart,
+            precision: .day,
+            dueAt: nil,
+            memo: nil,
+            status: .pending,
+            completedAt: nil,
+            taskType: nil,
+            createdAt: nil
+        )
+    }
+    @Test("Visible Todo window projection uses cached fallback without an anchor")
+    @MainActor func visibleTodoWindowProjectionUsesCachedFallback() {
+        let todo = make("t1", windowStart: "2026-03-01", windowEnd: "2026-03-01")
+        let store = FamilyDataStore()
+        store.todos = [todo]
+
+        let resolution = store.windowResolution(for: todo, anchor: nil)
+
+        #expect(resolution.window.windowStart == "2026-03-01")
+        #expect(resolution.diagnostic == .missingScheduleSource)
     }
 }

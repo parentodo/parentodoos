@@ -120,14 +120,14 @@ private final class RecordingGuideLifecycleAPI: TodoLifecycleAPIClient, @uncheck
             try await unsubscribeGuide(
                 guideId: payload.guideId,
                 subjectMemberId: payload.subjectMemberId,
-                expectedSubscriptionUpdatedAt: nil
+                expectedSubscriptionUpdatedAt: payload.expectedSubscriptionUpdatedAt
             )
         case .guideUpgrade(let payload):
             try await upgradeGuide(
                 guideId: payload.guideId,
                 subjectMemberId: payload.subjectMemberId,
                 toVersion: payload.toVersion,
-                expectedSubscriptionUpdatedAt: nil
+                expectedSubscriptionUpdatedAt: payload.expectedSubscriptionUpdatedAt
             )
         default:
             throw error ?? TodoLifecycleAPIError.invalidRequest("unused")
@@ -191,6 +191,15 @@ struct TodoRepositoryGuideCreationEmulatorIntegrationTests {
 
 
         let repo = TodoRepository()
+        try await familyRef.collection("members").document(parentId).updateData([
+            "name": "Trusted Parent",
+            "updated_at": FieldValue.serverTimestamp()
+        ])
+        let parentName = try #require(
+            try await familyRef.collection("members").document(parentId)
+                .getDocument(source: .server).data()?["name"] as? String
+        )
+
         let anchorDate = Date(timeIntervalSince1970: 1_704_067_200)
         try await repo.createFromGuide(
             familyId: familyId,
@@ -235,6 +244,8 @@ struct TodoRepositoryGuideCreationEmulatorIntegrationTests {
         }
         #expect(firstActivity["action"] as? String == TodoActivityAction.subscriptionSubscribed.rawValue)
         #expect(firstActivity["created_by"] as? String == parentId)
+        #expect(firstActivity["actor_member_id"] as? String == parentId)
+        #expect(firstActivity["actor_name"] as? String == parentName)
         #expect(firstActivity["target_todo_ids"] as? [String] == todoIds)
 
         try await repo.createFromGuide(
@@ -262,6 +273,8 @@ struct TodoRepositoryGuideCreationEmulatorIntegrationTests {
         #expect(secondTodos.map { $0["source_guide_item_id"] as? String } == firstTodos.map { $0["source_guide_item_id"] as? String })
         #expect(secondTodos.map { $0["updated_by"] as? String } == firstTodos.map { $0["updated_by"] as? String })
         #expect(secondActivity["created_by"] as? String == firstActivity["created_by"] as? String)
+        #expect(secondActivity["actor_member_id"] as? String == firstActivity["actor_member_id"] as? String)
+        #expect(secondActivity["actor_name"] as? String == parentName)
         #expect(secondActivity["target_todo_ids"] as? [String] == todoIds)
         #expect(secondSubscription["unsubscribed_at"] is NSNull)
     }

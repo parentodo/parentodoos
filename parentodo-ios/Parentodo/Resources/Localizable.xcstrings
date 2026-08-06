@@ -47,6 +47,75 @@
         }
       }
     },
+    "activity.actor.system": {
+      "comment": "System activity actor label.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システム"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시스템"
+          }
+        }
+      }
+    },
+    "activity.recalculation.details": {
+      "comment": "Bounded list of Todo names affected by a recalculation.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Affected: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対象: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대상: %@"
+          }
+        }
+      }
+    },
+    "activity.recalculation.summary": {
+      "comment": "Recalculation outcome counts: changed, unchanged, skipped.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d changed · %d unchanged · %d skipped"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d件変更 · %d件変更なし · %d件スキップ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d건 변경 · %d건 변경 없음 · %d건 건너뜀"
+          }
+        }
+      }
+    },
     "activity.by_actor": {
       "comment": "Activity row actor prefix. Placeholder is actor display name.",
       "localizations": {
@@ -181,6 +250,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "일정 이동 충돌"
+          }
+        }
+      }
+    },
+    "activity.feed.member_anchor_recalculated": {
+      "comment": "Activity row title for a completed member anchor recalculation.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schedule recalculated"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スケジュールを再計算しました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일정을 다시 계산했어요"
           }
         }
       }

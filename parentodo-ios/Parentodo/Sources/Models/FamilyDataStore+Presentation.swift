@@ -85,6 +85,16 @@ extension FamilyDataStore {
     func displayTitle(for todo: Todo, locale: Locale = .current) -> String {
         TodoTitleResolver.displayTitle(for: todo, guides: availableGuides, locale: locale)
     }
+    /// Read-time interval state for a displayed Todo. This is derived from the
+    /// current raw Todo collection and is never stored or written.
+    func intervalStatus(for todo: Todo) -> IntervalStatus {
+        ScheduleIntervalEvaluator.status(for: todo, in: todos)
+    }
+    /// Read-time window projection. Callers provide the current anchor because
+    /// cached Todo windows remain the safe presentation fallback when it is absent.
+    func windowResolution(for todo: Todo, anchor: Date?) -> WindowResolution {
+        ScheduleResolver.resolveWindow(todo: todo, anchor: anchor)
+    }
 
     var hasHomeFilters: Bool {
         !selectedFilterMemberIds.isEmpty || !selectedFilterGuideIds.isEmpty || includesUnguidedFilter

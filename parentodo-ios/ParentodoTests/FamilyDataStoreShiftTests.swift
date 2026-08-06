@@ -393,23 +393,34 @@ struct FamilyDataStoreShiftTests {
 
     // MARK: - toggleTodo
 
-    @Test("toggleTodo changes status optimistically")
-    @MainActor func toggleTodoOptimistic() {
-        let store = FamilyDataStore(todoRepo: MockTodoRepository())
+    @Test("toggleTodo persists the supplied occurrence and clears it on undo")
+    @MainActor func toggleTodoOptimistic() async {
+        let repo = MockTodoRepository()
+        let store = FamilyDataStore(todoRepo: repo)
         store.familyId = "test-fam"
         configureActor(store)
         store.todos = [makeTodo(id: "t1", status: .pending)]
 
-        #expect(store.todos[0].status == .pending)
-        store.toggleTodo("t1")
+        store.toggleTodo("t1", occurredOn: "2026-08-05")
+        await Task.yield()
+
         #expect(store.todos[0].status == .done)
         #expect(store.todos[0].completedAt != nil)
         #expect(store.todos[0].completedBy == "parent-1")
+        #expect(store.todos[0].occurredOn == "2026-08-05")
+        #expect(repo.capturedOccurredOn == "2026-08-05")
 
         store.toggleTodo("t1")
+        await Task.yield()
+
         #expect(store.todos[0].status == .pending)
         #expect(store.todos[0].completedAt == nil)
         #expect(store.todos[0].completedBy == nil)
+        #expect(store.todos[0].occurredOn == nil)
+        #expect(repo.capturedOccurredOn == nil)
+        store.toggleTodo("t1", occurredOn: nil)
+        #expect(store.todos[0].status == .done)
+        #expect(store.todos[0].occurredOn == nil)
     }
 
     @Test("toggleTodo rejects archived status before repository write")

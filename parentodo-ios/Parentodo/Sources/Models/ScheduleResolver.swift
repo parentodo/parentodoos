@@ -51,6 +51,81 @@ enum ScheduleResolver {
             calendar: context.calendar
         )
     }
+    /// Resolves a Todo window from its schedule source when available, otherwise
+    /// returns its canonical cached window with a diagnostic for presentation.
+    /// Completion occurrence is intentionally not an input to schedule resolution.
+    static func resolveWindow(todo: Todo, anchor: Date?) -> WindowResolution {
+        if let rule = todo.scheduleRule, let anchor {
+            let base = resolve(anchor: anchor, rule: rule)
+            return WindowResolution(window: applyingShiftIntent(todo.shiftIntent, to: base), diagnostic: nil)
+        }
+
+        let diagnostic: WindowResolutionDiagnostic = todo.scheduleRule == nil
+            ? .missingScheduleSource
+            : .missingAnchor
+        guard let cachedWindow = canonicalCachedWindow(for: todo) else {
+            return WindowResolution(
+                window: fallbackWindow(civilDate: "1970-01-01"),
+                diagnostic: .malformedCachedWindow
+            )
+        }
+        return WindowResolution(window: cachedWindow, diagnostic: diagnostic)
+    }
+
+    private static func canonicalCachedWindow(for todo: Todo) -> ResolvedWindow? {
+        guard CivilDatePolicy.isCanonical(todo.windowStart),
+              CivilDatePolicy.isCanonical(todo.windowEnd),
+              todo.windowStart <= todo.windowEnd else {
+            return nil
+        }
+        return ResolvedWindow(
+            windowStart: todo.windowStart,
+            windowEnd: todo.windowEnd,
+            precision: todo.precision,
+            dueAt: todo.precision == .day ? CivilDatePolicy.parse(todo.windowStart) : nil
+        )
+    }
+
+    private static func applyingShiftIntent(
+        _ intent: ShiftIntent?,
+        to window: ResolvedWindow
+    ) -> ResolvedWindow {
+        switch intent {
+        case nil, .some(.unchanged):
+            return window
+        case .some(.pinned(let start, let end, let precision)):
+            guard CivilDatePolicy.isCanonical(start),
+                  CivilDatePolicy.isCanonical(end),
+                  start <= end else {
+                return window
+            }
+            return ResolvedWindow(
+                windowStart: start,
+                windowEnd: end,
+                precision: precision,
+                dueAt: precision == .day ? CivilDatePolicy.parse(start) : nil
+            )
+        case .some(.relativeOffset(let offset)):
+            guard let start = CivilDatePolicy.parse(window.windowStart),
+                  let end = CivilDatePolicy.parse(window.windowEnd),
+                  let shiftedStart = offset.applyingAsSingleTodoOffset(
+                    to: start,
+                    calendar: CivilDatePolicy.calendar
+                  ),
+                  let shiftedEnd = offset.applyingAsSingleTodoOffset(
+                    to: end,
+                    calendar: CivilDatePolicy.calendar
+                  ) else {
+                return window
+            }
+            return ResolvedWindow(
+                windowStart: CivilDatePolicy.format(shiftedStart),
+                windowEnd: CivilDatePolicy.format(shiftedEnd),
+                precision: window.precision,
+                dueAt: window.precision == .day ? shiftedStart : nil
+            )
+        }
+    }
 
     // MARK: - Anchor Resolution
 

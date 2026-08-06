@@ -36,7 +36,8 @@ extension TodoRepository {
                     subjectMemberId: subscription.subjectMemberId ?? "",
                     guideId: subscription.guideId,
                     guideVersion: subscription.guideVersion,
-                    actorMemberId: actorMemberId
+                    actorMemberId: actorMemberId,
+                    expectedSubscriptionUpdatedAt: subscription.revisionDate
                 )
             )
         }
@@ -80,7 +81,8 @@ extension TodoRepository {
                     guideId: subscription.guideId,
                     guideVersion: subscription.guideVersion,
                     toVersion: toVersion,
-                    actorMemberId: actorMemberId
+                    actorMemberId: actorMemberId,
+                    expectedSubscriptionUpdatedAt: subscription.revisionDate
                 )
             )
         }

@@ -14,6 +14,7 @@ private struct GuideOperationTransactionContext {
     let subscriptionRef: DocumentReference
     let todoRefs: [DocumentReference]
     let activityRef: DocumentReference
+    let actorName: String
 }
 
 extension TodoRepository {
@@ -86,12 +87,29 @@ extension TodoRepository {
         let subscriptionRef = familyRef.collection("guideSubscriptions").document(payload.subscriptionId)
         let todoRefs = payload.todoCreates.map { familyRef.collection("todos").document($0.id) }
         let activityRef = familyRef.collection("activities").document(payload.activityId)
+        let actor = try transaction.getDocument(
+            familyRef.collection("members").document(operation.actorMemberId)
+        )
+        guard let actorData = actor.data(),
+              actorData["user_id"] as? String == operation.actorUID,
+              actorData["role"] as? String == MemberRole.parent.rawValue,
+              actorData["archived_at"] is NSNull || actorData["archived_at"] == nil,
+              actorData["deleted_at"] is NSNull || actorData["deleted_at"] == nil,
+              let actorName = actorData["name"] as? String,
+              !actorName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw NSError(
+                domain: "TodoRepository",
+                code: 16,
+                userInfo: [NSLocalizedDescriptionKey: "The authenticated Member is unavailable."]
+            )
+        }
         return GuideOperationTransactionContext(
             operation: operation,
             payload: payload,
             subscriptionRef: subscriptionRef,
             todoRefs: todoRefs,
-            activityRef: activityRef
+            activityRef: activityRef,
+            actorName: actorName
         )
     }
 
@@ -113,7 +131,8 @@ extension TodoRepository {
         transaction.setData(
             guideActivityData(
                 todoIDs: context.todoRefs.map(\.documentID),
-                actorMemberId: context.operation.actorMemberId
+                actorMemberId: context.operation.actorMemberId,
+                actorName: context.actorName
             ),
             forDocument: context.activityRef
         )
@@ -168,13 +187,16 @@ extension TodoRepository {
         }
     }
 
-    nonisolated private static func guideActivityData(
+    nonisolated static func guideActivityData(
         todoIDs: [String],
-        actorMemberId: String
+        actorMemberId: String,
+        actorName: String
     ) -> [String: Any] {
         [
             "action": TodoActivityAction.subscriptionSubscribed.rawValue,
             "created_by": actorMemberId,
+            "actor_member_id": actorMemberId,
+            "actor_name": actorName,
             "target_todo_ids": todoIDs,
             "before_snapshot": [],
             "after_snapshot": [],

@@ -1192,7 +1192,8 @@ private final class FailingMockTodoRepository: TodoRepositoryProtocol {
         familyId: String,
         todoId: String,
         currentStatus: TodoStatus,
-        actorMemberId: String
+        actorMemberId: String,
+        occurredOn _: String?
     ) async throws {
         throw MockError()
     }

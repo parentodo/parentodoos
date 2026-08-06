@@ -45,6 +45,8 @@ extension Todo {
         Todo(
             id: id,
             guideId: guideId,
+            sourceGuideId: sourceGuideId,
+            sourceGuideItemId: sourceGuideItemId,
             subscriptionId: subscriptionId,
             title: title,
             subjectKindOverride: subjectKindOverride,
@@ -64,6 +66,7 @@ extension Todo {
             updatedBy: updatedBy,
             completedBy: completedBy,
             completedAt: completedAt,
+            occurredOn: occurredOn,
             taskType: taskType,
             createdAt: createdAt,
             archivedAt: archivedAt,

@@ -6,6 +6,21 @@ import Testing
 @Suite("TodoRepository storage contract")
 struct TodoRepositoryStorageContractTests {
 
+    @Test("Activity action aliases accepted by Rules remain readable")
+    func activityActionAliasesRemainReadable() {
+        let aliases: [(String, TodoActivityAction)] = [
+            ("todoCreated", .todoCreated),
+            (".todoShiftedSolo", .todoShifted),
+            ("todoShiftedChain", .todoShifted),
+            (".guideMigrationApplied", .guideUpgradeApplied),
+            ("subscriptionSubscribed", .subscriptionSubscribed),
+            ("memberAnchorRecalculated", .memberAnchorRecalculated),
+        ]
+
+        for (wireValue, expected) in aliases {
+            #expect(TodoActivityAction(rawValue: wireValue) == expected)
+        }
+    }
 
     @Test("custom Todo creation does not fall back to client Firestore writes")
     @MainActor func customTodoCreationRequiresServerLifecycleTransport() async {
@@ -283,8 +298,8 @@ struct TodoRepositoryStorageContractTests {
         #expect(parsed.beforeSnapshot.isEmpty)
     }
 
-    @Test("activity parsing rejects empty, alias-only, non-string, and conflicting actors")
-    @MainActor func activityParsingRejectsAmbiguousActorFields() {
+    @Test("activity parsing requires created_by and prefers transition actor identity")
+    @MainActor func activityParsingSupportsTransitionActorFields() throws {
         let repo = TodoRepository()
         let base: [String: Any] = [
             "action": TodoActivityAction.todoDone.rawValue,
@@ -307,12 +322,49 @@ struct TodoRepositoryStorageContractTests {
         var conflicting = base
         conflicting["created_by"] = "canonical-actor"
         conflicting["actor_member_id"] = "legacy-actor"
-        #expect(repo.activityFromData(id: "conflicting-actors", data: conflicting) == nil)
+        #expect(try #require(repo.activityFromData(id: "conflicting-actors", data: conflicting)).actorMemberId == "legacy-actor")
 
         var duplicatedAlias = base
         duplicatedAlias["created_by"] = "canonical-actor"
         duplicatedAlias["actor_member_id"] = "canonical-actor"
-        #expect(repo.activityFromData(id: "duplicated-alias", data: duplicatedAlias) == nil)
+        #expect(try #require(repo.activityFromData(id: "duplicated-alias", data: duplicatedAlias)).actorMemberId == "canonical-actor")
+    }
+    @Test("activity mapping preserves actor snapshots and recalculation progress")
+    @MainActor func activityMappingPreservesActorSnapshotAndRecalculationProgress() throws {
+        let repo = TodoRepository()
+        let activity = try #require(repo.activityFromData(id: "recalculation", data: [
+            "action": TodoActivityAction.memberAnchorRecalculated.rawValue,
+            "created_by": "system",
+            "actor_name": "Persisted System Name",
+            "target_todo_ids": [],
+            "before_snapshot": [],
+            "after_snapshot": [],
+            "summary": [
+                "target_count": 5,
+                "changed": 2,
+                "noop": 1,
+                "skipped": 2
+            ],
+            "created_at": Timestamp(date: Date(timeIntervalSince1970: 100))
+        ]))
+
+        #expect(activity.actorMemberId == nil)
+        #expect(activity.actorName == "Persisted System Name")
+        #expect(activity.recalculationSummary == TodoActivityRecalculationSummary(
+            targetCount: 5,
+            changedCount: 2,
+            noopCount: 1,
+            skippedCount: 2
+        ))
+
+        let legacy = try #require(repo.activityFromData(id: "legacy", data: [
+            "action": TodoActivityAction.todoDone.rawValue,
+            "created_by": "legacy-member",
+            "target_todo_ids": [],
+            "created_at": Timestamp(date: Date(timeIntervalSince1970: 100))
+        ]))
+        #expect(legacy.actorName == nil)
+        #expect(legacy.actorMemberId == "legacy-member")
     }
 
     @Test("REQ-005 operation payload codecs round-trip every closed operation kind")
@@ -530,6 +582,41 @@ struct TodoRepositoryStorageContractTests {
         ]
     }
 
+    @Test("Guide operation snapshots dual-write IDs and read legacy or transition forms")
+    @MainActor func guideOperationSnapshotCompatibility() throws {
+        let payload = makeGuideTodoCreate(
+            sourceGuideItemId: "item-1",
+            title: "Guide Todo",
+            sortOrder: 1,
+            taskType: nil
+        )
+        let transition = TodoRepository.guideTodoOperationData(payload)
+        #expect(transition["id"] as? String == payload.id)
+        #expect(transition["todo_id"] as? String == payload.id)
+        #expect(TodoRepository.guideTodoOperationSnapshot(transition)?.id == payload.id)
+
+        var legacy = transition
+        legacy.removeValue(forKey: "todo_id")
+        #expect(TodoRepository.guideTodoOperationSnapshot(legacy)?.id == payload.id)
+
+        let activity = TodoRepository.guideActivityData(
+            todoIDs: [payload.id],
+            actorMemberId: "authenticated-member",
+            actorName: "Trusted Member"
+        )
+        #expect(activity["action"] as? String == TodoActivityAction.subscriptionSubscribed.rawValue)
+        #expect(activity["created_by"] as? String == "authenticated-member")
+        #expect(activity["actor_member_id"] as? String == "authenticated-member")
+        #expect(activity["actor_name"] as? String == "Trusted Member")
+        var readableActivity = activity
+        readableActivity["created_at"] = Timestamp(date: Date(timeIntervalSince1970: 100))
+        let decodedActivity = try #require(
+            TodoRepository().activityFromData(id: "transition-activity", data: readableActivity)
+        )
+        #expect(decodedActivity.actorMemberId == "authenticated-member")
+        #expect(decodedActivity.actorName == "Trusted Member")
+        #expect(decodedActivity.action == .subscriptionSubscribed)
+    }
     private func makeGuideCreateOperationPayload() -> TodoGuideCreatePayload {
         let guideId = "guide-operation"
         let subjectMemberId = "child-1"
