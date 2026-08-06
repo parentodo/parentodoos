@@ -6,13 +6,17 @@ extension TodoLifecycleAPIClientRepository {
         _ request: TodoStatusTransitionRequest,
         context: TodoLifecycleOperationContext
     ) async throws -> TodoMutationResult {
-        try await call(
+        guard request.occurredOn.map(CivilDatePolicy.isCanonical) ?? true else {
+            throw TodoLifecycleAPIError.invalidRequest("Invalid occurred_on civil date")
+        }
+        return try await call(
             "transitionTodoStatus",
             [
                 "operationId": context.operationID,
                 "todoId": request.todoID,
                 "targetStatus": request.targetStatus.rawValue,
-                "expectedUpdatedAt": iso(request.expectedUpdatedAt)
+                "expectedUpdatedAt": iso(request.expectedUpdatedAt),
+                "occurred_on": request.occurredOn.map { $0 as Any } ?? NSNull()
             ]
         )
     }

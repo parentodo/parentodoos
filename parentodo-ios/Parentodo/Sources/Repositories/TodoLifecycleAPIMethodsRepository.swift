@@ -81,6 +81,24 @@ extension TodoLifecycleAPIClientRepository {
             context: .new(familyID: familyId)
         )
     }
+    func transitionTodoStatus(
+        familyId: String,
+        todoId: String,
+        targetStatus: TodoStatus,
+        expectedUpdatedAt: Date,
+        occurredOn: String?
+    ) async throws -> TodoMutationResult {
+        let request = TodoStatusTransitionRequest(
+            todoID: todoId,
+            targetStatus: targetStatus,
+            expectedUpdatedAt: expectedUpdatedAt,
+            occurredOn: occurredOn
+        )
+        return try await transitionTodoStatus(
+            request,
+            context: .new(familyID: familyId)
+        )
+    }
 
     func archiveTodo(
         familyId: String,

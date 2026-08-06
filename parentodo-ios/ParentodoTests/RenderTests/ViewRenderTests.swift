@@ -732,13 +732,32 @@ struct AuthErrorTests {
 
 @Suite("ActivityFeedView Render")
 struct ActivityFeedViewRenderTests {
-    @Test("renders todoDone activity row")
+    @Test("renders persisted, legacy, and system activity actors")
     @MainActor func activityRowRender() {
         let store = FamilyDataStore()
+        store.members = [
+            FamilyMemberInfo(
+                id: "parent-1",
+                name: "Renamed Parent",
+                role: MemberRole.parent.rawValue,
+                gender: "female",
+                isBorn: true,
+                birthDate: nil
+            ),
+            FamilyMemberInfo(
+                id: "legacy-parent",
+                name: "Legacy Parent",
+                role: MemberRole.parent.rawValue,
+                gender: "male",
+                isBorn: true,
+                birthDate: nil
+            )
+        ]
         store.activityFeed = [
             TodoActivity(
-                id: "activity-1",
+                id: "snapshot-activity",
                 actorMemberId: "parent-1",
+                actorName: "Snapshot Parent",
                 action: .todoDone,
                 targetTodoIds: ["todo-1"],
                 beforeSnapshot: [],
@@ -755,6 +774,24 @@ struct ActivityFeedViewRenderTests {
                         subjectMemberId: "child-1"
                     )
                 ],
+                createdAt: Date(timeIntervalSince1970: 1_777_334_400)
+            ),
+            TodoActivity(
+                id: "legacy-activity",
+                actorMemberId: "legacy-parent",
+                action: .todoDone,
+                targetTodoIds: ["todo-1"],
+                beforeSnapshot: [],
+                afterSnapshot: [],
+                createdAt: Date(timeIntervalSince1970: 1_777_334_400)
+            ),
+            TodoActivity(
+                id: "system-activity",
+                actorMemberId: "system",
+                action: .todoDone,
+                targetTodoIds: ["todo-1"],
+                beforeSnapshot: [],
+                afterSnapshot: [],
                 createdAt: Date(timeIntervalSince1970: 1_777_334_400)
             )
         ]

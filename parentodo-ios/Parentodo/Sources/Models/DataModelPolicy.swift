@@ -168,6 +168,7 @@ enum TodoActivityAction: Codable, CaseIterable, RawRepresentable, Sendable {
     case subscriptionUnsubscribed
     case guideUpgradeApplied
     case chainShiftConflict
+    case memberAnchorRecalculated
 
     static let allCases: [Self] = [
         .todoCreated,
@@ -185,43 +186,47 @@ enum TodoActivityAction: Codable, CaseIterable, RawRepresentable, Sendable {
         .subscriptionSubscribed,
         .subscriptionUnsubscribed,
         .guideUpgradeApplied,
-        .chainShiftConflict
+        .chainShiftConflict,
+        .memberAnchorRecalculated
     ]
 
     init?(rawValue: String) {
         switch rawValue {
-        case ".todoCreated":
+        case ".todoCreated", "todoCreated":
             self = .todoCreated
-        case ".todoDone":
+        case ".todoDone", "todoDone", ".todoCompleted", "todoCompleted":
             self = .todoDone
-        case ".todoUndone":
+        case ".todoUndone", "todoUndone", ".todoUncompleted", "todoUncompleted":
             self = .todoUndone
-        case ".todoSkipped":
+        case ".todoSkipped", "todoSkipped":
             self = .todoSkipped
-        case ".todoShifted":
+        case ".todoShifted", "todoShifted", ".todoShiftedSolo", "todoShiftedSolo",
+             ".todoShiftedChain", "todoShiftedChain":
             self = .todoShifted
-        case ".todoPinned":
+        case ".todoPinned", "todoPinned":
             self = .todoPinned
-        case ".todoArchived":
+        case ".todoArchived", "todoArchived":
             self = .todoArchived
-        case ".todoRestored":
+        case ".todoRestored", "todoRestored":
             self = .todoRestored
-        case ".todoHardDeleted":
+        case ".todoHardDeleted", "todoHardDeleted":
             self = .todoHardDeleted
-        case ".memberArchived":
+        case ".memberArchived", "memberArchived":
             self = .memberArchived
-        case ".memberDeleted":
+        case ".memberDeleted", "memberDeleted":
             self = .memberDeleted
-        case ".memberRestored":
+        case ".memberRestored", "memberRestored":
             self = .memberRestored
-        case ".subscriptionSubscribed":
+        case ".subscriptionSubscribed", "subscriptionSubscribed":
             self = .subscriptionSubscribed
-        case ".subscriptionUnsubscribed":
+        case ".subscriptionUnsubscribed", "subscriptionUnsubscribed":
             self = .subscriptionUnsubscribed
-        case ".guideUpgradeApplied":
+        case ".guideUpgradeApplied", "guideUpgradeApplied", ".guideMigrationApplied", "guideMigrationApplied":
             self = .guideUpgradeApplied
-        case ".chainShiftConflict":
+        case ".chainShiftConflict", "chainShiftConflict":
             self = .chainShiftConflict
+        case ".memberAnchorRecalculated", "memberAnchorRecalculated":
+            self = .memberAnchorRecalculated
         default:
             return nil
         }
@@ -261,6 +266,8 @@ enum TodoActivityAction: Codable, CaseIterable, RawRepresentable, Sendable {
             return ".guideUpgradeApplied"
         case .chainShiftConflict:
             return ".chainShiftConflict"
+        case .memberAnchorRecalculated:
+            return ".memberAnchorRecalculated"
         }
     }
 }

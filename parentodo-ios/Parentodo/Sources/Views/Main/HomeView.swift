@@ -10,6 +10,7 @@ struct HomeView: View {
     @State private var lifecycleViewModel: TodoLifecycleViewModel
     @State private var scheduleEditTodo: Todo?
     @State private var completionUndoPrompt: CompletionUndoPrompt?
+    @State private var pendingCompletionTodo: Todo?
 
     init(showNewTodo: Binding<Bool>, showFilter: Binding<Bool>) {
         _showNewTodo = showNewTodo
@@ -45,7 +46,7 @@ private extension HomeView {
             }
     }
     private var homeContent: some View {
-        guideUpdateAlert(scheduleEditSheet(lifecycleAlerts(homeList)))
+        completionDateSheet(guideUpdateAlert(scheduleEditSheet(lifecycleAlerts(homeList))))
     }
     private var homeList: some View {
         VStack(spacing: .zero) {
@@ -201,6 +202,18 @@ private extension HomeView {
             ScheduleEditSheet(viewModel: ScheduleEditViewModel(todo: todo, store: store))
         }
     }
+    private func completionDateSheet<Content: View>(_ content: Content) -> some View {
+        content.sheet(item: $pendingCompletionTodo) { todo in
+            TodoCompletionDateSheet(
+                onCancel: { pendingCompletionTodo = nil },
+                onSave: { occurredOn in
+                    saveCompletion(for: todo, occurredOn: occurredOn)
+                    pendingCompletionTodo = nil
+                }
+            )
+        }
+    }
+
 
     private func guideUpdateAlert<Content: View>(_ content: Content) -> some View {
         content.alert(
@@ -248,11 +261,16 @@ private extension HomeView {
     }
 
     private func completeTodo(_ todo: Todo) {
-        let shouldOfferUndo = todo.status == .pending
-        store.toggleTodo(todo.id)
-        if shouldOfferUndo {
-            showCompletionUndo(for: todo)
+        guard todo.status == .pending else {
+            store.toggleTodo(todo.id)
+            return
         }
+        pendingCompletionTodo = todo
+    }
+
+    private func saveCompletion(for todo: Todo, occurredOn: String?) {
+        store.toggleTodo(todo.id)
+        showCompletionUndo(for: todo)
     }
 
     private func showCompletionUndo(for todo: Todo) {

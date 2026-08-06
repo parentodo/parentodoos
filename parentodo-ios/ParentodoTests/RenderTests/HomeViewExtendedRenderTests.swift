@@ -38,6 +38,21 @@ struct HomeViewExtendedRenderTests {
             .frame(width: 393, height: 852)
         return ImageRenderer(content: view).cgImage
     }
+    @MainActor
+    private func renderCompletionDateSheet(
+        selectedDate: Date = .now,
+        isDateSkipped: Bool = false
+    ) -> CGImage? {
+        let view = TodoCompletionDateSheet(
+            selectedDate: selectedDate,
+            isDateSkipped: isDateSkipped,
+            onCancel: {},
+            onSave: { _ in }
+        )
+        .frame(width: 393, height: 500)
+        return ImageRenderer(content: view).cgImage
+    }
+
 
     // MARK: - Empty State
 
@@ -150,5 +165,19 @@ struct HomeViewExtendedRenderTests {
         }
         let image = renderHome(todos: todos)
         #expect(image != nil)
+    }
+    // MARK: - Completion Date Sheet
+
+    @Test("renders completion date sheet with default date controls")
+    @MainActor func renderCompletionDateSheetDefault() {
+        let image = renderCompletionDateSheet()
+        #expect(image != nil)
+    }
+
+    @Test("renders completion date sheet with manual date and skip controls")
+    @MainActor func renderCompletionDateSheetStates() {
+        let manualDate = Date(timeIntervalSinceReferenceDate: 0)
+        #expect(renderCompletionDateSheet(selectedDate: manualDate) != nil)
+        #expect(renderCompletionDateSheet(isDateSkipped: true) != nil)
     }
 }

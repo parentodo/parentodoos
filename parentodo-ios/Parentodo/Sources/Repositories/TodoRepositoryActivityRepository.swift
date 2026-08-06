@@ -10,16 +10,16 @@ extension TodoRepository {
         guard let actionRaw = data["action"] as? String,
               let action = TodoActivityAction(rawValue: actionRaw),
               let targetTodoIds = data["target_todo_ids"] as? [String],
-              let createdAt = (data["created_at"] as? Timestamp)?.dateValue(),
-              let actorMemberId = data["created_by"] as? String,
-              !actorMemberId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              data["actor_member_id"] == nil else {
+              let createdAt = (data["created_at"] as? Timestamp)?.dateValue() else {
             return nil
         }
+        let actorMemberId = activityActorMemberId(from: data)
+        let actorName = activityActorName(from: data)
 
         return TodoActivity(
             id: id,
             actorMemberId: actorMemberId,
+            actorName: actorName,
             action: action,
             targetFamilyId: data["target_family_id"] as? String,
             targetMemberIds: data["target_member_ids"] as? [String] ?? [],
@@ -32,13 +32,29 @@ extension TodoRepository {
         )
     }
 
+    nonisolated private func activityActorMemberId(from data: [String: Any]) -> String? {
+        for key in ["actor_member_id", "created_by"] {
+            guard let value = data[key] as? String else { continue }
+            let memberId = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !memberId.isEmpty {
+                return memberId
+            }
+        }
+        return nil
+    }
+    nonisolated private func activityActorName(from data: [String: Any]) -> String? {
+        guard let value = data["actor_name"] as? String else { return nil }
+        let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? nil : name
+    }
+
     nonisolated private func activitySnapshots(from value: Any?) -> [TodoSnapshot] {
         guard let rows = value as? [[String: Any]] else { return [] }
         return rows.compactMap(activitySnapshot(from:))
     }
 
     nonisolated private func activitySnapshot(from data: [String: Any]) -> TodoSnapshot? {
-        guard let todoId = data["todo_id"] as? String,
+        guard let todoId = (data["todo_id"] as? String) ?? (data["id"] as? String),
               let title = data["title"] as? String,
               let statusRaw = data["status"] as? String,
               let status = TodoStatus(rawValue: statusRaw),

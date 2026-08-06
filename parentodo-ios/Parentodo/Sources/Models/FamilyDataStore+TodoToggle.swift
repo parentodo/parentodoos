@@ -8,6 +8,7 @@ private struct TodoToggleContext: Sendable {
     let previousCompletedAt: Date?
     let previousCompletedBy: String?
     let actorMemberId: String
+    let previousOccurredOn: String?
 }
 
 extension FamilyDataStore {
@@ -23,6 +24,7 @@ extension FamilyDataStore {
         let currentStatus = todos[index].status
         let previousCompletedAt = todos[index].completedAt
         let previousCompletedBy = todos[index].completedBy
+        let previousOccurredOn = todos[index].occurredOn
         guard isTodoToggleValid(
             familyId: familyId,
             todoId: id,
@@ -39,6 +41,7 @@ extension FamilyDataStore {
                 currentStatus: currentStatus,
                 previousCompletedAt: previousCompletedAt,
                 previousCompletedBy: previousCompletedBy,
+                previousOccurredOn: previousOccurredOn,
                 actorMemberId: actorMemberId
             )
         )
@@ -79,9 +82,11 @@ extension FamilyDataStore {
         if newStatus == .done {
             todos[index].completedAt = Date()
             todos[index].completedBy = actorMemberId
+            todos[index].occurredOn = CivilDatePolicy.format(Date())
         } else {
             todos[index].completedAt = nil
             todos[index].completedBy = nil
+            todos[index].occurredOn = nil
         }
     }
 
@@ -98,6 +103,7 @@ extension FamilyDataStore {
                 todos[context.index].status = context.currentStatus
                 todos[context.index].completedAt = context.previousCompletedAt
                 todos[context.index].completedBy = context.previousCompletedBy
+                todos[context.index].occurredOn = context.previousOccurredOn
                 lastError = error.localizedDescription
                 CrashLogger.debugLog("[FamilyDataStore] toggleTodo error: \(error)")
             }

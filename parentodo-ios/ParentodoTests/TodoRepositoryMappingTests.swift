@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import FirebaseFirestore
 @testable import Parentodo
 
 @Suite("TodoRepository mapping")
@@ -192,5 +193,65 @@ struct TodoRepositoryMappingTests {
             activeOperationBySubscription: [:]
         )
         #expect(rows.map(\.id) == ["custom", "legacy"])
+    }
+    @Test("Activity reader accepts legacy and Round 5 identity, action, and snapshot aliases")
+    @MainActor func activityReaderCompatibility() throws {
+        let repo = TodoRepository()
+        let timestamp = Timestamp(date: Date(timeIntervalSince1970: 1_700_000_000))
+        let snapshot: [String: Any] = [
+            "id": "legacy-snapshot-id",
+            "title": "Snapshot",
+            "status": TodoStatus.pending.rawValue,
+            "window_start": "2026-05-01",
+            "window_end": "2026-05-03",
+            "precision": Precision.week.rawValue,
+            "shift_intent": ["kind": "none"],
+            "subject_kind": SubjectKind.family.rawValue
+        ]
+
+        let legacy = try #require(repo.activityFromData(id: "legacy", data: [
+            "action": ".todoDone",
+            "created_by": "legacy-member",
+            "target_todo_ids": ["legacy-snapshot-id"],
+            "before_snapshot": [snapshot],
+            "after_snapshot": [],
+            "created_at": timestamp,
+            "unknown_additive_field": ["preserved": true]
+        ]))
+        #expect(legacy.actorMemberId == "legacy-member")
+        #expect(legacy.action == .todoDone)
+        #expect(legacy.beforeSnapshot.first?.todoId == "legacy-snapshot-id")
+
+        var transitionSnapshot = snapshot
+        transitionSnapshot["todo_id"] = "canonical-snapshot-id"
+        let transition = try #require(repo.activityFromData(id: "transition", data: [
+            "action": "todoCompleted",
+            "created_by": "legacy-member",
+            "actor_member_id": "current-member",
+            "actor_name": "Current Member",
+            "target_todo_ids": ["canonical-snapshot-id"],
+            "before_snapshot": [],
+            "after_snapshot": [transitionSnapshot],
+            "created_at": timestamp
+        ]))
+        #expect(transition.actorMemberId == "current-member")
+        #expect(transition.action == .todoDone)
+        #expect(transition.afterSnapshot.first?.todoId == "canonical-snapshot-id")
+    }
+
+    @Test("Activity reader retains empty subscription snapshots")
+    @MainActor func activityReaderRetainsEmptySubscriptionSnapshots() throws {
+        let activity = try #require(TodoRepository().activityFromData(id: "subscription", data: [
+            "action": ".subscriptionSubscribed",
+            "actor_member_id": "member",
+            "actor_name": "Member",
+            "target_todo_ids": [],
+            "before_snapshot": [],
+            "after_snapshot": [],
+            "created_at": Timestamp(date: Date(timeIntervalSince1970: 1_700_000_000))
+        ]))
+        #expect(activity.actorMemberId == "member")
+        #expect(activity.beforeSnapshot.isEmpty)
+        #expect(activity.afterSnapshot.isEmpty)
     }
 }

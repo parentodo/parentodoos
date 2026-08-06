@@ -3,6 +3,7 @@ import Foundation
 struct TodoActivity: Identifiable, Codable, Equatable, Sendable {
     let id: String
     let actorMemberId: String?
+    let actorName: String?
     let action: TodoActivityAction
     let targetFamilyId: String?
     let targetMemberIds: [String]
@@ -16,6 +17,7 @@ struct TodoActivity: Identifiable, Codable, Equatable, Sendable {
     init(
         id: String,
         actorMemberId: String?,
+        actorName: String? = nil,
         action: TodoActivityAction,
         targetFamilyId: String? = nil,
         targetMemberIds: [String] = [],
@@ -28,6 +30,7 @@ struct TodoActivity: Identifiable, Codable, Equatable, Sendable {
     ) {
         self.id = id
         self.actorMemberId = actorMemberId
+        self.actorName = actorName
         self.action = action
         self.targetFamilyId = targetFamilyId
         self.targetMemberIds = targetMemberIds
@@ -40,7 +43,7 @@ struct TodoActivity: Identifiable, Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, actorMemberId, action, targetFamilyId, targetMemberIds, targetSubscriptionIds
+        case id, actorMemberId, actorName, action, targetFamilyId, targetMemberIds, targetSubscriptionIds
         case targetTodoIds, previousStatus, beforeSnapshot, afterSnapshot, createdAt
     }
 
@@ -49,6 +52,7 @@ struct TodoActivity: Identifiable, Codable, Equatable, Sendable {
         self.init(
             id: try c.decode(String.self, forKey: .id),
             actorMemberId: try c.decodeIfPresent(String.self, forKey: .actorMemberId),
+            actorName: try c.decodeIfPresent(String.self, forKey: .actorName),
             action: try c.decode(TodoActivityAction.self, forKey: .action),
             targetFamilyId: try c.decodeIfPresent(String.self, forKey: .targetFamilyId),
             targetMemberIds: try c.decodeIfPresent([String].self, forKey: .targetMemberIds) ?? [],
@@ -65,6 +69,7 @@ struct TodoActivity: Identifiable, Codable, Equatable, Sendable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id)
         try c.encodeIfPresent(actorMemberId, forKey: .actorMemberId)
+        try c.encodeIfPresent(actorName, forKey: .actorName)
         try c.encode(action, forKey: .action)
         try c.encodeIfPresent(targetFamilyId, forKey: .targetFamilyId)
         try c.encode(targetMemberIds, forKey: .targetMemberIds)

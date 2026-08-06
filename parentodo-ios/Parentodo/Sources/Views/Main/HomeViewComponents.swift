@@ -52,10 +52,7 @@ struct HomeTodoRow: View {
             },
             onComplete: {
                 onCollapse()
-                Task { @MainActor [onComplete, todo] in
-                    try? await Task.sleep(for: .milliseconds(500))
-                    onComplete(todo)
-                }
+                onComplete(todo)
             }
         )
     }

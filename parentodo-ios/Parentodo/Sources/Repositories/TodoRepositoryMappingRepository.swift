@@ -78,6 +78,7 @@ extension TodoRepository {
             updatedBy: data["updated_by"] as? String,
             completedBy: data["completed_by"] as? String,
             completedAt: (data["completed_at"] as? Timestamp)?.dateValue(),
+            occurredOn: data["occurred_on"] as? String,
             taskType: (data["task_type"] as? String).flatMap { TaskType(rawValue: $0) },
             createdAt: (data["created_at"] as? Timestamp)?.dateValue(),
             archivedAt: (data["archived_at"] as? Timestamp)?.dateValue(),
@@ -100,7 +101,8 @@ extension TodoRepository {
         [
             "guide_id", "source_guide_item_id", "subscription_id", "subject_member_id",
             "memo", "updated_by", "completed_by", "archived_by"
-        ].allSatisfy { optionalValue($0, in: data, is: String.self) }
+        ].allSatisfy { optionalValue($0, in: data, is: String.self) } &&
+        optionalOccurredOnIsCanonical(data)
     }
 
     nonisolated private static func optionalTimestampFieldsAreCanonical(_ data: [String: Any]) -> Bool {
@@ -137,6 +139,11 @@ extension TodoRepository {
         return decodedFields.allSatisfy { key, decode in
             nonNullValue(key, in: data).map { decode($0) != nil } ?? true
         }
+    }
+    nonisolated private static func optionalOccurredOnIsCanonical(_ data: [String: Any]) -> Bool {
+        guard let value = nonNullValue("occurred_on", in: data) else { return true }
+        guard let occurredOn = value as? String else { return false }
+        return CivilDatePolicy.isCanonical(occurredOn)
     }
 
     nonisolated private static func nonNullValue(_ key: String, in data: [String: Any]) -> Any? {

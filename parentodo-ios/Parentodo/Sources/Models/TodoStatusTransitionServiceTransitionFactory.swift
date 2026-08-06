@@ -207,6 +207,7 @@ private extension Todo {
             updatedBy: state.actorMemberId,
             completedBy: state.status == .done ? (completedBy ?? state.actorMemberId) : nil,
             completedAt: state.status == .done ? (completedAt ?? state.updatedAt) : nil,
+            occurredOn: occurredOn,
             taskType: taskType,
             createdAt: createdAt,
             archivedAt: state.archivedAt,

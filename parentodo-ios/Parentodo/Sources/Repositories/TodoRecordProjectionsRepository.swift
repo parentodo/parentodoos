@@ -64,6 +64,7 @@ extension Todo {
             updatedBy: updatedBy,
             completedBy: completedBy,
             completedAt: completedAt,
+            occurredOn: occurredOn,
             taskType: taskType,
             createdAt: createdAt,
             archivedAt: archivedAt,

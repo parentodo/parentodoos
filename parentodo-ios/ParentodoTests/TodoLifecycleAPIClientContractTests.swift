@@ -105,7 +105,8 @@ struct TodoLifecycleAPIClientContractTests {
             familyId: "family-ignored-by-callable",
             todoId: "todo-1",
             targetStatus: .done,
-            expectedUpdatedAt: expected
+            expectedUpdatedAt: expected,
+            occurredOn: "2026-07-09"
         )
         let fractionalFormatter = ISO8601DateFormatter()
         fractionalFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -122,7 +123,18 @@ struct TodoLifecycleAPIClientContractTests {
         #expect(data["todoId"] as? String == "todo-1")
         #expect(data["targetStatus"] as? String == "done")
         #expect(data["expectedUpdatedAt"] as? String == ISO8601DateFormatter().string(from: expected))
-    }
+        #expect(data["occurred_on"] as? String == "2026-07-09")
+        _ = try await client.transitionTodoStatus(
+            familyId: "family-ignored-by-callable",
+            todoId: "todo-1",
+            targetStatus: .pending,
+            expectedUpdatedAt: expected,
+            occurredOn: nil
+        )
+        let nullRequest = try #require(requestBox.requests.last)
+        let nullBody = try #require(nullRequest.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        let nullData = try #require(nullBody["data"] as? [String: Any])
+        #expect(nullData["occurred_on"] is NSNull)
 
     @Test("chain shift preserves canonical field names and ISO dates")
     @MainActor

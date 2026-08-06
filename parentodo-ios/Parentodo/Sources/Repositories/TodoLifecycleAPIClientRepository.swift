@@ -8,7 +8,8 @@ protocol TodoLifecycleAPIClient: TodoServerMutationAPI, Sendable {
         familyId: String,
         todoId: String,
         targetStatus: TodoStatus,
-        expectedUpdatedAt: Date
+        expectedUpdatedAt: Date,
+        occurredOn: String? = nil
     ) async throws -> TodoMutationResult
 
     func archiveTodo(
@@ -60,6 +61,23 @@ protocol TodoLifecycleAPIClient: TodoServerMutationAPI, Sendable {
         offset: DateComponents,
         expectedUpdatedAtByTodoId: [String: Date]
     ) async throws -> [TodoLifecycleMutationReceipt]
+}
+@MainActor
+extension TodoLifecycleAPIClient {
+    func transitionTodoStatus(
+        familyId: String,
+        todoId: String,
+        targetStatus: TodoStatus,
+        expectedUpdatedAt: Date,
+        occurredOn: String? = nil
+    ) async throws -> TodoMutationResult {
+        try await transitionTodoStatus(
+            familyId: familyId,
+            todoId: todoId,
+            targetStatus: targetStatus,
+            expectedUpdatedAt: expectedUpdatedAt
+        )
+    }
 }
 
 enum TodoLifecycleAPIError: LocalizedError, Equatable, Sendable {

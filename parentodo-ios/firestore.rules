@@ -215,20 +215,10 @@ service cloud.firestore {
       );
     }
 
-    function hasMinIntervalFromPrevious(data) {
-      return data.schedule_rule is map
-        && (
-          (('minIntervalFromPrevious' in data.schedule_rule) && data.schedule_rule.minIntervalFromPrevious != null)
-          || (('min_interval_from_previous' in data.schedule_rule) && data.schedule_rule.min_interval_from_previous != null)
-        );
-    }
-
-    function validMinIntervalBoundary() {
-      return !hasMinIntervalFromPrevious(request.resource.data)
-        || !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-          'window_start', 'window_end', 'shift_intent', 'sort_order',
-          'schedule_rule', 'subscription_id', 'source_guide_item_id'
-        ]);
+    function validOccurredOn(value) {
+      return value == null
+        || (value is string
+          && value.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'));
     }
 
     function hasNoRejectedTodoFields(data) {
@@ -243,7 +233,7 @@ service cloud.firestore {
         'subject_kind', 'subject_member_id',
         'anchor_ref', 'anchor_offset', 'schedule_rule', 'shift_intent',
         'sort_order', 'window_start', 'window_end', 'precision',
-        'status', 'memo',
+        'status', 'memo', 'occurred_on',
         'completed_at', 'completed_by',
         'archived_at', 'archived_by',
         'deleted_at', 'pending_purge_at', 'previous_status',
@@ -267,6 +257,7 @@ service cloud.firestore {
         && data.updated_at is timestamp
         && nonEmptyString(data.updated_by)
         && validTodoLifecycleFields(data)
+        && (!('occurred_on' in data) || validOccurredOn(data.occurred_on))
         && (!(data.status == 'done') || (
           data.completed_at is timestamp
           && nonEmptyString(data.completed_by)
@@ -298,7 +289,7 @@ service cloud.firestore {
           'subscription_id', 'guide_version', 'subject_kind', 'subject_member_id',
           'anchor_ref', 'anchor_offset', 'schedule_rule', 'shift_intent',
           'sort_order', 'window_start', 'window_end', 'precision', 'status',
-          'memo', 'completed_at', 'completed_by', 'archived_at', 'archived_by',
+          'memo', 'occurred_on', 'completed_at', 'completed_by', 'archived_at', 'archived_by',
           'deleted_at', 'pending_purge_at', 'previous_status', 'task_type',
           'created_at', 'updated_at', 'updated_by'
         ])
@@ -337,6 +328,7 @@ service cloud.firestore {
         && data.created_at is timestamp
         && (data.sort_order is int)
         && (data.memo == null || data.memo is string)
+        && (!('occurred_on' in data) || validOccurredOn(data.occurred_on))
         && (data.task_type == null || data.task_type in [
           'hard_legal_deadline', 'daily_recurring_habit', 'true_fuzzy_window',
           'pre_event_countdown', 'annual_calendar_event', 'calendar_month_anchor'
@@ -538,7 +530,7 @@ service cloud.firestore {
 
     function validStatusTransitionOperationPayload(familyId, payload, actorMemberId) {
       return payload.keys().hasOnly([
-          'todo_id', 'from', 'to', 'actor_member_id', 'expected_updated_at'
+          'todo_id', 'from', 'to', 'actor_member_id', 'expected_updated_at', 'occurred_on'
         ])
         && payload.keys().hasAll([
           'todo_id', 'from', 'to', 'actor_member_id', 'expected_updated_at'
@@ -549,7 +541,8 @@ service cloud.firestore {
         && payload.to in ['pending', 'done', 'skipped']
         && payload.from != payload.to
         && payload.actor_member_id == actorMemberId
-        && payload.expected_updated_at is timestamp;
+        && payload.expected_updated_at is timestamp
+        && (!('occurred_on' in payload) || validOccurredOn(payload.occurred_on));
     }
 
     function validOperationOffset(value) {

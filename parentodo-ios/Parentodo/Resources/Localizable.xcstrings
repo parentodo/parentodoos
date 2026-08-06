@@ -47,6 +47,29 @@
         }
       }
     },
+    "activity.actor.system": {
+      "comment": "System activity actor label.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システム"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시스템"
+          }
+        }
+      }
+    },
     "activity.by_actor": {
       "comment": "Activity row actor prefix. Placeholder is actor display name.",
       "localizations": {
@@ -1883,6 +1906,98 @@
           "stringUnit": {
             "state": "translated",
             "value": "영구 삭제"
+          }
+        }
+      }
+    },
+    "home.completion_date.date_label": {
+      "comment": "Completion date picker label.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completion date"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完了日"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "완료 날짜"
+          }
+        }
+      }
+    },
+    "home.completion_date.save": {
+      "comment": "Save completion date action.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장"
+          }
+        }
+      }
+    },
+    "home.completion_date.skip": {
+      "comment": "Skip recording a completion date.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't add a date"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日付を追加しない"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "날짜를 추가하지 않음"
+          }
+        }
+      }
+    },
+    "home.completion_date.title": {
+      "comment": "Completion date sheet title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When did you complete this?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "いつ完了しましたか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "언제 완료했나요?"
           }
         }
       }

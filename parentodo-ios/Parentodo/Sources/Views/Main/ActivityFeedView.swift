@@ -144,10 +144,15 @@ private struct ActivityFeedRow: View {
     }
 
     private var actorDisplayName: String {
-        guard let actorMemberId = activity.actorMemberId else {
-            return AppStrings.localized("activity.actor.unknown", defaultValue: "unknown")
+        if let actorName = activity.actorName {
+            return actorName
         }
-        return store.membersById[actorMemberId]?.name ?? actorMemberId
+        guard let actorMemberId = activity.actorMemberId,
+              actorMemberId.lowercased() != "system" else {
+            return AppStrings.localized("activity.actor.system", defaultValue: "System")
+        }
+        return store.membersById[actorMemberId]?.name
+            ?? AppStrings.localized("activity.actor.unknown", defaultValue: "unknown")
     }
 
     private var guideDisplayText: String {

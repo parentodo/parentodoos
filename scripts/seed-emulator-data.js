@@ -157,7 +157,7 @@ async function main() {
     window_start: string("2026-06-01"),
     window_end: string("2026-06-01"),
     precision: string("day"),
-    due_at: timestamp(new Date("2026-06-01T00:00:00.000Z")),
+    occurred_on: { nullValue: null },
     status: string("pending"),
     memo: { nullValue: null },
     completed_at: { nullValue: null },

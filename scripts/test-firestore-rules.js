@@ -947,6 +947,46 @@ async function main() {
       )
     );
   }
+  const statusTransitionPayload = (occurredOn, overrides = {}) => map({
+    ...operationPayload("statusTransition", owner.localId).mapValue.fields,
+    ...(occurredOn === undefined ? {} : { occurred_on: occurredOn }),
+    ...overrides,
+  });
+  for (const [name, occurredOn, overrides] of [
+    ["missing", undefined, {}],
+    ["null", n(), {}],
+    ["canonical date", s("2026-06-01"), { from: s("done"), to: s("pending") }],
+  ]) {
+    await expectAllowed(
+      `REQ-005 status transition accepts ${name} occurred_on`,
+      firestore(
+        "PATCH",
+        `${root}/operations/status-occurred-on-${name.replaceAll(" ", "-")}`,
+        owner.idToken,
+        operationDoc("statusTransition", owner.localId, "parent-1", {
+          payload: statusTransitionPayload(occurredOn, overrides),
+        })
+      )
+    );
+  }
+  for (const [name, occurredOn] of [
+    ["non-string", i(1)],
+    ["timestamp", ts()],
+    ["non-canonical format", s("2026-6-01")],
+    ["invalid month", s("2026-13-01")],
+  ]) {
+    await expectDenied(
+      `REQ-005 status transition rejects ${name} occurred_on`,
+      firestore(
+        "PATCH",
+        `${root}/operations/status-invalid-occurred-on-${name.replaceAll(" ", "-")}`,
+        owner.idToken,
+        operationDoc("statusTransition", owner.localId, "parent-1", {
+          payload: statusTransitionPayload(occurredOn),
+        })
+      )
+    );
+  }
   await expectAllowed(
     "REQ-004 REQ-005 same-family member reads an operation",
     firestore("GET", `${root}/operations/valid-0`, familyUser.idToken)
