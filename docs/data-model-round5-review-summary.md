@@ -49,14 +49,14 @@
 - **패턴 ③(withChain) 본인 intent 확정**, **`(sort_order, todo_id)` 복합 정렬**(파생 판정 tie 제거), **previous 후보에서 `.skipped`/`.archived` 제외**
 - §5 스냅샷의 미폐쇄 코드펜스 수정 (기존 렌더링 버그)
 
-## 코드 후속 작업 (문서 결정 → 구현 반영 필요)
+## 구현 반영 상태 (2026-08-06 Round 5 통합)
 
-[[firestore-data-model-contract]]가 "제거 대상"으로 명시:
+위 결정의 코드 후속 작업은 2026-08-06 Round 5 통합 커밋에서 반영됐다.
 
-1. `ScheduleIntervalValidator` 클라이언트 throw 제거
-2. `commitChainShift`의 `min_interval` 사유 거부 제거 (`stale_updated_at` 동시성 precondition은 유지)
-3. `occurred_on` 필드 추가 — Swift 모델 + Rules 허용/형식 검증(§5.3 #6) + 완료 플로우 입력 UI
-4. read-time 배지 파생 구현 (3-state, pair 기반)
+1. `[x]` `ScheduleIntervalValidator`의 write 차단 경로 제거 — 타입은 호환용 오류 모양을 유지하고, 실제 판정은 `IntervalStatus`/`ScheduleIntervalEvaluator`의 read-time 파생으로 수행한다.
+2. `[x]` `commitChainShift`에서 `min_interval` 사유 거부 제거 — `stale_updated_at` 동시성 precondition과 strict payload 검증은 유지한다.
+3. `[x]` `occurred_on` 추가 — Swift Todo/스냅샷 매핑, Rules의 civil-date 형식 검증, Cloud Function 상태 전환, 완료 날짜 입력 UI에 반영했다.
+4. `[x]` read-time 배지 파생 구현 — 동일 구독의 Rule Todo pair를 기준으로 `satisfied`/`violated`/`unknown`을 계산하고 Firestore에는 저장하지 않는다.
 
 ## 리뷰 방법 (참고)
 
@@ -67,4 +67,4 @@
 
 - [[data-model-decisions]] — §2.3 "Min-interval 검증 모델 (Round 5)", §2.6 "Guide rule join key", Appendix A.12~A.14
 - [[data-model-round5-user-scenarios]] — 사용자 시나리오 가이드 (변경별 Before/After)
-- [[firestore-data-model-contract]] — Rules 강제 항목 11(join key), 제거 대상 게이트
+- [[firestore-data-model-contract]] — Rules 계약 및 Round 5 서버 경계
