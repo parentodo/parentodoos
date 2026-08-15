@@ -112,6 +112,8 @@ final class FamilyDataStore {
     var subscriptionsListenerFailed = false
     var familyId: String?
     var currentUserId: String?
+    @ObservationIgnored
+    var familyContextGeneration = 0
     /// Typed handle for the Firestore snapshot listener — the wrapper lives in
     /// Repositories/ so Models/ stays Firebase-free. MUST be cancelled in
     /// `deinit` or `close()` — otherwise the Firestore gRPC channel stays alive

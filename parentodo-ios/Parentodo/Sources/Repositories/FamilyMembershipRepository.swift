@@ -19,14 +19,22 @@ extension FamilyRepository {
     }
 
     func archiveMember(familyId: String, memberId: String, userId: String, reason: String) async throws {
-        try await db.collection("family").document(familyId)
-            .collection("members").document(memberId)
-            .updateData([
-                "archived_at": FieldValue.serverTimestamp(),
-                "archived_by": userId,
-                "deletion_reason": reason,
-                "updated_at": FieldValue.serverTimestamp()
-            ])
+        var request = URLRequest(url: try archiveMemberEndpoint())
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let authorization = try await restoreMemberAuthorizationHeader() {
+            request.setValue(authorization, forHTTPHeaderField: "Authorization")
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "data": [
+                "databaseId": UserRepository.databaseName,
+                "familyId": familyId,
+                "memberId": memberId,
+                "reason": reason
+            ]
+        ])
+        let (_, response) = try await URLSession.shared.data(for: request)
+        try validateRestoreMemberResponse(response)
     }
 
     func restoreMember(
@@ -77,6 +85,18 @@ extension FamilyRepository {
             baseURL = "http://127.0.0.1:5001/\(projectID)/us-central1/restoreMember"
         } else {
             baseURL = "https://us-central1-\(projectID).cloudfunctions.net/restoreMember"
+        }
+        guard let url = URL(string: baseURL) else { throw URLError(.badURL) }
+        return url
+    }
+
+    private func archiveMemberEndpoint() throws -> URL {
+        let projectID = FirebaseApp.app()?.options.projectID ?? "parentodo-4e4c6"
+        let baseURL: String
+        if UserRepository.useEmulators {
+            baseURL = "http://127.0.0.1:5001/\(projectID)/us-central1/archiveMember"
+        } else {
+            baseURL = "https://us-central1-\(projectID).cloudfunctions.net/archiveMember"
         }
         guard let url = URL(string: baseURL) else { throw URLError(.badURL) }
         return url
