@@ -156,6 +156,28 @@ struct FamilyDataStoreShiftTests {
         )
     }
 
+    @Test("family context replacement installs fresh listeners and discards previous state")
+    @MainActor
+    func familyContextReplacementReplacesListenersAndState() async throws {
+        let repository = MockTodoRepository()
+        repository.stubbedMembers = [makeMember(id: "member-a")]
+        let store = FamilyDataStore(
+            todoRepo: repository,
+            familyRepo: MockFamilyRepository(),
+            userRepo: MockUserRepository()
+        )
+
+        try await store.prepareFamilyContext(familyId: "family-a", uid: "user-a")
+        repository.stubbedMembers = [makeMember(id: "member-b")]
+        try await store.prepareFamilyContext(familyId: "family-b", uid: "user-b")
+
+        #expect(store.familyId == "family-b")
+        #expect(store.currentUserId == "user-b")
+        #expect(store.members.map(\.id) == ["member-b"])
+        #expect(repository.listenToTodosCallCount == 2)
+        #expect(repository.listenToOperationsCallCount == 2)
+    }
+
     // MARK: - Firestore operation acceptance
 
     @Test("REQ-006 Guide creation validation rejects a missing member before persistence")

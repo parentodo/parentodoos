@@ -516,14 +516,29 @@ async function main() {
   const familyId = `rules-${Date.now()}`;
   const root = `family/${familyId}`;
 
-  await seedAdmin(root, familyDoc(owner.localId));
+  await seedAdmin(root, familyDoc(
+    owner.localId,
+    [],
+    [owner.localId, familyUser.localId],
+    [owner.localId]
+  ));
   const ownerUser = userDoc(familyId, "parent-1", { uid: s(owner.localId) });
   await seedAdmin(`users/${owner.localId}`, ownerUser);
-  await expectAllowed("active parent can add family user outside active-parent list", firestore(
+  await expectDenied("client Family membership additions require an authoritative flow", firestore(
     "PATCH",
     root,
     owner.idToken,
-    familyDoc(owner.localId, [], [owner.localId, familyUser.localId], [owner.localId])
+    familyDoc(owner.localId, [], [owner.localId, familyUser.localId, outsider.localId], [owner.localId])
+  ));
+  await expectDenied("client Family membership updates cannot schedule deletion", firestore(
+    "PATCH",
+    root,
+    owner.idToken,
+    familyDoc(owner.localId, [], [owner.localId, familyUser.localId], [owner.localId], {
+      deleted_at: ts(),
+      scheduled_hard_delete_at: ts(minutesFromNow(30 * 24 * 60)),
+      deletion_requested_by: s(owner.localId),
+    })
   ));
   await expectAllowed("owner can create parent member", firestore("PATCH", `${root}/members/parent-1`, owner.idToken, memberDoc(owner.localId)));
   await expectAllowed("owner can create child member", firestore("PATCH", `${root}/members/child-1`, owner.idToken, memberDoc(null, "child")));
@@ -575,6 +590,18 @@ async function main() {
     `${root}/members/child-1`,
     familyUser.idToken,
     memberDoc(familyUser.localId, "child")
+  ));
+  await expectDenied("active parent cannot mutate a Member role outside an authoritative flow", firestore(
+    "PATCH",
+    `${root}/members/child-1`,
+    owner.idToken,
+    memberDoc(null, "parent")
+  ));
+  await expectDenied("active parent cannot rebind a Member user id outside an authoritative flow", firestore(
+    "PATCH",
+    `${root}/members/child-1`,
+    owner.idToken,
+    memberDoc(owner.localId, "child")
   ));
   await expectDenied("non-member cannot write family todo", firestore("PATCH", `${root}/todos/nonmember`, outsider.idToken, validTodo()));
 
@@ -1005,7 +1032,7 @@ async function main() {
     );
   }
   const statusTransitionPayload = (occurredOn, overrides = {}) => map({
-    ...operationPayload("statusTransition", owner.localId).mapValue.fields,
+    ...operationPayload("statusTransition", "parent-1").mapValue.fields,
     ...(occurredOn === undefined ? {} : { occurred_on: occurredOn }),
     ...overrides,
   });
@@ -1054,16 +1081,11 @@ async function main() {
   );
 
   const operationDrainer = await signUp("operation-drainer");
-  await expectAllowed("REQ-005 active parent can add a second operation drainer", firestore(
-    "PATCH",
-    root,
-    owner.idToken,
-    familyDoc(
-      owner.localId,
-      [],
-      [owner.localId, familyUser.localId, operationDrainer.localId],
-      [owner.localId, operationDrainer.localId]
-    )
+  await seedAdmin(root, familyDoc(
+    owner.localId,
+    [],
+    [owner.localId, familyUser.localId, operationDrainer.localId],
+    [owner.localId, operationDrainer.localId]
   ));
   await expectAllowed("REQ-005 active parent can create second drainer Member", firestore(
     "PATCH",
@@ -1073,7 +1095,7 @@ async function main() {
   ));
   const drainableOperation = operationDoc("statusTransition", owner.localId);
   await expectAllowed(
-    "REQ-005 actor creates queued operation for a different active parent to drain",
+    "REQ-005 actor creates queued operation",
     firestore(
       "PATCH",
       `${root}/operations/drainable`,
@@ -1081,8 +1103,8 @@ async function main() {
       drainableOperation
     )
   );
-  await expectAllowed(
-    "REQ-005 any active parent may acknowledge a queued operation",
+  await expectDenied(
+    "REQ-005 peer active parent cannot acknowledge another actor's queued operation",
     commit([{
       path: `${root}/operations/drainable`,
       fields: {
@@ -1092,6 +1114,18 @@ async function main() {
       updateMask: ["state", "last_error_code"],
       transforms: [{ fieldPath: "updated_at", setToServerValue: "REQUEST_TIME" }],
     }], operationDrainer.idToken)
+  );
+  await expectAllowed(
+    "REQ-005 operation actor may acknowledge its queued operation",
+    commit([{
+      path: `${root}/operations/drainable`,
+      fields: {
+        state: s("acknowledged"),
+        last_error_code: n(),
+      },
+      updateMask: ["state", "last_error_code"],
+      transforms: [{ fieldPath: "updated_at", setToServerValue: "REQUEST_TIME" }],
+    }], owner.idToken)
   );
   await expectDenied(
     "REQ-005 acknowledged operation is immutable",
@@ -1548,8 +1582,8 @@ async function main() {
     firestore("PATCH", invitePath, owner.idToken, inviteFixture)
   );
   await seedAdmin(invitePath, inviteFixture);
-  await expectAllowed(
-    "REQ-015 authenticated Invite lookup read remains allowed",
+  await expectDenied(
+    "REQ-015 client Invite reads are denied",
     firestore("GET", invitePath, outsider.idToken)
   );
   await expectDenied(
@@ -1998,20 +2032,20 @@ async function main() {
     archived_by: s(familyUser.localId),
     deletion_reason: s("memberArchived"),
   }));
-  await expectAllowed("owner can mark self archived in family policy", firestore("PATCH", root, owner.idToken, familyDoc(owner.localId, [owner.localId])));
-  await expectDenied("inactive archived parent cannot perform destructive member lifecycle write", firestore("PATCH", `${root}/members/child-1`, owner.idToken, {
+  await expectDenied("client Family membership update cannot archive a parent", firestore("PATCH", root, owner.idToken, familyDoc(owner.localId, [owner.localId])));
+  await expectDenied("active parent cannot perform destructive member lifecycle write outside an authoritative flow", firestore("PATCH", `${root}/members/child-1`, owner.idToken, {
     ...memberDoc(null, "child"),
     archived_at: ts(),
     archived_by: s(owner.localId),
     deletion_reason: s("memberArchived"),
   }));
-  await expectDenied("inactive archived parent cannot create todo", firestore(
+  await expectDenied("client cannot create todo", firestore(
     "PATCH",
     `${root}/todos/archived-parent-create`,
     owner.idToken,
     validTodo()
   ));
-  await expectDenied("inactive archived parent cannot complete todo", firestore(
+  await expectDenied("client cannot complete todo", firestore(
     "PATCH",
     `${root}/todos/todo-ok`,
     owner.idToken,
@@ -2021,7 +2055,7 @@ async function main() {
       completed_by: s("parent-1"),
     })
   ));
-  await expectDenied("inactive archived parent cannot archive todo", firestore(
+  await expectDenied("client cannot archive todo", firestore(
     "PATCH",
     `${root}/todos/todo-ok`,
     owner.idToken,
@@ -2031,7 +2065,7 @@ async function main() {
       previous_status: s("pending"),
     })
   ));
-  await expectDenied("inactive archived parent cannot archive another todo", firestore(
+  await expectDenied("client cannot archive another todo", firestore(
     "PATCH",
     `${root}/todos/todo-ok`,
     owner.idToken,
@@ -2041,12 +2075,12 @@ async function main() {
       previous_status: s("pending"),
     })
   ));
-  await expectDenied("inactive archived parent cannot permanently purge todo", firestore(
+  await expectDenied("client cannot permanently purge todo", firestore(
     "DELETE",
     `${root}/todos/lifecycle-purge-archived-parent`,
     owner.idToken
   ));
-  await expectDenied("inactive archived parent cannot create todo lifecycle activity", firestore(
+  await expectDenied("client cannot create todo lifecycle activity", firestore(
     "PATCH",
     `${root}/activities/act-archived-parent`,
     owner.idToken,

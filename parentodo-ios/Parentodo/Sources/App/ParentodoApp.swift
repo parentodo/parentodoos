@@ -1,6 +1,7 @@
 import SwiftUI
 import FirebaseCore
 import FirebaseAuth
+import FirebaseAppCheck
 import FirebaseCrashlytics
 import FirebaseFirestore
 import GoogleSignIn
@@ -24,6 +25,7 @@ struct ParentodoApp: App {
     init() {
         if Self.isTesting {
             if FirebaseApp.app() == nil {
+                AppCheck.setAppCheckProviderFactory(DeviceCheckProviderFactory())
                 FirebaseApp.configure()
             }
             let repos = Self.makeTestRepositories()
@@ -70,6 +72,7 @@ extension ParentodoApp {
 
     private static func configureFirebase() {
         if FirebaseApp.app() == nil {
+            AppCheck.setAppCheckProviderFactory(DeviceCheckProviderFactory())
             FirebaseApp.configure()
         }
         #if DEBUG

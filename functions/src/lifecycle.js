@@ -122,6 +122,9 @@ function candidateFamilyHardDeleteUserIds(family = {}) {
 }
 
 function familyHardDeleteEligibility(family = {}, now = new Date()) {
+  if (Array.isArray(family.active_parent_user_ids) && family.active_parent_user_ids.length > 0) {
+    return { eligible: false, reason: "active_parents_remaining" };
+  }
   const scheduledAt = toDate(family.scheduled_hard_delete_at);
   if (!scheduledAt || scheduledAt.getTime() > now.getTime()) {
     return { eligible: false, reason: "not_due" };

@@ -137,6 +137,7 @@ extension TodoRepository {
         familyId: String,
         onChange: @MainActor @escaping ([TodoMutationOperation]) -> Void
     ) -> ListenerHandle? {
+        let delivery = OperationListenerDelivery()
         let registration = db.collection("family").document(familyId).collection("operations")
             .addSnapshotListener { snapshot, error in
                 if let error {
@@ -145,26 +146,31 @@ extension TodoRepository {
                 }
                 guard let snapshot else { return }
                 let operations = Self.operations(from: snapshot, familyId: familyId)
-                Task { @MainActor in onChange(operations) }
+                delivery.enqueue(operations, onChange: onChange)
             }
-        return FirestoreListenerHandle(registration)
+        return OperationListenerHandle(registration: registration, delivery: delivery)
     }
 
     func drainOperations(familyId: String) async {
         guard beginOperationDrain(familyId: familyId) else { return }
         defer { finishOperationDrain(familyId: familyId) }
 
-        let operations: [TodoMutationOperation]
-        do {
-            operations = try await loadOperations(familyId: familyId)
-        } catch {
-            CrashLogger.recordError(error, context: ["phase": "operation-load"])
-            return
-        }
+        repeat {
+            let operations: [TodoMutationOperation]
+            do {
+                operations = try await loadOperations(familyId: familyId)
+            } catch {
+                CrashLogger.recordError(error, context: ["phase": "operation-load"])
+                return
+            }
 
-        for operation in operations where operation.state == .queued {
-            guard await drainQueuedOperation(operation, familyId: familyId) else { return }
-        }
+            let actorUID = operationActorUIDProvider()?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            for operation in operations where operation.state == .queued
+                && operation.actorUID == actorUID {
+                guard await drainQueuedOperation(operation, familyId: familyId) else { return }
+            }
+        } while consumePendingOperationDrain(familyId: familyId)
     }
 
     func enqueue(_ operation: TodoMutationOperation) throws {
@@ -304,16 +310,9 @@ extension TodoRepository {
     }
 
     private func operationReference(familyId: String, operationID: String) -> DocumentReference {
-        db.collection("family").document(familyId).collection("operations").document(operationID)
-    }
-
-    private func beginOperationDrain(familyId: String) -> Bool {
-        guard !operationDrainFamilies.contains(familyId) else { return false }
-        operationDrainFamilies.insert(familyId)
-        return true
-    }
+        db.collection("family").document(familyId).collection("operations").document(operationID) }
 
     private func finishOperationDrain(familyId: String) {
-        operationDrainFamilies.remove(familyId)
+        operationDrainFamilies.subtract([familyId, pendingOperationDrainKey(familyId: familyId)])
     }
 }

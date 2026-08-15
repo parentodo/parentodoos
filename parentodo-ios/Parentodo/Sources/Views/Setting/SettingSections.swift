@@ -65,7 +65,7 @@ private struct SettingFamilyMemberRow: View {
                 Text(member.name)
                     .font(.system(size: 16, weight: .medium))
                     .foregroundColor(.parentodoText)
-                if member.isArchived {
+                if member.isArchived && !member.isParent {
                     Text(AppStrings.localized("settings.member.archived", defaultValue: "Archived"))
                         .font(.caption)
                         .foregroundColor(.secondary)
@@ -80,15 +80,15 @@ private struct SettingFamilyMemberRow: View {
 
     @ViewBuilder
     private var lifecycleButton: some View {
-        if member.isArchived {
+        if member.isArchived && !member.isParent {
             Button(AppStrings.localized("settings.member.restore", defaultValue: "Restore")) {
                 onRestore(member)
             }
             .font(.system(size: 14, weight: .medium))
             .foregroundColor(.parentodoPinkDark)
-        } else {
+        } else if !member.isParent || member.userId == currentUserID {
             Button(actionTitle) {
-                if member.isParent && member.userId == currentUserID {
+                if member.isParent {
                     onLeave(member)
                 } else {
                     onArchive(member)

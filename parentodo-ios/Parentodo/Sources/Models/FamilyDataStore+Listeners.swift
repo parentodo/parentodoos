@@ -4,13 +4,19 @@ extension FamilyDataStore {
     // MARK: - Load
 
     func loadIfNeeded(uid: String) async {
-        guard !isLoaded else { return }
+        guard !isLoaded || currentUserId != uid else { return }
+        let generation = beginFamilyContextLoad(uid: uid)
         do {
-            currentUserId = uid
-            guard let familyId = try await ensureFamilyId(for: uid) else { return }
+            guard let familyId = try await userRepo.fetchFamilyId(uid: uid),
+                  isCurrentFamilyContext(
+                    familyId: nil,
+                    uid: uid,
+                    generation: generation
+                  ) else { return }
 
-            try await prepareFamilyContext(familyId: familyId, uid: uid)
+            try await activateFamilyContext(familyId: familyId, uid: uid, generation: generation)
         } catch {
+            guard familyContextGeneration == generation, currentUserId == uid else { return }
             lastError = error.localizedDescription
             CrashLogger.debugLog("[FamilyDataStore] load error: \(error)")
         }
@@ -19,36 +25,71 @@ extension FamilyDataStore {
     /// Loads a newly created or joined family's actor context before mutations.
     /// The operation is throwing so onboarding can surface preparation failures.
     func prepareFamilyContext(familyId: String, uid: String) async throws {
-        currentUserId = uid
+        let generation = beginFamilyContextLoad(uid: uid)
+        try await activateFamilyContext(familyId: familyId, uid: uid, generation: generation)
+    }
+
+    private func activateFamilyContext(familyId: String, uid: String, generation: Int) async throws {
+        guard isCurrentFamilyContext(familyId: nil, uid: uid, generation: generation) else { return }
         self.familyId = familyId
-        startTodosListenerIfNeeded(familyId: familyId)
-        startMutationOperationsListenerIfNeeded(familyId: familyId)
-        try await loadFamilyData(familyId: familyId)
+        startTodosListener(familyId: familyId, generation: generation)
+        startMutationOperationsListener(familyId: familyId, generation: generation)
+        let data = try await loadFamilyData(familyId: familyId)
+        guard isCurrentFamilyContext(familyId: familyId, uid: uid, generation: generation) else { return }
+        members = data.members
+        activeGuides = data.guides
+        supplementAvailableGuides()
         isLoaded = true
     }
 
-    private func ensureFamilyId(for uid: String) async throws -> String? {
-        if familyId == nil { familyId = try await userRepo.fetchFamilyId(uid: uid) }
-        return familyId
-    }
-
-    private func startTodosListenerIfNeeded(familyId: String) {
-        guard todosListenerHandle == nil else { return }
-
+    private func startTodosListener(familyId: String, generation: Int) {
         let handle = todoRepo.listenToTodos(
             familyId: familyId,
-            onChange: { [weak self] newTodos in self?.replaceAuthoritativeTodos(newTodos) },
-            onListenerEvent: { [weak self] event in self?.handleTodosListenerEvent(event) }
+            onChange: { [weak self] newTodos in
+                guard let self, isCurrentFamilyContext(
+                    familyId: familyId,
+                    uid: currentUserId,
+                    generation: generation
+                ) else { return }
+                replaceAuthoritativeTodos(newTodos)
+            },
+            onListenerEvent: { [weak self] event in
+                guard let self, isCurrentFamilyContext(
+                    familyId: familyId,
+                    uid: currentUserId,
+                    generation: generation
+                ) else { return }
+                handleTodosListenerEvent(event)
+            }
         )
         todosListenerHandle = handle
     }
 
-    private func startMutationOperationsListenerIfNeeded(familyId: String) {
-        guard mutationOperationsListenerHandle == nil else { return }
+    private func startMutationOperationsListener(familyId: String, generation: Int) {
         mutationOperationsListenerHandle = todoRepo.listenToOperations(
             familyId: familyId,
-            onChange: { [weak self] operations in self?.replaceMutationOperations(operations) }
+            onChange: { [weak self] operations in
+                guard let self, isCurrentFamilyContext(
+                    familyId: familyId,
+                    uid: currentUserId,
+                    generation: generation
+                ) else { return }
+                replaceMutationOperations(operations)
+            }
         )
+    }
+
+    private func beginFamilyContextLoad(uid: String) -> Int {
+        familyContextGeneration += 1
+        resetSession()
+        currentUserId = uid
+        return familyContextGeneration
+    }
+
+    private func isCurrentFamilyContext(familyId: String?, uid: String?, generation: Int) -> Bool {
+        familyContextGeneration == generation
+            && self.familyId == familyId
+            && currentUserId == uid
     }
 
     private func replaceAuthoritativeTodos(_ newTodos: [Todo]) {
@@ -94,12 +135,13 @@ extension FamilyDataStore {
         if projection == .todos { todosListenerFailed = failed } else { subscriptionsListenerFailed = failed }
     }
 
-    private func loadFamilyData(familyId: String) async throws {
+    private func loadFamilyData(familyId: String) async throws -> (
+        members: [FamilyMemberInfo],
+        guides: [GuideRecord]
+    ) {
         async let fetchedMembers = fetchMembers(familyId: familyId)
         async let fetchedGuides = todoRepo.fetchGuides(familyId: familyId)
-        members = try await fetchedMembers
-        activeGuides = try await fetchedGuides
-        supplementAvailableGuides()
+        return try await (fetchedMembers, fetchedGuides)
     }
 
     private func supplementAvailableGuides() {

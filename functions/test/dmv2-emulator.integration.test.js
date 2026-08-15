@@ -601,6 +601,7 @@ test("anchor retention purges unsealed terminal metadata after seven days and se
 
 test("guide upgrade insert, replay, and delete preserve deterministic Todo identity", async () => {
   const { familyRef, parentId } = await fixture("guide-v2");
+  const unrelated = await fixture("guide-v2-unrelated");
   const guideId = id("guide-v2");
   const subscriptionId = `${guideId}__${parentId}`;
   const subscriptionRef = familyRef.collection("guideSubscriptions").doc(subscriptionId);
@@ -612,6 +613,23 @@ test("guide upgrade insert, replay, and delete preserve deterministic Todo ident
     anchor_ref: { member_id: parentId, owner_member_id: parentId, kind: "birth_date" },
     active: true,
     updated_at: timestamp(),
+  });
+  const unrelatedSubscriptionId = `${guideId}__${unrelated.parentId}`;
+  const unrelatedTodoId = deterministicTodoId(unrelatedSubscriptionId, "A");
+  await unrelated.familyRef.collection("guideSubscriptions").doc(unrelatedSubscriptionId).set({
+    guide_id: guideId,
+    subject_member_id: unrelated.parentId,
+    guide_version: 1,
+    guide_hash: "v1",
+    active: true,
+    updated_at: timestamp(),
+  });
+  await seedTodo(unrelated.familyRef, unrelatedTodoId, {
+    guide_id: guideId,
+    subscription_id: unrelatedSubscriptionId,
+    source_guide_item_id: "A",
+    subject_member_id: unrelated.parentId,
+    guide_version: 1,
   });
 
   const item = (itemId, order) => ({
@@ -650,6 +668,8 @@ test("guide upgrade insert, replay, and delete preserve deterministic Todo ident
   for (const itemId of ["A", "B", "C"]) {
     assert.equal((await familyRef.collection("todos").doc(todoIds[itemId]).get()).exists, true);
   }
+  assert.equal((await unrelated.familyRef.collection("guideSubscriptions").doc(unrelatedSubscriptionId).get()).data().guide_version, 1);
+  assert.equal((await unrelated.familyRef.collection("todos").doc(unrelatedTodoId).get()).data().guide_version, 1);
 
   const replay = await applyCriticalGuideUpgrade(
     DATABASE_ID,
@@ -1109,6 +1129,19 @@ test("REQ-003 and REQ-014 createFamilyInvite waits for callable authorization an
   assert.equal(invite.expires_at.toDate().toISOString(), expiresAt);
   assert.equal(invite.expires_at.toDate().getTime() - invite.created_at.toDate().getTime(), 7 * 24 * 60 * 60 * 1000);
 
+  const lookupUnauthenticated = await expectError("lookupFamilyInvite", null, { token }, "UNAUTHENTICATED");
+  assert.equal(lookupUnauthenticated.response.ok, false);
+  const lookupByToken = await callable("lookupFamilyInvite", user.idToken, { token });
+  assert.equal(lookupByToken.response.ok, true, JSON.stringify(lookupByToken.body));
+  assert.deepEqual(lookupByToken.body.data, {
+    token, familyId, shortCode, createdBy: user.uid, expiresAt, used: false,
+  });
+  const lookupByShortCode = await callable("lookupFamilyInvite", user.idToken, { shortCode });
+  assert.equal(lookupByShortCode.response.ok, true, JSON.stringify(lookupByShortCode.body));
+  assert.deepEqual(lookupByShortCode.body.data, lookupByToken.body.data);
+  const invalidLookup = await expectError("lookupFamilyInvite", user.idToken, { token: id("missing-invite") }, "NOT_FOUND");
+  assert.equal(invalidLookup.response.ok, false);
+
   const tokenLookup = await db.collectionGroup("invites")
     .where("token", "==", token)
     .where("used", "==", false)
@@ -1150,6 +1183,57 @@ test("REQ-003 and REQ-014 createFamilyInvite waits for callable authorization an
   assert.equal(second.response.ok, true, JSON.stringify(second.body));
   assert.notEqual(second.body.data.token, token);
   assert.notEqual(second.body.data.shortCode, shortCode);
+  await familyRef.collection("invites").doc(second.body.data.token).update({
+    expires_at: Timestamp.fromDate(new Date(Date.now() - 1000)),
+  });
+  const expiredLookup = await expectError(
+    "lookupFamilyInvite",
+    user.idToken,
+    { token: second.body.data.token },
+    "FAILED_PRECONDITION",
+  );
+  assert.equal(expiredLookup.response.ok, false);
+});
+
+test("archiveMember authorizes family scope, rejects direct lifecycle writes, and is idempotent", async () => {
+  const { user, familyId, familyRef, childId } = await fixture("archive-member");
+  const memberRef = familyRef.collection("members").doc(childId);
+  const directWrite = await clientPatch(`family/${familyId}/members/${childId}`, user.idToken, {
+    archived_at: timestamp(), archived_by: user.uid, deletion_reason: "memberArchived", updated_at: timestamp(),
+  });
+  assert.equal(directWrite.status, 403);
+  assert.equal((await read(memberRef)).archived_at, null);
+
+  const unrelated = await fixture("archive-member-unrelated");
+  const crossFamily = await expectError("archiveMember", unrelated.user.idToken, {
+    familyId,
+    memberId: childId,
+    reason: "memberArchived",
+  }, "PERMISSION_DENIED");
+  assert.equal(crossFamily.response.ok, false);
+  assert.equal((await read(memberRef)).archived_at, null);
+
+  const archived = await callable("archiveMember", user.idToken, {
+    familyId,
+    memberId: childId,
+    reason: "memberArchived",
+  });
+  assert.equal(archived.response.ok, true, JSON.stringify(archived.body));
+  assert.equal(archived.body.data.replayed, false);
+  const member = await read(memberRef);
+  assert.equal(member.archived_by, user.uid);
+  assert.equal(member.deletion_reason, "memberArchived");
+  assert.equal(member.revision, 1);
+  assert.ok(member.archived_at);
+
+  const replay = await callable("archiveMember", user.idToken, {
+    familyId,
+    memberId: childId,
+    reason: "memberArchived",
+  });
+  assert.equal(replay.response.ok, true, JSON.stringify(replay.body));
+  assert.equal(replay.body.data.replayed, true);
+  assert.equal((await read(memberRef)).revision, 1);
 });
 
 test("REQ-012 terminal operation cleanup deletes stale terminal documents and preserves queued readback", async () => {

@@ -10,6 +10,8 @@ const {
   purgeExpiredDeletedFamilies,
   acceptJoinFamily,
   createFamilyInvite,
+  lookupFamilyInvite,
+  consumeInviteLookupQuota,
   recalculateMemberAnchors,
   resumeAnchorRecalculation,
   cascadeMemberHardDelete,
@@ -24,6 +26,7 @@ const {
   archiveTodo,
   restoreTodo,
   hardDeleteExpiredTodo,
+  archiveMember,
   restoreMember,
 } = require("./src/firestore-adapter");
 
@@ -298,6 +301,30 @@ exports.createFamilyInvite = onCall(async (request) => {
     });
   }
 });
+exports.lookupFamilyInvite = onCall(
+  { enforceAppCheck: process.env.FUNCTIONS_EMULATOR !== "true" },
+  async (request) => {
+  if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
+  const { databaseId = "parentodo-dev", token, shortCode } = request.data || {};
+  if (!CALLABLE_DATABASES.includes(databaseId)) {
+    throw new HttpsError("invalid-argument", "Unsupported databaseId.");
+  }
+  if ((typeof token === "string") === (typeof shortCode === "string") || !(token || shortCode)) {
+    throw new HttpsError("invalid-argument", "Exactly one of token or shortCode is required.");
+  }
+  try {
+    await consumeInviteLookupQuota(databaseId, request.auth.uid);
+    return await lookupFamilyInvite(databaseId, { token, shortCode });
+  } catch (error) {
+    throw callableError(error, "lookupFamilyInvite", { databaseId, uid: request.auth.uid }, {
+      "not-found": ["invite_not_found"],
+      "failed-precondition": ["invite_expired"],
+      "invalid-argument": ["invalid_invite_lookup"],
+      "resource-exhausted": ["invite_lookup_rate_limited"],
+    });
+  }
+  }
+);
 exports.acceptJoinFamily = onCall(async (request) => {
   if (!request.auth?.uid) {
     throw new HttpsError("unauthenticated", "Authentication is required.");
@@ -384,6 +411,39 @@ function lifecycleHandler(operation) {
 exports.archiveTodo = lifecycleHandler(archiveTodo);
 exports.restoreTodo = lifecycleHandler(restoreTodo);
 exports.hardDeleteExpiredTodo = lifecycleHandler(hardDeleteExpiredTodo);
+exports.archiveMember = onCall(async (request) => {
+  if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
+  const { databaseId = "parentodo-dev", familyId, memberId, reason } = request.data || {};
+  if (!CALLABLE_DATABASES.includes(databaseId) || typeof familyId !== "string" || !familyId
+    || typeof memberId !== "string" || !memberId || typeof reason !== "string" || !reason) {
+    throw new HttpsError("invalid-argument", "familyId, memberId, and reason are required.");
+  }
+  try {
+    const context = await resolveAuthContext(databaseId, request.auth.uid);
+    if (context.familyId !== familyId) throw new Error("family_scope_mismatch");
+    return await archiveMember(
+      databaseId,
+      request.auth.uid,
+      familyId,
+      context.actorMemberId,
+      memberId,
+      reason,
+    );
+  } catch (error) {
+    throw callableError(error, "archiveMember", {
+      databaseId,
+      uid: request.auth.uid,
+      familyId,
+      memberId,
+    }, {
+      "not-found": ["member_not_found"],
+      "failed-precondition": ["member_not_archivable"],
+      "permission-denied": [
+        "not_family_member", "not_active_parent", "actor_member_mismatch", "family_deleted", "family_scope_mismatch",
+      ],
+    });
+  }
+});
 exports.restoreMember = onCall(async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
   const {

@@ -1,5 +1,7 @@
 import Foundation
-@preconcurrency import FirebaseFirestore
+import FirebaseAuth
+import FirebaseAppCheck
+import FirebaseCore
 
 extension FamilyRepository {
     func createInvite(familyId: String, userId: String) async throws -> InviteResult {
@@ -7,69 +9,48 @@ extension FamilyRepository {
     }
 
     func lookupInvite(token: String) async throws -> Invite? {
-        let snapshot = try await db.collectionGroup("invites")
-            .whereField("token", isEqualTo: token)
-            .whereField("used", isEqualTo: false)
-            .limit(to: 1)
-            .getDocuments()
-
-        if let doc = snapshot.documents.first {
-            return inviteFromDocument(doc)
-        }
-
-        // Fallback: invites created before the "token" field was added
-        let shortCode = String(token.suffix(6))
-        return try await lookupInviteByShortCode(shortCode)
+        try await callLookupFamilyInvite(["token": token])
     }
 
     func lookupInviteByShortCode(_ code: String) async throws -> Invite? {
-        let snapshot = try await db.collectionGroup("invites")
-            .whereField("short_code", isEqualTo: code)
-            .whereField("used", isEqualTo: false)
-            .limit(to: 1)
-            .getDocuments()
-
-        guard let doc = snapshot.documents.first else { return nil }
-        return inviteFromDocument(doc)
+        try await callLookupFamilyInvite(["shortCode": code])
     }
 
-    /// Pre-validate: read invite and user concurrently before batch write
-    private func validateJoinPreconditions(
-        inviteRef: DocumentReference, userRef: DocumentReference
-    ) async throws {
-        async let inviteSnap = inviteRef.getDocument()
-        async let userSnap = userRef.getDocument()
-        let (invite, user) = try await (inviteSnap, userSnap)
-
-        guard let inviteData = invite.data() else {
+    private func callLookupFamilyInvite(_ lookup: [String: String]) async throws -> Invite? {
+        guard Auth.auth().currentUser != nil else { return nil }
+        var request = URLRequest(url: try lookupFamilyInviteEndpoint())
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let token = try await lookupFamilyInviteIDToken() {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        if let appCheckToken = try await lookupFamilyInviteAppCheckToken() {
+            request.setValue(appCheckToken, forHTTPHeaderField: "X-Firebase-AppCheck")
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "data": [
+                "databaseId": UserRepository.databaseName
+            ].merging(lookup, uniquingKeysWith: { _, value in value })
+        ])
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
             throw InviteError.inviteNotFound
         }
-        guard inviteData["used"] as? Bool == false else {
-            throw InviteError.inviteAlreadyUsed
+        guard (200..<300).contains(http.statusCode),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              json["error"] == nil,
+              let result = json["result"] as? [String: Any],
+              let token = result["token"] as? String,
+              let familyId = result["familyId"] as? String,
+              let shortCode = result["shortCode"] as? String,
+              let createdBy = result["createdBy"] as? String,
+              let expiresAtString = result["expiresAt"] as? String,
+              let expiresAt = Self.parseInviteDate(expiresAtString),
+              let used = result["used"] as? Bool else {
+            return try lookupFamilyInviteError(data: data)
         }
-        if let expiresAt = (inviteData["expires_at"] as? Timestamp)?.dateValue(),
-           expiresAt < Date() {
-            throw InviteError.inviteExpired
-        }
-        if let existingFamilyId = user.data()?["family_id"],
-           !(existingFamilyId is NSNull) {
-            throw InviteError.alreadyInFamily
-        }
-    }
-
-    private func inviteFromDocument(_ doc: QueryDocumentSnapshot) -> Invite? {
-        let data = doc.data()
-        guard let familyId = data["family_id"] as? String,
-              let shortCode = data["short_code"] as? String,
-              let createdBy = data["created_by"] as? String,
-              let expiresAt = (data["expires_at"] as? Timestamp)?.dateValue(),
-              let used = data["used"] as? Bool else { return nil }
-
-        if used { return nil }
-        if expiresAt < Date() { return nil }
-
         return Invite(
-            token: doc.documentID,
+            token: token,
             familyId: familyId,
             shortCode: shortCode,
             createdBy: createdBy,
@@ -78,24 +59,53 @@ extension FamilyRepository {
         )
     }
 
-    private static func randomSixDigitCode() -> String {
-        String(format: "%06d", Int.random(in: 0...999_999))
+    private static func parseInviteDate(_ value: String) -> Date? {
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return fractional.date(from: value) ?? ISO8601DateFormatter().date(from: value)
     }
 
-    /// Generate a 6-digit numeric code, retrying on collision with active invites.
-    private func generateUniqueNumericCode() async throws -> String {
-        for _ in 0..<5 {
-            let code = Self.randomSixDigitCode()
-            let existing = try await db.collectionGroup("invites")
-                .whereField("short_code", isEqualTo: code)
-                .whereField("used", isEqualTo: false)
-                .limit(to: 1)
-                .getDocuments()
-            if existing.documents.isEmpty {
-                return code
+    private func lookupFamilyInviteEndpoint() throws -> URL {
+        let projectID = FirebaseApp.app()?.options.projectID ?? "parentodo-4e4c6"
+        let urlString = UserRepository.useEmulators
+            ? "http://127.0.0.1:5001/\(projectID)/us-central1/lookupFamilyInvite"
+            : "https://us-central1-\(projectID).cloudfunctions.net/lookupFamilyInvite"
+        guard let url = URL(string: urlString) else { throw InviteError.inviteNotFound }
+        return url
+    }
+
+    private func lookupFamilyInviteIDToken() async throws -> String? {
+        guard let user = Auth.auth().currentUser else { return nil }
+        return try await withCheckedThrowingContinuation { continuation in
+            user.getIDToken { token, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume(returning: token)
+                }
             }
         }
-        CrashLogger.debugLog("[Invite] generateUniqueNumericCode: fallback after 5 retries")
-        return Self.randomSixDigitCode()
+    }
+
+    private func lookupFamilyInviteAppCheckToken() async throws -> String? {
+        guard !UserRepository.useEmulators else { return nil }
+        return try await withCheckedThrowingContinuation { continuation in
+            AppCheck.appCheck().token(forcingRefresh: false) { token, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume(returning: token?.token)
+                }
+            }
+        }
+    }
+
+    private func lookupFamilyInviteError(data: Data) throws -> Invite? {
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        let message = (json?["error"] as? [String: Any])?["message"] as? String
+        if message == "invite_not_found" || message == "invite_expired" {
+            return nil
+        }
+        throw InviteError.inviteNotFound
     }
 }

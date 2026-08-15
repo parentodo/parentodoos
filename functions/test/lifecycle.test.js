@@ -221,6 +221,15 @@ test("family hard delete is eligible only when deleted and scheduled time expire
   assert.deepEqual(
     familyHardDeleteEligibility({
       id: "fam",
+      deleted_at: "2026-05-01T00:00:00.000Z",
+      scheduled_hard_delete_at: "2026-05-31T00:00:00.000Z",
+      active_parent_user_ids: ["u1"],
+    }, now),
+    { eligible: false, reason: "active_parents_remaining" },
+  );
+  assert.deepEqual(
+    familyHardDeleteEligibility({
+      id: "fam",
       scheduled_hard_delete_at: "2026-05-31T00:00:00.000Z",
     }, now),
     { eligible: false, reason: "missing_deleted_at" },
@@ -241,8 +250,8 @@ test("family hard delete plans stale user cleanup only for matching family links
       id: "fam",
       deleted_at: "2026-05-01T00:00:00.000Z",
       scheduled_hard_delete_at: "2026-05-31T00:00:00.000Z",
-      user_ids: ["u1"],
-      active_parent_user_ids: ["u2"],
+      user_ids: ["u1", "u2"],
+      active_parent_user_ids: [],
       archived_parent_user_ids: ["u1", "u3"],
       deletion_requested_by: "u4",
     },

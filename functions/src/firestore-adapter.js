@@ -434,6 +434,66 @@ async function createFamilyInvite(databaseId, { uid, familyId }, now = new Date(
   throw new Error("invite_short_code_exhausted");
 }
 
+function inviteProjection(invite, token) {
+  const expiresAt = normalizeDate(invite.expires_at);
+  return {
+    token,
+    familyId: invite.family_id,
+    shortCode: invite.short_code,
+    createdBy: invite.created_by,
+    expiresAt: expiresAt?.toISOString() || null,
+    used: false,
+  };
+}
+
+async function consumeInviteLookupQuota(databaseId, uid, now = new Date()) {
+  const db = dbFor(databaseId);
+  const ref = db.collection("inviteLookupRateLimits").doc(uid);
+  await db.runTransaction(async (transaction) => {
+    const snap = await transaction.get(ref);
+    const data = snap.data() || {};
+    const windowStartedAt = normalizeDate(data.window_started_at);
+    const sameWindow = windowStartedAt && now.getTime() - windowStartedAt.getTime() < 10 * 60 * 1000;
+    const attemptCount = sameWindow ? Number(data.attempt_count || 0) + 1 : 1;
+    if (attemptCount > 20) throw new Error("invite_lookup_rate_limited");
+    transaction.set(ref, {
+      window_started_at: sameWindow ? windowStartedAt : now,
+      attempt_count: attemptCount,
+      updated_at: now,
+    });
+  });
+}
+
+async function lookupFamilyInvite(databaseId, { token, shortCode }, now = new Date()) {
+  const db = dbFor(databaseId);
+  if ((typeof token === "string") === (typeof shortCode === "string")) {
+    throw new Error("invalid_invite_lookup");
+  }
+  let inviteRef;
+  if (token) {
+    const snapshot = await db.collectionGroup("invites").where("token", "==", token).limit(1).get();
+    if (snapshot.empty) throw new Error("invite_not_found");
+    inviteRef = snapshot.docs[0].ref;
+  } else {
+    const shortCodeSnap = await db.collection("inviteShortCodes").doc(shortCode).get();
+    if (!shortCodeSnap.exists) throw new Error("invite_not_found");
+    const lookup = shortCodeSnap.data() || {};
+    if (typeof lookup.family_id !== "string" || typeof lookup.invite_token !== "string") {
+      throw new Error("invite_not_found");
+    }
+    inviteRef = db.collection("family").doc(lookup.family_id).collection("invites").doc(lookup.invite_token);
+  }
+  const inviteSnap = await inviteRef.get();
+  if (!inviteSnap.exists) throw new Error("invite_not_found");
+  const invite = inviteSnap.data() || {};
+  if (invite.used !== false) throw new Error("invite_not_found");
+  const expiresAt = normalizeDate(invite.expires_at);
+  if (!expiresAt || expiresAt <= now) throw new Error("invite_expired");
+  if (typeof invite.family_id !== "string" || typeof invite.short_code !== "string"
+    || typeof invite.created_by !== "string") throw new Error("invite_not_found");
+  return inviteProjection(invite, inviteSnap.id);
+}
+
 async function acceptJoinFamily(databaseId, { uid, familyId, userId, inviteToken, children = [] }, now = new Date()) {
   const db = dbFor(databaseId);
   const familyRef = db.collection("family").doc(familyId);
@@ -996,7 +1056,7 @@ async function cascadeMemberHardDelete(databaseId, familyId, memberId, now = new
         clearedSubscriptionIds.add(id);
         return 1;
       }
-    }, now, 1);
+    }, now);
     if (result.state === "finalizing") {
       result = await finalizeLifecycleOperation(databaseId, familyId, operation.operationId, async () => {}, now);
       break;
@@ -1091,7 +1151,6 @@ async function cascadeMemberArchive(databaseId, familyId, memberId, now = new Da
         return 2;
       },
       now,
-      1,
     );
     if (result.state === "finalizing") {
       result = await finalizeLifecycleOperation(databaseId, familyId, operation.operationId, async () => {}, now);
@@ -1104,6 +1163,42 @@ async function cascadeMemberArchive(databaseId, familyId, memberId, now = new Da
     state: result.state,
     restore,
   };
+}
+async function archiveMember(databaseId, uid, familyId, actorMemberId, memberId, reason, now = new Date()) {
+  const db = dbFor(databaseId);
+  const familyRef = db.collection("family").doc(familyId);
+  const memberRef = familyRef.collection("members").doc(memberId);
+  return db.runTransaction(async (transaction) => {
+    await assertTransactionAuthority(transaction, db, uid, familyId, actorMemberId);
+    const memberSnap = await transaction.get(memberRef);
+    if (!memberSnap.exists) throw new Error("member_not_found");
+    const member = memberSnap.data() || {};
+    if (member.deleted_at != null || member.role === "parent") throw new Error("member_not_archivable");
+    if (member.archived_at != null) {
+      return {
+        ok: true,
+        memberId,
+        revision: Number(member.revision || 0),
+        state: "completed",
+        replayed: true,
+      };
+    }
+    const revision = Number(member.revision || 0) + 1;
+    transaction.update(memberRef, {
+      archived_at: now,
+      archived_by: uid,
+      deletion_reason: reason,
+      revision,
+      updated_at: now,
+    });
+    return {
+      ok: true,
+      memberId,
+      revision,
+      state: "completed",
+      replayed: false,
+    };
+  });
 }
 async function restoreMember(
   databaseId,
@@ -1125,20 +1220,24 @@ async function restoreMember(
       if (!memberSnap.exists) throw new Error("member_not_found");
       const member = memberSnap.data() || {};
       if (member.deleted_at != null) throw new Error("member_not_archived");
-      if (Number(member.revision || 0) === expectedMemberRevision + 1 && member.archived_at == null) {
+      if ([expectedMemberRevision + 1, expectedMemberRevision + 2].includes(Number(member.revision || 0))
+          && member.archived_at == null) {
         return {
           ok: true,
           operationId: `member-restore:${familyId}:${memberId}:${expectedMemberRevision}:member`,
           memberId,
           restoreTodos: false,
-          revision: expectedMemberRevision + 1,
+          revision: Number(member.revision || 0),
           state: "completed",
           replayed: true,
         };
       }
-      if (Number(member.revision || 0) !== expectedMemberRevision) throw new Error("stale_member_revision");
+      const currentRevision = Number(member.revision || 0);
+      if (currentRevision !== expectedMemberRevision && currentRevision !== expectedMemberRevision + 1) {
+        throw new Error("stale_member_revision");
+      }
       if (member.archived_at == null) throw new Error("member_not_archived");
-      const revision = expectedMemberRevision + 1;
+      const revision = currentRevision + 1;
       transaction.update(memberRef, {
         archived_at: null,
         archived_by: null,
@@ -1181,7 +1280,10 @@ async function restoreMember(
     if (!memberSnap.exists) throw new Error("member_not_found");
     return memberSnap.data() || {};
   });
-  if (Number(member.revision || 0) !== expectedMemberRevision) throw new Error("stale_member_revision");
+  const archivedRevision = Number(member.revision || 0);
+  if (archivedRevision !== expectedMemberRevision && archivedRevision !== expectedMemberRevision + 1) {
+    throw new Error("stale_member_revision");
+  }
   if (member.archived_at == null || member.deleted_at != null) throw new Error("member_not_archived");
 
   const candidates = (await queryFamilyTodos(db, familyId, memberId)).filter((todo) => (
@@ -1196,7 +1298,7 @@ async function restoreMember(
     candidates.map((todo) => `todo:${todo.id}`),
     {},
     now,
-    { subject: memberId, revision: expectedMemberRevision },
+    { subject: memberId, revision: archivedRevision },
   );
   let result;
   do {
@@ -1243,7 +1345,6 @@ async function restoreMember(
         return 2;
       },
       now,
-      1,
     );
     if (result.state === "finalizing") {
       result = await finalizeLifecycleOperation(databaseId, familyId, operation.operationId, async (transaction) => {
@@ -1257,13 +1358,13 @@ async function restoreMember(
         const currentSnap = await transaction.get(memberRef);
         if (!currentSnap.exists) throw new Error("member_not_found");
         const current = currentSnap.data() || {};
-        if (Number(current.revision || 0) !== expectedMemberRevision) throw new Error("stale_member_revision");
+        if (Number(current.revision || 0) !== archivedRevision) throw new Error("stale_member_revision");
         if (current.archived_at == null || current.deleted_at != null) throw new Error("member_not_archived");
         transaction.update(memberRef, {
           archived_at: null,
           archived_by: null,
           deletion_reason: null,
-          revision: expectedMemberRevision + 1,
+          revision: archivedRevision + 1,
           updated_at: now,
         });
         transaction.create(familyRef.collection("activities").doc(
@@ -1280,7 +1381,7 @@ async function restoreMember(
             ...current,
             archived_at: null,
             archived_by: null,
-            revision: expectedMemberRevision + 1,
+            revision: archivedRevision + 1,
           }],
           previous_status: null,
           created_at: now,
@@ -1298,7 +1399,7 @@ async function restoreMember(
     memberId,
     restoreTodos: true,
     restoredTodoIds: candidates.map((todo) => todo.id).sort(),
-    revision: expectedMemberRevision + 1,
+    revision: archivedRevision + 1,
     state: result.state,
     replayed: result.state === "completed" && member.archived_at == null,
   };
@@ -1501,8 +1602,8 @@ async function createCustomTodos(databaseId, uid, payload, now = new Date()) {
     if (!familySnap.exists || family.deleted_at != null || !family.active_parent_user_ids?.includes(uid)
       || !actorSnap.exists || actor.role !== "parent" || actor.user_id !== uid
       || actor.archived_at != null || actor.deleted_at != null) throw new Error("not_active_parent");
-    const memberSnaps = [];
-    for (const memberId of memberIds) memberSnaps.push(await transaction.get(familyRef.collection("members").doc(memberId)));
+    const memberRefs = memberIds.map((memberId) => familyRef.collection("members").doc(memberId));
+    const memberSnaps = memberRefs.length ? await transaction.getAll(...memberRefs) : [];
     if (memberSnaps.some((snap) => !snap.exists || snap.data()?.archived_at != null || snap.data()?.deleted_at != null)) {
       throw new Error("invalid_subject_members");
     }
@@ -1549,16 +1650,15 @@ async function createCustomTodos(databaseId, uid, payload, now = new Date()) {
 }
 async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersion, now = new Date(), scope = null) {
   const db = dbFor(databaseId);
-  const subscriptionSnapshot = await db.collectionGroup("guideSubscriptions")
+  let subscriptionQuery = scope?.familyId
+    ? db.collection("family").doc(scope.familyId).collection("guideSubscriptions")
+    : db.collectionGroup("guideSubscriptions");
+  subscriptionQuery = subscriptionQuery
     .where("guide_id", "==", guideId)
-    .where("guide_version", "<", toVersion)
-    .get();
-  const scopedSubscriptions = scope?.familyId
-    ? subscriptionSnapshot.docs.filter((doc) => {
-      const familyRef = doc.ref.parent.parent;
-      return familyRef?.id === scope.familyId
-        && (!scope.subjectMemberId || doc.data()?.subject_member_id === scope.subjectMemberId);
-    })
+    .where("guide_version", "<", toVersion);
+  const subscriptionSnapshot = await subscriptionQuery.get();
+  const scopedSubscriptions = scope?.subjectMemberId
+    ? subscriptionSnapshot.docs.filter((doc) => doc.data()?.subject_member_id === scope.subjectMemberId)
     : subscriptionSnapshot.docs;
   const familyGroups = new Map();
   for (const subscriptionSnap of scopedSubscriptions) {
@@ -1586,6 +1686,13 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
       snapshot.docs.map((doc) => ({ ref: doc.ref, ...dataWithId(doc) })),
     );
     const rawTodosById = new Map(rawTodos.map((todo) => [todo.id, todo]));
+    const todoItemIdsBySubscription = new Map();
+    for (const todo of rawTodos) {
+      if (!todoItemIdsBySubscription.has(todo.subscription_id)) {
+        todoItemIdsBySubscription.set(todo.subscription_id, new Set());
+      }
+      todoItemIdsBySubscription.get(todo.subscription_id).add(todo.source_guide_item_id);
+    }
     const operationType = `guide-upgrade-${guideId}-${toVersion}`;
     const payloadHash = digest({
       guideId,
@@ -1651,11 +1758,7 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
       const memberId = subscription.subject_member_id;
       const member = membersById.get(memberId);
       if (!member) throw new Error("incomplete_guide_anchor");
-      const existingItemIds = new Set(
-        rawTodos
-          .filter((todo) => todo.subscription_id === subscription.id)
-          .map((todo) => todo.source_guide_item_id),
-      );
+      const existingItemIds = todoItemIdsBySubscription.get(subscription.id) || new Set();
       for (const item of guideData.items || []) {
         if (existingItemIds.has(item.id)) continue;
         const id = deterministicTodoId(subscription.id, item.id);
@@ -1728,6 +1831,7 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
       }
       targetUpdates.sort((left, right) => left.id.localeCompare(right.id));
     }
+    const targetUpdatesById = new Map(targetUpdates.map((update) => [update.id, update]));
     const todoTargetIds = targetUpdates.map((row) => row.id);
     const targetIds = (persistedTargetHashes
       ? Object.keys(persistedTargetHashes)
@@ -1767,7 +1871,7 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
           transaction.update(familyRoot.collection("guideSubscriptions").doc(subscriptionId), { ...pendingSubscriptionFields[subscriptionId], pending_generation: { ...pendingSubscriptionFields[subscriptionId].pending_generation, operation_id: operation.operationId } });
           return 1;
         }
-        const update = targetUpdates.find((row) => row.id === target.targetId);
+        const update = targetUpdatesById.get(target.targetId);
         if (!update) throw new Error("guide_target_missing");
         transaction.set(
           familyRoot.collection("todos").doc(update.id),
@@ -1831,7 +1935,7 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
             });
             continue;
           }
-          const update = targetUpdates.find((candidate) => candidate.id === entry.id);
+          const update = targetUpdatesById.get(entry.id);
           if (!update) continue;
           const payload = update.fields.pending_generation?.payload;
           if (payload) {
@@ -2512,7 +2616,6 @@ async function claimLifecycleOperationChunk(
   owner,
   targetEffect,
   now = new Date(),
-  maximumTargets = null,
 ) {
   const db = dbFor(databaseId); const familyRef = db.collection("family").doc(familyId); const opRef = familyRef.collection("lifecycleOperations").doc(operationId);
   return db.runTransaction(async (transaction) => {
@@ -2522,12 +2625,12 @@ async function claimLifecycleOperationChunk(
     if (operation.lease && operation.lease.owner !== owner && !leaseAvailable(operation.lease, now)) throw new Error("operation_leased");
     const cursor = Number(operation.cursor || 0);
     const capacity = Math.floor((MAX_WRITES - 2) / 3);
-    const requested = Math.max(0, Math.min(maximumTargets || capacity, Number(operation.targetCount || 0) - cursor));
+    const requested = Math.max(0, Math.min(capacity, Number(operation.targetCount || 0) - cursor));
     const items = familyRef.collection("lifecycleOperationTargets").doc(operationId).collection("items");
     const targetSnap = requested ? await transaction.get(items.orderBy("__name__").startAt(targetOrdinal(cursor)).limit(requested)) : { docs: [] };
     const targets = targetSnap.docs.map((doc) => doc.data());
     const markerRefs = targets.map((target) => familyRef.collection("lifecycleMarkers").doc(target.markerId));
-    const markerSnaps = await Promise.all(markerRefs.map((ref) => transaction.get(ref)));
+    const markerSnaps = markerRefs.length ? await transaction.getAll(...markerRefs) : [];
     for (let index = 0; index < targets.length; index += 1) {
       const target = targets[index]; const marker = markerSnaps[index];
       if (marker.exists && marker.data()?.status === "complete" && marker.data()?.hash !== (target.hash || null)) {
@@ -2625,6 +2728,8 @@ module.exports = {
   purgeExpiredDeletedFamilies,
   purgeExpiredTerminalOperations,
   createFamilyInvite,
+  lookupFamilyInvite,
+  consumeInviteLookupQuota,
   acceptJoinFamily,
   recalculateMemberAnchors,
   resumeAnchorRecalculation,
@@ -2645,6 +2750,7 @@ module.exports = {
   transitionTodoStatus,
   archiveTodo,
   restoreTodo,
+  archiveMember,
   restoreMember,
   hardDeleteExpiredTodo,
   applyCriticalGuideUpgrade,
