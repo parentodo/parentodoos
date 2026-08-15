@@ -145,5 +145,5 @@ Phase 1 타깃(한국·일본)의 Guide에는 추석·설날 같은 **음력(`.c
 ## 참조
 
 - [[data-model-decisions]] — §2.3 "Min-interval 검증 모델 (Round 5)" 외 각 절
-- [[data-model-round5-review-summary]] — 결정 요약·코드 후속 작업 목록
-- [[firestore-data-model-contract]] — Rules 계약 및 제거 대상 게이트
+- [[data-model-round5-review-summary]] — 결정 요약·구현 반영 상태
+- [[firestore-data-model-contract]] — Rules 계약 및 Round 5 서버 경계

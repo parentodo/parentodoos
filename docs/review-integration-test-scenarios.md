@@ -34,7 +34,7 @@
 **초기 상태**: H1과 동일
 
 **테스트 흐름**:
-1. T1 탭 → status: pending → done
+1. T1 탭 → 실제 수행일을 선택하거나 생략하고 status: pending → done
 2. Activity log 확인
 3. Home 다시 열기 → T1 사라짐 (pending 아님)
 
@@ -42,6 +42,7 @@
 - ✅ status transition (pending → done)
 - ✅ Activity log 기록 (action = ".todoDone", previous_status = "pending")
 - ✅ completed_at timestamp
+- ✅ occurred_on civil date 저장 및 done → pending Undo 시 초기화
 
 ---
 
@@ -61,7 +62,7 @@
 1. T1 drag → 2026-05-01로 이동
 2. Dialog: "이후 항목도 함께 이동" 선택
 3. Local compute: T1, T2 offset 계산
-4. Firestore batch update
+4. `commitChainShift` callable의 서버 `runTransaction`으로 원자적 업데이트 (로컬 XCTest/failure-injection 경로만 Firestore transaction fallback)
 
 **검증 포인트**:
 - ✅ shift_intent enum 변경 (none → relativeOffset)
@@ -217,7 +218,7 @@
 
 ## 저빈도 크리티컬 패턴
 
-### C1. 의료 임계값 위반 (Min-interval Hard Block)
+### C1. 의료 간격 상태 파생 (Min-interval read-time)
 
 **초기 상태**:
 - Guide: "신생아 예방접종"
@@ -225,14 +226,16 @@
   - T2: 간염A (birthDate + 28d, min_interval = 28d)
 
 **테스트 흐름**:
-1. T2를 25일로 이동 시도
-2. UI: "최소 28일 간격이 필요합니다" → shift 불가능
-3. Hard block 정책 확인
+1. T2를 25일로 이동하고 저장
+2. 저장은 성공하고, 다음 read에서 T2에 `violated` 배지 표시
+3. T1의 실제 수행일을 `occurred_on`으로 기록하면 배지는 실제 수행일 기준으로 다시 계산
+4. predecessor가 없거나 유효한 civil date를 계산할 수 없으면 `unknown` 배지 표시
 
 **검증 포인트**:
-- ✅ Client: shift_intent 편집 시 min-interval 검증
-- ✅ Cloud Function: precondition check
-- ✅ Firestore Rules: hard block enforced
+- ✅ Client: 동일 구독의 Rule Todo pair를 `(sort_order, todo_id)`로 정렬해 `satisfied`/`violated`/`unknown` 파생
+- ✅ Client: `occurred_on`은 read-time 비교에만 사용하고 window/shift_intent를 변경하지 않음
+- ✅ Cloud Function: `commitChainShift`는 `stale_updated_at` 충돌만 거부하고 min-interval 위반은 저장 허용
+- ✅ Firestore Rules: DateComponents/civil-date 형식과 필드 계약을 검증하며 min-interval 결과를 저장하지 않음
 
 ---
 
@@ -338,7 +341,7 @@
 | H8 | 회고 조회 | P1 | 3주차 |
 | H9 | 다중 자녀 | P1 | 3주차 |
 | H10 | Offline | P1 | 3주차 |
-| C1 | Min-interval Hard Block | P0 | 2주차 |
+| C1 | Min-interval read-time 상태 | P0 | 2주차 |
 | C2 | birthDate Trigger | P0 | 2주차 |
 | C3 | Member 삭제 Cascade | P0 | 2주차 |
 | C4 | Guide 업그레이드 | P1 | 3주차 |

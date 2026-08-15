@@ -16,7 +16,7 @@ Firestore `family/{familyId}/todos` 컬렉션의 CRUD와 실시간 스냅샷 리
 ## Notes
 
 - `listenToTodos`는 `FirestoreListenerHandle`을 반환한다. 호출자(`FamilyDataStore`)가 `deinit`에서 반드시 `.cancel()`을 호출해야 한다. 미호출 시 gRPC 채널이 유지되어 테스트 프로세스가 300초 타임아웃으로 종료된다.
-- `shiftTodosWithChainTransaction`은 일반 앱 실행에서는 `commitChainShift` Cloud Function callable을 호출해 서버 batch 경계에서 `updated_at` precondition과 min-interval 정책을 검증한다. XCTest/failure-injection 경로에서는 동일 entry point가 Firestore `runTransaction` fallback을 사용한다.
+- `shiftTodosWithChainTransaction`은 일반 앱 실행에서는 `commitChainShift` Cloud Function callable을 호출해 서버 `runTransaction` 경계에서 `updated_at` precondition과 payload 계약을 검증한다. min-interval은 write 차단 정책이 아니라 `FamilyDataStore.intervalStatus(for:)`의 read-time 파생 상태다. XCTest/failure-injection 경로에서는 동일 entry point가 Firestore `runTransaction` fallback을 사용한다.
 - Todo mutation API는 actor member ID를 요구하며, 저장 필드는 `updated_at`/`updated_by`를 기본으로 쓰고 완료 전환 시 `completed_at`/`completed_by`를 함께 관리한다.
 - 일반 Todo 읽기는 persistent cache와 snapshot listener를 우선하고, 일반 쓰기는 Firestore latency compensation으로 즉시 listener projection을 갱신한다.
 - 서버 경계가 필요한 intent는 `family/{familyId}/operations`에 먼저 queued 상태로 기록한다. Guide 추가는 queued operation의 Todo projection을 즉시 노출한 뒤 iOS transaction이 기존 문서를 수정하지 않고 누락된 subscription/Todo/activity만 생성하며 같은 transaction에서 acknowledge한다.

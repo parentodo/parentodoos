@@ -20,6 +20,8 @@
 
 `data-model-decisions.md`가 스스로 canonical이라고 선언한 부분은 이 v2에서 superseded 된다. Phase 1 구현자는 **테스트 시나리오와 이 문서의 결정을 우선**한다.
 
+> **2026-08-06 Round 5 구현 보정:** 아래의 초기 C1 hard block 서술은 현재 구현 계약으로 superseded 된다. `min_interval_from_previous`는 iOS의 read-time `satisfied`/`violated`/`unknown` 파생 상태와 UI 배지로만 표시하며, 해당 위반을 이유로 클라이언트·Cloud Functions·Rules가 쓰기를 거부하지 않는다. `commitChainShift`는 `expected_updated_at_by_todo_id` 동시성 precondition과 payload 계약만 검증한다.
+
 ---
 
 ## 1. v2 핵심 변경 요약
@@ -213,7 +215,7 @@ enum ShiftIntent: Codable, Equatable {
 - Member filter는 `subject_member_id` 또는 `anchor_ref.owner_member_id` 기준으로 해당 member의 Todo만 표시한다.
 - 개별 shift와 chain shift 모두 성공 Activity는 `.todoShifted`이다.
 - Chain shift는 local compute 후 batch/transaction으로 all-or-nothing 적용한다.
-- `min_interval_from_previous` 위반은 client, Cloud Function precondition, Firestore Rules에서 모두 hard block 한다.
+- `min_interval_from_previous` 위반은 write를 hard block하지 않는다. iOS가 동일 구독의 Rule Todo pair를 read-time에 평가해 `satisfied`/`violated`/`unknown` 배지를 파생하고, `commitChainShift`는 `stale_updated_at` 동시성 precondition만 거부한다.
 
 ### 2.6 Conflict / LWW / 동시성
 
@@ -278,8 +280,8 @@ Guide metadata:
 | Scenario | v2 결정 반영 |
 |---|---|
 | H1. 매일 아침 Todo List 확인 | `status == pending` 필터, member filter, ResolvedWindow 계산 |
-| H2. Todo 완료 표시 | pending → done, `.todoDone`, `previous_status`, `completed_at` |
-| H3. 일정 미루기 | 개별/chain shift, `.relativeOffset`, `.todoShifted`, batch update |
+| H2. Todo 완료 표시 | pending → done, `.todoDone`, `previous_status`, `completed_at`, optional `occurred_on` |
+| H3. 일정 미루기 | 개별/chain shift, `.relativeOffset`, `.todoShifted`, `commitChainShift` server transaction |
 | H4. 예정된 일정 확인 | schedule_rule snapshot, window/precision 계산 |
 | H5. 가족 공유 | Firestore listener, LWW, Activity `created_by` |
 | H6. Archive/Restore | 10초 Undo, `pending_purge_at`, 30일 hard delete, todo+activity integrity |
@@ -287,7 +289,7 @@ Guide metadata:
 | H8. 회고 조회 | Activity `created_at` range query, `created_at DESC` index, todo reference resolve |
 | H9. 다중 자녀 | `schoolEntryDate` Phase 1, member별 anchor 분리, 변경 member만 cascade |
 | H10. Offline 사용 | SQLite cache, optimistic update, 2-5초 deferred sync, Firestore sync queue |
-| C1. Min-interval Hard Block | client + Cloud Function + Firestore Rules hard block |
+| C1. Min-interval read-time 상태 | iOS pair evaluator + UI 배지, 파생 결과 미저장, write hard block 없음 |
 | C2. birthDate Trigger | null anchor → valid anchor Cloud Function 재계산 |
 | C3. Member 삭제 Cascade | Todo archive with `pending_purge_at`, subscription hard delete, 30일 purge |
 | C4. Guide 업그레이드 | `update_policy = critical`, pending batch update, `.guideUpgradeApplied` |
@@ -331,7 +333,7 @@ Phase 1 구현 완료 판정은 아래를 모두 만족해야 한다.
 
 ### Firestore Rules
 
-- [x] `min_interval_from_previous` violation cannot be committed through the server chain-shift boundary (`commitChainShift` callable rejects with `.chainShiftConflict`). Firestore Rules alone cannot compare arbitrary sibling Todo windows, so the app repository uses this callable for normal chain-shift writes.
+- [x] `min_interval_from_previous` 위반은 서버 chain-shift 경계에서 거부하지 않고 read-time 상태로 표시한다. Firestore Rules는 DateComponents 형식과 필드 계약만 검증하며, `commitChainShift` callable은 `stale_updated_at` precondition 충돌만 `.chainShiftConflict`로 거부한다.
 - [x] Chain shift writes have a server boundary with `updated_at` preconditions (`commitChainShift` callable). 앱 repository는 XCTest 밖 일반 실행에서 이 server boundary를 호출하고, 로컬 테스트/failure-injection coverage용으로만 transaction fallback을 유지한다.
 - [x] Subscription id must equal `${guide_id}__${member_id}`.
 - [x] Unsubscribe/resubscribe only toggles `unsubscribed_at`; it must not mutate pending Todo status.
@@ -364,7 +366,7 @@ Exported Functions:
 - `purgeExpiredArchivedTodos`: 매일 실행. `parentodo-dev`, `parentodo-prod`의 expired archived Todo를 찾고 해당 Todo를 참조하는 Activity와 같은 batch에서 삭제한다.
 - `onMemberUpdatedParentodoDev` / `onMemberUpdatedParentodoProd`: `birth_date`, `is_born`, `anchors` 변경 시 해당 member의 `pending` Todo만 window 재계산한다. `deleted_at` 설정은 hard-delete cascade, `archived_at` 설정은 archive cascade도 수행한다.
 - `onMemberDeletedParentodoDev` / `onMemberDeletedParentodoProd`: member document hard delete 이벤트에서 해당 member Todo archive + guide subscription hard delete를 수행한다.
-- `commitChainShift`: callable server boundary. `expected_updated_at` precondition과 `minIntervalFromPrevious` / `min_interval_from_previous`를 검증하고 실패 시 `.chainShiftConflict` Activity를 남긴다.
+- `commitChainShift`: callable server boundary. `expected_updated_at_by_todo_id` precondition과 chain payload를 검증하고 stale 충돌 시 `.chainShiftConflict` Activity를 남긴다. `minIntervalFromPrevious` / `min_interval_from_previous` 위반은 이 경계에서 거부하지 않는다.
 
 서버 로직은 `functions/src/lifecycle.js`의 순수 planner에 먼저 고정되어 있어 emulator/deploy 없이 `node --test functions/test/*.test.js`로 시나리오 핵심 조건을 검증할 수 있다.
 

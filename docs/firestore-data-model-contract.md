@@ -31,7 +31,7 @@ Rules가 강제하는 항목:
 7. 모든 Todo 쓰기의 `updated_at`/`updated_by` audit metadata와, 완료 상태의 `completed_at`/`completed_by` pair.
 8. `archived` Todo의 `pending_purge_at` timestamp 및 복원 가능한 `previous_status`; 클라이언트 Todo 문서에서는 `archived_at`, `archived_by`, `deleted_at`가 null이어야 한다.
 9. operation ABI의 schema/type/payload, actor Member, queued retry 및 terminal 상태 전이를 검증하고 교차-Family intent를 거부한다.
-10. 명백한 레거시 필드(`assigned_member_id`, `user_delta_days`, `guide_item_id`, `due_at`) 쓰기 거부. 단, `due_at`은 Swift 코드에서 일부 쓰기 경로가 포함하므로 Rules 배포와의 정합성 확인이 필요하다.
+10. Rules가 직접 받는 Todo 쓰기에서는 레거시 필드(`assigned_member_id`, `user_delta_days`, `guide_item_id`)와 `due_at`을 거부한다. `due_at`은 현재 `createCustomTodos` server callable이 커스텀 Todo에 선택적으로 저장하는 callable 전용 필드이며, iOS 매핑/내구 큐 계약도 이를 반영한다. 따라서 Rules 직접 쓰기와 server-authoritative callable 쓰기를 구분한다.
 11. Rule 기반(구독 생성) Todo의 `source_guide_id`/`source_guide_item_id`: 비어 있지 않은 문자열 필수, `source_guide_id == guide_id`, 문서 ID `== subscription_id + '__' + source_guide_item_id` (Guide 버전 마이그레이션 join key, Round 5).
 
 Rules가 하지 않는 항목:
