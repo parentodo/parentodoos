@@ -98,6 +98,10 @@
 
 - **모든 문서에 타임스탬프 필수**: `created_at` (생성 시), `updated_at` (매 쓰기 시) — UserRepository, FamilyRepository 등 모든 Repository에 적용
 - **단일 작성자 필드(single-writer field)**: 전용 쓰기 메서드가 있는 필드(예: ATT 동의 상태)는 범용 `createOrUpdate`에서 쓰기 금지. 초기 생성 시에만 설정, 이후는 전용 메서드만 사용
+- **Invite 직접 조회 금지**: `family/{familyId}/invites`는 클라이언트 read가 거부된다. `lookupInvite`/`lookupInviteByShortCode`는 `lookupFamilyInvite` callable을 사용해야 하며, 프로덕션 요청에는 App Check와 인증 UID별 10분당 20회 한도가 적용된다.
+- **Member destructive write 우회 금지**: archive/delete 계열 Member 필드는 active Parent의 일반 Firestore update로 바꿀 수 없다. `archiveMember`/`restoreMember` callable 또는 본인 Parent 탈퇴 경로를 사용해야 한다.
+- **Operation peer acknowledgement 금지**: Family의 다른 active Parent라고 해서 다른 사용자의 queued operation을 acknowledge/reject할 수 없다. Rules는 `actor_uid`와 `actor_member_id`가 인증 사용자와 일치하는지 확인한다.
+- **Family listener 세대 확인**: `FamilyDataStore`의 비동기 컨텍스트 로드 결과를 무조건 반영하지 않는다. Family ID·사용자 ID·generation을 확인하지 않으면 로그아웃/가족 전환 뒤 이전 listener가 새 세션의 Todo를 덮어쓸 수 있다.
 
 ## VSCode / SourceKit-LSP
 

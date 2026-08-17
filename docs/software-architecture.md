@@ -16,20 +16,21 @@ Parentodo는 `(default)` 데이터베이스를 사용하지 않음. 반드시 na
 
 앱 코드에서 접근: `UserRepository.databaseName`으로 bundle ID에 따라 Debug(`com.2pac.parentodo.dev`)는 `parentodo-dev`, Release(`com.2pac.parentodo.prod`)는 `parentodo-prod`를 선택한 뒤 `Firestore.firestore(database:)`에 전달한다. 에뮬레이터 실행(`--useEmulators`) 시에는 named DB가 아니라 `(default)` / `Firestore.firestore()` 경로를 사용한다.
 
-### 컴포짓 인덱스 (Collection Group)
+### 컴포짓 인덱스 (Collection Group / Collection)
 
 `collectionGroup()` 쿼리에서 여러 필드 조건이나 필터·정렬 조합을 사용하면 **컴포짓 인덱스가 필요**하다. 단일 필드 조건 또는 단일 필드 정렬은 Firestore 자동 단일 필드 인덱스로 처리되므로 컴포짓 인덱스가 필요하지 않다.
 
 현재 필요한 인덱스 (`firestore.indexes.json`):
 
-| Collection Group | 필드 | 용도 |
+| 쿼리 범위·컬렉션 | 필드 | 용도 |
 |-----------------|------|------|
-| `invites` | `token` ASC + `used` ASC | 초대 토큰으로 조회 |
-| `invites` | `short_code` ASC + `used` ASC | 6자리 코드로 조회 (레거시 폴백) |
+| `invites` (collection group) | `token` ASC + `used` ASC | 통합/레거시 초대 상태 조회 |
+| `invites` (collection group) | `short_code` ASC + `used` ASC | 통합/레거시 6자리 코드 상태 조회 |
 | `todos` | `status` ASC + `window_end` ASC | overdue/pending Todo 조회 |
 | `todos` | `guide_id` ASC + `subscription_id` ASC + `window_start` ASC | Guide lifecycle 및 subscription 범위 Todo 조회 |
-| `guideSubscriptions` | `guide_document_id` ASC + `unsubscribed_at` ASC | Guide 구독 상태 조회 |
-| `guideSubscriptions` | `guide_id` ASC + `guide_version` ASC | critical Guide 업데이트 대상 구독 조회 |
+| `guideSubscriptions` (collection group) | `guide_document_id` ASC + `unsubscribed_at` ASC | Guide 구독 상태 조회 |
+| `guideSubscriptions` (collection group) | `guide_id` ASC + `guide_version` ASC | 전체 Family 대상 critical Guide 업데이트 |
+| `guideSubscriptions` (family collection) | `guide_id` ASC + `guide_version` ASC | 특정 Family로 범위를 제한한 critical Guide 업데이트 |
 
 배포:
 ```bash
@@ -81,8 +82,12 @@ Apple Sign-In nonce를 `@State`에 저장하면 안 됨. `onRequest` 콜백에�
 
 1. `ParentodoApp`은 `onOpenURL`에서 이메일 매직 링크를 먼저 처리하고, Google OAuth 콜백을 전달한 뒤, `/dev/invite/{token}` 또는 `/invite/{token}` 경로에서 `appState.pendingInviteToken`을 설정한다.
 2. Universal Link(`onContinueUserActivity`)도 동일하게 매직 링크 우선 처리 후 초대 토큰을 추출한다.
-3. `RootView.resolveInviteIfNeeded()`는 `pendingInviteToken`이 있을 때 `FamilyRepository.lookupInvite(token:)`를 호출한다. 조회 성공/미존재 시 pending token을 비우고, 네트워크 등 오류 시에는 로그인 이후 재시도할 수 있도록 pending token을 유지한다.
+3. `RootView.resolveInviteIfNeeded()`는 `pendingInviteToken`이 있을 때 `FamilyRepository.lookupInvite(token:)`를 호출하고, 내부적으로 인증된 `lookupFamilyInvite` callable을 사용한다. 조회 성공/미존재 시 pending token을 비우고, 네트워크 등 오류 시에는 로그인 이후 재시도할 수 있도록 pending token을 유지한다.
 4. `resolvedInvite`가 설정되면 `OnboardingFlowView`에 전달되고, 초대 수락은 `acceptJoinFamily` callable 경로를 사용한다.
+
+### App Check
+
+프로덕션 `lookupFamilyInvite` callable은 App Check를 강제한다. iOS 앱은 `ParentodoApp` 초기화 시 `DeviceCheckProviderFactory`를 등록하고 조회 요청에 App Check 토큰을 전달한다. 에뮬레이터에서는 callable의 App Check 강제가 비활성화된다.
 
 상세 플로우: [`family-invite-flow.md`](family-invite-flow.md)
 
