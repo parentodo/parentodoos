@@ -21,7 +21,7 @@
 - [[review-integration-test-scenarios]] — Phase 1 구현 검증용 Integration Test 시나리오
 - [[VALIDATION-SUMMARY]] — 검증 결과 요약 (4 CRITICAL + 2 HIGH 갭 식별, 3주간 개선 로드맵)
 - [[invariant-inventory]] — Step 0: 20개 불변식 (5개 상태 머신 정책)
-- [[scenarios-by-frequency]] — Step 1: 28개 사용자 시나리오 (일일/주간/월간/엣지)
+- Step 1 시나리오 목록 — 원문 `scenarios-by-frequency.md`는 현재 저장소에 없어 확인 필요
 - [[cascade-composition-catalog]] — Step 1.5: 6개 캐스케이드 + 15개 오버랩 분석
 - [[criticality-classification-matrix]] — Step 2: 빈도 × 영향 매트릭스 (3 CRITICAL, 3 HIGH 식별)
 - [[coverage-matrix-step3]] — Step 3: 정책×시나리오, 정책×불변식, 정책×캐스케이드 커버리지
