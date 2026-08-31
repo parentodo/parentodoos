@@ -76,6 +76,9 @@ Rules가 하지 않는 항목:
 - 전체 critical Guide 업데이트 대상 구독 조회: collection-group `guideSubscriptions(guide_id ASC, guide_version ASC)`.
 - Family 범위 critical Guide 업데이트 대상 구독 조회: collection-scope `guideSubscriptions(guide_id ASC, guide_version ASC)`.
 - operation cleanup: `operations(state ASC, updated_at ASC)`.
+- anchor 재계산 재시도 탐색: collection-group `lifecycleOperations(type ASC, state ASC, next_retry_at ASC)`.
+- anchor 재계산 terminal 정리: collection-group `lifecycleOperations(type ASC, state ASC, sealed ASC, updated_at ASC)`.
+- anchor 재계산 marker 완료/정리 조회: collection-group `lifecycleMarkers(operation_id ASC, status ASC)`.
 - Activity feed: `activities`를 `created_at DESC`로 정렬한다. 기본 family feed는 `todo_id`로 필터링하지 않으며, Todo ID는 Activity의 snapshot/target payload에 들어간다. 이 정렬은 Firestore 자동 단일 필드 인덱스로 처리되며, `activities(created_at DESC)` 복합 인덱스를 생성하지 않는다.
 
 ## Emulator seed

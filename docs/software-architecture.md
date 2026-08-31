@@ -31,6 +31,10 @@ Parentodo는 `(default)` 데이터베이스를 사용하지 않음. 반드시 na
 | `guideSubscriptions` (collection group) | `guide_document_id` ASC + `unsubscribed_at` ASC | Guide 구독 상태 조회 |
 | `guideSubscriptions` (collection group) | `guide_id` ASC + `guide_version` ASC | 전체 Family 대상 critical Guide 업데이트 |
 | `guideSubscriptions` (family collection) | `guide_id` ASC + `guide_version` ASC | 특정 Family로 범위를 제한한 critical Guide 업데이트 |
+| `operations` (collection group) | `state` ASC + `updated_at` ASC | terminal operation 정리 |
+| `lifecycleOperations` (collection group) | `type` ASC + `state` ASC + `next_retry_at` ASC | anchor 재계산 재시도 탐색 |
+| `lifecycleOperations` (collection group) | `type` ASC + `state` ASC + `sealed` ASC + `updated_at` ASC | anchor 재계산 terminal 정리 |
+| `lifecycleMarkers` (collection group) | `operation_id` ASC + `status` ASC | anchor 재계산 완료 marker 조회/정리 |
 
 배포:
 ```bash
