@@ -9,7 +9,7 @@
 
 ## Key relationships
 
-- [[two-track-reminder-strategy]]
+- [[policies/domain/two-track-reminder-strategy]]
 - [[architecture/RescheduleCoordinator]]
 - [[architecture/FamilyDataStore]]
 

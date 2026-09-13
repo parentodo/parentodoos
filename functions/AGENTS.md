@@ -13,7 +13,7 @@ Firebase Functions v2 백엔드. Node 20, CommonJS, plain JavaScript.
 
 - 지원 DB는 `parentodo-dev`, `parentodo-prod` 두 개다. 새 함수도 named database를 명시한다.
 - Firestore emulator는 루트 `firebase.json`의 `functions`, `firestore`, `auth` emulator 설정을 따른다.
-- iOS 앱/Rules와 필드 계약을 맞춘다. 필드명 변경은 `docs/firestore-data-model-contract.md`, Rules, iOS 모델/Repository와 함께 확인한다.
+- iOS 앱/Rules와 필드 계약을 맞춘다. 필드명 변경은 `docs/policies/domain/firestore-data-model-contract.md`, Rules, iOS 모델/Repository와 함께 확인한다.
 
 ## 구현 규칙
 

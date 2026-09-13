@@ -1,0 +1,92 @@
+# 소프트웨어 아키텍처
+
+> iOS 앱의 기술 아키텍처, 데이터 접근 패턴, 인프라 제약사항.
+> 데이터 모델의 canonical 기준은 [`data-model-decisions.md`](../../data-model-decisions.md)와 [`firestore-data-model-contract.md`](../domain/firestore-data-model-contract.md)다. [`parentodo-master-document.md`](../../archive/data-model/legacy/parentodo-master-document.md)는 역사적 맥락 보존용으로만 참조한다.
+
+## Firestore 접근 패턴
+
+### Named Database
+
+Parentodo는 `(default)` 데이터베이스를 사용하지 않음. 반드시 named database 지정:
+
+| 환경 | Database ID | Bundle ID |
+|------|-------------|-----------|
+| Debug | `parentodo-dev` | `com.2pac.parentodo.dev` |
+| Release | `parentodo-prod` | `com.2pac.parentodo.prod` |
+
+앱 코드에서 접근: `UserRepository.databaseName`으로 bundle ID에 따라 Debug(`com.2pac.parentodo.dev`)는 `parentodo-dev`, Release(`com.2pac.parentodo.prod`)는 `parentodo-prod`를 선택한 뒤 `Firestore.firestore(database:)`에 전달한다. 에뮬레이터 실행(`--useEmulators`) 시에는 named DB가 아니라 `(default)` / `Firestore.firestore()` 경로를 사용한다.
+
+### 컴포짓 인덱스 (Collection Group)
+
+`collectionGroup()` 쿼리에서 여러 필드 조건이나 필터·정렬 조합을 사용하면 **컴포짓 인덱스가 필요**하다. 단일 필드 조건 또는 단일 필드 정렬은 Firestore 자동 단일 필드 인덱스로 처리되므로 컴포짓 인덱스가 필요하지 않다.
+
+현재 필요한 인덱스 (`firestore.indexes.json`):
+
+| Collection Group | 필드 | 용도 |
+|-----------------|------|------|
+| `invites` | `token` ASC + `used` ASC | 초대 토큰으로 조회 |
+| `invites` | `short_code` ASC + `used` ASC | 6자리 코드로 조회 (레거시 폴백) |
+| `todos` | `status` ASC + `window_end` ASC | overdue/pending Todo 조회 |
+| `todos` | `guide_id` ASC + `subscription_id` ASC + `window_start` ASC | Guide lifecycle 및 subscription 범위 Todo 조회 |
+| `guideSubscriptions` | `guide_document_id` ASC + `unsubscribed_at` ASC | Guide 구독 상태 조회 |
+| `guideSubscriptions` | `guide_id` ASC + `guide_version` ASC | critical Guide 업데이트 대상 구독 조회 |
+
+배포:
+```bash
+# firebase.json의 named DB 타깃(parentodo-dev/parentodo-prod)을 사용한다.
+# firestore:rules는 default DB만 배포하므로 사용하지 않는다.
+firebase deploy --only firestore:parentodo-dev --project parentodo-4e4c6
+```
+
+### FieldPath.documentID() 제약
+
+`collectionGroup` 쿼리에서 `FieldPath.documentID()`를 사용하면 **전체 경로**가 필요 (예: `family/abc/invites/xyz`). bare document ID만 넘기면 `FIRInvalidArgumentException` (odd segments) 크래시. 해결: document ID를 일반 필드(`token`)로 저장 후 해당 필드로 쿼리.
+
+## Firebase 초기화
+
+### GoogleService-Info.plist 복사
+
+파일이 `.gitignore`에 포함되어 있어 fresh clone에는 없음. 빌드 전 반드시 복사 필요:
+
+- **Fastlane**: 각 lane에서 `xcodegen generate` 전에 `cp` 실행
+- **로컬 빌드**: pre-build script가 `$CONFIGURATION` 기반으로 복사
+  - Debug → `GoogleService-Info-dev.plist`
+  - Release → `GoogleService-Info-prod.plist`
+
+파일이 없으면 `FirebaseApp.configure()`에서 `NSException` 크래시 (Swift `do-catch`로 잡히지 않음).
+
+### 이중 초기화 방어
+
+SwiftUI는 `App` struct의 `init()`을 여러 번 호출할 수 있음 (scene reconstruction). `FirebaseApp.configure()`를 두 번 호출하면 `NSException` 크래시. 방어:
+
+```swift
+if FirebaseApp.app() == nil {
+    FirebaseApp.configure()
+}
+```
+
+## 인증 (Apple Sign-In)
+
+### Nonce 저장 위치
+
+Apple Sign-In nonce를 `@State`에 저장하면 안 됨. `onRequest` 콜백에서 `@State` 변경 → SwiftUI re-render → `SignInWithAppleButton` 재생성 → `onCompletion` 콜백 연결 해제. 특히 로그아웃 후 재로그인 시 발생.
+
+해결: `AuthRepository.currentNonce`에 저장 (SwiftUI 관찰 대상 아님).
+
+## 초대 플로우 타이밍
+
+현재 초대 토큰 전달은 Universal Link / 커스텀 URL과 6자리 코드 fallback만 사용한다. `UIPasteboard`/클립보드 기반 deferred deep link는 App Store Required Reasons API 리스크 때문에 금지되어 있으며, `ForbiddenAPIsTests.noPasteboardReferencesInSources`가 `Sources/` 내 재도입을 차단한다.
+
+주의:
+
+1. `ParentodoApp`은 `onOpenURL`에서 이메일 매직 링크를 먼저 처리하고, Google OAuth 콜백을 전달한 뒤, `/dev/invite/{token}` 또는 `/invite/{token}` 경로에서 `appState.pendingInviteToken`을 설정한다.
+2. Universal Link(`onContinueUserActivity`)도 동일하게 매직 링크 우선 처리 후 초대 토큰을 추출한다.
+3. `RootView.resolveInviteIfNeeded()`는 `pendingInviteToken`이 있을 때 `FamilyRepository.lookupInvite(token:)`를 호출한다. 조회 성공/미존재 시 pending token을 비우고, 네트워크 등 오류 시에는 로그인 이후 재시도할 수 있도록 pending token을 유지한다.
+4. `resolvedInvite`가 설정되면 `OnboardingFlowView`에 전달되고, 초대 수락은 `acceptJoinFamily` callable 경로를 사용한다.
+
+상세 플로우: [`family-invite-flow.md`](../domain/family-invite-flow.md)
+
+## Related
+- [[research/domain/firestore-region-strategy]]
+- [[archive/data-model/legacy/parentodo-master-document]]
+- [[policies/product/user-state-diagram]]

@@ -9,7 +9,7 @@ Firestore `todos` 컬렉션의 개별 문서를 Swift 값 타입으로 표현한
 
 ## Key relationships
 
-- [[parentodo-master-document]]
+- [[archive/data-model/legacy/parentodo-master-document]]
 - [[architecture/TodoRepository]]
 - [[architecture/Guide]]
 - [[architecture/ScheduleShiftService]]

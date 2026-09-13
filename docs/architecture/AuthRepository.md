@@ -9,8 +9,8 @@ Firebase Auth를 통한 Google, Apple, 이메일/비밀번호, 매직링크 로�
 
 ## Key relationships
 
-- [[user-state-diagram]]
-- [[known-traps]]
+- [[policies/product/user-state-diagram]]
+- [[policies/operations/known-traps]]
 - [[architecture/AppState]]
 
 ## Notes

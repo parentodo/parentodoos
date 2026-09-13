@@ -54,7 +54,7 @@ bundle exec fastlane match init      # 인증서 저장소 초기화
 bundle exec fastlane match appstore  # 양쪽 앱 인증서/프로파일 생성
 ```
 
-상세 내용 → [`docs/ios-distribution-pipeline.md`](../docs/ios-distribution-pipeline.md)
+상세 내용 → [`docs/policies/operations/ios-distribution-pipeline.md`](../docs/policies/operations/ios-distribution-pipeline.md)
 
 ## 빌드 & 실행
 
@@ -516,7 +516,7 @@ func signIn() async throws -> ASAuthorization {
 
 | 항목 | 선택 |
 |------|------|
-| Firestore | Named DB (`parentodo-dev`/`parentodo-prod`). collectionGroup 쿼리 시 컴포짓 인덱스 필수 → [`docs/software-architecture.md`](../docs/software-architecture.md) |
+| Firestore | Named DB (`parentodo-dev`/`parentodo-prod`). collectionGroup 쿼리 시 컴포짓 인덱스 필수 → [`docs/policies/architecture/software-architecture.md`](../docs/policies/architecture/software-architecture.md) |
 | UI 프레임워크 | SwiftUI |
 | 최소 지원 | iOS 17.0 |
 | Swift 버전 | 6.0 |

@@ -9,7 +9,7 @@ Firebase import 없이 가족 구성원 정보를 표현하는 Foundation 전용
 
 ## Key relationships
 
-- [[family-invite-flow]]
+- [[policies/domain/family-invite-flow]]
 - [[architecture/FamilyRepository]]
 - [[architecture/FamilyDataStore]]
 

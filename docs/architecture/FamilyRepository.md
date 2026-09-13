@@ -9,7 +9,7 @@
 
 ## Key relationships
 
-- [[family-invite-flow]]
+- [[policies/domain/family-invite-flow]]
 - [[architecture/FamilyMember]]
 - [[architecture/AppState]]
 

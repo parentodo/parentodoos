@@ -5,8 +5,11 @@
 ## 진입점
 
 - 먼저 `INDEX.md`에서 작업 유형에 맞는 카테고리를 찾고, 필요한 문서를 `[[wikilink]]`로 따라간다.
-- 아키텍처/도메인 심층 문서는 `architecture/`와 루트의 데이터 모델 문서가 기준이다.
+- 현재 정책 문서는 `policies/`에, 구현 계획은 `plans/`에 주제별로 보관한다.
+- 아키텍처/도메인 심층 문서는 `architecture/`와 `policies/domain/`의 현재 문서가 기준이다.
+- `archive/`는 역사 기록이며 현재 동작 계약으로 사용하지 않는다.
 - `sessions/`는 작업 로그다. 정책 출처로 삼기 전에 상위 문서와 현재 코드로 재확인한다.
+- 검증 스크립트 호환 때문에 루트에 남은 `data-model-decisions.md`와 `data-model-implementation-gap-report.md`는 호환용 역사 기록이다. 현재 기준은 `policies/`와 코드·테스트다.
 
 ## 문서 규칙
 
@@ -17,7 +20,7 @@
 
 ## 데이터 모델 문서
 
-- 데이터 모델 변경은 `parentodo-master-document`, `data-model-decisions`, `firestore-data-model-contract`를 함께 확인한다.
+- 데이터 모델 변경은 `policies/domain/`의 현재 계약과 코드·Rules·Seed를 함께 확인한다. 루트 `data-model-decisions.md`는 원본 결정 로그이며, `archive/data-model/`은 역사 참고용이다.
 - Firestore 필드명은 코드/Rules/Seed와 맞춰 쓴다. 문서에서만 새 필드명을 만들지 않는다.
 - 정책 검증 문서의 갭/시나리오는 구현 상태가 바뀔 수 있으므로 현재 테스트와 함께 확인한다.
 

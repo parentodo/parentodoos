@@ -1,3 +1,5 @@
+> **문서 분류: 원본 결정 로그 (호환 유지)** — 검증 스크립트와 과거 논의를 위해 루트 경로를 유지한다. 현재 구현 계약은 소스 코드·테스트와 `policies/domain/`의 현재 정책 문서를 우선한다.
+
 # Parentodo 데이터 모델 의사결정 로그
 
 > 작성일: 2026-04-22
@@ -8,16 +10,16 @@
 
 ## 0-bis. 문서 권위 계층 (Authority Hierarchy)
 
-이 문서가 Phase 1 데이터 모델의 **canonical 소스**이다. 다음 인접 문서는 이 문서의 결정에 따라 **superseded** 됨:
+이 문서는 Phase 1 데이터 모델 논의를 기록한 **원본 결정 로그**다. 현재 구현 계약은 소스 코드·테스트와 `policies/domain/`의 현재 정책 문서를 우선한다. 다음 인접 문서는 이 문서의 결정에 따라 **superseded** 됨:
 
 | 인접 문서 | 상태 | 조치 |
 |-----------|------|------|
-| [`parentodo-master-document.md`](parentodo-master-document.md) | SUPERSEDED | 헤더에 배너 (용어·스키마 drift 큼) |
-| [`seed-firestore-data-model.yaml`](seed-firestore-data-model.yaml) | SUPERSEDED | 헤더에 배너 (구 스키마) |
-| [`guide-authoring.md`](guide-authoring.md) | 부분 일치 | Phase 1 구현 시점에 `min_interval_from_previous` 등 신규 필드 반영 |
+| [`parentodo-master-document.md`](archive/data-model/legacy/parentodo-master-document.md) | SUPERSEDED | 헤더에 배너 (용어·스키마 drift 큼) |
+| [`seed-firestore-data-model.yaml`](archive/data-model/legacy/seed-firestore-data-model.yaml) | SUPERSEDED | 헤더에 배너 (구 스키마) |
+| [`guide-authoring.md`](policies/domain/guide-authoring.md) | 부분 일치 | Phase 1 구현 시점에 `min_interval_from_previous` 등 신규 필드 반영 |
 | `architecture/Todo.md` / `Guide.md` / `FamilyMember.md` | 구현 이후 동기화 | 실제 코드 리라이트 시 함께 업데이트 |
 
-**Phase 1 구현자는 이 문서 §5 스냅샷을 기준으로 Swift 타입·Firestore Rules·인덱스를 작성한다.** 구 문서의 vocabulary는 사용 금지; 대응표 참조(§0-bis 대체된 용어·필드 대응표).
+**현재 구현자는 코드·테스트와 `policies/domain/`의 최신 계약을 기준으로 Swift 타입·Firestore Rules·인덱스를 확인한다.** 이 로그의 구 vocabulary는 사용 금지; 대응표 참조(§0-bis 대체된 용어·필드 대응표).
 
 ### 대체된 용어·필드 대응표
 
@@ -152,7 +154,7 @@ func cachedWindow(_ todo: Todo) -> Window {
 2. **`shift_intent` 리셋 액션**: `schedule_rule`·`anchor_offset`이 모두 nil인 수동 Todo에 대해서는 노출하지 않음 (리셋할 baseline이 없음). 대신 "날짜 재지정" 액션 제공.
 3. **Guide 버전 마이그레이션 시 규칙 삭제**: Todo의 `schedule_rule` 필드를 **v1 스냅샷으로 보존** (nil 전환 아님). Todo는 자기 schedule_rule로 자립적 resolve 가능. v2 업그레이드 승인 다이얼로그(§2.6)에 "삭제된 항목 N개 — 기존 Todo 유지" 고지. 개별 Todo에 "가이드 최신 버전에서 제외" 시각 배지 (§4.1). 유저가 원하면 수동 archive 가능. **system cascade 금지** (archive = 유저 직접 입력 원칙, §2.5).
 
-(Round 5) 이 불변식이 깨져도 `resolveWindow`는 크래시하지 않는다 — 위 total function이 캐시된 `window_start`/`window_end`로 폴백한다. 서버 경계에서는 Firestore Rules가 스케줄 소스 일관성(`schedule_rule == null && anchor_offset == null`이면 `shift_intent.kind == pinned`)을 이미 강제한다([[firestore-data-model-contract]] "Rules가 강제하는 항목" #4 — 종전의 "Phase 2 이중화 필요"는 이미 이행됨). 그럼에도 클라이언트 폴백이 필요한 이유: ① Rules 배포 이전에 쓰인 레거시 문서 잔존 가능, ② 오프라인 낙관적 캐시 — Rules 거부는 재접속 후에야 도착하므로 로컬 캐시에 위반 상태가 일시 존재 가능 (§3.2 Offline Sync Queue, LWW), ③ 마이그레이션 중간 상태 (§2.6 마이그레이션 원자성 — flexible 경로 transaction 실패·재시도 사이). 폴백 경로 진입 시 진단 로그를 남기고, 같은 문서에서 반복 발생하면 데이터 복구 트랙(§4.2)으로 승격한다. UI 레이어 차단(위 달성 방법 1~3)은 그대로 1차 방어선.
+(Round 5) 이 불변식이 깨져도 `resolveWindow`는 크래시하지 않는다 — 위 total function이 캐시된 `window_start`/`window_end`로 폴백한다. 서버 경계에서는 Firestore Rules가 스케줄 소스 일관성(`schedule_rule == null && anchor_offset == null`이면 `shift_intent.kind == pinned`)을 이미 강제한다([[policies/domain/firestore-data-model-contract]] "Rules가 강제하는 항목" #4 — 종전의 "Phase 2 이중화 필요"는 이미 이행됨). 그럼에도 클라이언트 폴백이 필요한 이유: ① Rules 배포 이전에 쓰인 레거시 문서 잔존 가능, ② 오프라인 낙관적 캐시 — Rules 거부는 재접속 후에야 도착하므로 로컬 캐시에 위반 상태가 일시 존재 가능 (§3.2 Offline Sync Queue, LWW), ③ 마이그레이션 중간 상태 (§2.6 마이그레이션 원자성 — flexible 경로 transaction 실패·재시도 사이). 폴백 경로 진입 시 진단 로그를 남기고, 같은 문서에서 반복 발생하면 데이터 복구 트랙(§4.2)으로 승격한다. UI 레이어 차단(위 달성 방법 1~3)은 그대로 1차 방어선.
 
 #### Shift 연산자 시맨틱
 
@@ -1559,7 +1561,7 @@ UI 목업 (최종 디자인은 §4.1):
 
 | 경로 | 실행 주체 | 원자성 수단 |
 |------|----------|------------|
-| Critical guide (`update_policy == "critical"`, §2.8.2) | Cloud Function `onGuideUpdated*` (서버) | 서버 batch — 구독 `guide_version` 갱신 + 대상 Todo window 재계산을 한 batch로 커밋 ([[firestore-data-model-contract]] Cloud Functions lifecycle 자동화) |
+| Critical guide (`update_policy == "critical"`, §2.8.2) | Cloud Function `onGuideUpdated*` (서버) | 서버 batch — 구독 `guide_version` 갱신 + 대상 Todo window 재계산을 한 batch로 커밋 ([[policies/domain/firestore-data-model-contract]] Cloud Functions lifecycle 자동화) |
 | Flexible guide 승인 마이그레이션 (§2.8.2) | 클라이언트 (승인 다이얼로그 이후) | **Firestore transaction 필수** — `subscription.guide_version` 갱신 + `pending_upgrade_to` 정리 + 대상 Todo들의 `schedule_rule` in-place 갱신·window 재계산·`sort_order` 재스탬프(§2.1)를 단일 transaction으로 커밋 |
 | Anchor migration (§2.8.5) | 승인 후 클라이언트 transaction (기존 결정 유지) | transaction에서 todos batch update + Activity 기록 + `guide_version` 갱신 |
 
@@ -4037,7 +4039,7 @@ match /activities/{activityId} {
 
 - 논의 원본: 2026-04-19 ~ 2026-04-22 세션 (주요 세션 ID: `5d4db234`). 2.7 다중 멤버 / Anchor / Subject 모델은 2026-04-22 후속 세션에서 확정.
 - 관련 문서:
-  - [`docs/parentodo-master-document.md`](parentodo-master-document.md)
-  - [`docs/software-architecture.md`](software-architecture.md)
-  - [`docs/service-overview.md`](service-overview.md)
-  - [`docs/known-traps.md`](known-traps.md)
+  - [`docs/archive/data-model/legacy/parentodo-master-document.md`](archive/data-model/legacy/parentodo-master-document.md)
+  - [`docs/policies/architecture/software-architecture.md`](policies/architecture/software-architecture.md)
+  - [`docs/policies/product/service-overview.md`](policies/product/service-overview.md)
+  - [`docs/policies/operations/known-traps.md`](policies/operations/known-traps.md)

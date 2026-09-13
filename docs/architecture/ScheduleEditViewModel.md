@@ -11,7 +11,7 @@
 
 - [[architecture/ScheduleShiftService]]
 - [[architecture/FamilyDataStore]]
-- [[two-track-reminder-strategy]]
+- [[policies/domain/two-track-reminder-strategy]]
 
 ## Notes
 

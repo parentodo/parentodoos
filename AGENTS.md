@@ -40,7 +40,7 @@
 
 - **프로젝트**: `parentodo-4e4c6` / DB: `parentodo-dev` (Debug), `parentodo-prod` (Release) — named database
 - **Rules 배포**: `firebase deploy --only firestore:parentodo-dev` (❌ `firestore:rules`는 default DB만 배포)
-- **배포 전 확인**: `firebase use` 또는 `--project parentodo-4e4c6` 명시 (CLI 캐시 함정 주의 → [`docs/known-traps.md`](docs/known-traps.md))
+- **배포 전 확인**: `firebase use` 또는 `--project parentodo-4e4c6` 명시 (CLI 캐시 함정 주의 → [`docs/policies/operations/known-traps.md`](docs/policies/operations/known-traps.md))
 
 ### Firestore 데이터 직접 조회 (디버깅용)
 
@@ -75,7 +75,7 @@ curl -s "https://firestore.googleapis.com/v1/projects/parentodo-4e4c6/databases/
 |`./scripts/tf-deploy.sh`|검증된 `dev/build`에서 테스트 반복 없이 dev Firebase 및 TestFlight 빌드·배포|
 |`bundle exec fastlane release`|`prod/build`에서 TestFlight prod → App Store 수동 배포|
 
-최초 설정: `make setup` / 상세: [`docs/ios-distribution-pipeline.md`](docs/ios-distribution-pipeline.md)
+최초 설정: `make setup` / 상세: [`docs/policies/operations/ios-distribution-pipeline.md`](docs/policies/operations/ios-distribution-pipeline.md)
 
 ### Make 타깃
 

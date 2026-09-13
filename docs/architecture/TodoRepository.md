@@ -9,7 +9,7 @@ Firestore `family/{familyId}/todos` 컬렉션의 CRUD와 실시간 스냅샷 리
 
 ## Key relationships
 
-- [[software-architecture]]
+- [[policies/architecture/software-architecture]]
 - [[architecture/Todo]]
 - [[architecture/FamilyDataStore]]
 
