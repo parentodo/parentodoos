@@ -9,7 +9,7 @@
 
 ## Key relationships
 
-- [[user-state-diagram]]
+- [[policies/product/user-state-diagram]]
 - [[architecture/HomeViewModel]]
 - [[architecture/AuthRepository]]
 

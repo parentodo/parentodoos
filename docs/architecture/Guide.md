@@ -9,7 +9,7 @@
 
 ## Key relationships
 
-- [[parentodo-master-document]]
+- [[archive/data-model/legacy/parentodo-master-document]]
 - [[architecture/TodoRepository]]
 - [[architecture/FamilyDataStore]]
 

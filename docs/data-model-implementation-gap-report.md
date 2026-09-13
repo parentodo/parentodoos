@@ -1,3 +1,5 @@
+> **문서 분류: 역사 스냅샷 (호환 유지)** — 2026-05-31 기준 구현 갭 리포트다. 현재 구현 계획이나 결함 판정으로 사용하지 않는다. 검증 스크립트가 읽는 루트 경로를 유지한다.
+
 # Data Model Implementation Gap Report
 
 Generated: 2026-05-31
@@ -417,23 +419,23 @@ These are independently tracked excluded implementation units, not must-implemen
 ### EX-01 Cloud Functions deletion lifecycle and Auth `onDelete`
 
 **Decision item:** Archived 30-day hard delete, deleted purge after undo, family scheduled deletion, and Auth account deletion conditional cascade.
-**Code state:** No tracked Cloud Functions implementation exists in this repo state; `docs/firestore-data-model-contract.md` explicitly excludes Cloud Functions hard-delete scheduling from current execution. `docs/issues/cloud-functions-deletion-lifecycle.md` already exists as a local issue artifact.
+**Code state:** No tracked Cloud Functions implementation exists in this repo state; `docs/policies/domain/firestore-data-model-contract.md` explicitly excludes Cloud Functions hard-delete scheduling from current execution. `docs/archive/implemented/cloud-functions-deletion-lifecycle.md` already exists as a local issue artifact.
 **Classification:** `excluded_from_current_branch`.
 **Expected behavior:** A backend worker performs scheduled transitions/purges and Auth deletion cascade outside the iOS-only branch.
 **Issue required:** yes.
 **GitHub issue:** `https://github.com/parentodo/parentodoos/issues/66`.
-**Issue payload:** Title `[data-model] Implement Cloud Functions deletion lifecycle and Auth onDelete cascade`; body `Background: The data-model decision log includes archived 30-day hard delete, deleted purge after undo, family scheduled deletion, and Auth account deletion conditional cascade. Current tracked code has no Cloud Functions implementation; docs/issues/cloud-functions-deletion-lifecycle.md is the local issue artifact. Reason: this is excluded from the current iOS branch and needs backend ownership. Expected follow-up: implement scheduled hard delete/purge/Auth cascade outside this branch. Completion condition: emulator/backend tests cover scheduled transitions, purge behavior, and Auth onDelete cascade. Report: docs/data-model-implementation-gap-report.md#ex-01-cloud-functions-deletion-lifecycle-and-auth-ondelete`.
+**Issue payload:** Title `[data-model] Implement Cloud Functions deletion lifecycle and Auth onDelete cascade`; body `Background: The data-model decision log includes archived 30-day hard delete, deleted purge after undo, family scheduled deletion, and Auth account deletion conditional cascade. Current tracked code has no Cloud Functions implementation; docs/archive/implemented/cloud-functions-deletion-lifecycle.md is the local issue artifact. Reason: this is excluded from the current iOS branch and needs backend ownership. Expected follow-up: implement scheduled hard delete/purge/Auth cascade outside this branch. Completion condition: emulator/backend tests cover scheduled transitions, purge behavior, and Auth onDelete cascade. Report: docs/data-model-implementation-gap-report.md#ex-01-cloud-functions-deletion-lifecycle-and-auth-ondelete`.
 **Report link:** `docs/data-model-implementation-gap-report.md#ex-01-cloud-functions-deletion-lifecycle-and-auth-ondelete`
 
 ### EX-02 Export before family deletion
 
 **Decision item:** Export is included before family deletion guidance in the original decision log.
-**Code state:** `docs/firestore-data-model-contract.md` says Export was excluded by the 2026-05-30 consensus plan and current scope is only an issue artifact. `docs/issues/export-feature.md` exists.
+**Code state:** `docs/policies/domain/firestore-data-model-contract.md` says Export was excluded by the 2026-05-30 consensus plan and current scope is only an issue artifact. `docs/plans/data-model/export-feature.md` exists.
 **Classification:** `excluded_from_current_branch`.
 **Expected behavior:** A later branch defines/export PDF/JSON family data before destructive family deletion.
 **Issue required:** yes.
 **GitHub issue:** `https://github.com/parentodo/parentodoos/issues/67`.
-**Issue payload:** Title `[data-model] Define and implement family data export before deletion`; body `Background: The data-model decision log includes export before family deletion guidance, while docs/firestore-data-model-contract.md excludes export from the current execution and docs/issues/export-feature.md is the local issue artifact. Reason: this is excluded from the current branch and needs a dedicated product/implementation scope. Expected follow-up: define export formats and place export in the destructive family deletion flow. Completion condition: accepted PDF/JSON or equivalent export behavior is implemented and covered by deletion-flow tests. Report: docs/data-model-implementation-gap-report.md#ex-02-export-before-family-deletion`.
+**Issue payload:** Title `[data-model] Define and implement family data export before deletion`; body `Background: The data-model decision log includes export before family deletion guidance, while docs/policies/domain/firestore-data-model-contract.md excludes export from the current execution and docs/plans/data-model/export-feature.md is the local issue artifact. Reason: this is excluded from the current branch and needs a dedicated product/implementation scope. Expected follow-up: define export formats and place export in the destructive family deletion flow. Completion condition: accepted PDF/JSON or equivalent export behavior is implemented and covered by deletion-flow tests. Report: docs/data-model-implementation-gap-report.md#ex-02-export-before-family-deletion`.
 **Report link:** `docs/data-model-implementation-gap-report.md#ex-02-export-before-family-deletion`
 
 ### EX-03 Phase 2 expansion items
@@ -491,16 +493,16 @@ Normalized collection for issue creation and follow-up triage. `classification` 
       "docs/data-model-decisions.md:477",
       "docs/data-model-decisions.md:541",
       "docs/data-model-decisions.md:994",
-      "docs/firestore-data-model-contract.md:3",
-      "docs/firestore-data-model-contract.md:34",
-      "docs/issues/cloud-functions-deletion-lifecycle.md:1"
+      "docs/policies/domain/firestore-data-model-contract.md:3",
+      "docs/policies/domain/firestore-data-model-contract.md:34",
+      "docs/archive/implemented/cloud-functions-deletion-lifecycle.md:1"
     ],
     "codeState": "No tracked Cloud Functions implementation exists in this repo state; local issue artifact exists.",
     "issueRequired": true,
     "issueTitle": "[data-model] Implement Cloud Functions deletion lifecycle and Auth onDelete cascade",
     "githubIssuePayload": {
       "title": "[data-model] Implement Cloud Functions deletion lifecycle and Auth onDelete cascade",
-      "body": "Background: The data-model decision log includes archived 30-day hard delete, deleted purge after undo, family scheduled deletion, and Auth account deletion conditional cascade. Current tracked code has no Cloud Functions implementation; docs/issues/cloud-functions-deletion-lifecycle.md is the local issue artifact. Reason: this is excluded from the current iOS branch and needs backend ownership. Expected follow-up: implement scheduled hard delete/purge/Auth cascade outside this branch. Completion condition: emulator/backend tests cover scheduled transitions, purge behavior, and Auth onDelete cascade. Report: docs/data-model-implementation-gap-report.md#ex-01-cloud-functions-deletion-lifecycle-and-auth-ondelete",
+      "body": "Background: The data-model decision log includes archived 30-day hard delete, deleted purge after undo, family scheduled deletion, and Auth account deletion conditional cascade. Current tracked code has no Cloud Functions implementation; docs/archive/implemented/cloud-functions-deletion-lifecycle.md is the local issue artifact. Reason: this is excluded from the current iOS branch and needs backend ownership. Expected follow-up: implement scheduled hard delete/purge/Auth cascade outside this branch. Completion condition: emulator/backend tests cover scheduled transitions, purge behavior, and Auth onDelete cascade. Report: docs/data-model-implementation-gap-report.md#ex-01-cloud-functions-deletion-lifecycle-and-auth-ondelete",
       "completionCondition": "emulator/backend tests cover scheduled transitions, purge behavior, and Auth onDelete cascade."
     },
     "issueLink": "https://github.com/parentodo/parentodoos/issues/66",
@@ -515,17 +517,17 @@ Normalized collection for issue creation and follow-up triage. `classification` 
     "status": "issue_created",
     "sourceReferences": [
       "docs/data-model-decisions.md:482",
-      "docs/firestore-data-model-contract.md:3",
-      "docs/firestore-data-model-contract.md:69",
-      "docs/issues/export-feature.md:1",
-      "docs/issues/export-feature.md:5"
+      "docs/policies/domain/firestore-data-model-contract.md:3",
+      "docs/policies/domain/firestore-data-model-contract.md:69",
+      "docs/plans/data-model/export-feature.md:1",
+      "docs/plans/data-model/export-feature.md:5"
     ],
     "codeState": "Export is documented as excluded from the current execution and represented by a local issue artifact.",
     "issueRequired": true,
     "issueTitle": "[data-model] Define and implement family data export before deletion",
     "githubIssuePayload": {
       "title": "[data-model] Define and implement family data export before deletion",
-      "body": "Background: The data-model decision log includes export before family deletion guidance, while docs/firestore-data-model-contract.md excludes export from the current execution and docs/issues/export-feature.md is the local issue artifact. Reason: this is excluded from the current branch and needs a dedicated product/implementation scope. Expected follow-up: define export formats and place export in the destructive family deletion flow. Completion condition: accepted PDF/JSON or equivalent export behavior is implemented and covered by deletion-flow tests. Report: docs/data-model-implementation-gap-report.md#ex-02-export-before-family-deletion",
+      "body": "Background: The data-model decision log includes export before family deletion guidance, while docs/policies/domain/firestore-data-model-contract.md excludes export from the current execution and docs/plans/data-model/export-feature.md is the local issue artifact. Reason: this is excluded from the current branch and needs a dedicated product/implementation scope. Expected follow-up: define export formats and place export in the destructive family deletion flow. Completion condition: accepted PDF/JSON or equivalent export behavior is implemented and covered by deletion-flow tests. Report: docs/data-model-implementation-gap-report.md#ex-02-export-before-family-deletion",
       "completionCondition": "accepted PDF/JSON or equivalent export behavior is implemented and covered by deletion-flow tests."
     },
     "issueLink": "https://github.com/parentodo/parentodoos/issues/67",
@@ -570,8 +572,8 @@ Normalized collection for issue creation and follow-up triage. `classification` 
       "docs/data-model-decisions.md:476",
       "docs/data-model-decisions.md:477",
       "docs/data-model-decisions.md:564",
-      "docs/firestore-data-model-contract.md:8",
-      "docs/firestore-data-model-contract.md:9"
+      "docs/policies/domain/firestore-data-model-contract.md:8",
+      "docs/policies/domain/firestore-data-model-contract.md:9"
     ],
     "codeState": "Family rules and repository fields exist, but destructive parent/self-leave/last-parent UX and authority ownership remain unresolved.",
     "issueRequired": true,

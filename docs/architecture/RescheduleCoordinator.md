@@ -10,7 +10,7 @@
 ## Key relationships
 
 - [[architecture/ScheduleShiftService]]
-- [[two-track-reminder-strategy]]
+- [[policies/domain/two-track-reminder-strategy]]
 - [[architecture/FamilyDataStore]]
 
 ## Notes

@@ -15,7 +15,7 @@ parentodo-web/
 ```
 
 Dev 빌드는 `dev-invite.html`로, prod 빌드는 `invite.html`로 유도된다. 딥링크 경로 규칙은
-[`docs/family-invite-flow.md`](../docs/family-invite-flow.md) 참조.
+[`docs/policies/domain/family-invite-flow.md`](../docs/policies/domain/family-invite-flow.md) 참조.
 
 ## 로컬 프리뷰
 
@@ -43,5 +43,5 @@ firebase deploy --only hosting --project parentodo-4e4c6   # 프로젝트 명시
 
 ## 관련 문서
 
-- 초대 플로우: [`docs/family-invite-flow.md`](../docs/family-invite-flow.md)
+- 초대 플로우: [`docs/policies/domain/family-invite-flow.md`](../docs/policies/domain/family-invite-flow.md)
 - Firebase 프로젝트: `parentodo-4e4c6`

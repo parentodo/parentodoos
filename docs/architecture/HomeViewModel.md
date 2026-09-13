@@ -9,7 +9,7 @@
 
 ## Key relationships
 
-- [[software-architecture]]
+- [[policies/architecture/software-architecture]]
 - [[architecture/FamilyDataStore]]
 - [[architecture/TodoRepository]]
 

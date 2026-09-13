@@ -1,75 +1,91 @@
 # Parentodo Vault Index
 
-> 이 파일은 CLAUDE.md에서 `@docs/INDEX.md`로 참조되는 단일 진입점이다. 세션 시작 시 필요한 문서를 이 허브에서 탐색한다.
+> 이 파일은 `docs/`의 단일 진입점이다. 문서를 읽을 때 먼저 **정책**, **구현 계획**, **리서치**, **보관 문서**를 구분한다.
 
-## 🏠 도메인 규칙
+## 문서 수명주기
 
-- [[parentodo-master-document]] — 데이터 모델, Firestore 스키마, 도메인 규칙 마스터
-- [[guide-authoring]] — Guide 작성 규약
-- [[data-model-interview]] — 데이터 모델 결정 이력
-- [[seed-firestore-data-model]] — Firestore seed 스키마
+- **정책**: 현재 앱 동작·데이터·운영의 기준. 코드와 충돌하면 코드·테스트를 확인한 뒤 갱신한다.
+- **구현 계획**: 아직 실행할 작업과 QA 기준. 구현 완료 후 `archive/implemented/`로 이동한다.
+- **리서치**: 외부 자료와 가설. 제품 동작 계약으로 사용하지 않는다.
+- **보관**: 대체되었거나 구현 완료된 역사 기록. 현재 판단의 단독 근거로 사용하지 않는다.
+
+상세 규칙: [[policies/README]] | [[plans/README]] | [[research/README]] | [[archive/README]]
+
+## 🏠 현재 정책
+
+### 도메인·데이터
+
+- [[policies/domain/data-model-decisions.integration-test-v2]] — Integration Test 우선 Phase 1 데이터 계약
+- [[policies/domain/data-model-round5-review-summary]] — Round 5 현재 구현 반영 요약
+- [[policies/domain/data-model-round5-user-scenarios]] — Round 5 사용자 시나리오와 동작 명세
+- [[policies/domain/firestore-data-model-contract]] — Firestore Rules/Indexes/Seed/Cloud Functions 계약
+- [[policies/domain/guide-authoring]] — Guide JSON 작성 규약
+- [[policies/domain/family-invite-flow]] — 가족 초대 플로우
+- [[policies/domain/two-track-reminder-strategy]] — 2-트랙 알림 정책
+
+### 제품·내비게이션
+
+- [[policies/product/service-overview]] — 제품 개요
+- [[policies/product/user-state-diagram]] — 인증·온보딩·네비게이션 상태
+
+### 아키텍처·소스 참조
+
+- [[policies/architecture/software-architecture]] — Firestore 접근·인증 아키텍처
 - [[architecture/Todo]] | [[architecture/Guide]] | [[architecture/FamilyMember]]
-
-### 📊 데이터 모델 검증 (Phase 1)
-
-종합 정책 검증: 10개 해결된 정책을 28개 사용자 시나리오와 4개 심각도 차원에서 검증
-
-- [[data-model-round5-review-summary]] — Round 5 리뷰 요약 (min-interval 배지 전환, occurred_on 신설, join key 승격)
-- [[data-model-round5-user-scenarios]] — Round 5 사용자 시나리오 가이드 (변경별 Before/After)
-- [[data-model-decisions.integration-test-v2]] — Integration Test 우선 데이터 모델 결정 v2 (H1-H10, C1-C5 반영)
-- [[review-data-model-v2-implementation-bugs-2026-07-10]] — 2026-07-10 pre-Round 5 구현 버그 검토 스냅샷 (현재 차단 판정 아님)
-- [[review-integration-test-scenarios]] — Phase 1 구현 검증용 Integration Test 시나리오
-- [[VALIDATION-SUMMARY]] — 검증 결과 요약 (4 CRITICAL + 2 HIGH 갭 식별, 3주간 개선 로드맵)
-- [[invariant-inventory]] — Step 0: 20개 불변식 (5개 상태 머신 정책)
-- [[scenarios-by-frequency]] — Step 1: 28개 사용자 시나리오 (일일/주간/월간/엣지)
-- [[cascade-composition-catalog]] — Step 1.5: 6개 캐스케이드 + 15개 오버랩 분석
-- [[criticality-classification-matrix]] — Step 2: 빈도 × 영향 매트릭스 (3 CRITICAL, 3 HIGH 식별)
-- [[coverage-matrix-step3]] — Step 3: 정책×시나리오, 정책×불변식, 정책×캐스케이드 커버리지
-- [[step4-deep-dives]] — Step 4: 6가지 CRITICAL+HIGH 시나리오를 5개 차원 검증
-- [[step5-gaps-recommendations]] — Step 5: 근본 원인 분석 + 3주간 로드맵
-- [[step6-integration-tests]] — Step 6: 8개 Gherkin 통합 테스트 (QA 구현용)
-- [[CRITICAL-gaps-solutions]] — 4가지 CRITICAL 갭 정책 강화안 (E7, E8, E9, E5); data-model-decisions.md 통합 대상
-
-## 🏗 소프트웨어 아키텍처
-
-- [[software-architecture]] — Firestore 접근 패턴, 인증 아키텍처
-- [[user-state-diagram]] — 인증/네비 상태 다이어그램
-- [[architecture/HomeViewModel]] | [[architecture/NewEditViewModel]] | [[architecture/ScheduleEditViewModel]]
 - [[architecture/AppState]] | [[architecture/RescheduleCoordinator]]
 - [[architecture/TodoRepository]] | [[architecture/FamilyRepository]] | [[architecture/AuthRepository]]
 - [[architecture/ScheduleShiftService]] | [[architecture/FamilyDataStore]]
+- [[architecture/HomeViewModel]] | [[architecture/NewEditViewModel]] | [[architecture/ScheduleEditViewModel]]
 
-## 🚀 인프라·배포
+### 디자인·다국어·개인정보
 
-- [[ios-distribution-pipeline]] — TestFlight → App Store 파이프라인
-- [[env-setup-guide]] — .env 설정
-- [[ai-agent-rules]] — 에이전트 규약
+- [[policies/design/figma-validation-protocol]] — Figma ↔ 앱 비교 규칙
+- [[policies/design/visual-testing-guide-for-designer]] — 디자이너용 시각 테스트 규칙
+- [[policies/localization/i18n-implementation-adr]] — i18n 구현 결정
+- [[policies/privacy/ip-geolocation-privacy-guide]] — IP Geolocation 개인정보·심사 대응
 
-## 🔥 Firebase·Firestore
+### 운영
 
-- [[firestore-region-strategy]] — 리전 전략
-- [[family-invite-flow]] — 가족 초대 딥링크
-- [[managed-agents-architecture]] — 관리형 에이전트 구조
-- [[firestore-data-model-contract]] — Firestore Rules/Indexes/Seed 계약
+- [[policies/operations/ios-distribution-pipeline]] — iOS 빌드·배포 파이프라인
+- [[policies/operations/env-setup-guide]] — CI/CD 환경 변수
+- [[policies/operations/known-traps]] — 개발 함정 모음
+- [[policies/operations/build-traps]] — 빌드 전 점검
+- [[policies/operations/simulator-debugging]] — 시뮬레이터 디버깅
+- [[policies/operations/ai-agent-rules]] — 에이전트 작업 규칙
 
-## ⚠️ 함정·디버깅
+## 🛠 구현 계획
 
-- [[known-traps]] — XcodeGen/Firebase/SwiftUI 함정 모음 (자주 참조)
-- [[build-traps]] — 빌드 함정
-- [[simulator-debugging]] — 시뮬레이터 디버깅
+- [[plans/data-model/export-feature]] — Family/Todo Export 후속 이슈 (현재 미구현)
+- [[plans/design/figma-app-validation-plan]] — Figma ↔ 앱 자동 검증 구현 계획
+- [[plans/design/onboarding-ui-improvement-plan]] — 온보딩 UI 진단과 단계별 개선 계획
+- [[plans/localization/i18n-figma-handoff-and-qa]] — i18n Figma 핸드오프·QA 계획
+- [[plans/testing/review-integration-test-scenarios]] — Phase 1 통합 테스트 실행 계획
 
-## 🔬 전략·리서치
+## 🔬 리서치
 
-- [[two-track-reminder-strategy]] | [[fuzzy-date-reminder-strategy]]
-- [[service-overview]] | [[growth-stack-research]]
-- [[figma-validation-protocol]] | [[figma-app-validation-plan]] | [[visual-testing-guide-for-designer]]
-- [[onboarding-ui-improvement-plan]] — 온보딩 UI 진단과 단계별 개선 계획
-- [[i18n-figma-workflow-executive-summary-ko]] — Figma 기반 i18n 도입 요약 보고서
-- [[i18n-figma-workflow-research-ko]] — Figma 디자인 조직을 위한 Parentodo i18n 워크플로 리서치
-- [[ip-geolocation-privacy-guide]] | [[isoapp-ad-architecture]] | [[ideation]]
-- [[research_branding_todosets_20260404]]
+- [[research/reminders/fuzzy-date-reminder-strategy]] — 기존 fuzzy-date 연구 (현재 정책은 2-트랙 문서)
+- [[research/domain/firestore-region-strategy]] — Firestore 글로벌 리전 조사
+- [[research/product/growth-stack-research]] — 그로스 스택 조사
+- [[research/product/research_branding_todosets_20260404]] — Guide 브랜딩 조사
+- [[research/localization/i18n-figma-workflow-research-ko]] | [[research/localization/i18n-figma-workflow-executive-summary-ko]]
+- [[research/agents/managed-agents-architecture]] — Managed Agents 조사
+- [[research/analytics/bigquery-looker-semantic-agent-report]] — BigQuery/LookML 조사
+- [[research/monetization/isoapp-ad-architecture]] — 광고 아키텍처 조사
+- `research/monetization/*.pdf` — 광고·ATT·퍼블리셔 전략 원문
+- `newsletter/` — 경쟁사·시장 동향 리포트
 
-## 📅 세션 로그
+## 🗄 보관·호환 문서
 
-`docs/sessions/` — Stop hook이 자동 생성하는 세션별 요약
-- [Parentodo i18n Figma 핸드오프와 QA 매트릭스](i18n-figma-handoff-and-qa.md)
+- [[archive/data-model/README]] — 보관 데이터 모델 문서 안내
+- [[archive/data-model/validation/README]] — 구현 전후 검증 스냅샷
+- [[archive/implemented/cloud-functions-deletion-lifecycle]] — 구현 완료 이슈 기록
+- [[archive/data-model/legacy/parentodo-master-document]] — 대체된 초기 마스터 문서
+- [[archive/data-model/decisions/data-model-interview]] — 초기 정책 인터뷰
+- [[data-model-decisions]] — 검증 스크립트가 읽는 원본 결정 로그. 최신 계약은 위 `policies/domain/` 문서를 우선한다.
+- [[data-model-implementation-gap-report]] — 2026-05-31 생성 갭 리포트. 경로 호환을 위해 남긴 역사 스냅샷이며 현재 계획이 아니다.
+
+## 📚 작업 기록
+
+- `sessions/` — 세션 로그. 정책 출처로 사용하기 전에 현재 코드와 정책 문서로 재확인한다.
+- [[policies/README]] — 정책 문서 보관 규칙
+- [[plans/README]] — 구현 계획 문서 보관 규칙
