@@ -131,7 +131,7 @@ enum ActivityAction: String, Codable {
 - Todo 완료 Activity는 `.todoDone`이고 `previous_status = "pending"`을 기록한다.
 - Chain shift 성공 Activity는 범위가 단일/복수 여부와 관계없이 `.todoShifted`이다.
 - Guide critical upgrade Activity는 `.guideUpgradeApplied`이다.
-- Activity 목록 조회는 `created_at` range filter + `created_at DESC` index를 기준으로 한다.
+- Activity 목록 조회는 `created_at` range filter + Firestore 자동 단일 필드 `created_at DESC` 인덱스를 기준으로 한다. 별도의 `activities(created_at DESC)` 복합 인덱스는 정의하지 않는다.
 
 ### 2.3 GuideSubscription lifecycle
 
@@ -359,14 +359,16 @@ Phase 1 구현 완료 판정은 아래를 모두 만족해야 한다.
 
 ## 5.1 Server Function Implementation Notes
 
-이 브랜치에서 Phase 1 서버 gap을 `functions/`로 스캐폴드했다. Firebase 문서 기준으로 Firestore v2 trigger는 `onDocumentUpdated` / `onDocumentDeleted`의 `DocumentOptions`(`document`, optional `database`) 형태를 사용하고, 예약 실행은 `onSchedule`로 정의한다. Callable 경계는 Apple SDK에서도 호출 가능한 v2 `onCall` 형식을 사용한다.
+이 브랜치에서 Phase 1 서버 gap을 `functions/`로 구현했다. Firebase 문서 기준으로 Firestore v2 trigger는 `onDocumentUpdated` / `onDocumentDeleted`의 `DocumentOptions`(`document`, optional `database`) 형태를 사용하고, 예약 실행은 `onSchedule`로 정의한다. Callable 경계는 Apple SDK에서도 호출 가능한 v2 `onCall` 형식을 사용한다.
 
-Exported Functions:
+핵심 구현 함수 경계:
 
 - `purgeExpiredArchivedTodos`: 매일 실행. `parentodo-dev`, `parentodo-prod`의 expired archived Todo를 찾고 해당 Todo를 참조하는 Activity와 같은 batch에서 삭제한다.
 - `onMemberUpdatedParentodoDev` / `onMemberUpdatedParentodoProd`: `birth_date`, `is_born`, `anchors` 변경 시 해당 member의 `pending` Todo만 window 재계산한다. `deleted_at` 설정은 hard-delete cascade, `archived_at` 설정은 archive cascade도 수행한다.
 - `onMemberDeletedParentodoDev` / `onMemberDeletedParentodoProd`: member document hard delete 이벤트에서 해당 member Todo archive + guide subscription hard delete를 수행한다.
 - `commitChainShift`: callable server boundary. `expected_updated_at_by_todo_id` precondition과 chain payload를 검증하고 stale 충돌 시 `.chainShiftConflict` Activity를 남긴다. `minIntervalFromPrevious` / `min_interval_from_previous` 위반은 이 경계에서 거부하지 않는다.
+- `lookupFamilyInvite`: 인증 사용자 전용 callable. token 또는 shortCode 중 하나로 Invite를 조회하며, 프로덕션에서는 App Check와 UID별 10분당 20회 조회 한도를 적용한다.
+- `archiveMember`: 인증된 active parent가 같은 Family의 child/extended Member를 서버 트랜잭션으로 보관한다. Parent Member 보관은 거부하고 이미 보관된 요청은 멱등적으로 재생한다.
 
 서버 로직은 `functions/src/lifecycle.js`의 순수 planner에 먼저 고정되어 있어 emulator/deploy 없이 `node --test functions/test/*.test.js`로 시나리오 핵심 조건을 검증할 수 있다.
 

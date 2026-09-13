@@ -1,16 +1,19 @@
-# Firestore 데이터 모델 계약 (2026-05 리팩토링)
+# Firestore 데이터 모델 계약 (2026-08 구현 기준)
 
 > 범위: Phase 1 데이터 모델, iOS 클라이언트, Firestore Rules/Indexes, Cloud Functions lifecycle 자동화. Export 기능은 아직 구현하지 않고 이슈 아티팩트로 남긴다.
 
 ## 컬렉션
 
 - `users/{userId}`: Auth UID 소유자만 읽기/쓰기.
-- `family/{familyId}`: `user_ids`에 포함된 사용자만 읽기/쓰기. `delete`는 금지하고 가족 삭제는 `deleted_at`, `scheduled_hard_delete_at`, `deletion_requested_by` 필드로 pending 상태를 기록한다.
-- `family/{familyId}/members/{memberId}`: `role = parent | child | extended`. archive/delete 계열 필드 변경은 active Parent만 가능하다.
+- `family/{familyId}`: 가족 구성원만 읽을 수 있다. 직접 클라이언트 update는 `updated_at`만 바꾸는 안전한 갱신 또는 본인 Parent의 가족 탈퇴 전이로 제한된다. membership 배열과 가족 삭제 필드는 임의로 갱신할 수 없으며 `delete`는 금지한다.
+- `family/{familyId}/members/{memberId}`: `role = parent | child | extended`. 일반 프로필 안전 갱신은 가족 구성원에게 허용되지만 archive/delete 계열 필드의 직접 클라이언트 갱신은 거부한다. Member 보관/복원은 `archiveMember`/`restoreMember` callable 또는 본인 Parent 탈퇴·서버 cascade 경로로 처리한다.
 - `family/{familyId}/guideSubscriptions/{subscriptionId}`: `(Guide × Subject)` 구독 단위. `guide_id`, `guide_document_id`, `subject_kind`, `subject_member_id`, `anchor_ref`, `guide_version`, `subscribed_at`, `unsubscribed_at`, `pending_upgrade_to`, `approved_at`를 저장한다. Rules 기준 필수 필드는 `guide_id`, `subject_kind`, `subject_member_id`, `anchor_ref`, `guide_version`, `subscribed_at`, `unsubscribed_at`, `pending_upgrade_to`이며, `guide_document_id`와 `approved_at`는 허용 필드다.
 - `family/{familyId}/todos/{todoId}`: Subject, ShiftIntent, cached window, lifecycle, audit actor 필드를 저장한다. 모든 쓰기에는 `updated_at` timestamp와 비어 있지 않은 `updated_by`가 필요하며, `status == done`이면 `completed_at` timestamp와 비어 있지 않은 `completed_by`가 함께 필요하다. 레거시 `assigned_member_id`, `user_delta_days`, `guide_item_id` 쓰기는 거부한다.
 - `family/{familyId}/activities/{activityId}`: Todo Activity Log. 생성만 허용하고 update/delete는 금지한다.
-- `family/{familyId}/operations/{operationId}`: 서버 경계가 필요한 intent의 내구 큐다. `schema_version = 1`, 닫힌 `type`, actor UID/Member ID, 타입별 `payload`, `state = queued | acknowledged | rejected`, retry 메타데이터를 저장한다. active parent만 같은 Family의 queued 문서를 만들 수 있고, payload/actor는 불변이며 terminal 문서는 정리 삭제 외에는 불변이다.
+- `family/{familyId}/operations/{operationId}`: 서버 경계가 필요한 intent의 내구 큐다. `schema_version = 1`, 닫힌 `type`, actor UID/Member ID, 타입별 `payload`, `state = queued | acknowledged | rejected`, retry 메타데이터를 저장한다. active parent이면서 해당 actor UID/Member인 사용자만 자기 queued 문서를 만들고 상태를 갱신할 수 있다. peer Parent의 acknowledge/reject는 허용하지 않으며, payload/actor는 불변이다.
+- `family/{familyId}/invites/{token}`: 서버 전용 Invite 문서다. 클라이언트 read/create/update/delete는 Rules에서 거부한다.
+- `inviteShortCodes/{shortCode}`: 서버가 6자리 코드와 Family/Invite token을 원자적으로 예약하는 top-level 보조 문서다. 클라이언트 접근은 거부한다.
+- `inviteLookupRateLimits/{uid}`: `lookupFamilyInvite`의 UID별 조회 횟수 창을 저장하는 서버 전용 문서다. 클라이언트 접근은 거부한다.
 
 ## Rules / Swift 검증 분리
 
@@ -21,6 +24,7 @@ Swift/domain layer가 전체 스케줄 계산과 의료·간격 정책 판정을
 Rules가 강제하는 항목:
 
 1. 가족 membership 기반 접근 제어.
+   - Family membership 배열과 Member destructive lifecycle 필드는 일반 클라이언트가 직접 변경할 수 없다. 본인 Parent 탈퇴를 제외한 membership/lifecycle 전이는 callable 또는 서버 트리거 경계를 사용한다.
 2. `Todo.status` enum: `pending | done | skipped | archived`. Swift `TodoStatus`에는 `deleted` case가 정의되어 있으나, 현재 쓰기 검증에서 `"Deleted Todo status is superseded; archive with pending_purge_at instead."` 오류로 거부되며 Rules `allowedStatus`에도 포함되지 않는다.
 3. Subject 일관성: `member`는 `subject_member_id` 필수, `family/undetermined`는 null.
 4. 스케줄 source 일관성: `schedule_rule == null && anchor_offset == null`이면 `shift_intent.kind == pinned`.
@@ -47,7 +51,7 @@ Rules가 하지 않는 항목:
 
 - `purgeExpiredArchivedTodos`: 24시간마다 실행되어 `status == archived && pending_purge_at <= now`인 Todo와 해당 Todo를 참조하는 Activity를 batch 삭제한다.
 - `purgeExpiredTerminalOperations`: 24시간마다 실행되어 `updated_at`이 7일보다 오래된 `acknowledged`/`rejected` operation만 청크 삭제하고 `queued` operation은 보존한다.
-- `purgeExpiredDeletedFamilies`: 24시간마다 실행되어 `scheduled_hard_delete_at <= now`이고 `deleted_at`이 있는 Family의 사용자 링크(`users.family_id/member_id`)를 해제하고, `members`, `todos`, `activities`, `guideSubscriptions`, `invites`, `guides` 하위 컬렉션을 청크 단위로 삭제한 뒤 남은 문서가 없으면 Family 문서를 삭제한다.
+- `purgeExpiredDeletedFamilies`: 24시간마다 실행되어 `scheduled_hard_delete_at <= now`이고 `deleted_at`이 있는 Family를 검사한다. `active_parent_user_ids`가 남아 있으면 eligible로 판정하지 않으며, eligible Family의 사용자 링크(`users.family_id/member_id`)를 해제하고 `members`, `todos`, `activities`, `guideSubscriptions`, `invites`, `guides` 하위 컬렉션을 청크 단위로 삭제한 뒤 남은 문서가 없으면 Family 문서를 삭제한다.
 - `onMemberUpdatedParentodoDev` / `onMemberUpdatedParentodoProd`: Member의 anchor 변경 시 pending Todo window를 재계산하고, `deleted_at` 설정 시 member hard-delete cascade, `archived_at` 설정 시 member archive cascade를 실행한다.
 - `onMemberDeletedParentodoDev` / `onMemberDeletedParentodoProd`: Member 문서 삭제 이벤트에서 관련 Todo archive 및 Guide subscription 삭제 cascade를 실행한다.
 - `onGuideUpdatedParentodoDev` / `onGuideUpdatedParentodoProd`: `guides/{guideId}` 문서가 업데이트될 때 `update_policy == "critical"`이고 버전이 증가한 경우, `guide_id`/`guide_version`으로 대상 구독을 찾고 서버 batch로 구독 버전과 대상 Todo window를 갱신한다.
@@ -57,7 +61,9 @@ Rules가 하지 않는 항목:
 - `archiveTodo`, `restoreTodo`, `hardDeleteExpiredTodo`: 인증된 Todo lifecycle callable 함수다. operation ID와 최신 `updated_at` precondition을 받아 archive·restore·보존 기간이 지난 Todo의 hard delete를 서버에서 처리한다.
 - `restoreMember`, `upgradeGuide`, `unsubscribeGuide`: 인증된 callable 함수다. 각각 Member 및 선택적 Todo 복원, Guide 버전 승격, Guide 구독 해지를 서버에서 처리한다.
 - `acceptJoinFamily`: 인증된 callable 함수로 초대 수락을 서버 트랜잭션에서 처리한다. 삭제 대기 Family, 만료/사용된 invite, 이미 가족에 속한 사용자, `request.auth.uid != userId`는 거부한다.
-- `createFamilyInvite`: 인증된 active parent 전용 callable 함수다. 서버가 token과 충돌 없는 6자리 short code를 생성하고 7일 만료 Invite를 작성한다. 클라이언트의 Invite create/update는 Rules에서 거부하며 `acceptJoinFamily`만 Invite를 갱신한다.
+- `createFamilyInvite`: 인증된 active parent 전용 callable 함수다. 서버가 token과 충돌 없는 6자리 short code를 `inviteShortCodes` 예약 문서와 함께 생성하고 7일 만료 Invite를 작성한다. 클라이언트의 Invite create/read/update/delete는 Rules에서 거부하며 `acceptJoinFamily`만 Invite를 갱신한다.
+- `lookupFamilyInvite`: 인증 사용자 전용 callable 함수다. token 또는 shortCode 중 하나만 받아 Invite를 투영한다. 프로덕션에서는 App Check를 강제하고 UID별 10분당 20회 조회 한도를 적용한다.
+- `archiveMember`: 인증된 active parent가 같은 Family의 child/extended Member를 서버 트랜잭션으로 보관한다. 이미 보관된 요청은 멱등 replay로 반환하며 Parent Member 보관은 거부한다.
 
 ## Indexes
 
@@ -67,8 +73,12 @@ Rules가 하지 않는 항목:
 - Rescheduling/Home: `todos(status ASC, window_end ASC)`.
 - subscription-scoped guide/todo 조회: `todos(guide_id ASC, subscription_id ASC, window_start ASC)`.
 - Guide lifecycle 조회: `guideSubscriptions(guide_document_id ASC, unsubscribed_at ASC)`.
-- critical Guide 업데이트 대상 구독 조회: `guideSubscriptions(guide_id ASC, guide_version ASC)`.
+- 전체 critical Guide 업데이트 대상 구독 조회: collection-group `guideSubscriptions(guide_id ASC, guide_version ASC)`.
+- Family 범위 critical Guide 업데이트 대상 구독 조회: collection-scope `guideSubscriptions(guide_id ASC, guide_version ASC)`.
 - operation cleanup: `operations(state ASC, updated_at ASC)`.
+- anchor 재계산 재시도 탐색: collection-group `lifecycleOperations(type ASC, state ASC, next_retry_at ASC)`.
+- anchor 재계산 terminal 정리: collection-group `lifecycleOperations(type ASC, state ASC, sealed ASC, updated_at ASC)`.
+- anchor 재계산 marker 완료/정리 조회: collection-group `lifecycleMarkers(operation_id ASC, status ASC)`.
 - Activity feed: `activities`를 `created_at DESC`로 정렬한다. 기본 family feed는 `todo_id`로 필터링하지 않으며, Todo ID는 Activity의 snapshot/target payload에 들어간다. 이 정렬은 Firestore 자동 단일 필드 인덱스로 처리되며, `activities(created_at DESC)` 복합 인덱스를 생성하지 않는다.
 
 ## Emulator seed

@@ -3830,7 +3830,7 @@ ISO 8601 `YYYY-MM-DD` 문자열은 zero-padded이므로 **문자열 정렬 = 시
 
 ## 5.2. Firestore 인덱스 (Round 2)
 
-쿼리 패턴별 필수 복합 인덱스. `firestore.indexes.json` 배포 시 이 표 기준이다. 단일 필드 조건이나 단일 필드 정렬은 Firestore 자동 단일 필드 인덱스를 사용하며, 복합 인덱스가 필요하지 않다.
+쿼리 패턴별 필수 복합 인덱스에 대한 **Round 2 결정 스냅샷**이다. 현재 배포 인덱스의 실제 목록은 [`firestore-data-model-contract.md`](firestore-data-model-contract.md) §Indexes와 루트 `firestore.indexes.json`을 기준으로 한다. 단일 필드 조건이나 단일 필드 정렬은 Firestore 자동 단일 필드 인덱스를 사용하며, 복합 인덱스가 필요하지 않다.
 
 | 용도 | Collection | 필드 (순서대로) | 정렬 |
 |------|-----------|----------------|------|
