@@ -43,7 +43,11 @@ final class LoginUITest: XCTestCase {
         assertExists(noButton, timeout: 10, message: "Invite prompt start-fresh button should appear")
         noButton.tap()
 
-        // === Step 3: Child Count → "1 Child" already selected → Next ===
+        // === Step 3: Child Count → choose one child → Next ===
+        let childCount = app.buttons["onboarding-child-count-single"]
+        assertExists(childCount, timeout: 5, message: "Child count option should appear")
+        childCount.tap()
+
         let nextBtn = app.buttons["dual-next"]
         assertExists(nextBtn, timeout: 5, message: "Next button should appear on child count")
         nextBtn.tap()
@@ -55,6 +59,14 @@ final class LoginUITest: XCTestCase {
         nameField.tap()
         nameField.typeText("Alex")
         dismissKeyboard(context: "child profile name")
+
+        // The profile field's keyboard Next advances to the date picker. The
+        // launch argument preselects a valid date, so confirm that date before
+        // continuing to the remaining profile controls.
+        let dateDone = app.buttons["onboarding-child-date-done"]
+        if dateDone.waitForExistence(timeout: 3) {
+            dateDone.tap()
+        }
 
         // Birthday: pre-filled by --childBirthDate=2021/06/15 so the selected
         // Kindergarten Guide creates future Todos visible on Home.
@@ -241,7 +253,7 @@ final class LoginUITest: XCTestCase {
             return
         }
 
-        for identifier in ["return", "Return", "done", "Done", "continue", "Continue"] {
+        for identifier in ["return", "Return", "done", "Done", "next", "Next", "continue", "Continue"] {
             let button = app.keyboards.buttons[identifier]
             if button.exists, button.isHittable {
                 button.tap()
@@ -258,7 +270,12 @@ final class LoginUITest: XCTestCase {
         }
 
         let doneLabel = app.keyboards.buttons.matching(
-            NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS %@", "done", "완료")
+            NSPredicate(
+                format: "label CONTAINS[c] %@ OR label CONTAINS %@ OR label CONTAINS[c] %@",
+                "done",
+                "완료",
+                "next"
+            )
         ).firstMatch
         if doneLabel.exists, doneLabel.isHittable {
             doneLabel.tap()

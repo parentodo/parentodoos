@@ -9,6 +9,17 @@ enum AppStrings {
     static func localized(_ key: String, defaultValue: String) -> String {
         NSLocalizedString(key, tableName: nil, bundle: .main, value: defaultValue, comment: "")
     }
+
+    static func format(
+        _ key: String,
+        defaultValue: String,
+        _ arguments: CVarArg...
+    ) -> String {
+        String(
+            format: localized(key, defaultValue: defaultValue),
+            arguments: arguments
+        )
+    }
 }
 
 // MARK: - LocalizedTextResolver

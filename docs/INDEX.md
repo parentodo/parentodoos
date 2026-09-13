@@ -63,6 +63,7 @@
 - [[two-track-reminder-strategy]] | [[fuzzy-date-reminder-strategy]]
 - [[service-overview]] | [[growth-stack-research]]
 - [[figma-validation-protocol]] | [[figma-app-validation-plan]] | [[visual-testing-guide-for-designer]]
+- [[onboarding-ui-improvement-plan]] — 온보딩 UI 진단과 단계별 개선 계획
 - [[i18n-figma-workflow-executive-summary-ko]] — Figma 기반 i18n 도입 요약 보고서
 - [[i18n-figma-workflow-research-ko]] — Figma 디자인 조직을 위한 Parentodo i18n 워크플로 리서치
 - [[ip-geolocation-privacy-guide]] | [[isoapp-ad-architecture]] | [[ideation]]

@@ -7,6 +7,7 @@ struct InviteCodeEntryView: View {
 
     @State private var viewModel: InviteCodeEntryViewModel
     @FocusState private var isFieldFocused: Bool
+    @AccessibilityFocusState private var isErrorFocused: Bool
 
     init(
         familyRepository: FamilyRepositoryProtocol,
@@ -25,113 +26,195 @@ struct InviteCodeEntryView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            OnboardingHeader(
+                stage: .family,
+                onBack: {
+                    viewModel.cancelSubmission()
+                    onBack()
+                }
+            )
+
             ScrollView {
-                VStack(spacing: 32) {
-                    VStack(spacing: 8) {
-                        Text("Enter Invite Code")
-                            .font(.zenMaru(20))
-                            .foregroundColor(.parentodoText)
+                VStack(spacing: OnboardingLayout.sectionSpacing) {
+                    VStack(spacing: DSSpacing.gapSm) {
+                        Text(
+                            AppStrings.localized(
+                                "onboarding.invite.code.title",
+                                defaultValue: "Enter your invite code"
+                            )
+                        )
+                        .font(.zenMaru(22, relativeTo: .title2))
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.center)
+                        .accessibilityAddTraits(.isHeader)
 
-                        Text("Enter the 6-digit code from your invite")
-                            .font(.zenMaru(14))
-                            .foregroundColor(.parentodoTextSecondary)
+                        Text(
+                            AppStrings.localized(
+                                "onboarding.invite.code.subtitle",
+                                defaultValue: "Enter the 6-digit code shared by your family member."
+                            )
+                        )
+                        .font(.zenMaruRegular(15, relativeTo: .body))
+                        .foregroundStyle(Color.onboardingSecondaryText)
+                        .multilineTextAlignment(.center)
                     }
-                    .padding(.top, 40)
+                    .frame(maxWidth: OnboardingLayout.contentMaxWidth)
 
-                    // Code input with visual slots
                     codeInputArea
 
                     if let errorMessage = viewModel.errorMessage {
-                        Text(errorMessage)
-                            .font(.zenMaru(14))
-                            .foregroundColor(.red)
-                            .transition(.opacity)
+                        OnboardingInlineError(
+                            message: errorMessage,
+                            identifier: "onboarding-invite-code-error"
+                        )
+                        .accessibilityFocused($isErrorFocused)
                     }
 
                     if viewModel.isLoading {
-                        ProgressView()
+                        Text(
+                            AppStrings.localized(
+                                "onboarding.invite.code.loading",
+                                defaultValue: "Checking the invite..."
+                            )
+                        )
+                        .font(.zenMaruRegular(14, relativeTo: .callout))
+                        .foregroundStyle(Color.onboardingSecondaryText)
                     }
                 }
+                .frame(maxWidth: OnboardingLayout.contentMaxWidth)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, OnboardingLayout.screenMargin)
+                .padding(.top, OnboardingLayout.sectionSpacing)
+                .padding(.bottom, DSSpacing.gapXl)
             }
-
-            DualBottomButtons(
-                backTitle: "Back",
-                nextTitle: "Join Family",
-                onBack: onBack,
-                onNext: { viewModel.submitCode(onResolved: onResolved) }
-            )
-            .opacity(viewModel.isReadyToSubmit ? 1 : 0.5)
-            .allowsHitTesting(viewModel.isReadyToSubmit)
+            .scrollDismissesKeyboard(.interactively)
         }
+        .background(Color.onboardingSurface)
         .navigationBarBackButtonHidden()
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            OnboardingBottomBar(
+                title: AppStrings.localized(
+                    "onboarding.invite.code.action",
+                    defaultValue: "Join family"
+                ),
+                loadingTitle: AppStrings.localized(
+                    "onboarding.invite.code.joining",
+                    defaultValue: "Joining family..."
+                ),
+                identifier: "onboarding-invite-code-submit",
+                isDisabled: !viewModel.isReadyToSubmit,
+                isLoading: viewModel.isLoading,
+                disabledReason: AppStrings.localized(
+                    "onboarding.invite.code.disabled",
+                    defaultValue: "Enter all 6 digits to continue."
+                ),
+                action: submitCode
+            )
+        }
         .onAppear { isFieldFocused = true }
+        .onChange(of: viewModel.errorMessage) { _, newValue in
+            if newValue != nil {
+                isErrorFocused = true
+            }
+        }
     }
 
     // MARK: - Code Input Area
 
     private var codeInputArea: some View {
         ZStack {
-            // Hidden text field that captures keyboard input
-            TextField("", text: Binding(
-                get: { viewModel.code },
-                set: { viewModel.code = $0 }
-            ))
+            HStack(spacing: OnboardingLayout.codeSlotSpacing) {
+                ForEach(0..<6, id: \.self) { index in
+                    digitSlot(at: index)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+
+            TextField("", text: codeBinding)
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
+                .submitLabel(.go)
                 .focused($isFieldFocused)
+                .textFieldStyle(.plain)
+                .foregroundStyle(.clear)
+                .tint(.clear)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: OnboardingLayout.controlMinHeight)
+                .contentShape(Rectangle())
+                .accessibilityLabel(
+                    AppStrings.localized(
+                        "onboarding.invite.code.accessibility",
+                        defaultValue: "6-digit invite code"
+                    )
+                )
+                .accessibilityValue(codeAccessibilityValue)
+                .accessibilityHint(
+                    AppStrings.localized(
+                        "onboarding.invite.code.accessibility_hint",
+                        defaultValue: "Enter the code, then activate Join family."
+                    )
+                )
+                .accessibilityIdentifier("onboarding-invite-code")
+                .disabled(viewModel.isLoading)
                 .onChange(of: viewModel.code) { _, newValue in
-                    let shouldSubmit = viewModel.filterInput(newValue)
-                    if shouldSubmit {
-                        isFieldFocused = false
-                        viewModel.submitCode(onResolved: onResolved)
-                    }
+                    _ = viewModel.filterInput(newValue)
                 }
-                .frame(width: 1, height: 1)
-                .opacity(0.01)
-
-            // Visual digit slots
-            HStack(spacing: 0) {
-                digitGroup(startIndex: 0, count: 3)
-
-                Spacer()
-                    .frame(width: 16)
-
-                digitGroup(startIndex: 3, count: 3)
-            }
-            .padding(.horizontal, 40)
-            .contentShape(Rectangle())
-            .onTapGesture { isFieldFocused = true }
+                .onSubmit(submitCode)
         }
+        .padding(.horizontal, DSSpacing.componentPaddingYSm)
     }
 
-    private func digitGroup(startIndex: Int, count: Int) -> some View {
-        HStack(spacing: 8) {
-            ForEach(0..<count, id: \.self) { offset in
-                let index = startIndex + offset
-                digitSlot(at: index)
-            }
+    private var codeBinding: Binding<String> {
+        Binding(
+            get: { viewModel.code },
+            set: { viewModel.code = $0 }
+        )
+    }
+
+    private var codeCharacters: [Character] {
+        Array(viewModel.code)
+    }
+
+    private var codeAccessibilityValue: String {
+        guard !codeCharacters.isEmpty else {
+            return AppStrings.localized(
+                "onboarding.invite.code.empty",
+                defaultValue: "No digits entered"
+            )
         }
+        return AppStrings.format(
+            "onboarding.invite.code.digit_count",
+            defaultValue: "%@, %d of 6 digits",
+            String(viewModel.code),
+            codeCharacters.count
+        )
     }
 
     private func digitSlot(at index: Int) -> some View {
-        let chars = Array(viewModel.code)
-        let hasDigit = index < chars.count
-        let isCursor = index == chars.count
-
-        return Text(hasDigit ? String(chars[index]) : "")
-            .font(.system(size: 28, weight: .semibold, design: .rounded))
-            .foregroundColor(.parentodoText)
-            .frame(width: 48, height: 56)
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Color.parentodoLighterGrey)
-            )
+        let hasDigit = codeCharacters.indices.contains(index)
+        let isCursor = index == codeCharacters.count && !viewModel.isLoading
+        return Text(hasDigit ? String(codeCharacters[index]) : "")
+            .font(.zenMaruMedium(26, relativeTo: .title2))
+            .foregroundStyle(.primary)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: OnboardingLayout.controlMinHeight)
+            .background(Color.onboardingSurfaceElevated)
             .overlay(
-                RoundedRectangle(cornerRadius: 12)
+                RoundedRectangle(cornerRadius: DSRadius.controlMd)
                     .stroke(
-                        isCursor ? Color.parentodoPink : Color.clear,
-                        lineWidth: 2
+                        isCursor
+                            ? Color.onboardingSelectionBorder
+                            : Color.onboardingBorder,
+                        lineWidth: isCursor ? 2 : 1
                     )
             )
+            .clipShape(RoundedRectangle(cornerRadius: DSRadius.controlMd))
+    }
+
+    private func submitCode() {
+        isFieldFocused = false
+        viewModel.submitCode(onResolved: onResolved)
     }
 }

@@ -13,6 +13,7 @@ struct RootView: View {
     @State private var hasCheckedSession = false
     @State private var resolvedInvite: Invite?
     @State private var joinInviteError: String?
+    @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
 
     var body: some View {
         Group {
@@ -48,7 +49,10 @@ struct RootView: View {
                 )
             }
         }
-        .animation(.easeInOut(duration: 0.3), value: appState.currentFlow)
+        .animation(
+            accessibilityReduceMotion ? nil : .easeInOut(duration: 0.3),
+            value: appState.currentFlow
+        )
         .onChange(of: appState.currentFlow) { old, new in
             // Only reset on logout (from .main to .login)
             if old == .main && new == .login {
@@ -57,7 +61,15 @@ struct RootView: View {
                     userRepository: userRepository,
                     geoRepository: geoRepository
                 )
+                resolvedInvite = nil
                 hasCheckedSession = true
+            }
+            // Leaving onboarding cancels a Universal Link invite path. Without
+            // this cleanup, returning to onboarding later would silently reuse
+            // the old invite instead of allowing a fresh-family path.
+            if old == .onboarding && new == .start {
+                resolvedInvite = nil
+                joinInviteError = nil
             }
             // Retry invite resolution after login — the token may have been
             // received before authentication, so Firestore lookup failed.
@@ -89,7 +101,10 @@ struct RootView: View {
                     if resolvedInvite != nil {
                         // Already-onboarded user always has a family → can't join another
                         resolvedInvite = nil
-                        joinInviteError = "You are already in a family."
+                        joinInviteError = AppStrings.localized(
+                            "onboarding.error.already_in_family",
+                            defaultValue: "You are already in a family."
+                        )
                     }
                     if ATTrackingManager.trackingAuthorizationStatus == .notDetermined {
                         appState.currentFlow = .att
@@ -104,11 +119,15 @@ struct RootView: View {
         .onChange(of: appState.pendingInviteToken) {
             Task { await resolveInviteIfNeeded() }
         }
-        .alert("Invite", isPresented: Binding(
+        .alert(
+            AppStrings.localized("onboarding.invite.alert.title", defaultValue: "Invite"),
+            isPresented: Binding(
             get: { joinInviteError != nil },
             set: { if !$0 { joinInviteError = nil } }
         )) {
-            Button("OK") { joinInviteError = nil }
+            Button(AppStrings.localized("app.action.ok", defaultValue: "OK")) {
+                joinInviteError = nil
+            }
         } message: {
             Text(joinInviteError ?? "")
         }

@@ -14,6 +14,26 @@ struct Child: Identifiable {
         case male = "Boy"
         case unknown = "Unknown"
         case female = "Girl"
+
+        var displayName: String {
+            switch self {
+            case .male:
+                return AppStrings.localized(
+                    "onboarding.child_profile.gender.boy",
+                    defaultValue: "Boy"
+                )
+            case .unknown:
+                return AppStrings.localized(
+                    "onboarding.child_profile.gender.unknown",
+                    defaultValue: "Not specified"
+                )
+            case .female:
+                return AppStrings.localized(
+                    "onboarding.child_profile.gender.girl",
+                    defaultValue: "Girl"
+                )
+            }
+        }
     }
 
     enum AvatarStyle: String, Equatable {

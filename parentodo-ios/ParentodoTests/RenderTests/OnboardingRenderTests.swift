@@ -34,6 +34,56 @@ struct OnboardingFlowViewExtendedRenderTests {
     }
 }
 
+// MARK: - Onboarding Screen Render Tests
+
+@Suite("Onboarding Screen Render")
+struct OnboardingScreenRenderTests {
+
+    @Test("renders child count in dark mode with accessibility text size")
+    @MainActor func renderChildCountAccessibility() {
+        let state = OnboardingState()
+        let view = ChildCountView(state: state, onBack: {})
+            .environment(\.sizeCategory, .accessibilityExtraExtraExtraLarge)
+            .preferredColorScheme(.dark)
+
+        let image = RenderTestHelpers.render(view)
+        #expect(image != nil)
+    }
+
+    @Test("renders child profile validation state")
+    @MainActor func renderChildProfileValidation() {
+        let state = OnboardingState()
+        state.selectChildCount(1, isTwins: false)
+        var view = ChildProfileView(state: state, onBack: {})
+        view.attemptedSubmit = true
+
+        let image = RenderTestHelpers.render(view)
+        #expect(image != nil)
+    }
+
+    @Test("renders guide selection screen")
+    @MainActor func renderGuideSelection() {
+        let state = OnboardingState()
+        state.selectChildCount(1, isTwins: false)
+        state.children = [
+            Child(
+                name: "Avery",
+                birthday: "2024/01/15",
+                gender: .unknown,
+                avatarStyle: .baby
+            )
+        ]
+
+        let view = GuideSelectionView(
+            state: state,
+            onBack: {},
+            onComplete: {}
+        )
+        let image = RenderTestHelpers.render(view)
+        #expect(image != nil)
+    }
+}
+
 // MARK: - NewEditView Extended Render Tests
 
 @Suite("NewEditView Extended Render")

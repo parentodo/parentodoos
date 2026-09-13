@@ -8,67 +8,135 @@ struct GuideSelectionView: View {
 
     @State private var previewGuide: Guide?
 
-    // Load once, not per render
     private let guides = GuideLoader.loadAll()
+
+    private var availableGuides: [Guide] {
+        guard !state.children.isEmpty else { return guides }
+        return guides.filter { guide in
+            state.children.contains { guide.isApplicable(to: $0) }
+        }
+    }
+
+    private var selectedGuideCount: Int {
+        state.selectedGuides.count
+    }
+
+    private var selectionSummary: String {
+        guard selectedGuideCount > 0 else {
+            return AppStrings.localized(
+                "onboarding.guides.required",
+                defaultValue: "Choose at least one Guide. Each Guide adds related Todos to matching child profiles."
+            )
+        }
+        return AppStrings.format(
+            "onboarding.guides.selection_summary",
+            defaultValue: "%d Guides will add Todos to matching child profiles.",
+            selectedGuideCount
+        )
+    }
 
     var body: some View {
         VStack(spacing: 0) {
+            OnboardingHeader(
+                stage: .guides,
+                onBack: onBack,
+                isBackDisabled: isCompleting
+            )
+
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    // Header - Figma: "Guides" / "Save many todos at once"
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(AppStrings.localized("onboarding.guides.title", defaultValue: "Guides"))
-                            .font(.system(size: 24, weight: .bold))
+                VStack(alignment: .leading, spacing: OnboardingLayout.sectionSpacing) {
+                    VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
                         Text(
                             AppStrings.localized(
-                                "onboarding.guides.subtitle",
-                                defaultValue: "Save many todos at once"
+                                "onboarding.guides.choose_title",
+                                defaultValue: "Choose help for your family"
                             )
                         )
-                            .font(.system(size: 16))
-                            .foregroundColor(.secondary)
-                    }
-                    .padding(.horizontal, 24)
-                    .padding(.top, 20)
+                        .font(.zenMaru(24, relativeTo: .title2))
+                        .foregroundStyle(.primary)
+                        .accessibilityAddTraits(.isHeader)
 
-                    // Guide cards
-                    VStack(spacing: 16) {
-                        ForEach(guides) { guide in
-                            Button {
-                                previewGuide = guide
-                            } label: {
+                        Text(
+                            AppStrings.localized(
+                                "onboarding.guides.choose_subtitle",
+                                defaultValue: "Select Guides to add useful Todos for the child profiles you entered."
+                            )
+                        )
+                        .font(.zenMaruRegular(15, relativeTo: .body))
+                        .foregroundStyle(Color.onboardingSecondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                        Text(selectionSummary)
+                            .font(.zenMaruMedium(14, relativeTo: .callout))
+                            .foregroundStyle(
+                                selectedGuideCount > 0
+                                    ? Color.onboardingPrimaryActionBackground
+                                    : Color.onboardingSecondaryText
+                            )
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("onboarding-guide-selection-summary")
+                    }
+                    .frame(maxWidth: OnboardingLayout.contentMaxWidth)
+
+                    if availableGuides.isEmpty {
+                        OnboardingInlineError(
+                            message: AppStrings.localized(
+                                "onboarding.guides.none_available",
+                                defaultValue: "No Guides are available for these child profiles yet."
+                            ),
+                            identifier: "onboarding-guides-empty"
+                        )
+                    } else {
+                        VStack(spacing: DSSpacing.gapLg) {
+                            ForEach(availableGuides) { guide in
                                 GuideSelectionCard(
                                     guide: guide,
-                                    isSelected: state.selectedGuides.contains(guide.id)
+                                    isSelected: state.selectedGuides.contains(guide.id),
+                                    targetText: targetText(for: guide),
+                                    onPreview: { previewGuide = guide },
+                                    onToggle: { toggleSelection(for: guide) }
                                 )
                             }
-                            .accessibilityIdentifier("onboarding-guide-\(guide.id)")
                         }
+                        .frame(maxWidth: OnboardingLayout.contentMaxWidth)
+                        .disabled(isCompleting)
                     }
-                    .padding(.horizontal, 24)
                 }
-                .padding(.bottom, 16)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, OnboardingLayout.screenMargin)
+                .padding(.top, DSSpacing.gapLg)
+                .padding(.bottom, DSSpacing.gapXl)
             }
-
-            // Dual buttons - "Next" stays available after at least one confirmed Guide.
-            DualBottomButtons(
-                backTitle: AppStrings.localized("app.action.back", defaultValue: "Back"),
-                nextTitle: nextButtonTitle,
-                backIdentifier: "onboarding-guide-back",
-                nextIdentifier: "onboarding-guide-next",
-                backDisabled: isCompleting,
-                nextDisabled: isCompleting || state.selectedGuides.isEmpty,
-                onBack: onBack,
-                onNext: onComplete
+        }
+        .background(Color.onboardingSurface)
+        .navigationBarBackButtonHidden()
+        .onAppear(perform: removeUnavailableSelections)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            OnboardingBottomBar(
+                title: nextButtonTitle,
+                loadingTitle: AppStrings.localized(
+                    "onboarding.state.saving",
+                    defaultValue: "Saving..."
+                ),
+                identifier: "onboarding-guide-next",
+                isDisabled: selectedGuideCount == 0,
+                isLoading: isCompleting,
+                disabledReason: AppStrings.localized(
+                    "onboarding.guides.required_short",
+                    defaultValue: "Choose at least one Guide to continue."
+                ),
+                action: onComplete
             )
         }
-        .navigationBarBackButtonHidden()
         .sheet(item: $previewGuide) { guide in
             GuideTodoTitlePreview(
                 guide: guide,
                 primaryTitle: previewPrimaryTitle(for: guide),
                 primaryIdentifier: "onboarding-guide-preview-confirm",
-                closeTitle: AppStrings.localized("app.action.cancel", defaultValue: "Cancel"),
+                closeTitle: AppStrings.localized(
+                    "app.action.cancel",
+                    defaultValue: "Cancel"
+                ),
                 closeIdentifier: "onboarding-guide-preview-close",
                 onPrimary: {
                     toggleSelection(for: guide)
@@ -80,17 +148,52 @@ struct GuideSelectionView: View {
     }
 
     private var nextButtonTitle: String {
-        if isCompleting {
-            return AppStrings.localized("app.state.saving", defaultValue: "Saving...")
+        guard !isCompleting else {
+            return AppStrings.localized(
+                "onboarding.state.saving",
+                defaultValue: "Saving..."
+            )
         }
-        return AppStrings.localized("app.action.next", defaultValue: "Next")
+        if selectedGuideCount == 1 {
+            return AppStrings.localized(
+                "onboarding.guides.add_one",
+                defaultValue: "Add 1 Guide"
+            )
+        }
+        return AppStrings.format(
+            "onboarding.guides.add_many",
+            defaultValue: "Add %d Guides",
+            selectedGuideCount
+        )
+    }
+
+    private func targetText(for guide: Guide) -> String {
+        guard !state.children.isEmpty else {
+            return AppStrings.localized(
+                "onboarding.guides.target.generic",
+                defaultValue: "Applies to matching child profiles"
+            )
+        }
+        let count = state.children.filter { guide.isApplicable(to: $0) }.count
+        return AppStrings.format(
+            "onboarding.guides.target.count",
+            defaultValue: "Applies to %d child profiles",
+            count
+        )
     }
 
     private func previewPrimaryTitle(for guide: Guide) -> String {
         if state.selectedGuides.contains(guide.id) {
-            return AppStrings.localized("settings.guide.remove", defaultValue: "Remove")
+            return AppStrings.localized(
+                "settings.guide.remove",
+                defaultValue: "Remove"
+            )
         }
         return AppStrings.localized("app.action.add", defaultValue: "Add")
+    }
+
+    private func removeUnavailableSelections() {
+        state.keepOnlyGuides(withIDs: Set(availableGuides.map(\.id)))
     }
 
     private func toggleSelection(for guide: Guide) {
@@ -99,76 +202,5 @@ struct GuideSelectionView: View {
         } else {
             state.selectedGuides.insert(guide.id)
         }
-    }
-}
-
-// MARK: - Guide Selection Card
-
-private struct GuideSelectionCard: View {
-    let guide: Guide
-    let isSelected: Bool
-
-    var body: some View {
-        HStack(spacing: 16) {
-            // Emoji icon area
-            Text(guide.icon)
-                .font(.system(size: 36))
-                .frame(width: 80, height: 80)
-                .background(
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color.parentodoPink.opacity(0.3),
-                                    Color.parentodoPink.opacity(0.15)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                )
-
-            // Title + subtitle + item count
-            VStack(alignment: .leading, spacing: 6) {
-                Text(guide.displayTitle)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(.primary)
-
-                Text(guide.displaySubtitle)
-                    .font(.system(size: 14))
-                    .foregroundColor(.secondary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-
-                Text(
-                    String(
-                        format: AppStrings.localized("content.guide.item_count", defaultValue: "%d items"),
-                        guide.items.count
-                    )
-                )
-                    .font(.system(size: 12))
-                    .foregroundColor(.parentodoPinkDark)
-            }
-
-            Spacer()
-
-            // Selection indicator
-            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 26))
-                .foregroundColor(isSelected ? .parentodoPinkDark : .gray.opacity(0.3))
-        }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color.white)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(
-                    isSelected ? Color.parentodoPinkDark : Color.gray.opacity(0.15),
-                    lineWidth: isSelected ? 2.5 : 1
-                )
-        )
-        .shadow(color: .black.opacity(0.04), radius: 6, y: 3)
     }
 }

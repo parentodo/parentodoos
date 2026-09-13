@@ -115,9 +115,9 @@ struct OnboardingFlowViewModelExtendedTests {
 
         #expect(vm.errorMessage(for: .inviteExpired) == "This invite has expired.")
         #expect(vm.errorMessage(for: .inviteAlreadyUsed) == "This invite has already been used.")
-        #expect(vm.errorMessage(for: .inviteNotFound) == "Invite not found.")
+        #expect(vm.errorMessage(for: .inviteNotFound) == "We couldn't find that invite. Check the code and try again.")
         #expect(vm.errorMessage(for: .alreadyInFamily) == "You are already in a family.")
-        #expect(vm.errorMessage(for: .familyNotFound) == "Family not found.")
+        #expect(vm.errorMessage(for: .familyNotFound) == "We couldn't find that family. Check the invite and try again.")
     }
 
     // MARK: - completeOnboarding guard

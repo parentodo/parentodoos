@@ -83,6 +83,48 @@ struct OnboardingStateAdditionalTests {
         #expect(state.selectedGuides.contains("Vaccinations"))
     }
 
+    @Test("keepOnlyGuides removes selections that no longer apply")
+    @MainActor func keepOnlyApplicableGuides() {
+        let state = OnboardingState()
+        state.selectedGuides = ["born-guide", "expecting-guide"]
+
+        state.keepOnlyGuides(withIDs: ["born-guide"])
+
+        #expect(state.selectedGuides == Set(["born-guide"]))
+    }
+
+    @Test("child count selection is explicit and prepares draft slots")
+    @MainActor func childCountSelectionPreparesDrafts() {
+        let state = OnboardingState()
+
+        #expect(state.hasSelectedChildCount == false)
+        state.selectChildCount(4, isTwins: false)
+
+        #expect(state.hasSelectedChildCount)
+        #expect(state.totalChildrenToRegister == 4)
+        #expect(state.childDrafts.count == 4)
+    }
+
+    @Test("child profile draft validates required fields and date policy")
+    func childProfileDraftValidation() {
+        let referenceDate = Date(timeIntervalSince1970: 1_735_689_600)
+        var draft = ChildProfileDraft()
+        #expect(draft.validation(referenceDate: referenceDate) == .nameRequired)
+
+        draft.name = "  Avery  "
+        #expect(draft.validation(referenceDate: referenceDate) == .dateRequired)
+
+        draft.birthDate = referenceDate.addingTimeInterval(86_400)
+        #expect(draft.validation(referenceDate: referenceDate) == .birthDateInFuture)
+
+        draft.isBorn = false
+        draft.birthDate = referenceDate.addingTimeInterval(-86_400)
+        #expect(draft.validation(referenceDate: referenceDate) == .dueDateInPast)
+
+        draft.birthDate = referenceDate.addingTimeInterval(86_400)
+        #expect(draft.validation(referenceDate: referenceDate) == nil)
+    }
+
     // MARK: - reset from different states
 
     @Test("reset from guideSelection returns to invitePrompt")

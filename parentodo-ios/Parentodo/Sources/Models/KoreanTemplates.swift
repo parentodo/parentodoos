@@ -60,6 +60,17 @@ struct Guide: Identifiable, Codable, Sendable {
     func displaySubtitle(locale: Locale) -> String {
         LocalizedTextResolver.resolve(localizedSubtitle, fallback: subtitle, locale: locale)
     }
+
+    func isApplicable(to child: Child) -> Bool {
+        switch anchorType {
+        case .dueDate:
+            return !child.isBorn
+        case .birthDate, .schoolEntryDate:
+            return child.isBorn
+        case .weddingDate:
+            return false
+        }
+    }
 }
 
 /// A single todo template within a set.

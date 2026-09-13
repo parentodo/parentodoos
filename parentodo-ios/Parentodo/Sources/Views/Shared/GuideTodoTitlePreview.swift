@@ -16,96 +16,99 @@ struct GuideTodoTitlePreview: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: DSSpacing.gapXl) {
                     header
                     titleList
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 24)
-                .padding(.bottom, 24)
+                .padding(.horizontal, OnboardingLayout.screenMargin)
+                .padding(.top, DSSpacing.gapXl)
+                .padding(.bottom, DSSpacing.gapXl)
             }
 
             bottomActions
         }
-        .background(Color.parentodoBg)
+        .background(Color.onboardingSurface)
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
             Text(guide.displayTitle)
-                .font(.system(size: 22, weight: .bold))
-                .foregroundColor(.primary)
+                .font(.zenMaru(22, relativeTo: .title2))
+                .foregroundStyle(.primary)
 
             Text(guide.displaySubtitle)
-                .font(.system(size: 14))
-                .foregroundColor(.secondary)
+                .font(.zenMaruRegular(14, relativeTo: .body))
+                .foregroundStyle(Color.onboardingSecondaryText)
 
             Text(
-                String(
-                    format: AppStrings.localized("content.guide.item_count", defaultValue: "%d items"),
+                AppStrings.format(
+                    "content.guide.item_count",
+                    defaultValue: "%d items",
                     guide.items.count
                 )
             )
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundColor(.parentodoPinkDark)
+            .font(.zenMaruMedium(13, relativeTo: .callout))
+            .foregroundStyle(Color.onboardingPrimaryActionBackground)
         }
     }
 
     private var titleList: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: DSSpacing.gapMd) {
             Text(
                 AppStrings.localized(
                     "content.guide.todo_preview.title",
                     defaultValue: "Todos in this Guide"
                 )
             )
-            .font(.system(size: 16, weight: .semibold))
-            .foregroundColor(.primary)
+            .font(.zenMaruMedium(16, relativeTo: .headline))
+            .foregroundStyle(.primary)
 
             VStack(spacing: 0) {
                 ForEach(sortedItems, id: \.id) { item in
-                    HStack(alignment: .top, spacing: 12) {
+                    HStack(alignment: .top, spacing: DSSpacing.gapMd) {
                         Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 16))
-                            .foregroundColor(.parentodoPinkDark)
+                            .font(.body)
+                            .foregroundStyle(Color.onboardingPrimaryActionBackground)
                             .padding(.top, 1)
 
                         Text(item.displayTitle)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(.primary)
+                            .font(.zenMaruMedium(15, relativeTo: .body))
+                            .foregroundStyle(.primary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(.vertical, 12)
+                    .padding(.vertical, DSSpacing.gapMd)
 
                     if item.id != sortedItems.last?.id {
-                        Divider().padding(.leading, 28)
+                        Divider().padding(.leading, DSSpacing.componentPaddingXMd)
                     }
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DSSpacing.componentPaddingXMd)
             .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Color.white)
+                RoundedRectangle(cornerRadius: DSRadius.surfaceMd)
+                    .fill(Color.onboardingSurfaceElevated)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(Color.gray.opacity(0.15), lineWidth: 1)
+                RoundedRectangle(cornerRadius: DSRadius.surfaceMd)
+                    .stroke(Color.onboardingBorder, lineWidth: 1)
             )
         }
     }
 
     private var bottomActions: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: DSSpacing.gapMd) {
             Button {
                 onClose()
             } label: {
                 Text(closeTitle)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.zenMaruMedium(16, relativeTo: .headline))
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(Color.gray.opacity(0.12))
-                    .foregroundColor(.primary)
-                    .cornerRadius(12)
+                    .frame(minHeight: OnboardingLayout.controlMinHeight)
+                    .padding(.vertical, DSSpacing.gapSm)
+                    .background(Color.onboardingSurfaceElevated)
+                    .foregroundStyle(.primary)
+                    .cornerRadius(DSRadius.surfaceMd)
             }
             .accessibilityIdentifier(closeIdentifier ?? "guide-todo-preview-close")
 
@@ -114,18 +117,20 @@ struct GuideTodoTitlePreview: View {
                     onPrimary()
                 } label: {
                     Text(primaryTitle)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.zenMaruMedium(16, relativeTo: .headline))
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(Color.parentodoPink)
-                        .foregroundColor(.white)
-                        .cornerRadius(12)
+                        .frame(minHeight: OnboardingLayout.controlMinHeight)
+                        .padding(.vertical, DSSpacing.gapSm)
+                        .background(Color.onboardingPrimaryActionBackground)
+                        .foregroundStyle(Color.onboardingPrimaryActionForeground)
+                        .cornerRadius(DSRadius.surfaceMd)
                 }
                 .accessibilityIdentifier(primaryIdentifier ?? "guide-todo-preview-primary")
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .background(Color.white)
+        .padding(.horizontal, OnboardingLayout.screenMargin)
+        .padding(.vertical, DSSpacing.gapSm)
+        .background(Color.onboardingSurface)
     }
 }

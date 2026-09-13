@@ -4,16 +4,16 @@ import SwiftUI
 
 extension Color {
     // Figma design tokens (extracted via Figma MCP)
-    static let parentodoPink = Color(hex: 0xFFAAAA)       // --vivid-pink: buttons, accents
-    static let parentodoPinkDark = Color(hex: 0xFFAAAA)    // same as vivid-pink in Figma
-    static let parentodoBg = Color.white                    // screen backgrounds
-    static let parentodoWarmBg = Color(red: 0.95, green: 0.93, blue: 0.91) // start screen bg
-    static let parentodoCardBg = Color.white                // card backgrounds
-    static let parentodoText = Color(hex: 0x616161)        // --dark-grey: primary text
-    static let parentodoTextSecondary = Color(hex: 0x9E9E9E) // --grey: secondary text
-    static let parentodoTextWarm = Color(hex: 0x7D6E6A)    // --warm-dark-grey: card text
-    static let parentodoLighterGrey = Color(hex: 0xF7F7F7) // --lighter-grey: borders
-    static let parentodoPinkButton = Color(hex: 0xFFAAAA)   // solid pink, not gradient
+    static let parentodoPink = Color.onboardingPrimaryActionBackground
+    static let parentodoPinkDark = Color.onboardingSelectionBorder
+    static let parentodoBg = Color.onboardingSurface
+    static let parentodoWarmBg = Color(red: 0.95, green: 0.93, blue: 0.91)
+    static let parentodoCardBg = Color.onboardingSurfaceElevated
+    static let parentodoText = Color(hex: 0x616161)
+    static let parentodoTextSecondary = Color.onboardingSecondaryText
+    static let parentodoTextWarm = Color(hex: 0x7D6E6A)
+    static let parentodoLighterGrey = Color.onboardingBorder
+    static let parentodoPinkButton = Color.onboardingPrimaryActionBackground
 
     // Hex initializer
     init(hex: UInt, alpha: Double = 1.0) {
@@ -35,14 +35,25 @@ enum Radius {
 // MARK: - Figma Font Helpers
 
 extension Font {
-    static func zenMaru(_ size: CGFloat) -> Font {
-        .custom("ZenMaruGothic-Bold", size: size)
+    static func zenMaru(
+        _ size: CGFloat,
+        relativeTo textStyle: Font.TextStyle = .body
+    ) -> Font {
+        .custom("ZenMaruGothic-Bold", size: size, relativeTo: textStyle)
     }
-    static func zenMaruRegular(_ size: CGFloat) -> Font {
-        .custom("ZenMaruGothic-Regular", size: size)
+
+    static func zenMaruRegular(
+        _ size: CGFloat,
+        relativeTo textStyle: Font.TextStyle = .body
+    ) -> Font {
+        .custom("ZenMaruGothic-Regular", size: size, relativeTo: textStyle)
     }
-    static func zenMaruMedium(_ size: CGFloat) -> Font {
-        .custom("ZenMaruGothic-Medium", size: size)
+
+    static func zenMaruMedium(
+        _ size: CGFloat,
+        relativeTo textStyle: Font.TextStyle = .body
+    ) -> Font {
+        .custom("ZenMaruGothic-Medium", size: size, relativeTo: textStyle)
     }
 }
 
@@ -57,19 +68,22 @@ struct BottomActionButton: View {
         VStack(spacing: 0) {
             Button(action: action) {
                 Text(title)
-                    .font(.zenMaru(16))            // Figma: H6 16px Bold
-                    .foregroundColor(.white)
+                    .font(.zenMaru(16, relativeTo: .headline))
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 52)             // Figma: h-52
-                    .background(Color.parentodoPink)
-                    .clipShape(RoundedRectangle(cornerRadius: 30)) // Figma: rounded-30
+                    .frame(minHeight: OnboardingLayout.controlMinHeight)
+                    .padding(.horizontal, DSSpacing.componentPaddingXLg)
+                    .padding(.vertical, DSSpacing.componentPaddingYSm)
+                    .foregroundStyle(Color.onboardingPrimaryActionForeground)
+                    .background(Color.onboardingPrimaryActionBackground)
+                    .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius))
             }
             .accessibilityIdentifier(identifier)
-            .padding(.horizontal, 24)             // Figma: px-24
-            .padding(.top, 20)                    // Figma: pt-20
-            .padding(.bottom, 36)                 // Figma: pb-36
+            .padding(.horizontal, DSSpacing.screenMarginLg)
+            .padding(.top, DSSpacing.componentPaddingXLg)
+            .padding(.bottom, DSSpacing.componentPaddingXLg)
         }
-        .background(Color.white)
+        .background(Color.onboardingSurface)
     }
 }
 
@@ -86,35 +100,62 @@ struct DualBottomButtons: View {
     var onNext: () -> Void
 
     var body: some View {
-        HStack(spacing: 20) {                    // Figma: gap-20
+        HStack(spacing: DSSpacing.gapXl) {
             Button(action: onBack) {
                 Text(backTitle)
-                    .font(.zenMaru(16))           // Figma: H6 16px Bold
-                    .foregroundColor(.white)
+                    .font(.zenMaru(16, relativeTo: .headline))
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 52)            // Figma: h-52
-                    .background(backDisabled ? Color.gray.opacity(0.5) : Color.parentodoPink)
-                    .clipShape(RoundedRectangle(cornerRadius: 30)) // Figma: rounded-30
+                    .frame(minHeight: OnboardingLayout.controlMinHeight)
+                    .padding(.horizontal, DSSpacing.componentPaddingXSm)
+                    .padding(.vertical, DSSpacing.componentPaddingYSm)
+                    .foregroundStyle(
+                        backDisabled
+                            ? Color.onboardingPrimaryActionDisabledForeground
+                            : Color.onboardingPrimaryActionBackground
+                    )
+                    .background(Color.onboardingSurface)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius)
+                            .stroke(
+                                backDisabled
+                                    ? Color.onboardingBorder
+                                    : Color.onboardingSelectionBorder,
+                                lineWidth: 1
+                            )
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius))
             }
             .disabled(backDisabled)
             .accessibilityIdentifier(backIdentifier)
 
             Button(action: onNext) {
                 Text(nextTitle)
-                    .font(.zenMaru(16))
-                    .foregroundColor(.white)
+                    .font(.zenMaru(16, relativeTo: .headline))
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 52)
-                    .background(nextDisabled ? Color.gray.opacity(0.5) : Color.parentodoPink)
-                    .clipShape(RoundedRectangle(cornerRadius: 30))
+                    .frame(minHeight: OnboardingLayout.controlMinHeight)
+                    .padding(.horizontal, DSSpacing.componentPaddingXSm)
+                    .padding(.vertical, DSSpacing.componentPaddingYSm)
+                    .foregroundStyle(
+                        nextDisabled
+                            ? Color.onboardingPrimaryActionDisabledForeground
+                            : Color.onboardingPrimaryActionForeground
+                    )
+                    .background(
+                        nextDisabled
+                            ? Color.onboardingPrimaryActionDisabledBackground
+                            : Color.onboardingPrimaryActionBackground
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius))
             }
             .disabled(nextDisabled)
             .accessibilityIdentifier(nextIdentifier)
         }
-        .padding(.horizontal, 24)             // Figma: px-24
-        .padding(.top, 20)                    // Figma: pt-20
-        .padding(.bottom, 36)                 // Figma: pb-36
-        .background(Color.white)
+        .padding(.horizontal, DSSpacing.screenMarginLg)
+        .padding(.top, DSSpacing.componentPaddingXLg)
+        .padding(.bottom, DSSpacing.componentPaddingXLg)
+        .background(Color.onboardingSurface)
     }
 }
 

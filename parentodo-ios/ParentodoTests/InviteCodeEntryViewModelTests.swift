@@ -119,4 +119,17 @@ struct InviteCodeEntryViewModelExtendedTests {
         #expect(vm.isLoading == true)
         #expect(vm.errorMessage == nil)
     }
+
+    @Test("cancelSubmission stops loading and invalidates the lookup")
+    @MainActor func cancelSubmission() {
+        let vm = makeVM()
+        vm.code = "123456"
+        vm.submitCode { _ in }
+        #expect(vm.isLoading == true)
+
+        vm.cancelSubmission()
+
+        #expect(vm.isLoading == false)
+        #expect(vm.errorMessage == nil)
+    }
 }

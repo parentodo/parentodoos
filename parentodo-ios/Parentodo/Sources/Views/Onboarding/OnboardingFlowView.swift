@@ -4,6 +4,10 @@ struct OnboardingFlowView: View {
     @Environment(AppState.self) private var appState
     @State private var onboardingState: OnboardingState
     @State private var viewModel: OnboardingFlowViewModel
+    @State private var showsCompletion = false
+
+    private let inviteToken: String?
+    private let inviteFamilyId: String?
 
     init(
         userRepository: UserRepositoryProtocol,
@@ -12,6 +16,9 @@ struct OnboardingFlowView: View {
         inviteToken: String? = nil,
         inviteFamilyId: String? = nil
     ) {
+        self.inviteToken = inviteToken
+        self.inviteFamilyId = inviteFamilyId
+
         let vm = OnboardingFlowViewModel(
             userRepository: userRepository,
             familyRepository: familyRepository,
@@ -21,9 +28,9 @@ struct OnboardingFlowView: View {
         )
         _viewModel = State(initialValue: vm)
 
-        // Skip invite prompt if we already have an invite from Universal Link
         let initialStep: OnboardingState.OnboardingStep = inviteToken != nil
-            ? .childCount : .invitePrompt
+            ? .childCount
+            : .invitePrompt
         let state = OnboardingState()
         state.step = initialStep
         _onboardingState = State(initialValue: state)
@@ -32,83 +39,170 @@ struct OnboardingFlowView: View {
     var body: some View {
         NavigationStack {
             Group {
-                switch onboardingState.step {
-                case .invitePrompt:
-                    InvitePromptView(
-                        onYes: { onboardingState.step = .inviteCodeEntry },
-                        onNo: { onboardingState.step = .childCount }
+                if showsCompletion {
+                    OnboardingCompletionView(
+                        childCount: onboardingState.children.count,
+                        guideCount: onboardingState.selectedGuides.count,
+                        joinedFamily: viewModel.effectiveInviteToken != nil,
+                        onContinue: finishCompletion
                     )
-                case .inviteCodeEntry:
-                    InviteCodeEntryView(
-                        familyRepository: viewModel.familyRepo,
-                        onResolved: { invite in
-                            viewModel.codeResolvedInvite = invite
-                            onboardingState.step = .childCount
-                        },
-                        onBack: { onboardingState.step = .invitePrompt }
+                } else if viewModel.isCreatingFamily {
+                    OnboardingSavingView(
+                        isJoining: viewModel.effectiveInviteToken != nil,
+                        onBack: {}
                     )
-                case .childCount:
-                    ChildCountView(state: onboardingState) {
-                        if viewModel.codeResolvedInvite != nil {
-                            viewModel.codeResolvedInvite = nil
-                            onboardingState.step = .invitePrompt
-                        } else {
-                            appState.currentFlow = .start
-                        }
-                    }
-                case .childProfile:
-                    ChildProfileView(state: onboardingState) {
-                        onboardingState.step = .childCount
-                    }
-                case .guideSelection:
-                    if viewModel.effectiveInviteToken != nil {
-                        Color.clear.onAppear { triggerCompleteOnboarding() }
-                    } else {
-                        GuideSelectionView(
-                            state: onboardingState,
-                            isCompleting: viewModel.isCreatingFamily
-                        ) {
-                            onboardingState.step = .childProfile
-                            onboardingState.currentChildIndex = max(
-                                0, onboardingState.currentChildIndex - 1
-                            )
-                            if !onboardingState.children.isEmpty {
-                                onboardingState.children.removeLast()
-                            }
-                        } onComplete: {
-                            triggerCompleteOnboarding()
-                        }
-                    }
+                } else {
+                    content
                 }
             }
         }
-        .alert("Error", isPresented: Binding(
-            get: { viewModel.joinError != nil },
-            set: { if !$0 { viewModel.joinError = nil } }
-        )) {
-            Button("OK") { viewModel.joinError = nil }
+        .navigationBarBackButtonHidden()
+        .background(Color.onboardingSurface)
+        .alert(
+            AppStrings.localized("app.alert.error", defaultValue: "Error"),
+            isPresented: Binding(
+                get: { viewModel.joinError != nil },
+                set: { if !$0 { viewModel.joinError = nil } }
+            )
+        ) {
+            Button(
+                AppStrings.localized(
+                    "onboarding.error.retry",
+                    defaultValue: "Try again"
+                )
+            ) {
+                triggerCompleteOnboarding()
+            }
+            Button(
+                AppStrings.localized("app.action.ok", defaultValue: "OK"),
+                role: .cancel
+            ) {
+                viewModel.joinError = nil
+            }
         } message: {
-            Text(viewModel.joinError ?? "")
+            Text(
+                viewModel.joinError
+                    ?? AppStrings.localized(
+                        "onboarding.error.generic",
+                        defaultValue: "We couldn't finish setup. Check your connection and try again."
+                    )
+            )
+        }
+        .onAppear(perform: synchronizeInvitePath)
+        .onChange(of: inviteToken) { _, _ in
+            synchronizeInvitePath()
         }
     }
 
+    @ViewBuilder
+    private var content: some View {
+        switch onboardingState.step {
+        case .invitePrompt:
+            InvitePromptView(
+                onYes: {
+                    viewModel.codeResolvedInvite = nil
+                    onboardingState.step = .inviteCodeEntry
+                },
+                onNo: {
+                    viewModel.codeResolvedInvite = nil
+                    onboardingState.step = .childCount
+                },
+                onBack: { appState.currentFlow = .start }
+            )
+        case .inviteCodeEntry:
+            InviteCodeEntryView(
+                familyRepository: viewModel.familyRepo,
+                onResolved: { invite in
+                    viewModel.codeResolvedInvite = invite
+                    onboardingState.step = .childCount
+                },
+                onBack: {
+                    viewModel.codeResolvedInvite = nil
+                    onboardingState.step = .invitePrompt
+                }
+            )
+        case .childCount:
+            ChildCountView(
+                state: onboardingState,
+                onBack: moveBackFromChildCount,
+                isInvited: viewModel.effectiveInviteToken != nil
+            )
+        case .childProfile:
+            ChildProfileView(
+                state: onboardingState,
+                onBack: { onboardingState.step = .childCount }
+            )
+        case .guideSelection:
+            GuideSelectionView(
+                state: onboardingState,
+                isCompleting: viewModel.isCreatingFamily,
+                onBack: moveBackFromGuides,
+                onComplete: triggerCompleteOnboarding
+            )
+        }
+    }
+
+    private func synchronizeInvitePath() {
+        viewModel.updateInvite(token: inviteToken, familyId: inviteFamilyId)
+        guard inviteToken != nil else { return }
+        if onboardingState.step == .invitePrompt || onboardingState.step == .inviteCodeEntry {
+            onboardingState.step = .childCount
+        }
+    }
+
+    private func moveBackFromChildCount() {
+        if viewModel.inviteToken != nil {
+            // Universal Link users entered onboarding from outside the flow.
+            appState.currentFlow = .start
+        } else if viewModel.codeResolvedInvite != nil {
+            // Code-based invite users should be able to review or replace the code.
+            onboardingState.step = .inviteCodeEntry
+        } else {
+            onboardingState.step = .invitePrompt
+        }
+    }
+
+    private func moveBackFromGuides() {
+        onboardingState.currentChildIndex = max(
+            onboardingState.totalChildrenToRegister - 1,
+            0
+        )
+        onboardingState.step = .childProfile
+    }
+
     private func triggerCompleteOnboarding() {
+        guard !viewModel.isCreatingFamily else { return }
         guard let uid = appState.currentUserUID else {
-            viewModel.joinError = "Your sign-in session expired. Please sign in again."
+            viewModel.joinError = AppStrings.localized(
+                "onboarding.error.session_expired",
+                defaultValue: "Your sign-in session expired. Please sign in again."
+            )
             appState.currentFlow = .login
             return
         }
         viewModel.completeOnboarding(
             uid: uid,
             onboardingState: onboardingState,
-            onSuccess: {
-                appState.currentFlow = .tutorial
-            },
+            onSuccess: showCompletion,
             onCrash: { error, action in
                 CrashLogger.recordError(
-                    error, context: ["action": action]
+                    error,
+                    context: ["action": action]
                 )
             }
         )
+    }
+
+    private func showCompletion() {
+        showsCompletion = true
+        Task {
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            guard !Task.isCancelled else { return }
+            finishCompletion()
+        }
+    }
+
+    private func finishCompletion() {
+        appState.currentFlow = .tutorial
     }
 }

@@ -11,10 +11,10 @@ final class OnboardingFlowViewModel {
     var joinError: String?
     var codeResolvedInvite: Invite?
 
-    /// Invite token from Universal Link (set at init)
-    let inviteToken: String?
-    /// Family ID from Universal Link (set at init)
-    let inviteFamilyId: String?
+    /// Invite token from Universal Link.
+    var inviteToken: String?
+    /// Family ID from Universal Link.
+    var inviteFamilyId: String?
 
     init(
         userRepository: UserRepositoryProtocol,
@@ -28,6 +28,11 @@ final class OnboardingFlowViewModel {
         self.familyDataStore = familyDataStore
         self.inviteToken = inviteToken
         self.inviteFamilyId = inviteFamilyId
+    }
+
+    func updateInvite(token: String?, familyId: String?) {
+        inviteToken = token
+        inviteFamilyId = familyId
     }
 
     // MARK: - Computed Properties
@@ -60,6 +65,7 @@ final class OnboardingFlowViewModel {
     ) -> Task<Void, Never>? {
         guard !isCreatingFamily else { return nil }
         isCreatingFamily = true
+        joinError = nil
 
         let childInputs = buildChildInputs(from: onboardingState)
 
@@ -77,7 +83,7 @@ final class OnboardingFlowViewModel {
                 if !familyResult.childMemberIds.isEmpty {
                     try await createTodosFromSelectedGuides(
                         childMemberIds: familyResult.childMemberIds,
-                        selectedSetIds: onboardingState.selectedGuides,
+                        selectedGuideIds: onboardingState.selectedGuides,
                         children: onboardingState.children,
                         childInputs: childInputs
                     )
@@ -93,7 +99,10 @@ final class OnboardingFlowViewModel {
                 isCreatingFamily = false
                 let action = effectiveInviteToken != nil
                     ? "joinFamily" : "createFamily"
-                joinError = "Could not \(action): \(error.localizedDescription)"
+                joinError = AppStrings.localized(
+                    "onboarding.error.generic",
+                    defaultValue: "We couldn't finish setup. Check your connection and try again."
+                )
                 onCrash(error, action)
             }
         }
@@ -116,15 +125,30 @@ final class OnboardingFlowViewModel {
     func errorMessage(for error: InviteError) -> String {
         switch error {
         case .inviteExpired:
-            return "This invite has expired."
+            return AppStrings.localized(
+                "onboarding.error.invite_expired",
+                defaultValue: "This invite has expired."
+            )
         case .inviteAlreadyUsed:
-            return "This invite has already been used."
+            return AppStrings.localized(
+                "onboarding.error.invite_used",
+                defaultValue: "This invite has already been used."
+            )
         case .inviteNotFound:
-            return "Invite not found."
+            return AppStrings.localized(
+                "onboarding.error.invite_not_found",
+                defaultValue: "We couldn't find that invite. Check the code and try again."
+            )
         case .alreadyInFamily:
-            return "You are already in a family."
+            return AppStrings.localized(
+                "onboarding.error.already_in_family",
+                defaultValue: "You are already in a family."
+            )
         case .familyNotFound:
-            return "Family not found."
+            return AppStrings.localized(
+                "onboarding.error.family_not_found",
+                defaultValue: "We couldn't find that family. Check the invite and try again."
+            )
         }
     }
 
@@ -165,12 +189,12 @@ final class OnboardingFlowViewModel {
     /// - birth_date/school_entry_date → born children
     private func createTodosFromSelectedGuides(
         childMemberIds: [String],
-        selectedSetIds: Set<String>,
+        selectedGuideIds: Set<String>,
         children: [Child],
         childInputs: [ChildInput]
     ) async throws {
         let allGuides = GuideLoader.loadAll()
-        let selectedGuides = allGuides.filter { selectedSetIds.contains($0.id) }
+        let selectedGuides = allGuides.filter { selectedGuideIds.contains($0.id) }
 
         for guide in selectedGuides {
             for (index, child) in children.enumerated() {
@@ -179,7 +203,7 @@ final class OnboardingFlowViewModel {
                 let input = childInputs[index]
                 let memberId = childMemberIds[index]
 
-                // Match template anchor type to child status
+                // Match Guide anchor type to child status
                 let matches: Bool
                 switch guide.anchorType {
                 case .dueDate:

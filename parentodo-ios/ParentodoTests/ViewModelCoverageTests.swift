@@ -290,9 +290,9 @@ struct OnboardingFlowViewModelTests {
         let vm = Self.makeSUT()
         #expect(vm.errorMessage(for: .inviteExpired).contains("expired"))
         #expect(vm.errorMessage(for: .inviteAlreadyUsed).contains("used"))
-        #expect(vm.errorMessage(for: .inviteNotFound).contains("not found"))
+        #expect(vm.errorMessage(for: .inviteNotFound).contains("find"))
         #expect(vm.errorMessage(for: .alreadyInFamily).contains("already"))
-        #expect(vm.errorMessage(for: .familyNotFound).contains("not found"))
+        #expect(vm.errorMessage(for: .familyNotFound).contains("find"))
     }
 
     @Test("buildChildInputs maps children correctly")
