@@ -52,11 +52,12 @@ stateDiagram-v2
         InvitePrompt --> ChildCount: "초대 없이 시작"
         ChildCount --> ChildProfile: 다음
         ChildProfile --> GuideSelection: 프로필 완료
-        GuideSelection --> JoinFamily: invite 있음이면 화면 표시 없이 자동 완료
-        GuideSelection --> GuidePreview: Guide 카드 탭
+        GuideSelection --> JoinFamily: 완료 버튼 + invite 있음 (저장 중 화면)
+        GuideSelection --> GuidePreview: Guide 미리보기 버튼
         GuidePreview --> GuideSelection: Todo 제목 미리보기 후 Add/Remove 확정 또는 Cancel
-        GuideSelection --> [*]: invite 없음 + 미리보기에서 Add 확정된 Guide가 1개 이상이면 완료 (onboarded=true 저장)
-        JoinFamily --> [*]: acceptJoinFamily 완료 (onboarded=true 저장)
+        GuideSelection --> CreateFamily: 완료 버튼 + invite 없음 + Guide 1개 이상 (저장 중 화면)
+        CreateFamily --> [*]: createFamily 및 선택 Guide Todo 생성 성공 → 완료 화면 (onboarded=true 저장)
+        JoinFamily --> [*]: joinFamily 및 선택 Guide Todo 생성 성공 → 완료 화면 (onboarded=true 저장)
     }
 
     Onboarding --> Tutorial: 온보딩 완료

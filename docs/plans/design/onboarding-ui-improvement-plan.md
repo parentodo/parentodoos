@@ -1,12 +1,12 @@
 > **문서 분류: 구현 계획**
-> **상태**: 구현 전 UI·UX 개선 계획
+> **상태**: 핵심 UI 구현 반영, 통합 QA 잔여
 
 # 온보딩 UI 개선 계획서
 
 > 작성일: 2026-09-13
 > 검토 기준: 현재 `dev/build`의 SwiftUI 구현
 > 대상: 로그인 이후 `InvitePromptView`부터 `GuideSelectionView`까지
-> 성격: 구현 전 UI·UX 개선 계획. 이 문서는 현재 동작을 변경하는 계약이 아니다.
+> **성격**: 초기 진단과 구현·검증 추적 문서. 현재 동작 계약은 `policies/`와 소스·테스트를 기준으로 한다.
 
 ## 1. 목적
 
@@ -47,7 +47,9 @@ Parentodo의 온보딩이 다음 목표를 만족하도록 개선한다.
 
 이번 검토는 소스와 정적 자산을 기준으로 했다. 실제 기기별 시각 검증과 VoiceOver 운용 검증은 구현 단계의 필수 작업으로 남긴다.
 
-## 3. 핵심 진단
+## 3. 초기 진단 (구현 전 기준)
+
+> 아래 표는 2026-09-13 구현 커밋(`6551615`) 이전의 문제 진단이다. 현재 문제로 재판정하지 않으며, 구현 반영 현황은 3.1절에 기록한다.
 
 | 우선순위 | 문제 | 사용자 영향 | 코드 근거 |
 |---|---|---|---|
@@ -67,6 +69,20 @@ Parentodo의 온보딩이 다음 목표를 만족하도록 개선한다.
 | P2 | 자녀 수 선택이 1명·쌍둥이·2명만 제공한다 | 3명 이상 가족이 흐름을 완료할 수 없다 | `ChildCountView` |
 | P2 | 자녀 프로필의 필드 라벨이 placeholder 중심이다 | 입력 후에도 각 값의 의미를 빠르게 확인하기 어렵다 | `ChildProfileView` |
 | P2 | 화면별 SwiftUI Preview와 상태별 렌더 검증이 부족하다 | 언어·글자 크기·오류 상태 회귀를 조기에 찾기 어렵다 | 온보딩 Views, Render Tests |
+
+### 3.1 구현 반영 현황
+
+2026-09-13 커밋 `6551615`에서 다음 핵심 동작이 소스에 반영되었다. 아래 상태는 코드 존재를 뜻하며, 실제 기기별 시각·VoiceOver·언어 smoke test 통과를 뜻하지 않는다.
+
+| 영역 | 현재 구현 근거 | 상태 |
+|---|---|---|
+| 공통 단계 표시·CTA·의미 기반 색상 | `DesignSystem/Tokens/OnboardingTokens.swift`, `Views/Onboarding/OnboardingComponents.swift` | 반영됨 |
+| 초대 경로·6자리 코드 제출·취소 시 늦은 응답 무효화 | `InvitePromptView.swift`, `InviteCodeEntryView.swift`, `InviteCodeEntryViewModel.swift` | 반영됨 |
+| 자녀 수 명시적 선택·쌍둥이·3~9명 조절 | `ChildCountView.swift`, `Navigation/AppState.swift`의 `OnboardingState` | 반영됨 |
+| 자녀 프로필 영구 라벨·필수값/날짜 검증·draft 보존·오류 포커스 | `ChildProfileView*.swift`, `OnboardingStateAdditionalTests.swift` | 반영됨 |
+| Guide 적용 대상 필터·미리보기와 선택 토글 분리·최소 1개 선택 | `TodoSetSelectionView.swift`, `GuideSelectionCard.swift` | 반영됨 |
+| 저장 중·완료·실패 상태와 가족 생성/합류 | `OnboardingFlowView.swift`, `OnboardingCompletionComponents.swift`, `OnboardingFlowViewModel.swift` | 반영됨 |
+| `en`·`ko`·`ja` 앱 크롬 문자열 및 Guide 표시 필드 | `Resources/Localizable.xcstrings`, `Models/LocalizationSupport.swift`, `LocalizationSupportTests.swift` | 반영됨; 전체 화면 smoke test 잔여 |
 
 ## 4. 목표 UI 원칙
 
@@ -231,7 +247,9 @@ Parentodo의 온보딩이 다음 목표를 만족하도록 개선한다.
 - Light, Dark, Increased Contrast, Differentiate Without Color를 검증한다.
 - 화면 전환과 상태 변화는 Reduce Motion을 존중한다.
 
-## 7. 구현 단계
+## 7. 구현 단계와 잔여 검증
+
+> Phase 1~3의 핵심 구현은 `6551615`에 반영되었다. 아래 완료 기준은 구현 사실과 별도로 남아 있는 접근성·기기·시각 검증을 추적한다.
 
 ### Phase 0 — 측정 기준 확정 (0.5~1일)
 
@@ -241,7 +259,7 @@ Parentodo의 온보딩이 다음 목표를 만족하도록 개선한다.
 
 **완료 기준**: 기준 캡처와 정책 결정이 문서 또는 이슈에 기록된다.
 
-### Phase 1 — 공통 토대와 P0 수정 (1~2일)
+### Phase 1 — 공통 토대와 P0 수정 (구현 반영, QA 잔여)
 
 1. 의미 기반 색상 토큰과 고대비 조합을 만든다.
 2. Zen Maru Gothic을 Dynamic Type text style에 연결한다.
@@ -249,25 +267,25 @@ Parentodo의 온보딩이 다음 목표를 만족하도록 개선한다.
 4. 하드코딩 문구를 String Catalog로 이동하고 `en`·`ko`·`ja`를 채운다.
 5. 오류와 로딩의 공통 표현을 만든다.
 
-**완료 기준**: 명암비, 200% 텍스트 확대, 세 언어 smoke test를 통과한다.
+**잔여 검증 기준**: 명암비, 200% 텍스트 확대, 세 언어 smoke test를 실제 환경에서 확인한다.
 
-### Phase 2 — 입력과 선택 화면 개선 (2~3일)
+### Phase 2 — 입력과 선택 화면 개선 (구현 반영, QA 잔여)
 
 1. 초대 여부와 코드 입력의 행동 계층을 수정한다.
 2. 자녀 수의 미선택 상태, 비색상 선택 표시, 3명 이상 경로를 구현한다.
 3. 자녀 프로필의 영구 라벨, validation, draft 보존, focus 흐름을 구현한다.
 4. 사진 기능을 구현하거나 오해를 만드는 행을 제거한다.
 
-**완료 기준**: 잘못된 필수 입력으로 다음 단계에 갈 수 없고, 뒤로/앞으로 이동해도 입력이 보존된다.
+**구현 근거 및 잔여 검증**: 필수 입력 차단과 draft 보존은 `ChildProfileView` 및 `OnboardingStateAdditionalTests`에 반영되었다. 작은 화면·키보드·뒤로/앞으로 이동의 실제 UI 검증은 남아 있다.
 
-### Phase 3 — Guide 선택과 완료 상태 개선 (1~2일)
+### Phase 3 — Guide 선택과 완료 상태 개선 (구현 반영, QA 잔여)
 
 1. 카드의 미리보기와 선택 행동을 분명히 한다.
 2. 선택 수와 적용 대상을 표시한다.
 3. 저장 중·성공·오류·재시도 상태를 완성한다.
 4. 적용 불가능한 Guide를 사전에 설명한다.
 
-**완료 기준**: 사용자가 선택 결과와 생성될 Todo 범위를 저장 전에 이해할 수 있다.
+**구현 근거 및 잔여 검증**: 선택 개수·대상 자녀·Guide 항목 미리보기와 저장/완료 상태는 온보딩 화면에 반영되었다. 실제 생성 결과와 네트워크 실패 복구의 통합 검증은 남아 있다.
 
 ### Phase 4 — 검증과 조정 (1~2일)
 
@@ -323,9 +341,9 @@ Parentodo의 온보딩이 다음 목표를 만족하도록 개선한다.
 | 접근성 | VoiceOver, Differentiate Without Color, Reduce Motion |
 | 경로 | 새 가족, 초대 코드, Universal Link, 복수 자녀, 태아 포함 |
 
-## 11. 의사결정 필요 항목
+## 11. 초기 의사결정 항목 (구현 전 기준)
 
-구현 전에 다음 사항을 확정해야 한다.
+아래 항목은 초기 구현 전에 확정해야 했던 항목이며, 현재 구현 기준 결정은 11.1절과 같다.
 
 1. Guide를 하나 이상 반드시 선택해야 하는가, 아니면 건너뛸 수 있는가?
 2. 3명 이상 자녀를 이번 개선 범위에서 지원할 것인가?

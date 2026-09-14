@@ -48,7 +48,7 @@ flowchart TD
     O -->|Yes| Q["'이미 가족에 속해있습니다'\n메시지 표시 → 메인"]
 
     P --> R["childCount → childProfile"]
-    R --> S["guideSelection step 진입 후\ninviteToken 있으면 화면 표시 없이\nacceptJoinFamily callable 실행"]
+    R --> S["GuideSelection에서 Guide를 선택하고 완료\ninviteToken 또는 코드 invite면\nacceptJoinFamily callable 실행"]
     S --> T["가족 합류 완료 ✅\n→ Tutorial → ATT → Main"]
 
     M --> U["초대 토큰 없음"]
@@ -92,13 +92,13 @@ stateDiagram-v2
         InvitePrompt --> ChildCount: 초대 없음
         ChildCount --> ChildProfile
         ChildProfile --> GuideSelection
-        GuideSelection --> JoinFamily: inviteToken 있음 / 코드 해석 invite 있음이면 화면 표시 없이 자동 완료
+        GuideSelection --> JoinFamily: inviteToken 또는 코드 invite + 완료 버튼 (저장 중 화면)
 
         GuideSelection --> GuidePreview: Guide 카드 탭
         GuidePreview --> GuideSelection: Add/Remove 확정 또는 Cancel
-        GuideSelection --> CreateFamily: invite 없음 + 선택된 Guide가 1개 이상
-        CreateFamily --> SetOnboarded
-        JoinFamily --> SetOnboarded
+        GuideSelection --> CreateFamily: invite 없음 + 선택된 Guide가 1개 이상 + 완료 버튼
+        CreateFamily --> SetOnboarded: 가족 생성 및 선택 Guide Todo 생성 성공
+        JoinFamily --> SetOnboarded: 가족 합류 및 선택 Guide Todo 생성 성공
         SetOnboarded --> [*]
     }
 
@@ -185,7 +185,7 @@ erDiagram
 | URL 수신 | `ParentodoApp.swift` | `onOpenURL` + `onContinueUserActivity` |
 | 토큰 저장 | `AppState.swift` | `pendingInviteToken: String?` |
 | 초대 해석 | `RootView.swift` | `resolveInviteIfNeeded()` → 인증된 `lookupFamilyInvite` callable |
-| 가족 합류 | `OnboardingFlowView.swift`, `OnboardingFlowViewModel.swift` | Universal Link invite는 `invitePrompt`를 건너뛰고, 코드 입력 invite는 `InviteCodeEntryView`에서 해석한 뒤 ViewModel이 `FamilyRepository.joinFamily()` 호출 |
+| 가족 합류 | `OnboardingFlowView.swift`, `OnboardingFlowViewModel.swift` | Universal Link invite는 `invitePrompt`를 건너뛰고, 코드 입력 invite는 `InviteCodeEntryView`에서 해석한다. 두 경로 모두 자녀 정보와 Guide 선택 후 완료 버튼을 눌러 ViewModel이 `FamilyRepository.joinFamily()`를 호출 |
 | 서버 수락 | `functions/index.js`, `functions/src/firestore-adapter.js` | `acceptJoinFamily` callable → Family/User/Member/invite 트랜잭션 |
 | Firestore / callable | `FamilyRepository.swift`, `FamilyInviteRepository.swift`, `FamilyDeletionLifecycleRepository.swift` | `createFamilyInvite`, `lookupFamilyInvite`, `acceptJoinFamily` callable 호출 |
 | 웹 랜딩 | `parentodo-web/public/invite.html` | 정적 HTML, 코드 표시 |
