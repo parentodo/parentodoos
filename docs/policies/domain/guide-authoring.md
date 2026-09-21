@@ -1,6 +1,6 @@
 # Guide JSON 작성 가이드
 
-> 최종 업데이트: 2026-06-23
+> 최종 업데이트: 2026-09-21
 > 대상: 가이드 콘텐츠 작성자 (개발자 + 기획자)
 
 ---
@@ -20,7 +20,7 @@ Guide는 "특정 시점에 부모가 해야 할 일"을 정의하는 JSON 파일
 
 ## 파일 위치 및 네이밍
 
-현재 번들 Guide 파일은 20개이며, 실제 로드 대상은 `GuideLoader`의 파일명 목록과 이 디렉터리의 JSON 파일이 함께 맞아야 한다.
+현재 `Resources/guides/`에는 Guide JSON 파일이 20개 있다. 이 중 `GuideLoader`에 등록되어 앱이 실제로 로드하는 파일은 19개이며, `us_ca_grade_8.json` 파일 자체는 존재하지만 아직 로더 목록에 등록되지 않았다.
 
 ```
 parentodo-ios/Parentodo/Resources/guides/
@@ -31,7 +31,7 @@ parentodo-ios/Parentodo/Resources/guides/
 ├── us_ca_baby_first_year.json
 ├── us_ca_back_to_school.json
 ├── us_ca_childcare_hunt.json
-├── us_ca_grade_8.json
+├── us_ca_grade_8.json                 # 현재 GuideLoader 미등록
 ├── us_ca_kindergarten_launch.json
 ├── us_ca_summer_coverage.json
 ├── us_ny_baby_first_year.json
