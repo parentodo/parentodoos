@@ -1,6 +1,6 @@
 # Guide JSON 작성 가이드
 
-> 최종 업데이트: 2026-09-21
+> 최종 업데이트: 2026-09-27
 > 대상: 가이드 콘텐츠 작성자 (개발자 + 기획자)
 
 ---
@@ -20,7 +20,7 @@ Guide는 "특정 시점에 부모가 해야 할 일"을 정의하는 JSON 파일
 
 ## 파일 위치 및 네이밍
 
-현재 `Resources/guides/`에는 Guide JSON 파일이 20개 있다. 이 중 `GuideLoader`에 등록되어 앱이 실제로 로드하는 파일은 19개이며, `us_ca_grade_8.json` 파일 자체는 존재하지만 아직 로더 목록에 등록되지 않았다.
+현재 `Resources/guides/`에는 Guide JSON 파일이 20개 있으며, `GuideLoader`의 번들 파일명 목록에도 20개가 등록되어 있다. `loadAll()`은 이 목록을 기기 지역으로 필터링해 로드하며, `us_ca_grade_8.json`도 등록 대상이다.
 
 ```
 parentodo-ios/Parentodo/Resources/guides/
@@ -31,7 +31,7 @@ parentodo-ios/Parentodo/Resources/guides/
 ├── us_ca_baby_first_year.json
 ├── us_ca_back_to_school.json
 ├── us_ca_childcare_hunt.json
-├── us_ca_grade_8.json                 # 현재 GuideLoader 미등록
+├── us_ca_grade_8.json                 # GuideLoader 등록
 ├── us_ca_kindergarten_launch.json
 ├── us_ca_summer_coverage.json
 ├── us_ny_baby_first_year.json
@@ -95,10 +95,10 @@ parentodo-ios/Parentodo/Resources/guides/
 
 앱은 `LocalizedTextResolver`를 통해 `localized_title` / `localized_subtitle`에서 현재 `Locale`에 맞는 값을 찾고, 없으면 `title` / `subtitle`로 fallback한다. 후보 순서는 언어-스크립트-지역(`zh-Hant-TW`) → 언어-지역(`ko-KR`, `ja-JP`) → 언어-스크립트(`zh-Hant`) → 언어(`ko`, `ja`) → 영어(`en`) → 기본 문자열이다.
 
-현재 테스트 계약:
+현재 번들 기준 및 작성 규약:
 
-- 모든 번들 Guide는 Guide/Item 표시 맵에 최소 `en`, `ko`, `ja`를 포함해야 한다.
-- 미국 주별 시장 Guide(`us_ca_*`, `us_tx_*`, `us_ny_*`)는 `en`, `es`, `zh`, `zh-Hant`, `vi`, `ko`, `tl`, `ja`를 포함해야 한다.
+- 현재 번들 20개 Guide와 163개 item은 Guide/Item 표시 맵에 최소 `en`, `ko`, `ja`를 포함한다.
+- 새로 추가하거나 수정하는 미국 주별 시장 Guide(`us_ca_*`, `us_tx_*`, `us_ny_*`)는 `en`, `es`, `zh`, `zh-Hant`, `vi`, `ko`, `tl`, `ja`를 포함해야 한다. 단, 현재 `us_ca_grade_8`은 이 확장 키가 없어 현지화 보완이 확인 필요 상태다.
 - `title`, `subtitle`, item `title`은 호환성용 fallback으로 계속 필수다.
 
 ```json
@@ -153,14 +153,15 @@ parentodo-ios/Parentodo/Resources/guides/
 
 ## schedule_rule — 일정 규칙 (핵심)
 
-각 항목의 일정을 정의하는 객체. 4개 필드로 구성된다.
+각 항목의 일정을 정의하는 객체. 5개 필드로 구성되며, `min_interval_from_previous`는 선택 필드다.
 
 ```json
 {
   "calendar": "gregorian",
   "distance": { "year": 2, "month": 7 },
   "target": { "weekOfMonth": 2 },
-  "window_duration": { "day": 7 }
+  "window_duration": { "day": 7 },
+  "min_interval_from_previous": null
 }
 ```
 
@@ -179,7 +180,7 @@ parentodo-ios/Parentodo/Resources/guides/
 | `"buddhist"` | 디코딩만 가능, Guide Todo 생성 전 검증에서 거부 |
 | `"iso8601"` | 디코딩만 가능, Guide Todo 생성 전 검증에서 거부 |
 
-> 코드 근거: `ScheduleRule.calendarMap`은 여러 identifier를 디코딩하지만, `TodoCreateMutationValidator.validateGuideItemSchedule`은 "Guide Todo schedule calendar must be Gregorian." 오류로 비그레고리안 Guide Todo 생성을 막는다. 2026-07-02 점검 기준 20개 번들 Guide의 163개 item은 모두 `"gregorian"`을 사용한다.
+> 코드 근거: `ScheduleRule.calendarMap`은 여러 identifier를 디코딩하지만, `TodoCreateMutationValidator.validateGuideItemSchedule`은 "Guide Todo schedule calendar must be Gregorian." 오류로 비그레고리안 Guide Todo 생성을 막는다. 2026-09-27 점검 기준 20개 번들 Guide의 163개 item은 모두 `"gregorian"`을 사용한다.
 
 ### 2. distance — anchor로부터의 상대 거리
 
@@ -291,7 +292,11 @@ distance로 이동한 달 안에서 **정확한 위치**를 지정한다. `null`
 
 > **Precision 결정 규칙**: day=7 또는 weekOfMonth/weekOfYear 키가 있으면 `week`, month 키가 있으면 `month`, year 키가 있으면 `year`, 그 외 day 값이 있으면 `period`.
 
-### 5. item 표시/분류 필드
+### 5. min_interval_from_previous — 이전 규칙과의 최소 간격 (선택)
+
+같은 Guide 구독의 이전 규칙 Todo와 다음 Todo 사이에 필요한 최소 간격을 `DateComponents`로 표현한다. 생략하거나 `null`이면 최소 간격 제약이 없다. 저장 시 지원되는 일정 단위는 `year`, `month`, `weekOfYear`, `day`다.
+
+### 6. item 표시/분류 필드
 
 각 `items[]` 항목은 다음 표시/분류 필드를 함께 가진다.
 
@@ -302,7 +307,7 @@ distance로 이동한 달 안에서 **정확한 위치**를 지정한다. `null`
 | `localized_title` | object\|null | 권장 | 언어별 Todo 제목 맵. `GuideItem.localizedTitle`로 디코딩된다. |
 | `schedule_rule` | object | ✅ | 위 일정 규칙 |
 | `sort_order` | number | ✅ | 시간순 정렬 키 |
-| `task_type` | string\|null | 권장 | 알림 트랙 분류용 불변 타입. 누락 시 안전 기본값(Track 1)으로 취급된다. |
+| `task_type` | string\|null | 권장 | 알림 트랙 분류용 불변 타입. 누락·미인식 값은 현재 구현에서 Track 2(Briefing)로 분류된다. |
 
 현재 `TaskType` 값은 `hard_legal_deadline`, `daily_recurring_habit`, `true_fuzzy_window`, `pre_event_countdown`, `annual_calendar_event`, `calendar_month_anchor`다.
 

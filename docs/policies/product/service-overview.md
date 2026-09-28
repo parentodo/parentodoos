@@ -32,7 +32,7 @@
 
 ### 2. Guide (육아 일정 가이드)
 
-자주 필요한 육아 Todo를 묶어서 제공하는 Guide는 `GuideLoader`가 기기 지역에 맞는 번들 JSON만 로드한다. 현재 `GuideLoader`에 등록된 로드 대상은 19개이며, 한국 2개·일본 2개·미국 15개로 구성된다. `Resources/guides/`에 있는 `us_ca_grade_8.json`은 아직 로더에 등록되지 않아 현재 앱에는 표시되지 않는다.
+자주 필요한 육아 Todo를 묶어서 제공하는 Guide는 `GuideLoader`가 기기 지역에 맞는 번들 JSON만 로드한다. 현재 `GuideLoader`의 등록 대상은 20개이며, 한국 2개·일본 2개·미국 16개로 구성된다. `Resources/guides/us_ca_grade_8.json`도 로더 목록에 등록되어 있다.
 
 | 지역 | 대표 번들 Guide | 내용 |
 |--------|----------------|------|

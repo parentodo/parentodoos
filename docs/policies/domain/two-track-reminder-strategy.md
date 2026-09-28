@@ -82,12 +82,12 @@ function classifyTrack(todo):
   return TRACK_2
 ```
 
-### Safety-First Default
+### 미인식 task type 기본 분류 (현재 구현)
 
-If a todo's `task_type` field is **missing or unrecognized**, the system classifies it
-as **Track 1** (Individual Reminder). This is the safe-direction default: it is better
-to over-notify with an individual reminder than to silently bury an unknown task in a
-briefing that might be skipped.
+`task_type` 필드가 **누락되었거나 미인식**이면 현재 구현은 **Track 2**(Briefing)로
+분류한다. `guideId == nil`인 커스텀 Todo도 `taskType` 값과 관계없이 Track 2로
+분류한다. 이 동작은 `TrackClassifier`와 `TwoTrackReminderTests`가 정의하는 현재
+구현 계약이다.
 
 ---
 
@@ -646,13 +646,11 @@ In all three scenarios, the parent's *intent* was reasonable (reduce noise),
 but the *outcome* causes real harm. The system protects parents from this
 class of mistake by making the dangerous direction impossible.
 
-#### Connection to the unknown-type fallback
+#### 미인식 타입 fallback과의 관계
 
-The same safety-direction principle drives the unknown task type fallback
-(see Safety-First Default above): unrecognized task types default to Track 1.
-Both rules share the same logic — when the system is uncertain, it chooses
-the path that **cannot cause a missed deadline**, even if it means occasional
-over-notification.
+미인식 타입 fallback은 현재 `TrackClassifier`의 자연스러운 묶음 처리 규칙을 따른다.
+즉 미인식·누락 타입과 커스텀 Todo는 Track 2로 분류되며, 알려진 타입은 위의
+분류표를 따른다.
 
 ---
 
@@ -674,7 +672,7 @@ rather than silently drop.
 | Scenario | What's missing | System behavior | Rationale |
 |---|---|---|---|
 | **No briefing times configured** | User never opened Settings | System defaults apply: Today 08:00, This Week Mon 09:00, Next Week Fri 18:00 | Pre-set defaults chosen for common parenting routines. No configuration step gates briefing delivery. |
-| **Unknown or missing task type** | `task_type` field absent or unrecognized in guide bundle JSON | Classified as **Track 1** (Individual Reminder) | Safe direction: over-notifying is better than silently burying an unknown task in a digest that might be skipped. |
+| **Unknown or missing task type** | `task_type` field absent or unrecognized in guide bundle JSON | Classified as **Track 2** (Briefing) | Current implementation groups unknown/legacy items with briefing work; custom Todos follow the same route. |
 | **No notification permissions** | User denied or hasn't granted push permission | Briefing content rendered as **in-app card** on the home screen timeline. Content identical to what the push would contain. | iOS requires explicit permission for push. The briefing schedule still runs internally; only the delivery channel changes. |
 | **User hasn't opened app in 7+ days** | No recent app session | Briefings continue to fire at default times via iOS local notifications. No "cold start" re-activation required. | Local notifications are scheduled ahead of time and don't require the app to be open. Parent sees them on lock screen. |
 | **All tasks in a window completed** | No pending items for today/this-week/next-week | Briefing fires with a short congratulatory message: "Nothing pending — you're on top of it!" | Positive reinforcement maintains the briefing habit. Parent learns to expect and trust the briefing cadence. |
@@ -710,7 +708,7 @@ QUIET_HOURS:
   # No briefings fire during quiet hours regardless of user settings
 
 CLASSIFICATION_DEFAULT:
-  unknown_task_type: track_1  # individual reminder, safe direction
+  unknown_task_type: track_2  # briefing; current TrackClassifier fallback
 
 NOTIFICATION_FALLBACK:
   push_denied: in_app_card    # same content, different delivery channel
@@ -768,7 +766,7 @@ explicitly documented here with rationale:
 | 5 | **System default briefing times pre-set** | Zero-config guarantee for parents who never open Settings. Defaults chosen based on common parenting routines. |
 | 6 | **Progressive exposure** (1/2/3 exposures based on distance) | Prevents notification fatigue from long-window items while ensuring nothing is missed as deadlines approach. |
 | 7 | **Briefing batching reduces notification count** | Batched/digest notifications show 35% higher engagement and 28% lower opt-out vs individual pings (HCI snooze study, 295 users over 1 year). |
-| 8 | **Unknown task types default to Track 1** | Safe-direction fallback: over-notifying is better than silently dropping an unrecognized task into a briefing. |
+| 8 | **Unknown task types default to Track 2** | Current implementation groups unknown/legacy items with briefing work; custom Todos use the same fallback. |
 
 ---
 

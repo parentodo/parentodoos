@@ -180,7 +180,7 @@ docs/figma-screenshot/{번호}_{화면이름}_{상태}.png
 │   ├── [버튼] "School orientation" ← 식별자: 없음 ⚠️
 │   ├── [버튼] "Meeting"     ← 식별자: 없음 ⚠️ (Tomorrow에도 동일 이름 존재!)
 │   └── [버튼] "Class visit" ← 식별자: 없음 ⚠️
-└── [탭 바] Home / Contents / Status / Settings ← 식별자: 없음 ⚠️
+└── [탭 바] Home / Contents / Activity / Status / Settings ← 식별자: 없음 ⚠️
 ```
 
 **⚠️ 문제**: 할일 항목들에 고유 식별자가 없어서, "Meeting"이 두 개 있으면 
