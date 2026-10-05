@@ -20,8 +20,10 @@ Every todo in Parentodo is notified through exactly one of two tracks:
 | **Feel** | "Do this now" | "Here's what's coming up" |
 
 This 2-track model dramatically simplifies the original 5-mode system (Fuzzy Window,
-Hard Countdown, Habit Streak, Hybrid Funnel, Calendar Anchor) while preserving
-coverage of all 6 task types discovered during the Agent Council research.
+Hard Countdown, Habit Streak, Hybrid Funnel, Calendar Anchor) while preserving the
+classification rules for all 6 task types defined by the app. The current bundled
+Guide JSON uses 5 of those types; `daily_recurring_habit` exists in the enum,
+scheduler, and tests but has no current bundled item.
 
 ---
 
@@ -82,12 +84,14 @@ function classifyTrack(todo):
   return TRACK_2
 ```
 
-### 미인식 task type 기본 분류 (현재 구현)
+### `task_type` 누락과 유효하지 않은 raw 값
 
-`task_type` 필드가 **누락되었거나 미인식**이면 현재 구현은 **Track 2**(Briefing)로
-분류한다. `guideId == nil`인 커스텀 Todo도 `taskType` 값과 관계없이 Track 2로
-분류한다. 이 동작은 `TrackClassifier`와 `TwoTrackReminderTests`가 정의하는 현재
-구현 계약이다.
+`task_type` 필드가 **누락**되면 `TaskType? == nil`이 되어 현재 구현은
+**Track 2**(Briefing)로 분류한다. `guideId == nil`인 커스텀 Todo도 `taskType` 값과
+관계없이 Track 2로 분류한다. 반면 `TaskType` enum에 없는 raw 문자열은 Guide JSON
+디코딩과 Firestore Todo canonical mapping에서 유효하지 않으며, Track 2로 조용히
+fallback하지 않는다. 이 동작은 `GuideLoader`, `TodoRepository`의 canonical mapping,
+`TrackClassifier`, `TwoTrackReminderTests`가 정의하는 현재 구현 계약이다.
 
 ---
 
@@ -240,15 +244,17 @@ Briefings batch multiple Track 2 todos into a single notification per window uni
 
 ### Briefing Window Units
 
-Only three window units exist — no monthly or quarterly windows:
+The app implements four briefing window units. `Within a Month` is a rolling
+30-day horizon; it is not a calendar-month or quarterly window:
 
 | Window | Scope | Default Alarm Time | Fires | Rationale |
 |---|---|---|---|---|
 | **Today** | Todos actionable today | **08:00 daily** | Every morning | Start-of-day awareness before the day gets away from you |
 | **This Week** | Todos actionable this Mon–Sun | **Monday 09:00** | Once per week | Weekly planning moment; Monday morning has highest engagement for planning tasks |
 | **Next Week** | Todos actionable next Mon–Sun | **Friday 18:00** | Once per week | Weekend planning window; gives parents time to prepare before the week starts |
+| **Within a Month** | Todos overlapping the next 30 days | **Sunday 20:00** | Once per week | Rolling lookahead for upcoming items that are outside this or next week |
 
-All default times are pre-set so briefings work **without any user configuration**.
+All four default times are pre-set so briefings work **without any user configuration**.
 
 ### Per-Unit Configurable Alarm Times
 
@@ -259,32 +265,34 @@ The system ships with sensible defaults; configuration is entirely optional.
 
 ```
 briefing_alarm_times:
-  today:     { time: "08:00", enabled: true }                    # fires daily
-  this_week: { time: "09:00", day: "monday", enabled: true }     # fires weekly
-  next_week: { time: "18:00", day: "friday", enabled: true }     # fires weekly
+  today:          { time: "08:00", enabled: true }                    # fires daily
+  this_week:      { time: "09:00", day: "monday", enabled: true }     # fires weekly
+  next_week:      { time: "18:00", day: "friday", enabled: true }     # fires weekly
+  within_a_month: { time: "20:00", day: "sunday", enabled: true }     # fires weekly
 ```
 
 Each window unit exposes two controls in Settings:
 
-| Control | Today | This Week | Next Week |
-|---|---|---|---|
-| **Alarm time** | Time picker (HH:MM) | Day-of-week + time picker | Day-of-week + time picker |
-| **Enabled toggle** | On / Off | On / Off | On / Off |
+| Control | Today | This Week | Next Week | Within a Month |
+|---|---|---|---|---|
+| **Alarm time** | Time picker (HH:MM) | Day-of-week + time picker | Day-of-week + time picker | Day-of-week + time picker |
+| **Enabled toggle** | On / Off | On / Off | On / Off | On / Off |
 
 - **Today** only needs a time picker — it fires every day at that time.
-- **This Week** and **Next Week** each need a day-of-week selector + time picker
-  (they fire once per week on the chosen day).
+- **This Week**, **Next Week**, and **Within a Month** each need a day-of-week selector
+  + time picker (they fire once per week on the chosen day).
 - Disabling a window suppresses that briefing notification but does **not** delete
-  its todos — they remain visible in-app and may still appear in other enabled windows.
+  its todos — they remain visible in-app, and disabling a window does not create an
+  alternate briefing assignment by itself.
 
 #### Alarm time constraints
 
 | Rule | Detail |
 |---|---|
 | **Quiet hours** | Alarm times are clamped to **07:00–21:00**. Setting 06:00 → 07:00; setting 23:00 → 21:00. |
-| **Minimum gap** | No two briefing alarms may fire within 30 minutes of each other on the same day. On conflict, the narrower-scope window wins (Today > This Week > Next Week) and the other shifts by +30 min. |
+| **Minimum gap** | No two briefing alarms may fire within 30 minutes of each other on the same day. On conflict, the narrower-scope window wins (Today > This Week > Next Week > Within a Month) and the other shifts by +30 min. |
 | **Day boundary** | "This Week" alarm day must be **Mon–Thu**; "Next Week" alarm day must be **Thu–Sun**. This prevents semantic overlap (e.g., "This Week" on Sunday is too late to plan). |
-| **Reset to default** | A single "Reset briefing times" action in Settings restores all three windows to system defaults. |
+| **Reset to default** | A single "Reset briefing times" action in Settings restores all four windows to system defaults. |
 
 #### Why per-unit times (not a single global alarm)
 
@@ -295,7 +303,7 @@ Parents have different routines for different time horizons:
 - **Next Week briefing** fits a **lookahead moment** — Friday evening, weekend prep mode.
 
 A single "briefing time" setting would force one of these rhythms to feel wrong.
-Three independent alarm times let each briefing land at the moment it's most useful —
+Four independent alarm times let each briefing land at the moment it's most useful —
 while the defaults ensure this works perfectly out of the box for parents who never
 open Settings.
 
@@ -340,12 +348,15 @@ function assignBriefingWindow(todo, today):
       return THIS_WEEK
   if todo.window_overlaps(next_week):
       return NEXT_WEEK
+  if todo.window_overlaps(within_30_days):
+      return WITHIN_A_MONTH
   // Not yet in any window — will be picked up when it enters range
   return NONE
 ```
 
-A single todo may appear in multiple briefing windows as time progresses
-(e.g., "this week" on Monday, then "today" on Wednesday).
+Each todo is assigned to one nearest applicable window per scheduling pass. For
+long windows, `exposureDates` controls whether the item is shown on its start,
+middle, and end exposure dates.
 
 ### Progressive Exposure Rule
 
@@ -411,7 +422,7 @@ like a helpful partner saying "here's what I found out for us this week."
 
 Construal Level Theory (CLT) — the psychological finding that people think about
 distant events abstractly (WHY) and near events concretely (HOW) (Trope &
-Liberman, 1998) — maps naturally onto the three briefing windows. As items move from distant to imminent, the tone
+Liberman, 1998) — maps naturally onto the four briefing windows. As items move from distant to imminent, the tone
 shifts from motivational context to concrete action:
 
 | Window | Construal Level | Tone | Framing | Example |
@@ -646,11 +657,11 @@ In all three scenarios, the parent's *intent* was reasonable (reduce noise),
 but the *outcome* causes real harm. The system protects parents from this
 class of mistake by making the dangerous direction impossible.
 
-#### 미인식 타입 fallback과의 관계
+#### 누락 타입 fallback과의 관계
 
-미인식 타입 fallback은 현재 `TrackClassifier`의 자연스러운 묶음 처리 규칙을 따른다.
-즉 미인식·누락 타입과 커스텀 Todo는 Track 2로 분류되며, 알려진 타입은 위의
-분류표를 따른다.
+누락 타입 fallback은 현재 `TrackClassifier`의 자연스러운 묶음 처리 규칙을 따른다.
+즉 누락 타입과 커스텀 Todo는 Track 2로 분류된다. enum에 없는 raw 값은 fallback
+대상이 아니라 Guide 로드/Firestore 매핑 오류다.
 
 ---
 
@@ -671,11 +682,12 @@ rather than silently drop.
 
 | Scenario | What's missing | System behavior | Rationale |
 |---|---|---|---|
-| **No briefing times configured** | User never opened Settings | System defaults apply: Today 08:00, This Week Mon 09:00, Next Week Fri 18:00 | Pre-set defaults chosen for common parenting routines. No configuration step gates briefing delivery. |
-| **Unknown or missing task type** | `task_type` field absent or unrecognized in guide bundle JSON | Classified as **Track 2** (Briefing) | Current implementation groups unknown/legacy items with briefing work; custom Todos follow the same route. |
+| **No briefing times configured** | User never opened Settings | System defaults apply: Today 08:00, This Week Mon 09:00, Next Week Fri 18:00, Within a Month Sun 20:00 | Pre-set defaults chosen for common parenting routines. No configuration step gates briefing delivery. |
+| **Missing task type** | `task_type` field absent in guide bundle JSON | Classified as **Track 2** (Briefing) | `TaskType? == nil` is the current fallback; custom Todos follow the same route. |
+| **Unrecognized raw task type** | `task_type` string is not a `TaskType` enum value | Guide JSON decode or Firestore Todo mapping fails; it is not silently classified | Add the enum, classifier, persistence mapping, and tests before shipping a new type. |
 | **No notification permissions** | User denied or hasn't granted push permission | Briefing content rendered as **in-app card** on the home screen timeline. Content identical to what the push would contain. | iOS requires explicit permission for push. The briefing schedule still runs internally; only the delivery channel changes. |
 | **User hasn't opened app in 7+ days** | No recent app session | Briefings continue to fire at default times via iOS local notifications. No "cold start" re-activation required. | Local notifications are scheduled ahead of time and don't require the app to be open. Parent sees them on lock screen. |
-| **All tasks in a window completed** | No pending items for today/this-week/next-week | Briefing fires with a short congratulatory message: "Nothing pending — you're on top of it!" | Positive reinforcement maintains the briefing habit. Parent learns to expect and trust the briefing cadence. |
+| **All tasks in a window completed** | No pending items for today/this-week/next-week/within-a-month | Briefing fires with a short congratulatory message: "Nothing pending — you're on top of it!" | Positive reinforcement maintains the briefing habit. Parent learns to expect and trust the briefing cadence. |
 | **No children added yet** | Profile setup incomplete | Briefings are suppressed (no empty notifications). First briefing fires automatically once a guide is activated and todos are generated. | Sending a blank briefing before any tasks exist would train the parent to ignore briefings. |
 | **Timezone change** | User travels or relocates | Briefing times follow the device's current local timezone. No manual adjustment needed. | iOS `UNCalendarNotificationTrigger` respects the device timezone automatically. |
 | **Multiple guides activated simultaneously** | Busy season (e.g., new baby + school enrollment) | All Track 2 tasks across all guides merge into the same briefing windows. No per-guide briefing separation. | One unified briefing per window prevents notification multiplication during busy periods. |
@@ -701,6 +713,11 @@ BRIEFING_DEFAULTS:
     day: friday
     frequency: weekly
     enabled: true
+  within_a_month:
+    time: "20:00"
+    day: sunday
+    frequency: weekly
+    enabled: true
 
 QUIET_HOURS:
   start: "21:00"
@@ -708,7 +725,8 @@ QUIET_HOURS:
   # No briefings fire during quiet hours regardless of user settings
 
 CLASSIFICATION_DEFAULT:
-  unknown_task_type: track_2  # briefing; current TrackClassifier fallback
+  missing_task_type: track_2          # briefing; current TrackClassifier fallback
+  unrecognized_task_type: invalid     # decode/mapping failure, not Track 2
 
 NOTIFICATION_FALLBACK:
   push_denied: in_app_card    # same content, different delivery channel
@@ -722,7 +740,7 @@ opens Settings. The expected outcome:
 1. Guide generates todos with auto-classified tracks
 2. Track 1 todos (if any) schedule individual reminders immediately
 3. Track 2 todos appear in the next applicable briefing window
-4. Briefings fire at system default times (08:00 / Mon 09:00 / Fri 18:00)
+4. Briefings fire at system default times (08:00 / Mon 09:00 / Fri 18:00 / Sun 20:00)
 5. Parent sees briefing on lock screen → taps to see details in-app
 6. No setup step was required at any point
 
@@ -731,24 +749,21 @@ will never adjust briefing times, and the system is designed so they never need 
 
 ---
 
-## Coverage Verification — All 6 Task Types
+## Current Bundle Coverage — 5 of 6 Task Types
 
-| Guide | Task Type | Track | How It's Handled |
-|---|---|---|---|
-| 05_government-procedures | Hard Legal Deadline | Track 1 | Individual countdown reminders, never suppressed |
-| 01_prenatal-checkup | Hard Legal Deadline | Track 1 | Individual reminders at appointment-relative offsets |
-| 03_depression-management | Daily Recurring Habit | Track 1 | Daily individual reminder + streak tracking |
-| 04_breastfeeding | Daily Recurring Habit | Track 1 | Daily individual reminder at user's preferred time |
-| 06–09_postpartum-recovery | Daily Recurring Habit | Track 1 | Daily individual reminder per routine |
-| 10_child-milestones | True Fuzzy Window | Track 2 | Briefings as milestone window approaches |
-| 11_vaccinations | True Fuzzy Window | Track 2 | Briefings; auto-promotes to Track 1 near window close |
-| 12_growth-development | True Fuzzy Window | Track 2 | Briefings during development window |
-| 00_baby-supplies | Pre-Event Countdown | Track 2 | Briefings; auto-promotes to Track 1 in final 20% |
-| 02_birth-preparation | Pre-Event Countdown | Track 2 | Briefings; auto-promotes to Track 1 in final 20% |
-| 17_daycare | Pre-Event Countdown | Track 2 | Briefings; auto-promotes to Track 1 in final 20% |
-| 18_elementary-enrollment | Pre-Event Countdown + Calendar Month | Track 2 | Briefings for long prep arc |
-| 19_elementary-events | Annual Calendar Event | Track 2 | Appears in "this week" / "today" briefings |
-| 13–16_baby-food | True Fuzzy Window + Daily Habit | Track 2 + Track 1 | Window items in briefings; daily feeding todos as Track 1 |
+The `TaskType` enum and reminder schedulers define six types, but the current
+`Resources/guides/` bundle (20 Guides, 163 items) contains five. The following
+counts are the current JSON inventory; `daily_recurring_habit` has no bundled
+item yet.
+
+| Task Type | Current item count | Representative bundled Guides | Track |
+|---|---:|---|---|
+| Hard Legal Deadline | 33 | `us_ca_*`, `us_ny_*`, `us_tx_*` baby/year and school Guides | Track 1 |
+| Daily Recurring Habit | 0 | No current bundled item; scheduler/model/tests exist | Track 1 when created |
+| True Fuzzy Window | 33 | US state baby, childcare, kindergarten, and summer Guides | Track 2 |
+| Pre-Event Countdown | 20 | `kr_birth_preparation`, US state baby/school Guides | Track 2 |
+| Annual Calendar Event | 56 | `kr_grade3_events`, Japanese school Guides, US school Guides | Track 2 |
+| Calendar Month Anchor | 21 | US state childcare, school, and seasonal Guides | Track 2 |
 
 ---
 
@@ -761,12 +776,12 @@ explicitly documented here with rationale:
 |---|---|---|
 | 1 | **Two tracks only** (not 5 modes) | 5 modes created implementation complexity disproportionate to UX benefit. Two tracks cover all 6 task types with less code and fewer edge cases. |
 | 2 | **Auto-classification by task type** (not user-chosen) | Sleep-deprived parents won't configure reminder modes per todo. The system knows the task type from the guide bundle JSON — use that knowledge. |
-| 3 | **Only 3 briefing windows** (today / this week / next week) | Monthly windows were too distant to be actionable. Three windows match how parents think about time: "today", "this week", "next week". |
+| 3 | **Four briefing windows** (today / this week / next week / within a month) | A rolling 30-day window adds lookahead without introducing a calendar-month or quarterly schedule. |
 | 4 | **Override only Track 2→Track 1** (never reverse) | Safety-direction principle: more notification is safer than less. Demoting a legal deadline to a digest risks real harm. |
 | 5 | **System default briefing times pre-set** | Zero-config guarantee for parents who never open Settings. Defaults chosen based on common parenting routines. |
 | 6 | **Progressive exposure** (1/2/3 exposures based on distance) | Prevents notification fatigue from long-window items while ensuring nothing is missed as deadlines approach. |
 | 7 | **Briefing batching reduces notification count** | Batched/digest notifications show 35% higher engagement and 28% lower opt-out vs individual pings (HCI snooze study, 295 users over 1 year). |
-| 8 | **Unknown task types default to Track 2** | Current implementation groups unknown/legacy items with briefing work; custom Todos use the same fallback. |
+| 8 | **Missing task types default to Track 2** | Current implementation groups nil/legacy items with briefing work; custom Todos use the same fallback. An unrecognized raw value is invalid rather than a fallback case. |
 
 ---
 

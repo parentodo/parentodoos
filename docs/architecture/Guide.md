@@ -15,6 +15,6 @@
 
 ## Notes
 
-- `GuideItem.taskType`이 `nil`이거나 미인식 값이면 현재 `TrackClassifier`가 Track 2(Briefing)로 분류한다. Guide가 없는 커스텀 Todo도 Track 2로 라우팅된다.
+- `GuideItem.taskType`이 `nil`이면 현재 `TrackClassifier`가 Track 2(Briefing)로 분류한다. Guide JSON의 enum 미지원 raw 값은 `GuideLoader` 디코딩에 실패해 해당 Guide가 로드되지 않는다. Guide가 없는 커스텀 Todo도 Track 2로 라우팅된다.
 - `GuideLoader.loadAll()`은 기기 로케일로 필터링하지만, 가족이 이미 활성화한 크로스 리전 Guide는 `FamilyDataStore.loadIfNeeded`에서 `GuideLoader.load(id:)`로 보충 로드된다.
 - `Guide`(번들 정의)와 `GuideRecord`(Firestore 인스턴스)는 별개 타입이다. `GuideRecord.sourceGuideId`로 연결된다.

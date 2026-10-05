@@ -1,6 +1,6 @@
 # Guide JSON 작성 가이드
 
-> 최종 업데이트: 2026-09-27
+> 최종 업데이트: 2026-10-04
 > 대상: 가이드 콘텐츠 작성자 (개발자 + 기획자)
 
 ---
@@ -307,9 +307,11 @@ distance로 이동한 달 안에서 **정확한 위치**를 지정한다. `null`
 | `localized_title` | object\|null | 권장 | 언어별 Todo 제목 맵. `GuideItem.localizedTitle`로 디코딩된다. |
 | `schedule_rule` | object | ✅ | 위 일정 규칙 |
 | `sort_order` | number | ✅ | 시간순 정렬 키 |
-| `task_type` | string\|null | 권장 | 알림 트랙 분류용 불변 타입. 누락·미인식 값은 현재 구현에서 Track 2(Briefing)로 분류된다. |
+| `task_type` | string\|null | 권장 | 알림 트랙 분류용 불변 타입. 필드가 누락되면 `taskType == nil`로 Track 2(Briefing)에 분류된다. enum에 없는 raw 값은 Guide JSON 디코딩과 Firestore Todo 매핑에서 유효하지 않다. |
 
 현재 `TaskType` 값은 `hard_legal_deadline`, `daily_recurring_habit`, `true_fuzzy_window`, `pre_event_countdown`, `annual_calendar_event`, `calendar_month_anchor`다.
+
+Guide JSON에 현재 enum에 없는 `task_type` 문자열을 추가하지 않는다. 새 타입을 도입할 때는 Swift enum, 분류기, 저장 매핑, 테스트를 함께 변경해야 한다.
 
 ---
 
