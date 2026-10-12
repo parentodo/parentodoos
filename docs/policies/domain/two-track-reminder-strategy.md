@@ -149,9 +149,11 @@ deadline passes. These are the highest-priority notifications in the entire syst
 - **Framing**: Always **HOW-first** — what documents, which office, what steps. No
   gradual WHY→WHAT→HOW progression. Legal deadlines need actionable info from the
   first notification.
-- **Budget exemption**: Hard Legal Deadline reminders are **never suppressed** by
-  the global notification budget. Missing a legal deadline because the app decided
-  to be quiet is the worst possible outcome.
+- **Budget exemption (policy target)**: Hard Legal Deadline reminders should not be
+  suppressed by the global notification budget. **현재 구현은 이 목표를 보장하지 않는다.**
+  `SlotAllocator`는 총 64개 슬롯으로 결과를 제한하며, 고정 알림이 슬롯을 모두
+  차지하면 동적 알림(법적 기한 알림 포함)이 제외될 수 있다. T-0/T-1은 동적 알림
+  중 높은 우선순위로 먼저 배정되지만 예산 예외는 아니다.
 - **Quiet hours override**: T-1 and T-0 reminders fire at 08:00 regardless of user
   quiet-hours settings. For deadlines expiring today, the parent must be informed
   in the morning.
@@ -164,6 +166,12 @@ deadline passes. These are the highest-priority notifications in the entire syst
   - "Not applicable" — removes task with confirmation
   The system **does not silently assume completion** and will continue reminding
   until an explicit acknowledgment is received.
+
+현재 소스 근거: `HardLegalScheduler.isSnoozeable`은 T-7/T-3만 허용하지만 이를 호출하는
+경로는 확인되지 않았다. `NotificationDelegate`는 모든 hard-legal 알림 카테고리에
+Snooze 액션을 등록한다. 따라서 T-1/T-0의 실제 비활성화와 1회·24시간 제한은 보장되지
+않으며, 누적 추적/재예약 경로도 확인되지 않았다. 현재 액션 카테고리에 있는 해결 선택은
+Done/Snooze뿐이므로 Scheduled/Need help/Not applicable도 구현된 선택지로 간주하지 않는다.
 
 ---
 
@@ -183,9 +191,12 @@ days breaks the habit formation cycle that the guide is designed to support.
 
 | Timing | Notification | Tone |
 |---|---|---|
-| **User-selected time** (default: 09:00) | "Time for your 10-minute breathing reset" | Warm invitation |
+| **09:00 (현재 기본값)** | "Time for your 10-minute breathing reset" | Warm invitation |
 | **+3 hours** (if not completed) | "Still time for today's breathing — even 5 minutes helps" | Gentle nudge, lowered bar |
 | **19:30** (if still not completed) | "Quick check-in before the day ends — one deep breath counts" | Last chance, micro-task |
+
+현재 앱 스케줄 경로는 초기 알림 시각 인자를 전달하지 않아 기본 09:00을 사용한다.
+스케줄러 API의 사용자 지정 인자만으로 사용자 설정 기능이 제공되는 것은 아니다.
 
 #### Rules
 
@@ -195,10 +206,10 @@ days breaks the habit formation cycle that the guide is designed to support.
   - ✅ "Still time today — even a short session helps"
   - ❌ "You missed yesterday's exercise"
   - ❌ "WARNING: streak broken"
-- **Budget exemption**: Daily habits are **exempt from the weekly push budget**
-  because their daily nature would immediately exhaust any weekly cap (7 daily
-  tasks × 1 push = 7/week, already over any reasonable budget). Constrained to
-  **max 1 initial push + 2 follow-ups per habit per day**.
+- **Budget exemption (policy target)**: Daily habits are intended to be exempt from
+  a weekly push budget and constrained to **max 1 initial push + 2 follow-ups per
+  habit per day**. 현재 weekly budget은 구현 근거가 없고, 알림은 64개 전체 슬롯 제한을
+  받는다.
 - **Miss recovery** (no escalation): If a habit is missed for **3+ consecutive
   days**, the system suggests a "reset plan" — reducing scope rather than
   increasing pressure:
@@ -207,9 +218,9 @@ days breaks the habit formation cycle that the guide is designed to support.
   The system **never gets louder** on repeated misses. It gets **smaller** — offering
   micro-tasks (research on progressive snooze degradation shows smaller asks
   outperform louder escalation for repeat-snooze scenarios).
-- **Streak cooldown**: After **21 consecutive days** of completion, the system
-  transitions to **every-other-day check-ins**. The habit is likely established;
-  continued daily pings risk fatigue without benefit.
+- **Streak cooldown (policy target)**: After **21 consecutive days** of completion,
+  the intended behavior is every-other-day check-ins. 현재 스케줄러는 쿨다운 중에도
+  매일 반복되는 초기 알림을 남기고 후속 알림만 생략하므로, 격일 알림은 구현되지 않았다.
 - **Snooze behavior**: Snoozing reschedules to the next follow-up interval. No
   escalation on repeated snooze. After 2 snoozes in one day, the system offers:
   "Skip today and try again tomorrow?"
@@ -217,6 +228,11 @@ days breaks the habit formation cycle that the guide is designed to support.
   (common during postpartum recovery weeks 2–8), the system may batch the initial
   morning reminders into a single notification: "Your 3 daily routines are ready:
   breathing, walk, journaling." Follow-ups remain individual per habit.
+
+현재 `HabitStreak` 모델과 스케줄러에는 회복 제안/쿨다운 로직이 있지만, 완료·미완료를
+기록하는 `recordHabitCompletion`/`recordHabitMiss`의 production 호출 경로는 확인되지
+않았다. Daily Habit도 현재 번들 Guide에는 0개다. 따라서 streak 기반 규칙과 위의 누적
+snooze 규칙은 현행 사용자 동작으로 보장되지 않는 정책 목표다.
 
 ---
 
@@ -258,8 +274,11 @@ All four default times are pre-set so briefings work **without any user configur
 
 ### Per-Unit Configurable Alarm Times
 
-Each briefing window has its own independent alarm time that the user can customize.
-The system ships with sensible defaults; configuration is entirely optional.
+각 브리핑 창의 시각/요일/활성화 설정을 담는 `BriefingConfig`와 Firestore 읽기·쓰기
+함수는 있다. 다만 현재 `SettingView`에는 설정 UI가 없고 `saveBriefingConfig`를 호출하는
+앱 경로도 확인되지 않았다. 저장 인코더는 `today`/`this_week`/`next_week`만 기록하고
+`within_a_month`는 누락한다. 아래 UI와 설정 규칙은 **제품 정책 목표**이며, 현재 사용자가
+앱에서 조정할 수 있는 기능으로 간주하지 않는다.
 
 **Settings model** (conceptual — each window is independently configurable):
 
@@ -271,7 +290,7 @@ briefing_alarm_times:
   within_a_month: { time: "20:00", day: "sunday", enabled: true }     # fires weekly
 ```
 
-Each window unit exposes two controls in Settings:
+각 창에 필요한 설정 컨트롤(현재 UI 미구현):
 
 | Control | Today | This Week | Next Week | Within a Month |
 |---|---|---|---|---|
@@ -285,7 +304,7 @@ Each window unit exposes two controls in Settings:
   its todos — they remain visible in-app, and disabling a window does not create an
   alternate briefing assignment by itself.
 
-#### Alarm time constraints
+#### Alarm time constraints (정책 목표)
 
 | Rule | Detail |
 |---|---|
@@ -293,6 +312,10 @@ Each window unit exposes two controls in Settings:
 | **Minimum gap** | No two briefing alarms may fire within 30 minutes of each other on the same day. On conflict, the narrower-scope window wins (Today > This Week > Next Week > Within a Month) and the other shifts by +30 min. |
 | **Day boundary** | "This Week" alarm day must be **Mon–Thu**; "Next Week" alarm day must be **Thu–Sun**. This prevents semantic overlap (e.g., "This Week" on Sunday is too late to plan). |
 | **Reset to default** | A single "Reset briefing times" action in Settings restores all four windows to system defaults. |
+
+현재 소스에는 개별 시간의 `clampToQuietHours()` 헬퍼만 있으며 이를 호출하는 앱 경로는
+확인되지 않았다. 30분 간격 조정과 요일 경계 검증도 구현 근거를 찾지 못했다. 따라서
+이 표의 제한은 현재 동작 보장이 아니라 구현 목표다.
 
 #### Why per-unit times (not a single global alarm)
 
@@ -603,16 +626,23 @@ eliminate this gap.
 3. The notification tone shifts from briefing-warm to action-urgent
 4. The todo cannot be returned to Track 2 (one-way operation)
 
+현재 구현 대조: 자동 승격 여부는 매 reschedule 때 다시 계산되고 Todo에 승격 상태를
+저장하지 않는다. 예를 들어 Calendar Month Anchor는 현재 달의 마지막 주에만 승격되어
+다음 달에 조건이 사라질 수 있다. `promoteManually`도 계산 함수만 있으며 production
+호출/저장 경로가 없다. 따라서 위의 영구적 단방향 보장은 현재 구현 계약이 아니다.
+
 ### Manual promotion (user-triggered)
 
-A parent can tap **"Remind me individually"** on any briefing item to promote
-it to Track 1. This is designed for situations the auto-classifier can't predict:
+제품 목표로는 부모가 브리핑 항목에서 **"Remind me individually"**를 눌러 Track 1로
+올릴 수 있다. 현재 `PromotionEngine.promoteManually` 계산 함수는 있지만, 앱 UI에서
+호출하는 경로는 확인되지 않았다. 이 동작은 아직 사용자 기능으로 제공되지 않는다.
+이 기능이 구현되면 다음 상황을 대상으로 한다:
 
 - "I keep forgetting to buy the car seat — just ping me directly"
 - "This vaccination is at a specific clinic that's only open Tuesdays"
 
-**Rules**:
-- One-way operation: once promoted, the todo stays on Track 1 permanently
+**정책 목표**:
+- Intended one-way operation: promotion 이후 Track 1에 유지
 - The UI shows a confirmation: "This item will get its own reminders instead
   of appearing in briefings. This can't be undone."
 - No limit on how many Track 2 items a parent can promote
@@ -671,6 +701,10 @@ The system is designed so that a parent who installs the app, selects a guide bu
 and never opens Settings will still receive correctly timed notifications for every
 task. This is the **zero-config guarantee**: briefings work without any user setup.
 
+이는 제품 목표이며 현재 코드가 모든 Todo의 전달을 보장한다는 뜻은 아니다. iOS 64개
+알림 슬롯 제한, 권한 거부 시 확인된 앱 내 대체 전달 경로 부재, 알림 재예약 전까지
+반복 브리핑 본문이 갱신되지 않는 점을 고려해야 한다.
+
 ### Why this matters for our users
 
 Sleep-deprived parents routinely skip onboarding, ignore settings screens, and may not
@@ -685,9 +719,9 @@ rather than silently drop.
 | **No briefing times configured** | User never opened Settings | System defaults apply: Today 08:00, This Week Mon 09:00, Next Week Fri 18:00, Within a Month Sun 20:00 | Pre-set defaults chosen for common parenting routines. No configuration step gates briefing delivery. |
 | **Missing task type** | `task_type` field absent in guide bundle JSON | Classified as **Track 2** (Briefing) | `TaskType? == nil` is the current fallback; custom Todos follow the same route. |
 | **Unrecognized raw task type** | `task_type` string is not a `TaskType` enum value | Guide JSON decode or Firestore Todo mapping fails; it is not silently classified | Add the enum, classifier, persistence mapping, and tests before shipping a new type. |
-| **No notification permissions** | User denied or hasn't granted push permission | Briefing content rendered as **in-app card** on the home screen timeline. Content identical to what the push would contain. | iOS requires explicit permission for push. The briefing schedule still runs internally; only the delivery channel changes. |
-| **User hasn't opened app in 7+ days** | No recent app session | Briefings continue to fire at default times via iOS local notifications. No "cold start" re-activation required. | Local notifications are scheduled ahead of time and don't require the app to be open. Parent sees them on lock screen. |
-| **All tasks in a window completed** | No pending items for today/this-week/next-week/within-a-month | Briefing fires with a short congratulatory message: "Nothing pending — you're on top of it!" | Positive reinforcement maintains the briefing habit. Parent learns to expect and trust the briefing cadence. |
+| **No notification permissions** | User denied or hasn't granted push permission | 현재 소스에서 권한 거부 시 브리핑 내용을 홈 화면 카드로 표시하는 경로는 확인되지 않았다. `permissionDenied` 상태는 있지만 카드 대체 전달은 구현 근거 부족. | iOS requires explicit permission for push. 앱 내 대체 전달은 별도 구현이 필요하다. |
+| **User hasn't opened app in 7+ days** | No recent app session | 이미 예약된 반복 브리핑은 계속 발화할 수 있지만 본문은 예약 시점 스냅샷이다. 앱 재예약 전 변경된 Todo 상태가 반영된다는 보장은 없다. | Local notifications are scheduled ahead of time and don't require the app to be open. |
+| **All tasks in a window completed** | No pending items for today/this-week/next-week/within-a-month | 노출 항목이 있고 그 항목에 활성 Todo가 없으면 현재 구현은 "Great job keeping up." 축하 알림을 만든다. 비노출 항목의 완료 여부까지 확인하지 않으며 노출일이 아니면 알림이 생성되지 않을 수 있다. | Positive reinforcement maintains the briefing habit. Parent learns to expect and trust the briefing cadence. |
 | **No children added yet** | Profile setup incomplete | Briefings are suppressed (no empty notifications). First briefing fires automatically once a guide is activated and todos are generated. | Sending a blank briefing before any tasks exist would train the parent to ignore briefings. |
 | **Timezone change** | User travels or relocates | Briefing times follow the device's current local timezone. No manual adjustment needed. | iOS `UNCalendarNotificationTrigger` respects the device timezone automatically. |
 | **Multiple guides activated simultaneously** | Busy season (e.g., new baby + school enrollment) | All Track 2 tasks across all guides merge into the same briefing windows. No per-guide briefing separation. | One unified briefing per window prevents notification multiplication during busy periods. |

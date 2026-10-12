@@ -1,6 +1,6 @@
 # Guide JSON 작성 가이드
 
-> 최종 업데이트: 2026-10-04
+> 최종 업데이트: 2026-10-11
 > 대상: 가이드 콘텐츠 작성자 (개발자 + 기획자)
 
 ---
@@ -125,6 +125,9 @@ parentodo-ios/Parentodo/Resources/guides/
 | `birth_date` | 아이의 생년월일 | 기념일, 예방접종 |
 | `due_date` | 출산예정일 | 출산 준비물 |
 | `school_entry_date` | 입학일 | 학교 행사 |
+| `wedding_date` | 결혼일 | enum과 스케줄 해석 코드에 존재하는 Phase 2 스키마 전용 anchor. 현재 번들 Guide 및 자녀 대상 적용 로직에서 사용할 수 있는 기능으로 간주하지 않는다. |
+
+`wedding_date`는 `AnchorType`/스케줄 해석에만 정의된 스키마 전용 값이다. `Guide.isApplicable`은 이 유형을 자녀에게 적용하지 않으며 현재 번들에도 없다.
 
 ### school_system — 학제 정보
 
