@@ -1,6 +1,6 @@
 # Guide JSON 작성 가이드
 
-> 최종 업데이트: 2026-10-11
+> 최종 업데이트: 2026-10-18
 > 대상: 가이드 콘텐츠 작성자 (개발자 + 기획자)
 
 ---
@@ -83,7 +83,7 @@ parentodo-ios/Parentodo/Resources/guides/
 |------|------|------|------|
 | `id` | string | ✅ | 고유 식별자. 파일명과 동일하게 |
 | `anchor_type` | string | ✅ | 기준일 유형 (아래 참조) |
-| `school_system` | object\|null | 조건부 | `anchor_type`이 `school_entry_date`일 때 필수 |
+| `school_system` | object\|null | 선택 | `school_entry_date`에 사용. `null` 또는 누락이면 한국 초등(3월 1일, 출생연도 +7) 기본값 적용 |
 | `title` | string | ✅ | 기본/폴백 가이드 제목. 현재 번들 Guide는 영어 기본값을 사용한다. |
 | `subtitle` | string | ✅ | 기본/폴백 가이드 부제목 |
 | `localized_title` | object\|null | 권장 | 언어별 표시 제목 맵. `Guide.localizedTitle`로 디코딩된다. |
@@ -523,7 +523,7 @@ Guide JSON에 현재 enum에 없는 `task_type` 문자열을 추가하지 않는
 
 - [ ] `guides/` 디렉토리에 `{국가}_{카테고리}.json` 생성
 - [ ] `id`가 파일명과 동일한지 확인
-- [ ] `anchor_type` 설정 (`school_entry_date`면 `school_system` 필수)
+- [ ] `anchor_type` 설정 (`school_entry_date`에서 한국 초등 기본값을 쓰지 않으면 `school_system` 명시)
 - [ ] 각 item의 `id`가 가이드 내에서 고유한지 확인
 - [ ] `sort_order`가 시간순으로 정렬되어 있는지 확인
 - [ ] 각 item의 `schedule_rule.calendar`가 `"gregorian"`인지 확인 (현재 Guide Todo 생성 검증은 비그레고리안 calendar를 거부)
@@ -563,10 +563,10 @@ Guide JSON에 현재 enum에 없는 `task_type` 문자열을 추가하지 않는
 
 `distance.month: 7`은 입학월(3월)에서 7개월 후 = 10월을 의미한다.
 
-### ❌ school_entry_date인데 school_system을 빠뜨린 경우
+### ❌ 한국 외 학제 Guide에서 school_system을 null로 둔 경우
 
 ```json
-// ❌ school_system 누락 → 한국 초등 기본값 적용됨
+// ❌ 한국 외 학제에서 school_system이 null → 한국 초등 기본값 적용됨
 {
   "anchor_type": "school_entry_date",
   "school_system": null,
