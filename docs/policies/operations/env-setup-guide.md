@@ -1,5 +1,7 @@
 # CI/CD 환경 변수 설정 가이드
 
+[이전 문서](../../archive/superseded/2026-11-02/policies/operations/env-setup-guide.md)는 역사 자료다.
+
 `parentodo-ios/.env` 파일에 채워야 할 값 목록과 각각 어디서 얻는지 설명합니다.
 
 > `.env`는 gitignore됨 — 절대 커밋하지 마세요.
@@ -106,7 +108,8 @@ bundle exec fastlane match init
 bundle exec fastlane match appstore
 
 # 3. 수동 배포 확인
-../scripts/tf-deploy.sh           # dev 앱·Functions 검증 및 TestFlight 배포
+../scripts/local-build.sh         # dev 배포 전 별도 빌드·테스트 검증
+../scripts/tf-deploy.sh           # 검증된 dev/build의 Functions, Rules 및 TestFlight 배포 (테스트 반복 안 함)
 bundle exec fastlane release     # prod TestFlight 배포
 ```
 

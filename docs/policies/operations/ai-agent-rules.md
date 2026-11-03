@@ -1,8 +1,10 @@
 # AI 에이전트 규칙
 
+[이전 문서](../../archive/superseded/2026-11-02/policies/operations/ai-agent-rules.md)는 역사 자료다. 상위 `AGENTS.md`의 규칙이 우선한다.
+
 ## Git 규약 (Conventional Commits)
 
-모든 커밋 메시지는 아래 형식을 따른다. `.githooks/commit-msg` hook이 자동 검증.
+모든 커밋 메시지는 아래 규약을 따른다. `.githooks/commit-msg`는 첫 줄의 type, 선택 scope 형식과 비어 있지 않은 설명을 검사한다. scope 목록과 설명의 소문자 시작 및 마침표 금지는 hook이 강제하지 않는다. Merge와 Revert 메시지는 검사에서 제외한다.
 
 - **형식**: `type(scope): description`
 - **type** (필수): `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `style`, `perf`, `ci`
@@ -26,7 +28,7 @@ docs: update service overview with new onboarding flow
 - `git stash` 생성/적용/삭제 **금지**
 - 요청받지 않으면 브랜치 변경 **금지**
 - 수정 전 반드시 `git status`, `git diff` 확인
-- 인식하지 못한 변경(다른 에이전트의 작업)을 발견하면 되돌리지 말고 계속 진행
+- 커밋되지 않은 변경이 있으면 작업 내용을 사용자에게 확인한다. 임의로 stash하거나 폐기하지 않는다.
 - 원자적(atomic) 커밋 생성 — 하나의 커밋에 하나의 논리적 변경만
 
 ## AI 위임 경계
@@ -71,7 +73,7 @@ git worktree remove ./claude/worktrees/<feature-name>
 **규칙:**
 - 코드를 수정하는 세션은 반드시 별도 worktree에서 실행
 - 메인 디렉토리는 문서 작업이나 빌드 전용으로만 사용
-- worktree 간 DerivedData 충돌 방지: 각 worktree에서 별도 빌드 캐시 사용됨
+- worktree 빌드와 테스트에는 `-derivedDataPath /tmp/wt-<name>`로 별도 캐시를 지정한다.
 - 작업 완료 후 feature 브랜치를 `dev/build`로 머지
 - ⚠️ Worktree iOS 빌드 전 Firebase plist 복사 필수 → [`docs/policies/operations/known-traps.md`](known-traps.md) 참조
 

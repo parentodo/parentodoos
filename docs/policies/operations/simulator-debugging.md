@@ -1,5 +1,7 @@
 # 시뮬레이터 디버깅 테크닉
 
+[이전 문서](../../archive/superseded/2026-11-02/policies/operations/simulator-debugging.md)는 역사 자료다.
+
 iOS 시뮬레이터에서 앱을 실행하면서 실시간 로그를 캡처하고 AI가 분석하는 디버깅 워크플로우.
 
 ## 도구
@@ -40,6 +42,7 @@ xcodebuild -project Parentodo.xcodeproj \
   -sdk iphonesimulator \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
   -configuration Debug \
+  -derivedDataPath /tmp/wt-operations \
   CODE_SIGN_STYLE=Automatic \
   DEVELOPMENT_TEAM=7PZY3LVVAR \
   CODE_SIGN_IDENTITY="Apple Development" \
@@ -47,7 +50,7 @@ xcodebuild -project Parentodo.xcodeproj \
 
 xcrun simctl boot "iPhone 17 Pro" 2>/dev/null
 xcrun simctl install booted \
-  ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator/Parentodo.app
+  /tmp/wt-operations/Build/Products/Debug-iphonesimulator/Parentodo.app
 ```
 
 > **주의**: `CODE_SIGNING_ALLOWED=NO` 사용 금지. 키체인 접근이 차단되어 Google Sign-In 등 인증 기능이 동작하지 않음.
@@ -112,7 +115,13 @@ xcrun simctl openurl booted "https://parentodo-4e4c6.firebaseapp.com/__/auth/act
    코드와 무관하게 실패한다. `df -h /tmp`로 확인하고 오래된
    `/private/tmp/parentodo-derived-*`를 정리한다.
 
-대상 UI 테스트만 재현할 때:
+대상 UI 테스트만 직접 재현해야 할 때는 먼저 별도 터미널에서 Auth와 Firestore 에뮬레이터를 시작하고 실행 상태를 유지한다.
+
+```bash
+firebase emulators:start --only auth,firestore --project parentodo-4e4c6
+```
+
+worktree마다 별도의 DerivedData 경로를 지정한다. 기본 테스트 경로는 `./scripts/local-build.sh`다.
 
 ```bash
 cd parentodo-ios
@@ -122,7 +131,7 @@ HOME=/private/tmp/parentodo-home \
 CLANG_MODULE_CACHE_PATH=/private/tmp/parentodo-clang-cache \
 xcodebuild test -project Parentodo.xcodeproj -scheme Parentodo \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
-  -derivedDataPath /private/tmp/parentodo-derived-onboarding-ui \
+  -derivedDataPath /tmp/wt-operations \
   -clonedSourcePackagesDirPath /private/tmp/parentodo-derived/SourcePackages \
   -skipPackageUpdates \
   -only-testing:ParentodoUITests/LoginUITest/testFullOnboarding \
@@ -177,11 +186,14 @@ worktree에서 시뮬레이터 빌드를 할 때는 추가 단계가 필요:
 # 1. Firebase plist 복사
 cp ../parentodoos/parentodo-ios/GoogleService-Info-dev.plist ./parentodo-ios/
 
-# 2. xcodegen 재생성 (plist가 있는 상태에서)
+# 2. xcodegen이 리소스로 등록할 수 있도록 먼저 복사
+cp parentodo-ios/GoogleService-Info-dev.plist parentodo-ios/Parentodo/Resources/GoogleService-Info.plist
+
+# 3. xcodegen 재생성
 cd parentodo-ios && xcodegen generate
 
-# 3. 빌드 (반드시 Automatic signing 사용)
-xcodebuild ... CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM=7PZY3LVVAR ...
+# 4. 빌드 시 worktree별 DerivedData와 서명 설정을 지정
+xcodebuild ... -derivedDataPath /tmp/wt-operations CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM=7PZY3LVVAR ...
 ```
 
 ## CrashLogger API

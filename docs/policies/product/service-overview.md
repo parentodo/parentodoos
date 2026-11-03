@@ -1,5 +1,7 @@
 # Parentodo (パレントゥドゥ) - 서비스 개요
 
+[이전 문서](../../archive/superseded/2026-11-02/policies/product/service-overview.md)는 역사 자료다. 아래 Figma 요약은 자녀 수 정정을 제외하고 현행 구현을 검증한 문서가 아니다.
+
 > Figma 디자인 분석 기반 서비스 요약
 > 소스: https://www.figma.com/design/kl944gKRmxe30KATkLOQKy/2pac?node-id=1-3873
 
@@ -26,7 +28,7 @@
 
 | 단계 | 화면 | 설명 |
 |------|------|------|
-| 1 | `onboarding01` | **자녀 수 입력** — "子供は何人ですか？(아이가 몇 명인가요?)" 태아 포함. 1~3명 + 쌍둥이 지원 |
+| 1 | `onboarding01` | **자녀 수 입력** — "子供は何人ですか？(아이가 몇 명인가요?)" 태아 포함. 현재 구현은 1명, 2명, 쌍둥이, 3명 이상을 제공하며 3~9명을 조절할 수 있다 (`ChildCountView.swift`). |
 | 2 | `onboarding02` | **자녀 프로필** — 사진, 이름, 생년월일, 성별 입력. 자녀가 여러 명이면 막내→가운데→첫째 순으로 등록 |
 | 3 | `onboarding03` | **Guide 선택** — 미리 구성된 육아 Todo Guide를 미리보고 한번에 추가 |
 

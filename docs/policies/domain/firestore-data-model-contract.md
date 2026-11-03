@@ -1,6 +1,8 @@
 # Firestore 데이터 모델 계약 (2026-08 구현 기준)
 
 > 범위: Phase 1 데이터 모델, iOS 클라이언트, Firestore Rules/Indexes, Cloud Functions lifecycle 자동화. Export 기능은 아직 구현하지 않고 이슈 아티팩트로 남긴다.
+>
+> 2026-11-02 `53bec87` 정적 확인은 Family purge 대상과 chain shift 실패 기록으로 한정한다. 나머지 Rules, indexes, 서버 배포 상태와 lifecycle은 전수 검증하지 않았다. 보안과 삭제 정책은 별도 수동 리뷰가 필요하다. [이전 원문](../../archive/superseded/2026-11-02/policies/domain/firestore-data-model-contract.md)은 역사 기록이다.
 
 ## 컬렉션
 
@@ -51,11 +53,11 @@ Rules가 하지 않는 항목:
 
 - `purgeExpiredArchivedTodos`: 24시간마다 실행되어 `status == archived && pending_purge_at <= now`인 Todo와 해당 Todo를 참조하는 Activity를 batch 삭제한다.
 - `purgeExpiredTerminalOperations`: 24시간마다 실행되어 `updated_at`이 7일보다 오래된 `acknowledged`/`rejected` operation만 청크 삭제하고 `queued` operation은 보존한다.
-- `purgeExpiredDeletedFamilies`: 24시간마다 실행되어 `scheduled_hard_delete_at <= now`이고 `deleted_at`이 있는 Family를 검사한다. `active_parent_user_ids`가 남아 있으면 eligible로 판정하지 않으며, eligible Family의 사용자 링크(`users.family_id/member_id`)를 해제하고 `members`, `todos`, `activities`, `guideSubscriptions`, `invites`, `guides` 하위 컬렉션을 청크 단위로 삭제한 뒤 남은 문서가 없으면 Family 문서를 삭제한다.
+- `purgeExpiredDeletedFamilies`: 24시간마다 실행되어 `scheduled_hard_delete_at <= now`이고 `deleted_at`이 있는 Family를 검사한다. `active_parent_user_ids`가 남아 있으면 eligible로 판정하지 않는다. 서버는 eligible Family의 사용자 링크를 해제하고 `members`, `todos`, `activities`, `guideSubscriptions`, `invites`, `operations`, `guides`, `lifecycleOperations`, `lifecycleMarkers`를 청크 단위로 삭제한다. 중첩 `lifecycleOperationTargets`의 `items`와 부모 문서도 별도로 정리한다. 지정된 대상에 잔여 문서가 없으면 Family 문서를 삭제한다. 근거: `functions/src/lifecycle.js`의 `FAMILY_HARD_DELETE_SUBCOLLECTIONS`, `functions/src/firestore-adapter.js`의 `deleteFamilySubcollectionChunk`.
 - `onMemberUpdatedParentodoDev` / `onMemberUpdatedParentodoProd`: Member의 anchor 변경 시 pending Todo window를 재계산하고, `deleted_at` 설정 시 member hard-delete cascade, `archived_at` 설정 시 member archive cascade를 실행한다.
 - `onMemberDeletedParentodoDev` / `onMemberDeletedParentodoProd`: Member 문서 삭제 이벤트에서 관련 Todo archive 및 Guide subscription 삭제 cascade를 실행한다.
 - `onGuideUpdatedParentodoDev` / `onGuideUpdatedParentodoProd`: `guides/{guideId}` 문서가 업데이트될 때 `update_policy == "critical"`이고 버전이 증가한 경우, `guide_id`/`guide_version`으로 대상 구독을 찾고 서버 batch로 구독 버전과 대상 Todo window를 갱신한다.
-- `commitChainShift`: 인증된 callable 함수로 chain shift 업데이트를 서버 batch로 커밋하며, 실패 시 Activity에 실패 기록을 남긴다.
+- `commitChainShift`: 인증된 callable 함수로 chain shift를 서버 transaction에서 처리한다. 계획 단계의 `stale_updated_at` 충돌 결과는 Activity에 기록한다. 인증 오류 등 모든 실패에 Activity가 남는 것은 아니다. 근거: `functions/src/firestore-adapter.js`의 `commitChainShift`, `functions/src/lifecycle.js`의 `chainShiftConflictResult`.
 - `createCustomTodos`: 인증된 callable 함수로 커스텀 Todo 생성을 서버 경계에서 처리하며, operation ID로 idempotency를 보장한다.
 - `transitionTodoStatus`: 인증된 callable 함수로 Todo 상태 전환을 서버 경계에서 처리하며, operation ID와 최신 `updated_at` precondition을 사용한다.
 - `archiveTodo`, `restoreTodo`, `hardDeleteExpiredTodo`: 인증된 Todo lifecycle callable 함수다. operation ID와 최신 `updated_at` precondition을 받아 archive·restore·보존 기간이 지난 Todo의 hard delete를 서버에서 처리한다.

@@ -1,0 +1,20 @@
+# Guide
+
+**Kind:** Model
+**Source:** parentodo-ios/Parentodo/Sources/Models/KoreanTemplates.swift
+
+## Responsibility
+
+앱 번들에 JSON 파일로 묶인 육아 일정 가이드 정의다. `GuideItem` 목록과 `anchorType`을 포함하며, 사용자가 선택하면 `TodoRepository.createFromGuide`가 `ScheduleResolver`를 통해 각 아이템을 `Todo`로 변환한다. `GuideLoader`가 기기 로케일 기반으로 로드한다.
+
+## Key relationships
+
+- [[archive/data-model/legacy/parentodo-master-document]]
+- [[architecture/TodoRepository]]
+- [[architecture/FamilyDataStore]]
+
+## Notes
+
+- `GuideItem.taskType`이 `nil`이면 레거시 아이템으로 Track 1 안전 기본값이 적용된다.
+- `GuideLoader.loadAll()`은 기기 로케일로 필터링하지만, 가족이 이미 활성화한 크로스 리전 Guide는 `FamilyDataStore.loadIfNeeded`에서 `GuideLoader.load(id:)`로 보충 로드된다.
+- `Guide`(번들 정의)와 `GuideRecord`(Firestore 인스턴스)는 별개 타입이다. `GuideRecord.sourceGuideId`로 연결된다.
