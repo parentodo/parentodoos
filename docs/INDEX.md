@@ -22,6 +22,7 @@
 - [[policies/domain/guide-authoring]] — Guide JSON 작성 규약
 - [[policies/domain/family-invite-flow]] — 가족 초대 플로우
 - [[policies/domain/two-track-reminder-strategy]] — 2-트랙 알림 정책
+- [[policies/domain/promoted-individual-reminders]] — 자동 승격 Todo의 개별 예약 기본값과 구현 한계
 
 ### 제품·내비게이션
 

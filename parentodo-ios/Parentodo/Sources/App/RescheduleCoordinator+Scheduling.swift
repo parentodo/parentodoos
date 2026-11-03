@@ -20,6 +20,7 @@ struct RescheduleCoordinatorContext {
 private struct RescheduleTracks {
     var individual: [Todo]
     var briefing: [Todo]
+    var promoted: [(todo: Todo, promotion: PromotionResult)]
 }
 
 private struct RescheduleDescriptorGroups {
@@ -62,6 +63,9 @@ extension RescheduleCoordinator {
         var fixed = habitDescriptors.fixed
         fixed.append(contentsOf: briefingDescriptors.fixed)
         var dynamic = Self.hardLegalDescriptors(for: tracks.individual, context: context)
+        dynamic.append(contentsOf: tracks.promoted.flatMap {
+            PromotedTodoScheduler.schedule(for: $0.todo, promotion: $0.promotion)
+        })
         dynamic.append(contentsOf: habitDescriptors.dynamic)
         dynamic.append(contentsOf: briefingDescriptors.dynamic)
         return RescheduleDescriptorGroups(fixed: fixed, dynamic: dynamic)
@@ -71,21 +75,16 @@ extension RescheduleCoordinator {
         for context: RescheduleCoordinatorContext
     ) -> RescheduleTracks {
         context.openTodos.reduce(
-            into: RescheduleTracks(individual: [], briefing: [])
+            into: RescheduleTracks(individual: [], briefing: [], promoted: [])
         ) { tracks, todo in
-            if isIndividualTrack(todo, today: context.now) {
+            if let promotion = PromotionEngine.checkAutoPromotion(todo: todo, today: context.now) {
+                tracks.promoted.append((todo, promotion))
+            } else if TrackClassifier.classify(todo: todo) == .track1Individual {
                 tracks.individual.append(todo)
             } else {
                 tracks.briefing.append(todo)
             }
         }
-    }
-
-    private static func isIndividualTrack(_ todo: Todo, today: Date) -> Bool {
-        if PromotionEngine.checkAutoPromotion(todo: todo, today: today) != nil {
-            return true
-        }
-        return TrackClassifier.classify(todo: todo) == .track1Individual
     }
 
     private static func hardLegalDescriptors(

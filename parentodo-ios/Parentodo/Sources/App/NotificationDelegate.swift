@@ -61,7 +61,8 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current().setNotificationCategories([
             hardLegalCategory,
             dailyHabitCategory,
-            briefingCategory
+            briefingCategory,
+            Self.makeOpenCategory(identifier: PromotedTodoScheduler.categoryIdentifier)
         ])
     }
 
@@ -228,13 +229,17 @@ private extension NotificationDelegate {
     }
 
     static func makeBriefingCategory() -> UNNotificationCategory {
+        makeOpenCategory(identifier: NotificationCategory.briefing)
+    }
+
+    static func makeOpenCategory(identifier: String) -> UNNotificationCategory {
         let openAction = UNNotificationAction(
             identifier: NotificationAction.open,
             title: AppStrings.localized("notification.action.open", defaultValue: "Open"),
             options: [.foreground]
         )
         return UNNotificationCategory(
-            identifier: NotificationCategory.briefing,
+            identifier: identifier,
             actions: [openAction],
             intentIdentifiers: [],
             options: []
