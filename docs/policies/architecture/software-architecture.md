@@ -1,7 +1,8 @@
 # 소프트웨어 아키텍처
 
 > iOS 앱의 기술 아키텍처, 데이터 접근 패턴, 인프라 제약사항.
-> 데이터 모델의 canonical 기준은 [`data-model-decisions.md`](../../data-model-decisions.md)와 [`firestore-data-model-contract.md`](../domain/firestore-data-model-contract.md)다. [`parentodo-master-document.md`](../../archive/data-model/legacy/parentodo-master-document.md)는 역사적 맥락 보존용으로만 참조한다.
+> 데이터 모델은 현재 소스·테스트와 [`현행 데이터 계약`](../domain/data-model-decisions.integration-test-v2.md), [`Firestore 구현 참조`](../domain/firestore-data-model-contract.md)를 함께 확인한다. [`data-model-decisions.md`](../../data-model-decisions.md)는 호환용 원본 결정 로그이며 현행 계약보다 우선하지 않는다. [`parentodo-master-document.md`](../../archive/data-model/legacy/parentodo-master-document.md)는 역사 기록이다.
+> 2026-11-02에는 문서 권위 표현만 정정했다. 나머지 아키텍처 전체를 실행 검증한 것은 아니다. [이전 원문](../../archive/superseded/2026-11-02/policies/architecture/software-architecture.md)을 보존한다.
 
 ## Firestore 접근 패턴
 

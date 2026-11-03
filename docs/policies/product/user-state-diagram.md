@@ -1,5 +1,7 @@
 # 사용자 상태 다이어그램
 
+[이전 문서](../../archive/superseded/2026-11-02/policies/product/user-state-diagram.md)는 역사 자료다. 로그아웃 외의 모든 분기는 이번 정적 대조 범위가 아니다.
+
 앱의 인증 및 네비게이션 플로우를 나타내는 상태 다이어그램.
 
 ## AppFlow 상태 전이
@@ -129,9 +131,9 @@ stateDiagram-v2
     note right of LoginScreen
         RootView onChange 감지:
         old == .main && new == .login
-        → loginViewModel = nil
-        → hasCheckedSession = false
         → 새 LoginViewModel 생성
+        → resolvedInvite = nil
+        → hasCheckedSession = true
     end note
 ```
 

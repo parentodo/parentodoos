@@ -1,5 +1,7 @@
 # iOS Distribution Pipeline
 
+[이전 문서](../../archive/superseded/2026-11-02/policies/operations/ios-distribution-pipeline.md)는 역사 자료다.
+
 Parentodo iOS 앱의 빌드부터 고객 설치까지의 전체 배포 파이프라인을 설명합니다.
 
 ---
@@ -24,7 +26,7 @@ feature 브랜치에서 PR 오픈
         ↓
     ┌───────────────────────┬──────────────────────────┐
     │     dev/build         │       prod/build         │
-    │  (자동 - 10분마다)    │    (수동 - git pull)     │
+    │      (수동 배포)      │       (수동 배포)       │
     └───────────┬───────────┴──────────┬───────────────┘
                 ↓                      ↓
          Debug 빌드              Release 아카이브
@@ -53,6 +55,7 @@ feature 브랜치에서 PR 오픈
 ### `prod/build` — 프로덕션 빌드 (수동)
 
 - **트리거**: 개발자가 `prod/build`에서 `bundle exec fastlane release` 실행
+- **검증**: release lane은 빌드 전에 별도 `test` lane을 실행한다 (`parentodo-ios/fastlane/Fastfile`).
 - **빌드 설정**: Release configuration, App Store 서명 (`com.2pac.parentodo.prod`)
 - **배포 대상**: TestFlight (prod 앱) → (검증 후) App Store 심사 제출
 - **특징**: 동일한 `.ipa`가 TestFlight 테스트 후 App Store에 제출됨

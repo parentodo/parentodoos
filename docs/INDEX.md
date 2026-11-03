@@ -15,13 +15,14 @@
 
 ### 도메인·데이터
 
-- [[policies/domain/data-model-decisions.integration-test-v2]] — Integration Test 우선 Phase 1 데이터 계약
-- [[policies/domain/data-model-round5-review-summary]] — Round 5 현재 구현 반영 요약
-- [[policies/domain/data-model-round5-user-scenarios]] — Round 5 사용자 시나리오와 동작 명세
+- [[policies/domain/data-model-decisions.integration-test-v2]] — 코드에서 확인한 데이터 계약과 미확인 범위
+- [[policies/domain/data-model-round5-review-summary]] — 간격·이동·복구의 현재 구현 참조
+- [[policies/domain/data-model-round5-user-scenarios]] — 사용자 시나리오의 구현 범위와 제한
 - [[policies/domain/firestore-data-model-contract]] — Firestore Rules/Indexes/Seed/Cloud Functions 계약
 - [[policies/domain/guide-authoring]] — Guide JSON 작성 규약
 - [[policies/domain/family-invite-flow]] — 가족 초대 플로우
-- [[policies/domain/two-track-reminder-strategy]] — 2-트랙 알림 정책
+- [[policies/domain/fuzzy-date-algorithm]] — 기간·정밀도·Guide 기준일과 사용자 이동 계산
+- [[policies/domain/two-track-reminder-strategy]] — 네 브리핑 범위와 알림 현행 동작·구현 공백
 
 ### 제품·내비게이션
 
@@ -60,6 +61,11 @@
 - [[plans/design/onboarding-ui-improvement-plan]] — 온보딩 UI 진단과 단계별 개선 계획
 - [[plans/localization/i18n-figma-handoff-and-qa]] — i18n Figma 핸드오프·QA 계획
 - [[plans/testing/review-integration-test-scenarios]] — Phase 1 통합 테스트 실행 계획
+- [[plans/testing/fuzzy-date-verification]] — fuzzy 승격 연결·달력 경계 검증 계획과 실행 상태
+
+## 투자자 설명 자료
+
+- [Fuzzy date 알고리즘 설명 HTML](investor/fuzzy-date.html) — 구현된 기간 표현의 강점과 미검증 사업 가설
 
 ## 🔬 리서치
 
@@ -76,6 +82,7 @@
 
 ## 🗄 보관·호환 문서
 
+- [[archive/superseded/2026-11-02/README]] — 코드 불일치 문서 원문과 현행화 범위
 - [[archive/data-model/README]] — 보관 데이터 모델 문서 안내
 - [[archive/data-model/validation/README]] — 구현 전후 검증 스냅샷
 - [[archive/implemented/cloud-functions-deletion-lifecycle]] — 구현 완료 이슈 기록

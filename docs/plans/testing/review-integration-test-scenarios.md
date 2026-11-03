@@ -1,6 +1,6 @@
 > **문서 분류: 구현 계획**
 > **상태**: Phase 1 통합 테스트 실행 계획
-> 테스트가 코드에 반영되면 실행 결과와 현재 테스트 경로를 갱신한다.
+> 아래 시나리오와 체크 표시는 검증 목표다. 구현 완료나 실행 통과의 증거가 아니다. 각 시나리오의 구현 경로와 실행 결과는 별도 확인이 필요하다. [이전 원문](../../archive/superseded/2026-11-02/plans/testing/review-integration-test-scenarios.md)을 보존한다.
 
 # ParenTodo Integration Test Scenarios
 
@@ -104,7 +104,7 @@
 
 **테스트 흐름**:
 1. 엄마 device: T1 완료 (status: done)
-2. 아빠 device: Listener 활성 → 1초 내 T1 상태 변경 감지
+2. 아빠 device: Listener가 활성일 때 T1 상태 변경을 감지하는지 확인한다. 1초 이내는 측정할 목표이며 보장이나 실행 결과가 아니다.
 3. 아빠 Home: T1 사라짐 (pending 아님)
 
 **검증 포인트**:
@@ -208,14 +208,14 @@
 **테스트 흐름**:
 1. Offline: T1 완료 (local cache only)
 2. UI: "10초 안에 취소" 토스트
-3. WiFi on (2-5s 후)
+3. WiFi를 켜고 동기화 결과를 관찰한다. 2~5초는 측정 목표이며 보장된 시간은 아니다.
 4. Sync start: T1.status = done upload
 5. Activity log: `.todoDone` 기록
 
 **검증 포인트**:
 - ✅ Local cache (SQLite)
 - ✅ Optimistic update (즉시 UI 갱신)
-- ✅ 2-5s deferred sync
+- 목표: 복구 후 동기화 지연을 측정한다. 2~5초 충족 여부는 미검증이다.
 - ✅ Firestore sync queue
 
 ---
@@ -309,22 +309,20 @@
 
 **테스트 흐름**:
 
-#### 5a. 성공 케이스
-1. Client A: T1 shift (chain: T1, T2, T3)
-   → Local compute OK, batch update OK
-2. Cloud Function: precondition check OK
-3. Activity log: `.todoShifted` (3개 todo)
+#### 5a. 성공 케이스 목표
+1. Client A가 T1, T2, T3의 chain shift를 요청한다.
+2. 서버의 `commitChainShift` transaction에서 사전조건과 원자적 갱신을 확인한다.
+3. 활동 기록과 각 Todo의 결과를 확인한다.
 
-#### 5b. Conflict 케이스
-1. Client A: T1 shift 시작 (batch update 준비)
-2. Client B: T2 direct modify (concurrent)
-3. Client A: batch update 시작
-4. Cloud Function: precondition check FAIL (T2.updated_at mismatch)
-5. Activity log: `.chainShiftConflict`
-6. Client A: local cache 원복 + UI 배너
+#### 5b. 충돌 케이스 목표
+1. Client A의 요청과 Client B의 T2 수정이 경합하도록 만든다.
+2. 서버가 충돌을 어떻게 판정하는지와 모든 대상의 최종 상태를 확인한다.
+3. 활동 기록과 Client A의 화면 및 캐시 결과를 확인한다.
+
+서버 경로의 `functions/src/firestore-adapter.js`는 `commitChainShift`에서 `db.runTransaction`을 호출한다. 전체 호출 순서, 오프라인 동작, 충돌 UI와 활동 기록은 이 시나리오의 실행으로 별도 검증해야 한다. 클라이언트 batch가 먼저 적용된다고 가정하지 않는다.
 
 **검증 포인트**:
-- ✅ Cloud Function precondition (updated_at 캡처)
+- 목표: 서버 사전조건 및 충돌 판정 확인
 - ✅ Transaction atomicity (all or nothing)
 - ✅ Conflict detection + Activity 기록
 - ✅ UI: "다른 기기에서 수정됨" 배너

@@ -1,7 +1,7 @@
 # Guide JSON 작성 가이드
 
-> 최종 업데이트: 2026-06-23
 > 대상: 가이드 콘텐츠 작성자 (개발자 + 기획자)
+> 2026-11-02 `53bec87` 정적 확인: 날짜 종료값, 학제 fallback, 알림 분류만 아래 코드와 대조했다. 나머지 스키마와 UI 표시 결과는 전수 검증하지 않았다. [이전 원문](../../archive/superseded/2026-11-02/policies/domain/guide-authoring.md)은 역사 기록이다.
 
 ---
 
@@ -12,7 +12,7 @@ Guide는 "특정 시점에 부모가 해야 할 일"을 정의하는 JSON 파일
 핵심 원리: **의도(ScheduleRule)와 결과(ResolvedWindow)의 분리**
 
 - 의도: "입학 후 2년 7개월째에 운동회가 있다" (JSON에 기록)
-- 결과: "2029년 10월 1일~31일" (앱이 자동 계산)
+- 결과: 시작이 2029년 10월 1일이고 `window_duration`이 `{ "month": 1 }`이면 계산된 `windowEnd`는 2029년 11월 1일이다. 종료일의 UI 포괄 여부는 확인하지 않았다.
 
 기준일이 바뀌면 의도는 그대로, 결과만 재계산된다.
 
@@ -83,7 +83,7 @@ parentodo-ios/Parentodo/Resources/guides/
 |------|------|------|------|
 | `id` | string | ✅ | 고유 식별자. 파일명과 동일하게 |
 | `anchor_type` | string | ✅ | 기준일 유형 (아래 참조) |
-| `school_system` | object\|null | 조건부 | `anchor_type`이 `school_entry_date`일 때 필수 |
+| `school_system` | object\|null | 권장 | `school_entry_date`의 학제를 명시한다. 아래 resolver의 fallback과 작성 권장을 구분한다. |
 | `title` | string | ✅ | 기본/폴백 가이드 제목. 현재 번들 Guide는 영어 기본값을 사용한다. |
 | `subtitle` | string | ✅ | 기본/폴백 가이드 부제목 |
 | `localized_title` | object\|null | 권장 | 언어별 표시 제목 맵. `Guide.localizedTitle`로 디코딩된다. |
@@ -128,7 +128,7 @@ parentodo-ios/Parentodo/Resources/guides/
 
 ### school_system — 학제 정보
 
-`anchor_type`이 `school_entry_date`일 때만 사용. `null`이면 한국 초등(3월 1일, +7년) 기본값 적용.
+`anchor_type`이 `school_entry_date`일 때 학제 명시를 권장한다. `ScheduleResolver.resolveAnchorDate`는 `schoolSystem`이 nil이면 한국 초등 기본값을 사용한다. 다른 호출 경로의 fallback은 확인하지 않았다. 근거: `parentodo-ios/Parentodo/Sources/Models/ScheduleResolver.swift`.
 
 ```json
 {
@@ -264,6 +264,8 @@ distance로 이동한 달 안에서 **정확한 위치**를 지정한다. `null`
 
 #### DateComponents 기반 구간
 
+`ScheduleResolver.resolveDateRange`는 components를 시작일에 더해 종료값을 계산한다. 종료일의 UI 포괄 여부는 확인하지 않았다. 근거: `parentodo-ios/Parentodo/Sources/Models/ScheduleResolver+Resolution.swift`.
+
 ```json
 "window_duration": { "day": 7 }      // 7일간 (약 1주)
 "window_duration": { "day": 14 }     // 14일간 (약 2주)
@@ -302,7 +304,9 @@ distance로 이동한 달 안에서 **정확한 위치**를 지정한다. `null`
 | `localized_title` | object\|null | 권장 | 언어별 Todo 제목 맵. `GuideItem.localizedTitle`로 디코딩된다. |
 | `schedule_rule` | object | ✅ | 위 일정 규칙 |
 | `sort_order` | number | ✅ | 시간순 정렬 키 |
-| `task_type` | string\|null | 권장 | 알림 트랙 분류용 불변 타입. 누락 시 안전 기본값(Track 1)으로 취급된다. |
+| `task_type` | string\|null | 권장 | 알림 트랙 분류용 타입. `nil`은 Track 2로 분류된다. |
+
+`TrackClassifier`는 커스텀 Todo와 `nil`을 Track 2로, `hard_legal_deadline`과 `daily_recurring_habit`을 Track 1로 분류한다. canonical Guide operation 디코더는 알 수 없는 wire 문자열을 거부한다. 다른 읽기 경로의 처리까지 일반화하지 않는다. 근거: `parentodo-ios/Parentodo/Sources/Models/TrackClassifier.swift`, `parentodo-ios/Parentodo/Sources/Repositories/TodoMutationOperationGuideCodecRepository.swift`.
 
 현재 `TaskType` 값은 `hard_legal_deadline`, `daily_recurring_habit`, `true_fuzzy_window`, `pre_event_countdown`, `annual_calendar_event`, `calendar_month_anchor`다.
 
@@ -502,7 +506,7 @@ distance로 이동한 달 안에서 **정확한 위치**를 지정한다. `null`
 
 | 항목 | distance 계산 | 결과 | Precision |
 |------|--------------|------|-----------|
-| 교복 구매 | 2033-04 + 0년 - 1개월 = 2033-03, 1일부터 | 2033-03-01~20 (20일간) | period |
+| 교복 구매 | 2033-04 + 0년 - 1개월 = 2033-03, 1일부터 | `windowStart` 2033-03-01, `windowEnd` 2033-03-21 | period |
 | 여름방학 | 2033-04 + 0년 3개월 = 2033-07, 20일 | 2033-07-20 (정확한 날) | day |
 
 ---
@@ -513,7 +517,7 @@ distance로 이동한 달 안에서 **정확한 위치**를 지정한다. `null`
 
 - [ ] `guides/` 디렉토리에 `{국가}_{카테고리}.json` 생성
 - [ ] `id`가 파일명과 동일한지 확인
-- [ ] `anchor_type` 설정 (`school_entry_date`면 `school_system` 필수)
+- [ ] `anchor_type` 설정 (`school_entry_date`면 의도한 학제를 `school_system`에 명시 권장)
 - [ ] 각 item의 `id`가 가이드 내에서 고유한지 확인
 - [ ] `sort_order`가 시간순으로 정렬되어 있는지 확인
 - [ ] 각 item의 `schedule_rule.calendar`가 `"gregorian"`인지 확인 (현재 Guide Todo 생성 검증은 비그레고리안 calendar를 거부)
