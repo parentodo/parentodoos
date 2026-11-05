@@ -184,15 +184,24 @@ private struct ActivityFeedRow: View {
     }
 
     private var actorDisplayName: String {
-        if let actorName = activity.actorName {
+        if let actorName = nonBlank(activity.actorName) {
             return actorName
         }
         guard let actorMemberId = activity.actorMemberId,
               actorMemberId.lowercased() != "system" else {
             return AppStrings.localized("activity.actor.system", defaultValue: "System")
         }
-        return store.membersById[actorMemberId]?.name
-            ?? AppStrings.localized("activity.actor.unknown", defaultValue: "unknown")
+        guard let member = store.membersById[actorMemberId] else {
+            return AppStrings.localized("activity.actor.unknown", defaultValue: "unknown")
+        }
+        return nonBlank(member.name)
+            ?? AppStrings.localized("activity.actor.parent", defaultValue: "Parent")
+    }
+
+    private func nonBlank(_ value: String?) -> String? {
+        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty else { return nil }
+        return trimmed
     }
 
     private func recalculationSummaryText(_ summary: TodoActivityRecalculationSummary) -> String {
