@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct MainTabView: View {
     let authRepository: AuthRepositoryProtocol
@@ -12,6 +13,39 @@ struct MainTabView: View {
     @State private var showNewTodo = false
     @State private var showFilter = false
     @State private var externalModalActive = false
+
+    init(
+        authRepository: AuthRepositoryProtocol,
+        familyRepository: FamilyRepositoryProtocol,
+        userRepository: UserRepositoryProtocol
+    ) {
+        self.authRepository = authRepository
+        self.familyRepository = familyRepository
+        self.userRepository = userRepository
+        Self.configureTabBarAppearance()
+    }
+
+    private static func configureTabBarAppearance() {
+        let appearance = UITabBarAppearance()
+        appearance.configureWithOpaqueBackground()
+        appearance.backgroundColor = UIColor(hex: 0xFFF7F6)
+        appearance.shadowColor = .clear
+
+        let item = appearance.stackedLayoutAppearance
+        item.normal.iconColor = UIColor(hex: 0x7D6E6A)
+        item.normal.titleTextAttributes = [
+            .foregroundColor: UIColor(hex: 0x7D6E6A),
+            .font: UIFont.systemFont(ofSize: 10, weight: .bold)
+        ]
+        item.selected.iconColor = UIColor(hex: 0xE64042)
+        item.selected.titleTextAttributes = [
+            .foregroundColor: UIColor(hex: 0xE64042),
+            .font: UIFont.systemFont(ofSize: 10, weight: .bold)
+        ]
+
+        UITabBar.appearance().standardAppearance = appearance
+        UITabBar.appearance().scrollEdgeAppearance = appearance
+    }
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -82,7 +116,7 @@ struct MainTabView: View {
                 .tag(MainTab.setting)
                 .accessibilityIdentifier("tab-settings")
         }
-        .tint(.parentodoPinkDark)
+        .tint(Color(hex: 0xE64042))
         .onChange(of: notificationInbox.readyIntent, initial: true) { _, intent in
             guard intent != nil else { return }
             selectedTab = .home
