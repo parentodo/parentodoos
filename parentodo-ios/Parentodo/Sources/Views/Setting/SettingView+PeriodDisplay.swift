@@ -108,4 +108,17 @@ extension SettingView {
         UserDefaults.standard.set(periodOrder.map(\.rawValue), forKey: SettingViewLayout.periodOrderKey)
         isEditingPeriodOrder = false
     }
+
+    func periodBinding(for category: TimeCategory) -> Binding<Bool> {
+        Binding(
+            get: { !store.hiddenHomeCategories.contains(category) },
+            set: { isOn in
+                if isOn {
+                    store.hiddenHomeCategories.remove(category)
+                } else {
+                    store.hiddenHomeCategories.insert(category)
+                }
+            }
+        )
+    }
 }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-private enum SettingViewLayout {
+enum SettingViewLayout {
     // Figma 1:4416 adds a period order editor. Home still renders its sections
     // in TimeCategory.allCases order, so this key has no consumer yet.
     static let periodOrderKey = FamilyDataStore.homeCategoryOrderKey
@@ -8,7 +8,7 @@ private enum SettingViewLayout {
 
 struct SettingView: View {
     @Environment(AppState.self) private var appState
-    @Environment(FamilyDataStore.self) private var store
+    @Environment(FamilyDataStore.self) var store
     let authRepository: AuthRepositoryProtocol
     let familyRepository: FamilyRepositoryProtocol
     let userRepository: UserRepositoryProtocol
@@ -225,18 +225,6 @@ private extension SettingView {
             : AppStrings.localized("settings.member.archive", defaultValue: "Archive")
     }
 
-    private func periodBinding(for category: TimeCategory) -> Binding<Bool> {
-        Binding(
-            get: { !store.hiddenHomeCategories.contains(category) },
-            set: { isOn in
-                if isOn {
-                    store.hiddenHomeCategories.remove(category)
-                } else {
-                    store.hiddenHomeCategories.insert(category)
-                }
-            }
-        )
-    }
 }
 
 private extension SettingView {

@@ -1,6 +1,6 @@
 import SwiftUI
 
-private enum DialogMetrics {
+enum DialogMetrics {
     // 290 - 2x24 = 109 + 24 gap + 109: the inset is fixed by the frame's
     // 109x52 side-by-side buttons, do not raise it to the 32 block spacing.
     static let surfaceWidth: CGFloat = 290
