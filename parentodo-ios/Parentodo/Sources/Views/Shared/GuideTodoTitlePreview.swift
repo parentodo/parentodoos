@@ -33,12 +33,12 @@ struct GuideTodoTitlePreview: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
             Text(guide.displayTitle)
-                .font(.zenMaru(22, relativeTo: .title2))
-                .foregroundStyle(.primary)
+                .font(.zenMaru(24, relativeTo: .title2))
+                .foregroundStyle(Color.onboardingBodyText)
 
             Text(guide.displaySubtitle)
-                .font(.zenMaruRegular(14, relativeTo: .body))
-                .foregroundStyle(Color.onboardingSecondaryText)
+                .font(.zenMaru(16, relativeTo: .body))
+                .foregroundStyle(Color.onboardingBodyText)
 
             Text(
                 AppStrings.format(
@@ -47,8 +47,8 @@ struct GuideTodoTitlePreview: View {
                     guide.items.count
                 )
             )
-            .font(.zenMaruMedium(13, relativeTo: .callout))
-            .foregroundStyle(Color.onboardingPrimaryActionBackground)
+            .font(.zenMaru(14, relativeTo: .callout))
+            .foregroundStyle(Color.onboardingSecondaryText)
         }
     }
 
@@ -96,19 +96,18 @@ struct GuideTodoTitlePreview: View {
     }
 
     private var bottomActions: some View {
-        HStack(spacing: DSSpacing.gapMd) {
+        HStack(spacing: DSSpacing.sectionGap) {
             Button {
                 onClose()
             } label: {
                 Text(closeTitle)
-                    .font(.zenMaruMedium(16, relativeTo: .headline))
+                    .font(.zenMaru(16, relativeTo: .headline))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
-                    .frame(minHeight: OnboardingLayout.controlMinHeight)
-                    .padding(.vertical, DSSpacing.gapSm)
-                    .background(Color.onboardingSurfaceElevated)
-                    .foregroundStyle(.primary)
-                    .cornerRadius(DSRadius.surfaceMd)
+                    .frame(minHeight: DSControlHeight.field)
+                    .background(Color.onboardingFillMuted)
+                    .foregroundStyle(Color.onboardingBodyText)
+                    .clipShape(Capsule())
             }
             .accessibilityIdentifier(closeIdentifier ?? "guide-todo-preview-close")
 
@@ -117,14 +116,13 @@ struct GuideTodoTitlePreview: View {
                     onPrimary()
                 } label: {
                     Text(primaryTitle)
-                        .font(.zenMaruMedium(16, relativeTo: .headline))
+                        .font(.zenMaru(16, relativeTo: .headline))
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity)
-                        .frame(minHeight: OnboardingLayout.controlMinHeight)
-                        .padding(.vertical, DSSpacing.gapSm)
+                        .frame(minHeight: DSControlHeight.field)
                         .background(Color.onboardingPrimaryActionBackground)
                         .foregroundStyle(Color.onboardingPrimaryActionForeground)
-                        .cornerRadius(DSRadius.surfaceMd)
+                        .clipShape(Capsule())
                 }
                 .accessibilityIdentifier(primaryIdentifier ?? "guide-todo-preview-primary")
             }
