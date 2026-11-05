@@ -16,6 +16,7 @@ struct TodoItemRowFigma: View {
     let onArchive: (() -> Void)?
     let onComplete: (() -> Void)?
     let intervalStatus: IntervalStatus
+    let isSaving: Bool
 
     init(todo: Todo, rowID: String, memberName: String?) {
         self.init(
@@ -23,7 +24,7 @@ struct TodoItemRowFigma: View {
             deleteTitle: AppStrings.localized("home.lifecycle.delete", defaultValue: "Delete"),
             archiveTitle: AppStrings.localized("home.lifecycle.archive", defaultValue: "Archive"),
             canDelete: true, canArchive: true, onExpand: nil, onScheduleEdit: nil,
-            onDelete: nil, onArchive: nil, onComplete: nil, intervalStatus: .unknown
+            onDelete: nil, onArchive: nil, onComplete: nil, intervalStatus: .unknown, isSaving: false
         )
     }
 
@@ -31,7 +32,8 @@ struct TodoItemRowFigma: View {
         todo: Todo, displayTitle: String?, rowID: String, memberName: String?, isExpanded: Bool,
         deleteTitle: String, archiveTitle: String, canDelete: Bool, canArchive: Bool,
         onExpand: (() -> Void)?, onScheduleEdit: (() -> Void)?, onDelete: (() -> Void)?,
-        onArchive: (() -> Void)?, onComplete: (() -> Void)?, intervalStatus: IntervalStatus
+        onArchive: (() -> Void)?, onComplete: (() -> Void)?, intervalStatus: IntervalStatus,
+        isSaving: Bool = false
     ) {
         self.todo = todo
         self.displayTitle = displayTitle
@@ -48,6 +50,7 @@ struct TodoItemRowFigma: View {
         self.onArchive = onArchive
         self.onComplete = onComplete
         self.intervalStatus = intervalStatus
+        self.isSaving = isSaving
     }
 
     private var isCompleted: Bool { todo.status == .done }
@@ -65,11 +68,22 @@ struct TodoItemRowFigma: View {
     private var todoRowContent: some View {
         HStack(spacing: DSSpacing.gapMd) {
             statusAndTitle
-            scheduleDate
+            if isSaving {
+                savingIndicator
+            } else {
+                scheduleDate
+            }
         }
         .padding(.horizontal, DSSpacing.screenMarginMd)
         .padding(.vertical, DSSpacing.componentPaddingYMd)
         .background(Color.parentodoCardBg)
+    }
+
+    private var savingIndicator: some View {
+        ProgressView()
+            .controlSize(.small)
+            .frame(minWidth: HomeViewLayout.todoDateMinimumSize, minHeight: HomeViewLayout.todoDateMinimumSize)
+            .accessibilityLabel(AppStrings.localized("todo.saving", defaultValue: "Saving…"))
     }
 
     private var statusAndTitle: some View {

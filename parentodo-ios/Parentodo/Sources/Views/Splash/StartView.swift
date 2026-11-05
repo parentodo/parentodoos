@@ -15,6 +15,18 @@ struct StartView: View {
                 Color.parentodoWarmBg.ignoresSafeArea()
             }
 
+            LinearGradient(
+                stops: [
+                    .init(color: .black.opacity(0.55), location: 0),
+                    .init(color: .black.opacity(0.30), location: 0.45),
+                    .init(color: .clear, location: 0.75)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
+
             // Figma: white text overlay, pt-160 from top
             VStack(spacing: 20) {
                 // Figma: Zen Maru Gothic Bold 40px, white, lineHeight 1.2
