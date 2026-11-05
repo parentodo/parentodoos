@@ -2,7 +2,7 @@ import SwiftUI
 
 enum HomeViewLayout {
     static let compactTextSpacing: CGFloat = 2
-    static let adHeight: CGFloat = 80
+    static let adHeight: CGFloat = 62
     static let listBottomInset: CGFloat = 80
     static let sectionVerticalInset: CGFloat = 10
     static let todoDateMinimumSize: CGFloat = 44
@@ -71,7 +71,7 @@ struct AdBannerView: View {
                 .resizable()
                 .scaledToFill()
                 .frame(height: HomeViewLayout.adHeight)
-                .clipShape(RoundedRectangle(cornerRadius: DSRadius.controlMd))
+                .clipShape(RoundedRectangle(cornerRadius: DSRadius.card))
         } else {
             placeholder
         }
