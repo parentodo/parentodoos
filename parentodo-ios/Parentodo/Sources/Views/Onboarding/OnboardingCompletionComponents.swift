@@ -73,8 +73,6 @@ struct OnboardingCompletionView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            OnboardingHeader(stage: .completion, onBack: {}, showsBackButton: false)
-
             ScrollView {
                 VStack(spacing: DSSpacing.gapXl) {
                     Image(systemName: "checkmark.circle.fill")
