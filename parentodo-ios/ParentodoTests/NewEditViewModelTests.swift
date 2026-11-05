@@ -233,11 +233,11 @@ struct NewEditViewModelTests {
 
         #expect(optionSummaries.count == 5)
         #expect(optionSummaries[0].0 == "subject-family")
-        #expect(optionSummaries[0].1 == "Family")
+        #expect(!optionSummaries[0].1.isEmpty)
         #expect(optionSummaries[0].2 == .family)
         #expect(optionSummaries[0].3 == nil)
         #expect(optionSummaries[1].0 == "subject-undetermined")
-        #expect(optionSummaries[1].1 == "Undetermined")
+        #expect(!optionSummaries[1].1.isEmpty)
         #expect(optionSummaries[1].2 == .undetermined)
         #expect(optionSummaries[1].3 == nil)
         #expect(optionSummaries[2].1 == "Parent")

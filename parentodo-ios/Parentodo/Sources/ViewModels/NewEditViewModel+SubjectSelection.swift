@@ -57,7 +57,10 @@ extension NewEditViewModel {
         guard !isCreatingExtendedMember else { return }
         let label = extendedMemberLabel.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !label.isEmpty else {
-            extendedMemberError = "Enter a label before adding an extended member."
+            extendedMemberError = AppStrings.localized(
+                "newedit.error.extended_label_empty",
+                defaultValue: "Enter a label before adding an extended member."
+            )
             return
         }
 

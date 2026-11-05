@@ -4,7 +4,10 @@ extension ScheduleEditViewModel {
     func executeShift(mode: ShiftMode) async {
         guard validateDatePickerSelection() else { return }
         guard let shift = liveTodoAndTargetDate(
-            invalidTargetMessage: "The selected schedule date is invalid."
+            invalidTargetMessage: AppStrings.localized(
+                "schedule.error.invalid_target_date",
+                defaultValue: "The selected schedule date is invalid."
+            )
         ) else {
             return
         }
@@ -25,7 +28,10 @@ extension ScheduleEditViewModel {
     func executeCustomShift() async {
         guard validateDatePickerSelection() else { return }
         guard let shift = liveTodoAndTargetDate(
-            invalidTargetMessage: "The selected schedule date is invalid."
+            invalidTargetMessage: AppStrings.localized(
+                "schedule.error.invalid_target_date",
+                defaultValue: "The selected schedule date is invalid."
+            )
         ) else {
             return
         }
@@ -43,7 +49,10 @@ extension ScheduleEditViewModel {
         invalidTargetMessage: String
     ) -> (live: Todo, targetDate: Date)? {
         guard let live = store.todos.first(where: { $0.id == todo.id }) else {
-            errorMessage = "The selected Todo is no longer available."
+            errorMessage = AppStrings.localized(
+                "schedule.error.todo_unavailable",
+                defaultValue: "The selected Todo is no longer available."
+            )
             return nil
         }
         guard let targetDate = liveTargetDate(live: live) else {
@@ -59,7 +68,10 @@ extension ScheduleEditViewModel {
         }
         guard hasStepperChanges else { return nil }
         guard let base = Date.fromISODateString(live.windowStart) else {
-            errorMessage = "The current Todo has an invalid start date."
+            errorMessage = AppStrings.localized(
+                "schedule.error.invalid_start_date",
+                defaultValue: "The current Todo has an invalid start date."
+            )
             return nil
         }
         return applyStepperDelta(to: base)
@@ -124,8 +136,11 @@ extension ScheduleEditViewModel {
         let unsupportedFields = unsupportedDatePickerFields(in: selectedDate)
         guard !unsupportedFields.isEmpty else { return true }
 
-        errorMessage = "Schedule edits support date-only changes. Unsupported fields: "
-            + "\(unsupportedFields.joined(separator: ", "))."
+        errorMessage = AppStrings.format(
+            "schedule.error.unsupported_fields",
+            defaultValue: "Schedule edits support date-only changes. Unsupported fields: %@.",
+            unsupportedFields.joined(separator: ", ")
+        )
         isLoading = false
         isDismissed = false
         return false
@@ -133,7 +148,10 @@ extension ScheduleEditViewModel {
 
     func validateGuideIntervalSelection() -> Bool {
         guard let shift = liveTodoAndTargetDate(
-            invalidTargetMessage: "The selected Todo has an invalid schedule."
+            invalidTargetMessage: AppStrings.localized(
+                "schedule.error.invalid_schedule",
+                defaultValue: "The selected Todo has an invalid schedule."
+            )
         ) else {
             return false
         }
