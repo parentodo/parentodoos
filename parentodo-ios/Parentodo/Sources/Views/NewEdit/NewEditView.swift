@@ -15,16 +15,16 @@ struct NewEditView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 ScrollView {
-                    VStack(spacing: 24) {
+                    VStack(spacing: DSSpacing.sectionGap) {
                         titleSection
                         NewEditGuideSection(viewModel: viewModel)
                         NewEditDateTimeSection(viewModel: viewModel)
                         NewEditSubjectSection(viewModel: viewModel)
                     }
-                    .padding(.top, 16)
+                    .padding(.top, DSSpacing.gapLg)
                     .padding(.bottom, 32)
                 }
-                .background(Color.parentodoBg)
+                .background(Color.onboardingSurface)
 
                 DualBottomButtons(
                     backTitle: AppStrings.localized("app.action.cancel", defaultValue: "Cancel"),
@@ -68,22 +68,22 @@ struct NewEditView: View {
             NewEditSectionLabel(title: AppStrings.localized("new_edit.section.title", defaultValue: "Title"))
 
             TextField(AppStrings.localized("new_edit.placeholder.title", defaultValue: "Enter"), text: $viewModel.title)
-                .parentodoFont(16)
-                .foregroundColor(.primary)
+                .font(.zenMaru(16, relativeTo: .body))
+                .foregroundColor(Color.onboardingHeadingText)
                 .focused($titleFocused)
                 .onChange(of: viewModel.title) {
                     if viewModel.showTitleError {
                         viewModel.showTitleError = false
                     }
                 }
-                .padding(.horizontal, 16)
-                .frame(height: 50)
+                .padding(.horizontal, DSSpacing.componentPaddingXSm)
+                .frame(height: DSControlHeight.field)
                 .background(
-                    RoundedRectangle(cornerRadius: 12)
+                    RoundedRectangle(cornerRadius: DSRadius.controlLg)
                         .stroke(
                             viewModel.showTitleError
-                                ? Color.red
-                                : Color.gray.opacity(0.3),
+                                ? Color.onboardingError
+                                : Color.onboardingBorder,
                             lineWidth: viewModel.showTitleError
                                 ? 2 : 1
                         )
@@ -92,8 +92,8 @@ struct NewEditView: View {
 
             if viewModel.showTitleError {
                 Text(AppStrings.localized("new_edit.error.title_required", defaultValue: "Enter a title."))
-                    .parentodoFont(13)
-                    .foregroundColor(.red)
+                    .font(.zenMaru(12, relativeTo: .callout))
+                    .foregroundColor(Color.onboardingError)
                     .padding(.horizontal, 24)
                     .accessibilityIdentifier("new-edit-title-error")
             }

@@ -84,7 +84,6 @@ struct BottomActionButton: View {
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: OnboardingLayout.controlMinHeight)
                     .padding(.horizontal, DSSpacing.componentPaddingXLg)
-                    .padding(.vertical, DSSpacing.componentPaddingYSm)
                     .foregroundStyle(Color.onboardingPrimaryActionForeground)
                     .background(Color.onboardingPrimaryActionBackground)
                     .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius))
@@ -111,7 +110,7 @@ struct DualBottomButtons: View {
     var onNext: () -> Void
 
     var body: some View {
-        HStack(spacing: DSSpacing.gapXl) {
+        HStack(spacing: DSSpacing.sectionGap) {
             Button(action: onBack) {
                 Text(backTitle)
                     .font(.zenMaru(16, relativeTo: .headline))
@@ -119,21 +118,15 @@ struct DualBottomButtons: View {
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: OnboardingLayout.controlMinHeight)
                     .padding(.horizontal, DSSpacing.componentPaddingXSm)
-                    .padding(.vertical, DSSpacing.componentPaddingYSm)
                     .foregroundStyle(
                         backDisabled
                             ? Color.onboardingPrimaryActionDisabledForeground
-                            : Color.onboardingPrimaryActionBackground
+                            : Color.onboardingPrimaryActionForeground
                     )
-                    .background(Color.onboardingSurface)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius)
-                            .stroke(
-                                backDisabled
-                                    ? Color.onboardingBorder
-                                    : Color.onboardingSelectionBorder,
-                                lineWidth: 1
-                            )
+                    .background(
+                        backDisabled
+                            ? Color.onboardingPrimaryActionDisabledBackground
+                            : Color.onboardingPrimaryActionBackground
                     )
                     .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius))
             }
@@ -147,7 +140,6 @@ struct DualBottomButtons: View {
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: OnboardingLayout.controlMinHeight)
                     .padding(.horizontal, DSSpacing.componentPaddingXSm)
-                    .padding(.vertical, DSSpacing.componentPaddingYSm)
                     .foregroundStyle(
                         nextDisabled
                             ? Color.onboardingPrimaryActionDisabledForeground
@@ -253,5 +245,46 @@ struct IllustrationImageView: View {
         } else {
             FeltDollIllustration(variant: fallbackVariant, height: height)
         }
+    }
+}
+
+struct GuideGlyphIcon: View {
+    let guideId: String
+    var size: CGFloat = 48
+
+    var body: some View {
+        Image(systemName: Self.symbol(for: guideId))
+            .font(.system(size: size))
+            .foregroundStyle(Color.onboardingBodyText)
+            .accessibilityHidden(true)
+    }
+
+    static func symbol(for guideId: String) -> String {
+        let id = guideId.lowercased()
+        let rules: [(String, String)] = [
+            ("baby_first", "heart.fill"),
+            ("prenatal", "stethoscope"),
+            ("birth_prepar", "bag.fill"),
+            ("postpartum", "heart.fill"),
+            ("diet", "figure.walk"),
+            ("admin", "doc.text.fill"),
+            ("government", "doc.text.fill"),
+            ("vaccination", "syringe"),
+            ("baby_food", "fork.knife"),
+            ("baby_item", "cup.and.saucer.fill"),
+            ("milestone", "gift.fill"),
+            ("memorial", "gift.fill"),
+            ("childcare", "house.fill"),
+            ("summer", "sun.max.fill"),
+            ("growth", "figure.child"),
+            ("elementary", "backpack.fill"),
+            ("school", "backpack.fill"),
+            ("kindergarten", "backpack.fill"),
+            ("grade", "backpack.fill"),
+        ]
+        for (keyword, symbol) in rules where id.contains(keyword) {
+            return symbol
+        }
+        return "sparkles"
     }
 }

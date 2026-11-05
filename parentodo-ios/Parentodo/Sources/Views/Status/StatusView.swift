@@ -9,10 +9,10 @@ struct StatusView: View {
             LazyVStack(spacing: 20) {
                 // Inline title (Figma: ~20pt, not iOS large NavigationTitle)
                 Text(AppStrings.localized("status.title", defaultValue: "Completion Status"))
-                    .parentodoFont(22, weight: .bold)
-                    .foregroundColor(.parentodoText)
+                    .font(.zenMaru(20, relativeTo: .title3))
+                    .foregroundColor(Color.onboardingHeadingText)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 24)
                     .padding(.top, 8)
 
                 // Period filter tabs (Figma: 全期間 / 今年 / 今月 / 今週)
@@ -22,13 +22,17 @@ struct StatusView: View {
                             selectedPeriod = period
                         } label: {
                             Text(period.displayName)
-                                .parentodoFont(14, weight: .medium)
-                                .foregroundColor(selectedPeriod == period ? .white : .parentodoTextSecondary)
+                                .font(.zenMaru(14, relativeTo: .subheadline))
+                                .foregroundColor(
+                                    selectedPeriod == period
+                                        ? Color.onboardingHeadingText
+                                        : Color.onboardingSecondaryText
+                                )
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)
                                 .background(
                                     Capsule()
-                                        .fill(selectedPeriod == period ? Color.parentodoPinkDark : Color.clear)
+                                        .fill(selectedPeriod == period ? Color.onboardingFillMuted : Color.clear)
                                 )
                         }
                     }
@@ -43,13 +47,13 @@ struct StatusView: View {
 
                         Circle()
                             .trim(from: 0, to: store.completionRatio(for: selectedPeriod))
-                            .stroke(Color.parentodoPinkDark, style: StrokeStyle(lineWidth: 12, lineCap: .round))
+                            .stroke(Color(hex: 0xE64042), style: StrokeStyle(lineWidth: 12, lineCap: .round))
                             .frame(width: 140, height: 140)
                             .rotationEffect(.degrees(-90))
 
                         Text("\(store.completionPercentage(for: selectedPeriod))%")
-                            .parentodoFont(32, weight: .bold)
-                            .foregroundColor(.parentodoText)
+                            .font(.zenMaru(48, relativeTo: .largeTitle))
+                            .foregroundColor(Color.onboardingHeadingText)
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(
@@ -102,8 +106,7 @@ struct StatusView: View {
                 VStack(spacing: 0) {
                     ForEach(Array(store.availableGuides.enumerated()), id: \.element.id) { index, guide in
                         HStack(spacing: 12) {
-                            Text(guide.icon)
-                                .parentodoFont(24)
+                            GuideGlyphIcon(guideId: guide.id, size: 20)
                                 .frame(width: 32, height: 32)
 
                             Text(guide.displayTitle)

@@ -18,6 +18,13 @@ public enum DSRadius {
   public static let pill: CGFloat = 9999
   /// zero → radius.none
   public static let zero: CGFloat = 0
+
+  public static let tag: CGFloat = 4
+  public static let card: CGFloat = 16
+  public static let panel: CGFloat = 24
+  public static let cardLg: CGFloat = 28
+  public static let capsule: CGFloat = 30
+  public static let surfaceXl: CGFloat = 36
 }
 
 public enum DSSpacing {
@@ -33,6 +40,8 @@ public enum DSSpacing {
   public static let componentPaddingYMd: CGFloat = 12
   /// component.paddingY.lg → spacing.md
   public static let componentPaddingYLg: CGFloat = 16
+  /// gap.xs → spacing.xxs
+  public static let gapXs: CGFloat = 4
   /// gap.sm → spacing.xs
   public static let gapSm: CGFloat = 8
   /// gap.md → spacing.sm
@@ -47,4 +56,18 @@ public enum DSSpacing {
   public static let screenMarginMd: CGFloat = 16
   /// screen.margin.lg → spacing.lg
   public static let screenMarginLg: CGFloat = 24
+
+  public static let screenMarginFrame: CGFloat = 24
+  public static let cardInset: CGFloat = 6
+  public static let sectionGap: CGFloat = 20
+  public static let settingsSectionGap: CGFloat = 28
+}
+
+public enum DSControlHeight {
+  public static let tag: CGFloat = 16
+  public static let chip: CGFloat = 24
+  public static let iconButton: CGFloat = 32
+  public static let field: CGFloat = 52
+  public static let row: CGFloat = 60
+  public static let actionBar: CGFloat = 108
 }

@@ -225,25 +225,66 @@ private struct ChildDateCard: View {
     let isSelected: Bool
 
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: DSSpacing.gapSm) {
+            avatar
             Text(child.name)
-                .parentodoFont(14, weight: .semibold)
-            if let birthDate = child.birthDate {
-                Text(Self.formatDate(birthDate))
-                    .parentodoFont(12)
-                    .foregroundColor(.secondary)
-            }
+                .font(.zenMaru(12, relativeTo: .caption2))
+                .foregroundStyle(Color.onboardingSecondaryText)
+                .lineLimit(1)
+            birthdateCapsule
         }
-        .padding(.horizontal, DSSpacing.componentPaddingXMd)
-        .padding(.vertical, DSSpacing.componentPaddingYMd)
+        .frame(width: 152, height: 160)
         .background(
-            RoundedRectangle(cornerRadius: GuideContentsLayout.childCardCornerRadius)
-                .fill(isSelected ? Color.parentodoPink.opacity(0.15) : Color.parentodoCardBg)
+            RoundedRectangle(cornerRadius: DSRadius.cardLg)
+                .fill(Color.onboardingSurfaceElevated)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: GuideContentsLayout.childCardCornerRadius)
-                .stroke(isSelected ? Color.parentodoPink : Color.gray.opacity(0.2), lineWidth: isSelected ? 2 : 1)
+            RoundedRectangle(cornerRadius: DSRadius.cardLg)
+                .stroke(Color.onboardingBorder, lineWidth: 1)
         )
+    }
+
+    private var avatar: some View {
+        avatarContent
+            .frame(width: 60, height: 60)
+            .overlay(alignment: .topTrailing) {
+                if isSelected {
+                    checkBadge
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var avatarContent: some View {
+        if let image = child.avatarStyle.imageAsset.image {
+            image
+                .resizable()
+                .scaledToFill()
+                .clipShape(Circle())
+        } else {
+            Circle().fill(Color.onboardingFillMuted)
+        }
+    }
+
+    private var checkBadge: some View {
+        Image(systemName: "checkmark")
+            .font(.zenMaru(12, relativeTo: .caption2))
+            .foregroundStyle(Color.onboardingPrimaryActionForeground)
+            .frame(width: 24, height: 24)
+            .background(Circle().fill(Color.onboardingPrimaryActionBackground))
+            .offset(x: 4, y: -4)
+    }
+
+    private var birthdateCapsule: some View {
+        Text(child.birthDate.map(Self.formatDate) ?? "")
+            .font(.zenMaru(12, relativeTo: .caption2))
+            .foregroundStyle(Color.onboardingSecondaryText)
+            .lineLimit(1)
+            .frame(width: 128, height: 40)
+            .background(
+                RoundedRectangle(cornerRadius: DSRadius.capsule)
+                    .fill(Color.onboardingFillMuted)
+            )
     }
 
     private static func formatDate(_ date: Date) -> String {
@@ -253,8 +294,4 @@ private struct ChildDateCard: View {
         let day = calendar.component(.day, from: date)
         return "\(year).\(month).\(day)"
     }
-}
-
-private enum GuideContentsLayout {
-    static let childCardCornerRadius: CGFloat = 10
 }

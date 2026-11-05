@@ -29,32 +29,15 @@ struct ProfileInputRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
-            HStack(spacing: 2) {
-                Text(label)
-                    .font(.zenMaruMedium(15, relativeTo: .body))
-                    .foregroundStyle(.primary)
-                Text("*")
-                    .font(.zenMaruMedium(15, relativeTo: .body))
-                    .foregroundStyle(Color.onboardingError)
-                    .accessibilityHidden(true)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(
-                "\(label), " + AppStrings.localized(
-                    "onboarding.field.required",
-                    defaultValue: "required"
-                )
-            )
-
             inputField
-                .font(.zenMaruRegular(16, relativeTo: .body))
-                .foregroundStyle(.primary)
+                .font(.zenMaru(16, relativeTo: .body))
+                .foregroundStyle(Color.onboardingHeadingText)
+                .multilineTextAlignment(.center)
                 .textInputAutocapitalization(.words)
                 .autocorrectionDisabled()
                 .submitLabel(.next)
                 .padding(.horizontal, DSSpacing.componentPaddingXSm)
-                .frame(maxWidth: .infinity, minHeight: OnboardingLayout.controlMinHeight)
-                .background(Color.onboardingSurfaceElevated)
+                .frame(maxWidth: .infinity, minHeight: DSControlHeight.field)
                 .overlay(
                     RoundedRectangle(cornerRadius: DSRadius.controlLg)
                         .stroke(
@@ -65,7 +48,12 @@ struct ProfileInputRow: View {
                         )
                 )
                 .clipShape(RoundedRectangle(cornerRadius: DSRadius.controlLg))
-                .accessibilityLabel(label)
+                .accessibilityLabel(
+                    label + ", " + AppStrings.localized(
+                        "onboarding.field.required",
+                        defaultValue: "required"
+                    )
+                )
                 .accessibilityIdentifier(identifier ?? "profile-input")
 
             if let errorMessage {

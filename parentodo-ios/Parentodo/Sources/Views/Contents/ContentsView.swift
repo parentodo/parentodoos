@@ -41,23 +41,24 @@ private struct GuideCard: View {
     let guide: Guide
 
     var body: some View {
-        HStack(spacing: DSSpacing.gapLg) {
-            Text(guide.icon)
-                .parentodoFont(32)
-                .frame(width: 60, height: 60)
-                .background(
-                    RoundedRectangle(cornerRadius: DSRadius.controlMd)
-                        .fill(Color.parentodoPink.opacity(0.2))
-                )
+        HStack(alignment: .top, spacing: DSSpacing.gapMd) {
+            GuideGlyphIcon(guideId: guide.id)
+                .frame(width: 128, height: 128)
+                .background(Color.onboardingFillMuted)
+                .clipShape(RoundedRectangle(cornerRadius: 32))
+                .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
                 Text(guide.displayTitle)
-                    .parentodoFont(16, weight: .semibold)
-                    .foregroundColor(.primary)
+                    .font(.zenMaru(18, relativeTo: .headline))
+                    .foregroundStyle(Color.onboardingBodyText)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Text(guide.displaySubtitle)
-                    .parentodoFont(13)
-                    .foregroundColor(.secondary)
+                    .font(.zenMaru(14, relativeTo: .body))
+                    .foregroundStyle(Color.onboardingBodyText)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Text(
                     String(
@@ -65,26 +66,18 @@ private struct GuideCard: View {
                         guide.items.count
                     )
                 )
-                .parentodoFont(12)
-                .foregroundColor(.parentodoPinkDark)
+                .font(.zenMaru(12, relativeTo: .callout))
+                .foregroundStyle(Color.onboardingSecondaryText)
             }
-
-            Spacer()
-
-            Image(systemName: "chevron.right")
-                .parentodoFont(14)
-                .foregroundColor(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(DSSpacing.componentPaddingXMd)
+        .padding(DSSpacing.cardInset)
+        .frame(minHeight: 140)
         .background(
-            RoundedRectangle(cornerRadius: ContentsLayout.guideCardCornerRadius)
-                .fill(Color.parentodoCardBg)
+            RoundedRectangle(cornerRadius: DSRadius.cardLg)
+                .fill(Color.onboardingSurfaceElevated)
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: ContentsLayout.guideCardCornerRadius)
-                .stroke(Color.gray.opacity(0.15), lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(0.04), radius: 6, y: 3)
+        .shadow(color: .black.opacity(0.06), radius: 10, y: 4)
     }
 }
 

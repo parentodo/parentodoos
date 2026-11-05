@@ -2,11 +2,15 @@ import SwiftUI
 
 enum HomeViewLayout {
     static let compactTextSpacing: CGFloat = 2
-    static let adHeight: CGFloat = 80
+    static let adHeight: CGFloat = 62
     static let listBottomInset: CGFloat = 80
     static let sectionVerticalInset: CGFloat = 10
     static let todoDateMinimumSize: CGFloat = 44
     static let expandedDividerInset: CGFloat = 64
+    static let selectionCircleSize: CGFloat = 24
+    static let selectionCircleInset: CGFloat = 14
+    static let selectionShift: CGFloat = 32
+    static let selectionActionButtonWidth: CGFloat = 154
 }
 
 struct IdentifiedTodoRow: Identifiable {
@@ -31,6 +35,9 @@ struct HomeTodoRow: View {
     let onScheduleEdit: () -> Void
     let onComplete: (Todo) -> Void
     let onCollapse: () -> Void
+    var isSelectionMode: Bool = false
+    var isSelected: Bool = false
+    var onToggleSelect: (() -> Void)?
 
     var body: some View {
         TodoItemRowFigma(
@@ -58,7 +65,10 @@ struct HomeTodoRow: View {
                 }
             },
             intervalStatus: store.intervalStatus(for: todo),
-            isSaving: store.mutationReadiness(for: todo.id).isSaving
+            isSaving: store.mutationReadiness(for: todo.id).isSaving,
+            isSelectionMode: isSelectionMode,
+            isSelected: isSelected,
+            onToggleSelect: onToggleSelect
         )
         .disabled(!store.mutationReadiness(for: todo.id).isReady)
     }
@@ -71,7 +81,7 @@ struct AdBannerView: View {
                 .resizable()
                 .scaledToFill()
                 .frame(height: HomeViewLayout.adHeight)
-                .clipShape(RoundedRectangle(cornerRadius: DSRadius.controlMd))
+                .clipShape(RoundedRectangle(cornerRadius: DSRadius.card))
         } else {
             placeholder
         }
@@ -139,29 +149,177 @@ struct RescheduleHeaderView: View {
 struct TimeSectionHeader: View {
     let category: TimeCategory
     let onAdd: () -> Void
+    var isAddDisabled: Bool = false
 
     var body: some View {
         HStack {
             Text(category.displayName)
-                .parentodoFont(15, weight: .semibold)
-                .foregroundColor(.primary)
+                .font(.zenMaru(14, relativeTo: .subheadline))
+                .foregroundColor(Color.onboardingBodyText)
             if let dateLabel = category.dateLabel {
                 Text(dateLabel)
-                    .parentodoFont(15, weight: .regular)
-                    .foregroundColor(.primary)
+                    .font(.zenMaru(14, relativeTo: .subheadline))
+                    .foregroundColor(Color.onboardingMutedInk)
             }
             Spacer()
             Button(action: onAdd) {
                 Image(systemName: "plus.circle.fill")
                     .parentodoFont(22)
-                    .foregroundColor(.parentodoPinkDark)
+                    .foregroundColor(isAddDisabled ? Color.onboardingBorder : Color(hex: 0xE64042))
             }
+            .disabled(isAddDisabled)
             .accessibilityLabel(AppStrings.localized("home.accessibility.add_todo", defaultValue: "Add todo"))
             .accessibilityIdentifier("home-add-todo-button")
         }
         .padding(.horizontal, DSSpacing.screenMarginMd)
         .padding(.vertical, HomeViewLayout.sectionVerticalInset)
-        .background(Color.parentodoCardBg)
+        .background(Color.onboardingSurface)
         Divider().padding(.leading, DSSpacing.screenMarginMd)
+    }
+}
+
+// MARK: - Home selection mode
+
+struct HomeSelectionHeader: View {
+    let selectedCount: Int
+    let onSelectAll: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        HStack(spacing: DSSpacing.gapSm) {
+            Text(AppStrings.format("home.selection.selected_count", defaultValue: "%d selected", selectedCount))
+            .font(.zenMaru(20, relativeTo: .title3))
+            .foregroundStyle(Color.onboardingHeadingText)
+            Spacer()
+            selectionHeaderPill(
+                title: AppStrings.localized("home.selection.select_all", defaultValue: "Select all"),
+                identifier: "home-selection-select-all",
+                action: onSelectAll
+            )
+            selectionHeaderPill(
+                title: AppStrings.localized("home.selection.cancel", defaultValue: "Cancel"),
+                identifier: "home-selection-cancel",
+                action: onCancel
+            )
+        }
+    }
+
+    private func selectionHeaderPill(
+        title: String,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .parentodoFont(12, weight: .medium)
+                .foregroundColor(Color.onboardingBodyText)
+                .padding(.horizontal, DSSpacing.componentPaddingXSm)
+                .frame(height: DSControlHeight.chip)
+                .background(Capsule().fill(Color.onboardingFillMuted))
+                .contentShape(Capsule())
+        }
+        .accessibilityLabel(title)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+struct HomeSelectionActionBar: View {
+    let isDisabled: Bool
+    let onComplete: () -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        HStack(spacing: DSSpacing.gapSm) {
+            selectionActionButton(
+                title: AppStrings.localized("home.lifecycle.complete", defaultValue: "Complete"),
+                identifier: "home-selection-complete",
+                action: onComplete
+            )
+            selectionActionButton(
+                title: AppStrings.localized("home.lifecycle.delete", defaultValue: "Delete"),
+                identifier: "home-selection-delete",
+                action: onDelete
+            )
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, DSSpacing.screenMarginMd)
+        .padding(.bottom, DSSpacing.screenMarginLg)
+    }
+
+    private func selectionActionButton(
+        title: String,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.zenMaru(16, relativeTo: .headline))
+                .foregroundStyle(
+                    isDisabled
+                        ? Color.onboardingPrimaryActionDisabledForeground
+                        : Color.onboardingPrimaryActionForeground
+                )
+                .frame(width: HomeViewLayout.selectionActionButtonWidth, height: DSControlHeight.field)
+                .background(isDisabled ? Color.onboardingBorder : Color.parentodoPink)
+                .clipShape(Capsule())
+        }
+        .disabled(isDisabled)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+extension HomeView {
+    var selectedExistingIds: Set<String> {
+        selectedTodoIds.intersection(Set(store.todos.map(\.id)))
+    }
+
+    var visibleTodoIds: Set<String> {
+        Set(store.rescheduleItems.map(\.id))
+            .union(store.visibleHomeCategories.flatMap { store.todosFor($0).map(\.id) })
+    }
+
+    func enterSelectionMode() {
+        withAnimation(.spring()) {
+            isSelectionMode = true
+            selectedTodoIds = []
+        }
+    }
+
+    func exitSelectionMode() {
+        withAnimation(.spring()) {
+            isSelectionMode = false
+            selectedTodoIds = []
+        }
+    }
+
+    func toggleSelection(_ id: String) {
+        withAnimation(.spring()) {
+            if selectedTodoIds.contains(id) {
+                selectedTodoIds.remove(id)
+            } else {
+                selectedTodoIds.insert(id)
+            }
+        }
+    }
+
+    func toggleSelectAll() {
+        withAnimation(.spring()) {
+            selectedTodoIds = selectedExistingIds.count == visibleTodoIds.count ? [] : visibleTodoIds
+        }
+    }
+
+    func completeSelectedTodos() {
+        for todo in store.todos where selectedExistingIds.contains(todo.id) && todo.status == .pending {
+            store.toggleTodo(todo.id)
+        }
+        exitSelectionMode()
+    }
+
+    func deleteSelectedTodos() {
+        for id in selectedExistingIds {
+            store.softDeleteTodo(id)
+        }
+        exitSelectionMode()
     }
 }

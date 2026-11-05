@@ -200,6 +200,11 @@ struct FamilyRepositoryIntegrationTests {
         let repo = FamilyRepository()
         let userId = fixture.uid
 
+        #expect(
+            Auth.auth().currentUser?.uid == userId,
+            "The fixture returned uid \(userId) but the SDK session is \(Auth.auth().currentUser?.uid ?? "nil")"
+        )
+
         let familyId = try await repo.createFamily(
             userId: userId, memberName: "Mom", gender: "female",
             birthDate: nil, children: []

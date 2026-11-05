@@ -253,8 +253,14 @@ extension FamilyDataStore {
     }
 
     var visibleHomeCategories: [TimeCategory] {
-        TimeCategory.allCases.filter { $0 != .reschedule && !hiddenHomeCategories.contains($0) }
+        let visible = TimeCategory.allCases.filter { $0 != .reschedule && !hiddenHomeCategories.contains($0) }
+        let saved = UserDefaults.standard.stringArray(forKey: Self.homeCategoryOrderKey) ?? []
+        guard !saved.isEmpty else { return visible }
+        let rank = Dictionary(saved.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        return visible.sorted { (rank[$0.rawValue] ?? Int.max) < (rank[$1.rawValue] ?? Int.max) }
     }
+
+    nonisolated static let homeCategoryOrderKey = "home.categoryOrder"
 
     static let hiddenHomeCategoriesKey = "home.hiddenCategories"
 

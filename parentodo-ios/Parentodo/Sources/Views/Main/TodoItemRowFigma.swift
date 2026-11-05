@@ -17,6 +17,9 @@ struct TodoItemRowFigma: View {
     let onComplete: (() -> Void)?
     let intervalStatus: IntervalStatus
     let isSaving: Bool
+    var isSelectionMode: Bool = false
+    var isSelected: Bool = false
+    var onToggleSelect: (() -> Void)?
 
     init(todo: Todo, rowID: String, memberName: String?) {
         self.init(
@@ -24,7 +27,8 @@ struct TodoItemRowFigma: View {
             deleteTitle: AppStrings.localized("home.lifecycle.delete", defaultValue: "Delete"),
             archiveTitle: AppStrings.localized("home.lifecycle.archive", defaultValue: "Archive"),
             canDelete: true, canArchive: true, onExpand: nil, onScheduleEdit: nil,
-            onDelete: nil, onArchive: nil, onComplete: nil, intervalStatus: .unknown, isSaving: false
+            onDelete: nil, onArchive: nil, onComplete: nil, intervalStatus: .unknown, isSaving: false,
+            isSelectionMode: false, isSelected: false, onToggleSelect: nil
         )
     }
 
@@ -33,7 +37,8 @@ struct TodoItemRowFigma: View {
         deleteTitle: String, archiveTitle: String, canDelete: Bool, canArchive: Bool,
         onExpand: (() -> Void)?, onScheduleEdit: (() -> Void)?, onDelete: (() -> Void)?,
         onArchive: (() -> Void)?, onComplete: (() -> Void)?, intervalStatus: IntervalStatus,
-        isSaving: Bool = false
+        isSaving: Bool = false, isSelectionMode: Bool = false, isSelected: Bool = false,
+        onToggleSelect: (() -> Void)? = nil
     ) {
         self.todo = todo
         self.displayTitle = displayTitle
@@ -51,6 +56,9 @@ struct TodoItemRowFigma: View {
         self.onComplete = onComplete
         self.intervalStatus = intervalStatus
         self.isSaving = isSaving
+        self.isSelectionMode = isSelectionMode
+        self.isSelected = isSelected
+        self.onToggleSelect = onToggleSelect
     }
 
     private var isCompleted: Bool { todo.status == .done }
@@ -67,6 +75,9 @@ struct TodoItemRowFigma: View {
 
     private var todoRowContent: some View {
         HStack(spacing: DSSpacing.gapMd) {
+            if isSelectionMode {
+                selectionCircle
+            }
             statusAndTitle
             if isSaving {
                 savingIndicator
@@ -74,16 +85,25 @@ struct TodoItemRowFigma: View {
                 scheduleDate
             }
         }
+        .padding(.leading, isSelectionMode ? HomeViewLayout.selectionCircleInset : 0)
         .padding(.horizontal, DSSpacing.screenMarginMd)
         .padding(.vertical, DSSpacing.componentPaddingYMd)
         .background(Color.parentodoCardBg)
     }
 
-    private var savingIndicator: some View {
-        ProgressView()
-            .controlSize(.small)
-            .frame(minWidth: HomeViewLayout.todoDateMinimumSize, minHeight: HomeViewLayout.todoDateMinimumSize)
-            .accessibilityLabel(AppStrings.localized("todo.saving", defaultValue: "Saving…"))
+    // Figma: 24pt circle whose centre sits 42pt from the row's leading edge.
+    private var selectionCircle: some View {
+        ZStack {
+            Circle()
+                .fill(isSelected ? Color.parentodoPink : Color.onboardingBorder)
+            if isSelected {
+                Image(systemName: "checkmark")
+                    .parentodoFont(12, weight: .bold)
+                    .foregroundStyle(.white)
+            }
+        }
+        .frame(width: HomeViewLayout.selectionCircleSize, height: HomeViewLayout.selectionCircleSize)
+        .accessibilityHidden(true)
     }
 
     private var statusAndTitle: some View {
@@ -94,43 +114,115 @@ struct TodoItemRowFigma: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: HomeViewLayout.compactTextSpacing) {
                 Text(displayTitle ?? todo.title)
-                    .parentodoFont(16)
-                    .foregroundColor(isCompleted ? .secondary : .primary)
+                    .font(.zenMaru(16, relativeTo: .body))
+                    .foregroundColor(isCompleted ? Color.onboardingSecondaryText : Color.onboardingBodyText)
                     .strikethrough(isCompleted)
                     .lineLimit(1)
                 if let name = memberName {
-                    Text(name).parentodoFont(12).foregroundColor(.parentodoPinkDark)
+                    Text(name)
+                        .font(.zenMaru(12, relativeTo: .callout))
+                        .foregroundColor(Color.onboardingSecondaryText)
                 }
                 intervalBadge
             }
             Spacer()
         }
         .contentShape(Rectangle())
-        .onTapGesture { onExpand?() }
+        .onTapGesture { rowTapped() }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityLabel)
+        .accessibilityLabel(rowAccessibilityLabel)
         .accessibilityValue(
-            isCompleted
-                ? AppStrings.localized("home.accessibility.row.completed", defaultValue: "Completed")
-                : AppStrings.localized("home.accessibility.row.not_completed", defaultValue: "Not completed")
+            isSelectionMode
+                ? AppStrings.localized(
+                    isSelected
+                        ? "home.accessibility.row.selected"
+                        : "home.accessibility.row.not_selected",
+                    defaultValue: isSelected ? "Selected" : "Not selected"
+                )
+                : isCompleted
+                    ? AppStrings.localized("home.accessibility.row.completed", defaultValue: "Completed")
+                    : AppStrings.localized("home.accessibility.row.not_completed", defaultValue: "Not completed")
         )
         .accessibilityHint(
-            isExpanded
+            isSelectionMode
                 ? AppStrings.localized(
-                    "home.accessibility.row.collapse_hint",
-                    defaultValue: "Expanded. Double tap to collapse."
+                    "home.accessibility.row.select_hint",
+                    defaultValue: "Double tap to toggle selection."
                 )
-                : AppStrings.localized(
-                    "home.accessibility.row.expand_hint",
-                    defaultValue: "Double tap to expand."
-                )
+                : isExpanded
+                    ? AppStrings.localized(
+                        "home.accessibility.row.collapse_hint",
+                        defaultValue: "Expanded. Double tap to collapse."
+                    )
+                    : AppStrings.localized(
+                        "home.accessibility.row.expand_hint",
+                        defaultValue: "Double tap to expand."
+                    )
         )
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { onExpand?() }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAction { rowTapped() }
+    }
+
+    private func rowTapped() {
+        if isSelectionMode {
+            onToggleSelect?()
+        } else {
+            onExpand?()
+        }
+    }
+}
+
+private extension TodoItemRowFigma {
+    var savingIndicator: some View {
+        ProgressView()
+            .controlSize(.small)
+            .frame(minWidth: HomeViewLayout.todoDateMinimumSize, minHeight: HomeViewLayout.todoDateMinimumSize)
+            .accessibilityLabel(AppStrings.localized("todo.saving", defaultValue: "Saving…"))
+    }
+
+    var expansionPanel: some View {
+        TodoExpansionPanelView(
+            memo: todo.memo, deleteTitle: deleteTitle, canDelete: canDelete,
+            archiveTitle: archiveTitle, canArchive: canArchive,
+            onDelete: { onDelete?() }, onArchive: { onArchive?() }, onComplete: { onComplete?() },
+            intervalStatus: intervalStatus
+        )
+        .transition(.opacity.combined(with: .move(edge: .top)))
+    }
+
+    var scheduleDate: some View {
+        Text(
+            WindowDisplayFormatter.format(
+                windowStart: todo.windowStart,
+                windowEnd: todo.windowEnd,
+                precision: todo.precision
+            )
+        )
+        .parentodoFont(13)
+        .foregroundColor(.secondary)
+        .frame(minWidth: HomeViewLayout.todoDateMinimumSize, minHeight: HomeViewLayout.todoDateMinimumSize)
+        .contentShape(Rectangle())
+        .onTapGesture { if isSelectionMode { onToggleSelect?() } else { onScheduleEdit?() } }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint(
+            isSelectionMode
+                ? AppStrings.localized(
+                    "home.accessibility.row.select_hint",
+                    defaultValue: "Double tap to toggle selection."
+                )
+                : AppStrings.localized(
+                    "home.accessibility.row.schedule_hint",
+                    defaultValue: "Opens the schedule editor"
+                )
+        )
+        .accessibilityAction {
+            if isSelectionMode { onToggleSelect?() } else { onScheduleEdit?() }
+        }
     }
 
     @ViewBuilder
-    private var intervalBadge: some View {
+    var intervalBadge: some View {
         switch intervalStatus {
         case .satisfied:
             EmptyView()
@@ -146,7 +238,7 @@ struct TodoItemRowFigma: View {
         }
     }
 
-    private var intervalBadgeText: String {
+    var intervalBadgeText: String {
         switch intervalStatus {
         case .satisfied:
             return ""
@@ -157,7 +249,7 @@ struct TodoItemRowFigma: View {
         }
     }
 
-    private var intervalBadgeAccessibilityLabel: String {
+    var intervalBadgeAccessibilityLabel: String {
         switch intervalStatus {
         case .satisfied:
             return ""
@@ -174,39 +266,9 @@ struct TodoItemRowFigma: View {
         }
     }
 
-    private var accessibilityLabel: String {
+    var rowAccessibilityLabel: String {
         let title = displayTitle ?? todo.title
         guard intervalStatus != .satisfied else { return title }
         return "\(title), \(intervalBadgeAccessibilityLabel)"
-    }
-
-    private var scheduleDate: some View {
-        Text(
-            WindowDisplayFormatter.format(
-                windowStart: todo.windowStart,
-                windowEnd: todo.windowEnd,
-                precision: todo.precision
-            )
-        )
-        .parentodoFont(13)
-        .foregroundColor(.secondary)
-        .frame(minWidth: HomeViewLayout.todoDateMinimumSize, minHeight: HomeViewLayout.todoDateMinimumSize)
-        .contentShape(Rectangle())
-        .onTapGesture { onScheduleEdit?() }
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint(
-            AppStrings.localized("home.accessibility.row.schedule_hint", defaultValue: "Opens the schedule editor")
-        )
-        .accessibilityAction { onScheduleEdit?() }
-    }
-
-    private var expansionPanel: some View {
-        TodoExpansionPanelView(
-            memo: todo.memo, deleteTitle: deleteTitle, canDelete: canDelete,
-            archiveTitle: archiveTitle, canArchive: canArchive,
-            onDelete: { onDelete?() }, onArchive: { onArchive?() }, onComplete: { onComplete?() },
-            intervalStatus: intervalStatus
-        )
-        .transition(.opacity.combined(with: .move(edge: .top)))
     }
 }

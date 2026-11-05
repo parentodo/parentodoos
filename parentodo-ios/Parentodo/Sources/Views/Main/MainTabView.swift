@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct MainTabView: View {
     let authRepository: AuthRepositoryProtocol
@@ -12,6 +13,48 @@ struct MainTabView: View {
     @State private var showNewTodo = false
     @State private var showFilter = false
     @State private var externalModalActive = false
+
+    init(
+        authRepository: AuthRepositoryProtocol,
+        familyRepository: FamilyRepositoryProtocol,
+        userRepository: UserRepositoryProtocol
+    ) {
+        self.authRepository = authRepository
+        self.familyRepository = familyRepository
+        self.userRepository = userRepository
+        Self.configureTabBarAppearance()
+    }
+
+    private static func configureTabBarAppearance() {
+        let appearance = UITabBarAppearance()
+        appearance.configureWithOpaqueBackground()
+        appearance.backgroundColor = UIColor { traits in
+            traits.userInterfaceStyle == .dark ? UIColor(hex: 0x1E1A18) : UIColor(hex: 0xFFF7F6)
+        }
+        appearance.shadowColor = .clear
+
+        let idle = UIColor { traits in
+            traits.userInterfaceStyle == .dark ? UIColor(hex: 0xC9BEB8) : UIColor(hex: 0x7D6E6A)
+        }
+        let active = UIColor { traits in
+            traits.userInterfaceStyle == .dark ? UIColor(hex: 0xFF9A9A) : UIColor(hex: 0xE64042)
+        }
+
+        let item = appearance.stackedLayoutAppearance
+        item.normal.iconColor = idle
+        item.normal.titleTextAttributes = [
+            .foregroundColor: idle,
+            .font: UIFont.systemFont(ofSize: 10, weight: .bold)
+        ]
+        item.selected.iconColor = active
+        item.selected.titleTextAttributes = [
+            .foregroundColor: active,
+            .font: UIFont.systemFont(ofSize: 10, weight: .bold)
+        ]
+
+        UITabBar.appearance().standardAppearance = appearance
+        UITabBar.appearance().scrollEdgeAppearance = appearance
+    }
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -82,7 +125,7 @@ struct MainTabView: View {
                 .tag(MainTab.setting)
                 .accessibilityIdentifier("tab-settings")
         }
-        .tint(.parentodoPinkDark)
+        .tint(Color(hex: 0xE64042))
         .onChange(of: notificationInbox.readyIntent, initial: true) { _, intent in
             guard intent != nil else { return }
             selectedTab = .home

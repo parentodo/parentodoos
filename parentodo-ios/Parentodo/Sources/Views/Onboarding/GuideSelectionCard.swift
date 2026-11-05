@@ -34,10 +34,10 @@ struct GuideSelectionCard: View {
 
     var body: some View {
         cardLayout
-            .padding(DSSpacing.componentPaddingXSm)
-            .background(Color.onboardingSurfaceElevated)
+            .padding(DSSpacing.cardInset)
+            .background(Color.onboardingSurface)
             .overlay(
-                RoundedRectangle(cornerRadius: DSRadius.surfaceMd)
+                RoundedRectangle(cornerRadius: DSRadius.cardLg)
                     .stroke(
                         isSelected
                             ? Color.onboardingSelectionBorder
@@ -45,7 +45,7 @@ struct GuideSelectionCard: View {
                         lineWidth: isSelected ? 2 : 1
                     )
             )
-            .clipShape(RoundedRectangle(cornerRadius: DSRadius.surfaceMd))
+            .clipShape(RoundedRectangle(cornerRadius: DSRadius.cardLg))
     }
 
     @ViewBuilder
@@ -68,35 +68,32 @@ struct GuideSelectionCard: View {
 
     private var previewButton: some View {
         Button(action: onPreview) {
-            HStack(alignment: .top, spacing: DSSpacing.gapLg) {
-                Text(guide.icon)
-                    .parentodoFont(32)
-                    .frame(
-                        width: OnboardingLayout.guideIconSize,
-                        height: OnboardingLayout.guideIconSize
-                    )
-                    .background(Color.onboardingSelectionBorder.opacity(0.18))
-                    .clipShape(RoundedRectangle(cornerRadius: DSRadius.controlMd))
+            HStack(alignment: .top, spacing: DSSpacing.gapMd) {
+                GuideGlyphIcon(guideId: guide.id)
+                    .frame(width: 128, height: 128)
+                    .background(Color.onboardingFillMuted)
+                    .clipShape(RoundedRectangle(cornerRadius: 32))
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
                     Text(guide.displayTitle)
-                        .font(.zenMaruMedium(18, relativeTo: .headline))
-                        .foregroundStyle(.primary)
+                        .font(.zenMaru(18, relativeTo: .headline))
+                        .foregroundStyle(Color.onboardingBodyText)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Text(guide.displaySubtitle)
-                        .font(.zenMaruRegular(14, relativeTo: .body))
-                        .foregroundStyle(Color.onboardingSecondaryText)
+                        .font(.zenMaru(14, relativeTo: .body))
+                        .foregroundStyle(Color.onboardingBodyText)
+                        .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Text(targetText)
-                        .font(.zenMaruMedium(13, relativeTo: .callout))
-                        .foregroundStyle(Color.onboardingPrimaryActionBackground)
+                        .font(.zenMaru(12, relativeTo: .callout))
+                        .foregroundStyle(Color.onboardingSecondaryText)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Text(itemCountText)
-                        .font(.zenMaruRegular(13, relativeTo: .callout))
+                        .font(.zenMaru(12, relativeTo: .callout))
                         .foregroundStyle(Color.onboardingSecondaryText)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

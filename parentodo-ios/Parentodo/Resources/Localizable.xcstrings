@@ -7245,6 +7245,926 @@
           }
         }
       }
+    },
+    "tutorial.intro.title": {
+      "comment": "Tutorial intro headline.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before we begin,\nlet us show you\nhow it works"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "はじめる前に\n使い方を少しだけ\n案内します"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시작하기 전에\n사용법을 잠깐\n안내할게요"
+          }
+        }
+      }
+    },
+    "tutorial.reschedule.title": {
+      "comment": "Tutorial headline for the reschedule explanation.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incomplete todos will be\nmoved to \"Rescheduled\""
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "期間内に「完了」しなかった\nやることは「リスケ」に\n移動します"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기간 안에 완료하지 않은\n할 일은 '미룸'으로\n이동합니다"
+          }
+        }
+      }
+    },
+    "tutorial.rollover.title": {
+      "comment": "Tutorial headline for the day rollover explanation.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When the day changes,\ntheir dates move with it"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日が変わるとそれに合わせて\nやることが移動します"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "날짜가 바뀌면 그에 맞춰\n할 일이 이동합니다"
+          }
+        }
+      }
+    },
+    "tutorial.fuzzy.title": {
+      "comment": "Tutorial headline for fuzzy date registration.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can register todos with\nfuzzy dates like\n\"sometime this week\""
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今週のどこか、来週のどこか\n「どこかのまま」で\nやることが登録できます"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이번 주 어딘가, 다음 주 어딘가\n'대략적인 때'로도\n할 일을 등록할 수 있어요"
+          }
+        }
+      }
+    },
+    "tutorial.dateBased.title": {
+      "comment": "Tutorial headline for dated todo management.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Of course, you can also\nmanage dated todos normally"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "もちろん日付が決まった\nやることも普通に\n管理できます"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "물론 날짜가 정해진\n할 일도 평소처럼\n관리할 수 있어요"
+          }
+        }
+      }
+    },
+    "tutorial.start.action": {
+      "comment": "Final tutorial call to action.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let's get started"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "さあ、はじめましょう"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시작해 볼까요"
+          }
+        }
+      }
+    },
+    "home.selection.enter": {
+      "comment": "Button that starts multi-select on the todo list.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택"
+          }
+        }
+      }
+    },
+    "home.selection.cancel": {
+      "comment": "Button that leaves multi-select.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャンセル"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "취소"
+          }
+        }
+      }
+    },
+    "home.selection.select_all": {
+      "comment": "Button that selects every visible todo.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select all"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべて選択"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전체 선택"
+          }
+        }
+      }
+    },
+    "home.selection.selected_count": {
+      "comment": "Header showing how many todos are selected.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d selected"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d件選択中"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d개 선택"
+          }
+        }
+      }
+    },
+    "home.accessibility.enter_selection": {
+      "comment": "Accessibility label for entering multi-select.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select todos"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "やることを選択"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "할 일 선택"
+          }
+        }
+      }
+    },
+    "home.accessibility.row.selected": {
+      "comment": "Accessibility value for a selected row.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択済み"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택됨"
+          }
+        }
+      }
+    },
+    "home.accessibility.row.not_selected": {
+      "comment": "Accessibility value for an unselected row in multi-select.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not selected"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未選択"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택 안 됨"
+          }
+        }
+      }
+    },
+    "home.accessibility.row.select_hint": {
+      "comment": "Accessibility hint for toggling a row's selection.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toggles selection"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択を切り替えます"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택을 전환합니다"
+          }
+        }
+      }
+    },
+    "att.title": {
+      "comment": "Tracking permission prompt title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacy Settings"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プライバシー設定"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "개인정보 설정"
+          }
+        }
+      }
+    },
+    "att.description": {
+      "comment": "Tracking permission prompt body.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used to deliver personalized content\nand recommendations for your child."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "お子さまに合わせたコンテンツと\nおすすめをお届けするために使用します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자녀에게 맞춘 콘텐츠와\n추천을 제공하는 데 사용합니다."
+          }
+        }
+      }
+    },
+    "att.continue": {
+      "comment": "Tracking permission prompt action.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "続ける"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계속"
+          }
+        }
+      }
+    },
+    "auth.error.invalid_email": {
+      "comment": "Validation error for the sign-in email field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Please enter a valid email address."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有効なメールアドレスを入力してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "올바른 이메일 주소를 입력하세요."
+          }
+        }
+      }
+    },
+    "auth.error.link_expired": {
+      "comment": "Sign-in link expiry error.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sign-in link has expired. Please try again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サインインリンクの有効期限が切れました。もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그인 링크가 만료되었습니다. 다시 시도하세요."
+          }
+        }
+      }
+    },
+    "schedule.error.invalid_target_date": {
+      "comment": "Schedule edit error for an invalid date.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected schedule date is invalid."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択した日付は無効です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택한 날짜가 올바르지 않습니다."
+          }
+        }
+      }
+    },
+    "schedule.error.todo_unavailable": {
+      "comment": "Schedule edit error when the Todo is gone.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected Todo is no longer available."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択したやることは利用できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택한 할 일을 사용할 수 없습니다."
+          }
+        }
+      }
+    },
+    "schedule.error.invalid_start_date": {
+      "comment": "Schedule edit error for an invalid start date.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current Todo has an invalid start date."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在のやることは開始日が無効です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "현재 할 일의 시작 날짜가 올바르지 않습니다."
+          }
+        }
+      }
+    },
+    "schedule.error.unsupported_fields": {
+      "comment": "Schedule edit error listing fields that cannot change. %@ is the joined field list.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schedule edits support date-only changes. Unsupported fields: %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "予定の編集は日付の変更のみ対応しています。未対応の項目: %@。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일정 편집은 날짜 변경만 지원합니다. 지원하지 않는 항목: %@."
+          }
+        }
+      }
+    },
+    "schedule.error.invalid_schedule": {
+      "comment": "Schedule edit error for an invalid schedule.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected Todo has an invalid schedule."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択したやることは予定が無効です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택한 할 일의 일정이 올바르지 않습니다."
+          }
+        }
+      }
+    },
+    "home.lifecycle.permanent_delete_undo_window": {
+      "comment": "Explains when a permanent delete becomes available.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permanent delete is available after the undo window ends."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完全削除は取り消し期限が過ぎると利用できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "영구 삭제는 되돌리기 기간이 지나면 사용할 수 있습니다."
+          }
+        }
+      }
+    },
+    "newedit.subject.family": {
+      "comment": "Subject picker option for the whole family.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Family"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家族"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가족"
+          }
+        }
+      }
+    },
+    "newedit.subject.undetermined": {
+      "comment": "Subject picker option for an undecided subject.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undetermined"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未定"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "미정"
+          }
+        }
+      }
+    },
+    "newedit.error.select_subject": {
+      "comment": "Validation error when no subject is chosen.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a member, Family, or Undetermined before saving."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存する前にメンバー・家族・未定のいずれかを選択してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장하기 전에 구성원, 가족, 미정 중 하나를 선택하세요."
+          }
+        }
+      }
+    },
+    "newedit.error.inactive_member": {
+      "comment": "Validation error when the chosen member is inactive.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose an active family member before saving."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存する前に有効な家族メンバーを選択してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장하기 전에 활성 가족 구성원을 선택하세요."
+          }
+        }
+      }
+    },
+    "newedit.error.family_excludes_members": {
+      "comment": "Validation error for family subject with members.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Family Todos cannot include selected members."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家族のやることにメンバーは指定できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가족 할 일에는 구성원을 지정할 수 없습니다."
+          }
+        }
+      }
+    },
+    "newedit.error.undetermined_excludes_members": {
+      "comment": "Validation error for undetermined subject with members.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undetermined Todos cannot include selected members."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未定のやることにメンバーは指定できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "미정 할 일에는 구성원을 지정할 수 없습니다."
+          }
+        }
+      }
+    },
+    "newedit.error.extended_label_empty": {
+      "comment": "Validation error for an empty extended member label.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a label before adding an extended member."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拡張メンバーを追加する前に名前を入力してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "확장 구성원을 추가하기 전에 이름을 입력하세요."
+          }
+        }
+      }
+    },
+    "newedit.error.extended_label_conflict": {
+      "comment": "Validation error for a leftover extended member label.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add the extended member label or clear it before saving."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存する前に拡張メンバーを追加するか、入力を消してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장하기 전에 확장 구성원을 추가하거나 입력을 지우세요."
+          }
+        }
+      }
+    },
+    "store.error.actor_user_missing": {
+      "comment": "Store error when the signed-in user is missing.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to save this Todo change because the signed-in user is missing."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サインイン中のユーザーが見つからないため保存できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그인한 사용자를 찾을 수 없어 저장할 수 없습니다."
+          }
+        }
+      }
+    },
+    "store.error.actor_member_missing": {
+      "comment": "Store error when the acting member is missing.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to save this Todo change because the active parent member is missing."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保護者メンバーが見つからないため保存できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보호자 구성원을 찾을 수 없어 저장할 수 없습니다."
+          }
+        }
+      }
+    },
+    "store.guide.error.stale": {
+      "comment": "Guide add error when family data changed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Guide was not added because the family data changed."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家族データが変わったため追加できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가족 데이터가 바뀌어 추가하지 못했습니다."
+          }
+        }
+      }
+    },
+    "store.guide.error.invalid_request": {
+      "comment": "Generic guide add failure.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Guide could not be added."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "追加できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추가하지 못했습니다."
+          }
+        }
+      }
+    },
+    "store.guide.error.permission_denied": {
+      "comment": "Guide add error on permission denial.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Guide was not added because permission was denied."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "権限がないため追加できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "권한이 없어 추가하지 못했습니다."
+          }
+        }
+      }
+    },
+    "store.guide.error.not_found": {
+      "comment": "Guide add error when guide data is gone.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Guide could not be added because its data is no longer available."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "データが利用できないため追加できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "데이터를 사용할 수 없어 추가하지 못했습니다."
+          }
+        }
+      }
+    },
+    "store.guide.error.unauthenticated": {
+      "comment": "Guide add error when signed out.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Guide was not added because you are signed out."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サインアウトしているため追加できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그아웃 상태여서 추가하지 못했습니다."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
