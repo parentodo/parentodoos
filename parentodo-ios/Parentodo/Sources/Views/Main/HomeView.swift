@@ -67,14 +67,15 @@ private extension HomeView {
     private var homeHeader: some View {
         HStack {
             Text(AppStrings.localized("home.title", defaultValue: "All Todos"))
-                .parentodoFont(22, weight: .bold)
+                .font(.zenMaru(20, relativeTo: .title3))
+                .foregroundStyle(Color.onboardingHeadingText)
             Spacer()
             if store.hasHomeFilters {
                 Button(AppStrings.localized("home.action.clear", defaultValue: "Clear")) {
                     store.clearHomeFilters()
                 }
                 .font(.callout.weight(.medium))
-                .foregroundColor(.parentodoPinkDark)
+                .foregroundColor(Color.onboardingBodyText)
                 .accessibilityLabel(
                     AppStrings.localized("home.accessibility.clear_filters", defaultValue: "Clear todo filters")
                 )
@@ -84,7 +85,7 @@ private extension HomeView {
             } label: {
                 Image(systemName: filterSystemImage)
                     .parentodoFont(22)
-                    .foregroundColor(.parentodoPinkDark)
+                    .foregroundColor(Color.onboardingBodyText)
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
@@ -96,7 +97,7 @@ private extension HomeView {
             } label: {
                 Image(systemName: "plus.circle.fill")
                     .parentodoFont(22)
-                    .foregroundColor(.parentodoPinkDark)
+                    .foregroundColor(Color.onboardingBodyText)
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
@@ -107,14 +108,14 @@ private extension HomeView {
             } label: {
                 Image(systemName: "archivebox")
                     .parentodoFont(22)
-                    .foregroundColor(.parentodoPinkDark)
+                    .foregroundColor(Color.onboardingBodyText)
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel(AppStrings.localized("archived.open", defaultValue: "Archived todos"))
             .accessibilityIdentifier("home-archived-button")
         }
-        .padding(.horizontal, DSSpacing.screenMarginMd)
+        .padding(.horizontal, DSSpacing.screenMarginFrame)
         .padding(.top, DSSpacing.componentPaddingYSm)
         .padding(.bottom, DSSpacing.componentPaddingYMd)
     }
