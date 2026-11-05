@@ -1,5 +1,148 @@
 import SwiftUI
 
+private enum DialogMetrics {
+    // 290 - 2x24 = 109 + 24 gap + 109: the inset is fixed by the frame's
+    // 109x52 side-by-side buttons, do not raise it to the 32 block spacing.
+    static let surfaceWidth: CGFloat = 290
+    static let surfaceCornerRadius = DSRadius.surfaceXl
+    static let blockSpacing: CGFloat = 32
+    static let horizontalInset = DSSpacing.screenMarginLg
+    static let buttonGap = DSSpacing.gapXl
+    static let buttonHeight = DSControlHeight.field
+    static let buttonCornerRadius = DSRadius.capsule
+    static let buttonMinWidth: CGFloat = 109
+    static let titleBodyGap = DSSpacing.gapMd
+    static let backdropOpacity = 0.4
+}
+
+struct SettingDialogAction {
+    enum Style { case primary, secondary, destructive }
+
+    let title: String
+    var style: Style = .primary
+    let handler: () -> Void
+}
+
+struct SettingDialogView: View {
+    let title: String
+    let message: String
+    let actions: [SettingDialogAction]
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(DialogMetrics.backdropOpacity)
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+            card
+        }
+    }
+
+    private var card: some View {
+        VStack(spacing: DialogMetrics.blockSpacing) {
+            VStack(spacing: DialogMetrics.titleBodyGap) {
+                Text(title)
+                    .font(DSFont.headingSm.swiftUIFont)
+                    .foregroundColor(.onboardingBodyText)
+                    .multilineTextAlignment(.center)
+                Text(message)
+                    .font(DSFont.bodyMd.swiftUIFont)
+                    .foregroundColor(.onboardingBodyText)
+                    .multilineTextAlignment(.center)
+            }
+            actionButtons
+        }
+        .padding(.vertical, DialogMetrics.blockSpacing)
+        .padding(.horizontal, DialogMetrics.horizontalInset)
+        .frame(width: DialogMetrics.surfaceWidth)
+        .background(
+            RoundedRectangle(cornerRadius: DialogMetrics.surfaceCornerRadius, style: .continuous)
+                .fill(Color.onboardingSurface)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+    }
+
+    @ViewBuilder
+    private var actionButtons: some View {
+        if actions.count == 2, !actions.contains(where: { $0.style == .destructive }) {
+            HStack(spacing: DialogMetrics.buttonGap) {
+                ForEach(Array(actions.enumerated()), id: \.offset) { _, action in
+                    dialogButton(action)
+                        .frame(maxWidth: .infinity)
+                        .frame(minWidth: DialogMetrics.buttonMinWidth)
+                }
+            }
+        } else {
+            VStack(spacing: DialogMetrics.buttonGap) {
+                ForEach(Array(actions.enumerated()), id: \.offset) { _, action in
+                    dialogButton(action)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        }
+    }
+
+    private func dialogButton(_ action: SettingDialogAction) -> some View {
+        Button(action: action.handler) {
+            Text(action.title)
+                .font(DSFont.labelMd.swiftUIFont)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: DialogMetrics.buttonHeight)
+        }
+        .buttonStyle(DialogButtonStyle(style: action.style))
+        .accessibilityLabel(action.title)
+    }
+}
+
+private struct DialogButtonStyle: ButtonStyle {
+    let style: SettingDialogAction.Style
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundColor(labelColor)
+            .background(
+                RoundedRectangle(cornerRadius: DialogMetrics.buttonCornerRadius, style: .continuous)
+                    .fill(backgroundColor)
+            )
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .contentShape(RoundedRectangle(cornerRadius: DialogMetrics.buttonCornerRadius, style: .continuous))
+    }
+
+    private var backgroundColor: Color {
+        .onboardingFillMuted
+    }
+
+    private var labelColor: Color {
+        switch style {
+        case .primary: return .onboardingPrimaryActionForeground
+        case .secondary: return .onboardingBodyText
+        case .destructive: return .onboardingError
+        }
+    }
+}
+
+struct SettingDialogPresenter: ViewModifier {
+    @Binding var isPresented: Bool
+    let title: () -> String
+    let message: () -> String
+    let actions: () -> [SettingDialogAction]
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if isPresented {
+                    SettingDialogView(
+                        title: title(),
+                        message: message(),
+                        actions: actions()
+                    )
+                    .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: isPresented)
+    }
+}
+
 struct InvitePresentationModifier: ViewModifier {
     @Binding var viewModel: SettingViewModel?
 
@@ -10,13 +153,24 @@ struct InvitePresentationModifier: ViewModifier {
                     ShareSheet(items: [inviteShareMessage(url)]).blocksNotificationDelivery()
                 }
             }
-            .alert(AppStrings.localized("app.alert.error", defaultValue: "Error"), isPresented: inviteErrorBinding) {
-                Button(AppStrings.localized("app.action.ok", defaultValue: "OK")) {
-                    viewModel?.inviteError = nil
-                }
-            } message: {
-                Text(viewModel?.inviteError ?? "")
-            }
+            .modifier(
+                SettingDialogPresenter(
+                    isPresented: inviteErrorBinding,
+                    title: {
+                        AppStrings.localized("app.alert.error", defaultValue: "Error")
+                    },
+                    message: { viewModel?.inviteError ?? "" },
+                    actions: {
+                        [
+                            SettingDialogAction(
+                                title: AppStrings.localized("app.action.ok", defaultValue: "OK")
+                            ) {
+                                viewModel?.inviteError = nil
+                            }
+                        ]
+                    }
+                )
+            )
     }
 
     private var inviteURLPresentedBinding: Binding<Bool> {
@@ -50,29 +204,47 @@ struct BackupAndLifecycleAlertModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .alert(
-                AppStrings.localized("settings.backup.title", defaultValue: "Backup"),
-                isPresented: $showBackupAlert
-            ) {
-                Button(AppStrings.localized("app.action.ok", defaultValue: "OK")) {}
-            } message: {
-                Text(
-                    AppStrings.localized(
-                        "settings.backup.unavailable",
-                        defaultValue: "Backup not available in demo version"
-                    )
+            .modifier(
+                SettingDialogPresenter(
+                    isPresented: $showBackupAlert,
+                    title: {
+                        AppStrings.localized("settings.backup.title", defaultValue: "Backup")
+                    },
+                    message: {
+                        AppStrings.localized(
+                            "settings.backup.unavailable",
+                            defaultValue: "Backup not available in demo version"
+                        )
+                    },
+                    actions: {
+                        [
+                            SettingDialogAction(
+                                title: AppStrings.localized("app.action.ok", defaultValue: "OK")
+                            ) {
+                                showBackupAlert = false
+                            }
+                        ]
+                    }
                 )
-            }
-            .alert(
-                AppStrings.localized("settings.lifecycle.error", defaultValue: "Lifecycle Error"),
-                isPresented: lifecycleErrorBinding
-            ) {
-                Button(AppStrings.localized("app.action.ok", defaultValue: "OK")) {
-                    lifecycleError = nil
-                }
-            } message: {
-                Text(lifecycleError ?? "")
-            }
+            )
+            .modifier(
+                SettingDialogPresenter(
+                    isPresented: lifecycleErrorBinding,
+                    title: {
+                        AppStrings.localized("settings.lifecycle.error", defaultValue: "Lifecycle Error")
+                    },
+                    message: { lifecycleError ?? "" },
+                    actions: {
+                        [
+                            SettingDialogAction(
+                                title: AppStrings.localized("app.action.ok", defaultValue: "OK")
+                            ) {
+                                lifecycleError = nil
+                            }
+                        ]
+                    }
+                )
+            )
     }
 
     private var lifecycleErrorBinding: Binding<Bool> {
@@ -88,36 +260,61 @@ struct LogoutAlertModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .alert(
-                viewModel?.confirmationTitle ?? AppStrings.localized(
-                    "settings.logout.title",
-                    defaultValue: "Log Out"
-                ),
-                isPresented: logoutConfirmationBinding
+            .modifier(
+                SettingDialogPresenter(
+                    isPresented: logoutConfirmationBinding,
+                    title: {
+                        viewModel?.confirmationTitle ?? AppStrings.localized(
+                            "settings.logout.title",
+                            defaultValue: "Log Out"
+                        )
+                    },
+                    message: { viewModel?.confirmationMessage ?? "" },
+                    actions: { confirmationActions() }
+                )
+            )
+            .modifier(
+                SettingDialogPresenter(
+                    isPresented: logoutErrorBinding,
+                    title: {
+                        AppStrings.localized("app.alert.error", defaultValue: "Error")
+                    },
+                    message: { viewModel?.logoutError ?? "" },
+                    actions: {
+                        [
+                            SettingDialogAction(
+                                title: AppStrings.localized("app.action.ok", defaultValue: "OK")
+                            ) {
+                                viewModel?.logoutError = nil
+                            }
+                        ]
+                    }
+                )
+            )
+    }
+
+    private func confirmationActions() -> [SettingDialogAction] {
+        [
+            SettingDialogAction(
+                title: AppStrings.localized("app.action.cancel", defaultValue: "Cancel"),
+                style: .secondary
             ) {
-                Button(AppStrings.localized("app.action.cancel", defaultValue: "Cancel"), role: .cancel) {}
-                Button(viewModel?.confirmationTitle ?? "", role: .destructive) {
-                    Task {
-                        if viewModel?.confirmationAction == .leaveFamily {
-                            await viewModel?.performLeave()
-                        } else {
-                            await viewModel?.performLogout()
-                        }
+                viewModel?.showLogoutConfirmation = false
+            },
+            SettingDialogAction(
+                title: viewModel?.confirmationTitle ?? "",
+                style: .destructive
+            ) {
+                viewModel?.showLogoutConfirmation = false
+                Task {
+                    if viewModel?.confirmationAction == .leaveFamily {
+                        await viewModel?.performLeave()
+                    } else {
+                        await viewModel?.performLogout()
                     }
                 }
-            } message: {
-                Text(viewModel?.confirmationMessage ?? "")
             }
-            .alert(
-                AppStrings.localized("app.alert.error", defaultValue: "Error"),
-                isPresented: logoutErrorBinding
-            ) {
-                Button(AppStrings.localized("app.action.ok", defaultValue: "OK")) {
-                    viewModel?.logoutError = nil
-                }
-            } message: {
-                Text(viewModel?.logoutError ?? "")
-            }
+        ]
     }
 
     private var logoutConfirmationBinding: Binding<Bool> {
