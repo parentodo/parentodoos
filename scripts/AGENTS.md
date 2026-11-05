@@ -5,6 +5,8 @@
 ## 구조
 
 - `local-build.sh`: iOS 빌드/테스트/커버리지/시뮬레이터 실행의 표준 진입점.
+- `verify-arch.sh`: 아키텍처 룰 테스트, 소스 검사, SwiftLint를 한 번에 실행한다.
+- `check-doc-source-paths.sh`: 문서에 적힌 `parentodo-ios/Parentodo/Sources/*.swift` 경로가 실제로 존재하는지 검사한다. pre-commit hook이 호출한다.
 - `local-dev.sh`: Firebase emulator와 앱 실행 진입점.
 - `emulator-lib.sh`: Auth/Firestore emulator 시작/재사용 공통 로직.
 - `validate-*.js`, `extract-*.js`, `render-*.js`: 문서/데이터 모델 검증용 Node 스크립트. 같은 이름의 `*.test.js`와 함께 유지한다.

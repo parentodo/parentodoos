@@ -541,15 +541,18 @@ Parentodo/Sources/
 ├── App/
 │   ├── ParentodoApp.swift          # @main 엔트리 포인트
 │   ├── RootView.swift              # 플로우 라우터 (splash→start→onboarding→tutorial→main)
+│   ├── AppState.swift              # 앱 네비게이션 상태 (@Observable)
 │   └── CrashLogger.swift           # 크래시 로깅 (Crashlytics 연동)
 ├── Models/
-│   ├── FamilyDataStore.swift       # 가족 데이터 스토어 (@Observable)
 │   ├── ScheduleResolver.swift      # Guide 일정 resolve 로직
 │   ├── ScheduleRule.swift          # 일정 규칙 정의
 │   ├── ParentodoUser.swift         # 사용자 모델
 │   ├── HardcodedData.swift         # 번들 Guide 정의 데이터
 │   ├── DateSelection.swift         # Fuzzy Date 칩 → ResolvedWindow 변환 (순수 함수)
 │   └── ...                         # AuthResult, CryptoExtensions, AttentionPolicy 등
+├── Store/
+│   ├── FamilyDataStore.swift       # 가족 데이터 스토어 (@Observable)
+│   └── FamilyDataStore*.swift      # 리스너, 세션, 토글, 일정 시프트 확장
 ├── Repositories/
 │   ├── AuthRepository.swift        # Firebase Auth
 │   ├── FamilyRepository.swift      # 가족 CRUD (Firestore)
@@ -564,11 +567,6 @@ Parentodo/Sources/
 │   ├── StatusViewModel.swift       # 상태/통계
 │   ├── InviteCodeEntryViewModel.swift # 초대 코드 입력
 │   └── NewEditViewModel.swift      # 새 할일 생성 화면
-├── Navigation/
-│   ├── AppState.swift              # 앱 네비게이션 상태 (@Observable)
-│   ├── SharedComponents.swift      # 공통 UI 컴포넌트 (BottomActionButton 등)
-│   ├── FeltDollViews.swift         # 펠트 인형 일러스트 컴포넌트
-│   └── ImageAsset.swift            # 이미지 에셋 관리
 └── Views/
     ├── Auth/                       # LoginView, AppleSignInCoordinator, ATTPromptView
     ├── Splash/                     # SplashView, StartView
@@ -577,6 +575,7 @@ Parentodo/Sources/
     ├── Main/                       # MainTabView, HomeView (시간 기반 할일 목록)
     ├── NewEdit/                    # NewEditView (할일 생성/수정), NewEditChips (SelectableChip)
     ├── Setting/                    # SettingView (가족, 뷰설정, 플랜)
+    ├── Shared/                     # 공통 UI (BottomActionButton, FeltDoll, ImageAsset)
     ├── Status/                     # StatusView (진행률, 멤버별 통계)
     ├── Contents/                   # ContentsView (Guide 브라우징)
     └── Filter/                     # FilterView (멤버, 시간 카테고리 필터)

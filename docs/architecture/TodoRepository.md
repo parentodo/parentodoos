@@ -5,7 +5,7 @@
 
 ## Responsibility
 
-Firestore `family/{familyId}/todos` 컬렉션의 CRUD와 실시간 스냅샷 리스너를 담당한다. Guide 일괄 생성, 커스텀 할일 생성, 상태 토글, archive/soft delete/restore/undo/permanent delete, batch update, chain shift, overdue query, Activity feed, task_type 마이그레이션을 제공한다. 구현은 `TodoRepository.swift`의 프로토콜/공통 본체와 `TodoRepository*Repository.swift` extension 파일들로 분리되어 있다.
+Firestore `family/{familyId}/todos` 컬렉션의 CRUD와 실시간 스냅샷 리스너를 담당한다. Guide 일괄 생성, 커스텀 할일 생성, 상태 토글, archive/soft delete/restore/undo/permanent delete, batch update, chain shift, overdue query, Activity feed, task_type 마이그레이션을 제공한다. 구현은 `TodoRepository.swift`의 프로토콜/공통 본체와 `TodoRepository*.swift` extension 파일들로 분리되어 있다.
 
 ## Key relationships
 

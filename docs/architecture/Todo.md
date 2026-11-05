@@ -1,7 +1,7 @@
 # Todo
 
 **Kind:** Model
-**Source:** `parentodo-ios/Parentodo/Sources/Repositories/TodoRecordsRepository.swift`
+**Source:** `parentodo-ios/Parentodo/Sources/Repositories/TodoRecords.swift`
 
 ## Responsibility
 

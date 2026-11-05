@@ -1,7 +1,7 @@
 # FamilyRepository
 
 **Kind:** Repository
-**Source:** parentodo-ios/Parentodo/Sources/Repositories/FamilyRepository.swift, FamilyInviteRepository.swift, FamilyMembershipRepository.swift
+**Source:** parentodo-ios/Parentodo/Sources/Repositories/FamilyRepository.swift, FamilyInvite.swift, FamilyMembership.swift
 
 ## Responsibility
 

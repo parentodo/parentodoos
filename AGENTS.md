@@ -57,7 +57,7 @@
 
 ### 4. 작업 단위와 원자적 파이프라인
 - **작은 검증 가능 단위(Sequence Verifiable Units)**: 한 번에 여러 계층을 변경하지 않고, 원자적이고 검증 가능한 작은 단위로 쪼개어 단계별로 검증을 통과시킨다.
-- **독립적 다중 리뷰**: 주요 변경은 `poteto-mode`, `arena`, `thermo-nuclear-review` 등 다중 모델의 독립 정적/동적 검토를 거쳐 설계 결함과 보안 취약점을 차단한다.
+- **독립적 다중 리뷰**: 프로덕션 코드를 바꾼 뒤 보고하기 전에 `omo-native-code-reviewer` subagent로 `git diff <base>..HEAD`를 리뷰한다. BLOCKER는 고치고, MEDIUM은 채택/기각을 근거와 함께 남긴다. 설계가 걸린 변경은 `arena`/`thermo-nuclear-review`를 추가로 쓴다.
 
 ## Firebase 배포
 

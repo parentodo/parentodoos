@@ -20,6 +20,13 @@ fail() { echo "$LOG_PREFIX ❌ $1" >&2; exit 1; }
 pass() { echo "$LOG_PREFIX ✅ $1"; }
 
 # ── Check if iOS files are staged ─────────────────────────────────────────────
+STAGED_DOCS=$(git diff --cached --name-only --diff-filter=d -- '*.md' || true)
+
+if [ -n "$STAGED_DOCS" ]; then
+  log "Checking documented source paths..."
+  "$REPO_ROOT/scripts/check-doc-source-paths.sh" || fail "Dangling documented source path (see [DOC_PATH] above)."
+fi
+
 STAGED_SWIFT=$(git diff --cached --name-only --diff-filter=d -- 'parentodo-ios/**.swift' | grep -v '\.build/' || true)
 STAGED_PROJECT_YML=$(git diff --cached --name-only --diff-filter=d -- 'parentodo-ios/project.yml' || true)
 STAGED_IOS_ANY=$(git diff --cached --name-only --diff-filter=d -- 'parentodo-ios/' || true)

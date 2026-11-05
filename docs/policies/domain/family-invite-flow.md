@@ -187,7 +187,7 @@ erDiagram
 | 초대 해석 | `RootView.swift` | `resolveInviteIfNeeded()` → 인증된 `lookupFamilyInvite` callable |
 | 가족 합류 | `OnboardingFlowView.swift`, `OnboardingFlowViewModel.swift` | Universal Link invite는 `invitePrompt`를 건너뛰고, 코드 입력 invite는 `InviteCodeEntryView`에서 해석한 뒤 ViewModel이 `FamilyRepository.joinFamily()` 호출 |
 | 서버 수락 | `functions/index.js`, `functions/src/firestore-adapter.js` | `acceptJoinFamily` callable → Family/User/Member/invite 트랜잭션 |
-| Firestore / callable | `FamilyRepository.swift`, `FamilyInviteRepository.swift`, `FamilyDeletionLifecycleRepository.swift` | `createFamilyInvite`, `lookupFamilyInvite`, `acceptJoinFamily` callable 호출 |
+| Firestore / callable | `FamilyRepository.swift`, `FamilyInvite.swift`, `FamilyDeletionLifecycle.swift` | `createFamilyInvite`, `lookupFamilyInvite`, `acceptJoinFamily` callable 호출 |
 | 웹 랜딩 | `parentodo-web/public/invite.html` | 정적 HTML, 코드 표시 |
 | 라우팅 | `firebase.json` | `/invite/**` → `invite.html`, `/dev/invite/**` → `dev-invite.html` |
 | 보안 | `firestore.rules` | 컬렉션별 접근 제어 |

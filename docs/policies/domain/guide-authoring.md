@@ -306,7 +306,7 @@ distance로 이동한 달 안에서 **정확한 위치**를 지정한다. `null`
 | `sort_order` | number | ✅ | 시간순 정렬 키 |
 | `task_type` | string\|null | 권장 | 알림 트랙 분류용 타입. `nil`은 Track 2로 분류된다. |
 
-`TrackClassifier`는 커스텀 Todo와 `nil`을 Track 2로, `hard_legal_deadline`과 `daily_recurring_habit`을 Track 1로 분류한다. canonical Guide operation 디코더는 알 수 없는 wire 문자열을 거부한다. 다른 읽기 경로의 처리까지 일반화하지 않는다. 근거: `parentodo-ios/Parentodo/Sources/Models/TrackClassifier.swift`, `parentodo-ios/Parentodo/Sources/Repositories/TodoMutationOperationGuideCodecRepository.swift`.
+`TrackClassifier`는 커스텀 Todo와 `nil`을 Track 2로, `hard_legal_deadline`과 `daily_recurring_habit`을 Track 1로 분류한다. canonical Guide operation 디코더는 알 수 없는 wire 문자열을 거부한다. 다른 읽기 경로의 처리까지 일반화하지 않는다. 근거: `parentodo-ios/Parentodo/Sources/Models/TrackClassifier.swift`, `parentodo-ios/Parentodo/Sources/Repositories/TodoMutationOperationGuideCodec.swift`.
 
 현재 `TaskType` 값은 `hard_legal_deadline`, `daily_recurring_habit`, `true_fuzzy_window`, `pre_event_countdown`, `annual_calendar_event`, `calendar_month_anchor`다.
 
