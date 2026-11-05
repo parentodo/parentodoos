@@ -10,6 +10,7 @@ final class OnboardingFlowViewModel {
     var isCreatingFamily = false
     var joinError: String?
     var codeResolvedInvite: Invite?
+    var parentName = ""
 
     /// Invite token from Universal Link.
     var inviteToken: String?
@@ -174,7 +175,7 @@ final class OnboardingFlowViewModel {
         } else {
             return try await familyRepo.createFamily(
                 userId: uid,
-                memberName: "",
+                memberName: parentName.trimmingCharacters(in: .whitespacesAndNewlines),
                 gender: "",
                 birthDate: nil,
                 children: childInputs

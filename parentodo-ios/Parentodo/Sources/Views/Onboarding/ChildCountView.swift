@@ -11,6 +11,7 @@ private struct ChildCountOption: Identifiable {
 
 struct ChildCountView: View {
     @Bindable var state: OnboardingState
+    @Binding var parentName: String
     var onBack: () -> Void
     var isInvited = false
 
@@ -20,6 +21,27 @@ struct ChildCountView: View {
 
             ScrollView {
                 VStack(spacing: OnboardingLayout.sectionSpacing) {
+                    VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
+                        NewEditSectionLabel(
+                            title: AppStrings.localized("onboarding.parent_name.label", defaultValue: "Your name")
+                        )
+                        TextField(
+                            AppStrings.localized("activity.actor.parent", defaultValue: "Parent"),
+                            text: $parentName
+                        )
+                        .parentodoFont(16)
+                        .padding(.horizontal, 16)
+                        .frame(height: 50)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12)
+                                .stroke(Color.gray.opacity(0.3), lineWidth: 1)
+                        )
+                        .textInputAutocapitalization(.words)
+                        .submitLabel(.next)
+                        .accessibilityIdentifier("onboarding-parent-name")
+                    }
+                    .frame(maxWidth: OnboardingLayout.contentMaxWidth, alignment: .leading)
+
                     if isInvited {
                         Label {
                             Text(

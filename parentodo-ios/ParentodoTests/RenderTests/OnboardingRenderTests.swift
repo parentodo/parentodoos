@@ -42,7 +42,7 @@ struct OnboardingScreenRenderTests {
     @Test("renders child count in dark mode with accessibility text size")
     @MainActor func renderChildCountAccessibility() {
         let state = OnboardingState()
-        let view = ChildCountView(state: state, onBack: {})
+        let view = ChildCountView(state: state, parentName: .constant(""), onBack: {})
             .environment(\.sizeCategory, .accessibilityExtraExtraExtraLarge)
             .preferredColorScheme(.dark)
 

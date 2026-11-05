@@ -113,7 +113,7 @@ struct ChildCountViewRenderTests {
     @MainActor func singleChildRender() {
         let state = OnboardingState()
         state.selectedChildCount = 1
-        let view = ChildCountView(state: state, onBack: {})
+        let view = ChildCountView(state: state, parentName: .constant(""), onBack: {})
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }
@@ -123,7 +123,7 @@ struct ChildCountViewRenderTests {
         let state = OnboardingState()
         state.selectedChildCount = 2
         state.isTwins = true
-        let view = ChildCountView(state: state, onBack: {})
+        let view = ChildCountView(state: state, parentName: .constant(""), onBack: {})
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }

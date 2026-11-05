@@ -93,6 +93,29 @@
         }
       }
     },
+    "onboarding.parent_name.label": {
+      "comment": "Label for the parent name field on the child count step.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your name"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "お名前"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름"
+          }
+        }
+      }
+    },
     "activity.actor.parent": {
       "comment": "Fallback actor label for a parent account that has no display name.",
       "localizations": {

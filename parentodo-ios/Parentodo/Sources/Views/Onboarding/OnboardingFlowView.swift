@@ -124,6 +124,7 @@ struct OnboardingFlowView: View {
         case .childCount:
             ChildCountView(
                 state: onboardingState,
+                parentName: $viewModel.parentName,
                 onBack: moveBackFromChildCount,
                 isInvited: viewModel.effectiveInviteToken != nil
             )
