@@ -16,6 +16,8 @@ struct HomeView: View {
     @State private var completionUndoPrompt: CompletionUndoPrompt?
     @State var pendingCompletionTodo: Todo?
     @State var showArchivedTodos = false
+    @State var isSelectionMode = false
+    @State var selectedTodoIds: Set<String> = []
 
     init(showNewTodo: Binding<Bool>, showFilter: Binding<Bool>, isActive: Bool = true) {
         self.isActive = isActive
@@ -34,6 +36,15 @@ private extension HomeView {
     private var homeScreen: some View {
         homeContent
             .overlay(alignment: .bottom) {
+                if isSelectionMode {
+                    HomeSelectionActionBar(
+                        isDisabled: selectedExistingIds.isEmpty,
+                        onComplete: completeSelectedTodos,
+                        onDelete: deleteSelectedTodos
+                    )
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .accessibilityIdentifier("home-selection-action-bar")
+                }
                 if let completionUndoPrompt {
                     CompletionUndoToast(
                         todoTitle: completionUndoPrompt.todoTitle,
@@ -66,54 +77,76 @@ private extension HomeView {
     }
     private var homeHeader: some View {
         HStack {
-            Text(AppStrings.localized("home.title", defaultValue: "All Todos"))
-                .font(.zenMaru(20, relativeTo: .title3))
-                .foregroundStyle(Color.onboardingHeadingText)
-            Spacer()
-            if store.hasHomeFilters {
-                Button(AppStrings.localized("home.action.clear", defaultValue: "Clear")) {
-                    store.clearHomeFilters()
+            if isSelectionMode {
+                selectionHeader
+            } else {
+                Text(AppStrings.localized("home.title", defaultValue: "All Todos"))
+                    .font(.zenMaru(20, relativeTo: .title3))
+                    .foregroundStyle(Color.onboardingHeadingText)
+                Spacer()
+                if store.hasVisibleHomeTodos {
+                    Button {
+                        enterSelectionMode()
+                    } label: {
+                        Text(AppStrings.localized("home.selection.enter", defaultValue: "Select"))
+                            .font(.callout.weight(.medium))
+                            .foregroundColor(Color.onboardingBodyText)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(
+                        AppStrings.localized(
+                            "home.accessibility.enter_selection",
+                            defaultValue: "Enter selection mode"
+                        )
+                    )
+                    .accessibilityIdentifier("home-select-mode-button")
                 }
-                .font(.callout.weight(.medium))
-                .foregroundColor(Color.onboardingBodyText)
+                if store.hasHomeFilters {
+                    Button(AppStrings.localized("home.action.clear", defaultValue: "Clear")) {
+                        store.clearHomeFilters()
+                    }
+                    .font(.callout.weight(.medium))
+                    .foregroundColor(Color.onboardingBodyText)
+                    .accessibilityLabel(
+                        AppStrings.localized("home.accessibility.clear_filters", defaultValue: "Clear todo filters")
+                    )
+                }
+                Button {
+                    showFilter = true
+                } label: {
+                    Image(systemName: filterSystemImage)
+                        .parentodoFont(22)
+                        .foregroundColor(Color.onboardingBodyText)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
                 .accessibilityLabel(
-                    AppStrings.localized("home.accessibility.clear_filters", defaultValue: "Clear todo filters")
+                    AppStrings.localized("home.accessibility.filter_todos", defaultValue: "Filter todos")
                 )
+                Button {
+                    showNewTodo = true
+                } label: {
+                    Image(systemName: "plus.circle.fill")
+                        .parentodoFont(22)
+                        .foregroundColor(Color.onboardingBodyText)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(AppStrings.localized("home.accessibility.add_todo", defaultValue: "Add todo"))
+                .accessibilityIdentifier("home-add-todo-header-button")
+                Button {
+                    showArchivedTodos = true
+                } label: {
+                    Image(systemName: "archivebox")
+                        .parentodoFont(22)
+                        .foregroundColor(Color.onboardingBodyText)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(AppStrings.localized("archived.open", defaultValue: "Archived todos"))
+                .accessibilityIdentifier("home-archived-button")
             }
-            Button {
-                showFilter = true
-            } label: {
-                Image(systemName: filterSystemImage)
-                    .parentodoFont(22)
-                    .foregroundColor(Color.onboardingBodyText)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel(
-                AppStrings.localized("home.accessibility.filter_todos", defaultValue: "Filter todos")
-            )
-            Button {
-                showNewTodo = true
-            } label: {
-                Image(systemName: "plus.circle.fill")
-                    .parentodoFont(22)
-                    .foregroundColor(Color.onboardingBodyText)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel(AppStrings.localized("home.accessibility.add_todo", defaultValue: "Add todo"))
-            .accessibilityIdentifier("home-add-todo-header-button")
-            Button {
-                showArchivedTodos = true
-            } label: {
-                Image(systemName: "archivebox")
-                    .parentodoFont(22)
-                    .foregroundColor(Color.onboardingBodyText)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel(AppStrings.localized("archived.open", defaultValue: "Archived todos"))
-            .accessibilityIdentifier("home-archived-button")
         }
         .padding(.horizontal, DSSpacing.screenMarginFrame)
         .padding(.top, DSSpacing.componentPaddingYSm)
@@ -123,6 +156,14 @@ private extension HomeView {
         store.hasHomeFilters
             ? "line.3.horizontal.decrease.circle.fill"
             : "line.3.horizontal.decrease.circle"
+    }
+
+    private var selectionHeader: some View {
+        HomeSelectionHeader(
+            selectedCount: selectedExistingIds.count,
+            onSelectAll: toggleSelectAll,
+            onCancel: exitSelectionMode
+        )
     }
 
     private var todoScrollView: some View {
@@ -175,7 +216,10 @@ private extension HomeView {
                         isExpanded: expandedTodoId == row.todo.id, lifecycleViewModel: lifecycleViewModel,
                         store: store, onExpand: { expandTodo(row.todo.id, scrollTarget: row.id, proxy: proxy) },
                         onScheduleEdit: { scheduleEditTodo = row.todo }, onComplete: completeTodo,
-                        onCollapse: collapseExpandedTodo
+                        onCollapse: collapseExpandedTodo,
+                        isSelectionMode: isSelectionMode,
+                        isSelected: selectedTodoIds.contains(row.todo.id),
+                        onToggleSelect: { toggleSelection(row.todo.id) }
                     )
                     .task(id: notificationDeliveryKey) { acknowledgeVisibleNotification(row.todo) }
                 }
@@ -187,7 +231,7 @@ private extension HomeView {
 private extension HomeView {
     @ViewBuilder
     private func timeSection(_ category: TimeCategory, items: [Todo], proxy: ScrollViewProxy) -> some View {
-        TimeSectionHeader(category: category, onAdd: { showNewTodo = true })
+        TimeSectionHeader(category: category, onAdd: { showNewTodo = true }, isAddDisabled: isSelectionMode)
         if !items.isEmpty {
             ForEach(identifiedRows(items, sectionPrefix: category.id)) { row in
                 HomeTodoRow(
@@ -196,7 +240,10 @@ private extension HomeView {
                     isExpanded: expandedTodoId == row.todo.id, lifecycleViewModel: lifecycleViewModel,
                     store: store, onExpand: { expandTodo(row.todo.id, scrollTarget: row.id, proxy: proxy) },
                     onScheduleEdit: { scheduleEditTodo = row.todo }, onComplete: completeTodo,
-                    onCollapse: collapseExpandedTodo
+                    onCollapse: collapseExpandedTodo,
+                    isSelectionMode: isSelectionMode,
+                    isSelected: selectedTodoIds.contains(row.todo.id),
+                    onToggleSelect: { toggleSelection(row.todo.id) }
                 )
                 .task(id: notificationDeliveryKey) { acknowledgeVisibleNotification(row.todo) }
             }
