@@ -31,7 +31,7 @@ struct StartView: View {
                         .lineSpacing(12)
                 }
                 .multilineTextAlignment(.center)
-                .frame(width: 180)
+                .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.top, 160)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

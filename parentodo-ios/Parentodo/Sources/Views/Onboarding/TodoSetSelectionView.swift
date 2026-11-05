@@ -45,6 +45,11 @@ struct GuideSelectionView: View {
                         .frame(width: 32, height: 32)
                         .background(Color.onboardingSurface)
                         .clipShape(Circle())
+                        .frame(
+                            width: OnboardingLayout.touchTarget,
+                            height: OnboardingLayout.touchTarget
+                        )
+                        .contentShape(Rectangle())
                 }
                 .disabled(isCompleting)
                 .accessibilityIdentifier("onboarding-back")

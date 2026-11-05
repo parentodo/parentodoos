@@ -28,18 +28,27 @@ struct MainTabView: View {
     private static func configureTabBarAppearance() {
         let appearance = UITabBarAppearance()
         appearance.configureWithOpaqueBackground()
-        appearance.backgroundColor = UIColor(hex: 0xFFF7F6)
+        appearance.backgroundColor = UIColor { traits in
+            traits.userInterfaceStyle == .dark ? UIColor(hex: 0x1E1A18) : UIColor(hex: 0xFFF7F6)
+        }
         appearance.shadowColor = .clear
 
+        let idle = UIColor { traits in
+            traits.userInterfaceStyle == .dark ? UIColor(hex: 0xC9BEB8) : UIColor(hex: 0x7D6E6A)
+        }
+        let active = UIColor { traits in
+            traits.userInterfaceStyle == .dark ? UIColor(hex: 0xFF9A9A) : UIColor(hex: 0xE64042)
+        }
+
         let item = appearance.stackedLayoutAppearance
-        item.normal.iconColor = UIColor(hex: 0x7D6E6A)
+        item.normal.iconColor = idle
         item.normal.titleTextAttributes = [
-            .foregroundColor: UIColor(hex: 0x7D6E6A),
+            .foregroundColor: idle,
             .font: UIFont.systemFont(ofSize: 10, weight: .bold)
         ]
-        item.selected.iconColor = UIColor(hex: 0xE64042)
+        item.selected.iconColor = active
         item.selected.titleTextAttributes = [
-            .foregroundColor: UIColor(hex: 0xE64042),
+            .foregroundColor: active,
             .font: UIFont.systemFont(ofSize: 10, weight: .bold)
         ]
 
