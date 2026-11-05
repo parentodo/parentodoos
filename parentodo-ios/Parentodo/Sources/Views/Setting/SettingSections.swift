@@ -1,5 +1,133 @@
 import SwiftUI
 
+// MARK: - Figma 1:4416 card primitives
+
+enum SettingSectionLayout {
+    static let titleRowHeight: CGFloat = 26
+    static let addButtonSide: CGFloat = 18
+    static let avatarSize: CGFloat = 32
+    static let rowHeight = DSControlHeight.row
+    static let capsuleWidth: CGFloat = 64
+    static let capsuleHeight: CGFloat = 40
+    static let orderButtonSide: CGFloat = 32
+    static let compactTextSpacing: CGFloat = 2
+}
+
+struct SettingSectionCard<Header: View, Rows: View>: View {
+    @ViewBuilder let header: Header
+    @ViewBuilder let rows: Rows
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DSSpacing.gapXs) {
+            header
+                .frame(minHeight: SettingSectionLayout.titleRowHeight)
+            rows
+        }
+        .padding(.horizontal, DSSpacing.componentPaddingXMd)
+        .padding(.vertical, DSSpacing.gapSm)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: DSRadius.card, style: .continuous)
+                .fill(Color.onboardingSurface)
+        )
+    }
+}
+
+struct SettingTitleRow<Trailing: View>: View {
+    let title: String
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: DSSpacing.gapSm) {
+            Text(title)
+                .font(.zenMaru(14, relativeTo: .body))
+                .foregroundColor(Color.onboardingBodyText)
+            Spacer()
+            trailing
+        }
+    }
+}
+
+struct SettingCountLabel: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.zenMaru(16, relativeTo: .body))
+            .foregroundColor(Color.onboardingMutedInk)
+    }
+}
+
+struct SettingAddPillButton: View {
+    let accessibilityLabel: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "plus")
+                .parentodoFont(11, weight: .bold)
+                .foregroundColor(Color.onboardingPrimaryActionForeground)
+                .frame(
+                    width: SettingSectionLayout.addButtonSide,
+                    height: SettingSectionLayout.addButtonSide
+                )
+                .background(Circle().fill(Color.onboardingPrimaryActionBackground))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityLabel)
+    }
+}
+
+struct SettingActionCapsule: View {
+    let title: String
+    var isProminent: Bool = false
+    var role: ButtonRole? = nil
+    let action: () -> Void
+
+    var body: some View {
+        Button(role: role, action: action) {
+            Text(title)
+                .font(.zenMaruMedium(14, relativeTo: .body))
+                .foregroundColor(
+                    isProminent ? Color.onboardingPrimaryActionForeground : Color.onboardingBodyText
+                )
+                .padding(.horizontal, DSSpacing.componentPaddingYSm)
+                .frame(
+                    minWidth: SettingSectionLayout.capsuleWidth,
+                    minHeight: SettingSectionLayout.capsuleHeight
+                )
+                .background(
+                    Capsule().fill(
+                        isProminent ? Color.onboardingPrimaryActionBackground : Color.onboardingFillMuted
+                    )
+                )
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct SettingOrderButton: View {
+    let systemImage: String
+    let accessibilityLabel: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .parentodoFont(13, weight: .semibold)
+                .foregroundColor(Color.onboardingMutedInk)
+                .frame(
+                    width: SettingSectionLayout.orderButtonSide,
+                    height: SettingSectionLayout.orderButtonSide
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityLabel)
+    }
+}
+
+// MARK: - Sections
+
 struct SettingFamilySection: View {
     let members: [FamilyMemberInfo]
     let isCreatingInvite: Bool
@@ -11,45 +139,40 @@ struct SettingFamilySection: View {
     let onArchive: (FamilyMemberInfo) -> Void
 
     var body: some View {
-        Section {
-            ForEach(members) { member in
-                SettingFamilyMemberRow(
-                    member: member,
-                    actionTitle: memberActionTitle(member),
-                    onRestore: onRestore,
-                    currentUserID: currentUserID,
-                    onLeave: onLeave,
-                    onArchive: onArchive
+        SettingSectionCard(
+            header: {
+                SettingTitleRow(
+                    title: AppStrings.localized("settings.family.title", defaultValue: "Family"),
+                    trailing: {
+                        SettingCountLabel(text: "\(members.count)")
+                        SettingAddPillButton(
+                            accessibilityLabel: AppStrings.localized(
+                                "settings.invite.accessibility_label",
+                                defaultValue: "Invite a family member"
+                            ),
+                            action: onInvite
+                        )
+                        .disabled(isCreatingInvite)
+                    }
                 )
-            }
-        } header: {
-            HStack {
-                Text(AppStrings.localized("settings.family.title", defaultValue: "Family"))
-                Spacer()
-                Button(action: onInvite) {
-                    Image(systemName: "plus.circle.fill")
-                        .parentodoFont(22)
-                        .foregroundColor(.parentodoPinkDark)
-                }
-                .disabled(isCreatingInvite)
-                .accessibilityLabel(
-                    AppStrings.localized(
-                        "settings.invite.accessibility_label",
-                        defaultValue: "Invite a family member"
+            },
+            rows: {
+                ForEach(members) { member in
+                    SettingFamilyMemberRow(
+                        member: member,
+                        actionTitle: memberActionTitle(member),
+                        onRestore: onRestore,
+                        currentUserID: currentUserID,
+                        onLeave: onLeave,
+                        onArchive: onArchive
                     )
-                )
+                }
             }
-        }
+        )
     }
 }
 
 private struct SettingFamilyMemberRow: View {
-    private enum Layout {
-        static let avatarSize: CGFloat = 40
-        static let iconTextSpacing: CGFloat = 2
-        static let rowVerticalPadding: CGFloat = 4
-    }
-
     let member: FamilyMemberInfo
     let actionTitle: String
     let onRestore: (FamilyMemberInfo) -> Void
@@ -59,90 +182,99 @@ private struct SettingFamilyMemberRow: View {
 
     var body: some View {
         HStack(spacing: DSSpacing.gapMd) {
-            AvatarImageView(style: member.avatarStyle, size: Layout.avatarSize)
+            AvatarImageView(style: member.avatarStyle, size: SettingSectionLayout.avatarSize)
 
-            VStack(alignment: .leading, spacing: Layout.iconTextSpacing) {
+            VStack(alignment: .leading, spacing: SettingSectionLayout.compactTextSpacing) {
                 Text(member.name)
-                    .parentodoFont(16, weight: .medium)
-                    .foregroundColor(.parentodoText)
+                    .font(.zenMaru(16, relativeTo: .body))
+                    .foregroundColor(Color.onboardingHeadingText)
+                    .lineLimit(1)
                 if member.isArchived && !member.isParent {
                     Text(AppStrings.localized("settings.member.archived", defaultValue: "Archived"))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        .font(.zenMaruRegular(12, relativeTo: .caption))
+                        .foregroundColor(Color.onboardingSecondaryText)
                 }
             }
 
             Spacer()
             lifecycleButton
         }
-        .padding(.vertical, Layout.rowVerticalPadding)
+        .frame(height: SettingSectionLayout.rowHeight)
     }
 
     @ViewBuilder
     private var lifecycleButton: some View {
         if member.isArchived && !member.isParent {
-            Button(AppStrings.localized("settings.member.restore", defaultValue: "Restore")) {
+            SettingActionCapsule(
+                title: AppStrings.localized("settings.member.restore", defaultValue: "Restore")
+            ) {
                 onRestore(member)
             }
-            .parentodoFont(14, weight: .medium)
-            .foregroundColor(.parentodoPinkDark)
         } else if !member.isParent || member.userId == currentUserID {
-            Button(actionTitle) {
+            SettingActionCapsule(title: actionTitle) {
                 if member.isParent {
                     onLeave(member)
                 } else {
                     onArchive(member)
                 }
             }
-            .parentodoFont(14, weight: .medium)
-            .foregroundColor(.parentodoPinkDark)
         }
     }
 }
 
 struct SettingActiveGuidesSection: View {
-    private enum Layout {
-        static let iconFrameSize: CGFloat = 32
-        static let textSpacing: CGFloat = 2
-    }
-
     let rows: [SettingViewModel.GuidePresentationRow]
     let onUpgrade: (GuideRecord) -> Void
     let onRemove: (GuideRecord) -> Void
 
     var body: some View {
-        Section(AppStrings.localized("settings.active_guides.title", defaultValue: "Active Guides")) {
-            ForEach(rows) { row in
-                HStack(spacing: DSSpacing.gapMd) {
-                    Text(row.icon)
-                        .parentodoFont(20)
-                        .frame(width: Layout.iconFrameSize, height: Layout.iconFrameSize)
-
-                    VStack(alignment: .leading, spacing: Layout.textSpacing) {
-                        Text(row.title)
-                            .parentodoFont(16)
-                            .foregroundColor(.parentodoText)
-                        Text(row.subjectSummary)
-                            .font(.body)
-                            .foregroundColor(.secondary)
+        SettingSectionCard(
+            header: {
+                SettingTitleRow(
+                    title: AppStrings.localized("settings.active_guides.title", defaultValue: "Active Guides"),
+                    trailing: {
+                        SettingCountLabel(text: "\(rows.count)")
                     }
+                )
+            },
+            rows: {
+                ForEach(rows) { row in
+                    HStack(spacing: DSSpacing.gapMd) {
+                        Text(row.icon)
+                            .parentodoFont(20)
+                            .frame(width: SettingSectionLayout.avatarSize, height: SettingSectionLayout.avatarSize)
 
-                    Spacer()
-
-                    if row.hasPendingUpgrade {
-                        Button(AppStrings.localized("settings.guide.upgrade", defaultValue: "Upgrade")) {
-                            onUpgrade(row.record)
+                        VStack(alignment: .leading, spacing: SettingSectionLayout.compactTextSpacing) {
+                            Text(row.title)
+                                .font(.zenMaru(16, relativeTo: .body))
+                                .foregroundColor(Color.onboardingHeadingText)
+                                .lineLimit(1)
+                            Text(row.subjectSummary)
+                                .font(.zenMaruRegular(12, relativeTo: .caption))
+                                .foregroundColor(Color.onboardingSecondaryText)
+                                .lineLimit(1)
                         }
-                        .parentodoFont(14)
-                        .foregroundColor(.parentodoPinkDark)
-                    }
 
-                    Button(AppStrings.localized("settings.guide.remove", defaultValue: "Remove"), role: .destructive) {
-                        onRemove(row.record)
+                        Spacer()
+
+                        if row.hasPendingUpgrade {
+                            SettingActionCapsule(
+                                title: AppStrings.localized("settings.guide.upgrade", defaultValue: "Upgrade")
+                            ) {
+                                onUpgrade(row.record)
+                            }
+                        }
+
+                        SettingActionCapsule(
+                            title: AppStrings.localized("settings.guide.remove", defaultValue: "Remove"),
+                            role: .destructive
+                        ) {
+                            onRemove(row.record)
+                        }
                     }
-                    .parentodoFont(14)
+                    .frame(height: SettingSectionLayout.rowHeight)
                 }
             }
-        }
+        )
     }
 }

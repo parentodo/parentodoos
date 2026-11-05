@@ -1,7 +1,9 @@
 import SwiftUI
 
 private enum SettingViewLayout {
-    static let premiumPlanVerticalInset: CGFloat = 4
+    // Figma 1:4416 adds a period order editor. Home still renders its sections
+    // in TimeCategory.allCases order, so this key has no consumer yet.
+    static let periodOrderKey = FamilyDataStore.homeCategoryOrderKey
 }
 
 struct SettingView: View {
@@ -14,6 +16,8 @@ struct SettingView: View {
     @State private var viewModel: SettingViewModel?
     @State private var showBackupAlert = false
     @State private var lifecycleError: String?
+    @State private var isEditingPeriodOrder = false
+    @State private var periodOrder: [TimeCategory] = []
 
     init(
         authRepository: AuthRepositoryProtocol,
@@ -76,38 +80,43 @@ private extension SettingView {
     }
 
     private var settingsList: some View {
-        List {
-            SettingFamilySection(
-                members: store.members,
-                isCreatingInvite: viewModel?.isCreatingInvite ?? true,
-                currentUserID: appState.currentUserUID,
-                memberActionTitle: memberLifecycleActionTitle,
-                onInvite: { viewModel?.createAndShareInvite() },
-                onRestore: { member in
-                    Task { await restoreMember(member) }
-                },
-                onLeave: { member in
-                    Task { await viewModel?.requestLeaveConfirmation(memberID: member.id) }
-                },
-                onArchive: { member in
-                    Task { await archiveMember(member) }
-                }
-            )
-            SettingActiveGuidesSection(
-                rows: activeGuideRows,
-                onUpgrade: { record in
-                    Task { await approveGuideUpgrade(record) }
-                },
-                onRemove: { record in
-                    Task { await unsubscribeGuide(record) }
-                }
-            )
-            periodDisplaySection
-            premiumPlanSection
-            backupSection
-            debugSection
-            logoutSection
+        ScrollView {
+            VStack(spacing: DSSpacing.settingsSectionGap) {
+                SettingFamilySection(
+                    members: store.members,
+                    isCreatingInvite: viewModel?.isCreatingInvite ?? true,
+                    currentUserID: appState.currentUserUID,
+                    memberActionTitle: memberLifecycleActionTitle,
+                    onInvite: { viewModel?.createAndShareInvite() },
+                    onRestore: { member in
+                        Task { await restoreMember(member) }
+                    },
+                    onLeave: { member in
+                        Task { await viewModel?.requestLeaveConfirmation(memberID: member.id) }
+                    },
+                    onArchive: { member in
+                        Task { await archiveMember(member) }
+                    }
+                )
+                SettingActiveGuidesSection(
+                    rows: activeGuideRows,
+                    onUpgrade: { record in
+                        Task { await approveGuideUpgrade(record) }
+                    },
+                    onRemove: { record in
+                        Task { await unsubscribeGuide(record) }
+                    }
+                )
+                periodDisplaySection
+                premiumPlanSection
+                backupSection
+                debugSection
+                logoutSection
+            }
+            .padding(.horizontal, DSSpacing.screenMarginFrame)
+            .padding(.bottom, DSSpacing.gapXl)
         }
+        .background(Color.onboardingSurface)
     }
 
     private var activeGuideRows: [SettingViewModel.GuidePresentationRow] {
@@ -118,82 +127,203 @@ private extension SettingView {
         ) ?? []
     }
 
+    private var visiblePeriodCategories: [TimeCategory] {
+        TimeCategory.allCases.filter { $0 != .reschedule }
+    }
+
     private var periodDisplaySection: some View {
-        Section(AppStrings.localized("settings.period_display.title", defaultValue: "Period Display")) {
-            ForEach(TimeCategory.allCases.filter { $0 != .reschedule }) { category in
-                Toggle(category.displayName, isOn: periodBinding(for: category))
-                    .tint(Color.onboardingPrimaryActionBackground)
+        SettingSectionCard(
+            header: {
+                SettingTitleRow(
+                    title: AppStrings.localized("settings.period_display.title", defaultValue: "Period Display"),
+                    trailing: {
+                        if isEditingPeriodOrder {
+                            SettingActionCapsule(
+                                title: AppStrings.localized("settings.period_display.save", defaultValue: "Save"),
+                                isProminent: true
+                            ) {
+                                savePeriodOrder()
+                            }
+                        } else {
+                            Button(
+                                AppStrings.localized("settings.period_display.edit", defaultValue: "Edit")
+                            ) {
+                                beginEditingPeriodOrder()
+                            }
+                            .font(.zenMaruMedium(14, relativeTo: .body))
+                            .foregroundColor(Color.onboardingMutedInk)
+                        }
+                    }
+                )
+            },
+            rows: {
+                if isEditingPeriodOrder {
+                    ForEach(Array(periodOrder.enumerated()), id: \.element) { index, category in
+                        periodEditRow(category: category, index: index)
+                    }
+                } else {
+                    ForEach(visiblePeriodCategories) { category in
+                        periodToggleRow(category: category)
+                    }
+                }
             }
+        )
+    }
+
+    private func periodToggleRow(category: TimeCategory) -> some View {
+        Toggle(isOn: periodBinding(for: category)) {
+            Text(category.displayName)
+                .font(.zenMaru(16, relativeTo: .body))
+                .foregroundColor(Color.onboardingHeadingText)
         }
+        .tint(Color.onboardingPrimaryActionBackground)
+        .controlSize(.mini)
+        .frame(height: DSControlHeight.row)
+    }
+
+    private func periodEditRow(category: TimeCategory, index: Int) -> some View {
+        HStack(spacing: DSSpacing.gapSm) {
+            Text(category.displayName)
+                .font(.zenMaru(16, relativeTo: .body))
+                .foregroundColor(Color.onboardingHeadingText)
+                .lineLimit(1)
+
+            Spacer()
+
+            SettingOrderButton(
+                systemImage: "chevron.up",
+                accessibilityLabel: AppStrings.localized(
+                    "settings.period_display.move_up",
+                    defaultValue: "Move up"
+                )
+            ) {
+                movePeriodCategory(at: index, offset: -1)
+            }
+            .disabled(index == 0)
+
+            SettingOrderButton(
+                systemImage: "chevron.down",
+                accessibilityLabel: AppStrings.localized(
+                    "settings.period_display.move_down",
+                    defaultValue: "Move down"
+                )
+            ) {
+                movePeriodCategory(at: index, offset: 1)
+            }
+            .disabled(index == periodOrder.count - 1)
+        }
+        .frame(height: DSControlHeight.row)
+    }
+
+    private func beginEditingPeriodOrder() {
+        let savedOrder = UserDefaults.standard.stringArray(forKey: SettingViewLayout.periodOrderKey)
+            .map { raw in raw.compactMap(TimeCategory.init(rawValue:)) }
+        periodOrder = visiblePeriodCategories.sorted {
+            (savedOrder?.firstIndex(of: $0) ?? Int.max) < (savedOrder?.firstIndex(of: $1) ?? Int.max)
+        }
+        isEditingPeriodOrder = true
+    }
+
+    private func movePeriodCategory(at index: Int, offset: Int) {
+        let target = index + offset
+        guard periodOrder.indices.contains(index), periodOrder.indices.contains(target) else { return }
+        periodOrder.swapAt(index, target)
+    }
+
+    private func savePeriodOrder() {
+        UserDefaults.standard.set(periodOrder.map(\.rawValue), forKey: SettingViewLayout.periodOrderKey)
+        isEditingPeriodOrder = false
     }
 
     private var premiumPlanSection: some View {
-        Section {
-            HStack(spacing: DSSpacing.gapMd) {
-                Image(systemName: "star.fill")
-                    .parentodoFont(20)
-                    .foregroundColor(.yellow)
+        SettingSectionCard(
+            header: { EmptyView() },
+            rows: {
+                HStack(spacing: DSSpacing.gapMd) {
+                    Image(systemName: "star.fill")
+                        .parentodoFont(20)
+                        .foregroundColor(.yellow)
 
-                Text(AppStrings.localized("settings.premium_plan", defaultValue: "Premium Plan (Ad-Free)"))
-                    .font(.zenMaru(16, relativeTo: .body))
-                    .foregroundColor(Color.onboardingBodyText)
+                    Text(AppStrings.localized("settings.premium_plan", defaultValue: "Premium Plan (Ad-Free)"))
+                        .font(.zenMaru(16, relativeTo: .body))
+                        .foregroundColor(Color.onboardingHeadingText)
 
-                Spacer()
+                    Spacer()
+                }
+                .frame(height: DSControlHeight.row)
             }
-            .padding(.vertical, SettingViewLayout.premiumPlanVerticalInset)
-        }
+        )
     }
 
     private var backupSection: some View {
-        Section {
-            Button {
-                showBackupAlert = true
-            } label: {
-                HStack {
-                    Text(AppStrings.localized("settings.backup.title", defaultValue: "Backup"))
-                        .foregroundColor(.parentodoText)
-                    Spacer()
+        SettingSectionCard(
+            header: { EmptyView() },
+            rows: {
+                Button {
+                    showBackupAlert = true
+                } label: {
+                    HStack {
+                        Text(AppStrings.localized("settings.backup.title", defaultValue: "Backup"))
+                            .font(.zenMaru(16, relativeTo: .body))
+                            .foregroundColor(Color.onboardingHeadingText)
+                        Spacer()
+                    }
+                    .frame(height: DSControlHeight.row)
                 }
             }
-        }
+        )
     }
 
     @ViewBuilder
     private var debugSection: some View {
         #if DEBUG
-        Section(AppStrings.localized("settings.debug.title", defaultValue: "Debug")) {
-            NavigationLink {
-                DebugNotificationsView()
-            } label: {
-                HStack {
-                    Image(systemName: "bell.badge")
-                    Text(
-                        AppStrings.localized(
-                            "settings.debug.scheduled_notifications",
-                            defaultValue: "Scheduled Notifications"
+        SettingSectionCard(
+            header: { EmptyView() },
+            rows: {
+                NavigationLink {
+                    DebugNotificationsView()
+                } label: {
+                    HStack(spacing: DSSpacing.gapMd) {
+                        Image(systemName: "bell.badge")
+                            .parentodoFont(16)
+                            .foregroundColor(Color.onboardingHeadingText)
+                        Text(
+                            AppStrings.localized(
+                                "settings.debug.scheduled_notifications",
+                                defaultValue: "Scheduled Notifications"
+                            )
                         )
-                    )
+                        .font(.zenMaru(16, relativeTo: .body))
+                        .foregroundColor(Color.onboardingHeadingText)
+                    }
+                    .frame(height: DSControlHeight.row)
                 }
+                .accessibilityIdentifier("debug-scheduled-notifications")
             }
-            .accessibilityIdentifier("debug-scheduled-notifications")
-        }
+        )
         #endif
     }
 
     @ViewBuilder
     private var logoutSection: some View {
         if let vm = viewModel {
-            Section {
-                Button(role: .destructive) {
-                    Task { await vm.requestLogoutConfirmation() }
-                } label: {
-                    HStack {
-                        Text(AppStrings.localized("settings.logout.title", defaultValue: "Log Out"))
-                        Spacer()
+            SettingSectionCard(
+                header: { EmptyView() },
+                rows: {
+                    Button(role: .destructive) {
+                        Task { await vm.requestLogoutConfirmation() }
+                    } label: {
+                        HStack {
+                            Text(AppStrings.localized("settings.logout.title", defaultValue: "Log Out"))
+                                .font(.zenMaru(16, relativeTo: .body))
+                                .foregroundColor(Color.onboardingError)
+                            Spacer()
+                        }
+                        .frame(height: DSControlHeight.row)
                     }
+                    .disabled(vm.isLoggingOut)
                 }
-                .disabled(vm.isLoggingOut)
-            }
+            )
         }
     }
 

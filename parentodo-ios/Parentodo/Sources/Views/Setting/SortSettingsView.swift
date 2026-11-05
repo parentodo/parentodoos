@@ -7,25 +7,35 @@ struct SortSettingsView: View {
     private let sortOptions = SortOption.allCases
 
     var body: some View {
-        List {
-            ForEach(sortOptions, id: \.self) { option in
-                Button {
-                    selectedSortKey = option.key
-                } label: {
-                    HStack {
-                        Text(option.localizedTitle)
-                        Spacer()
-                        if option.key == selectedSortKey {
-                            Image(systemName: "checkmark")
-                                .foregroundColor(.parentodoPinkDark)
+        ScrollView {
+            SettingSectionCard(
+                header: { EmptyView() },
+                rows: {
+                    ForEach(sortOptions, id: \.self) { option in
+                        Button {
+                            selectedSortKey = option.key
+                        } label: {
+                            HStack {
+                                Text(option.localizedTitle)
+                                    .font(.zenMaru(16, relativeTo: .body))
+                                    .foregroundColor(Color.onboardingHeadingText)
+                                Spacer()
+                                if option.key == selectedSortKey {
+                                    Image(systemName: "checkmark")
+                                        .foregroundColor(.parentodoPinkDark)
+                                }
+                            }
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .frame(height: DSControlHeight.row)
+                        .accessibilityAddTraits(option.key == selectedSortKey ? .isSelected : [])
                     }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(option.key == selectedSortKey ? .isSelected : [])
-            }
+            )
+            .padding(.horizontal, DSSpacing.screenMarginFrame)
         }
+        .background(Color.onboardingSurface)
         .navigationTitle(AppStrings.localized("settings.sort.title", defaultValue: "Sort Order"))
     }
 }
