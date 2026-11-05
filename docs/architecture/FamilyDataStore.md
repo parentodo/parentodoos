@@ -1,7 +1,7 @@
 # FamilyDataStore
 
 **Kind:** Service
-**Source:** parentodo-ios/Parentodo/Sources/Models/FamilyDataStore.swift, FamilyDataStore+Listeners.swift
+**Source:** parentodo-ios/Parentodo/Sources/Store/FamilyDataStore.swift, FamilyDataStore+Listeners.swift
 
 2026-11-02 `53bec87`의 앱 `Sources`에서 `migrateTaskTypesIfNeeded`를 찾지 못했다. 실제 백필의 유무와 범위 및 나머지 리스너 설명은 전수 검증하지 않았다. [이전 원문](../archive/superseded/2026-11-02/architecture/FamilyDataStore.md)은 역사 기록이다.
 

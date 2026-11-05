@@ -1,7 +1,7 @@
 # AppState
 
 **Kind:** App
-**Source:** parentodo-ios/Parentodo/Sources/Navigation/AppState.swift
+**Source:** parentodo-ios/Parentodo/Sources/App/AppState.swift
 
 ## Responsibility
 

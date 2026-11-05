@@ -5,7 +5,7 @@
 ## 확인한 범위
 
 - 간격 상태는 각 Todo를 기준으로 계산한다. 자신의 `minIntervalFromPrevious`가 있는 eligible Todo는 같은 구독에서 `sortOrder`와 ID 순서로 앞선 eligible Todo와 비교한다. 뒤 Todo의 위반이 앞 Todo에도 표시된다는 보장은 없다. 근거: `parentodo-ios/Parentodo/Sources/Models/IntervalStatus.swift`.
-- Rescheduling의 데이터는 overdue pending Todo에 홈 필터를 적용한 결과다. 기준일 변경의 영향을 받았다는 이유만으로 모든 Todo가 이 목록에 들어가지는 않는다. 근거: `parentodo-ios/Parentodo/Sources/Models/FamilyDataStoreLifecycle.swift`.
+- Rescheduling의 데이터는 overdue pending Todo에 홈 필터를 적용한 결과다. 기준일 변경의 영향을 받았다는 이유만으로 모든 Todo가 이 목록에 들어가지는 않는다. 근거: `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycle.swift`.
 - Guide Todo 생성 검증은 비 Gregorian calendar를 거부한다. 일정 이동은 Gregorian을 사용한다. 음력 Guide의 생성과 이동을 현재 지원 경험으로 보장하지 않는다. 근거: `parentodo-ios/Parentodo/Sources/Models/TodoCreateMutationValidator.swift`, `ScheduleShiftService.swift`.
 - 연쇄 이동에서 기존 `pinned` intent는 날짜가 이동된 `pinned`로 유지된다. 항상 상대 이동으로 바뀌지는 않는다. 근거: `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift`, `shiftChainIntent`.
 

@@ -89,7 +89,7 @@ xcrun simctl launch booted com.2pac.parentodo.dev
 ```
 Views → ViewModels → Repositories → Firebase
               ↑
-          Models (공통 도메인 타입)
+    Models (도메인 타입) / Store (앱 상태)
 ```
 
 ### 레이어별 디렉토리 및 규칙
@@ -97,10 +97,10 @@ Views → ViewModels → Repositories → Firebase
 | 레이어 | 경로 | 허용 import | 금지 import | 네이밍 |
 |-------|------|------------|------------|-------|
 | **Models** | `Sources/Models/` | Foundation | SwiftUI, UIKit, Firebase | 자유 |
-| **Repositories** | `Sources/Repositories/` | Foundation, FirebaseFirestore | SwiftUI, UIKit | `*Repository.swift` |
+| **Store** | `Sources/Store/` | Foundation, Observation | SwiftUI, UIKit, Firebase | 자유 |
+| **Repositories** | `Sources/Repositories/` | Foundation, FirebaseFirestore | SwiftUI, UIKit | 자유 |
 | **ViewModels** | `Sources/ViewModels/` | Foundation, Observation | SwiftUI, UIKit, Firebase | `*ViewModel.swift` |
 | **Views** | `Sources/Views/` | SwiftUI, Foundation | Firebase (직접) | 자유 |
-| **Navigation** | `Sources/Navigation/` | SwiftUI, Foundation | Firebase | 자유 |
 | **App** | `Sources/App/` | 모두 허용 (DI 루트) | — | 자유 |
 
 ### 핵심 패턴
@@ -338,13 +338,19 @@ Guide에 연결되지 않은 사용자 직접 생성 할일의 필드 규칙:
      | `MODEL_NO_UIKIT` | Models | UIKit import 금지 |
      | `MODEL_NO_FIREBASE` | Models | Firebase import 금지 |
      | `MODEL_NO_REPOSITORY_DOWNCAST` | Models | `as? XxxRepository` 다운캐스트 금지 |
+     | `VIEW_NO_REPOSITORY_DOWNCAST` | Views | `as? XxxRepository` 다운캐스트 금지 |
+     | `VIEWMODEL_NO_REPOSITORY_DOWNCAST` | ViewModels | `as? XxxRepository` 다운캐스트 금지 |
      | `MODEL_NO_UNTYPED_HANDLE` | Models | `AnyObject?`/`Any?` 타입으로 `*Handle`/`*Listener`/`*Registration`/`*Subscription`/`*Cancellable` 저장 금지 |
      | `HANDLE_REQUIRES_DEINIT_CLEANUP` | Models | `ListenerHandle?` 저장하면 `deinit`에서 `.cancel()` 호출 필수 |
+     | `STORE_NO_SWIFTUI` | Store | SwiftUI import 금지 |
+     | `STORE_NO_UIKIT` | Store | UIKit import 금지 |
+     | `STORE_NO_FIREBASE` | Store | Firebase import 금지 |
+     | `STORE_NO_UNTYPED_HANDLE` | Store | `AnyObject?`/`Any?` 핸들 저장 금지 |
+     | `STORE_HANDLE_REQUIRES_DEINIT_CLEANUP` | Store | `ListenerHandle?` 저장 시 `deinit`에서 `.cancel()` 필수 |
      | `REPOSITORY_LISTEN_FUNC_RETURN_TYPE` | Repositories | `listen*` 함수는 `ListenerHandle?` 반환 필수 (`AnyObject?` 금지) |
      | `REPOSITORY_NO_SWIFTUI` | Repositories | SwiftUI import 금지 |
      | `REPOSITORY_NO_UIKIT` | Repositories | UIKit import 금지 |
-     | `REPOSITORY_NAMING` | Repositories | 파일명 `*Repository.swift` 필수 |
-     | `NAVIGATION_NO_FIREBASE` | Navigation | Firebase import 금지 |
+     | `REPOSITORY_NO_INLINE_FIRESTORE_TRANSACTION` | Repositories | `runTransaction` 첫 인자는 `Self.make*` factory 호출만 허용 |
 2. **`[Lint] SwiftLint`** — `.swiftlint.yml` (strict 모드)
    - 스타일/안전성 위반 시 `[LINT:RULE_NAME]` 에러 + 수정 방법 출력
 

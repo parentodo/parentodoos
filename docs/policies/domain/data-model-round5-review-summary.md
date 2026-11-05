@@ -5,7 +5,7 @@
 ## 확인한 구현
 
 - `ScheduleIntervalEvaluator`는 Todo 자신의 `minIntervalFromPrevious`와 같은 구독의 이전 eligible Todo를 사용해 `satisfied`, `violated`, `unknown`을 계산한다. 대상 조건이 없으면 `satisfied`이고 이전 날짜 등을 구할 수 없으면 `unknown`이다. 파생 상태는 이 평가기에서 저장하지 않는다. 근거: `parentodo-ios/Parentodo/Sources/Models/IntervalStatus.swift`.
-- `FamilyDataStore.rescheduleItems`는 overdue pending Todo에 홈 필터를 적용한다. anchor 변경의 영향 대상이라는 이유만으로 모두 수집하지 않는다. 근거: `parentodo-ios/Parentodo/Sources/Models/FamilyDataStoreLifecycle.swift`.
+- `FamilyDataStore.rescheduleItems`는 overdue pending Todo에 홈 필터를 적용한다. anchor 변경의 영향 대상이라는 이유만으로 모두 수집하지 않는다. 근거: `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycle.swift`.
 - baseline 계산 컨텍스트는 rule의 calendar를 사용한다. Guide Todo 생성 검증은 Gregorian만 허용하고, 일정 이동은 Gregorian을 사용한다. 근거: `ScheduleResolver+Resolution.swift`, `TodoCreateMutationValidator.swift`, `ScheduleShiftService.swift`, 모두 `parentodo-ios/Parentodo/Sources/Models/` 아래에 있다.
 - 연쇄 이동은 기존 `unchanged`를 상대 이동으로 바꾸고 기존 상대 이동을 누적한다. 기존 `pinned`는 날짜를 이동한 `pinned`로 유지한다. 근거: `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift`, `shiftChainIntent`.
 
