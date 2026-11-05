@@ -85,6 +85,8 @@ private extension HomeView {
                 Image(systemName: filterSystemImage)
                     .parentodoFont(22)
                     .foregroundColor(.parentodoPinkDark)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .accessibilityLabel(
                 AppStrings.localized("home.accessibility.filter_todos", defaultValue: "Filter todos")
@@ -95,6 +97,8 @@ private extension HomeView {
                 Image(systemName: "plus.circle.fill")
                     .parentodoFont(22)
                     .foregroundColor(.parentodoPinkDark)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .accessibilityLabel(AppStrings.localized("home.accessibility.add_todo", defaultValue: "Add todo"))
             .accessibilityIdentifier("home-add-todo-header-button")
@@ -104,6 +108,8 @@ private extension HomeView {
                 Image(systemName: "archivebox")
                     .parentodoFont(22)
                     .foregroundColor(.parentodoPinkDark)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .accessibilityLabel(AppStrings.localized("archived.open", defaultValue: "Archived todos"))
             .accessibilityIdentifier("home-archived-button")

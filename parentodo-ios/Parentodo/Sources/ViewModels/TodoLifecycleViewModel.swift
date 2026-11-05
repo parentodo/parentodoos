@@ -37,8 +37,15 @@ final class TodoLifecycleViewModel {
         pendingArchiveTodo != nil
     }
 
-    func requestArchiveConfirmation(for todo: Todo, store: FamilyDataStore? = nil) {
+    func requestArchiveConfirmation(for todo: Todo) {
         errorMessage = nil
+        guard canArchive(todo) else {
+            errorMessage = AppStrings.localized(
+                "home.archive.unavailable",
+                defaultValue: "This todo cannot be archived."
+            )
+            return
+        }
         pendingArchiveTodo = todo
     }
 

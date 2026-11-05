@@ -24,7 +24,10 @@ struct CompletionUndoToast: View {
         .shadow(radius: 12, y: 4)
         .onAppear {
             AccessibilityNotification.Announcement(
-                "\(todoTitle) \(AppStrings.localized("home.toast.completed", defaultValue: "completed"))"
+                String(
+                    format: AppStrings.localized("home.toast.announcement", defaultValue: "%@ completed"),
+                    todoTitle
+                )
             ).post()
         }
     }

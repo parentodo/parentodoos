@@ -166,15 +166,15 @@ struct RootView: View {
         do {
             if let invite = try await familyRepository.lookupInvite(token: token) {
                 CrashLogger.debugLog("[Invite] resolved familyId=\(invite.familyId)")
-                resolvedInvite = invite
-                appState.pendingInviteToken = nil
                 if appState.currentFlow == .main {
-                    resolvedInvite = nil
                     inviteNotice = AppStrings.localized(
                         "app.invite.already_in_family",
                         defaultValue: "You are already in a family. Leave it in Settings before joining another."
                     )
+                } else {
+                    resolvedInvite = invite
                 }
+                appState.pendingInviteToken = nil
             } else {
                 CrashLogger.debugLog("[Invite] not found for token=\(token)")
                 appState.pendingInviteToken = nil

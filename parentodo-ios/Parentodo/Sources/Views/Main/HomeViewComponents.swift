@@ -48,7 +48,7 @@ struct HomeTodoRow: View {
             onDelete: { lifecycleViewModel.requestSoftDeleteConfirmation(for: todo, store: store) },
             onArchive: {
                 onCollapse()
-                lifecycleViewModel.requestArchiveConfirmation(for: todo, store: store)
+                lifecycleViewModel.requestArchiveConfirmation(for: todo)
             },
             onComplete: {
                 onCollapse()

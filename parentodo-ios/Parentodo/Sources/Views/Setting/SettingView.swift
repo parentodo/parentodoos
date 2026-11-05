@@ -120,7 +120,7 @@ private extension SettingView {
 
     private var periodDisplaySection: some View {
         Section(AppStrings.localized("settings.period_display.title", defaultValue: "Period Display")) {
-            ForEach(TimeCategory.allCases) { category in
+            ForEach(TimeCategory.allCases.filter { $0 != .reschedule }) { category in
                 Toggle(category.displayName, isOn: periodBinding(for: category))
                     .tint(.parentodoPinkDark)
             }

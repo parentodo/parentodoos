@@ -6,6 +6,7 @@ extension HomeView {
             || scheduleEditTodo != nil || pendingCompletionTodo != nil || showArchivedTodos
             || notificationViewModel.sheetIsPresented || lifecycleViewModel.isSoftDeleteConfirmationPresented
             || lifecycleViewModel.isPermanentDeleteConfirmationPresented
+            || lifecycleViewModel.isArchiveConfirmationPresented
             || lifecycleViewModel.errorMessage != nil || store.guideUpgradeNotice != nil
     }
 

@@ -23,6 +23,7 @@ extension FamilyDataStore {
         activeGuides = []
         activityFeed = []
         isActivityFeedLoading = false
+        activityFeedError = nil
         clearHomeFilters()
         guideUpgradeNotice = nil
         lastError = nil

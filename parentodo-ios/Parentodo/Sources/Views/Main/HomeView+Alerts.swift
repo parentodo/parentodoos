@@ -8,10 +8,7 @@ extension HomeView {
                 systemImage: "checklist"
             )
         } description: {
-            Text(AppStrings.localized(
-                "home.empty.description",
-                defaultValue: "Add your first todo and it will show up here."
-            ))
+            Text(emptyHomeDescription)
         } actions: {
             Button(AppStrings.localized("home.accessibility.add_todo", defaultValue: "Add todo")) {
                 showNewTodo = true
@@ -45,6 +42,31 @@ extension HomeView {
         .padding(.horizontal, DSSpacing.screenMarginMd)
         .padding(.vertical, DSSpacing.componentPaddingYMd)
         .accessibilityIdentifier("home-load-error")
+    }
+
+    private var emptyHomeDescription: String {
+        if store.visibleHomeCategories.isEmpty {
+            return AppStrings.localized(
+                "home.empty.all_sections_hidden",
+                defaultValue: "All period sections are hidden. Turn them back on in Settings."
+            )
+        }
+        if store.hasHomeFilters {
+            return AppStrings.localized(
+                "home.empty.filtered",
+                defaultValue: "No todos match your filters."
+            )
+        }
+        if !store.archivedTodos.isEmpty {
+            return AppStrings.localized(
+                "home.empty.archived_description",
+                defaultValue: "Everything is archived. Open the archive to restore a todo."
+            )
+        }
+        return AppStrings.localized(
+            "home.empty.description",
+            defaultValue: "Add your first todo and it will show up here."
+        )
     }
 
     func lifecycleAlerts<Content: View>(_ content: Content) -> some View {

@@ -267,9 +267,7 @@ extension FamilyDataStore {
         if !rescheduleItems.isEmpty {
             return true
         }
-        return TimeCategory.allCases.contains { category in
-            category != .reschedule && !todosFor(category).isEmpty
-        }
+        return visibleHomeCategories.contains { !todosFor($0).isEmpty }
     }
 
     var archivedTodos: [Todo] {
