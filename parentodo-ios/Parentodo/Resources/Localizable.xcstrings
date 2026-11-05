@@ -93,6 +93,29 @@
         }
       }
     },
+    "activity.actor.parent": {
+      "comment": "Fallback actor label for a parent account that has no display name.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parent"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "親"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "부모"
+          }
+        }
+      }
+    },
     "activity.recalculation.details": {
       "comment": "Bounded list of Todo names affected by a recalculation.",
       "localizations": {
