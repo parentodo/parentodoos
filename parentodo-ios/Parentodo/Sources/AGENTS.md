@@ -6,10 +6,10 @@ iOS 앱 소스. 부모 `parentodo-ios/AGENTS.md`의 아키텍처 규칙을 더 �
 
 - `App/`: 앱 엔트리, DI 루트, Firebase 초기화, 전역 정책. 구체 Repository 생성은 여기서만 한다.
 - `Models/`: 순수 도메인/정책. Foundation 중심, Firebase/SwiftUI/UIKit 의존 금지.
+- `Store/`: `FamilyDataStore`와 공유 앱 상태. SwiftUI/UIKit/Firebase import 금지.
 - `Repositories/`: Firebase/외부 저장소 adapter. View/ViewModel로 SDK 타입을 새로 새지 않게 한다.
 - `ViewModels/`: `@Observable` 상태와 유스케이스 조정. SwiftUI/UIKit/Firebase import 금지.
 - `Views/`: SwiftUI 선언. 데이터 변환, 정렬, 필터링, 비즈니스 규칙은 ViewModel/Model로 올린다.
-- `Navigation/`: 앱 라우팅/공유 UI. Firebase 직접 접근 금지.
 - `DesignSystem/`: 토큰과 재사용 컴포넌트. 화면별 비즈니스 상태를 넣지 않는다.
 
 ## 금지 패턴
