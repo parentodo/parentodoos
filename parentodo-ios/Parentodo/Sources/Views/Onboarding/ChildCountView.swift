@@ -38,6 +38,9 @@ struct ChildCountView: View {
                         )
                         .textInputAutocapitalization(.words)
                         .submitLabel(.next)
+                        .accessibilityLabel(
+                            AppStrings.localized("onboarding.parent_name.label", defaultValue: "Your name")
+                        )
                         .accessibilityIdentifier("onboarding-parent-name")
                     }
                     .frame(maxWidth: OnboardingLayout.contentMaxWidth, alignment: .leading)
