@@ -142,3 +142,11 @@ Figma 가 정의하지 않았거나, 정의했지만 그대로 적용할 수 없
 - 결정: 이번 브랜치에서는 고치지 않는다. 원인을 확정하지 못한 채 코드를 더 흔드는 것이 더 위험하다.
 - 가설: 시뮬레이터 런타임에 컬러 이모지 폰트가 없을 가능성. 기기 또는 다른 OS 런타임에서 확인이 필요하다.
 - 재현: 가이드 선택 화면을 캡처하면 128pt 타일에 물음표 상자가 보인다.
+
+## D-20 릴리스 영수증은 만들지 않는다
+
+- 대상: TestFlight 배포 게이트(`scripts/tf-deploy.sh` 의 `FamilyCreateReleaseCheckpoint`).
+- 모호한 점: 여섯 게이트(`strict_lint, architecture, test_only, debug_build, release_build, local_build`)의 명령 매핑이 저장소 어디에도 없다. 스크립트, 테스트, `docs/policies/operations/` 를 모두 확인했다.
+- 결정: 명령을 추측해서 영수증을 만들지 않는다. 배포는 이 저장소 밖의 릴리스 파이프라인에 맡긴다.
+- 근거: 영수증은 "무엇을 실행했는지"를 주장하는 산출물이다. 매핑을 모르는 채 만들면 통과하더라도 사실과 다른 기록이 된다.
+- 대신 확인한 것: `local-build.sh` 전체 통과(커버리지 83.4%), SwiftLint strict 0건, ParentodoTests 1257건, Debug/Release 빌드 성공.
