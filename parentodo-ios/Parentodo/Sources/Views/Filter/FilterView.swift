@@ -12,7 +12,8 @@ struct FilterView: View {
             // Header (Figma: "全てのやること" with pink checkmark icon)
             HStack {
                 Text(AppStrings.localized("filter.title", defaultValue: "All Todos"))
-                    .parentodoFont(18, weight: .bold)
+                    .font(.zenMaru(16, relativeTo: .headline))
+                    .foregroundColor(Color.onboardingHeadingText)
 
                 Spacer()
 
@@ -26,12 +27,12 @@ struct FilterView: View {
                 } label: {
                     Image(systemName: "checkmark.circle.fill")
                         .parentodoFont(24)
-                        .foregroundColor(.parentodoPinkDark)
+                        .foregroundColor(Color(hex: 0xE64042))
                 }
                 .accessibilityLabel(AppStrings.localized("filter.apply", defaultValue: "Apply filters"))
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
+            .padding(.horizontal, OnboardingLayout.screenMargin)
+            .padding(.vertical, DSSpacing.componentPaddingXMd)
 
             // Flat list (Figma: no section headers, just a continuous list)
             ScrollView {
