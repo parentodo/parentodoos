@@ -144,7 +144,12 @@ private extension HomeView {
                     notificationTargetRow(proxy)
                     rescheduleSection(proxy)
                     ForEach(store.visibleHomeCategories) { category in
-                        timeSection(category, items: store.todosFor(category), proxy: proxy)
+                        VStack(spacing: 0) {
+                            timeSection(category, items: store.todosFor(category), proxy: proxy)
+                        }
+                        .background(Color.onboardingSurface)
+                        .clipShape(RoundedRectangle(cornerRadius: DSRadius.card))
+                        .padding(.bottom, DSSpacing.sectionGap)
                     }
                 }
                 .padding(.bottom, HomeViewLayout.listBottomInset)
