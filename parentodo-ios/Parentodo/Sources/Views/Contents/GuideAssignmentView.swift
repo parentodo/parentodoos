@@ -36,6 +36,7 @@ struct GuideAssignmentView: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    GuideHeroImage(guideId: guide.id, onBack: onClose)
                     GuideAssignmentHeader(guide: guide)
                     GuideChildSelectionView(
                         availableChildren: availableChildren,
@@ -81,13 +82,20 @@ private struct GuideAssignmentHeader: View {
     let guide: Guide
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
+        VStack(spacing: DSSpacing.gapSm) {
             Text(guide.displayTitle)
-                .parentodoFont(22, weight: .bold)
+                .font(.zenMaru(24, relativeTo: .title2))
+                .foregroundStyle(Color.onboardingBodyText)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: OnboardingLayout.contentMaxWidth)
+
             Text(guide.displaySubtitle)
-                .parentodoFont(14)
-                .foregroundColor(.secondary)
+                .font(.zenMaru(16, relativeTo: .body))
+                .foregroundStyle(Color.onboardingBodyText)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: OnboardingLayout.contentMaxWidth)
         }
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, 20)
         .padding(.top, 20)
     }

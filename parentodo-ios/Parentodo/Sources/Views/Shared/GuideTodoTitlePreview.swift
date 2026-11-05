@@ -16,13 +16,17 @@ struct GuideTodoTitlePreview: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: DSSpacing.gapXl) {
-                    header
-                    titleList
+                VStack(spacing: 0) {
+                    GuideHeroImage(guideId: guide.id, onBack: onClose)
+
+                    VStack(spacing: DSSpacing.gapLg) {
+                        header
+                        titleList
+                    }
+                    .padding(.horizontal, OnboardingLayout.screenMargin)
+                    .padding(.top, DSSpacing.gapLg)
+                    .padding(.bottom, DSSpacing.gapXl)
                 }
-                .padding(.horizontal, OnboardingLayout.screenMargin)
-                .padding(.top, DSSpacing.gapXl)
-                .padding(.bottom, DSSpacing.gapXl)
             }
 
             bottomActions
@@ -31,14 +35,18 @@ struct GuideTodoTitlePreview: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
+        VStack(spacing: DSSpacing.gapSm) {
             Text(guide.displayTitle)
                 .font(.zenMaru(24, relativeTo: .title2))
                 .foregroundStyle(Color.onboardingBodyText)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: OnboardingLayout.contentMaxWidth)
 
             Text(guide.displaySubtitle)
                 .font(.zenMaru(16, relativeTo: .body))
                 .foregroundStyle(Color.onboardingBodyText)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: OnboardingLayout.contentMaxWidth)
 
             Text(
                 AppStrings.format(
@@ -130,5 +138,67 @@ struct GuideTodoTitlePreview: View {
         .padding(.horizontal, OnboardingLayout.screenMargin)
         .padding(.vertical, DSSpacing.gapSm)
         .background(Color.onboardingSurface)
+    }
+}
+
+struct GuideHeroImage: View {
+    let guideId: String
+    let onBack: () -> Void
+
+    private static let keywordAssets: [(keyword: String, asset: ImageAsset)] = [
+        ("prenatal", .todosetPrenatal),
+        ("birth", .todosetBirthPrep),
+        ("postpartum", .todosetPostpartum),
+        ("admin", .todosetAdmin),
+        ("diet", .todosetDiet),
+        ("milestones", .todosetMilestones),
+        ("vaccination", .todosetVaccination),
+        ("baby_first_year", .todosetGrowth),
+        ("baby_food", .todosetBabyFood),
+        ("baby_items", .todosetBabyItems),
+        ("elementary", .todosetElementary),
+        ("school", .todosetSchoolEvents),
+        ("events", .todosetSchoolEvents),
+    ]
+
+    var body: some View {
+        if let asset = Self.asset(for: guideId), let image = asset.image {
+            ZStack(alignment: .topLeading) {
+                image
+                    .resizable()
+                    .scaledToFill()
+                    .frame(height: 255)
+                    .frame(maxWidth: .infinity)
+                    .clipped()
+                    .overlay(
+                        LinearGradient(
+                            colors: [
+                                Color.onboardingCream.opacity(0.35),
+                                Color.onboardingSurface.opacity(0.9),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+
+                Button(action: onBack) {
+                    Image(systemName: "chevron.left")
+                        .font(.zenMaru(16, relativeTo: .body))
+                        .foregroundStyle(Color.onboardingBodyText)
+                        .frame(width: DSControlHeight.iconButton, height: DSControlHeight.iconButton)
+                        .background(Circle().fill(Color.onboardingSurface))
+                }
+                .accessibilityLabel(
+                    AppStrings.localized("app.action.close", defaultValue: "Close")
+                )
+                .padding(.leading, DSSpacing.screenMarginFrame)
+                .padding(.top, DSSpacing.screenMarginFrame)
+            }
+        }
+    }
+
+    private static func asset(for guideId: String) -> ImageAsset? {
+        let id = guideId.lowercased()
+        return keywordAssets.first { id.contains($0.keyword) }?.asset
     }
 }
