@@ -143,25 +143,25 @@ struct TimeSectionHeader: View {
     var body: some View {
         HStack {
             Text(category.displayName)
-                .parentodoFont(15, weight: .semibold)
-                .foregroundColor(.primary)
+                .font(.zenMaru(14, relativeTo: .subheadline))
+                .foregroundColor(Color.onboardingBodyText)
             if let dateLabel = category.dateLabel {
                 Text(dateLabel)
-                    .parentodoFont(15, weight: .regular)
-                    .foregroundColor(.primary)
+                    .font(.zenMaru(14, relativeTo: .subheadline))
+                    .foregroundColor(Color.onboardingMutedInk)
             }
             Spacer()
             Button(action: onAdd) {
                 Image(systemName: "plus.circle.fill")
                     .parentodoFont(22)
-                    .foregroundColor(.parentodoPinkDark)
+                    .foregroundColor(Color(hex: 0xE64042))
             }
             .accessibilityLabel(AppStrings.localized("home.accessibility.add_todo", defaultValue: "Add todo"))
             .accessibilityIdentifier("home-add-todo-button")
         }
         .padding(.horizontal, DSSpacing.screenMarginMd)
         .padding(.vertical, HomeViewLayout.sectionVerticalInset)
-        .background(Color.parentodoCardBg)
+        .background(Color.onboardingSurface)
         Divider().padding(.leading, DSSpacing.screenMarginMd)
     }
 }
