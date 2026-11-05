@@ -76,7 +76,7 @@ private struct GuideCard: View {
         .frame(minHeight: 140)
         .background(
             RoundedRectangle(cornerRadius: DSRadius.cardLg)
-                .fill(Color.onboardingSurface)
+                .fill(Color.onboardingSurfaceElevated)
         )
         .shadow(color: .black.opacity(0.06), radius: 10, y: 4)
     }

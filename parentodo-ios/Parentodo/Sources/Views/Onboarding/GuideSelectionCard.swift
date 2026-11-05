@@ -70,7 +70,7 @@ struct GuideSelectionCard: View {
         Button(action: onPreview) {
             HStack(alignment: .top, spacing: DSSpacing.gapMd) {
                 Text(guide.icon)
-                    .parentodoFont(48)
+                    .font(.system(size: 48))
                     .frame(width: 128, height: 128)
                     .background(Color.onboardingFillMuted)
                     .clipShape(RoundedRectangle(cornerRadius: 32))

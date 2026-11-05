@@ -28,7 +28,7 @@ struct SettingSectionCard<Header: View, Rows: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: DSRadius.card, style: .continuous)
-                .fill(Color.onboardingSurface)
+                .fill(Color.onboardingSurfaceElevated)
         )
     }
 }

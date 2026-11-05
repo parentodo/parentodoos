@@ -188,7 +188,7 @@ private extension HomeView {
                         VStack(spacing: 0) {
                             timeSection(category, items: store.todosFor(category), proxy: proxy)
                         }
-                        .background(Color.onboardingSurface)
+                        .background(Color.onboardingSurfaceElevated)
                         .clipShape(RoundedRectangle(cornerRadius: DSRadius.card))
                         .padding(.bottom, DSSpacing.sectionGap)
                     }
