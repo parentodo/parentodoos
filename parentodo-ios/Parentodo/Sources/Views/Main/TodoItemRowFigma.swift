@@ -94,12 +94,14 @@ struct TodoItemRowFigma: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: HomeViewLayout.compactTextSpacing) {
                 Text(displayTitle ?? todo.title)
-                    .parentodoFont(16)
-                    .foregroundColor(isCompleted ? .secondary : .primary)
+                    .font(.zenMaru(16, relativeTo: .body))
+                    .foregroundColor(isCompleted ? Color.onboardingSecondaryText : Color.onboardingBodyText)
                     .strikethrough(isCompleted)
                     .lineLimit(1)
                 if let name = memberName {
-                    Text(name).parentodoFont(12).foregroundColor(.parentodoPinkDark)
+                    Text(name)
+                        .font(.zenMaru(12, relativeTo: .callout))
+                        .foregroundColor(Color.onboardingSecondaryText)
                 }
                 intervalBadge
             }
