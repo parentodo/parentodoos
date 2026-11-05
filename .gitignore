@@ -106,3 +106,7 @@ docs/.obsidian/*
 parentodo-ios/.serena/*
 
 .ultimateinterview
+.audit/
+.firecrawl/
+.agents/
+skills-lock.json

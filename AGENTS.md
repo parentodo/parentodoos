@@ -36,6 +36,29 @@
 | `parentodo-ios/ParentodoTests/AGENTS.md` | iOS unit/integration/render tests |
 | `parentodo-web/AGENTS.md` | Firebase Hosting 정적 웹 |
 
+## 소프트웨어 팩토리(Software Factory) 원칙 & pstack 프로세스
+
+이 레포지토리의 최종 지향점은 사람의 개입을 검증과 의도 정의로 국한하고, 에이전트가 높은 신뢰도로 대량의 원자적 변경을 생산·검증·배포하는 **소프트웨어 팩토리(Software Factory)**다.
+(Lauren Tan & Matt Pocock의 "신뢰 사다리(Trust Ladder)", "미슐랭 주방", "가드닝(Gardening)" 철학 및 `pstack` 기반)
+
+### 1. 신뢰 사다리(Trust Ladder)와 자가 검증(Closed-loop Verification)
+- **증명(Proof) 없는 완료는 없다**: 단순히 코드를 생성했거나 빌드가 통과했다는 것만으로 작업을 완료로 간주하지 않는다. 에이전트는 반드시 실행 런타임 결과, 테스트 리포트, API 응답 등 **관측 가능한 증거(observable evidence)**를 직접 확인해야 한다.
+- **Fail-Fast 피드백 루프**: 컴파일러, 엄격한 린터(SwiftLint strict), 아키텍처 규칙 체커(예: `detect-test-only-symbols.sh`), 단위/통합 테스트를 통해 에이전트가 문제를 스스로 발견하고 고칠 수 있는 피드백 루프를 제공한다.
+- **테스트 격리와 계약 준수**: 전역 상태나 시뮬레이터 충돌을 방지하기 위해 테스트는 직렬(serial) 실행 계약을 준수하며, 파괴적인 전역 초기화 대신 독립된 리소스를 사용한다.
+
+### 2. 가드닝(Gardening)과 구조적 교훈 인코딩
+- **지속적 정원 가꾸기**: 대량의 PR/작업은 거대한 기능 추가가 아니라 아키텍처 정리, 데드 코드 제거, 린트 규칙 위반 해소, 테스트 보강 같은 가드닝 작업으로 구성된다.
+- **구조로 실수 방지(Encode Lessons in Structure)**: 에이전트가 반복해서 범하는 실수는 프롬프트 지시사항 추가가 아니라, 린트 규칙, 타입 시스템 제약, 빌드 타임 검사 스크립트로 인코딩하여 구조적으로 불가능하게 만든다.
+
+### 3. Ultimateinterview & 형식 검증(Formal Verification) 사전 게이트
+- **기획/의도 인터뷰**: 비개발자의 새로운 기능/변경 요구사항은 `ultimateinterview`를 통해 명시적 권한 범위와 빌드 컨트랙트(Build Contract)를 먼저 확정한다.
+- **코딩 전 수학적 검증**: 상태 전이, 동시성, 일정/알림 연쇄 등 버그 비용이 큰 핵심 로직은 코드를 작성하기 전에 TLA+ 모델 체커(`.agents/skills/formal-scheduler/check.sh`)로 전수 검사하여 교착(Deadlock)과 불변식 위반을 사전 차단한다.
+- **모호성 정지(Stop on Ambiguity)**: 검증 실패나 비즈니스 판단 충돌 발생 시 에이전트가 임의로 넘겨짚지 않고 작업을 멈추고 사람에게 구조화된 질문을 던진다.
+
+### 4. 작업 단위와 원자적 파이프라인
+- **작은 검증 가능 단위(Sequence Verifiable Units)**: 한 번에 여러 계층을 변경하지 않고, 원자적이고 검증 가능한 작은 단위로 쪼개어 단계별로 검증을 통과시킨다.
+- **독립적 다중 리뷰**: 주요 변경은 `poteto-mode`, `arena`, `thermo-nuclear-review` 등 다중 모델의 독립 정적/동적 검토를 거쳐 설계 결함과 보안 취약점을 차단한다.
+
 ## Firebase 배포
 
 - **프로젝트**: `parentodo-4e4c6` / DB: `parentodo-dev` (Debug), `parentodo-prod` (Release) — named database

@@ -233,6 +233,17 @@ log "Regenerating Xcode project..."
 
 # ── Step 1: Run tests ───────────────────────────────────────────────────────
 if [ "$SKIP_TESTS" = false ]; then
+  # Formal verification gate (TLA+ model checking)
+  FORMAL_CHECK_SCRIPT="$REPO_DIR/.agents/skills/formal-scheduler/check.sh"
+  if [ -x "$FORMAL_CHECK_SCRIPT" ]; then
+    log "Running formal scheduler verification (TLA+ invariants)..."
+    if ! "$FORMAL_CHECK_SCRIPT" > /dev/null 2>&1; then
+      log "ERROR: Formal verification gate failed! Check .agents/skills/formal-scheduler/ for details."
+      exit 1
+    fi
+    log "Formal verification passed."
+  fi
+
   # Start emulators for integration tests
   if ! start_or_reuse_emulators "$REPO_DIR"; then
     log "ERROR: Failed to start Firebase emulators — aborting"
