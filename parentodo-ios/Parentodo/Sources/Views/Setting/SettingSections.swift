@@ -81,7 +81,7 @@ struct SettingAddPillButton: View {
 struct SettingActionCapsule: View {
     let title: String
     var isProminent: Bool = false
-    var role: ButtonRole? = nil
+    var role: ButtonRole?
     let action: () -> Void
 
     var body: some View {

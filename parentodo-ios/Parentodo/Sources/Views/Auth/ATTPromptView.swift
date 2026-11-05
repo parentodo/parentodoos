@@ -21,7 +21,12 @@ struct ATTPromptView: View {
                 .font(.zenMaru(24))
                 .foregroundStyle(Color.parentodoText)
 
-            Text(AppStrings.localized("att.description", defaultValue: "Used to deliver personalized content\nand recommendations for your child."))
+            Text(
+                AppStrings.localized(
+                    "att.description",
+                    defaultValue: "Used to deliver personalized content\nand recommendations for your child."
+                )
+            )
                 .font(.zenMaruRegular(15))
                 .foregroundStyle(Color.parentodoTextSecondary)
                 .multilineTextAlignment(.center)

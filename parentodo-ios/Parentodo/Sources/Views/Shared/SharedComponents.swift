@@ -280,7 +280,7 @@ struct GuideGlyphIcon: View {
             ("elementary", "backpack.fill"),
             ("school", "backpack.fill"),
             ("kindergarten", "backpack.fill"),
-            ("grade", "backpack.fill"),
+            ("grade", "backpack.fill")
         ]
         for (keyword, symbol) in rules where id.contains(keyword) {
             return symbol

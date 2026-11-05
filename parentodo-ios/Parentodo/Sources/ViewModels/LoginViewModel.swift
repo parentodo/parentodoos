@@ -204,7 +204,10 @@ extension LoginViewModel {
     func sendMagicLink(email: String) async {
         guard !isLoading else { return }
         guard email.contains("@") else {
-            errorMessage = AppStrings.localized("auth.error.invalid_email", defaultValue: "Please enter a valid email address.")
+            errorMessage = AppStrings.localized(
+                "auth.error.invalid_email",
+                defaultValue: "Please enter a valid email address."
+            )
             return
         }
         isLoading = true
@@ -230,7 +233,10 @@ extension LoginViewModel {
         errorMessage = nil
 
         guard let email = loadPendingEmail() else {
-            errorMessage = AppStrings.localized("auth.error.link_expired", defaultValue: "The sign-in link has expired. Please try again.")
+            errorMessage = AppStrings.localized(
+                "auth.error.link_expired",
+                defaultValue: "The sign-in link has expired. Please try again."
+            )
             emailFlowState = .idle
             isLoading = false
             return

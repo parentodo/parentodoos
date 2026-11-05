@@ -158,7 +158,7 @@ struct GuideHeroImage: View {
         ("baby_items", .todosetBabyItems),
         ("elementary", .todosetElementary),
         ("school", .todosetSchoolEvents),
-        ("events", .todosetSchoolEvents),
+        ("events", .todosetSchoolEvents)
     ]
 
     var body: some View {
@@ -174,7 +174,7 @@ struct GuideHeroImage: View {
                         LinearGradient(
                             colors: [
                                 Color.onboardingCream.opacity(0.35),
-                                Color.onboardingSurface.opacity(0.9),
+                                Color.onboardingSurface.opacity(0.9)
                             ],
                             startPoint: .top,
                             endPoint: .bottom
