@@ -12,91 +12,75 @@ struct ChildProfileView: View {
     @AccessibilityFocusState var isErrorFocused: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-            OnboardingHeader(stage: .children, onBack: moveBack)
+        ScrollView {
+            VStack(spacing: DSSpacing.gapLg) {
+                Text(state.currentChildLabel)
+                    .font(.zenMaru(20, relativeTo: .title3))
+                    .foregroundStyle(Color.onboardingHeadingText)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
 
-            ScrollView {
-                VStack(spacing: OnboardingLayout.sectionSpacing) {
-                    VStack(spacing: DSSpacing.gapSm) {
-                        Text(state.currentChildLabel)
-                            .font(.zenMaru(22, relativeTo: .title2))
-                            .foregroundStyle(.primary)
-                            .multilineTextAlignment(.center)
-                            .accessibilityAddTraits(.isHeader)
+                AvatarImageView(
+                    style: draft.gender.familyAvatarStyle,
+                    size: OnboardingLayout.avatarSize
+                )
+                .clipShape(Circle())
+                .accessibilityHidden(true)
 
-                        Text(state.currentChildProgressLabel)
-                            .font(.zenMaruMedium(14, relativeTo: .callout))
-                            .foregroundStyle(Color.onboardingSecondaryText)
-                    }
-                    .frame(maxWidth: OnboardingLayout.contentMaxWidth)
+                VStack(spacing: OnboardingLayout.rowGap) {
+                    ProfileInputRow(
+                        placeholder: AppStrings.localized(
+                            "onboarding.child_profile.name.placeholder",
+                            defaultValue: "Enter a name or nickname"
+                        ),
+                        text: nameBinding,
+                        label: AppStrings.localized(
+                            "onboarding.child_profile.name.label",
+                            defaultValue: "Name or nickname"
+                        ),
+                        errorMessage: nameError,
+                        focus: $isNameFocused,
+                        identifier: "onboarding-child-name",
+                        onSubmit: prepareDatePicker
+                    )
 
-                    ZStack {
-                        Circle()
-                            .fill(Color.onboardingSurfaceElevated)
-                            .frame(
-                                width: OnboardingLayout.profileAvatarContainerSize,
-                                height: OnboardingLayout.profileAvatarContainerSize
-                            )
+                    statusSelector
+                    dateSelector
+                    genderSelector
 
-                        AvatarImageView(
-                            style: draft.gender.familyAvatarStyle,
-                            size: OnboardingLayout.avatarSize
-                        )
-                    }
-                    .accessibilityHidden(true)
-
-                    VStack(alignment: .leading, spacing: DSSpacing.gapLg) {
-                        ProfileInputRow(
-                            placeholder: AppStrings.localized(
-                                "onboarding.child_profile.name.placeholder",
-                                defaultValue: "Enter a name or nickname"
+                    if let validationError {
+                        OnboardingInlineError(
+                            message: AppStrings.localized(
+                                "onboarding.child_profile.error.summary",
+                                defaultValue: "Review the highlighted field."
                             ),
-                            text: nameBinding,
-                            label: AppStrings.localized(
-                                "onboarding.child_profile.name.label",
-                                defaultValue: "Name or nickname"
-                            ),
-                            errorMessage: nameError,
-                            focus: $isNameFocused,
-                            identifier: "onboarding-child-name",
-                            onSubmit: prepareDatePicker
+                            identifier: "onboarding-child-profile-error",
+                            accessibilityMessage: validationError.message
                         )
-
-                        statusSelector
-                        dateSelector
-                        genderSelector
-
-                        if let validationError {
-                            OnboardingInlineError(
-                                message: AppStrings.localized(
-                                    "onboarding.child_profile.error.summary",
-                                    defaultValue: "Review the highlighted field."
-                                ),
-                                identifier: "onboarding-child-profile-error",
-                                accessibilityMessage: validationError.message
-                            )
-                            .accessibilityFocused($isErrorFocused)
-                        }
+                        .accessibilityFocused($isErrorFocused)
                     }
-                    .frame(maxWidth: OnboardingLayout.contentMaxWidth)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, OnboardingLayout.screenMargin)
-                .padding(.top, DSSpacing.gapLg)
-                .padding(.bottom, DSSpacing.gapXl)
+                .frame(maxWidth: OnboardingLayout.contentMaxWidth)
             }
-            .scrollDismissesKeyboard(.interactively)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, OnboardingLayout.screenMargin)
+            .padding(.top, OnboardingLayout.pageTitleTopInset)
+            .padding(.bottom, DSSpacing.gapXl)
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(Color.onboardingSurface)
         .navigationBarBackButtonHidden()
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            OnboardingBottomBar(
-                title: AppStrings.localized(
+            DualBottomButtons(
+                backTitle: AppStrings.localized("app.action.back", defaultValue: "Back"),
+                nextTitle: AppStrings.localized(
                     "onboarding.child_profile.action.next",
                     defaultValue: "Continue"
                 ),
-                identifier: "dual-next",
-                action: handleNext
+                nextIdentifier: "dual-next",
+                onBack: moveBack,
+                onNext: handleNext
             )
         }
         .onAppear {

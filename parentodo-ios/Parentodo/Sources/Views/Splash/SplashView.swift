@@ -4,35 +4,31 @@ struct SplashView: View {
     @Environment(AppState.self) private var appState
     @State private var opacity: Double = 0
 
+    private let pageSize = CGSize(width: 59, height: 73)
+    private let bookPink = Color(hex: 0xFFAAAA)
+
     var body: some View {
         ZStack {
             Color.white.ignoresSafeArea()
 
-            // Book icon with 父母 - filled style matching Figma
-            HStack(spacing: 2) {
+            HStack(spacing: 0) {
                 ZStack {
                     BookPageShape(isLeft: true)
-                        .fill(Color.parentodoPink.opacity(0.5))
-                    BookPageShape(isLeft: true)
-                        .stroke(Color.parentodoPink, lineWidth: 2)
-                    Text("P")
-                        .parentodoFont(28, weight: .semibold)
-                        .foregroundColor(.parentodoPink)
-                        .offset(x: -2)
+                        .stroke(bookPink, lineWidth: 6)
+                    Text("父")
+                        .font(.zenMaru(40, relativeTo: .largeTitle))
+                        .foregroundColor(bookPink)
                 }
-                .frame(width: 50, height: 62)
+                .frame(width: pageSize.width, height: pageSize.height)
 
                 ZStack {
                     BookPageShape(isLeft: false)
-                        .fill(Color.parentodoPink.opacity(0.5))
-                    BookPageShape(isLeft: false)
-                        .stroke(Color.parentodoPink, lineWidth: 2)
-                    Text("T")
-                        .parentodoFont(28, weight: .semibold)
-                        .foregroundColor(.parentodoPink)
-                        .offset(x: 2)
+                        .stroke(bookPink, lineWidth: 6)
+                    Text("母")
+                        .font(.zenMaru(44, relativeTo: .largeTitle))
+                        .foregroundColor(bookPink)
                 }
-                .frame(width: 50, height: 62)
+                .frame(width: pageSize.width, height: pageSize.height)
             }
             .opacity(opacity)
         }

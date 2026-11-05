@@ -37,11 +37,25 @@ struct GuideSelectionView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            OnboardingHeader(
-                stage: .guides,
-                onBack: onBack,
-                isBackDisabled: isCompleting
-            )
+            HStack {
+                Button(action: onBack) {
+                    Image(systemName: "chevron.left")
+                        .font(.zenMaru(16, relativeTo: .body))
+                        .foregroundStyle(Color.onboardingBodyText)
+                        .frame(width: 32, height: 32)
+                        .background(Color.onboardingSurface)
+                        .clipShape(Circle())
+                }
+                .disabled(isCompleting)
+                .accessibilityIdentifier("onboarding-back")
+                .accessibilityLabel(
+                    AppStrings.localized("app.action.back", defaultValue: "Back")
+                )
+
+                Spacer()
+            }
+            .padding(.horizontal, OnboardingLayout.screenMargin)
+            .padding(.top, DSSpacing.gapSm)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: OnboardingLayout.sectionSpacing) {
@@ -52,8 +66,8 @@ struct GuideSelectionView: View {
                                 defaultValue: "Choose help for your family"
                             )
                         )
-                        .font(.zenMaru(24, relativeTo: .title2))
-                        .foregroundStyle(.primary)
+                        .font(.zenMaru(20, relativeTo: .title3))
+                        .foregroundStyle(Color.onboardingHeadingText)
                         .accessibilityAddTraits(.isHeader)
 
                         Text(
@@ -62,15 +76,15 @@ struct GuideSelectionView: View {
                                 defaultValue: "Select Guides to add useful Todos for the child profiles you entered."
                             )
                         )
-                        .font(.zenMaruRegular(15, relativeTo: .body))
+                        .font(.zenMaru(14, relativeTo: .body))
                         .foregroundStyle(Color.onboardingSecondaryText)
                         .fixedSize(horizontal: false, vertical: true)
 
                         Text(selectionSummary)
-                            .font(.zenMaruMedium(14, relativeTo: .callout))
+                            .font(.zenMaru(12, relativeTo: .callout))
                             .foregroundStyle(
                                 selectedGuideCount > 0
-                                    ? Color.onboardingPrimaryActionBackground
+                                    ? Color.onboardingBodyText
                                     : Color.onboardingSecondaryText
                             )
                             .fixedSize(horizontal: false, vertical: true)
@@ -104,7 +118,7 @@ struct GuideSelectionView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, OnboardingLayout.screenMargin)
-                .padding(.top, DSSpacing.gapLg)
+                .padding(.top, DSSpacing.gapXl)
                 .padding(.bottom, DSSpacing.gapXl)
             }
         }
