@@ -58,6 +58,7 @@ public enum DSSpacing {
   public static let screenMarginLg: CGFloat = 24
 
   public static let screenMarginFrame: CGFloat = 24
+  public static let cardInset: CGFloat = 6
   public static let sectionGap: CGFloat = 20
   public static let settingsSectionGap: CGFloat = 28
 }

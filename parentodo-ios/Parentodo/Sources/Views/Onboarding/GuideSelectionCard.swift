@@ -34,7 +34,7 @@ struct GuideSelectionCard: View {
 
     var body: some View {
         cardLayout
-            .padding(6)
+            .padding(DSSpacing.cardInset)
             .background(Color.onboardingSurface)
             .overlay(
                 RoundedRectangle(cornerRadius: DSRadius.cardLg)

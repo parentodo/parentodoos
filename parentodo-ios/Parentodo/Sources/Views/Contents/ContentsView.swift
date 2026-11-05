@@ -72,7 +72,7 @@ private struct GuideCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(6)
+        .padding(DSSpacing.cardInset)
         .frame(minHeight: 140)
         .background(
             RoundedRectangle(cornerRadius: DSRadius.cardLg)

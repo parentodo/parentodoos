@@ -23,7 +23,11 @@ struct StatusView: View {
                         } label: {
                             Text(period.displayName)
                                 .font(.zenMaru(14, relativeTo: .subheadline))
-                                .foregroundColor(selectedPeriod == period ? Color.onboardingHeadingText : Color.onboardingSecondaryText)
+                                .foregroundColor(
+                                    selectedPeriod == period
+                                        ? Color.onboardingHeadingText
+                                        : Color.onboardingSecondaryText
+                                )
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)
                                 .background(
