@@ -106,8 +106,7 @@ struct StatusView: View {
                 VStack(spacing: 0) {
                     ForEach(Array(store.availableGuides.enumerated()), id: \.element.id) { index, guide in
                         HStack(spacing: 12) {
-                            Text(guide.icon)
-                                .parentodoFont(24)
+                            GuideGlyphIcon(guideId: guide.id, size: 20)
                                 .frame(width: 32, height: 32)
 
                             Text(guide.displayTitle)

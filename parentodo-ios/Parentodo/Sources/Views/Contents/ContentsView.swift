@@ -42,8 +42,7 @@ private struct GuideCard: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: DSSpacing.gapMd) {
-            Text(guide.icon)
-                .parentodoFont(48)
+            GuideGlyphIcon(guideId: guide.id)
                 .frame(width: 128, height: 128)
                 .background(Color.onboardingFillMuted)
                 .clipShape(RoundedRectangle(cornerRadius: 32))

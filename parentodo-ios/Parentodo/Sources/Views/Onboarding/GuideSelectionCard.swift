@@ -69,8 +69,7 @@ struct GuideSelectionCard: View {
     private var previewButton: some View {
         Button(action: onPreview) {
             HStack(alignment: .top, spacing: DSSpacing.gapMd) {
-                Text(guide.icon)
-                    .font(.system(size: 48))
+                GuideGlyphIcon(guideId: guide.id)
                     .frame(width: 128, height: 128)
                     .background(Color.onboardingFillMuted)
                     .clipShape(RoundedRectangle(cornerRadius: 32))
