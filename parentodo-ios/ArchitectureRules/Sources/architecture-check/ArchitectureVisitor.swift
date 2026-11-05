@@ -500,7 +500,7 @@ final class ArchitectureVisitor: SyntaxVisitor {
     //
     // Handles rules: forbidTypeDowncast
     //
-    // Detects protocol-to-concrete downcast patterns in Models, Views, and ViewModels:
+    // Detects protocol-to-concrete downcast patterns (`as?` and `as!`):
     //   todoRepo as? TodoRepository    ← AsExprSyntax with questionOrExclamationMark = "?"
     //
     // AST for `x as? TodoRepository`:
@@ -510,10 +510,17 @@ final class ArchitectureVisitor: SyntaxVisitor {
     // =========================================================================
 
     override func visit(_ node: AsExprSyntax) -> SyntaxVisitorContinueKind {
-        // Only flag conditional casts (`as?`), not forced (`as!`) or type conversions (`as`).
-        guard node.questionOrExclamationMark?.text == "?" else { return .visitChildren }
+        // Plain `as` conversions are allowed; `as?` and `as!` downcasts are not.
+        guard let operatorToken = node.questionOrExclamationMark,
+              operatorToken.text == "?" || operatorToken.text == "!" else {
+            return .visitChildren
+        }
 
-        recordDowncastViolation(targetName: node.type.trimmedDescription, at: node)
+        recordDowncastViolation(
+            operatorText: "as\(operatorToken.text)",
+            targetName: node.type.trimmedDescription,
+            at: node
+        )
         return .visitChildren
     }
 
@@ -524,13 +531,15 @@ final class ArchitectureVisitor: SyntaxVisitor {
         let elements = Array(node.elements)
         for (index, element) in elements.enumerated() {
             guard let unresolved = element.as(UnresolvedAsExprSyntax.self),
-                  unresolved.questionOrExclamationMark?.text == "?",
+                  let operatorToken = unresolved.questionOrExclamationMark,
+                  operatorToken.text == "?" || operatorToken.text == "!",
                   index + 1 < elements.count,
                   let typeExpression = elements[index + 1].as(TypeExprSyntax.self) else {
                 continue
             }
 
             recordDowncastViolation(
+                operatorText: "as\(operatorToken.text)",
                 targetName: typeExpression.type.trimmedDescription,
                 at: unresolved
             )
@@ -539,7 +548,11 @@ final class ArchitectureVisitor: SyntaxVisitor {
         return .visitChildren
     }
 
-    private func recordDowncastViolation(targetName: String, at node: some SyntaxProtocol) {
+    private func recordDowncastViolation(
+        operatorText: String,
+        targetName: String,
+        at node: some SyntaxProtocol
+    ) {
         let location = node.startLocation(converter: converter)
 
         for rule in rules {
@@ -551,7 +564,7 @@ final class ArchitectureVisitor: SyntaxVisitor {
                 line: location.line,
                 column: location.column,
                 ruleID: ruleID,
-                message: "'as? \(targetName)' is a forbidden downcast. \(message)",
+                message: "'\(operatorText) \(targetName)' is a forbidden downcast. \(message)",
                 fix: fix
             ))
         }

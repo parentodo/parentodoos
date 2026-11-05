@@ -189,6 +189,68 @@ final class ArchitectureRulesTests: XCTestCase {
         )
     }
 
+    func testTrailingTransactionClosureIsRejected() throws {
+        let violations = try check(
+            "Repositories",
+            """
+            final class TodoRepository {
+                func persistFailure() {
+                    db.runTransaction { transaction, errorPointer in
+                        return nil
+                    }
+                }
+            }
+            """
+        )
+
+        XCTAssertEqual(violations.filter { $0.ruleID == "REPOSITORY_NO_INLINE_FIRESTORE_TRANSACTION" }.count, 1)
+    }
+
+    func testForcedRepositoryDowncastIsRejected() throws {
+        let violations = try check(
+            "Models",
+            """
+            struct Box {
+                func f(_ value: Any) -> Any {
+                    value as! TodoRepository
+                }
+            }
+            """
+        )
+
+        XCTAssertTrue(violations.contains { $0.ruleID == "MODEL_NO_REPOSITORY_DOWNCAST" })
+    }
+
+    func testSwiftLintDirectiveInStringLiteralIsAccepted() throws {
+        let violations = try check(
+            "Views",
+            """
+            struct HomeView: View {
+                var body: some View {
+                    Text("swiftlint:disable force_unwrapping")
+                }
+            }
+            """
+        )
+
+        XCTAssertFalse(violations.contains { $0.ruleID == "SOURCE_NO_SWIFTLINT_SUPPRESSION" })
+    }
+
+    func testUnreadableSourceReportsReadFailure() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let views = root.appendingPathComponent("Views", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: views.appendingPathComponent("Broken.swift", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let violations = ArchitectureChecker(sourcesDir: root.path).run()
+
+        XCTAssertTrue(violations.contains { $0.ruleID == "SOURCE_READ_FAILURE" })
+    }
+
     private func check(
         _ layer: String,
         _ source: String,
