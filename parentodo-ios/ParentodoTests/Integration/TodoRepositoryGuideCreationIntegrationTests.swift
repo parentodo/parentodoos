@@ -292,6 +292,67 @@ struct TodoRepositoryGuideCreationEmulatorIntegrationTests {
         #expect(secondActivity["target_todo_ids"] as? [String] == todoIds)
         #expect(secondSubscription["unsubscribed_at"] is NSNull)
     }
+
+    @Test("guide creation drains when the onboarding parent has no display name")
+    @MainActor
+    func createFromGuideDrainsWithEmptyParentName() async throws {
+        let fixture = try await AuthenticatedFamilyFixture.make(prefix: "guide-noname", includeChild: true)
+        defer { fixture.signOut() }
+        let db = UserRepository.firestoreDB
+        let familyId = fixture.familyId
+        let familyRef = db.collection("family").document(familyId)
+        let parentId = fixture.parentMemberId
+        let childId = try #require(fixture.childMemberIds.first)
+        let suffix = UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8)
+        let guideId = "guide-\(suffix)"
+
+        try await familyRef.collection("members").document(parentId).updateData([
+            "name": "",
+            "updated_at": FieldValue.serverTimestamp()
+        ])
+
+        let guide = Guide(
+            id: guideId,
+            anchorType: .birthDate,
+            schoolSystem: nil,
+            title: "Name-free parent guide",
+            subtitle: "Integration",
+            icon: "calendar",
+            items: [
+                GuideItem(
+                    id: "item-1",
+                    title: "Only milestone",
+                    scheduleRule: ScheduleRule(
+                        distance: DateComponents(day: 1),
+                        windowDuration: .components(DateComponents(day: 7))
+                    ),
+                    sortOrder: 1,
+                    taskType: nil
+                )
+            ]
+        )
+
+        let repo = TodoRepository()
+        try await repo.createFromGuide(
+            familyId: familyId,
+            guide: guide,
+            memberId: childId,
+            anchorDate: Date(timeIntervalSince1970: 1_704_067_200),
+            actorMemberId: parentId
+        )
+
+        let todoId = "\(guideId)__\(childId)__item-1"
+        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+        var todoData = try await familyRef.collection("todos").document(todoId)
+            .getDocument(source: .server).data()
+        while todoData == nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+            todoData = try await familyRef.collection("todos").document(todoId)
+                .getDocument(source: .server).data()
+        }
+
+        #expect(todoData != nil, "Guide creation never drained when the parent display name was empty")
+    }
 }
 
 private struct GuideCreationEmulatorSkip: Error, CustomStringConvertible {

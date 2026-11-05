@@ -94,15 +94,17 @@ extension TodoRepository {
               actorData["user_id"] as? String == operation.actorUID,
               actorData["role"] as? String == MemberRole.parent.rawValue,
               actorData["archived_at"] is NSNull || actorData["archived_at"] == nil,
-              actorData["deleted_at"] is NSNull || actorData["deleted_at"] == nil,
-              let actorName = actorData["name"] as? String,
-              !actorName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+              actorData["deleted_at"] is NSNull || actorData["deleted_at"] == nil else {
             throw NSError(
                 domain: "TodoRepository",
                 code: 16,
                 userInfo: [NSLocalizedDescriptionKey: "The authenticated Member is unavailable."]
             )
         }
+        // Onboarding creates the parent member with an empty name, so a display
+        // name is not part of the actor contract; requiring one blocks every
+        // guide-create drain forever.
+        let actorName = (actorData["name"] as? String) ?? ""
         return GuideOperationTransactionContext(
             operation: operation,
             payload: payload,
