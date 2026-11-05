@@ -43,7 +43,7 @@ enum TodoMutationOperationPayloadDecoder {
               let toRaw = data["to"] as? String,
               let to = TodoStatus(rawValue: toRaw),
               data["actor_member_id"] as? String == actorMemberId,
-              let expectedUpdatedAt = timestamp(from: data["expected_updated_at"]),
+              let expectedUpdatedAt = revision(from: data["expected_updated_at"]),
               let occurredOn = optionalCanonicalCivilDate(from: data["occurred_on"]) else {
             return nil
         }
@@ -125,7 +125,7 @@ enum TodoMutationOperationPayloadDecoder {
     ) -> TodoLifecyclePayload? {
         guard let todoId = data["todo_id"] as? String,
               data["actor_member_id"] as? String == actorMemberId,
-              let expectedUpdatedAt = timestamp(from: data["expected_updated_at"]) else {
+              let expectedUpdatedAt = revision(from: data["expected_updated_at"]) else {
             return nil
         }
         return TodoLifecyclePayload(
@@ -153,7 +153,7 @@ enum TodoMutationOperationPayloadDecoder {
                 guideId: guideId,
                 guideVersion: guideVersion,
                 actorMemberId: actorMemberId,
-                expectedSubscriptionUpdatedAt: timestamp(from: data["expected_subscription_updated_at"])
+                expectedSubscriptionUpdatedAt: revision(from: data["expected_subscription_updated_at"])
             )
         )
     }
@@ -178,19 +178,19 @@ enum TodoMutationOperationPayloadDecoder {
                 guideVersion: guideVersion,
                 toVersion: toVersion,
                 actorMemberId: actorMemberId,
-                expectedSubscriptionUpdatedAt: timestamp(from: data["expected_subscription_updated_at"])
+                expectedSubscriptionUpdatedAt: revision(from: data["expected_subscription_updated_at"])
             )
         )
     }
 
-    private static func timestamp(from value: Any?) -> Date? {
-        (value as? Timestamp)?.dateValue()
+    private static func revision(from value: Any?) -> Date? {
+        (value as? Timestamp).map(TodoMutationTimestampRepository.revisionDate)
     }
 
     private static func timestamps(from values: [String: Any]) -> [String: Date]? {
         var result: [String: Date] = [:]
         for (id, value) in values {
-            guard let timestamp = timestamp(from: value) else { return nil }
+            guard let timestamp = revision(from: value) else { return nil }
             result[id] = timestamp
         }
         return result
@@ -209,7 +209,7 @@ enum TodoMutationOperationPayloadDecoder {
 
     private static func optionalTimestamp(from value: Any?) -> Date?? {
         guard let value, !(value is NSNull) else { return .some(nil) }
-        guard let date = timestamp(from: value) else { return nil }
+        guard let date = (value as? Timestamp)?.dateValue() else { return nil }
         return .some(date)
     }
 }

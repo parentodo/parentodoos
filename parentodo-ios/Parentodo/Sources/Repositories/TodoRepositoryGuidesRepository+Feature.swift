@@ -1,6 +1,17 @@
 import Foundation
 import FirebaseFirestore
 
+extension TodoRepository {
+    func createFromGuide(
+        familyId: String, guide: Guide, memberId: String, anchorDate: Date, actorMemberId: String
+    ) async throws {
+        _ = try await queueGuideCreate(
+            familyId: familyId, guide: guide, memberId: memberId,
+            anchorDate: anchorDate, actorMemberId: actorMemberId
+        )
+    }
+}
+
 private struct GuideTodoOperationFields {
     let id: String
     let title: String

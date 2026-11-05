@@ -80,7 +80,6 @@ extension FamilyDataStore {
     }
 
     private func beginFamilyContextLoad(uid: String) -> Int {
-        familyContextGeneration += 1
         resetSession()
         currentUserId = uid
         return familyContextGeneration
@@ -93,6 +92,7 @@ extension FamilyDataStore {
     }
 
     private func replaceAuthoritativeTodos(_ newTodos: [Todo]) {
+        permanentDeleteOwners = [:]
         authoritativeTodos = newTodos
         refreshTodos()
     }

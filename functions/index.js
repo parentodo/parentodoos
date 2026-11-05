@@ -211,7 +211,11 @@ exports.commitChainShift = onCall(async (request) => {
         "target_todo_required",
         "invalid_existing_civil_date",
       ],
-      "failed-precondition": ["todo_not_found", "target_not_pending", "target_not_in_scope"],
+      "failed-precondition": [
+        "todo_not_found", "target_not_pending", "target_not_in_scope",
+        "invalid_idempotency_receipt", "idempotency_request_mismatch", "operation_request_mismatch",
+        "activity_size_exceeded", "unsupported_activity_value",
+      ],
       "not-found": ["family_not_found"],
     });
   }

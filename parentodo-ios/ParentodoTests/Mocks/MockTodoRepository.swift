@@ -23,12 +23,14 @@ final class MockTodoRepository: TodoRepositoryProtocol {
     var listenToTodosCallCount = 0
     var stubbedActivities: [TodoActivity] = []
     var toggleCalled = false
+    var toggleStatusHandler: (@MainActor () async throws -> Void)?
     var softDeleteCalled = false
     var archiveCalled = false
     var restoreCalled = false
     var restoreTodoError: Error?
     var undoDeleteCalled = false
     var permanentDeleteCalled = false
+    var permanentDeleteHandler: (@MainActor () async throws -> Void)?
     var capturedToggleTodoId: String?
     var capturedLifecycleTodoId: String?
     var capturedActorMemberId: String?
@@ -150,6 +152,7 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         capturedToggleTodoId = todoId
         capturedActorMemberId = actorMemberId
         capturedOccurredOn = occurredOn
+        try await toggleStatusHandler?()
     }
     var undoStatusCalled = false
 
@@ -190,6 +193,7 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         permanentDeleteCalled = true
         capturedLifecycleTodoId = todoId
         capturedActorMemberId = actorMemberId
+        try await permanentDeleteHandler?()
     }
 
     var unsubscribeGuideCalled = false
@@ -213,6 +217,7 @@ final class MockTodoRepository: TodoRepositoryProtocol {
     var capturedChainShiftOffset: DateComponents?
     var capturedExpectedUpdatedAtByTodoId: [String: Date] = [:]
     var chainShiftTransactionError: Error?
+    var chainShiftHandler: (@MainActor () async throws -> [Todo])?
     var chainShiftTransactionResult: [Todo]?
 
     func batchUpdateTodos(
@@ -236,6 +241,7 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         capturedChainShiftOffset = payload.offset
         capturedExpectedUpdatedAtByTodoId = payload.expectedUpdatedAtByTodoId
         capturedActorMemberId = payload.actorMemberId
+        if let chainShiftHandler { return try await chainShiftHandler() }
         if let chainShiftTransactionError {
             throw chainShiftTransactionError
         }

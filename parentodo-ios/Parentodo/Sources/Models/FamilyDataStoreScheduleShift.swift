@@ -6,8 +6,8 @@ private struct ChainShiftPersistenceContext {
     let familyId: String
     let targetTodoId: String
     let offset: DateComponents
-    let changed: [Todo]
-    let snapshot: [Todo]
+    let rollback: [TodoRollbackToken]
+    let context: FamilyMutationContext
     let label: String
     let actorMemberId: String
 }
@@ -28,7 +28,6 @@ extension FamilyDataStore {
         }
 
         lastError = nil
-        let snapshot = todos
         let changed: [Todo]
         do {
             changed = try ScheduleShiftService.shiftWithChain(
@@ -45,15 +44,15 @@ extension FamilyDataStore {
             lastError = "This Todo is not part of an active guide chain."
             return
         }
-        guard let actorMemberId = resolvedActorMemberId() else { return }
-
-        applyOptimistic(changed)
+        guard let actorMemberId = resolvedActorMemberId(),
+              requireMutationReadiness(for: changed.map(\.id)) else { return }
+        let rollback = applyOptimistic(changed)
         await persistChainShift(.init(
             familyId: familyId,
             targetTodoId: todoId,
             offset: offset,
-            changed: changed,
-            snapshot: snapshot,
+            rollback: rollback,
+            context: mutationContext,
             label: "applyShiftWithChain",
             actorMemberId: actorMemberId
         ))
@@ -93,7 +92,6 @@ extension FamilyDataStore {
         }
 
         lastError = nil
-        let snapshot = todos
         let changed: [Todo]
         do {
             changed = try ScheduleShiftService.shiftSolo(
@@ -111,15 +109,15 @@ extension FamilyDataStore {
             lastError = "This Todo cannot be shifted with the selected mode."
             return
         }
-        guard let actorMemberId = resolvedActorMemberId() else { return }
-
-        applyOptimistic(changed)
+        guard let actorMemberId = resolvedActorMemberId(),
+              requireMutationReadiness(for: changed.map(\.id)) else { return }
+        let rollback = applyOptimistic(changed)
         await persistChainShift(.init(
             familyId: familyId,
             targetTodoId: todoId,
             offset: offset,
-            changed: changed,
-            snapshot: snapshot,
+            rollback: rollback,
+            context: mutationContext,
             label: "applyShiftSolo",
             actorMemberId: actorMemberId
         ))
@@ -136,7 +134,6 @@ extension FamilyDataStore {
         }
 
         lastError = nil
-        let snapshot = todos
         let shifted: Todo
         do {
             shifted = try ScheduleShiftService.shiftCustomTodo(target: target, newStartDate: newStartDate)
@@ -151,39 +148,36 @@ extension FamilyDataStore {
             lastError = error.localizedDescription
             return
         }
-        guard let actorMemberId = resolvedActorMemberId() else { return }
-
-        applyOptimistic([shifted])
+        guard let actorMemberId = resolvedActorMemberId(),
+              requireMutationReadiness(for: [todoId]) else { return }
+        let rollback = applyOptimistic([shifted])
         await persistChainShift(.init(
             familyId: familyId,
             targetTodoId: todoId,
             offset: DateComponents(day: offsetDays),
-            changed: [shifted],
-            snapshot: snapshot,
+            rollback: rollback,
+            context: mutationContext,
             label: "applyCustomShift",
             actorMemberId: actorMemberId
         ))
     }
 
-    private func applyOptimistic(_ changed: [Todo]) {
-        var next = todos
-        for shifted in changed {
-            if let idx = next.firstIndex(where: { $0.id == shifted.id }) {
-                next[idx] = shifted
-            }
+    private func applyOptimistic(_ changed: [Todo]) -> [TodoRollbackToken] {
+        changed.compactMap { optimistic in
+            guard let previous = todos.first(where: { $0.id == optimistic.id }) else { return nil }
+            return applyOptimisticTodoMutation(previous: previous, optimistic: optimistic)
         }
-        todos = next
     }
 
     private func persistChainShift(_ context: ChainShiftPersistenceContext) async {
         let familyId = context.familyId
         let targetTodoId = context.targetTodoId
         let offset = context.offset
-        let changed = context.changed
-        let snapshot = context.snapshot
+        let rollback = context.rollback
+        let snapshot = rollback.map(\.previous)
         let label = context.label
         let actorMemberId = context.actorMemberId
-        let affectedTodoIds = changed.map(\.id)
+        let affectedTodoIds = rollback.map(\.todoId)
 
         do {
             let committed = try await todoRepo.shiftTodosWithChainCommitted(
@@ -199,20 +193,14 @@ extension FamilyDataStore {
                     )
                 )
             )
-            if !applyCommitted(
-                committed,
-                affectedTodoIds: affectedTodoIds,
-                optimistic: changed
-            ) {
-                rollbackOptimistic(changed, to: snapshot, affectedTodoIds: affectedTodoIds)
+            guard mutationContext == context.context else { return }
+            if !applyCommitted(committed, rollback: rollback) {
+                rollback.forEach { rollbackTodoMutation($0) }
             }
+            rollback.forEach { finishTodoMutation($0) }
         } catch {
-            rollbackOptimistic(
-                changed,
-                to: snapshot,
-                affectedTodoIds: affectedTodoIds
-            )
-            lastError = error.localizedDescription
+            guard mutationContext == context.context else { return }
+            rollback.forEach { failTodoMutation($0, error: error) }
             CrashLogger.debugLog("[FamilyDataStore] \(label) error: \(error)")
         }
     }
@@ -220,9 +208,9 @@ extension FamilyDataStore {
     @discardableResult
     private func applyCommitted(
         _ committed: [Todo],
-        affectedTodoIds: [String],
-        optimistic: [Todo]
+        rollback: [TodoRollbackToken]
     ) -> Bool {
+        let affectedTodoIds = rollback.map(\.todoId)
         let committedById = Dictionary(uniqueKeysWithValues: committed.map { ($0.id, $0) })
         guard committed.count == affectedTodoIds.count,
               Set(committedById.keys) == Set(affectedTodoIds) else {
@@ -230,29 +218,16 @@ extension FamilyDataStore {
             return false
         }
 
-        let optimisticById = Dictionary(uniqueKeysWithValues: optimistic.map { ($0.id, $0) })
-        for index in todos.indices {
-            let id = todos[index].id
-            guard let committed = committedById[id],
-                  todos[index] == optimisticById[id] else {
-                continue
-            }
+        for token in rollback {
+            guard ownsTodoMutationResult(token),
+                  let index = todos.firstIndex(where: { $0.id == token.todoId }),
+                  (ownsTodoMutation(token) && todos[index] == token.optimistic)
+                    || todos[index] == token.previous,
+                  let committed = committedById[token.todoId] else { continue }
+            finishTodoMutation(token)
             todos[index] = committed
         }
         return true
-    }
-    private func rollbackOptimistic(
-        _ optimistic: [Todo],
-        to snapshot: [Todo],
-        affectedTodoIds: [String]
-    ) {
-        let optimisticById = Dictionary(uniqueKeysWithValues: optimistic.map { ($0.id, $0) })
-        let snapshotById = Dictionary(uniqueKeysWithValues: snapshot.map { ($0.id, $0) })
-        for index in todos.indices where affectedTodoIds.contains(todos[index].id) {
-            let id = todos[index].id
-            guard todos[index] == optimisticById[id], let prior = snapshotById[id] else { continue }
-            todos[index] = prior
-        }
     }
 
     private func resolvedActorMemberId() -> String? {

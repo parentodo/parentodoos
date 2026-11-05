@@ -30,6 +30,7 @@ struct ActivityFeedView: View {
             .task { await load() }
             .sheet(item: $scheduleEditTodo) { todo in
                 ScheduleEditSheet(viewModel: ScheduleEditViewModel(todo: todo, store: store))
+                    .blocksNotificationDelivery()
             }
         }
         .onDisappear {

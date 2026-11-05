@@ -14,6 +14,7 @@ private final class RecordingNotificationScheduler: NotificationScheduling, @unc
     }
 
     func removeAllPendingNotifications() { requests.removeAll() }
+    func removeAllDeliveredNotifications() {}
     func pendingNotificationCount() async -> Int { requests.count }
     func requestAuthorization() async throws -> Bool { true }
     func isAuthorized() async -> Bool { true }

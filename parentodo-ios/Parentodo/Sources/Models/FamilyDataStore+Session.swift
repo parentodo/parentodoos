@@ -4,6 +4,10 @@ extension FamilyDataStore {
     /// Idempotent reset owned by the data store. Cancels listeners and clears all
     /// session-scoped state so the next authenticated session starts clean.
     func resetSession() {
+        familyContextGeneration += 1
+        todoMutationOwners = [:]
+        todoMutationResultOwners = [:]
+        permanentDeleteOwners = [:]
         todosListenerHandle?.cancel()
         todosListenerHandle = nil
         mutationOperationsListenerHandle?.cancel()

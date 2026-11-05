@@ -9,6 +9,10 @@ enum TodoLifecycleErrorClassifier {
         ) {
             return authenticationError
         }
+        if context.callableStatus == "FAILED_PRECONDITION",
+           context.message == "activity_size_exceeded" {
+            return .activityTooLarge
+        }
         if isStale(context) {
             return .stale
         }

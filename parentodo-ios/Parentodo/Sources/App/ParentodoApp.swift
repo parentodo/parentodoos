@@ -14,6 +14,7 @@ struct ParentodoApp: App {
         notificationCenter: LiveNotificationCenter()
     )
     @Environment(\.scenePhase) private var scenePhase
+    private let notificationInbox = NotificationResponseInbox.shared
     private let notificationDelegate = NotificationDelegate()
     private let authRepository: AuthRepository
     private let userRepository: UserRepository
@@ -190,28 +191,31 @@ extension ParentodoApp {
                 .environment(appState)
                 .environment(familyDataStore)
                 .environment(rescheduleCoordinator)
-                .onChange(of: appState.currentUserUID) { _, _ in
+                .environment(notificationInbox)
+                .onChange(of: appState.currentUserUID) { old, _ in
+                    if old != nil { notificationInbox.reset() }
+                    rescheduleCoordinator.resetSession()
                     familyDataStore.resetSession()
                 }
                 .onChange(of: appState.currentFlow) { old, new in
+                    if new == .main { prepareNotificationIntent() }
                     guard old == .main, new == .login || new == .onboarding else { return }
+                    notificationInbox.reset()
+                    rescheduleCoordinator.resetSession()
                     familyDataStore.resetSession()
                 }
                 .onChange(of: familyDataStore.todosRevision) { _, _ in
-                    rescheduleCoordinator.todos = familyDataStore.todos
-                    rescheduleCoordinator.members = familyDataStore.members
-                    rescheduleCoordinator.schedulePendingReschedule()
+                    updateNotificationSnapshot()
+                    prepareNotificationIntent()
                 }
-                .onChange(of: familyDataStore.isLoaded) { _, loaded in
-                    guard loaded, let familyId = familyDataStore.familyId else { return }
-                    Task {
-                        await rescheduleCoordinator.requestPermissionIfNeeded()
-                        await rescheduleCoordinator.loadBriefingConfig(
-                            familyId: familyId,
-                            repository: todoRepository
-                        )
-                        await todoRepository.drainOperations(familyId: familyId)
-                    }
+                .onChange(of: notificationInbox.revision) { _, _ in
+                    prepareNotificationIntent()
+                }
+                .onChange(of: notificationMemberSnapshot) { _, _ in
+                    updateNotificationSnapshot()
+                }
+                .task(id: notificationSession) {
+                    await configureNotificationSession()
                 }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active else { return }
@@ -250,6 +254,50 @@ extension ParentodoApp {
                 }
             }
         }
+    }
+
+    private var notificationSession: NotificationSession? {
+        guard familyDataStore.isLoaded,
+              let userId = appState.currentUserUID,
+              let familyId = familyDataStore.familyId else { return nil }
+        return NotificationSession(
+            userId: userId,
+            familyId: familyId,
+            generation: familyDataStore.familyContextGeneration
+        )
+    }
+
+    private var notificationMemberSnapshot: [String] {
+        familyDataStore.members.flatMap { [$0.id, $0.name] }
+    }
+
+    private func updateNotificationSnapshot() {
+        guard let session = notificationSession else { return }
+        rescheduleCoordinator.updateSnapshot(
+            todos: familyDataStore.todos,
+            members: familyDataStore.members,
+            for: session
+        )
+    }
+
+    private func prepareNotificationIntent() {
+        guard appState.currentFlow == .main, let session = notificationSession else { return }
+        notificationInbox.prepare(for: session, todos: familyDataStore.todos)
+    }
+
+    private func configureNotificationSession() async {
+        guard let session = notificationSession else {
+            rescheduleCoordinator.resetSession()
+            return
+        }
+        rescheduleCoordinator.activateSession(session)
+        await rescheduleCoordinator.requestPermissionIfNeeded()
+        guard !Task.isCancelled, notificationSession == session else { return }
+        await rescheduleCoordinator.loadBriefingConfig(familyId: session.familyId, repository: todoRepository)
+        guard !Task.isCancelled, notificationSession == session else { return }
+        updateNotificationSnapshot()
+        prepareNotificationIntent()
+        await todoRepository.drainOperations(familyId: session.familyId)
     }
 
     static let inviteBaseURL = "https://parentodo-4e4c6.firebaseapp.com"

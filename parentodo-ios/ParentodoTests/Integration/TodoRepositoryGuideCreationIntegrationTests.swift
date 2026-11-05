@@ -200,6 +200,8 @@ struct TodoRepositoryGuideCreationEmulatorIntegrationTests {
                 .getDocument(source: .server).data()?["name"] as? String
         )
 
+        let store = FamilyDataStore(todoRepo: repo)
+        try await store.prepareFamilyContext(familyId: familyId, uid: fixture.uid)
         let anchorDate = Date(timeIntervalSince1970: 1_704_067_200)
         try await repo.createFromGuide(
             familyId: familyId,
@@ -208,10 +210,16 @@ struct TodoRepositoryGuideCreationEmulatorIntegrationTests {
             anchorDate: anchorDate,
             actorMemberId: parentId
         )
-        await repo.drainOperations(familyId: familyId)
-
         let subscriptionId = "\(guideId)__\(childId)"
         let todoIds = guide.items.map { "\(subscriptionId)__\($0.id)" }
+        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+        while !todoIds.allSatisfy({ id in store.authoritativeTodos.contains { $0.id == id && $0.updatedAt != nil } }),
+              ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(todoIds.allSatisfy { id in
+            store.authoritativeTodos.contains { $0.id == id && $0.updatedAt != nil }
+        }, "Online Guide creation did not drain to authoritative Todos before the deadline")
         let activityId = "\(subscriptionId)__subscribed"
         let subscriptionRef = familyRef.collection("guideSubscriptions").document(subscriptionId)
         let activityRef = familyRef.collection("activities").document(activityId)
@@ -221,6 +229,12 @@ struct TodoRepositoryGuideCreationEmulatorIntegrationTests {
             firstTodos.append(try #require(try await familyRef.collection("todos").document(todoId).getDocument(source: .server).data()))
         }
         let firstActivity = try #require(try await activityRef.getDocument(source: .server).data())
+        let readyDeadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while !todoIds.allSatisfy({ store.mutationReadiness(for: $0).isReady }),
+              ContinuousClock.now < readyDeadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(todoIds.allSatisfy { store.mutationReadiness(for: $0).isReady })
 
         #expect(firstSubscription["guide_id"] as? String == guideId)
         #expect(firstSubscription["guide_document_id"] as? String == guideId)

@@ -65,6 +65,12 @@ targets:
         outputFiles:
           - $(SRCROOT)/Parentodo/Resources/GoogleService-Info.plist
 
+      - name: "[Audit] Check notification and mutation contracts"
+        script: |
+          set -euo pipefail
+          /bin/bash "${SRCROOT}/scripts/check-habit-identifiers.sh"
+        basedOnDependencyAnalysis: false
+
       - name: "[Arch] Enforce Layer Boundaries (SwiftSyntax)"
         script: |
           set -e

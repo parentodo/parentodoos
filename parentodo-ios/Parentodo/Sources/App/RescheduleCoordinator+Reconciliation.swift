@@ -41,12 +41,33 @@ extension RescheduleCoordinator {
         _ allocated: [NotificationDescriptor],
         using context: RescheduleCoordinatorContext
     ) async {
+        let previous = Self.reconciliationTail
+        let task = Task { @MainActor in
+            await previous?.value
+            guard context.sessionGeneration == Self.sessionGeneration else { return }
+            await reconcileSerially(allocated, using: context)
+        }
+        Self.reconciliationTail = task
+        await task.value
+    }
+
+    private func reconcileSerially(
+        _ allocated: [NotificationDescriptor],
+        using context: RescheduleCoordinatorContext
+    ) async {
         let plan = Self.reconciliationPlan(for: allocated, using: context)
         removePendingNotifications(with: plan.identifiersToRemove)
 
         var committedIdentifiers = plan.stableIdentifiers
         for request in plan.requests where plan.identifiersToAdd.contains(request.identifier) {
-            if await schedule(request) {
+            let added = await schedule(request)
+            guard context.sessionGeneration == Self.sessionGeneration else {
+                // New reconciliation waits for these removal calls to return, not for OS queue completion.
+                notificationCenter.removePendingNotifications(withIdentifiers: [request.identifier])
+                notificationCenter.removeAllDeliveredNotifications()
+                return
+            }
+            if added {
                 committedIdentifiers.insert(request.identifier)
             }
         }
@@ -103,8 +124,13 @@ extension RescheduleCoordinator {
         for descriptor: NotificationDescriptor,
         context: RescheduleCoordinatorContext
     ) -> NotificationSchedulingRequest? {
-        guard let triggerDateComponents = triggerDateComponents(for: descriptor) else {
+        guard let triggerDateComponents = descriptor.triggerDateComponents(now: context.now) else {
             return nil
+        }
+        var userInfo = descriptor.userInfo
+        if let familyId = context.familyId, let userId = context.userId {
+            userInfo["familyId"] = familyId
+            userInfo["userId"] = userId
         }
         return NotificationSchedulingRequest(
             identifier: descriptor.identifier,
@@ -113,7 +139,7 @@ extension RescheduleCoordinator {
             triggerDateComponents: triggerDateComponents,
             repeats: descriptor.repeats,
             categoryIdentifier: descriptor.categoryIdentifier,
-            userInfo: descriptor.userInfo,
+            userInfo: userInfo,
             interruptionLevel: descriptor.priority.rawValue
         )
     }
@@ -129,30 +155,6 @@ extension RescheduleCoordinator {
             ])
             return false
         }
-    }
-
-    private static func triggerDateComponents(
-        for descriptor: NotificationDescriptor
-    ) -> DateComponents? {
-        guard !descriptor.repeats else {
-            return repeatingDateComponents(for: descriptor)
-        }
-        guard descriptor.triggerDate >= Date() else { return nil }
-        return Calendar.current.dateComponents(
-            [.year, .month, .day, .hour, .minute],
-            from: descriptor.triggerDate
-        )
-    }
-
-    private static func repeatingDateComponents(
-        for descriptor: NotificationDescriptor
-    ) -> DateComponents {
-        let isDaily = descriptor.identifier.contains("briefing_today")
-            || descriptor.identifier.contains("_initial_")
-        let components: Set<Calendar.Component> = isDaily
-            ? [.hour, .minute]
-            : [.weekday, .hour, .minute]
-        return Calendar.current.dateComponents(components, from: descriptor.triggerDate)
     }
 
     private static func enrichedBody(

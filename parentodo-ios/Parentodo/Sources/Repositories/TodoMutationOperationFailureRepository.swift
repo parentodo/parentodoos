@@ -81,7 +81,7 @@ extension TodoRepository {
         guard let lifecycleError = error as? TodoLifecycleAPIError else { return .network }
         switch lifecycleError {
         case .unauthenticated: return .unauthenticated
-        case .invalidRequest: return .invalidRequest
+        case .invalidRequest, .activityTooLarge: return .invalidRequest
         case .network: return .network
         case .stale: return .stale
         case .schema: return .schema

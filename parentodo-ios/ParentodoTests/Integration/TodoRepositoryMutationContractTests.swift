@@ -23,6 +23,7 @@ struct TodoRepositoryMutationContractTests {
         defer { fixture.signOut() }
 
         let repository = TodoRepository()
+        #expect(repository.beginOperationDrain(familyId: fixture.familyId))
         let probe = OperationListenerProbe()
         guard let listener = repository.listenToOperations(
             familyId: fixture.familyId,
@@ -67,6 +68,8 @@ struct TodoRepositoryMutationContractTests {
         #expect(loaded.contains { $0.id == projection.operation.id && $0.state == .queued })
         #expect(operationData["state"] as? String == TodoMutationState.queued.rawValue)
         #expect(projection.todos.count == guide.items.count)
+        repository.operationDrainFamilies.remove(fixture.familyId)
+        await repository.drainOperations(familyId: fixture.familyId)
     }
 
     @Test("REQ-007 concurrent Guide drains preserve missing documents and one generation")
@@ -81,6 +84,7 @@ struct TodoRepositoryMutationContractTests {
         let database = UserRepository.firestoreDB
         let family = database.collection("family").document(fixture.familyId)
         let repository = TodoRepository()
+        #expect(repository.beginOperationDrain(familyId: fixture.familyId))
         let guide = makeGuide(id: "guide-drain-\(uniqueSuffix())")
         let memberID = try #require(fixture.childMemberIds.first)
         let anchorDate = Date(timeIntervalSince1970: 1_704_067_200)
@@ -106,6 +110,7 @@ struct TodoRepositoryMutationContractTests {
         #expect(first.subscriptionId == second.subscriptionId)
         #expect(first.todos.map(\.id) == second.todos.map(\.id))
 
+        repository.operationDrainFamilies = []
         let firstDrainer = TodoRepository()
         let secondDrainer = TodoRepository()
         async let firstDrain: Void = firstDrainer.drainOperations(familyId: fixture.familyId)

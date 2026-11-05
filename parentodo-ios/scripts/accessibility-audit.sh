@@ -46,7 +46,7 @@ fi
 
 # --- Check app is installed ---
 BUNDLE_ID="${APP_BUNDLE_ID:-com.2pac.parentodo.dev}"
-if ! xcrun simctl get_app_container booted "$BUNDLE_ID" &>/dev/null; then
+if ! xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" &>/dev/null; then
     echo "⚠️  [A11y Audit] App not installed. Skipping."
     exit 0
 fi

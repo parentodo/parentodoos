@@ -16,6 +16,7 @@ private final class PromotedRequestRecorder: NotificationScheduling, @unchecked 
         requests.removeAll { identifiers.contains($0.identifier) }
     }
     func removeAllPendingNotifications() { requests.removeAll() }
+    func removeAllDeliveredNotifications() {}
     func pendingNotificationCount() async -> Int { requests.count }
     func requestAuthorization() async throws -> Bool { true }
     func isAuthorized() async -> Bool { true }
@@ -46,6 +47,77 @@ extension FuzzyNotificationVerificationTests {
         RescheduleCoordinator.scheduledIdentifiers = []
         RescheduleCoordinator.scheduledSignatures = [:]
         RescheduleCoordinator.processLaunchCleanupDone = false
+    }
+
+    @Test("Month-end grace survives a foreground reconciliation across midnight")
+    func monthEndGraceAcrossMidnight() async throws {
+        resetLifecycleState()
+        defer { resetLifecycleState() }
+        let recorder = PromotedRequestRecorder()
+        let coordinator = RescheduleCoordinator(notificationCenter: recorder)
+        coordinator.todos = [Todo(
+            id: "month-grace", guideId: "guide", title: "Monthly task", sortOrder: 0,
+            windowStart: "2026-04-01", windowEnd: "2026-04-30", precision: .month,
+            dueAt: nil, memo: nil, status: .pending, completedAt: nil,
+            taskType: .calendarMonthAnchor, createdAt: nil
+        )]
+        let calendar = NotificationCivilDate.calendar(in: .current)
+        let day = try #require(NotificationCivilDate.parse("2026-04-30"))
+        let afternoon = try #require(calendar.date(bySettingHour: 10, minute: 0, second: 0, of: day))
+        let nextDay = try #require(calendar.date(byAdding: .day, value: 1, to: day))
+        let morning = try #require(calendar.date(bySettingHour: 8, minute: 0, second: 0, of: nextDay))
+        let deadline = try #require(calendar.date(bySettingHour: 9, minute: 0, second: 0, of: nextDay))
+        await coordinator.performReschedule(now: afternoon)
+        let request = try #require(recorder.requests.first { $0.userInfo["todoId"] == "month-grace" })
+        #expect(calendar.date(from: request.triggerDateComponents) == deadline)
+        await coordinator.performReschedule(now: morning)
+        #expect(recorder.requests.contains { $0.identifier == request.identifier })
+        #expect(!recorder.removed.contains(request.identifier))
+        await coordinator.performReschedule(now: deadline)
+        #expect(!recorder.requests.contains { $0.identifier == request.identifier })
+    }
+
+    @Test("One-shot briefings retain their reserved budget and refresh after a past trigger")
+    func oneShotBriefingBudgetAndReconciliation() async throws {
+        resetLifecycleState()
+        defer { resetLifecycleState() }
+        let recorder = PromotedRequestRecorder()
+        let coordinator = RescheduleCoordinator(notificationCenter: recorder)
+        let calendar = Calendar.current
+        let day = try #require(NotificationCivilDate.parse("2026-04-13"))
+        let before = try #require(calendar.date(bySettingHour: 7, minute: 0, second: 0, of: day))
+        let after = try #require(calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day))
+        var preview = Todo(
+            id: "preview", title: "Latest preview", sortOrder: 0,
+            windowStart: "2026-04-13", windowEnd: "2026-04-14", precision: .day,
+            dueAt: nil, memo: nil, status: .pending, completedAt: nil, taskType: nil, createdAt: nil
+        )
+        let legal = (0..<70).map { index in
+            Todo(
+                id: "legal-\(index)", guideId: "legal-guide", title: "Deadline", sortOrder: index,
+                windowStart: "2026-04-13", windowEnd: "2026-04-14", precision: .day,
+                dueAt: nil, memo: nil, status: .pending, completedAt: nil,
+                taskType: .hardLegalDeadline, createdAt: nil
+            )
+        }
+        coordinator.todos = [preview] + legal
+        await coordinator.performReschedule(now: before)
+        #expect(recorder.requests.count == SlotAllocator.totalSlots)
+        let initial = try #require(recorder.requests.first { $0.categoryIdentifier == "briefingCategory" })
+        #expect(!initial.repeats)
+        #expect(initial.body.contains("Latest preview"))
+        #expect(initial.triggerDateComponents.day == 13)
+        #expect(initial.triggerDateComponents.hour == 8)
+        #expect(initial.triggerDateComponents.weekday == nil)
+        preview.title = "Refreshed preview"
+        coordinator.todos = [preview] + legal
+        await coordinator.performReschedule(now: after)
+        let refreshed = try #require(recorder.requests.first { $0.identifier == initial.identifier })
+        #expect(!refreshed.repeats)
+        #expect(refreshed.body.contains("Refreshed preview"))
+        #expect(refreshed.triggerDateComponents.day == 14)
+        #expect(refreshed.triggerDateComponents.hour == 8)
+        #expect(recorder.removed.contains(initial.identifier))
     }
 
     @Test("Countdown promotion produces an individual request")

@@ -17,6 +17,7 @@ struct RootViewRenderTests {
             familyRepository: MockFamilyRepository(),
             geoRepository: MockGeoRepository()
         ).environment(appState).environment(store).environment(coordinator)
+            .environment(NotificationResponseInbox())
             .frame(width: 393, height: 852)
         return ImageRenderer(content: view).cgImage
     }

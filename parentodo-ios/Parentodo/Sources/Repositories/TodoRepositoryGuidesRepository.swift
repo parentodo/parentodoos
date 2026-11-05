@@ -140,7 +140,7 @@ extension TodoRepository {
         guard let timestamp = value as? Timestamp else {
             throw GuideProjectionError.malformedSubscription(documentId: id, field: field)
         }
-        return timestamp.dateValue()
+        return field == "updated_at" ? TodoMutationTimestampRepository.revisionDate(timestamp) : timestamp.dateValue()
     }
 
     private func optionalInt(_ field: String, id: String, data: [String: Any]) throws -> Int? {

@@ -58,8 +58,10 @@ if [ "$mode" = test ]; then
     integration) if [[ "$result_bundle" == *Parentodo-integration.xcresult ]]; then exit 0; fi ;;
   esac
   mkdir -p "$result_bundle"
+  printf 'test-pass:%s\\n' "$result_bundle"
   mkdir -p "$derived_data/Build/Products/Debug-iphonesimulator/Parentodo.app/PlugIns/Injected.xctest"
 else
+  printf 'final-app-build\\n'
   mkdir -p "$derived_data/Build/Products/Debug-iphonesimulator/Parentodo.app"
   mkdir -p "$derived_data/Build/Products/Debug-iphoneos/Parentodo.app"
 fi
@@ -75,11 +77,12 @@ fi
   );
   writeExecutable(
     path.join(binDir, "open"),
-    "#!/bin/bash\nexit 0\n",
+    '#!/bin/bash\nexit "${FAIL_SIMULATOR_GUI:-0}"\n',
   );
   writeExecutable(
     path.join(binDir, "xcrun"),
     `#!/bin/bash
+printf '%s\n' "$*" >> "$XCRUN_LOG"
 if [ "\${1:-}" = xccov ]; then
   case "\${FAKE_COVERAGE_MODE:-passed}" in
     below) printf '%s\\n' '{"targets":[{"name":"Parentodo.app","files":[{"path":"/Sources/File.swift","coveredLines":79,"executableLines":100}]}]}' ;;
@@ -102,6 +105,7 @@ exit 0
     binDir,
     localBuild: path.join(scriptsDir, "local-build.sh"),
     xcodebuildLog: path.join(root, "xcodebuild.log"),
+    xcrunLog: path.join(root, "xcrun.log"),
     buildLog: path.join(root, "build.log"),
   };
 }
@@ -112,7 +116,10 @@ function runLocalBuild(fixture, options = {}) {
     PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH}`,
     PARENTODO_BUILD_LOG: fixture.buildLog,
     XCODEBUILD_LOG: fixture.xcodebuildLog,
+    XCRUN_LOG: fixture.xcrunLog,
+    TEST_TIMEOUT: "1",
     DEVELOPMENT_TEAM: "TESTTEAM",
+    PARENTODO_SIMULATOR_ID: "00000000-0000-0000-0000-000000000001",
     ...options.environment,
   };
   if (options.callerPath === undefined) {
@@ -131,6 +138,56 @@ function xcodebuildCalls(fixture) {
   if (!fs.existsSync(fixture.xcodebuildLog)) return [];
   return fs.readFileSync(fixture.xcodebuildLog, "utf8").trim().split("\n").filter(Boolean);
 }
+
+test("local-build requires an explicit simulator and targets only that UDID", (t) => {
+  const fixture = makeFixture(t);
+  const missing = runLocalBuild(fixture, { environment: { PARENTODO_SIMULATOR_ID: "" } });
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stdout + missing.stderr, /caller-owned simulator UDID/);
+  assert.deepEqual(xcodebuildCalls(fixture), []);
+  const id = "00000000-0000-0000-0000-000000000001";
+  const result = runLocalBuild(fixture, { args: ["--skip-preflight"] });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const calls = xcodebuildCalls(fixture);
+  assert.equal(calls.length, 4);
+  const retainedLog = fs.readFileSync(fixture.buildLog, "utf8");
+  for (const pass of ["unit", "integration", "ui"]) {
+    assert.match(retainedLog, new RegExp(`test-pass:.*Parentodo-${pass}\\.xcresult`));
+  }
+  assert.match(retainedLog, /final-app-build/);
+  assert.ok(calls.every((call) => call.includes(`platform=iOS Simulator,id=${id}`)));
+  assert.ok(calls[0].includes("-parallel-testing-enabled NO"));
+  assert.ok(calls[1].includes("-parallel-testing-enabled NO"));
+  const commands = fs.readFileSync(fixture.xcrunLog, "utf8");
+  assert.match(commands, new RegExp(`simctl keychain ${id} reset`));
+  assert.doesNotMatch(commands, /simctl (?:keychain|install|launch) booted/);
+});
+
+test("all simulator test passes use ad-hoc signing without a developer team or env file", (t) => {
+  const fixture = makeFixture(t);
+  const result = runLocalBuild(fixture, {
+    args: ["--skip-preflight"],
+    environment: { DEVELOPMENT_TEAM: "", PARENTODO_SKIP_KEYCHAIN_RESET: "1" },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const calls = xcodebuildCalls(fixture);
+  assert.equal(calls.length, 4);
+  for (const call of calls) {
+    assert.match(call, /CODE_SIGN_IDENTITY=-/);
+    assert.doesNotMatch(call, /CODE_SIGNING_ALLOWED=NO|Apple Development|DEVELOPMENT_TEAM=/);
+  }
+  assert.match(calls[2], /-parallel-testing-enabled NO/);
+});
+
+test("missing Simulator GUI does not bypass required simctl install and launch", (t) => {
+  const fixture = makeFixture(t);
+  const result = runLocalBuild(fixture, { environment: { FAIL_SIMULATOR_GUI: "1" } });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Simulator GUI is unavailable/);
+  const commands = fs.readFileSync(fixture.xcrunLog, "utf8");
+  assert.match(commands, /simctl install 00000000-0000-0000-0000-000000000001/);
+  assert.match(commands, /simctl launch 00000000-0000-0000-0000-000000000001 com.2pac.parentodo.dev/);
+});
 
 test("local-build captures and validates canonical DerivedData precedence", () => {
   assert.match(source, /CALLER_DERIVED_DATA_PATH="\$\{XCODEBUILD_DERIVED_DATA_PATH:-\}"/);

@@ -6,8 +6,8 @@
   },
   "main": "index.js",
   "scripts": {
-    "lint": "node --check index.js && node --check src/lifecycle.js && node --check src/lifecycle-operations.js && node --check src/firestore-adapter.js && node --check test/lifecycle.test.js",
-    "test": "node --test test/lifecycle.test.js",
+    "lint": "node --check index.js && node --check src/lifecycle.js && node --check src/lifecycle-operations.js && node --check src/firestore-adapter.js && node --check src/activity-size.js && node --check test/activity-size.test.js && node --check test/lifecycle.test.js && node --check test/chain-shift-receipt.test.js && node --check test/dmv2-emulator.integration.test.js",
+    "test": "node --test test/lifecycle.test.js test/chain-shift-receipt.test.js test/activity-size.test.js",
     "test:emulator": "node --test test/dmv2-emulator.integration.test.js",
     "test:integration": "node --test test/dmv2-emulator.integration.test.js"
   },

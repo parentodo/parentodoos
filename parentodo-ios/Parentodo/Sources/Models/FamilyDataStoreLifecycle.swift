@@ -87,11 +87,13 @@ extension FamilyDataStore {
         )
     }
 
-    func permanentlyDeleteTodo(_ id: String, now: Date = Date()) {
+    @discardableResult
+    func permanentlyDeleteTodo(_ id: String, now: Date = Date()) -> Task<Void, Never>? {
         guard let familyId,
-              let index = todos.firstIndex(where: { $0.id == id }) else { return }
+              let index = todos.firstIndex(where: { $0.id == id }) else { return nil }
 
         lastError = nil
+        guard requireMutationReadiness(for: [id]) else { return nil }
         let actorMemberId: String
         do {
             actorMemberId = try currentActorMemberId()
@@ -106,15 +108,29 @@ extension FamilyDataStore {
             )
             guard isEligible else {
                 lastError = "Permanent delete is available after the undo window ends."
-                return
+                return nil
             }
         } catch {
             lastError = error.localizedDescription
-            return
+            return nil
         }
 
         let removedTodo = todos.remove(at: index)
-        Task {
+        return persistPermanentDelete(removedTodo, familyId: familyId, actorMemberId: actorMemberId)
+    }
+
+    private func persistPermanentDelete(
+        _ removedTodo: Todo, familyId: String, actorMemberId: String
+    ) -> Task<Void, Never> {
+        let id = removedTodo.id
+        let context = mutationContext
+        let revision = UUID()
+        permanentDeleteOwners[id] = revision
+        return Task {
+            defer {
+                if permanentDeleteOwners[id] == revision { permanentDeleteOwners.removeValue(forKey: id) }
+            }
+            guard mutationContext == context else { return }
             do {
                 try await todoRepo.permanentlyDeleteTodo(
                     familyId: familyId,
@@ -122,7 +138,8 @@ extension FamilyDataStore {
                     actorMemberId: actorMemberId
                 )
             } catch {
-                if !todos.contains(where: { $0.id == id }) {
+                guard mutationContext == context else { return }
+                if permanentDeleteOwners[id] == revision, !todos.contains(where: { $0.id == id }) {
                     todos.append(removedTodo)
                 }
                 lastError = error.localizedDescription
@@ -147,6 +164,7 @@ extension FamilyDataStore {
               let index = todos.firstIndex(where: { $0.id == id }) else { return }
 
         lastError = nil
+        guard requireMutationReadiness(for: [id]) else { return }
         let actorMemberId: String
         do {
             actorMemberId = try currentActorMemberId()
@@ -170,17 +188,26 @@ extension FamilyDataStore {
             lastError = error.localizedDescription
             return
         }
-        todos[index] = lifecycleTransition.todo
+        let rollback = applyOptimisticTodoMutation(previous: previousTodo, optimistic: lifecycleTransition.todo)
+        persistLifecycleMutation(
+            rollback, familyId: familyId, actorMemberId: actorMemberId, logName: logName, persist: persist
+        )
+    }
 
+    private func persistLifecycleMutation(
+        _ rollback: TodoRollbackToken,
+        familyId: String,
+        actorMemberId: String,
+        logName: String,
+        persist: @escaping (TodoRepositoryProtocol, String, String, String) async throws -> Void
+    ) {
         Task {
+            guard mutationContext == rollback.context else { return }
             do {
-                try await persist(todoRepo, familyId, id, actorMemberId)
+                try await persist(todoRepo, familyId, rollback.todoId, actorMemberId)
+                finishTodoMutation(rollback)
             } catch {
-                if let currentIndex = todos.firstIndex(where: { $0.id == id }),
-                   todos[currentIndex] == lifecycleTransition.todo {
-                    todos[currentIndex] = previousTodo
-                }
-                lastError = error.localizedDescription
+                failTodoMutation(rollback, error: error)
                 CrashLogger.debugLog("[FamilyDataStore] \(logName) error: \(error)")
             }
         }

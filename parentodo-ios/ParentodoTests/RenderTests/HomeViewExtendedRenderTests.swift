@@ -35,6 +35,7 @@ struct HomeViewExtendedRenderTests {
         let view = HomeView(showNewTodo: .constant(false), showFilter: .constant(false))
             .environment(store)
             .environment(appState)
+            .environment(NotificationResponseInbox())
             .frame(width: 393, height: 852)
         return ImageRenderer(content: view).cgImage
     }

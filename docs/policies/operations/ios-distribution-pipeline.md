@@ -145,12 +145,15 @@ APPLE_ID=your@email.com
 ## 실행 명령
 
 ```bash
-./scripts/local-build.sh  # 로컬 에뮬레이터 빌드·전체 테스트 및 커버리지 검증
+# 전용으로 소유한 시뮬레이터 UDID를 지정한다. UI 테스트는 해당 기기의 키체인을 초기화한다.
+PARENTODO_SIMULATOR_ID=<시뮬레이터-UDID> XCODEBUILD_DERIVED_DATA_PATH=/tmp/wt-parentodo-build ./scripts/local-build.sh
 ./scripts/tf-deploy.sh    # 검증된 dev/build의 Firebase 및 TestFlight 빌드·배포
 
 cd parentodo-ios
 bundle exec fastlane release  # prod TestFlight 수동 배포
 ```
+
+시뮬레이터의 모든 테스트 pass와 앱 빌드는 `CODE_SIGN_IDENTITY=-`로 ad-hoc 서명한다. `DEVELOPMENT_TEAM`이나 Apple Development 인증서는 필요하지 않다. `CODE_SIGNING_ALLOWED=NO`는 Keychain 접근을 막으므로 사용하지 않는다. `Simulator.app`의 GUI가 없는 환경에서도 필수 `simctl install`과 `simctl launch`는 실행하며 실패하면 runner가 실패한다.
 
 ## Related
 - [[policies/operations/env-setup-guide]]

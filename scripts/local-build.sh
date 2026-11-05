@@ -16,6 +16,7 @@ REPO_DIR="$(dirname "$SCRIPT_DIR")"
 IOS_DIR="$REPO_DIR/parentodo-ios"
 LOG_PREFIX="[local-build]"
 CALLER_DERIVED_DATA_PATH="${XCODEBUILD_DERIVED_DATA_PATH:-}"
+SIMULATOR_ID="${PARENTODO_SIMULATOR_ID:-}"
 PREFLIGHT_DD_HANDOFF="/tmp/parentodo-preflight-dd-path.$$"
 PREFLIGHT_DD_HANDOFF_OWNED=false
 PREFLIGHT_DD_PATH=""
@@ -70,6 +71,7 @@ while [[ $# -gt 0 ]]; do
       echo "  --clean            Clean stale DerivedData before building"
       echo "  --clean-only       Just clean stale data, no build"
       echo "  --skip-preflight   Skip the 14-check preflight-doctor (not recommended)"
+      echo "  PARENTODO_SIMULATOR_ID  Caller-owned simulator UDID for tests and app launch"
       echo "  -h, --help         Show this help"
       exit 0
       ;;
@@ -219,11 +221,18 @@ if [ "$CLEAN" = true ]; then
   "$SCRIPT_DIR/clean-derived-data.sh" --force
 fi
 
+if [ "$DEVICE" = false ] || [ "$SKIP_TESTS" = false ]; then
+  if [[ ! "$SIMULATOR_ID" =~ ^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$ ]]; then
+    log "ERROR: set PARENTODO_SIMULATOR_ID to a caller-owned simulator UDID"
+    exit 1
+  fi
+fi
+
+log "Regenerating Xcode project..."
+(cd "$IOS_DIR" && xcodegen generate)
+
 # ── Step 1: Run tests ───────────────────────────────────────────────────────
 if [ "$SKIP_TESTS" = false ]; then
-  log "Regenerating Xcode project..."
-  (cd "$IOS_DIR" && xcodegen generate > /dev/null 2>&1)
-
   # Start emulators for integration tests
   if ! start_or_reuse_emulators "$REPO_DIR"; then
     log "ERROR: Failed to start Firebase emulators — aborting"
@@ -344,21 +353,6 @@ if [ "$SKIP_TESTS" = false ]; then
     pass_start=$(date +%s)
 
     local signing_flags=(CODE_SIGN_IDENTITY=-)
-    if [ "$label" = "ui" ]; then
-      local team="${DEVELOPMENT_TEAM:-}"
-      if [ -z "$team" ]; then
-        team=$(grep '^DEVELOPMENT_TEAM=' "$IOS_DIR/.env" 2>/dev/null | head -1 | cut -d= -f2)
-      fi
-      if [ -z "$team" ]; then
-        log "ERROR: DEVELOPMENT_TEAM is unset and absent from parentodo-ios/.env; UI Auth tests require simulator signing for Keychain access"
-        return 1
-      fi
-      signing_flags=(
-        "DEVELOPMENT_TEAM=$team"
-        "CODE_SIGN_STYLE=Automatic"
-        "CODE_SIGN_IDENTITY=Apple Development"
-      )
-    fi
 
     local status_file pid_file
     status_file=$(mktemp "/tmp/parentodo-${label}-xcodebuild-status.XXXXXX")
@@ -371,7 +365,7 @@ if [ "$SKIP_TESTS" = false ]; then
         -project "$IOS_DIR/Parentodo.xcodeproj" \
         -scheme Parentodo \
         -testPlan Parentodo \
-        -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+        -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
         -derivedDataPath "$DERIVED_DATA_PATH" \
         -enableCodeCoverage "$coverage" \
         -resultBundlePath "$xcresult" \
@@ -513,14 +507,19 @@ if [ "$SKIP_TESTS" = false ]; then
   # sessions in Keychain, and unsigned/no-signing UI runs fail after tapping
   # Continue with a generic keychain-access error. Emulator Auth/Firestore data
   # is also reset and seeded inside LoginUITest so targeted UI runs are stable.
-  log "Resetting simulator Keychain for UI Auth pass..."
-  xcrun simctl boot "iPhone 17 Pro" >/dev/null 2>&1 || true
-  if ! xcrun simctl keychain booted reset >/dev/null 2>&1; then
-    log "WARN: Could not reset booted simulator Keychain; continuing with --resetAuth app launch argument"
+  if [ "${PARENTODO_SKIP_KEYCHAIN_RESET:-0}" = "1" ]; then
+    log "Skipping simulator Keychain reset as requested; UI Auth may fail with stale credentials"
+  else
+    log "Resetting simulator Keychain for UI Auth pass..."
+    xcrun simctl boot "$SIMULATOR_ID" >/dev/null 2>&1 || true
+    if ! xcrun simctl keychain "$SIMULATOR_ID" reset >/dev/null 2>&1; then
+      log "WARN: Could not reset simulator Keychain; continuing with --resetAuth app launch argument"
+    fi
   fi
 
   if ! run_test_pass "ui" "$XCRESULT_UI" NO \
-        "-only-testing:ParentodoUITests"; then
+        "-only-testing:ParentodoUITests" \
+        "-parallel-testing-enabled" "NO"; then
     exit 1
   fi
 
@@ -735,7 +734,7 @@ if [ "$DEVICE" = true ]; then
     'PROVISIONING_PROFILE_SPECIFIER=' \
     CODE_SIGN_IDENTITY='Apple Development' \
     -quiet \
-    > "$BUILD_LOG" 2>&1; then
+    >> "$BUILD_LOG" 2>&1; then
     BUILD_END=$(date +%s)
     log "Build succeeded ($((BUILD_END - BUILD_START))s)"
   else
@@ -770,12 +769,12 @@ else
     -project Parentodo.xcodeproj \
     -scheme Parentodo \
     -sdk iphonesimulator \
-    -destination "platform=iOS Simulator,name=iPhone 17 Pro" \
+    -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
     -configuration Debug \
     -derivedDataPath "$DERIVED_DATA_PATH" \
     CODE_SIGN_IDENTITY=- \
     -quiet \
-    > "$BUILD_LOG" 2>&1; then
+    >> "$BUILD_LOG" 2>&1; then
     BUILD_END=$(date +%s)
     log "Build succeeded ($((BUILD_END - BUILD_START))s)"
   else
@@ -793,15 +792,17 @@ else
   fi
 
   # Boot simulator, install, and launch
-  log "Booting iPhone 17 Pro simulator..."
-  xcrun simctl boot "iPhone 17 Pro" 2>/dev/null || true
-  open -a Simulator
+  log "Booting simulator $SIMULATOR_ID..."
+  xcrun simctl boot "$SIMULATOR_ID" 2>/dev/null || true
+  if ! open -a Simulator; then
+    log "Simulator GUI is unavailable; continuing with the owned simulator via simctl"
+  fi
 
   log "Installing app..."
-  xcrun simctl install booted "$APP_PATH"
+  xcrun simctl install "$SIMULATOR_ID" "$APP_PATH"
 
   log "Launching app..."
-  xcrun simctl launch booted com.2pac.parentodo.dev
+  xcrun simctl launch "$SIMULATOR_ID" com.2pac.parentodo.dev
 
   log "App running in simulator"
 
@@ -810,7 +811,7 @@ else
   if [ -x "$AUDIT_SCRIPT" ]; then
     sleep 3  # Wait for app to render initial screen
     log "Running accessibility audit..."
-    SRCROOT="$IOS_DIR" "$AUDIT_SCRIPT" || true  # Never fail the build
+    SRCROOT="$IOS_DIR" "$AUDIT_SCRIPT" --udid "$SIMULATOR_ID" || true  # Never fail the build
   fi
 
 fi

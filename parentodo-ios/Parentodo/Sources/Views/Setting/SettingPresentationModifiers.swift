@@ -7,7 +7,7 @@ struct InvitePresentationModifier: ViewModifier {
         content
             .sheet(isPresented: inviteURLPresentedBinding) {
                 if let url = viewModel?.inviteURL {
-                    ShareSheet(items: [inviteShareMessage(url)])
+                    ShareSheet(items: [inviteShareMessage(url)]).blocksNotificationDelivery()
                 }
             }
             .alert(AppStrings.localized("app.alert.error", defaultValue: "Error"), isPresented: inviteErrorBinding) {

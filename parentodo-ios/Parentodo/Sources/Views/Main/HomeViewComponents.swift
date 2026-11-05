@@ -59,6 +59,13 @@ struct HomeTodoRow: View {
             },
             intervalStatus: store.intervalStatus(for: todo)
         )
+        .disabled(!store.mutationReadiness(for: todo.id).isReady)
+        .overlay(alignment: .trailing) {
+            if store.mutationReadiness(for: todo.id).isSaving {
+                ProgressView(AppStrings.localized("todo.saving", defaultValue: "Saving…"))
+                    .padding(.trailing, DSSpacing.screenMarginMd)
+            }
+        }
     }
 }
 

@@ -75,7 +75,7 @@ extension TodoRepository {
             dueAt: (data["due_at"] as? Timestamp)?.dateValue(),
             memo: data["memo"] as? String,
             status: fields.status,
-            updatedAt: (data["updated_at"] as? Timestamp)?.dateValue(),
+            updatedAt: (data["updated_at"] as? Timestamp).map(TodoMutationTimestampRepository.revisionDate),
             updatedBy: data["updated_by"] as? String,
             completedBy: data["completed_by"] as? String,
             completedAt: (data["completed_at"] as? Timestamp)?.dateValue(),

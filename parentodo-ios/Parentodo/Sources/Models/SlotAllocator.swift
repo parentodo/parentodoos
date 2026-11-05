@@ -4,8 +4,8 @@ import Foundation
 
 /// Allocates notification descriptors into the iOS 64-slot budget.
 ///
-/// Fixed pool (repeating): always included — daily habits + briefings.
-/// Dynamic pool (one-shot): sorted by priority (critical first), then by date (earliest first).
+/// Fixed pool: daily habit initial reminders and the next one-shot briefing per window.
+/// Dynamic pool: follow-ups and individual reminders sorted by priority, then date.
 /// Total budget: 64 slots.
 enum SlotAllocator {
 
@@ -14,8 +14,8 @@ enum SlotAllocator {
     /// Allocate descriptors respecting the 64-slot budget.
     ///
     /// - Parameters:
-    ///   - fixed: Repeating descriptors that always occupy a slot (habits, briefings).
-    ///   - dynamic: One-shot descriptors sorted by priority then date.
+    ///   - fixed: Initial habits and one-shot briefings that retain their reserved slots.
+    ///   - dynamic: Individual reminders and follow-ups sorted by priority then date.
     /// - Returns: Up to 64 descriptors. Fixed always included; dynamic fills remaining capacity.
     static func allocate(
         fixed: [NotificationDescriptor],

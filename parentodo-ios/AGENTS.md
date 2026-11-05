@@ -411,9 +411,9 @@ emulator, simulator Keychain을 함께 사용한다. 재발 방지 규칙:
 
 - 테스트 코드는 launch 전에 emulator Auth/Firestore를 reset하고
   `test@test.com / test1234` 계정을 seed한다. 수동 Auth seed를 전제로 두지 않는다.
-- UI Auth pass는 `DEVELOPMENT_TEAM` + `CODE_SIGN_STYLE=Automatic`으로 실행한다.
-  `CODE_SIGNING_ALLOWED=NO` 또는 no-signing UI Auth run은 Firebase Auth Keychain
-  접근 오류를 만든다.
+- 시뮬레이터의 Unit, Integration, UI Auth pass는 `CODE_SIGN_IDENTITY=-`로 ad-hoc 서명한다.
+  시뮬레이터에는 `DEVELOPMENT_TEAM`이나 Apple Development 인증서가 필요하지 않다.
+  `CODE_SIGNING_ALLOWED=NO`는 Firebase Auth Keychain 접근 오류를 만들므로 사용하지 않는다.
 - UI pass 직전 `xcrun simctl keychain <device> reset`을 best-effort로 실행한다.
   app launch의 `--resetAuth`는 앱 내부 sign-out이고, 손상/불일치한 simulator
   Keychain 자체를 복구하지는 못한다.

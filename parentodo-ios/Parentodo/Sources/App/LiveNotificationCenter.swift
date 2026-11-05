@@ -49,6 +49,10 @@ final class LiveNotificationCenter: NotificationScheduling, @unchecked Sendable 
         center.removeAllPendingNotificationRequests()
     }
 
+    func removeAllDeliveredNotifications() {
+        center.removeAllDeliveredNotifications()
+    }
+
     func pendingNotificationCount() async -> Int {
         await center.pendingNotificationRequests().count
     }

@@ -67,6 +67,25 @@ Rules가 하지 않는 항목:
 - `lookupFamilyInvite`: 인증 사용자 전용 callable 함수다. token 또는 shortCode 중 하나만 받아 Invite를 투영한다. 프로덕션에서는 App Check를 강제하고 UID별 10분당 20회 조회 한도를 적용한다.
 - `archiveMember`: 인증된 active parent가 같은 Family의 child/extended Member를 서버 트랜잭션으로 보관한다. 이미 보관된 요청은 멱등 replay로 반환하며 Parent Member 보관은 거부한다.
 
+### commitChainShift 성공 영수증 바인딩
+
+이 계약은 로컬 구현 기준이며 배포·기존 데이터 마이그레이션을 뜻하지 않는다. `functions/test/chain-shift-receipt.test.js`는 실제 adapter와 callable을 실행하되 Firestore는 메모리 대역으로 검증한다. 수동 보안 리뷰와 독립 보안 재리뷰는 별도 게이트다.
+
+- 새 성공 Activity의 서버 전용 `request_binding`은 `{ version: 1, canonical_request: string }`이다. 서버가 만든 canonical JSON은 `database_id`, `family_id`, `operation_id`, `actor_uid`, `actor_member_id`, `target_todo_id`, `chain_intent`, `expected_updated_at_by_todo_id`를 담는다. 클라이언트 fingerprint는 사용하지 않는다.
+- `chain_intent`는 `pinned`의 `window_start`·`window_end` 또는 `relativeOffset`의 모든 지원 달력 성분을 담는다. 상대 offset은 생략한 성분을 0으로 채우고 주 성분 별칭을 snake case로 정규화한다. 두 별칭을 함께 보내면 값이 같아야 하며, 값이 다르면 모호한 intent로 거부한다. revision 키는 정렬하고 timestamp는 기존 revision 비교 정밀도인 밀리초 UTC ISO 문자열로 정규화한다.
+- 현재 Family·active Parent·UID와 Member 연결 검증 뒤 요청을 검증하고 영수증을 읽는다. canonical 요청이 정확히 일치할 때만 이전 성공을 반환한다. 이 경로에서는 현재 Todo를 읽거나 쓰지 않으므로 원래 Todo의 완료·삭제 뒤에도 같은 요청을 복구할 수 있다.
+- 바인딩이 없거나 지원하지 않는 형태인 과거 영수증은 `invalid_idempotency_receipt`로 거부한다. 다른 요청은 `idempotency_request_mismatch`로 거부한다. callable은 두 오류를 `failed-precondition`으로 반환한다. 기존 snapshot 효과로 원 intent를 추정하거나 기존 문서를 보정하지 않는다.
+- 성공 영수증이 없는 첫 실행에서 같은 ID의 durable operation이 있으면 `schema_version`, `type`, actor UID·Member, payload actor·시작 Todo·affected IDs·offset·revision map을 요청과 비교한다. 불일치는 `operation_request_mismatch`로 거부한다. 기존 durable `scheduleShift` ABI는 relative offset만 표현하므로 등록된 relative 요청을 pinned 요청으로 추정하지 않는다. 등록 없는 기존 pinned·relative callable 경로는 유지한다.
+- 새 바인딩은 기존 Todo update와 성공 Activity create transaction에만 추가한다. 별도 Todo 쓰기나 과거 데이터 재작성은 없다. Activity 클라이언트 create의 `validActivity` 허용 키에는 `request_binding`이 없고 update·delete도 금지되어 있다. Rules 정적 확인과 실제 emulator 검증을 구분해야 한다.
+
+### commitChainShift Activity 크기 사전 검사
+
+- 성공과 충돌 Activity 모두 전체 payload를 만든 뒤 첫 transaction write 전에 크기를 검사한다. 성공 영수증의 `request_binding.canonical_request`, actor 필드, 모든 before/after snapshot을 포함한다. 기존 영수증 replay는 새 쓰기가 없으므로 재검사하지 않는다.
+- `functions/src/activity-size.js`는 [공식 저장 크기 계산](https://firebase.google.com/docs/firestore/storage-size)의 UTF-8 문자열·필드명·문서 경로와 타입별 크기를 사용한다. 문서 metadata 32 bytes를 포함하며, map·array에는 추가 여유를 계산한다. 각 필드·값에는 protobuf tag·길이 여유 16 bytes, 전체 문서에는 [문서 이름 한도](https://firebase.google.com/docs/firestore/quotas) 6 KiB를 추가한다. 정확한 wire 크기가 아니라 보수적 상한이므로 한도에 가까운 일부 요청도 거절할 수 있다. Todo 개수 50 같은 별도 수량 제한은 없다.
+- Date·Timestamp·serverTimestamp는 저장될 timestamp 크기로 계산한다. 지원하지 않는 값, 순환 구조, 과도한 중첩은 fail-closed로 거부한다. 데이터·감사 기록을 자르거나 분리하지 않으며 기존 문서 마이그레이션도 없다.
+- 상한이 1 MiB를 넘으면 callable은 `failed-precondition`과 `activity_size_exceeded`를 반환한다. Todo·Activity·operation을 쓰지 않는다. iOS는 이를 typed `activityTooLarge`로 분류하고 기존 terminal `invalid_request` taxonomy로 operation을 거절한다. 일반 quota `RESOURCE_EXHAUSTED`를 이 정책 오류로 오인하지 않는다.
+- 편집 화면은 닫히지 않으며 한국어 메시지는 "전체 변경 기록을 저장하기에는 변경 범위가 너무 큽니다. 변경 범위를 나누세요."다. 영어·일본어도 String Catalog에 보관한다. 로컬 transaction write 이전 검사와 emulator 불변성 검증은 독립 보안 리뷰·배포 승인을 대신하지 않는다.
+
 ## Indexes
 
 `firestore.indexes.json`은 여러 필드 조건이나 필터·정렬 조합이 필요한 쿼리 목적을 포함한다. 단일 필드 정렬은 Firestore가 자동으로 제공하는 단일 필드 인덱스를 사용하므로 별도 복합 인덱스를 정의하지 않는다.

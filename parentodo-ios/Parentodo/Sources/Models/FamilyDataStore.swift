@@ -77,8 +77,15 @@ final class FamilyDataStore {
     var authoritativeTodos: [Todo] = []
     var mutationOperations: [TodoMutationOperation] = []
     var reportedTerminalOperationIDs: Set<String> = []
+    @ObservationIgnored
+    var todoMutationOwners: [String: [TodoMutationStep]] = [:]
+    @ObservationIgnored
+    var todoMutationResultOwners: [String: UUID] = [:]
+    @ObservationIgnored
+    var permanentDeleteOwners: [String: UUID] = [:]
     var todos: [Todo] = [] {
         didSet {
+            invalidateTodoMutationOwners(previous: oldValue, current: todos)
             detectGuideUpgradeNotice(oldTodos: oldValue, newTodos: todos)
             recompute()
             todosRevision += 1

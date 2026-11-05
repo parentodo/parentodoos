@@ -16,23 +16,17 @@ enum PromotedTodoScheduler {
               promotion.fromTrack == .track2Briefing,
               promotion.toTrack == .track1Individual else { return [] }
 
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = calendar.timeZone
-        formatter.dateFormat = "yyyy-MM-dd"
-        formatter.isLenient = false
         guard let fire = fireDate(
-            for: todo, after: promotion.timestamp, calendar: calendar, formatter: formatter
+            for: todo, after: promotion.timestamp, calendar: calendar
         ) else {
             return []
         }
         return [NotificationDescriptor(
-            identifier: "\(todo.id)_promoted_\(formatter.string(from: fire))",
+            identifier: "\(todo.id)_promoted_\(NotificationCivilDate.key(for: fire, timeZone: calendar.timeZone))",
             title: todo.title,
             body: "Take a moment to review this todo.",
             triggerDate: fire,
-            repeats: false,
+            cadence: .once,
             priority: .high,
             categoryIdentifier: categoryIdentifier,
             userInfo: [
@@ -47,13 +41,10 @@ enum PromotedTodoScheduler {
     private static func fireDate(
         for todo: Todo,
         after now: Date,
-        calendar: Calendar,
-        formatter: DateFormatter
+        calendar: Calendar
     ) -> Date? {
-        guard let start = formatter.date(from: todo.windowStart),
-              formatter.string(from: start) == todo.windowStart,
-              let end = formatter.date(from: todo.windowEnd),
-              formatter.string(from: end) == todo.windowEnd,
+        guard let start = NotificationCivilDate.parse(todo.windowStart, timeZone: calendar.timeZone),
+              let end = NotificationCivilDate.parse(todo.windowEnd, timeZone: calendar.timeZone),
               start <= end,
               let lastDay = calendar.date(byAdding: .day, value: 1, to: end),
               let firstFire = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: start),

@@ -29,7 +29,6 @@ enum HardLegalScheduler {
     private struct ScheduleContext {
         let deadlineDay: Date
         let now: Date
-        let dateFormatter: DateFormatter
         let calendar: Calendar
     }
 
@@ -49,11 +48,8 @@ enum HardLegalScheduler {
     ) -> [NotificationDescriptor] {
         guard todo.taskType == .hardLegalDeadline else { return [] }
 
-        let dateFormatter = DateFormatter()
-        dateFormatter.dateFormat = "yyyy-MM-dd"
-        dateFormatter.timeZone = calendar.timeZone
-
-        guard let deadline = dateFormatter.date(from: todo.windowEnd),
+        let calendar = NotificationCivilDate.calendar(in: calendar.timeZone)
+        guard let deadline = NotificationCivilDate.parse(todo.windowEnd, timeZone: calendar.timeZone),
               let deadlineDay = calendar.dateInterval(of: .day, for: deadline)?.start,
               let nowDay = calendar.dateInterval(of: .day, for: now)?.start else {
             return []
@@ -68,7 +64,6 @@ enum HardLegalScheduler {
         let context = ScheduleContext(
             deadlineDay: deadlineDay,
             now: now,
-            dateFormatter: dateFormatter,
             calendar: calendar
         )
 
@@ -91,7 +86,6 @@ enum HardLegalScheduler {
         guard offset.daysBeforeDeadline <= daysRemaining else { return nil }
         let deadlineDay = context.deadlineDay
         let now = context.now
-        let dateFormatter = context.dateFormatter
         let calendar = context.calendar
 
         guard let alertDay = calendar.date(byAdding: .day, value: -offset.daysBeforeDeadline, to: deadlineDay),
@@ -101,7 +95,7 @@ enum HardLegalScheduler {
 
         guard triggerDate > now else { return nil }
 
-        let dateKey = dateFormatter.string(from: alertDay)
+        let dateKey = NotificationCivilDate.key(for: alertDay, timeZone: calendar.timeZone)
         let identifier = "\(todo.id)_\(offset.alertType)_\(dateKey)"
         let (title, body) = notificationContent(
             for: offset,
@@ -114,7 +108,7 @@ enum HardLegalScheduler {
             title: title,
             body: body,
             triggerDate: triggerDate,
-            repeats: false,
+            cadence: .once,
             priority: offset.priority,
             categoryIdentifier: "hardLegalCategory",
             userInfo: [

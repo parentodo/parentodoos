@@ -11,6 +11,7 @@ final class MockNotificationCenter: NotificationScheduling, @unchecked Sendable 
     var addHistory: [String] = []
     var removedIdentifiers: [String] = []
     var allRemoved = false
+    var deliveredRemoved = false
     var authorizationRequested = false
     var categoriesRegistered = false
 
@@ -43,6 +44,10 @@ final class MockNotificationCenter: NotificationScheduling, @unchecked Sendable 
         allRemoved = true
         addedIdentifiers.removeAll()
         mutationSignal.signal()
+    }
+
+    func removeAllDeliveredNotifications() {
+        deliveredRemoved = true
     }
 
     func pendingNotificationCount() async -> Int {

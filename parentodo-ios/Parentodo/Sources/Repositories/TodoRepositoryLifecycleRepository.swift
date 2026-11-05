@@ -120,6 +120,6 @@ extension TodoRepository {
         guard let timestamp = snapshot.data()?["updated_at"] as? Timestamp else {
             throw TodoLifecycleAPIError.schema("Todo updated_at is unavailable in the local revision cache")
         }
-        return timestamp.dateValue()
+        return TodoMutationTimestampRepository.revisionDate(timestamp)
     }
 }

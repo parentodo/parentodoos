@@ -3,52 +3,44 @@ import Foundation
 private struct TodoToggleContext: Sendable {
     let familyId: String
     let todoId: String
-    let index: Int
-    let currentStatus: TodoStatus
-    let previousCompletedAt: Date?
-    let previousCompletedBy: String?
+    let rollback: TodoRollbackToken
     let actorMemberId: String
-    let previousOccurredOn: String?
     let occurredOn: String?
 }
 
 extension FamilyDataStore {
     // MARK: - Mutations
 
-    func toggleTodo(_ id: String, occurredOn: String? = nil) {
+    @discardableResult
+    func toggleTodo(_ id: String, occurredOn: String? = nil) -> Task<Void, Never>? {
         guard let familyId,
-              let index = todos.firstIndex(where: { $0.id == id }) else { return }
+              let index = todos.firstIndex(where: { $0.id == id }) else { return nil }
 
         lastError = nil
-        guard let actorMemberId = currentActorMemberIdForTodoToggle() else { return }
+        guard requireMutationReadiness(for: [id]) else { return nil }
+        guard let actorMemberId = currentActorMemberIdForTodoToggle() else { return nil }
 
-        let currentStatus = todos[index].status
-        let previousCompletedAt = todos[index].completedAt
-        let previousCompletedBy = todos[index].completedBy
-        let previousOccurredOn = todos[index].occurredOn
+        let previous = todos[index]
+        let currentStatus = previous.status
         guard isTodoToggleValid(
             familyId: familyId,
             todoId: id,
             currentStatus: currentStatus,
             actorMemberId: actorMemberId
-        ) else { return }
+        ) else { return nil }
 
-        applyTodoToggle(
-            at: index,
+        let optimistic = toggledTodo(
+            previous,
             from: currentStatus,
             actorMemberId: actorMemberId,
             occurredOn: occurredOn
         )
-        persistTodoToggle(
+        return persistTodoToggle(
             TodoToggleContext(
                 familyId: familyId,
                 todoId: id,
-                index: index,
-                currentStatus: currentStatus,
-                previousCompletedAt: previousCompletedAt,
-                previousCompletedBy: previousCompletedBy,
+                rollback: applyOptimisticTodoMutation(previous: previous, optimistic: optimistic),
                 actorMemberId: actorMemberId,
-                previousOccurredOn: previousOccurredOn,
                 occurredOn: currentStatus == .pending ? occurredOn : nil
             )
         )
@@ -83,41 +75,34 @@ extension FamilyDataStore {
         }
     }
 
-    private func applyTodoToggle(
-        at index: Int,
+    private func toggledTodo(
+        _ previous: Todo,
         from currentStatus: TodoStatus,
         actorMemberId: String,
         occurredOn: String?
-    ) {
-        let newStatus: TodoStatus = currentStatus == .pending ? .done : .pending
-        todos[index].status = newStatus
-        if newStatus == .done {
-            todos[index].completedAt = Date()
-            todos[index].completedBy = actorMemberId
-            todos[index].occurredOn = occurredOn
-        } else {
-            todos[index].completedAt = nil
-            todos[index].completedBy = nil
-            todos[index].occurredOn = nil
-        }
+    ) -> Todo {
+        var todo = previous
+        todo.status = currentStatus == .pending ? .done : .pending
+        todo.completedAt = todo.status == .done ? Date() : nil
+        todo.completedBy = todo.status == .done ? actorMemberId : nil
+        todo.occurredOn = todo.status == .done ? occurredOn : nil
+        return todo
     }
 
-    private func persistTodoToggle(_ context: TodoToggleContext) {
+    private func persistTodoToggle(_ context: TodoToggleContext) -> Task<Void, Never> {
         Task {
+            guard mutationContext == context.rollback.context else { return }
             do {
                 try await todoRepo.toggleTodoStatus(
                     familyId: context.familyId,
                     todoId: context.todoId,
-                    currentStatus: context.currentStatus,
+                    currentStatus: context.rollback.previous.status,
                     actorMemberId: context.actorMemberId,
                     occurredOn: context.occurredOn
                 )
+                finishTodoMutation(context.rollback)
             } catch {
-                todos[context.index].status = context.currentStatus
-                todos[context.index].completedAt = context.previousCompletedAt
-                todos[context.index].completedBy = context.previousCompletedBy
-                todos[context.index].occurredOn = context.previousOccurredOn
-                lastError = error.localizedDescription
+                failTodoMutation(context.rollback, error: error)
                 CrashLogger.debugLog("[FamilyDataStore] toggleTodo error: \(error)")
             }
         }

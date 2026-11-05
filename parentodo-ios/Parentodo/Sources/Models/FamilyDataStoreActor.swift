@@ -90,11 +90,7 @@ extension FamilyDataStore {
         from operations: [TodoMutationOperation]
     ) -> [GuideOperationProjection] {
         operations
-            .filter { operation in
-                operation.type == .guideCreate
-                    && (operation.state == .queued || operation.state == .acknowledged)
-                    && operation.guideCreatePayload != nil
-            }
+            .filter(\.projectsGuideTodos)
             .sorted {
                 $0.createdAt == $1.createdAt ? $0.id < $1.id : $0.createdAt < $1.createdAt
             }

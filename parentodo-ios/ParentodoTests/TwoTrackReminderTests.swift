@@ -516,7 +516,7 @@ struct SlotAllocatorTests {
             title: "Title",
             body: "Body",
             triggerDate: triggerDate,
-            repeats: repeats,
+            cadence: repeats ? .daily : .once,
             priority: priority,
             categoryIdentifier: "cat",
             userInfo: [:]
@@ -731,7 +731,7 @@ struct SlotLoadTests {
             title: "Habit",
             body: "Body",
             triggerDate: Date(),
-            repeats: true,
+            cadence: .daily,
             priority: .medium,
             categoryIdentifier: "dailyHabitCategory",
             userInfo: ["alertType": "initial"]
@@ -744,7 +744,7 @@ struct SlotLoadTests {
             title: "Legal",
             body: "Body",
             triggerDate: Date().addingTimeInterval(86400),
-            repeats: false,
+            cadence: .once,
             priority: priority,
             categoryIdentifier: "hardLegalCategory",
             userInfo: [:]
@@ -777,7 +777,7 @@ struct SlotLoadTests {
                 title: "F",
                 body: "B",
                 triggerDate: Date(),
-                repeats: true,
+                cadence: .daily,
                 priority: .medium,
                 categoryIdentifier: "cat",
                 userInfo: [:]
@@ -796,9 +796,9 @@ struct SlotLoadTests {
 @Suite("BriefingScheduler.extended")
 struct BriefingSchedulerExtendedTests {
 
-    private func date(_ year: Int, _ month: Int, _ day: Int) -> Date {
+    private func date(_ year: Int, _ month: Int, _ day: Int, hour: Int = 0) -> Date {
         var c = DateComponents()
-        c.year = year; c.month = month; c.day = day
+        c.year = year; c.month = month; c.day = day; c.hour = hour
         return Calendar.current.date(from: c)!
     }
 
@@ -1006,8 +1006,8 @@ struct BriefingSchedulerExtendedTests {
         #expect(result.first?.categoryIdentifier == "briefingCategory")
     }
 
-    @Test("descriptor repeats is true")
-    func descriptorRepeats() {
+    @Test("Todo preview briefing is scheduled only once")
+    func descriptorIsOneShot() {
         let today = date(2026, 4, 10)
         let todo = makeTodo(
             taskType: .trueFuzzyWindow,
@@ -1016,7 +1016,66 @@ struct BriefingSchedulerExtendedTests {
             status: .pending
         )
         let result = BriefingScheduler.descriptors(track2Todos: [todo], today: today)
-        #expect(result.first?.repeats == true)
+        #expect(result.first?.cadence == .once)
+        #expect(result.first?.repeats == false)
+    }
+
+    @Test("Briefings use the next configured occurrence, not a past trigger", arguments: [
+        (BriefingWindow.today, 13, 7, 13, 8),
+        (.today, 13, 9, 14, 8),
+        (.thisWeek, 13, 8, 13, 9),
+        (.thisWeek, 13, 10, 20, 9),
+        (.nextWeek, 13, 9, 17, 18),
+        (.nextWeek, 17, 19, 24, 18),
+        (.withinAMonth, 13, 9, 19, 20),
+        (.withinAMonth, 19, 21, 26, 20)
+    ])
+    func nextBriefingOccurrence(input: (BriefingWindow, Int, Int, Int, Int)) throws {
+        let now = date(2026, 4, input.1, hour: input.2)
+        let request = BriefingDescriptorRequest(
+            track2Todos: [], today: now, briefingConfig: .systemDefault, displayConfig: .default
+        )
+        let descriptor = BriefingScheduler.notificationDescriptor(
+            window: input.0,
+            content: BriefingContent(window: input.0, title: "Latest", body: "Todo preview", kind: .regular),
+            triggerDate: BriefingScheduler.triggerTime(
+                for: input.0, today: request.today, windowConfig: request.briefingConfig.windowConfig(for: input.0)
+            ),
+            allDone: false
+        )
+        #expect(descriptor.cadence == .once)
+        #expect(descriptor.triggerDate == date(2026, 4, input.3, hour: input.4))
+        let components = try #require(descriptor.triggerDateComponents(now: now))
+        #expect(components.year == 2026)
+        #expect(components.month == 4)
+        #expect(components.day == input.3)
+        #expect(components.weekday == nil)
+    }
+
+    @Test("Briefing one-shot respects configured weekday and quiet hours")
+    func briefingConfiguredTime() {
+        let now = date(2026, 4, 13, hour: 10)
+        let sunday = BriefingWindowConfig(hour: 23, minute: 30, weekday: 1, enabled: true)
+        #expect(BriefingScheduler.triggerTime(for: .thisWeek, today: now, windowConfig: sunday) == date(2026, 4, 19, hour: 21))
+        let early = BriefingWindowConfig(hour: 6, minute: 0, weekday: nil, enabled: true)
+        #expect(BriefingScheduler.triggerTime(for: .today, today: now, windowConfig: early) == date(2026, 4, 14, hour: 7))
+    }
+
+    @Test("Briefing one-shot recalculates after its previous trigger and replaces preview content")
+    func briefingRecalculation() throws {
+        let before = date(2026, 4, 13, hour: 7)
+        let after = date(2026, 4, 13, hour: 9)
+        let original = makeTodo(title: "Old preview", taskType: .trueFuzzyWindow, windowStart: "2026-04-13", windowEnd: "2026-04-14")
+        let updated = makeTodo(title: "Latest preview", taskType: .trueFuzzyWindow, windowStart: "2026-04-13", windowEnd: "2026-04-14")
+        let first = try #require(BriefingScheduler.descriptors(track2Todos: [original], today: before).first)
+        let next = try #require(BriefingScheduler.descriptors(track2Todos: [updated], today: after).first)
+        #expect(first.identifier == next.identifier)
+        #expect(first.triggerDate == date(2026, 4, 13, hour: 8))
+        #expect(first.triggerDateComponents(now: after) == nil)
+        #expect(next.triggerDate == date(2026, 4, 14, hour: 8))
+        #expect(next.body.contains("Latest preview"))
+        #expect(!next.body.contains("Old preview"))
+        #expect(next.cadence == .once)
     }
 
     @Test("1-task pending produces singular 'task' in title")
@@ -1273,7 +1332,7 @@ struct HardLegalSchedulerExtendedTests {
             title: "T",
             body: "B",
             triggerDate: Date(),
-            repeats: false,
+            cadence: .once,
             priority: .high,
             categoryIdentifier: "cat",
             userInfo: [:]  // no alertType
@@ -1390,7 +1449,7 @@ struct SlotAllocatorExtendedTests {
             title: "T",
             body: "B",
             triggerDate: triggerDate,
-            repeats: repeats,
+            cadence: repeats ? .daily : .once,
             priority: priority,
             categoryIdentifier: "cat",
             userInfo: [:]
@@ -1788,7 +1847,7 @@ struct NotificationDescriptorTests {
             title: "My Title",
             body: "My Body",
             triggerDate: triggerDate,
-            repeats: true,
+            cadence: .daily,
             priority: .critical,
             categoryIdentifier: "myCategory",
             userInfo: ["key": "value"]

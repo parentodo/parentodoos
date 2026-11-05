@@ -52,7 +52,7 @@ enum DailyHabitScheduler {
             body: "Just a gentle reminder: \"\(todo.title)\" is waiting for you today. " +
                 "Small steps add up.",
             triggerDate: triggerDate,
-            repeats: true,
+            cadence: .daily,
             priority: .medium,
             categoryIdentifier: "dailyHabitCategory",
             userInfo: Self.habitUserInfo(
@@ -82,17 +82,16 @@ enum DailyHabitScheduler {
             calendar: calendar
         )
         let count = habits.count
-        let ids = habits.map(\.id).sorted().joined(separator: ",")
-        let identifier = "batch_daily_habits_\(ids.hashValue)"
+        let identifier = "batch_daily_habits"
         return NotificationDescriptor(
             identifier: identifier,
             title: "Your \(count) daily habits are ready",
             body: "You've got \(count) habits lined up for today. " +
                 "When you're ready, each one is a small win.",
             triggerDate: triggerDate,
-            repeats: true,
+            cadence: .daily,
             priority: .medium,
-            categoryIdentifier: "dailyHabitCategory",
+            categoryIdentifier: "dailyHabitBatchCategory",
             userInfo: [
                 "alertType": DescriptorKind.batched.rawValue,
                 "taskType": TaskType.dailyRecurringHabit.rawValue,

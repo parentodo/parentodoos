@@ -2,14 +2,20 @@ import Foundation
 
 struct RescheduleCoordinatorContext {
     let now: Date
+    let sessionGeneration: UUID
+    let familyId: String?
+    let userId: String?
     let openTodos: [Todo]
     let members: [FamilyMemberInfo]
     let briefingConfig: BriefingConfig
     let habitStreaks: [String: HabitStreak]
 
     @MainActor
-    init(coordinator: RescheduleCoordinator) {
-        now = Date()
+    init(coordinator: RescheduleCoordinator, now: Date) {
+        self.now = now
+        sessionGeneration = RescheduleCoordinator.sessionGeneration
+        familyId = coordinator.session?.familyId
+        userId = coordinator.session?.userId
         openTodos = coordinator.todos.filter { $0.status.isActive }
         members = coordinator.members
         briefingConfig = coordinator.briefingConfig
@@ -30,8 +36,8 @@ private struct RescheduleDescriptorGroups {
 
 extension RescheduleCoordinator {
 
-    func performReschedule() async {
-        let context = RescheduleCoordinatorContext(coordinator: self)
+    func performReschedule(now: Date = Date()) async {
+        let context = RescheduleCoordinatorContext(coordinator: self, now: now)
         removePreviousLaunchNotificationsIfNeeded()
 
         let descriptorGroups = notificationDescriptors(for: context)
@@ -143,10 +149,7 @@ extension RescheduleCoordinator {
             today: context.now,
             briefingConfig: context.briefingConfig
         )
-        return RescheduleDescriptorGroups(
-            fixed: descriptors.filter(\.repeats),
-            dynamic: descriptors.filter { !$0.repeats }
-        )
+        return RescheduleDescriptorGroups(fixed: descriptors, dynamic: [])
     }
 
     private static func descriptor(
@@ -158,7 +161,7 @@ extension RescheduleCoordinator {
             title: descriptor.title,
             body: body,
             triggerDate: descriptor.triggerDate,
-            repeats: descriptor.repeats,
+            cadence: descriptor.cadence,
             priority: descriptor.priority,
             categoryIdentifier: descriptor.categoryIdentifier,
             userInfo: descriptor.userInfo

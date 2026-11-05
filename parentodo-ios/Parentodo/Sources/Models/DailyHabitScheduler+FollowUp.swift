@@ -36,7 +36,7 @@ extension DailyHabitScheduler {
             title: "Still time today: \(request.todo.title)",
             body: Self.threeHourFollowUpBody,
             triggerDate: triggerDate,
-            repeats: false,
+            cadence: .once,
             priority: .medium,
             categoryIdentifier: "dailyHabitCategory",
             userInfo: Self.habitUserInfo(
@@ -69,7 +69,7 @@ extension DailyHabitScheduler {
             title: "Evening check-in: \(request.todo.title)",
             body: Self.eveningFollowUpBody,
             triggerDate: triggerDate,
-            repeats: false,
+            cadence: .once,
             priority: .medium,
             categoryIdentifier: "dailyHabitCategory",
             userInfo: Self.habitUserInfo(

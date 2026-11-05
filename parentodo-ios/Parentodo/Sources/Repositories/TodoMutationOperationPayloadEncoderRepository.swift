@@ -28,7 +28,7 @@ enum TodoMutationOperationPayloadEncoder {
             "from": payload.from.rawValue,
             "to": payload.to.rawValue,
             "actor_member_id": payload.actorMemberId,
-            "expected_updated_at": Timestamp(date: payload.expectedUpdatedAt),
+            "expected_updated_at": TodoMutationTimestampRepository.timestamp(payload.expectedUpdatedAt),
             "occurred_on": payload.occurredOn as Any? ?? NSNull()
         ]
     }
@@ -39,7 +39,9 @@ enum TodoMutationOperationPayloadEncoder {
             "affected_todo_ids": payload.affectedTodoIds,
             "offset": scheduleOffsetData(payload.offset),
             "actor_member_id": payload.actorMemberId,
-            "expected_updated_at_by_todo_id": payload.expectedUpdatedAtByTodoId.mapValues(Timestamp.init(date:))
+            "expected_updated_at_by_todo_id": payload.expectedUpdatedAtByTodoId.mapValues(
+                TodoMutationTimestampRepository.timestamp
+            )
         ]
     }
 
@@ -61,7 +63,7 @@ enum TodoMutationOperationPayloadEncoder {
         [
             "todo_id": payload.todoId,
             "actor_member_id": payload.actorMemberId,
-            "expected_updated_at": Timestamp(date: payload.expectedUpdatedAt)
+            "expected_updated_at": TodoMutationTimestampRepository.timestamp(payload.expectedUpdatedAt)
         ]
     }
 

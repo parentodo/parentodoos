@@ -23,6 +23,7 @@ protocol NotificationScheduling: Sendable {
     func addNotification(_ request: NotificationSchedulingRequest) async throws
     func removePendingNotifications(withIdentifiers identifiers: [String])
     func removeAllPendingNotifications()
+    func removeAllDeliveredNotifications()
     func pendingNotificationCount() async -> Int
     func requestAuthorization() async throws -> Bool
     func isAuthorized() async -> Bool

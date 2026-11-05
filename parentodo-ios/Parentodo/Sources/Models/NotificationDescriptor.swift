@@ -26,11 +26,25 @@ struct NotificationDescriptor: Sendable {
     let body: String
     /// When the notification should fire.
     let triggerDate: Date
-    /// True for daily-habit initial alert (UNTimeIntervalNotificationTrigger repeats).
-    let repeats: Bool
+    let cadence: NotificationCadence
+    var repeats: Bool { cadence != .once }
     let priority: NotificationPriority
     /// "hardLegalCategory" or "dailyHabitCategory"
     let categoryIdentifier: String
     /// Arbitrary string metadata for action handling.
     let userInfo: [String: String]
+
+    func triggerDateComponents(now: Date, calendar: Calendar = .current) -> DateComponents? {
+        let components: Set<Calendar.Component>
+        switch cadence {
+        case .once:
+            guard triggerDate >= now else { return nil }
+            components = [.year, .month, .day, .hour, .minute]
+        case .daily:
+            components = [.hour, .minute]
+        case .weekly:
+            components = [.weekday, .hour, .minute]
+        }
+        return calendar.dateComponents(components, from: triggerDate)
+    }
 }

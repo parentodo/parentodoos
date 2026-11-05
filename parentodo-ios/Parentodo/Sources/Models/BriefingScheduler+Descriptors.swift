@@ -93,7 +93,7 @@ extension BriefingScheduler {
             title: content.title,
             body: content.body,
             triggerDate: triggerDate,
-            repeats: true,
+            cadence: .once,
             priority: allDone ? .low : .medium,
             categoryIdentifier: "briefingCategory",
             userInfo: [

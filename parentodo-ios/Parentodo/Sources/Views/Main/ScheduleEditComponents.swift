@@ -43,7 +43,7 @@ struct ScheduleStepperContent: View {
             ScheduleEditBottomButtons(
                 onCancel: onDismiss,
                 onConfirm: viewModel.confirmDateSelection,
-                confirmDisabled: !viewModel.hasStepperChanges
+                confirmDisabled: !viewModel.hasStepperChanges || !viewModel.mutationReadiness.isReady
             )
         }
         .padding(ScheduleEditLayout.contentSpacing)
@@ -106,7 +106,7 @@ struct ScheduleDatePickerContent: View {
             ScheduleEditBottomButtons(
                 onCancel: { viewModel.sheetStep = .stepperSelect },
                 onConfirm: viewModel.confirmDateSelection,
-                confirmDisabled: viewModel.selectedDate == nil
+                confirmDisabled: viewModel.selectedDate == nil || !viewModel.mutationReadiness.isReady
             )
         }
         .padding(ScheduleEditLayout.contentSpacing)

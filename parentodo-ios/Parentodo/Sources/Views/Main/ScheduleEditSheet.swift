@@ -20,11 +20,33 @@ struct ScheduleEditSheet: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(AppStrings.localized("app.action.cancel", defaultValue: "Cancel")) { dismiss() }
+                        .accessibilityIdentifier("schedule-edit-dismiss")
+                }
+            }
+            .safeAreaInset(edge: .top) { readinessNotice }
         }
         .onChange(of: viewModel.isDismissed) { _, isDismissed in
             if isDismissed { dismiss() }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    @ViewBuilder
+    private var readinessNotice: some View {
+        switch viewModel.mutationReadiness {
+        case .ready:
+            EmptyView()
+        case .saving:
+            ProgressView(AppStrings.localized("todo.saving", defaultValue: "Saving…"))
+        case .unavailable:
+            Text(AppStrings.localized(
+                "todo.unavailable", defaultValue: "This Todo is no longer available. You can close this sheet."
+            ))
+            .padding()
+        }
     }
 
     private var shiftModeView: some View {
@@ -45,7 +67,7 @@ struct ScheduleEditSheet: View {
             ScheduleEditBottomButtons(
                 onCancel: { viewModel.sheetStep = .stepperSelect },
                 onConfirm: executeSelectedShift,
-                confirmDisabled: viewModel.selectedShiftMode == nil
+                confirmDisabled: viewModel.selectedShiftMode == nil || !viewModel.mutationReadiness.isReady
             )
         }
         .padding(ScheduleEditLayout.contentSpacing)
@@ -75,7 +97,7 @@ struct ScheduleEditSheet: View {
     }
 
     private func executeSelectedShift() {
-        guard let mode = viewModel.selectedShiftMode else { return }
+        guard viewModel.mutationReadiness.isReady, let mode = viewModel.selectedShiftMode else { return }
         Task { await viewModel.executeShift(mode: mode) }
     }
 

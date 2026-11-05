@@ -93,6 +93,15 @@ struct TodoMutationOperation: Equatable, Sendable, Identifiable {
     let updatedAt: Date
 
     var kind: TodoMutationKind { type }
+    var projectsGuideTodos: Bool {
+        switch state {
+        case .queued, .acknowledged:
+            type == .guideCreate && guideCreatePayload != nil
+        case .rejected:
+            false
+        }
+    }
+
     var guideCreatePayload: TodoGuideCreatePayload? {
         guard case .guideCreate(let value) = payload else { return nil }
         return value
@@ -212,6 +221,16 @@ struct TodoMutationResult: Equatable, Sendable {
         self.acknowledgedAt = acknowledgedAt
         self.todos = todos
     }
+}
+
+struct TodoMutationReplayReceipt: Sendable {
+    enum Acknowledgement: Sendable {
+        case confirmed
+        case deferred
+    }
+
+    let result: TodoMutationResult
+    let acknowledgement: Acknowledgement
 }
 
 struct TodoCustomTodoRequest: Sendable {

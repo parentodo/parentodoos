@@ -25,8 +25,11 @@ final class RescheduleCoordinator {
 
     private var debounceTask: Task<Void, Never>?
     let notificationCenter: NotificationScheduling
-    private var todoRepository: (any TodoRepositoryProtocol)?
     private var currentFamilyId: String?
+    private(set) var session: NotificationSession?
+    private var briefingConfigReady = false
+    @MainActor static var sessionGeneration = UUID()
+    @MainActor static var reconciliationTail: Task<Void, Never>?
 
     /// Tracks which notification IDs are currently scheduled (for diff-based reconciliation).
     /// **Process-wide** — survives instance churn so successive coordinators share the same
@@ -97,15 +100,55 @@ final class RescheduleCoordinator {
 
     // MARK: - Configuration
 
-    /// Load BriefingConfig from Firestore. Call after family is loaded.
+    func activateSession(_ session: NotificationSession) {
+        guard self.session != session else { return }
+        resetSession()
+        self.session = session
+        currentFamilyId = session.familyId
+    }
+
+    func resetSession() {
+        debounceTask?.cancel()
+        debounceTask = nil
+        Self.sessionGeneration = UUID()
+        session = nil
+        currentFamilyId = nil
+        briefingConfigReady = false
+        briefingConfig = .systemDefault
+        todos = []
+        members = []
+        habitStreaks = [:]
+        Self.scheduledIdentifiers = []
+        Self.scheduledSignatures = [:]
+        notificationCenter.removeAllPendingNotifications()
+        notificationCenter.removeAllDeliveredNotifications()
+    }
+
+    func isReady(for session: NotificationSession) -> Bool {
+        self.session == session && briefingConfigReady
+    }
+
+    func updateSnapshot(todos: [Todo], members: [FamilyMemberInfo], for session: NotificationSession) {
+        guard isReady(for: session) else { return }
+        self.todos = todos
+        self.members = members
+        schedulePendingReschedule()
+    }
+
+    /// A failed fetch keeps the existing system-default fallback, never the previous family's config.
     func loadBriefingConfig(familyId: String, repository: any TodoRepositoryProtocol) async {
+        let generation = Self.sessionGeneration
         currentFamilyId = familyId
-        todoRepository = repository
+        let config: BriefingConfig
         do {
-            briefingConfig = try await repository.fetchBriefingConfig(familyId: familyId)
+            config = try await repository.fetchBriefingConfig(familyId: familyId)
         } catch {
-            // Keep systemDefault on error
+            config = .systemDefault
         }
+        guard generation == Self.sessionGeneration, currentFamilyId == familyId,
+              !Task.isCancelled else { return }
+        briefingConfig = config
+        briefingConfigReady = true
     }
 
     // MARK: - AC16: Debounced Reschedule

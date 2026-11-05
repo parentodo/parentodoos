@@ -25,6 +25,11 @@ final class TodoRepository: TodoRepositoryProtocol {
     var operationAcknowledgementOverride:
         (@MainActor @Sendable (TodoMutationOperation) async throws -> Void)?
     var operationDrainFamilies: Set<String> = []
+    var operationDrainRetryAttempts: [String: Int] = [:]
+    var operationDrainRetries: [String: Task<Void, Never>] = [:]
+    var operationDrainRetryWait: @MainActor @Sendable (Duration) async throws -> Void = { delay in
+        try await Task.sleep(for: delay)
+    }
 
     func validateActorMemberId(_ actorMemberId: String) throws {
         guard !actorMemberId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -182,7 +187,7 @@ extension TodoRepository {
                 "Todo updated_at is unavailable in the local revision cache"
             )
         }
-        return timestamp.dateValue()
+        return TodoMutationTimestampRepository.revisionDate(timestamp)
     }
 
     func undoTodoStatus(familyId: String, todoId: String, actorMemberId: String) async throws {

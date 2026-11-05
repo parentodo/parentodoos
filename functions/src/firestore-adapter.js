@@ -1,4 +1,5 @@
 const crypto = require("node:crypto");
+const { assertActivityFits } = require("./activity-size");
 const {
   deterministicOperationId,
   deterministicActivityId,
@@ -21,6 +22,7 @@ const {
   planMemberAnchorRecalculation,
   planCriticalGuideUpgrade,
   planChainShiftCommit,
+  validateChainIntent,
   resolveMemberAnchorDate,
   resolveWindow,
   archiveFields,
@@ -1440,6 +1442,64 @@ function requireOperationId(operationId) {
   return operationId;
 }
 
+function chainShiftRequestFields(targetTodoId, chainIntent, revisions) {
+  if (typeof targetTodoId !== "string" || !targetTodoId || targetTodoId.includes("/")) {
+    throw new Error("target_todo_required");
+  }
+  validateChainIntent(chainIntent);
+  const intentKeys = chainIntent.kind === "pinned" ? ["kind", "window_start", "window_end"] : ["kind", "offset"];
+  if (Object.keys(chainIntent).some((key) => !intentKeys.includes(key))
+    || (chainIntent.kind === "relativeOffset" && (Array.isArray(chainIntent.offset)
+      || [["weekOfYear", "week_of_year"], ["weekOfMonth", "week_of_month"]].some(([camel, snake]) =>
+        chainIntent.offset[camel] !== undefined && chainIntent.offset[snake] !== undefined
+        && chainIntent.offset[camel] !== chainIntent.offset[snake])))) {
+    throw new Error("invalid_chain_intent");
+  }
+  const intent = chainIntent.kind === "pinned"
+    ? { kind: "pinned", window_start: chainIntent.window_start, window_end: chainIntent.window_end }
+    : { kind: "relativeOffset", offset: {
+      year: chainIntent.offset.year ?? 0,
+      month: chainIntent.offset.month ?? 0,
+      week_of_year: chainIntent.offset.weekOfYear ?? chainIntent.offset.week_of_year ?? 0,
+      week_of_month: chainIntent.offset.weekOfMonth ?? chainIntent.offset.week_of_month ?? 0,
+      day: chainIntent.offset.day ?? 0,
+    } };
+  if (!revisions || typeof revisions !== "object" || Array.isArray(revisions)) {
+    throw new Error("expected_updated_at_by_todo_id_required");
+  }
+  const ids = Object.keys(revisions).sort();
+  if (!ids.includes(targetTodoId) || ids.some((id) => !id || id.includes("/"))) {
+    throw new Error("incomplete_chain_scope");
+  }
+  const expected = Object.fromEntries(ids.map((id) => {
+    const date = normalizeDate(revisions[id]);
+    if (!date) throw new Error("expected_updated_at_by_todo_id_required");
+    return [id, date.toISOString()];
+  }));
+  return { target_todo_id: targetTodoId, chain_intent: intent, expected_updated_at_by_todo_id: expected };
+}
+
+function assertChainShiftRegistration(operation, uid, memberId, fields) {
+  const payload = operation.payload || {};
+  if (operation.schema_version !== 1 || operation.type !== "scheduleShift"
+    || operation.actor_uid !== uid || operation.actor_member_id !== memberId
+    || payload.actor_member_id !== memberId || fields.chain_intent.kind !== "relativeOffset") {
+    throw new Error("operation_request_mismatch");
+  }
+  let registered;
+  try {
+    registered = chainShiftRequestFields(payload.target_todo_id,
+      { kind: "relativeOffset", offset: payload.offset }, payload.expected_updated_at_by_todo_id);
+  } catch {
+    throw new Error("operation_request_mismatch");
+  }
+  if (JSON.stringify(registered) !== JSON.stringify(fields)
+    || !Array.isArray(payload.affected_todo_ids)
+    || JSON.stringify([...payload.affected_todo_ids].sort()) !== JSON.stringify(Object.keys(fields.expected_updated_at_by_todo_id).sort())) {
+    throw new Error("operation_request_mismatch");
+  }
+}
+
 async function commitChainShift(
   databaseId,
   uid,
@@ -1471,6 +1531,50 @@ async function commitChainShift(
       throw new Error("actor_member_mismatch");
     }
 
+    const requestFields = chainShiftRequestFields(targetTodoId, chainIntent, expectedUpdatedAtByTodoId);
+    const requestBinding = {
+      version: 1,
+      canonical_request: JSON.stringify({
+        database_id: databaseId,
+        family_id: familyId,
+        operation_id: operationId,
+        actor_uid: uid,
+        actor_member_id: memberId,
+        ...requestFields,
+      }),
+    };
+    const activityRef = scopedFamilyRef.collection("activities").doc(
+      deterministicActivityId(operationId, "commit"),
+    );
+    const existingActivity = await transaction.get(activityRef);
+    if (existingActivity.exists) {
+      const receipt = existingActivity.data() || {};
+      const binding = receipt.request_binding;
+      if (!binding || binding.version !== 1 || typeof binding.canonical_request !== "string"
+        || Object.keys(binding).sort().join(",") !== "canonical_request,version") {
+        throw new Error("invalid_idempotency_receipt");
+      }
+      if (binding.canonical_request !== requestBinding.canonical_request) {
+        throw new Error("idempotency_request_mismatch");
+      }
+      const acknowledgedAt = normalizeDate(receipt.acknowledged_at || receipt.created_at);
+      const snapshots = Array.isArray(receipt.after_snapshot) ? receipt.after_snapshot : [];
+      const updatedAt = normalizeDate(receipt.updated_at || snapshots.map((row) => row.updated_at).sort().pop() || receipt.created_at);
+      if (receipt.action !== ".todoShifted" || !acknowledgedAt || !updatedAt) throw new Error("invalid_idempotency_receipt");
+      return {
+        ok: true,
+        updatedTodoIds: receipt.target_todo_ids || [],
+        updatedTodos: snapshots.map(callableTodoSnapshot),
+        updatedAt: updatedAt.toISOString(),
+        acknowledgedAt: acknowledgedAt.toISOString(),
+        activityId: activityRef.id,
+        replayed: true,
+      };
+    }
+
+    const operationSnap = await transaction.get(scopedFamilyRef.collection("operations").doc(operationId));
+    if (operationSnap.exists) assertChainShiftRegistration(operationSnap.data(), uid, memberId, requestFields);
+
     const targetRef = scopedFamilyRef.collection("todos").doc(targetTodoId);
     const targetSnapshot = await transaction.get(targetRef);
     if (!targetSnapshot.exists) throw new Error("todo_not_found");
@@ -1494,26 +1598,6 @@ async function commitChainShift(
     if (targetIndex < 0) throw new Error("target_not_in_scope");
     const predecessor = targetIndex > 0 ? candidates[targetIndex - 1] : null;
     const beforeTodos = candidates.slice(targetIndex);
-    const activityRef = scopedFamilyRef.collection("activities").doc(
-      deterministicActivityId(operationId, "commit"),
-    );
-    const existingActivity = await transaction.get(activityRef);
-    if (existingActivity.exists) {
-      const receipt = existingActivity.data() || {};
-      const acknowledgedAt = normalizeDate(receipt.acknowledged_at || receipt.created_at);
-      const snapshots = Array.isArray(receipt.after_snapshot) ? receipt.after_snapshot : [];
-      const updatedAt = normalizeDate(receipt.updated_at || snapshots.map((row) => row.updated_at).sort().pop() || receipt.created_at);
-      if (receipt.action !== ".todoShifted" || !acknowledgedAt || !updatedAt) throw new Error("invalid_idempotency_receipt");
-      return {
-        ok: true,
-        updatedTodoIds: receipt.target_todo_ids || [],
-        updatedTodos: snapshots.map(callableTodoSnapshot),
-        updatedAt: updatedAt.toISOString(),
-        acknowledgedAt: acknowledgedAt.toISOString(),
-        activityId: activityRef.id,
-        replayed: true,
-      };
-    }
     const result = planChainShiftCommit({
       beforeTodos,
       predecessorTodo: predecessor,
@@ -1524,7 +1608,7 @@ async function commitChainShift(
       now,
     });
     if (!result.ok) {
-      transaction.create(activityRef, transitionActivity({
+      const activity = transitionActivity({
         action: result.activity.action,
         familyId,
         actorMemberId: memberId,
@@ -1535,14 +1619,13 @@ async function commitChainShift(
         previousStatus: result.activity.previous_status,
         now,
         operationId,
-      }));
+      });
+      assertActivityFits(activityRef.path, activity);
+      transaction.create(activityRef, activity);
       return result;
     }
-    for (const update of result.todoUpdates) {
-      transaction.update(scopedFamilyRef.collection("todos").doc(update.id), update.fields);
-    }
     const updatedTodos = result.todoUpdates.map((update) => ({ ...update.before, ...update.fields }));
-    transaction.create(activityRef, transitionActivity({
+    const activity = transitionActivity({
       action: ".todoShifted",
       familyId,
       actorMemberId: memberId,
@@ -1552,8 +1635,13 @@ async function commitChainShift(
       after: updatedTodos,
       now,
       operationId,
-      extra: { updated_at: now },
-    }));
+      extra: { updated_at: now, request_binding: requestBinding },
+    });
+    assertActivityFits(activityRef.path, activity);
+    for (const update of result.todoUpdates) {
+      transaction.update(scopedFamilyRef.collection("todos").doc(update.id), update.fields);
+    }
+    transaction.create(activityRef, activity);
     return {
       ok: true,
       updatedTodoIds: result.todoUpdates.map((update) => update.id).sort(),

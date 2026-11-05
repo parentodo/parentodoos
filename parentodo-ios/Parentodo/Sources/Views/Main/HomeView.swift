@@ -1,18 +1,22 @@
 import SwiftUI
 
 struct HomeView: View {
-    @Environment(AppState.self) private var appState
-    @Environment(FamilyDataStore.self) private var store
+    @Environment(AppState.self) var appState
+    @Environment(FamilyDataStore.self) var store
+    @Environment(NotificationResponseInbox.self) var notificationInbox
+    let isActive: Bool
+    @State var notificationViewModel = HomeNotificationViewModel()
     @Binding var showNewTodo: Bool
     @Binding var showFilter: Bool
-    @State private var isRescheduleExpanded = false
-    @State private var expandedTodoId: String?
-    @State private var lifecycleViewModel: TodoLifecycleViewModel
-    @State private var scheduleEditTodo: Todo?
+    @State var isRescheduleExpanded = false
+    @State var expandedTodoId: String?
+    @State var lifecycleViewModel: TodoLifecycleViewModel
+    @State var scheduleEditTodo: Todo?
     @State private var completionUndoPrompt: CompletionUndoPrompt?
-    @State private var pendingCompletionTodo: Todo?
+    @State var pendingCompletionTodo: Todo?
 
-    init(showNewTodo: Binding<Bool>, showFilter: Binding<Bool>) {
+    init(showNewTodo: Binding<Bool>, showFilter: Binding<Bool>, isActive: Bool = true) {
+        self.isActive = isActive
         _showNewTodo = showNewTodo
         _showFilter = showFilter
         _lifecycleViewModel = State(initialValue: TodoLifecycleViewModel())
@@ -21,6 +25,7 @@ struct HomeView: View {
     var body: some View {
         homeScreen
     }
+
 }
 
 private extension HomeView {
@@ -97,6 +102,7 @@ private extension HomeView {
                     AdBannerView()
                         .padding(.horizontal, DSSpacing.screenMarginMd)
                         .padding(.bottom, DSSpacing.componentPaddingYMd)
+                    notificationTargetRow(proxy)
                     rescheduleSection(proxy)
                     ForEach(HomeViewModel.nonRescheduleCategories) { category in
                         timeSection(category, items: store.todosFor(category), proxy: proxy)
@@ -105,6 +111,7 @@ private extension HomeView {
                 .padding(.bottom, HomeViewLayout.listBottomInset)
             }
             .background(Color.parentodoBg)
+            .task(id: notificationDeliveryKey) { await deliverNotification(using: proxy) }
             .onTapGesture {
                 if expandedTodoId != nil {
                     collapseExpandedTodo()
@@ -126,6 +133,7 @@ private extension HomeView {
                         onScheduleEdit: { scheduleEditTodo = row.todo }, onComplete: completeTodo,
                         onCollapse: collapseExpandedTodo
                     )
+                    .task(id: notificationDeliveryKey) { acknowledgeVisibleNotification(row.todo) }
                 }
             }
         }
@@ -197,25 +205,6 @@ private extension HomeView {
         }
     }
 
-    private func scheduleEditSheet<Content: View>(_ content: Content) -> some View {
-        content.sheet(item: $scheduleEditTodo) { todo in
-            ScheduleEditSheet(viewModel: ScheduleEditViewModel(todo: todo, store: store))
-        }
-    }
-    private func completionDateSheet<Content: View>(_ content: Content) -> some View {
-        content.sheet(item: $pendingCompletionTodo) { todo in
-            TodoCompletionDateSheet(
-                todoTitle: store.displayTitle(for: todo),
-                onCancel: { pendingCompletionTodo = nil },
-                onSave: { occurredOn in
-                    pendingCompletionTodo = nil
-                    store.toggleTodo(todo.id, occurredOn: occurredOn)
-                    showCompletionUndo(for: todo)
-                }
-            )
-        }
-    }
-
     private func guideUpdateAlert<Content: View>(_ content: Content) -> some View {
         content.alert(
             AppStrings.localized("home.alert.guide_update.title", defaultValue: "Guide Update"),
@@ -247,6 +236,7 @@ private extension HomeView {
                     onScheduleEdit: { scheduleEditTodo = row.todo }, onComplete: completeTodo,
                     onCollapse: collapseExpandedTodo
                 )
+                .task(id: notificationDeliveryKey) { acknowledgeVisibleNotification(row.todo) }
             }
         }
     }
@@ -256,12 +246,12 @@ private extension HomeView {
     }
 }
 
-private extension HomeView {
-    private func collapseExpandedTodo() {
+extension HomeView {
+    func collapseExpandedTodo() {
         withAnimation(.spring()) { expandedTodoId = nil }
     }
 
-    private func completeTodo(_ todo: Todo) {
+    func completeTodo(_ todo: Todo) {
         if todo.status == .pending {
             pendingCompletionTodo = todo
         } else {
@@ -269,7 +259,7 @@ private extension HomeView {
         }
     }
 
-    private func showCompletionUndo(for todo: Todo) {
+    func showCompletionUndo(for todo: Todo) {
         let prompt = CompletionUndoPrompt(todoId: todo.id, todoTitle: store.displayTitle(for: todo))
         withAnimation(.spring()) {
             completionUndoPrompt = prompt
@@ -295,7 +285,7 @@ private extension HomeView {
         }
     }
 
-    private func expandTodo(_ id: String, scrollTarget: String, proxy: ScrollViewProxy) {
+    func expandTodo(_ id: String, scrollTarget: String, proxy: ScrollViewProxy) {
         let isOpening = expandedTodoId != id
         withAnimation(.spring()) {
             expandedTodoId = isOpening ? id : nil

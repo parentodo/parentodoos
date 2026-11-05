@@ -32,31 +32,30 @@ enum PromotionEngine {
     /// Triggers:
     /// - Pre-Event Countdown: remaining ≤ 20% of window duration
     /// - True Fuzzy Window: windowEnd - today ≤ 7 days
-    /// - Calendar Month Anchor: days until month end ≤ 7
+    /// - Calendar Month Anchor: within the target window and ≤ 7 days until its Gregorian month end
     ///
     /// Returns nil if no promotion is needed or if todo is already Track 1.
-    static func checkAutoPromotion(todo: Todo, today: Date) -> PromotionResult? {
+    static func checkAutoPromotion(
+        todo: Todo,
+        today: Date,
+        calendar: Calendar = .current
+    ) -> PromotionResult? {
         let currentTrack = TrackClassifier.classify(todo: todo)
         guard currentTrack == .track2Briefing else { return nil }
         guard TrackClassifier.canPromote(from: .track2Briefing, to: .track1Individual) else { return nil }
         guard let taskType = todo.taskType else { return nil }
 
-        let calendar = Calendar.current
-        let todayStart = calendar.startOfDay(for: today)
-
-        guard let startDate = date(from: todo.windowStart),
-              let endDate = date(from: todo.windowEnd) else {
+        let calendar = NotificationCivilDate.calendar(in: calendar.timeZone)
+        guard let startDate = NotificationCivilDate.parse(todo.windowStart, timeZone: calendar.timeZone),
+              let endDate = NotificationCivilDate.parse(todo.windowEnd, timeZone: calendar.timeZone),
+              startDate <= endDate else {
             return nil
         }
 
-        let totalDays = max(1, calendar.dateComponents([.day], from: startDate, to: endDate).day ?? 1)
-        let remainingDays = max(0, calendar.dateComponents([.day], from: todayStart, to: endDate).day ?? 0)
-
         guard shouldAutoPromote(
             taskType: taskType,
-            totalDays: totalDays,
-            remainingDays: remainingDays,
-            todayStart: todayStart,
+            today: today,
+            window: DateInterval(start: startDate, end: endDate),
             calendar: calendar
         ) else {
             return nil
@@ -72,11 +71,13 @@ enum PromotionEngine {
 
     private static func shouldAutoPromote(
         taskType: TaskType,
-        totalDays: Int,
-        remainingDays: Int,
-        todayStart: Date,
+        today: Date,
+        window: DateInterval,
         calendar: Calendar
     ) -> Bool {
+        let todayStart = calendar.startOfDay(for: today)
+        let totalDays = max(1, calendar.dateComponents([.day], from: window.start, to: window.end).day ?? 1)
+        let remainingDays = max(0, calendar.dateComponents([.day], from: todayStart, to: window.end).day ?? 0)
         switch taskType {
         case .preEventCountdown:
             let threshold = Double(totalDays) * 0.20
@@ -84,8 +85,19 @@ enum PromotionEngine {
         case .trueFuzzyWindow:
             return remainingDays <= 7
         case .calendarMonthAnchor:
-            return daysUntilEndOfMonth(from: todayStart, calendar: calendar)
-                .map { $0 <= 7 } ?? false
+            guard todayStart >= window.start,
+                  let targetMonth = calendar.dateInterval(of: .month, for: window.end),
+                  let lastDay = calendar.date(byAdding: .day, value: -1, to: targetMonth.end),
+                  let remaining = calendar.dateComponents([.day], from: todayStart, to: lastDay).day else {
+                return false
+            }
+            if todayStart <= window.end { return (0...7).contains(remaining) }
+            guard let nextDay = calendar.date(byAdding: .day, value: 1, to: window.end),
+                  let graceEnd = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: nextDay),
+                  let endRemaining = calendar.dateComponents([.day], from: window.end, to: lastDay).day else {
+                return false
+            }
+            return (0...7).contains(endRemaining) && today < graceEnd
         case .hardLegalDeadline, .dailyRecurringHabit, .annualCalendarEvent:
             return false
         }
@@ -124,24 +136,4 @@ enum PromotionEngine {
         )
     }
 
-    private static func date(from string: String) -> Date? {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        formatter.timeZone = TimeZone.current
-        return formatter.date(from: string)
-    }
-
-    private static func daysUntilEndOfMonth(from date: Date, calendar: Calendar) -> Int? {
-        guard let monthRange = calendar.range(of: .day, in: .month, for: date),
-              let lastDay = calendar.date(
-                  from: DateComponents(
-                      year: calendar.component(.year, from: date),
-                      month: calendar.component(.month, from: date),
-                      day: monthRange.upperBound - 1
-                  )
-              ) else {
-            return nil
-        }
-        return calendar.dateComponents([.day], from: date, to: lastDay).day
-    }
 }

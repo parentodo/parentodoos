@@ -1,6 +1,29 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "schedule.error.activity_too_large": {
+      "comment": "Full change history would exceed the storage limit. Ask the user to divide the scope.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This change is too large to save its complete history. Divide the change into smaller scopes."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更履歴全体を保存するには変更範囲が大きすぎます。変更範囲を分けてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전체 변경 기록을 저장하기에는 변경 범위가 너무 큽니다. 변경 범위를 나누세요."
+          }
+        }
+      }
+    },
     "activity.action.reload": {
       "comment": "Reload activity feed action.",
       "localizations": {

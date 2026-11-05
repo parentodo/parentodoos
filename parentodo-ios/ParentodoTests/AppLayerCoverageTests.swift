@@ -583,8 +583,6 @@ struct NotificationDelegateTests {
     @Test("NotificationAction constants are correct")
     func actionConstants() {
         #expect(NotificationAction.done == "doneAction")
-        #expect(NotificationAction.snooze == "snoozeAction")
-        #expect(NotificationAction.skipToday == "skipTodayAction")
         #expect(NotificationAction.open == "openAction")
     }
 
@@ -594,77 +592,44 @@ struct NotificationDelegateTests {
         #expect(NotificationUserInfoKey.track == "track")
     }
 
-    @Test("Notification names are distinct")
-    func notificationNamesDistinct() {
-        let names: [NSNotification.Name] = [
-            .notificationTodoDeepLink,
-            .notificationActionDone,
-            .notificationActionSnooze,
-            .notificationActionSkipToday
-        ]
-        let unique = Set(names)
-        #expect(unique.count == names.count)
+    @Test("Only implemented actions are registered; aggregate habits offer Open only")
+    func onlyImplementedActions() throws {
+        let categories = NotificationDelegate.registeredCategories()
+        let identifiers = categories.flatMap { $0.actions.map(\.identifier) }
+        #expect(Set(identifiers) == [NotificationAction.done, NotificationAction.open])
+        let batch = try #require(categories.first { $0.identifier == NotificationCategory.dailyHabitBatch })
+        #expect(batch.actions.map(\.identifier) == [NotificationAction.open])
+        let legal = try #require(categories.first { $0.identifier == NotificationCategory.hardLegal })
+        let done = try #require(legal.actions.first { $0.identifier == NotificationAction.done })
+        #expect(done.options.contains(.foreground))
+        #expect(done.options.contains(.authenticationRequired))
     }
 
-    @Test("retryPendingActions with empty queue does nothing")
-    func retryEmpty() {
-        let delegate = NotificationDelegate()
-        UserDefaults.standard.removeObject(forKey: "pendingNotificationActions")
-        defer { UserDefaults.standard.removeObject(forKey: "pendingNotificationActions") }
-        delegate.retryPendingActions()
-        // No crash — early return on empty
+    @Test("Responses require user/family scope and ignore removed actions")
+    func responseScope() {
+        #expect(NotificationDelegate.intent(
+            actionIdentifier: NotificationAction.done, requestIdentifier: "id", userInfo: ["todoId": "todo"]
+        ) == nil)
+        for action in ["snoozeAction", "skipTodayAction", "unknown"] {
+            #expect(NotificationDelegate.intent(
+                actionIdentifier: action, requestIdentifier: "id",
+                userInfo: ["userId": "user", "familyId": "family", "todoId": "todo"]
+            ) == nil)
+        }
     }
 
-    // retryPendingActions tests removed — internal notification posting
-    // uses async dispatch that doesn't complete synchronously in test context.
-
-    @Test("retryPendingActions processes valid entries and emits actions")
-    func retryClearsDefaults() {
-        let delegate = NotificationDelegate()
-        let capture = ActionCapture()
-        let center = NotificationCenter.default
-        let tokens = [
-            center.addObserver(forName: .notificationActionDone, object: nil, queue: nil) { note in
-                capture.values.append(note.userInfo?[NotificationUserInfoKey.todoId] as? String ?? "")
-            },
-            center.addObserver(forName: .notificationActionSnooze, object: nil, queue: nil) { note in
-                capture.values.append(note.userInfo?[NotificationUserInfoKey.todoId] as? String ?? "")
-            }
-        ]
-        defer {
-            tokens.forEach(center.removeObserver)
-            UserDefaults.standard.removeObject(forKey: "pendingNotificationActions")
-        }
-        let pending: [[String: String]] = [
-            ["todoId": "todo-1", "action": "done"],
-            ["todoId": "todo-2", "action": "snooze"]
-        ]
-        UserDefaults.standard.set(pending, forKey: "pendingNotificationActions")
-        delegate.retryPendingActions()
-        #expect(capture.values == ["todo-1", "todo-2"])
-        #expect(UserDefaults.standard.array(forKey: "pendingNotificationActions") == nil)
-    }
-
-    @Test("retryPendingActions rejects invalid entries without emitting actions")
-    func retrySkipsInvalid() {
-        let delegate = NotificationDelegate()
-        let capture = ActionCapture()
-        let token = NotificationCenter.default.addObserver(forName: .notificationActionDone, object: nil, queue: nil) { _ in
-            capture.count += 1
-        }
-        defer {
-            NotificationCenter.default.removeObserver(token)
-            UserDefaults.standard.removeObject(forKey: "pendingNotificationActions")
-        }
-        let pending: [[String: String]] = [
-            ["todoId": "todo-1"],
-            ["action": "done"],
-            ["todoId": "todo-2", "action": "unknownAction"]
-        ]
-        UserDefaults.standard.set(pending, forKey: "pendingNotificationActions")
-        delegate.retryPendingActions()
-        #expect(capture.count == 0)
-        #expect(UserDefaults.standard.array(forKey: "pendingNotificationActions") == nil)
+    @Test("Open routes aggregate notifications to Home and Done targets a Todo")
+    func typedDestinations() throws {
+        let scope = ["userId": "user", "familyId": "family"]
+        let open = try #require(NotificationDelegate.intent(
+            actionIdentifier: UNNotificationDefaultActionIdentifier, requestIdentifier: "batch", userInfo: scope
+        ))
+        #expect(open.destination == .home)
+        let done = try #require(NotificationDelegate.intent(
+            actionIdentifier: NotificationAction.done, requestIdentifier: "single",
+            userInfo: scope.merging(["todoId": "todo"]) { _, new in new }
+        ))
+        #expect(done.destination == .todo(id: "todo", action: .done))
     }
 
 }
@@ -970,7 +935,8 @@ struct BriefingSchedulerCoverageTests {
         let cal = Calendar.current
         let h = cal.component(.hour, from: wamDesc.triggerDate)
         #expect(h == 21)
-        #expect(wamDesc.repeats == true)
+        #expect(wamDesc.cadence == .once)
+        #expect(wamDesc.repeats == false)
     }
 }
 
@@ -1135,6 +1101,7 @@ private final class ThrowingMockNotificationCenter: NotificationScheduling, @unc
 
     func removePendingNotifications(withIdentifiers identifiers: [String]) {}
     func removeAllPendingNotifications() {}
+    func removeAllDeliveredNotifications() {}
     func pendingNotificationCount() async -> Int { 0 }
 
     func requestAuthorization() async throws -> Bool {
@@ -1237,8 +1204,4 @@ private final class FailingMockTodoRepository: TodoRepositoryProtocol {
     ) async throws {
         throw MockError()
     }
-}
-private final class ActionCapture: @unchecked Sendable {
-    var values: [String] = []
-    var count = 0
 }

@@ -40,6 +40,155 @@ struct TodoRepositoryChainShiftTransactionTests {
         #expect(request.revisions == ["todo-1": revision, "todo-2": revision, "todo-3": revision])
     }
 
+    @Test("committed chain shift survives acknowledgement failure and replays the same operation")
+    @MainActor
+    func chainShiftPreservesCommitAfterAcknowledgementFailure() async throws {
+        let api = RecordingChainLifecycleAPI()
+        let repo = TodoRepository(lifecycleAPI: api)
+        repo.operationActorUIDProvider = { "test-uid" }
+        var queued: TodoMutationOperation?
+        repo.operationEnqueueOverride = { queued = $0 }
+        repo.operationAcknowledgementOverride = { _ in
+            throw TodoLifecycleAPIError.network("acknowledgement interrupted")
+        }
+        let revision = Date(timeIntervalSince1970: 1_700_000_000)
+
+        let committed = try await repo.shiftTodosWithChainCommitted(
+            familyId: "family-ack",
+            payload: TodoScheduleShiftPayload(
+                targetTodoId: "todo-1", offset: DateComponents(day: 1),
+                affectedTodoIds: ["todo-1"], actorMemberId: "parent-1",
+                expectedUpdatedAtByTodoId: ["todo-1": revision]
+            )
+        )
+        #expect(committed.map(\.id) == ["todo-1"])
+        let operation = try #require(queued)
+        #expect(operation.state == .queued)
+        repo.operationAcknowledgementOverride = { _ in }
+        let replayed = try await repo.replay(operation)
+
+        #expect(replayed.todos == committed)
+        #expect(api.operationIDs == [operation.id, operation.id])
+    }
+
+    @Test("a drain requested during a suspended failing ACK survives until bounded retry")
+    @MainActor
+    func deferredAcknowledgementRetainsDrainRequest() async throws {
+        let fixture = try await AuthenticatedFamilyFixture.make(prefix: "ack-retry")
+        defer { fixture.signOut() }
+        let api = RecordingChainLifecycleAPI()
+        let repo = TodoRepository(lifecycleAPI: api)
+        let ack = DeferredAcknowledgement()
+        let retry = DeferredAcknowledgement()
+        repo.operationAcknowledgementOverride = { _ in try await ack.suspend() }
+        repo.operationDrainRetryWait = { _ in try await retry.suspend() }
+        func operation(_ id: String) -> TodoMutationOperation {
+            TodoMutationOperation(
+                id: id, familyId: fixture.familyId, actorUID: fixture.uid,
+                payload: .scheduleShift(TodoScheduleShiftPayload(
+                    targetTodoId: id, offset: DateComponents(day: 1), affectedTodoIds: [id],
+                    actorMemberId: fixture.parentMemberId,
+                    expectedUpdatedAtByTodoId: [id: Date(timeIntervalSince1970: 1)]
+                ))
+            )
+        }
+        let collection = UserRepository.firestoreDB.collection("family").document(fixture.familyId)
+            .collection("operations")
+        let first = operation("first")
+        try await collection.document(first.id).setData(TodoRepository.operationDocumentData(first))
+        let initial = Task { await repo.drainOperations(familyId: fixture.familyId) }
+        await ack.waitUntilStarted()
+        let second = operation("second")
+        try await collection.document(second.id).setData(TodoRepository.operationDocumentData(second))
+        await repo.drainOperations(familyId: fixture.familyId)
+        ack.finish(throwing: TodoLifecycleAPIError.network("ACK interrupted"))
+        await initial.value
+        await retry.waitUntilStarted()
+        #expect(api.operationIDs == [first.id])
+        #expect(repo.operationDrainFamilies.contains(repo.pendingOperationDrainKey(familyId: fixture.familyId)))
+        let recovery = try #require(repo.operationDrainRetries[fixture.familyId])
+        repo.operationAcknowledgementOverride = nil
+        retry.finish()
+        await recovery.value
+        #expect(api.operationIDs == [first.id, first.id, second.id])
+        let persisted = try await collection.getDocuments(source: .server)
+        #expect(persisted.documents.count == 2)
+        #expect(persisted.documents.allSatisfy { $0.data()["state"] as? String == "acknowledged" })
+        #expect(!repo.operationDrainFamilies.contains(repo.pendingOperationDrainKey(familyId: fixture.familyId)))
+    }
+
+    @Test("direct replay retries deferred ACKs beyond three failures with capped backoff")
+    @MainActor
+    func directReplayEventuallyRecovers() async throws {
+        let fixture = try await AuthenticatedFamilyFixture.make(prefix: "replay-recovery")
+        defer { fixture.signOut() }
+        let api = RecordingChainLifecycleAPI()
+        let repo = TodoRepository(lifecycleAPI: api)
+        let retry = DeferredAcknowledgement()
+        var delays: [Duration] = []
+        repo.operationDrainRetryWait = { delay in
+            delays.append(delay)
+            try await retry.suspend()
+        }
+        repo.operationAcknowledgementOverride = { _ in throw TodoLifecycleAPIError.network("offline ACK") }
+        let operation = TodoMutationOperation(
+            familyId: fixture.familyId, actorUID: fixture.uid, payload: .scheduleShift(TodoScheduleShiftPayload(
+                targetTodoId: "target", offset: DateComponents(day: 1), affectedTodoIds: ["target"],
+                actorMemberId: fixture.parentMemberId,
+                expectedUpdatedAtByTodoId: ["target": Date(timeIntervalSince1970: 1)]
+            ))
+        )
+        let document = UserRepository.firestoreDB.collection("family").document(fixture.familyId)
+            .collection("operations").document(operation.id)
+        try await document.setData(TodoRepository.operationDocumentData(operation))
+        let committed = try await repo.replay(operation)
+        #expect(committed.todos.map(\.id) == ["target"])
+        for attempt in 1...6 {
+            await retry.waitUntilStarted()
+            #expect(api.operationIDs.count == attempt)
+            let task = try #require(repo.operationDrainRetries[fixture.familyId])
+            if attempt == 6 { repo.operationAcknowledgementOverride = nil }
+            retry.finish()
+            await task.value
+        }
+        #expect(delays == [1, 2, 4, 8, 16, 16].map { Duration.seconds($0) })
+        #expect(api.operationIDs == Array(repeating: operation.id, count: 7))
+        let persisted = try await document.getDocument(source: .server)
+        #expect(persisted.data()?["state"] as? String == "acknowledged")
+    }
+
+    @Test("oversized Activity rejects its queued operation without ACK or retry and allows the drain to finish")
+    @MainActor
+    func oversizedActivityIsTerminal() async throws {
+        let fixture = try await AuthenticatedFamilyFixture.make(prefix: "activity-size")
+        defer { fixture.signOut() }
+        let api = RecordingChainLifecycleAPI()
+        api.error = TodoLifecycleAPIError.activityTooLarge
+        let repo = TodoRepository(lifecycleAPI: api)
+        var acknowledged = false
+        repo.operationAcknowledgementOverride = { _ in acknowledged = true }
+        let operation = TodoMutationOperation(
+            familyId: fixture.familyId, actorUID: fixture.uid,
+            payload: .scheduleShift(TodoScheduleShiftPayload(
+                targetTodoId: "target", offset: DateComponents(day: 1), affectedTodoIds: ["target"],
+                actorMemberId: fixture.parentMemberId,
+                expectedUpdatedAtByTodoId: ["target": Date(timeIntervalSince1970: 1)]
+            ))
+        )
+        let document = UserRepository.firestoreDB.collection("family").document(fixture.familyId)
+            .collection("operations").document(operation.id)
+        try await document.setData(TodoRepository.operationDocumentData(operation))
+        await repo.drainOperations(familyId: fixture.familyId)
+        let persisted = try await document.getDocument(source: .server)
+        #expect(persisted.data()?["state"] as? String == "rejected")
+        #expect(persisted.data()?["last_error_code"] as? String == "invalid_request")
+        #expect(!acknowledged)
+        #expect(repo.operationDrainRetries[fixture.familyId] == nil)
+        #expect(!repo.operationDrainFamilies.contains(fixture.familyId))
+        await repo.drainOperations(familyId: fixture.familyId)
+        #expect(api.operationIDs == [operation.id])
+    }
+
     @Test("chain shift propagates server errors without pre-boundary Firestore mutation")
     @MainActor
     func chainShiftPropagatesServerError() async throws {
@@ -70,6 +219,30 @@ struct TodoRepositoryChainShiftTransactionTests {
 }
 
 @MainActor
+private final class DeferredAcknowledgement {
+    private var continuation: CheckedContinuation<Void, Error>?
+    private var started: CheckedContinuation<Void, Never>?
+
+    func suspend() async throws {
+        try await withCheckedThrowingContinuation { continuation in
+            self.continuation = continuation
+            started?.resume()
+            started = nil
+        }
+    }
+
+    func waitUntilStarted() async {
+        if continuation != nil { return }
+        await withCheckedContinuation { started = $0 }
+    }
+
+    func finish(throwing error: Error? = nil) {
+        if let error { continuation?.resume(throwing: error) } else { continuation?.resume() }
+        continuation = nil
+    }
+}
+
+@MainActor
 private final class RecordingChainLifecycleAPI: TodoLifecycleAPIClient, @unchecked Sendable {
     struct Request: Equatable {
         let familyId: String
@@ -79,6 +252,7 @@ private final class RecordingChainLifecycleAPI: TodoLifecycleAPIClient, @uncheck
         let revisions: [String: Date]
     }
     var requests: [Request] = []
+    var operationIDs: [String] = []
     var error: Error?
 
     func shiftChain(familyId: String, targetTodoId: String, affectedTodoIds: [String], offset: DateComponents, expectedUpdatedAtByTodoId: [String: Date]) async throws {
@@ -134,6 +308,7 @@ private final class RecordingChainLifecycleAPI: TodoLifecycleAPIClient, @uncheck
     func restoreTodo(familyId: String, todoId: String, expectedUpdatedAt: Date) async throws -> TodoMutationResult { throw TodoLifecycleAPIError.invalidRequest("unused") }
     func hardDeleteExpiredTodo(familyId: String, todoId: String, expectedUpdatedAt: Date) async throws -> TodoMutationResult { throw TodoLifecycleAPIError.invalidRequest("unused") }
     func apply(_ operation: TodoMutationOperation) async throws -> TodoMutationResult {
+        operationIDs.append(operation.id)
         guard case .scheduleShift(let payload) = operation.payload else {
             throw TodoLifecycleAPIError.invalidRequest("unused")
         }

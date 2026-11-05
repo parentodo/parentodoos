@@ -50,7 +50,7 @@ extension TodoLifecycleAPIClientRepository {
     }
 
     func iso(_ date: Date) -> String {
-        ISO8601DateFormatter().string(from: date)
+        TodoMutationTimestampRepository.iso(date)
     }
 
     private func performCall(

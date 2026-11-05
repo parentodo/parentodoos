@@ -5,15 +5,20 @@ struct MainTabView: View {
     let familyRepository: FamilyRepositoryProtocol
     let userRepository: UserRepositoryProtocol
     @Environment(FamilyDataStore.self) private var store
+    @Environment(NotificationResponseInbox.self) private var notificationInbox
     @Environment(RescheduleCoordinator.self) private var rescheduleCoordinator
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab: MainTab = .home
     @State private var showNewTodo = false
     @State private var showFilter = false
+    @State private var externalModalActive = false
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            HomeView(showNewTodo: $showNewTodo, showFilter: $showFilter)
+            HomeView(
+                showNewTodo: $showNewTodo, showFilter: $showFilter,
+                isActive: selectedTab == .home && !externalModalActive
+            )
                 .tabItem {
                     Label {
                         Text(AppStrings.localized("tab.home", defaultValue: "Home"))
@@ -78,12 +83,16 @@ struct MainTabView: View {
                 .accessibilityIdentifier("tab-settings")
         }
         .tint(.parentodoPinkDark)
-        .sheet(isPresented: $showNewTodo) {
-            NewEditView(store: store)
+        .onChange(of: notificationInbox.readyIntent, initial: true) { _, intent in
+            guard intent != nil else { return }
+            selectedTab = .home
         }
-        .sheet(isPresented: $showFilter) {
-            FilterView()
-        }
+        .sheet(isPresented: $showNewTodo, onDismiss: { externalModalActive = false }, content: {
+            NewEditView(store: store).onAppear { externalModalActive = true }
+        })
+        .sheet(isPresented: $showFilter, onDismiss: { externalModalActive = false }, content: {
+            FilterView().onAppear { externalModalActive = true }
+        })
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
                 rescheduleCoordinator.rescheduleOnForeground()

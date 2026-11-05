@@ -12,7 +12,8 @@ enum RenderTestHelpers {
     static func render<V: View>(_ view: V) -> CGImage? {
         let store = FamilyDataStore()
         let coordinator = RescheduleCoordinator(notificationCenter: MockNotificationCenter())
-        let hosted = view.environment(store).environment(coordinator).frame(width: 393, height: 852)
+        let hosted = view.environment(store).environment(coordinator)
+            .environment(NotificationResponseInbox()).frame(width: 393, height: 852)
         return ImageRenderer(content: hosted).cgImage
     }
 
@@ -23,7 +24,8 @@ enum RenderTestHelpers {
         let appState = makeAppState(flow: flow)
         let store = FamilyDataStore()
         let coordinator = RescheduleCoordinator(notificationCenter: MockNotificationCenter())
-        let hosted = view.environment(appState).environment(store).environment(coordinator).frame(width: 393, height: 852)
+        let hosted = view.environment(appState).environment(store).environment(coordinator)
+            .environment(NotificationResponseInbox()).frame(width: 393, height: 852)
         return ImageRenderer(content: hosted).cgImage
     }
 }

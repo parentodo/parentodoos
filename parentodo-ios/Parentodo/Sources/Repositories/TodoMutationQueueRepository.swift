@@ -102,23 +102,8 @@ extension TodoRepository {
             Self.operationDocumentData(operation),
             completion: nil
         )
+        Task { [weak self] in await self?.drainOperations(familyId: familyId) }
         return TodoGuideCreateProjection(operation: operation, guideCreate: guidePayload)
-    }
-
-    func createFromGuide(
-        familyId: String,
-        guide: Guide,
-        memberId: String,
-        anchorDate: Date,
-        actorMemberId: String
-    ) async throws {
-        _ = try await queueGuideCreate(
-            familyId: familyId,
-            guide: guide,
-            memberId: memberId,
-            anchorDate: anchorDate,
-            actorMemberId: actorMemberId
-        )
     }
 
     func loadOperations(familyId: String) async throws -> [TodoMutationOperation] {
@@ -154,6 +139,7 @@ extension TodoRepository {
     func drainOperations(familyId: String) async {
         guard beginOperationDrain(familyId: familyId) else { return }
         defer { finishOperationDrain(familyId: familyId) }
+        var confirmedOperationIDs: Set<String> = []
 
         repeat {
             let operations: [TodoMutationOperation]
@@ -167,10 +153,15 @@ extension TodoRepository {
             let actorUID = operationActorUIDProvider()?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             for operation in operations where operation.state == .queued
-                && operation.actorUID == actorUID {
-                guard await drainQueuedOperation(operation, familyId: familyId) else { return }
+                && operation.actorUID == actorUID && !confirmedOperationIDs.contains(operation.id) {
+                guard await drainQueuedOperation(operation, familyId: familyId) else {
+                    operationDrainFamilies.insert(pendingOperationDrainKey(familyId: familyId))
+                    return
+                }
+                confirmedOperationIDs.insert(operation.id)
             }
         } while consumePendingOperationDrain(familyId: familyId)
+        operationDrainRetryAttempts.removeValue(forKey: familyId)
     }
 
     func enqueue(_ operation: TodoMutationOperation) throws {
@@ -186,7 +177,12 @@ extension TodoRepository {
     }
 
     func replay(_ operation: TodoMutationOperation) async throws -> TodoMutationResult {
-        try await drainServerOperation(operation, familyId: operation.familyId)
+        let receipt = try await drainServerOperation(operation, familyId: operation.familyId)
+        if receipt.acknowledgement == .deferred {
+            operationDrainFamilies.insert(pendingOperationDrainKey(familyId: operation.familyId))
+            scheduleOperationDrainRetry(familyId: operation.familyId)
+        }
+        return receipt.result
     }
 
     private func drainQueuedOperation(
@@ -194,8 +190,7 @@ extension TodoRepository {
         familyId: String
     ) async -> Bool {
         do {
-            try await performQueuedOperation(operation, familyId: familyId)
-            return true
+            return try await performQueuedOperation(operation, familyId: familyId)
         } catch {
             return await persistDrainFailure(error, operation: operation, familyId: familyId)
         }
@@ -204,12 +199,14 @@ extension TodoRepository {
     private func performQueuedOperation(
         _ operation: TodoMutationOperation,
         familyId: String
-    ) async throws {
+    ) async throws -> Bool {
         switch operation.type {
         case .guideCreate:
             try await drainGuideCreate(operation, familyId: familyId)
+            return true
         default:
-            _ = try await drainServerOperation(operation, familyId: familyId)
+            let receipt = try await drainServerOperation(operation, familyId: familyId)
+            return receipt.acknowledgement == .confirmed
         }
     }
 
@@ -255,32 +252,40 @@ extension TodoRepository {
     private func drainServerOperation(
         _ operation: TodoMutationOperation,
         familyId: String
-    ) async throws -> TodoMutationResult {
+    ) async throws -> TodoMutationReplayReceipt {
         guard let serverMutationAPI else {
             throw TodoRepositoryMutationError.unsupportedServerAuthoritativeMutation
         }
         let result = try await serverMutationAPI.apply(operation)
-        if let operationAcknowledgementOverride {
-            try await operationAcknowledgementOverride(operation)
-            return result
-        }
-        let operationRef = operationReference(familyId: familyId, operationID: operation.id)
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            db.runTransaction(
-                Self.makeOperationAcknowledgementTransactionBlock(
-                    operationRef: operationRef,
-                    familyId: familyId
-                ),
-                completion: { _, error in
-                    if let error {
-                        continuation.resume(throwing: error)
-                    } else {
-                        continuation.resume(returning: ())
-                    }
+        do {
+            if let operationAcknowledgementOverride {
+                try await operationAcknowledgementOverride(operation)
+            } else {
+                let operationRef = db.collection("family").document(familyId)
+                    .collection("operations").document(operation.id)
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                    db.runTransaction(
+                        Self.makeOperationAcknowledgementTransactionBlock(
+                            operationRef: operationRef,
+                            familyId: familyId
+                        ),
+                        completion: { _, error in
+                            if let error {
+                                continuation.resume(throwing: error)
+                            } else {
+                                continuation.resume(returning: ())
+                            }
+                        }
+                    )
                 }
-            )
+            }
+            return TodoMutationReplayReceipt(result: result, acknowledgement: .confirmed)
+        } catch {
+            // The server has committed. Keep the operation queued for idempotent
+            // replay rather than reporting the committed mutation as a failure.
+            CrashLogger.log("[TodoRepo] committed operation acknowledgement deferred: \(error)")
+            return TodoMutationReplayReceipt(result: result, acknowledgement: .deferred)
         }
-        return result
     }
 
     nonisolated private static func makeOperationAcknowledgementTransactionBlock(
@@ -312,7 +317,4 @@ extension TodoRepository {
     private func operationReference(familyId: String, operationID: String) -> DocumentReference {
         db.collection("family").document(familyId).collection("operations").document(operationID) }
 
-    private func finishOperationDrain(familyId: String) {
-        operationDrainFamilies.subtract([familyId, pendingOperationDrainKey(familyId: familyId)])
-    }
 }

@@ -85,6 +85,7 @@ enum TodoLifecycleAPIError: LocalizedError, Equatable, Sendable {
     case invalidRequest(String)
     case network(String)
     case stale
+    case activityTooLarge
     case schema(String)
     case permissionDenied
     case notFound
@@ -100,6 +101,12 @@ enum TodoLifecycleAPIError: LocalizedError, Equatable, Sendable {
             return "Lifecycle API network failure: \(message)"
         case .stale:
             return "The lifecycle data changed before this request completed."
+        case .activityTooLarge:
+            return AppStrings.localized(
+                "schedule.error.activity_too_large",
+                defaultValue: "This change is too large to save its complete history. "
+                    + "Divide the change into smaller scopes."
+            )
         case .schema(let message):
             return "Invalid lifecycle API response: \(message)"
         case .permissionDenied:

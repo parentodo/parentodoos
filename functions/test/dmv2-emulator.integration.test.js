@@ -178,10 +178,83 @@ test("auth, scope, schema, stale revision rejection leaves seeded Todo unchanged
   const before = await read(ref);
   await expectError("commitChainShift", null, {}, "UNAUTHENTICATED");
   await expectError("commitChainShift", user.idToken, { targetTodoId: todoId, chainIntent: {}, expectedUpdatedAtByTodoId: {} }, "INVALID_ARGUMENT");
-  await expectError("commitChainShift", user.idToken, { operationId: id("outside-op"), targetTodoId: id("outside"), chainIntent: { kind: "pinned", window_start: "2026-07-02", window_end: "2026-07-02" }, expectedUpdatedAtByTodoId: {} }, "FAILED_PRECONDITION");
+  await expectError("commitChainShift", user.idToken, { operationId: id("outside-op"), targetTodoId: id("outside"), chainIntent: { kind: "pinned", window_start: "2026-07-02", window_end: "2026-07-02" }, expectedUpdatedAtByTodoId: { [id("outside")]: iso(seeded.updated_at) } }, "FAILED_PRECONDITION");
   await expectError("commitChainShift", user.idToken, { operationId: id("stale-op"), targetTodoId: todoId, chainIntent: { kind: "pinned", window_start: "2026-07-02", window_end: "2026-07-02" }, expectedUpdatedAtByTodoId: { [todoId]: new Date(0).toISOString() } }, "FAILED_PRECONDITION");
   assert.deepEqual(await read(ref), before);
   assert.equal(seeded.status, "pending");
+});
+
+test("full chain Activity below the byte bound commits intact and oversized requests write nothing", async () => {
+  const { activitySizeUpperBound, MAX_ACTIVITY_BYTES } = require("../src/activity-size");
+  for (const oversized of [false, true]) {
+    const { user, familyRef, parentId } = await fixture(`size-${oversized}`);
+    const memo = oversized ? "한".repeat(3667) : "한".repeat(2666) + "😀";
+    const revisions = {};
+    const todoIds = [];
+    const batch = db.batch();
+    const at = timestamp();
+    for (let index = 0; index < 50; index += 1) {
+      const todoId = `size-${String(index).padStart(2, "0")}-${runId}`;
+      todoIds.push(todoId);
+      revisions[todoId] = at.toDate().toISOString();
+      batch.set(familyRef.collection("todos").doc(todoId), {
+        title: `Todo ${index}`, status: "pending", memo, subscription_id: id("size-sub"),
+        subject_member_id: parentId, window_start: "2026-07-01", window_end: "2026-07-01",
+        precision: "day", schedule_rule: { distance: { day: 1 } },
+        shift_intent: { kind: "relativeOffset", offset: { day: 0 } }, created_at: at, updated_at: at,
+      });
+    }
+    const operationId = id(`size-operation-${oversized}`);
+    const operationRef = familyRef.collection("operations").doc(operationId);
+    batch.set(operationRef, {
+      schema_version: 1, type: "scheduleShift", actor_uid: user.uid, actor_member_id: parentId, state: "queued",
+      payload: { actor_member_id: parentId, target_todo_id: todoIds[0], affected_todo_ids: todoIds,
+        offset: { day: 1 }, expected_updated_at_by_todo_id: Object.fromEntries(todoIds.map((todoId) => [todoId, at])) },
+      created_at: at, updated_at: at,
+    });
+    await batch.commit();
+    const request = { operationId, targetTodoId: todoIds[0], chainIntent: { kind: "relativeOffset", offset: { day: 1 } },
+      expectedUpdatedAtByTodoId: revisions };
+    async function state() {
+      const result = {};
+      for (const name of ["todos", "activities", "operations"]) {
+        const snapshot = await familyRef.collection(name).get();
+        result[name] = snapshot.docs.map((doc) => [doc.id, doc.data()]).sort(([a], [b]) => a.localeCompare(b));
+      }
+      return result;
+    }
+    const before = await state();
+    if (oversized) {
+      for (const attempt of [request, request, { ...request, operationId: id("size-unregistered") }]) {
+        const rejected = await expectError("commitChainShift", user.idToken, attempt, "FAILED_PRECONDITION");
+        assert.equal(rejected.body.error.message, "activity_size_exceeded");
+        assert.deepEqual(await state(), before, "rejected request must preserve every Todo, Activity and operation");
+      }
+    } else {
+      const result = await callable("commitChainShift", user.idToken, request);
+      assert.equal(result.response.status, 200, JSON.stringify(result.body));
+      assert.equal(result.body.data.updatedTodos.length, 50);
+      const receiptRef = familyRef.collection("activities").doc(result.body.data.activityId);
+      const receipt = await read(receiptRef);
+      assert.equal(receipt.before_snapshot.length, 50);
+      assert.equal(receipt.after_snapshot.length, 50);
+      for (const row of [...receipt.before_snapshot, ...receipt.after_snapshot]) assert.equal(row.memo, memo);
+      assert.equal(receipt.request_binding.version, 1);
+      assert.ok(activitySizeUpperBound(receiptRef.path, receipt) < MAX_ACTIVITY_BYTES);
+      assert.equal(JSON.parse(receipt.request_binding.canonical_request).expected_updated_at_by_todo_id[todoIds[0]], revisions[todoIds[0]]);
+      for (const todoId of todoIds) {
+        const todo = await read(familyRef.collection("todos").doc(todoId));
+        assert.equal(todo.window_start, "2026-07-02");
+        assert.equal(todo.memo, memo);
+      }
+      assert.deepEqual(await read(operationRef), before.operations[0][1]);
+      const after = await state();
+      const replay = await callable("commitChainShift", user.idToken, request);
+      assert.equal(replay.body.data.replayed, true);
+      assert.deepEqual(await state(), after);
+      console.log(`intact fifty-Todo Activity conservative bytes=${activitySizeUpperBound(receiptRef.path, receipt)}`);
+    }
+  }
 });
 
 test("authenticated chain shift persists canonical dates and one deterministic Activity", async () => {
@@ -203,6 +276,23 @@ test("authenticated chain shift persists canonical dates and one deterministic A
   assert.equal(rows.length, 1);
   assert.equal(rows[0].action, ".todoShifted");
   assert.deepEqual(rows[0].target_todo_ids, [todoId]);
+  assert.equal(rows[0].request_binding.version, 1);
+  const bound = JSON.parse(rows[0].request_binding.canonical_request);
+  assert.equal(bound.actor_uid, user.uid);
+  assert.equal(bound.target_todo_id, todoId);
+  assert.deepEqual(bound.chain_intent, {
+    kind: "pinned", window_start: "2026-07-02", window_end: "2026-07-02",
+  });
+  assert.equal((await familyRef.collection("operations").get()).empty, true);
+  await familyRef.collection("todos").doc(todoId).delete();
+  const replay = await callable("commitChainShift", user.idToken, {
+    operationId: id("chain-op"), targetTodoId: todoId, chainIntent: bound.chain_intent,
+    expectedUpdatedAtByTodoId: { [todoId]: iso(seeded.updated_at) },
+  });
+  assert.equal(replay.response.ok, true, JSON.stringify(replay.body));
+  assert.deepEqual(replay.body.data, { ...result.body.data, replayed: true });
+  assert.equal((await familyRef.collection("todos").doc(todoId).get()).exists, false);
+  assert.equal((await activities(familyRef, todoId)).length, 1);
 });
 
 test("E1b direct client schedule writes are denied and authoritative Todo is unchanged", async () => {
@@ -952,10 +1042,21 @@ test("non-first chain shift uses chronological scope, preserves predecessor, and
   const later = await seedTodo(familyRef, laterId, {
   subscription_id: subscriptionId, window_start: "2026-07-15", window_end: "2026-07-15", sort_order: 30,
   });
-  const intent = { kind: "relativeOffset", offset: { week_of_year: 1 } };
+  const intent = { kind: "relativeOffset", offset: { year: 0, month: 0, week_of_year: 1, day: 0 } };
   const expected = { [targetId]: iso(target.updated_at), [laterId]: iso(later.updated_at) };
+  const operationId = id("chain-replay-op");
+  const registered = await clientPatch(`${familyRef.path}/operations/${operationId}`, user.idToken, {
+    schema_version: 1, type: "scheduleShift", actor_uid: user.uid, actor_member_id: parentId,
+    payload: {
+      target_todo_id: targetId, affected_todo_ids: [targetId, laterId], offset: { week_of_year: 1 },
+      actor_member_id: parentId,
+      expected_updated_at_by_todo_id: { [targetId]: target.updated_at, [laterId]: later.updated_at },
+    },
+    state: "queued", attempt_count: 0, last_error_code: null, created_at: timestamp(), updated_at: timestamp(),
+  });
+  assert.equal(registered.ok, true, await registered.text());
   const first = await callable("commitChainShift", user.idToken, {
-    operationId: id("chain-replay-op"),
+    operationId,
     targetTodoId: targetId, chainIntent: intent, expectedUpdatedAtByTodoId: expected,
   });
   assert.equal(first.response.ok, true, JSON.stringify(first.body));
@@ -979,6 +1080,9 @@ test("non-first chain shift uses chronological scope, preserves predecessor, and
   const rows = await activities(familyRef, targetId);
   assert.equal(rows.length, 1);
   assert.deepEqual(rows[0].target_todo_ids, [laterId, targetId].sort());
+  const bound = JSON.parse(rows[0].request_binding.canonical_request);
+  assert.equal(bound.target_todo_id, targetId);
+  assert.deepEqual(Object.keys(bound.expected_updated_at_by_todo_id).sort(), [laterId, targetId].sort());
   const replay = await callable("commitChainShift", user.idToken, {
     operationId: id("chain-replay-op"),
     targetTodoId: targetId, chainIntent: intent, expectedUpdatedAtByTodoId: expected,
