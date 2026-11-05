@@ -17,84 +17,95 @@ public struct DSFontConfig {
 }
 
 public enum DSFont {
-  /// heading.lg
+  public static let displayTitle = DSFontConfig(
+    family: "Zen Maru Gothic",
+    size: 20,
+    weight: 900,
+    lineHeight: 1.2,
+    letterSpacing: 0
+  )
+  public static let displayValue = DSFontConfig(
+    family: "Zen Maru Gothic",
+    size: 48,
+    weight: 900,
+    lineHeight: 1.6,
+    letterSpacing: 0
+  )
   public static let headingLg = DSFontConfig(
-    family: "Nunito, Pretendard",
+    family: "Zen Maru Gothic",
     size: 40,
     weight: 700,
     lineHeight: 1.2,
     letterSpacing: 0
   )
-  /// heading.md
   public static let headingMd = DSFontConfig(
-    family: "Nunito, Pretendard",
-    size: 32,
+    family: "Zen Maru Gothic",
+    size: 24,
     weight: 700,
-    lineHeight: 1.2,
+    lineHeight: 1.417,
     letterSpacing: 0
   )
-  /// heading.sm
   public static let headingSm = DSFontConfig(
-    family: "Nunito, Pretendard",
-    size: 25,
-    weight: 600,
-    lineHeight: 1.35,
+    family: "Zen Maru Gothic",
+    size: 20,
+    weight: 700,
+    lineHeight: 1.6,
     letterSpacing: 0
   )
-  /// body.lg
   public static let bodyLg = DSFontConfig(
-    family: "Nunito, Pretendard",
+    family: "Zen Maru Gothic",
     size: 20,
-    weight: 400,
-    lineHeight: 1.5,
+    weight: 700,
+    lineHeight: 1.6,
     letterSpacing: 0
   )
-  /// body.md
   public static let bodyMd = DSFontConfig(
-    family: "Nunito, Pretendard",
+    family: "Zen Maru Gothic",
     size: 16,
-    weight: 400,
-    lineHeight: 1.5,
+    weight: 700,
+    lineHeight: 1.625,
     letterSpacing: 0
   )
-  /// body.sm
   public static let bodySm = DSFontConfig(
-    family: "Nunito, Pretendard",
-    size: 13,
-    weight: 400,
-    lineHeight: 1.5,
+    family: "Zen Maru Gothic",
+    size: 14,
+    weight: 700,
+    lineHeight: 1.571,
     letterSpacing: 0
   )
-  /// label.lg
   public static let labelLg = DSFontConfig(
-    family: "Nunito, Pretendard",
-    size: 20,
-    weight: 500,
-    lineHeight: 1.2,
+    family: "Zen Maru Gothic",
+    size: 18,
+    weight: 700,
+    lineHeight: 1.222,
     letterSpacing: 0
   )
-  /// label.md
   public static let labelMd = DSFontConfig(
-    family: "Nunito, Pretendard",
+    family: "Zen Maru Gothic",
     size: 16,
-    weight: 500,
-    lineHeight: 1.2,
+    weight: 700,
+    lineHeight: 1.625,
     letterSpacing: 0
   )
-  /// label.sm
   public static let labelSm = DSFontConfig(
-    family: "Nunito, Pretendard",
-    size: 13,
-    weight: 500,
-    lineHeight: 1.2,
+    family: "Zen Maru Gothic",
+    size: 14,
+    weight: 700,
+    lineHeight: 1.571,
     letterSpacing: 0
   )
-  /// caption.default
   public static let captionDefault = DSFontConfig(
-    family: "Nunito, Pretendard",
-    size: 13,
-    weight: 400,
-    lineHeight: 1.35,
+    family: "Zen Maru Gothic",
+    size: 12,
+    weight: 700,
+    lineHeight: 1.583,
+    letterSpacing: 0
+  )
+  public static let tag = DSFontConfig(
+    family: "Zen Maru Gothic",
+    size: 10,
+    weight: 700,
+    lineHeight: 1.4,
     letterSpacing: 0
   )
 }

@@ -156,6 +156,24 @@ final class LoginUITest: XCTestCase {
         add(debug)
     }
 
+    func testCaptureChildCountScreens() throws {
+        try performLogin()
+
+        let noButton = app.buttons["invite-no-start-fresh"]
+        if noButton.waitForExistence(timeout: 3) {
+            noButton.tap()
+        }
+
+        let single = app.buttons["onboarding-child-count-single"]
+        XCTAssertTrue(single.waitForExistence(timeout: 15), "Child count screen did not appear")
+        single.tap()
+
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "child-count-selected"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     private func performLogin() throws {
         // Start screen → Next (splash takes longer on fresh install)
         let startNext = app.buttons["start-next-button"]

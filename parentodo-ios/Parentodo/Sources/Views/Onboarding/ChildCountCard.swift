@@ -26,10 +26,8 @@ struct ChildCountCard: View {
         .overlay(
             RoundedRectangle(cornerRadius: OnboardingLayout.cardCornerRadius)
                 .stroke(
-                    isSelected
-                        ? Color.onboardingSelectionBorder
-                        : Color.onboardingBorder,
-                    lineWidth: isSelected ? 3 : 1
+                    isSelected ? Color.onboardingSelectionBorder : .clear,
+                    lineWidth: 2
                 )
         )
     }
@@ -67,35 +65,10 @@ struct ChildCountCard: View {
     }
 
     private var cardLabel: some View {
-        HStack(spacing: DSSpacing.gapSm) {
-            Text(label)
-                .font(.zenMaru(18, relativeTo: .headline))
-                .foregroundStyle(.primary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Spacer(minLength: DSSpacing.gapSm)
-
-            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                .parentodoFont(24)
-                .foregroundStyle(
-                    isSelected
-                        ? Color.onboardingSelectionBorder
-                        : Color.onboardingSecondaryText
-                )
-                .accessibilityHidden(true)
-
-            if isSelected {
-                Text(
-                    AppStrings.localized(
-                        "onboarding.selection.selected",
-                        defaultValue: "Selected"
-                    )
-                )
-                .font(.zenMaruMedium(13, relativeTo: .callout))
-                .foregroundStyle(Color.onboardingSelectionBorder)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityHidden(true)
-            }
-        }
+        Text(label)
+            .font(.zenMaru(20, relativeTo: .title3))
+            .foregroundStyle(Color.onboardingPhotoInk)
+            .multilineTextAlignment(.trailing)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

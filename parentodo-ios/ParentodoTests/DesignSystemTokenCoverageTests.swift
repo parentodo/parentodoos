@@ -78,7 +78,7 @@ struct DesignSystemTokenCoverageTests {
             DSFont.captionDefault,
         ]
         for font in fonts {
-            #expect(font.family.contains("Nunito"))
+            #expect(font.family == "Zen Maru Gothic")
             #expect(font.size > 0)
             #expect(font.lineHeight > 0)
             _ = font.swiftUIFont

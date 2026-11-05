@@ -84,7 +84,6 @@ struct BottomActionButton: View {
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: OnboardingLayout.controlMinHeight)
                     .padding(.horizontal, DSSpacing.componentPaddingXLg)
-                    .padding(.vertical, DSSpacing.componentPaddingYSm)
                     .foregroundStyle(Color.onboardingPrimaryActionForeground)
                     .background(Color.onboardingPrimaryActionBackground)
                     .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius))
@@ -111,7 +110,7 @@ struct DualBottomButtons: View {
     var onNext: () -> Void
 
     var body: some View {
-        HStack(spacing: DSSpacing.gapXl) {
+        HStack(spacing: DSSpacing.sectionGap) {
             Button(action: onBack) {
                 Text(backTitle)
                     .font(.zenMaru(16, relativeTo: .headline))
@@ -119,21 +118,15 @@ struct DualBottomButtons: View {
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: OnboardingLayout.controlMinHeight)
                     .padding(.horizontal, DSSpacing.componentPaddingXSm)
-                    .padding(.vertical, DSSpacing.componentPaddingYSm)
                     .foregroundStyle(
                         backDisabled
                             ? Color.onboardingPrimaryActionDisabledForeground
-                            : Color.onboardingPrimaryActionBackground
+                            : Color.onboardingPrimaryActionForeground
                     )
-                    .background(Color.onboardingSurface)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius)
-                            .stroke(
-                                backDisabled
-                                    ? Color.onboardingBorder
-                                    : Color.onboardingSelectionBorder,
-                                lineWidth: 1
-                            )
+                    .background(
+                        backDisabled
+                            ? Color.onboardingPrimaryActionDisabledBackground
+                            : Color.onboardingPrimaryActionBackground
                     )
                     .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius))
             }
@@ -147,7 +140,6 @@ struct DualBottomButtons: View {
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: OnboardingLayout.controlMinHeight)
                     .padding(.horizontal, DSSpacing.componentPaddingXSm)
-                    .padding(.vertical, DSSpacing.componentPaddingYSm)
                     .foregroundStyle(
                         nextDisabled
                             ? Color.onboardingPrimaryActionDisabledForeground
