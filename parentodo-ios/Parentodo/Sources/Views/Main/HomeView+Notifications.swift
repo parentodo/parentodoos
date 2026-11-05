@@ -3,7 +3,7 @@ import SwiftUI
 extension HomeView {
     var notificationBlocked: Bool {
         !isActive || notificationInbox.hasActivePresentation || showNewTodo || showFilter
-            || scheduleEditTodo != nil || pendingCompletionTodo != nil
+            || scheduleEditTodo != nil || pendingCompletionTodo != nil || showArchivedTodos
             || notificationViewModel.sheetIsPresented || lifecycleViewModel.isSoftDeleteConfirmationPresented
             || lifecycleViewModel.isPermanentDeleteConfirmationPresented
             || lifecycleViewModel.errorMessage != nil || store.guideUpgradeNotice != nil

@@ -4,6 +4,7 @@ struct HomeView: View {
     @Environment(AppState.self) var appState
     @Environment(FamilyDataStore.self) var store
     @Environment(NotificationResponseInbox.self) var notificationInbox
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     let isActive: Bool
     @State var notificationViewModel = HomeNotificationViewModel()
     @Binding var showNewTodo: Bool
@@ -14,6 +15,7 @@ struct HomeView: View {
     @State var scheduleEditTodo: Todo?
     @State private var completionUndoPrompt: CompletionUndoPrompt?
     @State var pendingCompletionTodo: Todo?
+    @State var showArchivedTodos = false
 
     init(showNewTodo: Binding<Bool>, showFilter: Binding<Bool>, isActive: Bool = true) {
         self.isActive = isActive
@@ -52,6 +54,9 @@ private extension HomeView {
     }
     private var homeContent: some View {
         guideUpdateAlert(completionDateSheet(scheduleEditSheet(lifecycleAlerts(homeList))))
+            .sheet(isPresented: $showArchivedTodos) {
+                ArchivedTodosView()
+            }
     }
     private var homeList: some View {
         VStack(spacing: .zero) {
@@ -62,7 +67,7 @@ private extension HomeView {
     private var homeHeader: some View {
         HStack {
             Text(AppStrings.localized("home.title", defaultValue: "All Todos"))
-                .font(.system(size: 22, weight: .bold))
+                .parentodoFont(22, weight: .bold)
             Spacer()
             if store.hasHomeFilters {
                 Button(AppStrings.localized("home.action.clear", defaultValue: "Clear")) {
@@ -78,12 +83,30 @@ private extension HomeView {
                 showFilter = true
             } label: {
                 Image(systemName: filterSystemImage)
-                    .font(.system(size: 22))
+                    .parentodoFont(22)
                     .foregroundColor(.parentodoPinkDark)
             }
             .accessibilityLabel(
                 AppStrings.localized("home.accessibility.filter_todos", defaultValue: "Filter todos")
             )
+            Button {
+                showNewTodo = true
+            } label: {
+                Image(systemName: "plus.circle.fill")
+                    .parentodoFont(22)
+                    .foregroundColor(.parentodoPinkDark)
+            }
+            .accessibilityLabel(AppStrings.localized("home.accessibility.add_todo", defaultValue: "Add todo"))
+            .accessibilityIdentifier("home-add-todo-header-button")
+            Button {
+                showArchivedTodos = true
+            } label: {
+                Image(systemName: "archivebox")
+                    .parentodoFont(22)
+                    .foregroundColor(.parentodoPinkDark)
+            }
+            .accessibilityLabel(AppStrings.localized("archived.open", defaultValue: "Archived todos"))
+            .accessibilityIdentifier("home-archived-button")
         }
         .padding(.horizontal, DSSpacing.screenMarginMd)
         .padding(.top, DSSpacing.componentPaddingYSm)
@@ -102,9 +125,18 @@ private extension HomeView {
                     AdBannerView()
                         .padding(.horizontal, DSSpacing.screenMarginMd)
                         .padding(.bottom, DSSpacing.componentPaddingYMd)
+                    if !store.isLoaded, store.lastError == nil {
+                        ProgressView(AppStrings.localized("home.loading", defaultValue: "Loading todos…"))
+                            .padding(.vertical, DSSpacing.componentPaddingYMd)
+                            .accessibilityIdentifier("home-loading")
+                    } else if !store.isLoaded, let loadError = store.lastError {
+                        homeLoadError(loadError)
+                    } else if !store.hasVisibleHomeTodos {
+                        emptyHomeState
+                    }
                     notificationTargetRow(proxy)
                     rescheduleSection(proxy)
-                    ForEach(HomeViewModel.nonRescheduleCategories) { category in
+                    ForEach(store.visibleHomeCategories) { category in
                         timeSection(category, items: store.todosFor(category), proxy: proxy)
                     }
                 }
@@ -136,88 +168,6 @@ private extension HomeView {
                     .task(id: notificationDeliveryKey) { acknowledgeVisibleNotification(row.todo) }
                 }
             }
-        }
-    }
-}
-private extension HomeView {
-    private func lifecycleAlerts<Content: View>(_ content: Content) -> some View {
-        permanentDeleteAlert(softDeleteAlert(content)).alert(
-            AppStrings.localized("home.alert.error.title", defaultValue: "Lifecycle Error"),
-            isPresented: Binding(
-                get: { lifecycleViewModel.errorMessage != nil },
-                set: { if !$0 { lifecycleViewModel.errorMessage = nil } }
-            )
-        ) {
-            Button(AppStrings.localized("app.action.confirm", defaultValue: "Confirm"), role: .cancel) {
-                lifecycleViewModel.errorMessage = nil
-            }
-        } message: {
-            Text(lifecycleViewModel.errorMessage ?? "")
-        }
-    }
-    private func softDeleteAlert<Content: View>(_ content: Content) -> some View {
-        content.alert(
-            AppStrings.localized("home.alert.delete.title", defaultValue: "Delete Todo"),
-            isPresented: Binding(
-                get: { lifecycleViewModel.isSoftDeleteConfirmationPresented },
-                set: { if !$0 { lifecycleViewModel.cancelSoftDeleteConfirmation() } }
-            )
-        ) {
-            Button(AppStrings.localized("app.action.cancel", defaultValue: "Cancel"), role: .cancel) {
-                lifecycleViewModel.cancelSoftDeleteConfirmation()
-            }
-            Button(AppStrings.localized("home.lifecycle.delete", defaultValue: "Delete"), role: .destructive) {
-                collapseExpandedTodo()
-                lifecycleViewModel.confirmSoftDelete(store: store)
-            }
-        } message: {
-            Text(AppStrings.localized(
-                "home.alert.delete.message",
-                defaultValue: "Moves the selected todo to deleted todos."
-            ))
-        }
-    }
-    private func permanentDeleteAlert<Content: View>(_ content: Content) -> some View {
-        content.alert(
-            AppStrings.localized("home.alert.permanent_delete.title", defaultValue: "Permanent Delete"),
-            isPresented: Binding(
-                get: { lifecycleViewModel.isPermanentDeleteConfirmationPresented },
-                set: { if !$0 { lifecycleViewModel.cancelPermanentDeleteConfirmation() } }
-            )
-        ) {
-            Button(AppStrings.localized("app.action.cancel", defaultValue: "Cancel"), role: .cancel) {
-                lifecycleViewModel.cancelPermanentDeleteConfirmation()
-            }
-            Button(
-                AppStrings.localized("home.lifecycle.permanent_delete", defaultValue: "Permanent Delete"),
-                role: .destructive
-            ) {
-                collapseExpandedTodo()
-                lifecycleViewModel.confirmPermanentDelete(store: store)
-            }
-        } message: {
-            Text(
-                AppStrings.localized(
-                    "home.alert.permanent_delete.message",
-                    defaultValue: "Permanently deletes the selected deleted todo."
-                )
-            )
-        }
-    }
-
-    private func guideUpdateAlert<Content: View>(_ content: Content) -> some View {
-        content.alert(
-            AppStrings.localized("home.alert.guide_update.title", defaultValue: "Guide Update"),
-            isPresented: Binding(
-                get: { store.guideUpgradeNotice != nil },
-                set: { if !$0 { store.guideUpgradeNotice = nil } }
-            )
-        ) {
-            Button(AppStrings.localized("app.action.confirm", defaultValue: "Confirm"), role: .cancel) {
-                store.guideUpgradeNotice = nil
-            }
-        } message: {
-            Text(store.guideUpgradeNotice ?? "")
         }
     }
 }
@@ -265,7 +215,7 @@ extension HomeView {
             completionUndoPrompt = prompt
         }
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(10))
+            try? await Task.sleep(for: .seconds(voiceOverEnabled ? 45 : 10))
             if completionUndoPrompt?.id == prompt.id {
                 withAnimation(.spring()) {
                     completionUndoPrompt = nil

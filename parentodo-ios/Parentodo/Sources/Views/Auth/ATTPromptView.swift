@@ -14,7 +14,7 @@ struct ATTPromptView: View {
             Spacer()
 
             Image(systemName: "hand.raised.fill")
-                .font(.system(size: 60))
+                .parentodoFont(60)
                 .foregroundStyle(Color.parentodoPink)
 
             Text("Privacy Settings")

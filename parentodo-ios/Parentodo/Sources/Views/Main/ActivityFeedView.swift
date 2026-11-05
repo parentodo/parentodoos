@@ -79,6 +79,8 @@ struct ActivityFeedView: View {
             ProgressView(AppStrings.localized("activity.loading", defaultValue: "Loading activity…"))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityIdentifier("activity-loading")
+        } else if let feedError = store.activityFeedError {
+            ActivityFeedErrorView(message: feedError) { reload() }
         } else if filteredActivities.isEmpty {
             ContentUnavailableView(
                 AppStrings.localized("activity.empty.title", defaultValue: "No matching activity"),

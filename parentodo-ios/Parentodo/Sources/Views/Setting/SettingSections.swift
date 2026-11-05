@@ -28,7 +28,7 @@ struct SettingFamilySection: View {
                 Spacer()
                 Button(action: onInvite) {
                     Image(systemName: "plus.circle.fill")
-                        .font(.system(size: 22))
+                        .parentodoFont(22)
                         .foregroundColor(.parentodoPinkDark)
                 }
                 .disabled(isCreatingInvite)
@@ -63,7 +63,7 @@ private struct SettingFamilyMemberRow: View {
 
             VStack(alignment: .leading, spacing: Layout.iconTextSpacing) {
                 Text(member.name)
-                    .font(.system(size: 16, weight: .medium))
+                    .parentodoFont(16, weight: .medium)
                     .foregroundColor(.parentodoText)
                 if member.isArchived && !member.isParent {
                     Text(AppStrings.localized("settings.member.archived", defaultValue: "Archived"))
@@ -84,7 +84,7 @@ private struct SettingFamilyMemberRow: View {
             Button(AppStrings.localized("settings.member.restore", defaultValue: "Restore")) {
                 onRestore(member)
             }
-            .font(.system(size: 14, weight: .medium))
+            .parentodoFont(14, weight: .medium)
             .foregroundColor(.parentodoPinkDark)
         } else if !member.isParent || member.userId == currentUserID {
             Button(actionTitle) {
@@ -94,7 +94,7 @@ private struct SettingFamilyMemberRow: View {
                     onArchive(member)
                 }
             }
-            .font(.system(size: 14, weight: .medium))
+            .parentodoFont(14, weight: .medium)
             .foregroundColor(.parentodoPinkDark)
         }
     }
@@ -115,12 +115,12 @@ struct SettingActiveGuidesSection: View {
             ForEach(rows) { row in
                 HStack(spacing: DSSpacing.gapMd) {
                     Text(row.icon)
-                        .font(.system(size: 20))
+                        .parentodoFont(20)
                         .frame(width: Layout.iconFrameSize, height: Layout.iconFrameSize)
 
                     VStack(alignment: .leading, spacing: Layout.textSpacing) {
                         Text(row.title)
-                            .font(.system(size: 16))
+                            .parentodoFont(16)
                             .foregroundColor(.parentodoText)
                         Text(row.subjectSummary)
                             .font(.body)
@@ -133,14 +133,14 @@ struct SettingActiveGuidesSection: View {
                         Button(AppStrings.localized("settings.guide.upgrade", defaultValue: "Upgrade")) {
                             onUpgrade(row.record)
                         }
-                        .font(.system(size: 14))
+                        .parentodoFont(14)
                         .foregroundColor(.parentodoPinkDark)
                     }
 
                     Button(AppStrings.localized("settings.guide.remove", defaultValue: "Remove"), role: .destructive) {
                         onRemove(row.record)
                     }
-                    .font(.system(size: 14))
+                    .parentodoFont(14)
                 }
             }
         }

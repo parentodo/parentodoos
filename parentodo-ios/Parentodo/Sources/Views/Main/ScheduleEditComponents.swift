@@ -22,7 +22,7 @@ struct ScheduleStepperContent: View {
     var body: some View {
         VStack(spacing: ScheduleEditLayout.contentSpacing) {
             Text(AppStrings.localized("schedule.title.edit", defaultValue: "Edit Schedule"))
-                .font(.system(size: 18, weight: .bold))
+                .parentodoFont(18, weight: .bold)
                 .frame(maxWidth: .infinity, alignment: .leading)
             ScheduleDateRangeCard(
                 title: AppStrings.localized("schedule.current", defaultValue: "Current"),
@@ -88,7 +88,7 @@ struct ScheduleDatePickerContent: View {
     var body: some View {
         VStack(spacing: ScheduleEditLayout.contentSpacing) {
             Text(AppStrings.localized("schedule.title.calendar", defaultValue: "Calendar & Time"))
-                .font(.system(size: 18, weight: .bold))
+                .parentodoFont(18, weight: .bold)
                 .frame(maxWidth: .infinity, alignment: .leading)
             DatePicker(
                 AppStrings.localized("schedule.date_picker.label", defaultValue: "Select date"),
@@ -121,7 +121,7 @@ struct ScheduleStepperRow: View {
     var body: some View {
         HStack(spacing: DSSpacing.gapLg) {
             Text(label)
-                .font(.system(size: 16, weight: emphasized ? .bold : .medium))
+                .parentodoFont(16, weight: emphasized ? .bold : .medium)
                 .frame(width: ScheduleEditLayout.stepperLabelWidth, alignment: .leading)
             Spacer()
             ScheduleStepperButton(systemName: "chevron.left", action: onMinus)
@@ -151,7 +151,7 @@ struct ScheduleEditErrorText: View {
     var body: some View {
         if let message {
             Text(message)
-                .font(.system(size: 13))
+                .parentodoFont(13)
                 .foregroundColor(.red)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, DSSpacing.screenMarginMd)
@@ -165,7 +165,7 @@ struct ScheduleStepperButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 16, weight: .semibold))
+                .parentodoFont(16, weight: .semibold)
                 .foregroundColor(.primary)
                 .frame(width: ScheduleEditLayout.stepperButtonSize, height: ScheduleEditLayout.stepperButtonSize)
                 .background(
@@ -187,7 +187,7 @@ struct ScheduleSmallActionButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 13, weight: .medium))
+                .parentodoFont(13, weight: .medium)
                 .foregroundColor(foregroundColor)
                 .padding(.horizontal, DSSpacing.componentPaddingXSm)
                 .padding(.vertical, ScheduleEditLayout.smallActionVerticalInset)
@@ -227,9 +227,9 @@ struct ScheduleDateRangeCard: View {
 
     var body: some View {
         VStack(spacing: ScheduleEditLayout.compactSpacing) {
-            if let title { Text(title).font(.system(size: 12, weight: .medium)).foregroundColor(.gray) }
-            Text(range).font(.system(size: 16, weight: .semibold)).foregroundColor(.primary)
-            if let subtitle { Text(subtitle).font(.system(size: 13)).foregroundColor(.secondary) }
+            if let title { Text(title).parentodoFont(12, weight: .medium).foregroundColor(.gray) }
+            Text(range).parentodoFont(16, weight: .semibold).foregroundColor(.primary)
+            if let subtitle { Text(subtitle).parentodoFont(13).foregroundColor(.secondary) }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, DSSpacing.componentPaddingYMd)
@@ -284,7 +284,7 @@ struct ScheduleEditBottomButtons: View {
     ) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 18, weight: .medium))
+                .parentodoFont(18, weight: .medium)
                 .foregroundColor(foregroundColor)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, DSSpacing.componentPaddingYLg)

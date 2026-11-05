@@ -48,7 +48,7 @@ struct HomeTodoRow: View {
             onDelete: { lifecycleViewModel.requestSoftDeleteConfirmation(for: todo, store: store) },
             onArchive: {
                 onCollapse()
-                lifecycleViewModel.performSecondaryLifecycleAction(todo, store: store)
+                lifecycleViewModel.requestArchiveConfirmation(for: todo, store: store)
             },
             onComplete: {
                 onCollapse()
@@ -95,16 +95,16 @@ struct AdBannerView: View {
             HStack {
                 VStack(alignment: .leading, spacing: HomeViewLayout.compactTextSpacing) {
                     Text(AppStrings.localized("home.ad.label", defaultValue: "AD"))
-                        .font(.system(size: 10, weight: .bold))
+                        .parentodoFont(10, weight: .bold)
                         .foregroundColor(.secondary)
                     Text(AppStrings.localized("home.ad.copy", defaultValue: "Supporting your safe family trips."))
-                        .font(.system(size: 14, weight: .medium))
+                        .parentodoFont(14, weight: .medium)
                         .foregroundColor(.primary.opacity(0.8))
                 }
                 .padding(.leading, DSSpacing.screenMarginMd)
                 Spacer()
                 Image(systemName: "car.fill")
-                    .font(.system(size: 28))
+                    .parentodoFont(28)
                     .foregroundColor(.secondary.opacity(0.5))
                     .padding(.trailing, DSSpacing.screenMarginMd)
             }
@@ -122,19 +122,19 @@ struct RescheduleHeaderView: View {
         } label: {
             HStack(spacing: DSSpacing.gapSm) {
                 Text(AppStrings.localized("home.rescheduled.title", defaultValue: "Rescheduled"))
-                    .font(.system(size: 15, weight: .medium))
+                    .parentodoFont(15, weight: .medium)
                     .foregroundColor(.primary)
                 Text("\(count)")
-                    .font(.system(size: 14, weight: .medium))
+                    .parentodoFont(14, weight: .medium)
                     .foregroundColor(.primary.opacity(0.6))
                 Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 12, weight: .medium))
+                    .parentodoFont(12, weight: .medium)
                     .foregroundColor(.primary.opacity(0.4))
                 Spacer()
             }
             .padding(.horizontal, DSSpacing.screenMarginMd)
             .padding(.vertical, DSSpacing.componentPaddingYMd)
-            .background(Color.white)
+            .background(Color.parentodoCardBg)
         }
         .accessibilityIdentifier("home-reschedule-header")
         Divider().padding(.leading, DSSpacing.screenMarginMd)
@@ -148,17 +148,17 @@ struct TimeSectionHeader: View {
     var body: some View {
         HStack {
             Text(category.displayName)
-                .font(.system(size: 15, weight: .semibold))
+                .parentodoFont(15, weight: .semibold)
                 .foregroundColor(.primary)
             if let dateLabel = category.dateLabel {
                 Text(dateLabel)
-                    .font(.system(size: 15, weight: .regular))
+                    .parentodoFont(15, weight: .regular)
                     .foregroundColor(.primary)
             }
             Spacer()
             Button(action: onAdd) {
                 Image(systemName: "plus.circle.fill")
-                    .font(.system(size: 22))
+                    .parentodoFont(22)
                     .foregroundColor(.parentodoPinkDark)
             }
             .accessibilityLabel(AppStrings.localized("home.accessibility.add_todo", defaultValue: "Add todo"))
@@ -166,7 +166,7 @@ struct TimeSectionHeader: View {
         }
         .padding(.horizontal, DSSpacing.screenMarginMd)
         .padding(.vertical, HomeViewLayout.sectionVerticalInset)
-        .background(Color.white)
+        .background(Color.parentodoCardBg)
         Divider().padding(.leading, DSSpacing.screenMarginMd)
     }
 }

@@ -69,8 +69,37 @@ struct TodoItemRowFigma: View {
         }
         .padding(.horizontal, DSSpacing.screenMarginMd)
         .padding(.vertical, DSSpacing.componentPaddingYMd)
-        .background(Color.white)
+        .background(Color.parentodoCardBg)
+    }
+
+    private var statusAndTitle: some View {
+        HStack(spacing: DSSpacing.gapMd) {
+            Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
+                .parentodoFont(22)
+                .foregroundColor(isCompleted ? .parentodoPinkDark : .gray.opacity(0.3))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: HomeViewLayout.compactTextSpacing) {
+                Text(displayTitle ?? todo.title)
+                    .parentodoFont(16)
+                    .foregroundColor(isCompleted ? .secondary : .primary)
+                    .strikethrough(isCompleted)
+                    .lineLimit(1)
+                if let name = memberName {
+                    Text(name).parentodoFont(12).foregroundColor(.parentodoPinkDark)
+                }
+                intervalBadge
+            }
+            Spacer()
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { onExpand?() }
+        .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityLabel)
+        .accessibilityValue(
+            isCompleted
+                ? AppStrings.localized("home.accessibility.row.completed", defaultValue: "Completed")
+                : AppStrings.localized("home.accessibility.row.not_completed", defaultValue: "Not completed")
+        )
         .accessibilityHint(
             isExpanded
                 ? AppStrings.localized(
@@ -82,28 +111,8 @@ struct TodoItemRowFigma: View {
                     defaultValue: "Double tap to expand."
                 )
         )
-    }
-
-    private var statusAndTitle: some View {
-        HStack(spacing: DSSpacing.gapMd) {
-            Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 22))
-                .foregroundColor(isCompleted ? .parentodoPinkDark : .gray.opacity(0.3))
-            VStack(alignment: .leading, spacing: HomeViewLayout.compactTextSpacing) {
-                Text(displayTitle ?? todo.title)
-                    .font(.system(size: 16))
-                    .foregroundColor(isCompleted ? .secondary : .primary)
-                    .strikethrough(isCompleted)
-                    .lineLimit(1)
-                if let name = memberName {
-                    Text(name).font(.system(size: 12)).foregroundColor(.parentodoPinkDark)
-                }
-                intervalBadge
-            }
-            Spacer()
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { onExpand?() }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onExpand?() }
     }
 
     @ViewBuilder
@@ -113,7 +122,7 @@ struct TodoItemRowFigma: View {
             EmptyView()
         case .violated, .unknown:
             Text(intervalBadgeText)
-                .font(.system(size: 11, weight: .semibold))
+                .parentodoFont(11, weight: .semibold)
                 .foregroundColor(intervalStatus == .violated ? .red : .secondary)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
@@ -165,11 +174,16 @@ struct TodoItemRowFigma: View {
                 precision: todo.precision
             )
         )
-        .font(.system(size: 13))
+        .parentodoFont(13)
         .foregroundColor(.secondary)
         .frame(minWidth: HomeViewLayout.todoDateMinimumSize, minHeight: HomeViewLayout.todoDateMinimumSize)
         .contentShape(Rectangle())
         .onTapGesture { onScheduleEdit?() }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint(
+            AppStrings.localized("home.accessibility.row.schedule_hint", defaultValue: "Opens the schedule editor")
+        )
+        .accessibilityAction { onScheduleEdit?() }
     }
 
     private var expansionPanel: some View {

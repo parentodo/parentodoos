@@ -12,7 +12,7 @@ struct InvitePromptView: View {
             ScrollView {
                 VStack(spacing: OnboardingLayout.sectionSpacing) {
                     Image(systemName: "envelope.open.fill")
-                        .font(.system(size: 56))
+                        .parentodoFont(56)
                         .foregroundStyle(Color.onboardingPrimaryActionBackground)
                         .accessibilityHidden(true)
 

@@ -16,7 +16,7 @@ struct SplashView: View {
                     BookPageShape(isLeft: true)
                         .stroke(Color.parentodoPink, lineWidth: 2)
                     Text("P")
-                        .font(.system(size: 28, weight: .semibold))
+                        .parentodoFont(28, weight: .semibold)
                         .foregroundColor(.parentodoPink)
                         .offset(x: -2)
                 }
@@ -28,7 +28,7 @@ struct SplashView: View {
                     BookPageShape(isLeft: false)
                         .stroke(Color.parentodoPink, lineWidth: 2)
                     Text("T")
-                        .font(.system(size: 28, weight: .semibold))
+                        .parentodoFont(28, weight: .semibold)
                         .foregroundColor(.parentodoPink)
                         .offset(x: 2)
                 }

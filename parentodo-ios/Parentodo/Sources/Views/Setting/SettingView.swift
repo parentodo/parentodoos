@@ -12,7 +12,6 @@ struct SettingView: View {
     let userRepository: UserRepositoryProtocol
 
     @State private var viewModel: SettingViewModel?
-    @State private var enabledCategories: Set<TimeCategory> = Set(TimeCategory.allCases)
     @State private var showBackupAlert = false
     @State private var lifecycleError: String?
 
@@ -132,11 +131,11 @@ private extension SettingView {
         Section {
             HStack(spacing: DSSpacing.gapMd) {
                 Image(systemName: "star.fill")
-                    .font(.system(size: 20))
+                    .parentodoFont(20)
                     .foregroundColor(.yellow)
 
                 Text(AppStrings.localized("settings.premium_plan", defaultValue: "Premium Plan (Ad-Free)"))
-                    .font(.system(size: 16, weight: .medium))
+                    .parentodoFont(16, weight: .medium)
                     .foregroundColor(.parentodoText)
 
                 Spacer()
@@ -206,12 +205,12 @@ private extension SettingView {
 
     private func periodBinding(for category: TimeCategory) -> Binding<Bool> {
         Binding(
-            get: { enabledCategories.contains(category) },
+            get: { !store.hiddenHomeCategories.contains(category) },
             set: { isOn in
                 if isOn {
-                    enabledCategories.insert(category)
+                    store.hiddenHomeCategories.remove(category)
                 } else {
-                    enabledCategories.remove(category)
+                    store.hiddenHomeCategories.insert(category)
                 }
             }
         )

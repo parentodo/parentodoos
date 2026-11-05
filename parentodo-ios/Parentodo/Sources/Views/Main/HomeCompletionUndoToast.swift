@@ -22,6 +22,11 @@ struct CompletionUndoToast: View {
         .background(Color.black.opacity(0.86))
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .shadow(radius: 12, y: 4)
+        .onAppear {
+            AccessibilityNotification.Announcement(
+                "\(todoTitle) \(AppStrings.localized("home.toast.completed", defaultValue: "completed"))"
+            ).post()
+        }
     }
 
     private var label: some View {
@@ -47,7 +52,7 @@ struct CompletionUndoToast: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(minHeight: 44)
-            .background(Color.white)
+            .background(Color.parentodoCardBg)
             .clipShape(Capsule())
             .accessibilityLabel(AppStrings.localized("home.toast.undo.accessibility", defaultValue: "Undo completion"))
             .accessibilityHint(

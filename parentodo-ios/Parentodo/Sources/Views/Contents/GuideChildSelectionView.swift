@@ -27,7 +27,7 @@ struct GuideChildSelectionView: View {
                     defaultValue: "Tell us your child's birth date"
                 )
             )
-            .font(.system(size: 16, weight: .semibold))
+            .parentodoFont(16, weight: .semibold)
             .padding(.horizontal, 20)
 
             if availableChildren.isEmpty {
@@ -37,7 +37,7 @@ struct GuideChildSelectionView: View {
                         defaultValue: "This Guide has already been assigned to every child."
                     )
                 )
-                .font(.system(size: 14))
+                .parentodoFont(14)
                 .foregroundColor(.secondary)
                 .padding(.horizontal, 20)
             } else {
@@ -122,7 +122,7 @@ private struct GuideBirthDatePicker: View {
                     childName ?? ""
                 )
             )
-            .font(.system(size: 14))
+            .parentodoFont(14)
             .foregroundColor(.secondary)
 
             DatePicker(
@@ -143,7 +143,7 @@ private struct GuideBirthDatePicker: View {
                 showDatePicker = false
             } label: {
                 Text(AppStrings.localized("app.action.confirm", defaultValue: "Confirm"))
-                    .font(.system(size: 14, weight: .semibold))
+                    .parentodoFont(14, weight: .semibold)
                     .foregroundColor(.white)
                     .padding(.horizontal, DSSpacing.componentPaddingXLg)
                     .padding(.vertical, DSSpacing.componentPaddingYSm)
@@ -169,7 +169,7 @@ struct GuideItemPreviewSection: View {
                     defaultValue: "Select a child"
                 )
             )
-            .font(.system(size: 15))
+            .parentodoFont(15)
             .foregroundColor(.secondary)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 40)
@@ -193,7 +193,7 @@ private struct GuideItemPreview: View {
                         defaultValue: "Todos whose dates have already passed will not be added."
                     )
                 )
-                .font(.system(size: 13))
+                .parentodoFont(13)
                 .foregroundColor(.secondary)
                 .padding(.horizontal, 20)
             }
@@ -202,10 +202,10 @@ private struct GuideItemPreview: View {
                 ForEach(items, id: \.item.id) { entry in
                     HStack {
                         Text(entry.item.displayTitle)
-                            .font(.system(size: 15, weight: .semibold))
+                            .parentodoFont(15, weight: .semibold)
                         Spacer()
                         Text(WindowDisplayFormatter.format(entry.window))
-                            .font(.system(size: 13))
+                            .parentodoFont(13)
                     }
                     .foregroundColor(entry.isPast ? .secondary.opacity(0.5) : .primary)
                     .padding(.horizontal, 20)
@@ -227,10 +227,10 @@ private struct ChildDateCard: View {
     var body: some View {
         VStack(spacing: 4) {
             Text(child.name)
-                .font(.system(size: 14, weight: .semibold))
+                .parentodoFont(14, weight: .semibold)
             if let birthDate = child.birthDate {
                 Text(Self.formatDate(birthDate))
-                    .font(.system(size: 12))
+                    .parentodoFont(12)
                     .foregroundColor(.secondary)
             }
         }
@@ -238,7 +238,7 @@ private struct ChildDateCard: View {
         .padding(.vertical, DSSpacing.componentPaddingYMd)
         .background(
             RoundedRectangle(cornerRadius: GuideContentsLayout.childCardCornerRadius)
-                .fill(isSelected ? Color.parentodoPink.opacity(0.15) : Color.white)
+                .fill(isSelected ? Color.parentodoPink.opacity(0.15) : Color.parentodoCardBg)
         )
         .overlay(
             RoundedRectangle(cornerRadius: GuideContentsLayout.childCardCornerRadius)

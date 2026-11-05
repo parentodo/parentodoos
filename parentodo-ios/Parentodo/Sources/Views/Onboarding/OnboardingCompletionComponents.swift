@@ -78,7 +78,7 @@ struct OnboardingCompletionView: View {
             ScrollView {
                 VStack(spacing: DSSpacing.gapXl) {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 64))
+                        .parentodoFont(64)
                         .foregroundStyle(Color.onboardingPrimaryActionBackground)
                         .accessibilityHidden(true)
 

@@ -22,6 +22,12 @@ extension FamilyDataStore {
         }
     }
 
+    func retryLoad(uid: String) async {
+        lastError = nil
+        isLoaded = false
+        await loadIfNeeded(uid: uid)
+    }
+
     /// Loads a newly created or joined family's actor context before mutations.
     /// The operation is throwing so onboarding can surface preparation failures.
     func prepareFamilyContext(familyId: String, uid: String) async throws {

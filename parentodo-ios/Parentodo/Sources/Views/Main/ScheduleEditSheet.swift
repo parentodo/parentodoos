@@ -52,12 +52,12 @@ struct ScheduleEditSheet: View {
     private var shiftModeView: some View {
         VStack(spacing: ScheduleEditLayout.contentSpacing) {
             Text(AppStrings.localized("schedule.title.edit", defaultValue: "Edit Schedule"))
-                .font(.system(size: 18, weight: .bold))
+                .parentodoFont(18, weight: .bold)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Spacer()
             ScheduleEditTimelineDiagram()
             Text(viewModel.shiftConfirmText)
-                .font(.system(size: 15))
+                .parentodoFont(15)
                 .foregroundColor(.primary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, DSSpacing.screenMarginMd)
@@ -110,7 +110,7 @@ struct ScheduleEditSheet: View {
             viewModel.selectedShiftMode = mode
         } label: {
             Text(label)
-                .font(.system(size: 16, weight: .medium))
+                .parentodoFont(16, weight: .medium)
                 .foregroundColor(selected ? .white : .primary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, ScheduleEditLayout.shiftModeVerticalInset)

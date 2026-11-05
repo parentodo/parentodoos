@@ -70,7 +70,7 @@ struct GuideSelectionCard: View {
         Button(action: onPreview) {
             HStack(alignment: .top, spacing: DSSpacing.gapLg) {
                 Text(guide.icon)
-                    .font(.system(size: 32))
+                    .parentodoFont(32)
                     .frame(
                         width: OnboardingLayout.guideIconSize,
                         height: OnboardingLayout.guideIconSize
@@ -120,7 +120,7 @@ struct GuideSelectionCard: View {
         Button(action: onToggle) {
             VStack(spacing: DSSpacing.gapSm) {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 28))
+                    .parentodoFont(28)
                     .foregroundStyle(
                         isSelected
                             ? Color.onboardingSelectionBorder

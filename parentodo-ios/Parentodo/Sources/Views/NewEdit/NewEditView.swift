@@ -68,7 +68,7 @@ struct NewEditView: View {
             NewEditSectionLabel(title: AppStrings.localized("new_edit.section.title", defaultValue: "Title"))
 
             TextField(AppStrings.localized("new_edit.placeholder.title", defaultValue: "Enter"), text: $viewModel.title)
-                .font(.system(size: 16))
+                .parentodoFont(16)
                 .foregroundColor(.primary)
                 .focused($titleFocused)
                 .onChange(of: viewModel.title) {
@@ -89,6 +89,14 @@ struct NewEditView: View {
                         )
                 )
                 .padding(.horizontal, 24)
+
+            if viewModel.showTitleError {
+                Text(AppStrings.localized("new_edit.error.title_required", defaultValue: "Enter a title."))
+                    .parentodoFont(13)
+                    .foregroundColor(.red)
+                    .padding(.horizontal, 24)
+                    .accessibilityIdentifier("new-edit-title-error")
+            }
         }
     }
 }

@@ -11,6 +11,7 @@ extension FamilyDataStore {
         guard let familyId else { return }
         let requestID = UUID()
         activityFeedRequestID = requestID
+        activityFeedError = nil
         isActivityFeedLoading = true
         defer {
             if activityFeedRequestID == requestID {
@@ -29,6 +30,7 @@ extension FamilyDataStore {
         } catch {
             guard activityFeedRequestID == requestID else { return }
             lastError = error.localizedDescription
+            activityFeedError = error.localizedDescription
             CrashLogger.debugLog("[FamilyDataStore] loadActivityFeed error: \(error)")
         }
     }

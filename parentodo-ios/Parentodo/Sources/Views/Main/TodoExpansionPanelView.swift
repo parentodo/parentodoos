@@ -21,7 +21,7 @@ struct TodoExpansionPanelView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .background(Color.white)
+        .background(Color.parentodoCardBg)
     }
 
     private var photoPlaceholder: some View {
@@ -31,7 +31,7 @@ struct TodoExpansionPanelView: View {
             .frame(height: 120)
             .overlay {
                 Image(systemName: "photo")
-                    .font(.system(size: 28))
+                    .parentodoFont(28)
                     .foregroundColor(.gray.opacity(0.3))
             }
     }
@@ -40,7 +40,7 @@ struct TodoExpansionPanelView: View {
     private var memoView: some View {
         if let memo, !memo.isEmpty {
             Text(memo)
-                .font(.system(size: 14))
+                .parentodoFont(14)
                 .foregroundColor(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -55,7 +55,7 @@ struct TodoExpansionPanelView: View {
                 AppStrings.localized("todo.interval.violated", defaultValue: "Interval conflict"),
                 systemImage: "exclamationmark.triangle.fill"
             )
-            .font(.system(size: 13, weight: .medium))
+            .parentodoFont(13, weight: .medium)
             .foregroundColor(.red)
             .accessibilityLabel(
                 AppStrings.localized(
@@ -68,7 +68,7 @@ struct TodoExpansionPanelView: View {
                 AppStrings.localized("todo.interval.unknown", defaultValue: "Interval unknown"),
                 systemImage: "questionmark.circle"
             )
-            .font(.system(size: 13, weight: .medium))
+            .parentodoFont(13, weight: .medium)
             .foregroundColor(.secondary)
             .accessibilityLabel(
                 AppStrings.localized(
@@ -90,7 +90,7 @@ struct TodoExpansionPanelView: View {
     private var deleteButton: some View {
         Button(action: onDelete) {
             Text(deleteTitle)
-                .font(.system(size: 14, weight: .medium))
+                .parentodoFont(14, weight: .medium)
                 .foregroundColor(canDelete ? .red : .red.opacity(0.4))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
@@ -105,7 +105,7 @@ struct TodoExpansionPanelView: View {
     private var archiveButton: some View {
         Button(action: onArchive) {
             Text(archiveTitle)
-                .font(.system(size: 14, weight: .medium))
+                .parentodoFont(14, weight: .medium)
                 .foregroundColor(canArchive ? .secondary : .secondary.opacity(0.4))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
@@ -132,7 +132,7 @@ struct TodoExpansionPanelView: View {
                         .transition(.scale)
                 }
                 Text(AppStrings.localized("home.lifecycle.complete", defaultValue: "Complete"))
-                    .font(.system(size: 14, weight: .medium))
+                    .parentodoFont(14, weight: .medium)
             }
             .foregroundColor(.parentodoPinkDark)
             .frame(maxWidth: .infinity)

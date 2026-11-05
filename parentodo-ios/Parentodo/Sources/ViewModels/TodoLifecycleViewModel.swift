@@ -10,6 +10,7 @@ enum PermanentDeleteUIState: Equatable {
 @Observable @MainActor
 final class TodoLifecycleViewModel {
     var pendingSoftDeleteTodo: Todo?
+    var pendingArchiveTodo: Todo?
     var pendingPermanentDeleteTodo: Todo?
     var errorMessage: String?
 
@@ -30,6 +31,25 @@ final class TodoLifecycleViewModel {
 
     var isPermanentDeleteConfirmationPresented: Bool {
         pendingPermanentDeleteTodo != nil
+    }
+
+    var isArchiveConfirmationPresented: Bool {
+        pendingArchiveTodo != nil
+    }
+
+    func requestArchiveConfirmation(for todo: Todo, store: FamilyDataStore? = nil) {
+        errorMessage = nil
+        pendingArchiveTodo = todo
+    }
+
+    func cancelArchiveConfirmation() {
+        pendingArchiveTodo = nil
+    }
+
+    func confirmArchive(store: FamilyDataStore) {
+        guard let todo = pendingArchiveTodo else { return }
+        archive(todo, store: store)
+        pendingArchiveTodo = nil
     }
 
     func canArchive(_ todo: Todo) -> Bool {

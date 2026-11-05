@@ -101,6 +101,7 @@ final class FamilyDataStore {
     var availableGuides: [Guide] = []
     var activityFeed: [TodoActivity] = []
     var isActivityFeedLoading = false
+    var activityFeedError: String?
     var activityFeedRequestID = UUID()
     var selectedFilterMemberIds: Set<String> = []
     var selectedFilterGuideIds: Set<String> = []
@@ -115,6 +116,14 @@ final class FamilyDataStore {
 
     var lastError: String?
     var isLoaded = false
+    var hiddenHomeCategories: Set<TimeCategory> = [] {
+        didSet {
+            UserDefaults.standard.set(
+                hiddenHomeCategories.map(\.rawValue),
+                forKey: Self.hiddenHomeCategoriesKey
+            )
+        }
+    }
     var todosListenerFailed = false
     var subscriptionsListenerFailed = false
     var familyId: String?
@@ -149,6 +158,7 @@ final class FamilyDataStore {
         self.familyRepo = familyRepo ?? FamilyRepository()
         self.userRepo = userRepo ?? UserRepository()
         self.availableGuides = GuideLoader.loadAll()
+        self.hiddenHomeCategories = Self.loadHiddenHomeCategories()
     }
 
     deinit {

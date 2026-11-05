@@ -45,7 +45,7 @@ struct EmailWaitingView: View {
     var body: some View {
         VStack(spacing: 16) {
             Image(systemName: "envelope.badge")
-                .font(.system(size: 40))
+                .parentodoFont(40)
                 .foregroundStyle(Color.parentodoPink)
 
             Text(AppStrings.localized("auth.email.check", defaultValue: "Check your email"))

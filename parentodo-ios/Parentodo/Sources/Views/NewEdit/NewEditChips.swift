@@ -10,7 +10,7 @@ struct SelectableChip: View {
     var body: some View {
         Button(action: action) {
             Text(label)
-                .font(.system(size: 14, weight: .medium))
+                .parentodoFont(14, weight: .medium)
                 .chipStyle(isSelected: isSelected)
         }
         .accessibilityLabel(label)
@@ -33,7 +33,7 @@ private struct ChipStyleModifier: ViewModifier {
             .background(
                 Capsule().fill(
                     isSelected
-                        ? Color.parentodoPinkDark : Color.white
+                        ? Color.parentodoPinkDark : Color.parentodoCardBg
                 )
             )
             .overlay(
@@ -64,10 +64,10 @@ struct PortionChip: View {
             HStack(spacing: 4) {
                 if portion == .specificDate {
                     Image(systemName: "calendar")
-                        .font(.system(size: 12))
+                        .parentodoFont(12)
                 }
                 Text(portion.rawValue)
-                    .font(.system(size: 14, weight: .medium))
+                    .parentodoFont(14, weight: .medium)
             }
             .chipStyle(isSelected: isSelected)
         }

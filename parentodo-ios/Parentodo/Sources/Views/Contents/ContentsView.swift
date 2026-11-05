@@ -8,11 +8,11 @@ struct ContentsView: View {
         ScrollView {
             VStack(spacing: DSSpacing.gapSm) {
                 Text(AppStrings.localized("content.guides.title", defaultValue: "Guides"))
-                    .font(.system(size: 22, weight: .bold))
+                    .parentodoFont(22, weight: .bold)
                     .padding(.top, DSSpacing.componentPaddingXMd)
 
                 Text(AppStrings.localized("content.guides.subtitle", defaultValue: "Save many todos at once"))
-                    .font(.system(size: 14))
+                    .parentodoFont(14)
                     .foregroundColor(.secondary)
                     .padding(.bottom, DSSpacing.gapSm)
 
@@ -43,7 +43,7 @@ private struct GuideCard: View {
     var body: some View {
         HStack(spacing: DSSpacing.gapLg) {
             Text(guide.icon)
-                .font(.system(size: 32))
+                .parentodoFont(32)
                 .frame(width: 60, height: 60)
                 .background(
                     RoundedRectangle(cornerRadius: DSRadius.controlMd)
@@ -52,11 +52,11 @@ private struct GuideCard: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(guide.displayTitle)
-                    .font(.system(size: 16, weight: .semibold))
+                    .parentodoFont(16, weight: .semibold)
                     .foregroundColor(.primary)
 
                 Text(guide.displaySubtitle)
-                    .font(.system(size: 13))
+                    .parentodoFont(13)
                     .foregroundColor(.secondary)
 
                 Text(
@@ -65,20 +65,20 @@ private struct GuideCard: View {
                         guide.items.count
                     )
                 )
-                .font(.system(size: 12))
+                .parentodoFont(12)
                 .foregroundColor(.parentodoPinkDark)
             }
 
             Spacer()
 
             Image(systemName: "chevron.right")
-                .font(.system(size: 14))
+                .parentodoFont(14)
                 .foregroundColor(.secondary)
         }
         .padding(DSSpacing.componentPaddingXMd)
         .background(
             RoundedRectangle(cornerRadius: ContentsLayout.guideCardCornerRadius)
-                .fill(Color.white)
+                .fill(Color.parentodoCardBg)
         )
         .overlay(
             RoundedRectangle(cornerRadius: ContentsLayout.guideCardCornerRadius)

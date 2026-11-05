@@ -57,7 +57,7 @@ extension ChildProfileView {
 
                     Button(action: clearDate) {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 20))
+                            .parentodoFont(20)
                     }
                     .foregroundStyle(Color.onboardingSecondaryText)
                     .accessibilityLabel(
@@ -209,7 +209,7 @@ extension ChildProfileView {
     func choiceLabel(title: String, isSelected: Bool) -> some View {
         HStack(spacing: DSSpacing.gapSm) {
             Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 18))
+                .parentodoFont(18)
                 .accessibilityHidden(true)
             Text(title)
                 .font(.zenMaruMedium(15, relativeTo: .body))

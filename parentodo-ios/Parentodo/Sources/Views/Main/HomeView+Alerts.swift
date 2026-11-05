@@ -1,0 +1,154 @@
+import SwiftUI
+
+extension HomeView {
+    var emptyHomeState: some View {
+        ContentUnavailableView {
+            Label(
+                AppStrings.localized("home.empty.title", defaultValue: "No todos yet"),
+                systemImage: "checklist"
+            )
+        } description: {
+            Text(AppStrings.localized(
+                "home.empty.description",
+                defaultValue: "Add your first todo and it will show up here."
+            ))
+        } actions: {
+            Button(AppStrings.localized("home.accessibility.add_todo", defaultValue: "Add todo")) {
+                showNewTodo = true
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("home-empty-add-todo-button")
+        }
+        .padding(.vertical, DSSpacing.componentPaddingYMd)
+        .accessibilityIdentifier("home-empty-state")
+    }
+
+    func homeLoadError(_ message: String) -> some View {
+        VStack(spacing: DSSpacing.gapSm) {
+            Text(AppStrings.localized("home.error.title", defaultValue: "Could not load your todos"))
+                .parentodoFont(15, weight: .semibold)
+            Text(message)
+                .parentodoFont(13)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+            Button(AppStrings.localized("app.action.retry", defaultValue: "Retry")) {
+                Task { @MainActor in
+                    if let uid = appState.currentUserUID {
+                        await store.retryLoad(uid: uid)
+                    }
+                }
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("home-load-retry-button")
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, DSSpacing.screenMarginMd)
+        .padding(.vertical, DSSpacing.componentPaddingYMd)
+        .accessibilityIdentifier("home-load-error")
+    }
+
+    func lifecycleAlerts<Content: View>(_ content: Content) -> some View {
+        permanentDeleteAlert(softDeleteAlert(archiveAlert(content))).alert(
+            AppStrings.localized("home.alert.error.title", defaultValue: "Lifecycle Error"),
+            isPresented: Binding(
+                get: { lifecycleViewModel.errorMessage != nil },
+                set: { if !$0 { lifecycleViewModel.errorMessage = nil } }
+            )
+        ) {
+            Button(AppStrings.localized("app.action.confirm", defaultValue: "Confirm"), role: .cancel) {
+                lifecycleViewModel.errorMessage = nil
+            }
+        } message: {
+            Text(lifecycleViewModel.errorMessage ?? "")
+        }
+    }
+
+    func softDeleteAlert<Content: View>(_ content: Content) -> some View {
+        content.alert(
+            AppStrings.localized("home.alert.delete.title", defaultValue: "Delete Todo"),
+            isPresented: Binding(
+                get: { lifecycleViewModel.isSoftDeleteConfirmationPresented },
+                set: { if !$0 { lifecycleViewModel.cancelSoftDeleteConfirmation() } }
+            )
+        ) {
+            Button(AppStrings.localized("app.action.cancel", defaultValue: "Cancel"), role: .cancel) {
+                lifecycleViewModel.cancelSoftDeleteConfirmation()
+            }
+            Button(AppStrings.localized("home.lifecycle.delete", defaultValue: "Delete"), role: .destructive) {
+                collapseExpandedTodo()
+                lifecycleViewModel.confirmSoftDelete(store: store)
+            }
+        } message: {
+            Text(AppStrings.localized(
+                "home.alert.delete.message",
+                defaultValue: "Moves the selected todo to deleted todos."
+            ))
+        }
+    }
+
+    func archiveAlert<Content: View>(_ content: Content) -> some View {
+        content.alert(
+            AppStrings.localized("home.alert.archive.title", defaultValue: "Archive Todo"),
+            isPresented: Binding(
+                get: { lifecycleViewModel.isArchiveConfirmationPresented },
+                set: { if !$0 { lifecycleViewModel.cancelArchiveConfirmation() } }
+            )
+        ) {
+            Button(AppStrings.localized("app.action.cancel", defaultValue: "Cancel"), role: .cancel) {
+                lifecycleViewModel.cancelArchiveConfirmation()
+            }
+            Button(AppStrings.localized("home.lifecycle.archive", defaultValue: "Archive")) {
+                lifecycleViewModel.confirmArchive(store: store)
+            }
+        } message: {
+            Text(AppStrings.localized(
+                "home.alert.archive.message",
+                defaultValue: "Archived todos leave this list. You can restore them from the archive."
+            ))
+        }
+    }
+
+    func permanentDeleteAlert<Content: View>(_ content: Content) -> some View {
+        content.alert(
+            AppStrings.localized("home.alert.permanent_delete.title", defaultValue: "Permanent Delete"),
+            isPresented: Binding(
+                get: { lifecycleViewModel.isPermanentDeleteConfirmationPresented },
+                set: { if !$0 { lifecycleViewModel.cancelPermanentDeleteConfirmation() } }
+            )
+        ) {
+            Button(AppStrings.localized("app.action.cancel", defaultValue: "Cancel"), role: .cancel) {
+                lifecycleViewModel.cancelPermanentDeleteConfirmation()
+            }
+            Button(
+                AppStrings.localized("home.lifecycle.permanent_delete", defaultValue: "Permanent Delete"),
+                role: .destructive
+            ) {
+                collapseExpandedTodo()
+                lifecycleViewModel.confirmPermanentDelete(store: store)
+            }
+        } message: {
+            Text(
+                AppStrings.localized(
+                    "home.alert.permanent_delete.message",
+                    defaultValue: "Permanently deletes the selected deleted todo."
+                )
+            )
+        }
+    }
+
+    func guideUpdateAlert<Content: View>(_ content: Content) -> some View {
+        content.alert(
+            AppStrings.localized("home.alert.guide_update.title", defaultValue: "Guide Update"),
+            isPresented: Binding(
+                get: { store.guideUpgradeNotice != nil },
+                set: { if !$0 { store.guideUpgradeNotice = nil } }
+            )
+        ) {
+            Button(AppStrings.localized("app.action.confirm", defaultValue: "Confirm"), role: .cancel) {
+                store.guideUpgradeNotice = nil
+            }
+        } message: {
+            Text(store.guideUpgradeNotice ?? "")
+        }
+    }
+}

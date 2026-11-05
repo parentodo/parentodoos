@@ -67,7 +67,7 @@ struct NewEditDateTimeSection: View {
             )
             Spacer()
             Text(viewModel.todayDateString)
-                .font(.system(size: 13))
+                .parentodoFont(13)
                 .foregroundColor(.secondary)
                 .padding(.trailing, 24)
         }
@@ -159,7 +159,7 @@ struct NewEditSectionLabel: View {
 
     var body: some View {
         Text(title)
-            .font(.system(size: 14, weight: .semibold))
+            .parentodoFont(14, weight: .semibold)
             .foregroundColor(.secondary)
             .padding(.horizontal, 24)
     }

@@ -69,7 +69,7 @@ struct NewEditSubjectSection: View {
             ),
             text: $viewModel.extendedMemberLabel
         )
-        .font(.system(size: 14))
+        .parentodoFont(14)
         .textInputAutocapitalization(.words)
         .padding(.horizontal, 12)
         .frame(height: 40)
@@ -83,7 +83,7 @@ struct NewEditSubjectSection: View {
         Button(AppStrings.localized("app.action.add", defaultValue: "Add")) {
             Task { await viewModel.createAndSelectExtendedMember() }
         }
-        .font(.system(size: 13, weight: .semibold))
+        .parentodoFont(13, weight: .semibold)
         .foregroundColor(.white)
         .frame(width: 64, height: 40)
         .background(
@@ -101,7 +101,7 @@ struct NewEditSubjectSection: View {
     private var extendedMemberError: some View {
         if let error = viewModel.extendedMemberError {
             Text(error)
-                .font(.system(size: 12))
+                .parentodoFont(12)
                 .foregroundColor(.red)
                 .padding(.horizontal, 24)
         }
@@ -145,13 +145,13 @@ private struct ChildAvatarCard: View {
 
     private var nameLabel: some View {
         Text(member.name)
-            .font(.system(size: 13, weight: .medium))
+            .parentodoFont(13, weight: .medium)
             .foregroundColor(.primary)
     }
 
     private var selectionBadge: some View {
         Text(isSelected ? "Remove" : "Select")
-            .font(.system(size: 11, weight: .medium))
+            .parentodoFont(11, weight: .medium)
             .foregroundColor(isSelected ? .white : .parentodoPinkDark)
             .padding(.horizontal, 12)
             .padding(.vertical, 4)
@@ -173,7 +173,7 @@ private struct SubjectChip: View {
     var body: some View {
         Button(action: action) {
             Text(label)
-                .font(.system(size: 13, weight: .medium))
+                .parentodoFont(13, weight: .medium)
                 .foregroundColor(isSelected ? .white : .parentodoPinkDark)
                 .padding(.horizontal, 14)
                 .frame(height: 36)
@@ -183,6 +183,10 @@ private struct SubjectChip: View {
                             ? Color.parentodoPinkDark
                             : Color.parentodoPink.opacity(0.4)
                     )
+                )
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityValue(
+                    isSelected ? AppStrings.localized("app.action.selected", defaultValue: "Selected") : ""
                 )
         }
     }

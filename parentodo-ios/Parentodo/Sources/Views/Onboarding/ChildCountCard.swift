@@ -76,7 +76,7 @@ struct ChildCountCard: View {
             Spacer(minLength: DSSpacing.gapSm)
 
             Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 24))
+                .parentodoFont(24)
                 .foregroundStyle(
                     isSelected
                         ? Color.onboardingSelectionBorder

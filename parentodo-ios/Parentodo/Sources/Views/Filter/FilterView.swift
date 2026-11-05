@@ -12,7 +12,7 @@ struct FilterView: View {
             // Header (Figma: "全てのやること" with pink checkmark icon)
             HStack {
                 Text(AppStrings.localized("filter.title", defaultValue: "All Todos"))
-                    .font(.system(size: 18, weight: .bold))
+                    .parentodoFont(18, weight: .bold)
 
                 Spacer()
 
@@ -25,7 +25,7 @@ struct FilterView: View {
                     dismiss()
                 } label: {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 24))
+                        .parentodoFont(24)
                         .foregroundColor(.parentodoPinkDark)
                 }
                 .accessibilityLabel(AppStrings.localized("filter.apply", defaultValue: "Apply filters"))
@@ -51,7 +51,7 @@ struct FilterView: View {
                         FilterRow(
                             icon: {
                                 Text(guide.icon)
-                                    .font(.system(size: 20))
+                                    .parentodoFont(20)
                                     .frame(width: 32, height: 32)
                             },
                             title: guide.displayTitle,
@@ -64,7 +64,7 @@ struct FilterView: View {
                     FilterRow(
                         icon: {
                             Image(systemName: "ellipsis.circle.fill")
-                                .font(.system(size: 20))
+                                .parentodoFont(20)
                                 .foregroundColor(.gray)
                                 .frame(width: 32, height: 32)
                         },
@@ -106,13 +106,13 @@ struct FilterRow<Icon: View>: View {
                 icon()
 
                 Text(title)
-                    .font(.system(size: 15))
+                    .parentodoFont(15)
                     .foregroundColor(.primary)
 
                 Spacer()
 
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 22))
+                    .parentodoFont(22)
                     .foregroundColor(isSelected ? .parentodoPinkDark : .gray.opacity(0.3))
             }
             .padding(.horizontal, 20)
@@ -120,5 +120,7 @@ struct FilterRow<Icon: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityValue(isSelected ? AppStrings.localized("app.action.selected", defaultValue: "Selected") : "")
     }
 }

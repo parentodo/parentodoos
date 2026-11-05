@@ -9,7 +9,7 @@ struct StatusView: View {
             LazyVStack(spacing: 20) {
                 // Inline title (Figma: ~20pt, not iOS large NavigationTitle)
                 Text(AppStrings.localized("status.title", defaultValue: "Completion Status"))
-                    .font(.system(size: 22, weight: .bold))
+                    .parentodoFont(22, weight: .bold)
                     .foregroundColor(.parentodoText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)
@@ -22,7 +22,7 @@ struct StatusView: View {
                             selectedPeriod = period
                         } label: {
                             Text(period.displayName)
-                                .font(.system(size: 14, weight: .medium))
+                                .parentodoFont(14, weight: .medium)
                                 .foregroundColor(selectedPeriod == period ? .white : .parentodoTextSecondary)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)
@@ -48,7 +48,7 @@ struct StatusView: View {
                             .rotationEffect(.degrees(-90))
 
                         Text("\(store.completionPercentage(for: selectedPeriod))%")
-                            .font(.system(size: 32, weight: .bold))
+                            .parentodoFont(32, weight: .bold)
                             .foregroundColor(.parentodoText)
                     }
                     .accessibilityElement(children: .ignore)
@@ -63,7 +63,7 @@ struct StatusView: View {
                     )
 
                     Text(AppStrings.localized("status.encouragement", defaultValue: "You're doing great!"))
-                        .font(.system(size: 14, weight: .medium))
+                        .parentodoFont(14, weight: .medium)
                         .foregroundColor(.parentodoTextSecondary)
                 }
 
@@ -103,11 +103,11 @@ struct StatusView: View {
                     ForEach(Array(store.availableGuides.enumerated()), id: \.element.id) { index, guide in
                         HStack(spacing: 12) {
                             Text(guide.icon)
-                                .font(.system(size: 24))
+                                .parentodoFont(24)
                                 .frame(width: 32, height: 32)
 
                             Text(guide.displayTitle)
-                                .font(.system(size: 15))
+                                .parentodoFont(15)
                                 .foregroundColor(.parentodoText)
 
                             Spacer()
@@ -116,7 +116,7 @@ struct StatusView: View {
                                 "\(store.completedCount(for: selectedPeriod))"
                                     + "/\(store.totalCount(for: selectedPeriod))"
                             )
-                                .font(.system(size: 14))
+                                .parentodoFont(14)
                                 .foregroundColor(.parentodoTextSecondary)
                         }
                         .padding(.vertical, 10)
@@ -144,11 +144,11 @@ struct StatRow: View {
     var body: some View {
         HStack {
             Text(label)
-                .font(.system(size: 15))
+                .parentodoFont(15)
                 .foregroundColor(.parentodoText)
             Spacer()
             Text(value)
-                .font(.system(size: 15))
+                .parentodoFont(15)
                 .foregroundColor(.parentodoTextSecondary)
         }
         .padding(.horizontal, 16)
@@ -176,11 +176,11 @@ struct MemberStatRow: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text(name)
-                        .font(.system(size: 15, weight: .medium))
+                        .parentodoFont(15, weight: .medium)
                         .foregroundColor(.parentodoText)
                     Spacer()
                     Text("\(completed)/\(total)")
-                        .font(.system(size: 14))
+                        .parentodoFont(14)
                         .foregroundColor(.parentodoTextSecondary)
                 }
 

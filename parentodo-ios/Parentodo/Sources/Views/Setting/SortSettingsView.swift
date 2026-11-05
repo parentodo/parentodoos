@@ -9,16 +9,21 @@ struct SortSettingsView: View {
     var body: some View {
         List {
             ForEach(sortOptions, id: \.self) { option in
-                HStack {
-                    Text(option.localizedTitle)
-                    Spacer()
-                    if option.key == selectedSortKey {
-                        Image(systemName: "checkmark")
-                            .foregroundColor(.parentodoPinkDark)
+                Button {
+                    selectedSortKey = option.key
+                } label: {
+                    HStack {
+                        Text(option.localizedTitle)
+                        Spacer()
+                        if option.key == selectedSortKey {
+                            Image(systemName: "checkmark")
+                                .foregroundColor(.parentodoPinkDark)
+                        }
                     }
+                    .contentShape(Rectangle())
                 }
-                .contentShape(Rectangle())
-                .onTapGesture { selectedSortKey = option.key }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(option.key == selectedSortKey ? .isSelected : [])
             }
         }
         .navigationTitle(AppStrings.localized("settings.sort.title", defaultValue: "Sort Order"))

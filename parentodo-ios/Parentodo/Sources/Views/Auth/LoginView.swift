@@ -156,7 +156,7 @@ struct LoginView: View {
                     .scaledToFit()
                     .frame(width: 18, height: 18)
                 Text(AppStrings.localized("auth.google.sign_in", defaultValue: "Sign in with Google"))
-                    .font(.system(size: 18, weight: .medium))
+                    .parentodoFont(18, weight: .medium)
             }
             .frame(maxWidth: .infinity)
             .frame(height: 50)

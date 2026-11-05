@@ -252,6 +252,32 @@ extension FamilyDataStore {
         applyHomeFilters(to: Self.overduePendingTodos(from: todos, today: Date().isoDateString))
     }
 
+    var visibleHomeCategories: [TimeCategory] {
+        TimeCategory.allCases.filter { $0 != .reschedule && !hiddenHomeCategories.contains($0) }
+    }
+
+    static let hiddenHomeCategoriesKey = "home.hiddenCategories"
+
+    static func loadHiddenHomeCategories() -> Set<TimeCategory> {
+        let raw = UserDefaults.standard.stringArray(forKey: hiddenHomeCategoriesKey) ?? []
+        return Set(raw.compactMap(TimeCategory.init(rawValue:)))
+    }
+
+    var hasVisibleHomeTodos: Bool {
+        if !rescheduleItems.isEmpty {
+            return true
+        }
+        return TimeCategory.allCases.contains { category in
+            category != .reschedule && !todosFor(category).isEmpty
+        }
+    }
+
+    var archivedTodos: [Todo] {
+        todos
+            .filter { $0.status == .archived }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
     static func overduePendingTodos(from todos: [Todo], today: String) -> [Todo] {
         OverduePendingTodoQuery(today: today).apply(to: todos)
     }

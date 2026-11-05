@@ -13,6 +13,7 @@ struct RootView: View {
     @State private var hasCheckedSession = false
     @State private var resolvedInvite: Invite?
     @State private var joinInviteError: String?
+    @State private var inviteNotice: String?
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
 
     var body: some View {
@@ -119,6 +120,14 @@ struct RootView: View {
         .onChange(of: appState.pendingInviteToken) {
             Task { await resolveInviteIfNeeded() }
         }
+        .onChange(of: appState.pendingMagicLinkURL) { _, url in
+            guard url != nil, appState.currentFlow == .main else { return }
+            appState.pendingMagicLinkURL = nil
+            inviteNotice = AppStrings.localized(
+                "app.magic_link.already_signed_in",
+                defaultValue: "You are already signed in on this device."
+            )
+        }
         .alert(
             AppStrings.localized("onboarding.invite.alert.title", defaultValue: "Invite"),
             isPresented: Binding(
@@ -130,6 +139,19 @@ struct RootView: View {
             }
         } message: {
             Text(joinInviteError ?? "")
+        }
+        .alert(
+            AppStrings.localized("app.invite.notice.title", defaultValue: "Invite"),
+            isPresented: Binding(
+                get: { inviteNotice != nil },
+                set: { if !$0 { inviteNotice = nil } }
+            )
+        ) {
+            Button(AppStrings.localized("app.action.ok", defaultValue: "OK")) {
+                inviteNotice = nil
+            }
+        } message: {
+            Text(inviteNotice ?? "")
         }
     }
 
@@ -146,9 +168,20 @@ struct RootView: View {
                 CrashLogger.debugLog("[Invite] resolved familyId=\(invite.familyId)")
                 resolvedInvite = invite
                 appState.pendingInviteToken = nil
+                if appState.currentFlow == .main {
+                    resolvedInvite = nil
+                    inviteNotice = AppStrings.localized(
+                        "app.invite.already_in_family",
+                        defaultValue: "You are already in a family. Leave it in Settings before joining another."
+                    )
+                }
             } else {
                 CrashLogger.debugLog("[Invite] not found for token=\(token)")
                 appState.pendingInviteToken = nil
+                inviteNotice = AppStrings.localized(
+                    "app.invite.invalid",
+                    defaultValue: "This invite link is invalid or has expired."
+                )
             }
         } catch {
             // Keep pendingInviteToken so it can be retried after authentication

@@ -16,7 +16,20 @@ struct GuideAssignmentView: View {
     let onSave: () -> Void
 
     private var isSaveEnabled: Bool {
-        selectedChild != nil && !isSaving
+        selectedChild != nil && !isSaving && anchorIsReady
+    }
+
+    private var anchorIsReady: Bool {
+        guard let child = selectedChild else { return false }
+        return child.birthDate != nil || !showDatePicker
+    }
+
+    private var saveBlockedHint: String? {
+        guard selectedChild != nil, !anchorIsReady else { return nil }
+        return AppStrings.localized(
+            "contents.assignment.birth_date_required",
+            defaultValue: "Confirm the birth date to continue."
+        )
     }
 
     var body: some View {
@@ -46,6 +59,15 @@ struct GuideAssignmentView: View {
                 .padding(.bottom, 80)
             }
 
+            if let saveBlockedHint {
+                Text(saveBlockedHint)
+                    .parentodoFont(13)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 20)
+                    .accessibilityIdentifier("contents-guide-assignment-hint")
+            }
+
             GuideAssignmentActions(
                 isSaveEnabled: isSaveEnabled,
                 onClose: onClose,
@@ -61,9 +83,9 @@ private struct GuideAssignmentHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
             Text(guide.displayTitle)
-                .font(.system(size: 22, weight: .bold))
+                .parentodoFont(22, weight: .bold)
             Text(guide.displaySubtitle)
-                .font(.system(size: 14))
+                .parentodoFont(14)
                 .foregroundColor(.secondary)
         }
         .padding(.horizontal, 20)
@@ -84,14 +106,14 @@ private struct GuideSchoolEntryYearAdjustment: View {
                     defaultValue: "Expected school entry year"
                 )
             )
-            .font(.system(size: 16, weight: .semibold))
+            .parentodoFont(16, weight: .semibold)
 
             HStack(spacing: DSSpacing.gapLg) {
                 Button {
                     entryYearAdjust -= 1
                 } label: {
                     Text("-1")
-                        .font(.system(size: 15, weight: .semibold))
+                        .parentodoFont(15, weight: .semibold)
                         .frame(width: 44, height: 36)
                         .background(Color.gray.opacity(0.12))
                         .cornerRadius(DSRadius.controlSm)
@@ -105,14 +127,14 @@ private struct GuideSchoolEntryYearAdjustment: View {
                 .accessibilityIdentifier("contents-entry-year-minus")
 
                 Text(entryYearDisplay)
-                    .font(.system(size: 18, weight: .bold))
+                    .parentodoFont(18, weight: .bold)
                     .monospacedDigit()
 
                 Button {
                     entryYearAdjust += 1
                 } label: {
                     Text("+1")
-                        .font(.system(size: 15, weight: .semibold))
+                        .parentodoFont(15, weight: .semibold)
                         .frame(width: 44, height: 36)
                         .background(Color.gray.opacity(0.12))
                         .cornerRadius(DSRadius.controlSm)
@@ -128,7 +150,7 @@ private struct GuideSchoolEntryYearAdjustment: View {
 
             if entryYearAdjust != 0 {
                 Text(adjustmentDisplay)
-                    .font(.system(size: 12))
+                    .parentodoFont(12)
                     .foregroundColor(.secondary)
             }
         }
@@ -145,7 +167,7 @@ private struct GuideAssignmentActions: View {
         HStack(spacing: DSSpacing.gapMd) {
             Button(action: onClose) {
                 Text(AppStrings.localized("app.action.close", defaultValue: "Close"))
-                    .font(.system(size: 16, weight: .semibold))
+                    .parentodoFont(16, weight: .semibold)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
                     .background(Color.gray.opacity(0.12))
@@ -156,7 +178,7 @@ private struct GuideAssignmentActions: View {
 
             Button(action: onSave) {
                 Text(AppStrings.localized("app.action.save", defaultValue: "Save"))
-                    .font(.system(size: 16, weight: .semibold))
+                    .parentodoFont(16, weight: .semibold)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
                     .background(isSaveEnabled ? Color.parentodoPink : Color.gray.opacity(0.3))
@@ -168,6 +190,6 @@ private struct GuideAssignmentActions: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, DSSpacing.componentPaddingYMd)
-        .background(Color.white)
+        .background(Color.parentodoCardBg)
     }
 }

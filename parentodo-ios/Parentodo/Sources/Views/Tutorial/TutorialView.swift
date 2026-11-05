@@ -41,7 +41,7 @@ struct TutorialView: View {
 
     var body: some View {
         ZStack {
-            Color.white.ignoresSafeArea()
+            Color.parentodoBg.ignoresSafeArea()
 
             VStack(spacing: 0) {
                 Spacer()
@@ -69,7 +69,7 @@ struct TutorialView: View {
 
     private var tutorialTitle: some View {
         Text(currentTutorialPage.title)
-            .font(.system(size: 22, weight: .bold))
+            .parentodoFont(22, weight: .bold)
             .foregroundColor(
                 currentTutorialPage.type == .introText
                     ? .parentodoPinkDark
@@ -148,24 +148,24 @@ private struct MockSectionHeader: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(title)
-                .font(.system(size: 14, weight: .semibold))
+                .parentodoFont(14, weight: .semibold)
                 .foregroundColor(.primary)
 
             if let count {
                 Text("\(count)")
-                    .font(.system(size: 13, weight: .medium))
+                    .parentodoFont(13, weight: .medium)
                     .foregroundColor(.primary.opacity(0.6))
             }
 
             if showChevron {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .medium))
+                    .parentodoFont(10, weight: .medium)
                     .foregroundColor(.primary.opacity(0.4))
             }
 
             if let dateLabel {
                 Text(dateLabel)
-                    .font(.system(size: 14))
+                    .parentodoFont(14)
                     .foregroundColor(.primary)
             }
 
@@ -173,7 +173,7 @@ private struct MockSectionHeader: View {
 
             if showsAddControl {
                 Image(systemName: "plus.circle.fill")
-                    .font(.system(size: 18))
+                    .parentodoFont(18)
                     .foregroundColor(.parentodoPinkDark)
             }
         }
@@ -200,7 +200,7 @@ private struct MockTodoRow: View {
                     .frame(width: 30, height: 30)
 
                 Text(title)
-                    .font(.system(size: 14))
+                    .parentodoFont(14)
                     .foregroundColor(.primary)
                     .lineLimit(1)
 
@@ -208,19 +208,19 @@ private struct MockTodoRow: View {
 
                 if let dateString {
                     Text(dateString)
-                        .font(.system(size: 12))
+                        .parentodoFont(12)
                         .foregroundColor(.secondary)
                 }
 
                 if let timeString {
                     Text(timeString)
-                        .font(.system(size: 13, weight: .medium))
+                        .parentodoFont(13, weight: .medium)
                         .foregroundColor(.primary.opacity(0.7))
                 }
 
                 if showCalendarIcon {
                     Image(systemName: "calendar.badge.plus")
-                        .font(.system(size: 14))
+                        .parentodoFont(14)
                         .foregroundColor(.secondary.opacity(0.6))
                 }
             }
@@ -241,7 +241,7 @@ private struct MockCardContainer<Content: View>: View {
         VStack(spacing: 0) {
             content
         }
-        .background(Color.white)
+        .background(Color.parentodoCardBg)
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .shadow(color: .black.opacity(0.06), radius: 8, x: 0, y: 2)
     }

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - Color Extension
 
@@ -9,9 +10,19 @@ extension Color {
     static let parentodoBg = Color.onboardingSurface
     static let parentodoWarmBg = Color(red: 0.95, green: 0.93, blue: 0.91)
     static let parentodoCardBg = Color.onboardingSurfaceElevated
-    static let parentodoText = Color(hex: 0x616161)
+    static let parentodoText = Color(uiColor: UIColor { traits in
+        if traits.userInterfaceStyle == .dark {
+            return UIColor(red: 0.84, green: 0.79, blue: 0.83, alpha: 1)
+        }
+        return UIColor(red: 0.380, green: 0.380, blue: 0.380, alpha: 1)
+    })
     static let parentodoTextSecondary = Color.onboardingSecondaryText
-    static let parentodoTextWarm = Color(hex: 0x7D6E6A)
+    static let parentodoTextWarm = Color(uiColor: UIColor { traits in
+        if traits.userInterfaceStyle == .dark {
+            return UIColor(red: 0.80, green: 0.74, blue: 0.72, alpha: 1)
+        }
+        return UIColor(red: 0.490, green: 0.431, blue: 0.416, alpha: 1)
+    })
     static let parentodoLighterGrey = Color.onboardingBorder
     static let parentodoPinkButton = Color.onboardingPrimaryActionBackground
 
@@ -167,7 +178,7 @@ struct SectionHeader: View {
     var body: some View {
         HStack {
             Text(title)
-                .font(.system(size: 14, weight: .semibold))
+                .parentodoFont(14, weight: .semibold)
                 .foregroundColor(.secondary)
             Spacer()
         }
@@ -215,7 +226,7 @@ struct GuideImageView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 12))
         } else {
             Image(systemName: guide.icon)
-                .font(.system(size: size * 0.5))
+                .parentodoFont(size * 0.5)
                 .foregroundColor(.parentodoPinkDark)
                 .frame(width: size, height: size)
                 .background(Color.parentodoPink.opacity(0.3))
