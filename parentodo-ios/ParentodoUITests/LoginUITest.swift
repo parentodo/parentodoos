@@ -100,12 +100,15 @@ final class LoginUITest: XCTestCase {
 
         // === Step 6: Tutorial (if shown) → advance every page deterministically ===
         let tutorialNext = app.buttons["tutorial-next"]
-        for _ in 0..<3 {
-            if tutorialNext.waitForExistence(timeout: 3) {
+        let tutorialStart = app.buttons["tutorial-start"]
+        for _ in 0..<8 {
+            if tutorialStart.waitForExistence(timeout: 1) {
+                break
+            }
+            if tutorialNext.exists {
                 tutorialNext.tap()
             }
         }
-        let tutorialStart = app.buttons["tutorial-start"]
         if tutorialStart.waitForExistence(timeout: 3) {
             tutorialStart.tap()
         }
