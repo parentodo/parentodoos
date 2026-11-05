@@ -122,7 +122,7 @@ private extension SettingView {
         Section(AppStrings.localized("settings.period_display.title", defaultValue: "Period Display")) {
             ForEach(TimeCategory.allCases.filter { $0 != .reschedule }) { category in
                 Toggle(category.displayName, isOn: periodBinding(for: category))
-                    .tint(.parentodoPinkDark)
+                    .tint(Color.onboardingPrimaryActionBackground)
             }
         }
     }
@@ -135,8 +135,8 @@ private extension SettingView {
                     .foregroundColor(.yellow)
 
                 Text(AppStrings.localized("settings.premium_plan", defaultValue: "Premium Plan (Ad-Free)"))
-                    .parentodoFont(16, weight: .medium)
-                    .foregroundColor(.parentodoText)
+                    .font(.zenMaru(16, relativeTo: .body))
+                    .foregroundColor(Color.onboardingBodyText)
 
                 Spacer()
             }
