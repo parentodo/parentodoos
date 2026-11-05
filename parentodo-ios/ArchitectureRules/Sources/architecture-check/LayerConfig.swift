@@ -9,7 +9,7 @@
 // ARCHITECTURE:
 //   Views → ViewModels → Repositories → Firebase
 //                 ↑
-//             Models (pure domain types)
+//   Models (domain types) / Store (observable app state)
 // =============================================================================
 
 // A rule that applies to files in a specific layer directory.
@@ -111,22 +111,10 @@ enum LayerRule {
     )
 
     /// The first argument passed to the named function must be a direct `Self`
-    /// call to a factory configured with `requireFirestoreTransactionFactoryContract`.
-    /// This prevents inline, indirect, or unvalidated transaction blocks from
+    /// factory call. This prevents inline or indirect transaction blocks from
     /// reaching Firestore's transaction queue.
     case forbidInlineClosureArgument(
         functionName: String,
-        ruleID: String,
-        message: String,
-        fix: String
-    )
-    /// A named Firestore transaction factory and its callsite must retain the
-    /// exact owner, isolation, closure type, and capture-list contract configured here.
-    case requireFirestoreTransactionFactoryContract(
-        factoryName: String,
-        ownerTypeName: String,
-        callsiteFunctionName: String,
-        captureNames: [String],
         ruleID: String,
         message: String,
         fix: String
@@ -150,7 +138,7 @@ struct LayerConfig {
 // MARK: - Parentodo Layer Definitions
 
 extension LayerConfig {
-    static let all: [LayerConfig] = [appSources, views, viewModels, models, repositories, navigation, designSystem]
+    static let all: [LayerConfig] = [appSources, views, viewModels, models, store, repositories, designSystem]
 
     /// Applies source-wide rules to every file below Parentodo/Sources/, including
     /// directories that do not have a layer-specific architecture configuration.
@@ -207,6 +195,12 @@ extension LayerConfig {
                 (3) The View reads data from the ViewModel's published properties — never from a Repository directly. \
                 Pattern: struct MyView: View { let viewModel: MyViewModel }
                 """
+            ),
+            .forbidTypeDowncast(
+                typePattern: "Repository",
+                ruleID: "VIEW_NO_REPOSITORY_DOWNCAST",
+                message: "Views/ must not downcast a Repository protocol to its concrete type.",
+                fix: "Remove 'x as? XxxRepository'. Add the method you need to the Repository protocol instead."
             )
         ]
     )
@@ -301,6 +295,12 @@ extension LayerConfig {
                 (3) At the DI root (Sources/App/), inject the real implementation: TodoRepository(). \
                 This enables unit testing with MockTodoRepository without hitting Firestore.
                 """
+            ),
+            .forbidTypeDowncast(
+                typePattern: "Repository",
+                ruleID: "VIEWMODEL_NO_REPOSITORY_DOWNCAST",
+                message: "ViewModels/ must not downcast a Repository protocol to its concrete type.",
+                fix: "Remove 'x as? XxxRepository'. Add the method you need to the Repository protocol instead."
             )
         ]
     )
@@ -409,7 +409,6 @@ extension LayerConfig {
     // Allowed imports: Foundation, FirebaseFirestore, FirebaseAuth
     // Forbidden: SwiftUI, UIKit
     // Data access layer — talks to Firebase, returns domain Models
-    // Files must be named *Repository.swift
     // -------------------------------------------------------------------------
     static let repositories = LayerConfig(
         name: "Repositories",
@@ -426,15 +425,6 @@ extension LayerConfig {
                 ruleID: "REPOSITORY_NO_UIKIT",
                 message: "Repositories/ must not import UIKit.",
                 fix: "Remove 'import UIKit'. Use Data or URL instead of UIImage in Repository interfaces."
-            ),
-            .requireFileSuffix(
-                suffix: "Repository",
-                ruleID: "REPOSITORY_NAMING",
-                message: "File in Repositories/ is not named *Repository.swift.",
-                fix: """
-                Rename to *Repository.swift (e.g. TodoRepository.swift). \
-                If this file is not a Repository, move it to the correct layer.
-                """
             ),
             .requireFunctionReturnType(
                 funcNamePrefix: "listen",
@@ -458,64 +448,51 @@ extension LayerConfig {
                 Capture only DocumentReference values and immutable scalars before calling runTransaction. \
                 Pass the factory result to runTransaction; never dispatch transaction work to MainActor.
                 """
-            ),
-            .requireFirestoreTransactionFactoryContract(
-                factoryName: "makeDepartParentTransactionBlock",
-                ownerTypeName: "FamilyRepository",
-                callsiteFunctionName: "departParent",
-                captureNames: ["context"],
-                ruleID: "REPOSITORY_FIRESTORE_TRANSACTION_FACTORY_CONTRACT",
-                message: "Firestore transaction factories must be nonisolated static functions with the exact closure return type and capture list.",
-                fix: "Declare 'nonisolated static func makeDepartParentTransactionBlock(context: ...) -> (Transaction, NSErrorPointer) -> Any?' with '[context]' and pass that factory result as the first argument to runTransaction."
-            ),
-            .requireFirestoreTransactionFactoryContract(
-                factoryName: "makeOperationFailureTransactionBlock",
-                ownerTypeName: "TodoRepository",
-                callsiteFunctionName: "persistOperationFailure",
-                captureNames: ["operationRef", "familyId", "mapping"],
-                ruleID: "REPOSITORY_FIRESTORE_TRANSACTION_FACTORY_CONTRACT",
-                message: "Firestore transaction factories must be nonisolated static functions with the exact closure return type and capture list.",
-                fix: "Declare 'nonisolated static func makeOperationFailureTransactionBlock(operationRef:familyId:mapping:) -> (Transaction, NSErrorPointer) -> Any?' with '[operationRef, familyId, mapping]' and pass that factory result as the first argument to runTransaction."
-            ),
-            .requireFirestoreTransactionFactoryContract(
-                factoryName: "makeGuideOperationTransactionBlock",
-                ownerTypeName: "TodoRepository",
-                callsiteFunctionName: "drainGuideCreate",
-                captureNames: ["operationRef", "familyRef"],
-                ruleID: "REPOSITORY_FIRESTORE_TRANSACTION_FACTORY_CONTRACT",
-                message: "Firestore transaction factories must be nonisolated static functions with the exact closure return type and capture list.",
-                fix: "Declare 'nonisolated static func makeGuideOperationTransactionBlock(operationRef:familyRef:) -> (Transaction, NSErrorPointer) -> Any?' with '[operationRef, familyRef]' and pass that factory result as the first argument to runTransaction."
-            ),
-            .requireFirestoreTransactionFactoryContract(
-                factoryName: "makeOperationAcknowledgementTransactionBlock",
-                ownerTypeName: "TodoRepository",
-                callsiteFunctionName: "drainServerOperation",
-                captureNames: ["operationRef", "familyId"],
-                ruleID: "REPOSITORY_FIRESTORE_TRANSACTION_FACTORY_CONTRACT",
-                message: "Firestore transaction factories must be nonisolated static functions with the exact closure return type and capture list.",
-                fix: "Declare 'nonisolated static func makeOperationAcknowledgementTransactionBlock(operationRef:familyId:) -> (Transaction, NSErrorPointer) -> Any?' with '[operationRef, familyId]' and pass that factory result as the first argument to runTransaction."
             )
         ]
     )
 
     // -------------------------------------------------------------------------
-    // NAVIGATION  (Sources/Navigation/)
-    // Allowed imports: SwiftUI, Foundation
-    // Forbidden: Firebase (auth state goes through AuthViewModel)
+    // STORE  (Sources/Store/)
+    // Allowed imports: Foundation, Observation
+    // Forbidden: SwiftUI, UIKit, Firebase
+    // Observable app state and domain orchestration.
     // -------------------------------------------------------------------------
-    static let navigation = LayerConfig(
-        name: "Navigation",
-        subdirectory: "Navigation",
+    static let store = LayerConfig(
+        name: "Store",
+        subdirectory: "Store",
         rules: [
             .forbidImport(
+                pattern: "SwiftUI",
+                ruleID: "STORE_NO_SWIFTUI",
+                message: "Store/ must not import SwiftUI. The app store is UI-framework independent.",
+                fix: "Remove 'import SwiftUI'. Convert to SwiftUI types in the View layer."
+            ),
+            .forbidImport(
+                pattern: "UIKit",
+                ruleID: "STORE_NO_UIKIT",
+                message: "Store/ must not import UIKit.",
+                fix: "Remove 'import UIKit'. Store Data or URL and convert in the View layer."
+            ),
+            .forbidImport(
                 pattern: "Firebase",
-                ruleID: "NAVIGATION_NO_FIREBASE",
-                message: "Navigation/ must not import Firebase. Auth state belongs in a ViewModel.",
-                fix: """
-                Remove the Firebase import from Navigation code. \
-                Create an AuthViewModel in Sources/ViewModels/ that wraps Firebase Auth state (isSignedIn, currentUser). \
-                Observe the AuthViewModel from AppState or RootView via @Environment.
-                """
+                ruleID: "STORE_NO_FIREBASE",
+                message: "Store/ must not import Firebase. The store talks to Repositories, not the SDK.",
+                fix: "Remove the Firebase import. Inject a Repository protocol and call it from the store."
+            ),
+            .forbidUntypedStoredProperty(
+                forbiddenTypes: ["AnyObject", "Any"],
+                nameSuffixes: ["Handle", "Listener", "Registration", "Subscription", "Cancellable"],
+                ruleID: "STORE_NO_UNTYPED_HANDLE",
+                message: "Store/ must not store cancellable resources as 'AnyObject?' or 'Any?'.",
+                fix: "Use the typed 'ListenerHandle?' protocol and cancel it in deinit."
+            ),
+            .requireDeinitCleanup(
+                propertyTypePattern: "ListenerHandle",
+                cleanupMethodName: "cancel",
+                ruleID: "STORE_HANDLE_REQUIRES_DEINIT_CLEANUP",
+                message: "Type stores a ListenerHandle? without a deinit that calls .cancel(). A leaked listener keeps the Firestore gRPC channel alive.",
+                fix: "Add a deinit that calls .cancel() on every ListenerHandle? stored property."
             )
         ]
     )

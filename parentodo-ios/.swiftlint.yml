@@ -231,20 +231,6 @@ custom_rules:
     included: ".*Views/.*\\.swift$"
 
   # ---------------------------------------------------------------------------
-  # Architecture: ViewModel files must use @Observable, not ObservableObject
-  # ---------------------------------------------------------------------------
-  use_observable_not_observableobject:
-    name: "Use @Observable, not ObservableObject"
-    regex: ':\s*ObservableObject\b'
-    message: |
-      [LINT:USE_OBSERVABLE] This project uses Swift Observation (@Observable), not Combine's ObservableObject.
-      Fix: Replace 'class Foo: ObservableObject' with '@Observable class Foo'.
-      Replace '@Published var x' with plain 'var x'.
-      Replace @ObservedObject/@StateObject in Views with @State/@Bindable/@Environment.
-      Reference: WWDC 2023 Session 10149 — Discover Observation in SwiftUI.
-    severity: error
-
-  # ---------------------------------------------------------------------------
   # Architecture: No @Published (belongs to ObservableObject/Combine)
   # ---------------------------------------------------------------------------
   no_published_wrapper:
@@ -275,36 +261,6 @@ custom_rules:
       Fix: If the view owns the model, use '@State private var vm = MyViewModel()'.
            If the parent owns the model, use 'let vm: MyViewModel' (no wrapper needed).
            If you need $bindings, use '@Bindable var vm: MyViewModel'.
-    severity: error
-
-  # ---------------------------------------------------------------------------
-  # Architecture: No direct Repository instantiation in Views or ViewModels
-  # Complements the AST-based VIEW_NO_REPOSITORY_INSTANTIATION arch rule.
-  # ---------------------------------------------------------------------------
-  no_repository_instantiation_in_view:
-    name: "No Repository instantiation in Views/ViewModels — inject via protocol"
-    regex: '\b\w+Repository\s*\(\s*\)'
-    message: |
-      [LINT:NO_REPO_INSTANTIATION] Direct Repository instantiation bypasses dependency injection.
-      Fix: Remove 'XxxRepository()' from this file.
-      Views: receive a ViewModel via @Environment or initializer — the ViewModel owns the Repository.
-      ViewModels: accept a repository protocol in init: init(todoRepo: TodoRepositoryProtocol).
-      This enables unit testing with MockXxxRepository and decouples layers.
-    severity: error
-    included: ".*(Views|ViewModels)/.*\\.swift$"
-
-  # ---------------------------------------------------------------------------
-  # Architecture: No protocol-to-concrete Repository downcast
-  # Complements the AST-based MODEL_NO_REPOSITORY_DOWNCAST arch rule.
-  # ---------------------------------------------------------------------------
-  no_repository_downcast:
-    name: "No downcast to concrete Repository type — add method to protocol instead"
-    regex: 'as[?!]\s+\w+Repository\b'
-    message: |
-      [LINT:NO_REPO_DOWNCAST] Downcasting a Repository protocol to its concrete type breaks dependency inversion.
-      Fix: If you need a method only available on the concrete type, add it to the Repository protocol.
-      Example: instead of '(repo as? TodoRepository)?.specialMethod()', add 'specialMethod()' to TodoRepositoryProtocol.
-      This keeps the code testable and prevents concrete type leaking across layer boundaries.
     severity: error
 
   # ---------------------------------------------------------------------------

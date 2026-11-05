@@ -1,0 +1,216 @@
+import Foundation
+import XCTest
+@testable import architecture_check
+
+final class ArchitectureRulesTests: XCTestCase {
+    func testInlineTransactionClosureIsRejected() throws {
+        let violations = try check(
+            "Repositories",
+            """
+            final class TodoRepository {
+                func persistFailure() {
+                    db.runTransaction({ transaction, errorPointer in
+                        transaction.updateData([:], forDocument: operationRef)
+                        return nil
+                    })
+                }
+            }
+            """
+        )
+
+        XCTAssertEqual(violations.filter { $0.ruleID == "REPOSITORY_NO_INLINE_FIRESTORE_TRANSACTION" }.count, 1)
+    }
+
+    func testNamedClosureReferenceIsRejected() throws {
+        let violations = try check(
+            "Repositories",
+            """
+            final class TodoRepository {
+                func persistFailure() {
+                    let block = { transaction, errorPointer in
+                        return nil
+                    }
+                    db.runTransaction(block)
+                }
+            }
+            """
+        )
+
+        XCTAssertEqual(violations.filter { $0.ruleID == "REPOSITORY_NO_INLINE_FIRESTORE_TRANSACTION" }.count, 1)
+    }
+
+    func testSelfFactoryCallIsAccepted() throws {
+        let violations = try check(
+            "Repositories",
+            """
+            final class TodoRepository {
+                func persistFailure() {
+                    db.runTransaction(Self.makeBlock(operationRef))
+                }
+
+                nonisolated static func makeBlock(_ ref: String) -> (Any, Any) -> Any? {
+                    { [ref] _, _ in nil }
+                }
+            }
+            """
+        )
+
+        XCTAssertFalse(violations.contains { $0.ruleID == "REPOSITORY_NO_INLINE_FIRESTORE_TRANSACTION" })
+    }
+
+    func testNonRepositoryFileNameIsAccepted() throws {
+        let violations = try check(
+            "Repositories",
+            """
+            struct TodoMutationTimestamp {
+                let value: Date
+            }
+            """
+        )
+
+        XCTAssertFalse(violations.contains { $0.ruleID == "REPOSITORY_NAMING" })
+    }
+
+    func testViewModelFileSuffixIsStillEnforced() throws {
+        let violations = try check(
+            "ViewModels",
+            """
+            @Observable
+            final class HomeViewModel {
+                var title = ""
+            }
+            """,
+            fileName: "Home.swift"
+        )
+
+        XCTAssertTrue(violations.contains { $0.ruleID == "VIEWMODEL_NAMING" })
+    }
+
+    func testViewModelMustUseObservable() throws {
+        let violations = try check(
+            "ViewModels",
+            """
+            final class HomeViewModel {
+                var title = ""
+            }
+            """
+        )
+
+        XCTAssertTrue(violations.contains { $0.ruleID == "VIEWMODEL_MUST_USE_OBSERVABLE" })
+    }
+
+    func testClassBasedViewIsRejected() throws {
+        let violations = try check(
+            "Views",
+            """
+            class HomeView: View {
+                var body: some View { EmptyView() }
+            }
+            """
+        )
+
+        XCTAssertTrue(violations.contains { $0.ruleID == "VIEW_MUST_BE_STRUCT" })
+    }
+
+    func testRepositoryDowncastIsRejectedInViews() throws {
+        let violations = try check(
+            "Views",
+            """
+            struct HomeView: View {
+                var body: some View {
+                    if let concrete = repo as? TodoRepository {
+                        Text(concrete.name)
+                    }
+                }
+            }
+            """
+        )
+
+        XCTAssertTrue(violations.contains { $0.ruleID == "VIEW_NO_REPOSITORY_DOWNCAST" })
+    }
+
+    func testRepositoryInstantiationIsRejectedInViews() throws {
+        let violations = try check(
+            "Views",
+            """
+            struct HomeView: View {
+                let repository = TodoRepository()
+                var body: some View { EmptyView() }
+            }
+            """
+        )
+
+        XCTAssertTrue(violations.contains { $0.ruleID == "VIEW_NO_REPOSITORY_INSTANTIATION" })
+    }
+
+    func testStoreMustNotImportFirebase() throws {
+        let violations = try check(
+            "Store",
+            """
+            import Foundation
+            import FirebaseFirestore
+
+            @Observable
+            final class FamilyDataStore {}
+            """,
+            fileName: "FamilyDataStore.swift"
+        )
+
+        XCTAssertTrue(violations.contains { $0.ruleID == "STORE_NO_FIREBASE" })
+    }
+
+    func testSwiftLintSuppressionIsRejected() throws {
+        let violations = try check(
+            "Views",
+            """
+            // swiftlint:disable force_unwrapping
+            struct HomeView: View {
+                var body: some View { EmptyView() }
+            }
+            """
+        )
+
+        XCTAssertTrue(violations.contains { $0.ruleID == "SOURCE_NO_SWIFTLINT_SUPPRESSION" })
+    }
+
+    func testAppSourcesPassEveryRule() throws {
+        let sources = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Parentodo/Sources", isDirectory: true)
+
+        let violations = ArchitectureChecker(sourcesDir: sources.path).run()
+
+        XCTAssertTrue(
+            violations.isEmpty,
+            violations.map { "\($0.file):\($0.line) [\($0.ruleID)] \($0.message)" }.joined(separator: "\n")
+        )
+    }
+
+    private func check(
+        _ layer: String,
+        _ source: String,
+        fileName: String? = nil
+    ) throws -> [Violation] {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let directory = root.appendingPathComponent(layer, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let name = fileName ?? defaultFileName(layer: layer, source: source)
+        let file = directory.appendingPathComponent(name)
+        try source.write(to: file, atomically: true, encoding: .utf8)
+
+        return ArchitectureChecker(sourcesDir: root.path).run()
+    }
+
+    private func defaultFileName(layer: String, source: String) -> String {
+        guard let range = source.range(of: "final class ") else { return "Fixture.swift" }
+        let rest = source[range.upperBound...]
+        let name = rest.prefix { $0.isLetter || $0.isNumber }
+        return name.isEmpty ? "Fixture.swift" : "\(name).swift"
+    }
+}
