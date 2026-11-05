@@ -187,8 +187,8 @@ private extension HomeView {
 private extension HomeView {
     @ViewBuilder
     private func timeSection(_ category: TimeCategory, items: [Todo], proxy: ScrollViewProxy) -> some View {
+        TimeSectionHeader(category: category, onAdd: { showNewTodo = true })
         if !items.isEmpty {
-            TimeSectionHeader(category: category, onAdd: { showNewTodo = true })
             ForEach(identifiedRows(items, sectionPrefix: category.id)) { row in
                 HomeTodoRow(
                     todo: row.todo, displayTitle: store.displayTitle(for: row.todo),
