@@ -19,20 +19,20 @@ struct TodoExpansionPanelView: View {
             intervalStatusView
             actions
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Color.parentodoCardBg)
+        .padding(.horizontal, DSSpacing.cardInset)
+        .padding(.vertical, DSSpacing.componentPaddingYSm)
+        .background(Color.onboardingSurface)
     }
 
     private var photoPlaceholder: some View {
-        RoundedRectangle(cornerRadius: 8)
+        RoundedRectangle(cornerRadius: 15)
             .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [6]))
-            .foregroundColor(.gray.opacity(0.4))
-            .frame(height: 120)
+            .foregroundColor(Color.onboardingBorder)
+            .frame(height: 198)
             .overlay {
                 Image(systemName: "photo")
                     .parentodoFont(28)
-                    .foregroundColor(.gray.opacity(0.3))
+                    .foregroundColor(Color.onboardingSecondaryText.opacity(0.6))
             }
     }
 
@@ -40,8 +40,8 @@ struct TodoExpansionPanelView: View {
     private var memoView: some View {
         if let memo, !memo.isEmpty {
             Text(memo)
-                .parentodoFont(14)
-                .foregroundColor(.secondary)
+                .font(.zenMaru(14, relativeTo: .body))
+                .foregroundColor(Color.onboardingBodyText)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -80,9 +80,9 @@ struct TodoExpansionPanelView: View {
     }
 
     private var actions: some View {
-        HStack(spacing: 12) {
-            deleteButton
+        HStack(spacing: DSSpacing.gapMd) {
             archiveButton
+            deleteButton
             completeButton
         }
     }
@@ -90,12 +90,14 @@ struct TodoExpansionPanelView: View {
     private var deleteButton: some View {
         Button(action: onDelete) {
             Text(deleteTitle)
-                .parentodoFont(14, weight: .medium)
-                .foregroundColor(canDelete ? .red : .red.opacity(0.4))
+                .font(.zenMaru(16, relativeTo: .headline))
+                .foregroundColor(
+                    canDelete ? Color.onboardingError : Color.onboardingError.opacity(0.4)
+                )
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(Color.red.opacity(0.08))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .frame(minHeight: 48)
+                .background(Color.onboardingFillMuted)
+                .clipShape(RoundedRectangle(cornerRadius: DSRadius.panel))
         }
         .disabled(!canDelete)
         .accessibilityLabel(AppStrings.localized("home.lifecycle.delete", defaultValue: "Delete"))
@@ -105,12 +107,14 @@ struct TodoExpansionPanelView: View {
     private var archiveButton: some View {
         Button(action: onArchive) {
             Text(archiveTitle)
-                .parentodoFont(14, weight: .medium)
-                .foregroundColor(canArchive ? .secondary : .secondary.opacity(0.4))
+                .font(.zenMaru(16, relativeTo: .headline))
+                .foregroundColor(
+                    canArchive ? Color.onboardingBodyText : Color.onboardingBodyText.opacity(0.4)
+                )
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(Color.gray.opacity(0.08))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .frame(minHeight: 48)
+                .background(Color.onboardingFillMuted)
+                .clipShape(RoundedRectangle(cornerRadius: DSRadius.panel))
         }
         .disabled(!canArchive)
         .accessibilityLabel(archiveTitle)
@@ -128,17 +132,17 @@ struct TodoExpansionPanelView: View {
             HStack(spacing: 4) {
                 if showCheckAnimation {
                     Image(systemName: "checkmark.circle.fill")
-                        .foregroundColor(.green)
+                        .foregroundColor(Color.onboardingPrimaryActionForeground)
                         .transition(.scale)
                 }
                 Text(AppStrings.localized("home.lifecycle.complete", defaultValue: "Complete"))
-                    .parentodoFont(14, weight: .medium)
+                    .font(.zenMaru(16, relativeTo: .headline))
             }
-            .foregroundColor(.parentodoPinkDark)
+            .foregroundColor(Color.onboardingPrimaryActionForeground)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .background(Color.parentodoPinkDark.opacity(0.08))
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .frame(minHeight: 48)
+            .background(Color.onboardingPrimaryActionBackground)
+            .clipShape(RoundedRectangle(cornerRadius: DSRadius.panel))
         }
         .accessibilityLabel(AppStrings.localized("home.lifecycle.complete", defaultValue: "Complete"))
         .accessibilityIdentifier("todo-complete-button")
