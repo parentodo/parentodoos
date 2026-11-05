@@ -9,7 +9,7 @@ const repo = path.join(__dirname, '..');
 const originals = [
   'parentodo-ios/Parentodo/Sources/Models/DailyHabitScheduler.swift',
   'parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift',
-  'parentodo-ios/Parentodo/Sources/Models/FamilyDataStore+TodoToggle.swift',
+  'parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+TodoToggle.swift',
   'parentodo-ios/Parentodo/Sources/Models/NotificationDescriptor.swift',
   'parentodo-ios/Parentodo/Sources/Models/BriefingScheduler+Descriptors.swift',
 ];

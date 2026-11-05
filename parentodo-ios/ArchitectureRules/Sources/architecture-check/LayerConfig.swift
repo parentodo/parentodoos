@@ -171,7 +171,7 @@ extension LayerConfig {
                 fix: """
                 Remove the Firebase import from this View file. \
                 Steps: (1) Create a ViewModel in Sources/ViewModels/*ViewModel.swift. \
-                (2) Create a Repository in Sources/Repositories/*Repository.swift that uses FirebaseFirestore. \
+                (2) Create a Repository in Sources/Repositories/ that uses FirebaseFirestore. \
                 (3) Inject the ViewModel into this View via @Environment or initializer.
                 """
             ),

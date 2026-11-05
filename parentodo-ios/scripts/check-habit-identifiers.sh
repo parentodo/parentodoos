@@ -11,7 +11,7 @@ binary="$DERIVED_FILE_DIR/check-habit-identifiers"
 SDKROOT="$(xcrun --sdk macosx --show-sdk-path)" "$swiftc_path" -I "$host_lib" -L "$host_lib" -Xlinker -rpath -Xlinker "$host_lib" "$checker" -o "$binary"
 "$binary" "$scheduler" \
   "$SRCROOT/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift" \
-  "$SRCROOT/Parentodo/Sources/Models/FamilyDataStore+TodoToggle.swift" \
+  "$SRCROOT/Parentodo/Sources/Store/FamilyDataStore+TodoToggle.swift" \
   "$SRCROOT/Parentodo/Sources/Models/NotificationDescriptor.swift" \
   "$SRCROOT/Parentodo/Sources/Models/BriefingScheduler+Descriptors.swift" \
   "$SRCROOT/Parentodo/Sources/Models"
