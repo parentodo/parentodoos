@@ -62,10 +62,6 @@
     "parentodo-ios/ParentodoTests/Integration/GuideShiftNotificationEmulatorTests.swift": {
       "lines": 483,
       "reason": "three long E2E tests sharing one emulator fixture; splitting adds no isolation"
-    },
-    "parentodo-ios/ParentodoTests/ModelTests.swift": {
-      "lines": 452,
-      "reason": "eleven small per-model suites sharing eleven file-level fixtures; no single suite is near the budget"
     }
   }
 }
