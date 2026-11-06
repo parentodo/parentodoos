@@ -26,6 +26,15 @@ CURRENT_BRANCH=$(git branch --show-current)
 [ -z "$(git status --porcelain)" ] \
   || fail "Working tree must be clean before deployment."
 
+LATEST_EVIDENCE_FILE="/tmp/parentodo-release-latest"
+if [ -z "${RELEASE_EVIDENCE_DIR:-}" ] || [ ! -f "${RELEASE_EVIDENCE_DIR}/release-gate.json" ]; then
+  log "No release receipts for this commit; creating them first."
+  "$SCRIPT_DIR/release-verify.sh"
+  RELEASE_EVIDENCE_DIR="$(cat "$LATEST_EVIDENCE_FILE")"
+fi
+export RELEASE_EVIDENCE_DIR
+export EXPECTED_RELEASE_SHA="${EXPECTED_RELEASE_SHA:-$(git rev-parse HEAD)}"
+
 validate_release_gate
 log "Using the separately verified dev/build commit: $(git rev-parse HEAD)"
 
