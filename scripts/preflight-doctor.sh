@@ -308,6 +308,14 @@ check_dd_lock() {
     record dd_lock refuse true false "no concurrent xcodebuild" none
     return
   fi
+  # Two live builds on one DerivedData path block each other on its build.db.
+  local shared
+  shared=$(ps -ww -axo command= 2>/dev/null | grep -v grep \
+    | sed -n 's/.*-derivedDataPath \([^ ]*\).*/\1/p' | sort | uniq -d | head -3 | tr '\n' ' ')
+  if [ -n "$shared" ]; then
+    warn "two live xcodebuild share one build.db ($shared) — they block on each other; use scripts/xcodebuild-isolated.sh"
+    record dd_lock warn false false "shared build.db: $shared" manual
+  fi
   # Concurrent build in progress. If we're in a worktree, recommend isolated DD.
   local isolated="/tmp/wt-$WORKTREE_NAME"
   if [ "$IS_WORKTREE" = true ]; then

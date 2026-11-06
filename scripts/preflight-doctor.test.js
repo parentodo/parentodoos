@@ -129,3 +129,22 @@ test("preflight doctor refuses a symlinked handoff instead of overwriting it", (
   assert.equal(result.status, 2, result.stderr);
   assert.equal(fs.readFileSync(target, "utf8"), "foreign\n");
 });
+
+test("preflight doctor warns when two live builds share one DerivedData path", (t) => {
+  const fixture = makeFixture(t);
+  writeExecutable(
+    path.join(fixture.binDir, "ps"),
+    "#!/bin/bash\nfor arg in \"$@\"; do\n  if [ \"$arg\" = \"command=\" ]; then\n    printf '%s\\n' '111 xcodebuild build -derivedDataPath /tmp/wt-shared' '222 xcodebuild build -derivedDataPath /tmp/wt-shared'\n    exit 0\n  fi\ndone\nexit 0\n",
+  );
+
+  const handoff = path.join(fixture.root, "handoff");
+  fs.writeFileSync(handoff, "\n", { mode: 0o600 });
+  const result = runPreflight(fixture, handoff);
+  assert.equal(result.status, 0, result.stderr);
+  const payload = JSON.parse(fs.readFileSync(path.join(fixture.root, "preflight.json"), "utf8"));
+  assert.equal(payload.status, "warn");
+  assert.ok(
+    payload.warnings.some((warning) => warning.includes("shared build.db: /tmp/wt-shared")),
+    JSON.stringify(payload.warnings),
+  );
+});
