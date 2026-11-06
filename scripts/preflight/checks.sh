@@ -220,7 +220,7 @@ check_script_tests() {
     record script_tests info true false "skipped: no fixtures" none
     return
   fi
-  if (cd "$root" && node --test scripts/local-build.test.js scripts/check-modularity.test.js scripts/preflight-doctor.test.js scripts/generate-tokens.test.js scripts/check-split-equivalence.test.js >/dev/null 2>&1); then
+  if (cd "$root" && node --test scripts/local-build.test.js scripts/check-modularity.test.js scripts/preflight-doctor.test.js scripts/generate-tokens.test.js scripts/check-split-equivalence.test.js scripts/check-schemes.test.js >/dev/null 2>&1); then
     ok "script tests pass"
     record script_tests warn true false "script tests pass" none
     return
@@ -253,6 +253,30 @@ check_split_equivalence() {
   printf '%s\n' "$out" | grep -E 'ERROR' | head -5 | sed 's/^\[split-equivalence\]/[preflight]/'
   warn "a test or suite struct went missing since the merge base; run node scripts/check-split-equivalence.js"
   record split_equivalence refuse false false "split equivalence broken" manual
+}
+
+# 6g. Scheme declarations — one explicit scheme stops xcodegen autocreating the other
+check_scheme_declarations() {
+  local root="${REPO_TOPLEVEL:-.}"
+  if [ ! -f "$root/parentodo-ios/project.yml" ]; then
+    info "skipping scheme_declarations (project.yml missing)"
+    record scheme_declarations info true false "skipped: no project.yml" none
+    return
+  fi
+  if ! command -v node >/dev/null 2>&1; then
+    warn "node not installed; cannot verify scheme declarations"
+    record scheme_declarations warn false false "node not installed" manual
+    return
+  fi
+  local out
+  if out=$(cd "$root" && node scripts/check-schemes.js 2>&1); then
+    ok "Parentodo and ParentodoUITests schemes declared; UI scheme carries the emulator offset"
+    record scheme_declarations refuse true false "schemes declared" none
+    return
+  fi
+  printf '%s\n' "$out" | grep -E 'ERROR' | head -5 | sed 's/^\[schemes\]/[preflight]/'
+  warn "a scheme declaration is missing or misplaced; run node scripts/check-schemes.js"
+  record scheme_declarations refuse false false "scheme declaration broken" manual
 }
 
 # 7. DerivedData build.db lock — detect concurrent xcodebuild
