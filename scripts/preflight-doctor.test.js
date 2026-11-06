@@ -6,7 +6,10 @@ const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
 const sourcePath = path.join(__dirname, "preflight-doctor.sh");
+const checksPath = path.join(__dirname, "preflight", "checks.sh");
 const source = fs.readFileSync(sourcePath, "utf8");
+const checks = fs.existsSync(checksPath) ? fs.readFileSync(checksPath, "utf8") : "";
+const fullSource = `${source}\n${checks}`;
 
 function writeExecutable(filePath, contents) {
   fs.writeFileSync(filePath, contents, { mode: 0o755 });
@@ -25,6 +28,10 @@ function makeFixture(t) {
   fs.mkdirSync(scriptsDir, { recursive: true });
   fs.mkdirSync(binDir, { recursive: true });
   fs.copyFileSync(sourcePath, path.join(scriptsDir, "preflight-doctor.sh"));
+  if (fs.existsSync(checksPath)) {
+    fs.mkdirSync(path.join(scriptsDir, "preflight"), { recursive: true });
+    fs.copyFileSync(checksPath, path.join(scriptsDir, "preflight", "checks.sh"));
+  }
   fs.writeFileSync(path.join(iosDir, "GoogleService-Info-dev.plist"), "source\n");
   fs.writeFileSync(path.join(iosDir, "Parentodo", "Resources", "GoogleService-Info.plist"), "generated\n");
   fs.writeFileSync(path.join(iosDir, "project.yml"), "DEBUG_INFORMATION_FORMAT: dwarf-with-dsym\n");
@@ -89,19 +96,19 @@ function runPreflight(fixture, handoffPath) {
 }
 
 test("preflight doctor uses a process-unique handoff and never restores the legacy shared handoff", () => {
-  assert.match(source, /PREFLIGHT_DD_HANDOFF_PATH="\/tmp\/parentodo-preflight-dd-path\.\$\$"/);
-  assert.match(source, /PREFLIGHT_DD_HANDOFF_EXTERNAL=true/);
-  assert.match(source, /write_preflight_dd_handoff/);
-  assert.match(source, /printf '%s\\n' "\$derived_data_path" > "\$PREFLIGHT_DD_HANDOFF_PATH"/);
-  assert.match(source, /PREFLIGHT_DD_HANDOFF_OWNED=true/);
-  assert.match(source, /rm -f "\$PREFLIGHT_DD_HANDOFF_PATH"/);
-  assert.doesNotMatch(source, /echo "\$isolated" > \/tmp\/parentodo-preflight-dd-path(?:\s|$)/);
+  assert.match(fullSource, /PREFLIGHT_DD_HANDOFF_PATH="\/tmp\/parentodo-preflight-dd-path\.\$\$"/);
+  assert.match(fullSource, /PREFLIGHT_DD_HANDOFF_EXTERNAL=true/);
+  assert.match(fullSource, /write_preflight_dd_handoff/);
+  assert.match(fullSource, /printf '%s\\n' "\$derived_data_path" > "\$PREFLIGHT_DD_HANDOFF_PATH"/);
+  assert.match(fullSource, /PREFLIGHT_DD_HANDOFF_OWNED=true/);
+  assert.match(fullSource, /rm -f "\$PREFLIGHT_DD_HANDOFF_PATH"/);
+  assert.doesNotMatch(fullSource, /echo "\$isolated" > \/tmp\/parentodo-preflight-dd-path(?:\s|$)/);
 });
 
 test("preflight doctor includes isolated worktree caches in DerivedData usage", () => {
-  assert.match(source, /CLEAN_WORKTREE_DERIVED_DATA_ROOT:-\/tmp/);
-  assert.match(source, /"\$worktree_dd_root"\/wt-\*/);
-  assert.match(source, /clean-derived-data\.sh --worktrees --force/);
+  assert.match(fullSource, /CLEAN_WORKTREE_DERIVED_DATA_ROOT:-\/tmp/);
+  assert.match(fullSource, /"\$worktree_dd_root"\/wt-\*/);
+  assert.match(fullSource, /clean-derived-data\.sh --worktrees --force/);
 });
 
 test("preflight doctor writes only its supplied current-invocation handoff", (t) => {

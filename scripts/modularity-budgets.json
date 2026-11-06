@@ -64,7 +64,6 @@
     "scripts/compare-data-model-records.js": 677,
     "scripts/compare-data-model-records.test.js": 611,
     "scripts/local-build.sh": 841,
-    "scripts/preflight-doctor.sh": 689,
     "scripts/test-firestore-rules.js": 2252
   }
 }
