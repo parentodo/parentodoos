@@ -1,9 +1,10 @@
 #!/bin/bash
 # preflight-doctor.sh — pre-build health check for Parentodo iOS.
 #
-# Runs 15 checks distilled from 30 days of session friction:
+# Runs 16 checks distilled from 30 days of session friction:
 #   repo identity, worktree consistency, firebase project, plist presence,
-#   xcodegen freshness, token freshness, DerivedData lock, DD disk usage, SPM mid-resolve,
+#   xcodegen freshness, token freshness, domain budgets, DerivedData lock,
+#   DD disk usage, SPM mid-resolve,
 #   emulator stale lock, stale long-running build, dSYM config, uncommitted
 #   overlap, keychain hint, main-branch warn.
 #
@@ -329,6 +330,23 @@ check_tokens_fresh() {
   fi
 }
 
+# 6c. Domain budgets — a file two agents edit must stay a slice, not a god file
+check_modularity_budgets() {
+  local root="${REPO_TOPLEVEL:-.}"
+  if [ ! -f "$root/scripts/check-modularity.js" ]; then
+    info "skipping modularity (checker missing)"
+    record modularity info true false "skipped: no checker" none
+    return
+  fi
+  if (cd "$root" && node scripts/check-modularity.js >/dev/null 2>&1); then
+    ok "every file is inside its domain budget"
+    record modularity warn true false "inside budgets" none
+    return
+  fi
+  warn "a file grew past its domain budget; run 'node scripts/check-modularity.js' for the list"
+  record modularity warn false false "over budget" manual
+}
+
 # 7. DerivedData build.db lock — detect concurrent xcodebuild
 check_dd_lock() {
   # Gather active xcodebuild processes (excluding our own pgroup)
@@ -514,6 +532,7 @@ else
   check_plist_present
   check_xcodegen_fresh
   check_tokens_fresh
+  check_modularity_budgets
   check_dd_lock
   check_dd_usage
   check_spm_resolve
