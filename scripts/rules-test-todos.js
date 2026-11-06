@@ -42,13 +42,12 @@ const {
   markPassed,
   getPassed,
   shutdown,
-  guideActivityCommit,
 } = require("./rules-test-harness");
 
 async function run(ctx) {
   const { owner, root } = ctx;
 
-function guideActivityCommit(subscriptionId, itemId, activityFields) {
+function guideSubscriptionCommit(subscriptionId, itemId) {
   const todoId = `${subscriptionId}__${itemId}`;
   return commit([
     {
@@ -65,14 +64,6 @@ function guideActivityCommit(subscriptionId, itemId, activityFields) {
         source_guide_id: s(subscriptionId.split("__")[0]),
         source_guide_item_id: s(itemId),
         subscription_id: s(subscriptionId),
-      }),
-    },
-    {
-      path: `${root}/activities/${subscriptionId}__subscribed`,
-      fields: activity({
-        action: s("subscriptionSubscribed"),
-        target_todo_ids: arr([s(todoId)]),
-        ...activityFields,
       }),
     },
   ], owner.idToken);
@@ -97,50 +88,43 @@ function guideActivityCommit(subscriptionId, itemId, activityFields) {
     subscription_id: s(guideSubscriptionId),
     updated_by: s("parent-1"),
   });
-  await expectAllowed("Guide Activity retains the legacy created_by-only dotted-action form", commit([
+  await expectAllowed("Guide subscription create is allowed without an activity document", commit([
     {
       path: `${root}/guideSubscriptions/${guideSubscriptionId}`,
       fields: atomicGuideSubscription,
     },
-    {
-      path: `${root}/todos/${guideTodoId}`,
-      fields: atomicGuideTodo,
-    },
-    {
-      path: `${root}/activities/${guideSubscriptionId}__subscribed`,
-      fields: activity({
-        action: s(".subscriptionSubscribed"),
-        target_todo_ids: arr([s(guideTodoId)]),
-      }),
-    },
   ], owner.idToken));
   await expectAllowed(
-    "Guide Activity accepts canonical actor fields, action alias, and dual snapshot identity",
-    guideActivityCommit("canonical-activity__child-1", "canonical-item", {
+    "Guide subscription and Guide Todo commit atomically without an activity document",
+    guideSubscriptionCommit("canonical-activity__child-1", "canonical-item")
+  );
+  await expectDenied(
+    "Guide Activity write with canonical actor fields is denied",
+    firestore("PATCH", `${root}/activities/canonical-activity__child-1__subscribed`, owner.idToken, activity({
       actor_member_id: s("parent-1"),
       actor_name: s("부모"),
       after_snapshot: arr([map({ id: s("canonical-activity__child-1__canonical-item"), todo_id: s("canonical-activity__child-1__canonical-item") })]),
-    })
+    }))
   );
   await expectDenied(
-    "Guide Activity rejects spoofed actor name",
-    guideActivityCommit("spoofed-actor-name__child-1", "spoofed-name-item", {
+    "Guide Activity write with spoofed actor name is denied",
+    firestore("PATCH", `${root}/activities/spoofed-actor-name__child-1__subscribed`, owner.idToken, activity({
       actor_member_id: s("parent-1"),
       actor_name: s("다른 이름"),
-    })
+    }))
   );
   await expectDenied(
-    "Guide Activity rejects spoofed actor member",
-    guideActivityCommit("spoofed-actor-member__child-1", "spoofed-member-item", {
+    "Guide Activity write with spoofed actor member is denied",
+    firestore("PATCH", `${root}/activities/spoofed-actor-member__child-1__subscribed`, owner.idToken, activity({
       actor_member_id: s("child-1"),
       actor_name: s("아이"),
-    })
+    }))
   );
   await expectDenied(
-    "Guide Activity rejects mismatched snapshot id and todo_id",
-    guideActivityCommit("mismatched-snapshot__child-1", "mismatched-item", {
+    "Guide Activity write with mismatched snapshot id and todo_id is denied",
+    firestore("PATCH", `${root}/activities/mismatched-snapshot__child-1__subscribed`, owner.idToken, activity({
       after_snapshot: arr([map({ id: s("first-todo"), todo_id: s("second-todo") })]),
-    })
+    }))
   );
   await expectDenied("Guide Todo with unsupported precision is rejected", commit([
     {
@@ -157,13 +141,6 @@ function guideActivityCommit(subscriptionId, itemId, activityFields) {
         source_guide_id: s("invalid-precision-guide"),
         subscription_id: s("invalid-precision-guide__child-1"),
         precision: s("quarter"),
-      }),
-    },
-    {
-      path: `${root}/activities/invalid-precision-guide__child-1__subscribed`,
-      fields: activity({
-        action: s(".subscriptionSubscribed"),
-        target_todo_ids: arr([s("invalid-precision-guide__child-1__us_ca_g8_01")]),
       }),
     },
   ], owner.idToken));
@@ -184,13 +161,6 @@ function guideActivityCommit(subscriptionId, itemId, activityFields) {
         task_type: s("unsupported_task_type"),
       }),
     },
-    {
-      path: `${root}/activities/invalid-task-type-guide__child-1__subscribed`,
-      fields: activity({
-        action: s(".subscriptionSubscribed"),
-        target_todo_ids: arr([s("invalid-task-type-guide__child-1__us_ca_g8_01")]),
-      }),
-    },
   ], owner.idToken));
   const transformedSubscriptionId = "timestamp-guide__child-1";
   const transformedTodoId = `${transformedSubscriptionId}__timestamp-item`;
@@ -204,27 +174,15 @@ function guideActivityCommit(subscriptionId, itemId, activityFields) {
     source_guide_item_id: s("timestamp-item"),
     subscription_id: s(transformedSubscriptionId),
   }), ["updated_at"]);
-  const transformedActivity = withServerTimestamps(activity({
-    target_todo_ids: arr([s(transformedTodoId)]),
-    action: s(".subscriptionSubscribed"),
-  }), ["created_at"]);
   await expectAllowed("atomic Guide creation accepts server timestamp transforms", commit([
     { path: `${root}/guideSubscriptions/${transformedSubscriptionId}`, ...transformedSubscription },
     { path: `${root}/todos/${transformedTodoId}`, ...transformedTodo },
-    { path: `${root}/activities/${transformedSubscriptionId}__subscribed`, ...transformedActivity },
   ], owner.idToken));
-  await expectDenied("replayed Guide creation cannot mutate an existing atomic projection", commit([
-    { path: `${root}/guideSubscriptions/${guideSubscriptionId}`, fields: atomicGuideSubscription },
+  await expectDenied("replayed Guide subscription cannot change an existing projection", commit([
+    { path: `${root}/guideSubscriptions/${guideSubscriptionId}`, fields: guideSubscription({ guide_version: i(2) }) },
     { path: `${root}/todos/${guideTodoId}`, fields: atomicGuideTodo },
-    {
-      path: `${root}/activities/${guideSubscriptionId}__subscribed`,
-      fields: activity({
-        action: s(".subscriptionSubscribed"),
-        target_todo_ids: arr([s(guideTodoId)]),
-      }),
-    },
   ], owner.idToken));
-  await expectDenied("standalone valid Guide subscription is denied", commit([
+  await expectAllowed("standalone valid Guide subscription create is allowed", commit([
     {
       path: `${root}/guideSubscriptions/standalone__child-1`,
       fields: guideSubscription({
@@ -233,7 +191,7 @@ function guideActivityCommit(subscriptionId, itemId, activityFields) {
       }),
     },
   ], owner.idToken));
-  await expectDenied("Guide subscription Activity with arbitrary ID is denied", commit([
+  await expectDenied("activity document create with arbitrary ID is denied", commit([
     {
       path: `${root}/activities/arbitrary-activity-id`,
       fields: activity({
