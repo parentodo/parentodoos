@@ -194,6 +194,25 @@ targets:
         GENERATE_INFOPLIST_FILE: true
 
 schemes:
+  Parentodo:
+    build:
+      targets:
+        Parentodo: all
+        ParentodoTests: [test]
+        ParentodoUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      testPlans:
+        - path: Parentodo.xctestplan
+          defaultPlan: true
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
   ParentodoUITests:
     build:
       targets:

@@ -333,3 +333,28 @@ test("local-build leaves no coverage summary for missing, nonfinite, or below-th
     );
   }
 });
+
+test("the UI pass runs on its own scheme at a non-zero emulator offset", (t) => {
+  const fixture = makeFixture(t);
+  const result = runLocalBuild(fixture, { args: ["--skip-preflight"], environment: { EMU_PORT_OFFSET: "80" } });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const calls = xcodebuildCalls(fixture);
+  assert.equal(calls.length, 4);
+  assert.match(calls[2], /-scheme ParentodoUITests/);
+  assert.doesNotMatch(calls[2], /-testPlan Parentodo/);
+  assert.match(calls[2], /PARENTODO_EMULATOR_PORT_OFFSET=80/);
+  assert.match(calls[0], /-scheme Parentodo -testPlan Parentodo/);
+  assert.match(calls[1], /-scheme Parentodo -testPlan Parentodo/);
+});
+
+test("the UI pass keeps its own scheme and the default ports at offset zero", (t) => {
+  const fixture = makeFixture(t);
+  const result = runLocalBuild(fixture, { args: ["--skip-preflight"] });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const calls = xcodebuildCalls(fixture);
+  assert.equal(calls.length, 4);
+  assert.match(calls[2], /-scheme ParentodoUITests/);
+  assert.match(calls[2], /PARENTODO_EMULATOR_PORT_OFFSET=0/);
+  assert.match(calls[0], /-scheme Parentodo -testPlan Parentodo/);
+});
+

@@ -137,6 +137,10 @@ if [ "$SKIP_TESTS" = false ]; then
     pass_start=$(date +%s)
 
     local signing_flags=(CODE_SIGN_IDENTITY=-)
+    local scheme_args=(-scheme Parentodo -testPlan Parentodo)
+    if [ "$label" = "ui" ]; then
+      scheme_args=(-scheme ParentodoUITests)
+    fi
 
     local status_file pid_file
     status_file=$(mktemp "/tmp/parentodo-${label}-xcodebuild-status.XXXXXX")
@@ -147,8 +151,7 @@ if [ "$SKIP_TESTS" = false ]; then
       set +e
       xcodebuild test \
         -project "$IOS_DIR/Parentodo.xcodeproj" \
-        -scheme Parentodo \
-        -testPlan Parentodo \
+        "${scheme_args[@]}" \
         -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
         -derivedDataPath "$DERIVED_DATA_PATH" \
         -enableCodeCoverage "$coverage" \
