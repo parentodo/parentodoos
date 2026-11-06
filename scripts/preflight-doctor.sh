@@ -361,7 +361,7 @@ check_localization_tables() {
     return
   fi
   warn "a localized string points at a table that lacks it; run 'node scripts/check-localization-tables.js'"
-  record localization warn false false "unresolved reference" manual
+  record localization refuse false false "unresolved reference" manual
 }
 
 # 7. DerivedData build.db lock — detect concurrent xcodebuild

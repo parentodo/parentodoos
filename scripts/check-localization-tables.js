@@ -36,6 +36,7 @@ function main() {
   const allKeys = new Map();
   for (const [table, keys] of tables) for (const key of keys) allKeys.set(key, table);
   const pattern = /AppStrings\.(home|onboarding|settings|guides|todos|auth|family|common)\(\s*"([^"]+)"/g;
+  const explicit = /AppStrings\.(?:localized|format)\(\s*"([A-Za-z]+)",\s*"([^"]+)"/g;
   const ACCESSOR_TABLE = {
     home: "Home",
     onboarding: "Onboarding",
@@ -49,17 +50,19 @@ function main() {
 
   for (const file of walk(SOURCES)) {
     const text = fs.readFileSync(file, "utf8");
-    let match;
-    while ((match = pattern.exec(text)) !== null) {
-      const table = ACCESSOR_TABLE[match[1]];
-      const key = match[2];
-      used.add(`${table}/${key}`);
-      const keys = tables.get(table);
-      const where = `${path.relative(REPO_ROOT, file)}: ${table}/${key}`;
-      if (!keys) problems.push(`${where} — no ${table}.xcstrings`);
-      else if (keys.has(key)) continue;
-      else if (allKeys.has(key)) problems.push(`${where} — key lives in ${allKeys.get(key)}.xcstrings`);
-      else missing.push(where);
+    for (const re of [pattern, explicit]) {
+      let match;
+      while ((match = re.exec(text)) !== null) {
+        const table = re === pattern ? ACCESSOR_TABLE[match[1]] : match[1];
+        const key = re === pattern ? match[2] : match[2];
+        used.add(`${table}/${key}`);
+        const keys = tables.get(table);
+        const where = `${path.relative(REPO_ROOT, file)}: ${table}/${key}`;
+        if (!keys) problems.push(`${where} — no ${table}.xcstrings`);
+        else if (keys.has(key)) continue;
+        else if (allKeys.has(key)) problems.push(`${where} — key lives in ${allKeys.get(key)}.xcstrings`);
+        else missing.push(where);
+      }
     }
   }
 
