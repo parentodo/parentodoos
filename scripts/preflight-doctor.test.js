@@ -7,6 +7,7 @@ const test = require("node:test");
 
 const sourcePath = path.join(__dirname, "preflight-doctor.sh");
 const checksPath = path.join(__dirname, "preflight", "checks.sh");
+const runtimeCheckerPath = path.join(__dirname, "check-functions-runtime.js");
 const source = fs.readFileSync(sourcePath, "utf8");
 const checks = fs.existsSync(checksPath) ? fs.readFileSync(checksPath, "utf8") : "";
 const fullSource = `${source}\n${checks}`;
@@ -75,6 +76,9 @@ esac
   );
   writeExecutable(path.join(scriptsDir, "check-split-equivalence.js"), "process.exit(0)\n");
   writeExecutable(path.join(scriptsDir, "check-schemes.js"), "process.exit(0)\n");
+  if (fs.existsSync(runtimeCheckerPath)) {
+    fs.copyFileSync(runtimeCheckerPath, path.join(scriptsDir, "check-functions-runtime.js"));
+  }
   writeExecutable(
     path.join(binDir, "pgrep"),
     "#!/bin/bash\nif [ \"${1:-}\" = -fl ] && [ \"${2:-}\" = xcodebuild ]; then printf '%s\\n' '999 xcodebuild'; exit 0; fi\nexit 1\n",
@@ -97,12 +101,14 @@ esac
   };
 }
 
-function runPreflight(fixture, handoffPath) {
+function runPreflight(fixture, handoffPath, extraEnv = {}) {
   return spawnSync("bash", [fixture.scriptPath, "--quiet"], {
     cwd: fixture.worktree,
     encoding: "utf8",
     env: {
       ...process.env,
+      SSL_CERT_FILE: "",
+      CURL_CA_BUNDLE: "",
       PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH}`,
       PREFLIGHT_TEST_TOPLEVEL: fixture.worktree,
       PREFLIGHT_TEST_COMMON_DIR: path.join(fixture.root, "parentodoos", ".git"),
@@ -110,8 +116,19 @@ function runPreflight(fixture, handoffPath) {
       PREFLIGHT_JSON_PATH: path.join(fixture.root, "preflight.json"),
       PREFLIGHT_EMULATOR_LOCK_DIR: path.join(fixture.root, "emulator.lock"),
       PREFLIGHT_EMULATOR_OWNER_FILE: path.join(fixture.root, "emulator.owner"),
+      ...extraEnv,
     },
   });
+}
+
+function readPayload(fixture) {
+  return JSON.parse(fs.readFileSync(path.join(fixture.root, "preflight.json"), "utf8"));
+}
+
+function writeFunctionsFixture(fixture, pkg, firebase) {
+  fs.mkdirSync(path.join(fixture.worktree, "functions"), { recursive: true });
+  fs.writeFileSync(path.join(fixture.worktree, "functions", "package.json"), JSON.stringify(pkg));
+  fs.writeFileSync(path.join(fixture.worktree, "firebase.json"), JSON.stringify(firebase));
 }
 
 test("preflight doctor uses a process-unique handoff and never restores the legacy shared handoff", () => {
@@ -173,4 +190,70 @@ test("preflight doctor warns when two live builds share one DerivedData path", (
     payload.warnings.some((warning) => warning.includes("shared build.db: /tmp/wt-shared")),
     JSON.stringify(payload.warnings),
   );
+});
+
+test("preflight doctor refuses a TLS CA override that points at a missing bundle", (t) => {
+  const fixture = makeFixture(t);
+  const handoff = path.join(fixture.root, "handoff");
+  fs.writeFileSync(handoff, "\n", { mode: 0o600 });
+
+  const missing = path.join(fixture.root, "missing-ca.pem");
+  const result = runPreflight(fixture, handoff, { SSL_CERT_FILE: missing });
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stdout, /SSL_CERT_FILE points at a missing or empty bundle/);
+  const check = readPayload(fixture).checks.find((entry) => entry.id === "tls_trust");
+  assert.equal(check.passed, false);
+});
+
+test("preflight doctor refuses a CA bundle that holds no certificate", (t) => {
+  const fixture = makeFixture(t);
+  const handoff = path.join(fixture.root, "handoff");
+  fs.writeFileSync(handoff, "\n", { mode: 0o600 });
+
+  const emptyPem = path.join(fixture.root, "not-a-bundle.pem");
+  fs.writeFileSync(emptyPem, "not a certificate\n");
+  const result = runPreflight(fixture, handoff, { CURL_CA_BUNDLE: emptyPem });
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stdout, /CURL_CA_BUNDLE does not contain a PEM certificate bundle/);
+});
+
+test("preflight doctor passes the deployed node 22 functions runtime", (t) => {
+  const fixture = makeFixture(t);
+  writeFunctionsFixture(fixture, { engines: { node: "22" } }, { functions: { runtime: "nodejs22" } });
+  const handoff = path.join(fixture.root, "handoff");
+  fs.writeFileSync(handoff, "\n", { mode: 0o600 });
+
+  const result = runPreflight(fixture, handoff);
+  assert.notEqual(result.status, 2, result.stderr);
+  const payload = readPayload(fixture);
+  assert.deepEqual(payload.refusals, []);
+  const check = payload.checks.find((entry) => entry.id === "functions_runtime");
+  assert.equal(check.passed, true);
+});
+
+test("preflight doctor refuses a functions runtime the deploy does not run", (t) => {
+  const fixture = makeFixture(t);
+  writeFunctionsFixture(fixture, { engines: { node: "18" } }, { functions: { source: "functions" } });
+  const handoff = path.join(fixture.root, "handoff");
+  fs.writeFileSync(handoff, "\n", { mode: 0o600 });
+
+  const result = runPreflight(fixture, handoff);
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stdout, /engines\.node=18 is not a runtime this repo deploys on/);
+  const payload = readPayload(fixture);
+  assert.equal(payload.status, "refused");
+  assert.ok(payload.refusals.some((entry) => entry.includes("functions runtime not deployable")));
+});
+
+test("preflight doctor warns, not refuses, when functions declares no engines.node", (t) => {
+  const fixture = makeFixture(t);
+  writeFunctionsFixture(fixture, { name: "parentodo-functions" }, { functions: { source: "functions" } });
+  const handoff = path.join(fixture.root, "handoff");
+  fs.writeFileSync(handoff, "\n", { mode: 0o600 });
+
+  const result = runPreflight(fixture, handoff);
+  assert.equal(result.status, 0, result.stderr);
+  const payload = readPayload(fixture);
+  assert.equal(payload.status, "warn");
+  assert.ok(payload.warnings.some((entry) => entry.includes("no engines.node")));
 });
