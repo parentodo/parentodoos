@@ -86,6 +86,10 @@ log() { echo "$LOG_PREFIX $(date '+%H:%M:%S') $1"; }
 
 # shellcheck source=scripts/emulator-lib.sh
 source "$SCRIPT_DIR/emulator-lib.sh"
+EMU_PORT_OFFSET="${EMU_PORT_OFFSET:-0}"
+EMU_AUTH_PORT="${EMU_AUTH_PORT:-9099}"
+EMU_FIRESTORE_PORT="${EMU_FIRESTORE_PORT:-8080}"
+EMU_FUNCTIONS_PORT="${EMU_FUNCTIONS_PORT:-5001}"
 
 BUILD_LOG="${PARENTODO_BUILD_LOG:-/tmp/parentodo-build.log}"
 FAIL_TAIL=30  # lines to show on failure
