@@ -55,6 +55,7 @@
 - [[policies/operations/simulator-debugging]] — 시뮬레이터 디버깅
 - [[policies/operations/ai-agent-rules]] — 에이전트 작업 규칙
 - [[policies/operations/modularity-budget]] — 파일 도메인 예산 가드와 예외 6개
+- [[policies/operations/domain-split-program]] — 도메인 분할 프로그램 마감 기록(분할 목록·가드 5개·예외 6개·함정)
 
 ## 🛠 구현 계획
 
