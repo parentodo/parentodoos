@@ -1,5 +1,4 @@
 const {
-  deterministicActivityId,
   deterministicOperationId,
   digest,
   MAX_WRITES,
@@ -23,7 +22,6 @@ const {
   dataWithId,
   assertTransactionAuthority,
   normalizeDate,
-  transitionActivity,
 } = require("./adapter-core");
 
 const { applyCriticalGuideUpgrade } = require("./guide-upgrade-apply");

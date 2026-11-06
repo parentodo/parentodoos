@@ -1,7 +1,6 @@
 const crypto = require("node:crypto");
 const {
   deterministicOperationId,
-  deterministicActivityId,
   deterministicMarkerId,
   digest,
   leaseFor,
@@ -20,8 +19,7 @@ const {
 const {
   dbFor,
   dataWithId,
-  anchorActivitySnapshot,
-  transitionActivity,
+  anchorTodoSnapshot,
 } = require("./adapter-core");
 const anchorHooks = require("./anchor-hooks");
 
@@ -87,8 +85,8 @@ async function applyAnchorRecalculationChunk(databaseId, familyId, operationId, 
         operation_id: operationId,
         target_id: item.targetId,
         status: update ? (changedFields ? "complete" : "noop") : "skipped",
-        before_snapshot: anchorActivitySnapshot(todo),
-        after_snapshot: anchorActivitySnapshot(update && changedFields ? { ...todo, ...update.fields } : todo),
+        before_snapshot: anchorTodoSnapshot(todo),
+        after_snapshot: anchorTodoSnapshot(update && changedFields ? { ...todo, ...update.fields } : todo),
         completed_at: now,
       });
     }
@@ -127,48 +125,8 @@ async function finalizeAnchorRecalculation(databaseId, familyId, operationId, no
       await supersedeAnchorRecalculation(transaction, operationRef, member, now);
       return { state: "superseded" };
     }
-    const changedMarkerSnap = await transaction.get(
-      familyRef.collection("lifecycleMarkers")
-        .where("operation_id", "==", operationId)
-        .where("status", "==", "complete")
-        .limit(20)
-    );
-    const changedMarkers = changedMarkerSnap.docs
-      .map((row) => row.data())
-      .map((marker) => ({
-        ...marker,
-        before_snapshot: marker.before_snapshot?.subject_member_id === op.member_id
-          ? { ...marker.before_snapshot, subject_name: member.name || null }
-          : marker.before_snapshot,
-        after_snapshot: marker.after_snapshot?.subject_member_id === op.member_id
-          ? { ...marker.after_snapshot, subject_name: member.name || null }
-          : marker.after_snapshot,
-      }));
-    const activityRef = familyRef.collection("activities").doc(
-      deterministicActivityId(operationId, "summary")
-    );
     if (anchorHooks.get().finalizerCommit) {
       await anchorHooks.get().finalizerCommit({ targetCount: Number(op.targetCount || 0) });
-    }
-    if (!(await transaction.get(activityRef)).exists) {
-      const preview = changedMarkers.slice(0, 20);
-      transaction.create(activityRef, transitionActivity({
-        action: ".memberAnchorRecalculated",
-        familyId,
-        targetTodoIds: changedMarkers.slice(0, 100).map((marker) => marker.target_id),
-        before: preview.map((marker) => marker.before_snapshot).filter(Boolean),
-        after: preview.map((marker) => marker.after_snapshot).filter(Boolean),
-        now,
-        operationId,
-        extra: {
-          summary: {
-            target_count: op.targetCount,
-            ...(op.counters || {}),
-            preview_count: preview.length,
-            target_ids_truncated: Number(op.counters?.changed || 0) > changedMarkers.length,
-          },
-        },
-      }));
     }
     transaction.update(operationRef, { state: "completed", completed_at: now, next_retry_at: null, lease: null, updated_at: now });
     return { state: "completed" };

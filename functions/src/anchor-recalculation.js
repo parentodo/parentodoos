@@ -1,7 +1,6 @@
 const crypto = require("node:crypto");
 const {
   deterministicOperationId,
-  deterministicActivityId,
   deterministicMarkerId,
   digest,
   leaseFor,
@@ -20,8 +19,6 @@ const {
 const {
   dbFor,
   dataWithId,
-  anchorActivitySnapshot,
-  transitionActivity,
 } = require("./adapter-core");
 const anchorHooks = require("./anchor-hooks");
 

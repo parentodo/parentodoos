@@ -19,27 +19,13 @@ async function purgeExpiredArchivedTodos(databaseId, now = new Date(), limit = 2
 
   const todos = todoSnapshot.docs.map(dataWithId);
   const todoRefs = new Map(todoSnapshot.docs.map((doc) => [doc.ref.path, doc.ref]));
-  const activityRefsById = new Map();
-  for (const doc of todoSnapshot.docs) {
-    const todoRef = doc.ref;
-    const familyRef = todoRef.parent.parent;
-    const activities = await familyRef.collection("activities")
-      .where("target_todo_ids", "array-contains", doc.id)
-      .limit(Math.max(0, MAX_WRITES - todoRefs.size - activityRefsById.size - 1))
-      .get();
-    for (const activity of activities.docs) activityRefsById.set(activity.ref.path, activity.ref);
-  }
 
-  const plan = planExpiredTodoPurge({
-    todos,
-    activities: [...activityRefsById.values()].map((ref) => ({ id: ref.path, target_todo_ids: [] })),
-  }, now);
+  const plan = planExpiredTodoPurge({ todos }, now);
 
   const batch = db.batch();
   for (const ref of todoRefs.values()) batch.delete(ref);
-  for (const ref of activityRefsById.values()) batch.delete(ref);
-  if (todoRefs.size || activityRefsById.size) await batch.commit();
-  return { todoCount: todoRefs.size, activityCount: activityRefsById.size, plannedTodoIds: plan.todoIds };
+  if (todoRefs.size) await batch.commit();
+  return { todoCount: todoRefs.size, plannedTodoIds: plan.todoIds };
 }
 async function purgeExpiredTerminalOperations(databaseId, now = new Date(), batchLimit = 400) {
   const db = dbFor(databaseId);

@@ -14,7 +14,6 @@ function deterministicOperationId(kind, familyId, subject, guideVersion = null, 
   const identity = kind && typeof kind === "object" ? kind : { kind, family: familyId, subject, guide: guideVersion, version: guideVersion, publicationHash, payloadHash };
   return `operation-${digest(identity)}`;
 }
-function deterministicActivityId(operationId, markerId) { return `activity-${digest({ operationId, markerId }).slice(0, 40)}`; }
 function deterministicMarkerId(operationId, targetId) { return `marker-${digest({ operationId, targetId }).slice(0, 40)}`; }
 function targetOrdinal(ordinal) { return String(ordinal).padStart(12, "0"); }
 function targetRows({ operationId, targets = [], targetHashes = {} }) {
@@ -31,7 +30,7 @@ function operationManifest({ operationId, type, targets = [], targetHashes = {},
   const rows = targetRows({ operationId, targets, targetHashes });
   return { operationId, type, state: OPERATION_STATES.PREPARED, revision, payloadHash, cursor: 0, targetCount: rows.length, manifestDigest: digest(rows), createdAt: createdAt || null, updatedAt: createdAt || null, lease: null, attempt: 0, failure: null, counters: { targets: rows.length, completed: 0, skipped: 0, effects: 0, markers: 0, writes: 1, manifestDigest: digest(rows) } };
 }
-function effectWriteCount({ operation = 1, marker = 1, activity = 0, cursor = 1, lease = 1 } = {}) { return operation + marker + activity + cursor + lease; }
+function effectWriteCount({ operation = 1, marker = 1, cursor = 1, lease = 1 } = {}) { return operation + marker + cursor + lease; }
 function operationChunk({ manifest, targets = [], cursor = manifest.cursor || 0, requested = MAX_WRITES }) {
   const available = MAX_WRITES - 1;
   const rows = targets;
@@ -70,4 +69,4 @@ function canClaimLease(operation = {}, owner, now = new Date()) {
   return Boolean(owner) && (!operation.lease || operation.lease.owner === owner || leaseAvailable(operation.lease, now));
 }
 
-module.exports = { MAX_WRITES, OPERATION_STATES, stable, digest, deterministicOperationId, deterministicActivityId, deterministicMarkerId, targetOrdinal, targetRows, chunkTargets, operationManifest, operationChunk, effectWriteCount, leaseFor, leaseAvailable, validateManifestMarkers, retryState, retryBackoff, retryableOperation, canClaimLease };
+module.exports = { MAX_WRITES, OPERATION_STATES, stable, digest, deterministicOperationId, deterministicMarkerId, targetOrdinal, targetRows, chunkTargets, operationManifest, operationChunk, effectWriteCount, leaseFor, leaseAvailable, validateManifestMarkers, retryState, retryBackoff, retryableOperation, canClaimLease };
