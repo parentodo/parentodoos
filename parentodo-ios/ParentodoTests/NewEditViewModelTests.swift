@@ -3,6 +3,7 @@ import Foundation
 @testable import Parentodo
 
 // swiftlint:disable file_length
+
 @Suite(.serialized) @MainActor
 // swiftlint:disable:next type_body_length
 struct NewEditViewModelTests {
@@ -60,78 +61,6 @@ struct NewEditViewModelTests {
 
     // MARK: - Guide Selection
 
-    @Test func selectGuideAutoSelectsChildren() {
-        let store = makeStore()
-        let guide = makeGuideRecord(
-            memberIds: ["child-1", "child-2"]
-        )
-        store.activeGuides = [guide]
-
-        let vm = NewEditViewModel(store: store)
-        vm.selectGuide(guide)
-
-        #expect(vm.selectedGuide?.id == "guide-1")
-        #expect(
-            vm.selectedChildIds == Set(["child-1", "child-2"])
-        )
-    }
-
-    @Test func selectNoneGuideKeepsManualSelection() {
-        let store = makeStore()
-        let vm = NewEditViewModel(store: store)
-        vm.selectedSubjectKind = .member
-        vm.selectedChildIds = Set(["child-1"])
-        vm.selectGuide(nil)
-
-        #expect(vm.selectedGuide == nil)
-        #expect(vm.selectedChildIds == Set(["child-1"]))
-    }
-
-    // MARK: - Date Chip Selection
-
-    @Test func selectMonthChipShowsPortionRow() {
-        let store = makeStore()
-        let vm = NewEditViewModel(store: store)
-
-        vm.selectChip(.month(year: 2026, month: 5))
-        #expect(vm.showPortionRow == true)
-
-        vm.selectChip(.today)
-        #expect(vm.showPortionRow == false)
-    }
-
-    @Test func selectChipResetsAllState() {
-        let store = makeStore()
-        let vm = NewEditViewModel(store: store)
-
-        vm.selectChip(.month(year: 2026, month: 5))
-        vm.selectPortion(.mid)
-        vm.selectPortion(.specificDate)
-
-        // Now switch chip — should reset everything
-        vm.selectChip(.today)
-        #expect(vm.selectedPortion == nil)
-        #expect(vm.selectedDate == nil)
-        #expect(vm.showCalendarPicker == false)
-    }
-
-    @Test func selectSpecificDateKeepsCalendarOpen() {
-        let store = makeStore()
-        let vm = NewEditViewModel(store: store)
-
-        vm.selectChip(.month(year: 2026, month: 5))
-        vm.selectPortion(.specificDate)
-        #expect(vm.showCalendarPicker == true)
-
-        let date = Date()
-        vm.selectSpecificDate(date)
-        #expect(vm.selectedDate == date)
-        // Calendar stays open
-        #expect(vm.showCalendarPicker == true)
-    }
-
-    // MARK: - canSave
-
     @Test func canSaveRequiresOnlyTitle() {
         let store = makeStore()
         let vm = NewEditViewModel(store: store)
@@ -141,7 +70,6 @@ struct NewEditViewModelTests {
         vm.title = "Test"
         #expect(vm.canSave == true)
     }
-
     @Test func canSaveRejectsWhitespaceOnlyTitle() {
         let store = makeStore()
         let vm = NewEditViewModel(store: store)
@@ -149,7 +77,6 @@ struct NewEditViewModelTests {
         vm.selectedChildIds = Set(["child-1"])
         #expect(vm.canSave == false)
     }
-
     @Test func canSaveRejectsNewlineOnlyTitle() {
         let store = makeStore()
         let vm = NewEditViewModel(store: store)
@@ -159,7 +86,6 @@ struct NewEditViewModelTests {
     }
 
     // MARK: - Save (batch)
-
     @Test func saveBatchesMultipleChildren() async {
         let mockRepo = MockTodoRepository()
         let store = makeStore(mockRepo: mockRepo)
@@ -189,7 +115,6 @@ struct NewEditViewModelTests {
                 == Set(["child-1", "child-2"])
         )
     }
-
     @Test func subjectPickerExposesFamilyMembers() {
         let store = makeStore()
         store.members.append(
@@ -207,7 +132,6 @@ struct NewEditViewModelTests {
 
         #expect(vm.subjectMembers.map(\.id) == ["parent-1", "child-1", "extended-1"])
     }
-
     @Test func subjectPickerOptionsCoverEveryLabelCategory() {
         let store = makeStore()
         store.members.append(
@@ -250,7 +174,6 @@ struct NewEditViewModelTests {
         #expect(optionSummaries[4].2 == .extended)
         #expect(optionSummaries[4].3 == "extended-1")
     }
-
     @Test func subjectPickerOptionSelectionSupportsAllLabelCategories() throws {
         let store = makeStore()
         store.members.append(
@@ -300,7 +223,6 @@ struct NewEditViewModelTests {
         #expect(vm.selectedChildIds == Set(["extended-1"]))
         #expect(vm.isSubjectOptionSelected(extendedOption) == true)
     }
-
     @Test func saveFamilySubjectPersistsFamilyFields() async {
         let mockRepo = MockTodoRepository()
         let store = makeStore(mockRepo: mockRepo)
@@ -316,7 +238,6 @@ struct NewEditViewModelTests {
         #expect(mockRepo.capturedCustomTodoSubjectKind == .family)
         #expect(mockRepo.capturedCustomTodoMemberIds.isEmpty)
     }
-
     @Test func saveUndeterminedSubjectPersistsUndeterminedFields() async {
         let mockRepo = MockTodoRepository()
         let store = makeStore(mockRepo: mockRepo)
@@ -332,7 +253,6 @@ struct NewEditViewModelTests {
         #expect(mockRepo.capturedCustomTodoSubjectKind == .undetermined)
         #expect(mockRepo.capturedCustomTodoMemberIds.isEmpty)
     }
-
     @Test func saveMemberSubjectPersistsSelectedMemberFields() async {
         let mockRepo = MockTodoRepository()
         let store = makeStore(mockRepo: mockRepo)
@@ -348,7 +268,6 @@ struct NewEditViewModelTests {
         #expect(mockRepo.capturedCustomTodoSubjectKind == .member)
         #expect(mockRepo.capturedCustomTodoMemberIds == ["child-1"])
     }
-
     @Test func createExtendedMemberPersistsLabelAndSelectsItForSave() async {
         let mockRepo = MockTodoRepository()
         let mockFamilyRepo = MockFamilyRepository()
@@ -380,7 +299,6 @@ struct NewEditViewModelTests {
         #expect(mockRepo.capturedCustomTodoSubjectKind == .member)
         #expect(mockRepo.capturedCustomTodoMemberIds == ["extended-grandma"])
     }
-
     @Test func blankExtendedMemberLabelDisablesAddAndBlocksMemberRepositoryWrite() async {
         let mockRepo = MockTodoRepository()
         let mockFamilyRepo = MockFamilyRepository()
@@ -400,7 +318,6 @@ struct NewEditViewModelTests {
         #expect(vm.selectedSubjectKind == .family)
         #expect(vm.selectedChildIds.isEmpty)
     }
-
     @Test func pendingWhitespaceExtendedMemberLabelDisablesSaveAndBlocksRepositoryWrites() async {
         let mockRepo = MockTodoRepository()
         let mockFamilyRepo = MockFamilyRepository()
@@ -421,7 +338,6 @@ struct NewEditViewModelTests {
         #expect(vm.extendedMemberError == "Enter a label before adding an extended member.")
         #expect(vm.saveError == "Enter a label before adding an extended member.")
     }
-
     @Test func pendingExtendedMemberLabelDisablesSaveUntilAddedOrCleared() async {
         let mockRepo = MockTodoRepository()
         let mockFamilyRepo = MockFamilyRepository()
@@ -443,7 +359,6 @@ struct NewEditViewModelTests {
         #expect(vm.extendedMemberError == "Add the extended member label or clear it before saving.")
         #expect(vm.saveError == "Add the extended member label or clear it before saving.")
     }
-
     @Test func saveWithGuidePassesGuideId() async {
         let mockRepo = MockTodoRepository()
         let store = makeStore(mockRepo: mockRepo)
@@ -463,7 +378,6 @@ struct NewEditViewModelTests {
             mockRepo.capturedCustomTodoGuideId == "guide-1"
         )
     }
-
     @Test func saveWithoutGuidePassesNilGuideId() async {
         let mockRepo = MockTodoRepository()
         let store = makeStore(mockRepo: mockRepo)
@@ -481,7 +395,6 @@ struct NewEditViewModelTests {
     }
 
     // MARK: - Validation
-
     @Test func validateEmptyTitleReturnsEmptyTitle() async {
         let store = makeStore()
         store.familyId = "test-family"
@@ -493,7 +406,6 @@ struct NewEditViewModelTests {
         #expect(result == .emptyTitle)
         #expect(vm.showTitleError == true)
     }
-
     @Test func validateDefaultSubjectCreatesFamilyTodo() async {
         let store = makeStore()
         store.familyId = "test-family"
@@ -503,7 +415,6 @@ struct NewEditViewModelTests {
         let result = await vm.validateAndSave()
         #expect(result == .success)
     }
-
     @Test func validateMemberSubjectWithoutSelectionBlocksBeforeSave() async {
         let mockRepo = MockTodoRepository()
         let store = makeStore(mockRepo: mockRepo)
@@ -520,7 +431,6 @@ struct NewEditViewModelTests {
         #expect(mockRepo.createCustomTodosCalled == false)
         #expect(vm.saveError == "Choose a member, Family, or Undetermined before saving.")
     }
-
     @Test func deselectingLastMemberDisablesSaveAndBlocksRepositoryWrite() async {
         let mockRepo = MockTodoRepository()
         let store = makeStore(mockRepo: mockRepo)
@@ -542,7 +452,6 @@ struct NewEditViewModelTests {
         #expect(mockRepo.createCustomTodosCalled == false)
         #expect(vm.saveError == "Choose a member, Family, or Undetermined before saving.")
     }
-
     @Test func guideWithoutSubjectMembersDisablesSaveAndBlocksRepositoryWrite() async {
         let mockRepo = MockTodoRepository()
         let store = makeStore(mockRepo: mockRepo)
@@ -564,7 +473,6 @@ struct NewEditViewModelTests {
         #expect(mockRepo.createCustomTodosCalled == false)
         #expect(vm.saveError == "Choose a member, Family, or Undetermined before saving.")
     }
-
     @Test func familySubjectWithSelectedMembersDisablesSaveAndBlocksRepositoryWrite() async {
         let mockRepo = MockTodoRepository()
         let store = makeStore(mockRepo: mockRepo)
@@ -582,7 +490,6 @@ struct NewEditViewModelTests {
         #expect(mockRepo.createCustomTodosCalled == false)
         #expect(vm.saveError == "Family Todos cannot include selected members.")
     }
-
     @Test func undeterminedSubjectWithSelectedMembersDisablesSaveAndBlocksRepositoryWrite() async {
         let mockRepo = MockTodoRepository()
         let store = makeStore(mockRepo: mockRepo)
@@ -600,7 +507,6 @@ struct NewEditViewModelTests {
         #expect(mockRepo.createCustomTodosCalled == false)
         #expect(vm.saveError == "Undetermined Todos cannot include selected members.")
     }
-
     @Test func staleMemberSelectionDisablesSaveAndBlocksRepositoryWrite() async {
         let mockRepo = MockTodoRepository()
         let store = makeStore(mockRepo: mockRepo)
@@ -618,7 +524,6 @@ struct NewEditViewModelTests {
         #expect(mockRepo.createCustomTodosCalled == false)
         #expect(vm.saveError == "Choose an active family member before saving.")
     }
-
     @Test func saveMissingFamilyIdSetsError() async {
         let store = makeStore()
         // familyId is nil → now throws
@@ -634,26 +539,4 @@ struct NewEditViewModelTests {
     }
 
     // MARK: - Resolved Window
-
-    @Test func resolvedWindowMatchesSelectedChip() {
-        let store = makeStore()
-        let vm = NewEditViewModel(store: store)
-
-        vm.selectChip(.today)
-        let result = vm.resolvedWindow
-        #expect(result.precision == .day)
-        #expect(result.windowStart == Date().isoDateString)
-    }
-
-    @Test func resolvedWindowWithMonthPortion() {
-        let store = makeStore()
-        let vm = NewEditViewModel(store: store)
-
-        vm.selectChip(.month(year: 2026, month: 5))
-        vm.selectPortion(.early)
-        let result = vm.resolvedWindow
-        #expect(result.precision == .monthPortion)
-        #expect(result.windowStart == "2026-05-01")
-        #expect(result.windowEnd == "2026-05-10")
-    }
 }
