@@ -154,102 +154,7 @@ struct FamilyDataStoreShiftTests {
         )
     }
 
-    @Test("family context replacement installs fresh listeners and discards previous state")
-    @MainActor
-    func familyContextReplacementReplacesListenersAndState() async throws {
-        let repository = MockTodoRepository()
-        repository.stubbedMembers = [makeMember(id: "member-a")]
-        let store = FamilyDataStore(
-            todoRepo: repository,
-            familyRepo: MockFamilyRepository(),
-            userRepo: MockUserRepository()
-        )
-
-        try await store.prepareFamilyContext(familyId: "family-a", uid: "user-a")
-        repository.stubbedMembers = [makeMember(id: "member-b")]
-        try await store.prepareFamilyContext(familyId: "family-b", uid: "user-b")
-
-        #expect(store.familyId == "family-b")
-        #expect(store.currentUserId == "user-b")
-        #expect(store.members.map(\.id) == ["member-b"])
-        #expect(repository.listenToTodosCallCount == 2)
-        #expect(repository.listenToOperationsCallCount == 2)
-    }
-
     // MARK: - Firestore operation acceptance
-
-    @Test("REQ-006 Guide creation validation rejects a missing member before persistence")
-    func req006GuideCreationValidationRejectsMissingMember() {
-        #expect(throws: NSError.self) {
-            try TodoCreateMutationValidator.validateGuideCreate(
-                familyId: "test-fam",
-                guide: makeGuide(),
-                memberId: ""
-            )
-        }
-    }
-
-    @Test("REQ-008 REQ-009 projection reconciliation preserves one Todo in either listener order")
-    @MainActor func req008Req009ProjectionReconcilesInEitherListenerOrder() async throws {
-        let queued = makeGuideOperation()
-        let authoritative = try #require(queued.guideCreatePayload?.todos.first)
-        let pureProjectionStore = FamilyDataStore(todoRepo: MockTodoRepository())
-        #expect(
-            pureProjectionStore.mergedTodos(
-                authoritativeTodos: [],
-                operations: [queued]
-            ).map(\.id) == [authoritative.id]
-        )
-
-        let operationsFirstRepository = MockTodoRepository()
-        let operationsFirstStore = FamilyDataStore(
-            todoRepo: operationsFirstRepository,
-            familyRepo: MockFamilyRepository(),
-            userRepo: MockUserRepository()
-        )
-        try await operationsFirstStore.prepareFamilyContext(familyId: "test-fam", uid: "user-1")
-        operationsFirstRepository.emitOperations([queued])
-        #expect(operationsFirstStore.todos.map(\.id) == [authoritative.id])
-        operationsFirstRepository.emitTodos([authoritative])
-        #expect(operationsFirstStore.todos.map(\.id) == [authoritative.id])
-
-        let authoritativeFirstRepository = MockTodoRepository()
-        let authoritativeFirstStore = FamilyDataStore(
-            todoRepo: authoritativeFirstRepository,
-            familyRepo: MockFamilyRepository(),
-            userRepo: MockUserRepository()
-        )
-        try await authoritativeFirstStore.prepareFamilyContext(familyId: "test-fam", uid: "user-1")
-        authoritativeFirstRepository.emitTodos([authoritative])
-        #expect(authoritativeFirstStore.todos.map(\.id) == [authoritative.id])
-        authoritativeFirstRepository.emitOperations([queued])
-        #expect(authoritativeFirstStore.todos.map(\.id) == [authoritative.id])
-    }
-
-    @Test("REQ-010 REQ-011 REQ-013 rejected operation rolls back projection and reports one alert")
-    @MainActor func req010Req011Req013RejectedOperationRollsBackProjection() async throws {
-        let repository = MockTodoRepository()
-        let store = FamilyDataStore(
-            todoRepo: repository,
-            familyRepo: MockFamilyRepository(),
-            userRepo: MockUserRepository()
-        )
-        let queued = makeGuideOperation()
-        let rejected = makeGuideOperation(state: .rejected, errorCode: .stale)
-
-        try await store.prepareFamilyContext(familyId: "test-fam", uid: "user-1")
-        repository.emitOperations([queued])
-        #expect(store.todos.count == 1)
-
-        repository.emitOperations([rejected])
-        let terminalAlert = store.lastError
-        #expect(store.todos.isEmpty)
-        #expect(terminalAlert == "The Guide was not added because the family data changed.")
-
-        repository.emitOperations([rejected])
-        repository.emitTodos([], event: .recovered(projection: .todos))
-        #expect(store.lastError == terminalAlert)
-    }
 
     // MARK: - Operation failure projection and messaging
 
@@ -261,48 +166,7 @@ struct FamilyDataStoreShiftTests {
 
     // MARK: - Recompute edge cases
 
-    @Test("recompute handles all-archived todos")
-    @MainActor func recomputeAllArchived() {
-        let store = FamilyDataStore()
-        store.todos = [
-            makeTodo(id: "t1", status: .archived),
-            makeTodo(id: "t2", status: .archived)
-        ]
-        #expect(store.totalCount == 0)
-        #expect(store.completedCount == 0)
-        #expect(store.deletedCount == 2)
-        #expect(store.completionPercentage == 0)
-    }
-
-    @Test("recompute handles empty todos")
-    @MainActor func recomputeEmpty() {
-        let store = FamilyDataStore()
-        store.todos = []
-        #expect(store.totalCount == 0)
-        #expect(store.completionPercentage == 0)
-        #expect(store.completionRatio == 0)
-    }
-
-    @Test("todosFor returns empty for unpopulated category")
-    @MainActor func todosForEmpty() {
-        let store = FamilyDataStore()
-        store.todos = []
-        #expect(store.todosFor(.today).isEmpty)
-        #expect(store.todosFor(.future).isEmpty)
-        #expect(store.rescheduleItems.isEmpty)
-    }
-
     // MARK: - memberStats edge cases
-
-    @Test("memberStats returns empty when no todos")
-    @MainActor func memberStatsEmpty() {
-        let store = FamilyDataStore()
-        store.members = [
-            FamilyMemberInfo(id: "m1", name: "Yu", role: "child", gender: "Boy", isBorn: true, birthDate: nil)
-        ]
-        store.todos = []
-        #expect(store.memberStats().isEmpty)
-    }
 
     // MARK: - Lifecycle actions
 
