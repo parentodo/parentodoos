@@ -31,9 +31,20 @@ function globToRegExp(glob) {
   return new RegExp(`${out}$`);
 }
 
+const IGNORED_DIRECTORIES = new Set([
+  "node_modules",
+  ".git",
+  ".build",
+  ".swiftpm",
+  ".derivedData",
+  "DerivedData",
+  "Pods",
+  "build",
+]);
+
 function walk(dir, files = [], root = dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === "node_modules" || entry.name === ".git") continue;
+    if (IGNORED_DIRECTORIES.has(entry.name)) continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       walk(full, files, root);
