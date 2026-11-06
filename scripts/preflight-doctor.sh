@@ -344,7 +344,7 @@ check_modularity_budgets() {
     return
   fi
   warn "a file grew past its domain budget; run 'node scripts/check-modularity.js' for the list"
-  record modularity warn false false "over budget" manual
+  record modularity refuse false false "over budget" manual
 }
 
 # 6d. Localization tables — every call site must resolve in its domain table
