@@ -30,7 +30,7 @@
     },
     {
       "id": "scripts-sh",
-      "glob": "scripts/*.sh",
+      "glob": "**/scripts/**/*.sh",
       "maxLines": 500
     },
     {
