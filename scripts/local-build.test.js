@@ -6,7 +6,10 @@ const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
 const sourcePath = path.join(__dirname, "local-build.sh");
+const testPassesPath = path.join(__dirname, "lib", "test-passes.sh");
 const source = fs.readFileSync(sourcePath, "utf8");
+const testPasses = fs.existsSync(testPassesPath) ? fs.readFileSync(testPassesPath, "utf8") : "";
+const fullSource = `${source}\n${testPasses}`;
 
 function writeExecutable(filePath, contents) {
   fs.writeFileSync(filePath, contents, { mode: 0o755 });
@@ -23,6 +26,10 @@ function makeFixture(t, { preflightContents } = {}) {
   fs.mkdirSync(binDir, { recursive: true });
   fs.mkdirSync(scriptsDir, { recursive: true });
   fs.copyFileSync(sourcePath, path.join(scriptsDir, "local-build.sh"));
+  if (fs.existsSync(testPassesPath)) {
+    fs.mkdirSync(path.join(scriptsDir, "lib"), { recursive: true });
+    fs.copyFileSync(testPassesPath, path.join(scriptsDir, "lib", "test-passes.sh"));
+  }
   writeExecutable(
     path.join(scriptsDir, "xcodebuild-isolated.sh"),
     fs.readFileSync(path.join(__dirname, "xcodebuild-isolated.sh"), "utf8"),
@@ -205,15 +212,15 @@ test("local-build captures and validates canonical DerivedData precedence", () =
 });
 
 test("local-build passes the canonical path to every xcodebuild command", () => {
-  assert.equal((source.match(/\bxcodebuild (?:test|build) \\/g) ?? []).length, 3);
-  assert.equal((source.match(/-derivedDataPath "\$DERIVED_DATA_PATH"/g) ?? []).length, 3);
+  assert.equal((fullSource.match(/\bxcodebuild (?:test|build) \\/g) ?? []).length, 3);
+  assert.equal((fullSource.match(/-derivedDataPath "\$DERIVED_DATA_PATH"/g) ?? []).length, 3);
 });
 
 test("local-build has no global DerivedData lookup and uses only canonical cleanup and app paths", () => {
-  assert.doesNotMatch(source, /Library\/Developer\/Xcode\/DerivedData\/Parentodo-/);
-  assert.match(source, /find "\$DERIVED_DATA_PATH\/Build\/Products"/);
-  assert.match(source, /APP_PATH="\$DERIVED_DATA_PATH\/Build\/Products\/Debug-iphoneos\/Parentodo\.app"/);
-  assert.match(source, /APP_PATH="\$DERIVED_DATA_PATH\/Build\/Products\/Debug-iphonesimulator\/Parentodo\.app"/);
+  assert.doesNotMatch(fullSource, /Library\/Developer\/Xcode\/DerivedData\/Parentodo-/);
+  assert.match(fullSource, /find "\$DERIVED_DATA_PATH\/Build\/Products"/);
+  assert.match(fullSource, /APP_PATH="\$DERIVED_DATA_PATH\/Build\/Products\/Debug-iphoneos\/Parentodo\.app"/);
+  assert.match(fullSource, /APP_PATH="\$DERIVED_DATA_PATH\/Build\/Products\/Debug-iphonesimulator\/Parentodo\.app"/);
 });
 
 test("caller, current handoff, and default DerivedData paths take precedence in order", (t) => {
