@@ -1,0 +1,141 @@
+#!/usr/bin/env node
+// Usage:
+//   node scripts/check-modularity.js                 fail on a file over its budget
+//   node scripts/check-modularity.js --update-baseline
+//   node scripts/check-modularity.js --list
+
+const fs = require("node:fs");
+const path = require("node:path");
+
+const REPO_ROOT = path.resolve(__dirname, "..");
+const BUDGETS_PATH = path.join(__dirname, "modularity-budgets.json");
+
+function globToRegExp(glob) {
+  let out = "^";
+  for (let i = 0; i < glob.length; i += 1) {
+    const char = glob[i];
+    if (char === "*") {
+      if (glob[i + 1] === "*") {
+        out += ".*";
+        i += 1;
+        if (glob[i + 1] === "/") i += 1;
+      } else {
+        out += "[^/]*";
+      }
+    } else if (".+^$()[]{}|\\".includes(char)) {
+      out += `\\${char}`;
+    } else {
+      out += char;
+    }
+  }
+  return new RegExp(`${out}$`);
+}
+
+function walk(dir, files = [], root = dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === "node_modules" || entry.name === ".git") continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      walk(full, files, root);
+    } else if (entry.isFile()) {
+      files.push(path.relative(root, full).split(path.sep).join("/"));
+    }
+  }
+  return files;
+}
+
+function sizeOf(file, rule, root) {
+  const text = fs.readFileSync(path.join(root, file), "utf8");
+  if (rule.maxKeys !== undefined) {
+    const catalog = JSON.parse(text);
+    return Object.keys(catalog.strings || {}).length;
+  }
+  const lines = text.split("\n");
+  if (lines[lines.length - 1] === "") lines.pop();
+  if (!rule.ignoreCommentOnlyLines) return lines.length;
+  let inBlock = false;
+  let counted = 0;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (inBlock) {
+      if (trimmed.includes("*/")) inBlock = false;
+      continue;
+    }
+    if (trimmed.startsWith("//")) continue;
+    if (trimmed.startsWith("/*")) {
+      if (!trimmed.includes("*/", 2)) inBlock = true;
+      continue;
+    }
+    counted += 1;
+  }
+  return counted;
+}
+
+function measure(config, files, root = REPO_ROOT) {
+  const measured = new Map();
+  for (const rule of config.rules) {
+    const include = globToRegExp(rule.glob);
+    const exclude = (rule.exclude || []).map(globToRegExp);
+    for (const file of files) {
+      if (!include.test(file)) continue;
+      if (exclude.some((re) => re.test(file))) continue;
+      const size = sizeOf(file, rule, root);
+      const budget = rule.maxLines ?? rule.maxKeys;
+      const current = measured.get(file);
+      if (!current || budget > current.budget) {
+        measured.set(file, { rule: rule.id, size, budget });
+      }
+    }
+  }
+  return measured;
+}
+
+function main(argv) {
+  const config = JSON.parse(fs.readFileSync(BUDGETS_PATH, "utf8"));
+  const baseline = config.baseline || {};
+  const measured = measure(config, walk(REPO_ROOT));
+
+  if (argv.includes("--update-baseline")) {
+    const next = {};
+    for (const [file, { size, budget }] of [...measured].sort()) {
+      if (size > budget) next[file] = size;
+    }
+    config.baseline = next;
+    fs.writeFileSync(BUDGETS_PATH, `${JSON.stringify(config, null, 2)}\n`);
+    console.log(`[modularity] baseline updated with ${Object.keys(next).length} file(s)`);
+    return 0;
+  }
+
+  if (argv.includes("--list")) {
+    for (const [file, { rule, size, budget }] of [...measured].sort()) {
+      console.log(`${String(size).padStart(6)}  ${String(budget).padStart(5)}  ${rule}  ${file}`);
+    }
+    return 0;
+  }
+
+  const offenders = [];
+  for (const [file, { rule, size, budget }] of [...measured].sort()) {
+    const accepted = Math.max(budget, baseline[file] ?? 0);
+    if (size > accepted) {
+      offenders.push({ file, rule, size, budget, accepted });
+    }
+  }
+
+  if (offenders.length === 0) {
+    console.log("[modularity] every file is inside its domain budget");
+    return 0;
+  }
+
+  for (const { file, rule, size, budget, accepted } of offenders) {
+    const over = accepted === budget ? `over the ${budget} budget` : `grew past the accepted ${accepted}`;
+    console.log(`[modularity] ERROR ${file}: ${size} ${rule === "catalog-keys" ? "keys" : "lines"} ${over} (${rule})`);
+  }
+  console.log("[modularity] split by domain, or record a deliberate exception with --update-baseline");
+  return 1;
+}
+
+if (require.main === module) {
+  process.exit(main(process.argv.slice(2)));
+}
+
+module.exports = { globToRegExp, measure, walk };

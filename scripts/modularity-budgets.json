@@ -1,0 +1,71 @@
+{
+  "comment": "Vertical domain budgets. A file over its budget fails the build unless the baseline records it, and then only while it does not grow.",
+  "rules": [
+    {
+      "id": "swift-tests",
+      "glob": "parentodo-ios/ParentodoTests/**/*.swift",
+      "maxLines": 400,
+      "ignoreCommentOnlyLines": true
+    },
+    {
+      "id": "swift-uitests",
+      "glob": "parentodo-ios/ParentodoUITests/**/*.swift",
+      "maxLines": 400,
+      "ignoreCommentOnlyLines": true
+    },
+    {
+      "id": "functions-js",
+      "glob": "functions/**/*.js",
+      "exclude": [
+        "functions/node_modules/**",
+        "functions/test/**"
+      ],
+      "maxLines": 400
+    },
+    {
+      "id": "scripts-sh",
+      "glob": "scripts/*.sh",
+      "maxLines": 500
+    },
+    {
+      "id": "scripts-js",
+      "glob": "scripts/*.js",
+      "maxLines": 600
+    },
+    {
+      "id": "catalog-keys",
+      "glob": "parentodo-ios/Parentodo/Resources/*.xcstrings",
+      "maxKeys": 120
+    }
+  ],
+  "baseline": {
+    "functions/index.js": 567,
+    "functions/src/firestore-adapter.js": 2874,
+    "functions/src/lifecycle.js": 682,
+    "parentodo-ios/Parentodo/Resources/Localizable.xcstrings": 355,
+    "parentodo-ios/ParentodoTests/AppLayerCoverageTests.swift": 1171,
+    "parentodo-ios/ParentodoTests/FamilyDataStoreChainShiftTransactionTests.swift": 401,
+    "parentodo-ios/ParentodoTests/FamilyDataStoreCreateValidationTests.swift": 480,
+    "parentodo-ios/ParentodoTests/FamilyDataStoreMutationOwnershipTests.swift": 427,
+    "parentodo-ios/ParentodoTests/FamilyDataStoreShiftTests.swift": 697,
+    "parentodo-ios/ParentodoTests/GuideShiftNotificationTests.swift": 409,
+    "parentodo-ios/ParentodoTests/Integration/FamilyRepositoryIntegrationTests.swift": 555,
+    "parentodo-ios/ParentodoTests/Integration/GuideShiftNotificationEmulatorTests.swift": 483,
+    "parentodo-ios/ParentodoTests/ModelTests.swift": 452,
+    "parentodo-ios/ParentodoTests/NewEditViewModelTests.swift": 646,
+    "parentodo-ios/ParentodoTests/RenderTests/ViewRenderTests.swift": 792,
+    "parentodo-ios/ParentodoTests/RepositoryProtocolTests.swift": 614,
+    "parentodo-ios/ParentodoTests/ScheduleEditViewModelTests.swift": 723,
+    "parentodo-ios/ParentodoTests/ScheduleResolverTests.swift": 661,
+    "parentodo-ios/ParentodoTests/TodoLifecycleAPIClientContractTests.swift": 497,
+    "parentodo-ios/ParentodoTests/TodoRepositoryStorageContractTests.swift": 827,
+    "parentodo-ios/ParentodoTests/TwoTrackReminderTests.swift": 2019,
+    "parentodo-ios/ParentodoTests/WindowDisplayFormatterTests.swift": 486,
+    "parentodo-ios/ParentodoUITests/LoginUITest.swift": 510,
+    "scripts/compare-data-model-records.js": 677,
+    "scripts/compare-data-model-records.test.js": 611,
+    "scripts/local-build.sh": 841,
+    "scripts/preflight-doctor.sh": 653,
+    "scripts/test-firestore-rules.js": 2252
+  }
+}
