@@ -39,11 +39,50 @@ _emu_port_offset() {
   printf '%s' $(( ($(printf '%s' "$slug" | cksum | cut -d' ' -f1) % 40 + 1) * 10 ))
 }
 
+_emu_primary_ports_free() {
+  local port
+  for port in 9099 8080 5001; do
+    if lsof -nP -tiTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
+      return 1
+    fi
+  done
+  return 0
+}
+
+# A worktree keeps the default ports while they are free, so a single worktree
+# run behaves exactly like the primary checkout and the iOS tests, which dial
+# 9099/8080, still reach it. The offset only appears when another suite holds
+# those ports. The primary checkout never offsets.
+_emu_choose_offset() {
+  local stored pid
+  if [ -f "$EMU_PID_FILE" ] && [ -f "$EMU_STATE_DIR/offset" ]; then
+    pid=$(cat "$EMU_PID_FILE" 2>/dev/null || true)
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+      stored=$(cat "$EMU_STATE_DIR/offset" 2>/dev/null || true)
+      case "$stored" in
+        ''|*[!0-9]*) ;;
+        *) printf '%s' "$stored"; return 0 ;;
+      esac
+    fi
+  fi
+  if [ "$EMU_SLUG" = "parentodoos" ] || _emu_primary_ports_free; then
+    printf '0'
+    return 0
+  fi
+  _emu_port_offset "$EMU_SLUG"
+}
+
+_emu_apply_ports() {
+  EMU_UI_PORT=$((4000 + EMU_PORT_OFFSET))
+  EMU_AUTH_PORT=$((9099 + EMU_PORT_OFFSET))
+  EMU_FIRESTORE_PORT=$((8080 + EMU_PORT_OFFSET))
+  EMU_FUNCTIONS_PORT=$((5001 + EMU_PORT_OFFSET))
+}
+
 _emu_init_scope() {
   local repo_dir="$1"
   [ "$_EMU_SCOPE_READY" = true ] && return 0
   EMU_SLUG=$(_emu_worktree_slug "$repo_dir")
-  EMU_PORT_OFFSET=$(_emu_port_offset "$EMU_SLUG")
   EMU_STATE_DIR="/tmp/parentodo-emulators-$EMU_SLUG"
   EMU_LOCK_DIR="$EMU_STATE_DIR.lock"
   EMU_PID_FILE="$EMU_STATE_DIR/emu.pid"
@@ -52,10 +91,8 @@ _emu_init_scope() {
   EMU_CONFIG_FILE="$EMU_STATE_DIR/config"
   EMU_LOG_FILE="$EMU_STATE_DIR/emulators.log"
   EMU_FIREBASE_CONFIG="$repo_dir/.firebase-emulators.$EMU_SLUG.json"
-  EMU_UI_PORT=$((4000 + EMU_PORT_OFFSET))
-  EMU_AUTH_PORT=$((9099 + EMU_PORT_OFFSET))
-  EMU_FIRESTORE_PORT=$((8080 + EMU_PORT_OFFSET))
-  EMU_FUNCTIONS_PORT=$((5001 + EMU_PORT_OFFSET))
+  EMU_PORT_OFFSET=$(_emu_choose_offset)
+  _emu_apply_ports
   _EMU_SCOPE_READY=true
 }
 _emu_canonical_repo_path() {
@@ -97,7 +134,10 @@ _emu_log() {
 
 emulators_running() {
   [ "$_EMU_SCOPE_READY" = true ] || _emu_init_scope "${REPO_DIR:-$PWD}"
-  local port
+  local pid port
+  [ -f "$EMU_PID_FILE" ] || return 1
+  pid=$(cat "$EMU_PID_FILE" 2>/dev/null || true)
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
   grep -q 'All emulators ready' "$EMU_LOG_FILE" 2>/dev/null || return 1
   for port in "$EMU_AUTH_PORT" "$EMU_FIRESTORE_PORT" "$EMU_FUNCTIONS_PORT"; do
     lsof -nP -tiTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1 || return 1
@@ -310,6 +350,7 @@ start_or_reuse_emulators() {
   _emu_log "Starting Firebase emulators..."
   (cd "$canonical_repo" && exec firebase emulators:start --only auth,firestore,functions --project parentodo-4e4c6 ${config_args[@]+"${config_args[@]}"} > "$EMU_LOG_FILE" 2>&1) &
   local emu_pid=$!
+  printf '%s\n' "$EMU_PORT_OFFSET" > "$EMU_STATE_DIR/offset"
   echo "$emu_pid" > "$EMU_PID_FILE"
   echo "$$" > "$EMU_OWNER_FILE"
   printf '%s\n' "$canonical_repo" > "$EMU_REPO_FILE"
