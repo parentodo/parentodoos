@@ -109,7 +109,6 @@ Splash → Start → Login → Onboarding(초대 확인/코드 입력) → 자�
     → 튜토리얼 → ATT 동의 요청 → Main(할일 목록)
                     ├── New/Edit (할일 생성·수정)
                     ├── Setting (가족·뷰·플랜 관리)
-                    ├── Activity (변경 이력 피드)
                     ├── Status (진행 상황)
                     ├── Contents (Guide 브라우징)
                     └── Filter (필터링)
