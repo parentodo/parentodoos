@@ -90,19 +90,61 @@ function measure(config, files, root = REPO_ROOT) {
   return measured;
 }
 
+function validateBaseline(baseline) {
+  const problems = [];
+  for (const [file, entry] of Object.entries(baseline || {})) {
+    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
+      problems.push(`${file}: baseline entry must be an object with lines and reason`);
+      continue;
+    }
+    if (typeof entry.lines !== "number" || !Number.isFinite(entry.lines)) {
+      problems.push(`${file}: baseline entry has no numeric lines`);
+    }
+    if (typeof entry.reason !== "string" || entry.reason.trim() === "") {
+      problems.push(`${file}: baseline entry needs a reason (why this file is allowed to stay over budget)`);
+    }
+  }
+  return problems;
+}
+
+function staleBaselineEntries(baseline, measured) {
+  const stale = [];
+  for (const [file, entry] of Object.entries(baseline || {})) {
+    const got = measured.get(file);
+    if (!got) {
+      stale.push({ file, recorded: entry && entry.lines, detail: "no longer measured (file moved or deleted)" });
+      continue;
+    }
+    if (got.size <= got.budget) {
+      stale.push({ file, recorded: entry && entry.lines, detail: `${got.size} is inside the ${got.budget} budget` });
+    }
+  }
+  return stale;
+}
+
 function main(argv) {
   const config = JSON.parse(fs.readFileSync(BUDGETS_PATH, "utf8"));
   const baseline = config.baseline || {};
+  const problems = validateBaseline(baseline);
+  if (problems.length > 0) {
+    for (const problem of problems) console.log(`[modularity] ERROR ${problem}`);
+    return 1;
+  }
   const measured = measure(config, walk(REPO_ROOT));
 
   if (argv.includes("--update-baseline")) {
     const next = {};
     for (const [file, { size, budget }] of [...measured].sort()) {
-      if (size > budget) next[file] = size;
+      if (size > budget) next[file] = { lines: size, reason: baseline[file]?.reason ?? "" };
     }
     config.baseline = next;
     fs.writeFileSync(BUDGETS_PATH, `${JSON.stringify(config, null, 2)}\n`);
     console.log(`[modularity] baseline updated with ${Object.keys(next).length} file(s)`);
+    const undocumented = Object.keys(next).filter((file) => next[file].reason === "");
+    if (undocumented.length > 0) {
+      for (const file of undocumented) console.log(`[modularity] ERROR ${file}: fill in the reason for this new exception`);
+      return 1;
+    }
     return 0;
   }
 
@@ -115,10 +157,19 @@ function main(argv) {
 
   const offenders = [];
   for (const [file, { rule, size, budget }] of [...measured].sort()) {
-    const accepted = Math.max(budget, baseline[file] ?? 0);
+    const accepted = Math.max(budget, baseline[file]?.lines ?? 0);
     if (size > accepted) {
       offenders.push({ file, rule, size, budget, accepted });
     }
+  }
+
+  const stale = staleBaselineEntries(baseline, measured);
+  if (stale.length > 0) {
+    for (const { file, recorded, detail } of stale) {
+      console.log(`[modularity] ERROR ${file}: stale baseline entry, recorded ${recorded} but ${detail}`);
+    }
+    console.log("[modularity] remove the entry, or run --update-baseline to record only the files that are still over");
+    return 1;
   }
 
   if (offenders.length === 0) {
@@ -138,4 +189,4 @@ if (require.main === module) {
   process.exit(main(process.argv.slice(2)));
 }
 
-module.exports = { globToRegExp, measure, walk };
+module.exports = { globToRegExp, measure, walk, validateBaseline, staleBaselineEntries };

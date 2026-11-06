@@ -20,6 +20,32 @@
 - Firebase emulator 연결 실패를 테스트 실패로 둔갑시키지 않는다. blocked로 분류한다.
 - DerivedData 선택은 `find | head -1`이 아니라 최신 경로 기준(`ls -td | head -1`)을 쓴다.
 
+## 도메인 예산(modularity budget)
+
+`scripts/modularity-budgets.json`의 `rules`는 도메인별 파일 길이 상한이고, `baseline`은 예산을 넘는 파일의 **명시적 예외**다. preflight check 16(`check_modularity_budgets`)이 `scripts/check-modularity.js`를 호출한다.
+
+항목 형식:
+
+```json
+"parentodo-ios/ParentodoTests/Integration/FamilyRepositoryIntegrationTests.swift": {
+  "lines": 555,
+  "reason": "single-suite emulator file; its E2E tests share one seeded family"
+}
+```
+
+**이유는 필수다.** `reason`이 없거나 비어 있으면 `check-modularity.js`가 exit 1로 실패하고 빌드가 멈춘다. 이유가 없으면 예외는 왜 존재하는지 아무도 모르는 채 영원히 남고, 다음 사람은 그것을 지워도 되는지 판단할 수 없다.
+
+예외 추가 절차:
+
+1. 파일을 도메인별로 쪼갤 수 있는지 먼저 확인한다. suite 단위 이동은 `[[skills/swift-test-file-domain-split]]` 방식(span 이동 + 컴파일)으로 한다.
+2. 쪼갤 수 없을 때만 `node scripts/check-modularity.js --update-baseline`을 실행한다. 새 항목은 `reason`이 빈 문자열로 들어오고, 같은 실행이 곧바로 실패하면서 채워야 할 파일을 알려준다.
+3. `reason`을 한 줄로 채운다. 무엇인지(단일 suite 통합 테스트, table-driven 하네스, 생성 파일, 벤더 스크립트)와 왜 쪼개지 않는지를 적는다. 추측이 아니라 사실을 적는다.
+4. 다시 `node scripts/check-modularity.js`를 실행해 exit 0을 확인한다.
+
+파일을 쪼개거나 삭제했으면 그 `baseline` 항목도 같이 지운다. 존재하지 않는 파일의 항목은 아무 효과가 없고, 남겨두면 예외 목록이 실제보다 커 보인다.
+
+**오래된 예외도 실패한다.** 이미 예산 안으로 들어온 파일의 항목이나 더 이상 측정되지 않는(삭제·이동된) 파일의 항목이 `baseline`에 남아 있으면 `check-modularity.js`가 exit 1로 실패한다. 그래서 `--update-baseline`은 예산을 넘는 파일만 다시 기록하므로, 쪼개고 나면 자동으로 정리된다. 예외가 실제로 필요한 것만 남는다.
+
 ## Node 스크립트
 
 - CommonJS를 사용한다. 새 JS 파일은 인접한 `*.test.js`를 추가하거나 기존 테스트에 케이스를 보강한다.

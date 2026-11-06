@@ -1,5 +1,5 @@
 {
-  "comment": "Vertical domain budgets. A file over its budget fails the build unless the baseline records it, and then only while it does not grow.",
+  "comment": "Vertical domain budgets. A file over its budget fails the build unless the baseline records it, and then only while it does not grow. Every baseline entry needs a reason; check-modularity.js fails the build when one is missing or empty.",
   "rules": [
     {
       "id": "swift-tests",
@@ -39,30 +39,33 @@
     }
   ],
   "baseline": {
-    "functions/index.js": 567,
-    "functions/src/firestore-adapter.js": 2874,
-    "functions/src/lifecycle.js": 682,
-    "parentodo-ios/ParentodoTests/AppLayerCoverageTests.swift": 1171,
-    "parentodo-ios/ParentodoTests/FamilyDataStoreChainShiftTransactionTests.swift": 401,
-    "parentodo-ios/ParentodoTests/FamilyDataStoreCreateValidationTests.swift": 480,
-    "parentodo-ios/ParentodoTests/FamilyDataStoreMutationOwnershipTests.swift": 427,
-    "parentodo-ios/ParentodoTests/FamilyDataStoreShiftTests.swift": 697,
-    "parentodo-ios/ParentodoTests/GuideShiftNotificationTests.swift": 409,
-    "parentodo-ios/ParentodoTests/Integration/FamilyRepositoryIntegrationTests.swift": 555,
-    "parentodo-ios/ParentodoTests/Integration/GuideShiftNotificationEmulatorTests.swift": 483,
-    "parentodo-ios/ParentodoTests/ModelTests.swift": 452,
-    "parentodo-ios/ParentodoTests/NewEditViewModelTests.swift": 646,
-    "parentodo-ios/ParentodoTests/RenderTests/ViewRenderTests.swift": 792,
-    "parentodo-ios/ParentodoTests/RepositoryProtocolTests.swift": 620,
-    "parentodo-ios/ParentodoTests/ScheduleEditViewModelTests.swift": 721,
-    "parentodo-ios/ParentodoTests/ScheduleResolverTests.swift": 661,
-    "parentodo-ios/ParentodoTests/TodoLifecycleAPIClientContractTests.swift": 496,
-    "parentodo-ios/ParentodoTests/TodoRepositoryStorageContractTests.swift": 827,
-    "parentodo-ios/ParentodoTests/TwoTrackReminderTests.swift": 2019,
-    "parentodo-ios/ParentodoTests/WindowDisplayFormatterTests.swift": 486,
-    "parentodo-ios/ParentodoUITests/LoginUITest.swift": 512,
-    "scripts/compare-data-model-records.js": 677,
-    "scripts/compare-data-model-records.test.js": 611,
-    "scripts/test-firestore-rules.js": 2252
+    "parentodo-ios/ParentodoTests/FamilyDataStoreChainShiftTransactionTests.swift": {
+      "lines": 401,
+      "reason": "single suite pinning one chain-shift transaction contract"
+    },
+    "parentodo-ios/ParentodoTests/FamilyDataStoreCreateValidationTests.swift": {
+      "lines": 480,
+      "reason": "single suite whose fixtures are suite-scoped; splitting would break suite identity"
+    },
+    "parentodo-ios/ParentodoTests/FamilyDataStoreMutationOwnershipTests.swift": {
+      "lines": 427,
+      "reason": "single suite pinning mutation ownership rules"
+    },
+    "parentodo-ios/ParentodoTests/GuideShiftNotificationTests.swift": {
+      "lines": 409,
+      "reason": "single suite walking one guide-to-notification chain"
+    },
+    "parentodo-ios/ParentodoTests/Integration/FamilyRepositoryIntegrationTests.swift": {
+      "lines": 555,
+      "reason": "single-suite emulator file; its E2E tests share one seeded family"
+    },
+    "parentodo-ios/ParentodoTests/Integration/GuideShiftNotificationEmulatorTests.swift": {
+      "lines": 483,
+      "reason": "three long E2E tests sharing one emulator fixture; splitting adds no isolation"
+    },
+    "parentodo-ios/ParentodoTests/ModelTests.swift": {
+      "lines": 452,
+      "reason": "eleven small per-model suites sharing eleven file-level fixtures; no single suite is near the budget"
+    }
   }
 }
