@@ -11,8 +11,7 @@ struct LocalizationSupportTests {
         let period = "1 week"
         let direction = "later"
 
-        let confirmationTemplate = AppStrings.localized(
-            "schedule.shift.confirm",
+        let confirmationTemplate = AppStrings.guides("schedule.shift.confirm",
             defaultValue: missingSentinel
         )
         #expect(confirmationTemplate != missingSentinel)
@@ -28,7 +27,7 @@ struct LocalizationSupportTests {
             "schedule.period.weeks"
         ]
         for key in periodKeys {
-            let template = AppStrings.localized(key, defaultValue: missingSentinel)
+            let template = AppStrings.common(key, defaultValue: missingSentinel)
             #expect(template != missingSentinel)
             #expect(String(format: template, 2).contains("2"))
         }

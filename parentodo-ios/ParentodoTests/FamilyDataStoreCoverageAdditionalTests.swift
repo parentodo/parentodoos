@@ -95,15 +95,15 @@ struct FamilyDataStoreCoverageAdditionalTests {
 
         let allStats = store.memberStats()
         #expect(allStats.contains { $0.name == "Ari" && $0.completed == 1 && $0.total == 1 })
-        #expect(allStats.contains { $0.name == AppStrings.localized("app.subject.member", defaultValue: "Member") })
-        #expect(allStats.contains { $0.name == AppStrings.localized("app.subject.family", defaultValue: "Family") })
-        #expect(allStats.contains { $0.name == AppStrings.localized("app.subject.undetermined", defaultValue: "Undetermined") })
+        #expect(allStats.contains { $0.name == AppStrings.common("app.subject.member", defaultValue: "Member") })
+        #expect(allStats.contains { $0.name == AppStrings.common("app.subject.family", defaultValue: "Family") })
+        #expect(allStats.contains { $0.name == AppStrings.common("app.subject.undetermined", defaultValue: "Undetermined") })
         #expect(!store.memberStats(for: .all).isEmpty)
 
         #expect(store.subjectDisplayName(for: store.todos[0]) == "Ari")
         #expect(store.subjectDisplayName(for: store.todos[1]) == nil)
-        #expect(store.subjectDisplayName(for: store.todos[2]) == AppStrings.localized("app.subject.family", defaultValue: "Family"))
-        #expect(store.subjectDisplayName(for: store.todos[3]) == AppStrings.localized("app.subject.undetermined", defaultValue: "Undetermined"))
+        #expect(store.subjectDisplayName(for: store.todos[2]) == AppStrings.common("app.subject.family", defaultValue: "Family"))
+        #expect(store.subjectDisplayName(for: store.todos[3]) == AppStrings.common("app.subject.undetermined", defaultValue: "Undetermined"))
     }
 
     @Test("home filters can include unguided todos and be cleared")
