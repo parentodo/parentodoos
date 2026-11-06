@@ -1,10 +1,10 @@
 #!/bin/bash
 # preflight-doctor.sh — pre-build health check for Parentodo iOS.
 #
-# Runs 18 checks distilled from 30 days of session friction:
+# Runs 19 checks distilled from 30 days of session friction:
 #   repo identity, worktree consistency, firebase project, plist presence,
 #   xcodegen freshness, token freshness, localization tables, domain budgets,
-#   script tests, DerivedData lock, DD disk usage, SPM mid-resolve,
+#   script tests, split equivalence, DerivedData lock, DD disk usage, SPM mid-resolve,
 #   emulator stale lock, stale long-running build, dSYM config, uncommitted
 #   overlap, keychain hint, main-branch warn.
 #
@@ -170,6 +170,7 @@ else
   check_localization_tables
   check_modularity_budgets
   check_script_tests
+  check_split_equivalence
   check_dd_lock
   check_dd_usage
   check_spm_resolve

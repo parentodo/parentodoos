@@ -220,13 +220,39 @@ check_script_tests() {
     record script_tests info true false "skipped: no fixtures" none
     return
   fi
-  if (cd "$root" && node --test scripts/local-build.test.js scripts/check-modularity.test.js scripts/preflight-doctor.test.js scripts/generate-tokens.test.js >/dev/null 2>&1); then
+  if (cd "$root" && node --test scripts/local-build.test.js scripts/check-modularity.test.js scripts/preflight-doctor.test.js scripts/generate-tokens.test.js scripts/check-split-equivalence.test.js >/dev/null 2>&1); then
     ok "script tests pass"
     record script_tests warn true false "script tests pass" none
     return
   fi
   warn "a script test failed; run 'node --test scripts/local-build.test.js scripts/check-modularity.test.js' to see it"
   record script_tests refuse false false "script test failed" manual
+}
+
+# 6f. Split equivalence — a behaviour-preserving split must not drop a test
+check_split_equivalence() {
+  local root="${REPO_TOPLEVEL:-.}"
+  if ! command -v node >/dev/null 2>&1; then
+    warn "node not installed; cannot verify split equivalence"
+    record split_equivalence warn false false "node not installed" manual
+    return
+  fi
+  local base
+  base=$(cd "$root" && git merge-base HEAD dev/build 2>/dev/null || true)
+  if [ -z "$base" ]; then
+    info "skipping split_equivalence (no dev/build merge base)"
+    record split_equivalence info true false "skipped: no merge base" none
+    return
+  fi
+  local out
+  if out=$(cd "$root" && node scripts/check-split-equivalence.js "$base" HEAD 2>&1); then
+    ok "no test dropped since $(cd "$root" && git rev-parse --short "$base")"
+    record split_equivalence refuse true false "split equivalent" none
+    return
+  fi
+  printf '%s\n' "$out" | grep -E 'ERROR' | head -5 | sed 's/^\[split-equivalence\]/[preflight]/'
+  warn "a test or suite struct went missing since the merge base; run node scripts/check-split-equivalence.js"
+  record split_equivalence refuse false false "split equivalence broken" manual
 }
 
 # 7. DerivedData build.db lock — detect concurrent xcodebuild
