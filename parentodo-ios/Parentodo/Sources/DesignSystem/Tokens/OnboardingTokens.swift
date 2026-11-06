@@ -58,6 +58,12 @@ extension Color {
         light: 0x7D6E6A, dark: 0xC9BEB8, highLight: 0x503F36, highDark: 0xE8DCD5
     )
 
+    /// Wordmark ink over the start_hero artwork. White measures 1.47:1 on the
+    /// artwork's beige field, brown 700 measures 6.9:1. See D-23.
+    static let onboardingHeroInk = adaptive(
+        light: 0x503F36, dark: 0xE8DCD5, highLight: 0x221109, highDark: 0xFFFFFF
+    )
+
     /// Figma #616161 measures 6.2:1 on white.
     static let onboardingHeadingText = adaptive(
         light: 0x616161, dark: 0xD6D0CC, highLight: 0x242424, highDark: 0xFFFFFF

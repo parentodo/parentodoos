@@ -18,39 +18,22 @@ struct LoginView: View {
     @State private var appleCoordinator = AppleSignInCoordinator()
 
     var body: some View {
-        VStack(spacing: 24) {
-            Spacer()
-
-            Image("start_hero")
-                .resizable()
-                .scaledToFit()
-                .frame(height: 120)
-
-            Text(AppStrings.common("app.name", defaultValue: "ParenTodo"))
-                .font(.zenMaru(32))
-                .foregroundStyle(Color.parentodoPink)
-
-            Text(AppStrings.auth("auth.sign_in.prompt", defaultValue: "Please sign in"))
-                .font(.zenMaruMedium(16))
-                .foregroundStyle(Color.parentodoText)
-
-            oauthButtons
-            emailSection
-
-            if let error = viewModel.errorMessage {
-                Text(error)
-                    .font(.zenMaruRegular(13))
-                    .foregroundStyle(.red)
-                    .multilineTextAlignment(.center)
-            }
-
-            if viewModel.isLoading {
-                ProgressView()
-            }
-
-            Spacer()
+        VStack(spacing: 0) {
+            header
+            Spacer(minLength: DSSpacing.gapLg)
+            LoginSheet(
+                viewModel: viewModel,
+                emailText: $emailText,
+                passwordText: $passwordText,
+                onAppleSignIn: { Task { await handleAppleSignIn() } },
+                onGoogleSignIn: startGoogleSignIn,
+                onSendLink: { Task { await viewModel.sendMagicLink(email: emailText) } }
+            )
         }
-        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            heroBackground
+        }
         .task {
             if viewModel.isAuthenticated,
                authRepository.currentAuthResult() != nil {
@@ -72,118 +55,63 @@ struct LoginView: View {
         }
     }
 
-    // MARK: - OAuth Buttons
+    // MARK: - Hero
 
     @ViewBuilder
-    private var oauthButtons: some View {
-        VStack(spacing: 16) {
-            googleButton
-            appleButton
-        }
-    }
-
-    // MARK: - Email Section
-
-    @ViewBuilder
-    private var emailSection: some View {
-        VStack(spacing: 16) {
-            HStack {
-                Rectangle().frame(height: 1)
-                    .foregroundStyle(Color.parentodoLighterGrey)
-                Text(AppStrings.auth("auth.divider.or", defaultValue: "or"))
-                    .font(.zenMaruRegular(13))
-                    .foregroundStyle(Color.parentodoTextSecondary)
-                Rectangle().frame(height: 1)
-                    .foregroundStyle(Color.parentodoLighterGrey)
-            }
-
-            Group {
-                if viewModel.emailFlowState == .idle
-                    || viewModel.emailFlowState == .sending {
-                    EmailIdleView(
-                        emailText: $emailText,
-                        isLoading: viewModel.isLoading
-                    ) {
-                        Task {
-                            await viewModel.sendMagicLink(email: emailText)
-                        }
-                    }
-                } else {
-                    EmailWaitingView(
-                        viewModel: viewModel,
-                        passwordText: $passwordText
-                    ) {
-                        viewModel.resetToIdle()
-                        emailText = ""
-                    }
-                }
-            }
-            .animation(
-                .easeInOut(duration: 0.3),
-                value: viewModel.emailFlowState
-            )
-        }
-    }
-
-    // MARK: - Google Button
-
-    @ViewBuilder
-    private var googleButton: some View {
-        Button {
-            if let vc = rootViewController {
-                Task {
-                    CrashLogger.debugLog("[Auth] Google sign-in starting")
-                    await viewModel.signInWithGoogle(presenting: vc)
-                    let uid = viewModel.authResult?.uid ?? "nil"
-                    let err = viewModel.errorMessage ?? "none"
-                    CrashLogger.debugLog(
-                        "[Auth] Google done — auth=\(viewModel.isAuthenticated) uid=\(uid) err=\(err)"
-                    )
-                    if viewModel.isAuthenticated {
-                        CrashLogger.debugLog("[Auth] Google direct navigation")
-                        appState.currentUserUID = viewModel.authResult?.uid
-                        await viewModel.onLogin(appState: appState)
-                        CrashLogger.debugLog(
-                            "[Auth] Google onLogin done — flow=\(appState.currentFlow)"
-                        )
-                    }
-                }
-            }
-        } label: {
-            HStack(spacing: 8) {
-                Image("google_logo")
+    private var heroBackground: some View {
+        Group {
+            if let heroImage = ImageAsset.startHero.image {
+                heroImage
                     .resizable()
-                    .scaledToFit()
-                    .frame(width: 18, height: 18)
-                Text(AppStrings.auth("auth.google.sign_in", defaultValue: "Sign in with Google"))
-                    .parentodoFont(18, weight: .medium)
+                    .scaledToFill()
+            } else {
+                Color.parentodoWarmBg
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: 50)
-            .background(.white)
-            .foregroundStyle(.black.opacity(0.85))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(Color.black.opacity(0.2), lineWidth: 1)
-            )
         }
-        .disabled(viewModel.isLoading)
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
     }
 
-    // MARK: - Apple Button
+    private var header: some View {
+        VStack(spacing: DSSpacing.gapSm) {
+            Text(AppStrings.common("app.name", defaultValue: "ParenTodo"))
+                .font(.zenMaru(40, relativeTo: .largeTitle))
+                .foregroundStyle(Color.onboardingHeroInk)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .accessibilityAddTraits(.isHeader)
 
-    @ViewBuilder
-    private var appleButton: some View {
-        AppleSignInButton {
-            Task { await handleAppleSignIn() }
+            Text(AppStrings.auth("auth.sign_in.prompt", defaultValue: "Please sign in"))
+                .font(.zenMaruMedium(18, relativeTo: .title3))
+                .foregroundStyle(Color.onboardingHeroInk)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(height: 50)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .disabled(viewModel.isLoading)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 72)
+        .padding(.horizontal, OnboardingLayout.screenMargin)
     }
 
-    // MARK: - Apple Sign-In (ASAuthorizationController)
+    // MARK: - Google Sign-In
+
+    private func startGoogleSignIn() {
+        guard let vc = rootViewController else { return }
+        Task {
+            CrashLogger.debugLog("[Auth] Google sign-in starting")
+            await viewModel.signInWithGoogle(presenting: vc)
+            let uid = viewModel.authResult?.uid ?? "nil"
+            let err = viewModel.errorMessage ?? "none"
+            CrashLogger.debugLog("[Auth] Google done: auth=\(viewModel.isAuthenticated) uid=\(uid) err=\(err)")
+            if viewModel.isAuthenticated {
+                CrashLogger.debugLog("[Auth] Google direct navigation")
+                appState.currentUserUID = viewModel.authResult?.uid
+                await viewModel.onLogin(appState: appState)
+                CrashLogger.debugLog("[Auth] onLogin done, flow=\(appState.currentFlow)")
+            }
+        }
+    }
+
+    // MARK: - Apple Sign-In
 
     private func handleAppleSignIn() async {
         let hashedNonce = authRepository.generateNonce()
@@ -195,12 +123,9 @@ struct LoginView: View {
         CrashLogger.log("Auth: Apple sign-in starting")
 
         do {
-            let authorization = try await appleCoordinator.signIn(
-                hashedNonce: hashedNonce
-            )
+            let authorization = try await appleCoordinator.signIn(hashedNonce: hashedNonce)
 
-            guard let credential = authorization.credential
-                    as? ASAuthorizationAppleIDCredential,
+            guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
                   let tokenData = credential.identityToken else {
                 CrashLogger.log("Auth: Apple credential missing token")
                 viewModel.errorMessage = AppStrings.auth(
@@ -211,60 +136,17 @@ struct LoginView: View {
             }
 
             CrashLogger.log("Auth: Apple credential OK")
-            await viewModel.signInWithApple(
-                idToken: tokenData,
-                nonce: rawNonce,
-                realEmail: credential.email
-            )
+            await viewModel.signInWithApple(idToken: tokenData, nonce: rawNonce, realEmail: credential.email)
 
             if viewModel.isAuthenticated {
                 appState.currentUserUID = viewModel.authResult?.uid
                 await viewModel.onLogin(appState: appState)
             }
-        } catch let error as ASAuthorizationError
-            where error.code == .canceled {
+        } catch let error as ASAuthorizationError where error.code == .canceled {
             CrashLogger.log("Auth: Apple sign-in canceled by user")
         } catch {
-            CrashLogger.log(
-                "Auth: Apple sign-in failed: \(error.localizedDescription)"
-            )
+            CrashLogger.log("Auth: Apple sign-in failed: \(error.localizedDescription)")
             viewModel.errorMessage = error.localizedDescription
         }
-    }
-}
-
-// MARK: - Apple Sign-In Button (visual wrapper)
-
-/// UIViewRepresentable wrapper for ASAuthorizationAppleIDButton.
-/// Provides Apple's standard button appearance while decoupling the
-/// authorization flow from SwiftUI's view lifecycle.
-private struct AppleSignInButton: UIViewRepresentable {
-    let action: () -> Void
-
-    func makeUIView(context: Context) -> ASAuthorizationAppleIDButton {
-        let button = ASAuthorizationAppleIDButton(
-            type: .signIn, style: .black
-        )
-        button.cornerRadius = 12
-        button.addTarget(
-            context.coordinator,
-            action: #selector(Coordinator.tapped),
-            for: .touchUpInside
-        )
-        return button
-    }
-
-    func updateUIView(
-        _ uiView: ASAuthorizationAppleIDButton, context: Context
-    ) {}
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(action: action)
-    }
-
-    final class Coordinator {
-        let action: () -> Void
-        init(action: @escaping () -> Void) { self.action = action }
-        @objc func tapped() { action() }
     }
 }
