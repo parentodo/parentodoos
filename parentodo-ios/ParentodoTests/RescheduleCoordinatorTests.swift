@@ -2,16 +2,6 @@ import Testing
 import Foundation
 @testable import Parentodo
 
-@Suite("BriefingScheduler.extended")
-struct BriefingSchedulerExtendedTests {
-    // MARK: assignBriefingWindow
-
-    // MARK: exposureDates
-
-    // MARK: descriptors
-
-}
-
 @Suite("RescheduleCoordinator", .serialized)
 struct RescheduleCoordinatorTests {
     @Test("schedulePendingReschedule does not crash")
