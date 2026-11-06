@@ -27,7 +27,7 @@ struct LocalizationSupportTests {
             "schedule.period.weeks"
         ]
         for key in periodKeys {
-            let template = AppStrings.common(key, defaultValue: missingSentinel)
+            let template = AppStrings.guides(key, defaultValue: missingSentinel)
             #expect(template != missingSentinel)
             #expect(String(format: template, 2).contains("2"))
         }
@@ -268,10 +268,20 @@ struct LocalizationSupportTests {
         ]
 
         for (key, english, korean, japanese) in requiredKeys {
-            #expect(enBundle.localizedString(forKey: key, value: nil, table: nil) == english)
-            #expect(koBundle.localizedString(forKey: key, value: nil, table: nil) == korean)
-            #expect(jaBundle.localizedString(forKey: key, value: nil, table: nil) == japanese)
+            let table = catalogTable(forKey: key, in: bundle)
+            #expect(enBundle.localizedString(forKey: key, value: nil, table: table) == english)
+            #expect(koBundle.localizedString(forKey: key, value: nil, table: table) == korean)
+            #expect(jaBundle.localizedString(forKey: key, value: nil, table: table) == japanese)
         }
+    }
+
+    private func catalogTable(forKey key: String, in bundle: Bundle) -> String {
+        let tables = ["Common", "Home", "Onboarding", "Guides", "Todos", "Auth", "Family", "Settings"]
+        let missing = "\u{0}"
+        for table in tables where bundle.localizedString(forKey: key, value: missing, table: table) != missing {
+            return table
+        }
+        return "Localizable"
     }
 
     @Test("Bundled Guides include EN, KO, and JA display maps")
