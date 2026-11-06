@@ -391,6 +391,8 @@ run_verification() {
 
   log "evidence=$evidence_dir"
   cat "$evidence_dir/summary.txt"
+  log "artifacts: $evidence_dir"
+  log "video: $video ($video_bytes bytes)"
   [ "$verdict" = "pass" ]
 }
 

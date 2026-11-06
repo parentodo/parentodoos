@@ -1,6 +1,6 @@
 ---
-name: verify-parentodo-onboarding
-description: "Drive the Parentodo iOS onboarding journey on a simulator and prove it end to end: login, invite prompt, child count, child profile, Guide selection, completion, Home with Guide Todos. Use before calling an onboarding change verified, when reproducing an onboarding defect, or for /skill:verify-parentodo-onboarding."
+name: verify-onboarding
+description: "Drive the Parentodo iOS onboarding journey on a simulator and prove it end to end: login, invite prompt, child count, child profile, Guide selection, completion, Home with Guide Todos. Use before calling an onboarding change verified, when reproducing an onboarding defect, or for /skill:verify-onboarding."
 user-invocable: true
 ---
 
@@ -16,7 +16,7 @@ Start from a checkout, never from a copied tree. The suite needs the Firebase em
 
 ```bash
 cd <checkout>
-./.agents/skills/verify-parentodo-onboarding/scripts/verify-onboarding.sh run
+./.agents/skills/verify-onboarding/scripts/verify-onboarding.sh run
 ```
 
 That command does the launch sequence for you. It copies the gitignored Firebase plist, runs `xcodegen`, starts an emulator suite it owns, wipes Firestore and Auth, resets the simulator Keychain, drives one journey while recording the simulator screen, captures evidence, and stops the suite it started.
@@ -37,7 +37,7 @@ Teardown: the script stops the suite it started. With `--keep-emulators` the sui
 Read-only, safe to run at any time, and the first thing to run when a drive fails.
 
 ```bash
-./.agents/skills/verify-parentodo-onboarding/scripts/verify-onboarding.sh doctor
+./.agents/skills/verify-onboarding/scripts/verify-onboarding.sh doctor
 ```
 
 Exit 0 means drivable. Exit 2 prints each refusal with its reason. The checks are tool availability, the Firebase plist and its two `project.pbxproj` Resources entries, `functions/node_modules`, emulator port ownership and offset, a live `xcodebuild` holding the derived data path, free disk, an available simulator, and the `ParentodoUITests` scheme.
