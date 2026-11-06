@@ -41,19 +41,19 @@
   "baseline": {
     "parentodo-ios/ParentodoTests/FamilyDataStoreCreateValidationTests.swift": {
       "lines": 480,
-      "reason": "single suite whose fixtures are suite-scoped; splitting would break suite identity"
+      "reason": "single suite; its 3 suite-scoped fixtures are 44 lines, so helper extraction leaves ~436. Cut considered: by create kind (custom 7 / guide 5 / preflight 2 tests, 248/131/57 body lines), but each file would need its own private copy of makeStore, makeGuide and expectCreateError. Rejected to keep one create-validation contract in one file."
     },
     "parentodo-ios/ParentodoTests/FamilyDataStoreMutationOwnershipTests.swift": {
       "lines": 427,
-      "reason": "single suite pinning mutation ownership rules"
+      "reason": "single suite; 7 suite-scoped helpers are 40 lines, so extraction leaves ~387. Cut considered: two halves by flow (session-reset and rollback 193 body lines vs editor snapshots 129), but the ownership invariant only reads correctly with both halves together. Rejected."
     },
     "parentodo-ios/ParentodoTests/Integration/FamilyRepositoryIntegrationTests.swift": {
       "lines": 555,
-      "reason": "single-suite emulator file; its E2E tests share one seeded family"
+      "reason": "single suite; 6 file- and suite-level fixtures (TestUser, makeAuthenticatedUser, signIn, seedUser, two error types) are 39 lines, so extraction leaves ~543. Cut considered: two scenario files (331/150 body lines), but each would re-seed the same family in the emulator, so it duplicates setup without buying isolation. Rejected."
     },
     "parentodo-ios/ParentodoTests/Integration/GuideShiftNotificationEmulatorTests.swift": {
       "lines": 483,
-      "reason": "three long E2E tests sharing one emulator fixture; splitting adds no isolation"
+      "reason": "single suite with 3 E2E tests (142/53/35 body lines); helper extraction removes only 3 lines, leaving ~522. Cut considered: one file per test, but every file would re-seed the family, member, guide and projection this suite shares today. Rejected."
     }
   }
 }
