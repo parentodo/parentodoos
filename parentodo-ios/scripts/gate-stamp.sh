@@ -5,8 +5,8 @@
 #   scripts/gate-stamp.sh run <name> <path>... -- <command> [args...]
 #
 # <path> is a file or a directory; directories are read recursively in sorted order.
-# The stamp records the inputs that produced the last passing verdict, so a failing
-# gate keeps re-running until it passes.
+# The stamp records the gate command and the inputs that produced the last passing
+# verdict, so a failing gate keeps re-running and editing the command re-runs it too.
 # A listed path that does not exist aborts instead of being skipped: a stamp that
 # ignored a missing input would freeze the gate for good.
 # Stamps live in $DERIVED_FILE_DIR, so a fresh DerivedData runs every gate once.
@@ -39,8 +39,11 @@ done
 [ "${#inputs[@]}" -gt 0 ] || usage
 [ "$#" -gt 0 ] || usage
 
+command_line=("$@")
+
 signature() {
   local path
+  printf 'cmd:%s\n' "${command_line[@]}"
   for path in "${inputs[@]}"; do
     if [ -d "$path" ]; then
       find "$path" -type f -print0 | LC_ALL=C sort -z | xargs -0 cat
@@ -50,11 +53,11 @@ signature() {
       echo "gate-stamp: missing input: $path" >&2
       return 1
     fi
-  done | shasum | cut -d' ' -f1
+  done
 }
 
 stamp="$DERIVED_FILE_DIR/gate-$name.stamp"
-current="$(signature)"
+current="$(signature | shasum | cut -d' ' -f1)"
 
 if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$current" ]; then
   echo "note: [gate] $name: inputs unchanged, skipped"

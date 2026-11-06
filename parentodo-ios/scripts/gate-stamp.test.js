@@ -83,6 +83,14 @@ test("re-runs when a plain file input changes", (t) => {
   assert.equal(runs(fixture), 2);
 });
 
+test("re-runs when the gate command changes", (t) => {
+  const fixture = makeFixture(t);
+  gate(fixture);
+  const changed = gate(fixture, "true");
+  assert.equal(changed.status, 0, changed.stdout + changed.stderr);
+  assert.match(changed.stdout, /note: \[gate\] sample: running/, "a changed gate command must re-run");
+});
+
 test("does not record a failing gate, so the next build runs it again", (t) => {
   const fixture = makeFixture(t);
   const failed = gate(fixture, "exit 3");
