@@ -54,8 +54,10 @@
 | 18 | `script_tests` | 스크립트 자신의 node 테스트가 통과하는지 | refuse |
 | 19 | `split_equivalence` | 분할된 스크립트·모듈이 원본과 동치인지(분할에서 테스트가 사라지지 않았는지) | refuse |
 | 20 | `scheme_declarations` | `project.yml`이 선언한 스킴이 실제로 생성됐는지, 필요한 스킴이 빠지지 않았는지 | refuse |
+| 21 | `tls_trust` | `SSL_CERT_FILE`/`CURL_CA_BUNDLE`이 실제 PEM 번들을 가리키는지 | refuse |
+| 22 | `functions_runtime` | `functions/package.json`의 `engines.node`가 배포 런타임과 맞는지, `firebase.json`이 다른 런타임을 선언하지 않는지 | refuse |
 
-이 5개가 생기기 전에는 분할이 조용히 되돌아갈 수 있었다. 특히 19번은 "브랜치에서 초록이던 검증기가 전역 손실을 못 보는" 문제를 막고, 20번은 아래 스킴 함정을 막는다.
+이 7개가 생기기 전에는 분할이 조용히 되돌아갈 수 있었다. 특히 19번은 "브랜치에서 초록이던 검증기가 전역 손실을 못 보는" 문제를 막고, 20번은 아래 스킴 함정을 막는다. 21·22번은 같은 세션에서 실제로 빌드를 막았던 두 환경 실패(깨진 CA 번들, 배포 런타임 불일치)를 검사로 옮긴 것이다.
 
 ## 3. 문서화된 예외 6개
 

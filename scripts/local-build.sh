@@ -185,7 +185,7 @@ select_derived_data_path() {
 }
 
 trap cleanup_local_build EXIT
-# ── Step 0a: Preflight doctor (14 environment checks) ───────────────────────
+# ── Step 0a: Preflight doctor (environment checks) ──────────────────────────
 # Runs BEFORE DerivedData cleanup so a refusal aborts without side effects.
 # Skip with --skip-preflight (strongly discouraged).
 if [ "$SKIP_PREFLIGHT" = false ] && [ "$CLEAN_ONLY" = false ]; then
