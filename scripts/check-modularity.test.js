@@ -4,7 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 
-const { globToRegExp, measure, validateBaseline, staleBaselineEntries } = require("./check-modularity.js");
+const { globToRegExp, measure, validateBaseline, staleBaselineEntries, coverageReport, formatCoverage } = require("./check-modularity.js");
 
 function fixture(t, files) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-modularity-"));
@@ -73,6 +73,61 @@ test("a baselined file with an empty reason fails validation", () => {
   const problems = validateBaseline({ "src/Big.swift": { lines: 500, reason: "   " } });
   assert.equal(problems.length, 1);
   assert.match(problems[0], /needs a reason/);
+});
+
+test("coverage groups by extension with measured and unmeasured counts", () => {
+  const root = fixture(test, {
+    "src/A.swift": "x\n".repeat(30),
+    "src/B.swift": "x\n".repeat(10),
+    "src/C.py": "y\n".repeat(5),
+    "docs/guide.md": "# t\n",
+  });
+  const config = { rules: [{ id: "swift", glob: "src/**/*.swift", maxLines: 100 }] };
+  const files = ["src/A.swift", "src/B.swift", "src/C.py", "docs/guide.md"];
+  const { byExtension } = coverageReport(config, files, root);
+  assert.deepEqual(byExtension.map((row) => row.key), [".md", ".py", ".swift"]);
+  const swift = byExtension.find((row) => row.key === ".swift");
+  assert.equal(swift.measured, 2);
+  assert.equal(swift.unmeasured, 0);
+  assert.equal(swift.largest, 30);
+  const py = byExtension.find((row) => row.key === ".py");
+  assert.equal(py.measured, 0);
+  assert.equal(py.unmeasured, 1);
+  assert.deepEqual(py.examples, ["src/C.py"]);
+});
+
+test("coverage groups by top-level directory and lists unmeasured files", () => {
+  const root = fixture(test, {
+    "functions/index.js": "x\n".repeat(5),
+    "scripts/check.js": "x\n".repeat(7),
+    "scripts/other.js": "x\n".repeat(3),
+  });
+  const config = { rules: [{ id: "scripts", glob: "scripts/*.js", maxLines: 100 }] };
+  const files = ["functions/index.js", "scripts/check.js", "scripts/other.js"];
+  const { byDirectory } = coverageReport(config, files, root);
+  assert.deepEqual(byDirectory.map((row) => row.key), ["functions", "scripts"]);
+  const functions = byDirectory.find((row) => row.key === "functions");
+  assert.equal(functions.measured, 0);
+  assert.equal(functions.unmeasured, 1);
+  assert.equal(functions.largest, 0);
+  const scripts = byDirectory.find((row) => row.key === "scripts");
+  assert.equal(scripts.measured, 2);
+  assert.equal(scripts.largest, 7);
+});
+
+test("coverage output is stable across runs", () => {
+  const root = fixture(test, {
+    "src/B.swift": "x\n".repeat(3),
+    "src/A.swift": "x\n".repeat(9),
+    "notes.md": "# n\n",
+  });
+  const config = { rules: [{ id: "swift", glob: "src/**/*.swift", maxLines: 100 }] };
+  const files = ["notes.md", "src/A.swift", "src/B.swift"];
+  const first = formatCoverage(coverageReport(config, files, root));
+  const second = formatCoverage(coverageReport(config, [...files].reverse(), root));
+  assert.equal(first, second);
+  assert.match(first, /coverage by extension/);
+  assert.match(first, /coverage by top-level directory/);
 });
 
 test("the checked-in baseline documents every exception", () => {
