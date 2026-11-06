@@ -75,22 +75,21 @@ targets:
         script: |
           set -e
           TOOL_PKG="${SRCROOT}/ArchitectureRules"
-          BINARY="${TOOL_PKG}/.build/release/architecture-check"
           SOURCES_DIR="${TOOL_PKG}/Sources/architecture-check"
 
-          # Build the tool only if binary is missing or source files have changed.
-          # After first build this is effectively instant (checks timestamps only).
-          NEEDS_BUILD=false
-          if [ ! -f "$BINARY" ]; then
-            NEEDS_BUILD=true
-          elif [ -n "$(find "$SOURCES_DIR" -name '*.swift' -newer "$BINARY" 2>/dev/null)" ]; then
-            NEEDS_BUILD=true
-          fi
+          # Build into a cache keyed by the checker's own content, so a fresh worktree
+          # reuses a warm binary instead of recompiling SwiftSyntax.
+          TOOL_HASH="$(set +e
+            { find "$SOURCES_DIR" -name '*.swift' -print
+              echo "$TOOL_PKG/Package.swift"
+              echo "$TOOL_PKG/Package.resolved"
+            } | sort | while read -r f; do [ -f "$f" ] && cat "$f"; done | shasum | cut -d' ' -f1)"
+          SCRATCH="${HOME}/Library/Caches/parentodo-architecture-rules/${TOOL_HASH}"
+          BINARY="${SCRATCH}/release/architecture-check"
 
-          if [ "$NEEDS_BUILD" = "true" ]; then
-            echo "note: [Architecture] Building ArchitectureRules tool..."
-            echo "note: [Architecture] (One-time setup ~2 min. Subsequent builds use cached binary.)"
-            SDKROOT=$(xcrun --sdk macosx --show-sdk-path) swift build -c release --package-path "$TOOL_PKG" 2>&1
+          if [ ! -f "$BINARY" ]; then
+            echo "note: [Architecture] Building ArchitectureRules tool into $SCRATCH..."
+            SDKROOT=$(xcrun --sdk macosx --show-sdk-path) swift build -c release --package-path "$TOOL_PKG" --scratch-path "$SCRATCH" 2>&1
           fi
 
           "$BINARY" "${SRCROOT}/Parentodo/Sources"

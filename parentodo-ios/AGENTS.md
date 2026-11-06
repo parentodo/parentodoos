@@ -319,7 +319,7 @@ Guide에 연결되지 않은 사용자 직접 생성 할일의 필드 규칙:
 1. **`[Arch] Enforce Layer Boundaries (SwiftSyntax)`** — `ArchitectureRules/` Swift Package
    - SwiftSyntax AST 분석 기반 (grep이 아님) → 결정론적 보장
    - 레이어 경계 위반 시 `[ARCH:RULE_ID]` 에러 + 구체적 수정 방법 출력
-   - 최초 실행 시 binary 빌드 (~2분), 이후 캐시된 binary 사용 (즉각)
+   - 검사기 바이너리는 소스 내용 해시별로 `~/Library/Caches/parentodo-architecture-rules/<hash>/`에 캐시된다. 그래서 처음 빌드하는 워크트리도 SwiftSyntax를 다시 컴파일하지 않는다
    - 규칙 수정: `ArchitectureRules/Sources/architecture-check/LayerConfig.swift`
    - **자동 검사 규칙 목록**:
      | Rule ID | 대상 레이어 | 설명 |
