@@ -23,13 +23,13 @@ struct GuideSelectionView: View {
 
     private var selectionSummary: String {
         guard selectedGuideCount > 0 else {
-            return AppStrings.localized(
+            return AppStrings.onboarding(
                 "onboarding.guides.required",
                 defaultValue: "Choose at least one Guide. Each Guide adds related Todos to matching child profiles."
             )
         }
         return AppStrings.format(
-            "onboarding.guides.selection_summary",
+            "Onboarding", "onboarding.guides.selection_summary",
             defaultValue: "%d Guides will add Todos to matching child profiles.",
             selectedGuideCount
         )
@@ -43,7 +43,7 @@ struct GuideSelectionView: View {
                 VStack(alignment: .leading, spacing: OnboardingLayout.sectionSpacing) {
                     VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
                         Text(
-                            AppStrings.localized(
+                            AppStrings.onboarding(
                                 "onboarding.guides.choose_title",
                                 defaultValue: "Choose help for your family"
                             )
@@ -53,7 +53,7 @@ struct GuideSelectionView: View {
                         .accessibilityAddTraits(.isHeader)
 
                         Text(
-                            AppStrings.localized(
+                            AppStrings.onboarding(
                                 "onboarding.guides.choose_subtitle",
                                 defaultValue: "Select Guides to add useful Todos for the child profiles you entered."
                             )
@@ -76,7 +76,7 @@ struct GuideSelectionView: View {
 
                     if availableGuides.isEmpty {
                         OnboardingInlineError(
-                            message: AppStrings.localized(
+                            message: AppStrings.onboarding(
                                 "onboarding.guides.none_available",
                                 defaultValue: "No Guides are available for these child profiles yet."
                             ),
@@ -110,14 +110,11 @@ struct GuideSelectionView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             OnboardingBottomBar(
                 title: nextButtonTitle,
-                loadingTitle: AppStrings.localized(
-                    "onboarding.state.saving",
-                    defaultValue: "Saving..."
-                ),
+                loadingTitle: AppStrings.onboarding("onboarding.state.saving", defaultValue: "Saving..."),
                 identifier: "onboarding-guide-next",
                 isDisabled: selectedGuideCount == 0,
                 isLoading: isCompleting,
-                disabledReason: AppStrings.localized(
+                disabledReason: AppStrings.onboarding(
                     "onboarding.guides.required_short",
                     defaultValue: "Choose at least one Guide to continue."
                 ),
@@ -129,10 +126,7 @@ struct GuideSelectionView: View {
                 guide: guide,
                 primaryTitle: previewPrimaryTitle(for: guide),
                 primaryIdentifier: "onboarding-guide-preview-confirm",
-                closeTitle: AppStrings.localized(
-                    "app.action.cancel",
-                    defaultValue: "Cancel"
-                ),
+                closeTitle: AppStrings.common("app.action.cancel", defaultValue: "Cancel"),
                 closeIdentifier: "onboarding-guide-preview-close",
                 onPrimary: {
                     toggleSelection(for: guide)
@@ -145,19 +139,13 @@ struct GuideSelectionView: View {
 
     private var nextButtonTitle: String {
         guard !isCompleting else {
-            return AppStrings.localized(
-                "onboarding.state.saving",
-                defaultValue: "Saving..."
-            )
+            return AppStrings.onboarding("onboarding.state.saving", defaultValue: "Saving...")
         }
         if selectedGuideCount == 1 {
-            return AppStrings.localized(
-                "onboarding.guides.add_one",
-                defaultValue: "Add 1 Guide"
-            )
+            return AppStrings.onboarding("onboarding.guides.add_one", defaultValue: "Add 1 Guide")
         }
         return AppStrings.format(
-            "onboarding.guides.add_many",
+            "Onboarding", "onboarding.guides.add_many",
             defaultValue: "Add %d Guides",
             selectedGuideCount
         )
@@ -165,14 +153,14 @@ struct GuideSelectionView: View {
 
     private func targetText(for guide: Guide) -> String {
         guard !state.children.isEmpty else {
-            return AppStrings.localized(
+            return AppStrings.onboarding(
                 "onboarding.guides.target.generic",
                 defaultValue: "Applies to matching child profiles"
             )
         }
         let count = state.children.filter { guide.isApplicable(to: $0) }.count
         return AppStrings.format(
-            "onboarding.guides.target.count",
+            "Onboarding", "onboarding.guides.target.count",
             defaultValue: "Applies to %d child profiles",
             count
         )
@@ -180,12 +168,9 @@ struct GuideSelectionView: View {
 
     private func previewPrimaryTitle(for guide: Guide) -> String {
         if state.selectedGuides.contains(guide.id) {
-            return AppStrings.localized(
-                "settings.guide.remove",
-                defaultValue: "Remove"
-            )
+            return AppStrings.settings("settings.guide.remove", defaultValue: "Remove")
         }
-        return AppStrings.localized("app.action.add", defaultValue: "Add")
+        return AppStrings.common("app.action.add", defaultValue: "Add")
     }
 
     private func removeUnavailableSelections() {
@@ -220,7 +205,7 @@ private extension GuideSelectionView {
             .disabled(isCompleting)
             .accessibilityIdentifier("onboarding-back")
             .accessibilityLabel(
-                AppStrings.localized("app.action.back", defaultValue: "Back")
+                AppStrings.common("app.action.back", defaultValue: "Back")
             )
 
             Spacer()

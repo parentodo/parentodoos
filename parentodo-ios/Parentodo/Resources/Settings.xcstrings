@@ -1,0 +1,1202 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "settings.active_guides.title": {
+      "comment": "Active Guides settings section title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active Guides"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有効なガイド"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "활성 가이드"
+          }
+        }
+      }
+    },
+    "settings.backup.title": {
+      "comment": "Backup settings title/action.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バックアップ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "백업"
+          }
+        }
+      }
+    },
+    "settings.backup.unavailable": {
+      "comment": "Backup unavailable demo message.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup not available in demo version"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デモ版ではバックアップを利用できません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "데모 버전에서는 백업을 사용할 수 없어요"
+          }
+        }
+      }
+    },
+    "settings.debug.scheduled_notifications": {
+      "comment": "Debug scheduled notifications link.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduled Notifications"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "予約済み通知"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예약된 알림"
+          }
+        }
+      }
+    },
+    "settings.debug.title": {
+      "comment": "Debug settings section title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Debug"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デバッグ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "디버그"
+          }
+        }
+      }
+    },
+    "settings.family.title": {
+      "comment": "Family settings section title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Family"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家族"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가족"
+          }
+        }
+      }
+    },
+    "settings.family_deletion.failed": {
+      "comment": "Family deletion request failure.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to request family deletion."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家族の削除リクエストに失敗しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가족 삭제 요청에 실패했어요."
+          }
+        }
+      }
+    },
+    "settings.family_deletion.footer": {
+      "comment": "Family deletion section footer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last-parent deletion enters pending deletion; hard-delete automation is tracked separately."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最後の親の削除は削除待ちになり、完全削除の自動化は別途管理されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "마지막 부모 삭제는 삭제 대기 상태로 전환되며, 영구 삭제 자동화는 별도로 추적됩니다."
+          }
+        }
+      }
+    },
+    "settings.family_deletion.request": {
+      "comment": "Request family deletion action/title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Request family deletion"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家族の削除をリクエスト"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가족 삭제 요청"
+          }
+        }
+      }
+    },
+    "settings.family_deletion.request_short": {
+      "comment": "Short destructive family deletion request action.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Request deletion"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除をリクエスト"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "삭제 요청"
+          }
+        }
+      }
+    },
+    "settings.family_deletion.title": {
+      "comment": "Family deletion section header.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Family deletion"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家族の削除"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가족 삭제"
+          }
+        }
+      }
+    },
+    "settings.family_deletion.type_name": {
+      "comment": "Family deletion confirmation text field placeholder.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type family name"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家族名を入力"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가족 이름 입력"
+          }
+        }
+      }
+    },
+    "settings.family_deletion.warning": {
+      "comment": "Family deletion confirmation warning.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This marks the family for pending deletion. Type the family name or confirmation label to continue."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家族を削除待ちにします。続けるには家族名または確認文言を入力してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가족을 삭제 대기 상태로 표시합니다. 계속하려면 가족 이름 또는 확인 문구를 입력하세요."
+          }
+        }
+      }
+    },
+    "settings.guide.remove": {
+      "comment": "Remove Guide action.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제거"
+          }
+        }
+      }
+    },
+    "settings.guide.remove_failed": {
+      "comment": "Guide removal failure.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to remove guide."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ガイドの削除に失敗しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가이드 제거에 실패했어요."
+          }
+        }
+      }
+    },
+    "settings.guide.unavailable": {
+      "comment": "Fallback title when Guide metadata is unavailable.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unavailable Guide"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "利用できないガイド"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사용할 수 없는 가이드"
+          }
+        }
+      }
+    },
+    "settings.guide.upgrade": {
+      "comment": "Approve Guide upgrade action.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upgrade"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アップグレード"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업그레이드"
+          }
+        }
+      }
+    },
+    "settings.guide.upgrade_available": {
+      "comment": "Guide upgrade availability summary. Placeholders: subject, version.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · upgrade v%d available"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · v%dアップグレード可能"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · v%d 업그레이드 가능"
+          }
+        }
+      }
+    },
+    "settings.guide.upgrade_failed": {
+      "comment": "Guide upgrade approval failure.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to approve guide upgrade."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ガイドアップグレードの承認に失敗しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가이드 업그레이드 승인에 실패했어요."
+          }
+        }
+      }
+    },
+    "settings.invite.accessibility_label": {
+      "comment": "Accessibility label for icon-only family invite button.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invite a family member"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家族を招待"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가족 구성원 초대"
+          }
+        }
+      }
+    },
+    "settings.invite.failed": {
+      "comment": "Invite creation failed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The invite link could not be created. Try again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "招待リンクを作成できませんでした。もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "초대 링크를 만들지 못했습니다. 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "settings.invite.family_missing": {
+      "comment": "Invite family missing.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Family was not found. Set up a family first."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家族が見つかりません。先に家族を設定してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가족을 찾을 수 없습니다. 먼저 가족을 설정해 주세요."
+          }
+        }
+      }
+    },
+    "settings.invite.share_message": {
+      "comment": "Family invite share message. Placeholder is invite URL.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join my family on Parentodo! %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parentodoで家族に参加してください！%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parentodo에서 우리 가족에 참여해 주세요! %@"
+          }
+        }
+      }
+    },
+    "settings.invite.unavailable": {
+      "comment": "Invite feature dependencies unavailable.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invites are unavailable. Check the family setup."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "招待を利用できません。家族設定を確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "초대 기능을 사용할 수 없습니다. 가족 설정을 확인해 주세요."
+          }
+        }
+      }
+    },
+    "settings.leave.cleanup_failed": {
+      "comment": "Family departure succeeded but local cleanup failed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You left the family, but pending changes on this device could not be cleared. Try again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家族から退出しましたが、この端末の保留中の変更を消去できませんでした。もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가족에서는 나갔지만 이 기기의 대기 작업을 정리하지 못했습니다. 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "settings.leave.confirm_pending": {
+      "comment": "Leave-family confirmation including pending summary. Placeholder is summary.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leaving removes access to this family and its data. %@ Continue?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家族から退出すると、この家族とデータにアクセスできなくなります。%@ 続行しますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가족을 나가면 이 가족의 구성원 및 데이터에 더 이상 접근할 수 없습니다. %@ 계속하시겠습니까?"
+          }
+        }
+      }
+    },
+    "settings.leave.failed": {
+      "comment": "Family departure failed and pending changes were preserved.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leaving the family failed. Pending changes were preserved."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家族から退出できませんでした。保留中の変更は保持されています。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가족 나가기를 완료하지 못했습니다. 대기 작업은 보존되었습니다."
+          }
+        }
+      }
+    },
+    "settings.lifecycle.error": {
+      "comment": "Settings lifecycle error alert title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lifecycle Error"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "状態変更エラー"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "상태 변경 오류"
+          }
+        }
+      }
+    },
+    "settings.logout.confirm_message": {
+      "comment": "Log out confirmation message.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Are you sure you want to log out?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログアウトしてもよろしいですか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정말 로그아웃할까요?"
+          }
+        }
+      }
+    },
+    "settings.logout.confirm_pending": {
+      "comment": "Logout confirmation including pending summary. Placeholder is summary.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logging out clears pending changes on this device. %@ Continue?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログアウトすると、この端末の保留中の変更が消去されます。%@ 続行しますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그아웃하면 현재 기기의 대기 작업이 정리됩니다. %@ 계속하시겠습니까?"
+          }
+        }
+      }
+    },
+    "settings.logout.failed": {
+      "comment": "Logout failed after cleanup attempt.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logout could not be completed. Pending changes may not have been cleared."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログアウトできませんでした。保留中の変更を消去できなかった可能性があります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그아웃을 완료하지 못했습니다. 대기 작업을 정리하지 못했을 수 있습니다."
+          }
+        }
+      }
+    },
+    "settings.logout.title": {
+      "comment": "Log out action/title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log Out"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログアウト"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그아웃"
+          }
+        }
+      }
+    },
+    "settings.member.archive": {
+      "comment": "Archive family member action.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archive"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アーカイブ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보관"
+          }
+        }
+      }
+    },
+    "settings.member.archive_failed": {
+      "comment": "Archive family member failure.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to archive member."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メンバーのアーカイブに失敗しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "구성원 보관에 실패했어요."
+          }
+        }
+      }
+    },
+    "settings.member.archived": {
+      "comment": "Archived family member status.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archived"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アーカイブ済み"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보관됨"
+          }
+        }
+      }
+    },
+    "settings.member.leave": {
+      "comment": "Current parent leave-family action.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "나가기"
+          }
+        }
+      }
+    },
+    "settings.member.restore": {
+      "comment": "Restore archived family member action.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "復元"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "복원"
+          }
+        }
+      }
+    },
+    "settings.member.restore_failed": {
+      "comment": "Restore family member failure.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to restore member."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メンバーの復元に失敗しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "구성원 복원에 실패했어요."
+          }
+        }
+      }
+    },
+    "settings.pending.count": {
+      "comment": "Pending mutation count. Placeholder is count.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d pending changes remain."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留中の変更が%d件あります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대기 중인 작업이 %d개 있습니다."
+          }
+        }
+      }
+    },
+    "settings.pending.family_missing": {
+      "comment": "No family is available for pending mutation summary.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Family information was not found. Set up a family first."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家族情報が見つかりません。先に家族を設定してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가족 정보를 찾을 수 없습니다. 먼저 가족을 설정해 주세요."
+          }
+        }
+      }
+    },
+    "settings.pending.load_unavailable": {
+      "comment": "Pending mutation summary dependencies are unavailable.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings could not be loaded. Try again shortly."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定を読み込めませんでした。しばらくしてからもう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정을 불러올 수 없습니다. 잠시 후 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "settings.pending.none": {
+      "comment": "No pending mutations.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no pending changes."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留中の変更はありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대기 중인 작업이 없습니다."
+          }
+        }
+      }
+    },
+    "settings.pending.required": {
+      "comment": "Pending summary must be checked before destructive action.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check pending changes before trying again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留中の変更を確認してから、もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대기 중인 작업을 확인한 뒤 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "settings.pending.summary_failed": {
+      "comment": "Pending mutation summary failed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pending changes could not be checked. Cancel and try again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留中の変更を確認できませんでした。キャンセルしてもう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대기 중인 작업을 확인하지 못했습니다. 작업을 취소하고 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "settings.period_display.title": {
+      "comment": "Period display settings section title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Period Display"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "期間表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기간 표시"
+          }
+        }
+      }
+    },
+    "settings.premium_plan": {
+      "comment": "Premium plan settings row.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Premium Plan (Ad-Free)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレミアムプラン（広告なし）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "프리미엄 플랜 (광고 없음)"
+          }
+        }
+      }
+    },
+    "settings.sort.by_assignee": {
+      "comment": "Sort option by assignee.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By Assignee"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "担当者別"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "담당자별"
+          }
+        }
+      }
+    },
+    "settings.sort.by_date_created": {
+      "comment": "Sort option by date created.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By Date Created"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作成日別"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "생성일별"
+          }
+        }
+      }
+    },
+    "settings.sort.by_label": {
+      "comment": "Sort option by label.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By Label"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ラベル別"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "라벨별"
+          }
+        }
+      }
+    },
+    "settings.sort.by_time_category": {
+      "comment": "Sort option by time category.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By Time Category"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "時間帯別"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시간대별"
+          }
+        }
+      }
+    },
+    "settings.sort.title": {
+      "comment": "Sort settings screen title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort Order"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "並び順"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정렬 순서"
+          }
+        }
+      }
+    },
+    "settings.title": {
+      "comment": "Settings screen title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

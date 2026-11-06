@@ -1,0 +1,1064 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "schedule.error.activity_too_large": {
+      "comment": "Full change history would exceed the storage limit. Ask the user to divide the scope.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This change is too large to save its complete history. Divide the change into smaller scopes."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更履歴全体を保存するには変更範囲が大きすぎます。変更範囲を分けてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전체 변경 기록을 저장하기에는 변경 범위가 너무 큽니다. 변경 범위를 나누세요."
+          }
+        }
+      }
+    },
+    "content.assignment.birthdate_picker": {
+      "comment": "Hidden date picker label for choosing a child birth date.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select birth date"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "생년월일 선택"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生年月日を選択"
+          }
+        }
+      }
+    },
+    "content.assignment.child_birthdate.title": {
+      "comment": "Guide assignment child birth date section title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tell us your child's birth date"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아이 생일을 알려 주세요"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "お子さまの生年月日を教えてください"
+          }
+        }
+      }
+    },
+    "content.assignment.entry_year.adjusted": {
+      "comment": "School entry year adjustment note. Placeholder is signed year delta such as +1 or -1.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjusted %@ years from automatic calculation"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자동 계산 기준에서 %@년 조정됨"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動計算から%@年調整済み"
+          }
+        }
+      }
+    },
+    "content.assignment.entry_year.decrease": {
+      "comment": "Accessibility label for decreasing school entry year by one year.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decrease entry year by 1 year"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "입학년도 1년 감소"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入学年度を1年減らす"
+          }
+        }
+      }
+    },
+    "content.assignment.entry_year.increase": {
+      "comment": "Accessibility label for increasing school entry year by one year.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Increase entry year by 1 year"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "입학년도 1년 증가"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入学年度を1年増やす"
+          }
+        }
+      }
+    },
+    "content.assignment.entry_year.title": {
+      "comment": "School entry year adjustment section title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expected school entry year"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "입학 예정년도"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入学予定年度"
+          }
+        }
+      }
+    },
+    "content.assignment.entry_year.value": {
+      "comment": "School entry year display. First placeholder is year, second placeholder is localized month name.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@ %1$d"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$d년 %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$d年%2$@"
+          }
+        }
+      }
+    },
+    "content.assignment.no_available_children": {
+      "comment": "Guide assignment empty message when every child already has the guide.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Guide has already been assigned to every child."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 아이에게 이미 할당되었습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのお子さまにこのガイドは割り当て済みです。"
+          }
+        }
+      }
+    },
+    "content.assignment.past_items_skipped": {
+      "comment": "Guide assignment note that past-dated guide items will not be created.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos whose dates have already passed will not be added."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 날짜가 지난 일정은 추가 되지 않습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すでに日付が過ぎた予定は追加されません。"
+          }
+        }
+      }
+    },
+    "content.assignment.save_success": {
+      "comment": "Guide assignment success alert. Placeholder is number of created todos.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d todos\nwere added."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d개의\n일정이 추가되었습니다."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d件の\n予定を追加しました。"
+          }
+        }
+      }
+    },
+    "content.assignment.select_birthdate": {
+      "comment": "Prompt to select a missing birth date. Placeholder is child display name.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select %@'s birth date"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@의 생년월일을 선택해 주세요"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@の生年月日を選択してください"
+          }
+        }
+      }
+    },
+    "content.assignment.select_child": {
+      "comment": "Guide assignment prompt before selecting a child.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a child"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아이를 선택해 주세요"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "お子さまを選択してください"
+          }
+        }
+      }
+    },
+    "content.guide.item_count": {
+      "comment": "Guide card item count.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d items"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d件"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d개 항목"
+          }
+        }
+      }
+    },
+    "content.guides.subtitle": {
+      "comment": "Guides screen subtitle.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save many todos at once"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "たくさんのTodoをまとめて保存できます"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여러 할 일을 한 번에 저장하세요"
+          }
+        }
+      }
+    },
+    "content.guides.title": {
+      "comment": "Guides/content screen title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guides"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ガイド"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가이드"
+          }
+        }
+      }
+    },
+    "schedule.accessibility.decrease": {
+      "comment": "Schedule stepper accessibility label. Placeholder is the step amount label.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decrease %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 줄이기"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@を減らす"
+          }
+        }
+      }
+    },
+    "schedule.accessibility.increase": {
+      "comment": "Schedule stepper accessibility label. Placeholder is the step amount label.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Increase %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 늘리기"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@を増やす"
+          }
+        }
+      }
+    },
+    "schedule.action.detail": {
+      "comment": "Open detailed date picker in schedule sheet.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose date"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日付を選択"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "상세 지정"
+          }
+        }
+      }
+    },
+    "schedule.current": {
+      "comment": "Current schedule label.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "현재"
+          }
+        }
+      }
+    },
+    "schedule.date_picker.label": {
+      "comment": "Schedule DatePicker label.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select date"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日付を選択"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "날짜 선택"
+          }
+        }
+      }
+    },
+    "schedule.mode.solo_pinned": {
+      "comment": "Schedule shift mode.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin only this todo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このTodoだけ固定"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 일정만 핀 고정"
+          }
+        }
+      }
+    },
+    "schedule.mode.solo_relative": {
+      "comment": "Schedule shift mode.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move only this todo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このTodoだけ移動"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 일정만 밀기"
+          }
+        }
+      }
+    },
+    "schedule.mode.with_chain": {
+      "comment": "Schedule shift mode.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move following todos too"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以降のTodoも移動"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이후 일정도 같이"
+          }
+        }
+      }
+    },
+    "schedule.period.day": {
+      "comment": "Singular/plural-ish day period fallback.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d day"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d日"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d일"
+          }
+        }
+      }
+    },
+    "schedule.period.days": {
+      "comment": "Day period fallback.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d days"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d日"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d일"
+          }
+        }
+      }
+    },
+    "schedule.period.month": {
+      "comment": "Month period fallback.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d month"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%dか月"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d달"
+          }
+        }
+      }
+    },
+    "schedule.period.months": {
+      "comment": "Month period fallback.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d months"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%dか月"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d달"
+          }
+        }
+      }
+    },
+    "schedule.period.week": {
+      "comment": "Week period fallback.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d week"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d週"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d주"
+          }
+        }
+      }
+    },
+    "schedule.period.weeks": {
+      "comment": "Week period fallback.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d weeks"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d週"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d주"
+          }
+        }
+      }
+    },
+    "schedule.shift.confirm": {
+      "comment": "Schedule shift confirmation. title, period, direction.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"%@\" will move %@ %@.\nMove following todos too?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」を%@%@します。\n以降のTodoも移動しますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"%@\"을(를) %@ %@.\n이후 일정도 함께 이동할까요?"
+          }
+        }
+      }
+    },
+    "schedule.shift.direction.backward": {
+      "comment": "Schedule shift direction.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "earlier"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前倒しします"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앞당깁니다"
+          }
+        }
+      }
+    },
+    "schedule.shift.direction.forward": {
+      "comment": "Schedule shift direction.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "later"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "後ろに移動します"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "미룹니다"
+          }
+        }
+      }
+    },
+    "schedule.shift.question.backward": {
+      "comment": "Schedule shift question direction.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "move earlier"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前倒ししますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앞당길까요?"
+          }
+        }
+      }
+    },
+    "schedule.shift.question.forward": {
+      "comment": "Schedule shift question direction.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "move later"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "後ろに移動しますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "미룰까요?"
+          }
+        }
+      }
+    },
+    "schedule.step.day": {
+      "comment": "Schedule stepper day unit.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 day"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1日"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1일"
+          }
+        }
+      }
+    },
+    "schedule.step.month": {
+      "comment": "Schedule stepper month unit.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 month"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1か月"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1달"
+          }
+        }
+      }
+    },
+    "schedule.step.week": {
+      "comment": "Schedule stepper week unit.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 week"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1週"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1주"
+          }
+        }
+      }
+    },
+    "schedule.title.calendar": {
+      "comment": "Schedule date picker title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendar & Time"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カレンダーと時間"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "달력 & 시간"
+          }
+        }
+      }
+    },
+    "schedule.title.edit": {
+      "comment": "Schedule edit sheet title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Schedule"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日程を編集"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일시 편집"
+          }
+        }
+      }
+    },
+    "content.guide.todo_preview.title": {
+      "comment": "Guide Todo preview section title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos in this Guide"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このガイドのTodo"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Guide의 할 일"
+          }
+        }
+      }
+    },
+    "schedule.error.invalid_target_date": {
+      "comment": "Schedule edit error for an invalid date.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected schedule date is invalid."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択した日付は無効です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택한 날짜가 올바르지 않습니다."
+          }
+        }
+      }
+    },
+    "schedule.error.todo_unavailable": {
+      "comment": "Schedule edit error when the Todo is gone.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected Todo is no longer available."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択したやることは利用できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택한 할 일을 사용할 수 없습니다."
+          }
+        }
+      }
+    },
+    "schedule.error.invalid_start_date": {
+      "comment": "Schedule edit error for an invalid start date.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current Todo has an invalid start date."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在のやることは開始日が無効です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "현재 할 일의 시작 날짜가 올바르지 않습니다."
+          }
+        }
+      }
+    },
+    "schedule.error.unsupported_fields": {
+      "comment": "Schedule edit error listing fields that cannot change. %@ is the joined field list.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schedule edits support date-only changes. Unsupported fields: %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "予定の編集は日付の変更のみ対応しています。未対応の項目: %@。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일정 편집은 날짜 변경만 지원합니다. 지원하지 않는 항목: %@."
+          }
+        }
+      }
+    },
+    "schedule.error.invalid_schedule": {
+      "comment": "Schedule edit error for an invalid schedule.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected Todo has an invalid schedule."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択したやることは予定が無効です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택한 할 일의 일정이 올바르지 않습니다."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

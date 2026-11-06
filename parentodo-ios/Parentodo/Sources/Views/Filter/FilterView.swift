@@ -11,7 +11,7 @@ struct FilterView: View {
         VStack(spacing: 0) {
             // Header (Figma: "全てのやること" with pink checkmark icon)
             HStack {
-                Text(AppStrings.localized("filter.title", defaultValue: "All Todos"))
+                Text(AppStrings.home("filter.title", defaultValue: "All Todos"))
                     .font(.zenMaru(16, relativeTo: .headline))
                     .foregroundColor(Color.onboardingHeadingText)
 
@@ -29,7 +29,7 @@ struct FilterView: View {
                         .parentodoFont(24)
                         .foregroundColor(Color(hex: 0xE64042))
                 }
-                .accessibilityLabel(AppStrings.localized("filter.apply", defaultValue: "Apply filters"))
+                .accessibilityLabel(AppStrings.home("filter.apply", defaultValue: "Apply filters"))
             }
             .padding(.horizontal, OnboardingLayout.screenMargin)
             .padding(.vertical, DSSpacing.componentPaddingXMd)
@@ -69,7 +69,7 @@ struct FilterView: View {
                                 .foregroundColor(.gray)
                                 .frame(width: 32, height: 32)
                         },
-                        title: AppStrings.localized("filter.others", defaultValue: "Others"),
+                        title: AppStrings.home("filter.others", defaultValue: "Others"),
                         isSelected: includesUnguided,
                         action: { includesUnguided.toggle() }
                     )
@@ -122,6 +122,6 @@ struct FilterRow<Icon: View>: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityValue(isSelected ? AppStrings.localized("app.action.selected", defaultValue: "Selected") : "")
+        .accessibilityValue(isSelected ? AppStrings.common("app.action.selected", defaultValue: "Selected") : "")
     }
 }

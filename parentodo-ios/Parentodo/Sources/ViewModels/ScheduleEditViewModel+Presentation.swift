@@ -82,15 +82,15 @@ extension ScheduleEditViewModel {
         let days = totalDeltaDays
         guard days != 0 else { return "" }
         let direction = days > 0
-            ? AppStrings.localized("schedule.shift.direction.forward", defaultValue: "later")
-            : AppStrings.localized("schedule.shift.direction.backward", defaultValue: "earlier")
+            ? AppStrings.guides("schedule.shift.direction.forward", defaultValue: "later")
+            : AppStrings.guides("schedule.shift.direction.backward", defaultValue: "earlier")
         return "\(periodText(for: abs(days))) \(direction)"
     }
 
     var shiftDirectionText: String {
         (deltaDays ?? 0) > 0
-            ? AppStrings.localized("schedule.shift.direction.forward", defaultValue: "later")
-            : AppStrings.localized("schedule.shift.direction.backward", defaultValue: "earlier")
+            ? AppStrings.guides("schedule.shift.direction.forward", defaultValue: "later")
+            : AppStrings.guides("schedule.shift.direction.backward", defaultValue: "earlier")
     }
 
     var shiftPeriodText: String {
@@ -99,7 +99,7 @@ extension ScheduleEditViewModel {
 
     var shiftConfirmText: String {
         String(
-            format: AppStrings.localized(
+            format: AppStrings.guides(
                 "schedule.shift.confirm",
                 defaultValue: "\"%@\" will move %@ %@.\nMove following todos too?"
             ),
@@ -135,7 +135,7 @@ extension ScheduleEditViewModel {
             let key = absDays == 1 ? "schedule.period.day" : "schedule.period.days"
             let fallback = absDays == 1 ? "%d day" : "%d days"
             return String(
-                format: AppStrings.localized(key, defaultValue: fallback),
+                format: AppStrings.guides(key, defaultValue: fallback),
                 absDays
             )
         }
@@ -144,14 +144,14 @@ extension ScheduleEditViewModel {
         let weekKey = weeks == 1 ? "schedule.period.week" : "schedule.period.weeks"
         let weekFallback = weeks == 1 ? "%d week" : "%d weeks"
         let weekText = String(
-            format: AppStrings.localized(weekKey, defaultValue: weekFallback),
+            format: AppStrings.guides(weekKey, defaultValue: weekFallback),
             weeks
         )
         guard remainDays > 0 else { return weekText }
         let dayKey = remainDays == 1 ? "schedule.period.day" : "schedule.period.days"
         let dayFallback = remainDays == 1 ? "%d day" : "%d days"
         let dayText = String(
-            format: AppStrings.localized(dayKey, defaultValue: dayFallback),
+            format: AppStrings.guides(dayKey, defaultValue: dayFallback),
             remainDays
         )
         return "\(weekText) \(dayText)"
@@ -159,7 +159,7 @@ extension ScheduleEditViewModel {
 
     private func formatDate(_ date: Date?) -> String {
         guard let date else {
-            return AppStrings.localized(
+            return AppStrings.guides(
                 "schedule.error.invalid_date",
                 defaultValue: "This Todo has invalid schedule dates."
             )

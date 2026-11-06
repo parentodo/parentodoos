@@ -26,7 +26,7 @@ struct GuideAssignmentView: View {
 
     private var saveBlockedHint: String? {
         guard selectedChild != nil, !anchorIsReady else { return nil }
-        return AppStrings.localized(
+        return AppStrings.common(
             "contents.assignment.birth_date_required",
             defaultValue: "Confirm the birth date to continue."
         )
@@ -109,10 +109,7 @@ private struct GuideSchoolEntryYearAdjustment: View {
     var body: some View {
         VStack(spacing: DSSpacing.gapSm) {
             Text(
-                AppStrings.localized(
-                    "content.assignment.entry_year.title",
-                    defaultValue: "Expected school entry year"
-                )
+                AppStrings.guides("content.assignment.entry_year.title", defaultValue: "Expected school entry year")
             )
             .parentodoFont(16, weight: .semibold)
 
@@ -127,7 +124,7 @@ private struct GuideSchoolEntryYearAdjustment: View {
                         .cornerRadius(DSRadius.controlSm)
                 }
                 .accessibilityLabel(
-                    AppStrings.localized(
+                    AppStrings.guides(
                         "content.assignment.entry_year.decrease",
                         defaultValue: "Decrease entry year by 1 year"
                     )
@@ -148,7 +145,7 @@ private struct GuideSchoolEntryYearAdjustment: View {
                         .cornerRadius(DSRadius.controlSm)
                 }
                 .accessibilityLabel(
-                    AppStrings.localized(
+                    AppStrings.guides(
                         "content.assignment.entry_year.increase",
                         defaultValue: "Increase entry year by 1 year"
                     )
@@ -174,7 +171,7 @@ private struct GuideAssignmentActions: View {
     var body: some View {
         HStack(spacing: DSSpacing.gapMd) {
             Button(action: onClose) {
-                Text(AppStrings.localized("app.action.close", defaultValue: "Close"))
+                Text(AppStrings.common("app.action.close", defaultValue: "Close"))
                     .parentodoFont(16, weight: .semibold)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
@@ -185,7 +182,7 @@ private struct GuideAssignmentActions: View {
             .accessibilityIdentifier("contents-guide-assignment-close")
 
             Button(action: onSave) {
-                Text(AppStrings.localized("app.action.save", defaultValue: "Save"))
+                Text(AppStrings.common("app.action.save", defaultValue: "Save"))
                     .parentodoFont(16, weight: .semibold)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)

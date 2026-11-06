@@ -30,12 +30,12 @@ struct ChildProfileView: View {
 
                 VStack(spacing: OnboardingLayout.rowGap) {
                     ProfileInputRow(
-                        placeholder: AppStrings.localized(
+                        placeholder: AppStrings.onboarding(
                             "onboarding.child_profile.name.placeholder",
                             defaultValue: "Enter a name or nickname"
                         ),
                         text: nameBinding,
-                        label: AppStrings.localized(
+                        label: AppStrings.onboarding(
                             "onboarding.child_profile.name.label",
                             defaultValue: "Name or nickname"
                         ),
@@ -51,7 +51,7 @@ struct ChildProfileView: View {
 
                     if let validationError {
                         OnboardingInlineError(
-                            message: AppStrings.localized(
+                            message: AppStrings.onboarding(
                                 "onboarding.child_profile.error.summary",
                                 defaultValue: "Review the highlighted field."
                             ),
@@ -73,11 +73,8 @@ struct ChildProfileView: View {
         .navigationBarBackButtonHidden()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             DualBottomButtons(
-                backTitle: AppStrings.localized("app.action.back", defaultValue: "Back"),
-                nextTitle: AppStrings.localized(
-                    "onboarding.child_profile.action.next",
-                    defaultValue: "Continue"
-                ),
+                backTitle: AppStrings.common("app.action.back", defaultValue: "Back"),
+                nextTitle: AppStrings.onboarding("onboarding.child_profile.action.next", defaultValue: "Continue"),
                 nextIdentifier: "dual-next",
                 onBack: moveBack,
                 onNext: handleNext

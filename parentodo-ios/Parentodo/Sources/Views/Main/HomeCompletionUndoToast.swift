@@ -25,7 +25,7 @@ struct CompletionUndoToast: View {
         .onAppear {
             AccessibilityNotification.Announcement(
                 String(
-                    format: AppStrings.localized("home.toast.announcement", defaultValue: "%@ completed"),
+                    format: AppStrings.home("home.toast.announcement", defaultValue: "%@ completed"),
                     todoTitle
                 )
             ).post()
@@ -34,7 +34,7 @@ struct CompletionUndoToast: View {
 
     private var label: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(AppStrings.localized("home.toast.completed", defaultValue: "Completed"))
+            Text(AppStrings.home("home.toast.completed", defaultValue: "Completed"))
                 .font(.caption.weight(.semibold))
                 .foregroundColor(.white)
             Text(todoTitle)
@@ -44,12 +44,12 @@ struct CompletionUndoToast: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
-            "\(todoTitle) \(AppStrings.localized("home.toast.completed", defaultValue: "completed"))"
+            "\(todoTitle) \(AppStrings.home("home.toast.completed", defaultValue: "completed"))"
         )
     }
 
     private var undoButton: some View {
-        Button(AppStrings.localized("home.toast.undo", defaultValue: "Undo"), action: onUndo)
+        Button(AppStrings.home("home.toast.undo", defaultValue: "Undo"), action: onUndo)
             .font(.callout.weight(.bold))
             .foregroundColor(.parentodoPinkDark)
             .padding(.horizontal, 12)
@@ -57,10 +57,10 @@ struct CompletionUndoToast: View {
             .frame(minHeight: 44)
             .background(Color.parentodoCardBg)
             .clipShape(Capsule())
-            .accessibilityLabel(AppStrings.localized("home.toast.undo.accessibility", defaultValue: "Undo completion"))
+            .accessibilityLabel(AppStrings.home("home.toast.undo.accessibility", defaultValue: "Undo completion"))
             .accessibilityHint(
                 String(
-                    format: AppStrings.localized("home.toast.undo.hint", defaultValue: "Restores %@ to pending"),
+                    format: AppStrings.home("home.toast.undo.hint", defaultValue: "Restores %@ to pending"),
                     todoTitle
                 )
             )
@@ -74,9 +74,9 @@ struct CompletionUndoToast: View {
                 .foregroundColor(.white.opacity(0.9))
                 .frame(width: 44, height: 44)
         }
-        .accessibilityLabel(AppStrings.localized("home.toast.dismiss.accessibility", defaultValue: "Dismiss undo"))
+        .accessibilityLabel(AppStrings.home("home.toast.dismiss.accessibility", defaultValue: "Dismiss undo"))
         .accessibilityHint(
-            AppStrings.localized("home.toast.dismiss.hint", defaultValue: "Closes the completion undo message")
+            AppStrings.home("home.toast.dismiss.hint", defaultValue: "Closes the completion undo message")
         )
         .accessibilityIdentifier("todo-completion-undo-dismiss")
     }

@@ -8,23 +8,23 @@ struct ArchivedTodosView: View {
     var body: some View {
         NavigationStack {
             content
-                .navigationTitle(AppStrings.localized("archived.title", defaultValue: "Archived"))
+                .navigationTitle(AppStrings.common("archived.title", defaultValue: "Archived"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(AppStrings.localized("app.action.done", defaultValue: "Done")) {
+                        Button(AppStrings.common("app.action.done", defaultValue: "Done")) {
                             dismiss()
                         }
                     }
                 }
                 .alert(
-                    AppStrings.localized("home.alert.error.title", defaultValue: "Lifecycle Error"),
+                    AppStrings.home("home.alert.error.title", defaultValue: "Lifecycle Error"),
                     isPresented: Binding(
                         get: { lifecycleViewModel.errorMessage != nil },
                         set: { if !$0 { lifecycleViewModel.errorMessage = nil } }
                     )
                 ) {
-                    Button(AppStrings.localized("app.action.confirm", defaultValue: "Confirm"), role: .cancel) {
+                    Button(AppStrings.common("app.action.confirm", defaultValue: "Confirm"), role: .cancel) {
                         lifecycleViewModel.errorMessage = nil
                     }
                 } message: {
@@ -37,12 +37,12 @@ struct ArchivedTodosView: View {
     private var content: some View {
         if store.archivedTodos.isEmpty {
             ContentUnavailableView(
-                AppStrings.localized("archived.empty.title", defaultValue: "No archived todos"),
+                AppStrings.common("archived.empty.title", defaultValue: "No archived todos"),
                 systemImage: "archivebox",
-                description: Text(AppStrings.localized(
+                description: Text(AppStrings.common(
                     "archived.empty.description",
-                    defaultValue: "Todos you archive appear here and can be restored."
-                ))
+                    defaultValue: "Todos you archive appear here and can be restored.")
+                )
             )
         } else {
             List(store.archivedTodos) { todo in
@@ -65,14 +65,14 @@ struct ArchivedTodosView: View {
                 .foregroundColor(.secondary)
             }
             Spacer()
-            Button(AppStrings.localized("app.action.restore", defaultValue: "Restore")) {
+            Button(AppStrings.common("app.action.restore", defaultValue: "Restore")) {
                 lifecycleViewModel.restore(todo, store: store)
             }
             .buttonStyle(.bordered)
             .disabled(!lifecycleViewModel.canRestore(todo, store: store))
             .accessibilityLabel(
                 String(
-                    format: AppStrings.localized("archived.restore.accessibility", defaultValue: "Restore %@"),
+                    format: AppStrings.common("archived.restore.accessibility", defaultValue: "Restore %@"),
                     store.displayTitle(for: todo)
                 )
             )

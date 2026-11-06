@@ -49,10 +49,7 @@ struct ProfileInputRow: View {
                 )
                 .clipShape(RoundedRectangle(cornerRadius: DSRadius.controlLg))
                 .accessibilityLabel(
-                    label + ", " + AppStrings.localized(
-                        "onboarding.field.required",
-                        defaultValue: "required"
-                    )
+                    label + ", " + AppStrings.onboarding("onboarding.field.required", defaultValue: "required")
                 )
                 .accessibilityIdentifier(identifier ?? "profile-input")
 

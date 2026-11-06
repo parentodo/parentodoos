@@ -11,20 +11,14 @@ struct GuideSelectionCard: View {
 
     private var selectionActionTitle: String {
         if isSelected {
-            return AppStrings.localized(
-                "onboarding.guides.action.remove",
-                defaultValue: "Remove this Guide"
-            )
+            return AppStrings.onboarding("onboarding.guides.action.remove", defaultValue: "Remove this Guide")
         }
-        return AppStrings.localized(
-            "onboarding.guides.action.select",
-            defaultValue: "Select this Guide"
-        )
+        return AppStrings.onboarding("onboarding.guides.action.select", defaultValue: "Select this Guide")
     }
 
     private var itemCountText: String {
         AppStrings.format(
-            "content.guide.item_count",
+            "Guides", "content.guide.item_count",
             defaultValue: "%d items",
             guide.items.count
         )
@@ -106,7 +100,7 @@ struct GuideSelectionCard: View {
         .accessibilityLabel(guide.displayTitle)
         .accessibilityValue(targetText + ", " + itemCountText)
         .accessibilityHint(
-            AppStrings.localized(
+            AppStrings.onboarding(
                 "onboarding.guides.preview_hint",
                 defaultValue: "Opens a preview of the Todos in this Guide."
             )
@@ -127,10 +121,7 @@ struct GuideSelectionCard: View {
 
                 if isSelected {
                     Text(
-                        AppStrings.localized(
-                            "onboarding.selection.selected",
-                            defaultValue: "Selected"
-                        )
+                        AppStrings.onboarding("onboarding.selection.selected", defaultValue: "Selected")
                     )
                     .font(.zenMaruMedium(12, relativeTo: .caption))
                     .foregroundStyle(Color.onboardingSelectionBorder)
@@ -145,14 +136,8 @@ struct GuideSelectionCard: View {
         .accessibilityLabel(selectionActionTitle)
         .accessibilityValue(
             isSelected
-                ? AppStrings.localized(
-                    "onboarding.selection.selected",
-                    defaultValue: "Selected"
-                )
-                : AppStrings.localized(
-                    "onboarding.selection.not_selected",
-                    defaultValue: "Not selected"
-                )
+                ? AppStrings.onboarding("onboarding.selection.selected", defaultValue: "Selected")
+                : AppStrings.onboarding("onboarding.selection.not_selected", defaultValue: "Not selected")
         )
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

@@ -1,0 +1,167 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "store.error.actor_user_missing": {
+      "comment": "Store error when the signed-in user is missing.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to save this Todo change because the signed-in user is missing."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サインイン中のユーザーが見つからないため保存できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그인한 사용자를 찾을 수 없어 저장할 수 없습니다."
+          }
+        }
+      }
+    },
+    "store.error.actor_member_missing": {
+      "comment": "Store error when the acting member is missing.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to save this Todo change because the active parent member is missing."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保護者メンバーが見つからないため保存できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보호자 구성원을 찾을 수 없어 저장할 수 없습니다."
+          }
+        }
+      }
+    },
+    "store.guide.error.stale": {
+      "comment": "Guide add error when family data changed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Guide was not added because the family data changed."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家族データが変わったため追加できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가족 데이터가 바뀌어 추가하지 못했습니다."
+          }
+        }
+      }
+    },
+    "store.guide.error.invalid_request": {
+      "comment": "Generic guide add failure.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Guide could not be added."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "追加できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추가하지 못했습니다."
+          }
+        }
+      }
+    },
+    "store.guide.error.permission_denied": {
+      "comment": "Guide add error on permission denial.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Guide was not added because permission was denied."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "権限がないため追加できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "권한이 없어 추가하지 못했습니다."
+          }
+        }
+      }
+    },
+    "store.guide.error.not_found": {
+      "comment": "Guide add error when guide data is gone.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Guide could not be added because its data is no longer available."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "データが利用できないため追加できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "데이터를 사용할 수 없어 추가하지 못했습니다."
+          }
+        }
+      }
+    },
+    "store.guide.error.unauthenticated": {
+      "comment": "Guide add error when signed out.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Guide was not added because you are signed out."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サインアウトしているため追加できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그아웃 상태여서 추가하지 못했습니다."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

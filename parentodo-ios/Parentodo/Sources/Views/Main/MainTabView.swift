@@ -64,7 +64,7 @@ struct MainTabView: View {
             )
                 .tabItem {
                     Label {
-                        Text(AppStrings.localized("tab.home", defaultValue: "Home"))
+                        Text(AppStrings.common("tab.home", defaultValue: "Home"))
                     } icon: {
                         Image(systemName: "list.bullet.rectangle.portrait")
                     }
@@ -76,7 +76,7 @@ struct MainTabView: View {
             ContentsView()
                 .tabItem {
                     Label {
-                        Text(AppStrings.localized("tab.guides", defaultValue: "Guides"))
+                        Text(AppStrings.common("tab.guides", defaultValue: "Guides"))
                     } icon: {
                         Image(systemName: "list.bullet")
                     }
@@ -88,7 +88,7 @@ struct MainTabView: View {
             ActivityFeedView()
                 .tabItem {
                     Label {
-                        Text(AppStrings.localized("tab.activity", defaultValue: "Activity"))
+                        Text(AppStrings.common("tab.activity", defaultValue: "Activity"))
                     } icon: {
                         Image(systemName: "clock.arrow.circlepath")
                     }
@@ -100,7 +100,7 @@ struct MainTabView: View {
             StatusView()
                 .tabItem {
                     Label {
-                        Text(AppStrings.localized("tab.status", defaultValue: "Status"))
+                        Text(AppStrings.common("tab.status", defaultValue: "Status"))
                     } icon: {
                         Image(systemName: "checkmark.circle")
                     }
@@ -116,7 +116,7 @@ struct MainTabView: View {
             )
                 .tabItem {
                     Label {
-                        Text(AppStrings.localized("tab.settings", defaultValue: "Settings"))
+                        Text(AppStrings.common("tab.settings", defaultValue: "Settings"))
                     } icon: {
                         Image(systemName: "slider.horizontal.3")
                     }

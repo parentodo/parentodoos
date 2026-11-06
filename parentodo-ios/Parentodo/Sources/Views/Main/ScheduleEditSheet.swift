@@ -22,7 +22,7 @@ struct ScheduleEditSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(AppStrings.localized("app.action.cancel", defaultValue: "Cancel")) { dismiss() }
+                    Button(AppStrings.common("app.action.cancel", defaultValue: "Cancel")) { dismiss() }
                         .accessibilityIdentifier("schedule-edit-dismiss")
                 }
             }
@@ -40,9 +40,9 @@ struct ScheduleEditSheet: View {
         case .ready:
             EmptyView()
         case .saving:
-            ProgressView(AppStrings.localized("todo.saving", defaultValue: "Saving…"))
+            ProgressView(AppStrings.common("todo.saving", defaultValue: "Saving…"))
         case .unavailable:
-            Text(AppStrings.localized(
+            Text(AppStrings.common(
                 "todo.unavailable", defaultValue: "This Todo is no longer available. You can close this sheet."
             ))
             .padding()
@@ -51,7 +51,7 @@ struct ScheduleEditSheet: View {
 
     private var shiftModeView: some View {
         VStack(spacing: ScheduleEditLayout.contentSpacing) {
-            Text(AppStrings.localized("schedule.title.edit", defaultValue: "Edit Schedule"))
+            Text(AppStrings.guides("schedule.title.edit", defaultValue: "Edit Schedule"))
                 .parentodoFont(18, weight: .bold)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Spacer()
@@ -82,15 +82,15 @@ struct ScheduleEditSheet: View {
     private var shiftModeOptions: some View {
         VStack(spacing: DSSpacing.gapMd) {
             shiftModeButton(
-                label: AppStrings.localized("schedule.mode.solo_relative", defaultValue: "Move only this todo"),
+                label: AppStrings.guides("schedule.mode.solo_relative", defaultValue: "Move only this todo"),
                 mode: .soloRelative
             )
             shiftModeButton(
-                label: AppStrings.localized("schedule.mode.solo_pinned", defaultValue: "Pin only this todo"),
+                label: AppStrings.guides("schedule.mode.solo_pinned", defaultValue: "Pin only this todo"),
                 mode: .soloPinned
             )
             shiftModeButton(
-                label: AppStrings.localized("schedule.mode.with_chain", defaultValue: "Move following todos too"),
+                label: AppStrings.guides("schedule.mode.with_chain", defaultValue: "Move following todos too"),
                 mode: .withChain
             )
         }

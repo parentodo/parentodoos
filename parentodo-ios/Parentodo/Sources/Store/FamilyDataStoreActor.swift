@@ -7,7 +7,7 @@ extension FamilyDataStore {
         guard let currentUserId else {
             throw actorResolutionError(
                 code: 2,
-                message: AppStrings.localized(
+                message: AppStrings.family(
                     "store.error.actor_user_missing",
                     defaultValue: "Unable to save this Todo change because the signed-in user is missing."
                 )
@@ -20,7 +20,7 @@ extension FamilyDataStore {
         guard let memberId = parentMembers.first(where: { $0.userId == userId })?.id else {
             throw actorResolutionError(
                 code: 3,
-                message: AppStrings.localized(
+                message: AppStrings.family(
                     "store.error.actor_member_missing",
                     defaultValue: "Unable to save this Todo change because the active parent member is missing."
                 )
@@ -78,35 +78,29 @@ extension FamilyDataStore {
     func terminalOperationMessage(for operation: TodoMutationOperation) -> String {
         switch operation.lastErrorCode {
         case .stale:
-            AppStrings.localized(
+            AppStrings.family(
                 "store.guide.error.stale",
                 defaultValue: "The Guide was not added because the family data changed."
             )
         case .invalidRequest, .schema:
-            AppStrings.localized(
-                "store.guide.error.invalid_request",
-                defaultValue: "The Guide could not be added."
-            )
+            AppStrings.family("store.guide.error.invalid_request", defaultValue: "The Guide could not be added.")
         case .permissionDenied:
-            AppStrings.localized(
+            AppStrings.family(
                 "store.guide.error.permission_denied",
                 defaultValue: "The Guide was not added because permission was denied."
             )
         case .notFound:
-            AppStrings.localized(
+            AppStrings.family(
                 "store.guide.error.not_found",
                 defaultValue: "The Guide could not be added because its data is no longer available."
             )
         case .unauthenticated:
-            AppStrings.localized(
+            AppStrings.family(
                 "store.guide.error.unauthenticated",
                 defaultValue: "The Guide was not added because you are signed out."
             )
         case .network, .server, .none:
-            AppStrings.localized(
-                "store.guide.error.invalid_request",
-                defaultValue: "The Guide could not be added."
-            )
+            AppStrings.family("store.guide.error.invalid_request", defaultValue: "The Guide could not be added.")
         }
     }
 

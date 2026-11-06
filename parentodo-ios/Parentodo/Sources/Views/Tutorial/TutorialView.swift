@@ -92,7 +92,7 @@ struct TutorialView: View {
 
     private var tutorialTitle: some View {
         Text(
-            AppStrings.localized(
+            AppStrings.common(
                 currentTutorialPage.titleKey,
                 defaultValue: currentTutorialPage.titleFallback
             )
@@ -112,10 +112,7 @@ struct TutorialView: View {
     private var bottomButtons: some View {
         if currentPage == pages.count - 1 {
             BottomActionButton(
-                title: AppStrings.localized(
-                    "tutorial.start.action",
-                    defaultValue: "Let's get started"
-                ),
+                title: AppStrings.common("tutorial.start.action", defaultValue: "Let's get started"),
                 identifier: "tutorial-start"
             ) {
                 appState.currentFlow = .att

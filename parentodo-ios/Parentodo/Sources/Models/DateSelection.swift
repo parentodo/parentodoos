@@ -23,10 +23,10 @@ enum DateChipCategory: Hashable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .today: return AppStrings.localized("time.category.today", defaultValue: "Today")
-        case .tomorrow: return AppStrings.localized("time.category.tomorrow", defaultValue: "Tomorrow")
-        case .thisWeek: return AppStrings.localized("time.category.this_week", defaultValue: "This Week")
-        case .nextWeek: return AppStrings.localized("time.category.next_week", defaultValue: "Next Week")
+        case .today: return AppStrings.home("time.category.today", defaultValue: "Today")
+        case .tomorrow: return AppStrings.home("time.category.tomorrow", defaultValue: "Tomorrow")
+        case .thisWeek: return AppStrings.home("time.category.this_week", defaultValue: "This Week")
+        case .nextWeek: return AppStrings.home("time.category.next_week", defaultValue: "Next Week")
         case .month(let year, let month):
             guard (1...12).contains(month),
                   let date = Calendar(identifier: .gregorian).date(

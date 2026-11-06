@@ -102,7 +102,7 @@ struct RootView: View {
                     if resolvedInvite != nil {
                         // Already-onboarded user always has a family → can't join another
                         resolvedInvite = nil
-                        joinInviteError = AppStrings.localized(
+                        joinInviteError = AppStrings.onboarding(
                             "onboarding.error.already_in_family",
                             defaultValue: "You are already in a family."
                         )
@@ -123,31 +123,31 @@ struct RootView: View {
         .onChange(of: appState.pendingMagicLinkURL) { _, url in
             guard url != nil, appState.currentFlow == .main else { return }
             appState.pendingMagicLinkURL = nil
-            inviteNotice = AppStrings.localized(
+            inviteNotice = AppStrings.common(
                 "app.magic_link.already_signed_in",
                 defaultValue: "You are already signed in on this device."
             )
         }
         .alert(
-            AppStrings.localized("onboarding.invite.alert.title", defaultValue: "Invite"),
+            AppStrings.onboarding("onboarding.invite.alert.title", defaultValue: "Invite"),
             isPresented: Binding(
             get: { joinInviteError != nil },
             set: { if !$0 { joinInviteError = nil } }
         )) {
-            Button(AppStrings.localized("app.action.ok", defaultValue: "OK")) {
+            Button(AppStrings.common("app.action.ok", defaultValue: "OK")) {
                 joinInviteError = nil
             }
         } message: {
             Text(joinInviteError ?? "")
         }
         .alert(
-            AppStrings.localized("app.invite.notice.title", defaultValue: "Invite"),
+            AppStrings.common("app.invite.notice.title", defaultValue: "Invite"),
             isPresented: Binding(
                 get: { inviteNotice != nil },
                 set: { if !$0 { inviteNotice = nil } }
             )
         ) {
-            Button(AppStrings.localized("app.action.ok", defaultValue: "OK")) {
+            Button(AppStrings.common("app.action.ok", defaultValue: "OK")) {
                 inviteNotice = nil
             }
         } message: {
@@ -167,7 +167,7 @@ struct RootView: View {
             if let invite = try await familyRepository.lookupInvite(token: token) {
                 CrashLogger.debugLog("[Invite] resolved familyId=\(invite.familyId)")
                 if appState.currentFlow == .main {
-                    inviteNotice = AppStrings.localized(
+                    inviteNotice = AppStrings.common(
                         "app.invite.already_in_family",
                         defaultValue: "You are already in a family. Leave it in Settings before joining another."
                     )
@@ -178,7 +178,7 @@ struct RootView: View {
             } else {
                 CrashLogger.debugLog("[Invite] not found for token=\(token)")
                 appState.pendingInviteToken = nil
-                inviteNotice = AppStrings.localized(
+                inviteNotice = AppStrings.common(
                     "app.invite.invalid",
                     defaultValue: "This invite link is invalid or has expired."
                 )

@@ -26,11 +26,11 @@ struct LoginView: View {
                 .scaledToFit()
                 .frame(height: 120)
 
-            Text(AppStrings.localized("app.name", defaultValue: "Parentodo"))
+            Text(AppStrings.common("app.name", defaultValue: "Parentodo"))
                 .font(.zenMaru(32))
                 .foregroundStyle(Color.parentodoPink)
 
-            Text(AppStrings.localized("auth.sign_in.prompt", defaultValue: "Please sign in"))
+            Text(AppStrings.auth("auth.sign_in.prompt", defaultValue: "Please sign in"))
                 .font(.zenMaruMedium(16))
                 .foregroundStyle(Color.parentodoText)
 
@@ -90,7 +90,7 @@ struct LoginView: View {
             HStack {
                 Rectangle().frame(height: 1)
                     .foregroundStyle(Color.parentodoLighterGrey)
-                Text(AppStrings.localized("auth.divider.or", defaultValue: "or"))
+                Text(AppStrings.auth("auth.divider.or", defaultValue: "or"))
                     .font(.zenMaruRegular(13))
                     .foregroundStyle(Color.parentodoTextSecondary)
                 Rectangle().frame(height: 1)
@@ -155,7 +155,7 @@ struct LoginView: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: 18, height: 18)
-                Text(AppStrings.localized("auth.google.sign_in", defaultValue: "Sign in with Google"))
+                Text(AppStrings.auth("auth.google.sign_in", defaultValue: "Sign in with Google"))
                     .parentodoFont(18, weight: .medium)
             }
             .frame(maxWidth: .infinity)
@@ -203,7 +203,7 @@ struct LoginView: View {
                     as? ASAuthorizationAppleIDCredential,
                   let tokenData = credential.identityToken else {
                 CrashLogger.log("Auth: Apple credential missing token")
-                viewModel.errorMessage = AppStrings.localized(
+                viewModel.errorMessage = AppStrings.auth(
                     "auth.apple.missing_token",
                     defaultValue: "Apple Sign-In failed: missing token"
                 )

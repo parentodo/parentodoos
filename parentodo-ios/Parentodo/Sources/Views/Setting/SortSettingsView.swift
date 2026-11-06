@@ -36,7 +36,7 @@ struct SortSettingsView: View {
             .padding(.horizontal, DSSpacing.screenMarginFrame)
         }
         .background(Color.onboardingSurface)
-        .navigationTitle(AppStrings.localized("settings.sort.title", defaultValue: "Sort Order"))
+        .navigationTitle(AppStrings.settings("settings.sort.title", defaultValue: "Sort Order"))
     }
 }
 
@@ -73,6 +73,6 @@ private enum SortOption: CaseIterable, Hashable {
     }
 
     var localizedTitle: String {
-        AppStrings.localized(key, defaultValue: defaultTitle)
+        AppStrings.settings(key, defaultValue: defaultTitle)
     }
 }

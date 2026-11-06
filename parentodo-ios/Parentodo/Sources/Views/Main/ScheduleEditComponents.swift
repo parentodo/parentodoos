@@ -21,11 +21,11 @@ struct ScheduleStepperContent: View {
     let onDismiss: () -> Void
     var body: some View {
         VStack(spacing: ScheduleEditLayout.contentSpacing) {
-            Text(AppStrings.localized("schedule.title.edit", defaultValue: "Edit Schedule"))
+            Text(AppStrings.guides("schedule.title.edit", defaultValue: "Edit Schedule"))
                 .parentodoFont(18, weight: .bold)
                 .frame(maxWidth: .infinity, alignment: .leading)
             ScheduleDateRangeCard(
-                title: AppStrings.localized("schedule.current", defaultValue: "Current"),
+                title: AppStrings.guides("schedule.current", defaultValue: "Current"),
                 range: "\(viewModel.formattedCurrentStart) ~ \(viewModel.formattedCurrentEnd)",
                 backgroundColor: Color.gray.opacity(0.08)
             )
@@ -52,17 +52,17 @@ struct ScheduleStepperContent: View {
         VStack(spacing: DSSpacing.gapMd) {
             ScheduleStepperRow(
                 id: "day",
-                label: AppStrings.localized("schedule.step.day", defaultValue: "1 day"),
+                label: AppStrings.guides("schedule.step.day", defaultValue: "1 day"),
                 onMinus: { viewModel.adjustDays(-1) }, onPlus: { viewModel.adjustDays(1) }
             )
             ScheduleStepperRow(
                 id: "week",
-                label: AppStrings.localized("schedule.step.week", defaultValue: "1 week"),
+                label: AppStrings.guides("schedule.step.week", defaultValue: "1 week"),
                 onMinus: { viewModel.adjustWeeks(-1) }, onPlus: { viewModel.adjustWeeks(1) }, emphasized: true
             )
             ScheduleStepperRow(
                 id: "month",
-                label: AppStrings.localized("schedule.step.month", defaultValue: "1 month"),
+                label: AppStrings.guides("schedule.step.month", defaultValue: "1 month"),
                 onMinus: { viewModel.adjustMonths(-1) }, onPlus: { viewModel.adjustMonths(1) }
             )
         }
@@ -70,12 +70,12 @@ struct ScheduleStepperContent: View {
     private var stepperActions: some View {
         HStack(spacing: DSSpacing.gapMd) {
             ScheduleSmallActionButton(
-                title: AppStrings.localized("schedule.action.detail", defaultValue: "Choose date"),
+                title: AppStrings.guides("schedule.action.detail", defaultValue: "Choose date"),
                 foregroundColor: .white, background: .fill(Color.black), action: viewModel.openDatePicker
             )
             if viewModel.hasStepperChanges {
                 ScheduleSmallActionButton(
-                    title: AppStrings.localized("app.action.reset", defaultValue: "Reset"),
+                    title: AppStrings.common("app.action.reset", defaultValue: "Reset"),
                     foregroundColor: .gray, background: .stroke(Color.gray.opacity(0.3)), action: viewModel.resetShift
                 )
             }
@@ -87,11 +87,11 @@ struct ScheduleDatePickerContent: View {
     @Bindable var viewModel: ScheduleEditViewModel
     var body: some View {
         VStack(spacing: ScheduleEditLayout.contentSpacing) {
-            Text(AppStrings.localized("schedule.title.calendar", defaultValue: "Calendar & Time"))
+            Text(AppStrings.guides("schedule.title.calendar", defaultValue: "Calendar & Time"))
                 .parentodoFont(18, weight: .bold)
                 .frame(maxWidth: .infinity, alignment: .leading)
             DatePicker(
-                AppStrings.localized("schedule.date_picker.label", defaultValue: "Select date"),
+                AppStrings.guides("schedule.date_picker.label", defaultValue: "Select date"),
                 selection: Binding(
                     get: { viewModel.selectedDate ?? Date.now },
                     set: { viewModel.normalizeDatePickerSelection($0) }
@@ -143,7 +143,7 @@ struct ScheduleStepperRow: View {
         )
     }
     private func accessibilityLabel(action: String, defaultValue: String) -> String {
-        String(format: AppStrings.localized(action, defaultValue: defaultValue), label)
+        String(format: AppStrings.guides(action, defaultValue: defaultValue), label)
     }
 }
 struct ScheduleEditErrorText: View {
@@ -263,12 +263,12 @@ struct ScheduleEditBottomButtons: View {
     var body: some View {
         HStack(spacing: DSSpacing.gapMd) {
             button(
-                title: AppStrings.localized("app.action.cancel", defaultValue: "Cancel"),
+                title: AppStrings.common("app.action.cancel", defaultValue: "Cancel"),
                 foregroundColor: .primary,
                 action: onCancel
             )
             button(
-                title: AppStrings.localized("app.action.confirm", defaultValue: "Confirm"),
+                title: AppStrings.common("app.action.confirm", defaultValue: "Confirm"),
                 foregroundColor: confirmDisabled ? .gray : .primary,
                 disabled: confirmDisabled,
                 action: onConfirm

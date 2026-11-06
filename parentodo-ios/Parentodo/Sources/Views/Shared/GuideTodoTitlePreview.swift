@@ -4,7 +4,7 @@ struct GuideTodoTitlePreview: View {
     let guide: Guide
     var primaryTitle: String?
     var primaryIdentifier: String?
-    var closeTitle: String = AppStrings.localized("app.action.close", defaultValue: "Close")
+    var closeTitle: String = AppStrings.common("app.action.close", defaultValue: "Close")
     var closeIdentifier: String?
     var onPrimary: (() -> Void)?
     var onClose: () -> Void
@@ -50,7 +50,7 @@ struct GuideTodoTitlePreview: View {
 
             Text(
                 AppStrings.format(
-                    "content.guide.item_count",
+                    "Guides", "content.guide.item_count",
                     defaultValue: "%d items",
                     guide.items.count
                 )
@@ -63,10 +63,7 @@ struct GuideTodoTitlePreview: View {
     private var titleList: some View {
         VStack(alignment: .leading, spacing: DSSpacing.gapMd) {
             Text(
-                AppStrings.localized(
-                    "content.guide.todo_preview.title",
-                    defaultValue: "Todos in this Guide"
-                )
+                AppStrings.guides("content.guide.todo_preview.title", defaultValue: "Todos in this Guide")
             )
             .font(.zenMaruMedium(16, relativeTo: .headline))
             .foregroundStyle(.primary)
@@ -189,7 +186,7 @@ struct GuideHeroImage: View {
                         .background(Circle().fill(Color.onboardingSurface))
                 }
                 .accessibilityLabel(
-                    AppStrings.localized("app.action.close", defaultValue: "Close")
+                    AppStrings.common("app.action.close", defaultValue: "Close")
                 )
                 .padding(.leading, DSSpacing.screenMarginFrame)
                 .padding(.top, DSSpacing.screenMarginFrame)

@@ -27,20 +27,20 @@ struct NewEditView: View {
                 .background(Color.onboardingSurface)
 
                 DualBottomButtons(
-                    backTitle: AppStrings.localized("app.action.cancel", defaultValue: "Cancel"),
-                    nextTitle: AppStrings.localized("app.action.save", defaultValue: "Save"),
+                    backTitle: AppStrings.common("app.action.cancel", defaultValue: "Cancel"),
+                    nextTitle: AppStrings.common("app.action.save", defaultValue: "Save"),
                     nextDisabled: !viewModel.canSave || viewModel.isSaving,
                     onBack: { dismiss() },
                     onNext: handleSave
                 )
             }
-            .navigationTitle(AppStrings.localized("new_edit.title", defaultValue: "New Todo"))
+            .navigationTitle(AppStrings.todos("new_edit.title", defaultValue: "New Todo"))
             .navigationBarTitleDisplayMode(.inline)
-            .alert(AppStrings.localized("app.alert.error", defaultValue: "Error"), isPresented: .init(
+            .alert(AppStrings.common("app.alert.error", defaultValue: "Error"), isPresented: .init(
                 get: { viewModel.saveError != nil },
                 set: { if !$0 { viewModel.saveError = nil } }
             )) {
-                Button(AppStrings.localized("app.action.ok", defaultValue: "OK")) { viewModel.saveError = nil }
+                Button(AppStrings.common("app.action.ok", defaultValue: "OK")) { viewModel.saveError = nil }
             } message: {
                 Text(viewModel.saveError ?? "")
             }
@@ -65,9 +65,9 @@ struct NewEditView: View {
 
     private var titleSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            NewEditSectionLabel(title: AppStrings.localized("new_edit.section.title", defaultValue: "Title"))
+            NewEditSectionLabel(title: AppStrings.todos("new_edit.section.title", defaultValue: "Title"))
 
-            TextField(AppStrings.localized("new_edit.placeholder.title", defaultValue: "Enter"), text: $viewModel.title)
+            TextField(AppStrings.todos("new_edit.placeholder.title", defaultValue: "Enter"), text: $viewModel.title)
                 .font(.zenMaru(16, relativeTo: .body))
                 .foregroundColor(Color.onboardingHeadingText)
                 .focused($titleFocused)
@@ -91,7 +91,7 @@ struct NewEditView: View {
                 .padding(.horizontal, 24)
 
             if viewModel.showTitleError {
-                Text(AppStrings.localized("new_edit.error.title_required", defaultValue: "Enter a title."))
+                Text(AppStrings.todos("new_edit.error.title_required", defaultValue: "Enter a title."))
                     .font(.zenMaru(12, relativeTo: .callout))
                     .foregroundColor(Color.onboardingError)
                     .padding(.horizontal, 24)

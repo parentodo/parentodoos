@@ -59,22 +59,19 @@ struct OnboardingFlowView: View {
         .navigationBarBackButtonHidden()
         .background(Color.onboardingSurface)
         .alert(
-            AppStrings.localized("app.alert.error", defaultValue: "Error"),
+            AppStrings.common("app.alert.error", defaultValue: "Error"),
             isPresented: Binding(
                 get: { viewModel.joinError != nil },
                 set: { if !$0 { viewModel.joinError = nil } }
             )
         ) {
             Button(
-                AppStrings.localized(
-                    "onboarding.error.retry",
-                    defaultValue: "Try again"
-                )
+                AppStrings.onboarding("onboarding.error.retry", defaultValue: "Try again")
             ) {
                 triggerCompleteOnboarding()
             }
             Button(
-                AppStrings.localized("app.action.ok", defaultValue: "OK"),
+                AppStrings.common("app.action.ok", defaultValue: "OK"),
                 role: .cancel
             ) {
                 viewModel.joinError = nil
@@ -82,7 +79,7 @@ struct OnboardingFlowView: View {
         } message: {
             Text(
                 viewModel.joinError
-                    ?? AppStrings.localized(
+                    ?? AppStrings.onboarding(
                         "onboarding.error.generic",
                         defaultValue: "We couldn't finish setup. Check your connection and try again."
                     )
@@ -174,7 +171,7 @@ struct OnboardingFlowView: View {
     private func triggerCompleteOnboarding() {
         guard !viewModel.isCreatingFamily else { return }
         guard let uid = appState.currentUserUID else {
-            viewModel.joinError = AppStrings.localized(
+            viewModel.joinError = AppStrings.onboarding(
                 "onboarding.error.session_expired",
                 defaultValue: "Your sign-in session expired. Please sign in again."
             )
