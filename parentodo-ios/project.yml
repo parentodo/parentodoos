@@ -192,3 +192,24 @@ targets:
       base:
         SWIFT_VERSION: "6.0"
         GENERATE_INFOPLIST_FILE: true
+
+schemes:
+  ParentodoUITests:
+    build:
+      targets:
+        Parentodo: all
+        ParentodoUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - ParentodoUITests
+      environmentVariables:
+        PARENTODO_EMULATOR_PORT_OFFSET: "$(PARENTODO_EMULATOR_PORT_OFFSET)"
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
