@@ -70,7 +70,7 @@ final class LoginFigmaCaptureUITests: LoginUITestBase {
         let attContinue = app.buttons["att-continue"]
         if attContinue.waitForExistence(timeout: 3) {
             attContinue.tap()
-            app.tap()
+            dismissTrackingPromptIfPresent()
         }
         if app.buttons["tab-home"].waitForExistence(timeout: 15) {
             capture("figma-home")

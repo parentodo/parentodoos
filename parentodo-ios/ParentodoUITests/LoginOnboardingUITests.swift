@@ -93,7 +93,7 @@ final class LoginOnboardingUITests: LoginUITestBase {
         let attContinue = app.buttons["att-continue"]
         if attContinue.waitForExistence(timeout: 3) {
             attContinue.tap()
-            app.tap()
+            dismissTrackingPromptIfPresent()
         }
 
         // === Step 7: Should be on Main screen now ===
