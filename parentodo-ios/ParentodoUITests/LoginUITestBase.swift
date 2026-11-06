@@ -37,6 +37,28 @@ class LoginUITestBase: XCTestCase {
         }
     }
 
+    /// The first-run tracking prompt is a system alert, so a tap on `app` cannot
+    /// dismiss it. Labels are localized, so the English deny title is only the
+    /// first choice and the alert's first button is the fallback.
+    func dismissTrackingPromptIfPresent() {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let appAlert = app.alerts.firstMatch
+        let appears = appAlert.waitForExistence(timeout: 3)
+            || springboard.alerts.firstMatch.waitForExistence(timeout: 1)
+        guard appears else { return }
+
+        let alert = appAlert.exists ? appAlert : springboard.alerts.firstMatch
+        let deny = alert.buttons["Ask App Not to Track"]
+        if deny.exists {
+            deny.tap()
+            return
+        }
+        let firstButton = alert.buttons.element(boundBy: 0)
+        if firstButton.exists {
+            firstButton.tap()
+        }
+    }
+
     func attachCurrentUIState(named name: String) {
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "\(name)-screenshot"
