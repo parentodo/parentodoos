@@ -1,5 +1,6 @@
 import Foundation
 import FirebaseFirestore
+@testable import Parentodo
 
 /// Test-target-only transport for server-finalized projection snapshots in the local emulator.
 @MainActor
@@ -12,15 +13,18 @@ struct ProjectionFixtureTransport: Sendable {
     private let session: URLSession
 
     init(
-        baseURL: URL = URL(string: "http://127.0.0.1:8080")!,
+        baseURL: URL = URL(string: EmulatorEndpoints.firestoreBaseURL)!,
         projectID: String = "parentodo-4e4c6",
         database: String = "(default)",
         uniqueRoot: String,
         authorization: String = "Bearer owner",
         session: URLSession = .shared
     ) throws {
-        guard baseURL.scheme == "http", baseURL.host == "127.0.0.1", baseURL.port == 8080 else {
-            throw ProjectionFixtureError.refused("emulator endpoint must be loopback:8080")
+        guard baseURL.scheme == "http", baseURL.host == EmulatorEndpoints.host,
+              baseURL.port == EmulatorEndpoints.firestorePort else {
+            throw ProjectionFixtureError.refused(
+                "emulator endpoint must be loopback:\(EmulatorEndpoints.firestorePort)"
+            )
         }
         guard projectID == "parentodo-4e4c6", database == "(default)" else {
             throw ProjectionFixtureError.refused("project and database are fixed to the local default emulator")

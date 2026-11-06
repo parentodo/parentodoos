@@ -255,12 +255,7 @@ if [ "$SKIP_TESTS" = false ]; then
   cd "$IOS_DIR"
   EMULATORS_STARTED=true
   if [ "${EMU_PORT_OFFSET:-0}" -ne 0 ]; then
-    if [ "$SKIP_TESTS" = false ]; then
-      log "ERROR: this worktree runs the emulator suite on offset ports (auth $EMU_AUTH_PORT, firestore $EMU_FIRESTORE_PORT) because another suite holds 9099/8080, and the iOS tests still dial the default ports."
-      log "ERROR: run tests from the primary checkout, or pass --skip-tests for a build-only run."
-      exit 1
-    fi
-    log "Offset emulator ports in use (auth $EMU_AUTH_PORT, firestore $EMU_FIRESTORE_PORT)"
+    log "Offset emulator ports in use (auth $EMU_AUTH_PORT, firestore $EMU_FIRESTORE_PORT, functions $EMU_FUNCTIONS_PORT)"
   fi
   TEST_TIMEOUT=${TEST_TIMEOUT:-900}  # 15 minutes default per pass, override with env var
 
@@ -393,6 +388,7 @@ if [ "$SKIP_TESTS" = false ]; then
         -resultBundlePath "$xcresult" \
         "${filter_flags[@]}" \
         "${signing_flags[@]}" \
+        "PARENTODO_EMULATOR_PORT_OFFSET=$EMU_PORT_OFFSET" \
         2>&1 &
       local xcodebuild_pid=$!
       echo "$xcodebuild_pid" > "$pid_file"
@@ -506,8 +502,8 @@ if [ "$SKIP_TESTS" = false ]; then
   # Data wipe via REST is 2 curl calls and gives the same deterministic blank
   # slate (no Firestore docs, no Auth accounts) without the teardown race.
   # See EmulatorSetup.clearFirestore/clearAuth — we mirror those REST paths.
-  FIRESTORE_WIPE_URL="http://127.0.0.1:8080/emulator/v1/projects/parentodo-4e4c6/databases/(default)/documents"
-  AUTH_WIPE_URL="http://127.0.0.1:9099/emulator/v1/projects/parentodo-4e4c6/accounts"
+  FIRESTORE_WIPE_URL="http://127.0.0.1:$EMU_FIRESTORE_PORT/emulator/v1/projects/parentodo-4e4c6/databases/(default)/documents"
+  AUTH_WIPE_URL="http://127.0.0.1:$EMU_AUTH_PORT/emulator/v1/projects/parentodo-4e4c6/accounts"
   log "Wiping emulator data (Firestore + Auth) for UI pass..."
   if ! curl -fsS -X DELETE "$FIRESTORE_WIPE_URL" > /dev/null; then
     log "ERROR: Failed to wipe Firestore emulator at $FIRESTORE_WIPE_URL"

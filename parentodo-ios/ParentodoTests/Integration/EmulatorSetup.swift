@@ -3,14 +3,7 @@ import FirebaseCore
 import FirebaseFirestore
 import FirebaseAuth
 import Testing
-
-/// Connection constants for the Firebase Emulator suite.
-private enum EmulatorConstants {
-    static let host = "127.0.0.1"
-    static let firestorePort = 8080
-    static let authPort = 9099
-    static let projectId = "parentodo-4e4c6"
-}
+@testable import Parentodo
 
 /// Shared helper that configures Firebase to talk to the local emulator suite.
 /// Call `EmulatorSetup.configure()` once per process; it is idempotent.
@@ -38,13 +31,13 @@ enum EmulatorSetup {
             FirebaseApp.configure()
         }
 
-        Auth.auth().useEmulator(withHost: EmulatorConstants.host, port: EmulatorConstants.authPort)
+        Auth.auth().useEmulator(withHost: EmulatorEndpoints.host, port: EmulatorEndpoints.authPort)
 
         // Configure BOTH Firestore singletons — Firestore.firestore() and
         // Firestore.firestore(database:) are separate instances even for "(default)".
         for db in [Firestore.firestore(), Firestore.firestore(database: "(default)")] {
             let settings = db.settings
-            settings.host = "\(EmulatorConstants.host):\(EmulatorConstants.firestorePort)"
+            settings.host = EmulatorEndpoints.firestoreHost
             settings.cacheSettings = MemoryCacheSettings()
             settings.isSSLEnabled = false
             db.settings = settings
@@ -55,8 +48,8 @@ enum EmulatorSetup {
 
     /// Delete all documents in the emulator Firestore (default database).
     nonisolated static func clearFirestore() async throws {
-        let urlString = "http://\(EmulatorConstants.host):\(EmulatorConstants.firestorePort)"
-            + "/emulator/v1/projects/\(EmulatorConstants.projectId)/databases/(default)/documents"
+        let urlString = EmulatorEndpoints.firestoreBaseURL
+            + "/emulator/v1/projects/\(EmulatorEndpoints.projectID)/databases/(default)/documents"
         guard let url = URL(string: urlString) else {
             throw EmulatorError.invalidURL
         }
@@ -70,8 +63,8 @@ enum EmulatorSetup {
 
     /// Clear all Auth emulator accounts.
     nonisolated static func clearAuth() async throws {
-        let urlString = "http://\(EmulatorConstants.host):\(EmulatorConstants.authPort)"
-            + "/emulator/v1/projects/\(EmulatorConstants.projectId)/accounts"
+        let urlString = EmulatorEndpoints.authBaseURL
+            + "/emulator/v1/projects/\(EmulatorEndpoints.projectID)/accounts"
         guard let url = URL(string: urlString) else {
             throw EmulatorError.invalidURL
         }
@@ -109,7 +102,7 @@ enum EmulatorSetup {
     /// Check whether the Firestore emulator is reachable. Used to skip tests
     /// when the emulator suite is not running.
     nonisolated static func isEmulatorReachable() async -> Bool {
-        let urlString = "http://\(EmulatorConstants.host):\(EmulatorConstants.firestorePort)/"
+        let urlString = "\(EmulatorEndpoints.firestoreBaseURL)/"
         guard let url = URL(string: urlString) else { return false }
         do {
             let (_, response) = try await URLSession.shared.data(from: url)

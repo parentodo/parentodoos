@@ -105,7 +105,7 @@ extension FamilyRepository {
         let projectID = FirebaseApp.app()?.options.projectID ?? "parentodo-4e4c6"
         let urlString: String
         if UserRepository.useEmulators {
-            urlString = "http://127.0.0.1:5001/\(projectID)/us-central1/acceptJoinFamily"
+            urlString = "\(EmulatorEndpoints.functionsBaseURL(projectID: projectID))/acceptJoinFamily"
         } else {
             urlString = "https://us-central1-\(projectID).cloudfunctions.net/acceptJoinFamily"
         }
@@ -119,7 +119,7 @@ extension FamilyRepository {
         let projectID = FirebaseApp.app()?.options.projectID ?? "parentodo-4e4c6"
         let urlString: String
         if UserRepository.useEmulators {
-            urlString = "http://127.0.0.1:5001/\(projectID)/us-central1/createFamilyInvite"
+            urlString = "\(EmulatorEndpoints.functionsBaseURL(projectID: projectID))/createFamilyInvite"
         } else {
             urlString = "https://us-central1-\(projectID).cloudfunctions.net/createFamilyInvite"
         }

@@ -21,6 +21,8 @@
 	</array>
 	<key>NSUserTrackingUsageDescription</key>
 	<string>We use this to show you relevant parenting content and offers.</string>
+	<key>ParentodoEmulatorPortOffset</key>
+	<string>$(PARENTODO_EMULATOR_PORT_OFFSET)</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.parentodo.reminderRefill</string>
