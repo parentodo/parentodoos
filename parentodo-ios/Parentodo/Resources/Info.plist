@@ -27,5 +27,7 @@
 	<array>
 		<string>com.parentodo.reminderRefill</string>
 	</array>
+	<key>UIUserInterfaceStyle</key>
+	<string>Light</string>
 </dict>
 </plist>
