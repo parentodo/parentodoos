@@ -48,6 +48,7 @@ function actionBlock(schemeLines, action) {
 function inspect(text) {
   const blocks = schemeBlocks(text);
   const problems = [];
+  const names = Object.keys(blocks);
   for (const required of ["Parentodo", "ParentodoUITests"]) {
     if (!blocks[required]) {
       problems.push(`scheme '${required}' is not declared under schemes: (one explicit scheme stops xcodegen from autocreating the other)`);
