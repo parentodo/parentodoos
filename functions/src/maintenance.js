@@ -6,7 +6,7 @@ const {
   FAMILY_HARD_DELETE_SUBCOLLECTIONS,
   familyHardDeleteEligibility,
 } = require("./lifecycle");
-const { dbFor } = require("./adapter-core");
+const { dbFor, dataWithId } = require("./adapter-core");
 const { createLifecycleOperation } = require("./lifecycle-operations-store");
 
 async function purgeExpiredArchivedTodos(databaseId, now = new Date(), limit = 250) {
