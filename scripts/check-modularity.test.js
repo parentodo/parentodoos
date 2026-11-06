@@ -165,6 +165,14 @@ test("coverage hides dot directories unless asked for them", () => {
   assert.equal(dot.unmeasured, 1);
 });
 
+test("the shell budget covers every scripts directory in the tree", () => {
+  const config = JSON.parse(fs.readFileSync(path.join(__dirname, "modularity-budgets.json"), "utf8"));
+  const rule = config.rules.find((entry) => entry.id === "scripts-sh");
+  const files = ["scripts/local-build.sh", "scripts/lib/test-passes.sh", "parentodo-ios/scripts/test.sh"];
+  const root = fixture(test, Object.fromEntries(files.map((file) => [file, "x\n".repeat(3)])));
+  assert.deepEqual([...measure({ rules: [rule] }, files, root).keys()].sort(), [...files].sort());
+});
+
 test("the checked-in baseline documents every exception", () => {
   const config = JSON.parse(fs.readFileSync(path.join(__dirname, "modularity-budgets.json"), "utf8"));
   assert.deepEqual(validateBaseline(config.baseline), []);
