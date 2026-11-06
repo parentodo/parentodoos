@@ -2,6 +2,7 @@ import SwiftUI
 
 struct StartView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(spacing: 20) {
@@ -26,13 +27,28 @@ struct StartView: View {
         .padding(.top, 80)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background {
-            if let heroImage = ImageAsset.startHero.image {
-                heroImage
-                    .resizable()
-                    .scaledToFill()
+            ZStack {
+                if let heroImage = ImageAsset.startHero.image {
+                    heroImage
+                        .resizable()
+                        .scaledToFill()
+                        .ignoresSafeArea()
+                } else {
+                    Color.parentodoWarmBg.ignoresSafeArea()
+                }
+
+                if dynamicTypeSize.isAccessibilitySize {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black.opacity(0.6), location: 0),
+                            .init(color: .black.opacity(0.45), location: 0.6),
+                            .init(color: .clear, location: 1)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
                     .ignoresSafeArea()
-            } else {
-                Color.parentodoWarmBg.ignoresSafeArea()
+                }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
