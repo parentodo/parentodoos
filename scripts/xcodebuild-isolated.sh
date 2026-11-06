@@ -22,7 +22,12 @@ resolve_derived_data_path() {
     return 0
   fi
   local toplevel common main_repo
-  toplevel="$(cd "$REPO_DIR" && git rev-parse --show-toplevel)"
+  toplevel="$(cd "$REPO_DIR" && git rev-parse --show-toplevel 2>/dev/null || true)"
+  if [ -z "$toplevel" ]; then
+    # Not a git checkout (a copied source tree): keep the historical in-repo path.
+    printf '%s\n' "$REPO_DIR/parentodo-ios/.derivedData"
+    return 0
+  fi
   common="$(cd "$REPO_DIR" && git rev-parse --git-common-dir)"
   case "$common" in
     /*) ;;
@@ -40,8 +45,19 @@ assert_path_free() {
   local raw="$1"
   local canonical="$2"
   local users
-  users="$(ps -ww -axo pid=,command= | awk -v a="-derivedDataPath $raw" -v b="-derivedDataPath $canonical" '
-    (index($0, a) > 0 || index($0, b) > 0) && $0 ~ /(^|[[:space:]\/])xcodebuild([[:space:]]|$)/')"
+  users="$(ps -ww -axo pid=,command= | awk -v a="$raw" -v b="$canonical" '
+    $0 ~ /(^|[[:space:]\/])xcodebuild([[:space:]]|$)/ {
+      for (i = 1; i < NF; i++) {
+        if ($i == "-derivedDataPath") {
+          v = $(i + 1)
+          gsub(/"/, "", v)
+          if (v == a || v == b) {
+            print
+            next
+          }
+        }
+      }
+    }')"
   if [ -z "$users" ]; then
     return 0
   fi

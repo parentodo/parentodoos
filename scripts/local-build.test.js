@@ -23,6 +23,10 @@ function makeFixture(t, { preflightContents } = {}) {
   fs.mkdirSync(binDir, { recursive: true });
   fs.mkdirSync(scriptsDir, { recursive: true });
   fs.copyFileSync(sourcePath, path.join(scriptsDir, "local-build.sh"));
+  writeExecutable(
+    path.join(scriptsDir, "xcodebuild-isolated.sh"),
+    fs.readFileSync(path.join(__dirname, "xcodebuild-isolated.sh"), "utf8"),
+  );
   fs.writeFileSync(
     path.join(scriptsDir, "emulator-lib.sh"),
     [
@@ -194,7 +198,7 @@ test("local-build captures and validates canonical DerivedData precedence", () =
   assert.match(source, /PREFLIGHT_DD_HANDOFF="\/tmp\/parentodo-preflight-dd-path\.\$\$"/);
   assert.match(source, /if \[ -n "\$CALLER_DERIVED_DATA_PATH" \]/);
   assert.match(source, /elif \[ -n "\$PREFLIGHT_DD_PATH" \]/);
-  assert.match(source, /candidate="\$IOS_DIR\/\.derivedData"/);
+  assert.match(source, /candidate="\$\("\$SCRIPT_DIR\/xcodebuild-isolated\.sh" --print-derived-data-path\)"/);
   assert.match(source, /DerivedData path must be absolute/);
   assert.match(source, /DerivedData path must not be a symlink/);
   assert.match(source, /could not create \$source DerivedData path/);
