@@ -13,31 +13,19 @@ enum OnboardingStage: Int, CaseIterable {
     var title: String {
         switch self {
         case .family:
-            return AppStrings.localized(
-                "onboarding.progress.family",
-                defaultValue: "Family participation"
-            )
+            return AppStrings.onboarding("onboarding.progress.family", defaultValue: "Family participation")
         case .children:
-            return AppStrings.localized(
-                "onboarding.progress.children",
-                defaultValue: "Child information"
-            )
+            return AppStrings.onboarding("onboarding.progress.children", defaultValue: "Child information")
         case .guides:
-            return AppStrings.localized(
-                "onboarding.progress.guides",
-                defaultValue: "Choose Guides"
-            )
+            return AppStrings.onboarding("onboarding.progress.guides", defaultValue: "Choose Guides")
         case .completion:
-            return AppStrings.localized(
-                "onboarding.progress.completion",
-                defaultValue: "Ready to go"
-            )
+            return AppStrings.onboarding("onboarding.progress.completion", defaultValue: "Ready to go")
         }
     }
 
     var progressText: String {
         AppStrings.format(
-            "onboarding.progress.step",
+            "Onboarding", "onboarding.progress.step",
             defaultValue: "Step %d of %d",
             rawValue,
             Self.totalCount
@@ -57,7 +45,7 @@ struct OnboardingHeader: View {
                 if showsBackButton {
                     Button(action: onBack) {
                         Label(
-                            AppStrings.localized("app.action.back", defaultValue: "Back"),
+                            AppStrings.common("app.action.back", defaultValue: "Back"),
                             systemImage: "chevron.left"
                         )
                         .font(.zenMaruMedium(14, relativeTo: .subheadline))
@@ -73,7 +61,7 @@ struct OnboardingHeader: View {
                     .accessibilityIdentifier("onboarding-back")
                     .accessibilityHint(
                         isBackDisabled
-                            ? AppStrings.localized(
+                            ? AppStrings.onboarding(
                                 "onboarding.state.wait",
                                 defaultValue: "Please wait while setup is saved."
                             )
@@ -152,19 +140,13 @@ struct OnboardingPrimaryActionButton: View {
         .accessibilityIdentifier(identifier)
         .accessibilityLabel(title)
         .accessibilityHint(disabledReason ?? "")
-        .accessibilityValue(isLoading ? AppStrings.localized(
-            "onboarding.state.saving",
-            defaultValue: "Saving"
-        ) : "")
+        .accessibilityValue(isLoading ? AppStrings.onboarding("onboarding.state.saving", defaultValue: "Saving") : "")
     }
 }
 
 struct OnboardingBottomBar: View {
     let title: String
-    var loadingTitle: String = AppStrings.localized(
-        "onboarding.state.saving",
-        defaultValue: "Saving..."
-    )
+    var loadingTitle: String = AppStrings.onboarding("onboarding.state.saving", defaultValue: "Saving...")
     var identifier: String = "onboarding-primary-action"
     var isDisabled = false
     var isLoading = false

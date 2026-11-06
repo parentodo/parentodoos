@@ -234,10 +234,10 @@ enum StatusPeriod: String, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .all: AppStrings.localized("time.category.all_time", defaultValue: rawValue)
-        case .thisYear: AppStrings.localized("time.category.this_year", defaultValue: rawValue)
-        case .thisMonth: AppStrings.localized("time.category.this_month", defaultValue: rawValue)
-        case .thisWeek: AppStrings.localized("time.category.this_week", defaultValue: rawValue)
+        case .all: AppStrings.home("time.category.all_time", defaultValue: rawValue)
+        case .thisYear: AppStrings.home("time.category.this_year", defaultValue: rawValue)
+        case .thisMonth: AppStrings.home("time.category.this_month", defaultValue: rawValue)
+        case .thisWeek: AppStrings.home("time.category.this_week", defaultValue: rawValue)
         }
     }
 }

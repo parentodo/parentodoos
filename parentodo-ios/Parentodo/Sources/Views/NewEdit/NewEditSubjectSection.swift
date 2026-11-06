@@ -6,10 +6,7 @@ struct NewEditSubjectSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             NewEditSectionLabel(
-                title: AppStrings.localized(
-                    "new_edit.section.subject",
-                    defaultValue: "Subject"
-                )
+                title: AppStrings.todos("new_edit.section.subject", defaultValue: "Subject")
             )
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -63,10 +60,7 @@ struct NewEditSubjectSection: View {
 
     private var extendedMemberTextField: some View {
         TextField(
-            AppStrings.localized(
-                "new_edit.extended_member.placeholder",
-                defaultValue: "Extended member label"
-            ),
+            AppStrings.todos("new_edit.extended_member.placeholder", defaultValue: "Extended member label"),
             text: $viewModel.extendedMemberLabel
         )
         .parentodoFont(14)
@@ -80,7 +74,7 @@ struct NewEditSubjectSection: View {
     }
 
     private var addExtendedMemberButton: some View {
-        Button(AppStrings.localized("app.action.add", defaultValue: "Add")) {
+        Button(AppStrings.common("app.action.add", defaultValue: "Add")) {
             Task { await viewModel.createAndSelectExtendedMember() }
         }
         .parentodoFont(13, weight: .semibold)
@@ -186,7 +180,7 @@ private struct SubjectChip: View {
                 )
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .accessibilityValue(
-                    isSelected ? AppStrings.localized("app.action.selected", defaultValue: "Selected") : ""
+                    isSelected ? AppStrings.common("app.action.selected", defaultValue: "Selected") : ""
                 )
         }
     }

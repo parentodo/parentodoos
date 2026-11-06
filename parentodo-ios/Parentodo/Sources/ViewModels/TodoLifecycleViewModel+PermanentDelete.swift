@@ -26,7 +26,7 @@ extension TodoLifecycleViewModel {
         case .requiresConfirmation:
             pendingPermanentDeleteTodo = todo
         case .requiresUndoWindow:
-            errorMessage = AppStrings.localized(
+            errorMessage = AppStrings.home(
                 "home.lifecycle.permanent_delete_undo_window",
                 defaultValue: "Permanent delete is available after the undo window ends."
             )
@@ -53,7 +53,7 @@ extension TodoLifecycleViewModel {
                 errorMessage = error.localizedDescription
             }
         case .requiresUndoWindow:
-            errorMessage = AppStrings.localized(
+            errorMessage = AppStrings.home(
                 "home.lifecycle.permanent_delete_undo_window",
                 defaultValue: "Permanent delete is available after the undo window ends."
             )

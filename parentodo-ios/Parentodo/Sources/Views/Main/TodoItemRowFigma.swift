@@ -24,8 +24,8 @@ struct TodoItemRowFigma: View {
     init(todo: Todo, rowID: String, memberName: String?) {
         self.init(
             todo: todo, displayTitle: nil, rowID: rowID, memberName: memberName, isExpanded: false,
-            deleteTitle: AppStrings.localized("home.lifecycle.delete", defaultValue: "Delete"),
-            archiveTitle: AppStrings.localized("home.lifecycle.archive", defaultValue: "Archive"),
+            deleteTitle: AppStrings.home("home.lifecycle.delete", defaultValue: "Delete"),
+            archiveTitle: AppStrings.home("home.lifecycle.archive", defaultValue: "Archive"),
             canDelete: true, canArchive: true, onExpand: nil, onScheduleEdit: nil,
             onDelete: nil, onArchive: nil, onComplete: nil, intervalStatus: .unknown, isSaving: false,
             isSelectionMode: false, isSelected: false, onToggleSelect: nil
@@ -133,31 +133,25 @@ struct TodoItemRowFigma: View {
         .accessibilityLabel(rowAccessibilityLabel)
         .accessibilityValue(
             isSelectionMode
-                ? AppStrings.localized(
+                ? AppStrings.home(
                     isSelected
                         ? "home.accessibility.row.selected"
                         : "home.accessibility.row.not_selected",
                     defaultValue: isSelected ? "Selected" : "Not selected"
                 )
                 : isCompleted
-                    ? AppStrings.localized("home.accessibility.row.completed", defaultValue: "Completed")
-                    : AppStrings.localized("home.accessibility.row.not_completed", defaultValue: "Not completed")
+                    ? AppStrings.home("home.accessibility.row.completed", defaultValue: "Completed")
+                    : AppStrings.home("home.accessibility.row.not_completed", defaultValue: "Not completed")
         )
         .accessibilityHint(
             isSelectionMode
-                ? AppStrings.localized(
-                    "home.accessibility.row.select_hint",
-                    defaultValue: "Double tap to toggle selection."
-                )
+                ? AppStrings.home("home.accessibility.row.select_hint", defaultValue: "Double tap to toggle selection.")
                 : isExpanded
-                    ? AppStrings.localized(
+                    ? AppStrings.home(
                         "home.accessibility.row.collapse_hint",
                         defaultValue: "Expanded. Double tap to collapse."
                     )
-                    : AppStrings.localized(
-                        "home.accessibility.row.expand_hint",
-                        defaultValue: "Double tap to expand."
-                    )
+                    : AppStrings.home("home.accessibility.row.expand_hint", defaultValue: "Double tap to expand.")
         )
         .accessibilityAddTraits(.isButton)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -178,7 +172,7 @@ private extension TodoItemRowFigma {
         ProgressView()
             .controlSize(.small)
             .frame(minWidth: HomeViewLayout.todoDateMinimumSize, minHeight: HomeViewLayout.todoDateMinimumSize)
-            .accessibilityLabel(AppStrings.localized("todo.saving", defaultValue: "Saving…"))
+            .accessibilityLabel(AppStrings.common("todo.saving", defaultValue: "Saving…"))
     }
 
     var expansionPanel: some View {
@@ -207,14 +201,8 @@ private extension TodoItemRowFigma {
         .accessibilityAddTraits(.isButton)
         .accessibilityHint(
             isSelectionMode
-                ? AppStrings.localized(
-                    "home.accessibility.row.select_hint",
-                    defaultValue: "Double tap to toggle selection."
-                )
-                : AppStrings.localized(
-                    "home.accessibility.row.schedule_hint",
-                    defaultValue: "Opens the schedule editor"
-                )
+                ? AppStrings.home("home.accessibility.row.select_hint", defaultValue: "Double tap to toggle selection.")
+                : AppStrings.home("home.accessibility.row.schedule_hint", defaultValue: "Opens the schedule editor")
         )
         .accessibilityAction {
             if isSelectionMode { onToggleSelect?() } else { onScheduleEdit?() }
@@ -243,9 +231,9 @@ private extension TodoItemRowFigma {
         case .satisfied:
             return ""
         case .violated:
-            return AppStrings.localized("todo.interval.violated", defaultValue: "Interval conflict")
+            return AppStrings.common("todo.interval.violated", defaultValue: "Interval conflict")
         case .unknown:
-            return AppStrings.localized("todo.interval.unknown", defaultValue: "Interval unknown")
+            return AppStrings.common("todo.interval.unknown", defaultValue: "Interval unknown")
         }
     }
 
@@ -254,12 +242,12 @@ private extension TodoItemRowFigma {
         case .satisfied:
             return ""
         case .violated:
-            return AppStrings.localized(
+            return AppStrings.common(
                 "todo.interval.violated.accessibility",
                 defaultValue: "Minimum interval is not satisfied"
             )
         case .unknown:
-            return AppStrings.localized(
+            return AppStrings.common(
                 "todo.interval.unknown.accessibility",
                 defaultValue: "Minimum interval cannot be determined"
             )

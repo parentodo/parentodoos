@@ -20,7 +20,7 @@ struct ChildCountView: View {
             VStack(spacing: DSSpacing.sectionGap) {
                 VStack(alignment: .leading, spacing: DSSpacing.gapXs) {
                     Text(
-                        AppStrings.localized(
+                        AppStrings.onboarding(
                             "onboarding.child_count.title",
                             defaultValue: "How many children are you planning for?"
                         )
@@ -31,7 +31,7 @@ struct ChildCountView: View {
                     .accessibilityAddTraits(.isHeader)
 
                     Text(
-                        AppStrings.localized(
+                        AppStrings.onboarding(
                             "onboarding.child_count.subtitle",
                             defaultValue: "Include children who are not born yet."
                         )
@@ -58,7 +58,7 @@ struct ChildCountView: View {
                     ) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(
-                                AppStrings.localized(
+                                AppStrings.onboarding(
                                     "onboarding.child_count.more.label",
                                     defaultValue: "Number of children"
                                 )
@@ -67,7 +67,7 @@ struct ChildCountView: View {
                             .foregroundStyle(Color.onboardingHeadingText)
 
                             Text(
-                                AppStrings.localized(
+                                AppStrings.onboarding(
                                     "onboarding.child_count.more.hint",
                                     defaultValue: "Choose from 3 to 9 child profiles."
                                 )
@@ -87,7 +87,7 @@ struct ChildCountView: View {
                 if isInvited {
                     Label {
                         Text(
-                            AppStrings.localized(
+                            AppStrings.onboarding(
                                 "onboarding.invite.confirmed",
                                 defaultValue: "Your family invitation is confirmed."
                             )
@@ -107,13 +107,13 @@ struct ChildCountView: View {
 
                 VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
                     Text(
-                        AppStrings.localized("onboarding.parent_name.label", defaultValue: "Your name")
+                        AppStrings.onboarding("onboarding.parent_name.label", defaultValue: "Your name")
                     )
                     .font(.zenMaru(14, relativeTo: .body))
                     .foregroundStyle(Color.onboardingSecondaryText)
 
                     TextField(
-                        AppStrings.localized("activity.actor.parent", defaultValue: "Parent"),
+                        AppStrings.home("activity.actor.parent", defaultValue: "Parent"),
                         text: $parentName
                     )
                     .font(.zenMaru(16, relativeTo: .body))
@@ -127,7 +127,7 @@ struct ChildCountView: View {
                     .textInputAutocapitalization(.words)
                     .submitLabel(.next)
                     .accessibilityLabel(
-                        AppStrings.localized("onboarding.parent_name.label", defaultValue: "Your name")
+                        AppStrings.onboarding("onboarding.parent_name.label", defaultValue: "Your name")
                     )
                     .accessibilityIdentifier("onboarding-parent-name")
                 }
@@ -142,8 +142,8 @@ struct ChildCountView: View {
         .navigationBarBackButtonHidden()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             DualBottomButtons(
-                backTitle: AppStrings.localized("app.action.back", defaultValue: "Back"),
-                nextTitle: AppStrings.localized("app.action.next", defaultValue: "Next"),
+                backTitle: AppStrings.common("app.action.back", defaultValue: "Back"),
+                nextTitle: AppStrings.common("app.action.next", defaultValue: "Next"),
                 nextIdentifier: "dual-next",
                 nextDisabled: !state.hasSelectedChildCount,
                 onBack: onBack,
@@ -160,10 +160,7 @@ private extension ChildCountView {
                 id: "single",
                 count: 1,
                 isTwins: false,
-                label: AppStrings.localized(
-                    "onboarding.child_count.one",
-                    defaultValue: "1 child"
-                ),
+                label: AppStrings.onboarding("onboarding.child_count.one", defaultValue: "1 child"),
                 illustration: .singleBaby,
                 imageAssetName: "child_single"
             ),
@@ -171,10 +168,7 @@ private extension ChildCountView {
                 id: "twins",
                 count: 2,
                 isTwins: true,
-                label: AppStrings.localized(
-                    "onboarding.child_count.twins",
-                    defaultValue: "Twins"
-                ),
+                label: AppStrings.onboarding("onboarding.child_count.twins", defaultValue: "Twins"),
                 illustration: .twins,
                 imageAssetName: "child_twins"
             ),
@@ -182,10 +176,7 @@ private extension ChildCountView {
                 id: "two_kids",
                 count: 2,
                 isTwins: false,
-                label: AppStrings.localized(
-                    "onboarding.child_count.two",
-                    defaultValue: "2 children"
-                ),
+                label: AppStrings.onboarding("onboarding.child_count.two", defaultValue: "2 children"),
                 illustration: .twoKids,
                 imageAssetName: "child_two_kids"
             ),
@@ -193,10 +184,7 @@ private extension ChildCountView {
                 id: "more",
                 count: 3,
                 isTwins: false,
-                label: AppStrings.localized(
-                    "onboarding.child_count.more",
-                    defaultValue: "3 or more children"
-                ),
+                label: AppStrings.onboarding("onboarding.child_count.more", defaultValue: "3 or more children"),
                 illustration: .twoKids,
                 imageAssetName: "child_two_kids"
             )
@@ -220,14 +208,8 @@ private extension ChildCountView {
         .accessibilityLabel(option.label)
         .accessibilityValue(
             selected
-                ? AppStrings.localized(
-                    "onboarding.selection.selected",
-                    defaultValue: "Selected"
-                )
-                : AppStrings.localized(
-                    "onboarding.selection.not_selected",
-                    defaultValue: "Not selected"
-                )
+                ? AppStrings.onboarding("onboarding.selection.selected", defaultValue: "Selected")
+                : AppStrings.onboarding("onboarding.selection.not_selected", defaultValue: "Not selected")
         )
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

@@ -40,10 +40,7 @@ final class TodoLifecycleViewModel {
     func requestArchiveConfirmation(for todo: Todo) {
         errorMessage = nil
         guard canArchive(todo) else {
-            errorMessage = AppStrings.localized(
-                "home.archive.unavailable",
-                defaultValue: "This todo cannot be archived."
-            )
+            errorMessage = AppStrings.home("home.archive.unavailable", defaultValue: "This todo cannot be archived.")
             return
         }
         pendingArchiveTodo = todo
@@ -80,17 +77,17 @@ final class TodoLifecycleViewModel {
     }
 
     func softDeleteButtonTitle(for todo: Todo) -> String {
-        AppStrings.localized("home.lifecycle.delete", defaultValue: "Delete")
+        AppStrings.home("home.lifecycle.delete", defaultValue: "Delete")
     }
 
     func archiveButtonTitle(for todo: Todo) -> String {
         todo.status == .archived
-            ? AppStrings.localized("home.lifecycle.archived", defaultValue: "Archived")
-            : AppStrings.localized("home.lifecycle.archive", defaultValue: "Archive")
+            ? AppStrings.home("home.lifecycle.archived", defaultValue: "Archived")
+            : AppStrings.home("home.lifecycle.archive", defaultValue: "Archive")
     }
 
     func restoreButtonTitle(for todo: Todo) -> String {
-        AppStrings.localized("app.action.restore", defaultValue: "Restore")
+        AppStrings.common("app.action.restore", defaultValue: "Restore")
     }
 
     func secondaryLifecycleButtonTitle(for todo: Todo) -> String {

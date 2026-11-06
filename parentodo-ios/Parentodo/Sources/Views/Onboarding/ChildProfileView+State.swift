@@ -44,14 +44,8 @@ extension ChildProfileView {
 
     func selectionValue(isSelected: Bool) -> String {
         isSelected
-            ? AppStrings.localized(
-                "onboarding.selection.selected",
-                defaultValue: "Selected"
-            )
-            : AppStrings.localized(
-                "onboarding.selection.not_selected",
-                defaultValue: "Not selected"
-            )
+            ? AppStrings.onboarding("onboarding.selection.selected", defaultValue: "Selected")
+            : AppStrings.onboarding("onboarding.selection.not_selected", defaultValue: "Not selected")
     }
 
     func updateDraft(_ mutation: (inout ChildProfileDraft) -> Void) {

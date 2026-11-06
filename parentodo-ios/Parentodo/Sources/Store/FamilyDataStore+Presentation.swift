@@ -62,11 +62,11 @@ extension FamilyDataStore {
         }
         switch todo.subjectKind {
         case .family:
-            return AppStrings.localized("app.subject.family", defaultValue: "Family")
+            return AppStrings.common("app.subject.family", defaultValue: "Family")
         case .undetermined:
-            return AppStrings.localized("app.subject.undetermined", defaultValue: "Undetermined")
+            return AppStrings.common("app.subject.undetermined", defaultValue: "Undetermined")
         case .member:
-            return AppStrings.localized("app.subject.member", defaultValue: "Member")
+            return AppStrings.common("app.subject.member", defaultValue: "Member")
         }
     }
 
@@ -76,9 +76,9 @@ extension FamilyDataStore {
             guard let memberId = todo.subjectMemberId else { return nil }
             return membersById[memberId]?.name
         case .family:
-            return AppStrings.localized("app.subject.family", defaultValue: "Family")
+            return AppStrings.common("app.subject.family", defaultValue: "Family")
         case .undetermined:
-            return AppStrings.localized("app.subject.undetermined", defaultValue: "Undetermined")
+            return AppStrings.common("app.subject.undetermined", defaultValue: "Undetermined")
         }
     }
 
@@ -133,7 +133,7 @@ extension FamilyDataStore {
                   let newVersion = todo.guideVersion else { return false }
             return newVersion > oldVersion
         }) {
-            guideUpgradeNotice = AppStrings.localized("home.alert.guide_update.title", defaultValue: "Guide Update")
+            guideUpgradeNotice = AppStrings.home("home.alert.guide_update.title", defaultValue: "Guide Update")
         }
     }
 }

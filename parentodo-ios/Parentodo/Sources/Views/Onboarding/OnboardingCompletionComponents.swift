@@ -21,18 +21,12 @@ struct OnboardingSavingView: View {
                     .controlSize(.large)
                     .tint(Color.onboardingPrimaryActionBackground)
                     .accessibilityLabel(
-                        AppStrings.localized(
-                            "onboarding.state.progress",
-                            defaultValue: "Saving your family"
-                        )
+                        AppStrings.onboarding("onboarding.state.progress", defaultValue: "Saving your family")
                     )
 
                 VStack(spacing: DSSpacing.gapSm) {
                     Text(
-                        AppStrings.localized(
-                            "onboarding.state.joining_title",
-                            defaultValue: "Setting up your family"
-                        )
+                        AppStrings.onboarding("onboarding.state.joining_title", defaultValue: "Setting up your family")
                     )
                     .font(.zenMaru(22, relativeTo: .title2))
                     .foregroundStyle(.primary)
@@ -40,11 +34,11 @@ struct OnboardingSavingView: View {
 
                     Text(
                         isJoining
-                            ? AppStrings.localized(
+                            ? AppStrings.onboarding(
                                 "onboarding.state.joining_message",
                                 defaultValue: "Joining the invited family and saving your child information..."
                             )
-                            : AppStrings.localized(
+                            : AppStrings.onboarding(
                                 "onboarding.state.creating_message",
                                 defaultValue: "Creating your family and adding the selected Guides..."
                             )
@@ -82,10 +76,7 @@ struct OnboardingCompletionView: View {
 
                     VStack(spacing: DSSpacing.gapSm) {
                         Text(
-                            AppStrings.localized(
-                                "onboarding.completion.title",
-                                defaultValue: "Your family is ready"
-                            )
+                            AppStrings.onboarding("onboarding.completion.title", defaultValue: "Your family is ready")
                         )
                         .font(.zenMaru(24, relativeTo: .title2))
                         .foregroundStyle(.primary)
@@ -93,11 +84,11 @@ struct OnboardingCompletionView: View {
 
                         Text(
                             joinedFamily
-                                ? AppStrings.localized(
+                                ? AppStrings.onboarding(
                                     "onboarding.completion.joined_message",
                                     defaultValue: "You joined the family. Your child information is ready to use."
                                 )
-                                : AppStrings.localized(
+                                : AppStrings.onboarding(
                                     "onboarding.completion.created_message",
                                     defaultValue: "Your family is ready to use."
                                 )
@@ -108,7 +99,7 @@ struct OnboardingCompletionView: View {
 
                         Text(
                             AppStrings.format(
-                                "onboarding.completion.summary",
+                                "Onboarding", "onboarding.completion.summary",
                                 defaultValue: "%d child profiles · %d Guides",
                                 childCount,
                                 guideCount
@@ -126,10 +117,7 @@ struct OnboardingCompletionView: View {
             }
 
             OnboardingBottomBar(
-                title: AppStrings.localized(
-                    "onboarding.completion.action",
-                    defaultValue: "Start using Parentodo"
-                ),
+                title: AppStrings.onboarding("onboarding.completion.action", defaultValue: "Start using Parentodo"),
                 identifier: "onboarding-completion-continue",
                 action: onContinue
             )

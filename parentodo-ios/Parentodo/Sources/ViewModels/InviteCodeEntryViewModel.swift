@@ -70,7 +70,7 @@ final class InviteCodeEntryViewModel {
             isLoading = false
             onResolved(invite)
         } else {
-            errorMessage = AppStrings.localized(
+            errorMessage = AppStrings.onboarding(
                 "onboarding.invite.code.error.invalid",
                 defaultValue: "This code is invalid or has expired. Check it and try again."
             )
@@ -80,7 +80,7 @@ final class InviteCodeEntryViewModel {
 
     private func failLookup(_ error: Error, generation: Int) {
         guard generation == submissionGeneration else { return }
-        errorMessage = AppStrings.localized(
+        errorMessage = AppStrings.onboarding(
             "onboarding.invite.code.error.network",
             defaultValue: "We couldn't check the code. Check your connection and try again."
         )

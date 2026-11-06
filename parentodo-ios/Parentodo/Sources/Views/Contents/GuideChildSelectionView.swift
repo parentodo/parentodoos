@@ -22,7 +22,7 @@ struct GuideChildSelectionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DSSpacing.gapMd) {
             Text(
-                AppStrings.localized(
+                AppStrings.guides(
                     "content.assignment.child_birthdate.title",
                     defaultValue: "Tell us your child's birth date"
                 )
@@ -32,7 +32,7 @@ struct GuideChildSelectionView: View {
 
             if availableChildren.isEmpty {
                 Text(
-                    AppStrings.localized(
+                    AppStrings.guides(
                         "content.assignment.no_available_children",
                         defaultValue: "This Guide has already been assigned to every child."
                     )
@@ -55,7 +55,7 @@ struct GuideChildSelectionView: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel(
                                 String(
-                                    format: AppStrings.localized(
+                                    format: AppStrings.guides(
                                         "content.assignment.child.accessibility.label",
                                         defaultValue: "Select %@"
                                     ),
@@ -64,11 +64,11 @@ struct GuideChildSelectionView: View {
                             )
                             .accessibilityValue(
                                 selectedChild?.id == child.id
-                                    ? AppStrings.localized(
+                                    ? AppStrings.guides(
                                         "content.assignment.child.accessibility.selected",
                                         defaultValue: "Selected"
                                     )
-                                    : AppStrings.localized(
+                                    : AppStrings.guides(
                                         "content.assignment.child.accessibility.not_selected",
                                         defaultValue: "Not selected"
                                     )
@@ -115,7 +115,7 @@ private struct GuideBirthDatePicker: View {
         VStack(spacing: DSSpacing.gapSm) {
             Text(
                 String(
-                    format: AppStrings.localized(
+                    format: AppStrings.guides(
                         "content.assignment.select_birthdate",
                         defaultValue: "Select %@'s birth date"
                     ),
@@ -126,10 +126,7 @@ private struct GuideBirthDatePicker: View {
             .foregroundColor(.secondary)
 
             DatePicker(
-                AppStrings.localized(
-                    "content.assignment.birthdate_picker",
-                    defaultValue: "Select birth date"
-                ),
+                AppStrings.guides("content.assignment.birthdate_picker", defaultValue: "Select birth date"),
                 selection: $pickedDate,
                 in: ...Date.now,
                 displayedComponents: .date
@@ -142,7 +139,7 @@ private struct GuideBirthDatePicker: View {
             Button {
                 showDatePicker = false
             } label: {
-                Text(AppStrings.localized("app.action.confirm", defaultValue: "Confirm"))
+                Text(AppStrings.common("app.action.confirm", defaultValue: "Confirm"))
                     .parentodoFont(14, weight: .semibold)
                     .foregroundColor(.white)
                     .padding(.horizontal, DSSpacing.componentPaddingXLg)
@@ -164,10 +161,7 @@ struct GuideItemPreviewSection: View {
             GuideItemPreview(items: resolvedItems)
         } else {
             Text(
-                AppStrings.localized(
-                    "content.assignment.select_child",
-                    defaultValue: "Select a child"
-                )
+                AppStrings.guides("content.assignment.select_child", defaultValue: "Select a child")
             )
             .parentodoFont(15)
             .foregroundColor(.secondary)
@@ -188,7 +182,7 @@ private struct GuideItemPreview: View {
         VStack(alignment: .leading, spacing: DSSpacing.gapMd) {
             if hasPastItems {
                 Text(
-                    AppStrings.localized(
+                    AppStrings.guides(
                         "content.assignment.past_items_skipped",
                         defaultValue: "Todos whose dates have already passed will not be added."
                     )

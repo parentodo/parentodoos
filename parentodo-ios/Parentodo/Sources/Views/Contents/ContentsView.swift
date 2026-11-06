@@ -7,11 +7,11 @@ struct ContentsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: DSSpacing.gapSm) {
-                Text(AppStrings.localized("content.guides.title", defaultValue: "Guides"))
+                Text(AppStrings.guides("content.guides.title", defaultValue: "Guides"))
                     .parentodoFont(22, weight: .bold)
                     .padding(.top, DSSpacing.componentPaddingXMd)
 
-                Text(AppStrings.localized("content.guides.subtitle", defaultValue: "Save many todos at once"))
+                Text(AppStrings.guides("content.guides.subtitle", defaultValue: "Save many todos at once"))
                     .parentodoFont(14)
                     .foregroundColor(.secondary)
                     .padding(.bottom, DSSpacing.gapSm)
@@ -62,7 +62,7 @@ private struct GuideCard: View {
 
                 Text(
                     String(
-                        format: AppStrings.localized("content.guide.item_count", defaultValue: "%d items"),
+                        format: AppStrings.guides("content.guide.item_count", defaultValue: "%d items"),
                         guide.items.count
                     )
                 )

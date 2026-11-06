@@ -52,26 +52,26 @@ struct TodoExpansionPanelView: View {
             EmptyView()
         case .violated:
             Label(
-                AppStrings.localized("todo.interval.violated", defaultValue: "Interval conflict"),
+                AppStrings.common("todo.interval.violated", defaultValue: "Interval conflict"),
                 systemImage: "exclamationmark.triangle.fill"
             )
             .parentodoFont(13, weight: .medium)
             .foregroundColor(.red)
             .accessibilityLabel(
-                AppStrings.localized(
+                AppStrings.common(
                     "todo.interval.violated.accessibility",
                     defaultValue: "Minimum interval is not satisfied"
                 )
             )
         case .unknown:
             Label(
-                AppStrings.localized("todo.interval.unknown", defaultValue: "Interval unknown"),
+                AppStrings.common("todo.interval.unknown", defaultValue: "Interval unknown"),
                 systemImage: "questionmark.circle"
             )
             .parentodoFont(13, weight: .medium)
             .foregroundColor(.secondary)
             .accessibilityLabel(
-                AppStrings.localized(
+                AppStrings.common(
                     "todo.interval.unknown.accessibility",
                     defaultValue: "Minimum interval cannot be determined"
                 )
@@ -100,7 +100,7 @@ struct TodoExpansionPanelView: View {
                 .clipShape(RoundedRectangle(cornerRadius: DSRadius.panel))
         }
         .disabled(!canDelete)
-        .accessibilityLabel(AppStrings.localized("home.lifecycle.delete", defaultValue: "Delete"))
+        .accessibilityLabel(AppStrings.home("home.lifecycle.delete", defaultValue: "Delete"))
         .accessibilityIdentifier("todo-delete-button")
     }
 
@@ -135,7 +135,7 @@ struct TodoExpansionPanelView: View {
                         .foregroundColor(Color.onboardingPrimaryActionForeground)
                         .transition(.scale)
                 }
-                Text(AppStrings.localized("home.lifecycle.complete", defaultValue: "Complete"))
+                Text(AppStrings.home("home.lifecycle.complete", defaultValue: "Complete"))
                     .font(.zenMaru(16, relativeTo: .headline))
             }
             .foregroundColor(Color.onboardingPrimaryActionForeground)
@@ -144,7 +144,7 @@ struct TodoExpansionPanelView: View {
             .background(Color.onboardingPrimaryActionBackground)
             .clipShape(RoundedRectangle(cornerRadius: DSRadius.panel))
         }
-        .accessibilityLabel(AppStrings.localized("home.lifecycle.complete", defaultValue: "Complete"))
+        .accessibilityLabel(AppStrings.home("home.lifecycle.complete", defaultValue: "Complete"))
         .accessibilityIdentifier("todo-complete-button")
     }
 }

@@ -20,14 +20,14 @@ extension NewEditViewModel {
 
         static let family = Self(
             id: "subject-family",
-            label: AppStrings.localized("newedit.subject.family", defaultValue: "Family"),
+            label: AppStrings.todos("newedit.subject.family", defaultValue: "Family"),
             category: .family,
             member: nil
         )
 
         static let undetermined = Self(
             id: "subject-undetermined",
-            label: AppStrings.localized("newedit.subject.undetermined", defaultValue: "Undetermined"),
+            label: AppStrings.todos("newedit.subject.undetermined", defaultValue: "Undetermined"),
             category: .undetermined,
             member: nil
         )
@@ -119,14 +119,14 @@ extension NewEditViewModel {
         switch selectedSubjectKind {
         case .member:
             guard !selectedChildIds.isEmpty else {
-                return AppStrings.localized(
+                return AppStrings.todos(
                     "newedit.error.select_subject",
                     defaultValue: "Choose a member, Family, or Undetermined before saving."
                 )
             }
             let selectableMemberIds = Set(subjectMembers.map(\.id))
             guard selectedChildIds.allSatisfy({ selectableMemberIds.contains($0) }) else {
-                return AppStrings.localized(
+                return AppStrings.todos(
                     "newedit.error.inactive_member",
                     defaultValue: "Choose an active family member before saving."
                 )
@@ -135,14 +135,14 @@ extension NewEditViewModel {
         case .family:
             return selectedChildIds.isEmpty
                 ? nil
-                : AppStrings.localized(
+                : AppStrings.todos(
                     "newedit.error.family_excludes_members",
                     defaultValue: "Family Todos cannot include selected members."
                 )
         case .undetermined:
             return selectedChildIds.isEmpty
                 ? nil
-                : AppStrings.localized(
+                : AppStrings.todos(
                     "newedit.error.undetermined_excludes_members",
                     defaultValue: "Undetermined Todos cannot include selected members."
                 )
@@ -153,12 +153,12 @@ extension NewEditViewModel {
         guard !extendedMemberLabel.isEmpty else { return nil }
         let label = extendedMemberLabel.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !label.isEmpty else {
-            return AppStrings.localized(
+            return AppStrings.todos(
                 "newedit.error.extended_label_empty",
                 defaultValue: "Enter a label before adding an extended member."
             )
         }
-        return AppStrings.localized(
+        return AppStrings.todos(
             "newedit.error.extended_label_conflict",
             defaultValue: "Add the extended member label or clear it before saving."
         )

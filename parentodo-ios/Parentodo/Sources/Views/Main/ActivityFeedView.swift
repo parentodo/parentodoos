@@ -18,10 +18,10 @@ struct ActivityFeedView: View {
                 filterPanel
                 content
             }
-            .navigationTitle(AppStrings.localized("activity.title", defaultValue: "Activity"))
+            .navigationTitle(AppStrings.home("activity.title", defaultValue: "Activity"))
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(AppStrings.localized("activity.action.reload", defaultValue: "Reload")) {
+                    Button(AppStrings.home("activity.action.reload", defaultValue: "Reload")) {
                         reload()
                     }
                         .accessibilityIdentifier("activity-reload")
@@ -41,7 +41,7 @@ struct ActivityFeedView: View {
 
     private var filterPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker(AppStrings.localized("activity.filter.action", defaultValue: "Action"), selection: $actionFilter) {
+            Picker(AppStrings.home("activity.filter.action", defaultValue: "Action"), selection: $actionFilter) {
                 Text(TodoActivityAction.todoDone.feedFilterTitle).tag(TodoActivityAction.todoDone)
                 Text(TodoActivityAction.todoShifted.feedFilterTitle).tag(TodoActivityAction.todoShifted)
                 Text(TodoActivityAction.guideUpgradeApplied.feedFilterTitle).tag(TodoActivityAction.guideUpgradeApplied)
@@ -54,13 +54,13 @@ struct ActivityFeedView: View {
 
             HStack {
                 DatePicker(
-                    AppStrings.localized("activity.date.from", defaultValue: "From"),
+                    AppStrings.home("activity.date.from", defaultValue: "From"),
                     selection: $startDate,
                     displayedComponents: .date
                 )
                     .accessibilityIdentifier("activity-start-date")
                 DatePicker(
-                    AppStrings.localized("activity.date.to", defaultValue: "To"),
+                    AppStrings.home("activity.date.to", defaultValue: "To"),
                     selection: $endDate,
                     displayedComponents: .date
                 )
@@ -76,17 +76,17 @@ struct ActivityFeedView: View {
     @ViewBuilder
     private var content: some View {
         if store.isActivityFeedLoading && store.activityFeed.isEmpty {
-            ProgressView(AppStrings.localized("activity.loading", defaultValue: "Loading activity…"))
+            ProgressView(AppStrings.home("activity.loading", defaultValue: "Loading activity…"))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityIdentifier("activity-loading")
         } else if let feedError = store.activityFeedError {
             ActivityFeedErrorView(message: feedError) { reload() }
         } else if filteredActivities.isEmpty {
             ContentUnavailableView(
-                AppStrings.localized("activity.empty.title", defaultValue: "No matching activity"),
+                AppStrings.home("activity.empty.title", defaultValue: "No matching activity"),
                 systemImage: "clock.arrow.circlepath",
                 description: Text(
-                    AppStrings.localized(
+                    AppStrings.home(
                         "activity.empty.description",
                         defaultValue: "Try a different date range or action filter."
                     )
@@ -156,10 +156,7 @@ private struct ActivityFeedRow: View {
             if activity.action == .memberAnchorRecalculated,
                let changedTodo {
                 Button(
-                    AppStrings.localized(
-                        "activity.recalculation.review",
-                        defaultValue: "Review schedule changes"
-                    )
+                    AppStrings.home("activity.recalculation.review", defaultValue: "Review schedule changes")
                 ) {
                     onScheduleEdit(changedTodo)
                 }
@@ -169,7 +166,7 @@ private struct ActivityFeedRow: View {
             HStack(spacing: 8) {
                 Text(
                     String(
-                        format: AppStrings.localized("activity.by_actor", defaultValue: "By %@"),
+                        format: AppStrings.home("activity.by_actor", defaultValue: "By %@"),
                         actorDisplayName
                     )
                 )
@@ -189,13 +186,13 @@ private struct ActivityFeedRow: View {
         }
         guard let actorMemberId = activity.actorMemberId,
               actorMemberId.lowercased() != "system" else {
-            return AppStrings.localized("activity.actor.system", defaultValue: "System")
+            return AppStrings.home("activity.actor.system", defaultValue: "System")
         }
         guard let member = store.membersById[actorMemberId] else {
-            return AppStrings.localized("activity.actor.unknown", defaultValue: "unknown")
+            return AppStrings.home("activity.actor.unknown", defaultValue: "unknown")
         }
         return nonBlank(member.name)
-            ?? AppStrings.localized("activity.actor.parent", defaultValue: "Parent")
+            ?? AppStrings.home("activity.actor.parent", defaultValue: "Parent")
     }
 
     private func nonBlank(_ value: String?) -> String? {
@@ -206,7 +203,7 @@ private struct ActivityFeedRow: View {
 
     private func recalculationSummaryText(_ summary: TodoActivityRecalculationSummary) -> String {
         String(
-            format: AppStrings.localized(
+            format: AppStrings.home(
                 "activity.recalculation.summary",
                 defaultValue: "%d changed · %d unchanged · %d skipped"
             ),
@@ -242,7 +239,7 @@ private struct ActivityFeedRow: View {
             let title = store.availableGuides.first { $0.id == guideId }?.displayTitle ?? guideId
             if let version = primarySnapshot?.guideVersion {
                 return String(
-                    format: AppStrings.localized("activity.guide.version", defaultValue: "%@ v%d"),
+                    format: AppStrings.home("activity.guide.version", defaultValue: "%@ v%d"),
                     title,
                     version
                 )
@@ -280,21 +277,15 @@ private extension TodoActivityAction {
     var feedTitle: String {
         switch self {
         case .todoDone:
-            return AppStrings.localized("activity.feed.todo_done", defaultValue: "Todo done")
+            return AppStrings.home("activity.feed.todo_done", defaultValue: "Todo done")
         case .todoShifted:
-            return AppStrings.localized("activity.feed.todo_shifted", defaultValue: "Todo shifted")
+            return AppStrings.home("activity.feed.todo_shifted", defaultValue: "Todo shifted")
         case .guideUpgradeApplied:
-            return AppStrings.localized(
-                "activity.feed.guide_upgrade_applied",
-                defaultValue: "Guide update applied"
-            )
+            return AppStrings.home("activity.feed.guide_upgrade_applied", defaultValue: "Guide update applied")
         case .chainShiftConflict:
-            return AppStrings.localized("activity.feed.chain_shift_conflict", defaultValue: "Shift conflict")
+            return AppStrings.home("activity.feed.chain_shift_conflict", defaultValue: "Shift conflict")
         case .memberAnchorRecalculated:
-            return AppStrings.localized(
-                "activity.feed.member_anchor_recalculated",
-                defaultValue: "Schedule recalculated"
-            )
+            return AppStrings.home("activity.feed.member_anchor_recalculated", defaultValue: "Schedule recalculated")
         default:
             return rawValue
         }
@@ -303,15 +294,15 @@ private extension TodoActivityAction {
     var feedFilterTitle: String {
         switch self {
         case .todoDone:
-            return AppStrings.localized("activity.filter.done", defaultValue: "Done")
+            return AppStrings.home("activity.filter.done", defaultValue: "Done")
         case .todoShifted:
-            return AppStrings.localized("activity.filter.shifted", defaultValue: "Shifted")
+            return AppStrings.home("activity.filter.shifted", defaultValue: "Shifted")
         case .guideUpgradeApplied:
-            return AppStrings.localized("activity.filter.guide_update", defaultValue: "Guide Update")
+            return AppStrings.home("activity.filter.guide_update", defaultValue: "Guide Update")
         case .chainShiftConflict:
-            return AppStrings.localized("activity.filter.conflict", defaultValue: "Conflict")
+            return AppStrings.home("activity.filter.conflict", defaultValue: "Conflict")
         case .memberAnchorRecalculated:
-            return AppStrings.localized("activity.filter.recalculated", defaultValue: "Recalculated")
+            return AppStrings.home("activity.filter.recalculated", defaultValue: "Recalculated")
         default:
             return rawValue
         }

@@ -55,7 +55,7 @@ struct SettingView: View {
 private extension SettingView {
     private var settingsContent: some View {
         settingsList
-            .navigationTitle(AppStrings.localized("settings.title", defaultValue: "Settings"))
+            .navigationTitle(AppStrings.settings("settings.title", defaultValue: "Settings"))
             .navigationBarTitleDisplayMode(.inline)
             .task { configureViewModelIfNeeded() }
             .modifier(InvitePresentationModifier(viewModel: $viewModel))
@@ -136,7 +136,7 @@ private extension SettingView {
                         .parentodoFont(20)
                         .foregroundColor(.yellow)
 
-                    Text(AppStrings.localized("settings.premium_plan", defaultValue: "Premium Plan (Ad-Free)"))
+                    Text(AppStrings.settings("settings.premium_plan", defaultValue: "Premium Plan (Ad-Free)"))
                         .font(.zenMaru(16, relativeTo: .body))
                         .foregroundColor(Color.onboardingHeadingText)
 
@@ -155,7 +155,7 @@ private extension SettingView {
                     showBackupAlert = true
                 } label: {
                     HStack {
-                        Text(AppStrings.localized("settings.backup.title", defaultValue: "Backup"))
+                        Text(AppStrings.settings("settings.backup.title", defaultValue: "Backup"))
                             .font(.zenMaru(16, relativeTo: .body))
                             .foregroundColor(Color.onboardingHeadingText)
                         Spacer()
@@ -180,7 +180,7 @@ private extension SettingView {
                             .parentodoFont(16)
                             .foregroundColor(Color.onboardingHeadingText)
                         Text(
-                            AppStrings.localized(
+                            AppStrings.settings(
                                 "settings.debug.scheduled_notifications",
                                 defaultValue: "Scheduled Notifications"
                             )
@@ -206,7 +206,7 @@ private extension SettingView {
                         Task { await vm.requestLogoutConfirmation() }
                     } label: {
                         HStack {
-                            Text(AppStrings.localized("settings.logout.title", defaultValue: "Log Out"))
+                            Text(AppStrings.settings("settings.logout.title", defaultValue: "Log Out"))
                                 .font(.zenMaru(16, relativeTo: .body))
                                 .foregroundColor(Color.onboardingError)
                             Spacer()
@@ -221,8 +221,8 @@ private extension SettingView {
 
     private func memberLifecycleActionTitle(_ member: FamilyMemberInfo) -> String {
         member.isParent && member.userId == appState.currentUserUID
-            ? AppStrings.localized("settings.member.leave", defaultValue: "Leave")
-            : AppStrings.localized("settings.member.archive", defaultValue: "Archive")
+            ? AppStrings.settings("settings.member.leave", defaultValue: "Leave")
+            : AppStrings.settings("settings.member.archive", defaultValue: "Archive")
     }
 
 }
@@ -234,7 +234,7 @@ private extension SettingView {
         do {
             try await store.archiveMember(memberId: member.id, by: uid, reason: "memberArchived")
         } catch {
-            lifecycleError = AppStrings.localized(
+            lifecycleError = AppStrings.settings(
                 "settings.member.archive_failed",
                 defaultValue: "Failed to archive member."
             )
@@ -246,7 +246,7 @@ private extension SettingView {
         do {
             try await store.restoreMember(memberId: member.id, restoreTodos: true)
         } catch {
-            lifecycleError = AppStrings.localized(
+            lifecycleError = AppStrings.settings(
                 "settings.member.restore_failed",
                 defaultValue: "Failed to restore member."
             )
@@ -258,7 +258,7 @@ private extension SettingView {
         do {
             try await store.unsubscribeGuide(record)
         } catch {
-            lifecycleError = AppStrings.localized(
+            lifecycleError = AppStrings.settings(
                 "settings.guide.remove_failed",
                 defaultValue: "Failed to remove guide."
             )
@@ -270,7 +270,7 @@ private extension SettingView {
         do {
             try await store.approveGuideUpgrade(record)
         } catch {
-            lifecycleError = AppStrings.localized(
+            lifecycleError = AppStrings.settings(
                 "settings.guide.upgrade_failed",
                 defaultValue: "Failed to approve guide upgrade."
             )

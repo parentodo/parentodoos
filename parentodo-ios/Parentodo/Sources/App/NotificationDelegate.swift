@@ -93,12 +93,12 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     static func registeredCategories() -> Set<UNNotificationCategory> {
         let done = UNNotificationAction(
             identifier: NotificationAction.done,
-            title: AppStrings.localized("notification.action.done", defaultValue: "Done"),
+            title: AppStrings.todos("notification.action.done", defaultValue: "Done"),
             options: [.authenticationRequired, .foreground]
         )
         let open = UNNotificationAction(
             identifier: NotificationAction.open,
-            title: AppStrings.localized("notification.action.open", defaultValue: "Open"),
+            title: AppStrings.todos("notification.action.open", defaultValue: "Open"),
             options: [.foreground]
         )
         return [

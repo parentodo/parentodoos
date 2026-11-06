@@ -38,7 +38,7 @@ struct InviteCodeEntryView: View {
                 VStack(spacing: OnboardingLayout.sectionSpacing) {
                     VStack(spacing: DSSpacing.gapSm) {
                         Text(
-                            AppStrings.localized(
+                            AppStrings.onboarding(
                                 "onboarding.invite.code.title",
                                 defaultValue: "Enter your invite code"
                             )
@@ -49,7 +49,7 @@ struct InviteCodeEntryView: View {
                         .accessibilityAddTraits(.isHeader)
 
                         Text(
-                            AppStrings.localized(
+                            AppStrings.onboarding(
                                 "onboarding.invite.code.subtitle",
                                 defaultValue: "Enter the 6-digit code shared by your family member."
                             )
@@ -72,7 +72,7 @@ struct InviteCodeEntryView: View {
 
                     if viewModel.isLoading {
                         Text(
-                            AppStrings.localized(
+                            AppStrings.onboarding(
                                 "onboarding.invite.code.loading",
                                 defaultValue: "Checking the invite..."
                             )
@@ -93,18 +93,15 @@ struct InviteCodeEntryView: View {
         .navigationBarBackButtonHidden()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             OnboardingBottomBar(
-                title: AppStrings.localized(
-                    "onboarding.invite.code.action",
-                    defaultValue: "Join family"
-                ),
-                loadingTitle: AppStrings.localized(
+                title: AppStrings.onboarding("onboarding.invite.code.action", defaultValue: "Join family"),
+                loadingTitle: AppStrings.onboarding(
                     "onboarding.invite.code.joining",
                     defaultValue: "Joining family..."
                 ),
                 identifier: "onboarding-invite-code-submit",
                 isDisabled: !viewModel.isReadyToSubmit,
                 isLoading: viewModel.isLoading,
-                disabledReason: AppStrings.localized(
+                disabledReason: AppStrings.onboarding(
                     "onboarding.invite.code.disabled",
                     defaultValue: "Enter all 6 digits to continue."
                 ),
@@ -144,14 +141,11 @@ struct InviteCodeEntryView: View {
                 .frame(minHeight: OnboardingLayout.controlMinHeight)
                 .contentShape(Rectangle())
                 .accessibilityLabel(
-                    AppStrings.localized(
-                        "onboarding.invite.code.accessibility",
-                        defaultValue: "6-digit invite code"
-                    )
+                    AppStrings.onboarding("onboarding.invite.code.accessibility", defaultValue: "6-digit invite code")
                 )
                 .accessibilityValue(codeAccessibilityValue)
                 .accessibilityHint(
-                    AppStrings.localized(
+                    AppStrings.onboarding(
                         "onboarding.invite.code.accessibility_hint",
                         defaultValue: "Enter the code, then activate Join family."
                     )
@@ -179,13 +173,10 @@ struct InviteCodeEntryView: View {
 
     private var codeAccessibilityValue: String {
         guard !codeCharacters.isEmpty else {
-            return AppStrings.localized(
-                "onboarding.invite.code.empty",
-                defaultValue: "No digits entered"
-            )
+            return AppStrings.onboarding("onboarding.invite.code.empty", defaultValue: "No digits entered")
         }
         return AppStrings.format(
-            "onboarding.invite.code.digit_count",
+            "Onboarding", "onboarding.invite.code.digit_count",
             defaultValue: "%@, %d of 6 digits",
             String(viewModel.code),
             codeCharacters.count

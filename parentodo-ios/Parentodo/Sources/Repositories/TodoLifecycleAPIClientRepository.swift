@@ -102,7 +102,7 @@ enum TodoLifecycleAPIError: LocalizedError, Equatable, Sendable {
         case .stale:
             return "The lifecycle data changed before this request completed."
         case .activityTooLarge:
-            return AppStrings.localized(
+            return AppStrings.guides(
                 "schedule.error.activity_too_large",
                 defaultValue: "This change is too large to save its complete history. "
                     + "Divide the change into smaller scopes."

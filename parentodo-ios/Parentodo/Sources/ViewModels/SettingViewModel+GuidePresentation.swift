@@ -17,7 +17,7 @@ extension SettingViewModel {
                 id: record.id,
                 record: record,
                 icon: guide?.icon ?? "📌",
-                title: guide?.displayTitle ?? AppStrings.localized(
+                title: guide?.displayTitle ?? AppStrings.settings(
                     "settings.guide.unavailable",
                     defaultValue: "Unavailable Guide"
                 ),
@@ -38,11 +38,11 @@ extension SettingViewModel {
             subscription.subjectMemberId.flatMap { membersById[$0]?.name }
         }
         let subject = names.isEmpty
-            ? AppStrings.localized("settings.family.title", defaultValue: "Family")
+            ? AppStrings.settings("settings.family.title", defaultValue: "Family")
             : names.joined(separator: ", ")
         guard let pending = record.pendingUpgradeTo else { return subject }
         return String(
-            format: AppStrings.localized(
+            format: AppStrings.settings(
                 "settings.guide.upgrade_available",
                 defaultValue: "%@ · upgrade v%d available"
             ),

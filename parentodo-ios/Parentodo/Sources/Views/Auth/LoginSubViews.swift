@@ -9,7 +9,7 @@ struct EmailIdleView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            TextField(AppStrings.localized("auth.email.field.placeholder", defaultValue: "Email"), text: $emailText)
+            TextField(AppStrings.auth("auth.email.field.placeholder", defaultValue: "Email"), text: $emailText)
                 .textContentType(.emailAddress)
                 .keyboardType(.emailAddress)
                 .autocapitalization(.none)
@@ -21,7 +21,7 @@ struct EmailIdleView: View {
             Button {
                 onSend()
             } label: {
-                Text(AppStrings.localized("auth.email.send_link", defaultValue: "Send sign-in link"))
+                Text(AppStrings.auth("auth.email.send_link", defaultValue: "Send sign-in link"))
                     .font(.zenMaruMedium(16))
                     .frame(maxWidth: .infinity)
                     .frame(height: 50)
@@ -48,13 +48,13 @@ struct EmailWaitingView: View {
                 .parentodoFont(40)
                 .foregroundStyle(Color.parentodoPink)
 
-            Text(AppStrings.localized("auth.email.check", defaultValue: "Check your email"))
+            Text(AppStrings.auth("auth.email.check", defaultValue: "Check your email"))
                 .font(.zenMaruMedium(16))
                 .foregroundStyle(Color.parentodoText)
 
             Text(
                 String(
-                    format: AppStrings.localized("auth.email.link_sent", defaultValue: "A link was sent to %@"),
+                    format: AppStrings.auth("auth.email.link_sent", defaultValue: "A link was sent to %@"),
                     viewModel.pendingEmail
                 )
             )
@@ -65,7 +65,7 @@ struct EmailWaitingView: View {
             Button {
                 Task { await viewModel.resendMagicLink() }
             } label: {
-                Text(AppStrings.localized("auth.email.resend", defaultValue: "Resend"))
+                Text(AppStrings.auth("auth.email.resend", defaultValue: "Resend"))
                     .font(.zenMaruMedium(16))
                     .frame(maxWidth: .infinity)
                     .frame(height: 50)
@@ -85,7 +85,7 @@ struct EmailWaitingView: View {
             Button {
                 onResetEmail()
             } label: {
-                Text(AppStrings.localized("auth.email.change", defaultValue: "Change email address"))
+                Text(AppStrings.auth("auth.email.change", defaultValue: "Change email address"))
                     .font(.zenMaruRegular(14))
                     .foregroundStyle(Color.parentodoPink)
             }
@@ -94,7 +94,7 @@ struct EmailWaitingView: View {
             Button {
                 viewModel.showPasswordFallback()
             } label: {
-                Text(AppStrings.localized("auth.password.sign_in", defaultValue: "Sign in with password"))
+                Text(AppStrings.auth("auth.password.sign_in", defaultValue: "Sign in with password"))
                     .font(.zenMaruRegular(14))
                     .foregroundStyle(Color.parentodoTextSecondary)
             }
@@ -121,7 +121,7 @@ struct PasswordFallbackView: View {
     var body: some View {
         VStack(spacing: 12) {
             SecureField(
-                AppStrings.localized("auth.password.field.placeholder", defaultValue: "Password"),
+                AppStrings.auth("auth.password.field.placeholder", defaultValue: "Password"),
                 text: $passwordText
             )
                 .textContentType(.password)
@@ -142,7 +142,7 @@ struct PasswordFallbackView: View {
                     }
                 }
             } label: {
-                Text(AppStrings.localized("auth.password.continue", defaultValue: "Continue"))
+                Text(AppStrings.auth("auth.password.continue", defaultValue: "Continue"))
                     .font(.zenMaruMedium(16))
                     .frame(maxWidth: .infinity)
                     .frame(height: 50)
@@ -156,7 +156,7 @@ struct PasswordFallbackView: View {
             Button {
                 viewModel.hidePasswordFallback()
             } label: {
-                Text(AppStrings.localized("auth.password.back_to_link", defaultValue: "Back to link"))
+                Text(AppStrings.auth("auth.password.back_to_link", defaultValue: "Back to link"))
                     .font(.zenMaruRegular(14))
                     .foregroundStyle(Color.parentodoPink)
             }

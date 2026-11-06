@@ -14,7 +14,7 @@ struct TodoCompletionDateSheet: View {
                 Section {
                     Text(todoTitle)
                     Toggle(
-                        AppStrings.localized(
+                        AppStrings.common(
                             "todo.completion_date.skip",
                             defaultValue: "Complete without recording a date"
                         ),
@@ -23,7 +23,7 @@ struct TodoCompletionDateSheet: View {
                     .accessibilityIdentifier("todo-completion-date-skip")
                     if !omitsDate {
                         DatePicker(
-                            AppStrings.localized("todo.completion_date.label", defaultValue: "Actual completion date"),
+                            AppStrings.common("todo.completion_date.label", defaultValue: "Actual completion date"),
                             selection: $selectedDate,
                             displayedComponents: .date
                         )
@@ -34,15 +34,15 @@ struct TodoCompletionDateSheet: View {
             }
             .accessibilityIdentifier("todo-completion-date-sheet")
             .navigationTitle(
-                AppStrings.localized("todo.completion_date.title", defaultValue: "Complete Todo")
+                AppStrings.common("todo.completion_date.title", defaultValue: "Complete Todo")
             )
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(AppStrings.localized("app.action.cancel", defaultValue: "Cancel"), action: onCancel)
+                    Button(AppStrings.common("app.action.cancel", defaultValue: "Cancel"), action: onCancel)
                         .accessibilityIdentifier("todo-completion-date-cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(AppStrings.localized("app.action.save", defaultValue: "Save")) {
+                    Button(AppStrings.common("app.action.save", defaultValue: "Save")) {
                         onSave(omitsDate ? nil : selectedCivilDate)
                     }
                     .accessibilityIdentifier("todo-completion-date-save")

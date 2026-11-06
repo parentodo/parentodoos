@@ -100,10 +100,7 @@ struct GuideDetailView: View {
         guard let entryYear = adjustedEntryYear else { return nil }
         let monthName = Self.monthName(guide.schoolSystem?.entryMonth ?? 9)
         return String(
-            format: AppStrings.localized(
-                "content.assignment.entry_year.value",
-                defaultValue: "%2$@ %1$d"
-            ),
+            format: AppStrings.guides("content.assignment.entry_year.value", defaultValue: "%2$@ %1$d"),
             entryYear,
             monthName
         )
@@ -112,7 +109,7 @@ struct GuideDetailView: View {
     private var entryYearAdjustmentDisplay: String {
         let signedAdjustment = entryYearAdjust > 0 ? "+\(entryYearAdjust)" : "\(entryYearAdjust)"
         return String(
-            format: AppStrings.localized(
+            format: AppStrings.guides(
                 "content.assignment.entry_year.adjusted",
                 defaultValue: "Adjusted %@ years from automatic calculation"
             ),
@@ -125,9 +122,9 @@ struct GuideDetailView: View {
             if step == .todoTitlePreview {
                 GuideTodoTitlePreview(
                     guide: guide,
-                    primaryTitle: AppStrings.localized("app.action.confirm", defaultValue: "Confirm"),
+                    primaryTitle: AppStrings.common("app.action.confirm", defaultValue: "Confirm"),
                     primaryIdentifier: "contents-guide-preview-confirm",
-                    closeTitle: AppStrings.localized("app.action.cancel", defaultValue: "Cancel"),
+                    closeTitle: AppStrings.common("app.action.cancel", defaultValue: "Cancel"),
                     closeIdentifier: "contents-guide-preview-cancel",
                     onPrimary: { step = .assignment },
                     onClose: { dismiss() }
@@ -152,19 +149,19 @@ struct GuideDetailView: View {
                 .background(Color.parentodoBg)
                 .navigationBarTitleDisplayMode(.inline)
                 .alert(saveConfirmationMessage, isPresented: saveConfirmationBinding) {
-                    Button(AppStrings.localized("app.action.confirm", defaultValue: "Confirm")) {
+                    Button(AppStrings.common("app.action.confirm", defaultValue: "Confirm")) {
                         saveState.savedCount = nil
                         dismiss()
                     }
                 }
                 .alert(
-                    AppStrings.localized("app.alert.error", defaultValue: "Error"),
+                    AppStrings.common("app.alert.error", defaultValue: "Error"),
                     isPresented: saveErrorBinding
                 ) {
-                    Button(AppStrings.localized("app.action.cancel", defaultValue: "Cancel"), role: .cancel) {
+                    Button(AppStrings.common("app.action.cancel", defaultValue: "Cancel"), role: .cancel) {
                         saveState.clearFailure()
                     }
-                    Button(AppStrings.localized("app.action.retry", defaultValue: "Retry")) {
+                    Button(AppStrings.common("app.action.retry", defaultValue: "Retry")) {
                         startGuideSave()
                     }
                 } message: {
@@ -180,10 +177,7 @@ struct GuideDetailView: View {
 
     private var saveConfirmationMessage: String {
         String(
-            format: AppStrings.localized(
-                "content.assignment.save_success",
-                defaultValue: "%d todos\nwere added."
-            ),
+            format: AppStrings.guides("content.assignment.save_success", defaultValue: "%d todos\nwere added."),
             saveState.savedCount ?? 0
         )
     }

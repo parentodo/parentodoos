@@ -100,7 +100,7 @@ final class OnboardingFlowViewModel {
                 isCreatingFamily = false
                 let action = effectiveInviteToken != nil
                     ? "joinFamily" : "createFamily"
-                joinError = AppStrings.localized(
+                joinError = AppStrings.onboarding(
                     "onboarding.error.generic",
                     defaultValue: "We couldn't finish setup. Check your connection and try again."
                 )
@@ -126,27 +126,24 @@ final class OnboardingFlowViewModel {
     func errorMessage(for error: InviteError) -> String {
         switch error {
         case .inviteExpired:
-            return AppStrings.localized(
-                "onboarding.error.invite_expired",
-                defaultValue: "This invite has expired."
-            )
+            return AppStrings.onboarding("onboarding.error.invite_expired", defaultValue: "This invite has expired.")
         case .inviteAlreadyUsed:
-            return AppStrings.localized(
+            return AppStrings.onboarding(
                 "onboarding.error.invite_used",
                 defaultValue: "This invite has already been used."
             )
         case .inviteNotFound:
-            return AppStrings.localized(
+            return AppStrings.onboarding(
                 "onboarding.error.invite_not_found",
                 defaultValue: "We couldn't find that invite. Check the code and try again."
             )
         case .alreadyInFamily:
-            return AppStrings.localized(
+            return AppStrings.onboarding(
                 "onboarding.error.already_in_family",
                 defaultValue: "You are already in a family."
             )
         case .familyNotFound:
-            return AppStrings.localized(
+            return AppStrings.onboarding(
                 "onboarding.error.family_not_found",
                 defaultValue: "We couldn't find that family. Check the invite and try again."
             )

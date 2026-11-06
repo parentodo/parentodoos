@@ -6,19 +6,13 @@ struct NewEditGuideSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             NewEditSectionLabel(
-                title: AppStrings.localized(
-                    "new_edit.section.guide",
-                    defaultValue: "Guide"
-                )
+                title: AppStrings.todos("new_edit.section.guide", defaultValue: "Guide")
             )
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     SelectableChip(
-                        label: AppStrings.localized(
-                            "new_edit.guide.none",
-                            defaultValue: "None"
-                        ),
+                        label: AppStrings.todos("new_edit.guide.none", defaultValue: "None"),
                         isSelected: viewModel.selectedGuide == nil
                     ) {
                         selectGuide(nil)
@@ -60,10 +54,7 @@ struct NewEditDateTimeSection: View {
     private var dateTimeHeader: some View {
         HStack {
             NewEditSectionLabel(
-                title: AppStrings.localized(
-                    "new_edit.section.date_time",
-                    defaultValue: "Date & Time"
-                )
+                title: AppStrings.todos("new_edit.section.date_time", defaultValue: "Date & Time")
             )
             Spacer()
             Text(viewModel.todayDateString)
@@ -125,10 +116,7 @@ struct NewEditDateTimeSection: View {
     private var calendarPicker: some View {
         if viewModel.showCalendarPicker {
             DatePicker(
-                AppStrings.localized(
-                    "new_edit.date_picker.title",
-                    defaultValue: "Select Date"
-                ),
+                AppStrings.todos("new_edit.date_picker.title", defaultValue: "Select Date"),
                 selection: Binding(
                     get: { viewModel.selectedDate ?? Date.now },
                     set: { viewModel.selectSpecificDate($0) }

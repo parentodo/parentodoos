@@ -142,11 +142,11 @@ struct SettingFamilySection: View {
         SettingSectionCard(
             header: {
                 SettingTitleRow(
-                    title: AppStrings.localized("settings.family.title", defaultValue: "Family"),
+                    title: AppStrings.settings("settings.family.title", defaultValue: "Family"),
                     trailing: {
                         SettingCountLabel(text: "\(members.count)")
                         SettingAddPillButton(
-                            accessibilityLabel: AppStrings.localized(
+                            accessibilityLabel: AppStrings.settings(
                                 "settings.invite.accessibility_label",
                                 defaultValue: "Invite a family member"
                             ),
@@ -190,7 +190,7 @@ private struct SettingFamilyMemberRow: View {
                     .foregroundColor(Color.onboardingHeadingText)
                     .lineLimit(1)
                 if member.isArchived && !member.isParent {
-                    Text(AppStrings.localized("settings.member.archived", defaultValue: "Archived"))
+                    Text(AppStrings.settings("settings.member.archived", defaultValue: "Archived"))
                         .font(.zenMaruRegular(12, relativeTo: .caption))
                         .foregroundColor(Color.onboardingSecondaryText)
                 }
@@ -206,7 +206,7 @@ private struct SettingFamilyMemberRow: View {
     private var lifecycleButton: some View {
         if member.isArchived && !member.isParent {
             SettingActionCapsule(
-                title: AppStrings.localized("settings.member.restore", defaultValue: "Restore")
+                title: AppStrings.settings("settings.member.restore", defaultValue: "Restore")
             ) {
                 onRestore(member)
             }
@@ -231,7 +231,7 @@ struct SettingActiveGuidesSection: View {
         SettingSectionCard(
             header: {
                 SettingTitleRow(
-                    title: AppStrings.localized("settings.active_guides.title", defaultValue: "Active Guides"),
+                    title: AppStrings.settings("settings.active_guides.title", defaultValue: "Active Guides"),
                     trailing: {
                         SettingCountLabel(text: "\(rows.count)")
                     }
@@ -259,14 +259,14 @@ struct SettingActiveGuidesSection: View {
 
                         if row.hasPendingUpgrade {
                             SettingActionCapsule(
-                                title: AppStrings.localized("settings.guide.upgrade", defaultValue: "Upgrade")
+                                title: AppStrings.settings("settings.guide.upgrade", defaultValue: "Upgrade")
                             ) {
                                 onUpgrade(row.record)
                             }
                         }
 
                         SettingActionCapsule(
-                            title: AppStrings.localized("settings.guide.remove", defaultValue: "Remove"),
+                            title: AppStrings.settings("settings.guide.remove", defaultValue: "Remove"),
                             role: .destructive
                         ) {
                             onRemove(row.record)

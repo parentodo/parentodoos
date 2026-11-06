@@ -80,7 +80,7 @@ private extension HomeView {
             if isSelectionMode {
                 selectionHeader
             } else {
-                Text(AppStrings.localized("home.title", defaultValue: "All Todos"))
+                Text(AppStrings.home("home.title", defaultValue: "All Todos"))
                     .font(.zenMaru(20, relativeTo: .title3))
                     .foregroundStyle(Color.onboardingHeadingText)
                 Spacer()
@@ -88,28 +88,25 @@ private extension HomeView {
                     Button {
                         enterSelectionMode()
                     } label: {
-                        Text(AppStrings.localized("home.selection.enter", defaultValue: "Select"))
+                        Text(AppStrings.home("home.selection.enter", defaultValue: "Select"))
                             .font(.callout.weight(.medium))
                             .foregroundColor(Color.onboardingBodyText)
                             .frame(minHeight: 44)
                             .contentShape(Rectangle())
                     }
                     .accessibilityLabel(
-                        AppStrings.localized(
-                            "home.accessibility.enter_selection",
-                            defaultValue: "Enter selection mode"
-                        )
+                        AppStrings.home("home.accessibility.enter_selection", defaultValue: "Enter selection mode")
                     )
                     .accessibilityIdentifier("home-select-mode-button")
                 }
                 if store.hasHomeFilters {
-                    Button(AppStrings.localized("home.action.clear", defaultValue: "Clear")) {
+                    Button(AppStrings.home("home.action.clear", defaultValue: "Clear")) {
                         store.clearHomeFilters()
                     }
                     .font(.callout.weight(.medium))
                     .foregroundColor(Color.onboardingBodyText)
                     .accessibilityLabel(
-                        AppStrings.localized("home.accessibility.clear_filters", defaultValue: "Clear todo filters")
+                        AppStrings.home("home.accessibility.clear_filters", defaultValue: "Clear todo filters")
                     )
                 }
                 Button {
@@ -122,7 +119,7 @@ private extension HomeView {
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(
-                    AppStrings.localized("home.accessibility.filter_todos", defaultValue: "Filter todos")
+                    AppStrings.home("home.accessibility.filter_todos", defaultValue: "Filter todos")
                 )
                 Button {
                     showNewTodo = true
@@ -133,7 +130,7 @@ private extension HomeView {
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
-                .accessibilityLabel(AppStrings.localized("home.accessibility.add_todo", defaultValue: "Add todo"))
+                .accessibilityLabel(AppStrings.home("home.accessibility.add_todo", defaultValue: "Add todo"))
                 .accessibilityIdentifier("home-add-todo-header-button")
                 Button {
                     showArchivedTodos = true
@@ -144,7 +141,7 @@ private extension HomeView {
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
-                .accessibilityLabel(AppStrings.localized("archived.open", defaultValue: "Archived todos"))
+                .accessibilityLabel(AppStrings.common("archived.open", defaultValue: "Archived todos"))
                 .accessibilityIdentifier("home-archived-button")
             }
         }
@@ -174,7 +171,7 @@ private extension HomeView {
                         .padding(.horizontal, DSSpacing.screenMarginMd)
                         .padding(.bottom, DSSpacing.componentPaddingYMd)
                     if !store.isLoaded, store.lastError == nil {
-                        ProgressView(AppStrings.localized("home.loading", defaultValue: "Loading todos…"))
+                        ProgressView(AppStrings.home("home.loading", defaultValue: "Loading todos…"))
                             .padding(.vertical, DSSpacing.componentPaddingYMd)
                             .accessibilityIdentifier("home-loading")
                     } else if !store.isLoaded, let loadError = store.lastError {

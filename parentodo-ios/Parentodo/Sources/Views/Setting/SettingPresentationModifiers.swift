@@ -51,13 +51,13 @@ struct InvitePresentationModifier: ViewModifier {
                 SettingDialogPresenter(
                     isPresented: inviteErrorBinding,
                     title: {
-                        AppStrings.localized("app.alert.error", defaultValue: "Error")
+                        AppStrings.common("app.alert.error", defaultValue: "Error")
                     },
                     message: { viewModel?.inviteError ?? "" },
                     actions: {
                         [
                             SettingDialogAction(
-                                title: AppStrings.localized("app.action.ok", defaultValue: "OK")
+                                title: AppStrings.common("app.action.ok", defaultValue: "OK")
                             ) {
                                 viewModel?.inviteError = nil
                             }
@@ -83,7 +83,7 @@ struct InvitePresentationModifier: ViewModifier {
 
     private func inviteShareMessage(_ inviteURL: String) -> String {
         String(
-            format: AppStrings.localized(
+            format: AppStrings.settings(
                 "settings.invite.share_message",
                 defaultValue: "Join my family on Parentodo! %@"
             ),
@@ -106,18 +106,15 @@ struct BackupAndLifecycleAlertModifier: ViewModifier {
         SettingDialogPresenter(
             isPresented: $showBackupAlert,
             title: {
-                AppStrings.localized("settings.backup.title", defaultValue: "Backup")
+                AppStrings.settings("settings.backup.title", defaultValue: "Backup")
             },
             message: {
-                AppStrings.localized(
-                    "settings.backup.unavailable",
-                    defaultValue: "Backup not available in demo version"
-                )
+                AppStrings.settings("settings.backup.unavailable", defaultValue: "Backup not available in demo version")
             },
             actions: {
                 [
                     SettingDialogAction(
-                        title: AppStrings.localized("app.action.ok", defaultValue: "OK")
+                        title: AppStrings.common("app.action.ok", defaultValue: "OK")
                     ) {
                         showBackupAlert = false
                     }
@@ -130,13 +127,13 @@ struct BackupAndLifecycleAlertModifier: ViewModifier {
         SettingDialogPresenter(
             isPresented: lifecycleErrorBinding,
             title: {
-                AppStrings.localized("settings.lifecycle.error", defaultValue: "Lifecycle Error")
+                AppStrings.settings("settings.lifecycle.error", defaultValue: "Lifecycle Error")
             },
             message: { lifecycleError ?? "" },
             actions: {
                 [
                     SettingDialogAction(
-                        title: AppStrings.localized("app.action.ok", defaultValue: "OK")
+                        title: AppStrings.common("app.action.ok", defaultValue: "OK")
                     ) {
                         lifecycleError = nil
                     }
@@ -162,7 +159,7 @@ struct LogoutAlertModifier: ViewModifier {
                 SettingDialogPresenter(
                     isPresented: logoutConfirmationBinding,
                     title: {
-                        viewModel?.confirmationTitle ?? AppStrings.localized(
+                        viewModel?.confirmationTitle ?? AppStrings.settings(
                             "settings.logout.title",
                             defaultValue: "Log Out"
                         )
@@ -175,13 +172,13 @@ struct LogoutAlertModifier: ViewModifier {
                 SettingDialogPresenter(
                     isPresented: logoutErrorBinding,
                     title: {
-                        AppStrings.localized("app.alert.error", defaultValue: "Error")
+                        AppStrings.common("app.alert.error", defaultValue: "Error")
                     },
                     message: { viewModel?.logoutError ?? "" },
                     actions: {
                         [
                             SettingDialogAction(
-                                title: AppStrings.localized("app.action.ok", defaultValue: "OK")
+                                title: AppStrings.common("app.action.ok", defaultValue: "OK")
                             ) {
                                 viewModel?.logoutError = nil
                             }
@@ -194,7 +191,7 @@ struct LogoutAlertModifier: ViewModifier {
     private func confirmationActions() -> [SettingDialogAction] {
         [
             SettingDialogAction(
-                title: AppStrings.localized("app.action.cancel", defaultValue: "Cancel"),
+                title: AppStrings.common("app.action.cancel", defaultValue: "Cancel"),
                 style: .secondary
             ) {
                 viewModel?.showLogoutConfirmation = false

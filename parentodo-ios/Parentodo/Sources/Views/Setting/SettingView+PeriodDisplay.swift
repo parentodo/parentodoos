@@ -9,18 +9,18 @@ extension SettingView {
         SettingSectionCard(
             header: {
                 SettingTitleRow(
-                    title: AppStrings.localized("settings.period_display.title", defaultValue: "Period Display"),
+                    title: AppStrings.settings("settings.period_display.title", defaultValue: "Period Display"),
                     trailing: {
                         if isEditingPeriodOrder {
                             SettingActionCapsule(
-                                title: AppStrings.localized("settings.period_display.save", defaultValue: "Save"),
+                                title: AppStrings.settings("settings.period_display.save", defaultValue: "Save"),
                                 isProminent: true
                             ) {
                                 savePeriodOrder()
                             }
                         } else {
                             Button(
-                                AppStrings.localized("settings.period_display.edit", defaultValue: "Edit")
+                                AppStrings.settings("settings.period_display.edit", defaultValue: "Edit")
                             ) {
                                 beginEditingPeriodOrder()
                             }
@@ -66,10 +66,7 @@ extension SettingView {
 
             SettingOrderButton(
                 systemImage: "chevron.up",
-                accessibilityLabel: AppStrings.localized(
-                    "settings.period_display.move_up",
-                    defaultValue: "Move up"
-                )
+                accessibilityLabel: AppStrings.settings("settings.period_display.move_up", defaultValue: "Move up")
             ) {
                 movePeriodCategory(at: index, offset: -1)
             }
@@ -77,10 +74,7 @@ extension SettingView {
 
             SettingOrderButton(
                 systemImage: "chevron.down",
-                accessibilityLabel: AppStrings.localized(
-                    "settings.period_display.move_down",
-                    defaultValue: "Move down"
-                )
+                accessibilityLabel: AppStrings.settings("settings.period_display.move_down", defaultValue: "Move down")
             ) {
                 movePeriodCategory(at: index, offset: 1)
             }

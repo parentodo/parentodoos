@@ -112,22 +112,22 @@ enum ChildProfileValidationError: Equatable {
     var message: String {
         switch self {
         case .nameRequired:
-            return AppStrings.localized(
+            return AppStrings.onboarding(
                 "onboarding.child_profile.error.name_required",
                 defaultValue: "Enter a name or nickname."
             )
         case .dateRequired:
-            return AppStrings.localized(
+            return AppStrings.onboarding(
                 "onboarding.child_profile.error.date_required",
                 defaultValue: "Choose a date to continue."
             )
         case .birthDateInFuture:
-            return AppStrings.localized(
+            return AppStrings.onboarding(
                 "onboarding.child_profile.error.birth_future",
                 defaultValue: "A birth date cannot be in the future."
             )
         case .dueDateInPast:
-            return AppStrings.localized(
+            return AppStrings.onboarding(
                 "onboarding.child_profile.error.due_past",
                 defaultValue: "An expected date cannot be in the past."
             )
@@ -172,41 +172,23 @@ final class OnboardingState {
     var currentChildLabel: String {
         let count = totalChildrenToRegister
         if currentChildIndex >= count {
-            return AppStrings.localized(
-                "onboarding.child_profile.child",
-                defaultValue: "Child's Profile"
-            )
+            return AppStrings.onboarding("onboarding.child_profile.child", defaultValue: "Child's Profile")
         }
         if count == 1 {
-            return AppStrings.localized(
-                "onboarding.child_profile.child",
-                defaultValue: "Child's Profile"
-            )
+            return AppStrings.onboarding("onboarding.child_profile.child", defaultValue: "Child's Profile")
         }
         switch currentChildIndex {
         case 0:
-            return AppStrings.localized(
-                "onboarding.child_profile.youngest",
-                defaultValue: "Youngest Child's Profile"
-            )
+            return AppStrings.onboarding("onboarding.child_profile.youngest", defaultValue: "Youngest Child's Profile")
         case 1 where count == 2:
-            return AppStrings.localized(
-                "onboarding.child_profile.oldest",
-                defaultValue: "Oldest Child's Profile"
-            )
+            return AppStrings.onboarding("onboarding.child_profile.oldest", defaultValue: "Oldest Child's Profile")
         case 1:
-            return AppStrings.localized(
-                "onboarding.child_profile.middle",
-                defaultValue: "Middle Child's Profile"
-            )
+            return AppStrings.onboarding("onboarding.child_profile.middle", defaultValue: "Middle Child's Profile")
         case 2 where count == 3:
-            return AppStrings.localized(
-                "onboarding.child_profile.oldest",
-                defaultValue: "Oldest Child's Profile"
-            )
+            return AppStrings.onboarding("onboarding.child_profile.oldest", defaultValue: "Oldest Child's Profile")
         default:
             return AppStrings.format(
-                "onboarding.child_profile.position",
+                "Onboarding", "onboarding.child_profile.position",
                 defaultValue: "Child %d of %d",
                 currentChildIndex + 1,
                 count
@@ -216,7 +198,7 @@ final class OnboardingState {
 
     var currentChildProgressLabel: String {
         AppStrings.format(
-            "onboarding.child_profile.progress",
+            "Onboarding", "onboarding.child_profile.progress",
             defaultValue: "%d of %d",
             min(currentChildIndex + 1, totalChildrenToRegister),
             totalChildrenToRegister
@@ -227,12 +209,12 @@ final class OnboardingState {
         let count = selectedGuides.count
         if count > 0 {
             return AppStrings.format(
-                "onboarding.guides.next_count",
+                "Onboarding", "onboarding.guides.next_count",
                 defaultValue: "Next (%d)",
                 count
             )
         }
-        return AppStrings.localized("app.action.next", defaultValue: "Next")
+        return AppStrings.common("app.action.next", defaultValue: "Next")
     }
 
     func selectChildCount(_ count: Int, isTwins: Bool) {

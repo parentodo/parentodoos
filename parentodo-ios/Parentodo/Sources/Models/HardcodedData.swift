@@ -18,20 +18,11 @@ struct Child: Identifiable {
         var displayName: String {
             switch self {
             case .male:
-                return AppStrings.localized(
-                    "onboarding.child_profile.gender.boy",
-                    defaultValue: "Boy"
-                )
+                return AppStrings.onboarding("onboarding.child_profile.gender.boy", defaultValue: "Boy")
             case .unknown:
-                return AppStrings.localized(
-                    "onboarding.child_profile.gender.unknown",
-                    defaultValue: "Not specified"
-                )
+                return AppStrings.onboarding("onboarding.child_profile.gender.unknown", defaultValue: "Not specified")
             case .female:
-                return AppStrings.localized(
-                    "onboarding.child_profile.gender.girl",
-                    defaultValue: "Girl"
-                )
+                return AppStrings.onboarding("onboarding.child_profile.gender.girl", defaultValue: "Girl")
             }
         }
     }
@@ -76,15 +67,15 @@ enum TimeCategory: String, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .reschedule: AppStrings.localized("time.category.rescheduled", defaultValue: rawValue)
-        case .today: AppStrings.localized("time.category.today", defaultValue: rawValue)
-        case .tomorrow: AppStrings.localized("time.category.tomorrow", defaultValue: rawValue)
-        case .thisWeek: AppStrings.localized("time.category.this_week", defaultValue: rawValue)
-        case .nextWeek: AppStrings.localized("time.category.next_week", defaultValue: rawValue)
-        case .thisMonth: AppStrings.localized("time.category.this_month", defaultValue: rawValue)
-        case .nextMonth: AppStrings.localized("time.category.next_month", defaultValue: rawValue)
-        case .thisYear: AppStrings.localized("time.category.this_year", defaultValue: rawValue)
-        case .future: AppStrings.localized("time.category.future", defaultValue: rawValue)
+        case .reschedule: AppStrings.home("time.category.rescheduled", defaultValue: rawValue)
+        case .today: AppStrings.home("time.category.today", defaultValue: rawValue)
+        case .tomorrow: AppStrings.home("time.category.tomorrow", defaultValue: rawValue)
+        case .thisWeek: AppStrings.home("time.category.this_week", defaultValue: rawValue)
+        case .nextWeek: AppStrings.home("time.category.next_week", defaultValue: rawValue)
+        case .thisMonth: AppStrings.home("time.category.this_month", defaultValue: rawValue)
+        case .nextMonth: AppStrings.home("time.category.next_month", defaultValue: rawValue)
+        case .thisYear: AppStrings.home("time.category.this_year", defaultValue: rawValue)
+        case .future: AppStrings.home("time.category.future", defaultValue: rawValue)
         }
     }
 

@@ -6,17 +6,50 @@ import Foundation
 /// The key stays stable for Figma/code handoff; the default value keeps previews
 /// and partially migrated builds readable if a catalog entry is missing.
 enum AppStrings {
-    static func localized(_ key: String, defaultValue: String) -> String {
-        NSLocalizedString(key, tableName: nil, bundle: .main, value: defaultValue, comment: "")
+    static func localized(_ table: String, _ key: String, defaultValue: String) -> String {
+        NSLocalizedString(key, tableName: table, bundle: .main, value: defaultValue, comment: "")
+    }
+
+    static func home(_ key: String, defaultValue: String) -> String {
+        localized("Home", key, defaultValue: defaultValue)
+    }
+
+    static func onboarding(_ key: String, defaultValue: String) -> String {
+        localized("Onboarding", key, defaultValue: defaultValue)
+    }
+
+    static func settings(_ key: String, defaultValue: String) -> String {
+        localized("Settings", key, defaultValue: defaultValue)
+    }
+
+    static func guides(_ key: String, defaultValue: String) -> String {
+        localized("Guides", key, defaultValue: defaultValue)
+    }
+
+    static func todos(_ key: String, defaultValue: String) -> String {
+        localized("Todos", key, defaultValue: defaultValue)
+    }
+
+    static func auth(_ key: String, defaultValue: String) -> String {
+        localized("Auth", key, defaultValue: defaultValue)
+    }
+
+    static func family(_ key: String, defaultValue: String) -> String {
+        localized("Family", key, defaultValue: defaultValue)
+    }
+
+    static func common(_ key: String, defaultValue: String) -> String {
+        localized("Common", key, defaultValue: defaultValue)
     }
 
     static func format(
+        _ table: String,
         _ key: String,
         defaultValue: String,
         _ arguments: CVarArg...
     ) -> String {
         String(
-            format: localized(key, defaultValue: defaultValue),
+            format: localized(table, key, defaultValue: defaultValue),
             arguments: arguments
         )
     }

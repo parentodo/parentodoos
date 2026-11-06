@@ -65,7 +65,7 @@ final class SettingViewModel {
         guard !isLoggingOut else { return }
         logoutError = nil
         guard let uid = appState.currentUserUID, let userRepository else {
-            logoutError = AppStrings.localized(
+            logoutError = AppStrings.settings(
                 "settings.leave.unavailable",
                 defaultValue: "Family information could not be loaded. Try again shortly."
             )
@@ -74,7 +74,7 @@ final class SettingViewModel {
         do {
             guard let familyID = try await userRepository.fetchFamilyId(uid: uid),
                   !familyID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                logoutError = AppStrings.localized(
+                logoutError = AppStrings.settings(
                     "settings.leave.unavailable",
                     defaultValue: "Family information was not found. Set up a family first."
                 )
@@ -85,7 +85,7 @@ final class SettingViewModel {
             confirmationAction = .leaveFamily
             showLogoutConfirmation = true
         } catch {
-            logoutError = AppStrings.localized(
+            logoutError = AppStrings.settings(
                 "settings.leave.unavailable",
                 defaultValue: "Family information could not be loaded. Try again shortly."
             )
@@ -106,7 +106,7 @@ final class SettingViewModel {
             appState.currentUserUID = nil
             appState.currentFlow = .login
         } catch {
-            logoutError = AppStrings.localized(
+            logoutError = AppStrings.settings(
                 "settings.logout.failed",
                 defaultValue: "Logout could not be completed. Try again."
             )
@@ -121,7 +121,7 @@ final class SettingViewModel {
               let memberID = confirmedLeaveMemberID,
               let uid = appState.currentUserUID,
               let familyRepository else {
-            logoutError = AppStrings.localized(
+            logoutError = AppStrings.settings(
                 "settings.leave.unavailable",
                 defaultValue: "Family information could not be loaded. Try again shortly."
             )
@@ -137,7 +137,7 @@ final class SettingViewModel {
             appState.pendingMagicLinkURL = nil
             appState.currentFlow = .onboarding
         } catch {
-            logoutError = AppStrings.localized(
+            logoutError = AppStrings.settings(
                 "settings.leave.failed",
                 defaultValue: "Leaving the family failed. Try again."
             )
@@ -151,7 +151,7 @@ final class SettingViewModel {
         guard let uid = appState.currentUserUID,
               let userRepo = userRepository,
               let familyRepo = familyRepository else {
-            inviteError = AppStrings.localized(
+            inviteError = AppStrings.settings(
                 "settings.invite.unavailable",
                 defaultValue: "Invites are unavailable. Check the family setup."
             )
@@ -164,7 +164,7 @@ final class SettingViewModel {
             do {
                 guard let familyId = try await userRepo.fetchFamilyId(uid: uid),
                       !familyId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    inviteError = AppStrings.localized(
+                    inviteError = AppStrings.settings(
                         "settings.invite.family_missing",
                         defaultValue: "Family was not found. Set up a family first."
                     )
@@ -174,7 +174,7 @@ final class SettingViewModel {
                 let invitationPath = "\(ParentodoApp.inviteBaseURL)\(ParentodoApp.invitePath)"
                 inviteURL = "\(invitationPath)\(result.token)?c=\(result.shortCode)"
             } catch {
-                inviteError = AppStrings.localized(
+                inviteError = AppStrings.settings(
                     "settings.invite.failed",
                     defaultValue: "The invite link could not be created. Try again."
                 )

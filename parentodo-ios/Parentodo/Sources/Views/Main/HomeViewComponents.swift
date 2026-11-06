@@ -99,10 +99,10 @@ struct AdBannerView: View {
                 .frame(height: HomeViewLayout.adHeight)
             HStack {
                 VStack(alignment: .leading, spacing: HomeViewLayout.compactTextSpacing) {
-                    Text(AppStrings.localized("home.ad.label", defaultValue: "AD"))
+                    Text(AppStrings.home("home.ad.label", defaultValue: "AD"))
                         .parentodoFont(10, weight: .bold)
                         .foregroundColor(.secondary)
-                    Text(AppStrings.localized("home.ad.copy", defaultValue: "Supporting your safe family trips."))
+                    Text(AppStrings.home("home.ad.copy", defaultValue: "Supporting your safe family trips."))
                         .parentodoFont(14, weight: .medium)
                         .foregroundColor(.primary.opacity(0.8))
                 }
@@ -126,7 +126,7 @@ struct RescheduleHeaderView: View {
             withAnimation(.easeInOut(duration: 0.2)) { isExpanded.toggle() }
         } label: {
             HStack(spacing: DSSpacing.gapSm) {
-                Text(AppStrings.localized("home.rescheduled.title", defaultValue: "Rescheduled"))
+                Text(AppStrings.home("home.rescheduled.title", defaultValue: "Rescheduled"))
                     .parentodoFont(15, weight: .medium)
                     .foregroundColor(.primary)
                 Text("\(count)")
@@ -168,7 +168,7 @@ struct TimeSectionHeader: View {
                     .foregroundColor(isAddDisabled ? Color.onboardingBorder : Color(hex: 0xE64042))
             }
             .disabled(isAddDisabled)
-            .accessibilityLabel(AppStrings.localized("home.accessibility.add_todo", defaultValue: "Add todo"))
+            .accessibilityLabel(AppStrings.home("home.accessibility.add_todo", defaultValue: "Add todo"))
             .accessibilityIdentifier("home-add-todo-button")
         }
         .padding(.horizontal, DSSpacing.screenMarginMd)
@@ -187,17 +187,17 @@ struct HomeSelectionHeader: View {
 
     var body: some View {
         HStack(spacing: DSSpacing.gapSm) {
-            Text(AppStrings.format("home.selection.selected_count", defaultValue: "%d selected", selectedCount))
+            Text(AppStrings.format("Home", "home.selection.selected_count", defaultValue: "%d selected", selectedCount))
             .font(.zenMaru(20, relativeTo: .title3))
             .foregroundStyle(Color.onboardingHeadingText)
             Spacer()
             selectionHeaderPill(
-                title: AppStrings.localized("home.selection.select_all", defaultValue: "Select all"),
+                title: AppStrings.home("home.selection.select_all", defaultValue: "Select all"),
                 identifier: "home-selection-select-all",
                 action: onSelectAll
             )
             selectionHeaderPill(
-                title: AppStrings.localized("home.selection.cancel", defaultValue: "Cancel"),
+                title: AppStrings.home("home.selection.cancel", defaultValue: "Cancel"),
                 identifier: "home-selection-cancel",
                 action: onCancel
             )
@@ -231,12 +231,12 @@ struct HomeSelectionActionBar: View {
     var body: some View {
         HStack(spacing: DSSpacing.gapSm) {
             selectionActionButton(
-                title: AppStrings.localized("home.lifecycle.complete", defaultValue: "Complete"),
+                title: AppStrings.home("home.lifecycle.complete", defaultValue: "Complete"),
                 identifier: "home-selection-complete",
                 action: onComplete
             )
             selectionActionButton(
-                title: AppStrings.localized("home.lifecycle.delete", defaultValue: "Delete"),
+                title: AppStrings.home("home.lifecycle.delete", defaultValue: "Delete"),
                 identifier: "home-selection-delete",
                 action: onDelete
             )

@@ -18,7 +18,7 @@ struct InvitePromptView: View {
 
                     VStack(spacing: DSSpacing.gapSm) {
                         Text(
-                            AppStrings.localized(
+                            AppStrings.onboarding(
                                 "onboarding.invite.title",
                                 defaultValue: "How would you like to start?"
                             )
@@ -29,7 +29,7 @@ struct InvitePromptView: View {
                         .accessibilityAddTraits(.isHeader)
 
                         Text(
-                            AppStrings.localized(
+                            AppStrings.onboarding(
                                 "onboarding.invite.subtitle",
                                 defaultValue: "Join a family with an invite code, or create a new family " +
                                     "for your household."
@@ -40,7 +40,7 @@ struct InvitePromptView: View {
                         .multilineTextAlignment(.center)
 
                         Text(
-                            AppStrings.localized(
+                            AppStrings.onboarding(
                                 "onboarding.invite.sharing_note",
                                 defaultValue: "Family members can share the same Todos and child profiles."
                             )
@@ -59,7 +59,7 @@ struct InvitePromptView: View {
 
             VStack(spacing: DSSpacing.gapSm) {
                 OnboardingPrimaryActionButton(
-                    title: AppStrings.localized(
+                    title: AppStrings.onboarding(
                         "onboarding.invite.action.join",
                         defaultValue: "Join with an invite code"
                     ),
@@ -67,10 +67,7 @@ struct InvitePromptView: View {
                     action: onYes
                 )
                 OnboardingSecondaryActionButton(
-                    title: AppStrings.localized(
-                        "onboarding.invite.action.create",
-                        defaultValue: "Start a new family"
-                    ),
+                    title: AppStrings.onboarding("onboarding.invite.action.create", defaultValue: "Start a new family"),
                     identifier: "invite-no-start-fresh",
                     systemImage: "plus.circle",
                     action: onNo

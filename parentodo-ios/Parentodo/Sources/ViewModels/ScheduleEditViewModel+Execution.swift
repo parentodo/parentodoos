@@ -4,7 +4,7 @@ extension ScheduleEditViewModel {
     func executeShift(mode: ShiftMode) async {
         guard validateDatePickerSelection() else { return }
         guard let shift = liveTodoAndTargetDate(
-            invalidTargetMessage: AppStrings.localized(
+            invalidTargetMessage: AppStrings.guides(
                 "schedule.error.invalid_target_date",
                 defaultValue: "The selected schedule date is invalid."
             )
@@ -28,7 +28,7 @@ extension ScheduleEditViewModel {
     func executeCustomShift() async {
         guard validateDatePickerSelection() else { return }
         guard let shift = liveTodoAndTargetDate(
-            invalidTargetMessage: AppStrings.localized(
+            invalidTargetMessage: AppStrings.guides(
                 "schedule.error.invalid_target_date",
                 defaultValue: "The selected schedule date is invalid."
             )
@@ -49,7 +49,7 @@ extension ScheduleEditViewModel {
         invalidTargetMessage: String
     ) -> (live: Todo, targetDate: Date)? {
         guard let live = store.todos.first(where: { $0.id == todo.id }) else {
-            errorMessage = AppStrings.localized(
+            errorMessage = AppStrings.guides(
                 "schedule.error.todo_unavailable",
                 defaultValue: "The selected Todo is no longer available."
             )
@@ -68,7 +68,7 @@ extension ScheduleEditViewModel {
         }
         guard hasStepperChanges else { return nil }
         guard let base = Date.fromISODateString(live.windowStart) else {
-            errorMessage = AppStrings.localized(
+            errorMessage = AppStrings.guides(
                 "schedule.error.invalid_start_date",
                 defaultValue: "The current Todo has an invalid start date."
             )
@@ -137,7 +137,7 @@ extension ScheduleEditViewModel {
         guard !unsupportedFields.isEmpty else { return true }
 
         errorMessage = AppStrings.format(
-            "schedule.error.unsupported_fields",
+            "Guides", "schedule.error.unsupported_fields",
             defaultValue: "Schedule edits support date-only changes. Unsupported fields: %@.",
             unsupportedFields.joined(separator: ", ")
         )
@@ -148,7 +148,7 @@ extension ScheduleEditViewModel {
 
     func validateGuideIntervalSelection() -> Bool {
         guard let shift = liveTodoAndTargetDate(
-            invalidTargetMessage: AppStrings.localized(
+            invalidTargetMessage: AppStrings.guides(
                 "schedule.error.invalid_schedule",
                 defaultValue: "The selected Todo has an invalid schedule."
             )

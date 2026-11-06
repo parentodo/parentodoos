@@ -15,7 +15,7 @@ extension ChildProfileView {
                 if draft.birthDate == nil {
                     Button(action: prepareDatePicker) {
                         Label(
-                            AppStrings.localized(
+                            AppStrings.onboarding(
                                 "onboarding.child_profile.date.choose",
                                 defaultValue: "Choose a date"
                             ),
@@ -42,10 +42,7 @@ extension ChildProfileView {
                     }
                     .foregroundStyle(Color.onboardingSecondaryText)
                     .accessibilityLabel(
-                        AppStrings.localized(
-                            "onboarding.child_profile.date.clear",
-                            defaultValue: "Clear date"
-                        )
+                        AppStrings.onboarding("onboarding.child_profile.date.clear", defaultValue: "Clear date")
                     )
                     .accessibilityIdentifier("onboarding-child-date-clear")
                 }
@@ -118,20 +115,14 @@ extension ChildProfileView {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(
-                        AppStrings.localized(
-                            "app.action.cancel",
-                            defaultValue: "Cancel"
-                        )
+                        AppStrings.common("app.action.cancel", defaultValue: "Cancel")
                     ) {
                         isDatePickerPresented = false
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(
-                        AppStrings.localized(
-                            "app.action.done",
-                            defaultValue: "Done"
-                        ),
+                        AppStrings.common("app.action.done", defaultValue: "Done"),
                         action: confirmDate
                     )
                     .accessibilityIdentifier("onboarding-child-date-done")
@@ -143,15 +134,9 @@ extension ChildProfileView {
 
     var dateFieldTitle: String {
         if draft.isBorn {
-            return AppStrings.localized(
-                "onboarding.child_profile.date.birthday",
-                defaultValue: "Birth date"
-            )
+            return AppStrings.onboarding("onboarding.child_profile.date.birthday", defaultValue: "Birth date")
         }
-        return AppStrings.localized(
-            "onboarding.child_profile.date.due",
-            defaultValue: "Expected date"
-        )
+        return AppStrings.onboarding("onboarding.child_profile.date.due", defaultValue: "Expected date")
     }
 
     private func statusButton(for option: BirthStatus) -> some View {
@@ -223,15 +208,9 @@ private enum BirthStatus: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .born:
-            return AppStrings.localized(
-                "onboarding.child_profile.status.born",
-                defaultValue: "Born"
-            )
+            return AppStrings.onboarding("onboarding.child_profile.status.born", defaultValue: "Born")
         case .expecting:
-            return AppStrings.localized(
-                "onboarding.child_profile.status.expecting",
-                defaultValue: "Expecting"
-            )
+            return AppStrings.onboarding("onboarding.child_profile.status.expecting", defaultValue: "Expecting")
         }
     }
 }

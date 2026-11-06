@@ -15,17 +15,17 @@ struct StartView: View {
             }
 
             VStack(spacing: 20) {
-                Text(AppStrings.localized("app.name", defaultValue: "Parentodo"))
+                Text(AppStrings.common("app.name", defaultValue: "Parentodo"))
                     .font(.zenMaru(40, relativeTo: .largeTitle))
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
 
                 VStack(spacing: 0) {
-                    Text(AppStrings.localized("onboarding.start.tagline1", defaultValue: "Everything parents"))
+                    Text(AppStrings.onboarding("onboarding.start.tagline1", defaultValue: "Everything parents"))
                         .font(.zenMaru(20, relativeTo: .title3))
                         .foregroundStyle(.white)
                         .lineSpacing(12)
-                    Text(AppStrings.localized("onboarding.start.tagline2", defaultValue: "need to do, in one place"))
+                    Text(AppStrings.onboarding("onboarding.start.tagline2", defaultValue: "need to do, in one place"))
                         .font(.zenMaru(20, relativeTo: .title3))
                         .foregroundStyle(.white)
                         .lineSpacing(12)
@@ -40,7 +40,7 @@ struct StartView: View {
             Button {
                 appState.currentFlow = .login
             } label: {
-                Text(AppStrings.localized("onboarding.start.next", defaultValue: "Next"))
+                Text(AppStrings.onboarding("onboarding.start.next", defaultValue: "Next"))
                     .font(.zenMaru(16, relativeTo: .headline))
                     .foregroundStyle(Color.onboardingPrimaryActionForeground)
                     .frame(maxWidth: .infinity)
