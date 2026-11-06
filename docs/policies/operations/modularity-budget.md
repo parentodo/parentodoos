@@ -1,0 +1,55 @@
+# 도메인 예산(modularity budget) 가드
+
+`scripts/check-modularity.js`는 파일 하나가 도메인별 상한을 넘지 않게 지키는 가드다. preflight check 16(`check_modularity_budgets`)이 이 스크립트를 호출하므로, 여기서 실패하면 `local-build.sh`도 진행하지 않는다.
+
+## 무엇을 강제하나
+
+`scripts/modularity-budgets.json`이 두 부분을 정의한다.
+
+- `rules`: 도메인별 상한. glob과 `maxLines`(또는 카탈로그용 `maxKeys`), `ignoreCommentOnlyLines`를 가진다. 테스트·UI 테스트 400, `functions/**/*.js` 400, `scripts/*.sh` 500, `scripts/*.js` 600, `*.xcstrings` 120 keys.
+- `baseline`: 상한을 넘는 파일의 **명시적 예외** 목록. `{ "lines": N, "reason": "..." }` 형식이다.
+
+한 파일이 여러 rule에 걸리면 가장 큰 상한이 적용된다. 예외가 있는 파일도 기록된 줄 수를 넘으면 실패한다. 예외는 "지금 크기를 동결"하는 것이지 "무제한 허용"이 아니다.
+
+## 실패 방향 세 가지
+
+1. **예산 초과** — 상한도 baseline도 넘겼다. `split by domain, or record a deliberate exception with --update-baseline`이 출력된다.
+2. **이유 없음** — baseline 항목에 `reason`이 없거나 공백뿐이다. `baseline entry needs a reason (why this file is allowed to stay over budget)`이 출력되고, 측정 전에 멈춘다.
+3. **오래된 예외** — baseline에 있는데 이미 예산 안으로 들어왔거나(`39 is inside the 400 budget`) 더 이상 측정되지 않는다(`no longer measured (file moved or deleted)`). 이 방향이 없으면 예외 목록이 실제보다 커지고, 이유 문장은 사실이 아니게 된다.
+
+## 예외 추가하기
+
+```bash
+node scripts/check-modularity.js --update-baseline
+```
+
+이 명령은 **예산을 넘는 파일만** 다시 기록하고, 기존 항목의 `reason`은 보존한다. 새 항목은 `reason`이 빈 문자열로 들어오므로 같은 실행이 곧바로 exit 1로 끝나며 채워야 할 파일을 알려준다. `reason`을 한 줄로 채우고 다시 실행해 exit 0을 확인한다.
+
+**이유가 필수인 이유.** 이유가 없으면 예외는 왜 존재하는지 아무도 모르는 채로 남는다. 6개월 뒤 그 파일을 읽는 사람은 그것이 의도된 예외인지 잊힌 부채인지 판단할 수 없고, 결국 손대지 않는다. 한 줄 이유는 그 판단을 가능하게 만든다. 무엇인지(단일 suite 통합 테스트, table-driven 하네스, 생성 파일, 벤더 스크립트)와 왜 쪼개지 않는지를 사실만 적는다.
+
+## 예외 없애기
+
+파일을 도메인별로 쪼갰으면 그 항목도 같이 지운다. 지우지 않으면 3번 방향(오래된 예외)으로 가드가 실패한다. `--update-baseline`은 예산을 넘는 파일만 남기므로, 쪼갠 뒤 한 번 돌리면 정리가 끝난다.
+
+- 테스트 파일 분할은 suite 단위 span 이동 + 컴파일 게이트로 한다. [[skills/swift-test-file-domain-split]] 절차를 따른다.
+- 파일을 삭제·이동했을 때도 같은 규칙이다. baseline에 경로가 남아 있으면 측정되지 않는 항목이 되어 실패한다.
+
+## 현재 예외 6개
+
+| 파일 | 줄 수 | 이유 |
+|------|------|------|
+| `ParentodoTests/FamilyDataStoreChainShiftTransactionTests.swift` | 401 | 단일 suite가 chain-shift 트랜잭션 계약 하나를 고정 |
+| `ParentodoTests/FamilyDataStoreMutationOwnershipTests.swift` | 427 | 단일 suite가 mutation 소유권 규칙을 고정 |
+| `ParentodoTests/GuideShiftNotificationTests.swift` | 409 | 단일 suite가 Guide→알림 체인 하나를 검증 |
+| `ParentodoTests/FamilyDataStoreCreateValidationTests.swift` | 480 | 단일 suite이고 fixture가 suite 스코프라 쪼개면 suite 정체성이 깨짐 |
+| `ParentodoTests/Integration/FamilyRepositoryIntegrationTests.swift` | 555 | 단일 suite 에뮬레이터 파일이고 E2E 테스트가 family 하나를 공유 시드 |
+| `ParentodoTests/Integration/GuideShiftNotificationEmulatorTests.swift` | 483 | 긴 E2E 테스트 3개가 에뮬레이터 fixture 하나를 공유해 쪼개도 격리가 늘지 않음 |
+
+## 확인 명령
+
+```bash
+node scripts/check-modularity.js        # 가드 실행 (exit 0이면 통과)
+node scripts/check-modularity.js --list # 파일별 측정값과 적용 상한
+./scripts/preflight-doctor.sh --no-fix  # check 16 포함
+node --test scripts/check-modularity.test.js
+```
