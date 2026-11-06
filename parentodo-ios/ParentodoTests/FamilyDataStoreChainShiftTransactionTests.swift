@@ -351,18 +351,6 @@ private func makeTransactionTodo(
     )
 }
 
-private func unsupportedFieldsMessage(_ fields: String...) -> String {
-    "Schedule shifts only support year, month, week, and day components. "
-        + "Unsupported fields: \(fields.joined(separator: ", "))."
-}
-
-private func invalidDatePayloadMessage(field: String, value: String) -> String {
-    "Schedule shifts require date-only Gregorian YYYY-MM-DD values. \(field) was '\(value)'."
-}
-
-private func invalidWindowOrderMessage() -> String {
-    "Todo schedule start must be on or before the end date."
-}
 @MainActor
 private func configureStoreActor(_ store: FamilyDataStore) {
     store.currentUserId = "user-1"
