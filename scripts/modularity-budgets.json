@@ -39,10 +39,6 @@
     }
   ],
   "baseline": {
-    "parentodo-ios/ParentodoTests/FamilyDataStoreChainShiftTransactionTests.swift": {
-      "lines": 401,
-      "reason": "single suite pinning one chain-shift transaction contract"
-    },
     "parentodo-ios/ParentodoTests/FamilyDataStoreCreateValidationTests.swift": {
       "lines": 480,
       "reason": "single suite whose fixtures are suite-scoped; splitting would break suite identity"
@@ -50,10 +46,6 @@
     "parentodo-ios/ParentodoTests/FamilyDataStoreMutationOwnershipTests.swift": {
       "lines": 427,
       "reason": "single suite pinning mutation ownership rules"
-    },
-    "parentodo-ios/ParentodoTests/GuideShiftNotificationTests.swift": {
-      "lines": 409,
-      "reason": "single suite walking one guide-to-notification chain"
     },
     "parentodo-ios/ParentodoTests/Integration/FamilyRepositoryIntegrationTests.swift": {
       "lines": 555,
