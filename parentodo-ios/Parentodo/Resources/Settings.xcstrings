@@ -513,19 +513,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Join my family on Parentodo! %@"
+            "value": "Join my family on ParenTodo! %@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parentodoで家族に参加してください！%@"
+            "value": "ParenTodoで家族に参加してください！%@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parentodo에서 우리 가족에 참여해 주세요! %@"
+            "value": "ParenTodo에서 우리 가족에 참여해 주세요! %@"
           }
         }
       }

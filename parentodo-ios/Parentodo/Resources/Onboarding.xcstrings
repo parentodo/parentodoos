@@ -2054,19 +2054,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start using Parentodo"
+            "value": "Start using ParenTodo"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parentodoを始める"
+            "value": "ParenTodoを始める"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parentodo 시작하기"
+            "value": "ParenTodo 시작하기"
           }
         }
       }

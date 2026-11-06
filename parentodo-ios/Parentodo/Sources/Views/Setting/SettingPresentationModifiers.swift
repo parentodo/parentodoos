@@ -85,7 +85,7 @@ struct InvitePresentationModifier: ViewModifier {
         String(
             format: AppStrings.settings(
                 "settings.invite.share_message",
-                defaultValue: "Join my family on Parentodo! %@"
+                defaultValue: "Join my family on ParenTodo! %@"
             ),
             inviteURL
         )

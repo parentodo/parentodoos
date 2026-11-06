@@ -117,7 +117,7 @@ struct OnboardingCompletionView: View {
             }
 
             OnboardingBottomBar(
-                title: AppStrings.onboarding("onboarding.completion.action", defaultValue: "Start using Parentodo"),
+                title: AppStrings.onboarding("onboarding.completion.action", defaultValue: "Start using ParenTodo"),
                 identifier: "onboarding-completion-continue",
                 action: onContinue
             )
