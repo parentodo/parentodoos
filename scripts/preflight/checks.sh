@@ -220,7 +220,7 @@ check_script_tests() {
     record script_tests info true false "skipped: no fixtures" none
     return
   fi
-  if (cd "$root" && node --test scripts/local-build.test.js scripts/check-modularity.test.js scripts/preflight-doctor.test.js scripts/generate-tokens.test.js scripts/check-split-equivalence.test.js scripts/check-schemes.test.js scripts/check-functions-runtime.test.js >/dev/null 2>&1); then
+  if (cd "$root" && node --test scripts/local-build.test.js scripts/check-modularity.test.js scripts/preflight-doctor.test.js scripts/generate-tokens.test.js scripts/check-split-equivalence.test.js scripts/check-schemes.test.js scripts/check-functions-runtime.test.js parentodo-ios/scripts/gate-stamp.test.js >/dev/null 2>&1); then
     ok "script tests pass"
     record script_tests warn true false "script tests pass" none
     return
