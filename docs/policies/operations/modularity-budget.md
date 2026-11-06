@@ -50,6 +50,13 @@ node scripts/check-modularity.js --update-baseline
 ```bash
 node scripts/check-modularity.js        # 가드 실행 (exit 0이면 통과)
 node scripts/check-modularity.js --list # 파일별 측정값과 적용 상한
+node scripts/check-modularity.js --coverage  # 확장자·최상위 디렉터리별로 어떤 규칙이 측정하는지
 ./scripts/preflight-doctor.sh --no-fix  # check 16 포함
 node --test scripts/check-modularity.test.js
 ```
+
+## 커버리지 확인 (--coverage)
+
+새 규칙을 추가하기 전에, 또는 측정되지 않는 영역이 의심될 때 `--coverage`를 돌린다. 출력은 확장자별·최상위 디렉터리별로 `measured`(규칙이 측정하는 파일 수), `unmeasured`(어떤 규칙도 측정하지 않는 파일 수), `largest`(측정된 최대 크기), 그리고 측정되지 않는 파일 예시 2개를 보여준다. 정렬이 고정되어 있어 그대로 문서에 붙일 수 있다.
+
+이 모드로 찾은 실제 사례가 `ArchitectureRules/`다. 아키텍처 검사기를 만드는 Swift 파일들이 어떤 규칙에도 걸리지 않아, 레이어를 강제하는 코드가 유일하게 강제되지 않는 코드였다. 지금은 `swift-arch` 규칙이 덮는다.

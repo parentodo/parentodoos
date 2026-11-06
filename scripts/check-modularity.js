@@ -3,6 +3,7 @@
 //   node scripts/check-modularity.js                 fail on a file over its budget
 //   node scripts/check-modularity.js --update-baseline
 //   node scripts/check-modularity.js --list
+//   node scripts/check-modularity.js --coverage
 
 const fs = require("node:fs");
 const path = require("node:path");
@@ -122,6 +123,53 @@ function staleBaselineEntries(baseline, measured) {
   return stale;
 }
 
+function coverageReport(config, files, root = REPO_ROOT) {
+  const measured = measure(config, files, root);
+  const rows = (keyFor) => {
+    const groups = new Map();
+    for (const file of files) {
+      const key = keyFor(file);
+      if (!groups.has(key)) groups.set(key, { key, measured: 0, unmeasured: 0, largest: 0, examples: [] });
+      const row = groups.get(key);
+      const got = measured.get(file);
+      if (got) {
+        row.measured += 1;
+        if (got.size > row.largest) row.largest = got.size;
+      } else {
+        row.unmeasured += 1;
+        row.examples.push(file);
+      }
+    }
+    return [...groups.values()]
+      .map((row) => ({ ...row, examples: row.examples.sort().slice(0, 2) }))
+      .sort((a, b) => a.key.localeCompare(b.key));
+  };
+  return {
+    byExtension: rows((file) => {
+      const ext = path.extname(file);
+      return ext === "" ? "(none)" : ext;
+    }),
+    byDirectory: rows((file) => file.split("/")[0] || "."),
+  };
+}
+
+function formatCoverage(coverage) {
+  const lines = [];
+  const section = (title, rows) => {
+    lines.push(`[modularity] coverage ${title}`);
+    lines.push(`  ${"scope".padEnd(24)}${"measured".padStart(9)}${"unmeasured".padStart(12)}${"largest".padStart(9)}  examples of unmeasured`);
+    for (const row of rows) {
+      const examples = row.examples.length > 0 ? row.examples.join(", ") : "-";
+      lines.push(
+        `  ${row.key.padEnd(24)}${String(row.measured).padStart(9)}${String(row.unmeasured).padStart(12)}${String(row.largest).padStart(9)}  ${examples}`,
+      );
+    }
+  };
+  section("by extension", coverage.byExtension);
+  section("by top-level directory", coverage.byDirectory);
+  return lines.join("\n");
+}
+
 function main(argv) {
   const config = JSON.parse(fs.readFileSync(BUDGETS_PATH, "utf8"));
   const baseline = config.baseline || {};
@@ -131,6 +179,11 @@ function main(argv) {
     return 1;
   }
   const measured = measure(config, walk(REPO_ROOT));
+
+  if (argv.includes("--coverage")) {
+    console.log(formatCoverage(coverageReport(config, walk(REPO_ROOT))));
+    return 0;
+  }
 
   if (argv.includes("--update-baseline")) {
     const next = {};
@@ -189,4 +242,4 @@ if (require.main === module) {
   process.exit(main(process.argv.slice(2)));
 }
 
-module.exports = { globToRegExp, measure, walk, validateBaseline, staleBaselineEntries };
+module.exports = { globToRegExp, measure, walk, validateBaseline, staleBaselineEntries, coverageReport, formatCoverage };
