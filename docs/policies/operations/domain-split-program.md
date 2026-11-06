@@ -12,8 +12,8 @@
 
 | 대상 | 이전 | 이후 | 병합 |
 |---|---|---|---|
-| 문자열 카탈로그 | 단일 `Localizable.xcstrings` 355키 | 도메인별 8개 테이블(`Auth`, `Common`, `Family`, `Guides`, `Home`, `Onboarding`, `Settings`, `Todos`) + `AppStrings` 접근자 | `3e35bbd` (unit 3) |
-| `TwoTrackReminderTests.swift` | 2107줄 단일 파일 | 11개 도메인 파일 2061줄 (병합 커밋 `e59ba52`) | unit 9 |
+| 문자열 카탈로그 | 단일 `Localizable.xcstrings` 355키 (분할 후 삭제된 역사 파일) | 도메인별 8개 테이블(`Auth`, `Common`, `Family`, `Guides`, `Home`, `Onboarding`, `Settings`, `Todos`) + `AppStrings` 접근자 | `3e35bbd` (unit 3) |
+| `TwoTrackReminderTests.swift` | 2107줄 단일 파일 | 12개 파일 2061줄: 도메인 11개 + `ReminderTestSupport.swift` 38줄 (병합 커밋 `e59ba52`) | unit 9 |
 | `SettingView` / `HomeView` | 화면당 단일 파일 | `SettingView+Header`·`+Sections`·`+Rows`, `HomeView+Sections`·`+Selection` 확장 파일 | unit 4 (`daeda53`, `58ddd9e`) |
 | `AppLayerCoverageTests` | 단일 파일 | 도메인별 파일 + `AppLayerTestSupport` (71개 테스트 보존) | `e06bc7d` |
 
@@ -70,7 +70,7 @@
 | `ParentodoTests/Integration/FamilyRepositoryIntegrationTests.swift` | 555 | 400 | 단일 스위트. 39줄 픽스처를 빼도 543줄이고, 시나리오별 분할은 같은 패밀리를 에뮬레이터에 다시 시드한다 |
 | `ParentodoTests/Integration/GuideShiftNotificationEmulatorTests.swift` | 483 | 400 | 단일 스위트의 E2E 3건. 헬퍼가 3줄뿐이고, 테스트별 분할은 공유 시드를 매번 다시 만든다 |
 
-예외는 늘리는 방향이 아니라 줄이는 방향으로 관리한다. 2026-11-06에 `FamilyDataStoreChainShiftTransactionTests`(401→388)와 `GuideShiftNotificationTests`(454→334)를 예산 안으로 줄여 두 항목을 삭제했고, 이때 baseline에 항목이 남아 있으면 `stale baseline entry`로 가드가 실패하는 것을 먼저 확인한 뒤 삭제했다.
+예외는 늘리는 방향이 아니라 줄이는 방향으로 관리한다. 2026-11-06에 `FamilyDataStoreChainShiftTransactionTests`(401→389줄)와 `GuideShiftNotificationTests`(454→334줄)를 예산 안으로 줄여 두 항목을 삭제했고, 이때 baseline에 항목이 남아 있으면 `stale baseline entry`로 가드가 실패하는 것을 먼저 확인한 뒤 삭제했다.
 
 ## 4. 가장 많은 시간을 잡아먹은 함정
 
@@ -84,3 +84,10 @@
 - 예외 4개는 `ParentodoTests` 파일로, 테스트 분할 큐(peer B)에 속한다. 예외 2개(`ArchitectureVisitor`, `LayerConfig`)는 위 이유로 수용한다.
 - 분할 이후 새 파일을 추가할 때는 같은 게이트(lint → 테스트 → 모듈성 가드 → 실제 스킴 실행)를 유지한다.
 - 이 문서는 마감 기록이며, 현재 동작 계약은 [[policies/architecture/software-architecture]]와 코드·테스트가 기준이다.
+
+## 6. 수치 감사 이력
+
+2026-11-06에 이 문서의 모든 수치를 git log, git show, wc -l, node scripts/check-modularity.js로 다시 유도했다. 그때 고친 값은 두 곳이다.
+
+- TwoTrackReminderTests 분할 결과를 "도메인 11개"에서 "12개 파일(도메인 11 + ReminderTestSupport 38줄)"로 바로잡았다. 병합 통계가 12개 신규 파일을 보여 준다.
+- 예외를 삭제한 두 스위트의 줄 수를 wc 기준으로 통일했다(401→389, 454→334). 예산 가드는 주석을 제외하고 세므로 같은 파일을 388과 290으로 더 작게 계산한다.
