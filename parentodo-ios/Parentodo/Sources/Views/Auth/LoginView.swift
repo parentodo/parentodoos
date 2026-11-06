@@ -26,7 +26,7 @@ struct LoginView: View {
                 .scaledToFit()
                 .frame(height: 120)
 
-            Text(AppStrings.common("app.name", defaultValue: "Parentodo"))
+            Text(AppStrings.common("app.name", defaultValue: "ParenTodo"))
                 .font(.zenMaru(32))
                 .foregroundStyle(Color.parentodoPink)
 
