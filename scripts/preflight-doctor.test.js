@@ -34,7 +34,24 @@ function makeFixture(t) {
   }
   fs.writeFileSync(path.join(iosDir, "GoogleService-Info-dev.plist"), "source\n");
   fs.writeFileSync(path.join(iosDir, "Parentodo", "Resources", "GoogleService-Info.plist"), "generated\n");
-  fs.writeFileSync(path.join(iosDir, "project.yml"), "DEBUG_INFORMATION_FORMAT: dwarf-with-dsym\n");
+  fs.writeFileSync(
+    path.join(iosDir, "project.yml"),
+    [
+      "DEBUG_INFORMATION_FORMAT: dwarf-with-dsym",
+      "schemes:",
+      "  Parentodo:",
+      "    test:",
+      "      targets:",
+      "        - ParentodoTests",
+      "  ParentodoUITests:",
+      "    test:",
+      "      targets:",
+      "        - ParentodoUITests",
+      "      environmentVariables:",
+      '        PARENTODO_EMULATOR_PORT_OFFSET: "$(PARENTODO_EMULATOR_PORT_OFFSET)"',
+      "",
+    ].join("\n"),
+  );
 
   writeExecutable(
     path.join(binDir, "git"),
@@ -56,6 +73,8 @@ esac
     path.join(binDir, "firebase"),
     "#!/bin/bash\nif [ \"${1:-}\" = use ]; then printf '%s\\n' 'parentodo-4e4c6 (current)'; fi\n",
   );
+  writeExecutable(path.join(scriptsDir, "check-split-equivalence.js"), "process.exit(0)\n");
+  writeExecutable(path.join(scriptsDir, "check-schemes.js"), "process.exit(0)\n");
   writeExecutable(
     path.join(binDir, "pgrep"),
     "#!/bin/bash\nif [ \"${1:-}\" = -fl ] && [ \"${2:-}\" = xcodebuild ]; then printf '%s\\n' '999 xcodebuild'; exit 0; fi\nexit 1\n",
