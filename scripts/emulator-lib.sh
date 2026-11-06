@@ -3,15 +3,61 @@
 # Source this file from other scripts; do NOT execute directly.
 # The sourcing script controls set -euo pipefail.
 
-EMU_STATE_DIR="/tmp/parentodo-emulators"
-EMU_LOCK_DIR="/tmp/parentodo-emulators.lock"
-EMU_PID_FILE="$EMU_STATE_DIR/emu.pid"
-EMU_OWNER_FILE="$EMU_STATE_DIR/owner"
+# Per-worktree scoping. Firebase only auto-picks a free port for the hub, the UI
+# and logging; auth, firestore and functions keep the port in the config. Two
+# worktrees therefore need their own config with offset ports, or the second
+# suite refuses to start. The primary checkout keeps the historical ports.
+EMU_SLUG=""
+EMU_PORT_OFFSET=0
+EMU_STATE_DIR=""
+EMU_LOCK_DIR=""
+EMU_PID_FILE=""
+EMU_OWNER_FILE=""
+EMU_REPO_FILE=""
+EMU_CONFIG_FILE=""
+EMU_FIREBASE_CONFIG=""
+EMU_LOG_FILE=""
+EMU_UI_PORT=4000
+EMU_AUTH_PORT=9099
+EMU_FIRESTORE_PORT=8080
+EMU_FUNCTIONS_PORT=5001
 OLD_PID_FILE="/tmp/parentodo-emulators.pid"  # legacy cleanup
-EMU_REPO_FILE="$EMU_STATE_DIR/repo"
-EMU_CONFIG_FILE="$EMU_STATE_DIR/config"
 
 _EMU_I_STARTED=false
+_EMU_SCOPE_READY=false
+
+_emu_worktree_slug() {
+  basename "$1" | tr -cs 'A-Za-z0-9' '-' | sed 's/^-//; s/-$//' | cut -c1-40
+}
+
+_emu_port_offset() {
+  local slug="$1"
+  if [ "$slug" = "parentodoos" ]; then
+    printf '0'
+    return 0
+  fi
+  printf '%s' $(( ($(printf '%s' "$slug" | cksum | cut -d' ' -f1) % 40 + 1) * 10 ))
+}
+
+_emu_init_scope() {
+  local repo_dir="$1"
+  [ "$_EMU_SCOPE_READY" = true ] && return 0
+  EMU_SLUG=$(_emu_worktree_slug "$repo_dir")
+  EMU_PORT_OFFSET=$(_emu_port_offset "$EMU_SLUG")
+  EMU_STATE_DIR="/tmp/parentodo-emulators-$EMU_SLUG"
+  EMU_LOCK_DIR="$EMU_STATE_DIR.lock"
+  EMU_PID_FILE="$EMU_STATE_DIR/emu.pid"
+  EMU_OWNER_FILE="$EMU_STATE_DIR/owner"
+  EMU_REPO_FILE="$EMU_STATE_DIR/repo"
+  EMU_CONFIG_FILE="$EMU_STATE_DIR/config"
+  EMU_LOG_FILE="$EMU_STATE_DIR/emulators.log"
+  EMU_FIREBASE_CONFIG="$repo_dir/.firebase-emulators.$EMU_SLUG.json"
+  EMU_UI_PORT=$((4000 + EMU_PORT_OFFSET))
+  EMU_AUTH_PORT=$((9099 + EMU_PORT_OFFSET))
+  EMU_FIRESTORE_PORT=$((8080 + EMU_PORT_OFFSET))
+  EMU_FUNCTIONS_PORT=$((5001 + EMU_PORT_OFFSET))
+  _EMU_SCOPE_READY=true
+}
 _emu_canonical_repo_path() {
   (cd "$1" && pwd -P)
 }
@@ -50,11 +96,13 @@ _emu_log() {
 }
 
 emulators_running() {
-  local hub
-  hub=$(curl -s http://127.0.0.1:4400/emulators 2>/dev/null || true)
-  echo "$hub" | grep -q '"auth"' 2>/dev/null \
-    && echo "$hub" | grep -q '"firestore"' 2>/dev/null \
-    && echo "$hub" | grep -q '"functions"' 2>/dev/null
+  [ "$_EMU_SCOPE_READY" = true ] || _emu_init_scope "${REPO_DIR:-$PWD}"
+  local port
+  grep -q 'All emulators ready' "$EMU_LOG_FILE" 2>/dev/null || return 1
+  for port in "$EMU_AUTH_PORT" "$EMU_FIRESTORE_PORT" "$EMU_FUNCTIONS_PORT"; do
+    lsof -nP -tiTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1 || return 1
+  done
+  return 0
 }
 
 acquire_emulator_lock() {
@@ -100,7 +148,38 @@ clean_stale_emulator_state() {
 }
 
 managed_emulator_ports() {
-  echo "4000 4400 4500 5001 8080 9099 9150"
+  echo "$EMU_AUTH_PORT $EMU_FIRESTORE_PORT $EMU_FUNCTIONS_PORT"
+}
+
+_emu_write_config() {
+  local repo_dir="$1"
+  [ "$EMU_PORT_OFFSET" -eq 0 ] && return 0
+  node - "$repo_dir/firebase.json" "$EMU_FIREBASE_CONFIG" \
+    "$EMU_AUTH_PORT" "$EMU_FIRESTORE_PORT" "$EMU_FUNCTIONS_PORT" "$EMU_UI_PORT" <<'NODE'
+const fs = require('fs');
+const [src, dst, auth, firestore, functions, ui] = process.argv.slice(2);
+const config = JSON.parse(fs.readFileSync(src, 'utf8'));
+config.emulators = config.emulators || {};
+config.emulators.auth = { ...config.emulators.auth, port: Number(auth) };
+config.emulators.firestore = { ...config.emulators.firestore, port: Number(firestore) };
+config.emulators.functions = { ...config.emulators.functions, port: Number(functions) };
+config.emulators.ui = { ...config.emulators.ui, port: Number(ui) };
+fs.writeFileSync(dst, JSON.stringify(config, null, 2) + '\n');
+NODE
+}
+
+_emu_ensure_function_deps() {
+  local repo_dir="$1" main_repo
+  [ -d "$repo_dir/functions" ] || return 0
+  [ -d "$repo_dir/functions/node_modules" ] && return 0
+  main_repo=$(git -C "$repo_dir" worktree list --porcelain 2>/dev/null | awk '/^worktree /{print $2; exit}')
+  if [ -n "$main_repo" ] && [ -d "$main_repo/functions/node_modules" ]; then
+    ln -s "$main_repo/functions/node_modules" "$repo_dir/functions/node_modules"
+    _emu_log "Linked functions/node_modules from $main_repo"
+    return 0
+  fi
+  _emu_log "WARNING: functions/node_modules missing — run npm ci in $repo_dir/functions"
+  return 0
 }
 
 emulator_pid_is_owned() {
@@ -167,6 +246,7 @@ start_or_reuse_emulators() {
   local repo_dir="$1"
   local canonical_repo config_identity
   canonical_repo=$(_emu_canonical_repo_path "$repo_dir") || return 1
+  _emu_init_scope "$canonical_repo"
   config_identity=$(_emu_config_identity "$canonical_repo") || return 1
   _EMU_CURRENT_REPO="$canonical_repo"
   _EMU_CURRENT_CONFIG="$config_identity"
@@ -215,8 +295,20 @@ start_or_reuse_emulators() {
     return 1
   fi
 
+  local config_args=()
+  if ! _emu_write_config "$canonical_repo"; then
+    _emu_log "ERROR: Could not write the per-worktree emulator config"
+    release_emulator_lock
+    return 1
+  fi
+  if [ "$EMU_PORT_OFFSET" -ne 0 ]; then
+    config_args=(--config "$EMU_FIREBASE_CONFIG")
+    _emu_log "Using offset ports (auth $EMU_AUTH_PORT, firestore $EMU_FIRESTORE_PORT, functions $EMU_FUNCTIONS_PORT)"
+  fi
+  _emu_ensure_function_deps "$canonical_repo"
+
   _emu_log "Starting Firebase emulators..."
-  (cd "$canonical_repo" && exec firebase emulators:start --only auth,firestore,functions --project parentodo-4e4c6 > /tmp/parentodo-emulators.log 2>&1) &
+  (cd "$canonical_repo" && exec firebase emulators:start --only auth,firestore,functions --project parentodo-4e4c6 ${config_args[@]+"${config_args[@]}"} > "$EMU_LOG_FILE" 2>&1) &
   local emu_pid=$!
   echo "$emu_pid" > "$EMU_PID_FILE"
   echo "$$" > "$EMU_OWNER_FILE"
@@ -235,7 +327,7 @@ start_or_reuse_emulators() {
       return 0
     fi
     if ! kill -0 "$emu_pid" 2>/dev/null; then
-      _emu_log "ERROR: Emulator process died. Check /tmp/parentodo-emulators.log"
+      _emu_log "ERROR: Emulator process died. Check $EMU_LOG_FILE"
       wait "$emu_pid" 2>/dev/null || true
       clean_stale_emulator_ports || true
       rm -f "$EMU_PID_FILE" "$EMU_OWNER_FILE" "$EMU_REPO_FILE" "$EMU_CONFIG_FILE"

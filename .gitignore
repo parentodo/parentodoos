@@ -111,3 +111,5 @@ parentodo-ios/.serena/*
 .agents/
 skills-lock.json
 .omo/
+
+.firebase-emulators.*.json
