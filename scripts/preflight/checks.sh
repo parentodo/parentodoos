@@ -263,6 +263,11 @@ check_scheme_declarations() {
     record scheme_declarations info true false "skipped: no project.yml" none
     return
   fi
+  if [ ! -f "$root/scripts/check-schemes.js" ]; then
+    info "skipping scheme_declarations (checker missing)"
+    record scheme_declarations info true false "skipped: no checker" none
+    return
+  fi
   if ! command -v node >/dev/null 2>&1; then
     warn "node not installed; cannot verify scheme declarations"
     record scheme_declarations warn false false "node not installed" manual
