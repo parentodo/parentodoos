@@ -2,47 +2,8 @@ import Testing
 import Foundation
 @testable import Parentodo
 
-// MARK: - Test Helpers
-
-private func makeTodo(
-    id: String = "todo-1",
-    guideId: String? = "guide-1",
-    title: String = "Test Todo",
-    taskType: TaskType? = .hardLegalDeadline,
-    windowStart: String = "2026-04-01",
-    windowEnd: String = "2026-04-30",
-    status: TodoStatus = .pending
-) -> Todo {
-    Todo(
-        id: id,
-        guideId: guideId,
-        title: title,
-        scheduleRule: nil,
-        sortOrder: 0,
-        windowStart: windowStart,
-        windowEnd: windowEnd,
-        precision: .month,
-        dueAt: nil,
-        memo: nil,
-        status: status,
-        completedAt: nil,
-        taskType: taskType,
-        createdAt: nil
-    )
-}
-
-/// Build a Date from year/month/day at a given hour (local calendar).
-private func date(_ year: Int, _ month: Int, _ day: Int, hour: Int = 0) -> Date {
-    var c = DateComponents()
-    c.year = year; c.month = month; c.day = day; c.hour = hour; c.minute = 0; c.second = 0
-    return Calendar.current.date(from: c)!
-}
-
-// MARK: - AC12: Classification
-
 @Suite("TrackClassifier")
 struct TrackClassifierTests {
-
     @Test("hardLegalDeadline → Track 1")
     func hardLegalDeadline() {
         #expect(TrackClassifier.classify(.hardLegalDeadline) == .track1Individual)
@@ -93,13 +54,11 @@ struct TrackClassifierTests {
     func cannotDemoteTrack1ToTrack2() {
         #expect(TrackClassifier.canPromote(from: .track1Individual, to: .track2Briefing) == false)
     }
-}
 
-// MARK: - AC12: HardLegalScheduler
+}
 
 @Suite("HardLegalScheduler")
 struct HardLegalSchedulerTests {
-
     let calendar = Calendar.current
 
     /// Returns the hour component for a given Date.
@@ -227,13 +186,11 @@ struct HardLegalSchedulerTests {
             }
         }
     }
-}
 
-// MARK: - AC12: DailyHabitScheduler
+}
 
 @Suite("DailyHabitScheduler")
 struct DailyHabitSchedulerTests {
-
     @Test("initialDescriptor creates repeating descriptor")
     func initialDescriptorRepeats() {
         let now = date(2026, 4, 1)
@@ -331,13 +288,11 @@ struct DailyHabitSchedulerTests {
             #expect(d.userInfo["alertType"] == DailyHabitScheduler.DescriptorKind.initial.rawValue)
         }
     }
-}
 
-// MARK: - AC12: HabitStreak
+}
 
 @Suite("HabitStreak")
 struct HabitStreakTests {
-
     @Test("recordCompletion increments consecutiveDays")
     func recordCompletionIncrements() {
         var streak = HabitStreak(todoId: "t1")
@@ -406,13 +361,11 @@ struct HabitStreakTests {
         var streak = HabitStreak(todoId: "t1", consecutiveMisses: 2)
         #expect(streak.missRecoverySuggestion == nil)
     }
-}
 
-// MARK: - AC12: PromotionEngine
+}
 
 @Suite("PromotionEngine")
 struct PromotionTests {
-
     @Test("Pre-Event Countdown auto-promotes when remaining ≤ 20% of window")
     func preEventFinal20Percent() {
         // 100-day window, 19 days remaining (19% ≤ 20%)
@@ -498,13 +451,11 @@ struct PromotionTests {
         let result = PromotionEngine.promoteManually(todo: todo, today: today)
         #expect(result == nil)
     }
-}
 
-// MARK: - AC12: SlotAllocator
+}
 
 @Suite("SlotAllocator")
 struct SlotAllocatorTests {
-
     private func makeDescriptor(
         id: String,
         priority: NotificationPriority = .medium,
@@ -575,13 +526,11 @@ struct SlotAllocatorTests {
         let result = SlotAllocator.allocate(fixed: [d, d, d], dynamic: [])
         #expect(result.count == 1)
     }
-}
 
-// MARK: - AC15: Invariants
+}
 
 @Suite("Invariants")
 struct InvariantTests {
-
     @Test("Track 1 → Track 2 demotion is impossible for all TaskType values")
     func track1NeverDemoted() {
         for taskType in TaskType.allCases {
@@ -610,13 +559,11 @@ struct InvariantTests {
         let nilType = makeTodo(guideId: nil, taskType: nil)
         #expect(TrackClassifier.classify(todo: nilType) == .track2Briefing)
     }
-}
 
-// MARK: - AC27: MockNotificationCenter
+}
 
 @Suite("MockNotificationCenter")
 struct MockTests {
-
     @Test("Mock tracks added identifiers")
     func tracksAddedIdentifiers() async throws {
         let mock = MockNotificationCenter()
@@ -718,13 +665,11 @@ struct MockTests {
             )
         }
     }
-}
 
-// MARK: - AC28: Slot Allocation Load Tests
+}
 
 @Suite("SlotAllocationLoad")
 struct SlotLoadTests {
-
     private func habitTodo(id: String) -> NotificationDescriptor {
         NotificationDescriptor(
             identifier: "habit_\(id)_initial_daily",
@@ -788,20 +733,11 @@ struct SlotLoadTests {
         #expect(result.count == 64)
         #expect(!result.map(\.identifier).contains("legal_overflow"))
     }
+
 }
-
-
-// MARK: - AC31: Additional BriefingScheduler Coverage
 
 @Suite("BriefingScheduler.extended")
 struct BriefingSchedulerExtendedTests {
-
-    private func date(_ year: Int, _ month: Int, _ day: Int, hour: Int = 0) -> Date {
-        var c = DateComponents()
-        c.year = year; c.month = month; c.day = day; c.hour = hour
-        return Calendar.current.date(from: c)!
-    }
-
     // MARK: assignBriefingWindow
 
     @Test("nil windowStart returns nil window")
@@ -1138,19 +1074,11 @@ struct BriefingSchedulerExtendedTests {
         let result = BriefingScheduler.descriptors(track2Todos: [todo], today: startDay)
         #expect(!result.isEmpty)
     }
-}
 
-// MARK: - AC32: Additional DailyHabitScheduler Coverage
+}
 
 @Suite("DailyHabitScheduler.extended")
 struct DailyHabitSchedulerExtendedTests {
-
-    private func date(_ year: Int, _ month: Int, _ day: Int, hour: Int = 0) -> Date {
-        var c = DateComponents()
-        c.year = year; c.month = month; c.day = day; c.hour = hour
-        return Calendar.current.date(from: c)!
-    }
-
     @Test("followUpDescriptors returns empty for wrong taskType")
     func followUpWrongTaskType() {
         let todo = makeTodo(taskType: .hardLegalDeadline)
@@ -1264,20 +1192,12 @@ struct DailyHabitSchedulerExtendedTests {
             #expect(d.identifier.hasPrefix("habit-xyz_"))
         }
     }
-}
 
-// MARK: - AC33: Additional HardLegalScheduler Coverage
+}
 
 @Suite("HardLegalScheduler.extended")
 struct HardLegalSchedulerExtendedTests {
-
     private let calendar = Calendar.current
-
-    private func date(_ year: Int, _ month: Int, _ day: Int) -> Date {
-        var c = DateComponents()
-        c.year = year; c.month = month; c.day = day
-        return Calendar.current.date(from: c)!
-    }
 
     @Test("Exactly 0 days remaining (deadline today) emits only T-0")
     func onlyT0WhenDeadlineToday() {
@@ -1351,13 +1271,11 @@ struct HardLegalSchedulerExtendedTests {
             #expect(parts.first == "mytodo")
         }
     }
-}
 
-// MARK: - AC34: BriefingConfig Coverage
+}
 
 @Suite("BriefingConfig")
 struct BriefingConfigTests {
-
     @Test("systemDefault today window is 08:00 enabled")
     func systemDefaultToday() {
         let config = BriefingConfig.systemDefault
@@ -1431,13 +1349,11 @@ struct BriefingConfigTests {
         let decoded = try JSONDecoder().decode(BriefingWindowConfig.self, from: data)
         #expect(decoded == original)
     }
-}
 
-// MARK: - AC35: Additional SlotAllocator Coverage
+}
 
 @Suite("SlotAllocator.extended")
 struct SlotAllocatorExtendedTests {
-
     private func makeDescriptor(
         id: String,
         priority: NotificationPriority = .medium,
@@ -1503,19 +1419,11 @@ struct SlotAllocatorExtendedTests {
         let result = SlotAllocator.allocate(fixed: fixed, dynamic: [])
         #expect(result.count == 64)
     }
-}
 
-// MARK: - AC36: Additional PromotionEngine Coverage
+}
 
 @Suite("PromotionEngine.extended")
 struct PromotionEngineExtendedTests {
-
-    private func date(_ year: Int, _ month: Int, _ day: Int) -> Date {
-        var c = DateComponents()
-        c.year = year; c.month = month; c.day = day
-        return Calendar.current.date(from: c)!
-    }
-
     @Test("annualCalendarEvent does not auto-promote (not in trigger list)")
     func annualCalendarEventNoAutoPromotion() {
         let todo = makeTodo(
@@ -1606,19 +1514,11 @@ struct PromotionEngineExtendedTests {
         let result = PromotionEngine.promoteManually(todo: todo, today: today)
         #expect(result?.trigger == .manual)
     }
-}
 
-// MARK: - AC37: Additional HabitStreak Coverage
+}
 
 @Suite("HabitStreak.extended")
 struct HabitStreakExtendedTests {
-
-    private func date(_ year: Int, _ month: Int, _ day: Int) -> Date {
-        var c = DateComponents()
-        c.year = year; c.month = month; c.day = day
-        return Calendar.current.date(from: c)!
-    }
-
     @Test("4-miss streak returns mid-range recovery suggestion")
     func fourMissReturnsMidRangeSuggestion() {
         var streak = HabitStreak(todoId: "t1", consecutiveMisses: 4)
@@ -1685,14 +1585,11 @@ struct HabitStreakExtendedTests {
     func missRecoveryThresholdIs3() {
         #expect(HabitStreak.missRecoveryThreshold == 3)
     }
+
 }
-
-
-// MARK: - AC39: Additional MockNotificationCenter Coverage
 
 @Suite("MockNotificationCenter.extended")
 struct MockNotificationCenterExtendedTests {
-
     @Test("registerCategories sets categoriesRegistered flag")
     func setCategoriesSetsFlag() {
         let mock = MockNotificationCenter()
@@ -1771,13 +1668,11 @@ struct MockNotificationCenterExtendedTests {
         #expect(mock.addedIdentifiers.isEmpty)
         #expect(mock.allRemoved == true)
     }
-}
 
-// MARK: - AC40: Additional NotificationIdentifier Coverage
+}
 
 @Suite("NotificationIdentifier.extended")
 struct NotificationIdentifierExtendedTests {
-
     @Test("dateKey(from:) returns yyyy-MM-dd formatted string")
     func dateKeyFormat() {
         var c = DateComponents()
@@ -1817,13 +1712,11 @@ struct NotificationIdentifierExtendedTests {
         #expect(NotificationIdentifier.prefix(for: "abc") == "abc_")
         #expect(NotificationIdentifier.prefix(for: "") == "_")
     }
-}
 
-// MARK: - AC41: NotificationDescriptor Coverage
+}
 
 @Suite("NotificationDescriptor")
 struct NotificationDescriptorTests {
-
     @Test("NotificationPriority ordering: low < medium < high < critical")
     func priorityOrdering() {
         #expect(NotificationPriority.low < .medium)
@@ -1861,13 +1754,11 @@ struct NotificationDescriptorTests {
         #expect(d.categoryIdentifier == "myCategory")
         #expect(d.userInfo["key"] == "value")
     }
-}
 
-// MARK: - AC42: TrackClassifier Extended Coverage
+}
 
 @Suite("TrackClassifier.extended")
 struct TrackClassifierExtendedTests {
-
     @Test("annualCalendarEvent classifies as Track 2")
     func annualCalendarEventIsTrack2() {
         #expect(TrackClassifier.classify(.annualCalendarEvent) == .track2Briefing)
@@ -1913,13 +1804,11 @@ struct TrackClassifierExtendedTests {
     func taskTypeCases() {
         #expect(TaskType.allCases.count == 6)
     }
-}
 
-// MARK: - AC30: Notification Lifecycle Tests
+}
 
 @Suite("NotificationLifecycle")
 struct LifecycleTests {
-
     @Test("NotificationIdentifier.prefix produces correct prefix")
     func prefixFormat() {
         let prefix = NotificationIdentifier.prefix(for: "abc123")
@@ -1990,13 +1879,11 @@ struct LifecycleTests {
         let descriptor = DailyHabitScheduler.initialDescriptor(for: todo, now: date(2026, 4, 1))
         #expect(descriptor?.identifier.hasPrefix("\(todoId)_") == true)
     }
-}
 
-// MARK: - RescheduleCoordinator Tests
+}
 
 @Suite("RescheduleCoordinator", .serialized)
 struct RescheduleCoordinatorTests {
-
     @Test("schedulePendingReschedule does not crash")
     @MainActor func scheduleDoesNotCrash() async {
         let mock = MockNotificationCenter()
@@ -2104,4 +1991,5 @@ struct RescheduleCoordinatorTests {
         #expect(mock.addedIdentifiers.isEmpty)
         #expect(mock.allRemoved == true)  // Launch cleanup fired, confirming path ran
     }
+
 }
