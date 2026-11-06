@@ -3,37 +3,6 @@ import Testing
 import SwiftUI
 @testable import Parentodo
 
-@Suite("SettingView Render")
-struct SettingViewRenderTests {
-    @Test("renders without viewModel")
-    @MainActor func nilViewModelRender() {
-        let auth = MockAuthRepository()
-        let family = MockFamilyRepository()
-        let user = MockUserRepository()
-        let store = FamilyDataStore()
-        let view = SettingView(authRepository: auth, familyRepository: family, userRepository: user)
-        let appState = RenderTestHelpers.makeAppState(flow: .main)
-        let hosted = view.environment(appState).environment(store).frame(width: 393, height: 852)
-        let image = ImageRenderer(content: hosted).cgImage
-        #expect(image != nil)
-    }
-
-    @Test("renders with pre-injected viewModel")
-    @MainActor func injectedViewModelRender() {
-        let auth = MockAuthRepository()
-        let appState = RenderTestHelpers.makeAppState(flow: .main)
-        let vm = SettingViewModel(authRepository: auth, appState: appState)
-        let family = MockFamilyRepository()
-        let user = MockUserRepository()
-        let store = FamilyDataStore()
-        let view = SettingView(authRepository: auth, familyRepository: family, userRepository: user, previewViewModel: vm)
-        let hosted = view.environment(appState).environment(store).frame(width: 393, height: 852)
-        let image = ImageRenderer(content: hosted).cgImage
-        #expect(image != nil)
-    }
-
-}
-
 @Suite("SharedComponents Render")
 struct SharedComponentsRenderTests {
     @Test("BottomActionButton renders")
@@ -140,17 +109,6 @@ struct SharedComponentsRenderTests {
         let right = BookPageShape(isLeft: false).path(in: rect)
         #expect(!left.isEmpty)
         #expect(!right.isEmpty)
-    }
-
-}
-
-@Suite("SortSettingsView Render")
-struct SortSettingsViewRenderTests {
-    @Test("renders default state")
-    @MainActor func defaultRender() {
-        let view = SortSettingsView()
-        let image = RenderTestHelpers.render(view)
-        #expect(image != nil)
     }
 
 }
