@@ -173,3 +173,13 @@ Figma 가 정의하지 않았거나, 정의했지만 그대로 적용할 수 없
   - 기존 문서는 `scripts/delete-activity-collection.js` 로 지운다. 기본값은 삭제 없이 family별 개수만 세는 dry-run 이고 `--apply` 를 줘야 실제로 지운다.
   - 대가: activity 문서가 재시도 영수증을 겸했으므로 같은 변경 요청을 다시 보내면 이전 응답 replay 대신 `stale_updated_at` (`failed-precondition`) 으로 거부된다. 서버는 이 오류를 클라이언트의 terminal `stale` 분류로 넘기고, durable `operations/{operationId}` 등록 검증은 그대로 둔다.
   - 문서: `docs/policies/domain/firestore-data-model-contract.md` 와 탭을 5개로 적던 화면 문서를 4탭 기준으로 고쳤다.
+
+## D-23 로그인 화면: 전면 히어로 + 하단 시트
+
+- 대상: 로그인 화면(`LoginView`, `LoginSubViews`).
+- 모호한 점: Screens 캔버스에 로그인 프레임이 없다. start(`1:4032`)만 있고, 현재 로그인은 `start_hero` 를 120pt 높이로 그려 세로 띠(약 57pt 폭)로 잘려 보인다.
+- 결정: start 의 전면 히어로 조형을 로그인에 이어 붙인다. `start_hero` 를 화면 전체 배경으로 깔고, 워드마크와 "Please sign in" 을 `onboardingHeroInk`(#503F36, 배경 위 6.9:1)로 상단에 두고, 화면 중간부터 크림 시트(상단 r36)가 올라와 소셜·이메일·주 행동을 담는다. 주 행동은 시트 하단의 핑크 캡슐(`#FFAAAA` + `#242424`)이다.
+- 근거: Figma 에 없는 화면이므로 새 시각 체계를 발명하지 않고 start 의 어휘를 재사용한다. 대안 B(배너+폼)는 인형을 다시 자르고, C(히어로 없음)는 브랜드 자산을 지운다. 비교와 측정값은 [[login-redesign]] 에 남겼다.
+- 영향: `OnboardingTokens.swift` 에 `onboardingHeroInk` 추가. 접근성 식별자 6개는 그대로 둔다. 라이트 고정은 D-21 유지.
+- 소셜 순서 변경: 애플 → 구글. Apple HIG 의 "다른 제공자보다 최소 동등한 노출"을 따른다. 기존 사용자는 구글 버튼을 첫 번째로 기억하므로 순서 기대가 바뀐다. 그 대신 애플 네이티브 검정 버튼이 그룹의 닻이 되고, 애플·구글은 같은 52pt 높이·같은 간격으로 동등한 무게를 유지한다.
+- 시트 높이: 펠트 책이 시트에 가리지 않도록 안내문을 시트 밖으로 옮겅 시트 내용을 46pt 줄였다. 시트 상단은 화면의 약 58% 높이에 온다. 일러스트를 더 자르지는 않는다.

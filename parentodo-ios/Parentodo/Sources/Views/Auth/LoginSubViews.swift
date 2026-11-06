@@ -1,5 +1,105 @@
 import SwiftUI
 
+// MARK: - Field chrome
+
+private struct LoginFieldChrome: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .font(.zenMaruRegular(16, relativeTo: .body))
+            .foregroundStyle(Color.onboardingHeadingText)
+            .padding(.horizontal, DSSpacing.componentPaddingXMd)
+            .padding(.vertical, 14)
+            .frame(minHeight: DSControlHeight.field)
+            .background(Color.white, in: RoundedRectangle(cornerRadius: DSRadius.controlMd))
+            .overlay {
+                RoundedRectangle(cornerRadius: DSRadius.controlMd)
+                    .strokeBorder(Color.onboardingBorder, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+    }
+}
+
+struct LoginEmailField: View {
+    let placeholder: String
+    let identifier: String
+    @Binding var text: String
+
+    var body: some View {
+        TextField(placeholder, text: $text)
+            .textContentType(.emailAddress)
+            .keyboardType(.emailAddress)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .modifier(LoginFieldChrome())
+            .accessibilityIdentifier(identifier)
+    }
+}
+
+struct LoginSecureField: View {
+    let placeholder: String
+    let identifier: String
+    @Binding var text: String
+
+    var body: some View {
+        SecureField(placeholder, text: $text)
+            .textContentType(.password)
+            .modifier(LoginFieldChrome())
+            .accessibilityIdentifier(identifier)
+    }
+}
+
+// MARK: - Buttons
+
+struct LoginPrimaryButton: View {
+    let title: String
+    let identifier: String
+    let isEnabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.zenMaruMedium(16, relativeTo: .headline))
+                .foregroundStyle(
+                    isEnabled
+                        ? Color.onboardingPrimaryActionForeground
+                        : Color.onboardingPrimaryActionDisabledForeground
+                )
+                .padding(.horizontal, DSSpacing.componentPaddingXMd)
+                .padding(.vertical, 14)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: DSControlHeight.field)
+                .background(
+                    isEnabled
+                        ? Color.onboardingPrimaryActionBackground
+                        : Color.onboardingPrimaryActionDisabledBackground,
+                    in: Capsule()
+                )
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+struct LoginTextButton: View {
+    let title: String
+    let identifier: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.zenMaruMedium(14, relativeTo: .footnote))
+                .foregroundStyle(Color.onboardingHeadingText)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: 44)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
 // MARK: - Email Idle State (enter email + send link)
 
 struct EmailIdleView: View {
@@ -8,29 +108,19 @@ struct EmailIdleView: View {
     let onSend: () -> Void
 
     var body: some View {
-        VStack(spacing: 12) {
-            TextField(AppStrings.auth("auth.email.field.placeholder", defaultValue: "Email"), text: $emailText)
-                .textContentType(.emailAddress)
-                .keyboardType(.emailAddress)
-                .autocapitalization(.none)
-                .padding()
-                .background(Color.parentodoLighterGrey.opacity(0.5))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .accessibilityIdentifier("login-email-field")
+        VStack(spacing: DSSpacing.gapMd) {
+            LoginEmailField(
+                placeholder: AppStrings.auth("auth.email.field.placeholder", defaultValue: "Email"),
+                identifier: "login-email-field",
+                text: $emailText
+            )
 
-            Button {
-                onSend()
-            } label: {
-                Text(AppStrings.auth("auth.email.send_link", defaultValue: "Send sign-in link"))
-                    .font(.zenMaruMedium(16))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .background(Color.parentodoPink)
-                    .foregroundStyle(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-            }
-            .disabled(isLoading || emailText.isEmpty)
-            .accessibilityIdentifier("login-send-link-button")
+            LoginPrimaryButton(
+                title: AppStrings.auth("auth.email.send_link", defaultValue: "Send sign-in link"),
+                identifier: "login-send-link-button",
+                isEnabled: !isLoading && !emailText.isEmpty,
+                action: onSend
+            )
         }
     }
 }
@@ -43,62 +133,48 @@ struct EmailWaitingView: View {
     let onResetEmail: () -> Void
 
     var body: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "envelope.badge")
-                .parentodoFont(40)
-                .foregroundStyle(Color.parentodoPink)
+        VStack(spacing: DSSpacing.gapLg) {
+            VStack(spacing: DSSpacing.gapSm) {
+                Image(systemName: "envelope.badge")
+                    .parentodoFont(40)
+                    .foregroundStyle(Color.onboardingHeadingText)
+                    .accessibilityHidden(true)
 
-            Text(AppStrings.auth("auth.email.check", defaultValue: "Check your email"))
-                .font(.zenMaruMedium(16))
-                .foregroundStyle(Color.parentodoText)
+                Text(AppStrings.auth("auth.email.check", defaultValue: "Check your email"))
+                    .font(.zenMaru(20, relativeTo: .title3))
+                    .foregroundStyle(Color.onboardingHeadingText)
+                    .multilineTextAlignment(.center)
 
-            Text(
-                String(
-                    format: AppStrings.auth("auth.email.link_sent", defaultValue: "A link was sent to %@"),
-                    viewModel.pendingEmail
+                Text(
+                    String(
+                        format: AppStrings.auth("auth.email.link_sent", defaultValue: "A link was sent to %@"),
+                        viewModel.pendingEmail
+                    )
                 )
-            )
-                .font(.zenMaruRegular(14))
-                .foregroundStyle(Color.parentodoTextSecondary)
+                .font(.zenMaruRegular(14, relativeTo: .footnote))
+                .foregroundStyle(Color.onboardingBodyText)
                 .multilineTextAlignment(.center)
-
-            Button {
-                Task { await viewModel.resendMagicLink() }
-            } label: {
-                Text(AppStrings.auth("auth.email.resend", defaultValue: "Resend"))
-                    .font(.zenMaruMedium(16))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .background(
-                        viewModel.resendCooldownActive
-                            ? Color.parentodoLighterGrey : Color.parentodoPink
-                    )
-                    .foregroundStyle(
-                        viewModel.resendCooldownActive
-                            ? Color.parentodoTextSecondary : .white
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
             }
-            .disabled(viewModel.resendCooldownActive || viewModel.isLoading)
-            .accessibilityIdentifier("login-resend-button")
+            .frame(maxWidth: .infinity)
 
-            Button {
-                onResetEmail()
-            } label: {
-                Text(AppStrings.auth("auth.email.change", defaultValue: "Change email address"))
-                    .font(.zenMaruRegular(14))
-                    .foregroundStyle(Color.parentodoPink)
-            }
-            .accessibilityIdentifier("login-change-email-button")
+            LoginPrimaryButton(
+                title: AppStrings.auth("auth.email.resend", defaultValue: "Resend"),
+                identifier: "login-resend-button",
+                isEnabled: !viewModel.resendCooldownActive && !viewModel.isLoading,
+                action: { Task { await viewModel.resendMagicLink() } }
+            )
 
-            Button {
-                viewModel.showPasswordFallback()
-            } label: {
-                Text(AppStrings.auth("auth.password.sign_in", defaultValue: "Sign in with password"))
-                    .font(.zenMaruRegular(14))
-                    .foregroundStyle(Color.parentodoTextSecondary)
-            }
-            .accessibilityIdentifier("login-password-fallback-button")
+            LoginTextButton(
+                title: AppStrings.auth("auth.email.change", defaultValue: "Change email address"),
+                identifier: "login-change-email-button",
+                action: onResetEmail
+            )
+
+            LoginTextButton(
+                title: AppStrings.auth("auth.password.sign_in", defaultValue: "Sign in with password"),
+                identifier: "login-password-fallback-button",
+                action: { viewModel.showPasswordFallback() }
+            )
 
             if viewModel.emailFlowState == .passwordFallback {
                 PasswordFallbackView(
@@ -119,18 +195,18 @@ struct PasswordFallbackView: View {
     @Environment(AppState.self) private var appState
 
     var body: some View {
-        VStack(spacing: 12) {
-            SecureField(
-                AppStrings.auth("auth.password.field.placeholder", defaultValue: "Password"),
+        VStack(spacing: DSSpacing.gapMd) {
+            LoginSecureField(
+                placeholder: AppStrings.auth("auth.password.field.placeholder", defaultValue: "Password"),
+                identifier: "login-password-field",
                 text: $passwordText
             )
-                .textContentType(.password)
-                .padding()
-                .background(Color.parentodoLighterGrey.opacity(0.5))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .accessibilityIdentifier("login-password-field")
 
-            Button {
+            LoginPrimaryButton(
+                title: AppStrings.auth("auth.password.continue", defaultValue: "Continue"),
+                identifier: "login-password-continue-button",
+                isEnabled: !viewModel.isLoading && !passwordText.isEmpty
+            ) {
                 Task {
                     await viewModel.passwordFallbackSignIn(
                         email: viewModel.pendingEmail,
@@ -141,26 +217,13 @@ struct PasswordFallbackView: View {
                         await viewModel.onLogin(appState: appState)
                     }
                 }
-            } label: {
-                Text(AppStrings.auth("auth.password.continue", defaultValue: "Continue"))
-                    .font(.zenMaruMedium(16))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .background(Color.parentodoPink)
-                    .foregroundStyle(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
             }
-            .disabled(viewModel.isLoading || passwordText.isEmpty)
-            .accessibilityIdentifier("login-password-continue-button")
 
-            Button {
-                viewModel.hidePasswordFallback()
-            } label: {
-                Text(AppStrings.auth("auth.password.back_to_link", defaultValue: "Back to link"))
-                    .font(.zenMaruRegular(14))
-                    .foregroundStyle(Color.parentodoPink)
-            }
-            .accessibilityIdentifier("login-back-to-link-button")
+            LoginTextButton(
+                title: AppStrings.auth("auth.password.back_to_link", defaultValue: "Back to link"),
+                identifier: "login-back-to-link-button",
+                action: { viewModel.hidePasswordFallback() }
+            )
         }
     }
 }
