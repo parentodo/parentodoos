@@ -108,7 +108,10 @@ parentodo-ios/.serena/*
 .ultimateinterview
 .audit/
 .firecrawl/
-.agents/
+.agents/*
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/formal-scheduler/
 skills-lock.json
 .omo/
 
