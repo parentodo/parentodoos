@@ -1,10 +1,10 @@
 #!/bin/bash
 # preflight-doctor.sh — pre-build health check for Parentodo iOS.
 #
-# Runs 17 checks distilled from 30 days of session friction:
+# Runs 18 checks distilled from 30 days of session friction:
 #   repo identity, worktree consistency, firebase project, plist presence,
 #   xcodegen freshness, token freshness, localization tables, domain budgets,
-#   DerivedData lock, DD disk usage, SPM mid-resolve,
+#   script tests, DerivedData lock, DD disk usage, SPM mid-resolve,
 #   emulator stale lock, stale long-running build, dSYM config, uncommitted
 #   overlap, keychain hint, main-branch warn.
 #
@@ -364,6 +364,23 @@ check_localization_tables() {
   record localization refuse false false "unresolved reference" manual
 }
 
+# 6e. Script tests — the pipeline's own unit tests, which a build otherwise never runs
+check_script_tests() {
+  local root="${REPO_TOPLEVEL:-.}"
+  if [ ! -f "$root/scripts/local-build.test.js" ]; then
+    info "skipping script tests (fixtures missing)"
+    record script_tests info true false "skipped: no fixtures" none
+    return
+  fi
+  if (cd "$root" && node --test scripts/local-build.test.js scripts/check-modularity.test.js scripts/preflight-doctor.test.js scripts/generate-tokens.test.js >/dev/null 2>&1); then
+    ok "script tests pass"
+    record script_tests warn true false "script tests pass" none
+    return
+  fi
+  warn "a script test failed; run 'node --test scripts/local-build.test.js scripts/check-modularity.test.js' to see it"
+  record script_tests refuse false false "script test failed" manual
+}
+
 # 7. DerivedData build.db lock — detect concurrent xcodebuild
 check_dd_lock() {
   # Gather active xcodebuild processes (excluding our own pgroup)
@@ -551,6 +568,7 @@ else
   check_tokens_fresh
   check_localization_tables
   check_modularity_budgets
+  check_script_tests
   check_dd_lock
   check_dd_usage
   check_spm_resolve

@@ -54,9 +54,9 @@
     "parentodo-ios/ParentodoTests/NewEditViewModelTests.swift": 646,
     "parentodo-ios/ParentodoTests/RenderTests/ViewRenderTests.swift": 792,
     "parentodo-ios/ParentodoTests/RepositoryProtocolTests.swift": 614,
-    "parentodo-ios/ParentodoTests/ScheduleEditViewModelTests.swift": 723,
+    "parentodo-ios/ParentodoTests/ScheduleEditViewModelTests.swift": 721,
     "parentodo-ios/ParentodoTests/ScheduleResolverTests.swift": 661,
-    "parentodo-ios/ParentodoTests/TodoLifecycleAPIClientContractTests.swift": 497,
+    "parentodo-ios/ParentodoTests/TodoLifecycleAPIClientContractTests.swift": 496,
     "parentodo-ios/ParentodoTests/TodoRepositoryStorageContractTests.swift": 827,
     "parentodo-ios/ParentodoTests/TwoTrackReminderTests.swift": 2019,
     "parentodo-ios/ParentodoTests/WindowDisplayFormatterTests.swift": 486,
@@ -64,7 +64,7 @@
     "scripts/compare-data-model-records.js": 677,
     "scripts/compare-data-model-records.test.js": 611,
     "scripts/local-build.sh": 841,
-    "scripts/preflight-doctor.sh": 671,
+    "scripts/preflight-doctor.sh": 689,
     "scripts/test-firestore-rules.js": 2252
   }
 }
