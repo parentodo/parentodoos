@@ -63,7 +63,6 @@
     "parentodo-ios/ParentodoUITests/LoginUITest.swift": 512,
     "scripts/compare-data-model-records.js": 677,
     "scripts/compare-data-model-records.test.js": 611,
-    "scripts/local-build.sh": 841,
     "scripts/test-firestore-rules.js": 2252
   }
 }
