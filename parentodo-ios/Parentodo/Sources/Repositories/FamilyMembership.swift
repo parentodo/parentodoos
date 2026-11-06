@@ -82,7 +82,7 @@ extension FamilyRepository {
         let projectID = FirebaseApp.app()?.options.projectID ?? "parentodo-4e4c6"
         let baseURL: String
         if UserRepository.useEmulators {
-            baseURL = "http://127.0.0.1:5001/\(projectID)/us-central1/restoreMember"
+            baseURL = "\(EmulatorEndpoints.functionsBaseURL(projectID: projectID))/restoreMember"
         } else {
             baseURL = "https://us-central1-\(projectID).cloudfunctions.net/restoreMember"
         }
@@ -94,7 +94,7 @@ extension FamilyRepository {
         let projectID = FirebaseApp.app()?.options.projectID ?? "parentodo-4e4c6"
         let baseURL: String
         if UserRepository.useEmulators {
-            baseURL = "http://127.0.0.1:5001/\(projectID)/us-central1/archiveMember"
+            baseURL = "\(EmulatorEndpoints.functionsBaseURL(projectID: projectID))/archiveMember"
         } else {
             baseURL = "https://us-central1-\(projectID).cloudfunctions.net/archiveMember"
         }

@@ -184,7 +184,7 @@ final class TodoLifecycleAPIClientRepository: TodoLifecycleAPIClient, @unchecked
         components.host = useEmulators
             ? "127.0.0.1"
             : "us-central1-\(projectID).cloudfunctions.net"
-        components.port = useEmulators ? 5_001 : nil
+        components.port = useEmulators ? EmulatorEndpoints.functionsPort : nil
         components.path = useEmulators ? "/\(projectID)/us-central1" : ""
         guard let url = components.url else {
             preconditionFailure("Unable to construct Todo lifecycle API URL")

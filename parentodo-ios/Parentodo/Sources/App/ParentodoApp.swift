@@ -91,17 +91,18 @@ extension ParentodoApp {
     private static func configureDebugFirebase() {
         if CommandLine.arguments.contains("--useEmulators") {
             UserRepository.useEmulators = true
-            let host = "127.0.0.1"
-            Auth.auth().useEmulator(withHost: host, port: 9099)
+            let host = EmulatorEndpoints.host
+            Auth.auth().useEmulator(withHost: host, port: EmulatorEndpoints.authPort)
             for db in [Firestore.firestore(), Firestore.firestore(database: "(default)")] {
                 let settings = db.settings
-                settings.host = "\(host):8080"
+                settings.host = EmulatorEndpoints.firestoreHost
                 settings.cacheSettings = FirestoreCachePolicy.emulatorCacheSettings()
                 settings.isSSLEnabled = false
                 db.settings = settings
             }
+            let endpoints = "Auth:\(host):\(EmulatorEndpoints.authPort), Firestore:\(EmulatorEndpoints.firestoreHost)"
             CrashLogger.debugLog(
-                "Connected to Firebase Emulators (Auth:\(host):9099, Firestore:\(host):8080, DB:default)"
+                "Connected to Firebase Emulators (\(endpoints), DB:default)"
             )
         }
         if CommandLine.arguments.contains("--resetAuth") {

@@ -27,6 +27,7 @@ final class LoginUITest: XCTestCase {
         // manual session left persisted Auth state behind.
         app = XCUIApplication()
         app.launchArguments.append("--useEmulators")
+        app.launchArguments.append("--emulatorPortOffset=\(UITestEmulator.portOffset)")
         app.launchArguments.append("--resetAuth")
         app.launchArguments.append("--childBirthDate=2021/06/15")
         app.launch()
@@ -394,8 +395,9 @@ final class LoginUITest: XCTestCase {
 
 private enum UITestEmulator {
     private static let projectId = "parentodo-4e4c6"
-    private static let authBaseURL = "http://127.0.0.1:9099"
-    private static let firestoreBaseURL = "http://127.0.0.1:8080"
+    static let portOffset = Int(ProcessInfo.processInfo.environment["PARENTODO_EMULATOR_PORT_OFFSET"] ?? "") ?? 0
+    private static var authBaseURL: String { "http://127.0.0.1:\(9099 + portOffset)" }
+    private static var firestoreBaseURL: String { "http://127.0.0.1:\(8080 + portOffset)" }
     private static let email = "test@test.com"
     private static let password = "test1234"
 

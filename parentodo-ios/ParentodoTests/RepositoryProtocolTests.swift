@@ -400,7 +400,10 @@ struct FamilyRepositoryProtocolTests {
         defer { UserRepository.useEmulators = previous }
 
         UserRepository.useEmulators = true
-        #expect(try FamilyRepository.acceptJoinFamilyEndpoint().absoluteString.contains("127.0.0.1:5001"))
+        #expect(
+            try FamilyRepository.acceptJoinFamilyEndpoint().absoluteString
+                .contains("127.0.0.1:\(EmulatorEndpoints.functionsPort)")
+        )
 
         UserRepository.useEmulators = false
         let productionEndpoint = try FamilyRepository.acceptJoinFamilyEndpoint().absoluteString
@@ -429,7 +432,10 @@ struct FamilyRepositoryProtocolTests {
         defer { UserRepository.useEmulators = previous }
 
         UserRepository.useEmulators = true
-        #expect(try FamilyRepository.createFamilyInviteEndpoint().absoluteString.contains("127.0.0.1:5001"))
+        #expect(
+            try FamilyRepository.createFamilyInviteEndpoint().absoluteString
+                .contains("127.0.0.1:\(EmulatorEndpoints.functionsPort)")
+        )
 
         UserRepository.useEmulators = false
         let productionEndpoint = try FamilyRepository.createFamilyInviteEndpoint().absoluteString

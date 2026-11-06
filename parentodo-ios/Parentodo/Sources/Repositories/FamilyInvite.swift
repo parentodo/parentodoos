@@ -68,7 +68,7 @@ extension FamilyRepository {
     private func lookupFamilyInviteEndpoint() throws -> URL {
         let projectID = FirebaseApp.app()?.options.projectID ?? "parentodo-4e4c6"
         let urlString = UserRepository.useEmulators
-            ? "http://127.0.0.1:5001/\(projectID)/us-central1/lookupFamilyInvite"
+            ? "\(EmulatorEndpoints.functionsBaseURL(projectID: projectID))/lookupFamilyInvite"
             : "https://us-central1-\(projectID).cloudfunctions.net/lookupFamilyInvite"
         guard let url = URL(string: urlString) else { throw InviteError.inviteNotFound }
         return url
