@@ -1,7 +1,3 @@
-import Testing
-import Foundation
-@testable import Parentodo
-
 @Suite("RescheduleCoordinator", .serialized)
 struct RescheduleCoordinatorTests {
     @Test("schedulePendingReschedule does not crash")
@@ -110,6 +106,144 @@ struct RescheduleCoordinatorTests {
         }
         #expect(mock.addedIdentifiers.isEmpty)
         #expect(mock.allRemoved == true)  // Launch cleanup fired, confirming path ran
+    }
+
+}
+
+import Testing
+import Foundation
+import UserNotifications
+@testable import Parentodo
+
+@Suite("RescheduleCoordinator — Permission & Config")
+struct RescheduleCoordinatorPermissionTests {
+    @Test("requestPermissionIfNeeded skips when already authorized")
+    @MainActor func skipsWhenAuthorized() async {
+        let mock = MockNotificationCenter()
+        mock.stubbedIsAuthorized = true
+        let coordinator = RescheduleCoordinator(notificationCenter: mock)
+        await coordinator.requestPermissionIfNeeded()
+        #expect(mock.authorizationRequested == false)
+        #expect(coordinator.permissionDenied == false)
+    }
+
+    @Test("requestPermissionIfNeeded requests and grants")
+    @MainActor func requestsAndGrants() async {
+        let mock = MockNotificationCenter()
+        mock.stubbedIsAuthorized = false
+        mock.stubbedAuthResult = true
+        let coordinator = RescheduleCoordinator(notificationCenter: mock)
+        await coordinator.requestPermissionIfNeeded()
+        #expect(mock.authorizationRequested == true)
+        #expect(coordinator.permissionDenied == false)
+    }
+
+    @Test("requestPermissionIfNeeded sets permissionDenied when denied")
+    @MainActor func setsPermissionDenied() async {
+        let mock = MockNotificationCenter()
+        mock.stubbedIsAuthorized = false
+        mock.stubbedAuthResult = false
+        let coordinator = RescheduleCoordinator(notificationCenter: mock)
+        await coordinator.requestPermissionIfNeeded()
+        #expect(mock.authorizationRequested == true)
+        #expect(coordinator.permissionDenied == true)
+    }
+
+    @Test("requestPermissionIfNeeded sets permissionDenied on error")
+    @MainActor func setsPermissionDeniedOnError() async {
+        let mock = ThrowingMockNotificationCenter()
+        mock.stubbedIsAuthorized = false
+        let coordinator = RescheduleCoordinator(notificationCenter: mock)
+        await coordinator.requestPermissionIfNeeded()
+        #expect(coordinator.permissionDenied == true)
+    }
+
+    @Test("loadBriefingConfig stores config from repository")
+    @MainActor func loadBriefingConfig() async {
+        let mock = MockNotificationCenter()
+        let coordinator = RescheduleCoordinator(notificationCenter: mock)
+        let repo = MockTodoRepository()
+        let customConfig = BriefingConfig(
+            today: BriefingWindowConfig(hour: 7, minute: 30, weekday: nil, enabled: true),
+            thisWeek: BriefingWindowConfig(hour: 10, minute: 0, weekday: 2, enabled: true),
+            nextWeek: BriefingWindowConfig(hour: 17, minute: 0, weekday: 6, enabled: false),
+            withinAMonth: BriefingWindowConfig(hour: 19, minute: 0, weekday: 1, enabled: true)
+        )
+        repo.stubbedBriefingConfig = customConfig
+        await coordinator.loadBriefingConfig(familyId: "fam-1", repository: repo)
+        #expect(coordinator.briefingConfig == customConfig)
+    }
+
+    @Test("loadBriefingConfig keeps systemDefault on error")
+    @MainActor func loadBriefingConfigFallback() async {
+        let mock = MockNotificationCenter()
+        let coordinator = RescheduleCoordinator(notificationCenter: mock)
+        let repo = FailingMockTodoRepository()
+        await coordinator.loadBriefingConfig(familyId: "fam-1", repository: repo)
+        #expect(coordinator.briefingConfig == .systemDefault)
+    }
+
+}
+
+@Suite("RescheduleCoordinator — HabitStreak")
+struct RescheduleCoordinatorHabitTests {
+    @Test("recordHabitCompletion creates and updates streak")
+    @MainActor func recordCompletion() {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
+        let mock = MockNotificationCenter()
+        let coordinator = RescheduleCoordinator(notificationCenter: mock)
+        let today = Date()
+        let id = "h1-\(UUID().uuidString)"
+
+        coordinator.recordHabitCompletion(todoId: id, on: today)
+        #expect(coordinator.habitStreaks[id] != nil)
+        #expect(coordinator.habitStreaks[id]?.consecutiveDays == 1)
+        #expect(coordinator.habitStreaks[id]?.consecutiveMisses == 0)
+    }
+
+    @Test("recordHabitMiss creates and updates streak")
+    @MainActor func recordMiss() {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
+        let mock = MockNotificationCenter()
+        let coordinator = RescheduleCoordinator(notificationCenter: mock)
+        let today = Date()
+        let id = "h2-\(UUID().uuidString)"
+
+        coordinator.recordHabitMiss(todoId: id, on: today)
+        #expect(coordinator.habitStreaks[id] != nil)
+        #expect(coordinator.habitStreaks[id]?.consecutiveMisses == 1)
+        #expect(coordinator.habitStreaks[id]?.consecutiveDays == 0)
+    }
+
+    @Test("recordHabitCompletion then miss resets streak")
+    @MainActor func completionThenMiss() {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
+        let mock = MockNotificationCenter()
+        let coordinator = RescheduleCoordinator(notificationCenter: mock)
+        let today = Date()
+        let id = "h3-\(UUID().uuidString)"
+
+        coordinator.recordHabitCompletion(todoId: id, on: today)
+        coordinator.recordHabitCompletion(todoId: id, on: today)
+        #expect(coordinator.habitStreaks[id]?.consecutiveDays == 2)
+
+        coordinator.recordHabitMiss(todoId: id, on: today)
+        #expect(coordinator.habitStreaks[id]?.consecutiveDays == 0)
+        #expect(coordinator.habitStreaks[id]?.consecutiveMisses == 1)
+    }
+
+    @Test("multiple misses accumulate")
+    @MainActor func multipleMisses() {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
+        let mock = MockNotificationCenter()
+        let coordinator = RescheduleCoordinator(notificationCenter: mock)
+        let today = Date()
+        let id = "h4-\(UUID().uuidString)"
+
+        for _ in 0..<5 {
+            coordinator.recordHabitMiss(todoId: id, on: today)
+        }
+        #expect(coordinator.habitStreaks[id]?.consecutiveMisses == 5)
     }
 
 }
