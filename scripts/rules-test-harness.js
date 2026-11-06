@@ -462,7 +462,32 @@ function shutdown() {
   return adminApp.delete();
 }
 
+async function expectOperationDeniedWithoutTargetWrite(root, owner, label, operationId, fields) {
+  const targetPath = `${root}/todos/operation-zero-write-${operationId}`;
+  const targetFixture = validTodo();
+  await seedAdmin(targetPath, targetFixture);
+  await expectDenied(label, commit([
+    { path: `${root}/operations/${operationId}`, fields },
+    {
+      path: targetPath,
+      fields: {
+        ...targetFixture,
+        memo: s("must-not-write"),
+        updated_at: ts(),
+      },
+    },
+  ], owner.idToken));
+  const after = await readAdmin(targetPath);
+  if (after == null || after.memo != null) {
+    throw new Error(`${label}: denied operation wrote a target-domain Todo`);
+  }
+  markPassed();
+  console.log(`✓ ${label} leaves zero target-domain writes`);
+}
+
+
 module.exports = {
+  expectOperationDeniedWithoutTargetWrite,
   AUTH_URL,
   FIRESTORE_URL,
   PROJECT_ID,
