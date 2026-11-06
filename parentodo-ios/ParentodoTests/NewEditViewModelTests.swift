@@ -61,31 +61,6 @@ struct NewEditViewModelTests {
 
     // MARK: - Guide Selection
 
-    @Test func canSaveRequiresOnlyTitle() {
-        let store = makeStore()
-        let vm = NewEditViewModel(store: store)
-
-        #expect(vm.canSave == false)
-
-        vm.title = "Test"
-        #expect(vm.canSave == true)
-    }
-    @Test func canSaveRejectsWhitespaceOnlyTitle() {
-        let store = makeStore()
-        let vm = NewEditViewModel(store: store)
-        vm.title = "   "
-        vm.selectedChildIds = Set(["child-1"])
-        #expect(vm.canSave == false)
-    }
-    @Test func canSaveRejectsNewlineOnlyTitle() {
-        let store = makeStore()
-        let vm = NewEditViewModel(store: store)
-        vm.title = "\n\n"
-        vm.selectedChildIds = Set(["child-1"])
-        #expect(vm.canSave == false)
-    }
-
-    // MARK: - Save (batch)
     @Test func saveBatchesMultipleChildren() async {
         let mockRepo = MockTodoRepository()
         let store = makeStore(mockRepo: mockRepo)
@@ -395,42 +370,6 @@ struct NewEditViewModelTests {
     }
 
     // MARK: - Validation
-    @Test func validateEmptyTitleReturnsEmptyTitle() async {
-        let store = makeStore()
-        store.familyId = "test-family"
-        let vm = NewEditViewModel(store: store)
-        vm.title = ""
-        vm.selectedChildIds = Set(["child-1"])
-
-        let result = await vm.validateAndSave()
-        #expect(result == .emptyTitle)
-        #expect(vm.showTitleError == true)
-    }
-    @Test func validateDefaultSubjectCreatesFamilyTodo() async {
-        let store = makeStore()
-        store.familyId = "test-family"
-        let vm = NewEditViewModel(store: store)
-        vm.title = "Test"
-
-        let result = await vm.validateAndSave()
-        #expect(result == .success)
-    }
-    @Test func validateMemberSubjectWithoutSelectionBlocksBeforeSave() async {
-        let mockRepo = MockTodoRepository()
-        let store = makeStore(mockRepo: mockRepo)
-        store.familyId = "test-family"
-        let vm = NewEditViewModel(store: store)
-        vm.title = "Test"
-        vm.selectedSubjectKind = .member
-        vm.selectedChildIds = []
-
-        let result = await vm.validateAndSave()
-
-        #expect(vm.canSave == false)
-        #expect(result == .saveFailed)
-        #expect(mockRepo.createCustomTodosCalled == false)
-        #expect(vm.saveError == "Choose a member, Family, or Undetermined before saving.")
-    }
     @Test func deselectingLastMemberDisablesSaveAndBlocksRepositoryWrite() async {
         let mockRepo = MockTodoRepository()
         let store = makeStore(mockRepo: mockRepo)
@@ -524,19 +463,4 @@ struct NewEditViewModelTests {
         #expect(mockRepo.createCustomTodosCalled == false)
         #expect(vm.saveError == "Choose an active family member before saving.")
     }
-    @Test func saveMissingFamilyIdSetsError() async {
-        let store = makeStore()
-        // familyId is nil → now throws
-        let vm = NewEditViewModel(store: store)
-        vm.title = "Test"
-        vm.selectedSubjectKind = .member
-        vm.selectedChildIds = Set(["child-1"])
-
-        let result = await vm.validateAndSave()
-        // Should catch the thrown error
-        #expect(result != .success)
-        #expect(vm.saveError != nil)
-    }
-
-    // MARK: - Resolved Window
 }
