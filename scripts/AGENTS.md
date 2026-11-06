@@ -10,6 +10,7 @@
 - `local-dev.sh`: Firebase emulator와 앱 실행 진입점.
 - `emulator-lib.sh`: Auth/Firestore emulator 시작/재사용 공통 로직.
 - `validate-*.js`, `extract-*.js`, `render-*.js`: 문서/데이터 모델 검증용 Node 스크립트. 같은 이름의 `*.test.js`와 함께 유지한다.
+- `generate-tokens.js`: `tokens/tokens.json`에서 `DSColor`/`DSFont`/`DSDimension`을 생성한다. `--check`는 checked-in 출력이 소스와 어긋나면 실패하며, preflight가 이를 호출한다.
 
 ## 규칙
 

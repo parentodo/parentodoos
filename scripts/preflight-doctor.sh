@@ -1,9 +1,9 @@
 #!/bin/bash
 # preflight-doctor.sh — pre-build health check for Parentodo iOS.
 #
-# Runs 14 checks distilled from 30 days of session friction:
+# Runs 15 checks distilled from 30 days of session friction:
 #   repo identity, worktree consistency, firebase project, plist presence,
-#   xcodegen freshness, DerivedData lock, DD disk usage, SPM mid-resolve,
+#   xcodegen freshness, token freshness, DerivedData lock, DD disk usage, SPM mid-resolve,
 #   emulator stale lock, stale long-running build, dSYM config, uncommitted
 #   overlap, keychain hint, main-branch warn.
 #
@@ -297,6 +297,38 @@ check_xcodegen_fresh() {
   fi
 }
 
+# 6b. Design token generation — tokens/tokens.json is the source of truth
+check_tokens_fresh() {
+  local root="${REPO_TOPLEVEL:-.}"
+  if [ ! -f "$root/tokens/tokens.json" ]; then
+    info "skipping tokens_fresh (tokens/tokens.json missing)"
+    record tokens_fresh info true false "skipped: no token source" none
+    return
+  fi
+  if ! command -v node >/dev/null 2>&1; then
+    warn "node not installed; cannot verify generated tokens"
+    record tokens_fresh warn false false "node not installed" manual
+    return
+  fi
+  if (cd "$root" && node scripts/generate-tokens.js --check >/dev/null 2>&1); then
+    ok "generated tokens match tokens/tokens.json"
+    record tokens_fresh warn true false "tokens fresh" none
+    return
+  fi
+  if [ "$NO_FIX" = true ]; then
+    warn "generated tokens stale; run 'node scripts/generate-tokens.js'"
+    record tokens_fresh warn false false "generated tokens stale" manual
+    return
+  fi
+  if (cd "$root" && node scripts/generate-tokens.js >/dev/null 2>&1); then
+    ok "tokens regenerated from tokens/tokens.json"
+    record tokens_fresh warn true true "tokens regenerated" auto
+  else
+    warn "token regeneration failed"
+    record tokens_fresh warn false false "token regeneration failed" manual
+  fi
+}
+
 # 7. DerivedData build.db lock — detect concurrent xcodebuild
 check_dd_lock() {
   # Gather active xcodebuild processes (excluding our own pgroup)
@@ -472,6 +504,7 @@ else
   check_firebase_project
   check_plist_present
   check_xcodegen_fresh
+  check_tokens_fresh
   check_dd_lock
   check_dd_usage
   check_spm_resolve

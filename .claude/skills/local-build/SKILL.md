@@ -20,7 +20,7 @@ user-invocable: true
 
 # Preflight doctor (Step 0.5)
 
-Every build runs `./scripts/preflight-doctor.sh` first — 14 checks derived from
+Every build runs `./scripts/preflight-doctor.sh` first — 15 checks derived from
 30 days of session friction (wrong repo, Firebase project cache, DerivedData
 lock, SPM mid-resolve, stale emulator lock, etc.). Refusals (exit 2) abort
 the build. Auto-fixes are applied transparently. JSON report at
