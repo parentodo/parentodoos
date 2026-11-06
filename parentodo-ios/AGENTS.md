@@ -314,7 +314,7 @@ Guide에 연결되지 않은 사용자 직접 생성 할일의 필드 규칙:
 
 ### 빌드 시 강제 검사
 
-매 빌드마다 두 페이즈가 자동 실행됨:
+매 빌드마다 실행된다. `[Lint] SwiftLint`와 `[Arch] Detect Test-Only Symbols`는 입력이 마지막 통과 이후 바뀌지 않았으면 `parentodo-ios/scripts/gate-stamp.sh`가 검사 본체를 건너뛴다. 디렉터리를 `inputFiles`로 선언하면 파일 내용을 수정해도 디렉터리 mtime이 변하지 않아 Xcode의 의존성 분석이 페이즈를 건너뛰므로, 두 페이즈는 `basedOnDependencyAnalysis: false`로 매번 실행되고 신선도 판단은 스크립트가 한다.
 
 1. **`[Arch] Enforce Layer Boundaries (SwiftSyntax)`** — `ArchitectureRules/` Swift Package
    - SwiftSyntax AST 분석 기반 (grep이 아님) → 결정론적 보장
