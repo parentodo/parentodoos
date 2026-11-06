@@ -220,7 +220,7 @@ check_script_tests() {
     record script_tests info true false "skipped: no fixtures" none
     return
   fi
-  if (cd "$root" && node --test scripts/local-build.test.js scripts/check-modularity.test.js scripts/preflight-doctor.test.js scripts/generate-tokens.test.js scripts/check-split-equivalence.test.js scripts/check-schemes.test.js >/dev/null 2>&1); then
+  if (cd "$root" && node --test scripts/local-build.test.js scripts/check-modularity.test.js scripts/preflight-doctor.test.js scripts/generate-tokens.test.js scripts/check-split-equivalence.test.js scripts/check-schemes.test.js scripts/check-functions-runtime.test.js >/dev/null 2>&1); then
     ok "script tests pass"
     record script_tests warn true false "script tests pass" none
     return
@@ -453,6 +453,42 @@ check_uncommitted_overlap() {
     ok "$dirty_count uncommitted file(s); no parallel sessions"
     record uncommitted_overlap info true false "$dirty_count uncommitted" none
   fi
+}
+
+# 21. TLS trust — a dead CA override breaks fastlane match mid-deploy with a misleading error
+check_tls_trust() {
+  local var value
+  for var in SSL_CERT_FILE CURL_CA_BUNDLE; do
+    value="$(printenv "$var" 2>/dev/null || true)"
+    [ -z "$value" ] && continue
+    if [ ! -f "$value" ] || [ ! -s "$value" ]; then
+      err "$var points at a missing or empty bundle: $value"
+      record tls_trust refuse false false "$var -> $value (missing or empty)" manual
+      return
+    fi
+    if ! grep -q "BEGIN CERTIFICATE" "$value" 2>/dev/null; then
+      err "$var does not contain a PEM certificate bundle: $value"
+      record tls_trust refuse false false "$var -> $value (no certificate)" manual
+      return
+    fi
+  done
+  ok "TLS CA overrides are absent or valid"
+  record tls_trust refuse true false "no broken CA override" none
+}
+
+# 22. Functions runtime — a decommissioned runtime fails the deploy after every gate passed
+check_functions_runtime() {
+  local root="${REPO_TOPLEVEL:-.}" out rc
+  [ -f "$root/functions/package.json" ] || { info "skipping functions_runtime (no functions package)"; record functions_runtime info true false "skipped: no functions package" none; return; }
+  [ -f "$root/scripts/check-functions-runtime.js" ] || { info "skipping functions_runtime (checker missing)"; record functions_runtime info true false "skipped: no checker" none; return; }
+  out="$(cd "$root" && node scripts/check-functions-runtime.js 2>&1)"; rc=$?
+  case "$rc" in
+    0) ok "$out"; record functions_runtime refuse true false "runtime matches deploy" none ;;
+    2) warn "$out"; record functions_runtime warn false false "no engines.node" manual ;;
+    *) printf '%s\n' "$out" | grep -E 'ERROR' | head -3 | sed 's/^\[functions-runtime\]/[preflight]/'
+       warn "functions runtime is not deployable; run node scripts/check-functions-runtime.js"
+       record functions_runtime refuse false false "functions runtime not deployable" manual ;;
+  esac
 }
 
 # ═══════════════════════════════════════════════════════════════════════════
