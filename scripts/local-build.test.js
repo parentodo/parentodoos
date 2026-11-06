@@ -80,7 +80,16 @@ fi
   );
   writeExecutable(
     path.join(binDir, "xcodegen"),
-    "#!/bin/bash\nexit 0\n",
+    `#!/bin/bash
+set -eu
+if [ "\${1:-}" = "--version" ]; then
+  echo "Version: 2.44.2"
+  exit 0
+fi
+printf '%s\\n' "$*" >> "$XCODEGEN_LOG"
+mkdir -p Parentodo.xcodeproj
+: > Parentodo.xcodeproj/project.pbxproj
+`,
   );
   writeExecutable(
     path.join(binDir, "curl"),
@@ -117,6 +126,7 @@ exit 0
     localBuild: path.join(scriptsDir, "local-build.sh"),
     xcodebuildLog: path.join(root, "xcodebuild.log"),
     xcrunLog: path.join(root, "xcrun.log"),
+    xcodegenLog: path.join(root, "xcodegen.log"),
     buildLog: path.join(root, "build.log"),
   };
 }
@@ -128,6 +138,7 @@ function runLocalBuild(fixture, options = {}) {
     PARENTODO_BUILD_LOG: fixture.buildLog,
     XCODEBUILD_LOG: fixture.xcodebuildLog,
     XCRUN_LOG: fixture.xcrunLog,
+    XCODEGEN_LOG: fixture.xcodegenLog,
     TEST_TIMEOUT: "1",
     DEVELOPMENT_TEAM: "TESTTEAM",
     PARENTODO_SIMULATOR_ID: "00000000-0000-0000-0000-000000000001",
@@ -148,6 +159,11 @@ function runLocalBuild(fixture, options = {}) {
 function xcodebuildCalls(fixture) {
   if (!fs.existsSync(fixture.xcodebuildLog)) return [];
   return fs.readFileSync(fixture.xcodebuildLog, "utf8").trim().split("\n").filter(Boolean);
+}
+
+function xcodegenCalls(fixture) {
+  if (!fs.existsSync(fixture.xcodegenLog)) return [];
+  return fs.readFileSync(fixture.xcodegenLog, "utf8").trim().split("\n").filter(Boolean);
 }
 
 test("local-build requires an explicit simulator and targets only that UDID", (t) => {
@@ -214,6 +230,38 @@ test("local-build captures and validates canonical DerivedData precedence", () =
 test("local-build passes the canonical path to every xcodebuild command", () => {
   assert.equal((fullSource.match(/\bxcodebuild (?:test|build) \\/g) ?? []).length, 3);
   assert.equal((fullSource.match(/-derivedDataPath "\$DERIVED_DATA_PATH"/g) ?? []).length, 3);
+});
+
+test("local-build regenerates the Xcode project only when its signature changes", (t) => {
+  const fixture = makeFixture(t);
+  fs.writeFileSync(path.join(fixture.iosDir, "project.yml"), "name: Parentodo\n");
+  fs.mkdirSync(path.join(fixture.iosDir, "Parentodo", "Sources"), { recursive: true });
+  fs.writeFileSync(path.join(fixture.iosDir, "Parentodo", "Sources", "App.swift"), "struct App {}\n");
+  const args = ["--skip-preflight", "--skip-tests"];
+
+  let result = runLocalBuild(fixture, { args });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(xcodegenCalls(fixture).length, 1, "first run must generate");
+
+  result = runLocalBuild(fixture, { args });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(xcodegenCalls(fixture).length, 1, "an unchanged project must skip xcodegen");
+  assert.match(result.stdout, /skipping xcodegen/);
+
+  fs.writeFileSync(path.join(fixture.iosDir, "Parentodo", "Sources", "Added.swift"), "struct Added {}\n");
+  result = runLocalBuild(fixture, { args });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(xcodegenCalls(fixture).length, 2, "an added source file must regenerate");
+
+  fs.writeFileSync(path.join(fixture.iosDir, "project.yml"), "name: Parentodo\n# edited\n");
+  result = runLocalBuild(fixture, { args });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(xcodegenCalls(fixture).length, 3, "an edited project.yml must regenerate");
+
+  fs.rmSync(path.join(fixture.iosDir, "Parentodo", "Sources", "Added.swift"));
+  result = runLocalBuild(fixture, { args });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(xcodegenCalls(fixture).length, 4, "a removed source file must regenerate");
 });
 
 test("local-build has no global DerivedData lookup and uses only canonical cleanup and app paths", () => {
