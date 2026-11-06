@@ -1,6 +1,6 @@
 # Parentodo Cloud Functions
 
-Firebase Functions v2 백엔드. Node 20, CommonJS, plain JavaScript.
+Firebase Functions v2 백엔드. Node 22, CommonJS, plain JavaScript.
 
 ## 구조
 
