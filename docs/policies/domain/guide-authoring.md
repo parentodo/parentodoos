@@ -1,5 +1,6 @@
 # Guide JSON 작성 가이드
 
+> 최종 업데이트: 2026-10-26
 > 대상: 가이드 콘텐츠 작성자 (개발자 + 기획자)
 > 2026-11-02 `53bec87` 정적 확인: 날짜 종료값, 학제 fallback, 알림 분류만 아래 코드와 대조했다. 나머지 스키마와 UI 표시 결과는 전수 검증하지 않았다. [이전 원문](../../archive/superseded/2026-11-02/policies/domain/guide-authoring.md)은 역사 기록이다.
 
@@ -20,7 +21,7 @@ Guide는 "특정 시점에 부모가 해야 할 일"을 정의하는 JSON 파일
 
 ## 파일 위치 및 네이밍
 
-현재 번들 Guide 파일은 20개이며, 실제 로드 대상은 `GuideLoader`의 파일명 목록과 이 디렉터리의 JSON 파일이 함께 맞아야 한다.
+현재 `Resources/guides/`에는 Guide JSON 파일이 20개 있으며, `GuideLoader`의 번들 파일명 목록에도 20개가 등록되어 있다. `loadAll()`은 이 목록을 기기 지역으로 필터링해 로드하며, `us_ca_grade_8.json`도 등록 대상이다.
 
 ```
 parentodo-ios/Parentodo/Resources/guides/
@@ -31,7 +32,7 @@ parentodo-ios/Parentodo/Resources/guides/
 ├── us_ca_baby_first_year.json
 ├── us_ca_back_to_school.json
 ├── us_ca_childcare_hunt.json
-├── us_ca_grade_8.json
+├── us_ca_grade_8.json                 # GuideLoader 등록
 ├── us_ca_kindergarten_launch.json
 ├── us_ca_summer_coverage.json
 ├── us_ny_baby_first_year.json
@@ -83,7 +84,7 @@ parentodo-ios/Parentodo/Resources/guides/
 |------|------|------|------|
 | `id` | string | ✅ | 고유 식별자. 파일명과 동일하게 |
 | `anchor_type` | string | ✅ | 기준일 유형 (아래 참조) |
-| `school_system` | object\|null | 권장 | `school_entry_date`의 학제를 명시한다. 아래 resolver의 fallback과 작성 권장을 구분한다. |
+| `school_system` | object\|null | 선택 | `school_entry_date`에 사용. `null` 또는 누락이면 한국 초등(3월 1일, 출생연도 +7) 기본값 적용 |
 | `title` | string | ✅ | 기본/폴백 가이드 제목. 현재 번들 Guide는 영어 기본값을 사용한다. |
 | `subtitle` | string | ✅ | 기본/폴백 가이드 부제목 |
 | `localized_title` | object\|null | 권장 | 언어별 표시 제목 맵. `Guide.localizedTitle`로 디코딩된다. |
@@ -95,10 +96,10 @@ parentodo-ios/Parentodo/Resources/guides/
 
 앱은 `LocalizedTextResolver`를 통해 `localized_title` / `localized_subtitle`에서 현재 `Locale`에 맞는 값을 찾고, 없으면 `title` / `subtitle`로 fallback한다. 후보 순서는 언어-스크립트-지역(`zh-Hant-TW`) → 언어-지역(`ko-KR`, `ja-JP`) → 언어-스크립트(`zh-Hant`) → 언어(`ko`, `ja`) → 영어(`en`) → 기본 문자열이다.
 
-현재 테스트 계약:
+현재 번들 기준 및 작성 규약:
 
-- 모든 번들 Guide는 Guide/Item 표시 맵에 최소 `en`, `ko`, `ja`를 포함해야 한다.
-- 미국 주별 시장 Guide(`us_ca_*`, `us_tx_*`, `us_ny_*`)는 `en`, `es`, `zh`, `zh-Hant`, `vi`, `ko`, `tl`, `ja`를 포함해야 한다.
+- 현재 번들 20개 Guide와 163개 item은 Guide/Item 표시 맵에 최소 `en`, `ko`, `ja`를 포함한다.
+- 새로 추가하거나 수정하는 미국 주별 시장 Guide(`us_ca_*`, `us_tx_*`, `us_ny_*`)는 `en`, `es`, `zh`, `zh-Hant`, `vi`, `ko`, `tl`, `ja`를 포함해야 한다. 단, 현재 `us_ca_grade_8`은 이 확장 키가 없어 현지화 보완이 확인 필요 상태다.
 - `title`, `subtitle`, item `title`은 호환성용 fallback으로 계속 필수다.
 
 ```json
@@ -125,6 +126,9 @@ parentodo-ios/Parentodo/Resources/guides/
 | `birth_date` | 아이의 생년월일 | 기념일, 예방접종 |
 | `due_date` | 출산예정일 | 출산 준비물 |
 | `school_entry_date` | 입학일 | 학교 행사 |
+| `wedding_date` | 결혼일 | enum과 스케줄 해석 코드에 존재하는 Phase 2 스키마 전용 anchor. 현재 번들 Guide 및 자녀 대상 적용 로직에서 사용할 수 있는 기능으로 간주하지 않는다. |
+
+`wedding_date`는 `AnchorType`/스케줄 해석에만 정의된 스키마 전용 값이다. `Guide.isApplicable`은 이 유형을 자녀에게 적용하지 않으며 현재 번들에도 없다.
 
 ### school_system — 학제 정보
 
@@ -153,14 +157,15 @@ parentodo-ios/Parentodo/Resources/guides/
 
 ## schedule_rule — 일정 규칙 (핵심)
 
-각 항목의 일정을 정의하는 객체. 4개 필드로 구성된다.
+각 항목의 일정을 정의하는 객체. 5개 필드로 구성되며, `min_interval_from_previous`는 선택 필드다.
 
 ```json
 {
   "calendar": "gregorian",
   "distance": { "year": 2, "month": 7 },
   "target": { "weekOfMonth": 2 },
-  "window_duration": { "day": 7 }
+  "window_duration": { "day": 7 },
+  "min_interval_from_previous": null
 }
 ```
 
@@ -179,7 +184,7 @@ parentodo-ios/Parentodo/Resources/guides/
 | `"buddhist"` | 디코딩만 가능, Guide Todo 생성 전 검증에서 거부 |
 | `"iso8601"` | 디코딩만 가능, Guide Todo 생성 전 검증에서 거부 |
 
-> 코드 근거: `ScheduleRule.calendarMap`은 여러 identifier를 디코딩하지만, `TodoCreateMutationValidator.validateGuideItemSchedule`은 "Guide Todo schedule calendar must be Gregorian." 오류로 비그레고리안 Guide Todo 생성을 막는다. 2026-07-02 점검 기준 20개 번들 Guide의 163개 item은 모두 `"gregorian"`을 사용한다.
+> 코드 근거: `ScheduleRule.calendarMap`은 여러 identifier를 디코딩하지만, `TodoCreateMutationValidator.validateGuideItemSchedule`은 "Guide Todo schedule calendar must be Gregorian." 오류로 비그레고리안 Guide Todo 생성을 막는다. 2026-09-27 점검 기준 20개 번들 Guide의 163개 item은 모두 `"gregorian"`을 사용한다.
 
 ### 2. distance — anchor로부터의 상대 거리
 
@@ -293,7 +298,11 @@ distance로 이동한 달 안에서 **정확한 위치**를 지정한다. `null`
 
 > **Precision 결정 규칙**: day=7 또는 weekOfMonth/weekOfYear 키가 있으면 `week`, month 키가 있으면 `month`, year 키가 있으면 `year`, 그 외 day 값이 있으면 `period`.
 
-### 5. item 표시/분류 필드
+### 5. min_interval_from_previous — 이전 규칙과의 최소 간격 (선택)
+
+같은 Guide 구독의 이전 규칙 Todo와 다음 Todo 사이에 필요한 최소 간격을 `DateComponents`로 표현한다. 생략하거나 `null`이면 최소 간격 제약이 없다. 저장 시 지원되는 일정 단위는 `year`, `month`, `weekOfYear`, `day`다.
+
+### 6. item 표시/분류 필드
 
 각 `items[]` 항목은 다음 표시/분류 필드를 함께 가진다.
 
@@ -304,11 +313,11 @@ distance로 이동한 달 안에서 **정확한 위치**를 지정한다. `null`
 | `localized_title` | object\|null | 권장 | 언어별 Todo 제목 맵. `GuideItem.localizedTitle`로 디코딩된다. |
 | `schedule_rule` | object | ✅ | 위 일정 규칙 |
 | `sort_order` | number | ✅ | 시간순 정렬 키 |
-| `task_type` | string\|null | 권장 | 알림 트랙 분류용 타입. `nil`은 Track 2로 분류된다. |
-
-`TrackClassifier`는 커스텀 Todo와 `nil`을 Track 2로, `hard_legal_deadline`과 `daily_recurring_habit`을 Track 1로 분류한다. canonical Guide operation 디코더는 알 수 없는 wire 문자열을 거부한다. 다른 읽기 경로의 처리까지 일반화하지 않는다. 근거: `parentodo-ios/Parentodo/Sources/Models/TrackClassifier.swift`, `parentodo-ios/Parentodo/Sources/Repositories/TodoMutationOperationGuideCodec.swift`.
+| `task_type` | string\|null | 권장 | 알림 트랙 분류용 불변 타입. 필드가 누락되면 `taskType == nil`로 Track 2(Briefing)에 분류된다. enum에 없는 raw 값은 Guide JSON 디코딩과 Firestore Todo 매핑에서 유효하지 않다. |
 
 현재 `TaskType` 값은 `hard_legal_deadline`, `daily_recurring_habit`, `true_fuzzy_window`, `pre_event_countdown`, `annual_calendar_event`, `calendar_month_anchor`다.
+
+Guide JSON에 현재 enum에 없는 `task_type` 문자열을 추가하지 않는다. 새 타입을 도입할 때는 Swift enum, 분류기, 저장 매핑, 테스트를 함께 변경해야 한다.
 
 ---
 
@@ -517,7 +526,7 @@ distance로 이동한 달 안에서 **정확한 위치**를 지정한다. `null`
 
 - [ ] `guides/` 디렉토리에 `{국가}_{카테고리}.json` 생성
 - [ ] `id`가 파일명과 동일한지 확인
-- [ ] `anchor_type` 설정 (`school_entry_date`면 의도한 학제를 `school_system`에 명시 권장)
+- [ ] `anchor_type` 설정 (`school_entry_date`에서 한국 초등 기본값을 쓰지 않으면 `school_system` 명시)
 - [ ] 각 item의 `id`가 가이드 내에서 고유한지 확인
 - [ ] `sort_order`가 시간순으로 정렬되어 있는지 확인
 - [ ] 각 item의 `schedule_rule.calendar`가 `"gregorian"`인지 확인 (현재 Guide Todo 생성 검증은 비그레고리안 calendar를 거부)
@@ -557,10 +566,10 @@ distance로 이동한 달 안에서 **정확한 위치**를 지정한다. `null`
 
 `distance.month: 7`은 입학월(3월)에서 7개월 후 = 10월을 의미한다.
 
-### ❌ school_entry_date인데 school_system을 빠뜨린 경우
+### ❌ 한국 외 학제 Guide에서 school_system을 null로 둔 경우
 
 ```json
-// ❌ school_system 누락 → 한국 초등 기본값 적용됨
+// ❌ 한국 외 학제에서 school_system이 null → 한국 초등 기본값 적용됨
 {
   "anchor_type": "school_entry_date",
   "school_system": null,
@@ -605,7 +614,7 @@ distance로 이동한 달 안에서 **정확한 위치**를 지정한다. `null`
 | `period` | `3/1부터 10일간` | `Mar 1, ~10 days` | `3/1〜10日間` |
 | `month` | `6월중` | `June` | `6月頃` |
 | `monthPortion` | `3월 초` | `early Mar` | `3月上旬` |
-| `year` | `2029년` | `2029` | `2029年` (미구현) |
+| `year` | `2029년` | `2029` | `2029` |
 
 현재 연도와 같으면 연도를 생략한다 (예: `3/1 (토)`). 다른 연도면 접두사로 표시 (예: `2030. 3/1 (토)`).
 

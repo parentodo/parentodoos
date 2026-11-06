@@ -16,7 +16,7 @@ Firestore `todos` 컬렉션의 개별 문서를 Swift 값 타입으로 표현한
 
 ## Notes
 
-- `taskType == nil`이면 `TrackClassifier`가 Track 2(Briefing)으로 라우팅한다. 레거시 할일의 안전 기본값.
+- `taskType == nil`이면 `TrackClassifier`가 Track 2(Briefing)으로 라우팅한다. 누락된 `task_type`과 레거시 할일의 현재 기본 분류다.
 - `occurredOn`은 완료한 실제 수행일을 `YYYY-MM-DD` civil date로 보관하는 기록 전용 필드다. 일정 window나 `shiftIntent` 계산에는 입력하지 않으며, 완료 취소 시 `completedAt`/`completedBy`와 함께 초기화한다.
 - `FamilyDataStore.intervalStatus(for:)`는 동일 구독의 Rule Todo pair와 `occurredOn`을 이용해 `satisfied`/`violated`/`unknown`을 read-time에 파생한다. 파생 상태는 Firestore에 저장하지 않는다.
 - `renderIdentity`는 `id|windowStart|windowEnd|sortOrder|status`를 합친 합성 키로, ForEach에서 스케줄 변경 시 row를 강제로 재생성한다.
