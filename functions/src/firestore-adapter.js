@@ -1,8 +1,6 @@
 const crypto = require("node:crypto");
-const { assertActivityFits } = require("./activity-size");
 const {
   deterministicOperationId,
-  deterministicActivityId,
   operationManifest,
   MAX_WRITES,
   digest,
@@ -48,11 +46,6 @@ const {
   dbFor,
   dataWithId,
   assertTransactionAuthority,
-  activityTodoSnapshot,
-  anchorActivitySnapshot,
-  activitySnapshots,
-  activityActorFields,
-  transitionActivity,
   normalizeDate,
   callableTodoSnapshot,
   queryFamilyTodos,
@@ -142,9 +135,6 @@ module.exports = {
   runAnchorRecalculationPhase,
   anchorRecalcPermanentError,
   cascadeMemberHardDelete,
-  activityTodoSnapshot,
-  activityActorFields,
-  transitionActivity,
   cascadeMemberArchive,
   validateChainShiftActor,
   createCustomTodos,

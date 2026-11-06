@@ -29,12 +29,9 @@ async function assertTransactionAuthority(transaction, db, uid, familyId, actorM
     || actor.archived_at != null || actor.deleted_at != null) throw new Error("actor_member_mismatch");
   return { userSnap, familySnap, actorSnap };
 }
-function activityTodoSnapshot(todo = {}) {
+function anchorTodoSnapshot(todo = {}) {
   const todoId = todo.todo_id || todo.id || null;
-  return { ...todo, id: todoId, todo_id: todoId };
-}
-function anchorActivitySnapshot(todo = {}) {
-  const snapshot = activityTodoSnapshot(todo);
+  const snapshot = { ...todo, id: todoId, todo_id: todoId };
   const fields = [
     "id", "todo_id", "title", "status", "window_start", "window_end", "precision",
     "shift_intent", "subject_kind", "subject_member_id", "guide_id", "guide_version",
@@ -43,37 +40,6 @@ function anchorActivitySnapshot(todo = {}) {
   ];
   return Object.fromEntries(fields.filter((key) => snapshot[key] !== undefined)
     .map((key) => [key, snapshot[key]]));
-}
-
-function activitySnapshots(todos = []) {
-  return todos.map(activityTodoSnapshot);
-}
-
-function activityActorFields(actorMemberId = null, actor = null) {
-  if (!actorMemberId || actorMemberId === "system") {
-    return { created_by: "system", actor_member_id: null, actor_name: null };
-  }
-  return {
-    created_by: actorMemberId,
-    actor_member_id: actorMemberId,
-    actor_name: typeof actor?.name === "string" ? actor.name : null,
-  };
-}
-
-function transitionActivity({ action, familyId, actorMemberId = null, actor = null, targetTodoIds = [], before = [], after = [], previousStatus = null, now, operationId, extra = {} }) {
-  return {
-    action,
-    family_id: familyId,
-    ...activityActorFields(actorMemberId, actor),
-    target_todo_ids: targetTodoIds,
-    before_snapshot: activitySnapshots(before),
-    after_snapshot: activitySnapshots(after),
-    previous_status: previousStatus,
-    created_at: now,
-    acknowledged_at: now,
-    operation_id: operationId,
-    ...extra,
-  };
 }
 
 function normalizeDate(value) {
@@ -142,11 +108,7 @@ module.exports = {
   dbFor,
   dataWithId,
   assertTransactionAuthority,
-  activityTodoSnapshot,
-  anchorActivitySnapshot,
-  activitySnapshots,
-  activityActorFields,
-  transitionActivity,
+  anchorTodoSnapshot,
   normalizeDate,
   callableTodoSnapshot,
   queryFamilyTodos,

@@ -1,5 +1,4 @@
 const {
-  deterministicActivityId,
   deterministicOperationId,
   digest,
   MAX_WRITES,
@@ -23,7 +22,6 @@ const {
   dataWithId,
   assertTransactionAuthority,
   normalizeDate,
-  transitionActivity,
 } = require("./adapter-core");
 
 async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersion, now = new Date(), scope = null) {
@@ -338,34 +336,6 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
           }
         }
         const nextCursor = cursor + page.length;
-        if (nextCursor >= entries.length) {
-          const activityId = deterministicActivityId(operation.operationId, "finalize");
-          transaction.create(
-            familyRoot.collection("activities").doc(activityId),
-            transitionActivity({
-              action: ".guideUpgradeApplied",
-              familyId: familyRoot.id,
-              targetTodoIds: targetUpdates.slice(0, 100).map((update) => update.id).sort(),
-              before: targetUpdates.filter((update) => update.before).slice(0, 20).map((update) => update.before),
-              after: targetUpdates.slice(0, 20).map((update) => update.fields.pending_generation.removed ? {
-                ...(update.before || {}),
-                status: "archived",
-                previous_status: update.before?.status || "pending",
-                subscription_id: null,
-                archived_at: now,
-                archived_by: "system",
-                pending_generation: null,
-                updated_at: now,
-                updated_by: "system",
-              } : {
-                ...(update.before || {}),
-                ...(update.fields.pending_generation.payload || {}),
-              }),
-              now,
-              operationId: operation.operationId,
-            })
-          );
-        }
         return nextCursor < entries.length ? { done: false, nextCursor } : undefined;
       }, now));
     } else {

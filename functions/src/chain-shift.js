@@ -1,11 +1,8 @@
-const { assertActivityFits } = require("./activity-size");
-const { deterministicActivityId } = require("./lifecycle-operations");
 const { planChainShiftCommit, validateChainIntent } = require("./lifecycle");
 const {
   dbFor,
   dataWithId,
   normalizeDate,
-  transitionActivity,
   callableTodoSnapshot,
 } = require("./adapter-core");
 
@@ -134,45 +131,6 @@ async function commitChainShift(
     }
 
     const requestFields = chainShiftRequestFields(targetTodoId, chainIntent, expectedUpdatedAtByTodoId);
-    const requestBinding = {
-      version: 1,
-      canonical_request: JSON.stringify({
-        database_id: databaseId,
-        family_id: familyId,
-        operation_id: operationId,
-        actor_uid: uid,
-        actor_member_id: memberId,
-        ...requestFields,
-      }),
-    };
-    const activityRef = scopedFamilyRef.collection("activities").doc(
-      deterministicActivityId(operationId, "commit"),
-    );
-    const existingActivity = await transaction.get(activityRef);
-    if (existingActivity.exists) {
-      const receipt = existingActivity.data() || {};
-      const binding = receipt.request_binding;
-      if (!binding || binding.version !== 1 || typeof binding.canonical_request !== "string"
-        || Object.keys(binding).sort().join(",") !== "canonical_request,version") {
-        throw new Error("invalid_idempotency_receipt");
-      }
-      if (binding.canonical_request !== requestBinding.canonical_request) {
-        throw new Error("idempotency_request_mismatch");
-      }
-      const acknowledgedAt = normalizeDate(receipt.acknowledged_at || receipt.created_at);
-      const snapshots = Array.isArray(receipt.after_snapshot) ? receipt.after_snapshot : [];
-      const updatedAt = normalizeDate(receipt.updated_at || snapshots.map((row) => row.updated_at).sort().pop() || receipt.created_at);
-      if (receipt.action !== ".todoShifted" || !acknowledgedAt || !updatedAt) throw new Error("invalid_idempotency_receipt");
-      return {
-        ok: true,
-        updatedTodoIds: receipt.target_todo_ids || [],
-        updatedTodos: snapshots.map(callableTodoSnapshot),
-        updatedAt: updatedAt.toISOString(),
-        acknowledgedAt: acknowledgedAt.toISOString(),
-        activityId: activityRef.id,
-        replayed: true,
-      };
-    }
 
     const operationSnap = await transaction.get(scopedFamilyRef.collection("operations").doc(operationId));
     if (operationSnap.exists) assertChainShiftRegistration(operationSnap.data(), uid, memberId, requestFields);
@@ -210,49 +168,18 @@ async function commitChainShift(
       now,
     });
     if (!result.ok) {
-      const activity = transitionActivity({
-        action: result.activity.action,
-        familyId,
-        actorMemberId: memberId,
-        actor: actorSnap.data(),
-        targetTodoIds: result.activity.target_todo_ids,
-        before: result.activity.before_snapshot,
-        after: result.activity.after_snapshot,
-        previousStatus: result.activity.previous_status,
-        now,
-        operationId,
-      });
-      assertActivityFits(activityRef.path, activity);
-      transaction.create(activityRef, activity);
       return result;
     }
     const updatedTodos = result.todoUpdates.map((update) => ({ ...update.before, ...update.fields }));
-    const activity = transitionActivity({
-      action: ".todoShifted",
-      familyId,
-      actorMemberId: memberId,
-      actor: actorSnap.data(),
-      targetTodoIds: result.todoUpdates.map((update) => update.id).sort(),
-      before: beforeTodos,
-      after: updatedTodos,
-      now,
-      operationId,
-      extra: { updated_at: now, request_binding: requestBinding },
-    });
-    assertActivityFits(activityRef.path, activity);
     for (const update of result.todoUpdates) {
       transaction.update(scopedFamilyRef.collection("todos").doc(update.id), update.fields);
     }
-    transaction.create(activityRef, activity);
     return {
       ok: true,
       updatedTodoIds: result.todoUpdates.map((update) => update.id).sort(),
-
       updatedTodos: updatedTodos.map(callableTodoSnapshot),
       updatedAt: now.toISOString(),
       acknowledgedAt: now.toISOString(),
-      activityId: activityRef.id,
-      replayed: false,
     };
   });
 }

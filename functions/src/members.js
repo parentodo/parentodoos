@@ -1,16 +1,13 @@
 const {
   deterministicOperationId,
-  deterministicActivityId,
 } = require("./lifecycle-operations");
 const { archiveFields } = require("./lifecycle");
 const {
   dbFor,
   dataWithId,
-  activityActorFields,
   assertTransactionAuthority,
   queryFamilySubscriptions,
   queryFamilyTodos,
-  transitionActivity,
 } = require("./adapter-core");
 const {
   createLifecycleOperation,
@@ -186,28 +183,13 @@ async function restoreMember(
           updated_at: now,
         };
         transaction.update(ref, fields);
-        transaction.create(
-          familyRef.collection("activities").doc(
-            deterministicActivityId(operation.operationId, target.markerId)
-          ),
-          transitionActivity({
-            action: ".memberRestored",
-            familyId,
-            targetTodoIds: [id],
-            before: [before],
-            after: [{ ...before, ...fields }],
-            previousStatus: before.previous_status,
-            now,
-            operationId: operation.operationId,
-          })
-        );
-        return 2;
+        return 1;
       },
       now,
     );
     if (result.state === "finalizing") {
       result = await finalizeLifecycleOperation(databaseId, familyId, operation.operationId, async (transaction) => {
-        const authority = await assertTransactionAuthority(
+        await assertTransactionAuthority(
           transaction,
           db,
           uid,
@@ -225,27 +207,6 @@ async function restoreMember(
           deletion_reason: null,
           revision: archivedRevision + 1,
           updated_at: now,
-        });
-        transaction.create(familyRef.collection("activities").doc(
-          deterministicActivityId(operation.operationId, "member"),
-        ), {
-          action: ".memberRestored",
-          family_id: familyId,
-          ...activityActorFields(actorMemberId, authority.actorSnap.data()),
-          target_member_ids: [memberId],
-          target_todo_ids: [],
-          before_snapshot: [{ id: memberId, ...current }],
-          after_snapshot: [{
-            id: memberId,
-            ...current,
-            archived_at: null,
-            archived_by: null,
-            revision: archivedRevision + 1,
-          }],
-          previous_status: null,
-          created_at: now,
-          acknowledged_at: now,
-          operation_id: operation.operationId,
         });
       }, now);
       break;

@@ -135,7 +135,7 @@ function planChainShiftCommit({
     const actual = toDate(todo.updated_at);
     return !expected || !actual || expected.getTime() !== actual.getTime();
   }).map((todo) => todo.id);
-  if (stale.length) return chainShiftConflictResult(stale, authoritative, actorMemberId, now);
+  if (stale.length) return chainShiftConflictResult(stale);
 
   const updates = authoritative.map((todo) => {
     const currentStart = dateFromWindowStart(todo);
@@ -293,40 +293,15 @@ function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = []
   }
   todoUpdates.sort((a, b) => a.id.localeCompare(b.id));
 
-  const activitiesBySubscription = new Map();
-  for (const update of todoUpdates) {
-    const key = update.before.subscription_id;
-    const row = activitiesBySubscription.get(key) || [];
-    row.push(update);
-    activitiesBySubscription.set(key, row);
-  }
-  const activities = [...activitiesBySubscription.values()].map((updates) => ({
-    action: ".guideUpgradePrepared",
-    created_by: "system",
-    target_todo_ids: updates.map((update) => update.id).sort(),
-    before_snapshot: updates.map((update) => update.before),
-    after_snapshot: updates.map((update) => ({ ...update.before, ...update.fields })),
-    previous_status: null,
-    created_at: now,
-  }));
-
-  return { subscriptionUpdates, todoUpdates, activities, generation: { version: toVersion, hash: guideHash } };
+  return { subscriptionUpdates, todoUpdates, generation: { version: toVersion, hash: guideHash } };
 }
 
-function chainShiftConflictResult(todoIds, beforeTodos, actorMemberId, now) {
+function chainShiftConflictResult(todoIds) {
   const uniqueIds = [...new Set(todoIds)].sort();
   return {
     ok: false,
     reason: "stale_updated_at",
-    activity: {
-      action: ".chainShiftConflict",
-      created_by: actorMemberId,
-      target_todo_ids: uniqueIds,
-      before_snapshot: beforeTodos.filter((todo) => uniqueIds.includes(todo.id)),
-      after_snapshot: [],
-      previous_status: null,
-      created_at: now,
-    },
+    conflictTodoIds: uniqueIds,
   };
 }
 

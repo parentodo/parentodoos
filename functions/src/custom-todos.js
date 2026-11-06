@@ -1,6 +1,6 @@
-const { deterministicActivityId, digest } = require("./lifecycle-operations");
+const { digest } = require("./lifecycle-operations");
 const { isStrictCivilDate } = require("./lifecycle");
-const { dbFor, normalizeDate, transitionActivity, callableTodoSnapshot } = require("./adapter-core");
+const { dbFor, normalizeDate, callableTodoSnapshot } = require("./adapter-core");
 
 async function createCustomTodos(databaseId, uid, payload, now = new Date()) {
   const db = dbFor(databaseId);
@@ -43,16 +43,6 @@ async function createCustomTodos(databaseId, uid, payload, now = new Date()) {
     if (memberSnaps.some((snap) => !snap.exists || snap.data()?.archived_at != null || snap.data()?.deleted_at != null)) {
       throw new Error("invalid_subject_members");
     }
-    const activityRef = familyRef.collection("activities").doc(deterministicActivityId(`custom-${operationId}`, "create"));
-    const existing = await transaction.get(activityRef);
-    if (existing.exists) {
-      const receipt = existing.data() || {};
-      const snapshots = Array.isArray(receipt.after_snapshot) ? receipt.after_snapshot : [];
-      const acknowledgedAt = normalizeDate(receipt.acknowledged_at || receipt.created_at);
-      if (receipt.action !== ".todoCreated" || !acknowledgedAt) throw new Error("invalid_idempotency_receipt");
-      return { ok: true, createdTodos: snapshots.map(callableTodoSnapshot), updatedAt: acknowledgedAt.toISOString(),
-        acknowledgedAt: acknowledgedAt.toISOString(), activityId: activityRef.id, replayed: true };
-    }
     const subjects = subjectKind === "family" ? [null] : memberIds;
     const createdTodos = subjects.map((subjectMemberId) => {
       const id = `custom-${digest({ operationId, subjectMemberId }).slice(0, 40)}`;
@@ -68,20 +58,8 @@ async function createCustomTodos(databaseId, uid, payload, now = new Date()) {
       };
     });
     for (const todo of createdTodos) transaction.create(familyRef.collection("todos").doc(todo.id), todo);
-    transaction.create(activityRef, transitionActivity({
-      action: ".todoCreated",
-      familyId,
-      actorMemberId,
-      actor: actorSnap.data(),
-      targetTodoIds: createdTodos.map((todo) => todo.id),
-      before: [],
-      after: createdTodos,
-      now,
-      operationId,
-      extra: { updated_at: now },
-    }));
     return { ok: true, createdTodos: createdTodos.map(callableTodoSnapshot), updatedAt: now.toISOString(),
-      acknowledgedAt: now.toISOString(), activityId: activityRef.id, replayed: false };
+      acknowledgedAt: now.toISOString() };
   });
 }
 

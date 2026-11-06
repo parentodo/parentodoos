@@ -77,7 +77,6 @@ const commitChainShiftCallable = onCall(async (request) => {
       "failed-precondition": [
         "todo_not_found", "target_not_pending", "target_not_in_scope",
         "invalid_idempotency_receipt", "idempotency_request_mismatch", "operation_request_mismatch",
-        "activity_size_exceeded", "unsupported_activity_value",
       ],
       "not-found": ["family_not_found"],
     });

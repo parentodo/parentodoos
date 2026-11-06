@@ -29,7 +29,7 @@ const {
   canClaimLease,
   leaseFor,
 } = require("../src/lifecycle-operations");
-const { activityTodoSnapshot, activityActorFields, transitionActivity, anchorRecalcPermanentError } = require("../src/firestore-adapter");
+const { anchorRecalcPermanentError } = require("../src/firestore-adapter");
 
 test("retryable operations back off, fence active leases, and preserve terminal failure", () => {
   const now = new Date("2026-06-01T12:00:00.000Z");
@@ -45,28 +45,6 @@ test("anchor recalc failure classification keeps transient retries separate from
   assert.equal(anchorRecalcPermanentError(new Error("marker_mismatch")), true);
   assert.equal(anchorRecalcPermanentError(new Error("network unavailable")), false);
 });
-test("transition Activity ABI derives actor identity and dual-writes Todo snapshot identifiers", () => {
-  const actor = { name: "Verified Parent" };
-  assert.deepEqual(activityActorFields("parent-1", actor), {
-    created_by: "parent-1", actor_member_id: "parent-1", actor_name: "Verified Parent",
-  });
-  assert.deepEqual(activityActorFields("system"), {
-    created_by: "system", actor_member_id: null, actor_name: null,
-  });
-  assert.deepEqual(activityTodoSnapshot({ id: "todo-1", occurred_on: "2026-07-04" }), {
-    id: "todo-1", todo_id: "todo-1", occurred_on: "2026-07-04",
-  });
-  const summary = transitionActivity({
-    action: ".memberAnchorRecalculated", familyId: "family-1", now,
-    operationId: "operation-1", extra: { summary: { target_count: 0 } },
-  });
-  assert.equal(summary.created_by, "system");
-  assert.deepEqual(summary.before_snapshot, []);
-  assert.deepEqual(summary.after_snapshot, []);
-  assert.equal(summary.summary.target_count, 0);
-});
-
-
 test("anchor fingerprint ignores non-anchor edits and terminal guards are explicit", () => {
   const baseline = {
     birth_date: "2020-01-01T00:00:00.000Z", is_born: true,
@@ -147,21 +125,15 @@ test("archiveFields uses archived status with pending_purge_at 30 days later", (
   assert.equal(fields.pending_purge_at.toISOString(), addDays(now, 30).toISOString());
 });
 
-test("expired purge deletes archived todos and all activities referencing them", () => {
+test("expired purge selects archived todos whose retention window ended", () => {
   const plan = planExpiredTodoPurge({
     todos: [
       { id: "expired", status: "archived", pending_purge_at: "2026-05-01T00:00:00.000Z" },
       { id: "future", status: "archived", pending_purge_at: "2026-07-01T00:00:00.000Z" },
       { id: "pending", status: "pending", pending_purge_at: "2026-05-01T00:00:00.000Z" },
     ],
-    activities: [
-      { id: "act-expired", target_todo_ids: ["expired"] },
-      { id: "act-mixed", target_todo_ids: ["future", "expired"] },
-      { id: "act-future", target_todo_ids: ["future"] },
-    ],
   }, now);
   assert.deepEqual(plan.todoIds, ["expired"]);
-  assert.deepEqual(plan.activityIds, ["act-expired", "act-mixed"]);
 });
 test("REQ-012 terminal operation cleanup plans only terminal operations older than seven days", () => {
   const cleanupNow = new Date("2026-06-01T12:00:00.000Z");
@@ -201,8 +173,6 @@ test("member hard delete archives pending todos and preserves completed history"
   assert.deepEqual(plan.subscriptionIds, ["guide-a__child-3"]);
   assert.equal(plan.todoUpdates[0].fields.status, "archived");
   assert.equal(plan.todoUpdates[0].fields.pending_purge_at.toISOString(), "2026-07-01T12:00:00.000Z");
-  assert.equal(plan.activities[0].action, ".memberDeleted");
-  assert.deepEqual(plan.activities[0].target_todo_ids, ["todo-1"]);
   assert.equal(plan.todoUpdates.some((row) => row.id === "todo-2"), false);
 });
 
@@ -278,7 +248,7 @@ test("family hard delete chunks subcollection deletes and leaves family until em
     },
     subcollectionCounts: {
       todos: 350,
-      activities: 100,
+      guides: 100,
       members: 2,
     },
   }, now, 400);
@@ -347,7 +317,7 @@ test("school_entry_date anchor recalculation derives default school entry from b
 });
 
 
-test("chain shift commit rejects stale updated_at and emits conflict activity", () => {
+test("chain shift commit rejects stale updated_at and reports the conflicting ids", () => {
   const result = planChainShiftCommit({
     actorMemberId: "parent-1",
     now,
@@ -372,8 +342,7 @@ test("chain shift commit rejects stale updated_at and emits conflict activity", 
   });
   assert.equal(result.ok, false);
   assert.equal(result.reason, "stale_updated_at");
-  assert.equal(result.activity.action, ".chainShiftConflict");
-  assert.deepEqual(result.activity.target_todo_ids, ["t2"]);
+  assert.deepEqual(result.conflictTodoIds, ["t2"]);
 });
 
 test("chain shift commit permits a min-interval violation while preserving window validation", () => {
@@ -412,7 +381,7 @@ test("chain shift commit permits a min-interval violation while preserving windo
   assert.equal(result.todoUpdates[0].fields.window_start, "2026-05-23");
 });
 
-test("critical guide upgrade planner stages a hidden generation and activity", () => {
+test("critical guide upgrade planner stages a hidden generation", () => {
   const plan = planCriticalGuideUpgrade({
     toVersion: 2,
     now,
@@ -472,9 +441,6 @@ test("critical guide upgrade planner stages a hidden generation and activity", (
   assert.equal(plan.todoUpdates[0].fields.title, undefined);
   assert.equal(stagedPayload.window_start, "2026-02-15");
   assert.equal(stagedPayload.window_end, "2026-02-22");
-  assert.equal(plan.activities[0].action, ".guideUpgradePrepared");
-  assert.equal(plan.activities[0].created_by, "system");
-  assert.deepEqual(plan.activities[0].target_todo_ids, ["todo-1"]);
 });
 test("chain shift requires exact revision map and rejects caller-authored fields", () => {
   const beforeTodos = [{

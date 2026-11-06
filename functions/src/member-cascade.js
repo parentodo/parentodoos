@@ -1,16 +1,13 @@
 const {
   deterministicOperationId,
-  deterministicActivityId,
 } = require("./lifecycle-operations");
 const { archiveFields } = require("./lifecycle");
 const {
   dbFor,
   dataWithId,
-  activityActorFields,
   assertTransactionAuthority,
   queryFamilySubscriptions,
   queryFamilyTodos,
-  transitionActivity,
 } = require("./adapter-core");
 const {
   createLifecycleOperation,
@@ -45,23 +42,8 @@ async function cascadeMemberHardDelete(databaseId, familyId, memberId, now = new
         if (before.status !== "pending") return 0;
         const fields = { ...archiveFields("pending", now), subscription_id: null };
         transaction.update(ref, fields);
-        transaction.create(
-          familyRef.collection("activities").doc(
-            deterministicActivityId(operation.operationId, target.markerId)
-          ),
-          transitionActivity({
-            action: ".memberDeleted",
-            familyId,
-            targetTodoIds: [id],
-            before: [before],
-            after: [{ ...before, ...fields }],
-            previousStatus: "pending",
-            now,
-            operationId: operation.operationId,
-          })
-        );
         completedTodoIds.add(id);
-        return 2;
+        return 1;
       } else {
         if (before.subject_member_id !== memberId) return 0;
         transaction.update(ref, { subject_member_id: null, member_deleted_at: now, deleted_subscription_snapshot: before, updated_at: now });
@@ -122,22 +104,7 @@ async function cascadeMemberArchive(databaseId, familyId, memberId, now = new Da
             updated_at: now,
           };
           transaction.update(ref, fields);
-          transaction.create(
-            familyRef.collection("activities").doc(
-              deterministicActivityId(operation.operationId, target.markerId)
-            ),
-            transitionActivity({
-              action: ".memberRestored",
-              familyId,
-              targetTodoIds: [id],
-              before: [before],
-              after: [{ ...before, ...fields }],
-              previousStatus: before.previous_status,
-              now,
-              operationId: operation.operationId,
-            })
-          );
-          return 2;
+          return 1;
         }
         if (before.status !== "pending") return 0;
         const fields = {
@@ -145,22 +112,7 @@ async function cascadeMemberArchive(databaseId, familyId, memberId, now = new Da
           member_archive_provenance: { member_id: memberId, operation_id: operation.operationId },
         };
         transaction.update(ref, fields);
-        transaction.create(
-          familyRef.collection("activities").doc(
-            deterministicActivityId(operation.operationId, target.markerId)
-          ),
-          transitionActivity({
-            action: ".memberArchived",
-            familyId,
-            targetTodoIds: [id],
-            before: [before],
-            after: [{ ...before, ...fields }],
-            previousStatus: "pending",
-            now,
-            operationId: operation.operationId,
-          })
-        );
-        return 2;
+        return 1;
       },
       now,
     );

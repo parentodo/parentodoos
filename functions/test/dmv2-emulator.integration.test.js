@@ -109,10 +109,6 @@ async function fixture(label = "fixture") {
     subject_member_id: parentId, status: "pending", title: "Seed Todo", window_start: "2026-07-01",
     window_end: "2026-07-01", shift_intent: { kind: "none" }, created_at: createdAt, updated_at: createdAt,
   });
-  batch.set(familyRef.collection("activities").doc(`fixture-${runId}`), {
-    family_id: familyId, action: ".fixtureSeed", created_by: parentId, target_todo_ids: [],
-    before_snapshot: [], after_snapshot: [], previous_status: null, created_at: createdAt,
-  });
   await batch.commit();
   return { user, familyId, familyRef, parentId, childId };
 }
@@ -149,10 +145,6 @@ async function read(ref) {
   const snapshot = await ref.get();
   return snapshot.exists ? snapshot.data() : null;
 }
-async function activities(familyRef, todoId) {
-  const snapshot = await familyRef.collection("activities").where("target_todo_ids", "array-contains", todoId).get();
-  return snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
-}
 async function clientPatch(path, token, value) {
   return fetch(`${firestoreRestBase}/${path}`, {
     method: "PATCH", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
@@ -184,80 +176,7 @@ test("auth, scope, schema, stale revision rejection leaves seeded Todo unchanged
   assert.equal(seeded.status, "pending");
 });
 
-test("full chain Activity below the byte bound commits intact and oversized requests write nothing", async () => {
-  const { activitySizeUpperBound, MAX_ACTIVITY_BYTES } = require("../src/activity-size");
-  for (const oversized of [false, true]) {
-    const { user, familyRef, parentId } = await fixture(`size-${oversized}`);
-    const memo = oversized ? "한".repeat(3667) : "한".repeat(2666) + "😀";
-    const revisions = {};
-    const todoIds = [];
-    const batch = db.batch();
-    const at = timestamp();
-    for (let index = 0; index < 50; index += 1) {
-      const todoId = `size-${String(index).padStart(2, "0")}-${runId}`;
-      todoIds.push(todoId);
-      revisions[todoId] = at.toDate().toISOString();
-      batch.set(familyRef.collection("todos").doc(todoId), {
-        title: `Todo ${index}`, status: "pending", memo, subscription_id: id("size-sub"),
-        subject_member_id: parentId, window_start: "2026-07-01", window_end: "2026-07-01",
-        precision: "day", schedule_rule: { distance: { day: 1 } },
-        shift_intent: { kind: "relativeOffset", offset: { day: 0 } }, created_at: at, updated_at: at,
-      });
-    }
-    const operationId = id(`size-operation-${oversized}`);
-    const operationRef = familyRef.collection("operations").doc(operationId);
-    batch.set(operationRef, {
-      schema_version: 1, type: "scheduleShift", actor_uid: user.uid, actor_member_id: parentId, state: "queued",
-      payload: { actor_member_id: parentId, target_todo_id: todoIds[0], affected_todo_ids: todoIds,
-        offset: { day: 1 }, expected_updated_at_by_todo_id: Object.fromEntries(todoIds.map((todoId) => [todoId, at])) },
-      created_at: at, updated_at: at,
-    });
-    await batch.commit();
-    const request = { operationId, targetTodoId: todoIds[0], chainIntent: { kind: "relativeOffset", offset: { day: 1 } },
-      expectedUpdatedAtByTodoId: revisions };
-    async function state() {
-      const result = {};
-      for (const name of ["todos", "activities", "operations"]) {
-        const snapshot = await familyRef.collection(name).get();
-        result[name] = snapshot.docs.map((doc) => [doc.id, doc.data()]).sort(([a], [b]) => a.localeCompare(b));
-      }
-      return result;
-    }
-    const before = await state();
-    if (oversized) {
-      for (const attempt of [request, request, { ...request, operationId: id("size-unregistered") }]) {
-        const rejected = await expectError("commitChainShift", user.idToken, attempt, "FAILED_PRECONDITION");
-        assert.equal(rejected.body.error.message, "activity_size_exceeded");
-        assert.deepEqual(await state(), before, "rejected request must preserve every Todo, Activity and operation");
-      }
-    } else {
-      const result = await callable("commitChainShift", user.idToken, request);
-      assert.equal(result.response.status, 200, JSON.stringify(result.body));
-      assert.equal(result.body.data.updatedTodos.length, 50);
-      const receiptRef = familyRef.collection("activities").doc(result.body.data.activityId);
-      const receipt = await read(receiptRef);
-      assert.equal(receipt.before_snapshot.length, 50);
-      assert.equal(receipt.after_snapshot.length, 50);
-      for (const row of [...receipt.before_snapshot, ...receipt.after_snapshot]) assert.equal(row.memo, memo);
-      assert.equal(receipt.request_binding.version, 1);
-      assert.ok(activitySizeUpperBound(receiptRef.path, receipt) < MAX_ACTIVITY_BYTES);
-      assert.equal(JSON.parse(receipt.request_binding.canonical_request).expected_updated_at_by_todo_id[todoIds[0]], revisions[todoIds[0]]);
-      for (const todoId of todoIds) {
-        const todo = await read(familyRef.collection("todos").doc(todoId));
-        assert.equal(todo.window_start, "2026-07-02");
-        assert.equal(todo.memo, memo);
-      }
-      assert.deepEqual(await read(operationRef), before.operations[0][1]);
-      const after = await state();
-      const replay = await callable("commitChainShift", user.idToken, request);
-      assert.equal(replay.body.data.replayed, true);
-      assert.deepEqual(await state(), after);
-      console.log(`intact fifty-Todo Activity conservative bytes=${activitySizeUpperBound(receiptRef.path, receipt)}`);
-    }
-  }
-});
-
-test("authenticated chain shift persists canonical dates and one deterministic Activity", async () => {
+test("authenticated chain shift persists canonical dates and writes no Activity", async () => {
   const { user, familyRef } = await fixture("chain");
   const todoId = id("chain-todo");
   const seeded = await seedTodo(familyRef, todoId, { subscription_id: id("sub") });
@@ -272,27 +191,8 @@ test("authenticated chain shift persists canonical dates and one deterministic A
   assert.equal(changed.window_end, "2026-07-02");
   assert.equal(changed.shift_intent.start, "2026-07-02");
   assert.equal(changed.shift_intent.end, "2026-07-02");
-  const rows = await activities(familyRef, todoId);
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].action, ".todoShifted");
-  assert.deepEqual(rows[0].target_todo_ids, [todoId]);
-  assert.equal(rows[0].request_binding.version, 1);
-  const bound = JSON.parse(rows[0].request_binding.canonical_request);
-  assert.equal(bound.actor_uid, user.uid);
-  assert.equal(bound.target_todo_id, todoId);
-  assert.deepEqual(bound.chain_intent, {
-    kind: "pinned", window_start: "2026-07-02", window_end: "2026-07-02",
-  });
+  assert.equal((await familyRef.collection("activities").get()).empty, true);
   assert.equal((await familyRef.collection("operations").get()).empty, true);
-  await familyRef.collection("todos").doc(todoId).delete();
-  const replay = await callable("commitChainShift", user.idToken, {
-    operationId: id("chain-op"), targetTodoId: todoId, chainIntent: bound.chain_intent,
-    expectedUpdatedAtByTodoId: { [todoId]: iso(seeded.updated_at) },
-  });
-  assert.equal(replay.response.ok, true, JSON.stringify(replay.body));
-  assert.deepEqual(replay.body.data, { ...result.body.data, replayed: true });
-  assert.equal((await familyRef.collection("todos").doc(todoId).get()).exists, false);
-  assert.equal((await activities(familyRef, todoId)).length, 1);
 });
 
 test("E1b direct client schedule writes are denied and authoritative Todo is unchanged", async () => {
@@ -313,7 +213,7 @@ test("E1b direct client schedule writes are denied and authoritative Todo is unc
   assert.equal(seeded.status, "pending");
 });
 
-test("status transition, archive, restore, and hard-delete prove state and Activities", async () => {
+test("status transition, archive, restore, and hard-delete prove state", async () => {
   const { user, familyRef, parentId } = await fixture("lifecycle");
   const todoId = id("lifecycle-todo");
   let todo = await seedTodo(familyRef, todoId);
@@ -324,14 +224,6 @@ test("status transition, archive, restore, and hard-delete prove state and Activ
   assert.equal(typeof todo.completed_at?.toDate, "function");
   assert.equal(todo.completed_by, parentId);
   const completedAt = iso(todo.completed_at);
-  const doneActivity = (await activities(familyRef, todoId)).find((row) => row.action === ".todoDone");
-  assert.equal(doneActivity.created_by, parentId);
-  assert.equal(doneActivity.actor_member_id, parentId);
-  assert.equal(doneActivity.actor_name, "Parent");
-  assert.equal(doneActivity.before_snapshot[0].id, todoId);
-  assert.equal(doneActivity.before_snapshot[0].todo_id, todoId);
-  assert.equal(doneActivity.after_snapshot[0].id, todoId);
-  assert.equal(doneActivity.after_snapshot[0].todo_id, todoId);
   result = await callable("archiveTodo", user.idToken, { operationId: id("archive-op"), todoId, expectedUpdatedAt: iso(todo.updated_at) });
   assert.equal(result.response.ok, true, JSON.stringify(result.body));
   todo = await read(familyRef.collection("todos").doc(todoId));
@@ -352,8 +244,7 @@ test("status transition, archive, restore, and hard-delete prove state and Activ
   assert.equal(todo.completed_at && iso(todo.completed_at), completedAt);
   assert.equal(todo.completed_by, parentId);
   assert.equal(todo.completion_provenance, null);
-  const rows = await activities(familyRef, todoId);
-  assert.deepEqual(rows.map((row) => row.action).sort(), [".todoArchived", ".todoDone", ".todoRestored"].sort());
+  assert.equal((await familyRef.collection("activities").get()).empty, true);
 
   const expiringId = id("expired");
   todo = await seedTodo(familyRef, expiringId, { status: "archived", previous_status: "pending", pending_purge_at: new Date(Date.now() - 1000), updated_at: timestamp() });
@@ -375,21 +266,6 @@ test("status transition persists canonical occurred_on, clears it on revert, and
   assert.equal(todo.completed_by, parentId);
   assert.equal(typeof todo.completed_at?.toDate, "function");
   const doneUpdatedAt = iso(todo.updated_at);
-  const doneActivity = (await activities(familyRef, todoId)).find((row) => row.operation_id === operationId);
-  assert.equal(doneActivity.after_snapshot[0].occurred_on, "2026-07-04");
-
-  result = await callable("transitionTodoStatus", user.idToken, {
-    operationId, todoId, targetStatus: "done", expectedUpdatedAt: doneUpdatedAt, occurred_on: "2026-07-04",
-  });
-  assert.equal(result.response.ok, true, JSON.stringify(result.body));
-  assert.equal(result.body.data.replayed, true);
-  await expectError("transitionTodoStatus", user.idToken, {
-    operationId,
-    todoId,
-    targetStatus: "done",
-    expectedUpdatedAt: doneUpdatedAt,
-    occurred_on: "2026-07-05",
-  }, "INVALID_ARGUMENT");
 
   result = await callable("transitionTodoStatus", user.idToken, {
     operationId: id("occurred-on-revert"), todoId, targetStatus: "pending", expectedUpdatedAt: doneUpdatedAt,
@@ -538,12 +414,7 @@ test("anchor recalculation resumes 501 targets and emits one terminal summary", 
     .where("operation_id", "==", result.operationId)
     .get();
   assert.equal(markers.size, 501);
-  const summaries = await familyRef.collection("activities")
-    .where("operation_id", "==", result.operationId)
-    .get();
-  assert.equal(summaries.size, 1);
-  assert.equal(summaries.docs[0].data().summary.target_count, 501);
-  assert.equal(summaries.docs[0].data().summary.changed, 501);
+  assert.equal((await familyRef.collection("activities").get()).empty, true);
   assert.deepEqual([...generationCrashes].sort(), ["final", "first", "middle"]);
   assert.equal(effectCrashPending, false);
   assert.equal(finalizerCrashPending, false);
@@ -786,14 +657,6 @@ test("guide upgrade insert, replay, and delete preserve deterministic Todo ident
     assert.equal(removed.subscription_id, null);
   }
 
-  const deletionActivities = await familyRef.collection("activities")
-    .where("action", "==", ".guideUpgradeApplied")
-    .get();
-  const deletionActivity = deletionActivities.docs
-    .map((row) => row.data())
-    .find((activity) => activity.after_snapshot?.some((todo) => todo.id === todoIds.B && todo.status === "archived"));
-  assert.ok(deletionActivity);
-
   await applyCriticalGuideUpgrade(
     DATABASE_ID,
     guideId,
@@ -975,10 +838,7 @@ test("guide upgrade resumes after a crash between finalizer pages", async () => 
     .get();
   assert.equal(superseded.size, 1);
   assert.equal(superseded.docs[0].data().state, "superseded");
-  const prematureActivities = await familyRef.collection("activities")
-    .where("action", "==", ".guideUpgradeApplied")
-    .get();
-  assert.equal(prematureActivities.size, 0);
+  assert.equal((await familyRef.collection("activities").get()).empty, true);
   await familyRef.collection("guideSubscriptions").doc(subscriptionId).update({
     active: true,
     unsubscribed_at: null,
@@ -998,10 +858,6 @@ test("guide upgrade resumes after a crash between finalizer pages", async () => 
     .doc(deterministicTodoId(subscriptionId, laterItem.id))
     .get()).data();
   assert.equal(laterTodo.title, "Later canonical title");
-  const appliedActivities = await familyRef.collection("activities")
-    .where("action", "==", ".guideUpgradeApplied")
-    .get();
-  assert.equal(appliedActivities.size, 1);
 });
 test("member cascade archives pending only, clears live subscription_id, and preserves provenance", async () => {
   const { familyId, familyRef } = await fixture("cascade");
@@ -1018,13 +874,11 @@ test("member cascade archives pending only, clears live subscription_id, and pre
   assert.equal(pending.subscription_id, null);
   assert.equal(done.status, "done");
   assert.equal(done.subscription_id, subscriptionId);
-  const rows = await activities(familyRef, pendingId);
-  assert.equal(rows.filter((row) => row.action === ".memberDeleted").length, 1);
-  assert.equal(rows[0].before_snapshot[0].subscription_id, subscriptionId);
+  assert.equal((await familyRef.collection("activities").get()).empty, true);
   assert.equal(familyId.startsWith("cascade-family-"), true);
 });
 
-test("non-first chain shift uses chronological scope, preserves predecessor, and replays its receipt", async () => {
+test("non-first chain shift uses chronological scope, preserves predecessor, and writes no receipt", async () => {
   const { user, familyRef, parentId } = await fixture("chain-order");
   const subscriptionId = id("ordered-sub");
   await familyRef.collection("guideSubscriptions").doc(subscriptionId).set({
@@ -1077,24 +931,10 @@ test("non-first chain shift uses chronological scope, preserves predecessor, and
   assert.deepEqual(laterAfter.shift_intent, intent);
   assert.deepEqual(laterAfter.anchor_offset, intent.offset);
   assert.deepEqual(first.body.data.updatedTodos.map((todo) => todo.id).sort(), [laterId, targetId].sort());
-  const rows = await activities(familyRef, targetId);
-  assert.equal(rows.length, 1);
-  assert.deepEqual(rows[0].target_todo_ids, [laterId, targetId].sort());
-  const bound = JSON.parse(rows[0].request_binding.canonical_request);
-  assert.equal(bound.target_todo_id, targetId);
-  assert.deepEqual(Object.keys(bound.expected_updated_at_by_todo_id).sort(), [laterId, targetId].sort());
-  const replay = await callable("commitChainShift", user.idToken, {
-    operationId: id("chain-replay-op"),
-    targetTodoId: targetId, chainIntent: intent, expectedUpdatedAtByTodoId: expected,
-  });
-  assert.equal(replay.response.ok, true, JSON.stringify(replay.body));
-  assert.equal(replay.body.data.replayed, true);
-  assert.deepEqual(replay.body.data.updatedTodos, first.body.data.updatedTodos);
-  assert.equal(replay.body.data.acknowledgedAt, first.body.data.acknowledgedAt);
-  assert.equal((await activities(familyRef, targetId)).length, 1);
+  assert.equal((await familyRef.collection("activities").get()).empty, true);
 });
 
-test("custom Todo creation writes canonical fields, exact Activity, and idempotent replay", async () => {
+test("custom Todo creation writes canonical fields without a receipt", async () => {
   const { user, familyRef, parentId } = await fixture("custom");
   const payload = {
     operationId: id("custom-operation"), title: "  Custom task  ", subjectKind: "member", memberIds: [parentId],
@@ -1117,21 +957,7 @@ test("custom Todo creation writes canonical fields, exact Activity, and idempote
   assert.equal(todo.window_end, payload.windowEnd);
   assert.deepEqual(todo.shift_intent, { kind: "pinned", start: payload.windowStart, end: payload.windowEnd, precision: "day" });
   assert.equal(iso(todo.due_at), payload.dueAt);
-  const activitySnapshot = await familyRef.collection("activities").doc(first.body.data.activityId).get();
-  assert.equal(activitySnapshot.exists, true);
-  const activity = activitySnapshot.data();
-  assert.deepEqual(activity.target_todo_ids, [createdId]);
-  assert.deepEqual(activity.before_snapshot, []);
-  assert.deepEqual(activity.after_snapshot.map((snapshot) => snapshot.id), [createdId]);
-  assert.equal(iso(activity.after_snapshot[0].updated_at), first.body.data.createdTodos[0].updated_at);
-  assert.equal(activity.action, ".todoCreated");
-  assert.equal(activity.operation_id, payload.operationId);
-  const replay = await callable("createCustomTodos", user.idToken, payload);
-  assert.equal(replay.response.ok, true, JSON.stringify(replay.body));
-  assert.equal(replay.body.data.replayed, true);
-  assert.deepEqual(replay.body.data.createdTodos, first.body.data.createdTodos);
-  assert.equal(replay.body.data.acknowledgedAt, first.body.data.acknowledgedAt);
-  assert.equal((await familyRef.collection("activities").where("operation_id", "==", payload.operationId).get()).size, 1);
+  assert.equal((await familyRef.collection("activities").get()).empty, true);
   const todoCountBeforeInvalid = (await familyRef.collection("todos").get()).size;
   const invalid = await expectError("createCustomTodos", user.idToken, {
     operationId: id("invalid"), title: "bad", subjectKind: "family", memberIds: [parentId],
@@ -1182,15 +1008,12 @@ test("restoreMember restores member-only and cascaded Todos with revision and re
   assert.equal(restoredMember.archived_by, null);
   assert.equal(restoredTodo.status, archivedTodo.previous_status);
   assert.equal(restoredTodo.member_archive_provenance, null);
-  const restoreActivity = await cascade.familyRef.collection("activities").where("action", "==", ".memberRestored").get();
-  assert.equal(restoreActivity.size, 2);
-  assert.equal(restoreActivity.docs.some((doc) => doc.data().target_member_ids?.includes(cascade.childId)), true);
   const restoreReplay = await callable("restoreMember", cascade.user.idToken, {
     memberId: cascade.childId, restoreTodos: true, expectedMemberRevision: 2,
   });
   assert.equal(restoreReplay.response.ok, true, JSON.stringify(restoreReplay.body));
   assert.equal(restoreReplay.body.data.replayed, true);
-  assert.equal((await cascade.familyRef.collection("activities").where("action", "==", ".memberRestored").get()).size, 2);
+  assert.equal((await cascade.familyRef.collection("activities").get()).empty, true);
 });
 
 test("REQ-003 and REQ-014 createFamilyInvite waits for callable authorization and writes both lookup fields", async () => {
@@ -1493,14 +1316,14 @@ test("anchor recovery partitions non-anchor fields, anchor sources, and terminal
     const terminal = await read(operation.ref);
     assert.equal(resumed.state, "superseded");
     assert.equal(terminal.terminal_reason, reason);
-    assert.equal((await familyRef.collection("activities").where("operation_id", "==", operation.id).get()).size, 0);
+    assert.equal((await familyRef.collection("activities").get()).empty, true);
     if (terminalField === "missing") await memberRef.set(before);
     else await memberRef.set(before);
     setAnchorRecalculationHooks();
   }
 });
 
-test("guide staged insert interruption replays exact operation without duplicate Todo or Activity", async () => {
+test("guide staged insert interruption replays exact operation without duplicate Todo", async () => {
   const { user, familyRef, childId } = await fixture("guide-staged-interruption");
   const guideId = id("guide-staged-interruption");
   const subscriptionId = `${guideId}__${childId}`;
@@ -1539,5 +1362,5 @@ test("guide staged insert interruption replays exact operation without duplicate
   assert.equal(inserted.archived_at ?? null, null);
   assert.equal(inserted.deleted_at ?? null, null);
   assert.equal((await familyRef.collection("todos").where("subscription_id", "==", subscriptionId).get()).size, 1);
-  assert.equal((await familyRef.collection("activities").where("action", "==", ".guideUpgradeApplied").get()).size, 1);
+  assert.equal((await familyRef.collection("activities").get()).empty, true);
 });

@@ -7,7 +7,6 @@ const ANCHOR_FIELDS = ["birth_date", "is_born", "anchors"];
 const FAMILY_HARD_DELETE_SUBCOLLECTIONS = [
   "members",
   "todos",
-  "activities",
   "guideSubscriptions",
   "invites",
   "operations",
@@ -67,15 +66,9 @@ function isExpiredArchivedTodo(todo, now) {
   return todo.status === "archived" && purgeAt != null && purgeAt.getTime() <= now.getTime();
 }
 
-function planExpiredTodoPurge({ todos = [], activities = [] }, now = new Date()) {
+function planExpiredTodoPurge({ todos = [] }, now = new Date()) {
   const todoIds = new Set(todos.filter((todo) => isExpiredArchivedTodo(todo, now)).map((todo) => todo.id));
-  return {
-    todoIds: [...todoIds].sort(),
-    activityIds: activities
-      .filter((activity) => (activity.target_todo_ids || []).some((id) => todoIds.has(id)))
-      .map((activity) => activity.id)
-      .sort(),
-  };
+  return { todoIds: [...todoIds].sort() };
 }
 function terminalOperationCleanupCutoff(now = new Date()) {
   return addDays(now, -TERMINAL_OPERATION_RETENTION_DAYS);
@@ -190,18 +183,7 @@ function planMemberHardDeleteCascade({ todos = [], subscriptions = [] }, memberI
     }))
     .sort((a, b) => a.id.localeCompare(b.id));
 
-  const targetTodoIds = todoUpdates.map((update) => update.id);
-  const activities = targetTodoIds.length === 0 ? [] : [{
-    action: ".memberDeleted",
-    created_by: "system",
-    target_todo_ids: targetTodoIds,
-    before_snapshot: todoUpdates.map((update) => update.before),
-    after_snapshot: todoUpdates.map((update) => ({ ...update.before, ...update.fields })),
-    previous_status: null,
-    created_at: now,
-  }];
-
-  return { todoUpdates, subscriptionUpdates, subscriptionIds: subscriptionUpdates.map((row) => row.id), activities };
+  return { todoUpdates, subscriptionUpdates, subscriptionIds: subscriptionUpdates.map((row) => row.id) };
 }
 
 module.exports = {

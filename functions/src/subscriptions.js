@@ -1,11 +1,9 @@
-const { deterministicActivityId } = require("./lifecycle-operations");
 const { resolveMemberAnchorDate, resolveWindow } = require("./lifecycle");
 const { requireOperationId } = require("./chain-shift");
 const {
   dbFor,
   assertTransactionAuthority,
   normalizeDate,
-  transitionActivity,
 } = require("./adapter-core");
 
 function deterministicSubscriptionId(guideId, memberId) {
@@ -59,36 +57,11 @@ async function unsubscribeGuide(
   const id = deterministicSubscriptionId(guideId, subjectMemberId);
   const familyRef = db.collection("family").doc(familyId);
   const ref = familyRef.collection("guideSubscriptions").doc(id);
-  const activityId = deterministicActivityId(operationId, "unsubscribe");
-  const activityRef = familyRef.collection("activities").doc(activityId);
   return db.runTransaction(async (transaction) => {
-    const authority = await assertTransactionAuthority(transaction, db, uid, familyId, actorMemberId);
-    const [snap, activitySnap] = await Promise.all([
-      transaction.get(ref),
-      transaction.get(activityRef),
-    ]);
+    await assertTransactionAuthority(transaction, db, uid, familyId, actorMemberId);
+    const snap = await transaction.get(ref);
     if (!snap.exists) throw new Error("subscription_not_found");
     const current = snap.data() || {};
-    if (activitySnap.exists) {
-      const receipt = activitySnap.data() || {};
-      const acknowledgedAt = normalizeDate(receipt.acknowledged_at);
-      const updatedAt = normalizeDate(receipt.updated_at);
-      if (receipt.action !== ".subscriptionUnsubscribed"
-        || receipt.operation_id !== operationId
-        || receipt.subscription_id !== id
-        || !acknowledgedAt
-        || !updatedAt) {
-        throw new Error("invalid_idempotency_receipt");
-      }
-      return {
-        subscriptionId: id,
-        unsubscribed: true,
-        revision: Number(receipt.revision),
-        idempotent: true,
-        updatedAt: updatedAt.toISOString(),
-        acknowledgedAt: acknowledgedAt.toISOString(),
-      };
-    }
     if (expectedSubscriptionUpdatedAt != null) {
       const expected = normalizeDate(expectedSubscriptionUpdatedAt);
       const actual = normalizeDate(current.updated_at);
@@ -123,22 +96,6 @@ async function unsubscribeGuide(
         updated_at: now,
       });
     }
-    transaction.create(activityRef, transitionActivity({
-      action: ".subscriptionUnsubscribed",
-      familyId,
-      actorMemberId,
-      actor: authority.actorSnap.data(),
-      targetTodoIds: [],
-      before: [],
-      after: [],
-      now,
-      operationId,
-      extra: {
-        subscription_id: id,
-        revision,
-        updated_at: now,
-      },
-    }));
     return {
       subscriptionId: id,
       unsubscribed: true,
