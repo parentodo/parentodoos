@@ -159,3 +159,4 @@ Figma 가 정의하지 않았거나, 정의했지만 그대로 적용할 수 없
 - 결정: `Info.plist` 에 `UIUserInterfaceStyle = Light` 를 넣어 앱 전체를 라이트로 고정한다. D-02 와 D-18 을 대체한다.
 - 근거: 디자인 원본은 라이트 프레임뿐이고 다크 값은 파생값이었다. 화면별 대응 대신 앱 수준에서 한 번 끄면 로그인·온보딩·홈이 같은 기준을 쓴다.
 - 영향: `OnboardingTokens.swift` 와 `DSColor.swift` 의 다크 분기는 도달하지 않는다. 토큰 정리는 별도 작업으로 남긴다.
+- 토큰 유지 결정(2026-11-06): 다크 값은 의도적으로 유지한다. `DSColor.swift` 는 `tokens/tokens.json` 에서 생성되는 파일이라 손으로 고쳐도 `scripts/generate-tokens.js` 재생성에서 되살아나고, `scripts/preflight/checks.sh` 의 `--check` 가 드리프트를 실패로 잡는다. 값을 지우려면 DTCG 스키마와 생성기를 함께 바꿔야 하는데, 런타임에 도달하지 않는 값이라 얻는 것이 없다. 다시 다크를 지원할 때 되살릴 근거이기도 하다.
