@@ -13,7 +13,6 @@ private struct GuideOperationTransactionContext {
     let payload: TodoGuideCreatePayload
     let subscriptionRef: DocumentReference
     let todoRefs: [DocumentReference]
-    let activityRef: DocumentReference
     let actorName: String
 }
 
@@ -50,7 +49,6 @@ extension TodoRepository {
         }
         let subscription = try transaction.getDocument(context.subscriptionRef)
         let existingTodos = try context.todoRefs.map { try transaction.getDocument($0) }
-        let activity = try transaction.getDocument(context.activityRef)
         applyGuideSubscription(
             transaction: transaction,
             context: context,
@@ -65,7 +63,6 @@ extension TodoRepository {
                 actorMemberId: context.operation.actorMemberId
             )
         )
-        applyGuideActivity(transaction: transaction, context: context, activity: activity)
         acknowledgeGuideOperation(transaction: transaction, operationRef: operationRef, context: context)
     }
 
@@ -86,7 +83,6 @@ extension TodoRepository {
         }
         let subscriptionRef = familyRef.collection("guideSubscriptions").document(payload.subscriptionId)
         let todoRefs = payload.todoCreates.map { familyRef.collection("todos").document($0.id) }
-        let activityRef = familyRef.collection("activities").document(payload.activityId)
         let actor = try transaction.getDocument(
             familyRef.collection("members").document(operation.actorMemberId)
         )
@@ -110,7 +106,6 @@ extension TodoRepository {
             payload: payload,
             subscriptionRef: subscriptionRef,
             todoRefs: todoRefs,
-            activityRef: activityRef,
             actorName: actorName
         )
     }
@@ -122,22 +117,6 @@ extension TodoRepository {
     ) {
         guard !subscription.exists else { return }
         transaction.setData(guideSubscriptionData(context.payload), forDocument: context.subscriptionRef)
-    }
-
-    nonisolated private static func applyGuideActivity(
-        transaction: Transaction,
-        context: GuideOperationTransactionContext,
-        activity: DocumentSnapshot
-    ) {
-        guard !activity.exists else { return }
-        transaction.setData(
-            guideActivityData(
-                todoIDs: context.todoRefs.map(\.documentID),
-                actorMemberId: context.operation.actorMemberId,
-                actorName: context.actorName
-            ),
-            forDocument: context.activityRef
-        )
     }
 
     nonisolated private static func acknowledgeGuideOperation(
@@ -187,23 +166,5 @@ extension TodoRepository {
                 forDocument: reference
             )
         }
-    }
-
-    nonisolated static func guideActivityData(
-        todoIDs: [String],
-        actorMemberId: String,
-        actorName: String
-    ) -> [String: Any] {
-        [
-            "action": TodoActivityAction.subscriptionSubscribed.rawValue,
-            "created_by": actorMemberId,
-            "actor_member_id": actorMemberId,
-            "actor_name": actorName,
-            "target_todo_ids": todoIDs,
-            "before_snapshot": [],
-            "after_snapshot": [],
-            "previous_status": NSNull(),
-            "created_at": FieldValue.serverTimestamp()
-        ]
     }
 }

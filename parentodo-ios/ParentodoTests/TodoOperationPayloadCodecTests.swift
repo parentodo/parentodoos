@@ -145,24 +145,6 @@ struct TodoOperationPayloadCodecTests {
         var legacy = transition
         legacy.removeValue(forKey: "todo_id")
         #expect(TodoRepository.guideTodoOperationSnapshot(legacy)?.id == payload.id)
-
-        let activity = TodoRepository.guideActivityData(
-            todoIDs: [payload.id],
-            actorMemberId: "authenticated-member",
-            actorName: "Trusted Member"
-        )
-        #expect(activity["action"] as? String == TodoActivityAction.subscriptionSubscribed.rawValue)
-        #expect(activity["created_by"] as? String == "authenticated-member")
-        #expect(activity["actor_member_id"] as? String == "authenticated-member")
-        #expect(activity["actor_name"] as? String == "Trusted Member")
-        var readableActivity = activity
-        readableActivity["created_at"] = Timestamp(date: Date(timeIntervalSince1970: 100))
-        let decodedActivity = try #require(
-            TodoRepository().activityFromData(id: "transition-activity", data: readableActivity)
-        )
-        #expect(decodedActivity.actorMemberId == "authenticated-member")
-        #expect(decodedActivity.actorName == "Trusted Member")
-        #expect(decodedActivity.action == .subscriptionSubscribed)
     }
 
 }

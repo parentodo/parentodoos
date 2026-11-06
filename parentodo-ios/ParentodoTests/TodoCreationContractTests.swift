@@ -5,22 +5,6 @@ import Testing
 
 @Suite("Todo creation contracts")
 struct TodoCreationContractTests {
-    @Test("Activity action aliases accepted by Rules remain readable")
-    func activityActionAliasesRemainReadable() {
-        let aliases: [(String, TodoActivityAction)] = [
-            ("todoCreated", .todoCreated),
-            (".todoShiftedSolo", .todoShifted),
-            ("todoShiftedChain", .todoShifted),
-            (".guideMigrationApplied", .guideUpgradeApplied),
-            ("subscriptionSubscribed", .subscriptionSubscribed),
-            ("memberAnchorRecalculated", .memberAnchorRecalculated),
-        ]
-
-        for (wireValue, expected) in aliases {
-            #expect(TodoActivityAction(rawValue: wireValue) == expected)
-        }
-    }
-
     @Test("custom Todo creation does not fall back to client Firestore writes")
     @MainActor func customTodoCreationRequiresServerLifecycleTransport() async {
         let request = TodoCustomTodoRequest(

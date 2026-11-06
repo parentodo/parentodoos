@@ -12,7 +12,6 @@ extension FamilyDataStore {
         todosListenerHandle = nil
         mutationOperationsListenerHandle?.cancel()
         mutationOperationsListenerHandle = nil
-        activityFeedRequestID = UUID()
         todosListenerFailed = false
         subscriptionsListenerFailed = false
         authoritativeTodos = []
@@ -21,9 +20,6 @@ extension FamilyDataStore {
         todos = []
         members = []
         activeGuides = []
-        activityFeed = []
-        isActivityFeedLoading = false
-        activityFeedError = nil
         clearHomeFilters()
         guideUpgradeNotice = nil
         lastError = nil

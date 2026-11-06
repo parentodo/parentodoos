@@ -287,17 +287,17 @@ final class OnboardingState {
 // MARK: - Main Tab
 
 enum MainTab: Int, CaseIterable {
+    // Raw values stay explicit so removing the Activity tab (raw 2) cannot
+    // renumber Status or Settings.
     case home = 0
-    case contents
-    case activity
-    case status
-    case setting
+    case contents = 1
+    case status = 3
+    case setting = 4
 
     var title: String {
         switch self {
         case .home: return "Home"
         case .contents: return "Contents"
-        case .activity: return "Activity"
         case .status: return "Status"
         case .setting: return "Settings"
         }
@@ -307,7 +307,6 @@ enum MainTab: Int, CaseIterable {
         switch self {
         case .home: return "house.fill"
         case .contents: return "doc.text.fill"
-        case .activity: return "clock.arrow.circlepath"
         case .status: return "chart.bar.fill"
         case .setting: return "gearshape.fill"
         }

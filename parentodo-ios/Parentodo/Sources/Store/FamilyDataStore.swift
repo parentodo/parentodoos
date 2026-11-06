@@ -99,10 +99,6 @@ final class FamilyDataStore {
     var members: [FamilyMemberInfo] = []
     var activeGuides: [GuideRecord] = []
     var availableGuides: [Guide] = []
-    var activityFeed: [TodoActivity] = []
-    var isActivityFeedLoading = false
-    var activityFeedError: String?
-    var activityFeedRequestID = UUID()
     var selectedFilterMemberIds: Set<String> = []
     var selectedFilterGuideIds: Set<String> = []
     var includesUnguidedFilter = false

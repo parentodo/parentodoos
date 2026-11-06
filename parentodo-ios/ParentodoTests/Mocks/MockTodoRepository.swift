@@ -21,7 +21,6 @@ final class MockTodoRepository: TodoRepositoryProtocol {
     var fetchMembersCallCount = 0
     var fetchGuidesCallCount = 0
     var listenToTodosCallCount = 0
-    var stubbedActivities: [TodoActivity] = []
     var toggleCalled = false
     var toggleStatusHandler: (@MainActor () async throws -> Void)?
     var softDeleteCalled = false
@@ -120,18 +119,6 @@ final class MockTodoRepository: TodoRepositoryProtocol {
 
     func fetchOverduePendingTodos(familyId: String, today: String) async throws -> [Todo] {
         FamilyDataStore.overduePendingTodos(from: stubbedTodos, today: today)
-    }
-
-    func fetchActivityFeed(
-        familyId: String,
-        startDate: Date,
-        endDate: Date,
-        limit: Int
-    ) async throws -> [TodoActivity] {
-        stubbedActivities
-            .filter { $0.createdAt >= startDate && $0.createdAt <= endDate }
-            .prefix(limit)
-            .map { $0 }
     }
 
     var stubbedGuides: [GuideRecord] = []

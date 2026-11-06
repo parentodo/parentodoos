@@ -248,10 +248,6 @@ struct DataModelPolicyTests {
 
         #expect(familyTodo.subjectKind == .family)
         #expect(familyTodo.subjectMemberId == nil)
-        #expect(familyTodo.activitySnapshot.todoId == "todo-1")
-        #expect(familyTodo.activitySnapshot.windowStart == "2026-05-01")
-        #expect(familyTodo.activitySnapshot.windowEnd == "2026-05-03")
-        #expect(familyTodo.activitySnapshot.shiftIntent == familyTodo.persistenceContract.shiftIntent)
         #expect(familyTodo.persistenceContract.validationErrors().isEmpty)
 
         let memberTodo = makeTodo(
