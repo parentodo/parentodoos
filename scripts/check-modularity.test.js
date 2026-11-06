@@ -130,6 +130,41 @@ test("coverage output is stable across runs", () => {
   assert.match(first, /coverage by top-level directory/);
 });
 
+test("the walk skips vendor and tool-state directories", () => {
+  const root = fixture(test, {
+    "src/Keep.swift": "let a = 1\n",
+    "vendor/gem.rb": "x\n",
+    ".omc/state.json": "{}\n",
+    ".omx/run.log": "x\n",
+    ".crashlytics/session.log": "x\n",
+    ".swiftpm/config.json": "{}\n",
+    "node_modules/pkg/index.js": "x\n",
+  });
+  const { walk, IGNORED_DIRECTORIES } = require("./check-modularity.js");
+  assert.deepEqual(walk(root), ["src/Keep.swift"]);
+  for (const name of ["vendor", ".omc", ".omx", ".crashlytics", ".swiftpm"]) {
+    assert.ok(IGNORED_DIRECTORIES.has(name), `${name} should be ignored`);
+  }
+});
+
+test("coverage hides dot directories unless asked for them", () => {
+  const root = fixture(test, {
+    ".hidden/A.swift": "x\n".repeat(4),
+    ".hidden/tool.log": "x\n",
+    "src/B.swift": "x\n".repeat(6),
+  });
+  const config = { rules: [{ id: "swift", glob: "**/*.swift", maxLines: 100 }] };
+  const files = [".hidden/A.swift", ".hidden/tool.log", "src/B.swift"];
+  const hidden = coverageReport(config, files, root);
+  assert.deepEqual(hidden.byDirectory.map((row) => row.key), ["src"]);
+  assert.deepEqual(hidden.byExtension.map((row) => row.key), [".swift"]);
+  const all = coverageReport(config, files, root, { includeDotDirs: true });
+  assert.deepEqual(all.byDirectory.map((row) => row.key), [".hidden", "src"]);
+  const dot = all.byDirectory.find((row) => row.key === ".hidden");
+  assert.equal(dot.measured, 1);
+  assert.equal(dot.unmeasured, 1);
+});
+
 test("the checked-in baseline documents every exception", () => {
   const config = JSON.parse(fs.readFileSync(path.join(__dirname, "modularity-budgets.json"), "utf8"));
   assert.deepEqual(validateBaseline(config.baseline), []);

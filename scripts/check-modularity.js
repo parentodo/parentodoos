@@ -3,7 +3,7 @@
 //   node scripts/check-modularity.js                 fail on a file over its budget
 //   node scripts/check-modularity.js --update-baseline
 //   node scripts/check-modularity.js --list
-//   node scripts/check-modularity.js --coverage
+//   node scripts/check-modularity.js --coverage [--all]
 
 const fs = require("node:fs");
 const path = require("node:path");
@@ -41,6 +41,10 @@ const IGNORED_DIRECTORIES = new Set([
   "DerivedData",
   "Pods",
   "build",
+  "vendor",
+  ".omc",
+  ".omx",
+  ".crashlytics",
 ]);
 
 function walk(dir, files = [], root = dir) {
@@ -134,11 +138,13 @@ function staleBaselineEntries(baseline, measured) {
   return stale;
 }
 
-function coverageReport(config, files, root = REPO_ROOT) {
-  const measured = measure(config, files, root);
+function coverageReport(config, files, root = REPO_ROOT, options = {}) {
+  const includeDotDirs = options.includeDotDirs === true;
+  const visible = includeDotDirs ? files : files.filter((file) => !(file.split("/")[0] || "").startsWith("."));
+  const measured = measure(config, visible, root);
   const rows = (keyFor) => {
     const groups = new Map();
-    for (const file of files) {
+    for (const file of visible) {
       const key = keyFor(file);
       if (!groups.has(key)) groups.set(key, { key, measured: 0, unmeasured: 0, largest: 0, examples: [] });
       const row = groups.get(key);
@@ -192,7 +198,7 @@ function main(argv) {
   const measured = measure(config, walk(REPO_ROOT));
 
   if (argv.includes("--coverage")) {
-    console.log(formatCoverage(coverageReport(config, walk(REPO_ROOT))));
+    console.log(formatCoverage(coverageReport(config, walk(REPO_ROOT), REPO_ROOT, { includeDotDirs: argv.includes("--all") })));
     return 0;
   }
 
@@ -253,4 +259,4 @@ if (require.main === module) {
   process.exit(main(process.argv.slice(2)));
 }
 
-module.exports = { globToRegExp, measure, walk, validateBaseline, staleBaselineEntries, coverageReport, formatCoverage };
+module.exports = { globToRegExp, measure, walk, validateBaseline, staleBaselineEntries, coverageReport, formatCoverage, IGNORED_DIRECTORIES };
