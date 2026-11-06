@@ -411,8 +411,7 @@ struct TodoLifecycleAPIClientContractTests {
             Issue.record("Expected oversized Activity rejection")
         } catch let error as TodoLifecycleAPIError {
             #expect(error == .activityTooLarge)
-            #expect(error.errorDescription == AppStrings.localized(
-                "schedule.error.activity_too_large",
+            #expect(error.errorDescription == AppStrings.guides("schedule.error.activity_too_large",
                 defaultValue: "This change is too large to save its complete history. Divide the change into smaller scopes."
             ))
         }

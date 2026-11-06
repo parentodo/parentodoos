@@ -72,8 +72,7 @@ struct ScheduleEditViewModelTests {
     }
 
     private func localizedDirection(forward: Bool) -> String {
-        AppStrings.localized(
-            forward ? "schedule.shift.direction.forward" : "schedule.shift.direction.backward",
+        AppStrings.common(forward ? "schedule.shift.direction.forward" : "schedule.shift.direction.backward",
             defaultValue: forward ? "later" : "earlier"
         )
     }
@@ -83,27 +82,26 @@ struct ScheduleEditViewModelTests {
         if absDays < 7 {
             let key = absDays == 1 ? "schedule.period.day" : "schedule.period.days"
             let fallback = absDays == 1 ? "%d day" : "%d days"
-            return String(format: AppStrings.localized(key, defaultValue: fallback), absDays)
+            return String(format: AppStrings.common(key, defaultValue: fallback), absDays)
         }
 
         let weeks = absDays / 7
         let remainDays = absDays % 7
         let weekKey = weeks == 1 ? "schedule.period.week" : "schedule.period.weeks"
         let weekFallback = weeks == 1 ? "%d week" : "%d weeks"
-        let weekText = String(format: AppStrings.localized(weekKey, defaultValue: weekFallback), weeks)
+        let weekText = String(format: AppStrings.common(weekKey, defaultValue: weekFallback), weeks)
 
         guard remainDays > 0 else { return weekText }
 
         let dayKey = remainDays == 1 ? "schedule.period.day" : "schedule.period.days"
         let dayFallback = remainDays == 1 ? "%d day" : "%d days"
-        let dayText = String(format: AppStrings.localized(dayKey, defaultValue: dayFallback), remainDays)
+        let dayText = String(format: AppStrings.common(dayKey, defaultValue: dayFallback), remainDays)
         return "\(weekText) \(dayText)"
     }
 
     private func localizedShiftConfirmText(title: String, period: String, direction: String) -> String {
         String(
-            format: AppStrings.localized(
-                "schedule.shift.confirm",
+            format: AppStrings.guides("schedule.shift.confirm",
                 defaultValue: "\"%@\" will move %@ %@.\nMove following todos too?"
             ),
             title,

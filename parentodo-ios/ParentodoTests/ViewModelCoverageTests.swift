@@ -110,8 +110,7 @@ struct FamilyDataStoreTests {
         store.todos = [makeTodo(id: "guide-todo", guideId: "infant", guideVersion: 1, windowStart: today)]
         #expect(store.guideUpgradeNotice == nil)
         store.todos = [makeTodo(id: "guide-todo", guideId: "infant", guideVersion: 2, windowStart: today)]
-        #expect(store.guideUpgradeNotice == AppStrings.localized(
-            "home.alert.guide_update.title",
+        #expect(store.guideUpgradeNotice == AppStrings.home("home.alert.guide_update.title",
             defaultValue: "Guide Update"
         ))
     }
