@@ -167,8 +167,11 @@ select_derived_data_path() {
     source="preflight handoff"
     candidate="$PREFLIGHT_DD_PATH"
   else
-    source="default"
-    candidate="$IOS_DIR/.derivedData"
+    source="worktree-isolated"
+    if ! candidate="$("$SCRIPT_DIR/xcodebuild-isolated.sh" --print-derived-data-path)"; then
+      log "ERROR: could not resolve the isolated DerivedData path"
+      return 1
+    fi
   fi
   if ! validate_derived_data_path "$candidate" "$source"; then
     return 1
