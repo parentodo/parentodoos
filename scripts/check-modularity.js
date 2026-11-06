@@ -107,6 +107,21 @@ function validateBaseline(baseline) {
   return problems;
 }
 
+function staleBaselineEntries(baseline, measured) {
+  const stale = [];
+  for (const [file, entry] of Object.entries(baseline || {})) {
+    const got = measured.get(file);
+    if (!got) {
+      stale.push({ file, recorded: entry && entry.lines, detail: "no longer measured (file moved or deleted)" });
+      continue;
+    }
+    if (got.size <= got.budget) {
+      stale.push({ file, recorded: entry && entry.lines, detail: `${got.size} is inside the ${got.budget} budget` });
+    }
+  }
+  return stale;
+}
+
 function main(argv) {
   const config = JSON.parse(fs.readFileSync(BUDGETS_PATH, "utf8"));
   const baseline = config.baseline || {};
@@ -148,6 +163,15 @@ function main(argv) {
     }
   }
 
+  const stale = staleBaselineEntries(baseline, measured);
+  if (stale.length > 0) {
+    for (const { file, recorded, detail } of stale) {
+      console.log(`[modularity] ERROR ${file}: stale baseline entry, recorded ${recorded} but ${detail}`);
+    }
+    console.log("[modularity] remove the entry, or run --update-baseline to record only the files that are still over");
+    return 1;
+  }
+
   if (offenders.length === 0) {
     console.log("[modularity] every file is inside its domain budget");
     return 0;
@@ -165,4 +189,4 @@ if (require.main === module) {
   process.exit(main(process.argv.slice(2)));
 }
 
-module.exports = { globToRegExp, measure, walk, validateBaseline };
+module.exports = { globToRegExp, measure, walk, validateBaseline, staleBaselineEntries };

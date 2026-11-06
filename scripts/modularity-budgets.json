@@ -39,18 +39,6 @@
     }
   ],
   "baseline": {
-    "functions/index.js": {
-      "lines": 567,
-      "reason": "Cloud Functions entry point; the functions domain split is not started"
-    },
-    "functions/src/firestore-adapter.js": {
-      "lines": 2874,
-      "reason": "one adapter for every Firestore collection; functions domain split not started"
-    },
-    "functions/src/lifecycle.js": {
-      "lines": 682,
-      "reason": "lifecycle handlers in one module; functions domain split not started"
-    },
     "parentodo-ios/ParentodoTests/FamilyDataStoreChainShiftTransactionTests.swift": {
       "lines": 401,
       "reason": "single suite pinning one chain-shift transaction contract"
@@ -77,19 +65,7 @@
     },
     "parentodo-ios/ParentodoTests/ModelTests.swift": {
       "lines": 452,
-      "reason": "collection of small per-model suites that share fixtures"
-    },
-    "scripts/compare-data-model-records.js": {
-      "lines": 677,
-      "reason": "data-model reporting script; its split waits for the tooling sweep"
-    },
-    "scripts/compare-data-model-records.test.js": {
-      "lines": 611,
-      "reason": "mirrors the script it tests one-to-one"
-    },
-    "scripts/test-firestore-rules.js": {
-      "lines": 2252,
-      "reason": "table-driven rules harness; every collection's cases live in one table"
+      "reason": "eleven small per-model suites sharing eleven file-level fixtures; no single suite is near the budget"
     }
   }
 }

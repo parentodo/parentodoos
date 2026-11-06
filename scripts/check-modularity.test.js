@@ -4,7 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 
-const { globToRegExp, measure, validateBaseline } = require("./check-modularity.js");
+const { globToRegExp, measure, validateBaseline, staleBaselineEntries } = require("./check-modularity.js");
 
 function fixture(t, files) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-modularity-"));
@@ -78,4 +78,17 @@ test("a baselined file with an empty reason fails validation", () => {
 test("the checked-in baseline documents every exception", () => {
   const config = JSON.parse(fs.readFileSync(path.join(__dirname, "modularity-budgets.json"), "utf8"));
   assert.deepEqual(validateBaseline(config.baseline), []);
+});
+
+test("a baselined file inside its budget is a stale exception", () => {
+  const measured = new Map([["src/Small.swift", { size: 10, budget: 400 }]]);
+  const stale = staleBaselineEntries({ "src/Small.swift": { lines: 500, reason: "old" } }, measured);
+  assert.equal(stale.length, 1);
+  assert.match(stale[0].detail, /inside the 400 budget/);
+});
+
+test("a baselined file that is no longer measured is a stale exception", () => {
+  const stale = staleBaselineEntries({ "src/Gone.swift": { lines: 500, reason: "old" } }, new Map());
+  assert.equal(stale.length, 1);
+  assert.match(stale[0].detail, /no longer measured/);
 });
