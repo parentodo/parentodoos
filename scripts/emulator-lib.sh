@@ -211,10 +211,12 @@ NODE
 _emu_ensure_function_deps() {
   local repo_dir="$1" main_repo
   [ -d "$repo_dir/functions" ] || return 0
-  [ -d "$repo_dir/functions/node_modules" ] && return 0
+  if [ -e "$repo_dir/functions/node_modules" ] || [ -L "$repo_dir/functions/node_modules" ]; then
+    return 0
+  fi
   main_repo=$(git -C "$repo_dir" worktree list --porcelain 2>/dev/null | awk '/^worktree /{print $2; exit}')
   if [ -n "$main_repo" ] && [ -d "$main_repo/functions/node_modules" ]; then
-    ln -s "$main_repo/functions/node_modules" "$repo_dir/functions/node_modules"
+    ln -sfn "$main_repo/functions/node_modules" "$repo_dir/functions/node_modules" 2>/dev/null || true
     _emu_log "Linked functions/node_modules from $main_repo"
     return 0
   fi
@@ -417,6 +419,7 @@ force_stop_emulators() {
   local repo_hint="${REPO_DIR:-$PWD}"
   local canonical_repo config_identity pid=""
   canonical_repo=$(_emu_canonical_repo_path "$repo_hint") || return 1
+  _emu_init_scope "$canonical_repo"
   config_identity=$(_emu_config_identity "$canonical_repo") || return 1
   if [ -f "$EMU_PID_FILE" ]; then
     pid=$(cat "$EMU_PID_FILE" 2>/dev/null || true)
