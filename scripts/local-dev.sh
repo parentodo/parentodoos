@@ -58,9 +58,9 @@ fi
 
 if [ "$EMULATORS_ONLY" = true ]; then
   log "Emulators running. Press Ctrl-C to stop."
-  log "  Auth emulator:      http://127.0.0.1:9099"
-  log "  Firestore emulator: http://127.0.0.1:8080"
-  log "  Emulator UI:        http://127.0.0.1:4000"
+  log "  Auth emulator:      http://127.0.0.1:$EMU_AUTH_PORT"
+  log "  Firestore emulator: http://127.0.0.1:$EMU_FIRESTORE_PORT"
+  log "  Emulator UI:        http://127.0.0.1:$EMU_UI_PORT"
   if [ "$_EMU_I_STARTED" = "true" ] && [ -f "$EMU_PID_FILE" ]; then
     wait "$(cat "$EMU_PID_FILE")"
   else
@@ -111,9 +111,9 @@ log "Launching app with --useEmulators..."
 xcrun simctl launch booted com.2pac.parentodo.dev --useEmulators
 
 log "App running with Firebase Emulators."
-log "  Auth emulator:      http://127.0.0.1:9099"
-log "  Firestore emulator: http://127.0.0.1:8080"
-log "  Emulator UI:        http://127.0.0.1:4000"
+log "  Auth emulator:      http://127.0.0.1:$EMU_AUTH_PORT"
+log "  Firestore emulator: http://127.0.0.1:$EMU_FIRESTORE_PORT"
+log "  Emulator UI:        http://127.0.0.1:$EMU_UI_PORT"
 log "Press Ctrl-C to stop emulators."
 
 # Keep script alive so trap cleanup runs on Ctrl-C

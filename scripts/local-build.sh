@@ -251,6 +251,14 @@ if [ "$SKIP_TESTS" = false ]; then
   fi
   cd "$IOS_DIR"
   EMULATORS_STARTED=true
+  if [ "$EMU_PORT_OFFSET" -ne 0 ]; then
+    if [ "$SKIP_TESTS" = false ]; then
+      log "ERROR: this worktree runs the emulator suite on offset ports (auth $EMU_AUTH_PORT, firestore $EMU_FIRESTORE_PORT) because another suite holds 9099/8080, and the iOS tests still dial the default ports."
+      log "ERROR: run tests from the primary checkout, or pass --skip-tests for a build-only run."
+      exit 1
+    fi
+    log "Offset emulator ports in use (auth $EMU_AUTH_PORT, firestore $EMU_FIRESTORE_PORT)"
+  fi
   TEST_TIMEOUT=${TEST_TIMEOUT:-900}  # 15 minutes default per pass, override with env var
 
   # Tests are split into three separate xcodebuild invocations:
