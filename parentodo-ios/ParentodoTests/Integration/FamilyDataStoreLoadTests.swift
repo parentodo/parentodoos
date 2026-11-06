@@ -89,23 +89,12 @@ struct FamilyDataStoreLoadTests {
                 "updated_by": fixture.parentMemberId
             ], forDocument: family.collection("todos").document(todoIds[index - 1]))
         }
-        batch.setData([
-            "action": TodoActivityAction.subscriptionSubscribed.rawValue,
-            "created_by": fixture.parentMemberId,
-            "target_todo_ids": todoIds,
-            "before_snapshot": [],
-            "after_snapshot": [],
-            "previous_status": NSNull(),
-            "created_at": FieldValue.serverTimestamp()
-        ], forDocument: family.collection("activities").document("\(subscriptionId)__subscribed"))
         try await batch.commit()
 
         let subscription = try await family.collection("guideSubscriptions").document(subscriptionId).getDocument(source: .server)
         let todos = try await family.collection("todos").order(by: "sort_order").getDocuments(source: .server)
-        let activity = try await family.collection("activities").document("\(subscriptionId)__subscribed").getDocument(source: .server)
         guard subscription.data()?["subject_member_id"] as? String == memberId,
-              todos.documents.map(\.documentID) == todoIds,
-              activity.data()?["created_by"] as? String == fixture.parentMemberId else {
+              todos.documents.map(\.documentID) == todoIds else {
             throw FixtureError.invalidGuideGraphReadback
         }
     }

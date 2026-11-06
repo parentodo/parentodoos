@@ -93,31 +93,6 @@ private struct TodoStatusToggleRequest {
 @MainActor
 extension TodoRepository {
 
-    func fetchActivityFeed(familyId: String, limit: Int = 50) async throws -> [TodoActivity] {
-        try await fetchActivityFeed(
-            familyId: familyId,
-            startDate: .distantPast,
-            endDate: .distantFuture,
-            limit: limit
-        )
-    }
-
-    func fetchActivityFeed(
-        familyId: String,
-        startDate: Date,
-        endDate: Date,
-        limit: Int = 50
-    ) async throws -> [TodoActivity] {
-        let query = db.collection("family").document(familyId)
-            .collection("activities")
-            .whereField("created_at", isGreaterThanOrEqualTo: Timestamp(date: startDate))
-            .whereField("created_at", isLessThanOrEqualTo: Timestamp(date: endDate))
-            .order(by: "created_at", descending: true)
-            .limit(to: limit)
-        let snapshot = try await query.getDocuments()
-        return snapshot.documents.compactMap(activityFromDocument)
-    }
-
     /// A status transition is server-authoritative. Its operation is persisted
     /// locally before a background drain attempts the existing endpoint.
     func toggleTodoStatus(

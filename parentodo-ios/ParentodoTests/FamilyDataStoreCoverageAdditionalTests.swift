@@ -146,33 +146,6 @@ struct FamilyDataStoreCoverageAdditionalTests {
         #expect(todoRepo.listenToTodosCallCount == 1)
     }
 
-    @Test("activity feed guard and success paths update loading state")
-    @MainActor func activityFeedGuardAndSuccess() async {
-        let todoRepo = MockTodoRepository()
-        let now = Date()
-        todoRepo.stubbedActivities = [
-            TodoActivity(
-                id: "activity-1",
-                actorMemberId: "parent-1",
-                action: .todoDone,
-                targetTodoIds: ["todo-1"],
-                beforeSnapshot: [],
-                afterSnapshot: [],
-                createdAt: now
-            )
-        ]
-        let store = FamilyDataStore(todoRepo: todoRepo, familyRepo: MockFamilyRepository(), userRepo: MockUserRepository())
-
-        await store.loadActivityFeed(startDate: now.addingTimeInterval(-60), endDate: now.addingTimeInterval(60))
-        #expect(store.activityFeed.isEmpty)
-        #expect(!store.isActivityFeedLoading)
-
-        store.familyId = "family-1"
-        await store.loadActivityFeed(startDate: now.addingTimeInterval(-60), endDate: now.addingTimeInterval(60))
-        #expect(store.activityFeed.map(\.id) == ["activity-1"])
-        #expect(!store.isActivityFeedLoading)
-    }
-
     @Test("createFromGuide reports missing family before repository call")
     @MainActor func createFromGuideRequiresLoadedFamily() async {
         let store = FamilyDataStore(todoRepo: MockTodoRepository(), familyRepo: MockFamilyRepository(), userRepo: MockUserRepository())

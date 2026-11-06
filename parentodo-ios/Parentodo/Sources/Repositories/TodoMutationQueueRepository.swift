@@ -35,7 +35,6 @@ protocol TodoRepositoryProtocol: Sendable {
 
     func fetchTodos(familyId: String) async throws -> [Todo]
     func fetchOverduePendingTodos(familyId: String, today: String) async throws -> [Todo]
-    func fetchActivityFeed(familyId: String, startDate: Date, endDate: Date, limit: Int) async throws -> [TodoActivity]
     func fetchGuides(familyId: String) async throws -> [GuideRecord]
     func toggleTodoStatus(
         familyId: String,

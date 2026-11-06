@@ -85,18 +85,6 @@ struct MainTabView: View {
                 .tag(MainTab.contents)
                 .accessibilityIdentifier("tab-guides")
 
-            ActivityFeedView()
-                .tabItem {
-                    Label {
-                        Text(AppStrings.common("tab.activity", defaultValue: "Activity"))
-                    } icon: {
-                        Image(systemName: "clock.arrow.circlepath")
-                    }
-                    .accessibilityIdentifier("tab-activity")
-                }
-                .tag(MainTab.activity)
-                .accessibilityIdentifier("tab-activity")
-
             StatusView()
                 .tabItem {
                     Label {

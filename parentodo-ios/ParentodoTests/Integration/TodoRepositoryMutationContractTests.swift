@@ -125,7 +125,7 @@ struct TodoRepositoryMutationContractTests {
 
         #expect(subscriptions.documents.count == 1)
         #expect(todos.documents.count == guide.items.count)
-        #expect(activities.documents.count == 1)
+        #expect(activities.documents.isEmpty)
         let operationStates = Dictionary(uniqueKeysWithValues: operations.documents.map {
             ($0.documentID, $0.data()["state"] as? String)
         })

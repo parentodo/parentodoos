@@ -257,8 +257,6 @@ struct LocalizationSupportTests {
         let jaPath = try #require(bundle.path(forResource: "ja", ofType: "lproj"))
         let jaBundle = try #require(Bundle(path: jaPath))
         let requiredKeys = [
-            ("activity.title", "Activity", "활동", "アクティビティ"),
-            ("activity.filter.done", "Done", "완료", "完了"),
             ("onboarding.guides.title", "Guides", "가이드", "ガイド"),
             ("onboarding.invite.title", "How would you like to start?", "어떻게 시작할까요?", "どのように始めますか？"),
             ("onboarding.child_count.title", "How many children are you planning for?", "몇 명의 자녀를 등록할까요?", "何人のお子さまを登録しますか？"),

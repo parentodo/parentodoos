@@ -56,11 +56,6 @@ struct TodoRepositoryGuideUpgradeIntegrationTests {
             "created_at": Timestamp(date: Date()), "updated_at": Timestamp(date: Date()),
             "updated_by": "parent-actor"
         ])
-        try await fixture.patch("activities", "upgrade-activity", [
-            "action": TodoActivityAction.guideUpgradeApplied.rawValue,
-            "created_by": "parent-actor", "target_todo_ids": ["upgraded-todo"],
-            "created_at": Timestamp(date: Date())
-        ])
 
         // Projection-only contract: callable transport/live-JS owns mutation execution and
         // server finalization; this suite seeds the resulting Firestore projection only.

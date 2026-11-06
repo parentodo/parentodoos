@@ -195,11 +195,6 @@ struct TodoRepositoryGuideCreationEmulatorIntegrationTests {
             "name": "Trusted Parent",
             "updated_at": FieldValue.serverTimestamp()
         ])
-        let parentName = try #require(
-            try await familyRef.collection("members").document(parentId)
-                .getDocument(source: .server).data()?["name"] as? String
-        )
-
         let store = FamilyDataStore(todoRepo: repo)
         try await store.prepareFamilyContext(familyId: familyId, uid: fixture.uid)
         let anchorDate = Date(timeIntervalSince1970: 1_704_067_200)
@@ -220,15 +215,12 @@ struct TodoRepositoryGuideCreationEmulatorIntegrationTests {
         try #require(todoIds.allSatisfy { id in
             store.authoritativeTodos.contains { $0.id == id && $0.updatedAt != nil }
         }, "Online Guide creation did not drain to authoritative Todos before the deadline")
-        let activityId = "\(subscriptionId)__subscribed"
         let subscriptionRef = familyRef.collection("guideSubscriptions").document(subscriptionId)
-        let activityRef = familyRef.collection("activities").document(activityId)
         let firstSubscription = try #require(try await subscriptionRef.getDocument(source: .server).data())
         var firstTodos: [[String: Any]] = []
         for todoId in todoIds {
             firstTodos.append(try #require(try await familyRef.collection("todos").document(todoId).getDocument(source: .server).data()))
         }
-        let firstActivity = try #require(try await activityRef.getDocument(source: .server).data())
         let readyDeadline = ContinuousClock.now.advanced(by: .seconds(5))
         while !todoIds.allSatisfy({ store.mutationReadiness(for: $0).isReady }),
               ContinuousClock.now < readyDeadline {
@@ -256,11 +248,6 @@ struct TodoRepositoryGuideCreationEmulatorIntegrationTests {
             #expect(data["status"] as? String == TodoStatus.pending.rawValue)
             #expect(data["precision"] as? String == Precision.week.rawValue)
         }
-        #expect(firstActivity["action"] as? String == TodoActivityAction.subscriptionSubscribed.rawValue)
-        #expect(firstActivity["created_by"] as? String == parentId)
-        #expect(firstActivity["actor_member_id"] as? String == parentId)
-        #expect(firstActivity["actor_name"] as? String == parentName)
-        #expect(firstActivity["target_todo_ids"] as? [String] == todoIds)
 
         try await repo.createFromGuide(
             familyId: familyId,
@@ -276,20 +263,14 @@ struct TodoRepositoryGuideCreationEmulatorIntegrationTests {
         for todoId in todoIds {
             secondTodos.append(try #require(try await familyRef.collection("todos").document(todoId).getDocument(source: .server).data()))
         }
-        let secondActivity = try #require(try await activityRef.getDocument(source: .server).data())
         #expect(try await familyRef.collection("guideSubscriptions").getDocuments(source: .server).documents.count == 1)
         #expect(try await familyRef.collection("todos").getDocuments(source: .server).documents.count == guide.items.count)
-        #expect(try await familyRef.collection("activities").getDocuments(source: .server).documents.count == 1)
         #expect(secondSubscription["guide_id"] as? String == firstSubscription["guide_id"] as? String)
         #expect(secondSubscription["subject_member_id"] as? String == firstSubscription["subject_member_id"] as? String)
         #expect((secondSubscription["anchor_ref"] as? [String: Any])?["owner_member_id"] as? String == (firstSubscription["anchor_ref"] as? [String: Any])?["owner_member_id"] as? String)
         #expect((secondSubscription["anchor_ref"] as? [String: Any])?["kind"] as? String == (firstSubscription["anchor_ref"] as? [String: Any])?["kind"] as? String)
         #expect(secondTodos.map { $0["source_guide_item_id"] as? String } == firstTodos.map { $0["source_guide_item_id"] as? String })
         #expect(secondTodos.map { $0["updated_by"] as? String } == firstTodos.map { $0["updated_by"] as? String })
-        #expect(secondActivity["created_by"] as? String == firstActivity["created_by"] as? String)
-        #expect(secondActivity["actor_member_id"] as? String == firstActivity["actor_member_id"] as? String)
-        #expect(secondActivity["actor_name"] as? String == parentName)
-        #expect(secondActivity["target_todo_ids"] as? [String] == todoIds)
         #expect(secondSubscription["unsubscribed_at"] is NSNull)
     }
 

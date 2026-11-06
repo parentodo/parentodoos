@@ -103,26 +103,6 @@ extension Todo {
         )
     }
 
-    var activitySnapshot: TodoSnapshot {
-        TodoSnapshot(
-            todoId: id,
-            title: title,
-            status: status,
-            windowStart: windowStart,
-            windowEnd: windowEnd,
-            precision: precision,
-            shiftIntent: resolvedShiftIntent,
-            subjectKind: subjectKind,
-            subjectMemberId: subjectMemberId,
-            guideId: guideId,
-            guideVersion: guideVersion,
-            subscriptionId: subscriptionId,
-            updatedBy: updatedBy,
-            completedBy: completedBy,
-            completedAt: completedAt
-        )
-    }
-
     private var resolvedShiftIntent: ShiftIntent {
         shiftIntent ?? .pinned(start: windowStart, end: windowEnd, precision: precision)
     }

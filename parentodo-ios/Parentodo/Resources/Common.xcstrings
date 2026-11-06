@@ -392,29 +392,6 @@
         }
       }
     },
-    "tab.activity": {
-      "comment": "Main tab activity.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Activity"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アクティビティ"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "활동"
-          }
-        }
-      }
-    },
     "tab.guides": {
       "comment": "Main tab guides.",
       "localizations": {
