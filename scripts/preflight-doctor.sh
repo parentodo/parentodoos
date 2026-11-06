@@ -1,10 +1,10 @@
 #!/bin/bash
 # preflight-doctor.sh — pre-build health check for Parentodo iOS.
 #
-# Runs 16 checks distilled from 30 days of session friction:
+# Runs 17 checks distilled from 30 days of session friction:
 #   repo identity, worktree consistency, firebase project, plist presence,
-#   xcodegen freshness, token freshness, domain budgets, DerivedData lock,
-#   DD disk usage, SPM mid-resolve,
+#   xcodegen freshness, token freshness, localization tables, domain budgets,
+#   DerivedData lock, DD disk usage, SPM mid-resolve,
 #   emulator stale lock, stale long-running build, dSYM config, uncommitted
 #   overlap, keychain hint, main-branch warn.
 #
@@ -347,6 +347,23 @@ check_modularity_budgets() {
   record modularity warn false false "over budget" manual
 }
 
+# 6d. Localization tables — every call site must resolve in its domain table
+check_localization_tables() {
+  local root="${REPO_TOPLEVEL:-.}"
+  if [ ! -f "$root/scripts/check-localization-tables.js" ]; then
+    info "skipping localization tables (checker missing)"
+    record localization info true false "skipped: no checker" none
+    return
+  fi
+  if (cd "$root" && node scripts/check-localization-tables.js >/dev/null 2>&1); then
+    ok "localization call sites resolve in their domain tables"
+    record localization warn true false "tables resolve" none
+    return
+  fi
+  warn "a localized string points at a table that lacks it; run 'node scripts/check-localization-tables.js'"
+  record localization warn false false "unresolved reference" manual
+}
+
 # 7. DerivedData build.db lock — detect concurrent xcodebuild
 check_dd_lock() {
   # Gather active xcodebuild processes (excluding our own pgroup)
@@ -532,6 +549,7 @@ else
   check_plist_present
   check_xcodegen_fresh
   check_tokens_fresh
+  check_localization_tables
   check_modularity_budgets
   check_dd_lock
   check_dd_usage

@@ -42,7 +42,6 @@
     "functions/index.js": 567,
     "functions/src/firestore-adapter.js": 2874,
     "functions/src/lifecycle.js": 682,
-    "parentodo-ios/Parentodo/Resources/Localizable.xcstrings": 355,
     "parentodo-ios/ParentodoTests/AppLayerCoverageTests.swift": 1171,
     "parentodo-ios/ParentodoTests/FamilyDataStoreChainShiftTransactionTests.swift": 401,
     "parentodo-ios/ParentodoTests/FamilyDataStoreCreateValidationTests.swift": 480,
@@ -65,7 +64,7 @@
     "scripts/compare-data-model-records.js": 677,
     "scripts/compare-data-model-records.test.js": 611,
     "scripts/local-build.sh": 841,
-    "scripts/preflight-doctor.sh": 653,
+    "scripts/preflight-doctor.sh": 671,
     "scripts/test-firestore-rules.js": 2252
   }
 }
