@@ -1,0 +1,52 @@
+import SwiftUI
+
+extension SettingView {
+    func archiveMember(_ member: FamilyMemberInfo) async {
+        guard let uid = appState.currentUserUID else { return }
+        do {
+            try await store.archiveMember(memberId: member.id, by: uid, reason: "memberArchived")
+        } catch {
+            lifecycleError = AppStrings.settings(
+                "settings.member.archive_failed",
+                defaultValue: "Failed to archive member."
+            )
+            CrashLogger.recordError(error, context: ["action": "archiveMember"])
+        }
+    }
+
+    func restoreMember(_ member: FamilyMemberInfo) async {
+        do {
+            try await store.restoreMember(memberId: member.id, restoreTodos: true)
+        } catch {
+            lifecycleError = AppStrings.settings(
+                "settings.member.restore_failed",
+                defaultValue: "Failed to restore member."
+            )
+            CrashLogger.recordError(error, context: ["action": "restoreMember"])
+        }
+    }
+
+    func unsubscribeGuide(_ record: GuideRecord) async {
+        do {
+            try await store.unsubscribeGuide(record)
+        } catch {
+            lifecycleError = AppStrings.settings(
+                "settings.guide.remove_failed",
+                defaultValue: "Failed to remove guide."
+            )
+            CrashLogger.recordError(error, context: ["action": "unsubscribeGuide"])
+        }
+    }
+
+    func approveGuideUpgrade(_ record: GuideRecord) async {
+        do {
+            try await store.approveGuideUpgrade(record)
+        } catch {
+            lifecycleError = AppStrings.settings(
+                "settings.guide.upgrade_failed",
+                defaultValue: "Failed to approve guide upgrade."
+            )
+            CrashLogger.recordError(error, context: ["action": "approveGuideUpgrade"])
+        }
+    }
+}
