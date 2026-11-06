@@ -314,12 +314,12 @@ Guide에 연결되지 않은 사용자 직접 생성 할일의 필드 규칙:
 
 ### 빌드 시 강제 검사
 
-매 빌드마다 두 페이즈가 자동 실행됨:
+매 빌드마다 실행된다. `[Lint] SwiftLint`와 `[Arch] Detect Test-Only Symbols`는 입력이 마지막 통과 이후 바뀌지 않았으면 `parentodo-ios/scripts/gate-stamp.sh`가 검사 본체를 건너뛴다. 디렉터리를 `inputFiles`로 선언하면 파일 내용을 수정해도 디렉터리 mtime이 변하지 않아 Xcode의 의존성 분석이 페이즈를 건너뛰므로, 두 페이즈는 `basedOnDependencyAnalysis: false`로 매번 실행되고 신선도 판단은 스크립트가 한다.
 
 1. **`[Arch] Enforce Layer Boundaries (SwiftSyntax)`** — `ArchitectureRules/` Swift Package
    - SwiftSyntax AST 분석 기반 (grep이 아님) → 결정론적 보장
    - 레이어 경계 위반 시 `[ARCH:RULE_ID]` 에러 + 구체적 수정 방법 출력
-   - 최초 실행 시 binary 빌드 (~2분), 이후 캐시된 binary 사용 (즉각)
+   - 검사기 바이너리는 소스 내용 해시별로 `~/Library/Caches/parentodo-architecture-rules/<hash>/`에 캐시된다. 그래서 처음 빌드하는 워크트리도 SwiftSyntax를 다시 컴파일하지 않는다
    - 규칙 수정: `ArchitectureRules/Sources/architecture-check/LayerConfig.swift`
    - **자동 검사 규칙 목록**:
      | Rule ID | 대상 레이어 | 설명 |

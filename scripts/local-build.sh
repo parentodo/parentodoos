@@ -235,8 +235,40 @@ if [ "$DEVICE" = false ] || [ "$SKIP_TESTS" = false ]; then
   fi
 fi
 
-log "Regenerating Xcode project..."
-(cd "$IOS_DIR" && xcodegen generate)
+# XcodeGen rewrites Parentodo.xcodeproj on every run, and a new project.pbxproj mtime
+# invalidates Xcode's cached build description (measured: +8.4 s on the next build).
+# Regenerate only when project.yml, the xcodegen version, or the SET of project files
+# changed. Build outputs and the generated project are excluded from the file set.
+xcodegen_signature() {
+  (
+    cd "$IOS_DIR" || exit 1
+    find . \
+      \( -name '*.xcodeproj' -o -name build -o -name .derivedData -o -name .build \) -prune \
+      -o -path './Parentodo/Resources/GoogleService-Info.plist' -prune \
+      -o -type f -print 2>/dev/null
+    shasum project.yml 2>/dev/null
+    xcodegen --version 2>/dev/null
+  ) | LC_ALL=C sort | shasum | cut -d' ' -f1
+}
+
+regenerate_project_if_stale() {
+  local pbxproj="$IOS_DIR/Parentodo.xcodeproj/project.pbxproj"
+  local stamp="$DERIVED_DATA_PATH/.xcodegen.signature"
+  local signature
+  signature="$(xcodegen_signature || true)"
+  if [ -n "$signature" ] && [ -f "$pbxproj" ] && [ -f "$stamp" ] \
+     && [ "$(cat "$stamp" 2>/dev/null)" = "$signature" ]; then
+    log "Xcode project matches project.yml and the project file set; skipping xcodegen"
+    return 0
+  fi
+  log "Regenerating Xcode project..."
+  (cd "$IOS_DIR" && xcodegen generate)
+  if [ -n "$signature" ]; then
+    printf '%s\n' "$signature" > "$stamp"
+  fi
+}
+
+regenerate_project_if_stale
 
 # ── Step 1: Run tests (sourced from scripts/lib/test-passes.sh) ─────────────
 source "$SCRIPT_DIR/lib/test-passes.sh"

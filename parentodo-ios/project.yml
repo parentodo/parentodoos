@@ -75,31 +75,28 @@ targets:
         script: |
           set -e
           TOOL_PKG="${SRCROOT}/ArchitectureRules"
-          BINARY="${TOOL_PKG}/.build/release/architecture-check"
           SOURCES_DIR="${TOOL_PKG}/Sources/architecture-check"
 
-          # Build the tool only if binary is missing or source files have changed.
-          # After first build this is effectively instant (checks timestamps only).
-          NEEDS_BUILD=false
-          if [ ! -f "$BINARY" ]; then
-            NEEDS_BUILD=true
-          elif [ -n "$(find "$SOURCES_DIR" -name '*.swift' -newer "$BINARY" 2>/dev/null)" ]; then
-            NEEDS_BUILD=true
-          fi
+          # Build into a cache keyed by the checker's own content, so a fresh worktree
+          # reuses a warm binary instead of recompiling SwiftSyntax.
+          TOOL_HASH="$(set +e
+            { find "$SOURCES_DIR" -name '*.swift' -print
+              echo "$TOOL_PKG/Package.swift"
+              echo "$TOOL_PKG/Package.resolved"
+            } | sort | while read -r f; do [ -f "$f" ] && cat "$f"; done | shasum | cut -d' ' -f1)"
+          SCRATCH="${HOME}/Library/Caches/parentodo-architecture-rules/${TOOL_HASH}"
+          BINARY="${SCRATCH}/release/architecture-check"
 
-          if [ "$NEEDS_BUILD" = "true" ]; then
-            echo "note: [Architecture] Building ArchitectureRules tool..."
-            echo "note: [Architecture] (One-time setup ~2 min. Subsequent builds use cached binary.)"
-            SDKROOT=$(xcrun --sdk macosx --show-sdk-path) swift build -c release --package-path "$TOOL_PKG" 2>&1
+          if [ ! -f "$BINARY" ]; then
+            echo "note: [Architecture] Building ArchitectureRules tool into $SCRATCH..."
+            SDKROOT=$(xcrun --sdk macosx --show-sdk-path) swift build -c release --package-path "$TOOL_PKG" --scratch-path "$SCRATCH" 2>&1
           fi
 
           "$BINARY" "${SRCROOT}/Parentodo/Sources"
-          touch "${DERIVED_FILE_DIR}/arch-check.marker"
-        inputFiles:
-          - $(SRCROOT)/Parentodo/Sources
-          - $(SRCROOT)/ArchitectureRules/Sources
-        outputFiles:
-          - $(DERIVED_FILE_DIR)/arch-check.marker
+        # Xcode's dependency analysis compares a directory entry's mtime, which does not
+        # change when a file inside it is edited, so the phase must run every build.
+        # The checker is 0.16 s over Sources; cheaper than a stamp it could go stale on.
+        basedOnDependencyAnalysis: false
 
       - name: "[Lint] SwiftLint"
         script: |
@@ -109,26 +106,20 @@ targets:
             echo "error: [SwiftLint] Fix: Run 'brew install swiftlint' in Terminal, then rebuild."
             exit 1
           fi
-          swiftlint lint --strict --config "${SRCROOT}/.swiftlint.yml"
-          touch "${DERIVED_FILE_DIR}/swiftlint.marker"
-        inputFiles:
-          - $(SRCROOT)/Parentodo/Sources
-          - $(SRCROOT)/.swiftlint.yml
-        outputFiles:
-          - $(DERIVED_FILE_DIR)/swiftlint.marker
+          cd "${SRCROOT}"
+          scripts/gate-stamp.sh run swiftlint Parentodo/Sources .swiftlint.yml -- \
+            swiftlint lint --strict --config .swiftlint.yml
+        # Runs every build; gate-stamp skips the lint when no input changed since the last pass.
+        basedOnDependencyAnalysis: false
 
       - name: "[Arch] Detect Test-Only Symbols"
         script: |
           set -e
           cd "${SRCROOT}"
-          python3 scripts/detect-test-only-symbols.sh Parentodo/Sources ParentodoTests
-          touch "${DERIVED_FILE_DIR}/test-only-symbols.marker"
-        inputFiles:
-          - $(SRCROOT)/Parentodo/Sources
-          - $(SRCROOT)/ParentodoTests
-          - $(SRCROOT)/scripts/detect-test-only-symbols.sh
-        outputFiles:
-          - $(DERIVED_FILE_DIR)/test-only-symbols.marker
+          scripts/gate-stamp.sh run test-only-symbols \
+            Parentodo/Sources ParentodoTests scripts/detect-test-only-symbols.sh -- \
+            python3 scripts/detect-test-only-symbols.sh Parentodo/Sources ParentodoTests
+        basedOnDependencyAnalysis: false
 
     settings:
       base:
