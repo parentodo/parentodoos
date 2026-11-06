@@ -90,19 +90,46 @@ function measure(config, files, root = REPO_ROOT) {
   return measured;
 }
 
+function validateBaseline(baseline) {
+  const problems = [];
+  for (const [file, entry] of Object.entries(baseline || {})) {
+    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
+      problems.push(`${file}: baseline entry must be an object with lines and reason`);
+      continue;
+    }
+    if (typeof entry.lines !== "number" || !Number.isFinite(entry.lines)) {
+      problems.push(`${file}: baseline entry has no numeric lines`);
+    }
+    if (typeof entry.reason !== "string" || entry.reason.trim() === "") {
+      problems.push(`${file}: baseline entry needs a reason (why this file is allowed to stay over budget)`);
+    }
+  }
+  return problems;
+}
+
 function main(argv) {
   const config = JSON.parse(fs.readFileSync(BUDGETS_PATH, "utf8"));
   const baseline = config.baseline || {};
+  const problems = validateBaseline(baseline);
+  if (problems.length > 0) {
+    for (const problem of problems) console.log(`[modularity] ERROR ${problem}`);
+    return 1;
+  }
   const measured = measure(config, walk(REPO_ROOT));
 
   if (argv.includes("--update-baseline")) {
     const next = {};
     for (const [file, { size, budget }] of [...measured].sort()) {
-      if (size > budget) next[file] = size;
+      if (size > budget) next[file] = { lines: size, reason: baseline[file]?.reason ?? "" };
     }
     config.baseline = next;
     fs.writeFileSync(BUDGETS_PATH, `${JSON.stringify(config, null, 2)}\n`);
     console.log(`[modularity] baseline updated with ${Object.keys(next).length} file(s)`);
+    const undocumented = Object.keys(next).filter((file) => next[file].reason === "");
+    if (undocumented.length > 0) {
+      for (const file of undocumented) console.log(`[modularity] ERROR ${file}: fill in the reason for this new exception`);
+      return 1;
+    }
     return 0;
   }
 
@@ -115,7 +142,7 @@ function main(argv) {
 
   const offenders = [];
   for (const [file, { rule, size, budget }] of [...measured].sort()) {
-    const accepted = Math.max(budget, baseline[file] ?? 0);
+    const accepted = Math.max(budget, baseline[file]?.lines ?? 0);
     if (size > accepted) {
       offenders.push({ file, rule, size, budget, accepted });
     }
@@ -138,4 +165,4 @@ if (require.main === module) {
   process.exit(main(process.argv.slice(2)));
 }
 
-module.exports = { globToRegExp, measure, walk };
+module.exports = { globToRegExp, measure, walk, validateBaseline };

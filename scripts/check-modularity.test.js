@@ -4,7 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 
-const { globToRegExp, measure } = require("./check-modularity.js");
+const { globToRegExp, measure, validateBaseline } = require("./check-modularity.js");
 
 function fixture(t, files) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-modularity-"));
@@ -61,4 +61,21 @@ test("only the largest budget applies to a file matched twice", () => {
   const entry = measure(config, ["src/Both.swift"], root).get("src/Both.swift");
   assert.equal(entry.size, 10);
   assert.equal(entry.budget, 20);
+});
+
+test("a baselined file without a reason fails validation", () => {
+  const problems = validateBaseline({ "src/Big.swift": { lines: 500 } });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /needs a reason/);
+});
+
+test("a baselined file with an empty reason fails validation", () => {
+  const problems = validateBaseline({ "src/Big.swift": { lines: 500, reason: "   " } });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /needs a reason/);
+});
+
+test("the checked-in baseline documents every exception", () => {
+  const config = JSON.parse(fs.readFileSync(path.join(__dirname, "modularity-budgets.json"), "utf8"));
+  assert.deepEqual(validateBaseline(config.baseline), []);
 });
