@@ -24,8 +24,13 @@
 | Xcode를 MCP로 제어 | `axiom-xcode-mcp` |
 | **코드 리뷰** (diff·PR 검토, 아키텍처 판정) | 변경 성격에 맞는 auditor — SwiftUI 구조/상태 소유권은 `axiom-swiftui`(`skills/swiftui-architecture-auditor.md`), 접근성은 `axiom-accessibility`, 테스트는 `axiom-testing`, 빌드·툴링은 `axiom-build`, UIKit 브리징은 `axiom-uikit` |
 | 출시·심사·TestFlight 대응 | `axiom-shipping` |
+| 온디바이스 AI·Core ML·MLX·llama.cpp 런타임 선택, 모델 변환·양자화 | `apple-on-device-ai` (Foundation Models/Core ML 선택표 + `references/`) |
+| Apple Intelligence 연동 (Foundation Models API, 툴콜링) | `axiom-ai` 우선, 런타임 비교가 필요하면 `apple-on-device-ai` 병행 |
+| iPhone Duo 대응 (폴딩·arrangement·reserved region·양쪽 바·카메라) | `apple-iphone-duo` (`references/api-catalog.md`로 API 확인) |
 
-**코드 리뷰 규칙**: 리뷰를 시작하면 먼저 리뷰 대상 파일의 성격을 판정하고, 위 표에서 해당하는 `.agents/skills/<skill>/skills/*-auditor.md` 를 **읽은 뒤** 그 절차대로 검토한다. auditor 파일을 로드하지 않은 리뷰는 리뷰로 인정하지 않는다. 리뷰 결과에는 어떤 스킬을 로드했는지 한 줄로 적는다.
+**신규 스킬 주의**: `apple-on-device-ai`와 `apple-iphone-duo`는 외부 벤더 스킬이다. Apple 공식 문서로 확인되지 않은 API(예: Duo의 `isDuo`)는 코드에 쓰기 전에 [Apple Developer 문서](https://developer.apple.com/iphone-duo/prepare/)와 대조한다.
+
+**코드 리뷰 규칙: 리뷰를 시작하면 먼저 리뷰 대상 파일의 성격을 판정하고, 위 표에서 해당하는 `.agents/skills/<skill>/skills/*-auditor.md` 를 **읽은 뒤** 그 절차대로 검토한다. auditor 파일을 로드하지 않은 리뷰는 리뷰로 인정하지 않는다. 리뷰 결과에는 어떤 스킬을 로드했는지 한 줄로 적는다.
 
 프로젝트 전용 검증은 별도 규칙을 따른다.
 
