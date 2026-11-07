@@ -1,5 +1,7 @@
 "use strict";
 
+require("./src/telemetry");
+
 const admin = require("firebase-admin");
 
 admin.initializeApp();
