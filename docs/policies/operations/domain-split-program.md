@@ -60,14 +60,12 @@
 
 이 7개가 생기기 전에는 분할이 조용히 되돌아갈 수 있었다. 특히 19번은 "브랜치에서 초록이던 검증기가 전역 손실을 못 보는" 문제를 막고, 20번은 아래 스킴 함정을 막는다. 21·22번은 같은 세션에서 실제로 빌드를 막았던 두 환경 실패(깨진 CA 번들, 배포 런타임 불일치)를 검사로 옮긴 것이다.
 
-## 3. 문서화된 예외 6개
+## 3. 문서화된 예외 4개
 
-`scripts/modularity-budgets.json`의 baseline에 남은 6개다. 각 항목은 "왜 아직 초과인지"와 "시도했지만 거부한 절단"을 함께 기록한다.
+`scripts/modularity-budgets.json`의 baseline에 남은 4개다. 각 항목은 "왜 아직 초과인지"와 "시도했지만 거부한 절단"을 함께 기록한다.
 
 | 파일 | 줄 수 | 예산 | 수용 이유(요약) |
 |---|---|---|---|
-| `ArchitectureRules/Sources/architecture-check/ArchitectureVisitor.swift` | 417 | 400 | 단일 `SyntaxVisitor`. `visit(_:)` 오버라이드가 같은 수집기·규칙 조회 상태를 공유해 확장으로 나누면 순회 계약이 다섯 파일로 흩어진다 |
-| `ArchitectureRules/Sources/architecture-check/LayerConfig.swift` | 439 | 400 | 순수 데이터 표. 계층별로 쪼개면 `LayerConfig.all`이 읽는 단일 순서 집합과 `LayerRule` 타입이 분리된다 |
 | `ParentodoTests/FamilyDataStoreCreateValidationTests.swift` | 480 | 400 | 단일 스위트. 3개 픽스처가 44줄뿐이라 헬퍼를 빼도 436줄이 남고, create 종류별 분할은 `makeStore`/`makeGuide` 사본을 만든다 |
 | `ParentodoTests/FamilyDataStoreMutationOwnershipTests.swift` | 427 | 400 | 단일 스위트. 소유권 불변식이 세션 재설정과 편집기 스냅샷을 함께 읽어야 성립한다 |
 | `ParentodoTests/Integration/FamilyRepositoryIntegrationTests.swift` | 555 | 400 | 단일 스위트. 39줄 픽스처를 빼도 543줄이고, 시나리오별 분할은 같은 패밀리를 에뮬레이터에 다시 시드한다 |
@@ -84,7 +82,7 @@
 
 ## 5. 남은 일
 
-- 예외 4개는 `ParentodoTests` 파일로, 테스트 분할 큐(peer B)에 속한다. 예외 2개(`ArchitectureVisitor`, `LayerConfig`)는 위 이유로 수용한다.
+- 예외 4개는 `ParentodoTests` 파일로, 테스트 분할 큐(peer B)에 속한다. 아키텍처 예외 2개는 2026-11-07 Lane B가 분할해 삭제했다(§3).
 - 분할 이후 새 파일을 추가할 때는 같은 게이트(lint → 테스트 → 모듈성 가드 → 실제 스킴 실행)를 유지한다.
 - 이 문서는 마감 기록이며, 현재 동작 계약은 [[policies/architecture/software-architecture]]와 코드·테스트가 기준이다.
 
@@ -99,3 +97,4 @@
 
 - 함수 모듈 최대 크기는 348줄(`guide-upgrade-apply.js`)이고 400줄 예산을 넘는 함수 파일은 0개다. `lifecycle.js`는 가드 측정 438줄에서 202줄로 줄었고, 이동한 `lifecycle-shift.js`는 239줄이다.
 - baseline 예외는 7개에서 6개로 줄었다. `functions/src/lifecycle.js` 항목을 삭제했고, 남은 6개 줄 수(417/439/480/427/555/483)는 `check-modularity.js --list` 출력과 일치한다.
+- 2026-11-07 Lane B의 아키텍처 규칙 분할 뒤 baseline 예외는 6개에서 4개로 줄었다. `ArchitectureVisitor.swift`는 `TraversalContext.swift` + `Rules/*Rules.swift`로, `LayerConfig.swift`는 `LayerRule.swift` + 계층 표 파일 2개로 나뉘었고 두 항목을 삭제했다. `LayerRule` enum 선언은 Swift 확장으로 case를 추가할 수 없어 한 파일에 남는다. 남은 4개 줄 수(480/427/555/483)는 `check-modularity.js --list` 출력과 일치한다.

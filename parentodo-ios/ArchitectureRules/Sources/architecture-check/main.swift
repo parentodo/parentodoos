@@ -45,6 +45,6 @@ if violations.isEmpty {
 } else {
     print("error: [Architecture] ❌ \(violations.count) violation(s). Fix all [ARCH:*] errors above before building.")
     print("error: [Architecture] Dependency flow: Views → ViewModels → Repositories → Firebase")
-    print("error: [Architecture] All layers and rules: parentodo-ios/ArchitectureRules/Sources/architecture-check/LayerConfig.swift")
+    print("error: [Architecture] Rules: parentodo-ios/ArchitectureRules/Sources/architecture-check/LayerRule.swift; per-layer tables: LayerConfig*.swift")
     exit(1)
 }
