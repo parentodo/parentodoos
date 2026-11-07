@@ -71,6 +71,7 @@ run_gate() {
   log "gate=$gate ok"
 }
 
+( cd parentodo-ios && xcodegen generate >/dev/null 2>&1 ) || fail "xcodegen generate failed"
 run_gate strict_lint /bin/sh -c 'cd parentodo-ios && swiftlint lint --strict --quiet Parentodo/Sources'
 run_gate architecture /bin/sh -c 'if [ ! -f parentodo-ios/ArchitectureRules/.build/release/architecture-check ]; then swift build -c release --package-path parentodo-ios/ArchitectureRules >/dev/null 2>&1; fi; parentodo-ios/ArchitectureRules/.build/release/architecture-check parentodo-ios/Parentodo/Sources'
 run_gate test_only xcodebuild test -project parentodo-ios/Parentodo.xcodeproj -scheme Parentodo -configuration Debug -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -derivedDataPath /tmp/release-gate-dd -only-testing:ParentodoTests -parallel-testing-enabled NO
