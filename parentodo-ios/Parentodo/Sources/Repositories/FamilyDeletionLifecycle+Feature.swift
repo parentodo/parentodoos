@@ -13,8 +13,8 @@ struct DepartParentValidationContext {
 extension FamilyRepository {
     nonisolated static func makeDepartParentTransactionBlock(
         _ context: DepartParentTransactionContext
-    ) -> (Transaction, NSErrorPointer) -> Any? {
-        { [context] transaction, errorPointer -> Any? in
+    ) -> (Transaction, NSErrorPointer) -> sending Any? {
+        { [context] transaction, errorPointer -> sending Any? in
             do {
                 try applyDepartParentTransaction(transaction: transaction, context: context)
                 return nil

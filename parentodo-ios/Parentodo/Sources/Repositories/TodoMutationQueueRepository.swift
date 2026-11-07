@@ -290,7 +290,7 @@ extension TodoRepository {
     nonisolated private static func makeOperationAcknowledgementTransactionBlock(
         operationRef: DocumentReference,
         familyId: String
-    ) -> (Transaction, NSErrorPointer) -> Any? {
+    ) -> (Transaction, NSErrorPointer) -> sending Any? {
         { [operationRef, familyId] transaction, errorPointer in
             do {
                 let snapshot = try transaction.getDocument(operationRef)

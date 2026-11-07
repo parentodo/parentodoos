@@ -20,7 +20,7 @@ extension TodoRepository {
     nonisolated static func makeGuideOperationTransactionBlock(
         operationRef: DocumentReference,
         familyRef: DocumentReference
-    ) -> (Transaction, NSErrorPointer) -> Any? {
+    ) -> (Transaction, NSErrorPointer) -> sending Any? {
         { [operationRef, familyRef] transaction, errorPointer in
             do {
                 try applyGuideOperationTransaction(

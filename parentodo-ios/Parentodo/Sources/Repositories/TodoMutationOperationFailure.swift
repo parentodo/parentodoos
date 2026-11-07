@@ -34,7 +34,7 @@ extension TodoRepository {
         operationRef: DocumentReference,
         familyId: String,
         mapping: TodoMutationTerminalMapping
-    ) -> (Transaction, NSErrorPointer) -> Any? {
+    ) -> (Transaction, NSErrorPointer) -> sending Any? {
         { [operationRef, familyId, mapping] transaction, errorPointer in
             do {
                 let snapshot = try transaction.getDocument(operationRef)
