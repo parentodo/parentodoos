@@ -47,7 +47,7 @@
 
 **오래된 예외도 실패한다.** 이미 예산 안으로 들어온 파일의 항목이나 더 이상 측정되지 않는(삭제·이동된) 파일의 항목이 `baseline`에 남아 있으면 `check-modularity.js`가 exit 1로 실패한다. 그래서 `--update-baseline`은 예산을 넘는 파일만 다시 기록하므로, 쪼개고 나면 자동으로 정리된다. 예외가 실제로 필요한 것만 남는다.
 
-가드의 전체 설명(세 가지 실패 방향, 절차, 현재 예외 6개와 이유): `docs/policies/operations/modularity-budget.md`
+가드의 전체 설명(세 가지 실패 방향, 절차, 현재 예외 4개와 이유): `docs/policies/operations/modularity-budget.md`
 
 ## Node 스크립트
 
