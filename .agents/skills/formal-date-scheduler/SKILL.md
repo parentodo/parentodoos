@@ -19,15 +19,17 @@ The TLA+ model checks every interleaving of:
 
 ### Core Invariants Proven
 
-1. **WindowWellFormed**: every resolved window has `start <= end`. Catches a negative duration or a sign error.
-2. **AnchorContained**: an unshifted window contains its anchor. Covers due date, birth date, school entry, and wedding anchors, which all resolve from the same anchor plus rule shape.
-3. **OccurrenceWriteKeepsSchedule**: complete and revert never move the window or the shift intent. This is the "`occurred_on` is record-only" contract.
-4. **PendingHasNoOccurrence**: a pending Todo carries no occurrence date. Catches a revert that forgets to clear `occurred_on`.
-5. **ViolatedImpliesShortGap / SatisfiedImpliesGapMet / UnknownImpliesNoPredecessor**: the three-state badge is exactly the pair predicate. Together they pin the read-time derivation, so the badge cannot disagree with the occurrence list.
-6. **ViolatedNotBlocked**: a violated badge never disables a write. This is the "min-interval hard block removed" contract. It does not forbid two close occurrences; the product promise is a visible badge.
-7. **ChainScopeExact**: a chain shift updates exactly the chronological suffix, once each, with one delta, and leaves every other Todo untouched.
-8. **ChainIntentRule**: each chained Todo follows the documented intent derivation: none -> relativeOffset(delta), relativeOffset(existing) -> relativeOffset(existing + delta), pinned -> pinned(start + delta, end + delta).
-9. **SoloScopeExact**: a solo shift moves only the target and sets only its intent (relativeOffset for mode 1, pinned for mode 2).
+1. **WindowWellFormed**: every window in the model has `start <= end`. Catches a negative duration or a sign error.
+2. **ResolveProducesProject**: a resolve step computes the window from the anchor and duration, independent of status. Catches a broken projection.
+3. **OrderingCoversTodos**: the configured Todo set matches the ordered sequence.
+4. **AnchorContained**: an unshifted window contains its anchor. Covers due date, birth date, school entry, and wedding anchors, which all resolve from the same anchor plus rule shape.
+5. **OccurrenceWriteKeepsSchedule**: complete and revert never move the window or the shift intent. This is the "`occurred_on` is record-only" contract.
+6. **PendingHasNoOccurrence**: a pending Todo carries no occurrence date. Catches a revert that forgets to clear `occurred_on`.
+7. **ViolatedImpliesShortGap / SatisfiedImpliesGapMet / UnknownImpliesNoPredecessor**: the model's derived status satisfies the three defining implications of the pair predicate. The badge is derived, never stored; the model has no stored badge variable.
+8. **ViolatedNotBlocked**: a violated badge never disables a write. This is the "min-interval hard block removed" contract. It does not forbid two close occurrences; the product promise is a visible badge.
+9. **ChainScopeExact**: a chain shift updates exactly the chronological suffix, once each, with one delta, and leaves every other Todo untouched. The tie-break is modelled as `(windowStart, sortOrder, todoId)`.
+10. **ChainIntentRule**: each chained Todo follows the three-case intent derivation: none -> relativeOffset(delta), relativeOffset(existing) -> relativeOffset(existing + delta), pinned -> pinned(start + delta, end + delta).
+11. **SoloScopeExact**: a solo shift moves only the target and sets only its intent (relativeOffset for mode 1, pinned for mode 2).
 
 ## Candidate Properties That Were Refined
 
@@ -47,9 +49,9 @@ Two candidate properties from the lane brief are not promised by the Round 5 doc
   - `parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift`
   - `functions/src/lifecycle.js` (`planChainShiftCommit`)
   - `functions/src/chain-shift.js`
-- **Sync commit**: `33e8ff7` is the last commit touching these files; the model was run on that tree. If `git log 33e8ff7..HEAD -- <covered files>` is non-empty, re-run the check before claiming verification.
-- **Model scope**: 3 Todos, 2 ordered predecessors, `MaxSteps = 2`, deltas `{1, 7}`, occurrence days `{0, 3, 7, 14, 30}`.
-- **State count**: 1,117 distinct states (1,273 generated, depth 3).
+- **Sync commit**: `f553664` is the last commit touching these files; the model was run on that tree. If `git log f553664..HEAD -- <covered files>` is non-empty, re-run the check before claiming verification.
+- **Model scope**: 3 Todos, `MaxSteps = 4`, deltas `{1, 7}`, occurrence days `{0, 3, 7, 14, 30}`.
+- **State count**: 187,669 distinct states (554,101 generated, depth 5).
 
 ## How to Run
 
@@ -73,12 +75,10 @@ Never edit the checked-in spec to make it fail. Copy the directory to `/tmp`, br
 
 ## Modelling Boundaries (do not over-claim)
 
-- Dates are integer day indices. Month portions are represented by window durations, not by a real calendar; leap years and locale calendars are out of scope.
-- One subscription, three Todos, two mutations. Larger fan-out and longer histories are not explored.
-- The interval predicate assumes every Todo is Rule-based. Archived and skipped Todos are not modelled; the document excludes them from the candidate set.
-- **Known code divergence**: none outstanding for the modelled paths. The production callable now derives each chained Todo's intent from its stored intent and scopes a solo request to the target only.
-- **Shift mode ABI**: `TodoScheduleShiftPayload.mode` (`soloRelative`, `soloPinned`, `chain`) is carried through the durable operation to `commitChainShift`. Payloads without `mode` read as `chain`. The scope and the intent derivation both depend on it; a client that omits it gets chain behavior.
-- The legacy `pinned` chainIntent branch is modelled only as "the target keeps pinned intent at the requested dates".
+- Dates are integer day indices. Intent offsets are scalar day deltas. `DateComponents`, calendar arithmetic, and pinned precision are not modelled; component-wise accumulation and calendar clamping are checked by the Swift and Node tests, not here.
+- One subscription, three Rule-based Todos, four mutations. Custom Todos, skipped and archived Todos, multiple subscriptions, and cross-subscription candidates are not modelled.
+- **Open doc-vs-doc conflict**: `docs/data-model-decisions.md` line 580 says the chain tie-break is `(sort_order, todo_id)`; `docs/architecture/Todo.md` line 24 says `createdAt` is the tie-breaker; the code uses `createdAt`. The model follows the decisions doc. This conflict is reported, not resolved.
+- `occurred_on` is modelled as a state value; storage encoding is not modelled.
 - Persistence, LWW merge, and offline queue replay are not modelled. The read-time predicate is assumed to run on the latest list.
 - `occurred_on` is modelled as a state value; storage encoding is not modelled.
 

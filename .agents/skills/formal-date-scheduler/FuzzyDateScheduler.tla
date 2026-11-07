@@ -20,6 +20,7 @@ OrderedTodos == <<"t1", "t2", "t3">>
 AnchorDays == <<0, 0, 0>>
 DurationDays == <<0, 6, 27>>
 MinIntervalDays == <<0, 7, 7>>
+SortOrders == <<1, 2, 3>>
 
 VARIABLES window,      \* [t \in Todos |-> [start: Int, end: Int]]
           intent,      \* [t \in Todos |-> [kind: {"none", "relative", "pinned"}, ...]]
@@ -31,6 +32,8 @@ VARIABLES window,      \* [t \in Todos |-> [start: Int, end: Int]]
 vars == <<window, intent, status, occurredOn, lastOp, steps>>
 
 Position(t) == CHOOSE i \in 1..Len(OrderedTodos) : OrderedTodos[i] = t
+
+SortOrderOf(t) == SortOrders[Position(t)]
 
 Anchors == [t \in Todos |-> AnchorDays[Position(t)]]
 Durations == [t \in Todos |-> DurationDays[Position(t)]]
@@ -97,7 +100,9 @@ DerivedStatus(t) ==
 AtOrAfter(w, candidate, target) ==
     w[candidate].start > w[target].start
     \/ (w[candidate].start = w[target].start
-        /\ Position(candidate) >= Position(target))
+        /\ (SortOrderOf(candidate) < SortOrderOf(target)
+            \/ (SortOrderOf(candidate) = SortOrderOf(target)
+                /\ Position(candidate) >= Position(target))))
 
 Scope(w, target) == {c \in Todos : AtOrAfter(w, c, target)}
 
@@ -184,6 +189,17 @@ Next ==
 WindowWellFormed ==
     \A t \in Todos : window[t].start <= window[t].end
 
+\* 1b. Resolve actually recomputes the window from the anchor and duration.
+\*     Separate from WindowWellFormed so a broken Project is visible.
+ResolveProducesProject ==
+    lastOp.kind = "resolve" =>
+        /\ window[lastOp.target] = Project(Anchors[lastOp.target], Durations[lastOp.target], NoIntent)
+        /\ intent[lastOp.target] = NoIntent
+
+\* 1c. The configured Todo set matches the ordered sequence, so Position is total.
+OrderingCoversTodos ==
+    \A t \in Todos : \E i \in 1..Len(OrderedTodos) : OrderedTodos[i] = t
+
 \* 2. An unshifted window contains its anchor. Catches a rule that resolves
 \*    outside its own anchor (birth date, due date, school entry, wedding).
 AnchorContained ==
@@ -240,7 +256,9 @@ ChainScopeExact ==
                {c \in Todos :
                    lastOp.preWindow[c].start > lastOp.preWindow[lastOp.target].start
                    \/ (lastOp.preWindow[c].start = lastOp.preWindow[lastOp.target].start
-                       /\ Position(c) >= Position(lastOp.target))}
+                       /\ (SortOrderOf(c) < SortOrderOf(lastOp.target)
+                           \/ (SortOrderOf(c) = SortOrderOf(lastOp.target)
+                               /\ Position(c) >= Position(lastOp.target))))}
         /\ \A c \in Todos :
                c \in lastOp.scope =>
                    window[c] = ShiftedWindow(lastOp.preWindow[c], lastOp.delta)
