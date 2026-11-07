@@ -105,7 +105,7 @@ struct NewEditPersistenceTests {
         #expect(mockRepo.capturedCustomTodoSubjectKind == .family)
         #expect(mockRepo.capturedCustomTodoMemberIds.isEmpty)
     }
-    @Test func saveUndeterminedSubjectPersistsUndeterminedFields() async {
+    @Test func saveUndeterminedSubjectIsRejectedBeforeWrite() async {
         let mockRepo = MockTodoRepository()
         let store = makeStore(mockRepo: mockRepo)
         store.familyId = "test-family"
@@ -116,9 +116,12 @@ struct NewEditPersistenceTests {
 
         let result = await vm.validateAndSave()
 
-        #expect(result == .success)
-        #expect(mockRepo.capturedCustomTodoSubjectKind == .undetermined)
-        #expect(mockRepo.capturedCustomTodoMemberIds.isEmpty)
+        // The custom Todo document contract only accepts `family` or `member`
+        // (functions/src/custom-todos.js and the rules both reject anything else),
+        // so the sheet refuses this combination before it reaches the store.
+        #expect(result == .saveFailed)
+        #expect(vm.saveError?.isEmpty == false)
+        #expect(mockRepo.capturedCustomTodoSubjectKind == nil)
     }
     @Test func saveMemberSubjectPersistsSelectedMemberFields() async {
         let mockRepo = MockTodoRepository()
@@ -226,7 +229,7 @@ struct NewEditPersistenceTests {
         #expect(vm.extendedMemberError == "Add the extended member label or clear it before saving.")
         #expect(vm.saveError == "Add the extended member label or clear it before saving.")
     }
-    @Test func saveWithGuidePassesGuideId() async {
+    @Test func saveWithGuideIsRejectedBeforeWrite() async {
         let mockRepo = MockTodoRepository()
         let store = makeStore(mockRepo: mockRepo)
         let guide = makeGuideRecord()
@@ -240,10 +243,12 @@ struct NewEditPersistenceTests {
         vm.selectPortion(.mid)
 
         let result = await vm.validateAndSave()
-        #expect(result == .success)
-        #expect(
-            mockRepo.capturedCustomTodoGuideId == "guide-1"
-        )
+
+        // A custom Todo cannot carry a guide id - the callable rejects it as
+        // `custom_guide_forbidden` and the rules require guide_id == null.
+        #expect(result == .saveFailed)
+        #expect(vm.saveError?.isEmpty == false)
+        #expect(mockRepo.capturedCustomTodoGuideId == nil)
     }
     @Test func saveWithoutGuidePassesNilGuideId() async {
         let mockRepo = MockTodoRepository()
