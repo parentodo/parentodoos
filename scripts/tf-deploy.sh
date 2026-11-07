@@ -26,14 +26,26 @@ CURRENT_BRANCH=$(git branch --show-current)
 [ -z "$(git status --porcelain)" ] \
   || fail "Working tree must be clean before deployment."
 
-LATEST_EVIDENCE_FILE="/tmp/parentodo-release-latest"
-if [ -z "${RELEASE_EVIDENCE_DIR:-}" ] || [ ! -f "${RELEASE_EVIDENCE_DIR}/release-gate.json" ]; then
-  log "No release receipts for this commit; creating them first."
+LATEST_EVIDENCE_FILE="${LATEST_EVIDENCE_FILE:-/tmp/parentodo-release-latest}"
+EXPECTED_RELEASE_SHA="${EXPECTED_RELEASE_SHA:-$(git rev-parse HEAD)}"
+
+release_gate_sha() {
+  [ -f "${1:-}/release-gate.json" ] || return 1
+  sed -n 's/.*"expected_release_sha":"\([0-9a-f]\{40\}\)".*/\1/p' "${1}/release-gate.json"
+}
+
+if [ -z "${RELEASE_EVIDENCE_DIR:-}" ] && [ -f "$LATEST_EVIDENCE_FILE" ]; then
+  RELEASE_EVIDENCE_DIR="$(cat "$LATEST_EVIDENCE_FILE")"
+fi
+
+if [ "$(release_gate_sha "${RELEASE_EVIDENCE_DIR:-}" || true)" = "$EXPECTED_RELEASE_SHA" ]; then
+  log "Reusing the release receipts at $RELEASE_EVIDENCE_DIR"
+else
+  log "No release receipts for $EXPECTED_RELEASE_SHA; creating them first."
   "$SCRIPT_DIR/release-verify.sh"
   RELEASE_EVIDENCE_DIR="$(cat "$LATEST_EVIDENCE_FILE")"
 fi
-export RELEASE_EVIDENCE_DIR
-export EXPECTED_RELEASE_SHA="${EXPECTED_RELEASE_SHA:-$(git rev-parse HEAD)}"
+export RELEASE_EVIDENCE_DIR EXPECTED_RELEASE_SHA
 
 validate_release_gate
 log "Using the separately verified dev/build commit: $(git rev-parse HEAD)"

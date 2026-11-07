@@ -62,6 +62,11 @@ function createFixture() {
   fs.chmodSync(path.join(scripts, "tf-deploy.sh"), 0o755);
   fs.chmodSync(path.join(scripts, "clean-derived-data.sh"), 0o755);
   writeMode(projectYml, "name: Parentodo\n", 0o644);
+  writeMode(
+    path.join(scripts, "release-verify.sh"),
+    "#!/bin/sh\nprintf 'release-verify\\n' >> \"$CALL_LOG.verifier\"\nexit 1\n",
+    0o755,
+  );
   writeMode(path.join(repo, ".gitignore"), "parentodo-ios/build/\n", 0o644);
 
   run("git", ["init", "-q"], { cwd: repo });
@@ -116,10 +121,10 @@ function createFixture() {
     path.join(bin, "firebase"),
     `#!/bin/sh
 printf 'firebase %s\\n' "$*" >> "$CALL_LOG"
-if [ "\${MUTATE_AFTER_FUNCTIONS:-}" = "1" ] && [ "$*" = "deploy --only functions --project parentodo-4e4c6" ]; then
+if [ "\${MUTATE_AFTER_FUNCTIONS:-}" = "1" ] && [ "$*" = "deploy --only functions --project parentodo-4e4c6 --non-interactive" ]; then
   git commit --allow-empty -qm after-functions
 fi
-if [ "\${MUTATE_AFTER_RULES:-}" = "1" ] && [ "$*" = "deploy --only firestore:parentodo-dev --project parentodo-4e4c6" ]; then
+if [ "\${MUTATE_AFTER_RULES:-}" = "1" ] && [ "$*" = "deploy --only firestore:parentodo-dev --project parentodo-4e4c6 --non-interactive" ]; then
   git commit --allow-empty -qm after-rules
 fi
 `,
@@ -147,12 +152,13 @@ function disposeFixture(fixture) {
 function runDeploy(fixture, extraEnv = {}) {
   const callLog = path.join(fixture.tmp, "calls.log");
   fs.writeFileSync(callLog, "");
+  const verifierLog = `${callLog}.verifier`;
+  fs.writeFileSync(verifierLog, "");
   const result = spawnSync("bash", [path.join(fixture.repo, "scripts", "tf-deploy.sh")], {
     cwd: fixture.repo,
     encoding: "utf8",
     env: {
       ...process.env,
-      ...extraEnv,
       PATH: `${fixture.bin}:${process.env.PATH}`,
       CALL_LOG: callLog,
       EXPECTED_RELEASE_SHA: fixture.sha,
@@ -160,11 +166,13 @@ function runDeploy(fixture, extraEnv = {}) {
       CLEAN_DERIVED_DATA_DIR: fixture.cleanupGlobal,
       CLEAN_ARCHIVES_DIR: fixture.cleanupArchives,
       CLEAN_WORKTREE_DERIVED_DATA_ROOT: fixture.cleanupWorktrees,
+      ...extraEnv,
     },
   });
   return {
     result,
     calls: fs.readFileSync(callLog, "utf8").trim().split("\n").filter(Boolean),
+    verifierCalls: fs.readFileSync(verifierLog, "utf8"),
   };
 }
 
@@ -259,12 +267,55 @@ test("valid packet deploys Functions then parentodo-dev Rules then Fastlane", ()
   }
 });
 
+function writeLatestPointer(fixture) {
+  const latest = path.join(fixture.tmp, "release-latest");
+  fs.writeFileSync(latest, `${fixture.evidence}\n`);
+  return latest;
+}
+
+test("tf-deploy reuses the receipts already sealed for HEAD", () => {
+  const fixture = createFixture();
+  try {
+    const { result, calls, verifierCalls } = runDeploy(fixture, {
+      RELEASE_EVIDENCE_DIR: "",
+      LATEST_EVIDENCE_FILE: writeLatestPointer(fixture),
+    });
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(verifierCalls, "", "must not re-run the local gate");
+    assert.deepEqual(calls, [
+      "firebase deploy --only functions --project parentodo-4e4c6 --non-interactive",
+      "firebase deploy --only firestore:parentodo-dev --project parentodo-4e4c6 --non-interactive",
+      "bundle exec fastlane dev skip_tests:true",
+    ]);
+  } finally {
+    disposeFixture(fixture);
+  }
+});
+
+test("tf-deploy re-creates the receipts when the latest ones belong to another commit", () => {
+  const fixture = createFixture();
+  try {
+    const { result, calls, verifierCalls } = runDeploy(fixture, {
+      RELEASE_EVIDENCE_DIR: "",
+      LATEST_EVIDENCE_FILE: writeLatestPointer(fixture),
+      EXPECTED_RELEASE_SHA: "1".repeat(40),
+    });
+
+    assert.notEqual(result.status, 0);
+    assert.equal(verifierCalls, "release-verify\n");
+    assert.deepEqual(calls, []);
+  } finally {
+    disposeFixture(fixture);
+  }
+});
+
 test("mutation after Functions blocks Rules and Fastlane", () => {
   const fixture = createFixture();
   try {
     const { result, calls } = runDeploy(fixture, { MUTATE_AFTER_FUNCTIONS: "1" });
     assert.notEqual(result.status, 0);
-    assert.deepEqual(calls, ["firebase deploy --only functions --project parentodo-4e4c6"]);
+    assert.deepEqual(calls, ["firebase deploy --only functions --project parentodo-4e4c6 --non-interactive"]);
   } finally {
     disposeFixture(fixture);
   }
@@ -276,8 +327,8 @@ test("mutation after Rules blocks Fastlane", () => {
     const { result, calls } = runDeploy(fixture, { MUTATE_AFTER_RULES: "1" });
     assert.notEqual(result.status, 0);
     assert.deepEqual(calls, [
-      "firebase deploy --only functions --project parentodo-4e4c6",
-      "firebase deploy --only firestore:parentodo-dev --project parentodo-4e4c6",
+      "firebase deploy --only functions --project parentodo-4e4c6 --non-interactive",
+      "firebase deploy --only firestore:parentodo-dev --project parentodo-4e4c6 --non-interactive",
     ]);
   } finally {
     disposeFixture(fixture);
