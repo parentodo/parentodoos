@@ -1,4 +1,4 @@
-const { planChainShiftCommit, selectShiftScope, scopedRevisions, sortChainCandidates, validateChainIntent, validateShiftMode } = require("./lifecycle");
+const { planChainShiftCommit, selectShiftScope, scopedRevisions, sortChainCandidates, validateChainIntent, validateShiftMode } = require("./lifecycle-shift");
 const {
   dbFor,
   dataWithId,
