@@ -198,6 +198,9 @@ if [ "$SKIP_TESTS" = false ]; then
         echo "$LOG_PREFIX Last activity in build log:"
         tail -5 "$BUILD_LOG"
         kill "$xcode_pid" 2>/dev/null
+        pkill -TERM -P "$xcode_pid" 2>/dev/null || true
+        sleep 1
+        pkill -KILL -P "$xcode_pid" 2>/dev/null || true
       fi
     ) &
     local watchdog_pid=$!

@@ -31,15 +31,8 @@ export RELEASE_EVIDENCE_DIR
 log "sha=$EXPECTED_RELEASE_SHA evidence=$RELEASE_EVIDENCE_DIR"
 
 if [ -z "$SIMULATOR_ID" ]; then
-  SIMULATOR_ID="$(xcrun simctl list devices available -j \
-    | /usr/bin/python3 -c 'import json,sys
-d=json.load(sys.stdin)["devices"]
-for runtime in d.values():
-    for device in runtime:
-        if device.get("isAvailable"):
-            print(device["udid"]); raise SystemExit' )"
+  fail "PARENTODO_SIMULATOR_ID is required for the release gate; refusing to borrow whichever simulator happens to be idle."
 fi
-[ -n "$SIMULATOR_ID" ] || fail "No available simulator; set PARENTODO_SIMULATOR_ID."
 export PARENTODO_SIMULATOR_ID="$SIMULATOR_ID"
 log "simulator=$SIMULATOR_ID"
 
@@ -74,9 +67,10 @@ run_gate() {
 ( cd parentodo-ios && xcodegen generate >/dev/null 2>&1 ) || fail "xcodegen generate failed"
 run_gate strict_lint /bin/sh -c 'cd parentodo-ios && swiftlint lint --strict --quiet Parentodo/Sources'
 run_gate architecture /bin/sh -c 'if [ ! -f parentodo-ios/ArchitectureRules/.build/release/architecture-check ]; then swift build -c release --package-path parentodo-ios/ArchitectureRules >/dev/null 2>&1; fi; parentodo-ios/ArchitectureRules/.build/release/architecture-check parentodo-ios/Parentodo/Sources'
-run_gate test_only xcodebuild test -project parentodo-ios/Parentodo.xcodeproj -scheme Parentodo -configuration Debug -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -derivedDataPath /tmp/release-gate-dd -only-testing:ParentodoTests -parallel-testing-enabled NO
-run_gate debug_build xcodebuild build -project parentodo-ios/Parentodo.xcodeproj -scheme Parentodo -configuration Debug -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -derivedDataPath /tmp/release-gate-dd
-run_gate release_build xcodebuild build -project parentodo-ios/Parentodo.xcodeproj -scheme Parentodo -configuration Release -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/release-gate-dd
+run_gate functions_test /bin/sh -c 'cd functions && npm test --silent'
+run_gate test_only xcodebuild test -project parentodo-ios/Parentodo.xcodeproj -scheme Parentodo -configuration Debug -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -derivedDataPath "/tmp/release-gate-dd-$EXPECTED_RELEASE_SHA" -only-testing:ParentodoTests -parallel-testing-enabled NO
+run_gate debug_build xcodebuild build -project parentodo-ios/Parentodo.xcodeproj -scheme Parentodo -configuration Debug -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -derivedDataPath "/tmp/release-gate-dd-$EXPECTED_RELEASE_SHA"
+run_gate release_build xcodebuild build -project parentodo-ios/Parentodo.xcodeproj -scheme Parentodo -configuration Release -destination "generic/platform=iOS Simulator" -derivedDataPath "/tmp/release-gate-dd-$EXPECTED_RELEASE_SHA"
 run_gate local_build /bin/sh -c './scripts/local-build.sh'
 
 log "sealing the release gate"

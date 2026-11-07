@@ -15,7 +15,7 @@ function writeExecutable(filePath, contents) {
   fs.writeFileSync(filePath, contents, { mode: 0o755 });
 }
 
-function makeFixture(t, { preflightContents } = {}) {
+function makeFixture(t, { preflightContents, withPlist = true } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-local-build-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
@@ -23,7 +23,13 @@ function makeFixture(t, { preflightContents } = {}) {
   const iosDir = path.join(root, "parentodo-ios");
   const binDir = path.join(root, "bin");
   fs.mkdirSync(path.join(iosDir, "ParentodoTests", "Integration"), { recursive: true });
+  fs.mkdirSync(path.join(iosDir, "Parentodo", "Resources"), { recursive: true });
+  if (withPlist) {
+    fs.writeFileSync(path.join(iosDir, "Parentodo", "Resources", "GoogleService-Info.plist"), "{}\n");
+  }
   fs.mkdirSync(binDir, { recursive: true });
+  fs.mkdirSync(path.join(root, "functions"), { recursive: true });
+  fs.writeFileSync(path.join(root, "functions", "package.json"), '{"scripts":{"test":"true"}}\n');
   fs.mkdirSync(scriptsDir, { recursive: true });
   fs.copyFileSync(sourcePath, path.join(scriptsDir, "local-build.sh"));
   if (fs.existsSync(testPassesPath)) {
@@ -42,6 +48,10 @@ function makeFixture(t, { preflightContents } = {}) {
       "emulators_running() { return 0; }",
       "",
     ].join("\n"),
+  );
+  writeExecutable(
+    path.join(binDir, "npm"),
+    "#!/bin/bash\nexit \"${PARENTODO_FUNCTIONS_TEST_STUB_RC:-0}\"\n",
   );
   writeExecutable(
     path.join(scriptsDir, "run-rules-suite.sh"),
@@ -92,7 +102,7 @@ if [ "\${1:-}" = "--version" ]; then
 fi
 printf '%s\\n' "$*" >> "$XCODEGEN_LOG"
 mkdir -p Parentodo.xcodeproj
-: > Parentodo.xcodeproj/project.pbxproj
+printf '%s\n' 'GoogleService-Info.plist' > Parentodo.xcodeproj/project.pbxproj
 `,
   );
   writeExecutable(
@@ -170,8 +180,16 @@ function xcodegenCalls(fixture) {
   return fs.readFileSync(fixture.xcodegenLog, "utf8").trim().split("\n").filter(Boolean);
 }
 
-test("local-build refuses to build when the Firestore rules suite fails", (t) => {
-  const fixture = makeFixture(t);
+test("local-build refuses to generate a project before the Firebase plist exists", (t) => {
+  const fixture = makeFixture(t, { withPlist: false });
+  const result = runLocalBuild(fixture, { args: ["--skip-preflight"] });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /missing .*GoogleService-Info\.plist/);
+  assert.deepEqual(xcodegenCalls(fixture), []);
+  assert.deepEqual(xcodebuildCalls(fixture), []);
+});
+
+test("local-build refuses to build when the Firestore rules suite fails", (t) => {  const fixture = makeFixture(t);
   const result = runLocalBuild(fixture, {
     args: ["--skip-preflight"],
     environment: { PARENTODO_RULES_SUITE_STUB_RC: "1" },
