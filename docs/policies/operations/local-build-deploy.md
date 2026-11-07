@@ -1,0 +1,32 @@
+# 빌드 및 배포 (로컬 빌드 머신)
+
+## 빌드·배포 명령
+
+|명령|목적|
+|---|---|
+|`./scripts/local-build.sh`|에뮬레이터 기반 iOS 빌드·전체 테스트 및 커버리지 검증. 배포하지 않음|
+|`./scripts/tf-deploy.sh`|검증된 `dev/build`에서 테스트 반복 없이 dev Firebase 및 TestFlight 빌드·배포|
+|`bundle exec fastlane release`|`prod/build`에서 TestFlight prod → App Store 수동 배포|
+
+최초 설정: `make setup` / 상세: [[policies/operations/ios-distribution-pipeline]]
+
+## Make 타깃
+
+|명령|용도|
+|---|---|
+|`make setup`|git hooks + Fastlane 의존성 설치 (1회)|
+
+빌드·테스트와 배포는 명시적으로 분리한다. `local-build.sh`에서 TestFlight 또는 Firebase 원격 배포를 실행하지 않는다.
+
+## 빌드 & 배포 규칙
+
+- 코드 변경 후 커밋 전에 반드시 빌드를 실행하여 컴파일 에러를 조기에 잡는다.
+- 현재 worktree 컨텍스트 밖의 파일을 수정하지 않는다.
+- 빌드 실패 시 심층 디버깅 전에 DerivedData 캐시 만료 및 코드 서명 설정을 먼저 확인한다.
+- **디스크 여유 10GB 이하**: 빌드·테스트를 시작하기 전에 `df -h /`로 확인한다. 여유가 10GB 이하면 불필요한 빌드 산출물(DerivedData, `/tmp/wt-*`, `*.xcresult`, 오래된 시뮬레이터 캐시)을 지워 공간을 확보한 뒤 작업을 계속한다. 실행 중인 빌드가 쓰는 경로는 건드리지 않는다. 무엇을 지워 얼마나 확보했는지(전/후 여유 공간)를 보고에 한 줄로 남긴다.
+
+### 완료 보고 정확성
+
+- "완료(done)"와 "환경 문제로 검증 차단(blocked)"을 명확히 구분한다. SPM/sandbox/시뮬레이터 lock 등으로 빌드/테스트 검증을 못 하면 **검증 안 됐다고 그대로 보고**하고 done으로 표시하지 않는다.
+- Swift 리팩토링 시 `sed` (특히 word boundary 패턴) 금지 — 테스트 파일을 정규식으로 손상시킨 사례 있음. 항상 `Edit` 도구로 정확한 범위만 치환한다.
+- Figma 데이터 필요 시 web URL fetch 대신 **Figma REST API + 설정된 토큰** 사용. URL 스크래핑은 인증 필요한 노드를 못 가져옴.
