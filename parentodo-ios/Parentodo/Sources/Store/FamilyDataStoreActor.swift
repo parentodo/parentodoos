@@ -72,11 +72,104 @@ extension FamilyDataStore {
                 merged.append(todo)
             }
         }
+
+        // A custom Todo exists only as a queued operation until the server writes its document.
+        // Projecting it here puts the row on screen on the tap, not the commit; the authoritative
+        // document replaces it by shared document id once it lands.
+        appendCustomTodoProjections(
+            from: operations,
+            to: &merged,
+            visibleIDs: &visibleIDs,
+            visibleOperationIDs: &visibleOperationIDs
+        )
         return merged
     }
 
+    private func appendCustomTodoProjections(
+        from operations: [TodoMutationOperation],
+        to merged: inout [Todo],
+        visibleIDs: inout Set<String>,
+        visibleOperationIDs: inout Set<String>
+    ) {
+        for operation in operations where Self.projectsCustomTodoCreate(operation) {
+            guard visibleOperationIDs.insert(operation.id).inserted else { continue }
+            for plan in customTodoPlans(for: operation) where visibleIDs.insert(plan.todoId).inserted {
+                merged.append(customTodoRow(plan))
+            }
+        }
+    }
+
+    /// Custom Todo ids that exist only as a queued operation. Lifecycle mutations have to wait for
+    /// the server document, exactly like a guide-projected row that is still saving.
+    var pendingCustomTodoCreateTodoIds: Set<String> {
+        Set(mutationOperations
+            .filter(Self.projectsCustomTodoCreate)
+            .flatMap { customTodoPlans(for: $0).map(\.todoId) })
+    }
+
+    /// A custom Todo that still exists only as a queued operation has no server document yet, so
+    /// any mutation against it would fail at the server. Report the same still-saving state a
+    /// guide projection gets from `mutationReadiness`.
+    func requireCommittedCustomTodo(_ todoId: String) -> Bool {
+        guard pendingCustomTodoCreateTodoIds.contains(todoId) else { return true }
+        lastError = Self.customTodoStillSavingMessage
+        return false
+    }
+
+    static let customTodoStillSavingMessage =
+        "This Todo is still saving. Please wait until it has been saved."
+
+    private static func projectsCustomTodoCreate(_ operation: TodoMutationOperation) -> Bool {
+        guard operation.type == .customTodoCreate, operation.customTodoCreatePayload != nil else {
+            return false
+        }
+        switch operation.state {
+        case .queued, .acknowledged: return true
+        case .rejected: return false
+        }
+    }
+
+    private func customTodoPlans(for operation: TodoMutationOperation) -> [CustomTodoDocumentPlan] {
+        guard let payload = operation.customTodoCreatePayload else { return [] }
+        return CustomTodoDocumentBuilder.plans(
+            operationId: operation.id,
+            payload: payload,
+            window: CustomTodoResolvedWindow(
+                windowStart: payload.windowStart,
+                windowEnd: payload.windowEnd,
+                precision: payload.precision,
+                dueAt: payload.dueAt
+            )
+        )
+    }
+
+    private func customTodoRow(_ plan: CustomTodoDocumentPlan) -> Todo {
+        Todo(
+            id: plan.todoId,
+            title: plan.title,
+            subjectKindOverride: plan.subjectKind,
+            subjectMemberIdOverride: plan.subjectMemberId,
+            sortOrder: CustomTodoDocumentBuilder.sortOrder,
+            windowStart: plan.windowStart,
+            windowEnd: plan.windowEnd,
+            precision: plan.precision,
+            dueAt: plan.dueAt,
+            memo: nil,
+            status: .pending,
+            completedAt: nil,
+            taskType: nil,
+            createdAt: nil
+        )
+    }
+
     func terminalOperationMessage(for operation: TodoMutationOperation) -> String {
-        switch operation.lastErrorCode {
+        if operation.type == .customTodoCreate {
+            return AppStrings.family(
+                "store.custom_todo.error.save_failed",
+                defaultValue: "The Todo could not be saved."
+            )
+        }
+        return switch operation.lastErrorCode {
         case .stale:
             AppStrings.family(
                 "store.guide.error.stale",

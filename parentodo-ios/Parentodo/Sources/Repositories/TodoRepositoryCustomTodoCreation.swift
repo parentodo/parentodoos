@@ -2,6 +2,11 @@ import Foundation
 
 extension TodoRepository {
     /// Persist custom Todo intent before requesting the server-authoritative write.
+    ///
+    /// The operation goes into Firestore's local cache and the drain runs behind the caller, so the
+    /// create sheet closes on the tap instead of on two server commits. A server rejection removes
+    /// the operation from the store's projection and reports the failure, which is the same
+    /// rollback path the rest of the offline queue uses.
     func createCustomTodos(
         familyId: String,
         request: TodoCustomTodoRequest
@@ -10,6 +15,9 @@ extension TodoRepository {
             familyId: familyId,
             request: request
         )
+        guard lifecycleAPI != nil || serverMutationAPI != nil else {
+            throw TodoRepositoryMutationError.storeUnavailable
+        }
         let operation = TodoMutationOperation(
             familyId: familyId,
             actorUID: try requiredOperationActorUID(),
@@ -30,6 +38,10 @@ extension TodoRepository {
                 )
             )
         )
-        _ = try await enqueueAndReplay(operation)
+        try enqueue(operation)
+        // Tests that capture the operation through `operationEnqueueOverride` own delivery; the
+        // queue they describe was never written, so draining it would read an empty cache.
+        guard operationEnqueueOverride == nil else { return }
+        Task { [weak self] in await self?.drainOperations(familyId: familyId) }
     }
 }
