@@ -42,7 +42,7 @@ function channelCredentials() {
 function start() {
   const { diag, DiagConsoleLogger, DiagLogLevel } = require("@opentelemetry/api");
   const { NodeTracerProvider } = require("@opentelemetry/sdk-trace-node");
-  const { BatchSpanProcessor, ParentBasedSampler, TraceIdRatioBasedSampler } = require("@opentelemetry/sdk-trace-base");
+  const { SimpleSpanProcessor, ParentBasedSampler, TraceIdRatioBasedSampler } = require("@opentelemetry/sdk-trace-base");
   const { resourceFromAttributes } = require("@opentelemetry/resources");
   const { registerInstrumentations } = require("@opentelemetry/instrumentation");
   const { HttpInstrumentation } = require("@opentelemetry/instrumentation-http");
@@ -65,7 +65,7 @@ function start() {
       "gcp.project_id": projectId(),
     }),
     sampler: new ParentBasedSampler({ root: new TraceIdRatioBasedSampler(sampleRatio()) }),
-    spanProcessors: [new BatchSpanProcessor(exporter)],
+    spanProcessors: [new SimpleSpanProcessor(exporter)],
   });
 
   provider.register();
