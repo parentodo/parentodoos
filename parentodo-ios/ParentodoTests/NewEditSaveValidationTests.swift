@@ -137,4 +137,113 @@ struct NewEditSaveValidationTests {
     }
 
     // MARK: - Resolved Window
+
+    // MARK: - Fuzzy Date Selection
+
+    @Test func saveCarriesMonthLateSelection() async {
+        let mockRepo = MockTodoRepository()
+        let store = makeStore(mockRepo: mockRepo)
+        store.familyId = "test-family"
+        let vm = NewEditViewModel(store: store)
+        vm.title = "Late Month"
+        vm.selectChip(.month(year: 2026, month: 5))
+        vm.selectPortion(.late)
+
+        let result = await vm.validateAndSave()
+
+        #expect(result == .success)
+        #expect(mockRepo.createCustomTodosCalled == true)
+        #expect(mockRepo.capturedCustomTodoTitle == "Late Month")
+        #expect(mockRepo.capturedCustomTodoSubjectKind == .family)
+        #expect(mockRepo.capturedCustomTodoMemberIds.isEmpty)
+        #expect(mockRepo.capturedCustomTodoWindowStart == "2026-05-21")
+        #expect(mockRepo.capturedCustomTodoWindowEnd == "2026-05-31")
+        #expect(mockRepo.capturedCustomTodoPrecision == .monthPortion)
+        #expect(
+            mockRepo.capturedCustomTodoSelection ==
+                TodoDateSelection(kind: .month, year: 2026, month: 5, portion: .late)
+        )
+        #expect(mockRepo.capturedCustomTodoToday.map(CivilDatePolicy.isCanonical) ?? false)
+        #expect((1...7).contains(mockRepo.capturedCustomTodoFirstWeekday ?? 0))
+    }
+
+    @Test func saveCarriesMonthSpecificDateSelection() async throws {
+        let mockRepo = MockTodoRepository()
+        let store = makeStore(mockRepo: mockRepo)
+        store.familyId = "test-family"
+        let vm = NewEditViewModel(store: store)
+        vm.title = "Specific Day"
+        vm.selectChip(.month(year: 2026, month: 5))
+        vm.selectPortion(.specificDate)
+        let selectedDate = try #require(Date.fromISODateString("2026-05-17"))
+        vm.selectSpecificDate(selectedDate)
+
+        let result = await vm.validateAndSave()
+
+        #expect(result == .success)
+        #expect(mockRepo.createCustomTodosCalled == true)
+        #expect(mockRepo.capturedCustomTodoTitle == "Specific Day")
+        #expect(mockRepo.capturedCustomTodoSubjectKind == .family)
+        #expect(mockRepo.capturedCustomTodoMemberIds.isEmpty)
+        #expect(mockRepo.capturedCustomTodoWindowStart == "2026-05-17")
+        #expect(mockRepo.capturedCustomTodoWindowEnd == "2026-05-17")
+        #expect(mockRepo.capturedCustomTodoPrecision == .day)
+        #expect(
+            mockRepo.capturedCustomTodoSelection ==
+                TodoDateSelection(kind: .month, year: 2026, month: 5, portion: .date, day: 17)
+        )
+    }
+
+    @Test func saveCarriesSelectionForEveryChip() async {
+        let cases: [(DateChipCategory, MonthPortionSelection?, TodoDateSelection)] = [
+            (.today, nil, TodoDateSelection(kind: .today)),
+            (.tomorrow, nil, TodoDateSelection(kind: .tomorrow)),
+            (.thisWeek, nil, TodoDateSelection(kind: .thisWeek)),
+            (.nextWeek, nil, TodoDateSelection(kind: .nextWeek)),
+            (.month(year: 2026, month: 5), .whole,
+             TodoDateSelection(kind: .month, year: 2026, month: 5, portion: .all)),
+            (.month(year: 2026, month: 5), .specificDate,
+             TodoDateSelection(kind: .month, year: 2026, month: 5, portion: .all))
+        ]
+        for (chip, portion, expected) in cases {
+            let mockRepo = MockTodoRepository()
+            let store = makeStore(mockRepo: mockRepo)
+            store.familyId = "test-family"
+            let vm = NewEditViewModel(store: store)
+            vm.title = "Chip \(chip.id)"
+            vm.selectChip(chip)
+            if let portion {
+                vm.selectPortion(portion)
+            }
+
+            let result = await vm.validateAndSave()
+
+            #expect(result == .success, "\(chip.id) should save")
+            #expect(mockRepo.capturedCustomTodoSelection == expected, "\(chip.id) selection")
+        }
+    }
+
+    @Test func validatorRejectsMonthSelectionWithoutYear() {
+        let request = TodoCustomTodoRequest(
+            title: "Invalid Selection",
+            memberIds: [],
+            subjectKind: .family,
+            guideId: nil,
+            windowStart: "2026-05-01",
+            windowEnd: "2026-05-31",
+            precision: .monthPortion,
+            dueAt: nil,
+            actorMemberId: "parent-1",
+            selection: TodoDateSelection(kind: .month, month: 5, portion: .all),
+            today: "2026-11-07",
+            firstWeekday: 2
+        )
+
+        #expect(throws: NSError.self) {
+            try TodoCreateMutationValidator.validateCustomTodoCreate(
+                familyId: "test-family",
+                request: request
+            )
+        }
+    }
 }

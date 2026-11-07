@@ -56,7 +56,10 @@ enum TodoMutationOperationPayloadEncoder {
             "window_end": payload.windowEnd,
             "precision": payload.precision.rawValue,
             "due_at": payload.dueAt.map(Timestamp.init(date:)) as Any? ?? NSNull(),
-            "actor_member_id": payload.actorMemberId
+            "actor_member_id": payload.actorMemberId,
+            "selection": payload.selection?.jsonValues as Any? ?? NSNull(),
+            "today": payload.today as Any? ?? NSNull(),
+            "first_weekday": payload.firstWeekday as Any? ?? NSNull()
         ]
     }
 

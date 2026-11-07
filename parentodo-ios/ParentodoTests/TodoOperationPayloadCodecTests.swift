@@ -129,6 +129,34 @@ struct TodoOperationPayloadCodecTests {
         )
     }
 
+    @Test("REQ-005 legacy custom Todo operation decodes without fuzzy selection keys")
+    func legacyCustomTodoCreateDecodesWithoutSelection() throws {
+        let payloads = operationPayloadFixtures()
+        let customTodoCreate = try #require(payloads.first { $0.kind == .customTodoCreate })
+        var legacy = TodoMutationOperationPayloadEncoder.data(from: customTodoCreate)
+        legacy.removeValue(forKey: "selection")
+        legacy.removeValue(forKey: "today")
+        legacy.removeValue(forKey: "first_weekday")
+
+        let decoded = try #require(
+            TodoMutationOperationPayloadDecoder.payload(
+                type: .customTodoCreate,
+                data: legacy,
+                actorMemberId: customTodoCreate.actorMemberId ?? "parent-actor"
+            )
+        )
+        guard case .customTodoCreate(let value) = decoded else {
+            Issue.record("Expected a customTodoCreate payload")
+            return
+        }
+        #expect(value.selection == nil)
+        #expect(value.today == nil)
+        #expect(value.firstWeekday == nil)
+        #expect(value.title == "Custom Todo")
+        #expect(value.windowStart == "2026-05-01")
+        #expect(value.windowEnd == "2026-05-01")
+    }
+
     @Test("Guide operation snapshots dual-write IDs and read legacy or transition forms")
     @MainActor func guideOperationSnapshotCompatibility() throws {
         let payload = makeGuideTodoCreate(

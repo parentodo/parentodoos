@@ -23,7 +23,10 @@ extension TodoRepository {
                     windowEnd: request.windowEnd,
                     precision: request.precision,
                     dueAt: request.dueAt,
-                    actorMemberId: request.actorMemberId
+                    actorMemberId: request.actorMemberId,
+                    selection: request.selection,
+                    today: request.today,
+                    firstWeekday: request.firstWeekday
                 )
             )
         )

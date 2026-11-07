@@ -279,4 +279,42 @@ struct TodoLifecycleRequestContractTests {
         #expect(data["guideId"] is NSNull)
         #expect(data["databaseId"] as? String == databaseID)
     }
+    @Test("custom todo selection omits window fields from the callable payload")
+    @MainActor
+    func customTodoSelectionOmitsWindowContract() async throws {
+        let requestBox = LockedRequestBox()
+        let responseData = Data(#"{"result":{"updatedAt":"2026-07-10T00:00:00Z","acknowledgedAt":"2026-07-10T00:00:01Z","createdTodos":[{"id":"custom-2","title":"Custom","window_start":"2026-07-21","window_end":"2026-07-31","precision":"monthPortion","status":"pending","sort_order":1}]}}"#.utf8)
+        RecordingURLProtocol.handler = { request in
+            requestBox.append(request)
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, responseData)
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [RecordingURLProtocol.self]
+        let client = TodoLifecycleAPIClientRepository(session: URLSession(configuration: configuration), bearerTokenProvider: { "token" }, baseURL: baseURL, databaseID: databaseID)
+        let request = TodoCustomTodoRequest(
+            title: "Custom",
+            memberIds: [],
+            subjectKind: .family,
+            guideId: nil,
+            windowStart: "2026-07-21",
+            windowEnd: "2026-07-31",
+            precision: .monthPortion,
+            dueAt: nil,
+            actorMemberId: "member-1",
+            selection: TodoDateSelection(kind: .month, year: 2026, month: 7, portion: .late),
+            today: "2026-07-10",
+            firstWeekday: 6
+        )
+        _ = try await client.createCustomTodos(familyId: "family-1", request: request)
+        let body = try #require(requestBox.requests.first?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        let data = try #require(body["data"] as? [String: Any])
+        let selection = try #require(data["selection"] as? [String: Any])
+        #expect(selection["kind"] as? String == "month")
+        #expect(selection["portion"] as? String == "late")
+        #expect(data["today"] as? String == "2026-07-10")
+        #expect(data["firstWeekday"] as? Int == 6)
+        #expect(data["windowStart"] == nil)
+        #expect(data["windowEnd"] == nil)
+        #expect(data["precision"] == nil)
+    }
 }

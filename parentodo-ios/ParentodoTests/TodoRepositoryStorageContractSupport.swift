@@ -51,7 +51,10 @@ func operationPayloadFixtures() -> [TodoMutationPayload] {
                     windowEnd: "2026-05-01",
                     precision: .day,
                     dueAt: nil,
-                    actorMemberId: actorMemberId
+                    actorMemberId: actorMemberId,
+                    selection: TodoDateSelection(kind: .month, year: 2026, month: 5, portion: .late),
+                    today: "2026-11-07",
+                    firstWeekday: 2
                 )
             ),
             .customTodoCreate(

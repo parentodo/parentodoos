@@ -105,7 +105,10 @@ extension TodoLifecycleAPIClientRepository {
             windowEnd: payload.windowEnd,
             precision: payload.precision,
             dueAt: payload.dueAt,
-            actorMemberId: payload.actorMemberId
+            actorMemberId: payload.actorMemberId,
+            selection: payload.selection,
+            today: payload.today,
+            firstWeekday: payload.firstWeekday
         )
         try validateCustomTodo(request, context: context)
         let receipts = try await committedCall(

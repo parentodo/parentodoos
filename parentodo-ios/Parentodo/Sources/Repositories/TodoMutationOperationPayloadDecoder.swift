@@ -103,7 +103,10 @@ enum TodoMutationOperationPayloadDecoder {
               let precision = Precision(rawValue: precisionRaw),
               data["actor_member_id"] as? String == actorMemberId,
               let guideId = optionalString(from: data["guide_id"]),
-              let dueAt = optionalTimestamp(from: data["due_at"]) else {
+              let dueAt = optionalTimestamp(from: data["due_at"]),
+              let selection = optionalSelection(from: data["selection"]),
+              let today = optionalString(from: data["today"]),
+              let firstWeekday = optionalInt(from: data["first_weekday"]) else {
             return nil
         }
         return .customTodoCreate(
@@ -116,7 +119,10 @@ enum TodoMutationOperationPayloadDecoder {
                 windowEnd: windowEnd,
                 precision: precision,
                 dueAt: dueAt,
-                actorMemberId: actorMemberId
+                actorMemberId: actorMemberId,
+                selection: selection,
+                today: today,
+                firstWeekday: firstWeekday
             )
         )
     }
@@ -215,5 +221,18 @@ extension TodoMutationOperationPayloadDecoder {
         guard let value, !(value is NSNull) else { return .some(nil) }
         guard let date = (value as? Timestamp)?.dateValue() else { return nil }
         return .some(date)
+    }
+
+    private static func optionalSelection(from value: Any?) -> TodoDateSelection?? {
+        guard let value, !(value is NSNull) else { return .some(nil) }
+        guard let values = value as? [String: Any],
+              let selection = TodoDateSelection.from(jsonValues: values) else { return nil }
+        return .some(selection)
+    }
+
+    private static func optionalInt(from value: Any?) -> Int?? {
+        guard let value, !(value is NSNull) else { return .some(nil) }
+        guard let intValue = value as? Int else { return nil }
+        return .some(intValue)
     }
 }

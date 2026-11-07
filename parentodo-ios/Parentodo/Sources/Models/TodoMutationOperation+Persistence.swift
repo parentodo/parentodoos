@@ -233,6 +233,77 @@ struct TodoMutationReplayReceipt: Sendable {
     let acknowledgement: Acknowledgement
 }
 
+/// Fuzzy date chip selection sent to the server, which derives the window.
+struct TodoDateSelection: Codable, Hashable, Sendable {
+    enum Kind: String, Codable, Hashable, Sendable {
+        case today, tomorrow, thisWeek, nextWeek, month
+    }
+
+    enum Portion: String, Codable, Hashable, Sendable {
+        case all, early, mid, late, date
+    }
+
+    let kind: Kind
+    let year: Int?
+    let month: Int?
+    let portion: Portion?
+    let day: Int?
+
+    init(kind: Kind, year: Int? = nil, month: Int? = nil, portion: Portion? = nil, day: Int? = nil) {
+        self.kind = kind
+        self.year = year
+        self.month = month
+        self.portion = portion
+        self.day = day
+    }
+
+    var isValid: Bool {
+        switch kind {
+        case .today, .tomorrow, .thisWeek, .nextWeek:
+            return year == nil && month == nil && portion == nil && day == nil
+        case .month:
+            guard let year, (1970...9999).contains(year),
+                  let month, (1...12).contains(month) else { return false }
+            guard let portion else { return true }
+            switch portion {
+            case .all, .early, .mid, .late:
+                return true
+            case .date:
+                return day.map { (1...31).contains($0) } ?? false
+            }
+        }
+    }
+
+    var jsonValues: [String: Any] {
+        var values: [String: Any] = ["kind": kind.rawValue]
+        if let year { values["year"] = year }
+        if let month { values["month"] = month }
+        if let portion { values["portion"] = portion.rawValue }
+        if let day { values["day"] = day }
+        return values
+    }
+
+    static func from(jsonValues: [String: Any]) -> Self? {
+        guard let kindRaw = jsonValues["kind"] as? String, let kind = Kind(rawValue: kindRaw),
+              let year = optionalInt(jsonValues["year"]), let month = optionalInt(jsonValues["month"]),
+              let day = optionalInt(jsonValues["day"]), let portion = optionalPortion(jsonValues["portion"])
+        else { return nil }
+        return Self(kind: kind, year: year, month: month, portion: portion, day: day)
+    }
+
+    private static func optionalInt(_ value: Any?) -> Int?? {
+        guard let value, !(value is NSNull) else { return .some(nil) }
+        guard let intValue = value as? Int else { return nil }
+        return .some(intValue)
+    }
+
+    private static func optionalPortion(_ value: Any?) -> Portion?? {
+        guard let value, !(value is NSNull) else { return .some(nil) }
+        guard let rawValue = value as? String, let portion = Portion(rawValue: rawValue) else { return nil }
+        return .some(portion)
+    }
+}
+
 struct TodoCustomTodoRequest: Sendable {
     let title: String
     let memberIds: [String]
@@ -243,4 +314,19 @@ struct TodoCustomTodoRequest: Sendable {
     let precision: Precision
     let dueAt: Date?
     let actorMemberId: String
+    let selection: TodoDateSelection?
+    let today: String?
+    let firstWeekday: Int?
+
+    init(
+        title: String, memberIds: [String], subjectKind: SubjectKind, guideId: String?,
+        windowStart: String, windowEnd: String, precision: Precision, dueAt: Date?,
+        actorMemberId: String, selection: TodoDateSelection? = nil,
+        today: String? = nil, firstWeekday: Int? = nil
+    ) {
+        (self.title, self.memberIds, self.subjectKind) = (title, memberIds, subjectKind)
+        (self.guideId, self.windowStart, self.windowEnd) = (guideId, windowStart, windowEnd)
+        (self.precision, self.dueAt, self.actorMemberId) = (precision, dueAt, actorMemberId)
+        (self.selection, self.today, self.firstWeekday) = (selection, today, firstWeekday)
+    }
 }

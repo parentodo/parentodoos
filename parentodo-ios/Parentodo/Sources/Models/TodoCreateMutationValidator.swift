@@ -16,6 +16,15 @@ enum TodoCreateMutationValidator {
         }
         try validateSubject(subjectKind: request.subjectKind, memberIds: request.memberIds)
         _ = try validateWindow(start: request.windowStart, end: request.windowEnd)
+        if let selection = request.selection {
+            guard selection.isValid,
+                  let today = request.today,
+                  CivilDatePolicy.isCanonical(today),
+                  let firstWeekday = request.firstWeekday,
+                  (1...7).contains(firstWeekday) else {
+                throw error("Choose a valid date range before saving this Todo.")
+            }
+        }
 
         let subjectMemberId = request.subjectKind == .member ? request.memberIds.first : nil
         try validateTodoDocumentCreate(
