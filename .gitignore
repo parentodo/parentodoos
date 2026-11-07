@@ -115,6 +115,7 @@ parentodo-ios/.serena/*
 !.agents/skills/local-build/
 !.agents/skills/local-dev/
 !.agents/skills/verify-onboarding/
+!.agents/skills/axiom-*/
 skills-lock.json
 .omo/
 
