@@ -82,6 +82,9 @@ struct RootView: View {
                 Task { await resolveInviteIfNeeded() }
             }
         }
+        .onChange(of: familyDataStore.familyId, initial: true) { _, familyId in
+            analytics.setFamily(familyId)
+        }
         .task {
             guard !hasCheckedSession else { return }
             hasCheckedSession = true
