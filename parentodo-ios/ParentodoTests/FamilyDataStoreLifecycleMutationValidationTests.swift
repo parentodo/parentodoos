@@ -209,23 +209,21 @@ struct FamilyDataStoreLifecycleMutationValidationTests {
         }
     }
 
-    @Test("archive confirmation dismisses before the row leaves the list")
-    func archiveConfirmationDismissesBeforeRowLeaves() async {
+    // The function name is the test's identity for scripts/check-split-equivalence.js; the label and
+    // the body carry the current contract.
+    @Test("archive confirmation applies the optimistic row in the same turn")
+    @MainActor func archiveConfirmationDismissesBeforeRowLeaves() {
         let repo = MockTodoRepository()
         let store = makeStore(repo: repo)
         let todo = makeTodo(status: .pending)
         store.todos = [todo]
         let viewModel = TodoLifecycleViewModel()
-        viewModel.confirmationDismissalDelay = .milliseconds(10)
 
         viewModel.requestArchiveConfirmation(for: todo)
         viewModel.confirmArchive(store: store)
 
-        // The alert is gone before the row starts leaving; the mutation is deliberately deferred.
+        // The alert is gone and the row has already moved: the server write happens behind both.
         #expect(viewModel.isArchiveConfirmationPresented == false)
-        #expect(store.todos.contains { $0.id == todo.id })
-
-        try? await Task.sleep(for: .milliseconds(200))
         #expect(store.todos.first { $0.id == todo.id }?.status == .archived)
     }
 

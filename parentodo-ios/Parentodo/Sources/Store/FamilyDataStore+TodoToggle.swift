@@ -17,6 +17,7 @@ extension FamilyDataStore {
               let index = todos.firstIndex(where: { $0.id == id }) else { return nil }
 
         lastError = nil
+        guard requireCommittedCustomTodo(id) else { return nil }
         guard requireMutationReadiness(for: [id]) else { return nil }
         guard let actorMemberId = currentActorMemberIdForTodoToggle() else { return nil }
 

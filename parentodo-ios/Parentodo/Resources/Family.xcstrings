@@ -1,6 +1,29 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "store.custom_todo.error.save_failed": {
+      "comment": "Custom Todo create rejected while draining the operation queue.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Todo could not be saved."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todoを保存できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "할 일을 저장하지 못했습니다."
+          }
+        }
+      }
+    },
     "store.error.actor_user_missing": {
       "comment": "Store error when the signed-in user is missing.",
       "localizations": {

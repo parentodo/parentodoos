@@ -164,6 +164,7 @@ extension FamilyDataStore {
               let index = todos.firstIndex(where: { $0.id == id }) else { return }
 
         lastError = nil
+        guard requireCommittedCustomTodo(id) else { return }
         guard requireMutationReadiness(for: [id]) else { return }
         let actorMemberId: String
         do {

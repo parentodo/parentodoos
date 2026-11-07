@@ -38,7 +38,6 @@ struct TodoLifecycleViewModelTests {
 
         #expect(!viewModel.isSoftDeleteConfirmationPresented)
         #expect(viewModel.errorMessage == nil)
-        try await waitForRepositoryTask()
         #expect(store.todos[0].status == .archived)
         #expect(store.todos[0].previousStatus == .pending)
         let softDeletePurgeAt = try #require(store.todos[0].pendingPurgeAt)
@@ -138,9 +137,7 @@ struct TodoLifecycleViewModelTests {
 
     @MainActor
     private func makeViewModel() -> TodoLifecycleViewModel {
-        let viewModel = TodoLifecycleViewModel(nowProvider: { now })
-        viewModel.confirmationDismissalDelay = .zero
-        return viewModel
+        TodoLifecycleViewModel(nowProvider: { now })
     }
 
     @MainActor
