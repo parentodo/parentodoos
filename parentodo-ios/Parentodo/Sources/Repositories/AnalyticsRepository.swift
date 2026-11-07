@@ -16,8 +16,7 @@ final class FirebaseAnalyticsRepository: AnalyticsTracking {
 
     func track(screen: AnalyticsScreen) {
         Analytics.logEvent(AnalyticsEventScreenView, parameters: [
-            AnalyticsParameterScreenName: screen.rawValue,
-            AnalyticsParameterScreenClass: "SwiftUI"
+            AnalyticsParameterScreenName: screen.rawValue
         ])
     }
 }
