@@ -209,6 +209,26 @@ struct FamilyDataStoreLifecycleMutationValidationTests {
         }
     }
 
+    @Test("archive confirmation dismisses before the row leaves the list")
+    func archiveConfirmationDismissesBeforeRowLeaves() async {
+        let repo = MockTodoRepository()
+        let store = makeStore(repo: repo)
+        let todo = makeTodo(status: .pending)
+        store.todos = [todo]
+        let viewModel = TodoLifecycleViewModel()
+        viewModel.confirmationDismissalDelay = .milliseconds(10)
+
+        viewModel.requestArchiveConfirmation(for: todo)
+        viewModel.confirmArchive(store: store)
+
+        // The alert is gone before the row starts leaving; the mutation is deliberately deferred.
+        #expect(viewModel.isArchiveConfirmationPresented == false)
+        #expect(store.todos.contains { $0.id == todo.id })
+
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(store.todos.first { $0.id == todo.id }?.status == .archived)
+    }
+
     private func makeStore(
         repo: MockTodoRepository,
         familyRepo: MockFamilyRepository = MockFamilyRepository()
