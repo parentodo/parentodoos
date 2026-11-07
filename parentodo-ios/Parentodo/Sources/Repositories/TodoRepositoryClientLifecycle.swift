@@ -32,14 +32,17 @@ extension TodoRepository {
         _ operation: TodoMutationOperation
     ) -> TodoClientLifecycleRequest? {
         switch operation.payload {
-        case .archiveTodo(let value):
+        case .archiveTodo(let value), .softDeleteTodo(let value):
+            // Delete and archive are the same server operation today: the callable answered both
+            // through the `archiveTodo` endpoint and wrote `deleted_at: null`, so the client
+            // writes the identical field set for either label.
             return TodoClientLifecycleRequest(
                 todoId: value.todoId,
                 actorMemberId: value.actorMemberId,
                 target: .archive,
                 occurredOn: nil
             )
-        case .restoreTodo(let value):
+        case .restoreTodo(let value), .undoDeleteTodo(let value):
             return TodoClientLifecycleRequest(
                 todoId: value.todoId,
                 actorMemberId: value.actorMemberId,
