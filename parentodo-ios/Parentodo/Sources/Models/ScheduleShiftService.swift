@@ -129,7 +129,7 @@ enum ScheduleShiftService {
     }
 
     /// Chain scope is target plus items at or after the target in guide order.
-    /// Same-day siblings are ordered by createdAt/id, so a chain shift from the
+    /// Same-window siblings are ordered by sortOrder/id, so a chain shift from the
     /// first same-window item moves the whole same-window run while a later
     /// same-window target leaves earlier siblings unchanged.
     private static func isAtOrAfterTarget(_ candidate: Todo, target: Todo) -> Bool {
