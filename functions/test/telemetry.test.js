@@ -72,3 +72,40 @@ test("telemetry reports a startup failure without a project id", () => {
   assert.equal(result.delegate, null);
   assert.equal(result.sigterm, 0);
 });
+
+const correlationProbeSource = `
+const telemetry = require(${JSON.stringify(telemetryPath)});
+const { trace, context } = require(${JSON.stringify(apiPath)});
+if (!telemetry.enabled) { process.stdout.write("NOT_ENABLED"); process.exit(0); }
+const span = trace.getTracer("correlation-probe").startSpan("probe-span");
+context.with(trace.setSpan(context.active(), span), () => {
+  process.stdout.write(JSON.stringify({ severity: "INFO", message: "callable-verification" }) + "\\n");
+  console.log(JSON.stringify({ severity: "INFO", message: "console-line" }));
+});
+setTimeout(() => process.exit(0), 50);
+`;
+
+test("stdout JSON written inside a span carries the trace and span id", () => {
+  const child = spawnSync(process.execPath, ["-e", correlationProbeSource], {
+    cwd: functionsRoot,
+    encoding: "utf8",
+    timeout: 20000,
+    env: {
+      PATH: process.env.PATH,
+      HOME: process.env.HOME,
+      K_SERVICE: "telemetry-probe",
+      GCLOUD_PROJECT: "parentodo-probe",
+    },
+  });
+  assert.equal(child.status, 0, child.stderr);
+  assert.ok(
+    !child.stdout.startsWith("NOT_ENABLED"),
+    "telemetry must be enabled when K_SERVICE and GCLOUD_PROJECT are set",
+  );
+  const lines = child.stdout.trim().split("\n").filter(Boolean);
+  const callable = lines.find((line) => line.includes("callable-verification"));
+  assert.ok(callable, "the callable line must reach stdout");
+  const parsed = JSON.parse(callable);
+  assert.match(parsed["logging.googleapis.com/trace"], /^projects\/parentodo-probe\/traces\/[0-9a-f]{32}$/);
+  assert.match(parsed["logging.googleapis.com/spanId"], /^[0-9a-f]{16}$/);
+});
