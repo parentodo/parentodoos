@@ -6,7 +6,9 @@
 \*   parentodo-ios/Parentodo/Sources/Models/ScheduleResolver+Resolution.swift
 \*   parentodo-ios/Parentodo/Sources/Models/IntervalStatus.swift
 \*   parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
-\*   functions/src/lifecycle.js (planChainShiftCommit)
+\*   functions/src/lifecycle-shift.js (planChainShiftCommit, selectShiftScope,
+\*   shiftedIntentForExisting, sortChainCandidates, validateChainIntent)
+\*   functions/src/chain-shift.js (commitChainShift)
 \*
 \* Civil dates are integer day indices. A window is [start, end].
 EXTENDS Integers, FiniteSets, Sequences
