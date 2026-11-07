@@ -1,6 +1,5 @@
 const { digest } = require("./lifecycle-operations");
-const { isStrictCivilDate } = require("./lifecycle");
-const { resolveCustomSelection } = require("./lifecycle-selection");
+const { resolveCustomWindow } = require("./lifecycle-selection");
 const { dbFor, normalizeDate, callableTodoSnapshot } = require("./adapter-core");
 
 async function createCustomTodos(databaseId, uid, payload, now = new Date()) {
@@ -19,31 +18,14 @@ async function createCustomTodos(databaseId, uid, payload, now = new Date()) {
       throw new Error("invalid_subject_members");
     }
     if (guideId != null) throw new Error("custom_guide_forbidden");
-    let start;
-    let end;
-    let windowPrecision;
-    if (selection != null) {
-      const resolved = resolveCustomSelection({ selection, today, firstWeekday, now });
-      if (windowStart != null || windowEnd != null || precision != null) {
-        if (windowStart !== resolved.window_start || windowEnd !== resolved.window_end
-          || precision !== resolved.precision) throw new Error("invalid_selection_window");
-      }
-      start = resolved.window_start;
-      end = resolved.window_end;
-      windowPrecision = resolved.precision;
-    } else {
-      // deprecated: legacy client-supplied window; remove once older clients drain.
-      start = windowStart;
-      end = windowEnd;
-      windowPrecision = precision === undefined ? "day" : precision;
-      if (!isStrictCivilDate(start) || !isStrictCivilDate(end) || start > end) {
-        throw new Error("invalid_pinned_window");
-      }
-      if (!["day", "week", "month"].includes(windowPrecision)) throw new Error("invalid_precision");
-    }
     const parsedDueAt = dueAt == null ? null : normalizeDate(dueAt);
     if (dueAt != null && !parsedDueAt) throw new Error("invalid_due_at");
-    if (parsedDueAt && windowPrecision !== "day") throw new Error("due_at_requires_day_precision");
+    const {
+      window_start: start, window_end: end, precision: windowPrecision,
+    } = resolveCustomWindow({
+      selection, today, firstWeekday, windowStart, windowEnd, precision,
+      hasDueAt: parsedDueAt != null, now,
+    });
     const userSnap = await transaction.get(db.collection("users").doc(uid));
     if (!userSnap.exists || !userSnap.data()?.family_id) throw new Error("not_family_member");
     const familyId = userSnap.data().family_id;
