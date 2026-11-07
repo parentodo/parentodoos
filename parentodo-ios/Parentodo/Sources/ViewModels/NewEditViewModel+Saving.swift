@@ -34,12 +34,28 @@ extension NewEditViewModel {
             return (nil, .emptyTitle)
         }
 
+        if isSpecificDateSelectionIncomplete {
+            saveError = AppStrings.todos(
+                "newedit.error.specific_date_missing",
+                defaultValue: "Pick a day in the selected month before saving."
+            )
+            return (nil, .saveFailed)
+        }
+
         let window = resolvedWindow
         if blockPendingExtendedMemberLabelIfNeeded() {
             return (nil, .saveFailed)
         }
         if let subjectSelectionError {
             saveError = subjectSelectionError
+            return (nil, .saveFailed)
+        }
+
+        guard let selection = saveSelection() else {
+            saveError = AppStrings.todos(
+                "newedit.error.specific_date_missing",
+                defaultValue: "Pick a day in the selected month before saving."
+            )
             return (nil, .saveFailed)
         }
 
@@ -50,13 +66,13 @@ extension NewEditViewModel {
                 subjectKind: selectedSubjectKind,
                 guideId: selectedGuide?.id,
                 window: window,
-                selection: saveSelection()
+                selection: selection
             ),
             .success
         )
     }
 
-    private func saveSelection() -> TodoDateSelection {
+    private func saveSelection() -> TodoDateSelection? {
         switch selectedChip {
         case .today:
             return TodoDateSelection(kind: .today)
@@ -75,15 +91,19 @@ extension NewEditViewModel {
             case .late:
                 return TodoDateSelection(kind: .month, year: year, month: month, portion: .late)
             case .specificDate:
-                guard let selectedDate else {
-                    return TodoDateSelection(kind: .month, year: year, month: month, portion: .all)
+                guard let selectedDate, let monthScope, monthScope.contains(selectedDate) else {
+                    return nil
+                }
+                let picked = Calendar.current.dateComponents([.year, .month, .day], from: selectedDate)
+                guard let pickedYear = picked.year, let pickedMonth = picked.month, let pickedDay = picked.day else {
+                    return nil
                 }
                 return TodoDateSelection(
                     kind: .month,
-                    year: year,
-                    month: month,
+                    year: pickedYear,
+                    month: pickedMonth,
                     portion: .date,
-                    day: Calendar.current.component(.day, from: selectedDate)
+                    day: pickedDay
                 )
             case .whole, nil:
                 return TodoDateSelection(kind: .month, year: year, month: month, portion: .all)

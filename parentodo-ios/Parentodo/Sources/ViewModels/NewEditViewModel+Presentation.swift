@@ -47,6 +47,7 @@ extension NewEditViewModel {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && extendedMemberLabelSaveError == nil
             && subjectSelectionError == nil
+            && !isSpecificDateSelectionIncomplete
     }
 
     var canCreateExtendedMember: Bool {

@@ -194,6 +194,41 @@ struct NewEditSaveValidationTests {
         )
     }
 
+    @Test func saveBlocksWhenSpecificDateHasNoPickedDay() async {
+        let mockRepo = MockTodoRepository()
+        let store = makeStore(mockRepo: mockRepo)
+        store.familyId = "test-family"
+        let vm = NewEditViewModel(store: store)
+        vm.title = "No Day"
+        vm.selectChip(.month(year: 2026, month: 5))
+        vm.selectPortion(.specificDate)
+
+        #expect(vm.canSave == false)
+
+        let result = await vm.validateAndSave()
+
+        #expect(result == .saveFailed)
+        #expect(mockRepo.createCustomTodosCalled == false)
+        #expect(vm.saveError == "Pick a day in the selected month before saving.")
+    }
+
+    @Test func saveBlocksWhenPickedDateIsOutsideChipMonth() async throws {
+        let mockRepo = MockTodoRepository()
+        let store = makeStore(mockRepo: mockRepo)
+        store.familyId = "test-family"
+        let vm = NewEditViewModel(store: store)
+        vm.title = "Out Of Month"
+        vm.selectChip(.month(year: 2026, month: 5))
+        vm.selectPortion(.specificDate)
+        vm.selectedDate = try #require(Date.fromISODateString("2026-06-17"))
+
+        let result = await vm.validateAndSave()
+
+        #expect(result == .saveFailed)
+        #expect(mockRepo.createCustomTodosCalled == false)
+        #expect(vm.saveError == "Pick a day in the selected month before saving.")
+    }
+
     @Test func saveCarriesSelectionForEveryChip() async {
         let cases: [(DateChipCategory, MonthPortionSelection?, TodoDateSelection)] = [
             (.today, nil, TodoDateSelection(kind: .today)),
@@ -201,8 +236,6 @@ struct NewEditSaveValidationTests {
             (.thisWeek, nil, TodoDateSelection(kind: .thisWeek)),
             (.nextWeek, nil, TodoDateSelection(kind: .nextWeek)),
             (.month(year: 2026, month: 5), .whole,
-             TodoDateSelection(kind: .month, year: 2026, month: 5, portion: .all)),
-            (.month(year: 2026, month: 5), .specificDate,
              TodoDateSelection(kind: .month, year: 2026, month: 5, portion: .all))
         ]
         for (chip, portion, expected) in cases {

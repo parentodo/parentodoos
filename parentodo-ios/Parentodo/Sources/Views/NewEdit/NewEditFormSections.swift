@@ -114,13 +114,14 @@ struct NewEditDateTimeSection: View {
 
     @ViewBuilder
     private var calendarPicker: some View {
-        if viewModel.showCalendarPicker {
+        if viewModel.showCalendarPicker, let scope = viewModel.monthScope {
             DatePicker(
                 AppStrings.todos("new_edit.date_picker.title", defaultValue: "Select Date"),
                 selection: Binding(
-                    get: { viewModel.selectedDate ?? Date.now },
+                    get: { viewModel.datePickerSelection },
                     set: { viewModel.selectSpecificDate($0) }
                 ),
+                in: scope,
                 displayedComponents: .date
             )
             .datePickerStyle(.graphical)
