@@ -2,22 +2,6 @@ import Foundation
 
 @MainActor
 extension TodoLifecycleAPIClientRepository {
-    func transitionTodoStatus(
-        _ request: TodoStatusTransitionRequest,
-        context: TodoLifecycleOperationContext
-    ) async throws -> TodoMutationResult {
-        try await call(
-            "transitionTodoStatus",
-            [
-                "operationId": context.operationID,
-                "todoId": request.todoID,
-                "targetStatus": request.targetStatus.rawValue,
-                "expectedUpdatedAt": iso(request.expectedUpdatedAt),
-                "occurred_on": request.occurredOn as Any? ?? NSNull()
-            ]
-        )
-    }
-
     func todoLifecycleResult(
         endpoint: TodoLifecycleEndpoint,
         request: TodoLifecycleRevisionRequest,

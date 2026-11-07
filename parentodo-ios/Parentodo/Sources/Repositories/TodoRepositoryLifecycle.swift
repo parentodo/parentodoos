@@ -76,9 +76,6 @@ extension TodoRepository {
     }
 
     func enqueueAndReplay(_ operation: TodoMutationOperation) async throws -> TodoMutationResult {
-        guard serverMutationAPI != nil else {
-            throw TodoRepositoryMutationError.storeUnavailable
-        }
         guard operation.isValidForPersistence else {
             throw TodoRepositoryMutationError.invalidPayload
         }
