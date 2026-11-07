@@ -55,6 +55,28 @@ function archivedFixture() {
   };
 }
 
+function doneFixture() {
+  return {
+    ...pendingFixture(),
+    status: "done",
+    completed_at: admin.firestore.Timestamp.fromDate(new Date(1_698_000_000_000)),
+    completed_by: "parent-2",
+    previous_status: "skipped",
+  };
+}
+
+function restoreDoneFixture() {
+  return {
+    ...archivedFixture(),
+    previous_status: "done",
+    completion_provenance: {
+      status: "done",
+      completed_at: admin.firestore.Timestamp.fromDate(new Date(1_698_000_000_000)),
+      completed_by: "parent-2",
+    },
+  };
+}
+
 function iso(value) {
   if (value == null) return null;
   if (value instanceof admin.firestore.Timestamp) {
@@ -83,8 +105,8 @@ function resolveClientTimestamps(value) {
 function diff(serverFields, clientFields) {
   const lines = [];
   for (const key of [...new Set([...Object.keys(serverFields), ...Object.keys(clientFields)])].sort()) {
-    const server = JSON.stringify(serverFields[key]);
-    const client = JSON.stringify(clientFields[key]);
+    const server = JSON.stringify(stable(serverFields[key]));
+    const client = JSON.stringify(stable(clientFields[key]));
     if (server !== client) lines.push(`  ${key}: server=${server} client=${client}`);
   }
   return lines;
@@ -113,9 +135,17 @@ async function seedAuthority() {
   });
 }
 
+function stable(value) {
+  if (Array.isArray(value)) return value.map(stable);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, stable(value[key])]));
+  }
+  return value;
+}
+
 function sameValue(left, right) {
   if (left == null && right == null) return true;
-  return JSON.stringify(iso(left)) === JSON.stringify(iso(right));
+  return JSON.stringify(stable(iso(left))) === JSON.stringify(stable(iso(right)));
 }
 
 function changedKeys(before, after) {
@@ -149,6 +179,14 @@ async function main() {
     "parentodo-dev", UID, FAMILY_ID, ACTOR_MEMBER_ID, TODO_ID,
     EXPECTED_UPDATED_AT.toISOString(), "op-restore", NOW,
   ));
+  const serverArchiveDone = await serverFieldsAfter(doneFixture(), () => archiveTodo(
+    "parentodo-dev", UID, FAMILY_ID, ACTOR_MEMBER_ID, TODO_ID,
+    EXPECTED_UPDATED_AT.toISOString(), "op-archive-done", NOW,
+  ));
+  const serverRestoreDone = await serverFieldsAfter(restoreDoneFixture(), () => restoreTodo(
+    "parentodo-dev", UID, FAMILY_ID, ACTOR_MEMBER_ID, TODO_ID,
+    EXPECTED_UPDATED_AT.toISOString(), "op-restore-done", NOW,
+  ));
 
   if (serverRestore.after.archived_at == null) {
     throw new Error("server restore cleared archived_at; the client must mirror the server, not fix it");
@@ -159,6 +197,8 @@ async function main() {
     ["transition", serverTransition],
     ["archive", serverArchive],
     ["restore", serverRestore],
+    ["archiveDone", serverArchiveDone],
+    ["restoreDone", serverRestoreDone],
   ]) {
     const clientFields = resolveClientTimestamps(client[name]);
     const clientKeys = Object.keys(clientFields).sort();

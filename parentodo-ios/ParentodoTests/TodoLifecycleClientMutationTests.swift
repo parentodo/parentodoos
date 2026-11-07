@@ -16,7 +16,6 @@ struct TodoLifecycleClientMutationTests {
         TodoClientLifecycleRequest(
             todoId: "todo-1",
             actorMemberId: actorMemberId,
-            expectedUpdatedAt: expectedUpdatedAt,
             target: target,
             occurredOn: occurredOn
         )
@@ -226,9 +225,37 @@ struct TodoLifecycleClientMutationTests {
         )?.target == .archive)
     }
 
+    @Test("server-only operations still fail fast when no server API is configured")
+    @MainActor func serverOnlyOperationRequiresServerAPI() async {
+        let repo = TodoRepository()
+        let payload = TodoLifecyclePayload(
+            todoId: "todo-1",
+            actorMemberId: actorMemberId,
+            expectedUpdatedAt: expectedUpdatedAt
+        )
+        do {
+            _ = try await repo.enqueueAndReplay(TodoMutationOperation(
+                familyId: "f",
+                actorUID: "user",
+                payload: .softDeleteTodo(payload)
+            ))
+            Issue.record("Expected storeUnavailable")
+        } catch TodoRepositoryMutationError.storeUnavailable {
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+    }
+
+    @Test("state-gate misses are benign while authority denials stay permissionDenied")
+    func stateGateAndAuthorityAreDistinguished() {
+        #expect(mapped(TodoClientLifecycleTransactionError.invalidArchiveTransition) == .stale)
+        #expect(mapped(TodoClientLifecycleTransactionError.invalidRestoreTransition) == .stale)
+        #expect(mapped(TodoClientLifecycleTransactionError.invalidStatusTransition) == .stale)
+        #expect(mapped(NSError(domain: FirestoreErrorDomain, code: 7)) == .permissionDenied)
+    }
+
     @Test("callable error conditions keep their typed mapping")
     func errorConditionsMatchCallable() {
-        #expect(mapped(TodoClientLifecycleTransactionError.stale) == .stale)
         #expect(mapped(TodoClientLifecycleTransactionError.notFound, target: .archive) == .notFound)
         #expect(mapped(TodoClientLifecycleTransactionError.notFound, target: .transition(.done)) == .stale)
         #expect(mapped(TodoClientLifecycleTransactionError.invalidStatusTransition) == .stale)
@@ -261,13 +288,39 @@ struct TodoLifecycleClientMutationTests {
             todoData: todoData(status: .pending),
             now: now
         )
+        let archiveDone = try TodoRepository.clientLifecycleFields(
+            request: request(.archive),
+            todoData: todoData(
+                status: .done,
+                completedAt: Timestamp(date: Date(timeIntervalSince1970: 1_698_000_000)),
+                completedBy: "parent-2"
+            ),
+            now: now
+        )
+        let restoreDone = try TodoRepository.clientLifecycleFields(
+            request: request(.restore),
+            todoData: todoData(
+                status: .archived,
+                completedAt: Timestamp(date: Date(timeIntervalSince1970: 1_610_000_000)),
+                completedBy: "legacy-member",
+                previousStatus: "done",
+                completionProvenance: [
+                    "status": "done",
+                    "completed_at": Timestamp(date: Date(timeIntervalSince1970: 1_698_000_000)),
+                    "completed_by": "parent-2"
+                ]
+            ),
+            now: now
+        )
         let fixture: [String: Any] = [
             "now": iso(now),
             "expectedUpdatedAt": iso(expectedUpdatedAt),
             "actorMemberId": actorMemberId,
             "archive": normalized(archive),
             "restore": normalized(restore),
-            "transition": normalized(transition)
+            "transition": normalized(transition),
+            "archiveDone": normalized(archiveDone),
+            "restoreDone": normalized(restoreDone)
         ]
         let data = try JSONSerialization.data(
             withJSONObject: fixture,

@@ -13,35 +13,8 @@ enum TodoClientLifecycleTarget: Equatable, Sendable {
 struct TodoClientLifecycleRequest: Equatable, Sendable {
     let todoId: String
     let actorMemberId: String
-    let expectedUpdatedAt: Date
     let target: TodoClientLifecycleTarget
     let occurredOn: String?
-}
-
-/// Bridged into the transaction's `NSErrorPointer`, so both the failure kind and the message
-/// survive the Firestore transaction queue.
-enum TodoClientLifecycleTransactionError: Error, CustomNSError, Equatable {
-    case stale
-    case notFound
-    case invalidArchiveTransition
-    case invalidRestoreTransition
-    case invalidStatusTransition
-    case invalidOccurredOn
-    case malformedTodo
-
-    static var errorDomain: String { "TodoClientLifecycleTransaction" }
-
-    var errorCode: Int {
-        switch self {
-        case .stale: 1
-        case .notFound: 2
-        case .invalidArchiveTransition: 3
-        case .invalidRestoreTransition: 4
-        case .invalidStatusTransition: 5
-        case .invalidOccurredOn: 6
-        case .malformedTodo: 7
-        }
-    }
 }
 
 @MainActor
@@ -63,7 +36,6 @@ extension TodoRepository {
             return TodoClientLifecycleRequest(
                 todoId: value.todoId,
                 actorMemberId: value.actorMemberId,
-                expectedUpdatedAt: value.expectedUpdatedAt,
                 target: .archive,
                 occurredOn: nil
             )
@@ -71,7 +43,6 @@ extension TodoRepository {
             return TodoClientLifecycleRequest(
                 todoId: value.todoId,
                 actorMemberId: value.actorMemberId,
-                expectedUpdatedAt: value.expectedUpdatedAt,
                 target: .restore,
                 occurredOn: nil
             )
@@ -79,7 +50,6 @@ extension TodoRepository {
             return TodoClientLifecycleRequest(
                 todoId: value.todoId,
                 actorMemberId: value.actorMemberId,
-                expectedUpdatedAt: value.expectedUpdatedAt,
                 target: .transition(value.to),
                 occurredOn: value.occurredOn
             )
@@ -115,6 +85,7 @@ extension TodoRepository {
         } catch {
             throw Self.clientLifecycleError(error, target: request.target)
         }
+        // Last write wins; the rules state gates make a second write a denied no-op.
         return TodoMutationResult(updatedAt: now, activityId: nil, acknowledgedAt: now)
     }
 
@@ -128,11 +99,6 @@ extension TodoRepository {
                 let snapshot = try transaction.getDocument(todoRef)
                 guard let todoData = snapshot.data() else {
                     throw TodoClientLifecycleTransactionError.notFound
-                }
-                guard let updatedAt = todoData["updated_at"] as? Timestamp,
-                      TodoMutationTimestampRepository.revisionDate(updatedAt)
-                        == request.expectedUpdatedAt else {
-                    throw TodoClientLifecycleTransactionError.stale
                 }
                 let fields = try clientLifecycleFields(
                     request: request,
@@ -186,6 +152,8 @@ extension TodoRepository {
                 "completed_by": completedBy
             ]
             : NSNull()
+        // Rules accept 29..31 days around request.time + 30d; a device clock skewed beyond
+        // that band is denied and surfaces as permissionDenied rather than retried.
         return [
             "status": TodoStatus.archived.rawValue,
             "archived_at": FieldValue.serverTimestamp(),
@@ -263,53 +231,6 @@ extension TodoRepository {
             ]
         default:
             throw TodoClientLifecycleTransactionError.invalidStatusTransition
-        }
-    }
-
-    nonisolated static func clientLifecycleError(
-        _ error: Error,
-        target: TodoClientLifecycleTarget
-    ) -> Error {
-        if let lifecycleError = error as? TodoLifecycleAPIError { return lifecycleError }
-        let nsError = error as NSError
-        if nsError.domain == TodoClientLifecycleTransactionError.errorDomain {
-            switch nsError.code {
-            case TodoClientLifecycleTransactionError.stale.errorCode:
-                return TodoLifecycleAPIError.stale
-            case TodoClientLifecycleTransactionError.notFound.errorCode:
-                // `transitionTodoStatus` maps todo_not_found to FAILED_PRECONDITION (stale),
-                // while `lifecycleError` (archive/restore) maps it to NOT_FOUND.
-                return target == .transition(.done) || target == .transition(.pending)
-                    ? TodoLifecycleAPIError.stale
-                    : TodoLifecycleAPIError.notFound
-            case TodoClientLifecycleTransactionError.invalidOccurredOn.errorCode:
-                return TodoLifecycleAPIError.invalidRequest("invalid_occurred_on")
-            case TodoClientLifecycleTransactionError.malformedTodo.errorCode:
-                return TodoLifecycleAPIError.schema("Malformed Todo document")
-            default:
-                // `lifecycleError` maps invalid transitions to FAILED_PRECONDITION, which the
-                // callable error classifier surfaces as `.stale`.
-                return TodoLifecycleAPIError.stale
-            }
-        }
-        guard nsError.domain == FirestoreErrorDomain else {
-            return TodoLifecycleAPIError.server(nsError.localizedDescription)
-        }
-        switch nsError.code {
-        case 16:
-            return TodoLifecycleAPIError.unauthenticated
-        case 7:
-            return TodoLifecycleAPIError.permissionDenied
-        case 5:
-            return TodoLifecycleAPIError.notFound
-        case 9, 10:
-            return TodoLifecycleAPIError.stale
-        case 3:
-            return TodoLifecycleAPIError.invalidRequest(nsError.localizedDescription)
-        case 1, 4, 8, 14:
-            return TodoLifecycleAPIError.network(nsError.localizedDescription)
-        default:
-            return TodoLifecycleAPIError.server(nsError.localizedDescription)
         }
     }
 }

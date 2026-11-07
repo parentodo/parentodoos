@@ -75,6 +75,41 @@ struct TodoRepositoryLifecycleClientTransactionTests {
         #expect(api.applyCount == 0)
     }
 
+    @Test("an invalid queued state transition is rejected and leaves the Todo unchanged")
+    @MainActor func drainFailureMarksOperationRejected() async throws {
+        let familyId = try await family()
+        try await todo(familyId, id: "todo-1", status: .archived)
+        let api = RecordingClientLifecycleAPI()
+        let repo = TodoRepository(lifecycleAPI: api)
+        repo.operationActorUIDProvider = { "test-uid" }
+        repo.operationAcknowledgementOverride = { _ in }
+        let expected = Date(timeIntervalSince1970: 1_700_000_000)
+        let operation = TodoMutationOperation(
+            familyId: familyId,
+            todoId: "todo-1",
+            payload: .archiveTodo(TodoLifecyclePayload(
+                todoId: "todo-1",
+                actorMemberId: "parent-1",
+                expectedUpdatedAt: expected
+            )),
+            expectedUpdatedAt: expected,
+            actorUID: "test-uid"
+        )
+        let familyRef = UserRepository.firestoreDB.collection("family").document(familyId)
+        try await familyRef.collection("operations").document(operation.id)
+            .setData(TodoRepository.operationDocumentData(operation))
+
+        await repo.drainOperations(familyId: familyId)
+
+        let persisted = try await familyRef.collection("operations").document(operation.id)
+            .getDocument(source: .server).data()
+        #expect(persisted?["state"] as? String == "rejected")
+        #expect(persisted?["last_error_code"] as? String == "stale")
+        let data = try await todoData(familyId, "todo-1")
+        #expect(data["status"] as? String == "archived")
+        #expect(api.applyCount == 0)
+    }
+
     @MainActor
     private func makeRepository(_ api: RecordingClientLifecycleAPI) -> TodoRepository {
         let repo = TodoRepository(lifecycleAPI: api)
