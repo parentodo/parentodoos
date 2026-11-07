@@ -582,18 +582,14 @@ final class ArchitectureVisitor: SyntaxVisitor {
         if asksForConfirmation {
             for rule in rules {
                 guard case let .forbidConfirmationClosureSideEffects(suffix, forbidden, ruleID, message, fix) = rule else { continue }
-                let sideEffect = frame.calls.first {
-                    !$0.hasSuffix(suffix) && forbidden.contains { $0.lowercased() == $0 && $0.isEmpty }
-                }
                 let matchedCall = frame.calls.first { call in
                     !call.hasSuffix(suffix)
                         && forbidden.contains { call.lowercased().contains($0.lowercased()) }
                 }
                 let matchedAssign = frame.assigns.first { target in
                     let root = target.split(separator: ".").first.map(String.init) ?? target
-                    return root.hasPrefix("expanded") || root.hasPrefix("todos") || root.hasPrefix("selected")
+                    return ["expanded", "todos", "selected", "pending", "presented"].contains { root.hasPrefix($0) }
                 }
-                _ = sideEffect
                 guard let offender = matchedCall ?? matchedAssign else { continue }
                 let location = node.startLocation(converter: converter)
                 violations.append(Violation(
