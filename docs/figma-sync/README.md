@@ -7,7 +7,7 @@ Figma "Screen Design" 파일과 앱 화면을 맞추기 위한 작업 기준 문
 | 문서 | 내용 |
 |------|------|
 | [[design-tokens]] | Figma 가 정의한 색/타입/아이콘/반경 값 |
-| [[design-decisions]] | Figma 에 없는 값의 자체 결정(best guess)과 근거 |
+| [[design-decisions]] | 결정 인덱스. 개별 결정 본문은 `decisions/` 의 `D-NN-<slug>.md` 에 있다 |
 | [audit/main.md](audit/main.md) | 메인 목록, 상태, 신규/편집, 필터 |
 | [audit/guides.md](audit/guides.md) | Guide 상세, 콘텐츠 목록, 완료/튜토리얼 |
 | [audit/system.md](audit/system.md) | 디자인 시스템 토큰, 설정 화면, 공용 컴포넌트 |

@@ -5,204 +5,34 @@ Figma 가 정의하지 않았거나, 정의했지만 그대로 적용할 수 없
 
 측정 기준: Figma 파일 `kl944gKRmxe30KATkLOQKy`, Screens 캔버스 `1:3873`, 2026-11-05 조회.
 
-## D-01 주요 버튼의 전경색
+결정 본문은 `decisions/` 아래에 파일 하나당 하나씩 있다. 이 문서는 인덱스다. 새 결정은 다음 빈 번호로 새 파일을 만들고 아래 표에 한 줄을 더한다. 번호는 재사용하지 않는다(D-27).
 
-- 대상: 모든 캡슐 버튼. 예: `1:4032` start 프레임의 327x52 버튼.
-- Figma: 배경 `#FFAAAA`, 라벨 흰색 `#FFFFFF` 16pt.
-- 모호한 점: 흰색 대 `#FFAAAA` 의 대비는 1.81:1 로 WCAG AA(4.5:1)에 크게 못 미친다.
-- 결정: 배경은 Figma 값 `#FFAAAA` 를 유지하고, 라벨을 `#242424`(Figma 본문 색)로 바꾼다. 대비 8.56:1 로 AA/AAA 통과.
-- 근거: 색은 Figma 와 같게 두고 텍스트만 디자인 팔레트 안의 다른 값으로 바꾸는 편이 시각적 편차가 가장 작다. 흰 라벨을 유지하려면 배경을 4.5:1 이 되도록 어둡게 바꿔야 하는데 화면 인상이 크게 달라진다.
-
-## D-02 다크 모드
-
-- 대상: 전체 화면.
-- Figma: 라이트 모드 프레임만 있다.
-- 결정: 다크 모드는 기존 `OnboardingTokens.swift` 의 다크/고대비 값을 유지한다. Figma 색은 라이트 모드에 1:1 로 적용하고, 새로 추가하는 표면색에만 다크 대응을 만든다.
-- 근거: Figma 에 없는 값을 발명하지 않고 이미 검증된 다크 토큰을 보존한다.
-
-## D-03 Zen Maru Gothic 900
-
-- 대상: 40/44/48pt 제목 중 weight 900 을 쓰는 17개 노드.
-- Figma: weight 900(Black). 앱 번들에는 Regular/Medium/Bold(700)만 있다.
-- 결정: weight 900 은 Bold(700)로 매핑한다. 새 폰트 파일을 추가하지 않는다.
-- 근거: 폰트 파일 추가는 라이선스 확인과 번들 검증이 필요한 별도 작업이다. 700 으로도 인상이 유지된다.
-
-## D-04 기준 스크린샷의 출처
-
-- 대상: `docs/figma-screenshot/`.
-- 모호한 점: 이 디렉터리는 gitignore 되어 저장소에 없고, 마지막 내보내기가 2026-03-23 이라 현재 캔버스(46프레임)와 어긋난다.
-- 결정: 기준은 항상 Figma REST API 의 현재 노드 트리로 삼는다. 스크린샷은 로컬 검증용이며 커밋하지 않는다.
-- 근거: 커밋할 수 없는 파일을 기준으로 삼으면 CI 에서 재현되지 않는다.
-
-## D-05 램프에 없는 화면 색
-
-- 대상: `#242424 #9E9E9E #7D6E6A #F8F6EC #897651 #FFAAAA #80DC61` 등.
-- 모호한 점: Color 섹션 램프(red/grey/brown)에 없는 값이 스크린에서 지배적으로 쓰인다.
-- 결정: 화면에 실제로 쓰인 색을 의미 토큰의 기준으로 삼고, 램프는 문서로 남긴다.
-- 근거: 램프는 디자이너 참조표이고 사용자가 보는 값은 프레임 값이다.
-
-## D-06 폰트 적용 경로
-
-- 대상: `DSFont.swift` 와 `Font.zenMaru`.
-- 모호한 점: 두 경로가 공존한다. DSFont 는 "Nunito, Pretendard" 를 선언하지만 번들에 없어 시스템 폰트로 떨어지고, 실제 화면은 SharedComponents 의 zenMaru 를 쓴다.
-- 결정: 실제 화면 경로인 `Font.zenMaru` 계열을 단일 폰트 경로로 삼고, DSFont 는 Zen Maru Gothic 을 가리키도록 정정한다. 폰트 크기는 Figma 스케일(10/12/14/16/18/20/24/40)로 맞춘다.
-- 근거: 번들에 있는 폰트만 렌더된다. 두 경로를 두면 같은 앱에서 서로 다른 글꼴이 나온다.
-
-## D-07 파괴적 텍스트 색
-
-- 대상: 삭제/경고 라벨.
-- Figma: `#FF7171`, 흰 배경 대비 2.67:1 로 AA 미달.
-- 결정: 텍스트에는 red 600 `#C5031A`(6.17:1)를 쓴다. 채움(fill)으로 쓰이는 곳은 Figma 값 유지.
-- 근거: 같은 색을 텍스트와 채움에 함께 쓰면 텍스트가 읽히지 않는다.
-
-## D-08 보조 텍스트 색
-
-- 대상: 보조 문구, 플레이스홀더, 카운트 배지.
-- Figma: `#9E9E9E`(2.67:1), `#C4C4C4`(1.9:1). 둘 다 AA 미달.
-- 결정: 두 값 모두 grey 900 `#666666`(5.74:1)로 올린다.
-- 근거: 정보를 담은 텍스트는 4.5:1 을 넘겨야 한다. 색상 계열(grey)은 유지된다.
-
-## D-09 부모 이름 입력 필드
-
-- 대상: 1:4059 자녀 수 화면.
-- 모호한 점: Figma 프레임에는 부모 이름 입력이 없다. 그러나 이 필드는 2026-11-05 커밋 3893268 에서 추가된 출시 기능이다.
-- 결정: 필드를 삭제하지 않고, 자녀 수 카드 아래에 Figma 스트로크 행(52pt, r20, 16pt)으로 다시 그려 유지한다.
-- 근거: 디자인 동기화가 기존 기능 제거를 정당화하지 않는다.
-
-## D-10 선택 상태 표시
-
-- 대상: 1:4059 자녀 수 카드.
-- 모호한 점: Figma 는 선택된 카드 상태를 그리지 않았다.
-- 결정: 선택된 카드에 2pt 선택 링(`onboardingSelectionBorder`)을 표시한다.
-- 근거: 선택 UI 에서 피드백이 없으면 사용할 수 없다. Figma 가 그리지 않은 상태이므로 자체 결정으로 남긴다.
-
-## D-11 성별 선택지
-
-- 대상: 1:4076 자녀 프로필의 3분할 세그먼트(男の子 / 不明 / 女の子).
-- 모호한 점: 앱의 `Child.Gender` 에는 남/여 두 값만 있다. 不明 을 추가하면 저장 모델과 Firestore 필드가 바뀐다.
-- 결정: 세그먼트 UI 는 Figma 형태로 만들되 항목은 기존 두 값만 둔다.
-- 근거: 선택지 추가는 데이터 모델 변경이고, 이번 작업 범위는 화면 동기화다.
-
-## D-12 출생/출산예정 컨트롤
-
-- 대상: 자녀 프로필의 날짜 행.
-- 모호한 점: Figma 프레임에는 출생/출산예정 구분이 없지만, 이 값이 날짜 라벨(생일/출산예정일)을 결정한다.
-- 결정: 컨트롤을 유지하고 Figma 세그먼트 스타일을 재사용한다.
-- 근거: 제거하면 날짜 라벨의 의미가 사라진다.
-
-## D-13 부모 프로필 변형
-
-- 대상: 1:4088 / 1:4104 / 1:4120 (ママ/パパ 프로필).
-- 모호한 점: 앱에는 부모 프로필 편집 화면이 없다. 부모 이름은 자녀 수 화면에서 받는다.
-- 결정: 이번 범위에서 부모 프로필 화면을 만들지 않는다.
-- 근거: 없는 화면을 새로 만드는 것은 UI 동기화가 아니라 신규 기능이다.
-
-## D-14 가이드 상세 히어로 이미지
-
-- 대상: 1:4182 등 상세 프레임 상단의 375x255 히어로.
-- 모호한 점: Guide 데이터에 이미지 필드가 없다. 앱에 있는 12개 `todoset_*` 자산과 가이드를 잇는 규칙이 Figma 에 없다.
-- 결정: 이번 범위에서는 히어로를 넣지 않는다. 제목/본문/버튼만 Figma 값을 따른다.
-- 근거: 가이드 id → 자산 매핑은 콘텐츠 결정이고, 잘못 매핑하면 엉뚱한 사진이 노출된다.
-
-## D-15 콘텐츠 화면의 가이드 개수
-
-- 대상: 1:4363 `contents` 프레임의 카드 12개.
-- 모호한 점: 앱은 지역/연령에 맞는 가이드만 노출한다. 일본 기준 현재 2개다.
-- 결정: 카드 디자인(327x140, r28, 128pt 사진 타일)은 Figma 를 따르고, 개수는 데이터에 맡긴다. 10개 가이드 정의를 새로 쓰지 않는다.
-- 근거: 없는 가이드를 화면에 채우려면 실제 할 일 데이터를 창작해야 하고, 그것은 UI 동기화가 아니다. 빈 상태는 기존 안내 문구로 처리한다.
-
-## D-16 출시 시점
-
-- 대상: TestFlight dev 업로드.
-- 모호한 점: 사용자가 물음에 답하지 않았다.
-- 결정: 메인 목록/콘텐츠/상태/신규편집/필터/설정이 Figma 로 개편되고 게이트가 통과할 때까지 업로드하지 않는다.
-- 근거: 한 빌드에 구 디자인과 신 디자인이 섞이면 검증자에게 혼란을 준다. 원래 요청 조건(개편 완료 + 게이트 통과)과도 일치한다.
-
-
-## D-17 온보딩 단계 표시 제거
-
-- 대상: 자녀 수, 자녀 프로필, 가이드 선택 화면의 상단 단계 표시(뒤로 텍스트 + Step N of M + 진행 바).
-- 모호한 점: Figma 프레임에는 단계 표시가 없다. 그런데 이 표시는 진행 상황을 알려 주는 장치였다.
-- 결정: 단계 표시를 제거하고, 뒤로 가기는 Figma 형태(32pt 원형 버튼)로 대체한다. 자녀 프로필 화면은 하단 좌우 버튼이 뒤로/다음 역할을 한다.
-- 근거: 화면 구조를 Figma 와 맞추면서 되돌아갈 수단은 유지한다. 진행률 자체는 화면 수가 줄어 체감 이득이 작다.
-
-## D-18 탭바 다크 모드
-
-- 대상: 커스텀 탭바 배경/아이콘 색.
-- 모호한 점: Figma 는 라이트 프레임만 준다. `UITabBarAppearance` 는 한 번 색을 받으면 외관 전환에 반응하지 않는다.
-- 결정: 배경/비활성/활성 색을 모두 trait 클로저로 넘겨 다크에서 크림 대신 어두운 표면, 활성 색은 밝은 적분홍을 쓴다.
-- 근거: 고정 색은 D-02(다크 모드 보존)와 충돌한다. 독립 리뷰 M1 이 같은 지점을 지적했다.
-
-
-## D-19 가이드 타일 아이콘 글리프 누락
-
-- 대상: 콘텐츠 목록, 가이드 선택, 상태 화면의 가이드 아이콘 타일.
-- 증상: 이모지가 아니라 물음표 상자(미지원 글리프)로 그려진다.
-- 확인한 사실: 번들 JSON의 `icon` 값은 실제 이모지다(예: U+1F37C). `Guide` 는 Codable 이고 icon 을 덮어쓰는 커스텀 디코더가 없다. 렌더 지점은 `Text(guide.icon)` 이며 `Image(systemName:)` 가 아니다. 폰트를 `.system(size: 48)` 로 바꿔도 결과가 같다. 루트에 전역 폰트 오버라이드가 없다.
-- 결정: 이번 브랜치에서는 고치지 않는다. 원인을 확정하지 못한 채 코드를 더 흔드는 것이 더 위험하다.
-- 가설: 시뮬레이터 런타임에 컬러 이모지 폰트가 없을 가능성. 기기 또는 다른 OS 런타임에서 확인이 필요하다.
-- 재현: 가이드 선택 화면을 캡처하면 128pt 타일에 물음표 상자가 보인다.
-
-## D-20 릴리스 영수증은 만들지 않는다
-
-- 대상: TestFlight 배포 게이트(`scripts/tf-deploy.sh` 의 `FamilyCreateReleaseCheckpoint`).
-- 모호한 점: 여섯 게이트(`strict_lint, architecture, test_only, debug_build, release_build, local_build`)의 명령 매핑이 저장소 어디에도 없다. 스크립트, 테스트, `docs/policies/operations/` 를 모두 확인했다.
-- 결정: 명령을 추측해서 영수증을 만들지 않는다. 배포는 이 저장소 밖의 릴리스 파이프라인에 맡긴다.
-- 근거: 영수증은 "무엇을 실행했는지"를 주장하는 산출물이다. 매핑을 모르는 채 만들면 통과하더라도 사실과 다른 기록이 된다.
-- 대신 확인한 것: `local-build.sh` 전체 통과(커버리지 83.4%), SwiftLint strict 0건, ParentodoTests 1257건, Debug/Release 빌드 성공.
-
-## D-21 다크 모드 제거
-
-- 대상: 앱 전체 화면(로그인, 온보딩, 튜토리얼, 홈, 설정).
-- 모호한 점: Figma 는 라이트 프레임만 준다. D-02 는 시스템 다크 모드에 맞춰 다크/고대비 토큰을 쓰기로 했고, D-18 은 탭바까지 다크에 맞췄다.
-- 증상: `verify-onboarding` 이 만든 기록에서 로그인과 온보딩 화면이 검게 나왔다. 앱 소스에도 `Info.plist` 에도 강제 다크가 없었고, 시뮬레이터가 다크 외관이어서 시스템 배경색(`systemBackground`)이 검게 그려진 것이 원인이었다.
-- 결정: `Info.plist` 에 `UIUserInterfaceStyle = Light` 를 넣어 앱 전체를 라이트로 고정한다. D-02 와 D-18 을 대체한다.
-- 근거: 디자인 원본은 라이트 프레임뿐이고 다크 값은 파생값이었다. 화면별 대응 대신 앱 수준에서 한 번 끄면 로그인·온보딩·홈이 같은 기준을 쓴다.
-- 영향: `OnboardingTokens.swift` 와 `DSColor.swift` 의 다크 분기는 도달하지 않는다. 토큰 정리는 별도 작업으로 남긴다.
-- 토큰 유지 결정(2026-11-06): 다크 값은 의도적으로 유지한다. `DSColor.swift` 는 `tokens/tokens.json` 에서 생성되는 파일이라 손으로 고쳐도 `scripts/generate-tokens.js` 재생성에서 되살아나고, `scripts/preflight/checks.sh` 의 `--check` 가 드리프트를 실패로 잡는다. 값을 지우려면 DTCG 스키마와 생성기를 함께 바꿔야 하는데, 런타임에 도달하지 않는 값이라 얻는 것이 없다. 다시 다크를 지원할 때 되살릴 근거이기도 하다.
-
-## D-22 Activity 탭과 activity 데이터 제거
-
-- 대상: 하단 탭 바의 Activity 탭, `family/{familyId}/activities/{activityId}` 컬렉션, 그 컬렉션을 쓰던 Cloud Functions 경로.
-- 모호한 점: Figma 계획은 커스텀 4탭(Home, Guides, Status, Settings)이고 `docs/figma-sync/README.md` 도 그렇게 적고 있다. 그런데 구현은 5탭이었고, activity 문서는 피드 데이터이면서 동시에 변경 요청의 멱등 영수증 역할도 겸했다.
-- 결정: Activity 탭을 제거하고 그 데이터도 함께 제거한다. 제품 오너가 화면과 데이터를 같이 지우라고 결정했다. 서버·Rules·문서는 이 결정을 따르고, 앱 화면은 iOS 레인이 처리한다.
-- 근거: 디자인 원본에 없는 화면이다. 피드가 사라지면 activity 문서를 읽는 곳이 없고, 쓰기만 남기면 저장 비용과 개인정보 표면만 커진다.
-- 영향:
-  - `functions/src` 의 activity writer 9곳(status, archive, restore, hard delete 참조 정리, guide 구독 해지, 커스텀 Todo, chain shift, anchor 재계산 요약, guide upgrade finalize, member cascade)을 제거했다.
-  - `parentodo-ios/firestore.rules` 의 `match /activities/{activityId}` 와 구독 생성 시 activity 존재 조건을 제거했다. `firestore.indexes.json` 에는 activity 색인이 없어 색인 변경은 없다.
-  - 기존 문서는 `scripts/delete-activity-collection.js` 로 지운다. 기본값은 삭제 없이 family별 개수만 세는 dry-run 이고 `--apply` 를 줘야 실제로 지운다.
-  - 대가: activity 문서가 재시도 영수증을 겸했으므로 같은 변경 요청을 다시 보내면 이전 응답 replay 대신 `stale_updated_at` (`failed-precondition`) 으로 거부된다. 서버는 이 오류를 클라이언트의 terminal `stale` 분류로 넘기고, durable `operations/{operationId}` 등록 검증은 그대로 둔다.
-  - 문서: `docs/policies/domain/firestore-data-model-contract.md` 와 탭을 5개로 적던 화면 문서를 4탭 기준으로 고쳤다.
-
-## D-23 로그인 화면: 전면 히어로 + 하단 시트
-
-- 대상: 로그인 화면(`LoginView`, `LoginSubViews`).
-- 모호한 점: Screens 캔버스에 로그인 프레임이 없다. start(`1:4032`)만 있고, 현재 로그인은 `start_hero` 를 120pt 높이로 그려 세로 띠(약 57pt 폭)로 잘려 보인다.
-- 결정: start 의 전면 히어로 조형을 로그인에 이어 붙인다. `start_hero` 를 화면 전체 배경으로 깔고, 워드마크와 "Please sign in" 을 `onboardingHeroInk`(#503F36, 배경 위 6.9:1)로 상단에 두고, 화면 중간부터 크림 시트(상단 r36)가 올라와 소셜·이메일·주 행동을 담는다. 주 행동은 시트 하단의 핑크 캡슐(`#FFAAAA` + `#242424`)이다.
-- 근거: Figma 에 없는 화면이므로 새 시각 체계를 발명하지 않고 start 의 어휘를 재사용한다. 대안 B(배너+폼)는 인형을 다시 자르고, C(히어로 없음)는 브랜드 자산을 지운다. 비교와 측정값은 [[login-redesign]] 에 남겼다.
-- 영향: `OnboardingTokens.swift` 에 `onboardingHeroInk` 추가. 접근성 식별자 6개는 그대로 둔다. 라이트 고정은 D-21 유지.
-- 소셜 순서 변경: 애플 → 구글. Apple HIG 의 "다른 제공자보다 최소 동등한 노출"을 따른다. 기존 사용자는 구글 버튼을 첫 번째로 기억하므로 순서 기대가 바뀐다. 그 대신 애플 네이티브 검정 버튼이 그룹의 닻이 되고, 애플·구글은 같은 52pt 높이·같은 간격으로 동등한 무게를 유지한다.
-- 시트 높이: 펠트 책이 시트에 가리지 않도록 안내문을 시트 밖으로 옮겅 시트 내용을 46pt 줄였다. 시트 상단은 화면의 약 58% 높이에 온다. 일러스트를 더 자르지는 않는다.
-
-## D-24 증가 대비(Increased Contrast) 로그인 표면 미지원 (보류)
-
-- 대상: 로그인 시트의 이메일 필드와 구글 버튼 채움(`Color.white`).
-- 모호한 점: 시맨틱 토큰은 고대비 값을 갖지만, 이 두 표면은 고정 흰색이라 Increase Contrast 에서 바뀌지 않는다.
-- 결정: 이번 후속 수정에서는 보류한다. 화면 코드에서 흰색을 의미 토큰으로 바꾸려면 토큰 소스(`tokens/tokens.json`)에 표면 고대비 단계를 추가하고 `scripts/generate-tokens.js` 로 `DSColor.swift` 를 재생성해야 한다. 생성 파일을 손으로 고치는 것은 금지되어 있다.
-- 후속 작업: `tokens.json` 의 표면 계열에 high-contrast 변형을 추가하고 생성기를 돌린 뒤, 필드와 구글 버튼 채움을 그 토큰으로 교체한다. 그 뒤 로그인 시트를 고대비로 다시 캡처해 확인한다.
-- 근거: 앱은 라이트 고정(D-21)이고 기본 외관 대비는 모두 기준을 넘는다. 고대비는 별도 토큰 단계가 필요한 소스 변경이라 이번 화면 수정(항목 1, 2, 3, 6, 7)과 분리한다.
-
-## D-25 비활성 주 행동 버튼의 대비
-
-- 대상: 로그인 시트의 주 행동 캡슐(`login-send-link-button`) 비활성 상태.
-- 문제: `.plain` 버튼 스타일이 비활성 라벨에 약 50% 불투명도를 적용해 토큰 `#666666` 이 화면에서 `#AFAEAC` 로 그려졌다. 채움 `#F7F7F7` 은 크림 시트 `#F8F6EC` 와 1.01:1 이라 컨트롤 윤곽도 보이지 않았다. 캡처 측정값은 라벨/채움 2.07:1 이다.
-- 결정: 비활성 채움은 기존 `onboardingBorder`(#E3E3E3, 시트 대비 1.18:1), 라벨은 기존 `onboardingPrimaryActionDisabledForeground`(#666666, 채움 대비 4.47:1)를 쓴다. 새 hex 를 만들지 않고 생성 파일도 건드리지 않는다. `LoginCapsuleButtonStyle` 로 `.plain` 스타일의 자동 흐림을 없애 토큰 값이 그대로 렌더되게 한다. 활성 상태는 그대로 `#FFAAAA` + `#242424` (8.56:1)다.
-- 근거: 비활성은 회색 캡슐과 회색 글자로 읽히고, 활성 핑크 캡슐과 한눈에 구분된다. 라벨 대비는 3:1 기준을 넘는다.
-- VoiceOver: XCUITest 에서 이메일이 빈 상태로 `login-send-link-button` 의 `isEnabled` 가 false, 입력 후 true 임을 단언해 접근성 트리의 비활성 상태를 확인했다.
-
-## D-26 로그인 제공자 버튼의 글꼴 일치
-
-- 대상: 로그인 시트의 "Sign in with Apple"(`ASAuthorizationAppleIDButton`)과 "Sign in with Google"(커스텀 행).
-- 모호한 점: Apple 네이티브 버튼은 시스템 폰트(SF)로 그려지고 Google 행은 `.zenMaruMedium(16, relativeTo: .headline)` 으로 그려져, 나란히 놓으면 글꼴과 크기가 다르다. D-23 은 Apple 네이티브 버튼을 소셜 그룹의 닻으로 유지하도록 정했다.
-- 결정: Apple 버튼은 네이티브 `ASAuthorizationAppleIDButton` 을 유지하고, Google 행의 라벨만 시스템 폰트 19pt medium(`@ScaledMetric`, `.headline` 기준)으로 바꾼다. 레이아웃·접근성 식별자·라이트 고정은 건드리지 않는다.
-- 근거: Sign in with Apple HIG 는 제공된 브랜드 버튼 모양과 동등한 노출을 요구한다. Apple 버튼을 커스텀 zenMaru 컨트롤로 바꾸면 심사 리스크가 생긴다. Google 행에는 그런 브랜드 버튼 규칙이 없으므로 시스템 폰트로 맞추는 쪽이 리스크 없이 두 버튼을 같은 무게로 보이게 한다. 대가는 Google 라벨에서 zenMaru 음색이 사라지는 것이다.
+| ID | 제목 | 상태 | 요약 | 파일 |
+|----|------|------|------|------|
+| D-01 | 주요 버튼의 전경색 | 채택 | 캡슐 버튼 배경 `#FFAAAA` 유지, 라벨은 `#242424` | [D-01-primary-button-foreground.md](decisions/D-01-primary-button-foreground.md) |
+| D-02 | 다크 모드 | 대체됨 (D-21) | 다크 모드에서 기존 다크·고대비 토큰 유지 | [D-02-dark-mode.md](decisions/D-02-dark-mode.md) |
+| D-03 | Zen Maru Gothic 900 | 채택 | weight 900 은 Bold(700)로 매핑, 폰트 추가 없음 | [D-03-zen-maru-gothic-900.md](decisions/D-03-zen-maru-gothic-900.md) |
+| D-04 | 기준 스크린샷의 출처 | 채택 | 기준은 Figma REST API 현재 노드, 스크린샷은 커밋하지 않음 | [D-04-reference-screenshot-source.md](decisions/D-04-reference-screenshot-source.md) |
+| D-05 | 램프에 없는 화면 색 | 채택 | 화면에 쓰인 색을 의미 토큰 기준으로, 램프는 문서로 | [D-05-off-ramp-screen-colors.md](decisions/D-05-off-ramp-screen-colors.md) |
+| D-06 | 폰트 적용 경로 | 채택 | `Font.zenMaru` 계열을 단일 폰트 경로로, `DSFont` 정정 | [D-06-font-path.md](decisions/D-06-font-path.md) |
+| D-07 | 파괴적 텍스트 색 | 채택 | 파괴적 텍스트는 red 600 `#C5031A`, 채움은 Figma 값 | [D-07-destructive-text-color.md](decisions/D-07-destructive-text-color.md) |
+| D-08 | 보조 텍스트 색 | 채택 | 보조 텍스트를 grey 900 `#666666` 으로 올림 | [D-08-secondary-text-color.md](decisions/D-08-secondary-text-color.md) |
+| D-09 | 부모 이름 입력 필드 | 채택 | 부모 이름 필드를 Figma 스트로크 행으로 유지 | [D-09-parent-name-field.md](decisions/D-09-parent-name-field.md) |
+| D-10 | 선택 상태 표시 | 채택 | 선택 카드에 2pt 선택 링 표시 | [D-10-selection-state.md](decisions/D-10-selection-state.md) |
+| D-11 | 성별 선택지 | 채택 | 세그먼트 UI 는 Figma 형태, 항목은 기존 두 값 | [D-11-gender-options.md](decisions/D-11-gender-options.md) |
+| D-12 | 출생/출산예정 컨트롤 | 채택 | 출생·출산예정 컨트롤 유지, 세그먼트 스타일 재사용 | [D-12-birth-due-date-control.md](decisions/D-12-birth-due-date-control.md) |
+| D-13 | 부모 프로필 변형 | 채택 | 부모 프로필 화면은 이번 범위에서 만들지 않음 | [D-13-parent-profile-variants.md](decisions/D-13-parent-profile-variants.md) |
+| D-14 | 가이드 상세 히어로 이미지 | 채택 | 가이드 히어로 이미지는 이번 범위에서 제외 | [D-14-guide-hero-image.md](decisions/D-14-guide-hero-image.md) |
+| D-15 | 콘텐츠 화면의 가이드 개수 | 채택 | 카드 디자인은 Figma, 개수는 데이터에 맡김 | [D-15-content-guide-count.md](decisions/D-15-content-guide-count.md) |
+| D-16 | 출시 시점 | 채택 | 개편 완료와 게이트 통과 전까지 TestFlight 업로드 안 함 | [D-16-release-timing.md](decisions/D-16-release-timing.md) |
+| D-17 | 온보딩 단계 표시 제거 | 채택 | 단계 표시 제거, 뒤로 가기는 원형 버튼으로 대체 | [D-17-onboarding-step-indicator.md](decisions/D-17-onboarding-step-indicator.md) |
+| D-18 | 탭바 다크 모드 | 대체됨 (D-21) | 탭바 색을 trait 클로저로 넘겨 다크 모드 대응 | [D-18-tabbar-dark-mode.md](decisions/D-18-tabbar-dark-mode.md) |
+| D-19 | 가이드 타일 아이콘 글리프 누락 | 보류 | 가이드 타일 글리프 누락, 원인 미확정으로 보류 | [D-19-guide-tile-icon-glyph.md](decisions/D-19-guide-tile-icon-glyph.md) |
+| D-20 | 릴리스 영수증은 만들지 않는다 | 채택 | 릴리스 영수증을 만들지 않고 외부 파이프라인에 맡김 | [D-20-no-release-receipt.md](decisions/D-20-no-release-receipt.md) |
+| D-21 | 다크 모드 제거 | 채택 | `UIUserInterfaceStyle = Light` 로 앱 전체 라이트 고정 | [D-21-remove-dark-mode.md](decisions/D-21-remove-dark-mode.md) |
+| D-22 | Activity 탭과 activity 데이터 제거 | 채택 | Activity 탭과 activity 데이터, 서버 경로 제거 | [D-22-remove-activity-tab.md](decisions/D-22-remove-activity-tab.md) |
+| D-23 | 로그인 화면: 전면 히어로 + 하단 시트 | 채택 | 로그인에 전면 히어로와 하단 시트 적용 | [D-23-login-hero-bottom-sheet.md](decisions/D-23-login-hero-bottom-sheet.md) |
+| D-24 | 증가 대비(Increased Contrast) 로그인 표면 미지원 (보류) | 보류 | 증가 대비 로그인 표면은 토큰 작업으로 분리해 보류 | [D-24-increased-contrast-login.md](decisions/D-24-increased-contrast-login.md) |
+| D-25 | 비활성 주 행동 버튼의 대비 | 채택 | 비활성 주 행동 캡슐은 회색 채움과 `#666666` 라벨 | [D-25-disabled-primary-action-contrast.md](decisions/D-25-disabled-primary-action-contrast.md) |
+| D-26 | 로그인 제공자 버튼의 글꼴 일치 | 채택 | Apple 네이티브 버튼 유지, Google 라벨만 시스템 폰트 | [D-26-login-provider-button-font.md](decisions/D-26-login-provider-button-font.md) |
+| D-27 | 결정 로그를 결정별 파일로 분리 | 채택 | 결정 하나를 파일 하나로, `design-decisions.md` 는 인덱스 | [D-27-split-decision-log.md](decisions/D-27-split-decision-log.md) |
