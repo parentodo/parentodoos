@@ -40,11 +40,11 @@ log "Using the separately verified dev/build commit: $(git rev-parse HEAD)"
 
 validate_release_gate
 log "Deploying Cloud Functions..."
-firebase deploy --only functions --project "$PROJECT_ID"
+firebase deploy --only functions --project "$PROJECT_ID" --non-interactive
 
 validate_release_gate
 log "Deploying parentodo-dev Firestore Rules..."
-firebase deploy --only firestore:parentodo-dev --project "$PROJECT_ID"
+firebase deploy --only firestore:parentodo-dev --project "$PROJECT_ID" --non-interactive
 
 validate_release_gate
 log "Building and uploading the dev app to TestFlight..."

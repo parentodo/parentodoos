@@ -161,7 +161,7 @@ done
 
 # ── Scan isolated worktree DerivedData ──────────────────────────────────────
 if [ "$PRUNE_WORKTREES" = true ]; then
-  for dd in "$WORKTREE_DERIVED_DATA_ROOT"/wt-*/; do
+  for dd in "$WORKTREE_DERIVED_DATA_ROOT"/wt-*/ /tmp/release-gate-dd*/; do
     [ -d "$dd" ] || continue
 
     if is_active_worktree_cache "$dd"; then
