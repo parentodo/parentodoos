@@ -175,4 +175,14 @@ struct TodoOperationPayloadCodecTests {
         #expect(TodoRepository.guideTodoOperationSnapshot(legacy)?.id == payload.id)
     }
 
+    @Test("REQ-005 guide acknowledgement update omits attempt_count")
+    func guideAcknowledgementUpdateOmitsAttemptCount() {
+        let update = TodoRepository.guideAcknowledgementUpdate()
+
+        #expect(Set(update.keys) == Set(["state", "last_error_code", "updated_at"]))
+        #expect(update["attempt_count"] == nil)
+        #expect(update["state"] as? String == TodoMutationState.acknowledged.rawValue)
+        #expect(update["last_error_code"] is NSNull)
+        #expect(update["updated_at"] is FieldValue)
+    }
 }
