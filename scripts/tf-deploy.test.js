@@ -14,7 +14,7 @@ const localBuildPath = path.join(__dirname, "local-build.sh");
 const localBuildSource = fs.readFileSync(localBuildPath, "utf8");
 const rulesTestConfigPath = path.join(__dirname, "..", "firebase.rules-test.json");
 const rulesTestConfig = JSON.parse(fs.readFileSync(rulesTestConfigPath, "utf8"));
-const gates = ["strict_lint", "architecture", "test_only", "debug_build", "release_build", "local_build"];
+const gates = ["strict_lint", "architecture", "local_build", "app_build"];
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, { encoding: "utf8", ...options });
@@ -207,10 +207,10 @@ test("tf-deploy deploys only the dev Firebase and app targets", () => {
   assert.equal(rulesTestConfig.firestore.rules, "parentodo-ios/firestore.rules");
   assert.equal(rulesTestConfig.functions.source, "functions");
   assert.match(source, /PROJECT_ID="parentodo-4e4c6"/);
-  assert.match(source, /firebase deploy --only functions --project "\$PROJECT_ID"/);
+  assert.match(source, /firebase deploy --only functions --project "\$PROJECT_ID" --non-interactive/);
   assert.deepEqual(
     source.match(/^firebase deploy[^\n]*$/gm)?.filter((command) => command.includes("firestore")),
-    ['firebase deploy --only firestore:parentodo-dev --project "$PROJECT_ID"'],
+    ['firebase deploy --only firestore:parentodo-dev --project "$PROJECT_ID" --non-interactive'],
   );
   assert.match(source, /bundle exec fastlane dev skip_tests:true/);
   assert.doesNotMatch(source, /fastlane release/);
@@ -250,8 +250,8 @@ test("valid packet deploys Functions then parentodo-dev Rules then Fastlane", ()
     const { result, calls } = runDeploy(fixture);
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(calls, [
-      "firebase deploy --only functions --project parentodo-4e4c6",
-      "firebase deploy --only firestore:parentodo-dev --project parentodo-4e4c6",
+      "firebase deploy --only functions --project parentodo-4e4c6 --non-interactive",
+      "firebase deploy --only firestore:parentodo-dev --project parentodo-4e4c6 --non-interactive",
       "bundle exec fastlane dev skip_tests:true",
     ]);
   } finally {
