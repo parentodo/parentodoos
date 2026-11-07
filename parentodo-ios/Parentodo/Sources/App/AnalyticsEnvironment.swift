@@ -13,17 +13,6 @@ extension EnvironmentValues {
 
 extension AnalyticsScreen {
 
-    init?(flow: AppState.AppFlow) {
-        switch flow {
-        case .splash: self = .splash
-        case .start: self = .start
-        case .login: self = .login
-        case .tutorial: self = .tutorial
-        case .att: self = .att
-        case .onboarding, .main: return nil
-        }
-    }
-
     init(tab: MainTab) {
         switch tab {
         case .home: self = .tabHome

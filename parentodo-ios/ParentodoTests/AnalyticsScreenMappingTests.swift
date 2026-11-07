@@ -4,17 +4,6 @@ import Testing
 @Suite("AnalyticsScreenMapping")
 struct AnalyticsScreenMappingTests {
 
-    @Test("every AppFlow case maps to its screen, containers map to nil")
-    @MainActor func flowMapping() {
-        #expect(AnalyticsScreen(flow: .splash) == .splash)
-        #expect(AnalyticsScreen(flow: .start) == .start)
-        #expect(AnalyticsScreen(flow: .login) == .login)
-        #expect(AnalyticsScreen(flow: .tutorial) == .tutorial)
-        #expect(AnalyticsScreen(flow: .att) == .att)
-        #expect(AnalyticsScreen(flow: .onboarding) == nil)
-        #expect(AnalyticsScreen(flow: .main) == nil)
-    }
-
     @Test("every MainTab case maps to its tab screen")
     @MainActor func tabMapping() {
         for tab in MainTab.allCases {
@@ -45,7 +34,7 @@ struct AnalyticsScreenMappingTests {
 
     @Test("screen set is exactly the tracked screens")
     func screenCount() {
-        #expect(AnalyticsScreen.allCases.count == 14)
+        #expect(AnalyticsScreen.allCases.count == 23)
     }
 
     @Test("raw values are unique")

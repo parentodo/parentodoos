@@ -22,11 +22,14 @@ struct RootView: View {
             switch appState.currentFlow {
             case .splash:
                 SplashView()
+                    .analyticsScreen(.splash)
             case .start:
                 StartView()
+                    .analyticsScreen(.start)
             case .login:
                 if let vm = loginViewModel {
                     LoginView(viewModel: vm, authRepository: authRepository)
+                        .analyticsScreen(.login)
                 }
             case .onboarding:
                 OnboardingFlowView(
@@ -38,11 +41,13 @@ struct RootView: View {
                 )
             case .tutorial:
                 TutorialView()
+                    .analyticsScreen(.tutorial)
             case .att:
                 ATTPromptView(
                     userRepository: userRepository,
                     uid: appState.currentUserUID ?? ""
                 )
+                .analyticsScreen(.att)
             case .main:
                 MainTabView(
                     authRepository: authRepository,
@@ -56,9 +61,6 @@ struct RootView: View {
             value: appState.currentFlow
         )
         .onChange(of: appState.currentFlow) { old, new in
-            if let screen = AnalyticsScreen(flow: new) {
-                analytics.track(screen: screen)
-            }
             // Only reset on logout (from .main to .login)
             if old == .main && new == .login {
                 loginViewModel = LoginViewModel(

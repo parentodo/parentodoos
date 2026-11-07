@@ -13,4 +13,13 @@ enum AnalyticsScreen: String, CaseIterable, Sendable {
     case onboardingChildCount = "onboarding_child_count"
     case onboardingChildProfile = "onboarding_child_profile"
     case onboardingGuideSelection = "onboarding_guide_selection"
+    case onboardingCompletion = "onboarding_completion"
+    case onboardingSaving = "onboarding_saving"
+    case sheetNewTodo = "sheet_new_todo"
+    case sheetFilter = "sheet_filter"
+    case sheetArchived = "sheet_archived"
+    case sheetScheduleEdit = "sheet_schedule_edit"
+    case sheetCompletionDate = "sheet_completion_date"
+    case sheetGuideDetail = "sheet_guide_detail"
+    case pushSettingsDebug = "push_settings_debug"
 }
