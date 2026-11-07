@@ -312,4 +312,26 @@ final class ScheduleShiftServiceTests: XCTestCase {
 
         XCTAssertEqual(result.first?.windowStart, "2026-05-29")
     }
+
+    func testChainOrderUsesSortOrderWithinTheSameWindow() {
+        let first = makeTodo(
+            id: "first", sortOrder: 1_000,
+            windowStart: "2026-06-01", windowEnd: "2026-06-01",
+            createdAt: Date(timeIntervalSince1970: 2_000)
+        )
+        let second = makeTodo(
+            id: "second", sortOrder: 2_000,
+            windowStart: "2026-06-01", windowEnd: "2026-06-01",
+            createdAt: Date(timeIntervalSince1970: 1_000)
+        )
+        XCTAssertTrue(ScheduleShiftService.windowStartThenSortOrder(first, second))
+        XCTAssertFalse(ScheduleShiftService.windowStartThenSortOrder(second, first))
+    }
+
+    func testChainOrderBreaksSortOrderTiesById() {
+        let a = makeTodo(id: "a", sortOrder: 1_000, windowStart: "2026-06-01", windowEnd: "2026-06-01")
+        let b = makeTodo(id: "b", sortOrder: 1_000, windowStart: "2026-06-01", windowEnd: "2026-06-01")
+        XCTAssertTrue(ScheduleShiftService.windowStartThenSortOrder(a, b))
+        XCTAssertFalse(ScheduleShiftService.windowStartThenSortOrder(b, a))
+    }
 }

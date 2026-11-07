@@ -403,6 +403,8 @@ func shiftChain(_ todo: inout Todo, by delta: DateComponents) {
 
 chain 대상 판정: **`resolvedWindow.start > edited.resolvedWindow.start` (chronologically 이후)**. `sort_order`가 아님.
 
+**정렬 tie-break (후속 결정)**: 동일 `window_start`(같은 기간) 안에서는 `sort_order ASC`로 정렬하고, `sort_order`가 없으면 마지막(`Int.max`)에 둔다. `sort_order`까지 같으면 `todo_id` ASC로 총 순서를 보장한다. `created_at`은 chain 범위 판정의 tiebreak로 사용하지 않는다. 클라이언트 `ScheduleShiftService.windowStartThenSortOrder`와 `commitChainShift` callable이 같은 순서를 사용한다.
+
 #### 패턴 ③ 본인 intent 확정 (Round 5)
 
 **결정**: withChain에서 편집 대상 Todo **본인**의 `shift_intent`는 별도 선택지가 아니라, 위 `shiftChain` 전파 규칙을 본인에게도 동일하게 적용해 **결정론적으로 유도**한다:

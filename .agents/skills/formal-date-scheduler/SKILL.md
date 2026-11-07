@@ -49,7 +49,7 @@ Two candidate properties from the lane brief are not promised by the Round 5 doc
   - `parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift`
   - `functions/src/lifecycle.js` (`planChainShiftCommit`)
   - `functions/src/chain-shift.js`
-- **Sync commit**: `f553664` is the last commit touching these files; the model was run on that tree. If `git log f553664..HEAD -- <covered files>` is non-empty, re-run the check before claiming verification.
+- **Sync commit**: `0f2e878` is the last commit touching these files; the model was run on that tree. If `git log 0f2e878..HEAD -- <covered files>` is non-empty, re-run the check before claiming verification.
 - **Model scope**: 3 Todos, `MaxSteps = 4`, deltas `{1, 7}`, occurrence days `{0, 3, 7, 14, 30}`.
 - **State count**: 187,669 distinct states (554,101 generated, depth 5).
 

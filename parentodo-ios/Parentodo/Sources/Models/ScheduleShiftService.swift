@@ -111,7 +111,7 @@ enum ScheduleShiftService {
 
         // sortOrder is a subscription sequence axis, independent from window.
         // Chain shift only changes the shifted windows and shiftIntent.
-        return changed.sorted(by: windowStartThenCreatedAt)
+        return changed.sorted(by: windowStartThenSortOrder)
     }
 
     static func shiftWithChain(
@@ -133,7 +133,7 @@ enum ScheduleShiftService {
     /// first same-window item moves the whole same-window run while a later
     /// same-window target leaves earlier siblings unchanged.
     private static func isAtOrAfterTarget(_ candidate: Todo, target: Todo) -> Bool {
-        candidate.id == target.id || !windowStartThenCreatedAt(candidate, target)
+        candidate.id == target.id || !windowStartThenSortOrder(candidate, target)
     }
 
     // MARK: - Shift Solo
@@ -219,25 +219,15 @@ enum ScheduleShiftService {
 
     // MARK: - Helpers
 
-    /// Sort comparator: windowStart ascending, then createdAt ascending, then id ascending.
-    /// Deterministic tie-break — input order does not affect the result.
-    /// - Todos with nil createdAt sort after those with a value.
-    /// - When windowStart and createdAt both tie, `id` ascending breaks the tie.
-    ///   This makes the sort **total** (total order), so callers observing the
-    ///   post-shift ordering get identical results regardless of input ordering.
-    static func windowStartThenCreatedAt(_ a: Todo, _ b: Todo) -> Bool {
+    /// Sort comparator: windowStart ascending, then sortOrder ascending, then id ascending.
+    /// `sortOrder` defaults to `Int.max` when absent, so missing values sort last.
+    /// `id` keeps the order total and deterministic; `createdAt` does not decide chain scope.
+    static func windowStartThenSortOrder(_ a: Todo, _ b: Todo) -> Bool {
         if a.windowStart != b.windowStart {
             return a.windowStart < b.windowStart
         }
-        switch (a.createdAt, b.createdAt) {
-        case let (aDate?, bDate?):
-            if aDate != bDate { return aDate < bDate }
-        case (nil, .some):
-            return false  // nil sorts after non-nil
-        case (.some, nil):
-            return true   // non-nil sorts before nil
-        case (nil, nil):
-            break  // fall through to id tie-break
+        if a.sortOrder != b.sortOrder {
+            return a.sortOrder < b.sortOrder
         }
         return a.id < b.id
     }
