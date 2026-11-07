@@ -37,6 +37,47 @@ function authHeaders() {
   };
 }
 
+function traceCorrelationFields(id, spanContext) {
+  return {
+    "logging.googleapis.com/trace": `projects/${id}/traces/${spanContext.traceId}`,
+    "logging.googleapis.com/spanId": spanContext.spanId,
+    "logging.googleapis.com/trace_sampled": (spanContext.traceFlags & 1) === 1,
+  };
+}
+
+function activeSpanContext() {
+  const { trace, context } = require("@opentelemetry/api");
+  const span = trace.getSpan(context.active());
+  return span && span.spanContext();
+}
+
+// Cloud Functions' own logger writes JSON straight to stdout and never goes through console, so the
+// callable verification lines carried no trace id while our console lines did. Decorate stdout too.
+function installStdoutCorrelation(id) {
+  const original = process.stdout.write.bind(process.stdout);
+  process.stdout.write = function (chunk, ...rest) {
+    const spanContext = activeSpanContext();
+    if (!spanContext || !spanContext.traceId || typeof chunk !== "string"
+      || !chunk.trimStart().startsWith("{")) {
+      return original(chunk, ...rest);
+    }
+    try {
+      const parsed = JSON.parse(chunk);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)
+        || "logging.googleapis.com/trace" in parsed) {
+        return original(chunk, ...rest);
+      }
+      const suffix = chunk.endsWith("\n") ? "\n" : "";
+      return original(
+        JSON.stringify({ ...parsed, ...traceCorrelationFields(id, spanContext) }) + suffix,
+        ...rest,
+      );
+    } catch (error) {
+      return original(chunk, ...rest);
+    }
+  };
+}
+
 function installLogCorrelation(id) {
   const { trace, context } = require("@opentelemetry/api");
   for (const level of ["log", "info", "warn", "error", "debug"]) {
@@ -106,6 +147,7 @@ function start() {
     instrumentations: [new HttpInstrumentation(), new GrpcInstrumentation()],
   });
   installLogCorrelation(id);
+  installStdoutCorrelation(id);
 
   enabled = true;
   shutdown = () =>

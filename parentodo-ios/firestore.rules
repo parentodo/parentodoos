@@ -791,7 +791,8 @@ service cloud.firestore {
     function validCustomTodoCreateOperationPayload(familyId, payload, actorMemberId) {
       return payload.keys().hasOnly([
           'title', 'member_ids', 'subject_kind', 'guide_id', 'window_start',
-          'window_end', 'precision', 'due_at', 'actor_member_id'
+          'window_end', 'precision', 'due_at', 'actor_member_id',
+          'selection', 'today', 'first_weekday'
         ])
         && payload.keys().hasAll([
           'title', 'member_ids', 'subject_kind', 'window_start', 'window_end',
@@ -810,6 +811,10 @@ service cloud.firestore {
         && nonEmptyString(payload.window_start)
         && nonEmptyString(payload.window_end)
         && payload.precision in ['day', 'week', 'period', 'month', 'monthPortion', 'year']
+        && (!('selection' in payload) || payload.selection == null || payload.selection is map)
+        && (!('today' in payload) || payload.today == null || validStrictCivilDate(payload.today))
+        && (!('first_weekday' in payload) || payload.first_weekday == null
+            || (payload.first_weekday is int && payload.first_weekday >= 1 && payload.first_weekday <= 7))
         && (!('due_at' in payload) || payload.due_at == null || payload.due_at is timestamp)
         && payload.actor_member_id == actorMemberId;
     }

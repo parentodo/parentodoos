@@ -492,6 +492,52 @@ async function run(ctx) {
       }),
     })
   );
+  // The client queues the choice it made (selection / today / first weekday) so a late drain can
+  // re-resolve the same window. Production carries them; this pins that the rules accept them.
+  await expectAllowed(
+    "REQ-004 custom Todo create operation carries the client selection envelope",
+    firestore(
+      "PATCH",
+      `${root}/operations/custom-selection`,
+      owner.idToken,
+      operationDoc("customTodoCreate", owner.localId, "parent-1", {
+        payload: map({
+          title: s("Operation custom Todo"),
+          member_ids: arr([]),
+          subject_kind: s("family"),
+          guide_id: n(),
+          window_start: s("2026-11-07"),
+          window_end: s("2026-11-07"),
+          precision: s("day"),
+          due_at: n(),
+          actor_member_id: s("parent-1"),
+          selection: map({ kind: s("today") }),
+          today: s("2026-11-07"),
+          first_weekday: i(1),
+        }),
+      })
+    )
+  );
+  await expectOperationDeniedWithoutTargetWrite(root, owner, 
+    "REQ-004 rejects a custom Todo create operation with an out-of-range first weekday",
+    "custom-bad-weekday",
+    operationDoc("customTodoCreate", owner.localId, "parent-1", {
+      payload: map({
+        title: s("Operation custom Todo"),
+        member_ids: arr([]),
+        subject_kind: s("family"),
+        guide_id: n(),
+        window_start: s("2026-11-07"),
+        window_end: s("2026-11-07"),
+        precision: s("day"),
+        due_at: n(),
+        actor_member_id: s("parent-1"),
+        selection: map({ kind: s("today") }),
+        today: s("2026-11-07"),
+        first_weekday: i(9),
+      }),
+    })
+  );
   await expectOperationDeniedWithoutTargetWrite(root, owner, 
     "REQ-005 REQ-015 rejects lifecycle payload without expected timestamp",
     "lifecycle-revision",
