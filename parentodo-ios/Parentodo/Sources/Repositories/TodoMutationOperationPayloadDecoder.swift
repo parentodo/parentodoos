@@ -184,7 +184,9 @@ enum TodoMutationOperationPayloadDecoder {
             )
         )
     }
+}
 
+extension TodoMutationOperationPayloadDecoder {
     private static func revision(from value: Any?) -> Date? {
         (value as? Timestamp).map(TodoMutationTimestampRepository.revisionDate)
     }
