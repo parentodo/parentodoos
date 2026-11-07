@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { resolveCustomSelection } = require("../src/lifecycle-selection");
+const { resolveCustomSelection, resolveCustomWindow } = require("../src/lifecycle-selection");
 
 const NOW = new Date("2026-11-07T12:00:00.000Z");
 const TODAY = "2026-11-07";
@@ -84,8 +84,6 @@ test("invalid selection is rejected", () => {
 });
 
 
-const { resolveCustomWindow } = require("../src/lifecycle-selection");
-
 const SELECTED = { kind: "month", year: 2026, month: 3, portion: "early" };
 const SELECTED_WINDOW = { window_start: "2026-03-01", window_end: "2026-03-10", precision: "monthPortion" };
 
@@ -133,6 +131,17 @@ test("the legacy shape rejects a reversed window and an unknown precision", () =
   assert.throws(
     () => window({ windowStart: "2026-03-01", windowEnd: "2026-03-10", precision: "monthPortion" }),
     { message: "invalid_precision" },
+  );
+});
+
+test("the legacy shape honours the due time rule and accepts a week window", () => {
+  assert.deepEqual(
+    window({ windowStart: "2026-03-02", windowEnd: "2026-03-08", precision: "week" }),
+    { window_start: "2026-03-02", window_end: "2026-03-08", precision: "week" },
+  );
+  assert.throws(
+    () => window({ windowStart: "2026-03-02", windowEnd: "2026-03-08", precision: "week", hasDueAt: true }),
+    { message: "due_at_requires_day_precision" },
   );
 });
 
