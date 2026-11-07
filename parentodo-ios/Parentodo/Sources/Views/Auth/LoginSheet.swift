@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import AuthenticationServices
 
 struct LoginSheet: View {
@@ -9,14 +10,18 @@ struct LoginSheet: View {
     let onGoogleSignIn: () -> Void
     let onSendLink: () -> Void
 
-    @ScaledMetric(relativeTo: .headline) private var controlHeight: CGFloat = DSControlHeight.field
     @ScaledMetric(relativeTo: .headline) private var providerIconSize: CGFloat = 20
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         sheetContent
             .background {
                 sheetSurface
+            }
+            .onChange(of: viewModel.errorMessage) { _, message in
+                guard let message, !message.isEmpty else { return }
+                UIAccessibility.post(notification: .announcement, argument: message)
             }
     }
 
@@ -77,7 +82,7 @@ struct LoginSheet: View {
     private var providerButtons: some View {
         VStack(spacing: DSSpacing.gapMd) {
             AppleSignInButton(action: onAppleSignIn)
-                .frame(height: controlHeight)
+                .frame(height: DSControlHeight.field)
                 .clipShape(RoundedRectangle(cornerRadius: DSRadius.controlMd))
                 .disabled(viewModel.isLoading)
 
@@ -96,11 +101,11 @@ struct LoginSheet: View {
                 .padding(.horizontal, DSSpacing.componentPaddingXMd)
                 .padding(.vertical, 14)
                 .frame(maxWidth: .infinity)
-                .frame(minHeight: controlHeight)
+                .frame(minHeight: DSControlHeight.field)
                 .background(Color.white, in: RoundedRectangle(cornerRadius: DSRadius.controlMd))
                 .overlay {
                     RoundedRectangle(cornerRadius: DSRadius.controlMd)
-                        .strokeBorder(Color.onboardingBorder, lineWidth: 1)
+                        .strokeBorder(Color.onboardingControlBorder, lineWidth: 1)
                         .allowsHitTesting(false)
                 }
             }
@@ -142,7 +147,10 @@ struct LoginSheet: View {
                 }
             }
         }
-        .animation(.easeInOut(duration: 0.3), value: viewModel.emailFlowState)
+        .animation(
+            reduceMotion ? nil : .easeInOut(duration: 0.3),
+            value: viewModel.emailFlowState
+        )
     }
 }
 
