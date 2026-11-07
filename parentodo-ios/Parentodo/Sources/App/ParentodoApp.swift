@@ -82,6 +82,11 @@ extension ParentodoApp {
         #if DEBUG
         configureDebugFirebase()
         #endif
+        if UserRepository.useEmulators {
+            FirebaseAnalyticsRepository.disableCollection()
+        } else {
+            FirebaseAnalyticsRepository.enableCollection()
+        }
         if !UserRepository.useEmulators {
             for db in [Firestore.firestore(), Firestore.firestore(database: UserRepository.databaseName)] {
                 FirestoreCachePolicy.applyProductionCache(to: db)
@@ -92,7 +97,6 @@ extension ParentodoApp {
 
     #if DEBUG
     private static func configureDebugFirebase() {
-        FirebaseAnalyticsRepository.disableCollection()
         if CommandLine.arguments.contains("--useEmulators") {
             UserRepository.useEmulators = true
             let host = EmulatorEndpoints.host

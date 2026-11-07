@@ -84,6 +84,29 @@ struct AnalyticsCoverageTests {
         #expect(dead.isEmpty, "Screens declared but never emitted, so they can never appear in reports: \(dead)")
     }
 
+    @Test("analytics collection is disabled only for emulator runs")
+    func collectionFollowsTheEmulatorFlag() throws {
+        let sources = try Self.sourcesRoot()
+        let url = sources.appendingPathComponent("App/ParentodoApp.swift")
+        let code = Self.strippingCommentsAndStrings(try String(contentsOf: url, encoding: .utf8))
+
+        let disableSites = code.components(separatedBy: "disableCollection()").count - 1
+        #expect(disableSites == 1, "Collection must be switched off in exactly one place, found \(disableSites)")
+
+        let gated = code.range(
+            of: "if UserRepository\\.useEmulators \\{\\s*FirebaseAnalyticsRepository\\.disableCollection\\(\\)",
+            options: .regularExpression
+        )
+        #expect(
+            gated != nil,
+            "Disabling collection must sit behind UserRepository.useEmulators, or every dev TestFlight build collects nothing"
+        )
+        #expect(
+            code.contains("FirebaseAnalyticsRepository.enableCollection()"),
+            "A build that previously ran against the emulator leaves collection off on that device, so the app must re-enable it"
+        )
+    }
+
     @Test("screen identity is never built from a raw string")
     func noRawValueConstruction() throws {
         let sources = try Self.sourcesRoot()

@@ -23,6 +23,10 @@ final class FirebaseAnalyticsRepository: AnalyticsTracking {
         Analytics.setAnalyticsCollectionEnabled(false)
     }
 
+    static func enableCollection() {
+        Analytics.setAnalyticsCollectionEnabled(true)
+    }
+
     init() {
         #if DEBUG
         let environment = "debug"
