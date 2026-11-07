@@ -42,17 +42,29 @@ extension TodoLifecycleAPIClientRepository {
         _ payload: TodoCustomTodoCreatePayload,
         context: TodoLifecycleOperationContext
     ) -> [String: Any] {
-        [
+        var values: [String: Any] = [
             "operationId": context.operationID,
             "title": payload.title,
             "memberIds": payload.memberIds,
             "subjectKind": payload.subjectKind.rawValue,
             "guideId": payload.guideId.map { $0 as Any } ?? NSNull(),
-            "windowStart": payload.windowStart,
-            "windowEnd": payload.windowEnd,
-            "precision": payload.precision.rawValue,
             "dueAt": payload.dueAt.map { iso($0) as Any } ?? NSNull()
         ]
+        if payload.selection == nil {
+            values["windowStart"] = payload.windowStart
+            values["windowEnd"] = payload.windowEnd
+            values["precision"] = payload.precision.rawValue
+        }
+        if let selection = payload.selection {
+            values["selection"] = selection.jsonValues
+        }
+        if let today = payload.today {
+            values["today"] = today
+        }
+        if let firstWeekday = payload.firstWeekday {
+            values["firstWeekday"] = firstWeekday
+        }
+        return values
     }
 
     func mutationResult(

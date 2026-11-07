@@ -279,4 +279,113 @@ struct TodoLifecycleRequestContractTests {
         #expect(data["guideId"] is NSNull)
         #expect(data["databaseId"] as? String == databaseID)
     }
+    @Test("custom todo selection omits window fields from the callable payload")
+    @MainActor
+    func customTodoSelectionOmitsWindowContract() async throws {
+        let requestBox = LockedRequestBox()
+        let responseData = Data(#"{"result":{"updatedAt":"2026-07-10T00:00:00Z","acknowledgedAt":"2026-07-10T00:00:01Z","createdTodos":[{"id":"custom-2","title":"Custom","window_start":"2026-07-21","window_end":"2026-07-31","precision":"monthPortion","status":"pending","sort_order":1}]}}"#.utf8)
+        RecordingURLProtocol.handler = { request in
+            requestBox.append(request)
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, responseData)
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [RecordingURLProtocol.self]
+        let client = TodoLifecycleAPIClientRepository(session: URLSession(configuration: configuration), bearerTokenProvider: { "token" }, baseURL: baseURL, databaseID: databaseID)
+        let request = TodoCustomTodoRequest(
+            title: "Custom",
+            memberIds: [],
+            subjectKind: .family,
+            guideId: nil,
+            windowStart: "2026-07-21",
+            windowEnd: "2026-07-31",
+            precision: .monthPortion,
+            dueAt: nil,
+            actorMemberId: "member-1",
+            selection: TodoDateSelection(kind: .month, year: 2026, month: 7, portion: .late),
+            today: "2026-07-10",
+            firstWeekday: 6
+        )
+        _ = try await client.createCustomTodos(familyId: "family-1", request: request)
+        let body = try #require(requestBox.requests.first?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        let data = try #require(body["data"] as? [String: Any])
+        let selection = try #require(data["selection"] as? [String: Any])
+        #expect(selection["kind"] as? String == "month")
+        #expect(selection["portion"] as? String == "late")
+        #expect(data["today"] as? String == "2026-07-10")
+        #expect(data["firstWeekday"] as? Int == 6)
+        #expect(data["windowStart"] == nil)
+        #expect(data["windowEnd"] == nil)
+        #expect(data["precision"] == nil)
+    }
+
+    @Test("a queued selection replays as the saved window once the day has moved")
+    @MainActor
+    func staleSelectionReplaysAsSavedWindow() async throws {
+        let client = TodoLifecycleAPIClientRepository(
+            session: URLSession(configuration: .ephemeral),
+            bearerTokenProvider: { "token" },
+            baseURL: baseURL,
+            databaseID: databaseID
+        )
+        let payload = TodoCustomTodoCreatePayload(
+            title: "Custom",
+            memberIds: [],
+            subjectKind: .family,
+            guideId: nil,
+            windowStart: "2026-07-10",
+            windowEnd: "2026-07-10",
+            precision: .day,
+            dueAt: nil,
+            actorMemberId: "member-1",
+            selection: TodoDateSelection(kind: .today),
+            today: "2026-07-10",
+            firstWeekday: 1
+        )
+        let sameDay = client.replayStableCustomTodoPayload(payload, now: try #require(day(2026, 7, 10)))
+        #expect(sameDay.selection != nil)
+        #expect(sameDay.today == "2026-07-10")
+
+        let staleDay = client.replayStableCustomTodoPayload(payload, now: try #require(day(2026, 7, 13)))
+        #expect(staleDay.selection == nil)
+        #expect(staleDay.today == nil)
+        #expect(staleDay.firstWeekday == nil)
+        #expect(staleDay.windowStart == "2026-07-10")
+        #expect(staleDay.windowEnd == "2026-07-10")
+    }
+
+    @Test("a stale month selection keeps the selection and refreshes its anchor")
+    @MainActor
+    func staleMonthSelectionRefreshesToday() async throws {
+        let client = TodoLifecycleAPIClientRepository(
+            session: URLSession(configuration: .ephemeral),
+            bearerTokenProvider: { "token" },
+            baseURL: baseURL,
+            databaseID: databaseID
+        )
+        let payload = TodoCustomTodoCreatePayload(
+            title: "Custom",
+            memberIds: [],
+            subjectKind: .family,
+            guideId: nil,
+            windowStart: "2026-07-11",
+            windowEnd: "2026-07-20",
+            precision: .monthPortion,
+            dueAt: nil,
+            actorMemberId: "member-1",
+            selection: TodoDateSelection(kind: .month, year: 2026, month: 7, portion: .mid),
+            today: "2026-07-10",
+            firstWeekday: 1
+        )
+        let staleDay = client.replayStableCustomTodoPayload(payload, now: try #require(day(2026, 7, 13)))
+        #expect(staleDay.selection?.kind == .month)
+        #expect(staleDay.selection?.portion == .mid)
+        #expect(staleDay.today == "2026-07-13")
+        #expect(staleDay.windowStart == "2026-07-11")
+    }
+
+    private func day(_ year: Int, _ month: Int, _ dayOfMonth: Int) -> Date? {
+        Calendar(identifier: .gregorian).date(
+            from: DateComponents(year: year, month: month, day: dayOfMonth, hour: 12)
+        )
+    }
 }

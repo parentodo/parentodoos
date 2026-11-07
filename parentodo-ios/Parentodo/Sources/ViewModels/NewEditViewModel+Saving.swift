@@ -13,6 +13,7 @@ extension NewEditViewModel {
         let subjectKind: SubjectKind
         let guideId: String?
         let window: ResolvedWindow
+        let selection: TodoDateSelection
     }
 
     func validateAndSave() async -> SaveValidation {
@@ -48,10 +49,46 @@ extension NewEditViewModel {
                 memberIds: Array(selectedChildIds).sorted(),
                 subjectKind: selectedSubjectKind,
                 guideId: selectedGuide?.id,
-                window: window
+                window: window,
+                selection: saveSelection()
             ),
             .success
         )
+    }
+
+    private func saveSelection() -> TodoDateSelection {
+        switch selectedChip {
+        case .today:
+            return TodoDateSelection(kind: .today)
+        case .tomorrow:
+            return TodoDateSelection(kind: .tomorrow)
+        case .thisWeek:
+            return TodoDateSelection(kind: .thisWeek)
+        case .nextWeek:
+            return TodoDateSelection(kind: .nextWeek)
+        case .month(let year, let month):
+            switch selectedPortion {
+            case .early:
+                return TodoDateSelection(kind: .month, year: year, month: month, portion: .early)
+            case .mid:
+                return TodoDateSelection(kind: .month, year: year, month: month, portion: .mid)
+            case .late:
+                return TodoDateSelection(kind: .month, year: year, month: month, portion: .late)
+            case .specificDate:
+                guard let selectedDate else {
+                    return TodoDateSelection(kind: .month, year: year, month: month, portion: .all)
+                }
+                return TodoDateSelection(
+                    kind: .month,
+                    year: year,
+                    month: month,
+                    portion: .date,
+                    day: Calendar.current.component(.day, from: selectedDate)
+                )
+            case .whole, nil:
+                return TodoDateSelection(kind: .month, year: year, month: month, portion: .all)
+            }
+        }
     }
 
     private func blockPendingExtendedMemberLabelIfNeeded() -> Bool {
@@ -71,7 +108,10 @@ extension NewEditViewModel {
                 windowStart: input.window.windowStart,
                 windowEnd: input.window.windowEnd,
                 precision: input.window.precision,
-                dueAt: input.window.dueAt
+                dueAt: input.window.dueAt,
+                selection: input.selection,
+                today: Date().isoDateString,
+                firstWeekday: Calendar.current.firstWeekday
             )
             try await store.createCustomTodos(request: request)
             return .success

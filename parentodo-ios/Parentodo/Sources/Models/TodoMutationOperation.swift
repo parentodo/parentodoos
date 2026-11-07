@@ -149,15 +149,33 @@ struct TodoCustomTodoCreatePayload: Codable, Hashable, Sendable {
     let precision: Precision
     let dueAt: Date?
     let actorMemberId: String
+    let selection: TodoDateSelection?
+    let today: String?
+    let firstWeekday: Int?
+
+    init(
+        title: String, memberIds: [String], subjectKind: SubjectKind, guideId: String?,
+        windowStart: String, windowEnd: String, precision: Precision, dueAt: Date?,
+        actorMemberId: String, selection: TodoDateSelection? = nil,
+        today: String? = nil, firstWeekday: Int? = nil
+    ) {
+        (self.title, self.memberIds, self.subjectKind) = (title, memberIds, subjectKind)
+        (self.guideId, self.windowStart, self.windowEnd) = (guideId, windowStart, windowEnd)
+        (self.precision, self.dueAt, self.actorMemberId) = (precision, dueAt, actorMemberId)
+        (self.selection, self.today, self.firstWeekday) = (selection, today, firstWeekday)
+    }
 
     var isValid: Bool {
         let hasMemberTargets = subjectKind == .member && !memberIds.isEmpty
         let hasNoTargets = subjectKind != .member && memberIds.isEmpty
-        return !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-            (hasMemberTargets || hasNoTargets) && memberIds.allSatisfy { !$0.isEmpty } &&
-            (guideId == nil || !(guideId?.isEmpty ?? true)) &&
-            CivilDatePolicy.isCanonical(windowStart) && CivilDatePolicy.isCanonical(windowEnd) &&
-            windowStart <= windowEnd && !actorMemberId.isEmpty
+        guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              hasMemberTargets || hasNoTargets, memberIds.allSatisfy({ !$0.isEmpty }),
+              guideId == nil || !(guideId?.isEmpty ?? true),
+              CivilDatePolicy.isCanonical(windowStart), CivilDatePolicy.isCanonical(windowEnd),
+              windowStart <= windowEnd, !actorMemberId.isEmpty else { return false }
+        guard let selection else { return true }
+        return selection.isValid && (today.map(CivilDatePolicy.isCanonical) ?? false) &&
+            (firstWeekday.map { (1...7).contains($0) } ?? false)
     }
 }
 

@@ -1,6 +1,6 @@
 # Fuzzy date 일정 계산
 
-> 문서 분류: 현재 구현 참조. 기준 코드 `53bec87`, 확인일 2026-11-02. 소스 관찰과 실행 검증을 구분한다.
+> 문서 분류: 현재 구현 참조. 기준 코드 `2cbe538`, 확인일 2026-11-07. 소스 관찰과 실행 검증을 구분한다.
 
 ## 날짜 대신 실행 가능한 기간을 저장한다
 
@@ -26,6 +26,33 @@ Parentodo의 일정 계산 결과는 `ResolvedWindow`다. `windowStart`와 `wind
 사용자 주 선택은 전달된 달력의 주 규칙을 사용한다. 브리핑은 월요일·일요일을 별도로 지정하므로 두 경로의 주 시작이 언제나 같다고 가정하지 않는다. 날짜 직렬화의 로컬 시간대와 달력 차이는 경계 테스트 대상이다.
 
 소스는 `parentodo-ios/Parentodo/Sources/Models/DateSelection.swift`, `DateSelection+MonthResolution.swift`다.
+
+## Custom Todo의 서버 window 계산 (Lane A)
+
+Custom Todo 생성은 이제 서버가 window를 계산한다. `createCustomTodos` payload는 `selection`, `today`, `firstWeekday`를 받는다. `selection`은 `{ kind: today | tomorrow | thisWeek | nextWeek | month, year?, month?, portion?: all | early | mid | late | date, day? }`다. `today`는 클라이언트의 로컬 civil date 문자열("YYYY-MM-DD")이고, `firstWeekday`는 `Calendar.firstWeekday` 값이다(1=일요일, 2=월요일, ..., 7=토요일). 서버는 이 입력으로 `window_start`, `window_end`, `precision`을 도출한다.
+
+| selection | 계산되는 기간 | precision |
+|---|---|---|
+| today | 같은 날 | day |
+| tomorrow | +1일 | day |
+| thisWeek | 주 시작부터 +6일 | week |
+| nextWeek | +7일부터 +13일 | week |
+| month all | 1일부터 월말 | month |
+| month early | 1~10일 | monthPortion |
+| month mid | 11~20일 | monthPortion |
+| month late | 21일부터 월말 | monthPortion |
+| month date | 해당 날짜 | day |
+
+검증 규칙은 다음과 같다.
+
+- `today`는 서버 UTC 날짜 기준 ±2일 이내의 strict civil date여야 한다. 아니면 `invalid_today`를 반환한다.
+- `firstWeekday`가 1~7 범위의 정수가 아니면 `invalid_first_weekday`를 반환한다.
+- `selection`과 `windowStart`/`windowEnd`/`precision`을 함께 보내면 값이 일치해야 한다. 아니면 `invalid_selection_window`를 반환한다.
+- `dueAt`은 day 정밀도에서만 허용된다.
+
+`windowStart`/`windowEnd`만 보내는 예전 payload는 deprecated 경로로 이번 라운드에서 계속 동작하며, 신규 클라이언트는 `selection`을 보낸다. 이 경로는 다음 라운드에서 제거 예정이다. 제거 시점과 방식은 계획 표시일 뿐 현재 구현 보장이 아니다.
+
+소스는 `functions/src/lifecycle-selection.js`, `functions/src/custom-todos.js`, `functions/test/lifecycle-selection.test.js`, iOS payload 경로 `parentodo-ios/Parentodo/Sources/Models/TodoMutationOperation+Persistence.swift`다. `DateSelection.resolve`는 이제 미리보기와 legacy queued payload 디코딩에만 쓰인다.
 
 ## Guide 규칙 계산
 

@@ -11,6 +11,35 @@ struct CustomTodoCreationRequest {
     let windowEnd: String
     let precision: Precision
     let dueAt: Date?
+    let selection: TodoDateSelection?
+    let today: String?
+    let firstWeekday: Int?
+
+    init(
+        title: String,
+        memberIds: [String],
+        subjectKind: SubjectKind,
+        guideId: String?,
+        windowStart: String,
+        windowEnd: String,
+        precision: Precision,
+        dueAt: Date?,
+        selection: TodoDateSelection? = nil,
+        today: String? = nil,
+        firstWeekday: Int? = nil
+    ) {
+        self.title = title
+        self.memberIds = memberIds
+        self.subjectKind = subjectKind
+        self.guideId = guideId
+        self.windowStart = windowStart
+        self.windowEnd = windowEnd
+        self.precision = precision
+        self.dueAt = dueAt
+        self.selection = selection
+        self.today = today
+        self.firstWeekday = firstWeekday
+    }
 }
 
 extension FamilyDataStore {
@@ -46,7 +75,10 @@ extension FamilyDataStore {
             windowEnd: request.windowEnd,
             precision: request.precision,
             dueAt: request.dueAt,
-            actorMemberId: actorMemberId
+            actorMemberId: actorMemberId,
+            selection: request.selection,
+            today: request.today,
+            firstWeekday: request.firstWeekday
         )
         try TodoCreateMutationValidator.validateCustomTodoCreate(
             familyId: familyId,

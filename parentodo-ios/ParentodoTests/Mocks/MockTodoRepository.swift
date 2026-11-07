@@ -295,6 +295,9 @@ final class MockTodoRepository: TodoRepositoryProtocol {
     var capturedCustomTodoWindowEnd: String?
     var capturedCustomTodoPrecision: Precision?
     var capturedCustomTodoDueAt: Date?
+    var capturedCustomTodoSelection: TodoDateSelection?
+    var capturedCustomTodoToday: String?
+    var capturedCustomTodoFirstWeekday: Int?
 
     func createCustomTodos(
         familyId: String,
@@ -309,6 +312,9 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         capturedCustomTodoWindowEnd = request.windowEnd
         capturedCustomTodoPrecision = request.precision
         capturedCustomTodoDueAt = request.dueAt
+        capturedCustomTodoSelection = request.selection
+        capturedCustomTodoToday = request.today
+        capturedCustomTodoFirstWeekday = request.firstWeekday
         capturedActorMemberId = request.actorMemberId
     }
 }
