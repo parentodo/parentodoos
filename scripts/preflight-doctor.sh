@@ -155,6 +155,7 @@ IOS_DIR="${REPO_TOPLEVEL:-.}/$IOS_SUBDIR"
 # ═══════════════════════════════════════════════════════════════════════════
 
 source "$SCRIPT_DIR/preflight/checks.sh"
+source "$SCRIPT_DIR/preflight/checks-telemetry.sh"
 
 check_repo_identity
 # If repo identity failed, skip the rest — every other check depends on it
@@ -183,6 +184,7 @@ else
   check_uncommitted_overlap
   check_tls_trust
   check_functions_runtime
+  check_functions_telemetry
 fi
 
 # ── Determine status ────────────────────────────────────────────────────────

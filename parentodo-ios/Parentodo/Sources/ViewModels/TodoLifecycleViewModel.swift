@@ -14,6 +14,10 @@ final class TodoLifecycleViewModel {
     var pendingPermanentDeleteTodo: Todo?
     var errorMessage: String?
 
+    /// Time the alert is given to dismiss before the row mutates. The alert has no completion
+    /// callback, so the mutation waits behind this delay instead of racing the dismissal.
+    var confirmationDismissalDelay: Duration = .milliseconds(300)
+
     let transitionService: TodoStatusTransitionService
     let nowProvider: () -> Date
 
@@ -52,8 +56,16 @@ final class TodoLifecycleViewModel {
 
     func confirmArchive(store: FamilyDataStore) {
         guard let todo = pendingArchiveTodo else { return }
-        archive(todo, store: store)
+        // Dismiss first, then mutate. Applying the optimistic row removal synchronously made the row
+        // slide out while the alert was still on screen, so the dismissal looked like it followed the
+        // list instead of preceding it.
         pendingArchiveTodo = nil
+        Task { @MainActor in
+            if confirmationDismissalDelay > .zero {
+                try? await Task.sleep(for: confirmationDismissalDelay)
+            }
+            archive(todo, store: store)
+        }
     }
 
     func canArchive(_ todo: Todo) -> Bool {
@@ -129,16 +141,21 @@ final class TodoLifecycleViewModel {
 
     func confirmSoftDelete(store: FamilyDataStore) {
         guard let todo = pendingSoftDeleteTodo else { return }
-        runValidatedTransition(store: store, todo: todo) { service, actor, now, protected in
-            _ = try service.softDelete(
-                todo: todo,
-                actorMemberId: actor,
-                now: now,
-                archivedMemberProtected: protected
-            )
-            store.softDeleteTodo(todo.id)
-        }
         pendingSoftDeleteTodo = nil
+        Task { @MainActor in
+            if confirmationDismissalDelay > .zero {
+                try? await Task.sleep(for: confirmationDismissalDelay)
+            }
+            runValidatedTransition(store: store, todo: todo) { service, actor, now, protected in
+                _ = try service.softDelete(
+                    todo: todo,
+                    actorMemberId: actor,
+                    now: now,
+                    archivedMemberProtected: protected
+                )
+                store.softDeleteTodo(todo.id)
+            }
+        }
     }
 
     func archive(_ todo: Todo, store: FamilyDataStore) {
