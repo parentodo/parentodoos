@@ -15,6 +15,7 @@ struct RootView: View {
     @State private var joinInviteError: String?
     @State private var inviteNotice: String?
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
+    @Environment(\.analytics) private var analytics
 
     var body: some View {
         Group {
@@ -55,6 +56,9 @@ struct RootView: View {
             value: appState.currentFlow
         )
         .onChange(of: appState.currentFlow) { old, new in
+            if let screen = AnalyticsScreen(flow: new) {
+                analytics.track(screen: screen)
+            }
             // Only reset on logout (from .main to .login)
             if old == .main && new == .login {
                 loginViewModel = LoginViewModel(

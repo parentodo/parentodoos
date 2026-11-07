@@ -2,6 +2,7 @@ import SwiftUI
 
 struct OnboardingFlowView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.analytics) private var analytics
     @State private var onboardingState: OnboardingState
     @State private var viewModel: OnboardingFlowViewModel
     @State private var showsCompletion = false
@@ -88,6 +89,9 @@ struct OnboardingFlowView: View {
         .onAppear(perform: synchronizeInvitePath)
         .onChange(of: inviteToken) { _, _ in
             synchronizeInvitePath()
+        }
+        .onChange(of: onboardingState.step, initial: true) { _, new in
+            analytics.track(screen: AnalyticsScreen(onboardingStep: new))
         }
     }
 

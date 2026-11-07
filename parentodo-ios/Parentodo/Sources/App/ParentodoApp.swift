@@ -3,6 +3,7 @@ import FirebaseCore
 import FirebaseAuth
 import FirebaseAppCheck
 import FirebaseCrashlytics
+import FirebaseAnalytics
 import FirebaseFirestore
 import GoogleSignIn
 
@@ -21,6 +22,7 @@ struct ParentodoApp: App {
     private let familyRepository: FamilyRepositoryProtocol
     private let todoRepository: TodoRepositoryProtocol
     private let geoRepository: GeoRepository
+    private let analytics: FirebaseAnalyticsRepository
     private let firestoreRecoveryMonitor = FirestoreNetworkRecoveryMonitor()
 
     init() {
@@ -35,6 +37,7 @@ struct ParentodoApp: App {
             familyRepository = repos.family
             todoRepository = repos.todo
             geoRepository = repos.geo
+            analytics = repos.analytics
             _familyDataStore = State(initialValue: FamilyDataStore(
                 todoRepo: todoRepository, familyRepo: familyRepository, userRepo: userRepository
             ))
@@ -49,6 +52,7 @@ struct ParentodoApp: App {
         familyRepository = repos.family
         todoRepository = repos.todo
         geoRepository = repos.geo
+        analytics = repos.analytics
         _familyDataStore = State(initialValue: FamilyDataStore(
             todoRepo: todoRepository, familyRepo: familyRepository, userRepo: userRepository
         ))
@@ -67,7 +71,7 @@ extension ParentodoApp {
         )
         return Repositories(
             auth: auth, user: user, family: family, todo: todo,
-            geo: GeoRepository()
+            geo: GeoRepository(), analytics: FirebaseAnalyticsRepository()
         )
     }
 
@@ -89,6 +93,7 @@ extension ParentodoApp {
 
     #if DEBUG
     private static func configureDebugFirebase() {
+        Analytics.setAnalyticsCollectionEnabled(false)
         if CommandLine.arguments.contains("--useEmulators") {
             UserRepository.useEmulators = true
             let host = EmulatorEndpoints.host
@@ -128,6 +133,7 @@ extension ParentodoApp {
         let family: FamilyRepository
         let todo: TodoRepositoryProtocol
         let geo: GeoRepository
+        let analytics: FirebaseAnalyticsRepository
     }
 
     /// Wrap post-Firebase setup in ObjC exception catcher.
@@ -160,7 +166,7 @@ extension ParentodoApp {
         }
         return Repositories(
             auth: authValue, user: userValue, family: familyValue,
-            todo: todoValue, geo: geoValue
+            todo: todoValue, geo: geoValue, analytics: FirebaseAnalyticsRepository()
         )
     }
 
@@ -193,6 +199,7 @@ extension ParentodoApp {
                 .environment(familyDataStore)
                 .environment(rescheduleCoordinator)
                 .environment(notificationInbox)
+                .environment(\.analytics, analytics)
                 .onChange(of: appState.currentUserUID) { old, _ in
                     if old != nil { notificationInbox.reset() }
                     rescheduleCoordinator.resetSession()

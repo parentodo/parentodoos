@@ -38,6 +38,8 @@ targets:
         product: FirebaseFirestore
       - package: Firebase
         product: FirebaseCrashlytics
+      - package: Firebase
+        product: FirebaseAnalytics
       - package: GoogleSignIn
         product: GoogleSignIn
       - package: GoogleSignIn

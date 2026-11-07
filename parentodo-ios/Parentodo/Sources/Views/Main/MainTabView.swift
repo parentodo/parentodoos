@@ -9,6 +9,7 @@ struct MainTabView: View {
     @Environment(NotificationResponseInbox.self) private var notificationInbox
     @Environment(RescheduleCoordinator.self) private var rescheduleCoordinator
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.analytics) private var analytics
     @State private var selectedTab: MainTab = .home
     @State private var showNewTodo = false
     @State private var showFilter = false
@@ -114,6 +115,9 @@ struct MainTabView: View {
                 .accessibilityIdentifier("tab-settings")
         }
         .tint(Color(hex: 0xE64042))
+        .onChange(of: selectedTab, initial: true) { _, new in
+            analytics.track(screen: AnalyticsScreen(tab: new))
+        }
         .onChange(of: notificationInbox.readyIntent, initial: true) { _, intent in
             guard intent != nil else { return }
             selectedTab = .home
