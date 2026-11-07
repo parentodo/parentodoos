@@ -112,6 +112,7 @@ parentodo-ios/.serena/*
 !.agents/skills/
 .agents/skills/*
 !.agents/skills/formal-scheduler/
+!.agents/skills/formal-date-scheduler/
 !.agents/skills/local-build/
 !.agents/skills/local-dev/
 !.agents/skills/verify-onboarding/
