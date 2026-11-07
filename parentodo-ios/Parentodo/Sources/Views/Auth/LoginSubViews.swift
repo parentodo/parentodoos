@@ -74,13 +74,21 @@ struct LoginPrimaryButton: View {
                 .background(
                     isEnabled
                         ? Color.onboardingPrimaryActionBackground
-                        : Color.onboardingPrimaryActionDisabledBackground,
+                        : Color.onboardingBorder,
                     in: Capsule()
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LoginCapsuleButtonStyle())
         .disabled(!isEnabled)
         .accessibilityIdentifier(identifier)
+    }
+}
+
+/// The plain button style dims disabled labels to about half opacity, which
+/// drops the disabled ink below 3:1. This style keeps the token colour.
+private struct LoginCapsuleButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.85 : 1)
     }
 }
 
