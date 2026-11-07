@@ -33,6 +33,7 @@ struct ContentsView: View {
         .background(Color.parentodoBg)
         .sheet(item: $selectedGuide) { guide in
             GuideDetailView(guide: guide).blocksNotificationDelivery()
+                .analyticsScreen(.sheetGuideDetail)
         }
     }
 }

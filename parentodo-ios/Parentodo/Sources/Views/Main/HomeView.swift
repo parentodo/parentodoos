@@ -67,6 +67,7 @@ private extension HomeView {
         guideUpdateAlert(completionDateSheet(scheduleEditSheet(lifecycleAlerts(homeList))))
             .sheet(isPresented: $showArchivedTodos) {
                 ArchivedTodosView()
+                    .analyticsScreen(.sheetArchived)
             }
     }
     private var homeList: some View {

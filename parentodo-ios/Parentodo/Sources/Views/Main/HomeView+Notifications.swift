@@ -68,6 +68,7 @@ extension HomeView {
         content.sheet(item: $scheduleEditTodo, onDismiss: retryNotificationDelivery) { todo in
             ScheduleEditSheet(viewModel: ScheduleEditViewModel(todo: todo, store: store))
                 .onAppear { notificationViewModel.sheetIsPresented = true }
+                .analyticsScreen(.sheetScheduleEdit)
         }
     }
 
@@ -84,6 +85,7 @@ extension HomeView {
                     }
                 }
             )
+            .analyticsScreen(.sheetCompletionDate)
             .onAppear {
                 notificationViewModel.sheetIsPresented = true
                 if let id = notificationViewModel.completionIntentID, notificationInbox.readyIntent?.id == id {

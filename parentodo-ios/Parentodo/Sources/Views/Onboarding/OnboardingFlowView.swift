@@ -46,11 +46,13 @@ struct OnboardingFlowView: View {
                         joinedFamily: viewModel.effectiveInviteToken != nil,
                         onContinue: finishCompletion
                     )
+                    .analyticsScreen(.onboardingCompletion)
                 } else if viewModel.isCreatingFamily {
                     OnboardingSavingView(
                         isJoining: viewModel.effectiveInviteToken != nil,
                         onBack: {}
                     )
+                    .analyticsScreen(.onboardingSaving)
                 } else {
                     content
                 }

@@ -121,9 +121,11 @@ struct MainTabView: View {
         }
         .sheet(isPresented: $showNewTodo, onDismiss: { externalModalActive = false }, content: {
             NewEditView(store: store).onAppear { externalModalActive = true }
+                .analyticsScreen(.sheetNewTodo)
         })
         .sheet(isPresented: $showFilter, onDismiss: { externalModalActive = false }, content: {
             FilterView().onAppear { externalModalActive = true }
+                .analyticsScreen(.sheetFilter)
         })
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {

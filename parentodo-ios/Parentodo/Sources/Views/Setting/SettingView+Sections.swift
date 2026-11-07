@@ -96,6 +96,7 @@ extension SettingView {
             rows: {
                 NavigationLink {
                     DebugNotificationsView()
+                        .analyticsScreen(.pushSettingsDebug)
                 } label: {
                     HStack(spacing: DSSpacing.gapMd) {
                         Image(systemName: "bell.badge")
