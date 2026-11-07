@@ -1,11 +1,11 @@
 ---
 name: formal-date-scheduler
-description: "Formally verify fuzzy date resolution invariants (window well-formedness, occurred_on as record-only, read-time interval predicate, chain scope and intent derivation) using TLA+ model checking."
+description: "Formally verify fuzzy date resolution invariants (window well-formedness, occurred_on as record-only, read-time interval predicate, chain scope and intent derivation, client selection resolution) using TLA+ model checking."
 ---
 
 # Formal Date Scheduler Verification
 
-Use this skill whenever changes are made to `ScheduleResolver`, `DateSelection`, `IntervalStatus` / `ScheduleIntervalEvaluator`, `ScheduleShiftService`, or the chain-shift planner (`planChainShiftCommit`, `selectShiftScope`, `shiftedIntentForExisting`, `sortChainCandidates`, `validateChainIntent` in `functions/src/lifecycle-shift.js`), or when validating a fuzzy-date contract before implementation.
+Use this skill whenever changes are made to `ScheduleResolver`, `DateSelection`, `IntervalStatus` / `ScheduleIntervalEvaluator`, `ScheduleShiftService`, the chain-shift planner (`planChainShiftCommit`, `selectShiftScope`, `shiftedIntentForExisting`, `sortChainCandidates`, `validateChainIntent` in `functions/src/lifecycle-shift.js`), or the server selection resolver (`resolveCustomSelection` in `functions/src/lifecycle-selection.js`), or when validating a fuzzy-date contract before implementation.
 
 ## What is Verified
 
@@ -16,6 +16,7 @@ The TLA+ model checks every interleaving of:
 - Revert: done -> pending, clearing the occurrence date.
 - Solo shift: relative or pinned, target only.
 - Chain shift: the chronological suffix from a target, one delta, per-Todo intent derivation.
+- Selection resolve: turn a client selection (today, tomorrow, thisWeek, nextWeek, month with portion all/early/mid/late/date) into a window and a precision. It runs as a separate pass (`Mode = "selection"`), one exhaustive step per input.
 
 ### Core Invariants Proven
 
@@ -30,6 +31,18 @@ The TLA+ model checks every interleaving of:
 9. **ChainScopeExact**: a chain shift updates exactly the chronological suffix, once each, with one delta, and leaves every other Todo untouched. The tie-break is modelled as `(windowStart, sortOrder, todoId)`.
 10. **ChainIntentRule**: each chained Todo follows the three-case intent derivation: none -> relativeOffset(delta), relativeOffset(existing) -> relativeOffset(existing + delta), pinned -> pinned(start + delta, end + delta).
 11. **SoloScopeExact**: a solo shift moves only the target and sets only its intent (relativeOffset for mode 1, pinned for mode 2).
+
+### Selection Invariants Proven
+
+The selection pass (`SelectionResolver.cfg`) explores every declared input once: every today anchor `0..6`, every first weekday `1..7`, and every real month length `28..31`.
+
+12. **SelectionWindowWellFormed**: every resolved selection window has `start <= end`.
+13. **SelectionPrecisionAgrees**: today/tomorrow/date -> `day`, thisWeek/nextWeek -> `week`, month all -> `month`, month portion -> `monthPortion`. The expected mapping is stated independently from the action's own helper.
+14. **SelectionWeekLengthSeven**: a week selection spans exactly 7 days (`end - start = 6`).
+15. **SelectionWeekStartNormalised**: the week begins on `firstWeekday` (1..7), today falls inside it, and nextWeek is exactly 7 days later.
+16. **SelectionSingleDayAnchored**: today and tomorrow resolve to that single day.
+17. **SelectionMonthPortionBoundaries**: early = 1-10, mid = 11-20, late = 21..month end, all = 1..month end, date = the chosen day; the end uses the abstract month length.
+18. **SelectionMonthLengthRange**: a month selection is expressed against a real month length (28..31).
 
 ## Candidate Properties That Were Refined
 
@@ -51,9 +64,10 @@ Two candidate properties from the lane brief are not promised by the Round 5 doc
   - `functions/src/lifecycle-dates.js` (`isStrictCivilDate`, the planner's civil-date guard)
   - `functions/src/lifecycle.js` (re-exports `isStrictCivilDate`)
   - `functions/src/chain-shift.js` (calls the planner)
-- **Sync commit**: `f4c7c80`, the branch tip the model was run on (2026-11-07). If `git log f4c7c80..HEAD -- <covered files>` is non-empty, re-run the check before claiming verification.
-- **Model scope**: 3 Todos, `MaxSteps = 4`, deltas `{1, 7}`, occurrence days `{0, 3, 7, 14, 30}`.
-- **State count**: 187,669 distinct states (554,101 generated, depth 5) on `f4c7c80`.
+  - `functions/src/lifecycle-selection.js` (`resolveCustomSelection`, `resolveCustomWindow`)
+- **Sync commit**: `5421f22`, the dev/build tip this branch was rebased onto and the last commit touching these files. The check was re-run on the rebased branch after it; `git log 5421f22..HEAD -- <covered files>` is empty. If it is non-empty, re-run the check before claiming verification.
+- **Model scope**: core - 3 Todos, `MaxSteps = 4`, deltas `{1, 7}`, occurrence days `{0, 3, 7, 14, 30}`. Selection - `MaxSteps = 1`, today anchors `0..6`, first weekdays `1..7`, month lengths `{28, 29, 30, 31}`, days `{1, 28, 29, 30, 31}`.
+- **State count**: core 187,669 distinct (554,101 generated, depth 5); selection 1,667 distinct (1,667 generated, depth 2). Both on `5421f22`.
 
 ## How to Run
 
@@ -62,10 +76,10 @@ Two candidate properties from the lane brief are not promised by the Round 5 doc
 ```
 
 - **Exit 0**: all invariants hold across every explored interleaving.
-- **Exit 1**: an invariant is violated. `/tmp/formal-date-scheduler-out/report.md` carries the shortest counterexample trace; full TLC output is in `/tmp/formal-date-scheduler-out/tlc.log`.
+- **Exit 1**: an invariant is violated. `/tmp/formal-date-scheduler-out/report.md` names the failing pass and carries the shortest counterexample trace; per-pass TLC output is in `/tmp/formal-date-scheduler-out/core/tlc.log` and `/tmp/formal-date-scheduler-out/selection/tlc.log` (combined in `tlc.log`).
 - **Exit 2**: toolchain missing (`tla2tools.jar` or Java). Report as blocked; do not claim verification.
 
-The script runs TLC directly and is self-contained.
+The script runs two TLC passes over one module and is self-contained.
 
 ## Proving the Check Can Fail
 
@@ -74,6 +88,7 @@ Never edit the checked-in spec to make it fail. Copy the directory to `/tmp`, br
 - Flatten `ChainIntent` to `relativeOffset(delta)` for every member -> `ChainIntentRule` fails (exit 1).
 - Make `Revert` keep `occurredOn` -> `PendingHasNoOccurrence` fails (exit 1).
 - Make `Scope` use `start > target.start` only -> `ChainScopeExact` fails (exit 1).
+- Make the `early` month portion end at `monthStart + 8` -> `SelectionMonthPortionBoundaries` fails (exit 1).
 
 ## Modelling Boundaries (do not over-claim)
 
@@ -84,6 +99,13 @@ Never edit the checked-in spec to make it fail. Copy the directory to `/tmp`, br
 - `selectShiftScope` also accepts a legacy full-list request when the target is not first; the model covers only the suffix contract, which is what the planner writes.
 - `occurred_on` is modelled as a state value; storage encoding is not modelled.
 - Persistence, LWW merge, and offline queue replay are not modelled. The read-time predicate is assumed to run on the latest list.
+- Selection dates are abstract: the selected month is `[monthStart, monthStart + monthLength - 1]` with `monthLength` in 28..31. Which year and month has which length, leap years, and month-end clamping are not modelled. `functions/test/lifecycle-selection.test.js` and `functions/test/lifecycle-selection-invariants.test.js` check them against real `Date` arithmetic.
+- The selection model takes `day % 7` as the weekday, folding the real epoch offset into that constant shift. The normalisation formula is verified up to translation; the real calendar mapping is checked by the Node tests above.
+- `isStrictCivilDate` string parsing, the `now ± 2 days` client-anchor guard, `firstWeekday` range, and the month `year`/`month`/`day` ranges are validation, not scheduling, and are not modelled: the selection pass enumerates valid requests only. `functions/test/lifecycle-selection.test.js` checks the rejection paths.
+- The selection pass enumerates only valid inputs, so a rejected request has no modelled state; the model proves the resolved-window contract, not the error-code taxonomy or guard order.
+- Selection resolution is a pure function of its inputs and does not touch Todo state, so `Mode` runs it as a separate one-step family instead of interleaving it with the Todo actions.
+- `resolveCustomWindow` delegates to the modelled `resolveCustomSelection` whenever a selection is present. Its pinned-window path (`selection == null`: strict dates, `start <= end`, legacy precision `day`/`week`/`month`) and the `dueAt` day-precision guard, which applies to both paths, are not modelled; `functions/test/lifecycle-selection-invariants.test.js` checks them.
+- `functions/test/lifecycle-selection-invariants.test.js` is not yet in `functions/package.json`'s `test` script; run it explicitly with `cd functions && node --test test/lifecycle-selection-invariants.test.js`.
 
 ## Maintenance and Updates
 

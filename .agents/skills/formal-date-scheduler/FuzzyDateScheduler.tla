@@ -9,6 +9,7 @@
 \*   functions/src/lifecycle-shift.js (planChainShiftCommit, selectShiftScope,
 \*   shiftedIntentForExisting, sortChainCandidates, validateChainIntent)
 \*   functions/src/chain-shift.js (commitChainShift)
+\*   functions/src/lifecycle-selection.js (resolveCustomSelection)
 \*
 \* Civil dates are integer day indices. A window is [start, end].
 EXTENDS Integers, FiniteSets, Sequences
@@ -16,7 +17,13 @@ EXTENDS Integers, FiniteSets, Sequences
 CONSTANTS Todos,          \* Todo ids, the same string values as OrderedTodos
           Deltas,         \* shift sizes
           Days,           \* occurrence dates available to Complete
-          MaxSteps
+          MaxSteps,
+          Mode,           \* "core" runs the Todo model, "selection" the resolver
+          SelTodays,      \* client today anchors; day % 7 is the weekday (0=Sunday)
+          SelFirstWeekdays, \* Calendar.firstWeekday, 1=Sunday..7=Saturday
+          SelMonthStarts, \* first day index of the selected month
+          SelMonthLengths, \* real month lengths, 28..31
+          SelDays         \* day-of-month candidates for portion "date"
 
 OrderedTodos == <<"t1", "t2", "t3">>
 AnchorDays == <<0, 0, 0>>
@@ -29,9 +36,16 @@ VARIABLES window,      \* [t \in Todos |-> [start: Int, end: Int]]
           status,      \* [t \in Todos |-> {"pending", "done"}]
           occurredOn,  \* [t \in Todos |-> Int \union {NoOccurrence}]
           lastOp,      \* record of the last mutation, for transition invariants
-          steps
+          steps,
+          selInputs,   \* the client selection plus calendar inputs
+          selWindow,   \* [start, end] the resolver returned
+          selPrecision,\* {"day", "week", "month", "monthPortion"}
+          selLast      \* [kind |-> {"none", "select"}]
 
-vars == <<window, intent, status, occurredOn, lastOp, steps>>
+vars == <<window, intent, status, occurredOn, lastOp, steps,
+          selInputs, selWindow, selPrecision, selLast>>
+coreVars == <<window, intent, status, occurredOn, lastOp>>
+selVars == <<selInputs, selWindow, selPrecision, selLast>>
 
 Position(t) == CHOOSE i \in 1..Len(OrderedTodos) : OrderedTodos[i] = t
 
@@ -50,6 +64,9 @@ NoOp == [kind |-> "none", target |-> "t1", delta |-> 0, mode |-> "relative",
 
 InitialWindow(t) == [start |-> Anchors[t], end |-> Anchors[t] + Durations[t]]
 
+NoSelection == [kind |-> "today", portion |-> "all", firstWeekday |-> 1,
+                today |-> 0, monthStart |-> 0, monthLength |-> 31, day |-> 1]
+
 Init ==
     /\ window = [t \in Todos |-> InitialWindow(t)]
     /\ intent = [t \in Todos |-> NoIntent]
@@ -57,6 +74,10 @@ Init ==
     /\ occurredOn = [t \in Todos |-> NoOccurrence]
     /\ lastOp = NoOp
     /\ steps = 0
+    /\ selInputs = NoSelection
+    /\ selWindow = [start |-> 0, end |-> 0]
+    /\ selPrecision = "day"
+    /\ selLast = [kind |-> "none"]
 
 \* ---------------------------------------------------------------------------
 \* Resolution (ScheduleResolver.resolve)
@@ -118,6 +139,7 @@ Resolve(t) ==
     /\ intent' = [c \in Todos |-> IF c = t THEN NoIntent ELSE intent[c]]
     /\ lastOp' = [NoOp EXCEPT !.kind = "resolve", !.target = t]
     /\ UNCHANGED <<status, occurredOn>>
+    /\ UNCHANGED selVars
     /\ steps' = steps + 1
 
 Complete(t, occurrence) ==
@@ -127,6 +149,7 @@ Complete(t, occurrence) ==
     /\ occurredOn' = [c \in Todos |-> IF c = t THEN occurrence ELSE occurredOn[c]]
     /\ lastOp' = [NoOp EXCEPT !.kind = "complete", !.target = t]
     /\ UNCHANGED <<window, intent>>
+    /\ UNCHANGED selVars
     /\ steps' = steps + 1
 
 Revert(t) ==
@@ -135,6 +158,7 @@ Revert(t) ==
     /\ occurredOn' = [c \in Todos |-> IF c = t THEN NoOccurrence ELSE occurredOn[c]]
     /\ lastOp' = [NoOp EXCEPT !.kind = "revert", !.target = t]
     /\ UNCHANGED <<window, intent>>
+    /\ UNCHANGED selVars
     /\ steps' = steps + 1
 
 \* ScheduleShiftService.shiftSolo: only the target moves.
@@ -153,6 +177,7 @@ ShiftSolo(t, delta, mode) ==
     /\ lastOp' = [kind |-> "solo", target |-> t, delta |-> delta, mode |-> mode,
                   scope |-> {t}, preWindow |-> window, preIntent |-> intent]
     /\ UNCHANGED <<status, occurredOn>>
+    /\ UNCHANGED selVars
     /\ steps' = steps + 1
 
 \* ScheduleShiftService.shiftWithChain + planChainShiftCommit: the chronological
@@ -169,9 +194,10 @@ ShiftChain(t, delta) ==
                       mode |-> "relative", scope |-> scope,
                       preWindow |-> window, preIntent |-> intent]
         /\ UNCHANGED <<status, occurredOn>>
+        /\ UNCHANGED selVars
         /\ steps' = steps + 1
 
-Next ==
+CoreNext ==
     /\ steps < MaxSteps
     /\ \/ \E t \in Todos : Resolve(t)
        \/ \E t \in Todos, d \in Days : Complete(t, d)
@@ -299,5 +325,163 @@ SoloScopeExact ==
                c # lastOp.target =>
                    /\ window[c] = lastOp.preWindow[c]
                    /\ intent[c] = lastOp.preIntent[c]
+
+-----------------------------------------------------------------------------
+\* SELECTION RESOLUTION (functions/src/lifecycle-selection.js)
+\*
+\* A client selection resolves from a today anchor, the calendar's
+\* firstWeekday (1=Sunday..7=Saturday), and, for month selections, an abstract
+\* month [monthStart, monthStart + monthLength - 1]. Civil dates are integer
+\* day indices, so a day index modulo 7 is its weekday. The resolver's real
+\* epoch is a constant shift away; every formula below is translation
+\* invariant, which is why the model needs no calendar.
+\*
+\* Selection resolution is a pure function of its inputs and does not touch
+\* Todo state, so Mode splits the two behaviour families instead of
+\* interleaving them. Each family keeps its own bounded state space.
+
+MonthPortions == {"all", "early", "mid", "late"}
+
+WeekStartFor(today, firstWeekday) ==
+    today - ((today - (firstWeekday - 1) + 7) % 7)
+
+SelectionWindow(kind, portion, firstWeekday, today, monthStart, monthLength, day) ==
+    CASE kind = "today"    -> [start |-> today, end |-> today]
+      [] kind = "tomorrow" -> [start |-> today + 1, end |-> today + 1]
+      [] kind = "thisWeek" ->
+             LET ws == WeekStartFor(today, firstWeekday)
+             IN  [start |-> ws, end |-> ws + 6]
+      [] kind = "nextWeek" ->
+             LET ws == WeekStartFor(today, firstWeekday)
+             IN  [start |-> ws + 7, end |-> ws + 13]
+      [] portion = "all"   ->
+             [start |-> monthStart, end |-> monthStart + monthLength - 1]
+      [] portion = "early" ->
+             [start |-> monthStart, end |-> monthStart + 9]
+      [] portion = "mid"   ->
+             [start |-> monthStart + 10, end |-> monthStart + 19]
+      [] portion = "late"  ->
+             [start |-> monthStart + 20, end |-> monthStart + monthLength - 1]
+      [] OTHER             ->
+             [start |-> monthStart + day - 1, end |-> monthStart + day - 1]
+
+SelectionPrecisionOf(kind, portion) ==
+    CASE kind \in {"today", "tomorrow"} -> "day"
+      [] kind \in {"thisWeek", "nextWeek"} -> "week"
+      [] portion = "all" -> "month"
+      [] portion = "date" -> "day"
+      [] OTHER -> "monthPortion"
+
+Select(kind, portion, firstWeekday, today, monthStart, monthLength, day) ==
+    /\ selInputs' = [kind |-> kind, portion |-> portion,
+                     firstWeekday |-> firstWeekday, today |-> today,
+                     monthStart |-> monthStart, monthLength |-> monthLength,
+                     day |-> day]
+    /\ selWindow' = SelectionWindow(kind, portion, firstWeekday, today,
+                                    monthStart, monthLength, day)
+    /\ selPrecision' = SelectionPrecisionOf(kind, portion)
+    /\ selLast' = [kind |-> "select"]
+    /\ UNCHANGED coreVars
+    /\ steps' = steps + 1
+
+SelectionNext ==
+    /\ steps < MaxSteps
+    /\ \/ \E today \in SelTodays, fw \in SelFirstWeekdays :
+              Select("today", "all", fw, today, 0, 31, 1)
+       \/ \E today \in SelTodays, fw \in SelFirstWeekdays :
+              Select("tomorrow", "all", fw, today, 0, 31, 1)
+       \/ \E today \in SelTodays, fw \in SelFirstWeekdays :
+              Select("thisWeek", "all", fw, today, 0, 31, 1)
+       \/ \E today \in SelTodays, fw \in SelFirstWeekdays :
+              Select("nextWeek", "all", fw, today, 0, 31, 1)
+       \/ \E today \in SelTodays, fw \in SelFirstWeekdays,
+              ms \in SelMonthStarts, ml \in SelMonthLengths,
+              p \in MonthPortions :
+              Select("month", p, fw, today, ms, ml, 1)
+       \/ \E today \in SelTodays, fw \in SelFirstWeekdays,
+              ms \in SelMonthStarts, ml \in SelMonthLengths, d \in SelDays :
+              /\ d <= ml
+              /\ Select("month", "date", fw, today, ms, ml, d)
+
+Next == IF Mode = "selection" THEN SelectionNext ELSE CoreNext
+
+\* ---------------------------------------------------------------------------
+\* SELECTION INVARIANTS
+\*
+\* Each one is stated from the requirement, never through the action's own
+\* helper, so a wrong action branch is visible as a violated property.
+
+\* 12. Every resolved selection window has start <= end.
+SelectionWindowWellFormed ==
+    selLast.kind = "select" => selWindow.start <= selWindow.end
+
+\* 13. Precision-kind agreement, written independently from
+\*     SelectionPrecisionOf. Catches a branch that returns the wrong unit.
+ExpectedSelectionPrecision(kind, portion) ==
+    IF kind \in {"today", "tomorrow"} THEN "day"
+    ELSE IF kind \in {"thisWeek", "nextWeek"} THEN "week"
+    ELSE IF portion = "date" THEN "day"
+    ELSE IF portion = "all" THEN "month"
+    ELSE "monthPortion"
+
+SelectionPrecisionAgrees ==
+    selLast.kind = "select" =>
+        selPrecision = ExpectedSelectionPrecision(selInputs.kind, selInputs.portion)
+
+\* 14. A week selection spans exactly 7 days. Catches an off-by-one end day.
+SelectionWeekLengthSeven ==
+    selLast.kind = "select" /\ selInputs.kind \in {"thisWeek", "nextWeek"} =>
+        selWindow.end - selWindow.start = 6
+
+\* 15. Week normalisation: the window's week starts on firstWeekday (1..7),
+\*     today falls inside it, and nextWeek is exactly 7 days later.
+SelectionWeekBase ==
+    IF selInputs.kind = "nextWeek" THEN selWindow.start - 7
+    ELSE selWindow.start
+
+SelectionWeekStartNormalised ==
+    selLast.kind = "select" /\ selInputs.kind \in {"thisWeek", "nextWeek"} =>
+        /\ 0 <= selInputs.today - SelectionWeekBase
+        /\ selInputs.today - SelectionWeekBase < 7
+        /\ SelectionWeekBase % 7 = (selInputs.firstWeekday - 1) % 7
+
+\* 16. today and tomorrow resolve to that single day.
+SelectionSingleDayAnchored ==
+    selLast.kind = "select" =>
+        CASE selInputs.kind = "today" ->
+                 /\ selWindow.start = selInputs.today
+                 /\ selWindow.end = selInputs.today
+             [] selInputs.kind = "tomorrow" ->
+                 /\ selWindow.start = selInputs.today + 1
+                 /\ selWindow.end = selInputs.today + 1
+             [] OTHER -> TRUE
+
+\* 17. Month portions are day offsets from the month start: 1-10, 11-20,
+\*     21..last. Catches a shifted boundary or an end that ignores the month.
+SelectionMonthPortionBoundaries ==
+    selLast.kind = "select" /\ selInputs.kind = "month" =>
+        CASE selInputs.portion = "all" ->
+                 /\ selWindow.start = selInputs.monthStart
+                 /\ selWindow.end = selInputs.monthStart + selInputs.monthLength - 1
+             [] selInputs.portion = "early" ->
+                 /\ selWindow.start = selInputs.monthStart
+                 /\ selWindow.end = selInputs.monthStart + 9
+             [] selInputs.portion = "mid" ->
+                 /\ selWindow.start = selInputs.monthStart + 10
+                 /\ selWindow.end = selInputs.monthStart + 19
+             [] selInputs.portion = "late" ->
+                 /\ selWindow.start = selInputs.monthStart + 20
+                 /\ selWindow.end = selInputs.monthStart + selInputs.monthLength - 1
+             [] selInputs.portion = "date" ->
+                 /\ selWindow.start = selInputs.monthStart + selInputs.day - 1
+                 /\ selWindow.end = selInputs.monthStart + selInputs.day - 1
+                 /\ 1 <= selInputs.day
+                 /\ selInputs.day <= selInputs.monthLength
+             [] OTHER -> FALSE
+
+\* 18. A month selection is expressed against a real month length.
+SelectionMonthLengthRange ==
+    selLast.kind = "select" /\ selInputs.kind = "month" =>
+        28 <= selInputs.monthLength /\ selInputs.monthLength <= 31
 
 =============================================================================
