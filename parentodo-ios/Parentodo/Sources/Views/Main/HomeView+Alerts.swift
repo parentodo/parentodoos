@@ -114,6 +114,7 @@ extension HomeView {
                 lifecycleViewModel.cancelArchiveConfirmation()
             }
             Button(AppStrings.home("home.lifecycle.archive", defaultValue: "Archive")) {
+                collapseExpandedTodo()
                 lifecycleViewModel.confirmArchive(store: store)
             }
         } message: {

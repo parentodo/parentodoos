@@ -127,6 +127,29 @@ enum LayerRule {
         fix: String
     )
 
+    /// A function whose name starts with one of `functionNamePrefixes` asks the user to confirm
+    /// something. It must not change what the screen shows: only assignments whose root name is
+    /// outside `forbiddenTargetPrefixes` are allowed (pending flags, presented flags, error text).
+    /// Catches "the row left the list before the user pressed the button".
+    case forbidIntentFunctionVisibleStateMutation(
+        functionNamePrefixes: [String],
+        forbiddenTargetPrefixes: [String],
+        ruleID: String,
+        message: String,
+        fix: String
+    )
+
+    /// `.onTapGesture` must not be attached to an expression whose text contains one of
+    /// `forbiddenCallees` (a container or a subtree that renders controls). The container's tap
+    /// fires on the same touch as the control inside it, so the row collapses while the user is
+    /// still reading it.
+    case forbidTapGestureOverControls(
+        forbiddenCallees: [String],
+        ruleID: String,
+        message: String,
+        fix: String
+    )
+
 }
 
 struct LayerConfig {
@@ -164,6 +187,30 @@ extension LayerConfig {
         name: "Views",
         subdirectory: "Views",
         rules: [
+            .forbidIntentFunctionVisibleStateMutation(
+                functionNamePrefixes: ["request", "present", "ask"],
+                forbiddenTargetPrefixes: [
+                    "todos", "items", "rows", "visible", "filtered", "results",
+                    "expandedTodoId", "pendingSoftDeleteTodo", "selected"
+                ],
+                ruleID: "VIEW_INTENT_IS_PURE",
+                message: "A confirmation request must leave the screen alone until the user acts.",
+                fix: """
+                Move the visible-state change out of the request function and into the confirm action. \
+                A request* function may only set pending/presented flags, confirmation payloads and error text; \
+                the list, the expansion state and the selection belong to the confirm path.
+                """
+            ),
+            .forbidTapGestureOverControls(
+                forbiddenCallees: ["Button(", "ScrollView(", "LazyVStack(", "List("],
+                ruleID: "VIEW_TAP_GESTURE_OVER_CONTROLS",
+                message: "Put the tap gesture on a background layer instead of a subtree that renders controls.",
+                fix: """
+                Move .onTapGesture onto a background view (for example Color.parentodoBg.onTapGesture { } inside \
+                .background(...)). A gesture on the container also fires when a Button inside it is tapped, so the \
+                container reacts to a touch the user aimed at the control.
+                """
+            ),
             .forbidImport(
                 pattern: "Firebase",
                 ruleID: "VIEW_NO_FIREBASE",

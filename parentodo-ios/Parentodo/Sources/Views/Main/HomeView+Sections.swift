@@ -30,13 +30,15 @@ extension HomeView {
                 }
                 .padding(.bottom, HomeViewLayout.bottomBarClearance)
             }
-            .background(Color.parentodoBg)
+            .background(
+                Color.parentodoBg
+                    .onTapGesture {
+                        if expandedTodoId != nil {
+                            collapseExpandedTodo()
+                        }
+                    }
+            )
             .task(id: notificationDeliveryKey) { await deliverNotification(using: proxy) }
-            .onTapGesture {
-                if expandedTodoId != nil {
-                    collapseExpandedTodo()
-                }
-            }
         }
     }
 
