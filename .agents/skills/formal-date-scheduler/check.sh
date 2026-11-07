@@ -1,18 +1,23 @@
 #!/usr/bin/env bash
 # Formal verification of fuzzy date resolution invariants.
 #
+# One TLA+ module, two passes:
+#   core      - Todo resolve/complete/revert/shift and the read-time predicate
+#   selection - custom selection resolution (lifecycle-selection.js)
+#
 # Self-contained: runs TLC directly from tla2tools.jar. Exit codes:
-#   0 all invariants hold
-#   1 an invariant is violated (report.md has the shortest trace)
+#   0 all invariants hold in both passes
+#   1 an invariant is violated (report.md names the failing pass and trace)
 #   2 toolchain missing (report as blocked, do not claim verification)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SPEC="${SCRIPT_DIR}/FuzzyDateScheduler.tla"
-CFG="${SCRIPT_DIR}/FuzzyDateScheduler.cfg"
+CORE_CFG="${SCRIPT_DIR}/FuzzyDateScheduler.cfg"
+SELECTION_CFG="${SCRIPT_DIR}/SelectionResolver.cfg"
 OUT_DIR="${1:-/tmp/formal-date-scheduler-out}"
-LOG="${OUT_DIR}/tlc.log"
 REPORT="${OUT_DIR}/report.md"
+COMBINED_LOG="${OUT_DIR}/tlc.log"
 
 TLA2TOOLS="${TLA2TOOLS:-/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar}"
 JAVA="${JAVA:-/opt/homebrew/Cellar/openjdk@17/17.0.17/libexec/openjdk.jdk/Contents/Home/bin/java}"
@@ -27,28 +32,58 @@ if [[ ! -x "$JAVA" ]]; then
 fi
 
 rm -rf "$OUT_DIR"
-mkdir -p "$OUT_DIR/meta"
+mkdir -p "$OUT_DIR"
+: > "$COMBINED_LOG"
 
-echo "Running TLA+ Model Checker on FuzzyDateScheduler..."
-echo "  spec:   $SPEC"
-echo "  config: $CFG"
+run_pass() {
+  local name="$1" cfg="$2"
+  local dir="${OUT_DIR}/${name}"
+  local log="${dir}/tlc.log"
+  mkdir -p "${dir}/meta"
+  echo "Running TLC ${name} pass..."
+  echo "  spec:   $SPEC"
+  echo "  config: $cfg"
+  set +e
+  "$JAVA" -XX:+UseParallelGC -cp "$TLA2TOOLS" tlc2.TLC \
+    -config "$cfg" \
+    -metadir "${dir}/meta" \
+    -workers auto \
+    "$SPEC" > "$log" 2>&1
+  set -e
+  {
+    echo "===== ${name} pass: ${cfg} ====="
+    grep -E '^(Progress|[0-9]+ states generated|The depth of|Model checking completed|Error: Invariant)' "$log" || true
+    echo
+  } >> "$COMBINED_LOG"
+}
 
-set +e
-"$JAVA" -XX:+UseParallelGC -cp "$TLA2TOOLS" tlc2.TLC \
-  -config "$CFG" \
-  -metadir "$OUT_DIR/meta" \
-  -workers auto \
-  "$SPEC" 2>&1 | tee "$LOG"
-set -e
+pass_status() {
+  if grep -q "No error has been found" "$1"; then echo PASS; else echo FAIL; fi
+}
+pass_count() {
+  sed -n 's/.*states generated, \([0-9]*\) distinct states found.*/\1/p' "$1" | tail -1
+}
+pass_generated() {
+  sed -n 's/^\([0-9]*\) states generated,.*/\1/p' "$1" | tail -1
+}
+pass_depth() {
+  sed -n 's/^The depth of the complete state graph search is \([0-9]*\)\./\1/p' "$1" | tail -1
+}
+pass_invariants() {
+  sed -n '/^INVARIANTS/,/^CHECK_/p' "$1" \
+    | grep -E '^[[:space:]]+[A-Za-z][A-Za-z0-9_]*$' \
+    | sed 's/^[[:space:]]*//' | paste -sd',' - | sed 's/,/, /g'
+}
 
-STATES=$(sed -n 's/.*states generated, \([0-9]*\) distinct states found.*/\1/p' "$LOG" | tail -1)
-GENERATED=$(sed -n 's/^\([0-9]*\) states generated,.*/\1/p' "$LOG" | tail -1)
-DEPTH=$(sed -n 's/^The depth of the complete state graph search is \([0-9]*\)\./\1/p' "$LOG" | tail -1)
-INVARIANTS=$(sed -n '/^INVARIANTS/,/^CHECK_/p' "$CFG" \
-  | grep -E '^[[:space:]]+[A-Za-z][A-Za-z0-9_]*$' \
-  | sed 's/^[[:space:]]*//' | paste -sd',' - | sed 's/,/, /g')
+run_pass core "$CORE_CFG"
+run_pass selection "$SELECTION_CFG"
 
-if grep -q "No error has been found" "$LOG"; then
+CORE_LOG="${OUT_DIR}/core/tlc.log"
+SELECTION_LOG="${OUT_DIR}/selection/tlc.log"
+CORE_STATUS=$(pass_status "$CORE_LOG")
+SELECTION_STATUS=$(pass_status "$SELECTION_LOG")
+
+if [[ "$CORE_STATUS" == PASS && "$SELECTION_STATUS" == PASS ]]; then
   STATUS="PASS"
   EXIT=0
 else
@@ -60,22 +95,41 @@ fi
   echo "# FuzzyDateScheduler formal verification: ${STATUS}"
   echo
   echo "- Checked at: $(git -C "$SCRIPT_DIR" rev-parse --short HEAD 2>/dev/null || echo 'unknown')"
-  echo "- Distinct states found: ${STATES:-?} (generated: ${GENERATED:-?}, depth: ${DEPTH:-?})"
-  echo "- Invariants: ${INVARIANTS:-?}"
+  echo "- Passes: core ${CORE_STATUS}, selection ${SELECTION_STATUS}"
   echo
-  if [[ "$STATUS" == "PASS" ]]; then
-    echo "All invariants hold across every explored interleaving of resolve, complete,"
-    echo "revert, solo shift, and chain shift."
-  else
+  echo "## Core pass: ${CORE_STATUS}"
+  echo
+  echo "- Distinct states found: $(pass_count "$CORE_LOG" || echo '?') (generated: $(pass_generated "$CORE_LOG" || echo '?'), depth: $(pass_depth "$CORE_LOG" || echo '?'))"
+  echo "- Invariants: $(pass_invariants "$CORE_CFG" || echo '?')"
+  echo
+  echo "## Selection pass: ${SELECTION_STATUS}"
+  echo
+  echo "- Distinct states found: $(pass_count "$SELECTION_LOG" || echo '?') (generated: $(pass_generated "$SELECTION_LOG" || echo '?'), depth: $(pass_depth "$SELECTION_LOG" || echo '?'))"
+  echo "- Invariants: $(pass_invariants "$SELECTION_CFG" || echo '?')"
+  echo
+  FAILING_LOG=""
+  if [[ "$CORE_STATUS" == FAIL ]]; then FAILING_LOG="$CORE_LOG"; fi
+  if [[ "$CORE_STATUS" != FAIL && "$SELECTION_STATUS" == FAIL ]]; then FAILING_LOG="$SELECTION_LOG"; fi
+  if [[ -n "$FAILING_LOG" ]]; then
     echo "## Invariant violated"
+    echo
+    echo "Failing pass log: \`${FAILING_LOG}\`"
     echo
     echo "Shortest counterexample trace (the last state before the violation is the root cause):"
     echo '```'
-    sed -n '/Error: Invariant .* is violated/,$p' "$LOG" | head -80
+    if grep -q 'Error: Invariant .* is violated' "$FAILING_LOG"; then
+      sed -n '/Error: Invariant .* is violated/,$p' "$FAILING_LOG" | head -80
+    else
+      tail -40 "$FAILING_LOG"
+    fi
     echo '```'
+    echo
+  elif [[ "$STATUS" == PASS ]]; then
+    echo "All invariants hold across every explored interleaving of resolve, complete,"
+    echo "revert, solo shift, chain shift, and every selection input."
+    echo
   fi
-  echo
-  echo "Full TLC output: \`${LOG}\`"
+  echo "Combined TLC pass summaries: \`${COMBINED_LOG}\` (per pass: \`${CORE_LOG}\`, \`${SELECTION_LOG}\`)"
 } > "$REPORT"
 
 echo
