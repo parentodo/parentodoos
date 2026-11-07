@@ -11,6 +11,7 @@ struct LoginSheet: View {
     let onSendLink: () -> Void
 
     @ScaledMetric(relativeTo: .headline) private var providerIconSize: CGFloat = 20
+    @ScaledMetric(relativeTo: .headline) private var providerLabelSize: CGFloat = 19
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -93,7 +94,7 @@ struct LoginSheet: View {
                         .scaledToFit()
                         .frame(width: providerIconSize, height: providerIconSize)
                     Text(AppStrings.auth("auth.google.sign_in", defaultValue: "Sign in with Google"))
-                        .font(.zenMaruMedium(16, relativeTo: .headline))
+                        .font(.system(size: providerLabelSize, weight: .medium))
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
