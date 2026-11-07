@@ -82,3 +82,71 @@ test("invalid selection is rejected", () => {
     { message: "invalid_selection" },
   );
 });
+
+
+const { resolveCustomWindow } = require("../src/lifecycle-selection");
+
+const SELECTED = { kind: "month", year: 2026, month: 3, portion: "early" };
+const SELECTED_WINDOW = { window_start: "2026-03-01", window_end: "2026-03-10", precision: "monthPortion" };
+
+function window(values) {
+  return resolveCustomWindow({ today: TODAY, firstWeekday: 1, now: NOW, ...values });
+}
+
+test("a selection wins and an agreeing explicit window is accepted", () => {
+  assert.deepEqual(
+    window({
+      selection: SELECTED,
+      windowStart: SELECTED_WINDOW.window_start,
+      windowEnd: SELECTED_WINDOW.window_end,
+      precision: SELECTED_WINDOW.precision,
+    }),
+    { window_start: "2026-03-01", window_end: "2026-03-10", precision: "monthPortion" },
+  );
+});
+
+test("an explicit window that disagrees with the selection is rejected", () => {
+  assert.throws(
+    () => window({ selection: SELECTED, windowStart: "2026-03-01", windowEnd: "2026-03-31", precision: "month" }),
+    { message: "invalid_selection_window" },
+  );
+  assert.throws(
+    () => window({ selection: SELECTED, windowStart: "2026-03-01", windowEnd: "2026-03-10", precision: "month" }),
+    { message: "invalid_selection_window" },
+  );
+});
+
+test("the legacy date-only shape keeps working and defaults precision to day", () => {
+  assert.deepEqual(
+    window({ windowStart: "2026-03-01", windowEnd: "2026-03-10" }),
+    { window_start: "2026-03-01", window_end: "2026-03-10", precision: "day" },
+  );
+  assert.deepEqual(
+    window({ windowStart: "2026-03-01", windowEnd: "2026-03-31", precision: "month" }),
+    { window_start: "2026-03-01", window_end: "2026-03-31", precision: "month" },
+  );
+});
+
+test("the legacy shape rejects a reversed window and an unknown precision", () => {
+  assert.throws(() => window({ windowStart: "2026-03-10", windowEnd: "2026-03-01" }), { message: "invalid_pinned_window" });
+  assert.throws(() => window({ windowStart: "2026-3-1", windowEnd: "2026-03-02" }), { message: "invalid_pinned_window" });
+  assert.throws(
+    () => window({ windowStart: "2026-03-01", windowEnd: "2026-03-10", precision: "monthPortion" }),
+    { message: "invalid_precision" },
+  );
+});
+
+test("a due time is only allowed on a single-day window", () => {
+  assert.throws(
+    () => window({ selection: { kind: "thisWeek" }, hasDueAt: true }),
+    { message: "due_at_requires_day_precision" },
+  );
+  assert.throws(
+    () => window({ selection: SELECTED, hasDueAt: true }),
+    { message: "due_at_requires_day_precision" },
+  );
+  assert.deepEqual(
+    window({ selection: { kind: "today" }, hasDueAt: true }),
+    { window_start: "2026-11-07", window_end: "2026-11-07", precision: "day" },
+  );
+});

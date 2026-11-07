@@ -64,6 +64,31 @@ function resolveCustomSelection({ selection, today, firstWeekday, now = new Date
   return { window_start: isoDateString(start), window_end: isoDateString(end), precision: "week" };
 }
 
+const LEGACY_PRECISIONS = ["day", "week", "month"];
+
+function resolveCustomWindow({
+  selection, today, firstWeekday, windowStart, windowEnd, precision, hasDueAt = false, now = new Date(),
+} = {}) {
+  let resolved;
+  if (selection != null) {
+    resolved = resolveCustomSelection({ selection, today, firstWeekday, now });
+    if (windowStart != null || windowEnd != null || precision != null) {
+      if (windowStart !== resolved.window_start || windowEnd !== resolved.window_end
+        || precision !== resolved.precision) throw new Error("invalid_selection_window");
+    }
+  } else {
+    if (!isStrictCivilDate(windowStart) || !isStrictCivilDate(windowEnd) || windowStart > windowEnd) {
+      throw new Error("invalid_pinned_window");
+    }
+    const legacyPrecision = precision === undefined ? "day" : precision;
+    if (!LEGACY_PRECISIONS.includes(legacyPrecision)) throw new Error("invalid_precision");
+    resolved = { window_start: windowStart, window_end: windowEnd, precision: legacyPrecision };
+  }
+  if (hasDueAt && resolved.precision !== "day") throw new Error("due_at_requires_day_precision");
+  return resolved;
+}
+
 module.exports = {
   resolveCustomSelection,
+  resolveCustomWindow,
 };
