@@ -10,6 +10,35 @@ extension TodoLifecycleAPIClientRepository {
         return try await apply(operation.payload, context: context)
     }
 
+    /// A queued selection carries the day it was saved on, and the server rejects an anchor that is
+    /// more than two days old. A month selection resolves from its own year, month and portion, so
+    /// refreshing the anchor keeps the derived window identical. Every other selection keeps the
+    /// window the user saw as a pinned payload, so the pick survives the delay.
+    func replayStableCustomTodoPayload(
+        _ payload: TodoCustomTodoCreatePayload,
+        now: Date = Date()
+    ) -> TodoCustomTodoCreatePayload {
+        guard let today = payload.today, let selection = payload.selection,
+              today != now.isoDateString else {
+            return payload
+        }
+        if selection.kind == .month {
+            return TodoCustomTodoCreatePayload(
+                title: payload.title, memberIds: payload.memberIds, subjectKind: payload.subjectKind,
+                guideId: payload.guideId, windowStart: payload.windowStart,
+                windowEnd: payload.windowEnd, precision: payload.precision, dueAt: payload.dueAt,
+                actorMemberId: payload.actorMemberId, selection: selection,
+                today: now.isoDateString, firstWeekday: payload.firstWeekday
+            )
+        }
+        return TodoCustomTodoCreatePayload(
+            title: payload.title, memberIds: payload.memberIds, subjectKind: payload.subjectKind,
+            guideId: payload.guideId, windowStart: payload.windowStart,
+            windowEnd: payload.windowEnd, precision: payload.precision, dueAt: payload.dueAt,
+            actorMemberId: payload.actorMemberId
+        )
+    }
+
     private func apply(
         _ payload: TodoMutationPayload,
         context: TodoLifecycleOperationContext
@@ -30,7 +59,10 @@ extension TodoLifecycleAPIClientRepository {
                 context: context
             )
         case .customTodoCreate(let value):
-            return try await createCustomTodoResult(value, context: context)
+            return try await createCustomTodoResult(
+                replayStableCustomTodoPayload(value),
+                context: context
+            )
         case .softDeleteTodo(let value):
             return try await lifecycleResult(value, endpoint: .archiveTodo, context: context)
         case .archiveTodo(let value):
