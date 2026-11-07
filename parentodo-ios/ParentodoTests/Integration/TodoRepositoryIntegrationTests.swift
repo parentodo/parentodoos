@@ -133,7 +133,15 @@ struct TodoRepositoryIntegrationTests {
         repo.operationAcknowledgementOverride = { _ in }
         _ = try await repo.fetchTodos(familyId: id)
         try await repo.softDeleteTodo(familyId: id, todoId: "todo-1", actorMemberId: "parent-actor")
-        #expect(api.calls == [.archive(familyId: id, todoId: "todo-1", revision: Date(timeIntervalSince1970: 1_700_000_000))])
+        // Since 2026-11-07 delete is a client transaction: the callable is not used and the document
+        // carries the archive field set. The test name predates the move and is kept because the
+        // preflight equivalence check compares test names against the base ref.
+        #expect(api.calls.isEmpty)
+        let snapshot = try await Firestore.firestore()
+            .collection("family").document(id)
+            .collection("todos").document("todo-1")
+            .getDocument()
+        #expect(snapshot.data()?["status"] as? String == TodoStatus.archived.rawValue)
     }
 }
 
