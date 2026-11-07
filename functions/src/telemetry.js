@@ -2,7 +2,7 @@
 
 const DEFAULT_SAMPLE_RATIO = 1;
 const SHUTDOWN_TIMEOUT_MS = 2000;
-const DEFAULT_OTLP_ENDPOINT = "https://telemetry.googleapis.com";
+const DEFAULT_OTLP_ENDPOINT = "https://telemetry.googleapis.com/v1/traces";
 
 const shouldStart = Boolean(process.env.K_SERVICE) && process.env.FUNCTIONS_EMULATOR !== "true";
 
@@ -24,19 +24,48 @@ function projectId() {
   return id;
 }
 
-function channelCredentials() {
-  const grpc = require("@grpc/grpc-js");
+function authHeaders() {
   const { GoogleAuth } = require("google-auth-library");
   const auth = new GoogleAuth({ scopes: "https://www.googleapis.com/auth/cloud-platform" });
-  return grpc.credentials.combineChannelCredentials(
-    grpc.credentials.createSsl(),
-    grpc.credentials.createFromGoogleCredential({
-      getRequestHeaders: async (url) => {
-        const client = await auth.getClient();
-        return Object.fromEntries((await client.getRequestHeaders(url)).entries());
-      },
-    })
-  );
+  return async () => {
+    const client = await auth.getClient();
+    const { token } = await client.getAccessToken();
+    if (!token) {
+      throw new Error("google-auth-library returned no access token");
+    }
+    return { Authorization: `Bearer ${token}` };
+  };
+}
+
+function installLogCorrelation(id) {
+  const { trace, context } = require("@opentelemetry/api");
+  for (const level of ["log", "info", "warn", "error", "debug"]) {
+    const original = console[level];
+    console[level] = function (...args) {
+      const span = trace.getSpan(context.active());
+      const spanContext = span && span.spanContext();
+      if (!spanContext || !spanContext.traceId) {
+        return original.apply(console, args);
+      }
+      const fields = {
+        "logging.googleapis.com/trace": `projects/${id}/traces/${spanContext.traceId}`,
+        "logging.googleapis.com/spanId": spanContext.spanId,
+        "logging.googleapis.com/trace_sampled": (spanContext.traceFlags & 1) === 1,
+      };
+      const [first, ...rest] = args;
+      if (typeof first === "string" && first.trimStart().startsWith("{")) {
+        try {
+          const parsed = JSON.parse(first);
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            return original.call(console, JSON.stringify({ ...parsed, ...fields }), ...rest);
+          }
+        } catch (error) {
+          return original.apply(console, args);
+        }
+      }
+      return original.apply(console, args);
+    };
+  }
 }
 
 function start() {
@@ -47,22 +76,26 @@ function start() {
   const { registerInstrumentations } = require("@opentelemetry/instrumentation");
   const { HttpInstrumentation } = require("@opentelemetry/instrumentation-http");
   const { GrpcInstrumentation } = require("@opentelemetry/instrumentation-grpc");
-  const { OTLPTraceExporter } = require("@opentelemetry/exporter-trace-otlp-grpc");
+  const { OTLPTraceExporter } = require("@opentelemetry/exporter-trace-otlp-proto");
 
   diag.setLogger(new DiagConsoleLogger(), DiagLogLevel.ERROR);
 
+  // gRPC reaches telemetry.googleapis.com, but its first export on a cold instance
+  // misses the export deadline; HTTP opens a fresh connection per export and landed
+  // the first cold-start span.
   const exporter = new OTLPTraceExporter({
     url:
       process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT ||
       process.env.OTEL_EXPORTER_OTLP_ENDPOINT ||
       DEFAULT_OTLP_ENDPOINT,
-    credentials: channelCredentials(),
+    headers: authHeaders(),
   });
 
+  const id = projectId();
   const provider = new NodeTracerProvider({
     resource: resourceFromAttributes({
       "service.name": process.env.K_SERVICE,
-      "gcp.project_id": projectId(),
+      "gcp.project_id": id,
     }),
     sampler: new ParentBasedSampler({ root: new TraceIdRatioBasedSampler(sampleRatio()) }),
     spanProcessors: [new SimpleSpanProcessor(exporter)],
@@ -72,6 +105,7 @@ function start() {
   registerInstrumentations({
     instrumentations: [new HttpInstrumentation(), new GrpcInstrumentation()],
   });
+  installLogCorrelation(id);
 
   enabled = true;
   shutdown = () =>
