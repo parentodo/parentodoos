@@ -36,12 +36,14 @@ node scripts/check-modularity.js --update-baseline
 
 ## 현재 예외 6개
 
+2026-11-07에 `functions/src/lifecycle.js`(438줄)를 `lifecycle.js`(202) + `lifecycle-shift.js`(239)로 분할해 함수 예외를 삭제했다. 남은 6개는 모두 Swift 파일이며, 줄 수는 `node scripts/check-modularity.js --list` 출력과 일치한다.
+
 | 파일 | 줄 수 | 이유 |
 |------|------|------|
-| `ParentodoTests/FamilyDataStoreChainShiftTransactionTests.swift` | 401 | 단일 suite가 chain-shift 트랜잭션 계약 하나를 고정 |
-| `ParentodoTests/FamilyDataStoreMutationOwnershipTests.swift` | 427 | 단일 suite가 mutation 소유권 규칙을 고정 |
-| `ParentodoTests/GuideShiftNotificationTests.swift` | 409 | 단일 suite가 Guide→알림 체인 하나를 검증 |
+| `ArchitectureRules/Sources/architecture-check/ArchitectureVisitor.swift` | 417 | 단일 `SyntaxVisitor`가 같은 수집기·규칙 조회 상태를 공유해 확장으로 나누면 순회 계약이 다섯 파일로 흩어짐 |
+| `ArchitectureRules/Sources/architecture-check/LayerConfig.swift` | 439 | 순수 데이터 표이고 `LayerConfig.all`이 읽는 단일 순서 집합과 `LayerRule` 타입이 한 파일에 있음 |
 | `ParentodoTests/FamilyDataStoreCreateValidationTests.swift` | 480 | 단일 suite이고 fixture가 suite 스코프라 쪼개면 suite 정체성이 깨짐 |
+| `ParentodoTests/FamilyDataStoreMutationOwnershipTests.swift` | 427 | 단일 suite가 mutation 소유권 규칙을 고정 |
 | `ParentodoTests/Integration/FamilyRepositoryIntegrationTests.swift` | 555 | 단일 suite 에뮬레이터 파일이고 E2E 테스트가 family 하나를 공유 시드 |
 | `ParentodoTests/Integration/GuideShiftNotificationEmulatorTests.swift` | 483 | 긴 E2E 테스트 3개가 에뮬레이터 fixture 하나를 공유해 쪼개도 격리가 늘지 않음 |
 

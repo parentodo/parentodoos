@@ -20,6 +20,12 @@ function isoDateString(date) {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
 }
 
+function isStrictCivilDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T12:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && isoDateString(date) === value;
+}
+
 function resolveMonthPortion(baseDate, portion) {
   const year = baseDate.getUTCFullYear();
   const month = baseDate.getUTCMonth();
@@ -158,6 +164,7 @@ module.exports = {
   componentsValue,
   addComponents,
   isoDateString,
+  isStrictCivilDate,
   resolveMonthPortion,
   alignTarget,
   precisionForWindowDuration,

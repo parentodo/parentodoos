@@ -9,10 +9,6 @@ const {
   planMemberHardDeleteCascade,
   planMemberAnchorRecalculation,
   planFamilyHardDelete,
-  planChainShiftCommit,
-  selectShiftScope,
-  scopedRevisions,
-  sortChainCandidates,
   planCriticalGuideUpgrade,
   canonicalAnchorSource,
   anchorFingerprint,
@@ -20,6 +16,12 @@ const {
   isTerminalMember,
   terminalMemberReason,
 } = require("../src/lifecycle");
+const {
+  planChainShiftCommit,
+  selectShiftScope,
+  scopedRevisions,
+  sortChainCandidates,
+} = require("../src/lifecycle-shift");
 const {
   operationManifest,
   operationChunk,

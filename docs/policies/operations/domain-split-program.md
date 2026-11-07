@@ -29,9 +29,10 @@
 |---|---|---|---|
 | `functions/src/firestore-adapter.js` | 2874줄 | 171줄 진입점 + 도메인 모듈 (adapter-core, maintenance, invites, anchor-recalculation, members, chain-shift, custom-todos, subscriptions, todo-lifecycle, guide-upgrade 등) | `02a6aa1` |
 | `functions/src/lifecycle.js` | 682줄 | `lifecycle.js` + `lifecycle-dates.js` + `lifecycle-retention.js` | `32cfc8b` |
+| `functions/src/lifecycle.js` (shift planner) | 438줄 (가드 측정) | `lifecycle.js` 202 + `lifecycle-shift.js` 239 | Lane B (2026-11-07) |
 | `functions/index.js` | 567줄 | 39줄 구성 파일 + `index-shared`·`index-invites`·`index-members`·`index-todos`·`index-notifications` | `2a6cf45` |
 
-함수 모듈은 모두 400줄 예산 안에 들어왔고, 초과했던 3개(anchor-recalculation 480, guide-upgrade 482, members 424)는 재분할로 해소했다. `firestore-adapter`는 이제 배럴(barrel) 역할만 한다.
+함수 모듈은 모두 400줄 예산 안에 들어왔고(2026-11-07 재측정 최대 348줄, `guide-upgrade-apply`), 초과했던 4개(anchor-recalculation 480, guide-upgrade 482, members 424, lifecycle 438)는 재분할로 해소했다. `firestore-adapter`는 이제 배럴(barrel) 역할만 한다.
 
 ### 1.4 스크립트
 
@@ -93,3 +94,8 @@
 
 - TwoTrackReminderTests 분할 결과를 "도메인 11개"에서 "12개 파일(도메인 11 + ReminderTestSupport 38줄)"로 바로잡았다. 병합 통계가 12개 신규 파일을 보여 준다.
 - 예외를 삭제한 두 스위트의 줄 수를 wc 기준으로 통일했다(401→389, 454→334). 예산 가드는 주석을 제외하고 세므로 같은 파일을 388과 290으로 더 작게 계산한다.
+
+2026-11-07에 Lane B의 `lifecycle.js` shift planner 분리 뒤 다시 유도했다.
+
+- 함수 모듈 최대 크기는 348줄(`guide-upgrade-apply.js`)이고 400줄 예산을 넘는 함수 파일은 0개다. `lifecycle.js`는 가드 측정 438줄에서 202줄로 줄었고, 이동한 `lifecycle-shift.js`는 239줄이다.
+- baseline 예외는 7개에서 6개로 줄었다. `functions/src/lifecycle.js` 항목을 삭제했고, 남은 6개 줄 수(417/439/480/427/555/483)는 `check-modularity.js --list` 출력과 일치한다.
