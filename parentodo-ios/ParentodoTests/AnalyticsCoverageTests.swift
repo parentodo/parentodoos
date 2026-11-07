@@ -5,6 +5,12 @@ import Testing
 @Suite("AnalyticsCoverage")
 struct AnalyticsCoverageTests {
 
+    // Alerts are notifications, not destinations, so they are deliberately excluded.
+    private static let presentationMarkers = [
+        ".sheet(", ".fullScreenCover(", ".popover(",
+        "navigationDestination(", "NavigationLink {", "NavigationLink(destination:"
+    ]
+
     private static let untrackedPresentationAllowlist: [String: String] = [
         "Views/Onboarding/ChildProfileView.swift":
             "the date picker is a control inside the form, not a screen",
@@ -14,44 +20,66 @@ struct AnalyticsCoverageTests {
             "the share sheet is a system activity sheet, not a screen"
     ]
 
-    @Test("every file that presents a destination declares a screen")
+    @Test("every presented destination declares a screen")
     func presentedDestinationsAreTracked() throws {
         let sources = try Self.sourcesRoot()
         let views = sources.appendingPathComponent("Views")
-        let offenders = try Self.files(under: views)
-            .filter { url in
-                let text = try String(contentsOf: url, encoding: .utf8)
-                let presents = text.contains(".sheet(")
-                    || text.contains(".fullScreenCover(")
-                    || text.contains("NavigationLink {")
-                guard presents else { return false }
-                if Self.untrackedPresentationAllowlist[Self.relative(url, to: sources)] != nil { return false }
-                return !text.contains(".analyticsScreen(")
+        var offenders: [String] = []
+
+        for url in try Self.files(under: views) {
+            let relativePath = Self.relative(url, to: sources)
+            let code = Self.strippingCommentsAndStrings(try String(contentsOf: url, encoding: .utf8))
+            let presentations = Self.presentationMarkers.reduce(0) { total, marker in
+                total + code.components(separatedBy: marker).count - 1
             }
-            .map { Self.relative($0, to: sources) }
+            guard presentations > 0 else { continue }
+            if Self.untrackedPresentationAllowlist[relativePath] != nil { continue }
+
+            let declared = code.components(separatedBy: ".analyticsScreen(").count - 1
+            if declared < presentations {
+                offenders.append("\(relativePath) presents \(presentations), declares \(declared)")
+            }
+        }
 
         #expect(
             offenders.isEmpty,
-            """
-            A view presents a destination without declaring its screen. Add \
-            .analyticsScreen(_:) to the presented content, or record why it is not a screen in \
-            untrackedPresentationAllowlist. Offenders: \(offenders.sorted())
-            """
+            "A view presents a destination without declaring its screen. Offenders: \(offenders.sorted())"
         )
+    }
+
+    @Test("the allowlist stays honest")
+    func allowlistMatchesReality() throws {
+        let sources = try Self.sourcesRoot()
+        var stale: [String] = []
+
+        for (path, _) in Self.untrackedPresentationAllowlist {
+            let url = sources.appendingPathComponent(path)
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else {
+                stale.append("\(path): file is gone")
+                continue
+            }
+            let code = Self.strippingCommentsAndStrings(text)
+            let presents = Self.presentationMarkers.contains { code.contains($0) }
+            if !presents {
+                stale.append("\(path): no presentation left, so the exception is stale")
+            }
+        }
+
+        #expect(stale.isEmpty, "Exceptions that no longer apply must be removed: \(stale.sorted())")
     }
 
     @Test("every screen case is emitted by some code path")
     func noDeadScreenCases() throws {
         let sources = try Self.sourcesRoot()
-        let declaration = sources.appendingPathComponent("Models/AnalyticsScreen.swift")
-        let bodies = try Self.files(under: sources)
-            .filter { $0.standardizedFileURL != declaration.standardizedFileURL }
-            .map { try String(contentsOf: $0, encoding: .utf8) }
+        let declaration = sources.appendingPathComponent("Models/AnalyticsScreen.swift").standardizedFileURL
+        let code = try Self.files(under: sources)
+            .filter { $0.standardizedFileURL != declaration }
+            .map { Self.strippingCommentsAndStrings(try String(contentsOf: $0, encoding: .utf8)) }
             .joined(separator: "\n")
 
         let dead = AnalyticsScreen.allCases
             .map { String(describing: $0) }
-            .filter { !bodies.contains(".\($0)") }
+            .filter { !code.contains(".\($0)") }
 
         #expect(dead.isEmpty, "Screens declared but never emitted, so they can never appear in reports: \(dead)")
     }
@@ -60,10 +88,22 @@ struct AnalyticsCoverageTests {
     func noRawValueConstruction() throws {
         let sources = try Self.sourcesRoot()
         let offenders = try Self.files(under: sources)
-            .filter { try String(contentsOf: $0, encoding: .utf8).contains("AnalyticsScreen(rawValue:") }
+            .filter { Self.strippingCommentsAndStrings(try String(contentsOf: $0, encoding: .utf8))
+                .contains("AnalyticsScreen(rawValue:") }
             .map { Self.relative($0, to: sources) }
 
-        #expect(offenders.isEmpty, "AnalyticsScreen(rawValue:) bypasses the typed vocabulary: \(offenders)")
+        #expect(offenders.isEmpty, "AnalyticsScreen(rawValue:) bypasses the typed vocabulary: \(offenders.sorted())")
+    }
+
+    private static func strippingCommentsAndStrings(_ text: String) -> String {
+        text
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map { line -> String in
+                let trimmed = line.drop(while: \.isWhitespace)
+                return trimmed.hasPrefix("//") ? "" : String(line)
+            }
+            .joined(separator: "\n")
+            .replacingOccurrences(of: "\"(?:[^\"\\\\]|\\\\.)*\"", with: "\"\"", options: .regularExpression)
     }
 
     private static func sourcesRoot(from testFile: String = #filePath) throws -> URL {

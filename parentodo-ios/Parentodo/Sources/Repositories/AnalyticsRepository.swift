@@ -19,6 +19,10 @@ final class FirebaseAnalyticsRepository: AnalyticsTracking {
 
     private static let familyProperty = "family_id"
 
+    static func disableCollection() {
+        Analytics.setAnalyticsCollectionEnabled(false)
+    }
+
     init() {
         #if DEBUG
         let environment = "debug"
@@ -35,6 +39,6 @@ final class FirebaseAnalyticsRepository: AnalyticsTracking {
     }
 
     func setFamily(_ familyId: String?) {
-        Analytics.setUserProperty(familyId, forName: Self.familyProperty)
+        Analytics.setUserProperty(familyId.map { String($0.prefix(36)) }, forName: Self.familyProperty)
     }
 }

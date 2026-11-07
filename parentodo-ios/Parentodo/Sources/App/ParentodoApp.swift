@@ -3,7 +3,6 @@ import FirebaseCore
 import FirebaseAuth
 import FirebaseAppCheck
 import FirebaseCrashlytics
-import FirebaseAnalytics
 import FirebaseFirestore
 import GoogleSignIn
 
@@ -93,7 +92,7 @@ extension ParentodoApp {
 
     #if DEBUG
     private static func configureDebugFirebase() {
-        Analytics.setAnalyticsCollectionEnabled(false)
+        FirebaseAnalyticsRepository.disableCollection()
         if CommandLine.arguments.contains("--useEmulators") {
             UserRepository.useEmulators = true
             let host = EmulatorEndpoints.host

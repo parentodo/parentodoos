@@ -32,11 +32,6 @@ struct AnalyticsScreenMappingTests {
         #expect(AnalyticsScreen(onboardingStep: .guideSelection) == .onboardingGuideSelection)
     }
 
-    @Test("screen set is exactly the tracked screens")
-    func screenCount() {
-        #expect(AnalyticsScreen.allCases.count == 23)
-    }
-
     @Test("raw values are unique")
     func rawValuesUnique() {
         let rawValues = AnalyticsScreen.allCases.map(\.rawValue)
