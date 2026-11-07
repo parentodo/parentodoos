@@ -7,12 +7,22 @@
   "main": "index.js",
   "scripts": {
     "lint": "node --check index.js && for f in src/*.js test/*.js; do node --check \"$f\" || exit 1; done",
-    "test": "node --test test/lifecycle.test.js test/lifecycle-selection.test.js test/lifecycle-selection-invariants.test.js",
+    "test": "node --test test/lifecycle.test.js test/lifecycle-selection.test.js test/lifecycle-selection-invariants.test.js test/telemetry.test.js",
     "test:emulator": "node --test test/dmv2-emulator.integration.test.js",
     "test:integration": "node --test test/dmv2-emulator.integration.test.js"
   },
   "dependencies": {
+    "@grpc/grpc-js": "^1.14.4",
+    "@opentelemetry/api": "1.9.0",
+    "@opentelemetry/exporter-trace-otlp-grpc": "^0.223.0",
+    "@opentelemetry/instrumentation": "^0.223.0",
+    "@opentelemetry/instrumentation-grpc": "^0.223.0",
+    "@opentelemetry/instrumentation-http": "^0.223.0",
+    "@opentelemetry/resources": "^2.12.0",
+    "@opentelemetry/sdk-trace-base": "^2.12.0",
+    "@opentelemetry/sdk-trace-node": "^2.12.0",
     "firebase-admin": "^13.0.0",
-    "firebase-functions": "^6.0.0"
+    "firebase-functions": "^6.0.0",
+    "google-auth-library": "^10.6.2"
   }
 }

@@ -7,6 +7,7 @@ Firebase Functions v2 백엔드. Node 22, CommonJS, plain JavaScript.
 - `index.js`: 배포 export와 HTTP/callable/scheduled/event handler wiring.
 - `src/lifecycle.js`: 순수 정책/계획 함수. Firestore SDK를 직접 import하지 않는다.
 - `src/firestore-adapter.js`: Firestore Admin SDK adapter. named database별 작업을 실행한다.
+- `src/telemetry.js`: Cloud Functions에서만 활성화되는 OpenTelemetry 초기화. `K_SERVICE`가 없거나 `FUNCTIONS_EMULATOR=true`이면 아무 것도 등록하지 않는다.
 - `test/lifecycle.test.js`: lifecycle 순수 함수 테스트.
 
 ## 데이터베이스
