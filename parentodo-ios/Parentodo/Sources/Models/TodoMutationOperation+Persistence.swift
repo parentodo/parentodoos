@@ -107,6 +107,11 @@ struct TodoMutationOperation: Equatable, Sendable, Identifiable {
         return value
     }
 
+    var customTodoCreatePayload: TodoCustomTodoCreatePayload? {
+        guard case .customTodoCreate(let value) = payload else { return nil }
+        return value
+    }
+
     init(
         id: String = Self.makeID(),
         familyId: String,

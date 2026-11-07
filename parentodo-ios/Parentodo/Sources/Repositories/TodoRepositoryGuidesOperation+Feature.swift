@@ -123,13 +123,13 @@ extension TodoRepository {
         transaction: Transaction,
         operationRef: DocumentReference
     ) {
-        transaction.updateData(Self.guideAcknowledgementUpdate(), forDocument: operationRef)
+        transaction.updateData(Self.mutationAcknowledgementUpdate(), forDocument: operationRef)
     }
 
     // The rules accept an acknowledgement only when it changes state,
     // last_error_code and updated_at. Bumping attempt_count violates
     // validOperationAcknowledgement() and rolls the whole transaction back.
-    nonisolated static func guideAcknowledgementUpdate() -> [String: Any] {
+    nonisolated static func mutationAcknowledgementUpdate() -> [String: Any] {
         [
             "state": TodoMutationState.acknowledged.rawValue,
             "last_error_code": NSNull(),

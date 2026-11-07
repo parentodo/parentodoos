@@ -11,9 +11,6 @@ enum TodoCreateMutationValidator {
             message: "Choose an active parent before saving this Todo."
         )
         try requireNonEmpty(request.title, message: "Enter a Todo title before saving.")
-        if let guideId = request.guideId {
-            try requireNonEmpty(guideId, message: "Choose a valid guide before saving this Todo.")
-        }
         try validateSubject(subjectKind: request.subjectKind, memberIds: request.memberIds)
         _ = try validateWindow(start: request.windowStart, end: request.windowEnd)
         if let selection = request.selection {
@@ -25,6 +22,7 @@ enum TodoCreateMutationValidator {
                 throw error("Choose a valid date range before saving this Todo.")
             }
         }
+        try validateCustomTodoIntent(request)
 
         let subjectMemberId = request.subjectKind == .member ? request.memberIds.first : nil
         try validateTodoDocumentCreate(
@@ -46,6 +44,21 @@ enum TodoCreateMutationValidator {
                 status: .pending
             )
         )
+    }
+
+    private static func validateCustomTodoIntent(_ request: TodoCustomTodoRequest) throws {
+        guard request.title.trimmingCharacters(in: .whitespacesAndNewlines).count <= 200 else {
+            throw error("Keep the Todo title to 200 characters or fewer.")
+        }
+        guard request.guideId == nil else {
+            throw error("Custom Todos cannot be linked to a guide.")
+        }
+        guard request.subjectKind != .undetermined else {
+            throw error("Choose a member or Family before saving this Todo.")
+        }
+        guard request.dueAt == nil || request.precision == .day else {
+            throw error("A due date needs a single-day schedule.")
+        }
     }
 
     static func validateGuideCreate(
@@ -100,6 +113,17 @@ enum TodoCreateMutationValidator {
             guard memberIds.isEmpty else {
                 throw error("Undetermined Todos cannot include selected members.")
             }
+        }
+    }
+
+    static func validateCustomTodoSubjectMembers(
+        subjectKind: SubjectKind,
+        memberIds: [String],
+        activeMemberIds: Set<String>
+    ) throws {
+        guard subjectKind == .member else { return }
+        guard memberIds.allSatisfy(activeMemberIds.contains) else {
+            throw error("Choose an active family member before saving.")
         }
     }
 

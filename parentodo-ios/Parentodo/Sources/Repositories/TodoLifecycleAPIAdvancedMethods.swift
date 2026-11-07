@@ -36,29 +36,4 @@ extension TodoLifecycleAPIClientRepository {
             context: .new(familyID: familyId)
         )
     }
-
-    func createCustomTodos(
-        familyId: String,
-        request: TodoCustomTodoRequest
-    ) async throws -> [Todo] {
-        let payload = TodoCustomTodoCreatePayload(
-            title: request.title,
-            memberIds: request.memberIds,
-            subjectKind: request.subjectKind,
-            guideId: request.guideId,
-            windowStart: request.windowStart,
-            windowEnd: request.windowEnd,
-            precision: request.precision,
-            dueAt: request.dueAt,
-            actorMemberId: request.actorMemberId,
-            selection: request.selection,
-            today: request.today,
-            firstWeekday: request.firstWeekday
-        )
-        let receipt = try await createCustomTodoReceipt(
-            payload,
-            context: .new(familyID: familyId)
-        )
-        return receipt.todos
-    }
 }

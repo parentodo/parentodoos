@@ -29,11 +29,6 @@ protocol TodoLifecycleAPIClient: TodoServerMutationAPI, Sendable {
         offset: DateComponents,
         expectedUpdatedAtByTodoId: [String: Date]
     ) async throws
-    func createCustomTodos(
-        familyId: String,
-        request: TodoCustomTodoRequest
-    ) async throws -> [Todo]
-
     func shiftChainCommitted(
         familyId: String,
         targetTodoId: String,
@@ -41,6 +36,37 @@ protocol TodoLifecycleAPIClient: TodoServerMutationAPI, Sendable {
         offset: DateComponents,
         expectedUpdatedAtByTodoId: [String: Date]
     ) async throws -> [TodoLifecycleMutationReceipt]
+
+    func resolveCustomTodoWindow(
+        operationId: String,
+        payload: TodoCustomTodoCreatePayload
+    ) async throws -> TodoCustomTodoWindowResolution
+}
+
+struct TodoCustomTodoWindowResolution: Sendable, Equatable {
+    let windowStart: String
+    let windowEnd: String
+    let precision: Precision
+    let dueAt: Date?
+    let expiresAt: Date
+
+    var window: CustomTodoResolvedWindow {
+        CustomTodoResolvedWindow(
+            windowStart: windowStart,
+            windowEnd: windowEnd,
+            precision: precision,
+            dueAt: dueAt
+        )
+    }
+}
+
+extension TodoLifecycleAPIClient {
+    func resolveCustomTodoWindow(
+        operationId: String,
+        payload: TodoCustomTodoCreatePayload
+    ) async throws -> TodoCustomTodoWindowResolution {
+        throw TodoLifecycleAPIError.invalidRequest("Custom Todo window resolution is unavailable.")
+    }
 }
 
 enum TodoLifecycleAPIError: LocalizedError, Equatable, Sendable {

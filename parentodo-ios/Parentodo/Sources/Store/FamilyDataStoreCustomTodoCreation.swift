@@ -84,25 +84,11 @@ extension FamilyDataStore {
             familyId: familyId,
             request: todoRequest
         )
-        try validateCustomTodoSubjectMembers(
+        try TodoCreateMutationValidator.validateCustomTodoSubjectMembers(
+            subjectKind: request.subjectKind,
             memberIds: request.memberIds,
-            subjectKind: request.subjectKind
+            activeMemberIds: Set(subjectMembers.map(\.id))
         )
         try await todoRepo.createCustomTodos(familyId: familyId, request: todoRequest)
-    }
-
-    private func validateCustomTodoSubjectMembers(
-        memberIds: [String],
-        subjectKind: SubjectKind
-    ) throws {
-        guard subjectKind == .member else { return }
-        let activeSubjectMemberIds = Set(subjectMembers.map(\.id))
-        guard memberIds.allSatisfy({ activeSubjectMemberIds.contains($0) }) else {
-            throw NSError(
-                domain: "FamilyDataStore", code: 1,
-                userInfo: [NSLocalizedDescriptionKey:
-                    "Choose an active family member before saving."]
-            )
-        }
     }
 }

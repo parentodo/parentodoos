@@ -68,42 +68,32 @@ extension TodoLifecycleAPIClientRepository {
         )
     }
 
-    func createCustomTodoResult(
-        _ payload: TodoCustomTodoCreatePayload,
-        context: TodoLifecycleOperationContext
-    ) async throws -> TodoMutationResult {
-        let receipt = try await createCustomTodoReceipt(payload, context: context)
-        return mutationResult(from: receipt)
-    }
-
-    func createCustomTodoReceipt(
-        _ payload: TodoCustomTodoCreatePayload,
-        context: TodoLifecycleOperationContext
-    ) async throws -> TodoLifecycleMutationReceipt {
-        let request = TodoCustomTodoRequest(
-            title: payload.title,
-            memberIds: payload.memberIds,
-            subjectKind: payload.subjectKind,
-            guideId: payload.guideId,
-            windowStart: payload.windowStart,
-            windowEnd: payload.windowEnd,
-            precision: payload.precision,
-            dueAt: payload.dueAt,
-            actorMemberId: payload.actorMemberId,
-            selection: payload.selection,
-            today: payload.today,
-            firstWeekday: payload.firstWeekday
-        )
-        try validateCustomTodo(request, context: context)
-        let receipts = try await committedCall(
-            "createCustomTodos",
-            customTodoValues(payload, context: context),
-            snapshotKey: "createdTodos"
-        )
-        guard let receipt = receipts.first else {
-            throw TodoLifecycleAPIError.schema("Missing custom Todo creation receipt")
+    func resolveCustomTodoWindow(
+        operationId: String,
+        payload: TodoCustomTodoCreatePayload
+    ) async throws -> TodoCustomTodoWindowResolution {
+        var values: [String: Any] = [
+            "operationId": operationId,
+            "dueAt": payload.dueAt.map { iso($0) as Any } ?? NSNull()
+        ]
+        if let selection = payload.selection {
+            values["selection"] = selection.jsonValues
         }
-        return receipt
+        if let today = payload.today { values["today"] = today }
+        if let firstWeekday = payload.firstWeekday { values["firstWeekday"] = firstWeekday }
+        if payload.subjectKind == .member {
+            values["subjects"] = payload.memberIds.sorted().map { memberId in
+                [
+                    "todo_id": CustomTodoDocumentBuilder.todoId(
+                        operationId: operationId,
+                        subjectMemberId: memberId
+                    ),
+                    "subject_member_id": memberId
+                ]
+            }
+        }
+        let body = try await resultObject("resolveCustomTodoWindow", values)
+        return try TodoLifecycleResponseDecoder.customTodoWindowResolution(from: body)
     }
 
     private func guideValues(
