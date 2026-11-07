@@ -2,29 +2,33 @@ import XCTest
 @testable import Parentodo
 
 final class ScheduleShiftChainScopeTests: XCTestCase {
-    func test_chainShiftUsesCreatedAtTieBreakWithinSameWindow() throws {
+    func test_chainShiftUsesSortOrderTieBreakWithinSameWindow() throws {
         let earlierSameWindow = makeTodo(
             id: "earlier-same-window",
             windowStart: "2026-04-10",
             windowEnd: "2026-04-10",
-            createdAt: Date(timeIntervalSince1970: 100)
+            sortOrder: 1,
+            createdAt: Date(timeIntervalSince1970: 900)
         )
         let target = makeTodo(
             id: "target",
             windowStart: "2026-04-10",
             windowEnd: "2026-04-10",
-            createdAt: Date(timeIntervalSince1970: 200)
+            sortOrder: 2,
+            createdAt: Date(timeIntervalSince1970: 500)
         )
         let laterSameWindow = makeTodo(
             id: "later-same-window",
             windowStart: "2026-04-10",
             windowEnd: "2026-04-10",
-            createdAt: Date(timeIntervalSince1970: 300)
+            sortOrder: 3,
+            createdAt: Date(timeIntervalSince1970: 100)
         )
         let laterDate = makeTodo(
             id: "later-date",
             windowStart: "2026-04-12",
             windowEnd: "2026-04-12",
+            sortOrder: 1,
             createdAt: Date(timeIntervalSince1970: 50)
         )
 
@@ -42,23 +46,26 @@ final class ScheduleShiftChainScopeTests: XCTestCase {
         XCTAssertEqual(byId["later-date"]?.windowStart, "2026-04-14")
     }
 
-    func test_chainShiftTreatsMissingCreatedAtAsAfterDatedSameWindowTodos() throws {
+    func test_chainShiftFallsBackToIDWhenSortOrdersAndWindowMatch() throws {
         let datedSameWindow = makeTodo(
             id: "dated-same-window",
             windowStart: "2026-04-10",
             windowEnd: "2026-04-10",
-            createdAt: Date(timeIntervalSince1970: 100)
+            sortOrder: 1,
+            createdAt: Date(timeIntervalSince1970: 900)
         )
         let target = makeTodo(
             id: "target",
             windowStart: "2026-04-10",
             windowEnd: "2026-04-10",
-            createdAt: nil
+            sortOrder: 1,
+            createdAt: Date(timeIntervalSince1970: 100)
         )
         let laterDate = makeTodo(
             id: "later-date",
             windowStart: "2026-04-11",
             windowEnd: "2026-04-11",
+            sortOrder: 1,
             createdAt: Date(timeIntervalSince1970: 50)
         )
 
@@ -79,6 +86,7 @@ final class ScheduleShiftChainScopeTests: XCTestCase {
         id: String,
         windowStart: String,
         windowEnd: String,
+        sortOrder: Int,
         createdAt: Date?
     ) -> Todo {
         Todo(
@@ -92,7 +100,7 @@ final class ScheduleShiftChainScopeTests: XCTestCase {
             anchorOffset: nil,
             scheduleRule: ScheduleRule(distance: DateComponents(day: 1)),
             shiftIntent: .unchanged,
-            sortOrder: 1,
+            sortOrder: sortOrder,
             windowStart: windowStart,
             windowEnd: windowEnd,
             precision: .day,
