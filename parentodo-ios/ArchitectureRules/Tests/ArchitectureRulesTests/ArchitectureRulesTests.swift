@@ -319,6 +319,41 @@ final class ArchitectureRulesTests: XCTestCase {
         XCTAssertEqual(violations.filter { $0.ruleID == "VIEW_TAP_GESTURE_OVER_CONTROLS" }.count, 0)
     }
 
+    func testConfirmationClosureWithSideEffectIsRejected() throws {
+        let violations = try check(
+            "Views",
+            """
+            struct Row: View {
+                var body: some View {
+                    Button("Archive") {
+                        onCollapse()
+                        model.requestArchiveConfirmation(for: todo)
+                    }
+                }
+            }
+            """
+        )
+
+        XCTAssertEqual(violations.filter { $0.ruleID == "VIEW_CONFIRM_REQUEST_IS_ISOLATED" }.count, 1)
+    }
+
+    func testConfirmationClosureAloneIsAccepted() throws {
+        let violations = try check(
+            "Views",
+            """
+            struct Row: View {
+                var body: some View {
+                    Button("Archive") {
+                        model.requestArchiveConfirmation(for: todo)
+                    }
+                }
+            }
+            """
+        )
+
+        XCTAssertEqual(violations.filter { $0.ruleID == "VIEW_CONFIRM_REQUEST_IS_ISOLATED" }.count, 0)
+    }
+
     private func check(
         _ layer: String,
         _ source: String,

@@ -139,6 +139,17 @@ enum LayerRule {
         fix: String
     )
 
+    /// A closure that asks for a confirmation must not also change what the screen shows. Any call in
+    /// the same closure whose callee starts with one of `forbiddenCallPrefixes` (collapse, clear,
+    /// reset, dismiss) is a side effect that lands before the user answers.
+    case forbidConfirmationClosureSideEffects(
+        requestCallSuffix: String,
+        forbiddenCallPrefixes: [String],
+        ruleID: String,
+        message: String,
+        fix: String
+    )
+
     /// `.onTapGesture` must not be attached to an expression whose text contains one of
     /// `forbiddenCallees` (a container or a subtree that renders controls). The container's tap
     /// fires on the same touch as the control inside it, so the row collapses while the user is
@@ -199,6 +210,16 @@ extension LayerConfig {
                 Move the visible-state change out of the request function and into the confirm action. \
                 A request* function may only set pending/presented flags, confirmation payloads and error text; \
                 the list, the expansion state and the selection belong to the confirm path.
+                """
+            ),
+            .forbidConfirmationClosureSideEffects(
+                requestCallSuffix: "Confirmation",
+                forbiddenCallPrefixes: ["collapse", "clear", "reset", "dismiss"],
+                ruleID: "VIEW_CONFIRM_REQUEST_IS_ISOLATED",
+                message: "Ask for the confirmation alone; change the screen in the confirm action.",
+                fix: """
+                Remove the collapse/clear/reset call from the closure that requests the confirmation. \\
+                The row or the dialog may change only inside the confirm handler, after the user answers.
                 """
             ),
             .forbidTapGestureOverControls(
