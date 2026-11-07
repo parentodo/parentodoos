@@ -24,7 +24,8 @@ extension TodoRepository {
             offset: payload.offset,
             affectedTodoIds: normalizedTodoIds,
             actorMemberId: payload.actorMemberId,
-            expectedUpdatedAtByTodoId: payload.expectedUpdatedAtByTodoId
+            expectedUpdatedAtByTodoId: payload.expectedUpdatedAtByTodoId,
+            mode: payload.mode
         )
         let operation = TodoMutationOperation(
             familyId: familyId,

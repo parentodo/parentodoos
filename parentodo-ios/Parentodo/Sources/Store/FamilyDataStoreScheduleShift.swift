@@ -6,6 +6,7 @@ private struct ChainShiftPersistenceContext {
     let familyId: String
     let targetTodoId: String
     let offset: DateComponents
+    let mode: TodoShiftMode
     let rollback: [TodoRollbackToken]
     let context: FamilyMutationContext
     let label: String
@@ -51,6 +52,7 @@ extension FamilyDataStore {
             familyId: familyId,
             targetTodoId: todoId,
             offset: offset,
+            mode: .chain,
             rollback: rollback,
             context: mutationContext,
             label: "applyShiftWithChain",
@@ -116,6 +118,7 @@ extension FamilyDataStore {
             familyId: familyId,
             targetTodoId: todoId,
             offset: offset,
+            mode: intent == .pinned ? .soloPinned : .soloRelative,
             rollback: rollback,
             context: mutationContext,
             label: "applyShiftSolo",
@@ -155,6 +158,7 @@ extension FamilyDataStore {
             familyId: familyId,
             targetTodoId: todoId,
             offset: DateComponents(day: offsetDays),
+            mode: .soloPinned,
             rollback: rollback,
             context: mutationContext,
             label: "applyCustomShift",
@@ -173,6 +177,7 @@ extension FamilyDataStore {
         let familyId = context.familyId
         let targetTodoId = context.targetTodoId
         let offset = context.offset
+        let mode = context.mode
         let rollback = context.rollback
         let snapshot = rollback.map(\.previous)
         let label = context.label
@@ -190,7 +195,8 @@ extension FamilyDataStore {
                     expectedUpdatedAtByTodoId: Self.updatedAtPreconditions(
                         from: snapshot,
                         todoIds: affectedTodoIds
-                    )
+                    ),
+                    mode: mode
                 )
             )
             guard mutationContext == context.context else { return }

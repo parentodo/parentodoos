@@ -88,17 +88,20 @@ struct TodoLifecycleChainShiftRequest {
     let affectedTodoIDs: [String]
     let offset: DateComponents
     let expectedUpdatedAtByTodoID: [String: Date]
+    let mode: TodoShiftMode
 
     init(
         targetTodoID: String,
         affectedTodoIDs: [String],
         offset: DateComponents,
-        expectedUpdatedAtByTodoID: [String: Date]
+        expectedUpdatedAtByTodoID: [String: Date],
+        mode: TodoShiftMode = .chain
     ) {
         self.targetTodoID = targetTodoID
         self.affectedTodoIDs = affectedTodoIDs
         self.offset = offset
         self.expectedUpdatedAtByTodoID = expectedUpdatedAtByTodoID
+        self.mode = mode
     }
 
     init(payload: TodoScheduleShiftPayload) {
@@ -106,7 +109,8 @@ struct TodoLifecycleChainShiftRequest {
             targetTodoID: payload.targetTodoId,
             affectedTodoIDs: payload.affectedTodoIds,
             offset: payload.offset,
-            expectedUpdatedAtByTodoID: payload.expectedUpdatedAtByTodoId
+            expectedUpdatedAtByTodoID: payload.expectedUpdatedAtByTodoId,
+            mode: payload.mode
         )
     }
 }

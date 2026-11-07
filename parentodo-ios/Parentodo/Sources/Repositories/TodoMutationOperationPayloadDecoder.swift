@@ -68,7 +68,8 @@ enum TodoMutationOperationPayloadDecoder {
               let offsetData = data["offset"] as? [String: Any],
               data["actor_member_id"] as? String == actorMemberId,
               let expectedData = data["expected_updated_at_by_todo_id"] as? [String: Any],
-              let expectedUpdatedAtByTodoId = timestamps(from: expectedData) else {
+              let expectedUpdatedAtByTodoId = timestamps(from: expectedData),
+              let mode = TodoShiftMode(rawValue: data["mode"] as? String ?? "chain") else {
             return nil
         }
         var offset = DateComponents()
@@ -82,7 +83,8 @@ enum TodoMutationOperationPayloadDecoder {
                 offset: offset,
                 affectedTodoIds: affectedTodoIds,
                 actorMemberId: actorMemberId,
-                expectedUpdatedAtByTodoId: expectedUpdatedAtByTodoId
+                expectedUpdatedAtByTodoId: expectedUpdatedAtByTodoId,
+                mode: mode
             )
         )
     }

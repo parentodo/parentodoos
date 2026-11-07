@@ -78,6 +78,7 @@ extension TodoLifecycleAPIClientRepository {
                 "operationId": context.operationID,
                 "targetTodoId": request.targetTodoID,
                 "chainIntent": shiftIntent(for: request.offset),
+                "mode": request.mode.rawValue,
                 "expectedUpdatedAtByTodoId": request.expectedUpdatedAtByTodoID.mapValues(iso)
             ]
         )
