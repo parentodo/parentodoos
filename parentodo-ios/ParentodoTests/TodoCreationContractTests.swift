@@ -141,7 +141,7 @@ struct TodoCreationContractTests {
         #expect(stabilized.selection?.day == 10)
     }
 
-    @Test("a late week drain stays queued instead of being re-anchored")
+    @Test("a late week drain cannot be re-anchored")
     func lateWeekDrainCannotReanchor() throws {
         let now = try #require(sampleDay(2026, 7, 13))
         let payload = sampleCustomPayload(

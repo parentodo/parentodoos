@@ -9,8 +9,69 @@ extension TodoRepository {
         guard let payload = operation.customTodoCreatePayload else {
             throw TodoRepositoryMutationError.invalidPayload
         }
-        guard let stabilizedPayload = Self.stabilizedCustomTodoPayload(payload, now: Date()) else {
-            throw TodoLifecycleAPIError.network("Custom Todo anchor expired; the operation stays queued.")
+        let familyRef = db.collection("family").document(familyId)
+        let now = Date()
+        let window: CustomTodoResolvedWindow
+        if let receiptWindow = try await customTodoReceiptWindow(
+            operation: operation,
+            payload: payload,
+            familyRef: familyRef,
+            now: now
+        ) {
+            window = receiptWindow
+        } else {
+            window = try await resolvedCustomTodoWindow(operation: operation, payload: payload, now: now)
+        }
+        try await writeCustomTodos(operation: operation, familyRef: familyRef, window: window)
+        let finishedAt = Date()
+        return TodoMutationResult(updatedAt: finishedAt, activityId: nil, acknowledgedAt: finishedAt)
+    }
+
+    /// Receipts are the durable server-side resolution, so a queued operation uses one whenever it
+    /// still exists and is unexpired. That covers day, week and month selections at any offline age
+    /// within the receipt lifetime and avoids minting a second, different window.
+    private func customTodoReceiptWindow(
+        operation: TodoMutationOperation,
+        payload: TodoCustomTodoCreatePayload,
+        familyRef: DocumentReference,
+        now: Date
+    ) async throws -> CustomTodoResolvedWindow? {
+        let subjectMemberIds: [String?] = payload.subjectKind == .member
+            ? payload.memberIds.sorted().map { Optional($0) }
+            : [nil]
+        var window: CustomTodoResolvedWindow?
+        for subjectMemberId in subjectMemberIds {
+            let todoId = CustomTodoDocumentBuilder.todoId(
+                operationId: operation.id,
+                subjectMemberId: subjectMemberId
+            )
+            let snapshot = try await familyRef.collection("customTodoReceipts").document(todoId)
+                .getDocument(source: .server)
+            guard let data = snapshot.data(),
+                  data["actor_member_id"] as? String == operation.actorMemberId,
+                  data["subject_kind"] as? String
+                    == (subjectMemberId == nil ? SubjectKind.family.rawValue : SubjectKind.member.rawValue),
+                  (data["subject_member_id"] as? String) == subjectMemberId,
+                  let expiresAt = data["expires_at"] as? Timestamp,
+                  expiresAt.dateValue() > now,
+                  let receiptWindow = Self.customTodoWindow(from: data) else {
+                return nil
+            }
+            if let window, window != receiptWindow { return nil }
+            window = receiptWindow
+        }
+        return window
+    }
+
+    private func resolvedCustomTodoWindow(
+        operation: TodoMutationOperation,
+        payload: TodoCustomTodoCreatePayload,
+        now: Date
+    ) async throws -> CustomTodoResolvedWindow {
+        guard let stabilizedPayload = Self.stabilizedCustomTodoPayload(payload, now: now) else {
+            throw TodoLifecycleAPIError.invalidRequest(
+                "The custom Todo's date window can no longer be resolved."
+            )
         }
         guard let lifecycleAPI else {
             throw TodoRepositoryMutationError.storeUnavailable
@@ -19,14 +80,21 @@ extension TodoRepository {
             operationId: operation.id,
             payload: stabilizedPayload
         )
-        let familyRef = db.collection("family").document(familyId)
+        return resolution.window
+    }
+
+    private func writeCustomTodos(
+        operation: TodoMutationOperation,
+        familyRef: DocumentReference,
+        window: CustomTodoResolvedWindow
+    ) async throws {
         let operationRef = familyRef.collection("operations").document(operation.id)
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             db.runTransaction(
                 Self.makeCustomTodoOperationTransactionBlock(
                     operationRef: operationRef,
                     familyRef: familyRef,
-                    window: resolution.window
+                    window: window
                 ),
                 completion: { _, error in
                     if let error {
@@ -37,14 +105,34 @@ extension TodoRepository {
                 }
             )
         }
-        let now = Date()
-        return TodoMutationResult(updatedAt: now, activityId: nil, acknowledgedAt: now)
     }
 
-    /// A queued operation can drain days after the user picked a chip. The resolver rejects an
-    /// anchor older than two days, so a month selection refreshes the anchor (same window) and a
-    /// single-day selection re-anchors to its saved civil day; a week selection has no equivalent
-    /// fresh anchor and stays queued instead of being permanently rejected.
+    nonisolated static func customTodoWindow(from receipt: [String: Any]) -> CustomTodoResolvedWindow? {
+        guard let start = receipt["window_start"] as? String,
+              let end = receipt["window_end"] as? String,
+              let rawPrecision = receipt["precision"] as? String,
+              let precision = Precision(rawValue: rawPrecision) else { return nil }
+        let dueAt: Date?
+        if let timestamp = receipt["due_at"] as? Timestamp {
+            dueAt = timestamp.dateValue()
+        } else if receipt["due_at"] == nil || receipt["due_at"] is NSNull {
+            dueAt = nil
+        } else {
+            return nil
+        }
+        return CustomTodoResolvedWindow(
+            windowStart: start,
+            windowEnd: end,
+            precision: precision,
+            dueAt: dueAt
+        )
+    }
+
+    /// A queued operation can drain days after the user picked a chip. Receipts handle that when
+    /// they exist; without one, the resolver rejects an anchor older than two days, so a month
+    /// selection refreshes the anchor (same window) and a single-day selection re-anchors to its
+    /// saved civil day. A week selection has no equivalent fresh anchor and is rejected, because a
+    /// retryable failure here would block every later operation in the family's queue.
     nonisolated static func stabilizedCustomTodoPayload(
         _ payload: TodoCustomTodoCreatePayload,
         now: Date
