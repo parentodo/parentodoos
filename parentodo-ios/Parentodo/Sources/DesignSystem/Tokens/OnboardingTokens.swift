@@ -53,6 +53,10 @@ extension Color {
         light: 0xE3E3E3, dark: 0x3A3431, highLight: 0x9E9E9E, highDark: 0x8A8078
     )
 
+    /// Outlined controls need a 3:1 boundary on the cream sheet. `onboardingBorder`
+    /// measures 1.09:1 there, so the muted ink (4.9:1) carries the outline instead.
+    static let onboardingControlBorder = onboardingMutedInk
+
     /// Figma #7D6E6A measures 4.87:1 on white.
     static let onboardingBodyText = adaptive(
         light: 0x7D6E6A, dark: 0xC9BEB8, highLight: 0x503F36, highDark: 0xE8DCD5

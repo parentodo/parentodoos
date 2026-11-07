@@ -6,6 +6,7 @@ struct LoginView: View {
     @Bindable var viewModel: LoginViewModel
     let authRepository: AuthRepositoryProtocol
     @Environment(AppState.self) private var appState
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var rootViewController: UIViewController? {
         UIApplication.shared.connectedScenes
@@ -76,6 +77,7 @@ struct LoginView: View {
         VStack(spacing: DSSpacing.gapSm) {
             Text(AppStrings.common("app.name", defaultValue: "ParenTodo"))
                 .font(.zenMaru(40, relativeTo: .largeTitle))
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(Color.onboardingHeroInk)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -88,7 +90,7 @@ struct LoginView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 72)
+        .padding(.top, dynamicTypeSize.isAccessibilitySize ? 32 : 72)
         .padding(.horizontal, OnboardingLayout.screenMargin)
     }
 

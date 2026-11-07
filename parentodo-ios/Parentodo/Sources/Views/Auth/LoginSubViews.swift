@@ -60,6 +60,8 @@ struct LoginPrimaryButton: View {
         Button(action: action) {
             Text(title)
                 .font(.zenMaruMedium(16, relativeTo: .headline))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .foregroundStyle(
                     isEnabled
                         ? Color.onboardingPrimaryActionForeground
