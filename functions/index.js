@@ -13,6 +13,7 @@ const notifications = require("./src/index-notifications");
 
 exports.commitChainShift = todos.commitChainShift;
 exports.createCustomTodos = todos.createCustomTodos;
+exports.resolveCustomTodoWindow = todos.resolveCustomTodoWindow;
 exports.transitionTodoStatus = todos.transitionTodoStatus;
 exports.archiveTodo = todos.archiveTodo;
 exports.restoreTodo = todos.restoreTodo;

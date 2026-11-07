@@ -587,6 +587,99 @@ service cloud.firestore {
         && subscriptionAfterData(familyId, request.resource.data.subscription_id).guide_version == request.resource.data.guide_version;
     }
 
+    function customTodoReceiptPath(familyId, todoId) {
+      return /databases/$(database)/documents/family/$(familyId)/customTodoReceipts/$(todoId);
+    }
+
+    function activeSubjectMember(familyId, memberId) {
+      return memberId is string
+        && exists(memberPath(familyId, memberId))
+        && get(memberPath(familyId, memberId)).data.get('archived_at', null) == null
+        && get(memberPath(familyId, memberId)).data.get('deleted_at', null) == null;
+    }
+
+    function validCustomTodoFields(data, memberId) {
+      let start = data.window_start;
+      let end = data.window_end;
+      let precision = data.precision;
+      let shift = data.shift_intent;
+      return data.keys().hasOnly([
+          'title', 'guide_id', 'source_guide_id', 'source_guide_item_id',
+          'subscription_id', 'guide_version', 'subject_kind', 'subject_member_id',
+          'anchor_ref', 'anchor_offset', 'schedule_rule', 'shift_intent',
+          'sort_order', 'window_start', 'window_end', 'precision', 'due_at', 'status',
+          'memo', 'completed_at', 'completed_by', 'archived_at', 'archived_by',
+          'deleted_at', 'pending_purge_at', 'previous_status', 'task_type',
+          'created_at', 'updated_at', 'updated_by'
+        ])
+        && data.keys().hasAll([
+          'title', 'guide_id', 'source_guide_id', 'source_guide_item_id',
+          'subscription_id', 'guide_version', 'subject_kind', 'subject_member_id',
+          'anchor_ref', 'anchor_offset', 'schedule_rule', 'shift_intent',
+          'window_start', 'window_end', 'precision', 'status',
+          'created_at', 'updated_at', 'updated_by'
+        ])
+        && data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 200
+        && data.guide_id == null
+        && data.source_guide_id == null
+        && data.source_guide_item_id == null
+        && data.subscription_id == null
+        && data.guide_version == null
+        && data.anchor_ref == null
+        && data.anchor_offset == null
+        && data.schedule_rule == null
+        && data.subject_kind in ['family', 'member']
+        && (
+          (data.subject_kind == 'member' && data.subject_member_id is string)
+          || (data.subject_kind == 'family' && data.subject_member_id == null)
+        )
+        && data.shift_intent is map
+        && shift.kind == 'pinned'
+        && shift.start == start
+        && shift.end == end
+        && shift.precision == precision
+        && validStrictCivilDate(start)
+        && validStrictCivilDate(end)
+        && start <= end
+        && precision in ['day', 'week', 'month', 'monthPortion']
+        && (data.due_at == null || data.due_at is timestamp)
+        && (data.due_at == null || precision == 'day')
+        && data.status == 'pending'
+        && data.completed_at == null
+        && data.completed_by == null
+        && data.archived_at == null
+        && data.archived_by == null
+        && data.deleted_at == null
+        && data.pending_purge_at == null
+        && data.previous_status == null
+        && data.task_type == null
+        && (data.memo == null || data.memo is string)
+        && data.sort_order == 9007199254740991
+        && data.created_at is timestamp
+        && data.updated_at is timestamp
+        && data.updated_by == memberId;
+    }
+
+    function validCustomTodoCreate(familyId, todoId) {
+      let data = request.resource.data;
+      let receipt = get(customTodoReceiptPath(familyId, todoId)).data;
+      let memberId = currentUserMemberId();
+      return isActiveParent(familyId)
+        && todoId.matches('^custom-[0-9a-f]{40}$')
+        && validCustomTodoFields(data, memberId)
+        && (data.subject_kind == 'family' || activeSubjectMember(familyId, data.subject_member_id))
+        && receipt.actor_member_id == memberId
+        && receipt.subject_kind == data.subject_kind
+        && receipt.subject_member_id == data.subject_member_id
+        && receipt.window_start == data.window_start
+        && receipt.window_end == data.window_end
+        && receipt.precision == data.precision
+        && receipt.due_at == data.due_at
+        && receipt.expires_at > request.time;
+    }
+
     function activeOperationTargetMember(familyId, memberId) {
       return nonEmptyString(memberId)
         && exists(memberPath(familyId, memberId))
@@ -1274,7 +1367,10 @@ service cloud.firestore {
 
       match /todos/{todoId} {
         allow read: if isFamilyMember(familyId);
-        allow create: if validGuideTodoCreate(familyId, todoId);
+        allow create: if (
+          (todoId.matches('^custom-[0-9a-f]{40}$') && validCustomTodoCreate(familyId, todoId))
+          || (!todoId.matches('^custom-[0-9a-f]{40}$') && validGuideTodoCreate(familyId, todoId))
+        );
         allow update: if isActiveFamilyWriter(familyId)
           && (
             (
@@ -1319,6 +1415,11 @@ service cloud.firestore {
       }
 
       match /lifecycleMarkers/{markerId} {
+        allow read: if isFamilyMember(familyId);
+        allow write: if false;
+      }
+
+      match /customTodoReceipts/{receiptId} {
         allow read: if isFamilyMember(familyId);
         allow write: if false;
       }

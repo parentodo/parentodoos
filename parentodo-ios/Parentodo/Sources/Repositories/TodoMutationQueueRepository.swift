@@ -252,6 +252,17 @@ extension TodoRepository {
         _ operation: TodoMutationOperation,
         familyId: String
     ) async throws -> TodoMutationReplayReceipt {
+        if operation.type == .customTodoCreate {
+            let result = try await drainCustomTodoCreate(operation, familyId: familyId)
+            return TodoMutationReplayReceipt(result: result, acknowledgement: .confirmed)
+        }
+        return try await drainResolvedServerOperation(operation, familyId: familyId)
+    }
+
+    private func drainResolvedServerOperation(
+        _ operation: TodoMutationOperation,
+        familyId: String
+    ) async throws -> TodoMutationReplayReceipt {
         let result: TodoMutationResult
         if let clientResult = try await clientLifecycleMutation(operation, familyId: familyId) {
             result = clientResult
@@ -289,32 +300,6 @@ extension TodoRepository {
             // replay rather than reporting the committed mutation as a failure.
             CrashLogger.log("[TodoRepo] committed operation acknowledgement deferred: \(error)")
             return TodoMutationReplayReceipt(result: result, acknowledgement: .deferred)
-        }
-    }
-
-    nonisolated private static func makeOperationAcknowledgementTransactionBlock(
-        operationRef: DocumentReference,
-        familyId: String
-    ) -> (Transaction, NSErrorPointer) -> sending Any? {
-        { [operationRef, familyId] transaction, errorPointer in
-            do {
-                let snapshot = try transaction.getDocument(operationRef)
-                guard let current = operationFromDocument(
-                    id: snapshot.documentID,
-                    familyId: familyId,
-                    data: snapshot.data()
-                ), current.state == .queued else {
-                    return nil
-                }
-                transaction.updateData([
-                    "state": TodoMutationState.acknowledged.rawValue,
-                    "last_error_code": NSNull(),
-                    "updated_at": FieldValue.serverTimestamp()
-                ], forDocument: operationRef)
-            } catch {
-                errorPointer?.pointee = error as NSError
-            }
-            return nil
         }
     }
 

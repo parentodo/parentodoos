@@ -45,6 +45,14 @@ extension TodoLifecycleAPIClientRepository {
         return try TodoLifecycleResponseDecoder.mutationResult(from: body)
     }
 
+    func resultObject(
+        _ name: String,
+        _ values: [String: Any]
+    ) async throws -> [String: Any] {
+        let response = try await performCall(name, values: values)
+        return try TodoLifecycleResponseDecoder.resultBody(from: response.data)
+    }
+
     func classify(data: Data, status: Int) -> TodoLifecycleAPIError {
         TodoLifecycleErrorClassifier.classify(data: data, status: status)
     }

@@ -104,5 +104,98 @@ struct TodoCreationContractTests {
             )
         }
     }
+    @Test("a late month drain refreshes the anchor and keeps the selection")
+    func lateMonthDrainRefreshesAnchor() throws {
+        let now = try #require(sampleDay(2026, 7, 13))
+        let payload = sampleCustomPayload(
+            selection: TodoDateSelection(kind: .month, year: 2026, month: 7, portion: .mid),
+            windowStart: "2026-07-11",
+            windowEnd: "2026-07-20",
+            precision: .monthPortion,
+            today: "2026-07-10"
+        )
+        let stabilized = try #require(TodoRepository.stabilizedCustomTodoPayload(payload, now: now))
+        #expect(stabilized.today == "2026-07-13")
+        #expect(stabilized.selection?.kind == .month)
+        #expect(stabilized.selection?.portion == .mid)
+        #expect(stabilized.windowStart == "2026-07-11")
+        #expect(stabilized.windowEnd == "2026-07-20")
+    }
+
+    @Test("a late day drain re-anchors to the saved civil day")
+    func lateDayDrainReanchorsToSavedDay() throws {
+        let now = try #require(sampleDay(2026, 7, 13))
+        let payload = sampleCustomPayload(
+            selection: TodoDateSelection(kind: .today),
+            windowStart: "2026-07-10",
+            windowEnd: "2026-07-10",
+            precision: .day,
+            today: "2026-07-10"
+        )
+        let stabilized = try #require(TodoRepository.stabilizedCustomTodoPayload(payload, now: now))
+        #expect(stabilized.today == "2026-07-13")
+        #expect(stabilized.selection?.kind == .month)
+        #expect(stabilized.selection?.portion == .date)
+        #expect(stabilized.selection?.year == 2026)
+        #expect(stabilized.selection?.month == 7)
+        #expect(stabilized.selection?.day == 10)
+    }
+
+    @Test("a late week drain cannot be re-anchored")
+    func lateWeekDrainCannotReanchor() throws {
+        let now = try #require(sampleDay(2026, 7, 13))
+        let payload = sampleCustomPayload(
+            selection: TodoDateSelection(kind: .thisWeek),
+            windowStart: "2026-07-06",
+            windowEnd: "2026-07-12",
+            precision: .week,
+            today: "2026-07-10"
+        )
+        #expect(TodoRepository.stabilizedCustomTodoPayload(payload, now: now) == nil)
+    }
+
+    @Test("a same-day drain keeps the original payload")
+    func sameDayDrainKeepsPayload() throws {
+        let now = try #require(sampleDay(2026, 7, 10))
+        let payload = sampleCustomPayload(
+            selection: TodoDateSelection(kind: .today),
+            windowStart: "2026-07-10",
+            windowEnd: "2026-07-10",
+            precision: .day,
+            today: "2026-07-10"
+        )
+        let stabilized = try #require(TodoRepository.stabilizedCustomTodoPayload(payload, now: now))
+        #expect(stabilized.selection?.kind == .today)
+        #expect(stabilized.today == "2026-07-10")
+    }
+
+    private func sampleCustomPayload(
+        selection: TodoDateSelection,
+        windowStart: String,
+        windowEnd: String,
+        precision: Precision,
+        today: String
+    ) -> TodoCustomTodoCreatePayload {
+        TodoCustomTodoCreatePayload(
+            title: "Custom",
+            memberIds: [],
+            subjectKind: .family,
+            guideId: nil,
+            windowStart: windowStart,
+            windowEnd: windowEnd,
+            precision: precision,
+            dueAt: nil,
+            actorMemberId: "member-1",
+            selection: selection,
+            today: today,
+            firstWeekday: 1
+        )
+    }
+
+    private func sampleDay(_ year: Int, _ month: Int, _ dayOfMonth: Int) -> Date? {
+        Calendar(identifier: .gregorian).date(
+            from: DateComponents(year: year, month: month, day: dayOfMonth, hour: 12)
+        )
+    }
 
 }

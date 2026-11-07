@@ -1,0 +1,286 @@
+import Foundation
+import FirebaseFirestore
+
+extension TodoRepository {
+    func drainCustomTodoCreate(
+        _ operation: TodoMutationOperation,
+        familyId: String
+    ) async throws -> TodoMutationResult {
+        guard let payload = operation.customTodoCreatePayload else {
+            throw TodoRepositoryMutationError.invalidPayload
+        }
+        let familyRef = db.collection("family").document(familyId)
+        let now = Date()
+        let window: CustomTodoResolvedWindow
+        if let receiptWindow = try await customTodoReceiptWindow(
+            operation: operation,
+            payload: payload,
+            familyRef: familyRef,
+            now: now
+        ) {
+            window = receiptWindow
+        } else {
+            window = try await resolvedCustomTodoWindow(operation: operation, payload: payload, now: now)
+        }
+        try await writeCustomTodos(operation: operation, familyRef: familyRef, window: window)
+        let finishedAt = Date()
+        return TodoMutationResult(updatedAt: finishedAt, activityId: nil, acknowledgedAt: finishedAt)
+    }
+
+    /// Receipts are the durable server-side resolution, so a queued operation uses one whenever it
+    /// still exists and is unexpired. That covers day, week and month selections at any offline age
+    /// within the receipt lifetime and avoids minting a second, different window.
+    private func customTodoReceiptWindow(
+        operation: TodoMutationOperation,
+        payload: TodoCustomTodoCreatePayload,
+        familyRef: DocumentReference,
+        now: Date
+    ) async throws -> CustomTodoResolvedWindow? {
+        let subjectMemberIds: [String?] = payload.subjectKind == .member
+            ? payload.memberIds.sorted().map { Optional($0) }
+            : [nil]
+        var window: CustomTodoResolvedWindow?
+        for subjectMemberId in subjectMemberIds {
+            let todoId = CustomTodoDocumentBuilder.todoId(
+                operationId: operation.id,
+                subjectMemberId: subjectMemberId
+            )
+            let snapshot = try await familyRef.collection("customTodoReceipts").document(todoId)
+                .getDocument(source: .server)
+            guard let data = snapshot.data(),
+                  data["actor_member_id"] as? String == operation.actorMemberId,
+                  data["subject_kind"] as? String
+                    == (subjectMemberId == nil ? SubjectKind.family.rawValue : SubjectKind.member.rawValue),
+                  (data["subject_member_id"] as? String) == subjectMemberId,
+                  let expiresAt = data["expires_at"] as? Timestamp,
+                  expiresAt.dateValue() > now,
+                  let receiptWindow = Self.customTodoWindow(from: data) else {
+                return nil
+            }
+            if let window, window != receiptWindow { return nil }
+            window = receiptWindow
+        }
+        return window
+    }
+
+    private func resolvedCustomTodoWindow(
+        operation: TodoMutationOperation,
+        payload: TodoCustomTodoCreatePayload,
+        now: Date
+    ) async throws -> CustomTodoResolvedWindow {
+        guard let stabilizedPayload = Self.stabilizedCustomTodoPayload(payload, now: now) else {
+            throw TodoLifecycleAPIError.invalidRequest(
+                "The custom Todo's date window can no longer be resolved."
+            )
+        }
+        guard let lifecycleAPI else {
+            throw TodoRepositoryMutationError.storeUnavailable
+        }
+        let resolution = try await lifecycleAPI.resolveCustomTodoWindow(
+            operationId: operation.id,
+            payload: stabilizedPayload
+        )
+        return resolution.window
+    }
+
+    private func writeCustomTodos(
+        operation: TodoMutationOperation,
+        familyRef: DocumentReference,
+        window: CustomTodoResolvedWindow
+    ) async throws {
+        let operationRef = familyRef.collection("operations").document(operation.id)
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            db.runTransaction(
+                Self.makeCustomTodoOperationTransactionBlock(
+                    operationRef: operationRef,
+                    familyRef: familyRef,
+                    window: window
+                ),
+                completion: { _, error in
+                    if let error {
+                        continuation.resume(throwing: error)
+                    } else {
+                        continuation.resume(returning: ())
+                    }
+                }
+            )
+        }
+    }
+
+    nonisolated static func customTodoWindow(from receipt: [String: Any]) -> CustomTodoResolvedWindow? {
+        guard let start = receipt["window_start"] as? String,
+              let end = receipt["window_end"] as? String,
+              let rawPrecision = receipt["precision"] as? String,
+              let precision = Precision(rawValue: rawPrecision) else { return nil }
+        let dueAt: Date?
+        if let timestamp = receipt["due_at"] as? Timestamp {
+            dueAt = timestamp.dateValue()
+        } else if receipt["due_at"] == nil || receipt["due_at"] is NSNull {
+            dueAt = nil
+        } else {
+            return nil
+        }
+        return CustomTodoResolvedWindow(
+            windowStart: start,
+            windowEnd: end,
+            precision: precision,
+            dueAt: dueAt
+        )
+    }
+
+    /// A queued operation can drain days after the user picked a chip. Receipts handle that when
+    /// they exist; without one, the resolver rejects an anchor older than two days, so a month
+    /// selection refreshes the anchor (same window) and a single-day selection re-anchors to its
+    /// saved civil day. A week selection has no equivalent fresh anchor and is rejected, because a
+    /// retryable failure here would block every later operation in the family's queue.
+    nonisolated static func stabilizedCustomTodoPayload(
+        _ payload: TodoCustomTodoCreatePayload,
+        now: Date
+    ) -> TodoCustomTodoCreatePayload? {
+        guard let today = payload.today,
+              let selection = payload.selection,
+              today != now.isoDateString else {
+            return payload
+        }
+        if selection.kind == .month {
+            return reanchored(payload, selection: selection, today: now.isoDateString)
+        }
+        guard payload.precision == .day, payload.windowStart == payload.windowEnd else { return nil }
+        let parts = payload.windowStart.split(separator: "-")
+        guard parts.count == 3,
+              let year = Int(parts[0]),
+              let month = Int(parts[1]),
+              let day = Int(parts[2]) else {
+            return nil
+        }
+        let savedDay = TodoDateSelection(
+            kind: .month, year: year, month: month, portion: .date, day: day
+        )
+        return reanchored(payload, selection: savedDay, today: now.isoDateString)
+    }
+
+    nonisolated private static func reanchored(
+        _ payload: TodoCustomTodoCreatePayload,
+        selection: TodoDateSelection,
+        today: String
+    ) -> TodoCustomTodoCreatePayload {
+        TodoCustomTodoCreatePayload(
+            title: payload.title,
+            memberIds: payload.memberIds,
+            subjectKind: payload.subjectKind,
+            guideId: payload.guideId,
+            windowStart: payload.windowStart,
+            windowEnd: payload.windowEnd,
+            precision: payload.precision,
+            dueAt: payload.dueAt,
+            actorMemberId: payload.actorMemberId,
+            selection: selection,
+            today: today,
+            firstWeekday: payload.firstWeekday
+        )
+    }
+
+    nonisolated static func makeCustomTodoOperationTransactionBlock(
+        operationRef: DocumentReference,
+        familyRef: DocumentReference,
+        window: CustomTodoResolvedWindow
+    ) -> (Transaction, NSErrorPointer) -> sending Any? {
+        { [operationRef, familyRef, window] transaction, errorPointer in
+            do {
+                try applyCustomTodoOperation(
+                    transaction: transaction,
+                    operationRef: operationRef,
+                    familyRef: familyRef,
+                    window: window
+                )
+            } catch {
+                errorPointer?.pointee = error as NSError
+            }
+            return nil
+        }
+    }
+
+    nonisolated private static func applyCustomTodoOperation(
+        transaction: Transaction,
+        operationRef: DocumentReference,
+        familyRef: DocumentReference,
+        window: CustomTodoResolvedWindow
+    ) throws {
+        let snapshot = try transaction.getDocument(operationRef)
+        guard let operation = operationFromDocument(
+            id: snapshot.documentID,
+            familyId: familyRef.documentID,
+            data: snapshot.data()
+        ), operation.type == .customTodoCreate,
+              operation.state == .queued,
+              let payload = operation.customTodoCreatePayload else {
+            return
+        }
+        let actor = try transaction.getDocument(
+            familyRef.collection("members").document(operation.actorMemberId)
+        )
+        guard let actorData = actor.data(),
+              actorData["user_id"] as? String == operation.actorUID,
+              actorData["role"] as? String == MemberRole.parent.rawValue,
+              actorData["archived_at"] is NSNull || actorData["archived_at"] == nil,
+              actorData["deleted_at"] is NSNull || actorData["deleted_at"] == nil else {
+            throw NSError(
+                domain: "TodoRepository",
+                code: 16,
+                userInfo: [NSLocalizedDescriptionKey: "The authenticated Member is unavailable."]
+            )
+        }
+        let plans = CustomTodoDocumentBuilder.plans(
+            operationId: operation.id,
+            payload: payload,
+            window: window
+        )
+        let references = plans.map { familyRef.collection("todos").document($0.todoId) }
+        let existing = try references.map { try transaction.getDocument($0) }
+        for (index, plan) in plans.enumerated() where !existing[index].exists {
+            transaction.setData(
+                customTodoDocumentData(plan, actorMemberId: operation.actorMemberId),
+                forDocument: references[index]
+            )
+        }
+        transaction.updateData(Self.mutationAcknowledgementUpdate(), forDocument: operationRef)
+    }
+
+    nonisolated static func customTodoDocumentData(
+        _ plan: CustomTodoDocumentPlan,
+        actorMemberId: String
+    ) -> [String: Any] {
+        plan.values(
+            actorMemberId: actorMemberId,
+            dueAtValue: plan.dueAt.map { Timestamp(date: $0) as Any } ?? NSNull(),
+            createdAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp()
+        )
+    }
+
+    nonisolated static func makeOperationAcknowledgementTransactionBlock(
+        operationRef: DocumentReference,
+        familyId: String
+    ) -> (Transaction, NSErrorPointer) -> sending Any? {
+        { [operationRef, familyId] transaction, errorPointer in
+            do {
+                let snapshot = try transaction.getDocument(operationRef)
+                guard let current = operationFromDocument(
+                    id: snapshot.documentID,
+                    familyId: familyId,
+                    data: snapshot.data()
+                ), current.state == .queued else {
+                    return nil
+                }
+                transaction.updateData([
+                    "state": TodoMutationState.acknowledged.rawValue,
+                    "last_error_code": NSNull(),
+                    "updated_at": FieldValue.serverTimestamp()
+                ], forDocument: operationRef)
+            } catch {
+                errorPointer?.pointee = error as NSError
+            }
+            return nil
+        }
+    }
+}

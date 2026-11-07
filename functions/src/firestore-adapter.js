@@ -92,6 +92,7 @@ const {
 } = require("./chain-shift");
 const {
   createCustomTodos,
+  resolveCustomTodoWindow,
 } = require("./custom-todos");
 const {
   resolveAuthContext,
@@ -134,6 +135,7 @@ module.exports = {
   cascadeMemberArchive,
   validateChainShiftActor,
   createCustomTodos,
+  resolveCustomTodoWindow,
   commitChainShift,
   resolveAuthContext,
   transitionTodoStatus,

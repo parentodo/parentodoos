@@ -10,10 +10,40 @@ enum TodoLifecycleResponseDecoder {
         return body
     }
 
+    static func customTodoWindowResolution(
+        from body: [String: Any]
+    ) throws -> TodoCustomTodoWindowResolution {
+        guard let windowStart = body["window_start"] as? String,
+              let windowEnd = body["window_end"] as? String,
+              let precisionRaw = body["precision"] as? String,
+              let precision = Precision(rawValue: precisionRaw),
+              let expiresRaw = body["expires_at"] as? String,
+              let expiresAt = parseISO8601(expiresRaw) else {
+            throw TodoLifecycleAPIError.schema("Missing or malformed custom Todo window resolution")
+        }
+        let dueAt: Date?
+        if let dueRaw = body["due_at"] as? String {
+            guard let parsed = parseISO8601(dueRaw) else {
+                throw TodoLifecycleAPIError.schema("Malformed custom Todo due_at")
+            }
+            dueAt = parsed
+        } else if body["due_at"] == nil || body["due_at"] is NSNull {
+            dueAt = nil
+        } else {
+            throw TodoLifecycleAPIError.schema("Malformed custom Todo due_at")
+        }
+        return TodoCustomTodoWindowResolution(
+            windowStart: windowStart,
+            windowEnd: windowEnd,
+            precision: precision,
+            dueAt: dueAt,
+            expiresAt: expiresAt
+        )
+    }
+
     static func mutationResult(
         from body: [String: Any]
-    ) throws -> TodoMutationResult {
-        let updatedAt = try requiredDate(
+    ) throws -> TodoMutationResult {        let updatedAt = try requiredDate(
             in: body,
             key: "updatedAt",
             message: "Missing or malformed updatedAt"
