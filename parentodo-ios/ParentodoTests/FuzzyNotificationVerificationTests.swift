@@ -54,7 +54,7 @@ struct FuzzyNotificationVerificationTests {
         return (coordinator, recorder)
     }
 
-    @Test("Promoted fuzzy todo produces a future individual request and no briefing")
+    @Test("Promoted fuzzy todo produces a future individual request and no briefing", ProcessWideStateSerialized())
     func promotedFuzzyTodoProducesIndividualRequest() async throws {
         let now = Date()
         let calendar = Calendar.current
@@ -84,7 +84,7 @@ struct FuzzyNotificationVerificationTests {
         #expect(try #require(nextTrigger) > now)
     }
 
-    @Test("Annual event produces a briefing request")
+    @Test("Annual event produces a briefing request", ProcessWideStateSerialized())
     func annualEventProducesBriefing() async throws {
         let now = Date()
         let end = try #require(Calendar.current.date(byAdding: .day, value: 5, to: now))
@@ -95,7 +95,7 @@ struct FuzzyNotificationVerificationTests {
         #expect(recorder.requests.contains { $0.categoryIdentifier == "briefingCategory" })
     }
 
-    @Test("Done fuzzy todo produces no requests")
+    @Test("Done fuzzy todo produces no requests", ProcessWideStateSerialized())
     func doneFuzzyTodoProducesNoRequests() async throws {
         let now = Date()
         let calendar = Calendar.current
@@ -113,7 +113,7 @@ struct FuzzyNotificationVerificationTests {
 
 @Suite("Current fuzzy boundary behavior")
 struct FuzzyBoundaryCharacterizationTests {
-    @Test("Current promotion boundary at 8, 7 and 6 days")
+    @Test("Current promotion boundary at 8, 7 and 6 days", ProcessWideStateSerialized())
     func promotionBoundary() throws {
         let calendar = Calendar.current
         let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 5, day: 15, hour: 12)))
@@ -125,7 +125,7 @@ struct FuzzyBoundaryCharacterizationTests {
         }
     }
 
-    @Test("Current exposure helper and descriptor behavior is not a delivery-count contract")
+    @Test("Current exposure helper and descriptor behavior is not a delivery-count contract", ProcessWideStateSerialized())
     func exposureAndDescriptors() throws {
         let calendar = Calendar.current
         let start = try #require(calendar.date(from: DateComponents(year: 2026, month: 5, day: 4, hour: 12)))

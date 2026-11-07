@@ -5,7 +5,7 @@ import UserNotifications
 
 @Suite("RescheduleCoordinator — notification content", .serialized)
 struct RescheduleNotificationContentTests {
-    @Test("rescheduleOnForeground with empty todos produces no notifications")
+    @Test("rescheduleOnForeground with empty todos produces no notifications", ProcessWideStateSerialized())
     @MainActor func emptyTodos() async throws {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
@@ -16,7 +16,7 @@ struct RescheduleNotificationContentTests {
         #expect(mock.addedIdentifiers.isEmpty)
     }
 
-    @Test("rescheduleOnForeground with hard legal todo schedules notifications")
+    @Test("rescheduleOnForeground with hard legal todo schedules notifications", ProcessWideStateSerialized())
     @MainActor func hardLegalTodo() async throws {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
@@ -36,7 +36,7 @@ struct RescheduleNotificationContentTests {
         #expect(mock.addedIdentifiers.contains { $0.contains("legal-1") }, "Expected hard-legal notification descriptor")
     }
 
-    @Test("rescheduleOnForeground with daily habit todo schedules repeating initial")
+    @Test("rescheduleOnForeground with daily habit todo schedules repeating initial", ProcessWideStateSerialized())
     @MainActor func dailyHabitTodo() async throws {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
@@ -55,7 +55,7 @@ struct RescheduleNotificationContentTests {
         #expect(mock.addedIdentifiers.contains("habit-1_initial_daily"), "Expected daily-habit initial descriptor")
     }
 
-    @Test("rescheduleOnForeground with track 2 briefing todo schedules briefing")
+    @Test("rescheduleOnForeground with track 2 briefing todo schedules briefing", ProcessWideStateSerialized())
     @MainActor func briefingTodo() async throws {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
@@ -86,7 +86,7 @@ struct RescheduleNotificationContentTests {
         #expect(mock.addedIdentifiers.contains { $0.contains("briefing") }, "Expected briefing descriptor")
     }
 
-    @Test("rescheduleOnForeground skips done todos")
+    @Test("rescheduleOnForeground skips done todos", ProcessWideStateSerialized())
     @MainActor func skipsDoneTodos() async throws {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
@@ -101,7 +101,7 @@ struct RescheduleNotificationContentTests {
         #expect(mock.addedIdentifiers.isEmpty)
     }
 
-    @Test("rescheduleOnForeground with cooldown habit skips follow-ups")
+    @Test("rescheduleOnForeground with cooldown habit skips follow-ups", ProcessWideStateSerialized())
     @MainActor func cooldownHabitSkipsFollowups() async throws {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
@@ -128,7 +128,7 @@ struct RescheduleNotificationContentTests {
         #expect(!mock.addedIdentifiers.contains { $0.contains("followup") }, "Cooldown must suppress follow-ups")
     }
 
-    @Test("rescheduleOnForeground with miss recovery adds suggestion to body")
+    @Test("rescheduleOnForeground with miss recovery adds suggestion to body", ProcessWideStateSerialized())
     @MainActor func missRecoveryBody() async throws {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
@@ -160,7 +160,7 @@ struct RescheduleNotificationContentTests {
         }
     }
 
-    @Test("rescheduleOnForeground enriches body with member name")
+    @Test("rescheduleOnForeground enriches body with member name", ProcessWideStateSerialized())
     @MainActor func enrichesBodyWithMemberName() async throws {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
@@ -188,7 +188,7 @@ struct RescheduleNotificationContentTests {
         #expect(mock.addedBodies.values.contains { $0.contains("[Mina]") }, "Expected emitted body to contain member name")
     }
 
-    @Test("rescheduleOnForeground replaces a stable identifier when enriched member name changes")
+    @Test("rescheduleOnForeground replaces a stable identifier when enriched member name changes", ProcessWideStateSerialized())
     @MainActor func replacesRequestWhenEnrichedMemberNameChanges() async throws {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()

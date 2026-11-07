@@ -49,7 +49,7 @@ extension FuzzyNotificationVerificationTests {
         RescheduleCoordinator.processLaunchCleanupDone = false
     }
 
-    @Test("Month-end grace survives a foreground reconciliation across midnight")
+    @Test("Month-end grace survives a foreground reconciliation across midnight", ProcessWideStateSerialized())
     func monthEndGraceAcrossMidnight() async throws {
         resetLifecycleState()
         defer { resetLifecycleState() }
@@ -77,7 +77,7 @@ extension FuzzyNotificationVerificationTests {
         #expect(!recorder.requests.contains { $0.identifier == request.identifier })
     }
 
-    @Test("One-shot briefings retain their reserved budget and refresh after a past trigger")
+    @Test("One-shot briefings retain their reserved budget and refresh after a past trigger", ProcessWideStateSerialized())
     func oneShotBriefingBudgetAndReconciliation() async throws {
         resetLifecycleState()
         defer { resetLifecycleState() }
@@ -120,7 +120,7 @@ extension FuzzyNotificationVerificationTests {
         #expect(recorder.removed.contains(initial.identifier))
     }
 
-    @Test("Countdown promotion produces an individual request")
+    @Test("Countdown promotion produces an individual request", ProcessWideStateSerialized())
     func countdown() async throws {
         resetLifecycleState()
         defer { resetLifecycleState() }
@@ -133,7 +133,7 @@ extension FuzzyNotificationVerificationTests {
         #expect(request.categoryIdentifier == PromotedTodoScheduler.categoryIdentifier)
     }
 
-    @Test("Repeat is stable and completion, deletion, date and type changes remove the request")
+    @Test("Repeat is stable and completion, deletion, date and type changes remove the request", ProcessWideStateSerialized())
     func lifecycle() async throws {
         defer { resetLifecycleState() }
         for replacement in [
@@ -160,7 +160,7 @@ extension FuzzyNotificationVerificationTests {
         }
     }
 
-    @Test("A future window replaces the previous promoted request")
+    @Test("A future window replaces the previous promoted request", ProcessWideStateSerialized())
     func futureWindowReplacesRequest() async throws {
         resetLifecycleState()
         defer { resetLifecycleState() }
@@ -185,7 +185,7 @@ extension FuzzyNotificationVerificationTests {
         #expect(Calendar.current.isDate(fire, inSameDayAs: expectedDay))
     }
 
-    @Test("Editing the title replaces content under the same identifier")
+    @Test("Editing the title replaces content under the same identifier", ProcessWideStateSerialized())
     func titleEditReplacesRequest() async throws {
         resetLifecycleState()
         defer { resetLifecycleState() }

@@ -5,7 +5,7 @@ import UserNotifications
 
 @Suite("RescheduleCoordinator — queue maintenance", .serialized)
 struct RescheduleQueueMaintenanceTests {
-    @Test("rescheduleOnForeground retries notifications whose previous scheduling failed")
+    @Test("rescheduleOnForeground retries notifications whose previous scheduling failed", ProcessWideStateSerialized())
     @MainActor func retriesFailedScheduling() async throws {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
@@ -29,7 +29,7 @@ struct RescheduleQueueMaintenanceTests {
         #expect(mock.addedIdentifiers.contains("retry-habit_initial_daily"))
     }
 
-    @Test("rescheduleOnForeground removes stale notifications on second call")
+    @Test("rescheduleOnForeground removes stale notifications on second call", ProcessWideStateSerialized())
     @MainActor func removesStaleNotifications() async throws {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
@@ -67,7 +67,7 @@ struct RescheduleQueueMaintenanceTests {
         #expect(!mock.removedIdentifiers.isEmpty)
     }
 
-    @Test("schedulePendingReschedule debounces multiple calls")
+    @Test("schedulePendingReschedule debounces multiple calls", ProcessWideStateSerialized())
     @MainActor func debounceMultipleCalls() async throws {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
@@ -84,7 +84,7 @@ struct RescheduleQueueMaintenanceTests {
         #expect(mock.addedIdentifiers.isEmpty, "Empty todo debounce should not schedule notifications")
     }
 
-    @Test("rescheduleOnForeground refreshes repeating notifications when content changes but identifier stays the same")
+    @Test("rescheduleOnForeground refreshes repeating notifications when content changes but identifier stays the same", ProcessWideStateSerialized())
     @MainActor func refreshesChangedRepeatingNotification() async throws {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
 

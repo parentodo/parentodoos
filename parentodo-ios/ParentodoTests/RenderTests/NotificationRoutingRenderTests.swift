@@ -6,7 +6,7 @@ import UIKit
 
 @Suite("Mounted notification delivery", .serialized) @MainActor
 struct NotificationRoutingRenderTests {
-    @Test("An Open response switches the actual MainTabView from another tab to Home")
+    @Test("An Open response switches the actual MainTabView from another tab to Home", ProcessWideStateSerialized())
     func openFromAnotherTab() async throws {
         let fixture = Fixture()
         fixture.store.selectedFilterMemberIds = ["hidden-member"]
@@ -25,7 +25,7 @@ struct NotificationRoutingRenderTests {
         #expect(!fixture.repo.toggleCalled)
     }
 
-    @Test("Open reaches a filtered overdue Todo before acknowledgement")
+    @Test("Open reaches a filtered overdue Todo before acknowledgement", ProcessWideStateSerialized())
     func openHiddenTodo() async throws {
         let fixture = Fixture()
         fixture.store.selectedFilterMemberIds = ["hidden-member"]
@@ -37,7 +37,7 @@ struct NotificationRoutingRenderTests {
         #expect(!fixture.repo.toggleCalled)
     }
 
-    @Test("Open can display an already-completed Todo without undoing it")
+    @Test("Open can display an already-completed Todo without undoing it", ProcessWideStateSerialized())
     func openCompletedTodo() async throws {
         let fixture = Fixture(status: .done)
         fixture.enqueue(.open)
@@ -48,7 +48,7 @@ struct NotificationRoutingRenderTests {
         #expect(!fixture.repo.toggleCalled)
     }
 
-    @Test("aggregate Open waits for the completion sheet to dismiss")
+    @Test("aggregate Open waits for the completion sheet to dismiss", ProcessWideStateSerialized())
     func aggregateOpenWaitsForModal() async throws {
         let fixture = Fixture()
         fixture.enqueue(.done)
@@ -68,7 +68,7 @@ struct NotificationRoutingRenderTests {
         try await waitUntil { fixture.inbox.readyIntent == nil }
     }
 
-    @Test("Done presents the existing completion-date sheet and defers the next response")
+    @Test("Done presents the existing completion-date sheet and defers the next response", ProcessWideStateSerialized())
     func doneAndQueuedOpen() async throws {
         let fixture = Fixture()
         fixture.enqueue(.done)

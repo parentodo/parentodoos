@@ -28,7 +28,7 @@ struct GuideShiftNotificationTests {
 
     // MARK: - Phase 1: Anchor date calculation
 
-    @Test("School entry anchor for born-2012 child in CA is Sep 1, 2018")
+    @Test("School entry anchor for born-2012 child in CA is Sep 1, 2018", ProcessWideStateSerialized())
     func anchorDateCalculation() {
         let anchor = ScheduleResolver.resolveAnchorDate(
             anchorType: .schoolEntryDate,
@@ -45,7 +45,7 @@ struct GuideShiftNotificationTests {
 
     // MARK: - Phase 2: Resolved windows are all future
 
-    @Test("All us_ca_grade_8 windows resolve beyond 30-day range for a 7th grader")
+    @Test("All us_ca_grade_8 windows resolve beyond 30-day range for a 7th grader", ProcessWideStateSerialized())
     func resolvedWindowsAllFuture() {
         let today = Self.referenceToday
         let cal = Calendar(identifier: .gregorian)
@@ -68,7 +68,7 @@ struct GuideShiftNotificationTests {
 
     // MARK: - Phase 3: BriefingScheduler returns nil before shift
 
-    @Test("BriefingScheduler assigns no window for unshifted 8th-grade todos")
+    @Test("BriefingScheduler assigns no window for unshifted 8th-grade todos", ProcessWideStateSerialized())
     func noWindowBeforeShift() {
         let today = Self.referenceToday
         let todos = Self.buildTodosFromGuide()
@@ -84,7 +84,7 @@ struct GuideShiftNotificationTests {
 
     // MARK: - Phase 4: Shift mechanics
 
-    @Test("shiftWithChain moves first item to today and shifts all subsequent by same delta")
+    @Test("shiftWithChain moves first item to today and shifts all subsequent by same delta", ProcessWideStateSerialized())
     func shiftWithChainMechanics() throws {
         let today = Self.referenceToday
         var todos = Self.buildTodosFromGuide()
@@ -133,7 +133,7 @@ struct GuideShiftNotificationTests {
 
     // MARK: - Phase 5: BriefingScheduler finds windows after shift
 
-    @Test("After shift, BriefingScheduler assigns windows for todos within 30-day range")
+    @Test("After shift, BriefingScheduler assigns windows for todos within 30-day range", ProcessWideStateSerialized())
     func windowsAfterShift() throws {
         let today = Self.referenceToday
         var todos = Self.buildTodosFromGuide()
@@ -171,7 +171,7 @@ struct GuideShiftNotificationTests {
 
     // MARK: - Phase 6: BriefingScheduler.descriptors produces output
 
-    @Test("BriefingScheduler produces descriptors for shifted todos in window")
+    @Test("BriefingScheduler produces descriptors for shifted todos in window", ProcessWideStateSerialized())
     func descriptorsAfterShift() throws {
         let today = Self.referenceToday
         var todos = Self.buildTodosFromGuide()
@@ -206,7 +206,7 @@ struct GuideShiftNotificationTests {
 
     // MARK: - Phase 7: Full E2E with RescheduleCoordinator + MockNotificationCenter
 
-    @Test("Full scenario: before shift → 0 notifications, after shift → notifications scheduled")
+    @Test("Full scenario: before shift → 0 notifications, after shift → notifications scheduled", ProcessWideStateSerialized())
     @MainActor
     func fullScenarioWithCoordinator() async throws {
         // Reset process-wide coordinator state so this test's first reschedule
