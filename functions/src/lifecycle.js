@@ -78,6 +78,11 @@ function shiftedIntentForExisting(existingIntent, delta) {
   return { kind: "relativeOffset", offset: addShiftOffsets({}, delta) };
 }
 
+function scopedRevisions(beforeTodos, revisions) {
+  const entries = beforeTodos.map((todo) => [todo.id, revisions[todo.id]]);
+  return Object.fromEntries(entries.filter(([, value]) => value !== undefined));
+}
+
 function selectShiftScope({ candidates = [], targetTodoId, requestedIds = [], mode = "chain" }) {
   validateShiftMode(mode);
   const targetIndex = candidates.findIndex((todo) => todo.id === targetTodoId);
@@ -227,6 +232,15 @@ function planChainShiftCommit({
         end: isoDateString(end),
         precision: todo.precision || "day",
       };
+    } else if (authoritative.length === 1
+      && !todo.guide_id
+      && !todo.subscription_id) {
+      resultingIntent = {
+        kind: "pinned",
+        start: isoDateString(start),
+        end: isoDateString(end),
+        precision: todo.precision || "day",
+      };
     } else if (mode === "soloPinned") {
       resultingIntent = {
         kind: "pinned",
@@ -236,16 +250,6 @@ function planChainShiftCommit({
       };
     } else if (mode === "soloRelative") {
       resultingIntent = { kind: "relativeOffset", offset: addShiftOffsets({}, chainIntent.offset) };
-    } else if (authoritative.length === 1
-      && !todo.guide_id
-      && !todo.subscription_id
-      && chainIntent.kind === "relativeOffset") {
-      resultingIntent = {
-        kind: "pinned",
-        start: isoDateString(start),
-        end: isoDateString(end),
-        precision: todo.precision || "day",
-      };
     } else if (chainIntent.kind === "relativeOffset") {
       resultingIntent = shiftedIntentForExisting(todo.shift_intent, chainIntent.offset);
     }
@@ -413,6 +417,7 @@ module.exports = {
   planMemberAnchorRecalculation,
   planChainShiftCommit,
   selectShiftScope,
+  scopedRevisions,
   shiftedIntentForExisting,
   addShiftOffsets,
   validateShiftMode,

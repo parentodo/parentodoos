@@ -541,12 +541,13 @@ service cloud.firestore {
     function validScheduleShiftOperationPayload(familyId, payload, actorMemberId) {
       return payload.keys().hasOnly([
           'target_todo_id', 'affected_todo_ids', 'offset', 'actor_member_id',
-          'expected_updated_at_by_todo_id'
+          'expected_updated_at_by_todo_id', 'mode'
         ])
         && payload.keys().hasAll([
           'target_todo_id', 'affected_todo_ids', 'offset', 'actor_member_id',
           'expected_updated_at_by_todo_id'
         ])
+        && (!('mode' in payload) || payload.mode in ['soloRelative', 'soloPinned', 'chain'])
         && nonEmptyString(payload.target_todo_id)
         && exists(todoAfterPath(familyId, payload.target_todo_id))
         && payload.affected_todo_ids is list

@@ -1,4 +1,4 @@
-const { planChainShiftCommit, selectShiftScope, validateChainIntent, validateShiftMode } = require("./lifecycle");
+const { planChainShiftCommit, selectShiftScope, scopedRevisions, validateChainIntent, validateShiftMode } = require("./lifecycle");
 const {
   dbFor,
   dataWithId,
@@ -175,7 +175,9 @@ async function commitChainShift(
       predecessorTodo: scope.predecessorTodo,
       targetTodoId,
       chainIntent,
-      expectedUpdatedAtByTodoId,
+      expectedUpdatedAtByTodoId: scopedRevisions(
+        scope.beforeTodos, requestFields.expected_updated_at_by_todo_id
+      ),
       actorMemberId: memberId,
       mode,
       now,

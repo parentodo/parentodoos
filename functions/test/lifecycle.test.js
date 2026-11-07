@@ -11,6 +11,7 @@ const {
   planFamilyHardDelete,
   planChainShiftCommit,
   selectShiftScope,
+  scopedRevisions,
   planCriticalGuideUpgrade,
   canonicalAnchorSource,
   anchorFingerprint,
@@ -628,6 +629,7 @@ test("solo relative shift discards an existing pinned intent", () => {
       id: "t1", status: "pending", sort_order: 1,
       updated_at: "2026-06-01T00:00:00.000Z",
       window_start: "2026-06-01", window_end: "2026-06-01",
+      guide_id: "guide-1", subscription_id: "guide-1__member-1",
       shift_intent: { kind: "pinned", start: "2026-06-01", end: "2026-06-01", precision: "day" },
     }],
     expectedUpdatedAtByTodoId: { t1: "2026-06-01T00:00:00.000Z" },
@@ -671,4 +673,42 @@ test("selectShiftScope accepts the full chronological suffix", () => {
   });
   assert.equal(scope.ok, true);
   assert.deepEqual(scope.beforeTodos.map((todo) => todo.id), ["t1", "t2"]);
+});
+
+test("scopedRevisions trims a legacy full map to the selected suffix", () => {
+  const candidates = [
+    { id: "t0", window_start: "2026-05-01" },
+    { id: "t1", window_start: "2026-06-01" },
+    { id: "t2", window_start: "2026-06-15" },
+  ];
+  const scope = selectShiftScope({
+    candidates, targetTodoId: "t1", requestedIds: ["t0", "t1", "t2"], mode: "chain",
+  });
+  assert.equal(scope.ok, true);
+  assert.deepEqual(
+    scopedRevisions(scope.beforeTodos, { t0: "a", t1: "b", t2: "c" }),
+    { t1: "b", t2: "c" }
+  );
+});
+
+test("soloRelative on a custom Todo keeps the pinned intent", () => {
+  const result = planChainShiftCommit({
+    actorMemberId: "parent-1",
+    now,
+    targetTodoId: "c1",
+    mode: "soloRelative",
+    chainIntent: { kind: "relativeOffset", offset: { day: 2 } },
+    beforeTodos: [{
+      id: "c1", status: "pending", sort_order: 1,
+      updated_at: "2026-06-01T00:00:00.000Z",
+      window_start: "2026-06-01", window_end: "2026-06-01",
+      guide_id: null, subscription_id: null,
+      shift_intent: { kind: "none" },
+    }],
+    expectedUpdatedAtByTodoId: { c1: "2026-06-01T00:00:00.000Z" },
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.todoUpdates[0].fields.shift_intent, {
+    kind: "pinned", start: "2026-06-03", end: "2026-06-03", precision: "day",
+  });
 });
