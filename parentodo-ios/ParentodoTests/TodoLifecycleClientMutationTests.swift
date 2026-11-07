@@ -213,10 +213,10 @@ struct TodoLifecycleClientMutationTests {
         )
         #expect(TodoRepository.clientLifecycleRequest(
             TodoMutationOperation(familyId: "f", actorUID: "user", payload: .softDeleteTodo(payload))
-        ) == nil)
+        )?.target == .archive)
         #expect(TodoRepository.clientLifecycleRequest(
             TodoMutationOperation(familyId: "f", actorUID: "user", payload: .undoDeleteTodo(payload))
-        ) == nil)
+        )?.target == .restore)
         #expect(TodoRepository.clientLifecycleRequest(
             TodoMutationOperation(familyId: "f", actorUID: "user", payload: .permanentlyDeleteTodo(payload))
         ) == nil)
@@ -237,7 +237,7 @@ struct TodoLifecycleClientMutationTests {
             _ = try await repo.enqueueAndReplay(TodoMutationOperation(
                 familyId: "f",
                 actorUID: "user",
-                payload: .softDeleteTodo(payload)
+                payload: .permanentlyDeleteTodo(payload)
             ))
             Issue.record("Expected storeUnavailable")
         } catch TodoRepositoryMutationError.storeUnavailable {
