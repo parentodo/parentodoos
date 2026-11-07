@@ -159,6 +159,36 @@ async function discoverAnchorRecalculations(db, state, now = new Date()) {
   return rows;
 }
 
+// The Firestore admin SDK rejects with a numeric gRPC status (FAILED_PRECONDITION is 9),
+// so a string-only read of error.code degraded every cause to "query_failed".
+const DISCOVERY_GRPC_CODES = {
+  3: "invalid-argument",
+  4: "deadline-exceeded",
+  5: "not-found",
+  7: "permission-denied",
+  8: "resource-exhausted",
+  9: "failed-precondition",
+  13: "internal",
+  14: "unavailable",
+};
+
+function discoveryFailure(databaseId, state, error) {
+  const message = String(error?.message || "");
+  const missingIndex = /requires .*index/i.test(message);
+  const code = typeof error?.code === "string"
+    ? error.code
+    : DISCOVERY_GRPC_CODES[error?.code] || `code_${error?.code ?? "unknown"}`;
+  return {
+    event: "resumer_discovery_index_error",
+    databaseId,
+    state,
+    retryable: !missingIndex,
+    reason: missingIndex ? "missing_index" : "query_failed",
+    code,
+    message,
+  };
+}
+
 async function resumeAnchorRecalculation(databaseId, familyId, operationId, now = new Date()) {
   const db = dbFor(databaseId);
   if (!familyId || !operationId) {
@@ -170,12 +200,7 @@ async function resumeAnchorRecalculation(databaseId, familyId, operationId, now 
       try {
         dueByState.push(await discoverAnchorRecalculations(db, state, now));
       } catch (error) {
-        const failure = {
-          event: "resumer_discovery_index_error",
-          state,
-          retryable: true,
-          code: typeof error?.code === "string" ? error.code : "query_failed",
-        };
+        const failure = discoveryFailure(databaseId, state, error);
         console.error(JSON.stringify(failure));
         discoveryFailures.push(failure);
         dueByState.push([]);
@@ -184,8 +209,10 @@ async function resumeAnchorRecalculation(databaseId, familyId, operationId, now 
     if (discoveryFailures.length) {
       const error = new Error("anchor_recalculation_discovery_failed");
       error.code = "anchor_recalculation_discovery_failed";
-      error.retryable = true;
-      error.discoveryFailures = discoveryFailures.map(({ state, code }) => ({ state, code }));
+      error.retryable = discoveryFailures.some((failure) => failure.retryable);
+      error.discoveryFailures = discoveryFailures.map(({ databaseId, state, code, reason }) => (
+        { databaseId, state, code, reason }
+      ));
       throw error;
     }
     for (const due of dueByState) {
