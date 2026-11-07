@@ -182,7 +182,7 @@ private extension TodoItemRowFigma {
             onDelete: { onDelete?() }, onArchive: { onArchive?() }, onComplete: { onComplete?() },
             intervalStatus: intervalStatus
         )
-        .transition(.opacity.combined(with: .move(edge: .top)))
+        .transition(.opacity)
     }
 
     var scheduleDate: some View {
