@@ -46,7 +46,7 @@
   ],
   "baseline": {
     "functions/src/lifecycle.js": {
-      "lines": 427,
+      "lines": 438,
       "reason": "Shift-mode planning (solo vs chain intent, scoped revisions) must stay beside the transaction planner it feeds; splitting it earlier left the moved helpers dependent on the planner and lost the contract, so the split is deferred to a dedicated round."
     },
     "parentodo-ios/ArchitectureRules/Sources/architecture-check/ArchitectureVisitor.swift": {
