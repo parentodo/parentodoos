@@ -1,4 +1,4 @@
-const { planChainShiftCommit, selectShiftScope, scopedRevisions, validateChainIntent, validateShiftMode } = require("./lifecycle");
+const { planChainShiftCommit, selectShiftScope, scopedRevisions, sortChainCandidates, validateChainIntent, validateShiftMode } = require("./lifecycle");
 const {
   dbFor,
   dataWithId,
@@ -156,13 +156,9 @@ async function commitChainShift(
     } else {
       const scopeSnapshot = await transaction.get(scopedFamilyRef.collection("todos")
         .where("subscription_id", "==", target.subscription_id));
-      candidates = scopeSnapshot.docs.map(dataWithId).filter((todo) => todo.status === "pending"
-        && todo.subject_member_id === target.subject_member_id);
+      candidates = sortChainCandidates(scopeSnapshot.docs.map(dataWithId).filter((todo) => todo.status === "pending"
+        && todo.subject_member_id === target.subject_member_id));
     }
-    const chronological = (a, b) => String(a.window_start || "").localeCompare(String(b.window_start || ""))
-      || (normalizeDate(a.created_at)?.getTime() || 0) - (normalizeDate(b.created_at)?.getTime() || 0)
-      || a.id.localeCompare(b.id);
-    candidates.sort(chronological);
     const scope = selectShiftScope({
       candidates,
       targetTodoId,

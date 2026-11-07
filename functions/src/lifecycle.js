@@ -78,6 +78,16 @@ function shiftedIntentForExisting(existingIntent, delta) {
   return { kind: "relativeOffset", offset: addShiftOffsets({}, delta) };
 }
 
+function sortChainCandidates(candidates = []) {
+  const sortOrderOf = (todo) => (Number.isInteger(todo.sort_order)
+    ? todo.sort_order
+    : Number.MAX_SAFE_INTEGER);
+  return [...candidates].sort((a, b) =>
+    String(a.window_start || "").localeCompare(String(b.window_start || ""))
+    || sortOrderOf(a) - sortOrderOf(b)
+    || String(a.id).localeCompare(String(b.id)));
+}
+
 function scopedRevisions(beforeTodos, revisions) {
   const entries = beforeTodos.map((todo) => [todo.id, revisions[todo.id]]);
   return Object.fromEntries(entries.filter(([, value]) => value !== undefined));
@@ -418,6 +428,7 @@ module.exports = {
   planChainShiftCommit,
   selectShiftScope,
   scopedRevisions,
+  sortChainCandidates,
   shiftedIntentForExisting,
   addShiftOffsets,
   validateShiftMode,

@@ -12,6 +12,7 @@ const {
   planChainShiftCommit,
   selectShiftScope,
   scopedRevisions,
+  sortChainCandidates,
   planCriticalGuideUpgrade,
   canonicalAnchorSource,
   anchorFingerprint,
@@ -689,6 +690,24 @@ test("scopedRevisions trims a legacy full map to the selected suffix", () => {
     scopedRevisions(scope.beforeTodos, { t0: "a", t1: "b", t2: "c" }),
     { t1: "b", t2: "c" }
   );
+});
+
+test("chain candidates order by sort_order within the same window, not createdAt", () => {
+  const sorted = sortChainCandidates([
+    { id: "late", window_start: "2026-06-01", sort_order: 3, created_at: "2026-01-01T00:00:00.000Z" },
+    { id: "first", window_start: "2026-06-01", sort_order: 1, created_at: "2026-06-01T00:00:00.000Z" },
+    { id: "second", window_start: "2026-06-01", sort_order: 2, created_at: "2026-05-01T00:00:00.000Z" },
+  ]);
+  assert.deepEqual(sorted.map((todo) => todo.id), ["first", "second", "late"]);
+});
+
+test("chain candidates sort a missing sort_order last and break ties by id", () => {
+  const sorted = sortChainCandidates([
+    { id: "b", window_start: "2026-06-01" },
+    { id: "a", window_start: "2026-06-01" },
+    { id: "c", window_start: "2026-06-01", sort_order: 9 },
+  ]);
+  assert.deepEqual(sorted.map((todo) => todo.id), ["c", "a", "b"]);
 });
 
 test("soloRelative on a custom Todo keeps the pinned intent", () => {
