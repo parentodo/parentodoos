@@ -90,7 +90,7 @@ platform :ios do
     if upload_dsym && dsym_path
       sh("'#{upload_dsym}' -gsp '../GoogleService-Info-dev.plist' -p ios '#{dsym_path}'")
     else
-      UI.important("dSYM upload skipped — binary: #{upload_dsym ? 'found' : 'missing'}, dSYM: #{dsym_path ? 'found' : 'missing'}")
+      UI.user_error!("dSYM upload failed — binary: #{upload_dsym ? 'found' : 'missing'}, dSYM: #{dsym_path ? 'found' : 'missing'}; a build without symbols leaves Crashlytics reports unsymbolicated")
     end
 
     # Upload to TestFlight
@@ -156,7 +156,7 @@ platform :ios do
     if upload_dsym && dsym_path
       sh("'#{upload_dsym}' -gsp '../GoogleService-Info-prod.plist' -p ios '#{dsym_path}'")
     else
-      UI.important("dSYM upload skipped — binary: #{upload_dsym ? 'found' : 'missing'}, dSYM: #{dsym_path ? 'found' : 'missing'}")
+      UI.user_error!("dSYM upload failed — binary: #{upload_dsym ? 'found' : 'missing'}, dSYM: #{dsym_path ? 'found' : 'missing'}; a build without symbols leaves Crashlytics reports unsymbolicated")
     end
 
     # Upload to TestFlight

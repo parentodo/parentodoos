@@ -13,7 +13,7 @@ module FamilyCreateReleaseCheckpoint
   VERSION_PATTERN = /(CURRENT_PROJECT_VERSION = )([0-9]+)(;)/
   GATE_FILE = "release-gate.json"
   MANIFEST_FILE = "verification-manifest.json"
-  VALID_GATES = %w[strict_lint architecture test_only debug_build release_build local_build].freeze
+  VALID_GATES = %w[strict_lint architecture local_build app_build].freeze
 
   class DuplicateJsonKey < StandardError; end
 
@@ -187,7 +187,7 @@ module FamilyCreateReleaseCheckpoint
   end
 
   def validate_manifest_payload!(payload, context)
-    expected_keys = %w[schema_version expected_release_sha started_at_sha completed_at_sha strict_lint architecture test_only debug_build release_build local_build coverage_percent]
+    expected_keys = %w[schema_version expected_release_sha started_at_sha completed_at_sha strict_lint architecture local_build app_build coverage_percent]
     exact_keys!(payload, expected_keys, "verification manifest")
     raise "verification manifest schema_version must be integer 1" unless payload["schema_version"].is_a?(Integer) && payload["schema_version"] == 1
 

@@ -12,7 +12,7 @@ module ReleaseVerificationRunner
   SHA_PATTERN = /\A[0-9a-f]{40}\z/
   SHA256_PATTERN = /\A[0-9a-f]{64}\z/
   UTC_TIMESTAMP_PATTERN = /\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\z/
-  VALID_GATES = %w[strict_lint architecture test_only debug_build release_build local_build].freeze
+  VALID_GATES = %w[strict_lint architecture local_build app_build].freeze
   COVERAGE_SUMMARY_FILE = "parentodo-ios/build/test_output/coverage-summary.json"
   PROCESS_GROUP_TERM_TIMEOUT_SECONDS = 2.0
   PROCESS_GROUP_KILL_TIMEOUT_SECONDS = 2.0
