@@ -39,12 +39,12 @@
 
 **테스트 흐름**:
 1. T1 탭 → 실제 수행일을 선택하거나 생략하고 status: pending → done
-2. Activity log 확인
+2. 로컬 상태와 Firestore Todo 문서 확인
 3. Home 다시 열기 → T1 사라짐 (pending 아님)
 
 **검증 포인트**:
 - ✅ status transition (pending → done)
-- ✅ Activity log 기록 (action = ".todoDone", previous_status = "pending")
+- ✅ Activity 미기록 (2026-11-06 Activity 제거, D-22)
 - ✅ completed_at timestamp
 - ✅ occurred_on civil date 저장 및 done → pending Undo 시 초기화
 
@@ -72,7 +72,8 @@
 - ✅ shift_intent enum 변경 (none → relativeOffset)
 - ✅ Dialog flow (범위 + 연동 방식 선택)
 - ✅ Chain shift: T2도 자동 이동 (시간 간격 유지)
-- ✅ Activity log: `.todoShifted` 기록
+- ✅ 기존 pinned intent는 이동된 pinned로 유지되고 상대 offset은 누적됨
+- ✅ Activity 미기록 (2026-11-06 Activity 제거, D-22)
 
 ---
 

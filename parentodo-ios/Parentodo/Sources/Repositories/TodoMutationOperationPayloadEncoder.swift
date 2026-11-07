@@ -39,6 +39,7 @@ enum TodoMutationOperationPayloadEncoder {
             "affected_todo_ids": payload.affectedTodoIds,
             "offset": scheduleOffsetData(payload.offset),
             "actor_member_id": payload.actorMemberId,
+            "mode": payload.mode.rawValue,
             "expected_updated_at_by_todo_id": payload.expectedUpdatedAtByTodoId.mapValues(
                 TodoMutationTimestampRepository.timestamp
             )

@@ -85,25 +85,34 @@ struct TodoStatusTransitionPayload: Codable, Hashable, Sendable {
     }
 }
 
+enum TodoShiftMode: String, Codable, Hashable, Sendable {
+    case soloRelative
+    case soloPinned
+    case chain
+}
+
 struct TodoScheduleShiftPayload: Codable, Hashable, Sendable {
     let targetTodoId: String
     let offset: DateComponents
     let affectedTodoIds: [String]
     let actorMemberId: String
     let expectedUpdatedAtByTodoId: [String: Date]
+    let mode: TodoShiftMode
 
     init(
         targetTodoId: String = "",
         offset: DateComponents,
         affectedTodoIds: [String],
         actorMemberId: String,
-        expectedUpdatedAtByTodoId: [String: Date]
+        expectedUpdatedAtByTodoId: [String: Date],
+        mode: TodoShiftMode = .chain
     ) {
         self.targetTodoId = targetTodoId
         self.offset = offset
         self.affectedTodoIds = affectedTodoIds
         self.actorMemberId = actorMemberId
         self.expectedUpdatedAtByTodoId = expectedUpdatedAtByTodoId
+        self.mode = mode
     }
 
     func withTargetTodoId(_ todoId: String) -> Self {
@@ -112,7 +121,8 @@ struct TodoScheduleShiftPayload: Codable, Hashable, Sendable {
             offset: offset,
             affectedTodoIds: affectedTodoIds,
             actorMemberId: actorMemberId,
-            expectedUpdatedAtByTodoId: expectedUpdatedAtByTodoId
+            expectedUpdatedAtByTodoId: expectedUpdatedAtByTodoId,
+            mode: mode
         )
     }
 

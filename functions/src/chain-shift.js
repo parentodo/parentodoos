@@ -1,4 +1,4 @@
-const { planChainShiftCommit, validateChainIntent } = require("./lifecycle");
+const { planChainShiftCommit, selectShiftScope, validateChainIntent, validateShiftMode } = require("./lifecycle");
 const {
   dbFor,
   dataWithId,
@@ -41,11 +41,12 @@ function requireOperationId(operationId) {
   return operationId;
 }
 
-function chainShiftRequestFields(targetTodoId, chainIntent, revisions) {
+function chainShiftRequestFields(targetTodoId, chainIntent, revisions, mode = "chain") {
   if (typeof targetTodoId !== "string" || !targetTodoId || targetTodoId.includes("/")) {
     throw new Error("target_todo_required");
   }
   validateChainIntent(chainIntent);
+  validateShiftMode(mode);
   const intentKeys = chainIntent.kind === "pinned" ? ["kind", "window_start", "window_end"] : ["kind", "offset"];
   if (Object.keys(chainIntent).some((key) => !intentKeys.includes(key))
     || (chainIntent.kind === "relativeOffset" && (Array.isArray(chainIntent.offset)
@@ -75,20 +76,27 @@ function chainShiftRequestFields(targetTodoId, chainIntent, revisions) {
     if (!date) throw new Error("expected_updated_at_by_todo_id_required");
     return [id, date.toISOString()];
   }));
-  return { target_todo_id: targetTodoId, chain_intent: intent, expected_updated_at_by_todo_id: expected };
+  return {
+    target_todo_id: targetTodoId,
+    chain_intent: intent,
+    expected_updated_at_by_todo_id: expected,
+    mode,
+  };
 }
 
 function assertChainShiftRegistration(operation, uid, memberId, fields) {
   const payload = operation.payload || {};
   if (operation.schema_version !== 1 || operation.type !== "scheduleShift"
     || operation.actor_uid !== uid || operation.actor_member_id !== memberId
-    || payload.actor_member_id !== memberId || fields.chain_intent.kind !== "relativeOffset") {
+    || payload.actor_member_id !== memberId || fields.chain_intent.kind !== "relativeOffset"
+    || (payload.mode || "chain") !== fields.mode) {
     throw new Error("operation_request_mismatch");
   }
   let registered;
   try {
     registered = chainShiftRequestFields(payload.target_todo_id,
-      { kind: "relativeOffset", offset: payload.offset }, payload.expected_updated_at_by_todo_id);
+      { kind: "relativeOffset", offset: payload.offset }, payload.expected_updated_at_by_todo_id,
+      payload.mode || "chain");
   } catch {
     throw new Error("operation_request_mismatch");
   }
@@ -106,6 +114,7 @@ async function commitChainShift(
   chainIntent,
   expectedUpdatedAtByTodoId,
   operationId,
+  mode = "chain",
   now = new Date(),
 ) {
   const db = dbFor(databaseId);
@@ -130,7 +139,7 @@ async function commitChainShift(
       throw new Error("actor_member_mismatch");
     }
 
-    const requestFields = chainShiftRequestFields(targetTodoId, chainIntent, expectedUpdatedAtByTodoId);
+    const requestFields = chainShiftRequestFields(targetTodoId, chainIntent, expectedUpdatedAtByTodoId, mode);
 
     const operationSnap = await transaction.get(scopedFamilyRef.collection("operations").doc(operationId));
     if (operationSnap.exists) assertChainShiftRegistration(operationSnap.data(), uid, memberId, requestFields);
@@ -154,17 +163,21 @@ async function commitChainShift(
       || (normalizeDate(a.created_at)?.getTime() || 0) - (normalizeDate(b.created_at)?.getTime() || 0)
       || a.id.localeCompare(b.id);
     candidates.sort(chronological);
-    const targetIndex = candidates.findIndex((todo) => todo.id === targetTodoId);
-    if (targetIndex < 0) throw new Error("target_not_in_scope");
-    const predecessor = targetIndex > 0 ? candidates[targetIndex - 1] : null;
-    const beforeTodos = candidates.slice(targetIndex);
+    const scope = selectShiftScope({
+      candidates,
+      targetTodoId,
+      requestedIds: Object.keys(requestFields.expected_updated_at_by_todo_id),
+      mode,
+    });
+    if (!scope.ok) throw new Error(scope.reason);
     const result = planChainShiftCommit({
-      beforeTodos,
-      predecessorTodo: predecessor,
+      beforeTodos: scope.beforeTodos,
+      predecessorTodo: scope.predecessorTodo,
       targetTodoId,
       chainIntent,
       expectedUpdatedAtByTodoId,
       actorMemberId: memberId,
+      mode,
       now,
     });
     if (!result.ok) {

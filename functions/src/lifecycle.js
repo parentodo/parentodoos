@@ -40,6 +40,69 @@ function relativeOffsetComponents(todo) {
     : {};
 }
 
+const SHIFT_MODES = ["soloRelative", "soloPinned", "chain"];
+
+function validateShiftMode(mode) {
+  if (!SHIFT_MODES.includes(mode)) throw new Error("invalid_shift_mode");
+  return mode;
+}
+
+function addShiftOffsets(a = {}, b = {}) {
+  return {
+    year: componentsValue(a, "year") + componentsValue(b, "year"),
+    month: componentsValue(a, "month") + componentsValue(b, "month"),
+    week_of_year: componentsValue(a, "weekOfYear", "week_of_year")
+      + componentsValue(b, "weekOfYear", "week_of_year"),
+    week_of_month: componentsValue(a, "weekOfMonth", "week_of_month")
+      + componentsValue(b, "weekOfMonth", "week_of_month"),
+    day: componentsValue(a, "day") + componentsValue(b, "day"),
+  };
+}
+
+function shiftedIntentForExisting(existingIntent, delta) {
+  const intent = existingIntent || {};
+  if (intent.kind === "pinned") {
+    if (!isStrictCivilDate(intent.start) || !isStrictCivilDate(intent.end)) {
+      throw new Error("invalid_existing_civil_date");
+    }
+    return {
+      kind: "pinned",
+      start: isoDateString(addCalendarComponents(new Date(`${intent.start}T12:00:00.000Z`), delta)),
+      end: isoDateString(addCalendarComponents(new Date(`${intent.end}T12:00:00.000Z`), delta)),
+      precision: intent.precision || "day",
+    };
+  }
+  if (intent.kind === "relativeOffset") {
+    return { kind: "relativeOffset", offset: addShiftOffsets(intent.offset, delta) };
+  }
+  return { kind: "relativeOffset", offset: addShiftOffsets({}, delta) };
+}
+
+function selectShiftScope({ candidates = [], targetTodoId, requestedIds = [], mode = "chain" }) {
+  validateShiftMode(mode);
+  const targetIndex = candidates.findIndex((todo) => todo.id === targetTodoId);
+  if (targetIndex < 0) return { ok: false, reason: "target_not_in_scope" };
+  const requested = [...new Set(requestedIds)].sort();
+  const predecessorTodo = targetIndex > 0 ? candidates[targetIndex - 1] : null;
+  if (mode !== "chain") {
+    if (requested.length !== 1 || requested[0] !== targetTodoId) {
+      return { ok: false, reason: "incomplete_chain_scope" };
+    }
+    return { ok: true, beforeTodos: [candidates[targetIndex]], predecessorTodo };
+  }
+  const suffix = candidates.slice(targetIndex);
+  const suffixIds = suffix.map((todo) => todo.id).sort();
+  const allIds = candidates.map((todo) => todo.id).sort();
+  const legacyFullScope = requested.length === allIds.length
+    && allIds.every((id) => requested.includes(id));
+  if (!legacyFullScope
+    && (suffixIds.length !== requested.length
+      || suffixIds.some((id, index) => id !== requested[index]))) {
+    return { ok: false, reason: "incomplete_chain_scope" };
+  }
+  return { ok: true, beforeTodos: suffix, predecessorTodo };
+}
+
 function planMemberAnchorRecalculation({ todos = [] }, memberId, beforeMember = {}, afterMember = {}, now = new Date()) {
   if (!anchorChanged(beforeMember, afterMember)) return [];
   return todos
@@ -106,18 +169,22 @@ function planChainShiftCommit({
   expectedUpdatedAtByTodoId,
   updates: rawUpdates,
   actorMemberId = "system",
+  mode = "chain",
   now = new Date(),
 }) {
   if (rawUpdates !== undefined) throw new Error("raw_shift_fields_rejected");
   if (!Array.isArray(beforeTodos) || !beforeTodos.length) throw new Error("incomplete_chain_scope");
   if (typeof targetTodoId !== "string" || !targetTodoId) throw new Error("target_todo_required");
+  validateShiftMode(mode);
   validateChainIntent(chainIntent);
   if (!expectedUpdatedAtByTodoId || typeof expectedUpdatedAtByTodoId !== "object"
     || Array.isArray(expectedUpdatedAtByTodoId)) throw new Error("expected_updated_at_by_todo_id_required");
 
   const targetIndex = beforeTodos.findIndex((todo) => todo.id === targetTodoId);
   if (targetIndex < 0) throw new Error("target_not_in_scope");
-  const authoritative = beforeTodos.slice(targetIndex);
+  const authoritative = mode === "chain"
+    ? beforeTodos.slice(targetIndex)
+    : [beforeTodos[targetIndex]];
   const expectedIds = authoritative.map((todo) => todo.id).sort();
   const suppliedIds = Object.keys(expectedUpdatedAtByTodoId).sort();
   const legacyFullScope = targetIndex > 0
@@ -160,6 +227,15 @@ function planChainShiftCommit({
         end: isoDateString(end),
         precision: todo.precision || "day",
       };
+    } else if (mode === "soloPinned") {
+      resultingIntent = {
+        kind: "pinned",
+        start: isoDateString(start),
+        end: isoDateString(end),
+        precision: todo.precision || "day",
+      };
+    } else if (mode === "soloRelative") {
+      resultingIntent = { kind: "relativeOffset", offset: addShiftOffsets({}, chainIntent.offset) };
     } else if (authoritative.length === 1
       && !todo.guide_id
       && !todo.subscription_id
@@ -170,6 +246,8 @@ function planChainShiftCommit({
         end: isoDateString(end),
         precision: todo.precision || "day",
       };
+    } else if (chainIntent.kind === "relativeOffset") {
+      resultingIntent = shiftedIntentForExisting(todo.shift_intent, chainIntent.offset);
     }
     return {
       id: todo.id,
@@ -334,6 +412,11 @@ module.exports = {
   resolveWindow,
   planMemberAnchorRecalculation,
   planChainShiftCommit,
+  selectShiftScope,
+  shiftedIntentForExisting,
+  addShiftOffsets,
+  validateShiftMode,
+  SHIFT_MODES,
   planCriticalGuideUpgrade,
   toDate,
 };

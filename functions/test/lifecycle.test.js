@@ -10,6 +10,7 @@ const {
   planMemberAnchorRecalculation,
   planFamilyHardDelete,
   planChainShiftCommit,
+  selectShiftScope,
   planCriticalGuideUpgrade,
   canonicalAnchorSource,
   anchorFingerprint,
@@ -513,4 +514,161 @@ test("operation target rows preserve hashes and deterministic ordinals", () => {
   assert.equal(rows[500].ordinal, 500);
   assert.equal(rows[500].hash, hashes[rows[500].targetId]);
   assert.equal(new Set(rows.map((row) => row.markerId)).size, 501);
+});
+
+test("chain shift keeps a pinned successor pinned and moves its dates", () => {
+  const result = planChainShiftCommit({
+    actorMemberId: "parent-1",
+    now,
+    targetTodoId: "t1",
+    mode: "chain",
+    chainIntent: { kind: "relativeOffset", offset: { day: 2 } },
+    beforeTodos: [
+      {
+        id: "t1", status: "pending", sort_order: 1,
+        updated_at: "2026-06-01T00:00:00.000Z",
+        window_start: "2026-06-01", window_end: "2026-06-01",
+        shift_intent: { kind: "none" },
+      },
+      {
+        id: "t2", status: "pending", sort_order: 2,
+        updated_at: "2026-06-01T00:00:00.000Z",
+        window_start: "2026-06-15", window_end: "2026-06-16",
+        precision: "week",
+        shift_intent: { kind: "pinned", start: "2026-06-15", end: "2026-06-16", precision: "week" },
+      },
+    ],
+    expectedUpdatedAtByTodoId: {
+      t1: "2026-06-01T00:00:00.000Z",
+      t2: "2026-06-01T00:00:00.000Z",
+    },
+  });
+  assert.equal(result.ok, true);
+  const successor = result.todoUpdates.find((update) => update.id === "t2");
+  assert.deepEqual(successor.fields.shift_intent, {
+    kind: "pinned", start: "2026-06-17", end: "2026-06-18", precision: "week",
+  });
+  assert.equal(successor.fields.window_start, "2026-06-17");
+  assert.equal(successor.fields.window_end, "2026-06-18");
+});
+
+test("chain shift accumulates an existing relativeOffset", () => {
+  const result = planChainShiftCommit({
+    actorMemberId: "parent-1",
+    now,
+    targetTodoId: "t1",
+    mode: "chain",
+    chainIntent: { kind: "relativeOffset", offset: { day: 2, month: 1 } },
+    beforeTodos: [
+      {
+        id: "t1", status: "pending", sort_order: 1,
+        updated_at: "2026-06-01T00:00:00.000Z",
+        window_start: "2026-06-01", window_end: "2026-06-01",
+        shift_intent: { kind: "none" },
+      },
+      {
+        id: "t2", status: "pending", sort_order: 2,
+        updated_at: "2026-06-01T00:00:00.000Z",
+        window_start: "2026-06-15", window_end: "2026-06-15",
+        shift_intent: { kind: "relativeOffset", offset: { day: 5, week_of_year: 1 } },
+      },
+    ],
+    expectedUpdatedAtByTodoId: {
+      t1: "2026-06-01T00:00:00.000Z",
+      t2: "2026-06-01T00:00:00.000Z",
+    },
+  });
+  assert.equal(result.ok, true);
+  const successor = result.todoUpdates.find((update) => update.id === "t2");
+  assert.deepEqual(successor.fields.shift_intent, {
+    kind: "relativeOffset",
+    offset: { year: 0, month: 1, week_of_year: 1, week_of_month: 0, day: 7 },
+  });
+});
+
+test("solo shift commits for a non-last Todo and pins a pinned mode target", () => {
+  const result = planChainShiftCommit({
+    actorMemberId: "parent-1",
+    now,
+    targetTodoId: "t1",
+    mode: "soloPinned",
+    chainIntent: { kind: "relativeOffset", offset: { day: 2 } },
+    beforeTodos: [
+      {
+        id: "t1", status: "pending", sort_order: 1,
+        updated_at: "2026-06-01T00:00:00.000Z",
+        window_start: "2026-06-01", window_end: "2026-06-01",
+        shift_intent: { kind: "none" },
+      },
+      {
+        id: "t2", status: "pending", sort_order: 2,
+        updated_at: "2026-06-01T00:00:00.000Z",
+        window_start: "2026-06-15", window_end: "2026-06-15",
+      },
+    ],
+    expectedUpdatedAtByTodoId: { t1: "2026-06-01T00:00:00.000Z" },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.todoUpdates.length, 1);
+  assert.equal(result.todoUpdates[0].id, "t1");
+  assert.deepEqual(result.todoUpdates[0].fields.shift_intent, {
+    kind: "pinned", start: "2026-06-03", end: "2026-06-03", precision: "day",
+  });
+  assert.equal(result.todoUpdates[0].fields.window_start, "2026-06-03");
+});
+
+test("solo relative shift discards an existing pinned intent", () => {
+  const result = planChainShiftCommit({
+    actorMemberId: "parent-1",
+    now,
+    targetTodoId: "t1",
+    mode: "soloRelative",
+    chainIntent: { kind: "relativeOffset", offset: { day: 2 } },
+    beforeTodos: [{
+      id: "t1", status: "pending", sort_order: 1,
+      updated_at: "2026-06-01T00:00:00.000Z",
+      window_start: "2026-06-01", window_end: "2026-06-01",
+      shift_intent: { kind: "pinned", start: "2026-06-01", end: "2026-06-01", precision: "day" },
+    }],
+    expectedUpdatedAtByTodoId: { t1: "2026-06-01T00:00:00.000Z" },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.todoUpdates[0].fields.shift_intent.kind, "relativeOffset");
+  assert.equal(result.todoUpdates[0].fields.shift_intent.offset.day, 2);
+});
+
+test("selectShiftScope accepts a solo target with later pending Todos", () => {
+  const candidates = [
+    { id: "t1", window_start: "2026-06-01" },
+    { id: "t2", window_start: "2026-06-15" },
+  ];
+  const scope = selectShiftScope({
+    candidates, targetTodoId: "t1", requestedIds: ["t1"], mode: "soloRelative",
+  });
+  assert.equal(scope.ok, true);
+  assert.deepEqual(scope.beforeTodos.map((todo) => todo.id), ["t1"]);
+});
+
+test("selectShiftScope rejects a partial chain scope", () => {
+  const candidates = [
+    { id: "t1", window_start: "2026-06-01" },
+    { id: "t2", window_start: "2026-06-15" },
+  ];
+  const scope = selectShiftScope({
+    candidates, targetTodoId: "t1", requestedIds: ["t1"], mode: "chain",
+  });
+  assert.equal(scope.ok, false);
+  assert.equal(scope.reason, "incomplete_chain_scope");
+});
+
+test("selectShiftScope accepts the full chronological suffix", () => {
+  const candidates = [
+    { id: "t1", window_start: "2026-06-01" },
+    { id: "t2", window_start: "2026-06-15" },
+  ];
+  const scope = selectShiftScope({
+    candidates, targetTodoId: "t1", requestedIds: ["t1", "t2"], mode: "chain",
+  });
+  assert.equal(scope.ok, true);
+  assert.deepEqual(scope.beforeTodos.map((todo) => todo.id), ["t1", "t2"]);
 });
