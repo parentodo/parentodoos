@@ -21,6 +21,8 @@ import SwiftSyntax
 final class ArchitectureVisitor: SyntaxVisitor {
     private(set) var violations: [Violation] = []
 
+    private var intentFunctionStack: [(forbiddenTargetPrefixes: [String], ruleID: String, message: String, fix: String)?] = []
+
     private let filePath: String
     private let rules: [LayerRule]
     private let converter: SourceLocationConverter
@@ -295,6 +297,8 @@ final class ArchitectureVisitor: SyntaxVisitor {
         let funcName = node.name.text
         let location = node.startLocation(converter: converter)
 
+        intentFunctionStack.append(matchingIntentRule(for: funcName))
+
         for rule in rules {
             switch rule {
             case let .requireFunctionReturnType(prefix, allowed, ruleID, message, fix):
@@ -326,9 +330,21 @@ final class ArchitectureVisitor: SyntaxVisitor {
         return .visitChildren
     }
 
+    override func visitPost(_ node: FunctionDeclSyntax) {
+        if !intentFunctionStack.isEmpty { intentFunctionStack.removeLast() }
+    }
 
-    // =========================================================================
-    // MARK: - Class / actor deinit cleanup requirement
+    private func matchingIntentRule(for funcName: String)
+        -> (forbiddenTargetPrefixes: [String], ruleID: String, message: String, fix: String)? {
+        for rule in rules {
+            guard case let .forbidIntentFunctionVisibleStateMutation(prefixes, forbidden, ruleID, message, fix) = rule else { continue }
+            if prefixes.contains(where: { funcName.hasPrefix($0) }) {
+                return (forbidden, ruleID, message, fix)
+            }
+        }
+        return nil
+    }
+
     //
     // Handles rules: requireDeinitCleanup
     //
@@ -440,12 +456,34 @@ final class ArchitectureVisitor: SyntaxVisitor {
                     continue
                 }
 
+            case let .forbidTapGestureOverControls(forbiddenCallees, ruleID, message, fix):
+                guard calleeName == "onTapGesture" else { continue }
+                let subtree = Self.outermostChainText(from: node)
+                guard let matched = forbiddenCallees.first(where: { subtree.contains($0) }) else { continue }
+                violations.append(Violation(
+                    file: filePath,
+                    line: location.line,
+                    column: location.column,
+                    ruleID: ruleID,
+                    message: "'.onTapGesture' covers a subtree that renders '\(matched.dropLast())'; the container tap fires on the same touch as that control. \(message)",
+                    fix: fix
+                ))
+
             default:
                 continue
             }
         }
 
         return .visitChildren
+    }
+
+    private static func outermostChainText(from node: FunctionCallExprSyntax) -> String {
+        var current: Syntax = Syntax(node)
+        while let parent = current.parent,
+              parent.is(ExprSyntax.self) || parent.is(FunctionCallExprSyntax.self) {
+            current = parent
+        }
+        return current.trimmedDescription
     }
 
     private func isSelfFactoryCall(_ expression: ExprSyntax) -> Bool {
@@ -528,6 +566,7 @@ final class ArchitectureVisitor: SyntaxVisitor {
     //   SequenceExprSyntax -> UnresolvedAsExprSyntax('as?'), TypeExprSyntax(Type)
     // AsExprSyntax only appears after semantic folding, which the parser never runs.
     override func visit(_ node: SequenceExprSyntax) -> SyntaxVisitorContinueKind {
+        checkIntentAssignment(in: node)
         let elements = Array(node.elements)
         for (index, element) in elements.enumerated() {
             guard let unresolved = element.as(UnresolvedAsExprSyntax.self),
@@ -546,6 +585,25 @@ final class ArchitectureVisitor: SyntaxVisitor {
         }
 
         return .visitChildren
+    }
+
+    private func checkIntentAssignment(in node: SequenceExprSyntax) {
+        guard let intent = intentFunctionStack.last ?? nil else { return }
+        let elements = Array(node.elements)
+        guard elements.count >= 3,
+              elements[1].is(AssignmentExprSyntax.self) else { return }
+        let target = elements[0].trimmedDescription
+        let root = target.split(separator: ".").first.map(String.init) ?? target
+        guard intent.forbiddenTargetPrefixes.contains(where: { root.hasPrefix($0) }) else { return }
+        let location = node.startLocation(converter: converter)
+        violations.append(Violation(
+            file: filePath,
+            line: location.line,
+            column: location.column,
+            ruleID: intent.ruleID,
+            message: "this function asks the user to confirm something but assigns '\(root)', so the screen changes before the user acted. \(intent.message)",
+            fix: intent.fix
+        ))
     }
 
     private func recordDowncastViolation(

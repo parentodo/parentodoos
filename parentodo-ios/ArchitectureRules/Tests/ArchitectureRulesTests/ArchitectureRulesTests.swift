@@ -251,6 +251,74 @@ final class ArchitectureRulesTests: XCTestCase {
         XCTAssertTrue(violations.contains { $0.ruleID == "SOURCE_READ_FAILURE" })
     }
 
+    func testIntentFunctionMustNotChangeVisibleState() throws {
+        let violations = try check(
+            "Views",
+            """
+            struct RowView: View {
+                @State var todos: [String] = []
+                func requestArchiveConfirmation() {
+                    todos = []
+                }
+            }
+            """
+        )
+
+        XCTAssertEqual(violations.filter { $0.ruleID == "VIEW_INTENT_IS_PURE" }.count, 1)
+    }
+
+    func testIntentFunctionMaySetPendingAndPresentedFlags() throws {
+        let violations = try check(
+            "Views",
+            """
+            struct RowView: View {
+                @State var pendingArchive = false
+                @State var isPresented = false
+                func requestArchiveConfirmation() {
+                    pendingArchive = true
+                    isPresented = true
+                }
+            }
+            """
+        )
+
+        XCTAssertEqual(violations.filter { $0.ruleID == "VIEW_INTENT_IS_PURE" }.count, 0)
+    }
+
+    func testTapGestureOverControlsIsRejected() throws {
+        let violations = try check(
+            "Views",
+            """
+            struct ListView: View {
+                var body: some View {
+                    ScrollView {
+                        Button("Archive") {}
+                    }
+                    .onTapGesture {}
+                }
+            }
+            """
+        )
+
+        XCTAssertEqual(violations.filter { $0.ruleID == "VIEW_TAP_GESTURE_OVER_CONTROLS" }.count, 1)
+    }
+
+    func testTapGestureOnPlainRowIsAccepted() throws {
+        let violations = try check(
+            "Views",
+            """
+            struct RowView: View {
+                var body: some View {
+                    Text("Todo")
+                        .onTapGesture {}
+                }
+            }
+            """
+        )
+
+        XCTAssertEqual(violations.filter { $0.ruleID == "VIEW_TAP_GESTURE_OVER_CONTROLS" }.count, 0)
+    }
+
     private func check(
         _ layer: String,
         _ source: String,
