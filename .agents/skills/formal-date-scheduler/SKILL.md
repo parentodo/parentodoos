@@ -5,7 +5,7 @@ description: "Formally verify fuzzy date resolution invariants (window well-form
 
 # Formal Date Scheduler Verification
 
-Use this skill whenever changes are made to `ScheduleResolver`, `DateSelection`, `IntervalStatus` / `ScheduleIntervalEvaluator`, `ScheduleShiftService`, or the chain-shift planner (`planChainShiftCommit` in `functions/src/lifecycle.js`), or when validating a fuzzy-date contract before implementation.
+Use this skill whenever changes are made to `ScheduleResolver`, `DateSelection`, `IntervalStatus` / `ScheduleIntervalEvaluator`, `ScheduleShiftService`, or the chain-shift planner (`planChainShiftCommit`, `selectShiftScope`, `shiftedIntentForExisting`, `sortChainCandidates`, `validateChainIntent` in `functions/src/lifecycle-shift.js`), or when validating a fuzzy-date contract before implementation.
 
 ## What is Verified
 
@@ -47,11 +47,13 @@ Two candidate properties from the lane brief are not promised by the Round 5 doc
   - `parentodo-ios/Parentodo/Sources/Models/IntervalStatus.swift`
   - `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift`
   - `parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift`
-  - `functions/src/lifecycle.js` (`planChainShiftCommit`)
-  - `functions/src/chain-shift.js`
-- **Sync commit**: `0f2e878` is the last commit touching these files; the model was run on that tree. If `git log 0f2e878..HEAD -- <covered files>` is non-empty, re-run the check before claiming verification.
+  - `functions/src/lifecycle-shift.js` (`planChainShiftCommit`, `selectShiftScope`, `shiftedIntentForExisting`, `sortChainCandidates`, `validateChainIntent`)
+  - `functions/src/lifecycle-dates.js` (`isStrictCivilDate`, the planner's civil-date guard)
+  - `functions/src/lifecycle.js` (re-exports `isStrictCivilDate`)
+  - `functions/src/chain-shift.js` (calls the planner)
+- **Sync commit**: `f4c7c80`, the branch tip the model was run on (2026-11-07). If `git log f4c7c80..HEAD -- <covered files>` is non-empty, re-run the check before claiming verification.
 - **Model scope**: 3 Todos, `MaxSteps = 4`, deltas `{1, 7}`, occurrence days `{0, 3, 7, 14, 30}`.
-- **State count**: 187,669 distinct states (554,101 generated, depth 5).
+- **State count**: 187,669 distinct states (554,101 generated, depth 5) on `f4c7c80`.
 
 ## How to Run
 
@@ -77,10 +79,11 @@ Never edit the checked-in spec to make it fail. Copy the directory to `/tmp`, br
 
 - Dates are integer day indices. Intent offsets are scalar day deltas. `DateComponents`, calendar arithmetic, and pinned precision are not modelled; component-wise accumulation and calendar clamping are checked by the Swift and Node tests, not here.
 - One subscription, three Rule-based Todos, four mutations. Custom Todos, skipped and archived Todos, multiple subscriptions, and cross-subscription candidates are not modelled.
-- **Open doc-vs-doc conflict**: `docs/data-model-decisions.md` line 580 says the chain tie-break is `(sort_order, todo_id)`; `docs/architecture/Todo.md` line 24 says `createdAt` is the tie-breaker; the code uses `createdAt`. The model follows the decisions doc. This conflict is reported, not resolved.
+- Chain tie-break is `(window_start ASC, sort_order ASC, todo_id ASC)`, matching `sortChainCandidates` and `ScheduleShiftService.windowStartThenSortOrder` as settled in `63127cb` and recorded in `docs/data-model-decisions.md` (tie-break entry) and `docs/architecture/Todo.md`. `created_at` no longer decides chain scope on either side, so the earlier doc-vs-doc conflict is closed.
+- Every modelled Todo has a `sort_order`. The `sort_order` missing branch (treated as `Int.max`, ordered last) is checked by `functions/test/lifecycle.test.js`, not here.
+- `selectShiftScope` also accepts a legacy full-list request when the target is not first; the model covers only the suffix contract, which is what the planner writes.
 - `occurred_on` is modelled as a state value; storage encoding is not modelled.
 - Persistence, LWW merge, and offline queue replay are not modelled. The read-time predicate is assumed to run on the latest list.
-- `occurred_on` is modelled as a state value; storage encoding is not modelled.
 
 ## Maintenance and Updates
 
