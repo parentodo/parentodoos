@@ -44,6 +44,10 @@ function makeFixture(t, { preflightContents } = {}) {
     ].join("\n"),
   );
   writeExecutable(
+    path.join(scriptsDir, "run-rules-suite.sh"),
+    "#!/bin/bash\nexit \"${PARENTODO_RULES_SUITE_STUB_RC:-0}\"\n",
+  );
+  writeExecutable(
     path.join(scriptsDir, "preflight-doctor.sh"),
     preflightContents ?? "#!/bin/bash\nexit 0\n",
   );
@@ -165,6 +169,17 @@ function xcodegenCalls(fixture) {
   if (!fs.existsSync(fixture.xcodegenLog)) return [];
   return fs.readFileSync(fixture.xcodegenLog, "utf8").trim().split("\n").filter(Boolean);
 }
+
+test("local-build refuses to build when the Firestore rules suite fails", (t) => {
+  const fixture = makeFixture(t);
+  const result = runLocalBuild(fixture, {
+    args: ["--skip-preflight"],
+    environment: { PARENTODO_RULES_SUITE_STUB_RC: "1" },
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /Firestore rules suite FAILED/);
+  assert.deepEqual(xcodebuildCalls(fixture), []);
+});
 
 test("local-build requires an explicit simulator and targets only that UDID", (t) => {
   const fixture = makeFixture(t);
