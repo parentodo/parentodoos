@@ -105,7 +105,7 @@ Never edit the checked-in spec to make it fail. Copy the directory to `/tmp`, br
 - The selection pass enumerates only valid inputs, so a rejected request has no modelled state; the model proves the resolved-window contract, not the error-code taxonomy or guard order.
 - Selection resolution is a pure function of its inputs and does not touch Todo state, so `Mode` runs it as a separate one-step family instead of interleaving it with the Todo actions.
 - `resolveCustomWindow` delegates to the modelled `resolveCustomSelection` whenever a selection is present. Its pinned-window path (`selection == null`: strict dates, `start <= end`, legacy precision `day`/`week`/`month`) and the `dueAt` day-precision guard, which applies to both paths, are not modelled; `functions/test/lifecycle-selection-invariants.test.js` checks them.
-- `functions/test/lifecycle-selection-invariants.test.js` is not yet in `functions/package.json`'s `test` script; run it explicitly with `cd functions && node --test test/lifecycle-selection-invariants.test.js`.
+- `functions/test/lifecycle-selection-invariants.test.js` runs in `functions/package.json`'s `test` script with the other two files (57 tests total); no separate command is needed.
 
 ## Maintenance and Updates
 
