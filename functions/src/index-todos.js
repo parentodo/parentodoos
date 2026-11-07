@@ -101,7 +101,8 @@ const createCustomTodosCallable = onCall(async (request) => {
       "invalid-argument": [
         "invalid_custom_payload", "invalid_operation_id", "invalid_title", "invalid_subject_members",
         "custom_guide_forbidden", "invalid_pinned_window", "invalid_precision", "invalid_due_at",
-        "due_at_requires_day_precision", "invalid_idempotency_receipt",
+        "due_at_requires_day_precision", "invalid_idempotency_receipt", "invalid_selection",
+        "invalid_today", "invalid_first_weekday", "invalid_selection_window",
       ],
       "permission-denied": ["not_family_member", "not_active_parent"],
     });
