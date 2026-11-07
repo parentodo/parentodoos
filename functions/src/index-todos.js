@@ -20,6 +20,7 @@ const {
   upgradeGuide,
   commitChainShift,
   createCustomTodos,
+  resolveCustomTodoWindow,
   unsubscribeGuide,
   resolveAuthContext,
   transitionTodoStatus,
@@ -103,6 +104,27 @@ const createCustomTodosCallable = onCall(async (request) => {
         "custom_guide_forbidden", "invalid_pinned_window", "invalid_precision", "invalid_due_at",
         "due_at_requires_day_precision", "invalid_idempotency_receipt", "invalid_selection",
         "invalid_today", "invalid_first_weekday", "invalid_selection_window",
+      ],
+      "permission-denied": ["not_family_member", "not_active_parent"],
+    });
+  }
+});
+
+const resolveCustomTodoWindowCallable = onCall(async (request) => {
+  if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
+  const { databaseId = "parentodo-dev", ...payload } = request.data || {};
+  if (!CALLABLE_DATABASES.includes(databaseId)) throw new HttpsError("invalid-argument", "Unsupported databaseId.");
+  try {
+    return await resolveCustomTodoWindow(databaseId, request.auth.uid, payload);
+  } catch (error) {
+    throw callableError(error, "resolveCustomTodoWindow", {
+      databaseId,
+      uid: request.auth.uid,
+    }, {
+      "invalid-argument": [
+        "invalid_custom_payload", "invalid_operation_id", "invalid_subject_members",
+        "invalid_custom_todo_id", "invalid_due_at", "invalid_selection", "invalid_today",
+        "invalid_first_weekday", "due_at_requires_day_precision",
       ],
       "permission-denied": ["not_family_member", "not_active_parent"],
     });
@@ -242,6 +264,7 @@ const unsubscribeGuideCallable = onCall(async (request) => {
 module.exports = {
   commitChainShift: commitChainShiftCallable,
   createCustomTodos: createCustomTodosCallable,
+  resolveCustomTodoWindow: resolveCustomTodoWindowCallable,
   transitionTodoStatus: transitionTodoStatusCallable,
   archiveTodo: archiveTodoCallable,
   restoreTodo: restoreTodoCallable,

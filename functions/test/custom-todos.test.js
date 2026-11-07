@@ -1,0 +1,115 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {
+  customTodoId,
+  planCustomTodoResolution,
+  buildCustomTodoReceipt,
+  RECEIPT_TTL_MS,
+} = require("../src/custom-todos");
+const { digest } = require("../src/lifecycle-operations");
+
+const NOW = new Date("2026-11-07T12:00:00.000Z");
+const TODAY = "2026-11-07";
+
+function plan(overrides = {}) {
+  return planCustomTodoResolution({
+    operationId: "operation-1",
+    selection: { kind: "today" },
+    today: TODAY,
+    firstWeekday: 1,
+    ...overrides,
+  }, NOW);
+}
+
+test("custom todo ids use the canonical operation and subject digest", () => {
+  for (const subjectMemberId of [null, "child-1", "child-2"]) {
+    const id = customTodoId("operation-1", subjectMemberId);
+    assert.equal(id, `custom-${digest({ operationId: "operation-1", subjectMemberId }).slice(0, 40)}`);
+    assert.match(id, /^custom-[0-9a-f]{40}$/);
+    assert.notEqual(customTodoId("operation-2", subjectMemberId), id);
+  }
+});
+
+test("family payload resolves the window for the null subject", () => {
+  const resolved = plan();
+  assert.deepEqual(resolved.window, {
+    window_start: "2026-11-07",
+    window_end: "2026-11-07",
+    precision: "day",
+  });
+  assert.deepEqual(resolved.subjects, [{ todoId: customTodoId("operation-1", null), subjectMemberId: null }]);
+});
+
+test("member payload requires the canonical todo id for every subject", () => {
+  const child = customTodoId("operation-1", "child-1");
+  const resolved = plan({
+    subjects: [{ todo_id: child, subject_member_id: "child-1" }],
+  });
+  assert.deepEqual(resolved.subjects, [{ todoId: child, subjectMemberId: "child-1" }]);
+
+  assert.throws(() => plan({
+    subjects: [{ todo_id: "custom-0000000000000000000000000000000000000000", subject_member_id: "child-1" }],
+  }), /invalid_custom_todo_id/);
+  assert.throws(() => plan({
+    subjects: [{ todo_id: child, subject_member_id: "" }],
+  }), /invalid_subject_members/);
+  assert.throws(() => plan({
+    subjects: [
+      { todo_id: child, subject_member_id: "child-1" },
+      { todo_id: child, subject_member_id: "child-1" },
+    ],
+  }), /invalid_subject_members/);
+});
+
+test("selection is required because the legacy pinned window stays on createCustomTodos", () => {
+  assert.throws(() => plan({ selection: null }), /invalid_selection/);
+  assert.throws(() => plan({ selection: undefined }), /invalid_selection/);
+});
+
+test("operation id, due_at and subject count are validated before any write", () => {
+  assert.throws(() => plan({ operationId: "" }), /invalid_operation_id/);
+  assert.throws(() => plan({ operationId: "operation 1" }), /invalid_operation_id/);
+  assert.throws(() => plan({ dueAt: "not-a-date" }), /invalid_due_at/);
+  assert.throws(() => plan({ subjects: [] }), /invalid_subject_members/);
+  assert.throws(() => plan({ subjects: new Array(51).fill({ todo_id: "x", subject_member_id: "y" }) }),
+    /invalid_subject_members/);
+});
+
+test("due_at requires day precision", () => {
+  const resolved = plan({ dueAt: "2026-11-07T00:00:00.000Z" });
+  assert.equal(resolved.dueAt.toISOString(), "2026-11-07T00:00:00.000Z");
+  assert.throws(() => plan({
+    selection: { kind: "thisWeek" },
+    dueAt: "2026-11-07T00:00:00.000Z",
+  }), /due_at_requires_day_precision/);
+});
+
+test("the receipt is a server-only echo of the resolved window with a 7 day expiry", () => {
+  const resolved = plan({ selection: { kind: "tomorrow" } });
+  const receipt = buildCustomTodoReceipt({
+    actorMemberId: "parent-1",
+    subjectMemberId: null,
+    window: resolved.window,
+    dueAt: resolved.dueAt,
+    createdAt: NOW,
+  });
+  assert.deepEqual(Object.keys(receipt).sort(), [
+    "actor_member_id", "created_at", "due_at", "expires_at", "precision",
+    "subject_kind", "subject_member_id", "window_end", "window_start",
+  ]);
+  assert.equal(receipt.subject_kind, "family");
+  assert.equal(receipt.subject_member_id, null);
+  assert.equal(receipt.window_start, "2026-11-08");
+  assert.equal(receipt.due_at, null);
+  assert.equal(receipt.expires_at.getTime() - NOW.getTime(), RECEIPT_TTL_MS);
+
+  const memberReceipt = buildCustomTodoReceipt({
+    actorMemberId: "parent-1",
+    subjectMemberId: "child-1",
+    window: resolved.window,
+    dueAt: new Date("2026-11-08T00:00:00.000Z"),
+    createdAt: NOW,
+  });
+  assert.equal(memberReceipt.subject_kind, "member");
+  assert.equal(memberReceipt.subject_member_id, "child-1");
+});
