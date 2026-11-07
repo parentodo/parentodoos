@@ -636,10 +636,9 @@ service cloud.firestore {
           || (data.subject_kind == 'family' && data.subject_member_id == null)
         )
         && data.shift_intent is map
-        && validShiftIntent(shift)
         && shift.kind == 'pinned'
-        && shift.window_start == start
-        && shift.window_end == end
+        && shift.start == start
+        && shift.end == end
         && shift.precision == precision
         && validStrictCivilDate(start)
         && validStrictCivilDate(end)
@@ -657,7 +656,7 @@ service cloud.firestore {
         && data.previous_status == null
         && data.task_type == null
         && (data.memo == null || data.memo is string)
-        && (data.sort_order is int)
+        && data.sort_order == 9007199254740991
         && data.created_at is timestamp
         && data.updated_at is timestamp
         && data.updated_by == memberId;

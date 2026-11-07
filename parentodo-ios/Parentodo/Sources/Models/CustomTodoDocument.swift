@@ -32,8 +32,8 @@ struct CustomTodoDocumentPlan: Sendable, Equatable {
             "schedule_rule": NSNull(),
             "shift_intent": [
                 "kind": "pinned",
-                "window_start": windowStart,
-                "window_end": windowEnd,
+                "start": windowStart,
+                "end": windowEnd,
                 "precision": precision.rawValue
             ] as [String: String],
             "sort_order": CustomTodoDocumentBuilder.sortOrder,

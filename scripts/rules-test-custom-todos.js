@@ -69,8 +69,8 @@ function customTodo({
     schedule_rule: n(),
     shift_intent: map(shiftIntent || {
       kind: s("pinned"),
-      window_start: s(windowStart),
-      window_end: s(windowEnd),
+      start: s(windowStart),
+      end: s(windowEnd),
       precision: s(precision),
     }),
     sort_order: i(9007199254740991),
@@ -209,8 +209,8 @@ async function run(ctx) {
     createAttempt(`${root}/todos/${guideFieldId}`, customTodo({
       shiftIntent: {
         kind: s("pinned"),
-        window_start: s("2026-11-01"),
-        window_end: s("2026-11-07"),
+        start: s("2026-11-01"),
+        end: s("2026-11-07"),
         precision: s("day"),
       },
     })),

@@ -80,8 +80,8 @@ function expectedDocument(fixture, actorMemberId = "parent-1") {
       schedule_rule: null,
       shift_intent: {
         kind: "pinned",
-        window_start: window.window_start,
-        window_end: window.window_end,
+        start: window.window_start,
+        end: window.window_end,
         precision: window.precision,
       },
       sort_order: SORT_ORDER,
