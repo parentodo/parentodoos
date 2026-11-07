@@ -444,7 +444,7 @@ extension LayerConfig {
                 ruleID: "REPOSITORY_NO_INLINE_FIRESTORE_TRANSACTION",
                 message: "Firestore transaction blocks must not be declared inline in an actor-isolated Repository method. Firebase invokes the block on its transaction queue, which causes a Swift executor precondition trap.",
                 fix: """
-                Move the transaction block into a 'nonisolated static func make...TransactionBlock(...) -> (Transaction, NSErrorPointer) -> Any?' factory. \
+                Move the transaction block into a 'nonisolated static func make...TransactionBlock(...) -> (Transaction, NSErrorPointer) -> sending Any?' factory. \
                 Capture only DocumentReference values and immutable scalars before calling runTransaction. \
                 Pass the factory result to runTransaction; never dispatch transaction work to MainActor.
                 """
