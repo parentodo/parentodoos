@@ -231,27 +231,33 @@ print(len(json.load(open(sys.argv[1])).get("documents", [])))
 PY
 }
 
+RECORD_SLOT=""
+RECORD_ROOT=""
+RECORD_PATH=""
+
 start_recording() {
   local simulator="$1"
   local path="$2"
-  rm -f "$path"
-  xcrun simctl io "$simulator" recordVideo --codec h264 --force "$path" \
-    > "$(dirname "$path")/recordVideo.log" 2>&1 &
-  RECORDER_PID=$!
-  local i
-  for i in $(seq 1 25); do
-    [ -e "$path" ] && return 0
-    kill -0 "$RECORDER_PID" 2>/dev/null || return 1
-    sleep 0.2
-  done
-  return 1
+  local dir
+  dir=$(dirname "$path")
+  RECORD_SLOT="drive-$(basename "$dir")"
+  RECORD_ROOT="$dir/record"
+  RECORD_PATH="$path"
+  PARENTODO_RECORD_ROOT="$RECORD_ROOT" "$REPO_DIR/scripts/record-proof.sh" start \
+    --slot "$RECORD_SLOT" --label "onboarding drive" --udid "$simulator" \
+    > "$dir/recordVideo.log" 2>&1 || return 1
+  return 0
 }
 
 stop_recording() {
-  [ -n "${RECORDER_PID:-}" ] || return 0
-  kill -INT "$RECORDER_PID" 2>/dev/null || true
-  wait "$RECORDER_PID" 2>/dev/null || true
-  RECORDER_PID=""
+  [ -n "$RECORD_SLOT" ] || return 0
+  local dir
+  dir=$(dirname "$RECORD_PATH")
+  PARENTODO_RECORD_ROOT="$RECORD_ROOT" "$REPO_DIR/scripts/record-proof.sh" stop \
+    --slot "$RECORD_SLOT" >> "$dir/recordVideo.log" 2>&1 || true
+  cp "$RECORD_ROOT/$RECORD_SLOT/recording.mov" "$RECORD_PATH" 2>/dev/null || true
+  cp "$RECORD_ROOT/$RECORD_SLOT/manifest.txt" "$dir/recording.manifest.txt" 2>/dev/null || true
+  RECORD_SLOT=""
 }
 
 cleanup_on_exit() {
