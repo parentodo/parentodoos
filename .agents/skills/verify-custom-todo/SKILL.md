@@ -71,17 +71,20 @@ curl -s -H "Authorization: Bearer $TOKEN" "$BASE/customTodoReceipts?pageSize=200
 4. The check that would have caught the shipped defect - orphan receipts:
 
 ```bash
-python3 - <<'PY'
-import json
+python3 - "$START" <<'PY'
+import json, sys
+start = sys.argv[1]
 todos = {d["name"].split("/")[-1] for d in json.load(open("/tmp/todos.json")).get("documents", [])}
-receipts = [d["name"].split("/")[-1] for d in json.load(open("/tmp/receipts.json")).get("documents", [])]
-orphans = [r for r in receipts if r not in todos]
-print("orphan receipts:", orphans)
+created = lambda d: d["fields"].get("created_at", {}).get("timestampValue", "")
+receipts = [d for d in json.load(open("/tmp/receipts.json")).get("documents", []) if created(d) >= start]
+orphans = [d["name"].split("/")[-1] for d in receipts if d["name"].split("/")[-1] not in todos]
+print("orphan receipts since START:", orphans)
 raise SystemExit(1 if orphans else 0)
 PY
 ```
 
-Every receipt must have a Todo. Before the 2026-11-07 fix the receipts existed and the Todos did not.
+Every receipt created during this run must have a Todo. Before the 2026-11-07 fix the receipts existed and
+the Todos did not; receipts left over from earlier runs belong to history, so the check is scoped to START.
 
 5. Read the client's own error, which no server gate can see:
 
