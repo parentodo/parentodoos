@@ -124,8 +124,25 @@ service cloud.firestore {
     function validOptionalCivilDate(data, key) {
       return !(key in data)
         || data[key] == null
-        || (data[key] is string
-          && data[key].matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'));
+        || validStrictCivilDate(data[key]);
+    }
+
+    function validStrictCivilDate(value) {
+      return value is string
+        && value.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && civilDayInMonth(value);
+    }
+
+    function civilDayInMonth(value) {
+      let parts = value.split('-');
+      let year = int(parts[0]);
+      let month = int(parts[1]);
+      let day = int(parts[2]);
+      return day <= (
+        month == 2
+          ? (((year % 4 == 0) && ((year % 100 != 0) || (year % 400 == 0))) ? 29 : 28)
+          : (month in [4, 6, 9, 11] ? 30 : 31)
+      );
     }
 
     function validTimestampActorPair(timestampValue, actorValue) {
@@ -395,6 +412,122 @@ service cloud.firestore {
         'archived_at', 'archived_by',
         'deleted_at', 'pending_purge_at', 'previous_status'
       ]);
+    }
+
+    // Client lifecycle writes mirror functions/src/todo-lifecycle.js. A client cannot express
+    // request.time + 30d as a server-timestamp transform, so the purge deadline is bounded to
+    // ARCHIVE_RETENTION_DAYS within one day instead of exact equality. A device clock skewed
+    // beyond that band is denied (permissionDenied); the band is not widened for it.
+    function activeParentMemberWriter(familyId, memberId) {
+      return isActiveParent(familyId)
+        && memberId is string
+        && currentUserMemberId() == memberId
+        && exists(memberPath(familyId, memberId))
+        && get(memberPath(familyId, memberId)).data.get('role', null) == 'parent'
+        && get(memberPath(familyId, memberId)).data.get('user_id', null) == request.auth.uid
+        && get(memberPath(familyId, memberId)).data.get('archived_at', null) == null
+        && get(memberPath(familyId, memberId)).data.get('deleted_at', null) == null
+        && userData(request.auth.uid).get('family_id', null) == familyId;
+    }
+
+    function archivedCompletionProvenanceMatches(source) {
+      let data = request.resource.data;
+      let provenance = data.get('completion_provenance', null);
+      return (
+          source.status != 'done'
+          && provenance == null
+        )
+        || (
+          source.status == 'done'
+          && provenance is map
+          && provenance.keys().hasOnly(['status', 'completed_at', 'completed_by'])
+          && provenance.get('status', null) == 'done'
+          && provenance.get('completed_at', null) == source.get('completed_at', null)
+          && provenance.get('completed_by', null) == source.get('completed_by', null)
+        );
+    }
+
+    function validClientArchiveUpdate(familyId) {
+      let data = request.resource.data;
+      let source = resource.data;
+      return source.status in ['pending', 'done', 'skipped']
+        && data.diff(source).affectedKeys().hasOnly([
+          'status', 'archived_at', 'archived_by', 'deleted_at', 'completed_at', 'completed_by',
+          'completion_provenance', 'pending_purge_at', 'previous_status', 'updated_at', 'updated_by'
+        ])
+        && data.status == 'archived'
+        && data.previous_status == source.status
+        && data.archived_at == request.time
+        && data.updated_at == request.time
+        && data.archived_by == data.updated_by
+        && activeParentMemberWriter(familyId, data.updated_by)
+        && data.deleted_at == null
+        && data.completed_at == null
+        && data.completed_by == null
+        && archivedCompletionProvenanceMatches(source)
+        && data.pending_purge_at is timestamp
+        && data.pending_purge_at >= request.time + duration.value(29, 'd')
+        && data.pending_purge_at <= request.time + duration.value(31, 'd');
+    }
+
+    function restoredCompletionPairMatches(source) {
+      let data = request.resource.data;
+      let provenance = source.get('completion_provenance', null);
+      return (
+          provenance is map
+          && provenance.get('status', null) == 'done'
+          && data.completed_at == provenance.get('completed_at', null)
+          && data.completed_by == provenance.get('completed_by', null)
+        )
+        || (
+          !(provenance is map && provenance.get('status', null) == 'done')
+          && data.completed_at == null
+          && data.completed_by == null
+        );
+    }
+
+    function validClientRestoreUpdate(familyId) {
+      let data = request.resource.data;
+      let source = resource.data;
+      return source.status == 'archived'
+        && recoverableTodoStatus(source.previous_status)
+        && data.diff(source).affectedKeys().hasOnly([
+          'status', 'previous_status', 'pending_purge_at', 'completed_at', 'completed_by',
+          'completion_provenance', 'updated_at', 'updated_by'
+        ])
+        && data.status == source.previous_status
+        && data.previous_status == null
+        && data.pending_purge_at == null
+        && data.completion_provenance == null
+        && data.updated_at == request.time
+        && activeParentMemberWriter(familyId, data.updated_by)
+        && restoredCompletionPairMatches(source);
+    }
+
+    function validClientStatusTransition(familyId) {
+      let data = request.resource.data;
+      let source = resource.data;
+      return data.diff(source).affectedKeys().hasOnly([
+          'status', 'completed_at', 'completed_by', 'occurred_on', 'updated_at', 'updated_by'
+        ])
+        && data.updated_at == request.time
+        && activeParentMemberWriter(familyId, data.updated_by)
+        && (
+          (
+            source.status == 'pending'
+            && data.status == 'done'
+            && data.completed_at == request.time
+            && data.completed_by == data.updated_by
+            && validOptionalCivilDate(data, 'occurred_on')
+          )
+          || (
+            source.status == 'done'
+            && data.status == 'pending'
+            && data.completed_at == null
+            && data.completed_by == null
+            && data.get('occurred_on', null) == null
+          )
+        );
     }
 
     function validGuideSubscription(data) {
@@ -1143,12 +1276,19 @@ service cloud.firestore {
         allow read: if isFamilyMember(familyId);
         allow create: if validGuideTodoCreate(familyId, todoId);
         allow update: if isActiveFamilyWriter(familyId)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'title', 'memo', 'updated_at', 'updated_by'
-          ])
-          && request.resource.data.updated_at is timestamp
-          && request.resource.data.updated_by is string
-          && isAuthenticatedMemberWriter(familyId, request.resource.data.updated_by);
+          && (
+            (
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                'title', 'memo', 'updated_at', 'updated_by'
+              ])
+              && request.resource.data.updated_at is timestamp
+              && request.resource.data.updated_by is string
+              && isAuthenticatedMemberWriter(familyId, request.resource.data.updated_by)
+            )
+            || validClientArchiveUpdate(familyId)
+            || validClientRestoreUpdate(familyId)
+            || validClientStatusTransition(familyId)
+          );
         allow delete: if false;
       }
 

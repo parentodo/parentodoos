@@ -48,10 +48,9 @@ extension TodoLifecycleAPIClientRepository {
             throw TodoLifecycleAPIError.invalidRequest(
                 "Guide creation uses the Firestore transaction drain."
             )
-        case .statusTransition(let value):
-            return try await transitionTodoStatus(
-                TodoStatusTransitionRequest(payload: value),
-                context: context
+        case .statusTransition, .archiveTodo, .restoreTodo:
+            throw TodoLifecycleAPIError.invalidRequest(
+                "Lifecycle mutation uses the Firestore transaction drain."
             )
         case .scheduleShift(let value):
             return try await shiftChainResult(
@@ -65,9 +64,7 @@ extension TodoLifecycleAPIClientRepository {
             )
         case .softDeleteTodo(let value):
             return try await lifecycleResult(value, endpoint: .archiveTodo, context: context)
-        case .archiveTodo(let value):
-            return try await lifecycleResult(value, endpoint: .archiveTodo, context: context)
-        case .restoreTodo(let value), .undoDeleteTodo(let value):
+        case .undoDeleteTodo(let value):
             return try await lifecycleResult(value, endpoint: .restoreTodo, context: context)
         case .permanentlyDeleteTodo(let value):
             return try await lifecycleResult(value, endpoint: .hardDeleteExpiredTodo, context: context)
@@ -94,71 +91,6 @@ extension TodoLifecycleAPIClientRepository {
             endpoint: endpoint,
             request: TodoLifecycleRevisionRequest(payload: payload),
             context: context
-        )
-    }
-
-    func transitionTodoStatus(
-        familyId: String,
-        todoId: String,
-        targetStatus: TodoStatus,
-        expectedUpdatedAt: Date
-    ) async throws -> TodoMutationResult {
-        let request = TodoStatusTransitionRequest(
-            todoID: todoId,
-            targetStatus: targetStatus,
-            expectedUpdatedAt: expectedUpdatedAt
-        )
-        return try await transitionTodoStatus(
-            request,
-            context: .new(familyID: familyId)
-        )
-    }
-    func transitionTodoStatus(
-        familyId: String,
-        todoId: String,
-        targetStatus: TodoStatus,
-        expectedUpdatedAt: Date,
-        occurredOn: String?
-    ) async throws -> TodoMutationResult {
-        let request = TodoStatusTransitionRequest(
-            todoID: todoId,
-            targetStatus: targetStatus,
-            expectedUpdatedAt: expectedUpdatedAt,
-            occurredOn: occurredOn
-        )
-        return try await transitionTodoStatus(
-            request,
-            context: .new(familyID: familyId)
-        )
-    }
-
-    func archiveTodo(
-        familyId: String,
-        todoId: String,
-        expectedUpdatedAt: Date
-    ) async throws -> TodoMutationResult {
-        try await todoLifecycleResult(
-            endpoint: .archiveTodo,
-            request: TodoLifecycleRevisionRequest(
-                todoID: todoId,
-                expectedUpdatedAt: expectedUpdatedAt
-            ),
-            context: .new(familyID: familyId)
-        )
-    }
-
-    func restoreTodo(
-        familyId: String,
-        todoId: String,
-        expectedUpdatedAt: Date
-    ) async throws -> TodoMutationResult {
-        try await todoLifecycleResult(
-            endpoint: .restoreTodo,
-            request: TodoLifecycleRevisionRequest(
-                todoID: todoId,
-                expectedUpdatedAt: expectedUpdatedAt
-            ),
-            context: .new(familyID: familyId)
         )
     }
 

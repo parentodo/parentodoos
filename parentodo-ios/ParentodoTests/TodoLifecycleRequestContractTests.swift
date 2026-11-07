@@ -94,54 +94,45 @@ struct TodoLifecycleRequestContractTests {
         return formatter.string(from: date)
     }
 
-    @Test("transition sends canonical callable request envelope")
+    @Test("status transition no longer reaches the callable transport")
     @MainActor
     func transitionRequestContract() async throws {
         let requestBox = LockedRequestBox()
         RecordingURLProtocol.handler = { request in
             requestBox.append(request)
             let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-            return (response, Data(#"{"result":{"updatedAt":"2026-07-10T00:00:00.123Z","acknowledgedAt":"2026-07-10T00:00:01.456Z","activityId":"activity-1"}}"#.utf8))
+            return (response, Data())
         }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [RecordingURLProtocol.self]
         let session = URLSession(configuration: configuration)
-        let client = TodoLifecycleAPIClientRepository(session: session, bearerTokenProvider: { "test-bearer-token" }, baseURL: baseURL, databaseID: databaseID)
+        let client = TodoLifecycleAPIClientRepository(
+            session: session,
+            bearerTokenProvider: { "test-bearer-token" },
+            baseURL: baseURL,
+            databaseID: databaseID
+        )
         let expected = Date(timeIntervalSince1970: 1_752_000_000)
-        let result = try await client.transitionTodoStatus(
-            familyId: "family-ignored-by-callable",
+        let operation = TodoMutationOperation(
+            familyId: "family-1",
             todoId: "todo-1",
-            targetStatus: .done,
-            expectedUpdatedAt: expected,
-            occurredOn: "2026-07-09"
+            sequence: 1,
+            payload: .statusTransition(.init(
+                from: .pending,
+                to: .done,
+                actorMemberId: "parent-1",
+                expectedUpdatedAt: expected,
+                occurredOn: "2026-07-09"
+            )),
+            expectedUpdatedAt: expected
         )
-        let fractionalFormatter = ISO8601DateFormatter()
-        fractionalFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        #expect(result.updatedAt == fractionalFormatter.date(from: "2026-07-10T00:00:00.123Z"))
-        #expect(result.acknowledgedAt == fractionalFormatter.date(from: "2026-07-10T00:00:01.456Z"))
-        let captured = try #require(requestBox.requests.first)
-        #expect(captured.url?.absoluteString == "https://example.test/functions/transitionTodoStatus")
-        #expect(captured.httpMethod == "POST")
-        #expect(captured.value(forHTTPHeaderField: "Authorization") == "Bearer test-bearer-token")
-        let body = try #require(captured.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
-        let data = try #require(body["data"] as? [String: Any])
-        #expect(data["databaseId"] as? String == databaseID)
-        #expect(data["familyId"] == nil)
-        #expect(data["todoId"] as? String == "todo-1")
-        #expect(data["targetStatus"] as? String == "done")
-        #expect(data["expectedUpdatedAt"] as? String == fractionalISO(expected))
-        #expect(data["occurred_on"] as? String == "2026-07-09")
-        _ = try await client.transitionTodoStatus(
-            familyId: "family-ignored-by-callable",
-            todoId: "todo-1",
-            targetStatus: .pending,
-            expectedUpdatedAt: expected,
-            occurredOn: nil
-        )
-        let nullRequest = try #require(requestBox.requests.last)
-        let nullBody = try #require(nullRequest.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
-        let nullData = try #require(nullBody["data"] as? [String: Any])
-        #expect(nullData["occurred_on"] is NSNull)
+        do {
+            _ = try await client.apply(operation)
+            Issue.record("Expected the status transition callable path to be retired")
+        } catch let error as TodoLifecycleAPIError {
+            #expect(error == .invalidRequest("Lifecycle mutation uses the Firestore transaction drain."))
+        }
+        #expect(requestBox.requests.isEmpty)
     }
     @Test("chain shift preserves canonical field names and ISO dates")
     @MainActor
@@ -173,7 +164,7 @@ struct TodoLifecycleRequestContractTests {
         #expect(expectedDates["todo-1"] == "2023-11-14T22:13:20.000Z")
         #expect(Set(expectedDates.keys) == Set(["todo-1", "todo-2"]))
     }
-    @Test("archive, restore, and hard delete use canonical envelopes")
+    @Test("hard delete keeps the callable envelope")
     @MainActor
     func archiveRestoreHardDeleteRequestContracts() async throws {
         let requestBox = LockedRequestBox()
@@ -188,11 +179,9 @@ struct TodoLifecycleRequestContractTests {
         let session = URLSession(configuration: configuration)
         let client = TodoLifecycleAPIClientRepository(session: session, bearerTokenProvider: { "token" }, baseURL: baseURL, databaseID: databaseID)
         let expected = Date(timeIntervalSince1970: 1_752_000_000)
-        _ = try await client.archiveTodo(familyId: "ignored", todoId: "todo-archive", expectedUpdatedAt: expected)
-        _ = try await client.restoreTodo(familyId: "ignored", todoId: "todo-restore", expectedUpdatedAt: expected)
         _ = try await client.hardDeleteExpiredTodo(familyId: "ignored", todoId: "todo-delete", expectedUpdatedAt: expected)
-        #expect(requestBox.requests.map { $0.url?.lastPathComponent } == ["archiveTodo", "restoreTodo", "hardDeleteExpiredTodo"])
-        for (request, todoId) in zip(requestBox.requests, ["todo-archive", "todo-restore", "todo-delete"]) {
+        #expect(requestBox.requests.map { $0.url?.lastPathComponent } == ["hardDeleteExpiredTodo"])
+        for (request, todoId) in zip(requestBox.requests, ["todo-delete"]) {
             let envelope = try #require(request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
             let data = try #require(envelope["data"] as? [String: Any])
             #expect(data["databaseId"] as? String == databaseID)
@@ -222,16 +211,14 @@ struct TodoLifecycleRequestContractTests {
         #expect(bodies[1]["toVersion"] as? Int == 7)
         #expect(bodies.allSatisfy { $0["guideId"] as? String == "guide-1" && $0["subjectMemberId"] as? String == "member-1" && $0["databaseId"] as? String == databaseID })
     }
-    @Test("apply routes status and schedule-shift payloads")
+    @Test("apply routes schedule-shift payloads and rejects retired lifecycle payloads")
     @MainActor
     func applyRoutesMutationPayloads() async throws {
         let requestBox = LockedRequestBox()
-        let statusData = Data(#"{"result":{"updatedAt":"2026-07-10T00:00:00Z","acknowledgedAt":"2026-07-10T00:00:01Z"}}"#.utf8)
         let shiftData = Data(#"{"result":{"updatedAt":"2026-07-10T00:00:00Z","acknowledgedAt":"2026-07-10T00:00:01Z","updatedTodos":[{"id":"todo-1","title":"Shifted","window_start":"2026-07-10","window_end":"2026-07-11","precision":"day","status":"pending","sort_order":1}]}}"#.utf8)
         RecordingURLProtocol.handler = { request in
             requestBox.append(request)
-            let data = request.url?.lastPathComponent == "transitionTodoStatus" ? statusData : shiftData
-            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, data)
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, shiftData)
         }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [RecordingURLProtocol.self]
@@ -239,11 +226,16 @@ struct TodoLifecycleRequestContractTests {
         let expected = Date(timeIntervalSince1970: 1_752_000_000)
         let status = TodoMutationOperation(familyId: "family-1", todoId: "todo-1", sequence: 1, payload: .statusTransition(.init(from: .pending, to: .done, actorMemberId: "member-1", expectedUpdatedAt: expected)), expectedUpdatedAt: expected)
         let shift = TodoMutationOperation(familyId: "family-1", todoId: "todo-1", sequence: 2, payload: .scheduleShift(.init(offset: DateComponents(day: 1), affectedTodoIds: ["todo-1"], actorMemberId: "member-1", expectedUpdatedAtByTodoId: ["todo-1": expected])), expectedUpdatedAt: expected)
-        _ = try await client.apply(status)
+        do {
+            _ = try await client.apply(status)
+            Issue.record("Expected the status transition callable path to be retired")
+        } catch let error as TodoLifecycleAPIError {
+            #expect(error == .invalidRequest("Lifecycle mutation uses the Firestore transaction drain."))
+        }
         let result = try await client.apply(shift)
         #expect(result.activityId == nil)
-        #expect(requestBox.requests.map { $0.url?.lastPathComponent } == ["transitionTodoStatus", "commitChainShift"])
-        let envelope = try #require(requestBox.requests[1].httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        #expect(requestBox.requests.map { $0.url?.lastPathComponent } == ["commitChainShift"])
+        let envelope = try #require(requestBox.requests[0].httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
         let data = try #require(envelope["data"] as? [String: Any])
         #expect(data["targetTodoId"] as? String == "todo-1")
         #expect(data["expectedUpdatedAtByTodoId"] as? [String: String] == ["todo-1": fractionalISO(expected)])

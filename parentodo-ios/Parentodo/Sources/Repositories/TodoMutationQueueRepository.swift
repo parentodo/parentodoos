@@ -252,10 +252,15 @@ extension TodoRepository {
         _ operation: TodoMutationOperation,
         familyId: String
     ) async throws -> TodoMutationReplayReceipt {
-        guard let serverMutationAPI else {
-            throw TodoRepositoryMutationError.unsupportedServerAuthoritativeMutation
+        let result: TodoMutationResult
+        if let clientResult = try await clientLifecycleMutation(operation, familyId: familyId) {
+            result = clientResult
+        } else {
+            guard let serverMutationAPI else {
+                throw TodoRepositoryMutationError.unsupportedServerAuthoritativeMutation
+            }
+            result = try await serverMutationAPI.apply(operation)
         }
-        let result = try await serverMutationAPI.apply(operation)
         do {
             if let operationAcknowledgementOverride {
                 try await operationAcknowledgementOverride(operation)

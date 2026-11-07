@@ -4,26 +4,6 @@ import FirebaseCore
 
 @MainActor
 protocol TodoLifecycleAPIClient: TodoServerMutationAPI, Sendable {
-    func transitionTodoStatus(
-        familyId: String,
-        todoId: String,
-        targetStatus: TodoStatus,
-        expectedUpdatedAt: Date,
-        occurredOn: String?
-    ) async throws -> TodoMutationResult
-
-    func archiveTodo(
-        familyId: String,
-        todoId: String,
-        expectedUpdatedAt: Date
-    ) async throws -> TodoMutationResult
-
-    func restoreTodo(
-        familyId: String,
-        todoId: String,
-        expectedUpdatedAt: Date
-    ) async throws -> TodoMutationResult
-
     func hardDeleteExpiredTodo(
         familyId: String,
         todoId: String,
@@ -61,23 +41,6 @@ protocol TodoLifecycleAPIClient: TodoServerMutationAPI, Sendable {
         offset: DateComponents,
         expectedUpdatedAtByTodoId: [String: Date]
     ) async throws -> [TodoLifecycleMutationReceipt]
-}
-@MainActor
-extension TodoLifecycleAPIClient {
-    func transitionTodoStatus(
-        familyId: String,
-        todoId: String,
-        targetStatus: TodoStatus,
-        expectedUpdatedAt: Date
-    ) async throws -> TodoMutationResult {
-        try await transitionTodoStatus(
-            familyId: familyId,
-            todoId: todoId,
-            targetStatus: targetStatus,
-            expectedUpdatedAt: expectedUpdatedAt,
-            occurredOn: nil
-        )
-    }
 }
 
 enum TodoLifecycleAPIError: LocalizedError, Equatable, Sendable {
