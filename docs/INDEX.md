@@ -42,6 +42,7 @@
 ### 디자인·다국어·개인정보
 
 - [[policies/design/figma-validation-protocol]] — Figma ↔ 앱 비교 규칙
+- [[figma-sync/research-agentic-workflow-2026-11]] — Figma→iOS 에이전트 워크플로 리서치 (2026-09~11)
 - [[policies/design/visual-testing-guide-for-designer]] — 디자이너용 시각 테스트 규칙
 - [[policies/localization/i18n-implementation-adr]] — i18n 구현 결정
 - [[policies/privacy/ip-geolocation-privacy-guide]] — IP Geolocation 개인정보·심사 대응
