@@ -165,7 +165,7 @@ struct FamilyDataStoreMutationOwnershipTests {
         #expect(store.todoMutationOwners.isEmpty)
     }
 
-    @Test("overlapping failures preserve newer snapshots and replacement sessions", arguments: [false, true])
+    @Test("overlapping failures preserve newer snapshots and replacement sessions", ProcessWideStateSerialized(), arguments: [false, true])
     func overlappingFailuresAfterReplacement(resetSession: Bool) async throws {
         let (store, repo) = makeStore()
         store.todos = [makeTodo(id: "target")]
@@ -192,7 +192,7 @@ struct FamilyDataStoreMutationOwnershipTests {
         if resetSession { #expect(store.lastError == nil) }
     }
 
-    @Test("old session failure cannot change the same Todo in a new session")
+    @Test("old session failure cannot change the same Todo in a new session", ProcessWideStateSerialized())
     func toggleFailureAfterSessionReset() async throws {
         let (store, repo) = makeStore()
         store.todos = [makeTodo(id: "target")]
@@ -243,7 +243,7 @@ struct FamilyDataStoreMutationOwnershipTests {
         #expect(store.lastError == MutationOwnershipFailure().localizedDescription)
     }
 
-    @Test("chain success cannot apply committed data to a replacement session")
+    @Test("chain success cannot apply committed data to a replacement session", ProcessWideStateSerialized())
     func chainSuccessAfterSessionReset() async {
         let (store, repo) = makeStore()
         store.todos = [makeTodo(id: "target")]

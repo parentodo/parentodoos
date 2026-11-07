@@ -4,7 +4,7 @@ import Foundation
 
 @Suite("ScheduleEditViewModel — shift execution")
 struct ScheduleEditShiftExecutionTests {
-    @Test("custom schedule edit rejects unsupported selected time before save")
+    @Test("custom schedule edit rejects unsupported selected time before save", ProcessWideStateSerialized())
     @MainActor func customScheduleEditRejectsUnsupportedTimeBeforeSave() async throws {
         let target = makeScheduleEditTodo(
             guideId: nil,
@@ -40,7 +40,7 @@ struct ScheduleEditShiftExecutionTests {
     /// executeShift must rebase the stepper delta onto the LIVE windowStart,
     /// so the user's "+2 days" intent produces A' + 2 (not A + 2, which would
     /// silently undo the concurrent update).
-    @Test("executeShift rebases stepper delta on live store snapshot")
+    @Test("executeShift rebases stepper delta on live store snapshot", ProcessWideStateSerialized())
     @MainActor func executeShiftUsesLiveLookupNotStaleSnapshot() async throws {
         // Seed store with todo A at 2026-06-01 (guide todo — solo shift requires guideId)
         let snapshot = makeScheduleEditTodo(guideId: "guide-1", windowStart: "2026-06-01", windowEnd: "2026-06-07")
@@ -89,7 +89,7 @@ struct ScheduleEditShiftExecutionTests {
         #expect(repo.capturedExpectedUpdatedAtByTodoId == [:])
     }
 
-    @Test("executeShift persists an interval violation")
+    @Test("executeShift persists an interval violation", ProcessWideStateSerialized())
     @MainActor func executeShiftPersistsIntervalViolation() async {
         let previous = makeScheduleEditTodo(
             id: "dose-1",
@@ -127,7 +127,7 @@ struct ScheduleEditShiftExecutionTests {
         #expect(vm.errorMessage == nil)
     }
 
-    @Test("executeShift with chain persists an interval violation")
+    @Test("executeShift with chain persists an interval violation", ProcessWideStateSerialized())
     @MainActor func executeShiftWithChainPersistsIntervalViolation() async {
         let previous = makeScheduleEditTodo(
             id: "dose-1",
@@ -166,7 +166,7 @@ struct ScheduleEditShiftExecutionTests {
         #expect(vm.errorMessage == nil)
     }
 
-    @Test("guide schedule edit rejects unsupported selected time before repository write")
+    @Test("guide schedule edit rejects unsupported selected time before repository write", ProcessWideStateSerialized())
     @MainActor func guideScheduleEditRejectsUnsupportedTimeBeforeRepositoryWrite() async throws {
         let target = makeScheduleEditTodo(
             guideId: "guide-1",
@@ -199,7 +199,7 @@ struct ScheduleEditShiftExecutionTests {
         #expect(store.todos.first?.windowStart == "2026-06-01")
     }
 
-    @Test("view model shift can drive coordinator reschedule without duplicate notifications")
+    @Test("view model shift can drive coordinator reschedule without duplicate notifications", ProcessWideStateSerialized())
     @MainActor func shiftedTodoReschedulesCoordinatorWithoutDuplicateNotifications() async throws {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let today = Date().isoDateString

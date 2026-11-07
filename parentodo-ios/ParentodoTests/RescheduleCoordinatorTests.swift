@@ -1,6 +1,6 @@
 @Suite("RescheduleCoordinator", .serialized)
 struct RescheduleCoordinatorTests {
-    @Test("schedulePendingReschedule does not crash")
+    @Test("schedulePendingReschedule does not crash", ProcessWideStateSerialized())
     @MainActor func scheduleDoesNotCrash() async {
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
@@ -8,7 +8,7 @@ struct RescheduleCoordinatorTests {
         // Just verifying no crash — debounce fires after 2s
     }
 
-    @Test("rescheduleOnForeground cancels pending debounce")
+    @Test("rescheduleOnForeground cancels pending debounce", ProcessWideStateSerialized())
     @MainActor func foregroundCancelsPending() async {
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
@@ -17,7 +17,7 @@ struct RescheduleCoordinatorTests {
         // No crash, foreground takes priority
     }
 
-    @Test("permissionDenied starts false")
+    @Test("permissionDenied starts false", ProcessWideStateSerialized())
     @MainActor func permissionDeniedDefault() {
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
@@ -31,7 +31,7 @@ struct RescheduleCoordinatorTests {
     /// Note: uses `Task.sleep` instead of `MockNotificationCenter.waitForQuiescence()`
     /// because on @MainActor the semaphore wait would block the main thread and
     /// prevent the spawned performReschedule Task from ever running.
-    @Test("first reschedule of a session wipes OS pending queue")
+    @Test("first reschedule of a session wipes OS pending queue", ProcessWideStateSerialized())
     @MainActor func firstRescheduleClearsOSQueue() async throws {
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
@@ -55,7 +55,7 @@ struct RescheduleCoordinatorTests {
     /// Regression: subsequent reschedules in the same session must NOT wipe the queue,
     /// otherwise the diff-based reconciler's stable identifiers (e.g. briefing_today_repeating)
     /// would be removed and re-added on every change, thrashing the 64-slot budget.
-    @Test("subsequent reschedules in same session do not re-wipe")
+    @Test("subsequent reschedules in same session do not re-wipe", ProcessWideStateSerialized())
     @MainActor func subsequentReschedulesDoNotRewipe() async throws {
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
@@ -87,7 +87,7 @@ struct RescheduleCoordinatorTests {
     /// Regression for the removed `guard !todos.isEmpty` in ParentodoApp's onChange.
     /// When every todo is deleted, the coordinator must still run reschedule so the
     /// OS queue is cleared — not skip the cycle and leave stale notifications.
-    @Test("empty todos still trigger reschedule (does not crash)")
+    @Test("empty todos still trigger reschedule (does not crash)", ProcessWideStateSerialized())
     @MainActor func emptyTodosReschedule() async throws {
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
@@ -117,7 +117,7 @@ import UserNotifications
 
 @Suite("RescheduleCoordinator — Permission & Config")
 struct RescheduleCoordinatorPermissionTests {
-    @Test("requestPermissionIfNeeded skips when already authorized")
+    @Test("requestPermissionIfNeeded skips when already authorized", ProcessWideStateSerialized())
     @MainActor func skipsWhenAuthorized() async {
         let mock = MockNotificationCenter()
         mock.stubbedIsAuthorized = true
@@ -127,7 +127,7 @@ struct RescheduleCoordinatorPermissionTests {
         #expect(coordinator.permissionDenied == false)
     }
 
-    @Test("requestPermissionIfNeeded requests and grants")
+    @Test("requestPermissionIfNeeded requests and grants", ProcessWideStateSerialized())
     @MainActor func requestsAndGrants() async {
         let mock = MockNotificationCenter()
         mock.stubbedIsAuthorized = false
@@ -138,7 +138,7 @@ struct RescheduleCoordinatorPermissionTests {
         #expect(coordinator.permissionDenied == false)
     }
 
-    @Test("requestPermissionIfNeeded sets permissionDenied when denied")
+    @Test("requestPermissionIfNeeded sets permissionDenied when denied", ProcessWideStateSerialized())
     @MainActor func setsPermissionDenied() async {
         let mock = MockNotificationCenter()
         mock.stubbedIsAuthorized = false
@@ -149,7 +149,7 @@ struct RescheduleCoordinatorPermissionTests {
         #expect(coordinator.permissionDenied == true)
     }
 
-    @Test("requestPermissionIfNeeded sets permissionDenied on error")
+    @Test("requestPermissionIfNeeded sets permissionDenied on error", ProcessWideStateSerialized())
     @MainActor func setsPermissionDeniedOnError() async {
         let mock = ThrowingMockNotificationCenter()
         mock.stubbedIsAuthorized = false
@@ -158,7 +158,7 @@ struct RescheduleCoordinatorPermissionTests {
         #expect(coordinator.permissionDenied == true)
     }
 
-    @Test("loadBriefingConfig stores config from repository")
+    @Test("loadBriefingConfig stores config from repository", ProcessWideStateSerialized())
     @MainActor func loadBriefingConfig() async {
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
@@ -174,7 +174,7 @@ struct RescheduleCoordinatorPermissionTests {
         #expect(coordinator.briefingConfig == customConfig)
     }
 
-    @Test("loadBriefingConfig keeps systemDefault on error")
+    @Test("loadBriefingConfig keeps systemDefault on error", ProcessWideStateSerialized())
     @MainActor func loadBriefingConfigFallback() async {
         let mock = MockNotificationCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: mock)
@@ -187,7 +187,7 @@ struct RescheduleCoordinatorPermissionTests {
 
 @Suite("RescheduleCoordinator — HabitStreak")
 struct RescheduleCoordinatorHabitTests {
-    @Test("recordHabitCompletion creates and updates streak")
+    @Test("recordHabitCompletion creates and updates streak", ProcessWideStateSerialized())
     @MainActor func recordCompletion() {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
@@ -201,7 +201,7 @@ struct RescheduleCoordinatorHabitTests {
         #expect(coordinator.habitStreaks[id]?.consecutiveMisses == 0)
     }
 
-    @Test("recordHabitMiss creates and updates streak")
+    @Test("recordHabitMiss creates and updates streak", ProcessWideStateSerialized())
     @MainActor func recordMiss() {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
@@ -215,7 +215,7 @@ struct RescheduleCoordinatorHabitTests {
         #expect(coordinator.habitStreaks[id]?.consecutiveDays == 0)
     }
 
-    @Test("recordHabitCompletion then miss resets streak")
+    @Test("recordHabitCompletion then miss resets streak", ProcessWideStateSerialized())
     @MainActor func completionThenMiss() {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()
@@ -232,7 +232,7 @@ struct RescheduleCoordinatorHabitTests {
         #expect(coordinator.habitStreaks[id]?.consecutiveMisses == 1)
     }
 
-    @Test("multiple misses accumulate")
+    @Test("multiple misses accumulate", ProcessWideStateSerialized())
     @MainActor func multipleMisses() {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let mock = MockNotificationCenter()

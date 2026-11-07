@@ -17,7 +17,7 @@ import Foundation
 @Suite("RescheduleCoordinator identity churn (process-wide cleanup invariant)", .serialized)
 struct RescheduleCoordinatorIdentityChurnTests {
 
-    @Test("Second coordinator instance in same process must not re-wipe the OS queue")
+    @Test("Second coordinator instance in same process must not re-wipe the OS queue", ProcessWideStateSerialized())
     @MainActor
     func secondCoordinatorDoesNotWipe() async throws {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
@@ -51,7 +51,7 @@ struct RescheduleCoordinatorIdentityChurnTests {
                 "After churn, pending should be non-empty, got \(mock.addedIdentifiers)")
     }
 
-    @Test("Third and subsequent coordinators keep pending set stable (no wipe cascade)")
+    @Test("Third and subsequent coordinators keep pending set stable (no wipe cascade)", ProcessWideStateSerialized())
     @MainActor
     func cascadingChurnPreservesPending() async throws {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()

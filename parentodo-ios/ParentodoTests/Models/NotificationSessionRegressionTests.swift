@@ -75,7 +75,7 @@ extension FuzzyNotificationVerificationTests {
         )
     }
 
-    @Test("Session reset removes pending and delivered notifications even during an OS add")
+    @Test("Session reset removes pending and delivered notifications even during an OS add", ProcessWideStateSerialized())
     func resetDuringSuspendedAdd() async throws {
         let gate = NotificationAuditAddGate()
         let center = NotificationAuditCenter(gate: gate)
@@ -99,7 +99,7 @@ extension FuzzyNotificationVerificationTests {
         #expect(center.requests.isEmpty)
     }
 
-    @Test("A new family's same identifier survives stale-add cleanup")
+    @Test("A new family's same identifier survives stale-add cleanup", ProcessWideStateSerialized())
     func newFamilyWaitsForOldAdd() async {
         let gate = NotificationAuditAddGate()
         let center = NotificationAuditCenter(gate: gate)
@@ -123,7 +123,7 @@ extension FuzzyNotificationVerificationTests {
         #expect(RescheduleCoordinator.scheduledIdentifiers.contains("session-habit_initial_daily"))
     }
 
-    @Test("Snapshots wait for config readiness and reject the wrong session")
+    @Test("Snapshots wait for config readiness and reject the wrong session", ProcessWideStateSerialized())
     func snapshotReadiness() async {
         let center = NotificationAuditCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: center)
@@ -142,7 +142,7 @@ extension FuzzyNotificationVerificationTests {
         #expect(!coordinator.isReady(for: session))
     }
 
-    @Test("Failed add is retried instead of being cached as successful")
+    @Test("Failed add is retried instead of being cached as successful", ProcessWideStateSerialized())
     func failedAddRetries() async {
         let center = NotificationAuditCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: center)
