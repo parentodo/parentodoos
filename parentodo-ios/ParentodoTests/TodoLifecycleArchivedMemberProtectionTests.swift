@@ -17,7 +17,6 @@ struct TodoLifecycleArchivedMemberProtectionTests {
         viewModel.requestSoftDeleteConfirmation(for: store.todos[0], store: store)
         #expect(!viewModel.isSoftDeleteConfirmationPresented)
         #expect(viewModel.errorMessage == protectedMessage)
-        viewModel.confirmationDismissalDelay = .zero
         viewModel.confirmSoftDelete(store: store)
         try await waitForRepositoryTask()
         #expect(store.todos[0].status == .pending)
