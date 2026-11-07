@@ -211,7 +211,10 @@ curl -s "https://firestore.googleapis.com/v1/projects/parentodo-4e4c6/databases/
 | HealthKit·워크아웃 | `axiom-health` |
 | Apple 공식 문서나 컴파일러 진단의 근거 | `axiom-apple-docs` |
 | Xcode를 MCP로 제어 | `axiom-xcode-mcp` |
+| **코드 리뷰** (diff·PR 검토, 아키텍처 판정) | 변경 성격에 맞는 auditor — SwiftUI 구조/상태 소유권은 `axiom-swiftui`(`skills/swiftui-architecture-auditor.md`), 접근성은 `axiom-accessibility`, 테스트는 `axiom-testing`, 빌드·툴링은 `axiom-build`, UIKit 브리징은 `axiom-uikit` |
 | 출시·심사·TestFlight 대응 | `axiom-shipping` |
+
+**코드 리뷰 규칙**: 리뷰를 시작하면 먼저 리뷰 대상 파일의 성격을 판정하고, 위 표에서 해당하는 `.agents/skills/<skill>/skills/*-auditor.md` 를 **읽은 뒤** 그 절차대로 검토한다. auditor 파일을 로드하지 않은 리뷰는 리뷰로 인정하지 않는다. 리뷰 결과에는 어떤 스킬을 로드했는지 한 줄로 적는다.
 
 프로젝트 전용 검증은 별도 규칙을 따른다.
 | 작업 | 검증 스킬 |

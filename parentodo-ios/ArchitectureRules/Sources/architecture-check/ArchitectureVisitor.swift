@@ -23,6 +23,8 @@ final class ArchitectureVisitor: SyntaxVisitor {
 
     private var intentFunctionStack: [(forbiddenTargetPrefixes: [String], ruleID: String, message: String, fix: String)?] = []
 
+    private var closureFrames: [(calls: [String], assigns: [String], position: AbsolutePosition)] = []
+
     private let filePath: String
     private let rules: [LayerRule]
     private let converter: SourceLocationConverter
@@ -421,6 +423,10 @@ final class ArchitectureVisitor: SyntaxVisitor {
 
         let location = node.startLocation(converter: converter)
 
+        if !closureFrames.isEmpty {
+            closureFrames[closureFrames.count - 1].calls.append(calleeName)
+        }
+
         for rule in rules {
             switch rule {
             case let .forbidCallExpression(callPattern, ruleID, message, fix):
@@ -562,6 +568,46 @@ final class ArchitectureVisitor: SyntaxVisitor {
         return .visitChildren
     }
 
+    override func visit(_ node: ClosureExprSyntax) -> SyntaxVisitorContinueKind {
+        closureFrames.append((calls: [], assigns: [], position: node.positionAfterSkippingLeadingTrivia))
+        return .visitChildren
+    }
+
+    override func visitPost(_ node: ClosureExprSyntax) {
+        guard !closureFrames.isEmpty else { return }
+        let frame = closureFrames.removeLast()
+        let asksForConfirmation = frame.calls.contains {
+            $0.hasSuffix("Confirmation") && !$0.lowercased().hasPrefix("cancel")
+        }
+        if asksForConfirmation {
+            for rule in rules {
+                guard case let .forbidConfirmationClosureSideEffects(suffix, forbidden, ruleID, message, fix) = rule else { continue }
+                let matchedCall = frame.calls.first { call in
+                    !call.hasSuffix(suffix)
+                        && forbidden.contains { call.lowercased().contains($0.lowercased()) }
+                }
+                let matchedAssign = frame.assigns.first { target in
+                    let root = target.split(separator: ".").first.map(String.init) ?? target
+                    return ["expanded", "todos", "selected", "pending", "presented"].contains { root.hasPrefix($0) }
+                }
+                guard let offender = matchedCall ?? matchedAssign else { continue }
+                let location = node.startLocation(converter: converter)
+                violations.append(Violation(
+                    file: filePath,
+                    line: location.line,
+                    column: location.column,
+                    ruleID: ruleID,
+                    message: "this closure asks for a confirmation and also changes visible state ('\(offender)'), so the screen changes before the user answers. \(message)",
+                    fix: fix
+                ))
+            }
+        }
+        if !closureFrames.isEmpty {
+            closureFrames[closureFrames.count - 1].calls.append(contentsOf: frame.calls)
+            closureFrames[closureFrames.count - 1].assigns.append(contentsOf: frame.assigns)
+        }
+    }
+
     // The parser keeps `value as? Type` as an unresolved sequence element pair:
     //   SequenceExprSyntax -> UnresolvedAsExprSyntax('as?'), TypeExprSyntax(Type)
     // AsExprSyntax only appears after semantic folding, which the parser never runs.
@@ -588,11 +634,12 @@ final class ArchitectureVisitor: SyntaxVisitor {
     }
 
     private func checkIntentAssignment(in node: SequenceExprSyntax) {
-        guard let intent = intentFunctionStack.last ?? nil else { return }
         let elements = Array(node.elements)
         guard elements.count >= 3,
               elements[1].is(AssignmentExprSyntax.self) else { return }
         let target = elements[0].trimmedDescription
+        if !closureFrames.isEmpty { closureFrames[closureFrames.count - 1].assigns.append(target) }
+        guard let intent = intentFunctionStack.last ?? nil else { return }
         let root = target.split(separator: ".").first.map(String.init) ?? target
         guard intent.forbiddenTargetPrefixes.contains(where: { root.hasPrefix($0) }) else { return }
         let location = node.startLocation(converter: converter)
