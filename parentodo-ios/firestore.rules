@@ -124,8 +124,25 @@ service cloud.firestore {
     function validOptionalCivilDate(data, key) {
       return !(key in data)
         || data[key] == null
-        || (data[key] is string
-          && data[key].matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'));
+        || validStrictCivilDate(data[key]);
+    }
+
+    function validStrictCivilDate(value) {
+      return value is string
+        && value.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && civilDayInMonth(value);
+    }
+
+    function civilDayInMonth(value) {
+      let parts = value.split('-');
+      let year = int(parts[0]);
+      let month = int(parts[1]);
+      let day = int(parts[2]);
+      return day <= (
+        month == 2
+          ? (((year % 4 == 0) && ((year % 100 != 0) || (year % 400 == 0))) ? 29 : 28)
+          : (month in [4, 6, 9, 11] ? 30 : 31)
+      );
     }
 
     function validTimestampActorPair(timestampValue, actorValue) {
@@ -399,7 +416,8 @@ service cloud.firestore {
 
     // Client lifecycle writes mirror functions/src/todo-lifecycle.js. A client cannot express
     // request.time + 30d as a server-timestamp transform, so the purge deadline is bounded to
-    // ARCHIVE_RETENTION_DAYS within one day instead of exact equality.
+    // ARCHIVE_RETENTION_DAYS within one day instead of exact equality. A device clock skewed
+    // beyond that band is denied (permissionDenied); the band is not widened for it.
     function activeParentMemberWriter(familyId, memberId) {
       return isActiveParent(familyId)
         && memberId is string

@@ -692,15 +692,39 @@ async function runLifecycleUpdateMatrix(ctx) {
     ], owner.idToken),
   );
 
-  // Known gap: the rules regex cannot prove calendar validity, so 2026-02-31 passes here
-  // although the server's isStrictCivilDate and the client's CivilDatePolicy reject it.
   await seedAdmin(`${root}/todos/client-non-calendar-occurred-on`, validTodo());
-  await expectLifecycleAllowed(
-    "rules accept non-calendar occurred_on 2026-02-31 (known parity gap)",
+  await expectDenied(
+    "transition with a non-calendar occurred_on 2026-02-31 is denied",
     commit([
       lifecycleCommit(
         `${root}/todos/client-non-calendar-occurred-on`,
         transitionLifecycleFields({ occurred_on: s("2026-02-31") }),
+        transitionLifecycleMask,
+        ["completed_at", "updated_at"],
+      ),
+    ], owner.idToken),
+  );
+
+  await seedAdmin(`${root}/todos/client-non-leap-occurred-on`, validTodo());
+  await expectDenied(
+    "transition with 2026-02-29 is denied",
+    commit([
+      lifecycleCommit(
+        `${root}/todos/client-non-leap-occurred-on`,
+        transitionLifecycleFields({ occurred_on: s("2026-02-29") }),
+        transitionLifecycleMask,
+        ["completed_at", "updated_at"],
+      ),
+    ], owner.idToken),
+  );
+
+  await seedAdmin(`${root}/todos/client-leap-occurred-on`, validTodo());
+  await expectLifecycleAllowed(
+    "transition with 2024-02-29 is allowed",
+    commit([
+      lifecycleCommit(
+        `${root}/todos/client-leap-occurred-on`,
+        transitionLifecycleFields({ occurred_on: s("2024-02-29") }),
         transitionLifecycleMask,
         ["completed_at", "updated_at"],
       ),
