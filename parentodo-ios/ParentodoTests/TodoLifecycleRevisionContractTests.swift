@@ -197,10 +197,9 @@ struct TodoLifecycleRevisionContractTests {
     func durableMutationRequiresReceipt() async throws {
         let (client, _) = try makeClient(responseBody: ["result": ["updatedAt": "2026-07-10T00:00:00Z"]])
         do {
-            _ = try await client.transitionTodoStatus(
+            _ = try await client.hardDeleteExpiredTodo(
                 familyId: "family-1",
                 todoId: "todo-1",
-                targetStatus: .done,
                 expectedUpdatedAt: Date()
             )
             Issue.record("Expected missing acknowledgement schema error")
@@ -218,10 +217,9 @@ struct TodoLifecycleRevisionContractTests {
             ]
         ])
         do {
-            _ = try await client.transitionTodoStatus(
+            _ = try await client.hardDeleteExpiredTodo(
                 familyId: "family-1",
                 todoId: "todo-1",
-                targetStatus: .done,
                 expectedUpdatedAt: Date()
             )
             Issue.record("Expected malformed revision schema error")

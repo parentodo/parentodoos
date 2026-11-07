@@ -100,7 +100,7 @@ struct TodoLifecycleErrorContractTests {
         for (status, callableStatus, expected) in [(412, "FAILED_PRECONDITION", TodoLifecycleAPIError.stale), (400, "INVALID_ARGUMENT", TodoLifecycleAPIError.invalidRequest("bad argument")), (403, "PERMISSION_DENIED", TodoLifecycleAPIError.permissionDenied)] {
             let (client, _) = try makeClient(responseStatus: status, responseBody: ["error": ["status": callableStatus, "message": "bad argument"]])
             do {
-                _ = try await client.transitionTodoStatus(familyId: "f", todoId: "t", targetStatus: .done, expectedUpdatedAt: Date())
+                _ = try await client.hardDeleteExpiredTodo(familyId: "f", todoId: "t", expectedUpdatedAt: Date())
                 Issue.record("Expected callable error")
             } catch let error as TodoLifecycleAPIError {
                 #expect(error == expected)
@@ -116,8 +116,8 @@ struct TodoLifecycleErrorContractTests {
             "error": ["status": "FAILED_PRECONDITION", "message": "activity_size_exceeded"]
         ])
         do {
-            _ = try await client.transitionTodoStatus(
-                familyId: "family-1", todoId: "todo-1", targetStatus: .done, expectedUpdatedAt: Date()
+            _ = try await client.hardDeleteExpiredTodo(
+                familyId: "family-1", todoId: "todo-1", expectedUpdatedAt: Date()
             )
             Issue.record("Expected oversized Activity rejection")
         } catch let error as TodoLifecycleAPIError {
