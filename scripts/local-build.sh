@@ -235,6 +235,20 @@ if [ "$DEVICE" = false ] || [ "$SKIP_TESTS" = false ]; then
   fi
 fi
 
+# ── Step 0b: Firestore rules suite ──────────────────────────────────────────
+# The app's integration lane runs against a permissive emulator, so a client write
+# that violates firestore.rules never fails there. This runs the rules suite on
+# offset ports and is the only place the two halves meet.
+if [ "$SKIP_TESTS" = false ] && [ "$CLEAN_ONLY" = false ]; then
+  log "Running Firestore rules suite..."
+  if "$SCRIPT_DIR/run-rules-suite.sh"; then
+    log "Firestore rules suite passed."
+  else
+    log "ERROR: Firestore rules suite FAILED. See the output above." >&2
+    exit 1
+  fi
+fi
+
 # XcodeGen rewrites Parentodo.xcodeproj on every run, and a new project.pbxproj mtime
 # invalidates Xcode's cached build description (measured: +8.4 s on the next build).
 # Regenerate only when project.yml, the xcodegen version, or the SET of project files
