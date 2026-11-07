@@ -491,6 +491,10 @@ check_functions_runtime() {
   esac
 }
 
+check_recorder_hygiene() {
+  if "$SCRIPT_DIR/check-recorder-hygiene.sh" >/dev/null 2>&1; then ok "one recorder per simulator (record-proof.sh)"; record recorder_hygiene refuse true false "recorder hygiene ok" none
+  else warn "a recorder runs outside record-proof.sh; stop it and re-record"; record recorder_hygiene warn false false "recorder outside record-proof.sh" manual; fi }
+
 # ═══════════════════════════════════════════════════════════════════════════
 # RUN
 # ═══════════════════════════════════════════════════════════════════════════
