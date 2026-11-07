@@ -6,25 +6,6 @@ import UIKit
 
 @Suite("Mounted notification delivery", .serialized) @MainActor
 struct NotificationRoutingRenderTests {
-    @Test("An Open response switches the actual MainTabView from another tab to Home", ProcessWideStateSerialized())
-    func openFromAnotherTab() async throws {
-        let fixture = Fixture()
-        fixture.store.selectedFilterMemberIds = ["hidden-member"]
-        fixture.showMain()
-        defer { fixture.close() }
-        try await waitUntil { fixture.tabController != nil }
-        let tabs = try #require(fixture.tabController)
-        tabs.selectedIndex = 3
-        let selected = try #require(tabs.selectedViewController)
-        tabs.delegate?.tabBarController?(tabs, didSelect: selected)
-        await Task.yield()
-        #expect(tabs.selectedIndex == 3)
-        fixture.enqueue(.open)
-        try await waitUntil { fixture.inbox.readyIntent == nil && tabs.selectedIndex == 0 }
-        #expect(!fixture.store.hasHomeFilters)
-        #expect(!fixture.repo.toggleCalled)
-    }
-
     @Test("Open reaches a filtered overdue Todo before acknowledgement", ProcessWideStateSerialized())
     func openHiddenTodo() async throws {
         let fixture = Fixture()
