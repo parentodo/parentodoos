@@ -3,7 +3,10 @@ import SwiftUI
 enum HomeViewLayout {
     static let compactTextSpacing: CGFloat = 2
     static let adHeight: CGFloat = 62
-    static let listBottomInset: CGFloat = 80
+    /// Bottom band the iOS 26 floating tab bar occupies. Applied both at the list end and to an
+    /// expanded row: scrollTo(anchor: .bottom) aligns a row's bottom edge with the scroll view's
+    /// bottom edge, not with the bar's top edge.
+    static let bottomBarClearance: CGFloat = 80
     static let sectionVerticalInset: CGFloat = 10
     static let todoDateMinimumSize: CGFloat = 44
     static let expandedDividerInset: CGFloat = 64

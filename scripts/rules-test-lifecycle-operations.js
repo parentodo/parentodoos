@@ -168,6 +168,29 @@ async function run(ctx) {
       transforms: [{ fieldPath: "updated_at", setToServerValue: "REQUEST_TIME" }],
     }], owner.idToken)
   );
+  const incrementingAcknowledgement = operationDoc("statusTransition", owner.localId);
+  await expectAllowed(
+    "REQ-005 actor creates queued operation for acknowledgement attempt matrix",
+    firestore(
+      "PATCH",
+      `${root}/operations/acknowledge-increment`,
+      owner.idToken,
+      incrementingAcknowledgement
+    )
+  );
+  await expectDenied(
+    "REQ-005 acknowledgement that increments attempt_count is denied",
+    commit([{
+      path: `${root}/operations/acknowledge-increment`,
+      fields: {
+        state: s("acknowledged"),
+        attempt_count: i(1),
+        last_error_code: n(),
+      },
+      updateMask: ["state", "attempt_count", "last_error_code"],
+      transforms: [{ fieldPath: "updated_at", setToServerValue: "REQUEST_TIME" }],
+    }], owner.idToken)
+  );
   await expectDenied(
     "REQ-005 acknowledged operation is immutable",
     commit([{

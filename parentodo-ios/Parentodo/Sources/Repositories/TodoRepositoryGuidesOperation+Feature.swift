@@ -63,7 +63,7 @@ extension TodoRepository {
                 actorMemberId: context.operation.actorMemberId
             )
         )
-        acknowledgeGuideOperation(transaction: transaction, operationRef: operationRef, context: context)
+        acknowledgeGuideOperation(transaction: transaction, operationRef: operationRef)
     }
 
     nonisolated private static func guideOperationTransactionContext(
@@ -121,15 +121,20 @@ extension TodoRepository {
 
     nonisolated private static func acknowledgeGuideOperation(
         transaction: Transaction,
-        operationRef: DocumentReference,
-        context: GuideOperationTransactionContext
+        operationRef: DocumentReference
     ) {
-        transaction.updateData([
+        transaction.updateData(Self.guideAcknowledgementUpdate(), forDocument: operationRef)
+    }
+
+    // The rules accept an acknowledgement only when it changes state,
+    // last_error_code and updated_at. Bumping attempt_count violates
+    // validOperationAcknowledgement() and rolls the whole transaction back.
+    nonisolated static func guideAcknowledgementUpdate() -> [String: Any] {
+        [
             "state": TodoMutationState.acknowledged.rawValue,
-            "attempt_count": context.operation.attemptCount + 1,
             "last_error_code": NSNull(),
             "updated_at": FieldValue.serverTimestamp()
-        ], forDocument: operationRef)
+        ]
     }
 
     nonisolated private static func guideSubscriptionData(_ payload: TodoGuideCreatePayload) -> [String: Any] {

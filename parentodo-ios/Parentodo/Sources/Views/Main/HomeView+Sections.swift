@@ -28,7 +28,7 @@ extension HomeView {
                         .padding(.bottom, DSSpacing.sectionGap)
                     }
                 }
-                .padding(.bottom, HomeViewLayout.listBottomInset)
+                .padding(.bottom, HomeViewLayout.bottomBarClearance)
             }
             .background(Color.parentodoBg)
             .task(id: notificationDeliveryKey) { await deliverNotification(using: proxy) }
