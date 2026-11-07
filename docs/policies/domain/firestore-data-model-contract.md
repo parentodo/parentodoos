@@ -57,7 +57,7 @@ Rules가 하지 않는 항목:
 - `onMemberUpdatedParentodoDev` / `onMemberUpdatedParentodoProd`: Member의 anchor 변경 시 pending Todo window를 재계산하고, `deleted_at` 설정 시 member hard-delete cascade, `archived_at` 설정 시 member archive cascade를 실행한다.
 - `onMemberDeletedParentodoDev` / `onMemberDeletedParentodoProd`: Member 문서 삭제 이벤트에서 관련 Todo archive 및 Guide subscription 삭제 cascade를 실행한다.
 - `onGuideUpdatedParentodoDev` / `onGuideUpdatedParentodoProd`: `guides/{guideId}` 문서가 업데이트될 때 `update_policy == "critical"`이고 버전이 증가한 경우, `guide_id`/`guide_version`으로 대상 구독을 찾고 서버 batch로 구독 버전과 대상 Todo window를 갱신한다.
-- `commitChainShift`: 인증된 callable 함수로 chain shift를 서버 transaction에서 처리한다. 계획 단계의 `stale_updated_at` 충돌은 `conflictTodoIds`와 함께 `failed-precondition`으로 반환하고 아무것도 쓰지 않는다. 근거: `functions/src/firestore-adapter.js`의 `commitChainShift`, `functions/src/lifecycle.js`의 `chainShiftConflictResult`.
+- `commitChainShift`: 인증된 callable 함수로 chain shift를 서버 transaction에서 처리한다. 계획 단계의 `stale_updated_at` 충돌은 `conflictTodoIds`와 함께 `failed-precondition`으로 반환하고 아무것도 쓰지 않는다. 근거: `functions/src/chain-shift.js`의 `commitChainShift`, `functions/src/lifecycle-shift.js`의 `chainShiftConflictResult`, `sortChainCandidates`, `planChainShiftCommit`.
 - `createCustomTodos`: 인증된 callable 함수로 커스텀 Todo 생성을 서버 경계에서 처리하며, operation ID로 결정적 Todo ID를 만든다.
 - `transitionTodoStatus`: 인증된 callable 함수로 Todo 상태 전환을 서버 경계에서 처리하며, operation ID와 최신 `updated_at` precondition을 사용한다.
 - `archiveTodo`, `restoreTodo`, `hardDeleteExpiredTodo`: 인증된 Todo lifecycle callable 함수다. operation ID와 최신 `updated_at` precondition을 받아 archive·restore·보존 기간이 지난 Todo의 hard delete를 서버에서 처리한다.

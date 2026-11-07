@@ -1,5 +1,4 @@
-const { isoDateString, resolveMonthPortion, addComponents } = require("./lifecycle-dates");
-const { isStrictCivilDate } = require("./lifecycle");
+const { isoDateString, resolveMonthPortion, addComponents, isStrictCivilDate } = require("./lifecycle-dates");
 
 const KINDS = ["today", "tomorrow", "thisWeek", "nextWeek", "month"];
 const PORTIONS = ["all", "early", "mid", "late", "date"];
