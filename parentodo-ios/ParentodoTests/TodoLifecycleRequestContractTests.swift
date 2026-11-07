@@ -316,30 +316,6 @@ struct TodoLifecycleRequestContractTests {
         #expect(data["windowStart"] == nil)
         #expect(data["windowEnd"] == nil)
         #expect(data["precision"] == nil)
-
-        let dayRequest = TodoCustomTodoRequest(
-            title: "Custom Day",
-            memberIds: [],
-            subjectKind: .family,
-            guideId: nil,
-            windowStart: "2026-07-17",
-            windowEnd: "2026-07-17",
-            precision: .day,
-            dueAt: nil,
-            actorMemberId: "member-1",
-            selection: TodoDateSelection(kind: .month, year: 2026, month: 7, portion: .date, day: 17),
-            today: "2026-07-10",
-            firstWeekday: 6
-        )
-        _ = try await client.createCustomTodos(familyId: "family-1", request: dayRequest)
-        let dayBody = try #require(requestBox.requests.last?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
-        let dayData = try #require(dayBody["data"] as? [String: Any])
-        let daySelection = try #require(dayData["selection"] as? [String: Any])
-        #expect(daySelection["kind"] as? String == "month")
-        #expect(daySelection["year"] as? Int == 2026)
-        #expect(daySelection["month"] as? Int == 7)
-        #expect(daySelection["portion"] as? String == "date")
-        #expect(daySelection["day"] as? Int == 17)
     }
 
     @Test("a queued selection replays as the saved window once the day has moved")

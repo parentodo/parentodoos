@@ -392,6 +392,29 @@
         }
       }
     },
+    "newedit.error.specific_date_missing": {
+      "comment": "Validation error when the Date portion has no picked day inside the chip's month.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick a day in the selected month before saving."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存する前に選択した月の日付を選んでください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장하기 전에 선택한 달의 날짜를 선택하세요."
+          }
+        }
+      }
+    },
     "newedit.error.family_excludes_members": {
       "comment": "Validation error for family subject with members.",
       "localizations": {

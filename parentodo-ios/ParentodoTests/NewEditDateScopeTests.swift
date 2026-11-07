@@ -141,4 +141,24 @@ struct NewEditDateScopeTests {
         #expect(vm.datePickerSelection == seed)
         #expect(scope.contains(vm.datePickerSelection))
     }
+
+    // MARK: - Server Contract
+
+    @Test func specificDateSelectionSerializesPickedComponents() {
+        let selection = TodoDateSelection(
+            kind: .month,
+            year: 2026,
+            month: 7,
+            portion: .date,
+            day: 17
+        )
+
+        let values = selection.jsonValues
+
+        #expect(values["kind"] as? String == "month")
+        #expect(values["year"] as? Int == 2026)
+        #expect(values["month"] as? Int == 7)
+        #expect(values["portion"] as? String == "date")
+        #expect(values["day"] as? Int == 17)
+    }
 }

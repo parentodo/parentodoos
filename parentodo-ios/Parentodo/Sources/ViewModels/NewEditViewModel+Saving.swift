@@ -51,7 +51,13 @@ extension NewEditViewModel {
             return (nil, .saveFailed)
         }
 
-        guard let selection = saveSelection() else { return (nil, .saveFailed) }
+        guard let selection = saveSelection() else {
+            saveError = AppStrings.todos(
+                "newedit.error.specific_date_missing",
+                defaultValue: "Pick a day in the selected month before saving."
+            )
+            return (nil, .saveFailed)
+        }
 
         return (
             SaveInput(
@@ -85,7 +91,9 @@ extension NewEditViewModel {
             case .late:
                 return TodoDateSelection(kind: .month, year: year, month: month, portion: .late)
             case .specificDate:
-                guard let selectedDate else { return nil }
+                guard let selectedDate, let monthScope, monthScope.contains(selectedDate) else {
+                    return nil
+                }
                 let picked = Calendar.current.dateComponents([.year, .month, .day], from: selectedDate)
                 guard let pickedYear = picked.year, let pickedMonth = picked.month, let pickedDay = picked.day else {
                     return nil
