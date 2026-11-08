@@ -39,7 +39,6 @@ enum FuzzyTodoPhrase {
         guard !title.isEmpty else { throw FuzzyTodoPhraseError.unrecognized }
         return try plan(time: time, title: title, today: today, calendar: calendar)
     }
-
 }
 
 extension FuzzyTodoPhrase {
@@ -96,19 +95,15 @@ extension FuzzyTodoPhrase {
         if time.year == nil {
             time.year = consumeAnyYear(from: &body, today: today, calendar: calendar)
         }
+        time.portion = consumePortion(from: &body)
         time.week = consumeWeek(from: &body)
-        if time.week == nil {
-            time.relativeMonth = consumeRelativeMonth(
-                from: &body, today: today, calendar: calendar
-            )
-            if time.relativeMonth == nil {
-                let monthMatch = consumeMonthNumber(from: &body)
-                time.explicitMonth = monthMatch?.month
-                if monthMatch?.isEnglish == true, time.year == nil {
-                    time.year = consumeBareYear(from: &body)
-                }
-            }
-            time.portion = consumePortion(from: &body)
+        guard time.week == nil else { return time }
+        time.relativeMonth = consumeRelativeMonth(
+            from: &body, today: today, calendar: calendar
+        )
+        guard time.relativeMonth == nil else { return time }
+        if time.explicitMonth == nil {
+            time.explicitMonth = consumeMonthNumber(from: &body)
         }
         return time
     }
@@ -120,33 +115,13 @@ private extension FuzzyTodoPhrase {
         while let range = body.range(
             of: token, options: [.caseInsensitive], range: start..<body.endIndex
         ) {
-            if hasWordBoundaries(token: token, in: body, range: range) {
+            if accepts(token: token, in: body, range: range) {
                 body.removeSubrange(range)
                 return true
             }
             start = range.upperBound
         }
         return false
-    }
-
-    static func hasWordBoundaries(
-        token: String,
-        in body: String,
-        range: Range<String.Index>
-    ) -> Bool {
-        let isLatinWord = token.unicodeScalars.allSatisfy { scalar in
-            scalar.isASCII && (CharacterSet.alphanumerics.contains(scalar) || scalar == " ")
-        }
-        guard isLatinWord else { return true }
-        let before = range.lowerBound > body.startIndex
-            ? body[body.index(before: range.lowerBound)] : nil
-        let after = range.upperBound < body.endIndex ? body[range.upperBound] : nil
-        return isBoundary(before) && isBoundary(after)
-    }
-
-    static func isBoundary(_ character: Character?) -> Bool {
-        guard let character else { return true }
-        return !(character.isLetter || character.isNumber)
     }
 
     static func consumeAny(_ tokens: [String], from body: inout String) -> Bool {
@@ -170,23 +145,12 @@ private extension FuzzyTodoPhrase {
     }
 
     static func consumeBareYear(from body: inout String) -> Int? {
-        var digits = ""
-        for character in body {
-            if character.isNumber {
-                digits.append(character)
-                continue
-            }
-            if digits.count == 4, let year = Int(digits), (1970...9999).contains(year) {
-                body = body.replacingOccurrences(of: digits, with: " ")
-                return year
-            }
-            digits = ""
-        }
-        if digits.count == 4, let year = Int(digits), (1970...9999).contains(year) {
-            body = body.replacingOccurrences(of: digits, with: " ")
-            return year
-        }
-        return nil
+        let pattern = #"\b(19|20|21)\d{2}\b"#
+        guard let range = body.range(of: pattern, options: .regularExpression),
+              let year = Int(body[range]),
+              (1970...9999).contains(year) else { return nil }
+        body.removeSubrange(range)
+        return year
     }
 
     static func consumeAnyYear(
@@ -246,9 +210,10 @@ private extension FuzzyTodoPhrase {
         return (year, month)
     }
 
-    static func consumeMonthNumber(from body: inout String) -> (month: Int, isEnglish: Bool)? {
+    static func consumeMonthNumber(from body: inout String) -> Int? {
         for entry in FuzzyTodoVocabulary.monthNames where consume(entry.token, from: &body) {
-            return (entry.month, true)
+            if let year = consumeBareYear(from: &body) { _ = year }
+            return entry.month
         }
         for marker in ["월", "月"] {
             guard let range = body.range(of: marker) else { continue }
@@ -258,7 +223,7 @@ private extension FuzzyTodoPhrase {
                   (1...12).contains(month) else { continue }
             let start = body.index(range.lowerBound, offsetBy: -digits.count)
             body.removeSubrange(start..<range.upperBound)
-            return (month, false)
+            return month
         }
         return nil
     }
@@ -267,7 +232,42 @@ private extension FuzzyTodoPhrase {
         for entry in FuzzyTodoVocabulary.portions where consumeAny(entry.tokens, from: &body) {
             return entry.portion
         }
-        return .all
+        return consumeEnglishPortion(from: &body) ?? .all
+    }
+
+    static func consumeEnglishPortion(
+        from body: inout String
+    ) -> TodoDateSelection.Portion? {
+        for entry in FuzzyTodoVocabulary.englishPortions {
+            for token in entry.tokens where consumeEnglishToken(token, from: &body) {
+                return entry.portion
+            }
+        }
+        return nil
+    }
+
+    static func consumeEnglishToken(_ token: String, from body: inout String) -> Bool {
+        var start = body.startIndex
+        while let range = body.range(
+            of: token, options: [.caseInsensitive], range: start..<body.endIndex
+        ) {
+            if accepts(token: token, in: body, range: range),
+               followedByMonthWord(body, after: range.upperBound) {
+                body.removeSubrange(range)
+                return true
+            }
+            start = range.upperBound
+        }
+        return false
+    }
+
+    static func followedByMonthWord(_ body: String, after index: String.Index) -> Bool {
+        let tail = body[index...].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if tail.isEmpty { return false }
+        if FuzzyTodoVocabulary.englishMonthPhrases.contains(where: { tail.hasPrefix($0) }) {
+            return true
+        }
+        return FuzzyTodoVocabulary.monthNames.contains { tail.hasPrefix($0.token) }
     }
 
     static func consumeCommandPhrases(from body: inout String) {
