@@ -1,7 +1,6 @@
 #!/bin/bash
-# Lease one of N parallel build slots so concurrent xcodebuild lanes never share a
-# DerivedData path, emulator port set or simulator. eval "$(./scripts/build-slot.sh
-# acquire)" leases to the calling shell, which holds it until exit.
+# Lease one of N parallel build slots so xcodebuild lanes never share a DerivedData
+# path, emulator port set or simulator. `run -- <cmd>` leases and always releases.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -15,24 +14,28 @@ OFFSET_MAX=400
 OFFSET_STEP=10
 
 LOCK_HELD=false
-trap '[ -z "${TMP_SLOT_DIR:-}" ] || rm -rf "$TMP_SLOT_DIR"; release_lock' EXIT
+RUN_SLOT=""
+trap 'run_release; [ -z "${TMP_SLOT_DIR:-}" ] || rm -rf "$TMP_SLOT_DIR"; release_lock' EXIT
+trap 'run_release; exit 130' INT
+trap 'run_release; exit 143' TERM
 
 usage() {
   cat <<'EOF'
 usage: build-slot.sh <command> [options]  (--help)
 
-  acquire [--simulator UDID] [--slots N] [--json]
-      Lease the lowest free slot (slots: --slots, else $PARENTODO_BUILD_SLOTS, else
-      2); print BUILD_SLOT, port offset, simulator and DerivedData path.
+  acquire [--simulator UDID] [--slots N] [--json]   lease the lowest free slot
+      (--slots, else $PARENTODO_BUILD_SLOTS, else 2) and print the four variables.
 
-  release [--slot N] [--keep-derived-data]   free this shell's slot, delete
-      its DerivedData unless --keep-derived-data.
+  run -- <command> [args...]   lease, export the four variables, run the command
+      in the foreground, then always release the slot.
 
-  status [--json]                            show every slot as free or leased.
+  release [--slot N] [--keep-derived-data]   free this shell's slot, delete its
+      DerivedData unless --keep-derived-data.
 
-Exit codes: 2 no free slot, offset or simulator, or lock timeout; 3 free disk
-below $PARENTODO_BUILD_SLOT_MIN_FREE_GB (default 12) GB; 4 usage error; 5 release
-refused because a live xcodebuild uses the slot's DerivedData.
+  status [--json]   show every slot as free or leased.
+
+Exit codes: 2 no free slot/offset/simulator/lock; 3 low /tmp disk (default
+12 GB); 4 usage; 5 release refused while a live xcodebuild uses DerivedData.
 EOF
 }
 
@@ -43,18 +46,13 @@ usage_error() {
 }
 
 pid_alive() {
-  local pid="${1:-}"
-  case "$pid" in
-    ''|*[!0-9]*) return 1 ;;
-  esac
-  kill -0 "$pid" 2>/dev/null
+  case "${1:-}" in ''|*[!0-9]*) return 1 ;; esac
+  kill -0 "$1" 2>/dev/null
 }
 
 slot_field() {
   local file="$STATE_DIR/slot-$1/$2"
-  if [ -f "$file" ]; then
-    cat "$file" 2>/dev/null || true
-  fi
+  [ -f "$file" ] && cat "$file" 2>/dev/null || true
 }
 
 slot_is_live() {
@@ -131,9 +129,7 @@ check_disk() {
 reclaim_dead_slots() {
   local max="$1" n
   for ((n = 1; n <= max; n++)); do
-    if [ -d "$STATE_DIR/slot-$n" ] && ! slot_is_live "$n"; then
-      rm -rf "$STATE_DIR/slot-$n"
-    fi
+    [ ! -d "$STATE_DIR/slot-$n" ] || slot_is_live "$n" || rm -rf "$STATE_DIR/slot-$n"
   done
 }
 
@@ -232,7 +228,6 @@ write_slot() {
   printf '%s\n' "$simulator" > "$TMP_SLOT_DIR/simulator"
   printf '%s\n' "$derived" > "$TMP_SLOT_DIR/derived_data"
   printf '%s\n' "$(date +%s)" > "$TMP_SLOT_DIR/acquired_at"
-  # Publish the finished record in one rename so status never sees a partial slot.
   rm -rf "$dir"
   mv "$TMP_SLOT_DIR" "$dir" || { rm -rf "$TMP_SLOT_DIR"; return 1; }
 }
@@ -260,9 +255,8 @@ cmd_acquire() {
         ;;
     esac
   done
-  if [ -n "$simulator" ]; then
-    valid_udid "$simulator" || usage_error "--simulator is not a simulator UDID: $simulator"
-  fi
+  [ -z "$simulator" ] || valid_udid "$simulator" ||
+    usage_error "--simulator is not a simulator UDID: $simulator"
   max="$(resolve_max_slots "$slots_arg")" || usage_error "--slots must be a positive integer"
   check_disk || exit 3
   acquire_lock || exit 2
@@ -277,11 +271,7 @@ cmd_acquire() {
     echo "build-slot: no free emulator port offset in $OFFSET_MIN..$OFFSET_MAX" >&2
     exit 2
   }
-  if [ -n "$simulator" ]; then
-    sim="$simulator"
-  else
-    sim="$(choose_simulator "$(slot_field_list "$max" simulator)" || true)"
-  fi
+  sim="${simulator:-$(choose_simulator "$(slot_field_list "$max" simulator)" || true)}"
   if [ -z "$sim" ]; then
     echo "build-slot: no free iPhone simulator available" >&2
     exit 2
@@ -414,18 +404,9 @@ cmd_release() {
   fi
 }
 
-json_number() {
-  case "${1:-}" in
-    ''|*[!0-9]*) printf 'null' ;;
-    *) printf '%s' "$1" ;;
-  esac
-}
+json_number() { case "${1:-}" in ''|*[!0-9]*) printf 'null' ;; *) printf '%s' "$1" ;; esac; }
 
-json_string() {
-  local escaped
-  escaped="$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')"
-  printf '"%s"' "$escaped"
-}
+json_string() { printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')"; }
 
 cmd_status() {
   local json=false max now n at age out="" sep="" owner parent
@@ -476,19 +457,34 @@ cmd_status() {
     fi
   done
 
-  if [ "$json" = true ]; then
-    printf '{"max":%s,"slots":[%s]}\n' "$max" "$out"
-  fi
+  [ "$json" = false ] || printf '{"max":%s,"slots":[%s]}\n' "$max" "$out"
+}
+
+run_release() {
+  [ -n "$RUN_SLOT" ] || return 0
+  local slot="$RUN_SLOT"
+  RUN_SLOT=""
+  ( cmd_release --slot "$slot" >/dev/null ) || true
+}
+
+cmd_run() {
+  local lease
+  [ $# -ge 2 ] && [ "$1" = "--" ] || usage_error "run needs -- and a command"
+  shift
+  lease="$(cmd_acquire)" || exit $?
+  eval "$lease"
+  export BUILD_SLOT PARENTODO_EMULATOR_PORT_OFFSET PARENTODO_SIMULATOR_ID XCODEBUILD_DERIVED_DATA_PATH
+  RUN_SLOT="$BUILD_SLOT"
+  "$@"
 }
 
 main() {
-  if [ $# -lt 1 ]; then
-    usage_error "missing command"
-  fi
+  [ $# -ge 1 ] || usage_error "missing command"
   local command="$1"
   shift
   case "$command" in
     acquire) cmd_acquire "$@" ;;
+    run) cmd_run "$@" ;;
     release) cmd_release "$@" ;;
     status) cmd_status "$@" ;;
     --help|-h|help) usage ;;

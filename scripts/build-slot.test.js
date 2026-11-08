@@ -45,9 +45,7 @@ const SIMCTL_JSON = {
   },
 };
 
-function derivedPath(fixture, slot) {
-  return `/tmp/wt-${path.basename(fixture.repo)}-slot${slot}`;
-}
+function derivedPath(fixture, slot) { return `/tmp/wt-${path.basename(fixture.repo)}-slot${slot}`; }
 
 function makeFixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-build-slot-test-"));
@@ -76,25 +74,16 @@ function makeFixture(t) {
 
   const fixture = { root, repo, stateDir, binDir, simctl, script: path.join(scripts, "build-slot.sh") };
   t.after(() => {
-    for (let slot = 1; slot <= 4; slot += 1) {
-      fs.rmSync(derivedPath(fixture, slot), { recursive: true, force: true });
-    }
+    for (let slot = 1; slot <= 4; slot += 1) fs.rmSync(derivedPath(fixture, slot), { recursive: true, force: true });
     fs.rmSync(root, { recursive: true, force: true });
   });
   return fixture;
 }
 
 function envFor(fixture, extra = {}) {
-  return {
-    ...process.env,
-    PATH: `${fixture.binDir}:${process.env.PATH}`,
-    PARENTODO_BUILD_SLOT_STATE_DIR: fixture.stateDir,
-    PARENTODO_BUILD_SLOTS: "",
-    PARENTODO_BUILD_SLOT_MIN_FREE_GB: "",
-    FAKE_PS_OUTPUT: "",
-    FAKE_SIMCTL_JSON: "",
-    ...extra,
-  };
+  const base = { ...process.env, PATH: `${fixture.binDir}:${process.env.PATH}`, PARENTODO_BUILD_SLOT_STATE_DIR: fixture.stateDir,
+    PARENTODO_BUILD_SLOTS: "", PARENTODO_BUILD_SLOT_MIN_FREE_GB: "", FAKE_PS_OUTPUT: "", FAKE_SIMCTL_JSON: "" };
+  return { ...base, ...extra };
 }
 
 function run(fixture, args, extraEnv = {}) {
@@ -104,9 +93,13 @@ function run(fixture, args, extraEnv = {}) {
   });
 }
 
-function shq(value) {
-  return `'${value.replace(/'/g, "'\\''")}'`;
+function slotStates(fixture) {
+  const result = run(fixture, ["status", "--json"]);
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout).slots;
 }
+
+function shq(value) { return `'${value.replace(/'/g, "'\\''")}'`; }
 
 function startLane(fixture, holdSeconds, extraEnv = {}) {
   const script = shq(fixture.script);
@@ -134,28 +127,17 @@ function startLane(fixture, holdSeconds, extraEnv = {}) {
     });
   });
   child.stdout.on("data", (chunk) => { stdout += chunk.toString(); });
-  child.stderr.on("data", (chunk) => {
-    stderr += chunk.toString();
-    if (stderr.includes("READY\n")) markReady();
-  });
+  child.stderr.on("data", (chunk) => { stderr += chunk.toString(); if (stderr.includes("READY\n")) markReady(); });
   return { child, ready, stdout: () => stdout, stderr: () => stderr };
 }
 
 function stopLane(lane, signal = "SIGKILL") {
-  try {
-    process.kill(-lane.child.pid, signal);
-  } catch (error) {
-    if (error.code !== "ESRCH") throw error;
-  }
+  try { process.kill(-lane.child.pid, signal); } catch (error) { if (error.code !== "ESRCH") throw error; }
 }
 
 function parseAssignments(stdout) {
   const values = {};
-  for (const line of stdout.trim().split("\n")) {
-    const match = /^([A-Z_]+)=(.*)$/.exec(line);
-    assert.ok(match, `unexpected stdout line: ${line}`);
-    values[match[1]] = match[2];
-  }
+  for (const line of stdout.trim().split("\n")) { const match = /^([A-Z_]+)=(.*)$/.exec(line); assert.ok(match, `unexpected stdout line: ${line}`); values[match[1]] = match[2]; }
   return values;
 }
 
@@ -166,9 +148,7 @@ function readField(fixture, slot, field) {
 function writeSlot(fixture, slot, fields) {
   const dir = path.join(fixture.stateDir, `slot-${slot}`);
   fs.mkdirSync(dir, { recursive: true });
-  for (const [field, value] of Object.entries(fields)) {
-    fs.writeFileSync(path.join(dir, field), `${value}\n`);
-  }
+  for (const [field, value] of Object.entries(fields)) fs.writeFileSync(path.join(dir, field), `${value}\n`);
 }
 
 function assertAlivePid(pid) {
@@ -176,11 +156,7 @@ function assertAlivePid(pid) {
   assert.doesNotThrow(() => process.kill(Number(pid), 0), `owner pid ${pid} is not alive`);
 }
 
-function deadPid() {
-  const result = spawnSync("true", [], { stdio: "ignore" });
-  assert.ok(result.pid > 0, "could not spawn a throwaway process");
-  return result.pid;
-}
+function deadPid() { const result = spawnSync("true", [], { stdio: "ignore" }); assert.ok(result.pid > 0, "could not spawn a throwaway process"); return result.pid; }
 
 test("acquire prints the four assignments and creates slot 1", (t) => {
   const fixture = makeFixture(t);
@@ -255,11 +231,7 @@ test("a command-substitution lease survives its shell and frees after it exits",
   t.after(() => stopLane(lane));
   await lane.ready;
 
-  const during = run(fixture, ["status", "--json"]);
-  assert.equal(during.status, 0, during.stderr);
-  const status = JSON.parse(during.stdout);
-  assert.equal(status.slots[0].state, "leased");
-  assert.equal(status.slots[0].owner_parent, lane.child.pid);
+  assert.equal(slotStates(fixture)[0].state, "leased");
   assert.equal(readField(fixture, 1, "owner_parent"), String(lane.child.pid));
 
   stopLane(lane, "SIGTERM");
@@ -344,9 +316,7 @@ test("a partially written slot record is reported free and reclaimed by acquire"
   const fixture = makeFixture(t);
   writeSlot(fixture, 1, { repo: fs.realpathSync(fixture.repo) });
 
-  const status = run(fixture, ["status", "--json"]);
-  assert.equal(status.status, 0, status.stderr);
-  assert.equal(JSON.parse(status.stdout).slots[0].state, "free");
+  assert.equal(slotStates(fixture)[0].state, "free");
 
   const acquired = run(fixture, ["acquire", "--slots", "1", "--simulator", UDID]);
   assert.equal(acquired.status, 0, acquired.stdout + acquired.stderr);
@@ -434,9 +404,7 @@ test("release without --slot frees only the shell that acquired the slot", async
   assert.equal(fs.existsSync(derivedPath(fixture, 2)), false);
   assert.ok(fs.existsSync(path.join(fixture.stateDir, "slot-1")), "first slot record was removed");
 
-  const status = run(fixture, ["status", "--json"]);
-  assert.equal(status.status, 0, status.stderr);
-  const slots = JSON.parse(status.stdout).slots;
+  const slots = slotStates(fixture);
   assert.equal(slots[0].state, "leased");
   assert.equal(slots[1].state, "free");
 });
@@ -575,11 +543,56 @@ test("acquire without --simulator skips Booted and claimed iPhones", (t) => {
   assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-3")), false);
 });
 
+test("run exports the leased slot to the command and frees it afterwards", (t) => {
+  const fixture = makeFixture(t);
+  const result = run(fixture, ["run", "--", "printenv", "BUILD_SLOT"], { FAKE_SIMCTL_JSON: fixture.simctl });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(result.stdout, "1\n");
+  assert.equal(slotStates(fixture)[0].state, "free");
+});
+
+test("run returns the command exit status and still frees the slot", (t) => {
+  const fixture = makeFixture(t);
+  const result = run(fixture, ["run", "--", "sh", "-c", "exit 7"], { FAKE_SIMCTL_JSON: fixture.simctl });
+  assert.equal(result.status, 7, result.stdout + result.stderr);
+  assert.equal(slotStates(fixture)[0].state, "free");
+});
+
+test("run without -- and a command exits 4", (t) => {
+  const fixture = makeFixture(t);
+  for (const args of [["run"], ["run", "--"], ["run", "printenv", "BUILD_SLOT"]]) {
+    const result = run(fixture, args);
+    assert.equal(result.status, 4, `${args.join(" ")} exited ${result.status}`);
+  }
+  assert.equal(fs.existsSync(fixture.stateDir), false, "a usage error created slot state");
+});
+
+test("status sees the slot leased while run holds it", async (t) => {
+  const fixture = makeFixture(t);
+  const child = spawn("bash", [fixture.script, "run", "--", "sh", "-c", "printf 'READY\\n'; sleep 300"], {
+    env: envFor(fixture, { FAKE_SIMCTL_JSON: fixture.simctl }), stdio: ["ignore", "pipe", "pipe"], detached: true,
+  });
+  t.after(() => { try { process.kill(-child.pid, "SIGKILL"); } catch (error) { if (error.code !== "ESRCH") throw error; } });
+  let stdout = "";
+  let stderr = "";
+  let markReady;
+  const ready = new Promise((resolve, reject) => {
+    markReady = resolve;
+    child.on("exit", (code) => reject(new Error(`run exited ${code} before READY: ${stderr}`)));
+  });
+  child.stdout.on("data", (chunk) => { stdout += chunk.toString(); if (stdout.includes("READY\n")) markReady(); });
+  child.stderr.on("data", (chunk) => { stderr += chunk.toString(); });
+  await ready;
+  assert.equal(slotStates(fixture)[0].state, "leased");
+  const exited = once(child, "exit");
+  process.kill(-child.pid, "SIGTERM");
+  const [code] = await exited;
+  assert.equal(code, 143, stderr);
+  assert.equal(slotStates(fixture)[0].state, "free");
+});
+
 test("usage errors exit 4", (t) => {
   const fixture = makeFixture(t);
-  assert.equal(run(fixture, ["acquire", "--simulator", "not-a-udid"]).status, 4);
-  assert.equal(run(fixture, ["acquire", "--slots", "0", "--simulator", UDID]).status, 4);
-  assert.equal(run(fixture, ["acquire", "--bogus"]).status, 4);
-  assert.equal(run(fixture, ["release", "--slot", "x"]).status, 4);
-  assert.equal(run(fixture, []).status, 4);
+  for (const args of [["acquire", "--simulator", "not-a-udid"], ["acquire", "--slots", "0", "--simulator", UDID],
+    ["acquire", "--bogus"], ["release", "--slot", "x"], []]) assert.equal(run(fixture, args).status, 4, args.join(" "));
 });
