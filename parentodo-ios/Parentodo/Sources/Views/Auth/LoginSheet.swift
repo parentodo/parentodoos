@@ -47,7 +47,7 @@ struct LoginSheet: View {
             style: .continuous
         )
         .fill(Color.onboardingCream)
-        .ignoresSafeArea(edges: .bottom)
+        .ignoresSafeArea(edges: [.bottom, .horizontal])
         .shadow(color: .black.opacity(0.06), radius: 16, y: -6)
     }
 
