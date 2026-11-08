@@ -27,6 +27,7 @@ extension FuzzyTodoPhrase {
     static func isHangulBoundary(_ character: Character?) -> Bool {
         guard let character else { return true }
         if character.isWhitespace { return true }
+        if character.isASCII, !character.isLetter, !character.isNumber { return true }
         return FuzzyTodoVocabulary.koreanParticleFollowers.contains(character)
     }
 
