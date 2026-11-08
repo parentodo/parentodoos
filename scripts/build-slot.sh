@@ -2,13 +2,9 @@
 # Lease one of N parallel build slots so concurrent xcodebuild lanes never share
 # a DerivedData path, an emulator port set or a simulator.
 #
-# Usage:
-#   eval "$(./scripts/build-slot.sh acquire)"
-#   ./scripts/build-slot.sh release [--slot N]
-#   ./scripts/build-slot.sh status [--json]
-#
-# The lease belongs to the process that ran acquire ($PPID), not to this script:
-# a slot whose owner exits is free again and the next acquire reclaims it.
+# eval "$(./scripts/build-slot.sh acquire)" leases to the calling shell, which
+# holds the slot until it exits: through $( ) the owner is a short-lived fork,
+# so the lease also tracks its shell parent.
 
 set -euo pipefail
 
@@ -27,25 +23,17 @@ trap 'release_lock' EXIT
 
 usage() {
   cat <<'EOF'
-usage: build-slot.sh <command> [options]
+usage: build-slot.sh <command> [options]  (--help)
 
   acquire [--simulator UDID] [--slots N] [--json]
-      Lease the lowest free slot and print
-        BUILD_SLOT=<N>
-        PARENTODO_EMULATOR_PORT_OFFSET=<offset>
-        PARENTODO_SIMULATOR_ID=<udid>
-        XCODEBUILD_DERIVED_DATA_PATH=/tmp/wt-<worktree>-slot<N>
-      Slot count: --slots, else $PARENTODO_BUILD_SLOTS, else 2.
-      Emulator port offset: the smallest free multiple of 10 in 10..400.
+      Lease the lowest free slot; print BUILD_SLOT, port offset, simulator
+      and DerivedData path. Slot count: --slots, else $PARENTODO_BUILD_SLOTS,
+      else 2. Offset: the smallest free multiple of 10 in 10..400.
 
-  release [--slot N] [--keep-derived-data]
-      Free the slot leased to this shell (or --slot N) and delete its
-      DerivedData unless --keep-derived-data is passed.
+  release [--slot N] [--keep-derived-data]   free this shell's slot, delete
+      its DerivedData unless --keep-derived-data.
 
-  status [--json]
-      Show every slot as free or leased.
-
-  --help
+  status [--json]                            show every slot as free or leased.
 
 Exit codes: 2 no free slot, offset or simulator, or lock timeout; 3 free disk
 below $PARENTODO_BUILD_SLOT_MIN_FREE_GB (default 12) GB; 4 usage error;
@@ -75,11 +63,18 @@ slot_field() {
 }
 
 slot_is_live() {
-  local n="$1"
-  if [ ! -d "$STATE_DIR/slot-$n" ]; then
-    return 1
+  local n="$1" parent name
+  [ -d "$STATE_DIR/slot-$n" ] || return 1
+  if pid_alive "$(slot_field "$n" owner)"; then
+    return 0
   fi
-  pid_alive "$(slot_field "$n" owner)"
+  parent="$(slot_field "$n" owner_parent)"
+  [ -n "$parent" ] && pid_alive "$parent" || return 1
+  name="$(ps -o command= -p "$parent" 2>/dev/null | awk '{ print $1 }' || true)"
+  name="${name##*/}"
+  name="${name#-}"
+  case "$name" in bash|zsh|sh|dash|ksh|fish) return 0 ;; esac
+  return 1
 }
 
 release_lock() {
@@ -235,6 +230,7 @@ write_slot() {
   local n="$1" offset="$2" simulator="$3" derived="$4" dir="$STATE_DIR/slot-$n"
   mkdir -p "$dir"
   printf '%s\n' "$PPID" > "$dir/owner"
+  printf '%s\n' "$(ps -o ppid= -p "$PPID" 2>/dev/null | awk '{ print $1 }' || true)" > "$dir/owner_parent"
   printf '%s\n' "$REPO_DIR" > "$dir/repo"
   printf '%s\n' "$offset" > "$dir/offset"
   printf '%s\n' "$simulator" > "$dir/simulator"
@@ -427,7 +423,7 @@ json_string() {
 }
 
 cmd_status() {
-  local json=false max now n at age out="" sep=""
+  local json=false max now n at age out="" sep="" owner parent
   while [ $# -gt 0 ]; do
     case "$1" in
       --json)
@@ -444,6 +440,9 @@ cmd_status() {
 
   for ((n = 1; n <= max; n++)); do
     if slot_is_live "$n"; then
+      owner="$(slot_field "$n" owner)"
+      parent="$(slot_field "$n" owner_parent)"
+      if [ "$parent" = "$owner" ]; then parent=""; fi
       at="$(slot_field "$n" acquired_at)"
       case "$at" in
         ''|*[!0-9]*) at=0 ;;
@@ -451,7 +450,8 @@ cmd_status() {
       age=$((now - at))
       if [ "$json" = true ]; then
         out="$out$sep{\"index\":$n,\"state\":\"leased\""
-        out="$out,\"pid\":$(json_number "$(slot_field "$n" owner)")"
+        out="$out,\"pid\":$(json_number "$owner")"
+        if [ -n "$parent" ]; then out="$out,\"owner_parent\":$(json_number "$parent")"; fi
         out="$out,\"offset\":$(json_number "$(slot_field "$n" offset)")"
         out="$out,\"simulator\":$(json_string "$(slot_field "$n" simulator)")"
         out="$out,\"derived_data\":$(json_string "$(slot_field "$n" derived_data)")"
@@ -459,8 +459,8 @@ cmd_status() {
         out="$out,\"age_seconds\":$age}"
         sep=","
       else
-        printf 'slot %s  leased  pid %s  offset %s  simulator %s  derived_data %s  age %ss\n' \
-          "$n" "$(slot_field "$n" owner)" "$(slot_field "$n" offset)" \
+        printf 'slot %s  leased  pid %s%s  offset %s  simulator %s  derived_data %s  age %ss\n' \
+          "$n" "$owner" "${parent:+ (parent $parent)}" "$(slot_field "$n" offset)" \
           "$(slot_field "$n" simulator)" "$(slot_field "$n" derived_data)" "$age"
       fi
     elif [ "$json" = true ]; then

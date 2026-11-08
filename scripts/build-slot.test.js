@@ -2,7 +2,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { execFileSync, spawnSync } = require("node:child_process");
+const { execFileSync, spawn, spawnSync } = require("node:child_process");
+const { once } = require("node:events");
 const test = require("node:test");
 
 const scriptPath = path.join(__dirname, "build-slot.sh");
@@ -58,11 +59,13 @@ function makeFixture(t) {
   fs.mkdirSync(binDir, { recursive: true });
   fs.copyFileSync(scriptPath, path.join(scripts, "build-slot.sh"));
   execFileSync("git", ["init", "-q", repo], { stdio: "ignore" });
+  const simctl = path.join(root, "simctl.json");
+  fs.writeFileSync(simctl, JSON.stringify(SIMCTL_JSON));
 
   fs.writeFileSync(path.join(binDir, "lsof"), "#!/bin/bash\nexit 1\n", { mode: 0o755 });
   fs.writeFileSync(
     path.join(binDir, "ps"),
-    '#!/bin/bash\nif [ -n "${FAKE_PS_OUTPUT:-}" ]; then printf "%s\\n" "$FAKE_PS_OUTPUT"; fi\nexit 0\n',
+    '#!/bin/bash\ncase "$*" in *"-o ppid="*|*"-o command="*) exec /bin/ps "$@";; esac\nif [ -n "${FAKE_PS_OUTPUT:-}" ]; then printf "%s\\n" "$FAKE_PS_OUTPUT"; fi\nexit 0\n',
     { mode: 0o755 },
   );
   fs.writeFileSync(
@@ -71,7 +74,7 @@ function makeFixture(t) {
     { mode: 0o755 },
   );
 
-  const fixture = { root, repo, stateDir, binDir, script: path.join(scripts, "build-slot.sh") };
+  const fixture = { root, repo, stateDir, binDir, simctl, script: path.join(scripts, "build-slot.sh") };
   t.after(() => {
     for (let slot = 1; slot <= 4; slot += 1) {
       fs.rmSync(derivedPath(fixture, slot), { recursive: true, force: true });
@@ -99,6 +102,51 @@ function run(fixture, args, extraEnv = {}) {
     encoding: "utf8",
     env: envFor(fixture, extraEnv),
   });
+}
+
+function shq(value) {
+  return `'${value.replace(/'/g, "'\\''")}'`;
+}
+
+function startLane(fixture, holdSeconds, extraEnv = {}) {
+  const script = shq(fixture.script);
+  const command = [
+    `eval "$(${script} acquire)"`,
+    `if [ -z "\${BUILD_SLOT:-}" ]; then echo 'lane acquire failed' >&2; exit 1; fi`,
+    `printf 'BUILD_SLOT=%s\\n' "$BUILD_SLOT"`,
+    `printf 'PARENTODO_EMULATOR_PORT_OFFSET=%s\\n' "$PARENTODO_EMULATOR_PORT_OFFSET"`,
+    `printf 'XCODEBUILD_DERIVED_DATA_PATH=%s\\n' "$XCODEBUILD_DERIVED_DATA_PATH"`,
+    `printf 'READY\\n' >&2`,
+    `sleep ${holdSeconds}`,
+  ].join("; ");
+  const child = spawn("bash", ["-c", command], {
+    env: envFor(fixture, extraEnv),
+    stdio: ["ignore", "pipe", "pipe"],
+    detached: true,
+  });
+  let stdout = "";
+  let stderr = "";
+  let markReady;
+  const ready = new Promise((resolve, reject) => {
+    markReady = resolve;
+    child.on("exit", (code) => {
+      if (!stderr.includes("READY\n")) reject(new Error(`lane exited ${code} before READY: ${stderr}`));
+    });
+  });
+  child.stdout.on("data", (chunk) => { stdout += chunk.toString(); });
+  child.stderr.on("data", (chunk) => {
+    stderr += chunk.toString();
+    if (stderr.includes("READY\n")) markReady();
+  });
+  return { child, ready, stdout: () => stdout, stderr: () => stderr };
+}
+
+function stopLane(lane, signal = "SIGKILL") {
+  try {
+    process.kill(-lane.child.pid, signal);
+  } catch (error) {
+    if (error.code !== "ESRCH") throw error;
+  }
 }
 
 function parseAssignments(stdout) {
@@ -183,6 +231,81 @@ test("a third acquire at --slots 2 exits 2 and leaves both slots intact", (t) =>
   assert.ok(fs.existsSync(path.join(fixture.stateDir, "slot-1")));
   assert.ok(fs.existsSync(path.join(fixture.stateDir, "slot-2")));
   assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-3")), false);
+});
+
+test("acquire through command substitution leases to the calling shell", (t) => {
+  const fixture = makeFixture(t);
+  const command = `eval "$(${shq(fixture.script)} acquire)"; ${shq(fixture.script)} status --json`;
+  const result = spawnSync("bash", ["-c", command], {
+    encoding: "utf8",
+    env: envFor(fixture, { FAKE_SIMCTL_JSON: fixture.simctl }),
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const status = JSON.parse(result.stdout);
+  assert.equal(status.slots[0].state, "leased");
+  assert.equal(status.slots[0].offset, 10);
+  assert.equal(status.slots[0].owner_parent, result.pid);
+  assert.equal(readField(fixture, 1, "owner_parent"), String(result.pid));
+  assert.notEqual(readField(fixture, 1, "owner"), String(result.pid));
+});
+
+test("a command-substitution lease survives its shell and frees after it exits", async (t) => {
+  const fixture = makeFixture(t);
+  const lane = startLane(fixture, 300, { FAKE_SIMCTL_JSON: fixture.simctl });
+  t.after(() => stopLane(lane));
+  await lane.ready;
+
+  const during = run(fixture, ["status", "--json"]);
+  assert.equal(during.status, 0, during.stderr);
+  const status = JSON.parse(during.stdout);
+  assert.equal(status.slots[0].state, "leased");
+  assert.equal(status.slots[0].owner_parent, lane.child.pid);
+  assert.equal(readField(fixture, 1, "owner_parent"), String(lane.child.pid));
+
+  stopLane(lane, "SIGTERM");
+  await once(lane.child, "exit");
+
+  const after = run(fixture, ["acquire", "--slots", "1", "--simulator", UDID]);
+  assert.equal(after.status, 0, after.stdout + after.stderr);
+  assert.equal(parseAssignments(after.stdout).BUILD_SLOT, "1");
+});
+
+test("two command-substitution lanes take different slots, offsets and derived data", async (t) => {
+  const fixture = makeFixture(t);
+  const env = { FAKE_SIMCTL_JSON: fixture.simctl };
+  const lanes = [startLane(fixture, 2, env), startLane(fixture, 2, env)];
+  t.after(() => lanes.forEach((lane) => stopLane(lane)));
+  await Promise.all(lanes.map((lane) => lane.ready));
+  const exits = await Promise.all(lanes.map((lane) => once(lane.child, "exit")));
+  for (let index = 0; index < lanes.length; index += 1) {
+    assert.equal(exits[index][0], 0, lanes[index].stderr());
+  }
+
+  const leases = lanes
+    .map((lane) => parseAssignments(lane.stdout()))
+    .sort((left, right) => Number(left.BUILD_SLOT) - Number(right.BUILD_SLOT));
+  assert.deepEqual(leases.map((lease) => lease.BUILD_SLOT), ["1", "2"]);
+  assert.deepEqual(leases.map((lease) => lease.PARENTODO_EMULATOR_PORT_OFFSET), ["10", "20"]);
+  assert.equal(leases[0].XCODEBUILD_DERIVED_DATA_PATH, derivedPath(fixture, 1));
+  assert.equal(leases[1].XCODEBUILD_DERIVED_DATA_PATH, derivedPath(fixture, 2));
+  assert.notEqual(leases[0].XCODEBUILD_DERIVED_DATA_PATH, leases[1].XCODEBUILD_DERIVED_DATA_PATH);
+});
+
+test("a third command-substitution acquire exits 2 while two lanes hold", async (t) => {
+  const fixture = makeFixture(t);
+  const env = { FAKE_SIMCTL_JSON: fixture.simctl };
+  const lanes = [startLane(fixture, 300, env), startLane(fixture, 300, env)];
+  t.after(() => lanes.forEach((lane) => stopLane(lane)));
+  await Promise.all(lanes.map((lane) => lane.ready));
+
+  const third = run(fixture, ["acquire"], { FAKE_SIMCTL_JSON: fixture.simctl });
+  assert.equal(third.status, 2, third.stdout + third.stderr);
+  assert.match(third.stderr, /no free build slot/);
+  assert.equal(third.stdout, "");
+  assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-3")), false);
+
+  lanes.forEach((lane) => stopLane(lane, "SIGTERM"));
+  await Promise.all(lanes.map((lane) => once(lane.child, "exit")));
 });
 
 test("acquire exits 2 when every emulator port set is listening", (t) => {
