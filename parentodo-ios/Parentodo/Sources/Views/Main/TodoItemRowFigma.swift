@@ -182,7 +182,6 @@ private extension TodoItemRowFigma {
             onDelete: { onDelete?() }, onArchive: { onArchive?() }, onComplete: { onComplete?() },
             intervalStatus: intervalStatus
         )
-        .padding(.bottom, HomeViewLayout.bottomBarClearance)
         .background(Color.onboardingSurface)
         .transition(.opacity)
     }
