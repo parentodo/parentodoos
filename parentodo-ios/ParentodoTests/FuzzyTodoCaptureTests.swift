@@ -194,6 +194,58 @@ struct FuzzyTodoCaptureTests {
         #expect(portion == .mid)
     }
 
+    @Test("an ordinary noun that looks like a week token is not a date")
+    func ordinaryNounsAreNotWeekTokens() {
+        for phrase in ["금주 챌린지 시작 잡아줘", "차주 명의 변경 잡아줘"] {
+            #expect(throws: FuzzyTodoPhraseError.self) {
+                _ = try FuzzyTodoPhrase.parse(
+                    phrase,
+                    today: date(2026, 11, 8),
+                    calendar: calendar
+                )
+            }
+        }
+    }
+
+    @Test("an English portion word needs a month beside it")
+    func englishPortionNeedsMonthContext() throws {
+        let late = try FuzzyTodoPhrase.parse(
+            "be late for school next month",
+            today: date(2026, 11, 8),
+            calendar: calendar
+        )
+        #expect(late.title == "be late for school")
+        guard case let .month(_, month, portion) = late.scope else {
+            Issue.record("expected a month scope")
+            return
+        }
+        #expect(month == 12)
+        #expect(portion == .all)
+
+        let midTerm = try FuzzyTodoPhrase.parse(
+            "mid-term exam next month",
+            today: date(2026, 11, 8),
+            calendar: calendar
+        )
+        #expect(midTerm.title == "mid-term exam")
+        guard case let .month(_, _, midPortion) = midTerm.scope else {
+            Issue.record("expected a month scope")
+            return
+        }
+        #expect(midPortion == .all)
+    }
+
+    @Test("a year word glued to another kanji is not a year")
+    func gluedYearWordIsRejected() {
+        #expect(throws: FuzzyTodoPhraseError.self) {
+            _ = try FuzzyTodoPhrase.parse(
+                "今年度の予算を確認",
+                today: date(2026, 11, 8),
+                calendar: calendar
+            )
+        }
+    }
+
     @Test("a month without a year asks instead of guessing")
     func explicitMonthWithoutYearAsks() throws {
         do {
