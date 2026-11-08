@@ -1,4 +1,7 @@
 /* Korean localization for Info.plist keys */
 
+/* App name Siri matches against */
+"CFBundleDisplayName" = "패런투두";
+
 /* ATT tracking permission dialog */
 "NSUserTrackingUsageDescription" = "자녀에게 맞춘 육아 콘텐츠와 추천을 제공하는 데 사용됩니다.";
