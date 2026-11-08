@@ -9,44 +9,55 @@ extension HomeView {
     }
 
     var todoScrollView: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: .zero) {
-                    AdBannerView()
-                        .padding(.horizontal, DSSpacing.screenMarginMd)
-                        .padding(.bottom, DSSpacing.componentPaddingYMd)
-                    if !store.isLoaded, store.lastError == nil {
-                        ProgressView(AppStrings.home("home.loading", defaultValue: "Loading todos…"))
-                            .padding(.vertical, DSSpacing.componentPaddingYMd)
-                            .accessibilityIdentifier("home-loading")
-                    } else if !store.isLoaded, let loadError = store.lastError {
-                        homeLoadError(loadError)
-                    } else if !store.hasVisibleHomeTodos {
-                        emptyHomeState
+        GeometryReader { viewport in
+            ScrollViewReader { proxy in
+                scrollContent(proxy)
+                    .background(
+                        Color.parentodoBg
+                            .onTapGesture {
+                                if expandedTodoId != nil {
+                                    collapseExpandedTodo()
+                                }
+                            }
+                    )
+                    .coordinateSpace(.named(HomeViewLayout.scrollSpace))
+                    .onPreferenceChange(HomeExpandedPanelBottomKey.self) { scrollMetrics.expandedPanelBottom = $0 }
+                    .onChange(of: viewport.size.height, initial: true) { _, height in
+                        scrollMetrics.viewportHeight = height
                     }
-                    notificationTargetRow(proxy)
-                    rescheduleSection(proxy)
-                    ForEach(store.visibleHomeCategories) { category in
-                        VStack(spacing: 0) {
-                            timeSection(category, items: store.todosFor(category), proxy: proxy)
-                        }
-                        .background(Color.onboardingSurfaceElevated)
-                        .clipShape(RoundedRectangle(cornerRadius: DSRadius.card))
-                        .padding(.bottom, DSSpacing.sectionGap)
-                    }
-                }
-                .padding(.bottom, HomeViewLayout.bottomBarClearance)
-                .animation(lifecycleDismissal, value: visibleRowCount)
+                    .task(id: notificationDeliveryKey) { await deliverNotification(using: proxy) }
             }
-            .background(
-                Color.parentodoBg
-                    .onTapGesture {
-                        if expandedTodoId != nil {
-                            collapseExpandedTodo()
-                        }
+        }
+    }
+
+    private func scrollContent(_ proxy: ScrollViewProxy) -> some View {
+        ScrollView {
+            LazyVStack(spacing: .zero) {
+                AdBannerView()
+                    .padding(.horizontal, DSSpacing.screenMarginMd)
+                    .padding(.bottom, DSSpacing.componentPaddingYMd)
+                if !store.isLoaded, store.lastError == nil {
+                    ProgressView(AppStrings.home("home.loading", defaultValue: "Loading todos…"))
+                        .padding(.vertical, DSSpacing.componentPaddingYMd)
+                        .accessibilityIdentifier("home-loading")
+                } else if !store.isLoaded, let loadError = store.lastError {
+                    homeLoadError(loadError)
+                } else if !store.hasVisibleHomeTodos {
+                    emptyHomeState
+                }
+                notificationTargetRow(proxy)
+                rescheduleSection(proxy)
+                ForEach(store.visibleHomeCategories) { category in
+                    VStack(spacing: 0) {
+                        timeSection(category, items: store.todosFor(category), proxy: proxy)
                     }
-            )
-            .task(id: notificationDeliveryKey) { await deliverNotification(using: proxy) }
+                    .background(Color.onboardingSurfaceElevated)
+                    .clipShape(RoundedRectangle(cornerRadius: DSRadius.card))
+                    .padding(.bottom, DSSpacing.sectionGap)
+                }
+            }
+            .padding(.bottom, HomeViewLayout.bottomBarClearance)
+            .animation(lifecycleDismissal, value: visibleRowCount)
         }
     }
 
@@ -64,6 +75,7 @@ extension HomeView {
                         onCollapse: collapseExpandedTodo,
                         isSelectionMode: isSelectionMode,
                         isSelected: selectedTodoIds.contains(row.todo.id),
+                        reservesBottomBand: expandedRowNeedsBand,
                         onToggleSelect: { toggleSelection(row.todo.id) }
                     )
                     .transition(.opacity)
@@ -87,6 +99,7 @@ extension HomeView {
                     onCollapse: collapseExpandedTodo,
                     isSelectionMode: isSelectionMode,
                     isSelected: selectedTodoIds.contains(row.todo.id),
+                    reservesBottomBand: expandedRowNeedsBand,
                     onToggleSelect: { toggleSelection(row.todo.id) }
                 )
                 .transition(.opacity)
