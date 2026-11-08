@@ -26,8 +26,8 @@ usage: build-slot.sh <command> [options]  (--help)
   acquire [--simulator UDID] [--slots N] [--json]   lease the lowest free slot
       (--slots, else $PARENTODO_BUILD_SLOTS, else 2) and print the four variables.
 
-  run -- <command> [args...]   lease, export the four variables, run the command
-      in the foreground, then always release the slot.
+  run [--keep-derived-data] -- <command> [args...]   lease, export the four
+      variables, run the command, release; --keep-derived-data keeps DerivedData.
 
   release [--slot N] [--keep-derived-data]   free this shell's slot, delete its
       DerivedData unless --keep-derived-data.
@@ -462,19 +462,22 @@ cmd_status() {
 
 run_release() {
   [ -n "$RUN_SLOT" ] || return 0
-  local slot="$RUN_SLOT"
+  local slot="$RUN_SLOT" keep=""
   RUN_SLOT=""
-  ( cmd_release --slot "$slot" >/dev/null ) || true
+  [ "${KEEP_DERIVED_DATA:-false}" != true ] || keep="--keep-derived-data"
+  ( cmd_release --slot "$slot" $keep >/dev/null ) || true
 }
 
 cmd_run() {
-  local lease
+  local lease keep=false sim="${PARENTODO_SIMULATOR_ID:-}" derived="${XCODEBUILD_DERIVED_DATA_PATH:-}"
+  if [ "${1:-}" = "--keep-derived-data" ]; then keep=true; shift; fi
   [ $# -ge 2 ] && [ "$1" = "--" ] || usage_error "run needs -- and a command"
   shift
   lease="$(cmd_acquire)" || exit $?
   eval "$lease"
-  export BUILD_SLOT PARENTODO_EMULATOR_PORT_OFFSET PARENTODO_SIMULATOR_ID XCODEBUILD_DERIVED_DATA_PATH
-  RUN_SLOT="$BUILD_SLOT"
+  export BUILD_SLOT PARENTODO_EMULATOR_PORT_OFFSET
+  export PARENTODO_SIMULATOR_ID="${sim:-$PARENTODO_SIMULATOR_ID}" XCODEBUILD_DERIVED_DATA_PATH="${derived:-$XCODEBUILD_DERIVED_DATA_PATH}"
+  RUN_SLOT="$BUILD_SLOT" KEEP_DERIVED_DATA="$keep"
   "$@"
 }
 
