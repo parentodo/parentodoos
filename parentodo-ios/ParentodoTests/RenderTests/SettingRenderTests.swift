@@ -14,7 +14,7 @@ struct SettingViewRenderTests {
         let view = SettingView(authRepository: auth, familyRepository: family, userRepository: user)
         let appState = RenderTestHelpers.makeAppState(flow: .main)
         let hosted = view.environment(appState).environment(store).frame(width: 393, height: 852)
-        let image = ImageRenderer(content: hosted).cgImage
+        let image = RenderTestHelpers.snapshot(hosted).cgImage
         #expect(image != nil)
     }
 
@@ -28,7 +28,7 @@ struct SettingViewRenderTests {
         let store = FamilyDataStore()
         let view = SettingView(authRepository: auth, familyRepository: family, userRepository: user, previewViewModel: vm)
         let hosted = view.environment(appState).environment(store).frame(width: 393, height: 852)
-        let image = ImageRenderer(content: hosted).cgImage
+        let image = RenderTestHelpers.snapshot(hosted).cgImage
         #expect(image != nil)
     }
 
