@@ -35,7 +35,7 @@ eval "$(./scripts/build-slot.sh acquire)"   # 수동 모드: 슬롯 임대, 아�
 ./scripts/build-slot.sh release             # 반납 + 슬롯 DerivedData 삭제
 ```
 
-acquire가 설정하는 변수: `BUILD_SLOT`, `PARENTODO_EMULATOR_PORT_OFFSET`, `PARENTODO_SIMULATOR_ID`, `XCODEBUILD_DERIVED_DATA_PATH`. 슬롯 상태는 `/tmp/parentodo-build-slots`에 기록되고 소유자 pid가 죽으면 다음 acquire가 회수한다. `/tmp` 여유가 `PARENTODO_BUILD_SLOT_MIN_FREE_GB`(기본 12)GB 미만이면 acquire가 실패한다.
+acquire가 설정하는 변수: `BUILD_SLOT`, `PARENTODO_EMULATOR_PORT_OFFSET`, `PARENTODO_SIMULATOR_ID`, `XCODEBUILD_DERIVED_DATA_PATH`. 슬롯 상태는 `/tmp/parentodo-build-slots`에 기록되고 소유자 pid가 죽으면 다음 acquire가 회수하지만, 수동 모드는 반드시 `release`로 끝낸다. 시작한 셸이 살아 있는 동안 슬롯은 임대 상태로 남는다. `/tmp` 여유가 `PARENTODO_BUILD_SLOT_MIN_FREE_GB`(기본 12)GB 미만이면 acquire가 실패한다.
 
 ### 완료 보고 정확성
 
