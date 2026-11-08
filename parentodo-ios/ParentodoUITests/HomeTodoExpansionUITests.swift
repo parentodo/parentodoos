@@ -12,7 +12,7 @@ final class HomeTodoExpansionUITests: LoginUITestBase {
         let completeButton = actionButton("Complete")
 
         // Row sits mid-list with room for the panel: expanding must not move it at all.
-        scroll(row, until: { $0 <= 340 }, direction: .up)
+        scroll(row, until: { $0 <= 200 }, direction: .up)
         let resting = row.frame
         tapRow(row)
         XCTAssertTrue(completeButton.waitForExistence(timeout: 10), "Expanded row should show the Complete action")
