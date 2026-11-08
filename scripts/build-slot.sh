@@ -1,10 +1,7 @@
 #!/bin/bash
-# Lease one of N parallel build slots so concurrent xcodebuild lanes never share
-# a DerivedData path, an emulator port set or a simulator.
-#
-# eval "$(./scripts/build-slot.sh acquire)" leases to the calling shell, which
-# holds it until exit; the lease also tracks the shell behind a $( ) fork.
-
+# Lease one of N parallel build slots so concurrent xcodebuild lanes never share a
+# DerivedData path, emulator port set or simulator. eval "$(./scripts/build-slot.sh
+# acquire)" leases to the calling shell, which holds it until exit.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -18,16 +15,15 @@ OFFSET_MAX=400
 OFFSET_STEP=10
 
 LOCK_HELD=false
-trap 'release_lock' EXIT
+trap '[ -z "${TMP_SLOT_DIR:-}" ] || rm -rf "$TMP_SLOT_DIR"; release_lock' EXIT
 
 usage() {
   cat <<'EOF'
 usage: build-slot.sh <command> [options]  (--help)
 
   acquire [--simulator UDID] [--slots N] [--json]
-      Lease the lowest free slot; print BUILD_SLOT, port offset, simulator
-      and DerivedData path. Slot count: --slots, else $PARENTODO_BUILD_SLOTS,
-      else 2. Offset: the smallest free multiple of 10 in 10..400.
+      Lease the lowest free slot (slots: --slots, else $PARENTODO_BUILD_SLOTS, else
+      2); print BUILD_SLOT, port offset, simulator and DerivedData path.
 
   release [--slot N] [--keep-derived-data]   free this shell's slot, delete
       its DerivedData unless --keep-derived-data.
@@ -35,8 +31,8 @@ usage: build-slot.sh <command> [options]  (--help)
   status [--json]                            show every slot as free or leased.
 
 Exit codes: 2 no free slot, offset or simulator, or lock timeout; 3 free disk
-below $PARENTODO_BUILD_SLOT_MIN_FREE_GB (default 12) GB; 4 usage error;
-5 release refused because a live xcodebuild uses the slot's DerivedData.
+below $PARENTODO_BUILD_SLOT_MIN_FREE_GB (default 12) GB; 4 usage error; 5 release
+refused because a live xcodebuild uses the slot's DerivedData.
 EOF
 }
 
@@ -227,14 +223,18 @@ process.stdin.on("end", () => {
 
 write_slot() {
   local n="$1" offset="$2" simulator="$3" derived="$4" dir="$STATE_DIR/slot-$n"
-  mkdir -p "$dir"
-  printf '%s\n' "$PPID" > "$dir/owner"
-  printf '%s\n' "$(ps -o ppid= -p "$PPID" 2>/dev/null | awk '{ print $1 }' || true)" > "$dir/owner_parent"
-  printf '%s\n' "$REPO_DIR" > "$dir/repo"
-  printf '%s\n' "$offset" > "$dir/offset"
-  printf '%s\n' "$simulator" > "$dir/simulator"
-  printf '%s\n' "$derived" > "$dir/derived_data"
-  printf '%s\n' "$(date +%s)" > "$dir/acquired_at"
+  TMP_SLOT_DIR="$STATE_DIR/.slot-$n.$$"
+  mkdir -p "$TMP_SLOT_DIR"
+  printf '%s\n' "$PPID" > "$TMP_SLOT_DIR/owner"
+  printf '%s\n' "$(ps -o ppid= -p "$PPID" 2>/dev/null | awk '{ print $1 }' || true)" > "$TMP_SLOT_DIR/owner_parent"
+  printf '%s\n' "$REPO_DIR" > "$TMP_SLOT_DIR/repo"
+  printf '%s\n' "$offset" > "$TMP_SLOT_DIR/offset"
+  printf '%s\n' "$simulator" > "$TMP_SLOT_DIR/simulator"
+  printf '%s\n' "$derived" > "$TMP_SLOT_DIR/derived_data"
+  printf '%s\n' "$(date +%s)" > "$TMP_SLOT_DIR/acquired_at"
+  # Publish the finished record in one rename so status never sees a partial slot.
+  rm -rf "$dir"
+  mv "$TMP_SLOT_DIR" "$dir" || { rm -rf "$TMP_SLOT_DIR"; return 1; }
 }
 
 cmd_acquire() {

@@ -340,6 +340,32 @@ test("a slot whose owner pid is dead is reclaimed", (t) => {
   assert.match(readField(fixture, 1, "acquired_at"), /^[0-9]+$/);
 });
 
+test("a partially written slot record is reported free and reclaimed by acquire", (t) => {
+  const fixture = makeFixture(t);
+  writeSlot(fixture, 1, { repo: fs.realpathSync(fixture.repo) });
+
+  const status = run(fixture, ["status", "--json"]);
+  assert.equal(status.status, 0, status.stderr);
+  assert.equal(JSON.parse(status.stdout).slots[0].state, "free");
+
+  const acquired = run(fixture, ["acquire", "--slots", "1", "--simulator", UDID]);
+  assert.equal(acquired.status, 0, acquired.stdout + acquired.stderr);
+  const values = parseAssignments(acquired.stdout);
+  assert.equal(values.BUILD_SLOT, "1");
+  assert.equal(values.PARENTODO_EMULATOR_PORT_OFFSET, "10");
+  assertAlivePid(readField(fixture, 1, "owner"));
+  assert.equal(readField(fixture, 1, "simulator"), UDID);
+  assert.equal(readField(fixture, 1, "offset"), "10");
+});
+
+test("acquire leaves no temporary slot directory in the state dir", (t) => {
+  const fixture = makeFixture(t);
+  const result = run(fixture, ["acquire", "--simulator", UDID]);
+  assert.equal(result.status, 0, result.stderr);
+  const leftovers = fs.readdirSync(fixture.stateDir).filter((name) => name.startsWith(".slot-"));
+  assert.deepEqual(leftovers, []);
+});
+
 test("release removes the record and the derived data directory", (t) => {
   const fixture = makeFixture(t);
   assert.equal(run(fixture, ["acquire", "--simulator", UDID]).status, 0);
