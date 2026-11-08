@@ -112,8 +112,8 @@ final class LoginOnboardingUITests: LoginUITestBase {
 
         assertGuideTodosVisibleOnHome()
 
-        // An expanded row owns the floating tab bar's band (HomeViewLayout.bottomBarClearance),
-        // so its actions must stay clear of the bar instead of scrolling under it.
+        // The expanded row is scrolled to a top anchor so its action panel stays visible;
+        // the list end reserves the floating tab bar's band, and the row must not scroll under it.
         let todoRowPredicate = NSPredicate(format: "identifier BEGINSWITH %@", "todo-row-")
         let firstTodoRow = app.descendants(matching: .any).matching(todoRowPredicate).firstMatch
         XCTAssertTrue(firstTodoRow.waitForExistence(timeout: 10), "A Home todo row is required for the expansion check")

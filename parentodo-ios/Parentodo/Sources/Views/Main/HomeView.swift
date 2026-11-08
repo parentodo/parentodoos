@@ -206,7 +206,7 @@ extension HomeView {
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(350))
                 withAnimation(.spring()) {
-                    proxy.scrollTo(scrollTarget, anchor: .bottom)
+                    proxy.scrollTo(scrollTarget, anchor: .top)
                 }
             }
         }
