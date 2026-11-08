@@ -358,6 +358,89 @@ test("release removes the record and the derived data directory", (t) => {
   assert.equal(fs.existsSync(derived), false);
 });
 
+test("acquire and release in one bash -c free the slot and its derived data", (t) => {
+  const fixture = makeFixture(t);
+  const command = [
+    `eval "$(${shq(fixture.script)} acquire)"`,
+    `mkdir -p "$XCODEBUILD_DERIVED_DATA_PATH"`,
+    `head -c 4000000 /dev/zero > "$XCODEBUILD_DERIVED_DATA_PATH/build.db"`,
+    `${shq(fixture.script)} release`,
+    `printf 'RELEASE_RC=%s\\n' $?`,
+  ].join("; ");
+  const result = spawnSync("bash", ["-c", command], {
+    encoding: "utf8",
+    env: envFor(fixture, { FAKE_SIMCTL_JSON: fixture.simctl }),
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /released slot 1/);
+  const megabytes = /(\d+) MB reclaimed/.exec(result.stdout);
+  assert.ok(megabytes, `no reclaimed size in: ${result.stdout}`);
+  assert.ok(Number(megabytes[1]) >= 1, `unexpected reclaimed size: ${result.stdout}`);
+  assert.match(result.stdout, /RELEASE_RC=0/);
+  assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-1")), false);
+  assert.equal(fs.existsSync(derivedPath(fixture, 1)), false);
+});
+
+test("release without --slot frees only the shell that acquired the slot", async (t) => {
+  const fixture = makeFixture(t);
+  const env = { FAKE_SIMCTL_JSON: fixture.simctl };
+  const first = startLane(fixture, 300, env);
+  t.after(() => stopLane(first));
+  await first.ready;
+  assert.equal(parseAssignments(first.stdout()).BUILD_SLOT, "1");
+
+  const command = [
+    `eval "$(${shq(fixture.script)} acquire)"`,
+    `printf 'SECOND_SLOT=%s\\n' "$BUILD_SLOT"`,
+    `mkdir -p "$XCODEBUILD_DERIVED_DATA_PATH"`,
+    `printf 'x\\n' > "$XCODEBUILD_DERIVED_DATA_PATH/build.db"`,
+    `${shq(fixture.script)} release`,
+    `printf 'RELEASE_RC=%s\\n' $?`,
+  ].join("; ");
+  const second = spawnSync("bash", ["-c", command], { encoding: "utf8", env: envFor(fixture, env) });
+
+  assert.equal(second.status, 0, second.stderr);
+  assert.match(second.stdout, /SECOND_SLOT=2/);
+  assert.match(second.stdout, /released slot 2/);
+  assert.match(second.stdout, /RELEASE_RC=0/);
+  assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-2")), false);
+  assert.equal(fs.existsSync(derivedPath(fixture, 2)), false);
+  assert.ok(fs.existsSync(path.join(fixture.stateDir, "slot-1")), "first slot record was removed");
+
+  const status = run(fixture, ["status", "--json"]);
+  assert.equal(status.status, 0, status.stderr);
+  const slots = JSON.parse(status.stdout).slots;
+  assert.equal(slots[0].state, "leased");
+  assert.equal(slots[1].state, "free");
+});
+
+test("release reports 0 MB for a derived data path outside the slot pattern", (t) => {
+  const fixture = makeFixture(t);
+  const unrelated = "/tmp/wt-unrelated-slot1";
+  fs.rmSync(unrelated, { recursive: true, force: true });
+  t.after(() => fs.rmSync(unrelated, { recursive: true, force: true }));
+  fs.mkdirSync(unrelated, { recursive: true });
+  fs.writeFileSync(path.join(unrelated, "build.db"), Buffer.alloc(1024 * 1024));
+  writeSlot(fixture, 1, {
+    owner: process.pid,
+    owner_parent: process.ppid,
+    repo: fs.realpathSync(fixture.repo),
+    offset: 10,
+    simulator: UDID,
+    derived_data: unrelated,
+    acquired_at: Math.floor(Date.now() / 1000),
+  });
+
+  const result = run(fixture, ["release", "--slot", "1"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /released slot 1, 0 MB reclaimed/);
+  assert.doesNotMatch(result.stdout, /1 MB reclaimed/);
+  assert.match(result.stderr, /not deleting unverified derived data path: \/tmp\/wt-unrelated-slot1/);
+  assert.ok(fs.existsSync(unrelated), "unrelated derived data was deleted");
+  assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-1")), false);
+});
+
 test("release --keep-derived-data keeps the derived data directory", (t) => {
   const fixture = makeFixture(t);
   assert.equal(run(fixture, ["acquire", "--simulator", UDID]).status, 0);

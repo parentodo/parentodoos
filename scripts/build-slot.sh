@@ -3,8 +3,7 @@
 # a DerivedData path, an emulator port set or a simulator.
 #
 # eval "$(./scripts/build-slot.sh acquire)" leases to the calling shell, which
-# holds the slot until it exits: through $( ) the owner is a short-lived fork,
-# so the lease also tracks its shell parent.
+# holds it until exit; the lease also tracks the shell behind a $( ) fork.
 
 set -euo pipefail
 
@@ -308,7 +307,10 @@ slot_owned_by() {
   for dir in "$STATE_DIR"/slot-*; do
     [ -d "$dir" ] || continue
     n="${dir##*/slot-}"
-    [ "$(slot_field "$n" owner)" = "$pid" ] || continue
+    if [ "$pid" != "$(slot_field "$n" owner)" ] &&
+      [ "$pid" != "$(slot_field "$n" owner_parent)" ]; then
+      continue
+    fi
     at="$(slot_field "$n" acquired_at)"
     case "$at" in
       ''|*[!0-9]*) at=0 ;;
@@ -339,13 +341,11 @@ live_xcodebuild_users() {
 }
 
 reclaim_derived_data() {
-  local slot="$1" path="$2" kb
+  local slot="$1" path="$2" name kb
+  name="$(slot_field "$slot" repo)"
+  name="$(basename "${name:-$REPO_DIR}")"
   case "$path" in
-    */../*|*/..)
-      echo "build-slot: not deleting a derived data path with '..': $path" >&2
-      return 0
-      ;;
-    /tmp/wt-*-slot"$slot") ;;
+    /tmp/wt-"$name"-slot"$slot") ;;
     *)
       echo "build-slot: not deleting unverified derived data path: $path" >&2
       return 0
@@ -353,6 +353,9 @@ reclaim_derived_data() {
   esac
   [ -e "$path" ] || return 0
   kb="$(du -sk "$path" | awk '{ print $1 }')"
+  case "$kb" in
+    ''|*[!0-9]*) kb=0 ;;
+  esac
   rm -rf "$path"
   printf '%s' "$((kb / 1024))"
 }
@@ -397,8 +400,10 @@ cmd_release() {
   fi
 
   if [ "$keep" = false ] && [ -n "$derived" ]; then
-    reclaimed="$(reclaim_derived_data "$slot" "$derived" || true)"
-    [ -n "$reclaimed" ] || reclaimed=0
+    reclaimed="$(reclaim_derived_data "$slot" "$derived")" || reclaimed=0
+    case "$reclaimed" in
+      ''|*[!0-9]*) reclaimed=0 ;;
+    esac
   fi
   rm -rf "$dir"
 
