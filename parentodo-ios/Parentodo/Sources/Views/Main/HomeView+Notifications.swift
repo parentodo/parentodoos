@@ -35,6 +35,7 @@ extension HomeView {
         store.clearHomeFilters()
         notificationViewModel.targetTodoID = todo.id
         expandedTodoId = todo.id
+        expandedRowNeedsBand = false
         isRescheduleExpanded = true
         if action == .done { beginNotificationCompletion(todo, intentID: intent.id) }
         await Task.yield()
@@ -106,7 +107,7 @@ extension HomeView {
                 lifecycleViewModel: lifecycleViewModel, store: store,
                 onExpand: { expandTodo(todo.id, scrollTarget: notificationViewModel.rowID(for: todo), proxy: proxy) },
                 onScheduleEdit: { scheduleEditTodo = todo }, onComplete: completeTodo,
-                onCollapse: collapseExpandedTodo
+                onCollapse: collapseExpandedTodo, reservesBottomBand: expandedRowNeedsBand
             )
             .task(id: notificationDeliveryKey) { acknowledgeVisibleNotification(todo) }
         }

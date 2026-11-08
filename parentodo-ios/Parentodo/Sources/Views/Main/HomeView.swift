@@ -11,6 +11,8 @@ struct HomeView: View {
     @Binding var showFilter: Bool
     @State var isRescheduleExpanded = false
     @State var expandedTodoId: String?
+    @State var expandedRowNeedsBand = false
+    @State var scrollMetrics = HomeScrollMetrics()
     @State var lifecycleViewModel: TodoLifecycleViewModel
     @State var scheduleEditTodo: Todo?
     @State private var completionUndoPrompt: CompletionUndoPrompt?
@@ -160,7 +162,10 @@ private extension HomeView {
 
 extension HomeView {
     func collapseExpandedTodo() {
-        withAnimation(.spring()) { expandedTodoId = nil }
+        withAnimation(.spring()) {
+            expandedTodoId = nil
+            expandedRowNeedsBand = false
+        }
     }
 
     func completeTodo(_ todo: Todo) {
@@ -201,13 +206,20 @@ extension HomeView {
         let isOpening = expandedTodoId != id
         withAnimation(.spring()) {
             expandedTodoId = isOpening ? id : nil
+            expandedRowNeedsBand = false
         }
-        if isOpening {
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(350))
-                withAnimation(.spring()) {
-                    proxy.scrollTo(scrollTarget, anchor: .top)
-                }
+        guard isOpening else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard expandedTodoId == id else { return }
+            let metrics = scrollMetrics
+            let overflow = metrics.expandedPanelBottom - (metrics.viewportHeight - DSSpacing.screenMarginMd)
+            guard overflow > 0 else { return }
+            expandedRowNeedsBand = true
+            try? await Task.sleep(for: .milliseconds(100))
+            guard expandedTodoId == id else { return }
+            withAnimation(.spring()) {
+                proxy.scrollTo(HomeViewLayout.expandedPanelBottomAnchor(scrollTarget), anchor: .bottom)
             }
         }
     }

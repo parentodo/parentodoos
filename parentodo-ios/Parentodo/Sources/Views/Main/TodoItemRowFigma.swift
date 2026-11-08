@@ -19,6 +19,7 @@ struct TodoItemRowFigma: View {
     let isSaving: Bool
     var isSelectionMode: Bool = false
     var isSelected: Bool = false
+    var reservesBottomBand: Bool = false
     var onToggleSelect: (() -> Void)?
 
     init(todo: Todo, rowID: String, memberName: String?) {
@@ -38,7 +39,7 @@ struct TodoItemRowFigma: View {
         onExpand: (() -> Void)?, onScheduleEdit: (() -> Void)?, onDelete: (() -> Void)?,
         onArchive: (() -> Void)?, onComplete: (() -> Void)?, intervalStatus: IntervalStatus,
         isSaving: Bool = false, isSelectionMode: Bool = false, isSelected: Bool = false,
-        onToggleSelect: (() -> Void)? = nil
+        reservesBottomBand: Bool = false, onToggleSelect: (() -> Void)? = nil
     ) {
         self.todo = todo
         self.displayTitle = displayTitle
@@ -58,6 +59,7 @@ struct TodoItemRowFigma: View {
         self.isSaving = isSaving
         self.isSelectionMode = isSelectionMode
         self.isSelected = isSelected
+        self.reservesBottomBand = reservesBottomBand
         self.onToggleSelect = onToggleSelect
     }
 
@@ -66,7 +68,11 @@ struct TodoItemRowFigma: View {
     var body: some View {
         VStack(spacing: .zero) {
             todoRowContent
-            if isExpanded { expansionPanel }
+            if isExpanded {
+                expansionPanel
+                panelBottomProbe
+                if reservesBottomBand { bottomBand }
+            }
             Divider().padding(.leading, isExpanded ? DSSpacing.screenMarginMd : HomeViewLayout.expandedDividerInset)
         }
         .id(rowID)
@@ -184,6 +190,27 @@ private extension TodoItemRowFigma {
         )
         .background(Color.onboardingSurface)
         .transition(.opacity)
+    }
+
+    var panelBottomProbe: some View {
+        Color.clear
+            .frame(height: 1)
+            .background(
+                GeometryReader { geometry in
+                    Color.clear.preference(
+                        key: HomeExpandedPanelBottomKey.self,
+                        value: geometry.frame(in: .named(HomeViewLayout.scrollSpace)).maxY
+                    )
+                }
+            )
+    }
+
+    /// Scroll target below the panel, mounted only when the list has to move. Landing its
+    /// bottom edge on the viewport bottom keeps the action row clear of the tab bar.
+    var bottomBand: some View {
+        Color.clear
+            .frame(height: DSSpacing.screenMarginMd)
+            .id(HomeViewLayout.expandedPanelBottomAnchor(rowID))
     }
 
     var scheduleDate: some View {

@@ -3,9 +3,9 @@ import SwiftUI
 enum HomeViewLayout {
     static let compactTextSpacing: CGFloat = 2
     static let adHeight: CGFloat = 62
-    /// Bottom band the iOS 26 floating tab bar occupies. Applied once at the list end: an
-    /// expanded row is scrolled to a top anchor, so it no longer reserves the band itself.
+    /// Bottom band the iOS 26 floating tab bar occupies, reserved once at the list end.
     static let bottomBarClearance: CGFloat = 80
+    static let scrollSpace = "homeTodoScroll"
     static let sectionVerticalInset: CGFloat = 10
     static let todoDateMinimumSize: CGFloat = 44
     static let expandedDividerInset: CGFloat = 64
@@ -13,6 +13,22 @@ enum HomeViewLayout {
     static let selectionCircleInset: CGFloat = 14
     static let selectionShift: CGFloat = 32
     static let selectionActionButtonWidth: CGFloat = 154
+
+    static func expandedPanelBottomAnchor(_ rowID: String) -> String { "\(rowID):panelBottom" }
+}
+
+/// Bottom edge of the expanded panel in the scroll viewport, so HomeView can scroll only
+/// when the panel does not fit below its row.
+struct HomeExpandedPanelBottomKey: PreferenceKey {
+    static let defaultValue: CGFloat = .greatestFiniteMagnitude
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = min(value, nextValue()) }
+}
+
+/// Geometry carrier for the expanded panel. A plain class keeps the per-scroll-frame
+/// updates from invalidating HomeView.
+final class HomeScrollMetrics {
+    var expandedPanelBottom: CGFloat = .greatestFiniteMagnitude
+    var viewportHeight: CGFloat = .greatestFiniteMagnitude
 }
 
 struct IdentifiedTodoRow: Identifiable {
@@ -39,6 +55,7 @@ struct HomeTodoRow: View {
     let onCollapse: () -> Void
     var isSelectionMode: Bool = false
     var isSelected: Bool = false
+    var reservesBottomBand: Bool = false
     var onToggleSelect: (() -> Void)?
 
     var body: some View {
@@ -69,6 +86,7 @@ struct HomeTodoRow: View {
             isSaving: store.mutationReadiness(for: todo.id).isSaving,
             isSelectionMode: isSelectionMode,
             isSelected: isSelected,
+            reservesBottomBand: reservesBottomBand,
             onToggleSelect: onToggleSelect
         )
         .disabled(!store.mutationReadiness(for: todo.id).isReady)
