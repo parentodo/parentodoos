@@ -9,6 +9,7 @@
 - `check-doc-source-paths.sh`: 문서에 적힌 `parentodo-ios/Parentodo/Sources/*.swift` 경로가 실제로 존재하는지 검사한다. pre-commit hook이 호출한다.
 - `local-dev.sh`: Firebase emulator와 앱 실행 진입점.
 - `emulator-lib.sh`: Auth/Firestore emulator 시작/재사용 공통 로직.
+- `build-slot.sh`: 병렬 빌드 슬롯 임대. acquire가 슬롯 번호, 에뮬레이터 포트 오프셋, 시뮬레이터, DerivedData 경로를 환경변수로 출력하고 release가 반납한다. 상세: [[policies/operations/local-build-deploy]].
 - `validate-*.js`, `extract-*.js`, `render-*.js`: 문서/데이터 모델 검증용 Node 스크립트. 같은 이름의 `*.test.js`와 함께 유지한다.
 - `generate-tokens.js`: `tokens/tokens.json`에서 `DSColor`/`DSFont`/`DSDimension`을 생성한다. `--check`는 checked-in 출력이 소스와 어긋나면 실패하며, preflight가 이를 호출한다.
 - `check-split-equivalence.js`: base/head 두 ref를 비교해 base에 있던 테스트 이름이 head에서 사라졌거나 suite struct가 두 파일에 중복 선언되면 실패한다. preflight check 19가 merge base와 HEAD로 호출한다.

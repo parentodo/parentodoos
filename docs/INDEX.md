@@ -59,7 +59,7 @@
 - [[policies/operations/modularity-budget]] — 파일 도메인 예산 가드와 예외 6개
 - [[policies/operations/domain-split-program]] — 도메인 분할 프로그램 마감 기록(분할 목록·가드 5개·예외 6개·함정)
 - [[policies/operations/firebase-deploy]] — Firebase 프로젝트·Rules 배포와 Firestore REST 직접 조회
-- [[policies/operations/local-build-deploy]] — 로컬 빌드·배포 명령, 디스크 여유 규칙, 완료 보고 정확성
+- [[policies/operations/local-build-deploy]] — 로컬 빌드·배포 명령, 빌드 슬롯(build-slot.sh), 디스크 여유 규칙, 완료 보고 정확성
 - [[policies/operations/firebase-emulator]] — 에뮬레이터 실행·로그인·알려진 함정
 - [[policies/operations/firebase-emulator-testing]] — 에뮬레이터 기반 테스트 작성·실행 규칙
 - [[policies/operations/worktree-rules]] — worktree 분기 규칙과 병렬 에이전트 격리
