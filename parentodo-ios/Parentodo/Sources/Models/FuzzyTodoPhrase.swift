@@ -103,7 +103,9 @@ extension FuzzyTodoPhrase {
         )
         guard time.relativeMonth == nil else { return time }
         if time.explicitMonth == nil {
-            time.explicitMonth = consumeMonthNumber(from: &body)
+            var year = time.year
+            time.explicitMonth = consumeMonthNumber(from: &body, year: &year)
+            time.year = year
         }
         return time
     }
@@ -210,9 +212,9 @@ private extension FuzzyTodoPhrase {
         return (year, month)
     }
 
-    static func consumeMonthNumber(from body: inout String) -> Int? {
+    static func consumeMonthNumber(from body: inout String, year: inout Int?) -> Int? {
         for entry in FuzzyTodoVocabulary.monthNames where consume(entry.token, from: &body) {
-            if let year = consumeBareYear(from: &body) { _ = year }
+            if year == nil { year = consumeBareYear(from: &body) }
             return entry.month
         }
         for marker in ["월", "月"] {
@@ -291,6 +293,11 @@ private extension FuzzyTodoPhrase {
     }
 
     static func stripTrailingParticle(_ text: String) -> String {
+        for word in FuzzyTodoVocabulary.englishTrailingWords where text.hasSuffix(word) {
+            let rest = text.dropLast(word.count)
+            guard rest.last?.isWhitespace == true else { continue }
+            return String(rest).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         for particle in FuzzyTodoVocabulary.trailingParticles
         where text.hasSuffix(particle) {
             return String(text.dropLast(particle.count))
