@@ -41,16 +41,22 @@ enum FuzzyTodoCaptureOutcome {
 
 enum FuzzyTodoCaptureFlow {
     static func run(_ request: String, year: Int?) async -> FuzzyTodoCaptureOutcome {
+        let plan: FuzzyTodoCapturePlan
         do {
-            let plan = try FuzzyTodoPhrase.parse(request, today: .now, explicitYear: year)
-            let submitted = try await FuzzyTodoCaptureRuntime.submit(
-                FuzzyTodoPhrase.request(for: plan, today: .now)
-            )
-            return submitted ? .saved(plan) : .appNotReady
+            plan = try FuzzyTodoPhrase.parse(request, today: .now, explicitYear: year)
         } catch FuzzyTodoPhraseError.missingYear {
             return .needsYear
         } catch {
             return .unrecognized
+        }
+
+        do {
+            let submitted = try await FuzzyTodoCaptureRuntime.submit(
+                FuzzyTodoPhrase.request(for: plan, today: .now)
+            )
+            return submitted ? .saved(plan) : .appNotReady
+        } catch {
+            return .failed
         }
     }
 
