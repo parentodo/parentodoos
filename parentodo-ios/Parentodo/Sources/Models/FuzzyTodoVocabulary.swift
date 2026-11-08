@@ -68,6 +68,7 @@ enum FuzzyTodoVocabulary {
     ]
 
     static let trailingParticles: [String] = ["에는", "에"]
+    static let englishTrailingWords: [String] = ["in", "on", "at", "for"]
 
     static let koreanParticleFollowers: Set<Character> = [
         "에", "는", "은", "도", "만", "까", "부", "로", "으", "의", "이", "쯤", "경", "무"
