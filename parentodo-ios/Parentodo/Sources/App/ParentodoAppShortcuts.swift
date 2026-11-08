@@ -12,5 +12,14 @@ struct ParentodoAppShortcuts: AppShortcutsProvider {
             shortTitle: "말로 할 일 추가",
             systemImageName: "calendar.badge.plus"
         )
+        AppShortcut(
+            intent: OpenParentodoIntent(),
+            phrases: [
+                "\(.applicationName) 열기",
+                "\(.applicationName) 실행"
+            ],
+            shortTitle: "ParenTodo 열기",
+            systemImageName: "house"
+        )
     }
 }
