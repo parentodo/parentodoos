@@ -94,12 +94,80 @@ struct LayoutMarginInvariantTests {
     }
 }
 
+// MARK: - Login card surface
+
+@Suite("Login card surface")
+@MainActor
+struct LoginCardSurfaceTests {
+
+    /// The card is a custom bottom surface on a Duo-like wide window with an 85pt system bar on the
+    /// right. Its surface must reach both physical edges while its controls stay in the usable area.
+    @Test("the surface reaches the display edge under the side column")
+    func surfaceBleedsUnderSideColumn() {
+        let auth = MockAuthRepository()
+        let viewModel = LoginViewModel(
+            authRepository: auth,
+            userRepository: MockUserRepository(),
+            geoRepository: MockGeoRepository()
+        )
+        let appState = RenderTestHelpers.makeAppState(flow: .login)
+        let view = LoginView(viewModel: viewModel, authRepository: auth).environment(appState)
+        let size = CGSize(width: 951, height: 669)
+        let render = LayoutRender.make(
+            view,
+            size: size,
+            safeArea: UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 85)
+        )
+        guard let cgImage = render.image.cgImage else {
+            Issue.record("no image")
+            return
+        }
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        UIColor(Color.onboardingCream).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        let cream = (Int(red * 255), Int(green * 255), Int(blue * 255))
+        let scale = Int(render.image.scale)
+        let row = (cgImage.height - 30 * scale)
+        let left = LayoutRender.pixel(cgImage, x: 1, y: row)
+        let right = LayoutRender.pixel(cgImage, x: cgImage.width - 2, y: row)
+        #expect(
+            SurfaceScanner.isColor(left, cream),
+            "left edge of the card row should be the card surface, got \(left)"
+        )
+        #expect(
+            SurfaceScanner.isColor(right, cream),
+            "right edge of the card row should be the card surface under the 85pt bar, got \(right)"
+        )
+    }
+}
+
+enum SurfaceScanner {
+    static func isColor(_ pixel: (Int, Int, Int), _ target: (Int, Int, Int)) -> Bool {
+        abs(pixel.0 - target.0) <= 6 && abs(pixel.1 - target.1) <= 6 && abs(pixel.2 - target.2) <= 6
+    }
+}
+
 // MARK: - Rendering
 
 enum LayoutRender {
     struct Result {
         let image: UIImage
         let safeArea: UIEdgeInsets
+    }
+
+    static func pixel(_ image: CGImage, x: Int, y: Int) -> (Int, Int, Int) {
+        var buffer = [UInt8](repeating: 0, count: 4)
+        guard let context = CGContext(
+            data: &buffer,
+            width: 1,
+            height: 1,
+            bitsPerComponent: 8,
+            bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return (-1, -1, -1) }
+        context.translateBy(x: CGFloat(-x), y: CGFloat(y - image.height + 1))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return (Int(buffer[0]), Int(buffer[1]), Int(buffer[2]))
     }
 
     @MainActor
