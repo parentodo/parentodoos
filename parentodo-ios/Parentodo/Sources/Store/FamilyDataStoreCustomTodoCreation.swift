@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Custom Todo Creation
 
-struct CustomTodoCreationRequest {
+struct CustomTodoCreationRequest: Sendable {
     let title: String
     let memberIds: [String]
     let subjectKind: SubjectKind

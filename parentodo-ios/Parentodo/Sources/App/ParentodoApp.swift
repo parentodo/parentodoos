@@ -55,6 +55,7 @@ struct ParentodoApp: App {
         _familyDataStore = State(initialValue: FamilyDataStore(
             todoRepo: todoRepository, familyRepo: familyRepository, userRepo: userRepository
         ))
+        FuzzyTodoCaptureRuntime.capture = _familyDataStore.wrappedValue
     }
 }
 
