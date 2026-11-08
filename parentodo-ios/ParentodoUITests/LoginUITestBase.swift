@@ -11,7 +11,7 @@ class LoginUITestBase: XCTestCase {
         continueAfterFailure = false
         try UITestEmulator.resetAndSeed()
         addUIInterruptionMonitor(withDescription: "App Tracking Transparency") { alert in
-            let denyButton = alert.buttons["Ask App Not to Track"]
+            let denyButton = alert.buttons["Ask App Not to Track"].firstMatch
             guard denyButton.exists else { return false }
             denyButton.tap()
             return true
@@ -48,7 +48,7 @@ class LoginUITestBase: XCTestCase {
         guard appears else { return }
 
         let alert = appAlert.exists ? appAlert : springboard.alerts.firstMatch
-        let deny = alert.buttons["Ask App Not to Track"]
+        let deny = alert.buttons["Ask App Not to Track"].firstMatch
         if deny.exists {
             deny.tap()
             return
@@ -88,9 +88,16 @@ class LoginUITestBase: XCTestCase {
         emailField.tap()
         emailField.typeText("test@test.com")
 
-        // Send sign-in link
+        // Send sign-in link. The button stays disabled until the typed email reaches the
+        // view model, and a tap on a disabled element is dropped - which is what made the
+        // login pass fail on iOS 27.3, where the state update lands later.
         let sendBtn = app.buttons["login-send-link-button"]
         XCTAssertTrue(sendBtn.waitForExistence(timeout: 5), "Send sign-in link button not found")
+        let enabled = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "isEnabled == true"),
+            object: sendBtn
+        )
+        XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 10), .completed, "Send button never enabled")
         sendBtn.tap()
 
         // Sign in with password (may take time for emulator roundtrip)
