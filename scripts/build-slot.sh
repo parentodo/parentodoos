@@ -1,0 +1,494 @@
+#!/bin/bash
+# Lease one of N parallel build slots so concurrent xcodebuild lanes never share
+# a DerivedData path, an emulator port set or a simulator.
+#
+# Usage:
+#   eval "$(./scripts/build-slot.sh acquire)"
+#   ./scripts/build-slot.sh release [--slot N]
+#   ./scripts/build-slot.sh status [--json]
+#
+# The lease belongs to the process that ran acquire ($PPID), not to this script:
+# a slot whose owner exits is free again and the next acquire reclaims it.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd -P)"
+STATE_DIR="${PARENTODO_BUILD_SLOT_STATE_DIR:-/tmp/parentodo-build-slots}"
+LOCK_DIR="$STATE_DIR/lock"
+LOCK_TIMEOUT_SECONDS=30
+PORT_BASES=(9099 8080 5001 4000)
+OFFSET_MIN=10
+OFFSET_MAX=400
+OFFSET_STEP=10
+
+LOCK_HELD=false
+trap 'release_lock' EXIT
+
+usage() {
+  cat <<'EOF'
+usage: build-slot.sh <command> [options]
+
+  acquire [--simulator UDID] [--slots N] [--json]
+      Lease the lowest free slot and print
+        BUILD_SLOT=<N>
+        PARENTODO_EMULATOR_PORT_OFFSET=<offset>
+        PARENTODO_SIMULATOR_ID=<udid>
+        XCODEBUILD_DERIVED_DATA_PATH=/tmp/wt-<worktree>-slot<N>
+      Slot count: --slots, else $PARENTODO_BUILD_SLOTS, else 2.
+      Emulator port offset: the smallest free multiple of 10 in 10..400.
+
+  release [--slot N] [--keep-derived-data]
+      Free the slot leased to this shell (or --slot N) and delete its
+      DerivedData unless --keep-derived-data is passed.
+
+  status [--json]
+      Show every slot as free or leased.
+
+  --help
+
+Exit codes: 2 no free slot, offset or simulator, or lock timeout; 3 free disk
+below $PARENTODO_BUILD_SLOT_MIN_FREE_GB (default 12) GB; 4 usage error;
+5 release refused because a live xcodebuild uses the slot's DerivedData.
+EOF
+}
+
+usage_error() {
+  echo "build-slot: $1" >&2
+  echo "build-slot: run '$0 --help' for usage" >&2
+  exit 4
+}
+
+pid_alive() {
+  local pid="${1:-}"
+  case "$pid" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  kill -0 "$pid" 2>/dev/null
+}
+
+slot_field() {
+  local file="$STATE_DIR/slot-$1/$2"
+  if [ -f "$file" ]; then
+    cat "$file" 2>/dev/null || true
+  fi
+}
+
+slot_is_live() {
+  local n="$1"
+  if [ ! -d "$STATE_DIR/slot-$n" ]; then
+    return 1
+  fi
+  pid_alive "$(slot_field "$n" owner)"
+}
+
+release_lock() {
+  if [ "$LOCK_HELD" = true ]; then
+    rm -rf "$LOCK_DIR"
+    LOCK_HELD=false
+  fi
+}
+
+acquire_lock() {
+  local waited=0 holder
+  mkdir -p "$STATE_DIR"
+  while ! mkdir "$LOCK_DIR" 2>/dev/null; do
+    holder="$(cat "$LOCK_DIR/holder" 2>/dev/null || true)"
+    if [ -n "$holder" ] && ! pid_alive "$holder"; then
+      rm -rf "$LOCK_DIR"
+      continue
+    fi
+    if [ "$waited" -ge "$LOCK_TIMEOUT_SECONDS" ]; then
+      echo "build-slot: lock is held by ${holder:-an unidentified pid} after ${LOCK_TIMEOUT_SECONDS}s" >&2
+      return 1
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+  printf '%s\n' "$$" > "$LOCK_DIR/holder"
+  LOCK_HELD=true
+}
+
+resolve_max_slots() {
+  local raw="${1:-${PARENTODO_BUILD_SLOTS:-2}}"
+  case "$raw" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  raw=$((10#$raw))
+  [ "$raw" -ge 1 ] || return 1
+  printf '%s' "$raw"
+}
+
+valid_udid() {
+  [[ "$1" =~ ^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$ ]]
+}
+
+check_disk() {
+  local min_gb="${PARENTODO_BUILD_SLOT_MIN_FREE_GB:-12}" available_kb
+  case "$min_gb" in
+    ''|*[!0-9]*) usage_error "PARENTODO_BUILD_SLOT_MIN_FREE_GB must be a whole number of GB" ;;
+  esac
+  available_kb="$(df -k /tmp | awk 'NR == 2 { print $4 }')"
+  case "$available_kb" in
+    ''|*[!0-9]*) echo "build-slot: cannot read free space on /tmp" >&2; return 1 ;;
+  esac
+  if [ "$available_kb" -lt "$((min_gb * 1024 * 1024))" ]; then
+    echo "build-slot: only $((available_kb / 1024 / 1024)) GB free on /tmp, ${min_gb} GB required" >&2
+    return 1
+  fi
+}
+
+reclaim_dead_slots() {
+  local max="$1" n
+  for ((n = 1; n <= max; n++)); do
+    if [ -d "$STATE_DIR/slot-$n" ] && ! slot_is_live "$n"; then
+      rm -rf "$STATE_DIR/slot-$n"
+    fi
+  done
+}
+
+lowest_free_slot() {
+  local max="$1" n
+  for ((n = 1; n <= max; n++)); do
+    if ! slot_is_live "$n"; then
+      printf '%s' "$n"
+      return 0
+    fi
+  done
+  return 1
+}
+
+slot_field_list() {
+  local max="$1" field="$2" n value out=""
+  for ((n = 1; n <= max; n++)); do
+    slot_is_live "$n" || continue
+    value="$(slot_field "$n" "$field")"
+    if [ -n "$value" ]; then
+      out="${out}${out:+ }$value"
+    fi
+  done
+  printf '%s' "$out"
+}
+
+port_listening() {
+  local pids
+  pids="$(lsof -nP -tiTCP:"$1" -sTCP:LISTEN 2>/dev/null || true)"
+  [ -n "$pids" ]
+}
+
+offset_ports_free() {
+  local offset="$1" base
+  for base in "${PORT_BASES[@]}"; do
+    if port_listening "$((base + offset))"; then
+      return 1
+    fi
+  done
+  return 0
+}
+
+choose_offset() {
+  local claimed="$1" offset
+  for ((offset = OFFSET_MIN; offset <= OFFSET_MAX; offset += OFFSET_STEP)); do
+    case " $claimed " in
+      *" $offset "*) continue ;;
+    esac
+    offset_ports_free "$offset" || continue
+    printf '%s' "$offset"
+    return 0
+  done
+  return 1
+}
+
+worktree_name() {
+  local toplevel
+  toplevel="$(git -C "$REPO_DIR" rev-parse --show-toplevel 2>/dev/null || true)"
+  if [ -z "$toplevel" ]; then
+    toplevel="$REPO_DIR"
+  fi
+  basename "$toplevel"
+}
+
+choose_simulator() {
+  local claimed="${1:-}" listing
+  listing="$(xcrun simctl list devices available --json 2>/dev/null || true)"
+  if [ -z "$listing" ]; then
+    return 1
+  fi
+  printf '%s' "$listing" | BUILD_SLOT_CLAIMED_SIMS="$claimed" node -e '
+const chunks = [];
+process.stdin.on("data", (chunk) => chunks.push(chunk));
+process.stdin.on("end", () => {
+  const claimed = new Set((process.env.BUILD_SLOT_CLAIMED_SIMS || "").split(/\s+/).filter(Boolean));
+  const devices = Object.values(JSON.parse(Buffer.concat(chunks).toString("utf8")).devices || {}).flat();
+  const pick = devices.find((device) => device
+    && device.udid
+    && device.state !== "Booted"
+    && (String(device.deviceTypeIdentifier || "").includes("iPhone")
+      || String(device.name || "").startsWith("iPhone"))
+    && !claimed.has(device.udid));
+  if (pick) process.stdout.write(pick.udid);
+});
+'
+}
+
+write_slot() {
+  local n="$1" offset="$2" simulator="$3" derived="$4" dir="$STATE_DIR/slot-$n"
+  mkdir -p "$dir"
+  printf '%s\n' "$PPID" > "$dir/owner"
+  printf '%s\n' "$REPO_DIR" > "$dir/repo"
+  printf '%s\n' "$offset" > "$dir/offset"
+  printf '%s\n' "$simulator" > "$dir/simulator"
+  printf '%s\n' "$derived" > "$dir/derived_data"
+  printf '%s\n' "$(date +%s)" > "$dir/acquired_at"
+}
+
+cmd_acquire() {
+  local simulator="" slots_arg="" json=false max n offset sim derived claimed
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --simulator)
+        [ $# -ge 2 ] || usage_error "--simulator needs a UDID"
+        simulator="$2"
+        shift 2
+        ;;
+      --slots)
+        [ $# -ge 2 ] || usage_error "--slots needs a count"
+        slots_arg="$2"
+        shift 2
+        ;;
+      --json)
+        json=true
+        shift
+        ;;
+      *)
+        usage_error "unknown acquire option: $1"
+        ;;
+    esac
+  done
+  if [ -n "$simulator" ]; then
+    valid_udid "$simulator" || usage_error "--simulator is not a simulator UDID: $simulator"
+  fi
+  max="$(resolve_max_slots "$slots_arg")" || usage_error "--slots must be a positive integer"
+  check_disk || exit 3
+  acquire_lock || exit 2
+
+  reclaim_dead_slots "$max"
+  n="$(lowest_free_slot "$max")" || {
+    echo "build-slot: no free build slot, all $max are leased" >&2
+    exit 2
+  }
+  claimed="$(slot_field_list "$max" offset)"
+  offset="$(choose_offset "$claimed")" || {
+    echo "build-slot: no free emulator port offset in $OFFSET_MIN..$OFFSET_MAX" >&2
+    exit 2
+  }
+  if [ -n "$simulator" ]; then
+    sim="$simulator"
+  else
+    sim="$(choose_simulator "$(slot_field_list "$max" simulator)" || true)"
+  fi
+  if [ -z "$sim" ]; then
+    echo "build-slot: no free iPhone simulator available" >&2
+    exit 2
+  fi
+
+  derived="/tmp/wt-$(worktree_name)-slot$n"
+  write_slot "$n" "$offset" "$sim" "$derived"
+  release_lock
+
+  if [ "$json" = true ]; then
+    printf '{"slot":%s,"port_offset":%s,"simulator_id":"%s","derived_data":"%s"}\n' \
+      "$n" "$offset" "$sim" "$derived"
+    return 0
+  fi
+  printf 'BUILD_SLOT=%s\n' "$n"
+  printf 'PARENTODO_EMULATOR_PORT_OFFSET=%s\n' "$offset"
+  printf 'PARENTODO_SIMULATOR_ID=%s\n' "$sim"
+  printf 'XCODEBUILD_DERIVED_DATA_PATH=%s\n' "$derived"
+}
+
+slot_owned_by() {
+  local pid="$1" dir n best="" best_at=0 at
+  for dir in "$STATE_DIR"/slot-*; do
+    [ -d "$dir" ] || continue
+    n="${dir##*/slot-}"
+    [ "$(slot_field "$n" owner)" = "$pid" ] || continue
+    at="$(slot_field "$n" acquired_at)"
+    case "$at" in
+      ''|*[!0-9]*) at=0 ;;
+    esac
+    if [ -z "$best" ] || [ "$at" -ge "$best_at" ]; then
+      best="$n"
+      best_at="$at"
+    fi
+  done
+  printf '%s' "$best"
+}
+
+live_xcodebuild_users() {
+  local path="$1"
+  ps -ww -axo pid=,command= 2>/dev/null | awk -v a="$path" -v b="${path%/}" '
+    $0 ~ /(^|[[:space:]\/])xcodebuild([[:space:]]|$)/ {
+      for (i = 1; i < NF; i++) {
+        if ($i == "-derivedDataPath") {
+          v = $(i + 1)
+          gsub(/"/, "", v)
+          if (v == a || v == b) {
+            print
+            next
+          }
+        }
+      }
+    }'
+}
+
+reclaim_derived_data() {
+  local slot="$1" path="$2" kb
+  case "$path" in
+    */../*|*/..)
+      echo "build-slot: not deleting a derived data path with '..': $path" >&2
+      return 0
+      ;;
+    /tmp/wt-*-slot"$slot") ;;
+    *)
+      echo "build-slot: not deleting unverified derived data path: $path" >&2
+      return 0
+      ;;
+  esac
+  [ -e "$path" ] || return 0
+  kb="$(du -sk "$path" | awk '{ print $1 }')"
+  rm -rf "$path"
+  printf '%s' "$((kb / 1024))"
+}
+
+cmd_release() {
+  local slot="" keep=false dir derived reclaimed=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --slot)
+        [ $# -ge 2 ] || usage_error "--slot needs a number"
+        slot="$2"
+        shift 2
+        ;;
+      --keep-derived-data)
+        keep=true
+        shift
+        ;;
+      *)
+        usage_error "unknown release option: $1"
+        ;;
+    esac
+  done
+  if [ -n "$slot" ]; then
+    case "$slot" in
+      ''|*[!0-9]*) usage_error "--slot must be a positive integer" ;;
+    esac
+    slot=$((10#$slot))
+    [ "$slot" -ge 1 ] || usage_error "--slot must be a positive integer"
+  else
+    slot="$(slot_owned_by "$PPID")"
+    if [ -z "$slot" ]; then
+      return 0
+    fi
+  fi
+
+  dir="$STATE_DIR/slot-$slot"
+  [ -d "$dir" ] || return 0
+  derived="$(slot_field "$slot" derived_data)"
+  if [ -n "$derived" ] && [ -n "$(live_xcodebuild_users "$derived")" ]; then
+    echo "build-slot: refusing to release slot $slot, a live xcodebuild uses $derived" >&2
+    exit 5
+  fi
+
+  if [ "$keep" = false ] && [ -n "$derived" ]; then
+    reclaimed="$(reclaim_derived_data "$slot" "$derived" || true)"
+    [ -n "$reclaimed" ] || reclaimed=0
+  fi
+  rm -rf "$dir"
+
+  if [ "$keep" = true ]; then
+    printf 'build-slot: released slot %s, 0 MB reclaimed, kept %s\n' "$slot" "$derived"
+  else
+    printf 'build-slot: released slot %s, %s MB reclaimed\n' "$slot" "$reclaimed"
+  fi
+}
+
+json_number() {
+  case "${1:-}" in
+    ''|*[!0-9]*) printf 'null' ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+json_string() {
+  local escaped
+  escaped="$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+  printf '"%s"' "$escaped"
+}
+
+cmd_status() {
+  local json=false max now n at age out="" sep=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --json)
+        json=true
+        shift
+        ;;
+      *)
+        usage_error "unknown status option: $1"
+        ;;
+    esac
+  done
+  max="$(resolve_max_slots)" || usage_error "PARENTODO_BUILD_SLOTS must be a positive integer"
+  now="$(date +%s)"
+
+  for ((n = 1; n <= max; n++)); do
+    if slot_is_live "$n"; then
+      at="$(slot_field "$n" acquired_at)"
+      case "$at" in
+        ''|*[!0-9]*) at=0 ;;
+      esac
+      age=$((now - at))
+      if [ "$json" = true ]; then
+        out="$out$sep{\"index\":$n,\"state\":\"leased\""
+        out="$out,\"pid\":$(json_number "$(slot_field "$n" owner)")"
+        out="$out,\"offset\":$(json_number "$(slot_field "$n" offset)")"
+        out="$out,\"simulator\":$(json_string "$(slot_field "$n" simulator)")"
+        out="$out,\"derived_data\":$(json_string "$(slot_field "$n" derived_data)")"
+        out="$out,\"repo\":$(json_string "$(slot_field "$n" repo)")"
+        out="$out,\"age_seconds\":$age}"
+        sep=","
+      else
+        printf 'slot %s  leased  pid %s  offset %s  simulator %s  derived_data %s  age %ss\n' \
+          "$n" "$(slot_field "$n" owner)" "$(slot_field "$n" offset)" \
+          "$(slot_field "$n" simulator)" "$(slot_field "$n" derived_data)" "$age"
+      fi
+    elif [ "$json" = true ]; then
+      out="$out$sep{\"index\":$n,\"state\":\"free\"}"
+      sep=","
+    else
+      printf 'slot %s  free  pid -  offset -  simulator -  derived_data -  age -\n' "$n"
+    fi
+  done
+
+  if [ "$json" = true ]; then
+    printf '{"max":%s,"slots":[%s]}\n' "$max" "$out"
+  fi
+}
+
+main() {
+  if [ $# -lt 1 ]; then
+    usage_error "missing command"
+  fi
+  local command="$1"
+  shift
+  case "$command" in
+    acquire) cmd_acquire "$@" ;;
+    release) cmd_release "$@" ;;
+    status) cmd_status "$@" ;;
+    --help|-h|help) usage ;;
+    *) usage_error "unknown command: $command" ;;
+  esac
+}
+
+main "$@"
