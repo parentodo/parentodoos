@@ -162,6 +162,8 @@ struct OnboardingBottomBar: View {
             disabledReason: disabledReason,
             action: action
         )
+        .frame(maxWidth: OnboardingLayout.contentMaxWidth)
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, OnboardingLayout.screenMargin)
         .padding(.top, DSSpacing.componentPaddingYSm)
         .padding(.bottom, DSSpacing.componentPaddingXLg)

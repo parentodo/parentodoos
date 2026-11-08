@@ -89,7 +89,9 @@ struct BottomActionButton: View {
                     .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius))
             }
             .accessibilityIdentifier(identifier)
-            .padding(.horizontal, DSSpacing.screenMarginLg)
+            .frame(maxWidth: OnboardingLayout.contentMaxWidth)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, OnboardingLayout.screenMargin)
             .padding(.top, DSSpacing.componentPaddingXLg)
             .padding(.bottom, DSSpacing.componentPaddingXLg)
         }
@@ -155,7 +157,9 @@ struct DualBottomButtons: View {
             .disabled(nextDisabled)
             .accessibilityIdentifier(nextIdentifier)
         }
-        .padding(.horizontal, DSSpacing.screenMarginLg)
+        .frame(maxWidth: OnboardingLayout.contentMaxWidth)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, OnboardingLayout.screenMargin)
         .padding(.top, DSSpacing.componentPaddingXLg)
         .padding(.bottom, DSSpacing.componentPaddingXLg)
         .background(Color.onboardingSurface)
