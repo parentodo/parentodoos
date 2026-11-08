@@ -176,6 +176,23 @@ struct FuzzyTodoCaptureTests {
         #expect(portion == .mid)
     }
 
+    @Test("an English month keeps the year that follows it")
+    func englishMonthKeepsTheYear() throws {
+        let plan = try FuzzyTodoPhrase.parse(
+            "checkup in March 2027",
+            today: date(2026, 11, 8),
+            calendar: calendar
+        )
+
+        #expect(plan.title == "checkup")
+        guard case let .month(year, month, _) = plan.scope else {
+            Issue.record("expected a month scope")
+            return
+        }
+        #expect(year == 2027)
+        #expect(month == 3)
+    }
+
     @Test("a Japanese phrase with particles resolves")
     func japanesePhraseResolves() throws {
         let plan = try FuzzyTodoPhrase.parse(
