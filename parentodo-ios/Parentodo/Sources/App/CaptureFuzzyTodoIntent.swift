@@ -41,9 +41,10 @@ enum FuzzyTodoCaptureOutcome {
 
 enum FuzzyTodoCaptureFlow {
     static func run(_ request: String, year: Int?) async -> FuzzyTodoCaptureOutcome {
+        let now = Date()
         let plan: FuzzyTodoCapturePlan
         do {
-            plan = try FuzzyTodoPhrase.parse(request, today: .now, explicitYear: year)
+            plan = try FuzzyTodoPhrase.parse(request, today: now, explicitYear: year)
         } catch FuzzyTodoPhraseError.missingYear {
             return .needsYear
         } catch {
@@ -52,7 +53,7 @@ enum FuzzyTodoCaptureFlow {
 
         do {
             let submitted = try await FuzzyTodoCaptureRuntime.submit(
-                FuzzyTodoPhrase.request(for: plan, today: .now)
+                FuzzyTodoPhrase.request(for: plan, today: now)
             )
             return submitted ? .saved(plan) : .appNotReady
         } catch {
@@ -76,23 +77,33 @@ enum FuzzyTodoCaptureFlow {
     }
 
     private static func savedText(for plan: FuzzyTodoCapturePlan) -> String {
-        let portion: String
-        switch plan.portion {
-        case .early: portion = "상순"
-        case .mid: portion = "중순"
-        case .late: portion = "하순"
-        case .all, .date: portion = ""
+        let scope: String
+        switch plan.scope {
+        case let .month(year, month, portion):
+            let name = portionName(portion)
+            scope = name.isEmpty ? "\(year)년 \(month)월" : "\(year)년 \(month)월 \(name)"
+        case let .week(kind):
+            scope = kind == .nextWeek ? "다음 주" : "이번 주"
         }
-        let scope = portion.isEmpty ? "\(plan.month)월" : "\(plan.month)월 \(portion)"
-        return "\(plan.year)년 \(scope) '\(plan.title)' 일정을 저장했어요."
+        return "\(scope) '\(plan.title)' 일정을 저장했어요."
+    }
+
+    private static func portionName(_ portion: TodoDateSelection.Portion) -> String {
+        switch portion {
+        case .early: return "상순"
+        case .mid: return "중순"
+        case .late: return "하순"
+        case .all, .date: return ""
+        }
     }
 }
 
 struct CaptureFuzzyTodoIntent: AppIntent {
-    static let title: LocalizedStringResource = "말로 할 일 추가"
+    static let title: LocalizedStringResource = "기간으로 할 일 추가"
     static let description = IntentDescription(
-        "말한 시기를 상순·중순·하순 범위로 읽어 ParenTodo에 할 일을 만듭니다."
+        "다음 달·이번 주·상순·중순·하순처럼 기간으로 말한 할 일을 ParenTodo에 등록합니다."
     )
+    static var openAppWhenRun: Bool { true }
 
     @Parameter(
         title: "요청",
@@ -120,9 +131,9 @@ struct CaptureFuzzyTodoIntent: AppIntent {
 @available(iOS 27.3, *)
 @AppIntent(.tool)
 struct CaptureFuzzyTodoToolIntent: AppIntent {
-    static let title: LocalizedStringResource = "말로 기간 일정 추가"
+    static let title: LocalizedStringResource = "기간으로 일정 추가"
     static let description = IntentDescription(
-        "상순·중순·하순 같은 기간 표현을 그대로 읽어 ParenTodo에 할 일을 만듭니다."
+        "기간으로 말한 일정을 ParenTodo에 등록합니다. 예: 다음달 중순에 노재 만날거니까 일정 잡아줘."
     )
 
     @Parameter(
