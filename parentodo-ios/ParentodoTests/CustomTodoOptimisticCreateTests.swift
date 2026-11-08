@@ -84,6 +84,47 @@ struct CustomTodoOptimisticCreateTests {
         #expect(repo.softDeleteCalled == false)
     }
 
+    @Test("an acknowledged create stops blocking lifecycle mutations once the document lands")
+    @MainActor func committedCustomTodoAcceptsLifecycleMutations() {
+        let repo = MockTodoRepository()
+        let store = makeStore(repo: repo)
+        let operation = TodoMutationOperation(
+            id: makeOperation().id,
+            familyId: familyId,
+            actorUID: "user-1",
+            payload: .customTodoCreate(customTodoCreatePayload()),
+            state: .acknowledged
+        )
+        let todoId = expectedTodoId(for: operation)
+        let authoritative = Todo(
+            id: todoId,
+            title: "Buy milk",
+            sortOrder: 1,
+            windowStart: "2026-11-07",
+            windowEnd: "2026-11-07",
+            precision: .day,
+            dueAt: nil,
+            memo: nil,
+            status: .pending,
+            updatedAt: now,
+            completedAt: nil,
+            taskType: nil,
+            createdAt: now
+        )
+        store.mutationOperations = [operation]
+        #expect(store.pendingCustomTodoCreateTodoIds == [todoId])
+
+        store.authoritativeTodos = [authoritative]
+        store.todos = store.mergedTodos(authoritativeTodos: [authoritative], operations: [operation])
+
+        #expect(store.pendingCustomTodoCreateTodoIds.isEmpty)
+
+        store.archiveTodo(todoId)
+
+        #expect(store.lastError == nil)
+        #expect(store.todos.first?.status == .archived)
+    }
+
     @Test("create returns without calling the server")
     @MainActor func createQueuesWithoutCallingTheServer() async throws {
         let server = RecordingServerMutationAPI()

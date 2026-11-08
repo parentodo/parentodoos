@@ -99,15 +99,21 @@ extension FamilyDataStore {
         }
     }
 
-    /// Custom Todo ids that exist only as a queued operation. Lifecycle mutations have to wait for
-    /// the server document, exactly like a guide-projected row that is still saving.
+    /// Custom Todo ids that exist only as an operation — the server has not written their
+    /// document yet. Lifecycle mutations have to wait for the server document, exactly like a
+    /// guide-projected row that is still saving. An acknowledged operation stays in the family's
+    /// queue after its write, so the committed document is what ends the wait.
     var pendingCustomTodoCreateTodoIds: Set<String> {
-        Set(mutationOperations
+        let committedIDs = Set(
+            authoritativeTodos.filter { $0.updatedAt != nil }.map(\.id)
+        )
+        let projectedIDs = mutationOperations
             .filter(Self.projectsCustomTodoCreate)
-            .flatMap { customTodoPlans(for: $0).map(\.todoId) })
+            .flatMap { customTodoPlans(for: $0).map(\.todoId) }
+        return Set(projectedIDs).subtracting(committedIDs)
     }
 
-    /// A custom Todo that still exists only as a queued operation has no server document yet, so
+    /// A custom Todo that still exists only as an operation has no server document yet, so
     /// any mutation against it would fail at the server. Report the same still-saving state a
     /// guide projection gets from `mutationReadiness`.
     func requireCommittedCustomTodo(_ todoId: String) -> Bool {
