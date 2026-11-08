@@ -44,4 +44,44 @@ extension FuzzyTodoPhrase {
     static func isHangul(_ scalar: Unicode.Scalar) -> Bool {
         (0xAC00...0xD7AF).contains(scalar.value) || (0x1100...0x11FF).contains(scalar.value)
     }
+
+    static func cleanedTitle(_ body: String) -> String {
+        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = stripTrailingNoise(stripTrailingParticle(stripLeadingParticle(trimmed)))
+        return text.trimmingCharacters(in: CharacterSet(charactersIn: " .,!?~。、"))
+    }
+
+    static func stripTrailingNoise(_ text: String) -> String {
+        var result = text
+        for word in FuzzyTodoVocabulary.trailingNoiseWords where result.hasSuffix(word) {
+            let rest = result.dropLast(word.count)
+            guard rest.isEmpty || rest.last?.isWhitespace == true else { continue }
+            result = String(rest).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return result
+    }
+
+    static func stripLeadingParticle(_ text: String) -> String {
+        for particle in FuzzyTodoVocabulary.leadingParticles
+        where text.hasPrefix(particle) {
+            let rest = text.dropFirst(particle.count)
+            guard rest.isEmpty || rest.first?.isWhitespace == true else { continue }
+            return String(rest).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return text
+    }
+
+    static func stripTrailingParticle(_ text: String) -> String {
+        for word in FuzzyTodoVocabulary.englishTrailingWords where text.hasSuffix(word) {
+            let rest = text.dropLast(word.count)
+            guard rest.last?.isWhitespace == true else { continue }
+            return String(rest).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        for particle in FuzzyTodoVocabulary.trailingParticles
+        where text.hasSuffix(particle) {
+            return String(text.dropLast(particle.count))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return text
+    }
 }
