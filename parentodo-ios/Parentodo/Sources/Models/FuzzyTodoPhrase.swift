@@ -213,10 +213,23 @@ private extension FuzzyTodoPhrase {
     }
 
     static func consumeMonthNumber(from body: inout String, year: inout Int?) -> Int? {
+        if let named = consumeNamedMonth(from: &body, year: &year) { return named }
+        return consumeDigitMonth(from: &body)
+    }
+
+    static func consumeNamedMonth(from body: inout String, year: inout Int?) -> Int? {
+        for entry in FuzzyTodoVocabulary.koreanMonthNumbers
+        where consume(entry.token, from: &body) {
+            return entry.month
+        }
         for entry in FuzzyTodoVocabulary.monthNames where consume(entry.token, from: &body) {
             if year == nil { year = consumeBareYear(from: &body) }
             return entry.month
         }
+        return nil
+    }
+
+    static func consumeDigitMonth(from body: inout String) -> Int? {
         for marker in ["월", "月"] {
             guard let range = body.range(of: marker) else { continue }
             let digits = body[body.startIndex..<range.lowerBound].reversed().prefix { $0.isNumber }
@@ -274,35 +287,5 @@ private extension FuzzyTodoPhrase {
 
     static func consumeCommandPhrases(from body: inout String) {
         _ = consumeAny(FuzzyTodoVocabulary.commandPhrases, from: &body)
-    }
-
-    static func cleanedTitle(_ body: String) -> String {
-        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
-        let text = stripTrailingParticle(stripLeadingParticle(trimmed))
-        return text.trimmingCharacters(in: CharacterSet(charactersIn: " .,!?~。、"))
-    }
-
-    static func stripLeadingParticle(_ text: String) -> String {
-        for particle in FuzzyTodoVocabulary.leadingParticles
-        where text.hasPrefix(particle) {
-            let rest = text.dropFirst(particle.count)
-            guard rest.isEmpty || rest.first?.isWhitespace == true else { continue }
-            return String(rest).trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        return text
-    }
-
-    static func stripTrailingParticle(_ text: String) -> String {
-        for word in FuzzyTodoVocabulary.englishTrailingWords where text.hasSuffix(word) {
-            let rest = text.dropLast(word.count)
-            guard rest.last?.isWhitespace == true else { continue }
-            return String(rest).trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        for particle in FuzzyTodoVocabulary.trailingParticles
-        where text.hasSuffix(particle) {
-            return String(text.dropLast(particle.count))
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        return text
     }
 }
