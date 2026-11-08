@@ -117,6 +117,89 @@ class LoginUITestBase: XCTestCase {
         XCTAssertTrue(continueBtn.waitForExistence(timeout: 3), "Password continue button not found")
         continueBtn.tap()
     }
+    func completeOnboardingToHome() throws {
+        try performLogin()
+
+        let noButton = app.buttons["invite-no-start-fresh"]
+        assertExists(noButton, timeout: 10, message: "Invite prompt start-fresh button should appear")
+        noButton.tap()
+
+        let childCount = app.buttons["onboarding-child-count-single"]
+        assertExists(childCount, timeout: 5, message: "Child count option should appear")
+        childCount.tap()
+
+        let nextBtn = app.buttons["dual-next"]
+        assertExists(nextBtn, timeout: 5, message: "Next button should appear on child count")
+        nextBtn.tap()
+
+        let nameField = app.textFields["onboarding-child-name"]
+        assertExists(nameField, timeout: 5, message: "Child name field should appear")
+        nameField.tap()
+        nameField.typeText("Alex")
+        dismissKeyboard(context: "child profile name")
+
+        let dateDone = app.buttons["onboarding-child-date-done"]
+        if dateDone.waitForExistence(timeout: 3) {
+            dateDone.tap()
+        }
+
+        let boyButton = app.buttons["onboarding-child-gender-boy"]
+        assertExists(boyButton, timeout: 3, message: "Child gender Boy control should appear")
+        boyButton.tap()
+
+        let profileNext = app.buttons["dual-next"]
+        XCTAssertTrue(profileNext.waitForExistence(timeout: 3))
+        profileNext.tap()
+
+        let guideButton = app.buttons["onboarding-guide-us_ca_kindergarten_launch"]
+        if !guideButton.waitForExistence(timeout: 5) {
+            app.swipeUp()
+        }
+        assertExists(guideButton, timeout: 3, message: "Kindergarten guide should appear")
+        guideButton.tap()
+
+        let guidePreviewConfirm = app.buttons["onboarding-guide-preview-confirm"]
+        XCTAssertTrue(guidePreviewConfirm.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["onboarding-guide-preview-close"].exists)
+        guidePreviewConfirm.tap()
+
+        let guideNext = app.buttons["onboarding-guide-next"]
+        XCTAssertTrue(guideNext.waitForExistence(timeout: 3))
+        guideNext.tap()
+
+        if app.buttons["onboarding-end-state"].waitForExistence(timeout: 5) {
+            app.buttons["onboarding-end-state"].tap()
+        }
+        capture("figma-tutorial")
+
+        let tutorialNext = app.buttons["tutorial-next"]
+        let tutorialStart = app.buttons["tutorial-start"]
+        for _ in 0..<8 {
+            if tutorialStart.waitForExistence(timeout: 1) {
+                break
+            }
+            if tutorialNext.exists {
+                tutorialNext.tap()
+            }
+        }
+        if tutorialStart.waitForExistence(timeout: 3) {
+            tutorialStart.tap()
+        }
+
+        let attContinue = app.buttons["att-continue"]
+        if attContinue.waitForExistence(timeout: 3) {
+            attContinue.tap()
+            dismissTrackingPromptIfPresent()
+        }
+
+        let mainAppeared = app.buttons["tab-home"].waitForExistence(timeout: 10)
+        if !mainAppeared {
+            let allLabels = app.staticTexts.allElementsBoundByIndex.map(\.label)
+            attachCurrentUIState(named: "onboarding-end-state")
+            XCTFail("Did not reach main screen after onboarding. Labels: \(allLabels)")
+        }
+    }
+
     func assertGuideTodosVisibleOnHome() {
         let todoRowPredicate = NSPredicate(format: "identifier BEGINSWITH %@", "todo-row-")
         let firstTodoRow = app.descendants(matching: .any).matching(todoRowPredicate).firstMatch
