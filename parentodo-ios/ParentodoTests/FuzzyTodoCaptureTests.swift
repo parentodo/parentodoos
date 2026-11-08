@@ -263,6 +263,41 @@ struct FuzzyTodoCaptureTests {
         }
     }
 
+    @Test("a Korean month number is read as a month")
+    func koreanMonthNumberResolves() throws {
+        let plan = try FuzzyTodoPhrase.parse(
+            "시월 중순에 노잼 만날 거니까 일정 잡아줘",
+            today: date(2026, 3, 1),
+            calendar: calendar
+        )
+
+        #expect(plan.title == "노잼 만날 거니까")
+        guard case let .month(year, month, portion) = plan.scope else {
+            Issue.record("expected a month scope")
+            return
+        }
+        #expect(year == 2026)
+        #expect(month == 10)
+        #expect(portion == .mid)
+    }
+
+    @Test("a trailing noise word does not reach the title")
+    func trailingNoiseWordIsDropped() throws {
+        let plan = try FuzzyTodoPhrase.parse(
+            "다음 달 중순에 노제 만날 거니까 일정",
+            today: date(2026, 11, 8),
+            calendar: calendar
+        )
+
+        #expect(plan.title == "노제 만날 거니까")
+        guard case let .month(_, month, portion) = plan.scope else {
+            Issue.record("expected a month scope")
+            return
+        }
+        #expect(month == 12)
+        #expect(portion == .mid)
+    }
+
     @Test("a month without a year asks instead of guessing")
     func explicitMonthWithoutYearAsks() throws {
         do {
