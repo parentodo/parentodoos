@@ -37,6 +37,7 @@
 | 작업 | 검증 스킬 |
 |------|-----------|
 | 온보딩 흐름 변경 | `verify-onboarding` (드라이브 + 증거) |
+| Todo 완료·Undo·Home 목록 변경 | `verify-todo-lifecycle` (드라이브 + 서버 문서 증거) |
 | 알림 스케줄·재조정 로직 변경 | `formal-scheduler` (TLA+ 모델 체크) |
 | 빌드·테스트·커버리지 게이트 | `local-build` (preflight 포함) |
 | 에뮬레이터와 앱 실행 | `local-dev` |
