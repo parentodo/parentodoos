@@ -120,6 +120,7 @@ parentodo-ios/.serena/*
 !.agents/skills/verify-custom-todo/
 !.agents/skills/local-dev/
 !.agents/skills/verify-onboarding/
+!.agents/skills/verify-todo-lifecycle/
 !.agents/skills/apple-on-device-ai/
 !.agents/skills/apple-iphone-duo/
 !.agents/skills/axiom-*/
