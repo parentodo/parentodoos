@@ -30,7 +30,8 @@
 병렬 빌드 lane이 DerivedData 경로, 에뮬레이터 포트, 시뮬레이터를 서로 점유하지 않게 슬롯을 임대한다.
 
 ```
-eval "$(./scripts/build-slot.sh acquire)"   # 슬롯 임대, 아래 네 변수 출력
+./scripts/build-slot.sh run -- ./scripts/local-build.sh   # 명령이 끝나면 슬롯을 항상 반납
+eval "$(./scripts/build-slot.sh acquire)"   # 수동 모드: 슬롯 임대, 아래 네 변수 출력
 ./scripts/build-slot.sh release             # 반납 + 슬롯 DerivedData 삭제
 ```
 
