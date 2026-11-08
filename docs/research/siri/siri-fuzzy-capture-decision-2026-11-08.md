@@ -86,8 +86,8 @@ Apple 도구가 "Siri가 호출할 수 없다"고 직접 말하는 상태를 남
 ## 6. 구현이 증명한 것과 아닌 것
 
 - 증명: 빌드는 성공하고, App Intents 메타데이터에 인텐트 2개(도구 1개)가 실리며, 분석기 findings는 0건이다.
-- 증명: `FuzzyTodoCaptureTests` 7건이 시뮬레이터에서 통과했다(2026-11-08, iPhone 17 Pro, iOS 26.3). 다음달 중순 → 12월 11~20일, 내년 → 다음 해, 접미어 제거, 연도 질문, 201자 거부, 인텐트→저장 인계를 포함한다.
-- 증명: 기존 custom Todo·날짜 선택 회귀 6개 스위트 39건이 통과했다(FamilyDataStoreCreateValidationTests, CustomTodoCreationSubjectPersistenceTests, CustomTodoOptimisticCreateTests, CustomTodoPayloadEquivalenceTests, DateSelectionTests, DateSelectionMonthRangeVerificationTests).
+- 증명: `FuzzyTodoCaptureTests` 11건이 시뮬레이터에서 통과했다(2026-11-08, iPhone 17 Pro, iOS 26.3). 다음달 중순 → 12월 11~20일, 내년 → 다음 해, 접미어 제거, 주 단위, 영어 mid, 일본어 조사, 조사로 시작하는 제목 보존, 연도 질문, 201자 거부, 인텐트→저장 인계를 포함한다.
+- 증명: 같은 실행에서 기존 custom Todo·날짜 선택 회귀 6개 스위트를 포함해 7개 스위트 50건이 통과했다(FamilyDataStoreCreateValidationTests, CustomTodoCreationSubjectPersistenceTests, CustomTodoOptimisticCreateTests, CustomTodoPayloadEquivalenceTests, DateSelectionTests, DateSelectionMonthRangeVerificationTests).
 - 미증명: Siri가 어느 인텐트를 고르는지(L3), 앱 이름 없는 요청이 오는지(L4), 실제 발화가 그대로 전달되는지.
   시뮬레이터 런타임이 iOS 26.3뿐이고 Siri AI는 iOS 27.3 기기를 요구한다.
 
@@ -97,3 +97,26 @@ Apple 도구가 "Siri가 호출할 수 없다"고 직접 말하는 상태를 남
 - **콜드 스타트**: 앱이 꺼진 상태에서 인텐트가 뜨면 인증·가족 컨텍스트 로딩이 필요하다. 실패하면 앱을 열라는 안내로 끝난다.
 - **영어 발화**: 파서는 한국어 표현만 안다.
 - **제목 품질**: 날짜·명령 표현만 제거하므로 "노재 만날거니까"처럼 말한 그대로 남는다.
+
+## 8. 표현 코퍼스 (2026-11-08 추가)
+
+파서 사전은 손으로 고른 토큰이 아니라 표다. `FuzzyTodoVocabulary.swift`에 한국어·일본어·영어
+표현을 한 표로 모았고, 파서는 표를 순서대로 훑어 매칭한다. 표에 없는 표현은 추측하지 않고
+`unrecognized`로 끝나 Siri가 다시 묻는다.
+
+| 축 | 들어간 표현 (요지) | 넣지 않은 것과 이유 |
+|---|---|---|
+| 월 | 이번 달/이번달/이달, 다음 달/다음달/담달, 지난 달/지난달/저번 달, 今月/来月/先月, this/next/last month | 다다음달·지지난달·再来月(±2)은 선택 모델이 ±1만 지원해 제외. 넣으면 조용히 한 달 틀린다 |
+| 구간 | 초순·상순·초반, 중순·중반, 하순·월말·말경, 上旬·中旬·下旬·月末, early/mid/late/end of/the middle of | 애매한 "중"·"초" 단독은 제외(초=초, 중=중간/중간쯤) |
+| 연도 | 올해·금년, 내년, 작년·지난해, 今年/来年/去年, this/next/last year | "내년 12월"이 올해로 저장되던 결함을 이 축이 막는다 |
+| 주 | 이번 주/이번주, 다음 주/다음주/담주, 今週/来週, this/next week | 지난 주는 선택 모델에 없어 제외 |
+| 숫자 월 | 10월, 2027년 1월, 10月, month names (october ...) | "may"는 조동사와 충돌해 제외 |
+| 일본어 조사 | 来月の/来月に, 中旬に/中旬の 처럼 조사를 토큰에 포함 | 조사를 사후에 떼면 "のに歯医者" 같은 제목 오염이 난다 |
+| 트랩 | 생일·기념일·매주·매달·매일·주말·휴일, every month, monthly | 날짜가 아니므로 파싱 금지. 표에 없으므로 자연히 걸러진다 |
+
+영어 매칭에는 단어 경계 검사를 넣었다. 없으면 "mid"가 "midnight"에 걸린다. 한국어 조사 제거에도
+경계 검사를 넣었다. 없으면 "다음 달 에어컨 청소"가 "어컨 청소"로 저장된다(리뷰가 잡은 실제 결함).
+
+`FuzzyTodoCapturePlan`은 이제 두 범위를 갖는다. `month(year:month:portion:)`과
+`week(thisWeek|nextWeek)`. 주 단위도 같은 저장 경로로 들어가며, window는 `DateSelection.resolve`가
+계산한다.
