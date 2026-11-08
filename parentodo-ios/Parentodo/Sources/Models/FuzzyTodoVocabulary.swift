@@ -49,6 +49,12 @@ enum FuzzyTodoVocabulary {
           "this week", "the current week"], .thisWeek)
     ]
 
+    static let koreanMonthNumbers: [(token: String, month: Int)] = [
+        ("일월", 1), ("이월", 2), ("삼월", 3), ("사월", 4), ("오월", 5),
+        ("유월", 6), ("칠월", 7), ("팔월", 8), ("구월", 9), ("시월", 10),
+        ("십일월", 11), ("십이월", 12)
+    ]
+
     static let monthNames: [(token: String, month: Int)] = [
         ("january", 1), ("february", 2), ("march", 3), ("april", 4),
         ("june", 6), ("july", 7), ("august", 8), ("september", 9),
@@ -69,6 +75,7 @@ enum FuzzyTodoVocabulary {
 
     static let trailingParticles: [String] = ["에는", "에"]
     static let englishTrailingWords: [String] = ["in", "on", "at", "for"]
+    static let trailingNoiseWords: [String] = ["일정", "스케줄", "할 일"]
 
     static let koreanParticleFollowers: Set<Character> = [
         "에", "는", "은", "도", "만", "까", "부", "로", "으", "의", "이", "쯤", "경", "무"
