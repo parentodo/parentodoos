@@ -13,34 +13,14 @@ const OTHER_UDID = "66666666-7777-8888-9999-000000000000";
 const SIMCTL_JSON = {
   devices: {
     "com.apple.CoreSimulator.SimRuntime.iOS-18-0": [
-      {
-        udid: "aaaaaaaa-1111-1111-1111-111111111111",
-        isAvailable: true,
-        state: "Booted",
-        name: "iPhone 16",
-        deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-16",
-      },
-      {
-        udid: UDID,
-        isAvailable: true,
-        state: "Shutdown",
-        name: "iPhone 15",
-        deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-15",
-      },
-      {
-        udid: OTHER_UDID,
-        isAvailable: true,
-        state: "Shutdown",
-        name: "iPhone SE",
-        deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-SE",
-      },
-      {
-        udid: "bbbbbbbb-1111-1111-1111-111111111111",
-        isAvailable: true,
-        state: "Shutdown",
-        name: "iPad Pro",
-        deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPad-Pro",
-      },
+      { udid: "aaaaaaaa-1111-1111-1111-111111111111", isAvailable: true, state: "Booted", name: "iPhone 16",
+        deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-16" },
+      { udid: UDID, isAvailable: true, state: "Shutdown", name: "iPhone 15",
+        deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-15" },
+      { udid: OTHER_UDID, isAvailable: true, state: "Shutdown", name: "iPhone SE",
+        deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-SE" },
+      { udid: "bbbbbbbb-1111-1111-1111-111111111111", isAvailable: true, state: "Shutdown", name: "iPad Pro",
+        deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPad-Pro" },
     ],
   },
 };
@@ -61,22 +41,11 @@ function makeFixture(t) {
   fs.writeFileSync(simctl, JSON.stringify(SIMCTL_JSON));
 
   fs.writeFileSync(path.join(binDir, "lsof"), "#!/bin/bash\nexit 1\n", { mode: 0o755 });
-  fs.writeFileSync(
-    path.join(binDir, "ps"),
-    '#!/bin/bash\ncase "$*" in *"-o ppid="*|*"-o command="*) exec /bin/ps "$@";; esac\nif [ -n "${FAKE_PS_OUTPUT:-}" ]; then printf "%s\\n" "$FAKE_PS_OUTPUT"; fi\nexit 0\n',
-    { mode: 0o755 },
-  );
-  fs.writeFileSync(
-    path.join(binDir, "xcrun"),
-    '#!/bin/bash\nif [ -n "${FAKE_SIMCTL_JSON:-}" ]; then cat "$FAKE_SIMCTL_JSON"; exit 0; fi\nexit 1\n',
-    { mode: 0o755 },
-  );
+  fs.writeFileSync(path.join(binDir, "ps"), '#!/bin/bash\ncase "$*" in *"-o ppid="*|*"-o command="*) exec /bin/ps "$@";; esac\nif [ -n "${FAKE_PS_OUTPUT:-}" ]; then printf "%s\\n" "$FAKE_PS_OUTPUT"; fi\nexit 0\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(binDir, "xcrun"), '#!/bin/bash\nif [ -n "${FAKE_SIMCTL_JSON:-}" ]; then cat "$FAKE_SIMCTL_JSON"; exit 0; fi\nexit 1\n', { mode: 0o755 });
 
   const fixture = { root, repo, stateDir, binDir, simctl, script: path.join(scripts, "build-slot.sh") };
-  t.after(() => {
-    for (let slot = 1; slot <= 4; slot += 1) fs.rmSync(derivedPath(fixture, slot), { recursive: true, force: true });
-    fs.rmSync(root, { recursive: true, force: true });
-  });
+  t.after(() => { for (let slot = 1; slot <= 4; slot += 1) fs.rmSync(derivedPath(fixture, slot), { recursive: true, force: true }); fs.rmSync(root, { recursive: true, force: true }); });
   return fixture;
 }
 
@@ -87,10 +56,7 @@ function envFor(fixture, extra = {}) {
 }
 
 function run(fixture, args, extraEnv = {}) {
-  return spawnSync("bash", [fixture.script, ...args], {
-    encoding: "utf8",
-    env: envFor(fixture, extraEnv),
-  });
+  return spawnSync("bash", [fixture.script, ...args], { encoding: "utf8", env: envFor(fixture, extraEnv) });
 }
 
 function slotStates(fixture) {
@@ -555,6 +521,40 @@ test("run returns the command exit status and still frees the slot", (t) => {
   const fixture = makeFixture(t);
   const result = run(fixture, ["run", "--", "sh", "-c", "exit 7"], { FAKE_SIMCTL_JSON: fixture.simctl });
   assert.equal(result.status, 7, result.stdout + result.stderr);
+  assert.equal(slotStates(fixture)[0].state, "free");
+});
+
+test("run --keep-derived-data keeps the derived data and frees the slot", (t) => {
+  const fixture = makeFixture(t);
+  const r = run(fixture, ["run", "--keep-derived-data", "--", "sh", "-c", 'mkdir -p "$XCODEBUILD_DERIVED_DATA_PATH"'], { FAKE_SIMCTL_JSON: fixture.simctl });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(fs.existsSync(derivedPath(fixture, 1)), "slot derived data was deleted");
+  assert.equal(slotStates(fixture)[0].state, "free");
+});
+
+test("run --keep-derived-data still frees the slot when the command fails", (t) => {
+  const fixture = makeFixture(t);
+  const r = run(fixture, ["run", "--keep-derived-data", "--", "sh", "-c", 'mkdir -p "$XCODEBUILD_DERIVED_DATA_PATH"; exit 7'], { FAKE_SIMCTL_JSON: fixture.simctl });
+  assert.equal(r.status, 7, r.stdout + r.stderr);
+  assert.ok(fs.existsSync(derivedPath(fixture, 1)), "kept derived data was deleted");
+  assert.equal(slotStates(fixture)[0].state, "free");
+});
+
+test("a plain run deletes the slot derived data", (t) => {
+  const fixture = makeFixture(t);
+  const r = run(fixture, ["run", "--", "sh", "-c", 'mkdir -p "$XCODEBUILD_DERIVED_DATA_PATH"'], { FAKE_SIMCTL_JSON: fixture.simctl });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(fs.existsSync(derivedPath(fixture, 1)), false, "slot derived data survived a plain run");
+  assert.equal(slotStates(fixture)[0].state, "free");
+});
+
+test("run keeps an explicit caller simulator and derived data path", (t) => {
+  const fixture = makeFixture(t);
+  const derived = path.join(fixture.root, "caller-dd");
+  const env = { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: OTHER_UDID, XCODEBUILD_DERIVED_DATA_PATH: derived };
+  const r = run(fixture, ["run", "--", "sh", "-c", 'printf "%s|%s\\n" "$PARENTODO_SIMULATOR_ID" "$XCODEBUILD_DERIVED_DATA_PATH"'], env);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout, `${OTHER_UDID}|${derived}\n`);
   assert.equal(slotStates(fixture)[0].state, "free");
 });
 

@@ -149,6 +149,7 @@ function runLocalBuild(fixture, options = {}) {
   const environment = {
     ...process.env,
     PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH}`,
+    PARENTODO_BUILD_NO_SLOT: "1",
     PARENTODO_BUILD_LOG: fixture.buildLog,
     XCODEBUILD_LOG: fixture.xcodebuildLog,
     XCRUN_LOG: fixture.xcrunLog,
@@ -179,6 +180,41 @@ function xcodegenCalls(fixture) {
   if (!fs.existsSync(fixture.xcodegenLog)) return [];
   return fs.readFileSync(fixture.xcodegenLog, "utf8").trim().split("\n").filter(Boolean);
 }
+
+function stubBuildSlot(fixture) {
+  const argvLog = path.join(fixture.root, "build-slot-argv.log");
+  writeExecutable(
+    path.join(fixture.root, "scripts", "build-slot.sh"),
+    '#!/bin/bash\nprintf "%s\\n" "$*" >> "$BUILD_SLOT_ARGV_LOG"\nexit 0\n',
+  );
+  return argvLog;
+}
+
+test("local-build re-execs into a kept build slot by default", (t) => {
+  const fixture = makeFixture(t);
+  const argvLog = stubBuildSlot(fixture);
+  const result = runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--skip-tests"],
+    environment: { PARENTODO_BUILD_NO_SLOT: "", BUILD_SLOT: "", BUILD_SLOT_ARGV_LOG: argvLog },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.deepEqual(fs.readFileSync(argvLog, "utf8").trim().split("\n"), [
+    `run --keep-derived-data -- ${fixture.localBuild} --skip-preflight --skip-tests`,
+  ]);
+  assert.deepEqual(xcodebuildCalls(fixture), []);
+});
+
+test("local-build does not re-exec when BUILD_SLOT is already set", (t) => {
+  const fixture = makeFixture(t);
+  const argvLog = stubBuildSlot(fixture);
+  const result = runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--skip-tests"],
+    environment: { PARENTODO_BUILD_NO_SLOT: "", BUILD_SLOT: "3", BUILD_SLOT_ARGV_LOG: argvLog },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(fs.existsSync(argvLog), false, "local-build re-executed build-slot.sh");
+  assert.equal(xcodebuildCalls(fixture).length, 1);
+});
 
 test("local-build refuses to generate a project before the Firebase plist exists", (t) => {
   const fixture = makeFixture(t, { withPlist: false });

@@ -30,6 +30,7 @@ MIN_COVERAGE=80  # Merged unit + integration coverage
 CLEAN=false
 CLEAN_ONLY=false
 SKIP_PREFLIGHT=false
+LOCAL_BUILD_ARGS=("$@")
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -81,6 +82,10 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+if [[ -z "${BUILD_SLOT:-}" && "${PARENTODO_BUILD_NO_SLOT:-0}" != "1" ]]; then
+  exec "$SCRIPT_DIR/build-slot.sh" run --keep-derived-data -- "$SCRIPT_DIR/local-build.sh" ${LOCAL_BUILD_ARGS[@]+"${LOCAL_BUILD_ARGS[@]}"}
+fi
 
 log() { echo "$LOG_PREFIX $(date '+%H:%M:%S') $1"; }
 
