@@ -86,8 +86,8 @@ Apple 도구가 "Siri가 호출할 수 없다"고 직접 말하는 상태를 남
 ## 6. 구현이 증명한 것과 아닌 것
 
 - 증명: 빌드는 성공하고, App Intents 메타데이터에 인텐트 2개(도구 1개)가 실리며, 분석기 findings는 0건이다.
-- 증명: `FuzzyTodoCaptureTests` 11건이 시뮬레이터에서 통과했다(2026-11-08, iPhone 17 Pro, iOS 26.3). 다음달 중순 → 12월 11~20일, 내년 → 다음 해, 접미어 제거, 주 단위, 영어 mid, 일본어 조사, 조사로 시작하는 제목 보존, 연도 질문, 201자 거부, 인텐트→저장 인계를 포함한다.
-- 증명: 같은 실행에서 기존 custom Todo·날짜 선택 회귀 6개 스위트를 포함해 7개 스위트 50건이 통과했다(FamilyDataStoreCreateValidationTests, CustomTodoCreationSubjectPersistenceTests, CustomTodoOptimisticCreateTests, CustomTodoPayloadEquivalenceTests, DateSelectionTests, DateSelectionMonthRangeVerificationTests).
+- 증명: `FuzzyTodoCaptureTests` 14건이 시뮬레이터에서 통과했다(2026-11-08, iPhone 17 Pro, iOS 26.3). 다음달 중순 → 12월 11~20일, 내년 → 다음 해, 접미어 제거, 주 단위, 영어 mid, 일본어 조사, 조사로 시작하는 제목 보존, 연도 질문, 201자 거부, 인텐트→저장 인계를 포함한다.
+- 증명: 같은 실행에서 기존 custom Todo·날짜 선택 회귀 6개 스위트를 포함해 7개 스위트 53건이 통과했다(FamilyDataStoreCreateValidationTests, CustomTodoCreationSubjectPersistenceTests, CustomTodoOptimisticCreateTests, CustomTodoPayloadEquivalenceTests, DateSelectionTests, DateSelectionMonthRangeVerificationTests).
 - 미증명: Siri가 어느 인텐트를 고르는지(L3), 앱 이름 없는 요청이 오는지(L4), 실제 발화가 그대로 전달되는지.
   시뮬레이터 런타임이 iOS 26.3뿐이고 Siri AI는 iOS 27.3 기기를 요구한다.
 
@@ -116,6 +116,11 @@ Apple 도구가 "Siri가 호출할 수 없다"고 직접 말하는 상태를 남
 
 영어 매칭에는 단어 경계 검사를 넣었다. 없으면 "mid"가 "midnight"에 걸린다. 한국어 조사 제거에도
 경계 검사를 넣었다. 없으면 "다음 달 에어컨 청소"가 "어컨 청소"로 저장된다(리뷰가 잡은 실제 결함).
+
+경계 검사는 언어마다 다르다. 라틴 문자는 하이픈도 단어 문자로 본다(그래야 "mid-term"이 걸리지 않는다).
+한국어는 토큰 양옆이 공백이나 조사여야 하고, 일본어는 뒤에 한자가 바로 붙으면 토큰으로 보지 않는다
+(今年度의 今年 같은 경우). 영어 구간 표현은 뒤에 월 단어가 와야만 인정한다. 그래서
+"be late for school next month"는 late가 구간이 되지 않는다.
 
 `FuzzyTodoCapturePlan`은 이제 두 범위를 갖는다. `month(year:month:portion:)`과
 `week(thisWeek|nextWeek)`. 주 단위도 같은 저장 경로로 들어가며, window는 `DateSelection.resolve`가
