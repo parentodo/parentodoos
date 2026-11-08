@@ -147,6 +147,6 @@ A change that touches more than one row runs more than one check. None of them s
 - `parentodo-ios/Parentodo/Sources/Repositories/TodoRepository.swift` and `TodoMutationQueueRepository.swift` own the queued write and drain.
 - `functions/src/todo-lifecycle.js` owns `transitionTodoStatus`.
 
-Sync commit: `1e3a692`. If `git log <sync>..HEAD -- <files above>` is non-empty, re-run `run` before claiming the lifecycle verified.
+Sync commit: `5b683b7`. The drive that produced the green evidence ran on this branch before the merge, and the merge added no product source change. If `git log <sync>..HEAD -- <files above>` is non-empty, re-run `run` before claiming the lifecycle verified.
 
 The check can fail. On 2026-11-08 the drain call in `TodoMutationQueueRepository.performQueuedOperation` was replaced with `return true`, and the drive failed on `A completed Todo must leave the pending list` (evidence `/tmp/parentodo-todo-lifecycle-verify/run3-red`). With the call restored the drive passed twice at the sync commit (evidence `/tmp/parentodo-todo-lifecycle-verify/run2` and `run4-green`).
