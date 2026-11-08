@@ -4,7 +4,7 @@
       "Bash(bun --filter '@ds/core' typecheck)",
       "Bash(bun --filter '@ds/plugin' typecheck)",
       "Bash(git commit -m ' *)",
-      "Bash(bun ds *)"
+      "Bash(bun ds *)",
       "Bash(xcodegen generate *)",
       "Bash(.build/debug/architecture-check ../Parentodo/Sources)",
       "Bash(git commit -m ' *)",
@@ -41,13 +41,35 @@
       "Bash(pbcopy)",
       "Bash(bun /Users/enjay/Desktop/Private/design-system-builder/packages/cli/src/cli.ts publish parentodo)",
       "Bash(pbpaste)",
-      "Bash(echo \"clipboard bytes: $\\(pbpaste)"
+      "Bash(echo \"clipboard bytes: $(pbpaste)\")"
     ],
     "additionalDirectories": [
       "/Users/enjay/.claude"
     ]
   },
   "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/axiom-routing-gate.sh"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/axiom-routing-gate.sh"
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
         "matcher": "compact",
