@@ -28,7 +28,7 @@ struct HomeViewRenderTests {
         let view = HomeView(showNewTodo: showNew, showFilter: showFilter)
             .environment(appState)
             .environment(store)
-        let image = RenderTestHelpers.render(view)
+        let image = RenderTestHelpers.renderHierarchy(view)
         #expect(image != nil)
     }
 
@@ -39,28 +39,28 @@ struct HomeSubComponentsRenderTests {
     @Test("AdBannerView renders")
     @MainActor func adBanner() {
         let view = AdBannerView()
-        let image = RenderTestHelpers.render(view)
+        let image = RenderTestHelpers.renderHierarchy(view)
         #expect(image != nil)
     }
 
     @Test("RescheduleHeaderView renders collapsed")
     @MainActor func rescheduleCollapsed() {
         let view = RescheduleHeaderView(count: 9, isExpanded: .constant(false))
-        let image = RenderTestHelpers.render(view)
+        let image = RenderTestHelpers.renderHierarchy(view)
         #expect(image != nil)
     }
 
     @Test("RescheduleHeaderView renders expanded")
     @MainActor func rescheduleExpanded() {
         let view = RescheduleHeaderView(count: 9, isExpanded: .constant(true))
-        let image = RenderTestHelpers.render(view)
+        let image = RenderTestHelpers.renderHierarchy(view)
         #expect(image != nil)
     }
 
     @Test("TimeSectionHeader renders")
     @MainActor func timeSectionHeader() {
         let view = TimeSectionHeader(category: .today, onAdd: {})
-        let image = RenderTestHelpers.render(view)
+        let image = RenderTestHelpers.renderHierarchy(view)
         #expect(image != nil)
     }
 
@@ -76,7 +76,7 @@ struct HomeSubComponentsRenderTests {
             taskType: nil, createdAt: nil
         )
         let view = TodoItemRowFigma(todo: todo, rowID: "render-row-1", memberName: nil)
-        let image = RenderTestHelpers.render(view)
+        let image = RenderTestHelpers.renderHierarchy(view)
         #expect(image != nil)
     }
 
@@ -91,14 +91,14 @@ struct HomeSubComponentsRenderTests {
             status: .done, completedAt: Date(), taskType: nil, createdAt: nil
         )
         let view = TodoItemRowFigma(todo: todo, rowID: "render-row-2", memberName: nil)
-        let image = RenderTestHelpers.render(view)
+        let image = RenderTestHelpers.renderHierarchy(view)
         #expect(image != nil)
     }
 
     @Test("Completion undo toast renders")
     @MainActor func completionUndoToast() {
         let view = CompletionUndoToast(todoTitle: "Done Todo", onUndo: {}, onDismiss: {})
-        let image = RenderTestHelpers.render(view)
+        let image = RenderTestHelpers.renderHierarchy(view)
         #expect(image != nil)
     }
 
@@ -110,7 +110,7 @@ struct ContentsViewRenderTests {
     @MainActor func defaultRender() {
         let store = FamilyDataStore()
         let view = ContentsView().environment(store)
-        let image = RenderTestHelpers.render(view)
+        let image = RenderTestHelpers.renderHierarchy(view)
         #expect(image != nil)
     }
 
@@ -122,7 +122,7 @@ struct FilterViewRenderTests {
     @MainActor func defaultRender() {
         let store = FamilyDataStore()
         let view = FilterView().environment(store)
-        let image = RenderTestHelpers.render(view)
+        let image = RenderTestHelpers.renderHierarchy(view)
         #expect(image != nil)
     }
 
@@ -134,7 +134,7 @@ struct NewEditViewRenderTests {
     @MainActor func emptyFormRender() {
         let store = FamilyDataStore()
         let view = NewEditView(store: store).environment(store)
-        let image = RenderTestHelpers.render(view)
+        let image = RenderTestHelpers.renderHierarchy(view)
         #expect(image != nil)
     }
 
@@ -146,7 +146,7 @@ struct StatusViewRenderTests {
     @MainActor func defaultRender() {
         let store = FamilyDataStore()
         let view = StatusView().environment(store)
-        let image = RenderTestHelpers.render(view)
+        let image = RenderTestHelpers.renderHierarchy(view)
         #expect(image != nil)
     }
 
@@ -157,21 +157,21 @@ struct StatusSubComponentsRenderTests {
     @Test("StatRow renders")
     @MainActor func statRow() {
         let view = StatRow(label: "テスト", value: "10/20")
-        let image = RenderTestHelpers.render(view)
+        let image = RenderTestHelpers.renderHierarchy(view)
         #expect(image != nil)
     }
 
     @Test("MemberStatRow renders")
     @MainActor func memberStatRow() {
         let view = MemberStatRow(name: "ママ", avatarStyle: .mama, completed: 20, total: 85)
-        let image = RenderTestHelpers.render(view)
+        let image = RenderTestHelpers.renderHierarchy(view)
         #expect(image != nil)
     }
 
     @Test("MemberStatRow renders zero total")
     @MainActor func memberStatRowZero() {
         let view = MemberStatRow(name: "テスト", avatarStyle: .baby, completed: 0, total: 0)
-        let image = RenderTestHelpers.render(view)
+        let image = RenderTestHelpers.renderHierarchy(view)
         #expect(image != nil)
     }
 
