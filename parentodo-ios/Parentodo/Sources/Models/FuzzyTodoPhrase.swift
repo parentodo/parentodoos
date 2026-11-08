@@ -1,19 +1,13 @@
 import Foundation
 
 struct FuzzyTodoCapturePlan: Equatable, Sendable {
-    let title: String
-    let year: Int
-    let month: Int
-    let portion: TodoDateSelection.Portion
-
-    var monthPortion: MonthPortionSelection {
-        switch portion {
-        case .early: return .early
-        case .mid: return .mid
-        case .late: return .late
-        case .all, .date: return .whole
-        }
+    enum Scope: Equatable, Sendable {
+        case month(year: Int, month: Int, portion: TodoDateSelection.Portion)
+        case week(TodoDateSelection.Kind)
     }
+
+    let title: String
+    let scope: Scope
 }
 
 enum FuzzyTodoPhraseError: Error, Equatable {
@@ -21,26 +15,15 @@ enum FuzzyTodoPhraseError: Error, Equatable {
     case unrecognized
 }
 
-enum FuzzyTodoPhrase {
-    private static let nextMonthTokens = ["다음 달", "다음달", "내달", "다음 월"]
-    private static let thisMonthTokens = ["이번 달", "이번달", "이번 월", "금월"]
-    private static let previousMonthTokens = ["지난 달", "지난달", "저번 달", "전월"]
-    private static let nextYearTokens = ["내년"]
-    private static let thisYearTokens = ["올해", "금년"]
-    private static let previousYearTokens = ["작년"]
-    private static let lateTokens = ["하순", "월말", "말경"]
-    private static let earlyTokens = ["초순", "상순"]
-    private static let midTokens = ["중순"]
-    private static let commandTokens = [
-        "일정 잡아줘", "일정 등록해줘", "일정 추가해줘", "일정 만들어줘",
-        "등록해줘", "추가해줘", "잡아줘", "만들어줘", "할 일 추가", "투두 추가"
-    ]
-    private static let leadingParticles = [
-        "경에는", "경에", "경", "쯤에는", "쯤에", "쯤", "무렵에는", "무렵에", "무렵",
-        "에는", "에", "까지", "부터", "으로", "로"
-    ]
-    private static let trailingParticles = ["에는", "에"]
+struct FuzzyTodoTimeMatch {
+    var year: Int?
+    var week: TodoDateSelection.Kind?
+    var relativeMonth: (year: Int, month: Int)?
+    var explicitMonth: Int?
+    var portion: TodoDateSelection.Portion = .all
+}
 
+enum FuzzyTodoPhrase {
     static func parse(
         _ phrase: String,
         today: Date,
@@ -48,68 +31,47 @@ enum FuzzyTodoPhrase {
         explicitYear: Int? = nil
     ) throws -> FuzzyTodoCapturePlan {
         var body = phrase
-        var year = explicitYear
-        if year == nil {
-            year = consumeAnyYear(from: &body, today: today, calendar: calendar)
-        }
-
-        let relative = consumeRelativeMonth(from: &body, today: today, calendar: calendar)
-        let explicitMonth = relative == nil ? consumeMonthNumber(from: &body) : nil
-        let portion = consumePortion(from: &body)
+        let time = consumeTime(
+            from: &body, today: today, calendar: calendar, explicitYear: explicitYear
+        )
         consumeCommandPhrases(from: &body)
-
         let title = cleanedTitle(body)
         guard !title.isEmpty else { throw FuzzyTodoPhraseError.unrecognized }
-        guard let month = relative?.month ?? explicitMonth else {
-            throw FuzzyTodoPhraseError.unrecognized
-        }
-
-        guard let resolvedYear = resolvedYear(
-            explicitYear: year,
-            relative: relative,
-            explicitMonth: explicitMonth,
-            today: today,
-            calendar: calendar
-        ) else {
-            throw FuzzyTodoPhraseError.missingYear(month: month, portion: portion, title: title)
-        }
-        return FuzzyTodoCapturePlan(
-            title: title, year: resolvedYear, month: month, portion: portion
-        )
+        return try plan(time: time, title: title, today: today, calendar: calendar)
     }
 
-    static func request(
-        for plan: FuzzyTodoCapturePlan,
-        today: Date,
-        calendar: Calendar = .current
-    ) -> CustomTodoCreationRequest {
-        let window = DateSelection.resolve(
-            chip: .month(year: plan.year, month: plan.month),
-            portion: plan.monthPortion,
-            calendar: calendar
-        )
-        return CustomTodoCreationRequest(
-            title: plan.title,
-            memberIds: [],
-            subjectKind: .family,
-            guideId: nil,
-            windowStart: window.windowStart,
-            windowEnd: window.windowEnd,
-            precision: window.precision,
-            dueAt: nil,
-            selection: TodoDateSelection(
-                kind: .month,
-                year: plan.year,
-                month: plan.month,
-                portion: plan.portion
-            ),
-            today: today.isoDateString,
-            firstWeekday: calendar.firstWeekday
-        )
-    }
 }
 
 extension FuzzyTodoPhrase {
+    static func plan(
+        time: FuzzyTodoTimeMatch,
+        title: String,
+        today: Date,
+        calendar: Calendar
+    ) throws -> FuzzyTodoCapturePlan {
+        if let week = time.week {
+            return FuzzyTodoCapturePlan(title: title, scope: .week(week))
+        }
+        guard let month = time.relativeMonth?.month ?? time.explicitMonth else {
+            throw FuzzyTodoPhraseError.unrecognized
+        }
+        guard let year = resolvedYear(
+            explicitYear: time.year,
+            relative: time.relativeMonth,
+            explicitMonth: time.explicitMonth,
+            today: today,
+            calendar: calendar
+        ) else {
+            throw FuzzyTodoPhraseError.missingYear(
+                month: month, portion: time.portion, title: title
+            )
+        }
+        return FuzzyTodoCapturePlan(
+            title: title,
+            scope: .month(year: year, month: month, portion: time.portion)
+        )
+    }
+
     static func resolvedYear(
         explicitYear: Int?,
         relative: (year: Int, month: Int)?,
@@ -123,13 +85,68 @@ extension FuzzyTodoPhrase {
               explicitMonth >= calendar.component(.month, from: today) else { return nil }
         return calendar.component(.year, from: today)
     }
+
+    static func consumeTime(
+        from body: inout String,
+        today: Date,
+        calendar: Calendar,
+        explicitYear: Int?
+    ) -> FuzzyTodoTimeMatch {
+        var time = FuzzyTodoTimeMatch(year: explicitYear)
+        if time.year == nil {
+            time.year = consumeAnyYear(from: &body, today: today, calendar: calendar)
+        }
+        time.week = consumeWeek(from: &body)
+        if time.week == nil {
+            time.relativeMonth = consumeRelativeMonth(
+                from: &body, today: today, calendar: calendar
+            )
+            if time.relativeMonth == nil {
+                let monthMatch = consumeMonthNumber(from: &body)
+                time.explicitMonth = monthMatch?.month
+                if monthMatch?.isEnglish == true, time.year == nil {
+                    time.year = consumeBareYear(from: &body)
+                }
+            }
+            time.portion = consumePortion(from: &body)
+        }
+        return time
+    }
 }
 
 private extension FuzzyTodoPhrase {
     static func consume(_ token: String, from body: inout String) -> Bool {
-        guard let range = body.range(of: token) else { return false }
-        body.removeSubrange(range)
-        return true
+        var start = body.startIndex
+        while let range = body.range(
+            of: token, options: [.caseInsensitive], range: start..<body.endIndex
+        ) {
+            if hasWordBoundaries(token: token, in: body, range: range) {
+                body.removeSubrange(range)
+                return true
+            }
+            start = range.upperBound
+        }
+        return false
+    }
+
+    static func hasWordBoundaries(
+        token: String,
+        in body: String,
+        range: Range<String.Index>
+    ) -> Bool {
+        let isLatinWord = token.unicodeScalars.allSatisfy { scalar in
+            scalar.isASCII && (CharacterSet.alphanumerics.contains(scalar) || scalar == " ")
+        }
+        guard isLatinWord else { return true }
+        let before = range.lowerBound > body.startIndex
+            ? body[body.index(before: range.lowerBound)] : nil
+        let after = range.upperBound < body.endIndex ? body[range.upperBound] : nil
+        return isBoundary(before) && isBoundary(after)
+    }
+
+    static func isBoundary(_ character: Character?) -> Bool {
+        guard let character else { return true }
+        return !(character.isLetter || character.isNumber)
     }
 
     static func consumeAny(_ tokens: [String], from body: inout String) -> Bool {
@@ -139,16 +156,46 @@ private extension FuzzyTodoPhrase {
         return false
     }
 
+    static func consumeYear(from body: inout String) -> Int? {
+        for marker in ["년", "年"] {
+            guard let range = body.range(of: marker) else { continue }
+            let digits = body[body.startIndex..<range.lowerBound].reversed().prefix { $0.isNumber }
+            guard digits.count == 4, let year = Int(String(digits.reversed())),
+                  (1970...9999).contains(year) else { continue }
+            let start = body.index(range.lowerBound, offsetBy: -4)
+            body.removeSubrange(start..<range.upperBound)
+            return year
+        }
+        return nil
+    }
+
+    static func consumeBareYear(from body: inout String) -> Int? {
+        var digits = ""
+        for character in body {
+            if character.isNumber {
+                digits.append(character)
+                continue
+            }
+            if digits.count == 4, let year = Int(digits), (1970...9999).contains(year) {
+                body = body.replacingOccurrences(of: digits, with: " ")
+                return year
+            }
+            digits = ""
+        }
+        if digits.count == 4, let year = Int(digits), (1970...9999).contains(year) {
+            body = body.replacingOccurrences(of: digits, with: " ")
+            return year
+        }
+        return nil
+    }
+
     static func consumeAnyYear(
         from body: inout String,
         today: Date,
         calendar: Calendar
     ) -> Int? {
         if let year = consumeYear(from: &body) { return year }
-        if let shifted = consumeRelativeYear(from: &body, today: today, calendar: calendar) {
-            return shifted
-        }
-        return nil
+        return consumeRelativeYear(from: &body, today: today, calendar: calendar)
     }
 
     static func consumeRelativeYear(
@@ -156,35 +203,10 @@ private extension FuzzyTodoPhrase {
         today: Date,
         calendar: Calendar
     ) -> Int? {
-        for (tokens, delta) in [
-            (nextYearTokens, 1),
-            (thisYearTokens, 0),
-            (previousYearTokens, -1)
-        ] where consumeAny(tokens, from: &body) {
-            let currentYear = calendar.component(.year, from: today)
-            return currentYear + delta
+        for entry in FuzzyTodoVocabulary.yearOffsets where consumeAny(entry.tokens, from: &body) {
+            return calendar.component(.year, from: today) + entry.offset
         }
         return nil
-    }
-
-    static func consumeYear(from body: inout String) -> Int? {
-        guard let marker = body.range(of: "년") else { return nil }
-        let digits = body[body.startIndex..<marker.lowerBound].reversed().prefix { $0.isNumber }
-        guard digits.count == 4, let year = Int(String(digits.reversed())) else { return nil }
-        let start = body.index(marker.lowerBound, offsetBy: -4)
-        body.removeSubrange(start..<marker.upperBound)
-        return (1970...9999).contains(year) ? year : nil
-    }
-
-    static func consumeMonthNumber(from body: inout String) -> Int? {
-        guard let marker = body.range(of: "월") else { return nil }
-        let digits = body[body.startIndex..<marker.lowerBound].reversed().prefix { $0.isNumber }
-        guard (1...2).contains(digits.count),
-              let month = Int(String(digits.reversed())),
-              (1...12).contains(month) else { return nil }
-        let start = body.index(marker.lowerBound, offsetBy: -digits.count)
-        body.removeSubrange(start..<marker.upperBound)
-        return month
     }
 
     static func consumeRelativeMonth(
@@ -192,12 +214,16 @@ private extension FuzzyTodoPhrase {
         today: Date,
         calendar: Calendar
     ) -> (year: Int, month: Int)? {
-        for (tokens, delta) in [
-            (nextMonthTokens, 1),
-            (thisMonthTokens, 0),
-            (previousMonthTokens, -1)
-        ] where consumeAny(tokens, from: &body) {
-            return shiftedMonth(delta: delta, today: today, calendar: calendar)
+        for entry in FuzzyTodoVocabulary.monthOffsets
+        where consumeAny(entry.tokens, from: &body) {
+            return shiftedMonth(delta: entry.offset, today: today, calendar: calendar)
+        }
+        return nil
+    }
+
+    static func consumeWeek(from body: inout String) -> TodoDateSelection.Kind? {
+        for entry in FuzzyTodoVocabulary.weeks where consumeAny(entry.tokens, from: &body) {
+            return entry.kind
         }
         return nil
     }
@@ -220,29 +246,56 @@ private extension FuzzyTodoPhrase {
         return (year, month)
     }
 
+    static func consumeMonthNumber(from body: inout String) -> (month: Int, isEnglish: Bool)? {
+        for entry in FuzzyTodoVocabulary.monthNames where consume(entry.token, from: &body) {
+            return (entry.month, true)
+        }
+        for marker in ["월", "月"] {
+            guard let range = body.range(of: marker) else { continue }
+            let digits = body[body.startIndex..<range.lowerBound].reversed().prefix { $0.isNumber }
+            guard (1...2).contains(digits.count),
+                  let month = Int(String(digits.reversed())),
+                  (1...12).contains(month) else { continue }
+            let start = body.index(range.lowerBound, offsetBy: -digits.count)
+            body.removeSubrange(start..<range.upperBound)
+            return (month, false)
+        }
+        return nil
+    }
+
     static func consumePortion(from body: inout String) -> TodoDateSelection.Portion {
-        if consumeAny(lateTokens, from: &body) { return .late }
-        if consumeAny(earlyTokens, from: &body) { return .early }
-        if consumeAny(midTokens, from: &body) { return .mid }
+        for entry in FuzzyTodoVocabulary.portions where consumeAny(entry.tokens, from: &body) {
+            return entry.portion
+        }
         return .all
     }
 
     static func consumeCommandPhrases(from body: inout String) {
-        _ = consumeAny(commandTokens, from: &body)
+        _ = consumeAny(FuzzyTodoVocabulary.commandPhrases, from: &body)
     }
 
     static func cleanedTitle(_ body: String) -> String {
-        var text = body.trimmingCharacters(in: .whitespacesAndNewlines)
-        for particle in leadingParticles where text.hasPrefix(particle) {
-            text = String(text.dropFirst(particle.count))
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            break
+        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = stripTrailingParticle(stripLeadingParticle(trimmed))
+        return text.trimmingCharacters(in: CharacterSet(charactersIn: " .,!?~。、"))
+    }
+
+    static func stripLeadingParticle(_ text: String) -> String {
+        for particle in FuzzyTodoVocabulary.leadingParticles
+        where text.hasPrefix(particle) {
+            let rest = text.dropFirst(particle.count)
+            guard rest.isEmpty || rest.first?.isWhitespace == true else { continue }
+            return String(rest).trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        for particle in trailingParticles where text.hasSuffix(particle) {
-            text = String(text.dropLast(particle.count))
+        return text
+    }
+
+    static func stripTrailingParticle(_ text: String) -> String {
+        for particle in FuzzyTodoVocabulary.trailingParticles
+        where text.hasSuffix(particle) {
+            return String(text.dropLast(particle.count))
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            break
         }
-        return text.trimmingCharacters(in: CharacterSet(charactersIn: " .,!?~"))
+        return text
     }
 }
