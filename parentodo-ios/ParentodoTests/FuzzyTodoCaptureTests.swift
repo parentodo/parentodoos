@@ -41,9 +41,13 @@ struct FuzzyTodoCaptureTests {
         )
 
         #expect(plan.title == "노재 만날거니까")
-        #expect(plan.year == 2026)
-        #expect(plan.month == 12)
-        #expect(plan.portion == .mid)
+        guard case let .month(year, month, portion) = plan.scope else {
+            Issue.record("expected a month scope, got \(plan.scope)")
+            return
+        }
+        #expect(year == 2026)
+        #expect(month == 12)
+        #expect(portion == .mid)
 
         let request = FuzzyTodoPhrase.request(for: plan, today: today, calendar: calendar)
 
@@ -61,6 +65,22 @@ struct FuzzyTodoCaptureTests {
         #expect(request.firstWeekday == calendar.firstWeekday)
     }
 
+    @Test("a title that starts with a particle letter survives")
+    func titleStartingWithAParticleLetterSurvives() throws {
+        let plan = try FuzzyTodoPhrase.parse(
+            "다음 달 에어컨 청소 잡아줘",
+            today: date(2026, 11, 8),
+            calendar: calendar
+        )
+
+        #expect(plan.title == "에어컨 청소")
+        guard case let .month(_, month, _) = plan.scope else {
+            Issue.record("expected a month scope")
+            return
+        }
+        #expect(month == 12)
+    }
+
     @Test("this month late resolves from the spoken phrase")
     func thisMonthLateResolves() throws {
         let plan = try FuzzyTodoPhrase.parse(
@@ -70,9 +90,13 @@ struct FuzzyTodoCaptureTests {
         )
 
         #expect(plan.title == "병원 예약")
-        #expect(plan.year == 2026)
-        #expect(plan.month == 11)
-        #expect(plan.portion == .late)
+        guard case let .month(year, month, portion) = plan.scope else {
+            Issue.record("expected a month scope")
+            return
+        }
+        #expect(year == 2026)
+        #expect(month == 11)
+        #expect(portion == .late)
     }
 
     @Test("a spoken year word wins over the current year")
@@ -83,10 +107,14 @@ struct FuzzyTodoCaptureTests {
             calendar: calendar
         )
 
-        #expect(plan.year == 2027)
-        #expect(plan.month == 12)
-        #expect(plan.portion == .mid)
         #expect(plan.title == "노재 만날거니까")
+        guard case let .month(year, month, portion) = plan.scope else {
+            Issue.record("expected a month scope")
+            return
+        }
+        #expect(year == 2027)
+        #expect(month == 12)
+        #expect(portion == .mid)
     }
 
     @Test("a portion affix does not leak into the title")
@@ -97,8 +125,73 @@ struct FuzzyTodoCaptureTests {
             calendar: calendar
         )
 
-        #expect(plan.portion == .mid)
         #expect(plan.title == "노재 만날거니까")
+        guard case let .month(_, _, portion) = plan.scope else {
+            Issue.record("expected a month scope")
+            return
+        }
+        #expect(portion == .mid)
+    }
+
+    @Test("a week phrase keeps the week scope")
+    func weekPhraseKeepsWeekScope() throws {
+        let plan = try FuzzyTodoPhrase.parse(
+            "다음 주에 병원 예약 잡아줘",
+            today: date(2026, 11, 8),
+            calendar: calendar
+        )
+
+        #expect(plan.title == "병원 예약")
+        guard case let .week(kind) = plan.scope else {
+            Issue.record("expected a week scope")
+            return
+        }
+        #expect(kind == .nextWeek)
+
+        let request = FuzzyTodoPhrase.request(for: plan, today: date(2026, 11, 8), calendar: calendar)
+        #expect(request.selection?.kind == .nextWeek)
+        #expect(request.precision == .week)
+
+        let start = try #require(Date.fromISODateString(request.windowStart))
+        let end = try #require(Date.fromISODateString(request.windowEnd))
+        #expect(calendar.component(.weekday, from: start) == calendar.firstWeekday)
+        #expect(calendar.dateComponents([.day], from: start, to: end).day == 6)
+    }
+
+    @Test("an English mid-month phrase resolves")
+    func englishMidMonthResolves() throws {
+        let plan = try FuzzyTodoPhrase.parse(
+            "mid December dentist",
+            today: date(2026, 11, 8),
+            calendar: calendar
+        )
+
+        #expect(plan.title == "dentist")
+        guard case let .month(year, month, portion) = plan.scope else {
+            Issue.record("expected a month scope")
+            return
+        }
+        #expect(year == 2026)
+        #expect(month == 12)
+        #expect(portion == .mid)
+    }
+
+    @Test("a Japanese phrase with particles resolves")
+    func japanesePhraseResolves() throws {
+        let plan = try FuzzyTodoPhrase.parse(
+            "来月の中旬に歯医者",
+            today: date(2026, 11, 8),
+            calendar: calendar
+        )
+
+        #expect(plan.title == "歯医者")
+        guard case let .month(year, month, portion) = plan.scope else {
+            Issue.record("expected a month scope")
+            return
+        }
+        #expect(year == 2026)
+        #expect(month == 12)
+        #expect(portion == .mid)
     }
 
     @Test("a month without a year asks instead of guessing")
@@ -127,9 +220,7 @@ struct FuzzyTodoCaptureTests {
         store.familyId = "family-1"
         let plan = FuzzyTodoCapturePlan(
             title: String(repeating: "가", count: 201),
-            year: 2026,
-            month: 12,
-            portion: .mid
+            scope: .month(year: 2026, month: 12, portion: .mid)
         )
 
         await #expect(throws: (any Error).self) {
@@ -156,16 +247,14 @@ struct FuzzyTodoCaptureTests {
         _ = try await intent.perform()
 
         let request = try #require(recorder.requests.first)
-        let expected = try FuzzyTodoPhrase.parse(
-            intent.request,
-            today: .now,
-            calendar: .current
-        )
+        let nextMonth = Calendar.current.date(byAdding: .month, value: 1, to: .now)
+        let expectedMonth = nextMonth.map { Calendar.current.component(.month, from: $0) }
+
         #expect(recorder.requests.count == 1)
         #expect(request.title == "노재 만날거니까")
         #expect(request.selection?.kind == .month)
         #expect(request.selection?.portion == .mid)
-        #expect(request.selection?.month == expected.month)
+        #expect(request.selection?.month == expectedMonth)
         #expect(request.precision == .monthPortion)
         #expect(request.windowEnd.hasSuffix("-20"))
     }
