@@ -1,6 +1,13 @@
 import SwiftUI
 
 extension HomeView {
+    var visibleRowCount: Int {
+        store.rescheduleItems.count
+            + store.visibleHomeCategories.reduce(0) { total, category in
+                total + store.todosFor(category).count
+            }
+    }
+
     var todoScrollView: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -29,6 +36,7 @@ extension HomeView {
                     }
                 }
                 .padding(.bottom, HomeViewLayout.bottomBarClearance)
+                .animation(lifecycleDismissal, value: visibleRowCount)
             }
             .background(
                 Color.parentodoBg
@@ -43,8 +51,7 @@ extension HomeView {
     }
 
     @ViewBuilder
-    private func rescheduleSection(_ proxy: ScrollViewProxy) -> some View {
-        if !store.rescheduleItems.isEmpty {
+    private func rescheduleSection(_ proxy: ScrollViewProxy) -> some View {        if !store.rescheduleItems.isEmpty {
             RescheduleHeaderView(count: store.rescheduleItems.count, isExpanded: $isRescheduleExpanded)
             if isRescheduleExpanded {
                 ForEach(identifiedRows(store.rescheduleItems, sectionPrefix: "reschedule")) { row in
@@ -59,6 +66,7 @@ extension HomeView {
                         isSelected: selectedTodoIds.contains(row.todo.id),
                         onToggleSelect: { toggleSelection(row.todo.id) }
                     )
+                    .transition(.opacity)
                     .task(id: notificationDeliveryKey) { acknowledgeVisibleNotification(row.todo) }
                 }
             }
@@ -81,6 +89,7 @@ extension HomeView {
                     isSelected: selectedTodoIds.contains(row.todo.id),
                     onToggleSelect: { toggleSelection(row.todo.id) }
                 )
+                .transition(.opacity)
                 .task(id: notificationDeliveryKey) { acknowledgeVisibleNotification(row.todo) }
             }
         }

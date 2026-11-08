@@ -1,5 +1,7 @@
 import SwiftUI
 
+let lifecycleDismissal = Animation.easeInOut(duration: 0.25)
+
 extension HomeView {
     var emptyHomeState: some View {
         ContentUnavailableView {
@@ -91,8 +93,10 @@ extension HomeView {
                 lifecycleViewModel.cancelSoftDeleteConfirmation()
             }
             Button(AppStrings.home("home.lifecycle.delete", defaultValue: "Delete"), role: .destructive) {
-                collapseExpandedTodo()
-                lifecycleViewModel.confirmSoftDelete(store: store)
+                withAnimation(lifecycleDismissal) {
+                    expandedTodoId = nil
+                    lifecycleViewModel.confirmSoftDelete(store: store)
+                }
             }
         } message: {
             Text(AppStrings.home(
@@ -114,8 +118,10 @@ extension HomeView {
                 lifecycleViewModel.cancelArchiveConfirmation()
             }
             Button(AppStrings.home("home.lifecycle.archive", defaultValue: "Archive")) {
-                collapseExpandedTodo()
-                lifecycleViewModel.confirmArchive(store: store)
+                withAnimation(lifecycleDismissal) {
+                    expandedTodoId = nil
+                    lifecycleViewModel.confirmArchive(store: store)
+                }
             }
         } message: {
             Text(AppStrings.home(
@@ -140,8 +146,10 @@ extension HomeView {
                 AppStrings.home("home.lifecycle.permanent_delete", defaultValue: "Permanent Delete"),
                 role: .destructive
             ) {
-                collapseExpandedTodo()
-                lifecycleViewModel.confirmPermanentDelete(store: store)
+                withAnimation(lifecycleDismissal) {
+                    expandedTodoId = nil
+                    lifecycleViewModel.confirmPermanentDelete(store: store)
+                }
             }
         } message: {
             Text(
