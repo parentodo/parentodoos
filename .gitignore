@@ -121,6 +121,8 @@ parentodo-ios/.serena/*
 !.agents/skills/apple-iphone-duo/
 !.agents/skills/axiom-*/
 skills-lock.json
-.omo/
+.omo/*
+!.omo/extensions/
+!.omo/extensions/*.ts
 
 .firebase-emulators.*.json
