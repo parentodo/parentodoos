@@ -89,7 +89,9 @@ Apple 도구가 "Siri가 호출할 수 없다"고 직접 말하는 상태를 남
 - 증명: `FuzzyTodoCaptureTests` 15건이 시뮬레이터에서 통과했다(2026-11-08, iPhone 17 Pro, iOS 26.3). 다음달 중순 → 12월 11~20일, 내년 → 다음 해, 접미어 제거, 주 단위, 영어 mid, 일본어 조사, 조사로 시작하는 제목 보존, 연도 질문, 201자 거부, 인텐트→저장 인계를 포함한다.
 - 증명: 에뮬레이터 통합 테스트 1건. 실제 `FamilyDataStore`(모의 런타임 주입 없음)로 인텐트를 실행하고,
   Firestore에 큐된 custom Todo 작업 문서를 다시 읽어 window 11~20일·precision monthPortion·selection mid를 확인했다.
-- 증명: 같은 실행에서 기존 custom Todo·날짜 선택 회귀 6개 스위트를 포함해 7개 스위트 54건이 통과했다(FamilyDataStoreCreateValidationTests, CustomTodoCreationSubjectPersistenceTests, CustomTodoOptimisticCreateTests, CustomTodoPayloadEquivalenceTests, DateSelectionTests, DateSelectionMonthRangeVerificationTests).
+- 증명: 함수 에뮬레이터를 포함한 통합 테스트 1건. 인텐트 실행 → 큐 → 배출 → 서버 영수증(`customTodoReceipts`) →
+  클라이언트 트랜잭션이 쓴 todo 문서까지 읽어 window 11~20일과 monthPortion을 확인했다. 서버는 todo를 직접 쓰지 않는다.
+- 증명: 같은 실행에서 기존 custom Todo·날짜 선택 회귀 6개 스위트를 포함해 8개 스위트 55건이 통과했다(FamilyDataStoreCreateValidationTests, CustomTodoCreationSubjectPersistenceTests, CustomTodoOptimisticCreateTests, CustomTodoPayloadEquivalenceTests, DateSelectionTests, DateSelectionMonthRangeVerificationTests).
 - 미증명: Siri가 어느 인텐트를 고르는지(L3), 앱 이름 없는 요청이 오는지(L4), 실제 발화가 그대로 전달되는지.
   시뮬레이터 런타임이 iOS 26.3뿐이고 Siri AI는 iOS 27.3 기기를 요구한다.
 
