@@ -9,7 +9,7 @@
 |---|---|---|
 | 파서·플랜·요청 조립 | `-only-testing:ParentodoTests/FuzzyTodoCaptureTests` | 15건 통과 |
 | 실제 스토어 저장 (에뮬레이터) | `-only-testing:ParentodoTests/SiriFuzzyCaptureIntegrationTests` | 1건 통과 |
-| 시스템 등록·디스패치 | `-only-testing:ParentodoUITests/SiriCaptureShortcutsUITests` | 통과 |
+| 시스템 등록·디스패치 | 수동 1회 확인 (아래 참고) | 통과 |
 | 서버 영수증 + 최종 todo 문서 | `-only-testing:ParentodoTests/SiriCaptureServerWriteTests` | 1건 통과 (함수 에뮬레이터 포함) |
 | 빌드 메타데이터 | `sirimetadataanalyzer Parentodo.app` | 2 intents (1 tool), findings 0 |
 
@@ -44,6 +44,11 @@ Shortcuts 앱을 띄우고 첫 실행 온보딩을 닫은 뒤, 라이브러리 �
 액션 피커에서 `기간으로 할 일 추가`를 검색해 존재를 확인한다. 실패하면 그 시점의 버튼 목록을 출력한다.
 
 이 층이 증명하는 것은 **iOS가 앱의 인텐트를 등록하고 Shortcuts 표면에 노출한다**까지다.
+
+Shortcuts 앱을 구동하는 XCUITest로 자동화했고 2026-11-08에 통과했다. 이후 그 테스트는 저장소 규칙
+(`ForbiddenAPIsTests.uiTestsUseAccessibilityIdentifiersForAppElements`)과 충돌해 제거했다. 규칙은
+UI 테스트가 앱 요소를 화면 문구로 찾지 못하게 하는데, Shortcuts는 우리 앱이 아니라 식별자를 넣을 수
+없다. 그래서 이 층은 수동 확인으로 남긴다.
 
 ## 서버 단계: 누가 최종 todo를 쓰는가
 

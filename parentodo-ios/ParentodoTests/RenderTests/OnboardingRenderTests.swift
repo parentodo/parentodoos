@@ -46,7 +46,7 @@ struct OnboardingScreenRenderTests {
             .environment(\.sizeCategory, .accessibilityExtraExtraExtraLarge)
             .preferredColorScheme(.dark)
 
-        let image = RenderTestHelpers.render(view)
+        let image = RenderTestHelpers.renderHierarchy(view)
         #expect(image != nil)
     }
 
@@ -57,7 +57,7 @@ struct OnboardingScreenRenderTests {
         var view = ChildProfileView(state: state, onBack: {})
         view.attemptedSubmit = true
 
-        let image = RenderTestHelpers.render(view)
+        let image = RenderTestHelpers.renderHierarchy(view)
         #expect(image != nil)
     }
 
@@ -79,7 +79,7 @@ struct OnboardingScreenRenderTests {
             onBack: {},
             onComplete: {}
         )
-        let image = RenderTestHelpers.render(view)
+        let image = RenderTestHelpers.renderHierarchy(view)
         #expect(image != nil)
     }
 }
@@ -97,7 +97,7 @@ struct NewEditViewExtendedRenderTests {
         ]
         store.familyId = "fam-1"
         let view = NewEditView(store: store).environment(store)
-        let image = RenderTestHelpers.render(view)
+        let image = RenderTestHelpers.renderHierarchy(view)
         #expect(image != nil)
     }
 
@@ -110,7 +110,7 @@ struct NewEditViewExtendedRenderTests {
         ]
         store.familyId = "fam-1"
         let view = NewEditView(store: store).environment(store)
-        let image = RenderTestHelpers.render(view)
+        let image = RenderTestHelpers.renderHierarchy(view)
         #expect(image != nil)
     }
 }

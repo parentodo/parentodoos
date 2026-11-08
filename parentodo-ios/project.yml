@@ -26,7 +26,12 @@ targets:
     platform: iOS
     sources:
       - Parentodo/Sources
-      - Parentodo/Resources
+      - path: Parentodo/Resources
+        excludes:
+          - Skills.skillsbundle
+      - path: Parentodo/Resources/Skills.skillsbundle
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: Firebase
         product: FirebaseCore
