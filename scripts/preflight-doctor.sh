@@ -1,8 +1,8 @@
 #!/bin/bash
 # preflight-doctor.sh — pre-build health check for Parentodo iOS.
 #
-# Runs 22 checks distilled from 30 days of session friction:
-#   repo identity, worktree consistency, firebase project, plist presence,
+# Runs 23 checks distilled from 30 days of session friction:
+#   repo identity, worktree consistency, firebase project, firestore index parity, plist presence,
 #   xcodegen freshness, token freshness, localization tables, domain budgets,
 #   script tests, split equivalence, scheme declarations, DerivedData lock, DD disk usage, SPM mid-resolve,
 #   emulator stale lock, stale long-running build, dSYM config, uncommitted
@@ -156,6 +156,7 @@ IOS_DIR="${REPO_TOPLEVEL:-.}/$IOS_SUBDIR"
 
 source "$SCRIPT_DIR/preflight/checks.sh"
 source "$SCRIPT_DIR/preflight/checks-telemetry.sh"
+source "$SCRIPT_DIR/preflight/checks-firestore.sh"
 
 check_repo_identity
 # If repo identity failed, skip the rest — every other check depends on it
@@ -165,6 +166,7 @@ else
   check_worktree_consistency
   check_branch
   check_firebase_project
+  check_firestore_index_parity
   check_plist_present
   check_xcodegen_fresh
   check_tokens_fresh

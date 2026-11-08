@@ -32,6 +32,10 @@ function makeFixture(t) {
   if (fs.existsSync(checksPath)) {
     fs.mkdirSync(path.join(scriptsDir, "preflight"), { recursive: true });
     fs.copyFileSync(checksPath, path.join(scriptsDir, "preflight", "checks.sh"));
+    const firestoreChecksPath = path.join(__dirname, "preflight", "checks-firestore.sh");
+    if (fs.existsSync(firestoreChecksPath)) {
+      fs.copyFileSync(firestoreChecksPath, path.join(scriptsDir, "preflight", "checks-firestore.sh"));
+    }
   }
   fs.writeFileSync(path.join(iosDir, "GoogleService-Info-dev.plist"), "source\n");
   fs.writeFileSync(path.join(iosDir, "Parentodo", "Resources", "GoogleService-Info.plist"), "generated\n");
@@ -256,4 +260,51 @@ test("preflight doctor warns, not refuses, when functions declares no engines.no
   const payload = readPayload(fixture);
   assert.equal(payload.status, "warn");
   assert.ok(payload.warnings.some((entry) => entry.includes("no engines.node")));
+});
+
+function writeIndexFixture(fixture, declared, liveNames) {
+  fs.writeFileSync(
+    path.join(fixture.worktree, "firebase.json"),
+    JSON.stringify({ firestore: [{ database: "parentodo-dev" }, { database: "parentodo-prod" }] }),
+  );
+  fs.writeFileSync(
+    path.join(fixture.worktree, "firestore.indexes.json"),
+    JSON.stringify({ indexes: Array.from({ length: declared }, () => ({ collectionGroup: "todos" })) }),
+  );
+  const body = liveNames
+    .map((name) => `if printf '%s' "$*" | grep -q -- "--database ${name}"; then for i in $(seq 1 ${declared}); do echo "idx$i"; done; exit 0; fi`)
+    .join("\n");
+  writeExecutable(
+    path.join(fixture.binDir, "gcloud"),
+    `#!/bin/bash\n${body}\nexit 0\n`,
+  );
+}
+
+test("preflight doctor passes firestore index parity when every database holds the declared indexes", (t) => {
+  const fixture = makeFixture(t);
+  writeIndexFixture(fixture, 3, ["parentodo-dev", "parentodo-prod"]);
+  const handoff = path.join(fixture.root, "handoff");
+  fs.writeFileSync(handoff, "\n", { mode: 0o600 });
+
+  const result = runPreflight(fixture, handoff);
+  assert.notEqual(result.status, 2, result.stderr);
+  const check = readPayload(fixture).checks.find((entry) => entry.id === "firestore_index_parity");
+  assert.equal(check.passed, true, JSON.stringify(check));
+});
+
+test("preflight doctor warns when a named database is missing the declared indexes", (t) => {
+  const fixture = makeFixture(t);
+  writeIndexFixture(fixture, 3, ["parentodo-dev"]);
+  const handoff = path.join(fixture.root, "handoff");
+  fs.writeFileSync(handoff, "\n", { mode: 0o600 });
+
+  const result = runPreflight(fixture, handoff);
+  assert.equal(result.status, 0, result.stderr);
+  const payload = readPayload(fixture);
+  const check = payload.checks.find((entry) => entry.id === "firestore_index_parity");
+  assert.equal(check.passed, false, JSON.stringify(check));
+  assert.ok(
+    payload.warnings.some((entry) => entry.includes("index drift: parentodo-prod(0/3)")),
+    JSON.stringify(payload.warnings),
+  );
 });
