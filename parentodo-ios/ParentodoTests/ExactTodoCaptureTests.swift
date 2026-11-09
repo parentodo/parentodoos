@@ -2,9 +2,8 @@ import Foundation
 import Testing
 @testable import Parentodo
 
-extension FuzzyTodoCaptureTests {
-    @Suite("Exact-day capture") @MainActor
-    struct ExactDayTests {
+@Suite("Exact-day capture") @MainActor
+struct ExactDayTests {
         @Test(
             "the exact-day tool preserves one civil day with one write",
             arguments: ["2026-12-25", "2026-12-31", "2027-01-01", "2028-02-29"]
@@ -41,7 +40,6 @@ extension FuzzyTodoCaptureTests {
             #expect(request.guideId == nil)
             #expect(request.memberIds.isEmpty)
         }
-    }
 }
 
 @MainActor

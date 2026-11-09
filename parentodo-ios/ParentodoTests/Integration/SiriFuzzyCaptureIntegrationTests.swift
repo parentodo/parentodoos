@@ -35,7 +35,8 @@ struct SiriFuzzyCaptureIntegrationTests {
         defer { FuzzyTodoCaptureRuntime.capture = previous }
 
         let request = "다음달 중순에 노재 만날까니까 일정 잡아줘"
-        let plan = FuzzyTodoCapturePlan(title: "노재 만날까니까", scope: .month(year: nextMonthParts().year, month: nextMonthParts().month, portion: .mid))
+        let window = try expectedNextMonthPortion()
+        let plan = FuzzyTodoCapturePlan(title: "노재 만날까니까", scope: .month(year: window.year, month: window.month, portion: .mid))
         _ = await FuzzyTodoCaptureFlow.run(
             request,
             year: nil,
