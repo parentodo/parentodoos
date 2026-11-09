@@ -84,7 +84,7 @@ enum TodoCaptureSpecMapping {
                 scope: .month(year: resolvedYear, month: month, portion: portion)
             )
         case let .week(kind):
-            return FuzzyTodoCapturePlan(title: title, scope: .week(kind))
+            return FuzzyTodoCapturePlan(title: title, scope: .week(kind: kind))
         }
     }
 

@@ -80,7 +80,7 @@ enum FuzzyTodoCaptureFlow {
         SiriDialog.record("plan title=\(plan.title) scope=\(plan.scope)")
         do {
             let submitted = try await FuzzyTodoCaptureRuntime.submit(
-                FuzzyTodoPhrase.request(for: plan, today: now, calendar: calendar)
+                FuzzyTodoCapturePlan.request(for: plan, today: now, calendar: calendar)
             )
             return submitted ? .saved(plan) : .appNotReady
         } catch {

@@ -1,6 +1,6 @@
 import Foundation
 
-extension FuzzyTodoPhrase {
+extension FuzzyTodoCapturePlan {
     static func request(
         for plan: FuzzyTodoCapturePlan,
         today: Date,
