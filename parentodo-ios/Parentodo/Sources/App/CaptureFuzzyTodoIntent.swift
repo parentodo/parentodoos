@@ -39,7 +39,7 @@ enum FuzzyTodoCaptureOutcome: Error {
     case missingSchedule
     case needsInfo(String)
     case unsupportedAction(String)
-    case unsupported
+    case unsupported(String)
     case unrecognized
     case appNotReady
     case failed
@@ -55,8 +55,9 @@ enum FuzzyTodoCaptureFlow {
         let now = Date()
         let calendar = captureCalendar
         guard isSupported else {
-            SiriDialog.record("model=unsupported reason=\(FuzzyTodoCaptureAvailability.reason)")
-            return .unsupported
+            let reason = FuzzyTodoCaptureAvailability.reason
+            SiriDialog.record("model=unsupported reason=\(reason)")
+            return .unsupported(reason)
         }
         let resolution: Result<FuzzyTodoCapturePlan, FuzzyTodoCaptureOutcome>
         if let resolve {
@@ -121,6 +122,19 @@ enum FuzzyTodoCaptureFlow {
         return .failure(missingValue(for: spec))
     }
 
+    static func unsupportedText(for reason: String) -> String {
+        switch reason {
+        case "modelNotReady":
+            return "Apple Intelligence is still preparing on this device. Try again in a few minutes."
+        case "appleIntelligenceNotEnabled":
+            return "Turn on Apple Intelligence in Settings, then ask again."
+        case "deviceNotEligible":
+            return "This device does not support Apple Intelligence."
+        default:
+            return "This device cannot add a Todo by voice. Apple Intelligence is not available."
+        }
+    }
+
     static func missingValue(for spec: TodoCaptureSpec) -> FuzzyTodoCaptureOutcome {
         if spec.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .missingTask }
         if spec.scope == nil { return .missingSchedule }
@@ -155,11 +169,8 @@ enum FuzzyTodoCaptureFlow {
                 "When should I add it? A day or a period such as next week works.",
                 spoken: spoken
             )
-        case .unsupported:
-            return SiriDialog.dialog(
-                "This device cannot add a Todo by voice. Apple Intelligence is off.",
-                spoken: spoken
-            )
+        case .unsupported(let reason):
+            return SiriDialog.dialog(unsupportedText(for: reason), spoken: spoken)
         case .unrecognized:
             return SiriDialog.dialog(
                 "I couldn't tell when that is. Please name a period such as 'the middle of next month'.",
