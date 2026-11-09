@@ -2,3 +2,6 @@
 
 /* ATT tracking permission dialog */
 "NSUserTrackingUsageDescription" = "お子さまに合わせた育児コンテンツとおすすめを提供するために使用します。";
+
+/* Siri permission dialog */
+"NSSiriUsageDescription" = "ParenTodoはSiriに話しかけてTodoを追加するときに使います。";

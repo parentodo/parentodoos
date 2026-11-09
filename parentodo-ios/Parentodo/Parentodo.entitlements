@@ -10,5 +10,7 @@
 	<array>
 		<string>applinks:parentodo-4e4c6.firebaseapp.com</string>
 	</array>
+	<key>com.apple.developer.siri</key>
+	<true/>
 </dict>
 </plist>
