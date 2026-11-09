@@ -10,8 +10,10 @@
 - **주 진입면 (iOS 17+)**: 고정 구절 App Shortcut + 필수 문자열 파라미터 + 앱 내 결정론 파서.
 - **Siri AI 진입면 (iOS 27.3+)**: 같은 파서를 쓰는 `@AppIntent(.tool)` 어댑터.
 
-저장은 양쪽 다 `FamilyDataStore.createCustomTodos(request:)` 한 곳으로 들어간다. window는
-`DateSelection.resolve`가 계산하므로 화면 미리보기와 서버 재계산이 같은 규칙을 쓴다.
+저장은 양쪽 다 `FamilyDataStore.createCustomTodos(request:)` 한 곳으로 들어간다. iOS의
+`DateSelection.resolve`는 입력 미리보기를 만들고, 큐 배출 시 서버 `resolveCustomTodoWindow`가
+선택 원본으로 window를 다시 계산해 `customTodoReceipts`에 기록한다. 클라이언트 트랜잭션은 영수증을
+사용해 Rules 아래에서 Todo 문서를 쓴다. 서버는 이 새 경로에서 Todo를 직접 쓰지 않는다.
 
 | 후보 | 요구 충족 | 실행 가능 버전 | 판정 |
 |---|---|---|---|

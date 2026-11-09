@@ -83,6 +83,9 @@
 ## 🔬 리서치
 
 - [[research/reminders/fuzzy-date-reminder-strategy]] — 기존 fuzzy-date 연구 (현재 정책은 2-트랙 문서)
+- [[research/siri/siri-fuzzy-todo-capture-2026-11]] — Siri fuzzy capture 선행 조사 (구현 전 스냅샷)
+- [[research/siri/siri-fuzzy-capture-decision-2026-11-08]] — App Intents 구현 결정과 검증·미검증 범위
+- [[research/siri/siri-capture-simulator-automation]] — Siri 캡처 자동 검증과 실기기 검증 경계
 - [[research/domain/firestore-region-strategy]] — Firestore 글로벌 리전 조사
 - [[research/product/growth-stack-research]] — 그로스 스택 조사
 - [[research/product/research_branding_todosets_20260404]] — Guide 브랜딩 조사

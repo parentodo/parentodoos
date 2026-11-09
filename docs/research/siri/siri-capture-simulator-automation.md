@@ -22,13 +22,14 @@ iOS 27.3 런타임(iPhone 17 Pro, `1F9E690C-B57B-4CED-A9F4-1DAEA1C9E849`)에서 
 cd parentodo-ios && xcodegen generate
 
 # 1) 에뮬레이터 (통합 테스트에 필요)
-firebase emulators:start --only auth,firestore --project parentodo-4e4c6 &
+firebase emulators:start --only auth,firestore,functions --project parentodo-4e4c6 &
 
 # 2) 캡처 + 통합
 xcodebuild test -project Parentodo.xcodeproj -scheme Parentodo -testPlan Parentodo \
   -destination 'platform=iOS Simulator,id=1F9E690C-B57B-4CED-A9F4-1DAEA1C9E849' \
   -only-testing:ParentodoTests/FuzzyTodoCaptureTests \
   -only-testing:ParentodoTests/SiriFuzzyCaptureIntegrationTests \
+  -only-testing:ParentodoTests/SiriCaptureServerWriteTests \
   -parallel-testing-enabled NO PARENTODO_EMULATOR_PORT_OFFSET=0
 
 # 3) 시스템 디스패치 (Shortcuts 앱 구동, 에뮬레이터 불필요)
@@ -66,9 +67,9 @@ UI 테스트가 앱 요소를 화면 문구로 찾지 못하게 하는데, Short
 
 ## 자동화가 닿지 않는 곳
 
-- Siri 음성 인식과 앱·도구 선택. 시뮬레이터에 Siri 런타임이 없다.
-- Apple Intelligence 온디바이스 모델(Foundation Models). 시뮬레이터에서 unavailable이라 모델 기반 추출기도 여기서 검증 불가.
-- 서버가 최종 todo 문서를 쓰는 단계. 에뮬레이터에 Cloud Functions를 함께 띄우면 가능하지만 이번 범위에는 넣지 않았다.
+- Siri 음성 인식과 Siri의 앱·도구 선택. 시뮬레이터에 Siri 런타임이 없어 실기기에서 별도 확인해야 한다.
+- 실제 발화가 `request`에 전달되는 과정. 입력 문자열을 인텐트가 받는 테스트와 음성 인식 결과의 동일성은 별도 검증이다.
+- Apple Intelligence 온디바이스 모델 실행. 시뮬레이터에서 unavailable이라 자동 검증 범위 밖이다.
 
 ## UI 자동화의 알려진 취약점
 

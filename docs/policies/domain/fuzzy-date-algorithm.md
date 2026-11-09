@@ -27,9 +27,20 @@ Parentodo의 일정 계산 결과는 `ResolvedWindow`다. `windowStart`와 `wind
 
 소스는 `parentodo-ios/Parentodo/Sources/Models/DateSelection.swift`, `DateSelection+MonthResolution.swift`다.
 
-## Custom Todo의 서버 window 계산 (Lane A)
+## Custom Todo의 서버 window 계산
 
-Custom Todo 생성은 이제 서버가 window를 계산한다. `createCustomTodos` payload는 `selection`, `today`, `firstWeekday`를 받는다. `selection`은 `{ kind: today | tomorrow | thisWeek | nextWeek | month, year?, month?, portion?: all | early | mid | late | date, day? }`다. `today`는 클라이언트의 로컬 civil date 문자열("YYYY-MM-DD")이고, `firstWeekday`는 `Calendar.firstWeekday` 값이다(1=일요일, 2=월요일, ..., 7=토요일). 서버는 이 입력으로 `window_start`, `window_end`, `precision`을 도출한다.
+Custom Todo의 확정 window는 인증된 `resolveCustomTodoWindow` callable이 계산한다. iOS의 `DateSelection.resolve` 결과는 입력 화면의 미리보기이며, 저장 작업에는 선택 원본 `selection`, 로컬 civil date `today`("YYYY-MM-DD"), `Calendar.firstWeekday` 값(1=일요일, 2=월요일, ..., 7=토요일)이 함께 기록된다. 작업 큐가 배출될 때 클라이언트는 아직 유효한 서버 영수증이 있으면 이를 재사용하고, 없으면 resolver를 호출한다. 서버는 계산 결과를 `customTodoReceipts/{todoId}`에 기록하며, 새 클라이언트 경로의 Todo 문서는 클라이언트 트랜잭션이 이 영수증을 사용해 Firestore Rules 아래에서 쓴다. 영수증 유효기간은 7일이다.
+
+현행 저장 흐름은 다음과 같다.
+
+1. iOS가 custom Todo 작업을 내구 큐에 넣는다. 선택 정보와 함께 화면용 window도 기록하지만, 서버가 선택 원본을 검증해 최종 window를 정한다.
+2. 작업 배출 시 미만료 영수증을 찾지 못하면 `resolveCustomTodoWindow`를 호출한다. 요청에는 `operationId`, 대상별 Todo ID/Member ID, `selection`, `today`, `firstWeekday`, 선택적 `dueAt`이 포함된다.
+3. 서버는 활성 Parent와 대상 Member를 검증하고 window를 계산한 뒤, 행위자·대상·window·만료 시각을 묶은 영수증을 쓴다. 이 새 경로에서 resolver는 Todo 문서를 직접 쓰지 않는다.
+4. 클라이언트 트랜잭션은 영수증과 일치하는 window로 Todo 문서를 Rules 아래에서 생성한다. 영수증이 없거나 만료되면 서버 재계산을 요청한다.
+
+구형 클라이언트 호환을 위해 `createCustomTodos` callable은 계속 배포되어 있으며, 이 경로는 서버가 Todo 문서를 직접 생성한다. 현재 iOS는 이 callable을 사용하지 않는다. selection 없이 전달된 예전 고정 window payload도 구형 callable에서만 호환되며, 이 legacy window의 precision은 `day | week | month`다.
+
+`selection`은 `{ kind: today | tomorrow | thisWeek | nextWeek | month, year?, month?, portion?: all | early | mid | late | date, day? }`다. 서버는 입력을 검증한 뒤 다음 값을 도출한다.
 
 | selection | 계산되는 기간 | precision |
 |---|---|---|
@@ -45,14 +56,12 @@ Custom Todo 생성은 이제 서버가 window를 계산한다. `createCustomTodo
 
 검증 규칙은 다음과 같다.
 
-- `today`는 서버 UTC 날짜 기준 ±2일 이내의 strict civil date여야 한다. 아니면 `invalid_today`를 반환한다.
+- `today`는 strict civil date이며 서버 UTC 날짜 기준 ±2일 이내여야 한다. 아니면 `invalid_today`를 반환한다.
 - `firstWeekday`가 1~7 범위의 정수가 아니면 `invalid_first_weekday`를 반환한다.
-- `selection`과 `windowStart`/`windowEnd`/`precision`을 함께 보내면 값이 일치해야 한다. 아니면 `invalid_selection_window`를 반환한다.
+- `selection`과 클라이언트 미리보기 `windowStart`/`windowEnd`/`precision`을 함께 보내면 서버 계산 결과와 일치해야 한다. 아니면 `invalid_selection_window`를 반환한다.
 - `dueAt`은 day 정밀도에서만 허용된다.
 
-`windowStart`/`windowEnd`만 보내는 예전 payload는 deprecated 경로로 이번 라운드에서 계속 동작하며, 신규 클라이언트는 `selection`을 보낸다. 이 경로는 다음 라운드에서 제거 예정이다. 제거 시점과 방식은 계획 표시일 뿐 현재 구현 보장이 아니다.
-
-소스는 `functions/src/lifecycle-selection.js`, `functions/src/custom-todos.js`, `functions/test/lifecycle-selection.test.js`, iOS payload 경로 `parentodo-ios/Parentodo/Sources/Models/TodoMutationOperation+Persistence.swift`다. `DateSelection.resolve`는 이제 미리보기와 legacy queued payload 디코딩에만 쓰인다.
+소스는 `functions/src/lifecycle-selection.js`, `functions/src/custom-todos.js`, `functions/src/index-todos.js`, `functions/test/custom-todos.test.js`, iOS 배출 경로 `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryOperationTransactions.swift`, callable 계약 `parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIClientRepository.swift`, payload 경로 `parentodo-ios/Parentodo/Sources/Models/TodoMutationOperation+Persistence.swift`다. `DateSelection.resolve`는 현재 미리보기와 legacy queued payload 디코딩에 사용된다.
 
 ## Guide 규칙 계산
 

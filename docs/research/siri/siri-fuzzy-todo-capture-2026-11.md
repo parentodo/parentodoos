@@ -34,7 +34,10 @@
 | Siri AI 요구 기기는 iPhone 15 Pro·16 이후, iPhone Duo, iPhone Air다. 기기 언어와 Siri 언어가 같은 지원 언어여야 하고, 중국 본토와 EU(iOS)는 제외된다 | [Requirements for Siri AI](https://support.apple.com/en-ca/148218) | [1차] |
 | Foundation Models 커스텀 어댑터의 27 이후 호환 여부는 배포 페이지에서 확인하지 못했다. 27 대응 경로로 쓰지 않는다는 결론만 유지한다 | [Foundation Models Adapter](https://developer.apple.com/apple-intelligence/foundation-models-adapter/) | [미검증] |
 
-## 3. Parentodo의 현재 상태
+## 3. 구현 전 조사 시점의 Parentodo 상태 (2026-11-08)
+
+아래 표는 이 조사 기록을 작성할 당시의 구현 전 스냅샷이다. 후속 구현과 현재 검증 상태는
+[[siri-fuzzy-capture-decision-2026-11-08]] 및 [[siri-capture-simulator-automation]]을 기준으로 한다.
 
 | 항목 | 값 | 근거 |
 |---|---|---|
@@ -58,6 +61,11 @@
 | `year` | "10월"에 연도가 없다. 11월 8일 기준 과거/다음 해가 갈린다 | **부족 → 질문** |
 | `today` / `firstWeekday` | 클라이언트 생성 | 충분 |
 | `guideId` | nil 고정 | 충족 |
+
+**후속 구현 상태 (2026-11-09)**: `CaptureFuzzyTodoIntent`와 고정 App Shortcut이 구현되었고, iOS 27.3+에는
+같은 파서를 쓰는 `.tool` App Intent가 추가됐다. 저장은 `FamilyDataStore.createCustomTodos`를 거쳐 작업 큐에
+들어가며, 서버 `resolveCustomTodoWindow`가 window 영수증을 발급하고 클라이언트가 Rules 아래 Todo를 쓴다.
+실기기 Siri가 어떤 인텐트를 고르는지와 실제 음성 전달은 여전히 검증되지 않았다.
 
 표준 Reminders 스키마만 쓰면 `dueDate`가 단일 날짜이므로 기간이 소실된다. `dueAt`은 day 정밀도에서만 허용되므로, 이 경로는 monthPortion 계약과도 맞지 않는다. 그래서 fuzzy 기간 전달은 `GenerableEntity` 도구가 필요하다.
 
