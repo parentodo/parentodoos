@@ -46,14 +46,25 @@ enum FuzzyTodoCaptureOutcome: Error {
 }
 
 enum FuzzyTodoCaptureFlow {
-    static func run(_ request: String, year: Int?) async -> FuzzyTodoCaptureOutcome {
+    static func run(
+        _ request: String,
+        year: Int?,
+        isSupported: Bool = FuzzyTodoCaptureAvailability.isSupported,
+        resolve: (@Sendable (String, Int?) async -> Result<FuzzyTodoCapturePlan, FuzzyTodoCaptureOutcome>)? = nil
+    ) async -> FuzzyTodoCaptureOutcome {
         let now = Date()
         let calendar = captureCalendar
-        guard FuzzyTodoCaptureAvailability.isSupported else {
+        guard isSupported else {
             SiriDialog.record("model=unsupported reason=\(FuzzyTodoCaptureAvailability.reason)")
             return .unsupported
         }
-        switch await resolvePlan(request, year: year, now: now, calendar: calendar) {
+        let resolution: Result<FuzzyTodoCapturePlan, FuzzyTodoCaptureOutcome>
+        if let resolve {
+            resolution = await resolve(request, year)
+        } else {
+            resolution = await resolvePlan(request, year: year, now: now, calendar: calendar)
+        }
+        switch resolution {
         case .failure(let outcome):
             return outcome
         case .success(let plan):
