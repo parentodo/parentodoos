@@ -36,6 +36,10 @@ function makeFixture(t) {
     if (fs.existsSync(firestoreChecksPath)) {
       fs.copyFileSync(firestoreChecksPath, path.join(scriptsDir, "preflight", "checks-firestore.sh"));
     }
+    const siriChecksPath = path.join(__dirname, "preflight", "checks-siri.sh");
+    if (fs.existsSync(siriChecksPath)) {
+      fs.copyFileSync(siriChecksPath, path.join(scriptsDir, "preflight", "checks-siri.sh"));
+    }
   }
   fs.writeFileSync(path.join(iosDir, "GoogleService-Info-dev.plist"), "source\n");
   fs.writeFileSync(path.join(iosDir, "Parentodo", "Resources", "GoogleService-Info.plist"), "generated\n");
