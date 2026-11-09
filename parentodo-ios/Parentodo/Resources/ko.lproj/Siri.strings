@@ -35,3 +35,7 @@
 "This device cannot add a Todo by voice. Apple Intelligence is off." = "이 기기에서는 음성으로 할 일을 추가할 수 없습니다. Apple Intelligence가 꺼져 있습니다.";
 
 "When should I add it? A day or a period such as next week works." = "언제 할지 말씀해 주세요. 하루나 '다음 주' 같은 기간도 됩니다.";
+"Apple Intelligence is still preparing on this device. Try again in a few minutes." = "Apple Intelligence가 이 기기에서 아직 준비 중입니다. 몇 분 뒤에 다시 말씀해 주세요.";
+"Turn on Apple Intelligence in Settings, then ask again." = "설정에서 Apple Intelligence를 켠 뒤 다시 말씀해 주세요.";
+"This device does not support Apple Intelligence." = "이 기기는 Apple Intelligence를 지원하지 않습니다.";
+"This device cannot add a Todo by voice. Apple Intelligence is not available." = "이 기기에서는 음성으로 할 일을 추가할 수 없습니다. Apple Intelligence를 사용할 수 없습니다.";

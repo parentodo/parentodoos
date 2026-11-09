@@ -35,3 +35,7 @@
 "This device cannot add a Todo by voice. Apple Intelligence is off." = "この端末では音声でTodoを追加できません。Apple Intelligenceがオフです。";
 
 "When should I add it? A day or a period such as next week works." = "いつにするか教えてください。1日でも「来週」のような期間でも大丈夫です。";
+"Apple Intelligence is still preparing on this device. Try again in a few minutes." = "Apple Intelligenceはこのデバイスでまだ準備中です。数分後にもう一度お試しください。";
+"Turn on Apple Intelligence in Settings, then ask again." = "設定でApple Intelligenceをオンにしてから、もう一度話しかけてください。";
+"This device does not support Apple Intelligence." = "このデバイスはApple Intelligenceに対応していません。";
+"This device cannot add a Todo by voice. Apple Intelligence is not available." = "この端末では音声でTodoを追加できません。Apple Intelligenceを利用できません。";
