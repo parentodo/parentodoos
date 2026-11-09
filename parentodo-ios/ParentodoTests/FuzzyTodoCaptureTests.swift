@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Parentodo
 
-@Suite("Fuzzy todo capture") @MainActor
+@Suite("Fuzzy todo capture", .serialized) @MainActor
 struct FuzzyTodoCaptureTests {
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
