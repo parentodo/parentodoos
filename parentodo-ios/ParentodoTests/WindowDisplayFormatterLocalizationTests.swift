@@ -9,31 +9,31 @@ struct FormatKoreanTests {
     private let thisYear = WindowDisplayFormatter.currentYearCached
     private let futureYear = 2037
 
-    @Test("singleMonth, current year → '10월중'")
+    @Test("singleMonth, current year → '10월 중'")
     func singleMonthCurrentYear() {
         let s = WindowDisplayFormatter.format(
             .singleMonth(year: thisYear, month: 10),
             currentYear: thisYear, locale: ko
         )
-        #expect(s == "10월중")
+        #expect(s == "10월 중")
     }
 
-    @Test("singleMonth, future year → '2037. 10월중'")
+    @Test("singleMonth, future year → '2037. 10월 중'")
     func singleMonthFutureYear() {
         let s = WindowDisplayFormatter.format(
             .singleMonth(year: futureYear, month: 10),
             currentYear: thisYear, locale: ko
         )
-        #expect(s == "2037. 10월중")
+        #expect(s == "2037. 10월 중")
     }
 
-    @Test("monthRange → '5월~6월중'")
+    @Test("monthRange → '5월~6월 중'")
     func monthRange() {
         let s = WindowDisplayFormatter.format(
             .monthRange(year: thisYear, startMonth: 5, endMonth: 6),
             currentYear: thisYear, locale: ko
         )
-        #expect(s == "5월~6월중")
+        #expect(s == "5월~6월 중")
     }
 
     @Test("weekOfMonth → '5월 2째주'")

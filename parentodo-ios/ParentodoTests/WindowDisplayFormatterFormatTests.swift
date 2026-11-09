@@ -105,7 +105,7 @@ struct ConvenienceAPITests {
             currentYear: 2026,
             locale: ko
         )
-        #expect(s == "10월중")
+        #expect(s == "10월 중")
     }
 
     @Test("format(ResolvedWindow) end-to-end")
