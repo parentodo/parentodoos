@@ -7,9 +7,16 @@ struct ParentodoAppShortcuts: AppShortcutsProvider {
             intent: CaptureFuzzyTodoIntent(),
             phrases: [
                 "\(.applicationName)에 할 일 추가",
-                "\(.applicationName)에 일정 추가"
+                "\(.applicationName)에 일정 추가",
+                "\(.applicationName)에 투두 추가",
+                "\(.applicationName)에 투두 추가하고 싶어",
+                "\(.applicationName)에 할 일 추가하고 싶어",
+                "\(.applicationName)에 일정 추가하고 싶어",
+                "\(.applicationName)에 할 일 잡아줘",
+                "\(.applicationName)에 투두 잡아줘",
+                "\(.applicationName)에 일정 잡아줘"
             ],
-            shortTitle: "말로 할 일 추가",
+            shortTitle: "Add a Todo",
             systemImageName: "calendar.badge.plus"
         )
         AppShortcut(
@@ -18,7 +25,7 @@ struct ParentodoAppShortcuts: AppShortcutsProvider {
                 "\(.applicationName) 열기",
                 "\(.applicationName) 실행"
             ],
-            shortTitle: "ParenTodo 열기",
+            shortTitle: "Open ParenTodo",
             systemImageName: "house"
         )
     }

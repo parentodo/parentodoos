@@ -12,6 +12,7 @@ struct FuzzyTodoCapturePlan: Equatable, Sendable {
 
 enum FuzzyTodoPhraseError: Error, Equatable {
     case missingYear(month: Int, portion: TodoDateSelection.Portion, title: String)
+    case missingTitle
     case unrecognized
 }
 
@@ -21,6 +22,10 @@ struct FuzzyTodoTimeMatch {
     var relativeMonth: (year: Int, month: Int)?
     var explicitMonth: Int?
     var portion: TodoDateSelection.Portion = .all
+
+    var hasSchedule: Bool {
+        year != nil || week != nil || relativeMonth != nil || explicitMonth != nil
+    }
 }
 
 enum FuzzyTodoPhrase {
@@ -36,7 +41,9 @@ enum FuzzyTodoPhrase {
         )
         consumeCommandPhrases(from: &body)
         let title = cleanedTitle(body)
-        guard !title.isEmpty else { throw FuzzyTodoPhraseError.unrecognized }
+        guard !title.isEmpty else {
+            throw time.hasSchedule ? FuzzyTodoPhraseError.missingTitle : FuzzyTodoPhraseError.unrecognized
+        }
         return try plan(time: time, title: title, today: today, calendar: calendar)
     }
 }
@@ -94,6 +101,12 @@ extension FuzzyTodoPhrase {
         var time = FuzzyTodoTimeMatch(year: explicitYear)
         if time.year == nil {
             time.year = consumeAnyYear(from: &body, today: today, calendar: calendar)
+            if time.year == nil {
+                time.year = consumeBareYear(from: &body)
+            }
+        } else {
+            _ = consumeAnyYear(from: &body, today: today, calendar: calendar)
+            _ = consumeBareYear(from: &body)
         }
         time.portion = consumePortion(from: &body)
         time.week = consumeWeek(from: &body)
@@ -247,6 +260,7 @@ private extension FuzzyTodoPhrase {
         for entry in FuzzyTodoVocabulary.portions where consumeAny(entry.tokens, from: &body) {
             return entry.portion
         }
+        if let portion = consumeBarePortion(from: &body) { return portion }
         return consumeEnglishPortion(from: &body) ?? .all
     }
 
@@ -286,6 +300,15 @@ private extension FuzzyTodoPhrase {
     }
 
     static func consumeCommandPhrases(from body: inout String) {
+        consumeTrailingCommandPhrase(from: &body)
         _ = consumeAny(FuzzyTodoVocabulary.commandPhrases, from: &body)
+    }
+
+    static func consumeTrailingCommandPhrase(from body: inout String) {
+        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        for token in FuzzyTodoVocabulary.commandPhrases where trimmed.hasSuffix(token) {
+            body = String(trimmed.dropLast(token.count))
+            return
+        }
     }
 }

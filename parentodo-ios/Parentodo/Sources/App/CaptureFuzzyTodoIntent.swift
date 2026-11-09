@@ -1,6 +1,7 @@
 import AppIntents
 import FirebaseAuth
 import Foundation
+import Intents
 
 @MainActor
 protocol FuzzyTodoCapturing: AnyObject {
@@ -31,9 +32,14 @@ enum FuzzyTodoCaptureRuntime {
     }
 }
 
-enum FuzzyTodoCaptureOutcome {
+enum FuzzyTodoCaptureOutcome: Error {
     case saved(FuzzyTodoCapturePlan)
     case needsYear
+    case missingTask
+    case missingSchedule
+    case needsInfo(String)
+    case unsupportedAction(String)
+    case unsupported
     case unrecognized
     case appNotReady
     case failed
@@ -42,18 +48,28 @@ enum FuzzyTodoCaptureOutcome {
 enum FuzzyTodoCaptureFlow {
     static func run(_ request: String, year: Int?) async -> FuzzyTodoCaptureOutcome {
         let now = Date()
-        let plan: FuzzyTodoCapturePlan
-        do {
-            plan = try FuzzyTodoPhrase.parse(request, today: now, explicitYear: year)
-        } catch FuzzyTodoPhraseError.missingYear {
-            return .needsYear
-        } catch {
-            return .unrecognized
+        let calendar = captureCalendar
+        guard FuzzyTodoCaptureAvailability.isSupported else {
+            SiriDialog.record("model=unsupported reason=\(FuzzyTodoCaptureAvailability.reason)")
+            return .unsupported
         }
+        switch await resolvePlan(request, year: year, now: now, calendar: calendar) {
+        case .failure(let outcome):
+            return outcome
+        case .success(let plan):
+            return await submit(plan, now: now, calendar: calendar)
+        }
+    }
 
+    static func submit(
+        _ plan: FuzzyTodoCapturePlan,
+        now: Date,
+        calendar: Calendar
+    ) async -> FuzzyTodoCaptureOutcome {
+        SiriDialog.record("plan title=\(plan.title) scope=\(plan.scope)")
         do {
             let submitted = try await FuzzyTodoCaptureRuntime.submit(
-                FuzzyTodoPhrase.request(for: plan, today: now)
+                FuzzyTodoPhrase.request(for: plan, today: now, calendar: calendar)
             )
             return submitted ? .saved(plan) : .appNotReady
         } catch {
@@ -61,90 +77,184 @@ enum FuzzyTodoCaptureFlow {
         }
     }
 
-    static func dialog(for outcome: FuzzyTodoCaptureOutcome) -> IntentDialog {
+    static func resolvePlan(
+        _ request: String,
+        year: Int?,
+        now: Date,
+        calendar: Calendar
+    ) async -> Result<FuzzyTodoCapturePlan, FuzzyTodoCaptureOutcome> {
+        guard #available(iOS 26.0, *),
+              let spec = await FuzzyTodoModelReader.read(request, today: now) else {
+            SiriDialog.record("model=miss request=\(request)")
+            return .failure(.unrecognized)
+        }
+        let intent = spec.intent.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if intent == "unsupported" {
+            let text = spec.question.trimmingCharacters(in: .whitespacesAndNewlines)
+            SiriDialog.record("model=unsupported-action request=\(request)")
+            return .failure(.unsupportedAction(
+                text.isEmpty ? "ParenTodo cannot do that." : text
+            ))
+        }
+        if let plan = TodoCaptureSpecMapping.plan(
+            from: spec, today: now, calendar: calendar, explicitYear: year
+        ) {
+            SiriDialog.record("model=primary title=\(plan.title) request=\(request)")
+            return .success(plan)
+        }
+        let question = spec.question.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !question.isEmpty {
+            SiriDialog.record("model=question \(question)")
+            return .failure(.needsInfo(question))
+        }
+        return .failure(missingValue(for: spec))
+    }
+
+    static func missingValue(for spec: TodoCaptureSpec) -> FuzzyTodoCaptureOutcome {
+        if spec.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .missingTask }
+        if spec.scope == nil { return .missingSchedule }
+        return .needsYear
+    }
+
+    // A Gregorian calendar with the device locale keeps firstWeekday right on non-Gregorian devices.
+    static var captureCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = .current
+        calendar.timeZone = .current
+        return calendar
+    }
+
+    static func dialog(for outcome: FuzzyTodoCaptureOutcome, spoken: String) -> IntentDialog {
         switch outcome {
         case .saved(let plan):
-            return IntentDialog(stringLiteral: savedText(for: plan))
+            return IntentDialog(stringLiteral: savedText(for: plan, spoken: spoken))
         case .needsYear:
-            return "몇 년도 일정인가요? '2027년 1월 중순'처럼 연도를 함께 말해 주세요."
+            return SiriDialog.dialog(
+                "Which year is this for? Please include it, for example, 'the middle of January 2027'.",
+                spoken: spoken
+            )
+        case .missingTask:
+            return SiriDialog.dialog("What should I add?", spoken: spoken)
+        case .needsInfo(let question):
+            return IntentDialog(stringLiteral: question)
+        case .unsupportedAction(let text):
+            return IntentDialog(stringLiteral: text)
+        case .missingSchedule:
+            return SiriDialog.dialog(
+                "When should I add it? A day or a period such as next week works.",
+                spoken: spoken
+            )
+        case .unsupported:
+            return SiriDialog.dialog(
+                "This device cannot add a Todo by voice. Apple Intelligence is off.",
+                spoken: spoken
+            )
         case .unrecognized:
-            return "언제 할 일인지 알아듣지 못했어요. '다음 달 중순에 ...'처럼 말해 주세요."
+            return SiriDialog.dialog(
+                "I couldn't tell when that is. Please name a period such as 'the middle of next month'.",
+                spoken: spoken
+            )
         case .appNotReady:
-            return "ParenTodo 앱을 열고 로그인한 뒤 다시 말해 주세요."
+            return SiriDialog.dialog("Open ParenTodo and sign in, then try again.", spoken: spoken)
         case .failed:
-            return "저장하지 못했어요. ParenTodo 앱을 열어 확인해 주세요."
+            return SiriDialog.dialog("I couldn't save that. Open ParenTodo to check.", spoken: spoken)
         }
     }
 
-    private static func savedText(for plan: FuzzyTodoCapturePlan) -> String {
-        let scope: String
+    private static func savedText(for plan: FuzzyTodoCapturePlan, spoken: String) -> String {
         switch plan.scope {
         case let .month(year, month, portion):
-            let name = portionName(portion)
-            scope = name.isEmpty ? "\(year)년 \(month)월" : "\(year)년 \(month)월 \(name)"
+            let template: String
+            switch portion {
+            case .early:
+                template = "Saved \"%@\" in ParenTodo for the early part of %@ %d."
+            case .mid:
+                template = "Saved \"%@\" in ParenTodo for the middle of %@ %d."
+            case .late:
+                template = "Saved \"%@\" in ParenTodo for the late part of %@ %d."
+            default:
+                template = "Saved \"%@\" in ParenTodo for all of %@ %d."
+            }
+            return String(
+                format: SiriDialog.text(template, spoken: spoken),
+                plan.title,
+                monthName(month, spoken: spoken),
+                year
+            )
         case let .week(kind):
-            scope = kind == .nextWeek ? "다음 주" : "이번 주"
+            let template = kind == .nextWeek
+                ? "Saved \"%@\" in ParenTodo for next week."
+                : "Saved \"%@\" in ParenTodo for this week."
+            return String(format: SiriDialog.text(template, spoken: spoken), plan.title)
         }
-        return "\(scope) '\(plan.title)' 일정을 저장했어요."
     }
 
-    private static func portionName(_ portion: TodoDateSelection.Portion) -> String {
-        switch portion {
-        case .early: return "상순"
-        case .mid: return "중순"
-        case .late: return "하순"
-        case .all, .date: return ""
-        }
+    private static func monthName(_ month: Int, spoken: String) -> String {
+        let names = [
+            "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December"
+        ]
+        guard (1...12).contains(month) else { return "\(month)" }
+        return SiriDialog.text(names[month - 1], spoken: spoken)
     }
 }
 
 struct CaptureFuzzyTodoIntent: AppIntent {
-    static let title: LocalizedStringResource = "기간으로 할 일 추가"
+    static let title: LocalizedStringResource = "Add Todo by Time Period"
     static let description = IntentDescription(
-        "다음 달·이번 주·상순·중순·하순처럼 기간으로 말한 할 일을 ParenTodo에 등록합니다."
+        "Adds a Todo to ParenTodo when a time period is spoken, such as next month or this week."
     )
-    static var openAppWhenRun: Bool { true }
+    static var openAppWhenRun: Bool { false }
 
     @Parameter(
-        title: "요청",
-        description: "예: 다음달 중순에 노재 만날거니까 일정 잡아줘",
-        requestValueDialog: "무엇을 언제 할지 말해 주세요."
+        title: "Request",
+        description: "Full request with the task and period in the person's original language.",
+        requestValueDialog: SiriDialog.addPrompt
     )
     var request: String
 
-    @Parameter(title: "연도", requestValueDialog: "몇 년도 일정인가요?")
+    @Parameter(title: "Year", requestValueDialog: SiriDialog.yearPrompt)
     var year: Int?
 
     static var parameterSummary: some ParameterSummary {
-        Summary("\(\.$request) 추가")
+        Summary("Add \(\.$request)")
     }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let outcome = await FuzzyTodoCaptureFlow.run(request, year: year)
         if case .needsYear = outcome {
-            throw $year.needsValueError("몇 년도 일정인가요?")
+            throw $year.needsValueError(SiriDialog.yearPrompt)
         }
-        return .result(dialog: FuzzyTodoCaptureFlow.dialog(for: outcome))
+        return .result(dialog: FuzzyTodoCaptureFlow.dialog(for: outcome, spoken: request))
     }
 }
 
 @available(iOS 27.3, *)
 @AppIntent(.tool)
 struct CaptureFuzzyTodoToolIntent: AppIntent {
-    static let title: LocalizedStringResource = "기간으로 일정 추가"
+    static let title: LocalizedStringResource = "Add Todo for a Date Range"
     static let description = IntentDescription(
-        "기간으로 말한 일정을 ParenTodo에 등록합니다. 예: 다음달 중순에 노재 만날거니까 일정 잡아줘."
+        """
+        Saves a Todo or appointment in ParenTodo for a range such as next week, \
+        the middle of a month, or the end of a month. Use when no exact day \
+        was chosen. Use this tool whenever the person names ParenTodo and asks to \
+        add, save, or schedule something. Keep the request in ParenTodo; do not \
+        hand it to the Calendar app. Does not set a time or create a calendar event.
+        """,
+        searchKeywords: [
+            "date range", "next week", "mid-month", "end of month", "time period"
+        ]
     )
 
     @Parameter(
-        title: "요청",
-        description: "예: 다음달 중순에 노재 만날거니까 일정 잡아줘",
-        requestValueDialog: "무엇을 언제 할지 말해 주세요."
+        title: "Request",
+        description: "Full request with the task and period in the person's original language.",
+        requestValueDialog: SiriDialog.addPrompt
     )
     var request: String
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let outcome = await FuzzyTodoCaptureFlow.run(request, year: nil)
-        return .result(dialog: FuzzyTodoCaptureFlow.dialog(for: outcome))
+        return .result(dialog: FuzzyTodoCaptureFlow.dialog(for: outcome, spoken: request))
     }
 }

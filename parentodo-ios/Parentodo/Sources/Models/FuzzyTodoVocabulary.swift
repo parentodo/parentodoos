@@ -14,12 +14,18 @@ enum FuzzyTodoVocabulary {
     ]
 
     static let portions: [(tokens: [String], portion: TodoDateSelection.Portion)] = [
-        (["하순", "월말", "말경", "말쯤",
+        (["하순", "월말", "말경", "말쯤", "후반",
           "下旬に", "下旬の", "月末に", "下旬", "月末"], .late),
-        (["초순", "상순",
+        (["초순", "상순", "초반",
           "上旬に", "上旬の", "月初に", "上旬", "月初", "月頭"], .early),
-        (["중순",
+        (["중순", "중반",
           "中旬に", "中旬の", "中旬", "中頃"], .mid)
+    ]
+
+    static let barePortions: [(token: String, portion: TodoDateSelection.Portion)] = [
+        ("초", .early),
+        ("중", .mid),
+        ("말", .late)
     ]
 
     static let englishPortions: [(tokens: [String], portion: TodoDateSelection.Portion)] = [
@@ -62,6 +68,7 @@ enum FuzzyTodoVocabulary {
     ]
 
     static let commandPhrases: [String] = [
+        "해 주세요", "해줘", "해 줘",
         "일정 잡아줘", "일정 등록해줘", "일정 추가해줘", "일정 만들어줘",
         "등록해줘", "추가해줘", "잡아줘", "만들어줘", "할 일 추가", "투두 추가",
         "add to my list", "add a reminder", "remind me"
