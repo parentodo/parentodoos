@@ -1,8 +1,8 @@
 import AppIntents
 
 struct OpenParentodoIntent: AppIntent {
-    static let title: LocalizedStringResource = "ParenTodo 열기"
-    static let description = IntentDescription("ParenTodo를 엽니다.")
+    static let title: LocalizedStringResource = "Open ParenTodo"
+    static let description = IntentDescription("Opens ParenTodo. Does not add, change, or save a Todo.")
     static var openAppWhenRun: Bool { true }
 
     func perform() async throws -> some IntentResult {
