@@ -83,6 +83,7 @@
 ## 🔬 리서치
 
 - [[research/reminders/fuzzy-date-reminder-strategy]] — 기존 fuzzy-date 연구 (현재 정책은 2-트랙 문서)
+- [[research/siri/siri-capture-eval-2026-11-09]] — Siri Todo 생성 평가 세트 (수동 실행, 실패 분류 포함)
 - [[research/domain/firestore-region-strategy]] — Firestore 글로벌 리전 조사
 - [[research/product/growth-stack-research]] — 그로스 스택 조사
 - [[research/product/research_branding_todosets_20260404]] — Guide 브랜딩 조사
