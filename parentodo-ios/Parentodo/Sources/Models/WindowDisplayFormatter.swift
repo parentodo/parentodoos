@@ -221,7 +221,7 @@ private extension WindowDisplayFormatter {
 
     static func formatMonth(_ month: Int, ctx: FormatContext) -> String {
         switch ctx.lang {
-        case "ko": return "\(ctx.prefix)\(month)월중"
+        case "ko": return "\(ctx.prefix)\(month)월 중"
         case "ja": return "\(ctx.prefix)\(month)月頃"
         default:   return "\(ctx.prefix)\(monthFull(month, locale: ctx.locale))"
         }
@@ -259,7 +259,7 @@ private extension WindowDisplayFormatter {
 
     static func formatMonthRange(start: Int, end: Int, ctx: FormatContext) -> String {
         switch ctx.lang {
-        case "ko": return "\(ctx.prefix)\(start)월~\(end)월중"
+        case "ko": return "\(ctx.prefix)\(start)월~\(end)월 중"
         case "ja": return "\(ctx.prefix)\(start)月〜\(end)月頃"
         default:
             let s = monthShort(start, locale: ctx.locale)
