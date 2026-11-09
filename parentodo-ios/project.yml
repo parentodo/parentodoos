@@ -154,7 +154,7 @@ targets:
           INFOPLIST_KEY_CFBundleDisplayName: "ParenTodo"
           SWIFT_COMPILATION_MODE: singlefile
           OTHER_SWIFT_FLAGS: "-Xfrontend -warn-long-function-bodies=200 -Xfrontend -warn-long-expression-type-checking=200"
-          DEVELOPMENT_TEAM: "$(DEVELOPMENT_TEAM)"
+          DEVELOPMENT_TEAM: "7PZY3LVVAR"
           CODE_SIGN_IDENTITY: "Apple Distribution"
           CODE_SIGNING_ALLOWED: "YES"
           CODE_SIGN_STYLE: Manual
@@ -163,7 +163,7 @@ targets:
           PRODUCT_BUNDLE_IDENTIFIER: com.2pac.parentodo.prod
           INFOPLIST_KEY_CFBundleDisplayName: "ParenTodo"
           REVERSED_CLIENT_ID: "com.googleusercontent.apps.756974051800-2abtbdpadgjga6ni9l6c2rob5rovibqf"
-          DEVELOPMENT_TEAM: "$(DEVELOPMENT_TEAM)"
+          DEVELOPMENT_TEAM: "7PZY3LVVAR"
           CODE_SIGN_IDENTITY: "Apple Distribution"
           CODE_SIGNING_ALLOWED: "YES"
           CODE_SIGN_STYLE: Manual
