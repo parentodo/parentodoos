@@ -1,0 +1,37 @@
+/* Siri dialogs in Japanese. Keys are the English baseline. */
+
+"What should I add, and for which period?" = "何をいつするのか教えて。";
+"Which year is this for?" = "何年か教えて。";
+"Which year is this for? Please include it, for example, 'the middle of January 2027'." = "何年か教えて。たとえば「2027年1月中旬」のように言ってね。";
+"I couldn't tell when that is. Please name a period such as 'the middle of next month'." = "いつなのか分からなかった。「来月の中旬」のように期間を教えて。";
+"Open ParenTodo and sign in, then try again." = "ParenTodoを開いてログインしてから、もう一度言ってね。";
+"I couldn't save that. Open ParenTodo to check." = "保存できなかった。ParenTodoで確認してね。";
+
+"What is the task?" = "何をするの？";
+"Which day?" = "何日？";
+"What should I add?" = "何を追加するの？";
+
+"Saved \"%@\" in ParenTodo for all of %@ %d." = "ParenTodoに「%@」を保存したよ。期間は%3$d年%2$@いっぱいだよ。";
+"Saved \"%@\" in ParenTodo for the early part of %@ %d." = "ParenTodoに「%@」を保存したよ。期間は%3$d年%2$@の上旬だよ。";
+"Saved \"%@\" in ParenTodo for the middle of %@ %d." = "ParenTodoに「%@」を保存したよ。期間は%3$d年%2$@の中旬だよ。";
+"Saved \"%@\" in ParenTodo for the late part of %@ %d." = "ParenTodoに「%@」を保存したよ。期間は%3$d年%2$@の下旬だよ。";
+"Saved \"%@\" in ParenTodo for this week." = "ParenTodoに「%@」を保存したよ。期間は今週だよ。";
+"Saved \"%@\" in ParenTodo for next week." = "ParenTodoに「%@」を保存したよ。期間は来週だよ。";
+"Saved \"%@\" in ParenTodo for %@." = "ParenTodoに「%@」を保存したよ。日付は%2$@だよ。";
+
+"January" = "1月";
+"February" = "2月";
+"March" = "3月";
+"April" = "4月";
+"May" = "5月";
+"June" = "6月";
+"July" = "7月";
+"August" = "8月";
+"September" = "9月";
+"October" = "10月";
+"November" = "11月";
+"December" = "12月";
+
+"This device cannot add a Todo by voice. Apple Intelligence is off." = "この端末では音声でTodoを追加できません。Apple Intelligenceがオフです。";
+
+"When should I add it? A day or a period such as next week works." = "いつにするか教えてください。1日でも「来週」のような期間でも大丈夫です。";

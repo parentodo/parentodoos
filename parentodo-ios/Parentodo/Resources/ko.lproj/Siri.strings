@@ -1,0 +1,37 @@
+/* Siri dialogs. The English sentence is the key so a missing translation stays readable. */
+
+"What should I add, and for which period?" = "무엇을 언제 할지 말씀해 주세요.";
+"Which year is this for?" = "몇 년도인지 말씀해 주세요.";
+"Which year is this for? Please include it, for example, 'the middle of January 2027'." = "몇 년도인지 알려 주세요. 예를 들어 '2027년 1월 중순'처럼 말씀해 주시면 됩니다.";
+"I couldn't tell when that is. Please name a period such as 'the middle of next month'." = "언제인지 알아듣지 못했습니다. '다음 달 중순'처럼 기간을 말씀해 주세요.";
+"Open ParenTodo and sign in, then try again." = "ParenTodo를 열고 로그인하신 뒤 다시 말씀해 주세요.";
+"I couldn't save that. Open ParenTodo to check." = "저장하지 못했습니다. ParenTodo에서 확인해 주세요.";
+
+"What is the task?" = "무슨 할 일인지 말씀해 주세요.";
+"Which day?" = "며칠인지 말씀해 주세요.";
+"What should I add?" = "무엇을 추가할까요?";
+
+"Saved \"%@\" in ParenTodo for all of %@ %d." = "ParenTodo에 \"%@\" 항목을 저장했습니다. 기간은 %3$d년 %2$@ 전체입니다.";
+"Saved \"%@\" in ParenTodo for the early part of %@ %d." = "ParenTodo에 \"%@\" 항목을 저장했습니다. 기간은 %3$d년 %2$@ 초순입니다.";
+"Saved \"%@\" in ParenTodo for the middle of %@ %d." = "ParenTodo에 \"%@\" 항목을 저장했습니다. 기간은 %3$d년 %2$@ 중순입니다.";
+"Saved \"%@\" in ParenTodo for the late part of %@ %d." = "ParenTodo에 \"%@\" 항목을 저장했습니다. 기간은 %3$d년 %2$@ 하순입니다.";
+"Saved \"%@\" in ParenTodo for this week." = "ParenTodo에 \"%@\" 항목을 저장했습니다. 기간은 이번 주입니다.";
+"Saved \"%@\" in ParenTodo for next week." = "ParenTodo에 \"%@\" 항목을 저장했습니다. 기간은 다음 주입니다.";
+"Saved \"%@\" in ParenTodo for %@." = "ParenTodo에 \"%@\" 항목을 저장했습니다. 날짜는 %2$@입니다.";
+
+"January" = "1월";
+"February" = "2월";
+"March" = "3월";
+"April" = "4월";
+"May" = "5월";
+"June" = "6월";
+"July" = "7월";
+"August" = "8월";
+"September" = "9월";
+"October" = "10월";
+"November" = "11월";
+"December" = "12월";
+
+"This device cannot add a Todo by voice. Apple Intelligence is off." = "이 기기에서는 음성으로 할 일을 추가할 수 없습니다. Apple Intelligence가 꺼져 있습니다.";
+
+"When should I add it? A day or a period such as next week works." = "언제 할지 말씀해 주세요. 하루나 '다음 주' 같은 기간도 됩니다.";
