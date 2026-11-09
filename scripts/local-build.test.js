@@ -32,6 +32,8 @@ function makeFixture(t, { preflightContents, withPlist = true } = {}) {
   fs.writeFileSync(path.join(root, "functions", "package.json"), '{"scripts":{"test":"true"}}\n');
   fs.mkdirSync(scriptsDir, { recursive: true });
   fs.copyFileSync(sourcePath, path.join(scriptsDir, "local-build.sh"));
+  fs.writeFileSync(path.join(scriptsDir, "validate-siri-artifact.js"),
+    'if (process.env.ARTIFACT_GATE_STUB_RC === "1") { console.error("artifact rejected"); process.exit(1); }\n');
   if (fs.existsSync(testPassesPath)) {
     fs.mkdirSync(path.join(scriptsDir, "lib"), { recursive: true });
     fs.copyFileSync(testPassesPath, path.join(scriptsDir, "lib", "test-passes.sh"));
@@ -117,6 +119,9 @@ printf '%s\n' 'GoogleService-Info.plist' > Parentodo.xcodeproj/project.pbxproj
     path.join(binDir, "xcrun"),
     `#!/bin/bash
 printf '%s\n' "$*" >> "$XCRUN_LOG"
+if [ "\${1:-}" = xctrace ]; then
+  echo 'iPhone (3) (27.3) (00008140-001E6C6C1AEB001C)'
+fi
 if [ "\${1:-}" = xccov ]; then
   case "\${FAKE_COVERAGE_MODE:-passed}" in
     below) printf '%s\\n' '{"targets":[{"name":"Parentodo.app","files":[{"path":"/Sources/File.swift","coveredLines":79,"executableLines":100}]}]}' ;;
@@ -474,4 +479,19 @@ test("the UI pass keeps its own scheme and the default ports at offset zero", (t
   assert.match(calls[2], /PARENTODO_EMULATOR_PORT_OFFSET=0/);
   assert.match(calls[0], /-scheme Parentodo -testPlan Parentodo/);
 });
+
+for (const device of [false, true]) {
+  test(`invalid Siri artifact blocks ${device ? "device" : "simulator"} installation`, (t) => {
+    const fixture = makeFixture(t);
+    fs.writeFileSync(path.join(fixture.iosDir, ".env"), "DEVELOPMENT_TEAM=TESTTEAM\n");
+    const result = runLocalBuild(fixture, {
+      args: ["--skip-preflight", "--skip-tests", ...(device ? ["--device"] : [])],
+      environment: { ARTIFACT_GATE_STUB_RC: "1" },
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stdout + result.stderr, /artifact rejected/);
+    const commands = fs.existsSync(fixture.xcrunLog) ? fs.readFileSync(fixture.xcrunLog, "utf8") : "";
+    assert.doesNotMatch(commands, /(?:simctl|devicectl).*install/);
+  });
+}
 

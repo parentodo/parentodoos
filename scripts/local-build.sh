@@ -382,6 +382,7 @@ if [ "$DEVICE" = true ]; then
     log "ERROR: Could not find Parentodo.app in canonical DerivedData"
     exit 1
   fi
+  node "$SCRIPT_DIR/validate-siri-artifact.js" "$APP_PATH" | tee "$DERIVED_DATA_PATH/siri-artifact-receipt.json"
 
   log "Installing on $DEVICE_NAME..."
   xcrun devicectl device install app --device "$DEVICE_ID" "$APP_PATH" 2>&1
@@ -422,6 +423,7 @@ else
     log "ERROR: Could not find Parentodo.app in canonical DerivedData"
     exit 1
   fi
+  node "$SCRIPT_DIR/validate-siri-artifact.js" "$APP_PATH" | tee "$DERIVED_DATA_PATH/siri-artifact-receipt.json"
 
   # Boot simulator, install, and launch
   log "Booting simulator $SIMULATOR_ID..."
