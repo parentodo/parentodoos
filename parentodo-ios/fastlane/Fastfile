@@ -69,7 +69,8 @@ platform :ios do
     # Auto-increment build number from TestFlight (dev app)
     increment_build_number(
       build_number: latest_testflight_build_number(
-        app_identifier: "com.2pac.parentodo.dev"
+        app_identifier: "com.2pac.parentodo.dev",
+        version: get_version_number(target: "Parentodo")
       ) + 1
     )
     FamilyCreateReleaseCheckpoint.after_increment!(repo_root: repo_root)
@@ -136,7 +137,8 @@ platform :ios do
     )
     increment_build_number(
       build_number: latest_testflight_build_number(
-        app_identifier: "com.2pac.parentodo.prod"
+        app_identifier: "com.2pac.parentodo.prod",
+        version: get_version_number(target: "Parentodo")
       ) + 1
     )
 
