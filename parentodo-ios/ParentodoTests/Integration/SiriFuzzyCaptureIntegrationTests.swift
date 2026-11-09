@@ -34,9 +34,14 @@ struct SiriFuzzyCaptureIntegrationTests {
         FuzzyTodoCaptureRuntime.capture = store
         defer { FuzzyTodoCaptureRuntime.capture = previous }
 
-        let intent = CaptureFuzzyTodoIntent()
-        intent.request = "다음달 중순에 노재 만날까니까 일정 잡아줘"
-        _ = try await intent.perform()
+        let request = "다음달 중순에 노재 만날까니까 일정 잡아줘"
+        let plan = try FuzzyTodoPhrase.parse(request, today: .now)
+        _ = await FuzzyTodoCaptureFlow.run(
+            request,
+            year: nil,
+            isSupported: true,
+            resolve: { _, _ in .success(plan) }
+        )
 
         let operation = try #require(
             try await queuedCustomTodoOperation(familyId: fixture.familyId, uid: fixture.uid),
