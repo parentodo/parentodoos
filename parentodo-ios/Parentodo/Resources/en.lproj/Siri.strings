@@ -1,0 +1,37 @@
+/* Siri dialogs. English is the baseline every shipped localization must match. */
+
+"What should I add, and for which period?" = "What should I add, and for which period?";
+"Which year is this for?" = "Which year is this for?";
+"Which year is this for? Please include it, for example, 'the middle of January 2027'." = "Which year is this for? Please include it, for example, 'the middle of January 2027'.";
+"I couldn't tell when that is. Please name a period such as 'the middle of next month'." = "I couldn't tell when that is. Please name a period such as 'the middle of next month'.";
+"Open ParenTodo and sign in, then try again." = "Open ParenTodo and sign in, then try again.";
+"I couldn't save that. Open ParenTodo to check." = "I couldn't save that. Open ParenTodo to check.";
+
+"What is the task?" = "What is the task?";
+"Which day?" = "Which day?";
+"What should I add?" = "What should I add?";
+
+"Saved \"%@\" in ParenTodo for all of %@ %d." = "Saved \"%@\" in ParenTodo for all of %2$@ %3$d.";
+"Saved \"%@\" in ParenTodo for the early part of %@ %d." = "Saved \"%@\" in ParenTodo for the early part of %2$@ %3$d.";
+"Saved \"%@\" in ParenTodo for the middle of %@ %d." = "Saved \"%@\" in ParenTodo for the middle of %2$@ %3$d.";
+"Saved \"%@\" in ParenTodo for the late part of %@ %d." = "Saved \"%@\" in ParenTodo for the late part of %2$@ %3$d.";
+"Saved \"%@\" in ParenTodo for this week." = "Saved \"%@\" in ParenTodo for this week.";
+"Saved \"%@\" in ParenTodo for next week." = "Saved \"%@\" in ParenTodo for next week.";
+"Saved \"%@\" in ParenTodo for %@." = "Saved \"%@\" in ParenTodo for %2$@.";
+
+"January" = "January";
+"February" = "February";
+"March" = "March";
+"April" = "April";
+"May" = "May";
+"June" = "June";
+"July" = "July";
+"August" = "August";
+"September" = "September";
+"October" = "October";
+"November" = "November";
+"December" = "December";
+
+"This device cannot add a Todo by voice. Apple Intelligence is off." = "This device cannot add a Todo by voice. Apple Intelligence is off.";
+
+"When should I add it? A day or a period such as next week works." = "When should I add it? A day or a period such as next week works.";
