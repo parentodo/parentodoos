@@ -35,3 +35,7 @@
 "This device cannot add a Todo by voice. Apple Intelligence is off." = "This device cannot add a Todo by voice. Apple Intelligence is off.";
 
 "When should I add it? A day or a period such as next week works." = "When should I add it? A day or a period such as next week works.";
+"Apple Intelligence is still preparing on this device. Try again in a few minutes." = "Apple Intelligence is still preparing on this device. Try again in a few minutes.";
+"Turn on Apple Intelligence in Settings, then ask again." = "Turn on Apple Intelligence in Settings, then ask again.";
+"This device does not support Apple Intelligence." = "This device does not support Apple Intelligence.";
+"This device cannot add a Todo by voice. Apple Intelligence is not available." = "This device cannot add a Todo by voice. Apple Intelligence is not available.";
