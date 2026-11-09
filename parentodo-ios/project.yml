@@ -30,7 +30,7 @@ targets:
         excludes:
           - Skills.skillsbundle
       - path: Parentodo/Resources/Skills.skillsbundle
-        type: folder
+        type: file
         buildPhase: resources
     dependencies:
       - package: Firebase
@@ -131,6 +131,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.2pac.parentodo.dev
+        # Xcode 27.3 preview linking overwrites the App Intents dependency file.
+        "ENABLE_DEBUG_DYLIB[sdk=iphoneos*]": NO
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_OBJC_BRIDGING_HEADER: Parentodo/Parentodo-Bridging-Header.h
         GENERATE_INFOPLIST_FILE: true
@@ -142,6 +144,8 @@ targets:
         CURRENT_PROJECT_VERSION: 1
         SWIFT_STRICT_CONCURRENCY: minimal
         CODE_SIGN_ENTITLEMENTS: Parentodo/Parentodo.entitlements
+        # FoundationModels is iOS 26+; the app still ships to older iOS, so link it weakly.
+        OTHER_LDFLAGS: "$(inherited) -weak_framework FoundationModels"
       configs:
         Debug:
           DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
