@@ -345,22 +345,43 @@ struct FuzzyTodoCaptureTests {
         FuzzyTodoCaptureRuntime.capture = recorder
         defer { FuzzyTodoCaptureRuntime.capture = previous }
 
-        let intent = CaptureFuzzyTodoIntent()
-        intent.request = "다음달 중순에 노재 만날거니까 일정 잡아줘"
+        let request = "다음달 중순에 노재 만날거니까 일정 잡아줘"
+        let plan = try FuzzyTodoPhrase.parse(request, today: .now)
+        let outcome = await FuzzyTodoCaptureFlow.run(
+            request,
+            year: nil,
+            isSupported: true,
+            resolve: { _, _ in .success(plan) }
+        )
 
-        _ = try await intent.perform()
-
-        let request = try #require(recorder.requests.first)
+        guard case .saved = outcome else {
+            Issue.record("expected a save, got \(outcome)")
+            return
+        }
+        let submitted = try #require(recorder.requests.first)
         let nextMonth = Calendar.current.date(byAdding: .month, value: 1, to: .now)
         let expectedMonth = nextMonth.map { Calendar.current.component(.month, from: $0) }
 
         #expect(recorder.requests.count == 1)
-        #expect(request.title == "노재 만날거니까")
-        #expect(request.selection?.kind == .month)
-        #expect(request.selection?.portion == .mid)
-        #expect(request.selection?.month == expectedMonth)
-        #expect(request.precision == .monthPortion)
-        #expect(request.windowEnd.hasSuffix("-20"))
+        #expect(submitted.title == "노재 만날거니까")
+        #expect(submitted.selection?.kind == .month)
+        #expect(submitted.selection?.portion == .mid)
+        #expect(submitted.selection?.month == expectedMonth)
+        #expect(submitted.precision == .monthPortion)
+        #expect(submitted.windowEnd.hasSuffix("-20"))
+    }
+
+    @Test("a device without the on-device model refuses the capture")
+    func deviceWithoutModelRefuses() async {
+        let outcome = await FuzzyTodoCaptureFlow.run(
+            "다음달 중순에 병원 예약 잡아줘",
+            year: nil,
+            isSupported: false
+        )
+        guard case .unsupported = outcome else {
+            Issue.record("expected unsupported, got \(outcome)")
+            return
+        }
     }
 }
 
