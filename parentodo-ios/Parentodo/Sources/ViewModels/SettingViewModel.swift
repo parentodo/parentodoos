@@ -102,6 +102,7 @@ final class SettingViewModel {
             eventEvidence.append("logout.auth.signOut.started")
             try authRepository.signOut()
             eventEvidence.append("logout.auth.signOut.committed")
+            LoginViewModel.clearPersistedPendingEmail()
             appState.pendingMagicLinkURL = nil
             appState.currentUserUID = nil
             appState.currentFlow = .login
