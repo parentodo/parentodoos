@@ -12,9 +12,12 @@ function makeFixture(t) {
   const mainRepo = path.join(root, "parentodoos");
   const worktreeName = `fixture-${process.pid}-${Date.now()}`;
   const worktree = path.join(os.tmpdir(), worktreeName);
-  const derivedData = path.join("/tmp", `wt-${worktreeName}`);
+  const volume = path.join(root, "build-volume");
+  const derivedData = path.join(volume, "DerivedData", `wt-${worktreeName}`);
+  fs.mkdirSync(volume, { recursive: true });
   fs.mkdirSync(path.join(mainRepo, "scripts"), { recursive: true });
   fs.copyFileSync(scriptPath, path.join(mainRepo, "scripts", "xcodebuild-isolated.sh"));
+  fs.copyFileSync(path.join(__dirname, "build-paths.sh"), path.join(mainRepo, "scripts", "build-paths.sh"));
   fs.writeFileSync(path.join(mainRepo, "README.md"), "fixture\n");
 
   const git = (...args) =>
@@ -30,21 +33,28 @@ function makeFixture(t) {
     fs.rmSync(derivedData, { recursive: true, force: true });
   });
 
-  return { mainRepo, worktree, derivedData };
+  return { mainRepo, worktree, volume, derivedData };
 }
 
 function printPath(fixture, env = {}) {
   const result = spawnSync("bash", [path.join(fixture.worktree, "scripts", "xcodebuild-isolated.sh"), "--print-derived-data-path"], {
     encoding: "utf8",
-    env: { ...process.env, XCODEBUILD_DERIVED_DATA_PATH: "", ...env },
+    env: { ...process.env, XCODEBUILD_DERIVED_DATA_PATH: "", PARENTODO_BUILD_VOLUME_ROOT: fixture.volume, ...env },
   });
   assert.equal(result.status, 0, result.stderr);
   return result.stdout.trim();
 }
 
-test("a linked worktree resolves its own /tmp DerivedData", (t) => {
+test("a linked worktree resolves its own DerivedData on the build volume", (t) => {
   const fixture = makeFixture(t);
   assert.equal(printPath(fixture), fixture.derivedData);
+});
+
+test("an unavailable build volume falls back to /tmp for a worktree", (t) => {
+  const fixture = makeFixture(t);
+  const absent = path.join(path.dirname(fixture.volume), "absent-volume");
+  assert.equal(printPath(fixture, { PARENTODO_BUILD_VOLUME_ROOT: absent }), `/tmp/wt-${path.basename(fixture.worktree)}`);
+  assert.equal(fs.existsSync(absent), false, "the probe created the fallback volume path");
 });
 
 test("the main checkout resolves parentodo-ios/.derivedData for the editor index store", (t) => {
@@ -88,7 +98,7 @@ test("a live build on the same DerivedData path is refused", async (t) => {
 
   const result = spawnSync("bash", [path.join(fixture.worktree, "scripts", "xcodebuild-isolated.sh"), "build"], {
     encoding: "utf8",
-    env: { ...process.env, XCODEBUILD_DERIVED_DATA_PATH: "" },
+    env: { ...process.env, XCODEBUILD_DERIVED_DATA_PATH: "", PARENTODO_BUILD_VOLUME_ROOT: fixture.volume },
   });
   assert.equal(result.status, 3, result.stdout + result.stderr);
   assert.match(result.stderr, /REFUSED/);

@@ -5,8 +5,9 @@
 #   ./scripts/xcodebuild-isolated.sh build -project Parentodo.xcodeproj -scheme Parentodo
 #   ./scripts/xcodebuild-isolated.sh --print-derived-data-path
 #
-# Path resolution: XCODEBUILD_DERIVED_DATA_PATH if set, else /tmp/wt-<worktree name>
-# in a linked worktree, else parentodo-ios/.derivedData in the main checkout because
+# Path resolution: XCODEBUILD_DERIVED_DATA_PATH if set, else <derived data root>/wt-<worktree
+# name> in a linked worktree (/Volumes/Build/DerivedData, or /tmp when that volume is
+# unavailable), else parentodo-ios/.derivedData in the main checkout because
 # .vscode/settings.json and buildServer.json point there.
 # Exit 3 when a live xcodebuild already uses the resolved path: the second build
 # blocks on that build.db until the first one exits.
@@ -15,6 +16,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
+source "$SCRIPT_DIR/build-paths.sh"
 
 resolve_derived_data_path() {
   if [ -n "${XCODEBUILD_DERIVED_DATA_PATH:-}" ]; then
@@ -37,7 +39,7 @@ resolve_derived_data_path() {
   if [ "$(cd "$toplevel" && pwd -P)" = "$main_repo" ]; then
     printf '%s\n' "$REPO_DIR/parentodo-ios/.derivedData"
   else
-    printf '/tmp/wt-%s\n' "$(basename "$toplevel")"
+    printf '%s/wt-%s\n' "$(derived_data_root)" "$(basename "$toplevel")"
   fi
 }
 
