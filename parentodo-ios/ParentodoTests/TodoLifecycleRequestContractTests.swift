@@ -116,7 +116,6 @@ struct TodoLifecycleRequestContractTests {
         let operation = TodoMutationOperation(
             familyId: "family-1",
             todoId: "todo-1",
-            sequence: 1,
             payload: .statusTransition(.init(
                 from: .pending,
                 to: .done,
@@ -224,8 +223,8 @@ struct TodoLifecycleRequestContractTests {
         configuration.protocolClasses = [RecordingURLProtocol.self]
         let client = TodoLifecycleAPIClientRepository(session: URLSession(configuration: configuration), bearerTokenProvider: { "token" }, baseURL: baseURL, databaseID: databaseID)
         let expected = Date(timeIntervalSince1970: 1_752_000_000)
-        let status = TodoMutationOperation(familyId: "family-1", todoId: "todo-1", sequence: 1, payload: .statusTransition(.init(from: .pending, to: .done, actorMemberId: "member-1", expectedUpdatedAt: expected)), expectedUpdatedAt: expected)
-        let shift = TodoMutationOperation(familyId: "family-1", todoId: "todo-1", sequence: 2, payload: .scheduleShift(.init(offset: DateComponents(day: 1), affectedTodoIds: ["todo-1"], actorMemberId: "member-1", expectedUpdatedAtByTodoId: ["todo-1": expected])), expectedUpdatedAt: expected)
+        let status = TodoMutationOperation(familyId: "family-1", todoId: "todo-1", payload: .statusTransition(.init(from: .pending, to: .done, actorMemberId: "member-1", expectedUpdatedAt: expected)), expectedUpdatedAt: expected)
+        let shift = TodoMutationOperation(familyId: "family-1", todoId: "todo-1", payload: .scheduleShift(.init(offset: DateComponents(day: 1), affectedTodoIds: ["todo-1"], actorMemberId: "member-1", expectedUpdatedAtByTodoId: ["todo-1": expected])), expectedUpdatedAt: expected)
         do {
             _ = try await client.apply(status)
             Issue.record("Expected the status transition callable path to be retired")
