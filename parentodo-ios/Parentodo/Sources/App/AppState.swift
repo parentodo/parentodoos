@@ -95,7 +95,7 @@ struct ChildProfileDraft: Equatable {
 
     #if DEBUG
     private static var debugBirthDate: Date? {
-        guard let value = UserDefaults.standard.string(forKey: "debug_childBirthDate") else {
+        guard let value = PreferenceStore.debugChildBirthDate() else {
             return nil
         }
         return dateFormatter.date(from: value)
