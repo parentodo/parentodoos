@@ -117,10 +117,7 @@ final class FamilyDataStore {
     var isLoaded = false
     var hiddenHomeCategories: Set<TimeCategory> = [] {
         didSet {
-            UserDefaults.standard.set(
-                hiddenHomeCategories.map(\.rawValue),
-                forKey: Self.hiddenHomeCategoriesKey
-            )
+            PreferenceStore.saveHiddenHomeCategories(hiddenHomeCategories.map(\.rawValue))
         }
     }
     var todosListenerFailed = false
