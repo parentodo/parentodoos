@@ -53,14 +53,22 @@ extension FamilyDataStore {
         return statsByGuide
     }
 
+    private func statSubject(for todo: Todo) -> StatSubject {
+        if let memberId = todo.subjectMemberId { return .member(MemberID(raw: memberId)) }
+        switch todo.subjectKind {
+        case .family: return .family
+        default: return .undetermined
+        }
+    }
+
     private func buildMemberStats(from sourceTodos: [Todo]) -> [MemberStat] {
-        var statsBySubject: [String: MemberStatAccumulator] = [:]
+        var statsBySubject: [StatSubject: MemberStatAccumulator] = [:]
         for todo in sourceTodos where !todo.status.isRemoved {
-            let subjectId = todo.subjectMemberId ?? "subject:\(todo.subjectKind)"
-            var stat = statsBySubject[subjectId] ?? MemberStatAccumulator(name: resolveMemberName(for: todo))
+            let subject = statSubject(for: todo)
+            var stat = statsBySubject[subject] ?? MemberStatAccumulator(name: resolveMemberName(for: todo))
             stat.total += 1
             if todo.status == .done { stat.completed += 1 }
-            statsBySubject[subjectId] = stat
+            statsBySubject[subject] = stat
         }
         return statsBySubject
             .map { MemberStat(id: $0.key, name: $0.value.name, completed: $0.value.completed, total: $0.value.total) }
