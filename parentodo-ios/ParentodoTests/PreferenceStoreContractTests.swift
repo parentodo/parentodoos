@@ -12,14 +12,14 @@ struct PreferenceStoreContractTests {
     }
 
     @Test("home category order key is pinned")
-    func homeCategoryOrderKeyIsPinned() {
+    @MainActor func homeCategoryOrderKeyIsPinned() {
         #expect(PreferenceStore.homeCategoryOrderKey == "home.categoryOrder")
         #expect(FamilyDataStore.homeCategoryOrderKey == "home.categoryOrder")
         #expect(SettingViewLayout.periodOrderKey == "home.categoryOrder")
     }
 
     @Test("hidden home categories key is pinned")
-    func hiddenHomeCategoriesKeyIsPinned() {
+    @MainActor func hiddenHomeCategoriesKeyIsPinned() {
         #expect(PreferenceStore.hiddenHomeCategoriesKey == "home.hiddenCategories")
         #expect(FamilyDataStore.hiddenHomeCategoriesKey == "home.hiddenCategories")
     }
