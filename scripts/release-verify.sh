@@ -5,6 +5,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
+source "$SCRIPT_DIR/build-paths.sh"
 SIMULATOR_ID="${PARENTODO_SIMULATOR_ID:-}"
 LATEST_FILE="/tmp/parentodo-release-latest"
 LOG_PREFIX="[release-verify]"
@@ -68,7 +69,7 @@ run_gate() {
 run_gate strict_lint /bin/sh -c 'cd parentodo-ios && swiftlint lint --strict --quiet Parentodo/Sources'
 run_gate architecture /bin/sh -c 'if [ ! -f parentodo-ios/ArchitectureRules/.build/release/architecture-check ]; then swift build -c release --package-path parentodo-ios/ArchitectureRules >/dev/null 2>&1; fi; parentodo-ios/ArchitectureRules/.build/release/architecture-check parentodo-ios/Parentodo/Sources'
 run_gate local_build /bin/sh -c './scripts/local-build.sh'
-run_gate app_build xcodebuild build -project parentodo-ios/Parentodo.xcodeproj -scheme Parentodo -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath "/tmp/release-gate-dd-$EXPECTED_RELEASE_SHA" CODE_SIGNING_ALLOWED=NO
+run_gate app_build xcodebuild build -project parentodo-ios/Parentodo.xcodeproj -scheme Parentodo -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath "$(derived_data_root)/release-gate-dd-$EXPECTED_RELEASE_SHA" CODE_SIGNING_ALLOWED=NO
 
 log "sealing the release gate"
 /usr/bin/ruby -I parentodo-ios/fastlane -r family_create_release_checkpoint \
