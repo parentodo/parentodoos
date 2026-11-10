@@ -91,7 +91,7 @@ struct StatusView: View {
                     ForEach(Array(stats.enumerated()), id: \.element.id) { index, stat in
                         MemberStatRow(
                             name: stat.name,
-                            avatarStyle: store.membersById[stat.id]?.avatarStyle ?? .baby,
+                            avatarStyle: stat.id.memberId.flatMap { store.membersById[$0.raw] }?.avatarStyle ?? .baby,
                             completed: stat.completed,
                             total: stat.total
                         )
