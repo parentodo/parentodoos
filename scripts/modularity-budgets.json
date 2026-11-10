@@ -50,8 +50,8 @@
       "reason": "single suite; its 3 suite-scoped fixtures are 44 lines, so helper extraction leaves ~436. Cut considered: by create kind (custom 7 / guide 5 / preflight 2 tests, 248/131/57 body lines), but each file would need its own private copy of makeStore, makeGuide and expectCreateError. Rejected to keep one create-validation contract in one file."
     },
     "parentodo-ios/ParentodoTests/FamilyDataStoreMutationOwnershipTests.swift": {
-      "lines": 427,
-      "reason": "single suite; 7 suite-scoped helpers are 40 lines, so extraction leaves ~387. Cut considered: two halves by flow (session-reset and rollback 193 body lines vs editor snapshots 129), but the ownership invariant only reads correctly with both halves together. Rejected."
+      "lines": 446,
+      "reason": "single suite; 7 suite-scoped helpers are 40 lines, so extraction leaves ~387. Cut considered: two halves by flow (session-reset and rollback 193 body lines vs editor snapshots 129), but the ownership invariant only reads correctly with both halves together. Rejected. Raised to 446 on 2026-11-10 for the regression test that pins an optimistic toggle across an operation snapshot; it needs the same private fixtures, so moving it out would duplicate them."
     },
     "parentodo-ios/ParentodoTests/Integration/FamilyRepositoryIntegrationTests.swift": {
       "lines": 555,
