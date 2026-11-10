@@ -241,11 +241,11 @@ extension HardcodedData {
 
     static let memberStats: [MemberStat] = [
         // Figma order: children first, then parents
-        MemberStat(name: "Yu", completed: 34, total: 159),
-        MemberStat(name: "Aki", completed: 34, total: 159),
-        MemberStat(name: "Kotaro", completed: 34, total: 159),
-        MemberStat(name: "Mom", completed: 20, total: 85),
-        MemberStat(name: "Dad", completed: 14, total: 74)
+        MemberStat(id: "Yu", name: "Yu", completed: 34, total: 159),
+        MemberStat(id: "Aki", name: "Aki", completed: 34, total: 159),
+        MemberStat(id: "Kotaro", name: "Kotaro", completed: 34, total: 159),
+        MemberStat(id: "Mom", name: "Mom", completed: 20, total: 85),
+        MemberStat(id: "Dad", name: "Dad", completed: 14, total: 74)
     ]
 }
 
