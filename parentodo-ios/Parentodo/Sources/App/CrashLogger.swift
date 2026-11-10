@@ -25,11 +25,11 @@ enum CrashLogger {
         userInfo["source_file"] = (file as NSString).lastPathComponent
         userInfo["source_function"] = function
         let nsError = error as NSError
-        let enriched = NSError(
-            domain: nsError.domain,
-            code: nsError.code,
-            userInfo: nsError.userInfo.merging(userInfo) { _, new in new }
-        )
+        // SDK userInfo can carry the account email, so only scalars are forwarded.
+        userInfo["error_domain"] = nsError.domain
+        userInfo["error_code"] = String(nsError.code)
+        userInfo["error_description"] = nsError.localizedDescription
+        let enriched = NSError(domain: nsError.domain, code: nsError.code, userInfo: userInfo)
         #if DEBUG
         logger.error("ERROR: \(enriched.domain):\(enriched.code) \(enriched.localizedDescription) \(userInfo)")
         #endif
