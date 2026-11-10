@@ -88,10 +88,10 @@ struct StatusView: View {
                 // Member stats with progress bars
                 VStack(spacing: 0) {
                     let stats = store.memberStats(for: selectedPeriod)
-                    ForEach(Array(stats.enumerated()), id: \.element.name) { index, stat in
+                    ForEach(Array(stats.enumerated()), id: \.element.id) { index, stat in
                         MemberStatRow(
                             name: stat.name,
-                            avatarStyle: store.members.first { $0.name == stat.name }?.avatarStyle ?? .baby,
+                            avatarStyle: store.membersById[stat.id]?.avatarStyle ?? .baby,
                             completed: stat.completed,
                             total: stat.total
                         )
@@ -105,25 +105,10 @@ struct StatusView: View {
                 // Guide stats
                 VStack(spacing: 0) {
                     ForEach(Array(store.availableGuides.enumerated()), id: \.element.id) { index, guide in
-                        HStack(spacing: 12) {
-                            GuideGlyphIcon(guideId: guide.id, size: 20)
-                                .frame(width: 32, height: 32)
-
-                            Text(guide.displayTitle)
-                                .parentodoFont(15)
-                                .foregroundColor(.parentodoText)
-
-                            Spacer()
-
-                            Text(
-                                "\(store.completedCount(for: selectedPeriod))"
-                                    + "/\(store.totalCount(for: selectedPeriod))"
-                            )
-                                .parentodoFont(14)
-                                .foregroundColor(.parentodoTextSecondary)
-                        }
-                        .padding(.vertical, 10)
-                        .padding(.horizontal, 8)
+                        GuideStatRow(
+                            guide: guide,
+                            stat: store.guideStats(for: selectedPeriod)[guide.id] ?? (0, 0)
+                        )
 
                         if index < store.availableGuides.count - 1 {
                             Divider().padding(.leading, 52)
@@ -135,6 +120,32 @@ struct StatusView: View {
             .padding(.bottom, 32)
         }
         .background(Color.parentodoBg)
+    }
+}
+
+// MARK: - Guide Stat Row
+
+private struct GuideStatRow: View {
+    let guide: Guide
+    let stat: (completed: Int, total: Int)
+
+    var body: some View {
+        HStack(spacing: 12) {
+            GuideGlyphIcon(guideId: guide.id, size: 20)
+                .frame(width: 32, height: 32)
+
+            Text(guide.displayTitle)
+                .parentodoFont(15)
+                .foregroundColor(.parentodoText)
+
+            Spacer()
+
+            Text("\(stat.completed)/\(stat.total)")
+                .parentodoFont(14)
+                .foregroundColor(.parentodoTextSecondary)
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 8)
     }
 }
 
