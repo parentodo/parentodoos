@@ -157,7 +157,11 @@ final class LoginViewModel {
     }
 
     func clearPendingEmail() {
-        UserDefaults.standard.removeObject(forKey: Self.pendingEmailKey)
+        Self.clearPersistedPendingEmail()
+    }
+
+    static func clearPersistedPendingEmail() {
+        UserDefaults.standard.removeObject(forKey: pendingEmailKey)
     }
 
     // MARK: - Auth Completion
