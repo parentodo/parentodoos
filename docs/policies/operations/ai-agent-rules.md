@@ -64,16 +64,16 @@ docs: update service overview with new onboarding flow
 여러 Claude Code 세션을 동시에 실행할 때, **반드시 git worktree로 세션을 분리**할 것.
 
 ```bash
-# 세션별 worktree 생성
-git worktree add ./claude/worktrees/<feature-name> feature/<feature-name>
+# 세션별 worktree 생성 (경로는 build-paths.sh 가 결정한다: /Volumes/Build/Worktrees, 폴백 ~/parentodo-wt)
+git worktree add "$(./scripts/build-paths.sh worktree-root)/<feature-name>" feature/<feature-name>
 # 작업 완료 후 정리
-git worktree remove ./claude/worktrees/<feature-name>
+git worktree remove "$(./scripts/build-paths.sh worktree-root)/<feature-name>"
 ```
 
 **규칙:**
 - 코드를 수정하는 세션은 반드시 별도 worktree에서 실행
 - 메인 디렉토리는 문서 작업이나 빌드 전용으로만 사용
-- worktree 빌드와 테스트에는 `-derivedDataPath /tmp/wt-<name>`로 별도 캐시를 지정한다.
+- worktree 빌드와 테스트에는 `-derivedDataPath /Volumes/Build/DerivedData/wt-<name>` (Build 볼륨이 없으면 `/tmp/wt-<name>`) 로 별도 캐시를 지정한다.
 - 작업 완료 후 feature 브랜치를 `dev/build`로 머지
 - ⚠️ Worktree iOS 빌드 전 Firebase plist 복사 필수 → [`docs/policies/operations/known-traps.md`](known-traps.md) 참조
 
