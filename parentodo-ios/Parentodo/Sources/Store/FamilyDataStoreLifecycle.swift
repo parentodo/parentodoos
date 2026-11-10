@@ -255,18 +255,18 @@ extension FamilyDataStore {
 
     var visibleHomeCategories: [TimeCategory] {
         let visible = TimeCategory.allCases.filter { $0 != .reschedule && !hiddenHomeCategories.contains($0) }
-        let saved = UserDefaults.standard.stringArray(forKey: Self.homeCategoryOrderKey) ?? []
+        let saved = PreferenceStore.homeCategoryOrder() ?? []
         guard !saved.isEmpty else { return visible }
         let rank = Dictionary(saved.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
         return visible.sorted { (rank[$0.rawValue] ?? Int.max) < (rank[$1.rawValue] ?? Int.max) }
     }
 
-    nonisolated static let homeCategoryOrderKey = "home.categoryOrder"
+    nonisolated static let homeCategoryOrderKey = PreferenceStore.homeCategoryOrderKey
 
-    static let hiddenHomeCategoriesKey = "home.hiddenCategories"
+    static let hiddenHomeCategoriesKey = PreferenceStore.hiddenHomeCategoriesKey
 
     static func loadHiddenHomeCategories() -> Set<TimeCategory> {
-        let raw = UserDefaults.standard.stringArray(forKey: hiddenHomeCategoriesKey) ?? []
+        let raw = PreferenceStore.hiddenHomeCategories()
         return Set(raw.compactMap(TimeCategory.init(rawValue:)))
     }
 
