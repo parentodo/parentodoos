@@ -117,10 +117,12 @@ extension FamilyDataStore {
     /// authoritative snapshot contains every deterministic Todo prevents listener-order
     /// flicker and preserves one visible Todo per document ID.
     private func refreshTodos() {
-        todos = mergedTodos(
+        var merged = mergedTodos(
             authoritativeTodos: authoritativeTodos,
             operations: mutationOperations
         )
+        reapplyOptimisticTodoMutations(&merged)
+        todos = merged
     }
 
     private func handleTodosListenerEvent(_ event: TodoListenerEvent) {
