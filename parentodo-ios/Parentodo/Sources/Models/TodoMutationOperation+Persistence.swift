@@ -148,7 +148,6 @@ struct TodoMutationOperation: Equatable, Sendable, Identifiable {
         id: String = Self.makeID(),
         familyId: String,
         todoId: String,
-        sequence: Int64 = 0,
         payload: TodoMutationPayload,
         expectedUpdatedAt: Date,
         actorUID: String = "",
@@ -158,7 +157,6 @@ struct TodoMutationOperation: Equatable, Sendable, Identifiable {
         lastErrorCode: TodoMutationErrorCode? = nil,
         updatedAt: Date? = nil
     ) {
-        _ = sequence
         self.init(
             id: id, familyId: familyId, actorUID: actorUID, payload: payload, createdAt: createdAt,
             state: state, attemptCount: attemptCount, lastErrorCode: lastErrorCode, updatedAt: updatedAt,
