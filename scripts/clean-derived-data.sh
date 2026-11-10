@@ -10,9 +10,11 @@
 
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+source "$SCRIPT_DIR/build-paths.sh"
 DERIVED_DATA_DIR="${CLEAN_DERIVED_DATA_DIR:-$HOME/Library/Developer/Xcode/DerivedData}"
 ARCHIVES_DIR="${CLEAN_ARCHIVES_DIR:-$HOME/Library/Developer/Xcode/Archives}"
-WORKTREE_DERIVED_DATA_ROOT="${CLEAN_WORKTREE_DERIVED_DATA_ROOT:-/tmp}"
+WORKTREE_DERIVED_DATA_ROOT="${CLEAN_WORKTREE_DERIVED_DATA_ROOT:-}"
 ACTIVE_DERIVED_DATA_PATHS="${CLEAN_ACTIVE_DERIVED_DATA_PATHS:-}"
 LOG_PREFIX="[clean-dd]"
 
@@ -57,7 +59,7 @@ while [[ $# -gt 0 ]]; do
       echo ""
       echo "Options:"
       echo "  --force          Actually delete (default is dry-run)"
-      echo "  --worktrees [N]  Prune inactive /tmp/wt-* caches older than N hours (default: 6)"
+      echo "  --worktrees [N]  Prune inactive wt-* and release-gate caches older than N hours (default: 6)"
       echo "  --archives [N]   Also prune archives older than N days (default: 3)"
       echo "  --all            Delete ALL Parentodo global DerivedData"
       echo "  -h, --help       Show this help"
@@ -161,18 +163,26 @@ done
 
 # ── Scan isolated worktree DerivedData ──────────────────────────────────────
 if [ "$PRUNE_WORKTREES" = true ]; then
-  for dd in "$WORKTREE_DERIVED_DATA_ROOT"/wt-*/ /tmp/release-gate-dd*/; do
-    [ -d "$dd" ] || continue
+  if [ -n "$WORKTREE_DERIVED_DATA_ROOT" ]; then
+    DD_ROOTS=("$WORKTREE_DERIVED_DATA_ROOT")
+  else
+    DD_ROOTS=("$(derived_data_root)")
+    [ "$(derived_data_root)" = /tmp ] || DD_ROOTS+=(/tmp)
+  fi
+  for dd_root in "${DD_ROOTS[@]}"; do
+    for dd in "$dd_root"/wt-*/ "$dd_root"/release-gate-dd*/; do
+      [ -d "$dd" ] || continue
 
-    if is_active_worktree_cache "$dd"; then
-      ACTIVE_WORKTREE_DIRS+=("$dd")
-    elif is_recent_worktree_cache "$dd"; then
-      RECENT_WORKTREE_DIRS+=("$dd")
-    else
-      STALE_WORKTREE_DIRS+=("$dd")
-      size_kb=$(du -sk "$dd" 2>/dev/null | cut -f1)
-      TOTAL_WORKTREE_KB=$((TOTAL_WORKTREE_KB + size_kb))
-    fi
+      if is_active_worktree_cache "$dd"; then
+        ACTIVE_WORKTREE_DIRS+=("$dd")
+      elif is_recent_worktree_cache "$dd"; then
+        RECENT_WORKTREE_DIRS+=("$dd")
+      else
+        STALE_WORKTREE_DIRS+=("$dd")
+        size_kb=$(du -sk "$dd" 2>/dev/null | cut -f1)
+        TOTAL_WORKTREE_KB=$((TOTAL_WORKTREE_KB + size_kb))
+      fi
+    done
   done
 fi
 
