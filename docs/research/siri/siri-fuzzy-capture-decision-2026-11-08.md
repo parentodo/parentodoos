@@ -58,7 +58,7 @@ Apple 도구가 "Siri가 호출할 수 없다"고 직접 말하는 상태를 남
 
 | 파일 | 역할 |
 |---|---|
-| `parentodo-ios/Parentodo/Sources/Models/FuzzyTodoPhrase.swift` | 발화 → `{title, year, month, portion}`, `CustomTodoCreationRequest` 조립 |
+| `FuzzyTodoPhrase.swift` (삭제됨, §9 참조) | 발화 → `{title, year, month, portion}`, `CustomTodoCreationRequest` 조립 |
 | `parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift` | 공통 캡처 흐름, iOS 17+ 인텐트, iOS 27.3 `.tool` 어댑터 |
 | `parentodo-ios/Parentodo/Sources/App/ParentodoAppShortcuts.swift` | 고정 구절 두 개 |
 | `parentodo-ios/Parentodo/Sources/App/ParentodoApp.swift` | 앱 시작 시 스토어를 캡처 런타임에 등록 |
