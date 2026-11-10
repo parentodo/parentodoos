@@ -8,6 +8,8 @@ extension TodoRepository {
         familyId: String
     ) async throws -> TodoMutationTerminalMapping {
         let code = Self.operationErrorCode(for: error)
+        // Signing out mid-drain must not burn the write; keep it for the next session.
+        guard code != .unauthenticated else { return .remainQueued(code) }
         let mapping = TodoMutationTerminalMapper.map(code)
         let operationRef = db.collection("family").document(familyId)
             .collection("operations").document(operation.id)
