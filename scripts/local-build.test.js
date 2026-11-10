@@ -32,6 +32,7 @@ function makeFixture(t, { preflightContents, withPlist = true } = {}) {
   fs.writeFileSync(path.join(root, "functions", "package.json"), '{"scripts":{"test":"true"}}\n');
   fs.mkdirSync(scriptsDir, { recursive: true });
   fs.copyFileSync(sourcePath, path.join(scriptsDir, "local-build.sh"));
+  fs.copyFileSync(path.join(__dirname, "build-paths.sh"), path.join(scriptsDir, "build-paths.sh"));
   fs.writeFileSync(path.join(scriptsDir, "validate-siri-artifact.js"),
     'if (process.env.ARTIFACT_GATE_STUB_RC === "1") { console.error("artifact rejected"); process.exit(1); }\n');
   if (fs.existsSync(testPassesPath)) {

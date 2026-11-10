@@ -59,6 +59,8 @@ function createFixture() {
   fs.copyFileSync(scriptPath, path.join(scripts, "tf-deploy.sh"));
   fs.copyFileSync(checkpointPath, path.join(fastlane, "family_create_release_checkpoint.rb"));
   fs.copyFileSync(cleanupPath, path.join(scripts, "clean-derived-data.sh"));
+  fs.copyFileSync(path.join(__dirname, "build-paths.sh"), path.join(scripts, "build-paths.sh"));
+  fs.chmodSync(path.join(scripts, "build-paths.sh"), 0o755);
   fs.chmodSync(path.join(scripts, "tf-deploy.sh"), 0o755);
   fs.chmodSync(path.join(scripts, "clean-derived-data.sh"), 0o755);
   writeMode(projectYml, "name: Parentodo\n", 0o644);
