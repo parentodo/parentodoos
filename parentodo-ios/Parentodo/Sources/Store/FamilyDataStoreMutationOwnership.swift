@@ -62,6 +62,18 @@ extension FamilyDataStore {
         }
     }
 
+    /// One published channel for a failed user mutation, so a rolled-back row and a
+    /// rejected lifecycle action both reach the Home alert.
+    func publishMutationFailure(_ error: Error) {
+        lastError = error.localizedDescription
+        mutationError = error.localizedDescription
+    }
+
+    func publishMutationFailure(_ message: String) {
+        lastError = message
+        mutationError = message
+    }
+
     func ownsTodoMutation(_ token: TodoRollbackToken) -> Bool {
         mutationContext == token.context && todoMutationOwners[token.todoId]?.last?.token.revision == token.revision
     }
@@ -85,10 +97,7 @@ extension FamilyDataStore {
     func failTodoMutation(_ token: TodoRollbackToken, error: Error) {
         let ownsResult = ownsTodoMutationResult(token)
         rollbackTodoMutation(token)
-        if ownsResult {
-            lastError = error.localizedDescription
-            mutationError = error.localizedDescription
-        }
+        if ownsResult { publishMutationFailure(error) }
         if ownsTodoMutationResult(token) { todoMutationResultOwners.removeValue(forKey: token.todoId) }
     }
 
