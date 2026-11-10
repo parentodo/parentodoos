@@ -13,25 +13,21 @@ enum CrashLogger {
 
     // MARK: - Non-Fatal Error Recording
 
-    /// Record a non-fatal error with optional context.
+    /// Record a non-fatal diagnostic. This is the only way into Crashlytics.
+    /// The NSError is built from the event's fields; an originating error's
+    /// `userInfo` is never forwarded.
     /// Use in catch blocks across Repositories and ViewModels.
-    static func recordError(
-        _ error: Error,
-        context: [String: String]? = nil,
+    static func record(
+        _ event: DiagnosticEvent,
         file: String = #file,
         function: String = #function
     ) {
-        var userInfo: [String: String] = context ?? [:]
-        userInfo["source_file"] = (file as NSString).lastPathComponent
-        userInfo["source_function"] = function
-        let nsError = error as NSError
-        // SDK userInfo can carry the account email, so only scalars are forwarded.
-        userInfo["error_domain"] = nsError.domain
-        userInfo["error_code"] = String(nsError.code)
-        userInfo["error_description"] = nsError.localizedDescription
-        let enriched = NSError(domain: nsError.domain, code: nsError.code, userInfo: userInfo)
+        var context = event.context
+        context["source_file"] = (file as NSString).lastPathComponent
+        context["source_function"] = function
+        let enriched = NSError(domain: event.domain, code: event.code, userInfo: context)
         #if DEBUG
-        logger.error("ERROR: \(enriched.domain):\(enriched.code) \(enriched.localizedDescription) \(userInfo)")
+        logger.error("ERROR: \(enriched.domain):\(enriched.code) \(enriched.localizedDescription) \(context)")
         #endif
         Crashlytics.crashlytics().record(error: enriched)
     }
