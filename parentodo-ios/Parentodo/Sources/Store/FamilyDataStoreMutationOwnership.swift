@@ -50,6 +50,18 @@ extension FamilyDataStore {
         return token
     }
 
+    /// The operations listener refreshes `todos` from authoritative rows, which do not
+    /// carry a queued status toggle. Re-apply the last optimistic step so the row the
+    /// user just tapped does not flip back before the server commit lands.
+    func reapplyOptimisticTodoMutations(_ rows: inout [Todo]) {
+        for (todoId, lineage) in todoMutationOwners {
+            guard let step = lineage.last(where: { !$0.failed }),
+                  let index = rows.firstIndex(where: { $0.id == todoId }),
+                  rows[index] == step.token.previous else { continue }
+            rows[index] = step.token.optimistic
+        }
+    }
+
     func ownsTodoMutation(_ token: TodoRollbackToken) -> Bool {
         mutationContext == token.context && todoMutationOwners[token.todoId]?.last?.token.revision == token.revision
     }
