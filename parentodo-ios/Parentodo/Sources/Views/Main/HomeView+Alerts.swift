@@ -66,7 +66,9 @@ extension HomeView {
     }
 
     func lifecycleAlerts<Content: View>(_ content: Content) -> some View {
-        permanentDeleteAlert(softDeleteAlert(archiveAlert(content))).alert(
+        mutationErrorAlert(
+            permanentDeleteAlert(softDeleteAlert(archiveAlert(content)))
+        ).alert(
             AppStrings.home("home.alert.error.title", defaultValue: "Lifecycle Error"),
             isPresented: Binding(
                 get: { lifecycleViewModel.errorMessage != nil },
@@ -78,6 +80,22 @@ extension HomeView {
             }
         } message: {
             Text(lifecycleViewModel.errorMessage ?? "")
+        }
+    }
+
+    func mutationErrorAlert<Content: View>(_ content: Content) -> some View {
+        content.alert(
+            AppStrings.common("app.alert.error", defaultValue: "Error"),
+            isPresented: Binding(
+                get: { store.mutationError != nil },
+                set: { if !$0 { store.mutationError = nil } }
+            )
+        ) {
+            Button(AppStrings.common("app.action.ok", defaultValue: "OK"), role: .cancel) {
+                store.mutationError = nil
+            }
+        } message: {
+            Text(store.mutationError ?? "")
         }
     }
 

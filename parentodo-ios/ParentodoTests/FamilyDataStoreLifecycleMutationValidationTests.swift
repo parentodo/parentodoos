@@ -176,6 +176,7 @@ struct FamilyDataStoreLifecycleMutationValidationTests {
 
         #expect(store.todos == [todo])
         #expect(store.lastError == expectedError)
+        #expect(store.mutationError == expectedError)
         #expect(wroteToRepository(repo) == false)
     }
 
@@ -193,6 +194,7 @@ struct FamilyDataStoreLifecycleMutationValidationTests {
 
         #expect(store.todos == [todo])
         #expect(store.lastError == missingActorMessage)
+        #expect(store.mutationError == missingActorMessage)
         #expect(wroteToRepository(repo) == false)
     }
 

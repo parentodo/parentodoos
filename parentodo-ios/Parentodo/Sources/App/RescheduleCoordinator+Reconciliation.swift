@@ -149,10 +149,10 @@ extension RescheduleCoordinator {
             try await notificationCenter.addNotification(request)
             return true
         } catch {
-            CrashLogger.recordError(error, context: [
+            CrashLogger.record(DiagnosticEvent(error: error, context: [
                 "action": "addNotification",
                 "notificationIdentifier": request.identifier
-            ])
+            ]))
             return false
         }
     }

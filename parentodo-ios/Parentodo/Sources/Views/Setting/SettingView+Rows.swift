@@ -10,7 +10,7 @@ extension SettingView {
                 "settings.member.archive_failed",
                 defaultValue: "Failed to archive member."
             )
-            CrashLogger.recordError(error, context: ["action": "archiveMember"])
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "archiveMember"]))
         }
     }
 
@@ -22,7 +22,7 @@ extension SettingView {
                 "settings.member.restore_failed",
                 defaultValue: "Failed to restore member."
             )
-            CrashLogger.recordError(error, context: ["action": "restoreMember"])
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "restoreMember"]))
         }
     }
 
@@ -34,7 +34,7 @@ extension SettingView {
                 "settings.guide.remove_failed",
                 defaultValue: "Failed to remove guide."
             )
-            CrashLogger.recordError(error, context: ["action": "unsubscribeGuide"])
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "unsubscribeGuide"]))
         }
     }
 
@@ -46,7 +46,7 @@ extension SettingView {
                 "settings.guide.upgrade_failed",
                 defaultValue: "Failed to approve guide upgrade."
             )
-            CrashLogger.recordError(error, context: ["action": "approveGuideUpgrade"])
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "approveGuideUpgrade"]))
         }
     }
 }

@@ -50,6 +50,30 @@ extension FamilyDataStore {
         return token
     }
 
+    /// The operations listener refreshes `todos` from authoritative rows, which do not
+    /// carry a queued status toggle. Re-apply the last optimistic step so the row the
+    /// user just tapped does not flip back before the server commit lands.
+    func reapplyOptimisticTodoMutations(_ rows: inout [Todo]) {
+        for (todoId, lineage) in todoMutationOwners {
+            guard let step = lineage.last(where: { !$0.failed }),
+                  let index = rows.firstIndex(where: { $0.id == todoId }),
+                  rows[index] == step.token.previous else { continue }
+            rows[index] = step.token.optimistic
+        }
+    }
+
+    /// One published channel for a failed user mutation, so a rolled-back row and a
+    /// rejected lifecycle action both reach the Home alert.
+    func publishMutationFailure(_ error: Error) {
+        lastError = error.localizedDescription
+        mutationError = error.localizedDescription
+    }
+
+    func publishMutationFailure(_ message: String) {
+        lastError = message
+        mutationError = message
+    }
+
     func ownsTodoMutation(_ token: TodoRollbackToken) -> Bool {
         mutationContext == token.context && todoMutationOwners[token.todoId]?.last?.token.revision == token.revision
     }
@@ -73,7 +97,7 @@ extension FamilyDataStore {
     func failTodoMutation(_ token: TodoRollbackToken, error: Error) {
         let ownsResult = ownsTodoMutationResult(token)
         rollbackTodoMutation(token)
-        if ownsResult { lastError = error.localizedDescription }
+        if ownsResult { publishMutationFailure(error) }
         if ownsTodoMutationResult(token) { todoMutationResultOwners.removeValue(forKey: token.todoId) }
     }
 

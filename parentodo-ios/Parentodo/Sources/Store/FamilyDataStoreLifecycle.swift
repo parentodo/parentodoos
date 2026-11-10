@@ -107,11 +107,11 @@ extension FamilyDataStore {
                 archivedMemberProtected: archivedMemberProtected
             )
             guard isEligible else {
-                lastError = "Permanent delete is available after the undo window ends."
+                publishMutationFailure("Permanent delete is available after the undo window ends.")
                 return nil
             }
         } catch {
-            lastError = error.localizedDescription
+            publishMutationFailure(error)
             return nil
         }
 
@@ -142,7 +142,7 @@ extension FamilyDataStore {
                 if permanentDeleteOwners[id] == revision, !todos.contains(where: { $0.id == id }) {
                     todos.append(removedTodo)
                 }
-                lastError = error.localizedDescription
+                publishMutationFailure(error)
                 CrashLogger.debugLog("[FamilyDataStore] permanentlyDeleteTodo error: \(error)")
             }
         }
@@ -170,7 +170,7 @@ extension FamilyDataStore {
         do {
             actorMemberId = try currentActorMemberId()
         } catch {
-            lastError = error.localizedDescription
+            publishMutationFailure(error)
             return
         }
 
@@ -186,7 +186,7 @@ extension FamilyDataStore {
                 archivedMemberProtected
             )
         } catch {
-            lastError = error.localizedDescription
+            publishMutationFailure(error)
             return
         }
         let rollback = applyOptimisticTodoMutation(previous: previousTodo, optimistic: lifecycleTransition.todo)
@@ -255,18 +255,18 @@ extension FamilyDataStore {
 
     var visibleHomeCategories: [TimeCategory] {
         let visible = TimeCategory.allCases.filter { $0 != .reschedule && !hiddenHomeCategories.contains($0) }
-        let saved = UserDefaults.standard.stringArray(forKey: Self.homeCategoryOrderKey) ?? []
+        let saved = PreferenceStore.homeCategoryOrder() ?? []
         guard !saved.isEmpty else { return visible }
         let rank = Dictionary(saved.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
         return visible.sorted { (rank[$0.rawValue] ?? Int.max) < (rank[$1.rawValue] ?? Int.max) }
     }
 
-    nonisolated static let homeCategoryOrderKey = "home.categoryOrder"
+    nonisolated static let homeCategoryOrderKey = PreferenceStore.homeCategoryOrderKey
 
-    static let hiddenHomeCategoriesKey = "home.hiddenCategories"
+    static let hiddenHomeCategoriesKey = PreferenceStore.hiddenHomeCategoriesKey
 
     static func loadHiddenHomeCategories() -> Set<TimeCategory> {
-        let raw = UserDefaults.standard.stringArray(forKey: hiddenHomeCategoriesKey) ?? []
+        let raw = PreferenceStore.hiddenHomeCategories()
         return Set(raw.compactMap(TimeCategory.init(rawValue:)))
     }
 

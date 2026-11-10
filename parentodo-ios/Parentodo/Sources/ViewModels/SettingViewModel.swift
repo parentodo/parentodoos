@@ -89,7 +89,7 @@ final class SettingViewModel {
                 "settings.leave.unavailable",
                 defaultValue: "Family information could not be loaded. Try again shortly."
             )
-            CrashLogger.recordError(error, context: ["action": "leaveConfirmation"])
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "leaveConfirmation"]))
         }
     }
 
@@ -102,6 +102,7 @@ final class SettingViewModel {
             eventEvidence.append("logout.auth.signOut.started")
             try authRepository.signOut()
             eventEvidence.append("logout.auth.signOut.committed")
+            LoginViewModel.clearPersistedPendingEmail()
             appState.pendingMagicLinkURL = nil
             appState.currentUserUID = nil
             appState.currentFlow = .login
@@ -110,7 +111,7 @@ final class SettingViewModel {
                 "settings.logout.failed",
                 defaultValue: "Logout could not be completed. Try again."
             )
-            CrashLogger.recordError(error, context: ["action": "logout"])
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "logout"]))
         }
     }
 
@@ -142,7 +143,7 @@ final class SettingViewModel {
                 defaultValue: "Leaving the family failed. Try again."
             )
             eventEvidence.append("leave.remoteDeparture.failed")
-            CrashLogger.recordError(error, context: ["action": "leaveFamily"])
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "leaveFamily"]))
         }
     }
 
@@ -178,7 +179,7 @@ final class SettingViewModel {
                     "settings.invite.failed",
                     defaultValue: "The invite link could not be created. Try again."
                 )
-                CrashLogger.recordError(error, context: ["action": "createInvite"])
+                CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "createInvite"]))
             }
         }
     }

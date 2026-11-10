@@ -111,13 +111,13 @@ final class FamilyDataStore {
     private(set) var deletedCount: Int = 0
 
     var lastError: String?
+    /// Set only when a write fails after its optimistic update was applied, so the
+    /// Home screen can tell the user instead of silently reverting the row.
+    var mutationError: String?
     var isLoaded = false
     var hiddenHomeCategories: Set<TimeCategory> = [] {
         didSet {
-            UserDefaults.standard.set(
-                hiddenHomeCategories.map(\.rawValue),
-                forKey: Self.hiddenHomeCategoriesKey
-            )
+            PreferenceStore.saveHiddenHomeCategories(hiddenHomeCategories.map(\.rawValue))
         }
     }
     var todosListenerFailed = false

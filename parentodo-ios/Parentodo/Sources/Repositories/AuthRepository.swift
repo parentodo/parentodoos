@@ -85,7 +85,7 @@ final class AuthRepository: AuthRepositoryProtocol {
             CrashLogger.log("Auth: Google sign-in succeeded")
             return mapUser(authResult.user, providerID: "google.com")
         } catch {
-            CrashLogger.recordError(error, context: ["provider": "google"])
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["provider": "google"]))
             throw error
         }
     }
@@ -104,7 +104,7 @@ final class AuthRepository: AuthRepositoryProtocol {
             CrashLogger.log("Auth: Apple sign-in succeeded")
             return mapUser(authResult.user, providerID: "apple.com")
         } catch {
-            CrashLogger.recordError(error, context: ["provider": "apple"])
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["provider": "apple"]))
             throw error
         }
     }
@@ -115,7 +115,7 @@ final class AuthRepository: AuthRepositoryProtocol {
             CrashLogger.log("Auth: Email sign-in succeeded")
             return mapUser(authResult.user, providerID: "password")
         } catch {
-            CrashLogger.recordError(error, context: ["provider": "email"])
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["provider": "email"]))
             throw error
         }
     }
@@ -126,7 +126,7 @@ final class AuthRepository: AuthRepositoryProtocol {
             CrashLogger.log("Auth: Email account created")
             return mapUser(authResult.user, providerID: "password")
         } catch {
-            CrashLogger.recordError(error, context: ["provider": "email", "action": "create"])
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["provider": "email", "action": "create"]))
             throw error
         }
     }
@@ -135,13 +135,13 @@ final class AuthRepository: AuthRepositoryProtocol {
         let settings = ActionCodeSettings()
         settings.handleCodeInApp = true
         let projectID = FirebaseApp.app()?.options.projectID ?? "parentodo-4e4c6"
-        settings.url = URL(string: "https://\(projectID).firebaseapp.com/auth/action")
+        settings.url = Endpoint.hosting(path: "/auth/action").url
         settings.setIOSBundleID(Bundle.main.bundleIdentifier ?? "")
         do {
             try await Auth.auth().sendSignInLink(toEmail: email, actionCodeSettings: settings)
             CrashLogger.log("Auth: Magic link sent")
         } catch {
-            CrashLogger.recordError(error, context: ["provider": "emailLink", "action": "sendLink"])
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["provider": "emailLink", "action": "sendLink"]))
             throw error
         }
     }
@@ -152,7 +152,7 @@ final class AuthRepository: AuthRepositoryProtocol {
             CrashLogger.log("Auth: Magic link sign-in succeeded")
             return mapUser(authResult.user, providerID: "emailLink")
         } catch {
-            CrashLogger.recordError(error, context: ["provider": "emailLink"])
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["provider": "emailLink"]))
             throw error
         }
     }
@@ -169,7 +169,7 @@ final class AuthRepository: AuthRepositoryProtocol {
             CrashLogger.setUserID(nil)
             CrashLogger.log("Auth: Sign-out succeeded")
         } catch {
-            CrashLogger.recordError(error, context: ["action": "signOut"])
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "signOut"]))
             throw error
         }
     }

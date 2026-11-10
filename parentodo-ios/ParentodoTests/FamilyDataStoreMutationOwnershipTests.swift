@@ -276,6 +276,25 @@ struct FamilyDataStoreMutationOwnershipTests {
         #expect(!editor.isDismissed)
     }
 
+    @Test("operation snapshot keeps the optimistic toggle until the server commit")
+    func operationSnapshotKeepsOptimisticToggle() async throws {
+        let (store, repo) = makeStore()
+        try await store.prepareFamilyContext(familyId: "family-1", uid: "user-1")
+        configureActor(store)
+        let pending = makeTodo(id: "target")
+        repo.emitTodos([pending])
+        let gate = DeferredTodoMutation<Void>()
+        repo.toggleStatusHandler = { try await gate.run() }
+
+        let task = try #require(store.toggleTodo("target", occurredOn: "2026-06-01"))
+        await gate.waitUntilStarted()
+        repo.emitOperations([])
+        #expect(store.todos.first?.status == .done)
+        gate.succeed(())
+        await task.value
+        #expect(store.todos.first?.status == .done)
+    }
+
     @Test("operation listener refresh cannot suppress a failed shift or dismiss its editor")
     func editorFailureAfterOperationSnapshot() async throws {
         let (store, repo) = makeStore()

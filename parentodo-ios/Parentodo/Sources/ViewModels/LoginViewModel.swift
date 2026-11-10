@@ -24,7 +24,7 @@ final class LoginViewModel {
     var resendCooldownActive = false
     var cooldownTask: Task<Void, Never>?
 
-    private static let pendingEmailKey = "com.parentodo.pendingSignInEmail"
+    private static let pendingEmailKey = PreferenceStore.pendingSignInEmailKey
 
     var attStatusProvider: () -> String = {
         ATTrackingManager.trackingAuthorizationStatus.statusString
@@ -67,10 +67,10 @@ final class LoginViewModel {
             )
             try await finalizeUser(result)
         } catch {
-            CrashLogger.recordError(error, context: [
+            CrashLogger.record(DiagnosticEvent(error: error, context: [
                 "flow": "signInWithApple",
                 "provider": "apple"
-            ])
+            ]))
             errorMessage = error.localizedDescription
         }
         isLoading = false
@@ -117,10 +117,10 @@ final class LoginViewModel {
         do {
             existing = try await authRepository.validateCurrentSession()
         } catch {
-            CrashLogger.recordError(error, context: [
+            CrashLogger.record(DiagnosticEvent(error: error, context: [
                 "flow": "checkExistingSession",
                 "action": "validateCurrentSession"
-            ])
+            ]))
             try? authRepository.signOut()
             authResult = nil
             return nil
@@ -132,11 +132,11 @@ final class LoginViewModel {
         do {
             try await finalizeUser(existing)
         } catch {
-            CrashLogger.recordError(error, context: [
+            CrashLogger.record(DiagnosticEvent(error: error, context: [
                 "flow": "checkExistingSession",
                 "provider": existing.providerID,
                 "uid": String(existing.uid.prefix(8))
-            ])
+            ]))
             authResult = existing
             CrashLogger.setUserID(existing.uid)
             CrashLogger.setCustomValue(
@@ -146,18 +146,22 @@ final class LoginViewModel {
         return existing
     }
 
-    // MARK: - UserDefaults Helpers
+    // MARK: - Pending Email Persistence
 
     func savePendingEmail(_ email: String) {
-        UserDefaults.standard.set(email, forKey: Self.pendingEmailKey)
+        PreferenceStore.savePendingSignInEmail(email)
     }
 
     func loadPendingEmail() -> String? {
-        UserDefaults.standard.string(forKey: Self.pendingEmailKey)
+        PreferenceStore.pendingSignInEmail()
     }
 
     func clearPendingEmail() {
-        UserDefaults.standard.removeObject(forKey: Self.pendingEmailKey)
+        Self.clearPersistedPendingEmail()
+    }
+
+    static func clearPersistedPendingEmail() {
+        PreferenceStore.clearPendingSignInEmail()
     }
 
     // MARK: - Auth Completion

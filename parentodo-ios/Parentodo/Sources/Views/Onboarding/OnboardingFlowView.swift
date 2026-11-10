@@ -186,10 +186,10 @@ struct OnboardingFlowView: View {
             onboardingState: onboardingState,
             onSuccess: showCompletion,
             onCrash: { error, action in
-                CrashLogger.recordError(
-                    error,
+                CrashLogger.record(DiagnosticEvent(
+                    error: error,
                     context: ["action": action]
-                )
+                ))
             }
         )
     }

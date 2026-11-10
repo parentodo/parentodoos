@@ -184,6 +184,16 @@ async function run() {
     familyUser.idToken,
     memberDoc(familyUser.localId, "child")
   ));
+  await expectAllowed("active parent can update a member profile", commit([{
+    path: `${root}/members/child-1`,
+    fields: { birth_date: s("2024-01-01"), updated_at: ts() },
+    updateMask: ["birth_date", "updated_at"],
+  }], owner.idToken));
+  await expectDenied("non-active family user cannot update a member profile", commit([{
+    path: `${root}/members/child-1`,
+    fields: { birth_date: s("2024-01-02"), updated_at: ts() },
+    updateMask: ["birth_date", "updated_at"],
+  }], familyUser.idToken));
   await expectDenied("active parent cannot mutate a Member role outside an authoritative flow", firestore(
     "PATCH",
     `${root}/members/child-1`,

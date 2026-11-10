@@ -102,31 +102,11 @@ extension FamilyRepository {
     }
 
     static func acceptJoinFamilyEndpoint() throws -> URL {
-        let projectID = FirebaseApp.app()?.options.projectID ?? "parentodo-4e4c6"
-        let urlString: String
-        if UserRepository.useEmulators {
-            urlString = "\(EmulatorEndpoints.functionsBaseURL(projectID: projectID))/acceptJoinFamily"
-        } else {
-            urlString = "https://us-central1-\(projectID).cloudfunctions.net/acceptJoinFamily"
-        }
-        guard let url = URL(string: urlString) else {
-            throw InviteError.familyNotFound
-        }
-        return url
+        Endpoint.cloudFunctions(name: "acceptJoinFamily").url
     }
 
     static func createFamilyInviteEndpoint() throws -> URL {
-        let projectID = FirebaseApp.app()?.options.projectID ?? "parentodo-4e4c6"
-        let urlString: String
-        if UserRepository.useEmulators {
-            urlString = "\(EmulatorEndpoints.functionsBaseURL(projectID: projectID))/createFamilyInvite"
-        } else {
-            urlString = "https://us-central1-\(projectID).cloudfunctions.net/createFamilyInvite"
-        }
-        guard let url = URL(string: urlString) else {
-            throw InviteError.familyNotFound
-        }
-        return url
+        Endpoint.cloudFunctions(name: "createFamilyInvite").url
     }
 
     static func acceptJoinFamilyCallableError(from data: Data, statusCode: Int) -> Error {

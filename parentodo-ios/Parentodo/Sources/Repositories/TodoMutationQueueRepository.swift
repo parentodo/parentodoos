@@ -145,7 +145,7 @@ extension TodoRepository {
             do {
                 operations = try await loadOperations(familyId: familyId)
             } catch {
-                CrashLogger.recordError(error, context: ["phase": "operation-load"])
+                CrashLogger.record(DiagnosticEvent(error: error, context: ["phase": "operation-load"]))
                 return
             }
 

@@ -173,7 +173,9 @@ struct RootView: View {
         guard resolvedInvite == nil else { return }
         CrashLogger.debugLog("[Invite] resolving token=\(token)")
         do {
-            if let invite = try await familyRepository.lookupInvite(token: token) {
+            let invite = try await familyRepository.lookupInvite(token: token)
+            guard appState.pendingInviteToken == token else { return }
+            if let invite {
                 CrashLogger.debugLog("[Invite] resolved familyId=\(invite.familyId)")
                 if appState.currentFlow == .main {
                     inviteNotice = AppStrings.common(
@@ -195,7 +197,7 @@ struct RootView: View {
         } catch {
             // Keep pendingInviteToken so it can be retried after authentication
             CrashLogger.debugLog("[Invite] lookup failed (will retry): \(error.localizedDescription)")
-            CrashLogger.recordError(error, context: ["action": "resolveInvite"])
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "resolveInvite"]))
         }
     }
 }

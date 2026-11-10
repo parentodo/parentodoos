@@ -1,5 +1,11 @@
 import Foundation
 
+private struct MemberStatAccumulator {
+    let name: String
+    var completed = 0
+    var total = 0
+}
+
 // MARK: - Member lookup + Guide browsing
 
 extension FamilyDataStore {
@@ -26,32 +32,46 @@ extension FamilyDataStore {
     }
 
     func memberStats(for period: StatusPeriod) -> [MemberStat] {
-        let open = filteredTodos(for: period).filter { !$0.status.isRemoved }
-        var statsByMember: [String: (completed: Int, total: Int)] = [:]
-        for todo in open {
-            let memberName = resolveMemberName(for: todo)
-            var stat = statsByMember[memberName] ?? (0, 0)
-            stat.total += 1
-            if todo.status == .done { stat.completed += 1 }
-            statsByMember[memberName] = stat
-        }
-        return statsByMember
-            .map { MemberStat(name: $0.key, completed: $0.value.completed, total: $0.value.total) }
-            .sorted { $0.name < $1.name }
+        buildMemberStats(from: filteredTodos(for: period))
     }
 
     func memberStats() -> [MemberStat] {
-        let openTodos = todos.filter { !$0.status.isRemoved }
-        var statsByMember: [String: (completed: Int, total: Int)] = [:]
-        for todo in openTodos {
-            let memberName = resolveMemberName(for: todo)
-            var stat = statsByMember[memberName] ?? (0, 0)
+        buildMemberStats(from: todos)
+    }
+
+    /// Completed and total counts per Guide, so the Status rows stop repeating the
+    /// family-wide totals. Todos with no Guide are not represented in this table.
+    func guideStats(for period: StatusPeriod) -> [String: (completed: Int, total: Int)] {
+        var statsByGuide: [String: (completed: Int, total: Int)] = [:]
+        for todo in filteredTodos(for: period) where !todo.status.isRemoved {
+            guard let guideId = todo.guideId else { continue }
+            var stat = statsByGuide[guideId] ?? (0, 0)
             stat.total += 1
             if todo.status == .done { stat.completed += 1 }
-            statsByMember[memberName] = stat
+            statsByGuide[guideId] = stat
         }
-        return statsByMember
-            .map { MemberStat(name: $0.key, completed: $0.value.completed, total: $0.value.total) }
+        return statsByGuide
+    }
+
+    private func statSubject(for todo: Todo) -> StatSubject {
+        if let memberId = todo.subjectMemberId { return .member(MemberID(raw: memberId)) }
+        switch todo.subjectKind {
+        case .family: return .family
+        default: return .undetermined
+        }
+    }
+
+    private func buildMemberStats(from sourceTodos: [Todo]) -> [MemberStat] {
+        var statsBySubject: [StatSubject: MemberStatAccumulator] = [:]
+        for todo in sourceTodos where !todo.status.isRemoved {
+            let subject = statSubject(for: todo)
+            var stat = statsBySubject[subject] ?? MemberStatAccumulator(name: resolveMemberName(for: todo))
+            stat.total += 1
+            if todo.status == .done { stat.completed += 1 }
+            statsBySubject[subject] = stat
+        }
+        return statsBySubject
+            .map { MemberStat(id: $0.key, name: $0.value.name, completed: $0.value.completed, total: $0.value.total) }
             .sorted { $0.name < $1.name }
     }
 

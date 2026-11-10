@@ -85,9 +85,9 @@ final class InviteCodeEntryViewModel {
             defaultValue: "We couldn't check the code. Check your connection and try again."
         )
         isLoading = false
-        CrashLogger.recordError(
-            error,
+        CrashLogger.record(DiagnosticEvent(
+            error: error,
             context: ["action": "lookupInviteByShortCode"]
-        )
+        ))
     }
 }

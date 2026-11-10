@@ -124,9 +124,9 @@ extension ParentodoApp {
     private static func configureDebugChildBirthDate() {
         if let dateArg = CommandLine.arguments.first(where: { $0.hasPrefix("--childBirthDate=") }) {
             let value = String(dateArg.dropFirst("--childBirthDate=".count))
-            UserDefaults.standard.set(value, forKey: "debug_childBirthDate")
+            PreferenceStore.saveDebugChildBirthDate(value)
         } else {
-            UserDefaults.standard.removeObject(forKey: "debug_childBirthDate")
+            PreferenceStore.clearDebugChildBirthDate()
         }
     }
     #endif
@@ -177,11 +177,11 @@ extension ParentodoApp {
     private static func recordStartupException(_ error: Error) -> Never {
         let name = (error as NSError).userInfo["ExceptionName"] ?? "unknown"
         let reason = (error as NSError).userInfo["ExceptionReason"] ?? "unknown"
-        CrashLogger.recordError(error, context: [
+        CrashLogger.record(DiagnosticEvent(error: error, context: [
             "phase": "startup",
             "exceptionName": "\(name)",
             "exceptionReason": "\(reason)"
-        ])
+        ]))
         CrashLogger.log("FATAL NSException during startup: \(name) — \(reason)")
         fatalError("Startup NSException recorded to Crashlytics: \(name) — \(reason)")
     }
@@ -312,7 +312,8 @@ extension ParentodoApp {
         await todoRepository.drainOperations(familyId: session.familyId)
     }
 
-    static let inviteBaseURL = "https://parentodo-4e4c6.firebaseapp.com"
+    /// Firebase Hosting origin for invite links. Pinned by `EndpointContractTests`.
+    static var inviteBaseURL: String { Endpoint.hostingOrigin }
 
     static var invitePath: String {
         Bundle.main.bundleIdentifier == "com.2pac.parentodo.dev"

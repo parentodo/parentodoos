@@ -52,7 +52,9 @@ extension TodoRepository {
             "actor_uid": operation.actorUID,
             "actor_member_id": operation.actorMemberId,
             "payload": TodoMutationOperationPayloadEncoder.data(from: operation.payload),
-            "created_at": FieldValue.serverTimestamp(),
+            // A server stamp is unresolved in the local cache, which collapsed every
+            // queued operation to .distantPast and drained them in UUID order.
+            "created_at": Timestamp(date: operation.createdAt),
             "state": operation.state.rawValue,
             "attempt_count": operation.attemptCount,
             "last_error_code": operation.lastErrorCode?.rawValue as Any? ?? NSNull(),

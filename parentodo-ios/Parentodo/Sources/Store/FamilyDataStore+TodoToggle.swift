@@ -51,7 +51,7 @@ extension FamilyDataStore {
         do {
             return try currentActorMemberId()
         } catch {
-            lastError = error.localizedDescription
+            publishMutationFailure(error)
             return nil
         }
     }
@@ -71,7 +71,7 @@ extension FamilyDataStore {
             )
             return true
         } catch {
-            lastError = error.localizedDescription
+            publishMutationFailure(error)
             return false
         }
     }

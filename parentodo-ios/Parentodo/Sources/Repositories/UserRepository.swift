@@ -19,7 +19,8 @@ final class UserRepository: UserRepositoryProtocol {
 
     /// Set to `true` before creating repositories to route all Firestore
     /// traffic through the local emulator's default database.
-    static var useEmulators = false
+    /// Set once at launch, read-only afterwards; URL building reads it from a nonisolated context.
+    nonisolated(unsafe) static var useEmulators = false
 
     static var databaseName: String {
         if useEmulators { return "(default)" }
@@ -52,7 +53,9 @@ final class UserRepository: UserRepositoryProtocol {
             }
             CrashLogger.log("User: createOrUpdateUser succeeded for \(uid.prefix(8))...")
         } catch {
-            CrashLogger.recordError(error, context: ["action": "createOrUpdateUser", "uid": String(uid.prefix(8))])
+            CrashLogger.record(DiagnosticEvent(error: error, context: [
+                "action": "createOrUpdateUser", "uid": String(uid.prefix(8))
+            ]))
             throw error
         }
     }
@@ -103,7 +106,9 @@ final class UserRepository: UserRepositoryProtocol {
             ])
             CrashLogger.log("User: ATT status updated to \(status)")
         } catch {
-            CrashLogger.recordError(error, context: ["action": "updateATTStatus", "uid": String(uid.prefix(8))])
+            CrashLogger.record(DiagnosticEvent(error: error, context: [
+                "action": "updateATTStatus", "uid": String(uid.prefix(8))
+            ]))
             throw error
         }
     }

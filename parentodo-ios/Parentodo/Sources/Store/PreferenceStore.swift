@@ -1,0 +1,64 @@
+import Foundation
+
+// MARK: - UserDefaults boundary
+
+/// The single door for `UserDefaults` in the app. Raw key strings are the
+/// persisted contract with shipped builds; `PreferenceStoreContractTests` pins them.
+enum PreferenceStore {
+    /// Email address that a magic-link sign-in is waiting on.
+    static let pendingSignInEmailKey = "com.parentodo.pendingSignInEmail"
+    /// Home section order; also the Settings period-order key.
+    static let homeCategoryOrderKey = "home.categoryOrder"
+    /// Home categories the user hid.
+    static let hiddenHomeCategoriesKey = "home.hiddenCategories"
+    /// DEBUG-only child birth date seeded from `--childBirthDate=`.
+    static let debugChildBirthDateKey = "debug_childBirthDate"
+
+    // MARK: - Pending sign-in email
+
+    static func pendingSignInEmail() -> String? {
+        UserDefaults.standard.string(forKey: pendingSignInEmailKey)
+    }
+
+    static func savePendingSignInEmail(_ email: String) {
+        UserDefaults.standard.set(email, forKey: pendingSignInEmailKey)
+    }
+
+    static func clearPendingSignInEmail() {
+        UserDefaults.standard.removeObject(forKey: pendingSignInEmailKey)
+    }
+
+    // MARK: - Home category order
+
+    static func homeCategoryOrder() -> [String]? {
+        UserDefaults.standard.stringArray(forKey: homeCategoryOrderKey)
+    }
+
+    static func saveHomeCategoryOrder(_ rawValues: [String]) {
+        UserDefaults.standard.set(rawValues, forKey: homeCategoryOrderKey)
+    }
+
+    // MARK: - Hidden home categories
+
+    static func hiddenHomeCategories() -> [String] {
+        UserDefaults.standard.stringArray(forKey: hiddenHomeCategoriesKey) ?? []
+    }
+
+    static func saveHiddenHomeCategories(_ rawValues: [String]) {
+        UserDefaults.standard.set(rawValues, forKey: hiddenHomeCategoriesKey)
+    }
+
+    // MARK: - Debug child birth date
+
+    static func debugChildBirthDate() -> String? {
+        UserDefaults.standard.string(forKey: debugChildBirthDateKey)
+    }
+
+    static func saveDebugChildBirthDate(_ value: String) {
+        UserDefaults.standard.set(value, forKey: debugChildBirthDateKey)
+    }
+
+    static func clearDebugChildBirthDate() {
+        UserDefaults.standard.removeObject(forKey: debugChildBirthDateKey)
+    }
+}
