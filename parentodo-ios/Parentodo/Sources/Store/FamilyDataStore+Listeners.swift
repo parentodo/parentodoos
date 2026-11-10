@@ -107,7 +107,7 @@ extension FamilyDataStore {
         mutationOperations = operations
         for operation in operations where operation.state == .rejected {
             guard reportedTerminalOperationIDs.insert(operation.id).inserted else { continue }
-            lastError = terminalOperationMessage(for: operation)
+            publishMutationFailure(Self.terminalOperationMessage(for: operation))
         }
         refreshTodos()
     }

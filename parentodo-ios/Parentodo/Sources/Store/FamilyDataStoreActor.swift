@@ -168,39 +168,49 @@ extension FamilyDataStore {
         )
     }
 
-    func terminalOperationMessage(for operation: TodoMutationOperation) -> String {
-        if operation.type == .customTodoCreate {
-            return AppStrings.family(
-                "store.custom_todo.error.save_failed",
-                defaultValue: "The Todo could not be saved."
-            )
+    nonisolated static func terminalOperationKey(
+        for operation: TodoMutationOperation
+    ) -> (key: String, defaultValue: String) {
+        switch operation.type {
+        case .customTodoCreate:
+            return ("store.custom_todo.error.save_failed", "The Todo could not be saved.")
+        case .guideCreate, .guideUnsubscribe, .guideUpgrade:
+            return switch operation.lastErrorCode {
+            case .stale:
+                ("store.guide.error.stale", "The Guide was not added because the family data changed.")
+            case .invalidRequest, .schema:
+                ("store.guide.error.invalid_request", "The Guide could not be added.")
+            case .permissionDenied:
+                ("store.guide.error.permission_denied", "The Guide was not added because permission was denied.")
+            case .notFound:
+                ("store.guide.error.not_found", "The Guide could not be added because its data is no longer available.")
+            case .unauthenticated:
+                ("store.guide.error.unauthenticated", "The Guide was not added because you are signed out.")
+            case .network, .server, .none:
+                ("store.guide.error.invalid_request", "The Guide could not be added.")
+            }
+        case .statusTransition, .scheduleShift, .softDeleteTodo, .archiveTodo, .restoreTodo,
+             .undoDeleteTodo, .permanentlyDeleteTodo:
+            return switch operation.lastErrorCode {
+            case .stale:
+                ("store.todo.error.stale", "The Todo was not saved because the family data changed.")
+            case .invalidRequest, .schema:
+                ("store.todo.error.invalid_request", "The Todo could not be saved.")
+            case .permissionDenied:
+                ("store.todo.error.permission_denied", "The Todo was not saved because permission was denied.")
+            case .notFound:
+                ("store.todo.error.not_found", "The Todo could not be saved because it is no longer available.")
+            case .unauthenticated:
+                ("store.todo.error.unauthenticated", "The Todo was not saved because you are signed out.")
+            case .network, .server, .none:
+                ("store.todo.error.invalid_request", "The Todo could not be saved.")
+            }
         }
-        return switch operation.lastErrorCode {
-        case .stale:
-            AppStrings.family(
-                "store.guide.error.stale",
-                defaultValue: "The Guide was not added because the family data changed."
-            )
-        case .invalidRequest, .schema:
-            AppStrings.family("store.guide.error.invalid_request", defaultValue: "The Guide could not be added.")
-        case .permissionDenied:
-            AppStrings.family(
-                "store.guide.error.permission_denied",
-                defaultValue: "The Guide was not added because permission was denied."
-            )
-        case .notFound:
-            AppStrings.family(
-                "store.guide.error.not_found",
-                defaultValue: "The Guide could not be added because its data is no longer available."
-            )
-        case .unauthenticated:
-            AppStrings.family(
-                "store.guide.error.unauthenticated",
-                defaultValue: "The Guide was not added because you are signed out."
-            )
-        case .network, .server, .none:
-            AppStrings.family("store.guide.error.invalid_request", defaultValue: "The Guide could not be added.")
-        }
+    }
+
+    nonisolated static func terminalOperationMessage(for operation: TodoMutationOperation) -> String {
+        let entry = terminalOperationKey(for: operation)
+        return AppStrings.family(entry.key, defaultValue: entry.defaultValue)
     }
 
     private func guideOperationProjections(

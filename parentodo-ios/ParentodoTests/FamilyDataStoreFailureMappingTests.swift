@@ -162,4 +162,28 @@ struct FamilyDataStoreFailureMappingTests {
         #expect(store.lastError == lastMessage)
     }
 
+    @Test("a rejected lifecycle operation maps to Todo wording, not Guide wording")
+    func rejectedLifecycleOperationMapsToTodoWording() {
+        let lifecycle = TodoMutationOperation(
+            familyId: "f",
+            actorUID: "user",
+            payload: .softDeleteTodo(
+                TodoLifecyclePayload(
+                    todoId: "todo-1",
+                    actorMemberId: "member-1",
+                    expectedUpdatedAt: Date(timeIntervalSince1970: 1_704_067_200)
+                )
+            )
+        ).withServerState(
+            state: .rejected,
+            attemptCount: 1,
+            lastErrorCode: .stale,
+            updatedAt: Date(timeIntervalSince1970: 1_704_067_300)
+        )
+        let guide = makeGuideOperation(state: .rejected, errorCode: .stale)
+
+        #expect(FamilyDataStore.terminalOperationKey(for: lifecycle).key.hasPrefix("store.todo.error."))
+        #expect(FamilyDataStore.terminalOperationKey(for: guide).key.hasPrefix("store.guide.error."))
+    }
+
 }

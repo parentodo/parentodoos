@@ -184,6 +184,121 @@
           }
         }
       }
+    },
+    "store.todo.error.stale": {
+      "comment": "Todo mutation rejected because the family data changed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Todo was not saved because the family data changed."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家族データが変わったため保存できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가족 데이터가 바뀌어 저장하지 못했습니다."
+          }
+        }
+      }
+    },
+    "store.todo.error.invalid_request": {
+      "comment": "Generic Todo mutation failure.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Todo could not be saved."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장하지 못했습니다."
+          }
+        }
+      }
+    },
+    "store.todo.error.permission_denied": {
+      "comment": "Todo mutation rejected for lack of permission.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Todo was not saved because permission was denied."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "権限がないため保存できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "권한이 없어 저장하지 못했습니다."
+          }
+        }
+      }
+    },
+    "store.todo.error.not_found": {
+      "comment": "Todo mutation rejected because the Todo is gone.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Todo could not be saved because it is no longer available."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "データが見つからないため保存できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "데이터가 없어서 저장하지 못했습니다."
+          }
+        }
+      }
+    },
+    "store.todo.error.unauthenticated": {
+      "comment": "Todo mutation rejected because the user is signed out.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Todo was not saved because you are signed out."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サインアウトしているため保存できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그아웃 상태여서 저장하지 못했습니다."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -253,7 +253,7 @@ enum ScheduleResolver {
 // MARK: - Date ISO String Extension
 
 extension Date {
-    /// Format as "YYYY-MM-DD" civil date string (timezone-independent, gregorian).
+    /// Format as "YYYY-MM-DD" civil date string in the device time zone (gregorian).
     var isoDateString: String {
         let cal = ScheduleResolver.gregorianCalendar
         let y = cal.component(.year, from: self)

@@ -231,22 +231,6 @@ service cloud.firestore {
       );
     }
 
-    function hasMinIntervalFromPrevious(data) {
-      return data.schedule_rule is map
-        && (
-          (('minIntervalFromPrevious' in data.schedule_rule) && data.schedule_rule.minIntervalFromPrevious != null)
-          || (('min_interval_from_previous' in data.schedule_rule) && data.schedule_rule.min_interval_from_previous != null)
-        );
-    }
-
-    function validMinIntervalBoundary() {
-      return !hasMinIntervalFromPrevious(request.resource.data)
-        || !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-          'window_start', 'window_end', 'shift_intent', 'sort_order',
-          'schedule_rule', 'subscription_id', 'source_guide_item_id'
-        ]);
-    }
-
     function hasNoRejectedTodoFields(data) {
       return !data.keys().hasAny(['assigned_member_id', 'user_delta_days', 'guide_item_id', 'due_at']);
     }
