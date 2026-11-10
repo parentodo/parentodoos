@@ -186,7 +186,7 @@ struct FamilyMember: Identifiable {
 // MARK: - Statistics Models
 
 struct MemberStat {
-    let id: String
+    let id: StatSubject
     let name: String
     let completed: Int
     let total: Int
