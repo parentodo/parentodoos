@@ -79,27 +79,11 @@ extension FamilyRepository {
     }
 
     private func restoreMemberEndpoint() throws -> URL {
-        let projectID = FirebaseApp.app()?.options.projectID ?? "parentodo-4e4c6"
-        let baseURL: String
-        if UserRepository.useEmulators {
-            baseURL = "\(EmulatorEndpoints.functionsBaseURL(projectID: projectID))/restoreMember"
-        } else {
-            baseURL = "https://us-central1-\(projectID).cloudfunctions.net/restoreMember"
-        }
-        guard let url = URL(string: baseURL) else { throw URLError(.badURL) }
-        return url
+        Endpoint.cloudFunctions(name: "restoreMember").url
     }
 
     private func archiveMemberEndpoint() throws -> URL {
-        let projectID = FirebaseApp.app()?.options.projectID ?? "parentodo-4e4c6"
-        let baseURL: String
-        if UserRepository.useEmulators {
-            baseURL = "\(EmulatorEndpoints.functionsBaseURL(projectID: projectID))/archiveMember"
-        } else {
-            baseURL = "https://us-central1-\(projectID).cloudfunctions.net/archiveMember"
-        }
-        guard let url = URL(string: baseURL) else { throw URLError(.badURL) }
-        return url
+        Endpoint.cloudFunctions(name: "archiveMember").url
     }
 
     private func restoreMemberAuthorizationHeader() async throws -> String? {
