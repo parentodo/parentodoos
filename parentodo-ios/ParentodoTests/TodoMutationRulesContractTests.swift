@@ -109,15 +109,15 @@ struct TodoMutationRulesContractTests {
         swift: Set<String>,
         rules: Set<String>,
         hint: String
-    ) -> String {
+    ) -> Comment {
         let onlySwift = swift.subtracting(rules).sorted()
         let onlyRules = rules.subtracting(swift).sorted()
-        return """
+        return Comment(rawValue: """
         \(rulesPath): \(rule) '\(list)' diverged from the Swift closed set.
         Only in Swift: \(onlySwift)
         Only in rules: \(onlyRules)
         \(hint)
-        """
+        """)
     }
 }
 
