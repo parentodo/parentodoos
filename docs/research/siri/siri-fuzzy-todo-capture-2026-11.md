@@ -63,7 +63,8 @@
 | `guideId` | nil 고정 | 충족 |
 
 **후속 구현 상태 (2026-11-09)**: `CaptureFuzzyTodoIntent`와 고정 App Shortcut이 구현되었고, iOS 27.3+에는
-같은 파서를 쓰는 `.tool` App Intent가 추가됐다. 저장은 `FamilyDataStore.createCustomTodos`를 거쳐 작업 큐에
+같은 캡처 흐름(`FuzzyTodoCaptureFlow`)을 쓰는 `.tool` App Intent가 추가됐다. 발화 해석은 이후 온디바이스
+Foundation Models 리더로 교체됐다([[siri-fuzzy-capture-decision-2026-11-08]] §9). 저장은 `FamilyDataStore.createCustomTodos`를 거쳐 작업 큐에
 들어가며, 서버 `resolveCustomTodoWindow`가 window 영수증을 발급하고 클라이언트가 Rules 아래 Todo를 쓴다.
 실기기 Siri가 어떤 인텐트를 고르는지와 실제 음성 전달은 여전히 검증되지 않았다.
 

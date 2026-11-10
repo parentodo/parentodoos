@@ -2,6 +2,8 @@
 
 > 문서 분류: 결정 기록(2026-11-08). 선행 조사 [[siri-fuzzy-todo-capture-2026-11]]의 후속 문서다.
 > 이 문서는 무엇을 만들었고, 무엇이 증명됐고, 무엇이 아직 아닌지를 기록한다.
+> **후속**: 발화 해석 백엔드는 2026-11-09에 손으로 만든 결정론 파서에서 온디바이스 Foundation Models
+> 리더로 교체됐다. 아래 §1·§3·§4·§6·§8의 파서 서술은 그 시점의 역사 기록이며, 현재 구현·파일·테스트는 §9를 본다.
 
 ## 1. 결론
 
@@ -131,3 +133,45 @@ Apple 도구가 "Siri가 호출할 수 없다"고 직접 말하는 상태를 남
 `FuzzyTodoCapturePlan`은 이제 두 범위를 갖는다. `month(year:month:portion:)`과
 `week(thisWeek|nextWeek)`. 주 단위도 같은 저장 경로로 들어가며, window는 `DateSelection.resolve`가
 계산한다.
+
+## 9. 후속 변경 (2026-11-09): 온디바이스 모델 해석
+
+이 절이 위 §3·§4·§6·§8의 파서 서술을 대체한다. 손으로 만든 파서는 제거됐다.
+
+- 커밋 `19cc823`(feat(siri): parse capture requests with the on-device model)이 발화 해석을 온디바이스
+  Foundation Models로 옮겼다. `@Generable struct FuzzyTodoModelReading`(`Sources/App/FuzzyTodoModelReader.swift`)이
+  `title`·`kind`·`monthOffset`·`month`·`year`·`portion`·`weekOffset`·`question`·`intent`를 채우고,
+  `TodoCaptureSpec`을 거쳐 `TodoCaptureSpecMapping.plan(...)`이 `FuzzyTodoCapturePlan`을 만든다.
+- 커밋 `17946d0`(refactor(siri): remove the phrase parser)이 파서와 그 테스트를 삭제했다:
+  `FuzzyTodoPhrase.swift`, `FuzzyTodoPhraseBarePortion.swift`, `FuzzyTodoTokenBoundary.swift`,
+  `FuzzyTodoVocabulary.swift`, `FuzzyTodoBarePortionTests.swift`, `FuzzyTodoCaptureTests.swift`,
+  `FuzzyTodoYearPhraseTests.swift`.
+- 월 offset·구간·주의 선택 값 검증은 이제 `TodoCaptureSpecMapping.scope(from:weekOffset:)`이 코드로 갖는다.
+  모델은 날짜를 계산하지 않고 낱말만 보고하며, 연도가 없으면 `question`으로 되묻는다. 모델을 못 쓰는
+  환경에서는 `FuzzyTodoCaptureAvailability`가 사유를 판정하고 `SiriDialog`가 현지어 안내로 답한다.
+
+현재 파일 역할은 다음과 같다.
+
+| 파일 | 역할 |
+|---|---|
+| `parentodo-ios/Parentodo/Sources/App/FuzzyTodoModelReader.swift` | 온디바이스 모델로 발화 → `TodoCaptureSpec`, 사용 가능 여부 판정 |
+| `parentodo-ios/Parentodo/Sources/Models/FuzzyTodoCaptureSpec.swift` | spec → `FuzzyTodoCapturePlan` 매핑과 연도 결정 |
+| `parentodo-ios/Parentodo/Sources/Models/FuzzyTodoCapturePlan.swift` | 해석 결과(제목 + month/week 범위) |
+| `parentodo-ios/Parentodo/Sources/Models/FuzzyTodoCaptureRequest.swift` | plan → `CustomTodoCreationRequest` 조립 |
+| `parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift` | 공통 캡처 흐름, iOS 17+ 인텐트, iOS 27.3 `.tool` 어댑터 |
+| `parentodo-ios/Parentodo/Sources/App/CaptureExactTodoToolIntent.swift` | 정확한 날짜용 `.tool` 어댑터 |
+| `parentodo-ios/Parentodo/Sources/App/SiriDialog.swift` | `Siri.strings` 대화표와 Siri 언어 판정 |
+| `parentodo-ios/Parentodo/Sources/App/ParentodoAppShortcuts.swift` | 고정 구절 App Shortcut |
+| `parentodo-ios/Parentodo/Sources/App/ParentodoApp.swift` | 앱 시작 시 스토어를 캡처 런타임에 등록 |
+
+현재 자동 테스트 스위트는 다음과 같다.
+
+| 층 | 스위트 |
+|---|---|
+| spec 매핑 | `FuzzyTodoCaptureSpecTests`의 `TodoCaptureSpecMappingTests` |
+| 정확한 날 도구 | `ExactTodoCaptureTests`의 `ExactDayTests` |
+| 실제 스토어 저장 (에뮬레이터) | `SiriFuzzyCaptureIntegrationTests` |
+| 서버 영수증 + todo 문서 | `SiriCaptureServerWriteTests` |
+
+평가 세트는 [[research/siri/siri-capture-eval-2026-11-09]]에, 게이트 스크립트는
+`scripts/validate-siri-artifact.js`·`scripts/check-siri-dialogs.js`에 있다.

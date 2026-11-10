@@ -7,7 +7,7 @@
 
 | 층 | 명령 | 결과 |
 |---|---|---|
-| 파서·플랜·요청 조립 | `-only-testing:ParentodoTests/FuzzyTodoCaptureTests` | 15건 통과 |
+| spec 매핑·플랜·요청 조립 | `-only-testing:ParentodoTests/FuzzyTodoCaptureSpecTests` `-only-testing:ParentodoTests/ExactTodoCaptureTests` | 통과 (파서 스위트는 2026-11-09 제거, spec 매핑·정확한 날 스위트로 대체) |
 | 실제 스토어 저장 (에뮬레이터) | `-only-testing:ParentodoTests/SiriFuzzyCaptureIntegrationTests` | 1건 통과 |
 | 시스템 등록·디스패치 | 수동 1회 확인 (아래 참고) | 통과 |
 | 서버 영수증 + 최종 todo 문서 | `-only-testing:ParentodoTests/SiriCaptureServerWriteTests` | 1건 통과 (함수 에뮬레이터 포함) |
@@ -27,7 +27,8 @@ firebase emulators:start --only auth,firestore,functions --project parentodo-4e4
 # 2) 캡처 + 통합
 xcodebuild test -project Parentodo.xcodeproj -scheme Parentodo -testPlan Parentodo \
   -destination 'platform=iOS Simulator,id=1F9E690C-B57B-4CED-A9F4-1DAEA1C9E849' \
-  -only-testing:ParentodoTests/FuzzyTodoCaptureTests \
+  -only-testing:ParentodoTests/FuzzyTodoCaptureSpecTests \
+  -only-testing:ParentodoTests/ExactTodoCaptureTests \
   -only-testing:ParentodoTests/SiriFuzzyCaptureIntegrationTests \
   -only-testing:ParentodoTests/SiriCaptureServerWriteTests \
   -parallel-testing-enabled NO PARENTODO_EMULATOR_PORT_OFFSET=0

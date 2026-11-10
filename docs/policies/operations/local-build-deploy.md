@@ -29,6 +29,8 @@
 
 병렬 빌드 lane이 DerivedData 경로, 에뮬레이터 포트, 시뮬레이터를 서로 점유하지 않게 슬롯을 임대한다.
 
+빌드 스크래치 경로의 단일 출처는 `scripts/build-paths.sh`다. `derived-data-root`는 Build 볼륨의 `/Volumes/Build/DerivedData`(볼륨이 없거나 쓰기 불가면 `/tmp`), `worktree-root`는 `/Volumes/Build/Worktrees`(폴백 `~/parentodo-wt`)를 출력하며, `PARENTODO_BUILD_VOLUME_ROOT`로 볼륨 경로를 바꾼다. 슬롯 상태 기록은 `/tmp/parentodo-build-slots`를 그대로 쓴다.
+
 `local-build.sh`는 기본으로 슬롯을 잡고, 슬롯이 시뮬레이터(`PARENTODO_SIMULATOR_ID`)와 DerivedData 경로(`XCODEBUILD_DERIVED_DATA_PATH`)를 제공한다. 슬롯 실행은 DerivedData를 남겨 다음 빌드가 재사용한다. `--help`는 슬롯을 잡지 않는다. 슬롯 없이 실행하려면 `PARENTODO_BUILD_NO_SLOT=1 ./scripts/local-build.sh`를 쓴다. 호출자가 `PARENTODO_SIMULATOR_ID`나 `XCODEBUILD_DERIVED_DATA_PATH`를 이미 지정했다면 그 값이 우선한다.
 
 ```
@@ -39,7 +41,7 @@ eval "$(./scripts/build-slot.sh acquire)"   # 수동 모드: 슬롯 임대, 아�
 ./scripts/build-slot.sh release             # 반납 + 슬롯 DerivedData 삭제
 ```
 
-acquire가 설정하는 변수: `BUILD_SLOT`, `PARENTODO_EMULATOR_PORT_OFFSET`, `PARENTODO_SIMULATOR_ID`, `XCODEBUILD_DERIVED_DATA_PATH`. 슬롯 상태는 `/tmp/parentodo-build-slots`에 기록되고 소유자 pid가 죽으면 다음 acquire가 회수하지만, 수동 모드는 반드시 `release`로 끝낸다. 시작한 셸이 살아 있는 동안 슬롯은 임대 상태로 남는다. `/tmp` 여유가 `PARENTODO_BUILD_SLOT_MIN_FREE_GB`(기본 12)GB 미만이면 acquire가 실패한다.
+acquire가 설정하는 변수: `BUILD_SLOT`, `PARENTODO_EMULATOR_PORT_OFFSET`, `PARENTODO_SIMULATOR_ID`, `XCODEBUILD_DERIVED_DATA_PATH`. 슬롯 상태는 `/tmp/parentodo-build-slots`에 기록되고 소유자 pid가 죽으면 다음 acquire가 회수하지만, 수동 모드는 반드시 `release`로 끝낸다. 시작한 셸이 살아 있는 동안 슬롯은 임대 상태로 남는다. DerivedData 루트(`build-paths.sh derived-data-root`)의 여유가 `PARENTODO_BUILD_SLOT_MIN_FREE_GB`(기본 12)GB 미만이면 acquire가 실패한다.
 
 ### 완료 보고 정확성
 
