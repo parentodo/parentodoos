@@ -25,7 +25,7 @@ const SIMCTL_JSON = {
   },
 };
 
-function derivedPath(fixture, slot) { return `/tmp/wt-${path.basename(fixture.repo)}-slot${slot}`; }
+function derivedPath(fixture, slot) { return path.join(fixture.derivedRoot, `wt-${path.basename(fixture.repo)}-slot${slot}`); }
 
 function makeFixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-build-slot-test-"));
@@ -36,7 +36,9 @@ function makeFixture(t) {
   fs.mkdirSync(scripts, { recursive: true });
   fs.mkdirSync(binDir, { recursive: true });
   fs.copyFileSync(scriptPath, path.join(scripts, "build-slot.sh"));
+  fs.copyFileSync(path.join(__dirname, "build-paths.sh"), path.join(scripts, "build-paths.sh"));
   execFileSync("git", ["init", "-q", repo], { stdio: "ignore" });
+  const volume = path.join(root, "build-volume"); fs.mkdirSync(volume, { recursive: true });
   const simctl = path.join(root, "simctl.json");
   fs.writeFileSync(simctl, JSON.stringify(SIMCTL_JSON));
 
@@ -44,14 +46,14 @@ function makeFixture(t) {
   fs.writeFileSync(path.join(binDir, "ps"), '#!/bin/bash\ncase "$*" in *"-o ppid="*|*"-o command="*) exec /bin/ps "$@";; esac\nif [ -n "${FAKE_PS_OUTPUT:-}" ]; then printf "%s\\n" "$FAKE_PS_OUTPUT"; fi\nexit 0\n', { mode: 0o755 });
   fs.writeFileSync(path.join(binDir, "xcrun"), '#!/bin/bash\nif [ -n "${FAKE_SIMCTL_JSON:-}" ]; then cat "$FAKE_SIMCTL_JSON"; exit 0; fi\nexit 1\n', { mode: 0o755 });
 
-  const fixture = { root, repo, stateDir, binDir, simctl, script: path.join(scripts, "build-slot.sh") };
+  const fixture = { root, repo, stateDir, binDir, simctl, volume, derivedRoot: path.join(volume, "DerivedData"), script: path.join(scripts, "build-slot.sh") };
   t.after(() => { for (let slot = 1; slot <= 4; slot += 1) fs.rmSync(derivedPath(fixture, slot), { recursive: true, force: true }); fs.rmSync(root, { recursive: true, force: true }); });
   return fixture;
 }
 
 function envFor(fixture, extra = {}) {
   const base = { ...process.env, PATH: `${fixture.binDir}:${process.env.PATH}`, PARENTODO_BUILD_SLOT_STATE_DIR: fixture.stateDir,
-    PARENTODO_BUILD_SLOTS: "", PARENTODO_BUILD_SLOT_MIN_FREE_GB: "", FAKE_PS_OUTPUT: "", FAKE_SIMCTL_JSON: "" };
+    PARENTODO_BUILD_VOLUME_ROOT: fixture.volume, PARENTODO_BUILD_SLOTS: "", PARENTODO_BUILD_SLOT_MIN_FREE_GB: "", FAKE_PS_OUTPUT: "", FAKE_SIMCTL_JSON: "" };
   return { ...base, ...extra };
 }
 
@@ -465,7 +467,7 @@ test("acquire exits 3 when the disk guard cannot be satisfied", (t) => {
     PARENTODO_BUILD_SLOT_MIN_FREE_GB: "1000000000",
   });
   assert.equal(result.status, 3, result.stdout + result.stderr);
-  assert.match(result.stderr, /GB free on \/tmp/);
+  assert.match(result.stderr, /GB free on .*DerivedData/);
   assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-1")), false);
 });
 

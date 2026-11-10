@@ -5,6 +5,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd -P)"
+source "$SCRIPT_DIR/build-paths.sh"
 STATE_DIR="${PARENTODO_BUILD_SLOT_STATE_DIR:-/tmp/parentodo-build-slots}"
 LOCK_DIR="$STATE_DIR/lock"
 LOCK_TIMEOUT_SECONDS=30
@@ -34,8 +35,8 @@ usage: build-slot.sh <command> [options]  (--help)
 
   status [--json]   show every slot as free or leased.
 
-Exit codes: 2 no free slot/offset/simulator/lock; 3 low /tmp disk (default
-12 GB); 4 usage; 5 release refused while a live xcodebuild uses DerivedData.
+Exit codes: 2 no free slot/offset/simulator/lock; 3 low DerivedData disk
+(default 12 GB); 4 usage; 5 release refused while a live xcodebuild uses DerivedData.
 EOF
 }
 
@@ -112,16 +113,18 @@ valid_udid() {
 }
 
 check_disk() {
-  local min_gb="${PARENTODO_BUILD_SLOT_MIN_FREE_GB:-12}" available_kb
+  local min_gb="${PARENTODO_BUILD_SLOT_MIN_FREE_GB:-12}" available_kb target
   case "$min_gb" in
     ''|*[!0-9]*) usage_error "PARENTODO_BUILD_SLOT_MIN_FREE_GB must be a whole number of GB" ;;
   esac
-  available_kb="$(df -k /tmp | awk 'NR == 2 { print $4 }')"
+  target="$(derived_data_root)"
+  mkdir -p "$target" 2>/dev/null || true
+  available_kb="$(df -k "$target" | awk 'NR == 2 { print $4 }')"
   case "$available_kb" in
-    ''|*[!0-9]*) echo "build-slot: cannot read free space on /tmp" >&2; return 1 ;;
+    ''|*[!0-9]*) echo "build-slot: cannot read free space on $target" >&2; return 1 ;;
   esac
   if [ "$available_kb" -lt "$((min_gb * 1024 * 1024))" ]; then
-    echo "build-slot: only $((available_kb / 1024 / 1024)) GB free on /tmp, ${min_gb} GB required" >&2
+    echo "build-slot: only $((available_kb / 1024 / 1024)) GB free on $target, ${min_gb} GB required" >&2
     return 1
   fi
 }
@@ -277,7 +280,7 @@ cmd_acquire() {
     exit 2
   fi
 
-  derived="/tmp/wt-$(worktree_name)-slot$n"
+  derived="$(derived_data_root)/wt-$(worktree_name)-slot$n"
   write_slot "$n" "$offset" "$sim" "$derived"
   release_lock
 
@@ -331,23 +334,19 @@ live_xcodebuild_users() {
 }
 
 reclaim_derived_data() {
-  local slot="$1" path="$2" name kb
-  name="$(slot_field "$slot" repo)"
-  name="$(basename "${name:-$REPO_DIR}")"
-  case "$path" in
-    /tmp/wt-"$name"-slot"$slot") ;;
-    *)
-      echo "build-slot: not deleting unverified derived data path: $path" >&2
+  local slot="$1" path="$2" name kb allowed
+  name="$(slot_field "$slot" repo)"; name="$(basename "${name:-$REPO_DIR}")"
+  for allowed in /tmp "$(derived_data_root)" "${PARENTODO_BUILD_VOLUME_ROOT:+${PARENTODO_BUILD_VOLUME_ROOT%/}/DerivedData}"; do
+    if [ -n "$allowed" ] && [ "$path" = "$allowed/wt-$name-slot$slot" ]; then
+      [ -e "$path" ] || return 0
+      kb="$(du -sk "$path" | awk '{ print $1 }')"; case "$kb" in ''|*[!0-9]*) kb=0 ;; esac
+      rm -rf "$path"
+      printf '%s' "$((kb / 1024))"
       return 0
-      ;;
-  esac
-  [ -e "$path" ] || return 0
-  kb="$(du -sk "$path" | awk '{ print $1 }')"
-  case "$kb" in
-    ''|*[!0-9]*) kb=0 ;;
-  esac
-  rm -rf "$path"
-  printf '%s' "$((kb / 1024))"
+    fi
+  done
+  echo "build-slot: not deleting unverified derived data path: $path" >&2
+  return 0
 }
 
 cmd_release() {
