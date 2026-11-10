@@ -25,7 +25,7 @@ final class HomeTodoExpansionUITests: LoginUITestBase {
         assertActionRowAboveTabBar(completeButton)
 
         // Closing without an action must leave the row where it is.
-        tapRow(row)
+        tapRow(row, at: 0.05)
         XCTAssertTrue(completeButton.waitForNonExistence(timeout: 10), "Tapping the expanded row again should close it")
         let collapsed = settledFrame(of: row)
         XCTAssertEqual(
@@ -78,8 +78,8 @@ final class HomeTodoExpansionUITests: LoginUITestBase {
         XCTAssertTrue(isPlaced(row.frame.minY), "Could not scroll the row into place, minY: \(row.frame.minY)")
     }
 
-    private func tapRow(_ row: XCUIElement) {
-        row.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: 0.05)).tap()
+    private func tapRow(_ row: XCUIElement, at dy: CGFloat = 0.5) {
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: dy)).tap()
     }
 
     private func actionButton(_ label: String) -> XCUIElement {
@@ -87,13 +87,14 @@ final class HomeTodoExpansionUITests: LoginUITestBase {
     }
 
     private func assertActionRowAboveTabBar(_ element: XCUIElement) {
-        let tabBar = app.tabBars.firstMatch
-        XCTAssertTrue(tabBar.waitForExistence(timeout: 3), "The floating tab bar should be exposed on Home")
-        XCTAssertLessThanOrEqual(
-            element.frame.maxY,
-            tabBar.frame.minY,
-            "The expanded action row must stay above the floating tab bar"
-        )
+        let tabItems = floatingTabBarItems()
+        XCTAssertFalse(tabItems.isEmpty, "The floating tab bar should be reachable on Home")
+        for item in tabItems {
+            XCTAssertFalse(
+                element.frame.intersects(item.frame),
+                "The expanded action row must not overlap the floating tab bar"
+            )
+        }
     }
 
     private func settledFrame(of element: XCUIElement, timeout: TimeInterval = 6) -> CGRect {

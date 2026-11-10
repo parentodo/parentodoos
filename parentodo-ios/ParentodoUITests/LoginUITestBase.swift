@@ -117,6 +117,13 @@ class LoginUITestBase: XCTestCase {
         XCTAssertTrue(continueBtn.waitForExistence(timeout: 3), "Password continue button not found")
         continueBtn.tap()
     }
+    /// The floating tab bar is exposed as its item buttons, not as a `TabBar` element.
+    func floatingTabBarItems() -> [XCUIElement] {
+        ["tab-guides", "tab-status", "tab-settings"].flatMap {
+            app.buttons.matching(identifier: $0).allElementsBoundByIndex
+        }
+    }
+
     func completeOnboardingToHome() throws {
         try performLogin()
 

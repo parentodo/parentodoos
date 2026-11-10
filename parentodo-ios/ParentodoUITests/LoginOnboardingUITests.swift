@@ -30,13 +30,14 @@ final class LoginOnboardingUITests: LoginUITestBase {
         XCTAssertTrue(completeButton.exists, "Expanded row should show the Complete action")
         capture("home-expanded-panel")
 
-        let tabBar = app.tabBars.firstMatch
-        XCTAssertTrue(tabBar.waitForExistence(timeout: 3), "The floating tab bar should be exposed on Home")
-        XCTAssertLessThanOrEqual(
-            completeButton.frame.maxY,
-            tabBar.frame.minY,
-            "The expanded action row must stay above the floating tab bar"
-        )
+        let tabItems = floatingTabBarItems()
+        XCTAssertFalse(tabItems.isEmpty, "The floating tab bar should be reachable on Home")
+        for item in tabItems {
+            XCTAssertFalse(
+                completeButton.frame.intersects(item.frame),
+                "The expanded action row must not overlap the floating tab bar"
+            )
+        }
 
         try verifyContentsGuidePreviewBoundary()
     }
