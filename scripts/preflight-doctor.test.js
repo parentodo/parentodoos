@@ -29,6 +29,8 @@ function makeFixture(t) {
   fs.mkdirSync(scriptsDir, { recursive: true });
   fs.mkdirSync(binDir, { recursive: true });
   fs.copyFileSync(sourcePath, path.join(scriptsDir, "preflight-doctor.sh"));
+  fs.copyFileSync(path.join(__dirname, "build-paths.sh"), path.join(scriptsDir, "build-paths.sh"));
+  fs.mkdirSync(path.join(root, "build-volume"), { recursive: true });
   if (fs.existsSync(checksPath)) {
     fs.mkdirSync(path.join(scriptsDir, "preflight"), { recursive: true });
     fs.copyFileSync(checksPath, path.join(scriptsDir, "preflight", "checks.sh"));
@@ -94,7 +96,7 @@ esac
   writeExecutable(path.join(binDir, "du"), "#!/bin/bash\nprintf '%s\\n' '0'\n");
   writeExecutable(path.join(binDir, "ps"), "#!/bin/bash\nexit 0\n");
 
-  const isolatedPath = path.join("/tmp", `wt-${worktreeName}`);
+  const isolatedPath = path.join(root, "build-volume", "DerivedData", `wt-${worktreeName}`);
   t.after(() => {
     fs.rmSync(root, { recursive: true, force: true });
     fs.rmSync(isolatedPath, { recursive: true, force: true });
@@ -118,6 +120,7 @@ function runPreflight(fixture, handoffPath, extraEnv = {}) {
       SSL_CERT_FILE: "",
       CURL_CA_BUNDLE: "",
       PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH}`,
+      PARENTODO_BUILD_VOLUME_ROOT: path.join(fixture.root, "build-volume"),
       PREFLIGHT_TEST_TOPLEVEL: fixture.worktree,
       PREFLIGHT_TEST_COMMON_DIR: path.join(fixture.root, "parentodoos", ".git"),
       PREFLIGHT_DD_HANDOFF_PATH: handoffPath,
@@ -150,7 +153,7 @@ test("preflight doctor uses a process-unique handoff and never restores the lega
 });
 
 test("preflight doctor includes isolated worktree caches in DerivedData usage", () => {
-  assert.match(fullSource, /CLEAN_WORKTREE_DERIVED_DATA_ROOT:-\/tmp/);
+  assert.match(fullSource, /CLEAN_WORKTREE_DERIVED_DATA_ROOT:-\$\(derived_data_root\)/);
   assert.match(fullSource, /"\$worktree_dd_root"\/wt-\*/);
   assert.match(fullSource, /clean-derived-data\.sh --worktrees --force/);
 });

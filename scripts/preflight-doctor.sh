@@ -154,6 +154,7 @@ IOS_DIR="${REPO_TOPLEVEL:-.}/$IOS_SUBDIR"
 # CHECKS
 # ═══════════════════════════════════════════════════════════════════════════
 
+source "$SCRIPT_DIR/build-paths.sh"
 source "$SCRIPT_DIR/preflight/checks.sh"
 source "$SCRIPT_DIR/preflight/checks-telemetry.sh"
 source "$SCRIPT_DIR/preflight/checks-firestore.sh"

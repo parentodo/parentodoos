@@ -305,7 +305,8 @@ check_dd_lock() {
     record dd_lock warn false false "shared build.db: $shared" manual
   fi
   # Concurrent build in progress. If we're in a worktree, recommend isolated DD.
-  local isolated="/tmp/wt-$WORKTREE_NAME"
+  local isolated
+  isolated="$(derived_data_root)/wt-$WORKTREE_NAME"
   if [ "$IS_WORKTREE" = true ]; then
     info "concurrent xcodebuild detected ($active_count); recommending -derivedDataPath $isolated"
     if ! mkdir -p "$isolated"; then
@@ -331,14 +332,12 @@ check_dd_lock() {
 # 8. DerivedData disk usage
 check_dd_usage() {
   local dd_root="$HOME/Library/Developer/Xcode/DerivedData"
-  local worktree_dd_root="${CLEAN_WORKTREE_DERIVED_DATA_ROOT:-/tmp}"
-  local kb
-  local gb_int
-
-  kb=$(
-    du -sk "$dd_root"/Parentodo-* "$worktree_dd_root"/wt-* 2>/dev/null \
-      | awk '{s+=$1} END {print s+0}'
-  )
+  local worktree_dd_root="${CLEAN_WORKTREE_DERIVED_DATA_ROOT:-$(derived_data_root)}"
+  local kb gb_int
+  kb=$( { du -sk "$dd_root"/Parentodo-* "$worktree_dd_root"/wt-* 2>/dev/null || true; } | awk '{s+=$1} END {print s+0}')
+  if [ -z "${CLEAN_WORKTREE_DERIVED_DATA_ROOT:-}" ] && [ "$worktree_dd_root" != /tmp ]; then
+    kb=$((kb + $(du -sk /tmp/wt-* 2>/dev/null | awk '{s+=$1} END {print s+0}' || true)))
+  fi
   [ "$kb" -eq 0 ] && { ok "no DerivedData yet"; record dd_usage info true false "no DerivedData" none; return; }
   gb_int=$((kb / 1048576))
   if [ "$gb_int" -ge "$DERIVED_DATA_GB_THRESHOLD" ]; then
