@@ -197,7 +197,7 @@ struct RootView: View {
         } catch {
             // Keep pendingInviteToken so it can be retried after authentication
             CrashLogger.debugLog("[Invite] lookup failed (will retry): \(error.localizedDescription)")
-            CrashLogger.recordError(error, context: ["action": "resolveInvite"])
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "resolveInvite"]))
         }
     }
 }
