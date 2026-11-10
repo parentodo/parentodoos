@@ -73,7 +73,10 @@ extension FamilyDataStore {
     func failTodoMutation(_ token: TodoRollbackToken, error: Error) {
         let ownsResult = ownsTodoMutationResult(token)
         rollbackTodoMutation(token)
-        if ownsResult { lastError = error.localizedDescription }
+        if ownsResult {
+            lastError = error.localizedDescription
+            mutationError = error.localizedDescription
+        }
         if ownsTodoMutationResult(token) { todoMutationResultOwners.removeValue(forKey: token.todoId) }
     }
 
