@@ -173,7 +173,9 @@ struct RootView: View {
         guard resolvedInvite == nil else { return }
         CrashLogger.debugLog("[Invite] resolving token=\(token)")
         do {
-            if let invite = try await familyRepository.lookupInvite(token: token) {
+            let invite = try await familyRepository.lookupInvite(token: token)
+            guard appState.pendingInviteToken == token else { return }
+            if let invite {
                 CrashLogger.debugLog("[Invite] resolved familyId=\(invite.familyId)")
                 if appState.currentFlow == .main {
                     inviteNotice = AppStrings.common(
