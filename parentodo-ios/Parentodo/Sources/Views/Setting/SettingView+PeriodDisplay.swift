@@ -84,7 +84,7 @@ extension SettingView {
     }
 
     func beginEditingPeriodOrder() {
-        let savedOrder = UserDefaults.standard.stringArray(forKey: SettingViewLayout.periodOrderKey)
+        let savedOrder = PreferenceStore.homeCategoryOrder()
             .map { raw in raw.compactMap(TimeCategory.init(rawValue:)) }
         periodOrder = visiblePeriodCategories.sorted {
             (savedOrder?.firstIndex(of: $0) ?? Int.max) < (savedOrder?.firstIndex(of: $1) ?? Int.max)
@@ -99,7 +99,7 @@ extension SettingView {
     }
 
     func savePeriodOrder() {
-        UserDefaults.standard.set(periodOrder.map(\.rawValue), forKey: SettingViewLayout.periodOrderKey)
+        PreferenceStore.saveHomeCategoryOrder(periodOrder.map(\.rawValue))
         isEditingPeriodOrder = false
     }
 
