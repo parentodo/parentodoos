@@ -107,7 +107,14 @@ extension FamilyDataStore {
         mutationOperations = operations
         for operation in operations where operation.state == .rejected {
             guard reportedTerminalOperationIDs.insert(operation.id).inserted else { continue }
-            publishMutationFailure(Self.terminalOperationMessage(for: operation))
+            let message = Self.terminalOperationMessage(for: operation)
+            switch operation.type {
+            case .guideCreate, .guideUnsubscribe, .guideUpgrade:
+                lastError = message
+            case .customTodoCreate, .statusTransition, .scheduleShift, .softDeleteTodo,
+                 .archiveTodo, .restoreTodo, .undoDeleteTodo, .permanentlyDeleteTodo:
+                publishMutationFailure(message)
+            }
         }
         refreshTodos()
     }
