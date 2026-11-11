@@ -111,6 +111,7 @@
 ## 📚 작업 기록
 
 - [[sessions/2026-11-04-audit-remediation-verification]] — 감사 지적별 처리와 실제 빌드·테스트 증거 및 검증 한계
+- [[sessions/2026-11-11-designer-workstation-triage]] — 별도 Mac 디자인 환경 보고의 소스 대조, 시드 스크립트 재작성, 지역 필터 수정과 미검증 범위
 - `sessions/` — 세션 로그. 정책 출처로 사용하기 전에 현재 코드와 정책 문서로 재확인한다.
 - [[policies/README]] — 정책 문서 보관 규칙
 - [[plans/README]] — 구현 계획 문서 보관 규칙
