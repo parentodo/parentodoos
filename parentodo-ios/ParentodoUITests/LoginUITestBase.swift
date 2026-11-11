@@ -25,6 +25,9 @@ class LoginUITestBase: XCTestCase {
         app.launchArguments.append("--emulatorPortOffset=\(UITestEmulator.portOffset)")
         app.launchArguments.append("--resetAuth")
         app.launchArguments.append("--childBirthDate=2021/06/15")
+        // GuideLoader filters the bundled Guide catalog by Locale.current.region,
+        // so the US Guide this flow selects only exists when the host is US.
+        app.launchArguments.append(contentsOf: ["-AppleLocale", "en_US"])
         app.launch()
     }
 
