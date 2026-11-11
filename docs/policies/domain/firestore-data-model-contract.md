@@ -96,12 +96,23 @@ Rules가 하지 않는 항목:
 
 `scripts/seed-emulator-data.js`는 Auth + Firestore emulator에 다음을 생성한다.
 
-- 테스트 사용자 1명.
-- 가족 문서와 parent/child Member.
-- `guideSubscriptions` 1개.
-- policy-aligned Todo 1개.
+- 테스트 사용자 1명(`onboarded: true`, `family_id`/`member_id`는 가족 부트스트랩에서 채운다).
+- 가족 문서와 parent Member(`id` = 사용자 uid), 자녀 Member(`child-1`).
+- `guideSubscriptions` 1개: `us_ca_baby_first_year__child-1`.
+- Todo 1개: `us_ca_baby_first_year__child-1__us_ca_bfy_01`.
+
+시드는 **에뮬레이터 규칙을 끄지 않는다.** 사용자의 ID 토큰으로 쓰고, 규칙이 거절하면 스크립트가 실패한다. 그래서 필드명·문서 ID·부트스트랩 순서가 계약과 어긋나면 조용히 잘못된 데이터를 만드는 대신 즉시 드러난다.
+
+규칙이 강제하는 두 가지 제약 때문에 쓰기가 두 번의 원자적 커밋으로 나뉜다.
+
+- 가족 문서·부모 Member·User의 `family_id`/`member_id`는 `getAfter` 검사로 서로를 확인하므로 한 커밋에 들어가야 한다.
+- Todo 생성은 같은 커밋의 가이드 구독을 확인한다.
+
+문서 ID는 임의가 아니다. 구독 ID는 `guide_id + '__' + subject_member_id`, Todo ID는 `subscription_id + '__' + source_guide_item_id`다. Todo의 항목 ID·제목·`schedule_rule`·`task_type`은 번들 가이드 JSON의 첫 항목에서 읽는다. `schedule_rule`은 저장 시 camelCase(`windowDuration`)로 정규화한다.
 
 에뮬레이터는 named database를 지원하지 않으므로 seed는 `(default)` DB를 사용한다. 실제 배포 대상은 `parentodo-dev` / `parentodo-prod` named DB이다.
+
+번들 가이드 목록은 기기 지역(`Locale.current.region`)으로 걸러지므로, US가 아닌 기기에서는 이 시드가 만든 구독의 가이드 카드가 온보딩 목록에 보이지 않는다. Todo 행 자체는 Firestore 문서에서 오므로 표시된다.
 
 ## 배포
 
