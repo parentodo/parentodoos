@@ -2,6 +2,13 @@
 // Seed policy-aligned test data into Firebase Emulators.
 // Requires Node.js 18+ (native fetch) and running Auth + Firestore emulators.
 // Usage: node scripts/seed-emulator-data.js
+//
+// Writes go through the emulator's Firestore rules with the seeded user's token,
+// so a drift between this script and the app contract fails here instead of
+// creating documents the app cannot read.
+
+const fs = require("node:fs");
+const path = require("node:path");
 
 const AUTH_URL = process.env.FIREBASE_AUTH_EMULATOR_HOST
   ? `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}`
@@ -12,33 +19,66 @@ const FIRESTORE_URL = process.env.FIRESTORE_EMULATOR_HOST
 const PROJECT_ID = process.env.GCLOUD_PROJECT || "parentodo-4e4c6";
 // Emulators use (default); named DBs are deploy-time targets only.
 const DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || "(default)";
+const DOCUMENTS = `projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents`;
 
-function timestamp(date = new Date()) {
+// The seeded Todo mirrors this bundled Guide's first item, so item id, title,
+// schedule rule and task type cannot drift from the app's data.
+const GUIDE_ID = "us_ca_baby_first_year";
+const GUIDE_PATH = path.join(
+  __dirname,
+  "..",
+  "parentodo-ios",
+  "Parentodo",
+  "Resources",
+  "guides",
+  `${GUIDE_ID}.json`
+);
+
+function timestamp(date) {
   return { timestampValue: date.toISOString() };
 }
 
-function string(value) {
-  return value == null ? { nullValue: null } : { stringValue: value };
+function toValue(value) {
+  if (value == null) return { nullValue: null };
+  if (value instanceof Date) return timestamp(value);
+  if (typeof value === "string") return { stringValue: value };
+  if (typeof value === "number") {
+    return Number.isInteger(value) ? { integerValue: String(value) } : { doubleValue: value };
+  }
+  if (typeof value === "boolean") return { booleanValue: value };
+  if (Array.isArray(value)) return { arrayValue: { values: value.map(toValue) } };
+  return { mapValue: { fields: fieldsOf(value) } };
 }
 
-function integer(value) {
-  return { integerValue: String(value) };
+function fieldsOf(object) {
+  return Object.fromEntries(Object.entries(object).map(([key, value]) => [key, toValue(value)]));
 }
 
-function boolean(value) {
-  return { booleanValue: value };
+function civilDay(date) {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
 }
 
-function array(values) {
-  return { arrayValue: { values } };
+// Guide JSON uses snake_case (the app loads it with .convertFromSnakeCase), but
+// ScheduleRule's own Codable writes camelCase into Firestore.
+function camelize(value) {
+  if (Array.isArray(value)) return value.map(camelize);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, nested]) => [
+        key.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase()),
+        camelize(nested),
+      ])
+    );
+  }
+  return value;
 }
 
-function map(fields) {
-  return { mapValue: { fields } };
-}
-
-async function request(url, options = {}) {
-  const res = await fetch(url, options);
+async function request(url, options, idToken) {
+  const headers = { "Content-Type": "application/json" };
+  if (idToken) headers.Authorization = `Bearer ${idToken}`;
+  const res = await fetch(url, { ...options, headers });
   if (!res.ok) {
     const body = await res.text();
     throw new Error(`${options.method || "GET"} ${url} failed (${res.status}): ${body}`);
@@ -46,15 +86,22 @@ async function request(url, options = {}) {
   return res.json();
 }
 
-async function writeDoc(path, fields, idToken) {
-  return request(`${FIRESTORE_URL}/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents/${path}`, {
+function documentWrite(docPath, fields) {
+  return { update: { name: `${DOCUMENTS}/${docPath}`, fields: fieldsOf(fields) } };
+}
+
+async function writeDoc(docPath, fields, idToken) {
+  return request(`${FIRESTORE_URL}/v1/${DOCUMENTS}/${docPath}`, {
     method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify({ fields }),
-  });
+    body: JSON.stringify({ fields: fieldsOf(fields) }),
+  }, idToken);
+}
+
+async function commit(writes, idToken) {
+  return request(`${FIRESTORE_URL}/v1/${DOCUMENTS}:commit`, {
+    method: "POST",
+    body: JSON.stringify({ writes }),
+  }, idToken);
 }
 
 async function main() {
@@ -64,7 +111,6 @@ async function main() {
     `${AUTH_URL}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake-api-key`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, password, returnSecureToken: true }),
     }
   );
@@ -72,108 +118,119 @@ async function main() {
   const uid = signUp.localId;
   const idToken = signUp.idToken;
   const familyId = `seed-family-${Date.now()}`;
-  const parentMemberId = "parent-1";
   const childMemberId = "child-1";
-  const subscriptionId = "sub-birth-basic-child-1";
   const now = new Date();
+  const guide = JSON.parse(fs.readFileSync(GUIDE_PATH, "utf8"));
+  const item = guide.items[0];
+  const subscriptionId = `${GUIDE_ID}__${childMemberId}`;
+  const todoId = `${subscriptionId}__${item.id}`;
 
-  await writeDoc(`users/${uid}`, {
-    uid: string(uid),
-    email: string(email),
-    onboarded: boolean(true),
-    locale: string("ko_KR"),
-    family_id: string(familyId),
-    member_id: string(parentMemberId),
-    created_at: timestamp(now),
-    updated_at: timestamp(now),
-  }, idToken);
+  const user = {
+    uid,
+    email,
+    signUpDate: now,
+    lastLoginDate: now,
+    locale: "en_US",
+    onboarded: true,
+    family_id: null,
+    member_id: null,
+    created_at: now,
+    updated_at: now,
+  };
 
-  await writeDoc(`family/${familyId}`, {
-    created_by: string(uid),
-    user_ids: array([string(uid)]),
-    active_parent_user_ids: array([string(uid)]),
-    created_at: timestamp(now),
-    updated_at: timestamp(now),
-  }, idToken);
-
-  await writeDoc(`family/${familyId}/members/${parentMemberId}`, {
-    name: string("엄마"),
-    gender: string("female"),
-    role: string("parent"),
-    user_id: string(uid),
-    birth_date: { nullValue: null },
-    archived_at: { nullValue: null },
-    deleted_at: { nullValue: null },
-    created_at: timestamp(now),
-    updated_at: timestamp(now),
-  }, idToken);
+  // Rules bootstrap the family, the parent Member and the User's family link in
+  // one atomic write: each branch validates the other two against their
+  // post-write state, so sequential writes are rejected.
+  await writeDoc(`users/${uid}`, user, idToken);
+  await commit([
+    documentWrite(`family/${familyId}`, {
+      created_by: uid,
+      user_ids: [uid],
+      active_parent_user_ids: [uid],
+      archived_parent_user_ids: [],
+      created_at: now,
+      updated_at: now,
+    }),
+    documentWrite(`family/${familyId}/members/${uid}`, {
+      name: "Parent",
+      gender: "female",
+      role: "parent",
+      user_id: uid,
+      birth_date: null,
+      created_at: now,
+      updated_at: now,
+    }),
+    documentWrite(`users/${uid}`, { ...user, family_id: familyId, member_id: uid, updated_at: now }),
+  ], idToken);
 
   await writeDoc(`family/${familyId}/members/${childMemberId}`, {
-    name: string("아이"),
-    gender: string("unknown"),
-    role: string("child"),
-    user_id: { nullValue: null },
-    birth_date: timestamp(new Date("2026-01-15T00:00:00.000Z")),
-    archived_at: { nullValue: null },
-    deleted_at: { nullValue: null },
-    created_at: timestamp(now),
-    updated_at: timestamp(now),
+    name: "Alex",
+    gender: "male",
+    role: "child",
+    user_id: null,
+    birth_date: now,
+    is_born: true,
+    created_at: now,
+    updated_at: now,
   }, idToken);
 
-  await writeDoc(`family/${familyId}/guideSubscriptions/${subscriptionId}`, {
-    guide_id: string("birth-basic"),
-    guide_document_id: string("birth-basic"),
-    subject_kind: string("member"),
-    subject_member_id: string(childMemberId),
-    anchor_ref: map({ member_id: string(childMemberId), kind: string("birth_date") }),
-    guide_version: integer(1),
-    started_at: timestamp(now),
-    unsubscribed_at: { nullValue: null },
-    pending_upgrade_to: { nullValue: null },
-    approved_at: { nullValue: null },
-    created_at: timestamp(now),
-    updated_at: timestamp(now),
-  }, idToken);
-
-  await writeDoc(`family/${familyId}/todos/todo-1`, {
-    title: string("예방접종 확인"),
-    guide_id: string("birth-basic"),
-    source_guide_id: string("birth-basic"),
-    source_guide_item_id: string("vaccination-check"),
-    subscription_id: string(subscriptionId),
-    guide_version: integer(1),
-    subject_kind: string("member"),
-    subject_member_id: string(childMemberId),
-    anchor_ref: map({ member_id: string(childMemberId), kind: string("birth_date") }),
-    anchor_offset: { nullValue: null },
-    schedule_rule: { nullValue: null },
-    shift_intent: map({
-      kind: string("pinned"),
-      window_start: timestamp(new Date("2026-06-01T00:00:00.000Z")),
-      window_end: timestamp(new Date("2026-06-01T00:00:00.000Z")),
-      precision: string("day"),
+  // The Todo create validates the subscription created in the same commit.
+  await commit([
+    documentWrite(`family/${familyId}/guideSubscriptions/${subscriptionId}`, {
+      guide_id: GUIDE_ID,
+      guide_document_id: GUIDE_ID,
+      subject_kind: "member",
+      subject_member_id: childMemberId,
+      anchor_ref: { owner_member_id: childMemberId, kind: guide.anchor_type },
+      guide_version: 1,
+      subscribed_at: now,
+      unsubscribed_at: null,
+      pending_upgrade_to: null,
+      approved_at: null,
+      created_at: now,
+      updated_at: now,
     }),
-    sort_order: integer(1),
-    window_start: string("2026-06-01"),
-    window_end: string("2026-06-01"),
-    precision: string("day"),
-    occurred_on: { nullValue: null },
-    status: string("pending"),
-    memo: { nullValue: null },
-    completed_at: { nullValue: null },
-    archived_at: { nullValue: null },
-    archived_by: { nullValue: null },
-    deleted_at: { nullValue: null },
-    pending_purge_at: { nullValue: null },
-    task_type: { nullValue: null },
-    created_at: timestamp(now),
-    updated_at: timestamp(now),
-  }, idToken);
+    documentWrite(`family/${familyId}/todos/${todoId}`, {
+      title: item.title,
+      guide_id: GUIDE_ID,
+      source_guide_id: GUIDE_ID,
+      source_guide_item_id: item.id,
+      subscription_id: subscriptionId,
+      guide_version: 1,
+      subject_kind: "member",
+      subject_member_id: childMemberId,
+      anchor_ref: { owner_member_id: childMemberId, kind: guide.anchor_type },
+      anchor_offset: null,
+      schedule_rule: camelize(item.schedule_rule),
+      shift_intent: { kind: "none" },
+      sort_order: item.sort_order,
+      // The Guide's window duration is seven days from birth; the child is born
+      // today, so the Todo lands in the current week instead of the far future.
+      window_start: civilDay(now),
+      window_end: civilDay(new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)),
+      precision: "week",
+      status: "pending",
+      memo: null,
+      completed_at: null,
+      completed_by: null,
+      occurred_on: null,
+      archived_at: null,
+      archived_by: null,
+      deleted_at: null,
+      pending_purge_at: null,
+      previous_status: null,
+      task_type: item.task_type,
+      created_at: now,
+      updated_at: now,
+      updated_by: uid,
+    }),
+  ], idToken);
 
   console.log("Created policy-aligned emulator seed data");
   console.log(`  User: ${uid} (${email} / ${password})`);
   console.log(`  Family: ${familyId}`);
   console.log(`  Subscription: ${subscriptionId}`);
+  console.log(`  Todo: ${todoId}`);
 }
 
 main().catch((err) => {
