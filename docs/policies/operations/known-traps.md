@@ -94,6 +94,15 @@
 
 - **`Task.sleep`으로 MainActor Task 완료를 기다리지 않는다**: `Task.sleep(milliseconds: 300)`은 wall-clock 대기일 뿐, MainActor에 dispatch된 Task의 실행을 보장하지 않는다. `await Task.yield()` 반복으로 cooperative scheduler를 drain해야 한다.
 
+## Guide 카탈로그 / 지역
+
+- **가이드 목록은 기기 지역을 따른다**: `GuideLoader.loadAll()`은 번들 가이드를 `Locale.current.region`으로 거른다(`KoreanTemplates.swift`). US/KR/JP가 아닌 기기에서는 온보딩 가이드 목록이 비고, JP 기기에서는 일본 가이드만 보인다. 화면 비교 전에 시뮬레이터 지역을 확인한다. UI 테스트는 `-AppleLocale en_US` launch argument로 지역을 고정한다(`ParentodoUITests/LoginUITestBase.swift`).
+- **지역별 가이드를 하드코딩한 테스트는 호스트 지역에서 깨진다**: 특정 `onboarding-guide-<id>`나 `contents-guide-card-<id>`를 찾는 테스트는 그 지역 가이드가 로드될 때만 통과한다.
+
+## Siri / App Intents
+
+- **`@AppIntent(.tool)`은 Xcode 27.3 SDK 전용이다**: `Sources/App/CaptureExactTodoToolIntent.swift`, `Sources/App/CaptureFuzzyTodoIntent.swift` 두 곳에서 쓴다. `@available(iOS 27.3, *)`는 런타임 가드일 뿐 컴파일을 막지 못하므로, 27.3 미만 툴체인에서는 그 속성 자체를 모른다. SDK를 올리는 것이 해법이고, 선언을 지우면 테스트 전용 심볼 검사(`parentodo-ios/scripts/detect-test-only-symbols.sh`)에 걸린다.
+
 ## Firestore 데이터 규칙
 
 - **모든 문서에 타임스탬프 필수**: `created_at` (생성 시), `updated_at` (매 쓰기 시) — UserRepository, FamilyRepository 등 모든 Repository에 적용
