@@ -18,6 +18,9 @@ extension SettingView {
                     },
                     onArchive: { member in
                         Task { await archiveMember(member) }
+                    },
+                    onSaveBirthDate: { member, date in
+                        Task { await updateBirthDate(member, to: date) }
                     }
                 )
                 SettingActiveGuidesSection(

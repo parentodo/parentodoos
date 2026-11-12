@@ -147,6 +147,29 @@ final class SettingViewModel {
         }
     }
 
+    func updateBirthDate(member: FamilyMemberInfo, to date: Date) async -> String? {
+        guard let uid = appState.currentUserUID,
+              let familyRepository,
+              let userRepository else {
+            return FamilyDataStoreLifecycleError.familyUnavailable.localizedDescription
+        }
+        do {
+            guard let familyID = try await userRepository.fetchFamilyId(uid: uid),
+                  !familyID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return FamilyDataStoreLifecycleError.familyUnavailable.localizedDescription
+            }
+            try await familyRepository.updateMemberBirthDate(
+                familyId: familyID,
+                memberId: member.id,
+                birthDate: date,
+                anchors: member.anchors
+            )
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
     func createAndShareInvite() {
         guard !isCreatingInvite else { return }
         guard let uid = appState.currentUserUID,
