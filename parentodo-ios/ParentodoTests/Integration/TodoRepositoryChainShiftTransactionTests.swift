@@ -262,6 +262,81 @@ struct TodoRepositoryChainShiftTransactionTests {
         #expect(stored["anchor_offset"] is NSNull)
     }
 
+    /// End-to-end solo relative shift: the callable is the authoritative writer, so the
+    /// committed snapshot must carry the accumulated relative offset and stay decodable.
+    @Test("a committed solo relative shift accumulates and round-trips through the lifecycle boundary")
+    @MainActor func committedSoloRelativeShiftAccumulatesAndRoundTrips() async throws {
+        let fixture = try await AuthenticatedFamilyFixture.make(prefix: "solo-shift")
+        defer { fixture.signOut() }
+        let todoId = "solo-\(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(20).lowercased())"
+        let updatedAt = Timestamp(date: Date(timeIntervalSince1970: 1_700_000_000))
+        let subscriptionId = "guide-solo__\(fixture.parentMemberId)"
+        let support = try ProjectionFixtureSupport(familyId: fixture.familyId)
+        try await support.patch("todos", todoId, [
+            "title": "solo shift",
+            "subject_kind": SubjectKind.member.rawValue,
+            "subject_member_id": fixture.parentMemberId,
+            "guide_id": "guide-solo",
+            "source_guide_id": "guide-solo",
+            "source_guide_item_id": "item-1",
+            "subscription_id": subscriptionId,
+            "guide_version": 1,
+            "anchor_ref": ["kind": AnchorKind.birthDate.rawValue, "owner_member_id": fixture.parentMemberId],
+            "anchor_offset": ["day": 3],
+            "schedule_rule": NSNull(),
+            "shift_intent": ["kind": "relativeOffset", "offset": ["day": 3]],
+            "sort_order": 1,
+            "window_start": "2026-04-13",
+            "window_end": "2026-04-13",
+            "precision": Precision.day.rawValue,
+            "status": TodoStatus.pending.rawValue,
+            "memo": NSNull(),
+            "completed_at": NSNull(),
+            "completed_by": NSNull(),
+            "archived_at": NSNull(),
+            "archived_by": NSNull(),
+            "deleted_at": NSNull(),
+            "pending_purge_at": NSNull(),
+            "previous_status": NSNull(),
+            "task_type": NSNull(),
+            "created_at": updatedAt,
+            "updated_at": updatedAt,
+            "updated_by": fixture.parentMemberId,
+        ])
+
+        let api = TodoLifecycleAPIClientRepository()
+        let repo = TodoRepository(lifecycleAPI: api, serverMutationAPI: api)
+        let committed = try await repo.shiftTodosWithChainCommitted(
+            familyId: fixture.familyId,
+            payload: TodoScheduleShiftPayload(
+                targetTodoId: todoId,
+                offset: DateComponents(day: 2),
+                affectedTodoIds: [todoId],
+                actorMemberId: fixture.parentMemberId,
+                expectedUpdatedAtByTodoId: [todoId: updatedAt.dateValue()],
+                mode: .soloRelative
+            )
+        )
+
+        let shifted = try #require(committed.first)
+        #expect(shifted.windowStart == "2026-04-15")
+        guard case .relativeOffset(let offset)? = shifted.shiftIntent else {
+            Issue.record("committed Todo must carry a relative offset intent")
+            return
+        }
+        #expect(offset.day == 5)
+
+        let stored = try await support.read("todos", todoId)
+        let storedIntent = try #require(stored["shift_intent"] as? [String: Any])
+        let storedOffset = try #require(storedIntent["offset"] as? [String: Any])
+        #expect(Set(storedOffset.keys) == Set(["year", "month", "week_of_year", "day"]))
+        #expect(storedOffset["day"] as? Int == 5)
+        #expect(stored["window_start"] as? String == "2026-04-15")
+
+        let fetched = try await repo.fetchTodos(familyId: fixture.familyId)
+        #expect(fetched.contains { $0.id == todoId }, "the committed Todo must survive client decoding")
+    }
+
     @Test("chain shift propagates server errors without pre-boundary Firestore mutation")
     @MainActor
     func chainShiftPropagatesServerError() async throws {
