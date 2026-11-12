@@ -42,6 +42,7 @@ struct FamilyDataStoreProjectionTests {
         let queued = makeGuideOperation()
         let authoritative = try #require(queued.guideCreatePayload?.todos.first)
         let pureProjectionStore = FamilyDataStore(todoRepo: MockTodoRepository())
+        pureProjectionStore.currentUserId = "user-1"
         #expect(
             pureProjectionStore.mergedTodos(
                 authoritativeTodos: [],

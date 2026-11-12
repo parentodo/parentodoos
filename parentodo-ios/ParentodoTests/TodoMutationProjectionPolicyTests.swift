@@ -50,6 +50,25 @@ struct TodoMutationProjectionPolicyTests {
         )
     }
 
+    @Test("the policy decides actor ownership and capture age as plain values")
+    func policyDecidesPlainValues() {
+        let guide = makeGuideOperation()
+        #expect(!TodoMutationProjectionPolicy.belongsToActor(guide, actorUID: "user-2"))
+        #expect(TodoMutationProjectionPolicy.belongsToActor(guide, actorUID: "user-1"))
+
+        let stale = makeCustomOperation(
+            actorUID: "user-1",
+            today: CivilDatePolicy.format(now.addingTimeInterval(-3 * 86_400))
+        )
+        #expect(TodoMutationProjectionPolicy.rejectsExpiredCapture(stale, now: now))
+        #expect(
+            !TodoMutationProjectionPolicy.rejectsExpiredCapture(
+                stale,
+                now: now.addingTimeInterval(-3 * 86_400)
+            )
+        )
+    }
+
     @MainActor
     private func makeStore(actorUID: String) -> FamilyDataStore {
         let store = FamilyDataStore(todoRepo: MockTodoRepository())
