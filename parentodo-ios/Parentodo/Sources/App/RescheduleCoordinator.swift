@@ -177,14 +177,31 @@ final class RescheduleCoordinator {
     // MARK: - AC11: Permission Request
 
     func requestPermissionIfNeeded() async {
-        let authorized = await notificationCenter.isAuthorized()
-        if authorized { return }
+        if await notificationCenter.isAuthorized() {
+            permissionDenied = false
+            return
+        }
         do {
             let granted = try await notificationCenter.requestAuthorization()
             permissionDenied = !granted
         } catch {
             permissionDenied = true
         }
+    }
+
+    /// False while the parent has refused notification permission. A grant clears the
+    /// refusal so the next reconciliation re-adds what denial dropped; denial also drops
+    /// the process-wide claim, so nothing is reported as scheduled.
+    func permissionAllowsScheduling() async -> Bool {
+        if await notificationCenter.isAuthorized() {
+            permissionDenied = false
+            return true
+        }
+        guard permissionDenied else { return true }  // not determined: the add may still succeed
+        notificationCenter.removePendingNotifications(withIdentifiers: Array(Self.scheduledIdentifiers))
+        Self.scheduledIdentifiers = []
+        Self.scheduledSignatures = [:]
+        return false
     }
 
     // MARK: - HabitStreak Persistence
