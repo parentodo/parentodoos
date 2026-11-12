@@ -13,6 +13,10 @@ function validateShiftMode(mode) {
   return mode;
 }
 
+function normalizedOffset(value) {
+  return value && typeof value === "object" && Object.keys(value).length ? value : null;
+}
+
 function addShiftOffsets(a = {}, b = {}) {
   return {
     year: componentsValue(a, "year") + componentsValue(b, "year"),
@@ -200,7 +204,9 @@ function planChainShiftCommit({
         window_end: isoDateString(end),
         precision: todo.precision || "day",
         shift_intent: resultingIntent,
-        anchor_offset: resultingIntent.offset || todo.anchor_offset || {},
+        anchor_offset: normalizedOffset(resultingIntent.offset)
+          || normalizedOffset(todo.anchor_offset)
+          || null,
       },
     };
   });
