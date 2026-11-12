@@ -15,7 +15,7 @@ function writeExecutable(filePath, contents) {
   fs.writeFileSync(filePath, contents, { mode: 0o755 });
 }
 
-function makeFixture(t, { preflightContents, withPlist = true, withAudit = false } = {}) {
+function makeFixture(t, { preflightContents, withPlist = true, withAudit = true } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-local-build-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
@@ -71,12 +71,13 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = false
       path.join(iosDir, "scripts", "accessibility-audit.sh"),
       `#!/bin/bash
 set -eu
+counter="\${AUDIT_STUB_COUNTER:-}"
 n=0
-[ -f "$AUDIT_STUB_COUNTER" ] && n=$(cat "$AUDIT_STUB_COUNTER")
+if [ -n "$counter" ] && [ -f "$counter" ]; then n=$(cat "$counter"); fi
 n=$((n + 1))
-printf '%s\\n' "$n" > "$AUDIT_STUB_COUNTER"
-printf '%s %s\\n' "$SRCROOT" "$*" >> "$AUDIT_STUB_LOG"
-case "\${AUDIT_STUB_MODE:-empty}" in
+if [ -n "$counter" ]; then printf '%s\\n' "$n" > "$counter"; fi
+if [ -n "\${AUDIT_STUB_LOG:-}" ]; then printf '%s %s\\n' "$SRCROOT" "$*" >> "$AUDIT_STUB_LOG"; fi
+case "\${AUDIT_STUB_MODE:-ok}" in
   ok)
     echo "✅ [A11y Audit] 5/5 interactive elements have identifiers (100.0% coverage)"
     exit 0

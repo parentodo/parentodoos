@@ -57,6 +57,44 @@ test("keeps the empty-tree outcome when axe succeeds with an empty tree", (t) =>
   assert.doesNotMatch(result.stdout, /audit unavailable/);
 });
 
+test("reports audit did not run when AXe is missing", (t) => {
+  const fixture = makeFixture(t, "printf '[]\\n'");
+  fs.rmSync(path.join(fixture.binDir, "axe"));
+  const result = spawnSync("bash", [scriptPath, "--udid", UDID], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      PATH: `${fixture.binDir}:/usr/bin:/bin`,
+      SRCROOT: fixture.root,
+    },
+  });
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stdout, /audit did not run: AXe not installed/);
+  assert.match(result.stdout, /brew install cameroncooke\/axe\/axe/);
+  assert.doesNotMatch(result.stdout, /Only \d+ interactive elements found/);
+  assert.doesNotMatch(result.stdout, /Skipping/);
+});
+
+test("reports audit did not run when the app is not installed", (t) => {
+  const fixture = makeFixture(t, "printf '[]\\n'");
+  fs.writeFileSync(path.join(fixture.binDir, "xcrun"), "#!/bin/bash\nexit 1\n", { mode: 0o755 });
+  const result = runAudit(fixture);
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stdout, /audit did not run: app com\.2pac\.parentodo\.dev is not installed/);
+  assert.match(result.stdout, /xcrun simctl install/);
+  assert.doesNotMatch(result.stdout, /Only \d+ interactive elements found/);
+});
+
+test("reports audit did not run when axe output is not JSON", (t) => {
+  const fixture = makeFixture(t, "printf 'axe version drift\\n'");
+  const result = runAudit(fixture);
+  assert.equal(result.status, 4, result.stdout + result.stderr);
+  assert.match(result.stdout, /audit did not run: axe describe-ui output was not JSON/);
+  assert.match(result.stdout, /brew upgrade axe/);
+  assert.doesNotMatch(result.stdout, /Only \d+ interactive elements found/);
+  assert.doesNotMatch(result.stdout, /Report saved/);
+});
+
 test("reports audit unavailable for any other axe failure", (t) => {
   const fixture = makeFixture(t, 'echo "axe crashed" >&2\nexit 2');
   const result = runAudit(fixture);

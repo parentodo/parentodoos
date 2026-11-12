@@ -9,9 +9,11 @@
 #   ./scripts/accessibility-audit.sh --udid XXXX  # Specific simulator
 #
 # Exit codes:
-#   0 = audit complete (report generated, never fails the build)
-#   1 = AXe not installed or no simulator booted (skipped with warning)
-#   3 = axe describe-ui failed (audit unavailable; the gate must not pass)
+#   0 = audit complete (report generated)
+#   2 = audit did not run: axe missing, no booted simulator, or app not installed
+#   3 = axe describe-ui failed
+#   4 = axe output was not JSON
+# Any non-zero exit means the tree was not inspected and the gate must not pass.
 set -euo pipefail
 
 INTERACTIVE_TYPES='Button|TextField|SecureTextField|Toggle|Slider|Picker|DatePicker'
@@ -20,8 +22,8 @@ MIN_ELEMENTS=3  # Skip audit if fewer interactive elements (app probably not loa
 
 # --- Check AXe ---
 if ! command -v axe &>/dev/null; then
-    echo "⚠️  [A11y Audit] AXe not installed. Skipping. Install: brew install cameroncooke/axe/axe"
-    exit 0
+    echo "⚠️  [A11y Audit] audit did not run: AXe not installed. Install: brew install cameroncooke/axe/axe"
+    exit 2
 fi
 
 # --- Get UDID ---
@@ -41,15 +43,15 @@ sys.exit(1)
 fi
 
 if [[ -z "${UDID:-}" ]]; then
-    echo "⚠️  [A11y Audit] No booted simulator found. Skipping."
-    exit 0
+    echo "⚠️  [A11y Audit] audit did not run: no booted simulator. Boot one: xcrun simctl boot <udid>"
+    exit 2
 fi
 
 # --- Check app is installed ---
 BUNDLE_ID="${APP_BUNDLE_ID:-com.2pac.parentodo.dev}"
 if ! xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" &>/dev/null; then
-    echo "⚠️  [A11y Audit] App not installed. Skipping."
-    exit 0
+    echo "⚠️  [A11y Audit] audit did not run: app $BUNDLE_ID is not installed on ${UDID:0:8}. Install it: xcrun simctl install $UDID <Parentodo.app>"
+    exit 2
 fi
 
 # --- Run AXe describe-ui ---
@@ -82,8 +84,8 @@ report_file = sys.argv[4]
 try:
     ui_tree = json.loads(ui_json_str)
 except json.JSONDecodeError:
-    print("⚠️  [A11y Audit] Failed to parse AXe output. Skipping.")
-    sys.exit(0)
+    print("⚠️  [A11y Audit] audit did not run: axe describe-ui output was not JSON. Check for axe version drift: brew upgrade axe")
+    sys.exit(4)
 
 interactive_re = re.compile(f'^({interactive_pattern})$')
 
