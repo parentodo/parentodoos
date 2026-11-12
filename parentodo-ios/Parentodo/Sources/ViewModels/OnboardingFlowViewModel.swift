@@ -9,6 +9,8 @@ final class OnboardingFlowViewModel {
 
     var isCreatingFamily = false
     var joinError: String?
+    /// False when repeating the same onboarding submit cannot succeed.
+    var joinErrorIsRetryable = true
     var codeResolvedInvite: Invite?
     var parentName = ""
 

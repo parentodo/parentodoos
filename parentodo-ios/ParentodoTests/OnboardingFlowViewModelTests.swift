@@ -272,4 +272,78 @@ struct OnboardingFlowViewModelExtendedTests {
         #expect(todo.capturedFamilyId == "family-1")
         #expect(todo.fetchMembersCallCount == 1)
     }
+
+    // MARK: - alreadyInFamily on a second device
+
+    @Test("alreadyInFamily join adopts the existing family instead of retrying")
+    @MainActor func alreadyInFamilyAdoptsExistingFamily() async {
+        let user = MockUserRepository()
+        user.stubbedFamilyId = "existing-family"
+        let family = MockFamilyRepository()
+        family.stubbedJoinFamilyError = InviteError.alreadyInFamily
+        let store = FamilyDataStore(todoRepo: MockTodoRepository())
+        let vm = OnboardingFlowViewModel(
+            userRepository: user,
+            familyRepository: family,
+            familyDataStore: store,
+            inviteToken: "tok",
+            inviteFamilyId: "fam"
+        )
+        let state = OnboardingState()
+        state.children = [
+            Child(
+                name: "Yu",
+                birthday: "2023/06/15",
+                gender: .male,
+                avatarStyle: .toddlerBoy,
+                isBorn: true
+            )
+        ]
+
+        var successCalled = false
+        let task = vm.completeOnboarding(
+            uid: "uid-b",
+            onboardingState: state,
+            onSuccess: { successCalled = true },
+            onCrash: { _, _ in }
+        )
+        await task?.value
+
+        #expect(family.joinFamilyCalled == true)
+        #expect(user.fetchFamilyIdCallCount == 1)
+        #expect(store.familyId == "existing-family")
+        #expect(user.setOnboardedCalled == true)
+        #expect(successCalled == true)
+        #expect(vm.joinError == nil)
+        #expect(vm.isCreatingFamily == false)
+    }
+
+    @Test("alreadyInFamily without a resolvable family does not offer retry")
+    @MainActor func alreadyInFamilyWithoutFamilyStopsRetry() async {
+        let user = MockUserRepository()
+        user.stubbedFamilyId = nil
+        let family = MockFamilyRepository()
+        family.stubbedJoinFamilyError = InviteError.alreadyInFamily
+        let vm = OnboardingFlowViewModel(
+            userRepository: user,
+            familyRepository: family,
+            familyDataStore: FamilyDataStore(todoRepo: MockTodoRepository()),
+            inviteToken: "tok",
+            inviteFamilyId: "fam"
+        )
+
+        var successCalled = false
+        let task = vm.completeOnboarding(
+            uid: "uid-b",
+            onboardingState: OnboardingState(),
+            onSuccess: { successCalled = true },
+            onCrash: { _, _ in }
+        )
+        await task?.value
+
+        #expect(successCalled == false)
+        #expect(vm.joinError != nil)
+        #expect(vm.joinErrorIsRetryable == false)
+        #expect(vm.isCreatingFamily == false)
+    }
 }

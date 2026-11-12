@@ -49,6 +49,7 @@ final class MockFamilyRepository: FamilyRepositoryProtocol {
     var createInviteCalled = false
     var stubbedInviteResult = InviteResult(token: "mock-invite-token", shortCode: "123456")
     var joinFamilyCalled = false
+    var stubbedJoinFamilyError: Error?
     var stubbedJoinFamilyResult = JoinFamilyResult(
         familyId: "mock-family-id",
         parentMemberId: "mock-parent-1",
@@ -76,6 +77,7 @@ final class MockFamilyRepository: FamilyRepositoryProtocol {
         children: [ChildInput]
     ) async throws -> JoinFamilyResult {
         joinFamilyCalled = true
+        if let stubbedJoinFamilyError { throw stubbedJoinFamilyError }
         return stubbedJoinFamilyResult
     }
 
