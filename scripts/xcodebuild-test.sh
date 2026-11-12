@@ -53,9 +53,15 @@ done
 [ "$missing" -eq 0 ] || exit 4
 
 dd_path=""
+has_project=0
+has_scheme=0
 for ((i = 0; i < ${#xcode_args[@]}; i++)); do
   [ "${xcode_args[$i]}" = "-derivedDataPath" ] && dd_path="${xcode_args[$((i + 1))]:-}"
+  [ "${xcode_args[$i]}" = "-project" ] && has_project=1
+  [ "${xcode_args[$i]}" = "-scheme" ] && has_scheme=1
 done
+[ "$has_project" -eq 1 ] || xcode_args=(-project "$REPO_TOPLEVEL/parentodo-ios/Parentodo.xcodeproj" "${xcode_args[@]}")
+[ "$has_scheme" -eq 1 ] || xcode_args=(-scheme Parentodo "${xcode_args[@]}")
 if [ -n "$dd_path" ] && [ -d "$dd_path/Build/Intermediates.noindex/XCBuildData" ]; then
   holder="$(pgrep -f -- "derivedDataPath $dd_path" | head -1)"
   if [ -n "$holder" ]; then

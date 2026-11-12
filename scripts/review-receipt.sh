@@ -150,6 +150,52 @@ cmd_verify() {
   fail "no receipt for $rev_sha ($RECEIPTS_DIR has none that apply)"
 }
 
+merged_heads_into() {
+  local var_name="$1"
+  local -a heads=()
+  local merge_head sha
+  if merge_head="$(git rev-parse --verify --quiet MERGE_HEAD)"; then
+    heads+=("$merge_head")
+  else
+    while IFS= read -r sha; do heads+=("$sha"); done \
+      < <(env | sed -n 's/^GITHEAD_\([0-9a-f]\{40,64\}\)=.*/\1/p')
+  fi
+  eval "$var_name=(\"\${heads[@]}\")"
+}
+
+cmd_verify_report() {
+  local -a targets=()
+  if [ $# -gt 0 ]; then
+    targets=("$1")
+  else
+    merged_heads_into targets
+    [ "${#targets[@]}" -gt 0 ] || fail "verify-report: pass a commit, or run it during a merge (MERGE_HEAD/GITHEAD_* are missing)"
+  fi
+  local rev rev_sha
+  for rev in "${targets[@]}"; do cmd_verify_report_one "$rev"; done
+}
+
+cmd_verify_report_one() {
+  local rev="${1:-HEAD}" rev_sha file report_path
+  rev_sha="$(resolve_commit "$rev")"
+  local covering=""
+  for file in "$RECEIPTS_DIR"/*.json; do
+    [ -f "$file" ] || continue
+    if [ "$(field headSha "$file")" = "$rev_sha" ] && [ "$(field verdict "$file")" = "APPROVE" ]; then covering="$file"; break; fi
+  done
+  [ -n "$covering" ] || fail "no APPROVE receipt names $rev_sha, so its report cannot be checked"
+  report_path="$(field reportPath "$covering")"
+  [ -f "$report_path" ] || fail "the receipt names $report_path but that file does not exist; the review evidence is gone"
+  grep -q 'DONE-VERIFIED' "$report_path" \
+    || fail "$report_path has no DONE-VERIFIED section; the lane has not stated what it proved and what it did not"
+  grep -qaE 'Test run with [0-9]+ tests?|Executed [0-9]+ tests?' "$report_path" \
+    || fail "$report_path carries no 'Test run with N tests' or 'Executed N tests' line; a green claim without a count proves nothing"
+  if grep -qaE '(Test run with|Executed) 0 tests?' "$report_path"; then
+    fail "$report_path only reports zero executed tests; the selector matched nothing"
+  fi
+  printf '%s: report %s covers %s (DONE-VERIFIED + executed count present)\n' "$PROG" "$report_path" "$rev_sha"
+}
+
 cmd_verify_merge() {
   local -a merged_heads=()
   local merge_head
@@ -177,6 +223,7 @@ case "$command" in
   record) cmd_record "$@" ;;
   verify) cmd_verify "$@" ;;
   verify-merge) cmd_verify_merge ;;
+  verify-report) cmd_verify_report "$@" ;;
   ""|-h|--help) usage ;;
   *) fail "unknown command: $command (record|verify|verify-merge)" ;;
 esac
