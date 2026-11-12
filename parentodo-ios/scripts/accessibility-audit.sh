@@ -11,6 +11,7 @@
 # Exit codes:
 #   0 = audit complete (report generated, never fails the build)
 #   1 = AXe not installed or no simulator booted (skipped with warning)
+#   3 = axe describe-ui failed (audit unavailable; the gate must not pass)
 set -euo pipefail
 
 INTERACTIVE_TYPES='Button|TextField|SecureTextField|Toggle|Slider|Picker|DatePicker'
@@ -53,7 +54,20 @@ fi
 
 # --- Run AXe describe-ui ---
 echo "🔍 [A11y Audit] Scanning accessibility tree (UDID: ${UDID:0:8}...)"
-UI_JSON=$(axe describe-ui --udid "$UDID" 2>/dev/null || echo "[]")
+AXE_STDERR="$(mktemp "${TMPDIR:-/tmp}/parentodo-axe-stderr.XXXXXX")"
+trap 'rm -f "$AXE_STDERR"' EXIT
+AXE_STATUS=0
+UI_JSON=$(axe describe-ui --udid "$UDID" 2>"$AXE_STDERR") || AXE_STATUS=$?
+if [ -s "$AXE_STDERR" ]; then
+    cat "$AXE_STDERR" >&2
+fi
+if [ "$AXE_STATUS" -ne 0 ] || grep -q 'SimulatorKit.framework does not exist' "$AXE_STDERR"; then
+    # The tool failed, not the app: report its error as its own outcome so a
+    # broken audit can never read as an empty tree or as a pass.
+    AXE_ERROR="$(tr '\n' ' ' < "$AXE_STDERR" | sed 's/[[:space:]]*$//')"
+    echo "⚠️  [A11y Audit] audit unavailable: ${AXE_ERROR:-axe describe-ui failed (exit $AXE_STATUS)}"
+    exit 3
+fi
 
 # --- Parse and find missing identifiers ---
 python3 - "$UI_JSON" "$INTERACTIVE_TYPES" "$MIN_ELEMENTS" "$REPORT_FILE" << 'PYEOF'

@@ -15,7 +15,7 @@ function writeExecutable(filePath, contents) {
   fs.writeFileSync(filePath, contents, { mode: 0o755 });
 }
 
-function makeFixture(t, { preflightContents, withPlist = true } = {}) {
+function makeFixture(t, { preflightContents, withPlist = true, withAudit = false } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-local-build-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
@@ -63,6 +63,43 @@ function makeFixture(t, { preflightContents, withPlist = true } = {}) {
   writeExecutable(
     path.join(scriptsDir, "preflight-doctor.sh"),
     preflightContents ?? "#!/bin/bash\nexit 0\n",
+  );
+
+  if (withAudit) {
+    fs.mkdirSync(path.join(iosDir, "scripts"), { recursive: true });
+    writeExecutable(
+      path.join(iosDir, "scripts", "accessibility-audit.sh"),
+      `#!/bin/bash
+set -eu
+n=0
+[ -f "$AUDIT_STUB_COUNTER" ] && n=$(cat "$AUDIT_STUB_COUNTER")
+n=$((n + 1))
+printf '%s\\n' "$n" > "$AUDIT_STUB_COUNTER"
+printf '%s %s\\n' "$SRCROOT" "$*" >> "$AUDIT_STUB_LOG"
+case "\${AUDIT_STUB_MODE:-empty}" in
+  ok)
+    echo "✅ [A11y Audit] 5/5 interactive elements have identifiers (100.0% coverage)"
+    exit 0
+    ;;
+  recover)
+    if [ "$n" -ge 2 ]; then
+      echo "✅ [A11y Audit] 5/5 interactive elements have identifiers (100.0% coverage)"
+      exit 0
+    fi
+    ;;
+  unavailable)
+    echo "⚠️  [A11y Audit] audit unavailable: axe describe-ui failed (exit 3)"
+    exit 3
+    ;;
+esac
+echo "⚠️  [A11y Audit] Only 0 interactive elements found (min 3). App may not be loaded. Skipping."
+`,
+    );
+  }
+
+  writeExecutable(
+    path.join(binDir, "sleep"),
+    "#!/bin/bash\nexit 0\n",
   );
 
   writeExecutable(
@@ -281,6 +318,74 @@ test("all simulator test passes use ad-hoc signing without a developer team or e
   assert.match(calls[2], /-parallel-testing-enabled NO/);
 });
 
+function auditStubPaths(fixture) {
+  return {
+    counter: path.join(fixture.root, "audit-count"),
+    log: path.join(fixture.root, "audit.log"),
+  };
+}
+
+function auditInvocations(fixture) {
+  const { counter } = auditStubPaths(fixture);
+  return fs.existsSync(counter) ? Number(fs.readFileSync(counter, "utf8").trim()) : 0;
+}
+
+test("local-build keeps the fast path when the first accessibility scan finds elements", (t) => {
+  const fixture = makeFixture(t, { withAudit: true });
+  const stub = auditStubPaths(fixture);
+  const result = runLocalBuild(fixture, {
+    environment: { AUDIT_STUB_COUNTER: stub.counter, AUDIT_STUB_LOG: stub.log, AUDIT_STUB_MODE: "ok" },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(auditInvocations(fixture), 1);
+  const commands = fs.readFileSync(fixture.xcrunLog, "utf8");
+  assert.equal((commands.match(/simctl launch /g) ?? []).length, 1);
+  assert.doesNotMatch(commands, /simctl terminate/);
+});
+
+test("local-build rescans after an empty accessibility tree and passes once the app renders", (t) => {
+  const fixture = makeFixture(t, { withAudit: true });
+  const stub = auditStubPaths(fixture);
+  const result = runLocalBuild(fixture, {
+    environment: { AUDIT_STUB_COUNTER: stub.counter, AUDIT_STUB_LOG: stub.log, AUDIT_STUB_MODE: "recover" },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(auditInvocations(fixture), 2);
+  assert.match(result.stdout, /interactive elements have identifiers/);
+  const commands = fs.readFileSync(fixture.xcrunLog, "utf8");
+  assert.match(commands, /simctl terminate 00000000-0000-0000-0000-000000000001 com\.2pac\.parentodo\.dev/);
+  assert.equal((commands.match(/simctl launch /g) ?? []).length, 2);
+});
+
+test("local-build fails the gate when the accessibility audit tool is unavailable", (t) => {
+  const fixture = makeFixture(t, { withAudit: true });
+  const stub = auditStubPaths(fixture);
+  const result = runLocalBuild(fixture, {
+    environment: { AUDIT_STUB_COUNTER: stub.counter, AUDIT_STUB_LOG: stub.log, AUDIT_STUB_MODE: "unavailable" },
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /audit unavailable: axe describe-ui failed/);
+  assert.match(result.stdout + result.stderr, /accessibility audit unavailable/);
+  assert.doesNotMatch(result.stdout, /waiting for the first frame and relaunching/);
+  assert.equal(auditInvocations(fixture), 1);
+  const commands = fs.readFileSync(fixture.xcrunLog, "utf8");
+  assert.equal((commands.match(/simctl launch /g) ?? []).length, 1);
+});
+
+test("local-build fails the gate when the accessibility tree is still empty after relaunch", (t) => {
+  const fixture = makeFixture(t, { withAudit: true });
+  const stub = auditStubPaths(fixture);
+  const result = runLocalBuild(fixture, {
+    environment: { AUDIT_STUB_COUNTER: stub.counter, AUDIT_STUB_LOG: stub.log, AUDIT_STUB_MODE: "empty" },
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /fewer than 3 interactive elements/);
+  assert.match(result.stdout + result.stderr, /\.accessibility-audit-report\.json/);
+  assert.equal(auditInvocations(fixture), 2);
+  const commands = fs.readFileSync(fixture.xcrunLog, "utf8");
+  assert.equal((commands.match(/simctl launch /g) ?? []).length, 2);
+});
+
 test("missing Simulator GUI does not bypass required simctl install and launch", (t) => {
   const fixture = makeFixture(t);
   const result = runLocalBuild(fixture, { environment: { FAIL_SIMULATOR_GUI: "1" } });
@@ -468,6 +573,80 @@ test("the UI pass runs on its own scheme at a non-zero emulator offset", (t) => 
   assert.match(calls[2], /PARENTODO_EMULATOR_PORT_OFFSET=80/);
   assert.match(calls[0], /-scheme Parentodo -testPlan Parentodo/);
   assert.match(calls[1], /-scheme Parentodo -testPlan Parentodo/);
+});
+
+function runEmulatorLib(t, { mode = "reuse", runningOffset = 0, desiredOffset = 0, environment = {} } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-emulator-reuse-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const repo = path.join(root, "repo");
+  const binDir = path.join(root, "bin");
+  fs.mkdirSync(repo);
+  fs.mkdirSync(binDir);
+  writeExecutable(path.join(binDir, "lsof"), "#!/bin/bash\nexit 1\n");
+  const harness = path.join(root, "harness.sh");
+  fs.writeFileSync(harness, `#!/bin/bash
+set -euo pipefail
+LIB="$1"; REPO="$2"; MODE="$3"; RUNNING_OFFSET="$4"; DESIRED_OFFSET="$5"
+LOG_PREFIX="[emu-test]"
+# shellcheck disable=SC1090
+source "$LIB"
+REPO="$(cd "$REPO" && pwd -P)"
+_emu_init_scope "$REPO"
+if [ "$MODE" = "init" ]; then
+  printf 'OFFSET=%s\\n' "$EMU_PORT_OFFSET"
+  exit 0
+fi
+EMU_PORT_OFFSET="$DESIRED_OFFSET"
+_emu_apply_ports
+mkdir -p "$EMU_STATE_DIR"
+emulators_running() { return 0; }
+emulator_pid_is_owned() { return 0; }
+_emu_config_identity() { printf 'test-config'; }
+acquire_emulator_lock() { return 0; }
+release_emulator_lock() { :; }
+printf '%s\\n' "$$" > "$EMU_PID_FILE"
+printf '%s\\n' "$RUNNING_OFFSET" > "$EMU_STATE_DIR/offset"
+printf '%s\\n' "$REPO" > "$EMU_REPO_FILE"
+_emu_config_identity > "$EMU_CONFIG_FILE"
+start_or_reuse_emulators "$REPO"
+`, { mode: 0o755 });
+  const env = { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH}`, ...environment };
+  delete env.PARENTODO_EMULATOR_PORT_OFFSET;
+  Object.assign(env, environment);
+  return spawnSync(
+    "bash",
+    [harness, path.join(__dirname, "emulator-lib.sh"), repo, mode, String(runningOffset), String(desiredOffset)],
+    { encoding: "utf8", env },
+  );
+}
+
+test("emulator reuse accepts a running suite at the run's port offset", (t) => {
+  const result = runEmulatorLib(t, { runningOffset: 10, desiredOffset: 10 });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /reusing verified suite/);
+});
+
+test("emulator reuse refuses a running suite at a lower port offset", (t) => {
+  const result = runEmulatorLib(t, { runningOffset: 0, desiredOffset: 10 });
+  assert.notEqual(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Refusing to reuse/);
+  assert.doesNotMatch(result.stdout, /reusing verified suite/);
+});
+
+test("emulator reuse refuses a running suite at a higher port offset", (t) => {
+  const result = runEmulatorLib(t, { runningOffset: 10, desiredOffset: 0 });
+  assert.notEqual(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Refusing to reuse/);
+  assert.doesNotMatch(result.stdout, /reusing verified suite/);
+});
+
+test("the build slot's port offset is the emulator offset for the run", (t) => {
+  const result = runEmulatorLib(t, {
+    mode: "init",
+    environment: { PARENTODO_EMULATOR_PORT_OFFSET: "10" },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /OFFSET=10/);
 });
 
 test("the UI pass keeps its own scheme and the default ports at offset zero", (t) => {
