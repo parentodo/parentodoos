@@ -11,9 +11,6 @@ enum TodoRepositoryMutationError: Error, Sendable {
 /// A retryable replay failure whose intent is still queued for the drain. The
 /// caller must surface the pending retry instead of a lost change.
 struct TodoMutationQueuedForRetry: LocalizedError, CustomStringConvertible, Sendable {
-    let code: TodoMutationErrorCode
-    let underlyingDescription: String
-
     var errorDescription: String? {
         AppStrings.common(
             "app.error.queued_retry",

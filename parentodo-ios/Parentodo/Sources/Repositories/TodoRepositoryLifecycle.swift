@@ -88,11 +88,8 @@ extension TodoRepository {
             return try await replay(operation)
         } catch {
             guard let code = Self.retryCode(for: error) else { throw error }
-            CrashLogger.log("[TodoRepo] operation queued for retry: \(operation.id) \(error)")
-            throw TodoMutationQueuedForRetry(
-                code: code,
-                underlyingDescription: error.localizedDescription
-            )
+            CrashLogger.log("[TodoRepo] operation queued for retry: \(operation.id) \(code.rawValue) \(error)")
+            throw TodoMutationQueuedForRetry()
         }
     }
 

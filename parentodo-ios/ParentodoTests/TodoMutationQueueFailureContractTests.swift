@@ -21,11 +21,16 @@ struct TodoMutationQueueFailureContractTests {
         do {
             _ = try await repo.enqueueAndReplay(operation)
             Issue.record("Expected the network failure to surface to the caller")
+        } catch let error as TodoMutationQueuedForRetry {
+            let message = error.localizedDescription
+            #expect(message == AppStrings.common(
+                "app.error.queued_retry",
+                defaultValue: "This change could not be applied yet. It is saved and will retry automatically."
+            ))
+            #expect(message.localizedCaseInsensitiveContains("saved"))
+            #expect(message.localizedCaseInsensitiveContains("retry"))
         } catch {
-            #expect(
-                error.localizedDescription.localizedCaseInsensitiveContains("retry"),
-                "The surfaced message must say the queued change will retry, got: \(error.localizedDescription)"
-            )
+            Issue.record("Unexpected error type: \(error)")
         }
 
         #expect(enqueued.map(\.id) == [operation.id])
