@@ -3,9 +3,9 @@ import Testing
 @testable import Parentodo
 
 /// Pins the Firestore wire shape of a pinned `ShiftIntent` for the shift transaction path.
-/// `docs/data-model-decisions.md` §5.1 specifies `start`/`end`; `firestore.rules`
-/// `validShiftIntent` (lines 185-192) requires `window_start`/`window_end`. This test pins the
-/// documented client shape and rejects the rules shape, so the divergence stays visible.
+/// `docs/data-model-decisions.md` §5.1 specifies `start`/`end`, and `firestore.rules`
+/// `validShiftIntent` requires `start`, `end` and `precision` for a pinned intent, so this test
+/// keeps the encoder, the documented shape and the rules aligned on that one shape.
 @Suite("Schedule shift — pinned intent wire contract")
 struct ScheduleShiftWireContractTests {
     @Test("pinned ShiftIntent round-trips through the transaction encoder and decoder")
