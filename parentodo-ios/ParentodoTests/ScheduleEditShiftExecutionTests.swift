@@ -254,6 +254,44 @@ struct ScheduleEditShiftExecutionTests {
         #expect(repo.capturedExpectedUpdatedAtByTodoId == [:])
     }
 
+    @Test("solo pinned shift persists a pinned intent and shows the shifted window optimistically", ProcessWideStateSerialized())
+    @MainActor func soloPinnedShiftPersistsPinnedIntentAndOptimisticWindow() async throws {
+        let target = makeScheduleEditTodo(guideId: "guide-1", windowStart: "2026-06-01", windowEnd: "2026-06-07")
+        let repo = MockTodoRepository()
+        let store = FamilyDataStore(
+            todoRepo: repo,
+            familyRepo: MockFamilyRepository(),
+            userRepo: MockUserRepository()
+        )
+        seedActor(in: store)
+        store.todos = [target]
+        var optimistic: Todo?
+        repo.chainShiftHandler = {
+            optimistic = store.todos.first { $0.id == target.id }
+            var committed = target
+            committed.windowStart = "2026-06-04"
+            committed.windowEnd = "2026-06-10"
+            committed.shiftIntent = .pinned(start: "2026-06-04", end: "2026-06-10", precision: .week)
+            return [committed]
+        }
+
+        let vm = ScheduleEditViewModel(todo: target, store: store)
+        vm.sheetStep = .shiftModeSelect
+        vm.selectedShiftMode = .soloPinned
+        vm.adjustDays(3)
+        await vm.executeShift(mode: .soloPinned)
+
+        let row = try #require(optimistic, "the optimistic row must exist while the transaction is in flight")
+        #expect(row.windowStart == "2026-06-04")
+        #expect(row.windowEnd == "2026-06-10")
+        #expect(row.shiftIntent == .pinned(start: "2026-06-04", end: "2026-06-10", precision: .week))
+        #expect(repo.chainShiftTransactionCalled)
+        #expect(repo.capturedChainShiftMode == .soloPinned)
+        #expect(repo.capturedChainShiftOffset?.day == 3)
+        #expect(vm.isDismissed)
+        #expect(store.todos.first?.windowStart == "2026-06-04")
+    }
+
     /// A custom Todo that exists only as its queued create operation is rendered from
     /// `mergedTodos`, so it carries no committed revision. A shift must stop with the
     /// still-saving message the toggle and lifecycle paths already use, never build a

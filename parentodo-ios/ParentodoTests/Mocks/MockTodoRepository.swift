@@ -213,6 +213,7 @@ final class MockTodoRepository: TodoRepositoryProtocol {
     var capturedChainShiftTargetTodoId: String?
     var capturedChainShiftAffectedTodoIds: [String] = []
     var capturedChainShiftOffset: DateComponents?
+    var capturedChainShiftMode: TodoShiftMode?
     var capturedExpectedUpdatedAtByTodoId: [String: Date] = [:]
     var chainShiftTransactionError: Error?
     var chainShiftHandler: (@MainActor () async throws -> [Todo])?
@@ -237,6 +238,7 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         capturedChainShiftTargetTodoId = payload.targetTodoId
         capturedChainShiftAffectedTodoIds = payload.affectedTodoIds
         capturedChainShiftOffset = payload.offset
+        capturedChainShiftMode = payload.mode
         capturedExpectedUpdatedAtByTodoId = payload.expectedUpdatedAtByTodoId
         capturedActorMemberId = payload.actorMemberId
         if let chainShiftHandler { return try await chainShiftHandler() }
