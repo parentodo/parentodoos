@@ -123,6 +123,10 @@ struct ScheduleEditSheetRenderTests {
                     >= stepperLabelWidth(label: "1 month", size: size) + chrome - 0.5,
                 "label width at \(size)"
             )
+            #expect(
+                stepperRowWidth(label: "1 month", size: size) <= 353,
+                "row still fits the sheet at \(size)"
+            )
         }
     }
 
