@@ -1,6 +1,6 @@
 import Foundation
 
-/// Pure rules shared by the durable queue and the optimistic row overlay.
+/// Pure rules for the optimistic row overlay.
 enum TodoMutationProjectionPolicy {
     static func belongsToActor(
         _ operation: TodoMutationOperation,

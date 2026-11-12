@@ -21,7 +21,7 @@ struct TodoMutationProjectionPolicyTests {
     @Test("a custom create captured three days ago produces no projected row")
     @MainActor func expiredCustomCaptureDoesNotProject() {
         let store = makeStore(actorUID: "user-1")
-        let capturedToday = CivilDatePolicy.format(now.addingTimeInterval(-3 * 86_400))
+        let capturedToday = deviceDay(offset: -3)
 
         let merged = store.mergedTodos(
             authoritativeTodos: [],
@@ -45,7 +45,7 @@ struct TodoMutationProjectionPolicyTests {
         #expect(
             customStore.mergedTodos(
                 authoritativeTodos: [],
-                operations: [makeCustomOperation(actorUID: "user-1", today: CivilDatePolicy.format(now))]
+                operations: [makeCustomOperation(actorUID: "user-1", today: deviceDay(offset: 0))]
             ).count == 1
         )
     }
@@ -58,15 +58,23 @@ struct TodoMutationProjectionPolicyTests {
 
         let stale = makeCustomOperation(
             actorUID: "user-1",
-            today: CivilDatePolicy.format(now.addingTimeInterval(-3 * 86_400))
+            today: deviceDay(offset: -3)
         )
         #expect(TodoMutationProjectionPolicy.rejectsExpiredCapture(stale, now: now))
         #expect(
             !TodoMutationProjectionPolicy.rejectsExpiredCapture(
                 stale,
-                now: now.addingTimeInterval(-3 * 86_400)
+                now: deviceDate(offset: -3)
             )
         )
+    }
+
+    private func deviceDate(offset: Int) -> Date {
+        ScheduleResolver.gregorianCalendar.date(byAdding: .day, value: offset, to: now) ?? now
+    }
+
+    private func deviceDay(offset: Int) -> String {
+        deviceDate(offset: offset).isoDateString
     }
 
     @MainActor
