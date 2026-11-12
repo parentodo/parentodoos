@@ -1,0 +1,83 @@
+import Foundation
+import Testing
+@testable import Parentodo
+
+@Suite("Todo mutation projection policy")
+struct TodoMutationProjectionPolicyTests {
+    private let now = Date()
+
+    @Test("a guide operation queued by another account produces no projected row")
+    @MainActor func foreignActorGuideOperationDoesNotProject() {
+        let store = makeStore(actorUID: "user-2")
+
+        let merged = store.mergedTodos(
+            authoritativeTodos: [],
+            operations: [makeGuideOperation()]
+        )
+
+        #expect(merged.isEmpty)
+    }
+
+    @Test("a custom create captured three days ago produces no projected row")
+    @MainActor func expiredCustomCaptureDoesNotProject() {
+        let store = makeStore(actorUID: "user-1")
+        let capturedToday = CivilDatePolicy.format(now.addingTimeInterval(-3 * 86_400))
+
+        let merged = store.mergedTodos(
+            authoritativeTodos: [],
+            operations: [makeCustomOperation(actorUID: "user-1", today: capturedToday)]
+        )
+
+        #expect(merged.isEmpty)
+    }
+
+    @Test("the signed-in actor's fresh operation still projects")
+    @MainActor func currentActorFreshOperationStillProjects() {
+        let guideStore = makeStore(actorUID: "user-1")
+        #expect(
+            guideStore.mergedTodos(
+                authoritativeTodos: [],
+                operations: [makeGuideOperation()]
+            ).count == 1
+        )
+
+        let customStore = makeStore(actorUID: "user-1")
+        #expect(
+            customStore.mergedTodos(
+                authoritativeTodos: [],
+                operations: [makeCustomOperation(actorUID: "user-1", today: CivilDatePolicy.format(now))]
+            ).count == 1
+        )
+    }
+
+    @MainActor
+    private func makeStore(actorUID: String) -> FamilyDataStore {
+        let store = FamilyDataStore(todoRepo: MockTodoRepository())
+        store.familyId = "test-fam"
+        store.currentUserId = actorUID
+        return store
+    }
+
+    private func makeCustomOperation(actorUID: String, today: String) -> TodoMutationOperation {
+        let payload = TodoCustomTodoCreatePayload(
+            title: "Buy milk",
+            memberIds: [],
+            subjectKind: .family,
+            guideId: nil,
+            windowStart: today,
+            windowEnd: today,
+            precision: .day,
+            dueAt: nil,
+            actorMemberId: "parent-1",
+            selection: TodoDateSelection(kind: .today),
+            today: today,
+            firstWeekday: 1
+        )
+        return TodoMutationOperation(
+            id: "operation-projection-\(actorUID)-\(today)",
+            familyId: "test-fam",
+            actorUID: actorUID,
+            payload: .customTodoCreate(payload)
+        )
+    }
+}
