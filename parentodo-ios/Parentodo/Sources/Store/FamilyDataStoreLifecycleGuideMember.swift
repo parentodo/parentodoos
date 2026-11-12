@@ -31,23 +31,20 @@ extension FamilyDataStore {
         guard let familyId else { throw FamilyDataStoreLifecycleError.familyUnavailable }
         let archivedAt = Date()
         let actorMemberId = try actorMemberId(for: userId)
-        let related = todos.filter { $0.subjectMemberId == memberId && $0.status.isActive }
         let service = TodoStatusTransitionService()
-        let archivedTodos = try related.map {
-            (id: $0.id, todo: try service.archive(todo: $0, actorMemberId: actorMemberId, now: archivedAt).todo)
-        }
+        // A member archive retires every live Todo, so done and skipped rows leave the parent surfaces too.
+        let archivedTodos = try Dictionary(uniqueKeysWithValues: todos
+            .filter { $0.subjectMemberId == memberId && !$0.status.isRemoved }
+            .map { todo in
+                (todo.id, try service.archive(todo: todo, actorMemberId: actorMemberId, now: archivedAt).todo)
+            })
 
         try await familyRepo.archiveMember(familyId: familyId, memberId: memberId, userId: userId, reason: reason)
 
         members = members.map {
             $0.id == memberId ? $0.lifecycleCopy(archivedAt: archivedAt, archivedBy: userId) : $0
         }
-        for index in todos.indices
-        where todos[index].subjectMemberId == memberId && todos[index].status.isActive {
-            if let archived = archivedTodos.first(where: { $0.id == todos[index].id })?.todo {
-                todos[index] = archived
-            }
-        }
+        todos = todos.map { archivedTodos[$0.id] ?? $0 }
     }
 
     func restoreMember(memberId: String, restoreTodos: Bool) async throws {
@@ -63,6 +60,20 @@ extension FamilyDataStore {
         )
         members = members.map {
             $0.id == memberId ? $0.lifecycleCopy(archivedAt: nil, archivedBy: nil) : $0
+        }
+        guard restoreTodos, let actorMemberId = try? currentActorMemberId() else { return }
+        let restoredAt = Date()
+        let service = TodoStatusTransitionService()
+        // The server restores the same rows; mirroring it returns the list and counts without a snapshot.
+        todos = todos.map { todo in
+            guard todo.subjectMemberId == memberId,
+                  let restored = try? service.restore(
+                      todo: todo,
+                      actorMemberId: actorMemberId,
+                      now: restoredAt
+                  ).todo
+            else { return todo }
+            return restored
         }
     }
 
