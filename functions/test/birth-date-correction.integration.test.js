@@ -103,15 +103,27 @@ async function clientUpdate(familyId, memberId, token, fields) {
   );
 }
 
-async function waitForOperation(familyRef, timeoutMs = 15000) {
+async function waitForTriggeredRecalculation(familyRef, todoDocId, timeoutMs = 15000) {
   const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
+  for (;;) {
     const snapshot = await familyRef.collection("lifecycleOperations")
       .where("type", "==", "member-anchor-recalc-v2").get();
-    if (!snapshot.empty) return snapshot.docs[0].data();
+    for (const document of snapshot.docs) {
+      const operation = document.data();
+      assert.notEqual(operation.state, "failedPermanent", "the member update trigger failed permanently");
+      const item = await familyRef.collection("lifecycleOperationTargets")
+        .doc(operation.operation_id).collection("items").doc("000000000000").get();
+      if (item.exists) {
+        const current = (await document.ref.get()).data();
+        assert.equal(item.data().targetId, todoDocId);
+        assert.equal(Number(current.targetCount), 1);
+        assert.equal(current.state, "generatingTargets");
+        return current;
+      }
+    }
+    if (Date.now() > deadline) assert.fail("the member update trigger did not generate a recalculation target");
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  assert.fail("member update did not enqueue an anchor recalculation");
 }
 
 async function runToTerminal(familyId, operationId) {
@@ -135,7 +147,7 @@ test("client birth_date correction recalculates a member whose anchors still hol
   });
   assert.equal(response.ok, true, `Firestore Rules rejected the correction: ${await response.text()}`);
 
-  const operation = await waitForOperation(familyRef);
+  const operation = await waitForTriggeredRecalculation(familyRef, todoDocId);
   assert.equal(await runToTerminal(familyId, operation.operation_id), "completed");
 
   const todo = (await familyRef.collection("todos").doc(todoDocId).get()).data();
@@ -155,7 +167,7 @@ test("client writes birth_date and the canonical birth_date anchor together", as
   });
   assert.equal(response.ok, true, `Firestore Rules rejected the correction: ${await response.text()}`);
 
-  const operation = await waitForOperation(familyRef);
+  const operation = await waitForTriggeredRecalculation(familyRef, todoDocId);
   assert.equal(await runToTerminal(familyId, operation.operation_id), "completed");
 
   const member = (await familyRef.collection("members").doc(childId).get()).data();
