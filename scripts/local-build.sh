@@ -440,12 +440,33 @@ else
 
   log "App running in simulator"
 
-  # Accessibility audit: check for missing identifiers on interactive elements
+  # Accessibility audit: check for missing identifiers on interactive elements.
+  # An empty tree means the app has not rendered yet, and the audit script treats
+  # that as a silent skip. Retry once after a relaunch; a second empty tree fails
+  # the gate instead of passing a skipped audit off as a success.
   AUDIT_SCRIPT="$IOS_DIR/scripts/accessibility-audit.sh"
   if [ -x "$AUDIT_SCRIPT" ]; then
+    run_accessibility_audit() {
+      AUDIT_OUTPUT="$(SRCROOT="$IOS_DIR" "$AUDIT_SCRIPT" --udid "$SIMULATOR_ID" 2>&1 || true)"
+      printf '%s\n' "$AUDIT_OUTPUT"
+      ! printf '%s\n' "$AUDIT_OUTPUT" | grep -Eq 'Only [0-9]+ interactive elements found'
+    }
+
     sleep 3  # Wait for app to render initial screen
     log "Running accessibility audit..."
-    SRCROOT="$IOS_DIR" "$AUDIT_SCRIPT" --udid "$SIMULATOR_ID" || true  # Never fail the build
+    if ! run_accessibility_audit; then
+      log "Accessibility tree was empty; waiting for the first frame and relaunching the app"
+      sleep 5
+      xcrun simctl terminate "$SIMULATOR_ID" com.2pac.parentodo.dev >/dev/null 2>&1 || true
+      xcrun simctl launch "$SIMULATOR_ID" com.2pac.parentodo.dev >/dev/null 2>&1 \
+        || log "WARN: app relaunch for the accessibility audit failed"
+      sleep 5
+      log "Re-running accessibility audit..."
+      if ! run_accessibility_audit; then
+        log "ERROR: accessibility audit found fewer than 3 interactive elements in both scans; the app did not render. Report: $IOS_DIR/.accessibility-audit-report.json" >&2
+        exit 1
+      fi
+    fi
   fi
 
 fi
