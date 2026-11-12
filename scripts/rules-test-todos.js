@@ -81,6 +81,20 @@ function guideSubscriptionCommit(subscriptionId, itemId) {
     { ...metadataTodo, memo: s("metadata-only"), updated_at: ts() }
   ));
   await expectDenied("client guide subscription write is denied", firestore("PATCH", `${root}/guideSubscriptions/birth-basic__child-1`, owner.idToken, guideSubscription()));
+  const resubscribeSubscriptionId = "resubscribe-guide__child-1";
+  const unsubscribedSubscription = guideSubscription({
+    guide_id: s("resubscribe-guide"),
+    guide_document_id: s("resubscribe-guide"),
+    unsubscribed_at: ts(new Date(Date.now() - 60000)),
+    active: b(false),
+  });
+  await seedAdmin(`${root}/guideSubscriptions/${resubscribeSubscriptionId}`, unsubscribedSubscription);
+  await expectAllowed("resubscribe clears unsubscribed_at and active", firestore(
+    "PATCH",
+    `${root}/guideSubscriptions/${resubscribeSubscriptionId}`,
+    owner.idToken,
+    { ...unsubscribedSubscription, unsubscribed_at: n(), active: b(true), updated_at: ts() }
+  ));
   const guideSubscriptionId = "us_ca_grade8_events__child-1";
   const guideTodoId = `${guideSubscriptionId}__us_ca_g8_01`;
   const atomicGuideSubscription = guideSubscription();
