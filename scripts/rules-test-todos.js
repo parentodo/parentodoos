@@ -95,6 +95,25 @@ function guideSubscriptionCommit(subscriptionId, itemId) {
     owner.idToken,
     { ...unsubscribedSubscription, unsubscribed_at: n(), active: b(true), updated_at: ts() }
   ));
+  const activeSubscriptionId = "resubscribe-active-guide__child-1";
+  const activeSubscription = guideSubscription({
+    guide_id: s("resubscribe-active-guide"),
+    guide_document_id: s("resubscribe-active-guide"),
+    active: b(true),
+  });
+  await seedAdmin(`${root}/guideSubscriptions/${activeSubscriptionId}`, activeSubscription);
+  await expectDenied("resubscribe cannot set active false while unsubscribed_at stays null", firestore(
+    "PATCH",
+    `${root}/guideSubscriptions/${activeSubscriptionId}`,
+    owner.idToken,
+    { ...activeSubscription, active: b(false), updated_at: ts() }
+  ));
+  await expectDenied("resubscribe of an active subscription is denied", firestore(
+    "PATCH",
+    `${root}/guideSubscriptions/${activeSubscriptionId}`,
+    owner.idToken,
+    { ...activeSubscription, updated_at: ts() }
+  ));
   const guideSubscriptionId = "us_ca_grade8_events__child-1";
   const guideTodoId = `${guideSubscriptionId}__us_ca_g8_01`;
   const atomicGuideSubscription = guideSubscription();
