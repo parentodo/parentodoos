@@ -346,4 +346,71 @@ struct OnboardingFlowViewModelExtendedTests {
         #expect(vm.joinErrorIsRetryable == false)
         #expect(vm.isCreatingFamily == false)
     }
+
+    @Test("adoption keeps duplicate submission blocked until context preparation ends")
+    @MainActor func alreadyInFamilyAdoptionBlocksDuplicateSubmit() async {
+        let user = MockUserRepository()
+        user.stubbedFamilyId = "existing-family"
+        let gate = AdoptionGate()
+        user.fetchFamilyIdGate = { await gate.hold() }
+        let family = MockFamilyRepository()
+        family.stubbedJoinFamilyError = InviteError.alreadyInFamily
+        let store = FamilyDataStore(todoRepo: MockTodoRepository())
+        let vm = OnboardingFlowViewModel(
+            userRepository: user,
+            familyRepository: family,
+            familyDataStore: store,
+            inviteToken: "tok",
+            inviteFamilyId: "fam"
+        )
+
+        var successCalled = false
+        let task = vm.completeOnboarding(
+            uid: "uid-b",
+            onboardingState: OnboardingState(),
+            onSuccess: { successCalled = true },
+            onCrash: { _, _ in }
+        )
+        await gate.waitUntilHeld()
+
+        #expect(vm.isCreatingFamily == true)
+        #expect(successCalled == false)
+        #expect(vm.completeOnboarding(
+            uid: "uid-b",
+            onboardingState: OnboardingState(),
+            onSuccess: {},
+            onCrash: { _, _ in }
+        ) == nil)
+
+        gate.release()
+        await task?.value
+
+        #expect(store.familyId == "existing-family")
+        #expect(successCalled == true)
+        #expect(vm.isCreatingFamily == false)
+    }
+}
+
+@MainActor
+private final class AdoptionGate {
+    private var held = false
+    private var heldWaiter: CheckedContinuation<Void, Never>?
+    private var releaseWaiter: CheckedContinuation<Void, Never>?
+
+    func hold() async {
+        held = true
+        heldWaiter?.resume()
+        heldWaiter = nil
+        await withCheckedContinuation { releaseWaiter = $0 }
+    }
+
+    func waitUntilHeld() async {
+        guard !held else { return }
+        await withCheckedContinuation { heldWaiter = $0 }
+    }
+
+    func release() {
+        releaseWaiter?.resume()
+        releaseWaiter = nil
+    }
 }
