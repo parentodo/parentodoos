@@ -18,6 +18,7 @@
 - `review-receipt.sh`: 독립 리뷰 영수증 게이트. `record --range <base>..<head> --reviewer <name> --verdict APPROVE|REQUEST_CHANGES --report <path>`가 `<git-common-dir>/parentodo-review-receipts/<head-sha>.json`을 쓰고, `verify [--base <sha>] [<rev>]`와 `verify-merge`가 APPROVE 영수증이 범위를 덮는지 확인한다. 테스트는 `scripts/review-receipt.test.js`.
 - `git-hooks/pre-merge-commit`: 리뷰 영수증 없이는 merge commit을 만들지 못하게 막는다. `scripts/install-git-hooks.sh`가 `core.hooksPath=scripts/git-hooks`를 설정하며 재실행해도 안전하다.
 - `check-review-receipts.sh <base>..<head>`: 훅을 쓸 수 없는 CI/`--no-verify` 경로에서 같은 검증을 수행한다. 리뷰 영수증을 다른 체크아웃에서 가져올 때는 `PARENTODO_REVIEW_RECEIPTS_DIR`을 쓴다.
+- **영수증 순서 규칙**: 영수증의 base 는 그 레인 head 의 **조상**이어야 검증을 통과한다. 그러므로 `git merge dev/build` → 병합된 트리에서 green → `record --range dev/build..HEAD` 순서를 지킨다. 병합 전에 기록하면 형식은 맞지만 존재하지 않는 diff 범위를 주장해 훅이 거부한다(2026-11-12 `birth` 레인에서 실제 발생). dev/build 가 여러 번 움직이는 병렬 라운드에서 이 순서를 어기기 쉽다.
 - `xcodebuild-test.sh`: 지정 테스트 실행의 유일한 통로. `-only-testing:Target/Suite` 의 Suite 를 `parentodo-ios/ParentodoTests` 의 실제 struct/class 이름과 대조해 매칭이 없으면 exit 4 로 멈추고 가까운 이름을 제시한다. 같은 DerivedData 를 쓰는 살아있는 xcodebuild 가 있으면 exit 3, 로그에 실행 개수가 없거나 0이면 exit 5. 성공하면 `EXECUTED=<n> RESULT=pass|fail` 을 출력한다. 테스트는 `scripts/xcodebuild-test.test.js`.
 
 ## 규칙

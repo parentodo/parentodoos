@@ -137,6 +137,7 @@ struct SettingFamilySection: View {
     let onRestore: (FamilyMemberInfo) -> Void
     let onLeave: (FamilyMemberInfo) -> Void
     let onArchive: (FamilyMemberInfo) -> Void
+    let onSaveBirthDate: (FamilyMemberInfo, Date) -> Void
 
     var body: some View {
         SettingSectionCard(
@@ -164,7 +165,8 @@ struct SettingFamilySection: View {
                         onRestore: onRestore,
                         currentUserID: currentUserID,
                         onLeave: onLeave,
-                        onArchive: onArchive
+                        onArchive: onArchive,
+                        onSaveBirthDate: onSaveBirthDate
                     )
                 }
             }
@@ -179,6 +181,9 @@ private struct SettingFamilyMemberRow: View {
     let currentUserID: String?
     let onLeave: (FamilyMemberInfo) -> Void
     let onArchive: (FamilyMemberInfo) -> Void
+    let onSaveBirthDate: (FamilyMemberInfo, Date) -> Void
+
+    @State private var isEditingBirthDate = false
 
     var body: some View {
         HStack(spacing: DSSpacing.gapMd) {
@@ -197,9 +202,20 @@ private struct SettingFamilyMemberRow: View {
             }
 
             Spacer()
+            if member.isChild && !member.isArchived {
+                SettingOrderButton(
+                    systemImage: "calendar",
+                    accessibilityLabel: AppStrings.onboarding(
+                        "onboarding.child_profile.date.birthday", defaultValue: "Birth date"
+                    )
+                ) { isEditingBirthDate = true }
+            }
             lifecycleButton
         }
         .frame(height: SettingSectionLayout.rowHeight)
+        .sheet(isPresented: $isEditingBirthDate) {
+            SettingBirthDateEditSheet(member: member, onSave: { onSaveBirthDate(member, $0) })
+        }
     }
 
     @ViewBuilder
@@ -216,6 +232,43 @@ private struct SettingFamilyMemberRow: View {
                     onLeave(member)
                 } else {
                     onArchive(member)
+                }
+            }
+        }
+    }
+}
+
+private struct SettingBirthDateEditSheet: View {
+    let member: FamilyMemberInfo
+    let onSave: (Date) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var date: Date
+
+    init(member: FamilyMemberInfo, onSave: @escaping (Date) -> Void) {
+        self.member = member
+        self.onSave = onSave
+        _date = State(initialValue: member.birthDate ?? Date())
+    }
+
+    var body: some View {
+        NavigationStack {
+            DatePicker(
+                AppStrings.onboarding("onboarding.child_profile.date.birthday", defaultValue: "Birth date"),
+                selection: $date,
+                in: ...Date(),
+                displayedComponents: .date
+            )
+            .datePickerStyle(.wheel)
+            .labelsHidden()
+            .padding(DSSpacing.componentPaddingXMd)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .navigationTitle(member.name)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(AppStrings.common("app.action.cancel", defaultValue: "Cancel")) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(AppStrings.common("app.action.save", defaultValue: "Save")) { onSave(date); dismiss() }
                 }
             }
         }

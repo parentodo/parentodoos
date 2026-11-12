@@ -96,6 +96,7 @@ function anchorFromAnchors(member, kind, memberId) {
 
 function resolveMemberAnchorDate(member, kind, memberId) {
   const explicit = anchorFromAnchors(member, kind, memberId);
+  if (kind === "birth_date") return toDate(member.birth_date) || explicit;
   if (explicit) return explicit;
   if (kind === "birth_date" || kind === "due_date") return toDate(member.birth_date);
   if (kind === "school_entry_date") {
