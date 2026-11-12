@@ -1,0 +1,83 @@
+#!/bin/bash
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_TOPLEVEL="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null)"
+if [ -z "$REPO_TOPLEVEL" ]; then REPO_TOPLEVEL="$(cd "$SCRIPT_DIR/.." && pwd)"; fi
+TESTS_DIR="$REPO_TOPLEVEL/parentodo-ios/ParentodoTests"
+
+usage() {
+  cat <<'EOF'
+usage: xcodebuild-test.sh -destination <dest> -derivedDataPath <path> -only-testing:Target/Suite [...] -- [extra xcodebuild args]
+
+Validates every -only-testing suite against the real test type names before building, refuses a
+DerivedData path that a live xcodebuild is already using, and fails the run when the log reports
+zero executed tests. Exit 4 means the selector matched no type, exit 5 means zero tests ran.
+EOF
+}
+
+selectors=()
+xcode_args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -only-testing:*) selectors+=("${1#-only-testing:}"); xcode_args+=("$1") ;;
+    --) shift; xcode_args+=("$@"); break ;;
+    -h|--help) usage; exit 0 ;;
+    *) xcode_args+=("$1") ;;
+  esac
+  shift
+done
+
+if [ ${#selectors[@]} -eq 0 ]; then
+  echo "xcodebuild-test: pass at least one -only-testing:Target/Suite; a full-suite run belongs to local-build.sh" >&2
+  exit 2
+fi
+
+type_names="$(grep -rhoE '^(struct|final class|class) [A-Za-z_][A-Za-z0-9_]*' "$TESTS_DIR" 2>/dev/null | awk '{print $NF}' | sort -u)"
+[ -n "$type_names" ] || { echo "xcodebuild-test: no test types found under $TESTS_DIR" >&2; exit 2; }
+
+missing=0
+for selector in "${selectors[@]}"; do
+  suite="${selector#*/}"
+  suite="${suite%%/*}"
+  if ! grep -qx "$suite" <<<"$type_names"; then
+    echo "xcodebuild-test: '$suite' matches no test type under ParentodoTests." >&2
+    echo "  Selectors take a struct/class name, not a file name." >&2
+    case_insensitive="$(grep -ix "$suite" <<<"$type_names" || true)"
+    [ -n "$case_insensitive" ] && echo "  Did you mean: $case_insensitive" >&2
+    close="$(grep -i "$(sed 's/Tests$//' <<<"$suite" | cut -c1-6)" <<<"$type_names" | head -5 | tr '\n' ' ')"
+    [ -n "$close" ] && echo "  Near misses: $close" >&2
+    missing=1
+  fi
+done
+[ "$missing" -eq 0 ] || exit 4
+
+dd_path=""
+for ((i = 0; i < ${#xcode_args[@]}; i++)); do
+  [ "${xcode_args[$i]}" = "-derivedDataPath" ] && dd_path="${xcode_args[$((i + 1))]:-}"
+done
+if [ -n "$dd_path" ] && [ -d "$dd_path/Build/Intermediates.noindex/XCBuildData" ]; then
+  holder="$(pgrep -f -- "derivedDataPath $dd_path" | head -1)"
+  if [ -n "$holder" ]; then
+    echo "xcodebuild-test: $dd_path is in use by pid $holder; a second build on one DerivedData locks build.db" >&2
+    exit 3
+  fi
+fi
+
+log="$(mktemp -t xcodebuild-test)"
+xcodebuild test "${xcode_args[@]}" 2>&1 | tee "$log"
+status=${PIPESTATUS[0]}
+
+executed="$(grep -aoE 'Executed [0-9]+ test|Test run with [0-9]+ test' "$log" | tail -1 | grep -oE '[0-9]+')"
+if [ -z "$executed" ]; then
+  echo "xcodebuild-test: the log reports no executed-test count, so this run proves nothing (xcodebuild exit $status)" >&2
+  rm -f "$log"; exit 5
+fi
+if [ "$executed" -eq 0 ]; then
+  echo "xcodebuild-test: 0 tests executed; the selector matched nothing. xcodebuild exit $status" >&2
+  rm -f "$log"; exit 5
+fi
+
+echo "EXECUTED=$executed RESULT=$([ "$status" -eq 0 ] && echo pass || echo fail)"
+rm -f "$log"
+exit "$status"
