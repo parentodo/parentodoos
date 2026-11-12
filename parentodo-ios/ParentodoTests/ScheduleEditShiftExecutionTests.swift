@@ -254,4 +254,115 @@ struct ScheduleEditShiftExecutionTests {
         #expect(repo.capturedExpectedUpdatedAtByTodoId == [:])
     }
 
+    /// A custom Todo that exists only as its queued create operation is rendered from
+    /// `mergedTodos`, so it carries no committed revision. A shift must stop with the
+    /// still-saving message the toggle and lifecycle paths already use, never build a
+    /// chain payload with an empty revision map.
+    @Test("shift on a custom Todo projected from its create operation reports still-saving", ProcessWideStateSerialized())
+    @MainActor func customShiftOnProjectedCreateReportsStillSaving() async throws {
+        let repo = MockTodoRepository()
+        let store = FamilyDataStore(
+            todoRepo: repo,
+            familyRepo: MockFamilyRepository(),
+            userRepo: MockUserRepository()
+        )
+        store.familyId = "fam-1"
+        seedActor(in: store)
+        let operation = makeProjectedCustomTodoCreateOperation()
+        store.mutationOperations = [operation]
+        let projected = store.mergedTodos(authoritativeTodos: [], operations: [operation])
+        store.todos = projected
+        let row = try #require(projected.first)
+        #expect(row.updatedAt == nil)
+
+        await store.applyCustomShift(todoId: row.id, newStartDate: "2026-12-01")
+
+        #expect(store.lastError == FamilyDataStore.customTodoStillSavingMessage)
+        #expect(!repo.chainShiftTransactionCalled)
+        #expect(store.todos.first?.windowStart == "2026-11-01")
+    }
+
+    /// The reported tap: a committed custom Todo gets +1 month from the Confirm button.
+    @Test("confirm applies a one month shift to a committed custom Todo", ProcessWideStateSerialized())
+    @MainActor func confirmAppliesOneMonthShiftToCommittedCustomTodo() async throws {
+        let target = makeCommittedCustomTodo()
+        var committed = target
+        committed.windowStart = "2026-12-01"
+        committed.windowEnd = "2026-12-10"
+        committed.shiftIntent = .pinned(start: "2026-12-01", end: "2026-12-10", precision: .monthPortion)
+        let repo = MockTodoRepository()
+        repo.chainShiftTransactionResult = [committed]
+        let store = FamilyDataStore(
+            todoRepo: repo,
+            familyRepo: MockFamilyRepository(),
+            userRepo: MockUserRepository()
+        )
+        seedActor(in: store)
+        store.todos = [target]
+
+        let vm = ScheduleEditViewModel(todo: target, store: store)
+        vm.adjustMonths(1)
+        vm.confirmDateSelection()
+        try await waitForRepositoryCompletion("custom month shift", timeout: 10) {
+            repo.chainShiftTransactionCalled && !vm.isLoading
+        }
+
+        #expect(vm.errorMessage == nil)
+        #expect(vm.isDismissed)
+        #expect(store.lastError == nil)
+        #expect(store.todos.first?.windowStart == "2026-12-01")
+        #expect(store.todos.first?.windowEnd == "2026-12-10")
+        #expect(repo.capturedChainShiftOffset?.day == 30)
+        #expect(repo.capturedExpectedUpdatedAtByTodoId.keys.contains(target.id))
+    }
+
+}
+
+@MainActor
+private func makeProjectedCustomTodoCreateOperation() -> TodoMutationOperation {
+    let payload = TodoCustomTodoCreatePayload(
+        title: "meet my brother",
+        memberIds: [],
+        subjectKind: .family,
+        guideId: nil,
+        windowStart: "2026-11-01",
+        windowEnd: "2026-11-10",
+        precision: .monthPortion,
+        dueAt: nil,
+        actorMemberId: "parent-1",
+        selection: TodoDateSelection(kind: .month, year: 2026, month: 11, portion: .early),
+        today: "2026-11-12",
+        firstWeekday: 1
+    )
+    return TodoMutationOperation(
+        id: "operation-projected-custom",
+        familyId: "fam-1",
+        actorUID: "user-1",
+        payload: .customTodoCreate(payload),
+        createdAt: Date(timeIntervalSince1970: 1_700_000_000)
+    ).withServerState(
+        state: .acknowledged,
+        attemptCount: 1,
+        lastErrorCode: nil,
+        updatedAt: Date(timeIntervalSince1970: 1_700_000_001)
+    )
+}
+
+private func makeCommittedCustomTodo() -> Todo {
+    Todo(
+        id: "custom-meet-brother",
+        title: "meet my brother",
+        subjectKindOverride: .family,
+        sortOrder: 1,
+        windowStart: "2026-11-01",
+        windowEnd: "2026-11-10",
+        precision: .monthPortion,
+        dueAt: nil,
+        memo: nil,
+        status: .pending,
+        updatedAt: Date(timeIntervalSince1970: 1_700_000_000),
+        completedAt: nil,
+        taskType: nil,
+        createdAt: Date(timeIntervalSince1970: 1_699_000_000)
+    )
 }
