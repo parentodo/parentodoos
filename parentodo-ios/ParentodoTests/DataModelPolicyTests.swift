@@ -1,4 +1,5 @@
 import Foundation
+import FirebaseFirestore
 import Testing
 @testable import Parentodo
 
@@ -198,6 +199,17 @@ struct DataModelPolicyTests {
         #expect(subscription.guideVersion == 3)
         #expect(subscription.pendingUpgradeTo == 4)
         #expect(subscription.subjectMemberId == "child-1")
+    }
+
+    @Test("Resubscribe only clears a subscription that is unsubscribed")
+    func guideSubscriptionResubscribeDecision() {
+        // H7b: an active subscription is left untouched, an unsubscribed one is restored.
+        #expect(!TodoRepository.needsGuideSubscriptionResubscribe(nil))
+        #expect(!TodoRepository.needsGuideSubscriptionResubscribe(["guide_id": "guide-1"]))
+        #expect(!TodoRepository.needsGuideSubscriptionResubscribe(["unsubscribed_at": NSNull()]))
+        #expect(TodoRepository.needsGuideSubscriptionResubscribe([
+            "unsubscribed_at": Timestamp(date: Date(timeIntervalSince1970: 1_000))
+        ]))
     }
 
     @Test("GuideRecord uses subscription records instead of legacy assignee arrays")
