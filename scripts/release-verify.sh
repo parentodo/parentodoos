@@ -37,27 +37,10 @@ fi
 export PARENTODO_SIMULATOR_ID="$SIMULATOR_ID"
 log "simulator=$SIMULATOR_ID"
 
-EMULATORS_STARTED=0
-if ! lsof -nP -iTCP:8080 -sTCP:LISTEN >/dev/null 2>&1; then
-  log "starting the emulator suite"
-  ./scripts/local-dev.sh --emulators-only > "$RELEASE_EVIDENCE_DIR/emulators.log" 2>&1 &
-  EMULATORS_STARTED=1
-  for _ in $(seq 1 90); do
-    if lsof -nP -iTCP:8080 -sTCP:LISTEN >/dev/null 2>&1 \
-      && lsof -nP -iTCP:9099 -sTCP:LISTEN >/dev/null 2>&1; then break; fi
-    sleep 2
-  done
-  lsof -nP -iTCP:8080 -sTCP:LISTEN >/dev/null 2>&1 || fail "emulators did not come up"
-fi
-
-cleanup() {
-  if [ "$EMULATORS_STARTED" = "1" ]; then
-    log "stopping the emulator suite this run started"
-    ./scripts/local-dev.sh --stop >/dev/null 2>&1 || true
-  fi
-}
-trap cleanup EXIT
-
+# local_build starts and stops the emulator suite itself, on its own build-slot port
+# offset. A default-offset suite started here is refused by emulator-lib ("Refusing to
+# stop the running emulator suite: it uses port offset 0, but this run needs offset 10"),
+# so this script leaves the emulator lifecycle to the gate that needs it.
 run_gate() {
   local gate="$1"; shift
   log "gate=$gate start"
