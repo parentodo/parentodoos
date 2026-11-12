@@ -4,7 +4,10 @@ extension FamilyDataStore {
     @discardableResult
     func updateTodoDetails(_ id: String, title: String, memo: String?) -> Task<Void, Never>? {
         guard let familyId,
-              let index = todos.firstIndex(where: { $0.id == id }) else { return nil }
+              let index = todos.firstIndex(where: { $0.id == id }) else {
+            lastError = Self.todoUnavailableMessage
+            return nil
+        }
 
         lastError = nil
         guard requireCommittedCustomTodo(id), requireMutationReadiness(for: [id]) else { return nil }

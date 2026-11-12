@@ -484,6 +484,29 @@
         }
       }
     },
+    "home.lifecycle.edit": {
+      "comment": "Todo edit action.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編集"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "편집"
+          }
+        }
+      }
+    },
     "home.lifecycle.permanent_delete": {
       "comment": "Todo permanent delete action.",
       "localizations": {

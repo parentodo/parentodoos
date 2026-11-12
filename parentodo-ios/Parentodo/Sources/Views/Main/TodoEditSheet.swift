@@ -36,7 +36,7 @@ struct TodoEditSheet: View {
                 }
             }
             .accessibilityIdentifier("todo-edit-sheet")
-            .navigationTitle(AppStrings.home("home.lifecycle.edit", defaultValue: "Edit Todo"))
+            .navigationTitle(AppStrings.home("home.lifecycle.edit", defaultValue: "Edit"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
