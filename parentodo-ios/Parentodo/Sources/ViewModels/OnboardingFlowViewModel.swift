@@ -69,6 +69,7 @@ final class OnboardingFlowViewModel {
         guard !isCreatingFamily else { return nil }
         isCreatingFamily = true
         joinError = nil
+        joinErrorIsRetryable = true
 
         let childInputs = buildChildInputs(from: onboardingState)
 
@@ -95,6 +96,11 @@ final class OnboardingFlowViewModel {
                 try await userRepository.setOnboarded(uid: uid)
                 isCreatingFamily = false
                 onSuccess()
+            } catch InviteError.alreadyInFamily {
+                // A second device can submit join after the server already linked this
+                // account to a family; retrying the invite cannot succeed.
+                isCreatingFamily = false
+                await resumeExistingFamily(uid: uid, onSuccess: onSuccess, onCrash: onCrash)
             } catch let error as InviteError {
                 isCreatingFamily = false
                 joinError = errorMessage(for: error)
@@ -153,6 +159,29 @@ final class OnboardingFlowViewModel {
     }
 
     // MARK: - Private
+
+    private func resumeExistingFamily(
+        uid: String,
+        onSuccess: @escaping () -> Void,
+        onCrash: @escaping (Error, String) -> Void
+    ) async {
+        do {
+            guard let familyId = try await userRepository.fetchFamilyId(uid: uid) else {
+                joinError = errorMessage(for: .alreadyInFamily)
+                joinErrorIsRetryable = false
+                return
+            }
+            try await familyDataStore.prepareFamilyContext(familyId: familyId, uid: uid)
+            try await userRepository.setOnboarded(uid: uid)
+            onSuccess()
+        } catch {
+            joinError = AppStrings.onboarding(
+                "onboarding.error.generic",
+                defaultValue: "We couldn't finish setup. Check your connection and try again."
+            )
+            onCrash(error, "reopenExistingFamily")
+        }
+    }
 
     /// Returns FamilyCreationResult on create, or constructs one for join.
     private func submitFamily(
