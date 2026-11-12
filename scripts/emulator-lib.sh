@@ -349,6 +349,19 @@ start_or_reuse_emulators() {
         release_emulator_lock
         return 1
       fi
+      # Two slots in one worktree share this state dir. The lock only serializes
+      # the lookup, so a live stack at another offset belongs to the other slot:
+      # stopping it would kill that slot's run.
+      local partial_offset=""
+      if [ -f "$EMU_STATE_DIR/offset" ]; then
+        partial_offset=$(cat "$EMU_STATE_DIR/offset" 2>/dev/null || true)
+      fi
+      case "$partial_offset" in ''|*[!0-9]*) partial_offset="unknown" ;; esac
+      if [ "$partial_offset" != "$EMU_PORT_OFFSET" ]; then
+        _emu_log "ERROR: Refusing to stop the running emulator suite: it uses port offset $partial_offset, but this run needs offset $EMU_PORT_OFFSET. Stop it with scripts/local-dev.sh --stop and retry."
+        release_emulator_lock
+        return 1
+      fi
       _emu_log "Stopping verified partial emulator suite PID $partial_pid"
       stop_emulator_pid "$partial_pid" "$canonical_repo" || {
         release_emulator_lock
