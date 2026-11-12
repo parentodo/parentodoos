@@ -136,6 +136,12 @@ final class FailingMockTodoRepository: TodoRepositoryProtocol {
     func permanentlyDeleteTodo(familyId: String, todoId: String, actorMemberId: String) async throws {
         throw MockError()
     }
+    func updateCustomTodoDetails(
+        familyId: String, todoId: String, title: String, memo: String?,
+        actorMemberId: String
+    ) async throws {
+        throw MockError()
+    }
     func unsubscribeGuide(familyId: String, guide: GuideRecord) async throws { throw MockError() }
     func approveGuideUpgrade(familyId: String, guide: GuideRecord, toVersion: Int) async throws {
         throw MockError()
