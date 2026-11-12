@@ -381,9 +381,8 @@ test("local-build fails the gate when the accessibility audit tool is unavailabl
 test("local-build fails the gate when the audit skips instead of inspecting", (t) => {
   const fixture = makeFixture(t, { withAudit: true });
   const stub = auditStubPaths(fixture);
-  const result = runLocalBuild(fixture, {
-    environment: { AUDIT_STUB_COUNTER: stub.counter, AUDIT_STUB_LOG: stub.log, AUDIT_STUB_MODE: "didnotrun" },
-  });
+  const env = { AUDIT_STUB_COUNTER: stub.counter, AUDIT_STUB_LOG: stub.log, AUDIT_STUB_MODE: "didnotrun" };
+  const result = runLocalBuild(fixture, { environment: env });
   assert.notEqual(result.status, 0);
   assert.match(result.stdout + result.stderr, /audit did not run: AXe not installed/);
   assert.match(result.stdout + result.stderr, /accessibility audit did not run \(exit 2\)/);
@@ -398,11 +397,8 @@ test("local-build fails the gate when the accessibility audit script is missing 
   for (const mode of ["missing", "not-executable"]) {
     const fixture = makeFixture(t, { withAudit: true });
     const audit = path.join(fixture.iosDir, "scripts", "accessibility-audit.sh");
-    if (mode === "missing") {
-      fs.rmSync(audit);
-    } else {
-      fs.chmodSync(audit, 0o644);
-    }
+    if (mode === "missing") fs.rmSync(audit);
+    else fs.chmodSync(audit, 0o644);
     const result = runLocalBuild(fixture);
     assert.notEqual(result.status, 0, `${mode}: ${result.stdout}`);
     assert.match(result.stdout + result.stderr, /accessibility audit did not run/);
