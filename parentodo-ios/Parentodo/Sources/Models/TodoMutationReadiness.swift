@@ -10,6 +10,8 @@ enum TodoMutationReadiness: Equatable, Sendable {
 }
 
 extension FamilyDataStore {
+    static let todoUnavailableMessage = "The selected Todo is no longer available."
+
     func mutationReadiness(for todoId: String) -> TodoMutationReadiness {
         guard familyId != nil, todos.contains(where: { $0.id == todoId }) else { return .unavailable }
         let hasGuideProjection = mutationOperations.contains { operation in
@@ -30,7 +32,7 @@ extension FamilyDataStore {
             return false
         }
         if readiness.contains(.unavailable) {
-            lastError = "The selected Todo is no longer available."
+            lastError = Self.todoUnavailableMessage
             return false
         }
         return true
