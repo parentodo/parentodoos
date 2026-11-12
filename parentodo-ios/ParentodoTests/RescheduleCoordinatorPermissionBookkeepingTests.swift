@@ -10,10 +10,89 @@ struct RescheduleCoordinatorPermissionBookkeepingTests {
           ProcessWideStateSerialized())
     @MainActor func deniedThenGranted() async throws {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
-        let mock = MockNotificationCenter()
-        mock.stubbedIsAuthorized = false
-        mock.stubbedAuthResult = false
-        let coordinator = RescheduleCoordinator(notificationCenter: mock)
+        let center = PermissionStatusDouble()
+        center.status = .denied
+        let coordinator = makeCoordinator(center)
+
+        try await awaitForegroundReschedule(coordinator)
+
+        #expect(coordinator.permissionDenied)
+        #expect(center.addHistory.isEmpty)
+        #expect(RescheduleCoordinator.scheduledIdentifiers.isEmpty)
+
+        center.status = .authorized
+        try await awaitForegroundReschedule(coordinator)
+
+        #expect(coordinator.permissionDenied == false)
+        #expect(center.addHistory.contains("habit-perm-1_initial_daily"))
+        #expect(RescheduleCoordinator.scheduledIdentifiers == Set(center.addedIdentifiers))
+    }
+
+    @Test("requestPermissionIfNeeded clears a stale refusal after the user grants",
+          ProcessWideStateSerialized())
+    @MainActor func grantClearsStaleRefusal() async {
+        let center = PermissionStatusDouble()
+        center.status = .denied
+        let coordinator = makeCoordinator(center)
+        await coordinator.requestPermissionIfNeeded()
+        #expect(coordinator.permissionDenied)
+
+        center.status = .authorized
+        await coordinator.requestPermissionIfNeeded()
+        #expect(coordinator.permissionDenied == false)
+    }
+
+    @Test("revocation drops existing claims and the next grant re-adds them",
+          ProcessWideStateSerialized())
+    @MainActor func revocationDropsClaims() async throws {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
+        let center = PermissionStatusDouble()
+        let coordinator = makeCoordinator(center)
+
+        try await awaitForegroundReschedule(coordinator)
+        #expect(RescheduleCoordinator.scheduledIdentifiers.contains("habit-perm-1_initial_daily"))
+        let addsBeforeRevoke = center.addHistory.count
+
+        center.status = .denied
+        try await awaitForegroundReschedule(coordinator)
+
+        #expect(coordinator.permissionDenied)
+        #expect(RescheduleCoordinator.scheduledIdentifiers.isEmpty)
+        #expect(center.addedIdentifiers.isEmpty)
+        #expect(center.addHistory.count == addsBeforeRevoke)
+        #expect(center.removedIdentifiers.contains("habit-perm-1_initial_daily"))
+
+        center.status = .authorized
+        try await awaitForegroundReschedule(coordinator)
+
+        #expect(coordinator.permissionDenied == false)
+        #expect(center.addHistory.count > addsBeforeRevoke)
+        #expect(RescheduleCoordinator.scheduledIdentifiers.contains("habit-perm-1_initial_daily"))
+    }
+
+    @Test("a pass that started authorized cannot keep claims after a refusal",
+          ProcessWideStateSerialized())
+    @MainActor func refusalDuringInFlightAddDropsClaims() async throws {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
+        let center = PermissionStatusDouble()
+        center.suspendAdds = true
+        let coordinator = makeCoordinator(center)
+
+        let generation = coordinator.rescheduleGeneration
+        coordinator.rescheduleOnForeground()
+        await center.waitUntilAddEnters()
+        center.status = .denied
+        center.releaseSuspendedAdd()
+        try await coordinator.waitForRescheduleForTesting(after: generation)
+
+        #expect(coordinator.permissionDenied)
+        #expect(RescheduleCoordinator.scheduledIdentifiers.isEmpty)
+        #expect(center.addedIdentifiers.isEmpty)
+    }
+
+    @MainActor
+    private func makeCoordinator(_ center: PermissionStatusDouble) -> RescheduleCoordinator {
+        let coordinator = RescheduleCoordinator(notificationCenter: center)
         coordinator.todos = [coverageTodo(
             id: "habit-perm-1",
             title: "Brush teeth",
@@ -22,37 +101,71 @@ struct RescheduleCoordinatorPermissionBookkeepingTests {
             windowEnd: relativeDateString(365)
         )]
         coordinator.members = []
+        return coordinator
+    }
+}
 
-        await coordinator.requestPermissionIfNeeded()
-        #expect(coordinator.permissionDenied)
-        try await awaitForegroundReschedule(coordinator)
+/// A NotificationScheduling double that reports the wrapper's tri-state status and can
+/// hold an add open so a permission flip can land mid-reconciliation.
+final class PermissionStatusDouble: NotificationScheduling, @unchecked Sendable {
+    var status: NotificationPermissionStatus = .authorized
+    var addedIdentifiers: [String] = []
+    var addHistory: [String] = []
+    var removedIdentifiers: [String] = []
 
-        #expect(coordinator.permissionDenied)
-        #expect(mock.addHistory.isEmpty)
-        #expect(RescheduleCoordinator.scheduledIdentifiers.isEmpty)
+    var suspendAdds = false
+    private var addEntered = false
+    private var enteredWaiters: [CheckedContinuation<Void, Never>] = []
+    private var addRelease: CheckedContinuation<Void, Never>?
 
-        // The parent grants permission in Settings; the next foreground pass must recover.
-        mock.stubbedIsAuthorized = true
-        mock.stubbedAuthResult = true
-        try await awaitForegroundReschedule(coordinator)
-
-        #expect(coordinator.permissionDenied == false)
-        #expect(mock.addHistory.contains("habit-perm-1_initial_daily"))
-        #expect(RescheduleCoordinator.scheduledIdentifiers == Set(mock.addedIdentifiers))
+    func addNotification(_ request: NotificationSchedulingRequest) async throws {
+        addEntered = true
+        enteredWaiters.forEach { $0.resume() }
+        enteredWaiters.removeAll()
+        if suspendAdds {
+            await withCheckedContinuation { addRelease = $0 }
+        }
+        addedIdentifiers.append(request.identifier)
+        addHistory.append(request.identifier)
     }
 
-    @Test("requestPermissionIfNeeded clears a stale refusal after the user grants",
-          ProcessWideStateSerialized())
-    @MainActor func grantClearsStaleRefusal() async {
-        let mock = MockNotificationCenter()
-        mock.stubbedIsAuthorized = false
-        mock.stubbedAuthResult = false
-        let coordinator = RescheduleCoordinator(notificationCenter: mock)
-        await coordinator.requestPermissionIfNeeded()
-        #expect(coordinator.permissionDenied)
-
-        mock.stubbedIsAuthorized = true
-        await coordinator.requestPermissionIfNeeded()
-        #expect(coordinator.permissionDenied == false)
+    func waitUntilAddEnters() async {
+        guard !addEntered else { return }
+        await withCheckedContinuation { enteredWaiters.append($0) }
     }
+
+    func releaseSuspendedAdd() {
+        suspendAdds = false
+        addRelease?.resume()
+        addRelease = nil
+    }
+
+    func removePendingNotifications(withIdentifiers identifiers: [String]) {
+        removedIdentifiers.append(contentsOf: identifiers)
+        addedIdentifiers.removeAll { identifiers.contains($0) }
+    }
+
+    func removeAllPendingNotifications() {
+        addedIdentifiers.removeAll()
+    }
+
+    func removeAllDeliveredNotifications() {}
+
+    func pendingNotificationCount() async -> Int {
+        addedIdentifiers.count
+    }
+
+    func requestAuthorization() async throws -> Bool {
+        status == .authorized
+    }
+
+    func isAuthorized() async -> Bool {
+        status == .authorized
+    }
+
+    func registerCategories(_ categories: [[String: Any]]) {}
+}
+
+extension PermissionStatusDouble: NotificationPermissionStatusProviding {
+    func permissionStatus() async -> NotificationPermissionStatus { status }
 }

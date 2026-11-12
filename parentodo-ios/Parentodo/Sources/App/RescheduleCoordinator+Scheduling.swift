@@ -50,6 +50,8 @@ extension RescheduleCoordinator {
             dynamic: descriptorGroups.dynamic
         )
         await reconcile(allocated, using: context)
+        // A refusal that lands during the pass must not leave its adds claimed.
+        _ = await permissionAllowsScheduling()
     }
 
     private func removePreviousLaunchNotificationsIfNeeded() {

@@ -81,3 +81,27 @@ final class LiveNotificationCenter: NotificationScheduling, @unchecked Sendable 
     }
 
 }
+
+/// Precise authorization state: a refusal and an unanswered prompt need different treatment.
+enum NotificationPermissionStatus: Sendable {
+    case notDetermined
+    case denied
+    case authorized
+}
+
+/// Optional capability of the production wrapper. `NotificationScheduling` exposes only a Bool,
+/// so conformers that cannot report a tri-state fall back to `isAuthorized()`.
+protocol NotificationPermissionStatusProviding: Sendable {
+    func permissionStatus() async -> NotificationPermissionStatus
+}
+
+extension LiveNotificationCenter: NotificationPermissionStatusProviding {
+    func permissionStatus() async -> NotificationPermissionStatus {
+        switch await center.notificationSettings().authorizationStatus {
+        case .notDetermined: return .notDetermined
+        case .denied: return .denied
+        case .authorized, .provisional, .ephemeral: return .authorized
+        @unknown default: return .denied
+        }
+    }
+}
