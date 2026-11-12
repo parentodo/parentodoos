@@ -94,7 +94,7 @@ extension TodoRepository {
     }
 
     /// Keep this in step with `TodoMutationOperationFailure.operationErrorCode`.
-    private nonisolated static func retryCode(for error: Error) -> TodoMutationErrorCode? {
+    nonisolated private static func retryCode(for error: Error) -> TodoMutationErrorCode? {
         guard let lifecycleError = error as? TodoLifecycleAPIError else { return nil }
         switch lifecycleError {
         case .network: return .network
