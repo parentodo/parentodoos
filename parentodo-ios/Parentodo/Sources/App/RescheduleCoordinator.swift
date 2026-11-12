@@ -177,14 +177,50 @@ final class RescheduleCoordinator {
     // MARK: - AC11: Permission Request
 
     func requestPermissionIfNeeded() async {
-        let authorized = await notificationCenter.isAuthorized()
-        if authorized { return }
+        if await notificationCenter.isAuthorized() {
+            permissionDenied = false
+            return
+        }
         do {
             let granted = try await notificationCenter.requestAuthorization()
             permissionDenied = !granted
         } catch {
             permissionDenied = true
         }
+    }
+
+    /// False while the OS reports a refusal. Denial drops the process-wide claim so no
+    /// reminder is reported as scheduled; not-determined keeps the pre-existing behavior.
+    func permissionAllowsScheduling() async -> Bool {
+        switch await permissionStatus() {
+        case .authorized:
+            permissionDenied = false
+            return true
+        case .notDetermined:
+            return true
+        case .denied:
+            permissionDenied = true
+            // A pass that started while authorized may still be committing its adds.
+            await Self.reconciliationTail?.value
+            dropScheduledClaims()
+            return false
+        }
+    }
+
+    /// Prefers the wrapper's tri-state status; conformers that only report a Bool fall
+    /// back to `isAuthorized()` plus the last refusal this coordinator observed.
+    private func permissionStatus() async -> NotificationPermissionStatus {
+        if let provider = notificationCenter as? any NotificationPermissionStatusProviding {
+            return await provider.permissionStatus()
+        }
+        if await notificationCenter.isAuthorized() { return .authorized }
+        return permissionDenied ? .denied : .notDetermined
+    }
+
+    func dropScheduledClaims() {
+        notificationCenter.removePendingNotifications(withIdentifiers: Array(Self.scheduledIdentifiers))
+        Self.scheduledIdentifiers = []
+        Self.scheduledSignatures = [:]
     }
 
     // MARK: - HabitStreak Persistence

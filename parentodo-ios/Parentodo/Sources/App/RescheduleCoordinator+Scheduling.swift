@@ -37,8 +37,12 @@ private struct RescheduleDescriptorGroups {
 extension RescheduleCoordinator {
 
     func performReschedule(now: Date = Date()) async {
+        #if DEBUG
+        defer { finishRescheduleForTesting() }
+        #endif
         let context = RescheduleCoordinatorContext(coordinator: self, now: now)
         removePreviousLaunchNotificationsIfNeeded()
+        guard await permissionAllowsScheduling() else { return }
 
         let descriptorGroups = notificationDescriptors(for: context)
         let allocated = SlotAllocator.allocate(
@@ -46,10 +50,8 @@ extension RescheduleCoordinator {
             dynamic: descriptorGroups.dynamic
         )
         await reconcile(allocated, using: context)
-
-        #if DEBUG
-        finishRescheduleForTesting()
-        #endif
+        // A refusal that lands during the pass must not leave its adds claimed.
+        _ = await permissionAllowsScheduling()
     }
 
     private func removePreviousLaunchNotificationsIfNeeded() {
