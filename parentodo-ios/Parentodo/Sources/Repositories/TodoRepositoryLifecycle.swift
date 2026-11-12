@@ -84,7 +84,25 @@ extension TodoRepository {
             throw TodoRepositoryMutationError.invalidPayload
         }
         try enqueue(operation)
-        return try await replay(operation)
+        do {
+            return try await replay(operation)
+        } catch {
+            guard let code = Self.retryCode(for: error) else { throw error }
+            CrashLogger.log("[TodoRepo] operation queued for retry: \(operation.id) \(code.rawValue) \(error)")
+            throw TodoMutationQueuedForRetry()
+        }
+    }
+
+    /// Keep this in step with `TodoMutationOperationFailure.operationErrorCode`.
+    nonisolated private static func retryCode(for error: Error) -> TodoMutationErrorCode? {
+        guard let lifecycleError = error as? TodoLifecycleAPIError else { return nil }
+        switch lifecycleError {
+        case .network: return .network
+        case .server: return .server
+        case .unauthenticated, .invalidRequest, .activityTooLarge, .stale, .schema,
+             .permissionDenied, .notFound:
+            return nil
+        }
     }
 
     private func submitTodoLifecycleOperation(

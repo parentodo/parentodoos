@@ -277,6 +277,29 @@
         }
       }
     },
+    "app.error.queued_retry": {
+      "comment": "Shown when a queued change could not be applied yet and will retry.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This change could not be applied yet. It is saved and will retry automatically."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この変更はまだ適用されていません。保存済みで、自動的に再試行します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 변경은 아직 적용되지 않았습니다. 저장되었으며 자동으로 다시 시도합니다."
+          }
+        }
+      }
+    },
     "app.name": {
       "comment": "Application name used in app chrome.",
       "localizations": {
