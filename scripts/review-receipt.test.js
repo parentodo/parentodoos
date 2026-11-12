@@ -81,7 +81,20 @@ test("verify fails when the receipt base is a different line", (t) => {
   const head = commit(repo, "main work");
 
   const recorded = record(repo, `${sideCommit}..${head}`);
-  assert.equal(recorded.status, 0, recorded.stderr);
+  assert.notEqual(recorded.status, 0, "record now refuses a base that is not on the head's line");
+  assert.match(recorded.stderr, /is not an ancestor of head/);
+
+  const receipts = path.join(repo, ".git", "parentodo-review-receipts");
+  fs.mkdirSync(receipts, { recursive: true });
+  fs.writeFileSync(path.join(receipts, `${head}.json`), JSON.stringify({
+    baseSha: sideCommit,
+    headSha: head,
+    range: `${sideCommit}..${head}`,
+    reviewer: "side-reviewer",
+    verdict: "APPROVE",
+    reportPath: "/tmp/review.md",
+    recordedAt: new Date().toISOString(),
+  }));
   const result = run(repo, ["verify", head]);
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /wrong base for/);
