@@ -304,6 +304,39 @@ function guideSubscriptionCommit(subscriptionId, itemId) {
     owner.idToken,
     validGuideTodo({ anchor_ref: n() })
   ));
+  const pinnedGuideTodo = validGuideTodo({
+    source_guide_item_id: s("pinned-intent"),
+    subscription_id: s("us_ca_grade8_events__child-1"),
+    schedule_rule: map({ distance: map({ day: i(0) }) }),
+    shift_intent: map({
+      kind: s("pinned"),
+      start: s("2026-06-01"),
+      end: s("2026-06-01"),
+      precision: s("day"),
+    }),
+  });
+  // A minimal schedule_rule keeps this create under the emulator's 1000-expression cap.
+  await expectAllowed("pinned shift intent with start and end is allowed", firestore(
+    "PATCH",
+    `${root}/todos/us_ca_grade8_events__child-1__pinned-intent`,
+    owner.idToken,
+    pinnedGuideTodo
+  ));
+  await expectDenied("pinned shift intent with window_start and window_end is denied", firestore(
+    "PATCH",
+    `${root}/todos/us_ca_grade8_events__child-1__legacy-pinned-intent`,
+    owner.idToken,
+    validGuideTodo({
+      source_guide_item_id: s("legacy-pinned-intent"),
+      subscription_id: s("us_ca_grade8_events__child-1"),
+      shift_intent: map({
+        kind: s("pinned"),
+        window_start: s("2026-06-01"),
+        window_end: s("2026-06-01"),
+        precision: s("day"),
+      }),
+    })
+  ));
   await expectDenied("anchor offset todo without anchor ref is rejected", firestore(
     "PATCH",
     `${root}/todos/offset-no-anchor`,

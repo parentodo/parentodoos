@@ -187,8 +187,8 @@ service cloud.firestore {
         && value.kind in ['none', 'relativeOffset', 'pinned']
         && (value.kind != 'relativeOffset' || allowedDateComponents(value.offset))
         && (value.kind != 'pinned' || (
-          value.window_start != null
-          && value.window_end != null
+          value.start != null
+          && value.end != null
           && value.precision in ['day', 'week', 'period', 'month', 'monthPortion', 'year']
         ));
     }
