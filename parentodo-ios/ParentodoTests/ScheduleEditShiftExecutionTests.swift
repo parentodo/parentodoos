@@ -369,7 +369,7 @@ private func makeProjectedCustomTodoCreateOperation() -> TodoMutationOperation {
         dueAt: nil,
         actorMemberId: "parent-1",
         selection: TodoDateSelection(kind: .month, year: 2026, month: 11, portion: .early),
-        today: "2026-11-12",
+        today: Date().isoDateString,
         firstWeekday: 1
     )
     return TodoMutationOperation(

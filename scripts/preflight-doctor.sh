@@ -180,6 +180,8 @@ else
   check_split_equivalence
   check_scheme_declarations
   check_review_gate
+  check_script_references
+  check_merge_receipts
   check_dd_lock
   check_dd_usage
   check_spm_resolve

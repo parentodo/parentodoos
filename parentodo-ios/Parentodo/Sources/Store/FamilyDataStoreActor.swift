@@ -1,5 +1,41 @@
 import Foundation
 
+/// Pure rules for the optimistic row overlay.
+enum TodoMutationProjectionPolicy {
+    static func belongsToActor(
+        _ operation: TodoMutationOperation,
+        actorUID: String?
+    ) -> Bool {
+        guard let actorUID, !actorUID.isEmpty else { return false }
+        return operation.actorUID == actorUID
+    }
+
+    static func rejectsExpiredCapture(
+        _ operation: TodoMutationOperation,
+        now: Date
+    ) -> Bool {
+        guard operation.type == .customTodoCreate,
+              let today = operation.customTodoCreatePayload?.today,
+              let captured = CivilDatePolicy.parse(today),
+              let current = CivilDatePolicy.parse(now.isoDateString),
+              let age = CivilDatePolicy.calendar.dateComponents(
+                  [.day],
+                  from: captured,
+                  to: current
+              ).day else { return false }
+        return age > 2
+    }
+
+    static func projects(
+        _ operation: TodoMutationOperation,
+        actorUID: String?,
+        now: Date
+    ) -> Bool {
+        belongsToActor(operation, actorUID: actorUID)
+            && !rejectsExpiredCapture(operation, now: now)
+    }
+}
+
 // MARK: - Todo mutation actor resolution
 
 extension FamilyDataStore {
@@ -48,7 +84,12 @@ extension FamilyDataStore {
         authoritativeTodos: [Todo],
         operations: [TodoMutationOperation]
     ) -> [Todo] {
-        let projections = guideOperationProjections(from: operations)
+        let now = Date()
+        let projections = guideOperationProjections(
+            from: operations,
+            actorUID: currentUserId,
+            now: now
+        )
         let authoritativeByID = authoritativeTodos.reduce(into: [String: Todo]()) { rows, todo in
             rows[todo.id] = todo
         }
@@ -78,6 +119,7 @@ extension FamilyDataStore {
         // document replaces it by shared document id once it lands.
         appendCustomTodoProjections(
             from: operations,
+            actorUID: currentUserId,
             to: &merged,
             visibleIDs: &visibleIDs,
             visibleOperationIDs: &visibleOperationIDs
@@ -87,11 +129,19 @@ extension FamilyDataStore {
 
     private func appendCustomTodoProjections(
         from operations: [TodoMutationOperation],
+        actorUID: String?,
         to merged: inout [Todo],
         visibleIDs: inout Set<String>,
         visibleOperationIDs: inout Set<String>
     ) {
-        for operation in operations where Self.projectsCustomTodoCreate(operation) {
+        let now = Date()
+        for operation in operations {
+            guard Self.projectsCustomTodoCreate(operation),
+                  TodoMutationProjectionPolicy.projects(
+                      operation,
+                      actorUID: actorUID,
+                      now: now
+                  ) else { continue }
             guard visibleOperationIDs.insert(operation.id).inserted else { continue }
             for plan in customTodoPlans(for: operation) where visibleIDs.insert(plan.todoId).inserted {
                 merged.append(customTodoRow(plan))
@@ -214,10 +264,18 @@ extension FamilyDataStore {
     }
 
     private func guideOperationProjections(
-        from operations: [TodoMutationOperation]
+        from operations: [TodoMutationOperation],
+        actorUID: String?,
+        now: Date
     ) -> [GuideOperationProjection] {
         operations
-            .filter(\.projectsGuideTodos)
+            .filter {
+                $0.projectsGuideTodos && TodoMutationProjectionPolicy.projects(
+                    $0,
+                    actorUID: actorUID,
+                    now: now
+                )
+            }
             .sorted {
                 $0.createdAt == $1.createdAt ? $0.id < $1.id : $0.createdAt < $1.createdAt
             }
