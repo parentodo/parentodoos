@@ -75,14 +75,14 @@ struct RescheduleCoordinatorPermissionBookkeepingTests {
     @MainActor func refusalDuringInFlightAddDropsClaims() async throws {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         let center = PermissionStatusDouble()
-        center.suspendAdds = true
+        center.holdFirstAdd = true
         let coordinator = makeCoordinator(center)
 
         let generation = coordinator.rescheduleGeneration
         coordinator.rescheduleOnForeground()
         await center.waitUntilAddEnters()
         center.status = .denied
-        center.releaseSuspendedAdd()
+        center.releaseHeldAdd()
         try await coordinator.waitForRescheduleForTesting(after: generation)
 
         #expect(coordinator.permissionDenied)
@@ -113,31 +113,38 @@ final class PermissionStatusDouble: NotificationScheduling, @unchecked Sendable 
     var addHistory: [String] = []
     var removedIdentifiers: [String] = []
 
-    var suspendAdds = false
-    private var addEntered = false
-    private var enteredWaiters: [CheckedContinuation<Void, Never>] = []
-    private var addRelease: CheckedContinuation<Void, Never>?
+    var holdFirstAdd = false
+    private var releasedFirstAdd = false
+    private let entered: AsyncStream<Void>
+    private let enteredContinuation: AsyncStream<Void>.Continuation
+    private let gate: AsyncStream<Void>
+    private let gateContinuation: AsyncStream<Void>.Continuation
+
+    init() {
+        let enteredStream = AsyncStream<Void>.makeStream()
+        entered = enteredStream.stream
+        enteredContinuation = enteredStream.continuation
+        let gateStream = AsyncStream<Void>.makeStream()
+        gate = gateStream.stream
+        gateContinuation = gateStream.continuation
+    }
 
     func addNotification(_ request: NotificationSchedulingRequest) async throws {
-        addEntered = true
-        enteredWaiters.forEach { $0.resume() }
-        enteredWaiters.removeAll()
-        if suspendAdds {
-            await withCheckedContinuation { addRelease = $0 }
+        enteredContinuation.yield()
+        if holdFirstAdd && !releasedFirstAdd {
+            releasedFirstAdd = true
+            for await _ in gate { break }
         }
         addedIdentifiers.append(request.identifier)
         addHistory.append(request.identifier)
     }
 
     func waitUntilAddEnters() async {
-        guard !addEntered else { return }
-        await withCheckedContinuation { enteredWaiters.append($0) }
+        for await _ in entered { break }
     }
 
-    func releaseSuspendedAdd() {
-        suspendAdds = false
-        addRelease?.resume()
-        addRelease = nil
+    func releaseHeldAdd() {
+        gateContinuation.finish()
     }
 
     func removePendingNotifications(withIdentifiers identifiers: [String]) {
