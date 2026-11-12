@@ -53,7 +53,21 @@ fi
 
 # --- Run AXe describe-ui ---
 echo "🔍 [A11y Audit] Scanning accessibility tree (UDID: ${UDID:0:8}...)"
-UI_JSON=$(axe describe-ui --udid "$UDID" 2>/dev/null || echo "[]")
+AXE_STDERR="$(mktemp "${TMPDIR:-/tmp}/parentodo-axe-stderr.XXXXXX")"
+trap 'rm -f "$AXE_STDERR"' EXIT
+AXE_STATUS=0
+UI_JSON=$(axe describe-ui --udid "$UDID" 2>"$AXE_STDERR") || AXE_STATUS=$?
+if [ -s "$AXE_STDERR" ]; then
+    cat "$AXE_STDERR" >&2
+fi
+if [ "$AXE_STATUS" -ne 0 ] || grep -q 'SimulatorKit.framework does not exist' "$AXE_STDERR"; then
+    if grep -q 'SimulatorKit.framework does not exist' "$AXE_STDERR"; then
+        echo "⚠️  [A11y Audit] audit unavailable: axe cannot load SimulatorKit on Xcode 27.3. Skipping."
+    else
+        echo "⚠️  [A11y Audit] audit unavailable: axe describe-ui failed (exit $AXE_STATUS). Skipping."
+    fi
+    exit 0
+fi
 
 # --- Parse and find missing identifiers ---
 python3 - "$UI_JSON" "$INTERACTIVE_TYPES" "$MIN_ELEMENTS" "$REPORT_FILE" << 'PYEOF'
