@@ -101,12 +101,19 @@ enum TimeCategory: String, CaseIterable, Identifiable {
     /// Compute TimeCategory from a schedule window relative to today.
     /// Ongoing windows that already started but still contain today belong in
     /// `.today`, not `.reschedule`.
-    static func from(windowStart: String, windowEnd: String? = nil, today: Date = Date()) -> Self {
-        guard let startDate = Date.fromISODateString(windowStart) else { return .future }
-        let cal = Calendar.current
+    /// `calendar` carries the device's current time zone: a civil date parsed in an
+    /// earlier zone buckets into yesterday's section after a flight.
+    static func from(
+        windowStart: String,
+        windowEnd: String? = nil,
+        today: Date = Date(),
+        calendar cal: Calendar = .current
+    ) -> Self {
+        guard let startDate = cal.civilNoon(from: windowStart) else { return .future }
         let todayDay = cal.startOfDay(for: today)
         let startDay = cal.startOfDay(for: startDate)
-        let endDay = windowEnd.flatMap(Date.fromISODateString).map { cal.startOfDay(for: $0) } ?? startDay
+        let endDay = windowEnd.flatMap { cal.civilNoon(from: $0) }
+            .map { cal.startOfDay(for: $0) } ?? startDay
 
         if startDay <= todayDay && todayDay <= endDay {
             return .today
@@ -136,6 +143,18 @@ enum TimeCategory: String, CaseIterable, Identifiable {
             if cal.isDate(startDate, equalTo: ref, toGranularity: check.0) { return results[i] }
         }
         return .future
+    }
+}
+
+private extension Calendar {
+    /// Parse "YYYY-MM-DD" at noon in this calendar's time zone, always Gregorian so a
+    /// Buddhist or Islamic device calendar cannot shift the year.
+    func civilNoon(from value: String) -> Date? {
+        let parts = value.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = timeZone
+        return gregorian.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
     }
 }
 

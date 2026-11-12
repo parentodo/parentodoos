@@ -73,6 +73,11 @@ final class FamilyDataStore {
     let familyRepo: FamilyRepositoryProtocol
     let userRepo: UserRepositoryProtocol
 
+    /// Device clock, injected so a test can advance the day deterministically.
+    @ObservationIgnored var clock: () -> Date
+    /// Device calendar with its time zone, injected so a test can simulate a flight.
+    @ObservationIgnored var calendar: () -> Calendar
+
     // Raw data
     var authoritativeTodos: [Todo] = []
     var mutationOperations: [TodoMutationOperation] = []
@@ -144,17 +149,24 @@ final class FamilyDataStore {
     nonisolated(unsafe) var todosListenerHandle: ListenerHandle?
     @ObservationIgnored
     nonisolated(unsafe) var mutationOperationsListenerHandle: ListenerHandle?
+    @ObservationIgnored
+    nonisolated(unsafe) private var timeEnvironmentObservers: [NSObjectProtocol] = []
 
     init(
         todoRepo: TodoRepositoryProtocol? = nil,
         familyRepo: FamilyRepositoryProtocol? = nil,
-        userRepo: UserRepositoryProtocol? = nil
+        userRepo: UserRepositoryProtocol? = nil,
+        clock: @escaping () -> Date = Date.init,
+        calendar: @escaping () -> Calendar = { .current }
     ) {
         self.todoRepo = todoRepo ?? TodoRepository()
         self.familyRepo = familyRepo ?? FamilyRepository()
         self.userRepo = userRepo ?? UserRepository()
+        self.clock = clock
+        self.calendar = calendar
         self.availableGuides = GuideLoader.loadAll()
         self.hiddenHomeCategories = Self.loadHiddenHomeCategories()
+        observeTimeEnvironmentChanges()
     }
 
     deinit {
@@ -163,6 +175,9 @@ final class FamilyDataStore {
         // was never invoked explicitly.
         todosListenerHandle?.cancel()
         mutationOperationsListenerHandle?.cancel()
+        for observer in timeEnvironmentObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 
     // MARK: - Computed Access
@@ -193,7 +208,27 @@ final class FamilyDataStore {
 
     // MARK: - Private
 
+    /// Grouped sections are cached, so cached buckets must be dropped when the
+    /// device day or time zone moves under the store.
+    private func observeTimeEnvironmentChanges() {
+        let center = NotificationCenter.default
+        let names: [Notification.Name] = [
+            .NSSystemTimeZoneDidChange, .NSCalendarDayChanged, .NSSystemClockDidChange
+        ]
+        timeEnvironmentObservers = names.map { name in
+            center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
+                if Thread.isMainThread {
+                    MainActor.assumeIsolated { self?.recompute() }
+                } else {
+                    Task { @MainActor in self?.recompute() }
+                }
+            }
+        }
+    }
+
     private func recompute() {
+        let now = clock()
+        let cal = calendar()
         var grouped: [TimeCategory: [Todo]] = [:]
         var completed = 0
         var total = 0
@@ -207,7 +242,12 @@ final class FamilyDataStore {
             total += 1
             if todo.status == .done { completed += 1 }
             guard todo.status == .pending else { continue }
-            let category = TimeCategory.from(windowStart: todo.windowStart, windowEnd: todo.windowEnd)
+            let category = TimeCategory.from(
+                windowStart: todo.windowStart,
+                windowEnd: todo.windowEnd,
+                today: now,
+                calendar: cal
+            )
             grouped[category, default: []].append(todo)
         }
 
