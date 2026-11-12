@@ -33,14 +33,12 @@ function makeFixture(t) {
   fs.mkdirSync(path.join(root, "build-volume"), { recursive: true });
   if (fs.existsSync(checksPath)) {
     fs.mkdirSync(path.join(scriptsDir, "preflight"), { recursive: true });
-    fs.copyFileSync(checksPath, path.join(scriptsDir, "preflight", "checks.sh"));
-    const firestoreChecksPath = path.join(__dirname, "preflight", "checks-firestore.sh");
-    if (fs.existsSync(firestoreChecksPath)) {
-      fs.copyFileSync(firestoreChecksPath, path.join(scriptsDir, "preflight", "checks-firestore.sh"));
-    }
-    const siriChecksPath = path.join(__dirname, "preflight", "checks-siri.sh");
-    if (fs.existsSync(siriChecksPath)) {
-      fs.copyFileSync(siriChecksPath, path.join(scriptsDir, "preflight", "checks-siri.sh"));
+    for (const entry of fs.readdirSync(path.join(__dirname, "preflight"))) {
+      if (!entry.startsWith("checks") || !entry.endsWith(".sh")) continue;
+      fs.copyFileSync(
+        path.join(__dirname, "preflight", entry),
+        path.join(scriptsDir, "preflight", entry)
+      );
     }
   }
   fs.writeFileSync(path.join(iosDir, "GoogleService-Info-dev.plist"), "source\n");
