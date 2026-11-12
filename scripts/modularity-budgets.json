@@ -60,6 +60,10 @@
     "parentodo-ios/ParentodoTests/Integration/GuideShiftNotificationEmulatorTests.swift": {
       "lines": 483,
       "reason": "single suite with 3 E2E tests (142/53/35 body lines); helper extraction removes only 3 lines, leaving ~522. Cut considered: one file per test, but every file would re-seed the family, member, guide and projection this suite shares today. Rejected."
+    },
+    "parentodo-ios/ParentodoTests/Integration/TodoRepositoryChainShiftTransactionTests.swift": {
+      "lines": 473,
+      "reason": "single @Suite of 8 emulator round-trip tests over one seeded family, guide and todo chain; each case drives the real lifecycle boundary (commit, ACK failure, replay, drain, custom-Todo month shift, solo relative accumulation). Split per case would re-seed the family and guide for every one of the 8 and would duplicate the shared helpers, so the suite stays in one file."
     }
   }
 }
