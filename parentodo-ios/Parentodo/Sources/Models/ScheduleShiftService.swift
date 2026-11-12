@@ -273,7 +273,10 @@ enum ScheduleShiftService {
     ) throws -> ShiftIntent {
         switch intent {
         case .relative:
-            return .relativeOffset(offset.components)
+            guard case .relativeOffset(let existing) = todo.shiftIntent ?? .unchanged else {
+                return .relativeOffset(offset.components)
+            }
+            return .relativeOffset(existing.addingTodoSchedulingFields(offset.components))
         case .pinned:
             return try pinnedIntent(for: todo)
         }
