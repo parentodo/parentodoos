@@ -145,7 +145,10 @@ extension TodoRepository {
             ("shift_intent", { decodeShiftIntentForTransaction($0) })
         ]
         return decodedFields.allSatisfy { key, decode in
-            nonNullValue(key, in: data).map { decode($0) != nil } ?? true
+            guard let value = nonNullValue(key, in: data) else { return true }
+            // lifecycle-shift wrote {} for a pinned intent; an empty offset means none.
+            if key == "anchor_offset", (value as? [String: Any])?.isEmpty == true { return true }
+            return decode(value) != nil
         }
     }
 
