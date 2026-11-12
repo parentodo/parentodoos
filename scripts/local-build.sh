@@ -441,9 +441,8 @@ else
   log "App running in simulator"
 
   # Accessibility audit: check for missing identifiers on interactive elements.
-  # An empty tree means the app has not rendered yet, and the audit script treats
-  # that as a silent skip. Retry once after a relaunch; a second empty tree fails
-  # the gate instead of passing a skipped audit off as a success.
+  # Exit 5 means no element had a drawn frame yet. Retry once after a relaunch;
+  # a second exit 5 fails the gate, and any other non-zero exit fails immediately.
   AUDIT_SCRIPT="$IOS_DIR/scripts/accessibility-audit.sh"
   if [ ! -x "$AUDIT_SCRIPT" ]; then
     log "ERROR: accessibility audit did not run: $AUDIT_SCRIPT is missing or not executable. Restore it and run: chmod +x parentodo-ios/scripts/accessibility-audit.sh" >&2
