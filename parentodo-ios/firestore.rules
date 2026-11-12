@@ -549,9 +549,13 @@ service cloud.firestore {
 
     function validGuideSubscriptionResubscribe(familyId, subscriptionId) {
       return isActiveParent(familyId)
+        && (resource.data.unsubscribed_at != null
+          || resource.data.get('active', null) == false)
+        && activeChildMember(familyId, request.resource.data.subject_member_id)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'active', 'unsubscribed_at', 'updated_at'
         ])
+        && request.resource.data.active == true
         && request.resource.data.unsubscribed_at == null
         && request.resource.data.updated_at is timestamp
         && subscriptionId == resource.data.guide_id + '__' + resource.data.subject_member_id;

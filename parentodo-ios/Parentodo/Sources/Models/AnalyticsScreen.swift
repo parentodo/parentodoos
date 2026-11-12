@@ -20,6 +20,7 @@ enum AnalyticsScreen: String, CaseIterable, Sendable {
     case sheetArchived = "sheet_archived"
     case sheetScheduleEdit = "sheet_schedule_edit"
     case sheetCompletionDate = "sheet_completion_date"
+    case sheetTodoEdit = "sheet_todo_edit"
     case sheetGuideDetail = "sheet_guide_detail"
     case pushSettingsDebug = "push_settings_debug"
 }

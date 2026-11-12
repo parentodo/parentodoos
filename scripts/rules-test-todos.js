@@ -95,6 +95,66 @@ function guideSubscriptionCommit(subscriptionId, itemId) {
     owner.idToken,
     { ...unsubscribedSubscription, unsubscribed_at: n(), active: b(true), updated_at: ts() }
   ));
+  const activeSubscriptionId = "resubscribe-active-guide__child-1";
+  const activeSubscription = guideSubscription({
+    guide_id: s("resubscribe-active-guide"),
+    guide_document_id: s("resubscribe-active-guide"),
+    active: b(true),
+  });
+  await seedAdmin(`${root}/guideSubscriptions/${activeSubscriptionId}`, activeSubscription);
+  await expectDenied("resubscribe cannot set active false while unsubscribed_at stays null", firestore(
+    "PATCH",
+    `${root}/guideSubscriptions/${activeSubscriptionId}`,
+    owner.idToken,
+    { ...activeSubscription, active: b(false), updated_at: ts() }
+  ));
+  await expectDenied("resubscribe of an active subscription is denied", firestore(
+    "PATCH",
+    `${root}/guideSubscriptions/${activeSubscriptionId}`,
+    owner.idToken,
+    { ...activeSubscription, updated_at: ts() }
+  ));
+  const archivedChildSubscriptionId = "resubscribe-archived-guide__child-archived";
+  const archivedChildSubscription = guideSubscription({
+    guide_id: s("resubscribe-archived-guide"),
+    guide_document_id: s("resubscribe-archived-guide"),
+    subject_member_id: s("child-archived"),
+    anchor_ref: map({ owner_member_id: s("child-archived"), kind: s("school_entry_date") }),
+    unsubscribed_at: ts(new Date(Date.now() - 60000)),
+    active: b(false),
+  });
+  await seedAdmin(`${root}/members/child-archived`, {
+    ...bootstrapChildDoc(),
+    archived_at: ts(),
+    archived_by: s("parent-1"),
+  });
+  await seedAdmin(`${root}/guideSubscriptions/${archivedChildSubscriptionId}`, archivedChildSubscription);
+  await expectDenied("resubscribe of an archived subject is denied", firestore(
+    "PATCH",
+    `${root}/guideSubscriptions/${archivedChildSubscriptionId}`,
+    owner.idToken,
+    { ...archivedChildSubscription, unsubscribed_at: n(), active: b(true), updated_at: ts() }
+  ));
+  const deletedChildSubscriptionId = "resubscribe-deleted-guide__child-deleted";
+  const deletedChildSubscription = guideSubscription({
+    guide_id: s("resubscribe-deleted-guide"),
+    guide_document_id: s("resubscribe-deleted-guide"),
+    subject_member_id: s("child-deleted"),
+    anchor_ref: map({ owner_member_id: s("child-deleted"), kind: s("school_entry_date") }),
+    unsubscribed_at: ts(new Date(Date.now() - 60000)),
+    active: b(false),
+  });
+  await seedAdmin(`${root}/members/child-deleted`, {
+    ...bootstrapChildDoc(),
+    deleted_at: ts(),
+  });
+  await seedAdmin(`${root}/guideSubscriptions/${deletedChildSubscriptionId}`, deletedChildSubscription);
+  await expectDenied("resubscribe of a deleted subject is denied", firestore(
+    "PATCH",
+    `${root}/guideSubscriptions/${deletedChildSubscriptionId}`,
+    owner.idToken,
+    { ...deletedChildSubscription, unsubscribed_at: n(), active: b(true), updated_at: ts() }
+  ));
   const guideSubscriptionId = "us_ca_grade8_events__child-1";
   const guideTodoId = `${guideSubscriptionId}__us_ca_g8_01`;
   const atomicGuideSubscription = guideSubscription();

@@ -380,6 +380,99 @@ struct FamilyDataStoreMutationOwnershipTests {
         #expect(store.lastError == MutationOwnershipFailure().localizedDescription)
     }
 
+    @Test("detail edit applies optimistically and persists the fields")
+    func detailEditAppliesOptimistically() async throws {
+        let (store, repo) = makeStore()
+        store.todos = [makeTodo(id: "target", guideId: nil)]
+        let gate = DeferredTodoMutation<Void>()
+        repo.updateTodoDetailsHandler = { try await gate.run() }
+
+        let task = try #require(store.updateTodoDetails("target", title: "New title", memo: "New memo"))
+        await gate.waitUntilStarted()
+
+        #expect(store.todos.first?.title == "New title")
+        #expect(store.todos.first?.memo == "New memo")
+        #expect(repo.capturedTodoDetails?.title == "New title")
+        #expect(repo.capturedTodoDetails?.memo == "New memo")
+
+        gate.succeed(())
+        await task.value
+        #expect(store.todos.first?.title == "New title")
+        #expect(store.lastError == nil)
+        #expect(store.todoMutationOwners.isEmpty)
+    }
+
+    @Test("a failed detail edit restores the previous title and memo")
+    func detailEditRollsBackOnFailure() async throws {
+        let (store, repo) = makeStore()
+        let original = makeTodo(id: "target", guideId: nil)
+        store.todos = [original]
+        let gate = DeferredTodoMutation<Void>()
+        repo.updateTodoDetailsHandler = { try await gate.run() }
+
+        let task = try #require(store.updateTodoDetails("target", title: "New title", memo: "New memo"))
+        await gate.waitUntilStarted()
+        gate.fail()
+        await task.value
+
+        #expect(store.todos == [original])
+        #expect(store.lastError == MutationOwnershipFailure().localizedDescription)
+        #expect(store.todoMutationOwners.isEmpty)
+    }
+
+    @Test("a vanished Todo reports the missing row instead of a stale error")
+    func detailEditReportsVanishedTodo() {
+        let (store, repo) = makeStore()
+        let original = makeTodo(id: "target", guideId: nil)
+        store.todos = [original]
+        store.lastError = "Earlier unrelated failure."
+
+        let task = store.updateTodoDetails("gone", title: "New title", memo: nil)
+
+        #expect(task == nil)
+        #expect(store.lastError == FamilyDataStore.todoUnavailableMessage)
+        #expect(repo.capturedTodoDetails == nil)
+        #expect(store.todos == [original])
+    }
+
+    @Test("a Guide Todo is rejected before any write")
+    func detailEditRejectsGuideTodo() {
+        let (store, repo) = makeStore()
+        let original = makeTodo(id: "target")
+        store.todos = [original]
+
+        let task = store.updateTodoDetails("target", title: "New title", memo: nil)
+
+        #expect(task == nil)
+        #expect(store.lastError == "Only Todos you created can be edited.")
+        #expect(repo.capturedTodoDetails == nil)
+        #expect(store.todos == [original])
+    }
+
+    @Test("a failed older detail edit keeps a newer successful title")
+    func overlappingDetailEditsPreserveNewerTitle() async throws {
+        let (store, repo) = makeStore()
+        store.todos = [makeTodo(id: "target", guideId: nil)]
+        let olderGate = DeferredTodoMutation<Void>()
+        repo.updateTodoDetailsHandler = { try await olderGate.run() }
+        let older = try #require(store.updateTodoDetails("target", title: "Older", memo: "one"))
+        await olderGate.waitUntilStarted()
+
+        let newerGate = DeferredTodoMutation<Void>()
+        repo.updateTodoDetailsHandler = { try await newerGate.run() }
+        let newer = try #require(store.updateTodoDetails("target", title: "Newer", memo: "two"))
+        await newerGate.waitUntilStarted()
+
+        newerGate.succeed(())
+        await newer.value
+        olderGate.fail()
+        await older.value
+
+        #expect(store.todos.first?.title == "Newer")
+        #expect(store.todos.first?.memo == "two")
+        #expect(store.lastError == nil)
+    }
+
     private func makeStore() -> (FamilyDataStore, MockTodoRepository) {
         let repo = MockTodoRepository()
         let store = FamilyDataStore(todoRepo: repo)
@@ -397,10 +490,11 @@ struct FamilyDataStoreMutationOwnershipTests {
     }
 
     private func makeTodo(
-        id: String, status: TodoStatus = .pending, revision: Int = 1, pendingPurgeAt: Date? = nil
+        id: String, status: TodoStatus = .pending, revision: Int = 1, pendingPurgeAt: Date? = nil,
+        guideId: String? = "guide-1"
     ) -> Todo {
         Todo(
-            id: id, guideId: "guide-1", subscriptionId: "guide-1__child-1",
+            id: id, guideId: guideId, subscriptionId: guideId == nil ? nil : "guide-1__child-1",
             title: "Todo \(id)", scheduleRule: ScheduleRule(distance: DateComponents(day: 1)),
             sortOrder: 1, windowStart: "2026-06-01", windowEnd: "2026-06-02", precision: .day,
             dueAt: nil, memo: nil, status: status, updatedAt: Date(timeIntervalSince1970: Double(revision)),
