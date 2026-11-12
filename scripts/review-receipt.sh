@@ -68,7 +68,7 @@ cmd_record() {
   fi
   [ -n "$base_sha" ] || fail "could not resolve base $base"
   if ! is_ancestor "$base_sha" "$head_sha"; then
-    fail "base $base_sha is not an ancestor of head $head_sha: merge the base in first, then review and record (a receipt over a range that is not on this line verifies for nothing)"
+    fail "base $base_sha is not an ancestor of head $head_sha: record the range your reviewer actually read, i.e. --range \$(git merge-base <base> HEAD)..HEAD, or merge the base into this worktree first"
   fi
 
   mkdir -p "$RECEIPTS_DIR"
