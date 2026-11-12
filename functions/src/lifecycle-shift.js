@@ -18,14 +18,16 @@ function normalizedOffset(value) {
 }
 
 function addShiftOffsets(a = {}, b = {}) {
+  // Persisted offsets carry only the date-component keys the client decoder and
+  // Firestore rules accept; weekOfMonth folds into days (7 days per week).
+  const weeks = componentsValue(a, "weekOfMonth", "week_of_month")
+    + componentsValue(b, "weekOfMonth", "week_of_month");
   return {
     year: componentsValue(a, "year") + componentsValue(b, "year"),
     month: componentsValue(a, "month") + componentsValue(b, "month"),
     week_of_year: componentsValue(a, "weekOfYear", "week_of_year")
       + componentsValue(b, "weekOfYear", "week_of_year"),
-    week_of_month: componentsValue(a, "weekOfMonth", "week_of_month")
-      + componentsValue(b, "weekOfMonth", "week_of_month"),
-    day: componentsValue(a, "day") + componentsValue(b, "day"),
+    day: componentsValue(a, "day") + componentsValue(b, "day") + weeks * 7,
   };
 }
 
@@ -193,7 +195,10 @@ function planChainShiftCommit({
         precision: todo.precision || "day",
       };
     } else if (mode === "soloRelative") {
-      resultingIntent = { kind: "relativeOffset", offset: addShiftOffsets({}, chainIntent.offset) };
+      // A solo relative shift accumulates the stored offset exactly like a chain
+      // shift; a pinned intent is still discarded (the row rejoins the schedule).
+      const existing = todo.shift_intent?.kind === "relativeOffset" ? todo.shift_intent : null;
+      resultingIntent = shiftedIntentForExisting(existing, chainIntent.offset);
     } else if (chainIntent.kind === "relativeOffset") {
       resultingIntent = shiftedIntentForExisting(todo.shift_intent, chainIntent.offset);
     }

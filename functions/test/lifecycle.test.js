@@ -586,8 +586,52 @@ test("chain shift accumulates an existing relativeOffset", () => {
   const successor = result.todoUpdates.find((update) => update.id === "t2");
   assert.deepEqual(successor.fields.shift_intent, {
     kind: "relativeOffset",
-    offset: { year: 0, month: 1, week_of_year: 1, week_of_month: 0, day: 7 },
+    offset: { year: 0, month: 1, week_of_year: 1, day: 7 },
   });
+});
+
+test("solo relative shift accumulates an existing relativeOffset", () => {
+  const firstShift = planChainShiftCommit({
+    actorMemberId: "parent-1",
+    now,
+    targetTodoId: "t1",
+    mode: "soloRelative",
+    chainIntent: { kind: "relativeOffset", offset: { day: 3 } },
+    beforeTodos: [{
+      id: "t1", status: "pending", sort_order: 1,
+      updated_at: "2026-04-01T00:00:00.000Z",
+      window_start: "2026-04-10", window_end: "2026-04-10",
+      guide_id: "guide-1", subscription_id: "guide-1__member-1",
+      shift_intent: { kind: "none" },
+    }],
+    expectedUpdatedAtByTodoId: { t1: "2026-04-01T00:00:00.000Z" },
+  });
+  assert.equal(firstShift.ok, true);
+  assert.equal(firstShift.todoUpdates[0].fields.window_start, "2026-04-13");
+
+  const secondShift = planChainShiftCommit({
+    actorMemberId: "parent-1",
+    now,
+    targetTodoId: "t1",
+    mode: "soloRelative",
+    chainIntent: { kind: "relativeOffset", offset: { day: 2 } },
+    beforeTodos: [{
+      id: "t1", status: "pending", sort_order: 1,
+      updated_at: now.toISOString(),
+      window_start: firstShift.todoUpdates[0].fields.window_start,
+      window_end: firstShift.todoUpdates[0].fields.window_end,
+      guide_id: "guide-1", subscription_id: "guide-1__member-1",
+      shift_intent: firstShift.todoUpdates[0].fields.shift_intent,
+    }],
+    expectedUpdatedAtByTodoId: { t1: now.toISOString() },
+  });
+  assert.equal(secondShift.ok, true);
+  const fields = secondShift.todoUpdates[0].fields;
+  assert.equal(fields.window_start, "2026-04-15");
+  assert.deepEqual(fields.shift_intent, {
+    kind: "relativeOffset", offset: { year: 0, month: 0, week_of_year: 0, day: 5 },
+  });
+  assert.deepEqual(fields.anchor_offset, { year: 0, month: 0, week_of_year: 0, day: 5 });
 });
 
 test("solo shift commits for a non-last Todo and pins a pinned mode target", () => {
@@ -694,6 +738,10 @@ test("solo relative shift discards an existing pinned intent", () => {
   assert.equal(result.ok, true);
   assert.equal(result.todoUpdates[0].fields.shift_intent.kind, "relativeOffset");
   assert.equal(result.todoUpdates[0].fields.shift_intent.offset.day, 2);
+  assert.equal(result.todoUpdates[0].fields.window_start, "2026-06-03");
+  assert.deepEqual(result.todoUpdates[0].fields.anchor_offset, {
+    year: 0, month: 0, week_of_year: 0, day: 2,
+  });
 });
 
 test("selectShiftScope accepts a solo target with later pending Todos", () => {
