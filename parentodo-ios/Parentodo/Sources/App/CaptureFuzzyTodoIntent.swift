@@ -3,10 +3,30 @@ import FirebaseAuth
 import Foundation
 import Intents
 
+/// What a capture knows about the server after the write attempt.
+enum CustomTodoCaptureReport: Equatable, Sendable {
+    /// Stored locally; the server has not resolved the window yet.
+    case queued
+    case confirmed
+    case rejected
+}
+
 @MainActor
 protocol FuzzyTodoCapturing: AnyObject {
     func prepareForSiriCapture() async
     func captureCustomTodo(_ request: CustomTodoCreationRequest) async throws
+    func captureCustomTodoReport(_ request: CustomTodoCreationRequest) async throws -> CustomTodoCaptureReport
+}
+
+@MainActor
+extension FuzzyTodoCapturing {
+    /// A capture that only enqueues locally must not report a server save.
+    func captureCustomTodoReport(
+        _ request: CustomTodoCreationRequest
+    ) async throws -> CustomTodoCaptureReport {
+        try await captureCustomTodo(request)
+        return .queued
+    }
 }
 
 extension FamilyDataStore: FuzzyTodoCapturing {
@@ -30,9 +50,18 @@ enum FuzzyTodoCaptureRuntime {
         try await capture.captureCustomTodo(request)
         return true
     }
+
+    static func submitReportingServer(
+        _ request: CustomTodoCreationRequest
+    ) async throws -> CustomTodoCaptureReport? {
+        guard let capture else { return nil }
+        await capture.prepareForSiriCapture()
+        return try await capture.captureCustomTodoReport(request)
+    }
 }
 
 enum FuzzyTodoCaptureOutcome: Error {
+    case queued(FuzzyTodoCapturePlan)
     case saved(FuzzyTodoCapturePlan)
     case needsYear
     case missingTask
@@ -151,6 +180,8 @@ enum FuzzyTodoCaptureFlow {
 
     static func dialog(for outcome: FuzzyTodoCaptureOutcome, spoken: String) -> IntentDialog {
         switch outcome {
+        case .queued(let plan):
+            return IntentDialog(stringLiteral: queuedText(for: plan, spoken: spoken))
         case .saved(let plan):
             return IntentDialog(stringLiteral: savedText(for: plan, spoken: spoken))
         case .needsYear:
@@ -183,7 +214,14 @@ enum FuzzyTodoCaptureFlow {
         }
     }
 
-    private static func savedText(for plan: FuzzyTodoCapturePlan, spoken: String) -> String {
+    static func queuedText(for plan: FuzzyTodoCapturePlan, spoken: String) -> String {
+        String(
+            format: SiriDialog.text("I'll add \"%@\" to ParenTodo once it's saved.", spoken: spoken),
+            plan.title
+        )
+    }
+
+    static func savedText(for plan: FuzzyTodoCapturePlan, spoken: String) -> String {
         switch plan.scope {
         case let .month(year, month, portion):
             let template: String
