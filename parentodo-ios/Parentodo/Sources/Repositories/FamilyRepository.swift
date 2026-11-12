@@ -112,20 +112,33 @@ extension FamilyRepository {
         birthDate: Date,
         anchors: [MemberAnchor]
     ) async throws {
-        let corrected = Self.anchorsReplacingBirthDate(anchors, memberId: memberId, birthDate: birthDate)
+        let update = Self.memberBirthDateUpdate(
+            birthDate: birthDate,
+            anchors: anchors,
+            memberId: memberId
+        )
         try await db.collection("family").document(familyId)
             .collection("members").document(memberId)
-            .updateData([
-                "birth_date": Timestamp(date: birthDate),
-                "anchors": corrected.map { anchor -> [String: Any] in
-                    [
-                        "member_id": anchor.memberId,
-                        "kind": anchor.kind.rawValue,
-                        "date": Timestamp(date: anchor.date)
-                    ]
-                },
-                "updated_at": FieldValue.serverTimestamp()
-            ])
+            .updateData(update)
+    }
+
+    static func memberBirthDateUpdate(
+        birthDate: Date,
+        anchors: [MemberAnchor],
+        memberId: String
+    ) -> [String: Any] {
+        let corrected = anchorsReplacingBirthDate(anchors, memberId: memberId, birthDate: birthDate)
+        return [
+            "birth_date": Timestamp(date: birthDate),
+            "anchors": corrected.map { anchor -> [String: Any] in
+                [
+                    "member_id": anchor.memberId,
+                    "kind": anchor.kind.rawValue,
+                    "date": Timestamp(date: anchor.date)
+                ]
+            },
+            "updated_at": FieldValue.serverTimestamp()
+        ]
     }
 
     static func anchorsReplacingBirthDate(
@@ -133,7 +146,13 @@ extension FamilyRepository {
         memberId: String,
         birthDate: Date
     ) -> [MemberAnchor] {
-        anchors.filter { $0.kind != .birthDate || $0.memberId != memberId }
-            + [MemberAnchor(memberId: memberId, kind: .birthDate, date: birthDate)]
+        var replaced = false
+        let updated = anchors.map { anchor -> MemberAnchor in
+            guard anchor.kind == .birthDate, anchor.memberId == memberId else { return anchor }
+            replaced = true
+            return MemberAnchor(memberId: memberId, kind: .birthDate, date: birthDate)
+        }
+        guard !replaced else { return updated }
+        return updated + [MemberAnchor(memberId: memberId, kind: .birthDate, date: birthDate)]
     }
 }
