@@ -2,6 +2,7 @@
 
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { onDocumentUpdated, onDocumentDeleted } = require("firebase-functions/v2/firestore");
+const logger = require("firebase-functions/logger");
 const {
   purgeExpiredArchivedTodos,
   purgeExpiredTerminalOperations,
