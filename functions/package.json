@@ -8,7 +8,7 @@
   "scripts": {
     "lint": "node --check index.js && for f in src/*.js test/*.js; do node --check \"$f\" || exit 1; done",
     "test": "node --test test/anchor-discovery.test.js test/custom-todos.test.js test/lifecycle.test.js test/lifecycle-selection.test.js test/lifecycle-selection-invariants.test.js test/telemetry.test.js",
-    "test:emulator": "node --test test/dmv2-emulator.integration.test.js",
+    "test:emulator": "node --test test/dmv2-emulator.integration.test.js test/birth-date-correction.integration.test.js",
     "test:integration": "node --test test/dmv2-emulator.integration.test.js"
   },
   "dependencies": {
