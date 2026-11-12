@@ -44,9 +44,63 @@ struct TodoLifecycleArchivedMemberProtectionTests {
         #expect(!repo.undoDeleteCalled)
     }
 
+    @Test("archiving a member hides every related todo from the parent surfaces and restore returns them")
+    @MainActor func archivedMemberTodosStayConsistentAcrossSurfaces() async throws {
+        let todoRepo = MockTodoRepository()
+        let familyRepo = MockFamilyRepository()
+        let store = makeStore(repo: todoRepo, familyRepo: familyRepo, childArchived: false)
+        let today = Date().isoDateString
+        store.todos = [
+            makeTodo(id: "pending", status: .pending, subjectMemberId: "child-1", windowStart: today, windowEnd: today),
+            makeTodo(id: "done", status: .done, subjectMemberId: "child-1", windowStart: today, windowEnd: today),
+            makeTodo(id: "skipped", status: .skipped, subjectMemberId: "child-1", windowStart: today, windowEnd: today),
+            makeTodo(id: "sibling", status: .pending, subjectMemberId: "child-2", windowStart: today, windowEnd: today)
+        ]
+
+        try await store.archiveMember(memberId: "child-1", by: "user-1")
+
+        let childTodos = store.todos.filter { $0.subjectMemberId == "child-1" }
+        #expect(childTodos.count == 3)
+        #expect(childTodos.allSatisfy { $0.status == .archived })
+        #expect(childTodos.allSatisfy { $0.previousStatus != nil })
+        #expect(store.todosFor(.today).map(\.id) == ["sibling"])
+        #expect(store.totalCount == 1)
+        #expect(store.completedCount == 0)
+        #expect(store.memberStats(for: .all).map(\.name) == ["Sibling"])
+
+        let viewModel = TodoLifecycleViewModel(nowProvider: { now })
+        for todo in childTodos {
+            #expect(!viewModel.canRestore(todo, store: store))
+            #expect(!viewModel.canUndoDelete(todo, store: store))
+            #expect(viewModel.permanentDeleteState(for: todo, store: store) == .unavailable(protectedMessage))
+        }
+        let childIDs = Set(childTodos.map(\.id))
+        for id in childIDs {
+            #expect(store.permanentlyDeleteTodo(id, now: now) == nil)
+        }
+        #expect(!todoRepo.permanentDeleteCalled)
+        #expect(Set(store.todos.map(\.id)).isSuperset(of: childIDs))
+
+        try await store.restoreMember(memberId: "child-1", restoreTodos: true)
+
+        #expect(familyRepo.capturedRestoreTodos == true)
+        #expect(store.todos.first { $0.id == "pending" }?.status == .pending)
+        #expect(store.todos.first { $0.id == "done" }?.status == .done)
+        #expect(store.todos.first { $0.id == "skipped" }?.status == .skipped)
+        #expect(store.todosFor(.today).map(\.id) == ["pending", "sibling"])
+        #expect(store.totalCount == 4)
+        #expect(store.completedCount == 1)
+        #expect(store.memberStats(for: .all).map(\.name) == ["Child", "Sibling"])
+        #expect(!viewModel.isArchivedMemberProtected(store.todos.first { $0.id == "pending" }!, store: store))
+    }
+
     @MainActor
-    private func makeStore(repo: MockTodoRepository) -> FamilyDataStore {
-        let store = FamilyDataStore(todoRepo: repo)
+    private func makeStore(
+        repo: MockTodoRepository,
+        familyRepo: MockFamilyRepository? = nil,
+        childArchived: Bool = true
+    ) -> FamilyDataStore {
+        let store = FamilyDataStore(todoRepo: repo, familyRepo: familyRepo ?? MockFamilyRepository())
         store.familyId = "family-1"
         store.currentUserId = "user-1"
         store.members = [
@@ -66,29 +120,40 @@ struct TodoLifecycleArchivedMemberProtectionTests {
                 gender: "Girl",
                 isBorn: true,
                 birthDate: nil,
-                archivedAt: now,
-                archivedBy: "parent-1"
+                archivedAt: childArchived ? now : nil,
+                archivedBy: childArchived ? "parent-1" : nil
+            ),
+            FamilyMemberInfo(
+                id: "child-2",
+                name: "Sibling",
+                role: MemberRole.child.rawValue,
+                gender: "Boy",
+                isBorn: true,
+                birthDate: nil
             )
         ]
         return store
     }
 
     private func makeTodo(
+        id: String = "todo-1",
         status: TodoStatus,
         subjectMemberId: String,
+        windowStart: String = "2026-05-31",
+        windowEnd: String = "2026-05-31",
         pendingPurgeAt: Date? = nil,
         previousStatus: TodoStatus? = nil
     ) -> Todo {
         Todo(
-            id: "todo-1",
+            id: id,
             guideId: nil,
             title: "Protected Todo",
             subjectKindOverride: .member,
             subjectMemberIdOverride: subjectMemberId,
             scheduleRule: nil,
             sortOrder: 1,
-            windowStart: "2026-05-31",
-            windowEnd: "2026-05-31",
+            windowStart: windowStart,
+            windowEnd: windowEnd,
             precision: .day,
             dueAt: nil,
             memo: nil,
