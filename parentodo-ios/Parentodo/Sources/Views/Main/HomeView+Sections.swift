@@ -76,7 +76,8 @@ extension HomeView {
                         isSelectionMode: isSelectionMode,
                         isSelected: selectedTodoIds.contains(row.todo.id),
                         reservesBottomBand: expandedRowNeedsBand,
-                        onToggleSelect: { toggleSelection(row.todo.id) }
+                        onToggleSelect: { toggleSelection(row.todo.id) },
+                        onEdit: { todoEditTodo = row.todo }
                     )
                     .transition(.opacity)
                     .task(id: notificationDeliveryKey) { acknowledgeVisibleNotification(row.todo) }
@@ -100,7 +101,8 @@ extension HomeView {
                     isSelectionMode: isSelectionMode,
                     isSelected: selectedTodoIds.contains(row.todo.id),
                     reservesBottomBand: expandedRowNeedsBand,
-                    onToggleSelect: { toggleSelection(row.todo.id) }
+                    onToggleSelect: { toggleSelection(row.todo.id) },
+                    onEdit: { todoEditTodo = row.todo }
                 )
                 .transition(.opacity)
                 .task(id: notificationDeliveryKey) { acknowledgeVisibleNotification(row.todo) }

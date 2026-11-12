@@ -10,8 +10,10 @@ struct TodoItemRowFigma: View {
     let archiveTitle: String
     let canDelete: Bool
     let canArchive: Bool
+    let canEdit: Bool
     let onExpand: (() -> Void)?
     let onScheduleEdit: (() -> Void)?
+    let onEdit: (() -> Void)?
     let onDelete: (() -> Void)?
     let onArchive: (() -> Void)?
     let onComplete: (() -> Void)?
@@ -36,7 +38,9 @@ struct TodoItemRowFigma: View {
     init(
         todo: Todo, displayTitle: String?, rowID: String, memberName: String?, isExpanded: Bool,
         deleteTitle: String, archiveTitle: String, canDelete: Bool, canArchive: Bool,
-        onExpand: (() -> Void)?, onScheduleEdit: (() -> Void)?, onDelete: (() -> Void)?,
+        canEdit: Bool = false,
+        onExpand: (() -> Void)?, onScheduleEdit: (() -> Void)?, onEdit: (() -> Void)? = nil,
+        onDelete: (() -> Void)?,
         onArchive: (() -> Void)?, onComplete: (() -> Void)?, intervalStatus: IntervalStatus,
         isSaving: Bool = false, isSelectionMode: Bool = false, isSelected: Bool = false,
         reservesBottomBand: Bool = false, onToggleSelect: (() -> Void)? = nil
@@ -50,8 +54,10 @@ struct TodoItemRowFigma: View {
         self.archiveTitle = archiveTitle
         self.canDelete = canDelete
         self.canArchive = canArchive
+        self.canEdit = canEdit
         self.onExpand = onExpand
         self.onScheduleEdit = onScheduleEdit
+        self.onEdit = onEdit
         self.onDelete = onDelete
         self.onArchive = onArchive
         self.onComplete = onComplete
@@ -185,7 +191,9 @@ private extension TodoItemRowFigma {
         TodoExpansionPanelView(
             memo: todo.memo, deleteTitle: deleteTitle, canDelete: canDelete,
             archiveTitle: archiveTitle, canArchive: canArchive,
-            onDelete: { onDelete?() }, onArchive: { onArchive?() }, onComplete: { onComplete?() },
+            canEdit: canEdit,
+            onDelete: { onDelete?() }, onArchive: { onArchive?() }, onEdit: { onEdit?() },
+            onComplete: { onComplete?() },
             intervalStatus: intervalStatus
         )
         .background(Color.onboardingSurface)

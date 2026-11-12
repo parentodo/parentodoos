@@ -57,6 +57,7 @@ struct HomeTodoRow: View {
     var isSelected: Bool = false
     var reservesBottomBand: Bool = false
     var onToggleSelect: (() -> Void)?
+    var onEdit: () -> Void = {}
 
     var body: some View {
         TodoItemRowFigma(
@@ -69,8 +70,10 @@ struct HomeTodoRow: View {
             archiveTitle: lifecycleViewModel.secondaryLifecycleButtonTitle(for: todo),
             canDelete: lifecycleViewModel.canSoftDelete(todo, store: store),
             canArchive: lifecycleViewModel.canPerformSecondaryLifecycleAction(todo, store: store),
+            canEdit: todo.guideId == nil,
             onExpand: onExpand,
             onScheduleEdit: onScheduleEdit,
+            onEdit: onEdit,
             onDelete: { lifecycleViewModel.requestSoftDeleteConfirmation(for: todo, store: store) },
             onArchive: {
                 lifecycleViewModel.requestArchiveConfirmation(for: todo)

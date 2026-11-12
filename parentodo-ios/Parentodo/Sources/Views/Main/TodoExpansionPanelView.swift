@@ -6,8 +6,10 @@ struct TodoExpansionPanelView: View {
     let canDelete: Bool
     let archiveTitle: String
     let canArchive: Bool
+    let canEdit: Bool
     let onDelete: () -> Void
     let onArchive: () -> Void
+    let onEdit: () -> Void
     let onComplete: () -> Void
     let intervalStatus: IntervalStatus
     @State private var showCheckAnimation = false
@@ -16,6 +18,7 @@ struct TodoExpansionPanelView: View {
         VStack(spacing: 12) {
             photoPlaceholder
             memoView
+            if canEdit { editButton }
             intervalStatusView
             actions
         }
@@ -77,6 +80,23 @@ struct TodoExpansionPanelView: View {
                 )
             )
         }
+    }
+
+    private var editButton: some View {
+        Button(action: onEdit) {
+            Label(
+                AppStrings.home("home.lifecycle.edit", defaultValue: "Edit"),
+                systemImage: "pencil"
+            )
+            .font(.zenMaru(16, relativeTo: .headline))
+            .foregroundColor(Color.onboardingBodyText)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 48)
+            .background(Color.onboardingFillMuted)
+            .clipShape(RoundedRectangle(cornerRadius: DSRadius.panel))
+        }
+        .accessibilityLabel(AppStrings.home("home.lifecycle.edit", defaultValue: "Edit"))
+        .accessibilityIdentifier("todo-edit-button")
     }
 
     private var actions: some View {
