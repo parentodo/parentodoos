@@ -236,8 +236,8 @@ function validTodo(overrides = {}) {
     schedule_rule: n(),
     shift_intent: map({
       kind: s("pinned"),
-      window_start: ts("2026-06-01T00:00:00.000Z"),
-      window_end: ts("2026-06-01T00:00:00.000Z"),
+      start: s("2026-06-01"),
+      end: s("2026-06-01"),
       precision: s("day"),
     }),
     sort_order: i(1),
