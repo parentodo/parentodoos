@@ -117,4 +117,15 @@ final class MockFamilyRepository: FamilyRepositoryProtocol {
         capturedDepartedMemberId = memberId
         capturedDepartedUserId = userId
     }
+
+    var capturedBirthDateUpdate: (familyId: String, memberId: String, birthDate: Date, anchors: [MemberAnchor])?
+
+    func updateMemberBirthDate(
+        familyId: String,
+        memberId: String,
+        birthDate: Date,
+        anchors: [MemberAnchor]
+    ) async throws {
+        capturedBirthDateUpdate = (familyId, memberId, birthDate, anchors)
+    }
 }
