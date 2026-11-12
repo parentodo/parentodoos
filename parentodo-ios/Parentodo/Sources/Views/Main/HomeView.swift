@@ -165,6 +165,7 @@ extension HomeView {
     func todoEditSheet<Content: View>(_ content: Content) -> some View {
         content.sheet(item: $todoEditTodo) { todo in
             TodoEditSheet(todo: todo, store: store)
+                .analyticsScreen(.sheetTodoEdit)
         }
     }
 
