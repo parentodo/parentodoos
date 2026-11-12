@@ -95,7 +95,8 @@ struct FamilyDataStoreMemberMutationTests {
         #expect(store.members[0].archivedBy == "user-1")
         #expect(store.todos.first { $0.id == "active" }?.status == .archived)
         #expect(store.todos.first { $0.id == "active" }?.previousStatus == .pending)
-        #expect(store.todos.first { $0.id == "done" }?.status == .done)
+        #expect(store.todos.first { $0.id == "done" }?.status == .archived)
+        #expect(store.todos.first { $0.id == "done" }?.previousStatus == .done)
         #expect(store.todos.first { $0.id == "other" }?.status == .pending)
     }
 
@@ -126,8 +127,8 @@ struct FamilyDataStoreMemberMutationTests {
         #expect(familyRepo.capturedRestoredMemberId == "m1")
         #expect(!todoRepo.restoreCalled)
         #expect(store.members[0].isArchived == false)
-        #expect(store.todos.first { $0.id == "archived" }?.status == .archived)
-        #expect(store.todos.first { $0.id == "archived" }?.previousStatus == .skipped)
+        #expect(store.todos.first { $0.id == "archived" }?.status == .skipped)
+        #expect(store.todos.first { $0.id == "archived" }?.previousStatus == nil)
     }
 
     @Test("departParent archives self parent through repository")
