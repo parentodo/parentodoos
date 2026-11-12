@@ -67,6 +67,9 @@ cmd_record() {
     fail "range head $head_sha is not this worktree's HEAD; pass --allow-non-head to record it anyway"
   fi
   [ -n "$base_sha" ] || fail "could not resolve base $base"
+  if ! is_ancestor "$base_sha" "$head_sha"; then
+    fail "base $base_sha is not an ancestor of head $head_sha: merge the base in first, then review and record (a receipt over a range that is not on this line verifies for nothing)"
+  fi
 
   mkdir -p "$RECEIPTS_DIR"
   local out="$RECEIPTS_DIR/$head_sha.json" tmp
