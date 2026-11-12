@@ -295,14 +295,14 @@ extension FamilyDataStore {
             return todos
         case .thisYear:
             let prefix = String(format: "%04d", calendar.component(.year, from: now))
-            return todos.filter { $0.windowStart.hasPrefix(prefix) }
+            return todos.filter { periodDate(for: $0).hasPrefix(prefix) }
         case .thisMonth:
             let prefix = String(
                 format: "%04d-%02d",
                 calendar.component(.year, from: now),
                 calendar.component(.month, from: now)
             )
-            return todos.filter { $0.windowStart.hasPrefix(prefix) }
+            return todos.filter { periodDate(for: $0).hasPrefix(prefix) }
         case .thisWeek:
             let today = calendar.startOfDay(for: now)
             guard let weekStart = calendar.date(byAdding: .day, value: -6, to: today) else {
@@ -310,8 +310,14 @@ extension FamilyDataStore {
             }
             let start = Self.isoDateString(from: weekStart)
             let end = Self.isoDateString(from: today)
-            return todos.filter { $0.windowStart >= start && $0.windowStart <= end }
+            return todos.filter { (start...end).contains(periodDate(for: $0)) }
         }
+    }
+
+    /// A recorded completion counts on its `occurredOn`, a plan on its window start
+    /// (`effective_date` in docs/data-model-decisions.md). Record-only: the window never moves.
+    private func periodDate(for todo: Todo) -> String {
+        todo.status == .done ? todo.occurredOn ?? todo.windowStart : todo.windowStart
     }
 
     private static func isoDateString(from date: Date) -> String {
