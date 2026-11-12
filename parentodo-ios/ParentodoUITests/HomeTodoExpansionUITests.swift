@@ -40,7 +40,7 @@ final class HomeTodoExpansionUITests: LoginUITestBase {
         XCTAssertTrue(completeButton.waitForExistence(timeout: 10), "Expanded row should show the Complete action")
         _ = settledFrame(of: row)
         capture("home-expanded-row-without-room")
-        assertActionRowAboveTabBar(completeButton)
+        assertActionRowLandsOnTheTabBarBand(completeButton)
     }
 
     private func onlyEnabledRow() throws -> XCUIElement {
@@ -84,6 +84,16 @@ final class HomeTodoExpansionUITests: LoginUITestBase {
 
     private func actionButton(_ label: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+    }
+
+    /// A minimal scroll must leave the action row just above the tab bar: not under it, and
+    /// not floating above it with invented empty space.
+    private func assertActionRowLandsOnTheTabBarBand(_ element: XCUIElement) {
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 3), "The floating tab bar should be exposed on Home")
+        let clearance = tabBar.frame.minY - element.frame.maxY
+        XCTAssertGreaterThanOrEqual(clearance, 0, "The action row must not slide under the tab bar")
+        XCTAssertLessThanOrEqual(clearance, 32, "The action row must not float above the tab bar")
     }
 
     private func assertActionRowAboveTabBar(_ element: XCUIElement) {
