@@ -75,6 +75,27 @@ protocol FamilyRepositoryProtocol: Sendable {
         expectedMemberRevision: Int
     ) async throws
     func departParent(familyId: String, memberId: String, userId: String) async throws
+    func updateMemberBirthDate(
+        familyId: String,
+        memberId: String,
+        birthDate: Date,
+        anchors: [MemberAnchor]
+    ) async throws
+}
+
+extension FamilyRepositoryProtocol {
+    func updateMemberBirthDate(
+        familyId: String,
+        memberId: String,
+        birthDate: Date,
+        anchors: [MemberAnchor]
+    ) async throws {
+        throw NSError(
+            domain: "FamilyRepository",
+            code: 2,
+            userInfo: [NSLocalizedDescriptionKey: "This repository cannot correct a birth date."]
+        )
+    }
 }
 
 // MARK: - Implementation
@@ -82,4 +103,37 @@ protocol FamilyRepositoryProtocol: Sendable {
 @MainActor
 final class FamilyRepository: FamilyRepositoryProtocol {
     lazy var db = UserRepository.firestoreDB
+}
+
+extension FamilyRepository {
+    func updateMemberBirthDate(
+        familyId: String,
+        memberId: String,
+        birthDate: Date,
+        anchors: [MemberAnchor]
+    ) async throws {
+        let corrected = Self.anchorsReplacingBirthDate(anchors, memberId: memberId, birthDate: birthDate)
+        try await db.collection("family").document(familyId)
+            .collection("members").document(memberId)
+            .updateData([
+                "birth_date": Timestamp(date: birthDate),
+                "anchors": corrected.map { anchor -> [String: Any] in
+                    [
+                        "member_id": anchor.memberId,
+                        "kind": anchor.kind.rawValue,
+                        "date": Timestamp(date: anchor.date)
+                    ]
+                },
+                "updated_at": FieldValue.serverTimestamp()
+            ])
+    }
+
+    static func anchorsReplacingBirthDate(
+        _ anchors: [MemberAnchor],
+        memberId: String,
+        birthDate: Date
+    ) -> [MemberAnchor] {
+        anchors.filter { $0.kind != .birthDate || $0.memberId != memberId }
+            + [MemberAnchor(memberId: memberId, kind: .birthDate, date: birthDate)]
+    }
 }
