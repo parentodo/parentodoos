@@ -9,6 +9,8 @@ final class OnboardingFlowViewModel {
 
     var isCreatingFamily = false
     var joinError: String?
+    /// False when repeating the same onboarding submit cannot succeed.
+    var joinErrorIsRetryable = true
     var codeResolvedInvite: Invite?
     var parentName = ""
 
@@ -67,6 +69,7 @@ final class OnboardingFlowViewModel {
         guard !isCreatingFamily else { return nil }
         isCreatingFamily = true
         joinError = nil
+        joinErrorIsRetryable = true
 
         let childInputs = buildChildInputs(from: onboardingState)
 
@@ -93,6 +96,10 @@ final class OnboardingFlowViewModel {
                 try await userRepository.setOnboarded(uid: uid)
                 isCreatingFamily = false
                 onSuccess()
+            } catch InviteError.alreadyInFamily {
+                // A second device can submit join after the server already linked this
+                // account to a family; retrying the invite cannot succeed.
+                await resumeExistingFamily(uid: uid, onSuccess: onSuccess, onCrash: onCrash)
             } catch let error as InviteError {
                 isCreatingFamily = false
                 joinError = errorMessage(for: error)
@@ -226,6 +233,34 @@ final class OnboardingFlowViewModel {
                     anchorDate: anchorDate
                 )
             }
+        }
+    }
+}
+
+private extension OnboardingFlowViewModel {
+    func resumeExistingFamily(
+        uid: String,
+        onSuccess: @escaping () -> Void,
+        onCrash: @escaping (Error, String) -> Void
+    ) async {
+        do {
+            guard let familyId = try await userRepository.fetchFamilyId(uid: uid) else {
+                isCreatingFamily = false
+                joinError = errorMessage(for: .alreadyInFamily)
+                joinErrorIsRetryable = false
+                return
+            }
+            try await familyDataStore.prepareFamilyContext(familyId: familyId, uid: uid)
+            try await userRepository.setOnboarded(uid: uid)
+            isCreatingFamily = false
+            onSuccess()
+        } catch {
+            isCreatingFamily = false
+            joinError = AppStrings.onboarding(
+                "onboarding.error.generic",
+                defaultValue: "We couldn't finish setup. Check your connection and try again."
+            )
+            onCrash(error, "reopenExistingFamily")
         }
     }
 }

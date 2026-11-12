@@ -67,10 +67,12 @@ struct OnboardingFlowView: View {
                 set: { if !$0 { viewModel.joinError = nil } }
             )
         ) {
-            Button(
-                AppStrings.onboarding("onboarding.error.retry", defaultValue: "Try again")
-            ) {
-                triggerCompleteOnboarding()
+            if viewModel.joinErrorIsRetryable {
+                Button(
+                    AppStrings.onboarding("onboarding.error.retry", defaultValue: "Try again")
+                ) {
+                    triggerCompleteOnboarding()
+                }
             }
             Button(
                 AppStrings.common("app.action.ok", defaultValue: "OK"),
