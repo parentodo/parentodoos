@@ -8,6 +8,19 @@ enum TodoRepositoryMutationError: Error, Sendable {
     case unsupportedServerAuthoritativeMutation
 }
 
+/// A retryable replay failure whose intent is still queued for the drain. The
+/// caller must surface the pending retry instead of a lost change.
+struct TodoMutationQueuedForRetry: LocalizedError, CustomStringConvertible, Sendable {
+    let code: TodoMutationErrorCode
+    let underlyingDescription: String
+
+    var errorDescription: String? {
+        "This change could not be applied yet. It is saved and will retry automatically."
+    }
+
+    var description: String { errorDescription ?? "" }
+}
+
 @MainActor
 protocol TodoRepositoryProtocol: Sendable {
     /// Preserved source-compatible entry point. It creates a queued Firestore
