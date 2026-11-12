@@ -9,19 +9,21 @@
 #   ./scripts/accessibility-audit.sh --udid XXXX  # Specific simulator
 #
 # Exit codes:
-#   0 = audit complete (report generated, never fails the build)
-#   1 = AXe not installed or no simulator booted (skipped with warning)
-#   3 = axe describe-ui failed (audit unavailable; the gate must not pass)
+#   0 = audit complete on a drawn tree (report generated)
+#   2 = audit did not run: axe missing, no booted simulator, or app not installed
+#   3 = axe describe-ui failed
+#   4 = axe output was not JSON
+#   5 = the app did not render: no element has a non-zero frame
+# Any non-zero exit means the gate must not pass.
 set -euo pipefail
 
 INTERACTIVE_TYPES='Button|TextField|SecureTextField|Toggle|Slider|Picker|DatePicker'
 REPORT_FILE="${SRCROOT:-.}/.accessibility-audit-report.json"
-MIN_ELEMENTS=3  # Skip audit if fewer interactive elements (app probably not loaded)
 
 # --- Check AXe ---
 if ! command -v axe &>/dev/null; then
-    echo "⚠️  [A11y Audit] AXe not installed. Skipping. Install: brew install cameroncooke/axe/axe"
-    exit 0
+    echo "⚠️  [A11y Audit] audit did not run: AXe not installed. Install: brew install cameroncooke/axe/axe"
+    exit 2
 fi
 
 # --- Get UDID ---
@@ -41,15 +43,15 @@ sys.exit(1)
 fi
 
 if [[ -z "${UDID:-}" ]]; then
-    echo "⚠️  [A11y Audit] No booted simulator found. Skipping."
-    exit 0
+    echo "⚠️  [A11y Audit] audit did not run: no booted simulator. Boot one: xcrun simctl boot <udid>"
+    exit 2
 fi
 
 # --- Check app is installed ---
 BUNDLE_ID="${APP_BUNDLE_ID:-com.2pac.parentodo.dev}"
 if ! xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" &>/dev/null; then
-    echo "⚠️  [A11y Audit] App not installed. Skipping."
-    exit 0
+    echo "⚠️  [A11y Audit] audit did not run: app $BUNDLE_ID is not installed on ${UDID:0:8}. Install it: xcrun simctl install $UDID <Parentodo.app>"
+    exit 2
 fi
 
 # --- Run AXe describe-ui ---
@@ -70,25 +72,37 @@ if [ "$AXE_STATUS" -ne 0 ] || grep -q 'SimulatorKit.framework does not exist' "$
 fi
 
 # --- Parse and find missing identifiers ---
-python3 - "$UI_JSON" "$INTERACTIVE_TYPES" "$MIN_ELEMENTS" "$REPORT_FILE" << 'PYEOF'
+python3 - "$UI_JSON" "$INTERACTIVE_TYPES" "$REPORT_FILE" << 'PYEOF'
 import json, sys, re, os
 from datetime import datetime
 
 ui_json_str = sys.argv[1]
 interactive_pattern = sys.argv[2]
-min_elements = int(sys.argv[3])
-report_file = sys.argv[4]
+report_file = sys.argv[3]
 
 try:
     ui_tree = json.loads(ui_json_str)
 except json.JSONDecodeError:
-    print("⚠️  [A11y Audit] Failed to parse AXe output. Skipping.")
-    sys.exit(0)
+    print("⚠️  [A11y Audit] audit did not run: axe describe-ui output was not JSON. Check for axe version drift: brew upgrade axe")
+    sys.exit(4)
+if isinstance(ui_tree, dict):
+    ui_tree = [ui_tree]
 
 interactive_re = re.compile(f'^({interactive_pattern})$')
+drawn = []
+
+def is_drawn(node):
+    """A drawn frame is evidence the app actually rendered a tree."""
+    frame = node.get('frame') or {}
+    try:
+        return float(frame.get('width', 0)) > 0 and float(frame.get('height', 0)) > 0
+    except (TypeError, ValueError):
+        return False
 
 def walk(node, results):
     """Recursively walk the accessibility tree."""
+    if is_drawn(node):
+        drawn.append(node)
     node_type = node.get('type', '')
     if interactive_re.match(node_type):
         has_id = bool(node.get('AXUniqueId'))
@@ -109,9 +123,11 @@ all_interactive = []
 for root in ui_tree:
     walk(root, all_interactive)
 
-if len(all_interactive) < min_elements:
-    print(f"⚠️  [A11y Audit] Only {len(all_interactive)} interactive elements found (min {min_elements}). App may not be loaded. Skipping.")
-    sys.exit(0)
+# The count of interactive elements says nothing about whether the app drew its
+# UI: StartView legitimately has one button. A drawn frame is the evidence.
+if not drawn:
+    print("⚠️  [A11y Audit] audit did not render: no element has a non-zero frame. Check the simulator screen and app log, then retry.")
+    sys.exit(5)
 
 missing = [e for e in all_interactive if not e['has_identifier']]
 covered = [e for e in all_interactive if e['has_identifier']]

@@ -49,12 +49,106 @@ test("reports audit unavailable when axe cannot load SimulatorKit", (t) => {
   assert.doesNotMatch(result.stdout, /Only \d+ interactive elements found/);
 });
 
-test("keeps the empty-tree outcome when axe succeeds with an empty tree", (t) => {
-  const fixture = makeFixture(t, "printf '[]\\n'");
+const ONE_ELEMENT_TREE = JSON.stringify([
+  {
+    type: "Application",
+    AXLabel: " ",
+    frame: { x: 0, y: 0, width: 402, height: 874 },
+    children: [
+      {
+        type: "Button",
+        AXUniqueId: "start-next-button",
+        AXLabel: "Next",
+        frame: { x: 16, y: 800, width: 370, height: 44 },
+        children: [],
+      },
+    ],
+  },
+]);
+
+const ZERO_FRAME_TREE = JSON.stringify([
+  {
+    type: "Application",
+    AXLabel: " ",
+    frame: { x: 0, y: 0, width: 0, height: 0 },
+    children: [
+      {
+        type: "Button",
+        AXUniqueId: "start-next-button",
+        AXLabel: "Next",
+        frame: { x: 0, y: 0, width: 0, height: 0 },
+        children: [],
+      },
+    ],
+  },
+]);
+
+test("passes a one-element tree that has a drawn frame", (t) => {
+  const fixture = makeFixture(t, `printf '%s\\n' '${ONE_ELEMENT_TREE}'`);
   const result = runAudit(fixture);
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /Only 0 interactive elements found \(min 3\)/);
-  assert.doesNotMatch(result.stdout, /audit unavailable/);
+  assert.match(result.stdout, /1\/1 interactive elements have identifiers/);
+  const report = JSON.parse(
+    fs.readFileSync(path.join(fixture.root, ".accessibility-audit-report.json"), "utf8"),
+  );
+  assert.equal(report.total_interactive, 1);
+  assert.equal(report.with_identifier, 1);
+  assert.equal(report.missing_identifier, 0);
+});
+
+test("fails the audit when the tree is empty", (t) => {
+  const fixture = makeFixture(t, "printf '[]\\n'");
+  const result = runAudit(fixture);
+  assert.equal(result.status, 5, result.stdout + result.stderr);
+  assert.match(result.stdout, /audit did not render: no element has a non-zero frame/);
+  assert.doesNotMatch(result.stdout, /Only \d+ interactive elements found/);
+  assert.equal(fs.existsSync(path.join(fixture.root, ".accessibility-audit-report.json")), false);
+});
+
+test("fails the audit when no element has a non-zero frame", (t) => {
+  const fixture = makeFixture(t, `printf '%s\\n' '${ZERO_FRAME_TREE}'`);
+  const result = runAudit(fixture);
+  assert.equal(result.status, 5, result.stdout + result.stderr);
+  assert.match(result.stdout, /audit did not render: no element has a non-zero frame/);
+  assert.doesNotMatch(result.stdout, /interactive elements have identifiers/);
+});
+
+test("reports audit did not run when AXe is missing", (t) => {
+  const fixture = makeFixture(t, "printf '[]\\n'");
+  fs.rmSync(path.join(fixture.binDir, "axe"));
+  const result = spawnSync("bash", [scriptPath, "--udid", UDID], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      PATH: `${fixture.binDir}:/usr/bin:/bin`,
+      SRCROOT: fixture.root,
+    },
+  });
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stdout, /audit did not run: AXe not installed/);
+  assert.match(result.stdout, /brew install cameroncooke\/axe\/axe/);
+  assert.doesNotMatch(result.stdout, /Only \d+ interactive elements found/);
+  assert.doesNotMatch(result.stdout, /Skipping/);
+});
+
+test("reports audit did not run when the app is not installed", (t) => {
+  const fixture = makeFixture(t, "printf '[]\\n'");
+  fs.writeFileSync(path.join(fixture.binDir, "xcrun"), "#!/bin/bash\nexit 1\n", { mode: 0o755 });
+  const result = runAudit(fixture);
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stdout, /audit did not run: app com\.2pac\.parentodo\.dev is not installed/);
+  assert.match(result.stdout, /xcrun simctl install/);
+  assert.doesNotMatch(result.stdout, /Only \d+ interactive elements found/);
+});
+
+test("reports audit did not run when axe output is not JSON", (t) => {
+  const fixture = makeFixture(t, "printf 'axe version drift\\n'");
+  const result = runAudit(fixture);
+  assert.equal(result.status, 4, result.stdout + result.stderr);
+  assert.match(result.stdout, /audit did not run: axe describe-ui output was not JSON/);
+  assert.match(result.stdout, /brew upgrade axe/);
+  assert.doesNotMatch(result.stdout, /Only \d+ interactive elements found/);
+  assert.doesNotMatch(result.stdout, /Report saved/);
 });
 
 test("reports audit unavailable for any other axe failure", (t) => {

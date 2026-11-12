@@ -15,7 +15,7 @@ function writeExecutable(filePath, contents) {
   fs.writeFileSync(filePath, contents, { mode: 0o755 });
 }
 
-function makeFixture(t, { preflightContents, withPlist = true, withAudit = false } = {}) {
+function makeFixture(t, { preflightContents, withPlist = true, withAudit = true } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-local-build-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
@@ -71,12 +71,13 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = false
       path.join(iosDir, "scripts", "accessibility-audit.sh"),
       `#!/bin/bash
 set -eu
+counter="\${AUDIT_STUB_COUNTER:-}"
 n=0
-[ -f "$AUDIT_STUB_COUNTER" ] && n=$(cat "$AUDIT_STUB_COUNTER")
+if [ -n "$counter" ] && [ -f "$counter" ]; then n=$(cat "$counter"); fi
 n=$((n + 1))
-printf '%s\\n' "$n" > "$AUDIT_STUB_COUNTER"
-printf '%s %s\\n' "$SRCROOT" "$*" >> "$AUDIT_STUB_LOG"
-case "\${AUDIT_STUB_MODE:-empty}" in
+if [ -n "$counter" ]; then printf '%s\\n' "$n" > "$counter"; fi
+if [ -n "\${AUDIT_STUB_LOG:-}" ]; then printf '%s %s\\n' "$SRCROOT" "$*" >> "$AUDIT_STUB_LOG"; fi
+case "\${AUDIT_STUB_MODE:-ok}" in
   ok)
     echo "✅ [A11y Audit] 5/5 interactive elements have identifiers (100.0% coverage)"
     exit 0
@@ -92,7 +93,8 @@ case "\${AUDIT_STUB_MODE:-empty}" in
     exit 3
     ;;
 esac
-echo "⚠️  [A11y Audit] Only 0 interactive elements found (min 3). App may not be loaded. Skipping."
+echo "⚠️  [A11y Audit] audit did not render: no element has a non-zero frame. Check the simulator screen and app log, then retry."
+exit 5
 `,
     );
   }
@@ -270,7 +272,13 @@ fi
 EMU_PORT_OFFSET="$DESIRED_OFFSET"
 _emu_apply_ports
 mkdir -p "$EMU_STATE_DIR"
-emulators_running() { return 0; }
+if [ "$MODE" = "partial" ]; then
+  emulators_running() { return 1; }
+  stop_emulator_pid() { printf 'STOP %s\n' "$1"; }
+  _emu_write_config() { return 1; }
+else
+  emulators_running() { return 0; }
+fi
 emulator_pid_is_owned() { return 0; }
 _emu_config_identity() { printf 'test-config'; }
 acquire_emulator_lock() { return 0; }
@@ -309,6 +317,24 @@ test("emulator reuse refuses a running suite at a higher port offset", (t) => {
   assert.notEqual(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /Refusing to reuse/);
   assert.doesNotMatch(result.stdout, /reusing verified suite/);
+});
+
+test("emulator start refuses to stop another slot's running suite at a different offset", (t) => {
+  const result = runEmulatorLib(t, { mode: "partial", runningOffset: 10, desiredOffset: 20 });
+  assert.notEqual(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Refusing to stop the running emulator suite/);
+  assert.match(result.stdout, /port offset 10/);
+  assert.match(result.stdout, /needs offset 20/);
+  assert.match(result.stdout, /scripts\/local-dev\.sh --stop/);
+  assert.doesNotMatch(result.stdout, /STOP /);
+  assert.doesNotMatch(result.stdout, /Stopping verified partial emulator suite/);
+});
+
+test("emulator start stops a partial suite that uses the run's own offset", (t) => {
+  const result = runEmulatorLib(t, { mode: "partial", runningOffset: 10, desiredOffset: 10 });
+  assert.notEqual(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Stopping verified partial emulator suite/);
+  assert.match(result.stdout, /STOP /);
 });
 
 test("the build slot's port offset is the emulator offset for the run", (t) => {

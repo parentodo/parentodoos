@@ -15,7 +15,7 @@ function writeExecutable(filePath, contents) {
   fs.writeFileSync(filePath, contents, { mode: 0o755 });
 }
 
-function makeFixture(t, { preflightContents, withPlist = true, withAudit = false } = {}) {
+function makeFixture(t, { preflightContents, withPlist = true, withAudit = true } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-local-build-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
@@ -71,12 +71,13 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = false
       path.join(iosDir, "scripts", "accessibility-audit.sh"),
       `#!/bin/bash
 set -eu
+counter="\${AUDIT_STUB_COUNTER:-}"
 n=0
-[ -f "$AUDIT_STUB_COUNTER" ] && n=$(cat "$AUDIT_STUB_COUNTER")
+if [ -n "$counter" ] && [ -f "$counter" ]; then n=$(cat "$counter"); fi
 n=$((n + 1))
-printf '%s\\n' "$n" > "$AUDIT_STUB_COUNTER"
-printf '%s %s\\n' "$SRCROOT" "$*" >> "$AUDIT_STUB_LOG"
-case "\${AUDIT_STUB_MODE:-empty}" in
+if [ -n "$counter" ]; then printf '%s\\n' "$n" > "$counter"; fi
+if [ -n "\${AUDIT_STUB_LOG:-}" ]; then printf '%s %s\\n' "$SRCROOT" "$*" >> "$AUDIT_STUB_LOG"; fi
+case "\${AUDIT_STUB_MODE:-ok}" in
   ok)
     echo "✅ [A11y Audit] 5/5 interactive elements have identifiers (100.0% coverage)"
     exit 0
@@ -91,8 +92,13 @@ case "\${AUDIT_STUB_MODE:-empty}" in
     echo "⚠️  [A11y Audit] audit unavailable: axe describe-ui failed (exit 3)"
     exit 3
     ;;
+  didnotrun)
+    echo "⚠️  [A11y Audit] audit did not run: AXe not installed. Install: brew install cameroncooke/axe/axe"
+    exit 2
+    ;;
 esac
-echo "⚠️  [A11y Audit] Only 0 interactive elements found (min 3). App may not be loaded. Skipping."
+echo "⚠️  [A11y Audit] audit did not render: no element has a non-zero frame. Check the simulator screen and app log, then retry."
+exit 5
 `,
     );
   }
@@ -365,11 +371,39 @@ test("local-build fails the gate when the accessibility audit tool is unavailabl
   });
   assert.notEqual(result.status, 0);
   assert.match(result.stdout + result.stderr, /audit unavailable: axe describe-ui failed/);
-  assert.match(result.stdout + result.stderr, /accessibility audit unavailable/);
+  assert.match(result.stdout + result.stderr, /accessibility audit did not run/);
   assert.doesNotMatch(result.stdout, /waiting for the first frame and relaunching/);
   assert.equal(auditInvocations(fixture), 1);
   const commands = fs.readFileSync(fixture.xcrunLog, "utf8");
   assert.equal((commands.match(/simctl launch /g) ?? []).length, 1);
+});
+
+test("local-build fails the gate when the audit skips instead of inspecting", (t) => {
+  const fixture = makeFixture(t, { withAudit: true });
+  const stub = auditStubPaths(fixture);
+  const env = { AUDIT_STUB_COUNTER: stub.counter, AUDIT_STUB_LOG: stub.log, AUDIT_STUB_MODE: "didnotrun" };
+  const result = runLocalBuild(fixture, { environment: env });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /audit did not run: AXe not installed/);
+  assert.match(result.stdout + result.stderr, /accessibility audit did not run \(exit 2\)/);
+  assert.doesNotMatch(result.stdout, /waiting for the first frame and relaunching/);
+  assert.equal(auditInvocations(fixture), 1);
+  const commands = fs.readFileSync(fixture.xcrunLog, "utf8");
+  assert.equal((commands.match(/simctl launch /g) ?? []).length, 1);
+  assert.doesNotMatch(commands, /simctl terminate/);
+});
+
+test("local-build fails the gate when the accessibility audit script is missing or not executable", (t) => {
+  for (const mode of ["missing", "not-executable"]) {
+    const fixture = makeFixture(t, { withAudit: true });
+    const audit = path.join(fixture.iosDir, "scripts", "accessibility-audit.sh");
+    if (mode === "missing") fs.rmSync(audit);
+    else fs.chmodSync(audit, 0o644);
+    const result = runLocalBuild(fixture);
+    assert.notEqual(result.status, 0, `${mode}: ${result.stdout}`);
+    assert.match(result.stdout + result.stderr, /accessibility audit did not run/);
+    assert.match(result.stdout + result.stderr, /missing or not executable/);
+  }
 });
 
 test("local-build fails the gate when the accessibility tree is still empty after relaunch", (t) => {
@@ -379,8 +413,8 @@ test("local-build fails the gate when the accessibility tree is still empty afte
     environment: { AUDIT_STUB_COUNTER: stub.counter, AUDIT_STUB_LOG: stub.log, AUDIT_STUB_MODE: "empty" },
   });
   assert.notEqual(result.status, 0);
-  assert.match(result.stdout + result.stderr, /fewer than 3 interactive elements/);
-  assert.match(result.stdout + result.stderr, /\.accessibility-audit-report\.json/);
+  assert.match(result.stdout + result.stderr, /audit did not render a tree in both scans/);
+  assert.match(result.stdout + result.stderr, /no element has a non-zero frame/);
   assert.equal(auditInvocations(fixture), 2);
   const commands = fs.readFileSync(fixture.xcrunLog, "utf8");
   assert.equal((commands.match(/simctl launch /g) ?? []).length, 2);
