@@ -15,7 +15,10 @@ struct TodoMutationQueuedForRetry: LocalizedError, CustomStringConvertible, Send
     let underlyingDescription: String
 
     var errorDescription: String? {
-        "This change could not be applied yet. It is saved and will retry automatically."
+        AppStrings.common(
+            "app.error.queued_retry",
+            defaultValue: "This change could not be applied yet. It is saved and will retry automatically."
+        )
     }
 
     var description: String { errorDescription ?? "" }
