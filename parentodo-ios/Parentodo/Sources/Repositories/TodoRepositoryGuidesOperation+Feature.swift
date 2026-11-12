@@ -6,6 +6,7 @@ private struct GuideTodoWriteContext {
     let existingSnapshots: [DocumentSnapshot]
     let payloads: [TodoGuideTodoCreate]
     let actorMemberId: String
+    let guideVersion: Int
 }
 
 private struct GuideOperationTransactionContext {
@@ -49,6 +50,10 @@ extension TodoRepository {
         }
         let subscription = try transaction.getDocument(context.subscriptionRef)
         let existingTodos = try context.todoRefs.map { try transaction.getDocument($0) }
+        // A restored subscription keeps the version an upgrade gave it, and the
+        // rules require every backfilled Todo to carry that same version.
+        let guideVersion = subscription.data()?["guide_version"] as? Int
+            ?? context.payload.guideVersion
         applyGuideSubscription(
             transaction: transaction,
             context: context,
@@ -60,7 +65,8 @@ extension TodoRepository {
                 references: context.todoRefs,
                 existingSnapshots: existingTodos,
                 payloads: context.payload.todoCreates,
-                actorMemberId: context.operation.actorMemberId
+                actorMemberId: context.operation.actorMemberId,
+                guideVersion: guideVersion
             )
         )
         acknowledgeGuideOperation(transaction: transaction, operationRef: operationRef)
@@ -186,7 +192,8 @@ extension TodoRepository {
             transaction.setData(
                 guideTodoDocumentData(
                     context.payloads[index],
-                    actorMemberId: context.actorMemberId
+                    actorMemberId: context.actorMemberId,
+                    guideVersion: context.guideVersion
                 ),
                 forDocument: reference
             )

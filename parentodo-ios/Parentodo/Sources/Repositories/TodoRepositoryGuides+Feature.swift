@@ -97,7 +97,8 @@ private enum GuideTodoTaskType {
 extension TodoRepository {
     nonisolated static func guideTodoDocumentData(
         _ payload: TodoGuideTodoCreate,
-        actorMemberId: String
+        actorMemberId: String,
+        guideVersion: Int
     ) -> [String: Any] {
         [
             "title": payload.title,
@@ -105,7 +106,7 @@ extension TodoRepository {
             "source_guide_id": payload.sourceGuideId,
             "source_guide_item_id": payload.sourceGuideItemId,
             "subscription_id": payload.subscriptionId,
-            "guide_version": payload.guideVersion,
+            "guide_version": guideVersion,
             "subject_kind": SubjectKind.member.rawValue,
             "subject_member_id": payload.subjectMemberId,
             "anchor_ref": [
