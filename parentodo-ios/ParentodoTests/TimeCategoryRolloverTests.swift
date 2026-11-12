@@ -50,6 +50,31 @@ struct TimeCategoryRolloverTests {
         }
     }
 
+    @Test("a non-Gregorian device calendar still parses civil dates as Gregorian")
+    @MainActor func nonGregorianDeviceCalendarParsesGregorian() {
+        var buddhist = Calendar(identifier: .buddhist)
+        buddhist.timeZone = TimeZone(identifier: "America/Los_Angeles") ?? .current
+        let now = Self.noon("2026-03-10", in: Self.calendar("America/Los_Angeles"))
+        let store = FamilyDataStore(clock: { now }, calendar: { buddhist })
+        store.todos = [Self.makeTodo(id: "window", windowStart: "2026-03-10")]
+
+        #expect(store.todosFor(.today).map(\.id) == ["window"])
+    }
+
+    @Test("a new day recomputes buckets")
+    @MainActor func dayChangeRecomputesBuckets() {
+        let cal = Self.calendar("Asia/Seoul")
+        var now = Self.noon("2026-03-10", in: cal)
+        let store = FamilyDataStore(clock: { now }, calendar: { cal })
+        store.todos = [Self.makeTodo(id: "window", windowStart: "2026-03-10")]
+        #expect(store.todosFor(.today).map(\.id) == ["window"])
+
+        now = Self.noon("2026-03-11", in: cal)
+        NotificationCenter.default.post(name: .NSCalendarDayChanged, object: nil)
+
+        #expect(store.todosFor(.reschedule).map(\.id) == ["window"])
+    }
+
     // MARK: - Fixtures
 
     private static func calendar(_ timeZone: String) -> Calendar {
