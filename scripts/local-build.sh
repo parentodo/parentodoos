@@ -453,12 +453,14 @@ else
     local audit_status=0
     AUDIT_OUTPUT="$(SRCROOT="$IOS_DIR" "$AUDIT_SCRIPT" --udid "$SIMULATOR_ID" 2>&1)" || audit_status=$?
     printf '%s\n' "$AUDIT_OUTPUT"
-    if [ "$audit_status" -ne 0 ] \
-       || printf '%s\n' "$AUDIT_OUTPUT" | grep -q 'audit unavailable:'; then
-      log "ERROR: accessibility audit did not run (exit $audit_status); identifiers were not checked. Fix the one-line reason above and retry." >&2
-      exit 1
-    fi
-    ! printf '%s\n' "$AUDIT_OUTPUT" | grep -Eq 'Only [0-9]+ interactive elements found'
+    case "$audit_status" in
+      0) return 0 ;;
+      5) return 1 ;;  # no drawn frame yet: retry once after a relaunch
+      *)
+        log "ERROR: accessibility audit did not run (exit $audit_status); identifiers were not checked. Fix the one-line reason above and retry." >&2
+        exit 1
+        ;;
+    esac
   }
 
   sleep 3  # Wait for app to render initial screen
@@ -472,7 +474,7 @@ else
     sleep 5
     log "Re-running accessibility audit..."
     if ! run_accessibility_audit; then
-      log "ERROR: accessibility audit found fewer than 3 interactive elements in both scans; the app did not render. Report: $IOS_DIR/.accessibility-audit-report.json" >&2
+      log "ERROR: accessibility audit did not render a tree in both scans (no element has a non-zero frame); the app did not draw its UI. Check the simulator screen and app log, then retry." >&2
       exit 1
     fi
   fi

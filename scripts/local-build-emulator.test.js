@@ -93,7 +93,8 @@ case "\${AUDIT_STUB_MODE:-ok}" in
     exit 3
     ;;
 esac
-echo "⚠️  [A11y Audit] Only 0 interactive elements found (min 3). App may not be loaded. Skipping."
+echo "⚠️  [A11y Audit] audit did not render: no element has a non-zero frame. Check the simulator screen and app log, then retry."
+exit 5
 `,
     );
   }

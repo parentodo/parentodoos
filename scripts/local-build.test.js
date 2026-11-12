@@ -97,7 +97,8 @@ case "\${AUDIT_STUB_MODE:-ok}" in
     exit 2
     ;;
 esac
-echo "⚠️  [A11y Audit] Only 0 interactive elements found (min 3). App may not be loaded. Skipping."
+echo "⚠️  [A11y Audit] audit did not render: no element has a non-zero frame. Check the simulator screen and app log, then retry."
+exit 5
 `,
     );
   }
@@ -416,8 +417,8 @@ test("local-build fails the gate when the accessibility tree is still empty afte
     environment: { AUDIT_STUB_COUNTER: stub.counter, AUDIT_STUB_LOG: stub.log, AUDIT_STUB_MODE: "empty" },
   });
   assert.notEqual(result.status, 0);
-  assert.match(result.stdout + result.stderr, /fewer than 3 interactive elements/);
-  assert.match(result.stdout + result.stderr, /\.accessibility-audit-report\.json/);
+  assert.match(result.stdout + result.stderr, /audit did not render a tree in both scans/);
+  assert.match(result.stdout + result.stderr, /no element has a non-zero frame/);
   assert.equal(auditInvocations(fixture), 2);
   const commands = fs.readFileSync(fixture.xcrunLog, "utf8");
   assert.equal((commands.match(/simctl launch /g) ?? []).length, 2);
