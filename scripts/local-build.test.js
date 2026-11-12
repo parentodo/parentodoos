@@ -87,6 +87,10 @@ case "\${AUDIT_STUB_MODE:-empty}" in
       exit 0
     fi
     ;;
+  unavailable)
+    echo "⚠️  [A11y Audit] audit unavailable: axe describe-ui failed (exit 3)"
+    exit 3
+    ;;
 esac
 echo "⚠️  [A11y Audit] Only 0 interactive elements found (min 3). App may not be loaded. Skipping."
 `,
@@ -351,6 +355,21 @@ test("local-build rescans after an empty accessibility tree and passes once the 
   const commands = fs.readFileSync(fixture.xcrunLog, "utf8");
   assert.match(commands, /simctl terminate 00000000-0000-0000-0000-000000000001 com\.2pac\.parentodo\.dev/);
   assert.equal((commands.match(/simctl launch /g) ?? []).length, 2);
+});
+
+test("local-build fails the gate when the accessibility audit tool is unavailable", (t) => {
+  const fixture = makeFixture(t, { withAudit: true });
+  const stub = auditStubPaths(fixture);
+  const result = runLocalBuild(fixture, {
+    environment: { AUDIT_STUB_COUNTER: stub.counter, AUDIT_STUB_LOG: stub.log, AUDIT_STUB_MODE: "unavailable" },
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /audit unavailable: axe describe-ui failed/);
+  assert.match(result.stdout + result.stderr, /accessibility audit unavailable/);
+  assert.doesNotMatch(result.stdout, /waiting for the first frame and relaunching/);
+  assert.equal(auditInvocations(fixture), 1);
+  const commands = fs.readFileSync(fixture.xcrunLog, "utf8");
+  assert.equal((commands.match(/simctl launch /g) ?? []).length, 1);
 });
 
 test("local-build fails the gate when the accessibility tree is still empty after relaunch", (t) => {

@@ -447,8 +447,14 @@ else
   AUDIT_SCRIPT="$IOS_DIR/scripts/accessibility-audit.sh"
   if [ -x "$AUDIT_SCRIPT" ]; then
     run_accessibility_audit() {
-      AUDIT_OUTPUT="$(SRCROOT="$IOS_DIR" "$AUDIT_SCRIPT" --udid "$SIMULATOR_ID" 2>&1 || true)"
+      local audit_status=0
+      AUDIT_OUTPUT="$(SRCROOT="$IOS_DIR" "$AUDIT_SCRIPT" --udid "$SIMULATOR_ID" 2>&1)" || audit_status=$?
       printf '%s\n' "$AUDIT_OUTPUT"
+      if [ "$audit_status" -ne 0 ] \
+         || printf '%s\n' "$AUDIT_OUTPUT" | grep -q 'audit unavailable:'; then
+        log "ERROR: accessibility audit unavailable (axe describe-ui failed); identifiers were not checked. See the output above." >&2
+        exit 1
+      fi
       ! printf '%s\n' "$AUDIT_OUTPUT" | grep -Eq 'Only [0-9]+ interactive elements found'
     }
 

@@ -43,8 +43,8 @@ test("reports audit unavailable when axe cannot load SimulatorKit", (t) => {
     ].join("\n"),
   );
   const result = runAudit(fixture);
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /audit unavailable: axe cannot load SimulatorKit on Xcode 27\.3/);
+  assert.equal(result.status, 3, result.stdout + result.stderr);
+  assert.match(result.stdout, /audit unavailable: .*SimulatorKit\.framework does not exist/);
   assert.match(result.stderr, /SimulatorKit\.framework does not exist/);
   assert.doesNotMatch(result.stdout, /Only \d+ interactive elements found/);
 });
@@ -60,8 +60,8 @@ test("keeps the empty-tree outcome when axe succeeds with an empty tree", (t) =>
 test("reports audit unavailable for any other axe failure", (t) => {
   const fixture = makeFixture(t, 'echo "axe crashed" >&2\nexit 2');
   const result = runAudit(fixture);
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /audit unavailable: axe describe-ui failed \(exit 2\)/);
+  assert.equal(result.status, 3, result.stdout + result.stderr);
+  assert.match(result.stdout, /audit unavailable: axe crashed/);
   assert.match(result.stderr, /axe crashed/);
   assert.doesNotMatch(result.stdout, /Only \d+ interactive elements found/);
 });

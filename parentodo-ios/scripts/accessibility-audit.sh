@@ -11,6 +11,7 @@
 # Exit codes:
 #   0 = audit complete (report generated, never fails the build)
 #   1 = AXe not installed or no simulator booted (skipped with warning)
+#   3 = axe describe-ui failed (audit unavailable; the gate must not pass)
 set -euo pipefail
 
 INTERACTIVE_TYPES='Button|TextField|SecureTextField|Toggle|Slider|Picker|DatePicker'
@@ -61,12 +62,11 @@ if [ -s "$AXE_STDERR" ]; then
     cat "$AXE_STDERR" >&2
 fi
 if [ "$AXE_STATUS" -ne 0 ] || grep -q 'SimulatorKit.framework does not exist' "$AXE_STDERR"; then
-    if grep -q 'SimulatorKit.framework does not exist' "$AXE_STDERR"; then
-        echo "⚠️  [A11y Audit] audit unavailable: axe cannot load SimulatorKit on Xcode 27.3. Skipping."
-    else
-        echo "⚠️  [A11y Audit] audit unavailable: axe describe-ui failed (exit $AXE_STATUS). Skipping."
-    fi
-    exit 0
+    # The tool failed, not the app: report its error as its own outcome so a
+    # broken audit can never read as an empty tree or as a pass.
+    AXE_ERROR="$(tr '\n' ' ' < "$AXE_STDERR" | sed 's/[[:space:]]*$//')"
+    echo "⚠️  [A11y Audit] audit unavailable: ${AXE_ERROR:-axe describe-ui failed (exit $AXE_STATUS)}"
+    exit 3
 fi
 
 # --- Parse and find missing identifiers ---
