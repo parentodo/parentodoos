@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import FirebaseFirestore
 @testable import Parentodo
 
 @Suite("TodoRepository Chain Shift Transactions", .serialized, .tags(.integration))
@@ -187,6 +188,78 @@ struct TodoRepositoryChainShiftTransactionTests {
         #expect(!repo.operationDrainFamilies.contains(fixture.familyId))
         await repo.drainOperations(familyId: fixture.familyId)
         #expect(api.operationIDs == [operation.id])
+    }
+
+    /// End-to-end month shift for the reported case: a committed custom Todo with the
+    /// monthPortion window "early Nov" moves to December through the real repository,
+    /// Firestore rules and lifecycle callable, and stays decodable afterwards.
+    @Test("a committed custom Todo shifts one month through the lifecycle boundary")
+    @MainActor func committedCustomTodoMonthShift() async throws {
+        let fixture = try await AuthenticatedFamilyFixture.make(prefix: "custom-shift")
+        defer { fixture.signOut() }
+        let todoId = "custom-\(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(20).lowercased())"
+        let updatedAt = Timestamp(date: Date(timeIntervalSince1970: 1_700_000_000))
+        let support = try ProjectionFixtureSupport(familyId: fixture.familyId)
+        try await support.patch("todos", todoId, [
+            "title": "meet my brother",
+            "subject_kind": SubjectKind.family.rawValue,
+            "subject_member_id": NSNull(),
+            "guide_id": NSNull(),
+            "source_guide_id": NSNull(),
+            "source_guide_item_id": NSNull(),
+            "subscription_id": NSNull(),
+            "guide_version": NSNull(),
+            "anchor_ref": NSNull(),
+            "anchor_offset": NSNull(),
+            "schedule_rule": NSNull(),
+            "shift_intent": [
+                "kind": "pinned",
+                "start": "2026-11-01",
+                "end": "2026-11-10",
+                "precision": Precision.monthPortion.rawValue
+            ],
+            "sort_order": 1,
+            "window_start": "2026-11-01",
+            "window_end": "2026-11-10",
+            "precision": Precision.monthPortion.rawValue,
+            "status": TodoStatus.pending.rawValue,
+            "memo": NSNull(),
+            "completed_at": NSNull(),
+            "completed_by": NSNull(),
+            "archived_at": NSNull(),
+            "archived_by": NSNull(),
+            "deleted_at": NSNull(),
+            "pending_purge_at": NSNull(),
+            "previous_status": NSNull(),
+            "task_type": NSNull(),
+            "created_at": updatedAt,
+            "updated_at": updatedAt,
+            "updated_by": fixture.parentMemberId
+        ])
+
+        let api = TodoLifecycleAPIClientRepository()
+        let repo = TodoRepository(lifecycleAPI: api, serverMutationAPI: api)
+        let store = FamilyDataStore(
+            todoRepo: repo,
+            familyRepo: FamilyRepository(),
+            userRepo: UserRepository()
+        )
+        store.familyId = fixture.familyId
+        store.currentUserId = fixture.uid
+        store.members = try await repo.fetchMembers(familyId: fixture.familyId)
+        store.todos = try await repo.fetchTodos(familyId: fixture.familyId)
+        #expect(store.todos.contains { $0.id == todoId })
+
+        await store.applyCustomShift(todoId: todoId, newStartDate: "2026-12-01")
+
+        #expect(store.lastError == nil, "lastError: \(store.lastError ?? "nil")")
+        let shifted = store.todos.first { $0.id == todoId }
+        #expect(shifted?.windowStart == "2026-12-01")
+        #expect(shifted?.windowEnd == "2026-12-10")
+        let stored = try await support.read("todos", todoId)
+        #expect(stored["window_start"] as? String == "2026-12-01")
+        #expect(stored["window_end"] as? String == "2026-12-10")
+        #expect(stored["anchor_offset"] is NSNull)
     }
 
     @Test("chain shift propagates server errors without pre-boundary Firestore mutation")

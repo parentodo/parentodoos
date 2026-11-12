@@ -67,6 +67,29 @@ final class ScheduleShiftServiceTests: XCTestCase {
         XCTAssertEqual(offset.day, 10)
     }
 
+    func test_sequentialSoloRelativeShiftsAccumulateIntent() throws {
+        let target = makeTodo(windowStart: "2026-04-10", windowEnd: "2026-04-17")
+
+        let first = try ScheduleShiftService.shiftSolo(
+            target: target,
+            allTodos: [target],
+            offset: DateComponents(day: 3)
+        )
+
+        let second = try ScheduleShiftService.shiftSolo(
+            target: try XCTUnwrap(first.first),
+            allTodos: [target],
+            offset: DateComponents(day: 2)
+        )
+
+        XCTAssertEqual(second.first?.windowStart, "2026-04-15")
+        XCTAssertEqual(second.first?.windowEnd, "2026-04-22")
+        guard case .relativeOffset(let offset) = second.first?.shiftIntent else {
+            return XCTFail("Expected relativeOffset shift intent")
+        }
+        XCTAssertEqual(offset.day, 5)
+    }
+
     func test_shiftWithChain_usesChronologicalScopeWithinSubscriptionAndPreservesSortOrder() throws {
         let earlier = makeTodo(id: "earlier", sortOrder: 3_000, windowStart: "2026-04-01", windowEnd: "2026-04-02")
         let target = makeTodo(id: "target", sortOrder: 1_000, windowStart: "2026-04-10", windowEnd: "2026-04-11")

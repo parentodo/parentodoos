@@ -187,8 +187,8 @@ service cloud.firestore {
         && value.kind in ['none', 'relativeOffset', 'pinned']
         && (value.kind != 'relativeOffset' || allowedDateComponents(value.offset))
         && (value.kind != 'pinned' || (
-          value.window_start != null
-          && value.window_end != null
+          value.start != null
+          && value.end != null
           && value.precision in ['day', 'week', 'period', 'month', 'monthPortion', 'year']
         ));
     }
@@ -550,7 +550,7 @@ service cloud.firestore {
     function validGuideSubscriptionResubscribe(familyId, subscriptionId) {
       return isActiveParent(familyId)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'unsubscribed_at', 'updated_at'
+          'active', 'unsubscribed_at', 'updated_at'
         ])
         && request.resource.data.unsubscribed_at == null
         && request.resource.data.updated_at is timestamp

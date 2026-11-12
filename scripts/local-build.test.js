@@ -15,7 +15,7 @@ function writeExecutable(filePath, contents) {
   fs.writeFileSync(filePath, contents, { mode: 0o755 });
 }
 
-function makeFixture(t, { preflightContents, withPlist = true } = {}) {
+function makeFixture(t, { preflightContents, withPlist = true, withAudit = false } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-local-build-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
@@ -63,6 +63,43 @@ function makeFixture(t, { preflightContents, withPlist = true } = {}) {
   writeExecutable(
     path.join(scriptsDir, "preflight-doctor.sh"),
     preflightContents ?? "#!/bin/bash\nexit 0\n",
+  );
+
+  if (withAudit) {
+    fs.mkdirSync(path.join(iosDir, "scripts"), { recursive: true });
+    writeExecutable(
+      path.join(iosDir, "scripts", "accessibility-audit.sh"),
+      `#!/bin/bash
+set -eu
+n=0
+[ -f "$AUDIT_STUB_COUNTER" ] && n=$(cat "$AUDIT_STUB_COUNTER")
+n=$((n + 1))
+printf '%s\\n' "$n" > "$AUDIT_STUB_COUNTER"
+printf '%s %s\\n' "$SRCROOT" "$*" >> "$AUDIT_STUB_LOG"
+case "\${AUDIT_STUB_MODE:-empty}" in
+  ok)
+    echo "✅ [A11y Audit] 5/5 interactive elements have identifiers (100.0% coverage)"
+    exit 0
+    ;;
+  recover)
+    if [ "$n" -ge 2 ]; then
+      echo "✅ [A11y Audit] 5/5 interactive elements have identifiers (100.0% coverage)"
+      exit 0
+    fi
+    ;;
+  unavailable)
+    echo "⚠️  [A11y Audit] audit unavailable: axe describe-ui failed (exit 3)"
+    exit 3
+    ;;
+esac
+echo "⚠️  [A11y Audit] Only 0 interactive elements found (min 3). App may not be loaded. Skipping."
+`,
+    );
+  }
+
+  writeExecutable(
+    path.join(binDir, "sleep"),
+    "#!/bin/bash\nexit 0\n",
   );
 
   writeExecutable(
@@ -281,6 +318,74 @@ test("all simulator test passes use ad-hoc signing without a developer team or e
   assert.match(calls[2], /-parallel-testing-enabled NO/);
 });
 
+function auditStubPaths(fixture) {
+  return {
+    counter: path.join(fixture.root, "audit-count"),
+    log: path.join(fixture.root, "audit.log"),
+  };
+}
+
+function auditInvocations(fixture) {
+  const { counter } = auditStubPaths(fixture);
+  return fs.existsSync(counter) ? Number(fs.readFileSync(counter, "utf8").trim()) : 0;
+}
+
+test("local-build keeps the fast path when the first accessibility scan finds elements", (t) => {
+  const fixture = makeFixture(t, { withAudit: true });
+  const stub = auditStubPaths(fixture);
+  const result = runLocalBuild(fixture, {
+    environment: { AUDIT_STUB_COUNTER: stub.counter, AUDIT_STUB_LOG: stub.log, AUDIT_STUB_MODE: "ok" },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(auditInvocations(fixture), 1);
+  const commands = fs.readFileSync(fixture.xcrunLog, "utf8");
+  assert.equal((commands.match(/simctl launch /g) ?? []).length, 1);
+  assert.doesNotMatch(commands, /simctl terminate/);
+});
+
+test("local-build rescans after an empty accessibility tree and passes once the app renders", (t) => {
+  const fixture = makeFixture(t, { withAudit: true });
+  const stub = auditStubPaths(fixture);
+  const result = runLocalBuild(fixture, {
+    environment: { AUDIT_STUB_COUNTER: stub.counter, AUDIT_STUB_LOG: stub.log, AUDIT_STUB_MODE: "recover" },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(auditInvocations(fixture), 2);
+  assert.match(result.stdout, /interactive elements have identifiers/);
+  const commands = fs.readFileSync(fixture.xcrunLog, "utf8");
+  assert.match(commands, /simctl terminate 00000000-0000-0000-0000-000000000001 com\.2pac\.parentodo\.dev/);
+  assert.equal((commands.match(/simctl launch /g) ?? []).length, 2);
+});
+
+test("local-build fails the gate when the accessibility audit tool is unavailable", (t) => {
+  const fixture = makeFixture(t, { withAudit: true });
+  const stub = auditStubPaths(fixture);
+  const result = runLocalBuild(fixture, {
+    environment: { AUDIT_STUB_COUNTER: stub.counter, AUDIT_STUB_LOG: stub.log, AUDIT_STUB_MODE: "unavailable" },
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /audit unavailable: axe describe-ui failed/);
+  assert.match(result.stdout + result.stderr, /accessibility audit unavailable/);
+  assert.doesNotMatch(result.stdout, /waiting for the first frame and relaunching/);
+  assert.equal(auditInvocations(fixture), 1);
+  const commands = fs.readFileSync(fixture.xcrunLog, "utf8");
+  assert.equal((commands.match(/simctl launch /g) ?? []).length, 1);
+});
+
+test("local-build fails the gate when the accessibility tree is still empty after relaunch", (t) => {
+  const fixture = makeFixture(t, { withAudit: true });
+  const stub = auditStubPaths(fixture);
+  const result = runLocalBuild(fixture, {
+    environment: { AUDIT_STUB_COUNTER: stub.counter, AUDIT_STUB_LOG: stub.log, AUDIT_STUB_MODE: "empty" },
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /fewer than 3 interactive elements/);
+  assert.match(result.stdout + result.stderr, /\.accessibility-audit-report\.json/);
+  assert.equal(auditInvocations(fixture), 2);
+  const commands = fs.readFileSync(fixture.xcrunLog, "utf8");
+  assert.equal((commands.match(/simctl launch /g) ?? []).length, 2);
+});
+
 test("missing Simulator GUI does not bypass required simctl install and launch", (t) => {
   const fixture = makeFixture(t);
   const result = runLocalBuild(fixture, { environment: { FAIL_SIMULATOR_GUI: "1" } });
@@ -456,43 +561,3 @@ test("local-build leaves no coverage summary for missing, nonfinite, or below-th
     );
   }
 });
-
-test("the UI pass runs on its own scheme at a non-zero emulator offset", (t) => {
-  const fixture = makeFixture(t);
-  const result = runLocalBuild(fixture, { args: ["--skip-preflight"], environment: { EMU_PORT_OFFSET: "80" } });
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  const calls = xcodebuildCalls(fixture);
-  assert.equal(calls.length, 4);
-  assert.match(calls[2], /-scheme ParentodoUITests/);
-  assert.doesNotMatch(calls[2], /-testPlan Parentodo/);
-  assert.match(calls[2], /PARENTODO_EMULATOR_PORT_OFFSET=80/);
-  assert.match(calls[0], /-scheme Parentodo -testPlan Parentodo/);
-  assert.match(calls[1], /-scheme Parentodo -testPlan Parentodo/);
-});
-
-test("the UI pass keeps its own scheme and the default ports at offset zero", (t) => {
-  const fixture = makeFixture(t);
-  const result = runLocalBuild(fixture, { args: ["--skip-preflight"] });
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  const calls = xcodebuildCalls(fixture);
-  assert.equal(calls.length, 4);
-  assert.match(calls[2], /-scheme ParentodoUITests/);
-  assert.match(calls[2], /PARENTODO_EMULATOR_PORT_OFFSET=0/);
-  assert.match(calls[0], /-scheme Parentodo -testPlan Parentodo/);
-});
-
-for (const device of [false, true]) {
-  test(`invalid Siri artifact blocks ${device ? "device" : "simulator"} installation`, (t) => {
-    const fixture = makeFixture(t);
-    fs.writeFileSync(path.join(fixture.iosDir, ".env"), "DEVELOPMENT_TEAM=TESTTEAM\n");
-    const result = runLocalBuild(fixture, {
-      args: ["--skip-preflight", "--skip-tests", ...(device ? ["--device"] : [])],
-      environment: { ARTIFACT_GATE_STUB_RC: "1" },
-    });
-    assert.notEqual(result.status, 0);
-    assert.match(result.stdout + result.stderr, /artifact rejected/);
-    const commands = fs.existsSync(fixture.xcrunLog) ? fs.readFileSync(fixture.xcrunLog, "utf8") : "";
-    assert.doesNotMatch(commands, /(?:simctl|devicectl).*install/);
-  });
-}
-

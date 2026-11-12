@@ -127,43 +127,59 @@ extension FamilyDataStore {
     }
 
     func applyCustomShift(todoId: String, newStartDate: String) async {
-        guard let familyId else {
-            lastError = "No family is selected."
-            return
-        }
-        guard let target = todos.first(where: { $0.id == todoId }) else {
-            lastError = "The selected Todo is no longer available."
-            return
-        }
-
-        lastError = nil
-        let shifted: Todo
-        do {
-            shifted = try ScheduleShiftService.shiftCustomTodo(target: target, newStartDate: newStartDate)
-        } catch {
-            lastError = error.localizedDescription
-            return
-        }
-        let offsetDays: Int
-        do {
-            offsetDays = try ScheduleShiftService.daysBetween(target.windowStart, shifted.windowStart)
-        } catch {
-            lastError = error.localizedDescription
-            return
-        }
-        guard let actorMemberId = resolvedActorMemberId(),
-              requireMutationReadiness(for: [todoId]) else { return }
-        let rollback = applyOptimistic([shifted])
+        guard let plan = customShiftPlan(todoId: todoId, newStartDate: newStartDate) else { return }
+        let rollback = applyOptimistic([plan.shifted])
         await persistChainShift(.init(
-            familyId: familyId,
+            familyId: plan.familyId,
             targetTodoId: todoId,
-            offset: DateComponents(day: offsetDays),
+            offset: DateComponents(day: plan.offsetDays),
             mode: .soloPinned,
             rollback: rollback,
             context: mutationContext,
             label: "applyCustomShift",
-            actorMemberId: actorMemberId
+            actorMemberId: plan.actorMemberId
         ))
+    }
+
+    private struct CustomShiftPlan {
+        let familyId: String
+        let shifted: Todo
+        let offsetDays: Int
+        let actorMemberId: String
+    }
+
+    private func customShiftPlan(todoId: String, newStartDate: String) -> CustomShiftPlan? {
+        guard requireCommittedCustomTodo(todoId) else { return nil }
+        guard let familyId else {
+            lastError = "No family is selected."
+            return nil
+        }
+        guard let target = todos.first(where: { $0.id == todoId }) else {
+            lastError = "The selected Todo is no longer available."
+            return nil
+        }
+
+        lastError = nil
+        guard let shifted = shiftedCustomTodo(target: target, newStartDate: newStartDate) else { return nil }
+        guard let actorMemberId = resolvedActorMemberId(),
+              requireMutationReadiness(for: [todoId]) else { return nil }
+        return CustomShiftPlan(
+            familyId: familyId,
+            shifted: shifted.todo,
+            offsetDays: shifted.offsetDays,
+            actorMemberId: actorMemberId
+        )
+    }
+
+    private func shiftedCustomTodo(target: Todo, newStartDate: String) -> (todo: Todo, offsetDays: Int)? {
+        do {
+            let shifted = try ScheduleShiftService.shiftCustomTodo(target: target, newStartDate: newStartDate)
+            let offsetDays = try ScheduleShiftService.daysBetween(target.windowStart, shifted.windowStart)
+            return (shifted, offsetDays)
+        } catch {
+            lastError = error.localizedDescription
+            return nil
+        }
     }
 
     private func applyOptimistic(_ changed: [Todo]) -> [TodoRollbackToken] {

@@ -183,6 +183,17 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         try await permanentDeleteHandler?()
     }
 
+    var capturedTodoDetails: (title: String, memo: String?)?
+    var updateTodoDetailsHandler: (@MainActor () async throws -> Void)?
+
+    func updateCustomTodoDetails(
+        familyId: String, todoId: String, title: String, memo: String?,
+        actorMemberId: String
+    ) async throws {
+        capturedTodoDetails = (title, memo)
+        try await updateTodoDetailsHandler?()
+    }
+
     var unsubscribeGuideCalled = false
     var approveGuideUpgradeCalled = false
     var capturedApprovedGuideVersion: Int?
@@ -286,7 +297,6 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         capturedBriefingConfig = config
         capturedBriefingFamilyId = familyId
     }
-
 
     var createCustomTodosCalled = false
     var capturedCustomTodoTitle: String?

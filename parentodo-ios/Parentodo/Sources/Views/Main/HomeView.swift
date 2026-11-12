@@ -15,6 +15,7 @@ struct HomeView: View {
     @State var scrollMetrics = HomeScrollMetrics()
     @State var lifecycleViewModel: TodoLifecycleViewModel
     @State var scheduleEditTodo: Todo?
+    @State var todoEditTodo: Todo?
     @State private var completionUndoPrompt: CompletionUndoPrompt?
     @State var pendingCompletionTodo: Todo?
     @State var showArchivedTodos = false
@@ -66,7 +67,7 @@ private extension HomeView {
             }
     }
     private var homeContent: some View {
-        guideUpdateAlert(completionDateSheet(scheduleEditSheet(lifecycleAlerts(homeList))))
+        guideUpdateAlert(todoEditSheet(completionDateSheet(scheduleEditSheet(lifecycleAlerts(homeList)))))
             .sheet(isPresented: $showArchivedTodos) {
                 ArchivedTodosView()
                     .analyticsScreen(.sheetArchived)
@@ -161,6 +162,12 @@ private extension HomeView {
 }
 
 extension HomeView {
+    func todoEditSheet<Content: View>(_ content: Content) -> some View {
+        content.sheet(item: $todoEditTodo) { todo in
+            TodoEditSheet(todo: todo, store: store)
+        }
+    }
+
     func collapseExpandedTodo() {
         withAnimation(.spring()) {
             expandedTodoId = nil

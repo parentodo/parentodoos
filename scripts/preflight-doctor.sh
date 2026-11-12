@@ -178,6 +178,7 @@ else
   check_script_tests
   check_split_equivalence
   check_scheme_declarations
+  check_review_gate
   check_dd_lock
   check_dd_usage
   check_spm_resolve

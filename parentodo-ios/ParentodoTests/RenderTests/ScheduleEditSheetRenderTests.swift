@@ -99,4 +99,61 @@ struct ScheduleEditSheetRenderTests {
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }
+
+    /// The sheet is 393 pt wide with 20 pt content padding, so a row gets 353 pt.
+    /// A 40 pt label column wrapped "1 week" / "1 month" onto two truncated lines;
+    /// the rows must keep the full label and one common height instead.
+    @Test("stepper rows keep the full label and one height at large Dynamic Type")
+    @MainActor func stepperRowsKeepFullLabelAndOneHeight() {
+        for size in [DynamicTypeSize.large, .xxLarge, .accessibility3] {
+            let singleLineHeight = stepperRowHeight(label: "0", size: size)
+            for label in ["1 day", "1 week", "1 month"] {
+                #expect(
+                    abs(stepperRowHeight(label: label, size: size) - singleLineHeight) < 0.5,
+                    "\(label) at \(size)"
+                )
+            }
+            // The row must leave the full label its natural width; a fixed narrow
+            // column renders it clipped and makes the row narrower than this.
+            let chrome = 2 * ScheduleEditLayout.smallHorizontalInset
+                + 2 * ScheduleEditLayout.stepperButtonSize
+                + 3 * DSSpacing.gapLg
+            #expect(
+                stepperRowWidth(label: "1 month", size: size)
+                    >= stepperLabelWidth(label: "1 month", size: size) + chrome - 0.5,
+                "label width at \(size)"
+            )
+            #expect(
+                stepperRowWidth(label: "1 month", size: size) <= 353,
+                "row still fits the sheet at \(size)"
+            )
+        }
+    }
+
+    @MainActor private func stepperLabelWidth(label: String, size: DynamicTypeSize) -> CGFloat {
+        UIHostingController(rootView: Text(label)
+            .parentodoFont(16, weight: .medium)
+            .environment(\.dynamicTypeSize, size))
+            .sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude,
+                                     height: CGFloat.greatestFiniteMagnitude))
+            .width
+    }
+
+    @MainActor private func stepperRowHeight(label: String, size: DynamicTypeSize) -> CGFloat {
+        let row = ScheduleStepperRow(id: "measure", label: label, onMinus: {}, onPlus: {})
+            .environment(\.dynamicTypeSize, size)
+            .frame(width: 353)
+        return UIHostingController(rootView: row)
+            .sizeThatFits(in: CGSize(width: 353, height: CGFloat.greatestFiniteMagnitude))
+            .height
+    }
+
+    @MainActor private func stepperRowWidth(label: String, size: DynamicTypeSize) -> CGFloat {
+        let row = ScheduleStepperRow(id: "measure", label: label, onMinus: {}, onPlus: {})
+            .environment(\.dynamicTypeSize, size)
+        return UIHostingController(rootView: row)
+            .sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude,
+                                     height: CGFloat.greatestFiniteMagnitude))
+            .width
+    }
 }

@@ -621,6 +621,60 @@ test("solo shift commits for a non-last Todo and pins a pinned mode target", () 
   assert.equal(result.todoUpdates[0].fields.window_start, "2026-06-03");
 });
 
+test("solo pinned shift of a custom Todo writes a null anchor_offset", () => {
+  const result = planChainShiftCommit({
+    actorMemberId: "parent-1",
+    now,
+    targetTodoId: "t1",
+    mode: "soloPinned",
+    chainIntent: { kind: "relativeOffset", offset: { day: 30 } },
+    beforeTodos: [{
+      id: "t1",
+      status: "pending",
+      sort_order: 1,
+      updated_at: "2026-11-12T08:39:36.000Z",
+      window_start: "2026-11-01",
+      window_end: "2026-11-10",
+      precision: "monthPortion",
+      anchor_offset: null,
+      shift_intent: {
+        kind: "pinned", start: "2026-11-01", end: "2026-11-10", precision: "monthPortion",
+      },
+    }],
+    expectedUpdatedAtByTodoId: { t1: "2026-11-12T08:39:36.000Z" },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.todoUpdates[0].fields.window_start, "2026-12-01");
+  assert.equal(result.todoUpdates[0].fields.window_end, "2026-12-10");
+  assert.equal(result.todoUpdates[0].fields.anchor_offset, null);
+});
+
+test("solo pinned shift drops an existing empty anchor_offset instead of re-committing it", () => {
+  const result = planChainShiftCommit({
+    actorMemberId: "parent-1",
+    now,
+    targetTodoId: "t1",
+    mode: "soloPinned",
+    chainIntent: { kind: "relativeOffset", offset: { day: 30 } },
+    beforeTodos: [{
+      id: "t1",
+      status: "pending",
+      sort_order: 1,
+      updated_at: "2026-11-12T08:39:36.000Z",
+      window_start: "2026-11-01",
+      window_end: "2026-11-10",
+      precision: "monthPortion",
+      anchor_offset: {},
+      shift_intent: {
+        kind: "pinned", start: "2026-11-01", end: "2026-11-10", precision: "monthPortion",
+      },
+    }],
+    expectedUpdatedAtByTodoId: { t1: "2026-11-12T08:39:36.000Z" },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.todoUpdates[0].fields.anchor_offset, null);
+});
+
 test("solo relative shift discards an existing pinned intent", () => {
   const result = planChainShiftCommit({
     actorMemberId: "parent-1",

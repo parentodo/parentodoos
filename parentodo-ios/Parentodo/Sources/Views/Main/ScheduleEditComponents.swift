@@ -5,7 +5,6 @@ enum ScheduleEditLayout {
     static let compactSpacing: CGFloat = 4
     static let smallHorizontalInset: CGFloat = 8
     static let compactVerticalInset: CGFloat = 4
-    static let stepperLabelWidth: CGFloat = 40
     static let stepperButtonSize: CGFloat = 44
     static let smallActionVerticalInset: CGFloat = 6
     static let smallActionCornerRadius: CGFloat = 6
@@ -122,7 +121,7 @@ struct ScheduleStepperRow: View {
         HStack(spacing: DSSpacing.gapLg) {
             Text(label)
                 .parentodoFont(16, weight: emphasized ? .bold : .medium)
-                .frame(width: ScheduleEditLayout.stepperLabelWidth, alignment: .leading)
+                .fixedSize(horizontal: true, vertical: false)
             Spacer()
             ScheduleStepperButton(systemName: "chevron.left", action: onMinus)
                 .accessibilityLabel(

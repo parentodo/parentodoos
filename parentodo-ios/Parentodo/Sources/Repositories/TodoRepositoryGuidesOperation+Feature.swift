@@ -115,8 +115,28 @@ extension TodoRepository {
         context: GuideOperationTransactionContext,
         subscription: DocumentSnapshot
     ) {
-        guard !subscription.exists else { return }
-        transaction.setData(guideSubscriptionData(context.payload), forDocument: context.subscriptionRef)
+        guard subscription.exists else {
+            transaction.setData(guideSubscriptionData(context.payload), forDocument: context.subscriptionRef)
+            return
+        }
+        guard needsGuideSubscriptionResubscribe(subscription.data()) else { return }
+        // H7b: resubscribe restores the same document. The rules admit exactly these
+        // keys, and the server treats `active: false` as still unsubscribed.
+        transaction.updateData(
+            [
+                "unsubscribed_at": NSNull(),
+                "active": true,
+                "updated_at": FieldValue.serverTimestamp()
+            ],
+            forDocument: context.subscriptionRef
+        )
+    }
+
+    nonisolated static func needsGuideSubscriptionResubscribe(_ data: [String: Any]?) -> Bool {
+        guard let unsubscribedAt = data?["unsubscribed_at"], !(unsubscribedAt is NSNull) else {
+            return false
+        }
+        return true
     }
 
     nonisolated private static func acknowledgeGuideOperation(

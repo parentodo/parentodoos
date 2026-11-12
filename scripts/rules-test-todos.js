@@ -81,6 +81,20 @@ function guideSubscriptionCommit(subscriptionId, itemId) {
     { ...metadataTodo, memo: s("metadata-only"), updated_at: ts() }
   ));
   await expectDenied("client guide subscription write is denied", firestore("PATCH", `${root}/guideSubscriptions/birth-basic__child-1`, owner.idToken, guideSubscription()));
+  const resubscribeSubscriptionId = "resubscribe-guide__child-1";
+  const unsubscribedSubscription = guideSubscription({
+    guide_id: s("resubscribe-guide"),
+    guide_document_id: s("resubscribe-guide"),
+    unsubscribed_at: ts(new Date(Date.now() - 60000)),
+    active: b(false),
+  });
+  await seedAdmin(`${root}/guideSubscriptions/${resubscribeSubscriptionId}`, unsubscribedSubscription);
+  await expectAllowed("resubscribe clears unsubscribed_at and active", firestore(
+    "PATCH",
+    `${root}/guideSubscriptions/${resubscribeSubscriptionId}`,
+    owner.idToken,
+    { ...unsubscribedSubscription, unsubscribed_at: n(), active: b(true), updated_at: ts() }
+  ));
   const guideSubscriptionId = "us_ca_grade8_events__child-1";
   const guideTodoId = `${guideSubscriptionId}__us_ca_g8_01`;
   const atomicGuideSubscription = guideSubscription();
@@ -303,6 +317,39 @@ function guideSubscriptionCommit(subscriptionId, itemId) {
     `${root}/todos/guide-no-anchor`,
     owner.idToken,
     validGuideTodo({ anchor_ref: n() })
+  ));
+  const pinnedGuideTodo = validGuideTodo({
+    source_guide_item_id: s("pinned-intent"),
+    subscription_id: s("us_ca_grade8_events__child-1"),
+    schedule_rule: map({ distance: map({ day: i(0) }) }),
+    shift_intent: map({
+      kind: s("pinned"),
+      start: s("2026-06-01"),
+      end: s("2026-06-01"),
+      precision: s("day"),
+    }),
+  });
+  // A minimal schedule_rule keeps this create under the emulator's 1000-expression cap.
+  await expectAllowed("pinned shift intent with start and end is allowed", firestore(
+    "PATCH",
+    `${root}/todos/us_ca_grade8_events__child-1__pinned-intent`,
+    owner.idToken,
+    pinnedGuideTodo
+  ));
+  await expectDenied("pinned shift intent with window_start and window_end is denied", firestore(
+    "PATCH",
+    `${root}/todos/us_ca_grade8_events__child-1__legacy-pinned-intent`,
+    owner.idToken,
+    validGuideTodo({
+      source_guide_item_id: s("legacy-pinned-intent"),
+      subscription_id: s("us_ca_grade8_events__child-1"),
+      shift_intent: map({
+        kind: s("pinned"),
+        window_start: s("2026-06-01"),
+        window_end: s("2026-06-01"),
+        precision: s("day"),
+      }),
+    })
   ));
   await expectDenied("anchor offset todo without anchor ref is rejected", firestore(
     "PATCH",

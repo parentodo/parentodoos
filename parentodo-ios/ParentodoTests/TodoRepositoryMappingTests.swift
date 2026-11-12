@@ -44,6 +44,31 @@ struct TodoRepositoryMappingTests {
         #expect(todo.updatedBy == "member-updater")
         #expect(todo.completedBy == "member-completer")
     }
+    /// lifecycle-shift wrote `anchor_offset: {}` for a pinned shift intent.
+    /// An empty map means "no offset", so the document must stay readable; dropping
+    /// it hides the committed Todo and leaves only the create-operation projection.
+    @Test("an empty anchor_offset map decodes as no offset instead of a malformed document")
+    @MainActor func emptyAnchorOffsetDecodesAsNoOffset() throws {
+        let repo = TodoRepository()
+        let todo = try #require(repo.todoFromData(id: "custom-04a841db8f6e739412be59c7228b396ca2ecfe4e", data: todoData([
+            "window_start": "2026-12-01",
+            "window_end": "2026-12-10",
+            "precision": Precision.monthPortion.rawValue,
+            "anchor_offset": [:],
+            "shift_intent": [
+                "kind": "pinned",
+                "start": "2026-12-01",
+                "end": "2026-12-10",
+                "precision": Precision.monthPortion.rawValue
+            ],
+            "updated_at": Timestamp(date: Date(timeIntervalSince1970: 1_700_000_000))
+        ])))
+
+        #expect(todo.windowStart == "2026-12-01")
+        #expect(todo.updatedAt != nil)
+        #expect(todo.anchorOffset == nil)
+    }
+
     @Test("Todo repository decodes legacy ShiftIntent kind none as unchanged")
     @MainActor func todoRepositoryDecodesLegacyShiftIntentNoneAsUnchanged() throws {
         let repo = TodoRepository()
