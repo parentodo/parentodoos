@@ -507,16 +507,24 @@ check_script_references() {
 }
 
 check_merge_receipts() {
-  local merges missing=0 sha
+  local merges missing=0 sha gate_sha
+  gate_sha="$(git -C "$REPO_TOPLEVEL" log --format=%H --reverse -- scripts/review-receipt.sh 2>/dev/null | head -1)"
   merges="$(git -C "$REPO_TOPLEVEL" log --merges --first-parent -20 --format=%H dev/build 2>/dev/null || true)"
   [ -n "$merges" ] || { info "no merge commits on dev/build yet"; record merge_receipts info true false "no merges" none; return; }
   while IFS= read -r sha; do
     [ -n "$sha" ] || continue
-    if ! ( cd "$REPO_TOPLEVEL" && ./scripts/review-receipt.sh verify-report "$(git rev-parse "$sha^")2>/dev/null" >/dev/null 2>&1 ); then
-      if ! ( cd "$REPO_TOPLEVEL" && ./scripts/check-review-receipts.sh "$sha^..$sha" >/dev/null 2>&1 ); then
-        missing=$((missing + 1))
-        echo "    merge without a covering receipt: $(git -C "$REPO_TOPLEVEL" log -1 --oneline "$sha")"
-      fi
+    if [ -n "$gate_sha" ] && git -C "$REPO_TOPLEVEL" merge-base --is-ancestor "$sha" "$gate_sha" 2>/dev/null; then
+      continue
+    fi
+    local merged_head
+    merged_head="$(git -C "$REPO_TOPLEVEL" rev-parse --verify --quiet "$sha^2" || true)"
+    if [ -z "$merged_head" ]; then
+      info "skipping $(git -C "$REPO_TOPLEVEL" log -1 --format=%h "$sha"): not a two-parent merge"
+      continue
+    fi
+    if ! ( cd "$REPO_TOPLEVEL" && ./scripts/review-receipt.sh verify-report "$merged_head" >/dev/null 2>&1 ); then
+      missing=$((missing + 1))
+      echo "    merge without a covering receipt: $(git -C "$REPO_TOPLEVEL" log -1 --oneline "$sha") (merged head ${merged_head:0:8})"
     fi
   done <<EOF
 $merges

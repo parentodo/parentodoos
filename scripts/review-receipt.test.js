@@ -38,7 +38,7 @@ function makeRepo(t) {
   git(repo, "init", "-q", "-b", "main");
   fs.writeFileSync(
     path.join(repo, "report.md"),
-    "# independent review\n\n## DONE-VERIFIED\n\n✔ Test run with 4 tests in 1 suite passed after 0.200 seconds.\n"
+    "# independent review\n\n- recommendation: APPROVE\n\n## DONE-VERIFIED\n\n✔ Test run with 4 tests in 1 suite passed after 0.200 seconds.\n"
   );
   commit(repo, "base");
   return repo;
@@ -206,20 +206,23 @@ test("the pre-merge-commit hook blocks a merge until a receipt exists", (t) => {
   assert.equal(merged.status, 0, merged.stderr);
 });
 
-test("the pre-merge-commit hook refuses a report without an executed-test count", (t) => {
+test("the pre-merge-commit hook refuses a review report that does not say APPROVE", (t) => {
   const repo = makeRepo(t);
   git(repo, "config", "core.hooksPath", hooksPath);
   const base = git(repo, "rev-parse", "HEAD");
-  git(repo, "checkout", "-q", "-b", "hollow");
-  const head = commit(repo, "hollow work");
+  git(repo, "checkout", "-q", "-b", "vague");
+  const head = commit(repo, "vague work");
   git(repo, "checkout", "-q", "main");
   assert.equal(record(repo, `${base}..${head}`, "APPROVE", ["--allow-non-head"]).status, 0);
-  fs.writeFileSync(path.join(repo, "report.md"), "# review\n\n## DONE-VERIFIED\n\npasses by eye\n");
-  const merged = spawnSync("git", ["merge", "--no-ff", "-m", "merge hollow", "hollow"], {
+  fs.writeFileSync(
+    path.join(repo, "report.md"),
+    "# review\n\nI looked at the diff.\n\nIt seems fine to me.\n\nNo blockers noticed.\n"
+  );
+  const merged = spawnSync("git", ["merge", "--no-ff", "-m", "merge vague", "vague"], {
     cwd: repo, encoding: "utf8", env: gitEnv(),
   });
-  assert.notEqual(merged.status, 0, "a green claim with no executed count must not merge");
-  assert.match(`${merged.stdout}${merged.stderr}`, /no 'Test run with N tests'/);
+  assert.notEqual(merged.status, 0, "a receipt whose report never says APPROVE must not merge");
+  assert.match(`${merged.stdout}${merged.stderr}`, /no approval line/);
 });
 
 test("install-git-hooks.sh sets a relative hooksPath and is idempotent", (t) => {

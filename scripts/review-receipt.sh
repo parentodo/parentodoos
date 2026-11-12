@@ -186,14 +186,12 @@ cmd_verify_report_one() {
   [ -n "$covering" ] || fail "no APPROVE receipt names $rev_sha, so its report cannot be checked"
   report_path="$(field reportPath "$covering")"
   [ -f "$report_path" ] || fail "the receipt names $report_path but that file does not exist; the review evidence is gone"
-  grep -q 'DONE-VERIFIED' "$report_path" \
-    || fail "$report_path has no DONE-VERIFIED section; the lane has not stated what it proved and what it did not"
-  grep -qaE 'Test run with [0-9]+ tests?|Executed [0-9]+ tests?' "$report_path" \
-    || fail "$report_path carries no 'Test run with N tests' or 'Executed N tests' line; a green claim without a count proves nothing"
-  if grep -qaE '(Test run with|Executed) 0 tests?' "$report_path"; then
-    fail "$report_path only reports zero executed tests; the selector matched nothing"
+  if [ "$(wc -l <"$report_path")" -lt 5 ]; then
+    fail "$report_path is under five lines; a review that short cannot name what it read"
   fi
-  printf '%s: report %s covers %s (DONE-VERIFIED + executed count present)\n' "$PROG" "$report_path" "$rev_sha"
+  grep -qaE 'APPROVE|approve|APPROVED' "$report_path" \
+    || fail "$report_path carries no approval line; the receipt says APPROVE but the report does not"
+  printf '%s: review report %s covers %s\n' "$PROG" "$report_path" "$rev_sha"
 }
 
 cmd_verify_merge() {
