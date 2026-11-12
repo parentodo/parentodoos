@@ -147,12 +147,14 @@ enum TimeCategory: String, CaseIterable, Identifiable {
 }
 
 private extension Calendar {
-    /// Parse "YYYY-MM-DD" at noon in this calendar's time zone, so day bucketing
-    /// follows the zone passed in instead of the one a static calendar captured.
+    /// Parse "YYYY-MM-DD" at noon in this calendar's time zone, always Gregorian so a
+    /// Buddhist or Islamic device calendar cannot shift the year.
     func civilNoon(from value: String) -> Date? {
         let parts = value.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return nil }
-        return date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = timeZone
+        return gregorian.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
     }
 }
 
