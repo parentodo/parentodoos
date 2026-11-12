@@ -10,25 +10,39 @@ struct FuzzyCaptureDialogTests {
         scope: .month(year: 2027, month: 5, portion: .mid)
     )
 
-    private func run(_ capture: any FuzzyTodoCapturing) async -> FuzzyTodoCaptureOutcome {
+    private enum Observed {
+        case queued(FuzzyTodoCapturePlan)
+        case saved(FuzzyTodoCapturePlan)
+        case failed
+        case other
+    }
+
+    private func run(_ capture: any FuzzyTodoCapturing) async -> Observed {
+        let strong = capture
         let previous = FuzzyTodoCaptureRuntime.capture
-        FuzzyTodoCaptureRuntime.capture = capture
+        FuzzyTodoCaptureRuntime.capture = strong
         defer { FuzzyTodoCaptureRuntime.capture = previous }
         let plan = self.plan
-        return await FuzzyTodoCaptureFlow.run(
+        let outcome = await FuzzyTodoCaptureFlow.run(
             "next month mid-month dentist appointment",
             year: nil,
             isSupported: true,
             resolve: { _, _ in .success(plan) }
         )
+        switch outcome {
+        case let .queued(queuedPlan): return .queued(queuedPlan)
+        case let .saved(savedPlan): return .saved(savedPlan)
+        case .failed: return .failed
+        default: return .other
+        }
     }
 
     @Test("a local enqueue is queued, not saved")
     func localEnqueueIsQueued() async {
-        let outcome = await run(LegacyFuzzyCapture())
+        let observed = await run(LegacyFuzzyCapture())
 
-        guard case let .queued(queuedPlan) = outcome else {
-            Issue.record("expected .queued for a local enqueue, got \(outcome)")
+        guard case let .queued(queuedPlan) = observed else {
+            Issue.record("expected .queued for a local enqueue, got \(observed)")
             return
         }
         #expect(queuedPlan == plan)
@@ -47,10 +61,10 @@ struct FuzzyCaptureDialogTests {
 
     @Test("a server confirmation is saved")
     func serverConfirmationIsSaved() async {
-        let outcome = await run(ReportingFuzzyCapture(.confirmed))
+        let observed = await run(ReportingFuzzyCapture(.acknowledged))
 
-        guard case let .saved(savedPlan) = outcome else {
-            Issue.record("expected .saved after server confirmation, got \(outcome)")
+        guard case let .saved(savedPlan) = observed else {
+            Issue.record("expected .saved after server confirmation, got \(observed)")
             return
         }
         #expect(savedPlan == plan)
@@ -58,20 +72,20 @@ struct FuzzyCaptureDialogTests {
 
     @Test("a server rejection is surfaced as a failure")
     func serverRejectionIsSurfaced() async {
-        let outcome = await run(ReportingFuzzyCapture(.rejected))
+        let observed = await run(ReportingFuzzyCapture(.rejected))
 
-        guard case .failed = outcome else {
-            Issue.record("expected .failed for a server rejection, got \(outcome)")
+        guard case .failed = observed else {
+            Issue.record("expected .failed for a server rejection, got \(observed)")
             return
         }
     }
 
     @Test("a thrown capture error is surfaced as a failure")
     func thrownCaptureErrorIsSurfaced() async {
-        let outcome = await run(ThrowingFuzzyCapture())
+        let observed = await run(ThrowingFuzzyCapture())
 
-        guard case .failed = outcome else {
-            Issue.record("expected .failed for a thrown capture error, got \(outcome)")
+        guard case .failed = observed else {
+            Issue.record("expected .failed for a thrown capture error, got \(observed)")
             return
         }
     }
@@ -85,10 +99,10 @@ private final class LegacyFuzzyCapture: FuzzyTodoCapturing {
 
 @MainActor
 private final class ReportingFuzzyCapture: FuzzyTodoCapturing {
-    private let report: CustomTodoCaptureReport
+    private let state: TodoMutationState
 
-    init(_ report: CustomTodoCaptureReport) {
-        self.report = report
+    init(_ state: TodoMutationState) {
+        self.state = state
     }
 
     func prepareForSiriCapture() async {}
@@ -96,8 +110,8 @@ private final class ReportingFuzzyCapture: FuzzyTodoCapturing {
 
     func captureCustomTodoReport(
         _ request: CustomTodoCreationRequest
-    ) async throws -> CustomTodoCaptureReport {
-        report
+    ) async throws -> TodoMutationState {
+        state
     }
 }
 

@@ -3,19 +3,11 @@ import FirebaseAuth
 import Foundation
 import Intents
 
-/// What a capture knows about the server after the write attempt.
-enum CustomTodoCaptureReport: Equatable, Sendable {
-    /// Stored locally; the server has not resolved the window yet.
-    case queued
-    case confirmed
-    case rejected
-}
-
 @MainActor
 protocol FuzzyTodoCapturing: AnyObject {
     func prepareForSiriCapture() async
     func captureCustomTodo(_ request: CustomTodoCreationRequest) async throws
-    func captureCustomTodoReport(_ request: CustomTodoCreationRequest) async throws -> CustomTodoCaptureReport
+    func captureCustomTodoReport(_ request: CustomTodoCreationRequest) async throws -> TodoMutationState
 }
 
 @MainActor
@@ -23,7 +15,7 @@ extension FuzzyTodoCapturing {
     /// A capture that only enqueues locally must not report a server save.
     func captureCustomTodoReport(
         _ request: CustomTodoCreationRequest
-    ) async throws -> CustomTodoCaptureReport {
+    ) async throws -> TodoMutationState {
         try await captureCustomTodo(request)
         return .queued
     }
@@ -53,7 +45,7 @@ enum FuzzyTodoCaptureRuntime {
 
     static func submitReportingServer(
         _ request: CustomTodoCreationRequest
-    ) async throws -> CustomTodoCaptureReport? {
+    ) async throws -> TodoMutationState? {
         guard let capture else { return nil }
         await capture.prepareForSiriCapture()
         return try await capture.captureCustomTodoReport(request)
@@ -109,10 +101,15 @@ enum FuzzyTodoCaptureFlow {
     ) async -> FuzzyTodoCaptureOutcome {
         SiriDialog.record("plan title=\(plan.title) scope=\(plan.scope)")
         do {
-            let submitted = try await FuzzyTodoCaptureRuntime.submit(
+            let state = try await FuzzyTodoCaptureRuntime.submitReportingServer(
                 FuzzyTodoCapturePlan.request(for: plan, today: now, calendar: calendar)
             )
-            return submitted ? .saved(plan) : .appNotReady
+            switch state {
+            case nil: return .appNotReady
+            case .queued: return .queued(plan)
+            case .acknowledged: return .saved(plan)
+            case .rejected: return .failed
+            }
         } catch {
             return .failed
         }
