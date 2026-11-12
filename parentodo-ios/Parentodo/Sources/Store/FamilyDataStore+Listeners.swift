@@ -72,6 +72,8 @@ extension FamilyDataStore {
     }
 
     private func startMutationOperationsListener(familyId: String, generation: Int) {
+        // The first snapshot is the queue's history, so its rejections are not new alerts.
+        var isSessionBaseline = true
         mutationOperationsListenerHandle = todoRepo.listenToOperations(
             familyId: familyId,
             onChange: { [weak self] operations in
@@ -80,7 +82,12 @@ extension FamilyDataStore {
                     uid: currentUserId,
                     generation: generation
                 ) else { return }
-                replaceMutationOperations(operations)
+                let alertsTerminalOperations = !isSessionBaseline
+                isSessionBaseline = false
+                replaceMutationOperations(
+                    operations,
+                    alertsTerminalOperations: alertsTerminalOperations
+                )
             }
         )
     }
@@ -103,10 +110,14 @@ extension FamilyDataStore {
         refreshTodos()
     }
 
-    private func replaceMutationOperations(_ operations: [TodoMutationOperation]) {
+    private func replaceMutationOperations(
+        _ operations: [TodoMutationOperation],
+        alertsTerminalOperations: Bool
+    ) {
         mutationOperations = operations
         for operation in operations where operation.state == .rejected {
             guard reportedTerminalOperationIDs.insert(operation.id).inserted else { continue }
+            guard alertsTerminalOperations else { continue }
             let message = Self.terminalOperationMessage(for: operation)
             switch operation.type {
             case .guideCreate, .guideUnsubscribe, .guideUpgrade:
