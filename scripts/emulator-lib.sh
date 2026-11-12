@@ -91,7 +91,19 @@ _emu_init_scope() {
   EMU_CONFIG_FILE="$EMU_STATE_DIR/config"
   EMU_LOG_FILE="$EMU_STATE_DIR/emulators.log"
   EMU_FIREBASE_CONFIG="$repo_dir/.firebase-emulators.$EMU_SLUG.json"
-  EMU_PORT_OFFSET=$(_emu_choose_offset)
+  if [ -n "${PARENTODO_EMULATOR_PORT_OFFSET:-}" ]; then
+    # A build slot reserves this offset for the whole run; the UI tests dial it too,
+    # so the emulator must use exactly this offset instead of choosing its own.
+    case "$PARENTODO_EMULATOR_PORT_OFFSET" in
+      ''|*[!0-9]*)
+        _emu_log "ERROR: PARENTODO_EMULATOR_PORT_OFFSET must be a non-negative integer: $PARENTODO_EMULATOR_PORT_OFFSET"
+        return 1
+        ;;
+    esac
+    EMU_PORT_OFFSET="$PARENTODO_EMULATOR_PORT_OFFSET"
+  else
+    EMU_PORT_OFFSET=$(_emu_choose_offset)
+  fi
   _emu_apply_ports
   _EMU_SCOPE_READY=true
 }
@@ -305,6 +317,19 @@ start_or_reuse_emulators() {
       || ! _emu_state_matches_repo "$canonical_repo" "$config_identity" \
       || ! emulator_pid_is_owned "$existing_pid" "$canonical_repo"; then
       _emu_log "ERROR: Refusing to reuse an emulator suite not owned by this worktree"
+      release_emulator_lock
+      return 1
+    fi
+    # The UI tests dial the ports for this run's offset. Reusing a stack that
+    # listens on a different offset makes every emulator case fail for the wrong
+    # reason, so a mismatch is a refusal, not a silent reuse.
+    local running_offset=""
+    if [ -f "$EMU_STATE_DIR/offset" ]; then
+      running_offset=$(cat "$EMU_STATE_DIR/offset" 2>/dev/null || true)
+    fi
+    case "$running_offset" in ''|*[!0-9]*) running_offset="unknown" ;; esac
+    if [ "$running_offset" != "$EMU_PORT_OFFSET" ]; then
+      _emu_log "ERROR: Refusing to reuse the running emulator suite: it uses port offset $running_offset, but this run needs offset $EMU_PORT_OFFSET. Stop it with scripts/local-dev.sh --stop and retry."
       release_emulator_lock
       return 1
     fi
