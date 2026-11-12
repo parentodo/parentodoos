@@ -49,6 +49,13 @@ protocol TodoRepositoryProtocol: Sendable {
     func restoreTodo(familyId: String, todoId: String, actorMemberId: String) async throws
     func undoDeleteTodo(familyId: String, todoId: String, actorMemberId: String) async throws
     func permanentlyDeleteTodo(familyId: String, todoId: String, actorMemberId: String) async throws
+    func updateCustomTodoDetails(
+        familyId: String,
+        todoId: String,
+        title: String,
+        memo: String?,
+        actorMemberId: String
+    ) async throws
     func unsubscribeGuide(familyId: String, guide: GuideRecord) async throws
     func approveGuideUpgrade(familyId: String, guide: GuideRecord, toVersion: Int) async throws
     func shiftTodosWithChainCommitted(
