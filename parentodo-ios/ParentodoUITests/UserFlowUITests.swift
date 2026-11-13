@@ -94,7 +94,6 @@ final class UserFlowUITests: LoginUITestBase {
         )
         capture("flow-custom-todo-shifted")
 
-        // Stage C: a guide-generated Todo keeps its row while its own date moves a week.
         returnToHomeIfNeeded()
         let guideRow = firstGuideGeneratedRow()
         XCTAssertTrue(
