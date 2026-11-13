@@ -65,3 +65,19 @@ test("a failing callable logs the error and rethrows it", async () => {
   assert.strictEqual(lines[1].event, "callable_error");
   assert.strictEqual(lines[1].error, "invalid_selection_window");
 });
+
+test("an unserializable payload is dropped and the result still returns", async () => {
+  const circular = { window_start: "2026-11-15" };
+  circular.self = circular;
+  const handler = logCallable("resolveCustomTodoWindow", async () => circular);
+
+  let output;
+  const lines = await captureLines(async () => {
+    output = await handler({ auth: { uid: "uid-3" }, data: { databaseId: "parentodo-dev" } });
+  });
+
+  assert.strictEqual(output, circular);
+  assert.strictEqual(lines.length, 2);
+  assert.strictEqual(lines[1].event, "callable_response");
+  assert.strictEqual(lines[1].dropped, "unserializable payload");
+});
