@@ -46,7 +46,7 @@ feature 브랜치에서 PR 오픈
 
 ### `dev/build` — 개발 빌드 (수동)
 
-- **트리거**: `local-build.sh` 검증 완료 후 개발자가 루트에서 `./scripts/tf-deploy.sh` 실행
+- **트리거**: `local-build.sh` 검증 완료 후 개발자가 루트에서 `./scripts/release/tf-deploy.sh` 실행
 - **검증**: `local-build.sh`에서 별도로 수행하며 배포 스크립트는 테스트를 반복하지 않음
 - **백엔드 배포**: Cloud Functions와 `parentodo-dev` Firestore Rules
 - **앱 배포**: Debug configuration 빌드, App Store 서명 (`com.2pac.parentodo.dev`) → TestFlight
@@ -78,7 +78,7 @@ Ad-hoc 배포는 기기별 UDID 등록(최대 100대/년)이 필요하고 관리
 
 ### 2단계: 내부 테스트 — TestFlight (dev)
 
-- `dev/build` 브랜치에서 `./scripts/tf-deploy.sh`를 수동 실행
+- `dev/build` 브랜치에서 `./scripts/release/tf-deploy.sh`를 수동 실행
 - TestFlight 내부 테스터(최대 25명) 즉시 접근 가능
 - "Parentodo Dev" 앱으로 설치됨 (prod 앱과 공존)
 - 빌드 유효기간: 90일
@@ -147,7 +147,7 @@ APPLE_ID=your@email.com
 ```bash
 # 전용으로 소유한 시뮬레이터 UDID를 지정한다. UI 테스트는 해당 기기의 키체인을 초기화한다.
 PARENTODO_SIMULATOR_ID=<시뮬레이터-UDID> XCODEBUILD_DERIVED_DATA_PATH=/tmp/wt-parentodo-build ./scripts/local-build.sh
-./scripts/tf-deploy.sh    # 검증된 dev/build의 Firebase 및 TestFlight 빌드·배포
+./scripts/release/tf-deploy.sh    # 검증된 dev/build의 Firebase 및 TestFlight 빌드·배포
 
 cd parentodo-ios
 bundle exec fastlane release  # prod TestFlight 수동 배포

@@ -20,7 +20,7 @@
 
 ## Project Structure
 
-모노레포: `docs/` (기획), `scripts/` (CI/검증), `parentodo-ios/` (iOS), `parentodo-web/` (Web), `functions/` (Firebase Functions)
+모노레포: `docs/` (기획), `scripts/` (도메인별 CI/검증 — `build/`, `verify/`, `review/`, `dev/`, `release/`, `tools/`), `parentodo-ios/` (iOS), `parentodo-web/` (Web), `functions/` (Firebase Functions)
 
 ### 하위 AGENTS.md
 
@@ -41,7 +41,7 @@
 - `.env`, 인증서, API 키 **절대 커밋 금지** → [[policies/operations/security-boundary]]
 - worktree에서 작업한다. 피처 브랜치는 `dev/build`에서 분기, `main` 분기 금지, 메인 레포 디렉토리 직접 수정 금지 → [[policies/operations/worktree-rules]]
 - 빌드·테스트 전 `df -h /` 확인, 여유 10GB 이하면 빌드 산출물(DerivedData, `/tmp/wt-*`, `*.xcresult`) 정리. 실행 중인 빌드가 쓰는 경로는 건드리지 않는다 → [[policies/operations/local-build-deploy]]
-- **독립 리뷰 없는 머지 금지.** 리뷰어는 저자와 다른 신원이어야 하고(에이전트 이름·모델 계열·사람), 보고서 경로가 있는 APPROVE 영수증을 남긴다. 영수증이 없으면 머지 커밋이 만들어지지 않는다. 절차와 명령은 `scripts/AGENTS.md` 의 `review-receipt.sh` 항목, 설치 여부는 preflight `review_gate` 가 검사한다. 훅을 `--no-verify` 로 건너뛴 경우는 `scripts/check-review-receipts.sh <base>..<head>` 로 같은 검증을 돌린다. 어떤 코딩 에이전트를 쓰더라도 이 절차는 같다.
+- **독립 리뷰 없는 머지 금지.** 리뷰어는 저자와 다른 신원이어야 하고(에이전트 이름·모델 계열·사람), 보고서 경로가 있는 APPROVE 영수증을 남긴다. 영수증이 없으면 머지 커밋이 만들어지지 않는다. 절차와 명령은 `scripts/AGENTS.md` 의 `review-receipt.sh` 항목, 설치 여부는 preflight `review_gate` 가 검사한다. 훅을 `--no-verify` 로 건너뛴 경우는 `scripts/review/check-review-receipts.sh <base>..<head>` 로 같은 검증을 돌린다. 어떤 코딩 에이전트를 쓰더라도 이 절차는 같다.
 
 ## 작업별 문서 안내
 

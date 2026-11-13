@@ -94,7 +94,7 @@ Rules가 하지 않는 항목:
 
 ## Emulator seed
 
-`scripts/seed-emulator-data.js`는 Auth + Firestore emulator에 다음을 생성한다.
+`scripts/dev/seed-emulator-data.js`는 Auth + Firestore emulator에 다음을 생성한다.
 
 - 테스트 사용자 1명(`onboarded: true`, `family_id`/`member_id`는 가족 부트스트랩에서 채운다).
 - 가족 문서와 parent Member(`id` = 사용자 uid), 자녀 Member(`child-1`).

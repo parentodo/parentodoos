@@ -4,7 +4,7 @@
 
 ## 확인한 현재 상태
 
-`scripts/figma-compare.sh`는 AXe와 simctl을 이용한 캡처를 시도하고 앱 및 Figma 이미지의 존재와 크기를 출력한다. 이미지 차이나 유사도 점수를 계산하지 않는다. 스크립트의 빌드 선택, 서명 및 화면 이동에는 [수동 비교 프로토콜](../../policies/design/figma-validation-protocol.md)에 적은 제한이 있다. 이 감사에서 실제 캡처 성공은 검증하지 않았다.
+`scripts/release/figma-compare.sh`는 AXe와 simctl을 이용한 캡처를 시도하고 앱 및 Figma 이미지의 존재와 크기를 출력한다. 이미지 차이나 유사도 점수를 계산하지 않는다. 스크립트의 빌드 선택, 서명 및 화면 이동에는 [수동 비교 프로토콜](../../policies/design/figma-validation-protocol.md)에 적은 제한이 있다. 이 감사에서 실제 캡처 성공은 검증하지 않았다.
 
 `docs/figma-screenshot/`은 gitignore 대상이고 이번 worktree에는 없다. 로컬 또는 외부 자산의 존재와 최신성은 확인하지 않았다. 저장소 코드 검색에서는 `screen-flow.json` 소비 경로를 찾지 못했다.
 

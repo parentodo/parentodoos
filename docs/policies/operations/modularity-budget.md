@@ -1,10 +1,10 @@
 # 도메인 예산(modularity budget) 가드
 
-`scripts/check-modularity.js`는 파일 하나가 도메인별 상한을 넘지 않게 지키는 가드다. preflight check 16(`check_modularity_budgets`)이 이 스크립트를 호출하므로, 여기서 실패하면 `local-build.sh`도 진행하지 않는다.
+`scripts/verify/check-modularity.js`는 파일 하나가 도메인별 상한을 넘지 않게 지키는 가드다. preflight check 16(`check_modularity_budgets`)이 이 스크립트를 호출하므로, 여기서 실패하면 `local-build.sh`도 진행하지 않는다.
 
 ## 무엇을 강제하나
 
-`scripts/modularity-budgets.json`이 두 부분을 정의한다.
+`scripts/verify/modularity-budgets.json`이 두 부분을 정의한다.
 
 - `rules`: 도메인별 상한. glob과 `maxLines`(또는 카탈로그용 `maxKeys`), `ignoreCommentOnlyLines`를 가진다. 테스트·UI 테스트 400, `functions/**/*.js` 400, `scripts/*.sh` 500, `scripts/*.js` 600, `*.xcstrings` 120 keys.
 - `baseline`: 상한을 넘는 파일의 **명시적 예외** 목록. `{ "lines": N, "reason": "..." }` 형식이다.
@@ -20,7 +20,7 @@
 ## 예외 추가하기
 
 ```bash
-node scripts/check-modularity.js --update-baseline
+node scripts/verify/check-modularity.js --update-baseline
 ```
 
 이 명령은 **예산을 넘는 파일만** 다시 기록하고, 기존 항목의 `reason`은 보존한다. 새 항목은 `reason`이 빈 문자열로 들어오므로 같은 실행이 곧바로 exit 1로 끝나며 채워야 할 파일을 알려준다. `reason`을 한 줄로 채우고 다시 실행해 exit 0을 확인한다.
@@ -36,7 +36,7 @@ node scripts/check-modularity.js --update-baseline
 
 ## 현재 예외 4개
 
-2026-11-07에 `functions/src/lifecycle.js`(438줄)를 `lifecycle.js`(202) + `lifecycle-shift.js`(239)로 분할해 함수 예외를 삭제했다. 같은 날 `ArchitectureVisitor.swift`를 `TraversalContext.swift` + `Rules/*Rules.swift`로, `LayerConfig.swift`를 `LayerRule.swift` + 계층 표 파일(`LayerConfig+Presentation.swift`, `LayerConfig+Data.swift`)로 분할해 아키텍처 예외 2개를 삭제했다. `LayerRule` enum 선언은 Swift에서 확장으로 case를 추가할 수 없어 한 파일에 남는다. 남은 4개는 모두 `ParentodoTests` Swift 파일이며, 줄 수는 `node scripts/check-modularity.js --list` 출력과 일치한다.
+2026-11-07에 `functions/src/lifecycle.js`(438줄)를 `lifecycle.js`(202) + `lifecycle-shift.js`(239)로 분할해 함수 예외를 삭제했다. 같은 날 `ArchitectureVisitor.swift`를 `TraversalContext.swift` + `Rules/*Rules.swift`로, `LayerConfig.swift`를 `LayerRule.swift` + 계층 표 파일(`LayerConfig+Presentation.swift`, `LayerConfig+Data.swift`)로 분할해 아키텍처 예외 2개를 삭제했다. `LayerRule` enum 선언은 Swift에서 확장으로 case를 추가할 수 없어 한 파일에 남는다. 남은 4개는 모두 `ParentodoTests` Swift 파일이며, 줄 수는 `node scripts/verify/check-modularity.js --list` 출력과 일치한다.
 
 | 파일 | 줄 수 | 이유 |
 |------|------|------|
@@ -48,11 +48,11 @@ node scripts/check-modularity.js --update-baseline
 ## 확인 명령
 
 ```bash
-node scripts/check-modularity.js        # 가드 실행 (exit 0이면 통과)
-node scripts/check-modularity.js --list # 파일별 측정값과 적용 상한
-node scripts/check-modularity.js --coverage  # 확장자·최상위 디렉터리별로 어떤 규칙이 측정하는지
+node scripts/verify/check-modularity.js        # 가드 실행 (exit 0이면 통과)
+node scripts/verify/check-modularity.js --list # 파일별 측정값과 적용 상한
+node scripts/verify/check-modularity.js --coverage  # 확장자·최상위 디렉터리별로 어떤 규칙이 측정하는지
 ./scripts/preflight-doctor.sh --no-fix  # check 16 포함
-node --test scripts/check-modularity.test.js
+node --test scripts/verify/check-modularity.test.js
 ```
 
 ## 커버리지 확인 (--coverage)
