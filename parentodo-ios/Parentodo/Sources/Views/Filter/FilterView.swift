@@ -44,9 +44,9 @@ struct FilterView: View {
                             icon: { AvatarImageView(style: member.avatarStyle, size: 36) },
                             title: member.name,
                             isSelected: selectedMemberIds.contains(member.id),
+                            identifier: "filter-member-\(member.id)",
                             action: { toggleSelection(member.id, in: &selectedMemberIds) }
                         )
-                        .accessibilityIdentifier("filter-member-\(member.id)")
                     }
 
                     // Guides
@@ -59,9 +59,9 @@ struct FilterView: View {
                             },
                             title: guide.displayTitle,
                             isSelected: selectedGuideIds.contains(guide.id),
+                            identifier: "filter-guide-\(guide.id)",
                             action: { toggleSelection(guide.id, in: &selectedGuideIds) }
                         )
-                        .accessibilityIdentifier("filter-guide-\(guide.id)")
                     }
 
                     // その他
@@ -74,9 +74,9 @@ struct FilterView: View {
                         },
                         title: AppStrings.home("filter.others", defaultValue: "Others"),
                         isSelected: includesUnguided,
+                        identifier: "filter-others",
                         action: { includesUnguided.toggle() }
                     )
-                    .accessibilityIdentifier("filter-others")
                 }
             }
         }
@@ -103,6 +103,7 @@ struct FilterRow<Icon: View>: View {
     @ViewBuilder let icon: () -> Icon
     let title: String
     let isSelected: Bool
+    let identifier: String
     let action: () -> Void
 
     var body: some View {
@@ -127,5 +128,6 @@ struct FilterRow<Icon: View>: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityValue(isSelected ? AppStrings.common("app.action.selected", defaultValue: "Selected") : "")
+        .accessibilityIdentifier(identifier)
     }
 }
