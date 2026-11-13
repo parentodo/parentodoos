@@ -9,6 +9,7 @@ extension NewEditViewModel {
 
     private struct SaveInput {
         let title: String
+        let memo: String?
         let memberIds: [String]
         let subjectKind: SubjectKind
         let guideId: String?
@@ -59,9 +60,11 @@ extension NewEditViewModel {
             return (nil, .saveFailed)
         }
 
+        let trimmedMemo = memo.trimmingCharacters(in: .whitespacesAndNewlines)
         return (
             SaveInput(
                 title: trimmedTitle,
+                memo: trimmedMemo.isEmpty ? nil : trimmedMemo,
                 memberIds: Array(selectedChildIds).sorted(),
                 subjectKind: selectedSubjectKind,
                 // A custom todo owns no schedule rule or anchor, so it must not claim a guide.
@@ -120,6 +123,9 @@ extension NewEditViewModel {
     }
 
     private func save(_ input: SaveInput) async -> SaveValidation {
+        if let todo = editingTodo {
+            return await update(todo, input: input)
+        }
         do {
             let request = CustomTodoCreationRequest(
                 title: input.title,
@@ -141,5 +147,32 @@ extension NewEditViewModel {
             CrashLogger.debugLog("[NewEditViewModel] save error: \(error)")
             return .saveFailed
         }
+    }
+
+    private func update(_ todo: Todo, input: SaveInput) async -> SaveValidation {
+        let window: TodoDetailsWindow? = scheduleLocked
+            ? nil
+            : TodoDetailsWindow(
+                start: input.window.windowStart,
+                end: input.window.windowEnd,
+                precision: input.window.precision,
+                dueAt: input.window.dueAt
+            )
+        guard let mutation = store.updateTodoDetails(
+            todo.id,
+            title: input.title,
+            memo: input.memo,
+            window: window,
+            subject: TodoDetailsSubject(kind: input.subjectKind, memberId: input.memberIds.first)
+        ) else {
+            saveError = store.lastError
+            return .saveFailed
+        }
+        await mutation.value
+        if let error = store.lastError {
+            saveError = error
+            return .saveFailed
+        }
+        return .success
     }
 }

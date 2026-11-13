@@ -1,6 +1,12 @@
 import Foundation
 
 extension NewEditViewModel {
+    struct DatePrefill {
+        let chip: DateChipCategory
+        let portion: MonthPortionSelection?
+        let date: Date?
+    }
+
     /// Month chip scope: first day 00:00 ... last second of the month.
     /// nil for every non-month chip.
     var monthScope: ClosedRange<Date>? {
@@ -45,5 +51,60 @@ extension NewEditViewModel {
 
     func selectSpecificDate(_ date: Date) {
         selectedDate = date
+    }
+
+    static func prefillDateSelection(
+        for todo: Todo,
+        today: Date,
+        calendar: Calendar = .current
+    ) -> DatePrefill? {
+        let fixedCandidates = [
+            DatePrefill(chip: .today, portion: nil, date: nil),
+            DatePrefill(chip: .tomorrow, portion: nil, date: nil),
+            DatePrefill(chip: .thisWeek, portion: nil, date: nil),
+            DatePrefill(chip: .nextWeek, portion: nil, date: nil)
+        ]
+        if let fixed = fixedCandidates.first(where: {
+            matches($0, todo: todo, today: today, calendar: calendar)
+        }) {
+            return fixed
+        }
+
+        guard let start = Date.fromISODateString(todo.windowStart) else {
+            return nil
+        }
+        let components = calendar.dateComponents([.year, .month], from: start)
+        guard let year = components.year, let month = components.month else {
+            return nil
+        }
+        let monthChip = DateChipCategory.month(year: year, month: month)
+        let monthCandidates = [
+            DatePrefill(chip: monthChip, portion: .whole, date: nil),
+            DatePrefill(chip: monthChip, portion: .early, date: nil),
+            DatePrefill(chip: monthChip, portion: .mid, date: nil),
+            DatePrefill(chip: monthChip, portion: .late, date: nil),
+            DatePrefill(chip: monthChip, portion: .specificDate, date: start)
+        ]
+        return monthCandidates.first(where: {
+            matches($0, todo: todo, today: today, calendar: calendar)
+        })
+    }
+
+    private static func matches(
+        _ prefill: DatePrefill,
+        todo: Todo,
+        today: Date,
+        calendar: Calendar
+    ) -> Bool {
+        let resolved = DateSelection.resolve(
+            chip: prefill.chip,
+            portion: prefill.portion,
+            selectedDate: prefill.date,
+            calendar: calendar,
+            today: today
+        )
+        return resolved.windowStart == todo.windowStart
+            && resolved.windowEnd == todo.windowEnd
+            && resolved.precision == todo.precision
     }
 }
