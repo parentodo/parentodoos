@@ -1,37 +1,33 @@
 import SwiftUI
 
-enum ScheduleEditLayout {
-    static let contentSpacing: CGFloat = 20
-    static let compactSpacing: CGFloat = 4
-    static let smallHorizontalInset: CGFloat = 8
-    static let compactVerticalInset: CGFloat = 4
-    static let stepperButtonSize: CGFloat = 44
-    static let minimumHitSize: CGFloat = 44
-    static let smallActionCornerRadius: CGFloat = 6
-    static let shiftModeVerticalInset: CGFloat = 12
-    static let choiceCornerRadius: CGFloat = 10
-}
-
 struct ScheduleStepperContent: View {
     @Bindable var viewModel: ScheduleEditViewModel
 
     var body: some View {
-        VStack(spacing: ScheduleEditLayout.contentSpacing) {
+        VStack(spacing: DSSpacing.sectionGap) {
             ScheduleDateRangeCard(
                 title: AppStrings.guides("schedule.current", defaultValue: "Current"),
-                range: "\(viewModel.formattedCurrentStart) ~ \(viewModel.formattedCurrentEnd)",
-                backgroundColor: Color.gray.opacity(0.08)
+                range: currentRange,
+                backgroundColor: Color.onboardingFillMuted
             )
             stepperRows
             if viewModel.hasStepperChanges {
                 ScheduleDateRangeCard(
-                    range: "\(viewModel.formattedShiftedStart) ~ \(viewModel.formattedShiftedEnd)",
+                    range: shiftedRange,
                     subtitle: viewModel.deltaDescription,
-                    backgroundColor: Color.blue.opacity(0.08)
+                    backgroundColor: Color.onboardingTagSurface
                 )
             }
             stepperActions
         }
+    }
+
+    private var currentRange: String {
+        "\(viewModel.formattedCurrentStart) ~ \(viewModel.formattedCurrentEnd)"
+    }
+
+    private var shiftedRange: String {
+        "\(viewModel.formattedShiftedStart) ~ \(viewModel.formattedShiftedEnd)"
     }
 
     private var stepperRows: some View {
@@ -58,16 +54,14 @@ struct ScheduleStepperContent: View {
         HStack(spacing: DSSpacing.gapMd) {
             ScheduleSmallActionButton(
                 title: AppStrings.guides("schedule.action.detail", defaultValue: "Choose date"),
-                foregroundColor: .white,
-                background: .fill(Color.black),
+                variant: .filled,
                 identifier: "schedule-edit-open-date-picker",
                 action: viewModel.openDatePicker
             )
             if viewModel.hasStepperChanges {
                 ScheduleSmallActionButton(
                     title: AppStrings.common("app.action.reset", defaultValue: "Reset"),
-                    foregroundColor: .gray,
-                    background: .stroke(Color.gray.opacity(0.3)),
+                    variant: .outlined,
                     identifier: "schedule-edit-reset",
                     action: viewModel.resetShift
                 )
@@ -105,25 +99,34 @@ struct ScheduleStepperRow: View {
     var emphasized = false
 
     var body: some View {
-        HStack(spacing: DSSpacing.gapLg) {
+        HStack(spacing: DSSpacing.gapSm) {
             Text(label)
-                .parentodoFont(16, weight: emphasized ? .bold : .medium)
-                .fixedSize(horizontal: true, vertical: false)
-            Spacer()
-            ScheduleStepperButton(systemName: "chevron.left", identifier: "schedule-edit-\(id)-minus", action: onMinus)
-                .accessibilityLabel(
-                    accessibilityLabel(action: "schedule.accessibility.decrease", defaultValue: "Decrease %@")
-                )
-            ScheduleStepperButton(systemName: "chevron.right", identifier: "schedule-edit-\(id)-plus", action: onPlus)
-                .accessibilityLabel(
-                    accessibilityLabel(action: "schedule.accessibility.increase", defaultValue: "Increase %@")
-                )
+                .font(DSFont.bodyMd.swiftUIFont)
+                .foregroundColor(DSColor.contentPrimaryDefaultColor)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            ScheduleStepperButton(
+                systemName: "chevron.left",
+                identifier: "schedule-edit-\(id)-minus",
+                action: onMinus
+            )
+            .accessibilityLabel(
+                accessibilityLabel(action: "schedule.accessibility.decrease", defaultValue: "Decrease %@")
+            )
+            ScheduleStepperButton(
+                systemName: "chevron.right",
+                identifier: "schedule-edit-\(id)-plus",
+                action: onPlus
+            )
+            .accessibilityLabel(
+                accessibilityLabel(action: "schedule.accessibility.increase", defaultValue: "Increase %@")
+            )
         }
-        .padding(.horizontal, ScheduleEditLayout.smallHorizontalInset)
-        .padding(.vertical, ScheduleEditLayout.compactVerticalInset)
+        .padding(.horizontal, DSSpacing.gapSm)
+        .padding(.vertical, DSSpacing.gapXs)
         .background(
             RoundedRectangle(cornerRadius: DSRadius.controlMd)
-                .fill(emphasized ? Color.gray.opacity(0.06) : Color.clear)
+                .fill(emphasized ? Color.onboardingFillMuted : Color.clear)
         )
     }
 
@@ -138,9 +141,10 @@ struct ScheduleEditErrorText: View {
     var body: some View {
         if let message {
             Text(message)
-                .parentodoFont(13)
-                .foregroundColor(.red)
+                .font(DSFont.bodySm.swiftUIFont)
+                .foregroundColor(Color.onboardingError)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
                 .accessibilityIdentifier("schedule-edit-error")
         }
@@ -155,50 +159,55 @@ struct ScheduleStepperButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .parentodoFont(16, weight: .semibold)
-                .foregroundColor(.primary)
-                .frame(width: ScheduleEditLayout.stepperButtonSize, height: ScheduleEditLayout.stepperButtonSize)
+                .font(DSFont.labelMd.swiftUIFont)
+                .foregroundColor(DSColor.contentPrimaryDefaultColor)
+                .frame(width: OnboardingLayout.touchTarget, height: OnboardingLayout.touchTarget)
                 .background(
-                    RoundedRectangle(cornerRadius: ScheduleEditLayout.choiceCornerRadius)
-                        .fill(Color.gray.opacity(0.1))
+                    RoundedRectangle(cornerRadius: DSRadius.controlSm)
+                        .fill(Color.onboardingFillMuted)
                 )
+                .contentShape(RoundedRectangle(cornerRadius: DSRadius.controlSm))
         }
         .accessibilityIdentifier(identifier)
     }
 }
 
-enum ScheduleSmallActionBackground {
-    case fill(Color)
-    case stroke(Color)
+enum ScheduleSmallActionVariant {
+    case filled
+    case outlined
 }
 
 struct ScheduleSmallActionButton: View {
     let title: String
-    let foregroundColor: Color
-    let background: ScheduleSmallActionBackground
+    let variant: ScheduleSmallActionVariant
     let identifier: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Text(title)
-                .parentodoFont(15, weight: .medium)
-                .foregroundColor(foregroundColor)
-                .frame(minHeight: ScheduleEditLayout.minimumHitSize)
+                .font(DSFont.labelSm.swiftUIFont)
+                .fixedSize(horizontal: false, vertical: true)
+                .foregroundColor(
+                    variant == .filled
+                        ? Color.onboardingPrimaryActionForeground
+                        : Color.onboardingSecondaryText
+                )
+                .frame(minHeight: OnboardingLayout.touchTarget)
                 .padding(.horizontal, DSSpacing.componentPaddingXSm)
                 .background(backgroundView)
+                .contentShape(Capsule())
         }
         .accessibilityIdentifier(identifier)
     }
 
     @ViewBuilder
     private var backgroundView: some View {
-        switch background {
-        case .fill(let color):
-            RoundedRectangle(cornerRadius: ScheduleEditLayout.smallActionCornerRadius).fill(color)
-        case .stroke(let color):
-            RoundedRectangle(cornerRadius: ScheduleEditLayout.smallActionCornerRadius)
-                .stroke(color, lineWidth: 1)
+        switch variant {
+        case .filled:
+            Capsule().fill(Color.onboardingPrimaryActionBackground)
+        case .outlined:
+            Capsule().strokeBorder(Color.onboardingControlBorder, lineWidth: 1)
         }
     }
 }
@@ -225,36 +234,27 @@ struct ScheduleDateRangeCard: View {
     }
 
     var body: some View {
-        VStack(spacing: ScheduleEditLayout.compactSpacing) {
-            if let title { Text(title).parentodoFont(12, weight: .medium).foregroundColor(.gray) }
-            Text(range).parentodoFont(16, weight: .semibold).foregroundColor(.primary)
-            if let subtitle { Text(subtitle).parentodoFont(13).foregroundColor(.secondary) }
+        VStack(spacing: DSSpacing.gapXs) {
+            if let title {
+                Text(title)
+                    .font(DSFont.captionDefault.swiftUIFont)
+                    .foregroundColor(DSColor.contentSecondaryDefaultColor)
+            }
+            Text(range)
+                .font(DSFont.bodyMd.swiftUIFont)
+                .foregroundColor(DSColor.contentPrimaryDefaultColor)
+                .fixedSize(horizontal: false, vertical: true)
+            if let subtitle {
+                Text(subtitle)
+                    .font(DSFont.bodySm.swiftUIFont)
+                    .foregroundColor(DSColor.contentSecondaryDefaultColor)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
+        .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
+        .padding(.horizontal, DSSpacing.componentPaddingXSm)
         .padding(.vertical, DSSpacing.componentPaddingYMd)
-        .background(RoundedRectangle(cornerRadius: ScheduleEditLayout.choiceCornerRadius).fill(backgroundColor))
-    }
-}
-
-struct ScheduleEditConfirmButton: View {
-    let title: String
-    let isDisabled: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .parentodoFont(18, weight: .medium)
-                .foregroundColor(isDisabled ? .gray : .primary)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: ScheduleEditLayout.minimumHitSize)
-                .padding(.vertical, DSSpacing.componentPaddingYLg)
-                .background(
-                    RoundedRectangle(cornerRadius: DSRadius.controlMd)
-                        .stroke(isDisabled ? Color.gray.opacity(0.2) : Color.gray.opacity(0.3), lineWidth: 1)
-                )
-        }
-        .disabled(isDisabled)
-        .accessibilityIdentifier("schedule-edit-confirm")
+        .background(RoundedRectangle(cornerRadius: DSRadius.controlMd).fill(backgroundColor))
     }
 }
