@@ -428,7 +428,7 @@ else
   # Boot simulator, install, and launch
   log "Booting simulator $SIMULATOR_ID..."
   bash "$SCRIPT_DIR/sim-guard.sh" boot "$SIMULATOR_ID" || true
-  if ! open -a Simulator; then
+  if ! bash "$SCRIPT_DIR/open-simulator-gui.sh" >/dev/null; then
     log "Simulator GUI is unavailable; continuing with the owned simulator via simctl"
   fi
 
