@@ -150,13 +150,19 @@ extension NewEditViewModel {
     }
 
     private func update(_ todo: Todo, input: SaveInput) async -> SaveValidation {
+        let window: TodoDetailsWindow? = scheduleLocked
+            ? nil
+            : TodoDetailsWindow(
+                start: input.window.windowStart,
+                end: input.window.windowEnd,
+                precision: input.window.precision
+            )
         guard let mutation = store.updateTodoDetails(
             todo.id,
             title: input.title,
             memo: input.memo,
-            window: input.window,
-            subjectKind: input.subjectKind,
-            memberIds: input.memberIds
+            window: window,
+            subject: TodoDetailsSubject(kind: input.subjectKind, memberId: input.memberIds.first)
         ) else {
             saveError = store.lastError
             return .saveFailed
