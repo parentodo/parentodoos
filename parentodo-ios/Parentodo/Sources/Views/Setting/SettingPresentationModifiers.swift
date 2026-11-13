@@ -57,7 +57,8 @@ struct InvitePresentationModifier: ViewModifier {
                     actions: {
                         [
                             SettingDialogAction(
-                                title: AppStrings.common("app.action.ok", defaultValue: "OK")
+                                title: AppStrings.common("app.action.ok", defaultValue: "OK"),
+                                accessibilityIdentifier: "setting-dialog-invite-error-ok"
                             ) {
                                 viewModel?.inviteError = nil
                             }
@@ -114,7 +115,8 @@ struct BackupAndLifecycleAlertModifier: ViewModifier {
             actions: {
                 [
                     SettingDialogAction(
-                        title: AppStrings.common("app.action.ok", defaultValue: "OK")
+                        title: AppStrings.common("app.action.ok", defaultValue: "OK"),
+                        accessibilityIdentifier: "setting-dialog-backup-ok"
                     ) {
                         showBackupAlert = false
                     }
@@ -133,7 +135,8 @@ struct BackupAndLifecycleAlertModifier: ViewModifier {
             actions: {
                 [
                     SettingDialogAction(
-                        title: AppStrings.common("app.action.ok", defaultValue: "OK")
+                        title: AppStrings.common("app.action.ok", defaultValue: "OK"),
+                        accessibilityIdentifier: "setting-dialog-lifecycle-error-ok"
                     ) {
                         lifecycleError = nil
                     }
@@ -178,7 +181,8 @@ struct LogoutAlertModifier: ViewModifier {
                     actions: {
                         [
                             SettingDialogAction(
-                                title: AppStrings.common("app.action.ok", defaultValue: "OK")
+                                title: AppStrings.common("app.action.ok", defaultValue: "OK"),
+                                accessibilityIdentifier: "setting-dialog-logout-error-ok"
                             ) {
                                 viewModel?.logoutError = nil
                             }
@@ -192,13 +196,15 @@ struct LogoutAlertModifier: ViewModifier {
         [
             SettingDialogAction(
                 title: AppStrings.common("app.action.cancel", defaultValue: "Cancel"),
-                style: .secondary
+                style: .secondary,
+                accessibilityIdentifier: "setting-dialog-logout-cancel"
             ) {
                 viewModel?.showLogoutConfirmation = false
             },
             SettingDialogAction(
                 title: viewModel?.confirmationTitle ?? "",
-                style: .destructive
+                style: .destructive,
+                accessibilityIdentifier: "setting-dialog-logout-confirm"
             ) {
                 viewModel?.showLogoutConfirmation = false
                 Task {
