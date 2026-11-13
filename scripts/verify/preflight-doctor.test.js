@@ -322,3 +322,103 @@ test("preflight doctor warns when a named database is missing the declared index
     JSON.stringify(payload.warnings),
   );
 });
+
+const checksScriptsPath = path.join(__dirname, "preflight", "checks-scripts.sh");
+
+function runScriptTests(root, extraEnv = {}) {
+  const script = [
+    "set -euo pipefail",
+    "refused=0",
+    'info() { echo "info: $*"; }',
+    'ok() { echo "ok: $*"; }',
+    'warn() { echo "warn: $*"; }',
+    'err() { echo "err: $*"; }',
+    'record() { echo "record: $*"; case "$2" in refuse) [ "$3" = false ] && refused=1 ;; esac; }',
+    `source "${checksScriptsPath}"`,
+    "check_script_tests",
+    'echo "SURVIVED refused=$refused"',
+    '[ "$refused" = 1 ] && exit 2 || exit 0',
+  ].join("\n");
+  const env = { ...process.env, REPO_TOPLEVEL: root, ...extraEnv };
+  // A test-runner child would otherwise make the nested node --test exit without running.
+  delete env.NODE_TEST_CONTEXT;
+  return spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 30000, env });
+}
+
+test("script test timeout kills the runner and its spawned descendants", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-timeout-"));
+  fs.mkdirSync(path.join(root, "scripts"));
+  const token = `preflight-timeout-${process.pid}-${Date.now()}`;
+  const hangPath = path.join(root, "hang.js");
+  fs.writeFileSync(
+    hangPath,
+    [
+      'const { spawn } = require("node:child_process");',
+      'process.on("SIGTERM", () => {});',
+      'process.on("SIGALRM", () => {});',
+      `spawn(process.execPath, ["-e", "setTimeout(() => {}, 277000); /*${token}*/"], { stdio: "ignore" });`,
+      "setInterval(() => {}, 1000);",
+    ].join("\n"),
+  );
+  const cleanup = () => {
+    const ps = spawnSync("ps", ["-eo", "pid=,command="], { encoding: "utf8" });
+    for (const line of ps.stdout.split("\n")) {
+      if (!line.includes(token) && !line.includes(hangPath)) continue;
+      const pid = Number(line.trim().split(/\s+/)[0]);
+      try { process.kill(pid, "SIGKILL"); } catch {}
+    }
+  };
+  t.after(() => {
+    cleanup();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  const started = Date.now();
+  const result = spawnSync("bash", ["-c", `set -euo pipefail; source "${checksScriptsPath}"; run_with_timeout 1 node "${hangPath}"`], {
+    encoding: "utf8",
+    timeout: 20000,
+  });
+  const elapsed = Date.now() - started;
+  assert.equal(result.status, 137, result.stderr);
+  assert.ok(elapsed >= 800 && elapsed < 10000, `timeout fired after ${elapsed}ms`);
+
+  const ps = spawnSync("ps", ["-eo", "pid=,command="], { encoding: "utf8" });
+  const survivors = ps.stdout
+    .split("\n")
+    .filter((line) => line.includes(token) || line.includes(hangPath));
+  if (survivors.length > 0) cleanup();
+  assert.deepEqual(survivors, []);
+});
+
+test("script tests refuse a real checkout with zero files but skip the declared fixture", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-no-tests-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, "scripts"));
+
+  const real = runScriptTests(root);
+  assert.equal(real.status, 2, real.stderr);
+  assert.match(real.stdout, /record: script_tests refuse false false script test discovery found 0 files manual/);
+
+  const fixture = runScriptTests(root, { PREFLIGHT_TEST_TOPLEVEL: root });
+  assert.equal(fixture.status, 0, fixture.stderr);
+  assert.match(fixture.stdout, /skipped: fixture has no test files/);
+  assert.match(fixture.stdout, /SURVIVED refused=0/);
+});
+
+test("script tests refuse under set -e and name the failing file", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-failing-test-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, "scripts", "build"), { recursive: true });
+  fs.writeFileSync(
+    path.join(root, "scripts", "build", "local-build.test.js"),
+    'const test = require("node:test"); const assert = require("node:assert"); test("fails", () => assert.equal(1, 2));\n',
+  );
+
+  const result = runScriptTests(root);
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stdout, /SURVIVED refused=1/);
+  assert.match(
+    result.stdout,
+    /record: script_tests refuse false false script tests failed: scripts\/build\/local-build.test.js manual/,
+  );
+});

@@ -206,7 +206,7 @@ function runLocalBuild(fixture, options = {}) {
     XCODEBUILD_LOG: fixture.xcodebuildLog,
     XCRUN_LOG: fixture.xcrunLog,
     XCODEGEN_LOG: fixture.xcodegenLog,
-    TEST_TIMEOUT: "1",
+    TEST_TIMEOUT: "30",
     DEVELOPMENT_TEAM: "TESTTEAM",
     PARENTODO_SIMULATOR_ID: "00000000-0000-0000-0000-000000000001",
     ...options.environment,

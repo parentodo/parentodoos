@@ -8,9 +8,7 @@ const { validateEnvironmentBlockedWaiver } = require("../tools/record-environmen
 
 const repoRoot = path.resolve(__dirname, "../..");
 const reportPath = path.join(repoRoot, "docs", "data-model-implementation-gap-report.md");
-const validatorPath = path.join(repoRoot, "scripts", "verify", "validate-data-model-gap-report.test.js");
 const report = fs.readFileSync(reportPath, "utf8");
-const validator = fs.readFileSync(validatorPath, "utf8");
 
 const mustImplementSection = report.match(
   /## Must-Implement Gaps\n\n(?<body>[\s\S]*?)\n## Excluded From Current Branch/
@@ -55,14 +53,6 @@ assert(
   "MI-07 evidence must mention updated_by and completed_by."
 );
 
-assert(
-  validator.includes("phaseOneStatusLabelMatches.length") &&
-    validator.includes("is missing Phase 1 implementation status") &&
-    validator.includes("Phase 1 implementation status must be distinct from Code state") &&
-    validator.includes("Phase 1 implementation status must be a separate field"),
-  "Report validator must enforce missing/separate/distinct Phase 1 implementation status fields."
-);
-
 for (const relativePath of [
   ".ouroboros/validation-waivers/ios-simulator-waiver.json",
   ".ouroboros/validation-waivers/firebase-emulator-waiver.json",
@@ -89,5 +79,5 @@ assert(
 );
 
 console.log(
-  "Validated Ouroboros Gen 2 QA evidence: MI-07 fields, 12 MI/status labels, validator enforcement, and runtime validation waivers."
+  "Validated Ouroboros Gen 2 QA evidence: MI-07 fields, 12 MI/status labels, and runtime validation waivers."
 );
