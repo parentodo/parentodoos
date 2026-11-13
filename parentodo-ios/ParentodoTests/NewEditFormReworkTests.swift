@@ -199,6 +199,14 @@ struct NewEditFormReworkTests {
         vm.toggleMemberSubject("child-2")
         #expect(vm.selectedChildIds == Set(["child-1"]))
 
+        // Nor can the covered member be toggled off, so the subject stays exactly the guide's.
+        vm.toggleMemberSubject("child-1")
+        #expect(vm.selectedChildIds == Set(["child-1"]))
+
+        // The extended-member path cannot add a member the guide does not cover.
+        vm.extendedMemberLabel = "Grandma"
+        #expect(vm.canCreateExtendedMember == false)
+
         vm.selectGuide(nil)
         #expect(vm.isSubjectOptionEnabled(.family) == true)
         for option in memberOptions {
