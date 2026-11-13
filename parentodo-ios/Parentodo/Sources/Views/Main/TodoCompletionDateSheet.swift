@@ -25,6 +25,7 @@ struct TodoCompletionDateSheet: View {
                         DatePicker(
                             AppStrings.common("todo.completion_date.label", defaultValue: "Actual completion date"),
                             selection: $selectedDate,
+                            in: ...Date(),
                             displayedComponents: .date
                         )
                         .datePickerStyle(.graphical)
