@@ -65,36 +65,24 @@ struct NewEditView: View {
 
     private var titleSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            NewEditSectionLabel(title: AppStrings.todos("new_edit.section.title", defaultValue: "Title"))
-
-            TextField(AppStrings.todos("new_edit.placeholder.title", defaultValue: "Enter"), text: $viewModel.title)
-                .font(.zenMaru(16, relativeTo: .body))
-                .foregroundColor(Color.onboardingHeadingText)
-                .focused($titleFocused)
-                .onChange(of: viewModel.title) {
-                    if viewModel.showTitleError {
-                        viewModel.showTitleError = false
-                    }
+            FormPillTextField(
+                label: AppStrings.todos("new_edit.section.title", defaultValue: "Title"),
+                text: $viewModel.title,
+                placeholder: AppStrings.todos("new_edit.placeholder.title", defaultValue: "Enter"),
+                showsError: viewModel.showTitleError,
+                focus: $titleFocused
+            )
+            .onChange(of: viewModel.title) {
+                if viewModel.showTitleError {
+                    viewModel.showTitleError = false
                 }
-                .padding(.horizontal, DSSpacing.componentPaddingXSm)
-                .frame(height: DSControlHeight.field)
-                .background(
-                    RoundedRectangle(cornerRadius: DSRadius.controlLg)
-                        .stroke(
-                            viewModel.showTitleError
-                                ? Color.onboardingError
-                                : Color.onboardingBorder,
-                            lineWidth: viewModel.showTitleError
-                                ? 2 : 1
-                        )
-                )
-                .padding(.horizontal, 24)
+            }
 
             if viewModel.showTitleError {
                 Text(AppStrings.todos("new_edit.error.title_required", defaultValue: "Enter a title."))
                     .font(.zenMaru(12, relativeTo: .callout))
                     .foregroundColor(Color.onboardingError)
-                    .padding(.horizontal, 24)
+                    .padding(.horizontal, DSSpacing.screenMarginFrame)
                     .accessibilityIdentifier("new-edit-title-error")
             }
         }
