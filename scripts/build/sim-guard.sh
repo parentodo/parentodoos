@@ -8,12 +8,14 @@
 # Exit codes:
 #   0 ok            2 usage              4 boot refused: 2 already booted
 #   5 booted <90s   6 build running      7 device not booted
-#   8 record quality over cap           1 simctl failure
+#   1 simctl failure
+#
+# Recording is not here: scripts/dev/record-proof.sh owns it, and only its
+# manifest makes a clip evidence.
 #
 # Usage:
 #   scripts/build/sim-guard.sh boot <name|udid>
 #   scripts/build/sim-guard.sh capture <udid> <out.png>
-#   scripts/build/sim-guard.sh record <udid> <out.mp4> [--fps N] [--scale S]
 #   scripts/build/sim-guard.sh shutdown <udid|--stale>
 #   scripts/build/sim-guard.sh status
 
@@ -61,9 +63,13 @@ stamp_field() {
   sed -n "s/^$key=//p" "$file" | head -1
 }
 
+proc_start() { ps -o lstart= -p "$1" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'; }
+
 write_stamp() {
+  local pid="$PPID" start
+  start="$(proc_start "$pid")"
   mkdir -p "$BOOT_DIR"
-  printf 'booted_at=%s\nowner_pid=%s\n' "$(date +%s)" "$PPID" > "$(stamp_path "$1")"
+  printf 'booted_at=%s\nowner_pid=%s\nowner_start=%s\n' "$(date +%s)" "$pid" "$start" > "$(stamp_path "$1")"
 }
 
 stamp_age() {
@@ -74,10 +80,14 @@ stamp_age() {
 }
 
 stamp_owned() {
-  local pid
+  local pid start
   pid="$(stamp_field "$(stamp_path "$1")" owner_pid)"
   case "$pid" in '' | *[!0-9]*) return 1 ;; esac
-  kill -0 "$pid" 2>/dev/null
+  start="$(stamp_field "$(stamp_path "$1")" owner_start)"
+  # A recycled pid keeps the number but not the start time; no incarnation, no ownership.
+  [ -n "$start" ] || return 1
+  kill -0 "$pid" 2>/dev/null || return 1
+  [ "$(proc_start "$pid")" = "$start" ]
 }
 
 resolve_udid() {
@@ -131,6 +141,13 @@ guard_use() {
 cmd_boot() {
   local target="${1:-}" count udid
   [ -n "$target" ] || usage
+  udid="$(resolve_udid "$target")"
+  # local-build boots on every run; re-booting a live device is a no-op that still stamps it.
+  if [ -n "$udid" ] && is_booted "$udid"; then
+    write_stamp "$udid"
+    log "$target already booted ($udid)"
+    return 0
+  fi
   count="$(booted_count)" || die 1 "cannot list simulators"
   if [ "$count" -ge "$MAX_BOOTED" ]; then
     die 4 "refusing to boot $target: $count simulators already booted. Run: scripts/build/sim-guard.sh shutdown --stale"
@@ -149,38 +166,24 @@ cmd_capture() {
 }
 
 cmd_record() {
-  local udid="" out="" fps=15 scale=0.5
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --fps) [ $# -ge 2 ] || usage; fps="$2"; shift 2 ;;
-      --scale) [ $# -ge 2 ] || usage; scale="$2"; shift 2 ;;
-      -*) usage ;;
-      *)
-        if [ -z "$udid" ]; then udid="$1"
-        elif [ -z "$out" ]; then out="$1"
-        else usage
-        fi
-        shift
-        ;;
-    esac
-  done
-  [ -n "$udid" ] && [ -n "$out" ] || usage
-  [[ "$fps" =~ ^[0-9]+$ ]] || usage
-  [[ "$scale" =~ ^[0-9]*\.?[0-9]+$ ]] || usage
-  if awk -v f="$fps" -v s="$scale" 'BEGIN { exit((f > 15 || s > 0.5) ? 0 : 1) }'; then
-    die 8 "refusing to record at fps=$fps scale=$scale (caps: fps<=15, scale<=0.5)"
-  fi
-  guard_use "$udid"
-  simctl io "$udid" recordVideo --codec=h264 --force "$out"
+  die 2 "recording is owned by scripts/dev/record-proof.sh; run: scripts/dev/record-proof.sh start --slot <name> --label <text> --udid <udid>"
 }
 
 cmd_shutdown() {
-  local target="${1:-}" udid shut=0
+  local target="${1:-}" udid shut=0 held
   [ -n "$target" ] || usage
   if [ "$target" = "--stale" ]; then
     while IFS= read -r udid; do
       [ -n "$udid" ] || continue
-      stamp_owned "$udid" && continue
+      held="$(held_by "$udid")" || held=""
+      if [ -n "$held" ]; then
+        log "keep $udid: held by $held"
+        continue
+      fi
+      if stamp_owned "$udid"; then
+        log "keep $udid: stamp owner is alive"
+        continue
+      fi
       simctl shutdown "$udid" || continue
       rm -f "$(stamp_path "$udid")"
       log "shutdown stale $udid"
