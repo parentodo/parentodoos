@@ -267,15 +267,20 @@ struct NewEditSaveValidationTests {
             precision: .monthPortion,
             dueAt: nil,
             actorMemberId: "parent-1",
-            selection: TodoDateSelection(kind: .month, month: 5, portion: .all),
+            selection: TodoDateSelection(kind: .month, year: 2026, month: 5, portion: .all),
             today: "2026-11-07",
             firstWeekday: 2
         )
 
-        #expect(throws: NSError.self) {
+        do {
             try TodoCreateMutationValidator.validateCustomTodoCreate(
                 familyId: "test-family",
                 request: request
+            )
+            Issue.record("a guide-linked custom todo must be rejected")
+        } catch {
+            #expect(
+                (error as NSError).localizedDescription == "Custom Todos cannot be linked to a guide."
             )
         }
     }
