@@ -78,7 +78,11 @@ private enum SortOption: CaseIterable, Hashable {
     }
 
     var accessibilityID: String {
-        "setting-sort-" + key.replacingOccurrences(of: "settings.sort.", with: "")
-            .replacingOccurrences(of: "_", with: "-")
+        switch self {
+        case .byTimeCategory: "setting-sort-by-time-category"
+        case .byAssignee: "setting-sort-by-assignee"
+        case .byLabel: "setting-sort-by-label"
+        case .byDateCreated: "setting-sort-by-date-created"
+        }
     }
 }
