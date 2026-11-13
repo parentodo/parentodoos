@@ -124,7 +124,6 @@ async function seedTodo(familyRef, todoId, overrides = {}) {
   return value;
 }
 
-
 async function callable(name, token, data) {
   const response = await fetch(`${callableBase}/${name}`, {
     method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
@@ -213,18 +212,15 @@ test("E1b direct client schedule writes are denied and authoritative Todo is unc
   assert.equal(seeded.status, "pending");
 });
 
-test("status transition, archive, restore, and hard-delete prove state", async () => {
+test("archive, restore, and hard-delete prove state", async () => {
   const { user, familyRef, parentId } = await fixture("lifecycle");
   const todoId = id("lifecycle-todo");
-  let todo = await seedTodo(familyRef, todoId);
-  let result = await callable("transitionTodoStatus", user.idToken, { operationId: id("status-op"), todoId, targetStatus: "done", expectedUpdatedAt: iso(todo.updated_at) });
-  assert.equal(result.response.ok, true, JSON.stringify(result.body));
+  let todo = await seedTodo(familyRef, todoId, {
+    status: "done", completed_at: new Date("2026-07-02T00:00:00.000Z"), completed_by: parentId,
+  });
   todo = await read(familyRef.collection("todos").doc(todoId));
-  assert.equal(todo.status, "done");
-  assert.equal(typeof todo.completed_at?.toDate, "function");
-  assert.equal(todo.completed_by, parentId);
   const completedAt = iso(todo.completed_at);
-  result = await callable("archiveTodo", user.idToken, { operationId: id("archive-op"), todoId, expectedUpdatedAt: iso(todo.updated_at) });
+  let result = await callable("archiveTodo", user.idToken, { operationId: id("archive-op"), todoId, expectedUpdatedAt: iso(todo.updated_at) });
   assert.equal(result.response.ok, true, JSON.stringify(result.body));
   todo = await read(familyRef.collection("todos").doc(todoId));
   assert.equal(todo.status, "archived");
@@ -252,58 +248,6 @@ test("status transition, archive, restore, and hard-delete prove state", async (
   assert.equal(result.response.ok, true, JSON.stringify(result.body));
   assert.equal(await read(familyRef.collection("todos").doc(expiringId)), null);
 });
-test("status transition persists canonical occurred_on, clears it on revert, and validates optional input", async () => {
-  const { user, familyRef, parentId } = await fixture("status-occurred-on");
-  const todoId = id("occurred-on");
-  let todo = await seedTodo(familyRef, todoId);
-  const operationId = id("occurred-on-done");
-  let result = await callable("transitionTodoStatus", user.idToken, {
-    operationId, todoId, targetStatus: "done", expectedUpdatedAt: iso(todo.updated_at), occurred_on: "2026-07-04",
-  });
-  assert.equal(result.response.ok, true, JSON.stringify(result.body));
-  todo = await read(familyRef.collection("todos").doc(todoId));
-  assert.equal(todo.occurred_on, "2026-07-04");
-  assert.equal(todo.completed_by, parentId);
-  assert.equal(typeof todo.completed_at?.toDate, "function");
-  const doneUpdatedAt = iso(todo.updated_at);
-
-  result = await callable("transitionTodoStatus", user.idToken, {
-    operationId: id("occurred-on-revert"), todoId, targetStatus: "pending", expectedUpdatedAt: doneUpdatedAt,
-  });
-  assert.equal(result.response.ok, true, JSON.stringify(result.body));
-  todo = await read(familyRef.collection("todos").doc(todoId));
-  assert.equal(todo.completed_at, null);
-  assert.equal(todo.completed_by, null);
-  assert.equal(todo.occurred_on, null);
-
-  const missingId = id("occurred-on-missing");
-  let missing = await seedTodo(familyRef, missingId);
-  result = await callable("transitionTodoStatus", user.idToken, {
-    operationId: id("occurred-on-missing-op"), todoId: missingId, targetStatus: "done", expectedUpdatedAt: iso(missing.updated_at),
-  });
-  assert.equal(result.response.ok, true, JSON.stringify(result.body));
-  missing = await read(familyRef.collection("todos").doc(missingId));
-  assert.equal(missing.occurred_on, null);
-
-  const nullId = id("occurred-on-null");
-  let nullTodo = await seedTodo(familyRef, nullId);
-  result = await callable("transitionTodoStatus", user.idToken, {
-    operationId: id("occurred-on-null-op"), todoId: nullId, targetStatus: "done", expectedUpdatedAt: iso(nullTodo.updated_at), occurred_on: null,
-  });
-  assert.equal(result.response.ok, true, JSON.stringify(result.body));
-  nullTodo = await read(familyRef.collection("todos").doc(nullId));
-  assert.equal(nullTodo.occurred_on, null);
-
-  const invalidId = id("occurred-on-invalid");
-  const invalid = await seedTodo(familyRef, invalidId);
-  await expectError("transitionTodoStatus", user.idToken, {
-    operationId: id("occurred-on-invalid-op"), todoId: invalidId, targetStatus: "done",
-    expectedUpdatedAt: iso(invalid.updated_at), occurred_on: "2026-02-30",
-  }, "INVALID_ARGUMENT");
-  assert.equal((await read(familyRef.collection("todos").doc(invalidId))).status, "pending");
-});
-
-
 test("anchor recalculation resumes 501 targets and emits one terminal summary", async () => {
   const { familyId, familyRef, childId } = await fixture("anchor-recalc");
   const memberRef = familyRef.collection("members").doc(childId);
@@ -462,7 +406,6 @@ test("anchor recalculation discovery fairly cycles stable due operations", async
     if (rows.some((row) => row.id === operationIds[0])) oldestVisits += 1;
   }
   assert.ok(oldestVisits >= 2, `oldest due operation was visited only ${oldestVisits} time(s)`);
-
 
   const cleanup = db.batch();
   for (const operationId of operationIds) {
@@ -932,41 +875,6 @@ test("non-first chain shift uses chronological scope, preserves predecessor, and
   assert.deepEqual(laterAfter.anchor_offset, intent.offset);
   assert.deepEqual(first.body.data.updatedTodos.map((todo) => todo.id).sort(), [laterId, targetId].sort());
   assert.equal((await familyRef.collection("activities").get()).empty, true);
-});
-
-test("custom Todo creation writes canonical fields without a receipt", async () => {
-  const { user, familyRef, parentId } = await fixture("custom");
-  const payload = {
-    operationId: id("custom-operation"), title: "  Custom task  ", subjectKind: "member", memberIds: [parentId],
-    windowStart: "2026-07-10", windowEnd: "2026-07-12", precision: "day", dueAt: "2026-07-10T09:00:00.000Z",
-  };
-  const first = await callable("createCustomTodos", user.idToken, payload);
-  assert.equal(first.response.ok, true, JSON.stringify(first.body));
-  assert.equal(first.body.data.createdTodos.length, 1);
-  const createdId = first.body.data.createdTodos[0].id;
-  const todo = await read(familyRef.collection("todos").doc(createdId));
-  for (const field of ["id", "title", "subject_kind", "subject_member_id", "guide_id", "subscription_id",
-    "source_guide_id", "source_guide_item_id", "guide_version", "anchor_ref", "anchor_offset", "schedule_rule",
-    "shift_intent", "window_start", "window_end", "precision", "due_at", "status", "memo", "completed_at",
-    "archived_at", "archived_by", "deleted_at", "pending_purge_at", "previous_status", "task_type", "sort_order",
-    "created_at", "updated_at", "updated_by", "completed_by"]) assert.ok(field in todo, `missing canonical field ${field}`);
-  assert.equal(todo.title, "Custom task");
-  assert.equal(todo.subject_kind, "member");
-  assert.equal(todo.subject_member_id, parentId);
-  assert.equal(todo.window_start, payload.windowStart);
-  assert.equal(todo.window_end, payload.windowEnd);
-  assert.deepEqual(todo.shift_intent, { kind: "pinned", start: payload.windowStart, end: payload.windowEnd, precision: "day" });
-  assert.equal(iso(todo.due_at), payload.dueAt);
-  assert.equal((await familyRef.collection("activities").get()).empty, true);
-  const todoCountBeforeInvalid = (await familyRef.collection("todos").get()).size;
-  const invalid = await expectError("createCustomTodos", user.idToken, {
-    operationId: id("invalid"), title: "bad", subjectKind: "family", memberIds: [parentId],
-    windowStart: "2026-07-10", windowEnd: "2026-07-10",
-  }, "INVALID_ARGUMENT");
-  assert.equal(invalid.response.ok, false);
-  assert.equal((await familyRef.collection("todos").get()).size, todoCountBeforeInvalid);
-  const unauthenticated = await expectError("createCustomTodos", null, payload, "UNAUTHENTICATED");
-  assert.equal(unauthenticated.response.ok, false);
 });
 
 test("restoreMember restores member-only and cascaded Todos with revision and replay", async () => {

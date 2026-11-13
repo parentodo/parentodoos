@@ -22,5 +22,9 @@ test("every exported callable is wrapped for input and output logging exactly on
   const exported = Object.keys(Object.assign({}, ...modules)).sort();
 
   assert.deepStrictEqual([...wrapped].sort(), exported);
-  assert.strictEqual(exported.length, 14);
+  assert.deepStrictEqual(exported, [
+    "acceptJoinFamily", "archiveMember", "archiveTodo", "commitChainShift", "createFamilyInvite",
+    "hardDeleteExpiredTodo", "lookupFamilyInvite", "resolveCustomTodoWindow", "restoreMember",
+    "restoreTodo", "unsubscribeGuide", "upgradeGuide",
+  ].sort());
 });

@@ -61,7 +61,7 @@ test("member payload requires the canonical todo id for every subject", () => {
   }), /invalid_subject_members/);
 });
 
-test("selection is required because the legacy pinned window stays on createCustomTodos", () => {
+test("selection is required for a custom Todo window", () => {
   assert.throws(() => plan({ selection: null }), /invalid_selection/);
   assert.throws(() => plan({ selection: undefined }), /invalid_selection/);
 });
