@@ -1,0 +1,167 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "schedule.edit.mode.solo_pinned.detail" : {
+      "comment" : "Two placeholders: shift period, then direction verb.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Todo moves %1$@ %2$@ and stays on these exact dates when the guide's dates change."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このTodoだけ%1$@%2$@。ガイドの日付が変わってもこの日付に固定されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 할 일만 %1$@ %2$@. 가이드 날짜가 바뀌어도 이 날짜에 고정됩니다."
+          }
+        }
+      }
+    },
+    "schedule.edit.mode.solo_pinned.title" : {
+      "comment" : "Shift mode that moves only this Todo and pins its dates.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pin only this Todo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このTodoだけ固定"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 할 일만 고정"
+          }
+        }
+      }
+    },
+    "schedule.edit.mode.solo_relative.detail" : {
+      "comment" : "Two placeholders: shift period, then direction verb.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Todo moves %1$@ %2$@. It keeps following future date changes in this guide."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このTodoだけ%1$@%2$@。以後ガイドの日付が変わると一緒に移動します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 할 일만 %1$@ %2$@. 이후 가이드 날짜가 바뀌면 함께 따라갑니다."
+          }
+        }
+      }
+    },
+    "schedule.edit.mode.solo_relative.title" : {
+      "comment" : "Shift mode that moves only this Todo.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move only this Todo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このTodoだけ移動"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 할 일만 이동"
+          }
+        }
+      }
+    },
+    "schedule.edit.mode.with_chain.detail" : {
+      "comment" : "Two placeholders: shift period, then direction verb.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Todo and every later Todo in this guide move %1$@ %2$@ together."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このTodoとこのガイドの以後のTodoがすべて%1$@%2$@。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 할 일과 이 가이드의 이후 할 일이 모두 %1$@ %2$@."
+          }
+        }
+      }
+    },
+    "schedule.edit.mode.with_chain.title" : {
+      "comment" : "Shift mode that moves this Todo and the later Todos in its guide.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move later Todos too"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "後のTodoも一緒に移動"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이후 할 일도 함께 이동"
+          }
+        }
+      }
+    },
+    "schedule.edit.title.shift" : {
+      "comment" : "Header for the step that chooses what a schedule shift moves.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What moves"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "何が移動しますか"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "무엇이 이동하나요"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
