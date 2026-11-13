@@ -35,6 +35,9 @@ struct StatusView: View {
                                         .fill(selectedPeriod == period ? Color.onboardingFillMuted : Color.clear)
                                 )
                         }
+                        .accessibilityIdentifier(
+                            "status-period-\(period.rawValue.lowercased().replacingOccurrences(of: " ", with: "-"))"
+                        )
                     }
                 }
 
