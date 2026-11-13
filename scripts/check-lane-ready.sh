@@ -1,5 +1,5 @@
 #!/bin/bash
-# Decides whether a lane may be merged: receipt, report, and diff scope, all from artifacts.
+# Decides whether a lane may be merged: ready marker, receipt, report, and diff scope, all from artifacts.
 # usage: check-lane-ready.sh <lane> [--base <ref>] [--report <path>]
 set -uo pipefail
 
@@ -28,10 +28,23 @@ WT="$WT_ROOT/$LANE"
 BASE_SHA="$(git -C "$REPO_TOPLEVEL" rev-parse "$BASE_REF")"
 HEAD_SHA="$(git -C "$WT" rev-parse HEAD)"
 MERGE_BASE="$(git -C "$WT" merge-base "$BASE_SHA" "$HEAD_SHA")"
+MARKER="$WT/.omo/lanes/$LANE.ready"
 status=0
 
 echo "lane      $LANE"
 echo "head      $HEAD_SHA"
+if [ ! -f "$MARKER" ]; then
+  echo "FAIL marker: $MARKER is missing (MISSING-READY-MARKER); start the lane with scripts/dispatch-lane.sh so its pane proves an agent ran" >&2
+  status=1
+else
+  START_SHA="$(sed -n 's/^start_sha=//p' "$MARKER" | head -1)"
+  if [ -n "$START_SHA" ] && git -C "$WT" merge-base --is-ancestor "$START_SHA" "$HEAD_SHA" 2>/dev/null; then
+    echo "marker    ${START_SHA:0:12} started the lane"
+  else
+    echo "FAIL marker: recorded start '${START_SHA:-<none>}' is not an ancestor of $HEAD_SHA (MISSING-READY-MARKER stale); the marker does not belong to this lane" >&2
+    status=1
+  fi
+fi
 echo "commits   $(git -C "$WT" rev-list --count "$MERGE_BASE..$HEAD_SHA")"
 if [ "$MERGE_BASE" != "$BASE_SHA" ]; then
   echo "note      lane is behind $BASE_REF; diff is taken from merge-base $MERGE_BASE"
