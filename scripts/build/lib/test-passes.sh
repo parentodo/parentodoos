@@ -225,7 +225,7 @@ if [ "$SKIP_TESTS" = false ]; then
       local executed
       executed="$(tail -c +"$((pass_log_offset + 1))" "$BUILD_LOG" \
         | grep -aoE 'Executed [0-9]+ test|Test run with [0-9]+ test' \
-        | tail -1 | grep -oE '[0-9]+' || true)"
+        | grep -oE '[0-9]+' | sort -n | tail -1 || true)"
       if [ -z "$executed" ]; then
         log "ERROR: $label tests reported no executed-test count; this pass proves nothing (log: $BUILD_LOG)"
         return 1
