@@ -108,6 +108,7 @@ extension ChildProfileView {
                 .datePickerStyle(.graphical)
                 .tint(Color.onboardingPrimaryActionBackground)
                 .accessibilityLabel(dateFieldTitle)
+                .accessibilityIdentifier("onboarding-child-date-sheet")
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(OnboardingLayout.screenMargin)
@@ -119,6 +120,7 @@ extension ChildProfileView {
                     ) {
                         isDatePickerPresented = false
                     }
+                    .accessibilityIdentifier("onboarding-child-date-cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(
