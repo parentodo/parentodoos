@@ -4,13 +4,21 @@
 // logging.googleapis.com/trace and spanId into these lines, so a log entry leads back to its
 // Cloud Trace span.
 function logCallableLine(event, name, request, fields) {
-  console.log(JSON.stringify({
+  const line = {
     event,
     callable: name,
     uid: request?.auth?.uid ?? null,
     databaseId: request?.data?.databaseId ?? null,
     ...fields,
-  }));
+  };
+  let text;
+  // Logging must never change a call's outcome: an unserializable payload drops the line, not the result.
+  try {
+    text = JSON.stringify(line);
+  } catch (error) {
+    text = JSON.stringify({ event, callable: name, dropped: "unserializable payload" });
+  }
+  console.log(text);
 }
 
 function logCallable(name, handler) {
