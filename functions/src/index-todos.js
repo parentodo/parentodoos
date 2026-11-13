@@ -19,11 +19,9 @@ const {
   applyCriticalGuideUpgrade,
   upgradeGuide,
   commitChainShift,
-  createCustomTodos,
   resolveCustomTodoWindow,
   unsubscribeGuide,
   resolveAuthContext,
-  transitionTodoStatus,
   archiveTodo,
   restoreTodo,
   hardDeleteExpiredTodo,
@@ -88,29 +86,6 @@ const commitChainShiftCallable = onCall(logCallable("commitChainShift", async (r
   }
 }));
 
-const createCustomTodosCallable = onCall(logCallable("createCustomTodos", async (request) => {
-  if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
-  const { databaseId = "parentodo-dev", ...payload } = request.data || {};
-  if (!CALLABLE_DATABASES.includes(databaseId)) throw new HttpsError("invalid-argument", "Unsupported databaseId.");
-  try {
-    const result = await createCustomTodos(databaseId, request.auth.uid, payload);
-    return result;
-  } catch (error) {
-    throw callableError(error, "createCustomTodos", {
-      databaseId,
-      uid: request.auth.uid,
-    }, {
-      "invalid-argument": [
-        "invalid_custom_payload", "invalid_operation_id", "invalid_title", "invalid_subject_members",
-        "custom_guide_forbidden", "invalid_pinned_window", "invalid_precision", "invalid_due_at",
-        "due_at_requires_day_precision", "invalid_idempotency_receipt", "invalid_selection",
-        "invalid_today", "invalid_first_weekday", "invalid_selection_window",
-      ],
-      "permission-denied": ["not_family_member", "not_active_parent"],
-    });
-  }
-}));
-
 const resolveCustomTodoWindowCallable = onCall(logCallable("resolveCustomTodoWindow", async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
   const { databaseId = "parentodo-dev", ...payload } = request.data || {};
@@ -128,46 +103,6 @@ const resolveCustomTodoWindowCallable = onCall(logCallable("resolveCustomTodoWin
         "invalid_first_weekday", "due_at_requires_day_precision",
       ],
       "permission-denied": ["not_family_member", "not_active_parent"],
-    });
-  }
-}));
-
-const transitionTodoStatusCallable = onCall(logCallable("transitionTodoStatus", async (request) => {
-  if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
-  const {
-    databaseId = "parentodo-dev", operationId, todoId, expectedUpdatedAt, targetStatus, occurred_on,
-  } = request.data || {};
-  if (!CALLABLE_DATABASES.includes(databaseId) || typeof operationId !== "string"
-    || typeof todoId !== "string" || typeof targetStatus !== "string" || !expectedUpdatedAt) {
-    throw new HttpsError("invalid-argument", "operationId, todoId, expectedUpdatedAt, and targetStatus are required.");
-  }
-  let context;
-  try {
-    context = await resolveAuthContext(databaseId, request.auth.uid);
-    return await transitionTodoStatus(
-      databaseId,
-      request.auth.uid,
-      context.familyId,
-      context.actorMemberId,
-      todoId,
-      targetStatus,
-      expectedUpdatedAt,
-      operationId,
-      occurred_on,
-    );
-  } catch (error) {
-    throw callableError(error, "transitionTodoStatus", {
-      databaseId,
-      uid: request.auth.uid,
-      todoId,
-    }, {
-      "failed-precondition": ["stale_updated_at", "todo_not_found", "invalid_status_transition"],
-      "permission-denied": ["not_family_member", "not_active_parent", "actor_member_mismatch", "family_deleted"],
-      "not-found": ["family_not_found"],
-      "invalid-argument": [
-        "expected_updated_at_required", "invalid_operation_id", "invalid_occurred_on",
-        "invalid_idempotency_receipt",
-      ],
     });
   }
 }));
@@ -264,9 +199,7 @@ const unsubscribeGuideCallable = onCall(logCallable("unsubscribeGuide", async (r
 
 module.exports = {
   commitChainShift: commitChainShiftCallable,
-  createCustomTodos: createCustomTodosCallable,
   resolveCustomTodoWindow: resolveCustomTodoWindowCallable,
-  transitionTodoStatus: transitionTodoStatusCallable,
   archiveTodo: archiveTodoCallable,
   restoreTodo: restoreTodoCallable,
   hardDeleteExpiredTodo: hardDeleteExpiredTodoCallable,

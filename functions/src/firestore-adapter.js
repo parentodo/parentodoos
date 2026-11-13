@@ -91,12 +91,10 @@ const {
   commitChainShift,
 } = require("./chain-shift");
 const {
-  createCustomTodos,
   resolveCustomTodoWindow,
 } = require("./custom-todos");
 const {
   resolveAuthContext,
-  transitionTodoStatus,
   archiveTodo,
   restoreTodo,
   hardDeleteExpiredTodo,
@@ -134,11 +132,9 @@ module.exports = {
   cascadeMemberHardDelete,
   cascadeMemberArchive,
   validateChainShiftActor,
-  createCustomTodos,
   resolveCustomTodoWindow,
   commitChainShift,
   resolveAuthContext,
-  transitionTodoStatus,
   archiveTodo,
   restoreTodo,
   archiveMember,

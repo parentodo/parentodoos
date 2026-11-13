@@ -25,57 +25,6 @@ async function resolveAuthContext(databaseId, uid) {
   if (!memberSnap.exists || memberSnap.data()?.role !== "parent" || memberSnap.data()?.user_id !== uid) throw new Error("actor_member_mismatch");
   return { familyId: user.family_id, actorMemberId: user.member_id };
 }
-async function transitionTodoStatus(
-  databaseId,
-  uid,
-  familyId,
-  actorMemberId,
-  todoId,
-  targetStatus,
-  expectedUpdatedAt,
-  operationId,
-  occurredOn,
-  now = new Date(),
-) {
-  const db = dbFor(databaseId);
-  requireOperationId(operationId);
-  const familyRef = db.collection("family").doc(familyId);
-  const ref = familyRef.collection("todos").doc(todoId);
-  const expected = normalizeDate(expectedUpdatedAt);
-  if (!expected) throw new Error("expected_updated_at_required");
-  const canonicalOccurredOn = occurredOn == null ? null : occurredOn;
-  if (canonicalOccurredOn !== null && !isStrictCivilDate(canonicalOccurredOn)) {
-    throw new Error("invalid_occurred_on");
-  }
-  return db.runTransaction(async (transaction) => {
-    await assertTransactionAuthority(transaction, db, uid, familyId, actorMemberId);
-    const snapshot = await transaction.get(ref);
-    if (!snapshot.exists) throw new Error("todo_not_found");
-    const todo = snapshot.data();
-    const actual = normalizeDate(todo.updated_at);
-    if (!actual || actual.getTime() !== expected.getTime()) throw new Error("stale_updated_at");
-    if (!((todo.status === "pending" && targetStatus === "done") ||
-        (todo.status === "done" && targetStatus === "pending"))) {
-      throw new Error("invalid_status_transition");
-    }
-    const fields = {
-      status: targetStatus,
-      completed_at: targetStatus === "done" ? now : null,
-      completed_by: targetStatus === "done" ? actorMemberId : null,
-      occurred_on: targetStatus === "done" ? canonicalOccurredOn : null,
-      updated_at: now,
-      updated_by: actorMemberId,
-    };
-    transaction.update(ref, fields);
-    return {
-      ok: true,
-      todoId,
-      status: targetStatus,
-      updatedAt: now.toISOString(),
-      acknowledgedAt: now.toISOString(),
-    };
-  });
-}
 async function archiveTodo(
   databaseId,
   uid,
@@ -228,7 +177,6 @@ const {
 
 module.exports = {
   resolveAuthContext,
-  transitionTodoStatus,
   archiveTodo,
   restoreTodo,
   hardDeleteExpiredTodo,
