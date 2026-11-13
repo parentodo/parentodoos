@@ -133,6 +133,7 @@ if [ "$mode" = test ]; then
   esac
   mkdir -p "$result_bundle"
   printf 'test-pass:%s\\n' "$result_bundle"
+  printf 'Executed 1 test, with 0 failures (0 unexpected)\\n'
   mkdir -p "$derived_data/Build/Products/Debug-iphonesimulator/Parentodo.app/PlugIns/Injected.xctest"
 else
   printf 'final-app-build\\n'
