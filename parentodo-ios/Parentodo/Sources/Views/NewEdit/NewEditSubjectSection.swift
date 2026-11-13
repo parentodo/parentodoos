@@ -166,6 +166,7 @@ private struct ChildAvatarCard: View {
                 selectionBadge
             }
         }
+        .accessibilityIdentifier("edit-subject-\(member.id)")
     }
 
     private var avatarCircle: some View {

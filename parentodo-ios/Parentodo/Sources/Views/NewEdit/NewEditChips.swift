@@ -15,6 +15,7 @@ struct SelectableChip: View {
         }
         .accessibilityLabel(label)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("edit-chip-\(label)")
     }
 }
 
@@ -73,5 +74,6 @@ struct PortionChip: View {
         }
         .accessibilityLabel(portion.rawValue)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("edit-portion-\(portion.rawValue)")
     }
 }

@@ -65,9 +65,11 @@ struct ProfileInputRow: View {
             TextField(placeholder, text: $text)
                 .focused(focus)
                 .onSubmit { onSubmit?() }
+                .accessibilityIdentifier("onboarding-field-\(placeholder)")
         } else {
             TextField(placeholder, text: $text)
                 .onSubmit { onSubmit?() }
+                .accessibilityIdentifier("onboarding-field-\(placeholder)")
         }
     }
 }
