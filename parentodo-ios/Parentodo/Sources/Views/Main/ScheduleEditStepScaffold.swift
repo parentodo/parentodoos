@@ -1,95 +1,99 @@
 import SwiftUI
 
-struct ScheduleEditStepScaffold<Content: View, Actions: View>: View {
+struct ScheduleEditStepScaffold<Content: View>: View {
     let title: String
     let exitTitle: String
-    let onExit: () -> Void
+    let confirmTitle: String
+    let confirmDisabled: Bool
     let errorMessage: String?
+    let onExit: () -> Void
+    let onConfirm: () -> Void
     let content: Content
-    let actions: Actions
 
     init(
         title: String,
         exitTitle: String,
-        onExit: @escaping () -> Void,
+        confirmTitle: String,
+        confirmDisabled: Bool,
         errorMessage: String? = nil,
-        @ViewBuilder content: () -> Content,
-        @ViewBuilder actions: () -> Actions
+        onExit: @escaping () -> Void,
+        onConfirm: @escaping () -> Void,
+        @ViewBuilder content: () -> Content
     ) {
         self.title = title
         self.exitTitle = exitTitle
-        self.onExit = onExit
+        self.confirmTitle = confirmTitle
+        self.confirmDisabled = confirmDisabled
         self.errorMessage = errorMessage
+        self.onExit = onExit
+        self.onConfirm = onConfirm
         self.content = content()
-        self.actions = actions()
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ScheduleEditHeader(title: title, exitTitle: exitTitle, onExit: onExit)
+            ScheduleEditHeader(title: title)
             ScrollView {
                 content
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, ScheduleEditLayout.contentSpacing)
+                    .padding(.horizontal, DSSpacing.screenMarginFrame)
                     .padding(.top, DSSpacing.gapMd)
                     .padding(.bottom, DSSpacing.gapLg)
             }
             .scrollBounceBehavior(.basedOnSize)
+            ScheduleEditActionBar(
+                errorMessage: errorMessage,
+                exitTitle: exitTitle,
+                confirmTitle: confirmTitle,
+                confirmDisabled: confirmDisabled,
+                onExit: onExit,
+                onConfirm: onConfirm
+            )
         }
-        .safeAreaInset(edge: .bottom) {
-            ScheduleEditActionBar(errorMessage: errorMessage) { actions }
-        }
+        .background(Color.onboardingSurface)
     }
 }
 
 struct ScheduleEditHeader: View {
     let title: String
-    let exitTitle: String
-    let onExit: () -> Void
 
     var body: some View {
-        HStack(alignment: .center, spacing: DSSpacing.gapMd) {
-            Text(title)
-                .parentodoFont(18, weight: .bold)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityAddTraits(.isHeader)
-            Button(action: onExit) {
-                Text(exitTitle)
-                    .parentodoFont(17, weight: .medium)
-                    .frame(
-                        minWidth: ScheduleEditLayout.minimumHitSize,
-                        minHeight: ScheduleEditLayout.minimumHitSize
-                    )
-            }
-            .foregroundColor(.accentColor)
-            .accessibilityIdentifier("schedule-edit-dismiss")
-        }
-        .padding(.horizontal, ScheduleEditLayout.contentSpacing)
-        .padding(.top, DSSpacing.componentPaddingYSm)
-        .padding(.bottom, DSSpacing.gapSm)
+        Text(title)
+            .font(DSFont.headingSm.swiftUIFont)
+            .foregroundColor(DSColor.contentPrimaryDefaultColor)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, DSSpacing.screenMarginFrame)
+            .padding(.top, DSSpacing.componentPaddingYSm)
+            .padding(.bottom, DSSpacing.gapSm)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
-struct ScheduleEditActionBar<Actions: View>: View {
+struct ScheduleEditActionBar: View {
     let errorMessage: String?
-    let actions: Actions
-
-    init(errorMessage: String?, @ViewBuilder actions: () -> Actions) {
-        self.errorMessage = errorMessage
-        self.actions = actions()
-    }
+    let exitTitle: String
+    let confirmTitle: String
+    let confirmDisabled: Bool
+    let onExit: () -> Void
+    let onConfirm: () -> Void
 
     var body: some View {
         VStack(spacing: DSSpacing.gapSm) {
             ScheduleEditErrorText(message: errorMessage)
-            actions
+                .padding(.horizontal, DSSpacing.screenMarginFrame)
+            DualBottomButtons(
+                backTitle: exitTitle,
+                nextTitle: confirmTitle,
+                backIdentifier: "schedule-edit-dismiss",
+                nextIdentifier: "schedule-edit-confirm",
+                nextDisabled: confirmDisabled,
+                onBack: onExit,
+                onNext: onConfirm
+            )
         }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, ScheduleEditLayout.contentSpacing)
         .padding(.top, DSSpacing.componentPaddingYSm)
-        .padding(.bottom, DSSpacing.gapSm)
-        .background(.bar)
+        .background(Color.onboardingSurface)
         .overlay(alignment: .top) { Divider() }
     }
 }

@@ -7,43 +7,31 @@ import UIKit
 @MainActor
 struct ScheduleEditSheetLayoutTests {
     private let sheetWidth: CGFloat = 393
-    private let contentWidth: CGFloat = 393 - 2 * ScheduleEditLayout.contentSpacing
+    private let contentWidth: CGFloat = 393 - 2 * DSSpacing.screenMarginFrame
     private let mediumHeight: CGFloat = 420
     private let typeSizes: [DynamicTypeSize] = [.large, .xxLarge, .accessibility3, .accessibility5]
 
-    @Test("the header keeps the title and the exit action on one row at every type size")
-    func headerKeepsTitleAndExitOnOneRow() {
+    @Test("the header gives the title the full sheet width at every type size")
+    func headerGivesTitleFullWidth() {
         let title = "Move later Todos in this guide"
-        let innerWidth = contentWidth - 2 * ScheduleEditLayout.contentSpacing
         for size in typeSizes {
-            let header = ScheduleEditHeader(title: title, exitTitle: "Cancel", onExit: {})
+            let header = ScheduleEditHeader(title: title)
                 .environment(\.dynamicTypeSize, size)
-                .frame(width: contentWidth)
-            let headerHeight = measuredSize(header, in: CGSize(width: contentWidth, height: 10_000)).height
-
-            let exitWidth = measuredSize(
-                Text("Cancel")
-                    .parentodoFont(17, weight: .medium)
-                    .environment(\.dynamicTypeSize, size),
-                in: CGSize(width: 10_000, height: 10_000)
-            ).width
-            let actionColumn = max(ScheduleEditLayout.minimumHitSize, exitWidth)
-            let titleWidth = innerWidth - actionColumn - DSSpacing.gapMd
-            #expect(titleWidth > 0, "title column collapsed at \(size)")
+                .frame(width: sheetWidth)
+            let headerHeight = measuredSize(header, in: CGSize(width: sheetWidth, height: 10_000)).height
 
             let titleHeight = measuredSize(
                 Text(title)
-                    .parentodoFont(18, weight: .bold)
-                    .frame(width: titleWidth, alignment: .leading)
+                    .font(DSFont.headingSm.swiftUIFont)
+                    .frame(width: contentWidth, alignment: .leading)
                     .environment(\.dynamicTypeSize, size),
-                in: CGSize(width: titleWidth, height: 10_000)
+                in: CGSize(width: contentWidth, height: 10_000)
             ).height
             let chrome = DSSpacing.componentPaddingYSm + DSSpacing.gapSm
             #expect(
-                headerHeight <= max(titleHeight, ScheduleEditLayout.minimumHitSize) + chrome + 1,
-                "title and exit stacked or overlapped at \(size): header \(headerHeight), title \(titleHeight)"
+                abs(headerHeight - (titleHeight + chrome)) < 1,
+                "title lost width to a header action at \(size): header \(headerHeight), title \(titleHeight)"
             )
-            #expect(headerHeight >= ScheduleEditLayout.minimumHitSize, "exit target shrank at \(size)")
         }
     }
 
@@ -52,9 +40,11 @@ struct ScheduleEditSheetLayoutTests {
         let scaffold = ScheduleEditStepScaffold(
             title: "Edit Schedule",
             exitTitle: "Cancel",
+            confirmTitle: "Confirm",
+            confirmDisabled: false,
             onExit: {},
-            content: { Color.clear.frame(height: 2_000) },
-            actions: { ScheduleEditConfirmButton(title: "Confirm", isDisabled: false, action: {}) }
+            onConfirm: {},
+            content: { Color.clear.frame(height: 2_000) }
         )
         .frame(width: sheetWidth)
         let measured = measuredSize(scaffold, in: CGSize(width: sheetWidth, height: mediumHeight))
@@ -64,13 +54,18 @@ struct ScheduleEditSheetLayoutTests {
     @Test("the header and action bar leave room for scrollable content at medium height")
     func chromeLeavesRoomForContent() {
         for size in typeSizes {
-            let header = ScheduleEditHeader(title: "Edit Schedule", exitTitle: "Cancel", onExit: {})
+            let header = ScheduleEditHeader(title: "Edit Schedule")
                 .environment(\.dynamicTypeSize, size)
                 .frame(width: sheetWidth)
             let headerHeight = measuredSize(header, in: CGSize(width: sheetWidth, height: 10_000)).height
-            let bar = ScheduleEditActionBar(errorMessage: nil) {
-                ScheduleEditConfirmButton(title: "Confirm", isDisabled: false, action: {})
-            }
+            let bar = ScheduleEditActionBar(
+                errorMessage: nil,
+                exitTitle: "Cancel",
+                confirmTitle: "Confirm",
+                confirmDisabled: false,
+                onExit: {},
+                onConfirm: {}
+            )
             .environment(\.dynamicTypeSize, size)
             .frame(width: sheetWidth)
             let barHeight = measuredSize(bar, in: CGSize(width: sheetWidth, height: 10_000)).height
@@ -84,10 +79,13 @@ struct ScheduleEditSheetLayoutTests {
     @Test("a visible error keeps its action reachable at medium height")
     func errorKeepsActionReachable() {
         let bar = ScheduleEditActionBar(
-            errorMessage: "The selected Todo is no longer available."
-        ) {
-            ScheduleEditConfirmButton(title: "Confirm", isDisabled: true, action: {})
-        }
+            errorMessage: "The selected Todo is no longer available.",
+            exitTitle: "Back",
+            confirmTitle: "Confirm",
+            confirmDisabled: true,
+            onExit: {},
+            onConfirm: {}
+        )
         .environment(\.dynamicTypeSize, DynamicTypeSize.accessibility3)
         .frame(width: sheetWidth)
         let barHeight = measuredSize(bar, in: CGSize(width: sheetWidth, height: 10_000)).height
@@ -111,8 +109,19 @@ struct ScheduleEditSheetLayoutTests {
                 .frame(width: contentWidth)
                 let measured = measuredSize(option, in: CGSize(width: contentWidth, height: 10_000))
                 #expect(measured.width <= contentWidth + 0.5, "\(mode) overflowed at \(size)")
-                #expect(measured.height >= ScheduleEditLayout.minimumHitSize, "\(mode) target shrank at \(size)")
+                #expect(measured.height >= OnboardingLayout.touchTarget, "\(mode) target shrank at \(size)")
             }
+        }
+    }
+
+    @Test("stepper buttons keep a 44pt target at every type size")
+    func stepperButtonsKeepTargetSize() {
+        for size in typeSizes {
+            let button = ScheduleStepperButton(systemName: "chevron.right", identifier: "measure", action: {})
+                .environment(\.dynamicTypeSize, size)
+            let measured = measuredSize(button, in: CGSize(width: 10_000, height: 10_000))
+            #expect(measured.width >= OnboardingLayout.touchTarget, "width shrank at \(size)")
+            #expect(measured.height >= OnboardingLayout.touchTarget, "height shrank at \(size)")
         }
     }
 
@@ -120,26 +129,24 @@ struct ScheduleEditSheetLayoutTests {
     func dateActionsMeetTargetSize() {
         let date = ScheduleSmallActionButton(
             title: "Choose date",
-            foregroundColor: .white,
-            background: .fill(.black),
+            variant: .filled,
             identifier: "schedule-action-choose-date",
             action: {}
         )
         let reset = ScheduleSmallActionButton(
             title: "Reset",
-            foregroundColor: .gray,
-            background: .stroke(.gray),
+            variant: .outlined,
             identifier: "schedule-action-reset",
             action: {}
         )
         for size in typeSizes {
             #expect(
                 measuredSize(date.environment(\.dynamicTypeSize, size), in: CGSize(width: 10_000, height: 10_000))
-                    .height >= ScheduleEditLayout.minimumHitSize
+                    .height >= OnboardingLayout.touchTarget
             )
             #expect(
                 measuredSize(reset.environment(\.dynamicTypeSize, size), in: CGSize(width: 10_000, height: 10_000))
-                    .height >= ScheduleEditLayout.minimumHitSize
+                    .height >= OnboardingLayout.touchTarget
             )
         }
     }
