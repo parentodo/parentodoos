@@ -142,6 +142,9 @@ final class FailingMockTodoRepository: TodoRepositoryProtocol {
     ) async throws {
         throw MockError()
     }
+    func updateCustomTodoDetails(_ edit: TodoDetailsEdit) async throws {
+        throw MockError()
+    }
     func unsubscribeGuide(familyId: String, guide: GuideRecord) async throws { throw MockError() }
     func approveGuideUpgrade(familyId: String, guide: GuideRecord, toVersion: Int) async throws {
         throw MockError()
