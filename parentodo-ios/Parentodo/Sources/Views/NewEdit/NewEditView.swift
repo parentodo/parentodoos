@@ -29,7 +29,10 @@ struct NewEditView: View {
                             )
                         }
                         NewEditDateTimeSection(viewModel: viewModel)
-                        NewEditGuideSection(viewModel: viewModel)
+                        if !viewModel.isEditing {
+                            // A custom todo carries no guide, so the picker has nothing to set here.
+                            NewEditGuideSection(viewModel: viewModel)
+                        }
                         NewEditSubjectSection(viewModel: viewModel)
                     }
                     .padding(.top, DSSpacing.gapLg)
@@ -45,7 +48,11 @@ struct NewEditView: View {
                     onNext: handleSave
                 )
             }
-            .navigationTitle(AppStrings.todos("new_edit.title", defaultValue: "New Todo"))
+            .navigationTitle(
+                viewModel.isEditing
+                    ? AppStrings.home("home.lifecycle.edit", defaultValue: "Edit")
+                    : AppStrings.todos("new_edit.title", defaultValue: "New Todo")
+            )
             .navigationBarTitleDisplayMode(.inline)
             .alert(AppStrings.common("app.alert.error", defaultValue: "Error"), isPresented: .init(
                 get: { viewModel.saveError != nil },
