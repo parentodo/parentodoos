@@ -139,6 +139,7 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 if [ "$mode" = test ]; then
+  printf 'Executed %s tests, with 0 failures\\n' "\${XCODEBUILD_STUB_EXECUTED:-3}"
   case "\${SKIP_XCRESULT_LABEL:-}" in
     unit) if [[ "$result_bundle" == *Parentodo-unit.xcresult ]]; then exit 0; fi ;;
     integration) if [[ "$result_bundle" == *Parentodo-integration.xcresult ]]; then exit 0; fi ;;
@@ -605,6 +606,19 @@ test("local-build writes an exact mode-0600 coverage summary only after a passin
   for (const call of xcodebuildCalls(fixture)) {
     assert.ok(call.includes(`-derivedDataPath ${fs.realpathSync(path.join(fixture.iosDir, ".derivedData"))}`));
   }
+});
+
+test("local-build fails a pass that executed zero tests", (t) => {
+  const fixture = makeFixture(t);
+  const result = runLocalBuild(fixture, {
+    args: ["--skip-preflight"],
+    environment: { XCODEBUILD_STUB_EXECUTED: "0" },
+  });
+  assert.notEqual(result.status, 0);
+  const output = result.stdout + result.stderr;
+  assert.match(output, /unit tests executed 0 tests/);
+  assert.ok(output.includes(fixture.buildLog), "the failure must name the log to read");
+  assert.equal(xcodebuildCalls(fixture).length, 1);
 });
 
 test("local-build leaves no coverage summary for missing, nonfinite, or below-threshold coverage", (t) => {
