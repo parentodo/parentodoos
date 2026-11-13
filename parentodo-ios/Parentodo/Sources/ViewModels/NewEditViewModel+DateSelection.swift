@@ -57,7 +57,7 @@ extension NewEditViewModel {
         for todo: Todo,
         today: Date,
         calendar: Calendar = .current
-    ) -> DatePrefill {
+    ) -> DatePrefill? {
         let fixedCandidates = [
             DatePrefill(chip: .today, portion: nil, date: nil),
             DatePrefill(chip: .tomorrow, portion: nil, date: nil),
@@ -71,11 +71,11 @@ extension NewEditViewModel {
         }
 
         guard let start = Date.fromISODateString(todo.windowStart) else {
-            return DatePrefill(chip: .today, portion: nil, date: nil)
+            return nil
         }
         let components = calendar.dateComponents([.year, .month], from: start)
         guard let year = components.year, let month = components.month else {
-            return DatePrefill(chip: .today, portion: nil, date: nil)
+            return nil
         }
         let monthChip = DateChipCategory.month(year: year, month: month)
         let monthCandidates = [
@@ -87,7 +87,7 @@ extension NewEditViewModel {
         ]
         return monthCandidates.first(where: {
             matches($0, todo: todo, today: today, calendar: calendar)
-        }) ?? DatePrefill(chip: monthChip, portion: .whole, date: nil)
+        })
     }
 
     private static func matches(
