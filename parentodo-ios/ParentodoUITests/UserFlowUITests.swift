@@ -27,6 +27,13 @@ final class UserFlowUITests: LoginUITestBase {
         capture("flow-expanded-row")
 
         complete.tap()
+        let save = require(
+            app.buttons["todo-completion-date-save"],
+            id: "todo-completion-date-save",
+            timeout: 10
+        )
+        save.tap()
+
         let undo = require(
             app.buttons["todo-completion-undo-button"],
             id: "todo-completion-undo-button",
