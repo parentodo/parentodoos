@@ -37,6 +37,14 @@ case "$command" in
       case "$1" in --text) text="$2"; shift 2 ;; *) shift ;; esac
     done
     printf 'send %s\\n' "$(printf '%s' "$text" | tr '\\n' ' ')" >>"$state/sends"
+    if [ "\${FAKE_FAIL_SEND:-}" = "agent" ] && [ "$text" = "$FAKE_AGENT_CMD" ]; then
+      printf '{"ok":false,"error":"send failed"}\\n'
+      exit 3
+    fi
+    if [ "\${FAKE_FAIL_SEND:-}" = "spec" ] && [ "$text" != "$FAKE_AGENT_CMD" ]; then
+      printf '{"ok":false,"error":"send failed"}\\n'
+      exit 3
+    fi
     if [ "$text" = "$FAKE_AGENT_CMD" ] && [ "$FAKE_MODE" = "late" ]; then
       touch "$state/agent"
     fi
@@ -88,7 +96,7 @@ function setup(t, mode) {
   };
 }
 
-function run(fixture, args, mode = "never") {
+function run(fixture, args, mode = "never", extraEnv = {}) {
   return spawnSync("bash", [path.join(fixture.repo, "scripts", "dispatch-lane.sh"), ...args], {
     cwd: fixture.repo,
     encoding: "utf8",
@@ -102,6 +110,7 @@ function run(fixture, args, mode = "never") {
       FAKE_ORCA_STATE: fixture.state,
       FAKE_AGENT_CMD: AGENT,
       FAKE_MODE: mode,
+      ...extraEnv,
     },
   });
 }
@@ -153,6 +162,15 @@ test("a pane that never reaches an agent is refused with its last lines and no m
   const sent = sends(fixture);
   assert.equal(sent.filter((line) => line.startsWith("send # TASK")).length, 2);
   assert.equal(sent.filter((line) => line === `send ${AGENT}`).length, 1);
+});
+
+test("a send failure is refused with the pane last lines and no marker", (t) => {
+  const fixture = setup(t, "never");
+  const result = run(fixture, ["alpha", "--spec", fixture.spec], "never", { FAKE_FAIL_SEND: "agent" });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /could not start pi in pane term_fake_1/);
+  assert.match(result.stderr, /last line of the pane/);
+  assert.equal(fs.existsSync(fixture.marker), false);
 });
 
 test("an existing lane worktree is refused before any terminal opens", (t) => {

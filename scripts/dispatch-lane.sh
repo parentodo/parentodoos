@@ -69,7 +69,20 @@ wait_for_agent() {
 }
 dispatch_spec() {
   [ -n "$SPEC" ] || return 0
-  "$ORCA" terminal send --terminal "$HANDLE" --text "$(cat "$SPEC")" --enter --json >/dev/null
+  "$ORCA" terminal send --terminal "$HANDLE" --text "$(cat "$SPEC")" --enter --json >/dev/null \
+    || refuse "could not dispatch the spec to pane $HANDLE"
+}
+start_agent() {
+  "$ORCA" terminal send --terminal "$HANDLE" --text "$AGENT" --enter --json >/dev/null \
+    || refuse "could not start $AGENT in pane $HANDLE"
+}
+refuse() {
+  {
+    echo "FAIL lane $LANE: $1; no ready marker was written"
+    echo "pane last lines:"
+    "$ORCA" terminal read --terminal "$HANDLE" --screen --limit 15 2>/dev/null | tail -15 || true
+  } >&2
+  exit 1
 }
 write_marker() {
   mkdir -p "$MARKER_DIR"
@@ -87,7 +100,7 @@ if wait_for_agent; then
 fi
 
 echo "dispatch-lane: pane $HANDLE is a shell, not an agent; starting $AGENT and re-sending the spec once" >&2
-"$ORCA" terminal send --terminal "$HANDLE" --text "$AGENT" --enter --json >/dev/null || true
+start_agent
 dispatch_spec
 
 if wait_for_agent; then
@@ -96,9 +109,4 @@ if wait_for_agent; then
   exit 0
 fi
 
-{
-  echo "FAIL lane $LANE: pane $HANDLE never reached an agent prompt; no ready marker was written"
-  echo "pane last lines:"
-  "$ORCA" terminal read --terminal "$HANDLE" --screen --limit 15 2>/dev/null | tail -15 || true
-} >&2
-exit 1
+refuse "pane $HANDLE never reached an agent prompt"
