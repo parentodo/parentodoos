@@ -7,7 +7,7 @@ const { spawnSync } = require("node:child_process");
 
 const SCRIPT = path.join(__dirname, "xcodebuild-test.sh");
 
-function fixture(testTypes) {
+function fixture(testTypes, uiTestTypes = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "xct-fixture-"));
   fs.mkdirSync(path.join(root, "scripts", "build"), { recursive: true });
   fs.copyFileSync(SCRIPT, path.join(root, "scripts", "build", "xcodebuild-test.sh"));
@@ -15,6 +15,13 @@ function fixture(testTypes) {
   fs.mkdirSync(testsDir, { recursive: true });
   for (const [file, body] of Object.entries(testTypes)) {
     fs.writeFileSync(path.join(testsDir, file), body);
+  }
+  if (Object.keys(uiTestTypes).length > 0) {
+    const uiTestsDir = path.join(root, "parentodo-ios", "ParentodoUITests");
+    fs.mkdirSync(uiTestsDir, { recursive: true });
+    for (const [file, body] of Object.entries(uiTestTypes)) {
+      fs.writeFileSync(path.join(uiTestsDir, file), body);
+    }
   }
   return root;
 }
@@ -55,4 +62,34 @@ test("matches XCTest classes as well as Swift Testing structs", () => {
   const root = fixture({ "Legacy.swift": "final class LoginUITests: XCTestCase {}\n" });
   const result = run(root, ["-destination", "x", "-derivedDataPath", "/nonexistent-dd", "-only-testing:ParentodoTests/LoginUITests"]);
   assert.notStrictEqual(result.status, 4);
+});
+
+test("accepts a selector from the ParentodoUITests target", () => {
+  const root = fixture(
+    { "StatusPeriodTests.swift": "struct PastWindowCompletionStatsTests {}\n" },
+    { "HomeTodoExpansionUITests.swift": "final class HomeTodoExpansionUITests: LoginUITestBase {}\n" },
+  );
+  const result = run(root, ["-destination", "x", "-derivedDataPath", "/nonexistent-dd", "-only-testing:ParentodoUITests/HomeTodoExpansionUITests"]);
+  assert.notStrictEqual(result.status, 4, "a suite declared under ParentodoUITests must get past validation");
+});
+
+test("rejects a UI suite selected under ParentodoTests", () => {
+  const root = fixture(
+    { "StatusPeriodTests.swift": "struct PastWindowCompletionStatsTests {}\n" },
+    { "HomeTodoExpansionUITests.swift": "final class HomeTodoExpansionUITests: LoginUITestBase {}\n" },
+  );
+  const result = run(root, ["-destination", "x", "-only-testing:ParentodoTests/HomeTodoExpansionUITests"]);
+  assert.strictEqual(result.status, 4);
+  assert.match(result.stderr, /matches no test type under ParentodoTests/);
+});
+
+test("rejects an unknown target prefix and names both accepted targets", () => {
+  const root = fixture(
+    { "StatusPeriodTests.swift": "struct PastWindowCompletionStatsTests {}\n" },
+    { "HomeTodoExpansionUITests.swift": "final class HomeTodoExpansionUITests: LoginUITestBase {}\n" },
+  );
+  const result = run(root, ["-destination", "x", "-only-testing:ParentodoAppTests/PastWindowCompletionStatsTests"]);
+  assert.strictEqual(result.status, 4);
+  assert.match(result.stderr, /ParentodoTests/);
+  assert.match(result.stderr, /ParentodoUITests/);
 });
