@@ -8,7 +8,7 @@ user-invocable: true
 
 The parent-facing promise this check guards has two halves. Completing a Todo records it. Undo puts it back.
 
-The tap sequence is not proof. Completion is a queued operation drained by the `transitionTodoStatus` callable, so the row can leave the list while the document never changes. The custom-Todo defect on 2026-11-07 had that shape, which is why this run reads the document, not only the screen.
+The tap sequence is not proof. Completion is a queued operation drained by the client-side status transition in `TodoRepositoryClientLifecycle.swift`, so the row can leave the list while the document never changes. The custom-Todo defect on 2026-11-07 had that shape, which is why this run reads the document, not only the screen.
 
 Scope: Home pending list, row expansion, Complete, the completion date sheet, the server transition, the undo toast, and the return to pending. Onboarding runs only as the road to Home; its own proof lives in `verify-onboarding`.
 
@@ -145,7 +145,7 @@ A change that touches more than one row runs more than one check. None of them s
 - `parentodo-ios/Parentodo/Sources/Views/Main/TodoCompletionDateSheet.swift` owns the date confirm.
 - `parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+TodoToggle.swift` owns the optimistic state.
 - `parentodo-ios/Parentodo/Sources/Repositories/TodoRepository.swift` and `TodoMutationQueueRepository.swift` own the queued write and drain.
-- `functions/src/todo-lifecycle.js` owns `transitionTodoStatus`.
+- `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryClientLifecycle.swift` owns the status transition.
 
 Sync commit: `5b683b7`. The drive that produced the green evidence ran on this branch before the merge, and the merge added no product source change. If `git log <sync>..HEAD -- <files above>` is non-empty, re-run `run` before claiming the lifecycle verified.
 

@@ -8,7 +8,7 @@ A parent opens a Todo, taps Complete, picks whether to record the day it actuall
 - **Complete opens a date sheet** instead of writing immediately. The sheet carries the title, an `omitsDate` toggle and a graphical date picker (`TodoCompletionDateSheet.swift`, `HomeView+Notifications.swift`).
 - **Save or Cancel** closes the sheet. Save writes the completion, recording the picked civil date unless the toggle is on; Cancel writes nothing.
 - **Undo toast** appears after a successful completion and carries the title, Undo and Dismiss. It hides itself after 10 seconds, or 45 with VoiceOver (`HomeCompletionUndoToast.swift`, `HomeView.swift`).
-- **Server transition** is a queued operation drained by `transitionTodoStatus`. The optimistic store flips the row first; the document follows when the drain is acknowledged (`FamilyDataStore+TodoToggle.swift`, `TodoMutationQueueRepository.swift`).
+- **Client transition** is a queued operation drained by `clientLifecycleMutation` in `TodoRepositoryClientLifecycle.swift`. The optimistic store flips the row first; the document follows when the drain is acknowledged (`FamilyDataStore+TodoToggle.swift`, `TodoMutationQueueRepository.swift`).
 
 ## How to get to it (user POV)
 

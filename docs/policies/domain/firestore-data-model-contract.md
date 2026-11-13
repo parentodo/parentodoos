@@ -38,7 +38,7 @@ Rules가 강제하는 항목:
 7. 모든 Todo 쓰기의 `updated_at`/`updated_by` audit metadata와, 완료 상태의 `completed_at`/`completed_by` pair.
 8. `archived` Todo의 `pending_purge_at` timestamp 및 복원 가능한 `previous_status`; 클라이언트 Todo 문서에서는 `archived_at`, `archived_by`, `deleted_at`가 null이어야 한다.
 9. operation ABI의 schema/type/payload, actor Member, queued retry 및 terminal 상태 전이를 검증하고 교차-Family intent를 거부한다.
-10. Rules가 직접 받는 Todo 쓰기에서는 레거시 필드(`assigned_member_id`, `user_delta_days`, `guide_item_id`)를 거부한다. `due_at`은 예약/가이드 생성 Todo에서 거부되지만, 커스텀 Todo는 `resolveCustomTodoWindow`가 남긴 영수증(`customTodoReceipts/{todoId}`)과 값이 일치할 때만 Rules 직접 쓰기로 허용된다(2026-11-07). 구버전 클라이언트용 `createCustomTodos` callable은 그대로 배포되며, 새 클라이언트는 resolver 호출 뒤 Rules 경로로 todo를 쓴다.
+10. Rules가 직접 받는 Todo 쓰기에서는 레거시 필드(`assigned_member_id`, `user_delta_days`, `guide_item_id`)를 거부한다. `due_at`은 예약/가이드 생성 Todo에서 거부되지만, 커스텀 Todo는 `resolveCustomTodoWindow`가 남긴 영수증(`customTodoReceipts/{todoId}`)과 값이 일치할 때만 Rules 직접 쓰기로 허용된다(2026-11-07). 구버전 `createCustomTodos` callable은 삭제됐고(2026-11-13), 클라이언트는 resolver 호출 뒤 Rules 경로로 todo를 쓴다.
 11. Rule 기반(구독 생성) Todo의 `source_guide_id`/`source_guide_item_id`: 비어 있지 않은 문자열 필수, `source_guide_id == guide_id`, 문서 ID `== subscription_id + '__' + source_guide_item_id` (Guide 버전 마이그레이션 join key, Round 5).
 
 Rules가 하지 않는 항목:
@@ -59,9 +59,7 @@ Rules가 하지 않는 항목:
 - `onMemberDeletedParentodoDev` / `onMemberDeletedParentodoProd`: Member 문서 삭제 이벤트에서 관련 Todo archive 및 Guide subscription 삭제 cascade를 실행한다.
 - `onGuideUpdatedParentodoDev` / `onGuideUpdatedParentodoProd`: `guides/{guideId}` 문서가 업데이트될 때 `update_policy == "critical"`이고 버전이 증가한 경우, `guide_id`/`guide_version`으로 대상 구독을 찾고 서버 batch로 구독 버전과 대상 Todo window를 갱신한다.
 - `commitChainShift`: 인증된 callable 함수로 chain shift를 서버 transaction에서 처리한다. 계획 단계의 `stale_updated_at` 충돌은 `conflictTodoIds`와 함께 `failed-precondition`으로 반환하고 아무것도 쓰지 않는다. 근거: `functions/src/chain-shift.js`의 `commitChainShift`, `functions/src/lifecycle-shift.js`의 `chainShiftConflictResult`, `sortChainCandidates`, `planChainShiftCommit`.
-- `createCustomTodos`: 구버전 클라이언트용 인증 callable. 서버 경계에서 검증·윈도 계산·todo 쓰기를 한 번에 처리하고 operation ID로 결정적 Todo ID를 만든다(2026-11-07 이후 새 클라이언트는 사용하지 않는다).
 - `resolveCustomTodoWindow`: 새 경로의 인증 callable. `resolveCustomWindow`로 윈도만 계산해 `family/{familyId}/customTodoReceipts/{todoId}`에 영수증을 남기고, todo 문서는 클라이언트가 Rules 바인딩으로 쓴다(2026-11-07).
-- `transitionTodoStatus`: 인증된 callable 함수로 Todo 상태 전환을 서버 경계에서 처리하며, operation ID와 최신 `updated_at` precondition을 사용한다.
 - `archiveTodo`, `restoreTodo`, `hardDeleteExpiredTodo`: 인증된 Todo lifecycle callable 함수다. operation ID와 최신 `updated_at` precondition을 받아 archive·restore·보존 기간이 지난 Todo의 hard delete를 서버에서 처리한다.
 - `restoreMember`, `upgradeGuide`, `unsubscribeGuide`: 인증된 callable 함수다. 각각 Member 및 선택적 Todo 복원, Guide 버전 승격, Guide 구독 해지를 서버에서 처리한다.
 - `acceptJoinFamily`: 인증된 callable 함수로 초대 수락을 서버 트랜잭션에서 처리한다. 삭제 대기 Family, 만료/사용된 invite, 이미 가족에 속한 사용자, `request.auth.uid != userId`는 거부한다.
