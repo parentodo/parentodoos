@@ -33,9 +33,9 @@ extension NewEditViewModel {
 
     func selectChip(_ chip: DateChipCategory) {
         selectedChip = chip
-        selectedPortion = nil
         selectedDate = nil
         showCalendarPicker = false
+        selectedPortion = chip.isMonth ? .whole : nil
     }
 
     func selectPortion(_ portion: MonthPortionSelection) {
