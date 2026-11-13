@@ -1,37 +1,138 @@
 import SwiftUI
 
-// MARK: - ScheduleEditSheet
-
 /// Multi-step 시트: Step 1(Stepper 선택) → Step 1b(DatePicker) → Step 2(shift 모드 선택).
 struct ScheduleEditSheet: View {
-    @Bindable var viewModel: ScheduleEditViewModel
+    @State private var viewModel: ScheduleEditViewModel
     @Environment(\.dismiss) private var dismiss
 
+    init(todo: Todo, store: FamilyDataStore) {
+        _viewModel = State(initialValue: ScheduleEditViewModel(todo: todo, store: store))
+    }
+
+    init(viewModel: ScheduleEditViewModel) {
+        _viewModel = State(initialValue: viewModel)
+    }
+
     var body: some View {
-        NavigationStack {
-            Group {
-                switch viewModel.sheetStep {
-                case .stepperSelect:
-                    ScheduleStepperContent(viewModel: viewModel, onDismiss: { dismiss() })
-                case .datePicker:
-                    ScheduleDatePickerContent(viewModel: viewModel)
-                case .shiftModeSelect:
-                    shiftModeView
-                }
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(AppStrings.common("app.action.cancel", defaultValue: "Cancel")) { dismiss() }
-                        .accessibilityIdentifier("schedule-edit-dismiss")
-                }
-            }
+        stepContent
             .safeAreaInset(edge: .top) { readinessNotice }
+            .onChange(of: viewModel.isDismissed) { _, isDismissed in
+                if isDismissed { dismiss() }
+            }
+            .presentationDetents([.medium, .large])
+    }
+
+    @ViewBuilder
+    private var stepContent: some View {
+        switch viewModel.sheetStep {
+        case .stepperSelect:
+            stepperStep
+        case .datePicker:
+            datePickerStep
+        case .shiftModeSelect:
+            shiftStep
         }
-        .onChange(of: viewModel.isDismissed) { _, isDismissed in
-            if isDismissed { dismiss() }
+    }
+
+    private var stepperStep: some View {
+        ScheduleEditStepScaffold(
+            title: stepTitle,
+            exitTitle: exitTitle,
+            onExit: exitStep,
+            errorMessage: viewModel.errorMessage,
+            content: { ScheduleStepperContent(viewModel: viewModel) },
+            actions: {
+                ScheduleEditConfirmButton(
+                    title: AppStrings.common("app.action.confirm", defaultValue: "Confirm"),
+                    isDisabled: !viewModel.hasStepperChanges || !viewModel.mutationReadiness.isReady,
+                    action: viewModel.confirmDateSelection
+                )
+            }
+        )
+    }
+
+    private var datePickerStep: some View {
+        ScheduleEditStepScaffold(
+            title: stepTitle,
+            exitTitle: exitTitle,
+            onExit: exitStep,
+            errorMessage: viewModel.errorMessage,
+            content: { ScheduleDatePickerContent(viewModel: viewModel) },
+            actions: {
+                ScheduleEditConfirmButton(
+                    title: AppStrings.common("app.action.confirm", defaultValue: "Confirm"),
+                    isDisabled: viewModel.selectedDate == nil || !viewModel.mutationReadiness.isReady,
+                    action: viewModel.confirmDateSelection
+                )
+            }
+        )
+    }
+
+    private var shiftStep: some View {
+        ScheduleEditStepScaffold(
+            title: stepTitle,
+            exitTitle: exitTitle,
+            onExit: exitStep,
+            errorMessage: viewModel.errorMessage,
+            content: { shiftModeContent },
+            actions: {
+                ScheduleEditConfirmButton(
+                    title: AppStrings.common("app.action.confirm", defaultValue: "Confirm"),
+                    isDisabled: viewModel.selectedShiftMode == nil || !viewModel.mutationReadiness.isReady,
+                    action: executeSelectedShift
+                )
+            }
+        )
+        .disabled(viewModel.isLoading)
+        .overlay {
+            if viewModel.isLoading {
+                ProgressView()
+            }
         }
-        .presentationDetents([.medium, .large])
+    }
+
+    private var shiftModeContent: some View {
+        VStack(spacing: DSSpacing.gapMd) {
+            shiftModeOption(.soloRelative)
+            shiftModeOption(.soloPinned)
+            shiftModeOption(.withChain)
+        }
+    }
+
+    private func shiftModeOption(_ mode: ScheduleEditViewModel.ShiftMode) -> some View {
+        ScheduleShiftModeOption(
+            mode: mode,
+            periodText: viewModel.shiftPeriodText,
+            directionText: viewModel.shiftDirectionText,
+            isSelected: viewModel.selectedShiftMode == mode
+        ) {
+            viewModel.selectedShiftMode = mode
+        }
+    }
+
+    private var stepTitle: String {
+        switch viewModel.sheetStep {
+        case .stepperSelect:
+            return AppStrings.guides("schedule.title.edit", defaultValue: "Edit Schedule")
+        case .datePicker:
+            return AppStrings.guides("schedule.title.calendar", defaultValue: "Calendar & Time")
+        case .shiftModeSelect:
+            return ScheduleEditStrings.text("schedule.edit.title.shift", defaultValue: "What moves")
+        }
+    }
+
+    private var exitTitle: String {
+        viewModel.sheetStep == .stepperSelect
+            ? AppStrings.common("app.action.cancel", defaultValue: "Cancel")
+            : AppStrings.common("app.action.back", defaultValue: "Back")
+    }
+
+    private func exitStep() {
+        if viewModel.sheetStep == .stepperSelect {
+            dismiss()
+        } else {
+            viewModel.sheetStep = .stepperSelect
+        }
     }
 
     @ViewBuilder
@@ -49,83 +150,8 @@ struct ScheduleEditSheet: View {
         }
     }
 
-    private var shiftModeView: some View {
-        VStack(spacing: ScheduleEditLayout.contentSpacing) {
-            Text(AppStrings.guides("schedule.title.edit", defaultValue: "Edit Schedule"))
-                .parentodoFont(18, weight: .bold)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Spacer()
-            ScheduleEditTimelineDiagram()
-            Text(viewModel.shiftConfirmText)
-                .parentodoFont(15)
-                .foregroundColor(.primary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, DSSpacing.screenMarginMd)
-            ScheduleEditErrorText(message: viewModel.errorMessage)
-            Spacer()
-            shiftModeOptions
-            ScheduleEditBottomButtons(
-                onCancel: { viewModel.sheetStep = .stepperSelect },
-                onConfirm: executeSelectedShift,
-                confirmDisabled: viewModel.selectedShiftMode == nil || !viewModel.mutationReadiness.isReady
-            )
-        }
-        .padding(ScheduleEditLayout.contentSpacing)
-        .disabled(viewModel.isLoading)
-        .overlay {
-            if viewModel.isLoading {
-                ProgressView()
-            }
-        }
-    }
-
-    private var shiftModeOptions: some View {
-        VStack(spacing: DSSpacing.gapMd) {
-            shiftModeButton(
-                label: AppStrings.guides("schedule.mode.solo_relative", defaultValue: "Move only this todo"),
-                mode: .soloRelative
-            )
-            shiftModeButton(
-                label: AppStrings.guides("schedule.mode.solo_pinned", defaultValue: "Pin only this todo"),
-                mode: .soloPinned
-            )
-            shiftModeButton(
-                label: AppStrings.guides("schedule.mode.with_chain", defaultValue: "Move following todos too"),
-                mode: .withChain
-            )
-        }
-    }
-
     private func executeSelectedShift() {
         guard viewModel.mutationReadiness.isReady, let mode = viewModel.selectedShiftMode else { return }
         Task { await viewModel.executeShift(mode: mode) }
     }
-
-    private func shiftModeButton(
-        label: String,
-        mode: ScheduleEditViewModel.ShiftMode
-    ) -> some View {
-        let selected = viewModel.selectedShiftMode == mode
-        return Button {
-            viewModel.selectedShiftMode = mode
-        } label: {
-            Text(label)
-                .parentodoFont(16, weight: .medium)
-                .foregroundColor(selected ? .white : .primary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, ScheduleEditLayout.shiftModeVerticalInset)
-                .background(
-                    RoundedRectangle(cornerRadius: ScheduleEditLayout.choiceCornerRadius)
-                        .fill(selected ? Color.black : Color.clear)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: ScheduleEditLayout.choiceCornerRadius)
-                        .stroke(
-                            selected ? Color.clear : Color.gray.opacity(0.3),
-                            lineWidth: 1
-                        )
-                )
-        }
-    }
-
 }
