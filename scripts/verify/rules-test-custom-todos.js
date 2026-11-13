@@ -298,6 +298,32 @@ async function run(ctx) {
     "custom Todo window and subject update is allowed",
     firestore("PATCH", `${root}/todos/${firstMemberId}`, owner.idToken, rescheduledTodo),
   );
+  const dayRescheduled = {
+    ...rescheduledTodo,
+    window_start: s("2026-11-12"),
+    window_end: s("2026-11-12"),
+    precision: s("day"),
+    shift_intent: map({
+      kind: s("pinned"),
+      start: s("2026-11-12"),
+      end: s("2026-11-12"),
+      precision: s("day"),
+    }),
+  };
+  await expectTrackedAllowed(
+    "custom Todo day update may keep a due time",
+    firestore("PATCH", `${root}/todos/${firstMemberId}`, owner.idToken, {
+      ...dayRescheduled,
+      due_at: ts(),
+    }),
+  );
+  await expectDenied(
+    "custom Todo update that keeps a due time while leaving day precision is denied",
+    firestore("PATCH", `${root}/todos/${firstMemberId}`, owner.idToken, {
+      ...rescheduledTodo,
+      due_at: ts(),
+    }),
+  );
   await expectDenied(
     "custom Todo update moving a field outside the allow-list is denied",
     firestore("PATCH", `${root}/todos/${firstMemberId}`, owner.idToken, {
