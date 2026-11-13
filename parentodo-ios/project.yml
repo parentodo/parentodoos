@@ -155,10 +155,10 @@ targets:
           SWIFT_COMPILATION_MODE: singlefile
           OTHER_SWIFT_FLAGS: "-Xfrontend -warn-long-function-bodies=200 -Xfrontend -warn-long-expression-type-checking=200"
           DEVELOPMENT_TEAM: "7PZY3LVVAR"
-          CODE_SIGN_IDENTITY: "Apple Distribution"
+          CODE_SIGN_IDENTITY: "Apple Development"
           CODE_SIGNING_ALLOWED: "YES"
           CODE_SIGN_STYLE: Manual
-          PROVISIONING_PROFILE_SPECIFIER: "match AppStore com.2pac.parentodo.dev"
+          PROVISIONING_PROFILE_SPECIFIER: "match Development com.2pac.parentodo.dev"
         Release:
           PRODUCT_BUNDLE_IDENTIFIER: com.2pac.parentodo.prod
           INFOPLIST_KEY_CFBundleDisplayName: "ParenTodo"
