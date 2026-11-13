@@ -181,7 +181,7 @@ struct NewEditSubjectTests {
         #expect(mockRepo.createCustomTodosCalled == false)
         #expect(vm.saveError == "Choose a member, Family, or Undetermined before saving.")
     }
-    @Test func guideWithoutSubjectMembersDisablesSaveAndBlocksRepositoryWrite() async {
+    @Test func guideWithoutSubjectMembersLeavesSubjectUnchanged() async {
         let mockRepo = MockTodoRepository()
         let store = makeStore(mockRepo: mockRepo)
         store.familyId = "test-family"
@@ -192,15 +192,15 @@ struct NewEditSubjectTests {
 
         vm.selectGuide(guide)
 
-        #expect(vm.selectedSubjectKind == .member)
+        #expect(vm.selectedSubjectKind == .family)
         #expect(vm.selectedChildIds.isEmpty)
-        #expect(vm.canSave == false)
+        #expect(vm.canSave == true)
 
         let result = await vm.validateAndSave()
 
-        #expect(result == .saveFailed)
-        #expect(mockRepo.createCustomTodosCalled == false)
-        #expect(vm.saveError == "Choose a member, Family, or Undetermined before saving.")
+        #expect(result == .success)
+        #expect(mockRepo.createCustomTodosCalled == true)
+        #expect(vm.saveError == nil)
     }
     @Test func familySubjectWithSelectedMembersDisablesSaveAndBlocksRepositoryWrite() async {
         let mockRepo = MockTodoRepository()
