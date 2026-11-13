@@ -10,7 +10,7 @@ throughput checkpoint: n/a, probe-driven adversarial verification. 프로덕션 
 
 ```text
 DUPLICATE code=210005 A.status=200 B.status=200 live=2 A.short_code=210005 B.short_code=210005 A.used=false B.used=false
-ACCEPT status=200 body={"result":{"familyId":"A","parentMemberId":"AZWHa4bUtO8pli5pn7Gn","childMemberIds":[]}}
+ACCEPT status=200 body={"result":{"familyId":"A","parentMemberId":"<redacted-member>","childMemberIds":[]}}
 ```
 
 이 판정은 1라운드가 증거로 든 규칙 집합에 대한 것이다. 이동 자체는 9절의 고친 규칙으로 복구된다. 1라운드의 경쟁 실험(5/5, 이번 라운드 100/100)은 틀리지 않았다. 경쟁이 아니라 **index를 쓰지 않는 invite**가 구멍이다.
@@ -54,7 +54,7 @@ A 가족은 `inviteShortCodes/210005`를 쓰지 않고 invite만 만들었다. B
 claim 규칙은 `inviteShortCodes`와 `invites` 모두에 `allow get: if signedIn()`을 둔다. 아래는 가족에 속하지 않은 signed-in 사용자가 읽은 결과다.
 
 ```text
-ENUM index status=200 family_id=A invite_token=E0aDzS-Szq9Nuzeq0c2hdRuJanDP4b4rBeRgO-42uZU
+ENUM index status=200 family_id=A invite_token=<redacted-token-1>
 ENUM invite status=200 used=false short_code=212001
 PASS outsider reads a free code -> 404 (expected 404)
 ENUM scanRange=212000..212009 found=[212001,212002] directReads=10
@@ -66,10 +66,10 @@ token은 `acceptJoinFamily`의 bearer 자격증명이다. 색인에서 얻은 `f
 
 ```text
 CREATE status=200
-LEAK index.status=200 family_id=A invite_token=QF7s4QOiTCS54OY0pWW0gsg1rcOoKQWxmwirPElM610
+LEAK index.status=200 family_id=A invite_token=<redacted-token-2>
 LEAK invite.status=200 used=false short_code=900001
-ACCEPT status=200 body={"result":{"familyId":"A","parentMemberId":"AZWHa4bUtO8pli5pn7Gn","childMemberIds":[]}}
-JOINED outsider.family_id=A member_id=AZWHa4bUtO8pli5pn7Gn
+ACCEPT status=200 body={"result":{"familyId":"A","parentMemberId":"<redacted-member>","childMemberIds":[]}}
+JOINED outsider.family_id=A member_id=<redacted-member>
 USED invite.used=true used_by=K0sMSpbopgcBJAm4VGA1i6X1gqJa
 RESULT failures=0
 ```
@@ -167,7 +167,7 @@ PASS outsider deletes invite -> 403 (expected deny)
 PASS outsider marks invite used -> 403 (expected deny)
 PASS owner extends invite -> 403 (expected deny)
 PASS outsider indexes another family's invite -> 403 (expected deny)
-ABUSE indexAfter status=200 family_id=A invite_token=E0aDzS-Szq9Nuzeq0c2hdRuJanDP4b4rBeRgO-42uZU
+ABUSE indexAfter status=200 family_id=A invite_token=<redacted-token-1>
 ```
 
 `allow update, delete: if false`가 유지된다. 다른 가족의 색인을 지우거나 덮어쓸 수 없다. 소유자도 자기 색인을 바꿀 수 없다. 색인은 write-once이고, invite가 사용되거나 만료돼도 색인은 남는다. code는 회수되지 않는다. 서버 경로도 같은 성질이지만, 클라이언트 생성은 채우는 비용을 낮춘다. 이 항목 자체는 공격 성공이 아니다.
