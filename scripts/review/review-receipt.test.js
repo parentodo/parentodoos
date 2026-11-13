@@ -241,3 +241,64 @@ test("install-git-hooks.sh sets a relative hooksPath and is idempotent", (t) => 
   assert.equal(git(repo, "config", "core.hooksPath"), "scripts/build/git-hooks");
   assert.equal(fs.statSync(path.join(repo, "scripts", "build", "git-hooks", "pre-merge-commit")).mode & 0o111, 0o111);
 });
+
+test("record refuses an evidence file that does not exist", (t) => {
+  const repo = makeRepo(t);
+  const base = git(repo, "rev-parse", "HEAD");
+  const head = commit(repo, "work");
+
+  const result = record(repo, `${base}..${head}`, "APPROVE", ["--evidence", path.join(repo, "missing-lane.md")]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /evidence path does not exist/);
+  assert.equal(fs.existsSync(receiptDir(repo)), false, "no receipt may be written for missing lane evidence");
+});
+
+test("verify-report passes when the lane report has DONE-VERIFIED and 'Test run with 12 tests'", (t) => {
+  const repo = makeRepo(t);
+  const base = git(repo, "rev-parse", "HEAD");
+  const head = commit(repo, "work");
+  const laneReport = path.join(repo, "lane.md");
+  fs.writeFileSync(
+    laneReport,
+    "# lane\n\n## DONE-VERIFIED\n\n✔ Test run with 12 tests in 3 suites passed after 0.400 seconds.\n"
+  );
+
+  const recorded = record(repo, `${base}..${head}`, "APPROVE", ["--evidence", laneReport]);
+  assert.equal(recorded.status, 0, recorded.stderr);
+  const receipt = JSON.parse(fs.readFileSync(path.join(receiptDir(repo), `${head}.json`), "utf8"));
+  assert.equal(receipt.laneReportPath, laneReport);
+
+  const result = run(repo, ["verify-report", head]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /lane report/);
+  assert.match(result.stdout, /Test run with 12 tests/);
+});
+
+test("verify-report fails when the lane report only claims 'Executed 0 tests'", (t) => {
+  const repo = makeRepo(t);
+  const base = git(repo, "rev-parse", "HEAD");
+  const head = commit(repo, "work");
+  const laneReport = path.join(repo, "lane.md");
+  fs.writeFileSync(laneReport, "# lane\n\n## DONE-VERIFIED\n\n✔ Executed 0 tests in 0.100 seconds.\n");
+
+  assert.equal(record(repo, `${base}..${head}`, "APPROVE", ["--evidence", laneReport]).status, 0);
+
+  const result = run(repo, ["verify-report", head]);
+  assert.notEqual(result.status, 0, "a zero-test lane report must not pass");
+  assert.match(result.stderr, /N>0/);
+});
+
+test("verify-report warns but passes for a legacy receipt with no laneReportPath", (t) => {
+  const repo = makeRepo(t);
+  const base = git(repo, "rev-parse", "HEAD");
+  const head = commit(repo, "work");
+  assert.equal(record(repo, `${base}..${head}`).status, 0);
+
+  const receipt = JSON.parse(fs.readFileSync(path.join(receiptDir(repo), `${head}.json`), "utf8"));
+  assert.equal(Object.hasOwn(receipt, "laneReportPath"), false);
+
+  const result = run(repo, ["verify-report", head]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /warning: .* no laneReportPath/);
+  assert.match(result.stdout, /review report/);
+});
