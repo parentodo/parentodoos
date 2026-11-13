@@ -164,7 +164,7 @@ private extension HomeView {
 extension HomeView {
     func todoEditSheet<Content: View>(_ content: Content) -> some View {
         content.sheet(item: $todoEditTodo) { todo in
-            NewEditView(viewModel: NewEditViewModel(store: store, todo: todo))
+            NewEditView(store: store, todo: todo)
                 .accessibilityIdentifier("todo-edit-sheet")
                 .analyticsScreen(.sheetTodoEdit)
                 .presentationDetents([.large])
