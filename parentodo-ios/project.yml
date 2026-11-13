@@ -25,7 +25,10 @@ targets:
     type: application
     platform: iOS
     sources:
-      - Parentodo/Sources
+      - path: Parentodo/Sources
+        excludes:
+          - AGENTS.md
+          - CLAUDE.md
       - path: Parentodo/Resources
         excludes:
           - Skills.skillsbundle
