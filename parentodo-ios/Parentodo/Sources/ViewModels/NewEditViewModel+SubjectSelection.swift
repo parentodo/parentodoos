@@ -20,7 +20,27 @@ extension NewEditViewModel {
         selectedChildIds.removeAll()
     }
 
+    /// Members a selected Guide covers, or nil when no Guide constrains the subject.
+    var lockedSubjectMemberIds: Set<String>? {
+        guard let guide = selectedGuide else { return nil }
+        let ids = Set(guide.guideSubscriptions.compactMap(\.subjectMemberId))
+        return ids.isEmpty ? nil : ids
+    }
+
+    func isSubjectOptionEnabled(_ option: SubjectPickerOption) -> Bool {
+        guard let locked = lockedSubjectMemberIds else { return true }
+        switch option.category {
+        case .member, .extended:
+            return option.memberId.map(locked.contains) ?? false
+        case .family:
+            return false
+        case .undetermined:
+            return false
+        }
+    }
+
     func toggleMemberSubject(_ id: String) {
+        if let locked = lockedSubjectMemberIds, !locked.contains(id) { return }
         selectedSubjectKind = .member
         if selectedChildIds.contains(id) {
             selectedChildIds.remove(id)
@@ -30,6 +50,7 @@ extension NewEditViewModel {
     }
 
     func selectSubjectOption(_ option: SubjectPickerOption) {
+        guard isSubjectOptionEnabled(option) else { return }
         switch option.category {
         case .family:
             selectFamilySubject()
