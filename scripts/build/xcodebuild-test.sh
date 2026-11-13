@@ -5,12 +5,13 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_TOPLEVEL="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null)"
 if [ -z "$REPO_TOPLEVEL" ]; then REPO_TOPLEVEL="$(cd "$SCRIPT_DIR/../.." && pwd)"; fi
 TESTS_DIR="$REPO_TOPLEVEL/parentodo-ios/ParentodoTests"
+UITESTS_DIR="$REPO_TOPLEVEL/parentodo-ios/ParentodoUITests"
 
 usage() {
   cat <<'EOF'
 usage: xcodebuild-test.sh -destination <dest> -derivedDataPath <path> -only-testing:Target/Suite [...] -- [extra xcodebuild args]
 
-Validates every -only-testing suite against the real test type names before building, refuses a
+Target is ParentodoTests or ParentodoUITests. Validates every -only-testing suite against the real test type names before building, refuses a
 DerivedData path that a live xcodebuild is already using, and fails the run when the log reports
 zero executed tests. Exit 4 means the selector matched no type, exit 5 means zero tests ran.
 EOF
@@ -33,15 +34,28 @@ if [ ${#selectors[@]} -eq 0 ]; then
   exit 2
 fi
 
-type_names="$(grep -rhoE '^(struct|final class|class) [A-Za-z_][A-Za-z0-9_]*' "$TESTS_DIR" 2>/dev/null | awk '{print $NF}' | sort -u)"
-[ -n "$type_names" ] || { echo "xcodebuild-test: no test types found under $TESTS_DIR" >&2; exit 2; }
+types_in() { grep -rhoE '^(struct|final class|class) [A-Za-z_][A-Za-z0-9_]*' "$1" 2>/dev/null | awk '{print $NF}' | sort -u; }
+unit_types="$(types_in "$TESTS_DIR")"
+[ -n "$unit_types" ] || { echo "xcodebuild-test: no test types found under $TESTS_DIR" >&2; exit 2; }
+ui_types="$(types_in "$UITESTS_DIR")"
 
 missing=0
 for selector in "${selectors[@]}"; do
-  suite="${selector#*/}"
-  suite="${suite%%/*}"
+  case "$selector" in
+    */*) target="${selector%%/*}"; suite="${selector#*/}"; suite="${suite%%/*}" ;;
+    *) target=ParentodoTests; suite="$selector" ;;
+  esac
+  case "$target" in
+    ParentodoTests) type_names="$unit_types" ;;
+    ParentodoUITests) type_names="$ui_types" ;;
+    *)
+      echo "xcodebuild-test: '$target' is not a test target; expected ParentodoTests or ParentodoUITests." >&2
+      missing=1
+      continue
+      ;;
+  esac
   if ! grep -qx "$suite" <<<"$type_names"; then
-    echo "xcodebuild-test: '$suite' matches no test type under ParentodoTests." >&2
+    echo "xcodebuild-test: '$suite' matches no test type under $target." >&2
     echo "  Selectors take a struct/class name, not a file name." >&2
     case_insensitive="$(grep -ix "$suite" <<<"$type_names" || true)"
     [ -n "$case_insensitive" ] && echo "  Did you mean: $case_insensitive" >&2
