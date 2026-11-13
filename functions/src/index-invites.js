@@ -38,8 +38,9 @@ const {
   lifecycleError,
   lifecycleHandler,
 } = require("./index-shared");
+const { logCallable } = require("./callable-logging");
 
-const createFamilyInviteCallable = onCall(async (request) => {
+const createFamilyInviteCallable = onCall(logCallable("createFamilyInvite", async (request) => {
   if (!request.auth?.uid) {
     throw new HttpsError("unauthenticated", "Authentication is required.");
   }
@@ -62,11 +63,11 @@ const createFamilyInviteCallable = onCall(async (request) => {
       "resource-exhausted": ["invite_short_code_exhausted"],
     });
   }
-});
+}));
 
 const lookupFamilyInviteCallable = onCall(
   { enforceAppCheck: process.env.FUNCTIONS_EMULATOR !== "true" },
-  async (request) => {
+  logCallable("lookupFamilyInvite", async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
   const { databaseId = "parentodo-dev", token, shortCode } = request.data || {};
   if (!CALLABLE_DATABASES.includes(databaseId)) {
@@ -86,10 +87,10 @@ const lookupFamilyInviteCallable = onCall(
       "resource-exhausted": ["invite_lookup_rate_limited"],
     });
   }
-  }
+  })
 );
 
-const acceptJoinFamilyCallable = onCall(async (request) => {
+const acceptJoinFamilyCallable = onCall(logCallable("acceptJoinFamily", async (request) => {
   if (!request.auth?.uid) {
     throw new HttpsError("unauthenticated", "Authentication is required.");
   }
@@ -122,7 +123,7 @@ const acceptJoinFamilyCallable = onCall(async (request) => {
       "permission-denied": ["auth_user_mismatch"],
     });
   }
-});
+}));
 
 module.exports = {
   createFamilyInvite: createFamilyInviteCallable,
