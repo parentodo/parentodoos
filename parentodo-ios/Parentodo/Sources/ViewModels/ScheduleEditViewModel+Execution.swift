@@ -2,14 +2,15 @@ import Foundation
 
 extension ScheduleEditViewModel {
     func executeShift(mode: ShiftMode) async {
-        guard validateDatePickerSelection() else { return }
+        guard beginApply() else { return }
+        guard validateDatePickerSelection() else { return abandonApply() }
         guard let shift = liveTodoAndTargetDate(
             invalidTargetMessage: AppStrings.guides(
                 "schedule.error.invalid_target_date",
                 defaultValue: "The selected schedule date is invalid."
             )
         ) else {
-            return
+            return abandonApply()
         }
 
         isLoading = true
@@ -18,7 +19,7 @@ extension ScheduleEditViewModel {
             live: shift.live,
             targetDate: shift.targetDate
         ) else {
-            return
+            return abandonApply()
         }
 
         await applyShift(mode: mode, offset: offset)
@@ -26,14 +27,15 @@ extension ScheduleEditViewModel {
     }
 
     func executeCustomShift() async {
-        guard validateDatePickerSelection() else { return }
+        guard beginApply() else { return }
+        guard validateDatePickerSelection() else { return abandonApply() }
         guard let shift = liveTodoAndTargetDate(
             invalidTargetMessage: AppStrings.guides(
                 "schedule.error.invalid_target_date",
                 defaultValue: "The selected schedule date is invalid."
             )
         ) else {
-            return
+            return abandonApply()
         }
 
         isLoading = true
@@ -43,6 +45,17 @@ extension ScheduleEditViewModel {
             newStartDate: shift.targetDate.isoDateString
         )
         finishShift()
+    }
+
+    private func beginApply() -> Bool {
+        guard !isApplying, !isDismissed else { return false }
+        isApplying = true
+        return true
+    }
+
+    private func abandonApply() {
+        isApplying = false
+        isLoading = false
     }
 
     private func liveTodoAndTargetDate(
@@ -59,7 +72,28 @@ extension ScheduleEditViewModel {
             setInvalidTargetErrorIfNeeded(invalidTargetMessage)
             return nil
         }
+        guard resolvedWindowEndsOnOrAfterToday(live: live, targetStart: targetDate) else {
+            setInvalidTargetErrorIfNeeded(AppStrings.guides(
+                "schedule.error.invalid_target_date",
+                defaultValue: "The selected schedule date is invalid."
+            ))
+            return nil
+        }
         return (live, targetDate)
+    }
+
+    /// The same civil-window rule the overdue query applies: a window whose end date is
+    /// before today has already passed. Historical Guide rows and existing overdue Todos
+    /// are never rewritten; this gates only a new date the user declares.
+    private func resolvedWindowEndsOnOrAfterToday(live: Todo, targetStart: Date) -> Bool {
+        guard let duration = try? ScheduleShiftService.daysBetween(live.windowStart, live.windowEnd),
+              let targetEnd = try? ScheduleShiftService.addDays(
+                  duration,
+                  to: targetStart.isoDateString
+              ) else {
+            return false
+        }
+        return targetEnd >= now().isoDateString
     }
 
     private func liveTargetDate(live: Todo) -> Date? {
@@ -126,6 +160,7 @@ extension ScheduleEditViewModel {
         isLoading = false
         if let lastError = store.lastError {
             errorMessage = lastError
+            isApplying = false
             return
         }
         isDismissed = true

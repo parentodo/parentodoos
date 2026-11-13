@@ -25,12 +25,19 @@ enum ScheduleEditTestWaitFailure: Error, CustomStringConvertible {
 func makeVM(
         guideId: String? = "guide-1",
         windowStart: String = "2026-06-01",
-        windowEnd: String = "2026-06-07"
+        windowEnd: String = "2026-06-07",
+        today: String = "2026-06-01"
     ) -> ScheduleEditViewModel {
         let todo = makeScheduleEditTodo(guideId: guideId, windowStart: windowStart, windowEnd: windowEnd)
         let store = FamilyDataStore()
         store.todos = [todo]
-        return ScheduleEditViewModel(todo: todo, store: store)
+        return ScheduleEditViewModel(todo: todo, store: store, now: fixedNow(today))
+    }
+
+/// Pins the schedule date policy to a civil date so fixtures never age out.
+func fixedNow(_ isoDate: String = "2026-06-01") -> () -> Date {
+        let date = Date.fromISODateString(isoDate) ?? Date(timeIntervalSince1970: 0)
+        return { date }
     }
 
 func makeScheduleEditTodo(
