@@ -85,6 +85,7 @@ struct NewEditSelectionTests {
 
         #expect(vm.selectedGuide == nil)
         #expect(vm.selectedChildIds == Set(["child-1"]))
+        #expect(vm.isSubjectOptionEnabled(.family) == true)
     }
 
     // MARK: - Date Chip Selection
