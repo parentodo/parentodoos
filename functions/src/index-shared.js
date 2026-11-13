@@ -3,6 +3,7 @@
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const logger = require("firebase-functions/logger");
 const { resolveAuthContext } = require("./firestore-adapter");
+const { logCallable } = require("./callable-logging");
 
 const DATABASES = ["parentodo-dev", "parentodo-prod"];
 const CALLABLE_DATABASES = process.env.FUNCTIONS_EMULATOR === "true"
@@ -42,7 +43,7 @@ function lifecycleError(error, context = {}) {
 }
 
 function lifecycleHandler(operation) {
-  return onCall(async (request) => {
+  return onCall(logCallable(operation.name || "lifecycle", async (request) => {
     if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
     const {
       databaseId = "parentodo-dev", operationId, todoId, expectedUpdatedAt,
@@ -71,7 +72,7 @@ function lifecycleHandler(operation) {
         todoId,
       });
     }
-  });
+  }));
 }
 
 module.exports = {
