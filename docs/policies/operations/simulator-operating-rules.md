@@ -1,0 +1,51 @@
+# 시뮬레이터 운영 규칙
+
+시뮬레이터 부팅은 싸 보이지만 실제 비용은 크다. 2026-11-13 실측:
+
+| 상태 | CPU |
+|------|-----|
+| 앱 없는 idle 부팅 시뮬레이터 1대 | 219% |
+| 부팅 직후 90초 icon-cache storm 1대 | 531% |
+| 레인 3개가 각각 1대씩 부팅 | 머신 포화 |
+
+화면 캡처와 녹화 비용은 이에 비해 작다. 그래서 규칙은 권고가 아니라 거절로 강제한다. 가드는 `scripts/build/sim-guard.sh` 하나이고, preflight도 같은 스크립트를 호출한다.
+
+## 규칙
+
+1. 동시에 부팅된 시뮬레이터는 최대 2대. 이미 2대가 부팅돼 있으면 세 번째 `boot`는 거절한다.
+2. 부팅 후 90초 안에는 캡처/녹화하지 않는다. icon-cache storm 구간이다.
+3. `xcodebuild` 또는 `xcodebuild-test.sh`가 살아 있는 동안 캡처/녹화하지 않는다.
+4. 녹화는 `scripts/dev/record-proof.sh`가 맡는다. 가드에는 `record` 명령이 없고, `sim-guard.sh record`는 그 스크립트를 안내하며 exit 2로 거절한다. `simctl io ... recordVideo`를 직접 부르지 않는다(→ [[screen-proof-recording]]).
+5. 부팅은 `sim-guard.sh boot`로만 한다. `local-build.sh`도 이 명령을 부른다. 부팅 시각, 소유자 PID, 프로세스 시작 시각(`owner_start`)을 `boots/<udid>.stamp`에 남긴다. PID가 재사용되어 시작 시각이 다르면 소유자가 아니다.
+6. 소유자도 살아 있는 슬롯 lease(`held_by`)도 없는 부팅 기기는 `shutdown --stale`로 정리한다. 살아 있는 lease나 스탬프 소유자가 있으면 건드리지 않는다.
+
+## 명령
+
+```text
+scripts/build/sim-guard.sh boot <name|udid>
+scripts/build/sim-guard.sh capture <udid> <out.png>
+scripts/build/sim-guard.sh shutdown <udid|--stale>
+scripts/build/sim-guard.sh status
+```
+
+`SIMCTL_BIN`으로 simctl 명령을 바꿀 수 있다(기본값 `xcrun simctl`). 테스트는 이 값을 PATH shim으로 바꾼다. 상태는 `${TMPDIR:-/tmp}/parentodo-sim-guard/` 아래에만 쓴다.
+
+## 종료 코드
+
+| 코드 | 의미 |
+|------|------|
+| 0 | 성공 |
+| 2 | 사용법 오류 |
+| 4 | 부팅 거절: 이미 2대 부팅됨 |
+| 5 | 캡처/녹화 거절: 부팅 후 90초 미만 |
+| 6 | 캡처/녹화 거절: 빌드 프로세스가 살아 있음 |
+| 7 | 기기가 부팅 상태가 아님 |
+| 1 | simctl 실패 (`boot`만 1로 매핑하고, 그 외는 simctl의 종료 코드를 그대로 전달) |
+
+## preflight
+
+`check_simulator_guard`가 부팅 3대 이상을 REFUSE로 실패시킨다. 스탬프가 없고 슬롯에도 잡히지 않은 기기는 측정된 부팅 나이가 10분을 넘을 때만 REFUSE이고, 나이를 읽을 수 없으면 WARN이다. 살아 있는 슬롯 lease(`held=`)가 있는 기기는 세션으로 보고 통과시킨다. 해결 명령은 `scripts/build/sim-guard.sh shutdown --stale`이고, 이 명령도 살아 있는 lease와 소유자는 건드리지 않는다. `xcrun`이 없는 환경에서는 검사를 건너뛴다.
+
+## UI 세션에 전달할 한 줄
+
+Read docs/policies/operations/simulator-operating-rules.md before booting a simulator, capturing a screen or recording one.

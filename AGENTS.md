@@ -53,5 +53,6 @@
 | 에뮬레이터 기반 테스트 작성·실행 | [[policies/operations/firebase-emulator-testing]] |
 | 스킬 로드·위임·코드 리뷰 | [[policies/operations/skill-routing]] |
 | 화면 증거 영상 수집 | [[policies/operations/screen-proof-recording]] |
+| 시뮬레이터 부팅·캡처·녹화 | [[policies/operations/simulator-operating-rules]] |
 | 에이전트 병렬 작업·격리 | [[policies/operations/worktree-rules]] |
 | 깊이 있는 문서 탐색 (도메인·아키텍처·함정) | `docs/INDEX.md` 카테고리 섹션을 먼저 읽고 `[[wikilink]]`로 따라간다 |

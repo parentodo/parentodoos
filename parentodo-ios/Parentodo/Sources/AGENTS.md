@@ -35,5 +35,7 @@ iOS 앱 소스. 부모 `parentodo-ios/AGENTS.md`의 아키텍처 규칙을 더 �
 
 ## 검증
 
+Read docs/policies/operations/simulator-operating-rules.md before booting a simulator, capturing a screen or recording one.
+
 - 새 파일/레이어 변경 후 `xcodegen generate`가 필요할 수 있다.
 - 빌드 시 `[Arch] Enforce Layer Boundaries`와 SwiftLint가 자동으로 실행된다. 수동 우회하지 않는다.

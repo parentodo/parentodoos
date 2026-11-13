@@ -188,6 +188,7 @@ else
   check_spm_resolve
   check_emulator_lock
   check_stale_build
+  check_simulator_guard
   [ -x "$SCRIPT_DIR/check-recorder-hygiene.sh" ] && check_recorder_hygiene
   check_keychain_hint
   check_dsym_config
