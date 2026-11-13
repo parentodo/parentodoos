@@ -22,27 +22,14 @@
 - `review/review-receipt.sh`: 독립 리뷰 영수증 게이트. `record --range <base>..<head> --reviewer <name> --verdict APPROVE|REQUEST_CHANGES --report <path>`가 `<git-common-dir>/parentodo-review-receipts/<head-sha>.json`을 쓰고, `verify [--base <sha>] [<rev>]`와 `verify-merge`가 APPROVE 영수증이 범위를 덮는지 확인한다. 테스트는 `scripts/review/review-receipt.test.js`.
 - `build/git-hooks/pre-merge-commit`: 리뷰 영수증 없이는 merge commit을 만들지 못하게 막는다. `scripts/install-git-hooks.sh`가 `core.hooksPath=scripts/build/git-hooks`를 설정하며 재실행해도 안전하다.
 - `review/check-review-receipts.sh <base>..<head>`: 훅을 쓸 수 없는 CI/`--no-verify` 경로에서 같은 검증을 수행한다. 리뷰 영수증을 다른 체크아웃에서 가져올 때는 `PARENTODO_REVIEW_RECEIPTS_DIR`을 쓴다.
-- **레인 마커 계약**: `.omo/lanes/<lane>.ready` 의 필수 세 줄은 `handle`·`start_sha`·`started_at` 이다. 이 파일은 그 레인의 에이전트 턴이 실제로 시작된 것이 증명된 뒤에만 쓴다. 어떤 런처든 같은 형식을 쓰면 되고, 선택 필드와 도구별 절차는 그 도구의 문서에 둔다. 이 리포의 스크립트는 마커를 읽지도 쓰지도 않는다.
 - `review/review-receipt.sh record --evidence <lane report>`: 영수증에 레인 보고서 경로(`laneReportPath`)를 함께 저장한다. `verify-report` 는 리뷰 보고서에 APPROVE 가 있는지 보는 데 더해, `laneReportPath` 가 있으면 그 보고서의 `DONE-VERIFIED` 와 `Executed N>0` 까지 확인한다(필드가 없는 레거시 영수증은 경고만).
 - **영수증 순서 규칙**: 영수증의 base 는 그 레인 head 의 **조상**이어야 검증을 통과한다. 그러므로 `git merge dev/build` → 병합된 트리에서 green → `record --range dev/build..HEAD` 순서를 지킨다. 병합 전에 기록하면 형식은 맞지만 존재하지 않는 diff 범위를 주장해 훅이 거부한다(2026-11-12 `birth` 레인에서 실제 발생). dev/build 가 여러 번 움직이는 병렬 라운드에서 이 순서를 어기기 쉽다.
 - `build/xcodebuild-test.sh`: 지정 테스트 실행의 유일한 통로. `-only-testing:Target/Suite` 의 Suite 를 `parentodo-ios/ParentodoTests` 의 실제 struct/class 이름과 대조해 매칭이 없으면 exit 4 로 멈추고 가까운 이름을 제시한다. 같은 DerivedData 를 쓰는 살아있는 xcodebuild 가 있으면 exit 3, 로그에 실행 개수가 없거나 0이면 exit 5. 성공하면 `EXECUTED=<n> RESULT=pass|fail` 을 출력한다. 테스트는 `scripts/build/xcodebuild-test.test.js`.
 
-## 레인 운영
-
-병렬 레인은 어떤 코딩 에이전트로도 연다 — Orca/omo, 다른 CLI 에이전트, 사람이 직접 연 세션 모두 같은 계약을 따른다. 레인을 열 때 지키는 것은 셋이다: (1) 에이전트 턴이 실제로 시작된 것을 화면으로 증명한 뒤에만 스펙을 보낸다, (2) 스펙은 한 번만 보낸다, (3) 위 형식의 `.omo/lanes/<lane>.ready` 를 남긴다. 패인이 시작 화면이나 셸에 멈춘 채 스펙을 받지 못한 사고(2026-11-12, 45분 손실)의 재발 방지가 목적이다. Orca 를 쓰는 세션은 그 스킬의 `scripts/dispatch-lane.sh <lane> --spec <spec>` 로 이 순서를 한 명령으로 실행할 수 있다. 도구별 절차는 리포가 아니라 그 도구의 문서에 둔다.
-
-**레인 스펙은 `/poteto-mode` 한 줄로 시작한다.** 새 워커를 열 때마다 빠지면 안 되는 첫 지시다 — 플레이북을 안 읽은 워커는 근거 없이 커밋을 보고하고 자기 리뷰 단계를 건너뛴다.
-
-**모델은 절대 고르지 않는다.** 워커와 워커가 띄우는 모든 자식(자기 리뷰어 포함)은 `omo.jsonc` 가 정한 라우트로만 돌린다. `model` 인자, `--model` 플래그, 제공자·계열 교체, 브리프에 적힌 "다른 모델 계열" 같은 문구로 바꾸지 않는다. 브리프는 "리뷰어를 설정된 라우트로 띄운다"고만 적는다. `chatgpt-subscription` 은 어떤 경로로도 쓰지 않는다. 그 이름이 적힌 영수증은 무효이고, 허용된 라우트로 다시 리뷰해 영수증을 교체한 뒤에만 머지한다. 코디네이터는 머지 전에 영수증의 `reviewer` 필드를 읽고 라우트 밖 이름이면 멈춘다.
-
-레인 마감 순서: `git merge dev/build` → 병합된 트리에서 green(`Test run with N tests`, N>0) → 자기 리뷰어가 `git diff dev/build..HEAD` 판정 → `review-receipt.sh record --range $(git merge-base dev/build HEAD)..HEAD --evidence /tmp/<lane>-report.md ...` → `/tmp/<lane>-report.md` 에 DONE-VERIFIED. 머지는 코디네이터만 한다.
-
-기기(실기기) 설치는 `xcodebuild-isolated.sh build … -destination 'platform=iOS,id=<UDID>'` 로 돌리고, 빌드 로그에 `[Firebase] Copied` 가 있는지 확인한다. 새 워크트리에는 gitignore 된 `GoogleService-Info-dev.plist` 가 없어서 복사 단계가 `skipping plist copy` 로 조용히 넘어가고 앱이 실행 즉시 죽는다.
-
 ## 스크립트 테스트
 
 - 테스트는 대상 스크립트 옆에 둔다(`scripts/**/<name>.test.js`). 전체는 `node --test scripts/*.test.js scripts/**/*.test.js` 로 돌린다.
-- 남길 가치가 있는 테스트는 “깨지면 조용히 잘못된 초록이 나오는 규칙” 을 고정하는 것뿐이다: `review-receipt`, `xcodebuild-test`, `check-modularity`, `check-split-equivalence`. 레인 런처/게이트 테스트는 Orca 스킬 쪽에 있다. 죽은 도구의 테스트는 도구와 함께 지운다.
+- 남길 가치가 있는 테스트는 “깨지면 조용히 잘못된 초록이 나오는 규칙” 을 고정하는 것뿐이다: `review-receipt`, `xcodebuild-test`, `check-modularity`, `check-split-equivalence`. 죽은 도구의 테스트는 도구와 함께 지운다.
 - 프리플라이트의 스크립트 테스트 검사(`check_script_tests`)는 `scripts/**/*.test.js`와 `parentodo-ios/scripts/**/*.test.js`를 전부 돌린다. 파일마다 120초 제한이 있고, 실패하면 파일 이름과 함께 refuse한다. 새 테스트는 목록 등록 없이 자동으로 돈다. 실제 인프라(빌드 슬롯 임대, 시뮬레이터 부팅, 에뮬레이터 기동)가 필요한 suite만 `scripts/verify/preflight/checks-scripts.sh`에서 이유와 함께 제외한다.
 
 ## 규칙
@@ -52,6 +39,7 @@
 - Integration pass의 `-parallel-testing-enabled NO`는 제거하지 않는다.
 - Firebase emulator 연결 실패를 테스트 실패로 둔갑시키지 않는다. blocked로 분류한다.
 - DerivedData 선택은 `find | head -1`이 아니라 최신 경로 기준(`ls -td | head -1`)을 쓴다.
+- 실기기 설치는 `xcodebuild-isolated.sh build … -destination 'platform=iOS,id=<UDID>'` 로 돌리고, 빌드 로그에 `[Firebase] Copied` 가 있는지 확인한다. 새 워크트리에는 gitignore 된 `GoogleService-Info-dev.plist` 가 없어서 복사 단계가 `skipping plist copy` 로 조용히 넘어가고 앱이 실행 즉시 죽는다.
 
 ## 도메인 예산(modularity budget)
 
