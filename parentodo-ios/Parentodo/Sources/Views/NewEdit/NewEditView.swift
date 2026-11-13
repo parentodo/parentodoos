@@ -107,6 +107,7 @@ struct NewEditView: View {
                 text: $viewModel.title,
                 placeholder: AppStrings.todos("new_edit.placeholder.title", defaultValue: "Enter"),
                 showsError: viewModel.showTitleError,
+                identifier: "new-edit-title",
                 focus: $titleFocused
             )
             .onChange(of: viewModel.title) {
