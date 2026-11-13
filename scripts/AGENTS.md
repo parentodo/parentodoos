@@ -33,6 +33,8 @@
 
 **레인 스펙은 `/poteto-mode` 한 줄로 시작한다.** 새 워커를 열 때마다 빠지면 안 되는 첫 지시다 — 플레이북을 안 읽은 워커는 근거 없이 커밋을 보고하고 자기 리뷰 단계를 건너뛴다.
 
+**모델은 절대 고르지 않는다.** 워커와 워커가 띄우는 모든 자식(자기 리뷰어 포함)은 `omo.jsonc` 가 정한 라우트로만 돌린다. `model` 인자, `--model` 플래그, 제공자·계열 교체, 브리프에 적힌 "다른 모델 계열" 같은 문구로 바꾸지 않는다. 브리프는 "리뷰어를 설정된 라우트로 띄운다"고만 적는다. `chatgpt-subscription` 은 어떤 경로로도 쓰지 않는다. 그 이름이 적힌 영수증은 무효이고, 허용된 라우트로 다시 리뷰해 영수증을 교체한 뒤에만 머지한다. 코디네이터는 머지 전에 영수증의 `reviewer` 필드를 읽고 라우트 밖 이름이면 멈춘다.
+
 레인 마감 순서: `git merge dev/build` → 병합된 트리에서 green(`Test run with N tests`, N>0) → 자기 리뷰어가 `git diff dev/build..HEAD` 판정 → `review-receipt.sh record --range $(git merge-base dev/build HEAD)..HEAD --evidence /tmp/<lane>-report.md ...` → `/tmp/<lane>-report.md` 에 DONE-VERIFIED. 머지는 코디네이터만 한다.
 
 기기(실기기) 설치는 `xcodebuild-isolated.sh build … -destination 'platform=iOS,id=<UDID>'` 로 돌리고, 빌드 로그에 `[Firebase] Copied` 가 있는지 확인한다. 새 워크트리에는 gitignore 된 `GoogleService-Info-dev.plist` 가 없어서 복사 단계가 `skipping plist copy` 로 조용히 넘어가고 앱이 실행 즉시 죽는다.
