@@ -189,7 +189,9 @@ if [ "$SKIP_TESTS" = false ]; then
     # pipeline status; otherwise a clean EOF from `while read` can trip
     # `set -euo pipefail` after a successful "** TEST SUCCEEDED **".
     (
-      sleep "$TEST_TIMEOUT"
+      # Absolute path: a fixture that stubs sleep on PATH must not fire this early.
+      # The redirect keeps an orphaned sleep from holding a spawnSync caller's pipe.
+      /bin/sleep "$TEST_TIMEOUT" >/dev/null 2>&1
       local xcode_pid=""
       xcode_pid=$(cat "$pid_file" 2>/dev/null || true)
       if kill -0 "$xcode_pid" 2>/dev/null; then
