@@ -100,60 +100,43 @@ struct ScheduleEditSheetRenderTests {
         #expect(image != nil)
     }
 
-    /// The sheet is 393 pt wide with 20 pt content padding, so a row gets 353 pt.
-    /// A 40 pt label column wrapped "1 week" / "1 month" onto two truncated lines;
-    /// the rows must keep the full label and one common height instead.
-    @Test("stepper rows keep the full label and one height at large Dynamic Type")
-    @MainActor func stepperRowsKeepFullLabelAndOneHeight() {
-        for size in [DynamicTypeSize.large, .xxLarge, .accessibility3] {
-            let singleLineHeight = stepperRowHeight(label: "0", size: size)
+    /// The sheet is 393 pt wide with 24 pt margins, so a row gets 345 pt.
+    /// The label column flexes and wraps; the stepper buttons keep their 44 pt targets.
+    @Test("stepper rows keep the full label at large Dynamic Type")
+    @MainActor func stepperRowsKeepFullLabel() {
+        let rowWidth: CGFloat = 393 - 2 * DSSpacing.screenMarginFrame
+        let chrome = 2 * DSSpacing.gapSm
+            + 2 * OnboardingLayout.touchTarget
+            + 2 * DSSpacing.gapSm
+        let labelWidth = rowWidth - chrome
+        for size in [DynamicTypeSize.large, .xxLarge, .accessibility3, .accessibility5] {
             for label in ["1 day", "1 week", "1 month"] {
+                let rowHeight = stepperRowHeight(label: label, size: size, width: rowWidth)
+                let labelHeight = stepperLabelHeight(label: label, size: size, width: labelWidth)
                 #expect(
-                    abs(stepperRowHeight(label: label, size: size) - singleLineHeight) < 0.5,
-                    "\(label) at \(size)"
+                    rowHeight >= max(labelHeight, OnboardingLayout.touchTarget) + 2 * DSSpacing.gapXs - 0.5,
+                    "\(label) clipped at \(size): row \(rowHeight), label \(labelHeight)"
                 )
             }
-            // The row must leave the full label its natural width; a fixed narrow
-            // column renders it clipped and makes the row narrower than this.
-            let chrome = 2 * ScheduleEditLayout.smallHorizontalInset
-                + 2 * ScheduleEditLayout.stepperButtonSize
-                + 3 * DSSpacing.gapLg
-            #expect(
-                stepperRowWidth(label: "1 month", size: size)
-                    >= stepperLabelWidth(label: "1 month", size: size) + chrome - 0.5,
-                "label width at \(size)"
-            )
-            #expect(
-                stepperRowWidth(label: "1 month", size: size) <= 353,
-                "row still fits the sheet at \(size)"
-            )
         }
     }
 
-    @MainActor private func stepperLabelWidth(label: String, size: DynamicTypeSize) -> CGFloat {
-        UIHostingController(rootView: Text(label)
-            .parentodoFont(16, weight: .medium)
-            .environment(\.dynamicTypeSize, size))
-            .sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude,
-                                     height: CGFloat.greatestFiniteMagnitude))
-            .width
-    }
-
-    @MainActor private func stepperRowHeight(label: String, size: DynamicTypeSize) -> CGFloat {
-        let row = ScheduleStepperRow(id: "measure", label: label, onMinus: {}, onPlus: {})
+    @MainActor private func stepperLabelHeight(label: String, size: DynamicTypeSize, width: CGFloat) -> CGFloat {
+        let text = Text(label)
+            .font(DSFont.bodyMd.swiftUIFont)
+            .frame(width: width, alignment: .leading)
             .environment(\.dynamicTypeSize, size)
-            .frame(width: 353)
-        return UIHostingController(rootView: row)
-            .sizeThatFits(in: CGSize(width: 353, height: CGFloat.greatestFiniteMagnitude))
+        return UIHostingController(rootView: text)
+            .sizeThatFits(in: CGSize(width: width, height: CGFloat.greatestFiniteMagnitude))
             .height
     }
 
-    @MainActor private func stepperRowWidth(label: String, size: DynamicTypeSize) -> CGFloat {
+    @MainActor private func stepperRowHeight(label: String, size: DynamicTypeSize, width: CGFloat) -> CGFloat {
         let row = ScheduleStepperRow(id: "measure", label: label, onMinus: {}, onPlus: {})
             .environment(\.dynamicTypeSize, size)
+            .frame(width: width)
         return UIHostingController(rootView: row)
-            .sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude,
-                                     height: CGFloat.greatestFiniteMagnitude))
-            .width
+            .sizeThatFits(in: CGSize(width: width, height: CGFloat.greatestFiniteMagnitude))
+            .height
     }
 }
