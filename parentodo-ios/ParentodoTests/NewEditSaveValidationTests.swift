@@ -256,6 +256,30 @@ struct NewEditSaveValidationTests {
         }
     }
 
+    @Test func validatorRejectsACustomTodoThatClaimsAGuide() {
+        let request = TodoCustomTodoRequest(
+            title: "Guide Linked",
+            memberIds: [],
+            subjectKind: .family,
+            guideId: "guide-1",
+            windowStart: "2026-05-01",
+            windowEnd: "2026-05-31",
+            precision: .monthPortion,
+            dueAt: nil,
+            actorMemberId: "parent-1",
+            selection: TodoDateSelection(kind: .month, month: 5, portion: .all),
+            today: "2026-11-07",
+            firstWeekday: 2
+        )
+
+        #expect(throws: NSError.self) {
+            try TodoCreateMutationValidator.validateCustomTodoCreate(
+                familyId: "test-family",
+                request: request
+            )
+        }
+    }
+
     @Test func validatorRejectsMonthSelectionWithoutYear() {
         let request = TodoCustomTodoRequest(
             title: "Invalid Selection",
