@@ -442,8 +442,8 @@ else
 
   # Accessibility audit: check for missing identifiers on interactive elements.
   # Exit 5 (no drawn frame) and exit 6 (no interactive element) mean the scan raced
-  # the first render. Retry once after a relaunch; a second one fails the gate, and
-  # any other non-zero exit fails immediately.
+  # the first render. Retry once after a relaunch; a second one fails the gate.
+  # Exit 7 (missing identifiers) is deterministic, so it fails immediately.
   AUDIT_SCRIPT="$IOS_DIR/scripts/accessibility-audit.sh"
   if [ ! -x "$AUDIT_SCRIPT" ]; then
     log "ERROR: accessibility audit did not run: $AUDIT_SCRIPT is missing or not executable. Restore it and run: chmod +x parentodo-ios/scripts/accessibility-audit.sh" >&2
@@ -457,6 +457,10 @@ else
     case "$audit_status" in
       0) return 0 ;;
       5|6) AUDIT_RETRY_STATUS="$audit_status"; return 1 ;;  # nothing rendered yet: retry once after a relaunch
+      7)
+        log "ERROR: accessibility audit FAILED (exit 7): interactive elements are missing accessibilityIdentifier. Add an identifier to each control listed above." >&2
+        exit 1
+        ;;
       *)
         log "ERROR: accessibility audit did not run (exit $audit_status); identifiers were not checked. Fix the one-line reason above and retry." >&2
         exit 1
