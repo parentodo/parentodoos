@@ -15,13 +15,20 @@ check_script_references() {
   fi
 }
 
-# Wall-clock bound for one test file: GNU timeout, gtimeout, else perl's alarm
-# (macOS ships perl). rc 124 (GNU) and 142 (SIGALRM) mean the deadline hit.
+# Bound a child by wall clock. SIGKILL at the deadline means a test that
+# ignores SIGTERM (or SIGALRM) cannot extend the bound. The watchdog writes
+# nowhere, so an orphan cannot hold a spawnSync caller's pipe open.
 run_with_timeout() {
   local secs="$1"; shift
-  if command -v timeout >/dev/null 2>&1; then timeout "$secs" "$@"; return $?; fi
-  if command -v gtimeout >/dev/null 2>&1; then gtimeout "$secs" "$@"; return $?; fi
-  perl -e 'alarm shift; exec @ARGV' "$secs" "$@"
+  local pid watchdog rc=0
+  "$@" &
+  pid=$!
+  ( /bin/sleep "$secs" >/dev/null 2>&1; kill -KILL "$pid" 2>/dev/null ) &
+  watchdog=$!
+  wait "$pid" || rc=$?
+  kill "$watchdog" 2>/dev/null || true
+  wait "$watchdog" 2>/dev/null || true
+  return "$rc"
 }
 
 # 6e. Script tests — every scripts/**/*.test.js runs, not a hand-kept list that
@@ -32,22 +39,42 @@ run_with_timeout() {
 # it needs.
 check_script_tests() {
   local root="${REPO_TOPLEVEL:-.}"
-  local f rc count=0
+  local f dir listing files="" rc count=0
   local failed=()
+  if [ ! -f "$root/scripts/build/local-build.test.js" ]; then
+    info "skipping script tests (checkout has no script test fixtures)"
+    record script_tests info true false "skipped: no script test fixtures" none
+    return
+  fi
+  for dir in scripts parentodo-ios/scripts; do
+    [ -d "$root/$dir" ] || continue
+    if ! listing="$(cd "$root" && find "$dir" -name '*.test.js' -not -path '*/node_modules/*' 2>/dev/null)"; then
+      warn "script test discovery failed under $dir"
+      record script_tests refuse false false "script test discovery failed under $dir" manual
+      return
+    fi
+    files+="$listing"$'\n'
+  done
+  files="$(printf '%s\n' "$files" | sed '/^$/d' | sort)"
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     count=$((count + 1))
-    (cd "$root" && run_with_timeout 120 node --test "$f" >/dev/null 2>&1); rc=$?
-    [ "$rc" -eq 0 ] && continue
-    if [ "$rc" -eq 124 ] || [ "$rc" -eq 142 ]; then
+    rc=0
+    (cd "$root" && run_with_timeout 120 node --test "$f" >/dev/null 2>&1) || rc=$?
+    if [ "$rc" -eq 0 ]; then
+      continue
+    fi
+    if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ] || [ "$rc" -eq 142 ]; then
       failed+=("$f (timeout 120s)")
     else
       failed+=("$f")
     fi
-  done < <(cd "$root" && find scripts parentodo-ios/scripts -name '*.test.js' -not -path '*/node_modules/*' 2>/dev/null | sort)
+  done <<EOF
+$files
+EOF
   if [ "$count" -eq 0 ]; then
-    info "skipping script tests (no test files found)"
-    record script_tests info true false "skipped: no test files" none
+    warn "script test discovery found 0 files although fixtures exist"
+    record script_tests refuse false false "script test discovery found 0 files" manual
     return
   fi
   if [ ${#failed[@]} -eq 0 ]; then
