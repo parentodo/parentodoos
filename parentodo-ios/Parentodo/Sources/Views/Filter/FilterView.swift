@@ -30,6 +30,7 @@ struct FilterView: View {
                         .foregroundColor(Color(hex: 0xE64042))
                 }
                 .accessibilityLabel(AppStrings.home("filter.apply", defaultValue: "Apply filters"))
+                .accessibilityIdentifier("filter-apply")
             }
             .padding(.horizontal, OnboardingLayout.screenMargin)
             .padding(.vertical, DSSpacing.componentPaddingXMd)
@@ -45,6 +46,7 @@ struct FilterView: View {
                             isSelected: selectedMemberIds.contains(member.id),
                             action: { toggleSelection(member.id, in: &selectedMemberIds) }
                         )
+                        .accessibilityIdentifier("filter-member-\(member.id)")
                     }
 
                     // Guides
@@ -59,6 +61,7 @@ struct FilterView: View {
                             isSelected: selectedGuideIds.contains(guide.id),
                             action: { toggleSelection(guide.id, in: &selectedGuideIds) }
                         )
+                        .accessibilityIdentifier("filter-guide-\(guide.id)")
                     }
 
                     // その他
@@ -73,6 +76,7 @@ struct FilterView: View {
                         isSelected: includesUnguided,
                         action: { includesUnguided.toggle() }
                     )
+                    .accessibilityIdentifier("filter-others")
                 }
             }
         }
