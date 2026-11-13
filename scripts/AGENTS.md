@@ -22,14 +22,14 @@
 - `review/review-receipt.sh`: 독립 리뷰 영수증 게이트. `record --range <base>..<head> --reviewer <name> --verdict APPROVE|REQUEST_CHANGES --report <path>`가 `<git-common-dir>/parentodo-review-receipts/<head-sha>.json`을 쓰고, `verify [--base <sha>] [<rev>]`와 `verify-merge`가 APPROVE 영수증이 범위를 덮는지 확인한다. 테스트는 `scripts/review/review-receipt.test.js`.
 - `build/git-hooks/pre-merge-commit`: 리뷰 영수증 없이는 merge commit을 만들지 못하게 막는다. `scripts/install-git-hooks.sh`가 `core.hooksPath=scripts/build/git-hooks`를 설정하며 재실행해도 안전하다.
 - `review/check-review-receipts.sh <base>..<head>`: 훅을 쓸 수 없는 CI/`--no-verify` 경로에서 같은 검증을 수행한다. 리뷰 영수증을 다른 체크아웃에서 가져올 때는 `PARENTODO_REVIEW_RECEIPTS_DIR`을 쓴다.
-- **레인 마커 계약**: `.omo/lanes/<lane>.ready` 의 최소 요구는 `handle`·`start_sha`·`started_at` 세 줄이다. 런처는 선택 필드 `incarnation_id`·`task_id`·`dispatch_id`·`proof` 도 함께 쓴다. 이 리포의 스크립트는 마커를 읽지도 쓰지도 않고, 마커 형식이 계약의 전부이므로 어떤 런처든 같은 형식을 쓰면 된다.
+- **레인 마커 계약**: `.omo/lanes/<lane>.ready` 의 필수 세 줄은 `handle`·`start_sha`·`started_at` 이다. 선택 필드와 형식 정의는 Orca 스킬(`~/.agents/skills/orca-omo-dispatch/SKILL.md`)이 갖고 있고, 이 리포의 스크립트는 마커를 읽지도 쓰지도 않는다.
 - `review/review-receipt.sh record --evidence <lane report>`: 영수증에 레인 보고서 경로(`laneReportPath`)를 함께 저장한다. `verify-report` 는 리뷰 보고서에 APPROVE 가 있는지 보는 데 더해, `laneReportPath` 가 있으면 그 보고서의 `DONE-VERIFIED` 와 `Executed N>0` 까지 확인한다(필드가 없는 레거시 영수증은 경고만).
 - **영수증 순서 규칙**: 영수증의 base 는 그 레인 head 의 **조상**이어야 검증을 통과한다. 그러므로 `git merge dev/build` → 병합된 트리에서 green → `record --range dev/build..HEAD` 순서를 지킨다. 병합 전에 기록하면 형식은 맞지만 존재하지 않는 diff 범위를 주장해 훅이 거부한다(2026-11-12 `birth` 레인에서 실제 발생). dev/build 가 여러 번 움직이는 병렬 라운드에서 이 순서를 어기기 쉽다.
 - `build/xcodebuild-test.sh`: 지정 테스트 실행의 유일한 통로. `-only-testing:Target/Suite` 의 Suite 를 `parentodo-ios/ParentodoTests` 의 실제 struct/class 이름과 대조해 매칭이 없으면 exit 4 로 멈추고 가까운 이름을 제시한다. 같은 DerivedData 를 쓰는 살아있는 xcodebuild 가 있으면 exit 3, 로그에 실행 개수가 없거나 0이면 exit 5. 성공하면 `EXECUTED=<n> RESULT=pass|fail` 을 출력한다. 테스트는 `scripts/build/xcodebuild-test.test.js`.
 
 ## 레인 운영
 
-병렬 레인은 Orca 스킬이 갖고 있는 런처로 연다: `PARENTODO_LANE_AGENT=omo ~/.agents/skills/orca-omo-dispatch/scripts/dispatch-lane.sh <lane> --spec /tmp/spec-<lane>.txt`. 이 스크립트가 `dev/build` 분기, 패인 생성, 준비 증명(`incarnationId` 일치·`agentIdentity` 비어 있지 않음·화면이 OmO TUI), `/poteto-mode` 활성화 확인, `task-create`·`dispatch`, preamble 1회 전송 후 턴 시작 확인, `.omo/lanes/<lane>.ready` 기록을 한 번에 처리한다. 스크립트 사본은 이 리포에 없고 스킬 경로만 참조한다. 패인이 시작 화면에 멈춘 채 스펙을 받지 못한 사고(2026-11-12, 45분 손실)를 막는 것이 이 순서의 목적이다.
+병렬 레인은 Orca 스킬의 `~/.agents/skills/orca-omo-dispatch/scripts/dispatch-lane.sh <lane> --spec <spec>` 로 연다. 준비 증명·poteto-mode 활성화·dispatch·마커 기록 순서와 마커 계약은 그 스킬의 `SKILL.md` 에 있다.
 
 **레인 스펙은 `/poteto-mode` 한 줄로 시작한다.** 새 워커를 열 때마다 빠지면 안 되는 첫 지시다 — 플레이북을 안 읽은 워커는 근거 없이 커밋을 보고하고 자기 리뷰 단계를 건너뛴다.
 
