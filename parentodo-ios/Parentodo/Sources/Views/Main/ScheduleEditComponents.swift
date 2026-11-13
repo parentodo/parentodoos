@@ -60,17 +60,17 @@ struct ScheduleStepperContent: View {
                 title: AppStrings.guides("schedule.action.detail", defaultValue: "Choose date"),
                 foregroundColor: .white,
                 background: .fill(Color.black),
+                identifier: "schedule-edit-open-date-picker",
                 action: viewModel.openDatePicker
             )
-            .accessibilityIdentifier("schedule-edit-open-date-picker")
             if viewModel.hasStepperChanges {
                 ScheduleSmallActionButton(
                     title: AppStrings.common("app.action.reset", defaultValue: "Reset"),
                     foregroundColor: .gray,
                     background: .stroke(Color.gray.opacity(0.3)),
+                    identifier: "schedule-edit-reset",
                     action: viewModel.resetShift
                 )
-                .accessibilityIdentifier("schedule-edit-reset")
             }
             Spacer()
         }
@@ -110,16 +110,14 @@ struct ScheduleStepperRow: View {
                 .parentodoFont(16, weight: emphasized ? .bold : .medium)
                 .fixedSize(horizontal: true, vertical: false)
             Spacer()
-            ScheduleStepperButton(systemName: "chevron.left", action: onMinus)
+            ScheduleStepperButton(systemName: "chevron.left", identifier: "schedule-edit-\(id)-minus", action: onMinus)
                 .accessibilityLabel(
                     accessibilityLabel(action: "schedule.accessibility.decrease", defaultValue: "Decrease %@")
                 )
-                .accessibilityIdentifier("schedule-edit-\(id)-minus")
-            ScheduleStepperButton(systemName: "chevron.right", action: onPlus)
+            ScheduleStepperButton(systemName: "chevron.right", identifier: "schedule-edit-\(id)-plus", action: onPlus)
                 .accessibilityLabel(
                     accessibilityLabel(action: "schedule.accessibility.increase", defaultValue: "Increase %@")
                 )
-                .accessibilityIdentifier("schedule-edit-\(id)-plus")
         }
         .padding(.horizontal, ScheduleEditLayout.smallHorizontalInset)
         .padding(.vertical, ScheduleEditLayout.compactVerticalInset)
@@ -151,6 +149,7 @@ struct ScheduleEditErrorText: View {
 
 struct ScheduleStepperButton: View {
     let systemName: String
+    let identifier: String
     let action: () -> Void
 
     var body: some View {
@@ -164,6 +163,7 @@ struct ScheduleStepperButton: View {
                         .fill(Color.gray.opacity(0.1))
                 )
         }
+        .accessibilityIdentifier(identifier)
     }
 }
 
@@ -176,6 +176,7 @@ struct ScheduleSmallActionButton: View {
     let title: String
     let foregroundColor: Color
     let background: ScheduleSmallActionBackground
+    let identifier: String
     let action: () -> Void
 
     var body: some View {
@@ -187,6 +188,7 @@ struct ScheduleSmallActionButton: View {
                 .padding(.horizontal, DSSpacing.componentPaddingXSm)
                 .background(backgroundView)
         }
+        .accessibilityIdentifier(identifier)
     }
 
     @ViewBuilder
