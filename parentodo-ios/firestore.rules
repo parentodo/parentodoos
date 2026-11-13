@@ -586,11 +586,31 @@ service cloud.firestore {
         && get(memberPath(familyId, memberId)).data.get('deleted_at', null) == null;
     }
 
-    function validCustomTodoFields(data, memberId) {
+    function validCustomTodoScheduleFields(data) {
       let start = data.window_start;
       let end = data.window_end;
       let precision = data.precision;
       let shift = data.shift_intent;
+      return data.subject_kind in ['family', 'member']
+        && (
+          (data.subject_kind == 'member' && data.subject_member_id is string)
+          || (data.subject_kind == 'family' && data.subject_member_id == null)
+        )
+        && data.shift_intent is map
+        && shift.kind == 'pinned'
+        && shift.start == start
+        && shift.end == end
+        && shift.precision == precision
+        && validStrictCivilDate(start)
+        && validStrictCivilDate(end)
+        && start <= end
+        && precision in ['day', 'week', 'month', 'monthPortion']
+        && (data.due_at == null || data.due_at is timestamp)
+        && (data.due_at == null || precision == 'day');
+    }
+
+    function validCustomTodoFields(data, memberId) {
+      let precision = data.precision;
       return data.keys().hasOnly([
           'title', 'guide_id', 'source_guide_id', 'source_guide_item_id',
           'subscription_id', 'guide_version', 'subject_kind', 'subject_member_id',
@@ -618,22 +638,7 @@ service cloud.firestore {
         && data.anchor_ref == null
         && data.anchor_offset == null
         && data.schedule_rule == null
-        && data.subject_kind in ['family', 'member']
-        && (
-          (data.subject_kind == 'member' && data.subject_member_id is string)
-          || (data.subject_kind == 'family' && data.subject_member_id == null)
-        )
-        && data.shift_intent is map
-        && shift.kind == 'pinned'
-        && shift.start == start
-        && shift.end == end
-        && shift.precision == precision
-        && validStrictCivilDate(start)
-        && validStrictCivilDate(end)
-        && start <= end
-        && precision in ['day', 'week', 'month', 'monthPortion']
-        && (data.due_at == null || data.due_at is timestamp)
-        && (data.due_at == null || precision == 'day')
+        && validCustomTodoScheduleFields(data)
         && data.status == 'pending'
         && data.completed_at == null
         && data.completed_by == null
@@ -666,6 +671,27 @@ service cloud.firestore {
         && receipt.precision == data.precision
         && receipt.due_at == data.due_at
         && receipt.expires_at > request.time;
+    }
+
+    function validTodoDetailsUpdate(familyId, todoId) {
+      let data = request.resource.data;
+      let changedKeys = data.diff(resource.data).affectedKeys();
+      return data.updated_at is timestamp
+        && data.updated_by is string
+        && isAuthenticatedMemberWriter(familyId, data.updated_by)
+        && (
+          changedKeys.hasOnly(['title', 'memo', 'updated_at', 'updated_by'])
+          || (
+            todoId.matches('^custom-[0-9a-f]{40}$')
+            && changedKeys.hasOnly([
+              'title', 'memo', 'updated_at', 'updated_by',
+              'window_start', 'window_end', 'precision', 'shift_intent',
+              'subject_kind', 'subject_member_id', 'due_at'
+            ])
+            && validCustomTodoScheduleFields(data)
+            && (data.subject_kind == 'family' || activeSubjectMember(familyId, data.subject_member_id))
+          )
+        );
     }
 
     function activeOperationTargetMember(familyId, memberId) {
@@ -1366,14 +1392,7 @@ service cloud.firestore {
         );
         allow update: if isActiveFamilyWriter(familyId)
           && (
-            (
-              request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                'title', 'memo', 'updated_at', 'updated_by'
-              ])
-              && request.resource.data.updated_at is timestamp
-              && request.resource.data.updated_by is string
-              && isAuthenticatedMemberWriter(familyId, request.resource.data.updated_by)
-            )
+            validTodoDetailsUpdate(familyId, todoId)
             || validClientArchiveUpdate(familyId)
             || validClientRestoreUpdate(familyId)
             || validClientStatusTransition(familyId)
