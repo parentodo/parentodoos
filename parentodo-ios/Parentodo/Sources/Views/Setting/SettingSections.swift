@@ -232,14 +232,16 @@ private struct SettingFamilyMemberRow: View {
         if member.isArchived && !member.isParent {
             SettingActionCapsule(
                 title: AppStrings.settings("settings.member.restore", defaultValue: "Restore"),
-                accessibilityIdentifier: "setting-member-restore"
+                accessibilityIdentifier: "setting-member-restore-\(member.id)"
             ) {
                 onRestore(member)
             }
         } else if !member.isParent || member.userId == currentUserID {
             SettingActionCapsule(
                 title: actionTitle,
-                accessibilityIdentifier: member.isParent ? "setting-member-leave" : "setting-member-archive"
+                accessibilityIdentifier: member.isParent
+                    ? "setting-member-leave-\(member.id)"
+                    : "setting-member-archive-\(member.id)"
             ) {
                 if member.isParent {
                     onLeave(member)
