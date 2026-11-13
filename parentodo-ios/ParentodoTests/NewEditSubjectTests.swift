@@ -101,24 +101,23 @@ struct NewEditSubjectTests {
             )
         }
 
-        #expect(optionSummaries.count == 5)
+        // Undetermined is no longer reachable from this form; its stored
+        // values keep saving through SubjectKind, but the picker offers only
+        // the Family card and member cards.
+        #expect(optionSummaries.count == 4)
         #expect(optionSummaries[0].0 == "subject-family")
         #expect(!optionSummaries[0].1.isEmpty)
         #expect(optionSummaries[0].2 == .family)
         #expect(optionSummaries[0].3 == nil)
-        #expect(optionSummaries[1].0 == "subject-undetermined")
-        #expect(!optionSummaries[1].1.isEmpty)
-        #expect(optionSummaries[1].2 == .undetermined)
-        #expect(optionSummaries[1].3 == nil)
-        #expect(optionSummaries[2].1 == "Parent")
+        #expect(optionSummaries[1].1 == "Parent")
+        #expect(optionSummaries[1].2 == .member)
+        #expect(optionSummaries[1].3 == "parent-1")
+        #expect(optionSummaries[2].1 == "Child")
         #expect(optionSummaries[2].2 == .member)
-        #expect(optionSummaries[2].3 == "parent-1")
-        #expect(optionSummaries[3].1 == "Child")
-        #expect(optionSummaries[3].2 == .member)
-        #expect(optionSummaries[3].3 == "child-1")
-        #expect(optionSummaries[4].1 == "Grandma")
-        #expect(optionSummaries[4].2 == .extended)
-        #expect(optionSummaries[4].3 == "extended-1")
+        #expect(optionSummaries[2].3 == "child-1")
+        #expect(optionSummaries[3].1 == "Grandma")
+        #expect(optionSummaries[3].2 == .extended)
+        #expect(optionSummaries[3].3 == "extended-1")
     }
     @Test func subjectPickerOptionSelectionSupportsAllLabelCategories() throws {
         let store = makeStore()
@@ -136,9 +135,6 @@ struct NewEditSubjectTests {
         let vm = NewEditViewModel(store: store)
         let familyOption = try #require(
             vm.subjectPickerOptions.first { $0.category == .family }
-        )
-        let undeterminedOption = try #require(
-            vm.subjectPickerOptions.first { $0.category == .undetermined }
         )
         let memberOption = try #require(
             vm.subjectPickerOptions.first {
@@ -158,11 +154,6 @@ struct NewEditSubjectTests {
         #expect(vm.selectedSubjectKind == .family)
         #expect(vm.selectedChildIds.isEmpty)
         #expect(vm.isSubjectOptionSelected(familyOption) == true)
-
-        vm.selectSubjectOption(undeterminedOption)
-        #expect(vm.selectedSubjectKind == .undetermined)
-        #expect(vm.selectedChildIds.isEmpty)
-        #expect(vm.isSubjectOptionSelected(undeterminedOption) == true)
 
         vm.selectSubjectOption(extendedOption)
         #expect(vm.selectedSubjectKind == .member)
