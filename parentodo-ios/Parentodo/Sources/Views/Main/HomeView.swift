@@ -112,6 +112,7 @@ private extension HomeView {
                     .accessibilityLabel(
                         AppStrings.home("home.accessibility.clear_filters", defaultValue: "Clear todo filters")
                     )
+                    .accessibilityIdentifier("home-clear-filters-button")
                 }
                 Button {
                     showFilter = true
@@ -125,6 +126,7 @@ private extension HomeView {
                 .accessibilityLabel(
                     AppStrings.home("home.accessibility.filter_todos", defaultValue: "Filter todos")
                 )
+                .accessibilityIdentifier("home-filter-button")
                 Button {
                     showNewTodo = true
                 } label: {
