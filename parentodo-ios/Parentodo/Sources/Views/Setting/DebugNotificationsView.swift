@@ -16,6 +16,7 @@ struct DebugNotificationsView: View {
                 Button("Refresh") {
                     Task { await loadNotifications() }
                 }
+                .accessibilityIdentifier("setting-debug-notifications-refresh")
             }
         }
         .task { await loadNotifications() }
