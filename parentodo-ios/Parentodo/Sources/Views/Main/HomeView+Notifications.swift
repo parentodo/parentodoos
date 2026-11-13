@@ -67,7 +67,7 @@ extension HomeView {
 
     func scheduleEditSheet<Content: View>(_ content: Content) -> some View {
         content.sheet(item: $scheduleEditTodo, onDismiss: retryNotificationDelivery) { todo in
-            ScheduleEditSheet(viewModel: ScheduleEditViewModel(todo: todo, store: store))
+            ScheduleEditSheet(todo: todo, store: store)
                 .onAppear { notificationViewModel.sheetIsPresented = true }
                 .analyticsScreen(.sheetScheduleEdit)
         }

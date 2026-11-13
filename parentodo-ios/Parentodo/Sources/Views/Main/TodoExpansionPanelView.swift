@@ -16,7 +16,6 @@ struct TodoExpansionPanelView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            photoPlaceholder
             memoView
             if canEdit { editButton }
             intervalStatusView
@@ -25,18 +24,6 @@ struct TodoExpansionPanelView: View {
         .padding(.horizontal, DSSpacing.cardInset)
         .padding(.vertical, DSSpacing.componentPaddingYSm)
         .background(Color.onboardingSurface)
-    }
-
-    private var photoPlaceholder: some View {
-        RoundedRectangle(cornerRadius: 15)
-            .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [6]))
-            .foregroundColor(Color.onboardingBorder)
-            .frame(height: 198)
-            .overlay {
-                Image(systemName: "photo")
-                    .parentodoFont(28)
-                    .foregroundColor(Color.onboardingSecondaryText.opacity(0.6))
-            }
     }
 
     @ViewBuilder
