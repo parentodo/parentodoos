@@ -9,42 +9,20 @@ struct ScheduleShiftModeOption: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .top, spacing: DSSpacing.gapSm) {
-                VStack(alignment: .leading, spacing: DSSpacing.gapXs) {
-                    Text(title)
-                        .parentodoFont(16, weight: .semibold)
-                        .foregroundColor(.primary)
-                    Text(detail)
-                        .parentodoFont(13)
-                        .foregroundColor(.secondary)
-                }
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .parentodoFont(18, weight: .semibold)
-                    .foregroundColor(isSelected ? .accentColor : .secondary)
+            VStack(alignment: .leading, spacing: DSSpacing.gapXs) {
+                Text(title)
+                    .font(DSFont.labelMd.swiftUIFont)
+                Text(detail)
+                    .font(DSFont.bodySm.swiftUIFont)
             }
-            .padding(.horizontal, DSSpacing.componentPaddingXSm)
-            .padding(.vertical, ScheduleEditLayout.shiftModeVerticalInset)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(optionBackground)
-            .contentShape(RoundedRectangle(cornerRadius: ScheduleEditLayout.choiceCornerRadius))
+            .chipStyle(isSelected: isSelected)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("schedule-edit-mode-\(mode.accessibilityID)")
-    }
-
-    private var optionBackground: some View {
-        RoundedRectangle(cornerRadius: ScheduleEditLayout.choiceCornerRadius)
-            .fill(isSelected ? Color.accentColor.opacity(0.12) : Color.clear)
-            .overlay(
-                RoundedRectangle(cornerRadius: ScheduleEditLayout.choiceCornerRadius)
-                    .stroke(
-                        isSelected ? Color.accentColor : Color.gray.opacity(0.3),
-                        lineWidth: isSelected ? 2 : 1
-                    )
-            )
     }
 
     private var title: String {
