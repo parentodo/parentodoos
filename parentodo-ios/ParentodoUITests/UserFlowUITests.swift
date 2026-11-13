@@ -94,6 +94,34 @@ final class UserFlowUITests: LoginUITestBase {
         )
         capture("flow-custom-todo-shifted")
 
+        // Stage C: a guide-generated Todo keeps its row while its own date moves a week.
+        returnToHomeIfNeeded()
+        let guideRow = firstGuideGeneratedRow()
+        XCTAssertTrue(
+            guideRow.waitForExistence(timeout: 10),
+            "A guide-generated Todo row must be addressable by its todo-row identifier"
+        )
+        let guideTodoId = todoIdentifier(of: guideRow)
+        XCTAssertEqual(
+            guideTodoId.components(separatedBy: "__").count, 3,
+            "A guide Todo id must be <guideId>__<memberId>__<itemId>, got: \(guideTodoId)"
+        )
+        let guideTitle = guideRow.label
+        let guideDateBefore = dateText(of: guideTodoId).label
+        shiftGuideTodoByOneWeek(todoId: guideTodoId, row: guideRow)
+
+        let shiftedGuideRow = homeRow(withRowIdentifier: "todo-row-\(guideTodoId)")
+        XCTAssertTrue(
+            shiftedGuideRow.waitForExistence(timeout: 60),
+            "The shifted guide Todo must stay on Home"
+        )
+        XCTAssertEqual(
+            shiftedGuideRow.label, guideTitle,
+            "The shifted guide Todo must keep its title, got: \(shiftedGuideRow.label)"
+        )
+        assertDateTextChanged(of: guideTodoId, from: guideDateBefore, stage: "guide")
+        capture("flow-guide-todo-shifted")
+
         try verifyContentsGuidePreviewBoundary()
     }
 
@@ -192,6 +220,82 @@ final class UserFlowUITests: LoginUITestBase {
         XCTAssertTrue(titleField.waitForNonExistence(timeout: 30), "Saving must close the edit form")
     }
 
+    private func returnToHomeIfNeeded() {
+        let rows = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "todo-row-")
+        )
+        if rows.firstMatch.waitForExistence(timeout: 5) { return }
+        require(app.buttons["tab-home"], id: "tab-home").tap()
+        XCTAssertTrue(
+            rows.firstMatch.waitForExistence(timeout: 30),
+            "Home must list Todo rows after returning to the Home tab"
+        )
+    }
+
+    /// Guide Todos carry `<guideId>__<memberId>__<itemId>` ids, so only a guide row
+    /// matches a double underscore; a custom Todo id is a bare document id.
+    private func firstGuideGeneratedRow() -> XCUIElement {
+        let row = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@ AND identifier CONTAINS %@",
+                "todo-row-", "__"
+            )
+        ).firstMatch
+        for _ in 0..<6 where !row.waitForExistence(timeout: 2) {
+            app.swipeUp()
+        }
+        for _ in 0..<8 where !row.waitForExistence(timeout: 2) {
+            app.swipeDown()
+        }
+        return row
+    }
+
+    private func homeRow(withRowIdentifier identifier: String) -> XCUIElement {
+        let row = app.descendants(matching: .any)[identifier]
+        for _ in 0..<6 where !row.waitForExistence(timeout: 2) {
+            app.swipeUp()
+        }
+        for _ in 0..<8 where !row.waitForExistence(timeout: 2) {
+            app.swipeDown()
+        }
+        return row
+    }
+
+    /// A Guide Todo asks what a shift moves before it writes, so the stepper step's
+    /// confirm advances to that choice and a second confirm applies it. The smallest
+    /// option moves only this row and keeps the row identity this stage asserts on.
+    private func shiftGuideTodoByOneWeek(todoId: String, row: XCUIElement) {
+        let date = dateText(of: todoId)
+        bringIntoView(date, scrollingFrom: row)
+        date.tap()
+
+        let weekPlus = require(app.buttons["schedule-edit-week-plus"], id: "schedule-edit-week-plus")
+        bringIntoView(weekPlus, scrollingFrom: date)
+        weekPlus.tap()
+        confirmScheduleEdit()
+
+        let soloRelative = require(
+            app.buttons["schedule-edit-mode-solo-relative"],
+            id: "schedule-edit-mode-solo-relative"
+        )
+        bringIntoView(soloRelative, scrollingFrom: app)
+        soloRelative.tap()
+
+        XCTAssertTrue(
+            confirmScheduleEdit().waitForNonExistence(timeout: 30),
+            "One confirm must apply the guide shift and close the schedule editor"
+        )
+    }
+
+    @discardableResult
+    private func confirmScheduleEdit() -> XCUIElement {
+        let confirm = require(app.buttons["schedule-edit-confirm"], id: "schedule-edit-confirm")
+        let ready = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: confirm)
+        wait(for: [ready], timeout: 20)
+        confirm.tap()
+        return confirm
+    }
+
     private func pushScheduleForward(todoId: String, row: XCUIElement) {
         let date = dateText(of: todoId)
         bringIntoView(date, scrollingFrom: row)
@@ -250,6 +354,17 @@ final class UserFlowUITests: LoginUITestBase {
         guard XCTWaiter.wait(for: [settles], timeout: 30) != .completed else { return }
         attachCurrentUIState(named: "date-\(stage)")
         XCTFail("The \(stage) date text '\(element.label)' must show \(start); pattern: \(pattern)")
+    }
+
+    private func assertDateTextChanged(of todoId: String, from original: String, stage: String) {
+        let element = dateText(of: todoId)
+        let changed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label != %@", original),
+            object: element
+        )
+        guard XCTWaiter.wait(for: [changed], timeout: 30) != .completed else { return }
+        attachCurrentUIState(named: "date-\(stage)")
+        XCTFail("The \(stage) date text '\(element.label)' must differ from '\(original)'")
     }
 
     /// Mirrors `WindowDisplayFormatter.formatWeek`: the ordinal of the week inside the month
