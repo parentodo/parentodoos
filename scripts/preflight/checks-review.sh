@@ -35,3 +35,35 @@ check_review_gate() {
     record review_gate refuse true false "review gate armed" none
   fi
 }
+
+check_merge_receipts() {
+  local merges missing=0 sha gate_sha
+  gate_sha="$(git -C "$REPO_TOPLEVEL" log --format=%H --reverse -- scripts/review-receipt.sh 2>/dev/null | head -1)"
+  merges="$(git -C "$REPO_TOPLEVEL" log --merges --first-parent -20 --format=%H dev/build 2>/dev/null || true)"
+  [ -n "$merges" ] || { info "no merge commits on dev/build yet"; record merge_receipts info true false "no merges" none; return; }
+  while IFS= read -r sha; do
+    [ -n "$sha" ] || continue
+    if [ -n "$gate_sha" ] && git -C "$REPO_TOPLEVEL" merge-base --is-ancestor "$sha" "$gate_sha" 2>/dev/null; then
+      continue
+    fi
+    local merged_head
+    merged_head="$(git -C "$REPO_TOPLEVEL" rev-parse --verify --quiet "$sha^2" || true)"
+    if [ -z "$merged_head" ]; then
+      info "skipping $(git -C "$REPO_TOPLEVEL" log -1 --format=%h "$sha"): not a two-parent merge"
+      continue
+    fi
+    if ! ( cd "$REPO_TOPLEVEL" && ./scripts/review-receipt.sh verify-report "$merged_head" >/dev/null 2>&1 ); then
+      missing=$((missing + 1))
+      echo "    merge without a covering receipt: $(git -C "$REPO_TOPLEVEL" log -1 --oneline "$sha") (merged head ${merged_head:0:8})"
+    fi
+  done <<EOF
+$merges
+EOF
+  if [ "$missing" -eq 0 ]; then
+    ok "every recent merge carries a review receipt"
+    record merge_receipts refuse true false "merges carry receipts" none
+  else
+    warn "$missing recent merge(s) carry no review receipt; a merge bypassed the hook (--no-verify)"
+    record merge_receipts warn false false "$missing merge(s) without receipt" "scripts/install-git-hooks.sh"
+  fi
+}
