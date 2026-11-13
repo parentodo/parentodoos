@@ -215,6 +215,7 @@ private struct SettingFamilyMemberRow: View {
         .frame(height: SettingSectionLayout.rowHeight)
         .sheet(isPresented: $isEditingBirthDate) {
             SettingBirthDateEditSheet(member: member, onSave: { onSaveBirthDate(member, $0) })
+                .analyticsScreen(.sheetChildBirthDateEdit)
         }
     }
 
