@@ -57,7 +57,6 @@ private extension HomeView {
                     .padding(.horizontal, DSSpacing.screenMarginMd)
                     .padding(.bottom, DSSpacing.screenMarginMd)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .accessibilityIdentifier("todo-completion-undo-toast")
                 }
             }
             .task {
