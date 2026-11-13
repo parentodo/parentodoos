@@ -58,9 +58,9 @@ extension DateSelection {
 
     static func resolveWeek(
         offset: Int,
-        calendar: Calendar
+        calendar: Calendar,
+        today: Date = Date()
     ) -> ResolvedWindow {
-        let today = Date()
         let weekComps = calendar.dateComponents(
             [.yearForWeekOfYear, .weekOfYear],
             from: today
