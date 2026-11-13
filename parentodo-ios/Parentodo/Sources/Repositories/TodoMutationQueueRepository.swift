@@ -69,15 +69,7 @@ protocol TodoRepositoryProtocol: Sendable {
         memo: String?,
         actorMemberId: String
     ) async throws
-    func updateCustomTodoDetails(
-        familyId: String,
-        todoId: String,
-        title: String,
-        memo: String?,
-        window: TodoDetailsWindow?,
-        subject: TodoDetailsSubject?,
-        actorMemberId: String
-    ) async throws
+    func updateCustomTodoDetails(_ edit: TodoDetailsEdit) async throws
     func unsubscribeGuide(familyId: String, guide: GuideRecord) async throws
     func approveGuideUpgrade(familyId: String, guide: GuideRecord, toVersion: Int) async throws
     func shiftTodosWithChainCommitted(

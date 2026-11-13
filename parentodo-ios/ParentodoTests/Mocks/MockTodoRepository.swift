@@ -199,12 +199,8 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         try await updateTodoDetailsHandler?()
     }
 
-    func updateCustomTodoDetails(
-        familyId: String, todoId: String, title: String, memo: String?,
-        window: TodoDetailsWindow?, subject: TodoDetailsSubject?,
-        actorMemberId: String
-    ) async throws {
-        capturedTodoDetails = (title, memo, window, subject)
+    func updateCustomTodoDetails(_ edit: TodoDetailsEdit) async throws {
+        capturedTodoDetails = (edit.title, edit.memo, edit.window, edit.subject)
         try await updateTodoDetailsHandler?()
     }
 

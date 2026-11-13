@@ -28,22 +28,17 @@ extension FamilyDataStore {
         var optimistic = previous
         optimistic.title = title
         optimistic.memo = memo
-        if let window {
-            optimistic.windowStart = window.start
-            optimistic.windowEnd = window.end
-            optimistic.precision = window.precision
-            optimistic.shiftIntent = .pinned(start: window.start, end: window.end, precision: window.precision)
-            if window.precision != .day {
-                optimistic.dueAt = nil
-            }
-        }
+        applyOptimisticWindow(window, to: &optimistic)
         return persistTodoDetails(
-            familyId: familyId,
-            title: title,
-            memo: memo,
-            window: window,
-            subject: subject,
-            actorMemberId: actorMemberId,
+            TodoDetailsEdit(
+                familyId: familyId,
+                todoId: id,
+                title: title,
+                memo: memo,
+                window: window,
+                subject: subject,
+                actorMemberId: actorMemberId
+            ),
             rollback: applyOptimisticTodoMutation(previous: previous, optimistic: optimistic)
         )
     }
@@ -57,27 +52,25 @@ extension FamilyDataStore {
         }
     }
 
+    private func applyOptimisticWindow(_ window: TodoDetailsWindow?, to todo: inout Todo) {
+        guard let window else { return }
+        todo.windowStart = window.start
+        todo.windowEnd = window.end
+        todo.precision = window.precision
+        todo.shiftIntent = .pinned(start: window.start, end: window.end, precision: window.precision)
+        if window.precision != .day {
+            todo.dueAt = nil
+        }
+    }
+
     private func persistTodoDetails(
-        familyId: String,
-        title: String,
-        memo: String?,
-        window: TodoDetailsWindow?,
-        subject: TodoDetailsSubject?,
-        actorMemberId: String,
+        _ edit: TodoDetailsEdit,
         rollback: TodoRollbackToken
     ) -> Task<Void, Never> {
         Task {
             guard mutationContext == rollback.context else { return }
             do {
-                try await todoRepo.updateCustomTodoDetails(
-                    familyId: familyId,
-                    todoId: rollback.todoId,
-                    title: title,
-                    memo: memo,
-                    window: window,
-                    subject: subject,
-                    actorMemberId: actorMemberId
-                )
+                try await todoRepo.updateCustomTodoDetails(edit)
                 finishTodoMutation(rollback)
             } catch {
                 failTodoMutation(rollback, error: error)

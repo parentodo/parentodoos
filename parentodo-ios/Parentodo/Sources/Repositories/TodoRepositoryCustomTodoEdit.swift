@@ -14,22 +14,35 @@ struct TodoDetailsSubject: Sendable, Equatable {
     let memberId: String?
 }
 
+/// One edit request, so the protocol stays inside the linter's parameter budget.
+struct TodoDetailsEdit: Sendable {
+    let familyId: String
+    let todoId: String
+    let title: String
+    let memo: String?
+    let window: TodoDetailsWindow?
+    let subject: TodoDetailsSubject?
+    let actorMemberId: String
+}
+
 extension TodoRepositoryProtocol {
     func updateCustomTodoDetails(
         familyId: String,
         todoId: String,
         title: String,
         memo: String?,
-        window: TodoDetailsWindow?,
-        subject: TodoDetailsSubject?,
         actorMemberId: String
     ) async throws {
         try await updateCustomTodoDetails(
-            familyId: familyId,
-            todoId: todoId,
-            title: title,
-            memo: memo,
-            actorMemberId: actorMemberId
+            TodoDetailsEdit(
+                familyId: familyId,
+                todoId: todoId,
+                title: title,
+                memo: memo,
+                window: nil,
+                subject: nil,
+                actorMemberId: actorMemberId
+            )
         )
     }
 }
@@ -43,39 +56,26 @@ extension TodoRepository {
         actorMemberId: String
     ) async throws {
         try await updateCustomTodoDetails(
-            familyId: familyId,
-            todoId: todoId,
-            title: title,
-            memo: memo,
-            window: nil,
-            subject: nil,
-            actorMemberId: actorMemberId
+            TodoDetailsEdit(
+                familyId: familyId,
+                todoId: todoId,
+                title: title,
+                memo: memo,
+                window: nil,
+                subject: nil,
+                actorMemberId: actorMemberId
+            )
         )
     }
 
-    func updateCustomTodoDetails(
-        familyId: String,
-        todoId: String,
-        title: String,
-        memo: String?,
-        window: TodoDetailsWindow?,
-        subject: TodoDetailsSubject?,
-        actorMemberId: String
-    ) async throws {
-        try validateActorMemberId(actorMemberId)
-        let todoRef = db.collection("family").document(familyId)
-            .collection("todos").document(todoId)
+    func updateCustomTodoDetails(_ edit: TodoDetailsEdit) async throws {
+        try validateActorMemberId(edit.actorMemberId)
+        let todoRef = db.collection("family").document(edit.familyId)
+            .collection("todos").document(edit.todoId)
         do {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 db.runTransaction(
-                    Self.makeTodoDetailsTransactionBlock(
-                        todoRef: todoRef,
-                        title: title,
-                        memo: memo,
-                        window: window,
-                        subject: subject,
-                        actorMemberId: actorMemberId
-                    ),
+                    Self.makeTodoDetailsTransactionBlock(todoRef: todoRef, edit: edit),
                     completion: { _, error in
                         if let error {
                             continuation.resume(throwing: error)
@@ -131,24 +131,20 @@ extension TodoRepository {
 
     nonisolated static func makeTodoDetailsTransactionBlock(
         todoRef: DocumentReference,
-        title: String,
-        memo: String?,
-        window: TodoDetailsWindow?,
-        subject: TodoDetailsSubject?,
-        actorMemberId: String
+        edit: TodoDetailsEdit
     ) -> (Transaction, NSErrorPointer) -> sending Any? {
-        { [todoRef, title, memo, window, subject, actorMemberId] transaction, errorPointer in
+        { [todoRef, edit] transaction, errorPointer in
             do {
                 guard try transaction.getDocument(todoRef).data() != nil else {
                     throw TodoClientLifecycleTransactionError.notFound
                 }
                 transaction.updateData(
                     todoDetailsFields(
-                        title: title,
-                        memo: memo,
-                        actorMemberId: actorMemberId,
-                        window: window,
-                        subject: subject
+                        title: edit.title,
+                        memo: edit.memo,
+                        actorMemberId: edit.actorMemberId,
+                        window: edit.window,
+                        subject: edit.subject
                     ),
                     forDocument: todoRef
                 )
