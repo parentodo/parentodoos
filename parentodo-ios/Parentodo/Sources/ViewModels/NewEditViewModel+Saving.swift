@@ -153,7 +153,10 @@ extension NewEditViewModel {
         guard let mutation = store.updateTodoDetails(
             todo.id,
             title: input.title,
-            memo: input.memo
+            memo: input.memo,
+            window: input.window,
+            subjectKind: input.subjectKind,
+            memberIds: input.memberIds
         ) else {
             saveError = store.lastError
             return .saveFailed
