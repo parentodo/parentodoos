@@ -60,6 +60,7 @@ struct SettingCountLabel: View {
 
 struct SettingAddPillButton: View {
     let accessibilityLabel: String
+    let accessibilityIdentifier: String
     let action: () -> Void
 
     var body: some View {
@@ -75,6 +76,7 @@ struct SettingAddPillButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityLabel)
+        .accessibilityIdentifier(accessibilityIdentifier)
     }
 }
 
@@ -82,6 +84,7 @@ struct SettingActionCapsule: View {
     let title: String
     var isProminent: Bool = false
     var role: ButtonRole?
+    let accessibilityIdentifier: String
     let action: () -> Void
 
     var body: some View {
@@ -103,12 +106,14 @@ struct SettingActionCapsule: View {
                 )
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier(accessibilityIdentifier)
     }
 }
 
 struct SettingOrderButton: View {
     let systemImage: String
     let accessibilityLabel: String
+    let accessibilityIdentifier: String
     let action: () -> Void
 
     var body: some View {
@@ -123,6 +128,7 @@ struct SettingOrderButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityLabel)
+        .accessibilityIdentifier(accessibilityIdentifier)
     }
 }
 
@@ -151,6 +157,7 @@ struct SettingFamilySection: View {
                                 "settings.invite.accessibility_label",
                                 defaultValue: "Invite a family member"
                             ),
+                            accessibilityIdentifier: "setting-add-member",
                             action: onInvite
                         )
                         .disabled(isCreatingInvite)
@@ -207,7 +214,8 @@ private struct SettingFamilyMemberRow: View {
                     systemImage: "calendar",
                     accessibilityLabel: AppStrings.onboarding(
                         "onboarding.child_profile.date.birthday", defaultValue: "Birth date"
-                    )
+                    ),
+                    accessibilityIdentifier: "setting-member-birth-date-\(member.id)"
                 ) { isEditingBirthDate = true }
             }
             lifecycleButton
@@ -223,12 +231,16 @@ private struct SettingFamilyMemberRow: View {
     private var lifecycleButton: some View {
         if member.isArchived && !member.isParent {
             SettingActionCapsule(
-                title: AppStrings.settings("settings.member.restore", defaultValue: "Restore")
+                title: AppStrings.settings("settings.member.restore", defaultValue: "Restore"),
+                accessibilityIdentifier: "setting-member-restore"
             ) {
                 onRestore(member)
             }
         } else if !member.isParent || member.userId == currentUserID {
-            SettingActionCapsule(title: actionTitle) {
+            SettingActionCapsule(
+                title: actionTitle,
+                accessibilityIdentifier: member.isParent ? "setting-member-leave" : "setting-member-archive"
+            ) {
                 if member.isParent {
                     onLeave(member)
                 } else {
@@ -261,15 +273,18 @@ private struct SettingBirthDateEditSheet: View {
             )
             .datePickerStyle(.wheel)
             .labelsHidden()
+            .accessibilityIdentifier("setting-birth-date-picker")
             .padding(DSSpacing.componentPaddingXMd)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .navigationTitle(member.name)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(AppStrings.common("app.action.cancel", defaultValue: "Cancel")) { dismiss() }
+                        .accessibilityIdentifier("setting-birth-date-cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(AppStrings.common("app.action.save", defaultValue: "Save")) { onSave(date); dismiss() }
+                        .accessibilityIdentifier("setting-birth-date-save")
                 }
             }
         }
@@ -313,7 +328,8 @@ struct SettingActiveGuidesSection: View {
 
                         if row.hasPendingUpgrade {
                             SettingActionCapsule(
-                                title: AppStrings.settings("settings.guide.upgrade", defaultValue: "Upgrade")
+                                title: AppStrings.settings("settings.guide.upgrade", defaultValue: "Upgrade"),
+                                accessibilityIdentifier: "setting-guide-upgrade-\(row.record.id)"
                             ) {
                                 onUpgrade(row.record)
                             }
@@ -321,7 +337,8 @@ struct SettingActiveGuidesSection: View {
 
                         SettingActionCapsule(
                             title: AppStrings.settings("settings.guide.remove", defaultValue: "Remove"),
-                            role: .destructive
+                            role: .destructive,
+                            accessibilityIdentifier: "setting-guide-remove-\(row.record.id)"
                         ) {
                             onRemove(row.record)
                         }
