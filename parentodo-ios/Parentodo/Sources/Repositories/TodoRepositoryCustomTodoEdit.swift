@@ -5,6 +5,8 @@ struct TodoDetailsWindow: Sendable, Equatable {
     let start: String
     let end: String
     let precision: Precision
+    /// Kept for a day window so the document cannot keep a due time on another day.
+    let dueAt: Date?
 }
 
 struct TodoDetailsSubject: Sendable, Equatable {
@@ -114,7 +116,9 @@ extension TodoRepository {
                 "end": window.end,
                 "precision": window.precision.rawValue
             ]
-            if window.precision != .day {
+            if window.precision == .day {
+                fields["due_at"] = window.dueAt.map { Timestamp(date: $0) } ?? NSNull()
+            } else {
                 fields["due_at"] = NSNull()
             }
         }

@@ -65,7 +65,7 @@ struct TodoEditPayloadTests {
             title: "Moved",
             memo: nil,
             actorMemberId: "parent-1",
-            window: TodoDetailsWindow(start: "2026-11-15", end: "2026-11-21", precision: .week)
+            window: TodoDetailsWindow(start: "2026-11-15", end: "2026-11-21", precision: .week, dueAt: nil)
         )
         #expect(rescheduled["window_start"] as? String == "2026-11-15")
         #expect(rescheduled["window_end"] as? String == "2026-11-21")
@@ -76,9 +76,22 @@ struct TodoEditPayloadTests {
             title: "Same day",
             memo: nil,
             actorMemberId: "parent-1",
-            window: TodoDetailsWindow(start: "2026-11-15", end: "2026-11-15", precision: .day)
+            window: TodoDetailsWindow(start: "2026-11-15", end: "2026-11-15", precision: .day, dueAt: nil)
         )
-        #expect(sameDay["due_at"] == nil)
+        #expect(sameDay["due_at"] is NSNull)
+
+        let dueDay = TodoRepository.todoDetailsFields(
+            title: "Due day",
+            memo: nil,
+            actorMemberId: "parent-1",
+            window: TodoDetailsWindow(
+                start: "2026-11-15",
+                end: "2026-11-15",
+                precision: .day,
+                dueAt: Date(timeIntervalSince1970: 1_700_000_000)
+            )
+        )
+        #expect(dueDay["due_at"] is Timestamp)
     }
 
     @Test("clears the memo with null")
