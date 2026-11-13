@@ -188,6 +188,7 @@ struct GuideHeroImage: View {
                 .accessibilityLabel(
                     AppStrings.common("app.action.close", defaultValue: "Close")
                 )
+                .accessibilityIdentifier("guide-preview-back")
                 .padding(.leading, DSSpacing.screenMarginFrame)
                 .padding(.top, DSSpacing.screenMarginFrame)
             }
