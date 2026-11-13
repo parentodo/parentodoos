@@ -102,9 +102,8 @@ fi
 log "Booting iPhone 17 Pro simulator..."
 xcrun simctl boot "iPhone 17 Pro" 2>/dev/null || true
 open_simulator_gui() {
-  open -a Simulator 2>/dev/null && return 0
-  open "$(xcode-select -p)/../Applications/DeviceHub.app" 2>/dev/null && return 0
-  log "WARN: no Simulator.app and no DeviceHub.app; the app is still running headless-safe via simctl"
+  bash "$SCRIPT_DIR/../build/open-simulator-gui.sh" >/dev/null && return 0
+  log "WARN: no DeviceHub.app or Simulator.app; the app is still running headless-safe via simctl"
   return 1
 }
 
