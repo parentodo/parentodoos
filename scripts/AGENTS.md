@@ -32,6 +32,8 @@
 
 병렬 레인은 항상 `dispatch-lane.sh` 로 연다. 이 스크립트만이 패인에 에이전트가 떴는지 확인한 뒤 `.omo/lanes/<lane>.ready` 를 쓴다. 마커가 없으면 `check-lane-ready.sh` 가 `MISSING-READY-MARKER` 로 머지를 거부한다(패인이 쉘에 갖혀 45분을 날린 2026-11-12 사고의 재발 방지).
 
+**레인 스펙은 `/poteto-mode` 한 줄로 시작한다.** 새 워커를 열 때마다 빠지면 안 되는 첫 지시다 — 플레이북을 안 읽은 워커는 근거 없이 커밋을 보고하고 자기 리뷰 단계를 건너뛴다.
+
 레인 마감 순서: `git merge dev/build` → 병합된 트리에서 green(`Test run with N tests`, N>0) → 자기 리뷰어가 `git diff dev/build..HEAD` 판정 → `review-receipt.sh record --range $(git merge-base dev/build HEAD)..HEAD --evidence /tmp/<lane>-report.md ...` → `/tmp/<lane>-report.md` 에 DONE-VERIFIED. 머지는 코디네이터만 한다.
 
 기기(실기기) 설치는 `xcodebuild-isolated.sh build … -destination 'platform=iOS,id=<UDID>'` 로 돌리고, 빌드 로그에 `[Firebase] Copied` 가 있는지 확인한다. 새 워크트리에는 gitignore 된 `GoogleService-Info-dev.plist` 가 없어서 복사 단계가 `skipping plist copy` 로 조용히 넘어가고 앱이 실행 즉시 죽는다.
