@@ -75,6 +75,7 @@ struct NewEditSubjectSection: View {
             RoundedRectangle(cornerRadius: 8)
                 .stroke(Color.gray.opacity(0.3), lineWidth: 1)
         )
+        .accessibilityIdentifier("edit-extended-member-field")
     }
 
     private var addExtendedMemberButton: some View {
@@ -93,6 +94,7 @@ struct NewEditSubjectSection: View {
                 )
         )
         .disabled(!viewModel.canCreateExtendedMember)
+        .accessibilityIdentifier("edit-extended-member-add")
     }
 
     @ViewBuilder
