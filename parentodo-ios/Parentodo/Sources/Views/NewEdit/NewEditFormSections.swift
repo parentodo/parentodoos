@@ -127,6 +127,7 @@ struct NewEditDateTimeSection: View {
             .datePickerStyle(.graphical)
             .padding(.horizontal, 24)
             .transition(.opacity)
+            .accessibilityIdentifier("edit-date-picker")
         }
     }
 
