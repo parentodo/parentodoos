@@ -15,20 +15,23 @@ check_script_references() {
   fi
 }
 
-# Bound a child by wall clock. SIGKILL at the deadline means a test that
-# ignores SIGTERM (or SIGALRM) cannot extend the bound. The watchdog writes
-# nowhere, so an orphan cannot hold a spawnSync caller's pipe open.
+# Bound a child by wall clock in one process: fork the command into its own
+# process group, SIGKILL that group at the deadline, and return 137. A test
+# that ignores SIGTERM cannot extend the bound, and there is no watchdog left
+# to reap or to hold the caller's pipe.
 run_with_timeout() {
   local secs="$1"; shift
-  local pid watchdog rc=0
-  "$@" &
-  pid=$!
-  ( /bin/sleep "$secs" >/dev/null 2>&1; kill -KILL "$pid" 2>/dev/null ) &
-  watchdog=$!
-  wait "$pid" || rc=$?
-  kill "$watchdog" 2>/dev/null || true
-  wait "$watchdog" 2>/dev/null || true
-  return "$rc"
+  perl -e '
+    my $secs = shift;
+    my $pid = fork();
+    if (!defined $pid) { exit 127; }
+    if ($pid == 0) { setpgrp(0, 0); exec @ARGV; exit 127; }
+    $SIG{ALRM} = sub { kill "KILL", -$pid; waitpid($pid, 0); exit 137; };
+    alarm $secs;
+    waitpid($pid, 0);
+    my $st = $?;
+    exit($st & 127 ? 128 + ($st & 127) : $st >> 8);
+  ' "$secs" "$@"
 }
 
 # 6e. Script tests — every scripts/**/*.test.js runs, not a hand-kept list that
@@ -41,11 +44,6 @@ check_script_tests() {
   local root="${REPO_TOPLEVEL:-.}"
   local f dir listing files="" rc count=0
   local failed=()
-  if [ ! -f "$root/scripts/build/local-build.test.js" ]; then
-    info "skipping script tests (checkout has no script test fixtures)"
-    record script_tests info true false "skipped: no script test fixtures" none
-    return
-  fi
   for dir in scripts parentodo-ios/scripts; do
     [ -d "$root/$dir" ] || continue
     if ! listing="$(cd "$root" && find "$dir" -name '*.test.js' -not -path '*/node_modules/*' 2>/dev/null)"; then
@@ -73,7 +71,14 @@ check_script_tests() {
 $files
 EOF
   if [ "$count" -eq 0 ]; then
-    warn "script test discovery found 0 files although fixtures exist"
+    # The preflight-doctor fixture declares itself; a real checkout that finds
+    # no tests fails instead of greening an accidental deletion.
+    if [ -n "${PREFLIGHT_TEST_TOPLEVEL:-}" ]; then
+      info "skipping script tests (fixture has no test files)"
+      record script_tests info true false "skipped: fixture has no test files" none
+      return
+    fi
+    warn "script test discovery found 0 files in a real checkout"
     record script_tests refuse false false "script test discovery found 0 files" manual
     return
   fi
