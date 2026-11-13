@@ -14,7 +14,8 @@ extension SettingView {
                         if isEditingPeriodOrder {
                             SettingActionCapsule(
                                 title: AppStrings.settings("settings.period_display.save", defaultValue: "Save"),
-                                isProminent: true
+                                isProminent: true,
+                                accessibilityIdentifier: "setting-period-save"
                             ) {
                                 savePeriodOrder()
                             }
@@ -26,6 +27,7 @@ extension SettingView {
                             }
                             .font(.zenMaruMedium(14, relativeTo: .body))
                             .foregroundColor(Color.onboardingMutedInk)
+                            .accessibilityIdentifier("setting-period-edit")
                         }
                     }
                 )
@@ -53,6 +55,7 @@ extension SettingView {
         .tint(Color.onboardingPrimaryActionBackground)
         .controlSize(.mini)
         .frame(height: DSControlHeight.row)
+        .accessibilityIdentifier(periodAccessibilityIdentifier(for: category, action: "toggle"))
     }
 
     func periodEditRow(category: TimeCategory, index: Int) -> some View {
@@ -66,7 +69,8 @@ extension SettingView {
 
             SettingOrderButton(
                 systemImage: "chevron.up",
-                accessibilityLabel: AppStrings.settings("settings.period_display.move_up", defaultValue: "Move up")
+                accessibilityLabel: AppStrings.settings("settings.period_display.move_up", defaultValue: "Move up"),
+                accessibilityIdentifier: periodAccessibilityIdentifier(for: category, action: "move-up")
             ) {
                 movePeriodCategory(at: index, offset: -1)
             }
@@ -74,13 +78,18 @@ extension SettingView {
 
             SettingOrderButton(
                 systemImage: "chevron.down",
-                accessibilityLabel: AppStrings.settings("settings.period_display.move_down", defaultValue: "Move down")
+                accessibilityLabel: AppStrings.settings("settings.period_display.move_down", defaultValue: "Move down"),
+                accessibilityIdentifier: periodAccessibilityIdentifier(for: category, action: "move-down")
             ) {
                 movePeriodCategory(at: index, offset: 1)
             }
             .disabled(index == periodOrder.count - 1)
         }
         .frame(height: DSControlHeight.row)
+    }
+
+    private func periodAccessibilityIdentifier(for category: TimeCategory, action: String) -> String {
+        "setting-period-\(action)-" + category.rawValue.lowercased().replacingOccurrences(of: " ", with: "-")
     }
 
     func beginEditingPeriodOrder() {
