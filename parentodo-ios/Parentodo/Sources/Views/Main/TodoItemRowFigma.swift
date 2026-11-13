@@ -74,7 +74,6 @@ struct TodoItemRowFigma: View {
     var body: some View {
         VStack(spacing: .zero) {
             todoRowContent
-                .accessibilityIdentifier("todo-row-\(todo.id)")
             if isExpanded {
                 expansionPanel
                 panelBottomProbe
@@ -167,6 +166,7 @@ struct TodoItemRowFigma: View {
         )
         .accessibilityAddTraits(.isButton)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("todo-row-\(todo.id)")
         .accessibilityAction { rowTapped() }
     }
 
@@ -235,6 +235,7 @@ private extension TodoItemRowFigma {
         .contentShape(Rectangle())
         .onTapGesture { if isSelectionMode { onToggleSelect?() } else { onScheduleEdit?() } }
         .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("todo-date-\(todo.id)")
         .accessibilityHint(
             isSelectionMode
                 ? AppStrings.home("home.accessibility.row.select_hint", defaultValue: "Double tap to toggle selection.")
