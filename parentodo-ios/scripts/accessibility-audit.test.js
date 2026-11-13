@@ -83,6 +83,31 @@ const ZERO_FRAME_TREE = JSON.stringify([
   },
 ]);
 
+const NO_INTERACTIVE_TREE = JSON.stringify([
+  {
+    type: "Application",
+    AXLabel: " ",
+    frame: { x: 0, y: 0, width: 402, height: 874 },
+    children: [
+      {
+        type: "StaticText",
+        AXLabel: "ParenTodo",
+        frame: { x: 16, y: 100, width: 200, height: 30 },
+        children: [],
+      },
+    ],
+  },
+]);
+
+test("fails the audit when the app drew a tree with no interactive element", (t) => {
+  const fixture = makeFixture(t, `printf '%s\\n' '${NO_INTERACTIVE_TREE}'`);
+  const result = runAudit(fixture);
+  assert.equal(result.status, 6, result.stdout + result.stderr);
+  assert.match(result.stdout, /audit saw no interactive element/);
+  assert.doesNotMatch(result.stdout, /interactive elements have identifiers/);
+  assert.equal(fs.existsSync(path.join(fixture.root, ".accessibility-audit-report.json")), false);
+});
+
 test("passes a one-element tree that has a drawn frame", (t) => {
   const fixture = makeFixture(t, `printf '%s\\n' '${ONE_ELEMENT_TREE}'`);
   const result = runAudit(fixture);
