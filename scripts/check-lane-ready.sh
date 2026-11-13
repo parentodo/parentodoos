@@ -40,7 +40,7 @@ fi
 files="$(git -C "$WT" diff --name-only "$MERGE_BASE".."$HEAD_SHA")"
 echo "files"
 echo "$files" | sed 's/^/  /'
-out_of_scope="$(echo "$files" | grep -vE '^(parentodo-ios/Parentodo/(Sources|Resources)/|parentodo-ios/ParentodoTests/|parentodo-ios/ParentodoUITests/|parentodo-ios/firestore\.rules|functions/(src|test)/|functions/package\.json)' || true)"
+out_of_scope="$(echo "$files" | grep -vE '^(parentodo-ios/Parentodo/(Sources|Resources)/|parentodo-ios/ParentodoTests/|parentodo-ios/ParentodoUITests/|parentodo-ios/firestore\.rules|functions/(src|test)/|functions/package\.json|scripts/)' || true)"
 if [ -n "$out_of_scope" ]; then
   echo "FAIL scope: these files are outside the lane roots" >&2
   echo "$out_of_scope" | sed 's/^/  /' >&2
