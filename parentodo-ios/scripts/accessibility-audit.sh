@@ -15,6 +15,7 @@
 #   4 = axe output was not JSON
 #   5 = the app did not render: no element has a non-zero frame
 #   6 = the tree has no interactive element, so 0/0 would read as a pass
+#   7 = interactive elements are missing accessibilityIdentifier (report written)
 # Any non-zero exit means the gate must not pass.
 set -euo pipefail
 
@@ -170,6 +171,7 @@ else:
         print(f"   • {e['type']} at {loc}: {desc}")
     if missing_n > 10:
         print(f"   ... and {missing_n - 10} more")
+    sys.exit(7)
 PYEOF
 
 echo "📄 [A11y Audit] Report saved to $REPORT_FILE"
