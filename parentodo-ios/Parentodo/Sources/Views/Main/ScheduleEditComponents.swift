@@ -70,6 +70,7 @@ struct ScheduleStepperContent: View {
                     background: .stroke(Color.gray.opacity(0.3)),
                     action: viewModel.resetShift
                 )
+                .accessibilityIdentifier("schedule-edit-reset")
             }
             Spacer()
         }
