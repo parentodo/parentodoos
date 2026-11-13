@@ -14,6 +14,7 @@
 #   3 = axe describe-ui failed
 #   4 = axe output was not JSON
 #   5 = the app did not render: no element has a non-zero frame
+#   6 = the tree has no interactive element, so 0/0 would read as a pass
 # Any non-zero exit means the gate must not pass.
 set -euo pipefail
 
@@ -128,6 +129,12 @@ for root in ui_tree:
 if not drawn:
     print("⚠️  [A11y Audit] audit did not render: no element has a non-zero frame. Check the simulator screen and app log, then retry.")
     sys.exit(5)
+
+# A drawn tree with no interactive element means the scan missed the screen or the
+# app has not rendered its content yet. Reporting 0/0 would read as full coverage.
+if not all_interactive:
+    print("⚠️  [A11y Audit] audit saw no interactive element: the tree has no Button, TextField, SecureTextField, Toggle, Slider, Picker or DatePicker. Check the simulator screen and app log, then retry.")
+    sys.exit(6)
 
 missing = [e for e in all_interactive if not e['has_identifier']]
 covered = [e for e in all_interactive if e['has_identifier']]
