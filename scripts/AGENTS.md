@@ -20,6 +20,17 @@
 - `check-review-receipts.sh <base>..<head>`: 훅을 쓸 수 없는 CI/`--no-verify` 경로에서 같은 검증을 수행한다. 리뷰 영수증을 다른 체크아웃에서 가져올 때는 `PARENTODO_REVIEW_RECEIPTS_DIR`을 쓴다.
 - **영수증 순서 규칙**: 영수증의 base 는 그 레인 head 의 **조상**이어야 검증을 통과한다. 그러므로 `git merge dev/build` → 병합된 트리에서 green → `record --range dev/build..HEAD` 순서를 지킨다. 병합 전에 기록하면 형식은 맞지만 존재하지 않는 diff 범위를 주장해 훅이 거부한다(2026-11-12 `birth` 레인에서 실제 발생). dev/build 가 여러 번 움직이는 병렬 라운드에서 이 순서를 어기기 쉽다.
 - `xcodebuild-test.sh`: 지정 테스트 실행의 유일한 통로. `-only-testing:Target/Suite` 의 Suite 를 `parentodo-ios/ParentodoTests` 의 실제 struct/class 이름과 대조해 매칭이 없으면 exit 4 로 멈추고 가까운 이름을 제시한다. 같은 DerivedData 를 쓰는 살아있는 xcodebuild 가 있으면 exit 3, 로그에 실행 개수가 없거나 0이면 exit 5. 성공하면 `EXECUTED=<n> RESULT=pass|fail` 을 출력한다. 테스트는 `scripts/xcodebuild-test.test.js`.
+- `check-lane-ready.sh`: 레인 머지 가능 여부를 영수증·리포트·diff 범위로 판정한다. 시작 전에 `dispatch-lane.sh`가 남긴 ready 마커가 없거나 그 시작 SHA가 레인 head의 조상이 아니면 `MISSING-READY-MARKER`로 거부한다.
+- `dispatch-lane.sh`: 레인을 시작하는 유일한 통로. `dev/build`에서 worktree를 만들고 Orca 터미널에 에이전트를 띄운 뒤 spec을 보내고, 팬이 셸이 아니라 에이전트 프롬프트일 때만 `.omo/lanes/<lane>.ready`를 쓴다.
+
+## 레인 시작
+
+`scripts/dispatch-lane.sh <lane> [--spec <file>]` 로만 레인을 시작한다. 스크립트는 `dev/build`에서 worktree를 만들고 Orca 터미널에서 에이전트를 띄운다. 에이전트가 실제로 프롬프트를 잡은 것을 확인하기 전에는 ready 마커를 쓰지 않는다.
+
+- 마커: `<worktree>/.omo/lanes/<lane>.ready` 에 `handle=`, `start_sha=`, `started_at=` 세 줄.
+- 셸 팬이면 에이전트를 한 번 시작하고 spec을 한 번 다시 보낸 뒤 재확인한다. 그래도 셸이면 팬의 마지막 줄과 함께 exit 1 하며, 마커는 남지 않는다.
+- `check-lane-ready.sh` 는 마커가 없거나 `start_sha` 가 레인 head의 조상이 아니면 `MISSING-READY-MARKER` 로 거부한다. 영수증/리포트/범위 검사는 그대로다.
+- 테스트: `node --test scripts/dispatch-lane.test.js scripts/check-lane-ready.test.js`.
 
 ## 규칙
 
