@@ -32,12 +32,19 @@ final class UserFlowUITests: LoginUITestBase {
             id: "todo-completion-date-save",
             timeout: 10
         )
+        let undo = app.buttons["todo-completion-undo-button"]
+        let toastAppeared = expectation(
+            for: NSPredicate(format: "exists == true"),
+            evaluatedWith: undo
+        )
         save.tap()
+        wait(for: [toastAppeared], timeout: 30)
+        capture("flow-toast")
 
-        let undo = require(
+        require(
             app.buttons["todo-completion-undo-button"],
             id: "todo-completion-undo-button",
-            timeout: 30
+            timeout: 10
         )
         capture("flow-completed-toast")
 
