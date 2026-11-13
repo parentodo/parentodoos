@@ -8,6 +8,14 @@ extension HomeView {
             }
     }
 
+    var populatedHomeCategories: [TimeCategory] {
+        Self.populatedCategories(in: store)
+    }
+
+    static func populatedCategories(in store: FamilyDataStore) -> [TimeCategory] {
+        store.visibleHomeCategories.filter { !store.todosFor($0).isEmpty }
+    }
+
     var todoScrollView: some View {
         GeometryReader { viewport in
             ScrollViewReader { proxy in
@@ -47,7 +55,7 @@ extension HomeView {
                 }
                 notificationTargetRow(proxy)
                 rescheduleSection(proxy)
-                ForEach(store.visibleHomeCategories) { category in
+                ForEach(populatedHomeCategories) { category in
                     VStack(spacing: 0) {
                         timeSection(category, items: store.todosFor(category), proxy: proxy)
                     }
