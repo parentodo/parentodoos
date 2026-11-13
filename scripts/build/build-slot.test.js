@@ -1,0 +1,600 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { execFileSync, spawn, spawnSync } = require("node:child_process");
+const { once } = require("node:events");
+const test = require("node:test");
+
+const scriptPath = path.join(__dirname, "build-slot.sh");
+const UDID = "11111111-2222-3333-4444-555555555555";
+const OTHER_UDID = "66666666-7777-8888-9999-000000000000";
+
+const SIMCTL_JSON = {
+  devices: {
+    "com.apple.CoreSimulator.SimRuntime.iOS-18-0": [
+      { udid: "aaaaaaaa-1111-1111-1111-111111111111", isAvailable: true, state: "Booted", name: "iPhone 16",
+        deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-16" },
+      { udid: UDID, isAvailable: true, state: "Shutdown", name: "iPhone 15",
+        deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-15" },
+      { udid: OTHER_UDID, isAvailable: true, state: "Shutdown", name: "iPhone SE",
+        deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-SE" },
+      { udid: "bbbbbbbb-1111-1111-1111-111111111111", isAvailable: true, state: "Shutdown", name: "iPad Pro",
+        deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPad-Pro" },
+    ],
+  },
+};
+
+function derivedPath(fixture, slot) { return path.join(fixture.derivedRoot, `wt-${path.basename(fixture.repo)}-slot${slot}`); }
+
+function makeFixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-build-slot-test-"));
+  const repo = path.join(root, `repo-${path.basename(root)}`);
+  const stateDir = path.join(root, "state");
+  const binDir = path.join(root, "bin");
+  const scripts = path.join(repo, "scripts", "build");
+  fs.mkdirSync(scripts, { recursive: true });
+  fs.mkdirSync(binDir, { recursive: true });
+  fs.copyFileSync(scriptPath, path.join(scripts, "build-slot.sh"));
+  fs.copyFileSync(path.join(__dirname, "build-paths.sh"), path.join(scripts, "build-paths.sh"));
+  execFileSync("git", ["init", "-q", repo], { stdio: "ignore" });
+  const volume = path.join(root, "build-volume"); fs.mkdirSync(volume, { recursive: true });
+  const simctl = path.join(root, "simctl.json");
+  fs.writeFileSync(simctl, JSON.stringify(SIMCTL_JSON));
+
+  fs.writeFileSync(path.join(binDir, "lsof"), "#!/bin/bash\nexit 1\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(binDir, "ps"), '#!/bin/bash\ncase "$*" in *"-o ppid="*|*"-o command="*) exec /bin/ps "$@";; esac\nif [ -n "${FAKE_PS_OUTPUT:-}" ]; then printf "%s\\n" "$FAKE_PS_OUTPUT"; fi\nexit 0\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(binDir, "xcrun"), '#!/bin/bash\nif [ -n "${FAKE_SIMCTL_JSON:-}" ]; then cat "$FAKE_SIMCTL_JSON"; exit 0; fi\nexit 1\n', { mode: 0o755 });
+
+  const fixture = { root, repo, stateDir, binDir, simctl, volume, derivedRoot: path.join(volume, "DerivedData"), script: path.join(scripts, "build-slot.sh") };
+  t.after(() => { for (let slot = 1; slot <= 4; slot += 1) fs.rmSync(derivedPath(fixture, slot), { recursive: true, force: true }); fs.rmSync(root, { recursive: true, force: true }); });
+  return fixture;
+}
+
+function envFor(fixture, extra = {}) {
+  const base = { ...process.env, PATH: `${fixture.binDir}:${process.env.PATH}`, PARENTODO_BUILD_SLOT_STATE_DIR: fixture.stateDir,
+    PARENTODO_BUILD_VOLUME_ROOT: fixture.volume, PARENTODO_BUILD_SLOTS: "", PARENTODO_BUILD_SLOT_MIN_FREE_GB: "", FAKE_PS_OUTPUT: "", FAKE_SIMCTL_JSON: "" };
+  return { ...base, ...extra };
+}
+
+function run(fixture, args, extraEnv = {}) {
+  return spawnSync("bash", [fixture.script, ...args], { encoding: "utf8", env: envFor(fixture, extraEnv) });
+}
+
+function slotStates(fixture) {
+  const result = run(fixture, ["status", "--json"]);
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout).slots;
+}
+
+function shq(value) { return `'${value.replace(/'/g, "'\\''")}'`; }
+
+function startLane(fixture, holdSeconds, extraEnv = {}) {
+  const script = shq(fixture.script);
+  const command = [
+    `eval "$(${script} acquire)"`,
+    `if [ -z "\${BUILD_SLOT:-}" ]; then echo 'lane acquire failed' >&2; exit 1; fi`,
+    `printf 'BUILD_SLOT=%s\\n' "$BUILD_SLOT"`,
+    `printf 'PARENTODO_EMULATOR_PORT_OFFSET=%s\\n' "$PARENTODO_EMULATOR_PORT_OFFSET"`,
+    `printf 'XCODEBUILD_DERIVED_DATA_PATH=%s\\n' "$XCODEBUILD_DERIVED_DATA_PATH"`,
+    `printf 'READY\\n' >&2`,
+    `sleep ${holdSeconds}`,
+  ].join("; ");
+  const child = spawn("bash", ["-c", command], {
+    env: envFor(fixture, extraEnv),
+    stdio: ["ignore", "pipe", "pipe"],
+    detached: true,
+  });
+  let stdout = "";
+  let stderr = "";
+  let markReady;
+  const ready = new Promise((resolve, reject) => {
+    markReady = resolve;
+    child.on("exit", (code) => {
+      if (!stderr.includes("READY\n")) reject(new Error(`lane exited ${code} before READY: ${stderr}`));
+    });
+  });
+  child.stdout.on("data", (chunk) => { stdout += chunk.toString(); });
+  child.stderr.on("data", (chunk) => { stderr += chunk.toString(); if (stderr.includes("READY\n")) markReady(); });
+  return { child, ready, stdout: () => stdout, stderr: () => stderr };
+}
+
+function stopLane(lane, signal = "SIGKILL") {
+  try { process.kill(-lane.child.pid, signal); } catch (error) { if (error.code !== "ESRCH") throw error; }
+}
+
+function parseAssignments(stdout) {
+  const values = {};
+  for (const line of stdout.trim().split("\n")) { const match = /^([A-Z_]+)=(.*)$/.exec(line); assert.ok(match, `unexpected stdout line: ${line}`); values[match[1]] = match[2]; }
+  return values;
+}
+
+function readField(fixture, slot, field) {
+  return fs.readFileSync(path.join(fixture.stateDir, `slot-${slot}`, field), "utf8").trim();
+}
+
+function writeSlot(fixture, slot, fields) {
+  const dir = path.join(fixture.stateDir, `slot-${slot}`);
+  fs.mkdirSync(dir, { recursive: true });
+  for (const [field, value] of Object.entries(fields)) fs.writeFileSync(path.join(dir, field), `${value}\n`);
+}
+
+function assertAlivePid(pid) {
+  assert.match(String(pid), /^[0-9]+$/, `owner is not a pid: ${pid}`);
+  assert.doesNotThrow(() => process.kill(Number(pid), 0), `owner pid ${pid} is not alive`);
+}
+
+function deadPid() { const result = spawnSync("true", [], { stdio: "ignore" }); assert.ok(result.pid > 0, "could not spawn a throwaway process"); return result.pid; }
+
+test("acquire prints the four assignments and creates slot 1", (t) => {
+  const fixture = makeFixture(t);
+  const result = run(fixture, ["acquire", "--simulator", UDID]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(
+    result.stdout,
+    [
+      "BUILD_SLOT=1",
+      "PARENTODO_EMULATOR_PORT_OFFSET=10",
+      `PARENTODO_SIMULATOR_ID=${UDID}`,
+      `XCODEBUILD_DERIVED_DATA_PATH=${derivedPath(fixture, 1)}`,
+    ].join("\n") + "\n",
+  );
+
+  assert.equal(readField(fixture, 1, "offset"), "10");
+  assert.equal(readField(fixture, 1, "simulator"), UDID);
+  assert.equal(readField(fixture, 1, "derived_data"), derivedPath(fixture, 1));
+  assert.equal(readField(fixture, 1, "repo"), fs.realpathSync(fixture.repo));
+  assert.match(readField(fixture, 1, "acquired_at"), /^[0-9]+$/);
+  assertAlivePid(readField(fixture, 1, "owner"));
+  assert.equal(fs.existsSync(path.join(fixture.stateDir, "lock")), false, "lock was not released");
+});
+
+test("a second acquire takes slot 2 with another offset and derived data path", (t) => {
+  const fixture = makeFixture(t);
+  assert.equal(run(fixture, ["acquire", "--simulator", UDID]).status, 0);
+
+  const second = run(fixture, ["acquire", "--simulator", UDID]);
+  assert.equal(second.status, 0, second.stderr);
+  const values = parseAssignments(second.stdout);
+  assert.equal(values.BUILD_SLOT, "2");
+  assert.equal(values.PARENTODO_EMULATOR_PORT_OFFSET, "20");
+  assert.equal(values.XCODEBUILD_DERIVED_DATA_PATH, derivedPath(fixture, 2));
+  assert.notEqual(values.XCODEBUILD_DERIVED_DATA_PATH, derivedPath(fixture, 1));
+  assert.equal(readField(fixture, 2, "offset"), "20");
+});
+
+test("a third acquire at --slots 2 exits 2 and leaves both slots intact", (t) => {
+  const fixture = makeFixture(t);
+  assert.equal(run(fixture, ["acquire", "--simulator", UDID]).status, 0);
+  assert.equal(run(fixture, ["acquire", "--simulator", UDID]).status, 0);
+
+  const third = run(fixture, ["acquire", "--slots", "2", "--simulator", UDID]);
+  assert.equal(third.status, 2, third.stdout + third.stderr);
+  assert.match(third.stderr, /no free build slot/);
+  assert.equal(third.stdout, "");
+  assert.ok(fs.existsSync(path.join(fixture.stateDir, "slot-1")));
+  assert.ok(fs.existsSync(path.join(fixture.stateDir, "slot-2")));
+  assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-3")), false);
+});
+
+test("acquire through command substitution leases to the calling shell", (t) => {
+  const fixture = makeFixture(t);
+  const command = `eval "$(${shq(fixture.script)} acquire)"; ${shq(fixture.script)} status --json`;
+  const result = spawnSync("bash", ["-c", command], {
+    encoding: "utf8",
+    env: envFor(fixture, { FAKE_SIMCTL_JSON: fixture.simctl }),
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const status = JSON.parse(result.stdout);
+  assert.equal(status.slots[0].state, "leased");
+  assert.equal(status.slots[0].offset, 10);
+  assert.equal(status.slots[0].owner_parent, result.pid);
+  assert.equal(readField(fixture, 1, "owner_parent"), String(result.pid));
+  assert.notEqual(readField(fixture, 1, "owner"), String(result.pid));
+});
+
+test("a command-substitution lease survives its shell and frees after it exits", async (t) => {
+  const fixture = makeFixture(t);
+  const lane = startLane(fixture, 300, { FAKE_SIMCTL_JSON: fixture.simctl });
+  t.after(() => stopLane(lane));
+  await lane.ready;
+
+  assert.equal(slotStates(fixture)[0].state, "leased");
+  assert.equal(readField(fixture, 1, "owner_parent"), String(lane.child.pid));
+
+  stopLane(lane, "SIGTERM");
+  await once(lane.child, "exit");
+
+  const after = run(fixture, ["acquire", "--slots", "1", "--simulator", UDID]);
+  assert.equal(after.status, 0, after.stdout + after.stderr);
+  assert.equal(parseAssignments(after.stdout).BUILD_SLOT, "1");
+});
+
+test("two command-substitution lanes take different slots, offsets and derived data", async (t) => {
+  const fixture = makeFixture(t);
+  const env = { FAKE_SIMCTL_JSON: fixture.simctl };
+  const lanes = [startLane(fixture, 2, env), startLane(fixture, 2, env)];
+  t.after(() => lanes.forEach((lane) => stopLane(lane)));
+  await Promise.all(lanes.map((lane) => lane.ready));
+  const exits = await Promise.all(lanes.map((lane) => once(lane.child, "exit")));
+  for (let index = 0; index < lanes.length; index += 1) {
+    assert.equal(exits[index][0], 0, lanes[index].stderr());
+  }
+
+  const leases = lanes
+    .map((lane) => parseAssignments(lane.stdout()))
+    .sort((left, right) => Number(left.BUILD_SLOT) - Number(right.BUILD_SLOT));
+  assert.deepEqual(leases.map((lease) => lease.BUILD_SLOT), ["1", "2"]);
+  assert.deepEqual(leases.map((lease) => lease.PARENTODO_EMULATOR_PORT_OFFSET), ["10", "20"]);
+  assert.equal(leases[0].XCODEBUILD_DERIVED_DATA_PATH, derivedPath(fixture, 1));
+  assert.equal(leases[1].XCODEBUILD_DERIVED_DATA_PATH, derivedPath(fixture, 2));
+  assert.notEqual(leases[0].XCODEBUILD_DERIVED_DATA_PATH, leases[1].XCODEBUILD_DERIVED_DATA_PATH);
+});
+
+test("a third command-substitution acquire exits 2 while two lanes hold", async (t) => {
+  const fixture = makeFixture(t);
+  const env = { FAKE_SIMCTL_JSON: fixture.simctl };
+  const lanes = [startLane(fixture, 300, env), startLane(fixture, 300, env)];
+  t.after(() => lanes.forEach((lane) => stopLane(lane)));
+  await Promise.all(lanes.map((lane) => lane.ready));
+
+  const third = run(fixture, ["acquire"], { FAKE_SIMCTL_JSON: fixture.simctl });
+  assert.equal(third.status, 2, third.stdout + third.stderr);
+  assert.match(third.stderr, /no free build slot/);
+  assert.equal(third.stdout, "");
+  assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-3")), false);
+
+  lanes.forEach((lane) => stopLane(lane, "SIGTERM"));
+  await Promise.all(lanes.map((lane) => once(lane.child, "exit")));
+});
+
+test("acquire exits 2 when every emulator port set is listening", (t) => {
+  const fixture = makeFixture(t);
+  fs.writeFileSync(path.join(fixture.binDir, "lsof"), '#!/bin/bash\nprintf "99\\n"\n', { mode: 0o755 });
+
+  const result = run(fixture, ["acquire", "--simulator", UDID]);
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stderr, /no free emulator port offset/);
+  assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-1")), false);
+});
+
+test("a slot whose owner pid is dead is reclaimed", (t) => {
+  const fixture = makeFixture(t);
+  const stale = deadPid();
+  writeSlot(fixture, 1, {
+    owner: stale,
+    repo: fs.realpathSync(fixture.repo),
+    offset: 40,
+    simulator: OTHER_UDID,
+    derived_data: derivedPath(fixture, 1),
+    acquired_at: 1,
+  });
+
+  const result = run(fixture, ["acquire", "--slots", "1", "--simulator", UDID]);
+  assert.equal(result.status, 0, result.stderr);
+  const values = parseAssignments(result.stdout);
+  assert.equal(values.BUILD_SLOT, "1");
+  assert.equal(values.PARENTODO_EMULATOR_PORT_OFFSET, "10");
+  assertAlivePid(readField(fixture, 1, "owner"));
+  assert.notEqual(readField(fixture, 1, "owner"), String(stale));
+  assert.match(readField(fixture, 1, "acquired_at"), /^[0-9]+$/);
+});
+
+test("a partially written slot record is reported free and reclaimed by acquire", (t) => {
+  const fixture = makeFixture(t);
+  writeSlot(fixture, 1, { repo: fs.realpathSync(fixture.repo) });
+
+  assert.equal(slotStates(fixture)[0].state, "free");
+
+  const acquired = run(fixture, ["acquire", "--slots", "1", "--simulator", UDID]);
+  assert.equal(acquired.status, 0, acquired.stdout + acquired.stderr);
+  const values = parseAssignments(acquired.stdout);
+  assert.equal(values.BUILD_SLOT, "1");
+  assert.equal(values.PARENTODO_EMULATOR_PORT_OFFSET, "10");
+  assertAlivePid(readField(fixture, 1, "owner"));
+  assert.equal(readField(fixture, 1, "simulator"), UDID);
+  assert.equal(readField(fixture, 1, "offset"), "10");
+});
+
+test("acquire leaves no temporary slot directory in the state dir", (t) => {
+  const fixture = makeFixture(t);
+  const result = run(fixture, ["acquire", "--simulator", UDID]);
+  assert.equal(result.status, 0, result.stderr);
+  const leftovers = fs.readdirSync(fixture.stateDir).filter((name) => name.startsWith(".slot-"));
+  assert.deepEqual(leftovers, []);
+});
+
+test("release removes the record and the derived data directory", (t) => {
+  const fixture = makeFixture(t);
+  assert.equal(run(fixture, ["acquire", "--simulator", UDID]).status, 0);
+  const derived = derivedPath(fixture, 1);
+  fs.mkdirSync(derived, { recursive: true });
+  fs.writeFileSync(path.join(derived, "build.db"), Buffer.alloc(2 * 1024 * 1024));
+  assert.ok(fs.existsSync(derived));
+
+  const result = run(fixture, ["release"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /slot 1/);
+  const megabytes = /(\d+) MB reclaimed/.exec(result.stdout);
+  assert.ok(megabytes, `no reclaimed size in: ${result.stdout}`);
+  assert.ok(Number(megabytes[1]) >= 1, `unexpected reclaimed size: ${result.stdout}`);
+  assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-1")), false);
+  assert.equal(fs.existsSync(derived), false);
+});
+
+test("acquire and release in one bash -c free the slot and its derived data", (t) => {
+  const fixture = makeFixture(t);
+  const command = [
+    `eval "$(${shq(fixture.script)} acquire)"`,
+    `mkdir -p "$XCODEBUILD_DERIVED_DATA_PATH"`,
+    `head -c 4000000 /dev/zero > "$XCODEBUILD_DERIVED_DATA_PATH/build.db"`,
+    `${shq(fixture.script)} release`,
+    `printf 'RELEASE_RC=%s\\n' $?`,
+  ].join("; ");
+  const result = spawnSync("bash", ["-c", command], {
+    encoding: "utf8",
+    env: envFor(fixture, { FAKE_SIMCTL_JSON: fixture.simctl }),
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /released slot 1/);
+  const megabytes = /(\d+) MB reclaimed/.exec(result.stdout);
+  assert.ok(megabytes, `no reclaimed size in: ${result.stdout}`);
+  assert.ok(Number(megabytes[1]) >= 1, `unexpected reclaimed size: ${result.stdout}`);
+  assert.match(result.stdout, /RELEASE_RC=0/);
+  assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-1")), false);
+  assert.equal(fs.existsSync(derivedPath(fixture, 1)), false);
+});
+
+test("release without --slot frees only the shell that acquired the slot", async (t) => {
+  const fixture = makeFixture(t);
+  const env = { FAKE_SIMCTL_JSON: fixture.simctl };
+  const first = startLane(fixture, 300, env);
+  t.after(() => stopLane(first));
+  await first.ready;
+  assert.equal(parseAssignments(first.stdout()).BUILD_SLOT, "1");
+
+  const command = [
+    `eval "$(${shq(fixture.script)} acquire)"`,
+    `printf 'SECOND_SLOT=%s\\n' "$BUILD_SLOT"`,
+    `mkdir -p "$XCODEBUILD_DERIVED_DATA_PATH"`,
+    `printf 'x\\n' > "$XCODEBUILD_DERIVED_DATA_PATH/build.db"`,
+    `${shq(fixture.script)} release`,
+    `printf 'RELEASE_RC=%s\\n' $?`,
+  ].join("; ");
+  const second = spawnSync("bash", ["-c", command], { encoding: "utf8", env: envFor(fixture, env) });
+
+  assert.equal(second.status, 0, second.stderr);
+  assert.match(second.stdout, /SECOND_SLOT=2/);
+  assert.match(second.stdout, /released slot 2/);
+  assert.match(second.stdout, /RELEASE_RC=0/);
+  assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-2")), false);
+  assert.equal(fs.existsSync(derivedPath(fixture, 2)), false);
+  assert.ok(fs.existsSync(path.join(fixture.stateDir, "slot-1")), "first slot record was removed");
+
+  const slots = slotStates(fixture);
+  assert.equal(slots[0].state, "leased");
+  assert.equal(slots[1].state, "free");
+});
+
+test("release reports 0 MB for a derived data path outside the slot pattern", (t) => {
+  const fixture = makeFixture(t);
+  const unrelated = "/tmp/wt-unrelated-slot1";
+  fs.rmSync(unrelated, { recursive: true, force: true });
+  t.after(() => fs.rmSync(unrelated, { recursive: true, force: true }));
+  fs.mkdirSync(unrelated, { recursive: true });
+  fs.writeFileSync(path.join(unrelated, "build.db"), Buffer.alloc(1024 * 1024));
+  writeSlot(fixture, 1, {
+    owner: process.pid,
+    owner_parent: process.ppid,
+    repo: fs.realpathSync(fixture.repo),
+    offset: 10,
+    simulator: UDID,
+    derived_data: unrelated,
+    acquired_at: Math.floor(Date.now() / 1000),
+  });
+
+  const result = run(fixture, ["release", "--slot", "1"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /released slot 1, 0 MB reclaimed/);
+  assert.doesNotMatch(result.stdout, /1 MB reclaimed/);
+  assert.match(result.stderr, /not deleting unverified derived data path: \/tmp\/wt-unrelated-slot1/);
+  assert.ok(fs.existsSync(unrelated), "unrelated derived data was deleted");
+  assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-1")), false);
+});
+
+test("release --keep-derived-data keeps the derived data directory", (t) => {
+  const fixture = makeFixture(t);
+  assert.equal(run(fixture, ["acquire", "--simulator", UDID]).status, 0);
+  const derived = derivedPath(fixture, 1);
+  fs.mkdirSync(derived, { recursive: true });
+  fs.writeFileSync(path.join(derived, "build.db"), "kept\n");
+
+  const result = run(fixture, ["release", "--slot", "1", "--keep-derived-data"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /slot 1/);
+  assert.match(result.stdout, /0 MB reclaimed/);
+  assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-1")), false);
+  assert.ok(fs.existsSync(derived), "derived data was deleted");
+});
+
+test("release refuses with exit 5 while a live xcodebuild uses the slot", (t) => {
+  const fixture = makeFixture(t);
+  assert.equal(run(fixture, ["acquire", "--simulator", UDID]).status, 0);
+  const derived = derivedPath(fixture, 1);
+  fs.mkdirSync(derived, { recursive: true });
+
+  const result = run(fixture, ["release", "--slot", "1"], {
+    FAKE_PS_OUTPUT: `4242 xcodebuild -derivedDataPath ${derived} build`,
+  });
+  assert.equal(result.status, 5, result.stdout + result.stderr);
+  assert.match(result.stderr, /live xcodebuild/);
+  assert.ok(fs.existsSync(path.join(fixture.stateDir, "slot-1")), "record was removed");
+  assert.ok(fs.existsSync(derived), "derived data was removed");
+});
+
+test("status --json reports the leased slot and the free ones", (t) => {
+  const fixture = makeFixture(t);
+  const acquired = parseAssignments(run(fixture, ["acquire", "--simulator", UDID]).stdout);
+
+  const result = run(fixture, ["status", "--json"]);
+  assert.equal(result.status, 0, result.stderr);
+  const status = JSON.parse(result.stdout);
+  assert.equal(status.max, 2);
+  assert.equal(status.slots.length, 2);
+  const [first, second] = status.slots;
+  assert.equal(first.index, 1);
+  assert.equal(first.state, "leased");
+  assert.equal(first.offset, 10);
+  assert.equal(first.simulator, UDID);
+  assert.equal(first.derived_data, derivedPath(fixture, 1));
+  assert.equal(first.repo, fs.realpathSync(fixture.repo));
+  assert.equal(typeof first.pid, "number");
+  assert.equal(typeof first.age_seconds, "number");
+  assert.equal(second.index, 2);
+  assert.equal(second.state, "free");
+  assert.equal(acquired.BUILD_SLOT, "1");
+
+  const text = run(fixture, ["status"]);
+  assert.equal(text.status, 0, text.stderr);
+  assert.match(text.stdout, /^slot 1\s+leased\s+pid [0-9]+/m);
+  assert.match(text.stdout, /^slot 2\s+free\s+pid -/m);
+});
+
+test("acquire exits 3 when the disk guard cannot be satisfied", (t) => {
+  const fixture = makeFixture(t);
+  const result = run(fixture, ["acquire", "--simulator", UDID], {
+    PARENTODO_BUILD_SLOT_MIN_FREE_GB: "1000000000",
+  });
+  assert.equal(result.status, 3, result.stdout + result.stderr);
+  assert.match(result.stderr, /GB free on .*DerivedData/);
+  assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-1")), false);
+});
+
+test("release is idempotent for an absent slot", (t) => {
+  const fixture = makeFixture(t);
+  const result = run(fixture, ["release", "--slot", "2"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, "");
+});
+
+test("acquire --json prints the lease as JSON", (t) => {
+  const fixture = makeFixture(t);
+  const result = run(fixture, ["acquire", "--json", "--simulator", UDID]);
+  assert.equal(result.status, 0, result.stderr);
+  const lease = JSON.parse(result.stdout);
+  assert.deepEqual(lease, {
+    slot: 1,
+    port_offset: 10,
+    simulator_id: UDID,
+    derived_data: derivedPath(fixture, 1),
+  });
+});
+
+test("acquire without --simulator skips Booted and claimed iPhones", (t) => {
+  const fixture = makeFixture(t);
+  const listing = path.join(fixture.root, "simctl.json");
+  fs.writeFileSync(listing, JSON.stringify(SIMCTL_JSON));
+  const simctlEnv = { FAKE_SIMCTL_JSON: listing };
+
+  const first = run(fixture, ["acquire"], simctlEnv);
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(parseAssignments(first.stdout).PARENTODO_SIMULATOR_ID, UDID);
+
+  const second = run(fixture, ["acquire"], simctlEnv);
+  assert.equal(second.status, 0, second.stderr);
+  assert.equal(parseAssignments(second.stdout).PARENTODO_SIMULATOR_ID, OTHER_UDID);
+
+  const third = run(fixture, ["acquire", "--slots", "3"], simctlEnv);
+  assert.equal(third.status, 2, third.stdout + third.stderr);
+  assert.match(third.stderr, /no free iPhone simulator/);
+  assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-3")), false);
+});
+
+test("run exports the leased slot to the command and frees it afterwards", (t) => {
+  const fixture = makeFixture(t);
+  const result = run(fixture, ["run", "--", "printenv", "BUILD_SLOT"], { FAKE_SIMCTL_JSON: fixture.simctl });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(result.stdout, "1\n");
+  assert.equal(slotStates(fixture)[0].state, "free");
+});
+
+test("run returns the command exit status and still frees the slot", (t) => {
+  const fixture = makeFixture(t);
+  const result = run(fixture, ["run", "--", "sh", "-c", "exit 7"], { FAKE_SIMCTL_JSON: fixture.simctl });
+  assert.equal(result.status, 7, result.stdout + result.stderr);
+  assert.equal(slotStates(fixture)[0].state, "free");
+});
+
+test("run --keep-derived-data keeps the derived data and frees the slot", (t) => {
+  const fixture = makeFixture(t);
+  const r = run(fixture, ["run", "--keep-derived-data", "--", "sh", "-c", 'mkdir -p "$XCODEBUILD_DERIVED_DATA_PATH"'], { FAKE_SIMCTL_JSON: fixture.simctl });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(fs.existsSync(derivedPath(fixture, 1)), "slot derived data was deleted");
+  assert.equal(slotStates(fixture)[0].state, "free");
+});
+
+test("run --keep-derived-data still frees the slot when the command fails", (t) => {
+  const fixture = makeFixture(t);
+  const r = run(fixture, ["run", "--keep-derived-data", "--", "sh", "-c", 'mkdir -p "$XCODEBUILD_DERIVED_DATA_PATH"; exit 7'], { FAKE_SIMCTL_JSON: fixture.simctl });
+  assert.equal(r.status, 7, r.stdout + r.stderr);
+  assert.ok(fs.existsSync(derivedPath(fixture, 1)), "kept derived data was deleted");
+  assert.equal(slotStates(fixture)[0].state, "free");
+});
+
+test("a plain run deletes the slot derived data", (t) => {
+  const fixture = makeFixture(t);
+  const r = run(fixture, ["run", "--", "sh", "-c", 'mkdir -p "$XCODEBUILD_DERIVED_DATA_PATH"'], { FAKE_SIMCTL_JSON: fixture.simctl });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(fs.existsSync(derivedPath(fixture, 1)), false, "slot derived data survived a plain run");
+  assert.equal(slotStates(fixture)[0].state, "free");
+});
+
+test("run keeps an explicit caller simulator and derived data path", (t) => {
+  const fixture = makeFixture(t);
+  const derived = path.join(fixture.root, "caller-dd");
+  const env = { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: OTHER_UDID, XCODEBUILD_DERIVED_DATA_PATH: derived };
+  const r = run(fixture, ["run", "--", "sh", "-c", 'printf "%s|%s\\n" "$PARENTODO_SIMULATOR_ID" "$XCODEBUILD_DERIVED_DATA_PATH"'], env);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout, `${OTHER_UDID}|${derived}\n`);
+  assert.equal(slotStates(fixture)[0].state, "free");
+});
+
+test("run without -- and a command exits 4", (t) => {
+  const fixture = makeFixture(t);
+  for (const args of [["run"], ["run", "--"], ["run", "printenv", "BUILD_SLOT"]]) {
+    const result = run(fixture, args);
+    assert.equal(result.status, 4, `${args.join(" ")} exited ${result.status}`);
+  }
+  assert.equal(fs.existsSync(fixture.stateDir), false, "a usage error created slot state");
+});
+
+test("status sees the slot leased while run holds it", async (t) => {
+  const fixture = makeFixture(t);
+  const child = spawn("bash", [fixture.script, "run", "--", "sh", "-c", "printf 'READY\\n'; sleep 300"], {
+    env: envFor(fixture, { FAKE_SIMCTL_JSON: fixture.simctl }), stdio: ["ignore", "pipe", "pipe"], detached: true,
+  });
+  t.after(() => { try { process.kill(-child.pid, "SIGKILL"); } catch (error) { if (error.code !== "ESRCH") throw error; } });
+  let stdout = "";
+  let stderr = "";
+  let markReady;
+  const ready = new Promise((resolve, reject) => {
+    markReady = resolve;
+    child.on("exit", (code) => reject(new Error(`run exited ${code} before READY: ${stderr}`)));
+  });
+  child.stdout.on("data", (chunk) => { stdout += chunk.toString(); if (stdout.includes("READY\n")) markReady(); });
+  child.stderr.on("data", (chunk) => { stderr += chunk.toString(); });
+  await ready;
+  assert.equal(slotStates(fixture)[0].state, "leased");
+  const exited = once(child, "exit");
+  process.kill(-child.pid, "SIGTERM");
+  const [code] = await exited;
+  assert.equal(code, 143, stderr);
+  assert.equal(slotStates(fixture)[0].state, "free");
+});
+
+test("usage errors exit 4", (t) => {
+  const fixture = makeFixture(t);
+  for (const args of [["acquire", "--simulator", "not-a-udid"], ["acquire", "--slots", "0", "--simulator", UDID],
+    ["acquire", "--bogus"], ["release", "--slot", "x"], []]) assert.equal(run(fixture, args).status, 4, args.join(" "));
+});

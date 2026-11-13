@@ -1,0 +1,80 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const test = require("node:test");
+
+const script = path.join(__dirname, "generate-tokens.js");
+const repoRoot = path.join(__dirname, "../..");
+const tokensDir = "parentodo-ios/Parentodo/Sources/DesignSystem/Tokens";
+const generated = ["DSColor.swift", "DSFont.swift", "DSDimension.swift"];
+
+function run(args, cwd = repoRoot) {
+  return spawnSync(process.execPath, [script, ...args], { cwd, encoding: "utf8" });
+}
+
+function makeFixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-tokens-"));
+  fs.mkdirSync(path.join(root, "tokens"), { recursive: true });
+  fs.mkdirSync(path.join(root, tokensDir), { recursive: true });
+  fs.copyFileSync(path.join(repoRoot, "tokens/tokens.json"), path.join(root, "tokens/tokens.json"));
+  for (const name of generated) {
+    fs.copyFileSync(path.join(repoRoot, tokensDir, name), path.join(root, tokensDir, name));
+  }
+  return root;
+}
+
+test("checked-in token files match tokens/tokens.json", () => {
+  const result = run(["--check"]);
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("generating into a fixture leaves --check clean", () => {
+  const root = makeFixture();
+  assert.equal(run(["--root", root]).status, 0);
+  const check = run(["--check", "--root", root]);
+  assert.equal(check.status, 0, check.stderr);
+});
+
+test("a malformed hex color fails with a readable error", () => {
+  const root = makeFixture();
+  const source = path.join(root, "tokens/tokens.json");
+  const tokens = JSON.parse(fs.readFileSync(source, "utf8"));
+  tokens.color[0][0].dark = "#FFF";
+  fs.writeFileSync(source, JSON.stringify(tokens, null, 2) + "\n");
+
+  const result = run(["--check", "--root", root]);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /invalid hex color '#FFF'/);
+});
+
+test("--root without a value fails instead of crashing", () => {
+  const result = run(["--check", "--root"]);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /--root requires a directory/);
+});
+
+test("check fails when a generated file is hand edited", () => {
+  const root = makeFixture();
+  const file = path.join(root, tokensDir, "DSColor.swift");
+  const before = fs.readFileSync(file, "utf8");
+  fs.writeFileSync(file, before.replace("red: 0.039", "red: 0.040"));
+  assert.notEqual(fs.readFileSync(file, "utf8"), before);
+
+  const check = run(["--check", "--root", root]);
+  assert.equal(check.status, 1);
+  assert.match(check.stderr, /DSColor\.swift does not match tokens\/tokens\.json/);
+});
+
+test("check fails when the source changes without regenerating", () => {
+  const root = makeFixture();
+  const source = path.join(root, "tokens/tokens.json");
+  const tokens = JSON.parse(fs.readFileSync(source, "utf8"));
+  tokens.font[0].size += 1;
+  fs.writeFileSync(source, JSON.stringify(tokens, null, 2) + "\n");
+
+  const check = run(["--check", "--root", root]);
+  assert.equal(check.status, 1);
+  assert.match(check.stderr, /DSFont\.swift does not match tokens\/tokens\.json/);
+});

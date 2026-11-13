@@ -85,10 +85,10 @@ the DerivedData stays behind. Use `--clean` or `--clean-only` to remove orphaned
 
 Standalone cleanup script:
 ```text
-./scripts/clean-derived-data.sh              # dry-run (show what would be deleted)
-./scripts/clean-derived-data.sh --force      # actually delete stale data
-./scripts/clean-derived-data.sh --archives 3 # also prune archives older than 3 days
-./scripts/clean-derived-data.sh --all        # delete ALL Parentodo DerivedData (full reset)
+./scripts/build/clean-derived-data.sh              # dry-run (show what would be deleted)
+./scripts/build/clean-derived-data.sh --force      # actually delete stale data
+./scripts/build/clean-derived-data.sh --archives 3 # also prune archives older than 3 days
+./scripts/build/clean-derived-data.sh --all        # delete ALL Parentodo DerivedData (full reset)
 ```
 
 # Deploy Firestore rules

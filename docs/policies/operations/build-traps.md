@@ -6,7 +6,7 @@
 
 - `find | head -1`은 stale 폴더를 선택할 수 있음 → `ls -td | head -1` 사용
 - Worktree 빌드 시 `-derivedDataPath /Volumes/Build/DerivedData/wt-<name>` (Build 볼륨이 없으면 `/tmp/wt-<name>`)으로 격리 필수
-- DerivedData 5G 초과 시 `./scripts/clean-derived-data.sh --force`
+- DerivedData 5G 초과 시 `./scripts/build/clean-derived-data.sh --force`
 
 ## Firebase
 

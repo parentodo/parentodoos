@@ -5,7 +5,7 @@
 |명령|목적|
 |---|---|
 |`./scripts/local-build.sh`|빌드 슬롯을 자동 임대해 에뮬레이터 기반 iOS 빌드·전체 테스트 및 커버리지 검증. 배포하지 않음|
-|`./scripts/tf-deploy.sh`|검증된 `dev/build`에서 테스트 반복 없이 dev Firebase 및 TestFlight 빌드·배포|
+|`./scripts/release/tf-deploy.sh`|검증된 `dev/build`에서 테스트 반복 없이 dev Firebase 및 TestFlight 빌드·배포|
 |`bundle exec fastlane release`|`prod/build`에서 TestFlight prod → App Store 수동 배포|
 
 최초 설정: `make setup` / 상세: [[policies/operations/ios-distribution-pipeline]]
@@ -29,7 +29,7 @@
 
 병렬 빌드 lane이 DerivedData 경로, 에뮬레이터 포트, 시뮬레이터를 서로 점유하지 않게 슬롯을 임대한다.
 
-빌드 스크래치 경로의 단일 출처는 `scripts/build-paths.sh`다. `derived-data-root`는 Build 볼륨의 `/Volumes/Build/DerivedData`(볼륨이 없거나 쓰기 불가면 `/tmp`), `worktree-root`는 `/Volumes/Build/Worktrees`(폴백 `~/parentodo-wt`)를 출력하며, `PARENTODO_BUILD_VOLUME_ROOT`로 볼륨 경로를 바꾼다. 슬롯 상태 기록은 `/tmp/parentodo-build-slots`를 그대로 쓴다.
+빌드 스크래치 경로의 단일 출처는 `scripts/build/build-paths.sh`다. `derived-data-root`는 Build 볼륨의 `/Volumes/Build/DerivedData`(볼륨이 없거나 쓰기 불가면 `/tmp`), `worktree-root`는 `/Volumes/Build/Worktrees`(폴백 `~/parentodo-wt`)를 출력하며, `PARENTODO_BUILD_VOLUME_ROOT`로 볼륨 경로를 바꾼다. 슬롯 상태 기록은 `/tmp/parentodo-build-slots`를 그대로 쓴다.
 
 `local-build.sh`는 기본으로 슬롯을 잡고, 슬롯이 시뮬레이터(`PARENTODO_SIMULATOR_ID`)와 DerivedData 경로(`XCODEBUILD_DERIVED_DATA_PATH`)를 제공한다. 슬롯 실행은 DerivedData를 남겨 다음 빌드가 재사용한다. `--help`는 슬롯을 잡지 않는다. 슬롯 없이 실행하려면 `PARENTODO_BUILD_NO_SLOT=1 ./scripts/local-build.sh`를 쓴다. 호출자가 `PARENTODO_SIMULATOR_ID`나 `XCODEBUILD_DERIVED_DATA_PATH`를 이미 지정했다면 그 값이 우선한다.
 

@@ -36,8 +36,8 @@ if [ ! -d "$IOS_DIR" ]; then
   exit 3
 fi
 
-# shellcheck source=../../../scripts/emulator-lib.sh
-source "$REPO_DIR/scripts/emulator-lib.sh"
+# shellcheck source=../../../scripts/dev/emulator-lib.sh
+source "$REPO_DIR/scripts/dev/emulator-lib.sh"
 EMU_PORT_OFFSET="${EMU_PORT_OFFSET:-0}"
 
 resolve_simulator() {
@@ -55,7 +55,7 @@ resolve_simulator() {
 }
 
 derived_data_path() {
-  "$REPO_DIR/scripts/xcodebuild-isolated.sh" --print-derived-data-path
+  "$REPO_DIR/scripts/build/xcodebuild-isolated.sh" --print-derived-data-path
 }
 
 dd_holder() {
@@ -243,7 +243,7 @@ start_recording() {
   RECORD_SLOT="drive-$(basename "$dir")"
   RECORD_ROOT="$dir/record"
   RECORD_PATH="$path"
-  PARENTODO_RECORD_ROOT="$RECORD_ROOT" "$REPO_DIR/scripts/record-proof.sh" start \
+  PARENTODO_RECORD_ROOT="$RECORD_ROOT" "$REPO_DIR/scripts/dev/record-proof.sh" start \
     --slot "$RECORD_SLOT" --label "onboarding drive" --udid "$simulator" \
     > "$dir/recordVideo.log" 2>&1 || return 1
   return 0
@@ -253,7 +253,7 @@ stop_recording() {
   [ -n "$RECORD_SLOT" ] || return 0
   local dir
   dir=$(dirname "$RECORD_PATH")
-  PARENTODO_RECORD_ROOT="$RECORD_ROOT" "$REPO_DIR/scripts/record-proof.sh" stop \
+  PARENTODO_RECORD_ROOT="$RECORD_ROOT" "$REPO_DIR/scripts/dev/record-proof.sh" stop \
     --slot "$RECORD_SLOT" >> "$dir/recordVideo.log" 2>&1 || true
   cp "$RECORD_ROOT/$RECORD_SLOT/recording.mov" "$RECORD_PATH" 2>/dev/null || true
   cp "$RECORD_ROOT/$RECORD_SLOT/manifest.txt" "$dir/recording.manifest.txt" 2>/dev/null || true

@@ -65,9 +65,9 @@ docs: update service overview with new onboarding flow
 
 ```bash
 # 세션별 worktree 생성 (경로는 build-paths.sh 가 결정한다: /Volumes/Build/Worktrees, 폴백 ~/parentodo-wt)
-git worktree add "$(./scripts/build-paths.sh worktree-root)/<feature-name>" feature/<feature-name>
+git worktree add "$(./scripts/build/build-paths.sh worktree-root)/<feature-name>" feature/<feature-name>
 # 작업 완료 후 정리
-git worktree remove "$(./scripts/build-paths.sh worktree-root)/<feature-name>"
+git worktree remove "$(./scripts/build/build-paths.sh worktree-root)/<feature-name>"
 ```
 
 **규칙:**

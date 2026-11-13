@@ -38,19 +38,19 @@
 
 | 대상 | 이전 | 이후 | 병합 |
 |---|---|---|---|
-| `scripts/test-firestore-rules.js` | 2252줄 | 71줄 진입점 + 하네스 1개 + 도메인 블록 5개 | `fa77550` |
-| `scripts/local-build.sh` | 841줄 | 362줄 + `scripts/lib/test-passes.sh` 487줄 | `90f3d56` |
-| `scripts/preflight-doctor.sh` | 689줄 | 292줄 + `scripts/preflight/checks.sh` 460줄 | `40106a9` |
+| `scripts/verify/test-firestore-rules.js` | 2252줄 | 71줄 진입점 + 하네스 1개 + 도메인 블록 5개 | `fa77550` |
+| `scripts/local-build.sh` | 841줄 | 362줄 + `scripts/build/lib/test-passes.sh` 487줄 | `90f3d56` |
+| `scripts/preflight-doctor.sh` | 689줄 | 292줄 + `scripts/verify/preflight/checks.sh` 460줄 | `40106a9` |
 
 규칙 테스트는 규칙 도메인(패밀리, 멤버·초대, Todo, 라이프사이클, 레거시·이탈)별 모듈로 나뉘었고, 실행 진입점과 문서화된 명령은 그대로다. 스크립트 분할은 소싱(`source`) 구조를 유지해 호출 측 변수·트랩 계약을 보존했다.
 
 ## 2. 지금 이를 지키는 preflight 검사
 
-`scripts/preflight-doctor.sh`는 분할이 되돌아가지 않도록 다음 5개 검사를 매 실행마다 돌린다(구현은 `scripts/preflight/checks.sh`).
+`scripts/preflight-doctor.sh`는 분할이 되돌아가지 않도록 다음 5개 검사를 매 실행마다 돌린다(구현은 `scripts/verify/preflight/checks.sh`).
 
 | # | id | 검사 내용 | 실패 시 |
 |---|---|---|---|
-| 16 | `modularity` | 모든 파일이 도메인 예산 안에 있는지. 예외는 `scripts/modularity-budgets.json` baseline에만 기록되고, baseline 항목의 파일이 예산 안으로 들어오면 "stale entry"로 실패한다 | refuse |
+| 16 | `modularity` | 모든 파일이 도메인 예산 안에 있는지. 예외는 `scripts/verify/modularity-budgets.json` baseline에만 기록되고, baseline 항목의 파일이 예산 안으로 들어오면 "stale entry"로 실패한다 | refuse |
 | 17 | `localization` | 소스의 모든 호출부가 해당 도메인 테이블에 실제로 존재하는지 | refuse |
 | 18 | `script_tests` | 스크립트 자신의 node 테스트가 통과하는지 | refuse |
 | 19 | `split_equivalence` | 분할된 스크립트·모듈이 원본과 동치인지(분할에서 테스트가 사라지지 않았는지) | refuse |
@@ -62,7 +62,7 @@
 
 ## 3. 문서화된 예외 4개
 
-`scripts/modularity-budgets.json`의 baseline에 남은 4개다. 각 항목은 "왜 아직 초과인지"와 "시도했지만 거부한 절단"을 함께 기록한다.
+`scripts/verify/modularity-budgets.json`의 baseline에 남은 4개다. 각 항목은 "왜 아직 초과인지"와 "시도했지만 거부한 절단"을 함께 기록한다.
 
 | 파일 | 줄 수 | 예산 | 수용 이유(요약) |
 |---|---|---|---|
@@ -88,7 +88,7 @@
 
 ## 6. 수치 감사 이력
 
-2026-11-06에 이 문서의 모든 수치를 git log, git show, wc -l, node scripts/check-modularity.js로 다시 유도했다. 그때 고친 값은 두 곳이다.
+2026-11-06에 이 문서의 모든 수치를 git log, git show, wc -l, node scripts/verify/check-modularity.js로 다시 유도했다. 그때 고친 값은 두 곳이다.
 
 - TwoTrackReminderTests 분할 결과를 "도메인 11개"에서 "12개 파일(도메인 11 + ReminderTestSupport 38줄)"로 바로잡았다. 병합 통계가 12개 신규 파일을 보여 준다.
 - 예외를 삭제한 두 스위트의 줄 수를 wc 기준으로 통일했다(401→389, 454→334). 예산 가드는 주석을 제외하고 세므로 같은 파일을 388과 290으로 더 작게 계산한다.

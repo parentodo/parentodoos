@@ -9,7 +9,7 @@ Figma 기준 이미지와 앱 화면을 같은 조건에서 캡처해 나란히 
 3. 해당 앱 화면을 캡처하고 `docs/app-screenshots/`의 이미지와 기준 이미지를 구분한다.
 4. 배치, 간격, 색상, 글자 및 잘림을 직접 비교한다. 발견한 차이와 재현 조건을 기록한다.
 
-`scripts/figma-compare.sh`는 화면 캡처를 시도하고 파일 존재 및 크기를 나열한다. 이미지 비교, 유사도 판정, `screen-flow.json`을 이용한 흐름 검증은 수행하지 않는다. 스크립트는 오래된 빌드를 선택하거나 서명 없는 fallback 빌드를 사용할 수 있으므로 결과 화면을 직접 확인한다. 자세한 절차는 [Figma 디자인 검증 프로토콜](figma-validation-protocol.md)을 따른다.
+`scripts/release/figma-compare.sh`는 화면 캡처를 시도하고 파일 존재 및 크기를 나열한다. 이미지 비교, 유사도 판정, `screen-flow.json`을 이용한 흐름 검증은 수행하지 않는다. 스크립트는 오래된 빌드를 선택하거나 서명 없는 fallback 빌드를 사용할 수 있으므로 결과 화면을 직접 확인한다. 자세한 절차는 [Figma 디자인 검증 프로토콜](figma-validation-protocol.md)을 따른다.
 
 이 프로젝트는 **AXe + simctl** 도구를 사용해 시뮬레이터에서 앱을 자동으로 탐색하고,
 Figma 스크린샷과 실제 앱 화면을 자동으로 비교합니다.

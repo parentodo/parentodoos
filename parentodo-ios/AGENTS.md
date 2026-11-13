@@ -17,7 +17,7 @@
 
 |브랜치|명령|배포|
 |---|---|---|
-|`dev/build`|루트 `./scripts/tf-deploy.sh`|앱·Functions 전체 검증 후 Firebase dev + TestFlight dev|
+|`dev/build`|루트 `./scripts/release/tf-deploy.sh`|앱·Functions 전체 검증 후 Firebase dev + TestFlight dev|
 |`prod/build`|`bundle exec fastlane release`|TestFlight prod → App Store|
 
 `local-build.sh`는 로컬 검증 전용이며 TestFlight 또는 Firebase 원격 배포를 수행하지 않는다.

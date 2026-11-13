@@ -1,13 +1,13 @@
 # 화면 증거 수집 규칙
 
-화면 동작을 영상으로 남기는 검증은 `scripts/record-proof.sh`만 쓴다. `simctl io ... recordVideo`를 직접 부르지 않는다.
+화면 동작을 영상으로 남기는 검증은 `scripts/dev/record-proof.sh`만 쓴다. `simctl io ... recordVideo`를 직접 부르지 않는다.
 
 ```text
-scripts/record-proof.sh start --slot <name> --label "<what>" [--seconds N]
-scripts/record-proof.sh stop  --slot <name>
-scripts/record-proof.sh frames --slot <name> --at 1,2,3
-scripts/record-proof.sh burst --slot <name> --count 20
-scripts/record-proof.sh status | reap
+scripts/dev/record-proof.sh start --slot <name> --label "<what>" [--seconds N]
+scripts/dev/record-proof.sh stop  --slot <name>
+scripts/dev/record-proof.sh frames --slot <name> --at 1,2,3
+scripts/dev/record-proof.sh burst --slot <name> --count 20
+scripts/dev/record-proof.sh status | reap
 ```
 
 - 슬롯 하나 = 시뮬레이터 하나 = recorder 하나. 같은 슬롯을 두 번 잡으면 보유자 PID를 알려주고 거절한다.

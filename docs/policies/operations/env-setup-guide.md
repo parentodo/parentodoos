@@ -109,7 +109,7 @@ bundle exec fastlane match appstore
 
 # 3. 수동 배포 확인
 ../scripts/local-build.sh         # dev 배포 전 별도 빌드·테스트 검증
-../scripts/tf-deploy.sh           # 검증된 dev/build의 Functions, Rules 및 TestFlight 배포 (테스트 반복 안 함)
+../scripts/release/tf-deploy.sh           # 검증된 dev/build의 Functions, Rules 및 TestFlight 배포 (테스트 반복 안 함)
 bundle exec fastlane release     # prod TestFlight 배포
 ```
 

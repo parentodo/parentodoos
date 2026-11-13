@@ -18,7 +18,7 @@ setup:
 	chmod +x .githooks/commit-msg
 
 	@echo "→ Making manual TestFlight deploy script executable"
-	chmod +x scripts/tf-deploy.sh
+	chmod +x scripts/release/tf-deploy.sh
 
 	@echo "→ Installing Fastlane Ruby dependencies"
 	cd parentodo-ios && bundle install
@@ -29,7 +29,7 @@ setup:
 	@echo ""
 	@echo "✓ Setup complete."
 	@echo "  Local build : ./scripts/local-build.sh"
-	@echo "  Dev deploy : ./scripts/tf-deploy.sh"
+	@echo "  Dev deploy : ./scripts/release/tf-deploy.sh"
 	@echo "  Prod release: cd parentodo-ios && bundle exec fastlane release"
 	@echo ""
 	@echo "  VSCode hint   : Run Cmd+Shift+B once to populate the index store,"

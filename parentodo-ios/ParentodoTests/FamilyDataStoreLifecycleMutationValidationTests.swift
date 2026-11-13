@@ -211,7 +211,7 @@ struct FamilyDataStoreLifecycleMutationValidationTests {
         }
     }
 
-    // The function name is the test's identity for scripts/check-split-equivalence.js; the label and
+    // The function name is the test's identity for scripts/verify/check-split-equivalence.js; the label and
     // the body carry the current contract.
     @Test("archive confirmation applies the optimistic row in the same turn")
     @MainActor func archiveConfirmationDismissesBeforeRowLeaves() {

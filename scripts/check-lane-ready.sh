@@ -20,7 +20,9 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$LANE" ] || { echo "check-lane-ready: pass a lane name (its worktree is <worktree-root>/<lane>)" >&2; exit 2 ; }
 
-WT_ROOT="$("$SCRIPT_DIR/build-paths.sh" worktree-root 2>/dev/null || echo "$REPO_TOPLEVEL-wt")"
+BUILD_PATHS="$SCRIPT_DIR/build/build-paths.sh"
+[ -x "$BUILD_PATHS" ] || BUILD_PATHS="$SCRIPT_DIR/build-paths.sh"
+WT_ROOT="$("$BUILD_PATHS" worktree-root 2>/dev/null || echo "$REPO_TOPLEVEL-wt")"
 WT="$WT_ROOT/$LANE"
 [ -d "$WT" ] || { echo "FAIL worktree missing: $WT" >&2; exit 1 ; }
 [ -n "$REPORT" ] || REPORT="/tmp/$LANE-report.md"

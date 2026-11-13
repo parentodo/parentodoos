@@ -12,5 +12,5 @@
 ## Worktree 위치
 
 - worktree는 `/Volumes/Build/Worktrees/<name>`에 만든다. Build 볼륨이 없거나 쓰기 불가면 `~/parentodo-wt/<name>`으로 떨어진다.
-- 경로를 손으로 쓰지 않고 `./scripts/build-paths.sh worktree-root`가 출력하는 위치를 쓴다. DerivedData 기본 위치는 `./scripts/build-paths.sh derived-data-root`가 출력한다.
+- 경로를 손으로 쓰지 않고 `./scripts/build/build-paths.sh worktree-root`가 출력하는 위치를 쓴다. DerivedData 기본 위치는 `./scripts/build/build-paths.sh derived-data-root`가 출력한다.
 - 메인 체크아웃의 기본 DerivedData는 에디터 인덱스 스토어 때문에 `parentodo-ios/.derivedData`로 남는다(`.vscode/settings.json`, `parentodo-ios/buildServer.json`).

@@ -1,0 +1,62 @@
+{
+  "scripts/review/check-lane-ready.sh": {
+    "reason": "merge gate the coordinator runs per lane; referenced by scripts/AGENTS.md and the root AGENTS.md rule"
+  },
+  "scripts/verify/check-script-references.js": {
+    "reason": "preflight check 20 (check_script_references) runs it; it names no other file by construction"
+  },
+  "scripts/verify/rules-test-custom-todos.js": {
+    "reason": "unverified: no in-repo caller found on 2026-11-12; emulator rules suite kept pending a decision"
+  },
+  "scripts/verify/rules-test-families.js": {
+    "reason": "unverified: no in-repo caller found on 2026-11-12; kept pending a decision"
+  },
+  "scripts/verify/rules-test-harness.js": {
+    "reason": "unverified: shared helper for the rules-test-* files; no in-repo caller found on 2026-11-12"
+  },
+  "scripts/verify/rules-test-invites.js": {
+    "reason": "unverified: no in-repo caller found on 2026-11-12; kept pending a decision"
+  },
+  "scripts/verify/rules-test-legacy-departure.js": {
+    "reason": "unverified: no in-repo caller found on 2026-11-12; kept pending a decision"
+  },
+  "scripts/verify/rules-test-lifecycle-operations.js": {
+    "reason": "unverified: no in-repo caller found on 2026-11-12; kept pending a decision"
+  },
+  "scripts/verify/rules-test-todo-lifecycle.js": {
+    "reason": "unverified: no in-repo caller found on 2026-11-12; kept pending a decision"
+  },
+  "scripts/tools/compare-custom-todo-payloads.js": {
+    "reason": "unverified: one-off fixture comparator, no in-repo caller found on 2026-11-12"
+  },
+  "scripts/tools/compare-data-model-records.js": {
+    "reason": "unverified: entry point that wires the compare-records-* helpers; no in-repo caller found on 2026-11-12"
+  },
+  "scripts/tools/compare-records-comparison.js": {
+    "reason": "unverified: helper module for compare-data-model-records.js; kept pending a decision"
+  },
+  "scripts/tools/compare-records-fixtures.js": {
+    "reason": "unverified: fixture module for compare-data-model-records.js; kept pending a decision"
+  },
+  "scripts/tools/compare-records-normalize.js": {
+    "reason": "unverified: helper module for compare-data-model-records.js; kept pending a decision"
+  },
+  "scripts/tools/compare-records-validation.js": {
+    "reason": "unverified: helper module for compare-data-model-records.js; kept pending a decision"
+  },
+  "scripts/tools/extract-data-model-implementation-records.js": {
+    "reason": "cited by .audit/operations-audit.md as the only reader of the historical docs/data-model-decisions.md, so it stays"
+  },
+  "scripts/tools/validate-data-model-coverage-outcomes.js": {
+    "reason": "cited by .audit/operations-audit.md as the path that reproduces the historical gap report"
+  },
+  "scripts/tools/split-localization-catalog.js": {
+    "reason": "unverified: one-off catalog splitter, no in-repo caller found on 2026-11-12"
+  },
+  "scripts/build/trim-simulators.sh": {
+    "reason": "unverified: manual recovery command, no in-repo caller found on 2026-11-12"
+  },
+  "scripts/release/testflight-dev-smoke.test.sh": {
+    "reason": "unverified: shell smoke test not wired into preflight or package.json on 2026-11-12"
+  }
+}
