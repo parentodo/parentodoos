@@ -142,9 +142,12 @@ cmd_boot() {
   local target="${1:-}" count udid
   [ -n "$target" ] || usage
   udid="$(resolve_udid "$target")"
-  # local-build boots on every run; re-booting a live device is a no-op that still stamps it.
+  # local-build boots on every run; re-booting a live device is a no-op. Never re-stamp over a live
+  # owner, or a second boot would strip the protection that keeps the sweep off a running build.
   if [ -n "$udid" ] && is_booted "$udid"; then
-    write_stamp "$udid"
+    if ! stamp_owned "$udid"; then
+      write_stamp "$udid"
+    fi
     log "$target already booted ($udid)"
     return 0
   fi
@@ -173,6 +176,9 @@ cmd_shutdown() {
   local target="${1:-}" udid shut=0 held
   [ -n "$target" ] || usage
   if [ "$target" = "--stale" ]; then
+    if build_running; then
+      die 6 "refusing to sweep while a build is running; stop the build first"
+    fi
     while IFS= read -r udid; do
       [ -n "$udid" ] || continue
       held="$(held_by "$udid")" || held=""
