@@ -604,7 +604,9 @@ service cloud.firestore {
         && validStrictCivilDate(start)
         && validStrictCivilDate(end)
         && start <= end
-        && precision in ['day', 'week', 'month', 'monthPortion'];
+        && precision in ['day', 'week', 'month', 'monthPortion']
+        && (data.due_at == null || data.due_at is timestamp)
+        && (data.due_at == null || precision == 'day');
     }
 
     function validCustomTodoFields(data, memberId) {
@@ -637,8 +639,6 @@ service cloud.firestore {
         && data.anchor_offset == null
         && data.schedule_rule == null
         && validCustomTodoScheduleFields(data)
-        && (data.due_at == null || data.due_at is timestamp)
-        && (data.due_at == null || precision == 'day')
         && data.status == 'pending'
         && data.completed_at == null
         && data.completed_by == null
@@ -686,7 +686,7 @@ service cloud.firestore {
             && changedKeys.hasOnly([
               'title', 'memo', 'updated_at', 'updated_by',
               'window_start', 'window_end', 'precision', 'shift_intent',
-              'subject_kind', 'subject_member_id'
+              'subject_kind', 'subject_member_id', 'due_at'
             ])
             && validCustomTodoScheduleFields(data)
             && (data.subject_kind == 'family' || activeSubjectMember(familyId, data.subject_member_id))
