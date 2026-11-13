@@ -55,7 +55,7 @@ resolve_simulator() {
 }
 
 derived_data_path() {
-  "$REPO_DIR/scripts/xcodebuild-isolated.sh" --print-derived-data-path
+  "$REPO_DIR/scripts/build/xcodebuild-isolated.sh" --print-derived-data-path
 }
 
 dd_holder() {

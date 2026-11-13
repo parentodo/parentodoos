@@ -5,7 +5,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 ## Baseline preconditions
 
 - Launch the app in the simulator with `--useEmulators`, `--emulatorPortOffset=0`, `--resetAuth` and `--childBirthDate=2021/06/15`.
-- Run the Firebase emulator suite on 9099/8080/5001, owned by this checkout (`scripts/emulator-lib.sh`).
+- Run the Firebase emulator suite on 9099/8080/5001, owned by this checkout (`scripts/dev/emulator-lib.sh`).
 - Wipe Firestore documents and Auth accounts before every run. The suite keeps both in memory across runs.
 - Reset the simulator Keychain before the run. Firebase Auth stores the session there.
 - Sign in as `test@test.com` / `test1234`. `UITestEmulator.resetAndSeed()` creates that account.
