@@ -108,4 +108,7 @@ test("stdout JSON written inside a span carries the trace and span id", () => {
   const parsed = JSON.parse(callable);
   assert.match(parsed["logging.googleapis.com/trace"], /^projects\/parentodo-probe\/traces\/[0-9a-f]{32}$/);
   assert.match(parsed["logging.googleapis.com/spanId"], /^[0-9a-f]{16}$/);
+  const consoleLine = JSON.parse(lines.find((line) => line.includes("console-line")));
+  assert.match(consoleLine["logging.googleapis.com/trace"], /^projects\/parentodo-probe\/traces\/[0-9a-f]{32}$/);
+  assert.match(consoleLine["logging.googleapis.com/spanId"], /^[0-9a-f]{16}$/);
 });
