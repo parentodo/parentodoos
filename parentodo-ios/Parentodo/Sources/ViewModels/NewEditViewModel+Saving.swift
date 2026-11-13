@@ -155,7 +155,8 @@ extension NewEditViewModel {
             : TodoDetailsWindow(
                 start: input.window.windowStart,
                 end: input.window.windowEnd,
-                precision: input.window.precision
+                precision: input.window.precision,
+                dueAt: input.window.dueAt
             )
         guard let mutation = store.updateTodoDetails(
             todo.id,
