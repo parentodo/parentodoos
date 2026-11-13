@@ -52,8 +52,11 @@ function makeFixture(t) {
 }
 
 function envFor(fixture, extra = {}) {
+  // A caller already inside a lease (local-build's preflight runs this file) must not leak its
+  // lease into the fixture: build-slot treats an inherited BUILD_SLOT as its own and stops acquiring.
   const base = { ...process.env, PATH: `${fixture.binDir}:${process.env.PATH}`, PARENTODO_BUILD_SLOT_STATE_DIR: fixture.stateDir,
-    PARENTODO_BUILD_VOLUME_ROOT: fixture.volume, PARENTODO_BUILD_SLOTS: "", PARENTODO_BUILD_SLOT_MIN_FREE_GB: "", FAKE_PS_OUTPUT: "", FAKE_SIMCTL_JSON: "" };
+    PARENTODO_BUILD_VOLUME_ROOT: fixture.volume, PARENTODO_BUILD_SLOTS: "", PARENTODO_BUILD_SLOT_MIN_FREE_GB: "", FAKE_PS_OUTPUT: "", FAKE_SIMCTL_JSON: "",
+    BUILD_SLOT: "", PARENTODO_SIMULATOR_ID: "", XCODEBUILD_DERIVED_DATA_PATH: "", PARENTODO_EMULATOR_PORT_OFFSET: "" };
   return { ...base, ...extra };
 }
 
