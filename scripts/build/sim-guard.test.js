@@ -251,6 +251,25 @@ test("shutdown --stale treats a recycled owner pid as stale", (t) => {
   assert.match(fs.readFileSync(fixture.devices, "utf8"), new RegExp(`\\(${UDID_A}\\) \\(Shutdown\\)`));
 });
 
+test("shutdown --stale refuses exit 6 while a build is alive", (t) => {
+  const fixture = makeFixture(t);
+  boot(fixture, UDID_A, { ageSeconds: null });
+  const result = run(fixture, ["shutdown", "--stale"], { SIM_GUARD_TEST_BUILD: "1" });
+  assert.equal(result.status, 6);
+  assert.match(result.stderr, /build is running/);
+  assert.match(fs.readFileSync(fixture.devices, "utf8"), new RegExp("\\(" + UDID_A + "\\) \\(Booted\\)"));
+});
+
+test("boot does not overwrite a live owner's stamp", (t) => {
+  const fixture = makeFixture(t);
+  boot(fixture, UDID_A, { ageSeconds: 30 });
+  const stampPath = path.join(fixture.tmp, "parentodo-sim-guard", "boots", UDID_A + ".stamp");
+  const before = fs.readFileSync(stampPath, "utf8");
+  const result = run(fixture, ["boot", UDID_A]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.readFileSync(stampPath, "utf8"), before);
+});
+
 test("shutdown refuses exit 7 for a device that is not booted", (t) => {
   const fixture = makeFixture(t);
   const result = run(fixture, ["shutdown", UDID_A]);
