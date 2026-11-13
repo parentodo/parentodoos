@@ -123,7 +123,7 @@ Proof standards.
 ./scripts/verify-onboarding.sh run [--test <Class>/<method>] [--evidence <dir>] [--keep-emulators]
 ```
 
-`--test` selects one XCUITest case inside `ParentodoUITests`, for example `LoginFigmaCaptureUITests/testCaptureFigmaScreens`. Exit codes: 0 pass, 1 the drive failed, 2 refused before driving, 3 internal error.
+`--test` selects one XCUITest case inside `ParentodoUITests`, for example `UserFlowUITests/testSignupOnboardingGuideThenTodoLifecycle`. Exit codes: 0 pass, 1 the drive failed, 2 refused before driving, 3 internal error.
 
 It reads `PARENTODO_SIMULATOR_ID` when set and otherwise takes the first available `iPhone 17 Pro`.
 
