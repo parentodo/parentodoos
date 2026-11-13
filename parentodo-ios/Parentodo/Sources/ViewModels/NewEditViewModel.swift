@@ -6,6 +6,7 @@ import Observation
 @Observable @MainActor
 final class NewEditViewModel {
     let store: FamilyDataStore
+    let today: Date
 
     // MARK: - State
 
@@ -24,18 +25,27 @@ final class NewEditViewModel {
     var showCalendarPicker = false
     var showTitleError = false
 
-    // MARK: - Static Formatters
+    // MARK: - Header Formatters
 
-    static let todayFormatter: DateFormatter = {
+    static let headerDayFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.dateFormat = "M/d EEE"
+        f.locale = .current
+        f.setLocalizedDateFormatFromTemplate("Md")
+        return f
+    }()
+
+    static let headerMonthFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = .current
+        f.setLocalizedDateFormatFromTemplate("MMM")
         return f
     }()
 
     // MARK: - Init
 
-    init(store: FamilyDataStore) {
+    init(store: FamilyDataStore, today: Date = Date()) {
         self.store = store
+        self.today = today
     }
 }
 
