@@ -99,6 +99,42 @@ const NO_INTERACTIVE_TREE = JSON.stringify([
   },
 ]);
 
+const MIXED_TREE = JSON.stringify([
+  {
+    type: "Application",
+    AXLabel: " ",
+    frame: { x: 0, y: 0, width: 402, height: 874 },
+    children: [
+      {
+        type: "Button",
+        AXUniqueId: "save-button",
+        AXLabel: "Save",
+        frame: { x: 16, y: 700, width: 170, height: 44 },
+        children: [],
+      },
+      {
+        type: "Button",
+        AXLabel: "Cancel",
+        frame: { x: 200, y: 700, width: 170, height: 44 },
+        children: [],
+      },
+    ],
+  },
+]);
+
+test("fails the audit when an interactive element has no identifier", (t) => {
+  const fixture = makeFixture(t, `printf '%s\\n' '${MIXED_TREE}'`);
+  const result = runAudit(fixture);
+  assert.equal(result.status, 7, result.stdout + result.stderr);
+  assert.match(result.stdout, /1\/2 interactive elements MISSING identifiers/);
+  assert.match(result.stdout, /Button at \(200, 700\): Cancel/);
+  const report = JSON.parse(
+    fs.readFileSync(path.join(fixture.root, ".accessibility-audit-report.json"), "utf8"),
+  );
+  assert.equal(report.total_interactive, 2);
+  assert.equal(report.missing_identifier, 1);
+});
+
 test("fails the audit when the app drew a tree with no interactive element", (t) => {
   const fixture = makeFixture(t, `printf '%s\\n' '${NO_INTERACTIVE_TREE}'`);
   const result = runAudit(fixture);
