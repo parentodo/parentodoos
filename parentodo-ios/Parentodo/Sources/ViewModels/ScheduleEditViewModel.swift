@@ -33,20 +33,25 @@ final class ScheduleEditViewModel {
     var isDismissed = false
     var errorMessage: String?
     var selectedShiftMode: ShiftMode?
+    /// One Confirm tap starts one write. Stays set after success so a late tap
+    /// cannot start a second write while the sheet animates closed.
+    var isApplying = false
 
     // MARK: - Dependencies
 
     let todo: Todo
     let store: FamilyDataStore
     let calendar = ScheduleResolver.gregorianCalendar
+    let now: () -> Date
 
     var mutationReadiness: TodoMutationReadiness { store.mutationReadiness(for: todo.id) }
 
     // MARK: - Init
 
-    init(todo: Todo, store: FamilyDataStore) {
+    init(todo: Todo, store: FamilyDataStore, now: @escaping () -> Date = Date.init) {
         self.todo = todo
         self.store = store
+        self.now = now
     }
 }
 

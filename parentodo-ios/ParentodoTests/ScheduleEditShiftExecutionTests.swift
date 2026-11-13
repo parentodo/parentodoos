@@ -55,7 +55,7 @@ struct ScheduleEditShiftExecutionTests {
         let today = Date().isoDateString
 
         // Sheet opens with snapshot A
-        let vm = ScheduleEditViewModel(todo: snapshot, store: store)
+        let vm = ScheduleEditViewModel(todo: snapshot, store: store, now: fixedNow("2026-06-01"))
 
         // Firestore listener pushes A' (A shifted by +1 day) while sheet is open
         var aPrime = snapshot
@@ -117,7 +117,7 @@ struct ScheduleEditShiftExecutionTests {
         seedActor(in: store)
         store.todos = [previous, target]
 
-        let vm = ScheduleEditViewModel(todo: target, store: store)
+        let vm = ScheduleEditViewModel(todo: target, store: store, now: fixedNow("2026-05-01"))
         vm.adjustDays(-14)
         await vm.executeShift(mode: .soloRelative)
 
@@ -155,7 +155,7 @@ struct ScheduleEditShiftExecutionTests {
         seedActor(in: store)
         store.todos = [previous, target]
 
-        let vm = ScheduleEditViewModel(todo: target, store: store)
+        let vm = ScheduleEditViewModel(todo: target, store: store, now: fixedNow("2026-05-01"))
         vm.sheetStep = .shiftModeSelect
         vm.adjustDays(-14)
         await vm.executeShift(mode: .withChain)
@@ -182,7 +182,7 @@ struct ScheduleEditShiftExecutionTests {
         seedActor(in: store)
         store.todos = [target]
 
-        let vm = ScheduleEditViewModel(todo: target, store: store)
+        let vm = ScheduleEditViewModel(todo: target, store: store, now: fixedNow("2026-06-01"))
         vm.sheetStep = .shiftModeSelect
         vm.selectedShiftMode = .soloRelative
         vm.selectedDate = try makeDate(year: 2026, month: 6, day: 3, hour: 9, minute: 30)
@@ -275,7 +275,7 @@ struct ScheduleEditShiftExecutionTests {
             return [committed]
         }
 
-        let vm = ScheduleEditViewModel(todo: target, store: store)
+        let vm = ScheduleEditViewModel(todo: target, store: store, now: fixedNow("2026-06-01"))
         vm.sheetStep = .shiftModeSelect
         vm.selectedShiftMode = .soloPinned
         vm.adjustDays(3)
@@ -338,7 +338,7 @@ struct ScheduleEditShiftExecutionTests {
         seedActor(in: store)
         store.todos = [target]
 
-        let vm = ScheduleEditViewModel(todo: target, store: store)
+        let vm = ScheduleEditViewModel(todo: target, store: store, now: fixedNow("2026-11-01"))
         vm.adjustMonths(1)
         vm.confirmDateSelection()
         try await waitForRepositoryCompletion("custom month shift", timeout: 10) {

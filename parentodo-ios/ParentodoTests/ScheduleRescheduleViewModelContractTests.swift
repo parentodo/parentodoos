@@ -68,7 +68,7 @@ struct ScheduleRescheduleViewModelContractTests {
         committed.windowStart = "2026-05-15"
         committed.windowEnd = "2026-05-15"
         repo.chainShiftTransactionResult = [committed]
-        let vm = ScheduleEditViewModel(todo: scenario.target, store: store)
+        let vm = ScheduleEditViewModel(todo: scenario.target, store: store, now: fixedNow("2026-05-01"))
         vm.selectedDate = Date.fromISODateString("2026-05-15")
         await vm.executeShift(mode: .soloRelative)
 

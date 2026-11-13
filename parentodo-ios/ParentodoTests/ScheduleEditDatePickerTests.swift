@@ -79,7 +79,7 @@ struct ScheduleEditDatePickerTests {
         seedActor(in: store)
         store.todos = [previous, target]
 
-        let vm = ScheduleEditViewModel(todo: target, store: store)
+        let vm = ScheduleEditViewModel(todo: target, store: store, now: fixedNow("2026-05-01"))
         vm.adjustDays(-14)
         vm.confirmDateSelection()
 
@@ -106,7 +106,7 @@ struct ScheduleEditDatePickerTests {
         seedActor(in: store)
         store.todos = [target]
 
-        let vm = ScheduleEditViewModel(todo: target, store: store)
+        let vm = ScheduleEditViewModel(todo: target, store: store, now: fixedNow("2026-06-01"))
         vm.adjustDays(3)
         vm.confirmDateSelection()
 

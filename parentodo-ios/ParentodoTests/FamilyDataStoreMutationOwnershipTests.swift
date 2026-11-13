@@ -268,7 +268,7 @@ struct FamilyDataStoreMutationOwnershipTests {
         let original = makeTodo(id: "target")
         store.todos = [original]
         repo.chainShiftHandler = { throw TodoLifecycleAPIError.activityTooLarge }
-        let editor = ScheduleEditViewModel(todo: original, store: store)
+        let editor = ScheduleEditViewModel(todo: original, store: store, now: fixedNow())
         editor.shiftDays = 1
         await editor.executeShift(mode: .withChain)
         #expect(store.todos == [original])
@@ -304,7 +304,7 @@ struct FamilyDataStoreMutationOwnershipTests {
         repo.emitTodos([original])
         let gate = DeferredTodoMutation<[Todo]>()
         repo.chainShiftHandler = { try await gate.run() }
-        let editor = ScheduleEditViewModel(todo: original, store: store)
+        let editor = ScheduleEditViewModel(todo: original, store: store, now: fixedNow())
         editor.shiftDays = 1
         let task = Task { await editor.executeShift(mode: .withChain) }
         await gate.waitUntilStarted()
@@ -325,7 +325,7 @@ struct FamilyDataStoreMutationOwnershipTests {
         repo.emitTodos([original])
         let gate = DeferredTodoMutation<[Todo]>()
         repo.chainShiftHandler = { try await gate.run() }
-        let editor = ScheduleEditViewModel(todo: original, store: store)
+        let editor = ScheduleEditViewModel(todo: original, store: store, now: fixedNow())
         editor.shiftDays = 1
         let task = Task { await editor.executeShift(mode: .withChain) }
         await gate.waitUntilStarted()
@@ -349,7 +349,7 @@ struct FamilyDataStoreMutationOwnershipTests {
         repo.emitTodos([original])
         let gate = DeferredTodoMutation<[Todo]>()
         repo.chainShiftHandler = { try await gate.run() }
-        let editor = ScheduleEditViewModel(todo: original, store: store)
+        let editor = ScheduleEditViewModel(todo: original, store: store, now: fixedNow())
         editor.shiftDays = 1
         let task = Task { await editor.executeShift(mode: .withChain) }
         await gate.waitUntilStarted()
