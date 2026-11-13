@@ -33,6 +33,9 @@ extension FamilyDataStore {
             optimistic.windowEnd = window.end
             optimistic.precision = window.precision
             optimistic.shiftIntent = .pinned(start: window.start, end: window.end, precision: window.precision)
+            if window.precision != .day {
+                optimistic.dueAt = nil
+            }
         }
         return persistTodoDetails(
             familyId: familyId,

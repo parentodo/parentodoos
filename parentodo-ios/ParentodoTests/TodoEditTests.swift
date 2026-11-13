@@ -59,6 +59,28 @@ struct TodoEditPayloadTests {
         #expect(fields["updated_at"] is FieldValue)
     }
 
+    @Test("carries the window and clears a stale due time")
+    func windowFields() {
+        let rescheduled = TodoRepository.todoDetailsFields(
+            title: "Moved",
+            memo: nil,
+            actorMemberId: "parent-1",
+            window: TodoDetailsWindow(start: "2026-11-15", end: "2026-11-21", precision: .week)
+        )
+        #expect(rescheduled["window_start"] as? String == "2026-11-15")
+        #expect(rescheduled["window_end"] as? String == "2026-11-21")
+        #expect(rescheduled["precision"] as? String == "week")
+        #expect(rescheduled["due_at"] is NSNull)
+
+        let sameDay = TodoRepository.todoDetailsFields(
+            title: "Same day",
+            memo: nil,
+            actorMemberId: "parent-1",
+            window: TodoDetailsWindow(start: "2026-11-15", end: "2026-11-15", precision: .day)
+        )
+        #expect(sameDay["due_at"] == nil)
+    }
+
     @Test("clears the memo with null")
     func clearedMemoIsNull() {
         let fields = TodoRepository.todoDetailsFields(
