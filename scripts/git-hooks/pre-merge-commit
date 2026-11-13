@@ -1,9 +1,0 @@
-#!/bin/sh
-# Blocks a merge commit until an independent APPROVE review receipt covers the merged commits
-# and that receipt's own report shows DONE-VERIFIED plus a non-zero executed-test count.
-# Install once per clone: scripts/install-git-hooks.sh
-# Equivalent one line: git config core.hooksPath scripts/git-hooks
-set -eu
-hooks_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-bash "$hooks_dir/../review-receipt.sh" verify-merge
-exec bash "$hooks_dir/../review-receipt.sh" verify-report

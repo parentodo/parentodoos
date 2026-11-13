@@ -1,11 +1,3 @@
 #!/bin/sh
-# Installs the tracked git hooks. Idempotent; safe to re-run.
-#   scripts/install-git-hooks.sh
-# A relative core.hooksPath resolves from each worktree's top level, so one setting
-# covers every worktree of this clone.
-set -eu
-
-root=$(git rev-parse --show-toplevel)
-git -C "$root" config core.hooksPath scripts/git-hooks
-chmod +x "$root/scripts/git-hooks/pre-merge-commit"
-printf 'core.hooksPath=scripts/git-hooks (pre-merge-commit review gate active)\n'
+# Entry-point shim. Implementation: scripts/build/install-git-hooks.sh
+exec "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/build/install-git-hooks.sh" "$@"

@@ -402,7 +402,7 @@ class FamilyCreateReleaseCheckpointTest < Minitest::Test
   end
 
   def runner_path
-    File.expand_path("../../scripts/run-release-verification.rb", __dir__)
+    File.expand_path("../../scripts/release/run-release-verification.rb", __dir__)
   end
 
   def mutate_receipt(gate)
