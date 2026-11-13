@@ -182,6 +182,29 @@ struct NewEditEditModeTests {
         #expect(repo.createCustomTodosCalled == false)
     }
 
+    @Test func aMovedWeekWindowLocksTheDateAndKeepsItOnSave() async {
+        let repo = MockTodoRepository()
+        let store = makeStore(mockRepo: repo)
+        let moved = ResolvedWindow(
+            windowStart: "2031-07-08",
+            windowEnd: "2031-07-14",
+            precision: .week,
+            dueAt: nil
+        )
+        let todo = makeTodo(window: moved)
+        store.todos = [todo]
+
+        let vm = NewEditViewModel(store: store, todo: todo, today: injectedToday)
+        #expect(vm.scheduleLocked)
+
+        vm.title = "Renamed"
+        let result = await vm.validateAndSave()
+
+        #expect(result == .success)
+        #expect(repo.capturedTodoDetails?.window == nil)
+        #expect(repo.capturedTodoDetails?.title == "Renamed")
+    }
+
     @Test func createModeStillCreates() async {
         let repo = MockTodoRepository()
         let store = makeStore(mockRepo: repo)

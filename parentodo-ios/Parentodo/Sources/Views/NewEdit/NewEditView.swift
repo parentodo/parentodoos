@@ -28,7 +28,11 @@ struct NewEditView: View {
                                 identifier: "todo-edit-memo"
                             )
                         }
-                        NewEditDateTimeSection(viewModel: viewModel)
+                        if viewModel.scheduleLocked {
+                            lockedScheduleRow
+                        } else {
+                            NewEditDateTimeSection(viewModel: viewModel)
+                        }
                         if !viewModel.isEditing {
                             // A custom todo carries no guide, so the picker has nothing to set here.
                             NewEditGuideSection(viewModel: viewModel)
@@ -77,6 +81,21 @@ struct NewEditView: View {
                 break
             }
         }
+    }
+
+    // MARK: - Locked schedule row
+
+    private var lockedScheduleRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            NewEditSectionLabel(
+                title: AppStrings.todos("new_edit.section.date_time", defaultValue: "Date & Time")
+            )
+            Text(viewModel.lockedWindowText)
+                .font(.zenMaru(16, relativeTo: .body))
+                .foregroundColor(Color.onboardingBodyText)
+                .accessibilityIdentifier("new-edit-locked-schedule")
+        }
+        .padding(.horizontal, DSSpacing.screenMarginFrame)
     }
 
     // MARK: - Title Section
