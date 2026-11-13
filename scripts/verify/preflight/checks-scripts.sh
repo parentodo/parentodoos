@@ -3,6 +3,51 @@
 # helpers (ok, info, warn, err, record). Script-tree checks live here so
 # checks.sh stays under the 500-line scripts-sh modularity budget.
 
+# 22b. Simulator operating rules — a booted simulator with no app costs 219% CPU.
+check_simulator_guard() {
+  local root="${REPO_TOPLEVEL:-.}" out rc=0 booted offending
+  local guard="$root/scripts/build/sim-guard.sh"
+  if [ ! -f "$guard" ]; then
+    info "skipping simulator_guard (sim-guard.sh missing)"
+    record simulator_guard info true false "skipped: no guard" none
+    return
+  fi
+  if ! command -v xcrun >/dev/null 2>&1; then
+    info "skipping simulator_guard (xcrun missing)"
+    record simulator_guard info true false "skipped: no xcrun" none
+    return
+  fi
+  out="$(cd "$root" && bash scripts/build/sim-guard.sh status 2>&1)" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    err "sim-guard status failed: $out"
+    record simulator_guard refuse false false "sim-guard status failed" "bash scripts/build/sim-guard.sh status"
+    return
+  fi
+  booted="$(printf '%s\n' "$out" | sed -n 's/^booted=//p')"
+  if [ "${booted:-0}" -gt 2 ]; then
+    err "$booted simulators booted (max 2); run: scripts/build/sim-guard.sh shutdown --stale"
+    record simulator_guard refuse false false "$booted simulators booted" "scripts/build/sim-guard.sh shutdown --stale"
+    return
+  fi
+  # A device with no stamp has no owner; over 10 minutes it is a leak, not a session.
+  offending="$(printf '%s\n' "$out" | awk '
+    /^device=/ {
+      age = ""; stamp = ""
+      for (i = 1; i <= NF; i++) {
+        if ($i ~ /^age=/) age = substr($i, 5)
+        if ($i ~ /^stamp=/) stamp = substr($i, 7)
+      }
+      if (stamp == "no" && (age == "unknown" || age + 0 > 600)) print
+    }')"
+  if [ -n "$offending" ]; then
+    err "simulator booted over 10 minutes with no boot stamp: $(printf '%s' "$offending" | head -1)"
+    record simulator_guard refuse false false "unstamped simulator over 10 minutes" "scripts/build/sim-guard.sh shutdown --stale"
+    return
+  fi
+  ok "simulator guard: ${booted:-0} booted"
+  record simulator_guard refuse true false "${booted:-0} booted" none
+}
+
 check_script_references() {
   local out
   if out="$(cd "$REPO_TOPLEVEL" && node scripts/verify/check-script-references.js 2>&1)"; then

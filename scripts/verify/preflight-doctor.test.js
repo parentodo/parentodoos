@@ -422,3 +422,50 @@ test("script tests refuse under set -e and name the failing file", (t) => {
     /record: script_tests refuse false false script tests failed: scripts\/build\/local-build.test.js manual/,
   );
 });
+
+function writeSimGuardStub(fixture, output) {
+  writeExecutable(
+    path.join(fixture.worktree, "scripts", "build", "sim-guard.sh"),
+    `#!/bin/bash
+cat <<'SIM_GUARD_STATUS'
+${output}
+SIM_GUARD_STATUS
+`,
+  );
+}
+
+function runGuardPreflight(t, output) {
+  const fixture = makeFixture(t);
+  writeSimGuardStub(fixture, output);
+  const handoff = path.join(fixture.root, "handoff");
+  fs.writeFileSync(handoff, "\n", { mode: 0o600 });
+  const result = runPreflight(fixture, handoff);
+  const check = readPayload(fixture).checks.find((entry) => entry.id === "simulator_guard");
+  return { result, check };
+}
+
+test("preflight doctor refuses more than two booted simulators and names the guard", (t) => {
+  const { result, check } = runGuardPreflight(t, "booted=3");
+  assert.match(source, /check_simulator_guard/);
+  assert.equal(check.passed, false, result.stderr);
+  assert.match(check.message, /3 simulators booted/);
+  assert.equal(check.remediation, "scripts/build/sim-guard.sh shutdown --stale");
+});
+
+test("preflight doctor refuses a simulator booted over 10 minutes with no boot stamp", (t) => {
+  const { result, check } = runGuardPreflight(
+    t,
+    "booted=1\ndevice=AAAAAAAA-1111-2222-3333-444444444444 age=700 stamp=no held=-",
+  );
+  assert.equal(check.passed, false, result.stderr);
+  assert.match(check.message, /unstamped simulator over 10 minutes/);
+});
+
+test("preflight doctor passes a stamped simulator booted over 10 minutes", (t) => {
+  const { result, check } = runGuardPreflight(
+    t,
+    "booted=1\ndevice=AAAAAAAA-1111-2222-3333-444444444444 age=700 stamp=yes held=-",
+  );
+  assert.equal(check.passed, true, result.stderr);
+  assert.equal(check.message, "1 booted");
+});

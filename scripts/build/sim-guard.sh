@@ -91,7 +91,13 @@ resolve_udid() {
       sub(/\).*$/, "", rest)
       print rest
       exit
-    }'
+    }' || true
+}
+
+is_booted() {
+  local udids
+  udids="$(booted_udids)"
+  [[ $'\n'"$udids"$'\n' == *$'\n'"$1"$'\n'* ]]
 }
 
 held_by() {
@@ -112,7 +118,7 @@ build_running() {
 
 guard_use() {
   local udid="$1" age
-  booted_udids | grep -qx "$udid" || die 7 "device $udid is not booted"
+  is_booted "$udid" || die 7 "device $udid is not booted"
   age="$(stamp_age "$udid")"
   if [ -n "$age" ] && [ "$age" -lt "$MIN_BOOT_AGE" ]; then
     die 5 "device $udid booted ${age}s ago; wait $((MIN_BOOT_AGE - age))s for the icon-cache storm to end"
@@ -185,7 +191,7 @@ EOF
     log "shutdown $shut stale simulator(s)"
     return 0
   fi
-  booted_udids | grep -qx "$target" || die 7 "device $target is not booted"
+  is_booted "$target" || die 7 "device $target is not booted"
   simctl shutdown "$target"
   rm -f "$(stamp_path "$target")"
   log "shutdown $target"
@@ -195,7 +201,6 @@ cmd_status() {
   local count line udid name age held stamp
   count="$(booted_count)" || die 1 "cannot list simulators"
   echo "booted=$count"
-  printf '%s\n' "$count" >/dev/null
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     udid="$(printf '%s' "$line" | sed -n 's/^.*(\([0-9A-F-]\{36\}\)) (Booted).*$/\1/p')"
@@ -206,9 +211,13 @@ cmd_status() {
     [ -f "$(stamp_path "$udid")" ] && stamp=yes
     if [ -z "$age" ]; then
       local pid
-      pid="$(ps -eo pid=,command= 2>/dev/null | awk -v u="$udid" 'index($0, "launchd_sim") && index($0, u) { print $1; exit }')"
+      pid="$(ps -eo pid=,command= 2>/dev/null | awk -v u="$udid" 'index($0, "launchd_sim") && index($0, u) { print $1; exit }' || true)"
       if [ -n "$pid" ]; then
-        age="$(ps -o etimes= -p "$pid" 2>/dev/null | tr -d ' ')"
+        age="$(ps -o etime= -p "$pid" 2>/dev/null | tr -d ' ' | awk -F'[-:]' '
+          NF == 4 { print $1 * 86400 + $2 * 3600 + $3 * 60 + $4; next }
+          NF == 3 { print $1 * 3600 + $2 * 60 + $3; next }
+          NF == 2 { print $1 * 60 + $2; next }
+          NF == 1 { print $1 }')"
       fi
     fi
     held="-"
