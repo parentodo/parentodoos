@@ -116,7 +116,7 @@ final class UserFlowUITests: LoginUITestBase {
     private func createNextWeekTodo(title: String) {
         require(app.buttons["home-add-todo-header-button"], id: "home-add-todo-header-button").tap()
 
-        let nextWeekChip = require(app.buttons["edit-chip-nextWeek"], id: "edit-chip-nextWeek")
+        let nextWeekChip = require(app.buttons["edit-chip-next-week"], id: "edit-chip-next-week")
         let todayChip = require(app.buttons["edit-chip-today"], id: "edit-chip-today")
         for _ in 0..<3 where !nextWeekChip.isHittable {
             todayChip.swipeLeft()
