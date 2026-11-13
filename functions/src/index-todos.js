@@ -39,8 +39,9 @@ const {
   lifecycleError,
   lifecycleHandler,
 } = require("./index-shared");
+const { logCallable } = require("./callable-logging");
 
-const commitChainShiftCallable = onCall(async (request) => {
+const commitChainShiftCallable = onCall(logCallable("commitChainShift", async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
   const {
     databaseId = "parentodo-dev", operationId, targetTodoId, chainIntent, expectedUpdatedAtByTodoId,
@@ -85,9 +86,9 @@ const commitChainShiftCallable = onCall(async (request) => {
       "not-found": ["family_not_found"],
     });
   }
-});
+}));
 
-const createCustomTodosCallable = onCall(async (request) => {
+const createCustomTodosCallable = onCall(logCallable("createCustomTodos", async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
   const { databaseId = "parentodo-dev", ...payload } = request.data || {};
   if (!CALLABLE_DATABASES.includes(databaseId)) throw new HttpsError("invalid-argument", "Unsupported databaseId.");
@@ -108,9 +109,9 @@ const createCustomTodosCallable = onCall(async (request) => {
       "permission-denied": ["not_family_member", "not_active_parent"],
     });
   }
-});
+}));
 
-const resolveCustomTodoWindowCallable = onCall(async (request) => {
+const resolveCustomTodoWindowCallable = onCall(logCallable("resolveCustomTodoWindow", async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
   const { databaseId = "parentodo-dev", ...payload } = request.data || {};
   if (!CALLABLE_DATABASES.includes(databaseId)) throw new HttpsError("invalid-argument", "Unsupported databaseId.");
@@ -129,9 +130,9 @@ const resolveCustomTodoWindowCallable = onCall(async (request) => {
       "permission-denied": ["not_family_member", "not_active_parent"],
     });
   }
-});
+}));
 
-const transitionTodoStatusCallable = onCall(async (request) => {
+const transitionTodoStatusCallable = onCall(logCallable("transitionTodoStatus", async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
   const {
     databaseId = "parentodo-dev", operationId, todoId, expectedUpdatedAt, targetStatus, occurred_on,
@@ -169,7 +170,7 @@ const transitionTodoStatusCallable = onCall(async (request) => {
       ],
     });
   }
-});
+}));
 
 const archiveTodoCallable = lifecycleHandler(archiveTodo);
 
@@ -177,7 +178,7 @@ const restoreTodoCallable = lifecycleHandler(restoreTodo);
 
 const hardDeleteExpiredTodoCallable = lifecycleHandler(hardDeleteExpiredTodo);
 
-const upgradeGuideCallable = onCall(async (request) => {
+const upgradeGuideCallable = onCall(logCallable("upgradeGuide", async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
   const {
     databaseId = "parentodo-dev",
@@ -229,9 +230,9 @@ const upgradeGuideCallable = onCall(async (request) => {
       ],
     });
   }
-});
+}));
 
-const unsubscribeGuideCallable = onCall(async (request) => {
+const unsubscribeGuideCallable = onCall(logCallable("unsubscribeGuide", async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
   const {
     databaseId = "parentodo-dev", operationId, guideId, subjectMemberId, expectedSubscriptionUpdatedAt,
@@ -259,7 +260,7 @@ const unsubscribeGuideCallable = onCall(async (request) => {
       "invalid-argument": ["invalid_operation_id", "invalid_idempotency_receipt"],
     });
   }
-});
+}));
 
 module.exports = {
   commitChainShift: commitChainShiftCallable,
