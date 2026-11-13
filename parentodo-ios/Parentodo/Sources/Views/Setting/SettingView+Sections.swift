@@ -87,6 +87,7 @@ extension SettingView {
                     }
                     .frame(height: DSControlHeight.row)
                 }
+                .accessibilityIdentifier("setting-backup")
             }
         )
     }
@@ -139,6 +140,7 @@ extension SettingView {
                         }
                         .frame(height: DSControlHeight.row)
                     }
+                    .accessibilityIdentifier("setting-logout")
                     .disabled(vm.isLoggingOut)
                 }
             )
