@@ -30,6 +30,7 @@ struct SortSettingsView: View {
                         .buttonStyle(.plain)
                         .frame(height: DSControlHeight.row)
                         .accessibilityAddTraits(option.key == selectedSortKey ? .isSelected : [])
+                        .accessibilityIdentifier(option.accessibilityID)
                     }
                 }
             )
@@ -74,5 +75,10 @@ private enum SortOption: CaseIterable, Hashable {
 
     var localizedTitle: String {
         AppStrings.settings(key, defaultValue: defaultTitle)
+    }
+
+    var accessibilityID: String {
+        "setting-sort-" + key.replacingOccurrences(of: "settings.sort.", with: "")
+            .replacingOccurrences(of: "_", with: "-")
     }
 }
