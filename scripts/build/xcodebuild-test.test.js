@@ -27,9 +27,13 @@ function fixture(testTypes, uiTestTypes = {}) {
 }
 
 function run(root, args) {
+  const bin = path.join(root, "fake-bin");
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(path.join(bin, "xcodebuild"), "#!/bin/sh\necho 'Test run with 1 test'\n", { mode: 0o755 });
   return spawnSync("bash", [path.join(root, "scripts", "build", "xcodebuild-test.sh"), ...args], {
     encoding: "utf8",
     timeout: 30000,
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
   });
 }
 
@@ -70,7 +74,15 @@ test("accepts a selector from the ParentodoUITests target", () => {
     { "HomeTodoExpansionUITests.swift": "final class HomeTodoExpansionUITests: LoginUITestBase {}\n" },
   );
   const result = run(root, ["-destination", "x", "-derivedDataPath", "/nonexistent-dd", "-only-testing:ParentodoUITests/HomeTodoExpansionUITests"]);
-  assert.notStrictEqual(result.status, 4, "a suite declared under ParentodoUITests must get past validation");
+  assert.strictEqual(result.status, 0, "a suite declared under ParentodoUITests must get past validation");
+  assert.match(result.stdout, /EXECUTED=1 RESULT=pass/);
+});
+
+test("rejects an empty suite selector even when the UI directory is missing", () => {
+  const root = fixture({ "StatusPeriodTests.swift": "struct PastWindowCompletionStatsTests {}\n" });
+  const result = run(root, ["-destination", "x", "-only-testing:ParentodoUITests/"]);
+  assert.strictEqual(result.status, 4);
+  assert.match(result.stderr, /names no suite/);
 });
 
 test("rejects a UI suite selected under ParentodoTests", () => {
