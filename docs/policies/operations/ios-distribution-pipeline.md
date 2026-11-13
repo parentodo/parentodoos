@@ -49,7 +49,7 @@ feature 브랜치에서 PR 오픈
 - **트리거**: `local-build.sh` 검증 완료 후 개발자가 루트에서 `./scripts/release/tf-deploy.sh` 실행
 - **검증**: `local-build.sh`에서 별도로 수행하며 배포 스크립트는 테스트를 반복하지 않음
 - **백엔드 배포**: Cloud Functions와 `parentodo-dev` Firestore Rules
-- **앱 배포**: Debug configuration 빌드, App Store 서명 (`com.2pac.parentodo.dev`) → TestFlight
+- **앱 배포**: Debug configuration 빌드, App Store 서명 (`com.2pac.parentodo.dev`) → TestFlight. Debug 구성 자체는 기기 설치를 위해 **development 서명**을 쓰므로, `lane :dev` 가 `CODE_SIGN_IDENTITY='Apple Distribution'` 과 `PROVISIONING_PROFILE_SPECIFIER='match AppStore com.2pac.parentodo.dev'` 를 `xcargs` 로 덮어쓴다. 그 두 줄을 지우면 TestFlight 업로드가 export 단계에서 실패한다.
 - **실패 정책**: 백엔드 배포 또는 앱 빌드·업로드가 실패하면 즉시 중단
 
 ### `prod/build` — 프로덕션 빌드 (수동)
