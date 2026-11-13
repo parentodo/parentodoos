@@ -17,6 +17,18 @@ async function captureLines(run) {
   return lines;
 }
 
+async function captureRawLines(run) {
+  const lines = [];
+  const original = console.log;
+  console.log = (line) => lines.push(line);
+  try {
+    await run();
+  } finally {
+    console.log = original;
+  }
+  return lines;
+}
+
 test("a callable logs its input and its output as JSON lines", async () => {
   const handler = logCallable("resolveCustomTodoWindow", async (request) => ({
     window_start: "2026-11-15",
@@ -80,4 +92,38 @@ test("an unserializable payload is dropped and the result still returns", async 
   assert.strictEqual(lines.length, 2);
   assert.strictEqual(lines[1].event, "callable_response");
   assert.strictEqual(lines[1].dropped, "unserializable payload");
+});
+
+test("a credential and a child list never reach the log text", async () => {
+  const token = "kQ3rT9-invite-token-7f2a";
+  const handler = logCallable("acceptJoinFamily", async (request) => ({
+    ok: true, inviteToken: token, shortCode: request.data.shortCode,
+  }));
+  const request = {
+    auth: { uid: "uid-4" },
+    data: {
+      databaseId: "parentodo-dev",
+      familyId: "family-1",
+      inviteToken: token,
+      shortCode: "ABC123",
+      children: [{ name: "Mina", birthDate: "2018-04-02" }],
+    },
+  };
+
+  let output;
+  const raw = await captureRawLines(async () => {
+    output = await handler(request);
+  });
+
+  assert.strictEqual(output.inviteToken, token);
+  assert.ok(!raw.join("\n").includes(token), "the invite token must not appear in the log lines");
+  assert.ok(!raw.join("\n").includes("ABC123"), "the short code must not appear in the log lines");
+  assert.ok(!raw.join("\n").includes("Mina"), "a child name must not appear in the log lines");
+
+  const lines = raw.map((line) => JSON.parse(line));
+  assert.strictEqual(lines[0].input.inviteToken, "[redacted]");
+  assert.strictEqual(lines[0].input.shortCode, "[redacted]");
+  assert.strictEqual(lines[0].input.familyId, "family-1");
+  assert.deepStrictEqual(lines[0].input.children, { count: 1 });
+  assert.strictEqual(lines[1].output.inviteToken, "[redacted]");
 });
