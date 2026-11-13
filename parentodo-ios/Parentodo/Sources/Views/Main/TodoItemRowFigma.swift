@@ -74,6 +74,7 @@ struct TodoItemRowFigma: View {
     var body: some View {
         VStack(spacing: .zero) {
             todoRowContent
+                .accessibilityIdentifier("todo-row-\(todo.id)")
             if isExpanded {
                 expansionPanel
                 panelBottomProbe
@@ -82,7 +83,6 @@ struct TodoItemRowFigma: View {
             Divider().padding(.leading, isExpanded ? DSSpacing.screenMarginMd : HomeViewLayout.expandedDividerInset)
         }
         .id(rowID)
-        .accessibilityIdentifier("todo-row-\(todo.id)")
     }
 
     private var todoRowContent: some View {

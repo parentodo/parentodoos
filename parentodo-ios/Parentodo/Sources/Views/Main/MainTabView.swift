@@ -71,7 +71,6 @@ struct MainTabView: View {
                     .accessibilityIdentifier("tab-home")
                 }
                 .tag(MainTab.home)
-                .accessibilityIdentifier("tab-home")
 
             ContentsView()
                 .tabItem {
@@ -83,7 +82,6 @@ struct MainTabView: View {
                     .accessibilityIdentifier("tab-guides")
                 }
                 .tag(MainTab.contents)
-                .accessibilityIdentifier("tab-guides")
 
             StatusView()
                 .tabItem {
@@ -95,7 +93,6 @@ struct MainTabView: View {
                     .accessibilityIdentifier("tab-status")
                 }
                 .tag(MainTab.status)
-                .accessibilityIdentifier("tab-status")
 
             SettingView(
                 authRepository: authRepository,
@@ -111,7 +108,6 @@ struct MainTabView: View {
                     .accessibilityIdentifier("tab-settings")
                 }
                 .tag(MainTab.setting)
-                .accessibilityIdentifier("tab-settings")
         }
         .tint(Color(hex: 0xE64042))
         .analyticsScreen(selectedTab) { AnalyticsScreen(tab: $0) }
