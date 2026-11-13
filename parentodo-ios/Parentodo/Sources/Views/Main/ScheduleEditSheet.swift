@@ -3,6 +3,7 @@ import SwiftUI
 /// Multi-step 시트: Step 1(Stepper 선택) → Step 1b(DatePicker) → Step 2(shift 모드 선택).
 struct ScheduleEditSheet: View {
     @State private var viewModel: ScheduleEditViewModel
+    @State private var detent: PresentationDetent = .large
     @Environment(\.dismiss) private var dismiss
 
     init(todo: Todo, store: FamilyDataStore) {
@@ -19,7 +20,7 @@ struct ScheduleEditSheet: View {
             .onChange(of: viewModel.isDismissed) { _, isDismissed in
                 if isDismissed { dismiss() }
             }
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.large, .medium], selection: $detent)
     }
 
     @ViewBuilder
