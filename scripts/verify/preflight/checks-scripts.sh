@@ -5,7 +5,7 @@
 
 # 22b. Simulator operating rules — a booted simulator with no app costs 219% CPU.
 check_simulator_guard() {
-  local root="${REPO_TOPLEVEL:-.}" out rc=0 booted offending
+  local root="${REPO_TOPLEVEL:-.}" out rc=0 booted offending unknown_age
   local guard="$root/scripts/build/sim-guard.sh"
   if [ ! -f "$guard" ]; then
     info "skipping simulator_guard (sim-guard.sh missing)"
@@ -29,19 +29,39 @@ check_simulator_guard() {
     record simulator_guard refuse false false "$booted simulators booted" "scripts/build/sim-guard.sh shutdown --stale"
     return
   fi
-  # A device with no stamp has no owner; over 10 minutes it is a leak, not a session.
+  # A live slot lease or a live stamp owner is a session, not a leak. An
+  # unreadable age says nothing about the 10 minutes, so it warns; an
+  # unstamped device with a measured age over 10 minutes is a leak.
   offending="$(printf '%s\n' "$out" | awk '
     /^device=/ {
-      age = ""; stamp = ""
+      age = ""; stamp = ""; held = ""
       for (i = 1; i <= NF; i++) {
         if ($i ~ /^age=/) age = substr($i, 5)
         if ($i ~ /^stamp=/) stamp = substr($i, 7)
+        if ($i ~ /^held=/) held = substr($i, 6)
       }
-      if (stamp == "no" && (age == "unknown" || age + 0 > 600)) print
+      if (held != "-" && held != "") next
+      if (stamp == "no" && age != "unknown" && age + 0 > 600) print
     }')"
   if [ -n "$offending" ]; then
     err "simulator booted over 10 minutes with no boot stamp: $(printf '%s' "$offending" | head -1)"
     record simulator_guard refuse false false "unstamped simulator over 10 minutes" "scripts/build/sim-guard.sh shutdown --stale"
+    return
+  fi
+  unknown_age="$(printf '%s\n' "$out" | awk '
+    /^device=/ {
+      age = ""; stamp = ""; held = ""
+      for (i = 1; i <= NF; i++) {
+        if ($i ~ /^age=/) age = substr($i, 5)
+        if ($i ~ /^stamp=/) stamp = substr($i, 7)
+        if ($i ~ /^held=/) held = substr($i, 6)
+      }
+      if (held != "-" && held != "") next
+      if (stamp == "no" && age == "unknown") print
+    }')"
+  if [ -n "$unknown_age" ]; then
+    warn "simulator booted with no stamp and no readable boot age: $(printf '%s' "$unknown_age" | head -1)"
+    record simulator_guard warn false false "unstamped simulator, no readable boot age" "scripts/build/sim-guard.sh status"
     return
   fi
   ok "simulator guard: ${booted:-0} booted"
