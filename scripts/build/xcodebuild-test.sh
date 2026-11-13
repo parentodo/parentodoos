@@ -54,6 +54,11 @@ for selector in "${selectors[@]}"; do
       continue
       ;;
   esac
+  if [ -z "$suite" ]; then
+    echo "xcodebuild-test: '$target/' names no suite; a selector needs a struct/class name after the target." >&2
+    missing=1
+    continue
+  fi
   if ! grep -qx "$suite" <<<"$type_names"; then
     echo "xcodebuild-test: '$suite' matches no test type under $target." >&2
     echo "  Selectors take a struct/class name, not a file name." >&2
