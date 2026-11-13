@@ -17,6 +17,7 @@ const {
   familyDoc,
   memberDoc,
   userDoc,
+  validGuideTodo,
 } = require("./rules-test-harness");
 const { digest } = require("../../functions/src/lifecycle-operations");
 
@@ -276,6 +277,66 @@ async function run(ctx) {
       updated_at: ts(),
       updated_by: s("parent-1"),
     }),
+  );
+
+  const rescheduledTodo = {
+    ...firstMemberTodo,
+    window_start: s("2026-11-08"),
+    window_end: s("2026-11-14"),
+    precision: s("week"),
+    shift_intent: map({
+      kind: s("pinned"),
+      start: s("2026-11-08"),
+      end: s("2026-11-14"),
+      precision: s("week"),
+    }),
+    subject_kind: s("family"),
+    subject_member_id: n(),
+    updated_at: ts(),
+  };
+  await expectTrackedAllowed(
+    "custom Todo window and subject update is allowed",
+    firestore("PATCH", `${root}/todos/${firstMemberId}`, owner.idToken, rescheduledTodo),
+  );
+  await expectDenied(
+    "custom Todo update moving a field outside the allow-list is denied",
+    firestore("PATCH", `${root}/todos/${firstMemberId}`, owner.idToken, {
+      ...rescheduledTodo,
+      sort_order: i(1),
+      updated_at: ts(),
+    }),
+  );
+  await expectDenied(
+    "custom Todo update with a malformed window is denied",
+    firestore("PATCH", `${root}/todos/${firstMemberId}`, owner.idToken, {
+      ...rescheduledTodo,
+      window_start: s("2026-11-31"),
+      window_end: s("2026-12-01"),
+      precision: s("month"),
+      shift_intent: map({
+        kind: s("pinned"),
+        start: s("2026-11-31"),
+        end: s("2026-12-01"),
+        precision: s("month"),
+      }),
+      updated_at: ts(),
+    }),
+  );
+  const guideTodoPath = `${root}/todos/guide-edit-existing`;
+  await seedAdmin(guideTodoPath, validGuideTodo());
+  await expectDenied(
+    "guide Todo schedule update stays denied through the client edit path",
+    firestore("PATCH", guideTodoPath, owner.idToken, validGuideTodo({
+      window_start: s("2026-06-08"),
+      window_end: s("2026-06-08"),
+      shift_intent: map({
+        kind: s("pinned"),
+        start: s("2026-06-08"),
+        end: s("2026-06-08"),
+        precision: s("day"),
+      }),
+      updated_at: ts(),
+    })),
   );
 
   await expectDenied(
