@@ -156,5 +156,16 @@ enum LayerRule {
         fix: String
     )
 
+    /// An interactive SwiftUI construct must carry `.accessibilityIdentifier` in its statement so a
+    /// UI test can address it. `excludedPathFragments` skips generic components whose identifier
+    /// arrives from the call site.
+    case requireAccessibilityIdentifier(
+        interactiveTypes: [String],
+        excludedPathFragments: [String],
+        ruleID: String,
+        message: String,
+        fix: String
+    )
+
 }
 

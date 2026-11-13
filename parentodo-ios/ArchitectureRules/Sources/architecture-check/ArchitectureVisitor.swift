@@ -71,6 +71,7 @@ final class ArchitectureVisitor: SyntaxVisitor {
         CallShapeRules.checkTapGestureOverControls(node, calleeName: calleeName, context: context)
         CallShapeRules.checkInlineClosureArgument(node, calleeName: calleeName, context: context)
         LayerBoundaryRules.checkRepositoryInstantiation(node, calleeName: calleeName, context: context)
+        AccessibilityRules.checkInteractiveIdentifier(node, context: context)
         return .visitChildren
     }
 

@@ -47,6 +47,21 @@ extension LayerConfig {
                 container reacts to a touch the user aimed at the control.
                 """
             ),
+            .requireAccessibilityIdentifier(
+                interactiveTypes: [
+                    "Button", "TextField", "SecureField", "Toggle", "Slider", "Picker",
+                    "DatePicker", "Stepper", "Link", "NavigationLink",
+                ],
+                excludedPathFragments: [],
+                ruleID: "VIEW_INTERACTIVE_NEEDS_A11Y_ID",
+                message: "An interactive control needs .accessibilityIdentifier so a UI test can address it.",
+                fix: """
+                Add .accessibilityIdentifier("screen-control") to the control's statement, for example \
+                .accessibilityIdentifier("setting-member-archive"). Use the screen prefix the UI tests already \
+                query (onboarding-, login-, setting-, todo-row-=, tab-). Alert and confirmationDialog actions \
+                are exempt because a UI test reaches them by label.
+                """
+            ),
             .forbidImport(
                 pattern: "Firebase",
                 ruleID: "VIEW_NO_FIREBASE",
