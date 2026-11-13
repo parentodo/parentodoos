@@ -229,7 +229,7 @@ struct NewEditPersistenceTests {
         #expect(vm.extendedMemberError == "Add the extended member label or clear it before saving.")
         #expect(vm.saveError == "Add the extended member label or clear it before saving.")
     }
-    @Test func saveWithGuideIsRejectedBeforeWrite() async {
+    @Test func saveWithGuidePassesNilGuideId() async {
         let mockRepo = MockTodoRepository()
         let store = makeStore(mockRepo: mockRepo)
         let guide = makeGuideRecord()
@@ -244,10 +244,11 @@ struct NewEditPersistenceTests {
 
         let result = await vm.validateAndSave()
 
-        // A custom Todo cannot carry a guide id - the callable rejects it as
-        // `custom_guide_forbidden` and the rules require guide_id == null.
-        #expect(result == .saveFailed)
-        #expect(vm.saveError?.isEmpty == false)
+        // A Guide only picks the subject here. The row is a custom Todo, and a custom Todo
+        // owns no schedule rule or anchor, so it must not claim guide ownership.
+        #expect(result == .success)
+        #expect(vm.saveError == nil)
+        #expect(mockRepo.createCustomTodosCalled == true)
         #expect(mockRepo.capturedCustomTodoGuideId == nil)
     }
     @Test func saveWithoutGuidePassesNilGuideId() async {
