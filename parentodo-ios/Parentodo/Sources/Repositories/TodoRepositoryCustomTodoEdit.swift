@@ -94,6 +94,8 @@ extension TodoRepository {
         memo: String?,
         actorMemberId: String,
         window: TodoDetailsWindow? = nil,
+        // A day window keeps its due time; leaving day must clear it or the document
+        // would break the due_at/precision pair the create path enforces.
         subject: TodoDetailsSubject? = nil
     ) -> [String: Any] {
         var fields: [String: Any] = [
@@ -112,6 +114,9 @@ extension TodoRepository {
                 "end": window.end,
                 "precision": window.precision.rawValue
             ]
+            if window.precision != .day {
+                fields["due_at"] = NSNull()
+            }
         }
         if let subject {
             fields["subject_kind"] = subject.kind.rawValue
