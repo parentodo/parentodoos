@@ -5,6 +5,7 @@ struct SettingDialogAction {
 
     let title: String
     var style: Style = .primary
+    let accessibilityIdentifier: String
     let handler: () -> Void
 }
 
@@ -76,6 +77,7 @@ struct SettingDialogView: View {
         }
         .buttonStyle(DialogButtonStyle(style: action.style))
         .accessibilityLabel(action.title)
+        .accessibilityIdentifier(action.accessibilityIdentifier)
     }
 }
 
