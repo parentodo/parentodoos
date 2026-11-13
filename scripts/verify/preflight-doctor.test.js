@@ -440,8 +440,9 @@ function runGuardPreflight(t, output) {
   const handoff = path.join(fixture.root, "handoff");
   fs.writeFileSync(handoff, "\n", { mode: 0o600 });
   const result = runPreflight(fixture, handoff);
-  const check = readPayload(fixture).checks.find((entry) => entry.id === "simulator_guard");
-  return { result, check };
+  const payload = readPayload(fixture);
+  const check = payload.checks.find((entry) => entry.id === "simulator_guard");
+  return { result, check, payload };
 }
 
 test("preflight doctor refuses more than two booted simulators and names the guard", (t) => {
@@ -468,4 +469,43 @@ test("preflight doctor passes a stamped simulator booted over 10 minutes", (t) =
   );
   assert.equal(check.passed, true, result.stderr);
   assert.equal(check.message, "1 booted");
+});
+
+test("preflight doctor passes a booted simulator a live build slot holds", (t) => {
+  const { result, check } = runGuardPreflight(
+    t,
+    "booted=1\ndevice=AAAAAAAA-1111-2222-3333-444444444444 age=unknown stamp=no held=slot-1",
+  );
+  assert.equal(check.passed, true, result.stderr);
+  assert.deepEqual(result.stdout.match(/unstamped simulator over 10 minutes/g), null);
+});
+
+test("preflight doctor passes a simulator stamped 30 seconds ago", (t) => {
+  const { result, check } = runGuardPreflight(
+    t,
+    "booted=1\ndevice=AAAAAAAA-1111-2222-3333-444444444444 age=30 stamp=yes held=-",
+  );
+  assert.equal(check.passed, true, result.stderr);
+});
+
+test("preflight doctor warns, not refuses, a booted simulator with no stamp and no readable age", (t) => {
+  const { result, check, payload } = runGuardPreflight(
+    t,
+    "booted=1\ndevice=AAAAAAAA-1111-2222-3333-444444444444 age=unknown stamp=no held=-",
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(check.severity, "warn");
+  assert.ok(
+    payload.warnings.some((entry) => entry.includes("no readable boot age")),
+    JSON.stringify(payload.warnings),
+  );
+  assert.deepEqual(payload.refusals, []);
+});
+
+test("preflight doctor passes a simulator stamped and booted 15 minutes", (t) => {
+  const { result, check } = runGuardPreflight(
+    t,
+    "booted=1\ndevice=AAAAAAAA-1111-2222-3333-444444444444 age=900 stamp=yes held=-",
+  );
+  assert.equal(check.passed, true, result.stderr);
 });
