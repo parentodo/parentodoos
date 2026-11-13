@@ -2,9 +2,10 @@
 # Independent review receipts: a merge is impossible without an APPROVE receipt.
 #
 #   record --range <base>..<head> --reviewer <name> --verdict <APPROVE|REQUEST_CHANGES> \
-#          --report <path> [--allow-non-head]
+#          --report <path> [--evidence <path>] [--allow-non-head]
 #   verify [--base <sha>] [<rev>]   # default rev: HEAD
 #   verify-merge                    # verifies merge-base(HEAD, MERGE_HEAD)..MERGE_HEAD
+#   verify-report <rev>             # review report, and lane report when recorded
 #
 # Receipts live in <git-common-dir>/parentodo-review-receipts/<head-sha>.json, so every
 # worktree of a clone sees them. PARENTODO_REVIEW_RECEIPTS_DIR overrides that location
@@ -31,18 +32,19 @@ field() { sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" "$2" | head -n 1; }
 json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 
 usage() {
-  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
 cmd_record() {
-  local range="" reviewer="" verdict="" report="" allow_non_head=0
+  local range="" reviewer="" verdict="" report="" evidence="" allow_non_head=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --range) [ $# -ge 2 ] || fail "--range needs a value"; range="$2"; shift 2 ;;
       --reviewer) [ $# -ge 2 ] || fail "--reviewer needs a value"; reviewer="$2"; shift 2 ;;
       --verdict) [ $# -ge 2 ] || fail "--verdict needs a value"; verdict="$2"; shift 2 ;;
       --report) [ $# -ge 2 ] || fail "--report needs a value"; report="$2"; shift 2 ;;
+      --evidence) [ $# -ge 2 ] || fail "--evidence needs a value"; evidence="$2"; shift 2 ;;
       --allow-non-head) allow_non_head=1; shift ;;
       *) fail "unknown argument: $1" ;;
     esac
@@ -56,6 +58,7 @@ cmd_record() {
   case "$range" in *..*) ;; *) fail "range must be <base>..<head>" ;; esac
   case "$verdict" in APPROVE|REQUEST_CHANGES) ;; *) fail "verdict must be APPROVE or REQUEST_CHANGES" ;; esac
   [ -f "$report" ] || fail "report path does not exist: $report"
+  [ -z "$evidence" ] || [ -f "$evidence" ] || fail "evidence path does not exist: $evidence"
 
   local base head base_sha head_sha
   base="${range%%..*}"
@@ -74,17 +77,18 @@ cmd_record() {
   mkdir -p "$RECEIPTS_DIR"
   local out="$RECEIPTS_DIR/$head_sha.json" tmp
   tmp="$out.tmp.$$"
-  cat >"$tmp" <<EOF
-{
-  "baseSha": "$base_sha",
-  "headSha": "$head_sha",
-  "range": "$base_sha..$head_sha",
-  "reviewer": "$(json_escape "$reviewer")",
-  "verdict": "$verdict",
-  "reportPath": "$(json_escape "$report")",
-  "recordedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-}
-EOF
+  {
+    printf '{\n'
+    printf '  "baseSha": "%s",\n' "$base_sha"
+    printf '  "headSha": "%s",\n' "$head_sha"
+    printf '  "range": "%s..%s",\n' "$base_sha" "$head_sha"
+    printf '  "reviewer": "%s",\n' "$(json_escape "$reviewer")"
+    printf '  "verdict": "%s",\n' "$verdict"
+    printf '  "reportPath": "%s",\n' "$(json_escape "$report")"
+    [ -z "$evidence" ] || printf '  "laneReportPath": "%s",\n' "$(json_escape "$evidence")"
+    printf '  "recordedAt": "%s"\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    printf '}\n'
+  } >"$tmp"
   mv "$tmp" "$out"
   printf '%s: recorded %s receipt for %s (%s)\n' "$PROG" "$verdict" "$head_sha" "$out"
 }
@@ -191,6 +195,21 @@ cmd_verify_report_one() {
   fi
   grep -qaE 'APPROVE|approve|APPROVED' "$report_path" \
     || fail "$report_path carries no approval line; the receipt says APPROVE but the report does not"
+  local lane_path
+  lane_path="$(field laneReportPath "$covering")"
+  if [ -z "$lane_path" ]; then
+    printf '%s: warning: %s has no laneReportPath; the lane evidence is unverified (legacy receipt)\n' \
+      "$PROG" "$covering" >&2
+  else
+    [ -f "$lane_path" ] || fail "the receipt names lane report $lane_path but that file does not exist; the lane evidence is gone"
+    grep -qa 'DONE-VERIFIED' "$lane_path" \
+      || fail "$lane_path has no DONE-VERIFIED section; the lane has not reported its proof"
+    grep -qaE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$lane_path" \
+      || fail "$lane_path has no 'Test run with N tests' or 'Executed N tests' line with N>0; a green claim without a count proves nothing"
+    local lane_count
+    lane_count="$(grep -aoE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$lane_path" | head -n 1)"
+    printf '%s: lane report %s carries DONE-VERIFIED: %s\n' "$PROG" "$lane_path" "$lane_count"
+  fi
   printf '%s: review report %s covers %s\n' "$PROG" "$report_path" "$rev_sha"
 }
 
