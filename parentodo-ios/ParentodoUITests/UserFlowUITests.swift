@@ -205,6 +205,7 @@ final class UserFlowUITests: LoginUITestBase {
         weekPlus.tap()
 
         let monthPlus = require(app.buttons["schedule-edit-month-plus"], id: "schedule-edit-month-plus")
+        capture("shift-step-before-month")
         bringIntoView(monthPlus, scrollingFrom: weekPlus)
         monthPlus.tap()
 
@@ -228,8 +229,13 @@ final class UserFlowUITests: LoginUITestBase {
 
     private func bringIntoView(_ element: XCUIElement, scrollingFrom anchor: XCUIElement) {
         XCTAssertTrue(element.waitForExistence(timeout: 10), "\(element.identifier) must exist")
-        for _ in 0..<4 where !element.isHittable {
+        for _ in 0..<6 where !element.isHittable {
             anchor.swipeUp()
+            let settled = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "isHittable == true"),
+                object: element
+            )
+            _ = XCTWaiter().wait(for: [settled], timeout: 1)
         }
         XCTAssertTrue(element.isHittable, "\(element.identifier) must be hittable")
     }
