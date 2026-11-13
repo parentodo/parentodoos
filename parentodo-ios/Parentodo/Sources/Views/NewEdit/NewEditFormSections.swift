@@ -73,7 +73,8 @@ struct NewEditDateTimeSection: View {
                 ) { chip in
                     SelectableChip(
                         label: chip.displayName,
-                        isSelected: viewModel.selectedChip == chip
+                        isSelected: viewModel.selectedChip == chip,
+                        identifier: "edit-chip-\(chip.id)"
                     ) {
                         selectChip(chip)
                     }
