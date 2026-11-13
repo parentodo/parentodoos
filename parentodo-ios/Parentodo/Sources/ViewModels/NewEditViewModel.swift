@@ -61,30 +61,26 @@ final class NewEditViewModel {
         memo = todo.memo ?? ""
         selectedSubjectKind = todo.subjectKind
         selectedChildIds = todo.subjectMemberId.map { Set([$0]) } ?? []
+        if let prefill = Self.prefillDateSelection(for: todo, today: today) {
+            selectedChip = prefill.chip
+            selectedPortion = prefill.portion
+            selectedDate = prefill.date
+        } else {
+            scheduleLocked = true
+        }
     }
 
-    /// Edit mode changes text only, so the schedule is shown read-only from the stored window
-    /// rather than re-derived into chips that could disagree with it.
-    var storedWindowText: String {
+    /// True when the stored window has no chip representation. The date is then shown as stored and
+    /// the save leaves the window untouched, so editing a title cannot reschedule the Todo.
+    private(set) var scheduleLocked = false
+
+    var lockedWindowText: String {
         guard let editingTodo else { return "" }
         return WindowDisplayFormatter.format(
             windowStart: editingTodo.windowStart,
             windowEnd: editingTodo.windowEnd,
             precision: editingTodo.precision
         )
-    }
-
-    var storedSubjectText: String {
-        guard let editingTodo else { return "" }
-        if let memberId = editingTodo.subjectMemberId,
-           let member = subjectMembers.first(where: { $0.id == memberId }) {
-            return member.name
-        }
-        switch editingTodo.subjectKind {
-        case .family: return AppStrings.todos("new_edit.subject.family", defaultValue: "Family")
-        case .undetermined: return AppStrings.todos("new_edit.subject.undetermined", defaultValue: "Undetermined")
-        case .member: return AppStrings.todos("new_edit.subject.member", defaultValue: "Member")
-        }
     }
 }
 
