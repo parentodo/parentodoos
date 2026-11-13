@@ -12,25 +12,15 @@ logging.logCallable = (name, handler) => {
   return original(name, handler);
 };
 
-require("../src/index-todos");
-require("../src/index-members");
-require("../src/index-invites");
+const modules = [
+  require("../src/index-todos"),
+  require("../src/index-members"),
+  require("../src/index-invites"),
+];
 
-test("every callable is wrapped for input and output logging exactly once", () => {
-  assert.deepStrictEqual([...wrapped].sort(), [
-    "acceptJoinFamily",
-    "archiveMember",
-    "archiveTodo",
-    "commitChainShift",
-    "createCustomTodos",
-    "createFamilyInvite",
-    "hardDeleteExpiredTodo",
-    "lookupFamilyInvite",
-    "resolveCustomTodoWindow",
-    "restoreMember",
-    "restoreTodo",
-    "transitionTodoStatus",
-    "unsubscribeGuide",
-    "upgradeGuide",
-  ]);
+test("every exported callable is wrapped for input and output logging exactly once", () => {
+  const exported = Object.keys(Object.assign({}, ...modules)).sort();
+
+  assert.deepStrictEqual([...wrapped].sort(), exported);
+  assert.strictEqual(exported.length, 14);
 });
