@@ -159,6 +159,8 @@ struct NewEditEditModeTests {
         #expect(result == .success)
         #expect(repo.capturedTodoDetails?.title == "After")
         #expect(repo.capturedTodoDetails?.memo == "new memo")
+        #expect(repo.capturedTodoDetails?.window?.start == window.windowStart)
+        #expect(repo.capturedTodoDetails?.subject != nil)
         #expect(repo.createCustomTodosCalled == false)
         #expect(store.lastError == nil)
     }
@@ -175,6 +177,8 @@ struct NewEditEditModeTests {
 
         #expect(result == .success)
         #expect(vm.resolvedWindow == window)
+        #expect(repo.capturedTodoDetails?.window?.start == window.windowStart)
+        #expect(repo.capturedTodoDetails?.window?.end == window.windowEnd)
         #expect(repo.createCustomTodosCalled == false)
     }
 

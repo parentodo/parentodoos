@@ -183,14 +183,20 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         try await permanentDeleteHandler?()
     }
 
-    var capturedTodoDetails: (title: String, memo: String?)?
+    var capturedTodoDetails: (
+        title: String,
+        memo: String?,
+        window: TodoDetailsWindow?,
+        subject: TodoDetailsSubject?
+    )?
     var updateTodoDetailsHandler: (@MainActor () async throws -> Void)?
 
     func updateCustomTodoDetails(
         familyId: String, todoId: String, title: String, memo: String?,
+        window: TodoDetailsWindow?, subject: TodoDetailsSubject?,
         actorMemberId: String
     ) async throws {
-        capturedTodoDetails = (title, memo)
+        capturedTodoDetails = (title, memo, window, subject)
         try await updateTodoDetailsHandler?()
     }
 
