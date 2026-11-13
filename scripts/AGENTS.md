@@ -6,7 +6,7 @@
 
 작업 종류별 폴더로 나눈다: `build/`(빌드·슬롯·시뮬레이터), `verify/`(preflight와 check 계열), `review/`(리뷰 영수증 게이트), `dev/`(emulator·recorder), `release/`(배포·릴리스 검증), `tools/`(일회성 Node 도구). 테스트는 대상 스크립트 옆에 둔다.
 
-문서에 적힌 진입점 7개는 루트에 3줄 shim으로 남는다: `local-build.sh`, `build-slot.sh`, `install-git-hooks.sh`, `local-dev.sh`, `preflight-doctor.sh`, `review-receipt.sh`, `check-lane-ready.sh`. shim은 같은 argv로 구현을 exec하고 같은 exit code를 돌려준다. 새 호출자는 구현 경로를 직접 써도 된다.
+문서에 적힌 진입점 6개는 루트에 3줄 shim으로 남는다: `local-build.sh`, `build-slot.sh`, `install-git-hooks.sh`, `local-dev.sh`, `preflight-doctor.sh`, `review-receipt.sh`. shim은 같은 argv로 구현을 exec하고 같은 exit code를 돌려준다. 새 호출자는 구현 경로를 직접 써도 된다.
 
 - `build/local-build.sh`: iOS 빌드/테스트/커버리지/시뮬레이터 실행의 표준 구현. 진입점은 `scripts/local-build.sh`.
 - `verify/verify-arch.sh`: 아키텍처 룰 테스트, 소스 검사, SwiftLint를 한 번에 실행한다.
@@ -22,15 +22,14 @@
 - `review/review-receipt.sh`: 독립 리뷰 영수증 게이트. `record --range <base>..<head> --reviewer <name> --verdict APPROVE|REQUEST_CHANGES --report <path>`가 `<git-common-dir>/parentodo-review-receipts/<head-sha>.json`을 쓰고, `verify [--base <sha>] [<rev>]`와 `verify-merge`가 APPROVE 영수증이 범위를 덮는지 확인한다. 테스트는 `scripts/review/review-receipt.test.js`.
 - `build/git-hooks/pre-merge-commit`: 리뷰 영수증 없이는 merge commit을 만들지 못하게 막는다. `scripts/install-git-hooks.sh`가 `core.hooksPath=scripts/build/git-hooks`를 설정하며 재실행해도 안전하다.
 - `review/check-review-receipts.sh <base>..<head>`: 훅을 쓸 수 없는 CI/`--no-verify` 경로에서 같은 검증을 수행한다. 리뷰 영수증을 다른 체크아웃에서 가져올 때는 `PARENTODO_REVIEW_RECEIPTS_DIR`을 쓴다.
-- `check-lane-ready.sh`: 레인 머지 게이트. `.omo/lanes/<lane>.ready` 없이는 `MISSING-READY-MARKER` 로 거부하고, 그다음 영수증·보고서 `DONE-VERIFIED`·실행 개수·변경 파일 범위를 확인한다. 마커 형식은 `handle`·`start_sha`·`started_at` 세 줄이며, 쓰는 쪽은 Orca 스킬(`~/.agents/skills/orca-omo-dispatch/scripts/dispatch-lane.sh`)이다. 이 리포는 마커를 읽기만 하므로 어떤 런처든 같은 형식을 쓰면 된다.
-- `dispatch-lane.sh` 는 **이 리포에 없다**. `orca terminal` 에 의존하는 런처라 Orca 스킬 쪽에 두었다(위 마커 계약이 유일한 접점).
+- **레인 마커 계약**: `.omo/lanes/<lane>.ready` 의 최소 요구는 `handle`·`start_sha`·`started_at` 세 줄이다. 현재 런처는 선택 필드 `incarnation_id`·`task_id`·`dispatch_id`·`proof` 도 함께 쓰지만, 읽는 쪽은 세 줄만 요구하므로 두 형식이 호환된다. 마커를 쓰는 런처(`dispatch-lane.sh`)와 머지 게이트(`check-lane-ready.sh`)는 Orca 스킬(`~/.agents/skills/orca-omo-dispatch/scripts/`)에 있고 **이 리포에는 없다**. 이 리포의 스크립트는 그 파일들을 호출하지 않는다. 마커 형식이 유일한 접점이므로 어떤 런처든 같은 형식을 쓰면 된다.
 - `review/review-receipt.sh record --evidence <lane report>`: 영수증에 레인 보고서 경로(`laneReportPath`)를 함께 저장한다. `verify-report` 는 리뷰 보고서에 APPROVE 가 있는지 보는 데 더해, `laneReportPath` 가 있으면 그 보고서의 `DONE-VERIFIED` 와 `Executed N>0` 까지 확인한다(필드가 없는 레거시 영수증은 경고만).
 - **영수증 순서 규칙**: 영수증의 base 는 그 레인 head 의 **조상**이어야 검증을 통과한다. 그러므로 `git merge dev/build` → 병합된 트리에서 green → `record --range dev/build..HEAD` 순서를 지킨다. 병합 전에 기록하면 형식은 맞지만 존재하지 않는 diff 범위를 주장해 훅이 거부한다(2026-11-12 `birth` 레인에서 실제 발생). dev/build 가 여러 번 움직이는 병렬 라운드에서 이 순서를 어기기 쉽다.
 - `build/xcodebuild-test.sh`: 지정 테스트 실행의 유일한 통로. `-only-testing:Target/Suite` 의 Suite 를 `parentodo-ios/ParentodoTests` 의 실제 struct/class 이름과 대조해 매칭이 없으면 exit 4 로 멈추고 가까운 이름을 제시한다. 같은 DerivedData 를 쓰는 살아있는 xcodebuild 가 있으면 exit 3, 로그에 실행 개수가 없거나 0이면 exit 5. 성공하면 `EXECUTED=<n> RESULT=pass|fail` 을 출력한다. 테스트는 `scripts/build/xcodebuild-test.test.js`.
 
 ## 레인 운영
 
-병렬 레인은 항상 `dispatch-lane.sh` 로 연다. 이 스크립트만이 패인에 에이전트가 떴는지 확인한 뒤 `.omo/lanes/<lane>.ready` 를 쓴다. 마커가 없으면 `check-lane-ready.sh` 가 `MISSING-READY-MARKER` 로 머지를 거부한다(패인이 쉘에 갖혀 45분을 날린 2026-11-12 사고의 재발 방지).
+병렬 레인은 항상 Orca 스킬의 `dispatch-lane.sh` 로 연다. 이 스크립트만이 패인에 에이전트가 떴는지 확인한 뒤 `.omo/lanes/<lane>.ready` 를 쓴다. 마커가 없으면 같은 스킬의 `check-lane-ready.sh` 가 `MISSING-READY-MARKER` 로 머지를 거부한다(패인이 쉘에 갖혀 45분을 날린 2026-11-12 사고의 재발 방지).
 
 **레인 스펙은 `/poteto-mode` 한 줄로 시작한다.** 새 워커를 열 때마다 빠지면 안 되는 첫 지시다 — 플레이북을 안 읽은 워커는 근거 없이 커밋을 보고하고 자기 리뷰 단계를 건너뛴다.
 
@@ -41,8 +40,8 @@
 ## 스크립트 테스트
 
 - 테스트는 대상 스크립트 옆에 둔다(`scripts/**/<name>.test.js`). 전체는 `node --test scripts/*.test.js scripts/**/*.test.js` 로 돌린다.
-- 남길 가치가 있는 테스트는 “깨지면 조용히 잘못된 초록이 나오는 규칙” 을 고정하는 것뿐이다: `review-receipt`, `xcodebuild-test`, `check-lane-ready`, `dispatch-lane`, `check-modularity`, `check-split-equivalence`. 죽은 도구의 테스트는 도구와 함께 지운다.
-- 프리플라이트의 스크립트 테스트 검사는 명시된 목록만 돌린다. 새 테스트를 추가하면 그 목록에도 넣어야 실제로 돈다.
+- 남길 가치가 있는 테스트는 “깨지면 조용히 잘못된 초록이 나오는 규칙” 을 고정하는 것뿐이다: `review-receipt`, `xcodebuild-test`, `check-modularity`, `check-split-equivalence`. 레인 런처/게이트 테스트는 Orca 스킬 쪽에 있다. 죽은 도구의 테스트는 도구와 함께 지운다.
+- 프리플라이트의 스크립트 테스트 검사(`check_script_tests`)는 `scripts/**/*.test.js`와 `parentodo-ios/scripts/**/*.test.js`를 전부 돌린다. 파일마다 120초 제한이 있고, 실패하면 파일 이름과 함께 refuse한다. 새 테스트는 목록 등록 없이 자동으로 돈다. 실제 인프라(빌드 슬롯 임대, 시뮬레이터 부팅, 에뮬레이터 기동)가 필요한 suite만 `scripts/verify/preflight/checks-scripts.sh`에서 이유와 함께 제외한다.
 
 ## 규칙
 

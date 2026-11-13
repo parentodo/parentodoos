@@ -1,7 +1,4 @@
 {
-  "scripts/review/check-lane-ready.sh": {
-    "reason": "merge gate the coordinator runs per lane; referenced by scripts/AGENTS.md and the root AGENTS.md rule"
-  },
   "scripts/verify/check-script-references.js": {
     "reason": "preflight check 20 (check_script_references) runs it; it names no other file by construction"
   },

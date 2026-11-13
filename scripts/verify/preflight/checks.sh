@@ -212,23 +212,6 @@ check_localization_tables() {
   record localization refuse false false "unresolved reference" manual
 }
 
-# 6e. Script tests — the pipeline's own unit tests, which a build otherwise never runs
-check_script_tests() {
-  local root="${REPO_TOPLEVEL:-.}"
-  if [ ! -f "$root/scripts/build/local-build.test.js" ]; then
-    info "skipping script tests (fixtures missing)"
-    record script_tests info true false "skipped: no fixtures" none
-    return
-  fi
-  if (cd "$root" && node --test scripts/build/local-build.test.js scripts/build/local-build-emulator.test.js scripts/verify/check-modularity.test.js scripts/verify/preflight-doctor.test.js scripts/tools/generate-tokens.test.js scripts/verify/check-split-equivalence.test.js scripts/verify/check-schemes.test.js scripts/verify/check-functions-runtime.test.js scripts/verify/check-functions-telemetry.test.js scripts/verify/check-siri-dialogs.test.js parentodo-ios/scripts/gate-stamp.test.js >/dev/null 2>&1); then
-    ok "script tests pass"
-    record script_tests warn true false "script tests pass" none
-    return
-  fi
-  warn "a script test failed; run 'node --test scripts/build/local-build.test.js scripts/verify/check-modularity.test.js' to see it"
-  record script_tests refuse false false "script test failed" manual
-}
-
 # 6f. Split equivalence — a behaviour-preserving split must not drop a test
 check_split_equivalence() {
   local root="${REPO_TOPLEVEL:-.}"
