@@ -5,7 +5,7 @@ const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
 const test = require("node:test");
 
-const scripts = ["check-lane-ready.sh", "build-paths.sh", "review-receipt.sh"];
+const scripts = ["check-lane-ready.sh", "review-receipt.sh"];
 
 function git(cwd, ...args) {
   return execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -24,7 +24,12 @@ function setup(t) {
   git(repo, "commit", "-qm", "seed");
 
   fs.mkdirSync(path.join(repo, "scripts"));
+  fs.mkdirSync(path.join(repo, "scripts", "build"), { recursive: true });
   for (const name of scripts) fs.copyFileSync(path.join(__dirname, name), path.join(repo, "scripts", name));
+  fs.copyFileSync(
+    path.join(__dirname, "build", "build-paths.sh"),
+    path.join(repo, "scripts", "build", "build-paths.sh")
+  );
 
   const worktrees = path.join(root, "Worktrees");
   const lane = "alpha";

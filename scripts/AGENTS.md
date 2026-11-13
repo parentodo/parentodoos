@@ -28,6 +28,20 @@
 - **영수증 순서 규칙**: 영수증의 base 는 그 레인 head 의 **조상**이어야 검증을 통과한다. 그러므로 `git merge dev/build` → 병합된 트리에서 green → `record --range dev/build..HEAD` 순서를 지킨다. 병합 전에 기록하면 형식은 맞지만 존재하지 않는 diff 범위를 주장해 훅이 거부한다(2026-11-12 `birth` 레인에서 실제 발생). dev/build 가 여러 번 움직이는 병렬 라운드에서 이 순서를 어기기 쉽다.
 - `build/xcodebuild-test.sh`: 지정 테스트 실행의 유일한 통로. `-only-testing:Target/Suite` 의 Suite 를 `parentodo-ios/ParentodoTests` 의 실제 struct/class 이름과 대조해 매칭이 없으면 exit 4 로 멈추고 가까운 이름을 제시한다. 같은 DerivedData 를 쓰는 살아있는 xcodebuild 가 있으면 exit 3, 로그에 실행 개수가 없거나 0이면 exit 5. 성공하면 `EXECUTED=<n> RESULT=pass|fail` 을 출력한다. 테스트는 `scripts/build/xcodebuild-test.test.js`.
 
+## 레인 운영
+
+병렬 레인은 항상 `dispatch-lane.sh` 로 연다. 이 스크립트만이 패인에 에이전트가 떴는지 확인한 뒤 `.omo/lanes/<lane>.ready` 를 쓴다. 마커가 없으면 `check-lane-ready.sh` 가 `MISSING-READY-MARKER` 로 머지를 거부한다(패인이 쉘에 갖혀 45분을 날린 2026-11-12 사고의 재발 방지).
+
+레인 마감 순서: `git merge dev/build` → 병합된 트리에서 green(`Test run with N tests`, N>0) → 자기 리뷰어가 `git diff dev/build..HEAD` 판정 → `review-receipt.sh record --range $(git merge-base dev/build HEAD)..HEAD --evidence /tmp/<lane>-report.md ...` → `/tmp/<lane>-report.md` 에 DONE-VERIFIED. 머지는 코디네이터만 한다.
+
+기기(실기기) 설치는 `xcodebuild-isolated.sh build … -destination 'platform=iOS,id=<UDID>'` 로 돌리고, 빌드 로그에 `[Firebase] Copied` 가 있는지 확인한다. 새 워크트리에는 gitignore 된 `GoogleService-Info-dev.plist` 가 없어서 복사 단계가 `skipping plist copy` 로 조용히 넘어가고 앱이 실행 즉시 죽는다.
+
+## 스크립트 테스트
+
+- 테스트는 대상 스크립트 옆에 둔다(`scripts/**/<name>.test.js`). 전체는 `node --test scripts/*.test.js scripts/**/*.test.js` 로 돌린다.
+- 남길 가치가 있는 테스트는 “깨지면 조용히 잘못된 초록이 나오는 규칙” 을 고정하는 것뿐이다: `review-receipt`, `xcodebuild-test`, `check-lane-ready`, `dispatch-lane`, `check-modularity`, `check-split-equivalence`. 죽은 도구의 테스트는 도구와 함께 지운다.
+- 프리플라이트의 스크립트 테스트 검사는 명시된 목록만 돌린다. 새 테스트를 추가하면 그 목록에도 넣어야 실제로 돈다.
+
 ## 규칙
 
 - 쉘 스크립트는 `set -euo pipefail`을 기본으로 유지한다. `emulator-lib.sh`처럼 sourcing 전제인 파일은 호출자가 strict mode를 제어한다.

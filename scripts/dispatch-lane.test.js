@@ -6,7 +6,7 @@ const { execFileSync, spawnSync } = require("node:child_process");
 const test = require("node:test");
 
 const scriptPath = path.join(__dirname, "dispatch-lane.sh");
-const pathsPath = path.join(__dirname, "build-paths.sh");
+const pathsPath = path.join(__dirname, "build", "build-paths.sh");
 const AGENT = "pi";
 
 const fakeOrca = `#!/bin/bash
@@ -77,8 +77,9 @@ function setup(t, mode) {
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "seed");
   fs.mkdirSync(path.join(repo, "scripts"));
+  fs.mkdirSync(path.join(repo, "scripts", "build"), { recursive: true });
   fs.copyFileSync(scriptPath, path.join(repo, "scripts", "dispatch-lane.sh"));
-  fs.copyFileSync(pathsPath, path.join(repo, "scripts", "build-paths.sh"));
+  fs.copyFileSync(pathsPath, path.join(repo, "scripts", "build", "build-paths.sh"));
   const orca = path.join(root, "orca");
   fs.writeFileSync(orca, fakeOrca);
   fs.chmodSync(orca, 0o755);
