@@ -24,13 +24,6 @@ extension NewEditViewModel {
             category: .family,
             member: nil
         )
-
-        static let undetermined = Self(
-            id: "subject-undetermined",
-            label: AppStrings.todos("newedit.subject.undetermined", defaultValue: "Undetermined"),
-            category: .undetermined,
-            member: nil
-        )
     }
 
     struct GuideDisplayItem: Identifiable {
@@ -55,10 +48,6 @@ extension NewEditViewModel {
             && !isCreatingExtendedMember
     }
 
-    var todayDateString: String {
-        Self.todayFormatter.string(from: Date())
-    }
-
     var childMembers: [FamilyMemberInfo] {
         store.childMembers
     }
@@ -68,7 +57,7 @@ extension NewEditViewModel {
     }
 
     var subjectPickerOptions: [SubjectPickerOption] {
-        [.family, .undetermined] + subjectMembers.map { member in
+        [.family] + subjectMembers.map { member in
             SubjectPickerOption(
                 id: "subject-member-\(member.id)",
                 label: member.name,
@@ -108,8 +97,33 @@ extension NewEditViewModel {
         DateSelection.resolve(
             chip: selectedChip,
             portion: selectedPortion,
-            selectedDate: selectedDate
+            selectedDate: selectedDate,
+            today: today
         )
+    }
+
+    var dateHeaderText: String {
+        let window = resolvedWindow
+        guard let start = Date.fromISODateString(window.windowStart) else { return "" }
+        let dayText = Self.headerDayFormatter.string(from: start)
+
+        switch window.precision {
+        case .month:
+            return Self.headerMonthFormatter.string(from: start)
+        case .day:
+            let showsWeekday = selectedChip == .today || selectedChip == .tomorrow
+            return showsWeekday ? "\(dayText) \(Self.shortWeekdaySymbol(for: start))" : dayText
+        default:
+            guard let end = Date.fromISODateString(window.windowEnd) else { return dayText }
+            return "\(dayText) - \(Self.headerDayFormatter.string(from: end))"
+        }
+    }
+
+    static func shortWeekdaySymbol(for date: Date) -> String {
+        let calendar = Calendar.current
+        let index = calendar.component(.weekday, from: date) - 1
+        let symbols = calendar.shortWeekdaySymbols
+        return symbols.indices.contains(index) ? symbols[index] : ""
     }
 
     var showPortionRow: Bool {
