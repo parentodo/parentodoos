@@ -5,6 +5,8 @@ import SwiftUI
 struct SelectableChip: View {
     let label: String
     let isSelected: Bool
+    /// A language-stable identifier; the label default moves with the app language.
+    var identifier: String = ""
     let action: () -> Void
 
     var body: some View {
@@ -15,7 +17,7 @@ struct SelectableChip: View {
         }
         .accessibilityLabel(label)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityIdentifier("edit-chip-\(label)")
+        .accessibilityIdentifier(identifier.isEmpty ? "edit-chip-\(label)" : identifier)
     }
 }
 
