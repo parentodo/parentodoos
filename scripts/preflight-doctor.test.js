@@ -32,13 +32,12 @@ function makeFixture(t) {
   fs.copyFileSync(path.join(__dirname, "build-paths.sh"), path.join(scriptsDir, "build-paths.sh"));
   fs.mkdirSync(path.join(root, "build-volume"), { recursive: true });
   if (fs.existsSync(checksPath)) {
+    const preflightDir = path.dirname(checksPath);
     fs.mkdirSync(path.join(scriptsDir, "preflight"), { recursive: true });
-    for (const entry of fs.readdirSync(path.join(__dirname, "preflight"))) {
-      if (!entry.startsWith("checks") || !entry.endsWith(".sh")) continue;
-      fs.copyFileSync(
-        path.join(__dirname, "preflight", entry),
-        path.join(scriptsDir, "preflight", entry)
-      );
+    // Copy every domain file, so a new checks-*.sh split does not silently
+    // leave the fixture without a function the doctor sources.
+    for (const file of fs.readdirSync(preflightDir)) {
+      fs.copyFileSync(path.join(preflightDir, file), path.join(scriptsDir, "preflight", file));
     }
   }
   fs.writeFileSync(path.join(iosDir, "GoogleService-Info-dev.plist"), "source\n");
@@ -84,6 +83,10 @@ esac
   );
   writeExecutable(path.join(scriptsDir, "check-split-equivalence.js"), "process.exit(0)\n");
   writeExecutable(path.join(scriptsDir, "check-schemes.js"), "process.exit(0)\n");
+  writeExecutable(path.join(scriptsDir, "check-script-references.js"), "process.exit(0)\n");
+  writeExecutable(path.join(scriptsDir, "install-git-hooks.sh"), "exit 0\n");
+  fs.mkdirSync(path.join(scriptsDir, "git-hooks"), { recursive: true });
+  writeExecutable(path.join(scriptsDir, "git-hooks", "pre-merge-commit"), "exit 0\n");
   if (fs.existsSync(runtimeCheckerPath)) {
     fs.copyFileSync(runtimeCheckerPath, path.join(scriptsDir, "check-functions-runtime.js"));
   }
@@ -164,6 +167,9 @@ test("preflight doctor writes only its supplied current-invocation handoff", (t)
   fs.writeFileSync(foreignHandoff, "foreign\n", { mode: 0o600 });
 
   const result = runPreflight(fixture, currentHandoff);
+  // A checks-*.sh the fixture forgot is a sourced function that never runs, and
+  // the auto-fix it owns silently disappears from the handoff contract below.
+  assert.doesNotMatch(result.stderr, /command not found|preflight\/checks-[a-z]+\.sh: No such file/);
   assert.equal(result.status, 1, result.stderr);
   assert.equal(fs.readFileSync(currentHandoff, "utf8"), `${fixture.isolatedPath}\n`);
   assert.equal(fs.readFileSync(foreignHandoff, "utf8"), "foreign\n");
