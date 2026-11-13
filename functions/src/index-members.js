@@ -38,8 +38,9 @@ const {
   lifecycleError,
   lifecycleHandler,
 } = require("./index-shared");
+const { logCallable } = require("./callable-logging");
 
-const archiveMemberCallable = onCall(async (request) => {
+const archiveMemberCallable = onCall(logCallable("archiveMember", async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
   const { databaseId = "parentodo-dev", familyId, memberId, reason } = request.data || {};
   if (!CALLABLE_DATABASES.includes(databaseId) || typeof familyId !== "string" || !familyId
@@ -71,9 +72,9 @@ const archiveMemberCallable = onCall(async (request) => {
       ],
     });
   }
-});
+}));
 
-const restoreMemberCallable = onCall(async (request) => {
+const restoreMemberCallable = onCall(logCallable("restoreMember", async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
   const {
     databaseId = "parentodo-dev",
@@ -107,7 +108,7 @@ const restoreMemberCallable = onCall(async (request) => {
       "permission-denied": ["not_family_member", "not_active_parent", "actor_member_mismatch", "family_deleted"],
     });
   }
-});
+}));
 
 module.exports = {
   archiveMember: archiveMemberCallable,
