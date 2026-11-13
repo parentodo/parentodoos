@@ -76,6 +76,7 @@ struct ArchivedTodosView: View {
                     store.displayTitle(for: todo)
                 )
             )
+            .accessibilityIdentifier("archived-restore-\(todo.id)")
         }
         .accessibilityIdentifier("archived-row-\(todo.id)")
     }
