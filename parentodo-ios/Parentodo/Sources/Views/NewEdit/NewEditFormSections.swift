@@ -142,14 +142,3 @@ struct NewEditDateTimeSection: View {
         }
     }
 }
-
-struct NewEditSectionLabel: View {
-    let title: String
-
-    var body: some View {
-        Text(title)
-            .parentodoFont(14, weight: .semibold)
-            .foregroundColor(.secondary)
-            .padding(.horizontal, 24)
-    }
-}

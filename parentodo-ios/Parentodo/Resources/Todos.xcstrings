@@ -506,6 +506,29 @@
           }
         }
       }
+    },
+    "todo.edit.section.memo": {
+      "comment": "Todo edit memo section title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メモ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
