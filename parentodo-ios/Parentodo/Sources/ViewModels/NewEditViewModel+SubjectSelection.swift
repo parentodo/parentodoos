@@ -2,12 +2,17 @@ import Foundation
 extension NewEditViewModel {
     func selectGuide(_ guide: GuideRecord?) {
         selectedGuide = guide
-        if let guide {
-            selectedChildIds = Set(
-                guide.guideSubscriptions.compactMap(\.subjectMemberId)
-            )
-            selectedSubjectKind = .member
-        }
+        guard let guide else { return }
+        let covered = coveredMemberIds(for: guide)
+        guard !covered.isEmpty else { return }
+        selectedChildIds = covered
+        selectedSubjectKind = .member
+    }
+
+    /// Subscription members that still have a visible card, so the lock never hides every card.
+    private func coveredMemberIds(for guide: GuideRecord) -> Set<String> {
+        let visible = Set(subjectMembers.map(\.id))
+        return Set(guide.guideSubscriptions.compactMap(\.subjectMemberId)).intersection(visible)
     }
 
     func selectFamilySubject() {
@@ -20,7 +25,28 @@ extension NewEditViewModel {
         selectedChildIds.removeAll()
     }
 
+    /// Members a selected Guide covers, or nil when no Guide constrains the subject.
+    var lockedSubjectMemberIds: Set<String>? {
+        guard let guide = selectedGuide else { return nil }
+        let ids = coveredMemberIds(for: guide)
+        return ids.isEmpty ? nil : ids
+    }
+
+    func isSubjectOptionEnabled(_ option: SubjectPickerOption) -> Bool {
+        guard let locked = lockedSubjectMemberIds else { return true }
+        switch option.category {
+        case .member, .extended:
+            return option.memberId.map(locked.contains) ?? false
+        case .family:
+            return false
+        case .undetermined:
+            return false
+        }
+    }
+
     func toggleMemberSubject(_ id: String) {
+        // A Guide already fixes the subject, so a locked card cannot be removed either.
+        if lockedSubjectMemberIds != nil { return }
         selectedSubjectKind = .member
         if selectedChildIds.contains(id) {
             selectedChildIds.remove(id)
@@ -30,6 +56,7 @@ extension NewEditViewModel {
     }
 
     func selectSubjectOption(_ option: SubjectPickerOption) {
+        guard isSubjectOptionEnabled(option) else { return }
         switch option.category {
         case .family:
             selectFamilySubject()
@@ -54,7 +81,7 @@ extension NewEditViewModel {
     }
 
     func createAndSelectExtendedMember() async {
-        guard !isCreatingExtendedMember else { return }
+        guard !isCreatingExtendedMember, lockedSubjectMemberIds == nil else { return }
         let label = extendedMemberLabel.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !label.isEmpty else {
             extendedMemberError = AppStrings.todos(

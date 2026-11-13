@@ -64,7 +64,8 @@ extension NewEditViewModel {
                 title: trimmedTitle,
                 memberIds: Array(selectedChildIds).sorted(),
                 subjectKind: selectedSubjectKind,
-                guideId: selectedGuide?.id,
+                // A custom todo owns no schedule rule or anchor, so it must not claim a guide.
+                guideId: nil,
                 window: window,
                 selection: selection
             ),

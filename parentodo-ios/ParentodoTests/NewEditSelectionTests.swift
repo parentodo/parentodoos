@@ -33,6 +33,14 @@ struct NewEditSelectionTests {
                 gender: "Boy",
                 isBorn: true,
                 birthDate: nil
+            ),
+            FamilyMemberInfo(
+                id: "child-2",
+                name: "Second",
+                role: MemberRole.child.rawValue,
+                gender: "Girl",
+                isBorn: true,
+                birthDate: nil
             )
         ]
         return store
@@ -85,6 +93,7 @@ struct NewEditSelectionTests {
 
         #expect(vm.selectedGuide == nil)
         #expect(vm.selectedChildIds == Set(["child-1"]))
+        #expect(vm.isSubjectOptionEnabled(.family) == true)
     }
 
     // MARK: - Date Chip Selection

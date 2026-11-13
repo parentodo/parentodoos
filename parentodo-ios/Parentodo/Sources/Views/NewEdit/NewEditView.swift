@@ -17,8 +17,8 @@ struct NewEditView: View {
                 ScrollView {
                     VStack(spacing: DSSpacing.sectionGap) {
                         titleSection
-                        NewEditGuideSection(viewModel: viewModel)
                         NewEditDateTimeSection(viewModel: viewModel)
+                        NewEditGuideSection(viewModel: viewModel)
                         NewEditSubjectSection(viewModel: viewModel)
                     }
                     .padding(.top, DSSpacing.gapLg)

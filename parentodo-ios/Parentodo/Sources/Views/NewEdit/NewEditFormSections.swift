@@ -57,7 +57,7 @@ struct NewEditDateTimeSection: View {
                 title: AppStrings.todos("new_edit.section.date_time", defaultValue: "Date & Time")
             )
             Spacer()
-            Text(viewModel.todayDateString)
+            Text(viewModel.dateHeaderText)
                 .parentodoFont(13)
                 .foregroundColor(.secondary)
                 .padding(.trailing, 24)
@@ -108,7 +108,7 @@ struct NewEditDateTimeSection: View {
                 }
                 .padding(.horizontal, 24)
             }
-            .transition(.opacity.combined(with: .move(edge: .top)))
+            .transition(.opacity)
         }
     }
 
@@ -126,7 +126,7 @@ struct NewEditDateTimeSection: View {
             )
             .datePickerStyle(.graphical)
             .padding(.horizontal, 24)
-            .transition(.opacity.combined(with: .move(edge: .top)))
+            .transition(.opacity)
         }
     }
 

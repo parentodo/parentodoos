@@ -69,22 +69,23 @@ enum DateSelection {
         chip: DateChipCategory,
         portion: MonthPortionSelection? = nil,
         selectedDate: Date? = nil,
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        today: Date = Date()
     ) -> ResolvedWindow {
         switch chip {
         case .today:
-            return Self.resolveExactDay(Date(), calendar: calendar)
+            return Self.resolveExactDay(today, calendar: calendar)
         case .tomorrow:
             let tomorrow = calendar.date(
                 byAdding: .day,
                 value: 1,
-                to: Date()
-            ) ?? Date()
+                to: today
+            ) ?? today
             return Self.resolveExactDay(tomorrow, calendar: calendar)
         case .thisWeek:
-            return Self.resolveWeek(offset: 0, calendar: calendar)
+            return Self.resolveWeek(offset: 0, calendar: calendar, today: today)
         case .nextWeek:
-            return Self.resolveWeek(offset: 1, calendar: calendar)
+            return Self.resolveWeek(offset: 1, calendar: calendar, today: today)
         case .month(let year, let month):
             return Self.resolveMonth(
                 year: year,

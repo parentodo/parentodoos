@@ -27,13 +27,14 @@ struct NewEditSubjectSection: View {
         _ option: NewEditViewModel.SubjectPickerOption
     ) -> some View {
         switch option.category {
-        case .family, .undetermined:
-            SubjectChip(
-                label: option.label,
-                isSelected: viewModel.isSubjectOptionSelected(option)
-            ) {
+        case .family:
+            FamilyCard(isSelected: viewModel.isSubjectOptionSelected(option)) {
                 viewModel.selectSubjectOption(option)
             }
+            .opacity(viewModel.isSubjectOptionEnabled(option) ? 1 : 0.4)
+            .disabled(!viewModel.isSubjectOptionEnabled(option))
+        case .undetermined:
+            EmptyView()
         case .member, .extended:
             if let member = option.member {
                 ChildAvatarCard(
@@ -42,6 +43,9 @@ struct NewEditSubjectSection: View {
                 ) {
                     viewModel.selectSubjectOption(option)
                 }
+                .accessibilityIdentifier("subject-card-\(member.id)")
+                .opacity(viewModel.isSubjectOptionEnabled(option) ? 1 : 0.4)
+                .disabled(!viewModel.isSubjectOptionEnabled(option))
             }
         }
     }
@@ -102,6 +106,51 @@ struct NewEditSubjectSection: View {
     }
 }
 
+private struct FamilyCard: View {
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                ZStack {
+                    Circle()
+                        .fill(isSelected ? Color.parentodoPink : Color(red: 0.96, green: 0.94, blue: 0.92))
+                        .frame(width: 72, height: 72)
+                    if let photo = ImageAsset.todosetAdmin.image {
+                        photo
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 56, height: 56)
+                            .clipShape(Circle())
+                    } else {
+                        Image(systemName: "person.2.fill")
+                            .font(.system(size: 26))
+                            .foregroundColor(isSelected ? .white : .parentodoPinkDark)
+                    }
+                    if isSelected {
+                        Circle()
+                            .stroke(Color.parentodoPinkDark, lineWidth: 2.5)
+                            .frame(width: 72, height: 72)
+                    }
+                }
+                Text(AppStrings.todos("new_edit.subject.family", defaultValue: "Family"))
+                    .parentodoFont(13, weight: .medium)
+                    .foregroundColor(.primary)
+                Text(isSelected ? "Remove" : "Select")
+                    .parentodoFont(11, weight: .medium)
+                    .foregroundColor(isSelected ? .white : .parentodoPinkDark)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule().fill(isSelected ? Color.parentodoPinkDark : Color.parentodoPink.opacity(0.25))
+                    )
+            }
+        }
+        .accessibilityIdentifier("subject-card-family")
+    }
+}
+
 private struct ChildAvatarCard: View {
     let member: FamilyMemberInfo
     let isSelected: Bool
@@ -156,32 +205,5 @@ private struct ChildAvatarCard: View {
                         : Color.parentodoPink.opacity(0.4)
                 )
             )
-    }
-}
-
-private struct SubjectChip: View {
-    let label: String
-    let isSelected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(label)
-                .parentodoFont(13, weight: .medium)
-                .foregroundColor(isSelected ? .white : .parentodoPinkDark)
-                .padding(.horizontal, 14)
-                .frame(height: 36)
-                .background(
-                    Capsule().fill(
-                        isSelected
-                            ? Color.parentodoPinkDark
-                            : Color.parentodoPink.opacity(0.4)
-                    )
-                )
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
-                .accessibilityValue(
-                    isSelected ? AppStrings.common("app.action.selected", defaultValue: "Selected") : ""
-                )
-        }
     }
 }
