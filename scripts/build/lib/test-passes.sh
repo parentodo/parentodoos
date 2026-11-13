@@ -133,8 +133,9 @@ if [ "$SKIP_TESTS" = false ]; then
     local filter_flags=("$@")
 
     log "Running $label tests (timeout: ${TEST_TIMEOUT}s)..."
-    local pass_start
+    local pass_start pass_log_offset
     pass_start=$(date +%s)
+    pass_log_offset=$(wc -c < "$BUILD_LOG" | tr -d '[:space:]')
 
     local signing_flags=(CODE_SIGN_IDENTITY=-)
     local scheme_args=(-scheme Parentodo -testPlan Parentodo)
@@ -219,7 +220,21 @@ if [ "$SKIP_TESTS" = false ]; then
     local pass_end
     pass_end=$(date +%s)
     if [ "$pipe_exit" -eq 0 ]; then
-      log "$label tests passed ($((pass_end - pass_start))s)"
+      # A renamed or unmatched suite exits 0 and prints no test count, so the
+      # exit status alone cannot prove this pass ran anything.
+      local executed
+      executed="$(tail -c +"$((pass_log_offset + 1))" "$BUILD_LOG" \
+        | grep -aoE 'Executed [0-9]+ test|Test run with [0-9]+ test' \
+        | tail -1 | grep -oE '[0-9]+' || true)"
+      if [ -z "$executed" ]; then
+        log "ERROR: $label tests reported no executed-test count; this pass proves nothing (log: $BUILD_LOG)"
+        return 1
+      fi
+      if [ "$executed" -eq 0 ]; then
+        log "ERROR: $label tests executed 0 tests; a renamed or deleted suite proves nothing (log: $BUILD_LOG)"
+        return 1
+      fi
+      log "$label tests passed ($((pass_end - pass_start))s, $executed executed)"
       return 0
     else
       log "$label tests FAILED ($((pass_end - pass_start))s) — last $FAIL_TAIL lines:"
