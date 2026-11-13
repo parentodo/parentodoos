@@ -9,6 +9,8 @@ final class HomeTodoExpansionUITests: LoginUITestBase {
         assertGuideTodosVisibleOnHome()
 
         let row = try onlyEnabledRow()
+        let bottomRow = bottomVisibleRow()
+        let bottomRestingY = bottomRow.frame.minY
         let completeButton = actionButton("Complete")
 
         // Row sits mid-list with room for the panel: expanding must not move it at all.
@@ -17,6 +19,7 @@ final class HomeTodoExpansionUITests: LoginUITestBase {
         tapRow(row)
         XCTAssertTrue(completeButton.waitForExistence(timeout: 10), "Expanded row should show the Complete action")
         let expanded = settledFrame(of: row)
+        print("NO-MOVE resting=\(resting) expanded=\(expanded) tabBar=\(app.tabBars.firstMatch.frame)")
         capture("home-expanded-row-with-room")
         XCTAssertEqual(
             expanded.minY, resting.minY, accuracy: 2,
@@ -33,14 +36,41 @@ final class HomeTodoExpansionUITests: LoginUITestBase {
             "Closing the panel must not move the row. Expanded: \(expanded), collapsed: \(collapsed)"
         )
 
-        // Bottom of the list: the panel cannot fit, so the list may move just enough
-        // to keep the action row clear of the floating tab bar.
-        scroll(row, until: { $0 >= 620 }, direction: .down)
-        tapRow(row)
+        // Bottom of the list: the panel lands flush with the floating tab bar, so the
+        // action row must not float above it or slide under it.
+        scroll(bottomRow, until: { $0 >= bottomRestingY - 1 }, direction: .down)
+        XCTAssertGreaterThanOrEqual(bottomRow.frame.minY, 620, "The row should sit in the bottom band")
+        tapRow(bottomRow)
         XCTAssertTrue(completeButton.waitForExistence(timeout: 10), "Expanded row should show the Complete action")
-        _ = settledFrame(of: row)
+        _ = settledFrame(of: bottomRow)
+        print("BAND row=\(bottomRow.frame)")
         capture("home-expanded-row-without-room")
         assertActionRowLandsOnTheTabBarBand(completeButton)
+    }
+
+    /// The lowest row still fully above the floating tab bar, so its tap lands on the row
+    /// instead of the bar. Its resting position is the bottom band the assertion checks.
+    private func bottomVisibleRow() -> XCUIElement {
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 3), "The floating tab bar should be exposed on Home")
+        let rows = todoRows
+        var bottom = rows.firstMatch
+        var lowestY = -CGFloat.greatestFiniteMagnitude
+        for index in 0..<rows.count {
+            let candidate = rows.element(boundBy: index)
+            guard candidate.exists, candidate.frame.maxY <= tabBar.frame.minY,
+                  candidate.frame.minY > lowestY else { continue }
+            lowestY = candidate.frame.minY
+            bottom = candidate
+        }
+        XCTAssertGreaterThanOrEqual(lowestY, 620, "The bottom row should sit in the bottom band")
+        return bottom
+    }
+
+    private var todoRows: XCUIElementQuery {
+        app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "todo-row-")
+        )
     }
 
     private func onlyEnabledRow() throws -> XCUIElement {
@@ -92,6 +122,10 @@ final class HomeTodoExpansionUITests: LoginUITestBase {
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 3), "The floating tab bar should be exposed on Home")
         let clearance = tabBar.frame.minY - element.frame.maxY
+        print(
+            "BAND action=\(element.frame) tabBar=\(tabBar.frame) "
+                + "scroll=\(app.scrollViews.firstMatch.frame) clearance=\(clearance)"
+        )
         XCTAssertGreaterThanOrEqual(clearance, 0, "The action row must not slide under the tab bar")
         XCTAssertLessThanOrEqual(clearance, 32, "The action row must not float above the tab bar")
     }
