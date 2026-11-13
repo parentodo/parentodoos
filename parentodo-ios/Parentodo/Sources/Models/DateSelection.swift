@@ -14,8 +14,8 @@ enum DateChipCategory: Hashable, Identifiable {
         switch self {
         case .today: return "today"
         case .tomorrow: return "tomorrow"
-        case .thisWeek: return "thisWeek"
-        case .nextWeek: return "nextWeek"
+        case .thisWeek: return "this-week"
+        case .nextWeek: return "next-week"
         case .month(let year, let month):
             return "month-\(year)-\(month)"
         }
