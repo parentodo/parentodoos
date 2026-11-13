@@ -135,6 +135,7 @@ private struct GuideBirthDatePicker: View {
             .labelsHidden()
             .frame(height: 150)
             .clipped()
+            .accessibilityIdentifier("contents-birthdate-picker")
 
             Button {
                 showDatePicker = false
@@ -147,6 +148,7 @@ private struct GuideBirthDatePicker: View {
                     .background(Color.parentodoPink)
                     .cornerRadius(DSRadius.controlSm)
             }
+            .accessibilityIdentifier("contents-birthdate-confirm")
         }
         .padding(.horizontal, 20)
     }
