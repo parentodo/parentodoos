@@ -44,7 +44,8 @@ extension NewEditViewModel {
     }
 
     var canCreateExtendedMember: Bool {
-        !extendedMemberLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        lockedSubjectMemberIds == nil
+            && !extendedMemberLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !isCreatingExtendedMember
     }
 
