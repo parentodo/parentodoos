@@ -122,12 +122,14 @@ struct ScheduleEditSheetLayoutTests {
             title: "Choose date",
             foregroundColor: .white,
             background: .fill(.black),
+            identifier: "schedule-action-choose-date",
             action: {}
         )
         let reset = ScheduleSmallActionButton(
             title: "Reset",
             foregroundColor: .gray,
             background: .stroke(.gray),
+            identifier: "schedule-action-reset",
             action: {}
         )
         for size in typeSizes {
