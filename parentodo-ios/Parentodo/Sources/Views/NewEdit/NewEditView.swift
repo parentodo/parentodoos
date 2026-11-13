@@ -5,9 +5,10 @@ struct NewEditView: View {
     @FocusState private var titleFocused: Bool
     @State private var viewModel: NewEditViewModel
 
-    init(store: FamilyDataStore) {
+    init(store: FamilyDataStore, todo: Todo? = nil) {
         _viewModel = State(
-            initialValue: NewEditViewModel(store: store)
+            initialValue: todo.map { NewEditViewModel(store: store, todo: $0) }
+                ?? NewEditViewModel(store: store)
         )
     }
 
@@ -17,6 +18,16 @@ struct NewEditView: View {
                 ScrollView {
                     VStack(spacing: DSSpacing.sectionGap) {
                         titleSection
+                        if viewModel.isEditing {
+                            FormPillTextEditor(
+                                label: AppStrings.todos(
+                                    "todo.edit.section.memo",
+                                    defaultValue: "Memo"
+                                ),
+                                text: $viewModel.memo,
+                                identifier: "todo-edit-memo"
+                            )
+                        }
                         NewEditDateTimeSection(viewModel: viewModel)
                         NewEditGuideSection(viewModel: viewModel)
                         NewEditSubjectSection(viewModel: viewModel)
