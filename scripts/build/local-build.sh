@@ -441,20 +441,22 @@ else
   log "App running in simulator"
 
   # Accessibility audit: check for missing identifiers on interactive elements.
-  # Exit 5 means no element had a drawn frame yet. Retry once after a relaunch;
-  # a second exit 5 fails the gate, and any other non-zero exit fails immediately.
+  # Exit 5 (no drawn frame) and exit 6 (no interactive element) mean the scan raced
+  # the first render. Retry once after a relaunch; a second one fails the gate, and
+  # any other non-zero exit fails immediately.
   AUDIT_SCRIPT="$IOS_DIR/scripts/accessibility-audit.sh"
   if [ ! -x "$AUDIT_SCRIPT" ]; then
     log "ERROR: accessibility audit did not run: $AUDIT_SCRIPT is missing or not executable. Restore it and run: chmod +x parentodo-ios/scripts/accessibility-audit.sh" >&2
     exit 1
   fi
+  AUDIT_RETRY_STATUS=0
   run_accessibility_audit() {
     local audit_status=0
     AUDIT_OUTPUT="$(SRCROOT="$IOS_DIR" "$AUDIT_SCRIPT" --udid "$SIMULATOR_ID" 2>&1)" || audit_status=$?
     printf '%s\n' "$AUDIT_OUTPUT"
     case "$audit_status" in
       0) return 0 ;;
-      5) return 1 ;;  # no drawn frame yet: retry once after a relaunch
+      5|6) AUDIT_RETRY_STATUS="$audit_status"; return 1 ;;  # nothing rendered yet: retry once after a relaunch
       *)
         log "ERROR: accessibility audit did not run (exit $audit_status); identifiers were not checked. Fix the one-line reason above and retry." >&2
         exit 1
@@ -465,7 +467,7 @@ else
   sleep 3  # Wait for app to render initial screen
   log "Running accessibility audit..."
   if ! run_accessibility_audit; then
-    log "Accessibility tree was empty; waiting for the first frame and relaunching the app"
+    log "Accessibility scan found nothing to check yet (exit $AUDIT_RETRY_STATUS); waiting for the first frame and relaunching the app"
     sleep 5
     xcrun simctl terminate "$SIMULATOR_ID" com.2pac.parentodo.dev >/dev/null 2>&1 || true
     xcrun simctl launch "$SIMULATOR_ID" com.2pac.parentodo.dev >/dev/null 2>&1 \
@@ -473,7 +475,7 @@ else
     sleep 5
     log "Re-running accessibility audit..."
     if ! run_accessibility_audit; then
-      log "ERROR: accessibility audit did not render a tree in both scans (no element has a non-zero frame); the app did not draw its UI. Check the simulator screen and app log, then retry." >&2
+      log "ERROR: accessibility audit found no rendered interactive element in both scans (exit $AUDIT_RETRY_STATUS); the app did not draw its UI. Check the simulator screen and app log, then retry." >&2
       exit 1
     fi
   fi

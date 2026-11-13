@@ -103,6 +103,14 @@ case "\${AUDIT_STUB_MODE:-ok}" in
     echo "⚠️  [A11y Audit] audit did not run: AXe not installed. Install: brew install cameroncooke/axe/axe"
     exit 2
     ;;
+  nointeractive)
+    if [ "$n" -ge 2 ]; then
+      echo "✅ [A11y Audit] 5/5 interactive elements have identifiers (100.0% coverage)"
+      exit 0
+    fi
+    echo "⚠️  [A11y Audit] audit saw no interactive element: the tree has no Button, TextField, SecureTextField, Toggle, Slider, Picker or DatePicker. Check the simulator screen and app log, then retry."
+    exit 6
+    ;;
 esac
 echo "⚠️  [A11y Audit] audit did not render: no element has a non-zero frame. Check the simulator screen and app log, then retry."
 exit 5
@@ -370,6 +378,19 @@ test("local-build rescans after an empty accessibility tree and passes once the 
   assert.equal((commands.match(/simctl launch /g) ?? []).length, 2);
 });
 
+test("local-build rescans when the first scan finds no interactive element", (t) => {
+  const fixture = makeFixture(t, { withAudit: true });
+  const stub = auditStubPaths(fixture);
+  const result = runLocalBuild(fixture, {
+    environment: { AUDIT_STUB_COUNTER: stub.counter, AUDIT_STUB_LOG: stub.log, AUDIT_STUB_MODE: "nointeractive" },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(auditInvocations(fixture), 2);
+  assert.match(result.stdout, /interactive elements have identifiers/);
+  const commands = fs.readFileSync(fixture.xcrunLog, "utf8");
+  assert.equal((commands.match(/simctl launch /g) ?? []).length, 2);
+});
+
 test("local-build fails the gate when the accessibility audit tool is unavailable", (t) => {
   const fixture = makeFixture(t, { withAudit: true });
   const stub = auditStubPaths(fixture);
@@ -420,8 +441,8 @@ test("local-build fails the gate when the accessibility tree is still empty afte
     environment: { AUDIT_STUB_COUNTER: stub.counter, AUDIT_STUB_LOG: stub.log, AUDIT_STUB_MODE: "empty" },
   });
   assert.notEqual(result.status, 0);
-  assert.match(result.stdout + result.stderr, /audit did not render a tree in both scans/);
-  assert.match(result.stdout + result.stderr, /no element has a non-zero frame/);
+  assert.match(result.stdout + result.stderr, /found no rendered interactive element in both scans/);
+  assert.match(result.stdout + result.stderr, /the app did not draw its UI/);
   assert.equal(auditInvocations(fixture), 2);
   const commands = fs.readFileSync(fixture.xcrunLog, "utf8");
   assert.equal((commands.match(/simctl launch /g) ?? []).length, 2);
