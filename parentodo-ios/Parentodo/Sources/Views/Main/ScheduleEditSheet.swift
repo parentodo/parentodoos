@@ -38,16 +38,12 @@ struct ScheduleEditSheet: View {
         ScheduleEditStepScaffold(
             title: stepTitle,
             exitTitle: exitTitle,
-            onExit: exitStep,
+            confirmTitle: confirmTitle,
+            confirmDisabled: !viewModel.hasStepperChanges || !viewModel.mutationReadiness.isReady,
             errorMessage: viewModel.errorMessage,
-            content: { ScheduleStepperContent(viewModel: viewModel) },
-            actions: {
-                ScheduleEditConfirmButton(
-                    title: AppStrings.common("app.action.confirm", defaultValue: "Confirm"),
-                    isDisabled: !viewModel.hasStepperChanges || !viewModel.mutationReadiness.isReady,
-                    action: viewModel.confirmDateSelection
-                )
-            }
+            onExit: exitStep,
+            onConfirm: viewModel.confirmDateSelection,
+            content: { ScheduleStepperContent(viewModel: viewModel) }
         )
     }
 
@@ -55,16 +51,12 @@ struct ScheduleEditSheet: View {
         ScheduleEditStepScaffold(
             title: stepTitle,
             exitTitle: exitTitle,
-            onExit: exitStep,
+            confirmTitle: confirmTitle,
+            confirmDisabled: viewModel.selectedDate == nil || !viewModel.mutationReadiness.isReady,
             errorMessage: viewModel.errorMessage,
-            content: { ScheduleDatePickerContent(viewModel: viewModel) },
-            actions: {
-                ScheduleEditConfirmButton(
-                    title: AppStrings.common("app.action.confirm", defaultValue: "Confirm"),
-                    isDisabled: viewModel.selectedDate == nil || !viewModel.mutationReadiness.isReady,
-                    action: viewModel.confirmDateSelection
-                )
-            }
+            onExit: exitStep,
+            onConfirm: viewModel.confirmDateSelection,
+            content: { ScheduleDatePickerContent(viewModel: viewModel) }
         )
     }
 
@@ -72,16 +64,12 @@ struct ScheduleEditSheet: View {
         ScheduleEditStepScaffold(
             title: stepTitle,
             exitTitle: exitTitle,
-            onExit: exitStep,
+            confirmTitle: confirmTitle,
+            confirmDisabled: viewModel.selectedShiftMode == nil || !viewModel.mutationReadiness.isReady,
             errorMessage: viewModel.errorMessage,
-            content: { shiftModeContent },
-            actions: {
-                ScheduleEditConfirmButton(
-                    title: AppStrings.common("app.action.confirm", defaultValue: "Confirm"),
-                    isDisabled: viewModel.selectedShiftMode == nil || !viewModel.mutationReadiness.isReady,
-                    action: executeSelectedShift
-                )
-            }
+            onExit: exitStep,
+            onConfirm: executeSelectedShift,
+            content: { shiftModeContent }
         )
         .disabled(viewModel.isLoading)
         .overlay {
@@ -108,6 +96,10 @@ struct ScheduleEditSheet: View {
         ) {
             viewModel.selectedShiftMode = mode
         }
+    }
+
+    private var confirmTitle: String {
+        AppStrings.common("app.action.confirm", defaultValue: "Confirm")
     }
 
     private var stepTitle: String {
