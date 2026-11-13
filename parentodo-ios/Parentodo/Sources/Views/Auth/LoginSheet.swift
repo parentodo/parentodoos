@@ -112,6 +112,7 @@ struct LoginSheet: View {
             }
             .buttonStyle(.plain)
             .disabled(viewModel.isLoading)
+            .accessibilityIdentifier("login-google-sign-in")
         }
     }
 
