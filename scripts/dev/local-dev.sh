@@ -40,6 +40,12 @@ done
 trap cleanup_emulators EXIT SIGINT SIGTERM
 
 # ── Step 1: Start or reuse Firebase emulators ────────────────────────────────
+# A lane can carry an exported offset whose lease is already gone; refuse that before it binds a leased port set.
+if ! require_live_lease; then
+  log "ERROR: Refusing to start emulators from a stale build-slot env — aborting"
+  exit 1
+fi
+
 if ! start_or_reuse_emulators "$REPO_DIR"; then
   log "ERROR: Failed to start Firebase emulators — aborting"
   exit 1
