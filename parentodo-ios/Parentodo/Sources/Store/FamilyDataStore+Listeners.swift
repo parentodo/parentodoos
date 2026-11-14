@@ -45,6 +45,7 @@ extension FamilyDataStore {
         members = data.members
         activeGuides = data.guides
         supplementAvailableGuides()
+        refreshTodos()
         isLoaded = true
     }
 
