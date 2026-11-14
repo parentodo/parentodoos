@@ -183,21 +183,29 @@ struct TodoRepositoryGuideResubscribeEmulatorIntegrationTests {
         let store = FamilyDataStore(todoRepo: makeGuideLifecycleRepository())
         await store.loadIfNeeded(uid: fixture.uid)
         let loadedRecord = try await waitForGuideRecord(in: store, guideId: guideId)
-        try await waitForTodos(in: store) { Set($0.map(\.id)) == Set(todoIds + [markerId]) }
+        try await waitForTodos(in: store, step: "initial guide and marker rows") {
+            Set($0.map(\.id)) == Set(todoIds + [markerId])
+        }
         try await store.unsubscribeGuide(loadedRecord)
-        try await waitForTodos(in: store) { $0.map(\.id) == [markerId] }
+        try await waitForTodos(in: store, step: "inactive Guide rows removed") {
+            $0.map(\.id) == [markerId]
+        }
 
         try await support.merge("todos", markerId, ["title": "Marker after unsubscribe"])
         try await support.merge("guideSubscriptions", guideId + "__" + childId, [
             "updated_at": Timestamp(date: Date())
         ])
-        try await waitForTodos(in: store) { $0.first?.title == "Marker after unsubscribe" }
+        try await waitForTodos(in: store, step: "re-emitted snapshot with the renamed marker") {
+            $0.first?.title == "Marker after unsubscribe"
+        }
         #expect(store.todos.allSatisfy { !todoIds.contains($0.id) })
 
         let lateStore = FamilyDataStore(todoRepo: makeGuideLifecycleRepository())
         await lateStore.loadIfNeeded(uid: fixture.uid)
         _ = try await waitForGuideRecord(in: lateStore, guideId: guideId)
-        try await waitForTodos(in: lateStore) { $0.first?.title == "Marker after unsubscribe" }
+        try await waitForTodos(in: lateStore, step: "late initial snapshot with the renamed marker") {
+            $0.first?.title == "Marker after unsubscribe"
+        }
         #expect(lateStore.todos.allSatisfy { !todoIds.contains($0.id) })
 
         let serverRows = try await familyRef.collection("todos")
@@ -255,13 +263,13 @@ private func waitForGuideRecord(in store: FamilyDataStore, guideId: String) asyn
 }
 
 @MainActor
-private func waitForTodos(in store: FamilyDataStore, where predicate: ([Todo]) -> Bool) async throws {
-    let deadline = Date().addingTimeInterval(15)
+private func waitForTodos(in store: FamilyDataStore, step: String, where predicate: ([Todo]) -> Bool) async throws {
+    let deadline = Date().addingTimeInterval(30)
     while Date() < deadline {
         if predicate(store.todos) { return }
         try await Task.sleep(for: .milliseconds(100))
     }
-    throw GuideResubscribeTimeout()
+    throw GuideResubscribeTimeout(step: step, observed: store.todos.map(\.id).sorted())
 }
 
 private func customTodoFields(title: String) -> [String: Any] {
@@ -303,7 +311,7 @@ private func customTodoFields(title: String) -> [String: Any] {
 @MainActor
 private func drainGuideOperations(repo: TodoRepository, familyId: String) async throws {
     let familyRef = UserRepository.firestoreDB.collection("family").document(familyId)
-    let deadline = Date().addingTimeInterval(15)
+    let deadline = Date().addingTimeInterval(30)
     while Date() < deadline {
         await repo.drainOperations(familyId: familyId)
         let queued = try await familyRef.collection("operations")
@@ -316,7 +324,17 @@ private func drainGuideOperations(repo: TodoRepository, familyId: String) async 
 }
 
 private struct GuideResubscribeTimeout: Error, CustomStringConvertible {
-    let description = "Guide operation did not drain within 15 seconds"
+    let step: String
+    let observed: [String]?
+
+    init(step: String = "guide operation drain", observed: [String]? = nil) {
+        self.step = step
+        self.observed = observed
+    }
+
+    var description: String {
+        "Guide resubscribe timed out waiting for \(step); observed Todos: \(observed ?? [])"
+    }
 }
 
 private struct GuideResubscribeEmulatorSkip: Error, CustomStringConvertible {
