@@ -54,6 +54,35 @@ struct ForbiddenAPIsTests {
         )
     }
 
+    @Test(
+        "Classifier accepts stable identifiers and rejects visible copy",
+        arguments: zip(
+            [
+                "todo-row-custom-id",
+                "tab-home",
+                "contents-guide-child-\\(guide.memberId)",
+                "6 todos\nwere added.",
+                "Hello \\(name)",
+                "todo \\(count) items",
+                "\\(name)",
+                "",
+                "parentodo-child-\\(name",
+                "Todo-Row-\\(id)",
+                "todo-row-\\( )"
+            ],
+            [
+                true, true, true,
+                false, false, false, false, false, false, false, false
+            ]
+        )
+    )
+    func identifierClassifier(literal: String, accepted: Bool) {
+        #expect(
+            Self.looksLikeAccessibilityIdentifier(literal) == accepted,
+            "literal '\(literal)' must be classed as \(accepted ? "stable" : "visible copy")"
+        )
+    }
+
     // MARK: - Helpers
 
     /// Walks up from this test file to locate `parentodo-ios/Parentodo/Sources/`.
@@ -181,10 +210,49 @@ struct ForbiddenAPIsTests {
         return matches
     }
 
+    /// A stable identifier is lower-case kebab/snake text, optionally with Swift
+    /// interpolation between those static segments. Interpolation at the start,
+    /// unbalanced interpolation, or any uppercase, space or punctuation in a
+    /// static segment marks the literal as visible copy.
     private static func looksLikeAccessibilityIdentifier(_ literal: String) -> Bool {
-        guard let first = literal.first, first.isLowercase else { return false }
-        return literal.allSatisfy { char in
-            char.isLowercase || char.isNumber || char == "-" || char == "_" || char == "."
+        guard !literal.isEmpty else { return false }
+        var staticSegments: [String] = []
+        var segment = ""
+        var index = literal.startIndex
+        while index < literal.endIndex {
+            let next = literal.index(after: index)
+            if literal[index] == "\\", next < literal.endIndex, literal[next] == "(" {
+                staticSegments.append(segment)
+                segment = ""
+                var depth = 1
+                var expression = ""
+                var cursor = literal.index(index, offsetBy: 2)
+                while cursor < literal.endIndex, depth > 0 {
+                    let char = literal[cursor]
+                    if char == "(" {
+                        depth += 1
+                    } else if char == ")" {
+                        depth -= 1
+                        if depth == 0 { break }
+                    }
+                    if depth > 0 { expression.append(char) }
+                    cursor = literal.index(after: cursor)
+                }
+                guard depth == 0, !expression.trimmingCharacters(in: .whitespaces).isEmpty else {
+                    return false
+                }
+                index = literal.index(after: cursor)
+                continue
+            }
+            segment.append(literal[index])
+            index = next
+        }
+        staticSegments.append(segment)
+        guard staticSegments[0].first?.isLowercase == true else { return false }
+        return staticSegments.allSatisfy { part in
+            part.allSatisfy { char in
+                char.isLowercase || char.isNumber || char == "-" || char == "_" || char == "."
+            }
         }
     }
 
