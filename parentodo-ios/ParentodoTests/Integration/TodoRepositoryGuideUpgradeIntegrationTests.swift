@@ -120,6 +120,70 @@ struct TodoRepositoryGuideUpgradeIntegrationTests {
 
         try? await GuideDocumentFixture.delete(guideId: guideId)
     }
+    @Test("approved v2 projection is readable, ordered, and carries the approved subscription state")
+    @MainActor
+    func approvedGuideUpgradeProjectionIsReadable() async throws {
+        let fixture = try await AuthenticatedFamilyFixture.make(prefix: "guide-projection", includeChild: true)
+        defer { fixture.signOut() }
+        let familyId = fixture.familyId
+        let parentId = fixture.parentMemberId
+        let childId = try #require(fixture.childMemberIds.first)
+        let guideId = "guide-projection-\(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8))"
+        let subscriptionId = "\(guideId)__\(childId)"
+        let operationId = "upgrade-\(UUID().uuidString)"
+        let support = try ProjectionFixtureSupport(familyId: familyId)
+        let anchorRef: [String: Any] = ["kind": AnchorKind.birthDate.rawValue, "owner_member_id": childId]
+
+        try await support.patch("guideSubscriptions", subscriptionId, [
+            "guide_id": guideId, "guide_document_id": guideId,
+            "subject_kind": SubjectKind.member.rawValue, "subject_member_id": childId,
+            "anchor_ref": anchorRef,
+            "guide_version": 2, "pending_upgrade_to": NSNull(),
+            "active_generation": ["operation_id": operationId, "version": 2],
+            "active": true, "unsubscribed_at": NSNull(),
+            "subscribed_at": Timestamp(date: Date()), "created_at": Timestamp(date: Date()),
+            "updated_at": Timestamp(date: Date())
+        ])
+        for (id, start, end) in [
+            ("upgraded-todo", "2026-01-11", "2026-01-18"),
+            ("z-tie", "2026-02-01", "2026-02-08"),
+            ("a-tie", "2026-02-01", "2026-02-08"),
+            ("later", "2026-03-01", "2026-03-08")
+        ] {
+            try await support.patch("todos", id, [
+                "guide_id": guideId, "source_guide_id": guideId,
+                "source_guide_item_id": id, "subscription_id": subscriptionId,
+                "guide_version": 2, "title": id,
+                "subject_kind": SubjectKind.member.rawValue, "subject_member_id": childId,
+                "anchor_ref": anchorRef,
+                "sort_order": id == "upgraded-todo" ? 5 : 99,
+                "window_start": start, "window_end": end,
+                "precision": Precision.week.rawValue, "status": TodoStatus.pending.rawValue,
+                "task_type": TaskType.preEventCountdown.rawValue,
+                "shift_intent": ["kind": "pinned", "start": start, "end": end,
+                                 "precision": Precision.week.rawValue],
+                "created_at": Timestamp(date: Date()), "updated_at": Timestamp(date: Date()),
+                "updated_by": parentId
+            ])
+        }
+
+        let repo = makeUpgradeRepository()
+        let todos = try await repo.fetchTodos(familyId: familyId)
+        #expect(todos.map(\.id) == ["upgraded-todo", "a-tie", "z-tie", "later"])
+        #expect(todos.map(\.windowStart) == ["2026-01-11", "2026-02-01", "2026-02-01", "2026-03-01"])
+        let upgraded = try #require(todos.first { $0.id == "upgraded-todo" })
+        #expect(upgraded.guideVersion == 2)
+        #expect(upgraded.subscriptionId == subscriptionId)
+        #expect(upgraded.sortOrder == 5)
+        #expect(upgraded.subjectMemberIdOverride == childId)
+
+        let record = try #require(
+            try await repo.fetchGuides(familyId: familyId).first { $0.id == guideId }
+        )
+        #expect(record.guideVersion == 2)
+        #expect(record.pendingUpgradeTo == nil)
+        #expect(record.subscriptions.first?.id == subscriptionId)
+    }
 }
 
 @MainActor
