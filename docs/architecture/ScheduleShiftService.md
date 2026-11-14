@@ -3,7 +3,7 @@
 **Kind:** Service
 **Source:** parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 
-2026-11-02 `53bec87`에서 이동 범위와 순서 보존을 정적으로 확인했다. 저장 및 UI 경로는 확인하지 않았다. [이전 원문](../archive/superseded/2026-11-02/architecture/ScheduleShiftService.md)은 역사 기록이다.
+2026-11-14 `shiftfix-api` 레인에서 이동 의도와 윈도 재현 계약을 다시 고정했다. 설계 근거와 선택지 비교는 [[plans/design/2026-11-14-guide-shift-replay-design]]에 있다.
 
 ## Responsibility
 
@@ -17,6 +17,10 @@ Todo 일정 이동 로직을 순수 함수로 구현한다. 연동 이동(`shift
 
 ## Notes
 
-- `shiftWithChain`은 같은 Guide와 subscription의 active Todo 중 대상부터 `windowStart`, `createdAt`, ID 순서로 뒤에 있는 Todo를 이동한다. 날짜가 과거라는 이유로 제외하지 않는다.
+- 불변식: pending이고 pinned가 아닌 Guide Todo에서 `resolveWindow(anchor, schedule_rule, shift_intent.offset)`은 저장된 윈도와 같아야 한다. `shiftWithChain`/`shiftSolo`는 `anchorDates`(todo id → Member anchor)를 받아 윈도를 baseline + 누적 offset으로 다시 계산한다. 서버 `functions/src/lifecycle-shift.js`도 같은 입력으로 같은 결과를 낸다.
+- `shiftWithChain`은 같은 Guide, 같은 subscription, 같은 `subject_member_id`의 active Todo 중 대상부터 `windowStart` → `sortOrder` → ID(codepoint) 순서로 뒤에 있는 Todo를 이동한다. 날짜가 과거라는 이유로 제외하지 않는다.
 - 단독 및 연쇄 이동은 `sortOrder`를 보존한다. 연쇄 이동에서 기존 `pinned` intent는 이동된 `pinned`로 유지된다.
-- `windowStartThenCreatedAt` comparator는 windowStart → createdAt → id 순으로 결정론적 정렬을 보장한다.
+- `soloRelative`가 pinned Todo를 만나면 pinned 윈도에 delta를 적용한 뒤 baseline에서 그 시작일까지의 일수를 relativeOffset으로 저장한다. pinned 결과는 anchor 재계산 대상이 아니므로 서버에서 `anchor_offset`을 `null`로 쓴다.
+- monthPortion(`early`/`mid`/`late`)은 연/월 성분을 기준 월에 먼저 적용한 뒤 portion을 다시 구한다. late Feb +1M은 `03-21..03-31`이 된다.
+- `windowStartThenSortOrder` 비교는 windowStart → sortOrder → id 오름차순이고, 문자열 비교는 codepoint 순서다. 서버 `sortChainCandidates`도 같은 순서를 쓴다.
+- `ScheduleResolver.resolveWindow`는 저장된 윈도를 표시용으로 재해석하는 기존 경로다. 이 레인에서는 수정하지 않았고, production `Sources`에 호출자가 없다. 표시는 저장된 `windowStart`/`windowEnd`를 쓰고 shift 결과는 서버 authoritative row로 덮인다.
