@@ -153,6 +153,7 @@ struct GuideDetailView: View {
                         saveState.savedCount = nil
                         dismiss()
                     }
+                    .accessibilityIdentifier("contents-guide-save-confirm")
                 }
                 .alert(
                     AppStrings.common("app.alert.error", defaultValue: "Error"),

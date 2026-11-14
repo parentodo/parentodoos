@@ -68,6 +68,7 @@ struct StatusView: View {
                             store.completionPercentage(for: selectedPeriod)
                         )
                     )
+                    .accessibilityIdentifier("status-percentage")
 
                     Text(AppStrings.home("status.encouragement", defaultValue: "You're doing great!"))
                         .parentodoFont(14, weight: .medium)
@@ -78,12 +79,14 @@ struct StatusView: View {
                 VStack(spacing: 0) {
                     StatRow(
                         label: AppStrings.home("status.all_completed", defaultValue: "All Completed"),
-                        value: "\(store.completedCount(for: selectedPeriod))/\(store.totalCount(for: selectedPeriod))"
+                        value: "\(store.completedCount(for: selectedPeriod))/\(store.totalCount(for: selectedPeriod))",
+                        identifier: "status-completed-value"
                     )
                     Divider().padding(.leading, 16)
                     StatRow(
                         label: AppStrings.home("status.archived_todos", defaultValue: "Archived Todos"),
-                        value: "\(store.deletedCount(for: selectedPeriod))/\(store.totalCount(for: selectedPeriod))"
+                        value: "\(store.deletedCount(for: selectedPeriod))/\(store.totalCount(for: selectedPeriod))",
+                        identifier: "status-archived-value"
                     )
                 }
                 .padding(.horizontal, 16)
@@ -96,7 +99,8 @@ struct StatusView: View {
                             name: stat.name,
                             avatarStyle: stat.id.memberId.flatMap { store.membersById[$0.raw] }?.avatarStyle ?? .baby,
                             completed: stat.completed,
-                            total: stat.total
+                            total: stat.total,
+                            identifier: memberStatIdentifier(stat.id)
                         )
                         if index < stats.count - 1 {
                             Divider().padding(.leading, 60)
@@ -124,6 +128,14 @@ struct StatusView: View {
         }
         .background(Color.parentodoBg)
     }
+
+    private func memberStatIdentifier(_ subject: StatSubject) -> String {
+        switch subject {
+        case .member(let id): "status-member-value-member-\(id.raw)"
+        case .family: "status-member-value-family"
+        case .undetermined: "status-member-value-undetermined"
+        }
+    }
 }
 
 // MARK: - Guide Stat Row
@@ -146,6 +158,7 @@ private struct GuideStatRow: View {
             Text("\(stat.completed)/\(stat.total)")
                 .parentodoFont(14)
                 .foregroundColor(.parentodoTextSecondary)
+                .accessibilityIdentifier("status-guide-value-\(guide.id)")
         }
         .padding(.vertical, 10)
         .padding(.horizontal, 8)
@@ -157,6 +170,7 @@ private struct GuideStatRow: View {
 struct StatRow: View {
     let label: String
     let value: String
+    var identifier: String = ""
 
     var body: some View {
         HStack {
@@ -167,6 +181,7 @@ struct StatRow: View {
             Text(value)
                 .parentodoFont(15)
                 .foregroundColor(.parentodoTextSecondary)
+                .accessibilityIdentifier(identifier)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
@@ -180,6 +195,7 @@ struct MemberStatRow: View {
     let avatarStyle: FamilyMember.FamilyAvatarStyle
     let completed: Int
     let total: Int
+    var identifier: String = ""
 
     private var progress: Double {
         guard total > 0 else { return 0 }
@@ -199,6 +215,7 @@ struct MemberStatRow: View {
                     Text("\(completed)/\(total)")
                         .parentodoFont(14)
                         .foregroundColor(.parentodoTextSecondary)
+                        .accessibilityIdentifier(identifier)
                 }
 
                 // Pink progress bar (Figma)
