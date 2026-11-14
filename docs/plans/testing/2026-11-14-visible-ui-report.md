@@ -50,7 +50,7 @@ UI를 실제로 실행하는 모든 경로가 같은 잠금을 잡는다. 잠금
 
 - 잠금 경로: `${TMPDIR:-/tmp}/parentodo-ui-test-<udid>`. 소유자는 호출 셸의 `pid`와 프로세스 시작 시각이다.
 - `pid`나 `start`가 빠진 불완전한 기록은 **죽은 것으로 취급하지 않고 거부**한다.
-- 완전한 기록의 소유자가 죽었거나 pid가 재사용됐을 때만 회수한다. 회수는 대상을 비공개 `tombstone`으로 원자 이동한 뒤, 읽었던 기록과 비교한다. 그 사이 새 소유자가 생겼으면 복원하고 거부하므로 두 회수자가 새 잠금을 지울 수 없다.
+- 외부 기록은 live, stale, incomplete 모두 거부한다. 자동 회수·rename·삭제·재시도는 없다. stale 기록은 "UI 실행이 남아 있지 않음을 사람이 확인한 뒤 수동으로 제거"할 때까지 fail closed다.
 - `release`는 자기 기록일 때만 지운다. 다른 실행의 잠금은 남긴다.
 - 진입점: `xcodebuild-test.sh`는 acquire 후 EXIT trap으로 release, `lib/test-passes.sh`의 UI pass는 prepare 전 acquire와 모든 반환 경로에서 release, `verify-onboarding.sh`는 acquire 후 기존 `cleanup_on_exit`과 정상 경로에서 release.
 
@@ -58,19 +58,19 @@ UI를 실제로 실행하는 모든 경로가 같은 잠금을 잡는다. 잠금
 
 ## 3. 검증
 
-### 3.1 스위트 (코드 head `1494b46`)
+### 3.1 스위트 (코드 head `f5f199d`)
 
 ```text
 node --test scripts/build/ui-test-lock.test.js scripts/build/ui-test-simulator.test.js \
   scripts/build/sim-guard-prepare.test.js scripts/build/build-slot.test.js \
   scripts/build/local-build.test.js scripts/build/local-build-emulator.test.js \
   scripts/build/xcodebuild-test.test.js
-tests 112, pass 112, fail 0
+tests 111, pass 111, fail 0
 ```
 
 이 수치는 스크립트 테스트 수다. 앱 UI flow 실행 수가 아니다.
 
-동시 회수 경합은 `ui-test-lock.test.js`의 "a stale reclaimer restores a lock acquired after its read"가 결정적으로 고정한다. 두 번째 회수자가 이미 읽은 죽은 기록 대신 새 소유자의 잠금을 옮겼을 때, 복원 후 거부하고 새 잠금은 남는다.
+자동 회수가 없으므로 회수 경합도 없다. 두 호출자가 같은 stale 기록을 만나면 둘 다 exit 2로 거부하고 기록을 그대로 둔다(`ui-test-lock.test.js`의 "two callers facing a stale foreign record both refuse and leave it in place").
 
 `bash -n` 통과: `sim-guard.sh`, `local-build.sh`, `xcodebuild-test.sh`, `build-slot.sh`,
 `test-passes.sh`, `parentodo-ios/scripts/test.sh`, `verify-onboarding.sh`,
@@ -91,6 +91,8 @@ tests 112, pass 112, fail 0
 
 후속 mutex 작업의 red 근거: 이전 head `8bd9654`의 `lib/test-passes.sh`에는 `ui_test_lock` 호출이 0개였고, 같은 경계에서 acquire/release를 제거한 사본은 "락 보유 중 UI pass 시작"으로 테스트가 실패했다.
 
+2026-11-14 최종 교정: 이전 head의 자동 stale 회수를 제거했다. 이전 동작은 stale 기록을 회수해 acquire가 성공했고, 새 동작은 같은 기록에서 exit 2로 거부하며 pid/start를 그대로 남긴다.
+
 ### 3.3 실제 화면 gate (UDID `01B3A6E4-A435-420A-83AA-778590AE7254`, iOS 27.3)
 
 - `node scripts/build/ui-test-simulator.js prepare 01B3A6E4-...` → exit 0.
@@ -109,7 +111,7 @@ tests 112, pass 112, fail 0
 
 ## 4. 남은 작업
 
-- 2026-11-14 후속(공유 UI mutex, 코드 head `1494b46`): 모든 UI 실행 진입점이 `scripts/build/lib/ui-test-lock.sh`를 source하고 acquire/release한다. 회수 경합은 tombstone 비교로 고정했다. 독립 재리뷰 APPROVE/CLEAR: `docs/plans/testing/2026-11-14-visible-ui-mutex-review.md`. 영수증은 최종 head에 기록한다.
+- 2026-11-14 최종 교정(공유 UI mutex, 코드 head `f5f199d`): 자동 stale 회수를 제거하고 외부 기록을 모두 거부한다. 독립 재리뷰 보고서와 영수증은 후속 커밋으로 남긴다.
 - 독립 리뷰(이전 delta): `docs/plans/testing/2026-11-14-visible-ui-review.md` (head `3ed5f51`, APPROVE/CLEAR, MEDIUM 0).
 - 전체 `local-build.sh` UI flow는 이번 레인에서 실행하지 않았다. 공유 슬롯/에뮬레이터
   자원과 다른 레인과의 충돌을 피하기 위한 범위 제한이며, 러너 경계 자체는 위 스위트와
@@ -118,4 +120,4 @@ tests 112, pass 112, fail 0
 
 DONE-VERIFIED
 
-Executed 112 tests
+Executed 111 tests
