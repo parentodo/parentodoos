@@ -38,22 +38,37 @@ UI 테스트가 시작되기 전에 실패한다. 기존 `UserFlowUITests` 흐�
 |--------|-----------|
 | `scripts/local-build.sh` | 테스트/시뮬레이터 실행 전 `select`로 Pro UDID를 확정하고 `PARENTODO_SIMULATOR_ID`로 고정한 뒤 슬롯을 임대한다. 슬롯 안에서 `sim-guard prepare` 후 테스트를 시작한다. |
 | `scripts/build/lib/test-passes.sh` | UI pass 직전마다 `ui-test-simulator.js prepare`를 다시 호출한다. |
-| `scripts/build/xcodebuild-test.sh` | `--` 뒤 인자까지 파싱한다. UI selector가 있으면 destination 정확히 1개를 요구하고, helper로 destination과 화면을 검증한 뒤 `-parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1`을 덧붙인다. 직접 동시 실행은 UDID별 원자 `mkdir` 락으로 거부하고, 비UI name destination은 기존대로 통과시킨다. |
+| `scripts/build/xcodebuild-test.sh` | `--` 뒤 인자까지 파싱한다. UI selector가 있으면 destination 정확히 1개를 요구하고, helper로 destination과 화면을 검증한 뒤 `-parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1`을 덧붙인다. UI 실행은 공유 mutex(`ui-test-lock.sh`)로 직렬화하고, 비UI name destination은 기존대로 통과시킨다. |
 | `scripts/build/build-slot.sh` | 호출자가 고정한 시뮬레이터를 슬롯에 예약하고, 같은 UDID가 다른 살아있는 슬롯에 있으면 거부한다. |
 | `parentodo-ios/scripts/test.sh` | `local-build.sh`로 위임한다. |
 | `.agents/skills/verify-onboarding/scripts/verify-onboarding.sh` | `select`로 Pro를 확정하고, 부팅 준비와 UI 직전 재검증을 모두 통과해야 `xcodebuild`를 실행한다. |
 | `parentodo-ios/fastlane/Fastfile` lane `:test` | UI 대상이 아니다. `Parentodo.xctestplan`은 `ParentodoTests`만 포함하므로 수정하지 않았다. |
 
+### 2.3 공유 UI 실행 mutex (cross-entry)
+
+UI를 실제로 실행하는 모든 경로가 같은 잠금을 잡는다. 잠금은 `scripts/build/lib/ui-test-lock.sh` 하나가 소유한다.
+
+- 잠금 경로: `${TMPDIR:-/tmp}/parentodo-ui-test-<udid>`. 소유자는 호출 셸의 `pid`와 프로세스 시작 시각이다.
+- `pid`나 `start`가 빠진 불완전한 기록은 **죽은 것으로 취급하지 않고 거부**한다.
+- 완전한 기록의 소유자가 죽었거나 pid가 재사용됐을 때만 회수한다.
+- `release`는 자기 기록일 때만 지운다. 다른 실행의 잠금은 남긴다.
+- 진입점: `xcodebuild-test.sh`는 acquire 후 EXIT trap으로 release, `lib/test-passes.sh`의 UI pass는 prepare 전 acquire와 모든 반환 경로에서 release, `verify-onboarding.sh`는 acquire 후 기존 `cleanup_on_exit`과 정상 경로에서 release.
+
+이전 구현은 `xcodebuild-test.sh`에만 비공유 `mkdir` 잠금이 있었다. `local-build` UI pass와 `verify-onboarding`은 `prepare`만 하고 잠금을 잡지 않아, 같은 Pro에서 직접 실행과 동시에 UI를 시작할 수 있었다.
+
 ## 3. 검증
 
-### 3.1 스위트 (head `3ed5f51`)
+### 3.1 스위트 (head `bbe8cfd`)
 
 ```text
-node --test scripts/build/ui-test-simulator.test.js scripts/build/sim-guard-prepare.test.js \
-  scripts/build/build-slot.test.js scripts/build/local-build.test.js \
-  scripts/build/local-build-emulator.test.js scripts/build/xcodebuild-test.test.js
-tests 101, pass 101, fail 0
+node --test scripts/build/ui-test-lock.test.js scripts/build/ui-test-simulator.test.js \
+  scripts/build/sim-guard-prepare.test.js scripts/build/build-slot.test.js \
+  scripts/build/local-build.test.js scripts/build/local-build-emulator.test.js \
+  scripts/build/xcodebuild-test.test.js
+tests 110, pass 110, fail 0
 ```
+
+이 수치는 스크립트 테스트 수다. 앱 UI flow 실행 수가 아니다.
 
 `bash -n` 통과: `sim-guard.sh`, `local-build.sh`, `xcodebuild-test.sh`, `build-slot.sh`,
 `test-passes.sh`, `parentodo-ios/scripts/test.sh`, `verify-onboarding.sh`,
@@ -70,6 +85,9 @@ tests 101, pass 101, fail 0
 | xcodebuild-test의 UI destination/준비 gate | 8 |
 | local-build의 select/prepare/UI 재검증 | 1 |
 | xcodebuild-test의 직접 UI 락 | 2 (살아있는 보유자 거부, 데드 pid 회수/반납) |
+| local-build UI entry의 공유 락 acquire/release 제거 | 1 (락 보유 중 UI pass 시작) |
+
+후속 mutex 작업의 red 근거: 이전 head `8bd9654`의 `lib/test-passes.sh`에는 `ui_test_lock` 호출이 0개였고, 같은 경계에서 acquire/release를 제거한 사본은 "락 보유 중 UI pass 시작"으로 테스트가 실패했다.
 
 ### 3.3 실제 화면 gate (UDID `01B3A6E4-A435-420A-83AA-778590AE7254`, iOS 27.3)
 
@@ -89,7 +107,8 @@ tests 101, pass 101, fail 0
 
 ## 4. 남은 작업
 
-- 독립 리뷰: `docs/plans/testing/2026-11-14-visible-ui-review.md` (FINAL head `3ed5f51`, APPROVE/CLEAR, MEDIUM 0). 영수증은 이 커밋 이후 `review-receipt.sh record`로 기록한다.
+- 2026-11-14 후속(공유 UI mutex, head `bbe8cfd`): 모든 UI 실행 진입점이 `scripts/build/lib/ui-test-lock.sh`를 source하고 acquire/release한다. 재리뷰 보고서와 영수증은 후속 커밋으로 남긴다.
+- 독립 리뷰(이전 delta): `docs/plans/testing/2026-11-14-visible-ui-review.md` (head `3ed5f51`, APPROVE/CLEAR, MEDIUM 0).
 - 전체 `local-build.sh` UI flow는 이번 레인에서 실행하지 않았다. 공유 슬롯/에뮬레이터
   자원과 다른 레인과의 충돌을 피하기 위한 범위 제한이며, 러너 경계 자체는 위 스위트와
   실제 gate로 검증했다.
@@ -97,4 +116,4 @@ tests 101, pass 101, fail 0
 
 DONE-VERIFIED
 
-Executed 101 tests
+Executed 110 tests
