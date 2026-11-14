@@ -183,7 +183,6 @@ struct GuideShiftNotificationEmulatorTests {
             familyId: familyId, childName: "Kai", birthDate: childBirthDate
         )
 
-
         let todoRepo = TodoRepository()
         try await seedGuideProjection(
             familyId: familyId, memberId: memberId, guide: Self.makeSmallGuide()
@@ -198,6 +197,8 @@ struct GuideShiftNotificationEmulatorTests {
         store.currentUserId = "test-user"
         store.todos = todos
         store.members = [Self.parentMember()]
+        store.members.append(FamilyMemberInfo(id: memberId, name: "Kai", role: "child",
+                                             gender: "Boy", isBorn: true, birthDate: childBirthDate))
 
         let revisionBefore = store.todosRevision
         await store.applyShiftWithChain(todoId: todos.first!.id, deltaDays: -100)
@@ -222,7 +223,6 @@ struct GuideShiftNotificationEmulatorTests {
         let memberId = try await seedFamilyAndMember(
             familyId: familyId, childName: "Mika", birthDate: childBirthDate
         )
-
 
         let todoRepo = TodoRepository()
         try await seedGuideProjection(
