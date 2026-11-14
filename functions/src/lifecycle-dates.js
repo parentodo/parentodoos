@@ -70,16 +70,30 @@ function precisionForWindowDuration(windowDuration) {
 function resolveWindow(anchorDate, scheduleRule, deltaDays = 0) {
   const base = alignTarget(addComponents(anchorDate, scheduleRule.distance || {}), scheduleRule.target);
   const duration = scheduleRule.windowDuration || scheduleRule.window_duration;
+  const delta = deltaDays && typeof deltaDays === "object" ? deltaDays : null;
+  const dayDelta = typeof deltaDays === "number" ? deltaDays : 0;
   let start = base;
   let end = base;
   if (["early", "mid", "late"].includes(duration)) {
-    [start, end] = resolveMonthPortion(base, duration);
-  } else if (duration && typeof duration === "object") {
-    end = addComponents(base, duration);
-  }
-  if (deltaDays) {
-    start = typeof deltaDays === "object" ? addCalendarComponents(start, deltaDays) : addDays(start, deltaDays);
-    end = typeof deltaDays === "object" ? addCalendarComponents(end, deltaDays) : addDays(end, deltaDays);
+    const monthDelta = delta ? { year: componentsValue(delta, "year"), month: componentsValue(delta, "month") } : {};
+    [start, end] = resolveMonthPortion(addCalendarComponents(base, monthDelta), duration);
+    const dayShift = delta
+      ? componentsValue(delta, "day")
+        + (componentsValue(delta, "weekOfYear", "week_of_year")
+          + componentsValue(delta, "weekOfMonth", "week_of_month")) * 7
+      : dayDelta;
+    if (dayShift) {
+      start = addDays(start, dayShift);
+      end = addDays(end, dayShift);
+    }
+  } else {
+    if (duration && typeof duration === "object") {
+      end = addComponents(base, duration);
+    }
+    if (deltaDays) {
+      start = typeof deltaDays === "object" ? addCalendarComponents(start, deltaDays) : addDays(start, deltaDays);
+      end = typeof deltaDays === "object" ? addCalendarComponents(end, deltaDays) : addDays(end, deltaDays);
+    }
   }
   return {
     window_start: isoDateString(start),
