@@ -58,16 +58,21 @@ struct TodoRepositoryGuideUpgradeFailureIntegrationTests {
             actorMemberId: parentId
         )
         try await drainUpgradeOperations(repo: seedingRepo, familyId: familyId)
-        try await support.merge("guideSubscriptions", subscriptionId, ["guide_version": 2])
-
-        let bumped = try #require(
+        let staleRecord = try #require(
             try await seedingRepo.fetchGuides(familyId: familyId).first { $0.id == guideId }
         )
+        try await GuideDocumentFixture.write(guideId: guideId, fields: upgradeGuideDocumentV2(guideId: guideId))
+        try await seedingRepo.approveGuideUpgrade(
+            familyId: familyId,
+            guide: staleRecord,
+            toVersion: 2
+        )
+
         let staleAPI = RecordingGuideUpgradeAPI()
         staleAPI.errorsByMember[childId] = TodoLifecycleAPIError.stale
         let staleRepo = TodoRepository(lifecycleAPI: staleAPI)
         configureUpgradeActor(on: staleRepo)
-        try await staleRepo.approveGuideUpgrade(familyId: familyId, guide: bumped, toVersion: 2)
+        try await staleRepo.approveGuideUpgrade(familyId: familyId, guide: staleRecord, toVersion: 2)
         #expect(staleAPI.upgradeRequests.count == 1)
 
         try await support.merge("guideSubscriptions", subscriptionId, ["guide_version": 1])

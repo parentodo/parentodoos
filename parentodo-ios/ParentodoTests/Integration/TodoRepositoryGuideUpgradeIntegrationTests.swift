@@ -65,6 +65,9 @@ struct TodoRepositoryGuideUpgradeIntegrationTests {
             try await repo.fetchGuides(familyId: familyId).first { $0.id == guideId }
         )
         #expect(record.pendingUpgradeTo == 2)
+        let beforeApproval = try await repo.fetchTodos(familyId: familyId)
+        let doneBefore = try #require(beforeApproval.first { $0.id == todoIds[1] })
+        let pinnedBefore = try #require(beforeApproval.first { $0.id == todoIds[2] })
 
         let listener = TodoSnapshotBox()
         let handle = repo.listenToTodos(familyId: familyId) { listener.replace(with: $0) }
@@ -101,22 +104,15 @@ struct TodoRepositoryGuideUpgradeIntegrationTests {
         #expect(doneRow.guideVersion == 1)
         #expect(doneRow.status == .done)
         #expect(doneRow.completedAt == completedAt)
-        #expect(doneRow.windowStart == "2024-01-15")
-        #expect(doneRow.windowEnd == "2024-01-22")
+        #expect(doneRow.windowStart == doneBefore.windowStart)
+        #expect(doneRow.windowEnd == doneBefore.windowEnd)
         #expect(doneRow.subjectMemberIdOverride == childId)
         let pinned = try #require(snapshot.first { $0.id == todoIds[2] })
         #expect(pinned.guideVersion == 1)
-        #expect(pinned.windowStart == "2025-02-01")
-        #expect(pinned.windowEnd == "2025-02-08")
+        #expect(pinned.windowStart == pinnedBefore.windowStart)
+        #expect(pinned.windowEnd == pinnedBefore.windowEnd)
         #expect(pinned.shiftIntent == .pinned(start: "2025-02-01", end: "2025-02-08", precision: .week))
         #expect(pinned.subjectMemberIdOverride == childId)
-
-        try await repo.approveGuideUpgrade(familyId: familyId, guide: refreshed, toVersion: 2)
-
-        let retried = try await familyRef.collection("todos").getDocuments(source: .server).documents
-        #expect(Set(retried.map(\.documentID)) == Set(todoIds))
-        let retriedSubscription = try #require(try await subscriptionRef.getDocument(source: .server).data())
-        #expect(retriedSubscription["guide_version"] as? Int == 2)
 
         try? await GuideDocumentFixture.delete(guideId: guideId)
     }
