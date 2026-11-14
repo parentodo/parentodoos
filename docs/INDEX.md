@@ -76,6 +76,7 @@
 - [[plans/localization/i18n-figma-handoff-and-qa]] — i18n Figma 핸드오프·QA 계획
 - [[plans/testing/review-integration-test-scenarios]] — Phase 1 통합 테스트 실행 계획
 - [[plans/testing/fuzzy-date-verification]] — fuzzy 승격 연결·달력 경계 검증 계획과 실행 상태
+- [[plans/testing/partial-user-flow-coverage-handoff-2026-11-14]] — 중요 사용자 흐름 8개의 현재 테스트 공백과 후속 작업·완료 기준
 
 ## 투자자 설명 자료
 
