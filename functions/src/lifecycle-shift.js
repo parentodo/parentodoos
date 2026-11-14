@@ -3,6 +3,7 @@ const {
   componentsValue,
   isoDateString,
   isStrictCivilDate,
+  resolveWindow,
 } = require("./lifecycle-dates");
 const { toDate } = require("./lifecycle-retention");
 
@@ -54,10 +55,33 @@ function sortChainCandidates(candidates = []) {
   const sortOrderOf = (todo) => (Number.isInteger(todo.sort_order)
     ? todo.sort_order
     : Number.MAX_SAFE_INTEGER);
+  const codepoint = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   return [...candidates].sort((a, b) =>
-    String(a.window_start || "").localeCompare(String(b.window_start || ""))
+    codepoint(String(a.window_start || ""), String(b.window_start || ""))
     || sortOrderOf(a) - sortOrderOf(b)
-    || String(a.id).localeCompare(String(b.id)));
+    || codepoint(String(a.id), String(b.id)));
+}
+
+function civilDate(value) {
+  return new Date(`${value}T12:00:00.000Z`);
+}
+
+function daysBetweenCivilDates(from, to) {
+  return Math.round((civilDate(to).getTime() - civilDate(from).getTime()) / 86400000);
+}
+
+function replayGuideWindow(todo, offset, anchorDates) {
+  const value = anchorDates[todo.id];
+  if (!value || !todo.schedule_rule || typeof todo.schedule_rule !== "object") return null;
+  const anchorDate = value instanceof Date ? value : new Date(`${value}T12:00:00.000Z`);
+  if (Number.isNaN(anchorDate.getTime())) return null;
+  return resolveWindow(anchorDate, todo.schedule_rule, offset);
+}
+
+function missingAnchorTodoIds(lookups = [], anchorDates = {}) {
+  return lookups.filter((lookup) => !anchorDates[lookup.todoId])
+    .map((lookup) => lookup.todoId)
+    .sort();
 }
 
 function scopedRevisions(beforeTodos, revisions) {
@@ -121,6 +145,7 @@ function planChainShiftCommit({
   updates: rawUpdates,
   actorMemberId = "system",
   mode = "chain",
+  anchorDates = {},
   now = new Date(),
 }) {
   if (rawUpdates !== undefined) throw new Error("raw_shift_fields_rejected");
@@ -202,6 +227,23 @@ function planChainShiftCommit({
     } else if (chainIntent.kind === "relativeOffset") {
       resultingIntent = shiftedIntentForExisting(todo.shift_intent, chainIntent.offset);
     }
+    if (resultingIntent.kind === "relativeOffset") {
+      const anchors = anchorDates && typeof anchorDates === "object" ? anchorDates : {};
+      let nextOffset = resultingIntent.offset;
+      const pinnedBridge = mode === "soloRelative"
+        && todo.shift_intent?.kind === "pinned"
+        && Boolean(replayGuideWindow(todo, {}, anchors));
+      if (pinnedBridge) {
+        const baseline = replayGuideWindow(todo, {}, anchors);
+        nextOffset = addShiftOffsets({}, { day: daysBetweenCivilDates(baseline.window_start, isoDateString(start)) });
+      }
+      const replayed = replayGuideWindow(todo, nextOffset, anchors);
+      resultingIntent = { kind: "relativeOffset", offset: nextOffset };
+      if (replayed) {
+        start = civilDate(replayed.window_start);
+        end = civilDate(replayed.window_end);
+      }
+    }
     return {
       id: todo.id,
       fields: {
@@ -209,9 +251,9 @@ function planChainShiftCommit({
         window_end: isoDateString(end),
         precision: todo.precision || "day",
         shift_intent: resultingIntent,
-        anchor_offset: normalizedOffset(resultingIntent.offset)
-          || normalizedOffset(todo.anchor_offset)
-          || null,
+        anchor_offset: resultingIntent.kind === "relativeOffset"
+          ? (normalizedOffset(resultingIntent.offset) || null)
+          : null,
       },
     };
   });
@@ -247,4 +289,5 @@ module.exports = {
   validateChainIntent,
   planChainShiftCommit,
   chainShiftConflictResult,
+  missingAnchorTodoIds,
 };

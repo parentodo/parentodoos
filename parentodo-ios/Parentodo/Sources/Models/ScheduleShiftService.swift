@@ -79,6 +79,7 @@ enum ScheduleShiftService {
         target: Todo,
         allTodos: [Todo],
         offset: DateComponents,
+        anchorDates: [String: Date] = [:],
         today: String = Date().isoDateString
     ) throws -> [Todo] {
         let validatedOffset = try ScheduleValidatedShiftOffset(offset)
@@ -95,14 +96,20 @@ enum ScheduleShiftService {
                 && $0.status.isActive
                 && isAtOrAfterTarget($0, target: target)
                 && $0.subscriptionId == scopeSubscriptionId
+                && $0.subjectMemberId == target.subjectMemberId
         }
 
         var mutations: [String: Todo] = [:]
         for todo in subsequent {
             var shifted = todo
-            shifted.windowStart = try validatedOffset.applying(to: todo.windowStart, field: "windowStart")
-            shifted.windowEnd = try validatedOffset.applying(to: todo.windowEnd, field: "windowEnd")
-            shifted.shiftIntent = try shiftChainIntent(for: todo, offset: validatedOffset)
+            let resolvedIntent = try shiftChainIntent(for: todo, offset: validatedOffset)
+            shifted.shiftIntent = resolvedIntent
+            try applyShiftWindow(
+                &shifted,
+                intent: resolvedIntent,
+                offset: validatedOffset.components,
+                anchorDates: anchorDates
+            )
             try validateWindowOrder(shifted)
             mutations[todo.id] = shifted
         }
@@ -118,12 +125,14 @@ enum ScheduleShiftService {
         target: Todo,
         allTodos: [Todo],
         deltaDays: Int,
+        anchorDates: [String: Date] = [:],
         today: String = Date().isoDateString
     ) throws -> [Todo] {
         try shiftWithChain(
             target: target,
             allTodos: allTodos,
             offset: DateComponents(day: deltaDays),
+            anchorDates: anchorDates,
             today: today
         )
     }
@@ -151,6 +160,7 @@ enum ScheduleShiftService {
         allTodos: [Todo],
         offset: DateComponents,
         intent: SoloIntent = .relative,
+        anchorDates: [String: Date] = [:],
         today: String = Date().isoDateString
     ) throws -> [Todo] {
         let validatedOffset = try ScheduleValidatedShiftOffset(offset)
@@ -158,15 +168,26 @@ enum ScheduleShiftService {
 
         guard !validatedOffset.isZero else { return [] }
 
-        // Move the target
         var shifted = target
-        shifted.windowStart = try validatedOffset.applying(to: target.windowStart, field: "windowStart")
-        shifted.windowEnd = try validatedOffset.applying(to: target.windowEnd, field: "windowEnd")
-        shifted.shiftIntent = try shiftSoloIntent(
-            for: shifted,
-            offset: validatedOffset,
-            intent: intent
-        )
+        switch intent {
+        case .pinned:
+            shifted.windowStart = try validatedOffset.applying(to: target.windowStart, field: "windowStart")
+            shifted.windowEnd = try validatedOffset.applying(to: target.windowEnd, field: "windowEnd")
+            shifted.shiftIntent = try pinnedIntent(for: shifted)
+        case .relative:
+            let resolvedIntent = try shiftSoloIntent(
+                for: target,
+                offset: validatedOffset.components,
+                anchorDates: anchorDates
+            )
+            shifted.shiftIntent = resolvedIntent
+            try applyShiftWindow(
+                &shifted,
+                intent: resolvedIntent,
+                offset: validatedOffset.components,
+                anchorDates: anchorDates
+            )
+        }
         try validateWindowOrder(shifted)
 
         // sortOrder is intentionally preserved; mixed views sort by window separately.
@@ -178,6 +199,7 @@ enum ScheduleShiftService {
         allTodos: [Todo],
         newStartDate: String,
         intent: SoloIntent = .relative,
+        anchorDates: [String: Date] = [:],
         today: String = Date().isoDateString
     ) throws -> [Todo] {
         let deltaDays = try daysBetween(target.windowStart, newStartDate)
@@ -186,6 +208,7 @@ enum ScheduleShiftService {
             allTodos: allTodos,
             offset: DateComponents(day: deltaDays),
             intent: intent,
+            anchorDates: anchorDates,
             today: today
         )
     }
@@ -266,22 +289,6 @@ enum ScheduleShiftService {
         }
     }
 
-    private static func shiftSoloIntent(
-        for todo: Todo,
-        offset: ScheduleValidatedShiftOffset,
-        intent: SoloIntent
-    ) throws -> ShiftIntent {
-        switch intent {
-        case .relative:
-            guard case .relativeOffset(let existing) = todo.shiftIntent ?? .unchanged else {
-                return .relativeOffset(offset.components)
-            }
-            return .relativeOffset(existing.addingTodoSchedulingFields(offset.components))
-        case .pinned:
-            return try pinnedIntent(for: todo)
-        }
-    }
-
     private static func pinnedIntent(for todo: Todo) throws -> ShiftIntent {
         guard CivilDatePolicy.isCanonical(todo.windowStart),
               CivilDatePolicy.isCanonical(todo.windowEnd) else {
@@ -328,9 +335,9 @@ extension ScheduleShiftService {
         try addOffset(DateComponents(day: days), to: dateString)
     }
 
-    static func addOffset(_ offset: DateComponents, to dateString: String) throws -> String {
+    static func addOffset(_ offset: DateComponents, to dateString: String, field: String = "date") throws -> String {
         let validatedOffset = try ScheduleValidatedShiftOffset(offset)
-        return try validatedOffset.applying(to: dateString, field: "date")
+        return try validatedOffset.applying(to: dateString, field: field)
     }
 }
 

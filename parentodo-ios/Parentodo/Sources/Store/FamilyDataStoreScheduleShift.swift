@@ -29,35 +29,35 @@ extension FamilyDataStore {
         }
 
         lastError = nil
+        let anchorDates = scheduleAnchorDates(for: todos)
         let changed: [Todo]
         do {
             changed = try ScheduleShiftService.shiftWithChain(
                 target: target,
                 allTodos: todos,
                 offset: offset,
+                anchorDates: anchorDates,
                 today: Date().isoDateString
             )
         } catch {
             lastError = error.localizedDescription
             return
         }
-        guard !changed.isEmpty else {
-            lastError = "This Todo is not part of an active guide chain."
+        if let message = shiftPreconditionError(
+            for: changed,
+            anchorDates: anchorDates,
+            emptyMessage: "This Todo is not part of an active guide chain."
+        ) {
+            lastError = message
             return
         }
-        guard let actorMemberId = resolvedActorMemberId(),
-              requireMutationReadiness(for: changed.map(\.id)) else { return }
-        let rollback = applyOptimistic(changed)
-        await persistChainShift(.init(
+        await commitShift(
+            changed: changed,
             familyId: familyId,
             targetTodoId: todoId,
             offset: offset,
-            mode: .chain,
-            rollback: rollback,
-            context: mutationContext,
-            label: "applyShiftWithChain",
-            actorMemberId: actorMemberId
-        ))
+            mode: .chain
+        )
     }
 
     func applyShiftSolo(
@@ -94,6 +94,7 @@ extension FamilyDataStore {
         }
 
         lastError = nil
+        let anchorDates = scheduleAnchorDates(for: todos)
         let changed: [Todo]
         do {
             changed = try ScheduleShiftService.shiftSolo(
@@ -101,29 +102,28 @@ extension FamilyDataStore {
                 allTodos: todos,
                 offset: offset,
                 intent: intent,
+                anchorDates: anchorDates,
                 today: Date().isoDateString
             )
         } catch {
             lastError = error.localizedDescription
             return
         }
-        guard !changed.isEmpty else {
-            lastError = "This Todo cannot be shifted with the selected mode."
+        if let message = shiftPreconditionError(
+            for: changed,
+            anchorDates: anchorDates,
+            emptyMessage: "This Todo cannot be shifted with the selected mode."
+        ) {
+            lastError = message
             return
         }
-        guard let actorMemberId = resolvedActorMemberId(),
-              requireMutationReadiness(for: changed.map(\.id)) else { return }
-        let rollback = applyOptimistic(changed)
-        await persistChainShift(.init(
+        await commitShift(
+            changed: changed,
             familyId: familyId,
             targetTodoId: todoId,
             offset: offset,
-            mode: intent == .pinned ? .soloPinned : .soloRelative,
-            rollback: rollback,
-            context: mutationContext,
-            label: "applyShiftSolo",
-            actorMemberId: actorMemberId
-        ))
+            mode: intent == .pinned ? .soloPinned : .soloRelative
+        )
     }
 
     func applyCustomShift(todoId: String, newStartDate: String) async {
@@ -260,6 +260,42 @@ extension FamilyDataStore {
             return nil
         }
     }
+
+    private func shiftPreconditionError(
+        for changed: [Todo],
+        anchorDates: [String: Date],
+        emptyMessage: String
+    ) -> String? {
+        if changed.isEmpty { return emptyMessage }
+        if !ScheduleShiftService.missingAnchorTodoIds(in: changed, anchorDates: anchorDates).isEmpty {
+            return "This Guide Todo is missing its Member anchor and cannot be shifted."
+        }
+        return nil
+    }
+
+    private func commitShift(
+        changed: [Todo],
+        familyId: String,
+        targetTodoId: String,
+        offset: DateComponents,
+        mode: TodoShiftMode
+    ) async {
+        let label = mode == .chain ? "applyShiftWithChain" : "applyShiftSolo"
+        guard let actorMemberId = resolvedActorMemberId(),
+              requireMutationReadiness(for: changed.map(\.id)) else { return }
+        let rollback = applyOptimistic(changed)
+        await persistChainShift(.init(
+            familyId: familyId,
+            targetTodoId: targetTodoId,
+            offset: offset,
+            mode: mode,
+            rollback: rollback,
+            context: mutationContext,
+            label: label,
+            actorMemberId: actorMemberId
+        ))
+    }
+
     private static func updatedAtPreconditions(from todos: [Todo], todoIds: [String]) -> [String: Date] {
         let todoIdSet = Set(todoIds)
         return Dictionary(uniqueKeysWithValues: todos.compactMap { todo in
