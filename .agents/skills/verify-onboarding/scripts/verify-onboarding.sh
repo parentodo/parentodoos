@@ -304,8 +304,9 @@ run_verification() {
 
   wipe_stores || exit 3
 
-  bash "$REPO_DIR/scripts/build/sim-guard.sh" prepare "$simulator" || exit 3
+  # Set before prepare: a failure inside prepare can still leave the device Booted.
   PREPARED_SIMULATOR="$simulator"
+  bash "$REPO_DIR/scripts/build/sim-guard.sh" prepare "$simulator" || exit 3
   if xcrun simctl keychain "$simulator" reset >/dev/null 2>&1; then
     log "reset the simulator keychain"
   else
