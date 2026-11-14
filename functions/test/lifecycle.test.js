@@ -15,12 +15,14 @@ const {
   anchorChanged,
   isTerminalMember,
   terminalMemberReason,
+  resolveWindow,
 } = require("../src/lifecycle");
 const {
   planChainShiftCommit,
   selectShiftScope,
   scopedRevisions,
   sortChainCandidates,
+  missingAnchorTodoIds,
 } = require("../src/lifecycle-shift");
 const {
   operationManifest,
@@ -977,4 +979,26 @@ test("pin: a pinned chain target does not keep a stale anchor_offset", () => {
   assert.equal(shifted.window_start, "2026-03-13");
   assert.equal(shifted.shift_intent.kind, "pinned");
   assert.equal(shifted.anchor_offset, null);
+});
+
+test("pin: solo relative month shifts cancel when the intent is none", () => {
+  const anchorDate = "2026-01-31";
+  const rule = { calendar: "gregorian", distance: { day: 0 } };
+  const anchorDates = { t1: anchorDate };
+  let todo = guideShiftTodo({ window_start: anchorDate, window_end: anchorDate });
+  todo = shiftOnce(todo, { month: 1 }, "soloRelative", anchorDates, rule);
+  assert.equal(todo.window_start, "2026-02-28");
+  assert.deepEqual(todo.shift_intent.offset, { year: 0, month: 1, week_of_year: 0, day: 0 });
+  todo = shiftOnce(todo, { month: -1 }, "soloRelative", anchorDates, rule);
+  assert.equal(todo.window_start, "2026-01-31");
+  assert.deepEqual(todo.shift_intent.offset, { year: 0, month: 0, week_of_year: 0, day: 0 });
+  const replay = replayShiftWindow(todo, anchorDate, rule);
+  assert.equal(replay.window_start, todo.window_start);
+});
+
+test("pin: unresolved guide anchors are reported instead of skipped", () => {
+  assert.deepEqual(
+    missingAnchorTodoIds([{ todoId: "b" }, { todoId: "a" }], { a: new Date() }),
+    ["b"]
+  );
 });
