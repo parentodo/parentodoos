@@ -97,4 +97,4 @@ tests 101, pass 101, fail 0
 
 DONE-VERIFIED
 
-Executed 101
+Executed 101 tests
