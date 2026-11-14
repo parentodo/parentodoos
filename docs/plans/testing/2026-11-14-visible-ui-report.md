@@ -86,7 +86,7 @@ tests 111, pass 111, fail 0
 | build-slot의 동일 UDID 거부 | 1 (duplicate pinned lease) |
 | xcodebuild-test의 UI destination/준비 gate | 8 |
 | local-build의 select/prepare/UI 재검증 | 1 |
-| xcodebuild-test의 직접 UI 락 | 2 (살아있는 보유자 거부, 데드 pid 회수/반납) |
+| xcodebuild-test의 직접 UI 락 | 2 (교정 전 red 증거: live 보유자 거부, 데드 pid 회수/반납) |
 | local-build UI entry의 공유 락 acquire/release 제거 | 1 (락 보유 중 UI pass 시작) |
 
 후속 mutex 작업의 red 근거: 이전 head `8bd9654`의 `lib/test-passes.sh`에는 `ui_test_lock` 호출이 0개였고, 같은 경계에서 acquire/release를 제거한 사본은 "락 보유 중 UI pass 시작"으로 테스트가 실패했다.
@@ -111,7 +111,7 @@ tests 111, pass 111, fail 0
 
 ## 4. 남은 작업
 
-- 2026-11-14 최종 교정(공유 UI mutex, 코드 head `f5f199d`): 자동 stale 회수를 제거하고 외부 기록을 모두 거부한다. 독립 재리뷰 보고서와 영수증은 후속 커밋으로 남긴다.
+- 2026-11-14 최종 교정(공유 UI mutex, 코드 head `f5f199d`): 자동 stale 회수를 제거하고 외부 기록을 모두 거부한다. 독립 재리뷰 APPROVE/CLEAR: `docs/plans/testing/2026-11-14-visible-ui-fail-closed-review.md`. 영수증은 최종 head에 기록한다.
 - 독립 리뷰(이전 delta): `docs/plans/testing/2026-11-14-visible-ui-review.md` (head `3ed5f51`, APPROVE/CLEAR, MEDIUM 0).
 - 전체 `local-build.sh` UI flow는 이번 레인에서 실행하지 않았다. 공유 슬롯/에뮬레이터
   자원과 다른 레인과의 충돌을 피하기 위한 범위 제한이며, 러너 경계 자체는 위 스위트와
