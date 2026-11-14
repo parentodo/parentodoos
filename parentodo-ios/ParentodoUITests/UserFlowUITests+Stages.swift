@@ -125,6 +125,61 @@ extension UserFlowUITests {
         )
     }
 
+    /// The Reschedule section is the only place an overdue pending Todo may sit.
+    /// The rows ending today or already done/archived are seeded as decoys, so a
+    /// count of 1 and the exact overdue identity together prove the filter.
+    func assertRescheduleHandlesOverdueTodo(_ seed: OverdueTodoSeed) {
+        require(app.buttons["tab-home"], id: "tab-home").tap()
+
+        let header = require(
+            app.buttons["home-reschedule-header"],
+            id: "home-reschedule-header",
+            timeout: 60
+        )
+        XCTAssertEqual(
+            header.label.filter(\.isNumber),
+            "1",
+            "Only the overdue pending Todo may sit in Reschedule, got: \(header.label)"
+        )
+
+        let overdueRow = app.descendants(matching: .any)["todo-row-\(seed.overdueId)"]
+        XCTAssertFalse(overdueRow.exists, "The Reschedule section must start collapsed")
+        header.tap()
+        XCTAssertTrue(
+            overdueRow.waitForExistence(timeout: 30),
+            "The overdue Todo \(seed.overdueId) must appear in the Reschedule section"
+        )
+        // The header count is the app's own filtered section list. A pending Todo
+        // that ends today still renders on Home, so global row presence says
+        // nothing about section membership.
+        XCTAssertTrue(
+            app.descendants(matching: .any)["todo-row-\(seed.todayEndId)"]
+                .waitForExistence(timeout: 30),
+            "The Todo ending today must stay on Home outside the Reschedule section"
+        )
+        XCTAssertEqual(
+            header.label.filter(\.isNumber),
+            "1",
+            "A Todo ending today must not join the expanded Reschedule section"
+        )
+        capture("flow-reschedule-overdue")
+
+        overdueRow.tap()
+        let complete = require(app.buttons["todo-complete-button"], id: "todo-complete-button")
+        waitUntilEnabled(complete)
+        complete.tap()
+        require(app.buttons["todo-completion-date-save"], id: "todo-completion-date-save").tap()
+        XCTAssertTrue(
+            overdueRow.waitForNonExistence(timeout: 30),
+            "Completing the overdue Todo must remove its row from Reschedule"
+        )
+        XCTAssertTrue(
+            header.waitForNonExistence(timeout: 30),
+            "The Reschedule header must disappear when no overdue pending Todo remains"
+        )
+        capture("flow-reschedule-cleared")
+    }
+
     func replaceText(in field: XCUIElement, with text: String) {
         XCTAssertTrue(field.isHittable, "\(field.identifier) must be hittable before typing")
         field.tap()
