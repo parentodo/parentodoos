@@ -17,7 +17,7 @@ struct BackToSchoolGuideContext {
     var subscriptionId: String { "us_ca_back_to_school__\(memberId)" }
     var firstTodoId: String { "\(subscriptionId)__us_ca_bts_01" }
     var lastTodoId: String { "\(subscriptionId)__us_ca_bts_06" }
-    var removeIdentifier: String { "setting-guide-remove-\(subscriptionId)" }
+    var removeIdentifier: String { "setting-guide-remove-us_ca_back_to_school" }
 }
 
 struct StatusDue {
@@ -164,14 +164,29 @@ extension UserFlowUITests {
         return BackToSchoolGuideContext(memberId: memberId)
     }
 
+    /// The success alert mirrors one action into a button that contains a copy of
+    /// itself, so the inner node is the only tappable owner of the identifier.
     func requireSaveConfirmation(timeout: TimeInterval = 30) -> XCUIElement {
-        let button = app.buttons["contents-guide-save-confirm"]
-        if button.waitForExistence(timeout: timeout) { return button }
-        let alertButton = app.alerts.buttons["contents-guide-save-confirm"]
-        if alertButton.waitForExistence(timeout: 2) { return alertButton }
-        attachCurrentUIState(named: "missing-contents-guide-save-confirm")
-        XCTFail("contents-guide-save-confirm is not addressable by accessibility identifier; the tree is attached")
-        return button
+        let identifier = "contents-guide-save-confirm"
+        let inner = app.alerts.buttons
+            .matching(identifier: identifier)
+            .children(matching: .button)
+            .matching(identifier: identifier)
+        let appeared = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "count == 1"),
+            object: inner
+        )
+        guard XCTWaiter().wait(for: [appeared], timeout: timeout) == .completed else {
+            attachCurrentUIState(named: "missing-contents-guide-save-confirm")
+            XCTFail("One inner \(identifier) button must own the alert action; the tree is attached")
+            return app.buttons[identifier]
+        }
+        XCTAssertEqual(
+            inner.count,
+            1,
+            "The alert action must have exactly one inner element owning \(identifier)"
+        )
+        return inner.element
     }
 
     func waitUntilEnabled(_ element: XCUIElement, timeout: TimeInterval = 10) {
