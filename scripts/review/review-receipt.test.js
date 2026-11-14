@@ -68,6 +68,34 @@ function receiptDir(repo) {
   return path.join(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir"), "parentodo-review-receipts");
 }
 
+test("verify covers a merge commit through its merged parent", (t) => {
+  const repo = makeRepo(t);
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const laneHead = commit(repo, "lane work");
+  assert.equal(record(repo, `${base}..${laneHead}`).status, 0);
+  git(repo, "checkout", "-q", "main");
+  git(repo, "merge", "-q", "--no-ff", "-m", "merge lane", "lane");
+
+  const merged = run(repo, ["verify", "HEAD"]);
+  assert.equal(merged.status, 0, merged.stderr);
+  assert.match(merged.stdout, /covers merged parent/);
+});
+
+test("a non-merge commit after the merge still needs its own receipt", (t) => {
+  const repo = makeRepo(t);
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const laneHead = commit(repo, "lane work");
+  assert.equal(record(repo, `${base}..${laneHead}`).status, 0);
+  git(repo, "checkout", "-q", "main");
+  git(repo, "merge", "-q", "--no-ff", "-m", "merge lane", "lane");
+  commit(repo, "unreviewed follow-up");
+
+  const result = run(repo, ["verify", "HEAD"]);
+  assert.notEqual(result.status, 0);
+});
+
 test("verify fails with no receipt", (t) => {
   const repo = makeRepo(t);
   const result = run(repo, ["verify"]);
