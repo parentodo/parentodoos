@@ -95,6 +95,11 @@
 - [[research/localization/i18n-figma-workflow-research-ko]] | [[research/localization/i18n-figma-workflow-executive-summary-ko]]
 - [[research/agents/managed-agents-architecture]] — Managed Agents 조사
 - [[research/analytics/bigquery-looker-semantic-agent-report]] — BigQuery/LookML 조사
+- [[research/build/xcode-cloud-platform-evidence-2026-11-14]] — Apple 문서로 확인한 Xcode Cloud 플랫폼 사실·추론·계정 확인 항목
+- [[research/build/xcode-cloud-pipeline-evidence-2026-11-14]] — 현재 로컬 빌드 파이프라인의 이관 가능 범위와 증거 계약
+- [[research/build/xcode-cloud-orca-evidence-2026-11-14]] — App Store Connect API·인증·Orca 레인 연동 근거
+- [[research/build/xcode-cloud-orca-migration-2026-11-14]] — Orca와 Xcode Cloud 이전 방안, 단계별 완료 기준과 미검증 범위
+- [[research/build/xcode-cloud-report-review-2026-11-14]] — 이전 방안 보고서의 독립 리뷰 기록 (조사 시점 스냅샷)
 - [[research/monetization/isoapp-ad-architecture]] — 광고 아키텍처 조사
 - `research/monetization/*.pdf` — 광고·ATT·퍼블리셔 전략 원문
 - `newsletter/` — 경쟁사·시장 동향 리포트
