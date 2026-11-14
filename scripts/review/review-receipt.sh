@@ -117,6 +117,28 @@ cmd_verify() {
   [ "${#receipts[@]}" -gt 0 ] || fail "no receipt for $rev_sha ($RECEIPTS_DIR has none)"
 
   local file r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail=""
+  # A merge commit on dev/build combines an already receipted lane with the base and changes nothing of its own, so
+  # its merged parent's receipt covers it. Without this, every lane merge made the next lane's merge unmergeable.
+  local merge_parent
+  while IFS= read -r merge_parent; do
+    [ -n "$merge_parent" ] || continue
+    case " $rev_sha " in *" $merge_parent "*) continue ;; esac
+    for file in "${receipts[@]}"; do
+      [ "$(field verdict "$file")" = "APPROVE" ] || continue
+      r_base="$(field baseSha "$file")"
+      r_head="$(field headSha "$file")"
+      [ -n "$r_base" ] && [ -n "$r_head" ] || continue
+      is_ancestor "$r_base" "$merge_parent" || continue
+      is_ancestor "$merge_parent" "$r_head" || continue
+      if [ -n "$base_sha" ] && ! is_ancestor "$r_base" "$base_sha"; then continue; fi
+      printf '%s: APPROVE receipt %s..%s covers merged parent %s of %s\n' \
+        "$PROG" "$r_base" "$r_head" "${merge_parent:0:12}" "${rev_sha:0:12}"
+      return 0
+    done
+  done <<EOF
+$(git rev-list --parents -n 1 "$rev_sha" 2>/dev/null | cut -d' ' -f3-)
+EOF
+
   for file in "${receipts[@]}"; do
     r_base="$(field baseSha "$file")"
     r_head="$(field headSha "$file")"
