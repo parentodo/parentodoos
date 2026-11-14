@@ -64,7 +64,7 @@ pinned 결과는 `anchor_offset`을 `null`로 쓴다(#7). pinned 윈도는 `shif
 
 | 계산 | 서버 | 클라이언트 |
 |------|------|-----------|
-| baseline | `resolveWindow(anchor, rule, {})` | `ScheduleResolver.resolve(anchor:rule:)` |
+| baseline | `resolveWindow(anchor, rule, {})` | `ScheduleShiftReplay.baselineWindow(anchor:rule:)` (UTC mirror) |
 | 누적 offset | `addShiftOffsets` | `addingTodoSchedulingFields` |
 | 윈도 재계산 | `resolveWindow(anchor, rule, offset)` | baseline에 offset 적용 + portion 규칙 |
 | anchor 입력 | transaction에서 `anchor_ref` Member 읽기 | `FamilyDataStore`의 `members`에서 조회 |
@@ -117,4 +117,4 @@ pinned 결과는 `anchor_offset`을 `null`로 쓴다(#7). pinned 윈도는 `shif
 1. **school_entry_date 기준 불일치 (차단, 레인 밖)**: 온보딩은 Guide의 school system으로 앵커를 계산하지만 서버 `resolveMemberAnchorDate`는 `birthYear+7` 3월 1일, 클라이언트 shift mirror는 한국 기본값을 쓴다. 서버와 mirror는 서로 일치하므로 이동 재현 불변식은 유지되지만, US CA Guide에서 1일 이동이 초기 윈도 대비 6개월+1년 점프한다. 앵커 정책과 온보딩을 함께 고쳐야 하며 이 레인의 허용 파일 밖이다.
 2. **pinned→relative 종료일 드리프트**: day 브리지는 시작일만 보존한다. pinned 기간과 baseline 기간이 다르면 종료일이 최대 2일 움직인다. 불변식은 유지된다.
 3. **day 브리지 후 anchor 수정**: 브리지가 만든 day offset은 anchor 수정 후 월/portion 의미를 유지하지 못한다.
-4. **클라이언트 baseline 해석 한계**: shift mirror는 `ScheduleResolver.resolve`를 쓰는데, device timezone과 `alignedStart`/`alignTarget` 차이로 비-UTC 시간대나 target rule에서 서버와 baseline이 갈릴 수 있다. 수정 대상 `ScheduleResolver.swift`는 이 레인의 허용 파일이 아니다. production 표시 경로에는 호출자가 없다.
+4. **클라이언트 baseline 해석**: `ScheduleResolver.resolve`는 device timezone과 `alignedStart`를 쓰므로 서버와 baseline이 갈릴 수 있다. 이 레인에서 shift 경로는 `ScheduleShiftReplay`(UTC, `alignTarget` 동등)로 바꿔 해결했다. `ScheduleResolver`는 표시 경로에 남아 있으며 production 호출자가 없다.
