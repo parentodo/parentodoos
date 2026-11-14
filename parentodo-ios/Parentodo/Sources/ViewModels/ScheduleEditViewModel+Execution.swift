@@ -115,6 +115,7 @@ extension ScheduleEditViewModel {
                     target: target,
                     allTodos: store.todos,
                     offset: offset,
+                    anchorDates: store.scheduleAnchorDates(for: store.todos),
                     today: today
                 )
             case .soloRelative:
@@ -123,6 +124,7 @@ extension ScheduleEditViewModel {
                     allTodos: store.todos,
                     offset: offset,
                     intent: .relative,
+                    anchorDates: store.scheduleAnchorDates(for: store.todos),
                     today: today
                 )
             case .soloPinned:
@@ -131,6 +133,7 @@ extension ScheduleEditViewModel {
                     allTodos: store.todos,
                     offset: offset,
                     intent: .pinned,
+                    anchorDates: store.scheduleAnchorDates(for: store.todos),
                     today: today
                 )
             }
@@ -249,7 +252,8 @@ extension ScheduleEditViewModel {
                 target: shift.live,
                 allTodos: store.todos,
                 offset: offset,
-                intent: .relative
+                intent: .relative,
+                anchorDates: store.scheduleAnchorDates(for: store.todos)
             )
             guard changed.allSatisfy({ $0.windowEnd >= now().isoDateString }) else {
                 errorMessage = invalidTargetGuidance
