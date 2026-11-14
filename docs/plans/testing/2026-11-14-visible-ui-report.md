@@ -109,7 +109,7 @@ tests 112, pass 112, fail 0
 
 ## 4. 남은 작업
 
-- 2026-11-14 후속(공유 UI mutex, 코드 head `1494b46`): 모든 UI 실행 진입점이 `scripts/build/lib/ui-test-lock.sh`를 source하고 acquire/release한다. 회수 경합은 tombstone 비교로 고정했다. 재리뷰 보고서와 영수증은 후속 커밋으로 남긴다.
+- 2026-11-14 후속(공유 UI mutex, 코드 head `1494b46`): 모든 UI 실행 진입점이 `scripts/build/lib/ui-test-lock.sh`를 source하고 acquire/release한다. 회수 경합은 tombstone 비교로 고정했다. 독립 재리뷰 APPROVE/CLEAR: `docs/plans/testing/2026-11-14-visible-ui-mutex-review.md`. 영수증은 최종 head에 기록한다.
 - 독립 리뷰(이전 delta): `docs/plans/testing/2026-11-14-visible-ui-review.md` (head `3ed5f51`, APPROVE/CLEAR, MEDIUM 0).
 - 전체 `local-build.sh` UI flow는 이번 레인에서 실행하지 않았다. 공유 슬롯/에뮬레이터
   자원과 다른 레인과의 충돌을 피하기 위한 범위 제한이며, 러너 경계 자체는 위 스위트와
