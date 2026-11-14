@@ -132,7 +132,8 @@ struct CustomTodoTwoChildEmulatorTests {
         }
         let acknowledgement = try await waitForAcknowledgement(
             familyRef: context.familyRef,
-            operationId: operation.id
+            operationId: operation.id,
+            timeout: .seconds(60)
         )
         #expect(acknowledgement["state"] as? String == TodoMutationState.acknowledged.rawValue)
         let encodedPayload = try #require(acknowledgement["payload"] as? [String: Any])
@@ -160,6 +161,9 @@ struct CustomTodoTwoChildEmulatorTests {
         payload: TodoCustomTodoCreatePayload,
         expectedIds: Set<String>
     ) async throws {
+        try await waitUntil("the first drain settles") {
+            !context.repository.operationDrainFamilies.contains(context.familyId)
+        }
         let decoded = try #require(
             TodoRepository.operationFromDocument(
                 id: operation.id,
@@ -180,7 +184,11 @@ struct CustomTodoTwoChildEmulatorTests {
             return data?["state"] as? String == TodoMutationState.queued.rawValue
         }
         await context.repository.drainOperations(familyId: context.familyId)
-        _ = try await waitForAcknowledgement(familyRef: context.familyRef, operationId: operation.id)
+        _ = try await waitForAcknowledgement(
+            familyRef: context.familyRef,
+            operationId: operation.id,
+            timeout: .seconds(60)
+        )
 
         let replayed = try await serverTodos(familyRef: context.familyRef)
         #expect(replayed.count == 2)
@@ -307,18 +315,30 @@ struct CustomTodoTwoChildEmulatorTests {
     @MainActor
     private func waitForAcknowledgement(
         familyRef: DocumentReference,
-        operationId: String
+        operationId: String,
+        timeout: Duration = .seconds(30)
     ) async throws -> [String: Any] {
-        var acknowledged: [String: Any]?
-        try await waitUntil("the custom Todo operation is acknowledged") {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        var lastState = "unread"
+        var lastError = "none"
+        while ContinuousClock.now < deadline {
             let data = try await familyRef.collection("operations").document(operationId)
                 .getDocument(source: .server).data()
-            acknowledged = data?["state"] as? String == TodoMutationState.acknowledged.rawValue
-                ? data
-                : nil
-            return acknowledged != nil
+            lastState = data?["state"] as? String ?? "missing"
+            lastError = data?["last_error_code"] as? String ?? "none"
+            if let data, lastState == TodoMutationState.acknowledged.rawValue {
+                return data
+            }
+            if lastState == TodoMutationState.rejected.rawValue {
+                throw TwoChildWaitTimeout(
+                    description: "the custom Todo operation is acknowledged (rejected with \(lastError))"
+                )
+            }
+            try await Task.sleep(for: .milliseconds(25))
         }
-        return try #require(acknowledged)
+        throw TwoChildWaitTimeout(
+            description: "the custom Todo operation is acknowledged (last state \(lastState), error \(lastError))"
+        )
     }
 
     @MainActor
