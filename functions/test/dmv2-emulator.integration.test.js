@@ -15,6 +15,7 @@ const {
   upgradeGuide,
   unsubscribeGuide,
 } = require("../src/firestore-adapter");
+const { guideUpdatedHandler } = require("../src/guide-upgrade-trigger");
 
 const PROJECT_ID = process.env.GCLOUD_PROJECT || "parentodo-4e4c6";
 const AUTH_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST || "127.0.0.1:9099";
@@ -615,6 +616,66 @@ test("guide upgrade insert, replay, and delete preserve deterministic Todo ident
   assert.equal(reintroduced.previous_status, null);
 });
 
+test("guideUpdatedHandler applies exactly one critical version increase", async () => {
+  const { familyRef, childId } = await fixture("guide-trigger");
+  const guideId = id("guide-trigger");
+  const subscriptionId = `${guideId}__${childId}`;
+  const subscriptionRef = familyRef.collection("guideSubscriptions").doc(subscriptionId);
+  await subscriptionRef.set({
+    guide_id: guideId,
+    subject_kind: "member",
+    subject_member_id: childId,
+    guide_version: 1,
+    guide_hash: "v1",
+    subscribed_at: timestamp(),
+    anchor_ref: { member_id: childId, owner_member_id: childId, kind: "birth_date" },
+    active: true,
+    unsubscribed_at: null,
+    revision: 1,
+    updated_at: timestamp(),
+  });
+  const items = [{
+    id: "A",
+    title: "Trigger A",
+    sort_order: 1,
+    task_type: "deadline",
+    schedule_rule: { calendar: "gregorian", distance: { day: 7 }, windowDuration: { day: 1 } },
+  }];
+  const handler = guideUpdatedHandler(DATABASE_ID);
+  const event = (before, after) => ({
+    data: { before: { data: () => before }, after: { data: () => after } },
+    params: { guideId },
+  });
+  const version = async () => (await subscriptionRef.get()).data().guide_version;
+
+  const nonCritical = await handler(event({ version: 1 }, { version: 2, update_policy: "normal", hash: "v2", items }));
+  assert.equal(nonCritical.skipped, true);
+  assert.equal(await version(), 1);
+
+  const equal = await handler(event({ version: 2 }, { version: 2, update_policy: "critical", hash: "v2", items }));
+  assert.equal(equal.skipped, true);
+  assert.equal(await version(), 1);
+
+  const decreased = await handler(event({ version: 3 }, { version: 2, update_policy: "critical", hash: "v2", items }));
+  assert.equal(decreased.skipped, true);
+  assert.equal(await version(), 1);
+  assert.equal((await familyRef.collection("todos").where("subscription_id", "==", subscriptionId).get()).size, 0);
+
+  const applied = await handler(event(
+    { guide_version: 1 },
+    { guide_version: 2, update_policy: "critical", hash: "v2", items },
+  ));
+  assert.equal(applied.ok, true);
+  assert.equal(applied.results.length, 1);
+  assert.equal(await version(), 2);
+  const todos = await familyRef.collection("todos").where("subscription_id", "==", subscriptionId).get();
+  assert.equal(todos.size, 1);
+  assert.equal(todos.docs[0].data().guide_version, 2);
+
+  const replay = await handler(event({ guide_version: 1 }, { guide_version: 2, update_policy: "critical", hash: "v2", items }));
+  assert.equal(replay.results.length, 0);
+  assert.equal((await familyRef.collection("todos").where("subscription_id", "==", subscriptionId).get()).size, 1);
+});
 test("Guide callable receipts replay before stale subscription OCC", async () => {
   const { user, familyRef, childId } = await fixture("guide-callable-replay");
   const guideId = id("guide-callable-replay");
