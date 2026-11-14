@@ -25,6 +25,8 @@ iOS 테스트 타깃. 부모 `parentodo-ios/AGENTS.md`의 테스트 분리 규�
 - UI auth 테스트는 emulator Auth/Firestore reset, `test@test.com / test1234` seed, simulator Keychain reset 전제를 유지한다.
 - XCUITest는 좌표 대신 `accessibilityIdentifier`를 사용한다.
 
+- Test 파일 하나는 400줄이 상한이다(modularity rule `swift-tests`, UI는 `swift-uitests`). 새 suite 는 기존 파일을 늘리지 말고 새 파일로 만들고 `cd parentodo-ios && xcodegen generate` 로 타깃에 넣는다. 닫기 전에 `node scripts/verify/check-modularity.js` 가 exit 0 인지 확인한다.
+
 ## 검증
 
 - 표준 전체 검증은 루트에서 `./scripts/local-build.sh`.
