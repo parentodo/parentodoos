@@ -59,7 +59,8 @@ test("a merge on dev/build is not the hook's business", (t) => {
   fixture.git("checkout", "-q", "-b", "side");
   fixture.git("commit", "-q", "--allow-empty", "-m", "side work");
   fixture.git("checkout", "-q", "dev/build");
-  fixture.git("merge", "-q", "--no-commit", "--no-ff", "side").status;
+  const merge = fixture.git("merge", "-q", "--no-commit", "--no-ff", "side");
+  assert.equal(merge.status, 0, merge.stderr);
   const result = spawnSync("sh", ["-c", `"${hookPath}"`], { cwd: fixture.root, encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
 });
