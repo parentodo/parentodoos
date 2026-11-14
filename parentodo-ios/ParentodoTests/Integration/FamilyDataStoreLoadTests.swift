@@ -232,6 +232,10 @@ struct FamilyDataStoreLoadTests {
         store.members = [FamilyMemberInfo(id: "parent", name: "Mom", role: "parent",
                                           gender: "female", isBorn: true, birthDate: nil,
                                           userId: uid)]
+        // The seeded Guide rows are anchored to this child; without it the shift is refused.
+        store.members.append(FamilyMemberInfo(id: memberId, name: "Child", role: "child",
+                                             gender: "unspecified", isBorn: true,
+                                             birthDate: Date(timeIntervalSince1970: 1_704_067_200)))
 
         let originalStart = todos.first!.windowStart
         await store.applyShiftWithChain(todoId: targetId, deltaDays: 7)
