@@ -109,6 +109,35 @@ test("a reused live pid with a different start time is reclaimed", (t) => {
   assert.match(result.stdout, /ACQUIRED/);
 });
 
+test("a stale reclaimer restores a lock acquired after its read", async (t) => {
+  const f = fixture(t);
+  const holder = holdLock(f.root);
+  t.after(() => holder.holder.kill("SIGKILL"));
+  await holder.ready;
+  const dead = spawnSync("true").pid;
+
+  const result = f.run(`ui_test_lock_try_reclaim '${f.lock}' '${dead}' 'Mon Jan  1 00:00:00 2001'`);
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stderr, /lock ownership changed while reclaiming/);
+  assert.equal(fs.readFileSync(path.join(f.lock, "pid"), "utf8").trim(), String(holder.holder.pid));
+  const start = execFileSync("ps", ["-o", "lstart=", "-p", String(holder.holder.pid)]).toString().trim();
+  assert.equal(fs.readFileSync(path.join(f.lock, "start"), "utf8").trim(), start);
+});
+
+test("try_reclaim removes only the exact stale record it read", (t) => {
+  const f = fixture(t);
+  const dead = spawnSync("true").pid;
+  fs.mkdirSync(f.lock, { recursive: true });
+  fs.writeFileSync(path.join(f.lock, "pid"), `${dead}\n`);
+  fs.writeFileSync(path.join(f.lock, "start"), "Mon Jan  1 00:00:00 2001\n");
+
+  const result = f.run(`ui_test_lock_try_reclaim '${f.lock}' '${dead}' 'Mon Jan  1 00:00:00 2001' && echo RECLAIMED`);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /RECLAIMED/);
+  assert.equal(fs.existsSync(f.lock), false);
+  assert.deepEqual(fs.readdirSync(f.root).filter((name) => name.includes(".reclaim.")), []);
+});
+
 test("every UI execution entry point sources and uses the shared lock", () => {
   const entries = [
     path.join(__dirname, "xcodebuild-test.sh"),
