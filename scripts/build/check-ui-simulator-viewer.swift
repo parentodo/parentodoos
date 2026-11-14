@@ -58,5 +58,5 @@ for app in NSWorkspace.shared.runningApplications where app.bundleIdentifier == 
         }
     }
 }
-fputs("[ui-tests] Open the attached iPhone 18 Pro screen in DeviceHub; headless UI tests are forbidden\n", stderr)
+fputs("[ui-tests] Open the attached \(deviceName) screen in DeviceHub; headless UI tests are forbidden\n", stderr)
 exit(2)

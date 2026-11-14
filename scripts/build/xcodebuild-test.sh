@@ -101,17 +101,27 @@ if [ "$ui_run" = true ]; then
   simulator="$(node "$SCRIPT_DIR/ui-test-simulator.js" destination "$destination")" || exit 2
   node "$SCRIPT_DIR/ui-test-simulator.js" prepare "$simulator" || exit 2
   xcode_args+=(-parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1)
+  ui_lock="${TMPDIR:-/tmp}/parentodo-ui-test-$simulator"
+  if ! mkdir "$ui_lock" 2>/dev/null; then
+    ui_holder="$(cat "$ui_lock/pid" 2>/dev/null || true)"
+    if [ -z "$ui_holder" ] || kill -0 "$ui_holder" 2>/dev/null; then
+      echo "xcodebuild-test: another UI run owns $simulator${ui_holder:+ (pid $ui_holder)}" >&2
+      exit 2
+    fi
+    rm -rf "$ui_lock"
+    mkdir "$ui_lock" || { echo "xcodebuild-test: cannot lock $simulator" >&2; exit 2; }
+  fi
+  printf '%s\n' "$$" > "$ui_lock/pid"
+  trap 'rm -rf "$ui_lock"' EXIT
 elif [[ "$destination" == *"platform=iOS Simulator"* ]]; then
   simulator=""
   IFS=',' read -r -a destination_fields <<< "$destination"
   for field in "${destination_fields[@]}"; do
     [[ "$field" == id=* ]] && simulator="${field#id=}"
   done
-  if [ -z "$simulator" ]; then
-    echo "xcodebuild-test: use platform=iOS Simulator,id=<existing UDID> to reuse a prepared device" >&2
-    exit 2
+  if [ -n "$simulator" ]; then
+    bash "$SCRIPT_DIR/sim-guard.sh" prepare "$simulator" || exit 1
   fi
-  bash "$SCRIPT_DIR/sim-guard.sh" prepare "$simulator" || exit 1
 fi
 
 log="$(mktemp -t xcodebuild-test)"

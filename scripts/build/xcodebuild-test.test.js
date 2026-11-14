@@ -37,6 +37,8 @@ function fixture(testTypes, uiTestTypes = {}) {
 function run(root, args, scriptBody) {
   const bin = path.join(root, "fake-bin");
   fs.mkdirSync(bin, { recursive: true });
+  const tmp = path.join(root, "tmp");
+  fs.mkdirSync(tmp, { recursive: true });
   fs.writeFileSync(
     path.join(bin, "xcodebuild"),
     scriptBody || "#!/bin/sh\necho 'Test run with 1 test'\n",
@@ -45,8 +47,18 @@ function run(root, args, scriptBody) {
   return spawnSync("bash", [path.join(root, "scripts", "build", "xcodebuild-test.sh"), ...args], {
     encoding: "utf8",
     timeout: 30000,
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: tmp },
   });
+}
+
+function deadPid() {
+  const result = spawnSync("true", [], { stdio: "ignore" });
+  assert.ok(result.pid > 0, "could not spawn a throwaway process");
+  return result.pid;
+}
+
+function uiLock(root, udid = "AAAAAAAA-1111-2222-3333-444444444444") {
+  return path.join(root, "tmp", `parentodo-ui-test-${udid}`);
 }
 
 test("counts a Swift Testing suite even when the XCTest summary says zero", () => {
@@ -183,14 +195,52 @@ test("refuses a simulator test before xcodebuild when simulator preparation fail
   assert.doesNotMatch(result.stdout, /BUILD_STARTED/);
 });
 
-test("refuses an unpinned simulator destination instead of choosing an unprepared device", () => {
+test("keeps a name-based unit destination working without simulator preparation", () => {
   const root = fixture({ "A.swift": "struct ATests {}\n" });
   const result = run(root, [
     "-destination", "platform=iOS Simulator,name=iPhone",
     "-only-testing:ParentodoTests/ATests",
   ], "#!/bin/bash\necho BUILD_STARTED\necho 'Test run with 1 test'\n");
-  assert.equal(result.status, 2);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /BUILD_STARTED/);
+});
+
+test("refuses a second direct UI run while another live run owns the simulator", (t) => {
+  const root = fixture(
+    { "A.swift": "struct ATests {}\n" },
+    { "HomeTodoExpansionUITests.swift": "final class HomeTodoExpansionUITests: LoginUITestBase {}\n" },
+  );
+  const lock = uiLock(root);
+  fs.mkdirSync(lock, { recursive: true });
+  fs.writeFileSync(path.join(lock, "pid"), `${process.pid}\n`);
+  t.after(() => fs.rmSync(lock, { recursive: true, force: true }));
+
+  const result = run(root, [
+    "-destination", "platform=iOS Simulator,id=AAAAAAAA-1111-2222-3333-444444444444",
+    "-only-testing:ParentodoUITests/HomeTodoExpansionUITests",
+  ], "#!/bin/bash\necho BUILD_STARTED\necho 'Test run with 1 test'\n");
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stderr, /another UI run owns/);
   assert.doesNotMatch(result.stdout, /BUILD_STARTED/);
+});
+
+test("reclaims a UI lock whose owner pid is dead and releases its own", (t) => {
+  const root = fixture(
+    { "A.swift": "struct ATests {}\n" },
+    { "HomeTodoExpansionUITests.swift": "final class HomeTodoExpansionUITests: LoginUITestBase {}\n" },
+  );
+  const lock = uiLock(root);
+  fs.mkdirSync(lock, { recursive: true });
+  fs.writeFileSync(path.join(lock, "pid"), `${deadPid()}\n`);
+  t.after(() => fs.rmSync(lock, { recursive: true, force: true }));
+
+  const result = run(root, [
+    "-destination", "platform=iOS Simulator,id=AAAAAAAA-1111-2222-3333-444444444444",
+    "-only-testing:ParentodoUITests/HomeTodoExpansionUITests",
+  ], "#!/bin/bash\necho BUILD_STARTED\necho 'Test run with 1 test'\n");
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /BUILD_STARTED/);
+  assert.equal(fs.existsSync(lock), false, "the run did not release its lock");
 });
 
 test("rejects a UI suite selected under ParentodoTests", () => {

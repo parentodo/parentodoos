@@ -83,7 +83,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [ "$DEVICE" = false ] || [ "$SKIP_TESTS" = false ]; then
+if [ "$CLEAN_ONLY" = false ] && { [ "$DEVICE" = false ] || [ "$SKIP_TESTS" = false ]; }; then
   SIMULATOR_ID="$(node "$SCRIPT_DIR/ui-test-simulator.js" select "$SIMULATOR_ID")" || exit 2
   export PARENTODO_SIMULATOR_ID="$SIMULATOR_ID"
 fi
