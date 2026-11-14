@@ -39,6 +39,16 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = true 
   fs.mkdirSync(verifyDir, { recursive: true });
   fs.mkdirSync(toolsDir, { recursive: true });
   fs.copyFileSync(sourcePath, path.join(buildDir, "local-build.sh"));
+  writeExecutable(path.join(buildDir, "sim-guard.sh"),
+    '#!/bin/bash\nexit "${SIM_PREPARE_STUB_RC:-0}"\n');
+  writeExecutable(path.join(buildDir, "ui-test-simulator.js"), [
+    "#!/usr/bin/env node",
+    'const [mode, arg] = process.argv.slice(2);',
+    'const id = "00000000-0000-0000-0000-000000000001";',
+    'if (process.env.SIM_SELECT_STUB_RC === "1" || (arg && arg !== id)) process.exit(2);',
+    "console.log(id);",
+    "",
+  ].join("\n"));
   fs.copyFileSync(path.join(__dirname, "build-paths.sh"), path.join(buildDir, "build-paths.sh"));
   fs.writeFileSync(path.join(toolsDir, "validate-siri-artifact.js"),
     'if (process.env.ARTIFACT_GATE_STUB_RC === "1") { console.error("artifact rejected"); process.exit(1); }\n');

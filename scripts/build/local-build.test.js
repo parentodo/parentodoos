@@ -39,6 +39,18 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = true 
   fs.mkdirSync(verifyDir, { recursive: true });
   fs.mkdirSync(toolsDir, { recursive: true });
   fs.copyFileSync(sourcePath, path.join(buildDir, "local-build.sh"));
+  writeExecutable(path.join(buildDir, "sim-guard.sh"),
+    '#!/bin/bash\nexit "${SIM_PREPARE_STUB_RC:-0}"\n');
+  writeExecutable(path.join(buildDir, "ui-test-simulator.js"), [
+    "#!/usr/bin/env node",
+    'const fs = require("node:fs");',
+    'const [mode, arg] = process.argv.slice(2);',
+    'const id = "00000000-0000-0000-0000-000000000001";',
+    'if (process.env.SIM_SELECT_STUB_RC === "1" || (arg && arg !== id)) process.exit(2);',
+    'if (mode === "prepare" && process.env.UI_GATE_LOG) fs.appendFileSync(process.env.UI_GATE_LOG, `prepare ${arg}\\n`);',
+    "console.log(id);",
+    "",
+  ].join("\n"));
   fs.copyFileSync(path.join(__dirname, "build-paths.sh"), path.join(buildDir, "build-paths.sh"));
   fs.writeFileSync(path.join(toolsDir, "validate-siri-artifact.js"),
     'if (process.env.ARTIFACT_GATE_STUB_RC === "1") { console.error("artifact rejected"); process.exit(1); }\n');
@@ -207,6 +219,7 @@ exit 0
     xcrunLog: path.join(root, "xcrun.log"),
     xcodegenLog: path.join(root, "xcodegen.log"),
     buildLog: path.join(root, "build.log"),
+    uiGateLog: path.join(root, "ui-gate.log"),
   };
 }
 
@@ -222,6 +235,7 @@ function runLocalBuild(fixture, options = {}) {
     TEST_TIMEOUT: "1",
     DEVELOPMENT_TEAM: "TESTTEAM",
     PARENTODO_SIMULATOR_ID: "00000000-0000-0000-0000-000000000001",
+    UI_GATE_LOG: fixture.uiGateLog,
     ...options.environment,
   };
   if (options.callerPath === undefined) {
@@ -281,6 +295,15 @@ test("local-build does not re-exec when BUILD_SLOT is already set", (t) => {
   assert.equal(xcodebuildCalls(fixture).length, 1);
 });
 
+test("local-build refuses to build when simulator preparation fails", (t) => {
+  const fixture = makeFixture(t);
+  const result = runLocalBuild(fixture, {
+    environment: { SIM_PREPARE_STUB_RC: "1" },
+  });
+  assert.notEqual(result.status, 0);
+  assert.deepEqual(xcodebuildCalls(fixture), []);
+});
+
 test("local-build refuses to generate a project before the Firebase plist exists", (t) => {
   const fixture = makeFixture(t, { withPlist: false });
   const result = runLocalBuild(fixture, { args: ["--skip-preflight"] });
@@ -300,15 +323,17 @@ test("local-build refuses to build when the Firestore rules suite fails", (t) =>
   assert.deepEqual(xcodebuildCalls(fixture), []);
 });
 
-test("local-build requires an explicit simulator and targets only that UDID", (t) => {
+test("local-build selects the iPhone 18 Pro and targets only that UDID", (t) => {
   const fixture = makeFixture(t);
-  const missing = runLocalBuild(fixture, { environment: { PARENTODO_SIMULATOR_ID: "" } });
-  assert.notEqual(missing.status, 0);
-  assert.match(missing.stdout + missing.stderr, /caller-owned simulator UDID/);
+  const refused = runLocalBuild(fixture, { environment: { SIM_SELECT_STUB_RC: "1" } });
+  assert.notEqual(refused.status, 0);
   assert.deepEqual(xcodebuildCalls(fixture), []);
+  const missing = runLocalBuild(fixture, {
+    args: ["--skip-preflight"],
+    environment: { PARENTODO_SIMULATOR_ID: "" },
+  });
+  assert.equal(missing.status, 0, missing.stdout + missing.stderr);
   const id = "00000000-0000-0000-0000-000000000001";
-  const result = runLocalBuild(fixture, { args: ["--skip-preflight"] });
-  assert.equal(result.status, 0, result.stdout + result.stderr);
   const calls = xcodebuildCalls(fixture);
   assert.equal(calls.length, 4);
   const retainedLog = fs.readFileSync(fixture.buildLog, "utf8");
@@ -316,6 +341,9 @@ test("local-build requires an explicit simulator and targets only that UDID", (t
     assert.match(retainedLog, new RegExp(`test-pass:.*Parentodo-${pass}\\.xcresult`));
   }
   assert.match(retainedLog, /final-app-build/);
+  assert.deepEqual(fs.readFileSync(fixture.uiGateLog, "utf8").trim().split("\n"), [
+    `prepare ${id}`,
+  ], "the UI pass re-gates the prepared device");
   assert.ok(calls.every((call) => call.includes(`platform=iOS Simulator,id=${id}`)));
   assert.ok(calls[0].includes("-parallel-testing-enabled NO"));
   assert.ok(calls[1].includes("-parallel-testing-enabled NO"));

@@ -11,6 +11,14 @@ function fixture(testTypes, uiTestTypes = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "xct-fixture-"));
   fs.mkdirSync(path.join(root, "scripts", "build"), { recursive: true });
   fs.copyFileSync(SCRIPT, path.join(root, "scripts", "build", "xcodebuild-test.sh"));
+  fs.writeFileSync(path.join(root, "scripts", "build", "ui-test-simulator.js"), [
+    "#!/usr/bin/env node",
+    'const [mode, arg] = process.argv.slice(2);',
+    'const id = "AAAAAAAA-1111-2222-3333-444444444444";',
+    'if (mode === "destination" ? arg !== `platform=iOS Simulator,id=${id}` : mode !== "prepare" || arg !== id) process.exit(2);',
+    "console.log(id);",
+    "",
+  ].join("\n"), { mode: 0o755 });
   const testsDir = path.join(root, "parentodo-ios", "ParentodoTests");
   fs.mkdirSync(testsDir, { recursive: true });
   for (const [file, body] of Object.entries(testTypes)) {
@@ -101,16 +109,88 @@ test("accepts a selector from the ParentodoUITests target", () => {
     { "StatusPeriodTests.swift": "struct PastWindowCompletionStatsTests {}\n" },
     { "HomeTodoExpansionUITests.swift": "final class HomeTodoExpansionUITests: LoginUITestBase {}\n" },
   );
-  const result = run(root, ["-destination", "x", "-derivedDataPath", "/nonexistent-dd", "-only-testing:ParentodoUITests/HomeTodoExpansionUITests"]);
+  const result = run(root, [
+    "-destination", "platform=iOS Simulator,id=AAAAAAAA-1111-2222-3333-444444444444",
+    "-derivedDataPath", "/nonexistent-dd",
+    "-only-testing:ParentodoUITests/HomeTodoExpansionUITests",
+  ]);
   assert.strictEqual(result.status, 0, "a suite declared under ParentodoUITests must get past validation");
   assert.match(result.stdout, /EXECUTED=1 RESULT=pass/);
 });
+
+test("forces single-destination non-parallel UI execution on the UI scheme", () => {
+  const root = fixture(
+    { "StatusPeriodTests.swift": "struct PastWindowCompletionStatsTests {}\n" },
+    { "HomeTodoExpansionUITests.swift": "final class HomeTodoExpansionUITests: LoginUITestBase {}\n" },
+  );
+  const result = run(root, [
+    "-destination", "platform=iOS Simulator,id=AAAAAAAA-1111-2222-3333-444444444444",
+    "-only-testing:ParentodoUITests/HomeTodoExpansionUITests",
+  ], "#!/bin/bash\nprintf '%s\\n' \"$@\"\necho 'Test run with 1 test'\n");
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.match(result.stdout, /-scheme\nParentodoUITests/);
+  assert.match(result.stdout, /-parallel-testing-enabled\nNO/);
+  assert.match(result.stdout, /-maximum-concurrent-test-simulator-destinations\n1/);
+});
+
+for (const [name, args] of [
+  ["no destination", ["-only-testing:ParentodoUITests/HomeTodoExpansionUITests"]],
+  ["two destinations", [
+    "-destination", "platform=iOS Simulator,id=AAAAAAAA-1111-2222-3333-444444444444",
+    "-destination", "platform=iOS Simulator,id=BBBBBBBB-1111-2222-3333-444444444444",
+    "-only-testing:ParentodoUITests/HomeTodoExpansionUITests",
+  ]],
+  ["a name-only destination", [
+    "-destination", "platform=iOS Simulator,name=iPhone 18 Pro",
+    "-only-testing:ParentodoUITests/HomeTodoExpansionUITests",
+  ]],
+  ["another simulator", [
+    "-destination", "platform=iOS Simulator,id=BBBBBBBB-1111-2222-3333-444444444444",
+    "-only-testing:ParentodoUITests/HomeTodoExpansionUITests",
+  ]],
+  ["a destination after the separator", [
+    "-only-testing:ParentodoUITests/HomeTodoExpansionUITests",
+    "--", "-destination", "platform=iOS Simulator,name=iPhone 18 Pro",
+  ]],
+]) {
+  test(`refuses UI tests with ${name} before xcodebuild`, () => {
+    const root = fixture(
+      { "StatusPeriodTests.swift": "struct PastWindowCompletionStatsTests {}\n" },
+      { "HomeTodoExpansionUITests.swift": "final class HomeTodoExpansionUITests: LoginUITestBase {}\n" },
+    );
+    const result = run(root, args, "#!/bin/bash\necho BUILD_STARTED\necho 'Test run with 1 test'\n");
+    assert.strictEqual(result.status, 2, result.stdout + result.stderr);
+    assert.doesNotMatch(result.stdout, /BUILD_STARTED/);
+  });
+}
 
 test("rejects an empty suite selector even when the UI directory is missing", () => {
   const root = fixture({ "StatusPeriodTests.swift": "struct PastWindowCompletionStatsTests {}\n" });
   const result = run(root, ["-destination", "x", "-only-testing:ParentodoUITests/"]);
   assert.strictEqual(result.status, 4);
   assert.match(result.stderr, /names no suite/);
+});
+
+test("refuses a simulator test before xcodebuild when simulator preparation fails", () => {
+  const root = fixture({ "A.swift": "struct ATests {}\n" });
+  fs.writeFileSync(path.join(root, "scripts", "build", "sim-guard.sh"),
+    "#!/bin/bash\nexit 1\n");
+  const result = run(root, [
+    "-destination", "platform=iOS Simulator,id=AAAAAAAA-1111-2222-3333-444444444444",
+    "-only-testing:ParentodoTests/ATests",
+  ], "#!/bin/bash\necho BUILD_STARTED\necho 'Test run with 1 test'\n");
+  assert.equal(result.status, 1);
+  assert.doesNotMatch(result.stdout, /BUILD_STARTED/);
+});
+
+test("refuses an unpinned simulator destination instead of choosing an unprepared device", () => {
+  const root = fixture({ "A.swift": "struct ATests {}\n" });
+  const result = run(root, [
+    "-destination", "platform=iOS Simulator,name=iPhone",
+    "-only-testing:ParentodoTests/ATests",
+  ], "#!/bin/bash\necho BUILD_STARTED\necho 'Test run with 1 test'\n");
+  assert.equal(result.status, 2);
+  assert.doesNotMatch(result.stdout, /BUILD_STARTED/);
 });
 
 test("rejects a UI suite selected under ParentodoTests", () => {
