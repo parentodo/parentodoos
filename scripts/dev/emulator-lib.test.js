@@ -62,6 +62,13 @@ test("an unoffset run needs no lease", (t) => {
   assert.match(result.stdout, /RESULT pass/);
 });
 
+test("offset 0 keeps working without any lease", (t) => {
+  const lib = makeFixture(t, bothFree);
+  const result = callGuard(lib, { PARENTODO_EMULATOR_PORT_OFFSET: "0" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /RESULT pass/);
+});
+
 test("an offset without a build slot is refused", (t) => {
   const lib = makeFixture(t, leasedAt10);
   const result = callGuard(lib, { PARENTODO_EMULATOR_PORT_OFFSET: "10" });
