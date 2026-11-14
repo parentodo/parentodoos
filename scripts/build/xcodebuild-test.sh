@@ -93,13 +93,16 @@ log="$(mktemp -t xcodebuild-test)"
 xcodebuild test "${xcode_args[@]}" 2>&1 | tee "$log"
 status=${PIPESTATUS[0]}
 
-executed="$(grep -aoE 'Executed [0-9]+ test|Test run with [0-9]+ test' "$log" | tail -1 | grep -oE '[0-9]+')"
-if [ -z "$executed" ]; then
-  echo "xcodebuild-test: the log reports no executed-test count, so this run proves nothing (xcodebuild exit $status)" >&2
-  rm -f "$log"; exit 5
-fi
+# A mixed target prints two summaries in one log: the Swift Testing one ('Test run with N tests') before the
+# XCTest one ('Executed N tests'). Taking the last match read a passing @Suite as zero executed and exited 5.
+count_of() { local pattern="$1" n; n="$(grep -aoE "$pattern" "$log" | tail -1 | grep -oE '[0-9]+')"; printf '%s' "${n:-0}"; }
+executed=$(( $(count_of 'Executed [0-9]+ tests?') + $(count_of 'Test run with [0-9]+ tests?') ))
 if [ "$executed" -eq 0 ]; then
-  echo "xcodebuild-test: 0 tests executed; the selector matched nothing. xcodebuild exit $status" >&2
+  if ! grep -qaE 'Executed [0-9]+ tests?|Test run with [0-9]+ tests?' "$log"; then
+    echo "xcodebuild-test: the log reports no executed-test count, so this run proves nothing (xcodebuild exit $status)" >&2
+  else
+    echo "xcodebuild-test: 0 tests executed; the selector matched nothing. xcodebuild exit $status" >&2
+  fi
   rm -f "$log"; exit 5
 fi
 
