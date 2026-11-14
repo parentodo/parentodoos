@@ -41,17 +41,7 @@ source "$REPO_DIR/scripts/dev/emulator-lib.sh"
 EMU_PORT_OFFSET="${EMU_PORT_OFFSET:-0}"
 
 resolve_simulator() {
-  local id="${PARENTODO_SIMULATOR_ID:-}"
-  if [ -n "$id" ]; then
-    if xcrun simctl list devices available | grep -q "($id)"; then
-      printf '%s' "$id"
-      return 0
-    fi
-    return 1
-  fi
-  id=$(xcrun simctl list devices available | awk -F'[()]' '/iPhone 17 Pro \(/ {print $2; exit}')
-  [ -n "$id" ] || return 1
-  printf '%s' "$id"
+  node "$REPO_DIR/scripts/build/ui-test-simulator.js" select "${PARENTODO_SIMULATOR_ID:-}"
 }
 
 derived_data_path() {
@@ -305,7 +295,7 @@ run_verification() {
 
   wipe_stores || exit 3
 
-  xcrun simctl boot "$simulator" >/dev/null 2>&1 || true
+  bash "$REPO_DIR/scripts/build/sim-guard.sh" prepare "$simulator" || exit 3
   if xcrun simctl keychain "$simulator" reset >/dev/null 2>&1; then
     log "reset the simulator keychain"
   else
@@ -324,6 +314,7 @@ run_verification() {
   rm -rf "$xcresult"
 
   log "driving ParentodoUITests/$test_id"
+  node "$REPO_DIR/scripts/build/ui-test-simulator.js" prepare "$simulator" || exit 3
   local test_rc=0
   (cd "$IOS_DIR" && xcodebuild test \
     -project Parentodo.xcodeproj \
@@ -334,6 +325,7 @@ run_verification() {
     -resultBundlePath "$xcresult" \
     -only-testing:"ParentodoUITests/$test_id" \
     -parallel-testing-enabled NO \
+    -maximum-concurrent-test-simulator-destinations 1 \
     CODE_SIGN_IDENTITY=- \
     "PARENTODO_EMULATOR_PORT_OFFSET=$EMU_PORT_OFFSET") 2>&1 \
     | tee "$evidence_dir/xcodebuild.log"

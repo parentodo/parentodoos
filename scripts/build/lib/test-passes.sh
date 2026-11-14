@@ -140,6 +140,7 @@ if [ "$SKIP_TESTS" = false ]; then
     local signing_flags=(CODE_SIGN_IDENTITY=-)
     local scheme_args=(-scheme Parentodo -testPlan Parentodo)
     if [ "$label" = "ui" ]; then
+      node "$SCRIPT_DIR/ui-test-simulator.js" prepare "$SIMULATOR_ID" || return 1
       scheme_args=(-scheme ParentodoUITests)
     fi
 
@@ -319,7 +320,6 @@ if [ "$SKIP_TESTS" = false ]; then
     log "Skipping simulator Keychain reset as requested; UI Auth may fail with stale credentials"
   else
     log "Resetting simulator Keychain for UI Auth pass..."
-    xcrun simctl boot "$SIMULATOR_ID" >/dev/null 2>&1 || true
     if ! xcrun simctl keychain "$SIMULATOR_ID" reset >/dev/null 2>&1; then
       log "WARN: Could not reset simulator Keychain; continuing with --resetAuth app launch argument"
     fi
@@ -327,6 +327,7 @@ if [ "$SKIP_TESTS" = false ]; then
 
   if ! run_test_pass "ui" "$XCRESULT_UI" NO \
         "-only-testing:ParentodoUITests" \
+        "-maximum-concurrent-test-simulator-destinations" "1" \
         "-parallel-testing-enabled" "NO"; then
     exit 1
   fi
