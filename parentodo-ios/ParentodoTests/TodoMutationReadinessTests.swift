@@ -116,10 +116,18 @@ struct TodoMutationReadinessTests {
         let store = FamilyDataStore(todoRepo: repo)
         store.familyId = "family-1"
         store.currentUserId = "user-1"
-        store.members = [FamilyMemberInfo(
-            id: "parent-1", name: "Parent", role: "parent", gender: "female",
-            isBorn: true, birthDate: nil, userId: "user-1"
-        )]
+        store.members = [
+            FamilyMemberInfo(
+                id: "parent-1", name: "Parent", role: "parent", gender: "female",
+                isBorn: true, birthDate: nil, userId: "user-1"
+            ),
+            // Guide Todos are anchored to a member; without it the shift is refused
+            // before the readiness check this suite covers.
+            FamilyMemberInfo(
+                id: "child-1", name: "Child", role: MemberRole.child.rawValue, gender: "Boy",
+                isBorn: true, birthDate: Date.fromISODateString("2026-01-15")
+            )
+        ]
         let creates = (1...2).map { index in
             TodoGuideTodoCreate(
                 id: "guide-1__child-1__item-\(index)", title: "Guide Todo \(index)",
@@ -146,10 +154,16 @@ struct TodoMutationReadinessTests {
     private func committedTodo(_ todo: Todo) -> Todo {
         Todo(
             id: todo.id, guideId: todo.guideId, subscriptionId: todo.subscriptionId,
-            title: todo.title, scheduleRule: todo.scheduleRule, shiftIntent: todo.shiftIntent,
+            title: todo.title,
+            // A committed Guide row keeps its subject and anchor; dropping them would
+            // narrow the chain scope and hide the readiness check under test.
+            subjectMemberIdOverride: todo.subjectMemberIdOverride,
+            anchorRef: todo.anchorRef,
+            scheduleRule: todo.scheduleRule, shiftIntent: todo.shiftIntent,
             sortOrder: todo.sortOrder, windowStart: todo.windowStart, windowEnd: todo.windowEnd,
             precision: todo.precision, dueAt: nil, memo: nil, status: todo.status,
-            updatedAt: Date(timeIntervalSince1970: 1), completedAt: nil, taskType: nil, createdAt: nil
+            updatedAt: Date(timeIntervalSince1970: 1), completedAt: nil,
+            taskType: todo.taskType, createdAt: nil
         )
     }
 }
