@@ -51,7 +51,7 @@ function makeFixture(t) {
     'if [ "$1" = simctl ]; then',
     '  case "$2" in',
     "    list)",
-    '      if [ -n "${FAKE_SIMCTL_JSON:-}" ]; then cat "$FAKE_SIMCTL_JSON"; exit 0; fi',
+    '      if [ -n "${FAKE_SIMCTL_JSON:-}" ] && [[ " $* " == *" --json "* ]]; then cat "$FAKE_SIMCTL_JSON"; exit 0; fi',
     '      for udid in ${FAKE_SIMCTL_BOOTED:-}; do printf "    iPhone (Fake) (%s) (Booted) \\n" "$udid"; done',
     "      exit 0",
     "      ;;\n    shutdown)",
@@ -653,10 +653,26 @@ test("run without -- and a command exits 4", (t) => {
   assert.equal(fs.existsSync(fixture.stateDir), false, "a usage error created slot state");
 });
 
+test("release keeps a simulator another live lease holds", (t) => {
+  const fixture = makeFixture(t);
+  const shutdownLog = path.join(fixture.root, "shutdown.log");
+  const owner = { owner: process.pid, owner_parent: process.ppid, repo: fs.realpathSync(fixture.repo), simulator: UDID, acquired_at: Math.floor(Date.now() / 1000) };
+  writeSlot(fixture, 1, { ...owner, offset: 10, derived_data: derivedPath(fixture, 1) });
+  writeSlot(fixture, 2, { ...owner, offset: 20, derived_data: derivedPath(fixture, 2) });
+
+  const r = run(fixture, ["release", "--slot", "2"], { FAKE_SIMCTL_BOOTED: UDID, FAKE_SIMCTL_LOG: shutdownLog });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, new RegExp(`kept ${UDID} booted: in use by ${process.pid}`));
+  assert.equal(fs.existsSync(shutdownLog), false, "a simulator held by another lease was shut down");
+  assert.ok(fs.existsSync(path.join(fixture.stateDir, "slot-1")), "the other lease record was removed");
+  assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-2")), false);
+});
+
 test("status sees the slot leased while run holds it", async (t) => {
   const fixture = makeFixture(t);
+  const shutdownLog = path.join(fixture.root, "shutdown.log");
   const child = spawn("bash", [fixture.script, "run", "--", "sh", "-c", "printf 'READY\\n'; sleep 300"], {
-    env: envFor(fixture, { FAKE_SIMCTL_JSON: fixture.simctl }), stdio: ["ignore", "pipe", "pipe"], detached: true,
+    env: envFor(fixture, { FAKE_SIMCTL_JSON: fixture.simctl, FAKE_SIMCTL_BOOTED: UDID, FAKE_SIMCTL_LOG: shutdownLog }), stdio: ["ignore", "pipe", "pipe"], detached: true,
   });
   t.after(() => { try { process.kill(-child.pid, "SIGKILL"); } catch (error) { if (error.code !== "ESRCH") throw error; } });
   let stdout = "";
@@ -675,6 +691,7 @@ test("status sees the slot leased while run holds it", async (t) => {
   const [code] = await exited;
   assert.equal(code, 143, stderr);
   assert.equal(slotStates(fixture)[0].state, "free");
+  assert.equal(fs.readFileSync(shutdownLog, "utf8").trim(), UDID);
 });
 
 test("usage errors exit 4", (t) => {
