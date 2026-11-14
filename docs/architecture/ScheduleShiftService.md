@@ -23,5 +23,5 @@ Todo 일정 이동 로직을 순수 함수로 구현한다. 연동 이동(`shift
 - `soloRelative`가 pinned Todo를 만나면 pinned 윈도에 delta를 적용한 뒤 baseline에서 그 시작일까지의 일수를 relativeOffset으로 저장한다. pinned 결과는 anchor 재계산 대상이 아니므로 서버에서 `anchor_offset`을 `null`로 쓴다.
 - monthPortion(`early`/`mid`/`late`)은 연/월 성분을 기준 월에 먼저 적용한 뒤 portion을 다시 구한다. late Feb +1M은 `03-21..03-31`이 된다.
 - `windowStartThenSortOrder` 비교는 windowStart → sortOrder → id 오름차순이고, 문자열 비교는 codepoint 순서다. 서버 `sortChainCandidates`도 같은 순서를 쓴다.
-- `ScheduleResolver.resolveWindow`는 저장된 윈도를 표시용으로 재해석하는 기존 경로다. `ScheduleResolver.resolve`는 Guide 생성·상세 표시 경로에서 쓰인다. shift 경로는 이 resolver를 쓰지 않고 `ScheduleShiftReplay`를 쓴다. production `Sources`에서 `resolveWindow` 호출자는 없다. 표시는 저장된 `windowStart`/`windowEnd`를 쓰고 shift 결과는 서버 authoritative row로 덮인다.
+- `ScheduleResolver.resolveWindow`는 저장된 윈도를 표시용으로 재해석하는 기존 경로다. `ScheduleResolver.resolve`는 Guide 생성·상세 표시 경로에서 쓰인다. shift 경로는 이 resolver를 쓰지 않고 `ScheduleShiftReplay`를 쓴다. `FamilyDataStore.windowResolution`이 `resolveWindow`를 호출하지만 그 wrapper의 production 호출자는 없다(테스트만 사용). 표시는 저장된 `windowStart`/`windowEnd`를 쓰고 shift 결과는 서버 authoritative row로 덮인다.
 - `ScheduleShiftReplay`는 shift 경로 전용 UTC resolver다. device timezone과 `alignedStart`를 쓰는 `ScheduleResolver`와 달리 서버의 `alignTarget`/`addCalendarComponents` 의미를 그대로 따른다. 두 resolver를 합치지 말 것.
