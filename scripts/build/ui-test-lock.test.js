@@ -25,6 +25,14 @@ function fixture(t) {
   };
 }
 
+function writeStaleLock(f) {
+  const dead = spawnSync("true").pid;
+  fs.mkdirSync(f.lock, { recursive: true });
+  fs.writeFileSync(path.join(f.lock, "pid"), `${dead}\n`);
+  fs.writeFileSync(path.join(f.lock, "start"), "Mon Jan  1 00:00:00 2001\n");
+  return dead;
+}
+
 function holdLock(root) {
   const fifo = path.join(root, "hold.fifo");
   execFileSync("mkfifo", [fifo]);
@@ -41,11 +49,9 @@ function holdLock(root) {
   return { fifo, holder, ready };
 }
 
-test("acquire is re-entrant for one shell and release removes its own lock", (t) => {
+test("acquire then release in the owning shell removes the fresh lock", (t) => {
   const f = fixture(t);
-  const result = f.run(
-    `ui_test_lock_acquire '${UDID}' first && ui_test_lock_acquire '${UDID}' second && ui_test_lock_release '${UDID}' && [ ! -d '${f.lock}' ] && echo GONE`,
-  );
+  const result = f.run(`ui_test_lock_acquire '${UDID}' owner && ui_test_lock_release '${UDID}' && [ ! -d '${f.lock}' ] && echo GONE`);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /GONE/);
 });
@@ -75,7 +81,7 @@ test("a live foreign owner refuses a second acquire and releases on its own exit
   assert.equal(fs.existsSync(f.lock), false);
 });
 
-test("an incomplete owner record is refused, not reclaimed", (t) => {
+test("an incomplete owner record is refused and left in place", (t) => {
   const f = fixture(t);
   fs.mkdirSync(f.lock, { recursive: true });
   fs.writeFileSync(path.join(f.lock, "pid"), "1\n");
@@ -84,57 +90,45 @@ test("an incomplete owner record is refused, not reclaimed", (t) => {
   assert.equal(result.status, 2);
   assert.match(result.stderr, /incomplete owner record/);
   assert.ok(fs.existsSync(f.lock));
+  assert.equal(fs.readFileSync(path.join(f.lock, "pid"), "utf8").trim(), "1");
 });
 
-test("a complete record with a dead owner is reclaimed", (t) => {
+test("a stale foreign record is refused and left in place", (t) => {
   const f = fixture(t);
-  const dead = spawnSync("true").pid;
-  fs.mkdirSync(f.lock, { recursive: true });
-  fs.writeFileSync(path.join(f.lock, "pid"), `${dead}\n`);
-  fs.writeFileSync(path.join(f.lock, "start"), "Mon Jan  1 00:00:00 2001\n");
+  const dead = writeStaleLock(f);
 
-  const result = f.run(`ui_test_lock_acquire '${UDID}' second && echo ACQUIRED`);
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /ACQUIRED/);
+  const result = f.run(`ui_test_lock_acquire '${UDID}' second`);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /another UI run owns/);
+  assert.match(result.stderr, /remove .* manually/);
+  assert.equal(fs.readFileSync(path.join(f.lock, "pid"), "utf8").trim(), String(dead));
+  assert.equal(fs.readFileSync(path.join(f.lock, "start"), "utf8").trim(), "Mon Jan  1 00:00:00 2001");
 });
 
-test("a reused live pid with a different start time is reclaimed", (t) => {
+test("a foreign live pid with a mismatched start is still refused", (t) => {
   const f = fixture(t);
   fs.mkdirSync(f.lock, { recursive: true });
   fs.writeFileSync(path.join(f.lock, "pid"), `${process.pid}\n`);
   fs.writeFileSync(path.join(f.lock, "start"), "Mon Jan  1 00:00:00 2001\n");
 
-  const result = f.run(`ui_test_lock_acquire '${UDID}' second && echo ACQUIRED`);
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /ACQUIRED/);
+  const result = f.run(`ui_test_lock_acquire '${UDID}' second`);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /another UI run owns/);
+  assert.equal(fs.readFileSync(path.join(f.lock, "pid"), "utf8").trim(), String(process.pid));
 });
 
-test("a stale reclaimer restores a lock acquired after its read", async (t) => {
+test("two callers facing a stale foreign record both refuse and leave it in place", async (t) => {
   const f = fixture(t);
-  const holder = holdLock(f.root);
-  t.after(() => holder.holder.kill("SIGKILL"));
-  await holder.ready;
-  const dead = spawnSync("true").pid;
+  const dead = writeStaleLock(f);
 
-  const result = f.run(`ui_test_lock_try_reclaim '${f.lock}' '${dead}' 'Mon Jan  1 00:00:00 2001'`);
-  assert.equal(result.status, 2, result.stderr);
-  assert.match(result.stderr, /lock ownership changed while reclaiming/);
-  assert.equal(fs.readFileSync(path.join(f.lock, "pid"), "utf8").trim(), String(holder.holder.pid));
-  const start = execFileSync("ps", ["-o", "lstart=", "-p", String(holder.holder.pid)]).toString().trim();
-  assert.equal(fs.readFileSync(path.join(f.lock, "start"), "utf8").trim(), start);
-});
+  const callers = [0, 1].map(() => spawn("bash", ["-c",
+    `source '${LIB}'; ui_test_lock_acquire '${UDID}' caller`,
+  ], { env: { ...process.env, TMPDIR: f.root }, stdio: ["ignore", "pipe", "pipe"] }));
+  const exits = await Promise.all(callers.map((child) => once(child, "exit").then(([code]) => code)));
 
-test("try_reclaim removes only the exact stale record it read", (t) => {
-  const f = fixture(t);
-  const dead = spawnSync("true").pid;
-  fs.mkdirSync(f.lock, { recursive: true });
-  fs.writeFileSync(path.join(f.lock, "pid"), `${dead}\n`);
-  fs.writeFileSync(path.join(f.lock, "start"), "Mon Jan  1 00:00:00 2001\n");
-
-  const result = f.run(`ui_test_lock_try_reclaim '${f.lock}' '${dead}' 'Mon Jan  1 00:00:00 2001' && echo RECLAIMED`);
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /RECLAIMED/);
-  assert.equal(fs.existsSync(f.lock), false);
+  assert.deepEqual(exits, [2, 2]);
+  assert.equal(fs.readFileSync(path.join(f.lock, "pid"), "utf8").trim(), String(dead));
+  assert.equal(fs.readFileSync(path.join(f.lock, "start"), "utf8").trim(), "Mon Jan  1 00:00:00 2001");
   assert.deepEqual(fs.readdirSync(f.root).filter((name) => name.includes(".reclaim.")), []);
 });
 

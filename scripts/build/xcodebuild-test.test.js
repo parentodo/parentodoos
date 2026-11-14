@@ -263,24 +263,27 @@ test("refuses an incomplete lock record instead of treating it as dead", (t) => 
   assert.doesNotMatch(result.stdout, /BUILD_STARTED/);
 });
 
-test("reclaims a UI lock whose complete owner record is dead and releases its own", (t) => {
+test("refuses a stale UI lock record and leaves it in place", (t) => {
   const root = fixture(
     { "A.swift": "struct ATests {}\n" },
     { "HomeTodoExpansionUITests.swift": "final class HomeTodoExpansionUITests: LoginUITestBase {}\n" },
   );
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const lock = uiLock(root);
+  const dead = deadPid();
   fs.mkdirSync(lock, { recursive: true });
-  fs.writeFileSync(path.join(lock, "pid"), `${deadPid()}\n`);
+  fs.writeFileSync(path.join(lock, "pid"), `${dead}\n`);
   fs.writeFileSync(path.join(lock, "start"), "Mon Jan  1 00:00:00 2001\n");
 
   const result = run(root, [
     "-destination", "platform=iOS Simulator,id=AAAAAAAA-1111-2222-3333-444444444444",
     "-only-testing:ParentodoUITests/HomeTodoExpansionUITests",
   ], "#!/bin/bash\necho BUILD_STARTED\necho 'Test run with 1 test'\n");
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /BUILD_STARTED/);
-  assert.equal(fs.existsSync(lock), false, "the run did not release its lock");
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stderr, /another UI run owns/);
+  assert.doesNotMatch(result.stdout, /BUILD_STARTED/);
+  assert.equal(fs.readFileSync(path.join(lock, "pid"), "utf8").trim(), String(dead));
+  assert.ok(fs.existsSync(lock));
 });
 
 test("rejects a UI suite selected under ParentodoTests", () => {
