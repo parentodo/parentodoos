@@ -135,7 +135,8 @@ struct CustomTodoTwoChildEmulatorTests {
         )
         #expect(acknowledgement["state"] as? String == TodoMutationState.acknowledged.rawValue)
         let encodedPayload = try #require(acknowledgement["payload"] as? [String: Any])
-        #expect(encodedPayload["selection"] != nil)
+        let encodedSelection = encodedPayload["selection"] as? [String: Any]
+        #expect(encodedSelection?["kind"] as? String == payload.selection?.kind.rawValue)
         #expect(encodedPayload["today"] as? String == payload.today)
         #expect(encodedPayload["first_weekday"] as? Int == payload.firstWeekday)
 
@@ -211,7 +212,7 @@ struct CustomTodoTwoChildEmulatorTests {
         #expect(before[secondId]?["status"] as? String == TodoStatus.pending.rawValue)
         let secondOccurrenceBefore = occurrenceState(before[secondId])
 
-        let occurredOn = "2026-11-14"
+        let occurredOn = try #require(payload.today)
         let completion = try #require(context.store.toggleTodo(firstId, occurredOn: occurredOn))
         await completion.value
         try await waitUntil("the completed Todo reaches done on the server") {
