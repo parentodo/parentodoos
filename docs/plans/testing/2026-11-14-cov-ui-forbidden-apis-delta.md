@@ -4,7 +4,7 @@
 > 레인: `cov-ui` 후속(구조 검사 수정)
 > 브랜치: `fix/cov-ui-verified`
 > base: `aae10f55fb527d21dff5237186a0c32ea63a34f7` (UI 흐름 green head)
-> 코드 head: `66ab9ac4f763c516f7c7773aa08f7640dc9fd853`
+> 코드 head: `16e0917493a83fe3b896933210c2c6730eb271e9` (리뷰 LOW 반영 후. 최종 head는 이 보고서 커밋이며 영수증이 기록한다)
 > 상태: `ForbiddenAPIsTests` red→green. 앱 UI 실행은 코드가 바뀌지 않아 재실행하지 않았다.
 
 ## 1. 증상
@@ -57,6 +57,7 @@ bash scripts/build/xcodebuild-test.sh \
 |---|---|---|---|
 | red (수정 전) | `EXECUTED=2 RESULT=fail` | `/tmp/cov-ui-forbidden/red.xcresult` — passed 1 / failed 1 | `ForbiddenAPIsTests.swift:45`, 위 리터럴 |
 | green (수정 후) | `EXECUTED=3 RESULT=pass` | `/tmp/cov-ui-forbidden/green.xcresult` — 3 passed / 0 failed / 0 skipped (device 집계 13 passed) | 없음 |
+| green2 (리뷰 LOW 반영 후) | `EXECUTED=3 RESULT=pass` | `/tmp/cov-ui-forbidden/green2.xcresult` — 3 passed / 0 failed / 0 skipped | 없음 |
 
 - green 로그: `/tmp/cov-ui-forbidden/green.log` — `Test run with 3 tests in 1 suite passed`, 매개변수 테스트 `11 test cases` 통과
 - red 로그: `/tmp/cov-ui-forbidden/red.log`
@@ -93,7 +94,11 @@ bash scripts/build/xcodebuild-test.sh \
 ## 9. 리뷰
 
 - reviewer: `omo-native-code-reviewer` (독립, 저자와 다른 신원)
+- verdict: **APPROVE**, `codeQualityStatus CLEAR`, blockers 없음
 - report: `/Volumes/Build/Worktrees/cov-ui/.omo/evidence/cov-ui-forbidden-apis-review.md`
+- 리뷰 범위: `aae10f55..caf94af9`; LOW 2건은 아래처럼 반영하거나 기록했다.
+  - LOW 1(`private static` → `static` 가시성 확장): `private static`으로 되돌리고 `green2`를 재실행했다(`EXECUTED=3 RESULT=pass`). 같은 타입 안의 테스트에서 호출하므로 가시성은 불필요했다.
+  - LOW 2(보고서가 device 집계 `13 passed`를 로그 문구처럼 서술): 이 보고서는 두 수치를 구분해 적는다. `Test run with 3 tests in 1 suite passed`가 로그 문구이고, `13 passed`는 xcresult의 device 집계(11 매개변수 case + 2 테스트)다.
 - receipt: `git-common-dir`의 `parentodo-review-receipts/<head>.json`, 범위 `aae10f55..<head>`
 
 DONE-VERIFIED
