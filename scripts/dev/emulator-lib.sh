@@ -204,7 +204,7 @@ managed_emulator_ports() {
 }
 
 require_live_lease() {
-  [ -n "${PARENTODO_EMULATOR_PORT_OFFSET:-}" ] || return 0
+  [ "${PARENTODO_EMULATOR_PORT_OFFSET:-0}" = "0" ] && return 0
   [ "${PARENTODO_EMULATORS_ALLOW_STALE_LEASE:-0}" = "1" ] && return 0
   local state
   state="$("$(dirname -- "${BASH_SOURCE[0]}")/../build/build-slot.sh" status --json 2>/dev/null || true)"
@@ -311,6 +311,7 @@ start_or_reuse_emulators() {
   local canonical_repo config_identity
   canonical_repo=$(_emu_canonical_repo_path "$repo_dir") || return 1
   _emu_init_scope "$canonical_repo"
+  require_live_lease || return 1
   config_identity=$(_emu_config_identity "$canonical_repo") || return 1
   _EMU_CURRENT_REPO="$canonical_repo"
   _EMU_CURRENT_CONFIG="$config_identity"
