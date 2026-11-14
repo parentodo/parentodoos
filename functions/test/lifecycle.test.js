@@ -835,3 +835,146 @@ test("soloRelative on a custom Todo keeps the pinned intent", () => {
     kind: "pinned", start: "2026-06-03", end: "2026-06-03", precision: "day",
   });
 });
+
+
+// --- Guide shift replay pins -------------------------------------------------
+// Every pending non-pinned guide Todo must satisfy
+// resolveWindow(anchor, schedule_rule, shift_intent.offset) == the live window
+// after any sequence of shifts.
+
+let shiftClock = Date.parse("2026-07-01T00:00:00.000Z");
+function nextShiftNow() {
+  shiftClock += 1000;
+  return new Date(shiftClock);
+}
+
+function shiftAnchorDate(anchorDate, rule) {
+  return new Date(`${anchorDate}T12:00:00.000Z`);
+}
+
+function shiftOnce(todo, offset, mode, anchorDates, rule) {
+  const result = planChainShiftCommit({
+    actorMemberId: "parent-1",
+    now: nextShiftNow(),
+    targetTodoId: todo.id,
+    mode,
+    chainIntent: { kind: "relativeOffset", offset },
+    beforeTodos: [todo],
+    expectedUpdatedAtByTodoId: { [todo.id]: todo.updated_at },
+    anchorDates,
+    anchorRulesByTodoId: rule ? { [todo.id]: rule } : undefined,
+  });
+  assert.equal(result.ok, true);
+  const update = result.todoUpdates[0];
+  return { ...todo, ...update.fields, updated_at: update.fields.updated_at };
+}
+
+function replayShiftWindow(todo, anchorDate, rule) {
+  return resolveWindow(shiftAnchorDate(anchorDate, rule), rule, todo.shift_intent.offset);
+}
+
+function guideShiftTodo(overrides = {}) {
+  return {
+    id: "t1", status: "pending", sort_order: 1,
+    updated_at: "2026-07-01T00:00:00.000Z",
+    guide_id: "guide-1", subscription_id: "guide-1__member-1",
+    anchor_ref: { owner_member_id: "member-1", kind: "birth_date" },
+    schedule_rule: { calendar: "gregorian", distance: { day: 0 } },
+    shift_intent: { kind: "none" },
+    ...overrides,
+  };
+}
+
+test("pin: relative shift after soloPinned restores the pinned offset into the intent", () => {
+  const anchorDate = "2026-03-01";
+  const rule = { calendar: "gregorian", distance: { day: 0 } };
+  const anchorDates = { t1: anchorDate };
+  let todo = guideShiftTodo({ window_start: anchorDate, window_end: anchorDate });
+  todo = shiftOnce(todo, { day: 10 }, "soloPinned", anchorDates, rule);
+  assert.equal(todo.window_start, "2026-03-11");
+  todo = shiftOnce(todo, { day: 2 }, "soloRelative", anchorDates, rule);
+  assert.equal(todo.window_start, "2026-03-13");
+  assert.deepEqual(todo.shift_intent, {
+    kind: "relativeOffset",
+    offset: { year: 0, month: 0, week_of_year: 0, day: 12 },
+  });
+  const replay = replayShiftWindow(todo, anchorDate, rule);
+  assert.equal(replay.window_start, todo.window_start);
+  assert.equal(replay.window_end, todo.window_end);
+});
+
+test("pin: two month shifts keep the summed offset as the source of truth", () => {
+  const anchorDate = "2026-01-31";
+  const rule = { calendar: "gregorian", distance: { day: 0 } };
+  const anchorDates = { t1: anchorDate };
+  let todo = guideShiftTodo({ window_start: anchorDate, window_end: anchorDate });
+  todo = shiftOnce(todo, { month: 1 }, "chain", anchorDates, rule);
+  todo = shiftOnce(todo, { month: 1 }, "chain", anchorDates, rule);
+  assert.equal(todo.window_start, "2026-03-31");
+  assert.deepEqual(todo.shift_intent.offset, { year: 0, month: 2, week_of_year: 0, day: 0 });
+  const replay = replayShiftWindow(todo, anchorDate, rule);
+  assert.equal(replay.window_start, todo.window_start);
+});
+
+test("pin: a day then a month shift replays the summed components once", () => {
+  const anchorDate = "2026-01-30";
+  const rule = { calendar: "gregorian", distance: { day: 0 } };
+  const anchorDates = { t1: anchorDate };
+  let todo = guideShiftTodo({ window_start: anchorDate, window_end: anchorDate });
+  todo = shiftOnce(todo, { day: 1 }, "chain", anchorDates, rule);
+  todo = shiftOnce(todo, { month: 1 }, "chain", anchorDates, rule);
+  assert.equal(todo.window_start, "2026-03-01");
+  const replay = replayShiftWindow(todo, anchorDate, rule);
+  assert.equal(replay.window_start, todo.window_start);
+});
+
+test("pin: month shifts cancel back to the anchor window", () => {
+  const anchorDate = "2026-01-31";
+  const rule = { calendar: "gregorian", distance: { day: 0 } };
+  const anchorDates = { t1: anchorDate };
+  let todo = guideShiftTodo({ window_start: anchorDate, window_end: anchorDate });
+  todo = shiftOnce(todo, { month: 1 }, "chain", anchorDates, rule);
+  todo = shiftOnce(todo, { month: -1 }, "chain", anchorDates, rule);
+  assert.equal(todo.window_start, "2026-01-31");
+  const replay = replayShiftWindow(todo, anchorDate, rule);
+  assert.equal(replay.window_start, todo.window_start);
+});
+
+test("pin: a month shift keeps a month-portion window inside its portion", () => {
+  const anchorDate = "2026-02-01";
+  const rule = { calendar: "gregorian", distance: { day: 20 }, windowDuration: "late" };
+  const base = resolveWindow(shiftAnchorDate(anchorDate, rule), rule, {});
+  assert.equal(base.window_start, "2026-02-21");
+  assert.equal(base.window_end, "2026-02-28");
+  const anchorDates = { t1: anchorDate };
+  let todo = guideShiftTodo({
+    window_start: base.window_start, window_end: base.window_end,
+    precision: "monthPortion", schedule_rule: rule,
+  });
+  todo = shiftOnce(todo, { month: 1 }, "chain", anchorDates, rule);
+  assert.equal(todo.window_start, "2026-03-21");
+  assert.equal(todo.window_end, "2026-03-31");
+  const replay = replayShiftWindow(todo, anchorDate, rule);
+  assert.equal(replay.window_start, todo.window_start);
+  assert.equal(replay.window_end, todo.window_end);
+});
+
+test("pin: chain candidate ties use codepoint id order, not locale collation", () => {
+  const sorted = sortChainCandidates([
+    { id: "a", window_start: "2026-06-01", sort_order: 1 },
+    { id: "B", window_start: "2026-06-01", sort_order: 1 },
+  ]);
+  assert.deepEqual(sorted.map((todo) => todo.id), ["B", "a"]);
+});
+
+test("pin: a pinned chain target does not keep a stale anchor_offset", () => {
+  const todo = guideShiftTodo({
+    window_start: "2026-03-11", window_end: "2026-03-11",
+    anchor_offset: { day: 10 },
+    shift_intent: { kind: "pinned", start: "2026-03-11", end: "2026-03-11", precision: "day" },
+  });
+  const shifted = shiftOnce(todo, { day: 2 }, "chain", {}, null);
+  assert.equal(shifted.window_start, "2026-03-13");
+  assert.equal(shifted.shift_intent.kind, "pinned");
+  assert.equal(shifted.anchor_offset, null);
+});
