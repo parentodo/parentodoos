@@ -268,12 +268,7 @@ extension FamilyDataStore {
         actorUID: String?,
         now: Date
     ) -> [GuideOperationProjection] {
-        let inactiveSubscriptionIDs = Set(
-            activeGuides.flatMap(\.guideSubscriptions)
-                .filter { $0.unsubscribedAt != nil }
-                .map(\.id)
-        )
-        return operations
+        operations
             .filter {
                 $0.projectsGuideTodos && TodoMutationProjectionPolicy.projects(
                     $0,
@@ -285,8 +280,7 @@ extension FamilyDataStore {
                 $0.createdAt == $1.createdAt ? $0.id < $1.id : $0.createdAt < $1.createdAt
             }
             .compactMap { operation in
-                guard let payload = operation.guideCreatePayload,
-                      !inactiveSubscriptionIDs.contains(payload.subscriptionId) else { return nil }
+                guard let payload = operation.guideCreatePayload else { return nil }
                 return GuideOperationProjection(
                     operationID: operation.id,
                     subscriptionID: payload.subscriptionId,
