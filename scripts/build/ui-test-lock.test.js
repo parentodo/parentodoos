@@ -1,0 +1,147 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { execFileSync, spawn, spawnSync } = require("node:child_process");
+const { once } = require("node:events");
+const test = require("node:test");
+
+const LIB = path.join(__dirname, "lib", "ui-test-lock.sh");
+const UDID = "AAAAAAAA-1111-2222-3333-444444444444";
+
+function fixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ui-lock-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  return {
+    root,
+    lock: path.join(root, `parentodo-ui-test-${UDID}`),
+    run(script) {
+      return spawnSync("bash", ["-c", `source '${LIB}'\n${script}`], {
+        encoding: "utf8",
+        timeout: 15000,
+        env: { ...process.env, TMPDIR: root },
+      });
+    },
+  };
+}
+
+function writeStaleLock(f) {
+  const dead = spawnSync("true").pid;
+  fs.mkdirSync(f.lock, { recursive: true });
+  fs.writeFileSync(path.join(f.lock, "pid"), `${dead}\n`);
+  fs.writeFileSync(path.join(f.lock, "start"), "Mon Jan  1 00:00:00 2001\n");
+  return dead;
+}
+
+function holdLock(root) {
+  const fifo = path.join(root, "hold.fifo");
+  execFileSync("mkfifo", [fifo]);
+  const holder = spawn("bash", ["-c",
+    `source '${LIB}'; ui_test_lock_acquire '${UDID}' holder; echo READY; read -r _ < '${fifo}'; ui_test_lock_release '${UDID}'`,
+  ], { env: { ...process.env, TMPDIR: root }, stdio: ["ignore", "pipe", "pipe"] });
+  let stderr = "";
+  holder.stderr.on("data", (chunk) => { stderr += chunk; });
+  const ready = new Promise((resolve, reject) => {
+    let stdout = "";
+    holder.stdout.on("data", (chunk) => { stdout += chunk; if (stdout.includes("READY\n")) resolve(); });
+    holder.on("exit", (code) => reject(new Error(`holder exited ${code} before READY: ${stderr}`)));
+  });
+  return { fifo, holder, ready };
+}
+
+test("acquire then release in the owning shell removes the fresh lock", (t) => {
+  const f = fixture(t);
+  const result = f.run(`ui_test_lock_acquire '${UDID}' owner && ui_test_lock_release '${UDID}' && [ ! -d '${f.lock}' ] && echo GONE`);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /GONE/);
+});
+
+test("release from another shell leaves the owner's lock in place", (t) => {
+  const f = fixture(t);
+  assert.equal(f.run(`ui_test_lock_acquire '${UDID}' owner && echo HELD`).status, 0);
+  assert.ok(fs.existsSync(f.lock));
+
+  const foreign = f.run(`ui_test_lock_release '${UDID}' && [ -d '${f.lock}' ] && echo STILL_HELD`);
+  assert.equal(foreign.status, 0, foreign.stderr);
+  assert.match(foreign.stdout, /STILL_HELD/);
+});
+
+test("a live foreign owner refuses a second acquire and releases on its own exit", async (t) => {
+  const f = fixture(t);
+  const holder = holdLock(f.root);
+  t.after(() => holder.holder.kill("SIGKILL"));
+  await holder.ready;
+
+  const denied = f.run(`ui_test_lock_acquire '${UDID}' second`);
+  assert.equal(denied.status, 2);
+  assert.match(denied.stderr, /another UI run owns/);
+
+  fs.writeFileSync(holder.fifo, "go\n");
+  await once(holder.holder, "exit");
+  assert.equal(fs.existsSync(f.lock), false);
+});
+
+test("an incomplete owner record is refused and left in place", (t) => {
+  const f = fixture(t);
+  fs.mkdirSync(f.lock, { recursive: true });
+  fs.writeFileSync(path.join(f.lock, "pid"), "1\n");
+
+  const result = f.run(`ui_test_lock_acquire '${UDID}' second`);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /incomplete owner record/);
+  assert.ok(fs.existsSync(f.lock));
+  assert.equal(fs.readFileSync(path.join(f.lock, "pid"), "utf8").trim(), "1");
+});
+
+test("a stale foreign record is refused and left in place", (t) => {
+  const f = fixture(t);
+  const dead = writeStaleLock(f);
+
+  const result = f.run(`ui_test_lock_acquire '${UDID}' second`);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /another UI run owns/);
+  assert.match(result.stderr, /remove .* manually/);
+  assert.equal(fs.readFileSync(path.join(f.lock, "pid"), "utf8").trim(), String(dead));
+  assert.equal(fs.readFileSync(path.join(f.lock, "start"), "utf8").trim(), "Mon Jan  1 00:00:00 2001");
+});
+
+test("a foreign live pid with a mismatched start is still refused", (t) => {
+  const f = fixture(t);
+  fs.mkdirSync(f.lock, { recursive: true });
+  fs.writeFileSync(path.join(f.lock, "pid"), `${process.pid}\n`);
+  fs.writeFileSync(path.join(f.lock, "start"), "Mon Jan  1 00:00:00 2001\n");
+
+  const result = f.run(`ui_test_lock_acquire '${UDID}' second`);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /another UI run owns/);
+  assert.equal(fs.readFileSync(path.join(f.lock, "pid"), "utf8").trim(), String(process.pid));
+});
+
+test("two callers facing a stale foreign record both refuse and leave it in place", async (t) => {
+  const f = fixture(t);
+  const dead = writeStaleLock(f);
+
+  const callers = [0, 1].map(() => spawn("bash", ["-c",
+    `source '${LIB}'; ui_test_lock_acquire '${UDID}' caller`,
+  ], { env: { ...process.env, TMPDIR: f.root }, stdio: ["ignore", "pipe", "pipe"] }));
+  const exits = await Promise.all(callers.map((child) => once(child, "exit").then(([code]) => code)));
+
+  assert.deepEqual(exits, [2, 2]);
+  assert.equal(fs.readFileSync(path.join(f.lock, "pid"), "utf8").trim(), String(dead));
+  assert.equal(fs.readFileSync(path.join(f.lock, "start"), "utf8").trim(), "Mon Jan  1 00:00:00 2001");
+  assert.deepEqual(fs.readdirSync(f.root).filter((name) => name.includes(".reclaim.")), []);
+});
+
+test("every UI execution entry point sources and uses the shared lock", () => {
+  const entries = [
+    path.join(__dirname, "xcodebuild-test.sh"),
+    path.join(__dirname, "lib", "test-passes.sh"),
+    path.join(__dirname, "..", "..", ".agents", "skills", "verify-onboarding", "scripts", "verify-onboarding.sh"),
+  ];
+  for (const entry of entries) {
+    const source = fs.readFileSync(entry, "utf8");
+    assert.match(source, /ui-test-lock\.sh/, `${entry} does not source the shared lock`);
+    assert.match(source, /ui_test_lock_acquire/, `${entry} does not acquire the shared lock`);
+    assert.match(source, /ui_test_lock_release/, `${entry} does not release the shared lock`);
+  }
+});

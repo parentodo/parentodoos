@@ -23,6 +23,7 @@ PROJECT_ID="parentodo-4e4c6"
 MIN_FREE_GB=8
 KEEP_EMULATORS=false
 RECORDER_PID=""
+UI_LOCK_UDID=""
 REFUSALS=0
 WARNINGS=0
 
@@ -38,20 +39,11 @@ fi
 
 # shellcheck source=../../../scripts/dev/emulator-lib.sh
 source "$REPO_DIR/scripts/dev/emulator-lib.sh"
+source "$REPO_DIR/scripts/build/lib/ui-test-lock.sh"
 EMU_PORT_OFFSET="${EMU_PORT_OFFSET:-0}"
 
 resolve_simulator() {
-  local id="${PARENTODO_SIMULATOR_ID:-}"
-  if [ -n "$id" ]; then
-    if xcrun simctl list devices available | grep -q "($id)"; then
-      printf '%s' "$id"
-      return 0
-    fi
-    return 1
-  fi
-  id=$(xcrun simctl list devices available | awk -F'[()]' '/iPhone 17 Pro \(/ {print $2; exit}')
-  [ -n "$id" ] || return 1
-  printf '%s' "$id"
+  node "$REPO_DIR/scripts/build/ui-test-simulator.js" select "${PARENTODO_SIMULATOR_ID:-}"
 }
 
 derived_data_path() {
@@ -262,6 +254,7 @@ stop_recording() {
 
 cleanup_on_exit() {
   local rc=$?
+  [ -z "${UI_LOCK_UDID:-}" ] || ui_test_lock_release "$UI_LOCK_UDID"
   stop_recording
   if [ "$KEEP_EMULATORS" = true ]; then
     log "keeping the emulator suite; stop it with ./scripts/local-dev.sh --stop"
@@ -305,7 +298,7 @@ run_verification() {
 
   wipe_stores || exit 3
 
-  xcrun simctl boot "$simulator" >/dev/null 2>&1 || true
+  bash "$REPO_DIR/scripts/build/sim-guard.sh" prepare "$simulator" || exit 3
   if xcrun simctl keychain "$simulator" reset >/dev/null 2>&1; then
     log "reset the simulator keychain"
   else
@@ -324,6 +317,9 @@ run_verification() {
   rm -rf "$xcresult"
 
   log "driving ParentodoUITests/$test_id"
+  ui_test_lock_acquire "$simulator" "verify-onboarding" || exit 3
+  UI_LOCK_UDID="$simulator"
+  node "$REPO_DIR/scripts/build/ui-test-simulator.js" prepare "$simulator" || exit 3
   local test_rc=0
   (cd "$IOS_DIR" && xcodebuild test \
     -project Parentodo.xcodeproj \
@@ -334,10 +330,13 @@ run_verification() {
     -resultBundlePath "$xcresult" \
     -only-testing:"ParentodoUITests/$test_id" \
     -parallel-testing-enabled NO \
+    -maximum-concurrent-test-simulator-destinations 1 \
     CODE_SIGN_IDENTITY=- \
     "PARENTODO_EMULATOR_PORT_OFFSET=$EMU_PORT_OFFSET") 2>&1 \
     | tee "$evidence_dir/xcodebuild.log"
   test_rc=${PIPESTATUS[0]}
+  ui_test_lock_release "$UI_LOCK_UDID"
+  UI_LOCK_UDID=""
   stop_recording
   log "xcodebuild rc=$test_rc"
 

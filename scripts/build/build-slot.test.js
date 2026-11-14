@@ -156,7 +156,7 @@ test("a second acquire takes slot 2 with another offset and derived data path", 
   const fixture = makeFixture(t);
   assert.equal(run(fixture, ["acquire", "--simulator", UDID]).status, 0);
 
-  const second = run(fixture, ["acquire", "--simulator", UDID]);
+  const second = run(fixture, ["acquire", "--simulator", OTHER_UDID]);
   assert.equal(second.status, 0, second.stderr);
   const values = parseAssignments(second.stdout);
   assert.equal(values.BUILD_SLOT, "2");
@@ -164,12 +164,13 @@ test("a second acquire takes slot 2 with another offset and derived data path", 
   assert.equal(values.XCODEBUILD_DERIVED_DATA_PATH, derivedPath(fixture, 2));
   assert.notEqual(values.XCODEBUILD_DERIVED_DATA_PATH, derivedPath(fixture, 1));
   assert.equal(readField(fixture, 2, "offset"), "20");
+  assert.equal(readField(fixture, 2, "simulator"), OTHER_UDID);
 });
 
 test("a third acquire at --slots 2 exits 2 and leaves both slots intact", (t) => {
   const fixture = makeFixture(t);
   assert.equal(run(fixture, ["acquire", "--simulator", UDID]).status, 0);
-  assert.equal(run(fixture, ["acquire", "--simulator", UDID]).status, 0);
+  assert.equal(run(fixture, ["acquire", "--simulator", OTHER_UDID]).status, 0);
 
   const third = run(fixture, ["acquire", "--slots", "2", "--simulator", UDID]);
   assert.equal(third.status, 2, third.stdout + third.stderr);
@@ -178,6 +179,17 @@ test("a third acquire at --slots 2 exits 2 and leaves both slots intact", (t) =>
   assert.ok(fs.existsSync(path.join(fixture.stateDir, "slot-1")));
   assert.ok(fs.existsSync(path.join(fixture.stateDir, "slot-2")));
   assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-3")), false);
+});
+
+test("acquire refuses a simulator another live slot already leases", (t) => {
+  const fixture = makeFixture(t);
+  assert.equal(run(fixture, ["acquire", "--simulator", UDID]).status, 0);
+
+  const again = run(fixture, ["acquire", "--simulator", UDID]);
+  assert.equal(again.status, 2, again.stdout + again.stderr);
+  assert.match(again.stderr, /already leased/);
+  assert.equal(again.stdout, "");
+  assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-2")), false);
 });
 
 test("acquire through command substitution leases to the calling shell", (t) => {

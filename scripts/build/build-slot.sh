@@ -265,6 +265,9 @@ cmd_acquire() {
   acquire_lock || exit 2
 
   reclaim_dead_slots "$max"
+  if [ -n "$simulator" ] && slot_field_list "$max" simulator | grep -qx "$simulator"; then
+    echo "build-slot: simulator $simulator is already leased" >&2; exit 2
+  fi
   n="$(lowest_free_slot "$max")" || {
     echo "build-slot: no free build slot, all $max are leased" >&2
     exit 2
@@ -472,7 +475,7 @@ cmd_run() {
   if [ "${1:-}" = "--keep-derived-data" ]; then keep=true; shift; fi
   [ $# -ge 2 ] && [ "$1" = "--" ] || usage_error "run needs -- and a command"
   shift
-  lease="$(cmd_acquire)" || exit $?
+  lease="$(cmd_acquire ${sim:+--simulator} ${sim:+"$sim"})" || exit $?
   eval "$lease"
   export BUILD_SLOT PARENTODO_EMULATOR_PORT_OFFSET
   export PARENTODO_SIMULATOR_ID="${sim:-$PARENTODO_SIMULATOR_ID}" XCODEBUILD_DERIVED_DATA_PATH="${derived:-$XCODEBUILD_DERIVED_DATA_PATH}"

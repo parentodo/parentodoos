@@ -15,6 +15,7 @@
 #
 # Usage:
 #   scripts/build/sim-guard.sh boot <name|udid>
+#   scripts/build/sim-guard.sh prepare <udid>
 #   scripts/build/sim-guard.sh capture <udid> <out.png>
 #   scripts/build/sim-guard.sh shutdown <udid|--stale>
 #   scripts/build/sim-guard.sh status
@@ -161,6 +162,24 @@ cmd_boot() {
   log "booted $target (${udid:-unknown})"
 }
 
+cmd_prepare() {
+  local udid="${1:-}" service
+  [[ "$udid" =~ ^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$ ]] || usage
+  # Reuse the device and its OS data; test runners reset only Auth/Firestore/Keychain.
+  cmd_boot "$udid"
+  simctl bootstatus "$udid" -b || die 1 "boot did not complete for $udid"
+  for service in com.apple.PosterBoard com.apple.chronod; do
+    simctl spawn "$udid" launchctl disable "system/$service" \
+      || die 1 "cannot disable $service on $udid"
+    # disable prevents the next launch; bootout also stops a currently loaded job.
+    if simctl spawn "$udid" launchctl print "system/$service" >/dev/null 2>&1; then
+      simctl spawn "$udid" launchctl bootout "system/$service" \
+        || die 1 "cannot unload $service on $udid"
+    fi
+    log "disabled $service on $udid"
+  done
+}
+
 cmd_capture() {
   local udid="${1:-}" out="${2:-}"
   [ -n "$udid" ] && [ -n "$out" ] || usage
@@ -239,6 +258,7 @@ EOF
 
 case "${1:-}" in
   boot) shift; cmd_boot "$@" ;;
+  prepare) shift; cmd_prepare "$@" ;;
   capture) shift; cmd_capture "$@" ;;
   record) shift; cmd_record "$@" ;;
   shutdown) shift; cmd_shutdown "$@" ;;

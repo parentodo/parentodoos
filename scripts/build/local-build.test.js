@@ -2,7 +2,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { execFileSync, spawn, spawnSync } = require("node:child_process");
+const { once } = require("node:events");
 const test = require("node:test");
 
 const sourcePath = path.join(__dirname, "local-build.sh");
@@ -32,6 +33,7 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = true 
     fs.writeFileSync(path.join(iosDir, "Parentodo", "Resources", "GoogleService-Info.plist"), "{}\n");
   }
   fs.mkdirSync(binDir, { recursive: true });
+  fs.mkdirSync(path.join(root, "tmp"), { recursive: true });
   fs.mkdirSync(path.join(root, "functions"), { recursive: true });
   fs.writeFileSync(path.join(root, "functions", "package.json"), '{"scripts":{"test":"true"}}\n');
   fs.mkdirSync(buildDir, { recursive: true });
@@ -39,12 +41,25 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = true 
   fs.mkdirSync(verifyDir, { recursive: true });
   fs.mkdirSync(toolsDir, { recursive: true });
   fs.copyFileSync(sourcePath, path.join(buildDir, "local-build.sh"));
+  writeExecutable(path.join(buildDir, "sim-guard.sh"),
+    '#!/bin/bash\nexit "${SIM_PREPARE_STUB_RC:-0}"\n');
+  writeExecutable(path.join(buildDir, "ui-test-simulator.js"), [
+    "#!/usr/bin/env node",
+    'const fs = require("node:fs");',
+    'const [mode, arg] = process.argv.slice(2);',
+    'const id = "00000000-0000-0000-0000-000000000001";',
+    'if (process.env.SIM_SELECT_STUB_RC === "1" || (arg && arg !== id)) process.exit(2);',
+    'if (mode === "prepare" && process.env.UI_GATE_LOG) fs.appendFileSync(process.env.UI_GATE_LOG, `prepare ${arg}\\n`);',
+    "console.log(id);",
+    "",
+  ].join("\n"));
   fs.copyFileSync(path.join(__dirname, "build-paths.sh"), path.join(buildDir, "build-paths.sh"));
   fs.writeFileSync(path.join(toolsDir, "validate-siri-artifact.js"),
     'if (process.env.ARTIFACT_GATE_STUB_RC === "1") { console.error("artifact rejected"); process.exit(1); }\n');
   if (fs.existsSync(testPassesPath)) {
     fs.mkdirSync(path.join(buildDir, "lib"), { recursive: true });
     fs.copyFileSync(testPassesPath, path.join(buildDir, "lib", "test-passes.sh"));
+    fs.copyFileSync(path.join(__dirname, "lib", "ui-test-lock.sh"), path.join(buildDir, "lib", "ui-test-lock.sh"));
   }
   writeExecutable(
     path.join(buildDir, "xcodebuild-isolated.sh"),
@@ -207,6 +222,8 @@ exit 0
     xcrunLog: path.join(root, "xcrun.log"),
     xcodegenLog: path.join(root, "xcodegen.log"),
     buildLog: path.join(root, "build.log"),
+    uiGateLog: path.join(root, "ui-gate.log"),
+    tmpDir: path.join(root, "tmp"),
   };
 }
 
@@ -220,8 +237,10 @@ function runLocalBuild(fixture, options = {}) {
     XCRUN_LOG: fixture.xcrunLog,
     XCODEGEN_LOG: fixture.xcodegenLog,
     TEST_TIMEOUT: "1",
+    TMPDIR: fixture.tmpDir,
     DEVELOPMENT_TEAM: "TESTTEAM",
     PARENTODO_SIMULATOR_ID: "00000000-0000-0000-0000-000000000001",
+    UI_GATE_LOG: fixture.uiGateLog,
     ...options.environment,
   };
   if (options.callerPath === undefined) {
@@ -281,6 +300,15 @@ test("local-build does not re-exec when BUILD_SLOT is already set", (t) => {
   assert.equal(xcodebuildCalls(fixture).length, 1);
 });
 
+test("local-build refuses to build when simulator preparation fails", (t) => {
+  const fixture = makeFixture(t);
+  const result = runLocalBuild(fixture, {
+    environment: { SIM_PREPARE_STUB_RC: "1" },
+  });
+  assert.notEqual(result.status, 0);
+  assert.deepEqual(xcodebuildCalls(fixture), []);
+});
+
 test("local-build refuses to generate a project before the Firebase plist exists", (t) => {
   const fixture = makeFixture(t, { withPlist: false });
   const result = runLocalBuild(fixture, { args: ["--skip-preflight"] });
@@ -300,15 +328,17 @@ test("local-build refuses to build when the Firestore rules suite fails", (t) =>
   assert.deepEqual(xcodebuildCalls(fixture), []);
 });
 
-test("local-build requires an explicit simulator and targets only that UDID", (t) => {
+test("local-build selects the iPhone 18 Pro and targets only that UDID", (t) => {
   const fixture = makeFixture(t);
-  const missing = runLocalBuild(fixture, { environment: { PARENTODO_SIMULATOR_ID: "" } });
-  assert.notEqual(missing.status, 0);
-  assert.match(missing.stdout + missing.stderr, /caller-owned simulator UDID/);
+  const refused = runLocalBuild(fixture, { environment: { SIM_SELECT_STUB_RC: "1" } });
+  assert.notEqual(refused.status, 0);
   assert.deepEqual(xcodebuildCalls(fixture), []);
+  const missing = runLocalBuild(fixture, {
+    args: ["--skip-preflight"],
+    environment: { PARENTODO_SIMULATOR_ID: "" },
+  });
+  assert.equal(missing.status, 0, missing.stdout + missing.stderr);
   const id = "00000000-0000-0000-0000-000000000001";
-  const result = runLocalBuild(fixture, { args: ["--skip-preflight"] });
-  assert.equal(result.status, 0, result.stdout + result.stderr);
   const calls = xcodebuildCalls(fixture);
   assert.equal(calls.length, 4);
   const retainedLog = fs.readFileSync(fixture.buildLog, "utf8");
@@ -316,6 +346,9 @@ test("local-build requires an explicit simulator and targets only that UDID", (t
     assert.match(retainedLog, new RegExp(`test-pass:.*Parentodo-${pass}\\.xcresult`));
   }
   assert.match(retainedLog, /final-app-build/);
+  assert.deepEqual(fs.readFileSync(fixture.uiGateLog, "utf8").trim().split("\n"), [
+    `prepare ${id}`,
+  ], "the UI pass re-gates the prepared device");
   assert.ok(calls.every((call) => call.includes(`platform=iOS Simulator,id=${id}`)));
   assert.ok(calls[0].includes("-parallel-testing-enabled NO"));
   assert.ok(calls[1].includes("-parallel-testing-enabled NO"));
@@ -473,6 +506,42 @@ test("local-build captures and validates canonical DerivedData precedence", () =
 test("local-build passes the canonical path to every xcodebuild command", () => {
   assert.equal((fullSource.match(/\bxcodebuild (?:test|build) \\/g) ?? []).length, 3);
   assert.equal((fullSource.match(/-derivedDataPath "\$DERIVED_DATA_PATH"/g) ?? []).length, 3);
+});
+
+test("local-build refuses the UI pass while another UI run owns the device", async (t) => {
+  const fixture = makeFixture(t);
+  const udid = "00000000-0000-0000-0000-000000000001";
+  const lock = path.join(fixture.tmpDir, `parentodo-ui-test-${udid}`);
+  const fifo = path.join(fixture.root, "hold.fifo");
+  execFileSync("mkfifo", [fifo]);
+  const lib = path.join(fixture.root, "scripts", "build", "lib", "ui-test-lock.sh");
+  const holder = spawn("bash", ["-c",
+    `source '${lib}'; ui_test_lock_acquire '${udid}' holder; echo READY; read -r _ < '${fifo}'; ui_test_lock_release '${udid}'`,
+  ], { env: { ...process.env, TMPDIR: fixture.tmpDir }, stdio: ["ignore", "pipe", "pipe"] });
+  t.after(() => holder.kill("SIGKILL"));
+  let stderr = "";
+  holder.stderr.on("data", (chunk) => { stderr += chunk; });
+  const ready = new Promise((resolve, reject) => {
+    let stdout = "";
+    holder.stdout.on("data", (chunk) => { stdout += chunk; if (stdout.includes("READY\n")) resolve(); });
+    holder.on("exit", (code) => reject(new Error(`holder exited ${code} before READY: ${stderr}`)));
+  });
+  await ready;
+
+  const denied = runLocalBuild(fixture, { args: ["--skip-preflight"] });
+  assert.notEqual(denied.status, 0);
+  const before = xcodebuildCalls(fixture);
+  assert.ok(before.length >= 2, "the unit and integration passes must still run");
+  assert.ok(before.every((call) => !call.includes("-scheme ParentodoUITests")), "the UI pass started while the device was locked");
+  assert.ok(fs.existsSync(lock), "the foreign lock was removed");
+
+  fs.writeFileSync(fifo, "go\n");
+  await once(holder, "exit");
+
+  const allowed = runLocalBuild(fixture, { args: ["--skip-preflight"] });
+  assert.equal(allowed.status, 0, allowed.stdout + allowed.stderr);
+  assert.ok(xcodebuildCalls(fixture).some((call) => call.includes("-scheme ParentodoUITests")), "the UI pass never ran after release");
+  assert.equal(fs.existsSync(lock), false, "the UI pass did not release the lock");
 });
 
 test("local-build regenerates the Xcode project only when its signature changes", (t) => {

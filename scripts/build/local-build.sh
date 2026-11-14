@@ -83,6 +83,10 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [ "$CLEAN_ONLY" = false ] && { [ "$DEVICE" = false ] || [ "$SKIP_TESTS" = false ]; }; then
+  SIMULATOR_ID="$(node "$SCRIPT_DIR/ui-test-simulator.js" select "$SIMULATOR_ID")" || exit 2
+  export PARENTODO_SIMULATOR_ID="$SIMULATOR_ID"
+fi
 if [[ -z "${BUILD_SLOT:-}" && "${PARENTODO_BUILD_NO_SLOT:-0}" != "1" ]]; then
   exec "$SCRIPT_DIR/build-slot.sh" run --keep-derived-data -- "$SCRIPT_DIR/local-build.sh" ${LOCAL_BUILD_ARGS[@]+"${LOCAL_BUILD_ARGS[@]}"}
 fi
@@ -328,6 +332,9 @@ require_google_service_plist
 regenerate_project_if_stale
 
 # ── Step 1: Run tests (sourced from scripts/build/lib/test-passes.sh) ─────────────
+if [ "$DEVICE" = false ] || [ "$SKIP_TESTS" = false ]; then
+  bash "$SCRIPT_DIR/sim-guard.sh" prepare "$SIMULATOR_ID"
+fi
 source "$SCRIPT_DIR/lib/test-passes.sh"
 
 # ── Step 3: Build ───────────────────────────────────────────────────────────
