@@ -67,7 +67,7 @@ test("an offset without a build slot is refused", (t) => {
   const result = callGuard(lib, { PARENTODO_EMULATOR_PORT_OFFSET: "10" });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /RESULT refused/);
-  assert.match(result.stdout, /without BUILD_SLOT/);
+  assert.match(result.stdout, /does not hold port offset 10/);
 });
 
 test("an offset whose slot was reclaimed is refused", (t) => {
@@ -75,7 +75,7 @@ test("an offset whose slot was reclaimed is refused", (t) => {
   const result = callGuard(lib, { PARENTODO_EMULATOR_PORT_OFFSET: "10", BUILD_SLOT: "1" });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /RESULT refused/);
-  assert.match(result.stdout, /no longer holds port offset 10/);
+  assert.match(result.stdout, /does not hold port offset 10/);
 });
 
 test("an offset leased by a different slot value is refused", (t) => {
