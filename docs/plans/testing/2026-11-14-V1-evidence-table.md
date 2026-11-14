@@ -43,14 +43,24 @@ parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:259  struct Cap
 parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:264      static var openAppWhenRun: Bool { false }
 parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:280      func perform() async throws -> some IntentResult & ProvidesDialog {
 parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:281          let outcome = await FuzzyTodoCaptureFlow.run(request, year: year)
-parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:303  struct CaptureFuzzyTodoToolIntent: AppIntent {
+parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:291  struct CaptureFuzzyTodoToolIntent: AppIntent {
 parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:313      func perform() async throws -> some IntentResult & ProvidesDialog {
 ```
 
+스킬 번들도 Siri 진입 층이다. 도구 선택과 빠진 값 수집을 맡는다.
+
+```swift
+parentodo-ios/Parentodo/Resources/Skills.skillsbundle/Skills/fuzzy-period-capture/SKILL.md:14  applies. Use the Add Todo for a Date Range tool for a period, or the Add Todo
+parentodo-ios/Parentodo/Resources/Skills.skillsbundle/Skills/fuzzy-period-capture/SKILL.md:25  - When a value is missing, ask one short question for the missing value, in the
+parentodo-ios/Parentodo/Resources/Skills.skillsbundle/Skills/fuzzy-period-capture/SKILL.md:27  - When both values are known, call the tool once.
+parentodo-ios/Parentodo/Resources/Skills.skillsbundle/Skills/fuzzy-period-capture/SKILL.md:32  The conversation holds the state. Each new answer adds to the request you
+```
+
 고정 문구 인텐트와 iOS 27.3 `.tool` 인텐트는 같은 `FuzzyTodoCaptureFlow.run`을 호출한다.
-**어느 인텐트로 들어왔는지 남기는 로그 문장은 없다.** `SiriDialog.record` 호출은
-`CaptureFuzzyTodoIntent.swift`의 80, 102, 126, 132, 140, 145줄뿐이고 진입 줄이 없다.
-이 칸은 로그가 아니라 Siri 대화와 인텐트 노출로만 구분해야 한다. 제품 공백은 §3.5에 적었다.
+스킬 번들은 그 앞에서 도구를 고르고 두 턴 값을 모은다. **어느 진입 층으로 들어왔는지 남기는
+로그 문장은 없다.** `SiriDialog.record` 호출은 `CaptureFuzzyTodoIntent.swift`의 80, 102, 126,
+132, 140, 145줄뿐이고 진입 줄이 없다. 이 칸은 로그가 아니라 Siri 대화와 인텐트 노출로만
+구분해야 한다. 제품 공백은 §3.5에 적었다.
 
 ### 3.2 모델 라우트 로그
 
@@ -120,8 +130,8 @@ parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift:238   .accessi
 | ID | 케이스 | 발화 | 기대 분기 | 환경 | 인텐트 진입 | 모델 토큰 | operation ID | receipt ID | Todo ID | Home 제목 | Home 시작 | Home 끝 | 판정 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | K1 | 제목 + 다음 달 중순 | 패런투두에 다음 달 중순에 치과 검진 추가해 줘 | `model=primary`, Todo 1건, 다음 달 11~20일 | UNRUN / UNRUN / UNRUN / UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN |
-| K2 | 제목만 → 기간 답변 | 패런투두에 치과 검진 추가해 줘 → "다음 달 중순" | 1차 `model=question` 또는 무로그(`missingSchedule`). 2차가 같은 인텐트로 이어지는지 미검증. Todo 수는 관찰값 | UNRUN / UNRUN / UNRUN / UNRUN | UNRUN (1차·2차) | UNRUN (1차·2차) | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN |
-| K3 | 기간만 → 제목 답변 | 패런투두에 다음 달 중순 → "치과 검진" | 1차 `model=question` 또는 무로그(`missingTask`). 2차 이어짐 미검증 | UNRUN / UNRUN / UNRUN / UNRUN | UNRUN (1차·2차) | UNRUN (1차·2차) | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN |
+| K2 | 제목만 → 기간 답변 | 패런투두에 치과 검진 추가해 줘 → "다음 달 중순" | 스킬이 값을 모아 한 번 호출하면 `model=primary`. 스킬이 먼저 호출하면 무로그 `missingSchedule`. 준수 여부 미검증 | UNRUN / UNRUN / UNRUN / UNRUN | UNRUN (1차·2차) | UNRUN (1차·2차) | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN |
+| K3 | 기간만 → 제목 답변 | 패런투두에 다음 달 중순 → "치과 검진" | 스킬이 값을 모아 한 번 호출하면 `model=primary`. 스킬이 먼저 호출하면 무로그 `missingTask`. 준수 여부 미검증 | UNRUN / UNRUN / UNRUN / UNRUN | UNRUN (1차·2차) | UNRUN (1차·2차) | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN |
 | K4 | 명시적 연도 | 패런투두에 2027년 3월 중순에 예방접종 추가해 줘 | `model=primary`, Todo 1건, 2027-03-11~2027-03-20 | UNRUN / UNRUN / UNRUN / UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN |
 | K5 | 미지원 반복 | 패런투두에 매주 월요일 청소 추가해 줘 | `model=unsupported-action` 우선. 모델이 기간 없음으로 보면 무로그 질문 분기. Todo 0건 | UNRUN / UNRUN / UNRUN / UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN |
 
@@ -130,8 +140,8 @@ parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift:238   .accessi
 | ID | 케이스 | 발화 | 기대 분기 | 환경 | 인텐트 진입 | 모델 토큰 | operation ID | receipt ID | Todo ID | Home 제목 | Home 시작 | Home 끝 | 판정 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | E1 | title + mid next month | In ParenTodo, add a dentist visit in the middle of next month. | `model=primary`, Todo 1건, 다음 달 11~20일 | UNRUN / UNRUN / UNRUN / UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN |
-| E2 | title only → period answer | In ParenTodo, add a dentist visit. → "the middle of next month" | 1차 `model=question` 또는 무로그(`missingSchedule`). 2차 이어짐 미검증 | UNRUN / UNRUN / UNRUN / UNRUN | UNRUN (1차·2차) | UNRUN (1차·2차) | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN |
-| E3 | period only → title answer | In ParenTodo, the middle of next month. → "a dentist visit" | 1차 `model=question` 또는 무로그(`missingTask`). 2차 이어짐 미검증 | UNRUN / UNRUN / UNRUN / UNRUN | UNRUN (1차·2차) | UNRUN (1차·2차) | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN |
+| E2 | title only → period answer | In ParenTodo, add a dentist visit. → "the middle of next month" | 스킬이 값을 모아 한 번 호출하면 `model=primary`. 스킬이 먼저 호출하면 무로그 `missingSchedule`. 준수 여부 미검증 | UNRUN / UNRUN / UNRUN / UNRUN | UNRUN (1차·2차) | UNRUN (1차·2차) | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN |
+| E3 | period only → title answer | In ParenTodo, the middle of next month. → "a dentist visit" | 스킬이 값을 모아 한 번 호출하면 `model=primary`. 스킬이 먼저 호출하면 무로그 `missingTask`. 준수 여부 미검증 | UNRUN / UNRUN / UNRUN / UNRUN | UNRUN (1차·2차) | UNRUN (1차·2차) | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN |
 | E4 | explicit year | In ParenTodo, add a vaccination in the middle of March 2027. | `model=primary`, Todo 1건, 2027-03-11~2027-03-20 | UNRUN / UNRUN / UNRUN / UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN |
 | E5 | unsupported repeat | In ParenTodo, add cleaning every Monday. | `model=unsupported-action` 우선. 아니면 무로그 질문 분기. Todo 0건 | UNRUN / UNRUN / UNRUN / UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN | UNRUN |
 
