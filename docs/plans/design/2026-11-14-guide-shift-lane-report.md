@@ -43,6 +43,12 @@
 - `ccb73c00` fix(shift): fail closed when a guide anchor cannot resolve
 - `68ce6bae` test(shift): pin the client replay, scope, and anchor guard
 - `60120660` docs(shift): record the adversarial counterexamples and ruling
+- `8b1d2cf3` docs(shift): add the lane DONE-VERIFIED report
+- `d2bf23e4` feat(shift): mirror the server baseline in UTC
+- `e58b4f04` fix(shift): replay the client window from the UTC mirror
+- `a0255189` test(shift): pin the target-rule and UTC baseline parity
+- `a3f3b72e` docs(shift): record the independent review findings
+- `61e787f2` docs(shift): document the UTC mirror for the shift path
 
 ## 검증 (이 세션에서 실행)
 
@@ -50,7 +56,8 @@
 - 서버 pin green: 46 tests, 46 pass, 0 fail (`npm test`: 87 tests, 87 pass).
 - 서버 pin green 증거: `Test run with 46 tests` / `Executed 46 tests`, RESULT=pass.
 - 적대 counterexample pin red: `pin: solo relative month shifts cancel when the intent is none` 1 fail, 수정 후 green.
-- Swift 전체 ScheduleShift*: `EXECUTED=41 RESULT=pass` (Executed 41 tests).
+- Swift 전체 ScheduleShift*: `EXECUTED=41 RESULT=pass` (Executed 41 tests, UTC mirror 이전).
+- 독립 리뷰가 찾은 mirror blocker 2건(target rule, anchor timezone)을 UTC mirror로 수정한 뒤: `EXECUTED=43 RESULT=pass` (Executed 43 tests).
 - Swift pin red (수정 로직만 임시 revert, API 유지): `ScheduleShiftReplayPinTests` 6 assertion failures.
 - Swift pin green (복원): `EXECUTED=9 RESULT=pass` (Executed 9 tests).
 - SwiftLint: 변경한 4개 파일 0 violations.
@@ -62,7 +69,8 @@
 - `commitChainShift`의 `incomplete_guide_anchor` 트랜잭션 경로는 실행으로 검증하지 않았다. 순수 helper `missingAnchorTodoIds`와 클라이언트 guard는 테스트했다.
 - Firebase emulator 통합 테스트(`test:emulator`)는 실행하지 않았다. `dmv2-emulator.integration.test.js`의 chain-order 기대값(pinned seed에서 relative intent)은 현재 코드와 어긋나 보이며 pre-existing으로 분류했다.
 - `school_entry_date` 앵커 기준이 온보딩(Guide school system)과 서버(`birthYear+7` 3월 1일)에서 다르다. 레인 밖(앵커 정책/온보딩)이다.
-- 클라이언트 baseline 해석은 `ScheduleResolver.resolve`(device timezone, `alignedStart`)를 쓴다. 허용 파일 밖이며 production 표시 경로에 호출자가 없다.
+- 클라이언트 baseline은 `ScheduleShiftReplay`(UTC mirror)로 계산한다. 리뷰의 target-rule·timezone blocker는 이 변경으로 해결했다. `ScheduleResolver`는 표시 경로에 남아 있으며 production 호출자가 없다.
 - pinned→relative day 브리지는 시작일만 보존한다. pinned 기간과 baseline 기간이 다르면 종료일이 최대 2일 움직인다.
 - 새 파일 `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreScheduleAnchor.swift`는 SwiftLint 예산(파일 300줄)을 지키기 위해 추가했다. 원래 허용 목록 밖이다.
+- 새 파일 `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftReplay.swift`는 서버 baseline의 UTC mirror다. 같은 이유로 허용 목록 밖이며, `ScheduleResolver`를 shift 경로에 재사용하면 리뷰 blocker가 재발한다.
 - `ScheduleEditViewModel+Execution.swift`의 validation 호출은 anchorDates 없이 서비스를 호출한다(저장 경로 아님, 레인 밖 파일).
