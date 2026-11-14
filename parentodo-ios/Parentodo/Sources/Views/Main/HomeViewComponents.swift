@@ -66,15 +66,12 @@ struct HomeTodoRow: View {
             rowID: rowID,
             memberName: memberName,
             isExpanded: isExpanded,
-            deleteTitle: lifecycleViewModel.softDeleteButtonTitle(for: todo),
             archiveTitle: lifecycleViewModel.secondaryLifecycleButtonTitle(for: todo),
-            canDelete: lifecycleViewModel.canSoftDelete(todo, store: store),
             canArchive: lifecycleViewModel.canPerformSecondaryLifecycleAction(todo, store: store),
             canEdit: todo.guideId == nil,
             onExpand: onExpand,
             onScheduleEdit: onScheduleEdit,
             onEdit: onEdit,
-            onDelete: { lifecycleViewModel.requestSoftDeleteConfirmation(for: todo, store: store) },
             onArchive: {
                 lifecycleViewModel.requestArchiveConfirmation(for: todo)
             },
@@ -248,7 +245,7 @@ struct HomeSelectionHeader: View {
 struct HomeSelectionActionBar: View {
     let isDisabled: Bool
     let onComplete: () -> Void
-    let onDelete: () -> Void
+    let onArchive: () -> Void
 
     var body: some View {
         HStack(spacing: DSSpacing.gapSm) {
@@ -258,9 +255,9 @@ struct HomeSelectionActionBar: View {
                 action: onComplete
             )
             selectionActionButton(
-                title: AppStrings.home("home.lifecycle.delete", defaultValue: "Delete"),
-                identifier: "home-selection-delete",
-                action: onDelete
+                title: AppStrings.home("home.lifecycle.archive", defaultValue: "Archive"),
+                identifier: "home-selection-archive",
+                action: onArchive
             )
         }
         .frame(maxWidth: .infinity)

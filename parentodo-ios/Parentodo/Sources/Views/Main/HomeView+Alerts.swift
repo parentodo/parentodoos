@@ -67,7 +67,7 @@ extension HomeView {
 
     func lifecycleAlerts<Content: View>(_ content: Content) -> some View {
         mutationErrorAlert(
-            permanentDeleteAlert(softDeleteAlert(archiveAlert(content)))
+            permanentDeleteAlert(archiveAlert(content))
         ).alert(
             AppStrings.home("home.alert.error.title", defaultValue: "Lifecycle Error"),
             isPresented: Binding(
@@ -96,31 +96,6 @@ extension HomeView {
             }
         } message: {
             Text(store.mutationError ?? "")
-        }
-    }
-
-    func softDeleteAlert<Content: View>(_ content: Content) -> some View {
-        content.alert(
-            AppStrings.home("home.alert.delete.title", defaultValue: "Delete Todo"),
-            isPresented: Binding(
-                get: { lifecycleViewModel.isSoftDeleteConfirmationPresented },
-                set: { if !$0 { lifecycleViewModel.cancelSoftDeleteConfirmation() } }
-            )
-        ) {
-            Button(AppStrings.common("app.action.cancel", defaultValue: "Cancel"), role: .cancel) {
-                lifecycleViewModel.cancelSoftDeleteConfirmation()
-            }
-            Button(AppStrings.home("home.lifecycle.delete", defaultValue: "Delete"), role: .destructive) {
-                withAnimation(lifecycleDismissal) {
-                    expandedTodoId = nil
-                    lifecycleViewModel.confirmSoftDelete(store: store)
-                }
-            }
-        } message: {
-            Text(AppStrings.home(
-                "home.alert.delete.message",
-                defaultValue: "Moves the selected todo to deleted todos.")
-            )
         }
     }
 

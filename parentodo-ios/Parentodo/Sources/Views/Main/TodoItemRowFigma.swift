@@ -6,15 +6,12 @@ struct TodoItemRowFigma: View {
     let rowID: String
     let memberName: String?
     let isExpanded: Bool
-    let deleteTitle: String
     let archiveTitle: String
-    let canDelete: Bool
     let canArchive: Bool
     let canEdit: Bool
     let onExpand: (() -> Void)?
     let onScheduleEdit: (() -> Void)?
     let onEdit: (() -> Void)?
-    let onDelete: (() -> Void)?
     let onArchive: (() -> Void)?
     let onComplete: (() -> Void)?
     let intervalStatus: IntervalStatus
@@ -27,20 +24,18 @@ struct TodoItemRowFigma: View {
     init(todo: Todo, rowID: String, memberName: String?) {
         self.init(
             todo: todo, displayTitle: nil, rowID: rowID, memberName: memberName, isExpanded: false,
-            deleteTitle: AppStrings.home("home.lifecycle.delete", defaultValue: "Delete"),
             archiveTitle: AppStrings.home("home.lifecycle.archive", defaultValue: "Archive"),
-            canDelete: true, canArchive: true, onExpand: nil, onScheduleEdit: nil,
-            onDelete: nil, onArchive: nil, onComplete: nil, intervalStatus: .unknown, isSaving: false,
+            canArchive: true, onExpand: nil, onScheduleEdit: nil,
+            onArchive: nil, onComplete: nil, intervalStatus: .unknown, isSaving: false,
             isSelectionMode: false, isSelected: false, onToggleSelect: nil
         )
     }
 
     init(
         todo: Todo, displayTitle: String?, rowID: String, memberName: String?, isExpanded: Bool,
-        deleteTitle: String, archiveTitle: String, canDelete: Bool, canArchive: Bool,
+        archiveTitle: String, canArchive: Bool,
         canEdit: Bool = false,
         onExpand: (() -> Void)?, onScheduleEdit: (() -> Void)?, onEdit: (() -> Void)? = nil,
-        onDelete: (() -> Void)?,
         onArchive: (() -> Void)?, onComplete: (() -> Void)?, intervalStatus: IntervalStatus,
         isSaving: Bool = false, isSelectionMode: Bool = false, isSelected: Bool = false,
         reservesBottomBand: Bool = false, onToggleSelect: (() -> Void)? = nil
@@ -50,15 +45,12 @@ struct TodoItemRowFigma: View {
         self.rowID = rowID
         self.memberName = memberName
         self.isExpanded = isExpanded
-        self.deleteTitle = deleteTitle
         self.archiveTitle = archiveTitle
-        self.canDelete = canDelete
         self.canArchive = canArchive
         self.canEdit = canEdit
         self.onExpand = onExpand
         self.onScheduleEdit = onScheduleEdit
         self.onEdit = onEdit
-        self.onDelete = onDelete
         self.onArchive = onArchive
         self.onComplete = onComplete
         self.intervalStatus = intervalStatus
@@ -189,10 +181,10 @@ private extension TodoItemRowFigma {
 
     var expansionPanel: some View {
         TodoExpansionPanelView(
-            memo: todo.memo, deleteTitle: deleteTitle, canDelete: canDelete,
+            memo: todo.memo,
             archiveTitle: archiveTitle, canArchive: canArchive,
             canEdit: canEdit,
-            onDelete: { onDelete?() }, onArchive: { onArchive?() }, onEdit: { onEdit?() },
+            onArchive: { onArchive?() }, onEdit: { onEdit?() },
             onComplete: { onComplete?() },
             intervalStatus: intervalStatus
         )

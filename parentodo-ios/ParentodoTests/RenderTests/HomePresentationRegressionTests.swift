@@ -9,12 +9,9 @@ struct HomeExpandedPanelRegressionTests {
     @MainActor func noImagePanelIsCompact() {
         let panel = TodoExpansionPanelView(
             memo: nil,
-            deleteTitle: "Delete",
-            canDelete: true,
             archiveTitle: "Archive",
             canArchive: true,
             canEdit: true,
-            onDelete: {},
             onArchive: {},
             onEdit: {},
             onComplete: {},
@@ -28,12 +25,9 @@ struct HomeExpandedPanelRegressionTests {
     @MainActor func memoPanelStaysCompact() {
         let panel = TodoExpansionPanelView(
             memo: "Keep the stroller by the door.",
-            deleteTitle: "Delete",
-            canDelete: true,
             archiveTitle: "Archive",
             canArchive: true,
             canEdit: false,
-            onDelete: {},
             onArchive: {},
             onEdit: {},
             onComplete: {},
