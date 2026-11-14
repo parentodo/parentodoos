@@ -121,8 +121,7 @@ struct TodoRepositoryGuideUpgradeIntegrationTests {
         try? await GuideDocumentFixture.delete(guideId: guideId)
     }
     @Test("approved v2 projection is readable, ordered, and carries the approved subscription state")
-    @MainActor
-    func approvedGuideUpgradeProjectionIsReadable() async throws {
+    @MainActor func approvedGuideUpgradeProjectionIsReadable() async throws {
         let fixture = try await AuthenticatedFamilyFixture.make(prefix: "guide-projection", includeChild: true)
         defer { fixture.signOut() }
         let familyId = fixture.familyId
