@@ -96,6 +96,23 @@ test("a non-merge commit after the merge still needs its own receipt", (t) => {
   assert.notEqual(result.status, 0);
 });
 
+test("a lane merging the base keeps needing its own receipt", (t) => {
+  const repo = makeRepo(t);
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "branch", "dev/build");
+  git(repo, "checkout", "-q", "-b", "lane");
+  commit(repo, "lane work");
+  assert.equal(record(repo, `${base}..${git(repo, "rev-parse", "HEAD")}`).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
+  commit(repo, "integration work");
+  git(repo, "checkout", "-q", "lane");
+  commit(repo, "more lane work");
+  git(repo, "merge", "-q", "--no-ff", "-m", "merge dev/build into lane", "dev/build");
+
+  const result = run(repo, ["verify", "HEAD"]);
+  assert.notEqual(result.status, 0, "a lane-side merge must not inherit the base receipt");
+});
+
 test("verify fails with no receipt", (t) => {
   const repo = makeRepo(t);
   const result = run(repo, ["verify"]);
