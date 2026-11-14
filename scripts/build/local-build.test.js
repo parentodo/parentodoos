@@ -2,7 +2,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { execFileSync, spawn, spawnSync } = require("node:child_process");
+const { once } = require("node:events");
 const test = require("node:test");
 
 const sourcePath = path.join(__dirname, "local-build.sh");
@@ -32,6 +33,7 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = true 
     fs.writeFileSync(path.join(iosDir, "Parentodo", "Resources", "GoogleService-Info.plist"), "{}\n");
   }
   fs.mkdirSync(binDir, { recursive: true });
+  fs.mkdirSync(path.join(root, "tmp"), { recursive: true });
   fs.mkdirSync(path.join(root, "functions"), { recursive: true });
   fs.writeFileSync(path.join(root, "functions", "package.json"), '{"scripts":{"test":"true"}}\n');
   fs.mkdirSync(buildDir, { recursive: true });
@@ -57,6 +59,7 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = true 
   if (fs.existsSync(testPassesPath)) {
     fs.mkdirSync(path.join(buildDir, "lib"), { recursive: true });
     fs.copyFileSync(testPassesPath, path.join(buildDir, "lib", "test-passes.sh"));
+    fs.copyFileSync(path.join(__dirname, "lib", "ui-test-lock.sh"), path.join(buildDir, "lib", "ui-test-lock.sh"));
   }
   writeExecutable(
     path.join(buildDir, "xcodebuild-isolated.sh"),
@@ -220,6 +223,7 @@ exit 0
     xcodegenLog: path.join(root, "xcodegen.log"),
     buildLog: path.join(root, "build.log"),
     uiGateLog: path.join(root, "ui-gate.log"),
+    tmpDir: path.join(root, "tmp"),
   };
 }
 
@@ -233,6 +237,7 @@ function runLocalBuild(fixture, options = {}) {
     XCRUN_LOG: fixture.xcrunLog,
     XCODEGEN_LOG: fixture.xcodegenLog,
     TEST_TIMEOUT: "1",
+    TMPDIR: fixture.tmpDir,
     DEVELOPMENT_TEAM: "TESTTEAM",
     PARENTODO_SIMULATOR_ID: "00000000-0000-0000-0000-000000000001",
     UI_GATE_LOG: fixture.uiGateLog,
@@ -501,6 +506,42 @@ test("local-build captures and validates canonical DerivedData precedence", () =
 test("local-build passes the canonical path to every xcodebuild command", () => {
   assert.equal((fullSource.match(/\bxcodebuild (?:test|build) \\/g) ?? []).length, 3);
   assert.equal((fullSource.match(/-derivedDataPath "\$DERIVED_DATA_PATH"/g) ?? []).length, 3);
+});
+
+test("local-build refuses the UI pass while another UI run owns the device", async (t) => {
+  const fixture = makeFixture(t);
+  const udid = "00000000-0000-0000-0000-000000000001";
+  const lock = path.join(fixture.tmpDir, `parentodo-ui-test-${udid}`);
+  const fifo = path.join(fixture.root, "hold.fifo");
+  execFileSync("mkfifo", [fifo]);
+  const lib = path.join(fixture.root, "scripts", "build", "lib", "ui-test-lock.sh");
+  const holder = spawn("bash", ["-c",
+    `source '${lib}'; ui_test_lock_acquire '${udid}' holder; echo READY; read -r _ < '${fifo}'; ui_test_lock_release '${udid}'`,
+  ], { env: { ...process.env, TMPDIR: fixture.tmpDir }, stdio: ["ignore", "pipe", "pipe"] });
+  t.after(() => holder.kill("SIGKILL"));
+  let stderr = "";
+  holder.stderr.on("data", (chunk) => { stderr += chunk; });
+  const ready = new Promise((resolve, reject) => {
+    let stdout = "";
+    holder.stdout.on("data", (chunk) => { stdout += chunk; if (stdout.includes("READY\n")) resolve(); });
+    holder.on("exit", (code) => reject(new Error(`holder exited ${code} before READY: ${stderr}`)));
+  });
+  await ready;
+
+  const denied = runLocalBuild(fixture, { args: ["--skip-preflight"] });
+  assert.notEqual(denied.status, 0);
+  const before = xcodebuildCalls(fixture);
+  assert.ok(before.length >= 2, "the unit and integration passes must still run");
+  assert.ok(before.every((call) => !call.includes("-scheme ParentodoUITests")), "the UI pass started while the device was locked");
+  assert.ok(fs.existsSync(lock), "the foreign lock was removed");
+
+  fs.writeFileSync(fifo, "go\n");
+  await once(holder, "exit");
+
+  const allowed = runLocalBuild(fixture, { args: ["--skip-preflight"] });
+  assert.equal(allowed.status, 0, allowed.stdout + allowed.stderr);
+  assert.ok(xcodebuildCalls(fixture).some((call) => call.includes("-scheme ParentodoUITests")), "the UI pass never ran after release");
+  assert.equal(fs.existsSync(lock), false, "the UI pass did not release the lock");
 });
 
 test("local-build regenerates the Xcode project only when its signature changes", (t) => {

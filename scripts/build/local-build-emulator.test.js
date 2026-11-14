@@ -32,6 +32,7 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = true 
     fs.writeFileSync(path.join(iosDir, "Parentodo", "Resources", "GoogleService-Info.plist"), "{}\n");
   }
   fs.mkdirSync(binDir, { recursive: true });
+  fs.mkdirSync(path.join(root, "tmp"), { recursive: true });
   fs.mkdirSync(path.join(root, "functions"), { recursive: true });
   fs.writeFileSync(path.join(root, "functions", "package.json"), '{"scripts":{"test":"true"}}\n');
   fs.mkdirSync(buildDir, { recursive: true });
@@ -55,6 +56,7 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = true 
   if (fs.existsSync(testPassesPath)) {
     fs.mkdirSync(path.join(buildDir, "lib"), { recursive: true });
     fs.copyFileSync(testPassesPath, path.join(buildDir, "lib", "test-passes.sh"));
+    fs.copyFileSync(path.join(__dirname, "lib", "ui-test-lock.sh"), path.join(buildDir, "lib", "ui-test-lock.sh"));
   }
   writeExecutable(
     path.join(buildDir, "xcodebuild-isolated.sh"),
@@ -201,6 +203,7 @@ exit 0
     iosDir,
     binDir,
     localBuild: path.join(buildDir, "local-build.sh"),
+    tmpDir: path.join(root, "tmp"),
     xcodebuildLog: path.join(root, "xcodebuild.log"),
     xcrunLog: path.join(root, "xcrun.log"),
     xcodegenLog: path.join(root, "xcodegen.log"),
@@ -218,6 +221,7 @@ function runLocalBuild(fixture, options = {}) {
     XCRUN_LOG: fixture.xcrunLog,
     XCODEGEN_LOG: fixture.xcodegenLog,
     TEST_TIMEOUT: "30",
+    TMPDIR: fixture.tmpDir,
     DEVELOPMENT_TEAM: "TESTTEAM",
     PARENTODO_SIMULATOR_ID: "00000000-0000-0000-0000-000000000001",
     ...options.environment,

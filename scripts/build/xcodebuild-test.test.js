@@ -3,7 +3,8 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { execFileSync, spawn, spawnSync } = require("node:child_process");
+const { once } = require("node:events");
 
 const SCRIPT = path.join(__dirname, "xcodebuild-test.sh");
 
@@ -11,6 +12,8 @@ function fixture(testTypes, uiTestTypes = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "xct-fixture-"));
   fs.mkdirSync(path.join(root, "scripts", "build"), { recursive: true });
   fs.copyFileSync(SCRIPT, path.join(root, "scripts", "build", "xcodebuild-test.sh"));
+  fs.mkdirSync(path.join(root, "scripts", "build", "lib"), { recursive: true });
+  fs.copyFileSync(path.join(__dirname, "lib", "ui-test-lock.sh"), path.join(root, "scripts", "build", "lib", "ui-test-lock.sh"));
   fs.writeFileSync(path.join(root, "scripts", "build", "ui-test-simulator.js"), [
     "#!/usr/bin/env node",
     'const [mode, arg] = process.argv.slice(2);',
@@ -59,6 +62,24 @@ function deadPid() {
 
 function uiLock(root, udid = "AAAAAAAA-1111-2222-3333-444444444444") {
   return path.join(root, "tmp", `parentodo-ui-test-${udid}`);
+}
+
+function holdLock(root, udid = "AAAAAAAA-1111-2222-3333-444444444444") {
+  const fifo = path.join(root, "hold.fifo");
+  fs.mkdirSync(path.join(root, "tmp"), { recursive: true });
+  execFileSync("mkfifo", [fifo]);
+  const lib = path.join(root, "scripts", "build", "lib", "ui-test-lock.sh");
+  const holder = spawn("bash", ["-c",
+    `source '${lib}' && ui_test_lock_acquire '${udid}' holder && { echo READY; read -r _ < '${fifo}'; ui_test_lock_release '${udid}'; }`,
+  ], { env: { ...process.env, TMPDIR: path.join(root, "tmp") }, stdio: ["ignore", "pipe", "pipe"] });
+  let stderr = "";
+  holder.stderr.on("data", (chunk) => { stderr += chunk; });
+  const ready = new Promise((resolve, reject) => {
+    let stdout = "";
+    holder.stdout.on("data", (chunk) => { stdout += chunk; if (stdout.includes("READY\n")) resolve(); });
+    holder.on("exit", (code) => reject(new Error(`holder exited ${code} before READY: ${stderr}`)));
+  });
+  return { fifo, holder, ready };
 }
 
 test("counts a Swift Testing suite even when the XCTest summary says zero", () => {
@@ -205,15 +226,14 @@ test("keeps a name-based unit destination working without simulator preparation"
   assert.match(result.stdout, /BUILD_STARTED/);
 });
 
-test("refuses a second direct UI run while another live run owns the simulator", (t) => {
+test("refuses a second direct UI run while another live run owns the simulator", async (t) => {
   const root = fixture(
     { "A.swift": "struct ATests {}\n" },
     { "HomeTodoExpansionUITests.swift": "final class HomeTodoExpansionUITests: LoginUITestBase {}\n" },
   );
-  const lock = uiLock(root);
-  fs.mkdirSync(lock, { recursive: true });
-  fs.writeFileSync(path.join(lock, "pid"), `${process.pid}\n`);
-  t.after(() => fs.rmSync(lock, { recursive: true, force: true }));
+  const lockHolder = holdLock(root);
+  t.after(() => { lockHolder.holder.kill("SIGKILL"); fs.rmSync(root, { recursive: true, force: true }); });
+  await lockHolder.ready;
 
   const result = run(root, [
     "-destination", "platform=iOS Simulator,id=AAAAAAAA-1111-2222-3333-444444444444",
@@ -224,15 +244,35 @@ test("refuses a second direct UI run while another live run owns the simulator",
   assert.doesNotMatch(result.stdout, /BUILD_STARTED/);
 });
 
-test("reclaims a UI lock whose owner pid is dead and releases its own", (t) => {
+test("refuses an incomplete lock record instead of treating it as dead", (t) => {
   const root = fixture(
     { "A.swift": "struct ATests {}\n" },
     { "HomeTodoExpansionUITests.swift": "final class HomeTodoExpansionUITests: LoginUITestBase {}\n" },
   );
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const lock = uiLock(root);
+  fs.mkdirSync(lock, { recursive: true });
+  fs.writeFileSync(path.join(lock, "pid"), `${process.pid}\n`);
+
+  const result = run(root, [
+    "-destination", "platform=iOS Simulator,id=AAAAAAAA-1111-2222-3333-444444444444",
+    "-only-testing:ParentodoUITests/HomeTodoExpansionUITests",
+  ], "#!/bin/bash\necho BUILD_STARTED\necho 'Test run with 1 test'\n");
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stderr, /incomplete owner record/);
+  assert.doesNotMatch(result.stdout, /BUILD_STARTED/);
+});
+
+test("reclaims a UI lock whose complete owner record is dead and releases its own", (t) => {
+  const root = fixture(
+    { "A.swift": "struct ATests {}\n" },
+    { "HomeTodoExpansionUITests.swift": "final class HomeTodoExpansionUITests: LoginUITestBase {}\n" },
+  );
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const lock = uiLock(root);
   fs.mkdirSync(lock, { recursive: true });
   fs.writeFileSync(path.join(lock, "pid"), `${deadPid()}\n`);
-  t.after(() => fs.rmSync(lock, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(lock, "start"), "Mon Jan  1 00:00:00 2001\n");
 
   const result = run(root, [
     "-destination", "platform=iOS Simulator,id=AAAAAAAA-1111-2222-3333-444444444444",

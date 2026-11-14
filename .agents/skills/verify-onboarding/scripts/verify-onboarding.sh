@@ -23,6 +23,7 @@ PROJECT_ID="parentodo-4e4c6"
 MIN_FREE_GB=8
 KEEP_EMULATORS=false
 RECORDER_PID=""
+UI_LOCK_UDID=""
 REFUSALS=0
 WARNINGS=0
 
@@ -38,6 +39,7 @@ fi
 
 # shellcheck source=../../../scripts/dev/emulator-lib.sh
 source "$REPO_DIR/scripts/dev/emulator-lib.sh"
+source "$REPO_DIR/scripts/build/lib/ui-test-lock.sh"
 EMU_PORT_OFFSET="${EMU_PORT_OFFSET:-0}"
 
 resolve_simulator() {
@@ -252,6 +254,7 @@ stop_recording() {
 
 cleanup_on_exit() {
   local rc=$?
+  [ -z "${UI_LOCK_UDID:-}" ] || ui_test_lock_release "$UI_LOCK_UDID"
   stop_recording
   if [ "$KEEP_EMULATORS" = true ]; then
     log "keeping the emulator suite; stop it with ./scripts/local-dev.sh --stop"
@@ -314,6 +317,8 @@ run_verification() {
   rm -rf "$xcresult"
 
   log "driving ParentodoUITests/$test_id"
+  ui_test_lock_acquire "$simulator" "verify-onboarding" || exit 3
+  UI_LOCK_UDID="$simulator"
   node "$REPO_DIR/scripts/build/ui-test-simulator.js" prepare "$simulator" || exit 3
   local test_rc=0
   (cd "$IOS_DIR" && xcodebuild test \
@@ -330,6 +335,8 @@ run_verification() {
     "PARENTODO_EMULATOR_PORT_OFFSET=$EMU_PORT_OFFSET") 2>&1 \
     | tee "$evidence_dir/xcodebuild.log"
   test_rc=${PIPESTATUS[0]}
+  ui_test_lock_release "$UI_LOCK_UDID"
+  UI_LOCK_UDID=""
   stop_recording
   log "xcodebuild rc=$test_rc"
 

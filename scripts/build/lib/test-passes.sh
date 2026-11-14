@@ -1,6 +1,8 @@
 # Sourced by scripts/local-build.sh at Step 1. Runs the three test passes and
 # the coverage gate in the caller's shell, so its variables and traps apply.
 
+source "$SCRIPT_DIR/lib/ui-test-lock.sh"
+
 # ── Step 1: Run tests ───────────────────────────────────────────────────────
 if [ "$SKIP_TESTS" = false ]; then
   # Formal verification gate (TLA+ model checking)
@@ -140,7 +142,11 @@ if [ "$SKIP_TESTS" = false ]; then
     local signing_flags=(CODE_SIGN_IDENTITY=-)
     local scheme_args=(-scheme Parentodo -testPlan Parentodo)
     if [ "$label" = "ui" ]; then
-      node "$SCRIPT_DIR/ui-test-simulator.js" prepare "$SIMULATOR_ID" || return 1
+      ui_test_lock_acquire "$SIMULATOR_ID" "local-build UI pass" || return 1
+      if ! node "$SCRIPT_DIR/ui-test-simulator.js" prepare "$SIMULATOR_ID"; then
+        ui_test_lock_release "$SIMULATOR_ID"
+        return 1
+      fi
       scheme_args=(-scheme ParentodoUITests)
     fi
 
@@ -229,17 +235,21 @@ if [ "$SKIP_TESTS" = false ]; then
         | grep -oE '[0-9]+' | sort -n | tail -1 || true)"
       if [ -z "$executed" ]; then
         log "ERROR: $label tests reported no executed-test count; this pass proves nothing (log: $BUILD_LOG)"
+        ui_test_lock_release "$SIMULATOR_ID"
         return 1
       fi
       if [ "$executed" -eq 0 ]; then
         log "ERROR: $label tests executed 0 tests; a renamed or deleted suite proves nothing (log: $BUILD_LOG)"
+        ui_test_lock_release "$SIMULATOR_ID"
         return 1
       fi
       log "$label tests passed ($((pass_end - pass_start))s, $executed executed)"
+      ui_test_lock_release "$SIMULATOR_ID"
       return 0
     else
       log "$label tests FAILED ($((pass_end - pass_start))s) — last $FAIL_TAIL lines:"
       tail -"$FAIL_TAIL" "$BUILD_LOG"
+      ui_test_lock_release "$SIMULATOR_ID"
       return 1
     fi
   }

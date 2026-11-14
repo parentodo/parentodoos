@@ -2,6 +2,7 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+source "$SCRIPT_DIR/lib/ui-test-lock.sh"
 REPO_TOPLEVEL="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null)"
 if [ -z "$REPO_TOPLEVEL" ]; then REPO_TOPLEVEL="$(cd "$SCRIPT_DIR/../.." && pwd)"; fi
 TESTS_DIR="$REPO_TOPLEVEL/parentodo-ios/ParentodoTests"
@@ -99,20 +100,10 @@ fi
 if [ "$ui_run" = true ]; then
   [ "$destination_count" -eq 1 ] || { echo "xcodebuild-test: UI tests need exactly one iPhone 18 Pro destination" >&2; exit 2; }
   simulator="$(node "$SCRIPT_DIR/ui-test-simulator.js" destination "$destination")" || exit 2
+  ui_test_lock_acquire "$simulator" "xcodebuild-test" || exit 2
+  trap 'ui_test_lock_release "$simulator"' EXIT
   node "$SCRIPT_DIR/ui-test-simulator.js" prepare "$simulator" || exit 2
   xcode_args+=(-parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1)
-  ui_lock="${TMPDIR:-/tmp}/parentodo-ui-test-$simulator"
-  if ! mkdir "$ui_lock" 2>/dev/null; then
-    ui_holder="$(cat "$ui_lock/pid" 2>/dev/null || true)"
-    if [ -z "$ui_holder" ] || kill -0 "$ui_holder" 2>/dev/null; then
-      echo "xcodebuild-test: another UI run owns $simulator${ui_holder:+ (pid $ui_holder)}" >&2
-      exit 2
-    fi
-    rm -rf "$ui_lock"
-    mkdir "$ui_lock" || { echo "xcodebuild-test: cannot lock $simulator" >&2; exit 2; }
-  fi
-  printf '%s\n' "$$" > "$ui_lock/pid"
-  trap 'rm -rf "$ui_lock"' EXIT
 elif [[ "$destination" == *"platform=iOS Simulator"* ]]; then
   simulator=""
   IFS=',' read -r -a destination_fields <<< "$destination"
