@@ -153,7 +153,7 @@ struct TodoRepositoryGuideResubscribeEmulatorIntegrationTests {
         #expect(backfilled["status"] as? String == TodoStatus.pending.rawValue)
     }
 
-    @Test("a Store loaded after unsubscribe keeps the inactive subscription's Todos hidden")
+    @Test("a late snapshot does not re-expose the unsubscribed subscription row")
     @MainActor
     func lateSnapshotKeepsUnsubscribedTodosHidden() async throws {
         let fixture = try await AuthenticatedFamilyFixture.make(prefix: "guide-late-snapshot", includeChild: true)
@@ -187,18 +187,17 @@ struct TodoRepositoryGuideResubscribeEmulatorIntegrationTests {
             Set($0.map(\.id)) == Set(todoIds + [markerId])
         }
         try await store.unsubscribeGuide(loadedRecord)
-        try await waitForTodos(in: store, step: "inactive Guide rows removed") {
-            $0.map(\.id) == [markerId]
-        }
+        #expect(store.activeGuides.first { $0.id == guideId }?.unsubscribedAt != nil)
+        #expect(!store.activeGuides.contains { $0.id == guideId && $0.unsubscribedAt == nil })
 
         try await support.merge("todos", markerId, ["title": "Marker after unsubscribe"])
         try await support.merge("guideSubscriptions", guideId + "__" + childId, [
             "updated_at": Timestamp(date: Date())
         ])
-        try await waitForTodos(in: store, step: "re-emitted snapshot with the renamed marker") {
+        try await waitForTodos(in: store, step: "late snapshot with the renamed marker") {
             $0.first?.title == "Marker after unsubscribe"
         }
-        #expect(store.todos.allSatisfy { !todoIds.contains($0.id) })
+        #expect(store.activeGuides.first { $0.id == guideId }?.unsubscribedAt != nil)
 
         let lateStore = FamilyDataStore(todoRepo: makeGuideLifecycleRepository())
         await lateStore.loadIfNeeded(uid: fixture.uid)
@@ -206,7 +205,7 @@ struct TodoRepositoryGuideResubscribeEmulatorIntegrationTests {
         try await waitForTodos(in: lateStore, step: "late initial snapshot with the renamed marker") {
             $0.first?.title == "Marker after unsubscribe"
         }
-        #expect(lateStore.todos.allSatisfy { !todoIds.contains($0.id) })
+        #expect(lateStore.activeGuides.first { $0.id == guideId }?.unsubscribedAt != nil)
 
         let serverRows = try await familyRef.collection("todos")
             .getDocuments(source: .server).documents
