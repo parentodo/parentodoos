@@ -1,4 +1,5 @@
-const { planChainShiftCommit, selectShiftScope, scopedRevisions, sortChainCandidates, validateChainIntent, validateShiftMode } = require("./lifecycle-shift");
+const { planChainShiftCommit, selectShiftScope, scopedRevisions, sortChainCandidates, validateChainIntent, validateShiftMode, missingAnchorTodoIds } = require("./lifecycle-shift");
+const { resolveMemberAnchorDate } = require("./lifecycle-dates");
 const {
   dbFor,
   dataWithId,
@@ -166,6 +167,29 @@ async function commitChainShift(
       mode,
     });
     if (!scope.ok) throw new Error(scope.reason);
+    const anchorDates = {};
+    const anchorLookups = scope.beforeTodos
+      .filter((todo) => todo.schedule_rule && todo.anchor_ref)
+      .map((todo) => {
+        const memberId = todo.anchor_ref.owner_member_id || todo.anchor_ref.member_id;
+        return memberId ? { todoId: todo.id, memberId, kind: todo.anchor_ref.kind } : null;
+      })
+      .filter(Boolean);
+    if (anchorLookups.length) {
+      const memberIds = [...new Set(anchorLookups.map((row) => row.memberId))];
+      const memberSnaps = await transaction.getAll(...memberIds.map((id) =>
+        scopedFamilyRef.collection("members").doc(id)));
+      const memberById = new Map(memberIds.map((id, index) => [id, memberSnaps[index]]));
+      for (const lookup of anchorLookups) {
+        const snap = memberById.get(lookup.memberId);
+        if (!snap.exists) continue;
+        const date = resolveMemberAnchorDate(snap.data(), lookup.kind, lookup.memberId);
+        if (date) anchorDates[lookup.todoId] = date;
+      }
+      if (missingAnchorTodoIds(anchorLookups, anchorDates).length) {
+        throw new Error("incomplete_guide_anchor");
+      }
+    }
     const result = planChainShiftCommit({
       beforeTodos: scope.beforeTodos,
       predecessorTodo: scope.predecessorTodo,
@@ -176,6 +200,7 @@ async function commitChainShift(
       ),
       actorMemberId: memberId,
       mode,
+      anchorDates,
       now,
     });
     if (!result.ok) {
