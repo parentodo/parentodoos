@@ -257,7 +257,9 @@ cleanup_on_exit() {
   [ -z "${UI_LOCK_UDID:-}" ] || ui_test_lock_release "$UI_LOCK_UDID"
   stop_recording
   # A simulator left Booted blocks the next build-slot lease.
-  if [ -n "${PREPARED_SIMULATOR:-}" ]; then
+  if [ -n "${PREPARED_SIMULATOR:-}" ] && pgrep -f "xcodebuild.*$PREPARED_SIMULATOR" >/dev/null 2>&1; then
+    log "kept simulator $PREPARED_SIMULATOR booted: another xcodebuild uses it"
+  elif [ -n "${PREPARED_SIMULATOR:-}" ]; then
     bash "$REPO_DIR/scripts/build/sim-guard.sh" shutdown "$PREPARED_SIMULATOR" >/dev/null 2>&1 \
       && log "shut down simulator $PREPARED_SIMULATOR" \
       || log "WARN: could not shut down simulator $PREPARED_SIMULATOR"
