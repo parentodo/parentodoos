@@ -5,10 +5,7 @@ extension ScheduleEditViewModel {
         guard beginApply() else { return }
         guard validateDatePickerSelection() else { return abandonApply() }
         guard let shift = liveTodoAndTargetDate(
-            invalidTargetMessage: AppStrings.guides(
-                "schedule.error.invalid_target_date",
-                defaultValue: "The selected schedule date is invalid."
-            )
+            invalidTargetMessage: invalidTargetGuidance
         ) else {
             return abandonApply()
         }
@@ -21,6 +18,13 @@ extension ScheduleEditViewModel {
         ) else {
             return abandonApply()
         }
+        guard shiftedRowsEndOnOrAfterToday(
+            target: shift.live,
+            offset: offset,
+            mode: mode
+        ) else {
+            return abandonApply()
+        }
 
         await applyShift(mode: mode, offset: offset)
         finishShift()
@@ -30,16 +34,17 @@ extension ScheduleEditViewModel {
         guard beginApply() else { return }
         guard validateDatePickerSelection() else { return abandonApply() }
         guard let shift = liveTodoAndTargetDate(
-            invalidTargetMessage: AppStrings.guides(
-                "schedule.error.invalid_target_date",
-                defaultValue: "The selected schedule date is invalid."
-            )
+            invalidTargetMessage: invalidTargetGuidance
         ) else {
             return abandonApply()
         }
 
         isLoading = true
         errorMessage = nil
+        guard resolvedWindowEndsOnOrAfterToday(live: shift.live, targetStart: shift.targetDate) else {
+            setInvalidTargetErrorIfNeeded(invalidTargetGuidance)
+            return abandonApply()
+        }
         await store.applyCustomShift(
             todoId: todo.id,
             newStartDate: shift.targetDate.isoDateString
@@ -72,19 +77,17 @@ extension ScheduleEditViewModel {
             setInvalidTargetErrorIfNeeded(invalidTargetMessage)
             return nil
         }
-        guard resolvedWindowEndsOnOrAfterToday(live: live, targetStart: targetDate) else {
-            setInvalidTargetErrorIfNeeded(AppStrings.guides(
-                "schedule.error.invalid_target_date",
-                defaultValue: "The selected schedule date is invalid."
-            ))
-            return nil
-        }
         return (live, targetDate)
     }
 
-    /// The same civil-window rule the overdue query applies: a window whose end date is
-    /// before today has already passed. Historical Guide rows and existing overdue Todos
-    /// are never rewritten; this gates only a new date the user declares.
+    private var invalidTargetGuidance: String {
+        AppStrings.guides(
+            "schedule.error.invalid_target_date",
+            defaultValue: "The selected schedule date is invalid."
+        )
+    }
+
+    /// Custom Todos move by whole days, so their written end is exactly this end.
     private func resolvedWindowEndsOnOrAfterToday(live: Todo, targetStart: Date) -> Bool {
         guard let duration = try? ScheduleShiftService.daysBetween(live.windowStart, live.windowEnd),
               let targetEnd = try? ScheduleShiftService.addDays(
@@ -94,6 +97,52 @@ extension ScheduleEditViewModel {
             return false
         }
         return targetEnd >= now().isoDateString
+    }
+
+    /// The planner decides where every moved row lands; recomputing the target end
+    /// by day span disagrees with month clamping and ignores chain successors.
+    private func shiftedRowsEndOnOrAfterToday(
+        target: Todo,
+        offset: DateComponents,
+        mode: ShiftMode
+    ) -> Bool {
+        let today = now().isoDateString
+        do {
+            let rows: [Todo]
+            switch mode {
+            case .withChain:
+                rows = try ScheduleShiftService.shiftWithChain(
+                    target: target,
+                    allTodos: store.todos,
+                    offset: offset,
+                    today: today
+                )
+            case .soloRelative:
+                rows = try ScheduleShiftService.shiftSolo(
+                    target: target,
+                    allTodos: store.todos,
+                    offset: offset,
+                    intent: .relative,
+                    today: today
+                )
+            case .soloPinned:
+                rows = try ScheduleShiftService.shiftSolo(
+                    target: target,
+                    allTodos: store.todos,
+                    offset: offset,
+                    intent: .pinned,
+                    today: today
+                )
+            }
+            guard rows.allSatisfy({ $0.windowEnd >= today }) else {
+                setInvalidTargetErrorIfNeeded(invalidTargetGuidance)
+                return false
+            }
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
     }
 
     private func liveTargetDate(live: Todo) -> Date? {
@@ -196,12 +245,18 @@ extension ScheduleEditViewModel {
                 live: shift.live,
                 targetDate: shift.targetDate
             )
-            _ = try ScheduleShiftService.shiftSolo(
+            let changed = try ScheduleShiftService.shiftSolo(
                 target: shift.live,
                 allTodos: store.todos,
                 offset: offset,
                 intent: .relative
             )
+            guard changed.allSatisfy({ $0.windowEnd >= now().isoDateString }) else {
+                errorMessage = invalidTargetGuidance
+                isLoading = false
+                isDismissed = false
+                return false
+            }
             errorMessage = nil
             return true
         } catch {
