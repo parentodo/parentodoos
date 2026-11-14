@@ -203,27 +203,14 @@ managed_emulator_ports() {
   echo "$EMU_AUTH_PORT $EMU_FIRESTORE_PORT $EMU_FUNCTIONS_PORT"
 }
 
-# An exported offset outlives the shell that acquired it. When that shell exits the slot is reclaimed, and the saved
-# variables keep pointing at an offset no lease owns, so two consumers bind the same ports (2026-11-14: a lane started
-# its stack on the offset the gate had leased and the gate refused to start). Refuse the stale env instead.
 require_live_lease() {
   [ -n "${PARENTODO_EMULATOR_PORT_OFFSET:-}" ] || return 0
   [ "${PARENTODO_EMULATORS_ALLOW_STALE_LEASE:-0}" = "1" ] && return 0
-  if [ -z "${BUILD_SLOT:-}" ]; then
-    _emu_log "ERROR: PARENTODO_EMULATOR_PORT_OFFSET=${PARENTODO_EMULATOR_PORT_OFFSET} without BUILD_SLOT; start emulators inside a build-slot lease"
-    return 1
-  fi
-  local state lib_dir
-  lib_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-  state="$("$lib_dir/../build/build-slot.sh" status --json 2>/dev/null || true)"
-  if [ -z "$state" ] || ! printf '%s' "$state" | node -e '
-const state = JSON.parse(require("fs").readFileSync(0, "utf8"));
-const slot = (state.slots || []).find((entry) => String(entry.index) === process.argv[1]);
-process.exit(slot && slot.state === "leased" && String(slot.offset) === process.argv[2] ? 0 : 1);
-' "$BUILD_SLOT" "$PARENTODO_EMULATOR_PORT_OFFSET" 2>/dev/null; then
-    _emu_log "ERROR: build slot ${BUILD_SLOT} no longer holds port offset ${PARENTODO_EMULATOR_PORT_OFFSET}; the lease was reclaimed or released. Re-acquire a slot before starting emulators."
-    return 1
-  fi
+  local state
+  state="$("$(dirname -- "${BASH_SOURCE[0]}")/../build/build-slot.sh" status --json 2>/dev/null || true)"
+  printf '%s' "$state" | node -e 'const s=JSON.parse(require("fs").readFileSync(0,"utf8"));const x=(s.slots||[]).find(e=>String(e.index)===process.argv[1]);process.exit(x&&x.state==="leased"&&String(x.offset)===process.argv[2]?0:1)' "${BUILD_SLOT:-0}" "$PARENTODO_EMULATOR_PORT_OFFSET" 2>/dev/null && return 0
+  _emu_log "ERROR: build slot ${BUILD_SLOT:-?} does not hold port offset ${PARENTODO_EMULATOR_PORT_OFFSET} (lease reclaimed or released); re-acquire a slot before starting emulators"
+  return 1
 }
 
 _emu_write_config() {
