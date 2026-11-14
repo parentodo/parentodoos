@@ -170,7 +170,7 @@ final class ScheduleShiftReplayPinTests: XCTestCase {
     }
 
     func test_targetRuleBaselineMatchesTheServer() throws {
-        let anchor = try XCTUnwrap(CivilDatePolicy.parse("2016-06-01"))
+        let anchor = try XCTUnwrap(CivilDatePolicy.parse("2016-06-15"))
         let rule = ScheduleRule(
             distance: DateComponents(year: 8),
             target: DateComponents(day: 10),
@@ -194,12 +194,19 @@ final class ScheduleShiftReplayPinTests: XCTestCase {
     }
 
     func test_baselineReadsTheAnchorInUTC() throws {
-        let anchor = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-02-28T15:00:00Z"))
+        let anchor = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-03-01T00:30:00Z"))
         let rule = ScheduleRule(distance: DateComponents(day: 0))
+        let target = makeTodo(windowStart: "2026-03-01", windowEnd: "2026-03-01")
 
         let baseline = ScheduleShiftReplay.baselineWindow(anchor: anchor, rule: rule)
+        let shifted = try shiftChain(
+            target,
+            offset: DateComponents(month: 1),
+            anchorDates: [target.id: anchor]
+        )
 
-        XCTAssertEqual(baseline.windowStart, "2026-02-28")
+        XCTAssertEqual(baseline.windowStart, "2026-03-01")
+        XCTAssertEqual(shifted.windowStart, "2026-04-01")
     }
 
     private func shiftChain(
