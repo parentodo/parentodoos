@@ -43,7 +43,7 @@ private extension HomeView {
                     HomeSelectionActionBar(
                         isDisabled: selectedExistingIds.isEmpty,
                         onComplete: completeSelectedTodos,
-                        onDelete: deleteSelectedTodos
+                        onArchive: archiveSelectedTodos
                     )
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .accessibilityIdentifier("home-selection-action-bar")

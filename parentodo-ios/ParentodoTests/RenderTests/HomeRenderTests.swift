@@ -102,6 +102,13 @@ struct HomeSubComponentsRenderTests {
         #expect(image != nil)
     }
 
+    @Test("Selection action bar renders complete and archive")
+    @MainActor func selectionActionBar() {
+        let view = HomeSelectionActionBar(isDisabled: false, onComplete: {}, onArchive: {})
+        let image = RenderTestHelpers.renderHierarchy(view)
+        #expect(image != nil)
+    }
+
 }
 
 @Suite("ContentsView Render")

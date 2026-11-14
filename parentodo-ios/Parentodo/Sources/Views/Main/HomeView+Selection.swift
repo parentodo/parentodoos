@@ -55,9 +55,9 @@ extension HomeView {
         exitSelectionMode()
     }
 
-    func deleteSelectedTodos() {
-        for id in selectedExistingIds {
-            store.softDeleteTodo(id)
+    func archiveSelectedTodos() {
+        for todo in store.todos where selectedExistingIds.contains(todo.id) && lifecycleViewModel.canArchive(todo) {
+            lifecycleViewModel.archive(todo, store: store)
         }
         exitSelectionMode()
     }
