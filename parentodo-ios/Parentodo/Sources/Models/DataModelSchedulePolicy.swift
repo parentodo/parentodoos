@@ -231,7 +231,7 @@ extension ScheduleShiftService {
         anchorDates: [String: Date]
     ) throws -> ShiftIntent? {
         guard let anchor = anchorDates[todo.id], let rule = todo.scheduleRule else { return nil }
-        let baseline = ScheduleResolver.resolve(anchor: anchor, rule: rule)
+        let baseline = ScheduleShiftReplay.baselineWindow(anchor: anchor, rule: rule)
         guard let currentStart = CivilDatePolicy.parse(todo.windowStart),
               let targetStart = offset.applyingAsSingleTodoOffset(
                 to: currentStart,
@@ -250,7 +250,7 @@ extension ScheduleShiftService {
     ) -> ResolvedWindow? {
         guard let anchor = anchorDates[todo.id], let rule = todo.scheduleRule else { return nil }
         let calendar = CivilDatePolicy.calendar
-        let baseline = ScheduleResolver.resolve(anchor: anchor, rule: rule)
+        let baseline = ScheduleShiftReplay.baselineWindow(anchor: anchor, rule: rule)
         if let portion = rule.windowDuration?.monthPortion {
             guard let baselineStart = CivilDatePolicy.parse(baseline.windowStart),
                   let shiftedMonth = calendar.date(
