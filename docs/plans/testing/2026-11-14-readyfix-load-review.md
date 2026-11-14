@@ -1,0 +1,5 @@
+Verdict: APPROVE
+Reviewed head de5c1b1a (base dev/build 4eb1e4e1). Skill check: remove-ai-slops/programming not installed in this env (only bun skill); documented criteria applied instead - diff is additive fixture data, no deletion-only/tautological/implementation-mirroring tests, production code untouched, no slop violation.
+Fix verified: FamilyDataStoreScheduleShift.swift:264-272 refuses shift when Member anchor unresolved, and the appended child (FamilyDataStoreLoadTests.swift:235-238) uses the memberId in scope plus the same birthDate constant as AuthenticatedFamilyFixture.make(includeChild: true) (AuthenticatedFamilyFixture.swift:34), so the store now matches what the app loads. No assertion weakened; all original #expect lines retained.
+LOW: hardcoded Date(timeIntervalSince1970: 1_704_067_200) duplicates the fixture constant, but it is a project-wide test convention (12+ integration files); fixture exposes no birthDate accessor, so hardcoding is acceptable - optional follow-up: shared constant.
+No other test in this file shifts; toggleTodo/softDelete routes do not resolve anchors and are unaffected by the member list.
