@@ -44,6 +44,7 @@ struct CustomTodoTwoChildEmulatorTests {
         try await verifyIndependentCompletion(
             context: context,
             operationId: operation.id,
+            payload: payload,
             expectedIds: expectedIds
         )
     }
@@ -199,6 +200,7 @@ struct CustomTodoTwoChildEmulatorTests {
     private func verifyIndependentCompletion(
         context: TwoChildContext,
         operationId: String,
+        payload: TodoCustomTodoCreatePayload,
         expectedIds: Set<String>
     ) async throws {
         let firstId = try #require(context.childIds.first.map {
