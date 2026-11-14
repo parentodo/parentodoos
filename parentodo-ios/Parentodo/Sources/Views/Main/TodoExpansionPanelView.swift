@@ -2,12 +2,9 @@ import SwiftUI
 
 struct TodoExpansionPanelView: View {
     let memo: String?
-    let deleteTitle: String
-    let canDelete: Bool
     let archiveTitle: String
     let canArchive: Bool
     let canEdit: Bool
-    let onDelete: () -> Void
     let onArchive: () -> Void
     let onEdit: () -> Void
     let onComplete: () -> Void
@@ -89,26 +86,8 @@ struct TodoExpansionPanelView: View {
     private var actions: some View {
         HStack(spacing: DSSpacing.gapMd) {
             archiveButton
-            deleteButton
             completeButton
         }
-    }
-
-    private var deleteButton: some View {
-        Button(action: onDelete) {
-            Text(deleteTitle)
-                .font(.zenMaru(16, relativeTo: .headline))
-                .foregroundColor(
-                    canDelete ? Color.onboardingError : Color.onboardingError.opacity(0.4)
-                )
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 48)
-                .background(Color.onboardingFillMuted)
-                .clipShape(RoundedRectangle(cornerRadius: DSRadius.panel))
-        }
-        .disabled(!canDelete)
-        .accessibilityLabel(AppStrings.home("home.lifecycle.delete", defaultValue: "Delete"))
-        .accessibilityIdentifier("todo-delete-button")
     }
 
     private var archiveButton: some View {
