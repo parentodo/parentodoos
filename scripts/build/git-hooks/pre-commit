@@ -1,0 +1,19 @@
+#!/bin/sh
+# dev/build is an integration branch: its code arrives as reviewed merges, which pre-merge-commit gates on a receipt.
+# A direct code commit skips that gate entirely and leaves commits no receipt covers, which then refuses every lane's
+# `git merge dev/build`. Docs commits stay allowed.
+set -eu
+
+[ "$(git symbolic-ref --quiet --short HEAD || true)" = "dev/build" ] || exit 0
+if git rev-parse --verify --quiet MERGE_HEAD >/dev/null; then exit 0; fi
+
+staged="$(git diff --cached --name-only)"
+[ -n "$staged" ] || exit 0
+
+code="$(printf '%s\n' "$staged" | grep -v '^docs/' || true)"
+[ -n "$code" ] || exit 0
+
+printf 'pre-commit: dev/build takes reviewed merges only; commit code on a branch and merge it with an APPROVE receipt.\n' >&2
+printf '%s\n' "$code" | head -5 | sed 's/^/pre-commit:   /' >&2
+printf 'pre-commit: --no-verify is the deliberate override, and the receipt then has to cover the range afterwards.\n' >&2
+exit 1

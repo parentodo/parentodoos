@@ -203,6 +203,16 @@ managed_emulator_ports() {
   echo "$EMU_AUTH_PORT $EMU_FIRESTORE_PORT $EMU_FUNCTIONS_PORT"
 }
 
+require_live_lease() {
+  [ "${PARENTODO_EMULATOR_PORT_OFFSET:-0}" = "0" ] && return 0
+  [ "${PARENTODO_EMULATORS_ALLOW_STALE_LEASE:-0}" = "1" ] && return 0
+  local state
+  state="$("$(dirname -- "${BASH_SOURCE[0]}")/../build/build-slot.sh" status --json 2>/dev/null || true)"
+  printf '%s' "$state" | node -e 'const s=JSON.parse(require("fs").readFileSync(0,"utf8"));const x=(s.slots||[]).find(e=>String(e.index)===process.argv[1]);process.exit(x&&x.state==="leased"&&String(x.offset)===process.argv[2]?0:1)' "${BUILD_SLOT:-0}" "$PARENTODO_EMULATOR_PORT_OFFSET" 2>/dev/null && return 0
+  _emu_log "ERROR: build slot ${BUILD_SLOT:-?} does not hold port offset ${PARENTODO_EMULATOR_PORT_OFFSET} (lease reclaimed or released); re-acquire a slot before starting emulators"
+  return 1
+}
+
 _emu_write_config() {
   local repo_dir="$1"
   [ "$EMU_PORT_OFFSET" -eq 0 ] && return 0
@@ -301,6 +311,7 @@ start_or_reuse_emulators() {
   local canonical_repo config_identity
   canonical_repo=$(_emu_canonical_repo_path "$repo_dir") || return 1
   _emu_init_scope "$canonical_repo"
+  require_live_lease || return 1
   config_identity=$(_emu_config_identity "$canonical_repo") || return 1
   _EMU_CURRENT_REPO="$canonical_repo"
   _EMU_CURRENT_CONFIG="$config_identity"
