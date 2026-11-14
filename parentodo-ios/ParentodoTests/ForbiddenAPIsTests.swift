@@ -214,7 +214,7 @@ struct ForbiddenAPIsTests {
     /// interpolation between those static segments. Interpolation at the start,
     /// unbalanced interpolation, or any uppercase, space or punctuation in a
     /// static segment marks the literal as visible copy.
-    static func looksLikeAccessibilityIdentifier(_ literal: String) -> Bool {
+    private static func looksLikeAccessibilityIdentifier(_ literal: String) -> Bool {
         guard !literal.isEmpty else { return false }
         var staticSegments: [String] = []
         var segment = ""
