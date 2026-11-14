@@ -38,7 +38,7 @@ UI 테스트가 시작되기 전에 실패한다. 기존 `UserFlowUITests` 흐�
 |--------|-----------|
 | `scripts/local-build.sh` | 테스트/시뮬레이터 실행 전 `select`로 Pro UDID를 확정하고 `PARENTODO_SIMULATOR_ID`로 고정한 뒤 슬롯을 임대한다. 슬롯 안에서 `sim-guard prepare` 후 테스트를 시작한다. |
 | `scripts/build/lib/test-passes.sh` | UI pass 직전마다 `ui-test-simulator.js prepare`를 다시 호출한다. |
-| `scripts/build/xcodebuild-test.sh` | `--` 뒤 인자까지 파싱한다. UI selector가 있으면 destination 정확히 1개를 요구하고, helper로 destination과 화면을 검증한 뒤 `-parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1`을 덧붙인다. |
+| `scripts/build/xcodebuild-test.sh` | `--` 뒤 인자까지 파싱한다. UI selector가 있으면 destination 정확히 1개를 요구하고, helper로 destination과 화면을 검증한 뒤 `-parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1`을 덧붙인다. 직접 동시 실행은 UDID별 원자 `mkdir` 락으로 거부하고, 비UI name destination은 기존대로 통과시킨다. |
 | `scripts/build/build-slot.sh` | 호출자가 고정한 시뮬레이터를 슬롯에 예약하고, 같은 UDID가 다른 살아있는 슬롯에 있으면 거부한다. |
 | `parentodo-ios/scripts/test.sh` | `local-build.sh`로 위임한다. |
 | `.agents/skills/verify-onboarding/scripts/verify-onboarding.sh` | `select`로 Pro를 확정하고, 부팅 준비와 UI 직전 재검증을 모두 통과해야 `xcodebuild`를 실행한다. |
@@ -46,13 +46,13 @@ UI 테스트가 시작되기 전에 실패한다. 기존 `UserFlowUITests` 흐�
 
 ## 3. 검증
 
-### 3.1 스위트 (head `157e44e`)
+### 3.1 스위트 (head `3ed5f51`)
 
 ```text
 node --test scripts/build/ui-test-simulator.test.js scripts/build/sim-guard-prepare.test.js \
   scripts/build/build-slot.test.js scripts/build/local-build.test.js \
   scripts/build/local-build-emulator.test.js scripts/build/xcodebuild-test.test.js
-tests 99, pass 99, fail 0
+tests 101, pass 101, fail 0
 ```
 
 `bash -n` 통과: `sim-guard.sh`, `local-build.sh`, `xcodebuild-test.sh`, `build-slot.sh`,
@@ -69,6 +69,7 @@ tests 99, pass 99, fail 0
 | build-slot의 동일 UDID 거부 | 1 (duplicate pinned lease) |
 | xcodebuild-test의 UI destination/준비 gate | 8 |
 | local-build의 select/prepare/UI 재검증 | 1 |
+| xcodebuild-test의 직접 UI 락 | 2 (살아있는 보유자 거부, 데드 pid 회수/반납) |
 
 ### 3.3 실제 화면 gate (UDID `01B3A6E4-A435-420A-83AA-778590AE7254`, iOS 27.3)
 
@@ -88,7 +89,7 @@ tests 99, pass 99, fail 0
 
 ## 4. 남은 작업
 
-- 독립 리뷰 보고서와 APPROVE 영수증은 이 보고서 이후 별도 커밋/기록으로 남긴다.
+- 독립 리뷰: `docs/plans/testing/2026-11-14-visible-ui-review.md` (FINAL head `3ed5f51`, APPROVE/CLEAR, MEDIUM 0). 영수증은 이 커밋 이후 `review-receipt.sh record`로 기록한다.
 - 전체 `local-build.sh` UI flow는 이번 레인에서 실행하지 않았다. 공유 슬롯/에뮬레이터
   자원과 다른 레인과의 충돌을 피하기 위한 범위 제한이며, 러너 경계 자체는 위 스위트와
   실제 gate로 검증했다.
@@ -96,4 +97,4 @@ tests 99, pass 99, fail 0
 
 DONE-VERIFIED
 
-Executed 99
+Executed 101
