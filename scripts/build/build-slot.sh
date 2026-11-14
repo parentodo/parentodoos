@@ -6,6 +6,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd -P)"
 source "$SCRIPT_DIR/build-paths.sh"
+source "$SCRIPT_DIR/sim-pool.sh"
 STATE_DIR="${PARENTODO_BUILD_SLOT_STATE_DIR:-/tmp/parentodo-build-slots}"
 LOCK_DIR="$STATE_DIR/lock"
 LOCK_TIMEOUT_SECONDS=30
@@ -108,10 +109,6 @@ resolve_max_slots() {
   printf '%s' "$raw"
 }
 
-valid_udid() {
-  [[ "$1" =~ ^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$ ]]
-}
-
 check_disk() {
   local min_gb="${PARENTODO_BUILD_SLOT_MIN_FREE_GB:-12}" available_kb target
   case "$min_gb" in
@@ -195,29 +192,6 @@ worktree_name() {
     toplevel="$REPO_DIR"
   fi
   basename "$toplevel"
-}
-
-choose_simulator() {
-  local claimed="${1:-}" listing
-  listing="$(xcrun simctl list devices available --json 2>/dev/null || true)"
-  if [ -z "$listing" ]; then
-    return 1
-  fi
-  printf '%s' "$listing" | BUILD_SLOT_CLAIMED_SIMS="$claimed" node -e '
-const chunks = [];
-process.stdin.on("data", (chunk) => chunks.push(chunk));
-process.stdin.on("end", () => {
-  const claimed = new Set((process.env.BUILD_SLOT_CLAIMED_SIMS || "").split(/\s+/).filter(Boolean));
-  const devices = Object.values(JSON.parse(Buffer.concat(chunks).toString("utf8")).devices || {}).flat();
-  const pick = devices.find((device) => device
-    && device.udid
-    && device.state !== "Booted"
-    && (String(device.deviceTypeIdentifier || "").includes("iPhone")
-      || String(device.name || "").startsWith("iPhone"))
-    && !claimed.has(device.udid));
-  if (pick) process.stdout.write(pick.udid);
-});
-'
 }
 
 write_slot() {

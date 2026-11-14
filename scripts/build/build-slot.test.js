@@ -37,6 +37,7 @@ function makeFixture(t) {
   fs.mkdirSync(binDir, { recursive: true });
   fs.copyFileSync(scriptPath, path.join(scripts, "build-slot.sh"));
   fs.copyFileSync(path.join(__dirname, "build-paths.sh"), path.join(scripts, "build-paths.sh"));
+  fs.copyFileSync(path.join(__dirname, "sim-pool.sh"), path.join(scripts, "sim-pool.sh"));
   execFileSync("git", ["init", "-q", repo], { stdio: "ignore" });
   const volume = path.join(root, "build-volume"); fs.mkdirSync(volume, { recursive: true });
   const simctl = path.join(root, "simctl.json");
