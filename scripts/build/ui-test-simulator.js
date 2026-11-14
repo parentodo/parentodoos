@@ -17,9 +17,9 @@ function run(command, args, timeout = 30000) {
 const [mode, requested = ""] = process.argv.slice(2);
 const devices = Object.values(JSON.parse(run("xcrun", ["simctl", "list", "devices", "available", "--json"])).devices).flat();
 const matches = devices.filter((device) =>
-  device.name === "iPhone 18 Pro" && device.isAvailable !== false &&
-  device.deviceTypeIdentifier === "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro");
-if (matches.length !== 1) refuse("exactly one existing iPhone 18 Pro simulator is required");
+  device.name === "iPhone 12" && device.isAvailable !== false &&
+  device.deviceTypeIdentifier === "com.apple.CoreSimulator.SimDeviceType.iPhone-12");
+if (matches.length !== 1) refuse("exactly one existing iPhone 12 simulator is required");
 const simulator = matches[0];
 
 switch (mode) {
@@ -34,10 +34,10 @@ switch (mode) {
   }
   case "select":
   case "prepare": {
-    if (requested && requested !== simulator.udid) refuse(`UI tests require iPhone 18 Pro (${simulator.udid})`);
+    if (requested && requested !== simulator.udid) refuse(`UI tests require iPhone 12 (${simulator.udid})`);
     if (mode === "prepare") {
       if (devices.some((device) => device.state === "Booted" && device.udid !== simulator.udid)) {
-        refuse("another simulator is booted; UI tests require only iPhone 18 Pro");
+        refuse("another simulator is booted; UI tests require only iPhone 12");
       }
       run("bash", [path.join(__dirname, "sim-guard.sh"), "prepare", simulator.udid], 120000);
       run("bash", [path.join(__dirname, "open-simulator-gui.sh")]);
