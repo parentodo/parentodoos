@@ -1,6 +1,7 @@
 import AppIntents
 import Foundation
 
+#if compiler(>=6.4)
 @available(iOS 27.3, *)
 @AppIntent(.tool)
 struct CaptureExactTodoToolIntent: AppIntent {
@@ -84,3 +85,5 @@ struct CaptureExactTodoToolIntent: AppIntent {
         )
     }
 }
+
+#endif
