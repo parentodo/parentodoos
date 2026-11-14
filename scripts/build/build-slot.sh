@@ -31,8 +31,8 @@ usage: build-slot.sh <command> [options]  (--help)
   run [--keep-derived-data] -- <command> [args...]   lease, export the four
       variables, run the command, release; --keep-derived-data keeps DerivedData.
 
-  release [--slot N] [--keep-derived-data]   free this shell's slot, delete its
-      DerivedData unless --keep-derived-data.
+  release [--slot N] [--keep-derived-data]   free this shell's slot and shut its
+      simulator down, delete its DerivedData unless --keep-derived-data.
 
   status [--json]   show every slot as free or leased.
 
@@ -327,7 +327,7 @@ reclaim_derived_data() {
 }
 
 cmd_release() {
-  local slot="" keep=false dir derived reclaimed=0
+  local slot="" keep=false dir derived sim reclaimed=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --slot)
@@ -364,6 +364,9 @@ cmd_release() {
     echo "build-slot: refusing to release slot $slot, a live xcodebuild uses $derived" >&2
     exit 5
   fi
+
+  sim="$(slot_field "$slot" simulator)"
+  release_simulator "$sim" "$slot"
 
   if [ "$keep" = false ] && [ -n "$derived" ]; then
     reclaimed="$(reclaim_derived_data "$slot" "$derived")" || reclaimed=0

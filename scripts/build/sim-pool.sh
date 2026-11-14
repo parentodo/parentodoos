@@ -27,3 +27,37 @@ process.stdin.on("end", () => {
 });
 '
 }
+
+simulator_xcodebuild_pid() {
+  ps -ww -axo pid=,command= 2>/dev/null | awk -v u="$1" '
+    $0 ~ /(^|[[:space:]\/])xcodebuild([[:space:]]|$)/ && index($0, u) { print $1; exit }'
+}
+
+release_simulator() {
+  local udid="$1" slot="$2" pid="" other owner rc out
+  [ -n "$udid" ] || return 0
+  pid="$(simulator_xcodebuild_pid "$udid" || true)"
+  if [ -z "$pid" ]; then
+    for other in "$STATE_DIR"/slot-*/simulator; do
+      [ -f "$other" ] || continue
+      owner="$(basename "$(dirname "$other")")"; owner="${owner#slot-}"
+      [ "$owner" = "$slot" ] && continue
+      [ "$(cat "$other")" = "$udid" ] || continue
+      slot_is_live "$owner" || continue
+      pid="$(slot_field "$owner" owner)"
+      break
+    done
+  fi
+  if [ -n "$pid" ]; then
+    echo "build-slot: kept $udid booted: in use by $pid" >&2
+    return 0
+  fi
+  rc=0
+  out="$(bash "$SCRIPT_DIR/sim-guard.sh" shutdown "$udid" 2>&1)" || rc=$?
+  case "$rc" in
+    0) echo "build-slot: shutdown $udid" >&2 ;;
+    7) ;;
+    *) echo "build-slot: failed to shut down $udid (sim-guard exit $rc): $out" >&2 ;;
+  esac
+  return 0
+}
