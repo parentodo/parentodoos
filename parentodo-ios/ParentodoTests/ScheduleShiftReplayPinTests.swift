@@ -93,8 +93,8 @@ final class ScheduleShiftReplayPinTests: XCTestCase {
     }
 
     func test_chainTiesUseCodepointIDOrder() throws {
-        let target = makeTodo(id: "a", windowStart: "2026-04-10", windowEnd: "2026-04-10")
-        let sibling = makeTodo(id: "B", windowStart: "2026-04-10", windowEnd: "2026-04-10")
+        let target = makeTodo(id: "B", windowStart: "2026-04-10", windowEnd: "2026-04-10")
+        let sibling = makeTodo(id: "a", windowStart: "2026-04-10", windowEnd: "2026-04-10")
 
         let shifted = try ScheduleShiftService.shiftWithChain(
             target: target,
@@ -126,6 +126,47 @@ final class ScheduleShiftReplayPinTests: XCTestCase {
         )
 
         XCTAssertEqual(shifted.map(\.id), ["target"])
+    }
+
+    func test_soloMonthShiftsCancelWhenIntentIsNone() throws {
+        let date = try XCTUnwrap(CivilDatePolicy.parse("2026-01-31"))
+        let target = makeTodo(windowStart: "2026-01-31", windowEnd: "2026-01-31")
+        let anchorDates = [target.id: date]
+
+        let first = try XCTUnwrap(try ScheduleShiftService.shiftSolo(
+            target: target,
+            allTodos: [target],
+            offset: DateComponents(month: 1),
+            intent: .relative,
+            anchorDates: anchorDates
+        ).first)
+        XCTAssertEqual(first.windowStart, "2026-02-28")
+
+        let second = try XCTUnwrap(try ScheduleShiftService.shiftSolo(
+            target: first,
+            allTodos: [first],
+            offset: DateComponents(month: -1),
+            intent: .relative,
+            anchorDates: anchorDates
+        ).first)
+
+        XCTAssertEqual(second.windowStart, "2026-01-31")
+        XCTAssertEqual(second.shiftIntent, .relativeOffset(DateComponents()))
+    }
+
+    func test_missingAnchorTodoIdsFlagsGuideTodosWithoutAnchors() {
+        let target = makeTodo(windowStart: "2026-01-31", windowEnd: "2026-01-31")
+
+        XCTAssertEqual(
+            ScheduleShiftService.missingAnchorTodoIds(in: [target], anchorDates: [:]),
+            [target.id]
+        )
+        XCTAssertTrue(
+            ScheduleShiftService.missingAnchorTodoIds(
+                in: [target],
+                anchorDates: [target.id: Date()]
+            ).isEmpty
+        )
     }
 
     private func shiftChain(
