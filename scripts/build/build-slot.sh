@@ -6,6 +6,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd -P)"
 source "$SCRIPT_DIR/build-paths.sh"
+source "$SCRIPT_DIR/sim-pool.sh"
 STATE_DIR="${PARENTODO_BUILD_SLOT_STATE_DIR:-/tmp/parentodo-build-slots}"
 LOCK_DIR="$STATE_DIR/lock"
 LOCK_TIMEOUT_SECONDS=30
@@ -30,8 +31,8 @@ usage: build-slot.sh <command> [options]  (--help)
   run [--keep-derived-data] -- <command> [args...]   lease, export the four
       variables, run the command, release; --keep-derived-data keeps DerivedData.
 
-  release [--slot N] [--keep-derived-data]   free this shell's slot, delete its
-      DerivedData unless --keep-derived-data.
+  release [--slot N] [--keep-derived-data]   free this shell's slot and shut its
+      simulator down, delete its DerivedData unless --keep-derived-data.
 
   status [--json]   show every slot as free or leased.
 
@@ -106,10 +107,6 @@ resolve_max_slots() {
   raw=$((10#$raw))
   [ "$raw" -ge 1 ] || return 1
   printf '%s' "$raw"
-}
-
-valid_udid() {
-  [[ "$1" =~ ^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$ ]]
 }
 
 check_disk() {
@@ -195,29 +192,6 @@ worktree_name() {
     toplevel="$REPO_DIR"
   fi
   basename "$toplevel"
-}
-
-choose_simulator() {
-  local claimed="${1:-}" listing
-  listing="$(xcrun simctl list devices available --json 2>/dev/null || true)"
-  if [ -z "$listing" ]; then
-    return 1
-  fi
-  printf '%s' "$listing" | BUILD_SLOT_CLAIMED_SIMS="$claimed" node -e '
-const chunks = [];
-process.stdin.on("data", (chunk) => chunks.push(chunk));
-process.stdin.on("end", () => {
-  const claimed = new Set((process.env.BUILD_SLOT_CLAIMED_SIMS || "").split(/\s+/).filter(Boolean));
-  const devices = Object.values(JSON.parse(Buffer.concat(chunks).toString("utf8")).devices || {}).flat();
-  const pick = devices.find((device) => device
-    && device.udid
-    && device.state !== "Booted"
-    && (String(device.deviceTypeIdentifier || "").includes("iPhone")
-      || String(device.name || "").startsWith("iPhone"))
-    && !claimed.has(device.udid));
-  if (pick) process.stdout.write(pick.udid);
-});
-'
 }
 
 write_slot() {
@@ -353,7 +327,7 @@ reclaim_derived_data() {
 }
 
 cmd_release() {
-  local slot="" keep=false dir derived reclaimed=0
+  local slot="" keep=false dir derived sim reclaimed=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --slot)
@@ -390,6 +364,9 @@ cmd_release() {
     echo "build-slot: refusing to release slot $slot, a live xcodebuild uses $derived" >&2
     exit 5
   fi
+
+  sim="$(slot_field "$slot" simulator)"
+  release_simulator "$sim" "$slot"
 
   if [ "$keep" = false ] && [ -n "$derived" ]; then
     reclaimed="$(reclaim_derived_data "$slot" "$derived")" || reclaimed=0

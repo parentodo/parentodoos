@@ -30,6 +30,7 @@
 4. 녹화는 `scripts/dev/record-proof.sh`가 맡는다. 가드에는 `record` 명령이 없고, `sim-guard.sh record`는 그 스크립트를 안내하며 exit 2로 거절한다. `simctl io ... recordVideo`를 직접 부르지 않는다(→ [[screen-proof-recording]]).
 5. 부팅은 `sim-guard.sh boot`로만 한다. `local-build.sh`도 이 명령을 부른다. 부팅 시각, 소유자 PID, 프로세스 시작 시각(`owner_start`)을 `boots/<udid>.stamp`에 남긴다. PID가 재사용되어 시작 시각이 다르면 소유자가 아니다.
 6. 소유자도 살아 있는 슬롯 lease(`held_by`)도 없는 부팅 기기는 `shutdown --stale`로 정리한다. 살아 있는 lease나 스탬프 소유자가 있으면 건드리지 않는다.
+7. 슬롯 lease가 끝나면(`build-slot.sh run` 종료, `release`) 그 슬롯의 시뮬레이터를 Shutdown한다. 살아 있는 xcodebuild가 쓰는 기기는 유지하고 `kept <udid> booted: in use by <pid>`를 남긴다.
 
 ## 명령
 
