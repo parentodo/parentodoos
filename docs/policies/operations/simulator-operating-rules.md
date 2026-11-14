@@ -35,12 +35,32 @@
 
 ```text
 scripts/build/sim-guard.sh boot <name|udid>
+scripts/build/sim-guard.sh prepare <udid>
 scripts/build/sim-guard.sh capture <udid> <out.png>
 scripts/build/sim-guard.sh shutdown <udid|--stale>
 scripts/build/sim-guard.sh status
 ```
 
 `SIMCTL_BIN`으로 simctl 명령을 바꿀 수 있다(기본값 `xcrun simctl`). 테스트는 이 값을 PATH shim으로 바꾼다. 상태는 `${TMPDIR:-/tmp}/parentodo-sim-guard/` 아래에만 쓴다.
+
+## 빌드 시 부하 줄이기 (2026-11-14)
+
+`local-build.sh`는 테스트와 시뮬레이터 빌드 전에 `prepare`를 실행한다.
+UDID로 시뮬레이터를 지정한 `xcodebuild-test.sh`와 온보딩 검증도 같은 준비 절차를 사용한다.
+
+- 선택한 기존 기기를 재사용한다. 이미 부팅돼 있으면 다시 부팅하지 않는다.
+  기기 생성·삭제·전체 초기화는 하지 않는다. OS 설정과 초기 설정 완료 상태를 보존한다.
+- 부팅 완료 후 기기 내부의 `com.apple.PosterBoard`와 `com.apple.chronod`를
+  `launchctl disable`로 제외한다. 이미 로드된 서비스는 `bootout`으로 내린다.
+  명령이 실패하면 빌드도 중단한다. 호스트 macOS 서비스는 변경하지 않는다.
+- UI pass의 Auth·Firestore 데이터 삭제와 Keychain 초기화는 유지한다.
+  Siri·Shortcuts와 진단 로그 서비스는 제외하지 않는다.
+- 배경화면과 위젯 서비스가 없는 상태이므로 해당 시스템 기능을 검증하는 실행에는
+  이 준비 절차를 사용하지 않는다. 복구할 때는 해당 기기 안에서 두 서비스를
+  `launchctl enable system/<서비스 이름>`으로 활성화한 뒤 기기를 다시 부팅한다.
+
+이 절차는 화면 앱을 숨기거나 닫지 않는다. DeviceHub 실행 성공만으로 실제 기기 화면이
+표시됐다고 판정해서는 안 된다.
 
 ## 종료 코드
 
