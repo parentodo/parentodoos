@@ -123,5 +123,8 @@ final class UserFlowUITests: LoginUITestBase {
         assertBackToSchoolTodoSurvivesUnsubscribe(savedGuide)
         resubscribeBackToSchoolGuide(savedGuide)
         assertNoDuplicateBackToSchoolTodos(savedGuide)
+
+        let overdueSeed = try UITestEmulator.seedOverdueTodos()
+        assertRescheduleHandlesOverdueTodo(overdueSeed)
     }
 }
