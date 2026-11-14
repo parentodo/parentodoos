@@ -186,3 +186,103 @@ extension DateComponents {
 extension ShiftIntent {
     var isPinned: Bool { if case .pinned = self { return true }; return false }
 }
+
+extension ScheduleShiftService {
+    static func missingAnchorTodoIds(in todos: [Todo], anchorDates: [String: Date]) -> [String] {
+        todos
+            .filter { $0.scheduleRule != nil && $0.anchorRef != nil && anchorDates[$0.id] == nil }
+            .map(\.id)
+    }
+
+    static func shiftSoloIntent(
+        for todo: Todo,
+        offset: DateComponents,
+        anchorDates: [String: Date]
+    ) throws -> ShiftIntent {
+        if case .relativeOffset(let existing) = todo.shiftIntent ?? .unchanged {
+            return .relativeOffset(existing.addingTodoSchedulingFields(offset))
+        }
+        if case .pinned = todo.shiftIntent ?? .unchanged,
+           let bridged = try relativeIntentFromAnchor(todo: todo, offset: offset, anchorDates: anchorDates) {
+            return bridged
+        }
+        return .relativeOffset(offset)
+    }
+
+    static func applyShiftWindow(
+        _ todo: inout Todo,
+        intent: ShiftIntent,
+        offset: DateComponents,
+        anchorDates: [String: Date]
+    ) throws {
+        if case .relativeOffset(let components) = intent,
+           let window = shiftWindowFromAnchor(todo: todo, offset: components, anchorDates: anchorDates) {
+            todo.windowStart = window.windowStart
+            todo.windowEnd = window.windowEnd
+            return
+        }
+        todo.windowStart = try addOffset(offset, to: todo.windowStart, field: "windowStart")
+        todo.windowEnd = try addOffset(offset, to: todo.windowEnd, field: "windowEnd")
+    }
+
+    private static func relativeIntentFromAnchor(
+        todo: Todo,
+        offset: DateComponents,
+        anchorDates: [String: Date]
+    ) throws -> ShiftIntent? {
+        guard let anchor = anchorDates[todo.id], let rule = todo.scheduleRule else { return nil }
+        let baseline = ScheduleResolver.resolve(anchor: anchor, rule: rule)
+        guard let currentStart = CivilDatePolicy.parse(todo.windowStart),
+              let targetStart = offset.applyingAsSingleTodoOffset(
+                to: currentStart,
+                calendar: CivilDatePolicy.calendar
+              ) else {
+            throw ShiftValidationError.invalidDatePayload(field: "windowStart", value: todo.windowStart)
+        }
+        let days = try daysBetween(baseline.windowStart, CivilDatePolicy.format(targetStart))
+        return .relativeOffset(DateComponents(day: days))
+    }
+
+    private static func shiftWindowFromAnchor(
+        todo: Todo,
+        offset: DateComponents,
+        anchorDates: [String: Date]
+    ) -> ResolvedWindow? {
+        guard let anchor = anchorDates[todo.id], let rule = todo.scheduleRule else { return nil }
+        let calendar = CivilDatePolicy.calendar
+        let baseline = ScheduleResolver.resolve(anchor: anchor, rule: rule)
+        if let portion = rule.windowDuration?.monthPortion {
+            guard let baselineStart = CivilDatePolicy.parse(baseline.windowStart),
+                  let shiftedMonth = calendar.date(
+                    byAdding: DateComponents(year: offset.year, month: offset.month),
+                    to: baselineStart
+                  ) else { return nil }
+            let (portionStart, portionEnd) = ScheduleResolver.resolveMonthPortion(
+                portion: portion,
+                baseDate: shiftedMonth,
+                calendar: calendar
+            )
+            let dayShift = DateComponents(day: (offset.day ?? 0) + (offset.weekOfYear ?? 0) * 7)
+            guard let start = calendar.date(byAdding: dayShift, to: portionStart),
+                  let end = calendar.date(byAdding: dayShift, to: portionEnd) else { return nil }
+            return ResolvedWindow(
+                windowStart: CivilDatePolicy.format(start),
+                windowEnd: CivilDatePolicy.format(end),
+                precision: .monthPortion,
+                dueAt: nil
+            )
+        }
+        guard let startBase = CivilDatePolicy.parse(baseline.windowStart),
+              let endBase = CivilDatePolicy.parse(baseline.windowEnd),
+              let start = offset.applyingAsSingleTodoOffset(to: startBase, calendar: calendar),
+              let end = offset.applyingAsSingleTodoOffset(to: endBase, calendar: calendar) else {
+            return nil
+        }
+        return ResolvedWindow(
+            windowStart: CivilDatePolicy.format(start),
+            windowEnd: CivilDatePolicy.format(end),
+            precision: baseline.precision,
+            dueAt: baseline.precision == .day ? start : nil
+        )
+    }
+}
