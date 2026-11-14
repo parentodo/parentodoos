@@ -32,7 +32,7 @@ struct FamilyDataStoreMemberMutationTests {
         #expect(stats.first?.name == "Member")
     }
 
-    @Test("unsubscribeGuide archives active todos and clears pending upgrade locally")
+    @Test("unsubscribeGuide keeps local Todos and clears the pending upgrade")
     @MainActor func unsubscribeGuideArchivesActiveTodos() async throws {
         let repo = MockTodoRepository()
         let store = FamilyDataStore(todoRepo: repo)
