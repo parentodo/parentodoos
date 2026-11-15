@@ -23,10 +23,20 @@ function digestApp(root) {
   return digest.digest("hex");
 }
 
-try {
+// Skills.skillsc is compiled only by Xcode 27. Intel build Macs run Xcode 26 and cannot produce it;
+// release builds run on Xcode 27, where every check below applies.
+const FIRST_SIRI_SKILLS_XCODE = 2700;
+
+function validate() {
   assert.equal(process.argv.length, 3, "Usage: node validate-siri-artifact.js <Parentodo.app>");
   const appPath = fs.realpathSync(process.argv[2]);
   const sha256 = digestApp(appPath);
+  const info = JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", path.join(appPath, "Info.plist")], { encoding: "utf8" }));
+  assert.equal(info.CFBundleIdentifier, "com.2pac.parentodo.dev", "Unexpected local-build bundle identifier");
+  if (Number(info.DTXcode) < FIRST_SIRI_SKILLS_XCODE) {
+    console.error(`Siri artifact check skipped: built with Xcode ${info.DTXcode}; Siri skills need Xcode 27`);
+    return { appPath, sha256, bundleIdentifier: info.CFBundleIdentifier, xcode: info.DTXcode, xcodeBuild: info.DTXcodeBuild, skipped: "Siri skills need Xcode 27" };
+  }
   const metadataPath = path.join(appPath, "Metadata.appintents");
   for (const relative of [
     "Metadata.appintents/extract.actionsdata",
@@ -37,8 +47,6 @@ try {
     assert.ok(fs.statSync(path.join(appPath, relative)).size > 0, `Missing or empty ${relative}`);
   }
   assert.equal(fs.existsSync(path.join(appPath, "Skills.skillsbundle")), false, "Raw skill bundle was copied instead of compiled");
-  const info = JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", path.join(appPath, "Info.plist")], { encoding: "utf8" }));
-  assert.equal(info.CFBundleIdentifier, "com.2pac.parentodo.dev", "Unexpected local-build bundle identifier");
   const version = JSON.parse(fs.readFileSync(path.join(metadataPath, "version.json"), "utf8"));
   assert.equal(version.toolsVersion, info.DTXcodeBuild, "Metadata and app were built by different Xcode versions");
   const metadata = JSON.parse(fs.readFileSync(path.join(metadataPath, "extract.actionsdata"), "utf8"));
@@ -71,14 +79,18 @@ try {
     );
   }
   assert.equal(digestApp(appPath), sha256, "App changed during validation");
-  console.log(JSON.stringify({
+  return {
     appPath, sha256,
     executableModifiedAt: fs.statSync(path.join(appPath, info.CFBundleExecutable)).mtime.toISOString(),
     bundleIdentifier: info.CFBundleIdentifier,
     xcodeBuild: info.DTXcodeBuild,
     actions: requiredActions, shortcuts: requiredShortcuts, tools: requiredTools,
     skills: requiredSkills, findings: analysis.summary.findingCounts,
-  }, null, 2));
+  };
+}
+
+try {
+  console.log(JSON.stringify(validate(), null, 2));
 } catch (error) {
   console.error(`Siri artifact rejected: ${error.message}`);
   process.exitCode = 1;

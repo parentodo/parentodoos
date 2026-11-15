@@ -20,7 +20,7 @@ function fixture(t) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, contents);
   };
-  write("Info.plist", JSON.stringify({ CFBundleIdentifier: "com.2pac.parentodo.dev", CFBundleExecutable: "Parentodo", DTXcodeBuild: "27C5020n" }));
+  write("Info.plist", JSON.stringify({ CFBundleIdentifier: "com.2pac.parentodo.dev", CFBundleExecutable: "Parentodo", DTXcode: "2730", DTXcodeBuild: "27C5020n" }));
   write("Parentodo", "executable fixture");
   write("Metadata.appintents/version.json", JSON.stringify({ toolsVersion: "27C5020n", version: "3.0" }));
   write("Metadata.appintents/Skills.skillsc", "compiled skill fixture");
@@ -129,3 +129,25 @@ for (const [name, environment] of [
     assert.equal(result.stdout, "");
   });
 }
+
+test("Xcode 26 builds skip the Siri checks and say so in the receipt", (t) => {
+  const f = fixture(t);
+  editJSON(path.join(f.app, "Info.plist"), (v) => { v.DTXcode = "2660"; });
+  fs.rmSync(path.join(f.app, "Metadata.appintents/Skills.skillsc"));
+  const result = run(f);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /Siri artifact check skipped: built with Xcode 2660/);
+  const receipt = JSON.parse(result.stdout);
+  assert.equal(receipt.skipped, "Siri skills need Xcode 27");
+  assert.equal(receipt.xcode, "2660");
+  assert.equal(fs.existsSync(f.commandLog), false);
+});
+
+test("Xcode 26 builds still reject the wrong app identity", (t) => {
+  const f = fixture(t);
+  editJSON(path.join(f.app, "Info.plist"), (v) => { v.DTXcode = "2660"; v.CFBundleIdentifier = "other.app"; });
+  const result = run(f);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Siri artifact rejected:/);
+  assert.equal(result.stdout, "");
+});
