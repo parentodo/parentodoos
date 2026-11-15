@@ -63,6 +63,14 @@ UDID로 시뮬레이터를 지정한 `xcodebuild-test.sh`와 온보딩 검증도
 이 절차는 화면 앱을 숨기거나 닫지 않는다. DeviceHub 실행 성공만으로 실제 기기 화면이
 표시됐다고 판정해서는 안 된다.
 
+`scripts/build/check-ui-simulator-viewer.swift`는 DeviceHub를 먼저 찾는다. DeviceHub는
+Xcode 27에만 들어 있고 arm64 전용이라 Intel Mac에서는 실행되지 않는다. DeviceHub 창이
+없으면 Simulator.app(Xcode 26)으로 대체한다. 대체 경로는 Accessibility 트리만으로 판정한다.
+앱이 숨겨지지 않았고, 제목이 기기 이름인 창이 최소화되지 않았으며, 그 창의 Home과
+Save Screen 버튼이 활성 상태여야 통과한다. 창 목록의 창 이름은 화면 기록 권한이 있어야
+읽히는데 Intel 빌드 Mac에는 그 권한이 없어서, 대체 경로는 창 이름을 비교하지 않는다.
+그래서 대체 경로에서는 창이 다른 데스크톱(Space)에 있어도 통과한다.
+
 ## 종료 코드
 
 | 코드 | 의미 |
