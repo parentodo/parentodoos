@@ -8,8 +8,8 @@ const test = require("node:test");
 const id = "AAAAAAAA-1111-2222-3333-444444444444";
 const duo = "BBBBBBBB-1111-2222-3333-444444444444";
 const pro = {
-  udid: id, name: "iPhone 18 Pro", state: "Booted", isAvailable: true,
-  deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro",
+  udid: id, name: "iPhone 12", state: "Booted", isAvailable: true,
+  deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-12",
 };
 
 function fixture(t, devices = [pro], viewer = true) {
@@ -33,7 +33,7 @@ esac
   });
 }
 
-test("select resolves the existing iPhone 18 Pro and rejects a caller's different device", (t) => {
+test("select resolves the existing iPhone 12 and rejects a caller's different device", (t) => {
   const run = fixture(t);
   assert.equal(run("select").stdout.trim(), id);
   assert.equal(run("select", id).status, 0);
@@ -68,7 +68,7 @@ test("prepare permits the single correct simulator only when its viewer passes",
 for (const destination of [
   `platform=iOS,id=${id}`,
   `platform=iOS Simulator,id=${duo}`,
-  "platform=iOS Simulator,name=iPhone 18 Pro",
+  "platform=iOS Simulator,name=iPhone 12",
   `platform=iOS Simulator,id=${id},id=${duo}`,
 ]) {
   test(`destination refuses an unpinned or different target: ${destination}`, (t) => {
