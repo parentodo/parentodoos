@@ -18,7 +18,7 @@
 
 ```
 /
-├── AGENTS.md          ← GLOSSARY.md가 생기기 전까지 Ubiquitous Language 표가 용어집
+├── AGENTS.md          ← Ubiquitous Language 표는 GLOSSARY.md의 요약
 ├── GLOSSARY.md
 └── docs/adr/
     ├── 0001-<decision>.md
