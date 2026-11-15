@@ -4,7 +4,7 @@
 
 ## 탐색 전에 읽을 것
 
-- **`GLOSSARY.md`** (레포 루트). 아직 없다. 없는 동안에는 루트 `AGENTS.md`의 **Ubiquitous Language** 표가 용어집이다(`Guide`, `Todo`, `Member`).
+- **`GLOSSARY.md`** (레포 루트). 도메인 용어집이다. 루트 `AGENTS.md`의 **Ubiquitous Language** 표는 그 요약이다.
 - **`docs/adr/`**: 작업할 영역에 닿는 ADR을 읽는다. 아직 없다.
 - `docs/adr/`가 생기기 전의 기존 결정 문서:
   - `docs/policies/domain/`: 현재 데이터 모델·도메인 계약
@@ -18,7 +18,7 @@
 
 ```
 /
-├── AGENTS.md          ← GLOSSARY.md가 생기기 전까지 Ubiquitous Language 표가 용어집
+├── AGENTS.md          ← Ubiquitous Language 표는 GLOSSARY.md의 요약
 ├── GLOSSARY.md
 └── docs/adr/
     ├── 0001-<decision>.md
