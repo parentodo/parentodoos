@@ -523,63 +523,11 @@ func signIn() async throws -> ASAuthorization {
 | 항목 | 선택 |
 |------|------|
 | Firestore | Named DB (`parentodo-dev`/`parentodo-prod`). collectionGroup 쿼리 시 컴포짓 인덱스 필수 → [`docs/policies/architecture/software-architecture.md`](../docs/policies/architecture/software-architecture.md) |
-| UI 프레임워크 | SwiftUI |
-| 최소 지원 | iOS 17.0 |
-| Swift 버전 | 6.0 |
-| 프로젝트 생성 | XcodeGen (`project.yml`) |
-| 상태 관리 | `@Observable` (Observation framework) |
 | 데이터 | Firestore (named DB) + 번들 JSON (Guide 정의) |
 | 빌드 자동화 | Fastlane (`fastlane/Fastfile`) |
 | 코드 서명 | Fastlane Match (appstore type) |
 | 개발 배포 | TestFlight (`com.2pac.parentodo.dev`) |
 | 프로덕션 배포 | TestFlight (`com.2pac.parentodo.prod`) → App Store |
-
-## 프로젝트 구조
-
-```
-Parentodo/Sources/
-├── App/
-│   ├── ParentodoApp.swift          # @main 엔트리 포인트
-│   ├── RootView.swift              # 플로우 라우터 (splash→start→onboarding→tutorial→main)
-│   ├── AppState.swift              # 앱 네비게이션 상태 (@Observable)
-│   └── CrashLogger.swift           # 크래시 로깅 (Crashlytics 연동)
-├── Models/
-│   ├── ScheduleResolver.swift      # Guide 일정 resolve 로직
-│   ├── ScheduleRule.swift          # 일정 규칙 정의
-│   ├── ParentodoUser.swift         # 사용자 모델
-│   ├── HardcodedData.swift         # 번들 Guide 정의 데이터
-│   ├── DateSelection.swift         # Fuzzy Date 칩 → ResolvedWindow 변환 (순수 함수)
-│   └── ...                         # AuthResult, CryptoExtensions, AttentionPolicy 등
-├── Store/
-│   ├── FamilyDataStore.swift       # 가족 데이터 스토어 (@Observable)
-│   └── FamilyDataStore*.swift      # 리스너, 세션, 토글, 일정 시프트 확장
-├── Repositories/
-│   ├── AuthRepository.swift        # Firebase Auth
-│   ├── FamilyRepository.swift      # 가족 CRUD (Firestore)
-│   ├── TodoRepository.swift        # 할일 CRUD (Firestore)
-│   ├── UserRepository.swift        # 사용자 CRUD (Firestore)
-│   └── GeoRepository.swift         # 위치 기반 서비스
-├── ViewModels/
-│   ├── HomeViewModel.swift         # 홈 화면
-│   ├── LoginViewModel.swift        # 로그인 (+ MagicLink 확장)
-│   ├── OnboardingFlowViewModel.swift # 온보딩 플로우
-│   ├── SettingViewModel.swift      # 설정
-│   ├── StatusViewModel.swift       # 상태/통계
-│   ├── InviteCodeEntryViewModel.swift # 초대 코드 입력
-│   └── NewEditViewModel.swift      # 새 할일 생성 화면
-└── Views/
-    ├── Auth/                       # LoginView, AppleSignInCoordinator, ATTPromptView
-    ├── Splash/                     # SplashView, StartView
-    ├── Onboarding/                 # ChildCountView, ChildProfileView, GuideSelectionView
-    ├── Tutorial/                   # TutorialView (4페이지 스와이프)
-    ├── Main/                       # MainTabView, HomeView (시간 기반 할일 목록)
-    ├── NewEdit/                    # NewEditView (할일 생성/수정), NewEditChips (SelectableChip)
-    ├── Setting/                    # SettingView (가족, 뷰설정, 플랜)
-    ├── Shared/                     # 공통 UI (BottomActionButton, FeltDoll, ImageAsset)
-    ├── Status/                     # StatusView (진행률, 멤버별 통계)
-    ├── Contents/                   # ContentsView (Guide 브라우징)
-    └── Filter/                     # FilterView (멤버, 시간 카테고리 필터)
-```
 
 ## 화면 플로우
 
