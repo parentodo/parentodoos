@@ -18,7 +18,7 @@ _Avoid_: assignee
 ## 콘텐츠 운영
 
 **Parentodo Admin**:
-Parentodo 운영자와 외부 협력자가 쓰는 내부 운영 툴. 사람은 UI로, AI 에이전트는 MCP/API로 같은 작업을 같은 권한으로 한다.
+Parentodo 운영자와 외부 협력자가 쓰는 내부 운영 툴. 사람이 웹 UI로 작업하고, AI는 그 안의 기능(Guide 초안 작성, 점검, 초벌 번역)으로 돕는다.
 _Avoid_: 백오피스, CMS
 
 **콘텐츠 운영**:
