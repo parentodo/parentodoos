@@ -56,3 +56,17 @@
 | 시뮬레이터 부팅·캡처·녹화 | [[policies/operations/simulator-operating-rules]] |
 | 에이전트 병렬 작업·격리 | [[policies/operations/worktree-rules]] |
 | 깊이 있는 문서 탐색 (도메인·아키텍처·함정) | `docs/INDEX.md` 카테고리 섹션을 먼저 읽고 `[[wikilink]]`로 따라간다 |
+
+## Agent skills
+
+### Issue tracker
+
+이슈는 GitHub Issues(`parentodo/parentodoos`)에서 `gh` CLI로 관리한다. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+기본 5개 라벨(`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`)을 그대로 쓴다. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+single-context: 루트 `GLOSSARY.md` + `docs/adr/`. See `docs/agents/domain.md`.
