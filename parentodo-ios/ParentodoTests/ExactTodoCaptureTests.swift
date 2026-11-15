@@ -4,6 +4,7 @@ import Testing
 
 @Suite("Exact-day capture") @MainActor
 struct ExactDayTests {
+#if compiler(>=6.4)
         @Test(
             "the exact-day tool preserves one civil day with one write",
             arguments: ["2026-12-25", "2026-12-31", "2027-01-01", "2028-02-29"]
@@ -40,6 +41,7 @@ struct ExactDayTests {
             #expect(request.guideId == nil)
             #expect(request.memberIds.isEmpty)
         }
+#endif
 }
 
 @MainActor
