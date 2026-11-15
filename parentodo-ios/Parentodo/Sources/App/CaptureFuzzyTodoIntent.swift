@@ -286,6 +286,7 @@ struct CaptureFuzzyTodoIntent: AppIntent {
     }
 }
 
+#if compiler(>=6.4)
 @available(iOS 27.3, *)
 @AppIntent(.tool)
 struct CaptureFuzzyTodoToolIntent: AppIntent {
@@ -315,3 +316,5 @@ struct CaptureFuzzyTodoToolIntent: AppIntent {
         return .result(dialog: FuzzyTodoCaptureFlow.dialog(for: outcome, spoken: request))
     }
 }
+
+#endif
