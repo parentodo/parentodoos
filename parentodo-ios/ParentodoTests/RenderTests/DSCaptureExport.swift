@@ -16,6 +16,7 @@ enum DSCapture {
     /// widest is `shadow.contentCard`, which reaches 32.8pt below its card.
     static let margin: CGFloat = 36
     static let scale: CGFloat = 3
+    private static let bandHeight: CGFloat = 2000
     /// Layout sizes are compared within two device pixels. SwiftUI rounds a text's own height
     /// up to a pixel and the hosting view rounds the total up again, so a 25.6pt line measures
     /// up to 2/3pt more.
@@ -45,14 +46,19 @@ enum DSCapture {
             .frame(width: canvas.width, height: canvas.height)
             .background(DSColor.surfacePage)
         let controller = host(framed)
-        controller.view.bounds = CGRect(origin: .zero, size: canvas)
+        // The hosting view sits in a container so the window can be shorter than the canvas (see below).
+        let container = UIViewController()
+        container.addChild(controller)
+        container.view.addSubview(controller.view)
+        controller.didMove(toParent: container)
+        controller.view.frame = CGRect(origin: .zero, size: canvas)
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
-        window.frame = controller.view.bounds
+        window.frame = CGRect(origin: .zero, size: canvas)
         window.traitOverrides.userInterfaceStyle = .light
         window.traitOverrides.accessibilityContrast = .normal
         window.traitOverrides.preferredContentSizeCategory = .large
-        window.rootViewController = controller
+        window.rootViewController = container
         window.isHidden = false
         controller.view.setNeedsLayout()
         controller.view.layoutIfNeeded()
@@ -60,10 +66,22 @@ enum DSCapture {
         format.scale = scale
         format.preferredRange = .standard
         // The render server draws the snapshot. `CALayer.render(in:)` drops the far cap of a tiled
-        // 9-slice image, which is how every felt surface is drawn.
-        let image = UIGraphicsImageRenderer(size: canvas, format: format).image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        // 9-slice image, which is how every felt surface is drawn. The render server refuses a window
+        // much over 8000 pixels tall and leaves the image empty, so a tall canvas is drawn in bands.
+        var drawn = true
+        let image = UIGraphicsImageRenderer(size: canvas, format: format).image { context in
+            for top in stride(from: 0, to: canvas.height, by: bandHeight) {
+                let band = CGRect(x: 0, y: 0, width: canvas.width, height: min(bandHeight, canvas.height - top))
+                window.frame = band
+                controller.view.frame = CGRect(x: 0, y: -top, width: canvas.width, height: canvas.height)
+                context.cgContext.saveGState()
+                context.cgContext.translateBy(x: 0, y: top)
+                context.cgContext.clip(to: band)
+                drawn = window.drawHierarchy(in: band, afterScreenUpdates: true) && drawn
+                context.cgContext.restoreGState()
+            }
         }
+        if !drawn { Issue.record("the render server did not draw the snapshot") }
         window.isHidden = true
         return Rendered(image: image, layoutSize: layoutSize)
     }
