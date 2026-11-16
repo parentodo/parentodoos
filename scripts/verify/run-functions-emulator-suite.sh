@@ -58,11 +58,23 @@ for (const [name, value] of Object.entries(config.emulators)) {
     ports[name] = value.port;
   }
 }
-fs.writeFileSync(out, JSON.stringify(config, null, 2));
-fs.writeFileSync(
-  portsFile,
-  `FIRESTORE_PORT=${ports.firestore}\nAUTH_PORT=${ports.auth}\nFUNCTIONS_PORT=${ports.functions}\n`,
-);
+(async () => {
+  // Node's fetch rejects the Fetch spec's blocked ports without connecting.
+  const blocked = [];
+  for (const [name, port] of Object.entries(ports)) {
+    const error = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(2000) }).then(() => null, (e) => e);
+    if (error?.cause?.message === "bad port") blocked.push(`${name}=${port}`);
+  }
+  if (blocked.length) {
+    console.error(`port offset ${offset} puts ${blocked.join(", ")} on a port Node fetch refuses; choose another offset`);
+    process.exit(2);
+  }
+  fs.writeFileSync(out, JSON.stringify(config, null, 2));
+  fs.writeFileSync(
+    portsFile,
+    `FIRESTORE_PORT=${ports.firestore}\nAUTH_PORT=${ports.auth}\nFUNCTIONS_PORT=${ports.functions}\n`,
+  );
+})();
 NODE
 
 # shellcheck disable=SC1090
