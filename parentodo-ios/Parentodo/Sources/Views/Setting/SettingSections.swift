@@ -133,30 +133,37 @@ private struct SettingBirthDateEditSheet: View {
         _date = State(initialValue: member.birthDate ?? Date())
     }
 
+    // Spec §6.12: no Figma frame for this sheet, so it takes the sheet chrome and bottom bar.
     var body: some View {
-        NavigationStack {
-            DatePicker(
-                AppStrings.onboarding("onboarding.child_profile.date.birthday", defaultValue: "Birth date"),
-                selection: $date,
-                in: ...Date(),
-                displayedComponents: .date
-            )
-            .datePickerStyle(.wheel)
-            .labelsHidden()
-            .accessibilityIdentifier("setting-birth-date-picker")
-            .padding(DSSpacing.space16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .navigationTitle(member.name)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(AppStrings.common("app.action.cancel", defaultValue: "Cancel")) { dismiss() }
-                        .accessibilityIdentifier("setting-birth-date-cancel")
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(AppStrings.common("app.action.save", defaultValue: "Save")) { onSave(date); dismiss() }
-                        .accessibilityIdentifier("setting-birth-date-save")
-                }
+        DSBottomSheet(actions: [
+            DSRoleAction(.secondary, DSAction(
+                AppStrings.common("app.action.cancel", defaultValue: "Cancel"),
+                accessibilityIdentifier: "setting-birth-date-cancel"
+            ) { dismiss() }),
+            DSRoleAction(.primary, DSAction(
+                AppStrings.common("app.action.save", defaultValue: "Save"),
+                accessibilityIdentifier: "setting-birth-date-save"
+            ) { onSave(date); dismiss() })
+        ]) {
+            VStack(alignment: .leading, spacing: DSSpacing.space12) {
+                Text(member.name)
+                    .dsText(.titleSection)
+                    .accessibilityAddTraits(.isHeader)
+                DatePicker(
+                    AppStrings.onboarding("onboarding.child_profile.date.birthday", defaultValue: "Birth date"),
+                    selection: $date,
+                    in: ...Date(),
+                    displayedComponents: .date
+                )
+                .datePickerStyle(.wheel)
+                .labelsHidden()
+                .accessibilityIdentifier("setting-birth-date-picker")
+                .frame(maxWidth: .infinity)
             }
+            .padding(.horizontal, DSSpacing.space24)
+            .padding(.top, DSSpacing.space36)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(DSColor.surfacePage)
         }
     }
 }
