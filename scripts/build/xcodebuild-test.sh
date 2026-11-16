@@ -13,13 +13,18 @@ usage() {
 usage:
   xcodebuild-test.sh build -derivedDataPath <path> -destination <dest> [-scheme Parentodo|ParentodoUITests] [-- extra xcodebuild args]
   xcodebuild-test.sh test  -derivedDataPath <path> -destination <dest> -only-testing:Target/Suite [...] [-- extra xcodebuild args]
+  xcodebuild-test.sh check -only-testing:Target/Suite [...]
   xcodebuild-test.sh -destination <dest> -derivedDataPath <path> -only-testing:Target/Suite [...] -- [extra xcodebuild args]
 
-build runs build-for-testing once and records worktree, HEAD and a source digest in <path>/build-once/<Scheme>.record. A second
-build of the same source prints BUILD=reused and does not call xcodebuild. test runs test-without-building against that build and
+build runs build-for-testing once and records worktree, HEAD, a source digest and a build-argument digest in
+<path>/build-once/<Scheme>.record. A second build of the same source and arguments prints BUILD=reused and does not call
+xcodebuild; a destination counts only by platform. A build that calls xcodebuild drops every scheme's record in <path>,
+because both schemes write the same app. test runs test-without-building against that build and
 exits 6 when no build is recorded or the source changed since. Several test runs may share one build; each gets its own RUN_DIR,
 result bundle and xctestrun copy (PARENTODO_EMULATOR_PORT_OFFSET is written into the copy). Build settings (KEY=VALUE) belong to
-build. PARENTODO_TEST_PASS_DERIVED_DATA_PATH=1 also passes -derivedDataPath to test-without-building.
+build. PARENTODO_TEST_PASS_DERIVED_DATA_PATH=1 also passes -derivedDataPath to test-without-building. check only validates
+the selectors (no build, destination or simulator); run it before a wrapper that waits for a simulator. A suite list passed
+as one word (whitespace inside a selector) exits 4 with an array example.
 
 The legacy form (no mode word) builds and tests in one xcodebuild test call. Every mode validates -only-testing suites against the
 real test type names, and fails the run when the log reports zero executed tests. Exit 2 usage, 3 DerivedData in use by a build,
@@ -28,12 +33,22 @@ EOF
 }
 
 mode=legacy
-case "${1:-}" in build|test) mode="$1"; shift ;; esac
+case "${1:-}" in build|test|check) mode="$1"; shift ;; esac
 
 selectors=()
 xcode_args=()
 prev=""
 while [ $# -gt 0 ]; do
+  if [[ "$1" =~ [[:space:]] ]] && [[ "$1" =~ (-only-testing:|ParentodoTests/|ParentodoUITests/) ]]; then
+    {
+      echo "xcodebuild-test: '$1' is a suite list passed as one word; nothing was run."
+      echo "  Pass one -only-testing per suite as separate arguments. In zsh, \$sel does not split; use an array:"
+      echo "    sel=(-only-testing:ParentodoTests/ASuite -only-testing:ParentodoTests/BSuite)"
+      echo "    xcodebuild-test.sh test ... \"\${sel[@]}\""
+      echo "  Check a list before taking a simulator: xcodebuild-test.sh check \"\${sel[@]}\""
+    } >&2
+    exit 4
+  fi
   case "$1" in
     -only-testing:*) selectors+=("${1#-only-testing:}"); xcode_args+=("$1") ;;
     --) shift; continue ;;
@@ -102,6 +117,10 @@ if [ "$mode" = build ]; then
   ui_run=false
 else
   validate_selectors
+fi
+if [ "$mode" = check ]; then
+  echo "SELECTORS=ok COUNT=${#selectors[@]}"
+  exit 0
 fi
 
 dd_path=""
@@ -200,6 +219,18 @@ snapshot_tree() {
   ) | shasum -a 256 | awk '{print $1}'
 }
 
+# Digest of the build arguments. A destination counts only by platform: products are per SDK, not per device.
+build_args_digest() {
+  local arg prev=""
+  for arg in "${xcode_args[@]}"; do
+    if [ "$prev" = "-destination" ]; then
+      arg="$(tr ',' '\n' <<<"$arg" | grep '^platform=' || true)"
+    fi
+    printf '%s\0' "$arg"
+    prev="$arg"
+  done | shasum -a 256 | awk '{print $1}'
+}
+
 record_dir="$dd_path/build-once"
 record="$record_dir/$scheme.record"
 rec() { sed -n "s/^$1=//p" "$record" 2>/dev/null | head -1; }
@@ -230,8 +261,9 @@ if [ "$mode" = build ]; then
   [ "$has_project" -eq 1 ] || xcode_args=(-project "$REPO_TOPLEVEL/parentodo-ios/Parentodo.xcodeproj" "${xcode_args[@]}")
   [ "$has_scheme" -eq 1 ] || xcode_args=(-scheme "$scheme" "${xcode_args[@]}")
   tree="$(snapshot_tree)" || exit 6
+  args="$(build_args_digest)"
   if [ -f "$record" ] && [ "$(rec worktree)" = "$worktree" ] && [ "$(rec head)" = "$head" ] && [ "$(rec tree)" = "$tree" ] \
-    && [ -f "$products/$(rec xctestrun)" ]; then
+    && [ "$(rec args)" = "$args" ] && [ -f "$products/$(rec xctestrun)" ]; then
     echo "BUILD=reused XCTESTRUN=$products/$(rec xctestrun)"
     exit 0
   fi
@@ -239,7 +271,8 @@ if [ "$mode" = build ]; then
     echo "xcodebuild-test: $dd_path is in use by a live xcodebuild; a second build on one DerivedData locks build.db" >&2
     exit 3
   fi
-  rm -f "$record"
+  # Both schemes build the same Debug-iphonesimulator/Parentodo.app, so this build invalidates every scheme's record.
+  rm -f "$record_dir/"*.record
   run_dir="$(mktemp -d "${TMPDIR:-/tmp}/xcodebuild-test.XXXXXX")"
   log="$run_dir/xcodebuild.log"
   echo "RUN_DIR=$run_dir LOG=$log"
@@ -260,6 +293,7 @@ if [ "$mode" = build ]; then
     echo "worktree=$worktree"
     echo "head=$head"
     echo "tree=$tree"
+    echo "args=$args"
     echo "scheme=$scheme"
     echo "xctestrun=$(basename "$xctestrun")"
     echo "built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
