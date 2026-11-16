@@ -14,7 +14,12 @@ extension ScheduleEditViewModel {
     }
 
     var shiftedEndDate: Date? {
-        applyStepperDelta(to: currentEndDate)
+        guard let currentEndDate, let shiftedStartDate else { return nil }
+        return stepperShiftOffset.applyingAsSingleTodoOffset(
+            toWindowEnd: currentEndDate,
+            shiftedStart: shiftedStartDate,
+            calendar: calendar
+        )
     }
 
     var totalDeltaDays: Int {
