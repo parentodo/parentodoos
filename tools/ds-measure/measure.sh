@@ -49,6 +49,7 @@ color.destructive.label|24_new_edit.png|hist 255 442 32 26 3|解除 #FF7171 (D-0
 color.dialog.title|34_frame156.png|hist 40 70 290 96 3|dialog title #7D6E6A 20/32
 color.dialog.button|34_frame156.png|hist 70 400 30 10 2|grey capsule #F7F7F7
 color.dialog.shadow|34_frame156.png|hist 0 300 20 40 4|shadow #B53333@0.13 y7 b20.4 s-7
+color.dialog.scrim|32_iphone13mini.png|hist 0 600 375 100 2|scrim #000000@0.32 over white = #ADADAD
 color.card.shadow|25_main_a.png|hist 0 260 8 200 4|card shadow #4B4B4B@0.16 y4 b20
 color.contents.card.title|15_contents.png|hist 170 124 169 22 3|card title #7D6E6A 18/21.6
 color.filter.check|37_filter_a.png|hist 283 51 8 8 2|check 24x24 #FFAAAA

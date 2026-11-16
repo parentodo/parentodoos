@@ -1,8 +1,9 @@
 # 디자인 시스템 명세
 
-모든 화면 레인이 구현할 단일 명세다. 색, 글꼴, 치수, 컴포넌트, 화면 템플릿을 한 곳에 정하고, 각 항목을 현재 코드 심볼에 연결한다.
+모든 화면 레인이 구현할 단일 명세다. 색, 글꼴, 치수, 컴포넌트, 화면 구성 틀을 한 곳에 정하고, 각 항목을 현재 코드 심볼에 연결한다.
 
 - 우선순위: 결정(D-01..D-35) > Figma 노드 값 > 기준 PNG 측정값. 측정값이 Figma 나 결정과 다르면 결정·Figma 값을 채택하고, 차이는 표의 비고와 [불일치 기록](#11-불일치-기록)에 남긴다.
+- 예외: 결정이 현재 코드와 어긋나면 코드가 이긴다. 이 명세는 restyle 명세라 지금 있는 동작과 저장 값을 없애지 않는다. D-11(성별 두 값)과 D-14(히어로 없음)가 여기에 해당하며, 두 결정은 「코드와 불일치」로 표시했다(2026-11-15).
 - Figma 기준: 파일 `kl944gKRmxe30KATkLOQKy`, lastModified `2026-07-19T11:16:58Z`, version `2377867579818191507`. 2026-11-15 에 Screens(`1:3873`)와 Components(`48:4483`) 노드를 REST API 로 받아 저장소 밖 캐시(`~/ds-figma-cache`)에 두었다.
 - 컴포넌트 기준 시트: Screens 캔버스의 `Frame 204`(`376:6407`). 디자이너가 만든 컴포넌트 시트다(버튼 상태 행렬, Toggle, Check, Tag, Input field, Cards, Thumbnail, List header, List item, Page header, Tab, Dialog). 노드 ID 가 화면 프레임(`1:xxxx`)보다 늦어 화면보다 새 정리본으로 본다 [I]. `audit/frame-index.json` 에는 없다.
 - 단위는 pt. 기준 화면 폭은 375pt 다. 실기기(iPhone 12, 390pt)에서는 좌우 여백을 유지하고 내용 폭이 늘어난다.
@@ -159,7 +160,7 @@ SwiftUI `shadow(radius:)` 에는 Figma blur 의 절반을 넣는다 [I: 두 렌�
 
 ## 4. 글꼴 역할
 
-글꼴은 Zen Maru Gothic 하나다. 번들에는 Regular/Medium/Bold 만 있다. weight 900 은 Bold(700)로 그린다 [D D-03]. 적용 경로는 `Font.zenMaru` 계열이다 [D D-06]. 크기는 D-06 의 스케일(10/12/14/16/18/20/24/40)을 따르되, Figma 가 쓰는 44/48 을 표시용 예외로 둔다.
+글꼴은 Zen Maru Gothic 하나다. 예외는 하나다. 로그인 시트의 Google 행 라벨은 시스템 글꼴 19pt medium 을 쓴다(`Auth/LoginSheet.swift:97`) [D D-26]. 번들에는 Regular/Medium/Bold 만 있다. weight 900 은 Bold(700)로 그린다 [D D-03]. 적용 경로는 `Font.zenMaru` 계열이다 [D D-06]. 크기는 D-06 의 스케일(10/12/14/16/18/20/24/40)을 따르되, Figma 가 쓰는 44/48 을 표시용 예외로 둔다.
 
 | 역할 | 크기 / 줄 높이 | Figma weight → 채택 | 기본 색 | 쓰는 곳 [F] | 화면 노드 수 [F] |
 |------|----------------|---------------------|---------|-------------|-----------------|
@@ -300,6 +301,12 @@ Figma auto-layout 의 gap 과 padding 빈도(보이는 노드) [F `stats spacing
 | 리스케 헤더 | 같은 행에 개수 `body` `ink.secondary`. 오른쪽은 20x20 삼각 화살표 `ink.body` |
 | 설정 섹션 헤더 | 높이 48, 라벨 `body.small` `ink.heading`. 오른쪽은 추가 아이콘(`fill.primarySoft`), 32x32 순서 버튼(`fill.muted`, 펠트 12) 또는 S 핑크 캡슐 「保存」 |
 
+설정 「期間表示」의 순서 편집 모드는 이미 있다(`Setting/SettingView+PeriodDisplay.swift:14-39`). restyle 대상이다 [F `1:4416`, `1:4630`].
+
+- 진입: 지금의 글자 버튼 「編集」을 32x32 순서 버튼(`fill.muted`, 펠트 12)으로 바꾼다. 접근성 라벨은 지금 문구를, 식별자 `setting-period-edit` 는 그대로 둔다.
+- 편집 중: 「保存」은 S 핑크 캡슐 64x40 이다(식별자 `setting-period-save` 유지). 편집 행은 6.6 설정 행 규칙을 따른다. 다른 섹션은 30% 불투명으로 낮춘다 [F `1:4632`].
+- 동작은 바꾸지 않는다. 화살표 순서, 「リスケ」 포함 여부, 저장한 순서를 홈이 읽지 않는 격차는 기능 문제라 이 명세 밖이다.
+
 PNG: 추가 아이콘 `#FFAAAA` [M `color.add.icon`], 설정은 `#FFC8C8` [M `color.add.icon.dim`].
 
 ### 6.5 카드와 섹션 표면
@@ -354,14 +361,14 @@ PNG: 추가 아이콘 `#FFAAAA` [M `color.add.icon`], 설정은 `#FFC8C8` [M `co
 
 | 항목 | 값 |
 |------|----|
-| 노드 | 327x52, 칸 4개(81.75) 또는 3개(109) [F `1:4808`, `1:4076`] |
+| 노드 | 327x52, 칸 4개(81.75) 또는 3개(109) [F `1:4808`, `1:4076`]. 2칸이면 163.5 [F `1:4144`] |
 | 반경 | 양끝 칸만 바깥 모서리 20, 안쪽 0 |
 | 칸 | `surface.page`, 테두리 `stroke.control` (각 칸이 자기 테두리를 가진다), 라벨 `body` 가운데 |
 | 선택 | 채움 `fill.primary`, 라벨 `ink.onPrimary` [D D-30] |
 | 비선택 라벨 | `ink.secondary` [D D-08] |
 | 비활성 | 전체 30% [F Frame 204] |
 | PNG | 선택 칸 79.5x50 `#FFAAAA` [M `geom.segment.selected`]. 테두리는 1.5pt `#F7F7F7`~`#F8F8F8` 로 보인다 [M `color.segment.border`] |
-| 데이터 | 성별은 두 칸 [D D-11]. 출생/출산예정은 같은 스타일 [D D-12] |
+| 데이터 | 성별은 세 칸 男の子 / 指定なし / 女の子 다. `Child.Gender` 의 세 값(`Models/HardcodedData.swift:13-16`)을 `allCases` 순서대로 그린다(`Onboarding/ChildProfileView+Sections.swift:72`). Figma `1:4076` 도 3칸이다. D-11 의 「두 값」은 코드와 맞지 않아 따르지 않는다(1절 예외). 출생/출산예정은 같은 스타일 [D D-12] |
 
 ### 6.10 커스텀 탭바
 
@@ -386,6 +393,17 @@ PNG: 추가 아이콘 `#FFAAAA` [M `color.add.icon`], 설정은 `#FFC8C8` [M `co
 - 콘텐츠는 헤더 아래에서 시작한다. main 은 위 padding 100, 설정·상태는 100, 콘텐츠는 113 [F].
 - 현재 코드에 92pt 바는 없다(9장).
 
+### 6.11.1 Guide 상세 히어로
+
+`GuideHeroImage`(`Shared/GuideTodoTitlePreview.swift:141`)가 이미 있다. 남기고 restyle 한다. D-14 의 「히어로를 넣지 않는다」는 코드와 맞지 않는다(1절 예외).
+
+| 항목 | 값 |
+|------|----|
+| 크기 | 375x255, 화면 폭 전체 [F `1:4182`]. 코드 높이 255 와 같다 |
+| 뒤로 | 6.11 「뒤로」의 사진 위 변형. 32x32 흰 원(펠트 12) + `shadow.floatingButton` + 꺾쇠 `ink.body` 선 4. 식별자 `guide-preview-back` 유지 |
+| 아래 그라디언트 | Figma 정의를 확인하지 못했다. 현재 코드의 크림→흰 그라디언트를 유지한다 [I] |
+| 자산 대응 | guideId 키워드 → `todoset_*` 자산 규칙은 바꾸지 않는다. 대응이 없으면 히어로를 그리지 않는 지금 동작도 그대로다 |
+
 ### 6.12 시트 크롬
 
 Figma 에 시트 프레임은 없다. 정의는 다음 두 가지에서 가져온다.
@@ -408,7 +426,7 @@ Figma 에 시트 프레임은 없다. 정의는 다음 두 가지에서 가져�
 | 본문 | `body` `ink.body` 가운데. 제목–본문 간격 12 |
 | 버튼 | 가로 2개: 109x52, 간격 24. 세로: 252x52, 간격 20. 보조 `fill.muted` + `ink.secondary`(「いいえ」) 또는 `ink.heading`, 주 행동 `fill.primary` + `ink.onPrimary`, 파괴 `fill.muted` + `ink.accent` [D D-07] |
 | 목록 | 다이얼로그 안 행은 6.6 규칙, 폭 252 |
-| 배경막 | Figma 정의 없음. 현재 코드의 검정 40% 를 유지한다 [I] |
+| 배경막 | 검정 32% [F `1:5702`, M `color.dialog.scrim`]. 현재 코드는 40%(`Setting/SettingPresentationModifiers.swift:15`)라 바꾼다 |
 | PNG | 흰 영역 폭 약 318 (노드 300) [M `geom.dialog.extent`], 그림자는 분홍빛 [M `color.dialog.shadow`] |
 
 Frame 204 의 Dialog(310x351 r16)는 화면 다이얼로그와 다르다. 화면 프레임 값(r36)을 채택한다.
@@ -451,14 +469,23 @@ Figma 정의가 없다 [I]. 다음 조합을 권한다.
 
 ### 6.18 토스트·배너
 
-Figma 정의가 없다 [I]. main 상단 62pt 배너(`Frame 67`, 348x62 r16)는 광고라 범위 밖이다(10장). 완료 취소 토스트는 다음 조합을 권한다.
+광고 배너 `AdBannerView`(`Main/HomeViewComponents.swift:96`, 호출 `Main/HomeView+Sections.swift:44`)는 이미 있다. 상위 결정(2026-11-15)에 따라 Figma 규격으로 restyle 한다.
+
+| 항목 | 값 |
+|------|----|
+| 노드 | 348x62, 반경 16 [F main `Frame 67`]. 높이는 코드 `HomeViewLayout.adHeight` 62 와 같다 |
+| 이미지 | 채워서 자르고 반경 16 으로 클립한다. 코드의 이미지 경로는 이미 62/r16(`DSRadius.card`)이다 |
+| 자리 표시 | 이미지가 없을 때. 반경 12 → 16, 그라디언트 → `fill.muted`, 글자 `parentodoFont`(SF) → `caption`/`body.small` `ink.secondary` [I: Figma 에 자리 표시 상태가 없다] |
+| 펠트·그림자 | 없음 [I: Figma 배너는 사진 한 장이다] |
+
+토스트는 Figma 정의가 없다 [I]. 완료 취소 토스트는 다음 조합을 권한다.
 
 - 표면: main 섹션 카드와 같은 흰 표면, 반경 16, 펠트 19, `shadow.card`.
 - 글자: `body.small` `ink.body`.
 - 「元に戻す」: S 연분홍 캡슐 (`ink.accent`).
 - 하단 탭바 위 12 에 띄운다.
 
-## 7. 화면 템플릿
+## 7. 화면 구성 틀
 
 | 항목 | 값 [F] |
 |------|--------|
@@ -491,7 +518,7 @@ Figma 정의가 없다 [I]. main 상단 62pt 배너(`Frame 67`, 348x62 r16)는 �
 
 ## 9. 코드 매핑
 
-조사 기준: `design/ds-spec` (= `dev/build` `800c134d`). 경로는 `parentodo-ios/Parentodo/Sources/` 기준이다.
+조사 기준: `dev/build` `30ef68b` (2026-11-15). 처음 조사는 `800c134d` 에서 했고, 인용한 줄은 `30ef68b` 에서 다시 확인했다. 경로는 `parentodo-ios/Parentodo/Sources/` 기준이다.
 
 ### 9.1 현재 토큰 계열
 
@@ -503,7 +530,7 @@ Figma 정의가 없다 [I]. main 상단 62pt 배너(`Frame 67`, 348x62 r16)는 �
 | `Color.onboarding*`, `OnboardingLayout` | `DesignSystem/Tokens/OnboardingTokens.swift` | 손으로 씀. 고대비 변형 포함 | 253 / 83 | 사실상의 Figma 색 경로 |
 | `Color.parentodo*`, `Radius` | `Views/Shared/SharedComponents.swift:6-44` | 손으로 씀. 대부분 `onboarding*` 별칭, `parentodoText`/`parentodoTextWarm` 은 독립 값 | 47 | 중복 |
 | `Font.zenMaru*` | `Views/Shared/SharedComponents.swift:49-69` | 손으로 씀 | 113 | D-06 의 글꼴 경로 |
-| `View.parentodoFont` | `DesignSystem/Tokens/ScaledFont.swift` | 시스템 SF 글꼴 | 76 | 텍스트에 쓰면 Figma 와 다르다 |
+| `View.parentodoFont` | `DesignSystem/Tokens/ScaledFont.swift` | 시스템 SF 글꼴 | 76 | 텍스트에 쓰면 Figma 와 다르다. Google 라벨의 `.system` 글꼴(`Auth/LoginSheet.swift:97`)은 별개이고 D-26 예외로 남긴다 |
 | 원시 값 | `Color(hex:)` 13, `cornerRadius:` 숫자 12, `#E64042` 5곳 | — | — | 토큰 밖 |
 
 ### 9.2 색 역할 대응
@@ -543,23 +570,26 @@ Figma 정의가 없다 [I]. main 상단 62pt 배너(`Frame 67`, 348x62 r16)는 �
 
 | 명세 컴포넌트 | 기존 구현 (파일:줄) | 일치 | 격차 |
 |---------------|---------------------|------|------|
-| 캡슐 버튼 | `BottomActionButton` `Shared/SharedComponents.swift:73`, `DualBottomButtons` `:104`, `OnboardingPrimaryActionButton` `Onboarding/OnboardingComponents.swift:103`, `LoginPrimaryButton` `Auth/LoginSubViews.swift:53`, StartView `Splash/StartView.swift:57`, `HomeSelectionActionBar` `Main/HomeViewComponents.swift:270`, `TodoExpansionPanelView` `Main/TodoExpansionPanelView.swift:75`, `ScheduleSmallActionButton` `Main/ScheduleEditComponents.swift:180`, `DSButton` (호출 0) | 색 일부 일치 | 구현 10종 이상. 크기 M/S·변형·누름색·펠트 없음 |
+| 캡슐 버튼 | `BottomActionButton` `Shared/SharedComponents.swift:73`, `DualBottomButtons` `:104`, `OnboardingPrimaryActionButton` `Onboarding/OnboardingComponents.swift:103`, `LoginPrimaryButton` `Auth/LoginSubViews.swift:53`, StartView `Splash/StartView.swift:57`, `HomeSelectionActionBar` `Main/HomeViewComponents.swift:245`, `TodoExpansionPanelView` `Main/TodoExpansionPanelView.swift:3`, `ScheduleSmallActionButton` `Main/ScheduleEditComponents.swift:180`, `DSButton` (호출 0) | 색 일부 일치 | 구현 10종 이상. 크기 M/S·변형·누름색·펠트 없음 |
 | 회색 캡슐 | `SettingActionCapsule` `Setting/SettingSectionPrimitives.swift:83` | 크기 일치 | 글꼴 `zenMaruMedium(14)` → `body` 16. 펠트 없음 |
 | 태그 | `TodoItemRowFigma.intervalBadge` `Main/TodoItemRowFigma.swift:241` | 불일치 | SF 글꼴, 시스템 빨강·회색 |
 | 섹션 헤더 | `TimeSectionHeader` `Main/HomeViewComponents.swift:168`, `SettingTitleRow` `Setting/SettingSectionPrimitives.swift:36`, `SectionHeader` (호출 0) | 부분 | 추가 아이콘이 SF `#E64042` 22pt |
 | 카드·섹션 표면 | Home 섹션 `Main/HomeView+Sections.swift:62`, `SettingSectionCard` `Setting/SettingSectionPrimitives.swift:16`, `GuideCard` `Contents/ContentsView.swift:41`, `GuideSelectionCard`, `ChildDateCard` | 반경 일치 | 그림자·펠트 없음. 설정은 카드가 아니어야 함 |
 | 목록 행 | `TodoItemRowFigma` `Main/TodoItemRowFigma.swift:3`, `SettingFamilyMemberRow` `Setting/SettingSections.swift:52`, `StatRow` `Status/StatusView.swift:170`, `FilterRow` `Filter/FilterView.swift:102` | 부분 | padding 16/12 → 0, 아바타 크기, SF 글꼴 사용처, 시간 칩 없음 |
-| 아바타·배지 | `AvatarImageView` `Shared/SharedComponents.swift:192`, `ChildDateCard.checkBadge` `Contents/GuideChildSelectionView.swift:243` | 부분 | 흰 테두리 없음. 배지 글자 체크 대신 숫자 |
-| 세그먼트 | 상태 기간 `Status/StatusView.swift:20`, 성별·출생 `Onboarding/ChildProfileView+Sections.swift:70` | 불일치 | 상태는 테두리 없는 알약, 선택색 `#F7F7F7`. 온보딩은 `#E3E3E3` 1pt, 선택 `#F7F7F7` |
+| 아바타·배지 | `AvatarImageView` `Shared/SharedComponents.swift:192`, `ChildDateCard.checkBadge` `Contents/GuideChildSelectionView.swift:265` | 부분 | 흰 테두리 없음. 체크가 SF Symbol 글리프다 |
+| 세그먼트 | 상태 기간 `Status/StatusView.swift:20`, 성별·출생 `Onboarding/ChildProfileView+Sections.swift:70` | 불일치 | 상태는 테두리 없는 알약, 선택색 `#F7F7F7`. 온보딩은 `#E3E3E3` 1pt, 선택 `#F7F7F7`. 성별은 세 칸이고 그대로 둔다(6.9) |
 | 칩 | `SelectableChip`/`PortionChip` `NewEdit/NewEditChips.swift:5`, `DSChip` (호출 0) | 불일치 | SF 글꼴, 선택 `#FF8484` + 흰 글자, 반경 캡슐 |
 | 탭바 | `MainTabView.configureTabBarAppearance` `Main/MainTabView.swift:28` | 불일치 | 시스템 탭바, `#FFF7F6`, 활성 `#E64042`, 비활성 `#7D6E6A`, SF 라벨 |
 | 92pt 헤더 | 없음. Home `Main/HomeView.swift:81`, Status `Status/StatusView.swift:12`, 그 밖은 시스템 `navigationTitle` | 불일치 | 컴포넌트 신설 |
-| 시트 크롬 | 시스템 `.sheet`, `LoginSheet` `Auth/LoginSheet.swift:40` | 부분 | `presentationCornerRadius`·`presentationBackground` 미사용 |
-| 다이얼로그 | `SettingDialogView` `Setting/SettingDialogComponents.swift:12`, 시스템 `.alert` 11곳 | 부분 | 폭·반경 일치. 그림자·펠트 없음, 버튼 채움이 모두 `#F7F7F7` |
+| 시트 크롬 | 시스템 `.sheet`, `LoginSheet` `Auth/LoginSheet.swift:41` | 부분 | `presentationCornerRadius`·`presentationBackground` 미사용 |
+| 다이얼로그 | `SettingDialogView` `Setting/SettingDialogComponents.swift:12`, 시스템 `.alert` 12곳 | 부분 | 폭·반경 일치. 그림자·펠트 없음, 버튼 채움이 모두 `#F7F7F7`, 배경막 40% |
 | 토글 | 시스템 `Toggle` `.tint(#FFAAAA)` `Setting/SettingView+PeriodDisplay.swift:49` | 불일치 | 크기·손잡이·펠트 |
 | 입력 행 | `FormPillTextField` `Shared/TodoFormFields.swift:18`, `ProfileInputRow` `Onboarding/ProfileInputRow.swift:3`, `LoginFieldChrome` `Auth/LoginSubViews.swift:5` | 반경 일치 | 테두리 `#E3E3E3` 1pt → `#F7F7F7` 4pt 펠트, 글자 정렬 |
 | 빈 상태 | `ContentUnavailableView` `Main/HomeView+Alerts.swift:6`, `Main/ArchivedTodosView.swift:39` | 불일치 | 6.17 로 교체 |
 | 토스트 | `CompletionUndoToast` `Main/HomeCompletionUndoToast.swift:9` | 불일치 | 검정 86% 표면, SF 글꼴 |
+| 광고 배너 | `AdBannerView` `Main/HomeViewComponents.swift:96` | 이미지 일치 | 자리 표시가 r12, 그라디언트, SF 글꼴 (6.18) |
+| 기간 순서 편집 | `Setting/SettingView+PeriodDisplay.swift:14-39` | 부분 | 진입이 글자 버튼, 「保存」은 `SettingActionCapsule` (6.4) |
+| Guide 상세 히어로 | `GuideHeroImage` `Shared/GuideTodoTitlePreview.swift:141` | 크기 일치 | 뒤로 버튼에 펠트·그림자 없음, 꺾쇠가 SF Symbol (6.11.1) |
 
 `DSButton`, `DSChip`, `DSModal`, `DSBottomSheet`, `DSTabBar` 는 앱 호출처가 0 이다. 테스트 `ParentodoTests/DesignSystemTokenCoverageTests.swift` 만 참조한다.
 
@@ -576,7 +606,7 @@ Figma 정의가 없다 [I]. main 상단 62pt 배너(`Frame 67`, 348x62 r16)는 �
    - `Font.zenMaru(_ role: DSFontConfig)` 와 줄 높이 모디파이어. 글꼴 렌더 경로는 계속 `Font.zenMaru` 다 [D D-06]. 숫자 크기 대신 역할을 받는다.
    - `FeltSurface` 모디파이어 하나 [D D-28].
 4. **컴포넌트**: `DesignSystem/Components/` 의 호출처 없는 DS 컴포넌트를 6장 규격으로 다시 쓴다. 화면은 이 컴포넌트와 역할 토큰만 쓴다.
-5. **삭제 대상**: `Color.onboarding*` 색, `Color.parentodo*`, `Radius`, `#E64042` 등 원시 값, `parentodoFont` 의 텍스트 사용처, 보라 팔레트.
+5. **삭제 대상**: `Color.onboarding*` 색, `Color.parentodo*`, `Radius`, `#E64042` 등 원시 값, `parentodoFont` 의 텍스트 사용처, 보라 팔레트. D-26 의 Google 라벨 시스템 글꼴은 남긴다.
 
 ### 9.6 이전 순서
 
@@ -584,7 +614,7 @@ Figma 정의가 없다 [I]. main 상단 62pt 배너(`Frame 67`, 348x62 r16)는 �
 
 1. 생성기 확장과 `tokens.json` 값 교체(고대비, 그림자, 펠트, 줄 높이). 이 단계는 역할을 더하고 기존 생성 이름의 값만 바꾼다. 이름은 지우지 않으므로 `DSColor` 호출처 6곳(ScheduleEdit), 호출처 없는 DS 컴포넌트, `DesignSystemTokenCoverageTests` 가 그대로 컴파일된다. ScheduleEdit 는 Figma 색으로 바뀐다. 렌더 테스트로 전후를 남긴다. 옛 이름은 2~4단계에서 호출처를 옮긴 뒤 지우고, DS 컴포넌트와 그 테스트는 5단계에서 다시 쓴다.
 2. 색 이전. `onboarding*`·`parentodo*`·원시 hex → `DSColor` 역할로 기계적 치환. 대응표는 9.2 를 쓴다. 끝에 `OnboardingTokens.swift` 의 색과 `SharedComponents.swift:6-44` 를 지운다. 원시 `Color(hex:)` 를 `Views/` 에서 막는 린트를 더한다.
-3. 글꼴 이전. `zenMaru(size)` → `zenMaru(role)`, 텍스트에 쓴 `parentodoFont` → 역할. 아이콘 크기용 `parentodoFont` 는 별도 이름으로 남긴다.
+3. 글꼴 이전. `zenMaru(size)` → `zenMaru(role)`, 텍스트에 쓴 `parentodoFont` → 역할. 아이콘 크기용 `parentodoFont` 는 별도 이름으로 남긴다. 예외: Google 행 라벨(`Auth/LoginSheet.swift:97`)은 시스템 글꼴을 유지한다 [D D-26].
 4. 치수 이전. 원시 반경·간격 → `DSRadius`/`DSSpacing`. 캡슐은 `Capsule()` 하나로 통일한다.
 5. 펠트 모디파이어와 공용 컴포넌트(캡슐, 회색 캡슐, 칩, 세그먼트, 토글, 입력 행, 카드, 92pt 헤더, 하단 바, 탭바, 다이얼로그, 빈 상태, 토스트).
 6. 화면 레인. 각 레인은 5단계 컴포넌트만 조립한다.
@@ -593,12 +623,18 @@ Figma 정의가 없다 [I]. main 상단 62pt 배너(`Frame 67`, 348x62 r16)는 �
 
 다음은 restyle 범위가 아니라 신규 기능이라 명세하지 않는다.
 
-- 기간 표시 순서 편집 모드(설정 「期間表示」의 순서 버튼과 「保存」 상태).
 - 부모 프로필 화면 [D D-13], 사진 등록 행 「写真登録」.
-- main 상단 광고 배너 348x62, 설정의 「有料プラン（広告非表示）」.
-- Guide 상세 히어로 이미지 [D D-14].
-- 자녀 성별 「不明」 [D D-11].
+- 설정의 「有料プラン（広告非表示）」.
 - main 펼침 패널의 「復元」 등 Figma 에만 있는 행동.
+
+코드에 이미 있어 범위 안으로 옮긴 것(2026-11-15). 이전 판은 이 넷을 Figma 전용으로 적었다.
+
+| 기능 | 코드 | 명세 |
+|------|------|------|
+| 기간 표시 순서 편집 모드 | `Setting/SettingView+PeriodDisplay.swift:14-39` | 6.4 |
+| main 광고 배너 | `AdBannerView` `Main/HomeViewComponents.swift:96` | 6.18 |
+| Guide 상세 히어로 | `GuideHeroImage` `Shared/GuideTodoTitlePreview.swift:141` | 6.11.1. D-14 는 코드와 불일치 |
+| 성별 「指定なし」 (Figma 「不明」) | `Models/HardcodedData.swift:13-16` | 6.9. D-11 은 코드와 불일치 |
 
 ## 11. 불일치 기록
 
@@ -608,7 +644,7 @@ Figma 정의가 없다 [I]. main 상단 62pt 배너(`Frame 67`, 348x62 r16)는 �
 | 2 | 설정 섹션 | `design-gap-map.md`: 327pt 카드 섹션 | 배경 없는 목록 | 현재 노드 [F `1:4416`] |
 | 3 | 색 빈도 | `design-tokens.md` 5절은 숨김 노드 포함 (`#897651`, `#80DC61`, `#F8F6EC` 는 보이는 노드에 없다). 2026-11-15 주석 추가 | 보이는 노드만 센다 | `figma_nodes.py` |
 | 4 | 펠트 가장자리 | PNG 크기가 노드보다 4~9pt 크다 | 노드 크기 + 공용 효과 | 2장, D-28 |
-| 5 | 핑크 캡슐 채움 | start PNG `#FDADAD` | `#FFAAAA` | 히어로 위 반투명 효과 [I]. 흰 바탕 화면은 `#FFAAAA` [M] |
+| 5 | 핑크 캡슐 채움 (start) | 이전 판은 start PNG 를 `#FDADAD` 로 적었다 | `#FFAAAA` | 불일치 아님. 캡슐 안 표본은 `#FFAAAA` 100% [M `color.primary.fill.start`]. `#FDADAD` 는 y=720 가장자리에 약 4% 섞인 색이다 |
 | 6 | Frame 204 대 화면 | 버튼·토글·입력에 펠트 없음, 다이얼로그 r16, 입력 테두리 `#EAE3E2` 2pt, 토글 64x36 | 화면 값 | 상위 결정(펠트 필수), 화면이 실제 쓰임 |
 | 7 | Frame 204 비활성 | 불투명도 30% | 핑크 캡슐은 D-25 | D-25 |
 | 8 | Frame 204 라벨 | 흰 라벨, `#E64042` 라벨 | `#242424`, `#C5031A` | D-01, D-29 |
@@ -618,3 +654,6 @@ Figma 정의가 없다 [I]. main 상단 62pt 배너(`Frame 67`, 348x62 r16)는 �
 | 12 | D-08 의 이름 | "grey 900 `#666666`" | 램프에서 `#666666` 은 grey 638, 900 은 `#242424` | `design-tokens.md` 1절. 값은 그대로 `#666666` |
 | 13 | 태그 대비 | `#7D6E6A` / `#FFF0EE` 4.40:1 (Frame 204 `#F5F1EF` 4.34:1) | `#616161` 5.59:1 | D-33 |
 | 14 | 입력 테두리 대비 | `#F7F7F7` 테두리는 흰 바탕과 1.07:1 | Figma 값 유지, 라벨·플레이스홀더 필수 | D-34. 1.4.11 미달을 기록된 차이로 둔다 |
+| 15 | 성별 칸 수 | D-11: 두 값 | 세 칸 (`Child.Gender` 세 값) | 현재 코드. D-11 은 코드와 불일치 |
+| 16 | Guide 상세 히어로 | D-14: 넣지 않음 | 지금 있는 히어로를 restyle | 현재 코드(`GuideHeroImage`). D-14 는 코드와 불일치 |
+| 17 | 다이얼로그 배경막 | 이전 판: Figma 정의 없음. 기준선(baseline-2026-11-15): Figma 32% | 검정 32% | 32_iphone13mini.png(`1:5702`)에서 흰 바탕이 `#ADADAD` 로 보인다 [M `color.dialog.scrim`]. 255×0.68 = 173 이라 검정 32% 와 맞고, 40% 라면 `#999999` 다. Figma 캐시는 이 Mac 에서 볼 수 없어 노드 값은 다시 읽지 않았다 |

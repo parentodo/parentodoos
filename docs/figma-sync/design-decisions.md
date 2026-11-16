@@ -19,10 +19,10 @@ Figma 가 정의하지 않았거나, 정의했지만 그대로 적용할 수 없
 | D-08 | 보조 텍스트 색 | 채택 | 보조 텍스트를 grey 900 `#666666` 으로 올림 | [D-08-secondary-text-color.md](decisions/D-08-secondary-text-color.md) |
 | D-09 | 부모 이름 입력 필드 | 채택 | 부모 이름 필드를 Figma 스트로크 행으로 유지 | [D-09-parent-name-field.md](decisions/D-09-parent-name-field.md) |
 | D-10 | 선택 상태 표시 | 채택 | 선택 카드에 2pt 선택 링 표시 | [D-10-selection-state.md](decisions/D-10-selection-state.md) |
-| D-11 | 성별 선택지 | 채택 | 세그먼트 UI 는 Figma 형태, 항목은 기존 두 값 | [D-11-gender-options.md](decisions/D-11-gender-options.md) |
+| D-11 | 성별 선택지 | 코드와 불일치 (2026-11-15) | 세그먼트 UI 는 Figma 형태, 항목은 기존 두 값 | [D-11-gender-options.md](decisions/D-11-gender-options.md) |
 | D-12 | 출생/출산예정 컨트롤 | 채택 | 출생·출산예정 컨트롤 유지, 세그먼트 스타일 재사용 | [D-12-birth-due-date-control.md](decisions/D-12-birth-due-date-control.md) |
 | D-13 | 부모 프로필 변형 | 채택 | 부모 프로필 화면은 이번 범위에서 만들지 않음 | [D-13-parent-profile-variants.md](decisions/D-13-parent-profile-variants.md) |
-| D-14 | 가이드 상세 히어로 이미지 | 채택 | 가이드 히어로 이미지는 이번 범위에서 제외 | [D-14-guide-hero-image.md](decisions/D-14-guide-hero-image.md) |
+| D-14 | 가이드 상세 히어로 이미지 | 코드와 불일치 (2026-11-15) | 가이드 히어로 이미지는 이번 범위에서 제외 | [D-14-guide-hero-image.md](decisions/D-14-guide-hero-image.md) |
 | D-15 | 콘텐츠 화면의 가이드 개수 | 채택 | 카드 디자인은 Figma, 개수는 데이터에 맡김 | [D-15-content-guide-count.md](decisions/D-15-content-guide-count.md) |
 | D-16 | 출시 시점 | 채택 | 개편 완료와 게이트 통과 전까지 TestFlight 업로드 안 함 | [D-16-release-timing.md](decisions/D-16-release-timing.md) |
 | D-17 | 온보딩 단계 표시 제거 | 채택 | 단계 표시 제거, 뒤로 가기는 원형 버튼으로 대체 | [D-17-onboarding-step-indicator.md](decisions/D-17-onboarding-step-indicator.md) |
