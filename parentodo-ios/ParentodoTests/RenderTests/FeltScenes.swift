@@ -11,8 +11,11 @@ enum FeltScenes {
 
     static var bottomBar: some View {
         HStack(spacing: 20) {
-            ForEach(0..<2, id: \.self) { _ in
-                Color.clear.frame(width: 153.5, height: 52)
+            ForEach(["戻る", "次へ"], id: \.self) { label in
+                Text(label)
+                    .font(.custom("ZenMaruGothic-Bold", size: 16))
+                    .foregroundStyle(.white)
+                    .frame(width: 153.5, height: 52)
                     .feltSurface(FeltSurface(color: pink, shape: .capsule, brushWidth: 18))
             }
         }
@@ -22,9 +25,17 @@ enum FeltScenes {
     }
 
     static var sectionCard: some View {
-        Color.clear.frame(width: 341, height: 50)
-            .feltSurface(FeltSurface(color: .white, shape: .rounded(16), brushWidth: 19, shadow: cardShadow))
-            .frame(width: 375, height: 90)
+        HStack {
+            Text("リスケ").font(.custom("ZenMaruGothic-Bold", size: 14))
+            Text("9").font(.custom("ZenMaruGothic-Bold", size: 16))
+                .foregroundStyle(Color(red: 0xC4 / 255, green: 0xC4 / 255, blue: 0xC4 / 255))
+            Spacer()
+        }
+        .foregroundStyle(Color(red: 0x7D / 255, green: 0x6E / 255, blue: 0x6A / 255))
+        .padding(.horizontal, 10)
+        .frame(width: 341, height: 50)
+        .feltSurface(FeltSurface(color: .white, shape: .rounded(16), brushWidth: 19, shadow: cardShadow))
+        .frame(width: 375, height: 90)
             .background(Color.white)
     }
 

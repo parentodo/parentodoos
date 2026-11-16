@@ -53,6 +53,18 @@ struct FeltSurfaceRenderTests {
         #expect(abs(two.start - three.start) <= 1 && abs(two.end - three.end) <= 1)
     }
 
+    @Test("white grain over the shadow reads as a speckled mix, like the Figma strips")
+    func cardStripsAreSpeckled() throws {
+        let probe = try render(FeltScenes.sectionCard, scale: 2)
+        let referenceMedians = [4: 0xFC, 6: 0xF5, 7: 0xF0, 8: 0xED]
+        for (depth, median) in referenceMedians.sorted(by: { $0.key < $1.key }) {
+            let strip = probe.stripStats(y: 70 + Double(depth), from: 87, width: 200)
+            print("FELT_STRIP d=\(depth) levels=\(strip.levels) top2=\(Int(strip.topTwoShare * 100))% median=\(strip.median)")
+            #expect(abs(strip.median - median) <= 2, "median level at \(depth)pt below the node")
+            #expect(strip.topTwoShare <= 0.5, "no two levels dominate at \(depth)pt")
+        }
+    }
+
     @Test("extra shapes render: tall card, toggle, circle")
     func extraScenes() throws {
         let probe = try render(FeltScenes.extras, scale: 2, name: "extra")

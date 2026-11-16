@@ -76,4 +76,24 @@ struct FeltPixelProbe {
         let values = (px(x0)..<px(x1)).map { x -> Int in let c = rgb(px: x, px(y)); return (c.r + c.g + c.b) / 3 }
         return (values.min()!, values.max()!)
     }
+
+    /// Distinct levels, share of the two most common levels, and the median gray in a one-point strip.
+    func stripStats(y: Double, from x0: Double, width: Double) -> (levels: Int, topTwoShare: Double, median: Int) {
+        var counts: [Int: Int] = [:]
+        for row in px(y)..<px(y + 1) {
+            for x in px(x0)..<px(x0 + width) {
+                let c = rgb(px: x, row)
+                counts[(c.r + c.g + c.b) / 3, default: 0] += 1
+            }
+        }
+        let total = counts.values.reduce(0, +)
+        var running = 0
+        var median = 0
+        for level in counts.keys.sorted() {
+            running += counts[level] ?? 0
+            if running * 2 >= total { median = level; break }
+        }
+        let topTwo = counts.values.sorted(by: >).prefix(2).reduce(0, +)
+        return (counts.count, Double(topTwo) / Double(total), median)
+    }
 }
