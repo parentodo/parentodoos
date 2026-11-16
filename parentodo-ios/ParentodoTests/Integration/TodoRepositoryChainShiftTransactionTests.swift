@@ -93,6 +93,7 @@ struct TodoRepositoryChainShiftTransactionTests {
                 ))
             )
         }
+        try await seedShiftTargets(fixture, ["first", "second"])
         let collection = UserRepository.firestoreDB.collection("family").document(fixture.familyId)
             .collection("operations")
         let first = operation("first")
@@ -132,6 +133,7 @@ struct TodoRepositoryChainShiftTransactionTests {
             try await retry.suspend()
         }
         repo.operationAcknowledgementOverride = { _ in throw TodoLifecycleAPIError.network("offline ACK") }
+        try await seedShiftTargets(fixture, ["target"])
         let operation = TodoMutationOperation(
             familyId: fixture.familyId, actorUID: fixture.uid, payload: .scheduleShift(TodoScheduleShiftPayload(
                 targetTodoId: "target", offset: DateComponents(day: 1), affectedTodoIds: ["target"],
@@ -168,6 +170,7 @@ struct TodoRepositoryChainShiftTransactionTests {
         let repo = TodoRepository(lifecycleAPI: api)
         var acknowledged = false
         repo.operationAcknowledgementOverride = { _ in acknowledged = true }
+        try await seedShiftTargets(fixture, ["target"])
         let operation = TodoMutationOperation(
             familyId: fixture.familyId, actorUID: fixture.uid,
             payload: .scheduleShift(TodoScheduleShiftPayload(
@@ -363,6 +366,29 @@ struct TodoRepositoryChainShiftTransactionTests {
             )
         }
         #expect(api.requests.count == 1)
+    }
+}
+
+/// Rules accept a queued scheduleShift only when its target Todo exists, so the drain tests
+/// seed each target as a pending family Todo. The recording API never reads them.
+@MainActor
+private func seedShiftTargets(_ fixture: AuthenticatedFamilyFixture, _ todoIds: [String]) async throws {
+    let support = try ProjectionFixtureSupport(familyId: fixture.familyId)
+    let updatedAt = Timestamp(date: Date(timeIntervalSince1970: 1))
+    for todoId in todoIds {
+        try await support.patch("todos", todoId, [
+            "title": todoId, "subject_kind": SubjectKind.family.rawValue,
+            "subject_member_id": NSNull(), "guide_id": NSNull(), "source_guide_id": NSNull(),
+            "source_guide_item_id": NSNull(), "subscription_id": NSNull(), "guide_version": NSNull(),
+            "anchor_ref": NSNull(), "anchor_offset": NSNull(), "schedule_rule": NSNull(),
+            "shift_intent": ["kind": "none"], "sort_order": 1,
+            "window_start": "2026-11-01", "window_end": "2026-11-01",
+            "precision": Precision.day.rawValue, "status": TodoStatus.pending.rawValue,
+            "memo": NSNull(), "completed_at": NSNull(), "completed_by": NSNull(),
+            "archived_at": NSNull(), "archived_by": NSNull(), "deleted_at": NSNull(),
+            "pending_purge_at": NSNull(), "previous_status": NSNull(), "task_type": NSNull(),
+            "created_at": updatedAt, "updated_at": updatedAt, "updated_by": fixture.parentMemberId
+        ])
     }
 }
 

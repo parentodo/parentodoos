@@ -15,20 +15,14 @@ struct CustomTodoDrainQueueProgressionTests {
 
     @Test("an unresolvable week custom todo is rejected and the next queued operation still drains")
     @MainActor func unresolvableWeekCreateDoesNotBlockTheQueue() async throws {
-        let familyId = "integ-custom-drain-\(UUID().uuidString.prefix(8))"
+        let family = try await AuthenticatedFamilyFixture.make(prefix: "integ-custom-drain")
+        defer { family.signOut() }
+        let familyId = family.familyId
         let fixture = try ProjectionFixtureSupport(familyId: familyId)
-        try await fixture.patchFamily([
-            "created_by": "test-user",
-            "user_ids": ["test-user"],
-            "active_parent_user_ids": ["test-user"],
-            "archived_parent_user_ids": [],
-            "created_at": Timestamp(date: Date()),
-            "updated_at": Timestamp(date: Date())
-        ])
         try await fixture.patch("todos", "todo-1", pendingTodoFields())
 
         let repo = TodoRepository()
-        repo.operationActorUIDProvider = { "test-uid" }
+        repo.operationActorUIDProvider = { family.uid }
 
         let weekPayload = TodoCustomTodoCreatePayload(
             title: "Stale week",
@@ -39,7 +33,7 @@ struct CustomTodoDrainQueueProgressionTests {
             windowEnd: "2026-07-12",
             precision: .week,
             dueAt: nil,
-            actorMemberId: "parent-1",
+            actorMemberId: family.parentMemberId,
             selection: TodoDateSelection(kind: .thisWeek),
             today: "2026-07-06",
             firstWeekday: 1
@@ -47,7 +41,7 @@ struct CustomTodoDrainQueueProgressionTests {
         let weekOperation = TodoMutationOperation(
             id: "operation-a-stale-week",
             familyId: familyId,
-            actorUID: "test-uid",
+            actorUID: family.uid,
             payload: .customTodoCreate(weekPayload),
             createdAt: Date(timeIntervalSince1970: 1_700_000_000)
         )
@@ -57,11 +51,11 @@ struct CustomTodoDrainQueueProgressionTests {
             todoId: "todo-1",
             payload: .archiveTodo(TodoLifecyclePayload(
                 todoId: "todo-1",
-                actorMemberId: "parent-1",
+                actorMemberId: family.parentMemberId,
                 expectedUpdatedAt: Date(timeIntervalSince1970: 1_700_000_100)
             )),
             expectedUpdatedAt: Date(timeIntervalSince1970: 1_700_000_100),
-            actorUID: "test-uid",
+            actorUID: family.uid,
             createdAt: Date(timeIntervalSince1970: 1_700_000_100)
         )
         let familyRef = UserRepository.firestoreDB.collection("family").document(familyId)
@@ -85,29 +79,13 @@ struct CustomTodoDrainQueueProgressionTests {
 
     @Test("a queued custom todo with a usable receipt writes its window without the resolver")
     @MainActor func usableReceiptSkipsTheResolver() async throws {
-        let familyId = "integ-custom-receipt-\(UUID().uuidString.prefix(8))"
+        let family = try await AuthenticatedFamilyFixture.make(prefix: "integ-custom-receipt")
+        defer { family.signOut() }
+        let familyId = family.familyId
         let fixture = try ProjectionFixtureSupport(familyId: familyId)
-        try await fixture.patchFamily([
-            "created_by": "test-user",
-            "user_ids": ["test-user"],
-            "active_parent_user_ids": ["test-user"],
-            "archived_parent_user_ids": [],
-            "created_at": Timestamp(date: Date()),
-            "updated_at": Timestamp(date: Date())
-        ])
-        try await fixture.patch("members", "parent-1", [
-            "name": "Parent",
-            "role": MemberRole.parent.rawValue,
-            "gender": "unknown",
-            "user_id": "test-uid",
-            "archived_at": NSNull(),
-            "deleted_at": NSNull(),
-            "created_at": Timestamp(date: Date()),
-            "updated_at": Timestamp(date: Date())
-        ])
 
         let repo = TodoRepository()
-        repo.operationActorUIDProvider = { "test-uid" }
+        repo.operationActorUIDProvider = { family.uid }
         let weekPayload = TodoCustomTodoCreatePayload(
             title: "Receipt week",
             memberIds: [],
@@ -117,7 +95,7 @@ struct CustomTodoDrainQueueProgressionTests {
             windowEnd: "2026-07-05",
             precision: .week,
             dueAt: nil,
-            actorMemberId: "parent-1",
+            actorMemberId: family.parentMemberId,
             selection: TodoDateSelection(kind: .thisWeek),
             today: "2026-07-06",
             firstWeekday: 1
@@ -125,7 +103,7 @@ struct CustomTodoDrainQueueProgressionTests {
         let operation = TodoMutationOperation(
             id: "operation-receipt-week",
             familyId: familyId,
-            actorUID: "test-uid",
+            actorUID: family.uid,
             payload: .customTodoCreate(weekPayload),
             createdAt: Date(timeIntervalSince1970: 1_700_000_000)
         )
@@ -136,8 +114,9 @@ struct CustomTodoDrainQueueProgressionTests {
         let familyRef = UserRepository.firestoreDB.collection("family").document(familyId)
         try await familyRef.collection("operations").document(operation.id)
             .setData(TodoRepository.operationDocumentData(operation))
-        try await familyRef.collection("customTodoReceipts").document(todoId).setData([
-            "actor_member_id": "parent-1",
+        // The lifecycle API writes receipts and Rules deny client writes, so the fixture writes it as admin.
+        try await fixture.patch("customTodoReceipts", todoId, [
+            "actor_member_id": family.parentMemberId,
             "subject_kind": SubjectKind.family.rawValue,
             "subject_member_id": NSNull(),
             "window_start": "2026-06-29",

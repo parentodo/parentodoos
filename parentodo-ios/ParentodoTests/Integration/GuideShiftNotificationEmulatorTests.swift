@@ -34,10 +34,12 @@ struct GuideShiftNotificationEmulatorTests {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
 
         // === Step 1: Seed family + 7th grader (born 2012, CA) ===
-        let familyId = "integ-shift-\(UUID().uuidString.prefix(8))"
+        let family = try await AuthenticatedFamilyFixture.make(prefix: "integ-shift")
+        defer { family.signOut() }
+        let familyId = family.familyId
         let fixture = try ProjectionFixtureSupport(familyId: familyId)
         let childBirthDate = Self.makeDate(year: 2012, month: 6, day: 15)
-        let memberId = try await seedFamilyAndMember(
+        let memberId = try await seedChildMember(
             familyId: familyId, childName: "Alex", birthDate: childBirthDate
         )
 
@@ -74,12 +76,12 @@ struct GuideShiftNotificationEmulatorTests {
         recordingRepo.stubbedTodos = todos
         let store = FamilyDataStore(todoRepo: recordingRepo)
         store.familyId = familyId
-        store.currentUserId = "test-user"
+        store.currentUserId = family.uid
         store.todos = todos
         store.members = [
             FamilyMemberInfo(id: memberId, name: "Alex", role: "child",
                              gender: "Boy", isBorn: true, birthDate: childBirthDate),
-            Self.parentMember()
+            Self.parentMember(family)
         ]
 
         let mockCenter = MockNotificationCenter()
@@ -176,10 +178,12 @@ struct GuideShiftNotificationEmulatorTests {
     @Test("applyShiftWithChain bumps todosRevision — the trigger for coordinator reschedule")
     @MainActor
     func shiftBumpsTodosRevision() async throws {
-        let familyId = "integ-rev-\(UUID().uuidString.prefix(8))"
+        let family = try await AuthenticatedFamilyFixture.make(prefix: "integ-rev")
+        defer { family.signOut() }
+        let familyId = family.familyId
         let fixture = try ProjectionFixtureSupport(familyId: familyId)
         let childBirthDate = Self.makeDate(year: 2012, month: 6, day: 15)
-        let memberId = try await seedFamilyAndMember(
+        let memberId = try await seedChildMember(
             familyId: familyId, childName: "Kai", birthDate: childBirthDate
         )
 
@@ -194,9 +198,9 @@ struct GuideShiftNotificationEmulatorTests {
         recordingRepo.chainShiftTransactionResult = todos
         let store = FamilyDataStore(todoRepo: recordingRepo)
         store.familyId = familyId
-        store.currentUserId = "test-user"
+        store.currentUserId = family.uid
         store.todos = todos
-        store.members = [Self.parentMember()]
+        store.members = [Self.parentMember(family)]
         store.members.append(FamilyMemberInfo(id: memberId, name: "Kai", role: "child",
                                              gender: "Boy", isBorn: true, birthDate: childBirthDate))
 
@@ -217,10 +221,12 @@ struct GuideShiftNotificationEmulatorTests {
     @Test("projection read preserves taskType, guideId, title, subject after shift")
     @MainActor
     func batchUpdatePreservesFields() async throws {
-        let familyId = "integ-fields-\(UUID().uuidString.prefix(8))"
+        let family = try await AuthenticatedFamilyFixture.make(prefix: "integ-fields")
+        defer { family.signOut() }
+        let familyId = family.familyId
         let fixture = try ProjectionFixtureSupport(familyId: familyId)
         let childBirthDate = Self.makeDate(year: 2012, month: 6, day: 15)
-        let memberId = try await seedFamilyAndMember(
+        let memberId = try await seedChildMember(
             familyId: familyId, childName: "Mika", birthDate: childBirthDate
         )
 
@@ -282,41 +288,28 @@ struct GuideShiftNotificationEmulatorTests {
         return Calendar(identifier: .gregorian).date(from: components)!
     }
 
-    private static func parentMember() -> FamilyMemberInfo {
+    @MainActor
+    private static func parentMember(_ family: AuthenticatedFamilyFixture) -> FamilyMemberInfo {
         FamilyMemberInfo(
-            id: "parent-actor",
+            id: family.parentMemberId,
             name: "Parent",
             role: MemberRole.parent.rawValue,
             gender: "female",
             isBorn: true,
             birthDate: nil,
-            userId: "test-user"
+            userId: family.uid
         )
     }
 
     @MainActor
-    private func seedFamilyAndMember(
+    private func seedChildMember(
         familyId: String, childName: String, birthDate: Date
     ) async throws -> String {
         let fixture = try ProjectionFixtureSupport(familyId: familyId)
-        try await fixture.patchFamily([
-            "created_by": "test-user",
-            "user_ids": ["test-user"],
-            "active_parent_user_ids": ["test-user"],
-            "archived_parent_user_ids": [],
-            "created_at": Timestamp(date: Date()),
-            "updated_at": Timestamp(date: Date())
-        ])
-
         let memberId = "child-\(UUID().uuidString.prefix(8))"
         try await fixture.patch("members", memberId, [
             "name": childName, "role": "child", "gender": "Boy", "is_born": true,
             "birth_date": Timestamp(date: birthDate),
-            "created_at": Timestamp(date: Date()), "updated_at": Timestamp(date: Date())
-        ])
-        try await fixture.patch("members", "parent-actor", [
-            "name": "Parent", "role": MemberRole.parent.rawValue, "gender": "female",
-            "is_born": true, "user_id": "test-user",
             "created_at": Timestamp(date: Date()), "updated_at": Timestamp(date: Date())
         ])
         return memberId
