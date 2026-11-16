@@ -178,7 +178,7 @@ final class ScheduleShiftReplayPinTests: XCTestCase {
         )
         let target = makeTodo(
             windowStart: "2024-06-10",
-            windowEnd: "2024-06-24",
+            windowEnd: "2024-06-23",
             rule: rule,
             precision: .week
         )
@@ -190,7 +190,7 @@ final class ScheduleShiftReplayPinTests: XCTestCase {
         )
 
         XCTAssertEqual(shifted.windowStart, "2024-07-10")
-        XCTAssertEqual(shifted.windowEnd, "2024-07-24")
+        XCTAssertEqual(shifted.windowEnd, "2024-07-23")
     }
 
     func test_baselineReadsTheAnchorInUTC() throws {
