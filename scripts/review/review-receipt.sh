@@ -92,6 +92,34 @@ self_eligible() {
   return 0
 }
 
+# The merge direction that needs a receipt of its own: the first parent sits on dev/build (or there is no dev/build),
+# i.e. the integration line takes a lane. A lane merging dev/build into itself is the other direction.
+on_integration_line() {
+  local integ
+  integ="$(git rev-parse --verify --quiet dev/build 2>/dev/null || true)"
+  [ -z "$integ" ] || is_ancestor "$1" "$integ"
+}
+
+# Paths where a merge commit holds content that neither parent had: an added or removed line in every parent's column
+# (a conflict resolution that only keeps lines from the sides shows none), a binary, or a mode-only change.
+merge_own_paths() {
+  local parents
+  parents="$(git rev-list --parents -n 1 "$1" | wc -w | tr -d ' ')"
+  git -c core.quotePath=false diff-tree -p --cc --no-commit-id "$1" | awk -v n="$((parents - 1))" '
+    BEGIN { for (i = 0; i < n; i++) { plus = plus "+"; minus = minus "-" } }
+    function flush() { if (path != "" && (own || !hunk)) print path }
+    /^diff --cc / { flush(); path = substr($0, 11); own = 0; hunk = 0; next }
+    /^Binary files .*differ$/ && !hunk { own = 1; next }
+    /^@@/ { hunk = 1; next }
+    hunk { p = substr($0, 1, n); if (p == plus || p == minus) own = 1 }
+    END { flush() }'
+}
+
+own_content_message() {
+  printf 'a merge on the integration line may not add content of its own, but %s does in:\n%s\nresolve the conflict on the lane (merge dev/build into the lane) and get that receipted' \
+    "$1" "$(printf '%s\n' "$2" | sed 's/^/  /')"
+}
+
 # An independent receipt at this head that is not APPROVE: a lane may not self-approve past it.
 independent_rejection() {
   local file="$RECEIPTS_DIR/$1.json"
@@ -199,37 +227,41 @@ cmd_verify() {
   for file in "${found[@]}"; do if ! is_self_receipt "$file"; then receipts+=("$file"); fi; done
   for file in "${found[@]}"; do if is_self_receipt "$file"; then receipts+=("$file"); fi; done
 
-  local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" self_fail="" rejected=""
+  local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" self_fail="" own_fail="" rejected=""
   # A merge on the integration branch combines one already receipted lane with the base and changes nothing of its
   # own, so that lane's receipt covers the merge. A lane merging the base INTO itself is the other direction: its own
   # side is unreviewed, so that merge is never covered this way - identified by its second parent being an ancestor of
   # dev/build. Without this rule every lane merge made the next lane's merge unmergeable.
-  local parent_list first_parent merged_parent integ
+  local parent_list first_parent merged_parent own_paths
   parent_list="$(git rev-list --parents -n 1 "$rev_sha" 2>/dev/null | cut -d' ' -f2-)"
   if [ "$(printf '%s' "$parent_list" | wc -w | tr -d ' ')" = "2" ]; then
     first_parent="$(printf '%s' "$parent_list" | cut -d' ' -f1)"
     merged_parent="$(printf '%s' "$parent_list" | cut -d' ' -f2)"
-    integ="$(git rev-parse --verify --quiet dev/build 2>/dev/null || true)"
     # The merge has to have been made on the integration line: its first parent sits on dev/build, its merged
     # parent is the lane. A lane merging the base into itself has it the other way round and keeps needing its own
     # receipt, which is what stops an unreviewed lane from inheriting the base's approval.
-    if [ -z "$integ" ] || is_ancestor "$first_parent" "$integ"; then
-      for file in "${receipts[@]}"; do
-        [ "$(field verdict "$file")" = "APPROVE" ] || continue
-        r_base="$(field baseSha "$file")"
-        r_head="$(field headSha "$file")"
-        [ -n "$r_base" ] && [ -n "$r_head" ] || continue
-        is_ancestor "$r_base" "$merged_parent" || continue
-        is_ancestor "$merged_parent" "$r_head" || continue
-        if [ -n "$base_sha" ] && ! is_ancestor "$r_base" "$base_sha"; then continue; fi
-        if is_self_receipt "$file"; then
-          [ -z "$(independent_rejection "$r_head")" ] || continue
-          self_eligible "${base_sha:-$r_base}" "$merged_parent" || { self_fail="${self_fail:-$SELF_REASON}"; continue; }
-        fi
-        printf '%s: APPROVE receipt %s..%s covers merged parent %s of %s\n' \
-          "$PROG" "$r_base" "$r_head" "${merged_parent:0:12}" "${rev_sha:0:12}"
-        return 0
-      done
+    if on_integration_line "$first_parent"; then
+      own_paths="$(merge_own_paths "$rev_sha")"
+      if [ -n "$own_paths" ]; then
+        own_fail="$(own_content_message "${rev_sha:0:12}" "$own_paths")"
+      else
+        for file in "${receipts[@]}"; do
+          [ "$(field verdict "$file")" = "APPROVE" ] || continue
+          r_base="$(field baseSha "$file")"
+          r_head="$(field headSha "$file")"
+          [ -n "$r_base" ] && [ -n "$r_head" ] || continue
+          is_ancestor "$r_base" "$merged_parent" || continue
+          is_ancestor "$merged_parent" "$r_head" || continue
+          if [ -n "$base_sha" ] && ! is_ancestor "$r_base" "$base_sha"; then continue; fi
+          if is_self_receipt "$file"; then
+            [ -z "$(independent_rejection "$r_head")" ] || continue
+            self_eligible "${base_sha:-$r_base}" "$merged_parent" || { self_fail="${self_fail:-$SELF_REASON}"; continue; }
+          fi
+          printf '%s: APPROVE receipt %s..%s covers merged parent %s of %s\n' \
+            "$PROG" "$r_base" "$r_head" "${merged_parent:0:12}" "${rev_sha:0:12}"
+          return 0
+        done
+      fi
     fi
   fi
 
@@ -274,6 +306,9 @@ cmd_verify() {
   fi
   if [ -n "$self_fail" ]; then
     fail "$self_fail"
+  fi
+  if [ -n "$own_fail" ]; then
+    fail "$own_fail"
   fi
   if [ -n "$cover_fail" ]; then
     fail "range does not cover $rev_sha: receipt $(field baseSha "$cover_fail")..$(field headSha "$cover_fail") stops before it"
@@ -378,6 +413,17 @@ cmd_verify_merge() {
 
   local head_sha merge_base merged
   head_sha="$(resolve_commit HEAD)"
+  if on_integration_line "$head_sha"; then
+    local tree tmp own_paths
+    local -a commit_parents=(-p "$head_sha")
+    for merged in "${merged_heads[@]}"; do commit_parents+=(-p "$merged"); done
+    tree="$(git write-tree)" || fail "cannot write the index tree to check what this merge adds"
+    tmp="$(GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-review-receipt}" GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-review-receipt@localhost}" \
+      GIT_COMMITTER_NAME="${GIT_COMMITTER_NAME:-review-receipt}" GIT_COMMITTER_EMAIL="${GIT_COMMITTER_EMAIL:-review-receipt@localhost}" \
+      git commit-tree "$tree" "${commit_parents[@]}" -m tmp)" || fail "cannot build the merge commit to check what it adds"
+    own_paths="$(merge_own_paths "$tmp")"
+    [ -z "$own_paths" ] || fail "$(own_content_message "the merge in progress" "$own_paths")"
+  fi
   for merged in "${merged_heads[@]}"; do
     merge_base="$(git merge-base "$head_sha" "$merged")" || fail "HEAD and $merged share no history"
     cmd_verify --base "$merge_base" "$merged"
