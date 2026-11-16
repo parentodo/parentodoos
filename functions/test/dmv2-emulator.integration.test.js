@@ -16,6 +16,7 @@ const {
   unsubscribeGuide,
 } = require("../src/firestore-adapter");
 const { guideUpdatedHandler } = require("../src/guide-upgrade-trigger");
+const { assertEmulatorEnforcesRules } = require("./emulator-rules-probe");
 
 const PROJECT_ID = process.env.GCLOUD_PROJECT || "parentodo-4e4c6";
 const AUTH_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST || "127.0.0.1:9099";
@@ -41,6 +42,7 @@ const auth = admin.auth(app);
 const callableBase = `http://${FUNCTIONS_HOST}/${PROJECT_ID}/us-central1`;
 const firestoreRestBase = `http://${FIRESTORE_HOST}/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
 const id = (label) => `${label}-${runId}`;
+test.before(() => assertEmulatorEnforcesRules({ firestoreHost: FIRESTORE_HOST, projectId: PROJECT_ID, databaseId: "(default)" }));
 const timestamp = () => Timestamp.fromDate(new Date());
 const iso = (value) => (value?.toDate ? value.toDate().toISOString() : new Date(value).toISOString());
 
