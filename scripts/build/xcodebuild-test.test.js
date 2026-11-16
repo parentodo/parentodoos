@@ -333,6 +333,7 @@ const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
 
 function gitFixture() {
   const root = fixture({ "A.swift": "struct ATests {}\n" });
+  fs.writeFileSync(path.join(root, "scripts", "build", "sim-guard.sh"), "#!/bin/bash\nexit 0\n");
   const git = (...args) => execFileSync("git", ["-C", root, "-c", "user.email=t@t", "-c", "user.name=t", ...args], { encoding: "utf8" });
   git("init", "-q");
   git("add", "-A");
@@ -459,7 +460,7 @@ test("two test runs get distinct result bundles and run dirs", () => {
   build(g);
   const runs = [testRun(g), testRun(g)];
   const bundles = runs.map((r) => r.stdout.match(/ARG (.*Result\.xcresult)/)[1]);
-  const dirs = runs.map((r) => r.stdout.match(/RUN_DIR=(.*)/)[1]);
+  const dirs = runs.map((r) => r.stdout.match(/RUN_DIR=(\S+)/)[1]);
   assert.notStrictEqual(bundles[0], bundles[1]);
   assert.notStrictEqual(dirs[0], dirs[1]);
   for (const d of [...bundles, ...dirs]) assert.ok(fs.existsSync(d), d);
