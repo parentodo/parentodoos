@@ -161,17 +161,55 @@ function setMachineCap(f, value) {
   fs.writeFileSync(path.join(f.root, "config", "ui-test-max-concurrent"), `${value}\n`);
 }
 
-test("by default a live UI run on another simulator refuses a second one and leaves no lock behind", async (t) => {
+test("by default a second UI run waits for the running one, then proceeds", async (t) => {
   const f = fixture(t);
   const holder = holdLock(f.root, OTHER);
   t.after(() => holder.holder.kill("SIGKILL"));
   await holder.ready;
 
-  const denied = f.run(`ui_test_lock_acquire '${UDID}' second`);
-  assert.equal(denied.status, 2);
-  assert.match(denied.stderr, /1 UI run.* at most 1/);
-  assert.match(denied.stderr, /ui-test-max-concurrent/);
+  const waiter = spawn("bash", ["-c", `source '${LIB}'; ui_test_lock_acquire '${UDID}' second && echo HELD`], {
+    env: { ...lockEnv(f.root), PARENTODO_UI_TEST_WAIT_POLL_SECONDS: "0.2" }, stdio: ["ignore", "pipe", "pipe"],
+  });
+  let out = ""; let err = "";
+  waiter.stdout.on("data", (c) => { out += c; });
+  waiter.stderr.on("data", (c) => { err += c; });
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  assert.equal(out, "", "the second run started while the first still ran");
+  assert.match(err, /waiting for a UI run slot/);
+
+  fs.writeFileSync(holder.fifo, "go\n");
+  const [code] = await once(waiter, "exit");
+  assert.equal(code, 0, err);
+  assert.match(out, /HELD/);
+});
+
+test("a waiting UI run gives up after its timeout with a clear message and no lock", async (t) => {
+  const f = fixture(t);
+  const holder = holdLock(f.root, OTHER);
+  t.after(() => holder.holder.kill("SIGKILL"));
+  await holder.ready;
+
+  const result = spawnSync("bash", ["-c", `source '${LIB}'\nui_test_lock_acquire '${UDID}' second`], {
+    encoding: "utf8", timeout: 15000,
+    env: { ...lockEnv(f.root), PARENTODO_UI_TEST_WAIT_SECONDS: "1", PARENTODO_UI_TEST_WAIT_POLL_SECONDS: "0.2" },
+  });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /gave up after \d+s waiting for a UI run slot/);
+  assert.match(result.stderr, /at most 1 \(ui-test-max-concurrent\)/);
   assert.equal(fs.existsSync(f.lock), false);
+});
+
+// Review L1: at cap 1, two runs that started together both refused. They must queue and both run, one at a time.
+test("two UI runs that start together at cap 1 both run, never at the same time", async (t) => {
+  const f = fixture(t);
+  const trace = path.join(f.root, "trace");
+  const runs = [UDID, OTHER].map((udid) => spawn("bash", ["-c",
+    `source '${LIB}'; ui_test_lock_acquire '${udid}' run || exit $?; echo "IN ${udid}" >> '${trace}'; sleep 1; echo "OUT ${udid}" >> '${trace}'; ui_test_lock_release '${udid}'`,
+  ], { env: { ...lockEnv(f.root), PARENTODO_UI_TEST_WAIT_POLL_SECONDS: "0.2" }, stdio: ["ignore", "ignore", "pipe"] }));
+  const codes = await Promise.all(runs.map((child) => once(child, "exit").then(([code]) => code)));
+  assert.deepEqual(codes, [0, 0]);
+  const lines = fs.readFileSync(trace, "utf8").trim().split("\n").map((line) => line.split(" ")[0]);
+  assert.deepEqual(lines, ["IN", "OUT", "IN", "OUT"]);
 });
 
 test("a machine configured for two UI runs admits a second simulator", async (t) => {
@@ -194,7 +232,7 @@ test("the environment overrides the machine file for one run", async (t) => {
   await holder.ready;
 
   const denied = spawnSync("bash", ["-c", `source '${LIB}'\nui_test_lock_acquire '${UDID}' second`], {
-    encoding: "utf8", timeout: 15000, env: { ...lockEnv(f.root), PARENTODO_UI_TEST_MAX_CONCURRENT: "1" },
+    encoding: "utf8", timeout: 15000, env: { ...lockEnv(f.root), PARENTODO_UI_TEST_MAX_CONCURRENT: "1", PARENTODO_UI_TEST_WAIT_SECONDS: "0" },
   });
   assert.equal(denied.status, 2);
 });

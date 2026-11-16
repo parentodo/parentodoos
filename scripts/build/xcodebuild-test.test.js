@@ -273,7 +273,7 @@ test("on a machine allowed two UI runs, a run on simulator B proceeds while anot
   assert.match(result.stdout, /BUILD_STARTED/);
 });
 
-test("by default a UI run on simulator B is refused while another holds simulator A", async (t) => {
+test("by default a UI run on simulator B waits for simulator A's run and gives up at its timeout", async (t) => {
   const root = fixture(
     { "A.swift": "struct ATests {}\n" },
     { "HomeTodoExpansionUITests.swift": "final class HomeTodoExpansionUITests: LoginUITestBase {}\n" },
@@ -285,8 +285,9 @@ test("by default a UI run on simulator B is refused while another holds simulato
   const result = run(root, [
     "-destination", "platform=iOS Simulator,id=BBBBBBBB-1111-2222-3333-444444444444",
     "-only-testing:ParentodoUITests/HomeTodoExpansionUITests",
-  ], "#!/bin/bash\necho BUILD_STARTED\necho 'Test run with 1 test'\n");
+  ], "#!/bin/bash\necho BUILD_STARTED\necho 'Test run with 1 test'\n", { PARENTODO_UI_TEST_WAIT_SECONDS: "1", PARENTODO_UI_TEST_WAIT_POLL_SECONDS: "0.2" });
   assert.equal(result.status, 2);
+  assert.match(result.stderr, /waiting for a UI run slot/);
   assert.match(result.stderr, /at most 1/);
   assert.doesNotMatch(result.stdout, /BUILD_STARTED/);
 });
