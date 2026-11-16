@@ -2,21 +2,27 @@ import SwiftUI
 
 // MARK: - Field chrome
 
+/// D-23 keeps the login rows white on the cream sheet with a 1pt outline, so they do not use
+/// `DSTextField`'s unfilled felt row. Placeholder and input inks follow §6.16.
 private struct LoginFieldChrome: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .font(.zenMaru(DSFont.body, relativeTo: .body))
-            .foregroundStyle(DSColor.inkHeading)
-            .padding(.horizontal, DSSpacing.space16)
-            .padding(.vertical, 14)
+            .dsText(.body, ink: .input)
+            .tint(DSColor.fillPrimary)
+            .padding(.horizontal, DSSpacing.componentPaddingXMd)
+            .padding(.vertical, DSSpacing.componentPaddingYMd)
             .frame(minHeight: DSControlHeight.field)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: DSRadius.thumbL))
+            .background(DSColor.surfacePage, in: RoundedRectangle(cornerRadius: DSRadius.thumbL))
             .overlay {
                 RoundedRectangle(cornerRadius: DSRadius.thumbL)
-                    .strokeBorder(DSColor.strokeControl, lineWidth: 1)
+                    .strokeBorder(DSColor.strokeControl, lineWidth: DSLineWidth.divider)
                     .allowsHitTesting(false)
             }
     }
+}
+
+private func loginPrompt(_ placeholder: String) -> Text {
+    Text(placeholder).foregroundStyle(DSInk.secondary.color)
 }
 
 struct LoginEmailField: View {
@@ -25,12 +31,13 @@ struct LoginEmailField: View {
     @Binding var text: String
 
     var body: some View {
-        TextField(placeholder, text: $text)
+        TextField("", text: $text, prompt: loginPrompt(placeholder))
             .textContentType(.emailAddress)
             .keyboardType(.emailAddress)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .modifier(LoginFieldChrome())
+            .accessibilityLabel(placeholder)
             .accessibilityIdentifier(identifier)
     }
 }
@@ -41,9 +48,10 @@ struct LoginSecureField: View {
     @Binding var text: String
 
     var body: some View {
-        SecureField(placeholder, text: $text)
+        SecureField("", text: $text, prompt: loginPrompt(placeholder))
             .textContentType(.password)
             .modifier(LoginFieldChrome())
+            .accessibilityLabel(placeholder)
             .accessibilityIdentifier(identifier)
     }
 }
@@ -57,38 +65,10 @@ struct LoginPrimaryButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.zenMaru(DSFont.body, relativeTo: .headline))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .foregroundStyle(
-                    isEnabled
-                        ? DSColor.inkOnPrimary
-                        : DSColor.inkSecondary
-                )
-                .padding(.horizontal, DSSpacing.space16)
-                .padding(.vertical, 14)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: DSControlHeight.field)
-                .background(
-                    isEnabled
-                        ? DSColor.fillPrimary
-                        : DSColor.fillPrimaryDisabled,
-                    in: Capsule()
-                )
-        }
-        .buttonStyle(LoginCapsuleButtonStyle())
-        .disabled(!isEnabled)
-        .accessibilityIdentifier(identifier)
-    }
-}
-
-/// The plain button style dims disabled labels to about half opacity, which
-/// drops the disabled ink below 3:1. This style keeps the token colour.
-private struct LoginCapsuleButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.85 : 1)
+        DSButton(title, width: .fill, accessibilityIdentifier: identifier, action: action)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .disabled(!isEnabled)
     }
 }
 
@@ -98,15 +78,10 @@ struct LoginTextButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.zenMaru(DSFont.bodySmall, relativeTo: .footnote))
-                .foregroundStyle(DSColor.inkHeading)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 44)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(identifier)
+        DSButton(
+            title, variant: .greyText, size: .small, width: .fill,
+            accessibilityIdentifier: identifier, action: action
+        )
     }
 }
 
@@ -151,8 +126,7 @@ struct EmailWaitingView: View {
                     .accessibilityHidden(true)
 
                 Text(AppStrings.auth("auth.email.check", defaultValue: "Check your email"))
-                    .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
-                    .foregroundStyle(DSColor.inkHeading)
+                    .dsText(.titleSection, ink: .heading)
                     .multilineTextAlignment(.center)
 
                 Text(
@@ -161,8 +135,7 @@ struct EmailWaitingView: View {
                         viewModel.pendingEmail
                     )
                 )
-                .font(.zenMaru(DSFont.bodySmall, relativeTo: .footnote))
-                .foregroundStyle(DSColor.inkBody)
+                .dsText(.bodySmall, ink: .body)
                 .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
