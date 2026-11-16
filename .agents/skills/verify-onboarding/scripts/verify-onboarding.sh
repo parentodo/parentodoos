@@ -256,14 +256,8 @@ cleanup_on_exit() {
   local rc=$?
   [ -z "${UI_LOCK_UDID:-}" ] || ui_test_lock_release "$UI_LOCK_UDID"
   stop_recording
-  # A simulator left Booted blocks the next build-slot lease.
-  if [ -n "${PREPARED_SIMULATOR:-}" ] && pgrep -f "xcodebuild.*$PREPARED_SIMULATOR" >/dev/null 2>&1; then
-    log "kept simulator $PREPARED_SIMULATOR booted: another xcodebuild uses it"
-  elif [ -n "${PREPARED_SIMULATOR:-}" ]; then
-    bash "$REPO_DIR/scripts/build/sim-guard.sh" shutdown "$PREPARED_SIMULATOR" >/dev/null 2>&1 \
-      && log "shut down simulator $PREPARED_SIMULATOR" \
-      || log "WARN: could not shut down simulator $PREPARED_SIMULATOR"
-  fi
+  # Simulators stay booted: build-slot acquire prefers a booted device, and rebooting costs the next run minutes.
+  [ -z "${PREPARED_SIMULATOR:-}" ] || log "kept simulator $PREPARED_SIMULATOR booted"
   if [ "$KEEP_EMULATORS" = true ]; then
     log "keeping the emulator suite; stop it with ./scripts/local-dev.sh --stop"
   else
@@ -306,7 +300,7 @@ run_verification() {
 
   wipe_stores || exit 3
 
-  # Set before prepare: a failure inside prepare can still leave the device Booted.
+  # Set before prepare, so the exit log names the device even when prepare fails.
   PREPARED_SIMULATOR="$simulator"
   bash "$REPO_DIR/scripts/build/sim-guard.sh" prepare "$simulator" || exit 3
   if xcrun simctl keychain "$simulator" reset >/dev/null 2>&1; then

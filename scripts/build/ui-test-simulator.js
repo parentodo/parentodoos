@@ -1,3 +1,4 @@
+const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
@@ -14,35 +15,78 @@ function run(command, args, timeout = 30000) {
   return result.stdout;
 }
 
+const IPHONE_12 = "com.apple.CoreSimulator.SimDeviceType.iPhone-12";
+
+function maxBooted() {
+  const line = fs.readFileSync(path.join(__dirname, "sim-guard.sh"), "utf8").match(/^MAX_BOOTED=(\d+)\s*$/m);
+  if (!line) refuse("MAX_BOOTED not found in sim-guard.sh");
+  return Number(line[1]);
+}
+
 const [mode, requested = ""] = process.argv.slice(2);
 const devices = Object.values(JSON.parse(run("xcrun", ["simctl", "list", "devices", "available", "--json"])).devices).flat();
-const matches = devices.filter((device) =>
-  device.name === "iPhone 12" && device.isAvailable !== false &&
-  device.deviceTypeIdentifier === "com.apple.CoreSimulator.SimDeviceType.iPhone-12");
-if (matches.length !== 1) refuse("exactly one existing iPhone 12 simulator is required");
-const simulator = matches[0];
+const iphone12s = devices.filter((device) => device.isAvailable !== false && device.deviceTypeIdentifier === IPHONE_12);
 
+function resolveTarget(udid) {
+  const target = iphone12s.find((device) => device.udid === udid);
+  if (!target) refuse(`UI tests require an available iPhone 12-type simulator (${udid})`);
+  return target;
+}
+
+function defaultTarget() {
+  const named = iphone12s.filter((device) => device.name === "iPhone 12");
+  if (named.length !== 1) refuse("exactly one existing iPhone 12 simulator is required");
+  return named[0];
+}
+
+// Simulator.app draws a device window a moment after it is asked to, so the check is polled.
+// Returns the last failure, or "" once the viewer is visible.
+function waitForViewer(name, attempts) {
+  const pollMs = Number(process.env.PARENTODO_VIEWER_POLL_MS || 2000);
+  const check = ["swift", path.join(__dirname, "check-ui-simulator-viewer.swift"), name];
+  let failure = "";
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    const result = spawnSync("xcrun", check, { encoding: "utf8", timeout: 120000 });
+    if (result.status === 0) return "";
+    failure = result.stderr || result.error?.message || "check failed";
+    if (attempt < attempts) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, pollMs);
+  }
+  return failure;
+}
+
+let simulator;
 switch (mode) {
   case "destination": {
     const entries = requested.split(",").map((field) => field.trim().split("="));
     const fields = new Map(entries);
-    if (entries.length !== 2 || fields.size !== 2 ||
-        fields.get("platform") !== "iOS Simulator" || fields.get("id") !== simulator.udid) {
-      refuse(`UI tests require platform=iOS Simulator,id=${simulator.udid}`);
+    if (entries.length !== 2 || fields.size !== 2 || fields.get("platform") !== "iOS Simulator" || !fields.get("id")) {
+      refuse("UI tests require platform=iOS Simulator,id=<iPhone 12 UDID>");
     }
+    simulator = resolveTarget(fields.get("id"));
     break;
   }
   case "select":
+    simulator = requested ? resolveTarget(requested) : defaultTarget();
+    break;
   case "prepare": {
-    if (requested && requested !== simulator.udid) refuse(`UI tests require iPhone 12 (${simulator.udid})`);
-    if (mode === "prepare") {
-      if (devices.some((device) => device.state === "Booted" && device.udid !== simulator.udid)) {
-        refuse("another simulator is booted; UI tests require only iPhone 12");
-      }
-      run("bash", [path.join(__dirname, "sim-guard.sh"), "prepare", simulator.udid], 120000);
-      run("bash", [path.join(__dirname, "open-simulator-gui.sh")]);
-      run("xcrun", ["swift", path.join(__dirname, "check-ui-simulator-viewer.swift"), simulator.name]);
-    }
+    if (!requested) refuse("prepare requires a UDID");
+    simulator = resolveTarget(requested);
+    const others = devices.filter((device) => device.state === "Booted" && device.udid !== simulator.udid).length;
+    if (others >= maxBooted()) refuse(`${others} other simulators are booted; at most ${maxBooted() - 1} others may be booted`);
+    run("bash", [path.join(__dirname, "sim-guard.sh"), "prepare", simulator.udid], 120000);
+    const openWindow = () => run("bash", [path.join(__dirname, "open-simulator-gui.sh"), simulator.udid]);
+    openWindow();
+    if (!waitForViewer(simulator.name, 10)) break;
+    // Simulator.app draws windows only for devices booted while it runs, so a device booted
+    // before it launched stays windowless until it boots again. The caller holds its lock.
+    const user = spawnSync("bash", ["-c", 'source "$1"; simulator_xcodebuild_pid "$2"', "_", path.join(__dirname, "sim-pool.sh"), simulator.udid], { encoding: "utf8" }).stdout.trim();
+    if (user) refuse(`${simulator.name} has no visible window, and xcodebuild pid ${user} is using it, so it is not rebooted. Open its window, or retry after that run ends.`);
+    console.error(`[ui-tests] ${simulator.name} has no visible window; rebooting it so Simulator.app draws one`);
+    spawnSync("xcrun", ["simctl", "shutdown", simulator.udid], { encoding: "utf8", timeout: 120000 });
+    run("xcrun", ["simctl", "boot", simulator.udid], 120000);
+    openWindow();
+    const failure = waitForViewer(simulator.name, 30);
+    if (failure) refuse(`no visible viewer for ${simulator.name}: ${failure}`);
     break;
   }
   default:

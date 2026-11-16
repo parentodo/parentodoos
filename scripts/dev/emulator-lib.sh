@@ -7,6 +7,8 @@
 # and logging; auth, firestore and functions keep the port in the config. Two
 # worktrees therefore need their own config with offset ports, or the second
 # suite refuses to start. The primary checkout keeps the historical ports.
+# shellcheck source=scripts/dev/emulator-ports.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-ports.sh"
 EMU_SLUG=""
 EMU_PORT_OFFSET=0
 EMU_STATE_DIR=""
@@ -28,15 +30,6 @@ _EMU_SCOPE_READY=false
 
 _emu_worktree_slug() {
   basename "$1" | tr -cs 'A-Za-z0-9' '-' | sed 's/^-//; s/-$//' | cut -c1-40
-}
-
-_emu_port_offset() {
-  local slug="$1"
-  if [ "$slug" = "parentodoos" ]; then
-    printf '0'
-    return 0
-  fi
-  printf '%s' $(( ($(printf '%s' "$slug" | cksum | cut -d' ' -f1) % 40 + 1) * 10 ))
 }
 
 _emu_primary_ports_free() {
@@ -72,36 +65,34 @@ _emu_choose_offset() {
   _emu_port_offset "$EMU_SLUG"
 }
 
-_emu_apply_ports() {
-  EMU_UI_PORT=$((4000 + EMU_PORT_OFFSET))
-  EMU_AUTH_PORT=$((9099 + EMU_PORT_OFFSET))
-  EMU_FIRESTORE_PORT=$((8080 + EMU_PORT_OFFSET))
-  EMU_FUNCTIONS_PORT=$((5001 + EMU_PORT_OFFSET))
-}
-
 _emu_init_scope() {
   local repo_dir="$1"
   [ "$_EMU_SCOPE_READY" = true ] && return 0
   EMU_SLUG=$(_emu_worktree_slug "$repo_dir")
-  EMU_STATE_DIR="/tmp/parentodo-emulators-$EMU_SLUG"
+  # A build slot reserves its offset for the whole run; the UI tests dial it too,
+  # so the emulator must use exactly this offset instead of choosing its own.
+  # UI tests wipe Auth and Firestore at start, so each slot offset gets its own
+  # suite and state dir. Without a reserved offset the paths stay per worktree.
+  local scope="$EMU_SLUG"
+  if [ -n "${PARENTODO_EMULATOR_PORT_OFFSET:-}" ]; then
+    case "$PARENTODO_EMULATOR_PORT_OFFSET" in
+      *[!0-9]*)
+        _emu_log "ERROR: PARENTODO_EMULATOR_PORT_OFFSET must be a non-negative integer: $PARENTODO_EMULATOR_PORT_OFFSET"
+        return 1
+        ;;
+    esac
+    EMU_PORT_OFFSET="$PARENTODO_EMULATOR_PORT_OFFSET"
+    scope="$EMU_SLUG-o$EMU_PORT_OFFSET"
+  fi
+  EMU_STATE_DIR="/tmp/parentodo-emulators-$scope"
   EMU_LOCK_DIR="$EMU_STATE_DIR.lock"
   EMU_PID_FILE="$EMU_STATE_DIR/emu.pid"
   EMU_OWNER_FILE="$EMU_STATE_DIR/owner"
   EMU_REPO_FILE="$EMU_STATE_DIR/repo"
   EMU_CONFIG_FILE="$EMU_STATE_DIR/config"
   EMU_LOG_FILE="$EMU_STATE_DIR/emulators.log"
-  EMU_FIREBASE_CONFIG="$repo_dir/.firebase-emulators.$EMU_SLUG.json"
-  if [ -n "${PARENTODO_EMULATOR_PORT_OFFSET:-}" ]; then
-    # A build slot reserves this offset for the whole run; the UI tests dial it too,
-    # so the emulator must use exactly this offset instead of choosing its own.
-    case "$PARENTODO_EMULATOR_PORT_OFFSET" in
-      ''|*[!0-9]*)
-        _emu_log "ERROR: PARENTODO_EMULATOR_PORT_OFFSET must be a non-negative integer: $PARENTODO_EMULATOR_PORT_OFFSET"
-        return 1
-        ;;
-    esac
-    EMU_PORT_OFFSET="$PARENTODO_EMULATOR_PORT_OFFSET"
-  else
+  EMU_FIREBASE_CONFIG="$repo_dir/.firebase-emulators.$scope.json"
+  if [ -z "${PARENTODO_EMULATOR_PORT_OFFSET:-}" ]; then
     EMU_PORT_OFFSET=$(_emu_choose_offset)
   fi
   _emu_apply_ports
@@ -217,15 +208,19 @@ _emu_write_config() {
   local repo_dir="$1"
   [ "$EMU_PORT_OFFSET" -eq 0 ] && return 0
   node - "$repo_dir/firebase.json" "$EMU_FIREBASE_CONFIG" \
-    "$EMU_AUTH_PORT" "$EMU_FIRESTORE_PORT" "$EMU_FUNCTIONS_PORT" "$EMU_UI_PORT" <<'NODE'
+    "$EMU_AUTH_PORT" "$EMU_FIRESTORE_PORT" "$EMU_FUNCTIONS_PORT" "$EMU_UI_PORT" \
+    "$EMU_HUB_PORT" "$EMU_LOGGING_PORT" "$EMU_EVENTARC_PORT" "$EMU_TASKS_PORT" "$EMU_FIRESTORE_WS_PORT" <<'NODE'
 const fs = require('fs');
-const [src, dst, auth, firestore, functions, ui] = process.argv.slice(2);
+const [src, dst, auth, firestore, functions, ui, hub, logging, eventarc, tasks, firestoreWs] = process.argv.slice(2);
 const config = JSON.parse(fs.readFileSync(src, 'utf8'));
 config.emulators = config.emulators || {};
 config.emulators.auth = { ...config.emulators.auth, port: Number(auth) };
-config.emulators.firestore = { ...config.emulators.firestore, port: Number(firestore) };
+config.emulators.firestore = { ...config.emulators.firestore, port: Number(firestore), websocketPort: Number(firestoreWs) };
 config.emulators.functions = { ...config.emulators.functions, port: Number(functions) };
 config.emulators.ui = { ...config.emulators.ui, port: Number(ui) };
+for (const [name, port] of Object.entries({ hub, logging, eventarc, tasks })) {
+  config.emulators[name] = { ...config.emulators[name], port: Number(port) };
+}
 fs.writeFileSync(dst, JSON.stringify(config, null, 2) + '\n');
 NODE
 }

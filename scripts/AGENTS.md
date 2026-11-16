@@ -17,7 +17,7 @@
 - `dev/seed-emulator-data.js`: `local-dev.sh --seed`가 호출하는 에뮬레이터 시드. 사용자 토큰으로 **규칙을 통과해서** 쓰므로, 필드·문서 ID·부트스트랩 순서가 계약과 어긋나면 403으로 실패한다.
 - `dev/emulator-lib.sh`: Auth/Firestore emulator 시작/재사용 공통 로직. `firebase.json`은 Firestore DB 3개를 배열로 선언하고, firebase-tools는 다중 DB 설정에서 Rules를 로드하지 않는다. 그래서 이 경로로 띄운 에뮬레이터는 모든 클라이언트 쓰기를 허용한다.
 - `verify/run-functions-emulator-suite.sh [--port-offset N] [test files]`: `functions`의 `npm run test:emulator`가 호출한다. 단일 DB 설정인 `firebase.rules-test.json`으로 Auth/Firestore/Functions 에뮬레이터를 직접 띄워 Rules를 적용한 채 에뮬레이터 suite를 돌린다. 각 suite는 시작 전에 비인증 쓰기가 403인지 확인하고, 아니면 원인을 적은 메시지로 전부 실패한다.
-- `build/build-slot.sh`: 병렬 빌드 슬롯 임대. acquire가 슬롯 번호, 에뮬레이터 포트 오프셋, 시뮬레이터, DerivedData 경로를 환경변수로 출력하고 release가 반납한다. lease가 끝나면(`run` 종료 포함) 그 슬롯의 시뮬레이터를 `sim-guard.sh shutdown`으로 내린다. 살아 있는 xcodebuild가 쓰는 기기는 유지한다. 상세: [[policies/operations/local-build-deploy]].
+- `build/build-slot.sh`: 병렬 빌드 슬롯 임대. acquire가 슬롯 번호, 에뮬레이터 포트 오프셋, 시뮬레이터, DerivedData 경로를 환경변수로 출력하고 release가 반납한다. lease가 끝나도(`run` 종료 포함) 시뮬레이터는 부팅된 채로 둔다. acquire는 다른 슬롯이 잡지 않았고 살아 있는 xcodebuild의 목적지도 아닌 iPhone 중 부팅된 기기를 먼저 고른다. 포트 표는 `dev/emulator-ports.sh`에 있다. 상세: [[policies/operations/local-build-deploy]].
 - `build/build-paths.sh`: 빌드 스크래치 경로의 단일 출처. `derived-data-root`는 `/Volumes/Build/DerivedData`(볼륨 없으면 `/tmp`), `worktree-root`는 `/Volumes/Build/Worktrees`(볼륨 없으면 `~/parentodo-wt`)를 출력한다. `PARENTODO_BUILD_VOLUME_ROOT`로 볼륨 경로를 바꾼다.
 - `tools/validate-*.js`, `tools/extract-*.js`: 문서/데이터 모델 검증용 Node 스크립트. 같은 이름의 `*.test.js`와 함께 유지한다.
 - `tools/generate-tokens.js`: `tokens/tokens.json`에서 `DSColor`/`DSFont`/`DSDimension`을 생성한다. `--check`는 checked-in 출력이 소스와 어긋나면 실패하며, preflight가 이를 호출한다.
@@ -36,6 +36,17 @@
 - `review/review-receipt.sh record --evidence <lane report>`: 영수증에 레인 보고서 경로(`laneReportPath`)를 함께 저장한다. `verify-report` 는 리뷰 보고서에 APPROVE 가 있는지 보는 데 더해, `laneReportPath` 가 있으면 그 보고서의 `DONE-VERIFIED` 와 `Executed N>0` 까지 확인한다(필드가 없는 레거시 영수증은 경고만).
 - **영수증 순서 규칙**: 영수증의 base 는 그 레인 head 의 **조상**이어야 검증을 통과한다. 그러므로 `git merge dev/build` → 병합된 트리에서 green → `record --range dev/build..HEAD` 순서를 지킨다. 병합 전에 기록하면 형식은 맞지만 존재하지 않는 diff 범위를 주장해 훅이 거부한다(2026-11-12 `birth` 레인에서 실제 발생). dev/build 가 여러 번 움직이는 병렬 라운드에서 이 순서를 어기기 쉽다.
 - `build/xcodebuild-test.sh`: 지정 테스트 실행의 유일한 통로. `-only-testing:Target/Suite` 의 Suite 를 `parentodo-ios/ParentodoTests` 의 실제 struct/class 이름과 대조해 매칭이 없으면 exit 4 로 멈추고 가까운 이름을 제시한다. 같은 DerivedData 를 쓰는 살아있는 xcodebuild 가 있으면 exit 3, 로그에 실행 개수가 없거나 0이면 exit 5. 성공하면 `EXECUTED=<n> RESULT=pass|fail` 을 출력한다. 테스트는 `scripts/build/xcodebuild-test.test.js`.
+  - **한 번 빌드, 여러 번 테스트.** 인텔 빌드 Mac에서는 컴파일이 CPU를 차지하므로, 같은 소스로 여러 suite를 돌릴 때는 두 단계로 나눈다.
+    ```
+    ~/.local/bin/buildslot scripts/build/xcodebuild-test.sh build -derivedDataPath <dd> -destination 'platform=iOS Simulator,id=<udid>' [-scheme ParentodoUITests]
+    ~/.local/bin/buildslot ~/.local/bin/simpool scripts/build/xcodebuild-test.sh test -derivedDataPath <dd> -destination 'platform=iOS Simulator,id={SIM}' -only-testing:ParentodoTests/<Suite>
+    ```
+    `build` 는 `build-for-testing` 을 실행하고 `<dd>/build-once/<Scheme>.record` 에 worktree, HEAD, 소스 digest(`git diff HEAD` + `parentodo-ios/` 아래 untracked 파일), 빌드 인자 digest(목적지는 `platform=` 만 반영)와 `.xctestrun` 이름을 남긴다. 같은 소스와 같은 빌드 인자로 다시 부르면 `BUILD=reused` 를 출력하고 xcodebuild 를 부르지 않는다. 빌드 설정(`-- KEY=VALUE`)이 바뀌면 다시 빌드한다. 두 스킴은 같은 `Debug-iphonesimulator/Parentodo.app` 을 쓰므로, xcodebuild 를 부르는 `build` 는 그 DerivedData 의 모든 스킴 기록을 먼저 지운다. 그래서 두 스킴을 번갈아 테스트하려면 스킴마다 `<dd>` 를 따로 쓴다(같은 `<dd>` 면 나중 `build` 가 앞 스킴의 기록을 지워 그 스킴의 `test` 가 exit 6 이 된다). 빌드 중에 소스가 바뀌면 기록하지 않는다.
+  - `test` 는 그 `.xctestrun` 으로 `test-without-building` 을 실행한다. 기록이 없거나, worktree·HEAD·소스 digest 가 다르거나, 실행 중에 빌드가 바뀌면 **exit 6** (`STALE=<항목>`)으로 멈춘다. 오래된 빌드로 초록이 나오지 않게 하기 위한 거절이다. 같은 DerivedData 에 살아 있는 빌드가 있으면 exit 3, 다른 `test` 실행과는 함께 돈다.
+  - `test` 실행마다 `RUN_DIR`(로그 `xcodebuild.log`, `Result.xcresult`)과 `.xctestrun` 복사본을 따로 만든다. `PARENTODO_EMULATOR_PORT_OFFSET`(build-slot 이 준 값)은 이 복사본의 환경 변수로 들어가므로 동시 실행이 서로의 에뮬레이터를 부르지 않는다. `KEY=VALUE` 빌드 설정은 테스트 시점에 효과가 없으므로 `test` 가 exit 2 로 거절한다. 빌드 설정은 `build` 에 준다.
+  - 단계 없는 기존 호출(빌드+테스트 한 번)은 그대로 동작하고, 같은 DerivedData 의 build-once 기록을 지운다.
+  - `check -only-testing:...` 은 빌드·목적지·기기 없이 선택자만 검사한다(`SELECTORS=ok`). `simpool`/`buildslot` 이 기기나 슬롯을 기다리기 전에 부른다. 공백이 든 선택자(zsh 에서 `$sel` 을 한 단어로 넘긴 목록)는 모든 모드에서 exit 4 로 거절하고 배열 사용법을 보여 준다: `sel=(-only-testing:ParentodoTests/A -only-testing:ParentodoTests/B)` 후 `"${sel[@]}"`.
+  - UI 테스트(`-scheme ParentodoUITests` 로 build)는 iPhone 12 타입 기기 어느 쪽에서든 돈다. 동시 UI 실행 수는 Mac마다 `~/.config/parentodo/ui-test-max-concurrent`(기본 1, opti 는 1)로 정하고, 넘는 실행은 차례를 기다린다(기본 3600초 뒤 exit 2). UI 실행은 `build-slot.sh run --ui` 로 감싸며, 이 대기는 슬롯·기기·에뮬레이터를 잡기 전에 아무것도 쥐지 않고 한다. 빌드 슬롯 해제는 기기를 내리지 않는다. `build-slot.sh run --ui`(대기열, 오프셋·iPhone 12 임대) + `start_or_reuse_emulators` 로 감싼다. `xcodebuild-test.sh` 는 에뮬레이터를 띄우지 않는다. 명령과 이유는 [[policies/operations/simulator-operating-rules]] 의 "UI 실행 절차".
 
 ## 스크립트 테스트
 

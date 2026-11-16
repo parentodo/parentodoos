@@ -38,14 +38,23 @@ function makeFixture(t) {
   fs.copyFileSync(scriptPath, path.join(scripts, "build-slot.sh"));
   fs.copyFileSync(path.join(__dirname, "build-paths.sh"), path.join(scripts, "build-paths.sh"));
   fs.copyFileSync(path.join(__dirname, "sim-pool.sh"), path.join(scripts, "sim-pool.sh"));
+  const ports = path.join(__dirname, "..", "dev", "emulator-ports.sh");
+  if (fs.existsSync(ports)) {
+    fs.mkdirSync(path.join(repo, "scripts", "dev"), { recursive: true });
+    fs.copyFileSync(ports, path.join(repo, "scripts", "dev", "emulator-ports.sh"));
+  }
   fs.copyFileSync(path.join(__dirname, "sim-guard.sh"), path.join(scripts, "sim-guard.sh"));
+  const uiLock = path.join(__dirname, "lib", "ui-test-lock.sh");
+  fs.mkdirSync(path.join(scripts, "lib"), { recursive: true });
+  fs.copyFileSync(uiLock, path.join(scripts, "lib", "ui-test-lock.sh"));
+  fs.mkdirSync(path.join(root, "tmp"), { recursive: true });
   execFileSync("git", ["init", "-q", repo], { stdio: "ignore" });
   const volume = path.join(root, "build-volume"); fs.mkdirSync(volume, { recursive: true });
   const simctl = path.join(root, "simctl.json");
   fs.writeFileSync(simctl, JSON.stringify(SIMCTL_JSON));
 
   fs.writeFileSync(path.join(binDir, "lsof"), "#!/bin/bash\nexit 1\n", { mode: 0o755 });
-  fs.writeFileSync(path.join(binDir, "ps"), '#!/bin/bash\ncase "$*" in *"-o ppid="*|*"-o command="*) exec /bin/ps "$@";; esac\nif [ -n "${FAKE_PS_OUTPUT:-}" ]; then printf "%s\\n" "$FAKE_PS_OUTPUT"; fi\nexit 0\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(binDir, "ps"), '#!/bin/bash\ncase "$*" in *"-o ppid="*|*"-o command="*|*"-o lstart="*) exec /bin/ps "$@";; esac\nif [ -n "${FAKE_PS_OUTPUT:-}" ]; then printf "%s\\n" "$FAKE_PS_OUTPUT"; fi\nexit 0\n', { mode: 0o755 });
   fs.writeFileSync(path.join(binDir, "xcrun"), [
     "#!/bin/bash",
     'if [ "$1" = simctl ]; then',
@@ -74,7 +83,10 @@ function envFor(fixture, extra = {}) {
   // lease into the fixture: build-slot treats an inherited BUILD_SLOT as its own and stops acquiring.
   const base = { ...process.env, PATH: `${fixture.binDir}:${process.env.PATH}`, PARENTODO_BUILD_SLOT_STATE_DIR: fixture.stateDir,
     PARENTODO_BUILD_VOLUME_ROOT: fixture.volume, PARENTODO_BUILD_SLOTS: "", PARENTODO_BUILD_SLOT_MIN_FREE_GB: "", FAKE_PS_OUTPUT: "", FAKE_SIMCTL_JSON: "", FAKE_SIMCTL_BOOTED: "", FAKE_SIMCTL_LOG: "", FAKE_SIMCTL_SHUTDOWN_RC: "",
-    BUILD_SLOT: "", PARENTODO_SIMULATOR_ID: "", XCODEBUILD_DERIVED_DATA_PATH: "", PARENTODO_EMULATOR_PORT_OFFSET: "" };
+    BUILD_SLOT: "", PARENTODO_SIMULATOR_ID: "", XCODEBUILD_DERIVED_DATA_PATH: "", PARENTODO_EMULATOR_PORT_OFFSET: "",
+    // UI-run queue state stays inside the fixture: this Mac's real UI runs must never be counted.
+    TMPDIR: path.join(fixture.root, "tmp"), PARENTODO_CONFIG_DIR: path.join(fixture.root, "config"),
+    PARENTODO_UI_TEST_MAX_CONCURRENT: "", PARENTODO_UI_TEST_WAIT_SECONDS: "10", PARENTODO_UI_TEST_WAIT_POLL_SECONDS: "0.2", PARENTODO_UI_RUN_TICKET: "" };
   return { ...base, ...extra };
 }
 
@@ -106,6 +118,9 @@ function startLane(fixture, holdSeconds, extraEnv = {}) {
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
   });
+  // Recorded at spawn: a lane that exits while the test still awaits another lane's READY would
+  // otherwise fire "exit" before a later once() listens, and the test would wait forever.
+  const exited = once(child, "exit");
   let stdout = "";
   let stderr = "";
   let markReady;
@@ -117,7 +132,7 @@ function startLane(fixture, holdSeconds, extraEnv = {}) {
   });
   child.stdout.on("data", (chunk) => { stdout += chunk.toString(); });
   child.stderr.on("data", (chunk) => { stderr += chunk.toString(); if (stderr.includes("READY\n")) markReady(); });
-  return { child, ready, stdout: () => stdout, stderr: () => stderr };
+  return { child, ready, exited, stdout: () => stdout, stderr: () => stderr };
 }
 
 function stopLane(lane, signal = "SIGKILL") {
@@ -236,7 +251,7 @@ test("a command-substitution lease survives its shell and frees after it exits",
   assert.equal(readField(fixture, 1, "owner_parent"), String(lane.child.pid));
 
   stopLane(lane, "SIGTERM");
-  await once(lane.child, "exit");
+  await lane.exited;
 
   const after = run(fixture, ["acquire", "--slots", "1", "--simulator", UDID]);
   assert.equal(after.status, 0, after.stdout + after.stderr);
@@ -246,13 +261,11 @@ test("a command-substitution lease survives its shell and frees after it exits",
 test("two command-substitution lanes take different slots, offsets and derived data", async (t) => {
   const fixture = makeFixture(t);
   const env = { FAKE_SIMCTL_JSON: fixture.simctl };
-  const lanes = [startLane(fixture, 2, env), startLane(fixture, 2, env)];
+  // Both lanes hold until the test has read both leases: a lane that released early (it once held 2 s) let a
+  // slow second lane reuse slot 1 on a loaded Mac.
+  const lanes = [startLane(fixture, 300, env), startLane(fixture, 300, env)];
   t.after(() => lanes.forEach((lane) => stopLane(lane)));
   await Promise.all(lanes.map((lane) => lane.ready));
-  const exits = await Promise.all(lanes.map((lane) => once(lane.child, "exit")));
-  for (let index = 0; index < lanes.length; index += 1) {
-    assert.equal(exits[index][0], 0, lanes[index].stderr());
-  }
 
   const leases = lanes
     .map((lane) => parseAssignments(lane.stdout()))
@@ -278,7 +291,7 @@ test("a third command-substitution acquire exits 2 while two lanes hold", async 
   assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-3")), false);
 
   lanes.forEach((lane) => stopLane(lane, "SIGTERM"));
-  await Promise.all(lanes.map((lane) => once(lane.child, "exit")));
+  await Promise.all(lanes.map((lane) => lane.exited));
 });
 
 test("acquire exits 2 when every emulator port set is listening", (t) => {
@@ -524,24 +537,22 @@ test("acquire --json prints the lease as JSON", (t) => {
   });
 });
 
-test("acquire without --simulator skips Booted and claimed iPhones", (t) => {
+test("acquire without --simulator prefers a booted iPhone and never one another slot claims", (t) => {
   const fixture = makeFixture(t);
   const listing = path.join(fixture.root, "simctl.json");
   fs.writeFileSync(listing, JSON.stringify(SIMCTL_JSON));
   const simctlEnv = { FAKE_SIMCTL_JSON: listing };
+  const picks = [];
+  for (const slots of ["3", "3", "3"]) {
+    const result = run(fixture, ["acquire", "--slots", slots], simctlEnv);
+    assert.equal(result.status, 0, result.stderr);
+    picks.push(parseAssignments(result.stdout).PARENTODO_SIMULATOR_ID);
+  }
+  assert.deepEqual(picks, ["aaaaaaaa-1111-1111-1111-111111111111", UDID, OTHER_UDID]);
 
-  const first = run(fixture, ["acquire"], simctlEnv);
-  assert.equal(first.status, 0, first.stderr);
-  assert.equal(parseAssignments(first.stdout).PARENTODO_SIMULATOR_ID, UDID);
-
-  const second = run(fixture, ["acquire"], simctlEnv);
-  assert.equal(second.status, 0, second.stderr);
-  assert.equal(parseAssignments(second.stdout).PARENTODO_SIMULATOR_ID, OTHER_UDID);
-
-  const third = run(fixture, ["acquire", "--slots", "3"], simctlEnv);
-  assert.equal(third.status, 2, third.stdout + third.stderr);
-  assert.match(third.stderr, /no free iPhone simulator/);
-  assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-3")), false);
+  const fourth = run(fixture, ["acquire", "--slots", "4"], simctlEnv);
+  assert.equal(fourth.status, 2, fourth.stdout + fourth.stderr);
+  assert.match(fourth.stderr, /no free iPhone simulator/);
 });
 
 test("run exports the leased slot to the command and frees it afterwards", (t) => {
@@ -593,54 +604,38 @@ test("run keeps an explicit caller simulator and derived data path", (t) => {
   assert.equal(slotStates(fixture)[0].state, "free");
 });
 
-test("run shuts down the leased simulator when the lease ends", (t) => {
+// The user keeps simulators booted: a reboot per run costs a ~90 s boot and icon-cache storm on the Intel Macs.
+test("run keeps the leased simulator booted when the lease ends", (t) => {
   const fixture = makeFixture(t);
   const shutdownLog = path.join(fixture.root, "shutdown.log");
   const r = run(fixture, ["run", "--", "true"], {
     PARENTODO_SIMULATOR_ID: UDID, FAKE_SIMCTL_BOOTED: UDID, FAKE_SIMCTL_LOG: shutdownLog,
   });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(fs.readFileSync(shutdownLog, "utf8").trim(), UDID);
-  assert.match(r.stderr, new RegExp(`shutdown ${UDID}`));
+  assert.equal(fs.existsSync(shutdownLog), false, "the leased simulator was shut down");
+  assert.match(r.stderr, new RegExp(`kept ${UDID} booted`));
   assert.equal(slotStates(fixture)[0].state, "free");
 });
 
-test("release shuts down the leased simulator", (t) => {
+test("release keeps the leased simulator booted", (t) => {
   const fixture = makeFixture(t);
   const shutdownLog = path.join(fixture.root, "shutdown.log");
   assert.equal(run(fixture, ["acquire", "--simulator", UDID]).status, 0);
 
   const r = run(fixture, ["release", "--slot", "1"], { FAKE_SIMCTL_BOOTED: UDID, FAKE_SIMCTL_LOG: shutdownLog });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(fs.readFileSync(shutdownLog, "utf8").trim(), UDID);
+  assert.equal(fs.existsSync(shutdownLog), false, "the leased simulator was shut down");
   assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-1")), false);
 });
 
-test("run keeps the simulator booted while a live xcodebuild uses it", (t) => {
+test("run returns the wrapped command exit code and keeps the simulator booted", (t) => {
   const fixture = makeFixture(t);
   const shutdownLog = path.join(fixture.root, "shutdown.log");
-  const builder = spawn("sleep", ["300"], { stdio: "ignore" });
-  t.after(() => { try { process.kill(builder.pid, "SIGKILL"); } catch (error) { if (error.code !== "ESRCH") throw error; } });
-
-  const r = run(fixture, ["run", "--", "true"], {
-    PARENTODO_SIMULATOR_ID: UDID,
-    FAKE_SIMCTL_BOOTED: UDID,
-    FAKE_SIMCTL_LOG: shutdownLog,
-    FAKE_PS_OUTPUT: `${builder.pid} xcodebuild -destination platform=iOS Simulator,id=${UDID} test`,
-  });
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stderr, new RegExp(`kept ${UDID} booted: in use by ${builder.pid}`));
-  assert.equal(fs.existsSync(shutdownLog), false, "the in-use simulator was shut down");
-  assert.equal(slotStates(fixture)[0].state, "free");
-});
-
-test("a failing shutdown keeps the wrapped command exit code", (t) => {
-  const fixture = makeFixture(t);
   const r = run(fixture, ["run", "--", "sh", "-c", "exit 7"], {
-    PARENTODO_SIMULATOR_ID: UDID, FAKE_SIMCTL_BOOTED: UDID, FAKE_SIMCTL_SHUTDOWN_RC: "1",
+    PARENTODO_SIMULATOR_ID: UDID, FAKE_SIMCTL_BOOTED: UDID, FAKE_SIMCTL_LOG: shutdownLog,
   });
   assert.equal(r.status, 7, r.stdout + r.stderr);
-  assert.match(r.stderr, new RegExp(`failed to shut down ${UDID}`));
+  assert.equal(fs.existsSync(shutdownLog), false);
   assert.equal(slotStates(fixture)[0].state, "free");
 });
 
@@ -662,7 +657,7 @@ test("release keeps a simulator another live lease holds", (t) => {
 
   const r = run(fixture, ["release", "--slot", "2"], { FAKE_SIMCTL_BOOTED: UDID, FAKE_SIMCTL_LOG: shutdownLog });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stderr, new RegExp(`kept ${UDID} booted: in use by ${process.pid}`));
+  assert.match(r.stderr, new RegExp(`kept ${UDID} booted`));
   assert.equal(fs.existsSync(shutdownLog), false, "a simulator held by another lease was shut down");
   assert.ok(fs.existsSync(path.join(fixture.stateDir, "slot-1")), "the other lease record was removed");
   assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-2")), false);
@@ -691,11 +686,126 @@ test("status sees the slot leased while run holds it", async (t) => {
   const [code] = await exited;
   assert.equal(code, 143, stderr);
   assert.equal(slotStates(fixture)[0].state, "free");
-  assert.equal(fs.readFileSync(shutdownLog, "utf8").trim(), UDID);
+  assert.equal(fs.existsSync(shutdownLog), false, "a signalled run shut its simulator down");
 });
 
 test("usage errors exit 4", (t) => {
   const fixture = makeFixture(t);
   for (const args of [["acquire", "--simulator", "not-a-udid"], ["acquire", "--slots", "0", "--simulator", UDID],
     ["acquire", "--bogus"], ["release", "--slot", "x"], []]) assert.equal(run(fixture, args).status, 4, args.join(" "));
+});
+
+// Offset 60 put the functions emulator on 5061, a fetch bad port, so every HTTP call from Node failed.
+test("acquire skips an offset that would put an emulator on a fetch bad port", (t) => {
+  const fixture = makeFixture(t);
+  const owner = { owner: process.pid, owner_parent: process.ppid, repo: fs.realpathSync(fixture.repo), acquired_at: Math.floor(Date.now() / 1000) };
+  [10, 20, 30, 40, 50].forEach((offset, i) => writeSlot(fixture, i + 1, { ...owner, offset, simulator: `0000000${i}-0000-0000-0000-000000000000`, derived_data: derivedPath(fixture, i + 1) }));
+  const result = run(fixture, ["acquire", "--slots", "6", "--simulator", UDID]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(parseAssignments(result.stdout).PARENTODO_EMULATOR_PORT_OFFSET, "70");
+});
+
+// Review follow-up to M3: kept-booted devices are preferred, so one a unit run of another lane is using
+// (no slot, no UI lock, only a live xcodebuild) must not be handed out.
+test("acquire without --simulator skips a booted iPhone that a live xcodebuild is using", (t) => {
+  const fixture = makeFixture(t);
+  const listing = path.join(fixture.root, "simctl.json");
+  fs.writeFileSync(listing, JSON.stringify(SIMCTL_JSON));
+  const result = run(fixture, ["acquire", "--slots", "3"], {
+    FAKE_SIMCTL_JSON: listing,
+    FAKE_PS_OUTPUT: "4242 xcodebuild test-without-building -destination platform=iOS Simulator,id=aaaaaaaa-1111-1111-1111-111111111111",
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(parseAssignments(result.stdout).PARENTODO_SIMULATOR_ID, UDID);
+});
+
+function startUiRun(fixture, command, extraEnv) {
+  const child = spawn("bash", [fixture.script, "run", "--ui", "--", "bash", "-c", command], {
+    env: envFor(fixture, { FAKE_SIMCTL_JSON: fixture.simctl, ...extraEnv }), detached: true, stdio: ["ignore", "pipe", "pipe"],
+  });
+  const run = { child, stdout: "", stderr: "", exited: once(child, "exit") };
+  child.stdout.on("data", (chunk) => { run.stdout += chunk; });
+  child.stderr.on("data", (chunk) => { run.stderr += chunk; });
+  return run;
+}
+
+async function until(predicate, what, ms = 15000) {
+  const end = Date.now() + ms;
+  while (!predicate()) {
+    assert.ok(Date.now() < end, `timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+function uiRecords(fixture) {
+  return fs.readdirSync(path.join(fixture.root, "tmp")).filter((name) => name.startsWith("parentodo-ui-") && name !== "parentodo-ui-admit.lock");
+}
+
+// Parent decision: a UI run over the cap queued inside xcodebuild-test.sh while it held a build slot, a simulator
+// and a started emulator suite. The queue is now the first thing `run --ui` does, so a queued run holds nothing.
+test("run --ui over the cap queues before it takes a slot, a simulator or starts its command", async (t) => {
+  const fixture = makeFixture(t);
+  const fifo = path.join(fixture.root, "first.fifo");
+  execFileSync("mkfifo", [fifo]);
+  const first = startUiRun(fixture, `echo FIRST; read -r _ < '${fifo}'`, { PARENTODO_SIMULATOR_ID: UDID });
+  t.after(() => { try { process.kill(-first.child.pid, "SIGKILL"); } catch {} });
+  await until(() => first.stdout.includes("FIRST"), `first run to start: ${first.stderr}`);
+
+  const second = startUiRun(fixture, "echo SECOND", { PARENTODO_SIMULATOR_ID: OTHER_UDID });
+  t.after(() => { try { process.kill(-second.child.pid, "SIGKILL"); } catch {} });
+  await until(() => /waiting for a UI run slot/.test(second.stderr), `second run to queue: ${second.stderr}`);
+
+  assert.equal(second.stdout, "", "the queued run started its command");
+  assert.deepEqual(slotStates(fixture).filter((slot) => slot.state === "leased").length, 1, "the queued run leased a slot");
+  assert.deepEqual(uiRecords(fixture).filter((name) => name.includes(OTHER_UDID)), [], "the queued run took its device lock");
+  assert.equal(uiRecords(fixture).filter((name) => name.startsWith("parentodo-ui-run-")).length, 1);
+
+  fs.writeFileSync(fifo, "go\n");
+  assert.equal((await first.exited)[0], 0, first.stderr);
+  assert.equal((await second.exited)[0], 0, second.stderr);
+  assert.match(second.stdout, /SECOND/);
+  assert.deepEqual(uiRecords(fixture), []);
+});
+
+test("a queued run --ui gives up at its wait timeout without leasing anything", async (t) => {
+  const fixture = makeFixture(t);
+  const fifo = path.join(fixture.root, "first.fifo");
+  execFileSync("mkfifo", [fifo]);
+  const first = startUiRun(fixture, `echo FIRST; read -r _ < '${fifo}'`, { PARENTODO_SIMULATOR_ID: UDID });
+  t.after(() => { try { process.kill(-first.child.pid, "SIGKILL"); } catch {} });
+  await until(() => first.stdout.includes("FIRST"), `first run to start: ${first.stderr}`);
+
+  const second = startUiRun(fixture, "echo SECOND", { PARENTODO_SIMULATOR_ID: OTHER_UDID, PARENTODO_UI_TEST_WAIT_SECONDS: "1" });
+  const [code] = await second.exited;
+  assert.equal(code, 2, second.stderr);
+  assert.match(second.stderr, /gave up after \d+s waiting for a UI run slot.*at most 1 \(ui-test-max-concurrent\)/);
+  assert.equal(second.stdout, "");
+  assert.equal(slotStates(fixture).filter((slot) => slot.state === "leased").length, 1);
+  fs.writeFileSync(fifo, "go\n");
+  await first.exited;
+});
+
+test("the device lock taken inside an admitted run --ui does not count against the cap again", async (t) => {
+  const fixture = makeFixture(t);
+  const lib = path.join(path.dirname(fixture.script), "lib", "ui-test-lock.sh");
+  const run = startUiRun(fixture, `source '${lib}'; ui_test_lock_acquire "$PARENTODO_SIMULATOR_ID" inner && echo INNER`,
+    { PARENTODO_SIMULATOR_ID: UDID, PARENTODO_UI_TEST_WAIT_SECONDS: "1" });
+  t.after(() => { try { process.kill(-run.child.pid, "SIGKILL"); } catch {} });
+  const [code] = await run.exited;
+  assert.equal(code, 0, run.stderr);
+  assert.match(run.stdout, /INNER/);
+});
+
+test("run --ui without a simulator picks an iPhone 12, the UI test device type", async (t) => {
+  const fixture = makeFixture(t);
+  const listing = path.join(fixture.root, "iphone12.json");
+  const twelve = "cccccccc-1212-1212-1212-121212121212";
+  fs.writeFileSync(listing, JSON.stringify({ devices: { "com.apple.CoreSimulator.SimRuntime.iOS-17-5": [
+    ...SIMCTL_JSON.devices["com.apple.CoreSimulator.SimRuntime.iOS-18-0"],
+    { udid: twelve, isAvailable: true, state: "Shutdown", name: "Pool iPhone 12 A", deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-12" },
+  ] } }));
+  const run = startUiRun(fixture, 'echo "SIM=$PARENTODO_SIMULATOR_ID"', { FAKE_SIMCTL_JSON: listing });
+  const [code] = await run.exited;
+  assert.equal(code, 0, run.stderr);
+  assert.match(run.stdout, new RegExp(`SIM=${twelve}`));
 });

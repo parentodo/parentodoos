@@ -17,8 +17,9 @@ function fixture(testTypes, uiTestTypes = {}) {
   fs.writeFileSync(path.join(root, "scripts", "build", "ui-test-simulator.js"), [
     "#!/usr/bin/env node",
     'const [mode, arg] = process.argv.slice(2);',
-    'const id = "AAAAAAAA-1111-2222-3333-444444444444";',
-    'if (mode === "destination" ? arg !== `platform=iOS Simulator,id=${id}` : mode !== "prepare" || arg !== id) process.exit(2);',
+    'const ids = ["AAAAAAAA-1111-2222-3333-444444444444", "BBBBBBBB-1111-2222-3333-444444444444"];',
+    'const id = mode === "destination" ? ids.find((candidate) => arg === `platform=iOS Simulator,id=${candidate}`) : mode === "prepare" ? ids.find((candidate) => arg === candidate) : undefined;',
+    "if (!id) process.exit(2);",
     "console.log(id);",
     "",
   ].join("\n"), { mode: 0o755 });
@@ -37,7 +38,7 @@ function fixture(testTypes, uiTestTypes = {}) {
   return root;
 }
 
-function run(root, args, scriptBody) {
+function run(root, args, scriptBody, env = {}) {
   const bin = path.join(root, "fake-bin");
   fs.mkdirSync(bin, { recursive: true });
   const tmp = path.join(root, "tmp");
@@ -50,7 +51,7 @@ function run(root, args, scriptBody) {
   return spawnSync("bash", [path.join(root, "scripts", "build", "xcodebuild-test.sh"), ...args], {
     encoding: "utf8",
     timeout: 30000,
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: tmp },
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: tmp, PARENTODO_CONFIG_DIR: path.join(root, "config"), PARENTODO_UI_TEST_WAIT_SECONDS: "10", ...env },
   });
 }
 
@@ -188,8 +189,8 @@ for (const [name, args] of [
     "-destination", "platform=iOS Simulator,name=iPhone 18 Pro",
     "-only-testing:ParentodoUITests/HomeTodoExpansionUITests",
   ]],
-  ["another simulator", [
-    "-destination", "platform=iOS Simulator,id=BBBBBBBB-1111-2222-3333-444444444444",
+  ["an unknown simulator", [
+    "-destination", "platform=iOS Simulator,id=CCCCCCCC-1111-2222-3333-444444444444",
     "-only-testing:ParentodoUITests/HomeTodoExpansionUITests",
   ]],
   ["a destination after the separator", [
@@ -255,6 +256,53 @@ test("refuses a second direct UI run while another live run owns the simulator",
   assert.doesNotMatch(result.stdout, /BUILD_STARTED/);
 });
 
+test("on a machine allowed two UI runs, a run on simulator B proceeds while another holds simulator A", async (t) => {
+  const root = fixture(
+    { "A.swift": "struct ATests {}\n" },
+    { "HomeTodoExpansionUITests.swift": "final class HomeTodoExpansionUITests: LoginUITestBase {}\n" },
+  );
+  const lockHolder = holdLock(root);
+  t.after(() => { lockHolder.holder.kill("SIGKILL"); fs.rmSync(root, { recursive: true, force: true }); });
+  await lockHolder.ready;
+
+  const result = run(root, [
+    "-destination", "platform=iOS Simulator,id=BBBBBBBB-1111-2222-3333-444444444444",
+    "-only-testing:ParentodoUITests/HomeTodoExpansionUITests",
+  ], "#!/bin/bash\necho BUILD_STARTED\necho 'Test run with 1 test'\n", { PARENTODO_UI_TEST_MAX_CONCURRENT: "2" });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /BUILD_STARTED/);
+});
+
+test("by default a UI run on simulator B waits for simulator A's run and gives up at its timeout", async (t) => {
+  const root = fixture(
+    { "A.swift": "struct ATests {}\n" },
+    { "HomeTodoExpansionUITests.swift": "final class HomeTodoExpansionUITests: LoginUITestBase {}\n" },
+  );
+  const lockHolder = holdLock(root);
+  t.after(() => { lockHolder.holder.kill("SIGKILL"); fs.rmSync(root, { recursive: true, force: true }); });
+  await lockHolder.ready;
+
+  const result = run(root, [
+    "-destination", "platform=iOS Simulator,id=BBBBBBBB-1111-2222-3333-444444444444",
+    "-only-testing:ParentodoUITests/HomeTodoExpansionUITests",
+  ], "#!/bin/bash\necho BUILD_STARTED\necho 'Test run with 1 test'\n", { PARENTODO_UI_TEST_WAIT_SECONDS: "1", PARENTODO_UI_TEST_WAIT_POLL_SECONDS: "0.2" });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /waiting for a UI run slot/);
+  assert.match(result.stderr, /at most 1/);
+  assert.doesNotMatch(result.stdout, /BUILD_STARTED/);
+});
+
+test("a UI run without a single destination names the iPhone 12 requirement", () => {
+  const root = fixture(
+    { "A.swift": "struct ATests {}\n" },
+    { "HomeTodoExpansionUITests.swift": "final class HomeTodoExpansionUITests: LoginUITestBase {}\n" },
+  );
+  const result = run(root, ["-only-testing:ParentodoUITests/HomeTodoExpansionUITests"]);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /iPhone 12-type simulator/);
+  assert.doesNotMatch(result.stderr, /iPhone 18 Pro/);
+});
+
 test("refuses an incomplete lock record instead of treating it as dead", (t) => {
   const root = fixture(
     { "A.swift": "struct ATests {}\n" },
@@ -316,4 +364,255 @@ test("rejects an unknown target prefix and names both accepted targets", () => {
   assert.strictEqual(result.status, 4);
   assert.match(result.stderr, /ParentodoTests/);
   assert.match(result.stderr, /ParentodoUITests/);
+});
+
+const SIM = "platform=iOS Simulator,id=AAAAAAAA-1111-2222-3333-444444444444";
+const XCTESTRUN = "Parentodo_Parentodo_iphonesimulator26.5-x86_64.xctestrun";
+const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>__xctestrun_metadata__</key><dict><key>FormatVersion</key><integer>2</integer></dict>
+<key>TestConfigurations</key><array><dict><key>Name</key><string>Test Scheme Action</string>
+<key>TestTargets</key><array><dict><key>BlueprintName</key><string>ParentodoTests</string>
+<key>EnvironmentVariables</key><dict><key>A</key><string>1</string></dict>
+<key>TestingEnvironmentVariables</key><dict><key>B</key><string>2</string></dict>
+</dict></array></dict></array></dict></plist>
+`;
+
+function gitFixture() {
+  const root = fixture({ "A.swift": "struct ATests {}\n" });
+  fs.writeFileSync(path.join(root, "scripts", "build", "sim-guard.sh"), "#!/bin/bash\nexit 0\n");
+  const git = (...args) => execFileSync("git", ["-C", root, "-c", "user.email=t@t", "-c", "user.name=t", ...args], { encoding: "utf8" });
+  git("init", "-q");
+  git("add", "-A");
+  git("commit", "-q", "-m", "init");
+  return { root, git, dd: path.join(root, "dd") };
+}
+
+const FAKE = `#!/bin/bash
+dd=""; xr=""; prev=""; scheme=Parentodo
+for a in "$@"; do
+  [ "$prev" = "-derivedDataPath" ] && dd="$a"
+  [ "$prev" = "-scheme" ] && scheme="$a"
+  [ "$prev" = "-xctestrun" ] && xr="$a"
+  [ "$prev" = "-resultBundlePath" ] && mkdir -p "$a"
+  prev="$a"
+done
+case "$1" in
+  build-for-testing)
+    echo "CALL build-for-testing" >> "$FAKE_CALLS"
+    mkdir -p "$dd/Build/Products"
+    out="$dd/Build/Products/${XCTESTRUN}"
+    [ "$scheme" = ParentodoUITests ] && out="$dd/Build/Products/ParentodoUITests_iphonesimulator26.5-x86_64.xctestrun"
+    cat > "$out" <<'PL'
+${PLIST}PL
+    ;;
+  test-without-building)
+    echo "CALL test-without-building" >> "$FAKE_CALLS"
+    printf 'ARG %s\\n' "$@"
+    /usr/libexec/PlistBuddy -c "Print :TestConfigurations:0:TestTargets:0:EnvironmentVariables:PARENTODO_EMULATOR_PORT_OFFSET" "$xr" | sed 's/^/ENV_ENV /'
+    /usr/libexec/PlistBuddy -c "Print :TestConfigurations:0:TestTargets:0:TestingEnvironmentVariables:PARENTODO_EMULATOR_PORT_OFFSET" "$xr" | sed 's/^/ENV_TEST /'
+    echo 'Test run with 1 test'
+    ;;
+  *)
+    echo "CALL legacy" >> "$FAKE_CALLS"
+    echo 'Test run with 1 test'
+    ;;
+esac
+`;
+
+function invoke(g, mode, extra = [], env = {}) {
+  const calls = path.join(g.root, "calls.log");
+  const args = [mode, "-derivedDataPath", g.dd, "-destination", SIM, ...extra];
+  const result = run(g.root, args, FAKE, { FAKE_CALLS: calls, ...env });
+  result.calls = fs.existsSync(calls) ? fs.readFileSync(calls, "utf8") : "";
+  return result;
+}
+const build = (g, extra, env) => invoke(g, "build", extra, env);
+const testRun = (g, extra = [], env) => invoke(g, "test", ["-only-testing:ParentodoTests/ATests", ...extra], env);
+const record = (g) => path.join(g.dd, "build-once", "Parentodo.record");
+
+test("build records the built commit and the xctestrun", () => {
+  const g = gitFixture();
+  const result = build(g);
+  assert.strictEqual(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /BUILD=built/);
+  assert.ok(fs.existsSync(path.join(g.dd, "Build", "Products", XCTESTRUN)));
+  const head = g.git("rev-parse", "HEAD").trim();
+  assert.match(fs.readFileSync(record(g), "utf8"), new RegExp(`^head=${head}$`, "m"));
+});
+
+test("build reuses a matching record without invoking xcodebuild", () => {
+  const g = gitFixture();
+  assert.strictEqual(build(g).status, 0);
+  const again = build(g);
+  assert.strictEqual(again.status, 0, again.stderr);
+  assert.match(again.stdout, /BUILD=reused/);
+  assert.strictEqual(again.calls.match(/build-for-testing/g).length, 1);
+});
+
+test("test runs against the recorded build and reports the count", () => {
+  const g = gitFixture();
+  build(g);
+  const result = testRun(g);
+  assert.strictEqual(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /EXECUTED=1 RESULT=pass/);
+  assert.match(result.stdout, /ARG test-without-building/);
+});
+
+test("test refuses with exit 6 after a new commit and names HEAD", () => {
+  const g = gitFixture();
+  build(g);
+  fs.writeFileSync(path.join(g.root, "parentodo-ios", "ParentodoTests", "B.swift"), "struct BTests {}\n");
+  g.git("add", "-A");
+  g.git("commit", "-q", "-m", "next");
+  const result = testRun(g);
+  assert.strictEqual(result.status, 6, result.stdout + result.stderr);
+  assert.match(result.stderr, new RegExp(g.git("rev-parse", "HEAD").trim()));
+  assert.doesNotMatch(result.calls, /test-without-building/);
+});
+
+test("test refuses with exit 6 after a tracked file is edited", () => {
+  const g = gitFixture();
+  build(g);
+  fs.appendFileSync(path.join(g.root, "parentodo-ios", "ParentodoTests", "A.swift"), "// edit\n");
+  const result = testRun(g);
+  assert.strictEqual(result.status, 6, result.stdout + result.stderr);
+  assert.match(result.stderr, /STALE=tree/);
+});
+
+test("test refuses after an untracked source file appears under parentodo-ios", () => {
+  const g = gitFixture();
+  build(g);
+  fs.writeFileSync(path.join(g.root, "parentodo-ios", "New.swift"), "let x = 1\n");
+  assert.strictEqual(testRun(g).status, 6);
+});
+
+test("a build made dirty is refused once the tree is clean again", () => {
+  const g = gitFixture();
+  const file = path.join(g.root, "parentodo-ios", "ParentodoTests", "A.swift");
+  const clean = fs.readFileSync(file, "utf8");
+  fs.appendFileSync(file, "// dirty\n");
+  assert.strictEqual(build(g).status, 0);
+  assert.strictEqual(testRun(g).status, 0, "dirty build must match the same dirty tree");
+  fs.writeFileSync(file, clean);
+  assert.strictEqual(testRun(g).status, 6);
+});
+
+test("test without a recorded build exits 6", () => {
+  const g = gitFixture();
+  const result = testRun(g);
+  assert.strictEqual(result.status, 6, result.stdout + result.stderr);
+  assert.match(result.stderr, /run: xcodebuild-test\.sh build/);
+});
+
+test("two test runs get distinct result bundles and run dirs", () => {
+  const g = gitFixture();
+  build(g);
+  const runs = [testRun(g), testRun(g)];
+  const bundles = runs.map((r) => r.stdout.match(/ARG (.*Result\.xcresult)/)[1]);
+  const dirs = runs.map((r) => r.stdout.match(/RUN_DIR=(\S+)/)[1]);
+  assert.notStrictEqual(bundles[0], bundles[1]);
+  assert.notStrictEqual(dirs[0], dirs[1]);
+  for (const d of [...bundles, ...dirs]) assert.ok(fs.existsSync(d), d);
+});
+
+test("selector validation still exits 4 in test mode before xcodebuild", () => {
+  const g = gitFixture();
+  build(g);
+  const result = invoke(g, "test", ["-only-testing:ParentodoTests/NoSuchTests"]);
+  assert.strictEqual(result.status, 4);
+  assert.doesNotMatch(result.calls, /test-without-building/);
+});
+
+test("the emulator port offset lands in the per-run xctestrun copy only", () => {
+  const g = gitFixture();
+  build(g);
+  const result = testRun(g, [], { PARENTODO_EMULATOR_PORT_OFFSET: "30" });
+  assert.strictEqual(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /ENV_ENV 30/);
+  assert.match(result.stdout, /ENV_TEST 30/);
+  const copy = result.stdout.match(/ARG (.*run-.*\.xctestrun)/)[1];
+  assert.ok(!fs.existsSync(copy), "per-run copy must be deleted");
+  assert.doesNotMatch(fs.readFileSync(path.join(g.dd, "Build", "Products", XCTESTRUN), "utf8"), /PORT_OFFSET/);
+});
+
+test("test refuses KEY=VALUE build settings with exit 2", () => {
+  const g = gitFixture();
+  build(g);
+  const result = testRun(g, ["--", "SWIFT_VERSION=6"]);
+  assert.strictEqual(result.status, 2, result.stdout + result.stderr);
+  assert.doesNotMatch(result.calls, /test-without-building/);
+});
+
+test("legacy mode deletes build-once records before building", () => {
+  const g = gitFixture();
+  build(g);
+  assert.ok(fs.existsSync(record(g)));
+  const result = run(g.root, ["-destination", "x", "-derivedDataPath", g.dd, "-only-testing:ParentodoTests/ATests"], FAKE, { FAKE_CALLS: path.join(g.root, "calls.log") });
+  assert.strictEqual(result.status, 0, result.stdout + result.stderr);
+  assert.ok(!fs.existsSync(record(g)));
+});
+
+// Both schemes write the same Debug-iphonesimulator/Parentodo.app, so a build of either scheme replaces the app
+// the other scheme's record describes (review M1: a UI build from another branch turned a unit test green).
+test("building another scheme in the same DerivedData invalidates this scheme's record", () => {
+  const g = gitFixture();
+  assert.strictEqual(build(g).status, 0);
+  const ui = build(g, ["-scheme", "ParentodoUITests"]);
+  assert.strictEqual(ui.status, 0, ui.stdout + ui.stderr);
+  assert.ok(!fs.existsSync(record(g)), "the Parentodo record must not survive a ParentodoUITests build");
+  const result = testRun(g);
+  assert.strictEqual(result.status, 6, result.stdout + result.stderr);
+  assert.doesNotMatch(result.calls, /test-without-building/);
+});
+
+// Review M2: the documented way to pass build settings was silently skipped as BUILD=reused.
+test("build with different build settings rebuilds instead of reusing", () => {
+  const g = gitFixture();
+  assert.strictEqual(build(g).status, 0);
+  const again = build(g, ["--", "SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG UITEST_STUBS"]);
+  assert.strictEqual(again.status, 0, again.stdout + again.stderr);
+  assert.match(again.stdout, /BUILD=built/);
+  assert.strictEqual(again.calls.match(/build-for-testing/g).length, 2);
+  const same = build(g, ["--", "SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG UITEST_STUBS"]);
+  assert.match(same.stdout, /BUILD=reused/);
+});
+
+test("build for another simulator of the same platform reuses the products", () => {
+  const g = gitFixture();
+  assert.strictEqual(build(g).status, 0);
+  const calls = path.join(g.root, "calls.log");
+  const other = run(g.root, ["build", "-derivedDataPath", g.dd, "-destination", "platform=iOS Simulator,id=BBBBBBBB-1111-2222-3333-444444444444"], FAKE, { FAKE_CALLS: calls });
+  assert.strictEqual(other.status, 0, other.stdout + other.stderr);
+  assert.match(other.stdout, /BUILD=reused/);
+});
+
+// Three lanes passed a zsh suite list as one word; the run waited for a simulator, then failed late.
+for (const word of [
+  "-only-testing:ParentodoTests/ATests ParentodoTests/ATests",
+  "-only-testing:ParentodoTests/ATests -only-testing:ParentodoTests/ATests",
+  "ParentodoTests/ATests ParentodoTests/ATests",
+]) {
+  test(`refuses a suite list passed as one word, with an array example: ${word}`, () => {
+    const g = gitFixture();
+    build(g);
+    const result = invoke(g, "test", [word]);
+    assert.strictEqual(result.status, 4, result.stdout + result.stderr);
+    assert.match(result.stderr, /one word/);
+    assert.match(result.stderr, /"\$\{sel\[@\]\}"/);
+    assert.doesNotMatch(result.calls, /test-without-building/);
+  });
+}
+
+test("check validates selectors without a build, a destination or a simulator", () => {
+  const g = gitFixture();
+  const ok = run(g.root, ["check", "-only-testing:ParentodoTests/ATests"], FAKE, { FAKE_CALLS: path.join(g.root, "calls.log") });
+  assert.strictEqual(ok.status, 0, ok.stdout + ok.stderr);
+  assert.match(ok.stdout, /SELECTORS=ok/);
+  const bad = run(g.root, ["check", "-only-testing:ParentodoTests/NoSuchTests"], FAKE);
+  assert.strictEqual(bad.status, 4);
+  const word = run(g.root, ["check", "-only-testing:ParentodoTests/ATests ParentodoTests/ATests"], FAKE);
+  assert.strictEqual(word.status, 4);
+  assert.ok(!fs.existsSync(path.join(g.root, "calls.log")), "check never calls xcodebuild");
 });

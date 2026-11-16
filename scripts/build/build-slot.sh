@@ -7,13 +7,14 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd -P)"
 source "$SCRIPT_DIR/build-paths.sh"
 source "$SCRIPT_DIR/sim-pool.sh"
+source "$SCRIPT_DIR/../dev/emulator-ports.sh"
 STATE_DIR="${PARENTODO_BUILD_SLOT_STATE_DIR:-/tmp/parentodo-build-slots}"
 LOCK_DIR="$STATE_DIR/lock"
 LOCK_TIMEOUT_SECONDS=30
-PORT_BASES=(9099 8080 5001 4000)
-OFFSET_MIN=10
-OFFSET_MAX=400
-OFFSET_STEP=10
+PORT_BASES=("${EMU_PORT_BASES[@]}")
+OFFSET_MIN=$EMU_OFFSET_MIN
+OFFSET_MAX=$EMU_OFFSET_MAX
+OFFSET_STEP=$EMU_OFFSET_STEP
 
 LOCK_HELD=false
 RUN_SLOT=""
@@ -28,11 +29,13 @@ usage: build-slot.sh <command> [options]  (--help)
   acquire [--simulator UDID] [--slots N] [--json]   lease the lowest free slot
       (--slots, else $PARENTODO_BUILD_SLOTS, else 2) and print the four variables.
 
-  run [--keep-derived-data] -- <command> [args...]   lease, export the four
+  run [--keep-derived-data] [--ui] -- <command> [args...]   lease, export the four
       variables, run the command, release; --keep-derived-data keeps DerivedData.
+      --ui first waits for a machine UI-run slot (ui-test-max-concurrent) holding
+      nothing, then leases an iPhone 12 unless PARENTODO_SIMULATOR_ID names one.
 
-  release [--slot N] [--keep-derived-data]   free this shell's slot and shut its
-      simulator down, delete its DerivedData unless --keep-derived-data.
+  release [--slot N] [--keep-derived-data]   free this shell's slot, keep its
+      simulator booted, delete its DerivedData unless --keep-derived-data.
 
   status [--json]   show every slot as free or leased.
 
@@ -178,6 +181,7 @@ choose_offset() {
     case " $claimed " in
       *" $offset "*) continue ;;
     esac
+    emu_offset_usable "$offset" || continue
     offset_ports_free "$offset" || continue
     printf '%s' "$offset"
     return 0
@@ -440,6 +444,7 @@ cmd_status() {
 }
 
 run_release() {
+  [ "${UI_RUN:-false}" != true ] || ui_run_leave
   [ -n "$RUN_SLOT" ] || return 0
   local slot="$RUN_SLOT" keep=""
   RUN_SLOT=""
@@ -449,9 +454,21 @@ run_release() {
 
 cmd_run() {
   local lease keep=false sim="${PARENTODO_SIMULATOR_ID:-}" derived="${XCODEBUILD_DERIVED_DATA_PATH:-}"
-  if [ "${1:-}" = "--keep-derived-data" ]; then keep=true; shift; fi
+  while :; do
+    case "${1:-}" in
+      --keep-derived-data) keep=true; shift ;;
+      --ui) UI_RUN=true; shift ;;
+      *) break ;;
+    esac
+  done
   [ $# -ge 2 ] && [ "$1" = "--" ] || usage_error "run needs -- and a command"
   shift
+  if [ "${UI_RUN:-false}" = true ]; then
+    # The UI-run queue comes first: a run waiting here holds no slot, no simulator and no emulator suite.
+    source "$SCRIPT_DIR/lib/ui-test-lock.sh"
+    ui_run_enter "build-slot run --ui" || exit $?
+    export BUILD_SLOT_DEVICE_TYPE="iPhone-12"
+  fi
   lease="$(cmd_acquire ${sim:+--simulator} ${sim:+"$sim"})" || exit $?
   eval "$lease"
   export BUILD_SLOT PARENTODO_EMULATOR_PORT_OFFSET
