@@ -12,21 +12,24 @@ enum ScheduleResolver {
         anchor: Date,
         rule: ScheduleRule,
         deltaDays: Int = 0,
-        firstWeekday: Int = 2
+        firstWeekday: Int = 2,
+        timeZone: TimeZone = .current
     ) -> ResolvedWindow {
         let request = ScheduleResolutionRequest(
             anchor: anchor,
             rule: rule,
             deltaDays: deltaDays,
-            firstWeekday: firstWeekday
+            firstWeekday: firstWeekday,
+            timeZone: timeZone
         )
         let context = ScheduleResolutionContext(request: request)
+        let civilAnchor = context.calendar.civilNoon(of: context.request.anchor)
 
         guard let baseDate = context.calendar.date(
             byAdding: context.request.rule.distance,
-            to: context.request.anchor
+            to: civilAnchor
         ) else {
-            return Self.fallbackWindow(date: context.request.anchor)
+            return Self.fallbackWindow(date: context.request.anchor, timeZone: context.calendar.timeZone)
         }
 
         let startDate = Self.alignedStart(
@@ -247,7 +250,15 @@ enum ScheduleResolver {
         return (start, end)
     }
 
-    static let gregorianCalendar = Calendar(identifier: .gregorian)
+    /// A fresh calendar per read: a stored one keeps the zone it was created in after the system zone changes.
+    static var gregorianCalendar: Calendar { Calendar(identifier: .gregorian) }
+}
+
+extension Calendar {
+    // DST gaps remove late-evening wall times (America/Nuuk skips 23:00-00:00 on its spring change).
+    func civilNoon(of date: Date) -> Date {
+        self.date(bySettingHour: 12, minute: 0, second: 0, of: date) ?? date
+    }
 }
 
 // MARK: - Date ISO String Extension
@@ -255,11 +266,15 @@ enum ScheduleResolver {
 extension Date {
     /// Format as "YYYY-MM-DD" civil date string in the device time zone (gregorian).
     var isoDateString: String {
-        let cal = ScheduleResolver.gregorianCalendar
-        let y = cal.component(.year, from: self)
-        let m = cal.component(.month, from: self)
-        let d = cal.component(.day, from: self)
-        return String(format: "%04d-%02d-%02d", y, m, d)
+        isoDateString(in: .current)
+    }
+
+    /// Format as "YYYY-MM-DD" civil date string in `timeZone` (gregorian).
+    func isoDateString(in timeZone: TimeZone) -> String {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        let c = cal.dateComponents([.year, .month, .day], from: self)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
     /// Parse a "YYYY-MM-DD" civil date string into a Date (noon, gregorian).

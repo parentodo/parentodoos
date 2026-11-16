@@ -171,7 +171,7 @@ struct WindowDisplayFormatter {
 
 private extension WindowDisplayFormatter {
 
-    static let gregorian = Calendar(identifier: .gregorian)
+    static var gregorian: Calendar { Calendar(identifier: .gregorian) }
 
     static func deriveMonthPortionPattern(start: ISODate) -> WindowPattern {
         let portion: MonthPortion
