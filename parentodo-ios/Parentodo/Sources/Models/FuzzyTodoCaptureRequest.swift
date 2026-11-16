@@ -14,7 +14,8 @@ extension FuzzyTodoCapturePlan {
             window = DateSelection.resolve(
                 chip: .month(year: year, month: month),
                 portion: monthPortion(portion),
-                calendar: calendar
+                calendar: calendar,
+                today: today
             )
             selection = TodoDateSelection(
                 kind: .month, year: year, month: month, portion: portion
@@ -22,7 +23,8 @@ extension FuzzyTodoCapturePlan {
         case let .week(kind):
             window = DateSelection.resolve(
                 chip: kind == .nextWeek ? .nextWeek : .thisWeek,
-                calendar: calendar
+                calendar: calendar,
+                today: today
             )
             selection = TodoDateSelection(kind: kind)
         }
