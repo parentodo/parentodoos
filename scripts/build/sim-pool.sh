@@ -13,7 +13,7 @@ choose_simulator() {
   if [ -z "$listing" ]; then
     return 1
   fi
-  printf '%s' "$listing" | BUILD_SLOT_CLAIMED_SIMS="$claimed $busy" node -e '
+  printf '%s' "$listing" | BUILD_SLOT_CLAIMED_SIMS="$claimed $busy" BUILD_SLOT_DEVICE_TYPE="${BUILD_SLOT_DEVICE_TYPE:-}" node -e '
 const chunks = [];
 process.stdin.on("data", (chunk) => chunks.push(chunk));
 process.stdin.on("end", () => {
@@ -24,6 +24,8 @@ process.stdin.on("end", () => {
     && device.udid
     && (String(device.deviceTypeIdentifier || "").includes("iPhone")
       || String(device.name || "").startsWith("iPhone"))
+    && (!process.env.BUILD_SLOT_DEVICE_TYPE
+      || String(device.deviceTypeIdentifier || "").endsWith(`.${process.env.BUILD_SLOT_DEVICE_TYPE}`))
     && !claimed.has(device.udid));
   if (pick) process.stdout.write(pick.udid);
 });

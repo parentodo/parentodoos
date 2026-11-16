@@ -35,16 +35,27 @@ ui_test_max_concurrent() {
   printf '%s' "$value"
 }
 
-# Live UI runs on simulators other than $1. A record whose owner pid is gone or restarted does not count.
-ui_test_other_live_runs() {
-  local own count=0 dir owner pid start
-  own="$(ui_test_lock_dir "$1")"
+# True when the record in $1 names a live owner (same pid and start time).
+ui_test_record_live() {
+  local owner pid
+  owner="$(ui_test_lock_owner "$1")" || return 1
+  pid="$(printf '%s\n' "$owner" | sed -n '1p')"
+  [ "$(ui_test_lock_start "$pid")" = "$(printf '%s\n' "$owner" | sed -n '2p')" ]
+}
+
+# A UI run is a live run ticket (taken by `build-slot.sh run --ui` before anything else), or a live device lock
+# taken outside one. A device lock inside a live ticket is the same run and is not counted twice. $1 is skipped.
+ui_run_ticket_dir() { printf '%s/parentodo-ui-run-%s' "${TMPDIR:-/tmp}" "$1"; }
+ui_test_live_runs() {
+  local skip="$1" count=0 dir ticket
+  for dir in "$(ui_run_ticket_dir "")"*; do
+    [ -d "$dir" ] && ui_test_record_live "$dir" && count=$((count + 1))
+  done
   for dir in "$(ui_test_lock_dir "")"*; do
-    [ -d "$dir" ] && [ "$dir" != "$own" ] || continue
-    owner="$(ui_test_lock_owner "$dir")" || continue
-    pid="$(printf '%s\n' "$owner" | sed -n '1p')"
-    start="$(printf '%s\n' "$owner" | sed -n '2p')"
-    [ "$(ui_test_lock_start "$pid")" = "$start" ] && count=$((count + 1))
+    [ -d "$dir" ] && [ "$dir" != "$skip" ] && ui_test_record_live "$dir" || continue
+    ticket="$(cat "$dir/ticket" 2>/dev/null || true)"
+    [ -n "$ticket" ] && ui_test_record_live "$ticket" && continue
+    count=$((count + 1))
   done
   printf '%s' "$count"
 }
@@ -69,51 +80,89 @@ ui_test_admit_take() {
 }
 ui_test_admit_give() { rm -rf "$(ui_test_admit_dir)"; }
 
-ui_test_lock_acquire() {
-  local udid="${1:-}" label="${2:-UI run}" dir pid start owner owner_pid cap others limit poll began=$SECONDS reported=-1
-  [ -n "$udid" ] || { echo "[ui-tests] $label: missing simulator UDID" >&2; return 2; }
-  dir="$(ui_test_lock_dir "$udid")"
-  pid="$$"
-  start="$(ui_test_lock_start "$pid")"
-  [ -n "$start" ] || { echo "[ui-tests] $label: cannot read the owner start time" >&2; return 2; }
-  cap="$(ui_test_max_concurrent)" || return 2
+# Runs step $2 under the admission mutex until it admits (0) or fails (any status but 1). While the step reports
+# the cap full (1, with the live count in UI_TEST_ACTIVE) it waits holding nothing: polls every
+# PARENTODO_UI_TEST_WAIT_POLL_SECONDS (15) and gives up with status 2 after PARENTODO_UI_TEST_WAIT_SECONDS (3600).
+ui_test_admit_loop() {
+  local label="$1" step="$2" limit poll began=$SECONDS reported=-1 rc
+  UI_TEST_CAP="$(ui_test_max_concurrent)" || return 2
   limit="${PARENTODO_UI_TEST_WAIT_SECONDS:-3600}"
   poll="${PARENTODO_UI_TEST_WAIT_POLL_SECONDS:-15}"
-
   while :; do
     if ! ui_test_admit_take "$limit" "$began"; then
       echo "[ui-tests] $label: gave up after $((SECONDS - began))s waiting for the UI admission lock $(ui_test_admit_dir). If no UI run is starting, remove it manually." >&2
       return 2
     fi
-    if ! mkdir "$dir" 2>/dev/null; then
-      ui_test_admit_give
-      break
-    fi
-    others="$(ui_test_other_live_runs "$udid")"
-    if [ "$others" -lt "$cap" ]; then
-      printf '%s\n' "$pid" > "$dir/pid"
-      printf '%s\n' "$start" > "$dir/start"
-      ui_test_admit_give
-      return 0
-    fi
-    rm -rf "$dir"
+    rc=0; "$step" || rc=$?
     ui_test_admit_give
+    [ "$rc" -eq 1 ] || return "$rc"
     if [ $((SECONDS - began)) -ge "$limit" ]; then
-      echo "[ui-tests] $label: gave up after $((SECONDS - began))s waiting for a UI run slot: $others UI run(s) active on other simulators, this machine allows at most $cap (ui-test-max-concurrent). Retry later, or set PARENTODO_UI_TEST_WAIT_SECONDS." >&2
+      echo "[ui-tests] $label: gave up after $((SECONDS - began))s waiting for a UI run slot: $UI_TEST_ACTIVE UI run(s) active, this machine allows at most $UI_TEST_CAP (ui-test-max-concurrent). Retry later, or set PARENTODO_UI_TEST_WAIT_SECONDS." >&2
       return 2
     fi
     if [ $(((SECONDS - began) / 60)) -ne "$reported" ]; then
       reported=$(((SECONDS - began) / 60))
-      echo "[ui-tests] $label: waiting for a UI run slot: $others UI run(s) active on other simulators, this machine allows at most $cap (ui-test-max-concurrent); waited $((SECONDS - began))s of ${limit}s" >&2
+      echo "[ui-tests] $label: waiting for a UI run slot: $UI_TEST_ACTIVE UI run(s) active, this machine allows at most $UI_TEST_CAP (ui-test-max-concurrent); waited $((SECONDS - began))s of ${limit}s" >&2
     fi
     sleep "$poll"
   done
-  if owner="$(ui_test_lock_owner "$dir")"; then
+}
+
+_ui_run_take_ticket() {
+  UI_TEST_ACTIVE="$(ui_test_live_runs "")"
+  [ "$UI_TEST_ACTIVE" -lt "$UI_TEST_CAP" ] || return 1
+  rm -rf "$_ui_ticket"
+  mkdir "$_ui_ticket" || return 2
+  printf '%s\n' "$$" > "$_ui_ticket/pid"
+  printf '%s\n' "$_ui_start" > "$_ui_ticket/start"
+}
+
+# Queue for a machine UI-run slot, then hold it as this shell's ticket (exported as PARENTODO_UI_RUN_TICKET).
+ui_run_enter() {
+  local label="${1:-UI run}" _ui_ticket _ui_start
+  _ui_ticket="$(ui_run_ticket_dir "$$")"
+  _ui_start="$(ui_test_lock_start "$$")"
+  [ -n "$_ui_start" ] || { echo "[ui-tests] $label: cannot read the owner start time" >&2; return 2; }
+  ui_test_admit_loop "$label" _ui_run_take_ticket || return $?
+  export PARENTODO_UI_RUN_TICKET="$_ui_ticket"
+}
+
+ui_run_leave() {
+  local ticket
+  ticket="$(ui_run_ticket_dir "$$")"
+  [ "$(cat "$ticket/pid" 2>/dev/null)" = "$$" ] && rm -rf "$ticket"
+  return 0
+}
+
+_ui_test_take_device() {
+  mkdir "$_ui_dir" 2>/dev/null || return 3
+  if [ -z "$_ui_held" ]; then
+    UI_TEST_ACTIVE="$(ui_test_live_runs "$_ui_dir")"
+    if [ "$UI_TEST_ACTIVE" -ge "$UI_TEST_CAP" ]; then rm -rf "$_ui_dir"; return 1; fi
+  fi
+  printf '%s\n' "$$" > "$_ui_dir/pid"
+  printf '%s\n' "$_ui_start" > "$_ui_dir/start"
+  [ -z "$_ui_held" ] || printf '%s\n' "$_ui_held" > "$_ui_dir/ticket"
+}
+
+ui_test_lock_acquire() {
+  local udid="${1:-}" label="${2:-UI run}" _ui_dir _ui_start _ui_held="" owner owner_pid rc=0
+  [ -n "$udid" ] || { echo "[ui-tests] $label: missing simulator UDID" >&2; return 2; }
+  _ui_dir="$(ui_test_lock_dir "$udid")"
+  _ui_start="$(ui_test_lock_start "$$")"
+  [ -n "$_ui_start" ] || { echo "[ui-tests] $label: cannot read the owner start time" >&2; return 2; }
+  # Inside an admitted `run --ui` the cap was already applied; the device lock is the same run.
+  if [ -n "${PARENTODO_UI_RUN_TICKET:-}" ] && ui_test_record_live "$PARENTODO_UI_RUN_TICKET"; then
+    _ui_held="$PARENTODO_UI_RUN_TICKET"
+  fi
+  ui_test_admit_loop "$label" _ui_test_take_device || rc=$?
+  [ "$rc" -eq 3 ] || return "$rc"
+  if owner="$(ui_test_lock_owner "$_ui_dir")"; then
     owner_pid="$(printf '%s\n' "$owner" | sed -n '1p')"
-    echo "[ui-tests] $label: another UI run owns $udid (pid $owner_pid); refusing. If no UI run is active, remove $dir manually." >&2
+    echo "[ui-tests] $label: another UI run owns $udid (pid $owner_pid); refusing. If no UI run is active, remove $_ui_dir manually." >&2
     return 2
   fi
-  echo "[ui-tests] $label: $dir has an incomplete owner record; ownership cannot be proven, refusing. Remove it only after confirming no UI run is active." >&2
+  echo "[ui-tests] $label: $_ui_dir has an incomplete owner record; ownership cannot be proven, refusing. Remove it only after confirming no UI run is active." >&2
   return 2
 }
 
