@@ -61,3 +61,46 @@ test("a whole-month window shifted back a month into February ends on February's
   const clamped = shiftInclusiveEnd(new Date("2027-01-31T12:00:00.000Z"), { month: 1 }, new Date("2027-02-28T12:00:00.000Z"));
   assert.equal(clamped.toISOString().slice(0, 10), "2027-02-28");
 });
+
+function chainShiftPinnedSuccessor(pinned, offset) {
+  const { planChainShiftCommit } = require("../src/lifecycle-shift");
+  const updatedAt = "2027-01-01T00:00:00.000Z";
+  const result = planChainShiftCommit({
+    actorMemberId: "parent-1",
+    now: new Date("2027-01-15T00:00:00.000Z"),
+    targetTodoId: "t1",
+    chainIntent: { kind: "relativeOffset", offset },
+    mode: "chain",
+    beforeTodos: [
+      { id: "t1", status: "pending", sort_order: 1, updated_at: updatedAt, window_start: "2027-01-01", window_end: "2027-01-07" },
+      {
+        id: "t2", status: "pending", sort_order: 2, updated_at: updatedAt,
+        window_start: pinned.start, window_end: pinned.end,
+        shift_intent: { kind: "pinned", start: pinned.start, end: pinned.end, precision: "day" },
+      },
+    ],
+    expectedUpdatedAtByTodoId: { t1: updatedAt, t2: updatedAt },
+  });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  return result.todoUpdates.find((update) => update.id === "t2").fields;
+}
+
+const pinnedChainShift = require("./fixtures/pinned-chain-shift.json");
+
+for (const vector of [
+  ...pinnedChainShift.vectors,
+  {
+    name: "single-day pin on the 30th moved one month stays one day long",
+    pinned: { start: "2027-01-30", end: "2027-01-30" },
+    offset: { month: 1 },
+    expected: { start: "2027-02-28", end: "2027-02-28" },
+  },
+]) {
+  test(`chain shift of a pinned Todo: ${vector.name}`, () => {
+    const fields = chainShiftPinnedSuccessor(vector.pinned, vector.offset);
+    assert.deepEqual(
+      [fields.window_start, fields.window_end, fields.shift_intent.start, fields.shift_intent.end],
+      [vector.expected.start, vector.expected.end, vector.expected.start, vector.expected.end],
+    );
+  });
+}
