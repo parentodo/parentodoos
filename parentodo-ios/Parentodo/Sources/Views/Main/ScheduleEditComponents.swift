@@ -85,6 +85,7 @@ struct ScheduleDatePickerContent: View {
             displayedComponents: [.date]
         )
         .datePickerStyle(.graphical)
+        .tint(DSColor.fillPrimary)
         .labelsHidden()
         .accessibilityLabel(AppStrings.guides("schedule.date_picker.label", defaultValue: "Select date"))
         .accessibilityIdentifier("schedule-edit-date-picker")
@@ -101,8 +102,7 @@ struct ScheduleStepperRow: View {
     var body: some View {
         HStack(spacing: DSSpacing.space8) {
             Text(label)
-                .font(.zenMaru(DSFont.body))
-                .foregroundColor(DSColor.contentPrimaryDefaultColor)
+                .dsText(.body)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             ScheduleStepperButton(
@@ -125,7 +125,7 @@ struct ScheduleStepperRow: View {
         .padding(.horizontal, DSSpacing.space8)
         .padding(.vertical, DSSpacing.space4)
         .background(
-            RoundedRectangle(cornerRadius: DSRadius.thumbL)
+            RoundedRectangle(cornerRadius: DSRadius.surfaceMd)
                 .fill(emphasized ? DSColor.fillMuted : Color.clear)
         )
     }
@@ -141,8 +141,7 @@ struct ScheduleEditErrorText: View {
     var body: some View {
         if let message {
             Text(message)
-                .font(.zenMaru(DSFont.bodySmall))
-                .foregroundColor(DSColor.inkAccent)
+                .dsText(.bodySmall, ink: .accent)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
@@ -159,14 +158,14 @@ struct ScheduleStepperButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.zenMaru(DSFont.body))
-                .foregroundColor(DSColor.contentPrimaryDefaultColor)
+                .symbolFont(DSGlyphSize.regular)
+                .foregroundStyle(DSColor.inkBody)
                 .frame(width: OnboardingLayout.touchTarget, height: OnboardingLayout.touchTarget)
                 .background(
-                    RoundedRectangle(cornerRadius: DSRadius.tagLarge)
+                    RoundedRectangle(cornerRadius: DSRadius.controlSm)
                         .fill(DSColor.fillMuted)
                 )
-                .contentShape(RoundedRectangle(cornerRadius: DSRadius.tagLarge))
+                .contentShape(RoundedRectangle(cornerRadius: DSRadius.controlSm))
                 .accessibilityHidden(true)
         }
         .accessibilityIdentifier(identifier)
@@ -185,31 +184,14 @@ struct ScheduleSmallActionButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.zenMaru(DSFont.bodySmall))
-                .fixedSize(horizontal: false, vertical: true)
-                .foregroundColor(
-                    variant == .filled
-                        ? DSColor.inkOnPrimary
-                        : DSColor.inkSecondary
-                )
-                .frame(minHeight: OnboardingLayout.touchTarget)
-                .padding(.horizontal, DSSpacing.space12)
-                .background(backgroundView)
-                .contentShape(Capsule())
-        }
-        .accessibilityIdentifier(identifier)
-    }
-
-    @ViewBuilder
-    private var backgroundView: some View {
-        switch variant {
-        case .filled:
-            Capsule().fill(DSColor.fillPrimary)
-        case .outlined:
-            Capsule().strokeBorder(DSColor.inkSecondary, lineWidth: 1)
-        }
+        DSButton(
+            title,
+            variant: variant == .filled ? .pink : .pinkOutline,
+            size: .small,
+            accessibilityIdentifier: identifier,
+            action: action
+        )
+        .frame(minHeight: OnboardingLayout.touchTarget)
     }
 }
 
@@ -238,17 +220,14 @@ struct ScheduleDateRangeCard: View {
         VStack(spacing: DSSpacing.space4) {
             if let title {
                 Text(title)
-                    .font(.zenMaru(DSFont.caption))
-                    .foregroundColor(DSColor.contentSecondaryDefaultColor)
+                    .dsText(.caption, ink: .secondary)
             }
             Text(range)
-                .font(.zenMaru(DSFont.body))
-                .foregroundColor(DSColor.contentPrimaryDefaultColor)
+                .dsText(.body)
                 .fixedSize(horizontal: false, vertical: true)
             if let subtitle {
                 Text(subtitle)
-                    .font(.zenMaru(DSFont.bodySmall))
-                    .foregroundColor(DSColor.contentSecondaryDefaultColor)
+                    .dsText(.bodySmall, ink: .secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -256,6 +235,6 @@ struct ScheduleDateRangeCard: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, DSSpacing.space12)
         .padding(.vertical, DSSpacing.space12)
-        .background(RoundedRectangle(cornerRadius: DSRadius.thumbL).fill(backgroundColor))
+        .background(RoundedRectangle(cornerRadius: DSRadius.surfaceMd).fill(backgroundColor))
     }
 }

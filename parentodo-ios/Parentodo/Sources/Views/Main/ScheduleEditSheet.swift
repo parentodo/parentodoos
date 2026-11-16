@@ -21,6 +21,7 @@ struct ScheduleEditSheet: View {
                 if isDismissed { dismiss() }
             }
             .presentationDetents([.large, .medium], selection: $detent)
+            .presentationBackground(DSColor.surfacePage)
     }
 
     @ViewBuilder
@@ -135,11 +136,13 @@ struct ScheduleEditSheet: View {
             EmptyView()
         case .saving:
             ProgressView(AppStrings.common("todo.saving", defaultValue: "Saving…"))
+                .tint(DSColor.fillPrimary)
         case .unavailable:
             Text(AppStrings.common(
                 "todo.unavailable", defaultValue: "This Todo is no longer available. You can close this sheet."
             ))
-            .padding()
+            .dsText(.bodySmall, ink: .accent)
+            .padding(DSSpacing.space16)
         }
     }
 
