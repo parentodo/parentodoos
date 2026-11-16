@@ -45,6 +45,7 @@
 2. iOS·서버 계산을 바꾸고, `lifecycle.test.js:300-310`의 8일 기대값을 7일로 고친다(커밋 메시지에 명시).
 3. `WindowDisplayFormatter.derivePeriodPattern`은 `end − start + 1`로 길이를 세고, `deriveMonthPattern`의 "다음 달 1일" 예외는 지운다.
 4. F3: `PromotionEngine`의 대상 월을 `windowStart`의 달로 계산한다. 포함 끝이 되면 `windowEnd`의 달과 같아지지만, 시작 달 기준이 어느 끝 의미에서도 맞다.
+5. 달력 단위 이동(`{month: 1}` 등)은 포함 끝을 그대로 옮기지 않는다. 끝 다음 날을 옮긴 뒤 하루를 뺀다. 그렇지 않으면 2월 전체 window를 한 달 미룰 때 3월 28일에서 끝난다. iOS(단독·연쇄 이동, 표시 재계산)와 서버(`resolveWindow`의 delta, 연쇄 이동)에 모두 적용한다.
 
 ## 저장 데이터 이전 계획(별도 승인 필요, 아직 실행하지 않음)
 
@@ -53,12 +54,14 @@
 - **대상:** `family/{familyId}/todos/{todoId}` 중 `guide_id`가 있고, `schedule_rule.window_duration`이 날짜 성분이며, 전체 길이가 0보다 긴 문서. 월 구간과 하루짜리, Custom Todo는 대상이 아니다.
 - **상태 범위:** 완료·삭제·보관 Todo도 끝 의미를 맞추기 위해 포함한다. 화면에 다시 보일 수 있다.
 - **변경:** `window_end ← window_end − 1일`(civil 날짜 문자열). `pinned` `shift_intent`의 `end`도 같은 규칙으로 1일 당긴다. `relativeOffset`은 끝을 따로 저장하지 않으므로 그대로 둔다.
-- **멱등성:** 문서에 `window_end_semantics: "inclusive"` 표식을 같은 트랜잭션에서 쓰고, 표식이 있으면 건너뛴다. 실행 전체 기록은 `migrations/{id}` 문서에 남긴다.
+- **판별(표식 없음):** 새 필드를 쓰지 않고 내용으로 판별한다. 날짜 성분 Guide window는 `window_end == window_start + duration`이면 배타 끝, 그보다 하루 이르면 포함 끝이다. 길이가 0보다 긴 window에서 둘은 겹치지 않는다. 어느 쪽도 아니면(사용자가 고른 pinned window 등) 건드리지 않고 보고만 한다. 표식을 쓰면 `resolveWindow`를 쓰는 서버 경로 네 곳이 모두 표식을 남겨야 하고 Rules `hasOnlyTodoFields`도 바꿔야 한다. 하나라도 빠지면 이전 스크립트가 같은 문서를 두 번 당긴다.
+- **멱등성:** 판별이 내용 기준이라 두 번째 실행은 바꿀 것이 없다. 실행 기록은 `migrations/adr-0001-inclusive-window-end` 문서에 남긴다. 문서마다 `currentDocument.updateTime` 전제 조건을 걸어 그 사이 바뀐 문서는 덮어쓰지 않는다.
+- **도구:** `scripts/tools/migrate-inclusive-window-end.js`. 기본은 dry-run(분류 수와 표본만 출력), `--apply`일 때만 쓴다.
 - **순서:**
-  1. 서버(Functions·Rules) 배포. Rules에서 새 표식 필드를 허용한다.
+  1. Functions 배포(새 계산과 `onTodoCreated` 정규화). Rules 변경은 없다.
   2. 이전 스크립트를 dev Firestore에서 dry-run해 대상 수와 표본 diff를 확인한다.
   3. dev에서 실행한다.
-  4. iOS 빌드를 배포한다.
+  4. iOS 빌드를 배포한다. 새 표시 계산은 저장된 배타 끝을 잘못 읽으므로(3월 전체 window 03-01..04-01이 "3월~4월"로 보인다), 이 빌드는 이전이 끝난 뒤에만 배포한다.
   5. prod는 dev 검증 후 같은 순서로 진행한다.
-- **과도기:** 구형 iOS는 계속 배타 끝으로 Guide Todo를 만든다. Rules로 거절하지 않고, 서버가 Guide Todo 생성 시 규칙으로 window를 다시 계산해 포함 끝으로 정규화한다. 구형 클라이언트도 계속 동작한다.
-- **되돌리기:** 표식이 있는 문서만 `window_end + 1일`로 복원하고 표식을 지운다.
+- **과도기:** 구형 iOS는 계속 배타 끝으로 Guide Todo를 만든다. Rules로 거절하지 않고, `onTodoCreated` 트리거(`functions/src/guide-window-end.js`)가 위 판별로 배타 끝을 하루 당긴다. 구형 클라이언트도 계속 동작한다. 구형 iOS는 자기 화면에서는 계속 배타 끝으로 다시 계산해 보여 준다.
+- **되돌리기:** 실행 기록에 남은 표본만으로는 전체 대상을 알 수 없다. 되돌릴 때는 같은 판별을 반대로 적용한다(포함 끝인 날짜 성분 Guide window를 하루 늘린다). 이 경우 Functions도 이전 버전으로 함께 되돌린다.
