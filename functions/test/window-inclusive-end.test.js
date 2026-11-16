@@ -87,15 +87,7 @@ function chainShiftPinnedSuccessor(pinned, offset) {
 
 const pinnedChainShift = require("./fixtures/pinned-chain-shift.json");
 
-for (const vector of [
-  ...pinnedChainShift.vectors,
-  {
-    name: "single-day pin on the 30th moved one month stays one day long",
-    pinned: { start: "2027-01-30", end: "2027-01-30" },
-    offset: { month: 1 },
-    expected: { start: "2027-02-28", end: "2027-02-28" },
-  },
-]) {
+for (const vector of pinnedChainShift.vectors) {
   test(`chain shift of a pinned Todo: ${vector.name}`, () => {
     const fields = chainShiftPinnedSuccessor(vector.pinned, vector.offset);
     assert.deepEqual(

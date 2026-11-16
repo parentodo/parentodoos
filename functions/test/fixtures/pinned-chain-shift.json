@@ -3,21 +3,59 @@
   "vectors": [
     {
       "name": "February pin moved one month covers all of March",
-      "pinned": { "start": "2027-02-01", "end": "2027-02-28" },
-      "offset": { "month": 1 },
-      "expected": { "start": "2027-03-01", "end": "2027-03-31" }
+      "pinned": {
+        "start": "2027-02-01",
+        "end": "2027-02-28"
+      },
+      "offset": {
+        "month": 1
+      },
+      "expected": {
+        "start": "2027-03-01",
+        "end": "2027-03-31"
+      }
     },
     {
       "name": "week pin moved three days",
-      "pinned": { "start": "2027-01-10", "end": "2027-01-16" },
-      "offset": { "day": 3 },
-      "expected": { "start": "2027-01-13", "end": "2027-01-19" }
+      "pinned": {
+        "start": "2027-01-10",
+        "end": "2027-01-16"
+      },
+      "offset": {
+        "day": 3
+      },
+      "expected": {
+        "start": "2027-01-13",
+        "end": "2027-01-19"
+      }
     },
     {
       "name": "single-day pin on the 31st moved one month",
-      "pinned": { "start": "2027-01-31", "end": "2027-01-31" },
-      "offset": { "month": 1 },
-      "expected": { "start": "2027-02-28", "end": "2027-02-28" }
+      "pinned": {
+        "start": "2027-01-31",
+        "end": "2027-01-31"
+      },
+      "offset": {
+        "month": 1
+      },
+      "expected": {
+        "start": "2027-02-28",
+        "end": "2027-02-28"
+      }
+    },
+    {
+      "name": "single-day pin on the 30th moved one month stays one day long",
+      "pinned": {
+        "start": "2027-01-30",
+        "end": "2027-01-30"
+      },
+      "offset": {
+        "month": 1
+      },
+      "expected": {
+        "start": "2027-02-28",
+        "end": "2027-02-28"
+      }
     }
   ]
 }
