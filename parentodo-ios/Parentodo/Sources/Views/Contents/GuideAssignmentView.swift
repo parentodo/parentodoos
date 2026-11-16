@@ -70,17 +70,16 @@ struct GuideAssignmentView: View {
                     .accessibilityIdentifier("contents-guide-assignment-hint")
             }
 
-            GuideActionBar(
-                close: DSAction(
+            DSActionBar([
+                DSRoleAction(.secondary, DSAction(
                     AppStrings.common("app.action.close", defaultValue: "Close"),
                     accessibilityIdentifier: "contents-guide-assignment-close"
-                ) { onClose() },
-                primary: DSAction(
+                ) { onClose() }),
+                DSRoleAction(.primary, DSAction(
                     AppStrings.common("app.action.save", defaultValue: "Save"),
                     accessibilityIdentifier: "contents-guide-assignment-save"
-                ) { onSave() },
-                isPrimaryEnabled: isSaveEnabled
-            )
+                ) { onSave() }, availability: isSaveEnabled ? .enabled : .disabled())
+            ])
         }
         .ignoresSafeArea(.container, edges: .bottom)
     }

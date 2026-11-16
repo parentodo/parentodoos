@@ -29,21 +29,20 @@ struct GuideTodoTitlePreview: View {
                 }
             }
 
-            GuideActionBar(
-                close: DSAction(closeTitle, accessibilityIdentifier: closeIdentifier ?? "guide-todo-preview-close") {
-                    onClose()
-                },
-                primary: primaryTitle.flatMap { title in
-                    onPrimary.map { action in
-                        DSAction(title, accessibilityIdentifier: primaryIdentifier ?? "guide-todo-preview-primary") {
-                            action()
-                        }
-                    }
-                }
-            )
+            DSActionBar(actions)
         }
         .background(DSColor.surfacePage)
         .ignoresSafeArea(.container, edges: .bottom)
+    }
+
+    private var actions: [DSRoleAction] {
+        let close = DSAction(closeTitle, accessibilityIdentifier: closeIdentifier ?? "guide-todo-preview-close") {
+            onClose()
+        }
+        guard let primaryTitle, let onPrimary else { return [DSRoleAction(.secondary, close)] }
+        let primaryId = primaryIdentifier ?? "guide-todo-preview-primary"
+        let primary = DSAction(primaryTitle, accessibilityIdentifier: primaryId) { onPrimary() }
+        return [DSRoleAction(.secondary, close), DSRoleAction(.primary, primary)]
     }
 
     private var header: some View {
@@ -96,37 +95,6 @@ struct GuideTitleBlock: View {
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
-    }
-}
-
-/// The spec 6.12 bottom bar of the Guide preview and assignment steps. Not `DSActionBar`, which
-/// cannot disable one action: assignment's Save stays disabled until a child and an anchor date
-/// are ready.
-struct GuideActionBar: View {
-    let close: DSAction
-    let primary: DSAction?
-    var isPrimaryEnabled = true
-
-    var body: some View {
-        HStack(spacing: DSSpacing.space20) {
-            DSButton(
-                close.title, variant: DSActionRole.secondary.variant, width: .fill,
-                accessibilityIdentifier: close.accessibilityIdentifier
-            ) { close.perform() }
-
-            if let primary {
-                DSButton(
-                    primary.title, variant: DSActionRole.primary.variant, width: .fill,
-                    accessibilityIdentifier: primary.accessibilityIdentifier
-                ) { primary.perform() }
-                .disabled(!isPrimaryEnabled)
-            }
-        }
-        .padding(.top, DSSpacing.space20)
-        .padding(.horizontal, DSSpacing.space24)
-        .padding(.bottom, DSSpacing.space36)
-        .frame(maxWidth: .infinity)
-        .dsSurface(.actionBar(raised: false))
     }
 }
 
