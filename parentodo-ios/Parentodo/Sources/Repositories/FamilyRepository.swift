@@ -81,6 +81,7 @@ protocol FamilyRepositoryProtocol: Sendable {
         birthDate: Date,
         anchors: [MemberAnchor]
     ) async throws
+    func backfillMemberBirthCivilDate(familyId: String, memberId: String, civilDate: String) async throws
 }
 
 extension FamilyRepositoryProtocol {
@@ -94,6 +95,14 @@ extension FamilyRepositoryProtocol {
             domain: "FamilyRepository",
             code: 2,
             userInfo: [NSLocalizedDescriptionKey: "This repository cannot correct a birth date."]
+        )
+    }
+
+    func backfillMemberBirthCivilDate(familyId: String, memberId: String, civilDate: String) async throws {
+        throw NSError(
+            domain: "FamilyRepository",
+            code: 3,
+            userInfo: [NSLocalizedDescriptionKey: "This repository cannot backfill a civil birth date."]
         )
     }
 }
@@ -122,14 +131,25 @@ extension FamilyRepository {
             .updateData(update)
     }
 
+    func backfillMemberBirthCivilDate(familyId: String, memberId: String, civilDate: String) async throws {
+        try await db.collection("family").document(familyId)
+            .collection("members").document(memberId)
+            .updateData([
+                "birth_civil_date": civilDate,
+                "updated_at": FieldValue.serverTimestamp()
+            ])
+    }
+
     static func memberBirthDateUpdate(
         birthDate: Date,
         anchors: [MemberAnchor],
         memberId: String
     ) -> [String: Any] {
         let corrected = anchorsReplacingBirthDate(anchors, memberId: memberId, birthDate: birthDate)
+        let birth = MemberBirthDate.fields(pickedDate: birthDate)
         return [
-            "birth_date": Timestamp(date: birthDate),
+            "birth_date": Timestamp(date: birth.timestamp),
+            "birth_civil_date": birth.civilDate,
             "anchors": corrected.map { anchor -> [String: Any] in
                 [
                     "member_id": anchor.memberId,

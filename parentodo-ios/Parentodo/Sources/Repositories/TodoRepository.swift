@@ -189,7 +189,11 @@ extension TodoRepository {
                 role: role,
                 gender: gender,
                 isBorn: data["is_born"] as? Bool ?? true,
-                birthDate: (data["birth_date"] as? Timestamp)?.dateValue(),
+                birthDate: MemberBirthDate.localDate(
+                    civilDate: data["birth_civil_date"] as? String,
+                    timestamp: (data["birth_date"] as? Timestamp)?.dateValue()
+                ),
+                birthCivilDate: data["birth_civil_date"] as? String,
                 anchors: decodeMemberAnchors(data["anchors"]),
                 archivedAt: (data["archived_at"] as? Timestamp)?.dateValue(),
                 archivedBy: data["archived_by"] as? String,

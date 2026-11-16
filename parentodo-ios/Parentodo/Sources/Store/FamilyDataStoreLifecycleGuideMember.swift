@@ -119,7 +119,8 @@ private extension GuideRecord {
                     startedAt: subscription.startedAt,
                     unsubscribedAt: unsubscribedAt ?? subscription.unsubscribedAt,
                     pendingUpgradeTo: clearsPendingUpgrade ? nil : subscription.pendingUpgradeTo,
-                    approvedAt: guideVersion == nil ? subscription.approvedAt : Date()
+                    approvedAt: guideVersion == nil ? subscription.approvedAt : Date(),
+                    anchor: subscription.anchor
                 )
             }
         )
@@ -135,6 +136,7 @@ private extension FamilyMemberInfo {
             gender: gender,
             isBorn: isBorn,
             birthDate: birthDate,
+            birthCivilDate: birthCivilDate,
             anchors: anchors,
             archivedAt: archivedAt,
             archivedBy: archivedBy,

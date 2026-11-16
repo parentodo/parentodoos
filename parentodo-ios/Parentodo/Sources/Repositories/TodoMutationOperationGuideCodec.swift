@@ -25,12 +25,13 @@ enum TodoMutationOperationGuideCodec {
             anchorKind: anchorKind,
             subscriptionId: subscriptionId,
             activityId: activityId,
-            todoCreates: todoCreates
+            todoCreates: todoCreates,
+            anchor: GuideAnchor(firestoreData: data["anchor"])
         )
     }
 
     static func data(from payload: TodoGuideCreatePayload) -> [String: Any] {
-        [
+        var data: [String: Any] = [
             "guide_id": payload.guideId,
             "guide_version": payload.guideVersion,
             "subject_member_id": payload.subjectMemberId,
@@ -39,6 +40,8 @@ enum TodoMutationOperationGuideCodec {
             "activity_id": payload.activityId,
             "todo_creates": payload.todoCreates.map(todoCreateData)
         ]
+        if let anchor = payload.anchor { data["anchor"] = anchor.firestoreData }
+        return data
     }
 
     private static func decodeTodoCreate(from data: [String: Any]) -> TodoGuideTodoCreate? {

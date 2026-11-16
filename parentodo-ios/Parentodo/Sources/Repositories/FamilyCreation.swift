@@ -11,7 +11,7 @@ extension FamilyRepository {
         let userRef = db.collection("users").document(userId)
 
         let batch = db.batch()
-        let birthDateValue: Any = birthDate.map { Timestamp(date: $0) } ?? NSNull()
+        let parentBirth = birthDate.map { MemberBirthDate.fields(pickedDate: $0) }
 
         batch.setData([
             "created_by": userId,
@@ -21,13 +21,16 @@ extension FamilyRepository {
             "created_at": FieldValue.serverTimestamp(),
             "updated_at": FieldValue.serverTimestamp()
         ], forDocument: familyRef)
-        batch.setData([
+        let parentBirthDate: Any = parentBirth.map { Timestamp(date: $0.timestamp) } ?? NSNull()
+        var parentData: [String: Any] = [
             "name": memberName, "gender": gender,
-            "birth_date": birthDateValue,
+            "birth_date": parentBirthDate,
             "role": "parent", "user_id": userId,
             "created_at": FieldValue.serverTimestamp(),
             "updated_at": FieldValue.serverTimestamp()
-        ], forDocument: parentMemberRef)
+        ]
+        if let parentBirth { parentData["birth_civil_date"] = parentBirth.civilDate }
+        batch.setData(parentData, forDocument: parentMemberRef)
 
         let childMemberIds = addChildMembers(to: batch, familyRef: familyRef, children: children)
 
@@ -101,9 +104,11 @@ extension FamilyRepository {
         for child in children {
             let childRef = familyRef.collection("members").document()
             childIds.append(childRef.documentID)
+            let birth = MemberBirthDate.fields(pickedDate: child.birthDate)
             batch.setData([
                 "name": child.name, "gender": child.gender,
-                "birth_date": Timestamp(date: child.birthDate),
+                "birth_date": Timestamp(date: birth.timestamp),
+                "birth_civil_date": birth.civilDate,
                 "is_born": child.isBorn,
                 "role": "child", "user_id": NSNull(),
                 "created_at": FieldValue.serverTimestamp(),
