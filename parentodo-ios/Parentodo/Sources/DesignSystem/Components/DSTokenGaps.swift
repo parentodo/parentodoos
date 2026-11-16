@@ -107,6 +107,12 @@ enum DSComponentWidth {
     static let avatarOverlap: CGFloat = -7
 }
 
+/// Smallest comfortable touch target. Not in the spec: the Figma nodes are the visible sizes
+/// (D-28), and the hit area grows past them without changing layout.
+enum DSHitArea {
+    static let minimum: CGFloat = 44
+}
+
 /// Figma opacities.
 enum DSOpacity {
     /// §6.1, §6.2, §6.5, §6.9, §6.16: every disabled control except the pink capsule (D-25).

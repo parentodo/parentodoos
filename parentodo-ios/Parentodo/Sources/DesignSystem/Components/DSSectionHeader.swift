@@ -73,7 +73,7 @@ struct DSSectionHeader: View {
         case let .disclosure(isExpanded, action):
             Button(action: action.perform) {
                 DSDisclosureGlyph(isExpanded: isExpanded)
-                    .contentShape(Rectangle().inset(by: -DSSpacing.space8))
+                    .dsMinimumHitArea()
             }
             .buttonStyle(DSFlatButtonStyle())
             .accessibilityLabel(action.title)
@@ -84,7 +84,7 @@ struct DSSectionHeader: View {
     }
 }
 
-/// The 18pt add circle. Its tap target reaches 10pt past the circle, so the row stays 26 tall.
+/// The 18pt add circle. Its hit area grows to 44pt without growing the 26pt row.
 private struct DSAddButton: View {
     let action: DSAction
     let soft: Bool
@@ -99,7 +99,7 @@ private struct DSAddButton: View {
                 .frame(width: DSGlyphSize.addCross, height: DSGlyphSize.addCross)
                 .frame(width: DSControlHeight.addIcon, height: DSControlHeight.addIcon)
                 .dsSurface(.addCircle(soft: soft))
-                .contentShape(Rectangle().inset(by: -DSSpacing.space10))
+                .dsMinimumHitArea()
         }
         .buttonStyle(DSFlatButtonStyle())
         .accessibilityLabel(action.title)

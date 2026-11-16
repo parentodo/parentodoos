@@ -47,7 +47,7 @@ struct DSTabBar<Tab: DSTabItem>: View {
                 .foregroundStyle(DSColor.fillPrimary)
                 .frame(width: DSControlHeight.iconCell, height: DSControlHeight.iconCell)
                 .opacity(isSelected ? 1 : DSOpacity.tabInactive)
-                .contentShape(Rectangle())
+                .dsMinimumHitArea()
         }
         .buttonStyle(DSFlatButtonStyle())
         .accessibilityLabel(tab.accessibilityLabel)

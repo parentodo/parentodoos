@@ -62,7 +62,7 @@ struct DSToast: View {
                         .frame(width: DSGlyphSize.small, height: DSGlyphSize.small)
                         .foregroundStyle(DSInk.secondary.color)
                         .frame(width: DSControlHeight.iconCell, height: DSControlHeight.iconCell)
-                        .contentShape(Rectangle())
+                        .dsMinimumHitArea()
                 }
                 .buttonStyle(DSFlatButtonStyle())
                 .accessibilityLabel(dismiss.title)

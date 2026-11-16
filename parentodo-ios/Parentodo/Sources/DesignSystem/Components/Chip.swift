@@ -59,6 +59,7 @@ extension DSChip.Kind {
 private struct DSChipFace: View {
     let kind: DSChip.Kind
     @Environment(\.isEnabled) private var isEnabled
+    @ScaledMetric(relativeTo: .body) private var capsuleHeight = DSControlHeight.chip
 
     var body: some View {
         content
@@ -92,16 +93,17 @@ private struct DSChipFace: View {
 
     private var minHeight: CGFloat {
         switch kind {
-        case .time, .date, .header: DSControlHeight.chip
+        case .time, .date, .header: capsuleHeight
         case .option: DSControlHeight.field
         }
     }
 
-    /// The capsule chips are exactly 24 tall, as Figma draws them: the date's `body` line is
-    /// taller, and its glyphs overflow the node unclipped. The option chip grows with its text.
+    /// The capsule chips are 24 tall at the default text size, as Figma draws them, and scale
+    /// with Dynamic Type from there: the date's `body` line is taller than 24, and its glyphs
+    /// overflow the node unclipped. The option chip grows with its text.
     private var maxHeight: CGFloat? {
         switch kind {
-        case .time, .date, .header: DSControlHeight.chip
+        case .time, .date, .header: capsuleHeight
         case .option: nil
         }
     }
@@ -115,7 +117,7 @@ private struct DSChipFace: View {
 
     private var contentShape: AnyShape {
         switch kind {
-        case .time, .date, .header: AnyShape(Capsule())
+        case .time, .date, .header: AnyShape(DSMinimumHitShape())
         case .option: AnyShape(RoundedRectangle(cornerRadius: DSRadius.control))
         }
     }

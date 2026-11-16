@@ -5,7 +5,7 @@ import SwiftUI
 // is what VoiceOver speaks.
 //
 // Off, on and disabled are the toggle's `isOn` and the environment's `isEnabled`. The 24pt
-// tracks are tappable from a 44pt square around them.
+// tracks are tappable from a 44pt square around them (`dsMinimumHitArea`).
 
 struct DSToggleStyle: ToggleStyle {
     enum Kind: CaseIterable, Sendable {
@@ -52,7 +52,7 @@ private struct DSSwitchFace: View {
             )
             .dsSurface(.toggleTrack(isOn: isOn, isEnabled: isEnabled))
             .animation(.snappy, value: isOn)
-            .contentShape(Rectangle().inset(by: -DSSpacing.space10))
+            .dsMinimumHitArea()
     }
 }
 
@@ -79,7 +79,7 @@ struct DSCheckGlyph: View {
             .frame(width: diameter, height: diameter)
             .dsSurface(.checkCircle(isOn: isOn, isEnabled: isOn ? isEnabled : true, ring: DSFeltWidth.avatar * scale))
             .opacity(isEnabled ? 1 : (isOn ? 1 : DSOpacity.disabled))
-            .contentShape(Rectangle().inset(by: -DSSpacing.space10))
+            .dsMinimumHitArea()
     }
 }
 

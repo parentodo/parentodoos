@@ -112,7 +112,7 @@ private struct DSHeaderIconButton: View {
                 .frame(width: DSGlyphSize.headerIcon, height: DSGlyphSize.headerIcon)
                 .foregroundStyle(DSInk.secondary.color)
                 .frame(width: DSControlHeight.iconCell, height: DSControlHeight.iconCell)
-                .contentShape(Rectangle())
+                .dsMinimumHitArea()
         }
         .buttonStyle(DSFlatButtonStyle())
         .accessibilityLabel(icon.action.title)
@@ -131,7 +131,7 @@ private struct DSBackButton: View {
                 .frame(width: DSControlHeight.iconButton, height: DSControlHeight.iconButton)
                 .dsSurface(.backCircle(onPhoto: onPhoto))
                 .frame(width: DSControlHeight.iconCell, height: DSControlHeight.iconCell)
-                .contentShape(Rectangle())
+                .dsMinimumHitArea()
         }
         .buttonStyle(DSFlatButtonStyle())
         .accessibilityLabel(action.title)

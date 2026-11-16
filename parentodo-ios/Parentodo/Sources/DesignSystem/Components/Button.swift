@@ -138,7 +138,7 @@ struct DSButtonFace: View {
             .padding(.horizontal, horizontalPadding)
             .frame(minWidth: metrics.height, maxWidth: width == .fill ? .infinity : nil, minHeight: metrics.height)
             .dsSurface(.capsule(fill: paint.fill, feltWidth: metrics.feltWidth, line: paint.line))
-            .contentShape(Capsule())
+            .dsMinimumHitArea()
             .opacity(paint.opacity)
     }
 
