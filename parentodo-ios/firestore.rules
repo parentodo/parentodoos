@@ -851,9 +851,18 @@ service cloud.firestore {
         && subscriptionAfterData(familyId, payload.subscription_id).guide_version == payload.guide_version;
     }
 
+    // The app sends the subscription revision it saw, as a timestamp or null; the
+    // callable carries its own copy, so the field is optional here.
+    function validExpectedSubscriptionUpdatedAt(payload) {
+      return !('expected_subscription_updated_at' in payload)
+        || payload.expected_subscription_updated_at == null
+        || payload.expected_subscription_updated_at is timestamp;
+    }
+
     function validGuideUnsubscribeOperationPayload(familyId, payload, actorMemberId) {
       return payload.keys().hasOnly([
-          'subscription_id', 'subject_member_id', 'guide_id', 'guide_version', 'actor_member_id'
+          'subscription_id', 'subject_member_id', 'guide_id', 'guide_version', 'actor_member_id',
+          'expected_subscription_updated_at'
         ])
         && payload.keys().hasAll([
           'subscription_id', 'subject_member_id', 'guide_id', 'guide_version', 'actor_member_id'
@@ -864,13 +873,14 @@ service cloud.firestore {
         && payload.guide_version is int
         && payload.guide_version > 0
         && payload.actor_member_id == actorMemberId
+        && validExpectedSubscriptionUpdatedAt(payload)
         && validOperationSubscriptionTarget(familyId, payload);
     }
 
     function validGuideUpgradeOperationPayload(familyId, payload, actorMemberId) {
       return payload.keys().hasOnly([
           'subscription_id', 'subject_member_id', 'guide_id', 'guide_version',
-          'to_version', 'actor_member_id'
+          'to_version', 'actor_member_id', 'expected_subscription_updated_at'
         ])
         && payload.keys().hasAll([
           'subscription_id', 'subject_member_id', 'guide_id', 'guide_version',
@@ -884,6 +894,7 @@ service cloud.firestore {
         && payload.to_version is int
         && payload.to_version > payload.guide_version
         && payload.actor_member_id == actorMemberId
+        && validExpectedSubscriptionUpdatedAt(payload)
         && validOperationSubscriptionTarget(familyId, payload);
     }
 
