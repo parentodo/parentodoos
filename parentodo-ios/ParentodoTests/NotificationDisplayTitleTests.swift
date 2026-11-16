@@ -34,9 +34,8 @@ struct NotificationDisplayTitleTests {
             taskType: taskType,
             createdAt: nil
         )
-        let guides = GuideLoader.loadAll()
-        #expect(guides.contains { $0.id == "us_ca_baby_first_year" }, "bundled Guide fixture is missing")
-        let resolved = TodoTitleResolver.displayTitled([stored], guides: guides, locale: Locale(identifier: language))
+        let guide = try #require(GuideLoader.load(id: "us_ca_baby_first_year"), "bundled Guide fixture is missing")
+        let resolved = TodoTitleResolver.displayTitled([stored], guides: [guide], locale: Locale(identifier: language))
         return try #require(resolved.first)
     }
 
