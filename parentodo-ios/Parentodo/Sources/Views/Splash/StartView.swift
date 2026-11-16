@@ -4,8 +4,9 @@ struct StartView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    // Figma 1:4034: the title block starts 160 below the top of the frame, status bar included.
-    private static let titleTop: CGFloat = 160
+    // Below the safe area. Figma 1:4034 puts the block 160 below the screen top, but on a 667pt
+    // screen the filled hero moves the dolls up and the tagline would cover them.
+    private static let titleTop: CGFloat = 80
 
     private var taglineMetrics: DSTextMetrics {
         DSTextMetrics.resolve(.titleSection, category: UIContentSizeCategory(dynamicTypeSize))
@@ -27,7 +28,6 @@ struct StartView: View {
         .padding(.horizontal, DSSpacing.space24)
         .padding(.top, Self.titleTop)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .ignoresSafeArea(edges: .top)
         .background {
             ZStack {
                 if let heroImage = ImageAsset.startHero.image {
