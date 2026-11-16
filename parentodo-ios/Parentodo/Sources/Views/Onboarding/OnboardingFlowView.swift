@@ -59,7 +59,7 @@ struct OnboardingFlowView: View {
             }
         }
         .navigationBarBackButtonHidden()
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
         .alert(
             AppStrings.common("app.alert.error", defaultValue: "Error"),
             isPresented: Binding(

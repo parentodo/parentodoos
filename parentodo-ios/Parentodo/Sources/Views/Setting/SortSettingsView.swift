@@ -17,12 +17,12 @@ struct SortSettingsView: View {
                         } label: {
                             HStack {
                                 Text(option.localizedTitle)
-                                    .font(.zenMaru(16, relativeTo: .body))
-                                    .foregroundColor(Color.onboardingHeadingText)
+                                    .font(.zenMaru(DSFont.body, relativeTo: .body))
+                                    .foregroundColor(DSColor.inkHeading)
                                 Spacer()
                                 if option.key == selectedSortKey {
                                     Image(systemName: "checkmark")
-                                        .foregroundColor(.parentodoPinkDark)
+                                        .foregroundColor(DSColor.iconPrimary)
                                 }
                             }
                             .contentShape(Rectangle())
@@ -34,9 +34,9 @@ struct SortSettingsView: View {
                     }
                 }
             )
-            .padding(.horizontal, DSSpacing.screenMarginFrame)
+            .padding(.horizontal, DSSpacing.space24)
         }
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
         .navigationTitle(AppStrings.settings("settings.sort.title", defaultValue: "Sort Order"))
     }
 }

@@ -3,7 +3,7 @@ import SwiftUI
 extension SettingView {
     var settingsList: some View {
         ScrollView {
-            VStack(spacing: DSSpacing.settingsSectionGap) {
+            VStack(spacing: DSSpacing.space28) {
                 SettingFamilySection(
                     members: store.members,
                     isCreatingInvite: viewModel?.isCreatingInvite ?? true,
@@ -38,10 +38,10 @@ extension SettingView {
                 debugSection
                 logoutSection
             }
-            .padding(.horizontal, DSSpacing.screenMarginFrame)
-            .padding(.bottom, DSSpacing.gapXl)
+            .padding(.horizontal, DSSpacing.space24)
+            .padding(.bottom, DSSpacing.space24)
         }
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
     }
 
     private var activeGuideRows: [SettingViewModel.GuidePresentationRow] {
@@ -56,14 +56,14 @@ extension SettingView {
         SettingSectionCard(
             header: { EmptyView() },
             rows: {
-                HStack(spacing: DSSpacing.gapMd) {
+                HStack(spacing: DSSpacing.space12) {
                     Image(systemName: "star.fill")
-                        .parentodoFont(20)
+                        .symbolFont(20)
                         .foregroundColor(.yellow)
 
                     Text(AppStrings.settings("settings.premium_plan", defaultValue: "Premium Plan (Ad-Free)"))
-                        .font(.zenMaru(16, relativeTo: .body))
-                        .foregroundColor(Color.onboardingHeadingText)
+                        .font(.zenMaru(DSFont.body, relativeTo: .body))
+                        .foregroundColor(DSColor.inkHeading)
 
                     Spacer()
                 }
@@ -81,8 +81,8 @@ extension SettingView {
                 } label: {
                     HStack {
                         Text(AppStrings.settings("settings.backup.title", defaultValue: "Backup"))
-                            .font(.zenMaru(16, relativeTo: .body))
-                            .foregroundColor(Color.onboardingHeadingText)
+                            .font(.zenMaru(DSFont.body, relativeTo: .body))
+                            .foregroundColor(DSColor.inkHeading)
                         Spacer()
                     }
                     .frame(height: DSControlHeight.row)
@@ -102,18 +102,18 @@ extension SettingView {
                     DebugNotificationsView()
                         .analyticsScreen(.pushSettingsDebug)
                 } label: {
-                    HStack(spacing: DSSpacing.gapMd) {
+                    HStack(spacing: DSSpacing.space12) {
                         Image(systemName: "bell.badge")
-                            .parentodoFont(16)
-                            .foregroundColor(Color.onboardingHeadingText)
+                            .symbolFont(16)
+                            .foregroundColor(DSColor.inkHeading)
                         Text(
                             AppStrings.settings(
                                 "settings.debug.scheduled_notifications",
                                 defaultValue: "Scheduled Notifications"
                             )
                         )
-                        .font(.zenMaru(16, relativeTo: .body))
-                        .foregroundColor(Color.onboardingHeadingText)
+                        .font(.zenMaru(DSFont.body, relativeTo: .body))
+                        .foregroundColor(DSColor.inkHeading)
                     }
                     .frame(height: DSControlHeight.row)
                 }
@@ -134,8 +134,8 @@ extension SettingView {
                     } label: {
                         HStack {
                             Text(AppStrings.settings("settings.logout.title", defaultValue: "Log Out"))
-                                .font(.zenMaru(16, relativeTo: .body))
-                                .foregroundColor(Color.onboardingError)
+                                .font(.zenMaru(DSFont.body, relativeTo: .body))
+                                .foregroundColor(DSColor.inkAccent)
                             Spacer()
                         }
                         .frame(height: DSControlHeight.row)

@@ -40,13 +40,13 @@ struct LoginSheet: View {
 
     private var sheetSurface: some View {
         UnevenRoundedRectangle(
-            topLeadingRadius: DSRadius.surfaceXl,
+            topLeadingRadius: DSRadius.surface,
             bottomLeadingRadius: 0,
             bottomTrailingRadius: 0,
-            topTrailingRadius: DSRadius.surfaceXl,
+            topTrailingRadius: DSRadius.surface,
             style: .continuous
         )
-        .fill(Color.onboardingCream)
+        .fill(DSColor.fillCream)
         .ignoresSafeArea(edges: [.bottom, .horizontal])
         .shadow(color: .black.opacity(0.06), radius: 16, y: -6)
     }
@@ -56,39 +56,39 @@ struct LoginSheet: View {
             providerButtons
 
             divider
-                .padding(.vertical, DSSpacing.gapMd)
+                .padding(.vertical, DSSpacing.space12)
 
             emailSection
 
             if let error = viewModel.errorMessage {
                 Text(error)
-                    .font(.zenMaruRegular(14, relativeTo: .footnote))
-                    .foregroundStyle(Color.onboardingError)
-                    .padding(.top, DSSpacing.gapMd)
+                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .footnote))
+                    .foregroundStyle(DSColor.inkAccent)
+                    .padding(.top, DSSpacing.space12)
             }
 
             if viewModel.isLoading {
                 ProgressView()
-                    .tint(Color.onboardingPrimaryActionBackground)
+                    .tint(DSColor.fillPrimary)
                     .frame(maxWidth: .infinity)
-                    .padding(.top, DSSpacing.gapMd)
+                    .padding(.top, DSSpacing.space12)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, OnboardingLayout.screenMargin)
-        .padding(.top, 20)
-        .padding(.bottom, 20)
+        .padding(.horizontal, DSSpacing.space24)
+        .padding(.top, DSSpacing.space20)
+        .padding(.bottom, DSSpacing.space20)
     }
 
     private var providerButtons: some View {
-        VStack(spacing: DSSpacing.gapMd) {
+        VStack(spacing: DSSpacing.space12) {
             AppleSignInButton(action: onAppleSignIn)
                 .frame(height: DSControlHeight.field)
-                .clipShape(RoundedRectangle(cornerRadius: DSRadius.controlMd))
+                .clipShape(RoundedRectangle(cornerRadius: DSRadius.thumbL))
                 .disabled(viewModel.isLoading)
 
             Button(action: onGoogleSignIn) {
-                HStack(spacing: DSSpacing.gapSm) {
+                HStack(spacing: DSSpacing.space8) {
                     Image("google_logo")
                         .resizable()
                         .scaledToFit()
@@ -98,15 +98,15 @@ struct LoginSheet: View {
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .foregroundStyle(Color.onboardingHeadingText)
-                .padding(.horizontal, DSSpacing.componentPaddingXMd)
+                .foregroundStyle(DSColor.inkHeading)
+                .padding(.horizontal, DSSpacing.space16)
                 .padding(.vertical, 14)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: DSControlHeight.field)
-                .background(Color.white, in: RoundedRectangle(cornerRadius: DSRadius.controlMd))
+                .background(Color.white, in: RoundedRectangle(cornerRadius: DSRadius.thumbL))
                 .overlay {
-                    RoundedRectangle(cornerRadius: DSRadius.controlMd)
-                        .strokeBorder(Color.onboardingControlBorder, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: DSRadius.thumbL)
+                        .strokeBorder(DSColor.inkSecondary, lineWidth: 1)
                         .allowsHitTesting(false)
                 }
             }
@@ -117,15 +117,15 @@ struct LoginSheet: View {
     }
 
     private var divider: some View {
-        HStack(spacing: DSSpacing.gapMd) {
+        HStack(spacing: DSSpacing.space12) {
             Rectangle()
-                .fill(Color.onboardingBorder)
+                .fill(DSColor.strokeDivider)
                 .frame(height: 1)
             Text(AppStrings.auth("auth.divider.or", defaultValue: "or"))
-                .font(.zenMaruRegular(13, relativeTo: .footnote))
-                .foregroundStyle(Color.onboardingMutedInk)
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .footnote))
+                .foregroundStyle(DSColor.inkSecondary)
             Rectangle()
-                .fill(Color.onboardingBorder)
+                .fill(DSColor.strokeDivider)
                 .frame(height: 1)
         }
     }
@@ -168,7 +168,7 @@ struct AppleSignInButton: UIViewRepresentable {
         let button = ASAuthorizationAppleIDButton(
             type: .signIn, style: .black
         )
-        button.cornerRadius = DSRadius.controlMd
+        button.cornerRadius = DSRadius.thumbL
         button.addTarget(
             context.coordinator,
             action: #selector(Coordinator.tapped),

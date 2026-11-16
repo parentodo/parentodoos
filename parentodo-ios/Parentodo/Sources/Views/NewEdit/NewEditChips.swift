@@ -12,7 +12,7 @@ struct SelectableChip: View {
     var body: some View {
         Button(action: action) {
             Text(label)
-                .parentodoFont(14, weight: .medium)
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                 .chipStyle(isSelected: isSelected)
         }
         .accessibilityLabel(label)
@@ -29,14 +29,14 @@ private struct ChipStyleModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .foregroundColor(
-                isSelected ? .white : .primary.opacity(0.7)
+                isSelected ? DSColor.inkOnPrimary : .primary.opacity(0.7)
             )
             .padding(.horizontal, 14)
-            .padding(.vertical, 8)
+            .padding(.vertical, DSSpacing.space8)
             .background(
                 Capsule().fill(
                     isSelected
-                        ? Color.parentodoPinkDark : Color.parentodoCardBg
+                        ? DSColor.fillPrimary : DSColor.surfacePage
                 )
             )
             .overlay(
@@ -64,13 +64,13 @@ struct PortionChip: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 4) {
+            HStack(spacing: DSSpacing.space4) {
                 if portion == .specificDate {
                     Image(systemName: "calendar")
-                        .parentodoFont(12)
+                        .symbolFont(12)
                 }
                 Text(portion.rawValue)
-                    .parentodoFont(14, weight: .medium)
+                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
             }
             .chipStyle(isSelected: isSelected)
         }

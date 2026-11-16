@@ -35,7 +35,7 @@ struct GuideAssignmentView: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: DSSpacing.space20) {
                     GuideHeroImage(guideId: guide.id, onBack: onClose)
                     GuideAssignmentHeader(guide: guide)
                     GuideChildSelectionView(
@@ -62,10 +62,10 @@ struct GuideAssignmentView: View {
 
             if let saveBlockedHint {
                 Text(saveBlockedHint)
-                    .parentodoFont(13)
+                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, DSSpacing.space20)
                     .accessibilityIdentifier("contents-guide-assignment-hint")
             }
 
@@ -82,22 +82,22 @@ private struct GuideAssignmentHeader: View {
     let guide: Guide
 
     var body: some View {
-        VStack(spacing: DSSpacing.gapSm) {
+        VStack(spacing: DSSpacing.space8) {
             Text(guide.displayTitle)
-                .font(.zenMaru(24, relativeTo: .title2))
-                .foregroundStyle(Color.onboardingBodyText)
+                .font(.zenMaru(DSFont.titleDetail, relativeTo: .title2))
+                .foregroundStyle(DSColor.inkBody)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: OnboardingLayout.contentMaxWidth)
 
             Text(guide.displaySubtitle)
-                .font(.zenMaru(16, relativeTo: .body))
-                .foregroundStyle(Color.onboardingBodyText)
+                .font(.zenMaru(DSFont.body, relativeTo: .body))
+                .foregroundStyle(DSColor.inkBody)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: OnboardingLayout.contentMaxWidth)
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 20)
-        .padding(.top, 20)
+        .padding(.horizontal, DSSpacing.space20)
+        .padding(.top, DSSpacing.space20)
     }
 }
 
@@ -107,21 +107,21 @@ private struct GuideSchoolEntryYearAdjustment: View {
     @Binding var entryYearAdjust: Int
 
     var body: some View {
-        VStack(spacing: DSSpacing.gapSm) {
+        VStack(spacing: DSSpacing.space8) {
             Text(
                 AppStrings.guides("content.assignment.entry_year.title", defaultValue: "Expected school entry year")
             )
-            .parentodoFont(16, weight: .semibold)
+            .font(.zenMaru(DSFont.body, relativeTo: .body))
 
-            HStack(spacing: DSSpacing.gapLg) {
+            HStack(spacing: DSSpacing.space16) {
                 Button {
                     entryYearAdjust -= 1
                 } label: {
                     Text("-1")
-                        .parentodoFont(15, weight: .semibold)
+                        .font(.zenMaru(DSFont.body, relativeTo: .body))
                         .frame(width: 44, height: 36)
                         .background(Color.gray.opacity(0.12))
-                        .cornerRadius(DSRadius.controlSm)
+                        .cornerRadius(DSRadius.tagLarge)
                 }
                 .accessibilityLabel(
                     AppStrings.guides(
@@ -132,17 +132,17 @@ private struct GuideSchoolEntryYearAdjustment: View {
                 .accessibilityIdentifier("contents-entry-year-minus")
 
                 Text(entryYearDisplay)
-                    .parentodoFont(18, weight: .bold)
+                    .font(.zenMaru(DSFont.titleCard, relativeTo: .title3))
                     .monospacedDigit()
 
                 Button {
                     entryYearAdjust += 1
                 } label: {
                     Text("+1")
-                        .parentodoFont(15, weight: .semibold)
+                        .font(.zenMaru(DSFont.body, relativeTo: .body))
                         .frame(width: 44, height: 36)
                         .background(Color.gray.opacity(0.12))
-                        .cornerRadius(DSRadius.controlSm)
+                        .cornerRadius(DSRadius.tagLarge)
                 }
                 .accessibilityLabel(
                     AppStrings.guides(
@@ -155,11 +155,11 @@ private struct GuideSchoolEntryYearAdjustment: View {
 
             if entryYearAdjust != 0 {
                 Text(adjustmentDisplay)
-                    .parentodoFont(12)
+                    .font(.zenMaru(DSFont.caption, relativeTo: .caption))
                     .foregroundColor(.secondary)
             }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, DSSpacing.space20)
     }
 }
 
@@ -169,32 +169,32 @@ private struct GuideAssignmentActions: View {
     let onSave: () -> Void
 
     var body: some View {
-        HStack(spacing: DSSpacing.gapMd) {
+        HStack(spacing: DSSpacing.space12) {
             Button(action: onClose) {
                 Text(AppStrings.common("app.action.close", defaultValue: "Close"))
-                    .parentodoFont(16, weight: .semibold)
+                    .font(.zenMaru(DSFont.body, relativeTo: .body))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
                     .background(Color.gray.opacity(0.12))
                     .foregroundColor(.primary)
-                    .cornerRadius(DSRadius.controlMd)
+                    .cornerRadius(DSRadius.thumbL)
             }
             .accessibilityIdentifier("contents-guide-assignment-close")
 
             Button(action: onSave) {
                 Text(AppStrings.common("app.action.save", defaultValue: "Save"))
-                    .parentodoFont(16, weight: .semibold)
+                    .font(.zenMaru(DSFont.body, relativeTo: .body))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
-                    .background(isSaveEnabled ? Color.parentodoPink : Color.gray.opacity(0.3))
-                    .foregroundColor(.white)
-                    .cornerRadius(DSRadius.controlMd)
+                    .background(isSaveEnabled ? DSColor.fillPrimary : DSColor.fillPrimaryDisabled)
+                    .foregroundColor(isSaveEnabled ? DSColor.inkOnPrimary : DSColor.inkSecondary)
+                    .cornerRadius(DSRadius.thumbL)
             }
             .disabled(!isSaveEnabled)
             .accessibilityIdentifier("contents-guide-assignment-save")
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, DSSpacing.componentPaddingYMd)
-        .background(Color.parentodoCardBg)
+        .padding(.horizontal, DSSpacing.space20)
+        .padding(.vertical, DSSpacing.space12)
+        .background(DSColor.surfacePage)
     }
 }

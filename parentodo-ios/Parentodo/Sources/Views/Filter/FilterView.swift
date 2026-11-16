@@ -12,8 +12,8 @@ struct FilterView: View {
             // Header (Figma: "全てのやること" with pink checkmark icon)
             HStack {
                 Text(AppStrings.home("filter.title", defaultValue: "All Todos"))
-                    .font(.zenMaru(16, relativeTo: .headline))
-                    .foregroundColor(Color.onboardingHeadingText)
+                    .font(.zenMaru(DSFont.body, relativeTo: .headline))
+                    .foregroundColor(DSColor.inkHeading)
 
                 Spacer()
 
@@ -26,14 +26,14 @@ struct FilterView: View {
                     dismiss()
                 } label: {
                     Image(systemName: "checkmark.circle.fill")
-                        .parentodoFont(24)
-                        .foregroundColor(Color(hex: 0xE64042))
+                        .symbolFont(24)
+                        .foregroundColor(DSColor.fillPrimary)
                 }
                 .accessibilityLabel(AppStrings.home("filter.apply", defaultValue: "Apply filters"))
                 .accessibilityIdentifier("filter-apply")
             }
-            .padding(.horizontal, OnboardingLayout.screenMargin)
-            .padding(.vertical, DSSpacing.componentPaddingXMd)
+            .padding(.horizontal, DSSpacing.space24)
+            .padding(.vertical, DSSpacing.space16)
 
             // Flat list (Figma: no section headers, just a continuous list)
             ScrollView {
@@ -54,7 +54,7 @@ struct FilterView: View {
                         FilterRow(
                             icon: {
                                 Text(guide.icon)
-                                    .parentodoFont(20)
+                                    .symbolFont(20)
                                     .frame(width: 32, height: 32)
                             },
                             title: guide.displayTitle,
@@ -68,7 +68,7 @@ struct FilterView: View {
                     FilterRow(
                         icon: {
                             Image(systemName: "ellipsis.circle.fill")
-                                .parentodoFont(20)
+                                .symbolFont(20)
                                 .foregroundColor(.gray)
                                 .frame(width: 32, height: 32)
                         },
@@ -80,7 +80,7 @@ struct FilterView: View {
                 }
             }
         }
-        .background(Color.parentodoBg)
+        .background(DSColor.surfacePage)
         .onAppear {
             selectedMemberIds = store.selectedFilterMemberIds
             selectedGuideIds = store.selectedFilterGuideIds
@@ -108,21 +108,21 @@ struct FilterRow<Icon: View>: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
+            HStack(spacing: DSSpacing.space12) {
                 icon()
 
                 Text(title)
-                    .parentodoFont(15)
+                    .font(.zenMaru(DSFont.body, relativeTo: .body))
                     .foregroundColor(.primary)
 
                 Spacer()
 
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .parentodoFont(22)
-                    .foregroundColor(isSelected ? .parentodoPinkDark : .gray.opacity(0.3))
+                    .symbolFont(22)
+                    .foregroundColor(isSelected ? DSColor.iconPrimary : .gray.opacity(0.3))
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
+            .padding(.horizontal, DSSpacing.space20)
+            .padding(.vertical, DSSpacing.space12)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

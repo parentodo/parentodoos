@@ -1,73 +1,6 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Color Extension
-
-extension Color {
-    // Figma design tokens (extracted via Figma MCP)
-    static let parentodoPink = Color.onboardingPrimaryActionBackground
-    static let parentodoPinkDark = Color.onboardingSelectionBorder
-    static let parentodoBg = Color.onboardingSurface
-    static let parentodoWarmBg = Color(red: 0.95, green: 0.93, blue: 0.91)
-    static let parentodoCardBg = Color.onboardingSurfaceElevated
-    static let parentodoText = Color(uiColor: UIColor { traits in
-        if traits.userInterfaceStyle == .dark {
-            return UIColor(red: 0.84, green: 0.79, blue: 0.83, alpha: 1)
-        }
-        return UIColor(red: 0.380, green: 0.380, blue: 0.380, alpha: 1)
-    })
-    static let parentodoTextSecondary = Color.onboardingSecondaryText
-    static let parentodoTextWarm = Color(uiColor: UIColor { traits in
-        if traits.userInterfaceStyle == .dark {
-            return UIColor(red: 0.80, green: 0.74, blue: 0.72, alpha: 1)
-        }
-        return UIColor(red: 0.490, green: 0.431, blue: 0.416, alpha: 1)
-    })
-    static let parentodoLighterGrey = Color.onboardingBorder
-    static let parentodoPinkButton = Color.onboardingPrimaryActionBackground
-
-    // Hex initializer
-    init(hex: UInt, alpha: Double = 1.0) {
-        self.init(
-            red: Double((hex >> 16) & 0xFF) / 255.0,
-            green: Double((hex >> 8) & 0xFF) / 255.0,
-            blue: Double(hex & 0xFF) / 255.0,
-            opacity: alpha
-        )
-    }
-}
-
-// MARK: - Design Tokens
-
-enum Radius {
-    static let capsuleButton: CGFloat = 30
-}
-
-// MARK: - Figma Font Helpers
-
-extension Font {
-    static func zenMaru(
-        _ size: CGFloat,
-        relativeTo textStyle: Font.TextStyle = .body
-    ) -> Font {
-        .custom("ZenMaruGothic-Bold", size: size, relativeTo: textStyle)
-    }
-
-    static func zenMaruRegular(
-        _ size: CGFloat,
-        relativeTo textStyle: Font.TextStyle = .body
-    ) -> Font {
-        .custom("ZenMaruGothic-Regular", size: size, relativeTo: textStyle)
-    }
-
-    static func zenMaruMedium(
-        _ size: CGFloat,
-        relativeTo textStyle: Font.TextStyle = .body
-    ) -> Font {
-        .custom("ZenMaruGothic-Medium", size: size, relativeTo: textStyle)
-    }
-}
-
 // MARK: - Bottom Action Button (Single)
 
 struct BottomActionButton: View {
@@ -79,23 +12,23 @@ struct BottomActionButton: View {
         VStack(spacing: 0) {
             Button(action: action) {
                 Text(title)
-                    .font(.zenMaru(16, relativeTo: .headline))
+                    .font(.zenMaru(DSFont.body, relativeTo: .headline))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: OnboardingLayout.controlMinHeight)
-                    .padding(.horizontal, DSSpacing.componentPaddingXLg)
-                    .foregroundStyle(Color.onboardingPrimaryActionForeground)
-                    .background(Color.onboardingPrimaryActionBackground)
-                    .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius))
+                    .padding(.horizontal, DSSpacing.space24)
+                    .foregroundStyle(DSColor.inkOnPrimary)
+                    .background(DSColor.fillPrimary)
+                    .clipShape(Capsule())
             }
             .accessibilityIdentifier(identifier)
             .frame(maxWidth: OnboardingLayout.contentMaxWidth)
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, OnboardingLayout.screenMargin)
-            .padding(.top, DSSpacing.componentPaddingXLg)
-            .padding(.bottom, DSSpacing.componentPaddingXLg)
+            .padding(.horizontal, DSSpacing.space24)
+            .padding(.top, DSSpacing.space24)
+            .padding(.bottom, DSSpacing.space24)
         }
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
     }
 }
 
@@ -112,57 +45,57 @@ struct DualBottomButtons: View {
     var onNext: () -> Void
 
     var body: some View {
-        HStack(spacing: DSSpacing.sectionGap) {
+        HStack(spacing: DSSpacing.space20) {
             Button(action: onBack) {
                 Text(backTitle)
-                    .font(.zenMaru(16, relativeTo: .headline))
+                    .font(.zenMaru(DSFont.body, relativeTo: .headline))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: OnboardingLayout.controlMinHeight)
-                    .padding(.horizontal, DSSpacing.componentPaddingXSm)
+                    .padding(.horizontal, DSSpacing.space12)
                     .foregroundStyle(
                         backDisabled
-                            ? Color.onboardingPrimaryActionDisabledForeground
-                            : Color.onboardingPrimaryActionForeground
+                            ? DSColor.inkSecondary
+                            : DSColor.inkOnPrimary
                     )
                     .background(
                         backDisabled
-                            ? Color.onboardingPrimaryActionDisabledBackground
-                            : Color.onboardingPrimaryActionBackground
+                            ? DSColor.fillPrimaryDisabled
+                            : DSColor.fillPrimary
                     )
-                    .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius))
+                    .clipShape(Capsule())
             }
             .disabled(backDisabled)
             .accessibilityIdentifier(backIdentifier)
 
             Button(action: onNext) {
                 Text(nextTitle)
-                    .font(.zenMaru(16, relativeTo: .headline))
+                    .font(.zenMaru(DSFont.body, relativeTo: .headline))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: OnboardingLayout.controlMinHeight)
-                    .padding(.horizontal, DSSpacing.componentPaddingXSm)
+                    .padding(.horizontal, DSSpacing.space12)
                     .foregroundStyle(
                         nextDisabled
-                            ? Color.onboardingPrimaryActionDisabledForeground
-                            : Color.onboardingPrimaryActionForeground
+                            ? DSColor.inkSecondary
+                            : DSColor.inkOnPrimary
                     )
                     .background(
                         nextDisabled
-                            ? Color.onboardingPrimaryActionDisabledBackground
-                            : Color.onboardingPrimaryActionBackground
+                            ? DSColor.fillPrimaryDisabled
+                            : DSColor.fillPrimary
                     )
-                    .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius))
+                    .clipShape(Capsule())
             }
             .disabled(nextDisabled)
             .accessibilityIdentifier(nextIdentifier)
         }
         .frame(maxWidth: OnboardingLayout.contentMaxWidth)
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, OnboardingLayout.screenMargin)
-        .padding(.top, DSSpacing.componentPaddingXLg)
-        .padding(.bottom, DSSpacing.componentPaddingXLg)
-        .background(Color.onboardingSurface)
+        .padding(.horizontal, DSSpacing.space24)
+        .padding(.top, DSSpacing.space24)
+        .padding(.bottom, DSSpacing.space24)
+        .background(DSColor.surfacePage)
     }
 }
 
@@ -174,12 +107,12 @@ struct SectionHeader: View {
     var body: some View {
         HStack {
             Text(title)
-                .parentodoFont(14, weight: .semibold)
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                 .foregroundColor(.secondary)
             Spacer()
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.horizontal, DSSpacing.space16)
+        .padding(.vertical, DSSpacing.space8)
     }
 }
 
@@ -219,14 +152,14 @@ struct GuideImageView: View {
                 .resizable()
                 .scaledToFill()
                 .frame(width: size, height: size)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .clipShape(RoundedRectangle(cornerRadius: DSRadius.thumbL))
         } else {
             Image(systemName: guide.icon)
-                .parentodoFont(size * 0.5)
-                .foregroundColor(.parentodoPinkDark)
+                .symbolFont(size * 0.5)
+                .foregroundColor(DSColor.iconPrimary)
                 .frame(width: size, height: size)
-                .background(Color.parentodoPink.opacity(0.3))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .background(DSColor.fillPrimary.opacity(0.3))
+                .clipShape(RoundedRectangle(cornerRadius: DSRadius.thumbL))
         }
     }
 }
@@ -245,7 +178,7 @@ struct IllustrationImageView: View {
                 .scaledToFill()
                 .frame(maxWidth: .infinity)
                 .frame(height: height)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .clipShape(RoundedRectangle(cornerRadius: DSRadius.card))
         } else {
             FeltDollIllustration(variant: fallbackVariant, height: height)
         }
@@ -259,7 +192,7 @@ struct GuideGlyphIcon: View {
     var body: some View {
         Image(systemName: Self.symbol(for: guideId))
             .font(.system(size: size))
-            .foregroundStyle(Color.onboardingBodyText)
+            .foregroundStyle(DSColor.inkBody)
             .accessibilityHidden(true)
     }
 

@@ -58,7 +58,7 @@ struct TutorialView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(spacing: DSSpacing.gapXl) {
+            VStack(spacing: DSSpacing.space24) {
                 tutorialTitle
                 illustration
             }
@@ -67,7 +67,7 @@ struct TutorialView: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             bottomButtons
         }
@@ -97,15 +97,15 @@ struct TutorialView: View {
                 defaultValue: currentTutorialPage.titleFallback
             )
         )
-        .font(.zenMaru(20, relativeTo: .title3))
+        .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
         .foregroundStyle(
             currentTutorialPage.type == .introText
-                ? Color.onboardingPrimaryActionBackground
-                : Color.onboardingHeadingText
+                ? DSColor.fillPrimary
+                : DSColor.inkHeading
         )
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, DSSpacing.gapXl)
+        .padding(.horizontal, DSSpacing.space24)
     }
 
     @ViewBuilder

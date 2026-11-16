@@ -52,16 +52,16 @@ struct ArchivedTodosView: View {
     }
 
     private func archivedRow(_ todo: Todo) -> some View {
-        HStack(spacing: DSSpacing.gapMd) {
+        HStack(spacing: DSSpacing.space12) {
             VStack(alignment: .leading, spacing: HomeViewLayout.compactTextSpacing) {
                 Text(store.displayTitle(for: todo))
-                    .parentodoFont(16)
+                    .font(.zenMaru(DSFont.body, relativeTo: .body))
                 Text(WindowDisplayFormatter.format(
                     windowStart: todo.windowStart,
                     windowEnd: todo.windowEnd,
                     precision: todo.precision
                 ))
-                .parentodoFont(13)
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                 .foregroundColor(.secondary)
             }
             Spacer()

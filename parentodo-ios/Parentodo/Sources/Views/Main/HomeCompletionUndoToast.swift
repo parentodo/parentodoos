@@ -12,7 +12,7 @@ struct CompletionUndoToast: View {
     let onDismiss: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: DSSpacing.space12) {
             label
             Spacer()
             undoButton
@@ -20,7 +20,7 @@ struct CompletionUndoToast: View {
         }
         .padding(14)
         .background(Color.black.opacity(0.86))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .clipShape(RoundedRectangle(cornerRadius: DSRadius.card))
         .shadow(radius: 12, y: 4)
         .onAppear {
             AccessibilityNotification.Announcement(
@@ -33,7 +33,7 @@ struct CompletionUndoToast: View {
     }
 
     private var label: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: DSSpacing.space2) {
             Text(AppStrings.home("home.toast.completed", defaultValue: "Completed"))
                 .font(.caption.weight(.semibold))
                 .foregroundColor(.white)
@@ -51,11 +51,11 @@ struct CompletionUndoToast: View {
     private var undoButton: some View {
         Button(AppStrings.home("home.toast.undo", defaultValue: "Undo"), action: onUndo)
             .font(.callout.weight(.bold))
-            .foregroundColor(.parentodoPinkDark)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .foregroundColor(DSColor.inkAccent)
+            .padding(.horizontal, DSSpacing.space12)
+            .padding(.vertical, DSSpacing.space8)
             .frame(minHeight: 44)
-            .background(Color.parentodoCardBg)
+            .background(DSColor.surfacePage)
             .clipShape(Capsule())
             .accessibilityLabel(AppStrings.home("home.toast.undo.accessibility", defaultValue: "Undo completion"))
             .accessibilityHint(

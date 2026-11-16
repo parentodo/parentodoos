@@ -123,7 +123,7 @@ struct LoginCardSurfaceTests {
             return
         }
         var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-        UIColor(Color.onboardingCream).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        UIColor(DSColor.fillCream).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         let cream = (Int(red * 255), Int(green * 255), Int(blue * 255))
         let scale = Int(render.image.scale)
         let row = (cgImage.height - 30 * scale)
@@ -264,8 +264,8 @@ enum PrimaryActionScanner {
 
     private static func actionColors() -> [(Int, Int, Int)] {
         [
-            Color.onboardingPrimaryActionBackground,
-            Color.onboardingPrimaryActionDisabledBackground
+            DSColor.fillPrimary,
+            DSColor.fillPrimaryDisabled
         ].map { color in
             var red: CGFloat = 0
             var green: CGFloat = 0
@@ -291,18 +291,18 @@ struct LayoutMarginInvariantControlTests {
     /// colour would report every screen as compliant and the invariant would prove nothing.
     @Test("the column rule rejects an uncapped action bar")
     func uncappedBarFailsColumnRule() {
-        let uncapped = HStack(spacing: DSSpacing.sectionGap) {
+        let uncapped = HStack(spacing: DSSpacing.space20) {
             ForEach(0..<2, id: \.self) { _ in
                 Text("Next")
-                    .font(.zenMaru(16, relativeTo: .headline))
+                    .font(.zenMaru(DSFont.body, relativeTo: .headline))
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: OnboardingLayout.controlMinHeight)
-                    .foregroundStyle(Color.onboardingPrimaryActionForeground)
-                    .background(Color.onboardingPrimaryActionBackground)
-                    .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius))
+                    .foregroundStyle(DSColor.inkOnPrimary)
+                    .background(DSColor.fillPrimary)
+                    .clipShape(Capsule())
             }
         }
-        .padding(.horizontal, OnboardingLayout.screenMargin)
+        .padding(.horizontal, DSSpacing.space24)
         .frame(maxHeight: .infinity, alignment: .bottom)
 
         let render = LayoutRender.make(uncapped, size: CGSize(width: 951, height: 852), safeArea: .zero)

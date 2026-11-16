@@ -71,13 +71,13 @@ struct TodoItemRowFigma: View {
                 panelBottomProbe
                 if reservesBottomBand { bottomBand }
             }
-            Divider().padding(.leading, isExpanded ? DSSpacing.screenMarginMd : HomeViewLayout.expandedDividerInset)
+            Divider().padding(.leading, isExpanded ? DSSpacing.space16 : HomeViewLayout.expandedDividerInset)
         }
         .id(rowID)
     }
 
     private var todoRowContent: some View {
-        HStack(spacing: DSSpacing.gapMd) {
+        HStack(spacing: DSSpacing.space12) {
             if isSelectionMode {
                 selectionCircle
             }
@@ -89,19 +89,19 @@ struct TodoItemRowFigma: View {
             }
         }
         .padding(.leading, isSelectionMode ? HomeViewLayout.selectionCircleInset : 0)
-        .padding(.horizontal, DSSpacing.screenMarginMd)
-        .padding(.vertical, DSSpacing.componentPaddingYMd)
-        .background(Color.parentodoCardBg)
+        .padding(.horizontal, DSSpacing.space16)
+        .padding(.vertical, DSSpacing.space12)
+        .background(DSColor.surfacePage)
     }
 
     // Figma: 24pt circle whose centre sits 42pt from the row's leading edge.
     private var selectionCircle: some View {
         ZStack {
             Circle()
-                .fill(isSelected ? Color.parentodoPink : Color.onboardingBorder)
+                .fill(isSelected ? DSColor.fillPrimary : DSColor.strokeCheckOff)
             if isSelected {
                 Image(systemName: "checkmark")
-                    .parentodoFont(12, weight: .bold)
+                    .symbolFont(12, weight: .bold)
                     .foregroundStyle(.white)
             }
         }
@@ -110,21 +110,21 @@ struct TodoItemRowFigma: View {
     }
 
     private var statusAndTitle: some View {
-        HStack(spacing: DSSpacing.gapMd) {
+        HStack(spacing: DSSpacing.space12) {
             Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
-                .parentodoFont(22)
-                .foregroundColor(isCompleted ? .parentodoPinkDark : .gray.opacity(0.3))
+                .symbolFont(22)
+                .foregroundColor(isCompleted ? DSColor.iconPrimary : .gray.opacity(0.3))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: HomeViewLayout.compactTextSpacing) {
                 Text(displayTitle ?? todo.title)
-                    .font(.zenMaru(16, relativeTo: .body))
-                    .foregroundColor(isCompleted ? Color.onboardingSecondaryText : Color.onboardingBodyText)
+                    .font(.zenMaru(DSFont.body, relativeTo: .body))
+                    .foregroundColor(isCompleted ? DSColor.inkSecondary : DSColor.inkBody)
                     .strikethrough(isCompleted)
                     .lineLimit(1)
                 if let name = memberName {
                     Text(name)
-                        .font(.zenMaru(12, relativeTo: .callout))
-                        .foregroundColor(Color.onboardingSecondaryText)
+                        .font(.zenMaru(DSFont.caption, relativeTo: .callout))
+                        .foregroundColor(DSColor.inkSecondary)
                 }
                 intervalBadge
             }
@@ -188,7 +188,7 @@ private extension TodoItemRowFigma {
             onComplete: { onComplete?() },
             intervalStatus: intervalStatus
         )
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
         .transition(.opacity)
     }
 
@@ -209,7 +209,7 @@ private extension TodoItemRowFigma {
     /// bottom edge on the viewport bottom keeps the action row clear of the tab bar.
     var bottomBand: some View {
         Color.clear
-            .frame(height: DSSpacing.screenMarginMd)
+            .frame(height: DSSpacing.space16)
             .id(HomeViewLayout.expandedPanelBottomAnchor(rowID))
     }
 
@@ -221,7 +221,7 @@ private extension TodoItemRowFigma {
                 precision: todo.precision
             )
         )
-        .parentodoFont(13)
+        .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
         .foregroundColor(.secondary)
         .frame(minWidth: HomeViewLayout.todoDateMinimumSize, minHeight: HomeViewLayout.todoDateMinimumSize)
         .contentShape(Rectangle())
@@ -245,10 +245,10 @@ private extension TodoItemRowFigma {
             EmptyView()
         case .violated, .unknown:
             Text(intervalBadgeText)
-                .parentodoFont(11, weight: .semibold)
+                .font(.zenMaru(DSFont.captionTag, relativeTo: .caption))
                 .foregroundColor(intervalStatus == .violated ? .red : .secondary)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
+                .padding(.horizontal, DSSpacing.space6)
+                .padding(.vertical, DSSpacing.space2)
                 .background((intervalStatus == .violated ? Color.red : Color.gray).opacity(0.12))
                 .clipShape(Capsule())
                 .accessibilityLabel(intervalBadgeAccessibilityLabel)

@@ -35,15 +35,15 @@ struct InviteCodeEntryView: View {
             )
 
             ScrollView {
-                VStack(spacing: OnboardingLayout.sectionSpacing) {
-                    VStack(spacing: DSSpacing.gapSm) {
+                VStack(spacing: DSSpacing.space24) {
+                    VStack(spacing: DSSpacing.space8) {
                         Text(
                             AppStrings.onboarding(
                                 "onboarding.invite.code.title",
                                 defaultValue: "Enter your invite code"
                             )
                         )
-                        .font(.zenMaru(22, relativeTo: .title2))
+                        .font(.zenMaru(DSFont.titleDetail, relativeTo: .title2))
                         .foregroundStyle(.primary)
                         .multilineTextAlignment(.center)
                         .accessibilityAddTraits(.isHeader)
@@ -54,8 +54,8 @@ struct InviteCodeEntryView: View {
                                 defaultValue: "Enter the 6-digit code shared by your family member."
                             )
                         )
-                        .font(.zenMaruRegular(15, relativeTo: .body))
-                        .foregroundStyle(Color.onboardingSecondaryText)
+                        .font(.zenMaru(DSFont.body, relativeTo: .body))
+                        .foregroundStyle(DSColor.inkSecondary)
                         .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: OnboardingLayout.contentMaxWidth)
@@ -77,19 +77,19 @@ struct InviteCodeEntryView: View {
                                 defaultValue: "Checking the invite..."
                             )
                         )
-                        .font(.zenMaruRegular(14, relativeTo: .callout))
-                        .foregroundStyle(Color.onboardingSecondaryText)
+                        .font(.zenMaru(DSFont.bodySmall, relativeTo: .callout))
+                        .foregroundStyle(DSColor.inkSecondary)
                     }
                 }
                 .frame(maxWidth: OnboardingLayout.contentMaxWidth)
                 .frame(maxWidth: .infinity)
-                .padding(.horizontal, OnboardingLayout.screenMargin)
-                .padding(.top, OnboardingLayout.sectionSpacing)
-                .padding(.bottom, DSSpacing.gapXl)
+                .padding(.horizontal, DSSpacing.space24)
+                .padding(.top, DSSpacing.space24)
+                .padding(.bottom, DSSpacing.space24)
             }
             .scrollDismissesKeyboard(.interactively)
         }
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
         .navigationBarBackButtonHidden()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             OnboardingBottomBar(
@@ -120,7 +120,7 @@ struct InviteCodeEntryView: View {
 
     private var codeInputArea: some View {
         ZStack {
-            HStack(spacing: OnboardingLayout.codeSlotSpacing) {
+            HStack(spacing: DSSpacing.space8) {
                 ForEach(0..<6, id: \.self) { index in
                     digitSlot(at: index)
                 }
@@ -157,7 +157,7 @@ struct InviteCodeEntryView: View {
                 }
                 .onSubmit(submitCode)
         }
-        .padding(.horizontal, DSSpacing.componentPaddingYSm)
+        .padding(.horizontal, DSSpacing.space8)
     }
 
     private var codeBinding: Binding<String> {
@@ -187,21 +187,21 @@ struct InviteCodeEntryView: View {
         let hasDigit = codeCharacters.indices.contains(index)
         let isCursor = index == codeCharacters.count && !viewModel.isLoading
         return Text(hasDigit ? String(codeCharacters[index]) : "")
-            .font(.zenMaruMedium(26, relativeTo: .title2))
+            .font(.zenMaru(DSFont.titleDetail, relativeTo: .title2))
             .foregroundStyle(.primary)
             .frame(maxWidth: .infinity)
             .frame(minHeight: OnboardingLayout.controlMinHeight)
-            .background(Color.onboardingSurfaceElevated)
+            .background(DSColor.surfacePage)
             .overlay(
-                RoundedRectangle(cornerRadius: DSRadius.controlMd)
+                RoundedRectangle(cornerRadius: DSRadius.thumbL)
                     .stroke(
                         isCursor
-                            ? Color.onboardingSelectionBorder
-                            : Color.onboardingBorder,
+                            ? DSColor.strokeSelection
+                            : DSColor.strokeControl,
                         lineWidth: isCursor ? 2 : 1
                     )
             )
-            .clipShape(RoundedRectangle(cornerRadius: DSRadius.controlMd))
+            .clipShape(RoundedRectangle(cornerRadius: DSRadius.thumbL))
     }
 
     private func submitCode() {

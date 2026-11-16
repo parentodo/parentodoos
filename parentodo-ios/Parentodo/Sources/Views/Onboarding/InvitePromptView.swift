@@ -10,20 +10,20 @@ struct InvitePromptView: View {
             OnboardingHeader(stage: .family, onBack: onBack)
 
             ScrollView {
-                VStack(spacing: OnboardingLayout.sectionSpacing) {
+                VStack(spacing: DSSpacing.space24) {
                     Image(systemName: "envelope.open.fill")
-                        .parentodoFont(56)
-                        .foregroundStyle(Color.onboardingPrimaryActionBackground)
+                        .symbolFont(56)
+                        .foregroundStyle(DSColor.fillPrimary)
                         .accessibilityHidden(true)
 
-                    VStack(spacing: DSSpacing.gapSm) {
+                    VStack(spacing: DSSpacing.space8) {
                         Text(
                             AppStrings.onboarding(
                                 "onboarding.invite.title",
                                 defaultValue: "How would you like to start?"
                             )
                         )
-                        .font(.zenMaru(24, relativeTo: .title2))
+                        .font(.zenMaru(DSFont.titleDetail, relativeTo: .title2))
                         .foregroundStyle(.primary)
                         .multilineTextAlignment(.center)
                         .accessibilityAddTraits(.isHeader)
@@ -35,8 +35,8 @@ struct InvitePromptView: View {
                                     "for your household."
                             )
                         )
-                        .font(.zenMaruRegular(15, relativeTo: .body))
-                        .foregroundStyle(Color.onboardingSecondaryText)
+                        .font(.zenMaru(DSFont.body, relativeTo: .body))
+                        .foregroundStyle(DSColor.inkSecondary)
                         .multilineTextAlignment(.center)
 
                         Text(
@@ -45,19 +45,19 @@ struct InvitePromptView: View {
                                 defaultValue: "Family members can share the same Todos and child profiles."
                             )
                         )
-                        .font(.zenMaruRegular(14, relativeTo: .callout))
-                        .foregroundStyle(Color.onboardingSecondaryText)
+                        .font(.zenMaru(DSFont.bodySmall, relativeTo: .callout))
+                        .foregroundStyle(DSColor.inkSecondary)
                         .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: OnboardingLayout.contentMaxWidth)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.horizontal, OnboardingLayout.screenMargin)
-                .padding(.top, OnboardingLayout.sectionSpacing)
-                .padding(.bottom, DSSpacing.gapXl)
+                .padding(.horizontal, DSSpacing.space24)
+                .padding(.top, DSSpacing.space24)
+                .padding(.bottom, DSSpacing.space24)
             }
 
-            VStack(spacing: DSSpacing.gapSm) {
+            VStack(spacing: DSSpacing.space8) {
                 OnboardingPrimaryActionButton(
                     title: AppStrings.onboarding(
                         "onboarding.invite.action.join",
@@ -73,12 +73,12 @@ struct InvitePromptView: View {
                     action: onNo
                 )
             }
-            .padding(.horizontal, OnboardingLayout.screenMargin)
-            .padding(.top, DSSpacing.componentPaddingYSm)
-            .padding(.bottom, DSSpacing.componentPaddingXLg)
-            .background(Color.onboardingSurface)
+            .padding(.horizontal, DSSpacing.space24)
+            .padding(.top, DSSpacing.space8)
+            .padding(.bottom, DSSpacing.space24)
+            .background(DSColor.surfacePage)
         }
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
         .navigationBarBackButtonHidden()
     }
 }

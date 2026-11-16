@@ -18,17 +18,17 @@ struct SettingSectionCard<Header: View, Rows: View>: View {
     @ViewBuilder let rows: Rows
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DSSpacing.gapXs) {
+        VStack(alignment: .leading, spacing: DSSpacing.space4) {
             header
                 .frame(minHeight: SettingSectionLayout.titleRowHeight)
             rows
         }
-        .padding(.horizontal, DSSpacing.componentPaddingXMd)
-        .padding(.vertical, DSSpacing.gapSm)
+        .padding(.horizontal, DSSpacing.space16)
+        .padding(.vertical, DSSpacing.space8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: DSRadius.card, style: .continuous)
-                .fill(Color.onboardingSurfaceElevated)
+                .fill(DSColor.surfacePage)
         )
     }
 }
@@ -38,10 +38,10 @@ struct SettingTitleRow<Trailing: View>: View {
     @ViewBuilder let trailing: Trailing
 
     var body: some View {
-        HStack(spacing: DSSpacing.gapSm) {
+        HStack(spacing: DSSpacing.space8) {
             Text(title)
-                .font(.zenMaru(14, relativeTo: .body))
-                .foregroundColor(Color.onboardingBodyText)
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .body))
+                .foregroundColor(DSColor.inkBody)
             Spacer()
             trailing
         }
@@ -53,8 +53,8 @@ struct SettingCountLabel: View {
 
     var body: some View {
         Text(text)
-            .font(.zenMaru(16, relativeTo: .body))
-            .foregroundColor(Color.onboardingMutedInk)
+            .font(.zenMaru(DSFont.body, relativeTo: .body))
+            .foregroundColor(DSColor.inkSecondary)
     }
 }
 
@@ -66,13 +66,13 @@ struct SettingAddPillButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "plus")
-                .parentodoFont(11, weight: .bold)
-                .foregroundColor(Color.onboardingPrimaryActionForeground)
+                .symbolFont(11, weight: .bold)
+                .foregroundColor(DSColor.inkOnPrimary)
                 .frame(
                     width: SettingSectionLayout.addButtonSide,
                     height: SettingSectionLayout.addButtonSide
                 )
-                .background(Circle().fill(Color.onboardingPrimaryActionBackground))
+                .background(Circle().fill(DSColor.fillPrimary))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityLabel)
@@ -90,18 +90,18 @@ struct SettingActionCapsule: View {
     var body: some View {
         Button(role: role, action: action) {
             Text(title)
-                .font(.zenMaruMedium(14, relativeTo: .body))
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .body))
                 .foregroundColor(
-                    isProminent ? Color.onboardingPrimaryActionForeground : Color.onboardingBodyText
+                    isProminent ? DSColor.inkOnPrimary : DSColor.inkBody
                 )
-                .padding(.horizontal, DSSpacing.componentPaddingYSm)
+                .padding(.horizontal, DSSpacing.space8)
                 .frame(
                     minWidth: SettingSectionLayout.capsuleWidth,
                     minHeight: SettingSectionLayout.capsuleHeight
                 )
                 .background(
                     Capsule().fill(
-                        isProminent ? Color.onboardingPrimaryActionBackground : Color.onboardingFillMuted
+                        isProminent ? DSColor.fillPrimary : DSColor.fillMuted
                     )
                 )
         }
@@ -119,8 +119,8 @@ struct SettingOrderButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .parentodoFont(13, weight: .semibold)
-                .foregroundColor(Color.onboardingMutedInk)
+                .symbolFont(13, weight: .semibold)
+                .foregroundColor(DSColor.inkSecondary)
                 .frame(
                     width: SettingSectionLayout.orderButtonSide,
                     height: SettingSectionLayout.orderButtonSide

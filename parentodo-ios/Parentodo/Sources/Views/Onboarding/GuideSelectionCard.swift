@@ -28,24 +28,24 @@ struct GuideSelectionCard: View {
 
     var body: some View {
         cardLayout
-            .padding(DSSpacing.cardInset)
-            .background(Color.onboardingSurface)
+            .padding(DSSpacing.space6)
+            .background(DSColor.surfacePage)
             .overlay(
-                RoundedRectangle(cornerRadius: DSRadius.cardLg)
+                RoundedRectangle(cornerRadius: DSRadius.cardLarge)
                     .stroke(
                         isSelected
-                            ? Color.onboardingSelectionBorder
-                            : Color.onboardingBorder,
+                            ? DSColor.strokeSelection
+                            : DSColor.strokeControl,
                         lineWidth: isSelected ? 2 : 1
                     )
             )
-            .clipShape(RoundedRectangle(cornerRadius: DSRadius.cardLg))
+            .clipShape(RoundedRectangle(cornerRadius: DSRadius.cardLarge))
     }
 
     @ViewBuilder
     private var cardLayout: some View {
         if sizeCategory.isAccessibilityCategory {
-            VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
+            VStack(alignment: .leading, spacing: DSSpacing.space8) {
                 previewButton
                 HStack {
                     Spacer(minLength: 0)
@@ -53,7 +53,7 @@ struct GuideSelectionCard: View {
                 }
             }
         } else {
-            HStack(alignment: .center, spacing: DSSpacing.gapSm) {
+            HStack(alignment: .center, spacing: DSSpacing.space8) {
                 previewButton
                 toggleButton
             }
@@ -62,33 +62,33 @@ struct GuideSelectionCard: View {
 
     private var previewButton: some View {
         Button(action: onPreview) {
-            HStack(alignment: .top, spacing: DSSpacing.gapMd) {
+            HStack(alignment: .top, spacing: DSSpacing.space12) {
                 GuideGlyphIcon(guideId: guide.id)
                     .frame(width: 128, height: 128)
-                    .background(Color.onboardingFillMuted)
-                    .clipShape(RoundedRectangle(cornerRadius: 32))
+                    .background(DSColor.fillMuted)
+                    .clipShape(RoundedRectangle(cornerRadius: DSRadius.tile))
                     .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
+                VStack(alignment: .leading, spacing: DSSpacing.space8) {
                     Text(guide.displayTitle)
-                        .font(.zenMaru(18, relativeTo: .headline))
-                        .foregroundStyle(Color.onboardingBodyText)
+                        .font(.zenMaru(DSFont.titleCard, relativeTo: .headline))
+                        .foregroundStyle(DSColor.inkBody)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Text(guide.displaySubtitle)
-                        .font(.zenMaru(14, relativeTo: .body))
-                        .foregroundStyle(Color.onboardingBodyText)
+                        .font(.zenMaru(DSFont.bodySmall, relativeTo: .body))
+                        .foregroundStyle(DSColor.inkBody)
                         .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Text(targetText)
-                        .font(.zenMaru(12, relativeTo: .callout))
-                        .foregroundStyle(Color.onboardingSecondaryText)
+                        .font(.zenMaru(DSFont.caption, relativeTo: .callout))
+                        .foregroundStyle(DSColor.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Text(itemCountText)
-                        .font(.zenMaru(12, relativeTo: .callout))
-                        .foregroundStyle(Color.onboardingSecondaryText)
+                        .font(.zenMaru(DSFont.caption, relativeTo: .callout))
+                        .foregroundStyle(DSColor.inkSecondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -109,13 +109,13 @@ struct GuideSelectionCard: View {
 
     private var toggleButton: some View {
         Button(action: onToggle) {
-            VStack(spacing: DSSpacing.gapSm) {
+            VStack(spacing: DSSpacing.space8) {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .parentodoFont(28)
+                    .symbolFont(28)
                     .foregroundStyle(
                         isSelected
-                            ? Color.onboardingSelectionBorder
-                            : Color.onboardingSecondaryText
+                            ? DSColor.strokeSelection
+                            : DSColor.inkSecondary
                     )
                     .accessibilityHidden(true)
 
@@ -123,8 +123,8 @@ struct GuideSelectionCard: View {
                     Text(
                         AppStrings.onboarding("onboarding.selection.selected", defaultValue: "Selected")
                     )
-                    .font(.zenMaruMedium(12, relativeTo: .caption))
-                    .foregroundStyle(Color.onboardingSelectionBorder)
+                    .font(.zenMaru(DSFont.caption, relativeTo: .caption))
+                    .foregroundStyle(DSColor.inkAccent)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityHidden(true)
                 }

@@ -4,13 +4,13 @@ struct NewEditGuideSection: View {
     @Bindable var viewModel: NewEditViewModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: DSSpacing.space8) {
             NewEditSectionLabel(
                 title: AppStrings.todos("new_edit.section.guide", defaultValue: "Guide")
             )
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                HStack(spacing: DSSpacing.space8) {
                     SelectableChip(
                         label: AppStrings.todos("new_edit.guide.none", defaultValue: "None"),
                         isSelected: viewModel.selectedGuide == nil
@@ -27,7 +27,7 @@ struct NewEditGuideSection: View {
                         }
                     }
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, DSSpacing.space24)
             }
         }
     }
@@ -43,7 +43,7 @@ struct NewEditDateTimeSection: View {
     @Bindable var viewModel: NewEditViewModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: DSSpacing.space8) {
             dateTimeHeader
             dateChips
             portionRow
@@ -58,15 +58,15 @@ struct NewEditDateTimeSection: View {
             )
             Spacer()
             Text(viewModel.dateHeaderText)
-                .parentodoFont(13)
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                 .foregroundColor(.secondary)
-                .padding(.trailing, 24)
+                .padding(.trailing, DSSpacing.space24)
         }
     }
 
     private var dateChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: DSSpacing.space8) {
                 ForEach(
                     [DateChipCategory.today, .tomorrow, .thisWeek, .nextWeek],
                     id: \.id
@@ -89,7 +89,7 @@ struct NewEditDateTimeSection: View {
                     }
                 }
             }
-            .padding(.horizontal, 24)
+            .padding(.horizontal, DSSpacing.space24)
         }
     }
 
@@ -97,7 +97,7 @@ struct NewEditDateTimeSection: View {
     private var portionRow: some View {
         if viewModel.showPortionRow {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                HStack(spacing: DSSpacing.space8) {
                     ForEach(MonthPortionSelection.allCases) { portion in
                         PortionChip(
                             portion: portion,
@@ -107,7 +107,7 @@ struct NewEditDateTimeSection: View {
                         }
                     }
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, DSSpacing.space24)
             }
             .transition(.opacity)
         }
@@ -127,7 +127,7 @@ struct NewEditDateTimeSection: View {
             )
             .datePickerStyle(.graphical)
             .environment(\.calendar, viewModel.calendar)
-            .padding(.horizontal, 24)
+            .padding(.horizontal, DSSpacing.space24)
             .transition(.opacity)
             .accessibilityIdentifier("edit-date-picker")
         }

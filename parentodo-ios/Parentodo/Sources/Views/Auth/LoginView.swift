@@ -21,7 +21,7 @@ struct LoginView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Spacer(minLength: DSSpacing.gapLg)
+            Spacer(minLength: DSSpacing.space16)
             LoginSheet(
                 viewModel: viewModel,
                 emailText: $emailText,
@@ -66,7 +66,7 @@ struct LoginView: View {
                     .resizable()
                     .scaledToFill()
             } else {
-                Color.parentodoWarmBg
+                DSColor.surfaceHero
             }
         }
         .ignoresSafeArea()
@@ -74,24 +74,24 @@ struct LoginView: View {
     }
 
     private var header: some View {
-        VStack(spacing: DSSpacing.gapSm) {
+        VStack(spacing: DSSpacing.space8) {
             Text(AppStrings.common("app.name", defaultValue: "ParenTodo"))
-                .font(.zenMaru(40, relativeTo: .largeTitle))
+                .font(.zenMaru(DSFont.displayBrand, relativeTo: .largeTitle))
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .foregroundStyle(Color.onboardingHeroInk)
+                .foregroundStyle(DSColor.inkHero)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .accessibilityAddTraits(.isHeader)
 
             Text(AppStrings.auth("auth.sign_in.prompt", defaultValue: "Please sign in"))
-                .font(.zenMaruMedium(18, relativeTo: .title3))
-                .foregroundStyle(Color.onboardingHeroInk)
+                .font(.zenMaru(DSFont.titleCard, relativeTo: .title3))
+                .foregroundStyle(DSColor.inkHero)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, dynamicTypeSize.isAccessibilitySize ? 32 : 72)
-        .padding(.horizontal, OnboardingLayout.screenMargin)
+        .padding(.top, dynamicTypeSize.isAccessibilitySize ? DSSpacing.space32 : 72)
+        .padding(.horizontal, DSSpacing.space24)
     }
 
     // MARK: - Google Sign-In

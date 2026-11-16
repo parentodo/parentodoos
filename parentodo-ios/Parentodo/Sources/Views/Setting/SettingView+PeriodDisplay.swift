@@ -25,8 +25,8 @@ extension SettingView {
                             ) {
                                 beginEditingPeriodOrder()
                             }
-                            .font(.zenMaruMedium(14, relativeTo: .body))
-                            .foregroundColor(Color.onboardingMutedInk)
+                            .font(.zenMaru(DSFont.bodySmall, relativeTo: .body))
+                            .foregroundColor(DSColor.inkSecondary)
                             .accessibilityIdentifier("setting-period-edit")
                         }
                     }
@@ -49,20 +49,20 @@ extension SettingView {
     func periodToggleRow(category: TimeCategory) -> some View {
         Toggle(isOn: periodBinding(for: category)) {
             Text(category.displayName)
-                .font(.zenMaru(16, relativeTo: .body))
-                .foregroundColor(Color.onboardingHeadingText)
+                .font(.zenMaru(DSFont.body, relativeTo: .body))
+                .foregroundColor(DSColor.inkHeading)
         }
-        .tint(Color.onboardingPrimaryActionBackground)
+        .tint(DSColor.fillPrimary)
         .controlSize(.mini)
         .frame(height: DSControlHeight.row)
         .accessibilityIdentifier(periodAccessibilityIdentifier(for: category, action: "toggle"))
     }
 
     func periodEditRow(category: TimeCategory, index: Int) -> some View {
-        HStack(spacing: DSSpacing.gapSm) {
+        HStack(spacing: DSSpacing.space8) {
             Text(category.displayName)
-                .font(.zenMaru(16, relativeTo: .body))
-                .foregroundColor(Color.onboardingHeadingText)
+                .font(.zenMaru(DSFont.body, relativeTo: .body))
+                .foregroundColor(DSColor.inkHeading)
                 .lineLimit(1)
 
             Spacer()

@@ -10,16 +10,16 @@ struct ATTPromptView: View {
     @State private var sceneIsReady = false
 
     var body: some View {
-        VStack(spacing: 32) {
+        VStack(spacing: DSSpacing.space32) {
             Spacer()
 
             Image(systemName: "hand.raised.fill")
-                .parentodoFont(60)
-                .foregroundStyle(Color.parentodoPink)
+                .symbolFont(60)
+                .foregroundStyle(DSColor.fillPrimary)
 
             Text(AppStrings.auth("att.title", defaultValue: "Privacy Settings"))
-                .font(.zenMaru(24))
-                .foregroundStyle(Color.parentodoText)
+                .font(.zenMaru(DSFont.titleDetail))
+                .foregroundStyle(DSColor.inkHeading)
 
             Text(
                 AppStrings.auth(
@@ -27,29 +27,29 @@ struct ATTPromptView: View {
                     defaultValue: "Used to deliver personalized content\nand recommendations for your child."
                 )
             )
-                .font(.zenMaruRegular(15))
-                .foregroundStyle(Color.parentodoTextSecondary)
+                .font(.zenMaru(DSFont.body))
+                .foregroundStyle(DSColor.inkSecondary)
                 .multilineTextAlignment(.center)
 
             Button {
                 Task { await requestATT() }
             } label: {
                 Text(AppStrings.auth("att.continue", defaultValue: "Continue"))
-                    .font(.zenMaruMedium(16))
+                    .font(.zenMaru(DSFont.body))
                     .frame(maxWidth: .infinity)
                     .frame(height: 56)
-                    .background(Color.parentodoPink)
+                    .background(DSColor.fillPrimary)
                     .foregroundStyle(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .clipShape(RoundedRectangle(cornerRadius: DSRadius.card))
             }
-            .padding(.horizontal, 32)
+            .padding(.horizontal, DSSpacing.space32)
             .disabled(!sceneIsReady)
             .opacity(sceneIsReady ? 1.0 : 0.5)
             .accessibilityIdentifier("att-continue")
 
             Spacer()
         }
-        .padding(.horizontal, 32)
+        .padding(.horizontal, DSSpacing.space32)
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
                 sceneIsReady = true

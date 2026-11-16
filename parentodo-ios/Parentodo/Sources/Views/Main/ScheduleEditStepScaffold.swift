@@ -36,9 +36,9 @@ struct ScheduleEditStepScaffold<Content: View>: View {
             ScrollView {
                 content
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, DSSpacing.screenMarginFrame)
-                    .padding(.top, DSSpacing.gapMd)
-                    .padding(.bottom, DSSpacing.gapLg)
+                    .padding(.horizontal, DSSpacing.space24)
+                    .padding(.top, DSSpacing.space12)
+                    .padding(.bottom, DSSpacing.space16)
             }
             .scrollBounceBehavior(.basedOnSize)
             ScheduleEditActionBar(
@@ -50,7 +50,7 @@ struct ScheduleEditStepScaffold<Content: View>: View {
                 onConfirm: onConfirm
             )
         }
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
     }
 }
 
@@ -59,13 +59,13 @@ struct ScheduleEditHeader: View {
 
     var body: some View {
         Text(title)
-            .font(DSFont.headingSm.swiftUIFont)
+            .font(.zenMaru(DSFont.titleSection))
             .foregroundColor(DSColor.contentPrimaryDefaultColor)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, DSSpacing.screenMarginFrame)
-            .padding(.top, DSSpacing.componentPaddingYSm)
-            .padding(.bottom, DSSpacing.gapSm)
+            .padding(.horizontal, DSSpacing.space24)
+            .padding(.top, DSSpacing.space8)
+            .padding(.bottom, DSSpacing.space8)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -79,9 +79,9 @@ struct ScheduleEditActionBar: View {
     let onConfirm: () -> Void
 
     var body: some View {
-        VStack(spacing: DSSpacing.gapSm) {
+        VStack(spacing: DSSpacing.space8) {
             ScheduleEditErrorText(message: errorMessage)
-                .padding(.horizontal, DSSpacing.screenMarginFrame)
+                .padding(.horizontal, DSSpacing.space24)
             DualBottomButtons(
                 backTitle: exitTitle,
                 nextTitle: confirmTitle,
@@ -92,8 +92,8 @@ struct ScheduleEditActionBar: View {
                 onNext: onConfirm
             )
         }
-        .padding(.top, DSSpacing.componentPaddingYSm)
-        .background(Color.onboardingSurface)
+        .padding(.top, DSSpacing.space8)
+        .background(DSColor.surfacePage)
         .overlay(alignment: .top) { Divider() }
     }
 }

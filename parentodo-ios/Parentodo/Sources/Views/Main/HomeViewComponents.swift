@@ -108,7 +108,7 @@ struct AdBannerView: View {
 
     private var placeholder: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: DSRadius.controlMd)
+            RoundedRectangle(cornerRadius: DSRadius.thumbL)
                 .fill(
                     LinearGradient(
                         colors: [Color(red: 0.85, green: 0.88, blue: 0.92), Color(red: 0.9, green: 0.92, blue: 0.95)],
@@ -119,18 +119,18 @@ struct AdBannerView: View {
             HStack {
                 VStack(alignment: .leading, spacing: HomeViewLayout.compactTextSpacing) {
                     Text(AppStrings.home("home.ad.label", defaultValue: "AD"))
-                        .parentodoFont(10, weight: .bold)
+                        .font(.zenMaru(DSFont.captionTag, relativeTo: .caption))
                         .foregroundColor(.secondary)
                     Text(AppStrings.home("home.ad.copy", defaultValue: "Supporting your safe family trips."))
-                        .parentodoFont(14, weight: .medium)
+                        .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                         .foregroundColor(.primary.opacity(0.8))
                 }
-                .padding(.leading, DSSpacing.screenMarginMd)
+                .padding(.leading, DSSpacing.space16)
                 Spacer()
                 Image(systemName: "car.fill")
-                    .parentodoFont(28)
+                    .symbolFont(28)
                     .foregroundColor(.secondary.opacity(0.5))
-                    .padding(.trailing, DSSpacing.screenMarginMd)
+                    .padding(.trailing, DSSpacing.space16)
             }
         }
     }
@@ -144,24 +144,24 @@ struct RescheduleHeaderView: View {
         Button {
             withAnimation(.easeInOut(duration: 0.2)) { isExpanded.toggle() }
         } label: {
-            HStack(spacing: DSSpacing.gapSm) {
+            HStack(spacing: DSSpacing.space8) {
                 Text(AppStrings.home("home.rescheduled.title", defaultValue: "Rescheduled"))
-                    .parentodoFont(15, weight: .medium)
+                    .font(.zenMaru(DSFont.body, relativeTo: .body))
                     .foregroundColor(.primary)
                 Text("\(count)")
-                    .parentodoFont(14, weight: .medium)
+                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                     .foregroundColor(.primary.opacity(0.6))
                 Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                    .parentodoFont(12, weight: .medium)
+                    .symbolFont(12, weight: .medium)
                     .foregroundColor(.primary.opacity(0.4))
                 Spacer()
             }
-            .padding(.horizontal, DSSpacing.screenMarginMd)
-            .padding(.vertical, DSSpacing.componentPaddingYMd)
-            .background(Color.parentodoCardBg)
+            .padding(.horizontal, DSSpacing.space16)
+            .padding(.vertical, DSSpacing.space12)
+            .background(DSColor.surfacePage)
         }
         .accessibilityIdentifier("home-reschedule-header")
-        Divider().padding(.leading, DSSpacing.screenMarginMd)
+        Divider().padding(.leading, DSSpacing.space16)
     }
 }
 
@@ -173,27 +173,27 @@ struct TimeSectionHeader: View {
     var body: some View {
         HStack {
             Text(category.displayName)
-                .font(.zenMaru(14, relativeTo: .subheadline))
-                .foregroundColor(Color.onboardingBodyText)
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
+                .foregroundColor(DSColor.inkBody)
             if let dateLabel = category.dateLabel {
                 Text(dateLabel)
-                    .font(.zenMaru(14, relativeTo: .subheadline))
-                    .foregroundColor(Color.onboardingMutedInk)
+                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
+                    .foregroundColor(DSColor.inkSecondary)
             }
             Spacer()
             Button(action: onAdd) {
                 Image(systemName: "plus.circle.fill")
-                    .parentodoFont(22)
-                    .foregroundColor(isAddDisabled ? Color.onboardingBorder : Color(hex: 0xE64042))
+                    .symbolFont(22)
+                    .foregroundColor(isAddDisabled ? DSColor.fillPrimaryDisabled : DSColor.fillPrimary)
             }
             .disabled(isAddDisabled)
             .accessibilityLabel(AppStrings.home("home.accessibility.add_todo", defaultValue: "Add todo"))
             .accessibilityIdentifier("home-add-todo-button")
         }
-        .padding(.horizontal, DSSpacing.screenMarginMd)
+        .padding(.horizontal, DSSpacing.space16)
         .padding(.vertical, HomeViewLayout.sectionVerticalInset)
-        .background(Color.onboardingSurface)
-        Divider().padding(.leading, DSSpacing.screenMarginMd)
+        .background(DSColor.surfacePage)
+        Divider().padding(.leading, DSSpacing.space16)
     }
 }
 
@@ -205,10 +205,10 @@ struct HomeSelectionHeader: View {
     let onCancel: () -> Void
 
     var body: some View {
-        HStack(spacing: DSSpacing.gapSm) {
+        HStack(spacing: DSSpacing.space8) {
             Text(AppStrings.format("Home", "home.selection.selected_count", defaultValue: "%d selected", selectedCount))
-            .font(.zenMaru(20, relativeTo: .title3))
-            .foregroundStyle(Color.onboardingHeadingText)
+            .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
+            .foregroundStyle(DSColor.inkHeading)
             Spacer()
             selectionHeaderPill(
                 title: AppStrings.home("home.selection.select_all", defaultValue: "Select all"),
@@ -230,11 +230,11 @@ struct HomeSelectionHeader: View {
     ) -> some View {
         Button(action: action) {
             Text(title)
-                .parentodoFont(12, weight: .medium)
-                .foregroundColor(Color.onboardingBodyText)
-                .padding(.horizontal, DSSpacing.componentPaddingXSm)
+                .font(.zenMaru(DSFont.caption, relativeTo: .caption))
+                .foregroundColor(DSColor.inkBody)
+                .padding(.horizontal, DSSpacing.space12)
                 .frame(height: DSControlHeight.chip)
-                .background(Capsule().fill(Color.onboardingFillMuted))
+                .background(Capsule().fill(DSColor.fillMuted))
                 .contentShape(Capsule())
         }
         .accessibilityLabel(title)
@@ -248,7 +248,7 @@ struct HomeSelectionActionBar: View {
     let onArchive: () -> Void
 
     var body: some View {
-        HStack(spacing: DSSpacing.gapSm) {
+        HStack(spacing: DSSpacing.space8) {
             selectionActionButton(
                 title: AppStrings.home("home.lifecycle.complete", defaultValue: "Complete"),
                 identifier: "home-selection-complete",
@@ -261,8 +261,8 @@ struct HomeSelectionActionBar: View {
             )
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, DSSpacing.screenMarginMd)
-        .padding(.bottom, DSSpacing.screenMarginLg)
+        .padding(.horizontal, DSSpacing.space16)
+        .padding(.bottom, DSSpacing.space24)
     }
 
     private func selectionActionButton(
@@ -272,14 +272,14 @@ struct HomeSelectionActionBar: View {
     ) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.zenMaru(16, relativeTo: .headline))
+                .font(.zenMaru(DSFont.body, relativeTo: .headline))
                 .foregroundStyle(
                     isDisabled
-                        ? Color.onboardingPrimaryActionDisabledForeground
-                        : Color.onboardingPrimaryActionForeground
+                        ? DSColor.inkSecondary
+                        : DSColor.inkOnPrimary
                 )
                 .frame(width: HomeViewLayout.selectionActionButtonWidth, height: DSControlHeight.field)
-                .background(isDisabled ? Color.onboardingBorder : Color.parentodoPink)
+                .background(isDisabled ? DSColor.fillPrimaryDisabled : DSColor.fillPrimary)
                 .clipShape(Capsule())
         }
         .disabled(isDisabled)

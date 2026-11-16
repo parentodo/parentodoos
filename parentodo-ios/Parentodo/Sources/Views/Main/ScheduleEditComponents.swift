@@ -4,18 +4,18 @@ struct ScheduleStepperContent: View {
     @Bindable var viewModel: ScheduleEditViewModel
 
     var body: some View {
-        VStack(spacing: DSSpacing.sectionGap) {
+        VStack(spacing: DSSpacing.space20) {
             ScheduleDateRangeCard(
                 title: AppStrings.guides("schedule.current", defaultValue: "Current"),
                 range: currentRange,
-                backgroundColor: Color.onboardingFillMuted
+                backgroundColor: DSColor.fillMuted
             )
             stepperRows
             if viewModel.hasStepperChanges {
                 ScheduleDateRangeCard(
                     range: shiftedRange,
                     subtitle: viewModel.deltaDescription,
-                    backgroundColor: Color.onboardingTagSurface
+                    backgroundColor: DSColor.fillTag
                 )
             }
             stepperActions
@@ -31,7 +31,7 @@ struct ScheduleStepperContent: View {
     }
 
     private var stepperRows: some View {
-        VStack(spacing: DSSpacing.gapMd) {
+        VStack(spacing: DSSpacing.space12) {
             ScheduleStepperRow(
                 id: "day",
                 label: AppStrings.guides("schedule.step.day", defaultValue: "1 day"),
@@ -51,7 +51,7 @@ struct ScheduleStepperContent: View {
     }
 
     private var stepperActions: some View {
-        HStack(spacing: DSSpacing.gapMd) {
+        HStack(spacing: DSSpacing.space12) {
             ScheduleSmallActionButton(
                 title: AppStrings.guides("schedule.action.detail", defaultValue: "Choose date"),
                 variant: .filled,
@@ -99,9 +99,9 @@ struct ScheduleStepperRow: View {
     var emphasized = false
 
     var body: some View {
-        HStack(spacing: DSSpacing.gapSm) {
+        HStack(spacing: DSSpacing.space8) {
             Text(label)
-                .font(DSFont.bodyMd.swiftUIFont)
+                .font(.zenMaru(DSFont.body))
                 .foregroundColor(DSColor.contentPrimaryDefaultColor)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -122,11 +122,11 @@ struct ScheduleStepperRow: View {
                 accessibilityLabel(action: "schedule.accessibility.increase", defaultValue: "Increase %@")
             )
         }
-        .padding(.horizontal, DSSpacing.gapSm)
-        .padding(.vertical, DSSpacing.gapXs)
+        .padding(.horizontal, DSSpacing.space8)
+        .padding(.vertical, DSSpacing.space4)
         .background(
-            RoundedRectangle(cornerRadius: DSRadius.controlMd)
-                .fill(emphasized ? Color.onboardingFillMuted : Color.clear)
+            RoundedRectangle(cornerRadius: DSRadius.thumbL)
+                .fill(emphasized ? DSColor.fillMuted : Color.clear)
         )
     }
 
@@ -141,8 +141,8 @@ struct ScheduleEditErrorText: View {
     var body: some View {
         if let message {
             Text(message)
-                .font(DSFont.bodySm.swiftUIFont)
-                .foregroundColor(Color.onboardingError)
+                .font(.zenMaru(DSFont.bodySmall))
+                .foregroundColor(DSColor.inkAccent)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
@@ -159,14 +159,14 @@ struct ScheduleStepperButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(DSFont.labelMd.swiftUIFont)
+                .font(.zenMaru(DSFont.body))
                 .foregroundColor(DSColor.contentPrimaryDefaultColor)
                 .frame(width: OnboardingLayout.touchTarget, height: OnboardingLayout.touchTarget)
                 .background(
-                    RoundedRectangle(cornerRadius: DSRadius.controlSm)
-                        .fill(Color.onboardingFillMuted)
+                    RoundedRectangle(cornerRadius: DSRadius.tagLarge)
+                        .fill(DSColor.fillMuted)
                 )
-                .contentShape(RoundedRectangle(cornerRadius: DSRadius.controlSm))
+                .contentShape(RoundedRectangle(cornerRadius: DSRadius.tagLarge))
         }
         .accessibilityIdentifier(identifier)
     }
@@ -186,15 +186,15 @@ struct ScheduleSmallActionButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(DSFont.labelSm.swiftUIFont)
+                .font(.zenMaru(DSFont.bodySmall))
                 .fixedSize(horizontal: false, vertical: true)
                 .foregroundColor(
                     variant == .filled
-                        ? Color.onboardingPrimaryActionForeground
-                        : Color.onboardingSecondaryText
+                        ? DSColor.inkOnPrimary
+                        : DSColor.inkSecondary
                 )
                 .frame(minHeight: OnboardingLayout.touchTarget)
-                .padding(.horizontal, DSSpacing.componentPaddingXSm)
+                .padding(.horizontal, DSSpacing.space12)
                 .background(backgroundView)
                 .contentShape(Capsule())
         }
@@ -205,9 +205,9 @@ struct ScheduleSmallActionButton: View {
     private var backgroundView: some View {
         switch variant {
         case .filled:
-            Capsule().fill(Color.onboardingPrimaryActionBackground)
+            Capsule().fill(DSColor.fillPrimary)
         case .outlined:
-            Capsule().strokeBorder(Color.onboardingControlBorder, lineWidth: 1)
+            Capsule().strokeBorder(DSColor.inkSecondary, lineWidth: 1)
         }
     }
 }
@@ -234,27 +234,27 @@ struct ScheduleDateRangeCard: View {
     }
 
     var body: some View {
-        VStack(spacing: DSSpacing.gapXs) {
+        VStack(spacing: DSSpacing.space4) {
             if let title {
                 Text(title)
-                    .font(DSFont.captionDefault.swiftUIFont)
+                    .font(.zenMaru(DSFont.caption))
                     .foregroundColor(DSColor.contentSecondaryDefaultColor)
             }
             Text(range)
-                .font(DSFont.bodyMd.swiftUIFont)
+                .font(.zenMaru(DSFont.body))
                 .foregroundColor(DSColor.contentPrimaryDefaultColor)
                 .fixedSize(horizontal: false, vertical: true)
             if let subtitle {
                 Text(subtitle)
-                    .font(DSFont.bodySm.swiftUIFont)
+                    .font(.zenMaru(DSFont.bodySmall))
                     .foregroundColor(DSColor.contentSecondaryDefaultColor)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, DSSpacing.componentPaddingXSm)
-        .padding(.vertical, DSSpacing.componentPaddingYMd)
-        .background(RoundedRectangle(cornerRadius: DSRadius.controlMd).fill(backgroundColor))
+        .padding(.horizontal, DSSpacing.space12)
+        .padding(.vertical, DSSpacing.space12)
+        .background(RoundedRectangle(cornerRadius: DSRadius.thumbL).fill(backgroundColor))
     }
 }

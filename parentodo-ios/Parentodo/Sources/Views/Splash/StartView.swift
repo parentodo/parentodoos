@@ -5,19 +5,19 @@ struct StartView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: DSSpacing.space20) {
             Text(AppStrings.common("app.name", defaultValue: "ParenTodo"))
-                .font(.zenMaru(40, relativeTo: .largeTitle))
+                .font(.zenMaru(DSFont.displayBrand, relativeTo: .largeTitle))
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
 
             VStack(spacing: 0) {
                 Text(AppStrings.onboarding("onboarding.start.tagline1", defaultValue: "Everything parents"))
-                    .font(.zenMaru(20, relativeTo: .title3))
+                    .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
                     .foregroundStyle(.white)
                     .lineSpacing(12)
                 Text(AppStrings.onboarding("onboarding.start.tagline2", defaultValue: "need to do, in one place"))
-                    .font(.zenMaru(20, relativeTo: .title3))
+                    .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
                     .foregroundStyle(.white)
                     .lineSpacing(12)
             }
@@ -34,7 +34,7 @@ struct StartView: View {
                         .scaledToFill()
                         .ignoresSafeArea()
                 } else {
-                    Color.parentodoWarmBg.ignoresSafeArea()
+                    DSColor.surfaceHero.ignoresSafeArea()
                 }
 
                 if dynamicTypeSize.isAccessibilitySize {
@@ -56,17 +56,17 @@ struct StartView: View {
                 appState.currentFlow = .login
             } label: {
                 Text(AppStrings.onboarding("onboarding.start.next", defaultValue: "Next"))
-                    .font(.zenMaru(16, relativeTo: .headline))
-                    .foregroundStyle(Color.onboardingPrimaryActionForeground)
+                    .font(.zenMaru(DSFont.body, relativeTo: .headline))
+                    .foregroundStyle(DSColor.inkOnPrimary)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: DSControlHeight.field)
-                    .background(Color.onboardingPrimaryActionBackground)
+                    .background(DSColor.fillPrimary)
                     .clipShape(Capsule())
             }
             .accessibilityIdentifier("start-next-button")
-            .padding(.horizontal, OnboardingLayout.screenMargin)
-            .padding(.top, DSSpacing.sectionGap)
-            .padding(.bottom, 36)
+            .padding(.horizontal, DSSpacing.space24)
+            .padding(.top, DSSpacing.space20)
+            .padding(.bottom, DSSpacing.space36)
         }
     }
 }

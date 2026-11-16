@@ -17,16 +17,16 @@ struct ChildCountView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: DSSpacing.sectionGap) {
-                VStack(alignment: .leading, spacing: DSSpacing.gapXs) {
+            VStack(spacing: DSSpacing.space20) {
+                VStack(alignment: .leading, spacing: DSSpacing.space4) {
                     Text(
                         AppStrings.onboarding(
                             "onboarding.child_count.title",
                             defaultValue: "How many children are you planning for?"
                         )
                     )
-                    .font(.zenMaru(20, relativeTo: .title3))
-                    .foregroundStyle(Color.onboardingHeadingText)
+                    .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
+                    .foregroundStyle(DSColor.inkHeading)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
 
@@ -36,13 +36,13 @@ struct ChildCountView: View {
                             defaultValue: "Include children who are not born yet."
                         )
                     )
-                    .font(.zenMaru(14, relativeTo: .body))
-                    .foregroundStyle(Color.onboardingSecondaryText)
+                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .body))
+                    .foregroundStyle(DSColor.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: OnboardingLayout.contentMaxWidth, alignment: .leading)
 
-                VStack(spacing: DSSpacing.gapSm) {
+                VStack(spacing: DSSpacing.space8) {
                     ForEach(options) { option in
                         childCountButton(for: option)
                     }
@@ -56,15 +56,15 @@ struct ChildCountView: View {
                         value: countBinding,
                         in: 3...9
                     ) {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: DSSpacing.space2) {
                             Text(
                                 AppStrings.onboarding(
                                     "onboarding.child_count.more.label",
                                     defaultValue: "Number of children"
                                 )
                             )
-                            .font(.zenMaru(14, relativeTo: .body))
-                            .foregroundStyle(Color.onboardingHeadingText)
+                            .font(.zenMaru(DSFont.bodySmall, relativeTo: .body))
+                            .foregroundStyle(DSColor.inkHeading)
 
                             Text(
                                 AppStrings.onboarding(
@@ -72,13 +72,13 @@ struct ChildCountView: View {
                                     defaultValue: "Choose from 3 to 9 child profiles."
                                 )
                             )
-                            .font(.zenMaru(12, relativeTo: .callout))
-                            .foregroundStyle(Color.onboardingSecondaryText)
+                            .font(.zenMaru(DSFont.caption, relativeTo: .callout))
+                            .foregroundStyle(DSColor.inkSecondary)
                         }
                     }
-                    .padding(.horizontal, DSSpacing.componentPaddingXLg)
-                    .padding(.vertical, DSSpacing.componentPaddingYMd)
-                    .background(Color.onboardingFillMuted)
+                    .padding(.horizontal, DSSpacing.space24)
+                    .padding(.vertical, DSSpacing.space12)
+                    .background(DSColor.fillMuted)
                     .clipShape(RoundedRectangle(cornerRadius: DSRadius.panel))
                     .accessibilityIdentifier("onboarding-child-count-stepper")
                     .frame(maxWidth: OnboardingLayout.contentMaxWidth)
@@ -92,37 +92,37 @@ struct ChildCountView: View {
                                 defaultValue: "Your family invitation is confirmed."
                             )
                         )
-                        .font(.zenMaru(14, relativeTo: .callout))
+                        .font(.zenMaru(DSFont.bodySmall, relativeTo: .callout))
                         .fixedSize(horizontal: false, vertical: true)
                     } icon: {
                         Image(systemName: "checkmark.seal.fill")
                     }
-                    .foregroundStyle(Color.onboardingHeadingText)
+                    .foregroundStyle(DSColor.inkHeading)
                     .frame(maxWidth: OnboardingLayout.contentMaxWidth, alignment: .leading)
-                    .padding(DSSpacing.componentPaddingXSm)
-                    .background(Color.onboardingCream)
+                    .padding(DSSpacing.space12)
+                    .background(DSColor.fillCream)
                     .clipShape(RoundedRectangle(cornerRadius: DSRadius.card))
                     .accessibilityIdentifier("onboarding-invite-confirmed")
                 }
 
-                VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
+                VStack(alignment: .leading, spacing: DSSpacing.space8) {
                     Text(
                         AppStrings.onboarding("onboarding.parent_name.label", defaultValue: "Your name")
                     )
-                    .font(.zenMaru(14, relativeTo: .body))
-                    .foregroundStyle(Color.onboardingSecondaryText)
+                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .body))
+                    .foregroundStyle(DSColor.inkSecondary)
 
                     TextField(
                         AppStrings.home("activity.actor.parent", defaultValue: "Parent"),
                         text: $parentName
                     )
-                    .font(.zenMaru(16, relativeTo: .body))
+                    .font(.zenMaru(DSFont.body, relativeTo: .body))
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(Color.onboardingHeadingText)
+                    .foregroundStyle(DSColor.inkHeading)
                     .frame(minHeight: DSControlHeight.field)
                     .background(
-                        RoundedRectangle(cornerRadius: DSRadius.controlLg)
-                            .stroke(Color.onboardingBorder, lineWidth: 1)
+                        RoundedRectangle(cornerRadius: DSRadius.control)
+                            .stroke(DSColor.strokeControl, lineWidth: 1)
                     )
                     .textInputAutocapitalization(.words)
                     .submitLabel(.next)
@@ -134,11 +134,11 @@ struct ChildCountView: View {
                 .frame(maxWidth: OnboardingLayout.contentMaxWidth, alignment: .leading)
             }
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, OnboardingLayout.screenMargin)
-            .padding(.top, OnboardingLayout.pageTitleTopInset)
-            .padding(.bottom, DSSpacing.gapXl)
+            .padding(.horizontal, DSSpacing.space24)
+            .padding(.top, 60)
+            .padding(.bottom, DSSpacing.space24)
         }
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
         .navigationBarBackButtonHidden()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             DualBottomButtons(

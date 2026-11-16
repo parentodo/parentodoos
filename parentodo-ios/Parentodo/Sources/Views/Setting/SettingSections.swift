@@ -61,18 +61,18 @@ private struct SettingFamilyMemberRow: View {
     @State private var isEditingBirthDate = false
 
     var body: some View {
-        HStack(spacing: DSSpacing.gapMd) {
+        HStack(spacing: DSSpacing.space12) {
             AvatarImageView(style: member.avatarStyle, size: SettingSectionLayout.avatarSize)
 
             VStack(alignment: .leading, spacing: SettingSectionLayout.compactTextSpacing) {
                 Text(member.name)
-                    .font(.zenMaru(16, relativeTo: .body))
-                    .foregroundColor(Color.onboardingHeadingText)
+                    .font(.zenMaru(DSFont.body, relativeTo: .body))
+                    .foregroundColor(DSColor.inkHeading)
                     .lineLimit(1)
                 if member.isArchived && !member.isParent {
                     Text(AppStrings.settings("settings.member.archived", defaultValue: "Archived"))
-                        .font(.zenMaruRegular(12, relativeTo: .caption))
-                        .foregroundColor(Color.onboardingSecondaryText)
+                        .font(.zenMaru(DSFont.caption, relativeTo: .caption))
+                        .foregroundColor(DSColor.inkSecondary)
                 }
             }
 
@@ -144,7 +144,7 @@ private struct SettingBirthDateEditSheet: View {
             .datePickerStyle(.wheel)
             .labelsHidden()
             .accessibilityIdentifier("setting-birth-date-picker")
-            .padding(DSSpacing.componentPaddingXMd)
+            .padding(DSSpacing.space16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .navigationTitle(member.name)
             .toolbar {
@@ -178,19 +178,19 @@ struct SettingActiveGuidesSection: View {
             },
             rows: {
                 ForEach(rows) { row in
-                    HStack(spacing: DSSpacing.gapMd) {
+                    HStack(spacing: DSSpacing.space12) {
                         Text(row.icon)
-                            .parentodoFont(20)
+                            .symbolFont(20)
                             .frame(width: SettingSectionLayout.avatarSize, height: SettingSectionLayout.avatarSize)
 
                         VStack(alignment: .leading, spacing: SettingSectionLayout.compactTextSpacing) {
                             Text(row.title)
-                                .font(.zenMaru(16, relativeTo: .body))
-                                .foregroundColor(Color.onboardingHeadingText)
+                                .font(.zenMaru(DSFont.body, relativeTo: .body))
+                                .foregroundColor(DSColor.inkHeading)
                                 .lineLimit(1)
                             Text(row.subjectSummary)
-                                .font(.zenMaruRegular(12, relativeTo: .caption))
-                                .foregroundColor(Color.onboardingSecondaryText)
+                                .font(.zenMaru(DSFont.caption, relativeTo: .caption))
+                                .foregroundColor(DSColor.inkSecondary)
                                 .lineLimit(1)
                         }
 

@@ -40,7 +40,7 @@ struct OnboardingHeader: View {
     var isBackDisabled = false
 
     var body: some View {
-        VStack(spacing: DSSpacing.gapSm) {
+        VStack(spacing: DSSpacing.space8) {
             HStack(alignment: .center) {
                 if showsBackButton {
                     Button(action: onBack) {
@@ -48,13 +48,13 @@ struct OnboardingHeader: View {
                             AppStrings.common("app.action.back", defaultValue: "Back"),
                             systemImage: "chevron.left"
                         )
-                        .font(.zenMaruMedium(14, relativeTo: .subheadline))
+                        .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                         .labelStyle(.titleAndIcon)
                     }
                     .foregroundStyle(
                         isBackDisabled
-                            ? Color.onboardingPrimaryActionDisabledForeground
-                            : Color.onboardingPrimaryActionBackground
+                            ? DSColor.inkSecondary
+                            : DSColor.fillPrimary
                     )
                     .frame(minWidth: OnboardingLayout.touchTarget, minHeight: OnboardingLayout.touchTarget)
                     .disabled(isBackDisabled)
@@ -76,25 +76,25 @@ struct OnboardingHeader: View {
                 Spacer()
 
                 Text(stage.progressText)
-                    .font(.zenMaruMedium(13, relativeTo: .subheadline))
-                    .foregroundStyle(Color.onboardingSecondaryText)
+                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
+                    .foregroundStyle(DSColor.inkSecondary)
                     .accessibilityLabel(stage.progressText)
             }
 
             ProgressView(value: Double(stage.rawValue), total: Double(OnboardingStage.totalCount))
-                .tint(Color.onboardingPrimaryActionBackground)
+                .tint(DSColor.fillPrimary)
                 .accessibilityHidden(true)
 
             Text(stage.title)
-                .font(.zenMaruMedium(13, relativeTo: .subheadline))
-                .foregroundStyle(Color.onboardingSecondaryText)
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
+                .foregroundStyle(DSColor.inkSecondary)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .accessibilityAddTraits(.isHeader)
         }
-        .padding(.horizontal, OnboardingLayout.screenMargin)
-        .padding(.top, OnboardingLayout.headerTopPadding)
-        .padding(.bottom, OnboardingLayout.headerBottomPadding)
-        .background(Color.onboardingSurface)
+        .padding(.horizontal, DSSpacing.space24)
+        .padding(.top, DSSpacing.space8)
+        .padding(.bottom, DSSpacing.space12)
+        .background(DSColor.surfacePage)
     }
 }
 
@@ -110,31 +110,31 @@ struct OnboardingPrimaryActionButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: DSSpacing.gapSm) {
+            HStack(spacing: DSSpacing.space8) {
                 if isLoading {
                     ProgressView()
                         .controlSize(.small)
-                        .tint(Color.onboardingPrimaryActionForeground)
+                        .tint(DSColor.inkOnPrimary)
                 }
                 Text(title)
-                    .font(.zenMaru(16, relativeTo: .headline))
+                    .font(.zenMaru(DSFont.body, relativeTo: .headline))
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity)
             .frame(minHeight: OnboardingLayout.controlMinHeight)
-            .padding(.horizontal, DSSpacing.componentPaddingXLg)
-            .padding(.vertical, DSSpacing.componentPaddingYSm)
+            .padding(.horizontal, DSSpacing.space24)
+            .padding(.vertical, DSSpacing.space8)
             .foregroundStyle(
                 isDisabled
-                    ? Color.onboardingPrimaryActionDisabledForeground
-                    : Color.onboardingPrimaryActionForeground
+                    ? DSColor.inkSecondary
+                    : DSColor.inkOnPrimary
             )
             .background(
                 isDisabled
-                    ? Color.onboardingPrimaryActionDisabledBackground
-                    : Color.onboardingPrimaryActionBackground
+                    ? DSColor.fillPrimaryDisabled
+                    : DSColor.fillPrimary
             )
-            .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius))
+            .clipShape(Capsule())
         }
         .disabled(isDisabled || isLoading)
         .accessibilityIdentifier(identifier)
@@ -164,10 +164,10 @@ struct OnboardingBottomBar: View {
         )
         .frame(maxWidth: OnboardingLayout.contentMaxWidth)
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, OnboardingLayout.screenMargin)
-        .padding(.top, DSSpacing.componentPaddingYSm)
-        .padding(.bottom, DSSpacing.componentPaddingXLg)
-        .background(Color.onboardingSurface)
+        .padding(.horizontal, DSSpacing.space24)
+        .padding(.top, DSSpacing.space8)
+        .padding(.bottom, DSSpacing.space24)
+        .background(DSColor.surfacePage)
     }
 }
 
@@ -179,25 +179,25 @@ struct OnboardingSecondaryActionButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: DSSpacing.gapSm) {
+            HStack(spacing: DSSpacing.space8) {
                 if let systemImage {
                     Image(systemName: systemImage)
                 }
                 Text(title)
-                    .font(.zenMaruMedium(15, relativeTo: .body))
+                    .font(.zenMaru(DSFont.body, relativeTo: .body))
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity)
             .frame(minHeight: OnboardingLayout.touchTarget)
-            .padding(.horizontal, DSSpacing.componentPaddingXSm)
-            .padding(.vertical, DSSpacing.gapSm)
-            .foregroundStyle(Color.onboardingPrimaryActionBackground)
-            .background(Color.onboardingSurface)
+            .padding(.horizontal, DSSpacing.space12)
+            .padding(.vertical, DSSpacing.space8)
+            .foregroundStyle(DSColor.fillPrimary)
+            .background(DSColor.surfacePage)
             .overlay(
-                RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius)
-                    .stroke(Color.onboardingSelectionBorder, lineWidth: 1)
+                Capsule()
+                    .stroke(DSColor.strokeSelection, lineWidth: 1)
             )
-            .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius))
+            .clipShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(identifier)
@@ -223,12 +223,12 @@ struct OnboardingInlineError: View {
     var body: some View {
         Label {
             Text(message)
-                .font(.zenMaruRegular(14, relativeTo: .callout))
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .callout))
                 .fixedSize(horizontal: false, vertical: true)
         } icon: {
             Image(systemName: "exclamationmark.circle.fill")
         }
-        .foregroundStyle(Color.onboardingError)
+        .foregroundStyle(DSColor.inkAccent)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier(identifier)
         .accessibilityElement(children: .ignore)

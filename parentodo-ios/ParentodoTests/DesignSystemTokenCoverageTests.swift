@@ -66,16 +66,22 @@ struct DesignSystemTokenCoverageTests {
     @Test("font and dimension tokens expose expected values")
     func fontAndDimensionTokens() {
         let fonts: [DSFontConfig] = [
-            DSFont.headingLg,
+            DSFont.displayValue,
+            DSFont.displayBrand,
+            DSFont.displayBrandLarge,
+            DSFont.titlePage,
+            DSFont.titleSection,
+            DSFont.titleDetail,
+            DSFont.titleCard,
+            DSFont.body,
+            DSFont.bodySmall,
+            DSFont.caption,
+            DSFont.captionTag,
             DSFont.headingMd,
             DSFont.headingSm,
-            DSFont.bodyLg,
-            DSFont.bodyMd,
-            DSFont.bodySm,
             DSFont.labelLg,
             DSFont.labelMd,
             DSFont.labelSm,
-            DSFont.captionDefault,
         ]
         for font in fonts {
             #expect(font.family == "Zen Maru Gothic")
@@ -93,11 +99,19 @@ struct DesignSystemTokenCoverageTests {
             DSRadius.controlSm,
             DSRadius.controlMd,
             DSRadius.controlLg,
-            DSRadius.surfaceSm,
             DSRadius.surfaceMd,
             DSRadius.surfaceLg,
-            DSRadius.pill,
-            DSRadius.zero,
+            DSRadius.tag,
+            DSRadius.thumbS,
+            DSRadius.tagLarge,
+            DSRadius.thumbL,
+            DSRadius.photo,
+            DSRadius.card,
+            DSRadius.control,
+            DSRadius.panel,
+            DSRadius.cardLarge,
+            DSRadius.tile,
+            DSRadius.surface,
         ]
         let spacing: [CGFloat] = [
             DSSpacing.componentPaddingXSm,
@@ -109,10 +123,19 @@ struct DesignSystemTokenCoverageTests {
             DSSpacing.gapSm,
             DSSpacing.gapMd,
             DSSpacing.gapLg,
-            DSSpacing.gapXl,
-            DSSpacing.screenMarginSm,
             DSSpacing.screenMarginMd,
-            DSSpacing.screenMarginLg,
+            DSSpacing.space2,
+            DSSpacing.space4,
+            DSSpacing.space6,
+            DSSpacing.space8,
+            DSSpacing.space10,
+            DSSpacing.space12,
+            DSSpacing.space16,
+            DSSpacing.space20,
+            DSSpacing.space24,
+            DSSpacing.space28,
+            DSSpacing.space32,
+            DSSpacing.space36,
         ]
         #expect(radii.allSatisfy { $0 >= 0 })
         #expect(spacing.allSatisfy { $0 > 0 })

@@ -58,7 +58,7 @@ private struct DebugNotificationRow: View {
     let info: NotificationInfo
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: DSSpacing.space4) {
             Text(info.identifier)
                 .font(.caption.monospaced())
                 .foregroundStyle(.secondary)
@@ -78,8 +78,8 @@ private struct DebugNotificationRow: View {
                 if !info.categoryIdentifier.isEmpty {
                     Text(info.categoryIdentifier)
                         .font(.caption2)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
+                        .padding(.horizontal, DSSpacing.space6)
+                        .padding(.vertical, DSSpacing.space2)
                         .background(.gray.opacity(0.2))
                         .clipShape(Capsule())
                 }
@@ -90,7 +90,7 @@ private struct DebugNotificationRow: View {
                 }
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, DSSpacing.space2)
     }
 }
 

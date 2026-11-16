@@ -7,9 +7,9 @@ struct NewEditSectionLabel: View {
 
     var body: some View {
         Text(title)
-            .parentodoFont(14, weight: .semibold)
+            .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
             .foregroundColor(.secondary)
-            .padding(.horizontal, DSSpacing.screenMarginFrame)
+            .padding(.horizontal, DSSpacing.space24)
     }
 }
 
@@ -24,22 +24,22 @@ struct FormPillTextField: View {
     let focus: FocusState<Bool>.Binding
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: DSSpacing.space8) {
             NewEditSectionLabel(title: label)
             TextField(placeholder, text: $text)
-                .font(.zenMaru(16, relativeTo: .body))
-                .foregroundColor(Color.onboardingHeadingText)
+                .font(.zenMaru(DSFont.body, relativeTo: .body))
+                .foregroundColor(DSColor.inkHeading)
                 .focused(focus)
-                .padding(.horizontal, DSSpacing.componentPaddingXSm)
+                .padding(.horizontal, DSSpacing.space12)
                 .frame(height: DSControlHeight.field)
                 .background(
-                    RoundedRectangle(cornerRadius: DSRadius.controlLg)
+                    RoundedRectangle(cornerRadius: DSRadius.control)
                         .stroke(
-                            showsError ? Color.onboardingError : Color.onboardingBorder,
+                            showsError ? DSColor.inkAccent : DSColor.strokeControl,
                             lineWidth: showsError ? 2 : 1
                         )
                 )
-                .padding(.horizontal, DSSpacing.screenMarginFrame)
+                .padding(.horizontal, DSSpacing.space24)
                 .accessibilityIdentifier(identifier)
         }
     }
@@ -53,19 +53,19 @@ struct FormPillTextEditor: View {
     var identifier: String = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: DSSpacing.space8) {
             NewEditSectionLabel(title: label)
             TextEditor(text: $text)
-                .font(.zenMaru(16, relativeTo: .body))
-                .foregroundColor(Color.onboardingHeadingText)
+                .font(.zenMaru(DSFont.body, relativeTo: .body))
+                .foregroundColor(DSColor.inkHeading)
                 .scrollContentBackground(.hidden)
                 .frame(minHeight: 120)
-                .padding(.horizontal, DSSpacing.componentPaddingXSm)
+                .padding(.horizontal, DSSpacing.space12)
                 .background(
-                    RoundedRectangle(cornerRadius: DSRadius.controlLg)
-                        .stroke(Color.onboardingBorder, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: DSRadius.control)
+                        .stroke(DSColor.strokeControl, lineWidth: 1)
                 )
-                .padding(.horizontal, DSSpacing.screenMarginFrame)
+                .padding(.horizontal, DSSpacing.space24)
                 .accessibilityIdentifier(identifier)
         }
     }

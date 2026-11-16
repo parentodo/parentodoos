@@ -12,23 +12,23 @@ struct TodoExpansionPanelView: View {
     @State private var showCheckAnimation = false
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: DSSpacing.space12) {
             memoView
             if canEdit { editButton }
             intervalStatusView
             actions
         }
-        .padding(.horizontal, DSSpacing.cardInset)
-        .padding(.vertical, DSSpacing.componentPaddingYSm)
-        .background(Color.onboardingSurface)
+        .padding(.horizontal, DSSpacing.space6)
+        .padding(.vertical, DSSpacing.space8)
+        .background(DSColor.surfacePage)
     }
 
     @ViewBuilder
     private var memoView: some View {
         if let memo, !memo.isEmpty {
             Text(memo)
-                .font(.zenMaru(14, relativeTo: .body))
-                .foregroundColor(Color.onboardingBodyText)
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .body))
+                .foregroundColor(DSColor.inkBody)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -42,7 +42,7 @@ struct TodoExpansionPanelView: View {
                 AppStrings.common("todo.interval.violated", defaultValue: "Interval conflict"),
                 systemImage: "exclamationmark.triangle.fill"
             )
-            .parentodoFont(13, weight: .medium)
+            .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
             .foregroundColor(.red)
             .accessibilityLabel(
                 AppStrings.common(
@@ -55,7 +55,7 @@ struct TodoExpansionPanelView: View {
                 AppStrings.common("todo.interval.unknown", defaultValue: "Interval unknown"),
                 systemImage: "questionmark.circle"
             )
-            .parentodoFont(13, weight: .medium)
+            .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
             .foregroundColor(.secondary)
             .accessibilityLabel(
                 AppStrings.common(
@@ -72,19 +72,19 @@ struct TodoExpansionPanelView: View {
                 AppStrings.home("home.lifecycle.edit", defaultValue: "Edit"),
                 systemImage: "pencil"
             )
-            .font(.zenMaru(16, relativeTo: .headline))
-            .foregroundColor(Color.onboardingBodyText)
+            .font(.zenMaru(DSFont.body, relativeTo: .headline))
+            .foregroundColor(DSColor.inkBody)
             .frame(maxWidth: .infinity)
             .frame(minHeight: 48)
-            .background(Color.onboardingFillMuted)
-            .clipShape(RoundedRectangle(cornerRadius: DSRadius.panel))
+            .background(DSColor.fillMuted)
+            .clipShape(Capsule())
         }
         .accessibilityLabel(AppStrings.home("home.lifecycle.edit", defaultValue: "Edit"))
         .accessibilityIdentifier("todo-edit-button")
     }
 
     private var actions: some View {
-        HStack(spacing: DSSpacing.gapMd) {
+        HStack(spacing: DSSpacing.space12) {
             archiveButton
             completeButton
         }
@@ -93,14 +93,14 @@ struct TodoExpansionPanelView: View {
     private var archiveButton: some View {
         Button(action: onArchive) {
             Text(archiveTitle)
-                .font(.zenMaru(16, relativeTo: .headline))
+                .font(.zenMaru(DSFont.body, relativeTo: .headline))
                 .foregroundColor(
-                    canArchive ? Color.onboardingBodyText : Color.onboardingBodyText.opacity(0.4)
+                    canArchive ? DSColor.inkBody : DSColor.inkBody.opacity(0.4)
                 )
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 48)
-                .background(Color.onboardingFillMuted)
-                .clipShape(RoundedRectangle(cornerRadius: DSRadius.panel))
+                .background(DSColor.fillMuted)
+                .clipShape(Capsule())
         }
         .disabled(!canArchive)
         .accessibilityLabel(archiveTitle)
@@ -115,20 +115,20 @@ struct TodoExpansionPanelView: View {
                 onComplete()
             }
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: DSSpacing.space4) {
                 if showCheckAnimation {
                     Image(systemName: "checkmark.circle.fill")
-                        .foregroundColor(Color.onboardingPrimaryActionForeground)
+                        .foregroundColor(DSColor.inkOnPrimary)
                         .transition(.scale)
                 }
                 Text(AppStrings.home("home.lifecycle.complete", defaultValue: "Complete"))
-                    .font(.zenMaru(16, relativeTo: .headline))
+                    .font(.zenMaru(DSFont.body, relativeTo: .headline))
             }
-            .foregroundColor(Color.onboardingPrimaryActionForeground)
+            .foregroundColor(DSColor.inkOnPrimary)
             .frame(maxWidth: .infinity)
             .frame(minHeight: 48)
-            .background(Color.onboardingPrimaryActionBackground)
-            .clipShape(RoundedRectangle(cornerRadius: DSRadius.panel))
+            .background(DSColor.fillPrimary)
+            .clipShape(Capsule())
         }
         .accessibilityLabel(AppStrings.home("home.lifecycle.complete", defaultValue: "Complete"))
         .accessibilityIdentifier("todo-complete-button")

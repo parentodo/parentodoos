@@ -40,16 +40,16 @@ struct GuideSelectionView: View {
             backHeader
 
             ScrollView {
-                VStack(alignment: .leading, spacing: OnboardingLayout.sectionSpacing) {
-                    VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
+                VStack(alignment: .leading, spacing: DSSpacing.space24) {
+                    VStack(alignment: .leading, spacing: DSSpacing.space8) {
                         Text(
                             AppStrings.onboarding(
                                 "onboarding.guides.choose_title",
                                 defaultValue: "Choose help for your family"
                             )
                         )
-                        .font(.zenMaru(20, relativeTo: .title3))
-                        .foregroundStyle(Color.onboardingHeadingText)
+                        .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
+                        .foregroundStyle(DSColor.inkHeading)
                         .accessibilityAddTraits(.isHeader)
 
                         Text(
@@ -58,16 +58,16 @@ struct GuideSelectionView: View {
                                 defaultValue: "Select Guides to add useful Todos for the child profiles you entered."
                             )
                         )
-                        .font(.zenMaru(14, relativeTo: .body))
-                        .foregroundStyle(Color.onboardingSecondaryText)
+                        .font(.zenMaru(DSFont.bodySmall, relativeTo: .body))
+                        .foregroundStyle(DSColor.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
 
                         Text(selectionSummary)
-                            .font(.zenMaru(12, relativeTo: .callout))
+                            .font(.zenMaru(DSFont.caption, relativeTo: .callout))
                             .foregroundStyle(
                                 selectedGuideCount > 0
-                                    ? Color.onboardingBodyText
-                                    : Color.onboardingSecondaryText
+                                    ? DSColor.inkBody
+                                    : DSColor.inkSecondary
                             )
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("onboarding-guide-selection-summary")
@@ -83,7 +83,7 @@ struct GuideSelectionView: View {
                             identifier: "onboarding-guides-empty"
                         )
                     } else {
-                        VStack(spacing: DSSpacing.gapLg) {
+                        VStack(spacing: DSSpacing.space16) {
                             ForEach(availableGuides) { guide in
                                 GuideSelectionCard(
                                     guide: guide,
@@ -99,12 +99,12 @@ struct GuideSelectionView: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.horizontal, OnboardingLayout.screenMargin)
-                .padding(.top, DSSpacing.gapXl)
-                .padding(.bottom, DSSpacing.gapXl)
+                .padding(.horizontal, DSSpacing.space24)
+                .padding(.top, DSSpacing.space24)
+                .padding(.bottom, DSSpacing.space24)
             }
         }
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
         .navigationBarBackButtonHidden()
         .onAppear(perform: removeUnavailableSelections)
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -191,10 +191,10 @@ private extension GuideSelectionView {
         HStack {
             Button(action: onBack) {
                 Image(systemName: "chevron.left")
-                    .font(.zenMaru(16, relativeTo: .body))
-                    .foregroundStyle(Color.onboardingBodyText)
+                    .font(.zenMaru(DSFont.body, relativeTo: .body))
+                    .foregroundStyle(DSColor.inkBody)
                     .frame(width: 32, height: 32)
-                    .background(Color.onboardingSurface)
+                    .background(DSColor.surfacePage)
                     .clipShape(Circle())
                     .frame(
                         width: OnboardingLayout.touchTarget,
@@ -210,7 +210,7 @@ private extension GuideSelectionView {
 
             Spacer()
         }
-        .padding(.horizontal, OnboardingLayout.screenMargin)
-        .padding(.top, DSSpacing.gapSm)
+        .padding(.horizontal, DSSpacing.space24)
+        .padding(.top, DSSpacing.space8)
     }
 }

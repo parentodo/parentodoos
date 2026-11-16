@@ -5,15 +5,15 @@ import SwiftUI
 private struct LoginFieldChrome: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .font(.zenMaruRegular(16, relativeTo: .body))
-            .foregroundStyle(Color.onboardingHeadingText)
-            .padding(.horizontal, DSSpacing.componentPaddingXMd)
+            .font(.zenMaru(DSFont.body, relativeTo: .body))
+            .foregroundStyle(DSColor.inkHeading)
+            .padding(.horizontal, DSSpacing.space16)
             .padding(.vertical, 14)
             .frame(minHeight: DSControlHeight.field)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: DSRadius.controlMd))
+            .background(Color.white, in: RoundedRectangle(cornerRadius: DSRadius.thumbL))
             .overlay {
-                RoundedRectangle(cornerRadius: DSRadius.controlMd)
-                    .strokeBorder(Color.onboardingBorder, lineWidth: 1)
+                RoundedRectangle(cornerRadius: DSRadius.thumbL)
+                    .strokeBorder(DSColor.strokeControl, lineWidth: 1)
                     .allowsHitTesting(false)
             }
     }
@@ -59,22 +59,22 @@ struct LoginPrimaryButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.zenMaruMedium(16, relativeTo: .headline))
+                .font(.zenMaru(DSFont.body, relativeTo: .headline))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .foregroundStyle(
                     isEnabled
-                        ? Color.onboardingPrimaryActionForeground
-                        : Color.onboardingPrimaryActionDisabledForeground
+                        ? DSColor.inkOnPrimary
+                        : DSColor.inkSecondary
                 )
-                .padding(.horizontal, DSSpacing.componentPaddingXMd)
+                .padding(.horizontal, DSSpacing.space16)
                 .padding(.vertical, 14)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: DSControlHeight.field)
                 .background(
                     isEnabled
-                        ? Color.onboardingPrimaryActionBackground
-                        : Color.onboardingBorder,
+                        ? DSColor.fillPrimary
+                        : DSColor.fillPrimaryDisabled,
                     in: Capsule()
                 )
         }
@@ -100,8 +100,8 @@ struct LoginTextButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.zenMaruMedium(14, relativeTo: .footnote))
-                .foregroundStyle(Color.onboardingHeadingText)
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .footnote))
+                .foregroundStyle(DSColor.inkHeading)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 44)
         }
@@ -118,7 +118,7 @@ struct EmailIdleView: View {
     let onSend: () -> Void
 
     var body: some View {
-        VStack(spacing: DSSpacing.gapMd) {
+        VStack(spacing: DSSpacing.space12) {
             LoginEmailField(
                 placeholder: AppStrings.auth("auth.email.field.placeholder", defaultValue: "Email"),
                 identifier: "login-email-field",
@@ -143,16 +143,16 @@ struct EmailWaitingView: View {
     let onResetEmail: () -> Void
 
     var body: some View {
-        VStack(spacing: DSSpacing.gapLg) {
-            VStack(spacing: DSSpacing.gapSm) {
+        VStack(spacing: DSSpacing.space16) {
+            VStack(spacing: DSSpacing.space8) {
                 Image(systemName: "envelope.badge")
-                    .parentodoFont(40)
-                    .foregroundStyle(Color.onboardingHeadingText)
+                    .symbolFont(40)
+                    .foregroundStyle(DSColor.inkHeading)
                     .accessibilityHidden(true)
 
                 Text(AppStrings.auth("auth.email.check", defaultValue: "Check your email"))
-                    .font(.zenMaru(20, relativeTo: .title3))
-                    .foregroundStyle(Color.onboardingHeadingText)
+                    .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
+                    .foregroundStyle(DSColor.inkHeading)
                     .multilineTextAlignment(.center)
 
                 Text(
@@ -161,8 +161,8 @@ struct EmailWaitingView: View {
                         viewModel.pendingEmail
                     )
                 )
-                .font(.zenMaruRegular(14, relativeTo: .footnote))
-                .foregroundStyle(Color.onboardingBodyText)
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .footnote))
+                .foregroundStyle(DSColor.inkBody)
                 .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
@@ -205,7 +205,7 @@ struct PasswordFallbackView: View {
     @Environment(AppState.self) private var appState
 
     var body: some View {
-        VStack(spacing: DSSpacing.gapMd) {
+        VStack(spacing: DSSpacing.space12) {
             LoginSecureField(
                 placeholder: AppStrings.auth("auth.password.field.placeholder", defaultValue: "Password"),
                 identifier: "login-password-field",

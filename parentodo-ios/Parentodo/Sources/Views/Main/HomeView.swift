@@ -54,8 +54,8 @@ private extension HomeView {
                         onUndo: { undoCompletedTodo(completionUndoPrompt) },
                         onDismiss: { self.completionUndoPrompt = nil }
                     )
-                    .padding(.horizontal, DSSpacing.screenMarginMd)
-                    .padding(.bottom, DSSpacing.screenMarginMd)
+                    .padding(.horizontal, DSSpacing.space16)
+                    .padding(.bottom, DSSpacing.space16)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
@@ -84,8 +84,8 @@ private extension HomeView {
                 selectionHeader
             } else {
                 Text(AppStrings.home("home.title", defaultValue: "All Todos"))
-                    .font(.zenMaru(20, relativeTo: .title3))
-                    .foregroundStyle(Color.onboardingHeadingText)
+                    .font(.zenMaru(DSFont.titlePage, relativeTo: .title3))
+                    .foregroundStyle(DSColor.inkHeading)
                 Spacer()
                 if store.hasVisibleHomeTodos {
                     Button {
@@ -93,7 +93,7 @@ private extension HomeView {
                     } label: {
                         Text(AppStrings.home("home.selection.enter", defaultValue: "Select"))
                             .font(.callout.weight(.medium))
-                            .foregroundColor(Color.onboardingBodyText)
+                            .foregroundColor(DSColor.inkBody)
                             .frame(minHeight: 44)
                             .contentShape(Rectangle())
                     }
@@ -107,7 +107,7 @@ private extension HomeView {
                         store.clearHomeFilters()
                     }
                     .font(.callout.weight(.medium))
-                    .foregroundColor(Color.onboardingBodyText)
+                    .foregroundColor(DSColor.inkBody)
                     .accessibilityLabel(
                         AppStrings.home("home.accessibility.clear_filters", defaultValue: "Clear todo filters")
                     )
@@ -117,8 +117,8 @@ private extension HomeView {
                     showFilter = true
                 } label: {
                     Image(systemName: filterSystemImage)
-                        .parentodoFont(22)
-                        .foregroundColor(Color.onboardingBodyText)
+                        .symbolFont(22)
+                        .foregroundColor(DSColor.inkBody)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -130,8 +130,8 @@ private extension HomeView {
                     showNewTodo = true
                 } label: {
                     Image(systemName: "plus.circle.fill")
-                        .parentodoFont(22)
-                        .foregroundColor(Color.onboardingBodyText)
+                        .symbolFont(22)
+                        .foregroundColor(DSColor.inkBody)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -141,8 +141,8 @@ private extension HomeView {
                     showArchivedTodos = true
                 } label: {
                     Image(systemName: "archivebox")
-                        .parentodoFont(22)
-                        .foregroundColor(Color.onboardingBodyText)
+                        .symbolFont(22)
+                        .foregroundColor(DSColor.inkBody)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -150,9 +150,9 @@ private extension HomeView {
                 .accessibilityIdentifier("home-archived-button")
             }
         }
-        .padding(.horizontal, DSSpacing.screenMarginFrame)
-        .padding(.top, DSSpacing.componentPaddingYSm)
-        .padding(.bottom, DSSpacing.componentPaddingYMd)
+        .padding(.horizontal, DSSpacing.space24)
+        .padding(.top, DSSpacing.space8)
+        .padding(.bottom, DSSpacing.space12)
     }
     private var filterSystemImage: String {
         store.hasHomeFilters
@@ -224,7 +224,7 @@ extension HomeView {
             try? await Task.sleep(for: .milliseconds(350))
             guard expandedTodoId == id else { return }
             let metrics = scrollMetrics
-            let overflow = metrics.expandedPanelBottom - (metrics.viewportHeight - DSSpacing.screenMarginMd)
+            let overflow = metrics.expandedPanelBottom - (metrics.viewportHeight - DSSpacing.space16)
             guard overflow > 0 else { return }
             expandedRowNeedsBand = true
             try? await Task.sleep(for: .milliseconds(100))

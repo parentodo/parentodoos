@@ -14,21 +14,21 @@ struct OnboardingSavingView: View {
                 isBackDisabled: true
             )
 
-            Spacer(minLength: DSSpacing.gapXl)
+            Spacer(minLength: DSSpacing.space24)
 
-            VStack(spacing: DSSpacing.gapXl) {
+            VStack(spacing: DSSpacing.space24) {
                 ProgressView()
                     .controlSize(.large)
-                    .tint(Color.onboardingPrimaryActionBackground)
+                    .tint(DSColor.fillPrimary)
                     .accessibilityLabel(
                         AppStrings.onboarding("onboarding.state.progress", defaultValue: "Saving your family")
                     )
 
-                VStack(spacing: DSSpacing.gapSm) {
+                VStack(spacing: DSSpacing.space8) {
                     Text(
                         AppStrings.onboarding("onboarding.state.joining_title", defaultValue: "Setting up your family")
                     )
-                    .font(.zenMaru(22, relativeTo: .title2))
+                    .font(.zenMaru(DSFont.titleDetail, relativeTo: .title2))
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.center)
 
@@ -43,18 +43,18 @@ struct OnboardingSavingView: View {
                                 defaultValue: "Creating your family and adding the selected Guides..."
                             )
                     )
-                    .font(.zenMaruRegular(15, relativeTo: .body))
-                    .foregroundStyle(Color.onboardingSecondaryText)
+                    .font(.zenMaru(DSFont.body, relativeTo: .body))
+                    .foregroundStyle(DSColor.inkSecondary)
                     .multilineTextAlignment(.center)
                 }
             }
             .frame(maxWidth: OnboardingLayout.contentMaxWidth)
-            .padding(.horizontal, OnboardingLayout.screenMargin)
+            .padding(.horizontal, DSSpacing.space24)
 
             Spacer()
         }
-        .padding(.horizontal, OnboardingLayout.screenMargin)
-        .background(Color.onboardingSurface)
+        .padding(.horizontal, DSSpacing.space24)
+        .background(DSColor.surfacePage)
         .accessibilityElement(children: .contain)
     }
 }
@@ -68,17 +68,17 @@ struct OnboardingCompletionView: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(spacing: DSSpacing.gapXl) {
+                VStack(spacing: DSSpacing.space24) {
                     Image(systemName: "checkmark.circle.fill")
-                        .parentodoFont(64)
-                        .foregroundStyle(Color.onboardingPrimaryActionBackground)
+                        .symbolFont(64)
+                        .foregroundStyle(DSColor.fillPrimary)
                         .accessibilityHidden(true)
 
-                    VStack(spacing: DSSpacing.gapSm) {
+                    VStack(spacing: DSSpacing.space8) {
                         Text(
                             AppStrings.onboarding("onboarding.completion.title", defaultValue: "Your family is ready")
                         )
-                        .font(.zenMaru(24, relativeTo: .title2))
+                        .font(.zenMaru(DSFont.titleDetail, relativeTo: .title2))
                         .foregroundStyle(.primary)
                         .multilineTextAlignment(.center)
 
@@ -93,8 +93,8 @@ struct OnboardingCompletionView: View {
                                     defaultValue: "Your family is ready to use."
                                 )
                         )
-                        .font(.zenMaruRegular(15, relativeTo: .body))
-                        .foregroundStyle(Color.onboardingSecondaryText)
+                        .font(.zenMaru(DSFont.body, relativeTo: .body))
+                        .foregroundStyle(DSColor.inkSecondary)
                         .multilineTextAlignment(.center)
 
                         Text(
@@ -105,15 +105,15 @@ struct OnboardingCompletionView: View {
                                 guideCount
                             )
                         )
-                        .font(.zenMaruMedium(15, relativeTo: .body))
-                        .foregroundStyle(Color.onboardingPrimaryActionBackground)
+                        .font(.zenMaru(DSFont.body, relativeTo: .body))
+                        .foregroundStyle(DSColor.fillPrimary)
                         .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: OnboardingLayout.contentMaxWidth)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.horizontal, OnboardingLayout.screenMargin)
-                .padding(.top, DSSpacing.gapXl)
+                .padding(.horizontal, DSSpacing.space24)
+                .padding(.top, DSSpacing.space24)
             }
 
             OnboardingBottomBar(
@@ -122,6 +122,6 @@ struct OnboardingCompletionView: View {
                 action: onContinue
             )
         }
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
     }
 }

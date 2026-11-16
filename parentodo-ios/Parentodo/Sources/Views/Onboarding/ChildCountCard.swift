@@ -21,12 +21,12 @@ struct ChildCountCard: View {
                 compactCard
             }
         }
-        .background(Color.onboardingSurfaceElevated)
-        .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.cardCornerRadius))
+        .background(DSColor.surfacePage)
+        .clipShape(RoundedRectangle(cornerRadius: DSRadius.surface))
         .overlay(
-            RoundedRectangle(cornerRadius: OnboardingLayout.cardCornerRadius)
+            RoundedRectangle(cornerRadius: DSRadius.surface)
                 .stroke(
-                    isSelected ? Color.onboardingSelectionBorder : .clear,
+                    isSelected ? DSColor.strokeSelection : .clear,
                     lineWidth: 2
                 )
         )
@@ -42,14 +42,14 @@ struct ChildCountCard: View {
             .accessibilityHidden(true)
 
             cardLabel
-                .padding(.trailing, DSSpacing.componentPaddingXLg)
-                .padding(.bottom, DSSpacing.componentPaddingXLg)
+                .padding(.trailing, DSSpacing.space24)
+                .padding(.bottom, DSSpacing.space24)
         }
         .frame(minHeight: OnboardingLayout.childCardImageHeight)
     }
 
     private var stackedCard: some View {
-        VStack(spacing: DSSpacing.gapSm) {
+        VStack(spacing: DSSpacing.space8) {
             IllustrationImageView(
                 assetName: imageAssetName,
                 fallbackVariant: illustration,
@@ -61,13 +61,13 @@ struct ChildCountCard: View {
             cardLabel
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(DSSpacing.componentPaddingYMd)
+        .padding(DSSpacing.space12)
     }
 
     private var cardLabel: some View {
         Text(label)
-            .font(.zenMaru(20, relativeTo: .title3))
-            .foregroundStyle(Color.onboardingPhotoInk)
+            .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
+            .foregroundStyle(DSColor.inkOnPhoto)
             .multilineTextAlignment(.trailing)
             .fixedSize(horizontal: false, vertical: true)
     }

@@ -28,26 +28,26 @@ struct ProfileInputRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
+        VStack(alignment: .leading, spacing: DSSpacing.space8) {
             inputField
-                .font(.zenMaru(16, relativeTo: .body))
-                .foregroundStyle(Color.onboardingHeadingText)
+                .font(.zenMaru(DSFont.body, relativeTo: .body))
+                .foregroundStyle(DSColor.inkHeading)
                 .multilineTextAlignment(.center)
                 .textInputAutocapitalization(.words)
                 .autocorrectionDisabled()
                 .submitLabel(.next)
-                .padding(.horizontal, DSSpacing.componentPaddingXSm)
+                .padding(.horizontal, DSSpacing.space12)
                 .frame(maxWidth: .infinity, minHeight: DSControlHeight.field)
                 .overlay(
-                    RoundedRectangle(cornerRadius: DSRadius.controlLg)
+                    RoundedRectangle(cornerRadius: DSRadius.control)
                         .stroke(
                             errorMessage == nil
-                                ? Color.onboardingBorder
-                                : Color.onboardingError,
+                                ? DSColor.strokeControl
+                                : DSColor.inkAccent,
                             lineWidth: errorMessage == nil ? 1 : 2
                         )
                 )
-                .clipShape(RoundedRectangle(cornerRadius: DSRadius.controlLg))
+                .clipShape(RoundedRectangle(cornerRadius: DSRadius.control))
                 .accessibilityLabel(
                     label + ", " + AppStrings.onboarding("onboarding.field.required", defaultValue: "required")
                 )

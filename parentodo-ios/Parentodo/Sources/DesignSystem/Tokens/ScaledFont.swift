@@ -15,7 +15,16 @@ struct ScaledSystemFontModifier: ViewModifier {
 }
 
 extension View {
-    func parentodoFont(_ size: CGFloat, weight: Font.Weight = .regular) -> some View {
+    func symbolFont(_ size: CGFloat, weight: Font.Weight = .regular) -> some View {
         modifier(ScaledSystemFontModifier(size: size, weight: weight))
+    }
+}
+
+extension Font {
+    static func zenMaru(
+        _ role: DSFontConfig,
+        relativeTo textStyle: Font.TextStyle = .body
+    ) -> Font {
+        .custom(DSFontConfig.postScriptName(from: role.weight), size: role.size, relativeTo: textStyle)
     }
 }

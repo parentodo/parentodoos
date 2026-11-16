@@ -18,6 +18,7 @@ excluded:
   - .build
   - DerivedData
   - Pods
+  - Parentodo/Sources/DesignSystem/Tokens/DSColor.swift  # generated from tokens/tokens.json; exceeds file_length
 
 # =============================================================================
 # Opt-in Rules (not enabled by default, but required here)
@@ -214,6 +215,19 @@ custom_rules:
       Fix: Add the color to Assets.xcassets as a Color Set, then use Color("colorName").
       Or define in a DesignSystem enum: extension Color { static let brand = Color("brand") }
     severity: warning
+
+  # ---------------------------------------------------------------------------
+  # Style: Views take colors from DSColor roles, never raw hex
+  # ---------------------------------------------------------------------------
+  no_raw_hex_color_in_views:
+    name: "No Color(hex:) / UIColor(hex:) in Views"
+    regex: '\b(UI)?Color\(hex:'
+    message: |
+      [LINT:NO_RAW_HEX_COLOR] Use a DSColor role from tokens/tokens.json.
+      Fix: add the role to tokens/tokens.json, run 'node scripts/tools/generate-tokens.js', then use DSColor.<role>.
+      Why: tokens.json is the single color path; a hex literal in a View drifts from Figma.
+    severity: error
+    included: ".*Views/.*\\.swift$"
 
   # ---------------------------------------------------------------------------
   # Style: No magic numbers (except common constants)
