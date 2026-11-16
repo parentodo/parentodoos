@@ -202,7 +202,11 @@ test("passes a multi-line literal inside a localization call and a Siri key pass
   const root = fixture(t, {
     files: { "App/Flow.swift": swift },
     home: { "home.title": TITLE },
-    siri: { en: '"January" = "January";\n"February" = "February";', ja: '"January" = "1月";\n"February" = "2月";' },
+    siri: {
+      en: '"January" = "January";\n"February" = "February";',
+      ja: '"January" = "1月";\n"February" = "2月";',
+      ko: '"January" = "1월";\n"February" = "2월";',
+    },
   });
   const { code, output } = run(root, { userTextFiles: ["App/Flow.swift"], allowlist: [] });
   assert.equal(code, 0, output);
@@ -220,7 +224,11 @@ test("resolves a ParameterSummary key with its parameters spelled ${name}", (t) 
   const swift = 'static var parameterSummary: some ParameterSummary {\n    Summary("Add \\(\\.$request)", table: "Siri")\n}';
   const root = fixture(t, {
     files: { "App/Intent.swift": swift },
-    siri: { en: '"Add ${request}" = "Add ${request}";', ja: '"Add ${request}" = "${request}を追加";' },
+    siri: {
+      en: '"Add ${request}" = "Add ${request}";',
+      ja: '"Add ${request}" = "${request}を追加";',
+      ko: '"Add ${request}" = "${request} 추가";',
+    },
   });
   const { code, output } = run(root, { userTextFiles: ["App/Intent.swift"], allowlist: [] });
   assert.equal(code, 0, output);
@@ -234,7 +242,11 @@ test("fails when a ParameterSummary or an AppShortcut shortTitle reads Localizab
   ].join("\n");
   const root = fixture(t, {
     files: { "App/Intent.swift": swift },
-    siri: { en: '"Open ParenTodo" = "Open ParenTodo";', ja: '"Open ParenTodo" = "ParenTodoを開く";' },
+    siri: {
+      en: '"Open ParenTodo" = "Open ParenTodo";',
+      ja: '"Open ParenTodo" = "ParenTodoを開く";',
+      ko: '"Open ParenTodo" = "ParenTodo 열기";',
+    },
   });
   const { code, output } = run(root, { userTextFiles: ["App/Intent.swift"], allowlist: [] });
   assert.equal(code, 1);
@@ -268,4 +280,44 @@ test("one literal can back two fallback entries", (t) => {
   ];
   const { code, output } = run(root, { userTextFiles: ["Store/Pair.swift"], allowlist });
   assert.equal(code, 0, output);
+});
+
+function catalog(root, name, sourceLanguage, strings) {
+  fs.writeFileSync(
+    path.join(root, `parentodo-ios/Parentodo/Resources/${name}.xcstrings`),
+    JSON.stringify({ sourceLanguage, strings, version: "1.0" })
+  );
+}
+
+test("fails when a catalog's sourceLanguage is not en or an entry lacks en or ko", (t) => {
+  const root = fixture(t, { home: { "home.title": entry({ ja: "タイトル", ko: "제목" }), "home.ok": TITLE } });
+  catalog(root, "AppShortcuts", "ko", { "${applicationName} 열기": entry({ en: "Open ${applicationName}", ja: "${applicationName}を開く" }) });
+  const { code, output } = run(root);
+  assert.equal(code, 1);
+  assert.match(output, /AppShortcuts\.xcstrings — sourceLanguage is ko; every catalog must use en/);
+  assert.match(output, /Home\/home\.title — no en value/);
+  assert.match(output, /AppShortcuts\/\$\{applicationName\} 열기 — no ko value/);
+  assert.match(output, /3 problem/);
+});
+
+test("resolves AppShortcut phrases in AppShortcuts with tokens spelled ${name}", (t) => {
+  const swift = [
+    "AppShortcut(",
+    "    intent: OpenIntent(),",
+    '    phrases: ["\\(.applicationName) 열기", "\\(.applicationName) 실행"],',
+    '    shortTitle: LocalizedStringResource("Open", table: "Siri"),',
+    '    systemImageName: "house"',
+    ")",
+  ].join("\n");
+  const root = fixture(t, {
+    files: { "App/Shortcuts.swift": swift },
+    siri: { en: '"Open" = "Open";', ja: '"Open" = "開く";', ko: '"Open" = "열기";' },
+  });
+  catalog(root, "AppShortcuts", "en", {
+    "${applicationName} 열기": entry({ en: "Open ${applicationName}", ja: "${applicationName}を開く", ko: "${applicationName} 열기" }),
+  });
+  const { code, output } = run(root, { userTextFiles: ["App/Shortcuts.swift"], allowlist: [] });
+  assert.equal(code, 1);
+  assert.match(output, /Shortcuts\.swift:3: AppShortcuts\/\$\{applicationName\} 실행 — no entry in AppShortcuts\.xcstrings/);
+  assert.match(output, /1 problem/);
 });

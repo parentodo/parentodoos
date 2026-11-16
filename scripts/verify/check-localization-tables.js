@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // Usage: node scripts/verify/check-localization-tables.js
-// Fails when a key used in code is missing from its table, when a table entry has no ja value,
-// when a .strings table lacks a key in one language, when a translation drops a format argument,
+// Fails when a key used in code is missing from its table, when a catalog's sourceLanguage is not en,
+// when a table entry lacks an en, ja or ko value, when a .strings table lacks a key in one language, when a translation drops a format argument,
 // or when a file in USER_TEXT_FILES ships an English literal outside a localization call.
 
 const fs = require("node:fs");
 const path = require("node:path");
 
 const DEFAULT_ROOT = path.resolve(__dirname, "../..");
-const REQUIRED_LANGUAGE = "ja";
+const SOURCE_LANGUAGE = "en";
+const REQUIRED_LANGUAGES = ["en", "ja", "ko"];
 const STRINGS_TABLES = ["Siri"];
 
 const ACCESSOR_TABLE = {
@@ -94,7 +95,6 @@ const GUIDE_DEFECT = "bundled Guide JSON defect; normal input never produces it"
 const FIELD_NAMES = "names internal field keys; normal input never produces it";
 const UNKNOWN_VALUE = "rejects a raw field value the app never writes; normal input never produces it";
 const MODEL_FACING = "model-facing tool instruction; only intent titles and dialogs are localized";
-const SPOKEN_PHRASE = "Siri trigger phrase; per-language phrases belong in AppShortcuts.xcstrings, tracked as a follow-up";
 const NEVER_THROWN = "legacy error type kept for a type reference; nothing throws it";
 
 // Defaults passed separately from a computed key. `key` names the entry whose en value must equal the literal.
@@ -172,9 +172,6 @@ const INTERNAL_LITERALS = [
   { file: "App/CaptureExactTodoToolIntent.swift", literal: "The task or appointment title in the person's own words.", reason: MODEL_FACING },
   { file: "App/CaptureExactTodoToolIntent.swift", literal: "The exact calendar day the person named. Do not add a time.", reason: MODEL_FACING },
   { file: "App/OpenParentodoIntent.swift", literal: "Opens ParenTodo. Does not add, change, or save a Todo.", reason: MODEL_FACING },
-  ...["에 할 일 추가", "에 일정 추가", "에 투두 추가", "에 투두 추가하고 싶어", "에 할 일 추가하고 싶어", "에 일정 추가하고 싶어", "에 할 일 잡아줘", "에 투두 잡아줘", "에 일정 잡아줘", " 열기", " 실행"].map(
-    (literal) => ({ file: "App/ParentodoAppShortcuts.swift", literal, reason: SPOKEN_PHRASE })
-  ),
   { file: "Store/FamilyDataStoreActor.swift", literal: "FamilyDataStore", reason: "NSError domain" },
   { file: "Repositories/TodoRepository.swift", literal: "TodoRepository", reason: "NSError domain" },
   { file: "Store/FamilyDataStoreCustomTodoCreation.swift", literal: "FamilyDataStore", reason: "NSError domain" },
@@ -260,7 +257,12 @@ function loadTables(resources) {
   for (const name of fs.readdirSync(resources)) {
     if (!name.endsWith(".xcstrings")) continue;
     const catalog = JSON.parse(fs.readFileSync(path.join(resources, name), "utf8"));
-    tables.set(name.replace(".xcstrings", ""), { file: name, entries: catalog.strings || {}, languages: [] });
+    tables.set(name.replace(".xcstrings", ""), {
+      file: name,
+      entries: catalog.strings || {},
+      languages: [],
+      sourceLanguage: catalog.sourceLanguage,
+    });
   }
   const lprojs = fs.readdirSync(resources).filter((name) => name.endsWith(".lproj"));
   for (const table of STRINGS_TABLES) {
@@ -296,20 +298,25 @@ function formatArity(value) {
 }
 
 function checkCatalogEntries(tables, problems) {
-  for (const [table, { file, entries, languages }] of tables) {
+  for (const [table, { file, entries, languages, sourceLanguage }] of tables) {
+    if (sourceLanguage !== undefined && sourceLanguage !== SOURCE_LANGUAGE) {
+      problems.push(`${file} — sourceLanguage is ${sourceLanguage}; every catalog must use ${SOURCE_LANGUAGE}, the development region`);
+    }
     for (const [key, entry] of Object.entries(entries)) {
       if (entry.shouldTranslate === false) continue;
       const localizations = entry.localizations || {};
-      for (const language of languages) {
-        if (language !== REQUIRED_LANGUAGE && !localizations[language]) {
-          problems.push(`${table}/${key} — missing from ${language}.lproj/${file}`);
-        }
+      const missing = new Set([...languages, ...REQUIRED_LANGUAGES].filter((language) => {
+        const values = unitValues(localizations[language]);
+        return values.length === 0 || values.some((value) => !value || !value.trim());
+      }));
+      for (const language of missing) {
+        problems.push(
+          languages.length > 0
+            ? `${table}/${key} — missing from ${language}.lproj/${file}`
+            : `${table}/${key} — no ${language} value`
+        );
       }
-      const required = unitValues(localizations[REQUIRED_LANGUAGE]);
-      if (required.length === 0 || required.some((value) => !value || !value.trim())) {
-        problems.push(`${table}/${key} — no ${REQUIRED_LANGUAGE} value`);
-        continue;
-      }
+      if (missing.size > 0) continue;
       const english = unitValues(localizations.en);
       if (english.length === 0) continue;
       const expected = formatArity(english[0]);
@@ -412,6 +419,15 @@ function lineOf(text, index) {
   return text.slice(0, index).split("\n").length;
 }
 
+function closingBracket(code, open) {
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    if (code[i] === "[") depth++;
+    else if (code[i] === "]" && --depth === 0) return i;
+  }
+  return code.length;
+}
+
 function closingParen(code, open) {
   let depth = 0;
   for (let i = open; i < code.length; i++) {
@@ -478,6 +494,17 @@ function checkLocalizedCalls({ where, text, lexed, tables, allKeys, used, proble
     }
   }
   const reported = new Set();
+  const phrases = /\bphrases:\s*\[/g;
+  let list;
+  while ((list = phrases.exec(code)) !== null) {
+    const close = closingBracket(code, list.index + list[0].length - 1);
+    for (const literal of literals.filter((l) => l.start > list.index && l.start < close)) {
+      reported.add(literal);
+      const key = phraseKey(text, literal);
+      used.add(`AppShortcuts/${key}`);
+      lookUp(tables, allKeys, "AppShortcuts", key, `${where}:${literal.line}: AppShortcuts/${key}`, problems);
+    }
+  }
   const implicit = /\bLocalizedStringResource\s*=|\bshortTitle:/g;
   let match;
   while ((match = implicit.exec(code)) !== null) {
@@ -495,6 +522,11 @@ function checkLocalizedCalls({ where, text, lexed, tables, allKeys, used, proble
 // A ParameterSummary key spells each parameter as ${name}: Summary("Add \\(\\.$request)") reads "Add ${request}".
 function summaryKey(text, literal) {
   return unescape(text.slice(literal.start + 1, literal.end - 1).replace(/\\\(\\\.\$(\w+)\)/g, "${$1}"));
+}
+
+// An AppShortcut phrase key spells each token as ${name}: "\\(.applicationName) 열기" reads "${applicationName} 열기".
+function phraseKey(text, literal) {
+  return unescape(text.slice(literal.start + 1, literal.end - 1).replace(/\\\(\.(\w+)\)/g, "${$1}"));
 }
 
 function isProse(value) {
@@ -581,7 +613,7 @@ function main(root = DEFAULT_ROOT, log = console.log, options = {}) {
   }
 
   if (problems.length === 0) {
-    log(`[l10n] ${used.size} references resolve across ${tables.size} tables, every entry has ${REQUIRED_LANGUAGE}`);
+    log(`[l10n] ${used.size} references resolve across ${tables.size} tables, every entry has ${REQUIRED_LANGUAGES.join(", ")}`);
     return 0;
   }
   for (const problem of problems) log(`[l10n] ERROR ${problem}`);
