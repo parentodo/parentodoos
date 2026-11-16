@@ -1078,7 +1078,15 @@ service cloud.firestore {
       return validMember(request.resource.data)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'name', 'gender', 'birth_date', 'birth_civil_date', 'is_born', 'anchors', 'updated_at'
-        ]);
+        ])
+        && keepsBirthCivilDateUnlessBirthDateChanges();
+    }
+
+    function keepsBirthCivilDateUnlessBirthDateChanges() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return !changed.hasAny(['birth_civil_date'])
+        || resource.data.get('birth_civil_date', null) == null
+        || changed.hasAny(['birth_date']);
     }
 
     function validFamilyCreate(familyId, data) {
