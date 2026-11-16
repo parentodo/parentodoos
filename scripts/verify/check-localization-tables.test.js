@@ -78,7 +78,7 @@ test("fails when a translation drops a format argument", (t) => {
   });
   const { code, output } = run(root);
   assert.equal(code, 1);
-  assert.match(output, /home\.count — ja has 0 format argument\(s\), en has 1/);
+  assert.match(output, /home\.count — ja reads no format arguments, en reads %1 integer/);
 });
 
 test("fails when a String(localized:) key has no catalog entry", (t) => {
@@ -147,7 +147,7 @@ test("fails when a Siri.strings translation drops a positional argument", (t) =>
   });
   const { code, output } = run(root);
   assert.equal(code, 1);
-  assert.match(output, /Siri\/For %@ %d\. — ja has 1 format argument\(s\), en has 2/);
+  assert.match(output, /Siri\/For %@ %d\. — ja reads %2 integer, en reads %1 object, %2 integer/);
 });
 
 const SCHEDULER = [
@@ -320,4 +320,45 @@ test("resolves AppShortcut phrases in AppShortcuts with tokens spelled ${name}",
   assert.equal(code, 1);
   assert.match(output, /Shortcuts\.swift:3: AppShortcuts\/\$\{applicationName\} 실행 — no entry in AppShortcuts\.xcstrings/);
   assert.match(output, /1 problem/);
+});
+
+function plural(forms) {
+  return { variations: { plural: Object.fromEntries(Object.entries(forms).map(([form, value]) => [form, unit(value)])) } };
+}
+
+test("accepts plural forms that each read a subset of the arguments", (t) => {
+  const root = fixture(t, {
+    home: {
+      "home.count": {
+        localizations: {
+          en: plural({ one: "One todo", other: "%lld todos" }),
+          ja: plural({ other: "%lld件のTodo" }),
+          ko: plural({ other: "할 일 %lld개" }),
+        },
+      },
+    },
+  });
+  const { code, output } = run(root);
+  assert.equal(code, 0, output);
+});
+
+test("fails when a translation changes an argument's type or position", (t) => {
+  const root = fixture(t, {
+    home: {
+      "home.count": entry({ en: "%1$@ has %2$lld todos", ja: "%1$@は%2$@件", ko: "%2$@의 할 일 %1$lld개" }),
+      "home.plural": {
+        localizations: {
+          en: plural({ one: "One todo", other: "%lld todos" }),
+          ja: plural({ other: "%@件" }),
+          ko: plural({ other: "할 일 %lld개" }),
+        },
+      },
+    },
+  });
+  const { code, output } = run(root);
+  assert.equal(code, 1);
+  assert.match(output, /home\.count — ja reads %1 object, %2 object, en reads %1 object, %2 integer/);
+  assert.match(output, /home\.count — ko reads %1 integer, %2 object, en reads %1 object, %2 integer/);
+  assert.match(output, /home\.plural — ja reads %1 object, en reads %1 integer/);
+  assert.match(output, /3 problem/);
 });

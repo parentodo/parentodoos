@@ -199,7 +199,8 @@ const INTERNAL_LITERALS = [
   ...KEYED_FALLBACKS,
 ];
 
-const FORMAT_SPECIFIER = /%(?:\d+\$)?(?:ll|l)?[@dfsuixX]/g;
+const FORMAT_SPECIFIER = /%(?:(\d+)\$)?(?:ll|l|q|h|hh)?([@dfsuixXc])/g;
+const SPECIFIER_KIND = { "@": "object", d: "integer", i: "integer", u: "integer", x: "integer", X: "integer", c: "integer", f: "double", s: "C string" };
 
 function walk(dir, files = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -293,8 +294,37 @@ function unitValues(localization) {
   return values;
 }
 
-function formatArity(value) {
-  return (value.match(FORMAT_SPECIFIER) || []).length;
+// Maps each argument position a value reads to its kind; unnumbered specifiers take the next position.
+function formatSignature(value) {
+  const signature = new Map();
+  let next = 1;
+  for (const [, position, conversion] of value.replace(/%%/g, "").matchAll(FORMAT_SPECIFIER)) {
+    const index = position ? Number(position) : next++;
+    const kind = SPECIFIER_KIND[conversion];
+    if (signature.has(index) && signature.get(index) !== kind) return { signature, conflict: index };
+    signature.set(index, kind);
+  }
+  return { signature };
+}
+
+function describeSignature(signature) {
+  if (signature.size === 0) return "no format arguments";
+  return [...signature].sort(([a], [b]) => a - b).map(([index, kind]) => `%${index} ${kind}`).join(", ");
+}
+
+// Plural forms of one language may each read a subset of the arguments (en one: "One todo",
+// other: "%lld todos"), so the union of a language's forms is compared with the union of en's.
+function unionSignature(values) {
+  const union = new Map();
+  for (const value of values) {
+    const { signature, conflict } = formatSignature(value);
+    if (conflict !== undefined) return { conflict };
+    for (const [index, kind] of signature) {
+      if (union.has(index) && union.get(index) !== kind) return { conflict: index };
+      union.set(index, kind);
+    }
+  }
+  return { union };
 }
 
 function checkCatalogEntries(tables, problems) {
@@ -319,12 +349,15 @@ function checkCatalogEntries(tables, problems) {
       if (missing.size > 0) continue;
       const english = unitValues(localizations.en);
       if (english.length === 0) continue;
-      const expected = formatArity(english[0]);
+      const expected = unionSignature(english).union;
       for (const [language, localization] of Object.entries(localizations)) {
-        for (const value of unitValues(localization)) {
-          if (formatArity(value) !== expected) {
-            problems.push(`${table}/${key} — ${language} has ${formatArity(value)} format argument(s), en has ${expected}`);
-          }
+        const { union, conflict } = unionSignature(unitValues(localization));
+        if (conflict !== undefined) {
+          problems.push(`${table}/${key} — ${language} reads argument %${conflict} with two different types`);
+        } else if (expected && describeSignature(union) !== describeSignature(expected)) {
+          problems.push(
+            `${table}/${key} — ${language} reads ${describeSignature(union)}, en reads ${describeSignature(expected)}`
+          );
         }
       }
     }
