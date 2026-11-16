@@ -26,6 +26,14 @@ final class ScheduleShiftPinnedChainEndTests: XCTestCase {
         )
     }
 
+    func test_chainMonthShiftOfPinnedDayBeforeMonthEndClampsToShiftedStart() throws {
+        try assertPinnedChainShift(
+            pinned: ("2027-01-30", "2027-01-30"),
+            offset: DateComponents(month: 1),
+            expected: ("2027-02-28", "2027-02-28")
+        )
+    }
+
     func test_chainMonthShiftOfPinnedFebruaryResolvesToStoredWindow() throws {
         let shifted = try shiftPinnedFollower(
             pinned: ("2027-02-01", "2027-02-28"),
