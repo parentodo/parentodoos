@@ -605,6 +605,55 @@ function isDebugOnly(text) {
   return /^\s*#if DEBUG\b/.test(text) && /#endif\s*$/.test(text);
 }
 
+// The call whose open parenthesis is the nearest unclosed one before `index`, with its name
+// (a leading dot kept, so `.order` names an enum case) and its top-level arguments.
+function enclosingCall(code, index) {
+  let depth = 0;
+  for (let i = index - 1; i >= 0; i--) {
+    if (code[i] === ")") depth++;
+    else if (code[i] === "(" && depth-- === 0) {
+      const name = /\.?\w+$/.exec(code.slice(Math.max(0, i - 80), i));
+      if (!name) return null;
+      return { name: name[0], args: topLevelArguments(code, i, closingParen(code, i)) };
+    }
+  }
+  return null;
+}
+
+function topLevelArguments(code, open, close) {
+  const args = [];
+  let depth = 0;
+  let start = open + 1;
+  for (let i = open + 1; i < close; i++) {
+    if ("([{".includes(code[i])) depth++;
+    else if (")]}".includes(code[i])) depth--;
+    else if (code[i] === "," && depth === 0) {
+      args.push({ start, end: i, text: code.slice(start, i).trim() });
+      start = i + 1;
+    }
+  }
+  args.push({ start, end: close, text: code.slice(start, close).trim() });
+  return args;
+}
+
+// A DS control draws the icon inside one element that speaks its own label: DSButton's icon:
+// beside an accessibilityLabel: or a title, and DSSectionHeader's .order(icon, DSAction(title, ...)).
+function isLabelledControlIcon(code, imageStart) {
+  const call = enclosingCall(code, imageStart);
+  if (!call) return false;
+  const index = call.args.findIndex((arg) => arg.start <= imageStart && imageStart < arg.end);
+  if (index < 0) return false;
+  const arg = call.args[index].text;
+  if (call.name === "DSButton" && /^icon:\s*Image\(/.test(arg)) {
+    const others = call.args.filter((_, i) => i !== index).map((a) => a.text);
+    return others.some((a) => /^accessibilityLabel:/.test(a)) || (index > 0 && !/^\w+:/.test(call.args[0].text));
+  }
+  if (call.name === ".order" && index === 0 && /^Image\(/.test(arg)) {
+    return call.args.length === 2 && /^DSAction\(/.test(call.args[1].text);
+  }
+  return false;
+}
+
 function checkImageLabels({ where, text, lexed, problems }) {
   const { code } = lexed;
   NAMED_IMAGE.lastIndex = 0;
@@ -613,6 +662,7 @@ function checkImageLabels({ where, text, lexed, problems }) {
     const open = match.index + match[0].indexOf("(");
     const chain = modifierChain(code, closingParen(code, open));
     if (chain.includes("accessibilityHidden") || chain.includes("accessibilityLabel")) continue;
+    if (isLabelledControlIcon(code, match.index)) continue;
     problems.push(
       `${where}:${lineOf(text, match.index)}: ${text.slice(match.index, closingParen(code, open) + 1).replace(/\s+/g, " ")} ` +
         "has no accessibilityHidden or accessibilityLabel, so VoiceOver reads its name — hide it or give it a localized label"
