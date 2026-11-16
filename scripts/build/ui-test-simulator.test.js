@@ -16,6 +16,7 @@ const poolId = "CCCCCCCC-1111-2222-3333-444444444444";
 const third = "DDDDDDDD-1111-2222-3333-444444444444";
 const pool = { ...pro, udid: poolId, name: "Pool iPhone 12 A" };
 const other = (udid) => ({ ...pro, udid, name: "iPhone Duo", deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo" });
+const wrongType = (udid) => ({ ...pro, udid, name: "iPhone 16 Pro", deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro" });
 
 // viewer: true passes at once, false never passes, a number N fails N times and then passes,
 // "afterBoot" passes only once the device was booted again (Simulator.app was launched after its boot).
@@ -99,11 +100,19 @@ test("prepare passes the target device name to the viewer check", (t) => {
 });
 
 test("a wrong-type or unknown UDID is refused", (t) => {
-  const run = fixture(t, [pro, other(duo)]);
+  const run = fixture(t, [pro, wrongType(duo)]);
   assert.equal(run("select", duo).status, 2);
   assert.equal(run("prepare", duo).status, 2);
   assert.equal(run("destination", `platform=iOS Simulator,id=${duo}`).status, 2);
   assert.equal(run("prepare", third).status, 2);
+});
+
+test("an iPhone Duo is accepted when named by UDID, and select with no UDID still picks the iPhone 12", (t) => {
+  const run = fixture(t, [pro, other(duo)]);
+  assert.equal(run("select", duo).stdout.trim(), duo);
+  assert.equal(run("destination", `platform=iOS Simulator,id=${duo}`).stdout.trim(), duo);
+  assert.equal(run("prepare", duo).stdout.trim(), duo);
+  assert.equal(run("select").stdout.trim(), id);
 });
 
 test("prepare refuses an unattached viewer even when the correct simulator is booted", (t) => {

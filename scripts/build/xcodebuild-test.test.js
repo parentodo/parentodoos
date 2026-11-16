@@ -299,7 +299,7 @@ test("a UI run without a single destination names the iPhone 12 requirement", ()
   );
   const result = run(root, ["-only-testing:ParentodoUITests/HomeTodoExpansionUITests"]);
   assert.equal(result.status, 2);
-  assert.match(result.stderr, /iPhone 12-type simulator/);
+  assert.match(result.stderr, /iPhone 12-type or iPhone Duo simulator/);
   assert.doesNotMatch(result.stderr, /iPhone 18 Pro/);
 });
 
