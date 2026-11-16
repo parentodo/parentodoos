@@ -36,13 +36,50 @@ test("every window the fixed resolver writes is already inclusive", () => {
   }
 });
 
-test("a pinned Guide intent that mirrors the exclusive end moves with it", () => {
+test("a pinned Guide window is reported and never rewritten, whatever its end", () => {
   const intent = { kind: "pinned", start: "2027-03-01", end: "2027-04-01", precision: "month" };
   const result = classifyGuideWindowEnd(guideTodo({
     schedule_rule: { distance: {}, window_duration: { month: 1 } },
     window_start: "2027-03-01", window_end: "2027-04-01", shift_intent: intent,
   }));
-  assert.deepEqual(result.fields, { window_end: "2027-03-31", shift_intent: { ...intent, end: "2027-03-31" } });
+  assert.deepEqual(result, { kind: "pinned" });
+});
+
+const waitlistRule = { calendar: "gregorian", distance: { month: 2 }, target: null, window_duration: { month: 1 } };
+const shiftedWaitlist = (offset, window_start, window_end) => guideTodo({
+  schedule_rule: waitlistRule, window_start, window_end, shift_intent: { kind: "relativeOffset", offset },
+});
+const birth = (date) => new Date(`${date}T12:00:00.000Z`);
+
+for (const { born, offset, start, inclusiveEnd, exclusiveEnd } of [
+  { born: "2026-01-30", offset: { day: 1 }, start: "2026-03-31", inclusiveEnd: "2026-04-30", exclusiveEnd: "2026-05-01" },
+  { born: "2026-01-29", offset: { day: 7 }, start: "2026-04-05", inclusiveEnd: "2026-05-05", exclusiveEnd: "2026-05-06" },
+]) {
+  test(`a day-shifted month window (born ${born}, ${JSON.stringify(offset)}) is judged against its anchor`, () => {
+    assert.deepEqual(classifyGuideWindowEnd(shiftedWaitlist(offset, start, inclusiveEnd), birth(born)), { kind: "inclusive" });
+    assert.deepEqual(
+      classifyGuideWindowEnd(shiftedWaitlist(offset, start, exclusiveEnd), birth(born)),
+      { kind: "exclusive", fields: { window_end: inclusiveEnd } },
+    );
+  });
+}
+
+test("a shifted window without an anchor, or whose start the anchor does not explain, is unmatched", () => {
+  const todo = shiftedWaitlist({ day: 1 }, "2026-03-31", "2026-04-30");
+  assert.deepEqual(classifyGuideWindowEnd(todo), { kind: "unmatched" });
+  assert.deepEqual(classifyGuideWindowEnd(todo, birth("2026-01-29")), { kind: "unmatched" });
+});
+
+test("an offset whose components are all zero is checked by content, like an unshifted window", () => {
+  const zero = { year: 0, month: 0, week_of_year: 0, day: 0 };
+  const todo = guideTodo({ window_start: "2027-03-01", window_end: "2027-03-08", shift_intent: { kind: "relativeOffset", offset: zero } });
+  assert.deepEqual(classifyGuideWindowEnd(todo), { kind: "exclusive", fields: { window_end: "2027-03-07" } });
+});
+
+test("the create trigger leaves a shifted window alone because it has no anchor", async () => {
+  const snapshot = fakeSnapshot(shiftedWaitlist({ day: 1 }, "2026-03-31", "2026-04-30"));
+  assert.equal((await normalizeCreatedGuideTodo(snapshot)).kind, "unmatched");
+  assert.deepEqual(snapshot.writes, []);
 });
 
 test("custom Todos, month portions, single days and hand-pinned windows are left alone", () => {
