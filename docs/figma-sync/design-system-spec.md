@@ -89,7 +89,7 @@ Figma 의 표면·캡슐·아이콘 선은 채움과 같은 색의 브러시 선
 명세 규칙:
 
 1. **레이아웃 크기는 노드 크기다.** 펠트 가장자리는 레이아웃 바깥으로 그린다(`overlay`/`background` 의 음수 패딩). 행 높이, 간격, 히트 영역은 노드 값을 따른다.
-2. **펠트는 공용 효과 하나로 그린다.** 화면 코드가 직접 그리지 않는다(상위 결정 2026-11-15). 표면·캡슐 컴포넌트가 `FeltSurface(color, cornerRadius, brushWidth, shadow)` 값 하나로 적용한다. 구현은 9-slice 타일이다. 흩뿌림 알고리즘으로 스타일마다 한 번 래스터화해 캐시하고 가운데를 타일로 늘린다. 바깥 점은 거리에 따라 옅어지고, 그림자는 펠트 모양을 따라 드리운다 [D D-28]. 프로토타입: `ParentodoTests/RenderTests/FeltEdgePrototypeRenderTests.swift`.
+2. **펠트는 공용 효과 하나로 그린다.** 화면 코드가 직접 그리지 않는다(상위 결정 2026-11-15). 표면·캡슐 컴포넌트가 `FeltSurface(color:shape:brushWidth:shadow:)` 값 하나를 `.feltSurface(_:)` 로 적용한다. 구현은 9-slice 타일이다. 흩뿌림 알고리즘으로 스타일마다 한 번 래스터화해 캐시하고 가운데를 타일로 늘린다. 바깥 점은 거리에 따라 옅어지고, 그림자는 펠트 모양을 따라 드리운다 [D D-28]. 구현: `DesignSystem/Components/FeltSurface.swift`, `FeltTile.swift`. 검증: `ParentodoTests/RenderTests/FeltSurface*Tests.swift`.
 3. 컴포넌트별 브러시 폭은 각 컴포넌트 표의 "펠트" 열을 따른다.
 4. Frame 204 의 버튼·토글·체크·입력 필드에는 브러시가 없다. 화면 프레임에는 있다. 상위 결정(2026-11-15)에 따라 화면 프레임의 펠트를 따른다. 따라서 캡슐 버튼에도 펠트를 적용한다.
 

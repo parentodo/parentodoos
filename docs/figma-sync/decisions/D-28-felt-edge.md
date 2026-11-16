@@ -9,7 +9,7 @@
 
 ### 비교한 구현
 
-`ParentodoTests/RenderTests/FeltEdgePrototypeRenderTests.swift` 가 세 구현으로 두 장면을 그린다. 장면은 onboarding01 하단 바(`1:4069`)와 main 「リスケ」 카드(`1:5213`)다. 기하는 셋 다 같다. 레이아웃은 노드 크기이고, 단색 영역은 w/6, 알갱이 띠는 w/6~w/2 다. 실행은 iPhone 12 시뮬레이터(iOS 26.3.1, x86_64)에서 `scripts/build/xcodebuild-test.sh` 로 했다.
+프로토타입(테스트 전용 `FeltEdgePrototypeRenderTests.swift`, 현재는 삭제됨)이 세 구현으로 두 장면을 그렸다. 채택한 구현은 `DesignSystem/Components/FeltSurface.swift` 이고 같은 장면을 `ParentodoTests/RenderTests/FeltSurfaceRenderTests.swift` 가 그린다. 장면은 onboarding01 하단 바(`1:4069`)와 main 「リスケ」 카드(`1:5213`)다. 기하는 셋 다 같다. 레이아웃은 노드 크기이고, 단색 영역은 w/6, 알갱이 띠는 w/6~w/2 다. 실행은 iPhone 12 시뮬레이터(iOS 26.3.1, x86_64)에서 `scripts/build/xcodebuild-test.sh` 로 했다.
 
 | 구현 | 방식 | 보이는 범위 (기준 337x64.5) | 모양 | 10개 표면 화면 렌더 중앙값 (2차 / 3차 실행) |
 |------|------|------------------------------|------|----------------------------|
