@@ -67,6 +67,11 @@ function precisionForWindowDuration(windowDuration) {
   return days > 0 ? "period" : "day";
 }
 
+function shiftInclusiveEnd(end, offset, shiftedStart) {
+  const shifted = addDays(addCalendarComponents(addDays(end, 1), offset), -1);
+  return shifted < shiftedStart ? shiftedStart : shifted;
+}
+
 function resolveWindow(anchorDate, scheduleRule, deltaDays = 0) {
   const base = alignTarget(addComponents(anchorDate, scheduleRule.distance || {}), scheduleRule.target);
   const duration = scheduleRule.windowDuration || scheduleRule.window_duration;
@@ -87,14 +92,13 @@ function resolveWindow(anchorDate, scheduleRule, deltaDays = 0) {
       end = addDays(end, dayShift);
     }
   } else {
-    if (duration && typeof duration === "object") {
-      const pastEnd = addComponents(base, duration);
-      end = pastEnd > base ? addDays(pastEnd, -1) : base;
-    }
+    let pastEnd = duration && typeof duration === "object" ? addComponents(base, duration) : null;
     if (deltaDays) {
-      start = typeof deltaDays === "object" ? addCalendarComponents(start, deltaDays) : addDays(start, deltaDays);
-      end = typeof deltaDays === "object" ? addCalendarComponents(end, deltaDays) : addDays(end, deltaDays);
+      const shift = (date) => (typeof deltaDays === "object" ? addCalendarComponents(date, deltaDays) : addDays(date, deltaDays));
+      start = shift(start);
+      pastEnd = pastEnd && shift(pastEnd);
     }
+    end = pastEnd && pastEnd > start ? addDays(pastEnd, -1) : start;
   }
   return {
     window_start: isoDateString(start),
@@ -176,6 +180,7 @@ function addCalendarComponents(date, components = {}) {
 
 
 module.exports = {
+  shiftInclusiveEnd,
   addCalendarComponents,
   componentsValue,
   addComponents,

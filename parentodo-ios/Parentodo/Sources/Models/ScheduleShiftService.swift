@@ -31,6 +31,19 @@ private struct ScheduleValidatedShiftOffset {
         }
         return CivilDatePolicy.format(shifted)
     }
+
+    func applying(toWindowEnd end: String, shiftedStart: String) throws -> String {
+        let endDate = try ScheduleShiftService.dateOnlyPayload(from: end, field: "windowEnd")
+        let startDate = try ScheduleShiftService.dateOnlyPayload(from: shiftedStart, field: "windowStart")
+        guard let shifted = components.applyingAsSingleTodoOffset(
+            toWindowEnd: endDate,
+            shiftedStart: startDate,
+            calendar: ScheduleResolver.gregorianCalendar
+        ) else {
+            throw ScheduleShiftService.ShiftValidationError.invalidDatePayload(field: "windowEnd", value: end)
+        }
+        return CivilDatePolicy.format(shifted)
+    }
 }
 
 /// Pure-function engine for shifting todo schedules.
@@ -172,7 +185,10 @@ enum ScheduleShiftService {
         switch intent {
         case .pinned:
             shifted.windowStart = try validatedOffset.applying(to: target.windowStart, field: "windowStart")
-            shifted.windowEnd = try validatedOffset.applying(to: target.windowEnd, field: "windowEnd")
+            shifted.windowEnd = try validatedOffset.applying(
+                toWindowEnd: target.windowEnd,
+                shiftedStart: shifted.windowStart
+            )
             shifted.shiftIntent = try pinnedIntent(for: shifted)
         case .relative:
             let resolvedIntent = try shiftSoloIntent(
@@ -338,6 +354,10 @@ extension ScheduleShiftService {
     static func addOffset(_ offset: DateComponents, to dateString: String, field: String = "date") throws -> String {
         let validatedOffset = try ScheduleValidatedShiftOffset(offset)
         return try validatedOffset.applying(to: dateString, field: field)
+    }
+
+    static func addOffset(_ offset: DateComponents, toWindowEnd end: String, shiftedStart: String) throws -> String {
+        try ScheduleValidatedShiftOffset(offset).applying(toWindowEnd: end, shiftedStart: shiftedStart)
     }
 }
 

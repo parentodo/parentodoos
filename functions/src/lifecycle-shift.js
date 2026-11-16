@@ -4,6 +4,7 @@ const {
   isoDateString,
   isStrictCivilDate,
   resolveWindow,
+  shiftInclusiveEnd,
 } = require("./lifecycle-dates");
 const { toDate } = require("./lifecycle-retention");
 
@@ -193,7 +194,7 @@ function planChainShiftCommit({
       end = new Date(`${chainIntent.window_end}T12:00:00.000Z`);
     } else if (chainIntent.kind === "relativeOffset") {
       start = addCalendarComponents(currentStart, chainIntent.offset);
-      end = addCalendarComponents(currentEnd, chainIntent.offset);
+      end = shiftInclusiveEnd(currentEnd, chainIntent.offset, start);
     }
     let resultingIntent = chainIntent;
     if (chainIntent.kind === "pinned") {
