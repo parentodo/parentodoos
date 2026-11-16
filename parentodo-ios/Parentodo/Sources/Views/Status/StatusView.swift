@@ -6,14 +6,14 @@ struct StatusView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(spacing: 20) {
+            LazyVStack(spacing: DSSpacing.space20) {
                 // Inline title (Figma: ~20pt, not iOS large NavigationTitle)
                 Text(AppStrings.home("status.title", defaultValue: "Completion Status"))
                     .font(.zenMaru(DSFont.titlePage, relativeTo: .title3))
                     .foregroundColor(DSColor.inkHeading)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 24)
-                    .padding(.top, 8)
+                    .padding(.horizontal, DSSpacing.space24)
+                    .padding(.top, DSSpacing.space8)
 
                 // Period filter tabs (Figma: 全期間 / 今年 / 今月 / 今週)
                 HStack(spacing: 0) {
@@ -29,7 +29,7 @@ struct StatusView: View {
                                         : DSColor.inkSecondary
                                 )
                                 .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
+                                .padding(.vertical, DSSpacing.space8)
                                 .background(
                                     Capsule()
                                         .fill(selectedPeriod == period ? DSColor.fillMuted : Color.clear)
@@ -42,7 +42,7 @@ struct StatusView: View {
                 }
 
                 // Progress ring
-                VStack(spacing: 12) {
+                VStack(spacing: DSSpacing.space12) {
                     ZStack {
                         Circle()
                             .stroke(Color.gray.opacity(0.15), lineWidth: 12)
@@ -82,14 +82,14 @@ struct StatusView: View {
                         value: "\(store.completedCount(for: selectedPeriod))/\(store.totalCount(for: selectedPeriod))",
                         identifier: "status-completed-value"
                     )
-                    Divider().padding(.leading, 16)
+                    Divider().padding(.leading, DSSpacing.space16)
                     StatRow(
                         label: AppStrings.home("status.archived_todos", defaultValue: "Archived Todos"),
                         value: "\(store.deletedCount(for: selectedPeriod))/\(store.totalCount(for: selectedPeriod))",
                         identifier: "status-archived-value"
                     )
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DSSpacing.space16)
 
                 // Member stats with progress bars
                 VStack(spacing: 0) {
@@ -107,7 +107,7 @@ struct StatusView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DSSpacing.space16)
 
                 // Guide stats
                 VStack(spacing: 0) {
@@ -122,9 +122,9 @@ struct StatusView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DSSpacing.space16)
             }
-            .padding(.bottom, 32)
+            .padding(.bottom, DSSpacing.space32)
         }
         .background(DSColor.surfacePage)
     }
@@ -145,7 +145,7 @@ private struct GuideStatRow: View {
     let stat: (completed: Int, total: Int)
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: DSSpacing.space12) {
             GuideGlyphIcon(guideId: guide.id, size: 20)
                 .frame(width: 32, height: 32)
 
@@ -160,8 +160,8 @@ private struct GuideStatRow: View {
                 .foregroundColor(DSColor.inkSecondary)
                 .accessibilityIdentifier("status-guide-value-\(guide.id)")
         }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 8)
+        .padding(.vertical, DSSpacing.space10)
+        .padding(.horizontal, DSSpacing.space8)
     }
 }
 
@@ -183,7 +183,7 @@ struct StatRow: View {
                 .foregroundColor(DSColor.inkSecondary)
                 .accessibilityIdentifier(identifier)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, DSSpacing.space16)
         .padding(.vertical, 14)
     }
 }
@@ -203,10 +203,10 @@ struct MemberStatRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: DSSpacing.space12) {
             AvatarImageView(style: avatarStyle, size: 36)
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: DSSpacing.space6) {
                 HStack {
                     Text(name)
                         .font(.zenMaru(DSFont.body, relativeTo: .body))
@@ -221,11 +221,11 @@ struct MemberStatRow: View {
                 // Pink progress bar (Figma)
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 4)
+                        Capsule()
                             .fill(Color.gray.opacity(0.12))
                             .frame(height: 8)
 
-                        RoundedRectangle(cornerRadius: 4)
+                        Capsule()
                             .fill(DSColor.fillPrimary)
                             .frame(width: geo.size.width * progress, height: 8)
                     }
@@ -250,7 +250,7 @@ struct MemberStatRow: View {
                 )
             }
         }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 8)
+        .padding(.vertical, DSSpacing.space10)
+        .padding(.horizontal, DSSpacing.space8)
     }
 }

@@ -104,17 +104,17 @@ struct ScheduleEditSheetRenderTests {
     /// The label column flexes and wraps; the stepper buttons keep their 44 pt targets.
     @Test("stepper rows keep the full label at large Dynamic Type")
     @MainActor func stepperRowsKeepFullLabel() {
-        let rowWidth: CGFloat = 393 - 2 * DSSpacing.screenMarginFrame
-        let chrome = 2 * DSSpacing.gapSm
+        let rowWidth: CGFloat = 393 - 2 * DSSpacing.space24
+        let chrome = 2 * DSSpacing.space8
             + 2 * OnboardingLayout.touchTarget
-            + 2 * DSSpacing.gapSm
+            + 2 * DSSpacing.space8
         let labelWidth = rowWidth - chrome
         for size in [DynamicTypeSize.large, .xxLarge, .accessibility3, .accessibility5] {
             for label in ["1 day", "1 week", "1 month"] {
                 let rowHeight = stepperRowHeight(label: label, size: size, width: rowWidth)
                 let labelHeight = stepperLabelHeight(label: label, size: size, width: labelWidth)
                 #expect(
-                    rowHeight >= max(labelHeight, OnboardingLayout.touchTarget) + 2 * DSSpacing.gapXs - 0.5,
+                    rowHeight >= max(labelHeight, OnboardingLayout.touchTarget) + 2 * DSSpacing.space4 - 0.5,
                     "\(label) clipped at \(size): row \(rowHeight), label \(labelHeight)"
                 )
             }

@@ -40,7 +40,7 @@ struct OnboardingHeader: View {
     var isBackDisabled = false
 
     var body: some View {
-        VStack(spacing: DSSpacing.gapSm) {
+        VStack(spacing: DSSpacing.space8) {
             HStack(alignment: .center) {
                 if showsBackButton {
                     Button(action: onBack) {
@@ -91,9 +91,9 @@ struct OnboardingHeader: View {
                 .frame(maxWidth: .infinity, alignment: .center)
                 .accessibilityAddTraits(.isHeader)
         }
-        .padding(.horizontal, OnboardingLayout.screenMargin)
-        .padding(.top, OnboardingLayout.headerTopPadding)
-        .padding(.bottom, OnboardingLayout.headerBottomPadding)
+        .padding(.horizontal, DSSpacing.space24)
+        .padding(.top, DSSpacing.space8)
+        .padding(.bottom, DSSpacing.space12)
         .background(DSColor.surfacePage)
     }
 }
@@ -110,7 +110,7 @@ struct OnboardingPrimaryActionButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: DSSpacing.gapSm) {
+            HStack(spacing: DSSpacing.space8) {
                 if isLoading {
                     ProgressView()
                         .controlSize(.small)
@@ -122,8 +122,8 @@ struct OnboardingPrimaryActionButton: View {
             }
             .frame(maxWidth: .infinity)
             .frame(minHeight: OnboardingLayout.controlMinHeight)
-            .padding(.horizontal, DSSpacing.componentPaddingXLg)
-            .padding(.vertical, DSSpacing.componentPaddingYSm)
+            .padding(.horizontal, DSSpacing.space24)
+            .padding(.vertical, DSSpacing.space8)
             .foregroundStyle(
                 isDisabled
                     ? DSColor.inkSecondary
@@ -134,7 +134,7 @@ struct OnboardingPrimaryActionButton: View {
                     ? DSColor.fillPrimaryDisabled
                     : DSColor.fillPrimary
             )
-            .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius))
+            .clipShape(Capsule())
         }
         .disabled(isDisabled || isLoading)
         .accessibilityIdentifier(identifier)
@@ -164,9 +164,9 @@ struct OnboardingBottomBar: View {
         )
         .frame(maxWidth: OnboardingLayout.contentMaxWidth)
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, OnboardingLayout.screenMargin)
-        .padding(.top, DSSpacing.componentPaddingYSm)
-        .padding(.bottom, DSSpacing.componentPaddingXLg)
+        .padding(.horizontal, DSSpacing.space24)
+        .padding(.top, DSSpacing.space8)
+        .padding(.bottom, DSSpacing.space24)
         .background(DSColor.surfacePage)
     }
 }
@@ -179,7 +179,7 @@ struct OnboardingSecondaryActionButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: DSSpacing.gapSm) {
+            HStack(spacing: DSSpacing.space8) {
                 if let systemImage {
                     Image(systemName: systemImage)
                 }
@@ -189,15 +189,15 @@ struct OnboardingSecondaryActionButton: View {
             }
             .frame(maxWidth: .infinity)
             .frame(minHeight: OnboardingLayout.touchTarget)
-            .padding(.horizontal, DSSpacing.componentPaddingXSm)
-            .padding(.vertical, DSSpacing.gapSm)
+            .padding(.horizontal, DSSpacing.space12)
+            .padding(.vertical, DSSpacing.space8)
             .foregroundStyle(DSColor.fillPrimary)
             .background(DSColor.surfacePage)
             .overlay(
-                RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius)
+                Capsule()
                     .stroke(DSColor.strokeSelection, lineWidth: 1)
             )
-            .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius))
+            .clipShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(identifier)

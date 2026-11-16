@@ -42,11 +42,11 @@ extension HomeView {
         ScrollView {
             LazyVStack(spacing: .zero) {
                 AdBannerView()
-                    .padding(.horizontal, DSSpacing.screenMarginMd)
-                    .padding(.bottom, DSSpacing.componentPaddingYMd)
+                    .padding(.horizontal, DSSpacing.space16)
+                    .padding(.bottom, DSSpacing.space12)
                 if !store.isLoaded, store.lastError == nil {
                     ProgressView(AppStrings.home("home.loading", defaultValue: "Loading todos…"))
-                        .padding(.vertical, DSSpacing.componentPaddingYMd)
+                        .padding(.vertical, DSSpacing.space12)
                         .accessibilityIdentifier("home-loading")
                 } else if !store.isLoaded, let loadError = store.lastError {
                     homeLoadError(loadError)
@@ -61,7 +61,7 @@ extension HomeView {
                     }
                     .background(DSColor.surfacePage)
                     .clipShape(RoundedRectangle(cornerRadius: DSRadius.card))
-                    .padding(.bottom, DSSpacing.sectionGap)
+                    .padding(.bottom, DSSpacing.space20)
                 }
             }
             .padding(.bottom, HomeViewLayout.bottomBarClearance)

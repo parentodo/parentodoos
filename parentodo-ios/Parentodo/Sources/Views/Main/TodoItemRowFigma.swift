@@ -71,13 +71,13 @@ struct TodoItemRowFigma: View {
                 panelBottomProbe
                 if reservesBottomBand { bottomBand }
             }
-            Divider().padding(.leading, isExpanded ? DSSpacing.screenMarginMd : HomeViewLayout.expandedDividerInset)
+            Divider().padding(.leading, isExpanded ? DSSpacing.space16 : HomeViewLayout.expandedDividerInset)
         }
         .id(rowID)
     }
 
     private var todoRowContent: some View {
-        HStack(spacing: DSSpacing.gapMd) {
+        HStack(spacing: DSSpacing.space12) {
             if isSelectionMode {
                 selectionCircle
             }
@@ -89,8 +89,8 @@ struct TodoItemRowFigma: View {
             }
         }
         .padding(.leading, isSelectionMode ? HomeViewLayout.selectionCircleInset : 0)
-        .padding(.horizontal, DSSpacing.screenMarginMd)
-        .padding(.vertical, DSSpacing.componentPaddingYMd)
+        .padding(.horizontal, DSSpacing.space16)
+        .padding(.vertical, DSSpacing.space12)
         .background(DSColor.surfacePage)
     }
 
@@ -110,7 +110,7 @@ struct TodoItemRowFigma: View {
     }
 
     private var statusAndTitle: some View {
-        HStack(spacing: DSSpacing.gapMd) {
+        HStack(spacing: DSSpacing.space12) {
             Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
                 .symbolFont(22)
                 .foregroundColor(isCompleted ? DSColor.fillPrimary : .gray.opacity(0.3))
@@ -209,7 +209,7 @@ private extension TodoItemRowFigma {
     /// bottom edge on the viewport bottom keeps the action row clear of the tab bar.
     var bottomBand: some View {
         Color.clear
-            .frame(height: DSSpacing.screenMarginMd)
+            .frame(height: DSSpacing.space16)
             .id(HomeViewLayout.expandedPanelBottomAnchor(rowID))
     }
 
@@ -247,8 +247,8 @@ private extension TodoItemRowFigma {
             Text(intervalBadgeText)
                 .font(.zenMaru(DSFont.captionTag, relativeTo: .caption))
                 .foregroundColor(intervalStatus == .violated ? .red : .secondary)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
+                .padding(.horizontal, DSSpacing.space6)
+                .padding(.vertical, DSSpacing.space2)
                 .background((intervalStatus == .violated ? Color.red : Color.gray).opacity(0.12))
                 .clipShape(Capsule())
                 .accessibilityLabel(intervalBadgeAccessibilityLabel)

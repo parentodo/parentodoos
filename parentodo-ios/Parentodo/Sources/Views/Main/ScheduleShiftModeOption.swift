@@ -9,7 +9,7 @@ struct ScheduleShiftModeOption: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: DSSpacing.gapXs) {
+            VStack(alignment: .leading, spacing: DSSpacing.space4) {
                 Text(title)
                     .font(.zenMaru(DSFont.body))
                 Text(detail)

@@ -10,8 +10,8 @@ extension ChildProfileView {
     }
 
     var dateSelector: some View {
-        VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
-            HStack(spacing: DSSpacing.gapSm) {
+        VStack(alignment: .leading, spacing: DSSpacing.space8) {
+            HStack(spacing: DSSpacing.space8) {
                 if draft.birthDate == nil {
                     Button(action: prepareDatePicker) {
                         Label(
@@ -48,10 +48,10 @@ extension ChildProfileView {
                 }
             }
             .frame(maxWidth: .infinity, minHeight: OnboardingLayout.controlMinHeight)
-            .padding(.horizontal, DSSpacing.componentPaddingXSm)
+            .padding(.horizontal, DSSpacing.space12)
             .background(DSColor.surfacePage)
             .overlay(
-                RoundedRectangle(cornerRadius: DSRadius.controlLg)
+                RoundedRectangle(cornerRadius: DSRadius.control)
                     .stroke(
                         dateError == nil
                             ? DSColor.strokeControl
@@ -59,7 +59,7 @@ extension ChildProfileView {
                         lineWidth: dateError == nil ? 1 : 2
                     )
             )
-            .clipShape(RoundedRectangle(cornerRadius: DSRadius.controlLg))
+            .clipShape(RoundedRectangle(cornerRadius: DSRadius.control))
 
             if let dateError {
                 OnboardingInlineError(message: dateError)
@@ -78,22 +78,22 @@ extension ChildProfileView {
     func segmentGroup<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         Group {
             if sizeCategory.isAccessibilityCategory {
-                VStack(spacing: DSSpacing.gapSm) { content() }
+                VStack(spacing: DSSpacing.space8) { content() }
             } else {
                 HStack(spacing: 0) { content() }
                     .background(DSColor.surfacePage)
                     .overlay(
-                        RoundedRectangle(cornerRadius: DSRadius.controlLg)
+                        RoundedRectangle(cornerRadius: DSRadius.control)
                             .stroke(DSColor.strokeControl, lineWidth: 1)
                     )
-                    .clipShape(RoundedRectangle(cornerRadius: DSRadius.controlLg))
+                    .clipShape(RoundedRectangle(cornerRadius: DSRadius.control))
             }
         }
     }
 
     var datePickerSheet: some View {
         NavigationStack {
-            VStack(spacing: DSSpacing.gapLg) {
+            VStack(spacing: DSSpacing.space16) {
                 Text(dateFieldTitle)
                     .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
                     .foregroundStyle(.primary)
@@ -111,7 +111,7 @@ extension ChildProfileView {
                 .accessibilityIdentifier("onboarding-child-date-sheet")
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(OnboardingLayout.screenMargin)
+            .padding(DSSpacing.space24)
             .background(DSColor.surfacePage)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -179,7 +179,7 @@ extension ChildProfileView {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity)
             .frame(minHeight: DSControlHeight.field)
-            .padding(.horizontal, DSSpacing.gapSm)
+            .padding(.horizontal, DSSpacing.space8)
             .foregroundStyle(
                 isSelected
                     ? DSColor.inkHeading
@@ -189,7 +189,7 @@ extension ChildProfileView {
                 isSelected ? DSColor.fillMuted : DSColor.surfacePage
             )
             .overlay(
-                RoundedRectangle(cornerRadius: DSRadius.controlLg)
+                RoundedRectangle(cornerRadius: DSRadius.control)
                     .stroke(DSColor.strokeControl, lineWidth: 1)
                     .opacity(sizeCategory.isAccessibilityCategory ? 1 : 0)
             )

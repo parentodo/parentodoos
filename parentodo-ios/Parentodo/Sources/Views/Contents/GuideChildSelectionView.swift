@@ -28,7 +28,7 @@ struct GuideChildSelectionView: View {
     @Binding var entryYearAdjust: Int
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DSSpacing.gapMd) {
+        VStack(alignment: .leading, spacing: DSSpacing.space12) {
             Text(
                 AppStrings.guides(
                     "content.assignment.child_birthdate.title",
@@ -36,7 +36,7 @@ struct GuideChildSelectionView: View {
                 )
             )
             .font(.zenMaru(DSFont.body, relativeTo: .body))
-            .padding(.horizontal, 20)
+            .padding(.horizontal, DSSpacing.space20)
 
             if availableChildren.isEmpty {
                 Text(
@@ -47,10 +47,10 @@ struct GuideChildSelectionView: View {
                 )
                 .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                 .foregroundColor(.secondary)
-                .padding(.horizontal, 20)
+                .padding(.horizontal, DSSpacing.space20)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: DSSpacing.gapMd) {
+                    HStack(spacing: DSSpacing.space12) {
                         ForEach(availableChildren) { child in
                             Button {
                                 select(child)
@@ -87,7 +87,7 @@ struct GuideChildSelectionView: View {
                             .accessibilityIdentifier("contents-guide-child-\(child.id)")
                         }
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, DSSpacing.space20)
                 }
             }
 
@@ -120,7 +120,7 @@ private struct GuideBirthDatePicker: View {
     @Binding var pickedDate: Date
 
     var body: some View {
-        VStack(spacing: DSSpacing.gapSm) {
+        VStack(spacing: DSSpacing.space8) {
             Text(
                 String(
                     format: AppStrings.guides(
@@ -151,14 +151,14 @@ private struct GuideBirthDatePicker: View {
                 Text(AppStrings.common("app.action.confirm", defaultValue: "Confirm"))
                     .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                     .foregroundColor(.white)
-                    .padding(.horizontal, DSSpacing.componentPaddingXLg)
-                    .padding(.vertical, DSSpacing.componentPaddingYSm)
+                    .padding(.horizontal, DSSpacing.space24)
+                    .padding(.vertical, DSSpacing.space8)
                     .background(DSColor.fillPrimary)
-                    .cornerRadius(DSRadius.controlSm)
+                    .cornerRadius(DSRadius.tagLarge)
             }
             .accessibilityIdentifier("contents-birthdate-confirm")
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, DSSpacing.space20)
     }
 }
 
@@ -189,7 +189,7 @@ private struct GuideItemPreview: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DSSpacing.gapMd) {
+        VStack(alignment: .leading, spacing: DSSpacing.space12) {
             if hasPastItems {
                 Text(
                     AppStrings.guides(
@@ -199,7 +199,7 @@ private struct GuideItemPreview: View {
                 )
                 .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                 .foregroundColor(.secondary)
-                .padding(.horizontal, 20)
+                .padding(.horizontal, DSSpacing.space20)
             }
 
             VStack(spacing: 0) {
@@ -212,11 +212,11 @@ private struct GuideItemPreview: View {
                             .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                     }
                     .foregroundColor(entry.isPast ? .secondary.opacity(0.5) : .primary)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, DSSpacing.componentPaddingYMd)
+                    .padding(.horizontal, DSSpacing.space20)
+                    .padding(.vertical, DSSpacing.space12)
 
                     if entry.item.id != items.last?.item.id {
-                        Divider().padding(.leading, 20)
+                        Divider().padding(.leading, DSSpacing.space20)
                     }
                 }
             }
@@ -229,7 +229,7 @@ private struct ChildDateCard: View {
     let isSelected: Bool
 
     var body: some View {
-        VStack(spacing: DSSpacing.gapSm) {
+        VStack(spacing: DSSpacing.space8) {
             avatar
             Text(child.name)
                 .font(.zenMaru(DSFont.caption, relativeTo: .caption2))
@@ -239,11 +239,11 @@ private struct ChildDateCard: View {
         }
         .frame(width: 152, height: 160)
         .background(
-            RoundedRectangle(cornerRadius: DSRadius.cardLg)
+            RoundedRectangle(cornerRadius: DSRadius.cardLarge)
                 .fill(DSColor.surfacePage)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: DSRadius.cardLg)
+            RoundedRectangle(cornerRadius: DSRadius.cardLarge)
                 .stroke(DSColor.strokeControl, lineWidth: 1)
         )
     }
@@ -286,7 +286,7 @@ private struct ChildDateCard: View {
             .lineLimit(1)
             .frame(width: 128, height: 40)
             .background(
-                RoundedRectangle(cornerRadius: DSRadius.capsule)
+                Capsule()
                     .fill(DSColor.fillMuted)
             )
     }

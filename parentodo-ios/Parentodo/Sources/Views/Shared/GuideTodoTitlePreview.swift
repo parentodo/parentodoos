@@ -19,13 +19,13 @@ struct GuideTodoTitlePreview: View {
                 VStack(spacing: 0) {
                     GuideHeroImage(guideId: guide.id, onBack: onClose)
 
-                    VStack(spacing: DSSpacing.gapLg) {
+                    VStack(spacing: DSSpacing.space16) {
                         header
                         titleList
                     }
-                    .padding(.horizontal, OnboardingLayout.screenMargin)
-                    .padding(.top, DSSpacing.gapLg)
-                    .padding(.bottom, DSSpacing.gapXl)
+                    .padding(.horizontal, DSSpacing.space24)
+                    .padding(.top, DSSpacing.space16)
+                    .padding(.bottom, DSSpacing.space24)
                 }
             }
 
@@ -35,7 +35,7 @@ struct GuideTodoTitlePreview: View {
     }
 
     private var header: some View {
-        VStack(spacing: DSSpacing.gapSm) {
+        VStack(spacing: DSSpacing.space8) {
             Text(guide.displayTitle)
                 .font(.zenMaru(DSFont.titleDetail, relativeTo: .title2))
                 .foregroundStyle(DSColor.inkBody)
@@ -61,7 +61,7 @@ struct GuideTodoTitlePreview: View {
     }
 
     private var titleList: some View {
-        VStack(alignment: .leading, spacing: DSSpacing.gapMd) {
+        VStack(alignment: .leading, spacing: DSSpacing.space12) {
             Text(
                 AppStrings.guides("content.guide.todo_preview.title", defaultValue: "Todos in this Guide")
             )
@@ -70,7 +70,7 @@ struct GuideTodoTitlePreview: View {
 
             VStack(spacing: 0) {
                 ForEach(sortedItems, id: \.id) { item in
-                    HStack(alignment: .top, spacing: DSSpacing.gapMd) {
+                    HStack(alignment: .top, spacing: DSSpacing.space12) {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.body)
                             .foregroundStyle(DSColor.fillPrimary)
@@ -81,27 +81,27 @@ struct GuideTodoTitlePreview: View {
                             .foregroundStyle(.primary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(.vertical, DSSpacing.gapMd)
+                    .padding(.vertical, DSSpacing.space12)
 
                     if item.id != sortedItems.last?.id {
-                        Divider().padding(.leading, DSSpacing.componentPaddingXMd)
+                        Divider().padding(.leading, DSSpacing.space16)
                     }
                 }
             }
-            .padding(.horizontal, DSSpacing.componentPaddingXMd)
+            .padding(.horizontal, DSSpacing.space16)
             .background(
-                RoundedRectangle(cornerRadius: DSRadius.surfaceMd)
+                RoundedRectangle(cornerRadius: DSRadius.thumbL)
                     .fill(DSColor.surfacePage)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: DSRadius.surfaceMd)
+                RoundedRectangle(cornerRadius: DSRadius.thumbL)
                     .stroke(DSColor.strokeControl, lineWidth: 1)
             )
         }
     }
 
     private var bottomActions: some View {
-        HStack(spacing: DSSpacing.sectionGap) {
+        HStack(spacing: DSSpacing.space20) {
             Button {
                 onClose()
             } label: {
@@ -132,8 +132,8 @@ struct GuideTodoTitlePreview: View {
                 .accessibilityIdentifier(primaryIdentifier ?? "guide-todo-preview-primary")
             }
         }
-        .padding(.horizontal, OnboardingLayout.screenMargin)
-        .padding(.vertical, DSSpacing.gapSm)
+        .padding(.horizontal, DSSpacing.space24)
+        .padding(.vertical, DSSpacing.space8)
         .background(DSColor.surfacePage)
     }
 }
@@ -189,8 +189,8 @@ struct GuideHeroImage: View {
                     AppStrings.common("app.action.close", defaultValue: "Close")
                 )
                 .accessibilityIdentifier("guide-preview-back")
-                .padding(.leading, DSSpacing.screenMarginFrame)
-                .padding(.top, DSSpacing.screenMarginFrame)
+                .padding(.leading, DSSpacing.space24)
+                .padding(.top, DSSpacing.space24)
             }
         }
     }

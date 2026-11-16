@@ -4,7 +4,7 @@ struct ScheduleStepperContent: View {
     @Bindable var viewModel: ScheduleEditViewModel
 
     var body: some View {
-        VStack(spacing: DSSpacing.sectionGap) {
+        VStack(spacing: DSSpacing.space20) {
             ScheduleDateRangeCard(
                 title: AppStrings.guides("schedule.current", defaultValue: "Current"),
                 range: currentRange,
@@ -31,7 +31,7 @@ struct ScheduleStepperContent: View {
     }
 
     private var stepperRows: some View {
-        VStack(spacing: DSSpacing.gapMd) {
+        VStack(spacing: DSSpacing.space12) {
             ScheduleStepperRow(
                 id: "day",
                 label: AppStrings.guides("schedule.step.day", defaultValue: "1 day"),
@@ -51,7 +51,7 @@ struct ScheduleStepperContent: View {
     }
 
     private var stepperActions: some View {
-        HStack(spacing: DSSpacing.gapMd) {
+        HStack(spacing: DSSpacing.space12) {
             ScheduleSmallActionButton(
                 title: AppStrings.guides("schedule.action.detail", defaultValue: "Choose date"),
                 variant: .filled,
@@ -99,7 +99,7 @@ struct ScheduleStepperRow: View {
     var emphasized = false
 
     var body: some View {
-        HStack(spacing: DSSpacing.gapSm) {
+        HStack(spacing: DSSpacing.space8) {
             Text(label)
                 .font(.zenMaru(DSFont.body))
                 .foregroundColor(DSColor.contentPrimaryDefaultColor)
@@ -122,10 +122,10 @@ struct ScheduleStepperRow: View {
                 accessibilityLabel(action: "schedule.accessibility.increase", defaultValue: "Increase %@")
             )
         }
-        .padding(.horizontal, DSSpacing.gapSm)
-        .padding(.vertical, DSSpacing.gapXs)
+        .padding(.horizontal, DSSpacing.space8)
+        .padding(.vertical, DSSpacing.space4)
         .background(
-            RoundedRectangle(cornerRadius: DSRadius.controlMd)
+            RoundedRectangle(cornerRadius: DSRadius.thumbL)
                 .fill(emphasized ? DSColor.fillMuted : Color.clear)
         )
     }
@@ -163,10 +163,10 @@ struct ScheduleStepperButton: View {
                 .foregroundColor(DSColor.contentPrimaryDefaultColor)
                 .frame(width: OnboardingLayout.touchTarget, height: OnboardingLayout.touchTarget)
                 .background(
-                    RoundedRectangle(cornerRadius: DSRadius.controlSm)
+                    RoundedRectangle(cornerRadius: DSRadius.tagLarge)
                         .fill(DSColor.fillMuted)
                 )
-                .contentShape(RoundedRectangle(cornerRadius: DSRadius.controlSm))
+                .contentShape(RoundedRectangle(cornerRadius: DSRadius.tagLarge))
         }
         .accessibilityIdentifier(identifier)
     }
@@ -194,7 +194,7 @@ struct ScheduleSmallActionButton: View {
                         : DSColor.inkSecondary
                 )
                 .frame(minHeight: OnboardingLayout.touchTarget)
-                .padding(.horizontal, DSSpacing.componentPaddingXSm)
+                .padding(.horizontal, DSSpacing.space12)
                 .background(backgroundView)
                 .contentShape(Capsule())
         }
@@ -234,7 +234,7 @@ struct ScheduleDateRangeCard: View {
     }
 
     var body: some View {
-        VStack(spacing: DSSpacing.gapXs) {
+        VStack(spacing: DSSpacing.space4) {
             if let title {
                 Text(title)
                     .font(.zenMaru(DSFont.caption))
@@ -253,8 +253,8 @@ struct ScheduleDateRangeCard: View {
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, DSSpacing.componentPaddingXSm)
-        .padding(.vertical, DSSpacing.componentPaddingYMd)
-        .background(RoundedRectangle(cornerRadius: DSRadius.controlMd).fill(backgroundColor))
+        .padding(.horizontal, DSSpacing.space12)
+        .padding(.vertical, DSSpacing.space12)
+        .background(RoundedRectangle(cornerRadius: DSRadius.thumbL).fill(backgroundColor))
     }
 }

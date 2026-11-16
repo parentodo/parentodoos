@@ -58,7 +58,7 @@ struct TutorialView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(spacing: DSSpacing.gapXl) {
+            VStack(spacing: DSSpacing.space24) {
                 tutorialTitle
                 illustration
             }
@@ -105,7 +105,7 @@ struct TutorialView: View {
         )
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, DSSpacing.gapXl)
+        .padding(.horizontal, DSSpacing.space24)
     }
 
     @ViewBuilder

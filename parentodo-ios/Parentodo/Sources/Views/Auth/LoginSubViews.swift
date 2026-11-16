@@ -7,12 +7,12 @@ private struct LoginFieldChrome: ViewModifier {
         content
             .font(.zenMaru(DSFont.body, relativeTo: .body))
             .foregroundStyle(DSColor.inkHeading)
-            .padding(.horizontal, DSSpacing.componentPaddingXMd)
+            .padding(.horizontal, DSSpacing.space16)
             .padding(.vertical, 14)
             .frame(minHeight: DSControlHeight.field)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: DSRadius.controlMd))
+            .background(Color.white, in: RoundedRectangle(cornerRadius: DSRadius.thumbL))
             .overlay {
-                RoundedRectangle(cornerRadius: DSRadius.controlMd)
+                RoundedRectangle(cornerRadius: DSRadius.thumbL)
                     .strokeBorder(DSColor.strokeControl, lineWidth: 1)
                     .allowsHitTesting(false)
             }
@@ -67,7 +67,7 @@ struct LoginPrimaryButton: View {
                         ? DSColor.inkOnPrimary
                         : DSColor.inkSecondary
                 )
-                .padding(.horizontal, DSSpacing.componentPaddingXMd)
+                .padding(.horizontal, DSSpacing.space16)
                 .padding(.vertical, 14)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: DSControlHeight.field)
@@ -118,7 +118,7 @@ struct EmailIdleView: View {
     let onSend: () -> Void
 
     var body: some View {
-        VStack(spacing: DSSpacing.gapMd) {
+        VStack(spacing: DSSpacing.space12) {
             LoginEmailField(
                 placeholder: AppStrings.auth("auth.email.field.placeholder", defaultValue: "Email"),
                 identifier: "login-email-field",
@@ -143,8 +143,8 @@ struct EmailWaitingView: View {
     let onResetEmail: () -> Void
 
     var body: some View {
-        VStack(spacing: DSSpacing.gapLg) {
-            VStack(spacing: DSSpacing.gapSm) {
+        VStack(spacing: DSSpacing.space16) {
+            VStack(spacing: DSSpacing.space8) {
                 Image(systemName: "envelope.badge")
                     .symbolFont(40)
                     .foregroundStyle(DSColor.inkHeading)
@@ -205,7 +205,7 @@ struct PasswordFallbackView: View {
     @Environment(AppState.self) private var appState
 
     var body: some View {
-        VStack(spacing: DSSpacing.gapMd) {
+        VStack(spacing: DSSpacing.space12) {
             LoginSecureField(
                 placeholder: AppStrings.auth("auth.password.field.placeholder", defaultValue: "Password"),
                 identifier: "login-password-field",

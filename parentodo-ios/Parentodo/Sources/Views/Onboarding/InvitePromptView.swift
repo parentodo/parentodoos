@@ -10,13 +10,13 @@ struct InvitePromptView: View {
             OnboardingHeader(stage: .family, onBack: onBack)
 
             ScrollView {
-                VStack(spacing: OnboardingLayout.sectionSpacing) {
+                VStack(spacing: DSSpacing.space24) {
                     Image(systemName: "envelope.open.fill")
                         .symbolFont(56)
                         .foregroundStyle(DSColor.fillPrimary)
                         .accessibilityHidden(true)
 
-                    VStack(spacing: DSSpacing.gapSm) {
+                    VStack(spacing: DSSpacing.space8) {
                         Text(
                             AppStrings.onboarding(
                                 "onboarding.invite.title",
@@ -52,12 +52,12 @@ struct InvitePromptView: View {
                     .frame(maxWidth: OnboardingLayout.contentMaxWidth)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.horizontal, OnboardingLayout.screenMargin)
-                .padding(.top, OnboardingLayout.sectionSpacing)
-                .padding(.bottom, DSSpacing.gapXl)
+                .padding(.horizontal, DSSpacing.space24)
+                .padding(.top, DSSpacing.space24)
+                .padding(.bottom, DSSpacing.space24)
             }
 
-            VStack(spacing: DSSpacing.gapSm) {
+            VStack(spacing: DSSpacing.space8) {
                 OnboardingPrimaryActionButton(
                     title: AppStrings.onboarding(
                         "onboarding.invite.action.join",
@@ -73,9 +73,9 @@ struct InvitePromptView: View {
                     action: onNo
                 )
             }
-            .padding(.horizontal, OnboardingLayout.screenMargin)
-            .padding(.top, DSSpacing.componentPaddingYSm)
-            .padding(.bottom, DSSpacing.componentPaddingXLg)
+            .padding(.horizontal, DSSpacing.space24)
+            .padding(.top, DSSpacing.space8)
+            .padding(.bottom, DSSpacing.space24)
             .background(DSColor.surfacePage)
         }
         .background(DSColor.surfacePage)

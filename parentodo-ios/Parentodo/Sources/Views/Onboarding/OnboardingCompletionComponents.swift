@@ -14,9 +14,9 @@ struct OnboardingSavingView: View {
                 isBackDisabled: true
             )
 
-            Spacer(minLength: DSSpacing.gapXl)
+            Spacer(minLength: DSSpacing.space24)
 
-            VStack(spacing: DSSpacing.gapXl) {
+            VStack(spacing: DSSpacing.space24) {
                 ProgressView()
                     .controlSize(.large)
                     .tint(DSColor.fillPrimary)
@@ -24,7 +24,7 @@ struct OnboardingSavingView: View {
                         AppStrings.onboarding("onboarding.state.progress", defaultValue: "Saving your family")
                     )
 
-                VStack(spacing: DSSpacing.gapSm) {
+                VStack(spacing: DSSpacing.space8) {
                     Text(
                         AppStrings.onboarding("onboarding.state.joining_title", defaultValue: "Setting up your family")
                     )
@@ -49,11 +49,11 @@ struct OnboardingSavingView: View {
                 }
             }
             .frame(maxWidth: OnboardingLayout.contentMaxWidth)
-            .padding(.horizontal, OnboardingLayout.screenMargin)
+            .padding(.horizontal, DSSpacing.space24)
 
             Spacer()
         }
-        .padding(.horizontal, OnboardingLayout.screenMargin)
+        .padding(.horizontal, DSSpacing.space24)
         .background(DSColor.surfacePage)
         .accessibilityElement(children: .contain)
     }
@@ -68,13 +68,13 @@ struct OnboardingCompletionView: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(spacing: DSSpacing.gapXl) {
+                VStack(spacing: DSSpacing.space24) {
                     Image(systemName: "checkmark.circle.fill")
                         .symbolFont(64)
                         .foregroundStyle(DSColor.fillPrimary)
                         .accessibilityHidden(true)
 
-                    VStack(spacing: DSSpacing.gapSm) {
+                    VStack(spacing: DSSpacing.space8) {
                         Text(
                             AppStrings.onboarding("onboarding.completion.title", defaultValue: "Your family is ready")
                         )
@@ -112,8 +112,8 @@ struct OnboardingCompletionView: View {
                     .frame(maxWidth: OnboardingLayout.contentMaxWidth)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.horizontal, OnboardingLayout.screenMargin)
-                .padding(.top, DSSpacing.gapXl)
+                .padding(.horizontal, DSSpacing.space24)
+                .padding(.top, DSSpacing.space24)
             }
 
             OnboardingBottomBar(

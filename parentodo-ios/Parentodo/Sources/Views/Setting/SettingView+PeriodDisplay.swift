@@ -59,7 +59,7 @@ extension SettingView {
     }
 
     func periodEditRow(category: TimeCategory, index: Int) -> some View {
-        HStack(spacing: DSSpacing.gapSm) {
+        HStack(spacing: DSSpacing.space8) {
             Text(category.displayName)
                 .font(.zenMaru(DSFont.body, relativeTo: .body))
                 .foregroundColor(DSColor.inkHeading)

@@ -18,13 +18,13 @@ struct SettingSectionCard<Header: View, Rows: View>: View {
     @ViewBuilder let rows: Rows
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DSSpacing.gapXs) {
+        VStack(alignment: .leading, spacing: DSSpacing.space4) {
             header
                 .frame(minHeight: SettingSectionLayout.titleRowHeight)
             rows
         }
-        .padding(.horizontal, DSSpacing.componentPaddingXMd)
-        .padding(.vertical, DSSpacing.gapSm)
+        .padding(.horizontal, DSSpacing.space16)
+        .padding(.vertical, DSSpacing.space8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: DSRadius.card, style: .continuous)
@@ -38,7 +38,7 @@ struct SettingTitleRow<Trailing: View>: View {
     @ViewBuilder let trailing: Trailing
 
     var body: some View {
-        HStack(spacing: DSSpacing.gapSm) {
+        HStack(spacing: DSSpacing.space8) {
             Text(title)
                 .font(.zenMaru(DSFont.bodySmall, relativeTo: .body))
                 .foregroundColor(DSColor.inkBody)
@@ -94,7 +94,7 @@ struct SettingActionCapsule: View {
                 .foregroundColor(
                     isProminent ? DSColor.inkOnPrimary : DSColor.inkBody
                 )
-                .padding(.horizontal, DSSpacing.componentPaddingYSm)
+                .padding(.horizontal, DSSpacing.space8)
                 .frame(
                     minWidth: SettingSectionLayout.capsuleWidth,
                     minHeight: SettingSectionLayout.capsuleHeight

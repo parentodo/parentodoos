@@ -13,7 +13,7 @@ struct ChildProfileView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: DSSpacing.gapLg) {
+            VStack(spacing: DSSpacing.space16) {
                 Text(state.currentChildLabel)
                     .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
                     .foregroundStyle(DSColor.inkHeading)
@@ -28,7 +28,7 @@ struct ChildProfileView: View {
                 .clipShape(Circle())
                 .accessibilityHidden(true)
 
-                VStack(spacing: OnboardingLayout.rowGap) {
+                VStack(spacing: DSSpacing.space12) {
                     ProfileInputRow(
                         placeholder: AppStrings.onboarding(
                             "onboarding.child_profile.name.placeholder",
@@ -64,9 +64,9 @@ struct ChildProfileView: View {
                 .frame(maxWidth: OnboardingLayout.contentMaxWidth)
             }
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, OnboardingLayout.screenMargin)
-            .padding(.top, OnboardingLayout.pageTitleTopInset)
-            .padding(.bottom, DSSpacing.gapXl)
+            .padding(.horizontal, DSSpacing.space24)
+            .padding(.top, 60)
+            .padding(.bottom, DSSpacing.space24)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(DSColor.surfacePage)

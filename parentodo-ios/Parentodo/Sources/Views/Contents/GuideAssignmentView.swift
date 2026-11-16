@@ -35,7 +35,7 @@ struct GuideAssignmentView: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: DSSpacing.space20) {
                     GuideHeroImage(guideId: guide.id, onBack: onClose)
                     GuideAssignmentHeader(guide: guide)
                     GuideChildSelectionView(
@@ -65,7 +65,7 @@ struct GuideAssignmentView: View {
                     .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, DSSpacing.space20)
                     .accessibilityIdentifier("contents-guide-assignment-hint")
             }
 
@@ -82,7 +82,7 @@ private struct GuideAssignmentHeader: View {
     let guide: Guide
 
     var body: some View {
-        VStack(spacing: DSSpacing.gapSm) {
+        VStack(spacing: DSSpacing.space8) {
             Text(guide.displayTitle)
                 .font(.zenMaru(DSFont.titleDetail, relativeTo: .title2))
                 .foregroundStyle(DSColor.inkBody)
@@ -96,8 +96,8 @@ private struct GuideAssignmentHeader: View {
                 .frame(maxWidth: OnboardingLayout.contentMaxWidth)
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 20)
-        .padding(.top, 20)
+        .padding(.horizontal, DSSpacing.space20)
+        .padding(.top, DSSpacing.space20)
     }
 }
 
@@ -107,13 +107,13 @@ private struct GuideSchoolEntryYearAdjustment: View {
     @Binding var entryYearAdjust: Int
 
     var body: some View {
-        VStack(spacing: DSSpacing.gapSm) {
+        VStack(spacing: DSSpacing.space8) {
             Text(
                 AppStrings.guides("content.assignment.entry_year.title", defaultValue: "Expected school entry year")
             )
             .font(.zenMaru(DSFont.body, relativeTo: .body))
 
-            HStack(spacing: DSSpacing.gapLg) {
+            HStack(spacing: DSSpacing.space16) {
                 Button {
                     entryYearAdjust -= 1
                 } label: {
@@ -121,7 +121,7 @@ private struct GuideSchoolEntryYearAdjustment: View {
                         .font(.zenMaru(DSFont.body, relativeTo: .body))
                         .frame(width: 44, height: 36)
                         .background(Color.gray.opacity(0.12))
-                        .cornerRadius(DSRadius.controlSm)
+                        .cornerRadius(DSRadius.tagLarge)
                 }
                 .accessibilityLabel(
                     AppStrings.guides(
@@ -142,7 +142,7 @@ private struct GuideSchoolEntryYearAdjustment: View {
                         .font(.zenMaru(DSFont.body, relativeTo: .body))
                         .frame(width: 44, height: 36)
                         .background(Color.gray.opacity(0.12))
-                        .cornerRadius(DSRadius.controlSm)
+                        .cornerRadius(DSRadius.tagLarge)
                 }
                 .accessibilityLabel(
                     AppStrings.guides(
@@ -159,7 +159,7 @@ private struct GuideSchoolEntryYearAdjustment: View {
                     .foregroundColor(.secondary)
             }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, DSSpacing.space20)
     }
 }
 
@@ -169,7 +169,7 @@ private struct GuideAssignmentActions: View {
     let onSave: () -> Void
 
     var body: some View {
-        HStack(spacing: DSSpacing.gapMd) {
+        HStack(spacing: DSSpacing.space12) {
             Button(action: onClose) {
                 Text(AppStrings.common("app.action.close", defaultValue: "Close"))
                     .font(.zenMaru(DSFont.body, relativeTo: .body))
@@ -177,7 +177,7 @@ private struct GuideAssignmentActions: View {
                     .padding(.vertical, 14)
                     .background(Color.gray.opacity(0.12))
                     .foregroundColor(.primary)
-                    .cornerRadius(DSRadius.controlMd)
+                    .cornerRadius(DSRadius.thumbL)
             }
             .accessibilityIdentifier("contents-guide-assignment-close")
 
@@ -188,13 +188,13 @@ private struct GuideAssignmentActions: View {
                     .padding(.vertical, 14)
                     .background(isSaveEnabled ? DSColor.fillPrimary : Color.gray.opacity(0.3))
                     .foregroundColor(.white)
-                    .cornerRadius(DSRadius.controlMd)
+                    .cornerRadius(DSRadius.thumbL)
             }
             .disabled(!isSaveEnabled)
             .accessibilityIdentifier("contents-guide-assignment-save")
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, DSSpacing.componentPaddingYMd)
+        .padding(.horizontal, DSSpacing.space20)
+        .padding(.vertical, DSSpacing.space12)
         .background(DSColor.surfacePage)
     }
 }

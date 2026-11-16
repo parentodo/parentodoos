@@ -17,8 +17,8 @@ struct ChildCountView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: DSSpacing.sectionGap) {
-                VStack(alignment: .leading, spacing: DSSpacing.gapXs) {
+            VStack(spacing: DSSpacing.space20) {
+                VStack(alignment: .leading, spacing: DSSpacing.space4) {
                     Text(
                         AppStrings.onboarding(
                             "onboarding.child_count.title",
@@ -42,7 +42,7 @@ struct ChildCountView: View {
                 }
                 .frame(maxWidth: OnboardingLayout.contentMaxWidth, alignment: .leading)
 
-                VStack(spacing: DSSpacing.gapSm) {
+                VStack(spacing: DSSpacing.space8) {
                     ForEach(options) { option in
                         childCountButton(for: option)
                     }
@@ -56,7 +56,7 @@ struct ChildCountView: View {
                         value: countBinding,
                         in: 3...9
                     ) {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: DSSpacing.space2) {
                             Text(
                                 AppStrings.onboarding(
                                     "onboarding.child_count.more.label",
@@ -76,8 +76,8 @@ struct ChildCountView: View {
                             .foregroundStyle(DSColor.inkSecondary)
                         }
                     }
-                    .padding(.horizontal, DSSpacing.componentPaddingXLg)
-                    .padding(.vertical, DSSpacing.componentPaddingYMd)
+                    .padding(.horizontal, DSSpacing.space24)
+                    .padding(.vertical, DSSpacing.space12)
                     .background(DSColor.fillMuted)
                     .clipShape(RoundedRectangle(cornerRadius: DSRadius.panel))
                     .accessibilityIdentifier("onboarding-child-count-stepper")
@@ -99,13 +99,13 @@ struct ChildCountView: View {
                     }
                     .foregroundStyle(DSColor.inkHeading)
                     .frame(maxWidth: OnboardingLayout.contentMaxWidth, alignment: .leading)
-                    .padding(DSSpacing.componentPaddingXSm)
+                    .padding(DSSpacing.space12)
                     .background(DSColor.fillCream)
                     .clipShape(RoundedRectangle(cornerRadius: DSRadius.card))
                     .accessibilityIdentifier("onboarding-invite-confirmed")
                 }
 
-                VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
+                VStack(alignment: .leading, spacing: DSSpacing.space8) {
                     Text(
                         AppStrings.onboarding("onboarding.parent_name.label", defaultValue: "Your name")
                     )
@@ -121,7 +121,7 @@ struct ChildCountView: View {
                     .foregroundStyle(DSColor.inkHeading)
                     .frame(minHeight: DSControlHeight.field)
                     .background(
-                        RoundedRectangle(cornerRadius: DSRadius.controlLg)
+                        RoundedRectangle(cornerRadius: DSRadius.control)
                             .stroke(DSColor.strokeControl, lineWidth: 1)
                     )
                     .textInputAutocapitalization(.words)
@@ -134,9 +134,9 @@ struct ChildCountView: View {
                 .frame(maxWidth: OnboardingLayout.contentMaxWidth, alignment: .leading)
             }
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, OnboardingLayout.screenMargin)
-            .padding(.top, OnboardingLayout.pageTitleTopInset)
-            .padding(.bottom, DSSpacing.gapXl)
+            .padding(.horizontal, DSSpacing.space24)
+            .padding(.top, 60)
+            .padding(.bottom, DSSpacing.space24)
         }
         .background(DSColor.surfacePage)
         .navigationBarBackButtonHidden()

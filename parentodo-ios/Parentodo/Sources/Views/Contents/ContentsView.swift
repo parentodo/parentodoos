@@ -6,17 +6,17 @@ struct ContentsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: DSSpacing.gapSm) {
+            VStack(spacing: DSSpacing.space8) {
                 Text(AppStrings.guides("content.guides.title", defaultValue: "Guides"))
                     .font(.zenMaru(DSFont.titlePage, relativeTo: .title2))
-                    .padding(.top, DSSpacing.componentPaddingXMd)
+                    .padding(.top, DSSpacing.space16)
 
                 Text(AppStrings.guides("content.guides.subtitle", defaultValue: "Save many todos at once"))
                     .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                     .foregroundColor(.secondary)
-                    .padding(.bottom, DSSpacing.gapSm)
+                    .padding(.bottom, DSSpacing.space8)
 
-                LazyVStack(spacing: DSSpacing.gapLg) {
+                LazyVStack(spacing: DSSpacing.space16) {
                     ForEach(store.browsableGuides) { guide in
                         Button {
                             selectedGuide = guide
@@ -26,8 +26,8 @@ struct ContentsView: View {
                         .accessibilityIdentifier("contents-guide-card-\(guide.id)")
                     }
                 }
-                .padding(.horizontal, DSSpacing.screenMarginMd)
-                .padding(.bottom, DSSpacing.componentPaddingXMd)
+                .padding(.horizontal, DSSpacing.space16)
+                .padding(.bottom, DSSpacing.space16)
             }
         }
         .background(DSColor.surfacePage)
@@ -42,14 +42,14 @@ private struct GuideCard: View {
     let guide: Guide
 
     var body: some View {
-        HStack(alignment: .top, spacing: DSSpacing.gapMd) {
+        HStack(alignment: .top, spacing: DSSpacing.space12) {
             GuideGlyphIcon(guideId: guide.id)
                 .frame(width: 128, height: 128)
                 .background(DSColor.fillMuted)
-                .clipShape(RoundedRectangle(cornerRadius: 32))
+                .clipShape(RoundedRectangle(cornerRadius: DSRadius.tile))
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
+            VStack(alignment: .leading, spacing: DSSpacing.space8) {
                 Text(guide.displayTitle)
                     .font(.zenMaru(DSFont.titleCard, relativeTo: .headline))
                     .foregroundStyle(DSColor.inkBody)
@@ -72,16 +72,12 @@ private struct GuideCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(DSSpacing.cardInset)
+        .padding(DSSpacing.space6)
         .frame(minHeight: 140)
         .background(
-            RoundedRectangle(cornerRadius: DSRadius.cardLg)
+            RoundedRectangle(cornerRadius: DSRadius.cardLarge)
                 .fill(DSColor.surfacePage)
         )
         .shadow(color: .black.opacity(0.06), radius: 10, y: 4)
     }
-}
-
-private enum ContentsLayout {
-    static let guideCardCornerRadius: CGFloat = 16
 }

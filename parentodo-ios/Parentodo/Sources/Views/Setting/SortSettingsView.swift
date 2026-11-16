@@ -34,7 +34,7 @@ struct SortSettingsView: View {
                     }
                 }
             )
-            .padding(.horizontal, DSSpacing.screenMarginFrame)
+            .padding(.horizontal, DSSpacing.space24)
         }
         .background(DSColor.surfacePage)
         .navigationTitle(AppStrings.settings("settings.sort.title", defaultValue: "Sort Order"))

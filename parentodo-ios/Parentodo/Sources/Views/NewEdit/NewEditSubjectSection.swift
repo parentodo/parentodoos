@@ -4,18 +4,18 @@ struct NewEditSubjectSection: View {
     @Bindable var viewModel: NewEditViewModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: DSSpacing.space8) {
             NewEditSectionLabel(
                 title: AppStrings.todos("new_edit.section.subject", defaultValue: "Subject")
             )
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 16) {
+                HStack(spacing: DSSpacing.space16) {
                     ForEach(viewModel.subjectPickerOptions) { option in
                         subjectOption(option)
                     }
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, DSSpacing.space24)
             }
 
             extendedMemberEntry
@@ -51,12 +51,12 @@ struct NewEditSubjectSection: View {
     }
 
     private var extendedMemberEntry: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: DSSpacing.space6) {
+            HStack(spacing: DSSpacing.space8) {
                 extendedMemberTextField
                 addExtendedMemberButton
             }
-            .padding(.horizontal, 24)
+            .padding(.horizontal, DSSpacing.space24)
 
             extendedMemberError
         }
@@ -69,10 +69,10 @@ struct NewEditSubjectSection: View {
         )
         .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
         .textInputAutocapitalization(.words)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, DSSpacing.space12)
         .frame(height: 40)
         .background(
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: DSRadius.tagLarge)
                 .stroke(Color.gray.opacity(0.3), lineWidth: 1)
         )
         .accessibilityIdentifier("edit-extended-member-field")
@@ -86,7 +86,7 @@ struct NewEditSubjectSection: View {
         .foregroundColor(DSColor.inkOnPrimary)
         .frame(width: 64, height: 40)
         .background(
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: DSRadius.tagLarge)
                 .fill(
                     viewModel.canCreateExtendedMember
                         ? DSColor.fillPrimary
@@ -103,7 +103,7 @@ struct NewEditSubjectSection: View {
             Text(error)
                 .font(.zenMaru(DSFont.caption, relativeTo: .caption))
                 .foregroundColor(.red)
-                .padding(.horizontal, 24)
+                .padding(.horizontal, DSSpacing.space24)
         }
     }
 }
@@ -114,7 +114,7 @@ private struct FamilyCard: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 8) {
+            VStack(spacing: DSSpacing.space8) {
                 ZStack {
                     Circle()
                         .fill(isSelected ? DSColor.fillPrimary : DSColor.fillMutedWarm)
@@ -142,8 +142,8 @@ private struct FamilyCard: View {
                 Text(subjectBadgeTitle(isSelected: isSelected))
                     .font(.zenMaru(DSFont.caption, relativeTo: .caption))
                     .foregroundColor(isSelected ? DSColor.inkOnPrimary : DSColor.inkAccent)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 4)
+                    .padding(.horizontal, DSSpacing.space12)
+                    .padding(.vertical, DSSpacing.space4)
                     .background(
                         Capsule().fill(isSelected ? DSColor.fillPrimary : DSColor.fillPrimary.opacity(0.25))
                     )
@@ -160,7 +160,7 @@ private struct ChildAvatarCard: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 8) {
+            VStack(spacing: DSSpacing.space8) {
                 avatarCircle
                 nameLabel
                 selectionBadge
@@ -199,8 +199,8 @@ private struct ChildAvatarCard: View {
         Text(subjectBadgeTitle(isSelected: isSelected))
             .font(.zenMaru(DSFont.caption, relativeTo: .caption))
             .foregroundColor(isSelected ? DSColor.inkOnPrimary : DSColor.inkAccent)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 4)
+            .padding(.horizontal, DSSpacing.space12)
+            .padding(.vertical, DSSpacing.space4)
             .background(
                 Capsule().fill(
                     isSelected

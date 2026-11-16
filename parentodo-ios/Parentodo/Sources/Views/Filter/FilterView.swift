@@ -32,8 +32,8 @@ struct FilterView: View {
                 .accessibilityLabel(AppStrings.home("filter.apply", defaultValue: "Apply filters"))
                 .accessibilityIdentifier("filter-apply")
             }
-            .padding(.horizontal, OnboardingLayout.screenMargin)
-            .padding(.vertical, DSSpacing.componentPaddingXMd)
+            .padding(.horizontal, DSSpacing.space24)
+            .padding(.vertical, DSSpacing.space16)
 
             // Flat list (Figma: no section headers, just a continuous list)
             ScrollView {
@@ -108,7 +108,7 @@ struct FilterRow<Icon: View>: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
+            HStack(spacing: DSSpacing.space12) {
                 icon()
 
                 Text(title)
@@ -121,8 +121,8 @@ struct FilterRow<Icon: View>: View {
                     .symbolFont(22)
                     .foregroundColor(isSelected ? DSColor.fillPrimary : .gray.opacity(0.3))
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
+            .padding(.horizontal, DSSpacing.space20)
+            .padding(.vertical, DSSpacing.space12)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

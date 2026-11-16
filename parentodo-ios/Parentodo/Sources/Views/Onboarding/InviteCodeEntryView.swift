@@ -35,8 +35,8 @@ struct InviteCodeEntryView: View {
             )
 
             ScrollView {
-                VStack(spacing: OnboardingLayout.sectionSpacing) {
-                    VStack(spacing: DSSpacing.gapSm) {
+                VStack(spacing: DSSpacing.space24) {
+                    VStack(spacing: DSSpacing.space8) {
                         Text(
                             AppStrings.onboarding(
                                 "onboarding.invite.code.title",
@@ -83,9 +83,9 @@ struct InviteCodeEntryView: View {
                 }
                 .frame(maxWidth: OnboardingLayout.contentMaxWidth)
                 .frame(maxWidth: .infinity)
-                .padding(.horizontal, OnboardingLayout.screenMargin)
-                .padding(.top, OnboardingLayout.sectionSpacing)
-                .padding(.bottom, DSSpacing.gapXl)
+                .padding(.horizontal, DSSpacing.space24)
+                .padding(.top, DSSpacing.space24)
+                .padding(.bottom, DSSpacing.space24)
             }
             .scrollDismissesKeyboard(.interactively)
         }
@@ -120,7 +120,7 @@ struct InviteCodeEntryView: View {
 
     private var codeInputArea: some View {
         ZStack {
-            HStack(spacing: OnboardingLayout.codeSlotSpacing) {
+            HStack(spacing: DSSpacing.space8) {
                 ForEach(0..<6, id: \.self) { index in
                     digitSlot(at: index)
                 }
@@ -157,7 +157,7 @@ struct InviteCodeEntryView: View {
                 }
                 .onSubmit(submitCode)
         }
-        .padding(.horizontal, DSSpacing.componentPaddingYSm)
+        .padding(.horizontal, DSSpacing.space8)
     }
 
     private var codeBinding: Binding<String> {
@@ -193,7 +193,7 @@ struct InviteCodeEntryView: View {
             .frame(minHeight: OnboardingLayout.controlMinHeight)
             .background(DSColor.surfacePage)
             .overlay(
-                RoundedRectangle(cornerRadius: DSRadius.controlMd)
+                RoundedRectangle(cornerRadius: DSRadius.thumbL)
                     .stroke(
                         isCursor
                             ? DSColor.strokeSelection
@@ -201,7 +201,7 @@ struct InviteCodeEntryView: View {
                         lineWidth: isCursor ? 2 : 1
                     )
             )
-            .clipShape(RoundedRectangle(cornerRadius: DSRadius.controlMd))
+            .clipShape(RoundedRectangle(cornerRadius: DSRadius.thumbL))
     }
 
     private func submitCode() {

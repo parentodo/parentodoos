@@ -291,7 +291,7 @@ struct LayoutMarginInvariantControlTests {
     /// colour would report every screen as compliant and the invariant would prove nothing.
     @Test("the column rule rejects an uncapped action bar")
     func uncappedBarFailsColumnRule() {
-        let uncapped = HStack(spacing: DSSpacing.sectionGap) {
+        let uncapped = HStack(spacing: DSSpacing.space20) {
             ForEach(0..<2, id: \.self) { _ in
                 Text("Next")
                     .font(.zenMaru(DSFont.body, relativeTo: .headline))
@@ -299,10 +299,10 @@ struct LayoutMarginInvariantControlTests {
                     .frame(minHeight: OnboardingLayout.controlMinHeight)
                     .foregroundStyle(DSColor.inkOnPrimary)
                     .background(DSColor.fillPrimary)
-                    .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius))
+                    .clipShape(Capsule())
             }
         }
-        .padding(.horizontal, OnboardingLayout.screenMargin)
+        .padding(.horizontal, DSSpacing.space24)
         .frame(maxHeight: .infinity, alignment: .bottom)
 
         let render = LayoutRender.make(uncapped, size: CGSize(width: 951, height: 852), safeArea: .zero)

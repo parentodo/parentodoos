@@ -108,7 +108,7 @@ struct AdBannerView: View {
 
     private var placeholder: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: DSRadius.controlMd)
+            RoundedRectangle(cornerRadius: DSRadius.thumbL)
                 .fill(
                     LinearGradient(
                         colors: [Color(red: 0.85, green: 0.88, blue: 0.92), Color(red: 0.9, green: 0.92, blue: 0.95)],
@@ -125,12 +125,12 @@ struct AdBannerView: View {
                         .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                         .foregroundColor(.primary.opacity(0.8))
                 }
-                .padding(.leading, DSSpacing.screenMarginMd)
+                .padding(.leading, DSSpacing.space16)
                 Spacer()
                 Image(systemName: "car.fill")
                     .symbolFont(28)
                     .foregroundColor(.secondary.opacity(0.5))
-                    .padding(.trailing, DSSpacing.screenMarginMd)
+                    .padding(.trailing, DSSpacing.space16)
             }
         }
     }
@@ -144,7 +144,7 @@ struct RescheduleHeaderView: View {
         Button {
             withAnimation(.easeInOut(duration: 0.2)) { isExpanded.toggle() }
         } label: {
-            HStack(spacing: DSSpacing.gapSm) {
+            HStack(spacing: DSSpacing.space8) {
                 Text(AppStrings.home("home.rescheduled.title", defaultValue: "Rescheduled"))
                     .font(.zenMaru(DSFont.body, relativeTo: .body))
                     .foregroundColor(.primary)
@@ -156,12 +156,12 @@ struct RescheduleHeaderView: View {
                     .foregroundColor(.primary.opacity(0.4))
                 Spacer()
             }
-            .padding(.horizontal, DSSpacing.screenMarginMd)
-            .padding(.vertical, DSSpacing.componentPaddingYMd)
+            .padding(.horizontal, DSSpacing.space16)
+            .padding(.vertical, DSSpacing.space12)
             .background(DSColor.surfacePage)
         }
         .accessibilityIdentifier("home-reschedule-header")
-        Divider().padding(.leading, DSSpacing.screenMarginMd)
+        Divider().padding(.leading, DSSpacing.space16)
     }
 }
 
@@ -190,10 +190,10 @@ struct TimeSectionHeader: View {
             .accessibilityLabel(AppStrings.home("home.accessibility.add_todo", defaultValue: "Add todo"))
             .accessibilityIdentifier("home-add-todo-button")
         }
-        .padding(.horizontal, DSSpacing.screenMarginMd)
+        .padding(.horizontal, DSSpacing.space16)
         .padding(.vertical, HomeViewLayout.sectionVerticalInset)
         .background(DSColor.surfacePage)
-        Divider().padding(.leading, DSSpacing.screenMarginMd)
+        Divider().padding(.leading, DSSpacing.space16)
     }
 }
 
@@ -205,7 +205,7 @@ struct HomeSelectionHeader: View {
     let onCancel: () -> Void
 
     var body: some View {
-        HStack(spacing: DSSpacing.gapSm) {
+        HStack(spacing: DSSpacing.space8) {
             Text(AppStrings.format("Home", "home.selection.selected_count", defaultValue: "%d selected", selectedCount))
             .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
             .foregroundStyle(DSColor.inkHeading)
@@ -232,7 +232,7 @@ struct HomeSelectionHeader: View {
             Text(title)
                 .font(.zenMaru(DSFont.caption, relativeTo: .caption))
                 .foregroundColor(DSColor.inkBody)
-                .padding(.horizontal, DSSpacing.componentPaddingXSm)
+                .padding(.horizontal, DSSpacing.space12)
                 .frame(height: DSControlHeight.chip)
                 .background(Capsule().fill(DSColor.fillMuted))
                 .contentShape(Capsule())
@@ -248,7 +248,7 @@ struct HomeSelectionActionBar: View {
     let onArchive: () -> Void
 
     var body: some View {
-        HStack(spacing: DSSpacing.gapSm) {
+        HStack(spacing: DSSpacing.space8) {
             selectionActionButton(
                 title: AppStrings.home("home.lifecycle.complete", defaultValue: "Complete"),
                 identifier: "home-selection-complete",
@@ -261,8 +261,8 @@ struct HomeSelectionActionBar: View {
             )
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, DSSpacing.screenMarginMd)
-        .padding(.bottom, DSSpacing.screenMarginLg)
+        .padding(.horizontal, DSSpacing.space16)
+        .padding(.bottom, DSSpacing.space24)
     }
 
     private func selectionActionButton(

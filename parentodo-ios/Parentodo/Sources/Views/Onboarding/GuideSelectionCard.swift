@@ -28,10 +28,10 @@ struct GuideSelectionCard: View {
 
     var body: some View {
         cardLayout
-            .padding(DSSpacing.cardInset)
+            .padding(DSSpacing.space6)
             .background(DSColor.surfacePage)
             .overlay(
-                RoundedRectangle(cornerRadius: DSRadius.cardLg)
+                RoundedRectangle(cornerRadius: DSRadius.cardLarge)
                     .stroke(
                         isSelected
                             ? DSColor.strokeSelection
@@ -39,13 +39,13 @@ struct GuideSelectionCard: View {
                         lineWidth: isSelected ? 2 : 1
                     )
             )
-            .clipShape(RoundedRectangle(cornerRadius: DSRadius.cardLg))
+            .clipShape(RoundedRectangle(cornerRadius: DSRadius.cardLarge))
     }
 
     @ViewBuilder
     private var cardLayout: some View {
         if sizeCategory.isAccessibilityCategory {
-            VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
+            VStack(alignment: .leading, spacing: DSSpacing.space8) {
                 previewButton
                 HStack {
                     Spacer(minLength: 0)
@@ -53,7 +53,7 @@ struct GuideSelectionCard: View {
                 }
             }
         } else {
-            HStack(alignment: .center, spacing: DSSpacing.gapSm) {
+            HStack(alignment: .center, spacing: DSSpacing.space8) {
                 previewButton
                 toggleButton
             }
@@ -62,14 +62,14 @@ struct GuideSelectionCard: View {
 
     private var previewButton: some View {
         Button(action: onPreview) {
-            HStack(alignment: .top, spacing: DSSpacing.gapMd) {
+            HStack(alignment: .top, spacing: DSSpacing.space12) {
                 GuideGlyphIcon(guideId: guide.id)
                     .frame(width: 128, height: 128)
                     .background(DSColor.fillMuted)
-                    .clipShape(RoundedRectangle(cornerRadius: 32))
+                    .clipShape(RoundedRectangle(cornerRadius: DSRadius.tile))
                     .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
+                VStack(alignment: .leading, spacing: DSSpacing.space8) {
                     Text(guide.displayTitle)
                         .font(.zenMaru(DSFont.titleCard, relativeTo: .headline))
                         .foregroundStyle(DSColor.inkBody)
@@ -109,7 +109,7 @@ struct GuideSelectionCard: View {
 
     private var toggleButton: some View {
         Button(action: onToggle) {
-            VStack(spacing: DSSpacing.gapSm) {
+            VStack(spacing: DSSpacing.space8) {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .symbolFont(28)
                     .foregroundStyle(

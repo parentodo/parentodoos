@@ -32,7 +32,7 @@ private struct ChipStyleModifier: ViewModifier {
                 isSelected ? DSColor.inkOnPrimary : .primary.opacity(0.7)
             )
             .padding(.horizontal, 14)
-            .padding(.vertical, 8)
+            .padding(.vertical, DSSpacing.space8)
             .background(
                 Capsule().fill(
                     isSelected
@@ -64,7 +64,7 @@ struct PortionChip: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 4) {
+            HStack(spacing: DSSpacing.space4) {
                 if portion == .specificDate {
                     Image(systemName: "calendar")
                         .symbolFont(12)

@@ -61,7 +61,7 @@ private struct SettingFamilyMemberRow: View {
     @State private var isEditingBirthDate = false
 
     var body: some View {
-        HStack(spacing: DSSpacing.gapMd) {
+        HStack(spacing: DSSpacing.space12) {
             AvatarImageView(style: member.avatarStyle, size: SettingSectionLayout.avatarSize)
 
             VStack(alignment: .leading, spacing: SettingSectionLayout.compactTextSpacing) {
@@ -144,7 +144,7 @@ private struct SettingBirthDateEditSheet: View {
             .datePickerStyle(.wheel)
             .labelsHidden()
             .accessibilityIdentifier("setting-birth-date-picker")
-            .padding(DSSpacing.componentPaddingXMd)
+            .padding(DSSpacing.space16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .navigationTitle(member.name)
             .toolbar {
@@ -178,7 +178,7 @@ struct SettingActiveGuidesSection: View {
             },
             rows: {
                 ForEach(rows) { row in
-                    HStack(spacing: DSSpacing.gapMd) {
+                    HStack(spacing: DSSpacing.space12) {
                         Text(row.icon)
                             .symbolFont(20)
                             .frame(width: SettingSectionLayout.avatarSize, height: SettingSectionLayout.avatarSize)

@@ -88,11 +88,11 @@ struct DialogButtonStyle: ButtonStyle {
         configuration.label
             .foregroundColor(labelColor)
             .background(
-                RoundedRectangle(cornerRadius: DialogMetrics.buttonCornerRadius, style: .continuous)
+                Capsule()
                     .fill(backgroundColor)
             )
             .opacity(configuration.isPressed ? 0.7 : 1)
-            .contentShape(RoundedRectangle(cornerRadius: DialogMetrics.buttonCornerRadius, style: .continuous))
+            .contentShape(Capsule())
     }
 
     private var backgroundColor: Color {

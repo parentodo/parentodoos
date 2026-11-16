@@ -12,14 +12,14 @@ struct TodoExpansionPanelView: View {
     @State private var showCheckAnimation = false
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: DSSpacing.space12) {
             memoView
             if canEdit { editButton }
             intervalStatusView
             actions
         }
-        .padding(.horizontal, DSSpacing.cardInset)
-        .padding(.vertical, DSSpacing.componentPaddingYSm)
+        .padding(.horizontal, DSSpacing.space6)
+        .padding(.vertical, DSSpacing.space8)
         .background(DSColor.surfacePage)
     }
 
@@ -77,14 +77,14 @@ struct TodoExpansionPanelView: View {
             .frame(maxWidth: .infinity)
             .frame(minHeight: 48)
             .background(DSColor.fillMuted)
-            .clipShape(RoundedRectangle(cornerRadius: DSRadius.panel))
+            .clipShape(Capsule())
         }
         .accessibilityLabel(AppStrings.home("home.lifecycle.edit", defaultValue: "Edit"))
         .accessibilityIdentifier("todo-edit-button")
     }
 
     private var actions: some View {
-        HStack(spacing: DSSpacing.gapMd) {
+        HStack(spacing: DSSpacing.space12) {
             archiveButton
             completeButton
         }
@@ -100,7 +100,7 @@ struct TodoExpansionPanelView: View {
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 48)
                 .background(DSColor.fillMuted)
-                .clipShape(RoundedRectangle(cornerRadius: DSRadius.panel))
+                .clipShape(Capsule())
         }
         .disabled(!canArchive)
         .accessibilityLabel(archiveTitle)
@@ -115,7 +115,7 @@ struct TodoExpansionPanelView: View {
                 onComplete()
             }
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: DSSpacing.space4) {
                 if showCheckAnimation {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundColor(DSColor.inkOnPrimary)
@@ -128,7 +128,7 @@ struct TodoExpansionPanelView: View {
             .frame(maxWidth: .infinity)
             .frame(minHeight: 48)
             .background(DSColor.fillPrimary)
-            .clipShape(RoundedRectangle(cornerRadius: DSRadius.panel))
+            .clipShape(Capsule())
         }
         .accessibilityLabel(AppStrings.home("home.lifecycle.complete", defaultValue: "Complete"))
         .accessibilityIdentifier("todo-complete-button")

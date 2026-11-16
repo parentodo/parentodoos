@@ -3,7 +3,7 @@ import SwiftUI
 extension SettingView {
     var settingsList: some View {
         ScrollView {
-            VStack(spacing: DSSpacing.settingsSectionGap) {
+            VStack(spacing: DSSpacing.space28) {
                 SettingFamilySection(
                     members: store.members,
                     isCreatingInvite: viewModel?.isCreatingInvite ?? true,
@@ -38,8 +38,8 @@ extension SettingView {
                 debugSection
                 logoutSection
             }
-            .padding(.horizontal, DSSpacing.screenMarginFrame)
-            .padding(.bottom, DSSpacing.gapXl)
+            .padding(.horizontal, DSSpacing.space24)
+            .padding(.bottom, DSSpacing.space24)
         }
         .background(DSColor.surfacePage)
     }
@@ -56,7 +56,7 @@ extension SettingView {
         SettingSectionCard(
             header: { EmptyView() },
             rows: {
-                HStack(spacing: DSSpacing.gapMd) {
+                HStack(spacing: DSSpacing.space12) {
                     Image(systemName: "star.fill")
                         .symbolFont(20)
                         .foregroundColor(.yellow)
@@ -102,7 +102,7 @@ extension SettingView {
                     DebugNotificationsView()
                         .analyticsScreen(.pushSettingsDebug)
                 } label: {
-                    HStack(spacing: DSSpacing.gapMd) {
+                    HStack(spacing: DSSpacing.space12) {
                         Image(systemName: "bell.badge")
                             .symbolFont(16)
                             .foregroundColor(DSColor.inkHeading)

@@ -81,7 +81,7 @@ struct ScheduleEditSheet: View {
     }
 
     private var shiftModeContent: some View {
-        VStack(spacing: DSSpacing.gapMd) {
+        VStack(spacing: DSSpacing.space12) {
             shiftModeOption(.soloRelative)
             shiftModeOption(.soloPinned)
             shiftModeOption(.withChain)

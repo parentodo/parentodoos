@@ -40,8 +40,8 @@ struct GuideSelectionView: View {
             backHeader
 
             ScrollView {
-                VStack(alignment: .leading, spacing: OnboardingLayout.sectionSpacing) {
-                    VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
+                VStack(alignment: .leading, spacing: DSSpacing.space24) {
+                    VStack(alignment: .leading, spacing: DSSpacing.space8) {
                         Text(
                             AppStrings.onboarding(
                                 "onboarding.guides.choose_title",
@@ -83,7 +83,7 @@ struct GuideSelectionView: View {
                             identifier: "onboarding-guides-empty"
                         )
                     } else {
-                        VStack(spacing: DSSpacing.gapLg) {
+                        VStack(spacing: DSSpacing.space16) {
                             ForEach(availableGuides) { guide in
                                 GuideSelectionCard(
                                     guide: guide,
@@ -99,9 +99,9 @@ struct GuideSelectionView: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.horizontal, OnboardingLayout.screenMargin)
-                .padding(.top, DSSpacing.gapXl)
-                .padding(.bottom, DSSpacing.gapXl)
+                .padding(.horizontal, DSSpacing.space24)
+                .padding(.top, DSSpacing.space24)
+                .padding(.bottom, DSSpacing.space24)
             }
         }
         .background(DSColor.surfacePage)
@@ -210,7 +210,7 @@ private extension GuideSelectionView {
 
             Spacer()
         }
-        .padding(.horizontal, OnboardingLayout.screenMargin)
-        .padding(.top, DSSpacing.gapSm)
+        .padding(.horizontal, DSSpacing.space24)
+        .padding(.top, DSSpacing.space8)
     }
 }

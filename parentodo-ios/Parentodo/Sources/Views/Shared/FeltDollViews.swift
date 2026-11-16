@@ -118,7 +118,7 @@ struct FeltDollIllustration: View {
     var body: some View {
         ZStack {
             // Warm background
-            RoundedRectangle(cornerRadius: 16)
+            RoundedRectangle(cornerRadius: DSRadius.card)
                 .fill(Self.cardGradient)
                 .frame(height: height)
 
@@ -145,13 +145,13 @@ struct FeltDollIllustration: View {
                 FeltDollAvatar(style: .baby, size: 70)
             }
         case .twoKids:
-            HStack(spacing: 16) {
+            HStack(spacing: DSSpacing.space16) {
                 FeltDollAvatar(style: .baby, size: 55)
                 FeltDollAvatar(style: .toddlerBoy, size: 70)
             }
         case .familyOnBook:
             VStack(spacing: 0) {
-                HStack(spacing: 8) {
+                HStack(spacing: DSSpacing.space8) {
                     FeltDollAvatar(style: .toddlerBoy, size: 56)
                     FeltDollAvatar(style: .toddlerGirl, size: 56)
                     FeltDollAvatar(style: .baby, size: 48)

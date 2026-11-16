@@ -7,7 +7,7 @@ import UIKit
 @MainActor
 struct ScheduleEditSheetLayoutTests {
     private let sheetWidth: CGFloat = 393
-    private let contentWidth: CGFloat = 393 - 2 * DSSpacing.screenMarginFrame
+    private let contentWidth: CGFloat = 393 - 2 * DSSpacing.space24
     private let mediumHeight: CGFloat = 420
     private let typeSizes: [DynamicTypeSize] = [.large, .xxLarge, .accessibility3, .accessibility5]
 
@@ -27,7 +27,7 @@ struct ScheduleEditSheetLayoutTests {
                     .environment(\.dynamicTypeSize, size),
                 in: CGSize(width: contentWidth, height: 10_000)
             ).height
-            let chrome = DSSpacing.componentPaddingYSm + DSSpacing.gapSm
+            let chrome = DSSpacing.space8 + DSSpacing.space8
             #expect(
                 abs(headerHeight - (titleHeight + chrome)) < 1,
                 "title lost width to a header action at \(size): header \(headerHeight), title \(titleHeight)"

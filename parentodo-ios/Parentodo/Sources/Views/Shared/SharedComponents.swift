@@ -16,17 +16,17 @@ struct BottomActionButton: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: OnboardingLayout.controlMinHeight)
-                    .padding(.horizontal, DSSpacing.componentPaddingXLg)
+                    .padding(.horizontal, DSSpacing.space24)
                     .foregroundStyle(DSColor.inkOnPrimary)
                     .background(DSColor.fillPrimary)
-                    .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius))
+                    .clipShape(Capsule())
             }
             .accessibilityIdentifier(identifier)
             .frame(maxWidth: OnboardingLayout.contentMaxWidth)
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, OnboardingLayout.screenMargin)
-            .padding(.top, DSSpacing.componentPaddingXLg)
-            .padding(.bottom, DSSpacing.componentPaddingXLg)
+            .padding(.horizontal, DSSpacing.space24)
+            .padding(.top, DSSpacing.space24)
+            .padding(.bottom, DSSpacing.space24)
         }
         .background(DSColor.surfacePage)
     }
@@ -45,14 +45,14 @@ struct DualBottomButtons: View {
     var onNext: () -> Void
 
     var body: some View {
-        HStack(spacing: DSSpacing.sectionGap) {
+        HStack(spacing: DSSpacing.space20) {
             Button(action: onBack) {
                 Text(backTitle)
                     .font(.zenMaru(DSFont.body, relativeTo: .headline))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: OnboardingLayout.controlMinHeight)
-                    .padding(.horizontal, DSSpacing.componentPaddingXSm)
+                    .padding(.horizontal, DSSpacing.space12)
                     .foregroundStyle(
                         backDisabled
                             ? DSColor.inkSecondary
@@ -63,7 +63,7 @@ struct DualBottomButtons: View {
                             ? DSColor.fillPrimaryDisabled
                             : DSColor.fillPrimary
                     )
-                    .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius))
+                    .clipShape(Capsule())
             }
             .disabled(backDisabled)
             .accessibilityIdentifier(backIdentifier)
@@ -74,7 +74,7 @@ struct DualBottomButtons: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: OnboardingLayout.controlMinHeight)
-                    .padding(.horizontal, DSSpacing.componentPaddingXSm)
+                    .padding(.horizontal, DSSpacing.space12)
                     .foregroundStyle(
                         nextDisabled
                             ? DSColor.inkSecondary
@@ -85,16 +85,16 @@ struct DualBottomButtons: View {
                             ? DSColor.fillPrimaryDisabled
                             : DSColor.fillPrimary
                     )
-                    .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius))
+                    .clipShape(Capsule())
             }
             .disabled(nextDisabled)
             .accessibilityIdentifier(nextIdentifier)
         }
         .frame(maxWidth: OnboardingLayout.contentMaxWidth)
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, OnboardingLayout.screenMargin)
-        .padding(.top, DSSpacing.componentPaddingXLg)
-        .padding(.bottom, DSSpacing.componentPaddingXLg)
+        .padding(.horizontal, DSSpacing.space24)
+        .padding(.top, DSSpacing.space24)
+        .padding(.bottom, DSSpacing.space24)
         .background(DSColor.surfacePage)
     }
 }
@@ -111,8 +111,8 @@ struct SectionHeader: View {
                 .foregroundColor(.secondary)
             Spacer()
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.horizontal, DSSpacing.space16)
+        .padding(.vertical, DSSpacing.space8)
     }
 }
 
@@ -152,14 +152,14 @@ struct GuideImageView: View {
                 .resizable()
                 .scaledToFill()
                 .frame(width: size, height: size)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .clipShape(RoundedRectangle(cornerRadius: DSRadius.thumbL))
         } else {
             Image(systemName: guide.icon)
                 .symbolFont(size * 0.5)
                 .foregroundColor(DSColor.fillPrimary)
                 .frame(width: size, height: size)
                 .background(DSColor.fillPrimary.opacity(0.3))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .clipShape(RoundedRectangle(cornerRadius: DSRadius.thumbL))
         }
     }
 }
@@ -178,7 +178,7 @@ struct IllustrationImageView: View {
                 .scaledToFill()
                 .frame(maxWidth: .infinity)
                 .frame(height: height)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .clipShape(RoundedRectangle(cornerRadius: DSRadius.card))
         } else {
             FeltDollIllustration(variant: fallbackVariant, height: height)
         }

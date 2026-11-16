@@ -5,7 +5,7 @@ struct StartView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: DSSpacing.space20) {
             Text(AppStrings.common("app.name", defaultValue: "ParenTodo"))
                 .font(.zenMaru(DSFont.displayBrand, relativeTo: .largeTitle))
                 .foregroundStyle(.white)
@@ -64,9 +64,9 @@ struct StartView: View {
                     .clipShape(Capsule())
             }
             .accessibilityIdentifier("start-next-button")
-            .padding(.horizontal, OnboardingLayout.screenMargin)
-            .padding(.top, DSSpacing.sectionGap)
-            .padding(.bottom, 36)
+            .padding(.horizontal, DSSpacing.space24)
+            .padding(.top, DSSpacing.space20)
+            .padding(.bottom, DSSpacing.space36)
         }
     }
 }

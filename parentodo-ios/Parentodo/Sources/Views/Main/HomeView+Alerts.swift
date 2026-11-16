@@ -18,12 +18,12 @@ extension HomeView {
             .buttonStyle(.borderedProminent)
             .accessibilityIdentifier("home-empty-add-todo-button")
         }
-        .padding(.vertical, DSSpacing.componentPaddingYMd)
+        .padding(.vertical, DSSpacing.space12)
         .accessibilityIdentifier("home-empty-state")
     }
 
     func homeLoadError(_ message: String) -> some View {
-        VStack(spacing: DSSpacing.gapSm) {
+        VStack(spacing: DSSpacing.space8) {
             Text(AppStrings.home("home.error.title", defaultValue: "Could not load your todos"))
                 .font(.zenMaru(DSFont.body, relativeTo: .body))
             Text(message)
@@ -41,8 +41,8 @@ extension HomeView {
             .accessibilityIdentifier("home-load-retry-button")
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, DSSpacing.screenMarginMd)
-        .padding(.vertical, DSSpacing.componentPaddingYMd)
+        .padding(.horizontal, DSSpacing.space16)
+        .padding(.vertical, DSSpacing.space12)
         .accessibilityIdentifier("home-load-error")
     }
 
