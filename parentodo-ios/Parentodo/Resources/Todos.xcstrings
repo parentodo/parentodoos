@@ -427,7 +427,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "家族のやることにメンバーは指定できません。"
+            "value": "家族のTodoにメンバーは指定できません。"
           }
         },
         "ko": {
@@ -450,7 +450,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "未定のやることにメンバーは指定できません。"
+            "value": "未定のTodoにメンバーは指定できません。"
           }
         },
         "ko": {
