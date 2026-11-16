@@ -19,34 +19,36 @@ struct GuideTodoTitlePreview: View {
                 VStack(spacing: 0) {
                     GuideHeroImage(guideId: guide.id, onBack: onClose)
 
-                    VStack(spacing: DSSpacing.space16) {
+                    VStack(spacing: DSSpacing.space24) {
                         header
                         titleList
                     }
                     .padding(.horizontal, DSSpacing.space24)
-                    .padding(.top, DSSpacing.space16)
+                    .padding(.top, DSSpacing.space12)
                     .padding(.bottom, DSSpacing.space24)
                 }
             }
 
-            bottomActions
+            GuideActionBar(
+                close: DSAction(closeTitle, accessibilityIdentifier: closeIdentifier ?? "guide-todo-preview-close") {
+                    onClose()
+                },
+                primary: primaryTitle.flatMap { title in
+                    onPrimary.map { action in
+                        DSAction(title, accessibilityIdentifier: primaryIdentifier ?? "guide-todo-preview-primary") {
+                            action()
+                        }
+                    }
+                }
+            )
         }
         .background(DSColor.surfacePage)
+        .ignoresSafeArea(.container, edges: .bottom)
     }
 
     private var header: some View {
         VStack(spacing: DSSpacing.space8) {
-            Text(guide.displayTitle)
-                .font(.zenMaru(DSFont.titleDetail, relativeTo: .title2))
-                .foregroundStyle(DSColor.inkBody)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: OnboardingLayout.contentMaxWidth)
-
-            Text(guide.displaySubtitle)
-                .font(.zenMaru(DSFont.body, relativeTo: .body))
-                .foregroundStyle(DSColor.inkBody)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: OnboardingLayout.contentMaxWidth)
+            GuideTitleBlock(guide: guide)
 
             Text(
                 AppStrings.format(
@@ -55,87 +57,101 @@ struct GuideTodoTitlePreview: View {
                     guide.items.count
                 )
             )
-            .font(.zenMaru(DSFont.bodySmall, relativeTo: .callout))
-            .foregroundStyle(DSColor.inkSecondary)
+            .dsText(.bodySmall, ink: .secondary)
         }
     }
 
     private var titleList: some View {
-        VStack(alignment: .leading, spacing: DSSpacing.space12) {
+        VStack(alignment: .leading, spacing: DSSpacing.space8) {
             Text(
                 AppStrings.guides("content.guide.todo_preview.title", defaultValue: "Todos in this Guide")
             )
-            .font(.zenMaru(DSFont.body, relativeTo: .headline))
-            .foregroundStyle(.primary)
+            .dsText(.body, ink: .heading)
+            .accessibilityAddTraits(.isHeader)
 
-            VStack(spacing: 0) {
-                ForEach(sortedItems, id: \.id) { item in
-                    HStack(alignment: .top, spacing: DSSpacing.space12) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.body)
-                            .foregroundStyle(DSColor.fillPrimary)
-                            .padding(.top, 1)
-                            .accessibilityHidden(true)
-
-                        Text(item.displayTitle)
-                            .font(.zenMaru(DSFont.body, relativeTo: .body))
-                            .foregroundStyle(.primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .padding(.vertical, DSSpacing.space12)
-
-                    if item.id != sortedItems.last?.id {
-                        Divider().padding(.leading, DSSpacing.space16)
-                    }
+            ForEach(sortedItems, id: \.id) { item in
+                DSListRow(item.displayTitle, style: .guideDetail) {
+                    DSCheckBadge(.small)
+                } trailing: {
+                    EmptyView()
                 }
             }
-            .padding(.horizontal, DSSpacing.space16)
-            .background(
-                RoundedRectangle(cornerRadius: DSRadius.thumbL)
-                    .fill(DSColor.surfacePage)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: DSRadius.thumbL)
-                    .stroke(DSColor.strokeControl, lineWidth: 1)
-            )
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    private var bottomActions: some View {
+struct GuideTitleBlock: View {
+    let guide: Guide
+
+    var body: some View {
+        VStack(spacing: DSSpacing.space8) {
+            Text(guide.displayTitle)
+                .dsText(.titleDetail)
+                .frame(maxWidth: OnboardingLayout.contentMaxWidth)
+
+            Text(guide.displaySubtitle)
+                .dsText(.body)
+                .frame(maxWidth: OnboardingLayout.contentMaxWidth)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// The spec 6.12 bottom bar of the Guide preview and assignment steps. Not `DSActionBar`, which
+/// cannot disable one action: assignment's Save stays disabled until a child and an anchor date
+/// are ready.
+struct GuideActionBar: View {
+    let close: DSAction
+    let primary: DSAction?
+    var isPrimaryEnabled = true
+
+    var body: some View {
         HStack(spacing: DSSpacing.space20) {
-            Button {
-                onClose()
-            } label: {
-                Text(closeTitle)
-                    .font(.zenMaru(DSFont.body, relativeTo: .headline))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: DSControlHeight.field)
-                    .background(DSColor.fillMuted)
-                    .foregroundStyle(DSColor.inkBody)
-                    .clipShape(Capsule())
-            }
-            .accessibilityIdentifier(closeIdentifier ?? "guide-todo-preview-close")
+            DSButton(
+                close.title, variant: DSActionRole.secondary.variant, width: .fill,
+                accessibilityIdentifier: close.accessibilityIdentifier
+            ) { close.perform() }
 
-            if let primaryTitle, let onPrimary {
-                Button {
-                    onPrimary()
-                } label: {
-                    Text(primaryTitle)
-                        .font(.zenMaru(DSFont.body, relativeTo: .headline))
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: DSControlHeight.field)
-                        .background(DSColor.fillPrimary)
-                        .foregroundStyle(DSColor.inkOnPrimary)
-                        .clipShape(Capsule())
-                }
-                .accessibilityIdentifier(primaryIdentifier ?? "guide-todo-preview-primary")
+            if let primary {
+                DSButton(
+                    primary.title, variant: DSActionRole.primary.variant, width: .fill,
+                    accessibilityIdentifier: primary.accessibilityIdentifier
+                ) { primary.perform() }
+                .disabled(!isPrimaryEnabled)
             }
         }
+        .padding(.top, DSSpacing.space20)
         .padding(.horizontal, DSSpacing.space24)
-        .padding(.vertical, DSSpacing.space8)
-        .background(DSColor.surfacePage)
+        .padding(.bottom, DSSpacing.space36)
+        .frame(maxWidth: .infinity)
+        .dsSurface(.actionBar(raised: false))
+    }
+}
+
+/// The 128pt square of a Guide card: the Guide's photo, or its glyph on `fill.muted` when no
+/// photo maps to the Guide.
+struct GuidePhotoTile: View {
+    private static let side: CGFloat = 128
+
+    let guideId: String
+
+    var body: some View {
+        Group {
+            if let image = GuideHeroImage.asset(for: guideId)?.image {
+                image
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                GuideGlyphIcon(guideId: guideId)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(DSColor.fillMuted)
+            }
+        }
+        .frame(width: Self.side, height: Self.side)
+        .clipShape(RoundedRectangle(cornerRadius: DSRadius.tile))
+        .accessibilityHidden(true)
     }
 }
 
@@ -180,12 +196,11 @@ struct GuideHeroImage: View {
                     )
 
                 Button(action: onBack) {
-                    Image(systemName: "chevron.left")
-                        .font(.zenMaru(DSFont.body, relativeTo: .body))
-                        .foregroundStyle(DSColor.inkBody)
+                    DSChevronGlyph(direction: .leading)
                         .frame(width: DSControlHeight.iconButton, height: DSControlHeight.iconButton)
-                        .background(Circle().fill(DSColor.surfacePage))
-                        .accessibilityHidden(true)
+                        .dsSurface(.backCircle(onPhoto: true))
+                        .frame(width: DSControlHeight.iconCell, height: DSControlHeight.iconCell)
+                        .dsMinimumHitArea()
                 }
                 .accessibilityLabel(
                     AppStrings.common("app.action.close", defaultValue: "Close")
@@ -197,7 +212,7 @@ struct GuideHeroImage: View {
         }
     }
 
-    private static func asset(for guideId: String) -> ImageAsset? {
+    static func asset(for guideId: String) -> ImageAsset? {
         let id = guideId.lowercased()
         return keywordAssets.first { id.contains($0.keyword) }?.asset
     }
