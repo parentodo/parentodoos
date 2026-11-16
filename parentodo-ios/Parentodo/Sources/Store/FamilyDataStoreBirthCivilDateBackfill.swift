@@ -9,11 +9,11 @@ extension FamilyDataStore {
             guard let birthDate = member.birthDate else { continue }
             let civilDate = birthDate.isoDateString
             do {
-                try await familyRepo.backfillMemberBirthCivilDate(
+                guard try await familyRepo.backfillMemberBirthCivilDate(
                     familyId: familyId,
                     memberId: member.id,
                     civilDate: civilDate
-                )
+                ) else { continue }
             } catch {
                 CrashLogger.debugLog("[FamilyDataStore] birth_civil_date backfill error: \(error)")
                 continue

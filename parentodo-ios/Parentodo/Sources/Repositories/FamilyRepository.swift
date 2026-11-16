@@ -81,7 +81,7 @@ protocol FamilyRepositoryProtocol: Sendable {
         birthDate: Date,
         anchors: [MemberAnchor]
     ) async throws
-    func backfillMemberBirthCivilDate(familyId: String, memberId: String, civilDate: String) async throws
+    func backfillMemberBirthCivilDate(familyId: String, memberId: String, civilDate: String) async throws -> Bool
 }
 
 extension FamilyRepositoryProtocol {
@@ -98,7 +98,7 @@ extension FamilyRepositoryProtocol {
         )
     }
 
-    func backfillMemberBirthCivilDate(familyId: String, memberId: String, civilDate: String) async throws {
+    func backfillMemberBirthCivilDate(familyId: String, memberId: String, civilDate: String) async throws -> Bool {
         throw NSError(
             domain: "FamilyRepository",
             code: 3,
@@ -131,13 +131,33 @@ extension FamilyRepository {
             .updateData(update)
     }
 
-    func backfillMemberBirthCivilDate(familyId: String, memberId: String, civilDate: String) async throws {
-        try await db.collection("family").document(familyId)
+    func backfillMemberBirthCivilDate(familyId: String, memberId: String, civilDate: String) async throws -> Bool {
+        let memberRef = db.collection("family").document(familyId)
             .collection("members").document(memberId)
-            .updateData([
-                "birth_civil_date": civilDate,
-                "updated_at": FieldValue.serverTimestamp()
-            ])
+        let written = try await db.runTransaction(
+            Self.makeBirthCivilDateBackfillBlock(memberRef: memberRef, civilDate: civilDate)
+        )
+        return written as? Bool ?? false
+    }
+
+    nonisolated static func makeBirthCivilDateBackfillBlock(
+        memberRef: DocumentReference,
+        civilDate: String
+    ) -> (Transaction, NSErrorPointer) -> sending Any? {
+        { [memberRef, civilDate] transaction, errorPointer -> sending Any? in
+            do {
+                let snapshot = try transaction.getDocument(memberRef)
+                guard snapshot.exists, !(snapshot.get("birth_civil_date") is String) else { return false }
+                transaction.updateData([
+                    "birth_civil_date": civilDate,
+                    "updated_at": FieldValue.serverTimestamp()
+                ], forDocument: memberRef)
+                return true
+            } catch {
+                errorPointer?.pointee = error as NSError
+                return nil
+            }
+        }
     }
 
     static func memberBirthDateUpdate(
