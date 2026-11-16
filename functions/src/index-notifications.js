@@ -112,7 +112,7 @@ function todoCreatedHandler(databaseId) {
   return async (event) => {
     if (!event.data) return null;
     const result = await normalizeCreatedGuideTodo(event.data);
-    if (result.kind === "exclusive" || result.kind === "unmatched") {
+    if (["exclusive", "unmatched", "changedSinceCreate"].includes(result.kind)) {
       logger.info("Guide Todo window end on create", { databaseId, ...event.params, kind: result.kind });
     }
     return result;

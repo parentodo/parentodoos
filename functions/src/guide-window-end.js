@@ -1,6 +1,8 @@
 const { addComponents, civilDate, isoDateString, isStrictCivilDate } = require("./lifecycle-dates");
 const { addDays } = require("./lifecycle-retention");
 
+const FAILED_PRECONDITION = 9;
+
 function componentDuration(todo) {
   const duration = todo.schedule_rule?.window_duration ?? todo.schedule_rule?.windowDuration;
   return duration && typeof duration === "object" ? duration : null;
@@ -28,8 +30,15 @@ function classifyGuideWindowEnd(todo) {
 
 async function normalizeCreatedGuideTodo(snapshot, now = new Date()) {
   const result = classifyGuideWindowEnd(snapshot.data());
-  if (result.kind === "exclusive") {
-    await snapshot.ref.update({ ...result.fields, updated_at: now, updated_by: "system" });
+  if (result.kind !== "exclusive") return result;
+  try {
+    await snapshot.ref.update(
+      { ...result.fields, updated_at: now, updated_by: "system" },
+      { lastUpdateTime: snapshot.updateTime },
+    );
+  } catch (error) {
+    if (error?.code === FAILED_PRECONDITION) return { kind: "changedSinceCreate" };
+    throw error;
   }
   return result;
 }
