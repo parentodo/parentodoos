@@ -79,6 +79,8 @@ switch (mode) {
     if (!waitForViewer(simulator.name, 10)) break;
     // Simulator.app draws windows only for devices booted while it runs, so a device booted
     // before it launched stays windowless until it boots again. The caller holds its lock.
+    const user = spawnSync("bash", ["-c", 'source "$1"; simulator_xcodebuild_pid "$2"', "_", path.join(__dirname, "sim-pool.sh"), simulator.udid], { encoding: "utf8" }).stdout.trim();
+    if (user) refuse(`${simulator.name} has no visible window, and xcodebuild pid ${user} is using it, so it is not rebooted. Open its window, or retry after that run ends.`);
     console.error(`[ui-tests] ${simulator.name} has no visible window; rebooting it so Simulator.app draws one`);
     spawnSync("xcrun", ["simctl", "shutdown", simulator.udid], { encoding: "utf8", timeout: 120000 });
     run("xcrun", ["simctl", "boot", simulator.udid], 120000);
