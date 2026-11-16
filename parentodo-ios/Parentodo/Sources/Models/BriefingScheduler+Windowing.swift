@@ -55,16 +55,17 @@ extension BriefingScheduler {
     static func laterBriefingWindow(
         for context: BriefingWindowContext
     ) -> BriefingWindow? {
-        guard let nextMonday = context.calendar.date(
+        let calendar = context.calendar
+        guard let nextMonday = calendar.date(
             byAdding: .day,
             value: 7,
             to: context.thisWeekRange.start
-        ),
-        let nextSunday = context.calendar.date(
+        ).map(calendar.startOfDay(for:)),
+        let nextSunday = calendar.date(
             byAdding: .day,
             value: 6,
             to: nextMonday
-        ) else {
+        ).map(calendar.startOfDay(for:)) else {
             return nil
         }
 
