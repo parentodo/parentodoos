@@ -84,6 +84,7 @@ Save Screen 버튼이 활성 상태여야 통과한다. 창 목록의 창 이름
   UI 테스트가 시작할 때 Auth·Firestore 데이터를 모두 지우기 때문이다. 상태 디렉터리는 `PARENTODO_EMULATOR_PORT_OFFSET`이 있으면 `/tmp/parentodo-emulators-<slug>-o<offset>`이다.
 - Keychain 초기화는 자기 `$SIMULATOR_ID`에서만 일어나므로 다른 기기에 영향이 없다.
 - 보이는 화면 검사(`check-ui-simulator-viewer.swift`)는 하드코딩된 이름이 아니라 대상 기기 이름(예: `Pool iPhone 12 A`)을 받는다.
+- Simulator.app을 활성화하는 것만으로는 두 번째 부팅 기기에 창이 생기지 않는다(2026-11-15 확인: `Pool iPhone 12 A`가 부팅돼 있어도 창이 없어 검사가 거절). 그래서 `open-simulator-gui.sh <udid>`가 Simulator의 File > Open Simulator > <기기 이름> 메뉴로 그 기기의 창을 연다. `open --args -CurrentDeviceUDID`는 앱을 새로 띄울 때만 적용되므로 이미 떠 있는 Simulator에는 효과가 없다. `ui-test-simulator.js prepare`는 이 스크립트에 UDID를 넘기고, 보이는 화면 검사가 통과할 때까지 2초 간격으로 최대 30번 다시 확인한 뒤에야 테스트로 넘어간다. 동시 UI 실행 두 개는 각자 자기 기기의 창을 연다.
 
 ## 종료 코드
 
