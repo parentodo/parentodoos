@@ -126,6 +126,7 @@ struct NewEditDateTimeSection: View {
                 displayedComponents: .date
             )
             .datePickerStyle(.graphical)
+            .environment(\.calendar, viewModel.calendar)
             .padding(.horizontal, 24)
             .transition(.opacity)
             .accessibilityIdentifier("edit-date-picker")

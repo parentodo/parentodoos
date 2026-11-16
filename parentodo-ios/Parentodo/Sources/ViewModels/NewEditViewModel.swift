@@ -30,19 +30,17 @@ final class NewEditViewModel {
 
     // MARK: - Header Formatters
 
-    static let headerDayFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = .current
-        f.setLocalizedDateFormatFromTemplate("Md")
-        return f
-    }()
+    let headerDayFormatter: DateFormatter
+    let headerMonthFormatter: DateFormatter
 
-    static let headerMonthFormatter: DateFormatter = {
+    static func headerFormatter(template: String, calendar: Calendar) -> DateFormatter {
         let f = DateFormatter()
-        f.locale = .current
-        f.setLocalizedDateFormatFromTemplate("MMM")
+        f.locale = calendar.locale ?? .current
+        f.calendar = calendar
+        f.timeZone = calendar.timeZone
+        f.setLocalizedDateFormatFromTemplate(template)
         return f
-    }()
+    }
 
     // MARK: - Init
 
@@ -52,6 +50,8 @@ final class NewEditViewModel {
         self.store = store
         self.today = today
         self.calendar = Calendar.gregorian(matching: calendar)
+        headerDayFormatter = Self.headerFormatter(template: "Md", calendar: self.calendar)
+        headerMonthFormatter = Self.headerFormatter(template: "MMM", calendar: self.calendar)
         self.editingTodo = nil
     }
 
@@ -59,6 +59,8 @@ final class NewEditViewModel {
         self.store = store
         self.today = today
         self.calendar = Calendar.gregorian(matching: calendar)
+        headerDayFormatter = Self.headerFormatter(template: "Md", calendar: self.calendar)
+        headerMonthFormatter = Self.headerFormatter(template: "MMM", calendar: self.calendar)
         self.editingTodo = todo
         title = todo.title
         memo = todo.memo ?? ""
