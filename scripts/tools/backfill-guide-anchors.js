@@ -1,21 +1,14 @@
 #!/usr/bin/env node
 "use strict";
 
-// ADR 0002 backfill (b): stores the civil school-entry anchor on Guide subscriptions
-// created before the anchor existed. Assumes the ADR 0001 migration already ran.
-// A subscription gets an anchor only when exactly one entry year reproduces every
-// pending, non-pinned Todo; otherwise it is marked `anchor_backfill: "conflict"`.
-// Default is a dry run.
-//
-//   node scripts/tools/backfill-guide-anchors.js [--dry-run] [--apply] [--database NAME]
-//   node scripts/tools/backfill-guide-anchors.js --emulator
-
 const fs = require("fs");
 const path = require("path");
 const {
   accessToken, documentsBase, listDocuments, listFamilies, parseArgs,
 } = require("./delete-activity-collection");
-const { fromFields, patchDocument, relativePath } = require("./migrate-inclusive-window-end");
+const {
+  MIGRATION_ID: INCLUSIVE_WINDOW_END_MIGRATION_ID, fromFields, patchDocument, relativePath,
+} = require("./migrate-inclusive-window-end");
 const { civilNoon, isStrictCivilDate, resolveWindow } = require("../../functions/src/lifecycle-dates");
 const { relativeOffsetComponents } = require("../../functions/src/lifecycle");
 
@@ -71,8 +64,20 @@ function classifySubscription(subscription, todos, schoolSystems) {
   return deriveSchoolEntryAnchor(todos, system);
 }
 
+// The ADR 0001 migration records each --apply run under runs/ and stores the failure, if any, as error.
+async function missingPrerequisite(fetchImpl, base, token) {
+  const runs = `migrations/${INCLUSIVE_WINDOW_END_MIGRATION_ID}/runs`;
+  const completed = (await listDocuments(fetchImpl, base, runs, token))
+    .some((document) => fromFields(document.fields || {}).error == null);
+  if (completed) return null;
+  return `no completed run in ${runs}: run scripts/tools/migrate-inclusive-window-end.js --apply first, `
+    + "or the derived anchors are fitted to exclusive window ends";
+}
+
 async function run(options, fetchImpl = fetch, token = accessToken(options.emulator), now = new Date(), schoolSystems = bundledSchoolSystems()) {
   const base = documentsBase(options);
+  const prerequisite = await missingPrerequisite(fetchImpl, base, token);
+  if (options.apply && prerequisite) return { applied: false, refused: prerequisite };
   const counts = { notSchoolEntry: 0, alreadyAnchored: 0, unknownSchoolSystem: 0, noPendingTodo: 0, anchor: 0, conflict: 0 };
   const samples = { anchor: [], conflict: [] };
   for (const familyId of await listFamilies(fetchImpl, base, token)) {
@@ -104,12 +109,15 @@ async function run(options, fetchImpl = fetch, token = accessToken(options.emula
     await patchDocument(fetchImpl, base, token, `migrations/${MIGRATION_ID}`,
       { ran_at: now, counts, database: options.emulator ? "(default)" : options.database });
   }
-  return { applied: options.apply, counts, samples };
+  return { applied: options.apply, counts, samples, warning: prerequisite };
 }
 
 function formatReport(options, report) {
+  const target = `project=${options.project} database=${options.emulator ? "(default) emulator" : options.database}`;
+  if (report.refused) return [`REFUSED (nothing is written): ${report.refused}`, target].join("\n");
   const lines = [report.applied ? "APPLY (anchors and conflict markers are written)" : "DRY RUN (nothing is written)"];
-  lines.push(`project=${options.project} database=${options.emulator ? "(default) emulator" : options.database}`);
+  if (report.warning) lines.push(`WARNING: ${report.warning}`);
+  lines.push(target);
   for (const [kind, count] of Object.entries(report.counts)) lines.push(`${kind}\t${count}`);
   for (const [kind, rows] of Object.entries(report.samples)) {
     for (const row of rows) lines.push(`${kind}\t${row.path}${row.anchor ? `\t${row.anchor.date}` : ""}`);
@@ -124,8 +132,9 @@ async function main() {
     console.log("usage: node scripts/tools/backfill-guide-anchors.js [--dry-run] [--apply] [--project ID] [--database NAME] [--emulator[=HOST:PORT]]");
     return 0;
   }
-  console.log(formatReport(options, await run(options)));
-  return 0;
+  const report = await run(options);
+  console.log(formatReport(options, report));
+  return report.refused ? 1 : 0;
 }
 
 if (require.main === module) {
@@ -135,4 +144,4 @@ if (require.main === module) {
   );
 }
 
-module.exports = { MIGRATION_ID, bundledSchoolSystems, deriveSchoolEntryAnchor, run };
+module.exports = { MIGRATION_ID, bundledSchoolSystems, deriveSchoolEntryAnchor, formatReport, run };

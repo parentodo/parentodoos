@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { fromFields, toValue } = require("./migrate-inclusive-window-end");
-const { deriveSchoolEntryAnchor, run } = require("./backfill-guide-anchors");
+const { deriveSchoolEntryAnchor, formatReport, run } = require("./backfill-guide-anchors");
 
 const BASE = "https://firestore.googleapis.com/v1/projects/p/databases/parentodo-dev/documents";
 const OPTIONS = { project: "p", database: "parentodo-dev", emulator: null };
@@ -66,6 +66,11 @@ function fakeFirestore(documents) {
       store.set(path, { ...(store.get(path) || {}), ...fields });
       return { ok: true, status: 200, json: async () => ({}) };
     }
+    if (!url.includes("?")) {
+      return store.has(path)
+        ? { ok: true, status: 200, json: async () => ({ name: `${BASE}/${path}` }) }
+        : { ok: false, status: 404, text: async () => "not found" };
+    }
     if (path === "family") return { ok: true, status: 200, json: async () => ({ documents: [{ name: `${BASE}/family/f1` }] }) };
     const prefix = `${path}/`;
     const rows = [...store.entries()]
@@ -84,7 +89,9 @@ function fakeFirestore(documents) {
 }
 
 const SCHOOL_REF = { owner_member_id: "child-1", kind: "school_entry_date" };
+const INCLUSIVE_WINDOW_END_MARKER = "migrations/adr-0001-inclusive-window-end/runs/run-1";
 const DOCUMENTS = {
+  [INCLUSIVE_WINDOW_END_MARKER]: { ran_at: "2027-01-01T00:00:00Z", error: null },
   "family/f1/guideSubscriptions/us_ca_kindergarten_launch__child-1": {
     guide_id: "us_ca_kindergarten_launch", subject_member_id: "child-1", anchor_ref: SCHOOL_REF,
   },
@@ -132,6 +139,24 @@ test("apply writes the derived anchor or the conflict marker, guarded by updateT
 
   const rerun = await run({ ...OPTIONS, apply: true }, firestore.fetchImpl, "token", now, schoolSystems);
   assert.equal(rerun.counts.anchor + rerun.counts.conflict, 0, "a second run finds nothing left to write");
+});
+
+test("apply refuses and writes nothing until the ADR 0001 inclusive-window-end migration has run", async () => {
+  const { [INCLUSIVE_WINDOW_END_MARKER]: _marker, ...withoutMarker } = DOCUMENTS;
+  const firestore = fakeFirestore(withoutMarker);
+  const report = await run({ ...OPTIONS, apply: true }, firestore.fetchImpl, "token", new Date(), schoolSystems);
+  assert.equal(report.applied, false);
+  assert.match(formatReport(OPTIONS, report), /^REFUSED .*no completed run in migrations\/adr-0001-inclusive-window-end\/runs/);
+  assert.equal(firestore.patches.length, 0);
+
+  const failedRun = fakeFirestore({ ...withoutMarker, [INCLUSIVE_WINDOW_END_MARKER]: { error: "HTTP 503" } });
+  assert.equal((await run({ ...OPTIONS, apply: true }, failedRun.fetchImpl, "token", new Date(), schoolSystems)).applied, false,
+    "a run that recorded an error does not count");
+
+  const dryRun = await run({ ...OPTIONS, apply: false }, firestore.fetchImpl, "token", undefined, schoolSystems);
+  assert.equal(dryRun.counts.anchor, 1, "a dry run still classifies");
+  assert.match(formatReport(OPTIONS, dryRun), /\nWARNING: no completed run in migrations\/adr-0001-inclusive-window-end\/runs/);
+  assert.doesNotMatch(formatReport(OPTIONS, await run({ ...OPTIONS, apply: false }, fakeFirestore(DOCUMENTS).fetchImpl, "token", undefined, schoolSystems)), /WARNING/);
 });
 
 test("every bundled school-entry Guide's Todos from the shared fixture recover their anchor", () => {
