@@ -2,25 +2,39 @@ import SwiftUI
 
 struct TodoCompletionDateSheet: View {
     let todoTitle: String
-    let onCancel: () -> Void
+    let onCancel: @MainActor () -> Void
     let onSave: (String?) -> Void
 
     @State private var selectedDate = Date()
     @State private var omitsDate = false
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Text(todoTitle)
-                    Toggle(
-                        AppStrings.common(
-                            "todo.completion_date.skip",
-                            defaultValue: "Complete without recording a date"
-                        ),
-                        isOn: $omitsDate
-                    )
-                    .accessibilityIdentifier("todo-completion-date-skip")
+        DSBottomSheet(actions: [
+            DSRoleAction(.secondary, DSAction(
+                AppStrings.common("app.action.cancel", defaultValue: "Cancel"),
+                accessibilityIdentifier: "todo-completion-date-cancel",
+                perform: onCancel
+            )),
+            DSRoleAction(.primary, DSAction(
+                AppStrings.common("app.action.save", defaultValue: "Save"),
+                accessibilityIdentifier: "todo-completion-date-save",
+                perform: { onSave(omitsDate ? nil : selectedCivilDate) }
+            ))
+        ]) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: DSSpacing.space20) {
+                    Text(AppStrings.common("todo.completion_date.title", defaultValue: "Complete Todo"))
+                        .dsText(.titleSection, ink: .heading)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(todoTitle).dsText(.body)
+                    HStack(spacing: DSSpacing.space12) {
+                        Text(skipTitle).dsText(.body)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityHidden(true)
+                        Toggle(skipTitle, isOn: $omitsDate)
+                            .toggleStyle(.dsSwitch)
+                            .accessibilityIdentifier("todo-completion-date-skip")
+                    }
                     if !omitsDate {
                         DatePicker(
                             AppStrings.common("todo.completion_date.label", defaultValue: "Actual completion date"),
@@ -29,27 +43,20 @@ struct TodoCompletionDateSheet: View {
                             displayedComponents: .date
                         )
                         .datePickerStyle(.graphical)
+                        .tint(DSColor.fillPrimary)
                         .accessibilityIdentifier("todo-completion-date-picker")
                     }
                 }
-            }
-            .accessibilityIdentifier("todo-completion-date-sheet")
-            .navigationTitle(
-                AppStrings.common("todo.completion_date.title", defaultValue: "Complete Todo")
-            )
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(AppStrings.common("app.action.cancel", defaultValue: "Cancel"), action: onCancel)
-                        .accessibilityIdentifier("todo-completion-date-cancel")
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(AppStrings.common("app.action.save", defaultValue: "Save")) {
-                        onSave(omitsDate ? nil : selectedCivilDate)
-                    }
-                    .accessibilityIdentifier("todo-completion-date-save")
-                }
+                .padding(.horizontal, DSSpacing.space24)
+                .padding(.top, DSSpacing.space36)
+                .padding(.bottom, DSSpacing.space20)
             }
         }
+        .accessibilityIdentifier("todo-completion-date-sheet")
+    }
+
+    private var skipTitle: String {
+        AppStrings.common("todo.completion_date.skip", defaultValue: "Complete without recording a date")
     }
 
     private var selectedCivilDate: String {
