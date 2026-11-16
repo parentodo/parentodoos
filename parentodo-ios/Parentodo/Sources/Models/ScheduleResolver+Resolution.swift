@@ -7,6 +7,7 @@ struct ScheduleResolutionRequest {
     let rule: ScheduleRule
     let deltaDays: Int
     let firstWeekday: Int
+    let timeZone: TimeZone
 }
 
 struct ScheduleResolutionContext {
@@ -16,6 +17,7 @@ struct ScheduleResolutionContext {
     init(request: ScheduleResolutionRequest) {
         var calendar = Calendar(identifier: request.rule.calendar)
         calendar.firstWeekday = request.firstWeekday
+        calendar.timeZone = request.timeZone
 
         self.request = request
         self.calendar = calendar

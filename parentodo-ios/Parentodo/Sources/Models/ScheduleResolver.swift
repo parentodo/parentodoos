@@ -12,13 +12,15 @@ enum ScheduleResolver {
         anchor: Date,
         rule: ScheduleRule,
         deltaDays: Int = 0,
-        firstWeekday: Int = 2
+        firstWeekday: Int = 2,
+        timeZone: TimeZone = .current
     ) -> ResolvedWindow {
         let request = ScheduleResolutionRequest(
             anchor: anchor,
             rule: rule,
             deltaDays: deltaDays,
-            firstWeekday: firstWeekday
+            firstWeekday: firstWeekday,
+            timeZone: timeZone
         )
         let context = ScheduleResolutionContext(request: request)
         let civilAnchor = context.calendar.civilNoon(of: context.request.anchor)
