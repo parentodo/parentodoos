@@ -1357,6 +1357,374 @@
           }
         }
       }
+    },
+    "activity.actor.parent": {
+      "comment": "Placeholder of the parent name field in onboarding.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parent"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保護者"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보호자"
+          }
+        }
+      }
+    },
+    "home.accessibility.row.completed": {
+      "comment": "Accessibility value of a completed Todo row.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completed"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完了済み"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "완료됨"
+          }
+        }
+      }
+    },
+    "home.accessibility.row.not_completed": {
+      "comment": "Accessibility value of a pending Todo row.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not completed"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未完了"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "미완료"
+          }
+        }
+      }
+    },
+    "home.accessibility.row.schedule_hint": {
+      "comment": "Accessibility hint of the schedule button on a Todo row.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the schedule editor"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "予定の編集を開きます"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일정 편집을 엽니다"
+          }
+        }
+      }
+    },
+    "home.alert.archive.message": {
+      "comment": "Archive confirmation message.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archived todos leave this list. You can restore them from the archive."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アーカイブしたTodoはこの一覧から消えます。アーカイブから復元できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보관한 할 일은 이 목록에서 사라져요. 보관함에서 복원할 수 있어요."
+          }
+        }
+      }
+    },
+    "home.alert.archive.title": {
+      "comment": "Archive confirmation title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archive Todo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todoをアーカイブ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "할 일 보관"
+          }
+        }
+      }
+    },
+    "home.archive.unavailable": {
+      "comment": "Error when a Todo cannot be archived.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This todo cannot be archived."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このTodoはアーカイブできません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 할 일은 보관할 수 없어요."
+          }
+        }
+      }
+    },
+    "home.empty.all_sections_hidden": {
+      "comment": "Home empty state when every period is hidden.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All period sections are hidden. Turn them back on in Settings."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべての期間が非表示になっています。設定の「期間表示」でオンにしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 기간이 숨겨져 있어요. 설정의 기간 표시에서 다시 켜 주세요."
+          }
+        }
+      }
+    },
+    "home.empty.archived_description": {
+      "comment": "Home empty state when every Todo is archived.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything is archived. Open the archive to restore a todo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのTodoがアーカイブされています。アーカイブを開くと復元できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 할 일이 보관되어 있어요. 보관함을 열어 복원할 수 있어요."
+          }
+        }
+      }
+    },
+    "home.empty.description": {
+      "comment": "Home empty state description.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add your first todo and it will show up here."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最初のTodoを追加すると、ここに表示されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "첫 할 일을 추가하면 여기에 표시돼요."
+          }
+        }
+      }
+    },
+    "home.empty.filtered": {
+      "comment": "Home empty state when filters hide every Todo.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No todos match your filters."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フィルターに一致するTodoはありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "필터에 맞는 할 일이 없어요."
+          }
+        }
+      }
+    },
+    "home.empty.title": {
+      "comment": "Home empty state title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No todos yet"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todoはまだありません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 할 일이 없어요"
+          }
+        }
+      }
+    },
+    "home.error.title": {
+      "comment": "Home load error title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not load your todos"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todoを読み込めませんでした"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "할 일을 불러오지 못했어요"
+          }
+        }
+      }
+    },
+    "home.loading": {
+      "comment": "Home loading text.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading todos…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todoを読み込み中…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "할 일을 불러오는 중…"
+          }
+        }
+      }
+    },
+    "home.toast.announcement": {
+      "comment": "VoiceOver announcement after completing a Todo; %@ is the title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ completed"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@を完了しました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 완료됨"
+          }
+        }
+      }
+    },
+    "status.archived_todos": {
+      "comment": "Status tab summary row for archived Todos.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archived Todos"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アーカイブ済みTodo"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보관된 할 일"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

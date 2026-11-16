@@ -120,6 +120,8 @@ struct TutorialView: View {
         } else {
             // Non-final pages: dual buttons
             DualBottomButtons(
+                backTitle: AppStrings.common("app.action.back", defaultValue: "Back"),
+                nextTitle: AppStrings.common("app.action.next", defaultValue: "Next"),
                 backIdentifier: "tutorial-back",
                 nextIdentifier: "tutorial-next",
                 onBack: {

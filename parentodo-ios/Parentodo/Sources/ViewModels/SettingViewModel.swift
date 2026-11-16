@@ -75,7 +75,7 @@ final class SettingViewModel {
             guard let familyID = try await userRepository.fetchFamilyId(uid: uid),
                   !familyID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 logoutError = AppStrings.settings(
-                    "settings.leave.unavailable",
+                    "settings.pending.family_missing",
                     defaultValue: "Family information was not found. Set up a family first."
                 )
                 return
