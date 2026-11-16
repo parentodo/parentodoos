@@ -30,4 +30,18 @@ struct MonthAnchorPromotionGuideTests {
         #expect(PromotionEngine.checkAutoPromotion(todo: todo, today: finalWeekAtTen) != nil,
                 "window \(window.windowStart)..\(window.windowEnd) does not promote on \(finalWeekAtTen.isoDateString)")
     }
+
+    @Test("a stored window ending on the next month's 1st still promotes in its own month")
+    func storedNextMonthEndPromotesInAnchorMonth() throws {
+        let todo = Todo(
+            id: "us_ca_kg_01", guideId: "us_ca_kindergarten_launch", title: "t",
+            scheduleRule: ScheduleRule(distance: DateComponents(), windowDuration: .components(DateComponents(month: 1))),
+            sortOrder: 0, windowStart: "2031-01-01", windowEnd: "2031-02-01", precision: .month, dueAt: nil,
+            memo: nil, status: .pending, completedAt: nil, taskType: .calendarMonthAnchor, createdAt: nil
+        )
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let finalWeek = try #require(calendar.date(from: DateComponents(year: 2031, month: 1, day: 28, hour: 10)))
+        #expect(PromotionEngine.checkAutoPromotion(todo: todo, today: finalWeek) != nil)
+    }
 }
