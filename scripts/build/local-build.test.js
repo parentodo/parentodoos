@@ -184,7 +184,7 @@ printf '%s\n' 'GoogleService-Info.plist' > Parentodo.xcodeproj/project.pbxproj
   );
   writeExecutable(
     path.join(binDir, "curl"),
-    "#!/bin/bash\nexit 0\n",
+    '#!/bin/bash\nfor arg in "$@"; do [ "$arg" = "%{http_code}" ] && printf 200; done\nexit 0\n',
   );
   writeExecutable(
     path.join(binDir, "open"),

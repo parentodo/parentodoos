@@ -167,9 +167,31 @@ mkdir -p Parentodo.xcodeproj
 printf '%s\n' 'GoogleService-Info.plist' > Parentodo.xcodeproj/project.pbxproj
 `,
   );
+  // The Firestore wipe DELETE answers with the next code in FAKE_FIRESTORE_WIPE_CODES (the last one repeats)
+  // and honours -w '%{http_code}' and -f like real curl. Every other request succeeds silently.
   writeExecutable(
     path.join(binDir, "curl"),
-    "#!/bin/bash\nexit 0\n",
+    `#!/bin/bash
+case "$*" in
+  *"DELETE"*"/databases/"*) ;;
+  *) exit 0 ;;
+esac
+counter="$FAKE_CURL_STATE/firestore-wipe-count"
+n=$(( $(cat "$counter" 2>/dev/null || echo 0) + 1 ))
+echo "$n" > "$counter"
+IFS=, read -r -a codes <<< "\${FAKE_FIRESTORE_WIPE_CODES:-200}"
+index=$(( n <= \${#codes[@]} ? n - 1 : \${#codes[@]} - 1 ))
+code="\${codes[$index]}"
+for arg in "$@"; do
+  if [ "$arg" = "%{http_code}" ]; then printf '%s' "$code"; fi
+done
+if [ "$code" -ge 400 ]; then
+  for arg in "$@"; do
+    case "$arg" in -f|-f*) echo "curl: (22) The requested URL returned error: $code" >&2; exit 22 ;; esac
+  done
+fi
+exit 0
+`,
   );
   writeExecutable(
     path.join(binDir, "open"),
@@ -207,6 +229,7 @@ exit 0
     xcodebuildLog: path.join(root, "xcodebuild.log"),
     xcrunLog: path.join(root, "xcrun.log"),
     xcodegenLog: path.join(root, "xcodegen.log"),
+    curlState: root,
     buildLog: path.join(root, "build.log"),
   };
 }
@@ -220,6 +243,7 @@ function runLocalBuild(fixture, options = {}) {
     XCODEBUILD_LOG: fixture.xcodebuildLog,
     XCRUN_LOG: fixture.xcrunLog,
     XCODEGEN_LOG: fixture.xcodegenLog,
+    FAKE_CURL_STATE: fixture.curlState,
     TEST_TIMEOUT: "30",
     TMPDIR: fixture.tmpDir,
     PARENTODO_UI_TEST_WAIT_SECONDS: "10",
@@ -269,6 +293,49 @@ test("the UI pass runs on its own scheme at a non-zero emulator offset", (t) => 
   assert.match(calls[2], /PARENTODO_EMULATOR_PORT_OFFSET=80/);
   assert.match(calls[0], /-scheme Parentodo -testPlan Parentodo/);
   assert.match(calls[1], /-scheme Parentodo -testPlan Parentodo/);
+});
+
+function firestoreWipeAttempts(fixture) {
+  const counter = path.join(fixture.curlState, "firestore-wipe-count");
+  return fs.existsSync(counter) ? Number(fs.readFileSync(counter, "utf8").trim()) : 0;
+}
+
+// A listen target left by an integration host that already exited makes the emulator's clearData answer 499
+// CANCELLED once; the emulator drops that target, and the next wipe succeeds.
+test("a Firestore wipe that the emulator cancels once is retried before the UI pass", (t) => {
+  const fixture = makeFixture(t);
+  const result = runLocalBuild(fixture, {
+    args: ["--skip-preflight"],
+    environment: { FAKE_FIRESTORE_WIPE_CODES: "499,200" },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(firestoreWipeAttempts(fixture), 2);
+  assert.match(result.stdout, /Emulator wiped/);
+  assert.match(xcodebuildCalls(fixture)[2], /-scheme ParentodoUITests/);
+});
+
+test("a Firestore wipe that the emulator keeps cancelling stops the build before the UI pass", (t) => {
+  const fixture = makeFixture(t);
+  const result = runLocalBuild(fixture, {
+    args: ["--skip-preflight"],
+    environment: { FAKE_FIRESTORE_WIPE_CODES: "499" },
+  });
+  assert.notEqual(result.status, 0);
+  assert.equal(firestoreWipeAttempts(fixture), 3);
+  assert.match(result.stdout, /Failed to wipe Firestore emulator/);
+  assert.equal(xcodebuildCalls(fixture).length, 2);
+});
+
+test("a Firestore wipe that fails with another status is not retried", (t) => {
+  const fixture = makeFixture(t);
+  const result = runLocalBuild(fixture, {
+    args: ["--skip-preflight"],
+    environment: { FAKE_FIRESTORE_WIPE_CODES: "500,200" },
+  });
+  assert.notEqual(result.status, 0);
+  assert.equal(firestoreWipeAttempts(fixture), 1);
+  assert.match(result.stdout, /Failed to wipe Firestore emulator/);
+  assert.equal(xcodebuildCalls(fixture).length, 2);
 });
 
 function runEmulatorLib(t, { mode = "reuse", runningOffset = 0, desiredOffset = 0, environment = {} } = {}) {

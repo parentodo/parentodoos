@@ -300,14 +300,26 @@ if [ "$SKIP_TESTS" = false ]; then
   # `kill` is asynchronous, Firebase CLI spawns multiple child processes on
   # separate ports, and port-open checks during teardown are unreliable — a
   # zombie emulator's ports can stay open for seconds while the JVM dies.
-  # Data wipe via REST is 2 curl calls and gives the same deterministic blank
+  # Data wipe via REST gives the same deterministic blank
   # slate (no Firestore docs, no Auth accounts) without the teardown race.
   # See EmulatorSetup.clearFirestore/clearAuth — we mirror those REST paths.
   FIRESTORE_WIPE_URL="http://127.0.0.1:$EMU_FIRESTORE_PORT/emulator/v1/projects/parentodo-4e4c6/databases/(default)/documents"
   AUTH_WIPE_URL="http://127.0.0.1:$EMU_AUTH_PORT/emulator/v1/projects/parentodo-4e4c6/accounts"
   log "Wiping emulator data (Firestore + Auth) for UI pass..."
-  if ! curl -fsS -X DELETE "$FIRESTORE_WIPE_URL" > /dev/null; then
-    log "ERROR: Failed to wipe Firestore emulator at $FIRESTORE_WIPE_URL"
+  # clearData notifies every registered listen target. A target left by the
+  # integration host, which has already exited, makes the emulator answer 499
+  # CANCELLED once and then drop that target, so the next wipe succeeds.
+  # Measured: the host's last connection closed 3s before a 499, and a retry
+  # 0.5s later returned 200. Any other status is a real failure.
+  wipe_status=""
+  for wipe_attempt in 1 2 3; do
+    wipe_status="$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE "$FIRESTORE_WIPE_URL")" || wipe_status="000"
+    [ "$wipe_status" = 499 ] || break
+    log "Firestore wipe attempt $wipe_attempt got HTTP 499 (stale listen target); retrying"
+    sleep 0.5
+  done
+  if [ "$wipe_status" != 200 ]; then
+    log "ERROR: Failed to wipe Firestore emulator at $FIRESTORE_WIPE_URL (HTTP $wipe_status)"
     exit 1
   fi
   if ! curl -fsS -X DELETE "$AUTH_WIPE_URL" > /dev/null; then
