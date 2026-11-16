@@ -1,7 +1,7 @@
 import SwiftUI
 
 // Paints a `DSSurface`. This is the only place a component fill, border or shadow is drawn,
-// and the place the felt lane replaces the `.on` branch (D-28).
+// and the place the pending step 5 felt-wiring lane replaces the `.on` branch (D-28).
 
 extension View {
     /// Paints `surface` behind this view. Never changes layout size or hit area.
@@ -23,7 +23,7 @@ private struct DSSurfaceModifier: ViewModifier {
         content.background {
             switch felt {
             case .off: plain
-            // The felt lane replaces this branch for `.felt` edges. Until then `.on` is plain.
+            // Wiring `.on` to `.feltSurface` is the pending step 5 felt-wiring lane. Until then `.on` is plain.
             case .on: plain
             }
         }

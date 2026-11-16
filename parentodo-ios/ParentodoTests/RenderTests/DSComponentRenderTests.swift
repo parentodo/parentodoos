@@ -33,8 +33,9 @@ struct DSComponentRenderTests {
         try DSCapture.export(rendered, as: "components/\(specimen.component.rawValue)/\(specimen.name)")
     }
 
-    // Felt is not drawn yet, so `.on` must be a no-op. When the felt lane lands, the pixel
-    // half of this test goes and the layout half stays (D-28: layout size is the node size).
+    // Felt is not drawn yet, so `.on` must be a no-op. Wiring `.on` to `.feltSurface` is the
+    // pending step 5 felt-wiring lane, and then the pixel half of this test goes and the layout
+    // half stays (D-28: layout size is the node size).
     @Test("the felt switch changes neither layout nor pixels", arguments: DSCatalog.all)
     func feltSwitch(_ specimen: DSSpecimen) throws {
         let plain = DSCapture.render(specimen.make(), felt: .off)
