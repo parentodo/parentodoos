@@ -49,6 +49,8 @@ iOS와 서버의 규칙 계산(`ScheduleResolver`, `ScheduleShiftReplay`, `lifec
 
 입학일 anchor는 선택지 1, 출생일은 A를 택하고, 공유 fixture를 둔다. 재계산과 이동은 모두 구독의 civil anchor에서 시작한다.
 
+Member 쪽 anchor는 civil 출생일(`birth_civil_date`) 하나뿐이고 `due_date`도 iOS처럼 이 값에서 정해지므로, `is_born`이나 Member `anchors` 목록이 바뀌어도 재계산하지 않는다. 재계산은 `birth_civil_date`가 바뀔 때만 한다.
+
 ## 영향과 구현 순서(승인 후)
 
 1. 공유 fixture와 실패 테스트를 넣는다. 서버 재계산과 이동이 iOS 생성 window와 같은지 본다. 대상은 출생일(서울·LA 시간), 미국·일본 입학일, `weekOfMonth`다. `functions/test/lifecycle.test.js:313`의 한국식 기본값 기대는 바꾼다(커밋 메시지에 명시).
@@ -59,6 +61,7 @@ iOS와 서버의 규칙 계산(`ScheduleResolver`, `ScheduleShiftReplay`, `lifec
    - View 파일은 바꾸지 않는다. `GuideDetailView`가 이미 넘기는 `anchorDate`와 입학 연도만 저장한다.
 3. 서버: `resolveMemberAnchorDate`의 UTC 날짜와 한국식 기본값을 지우고 구독 anchor와 `birth_civil_date`를 읽는다. 대상은 재계산, `chain-shift.js`, Guide 업그레이드(`subscriptions.js`)다.
 4. Rules: 구독 `anchor`와 Member `birth_civil_date` 필드를 허용·검증한다.
+5. 서버의 날짜 target 정렬은 iOS 생성 경로를 따른다. base 당일을 포함해 그 뒤의 첫 일치일을 고른다(일·월 target, `weekOfMonth`). 이전 서버는 base 달의 해당 날짜로 바로 옮겨 base보다 앞설 수 있었다. 목적은 생성 경로와 같은 window이며, 번들 Guide 데이터는 바뀌지 않는다(공유 fixture 221행으로 확인).
 
 ## 저장 데이터 이전 계획(별도 승인 필요, 아직 실행하지 않음)
 
