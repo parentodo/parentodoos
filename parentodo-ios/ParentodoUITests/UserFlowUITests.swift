@@ -28,7 +28,6 @@ final class UserFlowUITests: LoginUITestBase {
             tabTop - complete.frame.maxY, 0,
             "The action row must not slide under the tab bar"
         )
-        capture("flow-expanded-row")
 
         complete.tap()
         let save = require(

@@ -185,7 +185,6 @@ class LoginUITestBase: XCTestCase {
         XCTAssertTrue(guideNext.waitForExistence(timeout: 3))
         guideNext.tap()
 
-        capture("figma-tutorial")
 
         let tutorialNext = app.buttons["tutorial-next"]
         let tutorialStart = app.buttons["tutorial-start"]

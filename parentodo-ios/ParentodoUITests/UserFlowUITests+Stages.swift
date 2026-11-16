@@ -6,7 +6,8 @@ extension UserFlowUITests {
 
         let nextWeekChip = require(app.buttons["edit-chip-next-week"], id: "edit-chip-next-week")
         let todayChip = require(app.buttons["edit-chip-today"], id: "edit-chip-today")
-        for _ in 0..<3 where !nextWeekChip.isHittable {
+        for _ in 0..<3 {
+            if nextWeekChip.isHittable { break }
             todayChip.swipeLeft()
         }
         XCTAssertTrue(nextWeekChip.isHittable, "The next week chip must be reachable")
@@ -111,7 +112,6 @@ extension UserFlowUITests {
         weekPlus.tap()
 
         let monthPlus = require(app.buttons["schedule-edit-month-plus"], id: "schedule-edit-month-plus")
-        capture("shift-step-before-month")
         bringIntoView(monthPlus, scrollingFrom: weekPlus)
         monthPlus.tap()
 

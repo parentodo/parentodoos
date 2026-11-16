@@ -68,7 +68,8 @@ extension UserFlowUITests {
 
     func bringIntoView(_ element: XCUIElement, scrollingFrom anchor: XCUIElement) {
         XCTAssertTrue(element.waitForExistence(timeout: 10), "\(element.identifier) must exist")
-        for _ in 0..<6 where !element.isHittable {
+        for _ in 0..<6 {
+            if element.isHittable { break }
             anchor.swipeUp()
             let settled = XCTNSPredicateExpectation(
                 predicate: NSPredicate(format: "isHittable == true"),

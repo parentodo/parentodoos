@@ -82,7 +82,8 @@ extension UserFlowUITests {
 
     func selectStatusPeriod(_ period: StatusPeriodChip) {
         let chip = require(app.buttons[period.identifier], id: period.identifier)
-        for _ in 0..<4 where !chip.isHittable {
+        for _ in 0..<4 {
+            if chip.isHittable { break }
             app.swipeDown()
         }
         XCTAssertTrue(chip.isHittable, "\(period.identifier) must be reachable")
@@ -93,7 +94,8 @@ extension UserFlowUITests {
         let rows = app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier BEGINSWITH %@", "status-member-value-")
         )
-        for _ in 0..<3 where rows.count < expected {
+        for _ in 0..<3 {
+            if rows.count >= expected { break }
             app.swipeUp()
         }
         XCTAssertEqual(
@@ -161,7 +163,6 @@ extension UserFlowUITests {
         save.tap()
 
         let confirmation = requireSaveConfirmation()
-        capture("flow-guide-save-confirm")
         confirmation.tap()
         XCTAssertTrue(
             save.waitForNonExistence(timeout: 30),
