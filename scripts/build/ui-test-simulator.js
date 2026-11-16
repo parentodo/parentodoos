@@ -40,15 +40,18 @@ function defaultTarget() {
 }
 
 // Simulator.app draws a device window a moment after it is asked to, so the check is polled.
-function waitForViewer(name) {
+// Returns the last failure, or "" once the viewer is visible.
+function waitForViewer(name, attempts) {
   const pollMs = Number(process.env.PARENTODO_VIEWER_POLL_MS || 2000);
   const check = ["swift", path.join(__dirname, "check-ui-simulator-viewer.swift"), name];
-  for (let attempt = 1; attempt <= 30; attempt++) {
+  let failure = "";
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     const result = spawnSync("xcrun", check, { encoding: "utf8", timeout: 120000 });
-    if (result.status === 0) return;
-    if (attempt === 30) refuse(`no visible viewer for ${name}: ${result.stderr || result.error?.message || "check failed"}`);
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, pollMs);
+    if (result.status === 0) return "";
+    failure = result.stderr || result.error?.message || "check failed";
+    if (attempt < attempts) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, pollMs);
   }
+  return failure;
 }
 
 let simulator;
@@ -71,8 +74,16 @@ switch (mode) {
     const others = devices.filter((device) => device.state === "Booted" && device.udid !== simulator.udid).length;
     if (others >= maxBooted()) refuse(`${others} other simulators are booted; at most ${maxBooted() - 1} others may be booted`);
     run("bash", [path.join(__dirname, "sim-guard.sh"), "prepare", simulator.udid], 120000);
-    run("bash", [path.join(__dirname, "open-simulator-gui.sh"), simulator.udid]);
-    waitForViewer(simulator.name);
+    const openWindow = () => run("bash", [path.join(__dirname, "open-simulator-gui.sh"), simulator.udid]);
+    openWindow();
+    if (!waitForViewer(simulator.name, 10)) break;
+    // Simulator.app draws windows only for devices booted while it runs, so a device booted
+    // before it launched stays windowless until it boots again. The caller holds its lock.
+    spawnSync("xcrun", ["simctl", "shutdown", simulator.udid], { encoding: "utf8", timeout: 120000 });
+    run("xcrun", ["simctl", "boot", simulator.udid], 120000);
+    openWindow();
+    const failure = waitForViewer(simulator.name, 30);
+    if (failure) refuse(`no visible viewer for ${simulator.name}: ${failure}`);
     break;
   }
   default:
