@@ -20,11 +20,11 @@ extension FamilyDataStore {
 
     func applyShiftWithChain(todoId: String, offset: DateComponents) async {
         guard let familyId else {
-            lastError = "No family is selected."
+            lastError = ErrorText.shiftNoFamily
             return
         }
         guard let target = todos.first(where: { $0.id == todoId }) else {
-            lastError = "The selected Todo is no longer available."
+            lastError = ErrorText.shiftTodoUnavailable
             return
         }
 
@@ -46,7 +46,7 @@ extension FamilyDataStore {
         if let message = shiftPreconditionError(
             for: changed,
             anchorDates: anchorDates,
-            emptyMessage: "This Todo is not part of an active guide chain."
+            emptyMessage: ErrorText.shiftNotInGuideChain
         ) {
             lastError = message
             return
@@ -66,7 +66,7 @@ extension FamilyDataStore {
         intent: ScheduleShiftService.SoloIntent = .relative
     ) async {
         guard let target = todos.first(where: { $0.id == todoId }) else {
-            lastError = "The selected Todo is no longer available."
+            lastError = ErrorText.shiftTodoUnavailable
             return
         }
         let deltaDays: Int
@@ -85,11 +85,11 @@ extension FamilyDataStore {
         intent: ScheduleShiftService.SoloIntent = .relative
     ) async {
         guard let familyId else {
-            lastError = "No family is selected."
+            lastError = ErrorText.shiftNoFamily
             return
         }
         guard let target = todos.first(where: { $0.id == todoId }) else {
-            lastError = "The selected Todo is no longer available."
+            lastError = ErrorText.shiftTodoUnavailable
             return
         }
 
@@ -112,7 +112,7 @@ extension FamilyDataStore {
         if let message = shiftPreconditionError(
             for: changed,
             anchorDates: anchorDates,
-            emptyMessage: "This Todo cannot be shifted with the selected mode."
+            emptyMessage: ErrorText.shiftModeUnavailable
         ) {
             lastError = message
             return
@@ -151,11 +151,11 @@ extension FamilyDataStore {
     private func customShiftPlan(todoId: String, newStartDate: String) -> CustomShiftPlan? {
         guard requireCommittedCustomTodo(todoId) else { return nil }
         guard let familyId else {
-            lastError = "No family is selected."
+            lastError = ErrorText.shiftNoFamily
             return nil
         }
         guard let target = todos.first(where: { $0.id == todoId }) else {
-            lastError = "The selected Todo is no longer available."
+            lastError = ErrorText.shiftTodoUnavailable
             return nil
         }
 
@@ -236,7 +236,7 @@ extension FamilyDataStore {
         let committedById = Dictionary(uniqueKeysWithValues: committed.map { ($0.id, $0) })
         guard committed.count == affectedTodoIds.count,
               Set(committedById.keys) == Set(affectedTodoIds) else {
-            lastError = "The server returned an incomplete Todo update."
+            lastError = ErrorText.shiftIncompleteUpdate
             return false
         }
 
@@ -268,7 +268,7 @@ extension FamilyDataStore {
     ) -> String? {
         if changed.isEmpty { return emptyMessage }
         if !ScheduleShiftService.missingAnchorTodoIds(in: changed, anchorDates: anchorDates).isEmpty {
-            return "This Guide Todo is missing its Member anchor and cannot be shifted."
+            return ErrorText.shiftMissingMemberAnchor
         }
         return nil
     }

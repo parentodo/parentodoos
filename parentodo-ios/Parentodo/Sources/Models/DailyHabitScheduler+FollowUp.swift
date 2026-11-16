@@ -33,7 +33,12 @@ extension DailyHabitScheduler {
 
         return NotificationDescriptor(
             identifier: "\(request.todo.id)_followup3h_\(context.dateKey)",
-            title: "Still time today: \(request.todo.title)",
+            title: String(
+                localized: "notification.daily_habit.follow_up_3h.title",
+                defaultValue: "Still time today: \(request.todo.title)",
+                table: "Todos",
+                bundle: NotificationText.bundle
+            ),
             body: Self.threeHourFollowUpBody,
             triggerDate: triggerDate,
             cadence: .once,
@@ -66,7 +71,12 @@ extension DailyHabitScheduler {
 
         return NotificationDescriptor(
             identifier: "\(request.todo.id)_evening_\(context.dateKey)",
-            title: "Evening check-in: \(request.todo.title)",
+            title: String(
+                localized: "notification.daily_habit.evening.title",
+                defaultValue: "Evening check-in: \(request.todo.title)",
+                table: "Todos",
+                bundle: NotificationText.bundle
+            ),
             body: Self.eveningFollowUpBody,
             triggerDate: triggerDate,
             cadence: .once,

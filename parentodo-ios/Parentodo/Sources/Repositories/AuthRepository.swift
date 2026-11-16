@@ -216,9 +216,24 @@ enum AuthError: LocalizedError {
     case missingAppleToken
     var errorDescription: String? {
         switch self {
-        case .noRootViewController: return "Unable to present sign-in"
-        case .missingGoogleToken: return "Google sign-in failed"
-        case .missingAppleToken: return "Apple sign-in failed"
+        case .noRootViewController:
+            return String(
+                localized: "auth.error.present_sign_in",
+                defaultValue: "Unable to present sign-in",
+                table: "Auth"
+            )
+        case .missingGoogleToken:
+            return String(
+                localized: "auth.error.google_sign_in_failed",
+                defaultValue: "Google sign-in failed",
+                table: "Auth"
+            )
+        case .missingAppleToken:
+            return String(
+                localized: "auth.error.apple_sign_in_failed",
+                defaultValue: "Apple sign-in failed",
+                table: "Auth"
+            )
         }
     }
 }

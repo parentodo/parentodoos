@@ -118,21 +118,21 @@ extension TodoValidationError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .blankTodoId:
-            return "Unable to create a valid Todo ID. Please try again."
+            return ErrorText.invalidTodoId
         case .blankTodoTitle:
-            return "Enter a Todo title before saving."
+            return ErrorText.titleRequired
         case .memberSubjectRequiresMemberId:
-            return "Choose a member, Family, or Undetermined before saving this Todo."
+            return ErrorText.subjectRequired
         case .onlyMemberSubjectCanStoreMemberId:
-            return "Only member Todos can include a selected member."
+            return ErrorText.memberOnlySubject
         case .anchorDrivenTodoRequiresAnchorRef:
-            return "Guide Todos require a valid anchor member before saving."
+            return ErrorText.guideAnchorRequired
         case .anchorRefRequiresOwnerMemberId:
-            return "Guide Todos require a valid anchor owner member before saving."
+            return ErrorText.guideAnchorOwnerRequired
         case .floatingTodoRequiresPinnedWindow:
-            return "Choose a date before saving this Todo."
+            return ErrorText.dateRequired
         case .pinnedWindowStartAfterEnd:
-            return "Todo schedule start must be on or before the end date."
+            return ErrorText.startAfterEnd
         case .unsupportedDateComponents(let context, let fields):
             return "\(context) uses unsupported schedule fields: \(fields.joined(separator: ", "))."
         }

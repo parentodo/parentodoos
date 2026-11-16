@@ -135,31 +135,105 @@ enum HardLegalScheduler {
         todoTitle: String,
         daysRemaining: Int
     ) -> (title: String, body: String) {
-        switch offset.daysBeforeDeadline {
+        let text = DeadlineAlertText(
+            daysBeforeDeadline: offset.daysBeforeDeadline,
+            todoTitle: todoTitle,
+            daysRemaining: daysRemaining
+        )
+        return (title: text.title, body: text.body)
+    }
+}
+
+private struct DeadlineAlertText {
+    let daysBeforeDeadline: Int
+    let todoTitle: String
+    let daysRemaining: Int
+
+    var title: String {
+        switch daysBeforeDeadline {
         case 0:
-            return (
-                title: "Today is the deadline: \(todoTitle)",
-                body: "Today is your last day. Complete this now to meet the requirement."
+            return String(
+                localized: "notification.hard_legal.t0.title",
+                defaultValue: "Today is the deadline: \(todoTitle)",
+                table: "Todos",
+                bundle: NotificationText.bundle
             )
         case 1:
-            return (
-                title: "Tomorrow: \(todoTitle)",
-                body: "One day left. Here's how to complete it: check the task details and prepare everything today."
+            return String(
+                localized: "notification.hard_legal.t1.title",
+                defaultValue: "Tomorrow: \(todoTitle)",
+                table: "Todos",
+                bundle: NotificationText.bundle
             )
         case 3:
-            return (
-                title: "3 days left: \(todoTitle)",
-                body: "3 days until the deadline. Start early — review the steps needed to complete this task."
+            return String(
+                localized: "notification.hard_legal.t3.title",
+                defaultValue: "3 days left: \(todoTitle)",
+                table: "Todos",
+                bundle: NotificationText.bundle
             )
         case 7:
-            return (
-                title: "1 week until: \(todoTitle)",
-                body: "You have 7 days. Now is a good time to plan how you'll complete this before the deadline."
+            return String(
+                localized: "notification.hard_legal.t7.title",
+                defaultValue: "1 week until: \(todoTitle)",
+                table: "Todos",
+                bundle: NotificationText.bundle
             )
         default:
-            return (
-                title: "\(todoTitle) — deadline approaching",
-                body: "\(daysRemaining) days remaining. Plan ahead to meet this requirement on time."
+            return String(
+                localized: "notification.hard_legal.default.title",
+                defaultValue: "\(todoTitle) — deadline approaching",
+                table: "Todos",
+                bundle: NotificationText.bundle
+            )
+        }
+    }
+
+    var body: String {
+        switch daysBeforeDeadline {
+        case 0:
+            return String(
+                localized: "notification.hard_legal.t0.body",
+                defaultValue: "Today is your last day. Complete this now to meet the requirement.",
+                table: "Todos",
+                bundle: NotificationText.bundle
+            )
+        case 1:
+            return String(
+                localized: "notification.hard_legal.t1.body",
+                defaultValue: """
+                    One day left. Here's how to complete it: \
+                    check the task details and prepare everything today.
+                    """,
+                table: "Todos",
+                bundle: NotificationText.bundle
+            )
+        case 3:
+            return String(
+                localized: "notification.hard_legal.t3.body",
+                defaultValue: """
+                    3 days until the deadline. Start early — \
+                    review the steps needed to complete this task.
+                    """,
+                table: "Todos",
+                bundle: NotificationText.bundle
+            )
+        case 7:
+            return String(
+                localized: "notification.hard_legal.t7.body",
+                defaultValue: """
+                    You have 7 days. Now is a good time to plan \
+                    how you'll complete this before the deadline.
+                    """,
+                table: "Todos",
+                bundle: NotificationText.bundle
+            )
+        default:
+            return String(
+                localized: "notification.hard_legal.default.body",
+                defaultValue: "\(daysRemaining) days remaining. Plan ahead to meet this requirement on time.",
+                table: "Todos",
+                bundle: NotificationText.bundle
             )
         }
     }

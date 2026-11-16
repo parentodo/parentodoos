@@ -40,3 +40,14 @@
 "Turn on Apple Intelligence in Settings, then ask again." = "設定でApple Intelligenceをオンにしてから、もう一度話しかけてください。";
 "This device does not support Apple Intelligence." = "このデバイスはApple Intelligenceに対応していません。";
 "This device cannot add a Todo by voice. Apple Intelligence is not available." = "この端末では音声でTodoを追加できません。Apple Intelligenceを利用できません。";
+
+"ParenTodo cannot do that." = "ParenTodoではそれはできないよ。";
+
+"Add Todo by Time Period" = "期間でTodoを追加";
+"Add Todo for a Date Range" = "期間を指定してTodoを追加";
+"Add Todo on an Exact Day" = "日付を指定してTodoを追加";
+"Open ParenTodo" = "ParenTodoを開く";
+"Request" = "依頼内容";
+"Year" = "年";
+"Task Title" = "Todoのタイトル";
+"Day" = "日付";

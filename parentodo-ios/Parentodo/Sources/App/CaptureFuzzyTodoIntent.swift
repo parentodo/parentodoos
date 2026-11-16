@@ -131,7 +131,7 @@ enum FuzzyTodoCaptureFlow {
             let text = spec.question.trimmingCharacters(in: .whitespacesAndNewlines)
             SiriDialog.record("model=unsupported-action request=\(request)")
             return .failure(.unsupportedAction(
-                text.isEmpty ? "ParenTodo cannot do that." : text
+                text.isEmpty ? SiriDialog.text("ParenTodo cannot do that.", spoken: request) : text
             ))
         }
         if let plan = TodoCaptureSpecMapping.plan(
@@ -257,20 +257,20 @@ enum FuzzyTodoCaptureFlow {
 }
 
 struct CaptureFuzzyTodoIntent: AppIntent {
-    static let title: LocalizedStringResource = "Add Todo by Time Period"
+    static let title: LocalizedStringResource = LocalizedStringResource("Add Todo by Time Period", table: "Siri")
     static let description = IntentDescription(
         "Adds a Todo to ParenTodo when a time period is spoken, such as next month or this week."
     )
     static var openAppWhenRun: Bool { false }
 
     @Parameter(
-        title: "Request",
+        title: LocalizedStringResource("Request", table: "Siri"),
         description: "Full request with the task and period in the person's original language.",
         requestValueDialog: SiriDialog.addPrompt
     )
     var request: String
 
-    @Parameter(title: "Year", requestValueDialog: SiriDialog.yearPrompt)
+    @Parameter(title: LocalizedStringResource("Year", table: "Siri"), requestValueDialog: SiriDialog.yearPrompt)
     var year: Int?
 
     static var parameterSummary: some ParameterSummary {
@@ -290,7 +290,7 @@ struct CaptureFuzzyTodoIntent: AppIntent {
 @available(iOS 27.3, *)
 @AppIntent(.tool)
 struct CaptureFuzzyTodoToolIntent: AppIntent {
-    static let title: LocalizedStringResource = "Add Todo for a Date Range"
+    static let title: LocalizedStringResource = LocalizedStringResource("Add Todo for a Date Range", table: "Siri")
     static let description = IntentDescription(
         """
         Saves a Todo or appointment in ParenTodo for a range such as next week, \
@@ -305,7 +305,7 @@ struct CaptureFuzzyTodoToolIntent: AppIntent {
     )
 
     @Parameter(
-        title: "Request",
+        title: LocalizedStringResource("Request", table: "Siri"),
         description: "Full request with the task and period in the person's original language.",
         requestValueDialog: SiriDialog.addPrompt
     )
