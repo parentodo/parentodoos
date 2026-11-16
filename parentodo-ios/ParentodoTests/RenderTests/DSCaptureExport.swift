@@ -9,8 +9,9 @@ import UIKit
 // TEST_RUNNER_DS_CAPTURE_OUT). Without the variable nothing is written.
 
 enum DSCapture {
-    /// The largest size offered to a hosted view: the 390x844 test device.
-    static let proposal = CGSize(width: 390, height: 844)
+    /// The width of the test device. The height is left open: offered 844, a column taller
+    /// than the screen reports a squeezed size and its wrapped texts truncate.
+    static let proposal = CGSize(width: 390, height: CGFloat.greatestFiniteMagnitude)
     /// Blank band around the layout box, so overflow outside the node (shadow, felt) is kept.
     static let margin: CGFloat = 24
     static let scale: CGFloat = 3
