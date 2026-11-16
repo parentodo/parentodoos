@@ -200,6 +200,10 @@ test("a Guide upgrade leaves out subscriptions whose anchor is unknown", () => {
   };
   const membersById = new Map([[memberId, { id: memberId, birth_date: ts("2025-03-10T12:00:00Z") }]]);
   assert.deepEqual(subscriptionsWithGuideAnchor([school, legacySchool, birth], membersById).map((row) => row.id), [school.id]);
+  const civilMembers = new Map([[memberId, { id: memberId, birth_civil_date: "2025-03-10" }]]);
+  const noRef = { id: `us_ca_baby_first_year__${memberId}`, subject_member_id: memberId };
+  assert.deepEqual(subscriptionsWithGuideAnchor([noRef], civilMembers).map((row) => row.id), [noRef.id],
+    "a subscription without anchor_ref resolves as birth_date, as the upgrade planner does");
 });
 
 test("a Guide Todo added by an upgrade starts from the subscription's anchor kind and date", () => {

@@ -77,7 +77,7 @@ async function fixture(label, anchors) {
   });
   batch.set(familyRef.collection("members").doc(childId), {
     name: "Child", role: "child", gender: "unknown", user_id: null, is_born: true,
-    birth_date: civil("2018-01-01"), anchors,
+    birth_date: civil("2018-01-01"), birth_civil_date: "2018-01-01", anchors,
     archived_at: null, deleted_at: null, created_at: createdAt, updated_at: createdAt,
   });
   batch.set(familyRef.collection("todos").doc(id(`${label}-todo`)), {
@@ -145,6 +145,7 @@ test("client birth_date correction recalculates a member whose anchors still hol
 
   const response = await clientUpdate(familyId, childId, user.idToken, {
     birth_date: civil("2019-01-01"),
+    birth_civil_date: "2019-01-01",
     updated_at: new Date(),
   });
   assert.equal(response.ok, true, `Firestore Rules rejected the correction: ${await response.text()}`);
@@ -164,6 +165,7 @@ test("client writes birth_date and the canonical birth_date anchor together", as
 
   const response = await clientUpdate(familyId, childId, user.idToken, {
     birth_date: civil("2019-01-01"),
+    birth_civil_date: "2019-01-01",
     anchors: [{ member_id: "child", kind: "birth_date", date: civil("2019-01-01") }],
     updated_at: new Date(),
   });

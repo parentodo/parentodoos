@@ -88,11 +88,13 @@ async function fixture(label = "fixture") {
   });
   batch.set(familyRef.collection("members").doc(parentId), {
     name: "Parent", role: "parent", gender: "unknown", user_id: user.uid,
-    birth_date: Timestamp.fromDate(new Date("1985-01-01T00:00:00Z")), archived_at: null, deleted_at: null,
+    birth_date: Timestamp.fromDate(new Date("1985-01-01T00:00:00Z")), birth_civil_date: "1985-01-01",
+    archived_at: null, deleted_at: null,
     created_at: createdAt, updated_at: createdAt,
   });
   batch.set(familyRef.collection("members").doc(childId), {
     name: "Child", role: "child", user_id: null, birth_date: Timestamp.fromDate(new Date("2018-01-01T00:00:00Z")),
+    birth_civil_date: "2018-01-01",
     archived_at: null, deleted_at: null, created_at: createdAt, updated_at: createdAt,
   });
   const baselineGuideId = id(`${label}-guide`);
@@ -258,6 +260,7 @@ test("anchor recalculation resumes 501 targets and emits one terminal summary", 
   const afterMember = {
     ...beforeMember,
     birth_date: Timestamp.fromDate(new Date("2019-01-01T00:00:00Z")),
+    birth_civil_date: "2019-01-01",
     updated_at: timestamp(),
   };
   await memberRef.set(afterMember);
@@ -1207,10 +1210,19 @@ test("anchor recovery partitions non-anchor fields, anchor sources, and terminal
     DATABASE_ID, familyId, childId, before, { ...before, name: "Renamed", gender: "female" }, id("non-anchor"),
   )).state, "ignored");
 
+  // ADR 0002: only the civil birth date is an anchor source; is_born and the anchors list no longer are.
+  for (const [field, patch] of [
+    ["is_born", { is_born: false }],
+    ["anchors", { anchors: [{ kind: "due_date", member_id: childId, date: "2019-02-01" }] }],
+  ]) {
+    assert.equal((await recalculateMemberAnchors(
+      DATABASE_ID, familyId, childId, before, { ...before, ...patch }, id(`anchor-ignored-${field}`),
+    )).state, "ignored", field);
+  }
   for (const [field, patch, kind] of [
-    ["birth_date", { birth_date: Timestamp.fromDate(new Date("2019-01-01T00:00:00Z")) }, "birth_date"],
-    ["is_born", { is_born: false }, "birth_date"],
-    ["anchors", { anchors: [{ kind: "due_date", member_id: childId, date: "2019-02-01" }] }, "due_date"],
+    ["birth_date", {
+      birth_date: Timestamp.fromDate(new Date("2019-01-01T12:00:00Z")), birth_civil_date: "2019-01-01",
+    }, "birth_date"],
   ]) {
     const todoId = id(`anchor-source-${field}`);
     await seedTodo(familyRef, todoId, {
@@ -1224,9 +1236,7 @@ test("anchor recovery partitions non-anchor fields, anchor sources, and terminal
       result = await resumeAnchorRecalculation(DATABASE_ID, familyId, result.operationId);
     }
     assert.equal(result.state, "completed");
-    const expectedWindowStart = field === "anchors" ? "2019-02-02"
-      : (field === "birth_date" ? "2019-01-02" : "2018-01-02");
-    assert.equal((await read(familyRef.collection("todos").doc(todoId))).window_start, expectedWindowStart);
+    assert.equal((await read(familyRef.collection("todos").doc(todoId))).window_start, "2019-01-02");
     await memberRef.set(before);
   }
 
@@ -1264,7 +1274,9 @@ test("anchor recovery partitions non-anchor fields, anchor sources, and terminal
       }
       await batch.commit();
     }
-    const changed = { ...before, birth_date: Timestamp.fromDate(new Date("2019-03-01T00:00:00Z")) };
+    const changed = {
+      ...before, birth_date: Timestamp.fromDate(new Date("2019-03-01T12:00:00Z")), birth_civil_date: "2019-03-01",
+    };
     await memberRef.set(changed);
     let stop = true;
     setAnchorRecalculationHooks({
