@@ -45,14 +45,15 @@ is_test_path() {
   return 1
 }
 
-# Markdown under the app bundle (Skills.skillsbundle SKILL.md is runtime content) and the
-# publicly served web root ships to users, so it is not a doc.
+# AGENTS.md and CLAUDE.md define this gate and agent behavior wherever they sit, so no lane approves them itself.
+# docs/ is an allowlist with carve-outs: agent skill configuration (docs/agents), editor config (docs/.obsidian),
+# and anything named skills/ or hooks/, which Claude Code can run.
 is_self_path() {
+  case "${1##*/}" in AGENTS.md|CLAUDE.md) return 1 ;; esac
   is_test_path "$1" && return 0
   case "$1" in
+    docs/.obsidian/*|docs/agents/*|*/skills/*|*/hooks/*) return 1 ;;
     docs/*) return 0 ;;
-    parentodo-ios/Parentodo/*|parentodo-web/public/*) return 1 ;;
-    *.md) return 0 ;;
   esac
   return 1
 }
@@ -60,12 +61,19 @@ is_self_path() {
 # True when <from>..<to> touches only docs/tests and drops no test. Sets SELF_REASON when it does not.
 SELF_REASON=""
 self_eligible() {
-  local from="$1" to="$2" path any=0 touches_tests=0 bad="" out
-  while IFS= read -r -d '' path; do
+  local from="$1" to="$2" meta path any=0 touches_tests=0 bad="" out old_mode new_mode
+  while IFS= read -r -d '' meta; do
+    IFS= read -r -d '' path
     any=1
-    is_self_path "$path" || bad="$bad  $path"$'\n'
-    if is_test_path "$path"; then touches_tests=1; fi
-  done < <(git -c core.quotePath=false diff --no-renames --name-only -z "$from" "$to")
+    read -r old_mode new_mode _ <<<"${meta#:}"
+    if [ "$old_mode" = 160000 ] || [ "$new_mode" = 160000 ]; then
+      bad="$bad  $path (submodule)"$'\n'
+    elif ! is_self_path "$path"; then
+      bad="$bad  $path"$'\n'
+    elif is_test_path "$path"; then
+      touches_tests=1
+    fi
+  done < <(git -c core.quotePath=false diff --raw -z --no-renames "$from" "$to")
   if [ "$any" -eq 0 ]; then
     SELF_REASON="independent receipt is required: $from..$to changes no files, so there is nothing a self receipt can cover"
     return 1

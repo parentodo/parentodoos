@@ -421,8 +421,8 @@ test("self receipt: a sync-docs edit of an existing docs file is accepted", (t) 
   assertSelfAccepted(scenario(t, { "docs/guide.md": "old\n" }, { "docs/guide.md": "new\n" }));
 });
 
-test("self receipt: a README.md outside docs is accepted", (t) => {
-  assertSelfAccepted(scenario(t, null, { "functions/README.md": "hello\n" }));
+test("self receipt: docs policy and newsletter files are accepted", (t) => {
+  assertSelfAccepted(scenario(t, null, { "docs/policies/x.md": "# x\n", "docs/newsletter/x.md": "# y\n" }));
 });
 
 test("self receipt: a Korean-named docs file is accepted", (t) => {
@@ -506,6 +506,36 @@ test("self receipt refused: moving Sources/Foo.swift to docs/Foo.md deletes a co
       { "parentodo-ios/Parentodo/Sources/Foo.swift": null, "docs/Foo.md": "struct Foo {}\n" }),
     "parentodo-ios/Parentodo/Sources/Foo.swift",
   );
+});
+
+for (const file of [
+  "functions/README.md",
+  "README.md",
+  "GLOSSARY.md",
+  ".agents/skills/x/SKILL.md",
+  ".claude/settings.json",
+  "AGENTS.md",
+  "CLAUDE.md",
+  "scripts/AGENTS.md",
+  "parentodo-ios/ParentodoTests/AGENTS.md",
+  "docs/AGENTS.md",
+  "docs/sub/CLAUDE.md",
+  "docs/agents/issue-tracker.md",
+  "docs/.obsidian/app.json",
+  "docs/skills/x.md",
+  "docs/a/hooks/x.md",
+]) {
+  test(`self receipt refused: ${file} is policy or configuration, not a doc`, (t) => {
+    assertSelfRefused(scenario(t, null, { [file]: "x\n" }), file);
+  });
+}
+
+test("self receipt refused: a gitlink under docs", (t) => {
+  const repo = makeRepo(t);
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "update-index", "--add", "--cacheinfo", `160000,${base},docs/sub`);
+  git(repo, "commit", "-q", "-m", "gitlink");
+  assertSelfRefused({ repo, base, head: git(repo, "rev-parse", "HEAD") }, "docs/sub");
 });
 
 test("self receipt refused: an empty diff", (t) => {
