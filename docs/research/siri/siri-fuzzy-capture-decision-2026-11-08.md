@@ -174,4 +174,8 @@ Apple 도구가 "Siri가 호출할 수 없다"고 직접 말하는 상태를 남
 | 서버 영수증 + todo 문서 | `SiriCaptureServerWriteTests` |
 
 평가 세트는 [[research/siri/siri-capture-eval-2026-11-09]]에, 게이트 스크립트는
-`scripts/validate-siri-artifact.js`·`scripts/check-siri-dialogs.js`에 있다.
+`scripts/tools/validate-siri-artifact.js`·`scripts/verify/check-siri-dialogs.js`에 있다.
+
+`validate-siri-artifact.js`는 앱의 `DTXcode`가 2700 미만이면 번들 해시를 계산하고 식별자를 확인한 뒤
+Siri 산출물 검사를 건너뛰고 `skipped` 사유를 출력한다. 이 결과를 Siri 메타데이터·서명·도구
+검증 통과로 해석하면 안 된다. Xcode 27 이상 산출물에는 해당 검사들을 적용한다.
