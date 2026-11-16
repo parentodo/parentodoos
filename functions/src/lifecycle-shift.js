@@ -182,7 +182,8 @@ function planChainShiftCommit({
   const updates = authoritative.map((todo) => {
     const currentStart = dateFromWindowStart(todo);
     const currentEnd = todo.window_end ? new Date(`${todo.window_end}T12:00:00.000Z`) : currentStart;
-    if (!currentStart || !currentEnd || !isStrictCivilDate(todo.window_start) || !isStrictCivilDate(todo.window_end)) {
+    if (!currentStart || !currentEnd || !isStrictCivilDate(todo.window_start) || !isStrictCivilDate(todo.window_end)
+      || currentEnd < currentStart) {
       throw new Error("invalid_existing_civil_date");
     }
     let start = currentStart;
