@@ -114,15 +114,14 @@ extension NewEditViewModel {
             return headerMonthFormatter.string(from: start)
         case .day:
             let showsWeekday = selectedChip == .today || selectedChip == .tomorrow
-            return showsWeekday ? "\(dayText) \(Self.shortWeekdaySymbol(for: start))" : dayText
+            return showsWeekday ? "\(dayText) \(shortWeekdaySymbol(for: start))" : dayText
         default:
             guard let end = Date.fromISODateString(window.windowEnd) else { return dayText }
             return "\(dayText) - \(headerDayFormatter.string(from: end))"
         }
     }
 
-    static func shortWeekdaySymbol(for date: Date) -> String {
-        let calendar = Calendar.current
+    private func shortWeekdaySymbol(for date: Date) -> String {
         let index = calendar.component(.weekday, from: date) - 1
         let symbols = calendar.shortWeekdaySymbols
         return symbols.indices.contains(index) ? symbols[index] : ""
