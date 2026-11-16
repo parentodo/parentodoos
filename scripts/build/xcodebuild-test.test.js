@@ -389,9 +389,10 @@ function gitFixture() {
 }
 
 const FAKE = `#!/bin/bash
-dd=""; xr=""; prev=""
+dd=""; xr=""; prev=""; scheme=Parentodo
 for a in "$@"; do
   [ "$prev" = "-derivedDataPath" ] && dd="$a"
+  [ "$prev" = "-scheme" ] && scheme="$a"
   [ "$prev" = "-xctestrun" ] && xr="$a"
   [ "$prev" = "-resultBundlePath" ] && mkdir -p "$a"
   prev="$a"
@@ -400,7 +401,9 @@ case "$1" in
   build-for-testing)
     echo "CALL build-for-testing" >> "$FAKE_CALLS"
     mkdir -p "$dd/Build/Products"
-    cat > "$dd/Build/Products/${XCTESTRUN}" <<'PL'
+    out="$dd/Build/Products/${XCTESTRUN}"
+    [ "$scheme" = ParentodoUITests ] && out="$dd/Build/Products/ParentodoUITests_iphonesimulator26.5-x86_64.xctestrun"
+    cat > "$out" <<'PL'
 ${PLIST}PL
     ;;
   test-without-building)
@@ -548,4 +551,67 @@ test("legacy mode deletes build-once records before building", () => {
   const result = run(g.root, ["-destination", "x", "-derivedDataPath", g.dd, "-only-testing:ParentodoTests/ATests"], FAKE, { FAKE_CALLS: path.join(g.root, "calls.log") });
   assert.strictEqual(result.status, 0, result.stdout + result.stderr);
   assert.ok(!fs.existsSync(record(g)));
+});
+
+// Both schemes write the same Debug-iphonesimulator/Parentodo.app, so a build of either scheme replaces the app
+// the other scheme's record describes (review M1: a UI build from another branch turned a unit test green).
+test("building another scheme in the same DerivedData invalidates this scheme's record", () => {
+  const g = gitFixture();
+  assert.strictEqual(build(g).status, 0);
+  const ui = build(g, ["-scheme", "ParentodoUITests"]);
+  assert.strictEqual(ui.status, 0, ui.stdout + ui.stderr);
+  assert.ok(!fs.existsSync(record(g)), "the Parentodo record must not survive a ParentodoUITests build");
+  const result = testRun(g);
+  assert.strictEqual(result.status, 6, result.stdout + result.stderr);
+  assert.doesNotMatch(result.calls, /test-without-building/);
+});
+
+// Review M2: the documented way to pass build settings was silently skipped as BUILD=reused.
+test("build with different build settings rebuilds instead of reusing", () => {
+  const g = gitFixture();
+  assert.strictEqual(build(g).status, 0);
+  const again = build(g, ["--", "SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG UITEST_STUBS"]);
+  assert.strictEqual(again.status, 0, again.stdout + again.stderr);
+  assert.match(again.stdout, /BUILD=built/);
+  assert.strictEqual(again.calls.match(/build-for-testing/g).length, 2);
+  const same = build(g, ["--", "SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG UITEST_STUBS"]);
+  assert.match(same.stdout, /BUILD=reused/);
+});
+
+test("build for another simulator of the same platform reuses the products", () => {
+  const g = gitFixture();
+  assert.strictEqual(build(g).status, 0);
+  const calls = path.join(g.root, "calls.log");
+  const other = run(g.root, ["build", "-derivedDataPath", g.dd, "-destination", "platform=iOS Simulator,id=BBBBBBBB-1111-2222-3333-444444444444"], FAKE, { FAKE_CALLS: calls });
+  assert.strictEqual(other.status, 0, other.stdout + other.stderr);
+  assert.match(other.stdout, /BUILD=reused/);
+});
+
+// Three lanes passed a zsh suite list as one word; the run waited for a simulator, then failed late.
+for (const word of [
+  "-only-testing:ParentodoTests/ATests ParentodoTests/ATests",
+  "-only-testing:ParentodoTests/ATests -only-testing:ParentodoTests/ATests",
+  "ParentodoTests/ATests ParentodoTests/ATests",
+]) {
+  test(`refuses a suite list passed as one word, with an array example: ${word}`, () => {
+    const g = gitFixture();
+    build(g);
+    const result = invoke(g, "test", [word]);
+    assert.strictEqual(result.status, 4, result.stdout + result.stderr);
+    assert.match(result.stderr, /one word/);
+    assert.match(result.stderr, /"\$\{sel\[@\]\}"/);
+    assert.doesNotMatch(result.calls, /test-without-building/);
+  });
+}
+
+test("check validates selectors without a build, a destination or a simulator", () => {
+  const g = gitFixture();
+  const ok = run(g.root, ["check", "-only-testing:ParentodoTests/ATests"], FAKE, { FAKE_CALLS: path.join(g.root, "calls.log") });
+  assert.strictEqual(ok.status, 0, ok.stdout + ok.stderr);
+  assert.match(ok.stdout, /SELECTORS=ok/);
+  const bad = run(g.root, ["check", "-only-testing:ParentodoTests/NoSuchTests"], FAKE);
+  assert.strictEqual(bad.status, 4);
+  const word = run(g.root, ["check", "-only-testing:ParentodoTests/ATests ParentodoTests/ATests"], FAKE);
+  assert.strictEqual(word.status, 4);
+  assert.ok(!fs.existsSync(path.join(g.root, "calls.log")), "check never calls xcodebuild");
 });
