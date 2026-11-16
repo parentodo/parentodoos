@@ -21,11 +21,7 @@ enum ScheduleResolver {
             firstWeekday: firstWeekday
         )
         let context = ScheduleResolutionContext(request: request)
-        // Noon keeps component arithmetic on the anchor's civil day: a DST gap can remove a
-        // late-evening wall time (America/Nuuk skips 23:00-00:00), but never noon.
-        let civilAnchor = context.calendar.date(
-            bySettingHour: 12, minute: 0, second: 0, of: context.request.anchor
-        ) ?? context.request.anchor
+        let civilAnchor = context.calendar.civilNoon(of: context.request.anchor)
 
         guard let baseDate = context.calendar.date(
             byAdding: context.request.rule.distance,
@@ -253,6 +249,13 @@ enum ScheduleResolver {
     }
 
     static let gregorianCalendar = Calendar(identifier: .gregorian)
+}
+
+extension Calendar {
+    // DST gaps remove late-evening wall times (America/Nuuk skips 23:00-00:00 on its spring change).
+    func civilNoon(of date: Date) -> Date {
+        self.date(bySettingHour: 12, minute: 0, second: 0, of: date) ?? date
+    }
 }
 
 // MARK: - Date ISO String Extension

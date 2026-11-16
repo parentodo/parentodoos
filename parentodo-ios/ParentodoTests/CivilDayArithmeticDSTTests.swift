@@ -2,9 +2,7 @@ import Foundation
 import Testing
 @testable import Parentodo
 
-/// Day arithmetic must move the civil date by exactly N days in the device time zone, whatever the
-/// wall-clock time of the starting instant. Sweeps the DST transitions of the zone the tests run in;
-/// run with TZ=America/Godthab to cover a gap that removes the last hour of a day.
+/// Covers DST only in the runner's zone; run with TEST_RUNNER_TZ=America/Nuuk.
 @Suite("Civil day arithmetic across DST transitions")
 struct CivilDayArithmeticDSTTests {
     private static func civilAdd(_ iso: String, days: Int) -> String {
@@ -20,8 +18,8 @@ struct CivilDayArithmeticDSTTests {
     private static var instantsBeforeTransitions: [Date] {
         let zone = TimeZone.current
         var instants: [Date] = []
-        var cursor = Date(timeIntervalSince1970: 1_704_067_200) // 2024-01-01T00:00:00Z
-        let end = Date(timeIntervalSince1970: 1_830_297_600) // 2028-01-01T00:00:00Z
+        var cursor = ISO8601DateFormatter().date(from: "2024-01-01T00:00:00Z") ?? Date()
+        let end = ISO8601DateFormatter().date(from: "2028-01-01T00:00:00Z") ?? Date()
         while let transition = zone.nextDaylightSavingTimeTransition(after: cursor), transition < end {
             for step in 0..<(8 * 48) {
                 instants.append(transition.addingTimeInterval(-Double(step) * 1_800))

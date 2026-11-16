@@ -76,11 +76,10 @@ enum DateSelection {
         case .today:
             return Self.resolveExactDay(today, calendar: calendar)
         case .tomorrow:
-            let civilToday = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: today) ?? today
             let tomorrow = calendar.date(
                 byAdding: .day,
                 value: 1,
-                to: civilToday
+                to: calendar.civilNoon(of: today)
             ) ?? today
             return Self.resolveExactDay(tomorrow, calendar: calendar)
         case .thisWeek:
