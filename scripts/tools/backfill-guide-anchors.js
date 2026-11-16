@@ -16,7 +16,7 @@ const {
   accessToken, documentsBase, listDocuments, listFamilies, parseArgs,
 } = require("./delete-activity-collection");
 const { fromFields, patchDocument, relativePath } = require("./migrate-inclusive-window-end");
-const { civilNoon, resolveWindow } = require("../../functions/src/lifecycle-dates");
+const { civilNoon, isStrictCivilDate, resolveWindow } = require("../../functions/src/lifecycle-dates");
 const { relativeOffsetComponents } = require("../../functions/src/lifecycle");
 
 const MIGRATION_ID = "adr-0002-guide-anchor-backfill";
@@ -38,7 +38,12 @@ function entryDate(year, system) {
 }
 
 function deriveSchoolEntryAnchor(todos, system) {
-  const evidence = todos.filter((todo) => todo.status === "pending" && todo.shift_intent?.kind !== "pinned");
+  const evidence = todos.filter((todo) => todo.status === "pending"
+    && todo.shift_intent?.kind !== "pinned"
+    && todo.anchor_ref?.kind === "school_entry_date"
+    && todo.schedule_rule
+    && isStrictCivilDate(todo.window_start)
+    && isStrictCivilDate(todo.window_end));
   if (evidence.length === 0) return { kind: "noPendingTodo" };
   const years = evidence.map((todo) => Number(todo.window_start.slice(0, 4)));
   const matches = [];
