@@ -418,6 +418,40 @@ test("accepts a symbol passed as a DS control's labelled icon and flags it anywh
   assert.match(output, /4 problem/);
 });
 
+test("accepts a DSTabItem icon and a conditional DSButton icon, and still flags bare images", (t) => {
+  const label = 'AppStrings.home("home.title", defaultValue: "Title")';
+  const swift = [
+    "private struct MainTabItem: DSTabItem {",
+    "    var icon: Image {",
+    "        switch tab {",
+    '        case .home: Image(systemName: "house")',
+    '        case .status: Image(systemName: "checkmark.circle")',
+    "        }",
+    "    }",
+    "    var accessibilityLabel: String { title }",
+    '    var badge: Image { Image(systemName: "dot") }',
+    "}",
+    "struct Row {",
+    '    var icon: Image { Image(systemName: "bell") }',
+    "}",
+    "DSButton(",
+    `    ${label},`,
+    '    icon: done ? Image(systemName: "checkmark.circle.fill") : nil,',
+    '    accessibilityIdentifier: "a"',
+    ") { complete() }",
+    'DSButton(icon: done ? Image(systemName: "xmark") : nil, variant: .grey, accessibilityIdentifier: "b") { close() }',
+    'Image(systemName: "star")',
+  ].join("\n");
+  const root = fixture(t, { swift, home: { "home.title": TITLE } });
+  const { code, output } = run(root);
+  assert.equal(code, 1);
+  assert.match(output, /View\.swift:9: Image\(systemName: "dot"\) has no/);
+  assert.match(output, /View\.swift:12: Image\(systemName: "bell"\) has no/);
+  assert.match(output, /View\.swift:19: Image\(systemName: "xmark"\) has no/);
+  assert.match(output, /View\.swift:20: Image\(systemName: "star"\) has no/);
+  assert.match(output, /4 problem/);
+});
+
 test("skips the VoiceOver image rule only in a file that is entirely #if DEBUG", (t) => {
   const debugOnly = ["#if DEBUG", 'Image(systemName: "house.fill")', "#endif", ""].join("\n");
   assert.equal(run(fixture(t, { swift: debugOnly })).code, 0);

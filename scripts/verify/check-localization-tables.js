@@ -644,7 +644,7 @@ function isLabelledControlIcon(code, imageStart) {
   const index = call.args.findIndex((arg) => arg.start <= imageStart && imageStart < arg.end);
   if (index < 0) return false;
   const arg = call.args[index].text;
-  if (call.name === "DSButton" && /^icon:\s*Image\(/.test(arg)) {
+  if (call.name === "DSButton" && /^icon:\s*(?:[^?]+\?\s*)?Image\(/.test(arg)) {
     const others = call.args.filter((_, i) => i !== index).map((a) => a.text);
     return others.some((a) => /^accessibilityLabel:/.test(a)) || (index > 0 && !/^\w+:/.test(call.args[0].text));
   }
@@ -652,6 +652,16 @@ function isLabelledControlIcon(code, imageStart) {
     return call.args.length === 2 && /^DSAction\(/.test(call.args[1].text);
   }
   return false;
+}
+
+// A DSTabItem's icon is drawn inside a DSTabBar Button that speaks the item's accessibilityLabel.
+function isTabItemIcon(code, imageStart) {
+  const property = code.lastIndexOf("var icon: Image", imageStart);
+  if (property < 0) return false;
+  const body = code.indexOf("{", property);
+  if (body < 0 || body > imageStart || closingBrace(code, body) < imageStart) return false;
+  const owner = [...code.slice(0, property).matchAll(/\b(?:struct|class|enum|extension)\s+\w+[^{]*\{/g)].at(-1);
+  return owner !== undefined && /:[^{]*\bDSTabItem\b/.test(owner[0]);
 }
 
 function checkImageLabels({ where, text, lexed, problems }) {
@@ -662,7 +672,7 @@ function checkImageLabels({ where, text, lexed, problems }) {
     const open = match.index + match[0].indexOf("(");
     const chain = modifierChain(code, closingParen(code, open));
     if (chain.includes("accessibilityHidden") || chain.includes("accessibilityLabel")) continue;
-    if (isLabelledControlIcon(code, match.index)) continue;
+    if (isLabelledControlIcon(code, match.index) || isTabItemIcon(code, match.index)) continue;
     problems.push(
       `${where}:${lineOf(text, match.index)}: ${text.slice(match.index, closingParen(code, open) + 1).replace(/\s+/g, " ")} ` +
         "has no accessibilityHidden or accessibilityLabel, so VoiceOver reads its name — hide it or give it a localized label"
