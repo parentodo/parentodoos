@@ -154,20 +154,19 @@ struct OnboardingBottomBar: View {
     var action: () -> Void
 
     var body: some View {
-        OnboardingPrimaryActionButton(
-            title: isLoading ? loadingTitle : title,
-            identifier: identifier,
-            isDisabled: isDisabled,
-            isLoading: isLoading,
-            disabledReason: disabledReason,
-            action: action
-        )
-        .frame(maxWidth: OnboardingLayout.contentMaxWidth)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, DSSpacing.space24)
-        .padding(.top, DSSpacing.space8)
-        .padding(.bottom, DSSpacing.space24)
-        .background(DSColor.surfacePage)
+        DSActionBar([
+            DSRoleAction(
+                .primary,
+                DSAction(isLoading ? loadingTitle : title, accessibilityIdentifier: identifier) { action() },
+                availability: availability
+            )
+        ])
+    }
+
+    /// Loading reads as disabled: the title already says what is happening.
+    private var availability: DSActionAvailability {
+        if isLoading { return .disabled() }
+        return isDisabled ? .disabled(reason: disabledReason) : .enabled
     }
 }
 

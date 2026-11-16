@@ -45,57 +45,19 @@ struct DualBottomButtons: View {
     var onNext: () -> Void
 
     var body: some View {
-        HStack(spacing: DSSpacing.space20) {
-            Button(action: onBack) {
-                Text(backTitle)
-                    .font(.zenMaru(DSFont.body, relativeTo: .headline))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: OnboardingLayout.controlMinHeight)
-                    .padding(.horizontal, DSSpacing.space12)
-                    .foregroundStyle(
-                        backDisabled
-                            ? DSColor.inkSecondary
-                            : DSColor.inkOnPrimary
-                    )
-                    .background(
-                        backDisabled
-                            ? DSColor.fillPrimaryDisabled
-                            : DSColor.fillPrimary
-                    )
-                    .clipShape(Capsule())
-            }
-            .disabled(backDisabled)
-            .accessibilityIdentifier(backIdentifier)
-
-            Button(action: onNext) {
-                Text(nextTitle)
-                    .font(.zenMaru(DSFont.body, relativeTo: .headline))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: OnboardingLayout.controlMinHeight)
-                    .padding(.horizontal, DSSpacing.space12)
-                    .foregroundStyle(
-                        nextDisabled
-                            ? DSColor.inkSecondary
-                            : DSColor.inkOnPrimary
-                    )
-                    .background(
-                        nextDisabled
-                            ? DSColor.fillPrimaryDisabled
-                            : DSColor.fillPrimary
-                    )
-                    .clipShape(Capsule())
-            }
-            .disabled(nextDisabled)
-            .accessibilityIdentifier(nextIdentifier)
-        }
-        .frame(maxWidth: OnboardingLayout.contentMaxWidth)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, DSSpacing.space24)
-        .padding(.top, DSSpacing.space24)
-        .padding(.bottom, DSSpacing.space24)
-        .background(DSColor.surfacePage)
+        // Both capsules are pink, as in Figma's onboarding and new(edit) bars (1:4070, 1:4071).
+        DSActionBar([
+            DSRoleAction(
+                .primary,
+                DSAction(backTitle, accessibilityIdentifier: backIdentifier) { onBack() },
+                availability: backDisabled ? .disabled() : .enabled
+            ),
+            DSRoleAction(
+                .primary,
+                DSAction(nextTitle, accessibilityIdentifier: nextIdentifier) { onNext() },
+                availability: nextDisabled ? .disabled() : .enabled
+            )
+        ])
     }
 }
 
