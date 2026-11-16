@@ -2,7 +2,9 @@
 # One UI execution mutex shared by every runner that launches ParentodoUITests.
 # Lock: ${TMPDIR:-/tmp}/parentodo-ui-test-<udid>, owned by the calling shell's
 # pid and start time. Any foreign record (live, stale, or incomplete) is
-# refused. Nothing renames, removes, or recovers it automatically.
+# refused. Nothing renames, removes, or recovers it automatically. The short admission mutex
+# ${TMPDIR:-/tmp}/parentodo-ui-admit is the exception: a record whose holder pid is gone, or an
+# empty one older than 10 s, is removed by the next run.
 
 ui_test_lock_dir() {
   printf '%s/parentodo-ui-test-%s' "${TMPDIR:-/tmp}" "$1"
