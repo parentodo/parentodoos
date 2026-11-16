@@ -215,18 +215,14 @@ struct FamilyRepositoryIntegrationTests {
         #expect(!inviteResult.token.isEmpty)
         #expect(inviteResult.shortCode.count == 6)
 
-        // Verify invite doc in Firestore
-        let db = UserRepository.firestoreDB
-        let inviteSnap = try await db.collection("family").document(familyId)
-            .collection("invites").document(inviteResult.token).getDocument()
-        #expect(inviteSnap.exists)
-        let invData = inviteSnap.data()
-        #expect(invData?["family_id"] as? String == familyId)
-        #expect(invData?["created_by"] as? String == userId)
-        #expect(invData?["used"] as? Bool == false)
-        #expect(invData?["short_code"] as? String == inviteResult.shortCode)
-        #expect(invData?["expires_at"] is Timestamp)
-        #expect(invData?["used_by"] is NSNull)
+        // Rules deny every client read of an invite, so the stored document is read as admin.
+        let invData = try await ProjectionFixtureSupport(familyId: familyId).read("invites", inviteResult.token)
+        #expect(invData["family_id"] as? String == familyId)
+        #expect(invData["created_by"] as? String == userId)
+        #expect(invData["used"] as? Bool == false)
+        #expect(invData["short_code"] as? String == inviteResult.shortCode)
+        #expect(invData["expires_at"] is Date)
+        #expect(invData["used_by"] is NSNull)
     }
 
     // MARK: - lookupInvite
@@ -328,11 +324,10 @@ struct FamilyRepositoryIntegrationTests {
         let joinerSnap = try await db.collection("users").document(joiner.uid).getDocument()
         #expect(joinerSnap.data()?["family_id"] as? String == familyId)
 
-        // Invite should be marked as used
-        let inviteSnap = try await db.collection("family").document(familyId)
-            .collection("invites").document(inviteResult.token).getDocument()
-        #expect(inviteSnap.data()?["used"] as? Bool == true)
-        #expect(inviteSnap.data()?["used_by"] as? String == joiner.uid)
+        // Invite should be marked as used; Rules deny client invite reads, so read as admin.
+        let invite = try await ProjectionFixtureSupport(familyId: familyId).read("invites", inviteResult.token)
+        #expect(invite["used"] as? Bool == true)
+        #expect(invite["used_by"] as? String == joiner.uid)
 
         // Should have 2 parent members now
         let membersSnap = try await db.collection("family").document(familyId)
