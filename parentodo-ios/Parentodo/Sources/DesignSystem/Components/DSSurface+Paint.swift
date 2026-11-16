@@ -29,8 +29,8 @@ private struct DSSurfaceModifier: ViewModifier {
     @Environment(\.dsSurfaceProbe) private var probe
 
     func body(content: Content) -> some View {
-        let _ = probe?(surface)
-        let painted = content.background {
+        probe?(surface)
+        return bled(content.background {
             if felt == .on, let feltSurface = surface.felt {
                 ZStack {
                     // Hit-tests as the plain fill does: the node shape when filled, nothing beyond it.
@@ -44,7 +44,11 @@ private struct DSSurfaceModifier: ViewModifier {
             } else {
                 plain
             }
-        }
+        })
+    }
+
+    @ViewBuilder
+    private func bled(_ painted: some View) -> some View {
         if bleed.isEmpty {
             painted
         } else {
