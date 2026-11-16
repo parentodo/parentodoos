@@ -12,7 +12,8 @@ const OTHER = "BBBBBBBB-1111-2222-3333-444444444444";
 
 // Each fixture gets its own lock dir and machine config dir, never the real ~/.config/parentodo.
 function lockEnv(root) {
-  const env = { ...process.env, TMPDIR: root, PARENTODO_CONFIG_DIR: path.join(root, "config") };
+  // A short default wait, so no lock test can queue for the production hour.
+  const env = { ...process.env, TMPDIR: root, PARENTODO_CONFIG_DIR: path.join(root, "config"), PARENTODO_UI_TEST_WAIT_SECONDS: "10" };
   delete env.PARENTODO_UI_TEST_MAX_CONCURRENT;
   return env;
 }
@@ -170,6 +171,7 @@ test("by default a second UI run waits for the running one, then proceeds", asyn
   const waiter = spawn("bash", ["-c", `source '${LIB}'; ui_test_lock_acquire '${UDID}' second && echo HELD`], {
     env: { ...lockEnv(f.root), PARENTODO_UI_TEST_WAIT_POLL_SECONDS: "0.2" }, stdio: ["ignore", "pipe", "pipe"],
   });
+  t.after(() => waiter.kill("SIGKILL"));
   let out = ""; let err = "";
   waiter.stdout.on("data", (c) => { out += c; });
   waiter.stderr.on("data", (c) => { err += c; });
@@ -206,6 +208,7 @@ test("two UI runs that start together at cap 1 both run, never at the same time"
   const runs = [UDID, OTHER].map((udid) => spawn("bash", ["-c",
     `source '${LIB}'; ui_test_lock_acquire '${udid}' run || exit $?; echo "IN ${udid}" >> '${trace}'; sleep 1; echo "OUT ${udid}" >> '${trace}'; ui_test_lock_release '${udid}'`,
   ], { env: { ...lockEnv(f.root), PARENTODO_UI_TEST_WAIT_POLL_SECONDS: "0.2" }, stdio: ["ignore", "ignore", "pipe"] }));
+  t.after(() => runs.forEach((child) => child.kill("SIGKILL")));
   const codes = await Promise.all(runs.map((child) => once(child, "exit").then(([code]) => code)));
   assert.deepEqual(codes, [0, 0]);
   const lines = fs.readFileSync(trace, "utf8").trim().split("\n").map((line) => line.split(" ")[0]);
@@ -253,5 +256,20 @@ test("an unreadable cap refuses instead of guessing", (t) => {
   const result = f.run(`ui_test_lock_acquire '${UDID}' second`);
   assert.equal(result.status, 2);
   assert.match(result.stderr, /ui-test-max-concurrent/);
+  assert.equal(fs.existsSync(f.lock), false);
+});
+
+// A suite run once spun forever here: a waiter outlived its test, the fixture root was removed, and the
+// admission mutex could never be taken again. A queued run must always end at its wait timeout.
+test("acquire gives up at its wait timeout when the admission mutex cannot be taken", (t) => {
+  const f = fixture(t);
+  const admit = path.join(f.root, "parentodo-ui-admit");
+  fs.mkdirSync(admit);
+  fs.writeFileSync(path.join(admit, "pid"), `${process.pid}\n`);
+  const result = spawnSync("bash", ["-c", `source '${LIB}'\nui_test_lock_acquire '${UDID}' stuck`], {
+    encoding: "utf8", timeout: 15000, env: { ...lockEnv(f.root), PARENTODO_UI_TEST_WAIT_SECONDS: "1" },
+  });
+  assert.equal(result.status, 2, `signal=${result.signal} ${result.stderr}`);
+  assert.match(result.stderr, /gave up after \d+s waiting for the UI admission lock/);
   assert.equal(fs.existsSync(f.lock), false);
 });
