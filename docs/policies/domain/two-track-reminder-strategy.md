@@ -520,9 +520,9 @@ Good morning! Here's your week briefing.
 |---|---|
 | `preEventCountdown` | 남은 일수가 전체 일수 차이의 20% 이하 |
 | `trueFuzzyWindow` | 남은 일수가 7 이하 |
-| `calendarMonthAnchor` | Todo의 대상 window 안이며 대상 종료 월말까지 7일 이하. 종료 다음 날 09:00 전까지 유예 |
+| `calendarMonthAnchor` | Todo의 대상 window 안이며 `windowStart`가 속한 달의 말일까지 7일 이하. 종료 다음 날 09:00 전까지 유예 |
 
-`PromotionEngine`은 남은 일수를 최소 0으로 자르며 결과 객체만 반환한다. 월 기준은 Todo의 `windowEnd`가 속한 Gregorian 월이다. 미래 월 Todo는 다른 달의 월말이라는 이유로 승격하지 않는다. 4월 30일 종료 Todo는 5월 1일 08:00 재예약에서도 09:00 요청을 유지하고, 09:00부터 제외한다. 기준 코드 `53bec87`에서 재현된 개별 요청 누락은 수정됐다. 조정기가 Todo와 승격 결과를 함께 보존하고 `PromotedTodoScheduler`에 전달해, 원래 유형을 바꾸지 않고 미래 개별 요청을 만든다. 브리핑 중복 제외와 기존 실패 테스트의 통과를 실제 요청 경계에서 확인했다. 다음 로컬 오전 9시의 단일 요청과 종료 다음 날 오전 9시 상한은 [[policies/domain/promoted-individual-reminders]], 실행 결과와 남은 한계는 [[plans/testing/promoted-notification-fix-verification]]를 참조한다. 실제 OS 전달을 검증한 결과는 아니다.
+`PromotionEngine`은 남은 일수를 최소 0으로 자르며 결과 객체만 반환한다. 월 기준은 Todo의 `windowStart`가 속한 Gregorian 월이다(ADR 0001, F3). 배타 끝 `windowEnd`가 다음 달 1일이면 끝 기준으로는 엉뚱한 달을 보게 되어 승격하지 않았다. 미래 월 Todo는 다른 달의 월말이라는 이유로 승격하지 않는다. 4월 30일 종료 Todo는 5월 1일 08:00 재예약에서도 09:00 요청을 유지하고, 09:00부터 제외한다. 기준 코드 `53bec87`에서 재현된 개별 요청 누락은 수정됐다. 조정기가 Todo와 승격 결과를 함께 보존하고 `PromotedTodoScheduler`에 전달해, 원래 유형을 바꾸지 않고 미래 개별 요청을 만든다. 브리핑 중복 제외와 기존 실패 테스트의 통과를 실제 요청 경계에서 확인했다. 다음 로컬 오전 9시의 단일 요청과 종료 다음 날 오전 9시 상한은 [[policies/domain/promoted-individual-reminders]], 실행 결과와 남은 한계는 [[plans/testing/promoted-notification-fix-verification]]를 참조한다. 실제 OS 전달을 검증한 결과는 아니다.
 
 원 설계는 영구적인 단방향 승격과 즉시 개별 예약을 요구했다. 현재 경로에는 승격 상태의 저장·재조회가 확인되지 않으므로, 일정 변경·재시작 이후 영구 유지와 수동 승격 UI 연결을 보장하지 않는다. 이 차이는 archive의 의도와 함께 추적하며, 정상 제품 정책으로 승인하지 않는다.
 
