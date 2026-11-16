@@ -306,7 +306,7 @@ test("member anchor recalculation updates only affected member pending todos", (
   assert.equal(updates.length, 1);
   assert.equal(updates[0].id, "affected");
   assert.deepEqual(updates[0].fields.window_start, "2026-05-28");
-  assert.deepEqual(updates[0].fields.window_end, "2026-06-04");
+  assert.deepEqual(updates[0].fields.window_end, "2026-06-03");
   assert.deepEqual(updates[0].fields.precision, "week");
 });
 
