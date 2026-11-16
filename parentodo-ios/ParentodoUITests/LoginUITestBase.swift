@@ -254,7 +254,14 @@ class LoginUITestBase: XCTestCase {
         )
 
         previewCancel.tap()
-        XCTAssertFalse(previewConfirm.waitForExistence(timeout: 2), "Cancel should dismiss preview without entering assignment")
+        XCTAssertTrue(
+            previewConfirm.waitForNonExistence(timeout: 5),
+            "Cancel should dismiss preview without entering assignment"
+        )
+        XCTAssertFalse(
+            app.buttons["contents-guide-assignment-save"].exists,
+            "Cancel must not enter the assignment step"
+        )
 
         XCTAssertTrue(guideButton.waitForExistence(timeout: 5), "Guide card should be visible after cancel")
         guideButton.tap()

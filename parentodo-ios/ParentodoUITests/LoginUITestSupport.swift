@@ -200,6 +200,24 @@ enum UITestEmulator {
         return ["timestampValue": formatter.string(from: date)]
     }
 
+    /// Server truth for one Guide item: how many pending Todo documents carry it.
+    static func pendingGuideTodoCount(subscriptionId: String, itemId: String) throws -> Int {
+        guard let family = try listDocuments("family").first,
+              let familyId = family["name"] as? String else {
+            throw FixtureError.missingDocument("family")
+        }
+        let todos = try listDocuments("family/\(lastSegment(of: familyId))/todos?pageSize=500")
+        return todos.filter { doc in
+            let fields = doc["fields"] as? [String: Any] ?? [:]
+            func string(_ key: String) -> String? {
+                (fields[key] as? [String: Any])?["stringValue"] as? String
+            }
+            return string("subscription_id") == subscriptionId
+                && string("source_guide_item_id") == itemId
+                && string("status") == "pending"
+        }.count
+    }
+
     private static func lastSegment(of path: String) -> String {
         path.components(separatedBy: "/").last ?? path
     }

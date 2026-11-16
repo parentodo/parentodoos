@@ -15,8 +15,11 @@ struct BackToSchoolGuideContext {
     let memberId: String
 
     var subscriptionId: String { "us_ca_back_to_school__\(memberId)" }
-    var firstTodoId: String { "\(subscriptionId)__us_ca_bts_01" }
-    var lastTodoId: String { "\(subscriptionId)__us_ca_bts_06" }
+    let firstItemId = "us_ca_bts_01"
+    let lastItemId = "us_ca_bts_06"
+    var firstTodoId: String { todoId(of: firstItemId) }
+
+    func todoId(of itemId: String) -> String { "\(subscriptionId)__\(itemId)" }
     var removeIdentifier: String { "setting-guide-remove-us_ca_back_to_school" }
 }
 
@@ -138,10 +141,14 @@ extension UserFlowUITests {
             id: "contents-guide-child-<memberId>"
         )
         let memberId = String(child.identifier.dropFirst("contents-guide-child-".count))
+        XCTAssertFalse(child.isSelected, "No child may be selected before the tap")
         child.tap()
+        // Selection and the birth date picker render in the same pass, so once the
+        // child reads as selected a missing birth date would already show the picker.
+        let selected = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: child)
+        wait(for: [selected], timeout: 10)
         XCTAssertFalse(
-            app.descendants(matching: .any)["contents-birthdate-picker"]
-                .waitForExistence(timeout: 1),
+            app.descendants(matching: .any)["contents-birthdate-picker"].exists,
             "The fixture child must already have the birth date this Guide anchors on"
         )
 
@@ -309,12 +316,18 @@ extension UserFlowUITests {
         capture("flow-guide-unsubscribed")
     }
 
-    func assertBackToSchoolTodoSurvivesUnsubscribe(_ guide: BackToSchoolGuideContext) {
+    /// Settings drops the Guide row only after the server applied the unsubscribe,
+    /// so the server read here already sees whatever the unsubscribe did to the Todo.
+    func assertBackToSchoolTodoSurvivesUnsubscribe(_ guide: BackToSchoolGuideContext) throws {
+        let serverCopies = try UITestEmulator.pendingGuideTodoCount(
+            subscriptionId: guide.subscriptionId,
+            itemId: guide.firstItemId
+        )
         require(app.buttons["tab-home"], id: "tab-home").tap()
         let row = homeRow(withRowIdentifier: "todo-row-\(guide.firstTodoId)")
         XCTAssertTrue(
-            row.waitForExistence(timeout: 60),
-            "Unsubscribing must preserve the existing Todo row"
+            serverCopies == 1 && row.waitForExistence(timeout: 60),
+            "Unsubscribing must preserve the existing Todo row (pending server copies: \(serverCopies))"
         )
     }
 
@@ -357,21 +370,29 @@ extension UserFlowUITests {
         )
     }
 
-    func assertNoDuplicateBackToSchoolTodos(_ guide: BackToSchoolGuideContext) {
+    /// The save confirmation appears only after the resubscribe committed on the
+    /// server, so the server read here sees its result before Home is counted.
+    func assertNoDuplicateBackToSchoolTodos(_ guide: BackToSchoolGuideContext) throws {
         require(app.buttons["tab-home"], id: "tab-home").tap()
-        assertSingleTodoRow(guide.firstTodoId)
-        assertSingleTodoRow(guide.lastTodoId)
+        try assertSingleTodoRow(guide, itemId: guide.firstItemId)
+        try assertSingleTodoRow(guide, itemId: guide.lastItemId)
         capture("flow-guide-resubscribed")
     }
 
-    func assertSingleTodoRow(_ todoId: String) {
+    func assertSingleTodoRow(_ guide: BackToSchoolGuideContext, itemId: String) throws {
+        let todoId = guide.todoId(of: itemId)
+        let serverCopies = try UITestEmulator.pendingGuideTodoCount(
+            subscriptionId: guide.subscriptionId,
+            itemId: itemId
+        )
         let rowId = "todo-row-\(todoId)"
         let row = homeRow(withRowIdentifier: rowId)
         XCTAssertTrue(row.waitForExistence(timeout: 60), "\(todoId) must still be on Home")
+        let homeCopies = app.descendants(matching: .any).matching(identifier: rowId).count
         XCTAssertEqual(
-            app.descendants(matching: .any).matching(identifier: rowId).count,
-            1,
-            "Resubscribing must not duplicate \(todoId)"
+            [homeCopies, serverCopies],
+            [1, 1],
+            "Resubscribing must not duplicate \(todoId) (Home copies, pending server copies)"
         )
     }
 }
