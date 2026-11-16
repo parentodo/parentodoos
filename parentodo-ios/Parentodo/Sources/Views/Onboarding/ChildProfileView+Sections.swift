@@ -101,6 +101,9 @@ extension ChildProfileView {
                 ? AppStrings.onboarding("onboarding.child_profile.date.choose", defaultValue: "Choose a date")
                 : dateFieldTitle
         )
+        .accessibilityValue(
+            birthDate.map { GuideChildSelectionState.birthDateText($0, deviceCalendar: calendar) } ?? ""
+        )
         .accessibilityIdentifier(birthDate == nil ? "onboarding-child-date-choose" : "onboarding-child-date")
     }
 
