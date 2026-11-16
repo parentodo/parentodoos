@@ -54,7 +54,7 @@ test("a code commit on a lane branch is allowed", (t) => {
   assert.equal(result.status, 0, result.stderr);
 });
 
-test("a merge in progress on dev/build is gated by receipts, not by the direct-commit rule", (t) => {
+test("a merge on dev/build is not the hook's business", (t) => {
   const fixture = makeRepo(t);
   fixture.git("checkout", "-q", "-b", "side");
   fs.writeFileSync(path.join(fixture.root, "src", "side.sh"), "echo side\n");
