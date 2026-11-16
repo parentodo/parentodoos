@@ -185,6 +185,236 @@
         }
       }
     },
+    "store.guide_unsubscribe.error.stale": {
+      "comment": "Guide remove error when family data changed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Guide was not removed because the family data changed."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家族データが変わったためガイドを削除できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가족 데이터가 바뀌어 가이드를 제거하지 못했습니다."
+          }
+        }
+      }
+    },
+    "store.guide_unsubscribe.error.invalid_request": {
+      "comment": "Guide remove error generic failure.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Guide could not be removed."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ガイドを削除できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가이드를 제거하지 못했습니다."
+          }
+        }
+      }
+    },
+    "store.guide_unsubscribe.error.permission_denied": {
+      "comment": "Guide remove error on permission denial.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Guide was not removed because permission was denied."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "権限がないためガイドを削除できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "권한이 없어 가이드를 제거하지 못했습니다."
+          }
+        }
+      }
+    },
+    "store.guide_unsubscribe.error.not_found": {
+      "comment": "Guide remove error when guide data is gone.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Guide could not be removed because its data is no longer available."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "データが利用できないためガイドを削除できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "데이터를 사용할 수 없어 가이드를 제거하지 못했습니다."
+          }
+        }
+      }
+    },
+    "store.guide_unsubscribe.error.unauthenticated": {
+      "comment": "Guide remove error when signed out.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Guide was not removed because you are signed out."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サインアウトしているためガイドを削除できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그아웃 상태여서 가이드를 제거하지 못했습니다."
+          }
+        }
+      }
+    },
+    "store.guide_upgrade.error.stale": {
+      "comment": "Guide upgrade error when family data changed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Guide was not upgraded because the family data changed."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家族データが変わったためガイドをアップグレードできませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가족 데이터가 바뀌어 가이드를 업그레이드하지 못했습니다."
+          }
+        }
+      }
+    },
+    "store.guide_upgrade.error.invalid_request": {
+      "comment": "Guide upgrade error generic failure.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Guide could not be upgraded."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ガイドをアップグレードできませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가이드를 업그레이드하지 못했습니다."
+          }
+        }
+      }
+    },
+    "store.guide_upgrade.error.permission_denied": {
+      "comment": "Guide upgrade error on permission denial.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Guide was not upgraded because permission was denied."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "権限がないためガイドをアップグレードできませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "권한이 없어 가이드를 업그레이드하지 못했습니다."
+          }
+        }
+      }
+    },
+    "store.guide_upgrade.error.not_found": {
+      "comment": "Guide upgrade error when guide data is gone.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Guide could not be upgraded because its data is no longer available."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "データが利用できないためガイドをアップグレードできませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "데이터를 사용할 수 없어 가이드를 업그레이드하지 못했습니다."
+          }
+        }
+      }
+    },
+    "store.guide_upgrade.error.unauthenticated": {
+      "comment": "Guide upgrade error when signed out.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Guide was not upgraded because you are signed out."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サインアウトしているためガイドをアップグレードできませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그아웃 상태여서 가이드를 업그레이드하지 못했습니다."
+          }
+        }
+      }
+    },
     "store.todo.error.stale": {
       "comment": "Todo mutation rejected because the family data changed.",
       "localizations": {

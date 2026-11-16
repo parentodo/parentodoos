@@ -224,21 +224,12 @@ extension FamilyDataStore {
         switch operation.type {
         case .customTodoCreate:
             return ("store.custom_todo.error.save_failed", "The Todo could not be saved.")
-        case .guideCreate, .guideUnsubscribe, .guideUpgrade:
-            return switch operation.lastErrorCode {
-            case .stale:
-                ("store.guide.error.stale", "The Guide was not added because the family data changed.")
-            case .invalidRequest, .schema:
-                ("store.guide.error.invalid_request", "The Guide could not be added.")
-            case .permissionDenied:
-                ("store.guide.error.permission_denied", "The Guide was not added because permission was denied.")
-            case .notFound:
-                ("store.guide.error.not_found", "The Guide could not be added because its data is no longer available.")
-            case .unauthenticated:
-                ("store.guide.error.unauthenticated", "The Guide was not added because you are signed out.")
-            case .network, .server, .none:
-                ("store.guide.error.invalid_request", "The Guide could not be added.")
-            }
+        case .guideCreate:
+            return GuideFailureCopy.create.entry(for: operation.lastErrorCode)
+        case .guideUnsubscribe:
+            return GuideFailureCopy.remove.entry(for: operation.lastErrorCode)
+        case .guideUpgrade:
+            return GuideFailureCopy.upgrade.entry(for: operation.lastErrorCode)
         case .statusTransition, .scheduleShift, .softDeleteTodo, .archiveTodo, .restoreTodo,
              .undoDeleteTodo, .permanentlyDeleteTodo:
             return switch operation.lastErrorCode {
