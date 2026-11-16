@@ -54,11 +54,11 @@ enum SiriDialog {
         IntentDialog(stringLiteral: text(key, spoken: spoken))
     }
 
-    static func spokenDate(_ date: Date, spoken: String) -> String {
+    static func spokenDate(_ date: Date, spoken: String, deviceCalendar: Calendar = .current) -> String {
         let code = siriLanguageCode ?? spokenLanguage(spoken)
         let locale = code.map { Locale(identifier: $0) } ?? Locale.current
         return date.formatted(
-            Date.FormatStyle(date: .long, locale: locale, timeZone: .current)
+            Date.FormatStyle(date: .long, locale: locale, calendar: deviceCalendar, timeZone: .current)
         )
     }
 
