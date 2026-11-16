@@ -31,8 +31,8 @@ usage: build-slot.sh <command> [options]  (--help)
   run [--keep-derived-data] -- <command> [args...]   lease, export the four
       variables, run the command, release; --keep-derived-data keeps DerivedData.
 
-  release [--slot N] [--keep-derived-data]   free this shell's slot and shut its
-      simulator down, delete its DerivedData unless --keep-derived-data.
+  release [--slot N] [--keep-derived-data]   free this shell's slot, keep its
+      simulator booted, delete its DerivedData unless --keep-derived-data.
 
   status [--json]   show every slot as free or leased.
 

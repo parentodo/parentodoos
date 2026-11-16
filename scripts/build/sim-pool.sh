@@ -17,9 +17,9 @@ process.stdin.on("data", (chunk) => chunks.push(chunk));
 process.stdin.on("end", () => {
   const claimed = new Set((process.env.BUILD_SLOT_CLAIMED_SIMS || "").split(/\s+/).filter(Boolean));
   const devices = Object.values(JSON.parse(Buffer.concat(chunks).toString("utf8")).devices || {}).flat();
+  devices.sort((a, b) => (b.state === "Booted") - (a.state === "Booted"));
   const pick = devices.find((device) => device
     && device.udid
-    && device.state !== "Booted"
     && (String(device.deviceTypeIdentifier || "").includes("iPhone")
       || String(device.name || "").startsWith("iPhone"))
     && !claimed.has(device.udid));
@@ -33,31 +33,9 @@ simulator_xcodebuild_pid() {
     $0 ~ /(^|[[:space:]\/])xcodebuild([[:space:]]|$)/ && index($0, u) { print $1; exit }'
 }
 
+# Releasing a slot never shuts its simulator down: the user keeps simulators booted, because a reboot per run costs
+# a ~90 s boot and icon-cache storm on the Intel build Macs. sim-guard.sh MAX_BOOTED still bounds how many boot.
 release_simulator() {
-  local udid="$1" slot="$2" pid="" other owner rc out
-  [ -n "$udid" ] || return 0
-  pid="$(simulator_xcodebuild_pid "$udid" || true)"
-  if [ -z "$pid" ]; then
-    for other in "$STATE_DIR"/slot-*/simulator; do
-      [ -f "$other" ] || continue
-      owner="$(basename "$(dirname "$other")")"; owner="${owner#slot-}"
-      [ "$owner" = "$slot" ] && continue
-      [ "$(cat "$other")" = "$udid" ] || continue
-      slot_is_live "$owner" || continue
-      pid="$(slot_field "$owner" owner)"
-      break
-    done
-  fi
-  if [ -n "$pid" ]; then
-    echo "build-slot: kept $udid booted: in use by $pid" >&2
-    return 0
-  fi
-  rc=0
-  out="$(bash "$SCRIPT_DIR/sim-guard.sh" shutdown "$udid" 2>&1)" || rc=$?
-  case "$rc" in
-    0) echo "build-slot: shutdown $udid" >&2 ;;
-    7) ;;
-    *) echo "build-slot: failed to shut down $udid (sim-guard exit $rc): $out" >&2 ;;
-  esac
-  return 0
+  [ -n "$1" ] || return 0
+  echo "build-slot: kept $1 booted" >&2
 }
