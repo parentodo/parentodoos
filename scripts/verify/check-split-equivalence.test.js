@@ -224,3 +224,20 @@ test("a Swift test whose body only skips counts as removed", () => {
   ].join("\n");
   assert.deepEqual(dropped(base, head, P("UI.swift")), ["testA", "testB"]);
 });
+
+test("a one-line @Test func counts, so deleting or disabling it is reported", () => {
+  const base = "struct S {\n    @Test func alpha() {\n    }\n    @Test(.tags(.fast)) func beta() {\n    }\n    @MainActor @Test func gamma() async {\n    }\n}";
+  const head = "struct S {\n    @Test(.disabled()) func alpha() {\n    }\n    @Test(.tags(.fast)) func beta() {\n    }\n}";
+  assert.deepEqual(dropped(base, head, SW), ["alpha", "gamma"]);
+});
+
+test("a test nested deeper than one level counts", () => {
+  const base = "struct Outer {\n    struct Inner {\n        @Test func deep() {\n        }\n    }\n}";
+  assert.deepEqual(dropped(base, "struct Outer {\n}", SW), ["deep"]);
+});
+
+test("a @Suite with .disabled disables every test it declares, and only those", () => {
+  const body = (attr) => `${attr}\nstruct Off {\n    @Test func alpha() {\n    }\n    struct Nested {\n        @Test func beta() {\n        }\n    }\n}\nstruct On {\n    @Test func gamma() {\n    }\n}`;
+  assert.deepEqual(dropped(body('@Suite("off")'), body('@Suite("off", .disabled("later"))'), SW), ["alpha", "beta"]);
+  assert.deepEqual(dropped(body("@Suite"), body("@Suite(.disabled()) @MainActor"), SW), ["alpha", "beta"]);
+});

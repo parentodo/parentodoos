@@ -125,3 +125,8 @@ test("record --self refuses without a report like any record", (t) => {
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /report path does not exist/);
 });
+
+test("self receipt refused: a one-line @Test func deleted from a test-only lane", (t) => {
+  const before = "struct S {\n    @Test func alpha() {\n    }\n    @Test func beta() {\n    }\n}\n";
+  assertSelfRefused(scenario(t, { [A_SWIFT]: before }, { [A_SWIFT]: "struct S {\n    @Test func alpha() {\n    }\n}\n" }), "beta");
+});

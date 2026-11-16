@@ -195,6 +195,43 @@ function swiftBodySkips(lines, funcLine) {
   return SWIFT_SKIP_BODY.test(rest.slice(open + 1).replace(/^(?:\s|\/\/[^\n]*)+/, ""));
 }
 
+const SWIFT_MODIFIERS = "private|fileprivate|internal|public|open|static|class|final|override|nonisolated|mutating|indirect";
+
+// The declaration on this line when everything before the keyword is attributes and modifiers, e.g.
+// "@MainActor @Test(.tags(.a), .disabled()) func name(". Returns the name and that same-line prefix.
+function swiftDeclaration(line, keywords) {
+  const match = new RegExp(`\\b(?:${keywords})\\s+(\\w+)\\s*${keywords === "func" ? "[<(]" : ""}`).exec(line);
+  if (!match) return null;
+  const prefix = line.slice(0, match.index);
+  let bare = prefix.replace(/"(?:\\.|[^"\\])*"/g, '""');
+  while (/\([^()]*\)/.test(bare)) bare = bare.replace(/\([^()]*\)/g, "");
+  if (!new RegExp(`^\\s*(?:@[\\w.]+\\s*|(?:${SWIFT_MODIFIERS})\\s+)*$`).test(bare)) return null;
+  return { name: match[1], prefix };
+}
+
+// Line indexes inside the braces of a type whose @Suite trait list says .disabled: Swift Testing skips every test it
+// declares, nested suites included.
+function disabledSuiteLines(lines) {
+  const off = new Set();
+  for (let i = 0; i < lines.length; i += 1) {
+    const declared = swiftDeclaration(lines[i], "struct|class|enum|actor|extension");
+    if (!declared) continue;
+    const attributes = `${attributeBlock(lines, i)}\n${declared.prefix}`;
+    if (!/@Suite\b/.test(attributes) || !/\.disabled\b/.test(attributes)) continue;
+    let depth = 0;
+    let opened = false;
+    for (let j = i; j < lines.length; j += 1) {
+      for (const ch of lines[j].replace(/"(?:\\.|[^"\\])*"/g, '""')) {
+        if (ch === "{") { depth += 1; opened = true; }
+        if (ch === "}") depth -= 1;
+      }
+      off.add(j);
+      if (opened && depth <= 0) break;
+    }
+  }
+  return off;
+}
+
 function testNames(files) {
   const names = new Map();
   for (const [file, text] of Object.entries(files)) {
@@ -203,11 +240,12 @@ function testNames(files) {
       continue;
     }
     const lines = stripSwiftDisabledRegions(stripBlockComments(text, { nested: true, quotes: '"' })).split("\n");
+    const offLines = disabledSuiteLines(lines);
     for (let i = 0; i < lines.length; i += 1) {
-      const declared = /^    (@MainActor )?func (\w+)\s*[<(]/.exec(lines[i]);
-      if (!declared) continue;
-      const name = declared[2];
-      const attributes = attributeBlock(lines, i);
+      const declared = swiftDeclaration(lines[i], "func");
+      if (!declared || offLines.has(i)) continue;
+      const { name } = declared;
+      const attributes = `${attributeBlock(lines, i)}\n${declared.prefix}`;
       const marked = /@Test\b/.test(attributes);
       if (!name.startsWith("test") && !marked) continue;
       if (marked && /\.disabled\b/.test(attributes)) continue;
