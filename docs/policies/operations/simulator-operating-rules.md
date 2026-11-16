@@ -78,7 +78,7 @@ Save Screen 버튼이 활성 상태여야 통과한다. 창 목록의 창 이름
 - UI 테스트는 두 기기 중 어느 쪽에서든 UDID로 지정하면 돌릴 수 있다.
   `ui-test-simulator.js`는 `deviceTypeIdentifier`가 iPhone-12인 사용 가능한 기기만 받아들인다.
   다른 기기 타입이나 없는 UDID는 종료 코드 2로 거절한다. UDID 없는 `select`는 이름이 정확히 `iPhone 12`인 기기 하나만 고른다.
-- **동시 UI 실행 수는 Mac마다 정한다. 기본값은 1이다.** `ui_test_lock_acquire`(`scripts/build/lib/ui-test-lock.sh`)는 다른 기기에서 살아 있는 UI 실행 수가 상한 이상이면 아무 잠금도 쥐지 않은 채 기다린다(`waiting for a UI run slot`). 15초마다(`PARENTODO_UI_TEST_WAIT_POLL_SECONDS`) 다시 확인하고, 3600초(`PARENTODO_UI_TEST_WAIT_SECONDS`)가 지나면 `gave up after ...`와 함께 종료 코드 2로 끝난다. 세기와 잠금 잡기는 짧은 Mac 전체 뮤텍스(`$TMPDIR/parentodo-ui-admit`) 안에서 하므로, 동시에 시작한 두 실행이 상한을 함께 넘지 않고, 둘 다 결국 차례로 돈다. 상한은 `PARENTODO_UI_TEST_MAX_CONCURRENT` 환경 변수, 없으면 `~/.config/parentodo/ui-test-max-concurrent` 파일의 첫 줄, 둘 다 없으면 1이다. 주인 프로세스가 죽은 잠금은 세지 않는다.
+- **동시 UI 실행 수는 Mac마다 정한다. 기본값은 1이다.** UI 실행은 **맨 먼저** 대기열에 선다. `scripts/build/build-slot.sh run --ui`는 슬롯 임대·기기 선택·명령 실행(에뮬레이터 기동 포함) 전에 `ui_run_enter`(`scripts/build/lib/ui-test-lock.sh`)로 Mac 전체 UI 실행 표(`$TMPDIR/parentodo-ui-run-<pid>`)를 받는다. 살아 있는 UI 실행 수가 상한 이상이면 슬롯도 기기도 에뮬레이터도 쥐지 않은 채 기다린다(`waiting for a UI run slot`). 표를 받은 실행 안에서 `xcodebuild-test.sh`가 잡는 기기 잠금은 같은 실행이므로 다시 세지 않는다. `run --ui` 밖에서 시작한 UI 실행(`local-build.sh`의 UI pass 등)은 기존처럼 `ui_test_lock_acquire`에서 같은 상한으로 기다린다. 15초마다(`PARENTODO_UI_TEST_WAIT_POLL_SECONDS`) 다시 확인하고, 3600초(`PARENTODO_UI_TEST_WAIT_SECONDS`)가 지나면 `gave up after ...`와 함께 종료 코드 2로 끝난다. 세기와 잠금 잡기는 짧은 Mac 전체 뮤텍스(`$TMPDIR/parentodo-ui-admit`) 안에서 하므로, 동시에 시작한 두 실행이 상한을 함께 넘지 않고, 둘 다 결국 차례로 돈다. 상한은 `PARENTODO_UI_TEST_MAX_CONCURRENT` 환경 변수, 없으면 `~/.config/parentodo/ui-test-max-concurrent` 파일의 첫 줄, 둘 다 없으면 1이다. 주인 프로세스가 죽은 잠금은 세지 않는다.
   - 2로 올리는 것은 그 Mac에서 두 UI 실행을 동시에 돌려 둘 다 통과한 기록이 있을 때만이다.
   - opti(4코어 i7)는 1이다. 2026-11-15~16에 테스트까지 간 동시 실행 세 번이 모두 실패했다(부하 50~84). 실패는 매번 다른 단계의 짧은 대기에서 났다(생일 시트 Done 3초, Home 행 활성화 30초, 자녀 수 5초, 초대 화면 10초). 393초까지 간 한 실행만 다른 이유(알림 버튼 단언)로 실패했다. 같은 시각 두 에뮬레이터 스위트의 연결은 정상이었다. 두 스위트를 함께 띄운 상태에서 각자의 HTTP 함수와 Firestore 트리거가 자기 스위트에서만 실행된 것을 확인했다.
   - 상한과 별개로 부팅 기기 수는 `sim-guard.sh`의 `MAX_BOOTED=2`가 막는다. `prepare <udid>`는 대상 외에 부팅된 기기가 `MAX_BOOTED` 미만이면 통과하므로, 유닛 테스트용으로 부팅된 다른 기기는 UI 준비를 막지 않는다.
@@ -97,11 +97,10 @@ Save Screen 버튼이 활성 상태여야 통과한다. 창 목록의 창 이름
 ### UI 실행 절차 (상한이 2인 Mac에서는 두 개를 동시에)
 
 1. UI 스킴을 한 번 빌드한다: `~/.local/bin/buildslot scripts/build/xcodebuild-test.sh build -derivedDataPath <dd> -destination 'platform=iOS Simulator,id=<아무 iPhone 12 UDID>' -scheme ParentodoUITests`
-2. 먼저 선택자를 확인한다: `scripts/build/xcodebuild-test.sh check "${sel[@]}"`. 기기나 슬롯을 기다리기 전에 잘못된 선택자를 거절한다. 그다음 실행마다 아래 명령을 띄운다. 상한을 넘는 실행은 앞 실행이 끝날 때까지 기다린다. `simpool`이 비어 있는 iPhone 12 타입 기기 하나를 잠그고 `{SIM}`을 그 UDID로 바꾼다. `simlock`은 쓰지 않는다. `simlock`은 모든 풀 기기를 잠그고 내리므로 동시 실행이 불가능하다.
+2. 먼저 선택자를 확인한다: `scripts/build/xcodebuild-test.sh check "${sel[@]}"`. 기기나 슬롯을 기다리기 전에 잘못된 선택자를 거절한다. 그다음 실행마다 아래 명령을 띄운다. `run --ui`는 먼저 UI 실행 대기열에 서고(상한을 넘으면 아무것도 쥐지 않고 기다림), 차례가 오면 슬롯과 iPhone 12 타입 기기를 임대한다. 다른 슬롯이 잡지 않았고 살아 있는 xcodebuild의 목적지도 아닌 기기 중 부팅된 것을 먼저 고른다. 특정 기기가 필요하면 `PARENTODO_SIMULATOR_ID=<udid>`를 앞에 붙인다. `simpool`·`simlock` 래퍼는 쓰지 않는다.
 
    ```
-   ~/.local/bin/simpool env PARENTODO_SIMULATOR_ID={SIM} ~/.local/bin/buildslot \
-     scripts/build/build-slot.sh run --keep-derived-data -- bash -c '
+   scripts/build/build-slot.sh run --ui --keep-derived-data -- bash -c '
        source scripts/dev/emulator-lib.sh
        start_or_reuse_emulators "$PWD" || exit 9
        trap cleanup_emulators EXIT
