@@ -3,7 +3,7 @@ const {
   digest,
   MAX_WRITES,
 } = require("./lifecycle-operations");
-const { planCriticalGuideUpgrade } = require("./lifecycle");
+const { planCriticalGuideUpgrade, subscriptionsWithGuideAnchor } = require("./lifecycle");
 const { requireOperationId } = require("./chain-shift");
 const anchorHooks = require("./anchor-hooks");
 const {
@@ -46,17 +46,26 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
   }
 
   const results = [];
-  for (const { familyRef, subscriptions } of familyGroups.values()) {
-    const memberIds = [...new Set(subscriptions.map((row) => row.subject_member_id).filter(Boolean))];
-    const [memberSnaps, todoSnapsBySubscription] = await Promise.all([
-      Promise.all(memberIds.map((memberId) => familyRef.collection("members").doc(memberId).get())),
-      Promise.all(subscriptions.map(async (subscription) => ({
-        subscriptionId: subscription.id,
-        snapshot: await familyRef.collection("todos").where("subscription_id", "==", subscription.id).get(),
-      }))),
-    ]);
+  for (const { familyRef, subscriptions: candidateSubscriptions } of familyGroups.values()) {
+    const memberIds = [...new Set(candidateSubscriptions.map((row) => row.subject_member_id).filter(Boolean))];
+    const memberSnaps = await Promise.all(memberIds.map((memberId) => familyRef.collection("members").doc(memberId).get()));
     const members = memberSnaps.filter((snap) => snap.exists).map(dataWithId);
     const membersById = new Map(members.map((member) => [member.id, member]));
+    const subscriptions = subscriptionsWithGuideAnchor(candidateSubscriptions, membersById);
+    if (subscriptions.length < candidateSubscriptions.length) {
+      console.warn(JSON.stringify({
+        event: "guide_upgrade_anchor_missing",
+        databaseId,
+        familyId: familyRef.id,
+        guideId,
+        subscriptionIds: candidateSubscriptions.filter((row) => !subscriptions.includes(row)).map((row) => row.id).sort(),
+      }));
+    }
+    if (!subscriptions.length) continue;
+    const todoSnapsBySubscription = await Promise.all(subscriptions.map(async (subscription) => ({
+      subscriptionId: subscription.id,
+      snapshot: await familyRef.collection("todos").where("subscription_id", "==", subscription.id).get(),
+    })));
     const subscriptionsById = new Map(subscriptions.map((subscription) => [subscription.id, subscription]));
     const rawTodos = todoSnapsBySubscription.flatMap(({ snapshot }) =>
       snapshot.docs.map((doc) => ({ ref: doc.ref, ...dataWithId(doc) })),
@@ -144,6 +153,7 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
           subscriptionId: subscription.id,
           memberId,
           member,
+          subscription,
           approved: { version: toVersion, hash: publicationHash },
           now,
           actorMemberId: "system",

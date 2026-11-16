@@ -142,25 +142,76 @@ function resolveWindow(anchorDate, scheduleRule, deltaDays = 0) {
   };
 }
 
-function anchorFromAnchors(member, kind, memberId) {
-  const anchors = Array.isArray(member.anchors) ? member.anchors : [];
-  const row = anchors.find((anchor) => anchor && anchor.kind === kind && (!anchor.member_id || anchor.member_id === memberId));
-  return row ? toDate(row.date) : null;
+const MEMBER_BIRTH_KINDS = new Set(["birth_date", "due_date"]);
+
+function civilNoon(civilDate) {
+  return new Date(`${civilDate}T12:00:00.000Z`);
 }
 
-function resolveMemberAnchorDate(member, kind, memberId) {
-  const explicit = anchorFromAnchors(member, kind, memberId);
-  if (kind === "birth_date") return toDate(member.birth_date) || explicit;
-  if (explicit) return explicit;
-  if (kind === "birth_date" || kind === "due_date") return toDate(member.birth_date);
-  if (kind === "school_entry_date") {
-    const schoolEntry = toDate(member.school_entry_date);
-    if (schoolEntry) return schoolEntry;
-    const birthDate = toDate(member.birth_date);
-    if (!birthDate) return null;
-    return new Date(Date.UTC(birthDate.getUTCFullYear() + 7, 2, 1, 12));
+function todoAnchorOwner(todo) {
+  return todo.anchor_ref?.owner_member_id || todo.anchor_ref?.member_id || null;
+}
+
+// ADR 0002: a birth or due date anchor is the Member's civil birth date; every other anchor is the one stored on
+// the Guide subscription. A Timestamp is never read back as a civil day, so a missing value resolves to null.
+function guideAnchorCivilDate({ kind, member, subscription }) {
+  if (MEMBER_BIRTH_KINDS.has(kind)) {
+    return isStrictCivilDate(member?.birth_civil_date) ? member.birth_civil_date : null;
   }
-  return null;
+  const anchor = subscription?.anchor;
+  if (!anchor || subscription.anchor_backfill === "conflict" || anchor.kind !== kind) return null;
+  return isStrictCivilDate(anchor.date) ? anchor.date : null;
+}
+
+function guideAnchorDatesForTodos({ todos, membersById, subscriptionsById }) {
+  const anchorDates = {};
+  for (const todo of todos) {
+    if (!todo.schedule_rule || !todo.anchor_ref) continue;
+    const civilDate = guideAnchorCivilDate({
+      kind: todo.anchor_ref.kind,
+      member: membersById.get(todoAnchorOwner(todo)),
+      subscription: subscriptionsById.get(todo.subscription_id),
+    });
+    if (civilDate) anchorDates[todo.id] = civilDate;
+  }
+  return anchorDates;
+}
+
+function subscriptionsWithGuideAnchor(subscriptions, membersById) {
+  return subscriptions.filter((subscription) => guideAnchorCivilDate({
+    kind: subscription.anchor_ref?.kind,
+    member: membersById.get(subscription.subject_member_id),
+    subscription,
+  }));
+}
+
+function memberAnchorRecalculationGate(beforeMember = {}, afterMember = {}) {
+  const civil = (member) => (isStrictCivilDate(member.birth_civil_date) ? member.birth_civil_date : null);
+  const beforeCivil = civil(beforeMember);
+  const afterCivil = civil(afterMember);
+  const birthDateChanged = JSON.stringify(canonicalAnchorValue(beforeMember.birth_date))
+    !== JSON.stringify(canonicalAnchorValue(afterMember.birth_date));
+  if (beforeCivil === afterCivil) {
+    if (!birthDateChanged) return { state: "ignored" };
+    return { state: "skipped", reason: afterCivil ? "birth_civil_date_stale" : "birth_civil_date_missing" };
+  }
+  if (!afterCivil) return { state: "skipped", reason: "birth_civil_date_missing" };
+  if (!beforeCivil && !birthDateChanged) return { state: "ignored", reason: "birth_civil_date_backfilled" };
+  return { state: "run" };
+}
+
+// A school-entry anchor moves by the birth-year change, which keeps the user's entry-year adjustment.
+function recalculatedSubscriptionAnchor(subscription, beforeMember = {}, afterMember = {}) {
+  const anchor = subscription?.anchor;
+  const afterCivil = afterMember.birth_civil_date;
+  if (!anchor || subscription.anchor_backfill === "conflict"
+    || !isStrictCivilDate(anchor.date) || !isStrictCivilDate(afterCivil)) return null;
+  if (MEMBER_BIRTH_KINDS.has(anchor.kind)) return anchor.date === afterCivil ? null : { ...anchor, date: afterCivil };
+  if (anchor.kind !== "school_entry_date" || !isStrictCivilDate(beforeMember.birth_civil_date)) return null;
+  const years = Number(afterCivil.slice(0, 4)) - Number(beforeMember.birth_civil_date.slice(0, 4));
+  if (!years) return null;
+  const entryYear = Number(anchor.date.slice(0, 4)) + years;
+  return { ...anchor, date: `${entryYear}${anchor.date.slice(4)}`, entry_year: entryYear };
 }
 
 function canonicalAnchorValue(value) {
@@ -226,8 +277,13 @@ module.exports = {
   alignTarget,
   precisionForWindowDuration,
   resolveWindow,
-  anchorFromAnchors,
-  resolveMemberAnchorDate,
+  civilNoon,
+  todoAnchorOwner,
+  guideAnchorCivilDate,
+  guideAnchorDatesForTodos,
+  subscriptionsWithGuideAnchor,
+  memberAnchorRecalculationGate,
+  recalculatedSubscriptionAnchor,
   canonicalAnchorValue,
   canonicalAnchorSource,
   anchorFingerprint,

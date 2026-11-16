@@ -23,7 +23,13 @@ const {
 const {
   isStrictCivilDate,
   resolveWindow,
-  resolveMemberAnchorDate,
+  civilNoon,
+  todoAnchorOwner,
+  guideAnchorCivilDate,
+  guideAnchorDatesForTodos,
+  subscriptionsWithGuideAnchor,
+  memberAnchorRecalculationGate,
+  recalculatedSubscriptionAnchor,
   canonicalAnchorSource,
   anchorFingerprint,
   anchorChanged,
@@ -38,17 +44,20 @@ function relativeOffsetComponents(todo) {
     : {};
 }
 
-function planMemberAnchorRecalculation({ todos = [] }, memberId, beforeMember = {}, afterMember = {}, now = new Date()) {
-  if (!anchorChanged(beforeMember, afterMember)) return [];
+function planMemberAnchorRecalculation({ todos = [], subscriptions = [] }, memberId, member = {}, now = new Date()) {
+  const subscriptionsById = new Map(subscriptions.map((subscription) => [subscription.id, subscription]));
   return todos
     .filter((todo) => todo.status === "pending")
-    .filter((todo) => todo.anchor_ref && (todo.anchor_ref.owner_member_id || todo.anchor_ref.member_id) === memberId)
+    .filter((todo) => todo.anchor_ref && todoAnchorOwner(todo) === memberId)
     .filter((todo) => todo.schedule_rule && todo.shift_intent?.kind !== "pinned")
     .flatMap((todo) => {
-      const kind = todo.anchor_ref.kind;
-      const anchorDate = resolveMemberAnchorDate(afterMember, kind, memberId);
-      if (!anchorDate) return [];
-      const window = resolveWindow(anchorDate, todo.schedule_rule, relativeOffsetComponents(todo));
+      const civilDate = guideAnchorCivilDate({
+        kind: todo.anchor_ref.kind,
+        member,
+        subscription: subscriptionsById.get(todo.subscription_id),
+      });
+      if (!civilDate) return [];
+      const window = resolveWindow(civilNoon(civilDate), todo.schedule_rule, relativeOffsetComponents(todo));
       const anchorOffset = todo.anchor_offset || todo.shift_intent?.offset || {};
       return [{
         id: todo.id,
@@ -85,7 +94,7 @@ function activeTodoForGuideUpgrade(todo) {
 function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = [], guide = {}, toVersion, now = new Date() }) {
   const itemsById = normalizeGuideItems(guide);
   const membersById = new Map(members.map((member) => [member.id, member]));
-  const subscriptionIds = new Set(subscriptions.map((subscription) => subscription.id));
+  const subscriptionsById = new Map(subscriptions.map((subscription) => [subscription.id, subscription]));
   const guideHash = guide.hash || guide.guide_hash || null;
   const subscriptionUpdates = subscriptions.map((subscription) => {
     const payload = { guide_version: toVersion, guide_hash: guideHash };
@@ -106,7 +115,7 @@ function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = []
 
   const todoUpdates = [];
   for (const todo of todos) {
-    if (!subscriptionIds.has(todo.subscription_id) || !activeTodoForGuideUpgrade(todo)) continue;
+    if (!subscriptionsById.has(todo.subscription_id) || !activeTodoForGuideUpgrade(todo)) continue;
     const item = itemsById.get(todo.source_guide_item_id);
     if (!item) {
       const removal = {
@@ -133,12 +142,16 @@ function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = []
       continue;
     }
     if (!item.schedule_rule) throw new Error("incomplete_guide_payload");
-    const anchorRef = todo.anchor_ref || subscriptions.find((row) => row.id === todo.subscription_id)?.anchor_ref;
+    const subscription = subscriptionsById.get(todo.subscription_id);
+    const anchorRef = todo.anchor_ref || subscription.anchor_ref;
     const memberId = anchorRef?.owner_member_id || anchorRef?.member_id || todo.subject_member_id;
-    const member = membersById.get(memberId);
-    const anchorDate = member && resolveMemberAnchorDate(member, anchorRef?.kind || "birth_date", memberId);
-    if (!anchorDate) throw new Error("incomplete_guide_anchor");
-    const window = resolveWindow(anchorDate, item.schedule_rule, relativeOffsetComponents(todo));
+    const civilDate = guideAnchorCivilDate({
+      kind: anchorRef?.kind || "birth_date",
+      member: membersById.get(memberId),
+      subscription,
+    });
+    if (!civilDate) throw new Error("incomplete_guide_anchor");
+    const window = resolveWindow(civilNoon(civilDate), item.schedule_rule, relativeOffsetComponents(todo));
     const payload = {
       title: item.title || todo.title,
       task_type: item.task_type ?? item.taskType ?? todo.task_type ?? null,
@@ -194,8 +207,12 @@ module.exports = {
   anchorFingerprint,
   isTerminalMember,
   terminalMemberReason,
-  resolveMemberAnchorDate,
   resolveWindow,
+  guideAnchorCivilDate,
+  guideAnchorDatesForTodos,
+  subscriptionsWithGuideAnchor,
+  memberAnchorRecalculationGate,
+  recalculatedSubscriptionAnchor,
   planMemberAnchorRecalculation,
   planCriticalGuideUpgrade,
   relativeOffsetComponents,

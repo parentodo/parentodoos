@@ -6,7 +6,7 @@ const {
 } = require("./delete-activity-collection");
 const { randomBytes } = require("crypto");
 const { classifyGuideWindowEnd } = require("../../functions/src/guide-window-end");
-const { resolveMemberAnchorDate } = require("../../functions/src/lifecycle-dates");
+const { toDate } = require("../../functions/src/lifecycle-retention");
 
 const MIGRATION_ID = "adr-0001-inclusive-window-end";
 const SAMPLE_LIMIT = 20;
@@ -67,10 +67,26 @@ async function patchDocument(fetchImpl, base, token, path, fields, [precondition
   });
 }
 
+// The anchor the server resolved before ADR 0002, which produced the windows this migration classifies.
+function legacyMemberAnchorDate(member, kind, memberId) {
+  const anchors = Array.isArray(member.anchors) ? member.anchors : [];
+  const row = anchors.find((anchor) => anchor && anchor.kind === kind && (!anchor.member_id || anchor.member_id === memberId));
+  const explicit = row ? toDate(row.date) : null;
+  if (kind === "birth_date") return toDate(member.birth_date) || explicit;
+  if (explicit) return explicit;
+  if (kind === "due_date") return toDate(member.birth_date);
+  if (kind === "school_entry_date") {
+    const birthDate = toDate(member.birth_date);
+    return toDate(member.school_entry_date)
+      || (birthDate && new Date(Date.UTC(birthDate.getUTCFullYear() + 7, 2, 1, 12)));
+  }
+  return null;
+}
+
 function anchorDateFor(todo, members) {
   const memberId = todo.anchor_ref?.owner_member_id || todo.anchor_ref?.member_id;
   const member = memberId && members.get(memberId);
-  return member ? resolveMemberAnchorDate(member, todo.anchor_ref.kind, memberId) : null;
+  return member ? legacyMemberAnchorDate(member, todo.anchor_ref.kind, memberId) : null;
 }
 
 async function migrateFamilies(options, fetchImpl, base, token, now, report) {
