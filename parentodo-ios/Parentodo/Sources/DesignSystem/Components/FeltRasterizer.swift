@@ -1,9 +1,10 @@
 import CoreGraphics
 import Foundation
+import os
 
 // MARK: - Rasterizer
 //
-// Pure function key -> tile. CoreGraphics only, so it runs on any thread.
+// Pure function key -> tile. Callable from any thread, one tile at a time.
 
 enum FeltRasterizer {
     /// Everything the drawing steps share, in points.
@@ -28,7 +29,15 @@ enum FeltRasterizer {
         let opacity: CGFloat
     }
 
+    /// CoreGraphics drew different pixels for one key when tiles rasterized concurrently (a shadowed
+    /// card matched its serial tile in 1 of 16), so tiles draw one at a time.
+    private static let drawing = OSAllocatedUnfairLock()
+
     static func rasterize(_ key: FeltTileKey) -> FeltTile {
+        drawing.withLock { draw(key) }
+    }
+
+    private static func draw(_ key: FeltTileKey) -> FeltTile {
         let geometry = FeltGeometry(key)
         let width = geometry.tileWidthPx
         let height = geometry.tileHeightPx

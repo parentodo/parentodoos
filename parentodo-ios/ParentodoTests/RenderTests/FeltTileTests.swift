@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import os
 import SwiftUI
 import Testing
 @testable import Parentodo
@@ -92,5 +93,18 @@ struct FeltTileGeometryTests {
         let first = try #require(FeltRasterizer.rasterize(k).image.dataProvider?.data)
         let second = try #require(FeltRasterizer.rasterize(k).image.dataProvider?.data)
         #expect(first as Data == second as Data)
+    }
+
+    @Test("tiles rasterized at the same time match one rasterized alone")
+    func concurrentRasterizationMatchesSerial() throws {
+        let k = key(fill: white, radius: 48, brush: 38, width: 686, height: 140, shadow: cardShadow)
+        let alone = try #require(FeltRasterizer.rasterize(k).image.dataProvider?.data) as Data
+        let tiles = OSAllocatedUnfairLock(initialState: [Data?]())
+        DispatchQueue.concurrentPerform(iterations: 16) { _ in
+            let data = FeltRasterizer.rasterize(k).image.dataProvider?.data as Data?
+            tiles.withLock { $0.append(data) }
+        }
+        let matching = tiles.withLock { $0.filter { $0 == alone }.count }
+        #expect(matching == 16)
     }
 }

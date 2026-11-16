@@ -15,7 +15,12 @@ struct AuthenticatedFamilyFixture {
 
     var uid: String { auth.uid }
 
-    static func make(prefix: String, createFamily: Bool = true, includeChild: Bool = false) async throws -> Self {
+    static func make(
+        prefix: String,
+        createFamily: Bool = true,
+        includeChild: Bool = false,
+        childBirthDate: Date = Date(timeIntervalSince1970: 1_704_067_200)
+    ) async throws -> Self {
         let suffix = UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(12)
         let email = "\(prefix)-\(suffix)@test.com".lowercased()
         let password = "TestPass123!"
@@ -31,7 +36,7 @@ struct AuthenticatedFamilyFixture {
             gender: "unspecified",
             birthDate: nil,
             children: includeChild ? [
-                ChildInput(name: "Child", gender: "unspecified", birthDate: Date(timeIntervalSince1970: 1_704_067_200), isBorn: true)
+                ChildInput(name: "Child", gender: "unspecified", birthDate: childBirthDate, isBorn: true)
             ] : []
         )
         guard let parentMemberId = try await UserRepository.firestoreDB
