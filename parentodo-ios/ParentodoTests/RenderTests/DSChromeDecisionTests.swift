@@ -80,11 +80,11 @@ struct DSChromeDecisionTests {
         #expect(DSComponentWidth.dialogVertical - sidePadding == 252)
     }
 
-    @Test("§6.13: the scrim is black at 40% over the page and absent when the dialog is nil")
+    @Test("§6.13: the scrim is black at 32% over the page and absent when the dialog is nil")
     func scrim() throws {
         let host = Rectangle().fill(.clear).frame(width: DSComponentWidth.designFrame, height: DSComponentWidth.designFrame)
         let shown = try #require(DSCapture.render(host.dsModal(DSModal(title: "確認", actions: []))).pixels)
-        #expect(shown.color(at: CGPoint(x: 4, y: 4)).isClose(to: DSRGB(hex: 0x999999)), "scrim over white")
+        #expect(shown.color(at: CGPoint(x: 4, y: 4)).isClose(to: DSRGB(hex: 0xADADAD)), "scrim over white")
         let hidden = try #require(DSCapture.render(host.dsModal(nil as DSModal<EmptyView>?)).pixels)
         #expect(hidden.color(at: CGPoint(x: 4, y: 4)).isClose(to: Self.white), "no scrim")
     }

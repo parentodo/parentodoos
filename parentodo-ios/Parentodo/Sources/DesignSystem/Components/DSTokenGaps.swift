@@ -113,11 +113,11 @@ enum DSOpacity {
     static let disabled: Double = 0.3
     /// §6.10 inactive tab icon.
     static let tabInactive: Double = 0.4
-    /// §6.13 dialog backdrop.
-    static let scrim: Double = 0.4
+    /// §6.13 dialog backdrop, black at 32% (discrepancy record 17): #ADADAD over white.
+    static let scrim: Double = 0.32
 }
 
-/// §6.13 dialog backdrop. Figma draws none; the black 40% of the current dialog is kept.
+/// §6.13 dialog backdrop.
 enum DSScrim {
     static let color = Color.black.opacity(DSOpacity.scrim)
 }

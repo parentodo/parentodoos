@@ -57,8 +57,8 @@ struct DSMetricTests {
     @MainActor func opacitiesAndColors() {
         #expect(DSOpacity.disabled == 0.3)
         #expect(DSOpacity.tabInactive == 0.4)
-        #expect(DSOpacity.scrim == 0.4)
-        #expect(DSScrim.color == Color.black.opacity(0.4))
+        #expect(DSOpacity.scrim == 0.32)
+        #expect(DSScrim.color == Color.black.opacity(0.32))
         #expect(DSRGB(DSInputPalette.errorStroke) == DSRGB(hex: 0xC5031A))
     }
 
