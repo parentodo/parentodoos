@@ -1,4 +1,7 @@
-const { addComponents, civilDate, isoDateString, isStrictCivilDate } = require("./lifecycle-dates");
+const {
+  addCalendarComponents, addComponents, alignTarget, civilDate, isoDateString, isStrictCivilDate, resolveWindow,
+} = require("./lifecycle-dates");
+const { relativeOffsetComponents } = require("./lifecycle");
 const { addDays } = require("./lifecycle-retention");
 
 const FAILED_PRECONDITION = 9;
@@ -8,24 +11,43 @@ function componentDuration(todo) {
   return duration && typeof duration === "object" ? duration : null;
 }
 
-function classifyGuideWindowEnd(todo) {
+// resolveWindow's component branch before ADR 0001 (800c134): the stored end was
+// the shifted day after the window, not its last day.
+function legacyComponentWindowEnd(anchorDate, rule, duration, offset) {
+  const base = alignTarget(addComponents(anchorDate, rule.distance || {}), rule.target);
+  return isoDateString(addCalendarComponents(addComponents(base, duration), offset));
+}
+
+function unshiftedEnds(todo, duration) {
+  const pastEnd = addComponents(civilDate(todo.window_start), duration);
+  return { exclusive: isoDateString(pastEnd), inclusive: isoDateString(addDays(pastEnd, -1)) };
+}
+
+function anchoredEnds(todo, duration, offset, anchorDate) {
+  if (!anchorDate) return null;
+  const window = resolveWindow(anchorDate, todo.schedule_rule, offset);
+  if (window.window_start !== todo.window_start) return null;
+  return { exclusive: legacyComponentWindowEnd(anchorDate, todo.schedule_rule, duration, offset), inclusive: window.window_end };
+}
+
+// The content check (end == start + duration) only holds for an unshifted window: a
+// shift can move the start into a month of another length. A shifted window is
+// recomputed from its anchor with the legacy and current formulas instead.
+function classifyGuideWindowEnd(todo, anchorDate = null) {
   if (!todo || !todo.guide_id) return { kind: "notGuide" };
   const duration = componentDuration(todo);
   if (!duration) return { kind: "notComponent" };
+  if (todo.shift_intent?.kind === "pinned") return { kind: "pinned" };
   if (!isStrictCivilDate(todo.window_start) || !isStrictCivilDate(todo.window_end)) return { kind: "unmatched" };
-  const start = civilDate(todo.window_start);
-  const pastEnd = addComponents(start, duration);
-  if (pastEnd <= start) return { kind: "emptyWindow" };
-  const exclusiveEnd = isoDateString(pastEnd);
-  const inclusiveEnd = isoDateString(addDays(pastEnd, -1));
-  if (todo.window_end === inclusiveEnd) return { kind: "inclusive" };
-  if (todo.window_end !== exclusiveEnd) return { kind: "unmatched" };
-  const fields = { window_end: inclusiveEnd };
-  const intent = todo.shift_intent;
-  if (intent?.kind === "pinned" && intent.end === exclusiveEnd) {
-    fields.shift_intent = { ...intent, end: inclusiveEnd };
-  }
-  return { kind: "exclusive", fields };
+  const offset = relativeOffsetComponents(todo);
+  const ends = Object.values(offset).some(Boolean)
+    ? anchoredEnds(todo, duration, offset, anchorDate)
+    : unshiftedEnds(todo, duration);
+  if (!ends) return { kind: "unmatched" };
+  if (ends.exclusive <= todo.window_start) return { kind: "emptyWindow" };
+  if (todo.window_end === ends.inclusive) return { kind: "inclusive" };
+  if (todo.window_end === ends.exclusive) return { kind: "exclusive", fields: { window_end: ends.inclusive } };
+  return { kind: "unmatched" };
 }
 
 async function normalizeCreatedGuideTodo(snapshot, now = new Date()) {

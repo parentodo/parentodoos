@@ -198,5 +198,6 @@ module.exports = {
   resolveWindow,
   planMemberAnchorRecalculation,
   planCriticalGuideUpgrade,
+  relativeOffsetComponents,
   toDate,
 };
