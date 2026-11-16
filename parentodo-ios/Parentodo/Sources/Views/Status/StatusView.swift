@@ -1,132 +1,102 @@
 import SwiftUI
 
+// Spec §7 page frame, §6.9 period segments, §6.6 status rows. The ring and the Member progress
+// bars are app-only (Figma shows the percentage alone) and stay per baseline §5.1.
+
 struct StatusView: View {
     @Environment(FamilyDataStore.self) private var store
     @State private var selectedPeriod: StatusPeriod = .thisMonth
 
     var body: some View {
         ScrollView {
-            LazyVStack(spacing: DSSpacing.space20) {
-                // Inline title (Figma: ~20pt, not iOS large NavigationTitle)
+            VStack(spacing: 0) {
                 Text(AppStrings.home("status.title", defaultValue: "Completion Status"))
-                    .font(.zenMaru(DSFont.titlePage, relativeTo: .title3))
-                    .foregroundColor(DSColor.inkHeading)
+                    .dsText(.titlePage)
+                    .accessibilityAddTraits(.isHeader)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, DSSpacing.space24)
                     .padding(.top, DSSpacing.space8)
 
-                // Period filter tabs (Figma: 全期間 / 今年 / 今月 / 今週)
-                HStack(spacing: 0) {
-                    ForEach(StatusPeriod.allCases) { period in
-                        Button {
-                            selectedPeriod = period
-                        } label: {
-                            Text(period.displayName)
-                                .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
-                                .foregroundColor(
-                                    selectedPeriod == period
-                                        ? DSColor.inkHeading
-                                        : DSColor.inkSecondary
-                                )
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, DSSpacing.space8)
-                                .background(
-                                    Capsule()
-                                        .fill(selectedPeriod == period ? DSColor.fillMuted : Color.clear)
-                                )
-                        }
-                        .accessibilityIdentifier(
-                            "status-period-\(period.rawValue.lowercased().replacingOccurrences(of: " ", with: "-"))"
-                        )
+                DSSegmentedControl(
+                    selection: $selectedPeriod,
+                    segments: StatusPeriod.allCases.map { period in
+                        DSSegment(period, title: period.displayName, accessibilityIdentifier: periodIdentifier(period))
                     }
-                }
+                )
+                .padding(.top, DSSpacing.space24)
 
-                // Progress ring
-                VStack(spacing: DSSpacing.space12) {
-                    ZStack {
-                        Circle()
-                            .stroke(Color.gray.opacity(0.15), lineWidth: 12)
-                            .frame(width: 140, height: 140)
+                progress
+                    .padding(.top, DSSpacing.space16)
 
-                        Circle()
-                            .trim(from: 0, to: store.completionRatio(for: selectedPeriod))
-                            .stroke(DSColor.fillPrimary, style: StrokeStyle(lineWidth: 12, lineCap: .round))
-                            .frame(width: 140, height: 140)
-                            .rotationEffect(.degrees(-90))
-
-                        Text("\(store.completionPercentage(for: selectedPeriod))%")
-                            .font(.zenMaru(DSFont.displayValue, relativeTo: .largeTitle))
-                            .foregroundColor(DSColor.inkHeading)
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(
-                        AppStrings.home("status.accessibility.progress", defaultValue: "Completion progress")
-                    )
-                    .accessibilityValue(
-                        String(
-                            format: AppStrings.home("status.accessibility.percent", defaultValue: "%d percent"),
-                            store.completionPercentage(for: selectedPeriod)
-                        )
-                    )
-                    .accessibilityIdentifier("status-percentage")
-
-                    Text(AppStrings.home("status.encouragement", defaultValue: "You're doing great!"))
-                        .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
-                        .foregroundColor(DSColor.inkSecondary)
-                }
-
-                // Stats rows
-                VStack(spacing: 0) {
-                    StatRow(
-                        label: AppStrings.home("status.all_completed", defaultValue: "All Completed"),
-                        value: "\(store.completedCount(for: selectedPeriod))/\(store.totalCount(for: selectedPeriod))",
-                        identifier: "status-completed-value"
-                    )
-                    Divider().padding(.leading, DSSpacing.space16)
-                    StatRow(
-                        label: AppStrings.home("status.archived_todos", defaultValue: "Archived Todos"),
-                        value: "\(store.deletedCount(for: selectedPeriod))/\(store.totalCount(for: selectedPeriod))",
-                        identifier: "status-archived-value"
-                    )
-                }
-                .padding(.horizontal, DSSpacing.space16)
-
-                // Member stats with progress bars
-                VStack(spacing: 0) {
-                    let stats = store.memberStats(for: selectedPeriod)
-                    ForEach(Array(stats.enumerated()), id: \.element.id) { index, stat in
-                        MemberStatRow(
-                            name: stat.name,
-                            avatarStyle: stat.id.memberId.flatMap { store.membersById[$0.raw] }?.avatarStyle ?? .baby,
-                            completed: stat.completed,
-                            total: stat.total,
-                            identifier: memberStatIdentifier(stat.id)
-                        )
-                        if index < stats.count - 1 {
-                            Divider().padding(.leading, 60)
-                        }
-                    }
-                }
-                .padding(.horizontal, DSSpacing.space16)
-
-                // Guide stats
-                VStack(spacing: 0) {
-                    ForEach(Array(store.availableGuides.enumerated()), id: \.element.id) { index, guide in
-                        GuideStatRow(
-                            guide: guide,
-                            stat: store.guideStats(for: selectedPeriod)[guide.id] ?? (0, 0)
-                        )
-
-                        if index < store.availableGuides.count - 1 {
-                            Divider().padding(.leading, 52)
-                        }
-                    }
-                }
-                .padding(.horizontal, DSSpacing.space16)
+                rows
+                    .padding(.top, DSSpacing.space16)
             }
+            .padding(.horizontal, DSSpacing.space24)
             .padding(.bottom, DSSpacing.space32)
         }
         .background(DSColor.surfacePage)
+    }
+
+    private var progress: some View {
+        VStack(spacing: DSSpacing.space12) {
+            ZStack {
+                Circle()
+                    .stroke(DSColor.fillToggleOff, lineWidth: StatusRing.lineWidth)
+                Circle()
+                    .trim(from: 0, to: store.completionRatio(for: selectedPeriod))
+                    .stroke(DSColor.iconPrimary, style: StrokeStyle(lineWidth: StatusRing.lineWidth, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Text("\(store.completionPercentage(for: selectedPeriod))%")
+                    .dsText(.displayValue)
+            }
+            .frame(width: StatusRing.diameter, height: StatusRing.diameter)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(
+                AppStrings.home("status.accessibility.progress", defaultValue: "Completion progress")
+            )
+            .accessibilityValue(
+                String(
+                    format: AppStrings.home("status.accessibility.percent", defaultValue: "%d percent"),
+                    store.completionPercentage(for: selectedPeriod)
+                )
+            )
+            .accessibilityIdentifier("status-percentage")
+
+            Text(AppStrings.home("status.encouragement", defaultValue: "You're doing great!"))
+                .dsText(.bodySmall, ink: .secondary)
+        }
+    }
+
+    private var rows: some View {
+        let total = store.totalCount(for: selectedPeriod)
+        let guideStats = store.guideStats(for: selectedPeriod)
+        return VStack(spacing: 0) {
+            StatRow(
+                label: AppStrings.home("status.all_completed", defaultValue: "All Completed"),
+                value: "\(store.completedCount(for: selectedPeriod))/\(total)",
+                identifier: "status-completed-value"
+            )
+            StatRow(
+                label: AppStrings.home("status.archived_todos", defaultValue: "Archived Todos"),
+                value: "\(store.deletedCount(for: selectedPeriod))/\(total)",
+                identifier: "status-archived-value"
+            )
+            ForEach(store.memberStats(for: selectedPeriod), id: \.id) { stat in
+                MemberStatRow(
+                    name: stat.name,
+                    avatarStyle: stat.id.memberId.flatMap { store.membersById[$0.raw] }?.avatarStyle ?? .baby,
+                    completed: stat.completed,
+                    total: stat.total,
+                    identifier: memberStatIdentifier(stat.id)
+                )
+            }
+            ForEach(store.statusGuides) { guide in
+                GuideStatRow(guide: guide, stat: guideStats[guide.id] ?? (0, 0))
+            }
+        }
+    }
+
+    private func periodIdentifier(_ period: StatusPeriod) -> String {
+        "status-period-\(period.rawValue.lowercased().replacingOccurrences(of: " ", with: "-"))"
     }
 
     private func memberStatIdentifier(_ subject: StatSubject) -> String {
@@ -138,6 +108,13 @@ struct StatusView: View {
     }
 }
 
+/// The app-only completion ring. No spec size exists, so it keeps its pre-restyle metrics.
+private enum StatusRing {
+    static let diameter: CGFloat = 140
+    static let lineWidth: CGFloat = 12
+    static let barHeight: CGFloat = 8
+}
+
 // MARK: - Guide Stat Row
 
 private struct GuideStatRow: View {
@@ -145,23 +122,17 @@ private struct GuideStatRow: View {
     let stat: (completed: Int, total: Int)
 
     var body: some View {
-        HStack(spacing: DSSpacing.space12) {
-            GuideGlyphIcon(guideId: guide.id, size: 20)
-                .frame(width: 32, height: 32)
-
-            Text(guide.displayTitle)
-                .font(.zenMaru(DSFont.body, relativeTo: .body))
-                .foregroundColor(DSColor.inkHeading)
-
-            Spacer()
-
+        DSListRow(guide.displayTitle, style: .status) {
+            DSThumbnail(size: .guide) {
+                GuideGlyphIcon(guideId: guide.id, size: DSGlyphSize.regular)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(DSColor.fillMuted)
+            }
+        } trailing: {
             Text("\(stat.completed)/\(stat.total)")
-                .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
-                .foregroundColor(DSColor.inkSecondary)
+                .dsText(.bodySmall, ink: .heading)
                 .accessibilityIdentifier("status-guide-value-\(guide.id)")
         }
-        .padding(.vertical, DSSpacing.space10)
-        .padding(.horizontal, DSSpacing.space8)
     }
 }
 
@@ -173,23 +144,18 @@ struct StatRow: View {
     var identifier: String = ""
 
     var body: some View {
-        HStack {
-            Text(label)
-                .font(.zenMaru(DSFont.body, relativeTo: .body))
-                .foregroundColor(DSColor.inkHeading)
-            Spacer()
+        DSListRow(label, style: .status) {
             Text(value)
-                .font(.zenMaru(DSFont.body, relativeTo: .body))
-                .foregroundColor(DSColor.inkSecondary)
+                .dsText(.titleCard, ink: .heading)
                 .accessibilityIdentifier(identifier)
         }
-        .padding(.horizontal, DSSpacing.space16)
-        .padding(.vertical, 14)
     }
 }
 
 // MARK: - Member Stat Row (with progress bar)
 
+/// A §6.6 status row with the app's progress bar under the name, so it lays out the row from
+/// the same tokens as `DSListRow` instead of using it (the row has no slot below the title).
 struct MemberStatRow: View {
     let name: String
     let avatarStyle: FamilyMember.FamilyAvatarStyle
@@ -202,55 +168,57 @@ struct MemberStatRow: View {
         return Double(completed) / Double(total)
     }
 
+    private static let photoDiameter = DSAvatarSize.row.diameter - DSFeltWidth.avatar * 2
+
     var body: some View {
-        HStack(spacing: DSSpacing.space12) {
-            AvatarImageView(style: avatarStyle, size: 36)
-
-            VStack(alignment: .leading, spacing: DSSpacing.space6) {
-                HStack {
-                    Text(name)
-                        .font(.zenMaru(DSFont.body, relativeTo: .body))
-                        .foregroundColor(DSColor.inkHeading)
-                    Spacer()
-                    Text("\(completed)/\(total)")
-                        .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
-                        .foregroundColor(DSColor.inkSecondary)
-                        .accessibilityIdentifier(identifier)
+        VStack(spacing: 0) {
+            HStack(spacing: DSSpacing.space8) {
+                DSAvatar(size: .row) {
+                    AvatarImageView(style: avatarStyle, size: Self.photoDiameter)
                 }
-
-                // Pink progress bar (Figma)
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(Color.gray.opacity(0.12))
-                            .frame(height: 8)
-
-                        Capsule()
-                            .fill(DSColor.iconPrimary)
-                            .frame(width: geo.size.width * progress, height: 8)
+                VStack(alignment: .leading, spacing: DSSpacing.space6) {
+                    HStack(spacing: DSSpacing.space8) {
+                        Text(name)
+                            .dsText(.body, ink: .heading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text("\(completed)/\(total)")
+                            .dsText(.bodySmall, ink: .heading)
+                            .accessibilityIdentifier(identifier)
                     }
+                    progressBar
                 }
-                .frame(height: 8)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(
-                    String(
-                        format: AppStrings.home("status.member.accessibility.progress", defaultValue: "%@ progress"),
-                        name
-                    )
-                )
-                .accessibilityValue(
-                    String(
-                        format: AppStrings.home(
-                            "status.member.accessibility.value",
-                            defaultValue: "%d of %d completed"
-                        ),
-                        completed,
-                        total
-                    )
-                )
+            }
+            .frame(minHeight: DSControlHeight.row)
+            Rectangle().fill(.clear)
+                .frame(height: DSLineWidth.divider)
+                .dsSurface(.divider)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var progressBar: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(DSColor.fillToggleOff)
+                Capsule()
+                    .fill(DSColor.iconPrimary)
+                    .frame(width: geo.size.width * progress)
             }
         }
-        .padding(.vertical, DSSpacing.space10)
-        .padding(.horizontal, DSSpacing.space8)
+        .frame(height: StatusRing.barHeight)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            String(
+                format: AppStrings.home("status.member.accessibility.progress", defaultValue: "%@ progress"),
+                name
+            )
+        )
+        .accessibilityValue(
+            String(
+                format: AppStrings.home("status.member.accessibility.value", defaultValue: "%d of %d completed"),
+                completed,
+                total
+            )
+        )
     }
 }
