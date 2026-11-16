@@ -35,7 +35,7 @@ if [ ${#selectors[@]} -eq 0 ]; then
   exit 2
 fi
 
-types_in() { grep -rhoE '^(struct|final class|class) [A-Za-z_][A-Za-z0-9_]*' "$1" 2>/dev/null | awk '{print $NF}' | sort -u; }
+types_in() { grep -rhoE '^(@[^ ].* )?(struct|final class|class) [A-Za-z_][A-Za-z0-9_]*' "$1" 2>/dev/null | awk '{print $NF}' | sort -u; }
 unit_types="$(types_in "$TESTS_DIR")"
 [ -n "$unit_types" ] || { echo "xcodebuild-test: no test types found under $TESTS_DIR" >&2; exit 2; }
 ui_types="$(types_in "$UITESTS_DIR")"

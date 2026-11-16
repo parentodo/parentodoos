@@ -124,6 +124,17 @@ test("accepts a selector that matches a declared type", () => {
   assert.notStrictEqual(result.status, 4, "a matching selector must get past validation");
 });
 
+test("accepts a type declared on the same line as its attributes", () => {
+  const root = fixture({
+    "DateSelectionTests.swift": "@Suite struct DateSelectionTests {\n}\n",
+    "NewEditTests.swift": '@Suite("NewEdit", .serialized) @MainActor final class NewEditCalendarTests {\n}\n',
+  });
+  for (const suite of ["DateSelectionTests", "NewEditCalendarTests"]) {
+    const result = run(root, ["-destination", "x", "-derivedDataPath", "/nonexistent-dd", `-only-testing:ParentodoTests/${suite}`]);
+    assert.strictEqual(result.status, 0, `${suite} must get past validation: ${result.stderr}`);
+  }
+});
+
 test("refuses an empty selector list instead of silently running everything", () => {
   const root = fixture({ "A.swift": "struct ATests {}\n" });
   const result = run(root, ["-destination", "x"]);
