@@ -118,6 +118,7 @@ enum ScheduleShiftService {
 
         var mutations: [String: Todo] = [:]
         for todo in subsequent {
+            try validateWindowOrder(todo)
             var shifted = todo
             let resolvedIntent = try shiftChainIntent(for: todo, offset: validatedOffset)
             shifted.shiftIntent = resolvedIntent
@@ -184,6 +185,7 @@ enum ScheduleShiftService {
         guard target.guideId != nil else { return [] }
 
         guard !validatedOffset.isZero else { return [] }
+        try validateWindowOrder(target)
 
         var shifted = target
         switch intent {
@@ -296,10 +298,7 @@ enum ScheduleShiftService {
                   let endDate = CivilDatePolicy.parse(end),
                   let shiftedStart = offset.applying(to: startDate),
                   let shiftedEnd = offset.applying(toWindowEnd: endDate, shiftedStart: shiftedStart) else {
-                throw ShiftValidationError.invalidDatePayload(
-                    field: "shiftIntent.pinned",
-                    value: "\(start)-\(end)"
-                )
+                throw ShiftValidationError.invalidDatePayload(field: "shiftIntent.pinned", value: "\(start)-\(end)")
             }
             return .pinned(
                 start: CivilDatePolicy.format(shiftedStart),

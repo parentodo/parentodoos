@@ -25,7 +25,7 @@ struct ScheduleEditPreviewInclusiveEndTests {
         "a Custom Todo moved by a month previews the end it saves, its day span kept",
         arguments: [
             ("2027-02-01", "2027-02-28", "2027-03-28"),
-            ("2027-01-30", "2027-01-31", "2027-03-01"),
+            ("2027-01-30", "2027-01-31", "2027-03-01")
         ]
     )
     @MainActor func customMonthShiftPreviewsSavedEnd(start: String, end: String, expectedEnd: String) throws {
