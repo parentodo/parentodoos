@@ -78,8 +78,10 @@ Save Screen 버튼이 활성 상태여야 통과한다. 창 목록의 창 이름
 - UI 테스트는 두 기기 중 어느 쪽에서든 UDID로 지정하면 돌릴 수 있다.
   `ui-test-simulator.js`는 `deviceTypeIdentifier`가 iPhone-12인 사용 가능한 기기만 받아들인다.
   다른 기기 타입이나 없는 UDID는 종료 코드 2로 거절한다. UDID 없는 `select`는 이름이 정확히 `iPhone 12`인 기기 하나만 고른다.
-- 동시에 최대 두 개까지 돌린다. 시뮬레이터마다 하나씩이고, 상한은 `sim-guard.sh`의 `MAX_BOOTED=2`가 정한다.
-  `prepare <udid>`는 대상 외에 부팅된 기기가 `MAX_BOOTED` 미만이면 통과한다. 그래서 두 번째 부팅 기기는 더 이상 UI 준비를 막지 않고, 세 번째는 거절한다. 어떤 기기도 내리지 않는다.
+- **동시 UI 실행 수는 Mac마다 정한다. 기본값은 1이다.** `ui_test_lock_acquire`(`scripts/build/lib/ui-test-lock.sh`)가 자기 기기 잠금을 잡은 뒤, 다른 기기에서 살아 있는 UI 실행 수가 상한 이상이면 잠금을 풀고 종료 코드 2로 거절한다(`at most N (ui-test-max-concurrent)`). 상한은 `PARENTODO_UI_TEST_MAX_CONCURRENT` 환경 변수, 없으면 `~/.config/parentodo/ui-test-max-concurrent` 파일의 첫 줄, 둘 다 없으면 1이다. 주인 프로세스가 죽은 잠금은 세지 않는다.
+  - 2로 올리는 것은 그 Mac에서 두 UI 실행을 동시에 돌려 둘 다 통과한 기록이 있을 때만이다.
+  - opti(4코어 i7)는 1이다. 2026-11-15~16에 테스트까지 간 동시 실행 세 번이 모두 실패했다(부하 50~84). 실패는 매번 다른 단계의 짧은 대기에서 났다(생일 시트 Done 3초, Home 행 활성화 30초, 자녀 수 5초, 초대 화면 10초). 393초까지 간 한 실행만 다른 이유(알림 버튼 단언)로 실패했다. 같은 시각 두 에뮬레이터 스위트의 연결은 정상이었다. 두 스위트를 함께 띄운 상태에서 각자의 HTTP 함수와 Firestore 트리거가 자기 스위트에서만 실행된 것을 확인했다.
+  - 상한과 별개로 부팅 기기 수는 `sim-guard.sh`의 `MAX_BOOTED=2`가 막는다. `prepare <udid>`는 대상 외에 부팅된 기기가 `MAX_BOOTED` 미만이면 통과하므로, 유닛 테스트용으로 부팅된 다른 기기는 UI 준비를 막지 않는다.
 - 동시 UI 실행마다 자기 빌드 슬롯 오프셋을 가진다. 에뮬레이터 스위트도 오프셋별로 따로 띄운다.
   UI 테스트가 시작할 때 Auth·Firestore 데이터를 모두 지우기 때문이다. 상태 디렉터리는 `PARENTODO_EMULATOR_PORT_OFFSET`이 있으면 `/tmp/parentodo-emulators-<slug>-o<offset>`이다.
 - 오프셋은 `scripts/build/build-slot.sh run`이 임대한 값만 쓴다. 손으로 정한 값(예: 370)은 `emulator-lib.sh`의 `require_live_lease`가 거절한다. `~/.local/bin/buildslot`은 mkdir 잠금일 뿐 오프셋을 임대하지 않는다.
@@ -90,10 +92,10 @@ Save Screen 버튼이 활성 상태여야 통과한다. 창 목록의 창 이름
 - Simulator.app을 활성화하는 것만으로는 두 번째 부팅 기기에 창이 생기지 않는다(2026-11-15 확인: `Pool iPhone 12 A`가 부팅돼 있어도 창이 없어 검사가 거절). 그래서 `open-simulator-gui.sh <udid>`가 Simulator의 File > Open Simulator > <기기 이름> 메뉴로 그 기기의 창을 연다. `open --args -CurrentDeviceUDID`는 앱을 새로 띄울 때만 적용되므로 이미 떠 있는 Simulator에는 효과가 없다.
 - Simulator.app은 자기가 실행 중일 때 부팅된 기기에만 창을 만든다. Simulator.app보다 먼저(예: `simctl boot`로) 부팅된 기기는 메뉴로 열어도 창이 생기지 않는다(imac에서 확인). 그래서 `ui-test-simulator.js prepare`는 창을 연 뒤 보이는 화면 검사를 2초 간격으로 10번 확인하고, 그래도 실패하면 대상 기기만 `simctl shutdown` + `simctl boot`으로 다시 부팅하고(`[ui-tests] <기기> has no visible window; rebooting it` 출력) 창을 다시 연 뒤 최대 30번 더 확인한다. 다른 기기는 건드리지 않는다. 호출자가 그 기기의 잠금을 쥐고 있으므로 다시 부팅해도 안전하다.
 
-### 두 UI 실행을 동시에 돌리는 절차
+### UI 실행 절차 (상한이 2인 Mac에서는 두 개를 동시에)
 
 1. UI 스킴을 한 번 빌드한다: `~/.local/bin/buildslot scripts/build/xcodebuild-test.sh build -derivedDataPath <dd> -destination 'platform=iOS Simulator,id=<아무 iPhone 12 UDID>' -scheme ParentodoUITests`
-2. 실행마다 아래 명령을 따로 띄운다. `simpool`이 비어 있는 iPhone 12 타입 기기 하나를 잠그고 `{SIM}`을 그 UDID로 바꾼다. `simlock`은 쓰지 않는다. `simlock`은 모든 풀 기기를 잠그고 내리므로 동시 실행이 불가능하다.
+2. 실행마다 아래 명령을 띄운다. 상한이 1인 Mac에서는 한 번에 하나만 띄운다. `simpool`이 비어 있는 iPhone 12 타입 기기 하나를 잠그고 `{SIM}`을 그 UDID로 바꾼다. `simlock`은 쓰지 않는다. `simlock`은 모든 풀 기기를 잠그고 내리므로 동시 실행이 불가능하다.
 
    ```
    ~/.local/bin/simpool env PARENTODO_SIMULATOR_ID={SIM} ~/.local/bin/buildslot \
