@@ -1,107 +1,83 @@
 import SwiftUI
 
-// MARK: - DSBottomSheet
+// Spec §6.12. Presentation stays SwiftUI's `.sheet`: the caller owns `isPresented` or `item` and
+// the detents. `DSBottomSheet` is the sheet's root view. It sets the chrome (top radius 36, the
+// page or cream ground, no drag handle) and pins an optional `DSActionBar`.
 //
-// Phase 10b compound component. JSON spec: design-systems/parentodo-v10a/components/bottom-sheet.json.
-//
-// Plan §585 ScheduleEditSheet uses this for the 3-step navigation sheet:
-// caller wraps each step in a DSBottomSheet and lets SwiftUI's
-// `.sheet(...)` + `.presentationDetents([...])` handle modality.
-//
-// Detents:
-//   .medium — typical "form" detent  (~50% screen height)
-//   .large  — fuller detent for content-heavy steps (~90%)
-//
-// Slots:
-//   header     — required; styled with heading.sm + content.primary
-//   content    — main body; flexes; padded with screen.margin.md
-//   footer     — optional action row (DSButtons); fixed at bottom
-//   navigation — optional stepper / breadcrumb chip row above footer;
-//                gap.sm spacing.
-//
-public struct DSBottomSheet<
-    Header: View,
-    Content: View,
-    Navigation: View,
-    Footer: View
->: View {
-    public enum Detent: Sendable { case medium, large }
+// `DSActionBar` is also used on its own: `.safeAreaInset(edge: .bottom, spacing: 0) { DSActionBar(...) }`.
 
-    public let detent: Detent
-    private let header: Header
-    private let content: Content
-    private let navigation: Navigation
-    private let footer: Footer
+enum DSSheetBackground: CaseIterable, Sendable {
+    /// `surface.page`: the new/edit sheet.
+    case page
+    /// `fill.cream`: the login sheet (D-23).
+    case cream
 
-    public init(
-        detent: Detent = .medium,
-        @ViewBuilder header: () -> Header,
-        @ViewBuilder content: () -> Content,
-        @ViewBuilder navigation: () -> Navigation = { EmptyView() },
-        @ViewBuilder footer: () -> Footer = { EmptyView() }
-    ) {
-        self.detent = detent
-        self.header = header()
-        self.content = content()
-        self.navigation = navigation()
-        self.footer = footer()
-    }
-
-    public var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-                .font(DSFont.headingSm.swiftUIFont)
-                .foregroundColor(DSColor.contentPrimaryDefaultColor)
-                .padding(.horizontal, DSSpacing.screenMarginMd)
-                .padding(.vertical, DSSpacing.componentPaddingYLg)
-
-            VStack(alignment: .leading, spacing: DSSpacing.gapLg) {
-                content
-            }
-            .padding(.horizontal, DSSpacing.screenMarginMd)
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Spacer(minLength: 0)
-
-            VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
-                navigation
-            }
-            .padding(.horizontal, DSSpacing.screenMarginMd)
-
-            VStack(alignment: .leading, spacing: DSSpacing.gapMd) {
-                footer
-            }
-            .padding(.horizontal, DSSpacing.screenMarginMd)
-            .padding(.vertical, DSSpacing.componentPaddingYLg)
-        }
-        .background(DSColor.surfaceElevatedDefaultColor)
-        .clipShape(
-            UnevenRoundedRectangle(
-                topLeadingRadius: DSRadius.surfaceLg,
-                bottomLeadingRadius: 0,
-                bottomTrailingRadius: 0,
-                topTrailingRadius: DSRadius.surfaceLg,
-                style: .continuous
-            )
-        )
-    }
-
-    /// Helper to translate the design-system detent to SwiftUI's PresentationDetent.
-    /// Use as `.presentationDetents([sheet.detent.swiftUIDetent])` on the caller's
-    /// `.sheet(...)` modifier.
-    public var swiftUIDetent: PresentationDetent {
-        switch detent {
-        case .medium: return .medium
-        case .large: return .large
-        }
-    }
-}
-
-public extension DSBottomSheet.Detent {
-    var swiftUIDetent: PresentationDetent {
+    var color: Color {
         switch self {
-        case .medium: return .medium
-        case .large: return .large
+        case .page: DSColor.surfacePage
+        case .cream: DSColor.fillCream
         }
     }
 }
+
+struct DSBottomSheet<Content: View>: View {
+    static var topRadius: CGFloat { DSRadius.surface }
+
+    private let background: DSSheetBackground
+    private let actions: [DSRoleAction]
+    private let content: Content
+
+    init(background: DSSheetBackground = .page, actions: [DSRoleAction] = [], @ViewBuilder content: () -> Content) {
+        self.background = background
+        self.actions = actions
+        self.content = content()
+    }
+
+    var body: some View {
+        content
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !actions.isEmpty { DSActionBar(actions) }
+            }
+            .presentationCornerRadius(Self.topRadius)
+            .presentationBackground(background.color)
+            .presentationDragIndicator(.hidden)
+    }
+}
+
+/// 108 tall `surface.page` bar: 20 above, 36 below, 24 on the sides, buttons 20 apart and equal
+/// in width. `raised` adds `shadow.tabBar` (the main screen's selection mode).
+struct DSActionBar: View {
+    private let actions: [DSRoleAction]
+    private let raised: Bool
+
+    init(_ actions: [DSRoleAction], raised: Bool = false) {
+        self.actions = actions
+        self.raised = raised
+    }
+
+    var body: some View {
+        HStack(spacing: DSSpacing.space20) {
+            ForEach(Array(actions.enumerated()), id: \.offset) { _, entry in
+                DSButton(
+                    entry.action.title, variant: entry.role.variant, width: .fill,
+                    accessibilityIdentifier: entry.action.accessibilityIdentifier
+                ) { entry.action.perform() }
+            }
+        }
+        .padding(.top, DSSpacing.space20)
+        .padding(.horizontal, DSSpacing.space24)
+        .padding(.bottom, DSSpacing.space36)
+        .frame(maxWidth: .infinity, minHeight: DSControlHeight.actionBar, alignment: .top)
+        .dsSurface(.actionBar(raised: raised))
+    }
+}
+
+#if DEBUG
+#Preview("DSBottomSheet") {
+    ScrollView { DSCatalogSheet(component: .bottomSheet) }
+}
+
+#Preview("DSActionBar") {
+    ScrollView { DSCatalogSheet(component: .actionBar) }
+}
+#endif

@@ -294,3 +294,55 @@ custom_rules:
       Without this, VoiceOver reads the button as "button" with no context.
     severity: warning
     included: ".*Views/.*\\.swift$"
+
+  # ---------------------------------------------------------------------------
+  # Design system: DesignSystem/Components draws with role tokens only.
+  # Four rules, one per escape hatch. Each names the one file that may use it.
+  # ---------------------------------------------------------------------------
+  ds_component_raw_value:
+    name: "DS component uses a raw number"
+    regex: '\b(padding|spacing|frame|width|height|opacity|lineWidth|cornerRadius|radius|size)\b[^)\n]*?[(:,]\s*-?(?!(?:0|1)(?:\.0+)?(?![\d.]))\d*\.?\d+'
+    excluded_match_kinds: [comment, doccomment, string]
+    message: |
+      [LINT:DS_COMPONENT_RAW_VALUE] A DesignSystem component takes sizes from tokens, not literals.
+      Fix: use DSSpacing.space*, DSRadius.*, DSControlHeight.*, DSFeltWidth.*. If the spec value has no token,
+      name it in DesignSystem/Components/DSTokenGaps.swift and use that name.
+    severity: warning
+    included: ".*DesignSystem/Components/.*\\.swift$"
+    excluded: ".*DesignSystem/Components/(DSTokenGaps|(FeltRasterizer|FeltTile))\\.swift$"
+
+  ds_component_raw_color:
+    name: "DS component uses a raw color"
+    regex: 'Color\s*\(|Color\.(black|white|clear|red|gray|onboarding\w*|parentodo\w*)|UIColor\(hex'
+    excluded_match_kinds: [comment, doccomment, string]
+    message: |
+      [LINT:DS_COMPONENT_RAW_COLOR] A DesignSystem component paints with role tokens only.
+      Fix: use DSColor.ink*/fill*/stroke*/surface* (text takes a DSInk through .dsText). If the spec color has no
+      role, name it in DesignSystem/Components/DSTokenGaps.swift.
+    severity: warning
+    included: ".*DesignSystem/Components/.*\\.swift$"
+    excluded: ".*DesignSystem/Components/(DSTokenGaps|(FeltRasterizer|FeltTile))\\.swift$"
+
+  ds_component_raw_font:
+    name: "DS component sets a font directly"
+    regex: '\.font\(|\.zenMaru\w*\(|parentodoFont\(|\.swiftUIFont\b'
+    excluded_match_kinds: [comment, doccomment, string]
+    message: |
+      [LINT:DS_COMPONENT_RAW_FONT] A DesignSystem component styles text with one call.
+      Fix: Text(...).dsText(.body) or .dsText(.body, ink: .secondary). It sets the Zen Maru face, the Dynamic Type
+      curve, the Figma line height and the ink. Add a role to DSTextRole only when spec §4 adds one.
+    severity: warning
+    included: ".*DesignSystem/Components/.*\\.swift$"
+    excluded: ".*DesignSystem/Components/(DSText|(FeltRasterizer|FeltTile))\\.swift$"
+
+  ds_component_raw_surface:
+    name: "DS component paints its own background"
+    regex: '\.background\s*[({]|\.shadow\(|\.cornerRadius\('
+    excluded_match_kinds: [comment, doccomment, string]
+    message: |
+      [LINT:DS_COMPONENT_RAW_SURFACE] A DesignSystem component paints fill, border and shadow through one hook.
+      Fix: .dsSurface(.sectionCard) or another DSSurface recipe. Add a recipe in DSSurface.swift when spec §6
+      names a surface that has none. The hook is where the D-28 felt edge is drawn.
+    severity: warning
+    included: ".*DesignSystem/Components/.*\\.swift$"
+    excluded: ".*DesignSystem/Components/(DSSurface(\\+Paint)?|(FeltRasterizer|FeltTile))\\.swift$"

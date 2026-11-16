@@ -1,99 +1,103 @@
 import SwiftUI
 
-// MARK: - DSModal
+// Spec §6.13. The dialog is a value, and showing it is `.dsModal(_:)` with an optional: nil
+// hides it. The caller's state decides, and each action's `perform` clears that state.
 //
-// Phase 10b compound component. JSON spec: design-systems/parentodo-v10a/components/modal.json.
-//
-// Layout: a styled container with header / content / footer slots; the caller
-// presents it via SwiftUI's `.sheet(...)` modifier and chooses centered vs
-// fullscreen by passing the matching `.presentationDetents` set on the parent
-// `.sheet`. This component owns the *appearance*, not the presentation.
-//
-// Variants:
-//   .centered   — used by Plan §575 NewEditView Cancel/Save modal
-//   .fullscreen — full-bleed dialog, e.g. settings detail
-//
-// Slots (closures so the caller composes any SwiftUI view):
-//   header  — optional title row; styled with heading.md + content.primary
-//   content — main body; gap.md spacing between children when stacked
-//   footer  — optional action row (typically two DSButtons)
-//
-// Elevation slot from modal.json (`elevation.surface.modal`) is omitted —
-// Phase 9 iOS export does not emit elevation tokens (Variables unsupported).
-//
-public struct DSModal<Header: View, Content: View, Footer: View>: View {
-    public enum Layout: Sendable { case centered, fullscreen }
+// The layout is derived, never passed: exactly two actions and no destructive one sit side by
+// side in a 290 card (109x52 each). Anything else stacks in a 300 card (252x52 each). A list
+// body (rows of §6.6, 252 wide) forces the stacked layout.
 
-    public let layout: Layout
-    private let header: Header
-    private let content: Content
-    private let footer: Footer
+enum DSModalLayout: Sendable {
+    case horizontal, vertical
 
-    public init(
-        layout: Layout = .centered,
-        @ViewBuilder header: () -> Header,
-        @ViewBuilder content: () -> Content,
-        @ViewBuilder footer: () -> Footer
-    ) {
-        self.layout = layout
-        self.header = header()
-        self.content = content()
-        self.footer = footer()
+    static func derive(actions: [DSRoleAction], hasList: Bool) -> Self {
+        !hasList && actions.count == 2 && !actions.contains { $0.role == .destructive } ? .horizontal : .vertical
     }
 
-    public var body: some View {
-        VStack(alignment: .leading, spacing: DSSpacing.gapMd) {
-            header
-                .font(DSFont.headingMd.swiftUIFont)
-                .foregroundColor(DSColor.contentPrimaryDefaultColor)
+    var width: CGFloat {
+        self == .horizontal ? DSComponentWidth.dialogHorizontal : DSComponentWidth.dialogVertical
+    }
+}
 
-            content
+struct DSModal<List: View>: View {
+    let layout: DSModalLayout
+    private let title: String
+    private let message: String?
+    private let actions: [DSRoleAction]
+    private let list: List
 
-            Spacer(minLength: 0)
+    init(title: String, message: String? = nil, actions: [DSRoleAction], @ViewBuilder list: () -> List) {
+        self.layout = DSModalLayout.derive(actions: actions, hasList: true)
+        self.title = title
+        self.message = message
+        self.actions = actions
+        self.list = list()
+    }
 
-            footer
-                .padding(.vertical, DSSpacing.componentPaddingYMd)
+    var body: some View {
+        VStack(spacing: layout == .horizontal ? DSSpacing.space32 : DSSpacing.space20) {
+            VStack(spacing: DSSpacing.space12) {
+                Text(title).dsText(.titleSection, ink: .body).accessibilityAddTraits(.isHeader)
+                if let message { Text(message).dsText(.body) }
+            }
+            .multilineTextAlignment(.center)
+            list
+            buttons
         }
-        .padding(.horizontal, DSSpacing.screenMarginMd)
-        .padding(.vertical, DSSpacing.componentPaddingYLg)
-        .frame(
-            maxWidth: layout == .fullscreen ? .infinity : nil,
-            maxHeight: layout == .fullscreen ? .infinity : nil
-        )
-        .background(
-            RoundedRectangle(cornerRadius: DSRadius.surfaceMd, style: .continuous)
-                .fill(DSColor.surfaceElevatedDefaultColor)
-        )
+        .padding(.horizontal, DSSpacing.space24)
+        .padding(.vertical, layout == .horizontal ? DSSpacing.space24 : DSSpacing.space36)
+        .frame(width: layout.width)
+        .dsSurface(.dialog)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+    }
+
+    private var buttons: some View {
+        let stack = ForEach(Array(actions.enumerated()), id: \.offset) { _, entry in
+            DSButton(
+                entry.action.title, variant: entry.role.variant, width: .fill,
+                accessibilityIdentifier: entry.action.accessibilityIdentifier
+            ) { entry.action.perform() }
+        }
+        return Group {
+            if layout == .horizontal {
+                HStack(spacing: DSSpacing.space24) { stack }
+            } else {
+                VStack(spacing: DSSpacing.space20) { stack }
+            }
+        }
     }
 }
 
-// Convenience: header-only or footer-only initializers when not all slots are
-// needed. SwiftUI's @ViewBuilder treats EmptyView as zero-cost.
-public extension DSModal where Header == EmptyView {
-    init(
-        layout: Layout = .centered,
-        @ViewBuilder content: () -> Content,
-        @ViewBuilder footer: () -> Footer
-    ) {
-        self.init(layout: layout, header: { EmptyView() }, content: content, footer: footer)
+extension DSModal where List == EmptyView {
+    init(title: String, message: String? = nil, actions: [DSRoleAction]) {
+        self.layout = DSModalLayout.derive(actions: actions, hasList: false)
+        self.title = title
+        self.message = message
+        self.actions = actions
+        self.list = EmptyView()
     }
 }
 
-public extension DSModal where Footer == EmptyView {
-    init(
-        layout: Layout = .centered,
-        @ViewBuilder header: () -> Header,
-        @ViewBuilder content: () -> Content
-    ) {
-        self.init(layout: layout, header: header, content: content, footer: { EmptyView() })
+extension View {
+    /// Covers this view with the scrim and centres `modal`. Apply it at the root the dialog
+    /// must cover (above the tab bar when it must cover the tab bar).
+    func dsModal<List: View>(_ modal: DSModal<List>?) -> some View {
+        overlay {
+            if let modal {
+                ZStack {
+                    Rectangle().fill(.clear).dsSurface(.scrim).ignoresSafeArea()
+                    modal
+                }
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut, value: modal != nil)
     }
 }
 
-public extension DSModal where Header == EmptyView, Footer == EmptyView {
-    init(
-        layout: Layout = .centered,
-        @ViewBuilder content: () -> Content
-    ) {
-        self.init(layout: layout, header: { EmptyView() }, content: content, footer: { EmptyView() })
-    }
+#if DEBUG
+#Preview("DSModal") {
+    ScrollView { DSCatalogSheet(component: .modal) }
 }
+#endif
