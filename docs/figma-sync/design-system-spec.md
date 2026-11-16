@@ -2,7 +2,7 @@
 
 모든 화면 레인이 구현할 단일 명세다. 색, 글꼴, 치수, 컴포넌트, 화면 템플릿을 한 곳에 정하고, 각 항목을 현재 코드 심볼에 연결한다.
 
-- 우선순위: 결정(D-01..D-29) > Figma 노드 값 > 기준 PNG 측정값. 측정값이 Figma 나 결정과 다르면 결정·Figma 값을 채택하고, 차이는 표의 비고와 [불일치 기록](#11-불일치-기록)에 남긴다.
+- 우선순위: 결정(D-01..D-35) > Figma 노드 값 > 기준 PNG 측정값. 측정값이 Figma 나 결정과 다르면 결정·Figma 값을 채택하고, 차이는 표의 비고와 [불일치 기록](#11-불일치-기록)에 남긴다.
 - Figma 기준: 파일 `kl944gKRmxe30KATkLOQKy`, lastModified `2026-07-19T11:16:58Z`, version `2377867579818191507`. 2026-11-15 에 Screens(`1:3873`)와 Components(`48:4483`) 노드를 REST API 로 받아 저장소 밖 캐시(`~/ds-figma-cache`)에 두었다.
 - 컴포넌트 기준 시트: Screens 캔버스의 `Frame 204`(`376:6407`). 디자이너가 만든 컴포넌트 시트다(버튼 상태 행렬, Toggle, Check, Tag, Input field, Cards, Thumbnail, List header, List item, Page header, Tab, Dialog). 노드 ID 가 화면 프레임(`1:xxxx`)보다 늦어 화면보다 새 정리본으로 본다 [I]. `audit/frame-index.json` 에는 없다.
 - 단위는 pt. 기준 화면 폭은 375pt 다. 실기기(iPhone 12, 390pt)에서는 좌우 여백을 유지하고 내용 폭이 늘어난다.
@@ -89,7 +89,7 @@ Figma 의 표면·캡슐·아이콘 선은 채움과 같은 색의 브러시 선
 명세 규칙:
 
 1. **레이아웃 크기는 노드 크기다.** 펠트 가장자리는 레이아웃 바깥으로 그린다(`overlay`/`background` 의 음수 패딩). 행 높이, 간격, 히트 영역은 노드 값을 따른다.
-2. **펠트는 공용 효과 하나로 그린다.** 화면 코드가 직접 그리지 않는다(상위 결정 2026-11-15). 표면·캡슐 컴포넌트가 `FeltSurface(color, cornerRadius, brushWidth, shadow)` 값 하나로 적용한다. 제안 구현은 9-slice 타일이다. 흩뿌림 알고리즘으로 스타일마다 한 번 래스터화해 캐시하고 가운데를 타일로 늘린다 [D-28, 승인 대기]. 프로토타입: `ParentodoTests/RenderTests/FeltEdgePrototypeRenderTests.swift`.
+2. **펠트는 공용 효과 하나로 그린다.** 화면 코드가 직접 그리지 않는다(상위 결정 2026-11-15). 표면·캡슐 컴포넌트가 `FeltSurface(color, cornerRadius, brushWidth, shadow)` 값 하나로 적용한다. 구현은 9-slice 타일이다. 흩뿌림 알고리즘으로 스타일마다 한 번 래스터화해 캐시하고 가운데를 타일로 늘린다. 바깥 점은 거리에 따라 옅어지고, 그림자는 펠트 모양을 따라 드리운다 [D D-28]. 프로토타입: `ParentodoTests/RenderTests/FeltEdgePrototypeRenderTests.swift`.
 3. 컴포넌트별 브러시 폭은 각 컴포넌트 표의 "펠트" 열을 따른다.
 4. Frame 204 의 버튼·토글·체크·입력 필드에는 브러시가 없다. 화면 프레임에는 있다. 상위 결정(2026-11-15)에 따라 화면 프레임의 펠트를 따른다. 따라서 캡슐 버튼에도 펠트를 적용한다.
 
@@ -103,8 +103,8 @@ hex 는 라이트 모드 값이다. 앱은 라이트 고정이다 [D D-21]. "PNG
 |------|------|-----------|---------|------|-----------|
 | `ink.heading` | `#616161` | `#616161` | `#616161` (`color.title`, `color.setting.row.text`, `color.percent`) | — | 페이지 제목, 설정 행·섹션 제목, 상태 수치, 폼 섹션 라벨, 다이얼로그 세로 버튼 라벨 |
 | `ink.body` | `#7D6E6A` | `#7D6E6A` | `#7D6E6A` (`color.row.text`, `color.grey.capsule.label`, `color.dialog.title`) | — | 할 일 행, 목록 섹션 제목, 카드 제목·설명, 다이얼로그 제목·본문, 회색 캡슐 라벨, 칩 라벨 |
-| `ink.secondary` | `#666666` | `#9E9E9E`, `#C4C4C4`, `#737373` | `#9E9E9E` (`color.segment.label`, `color.status.sub`, `color.field.placeholder`), `#C4C4C4` (`color.section.date`) | D-08 | 플레이스홀더, 보조 문구, 섹션 날짜·개수, 세그먼트 비선택 라벨, 태그 글자 |
-| `ink.onPrimary` | `#242424` | `#FFFFFF` | — | D-01 (캡슐). 세그먼트·칩은 [I] 확장 제안 | 핑크 캡슐 라벨, 선택된 세그먼트·칩 라벨 |
+| `ink.secondary` | `#666666` | `#9E9E9E`, `#C4C4C4`, `#737373` | `#9E9E9E` (`color.segment.label`, `color.status.sub`, `color.field.placeholder`), `#C4C4C4` (`color.section.date`) | D-08 | 플레이스홀더, 보조 문구, 섹션 날짜·개수, 세그먼트 비선택 라벨, 헤더 아이콘 선 (D-31) |
+| `ink.onPrimary` | `#242424` | `#FFFFFF` | — | D-01 (캡슐), D-30 (세그먼트·칩) | 핑크 캡슐 라벨, 선택된 세그먼트·칩 라벨 |
 | `ink.onSuccess` | `#242424` | `#FFFFFF` | — | D-29 | 초록 완료 캡슐 라벨과 체크. 현재 숨김 노드에만 있다 |
 | `ink.accent` | `#C5031A` | `#E64042`, `#FF7171` | `#FF7171` (`color.destructive.label`) | D-07, D-29 | 삭제·해제 라벨, 연분홍 캡슐 라벨 |
 | `ink.hero` | `#503F36` | — | — | D-23 | 로그인 히어로 위 글자 |
@@ -136,7 +136,7 @@ hex 는 라이트 모드 값이다. 앱은 라이트 고정이다 [D D-21]. "PNG
 | 역할 | 채택 | Figma [F] | PNG [M] | 쓰는 곳 |
 |------|------|-----------|---------|---------|
 | `stroke.divider` | `#F5F4ED` 1pt, 안쪽 정렬 | 같음 | `#F5F4ED` (`color.divider`, `geom.status.dividers`) | 행 구분선 |
-| `stroke.control` | `#F7F7F7` 4pt, Oi! 브러시 | 같음. Frame 204 는 `#EAE3E2`/`#EEE8E7` 2pt 직선 | `#F7F7F7` 1.5pt 폭으로 보임 (`color.field.outline`, `color.segment.border`) | 입력 행, 세그먼트, 날짜·옵션 칩, 멤버 카드 테두리 |
+| `stroke.control` | `#F7F7F7` 4pt, Oi! 브러시 | 같음. Frame 204 는 `#EAE3E2`/`#EEE8E7` 2pt 직선 | `#F7F7F7` 1.5pt 폭으로 보임 (`color.field.outline`, `color.segment.border`) | 입력 행, 세그먼트, 날짜·옵션 칩, 멤버 카드 테두리. 1.07:1 은 기록된 차이 (D-34) |
 | `stroke.focus` | `#FFAAAA` 2pt | Frame 204 입력 중 | — | 입력 중 필드 [I: 화면 프레임에 없음] |
 | `stroke.checkOff` | `#DFDADA` 2pt | Frame 204 | — | 꺼진 체크 원 |
 | `stroke.photo` | `#FFFFFF` | 아바타 3~4pt, 사진 타일 1~15pt | — | 사진 테두리. 펠트 브러시 Witch house/Oi! |
@@ -172,7 +172,7 @@ SwiftUI `shadow(radius:)` 에는 Figma blur 의 절반을 넣는다 [I: 두 렌�
 | `body` | 16 / 25.6 | 700 | `ink.body` | 행 제목, 버튼·필드·칩 라벨, 다이얼로그 본문 | 301 + 62 + 55 + 52 |
 | `body.small` | 14 / 22.4 | 700 | `ink.body` | 목록 섹션 제목, 설명, 시간 칩, 설정 섹션 제목 | 225 + 18 |
 | `caption` | 12 / 19.2 | 700 | `ink.body` | 시간 칩의 요일, 멤버 이름 | 51 + 22 |
-| `caption.tag` | 12 / 17.4 | 700 | `ink.body` | 태그 (main 펼침 패널, Frame 204) | 10 |
+| `caption.tag` | 12 / 17.4 | 700 | `ink.heading` [D D-33] | 태그 (main 펼침 패널, Frame 204) | 10 |
 
 - 줄 높이: Figma 줄 높이는 글자 크기의 1.2~1.6 배다. 현재 `DSFontConfig.swiftUIFont` 는 줄 높이를 무시한다. 구현은 `lineSpacing = 줄 높이 − UIFont(name:size:).lineHeight` 로 맞춘다 [I: 폰트 고유 줄 높이를 이 문서에서 재지 않았다].
 - 글자 간격은 모두 0 이다 [F].
@@ -257,7 +257,7 @@ Figma auto-layout 의 gap 과 padding 빈도(보이는 노드) [F `stats spacing
 | 변형 | 기본 채움 / 라벨 | 누름 | 비활성 |
 |------|------------------|------|--------|
 | 핑크 (주 행동) | `fill.primary` / `ink.onPrimary` | `fill.primary.pressed` | `fill.primary.disabled` / `ink.secondary` [D D-25] |
-| 연분홍 (보조 강조) | `fill.mutedWarm` / `ink.accent` [D D-29] | `fill.mutedWarm.pressed` | 30% 불투명 |
+| 연분홍 (보조 강조) | `fill.mutedWarm` / `ink.accent` [D D-29] | `fill.mutedWarm.pressed`, 라벨 그대로 4.36:1 허용 [D D-35] | 30% 불투명 |
 | 핑크 외곽선 | 투명 + `fill.primary` 2pt 안쪽 선 / `ink.accent` | 선 `#F46969` | 30% |
 | 핑크 텍스트 | 투명 / `ink.accent` | `fill.mutedWarm.pressed` 채움 | 30% |
 | 회색 (보조) | `fill.muted` / `ink.body` (다이얼로그는 `ink.heading`, 「いいえ」는 `ink.secondary`) | `fill.mutedWarm.pressed` [I] | 30% |
@@ -285,11 +285,11 @@ Figma auto-layout 의 gap 과 padding 빈도(보이는 노드) [F `stats spacing
 
 | 변형 | 노드 [F] | 반경 | padding | 채움 | 글자 | 펠트 |
 |------|----------|------|---------|------|------|------|
-| 태그 (main 펼침 패널) | 36x25, 48x25 (내용 폭) | 8 | 위아래 4, 좌우 6 | `fill.tag` | `caption.tag` `ink.body` | Shoegaze 3 |
+| 태그 (main 펼침 패널) | 36x25, 48x25 (내용 폭) | 8 | 위아래 4, 좌우 6 | `fill.tag` | `caption.tag` `ink.heading` [D D-33] | Shoegaze 3 |
 | 태그 (Frame 204) | 같음 | 8 | 같음 | `fill.mutedWarm` | 같음 | 없음 |
 
 - 화면 프레임은 `#FFF0EE` 태그를 쓴다. 이를 채택한다.
-- 대비: `#7D6E6A` 는 `#FFF0EE` 위 4.40:1, `#F5F1EF` 위 4.34:1 로 4.5:1 에 조금 못 미친다. 12pt 굵은 글자는 WCAG 의 큰 글자(14pt 굵게)가 아니다. `ink.heading`(`#616161`)이면 5.59:1 이다. 결정 전까지 `#7D6E6A` 를 두고 불일치 기록 13번에 남긴다.
+- 대비: Figma 글자 `#7D6E6A` 는 `#FFF0EE` 위 4.40:1, `#F5F1EF` 위 4.34:1 이다. 그래서 `ink.heading`(`#616161`, 5.59:1 / 5.52:1)을 쓴다 [D D-33].
 - 28x16 r4 `#F8F6EC` 태그(10/14.5)는 숨김 노드에만 있다.
 
 ### 6.4 목록 섹션 헤더
@@ -347,7 +347,7 @@ PNG: 추가 아이콘 `#FFAAAA` [M `color.add.icon`], 설정은 `#FFC8C8` [M `co
 |------|----------|------|------|------|
 | 시간 칩 (main 행) | 41x24 이상 (padding 0/8/2/8) | 캡슐 | `fill.muted`, `body.small` 시간, 날짜가 있으면 `body` 날짜 + `caption` 요일 + `body.small` 시간 (간격 4) | 펠트 19. PNG 보이는 크기 52x38 [M `geom.chip.time`] |
 | 날짜 칩 (Guide 상세) | 117x24 이상 | 캡슐 | `fill.muted`, `body.small` | 펠트 19 |
-| 날짜·옵션 칩 (신규/편집) | 72x52 (글자 칩은 내용 폭, padding 20~24) | 20 | 기본 `surface.page` + `stroke.control`, 라벨 `body` `ink.secondary`. 선택 `fill.primary` + `ink.onPrimary` [I: D-01 확장 제안. Figma 라벨은 흰색 1.81:1] | 선택 PNG 70x50 `#FFAAAA` [M `geom.chip.date.selected`] |
+| 날짜·옵션 칩 (신규/편집) | 72x52 (글자 칩은 내용 폭, padding 20~24) | 20 | 기본 `surface.page` + `stroke.control`, 라벨 `body` `ink.secondary`. 선택 `fill.primary` + `ink.onPrimary` [D D-30] | 선택 PNG 70x50 `#FFAAAA` [M `geom.chip.date.selected`] |
 | 헤더 칩 (선택 모드) | 72x24, 44x24 | 캡슐 | `fill.muted`, `body.small` `ink.body` | 펠트 19 |
 
 ### 6.9 세그먼트 컨트롤 (상태 기간 선택, 성별, 출생/출산예정)
@@ -357,7 +357,7 @@ PNG: 추가 아이콘 `#FFAAAA` [M `color.add.icon`], 설정은 `#FFC8C8` [M `co
 | 노드 | 327x52, 칸 4개(81.75) 또는 3개(109) [F `1:4808`, `1:4076`] |
 | 반경 | 양끝 칸만 바깥 모서리 20, 안쪽 0 |
 | 칸 | `surface.page`, 테두리 `stroke.control` (각 칸이 자기 테두리를 가진다), 라벨 `body` 가운데 |
-| 선택 | 채움 `fill.primary`, 라벨 `ink.onPrimary` [I: D-01 확장 제안. Figma 라벨은 흰색 1.81:1] |
+| 선택 | 채움 `fill.primary`, 라벨 `ink.onPrimary` [D D-30] |
 | 비선택 라벨 | `ink.secondary` [D D-08] |
 | 비활성 | 전체 30% [F Frame 204] |
 | PNG | 선택 칸 79.5x50 `#FFAAAA` [M `geom.segment.selected`]. 테두리는 1.5pt `#F7F7F7`~`#F8F8F8` 로 보인다 [M `color.segment.border`] |
@@ -371,7 +371,7 @@ PNG: 추가 아이콘 `#FFAAAA` [M `color.add.icon`], 설정은 `#FFC8C8` [M `co
 | 배치 | padding 위 12, 좌우 28, 아이콘 칸 36x36, 간격 42 |
 | 아이콘 | 선 4 `fill.primary` (Oi! 펠트). 글리프 약 25x22 [M `geom.tab.icon.active`: 잉크 28x24] |
 | 상태 | 활성 불투명 100%, 비활성 40% (흰 바탕에서 `#FFDDDD` 로 보임 [M `color.tab.inactive`]) |
-| 라벨 | Figma 탭에는 글자가 없다. 보이는 라벨을 빼고 접근성 라벨만 두자는 제안 [I: 결정 대기. 현재 앱은 라벨을 보인다] |
+| 라벨 | 보이는 라벨 없음. 탭마다 지금의 라벨 문구를 접근성 라벨로 유지한다 [D D-32] |
 | 탭 | Home, Guides, Status, Settings 4개 [D D-22] |
 
 ### 6.11 내비게이션 헤더 (92pt 제목 바)
@@ -379,7 +379,7 @@ PNG: 추가 아이콘 `#FFAAAA` [M `color.add.icon`], 설정은 `#FFC8C8` [M `co
 | 변형 | 구성 [F] |
 |------|----------|
 | 기본 | 375x92 `surface.page`, 펠트 16. padding 위 32, 좌우 24. 제목 `title.page` `ink.heading` 왼쪽, y=50 |
-| 액션 | 오른쪽에 36x36 아이콘 버튼 묶음(간격 8). 아이콘 선 4 `#9E9E9E` [F]. `#666666` 으로 올리자는 제안 [I: D-08 은 글자만 다룬다. 아이콘 대비 3:1 은 `#9E9E9E` 가 2.68:1 로 미달] |
+| 액션 | 오른쪽에 36x36 아이콘 버튼 묶음(간격 8). 아이콘 선 4 `#666666` [D D-31]. Figma 는 `#9E9E9E`(2.68:1) |
 | 뒤로 | 왼쪽 32x32 흰 원(펠트 12) + 7x14 꺾쇠 `ink.body` 선 4. 사진 위에서는 `shadow.floatingButton` 을 더한다 [F `1:4182` Frame 149]. 가운데에 아바타 + 이름 |
 | 선택 모드 | 제목 「0個選択」 + 오른쪽 헤더 칩 2개(6.8), 간격 16 |
 
@@ -432,7 +432,7 @@ Frame 204 의 Dialog(310x351 r16)는 화면 다이얼로그와 다르다. 화면
 
 | 항목 | 값 |
 |------|----|
-| 한 줄 | 327x52, 반경 20, 채움 없음, `stroke.control` (펠트 4). padding 좌우 24. 플레이스홀더 `body` `ink.secondary` 가운데 [F `1:5041`, `1:4076`] |
+| 한 줄 | 327x52, 반경 20, 채움 없음, `stroke.control` (펠트 4). padding 좌우 24. 플레이스홀더 `body` `ink.secondary` 가운데 [F `1:5041`, `1:4076`]. 모든 입력 행은 보이는 라벨 또는 플레이스홀더를 가진다. 테두리 1.07:1 은 1.4.11 미달로 기록된 차이다 [D D-34] |
 | 여러 줄 | 327x152, 반경 20, padding 24, 글자 왼쪽 위 [F Frame 204] |
 | 입력 중 | 테두리 `stroke.focus`, 글자 `ink.input`, 커서 `fill.primary` 1.5x20 [F Frame 204] |
 | 오류 | Figma 정의 없음. 현재 코드의 `#C5031A` 2pt 테두리를 유지한다 [I] |
@@ -481,7 +481,13 @@ Figma 정의가 없다 [I]. main 상단 62pt 배너(`Frame 67`, 348x62 r16)는 �
 | 연분홍 캡슐 라벨 `#E64042` | `#C5031A` | D-29 |
 | 완료 캡슐 라벨 `#FFFFFF` (숨김 노드) | `#242424` | D-29 |
 | 비활성 핑크 캡슐 30% 불투명 | `#E3E3E3` + `#666666` | D-25 |
-| 펠트 가장자리 | 공용 효과 하나로 구현 | D-28 |
+| 펠트 가장자리 | 캐시한 9-slice 타일 공용 효과 | D-28 |
+| 선택 세그먼트·칩 라벨 `#FFFFFF` | `#242424` | D-30 |
+| 헤더 아이콘 선 `#9E9E9E` | `#666666` | D-31 |
+| 탭 라벨 (Figma 없음, 앱은 보임) | 아이콘만, 접근성 라벨 유지 | D-32 |
+| 태그 글자 `#7D6E6A` | `#616161` | D-33 |
+| 입력 테두리 `#F7F7F7` (1.07:1) | 유지, 라벨·플레이스홀더 필수 | D-34 |
+| 누름 상태 강조 라벨 4.36:1 | 허용 | D-35 |
 
 ## 9. 코드 매핑
 
@@ -610,5 +616,5 @@ Figma 정의가 없다 [I]. main 상단 62pt 배너(`Frame 67`, 348x62 r16)는 �
 | 10 | 글꼴 크기 44/48 | D-06 스케일 밖 | 표시용 예외로 허용 | Figma 사용처 3곳 |
 | 11 | 생성기 경로 | D-21 본문: `scripts/generate-tokens.js`, `scripts/preflight/checks.sh` | `scripts/tools/generate-tokens.js`, `scripts/verify/preflight/checks.sh` | 현재 저장소 |
 | 12 | D-08 의 이름 | "grey 900 `#666666`" | 램프에서 `#666666` 은 grey 638, 900 은 `#242424` | `design-tokens.md` 1절. 값은 그대로 `#666666` |
-| 13 | 태그 대비 | `#7D6E6A` / `#FFF0EE` 4.40:1 (Frame 204 `#F5F1EF` 4.34:1) | 결정 필요. 후보 `#616161` 5.59:1 | 6.3 |
-| 14 | 입력 테두리 대비 | `#F7F7F7` 테두리는 흰 바탕과 1.07:1 | Figma 값 유지 | 비텍스트 대비(3:1) 미달. 결정 후보 [I] |
+| 13 | 태그 대비 | `#7D6E6A` / `#FFF0EE` 4.40:1 (Frame 204 `#F5F1EF` 4.34:1) | `#616161` 5.59:1 | D-33 |
+| 14 | 입력 테두리 대비 | `#F7F7F7` 테두리는 흰 바탕과 1.07:1 | Figma 값 유지, 라벨·플레이스홀더 필수 | D-34. 1.4.11 미달을 기록된 차이로 둔다 |
