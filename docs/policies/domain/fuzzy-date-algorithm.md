@@ -38,7 +38,7 @@ Custom Todo의 확정 window는 인증된 `resolveCustomTodoWindow` callable이 
 3. 서버는 활성 Parent와 대상 Member를 검증하고 window를 계산한 뒤, 행위자·대상·window·만료 시각을 묶은 영수증을 쓴다. 이 새 경로에서 resolver는 Todo 문서를 직접 쓰지 않는다.
 4. 클라이언트 트랜잭션은 영수증과 일치하는 window로 Todo 문서를 Rules 아래에서 생성한다. 영수증이 없거나 만료되면 서버 재계산을 요청한다.
 
-구형 클라이언트 호환을 위해 `createCustomTodos` callable은 계속 배포되어 있으며, 이 경로는 서버가 Todo 문서를 직접 생성한다. 현재 iOS는 이 callable을 사용하지 않는다. selection 없이 전달된 예전 고정 window payload도 구형 callable에서만 호환되며, 이 legacy window의 precision은 `day | week | month`다.
+구형 클라이언트 호환을 위해 `createCustomTodos` callable은 계속 배포되어 있으며, 이 경로는 서버가 Todo 문서를 직접 생성한다. 현재 iOS는 이 callable을 사용하지 않는다. selection 없이 전달된 예전 고정 window payload도 구형 callable에서만 호환되며, 이 legacy window의 precision은 `day | week | month`다. 현재 클라이언트가 `selection` 없이 큐에 남은 예전 Custom Todo 생성 작업을 배출하면 `resolveCustomTodoWindow`는 `invalid_selection`으로 거부한다(`functions/test/custom-todos.test.js`). 이 오류는 재시도하지 않으므로 작업은 거부 상태가 되고 홈 오류 알림으로 보고되며, Todo는 만들어지지 않는다. 이런 작업은 `selection` 도입 이전(2026-11-06 이전)의 `dev/build` TestFlight 빌드에서만 생길 수 있다. 서버가 window를 소유한다는 계약을 지키기 위해 클라이언트 window로 selection을 추정하지 않는다.
 
 `selection`은 `{ kind: today | tomorrow | thisWeek | nextWeek | month, year?, month?, portion?: all | early | mid | late | date, day? }`다. 서버는 입력을 검증한 뒤 다음 값을 도출한다.
 
@@ -61,7 +61,7 @@ Custom Todo의 확정 window는 인증된 `resolveCustomTodoWindow` callable이 
 - `selection`과 클라이언트 미리보기 `windowStart`/`windowEnd`/`precision`을 함께 보내면 서버 계산 결과와 일치해야 한다. 아니면 `invalid_selection_window`를 반환한다.
 - `dueAt`은 day 정밀도에서만 허용된다.
 
-소스는 `functions/src/lifecycle-selection.js`, `functions/src/custom-todos.js`, `functions/src/index-todos.js`, `functions/test/custom-todos.test.js`, iOS 배출 경로 `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryOperationTransactions.swift`, callable 계약 `parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIClientRepository.swift`, payload 경로 `parentodo-ios/Parentodo/Sources/Models/TodoMutationOperation+Persistence.swift`다. `DateSelection.resolve`는 현재 미리보기와 legacy queued payload 디코딩에 사용된다.
+소스는 `functions/src/lifecycle-selection.js`, `functions/src/custom-todos.js`, `functions/src/index-todos.js`, `functions/test/custom-todos.test.js`, iOS 배출 경로 `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryOperationTransactions.swift`, callable 계약 `parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIClientRepository.swift`, payload 경로 `parentodo-ios/Parentodo/Sources/Models/TodoMutationOperation+Persistence.swift`다. `DateSelection.resolve`는 입력 화면과 Siri 캡처의 미리보기에만 사용된다. 작업 큐 배출 경로는 이를 호출하지 않는다.
 
 ## Guide 규칙 계산
 
