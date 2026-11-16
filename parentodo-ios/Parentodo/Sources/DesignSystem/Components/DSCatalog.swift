@@ -9,7 +9,6 @@ import SwiftUI
 // - a new `struct DS...: View` that no specimen draws fails `scripts/verify/check-ds-catalog.sh`.
 // Debug only: the catalog exists for previews and tests.
 
-/// One rendered state of one component.
 struct DSSpecimen: Identifiable, Sendable, CustomStringConvertible {
     enum Rendering: Sendable {
         /// The component a screen uses, state driven by the environment.

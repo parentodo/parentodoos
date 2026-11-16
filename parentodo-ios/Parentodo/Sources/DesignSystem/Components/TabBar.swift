@@ -4,13 +4,6 @@ import SwiftUI
 // bar hidden, or a switch) and places the bar with `.safeAreaInset(edge: .bottom, spacing: 0)`.
 // Icons only. Each tab is a `Button` that keeps today's label as its accessibility label and
 // the caller's identifier, so `app.buttons["tab-home"]` still finds it.
-//
-//   extension MainTab: DSTabItem {          // in Views/Main, not DesignSystem
-//       var icon: Image { ... }
-//       var accessibilityLabel: String { title }
-//       var accessibilityIdentifier: String { "tab-\(slug)" }
-//   }
-//   DSTabBar(selection: $appState.selectedTab, tabs: MainTab.allCases)
 
 /// What the bar needs from each tab. The caller's enum conforms once.
 protocol DSTabItem: Hashable {

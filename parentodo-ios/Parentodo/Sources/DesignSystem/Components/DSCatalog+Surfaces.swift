@@ -10,7 +10,6 @@ private struct CatalogMember: Identifiable {
 }
 
 private extension DSCatalog {
-    /// A stand-in for a member photo.
     static var photo: some View { Rectangle().fill(DSColor.fillMutedWarm) }
 
     static var pageWidth: CGFloat { DSComponentWidth.pageContent }

@@ -3,13 +3,6 @@ import SwiftUI
 // Spec §6.13. The dialog is a value, and showing it is `.dsModal(_:)` with an optional: nil
 // hides it. The caller's state decides, and each action's `perform` clears that state.
 //
-//   content.dsModal(viewModel.pendingDelete.map { member in
-//       DSModal(title: "削除しますか", message: member.name, actions: [
-//           DSRoleAction(.cancel, DSAction("いいえ", accessibilityIdentifier: "setting-dialog-cancel") { ... }),
-//           DSRoleAction(.destructive, DSAction("削除", accessibilityIdentifier: "setting-dialog-confirm") { ... })
-//       ])
-//   })
-//
 // The layout is derived, never passed: exactly two actions and no destructive one sit side by
 // side in a 290 card (109x52 each). Anything else stacks in a 300 card (252x52 each). A list
 // body (rows of §6.6, 252 wide) forces the stacked layout.

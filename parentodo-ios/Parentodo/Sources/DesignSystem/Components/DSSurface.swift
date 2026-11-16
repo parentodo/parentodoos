@@ -46,7 +46,6 @@ struct DSSurface: Equatable, Sendable {
     let edge: Edge?
     let shadow: DSShadowRole?
 
-    // fileprivate: a screen cannot build an ad hoc surface, it takes a recipe below.
     fileprivate init(shape: Shape, fill: Color?, edge: Edge? = nil, shadow: DSShadowRole? = nil) {
         self.shape = shape
         self.fill = fill

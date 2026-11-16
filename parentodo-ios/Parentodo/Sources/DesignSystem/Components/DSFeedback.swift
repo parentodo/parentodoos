@@ -2,15 +2,6 @@ import SwiftUI
 
 // Spec §6.17 empty state and §6.18 toast. Neither owns a timer or presentation state: the
 // caller decides when each exists. The toast posts the VoiceOver announcement when it appears.
-//
-//   DSEmptyState(title: "やることはありません", message: "ガイドから追加できます",
-//       action: DSAction("ガイドを見る", accessibilityIdentifier: "home-empty-guides") { ... })
-//
-//   content.dsToast(undoPrompt.map { prompt in
-//       DSToast(message: "「\(prompt.todoTitle)」を完了しました",
-//           action: DSAction("元に戻す", accessibilityIdentifier: "todo-completion-undo-button") { ... },
-//           dismiss: DSAction("閉じる", accessibilityIdentifier: "todo-completion-undo-dismiss") { ... })
-//   })
 
 /// Centred, 36 below the header: title, message 12 below, and one L pink capsule 24 below that.
 /// Never `ContentUnavailableView`.

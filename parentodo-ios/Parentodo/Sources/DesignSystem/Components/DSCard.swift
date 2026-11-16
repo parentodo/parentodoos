@@ -4,12 +4,6 @@ import SwiftUI
 // member card. It holds no selection state and has no action: an interactive card is wrapped
 // in a `Button` by the caller, who also owns the accessibility identifier.
 //
-//   DSCard(.section) { ForEach(todos) { DSListRow(...) } }
-//   DSCard(.content) { GuideCardBody(guide) }
-//   Button { toggle(member) } label: { DSCard(.memberSelection(isSelected: picked)) { ... } }
-//       .buttonStyle(DSFlatButtonStyle()).accessibilityIdentifier("child-select-\(id)")
-//   DSCard(.childCount(isSelected: count == 2)) { PhotoBackground() }
-//
 // Disabled comes from `.disabled(_:)` and dims a member card to `DSOpacity.disabled`.
 
 enum DSCardKind: Equatable, Sendable {

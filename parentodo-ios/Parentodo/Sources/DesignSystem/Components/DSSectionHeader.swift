@@ -2,13 +2,6 @@ import SwiftUI
 
 // Spec §6.4. Every right-side control of the three header rows is a case of `Accessory`, so
 // the render matrix enumerates them and a screen cannot invent another.
-//
-//   DSSectionHeader("今日", detail: "11/15", style: .card,
-//       accessory: .add(DSAction("追加", accessibilityIdentifier: "home-add-today") { add() }))
-//   DSSectionHeader("リスケ", detail: "3", style: .reschedule,
-//       accessory: .disclosure(isExpanded: isOpen, DSAction("リスケ", accessibilityIdentifier: "home-reschedule") { ... }))
-//   DSSectionHeader("家族", style: .setting,
-//       accessory: .add(DSAction("家族を追加", accessibilityIdentifier: "setting-family-add") { ... }))
 
 struct DSSectionHeader: View {
     enum Style: CaseIterable, Sendable {

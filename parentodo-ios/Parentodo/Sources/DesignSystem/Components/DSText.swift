@@ -27,7 +27,6 @@ enum DSTextRole: CaseIterable, Sendable {
         }
     }
 
-    /// The Dynamic Type curve the role scales on.
     var textStyle: Font.TextStyle {
         switch self {
         case .displayValue, .displayBrand, .displayBrandLarge: .largeTitle
@@ -73,7 +72,6 @@ enum DSInk: CaseIterable, Sendable {
 
 /// Type metrics of one role at one content size.
 struct DSTextMetrics: Equatable {
-    /// Scaled point size of the face.
     let pointSize: CGFloat
     /// Figma line height (size x multiplier), scaled.
     let lineHeight: CGFloat

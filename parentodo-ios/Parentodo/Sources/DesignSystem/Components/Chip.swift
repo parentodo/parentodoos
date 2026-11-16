@@ -3,13 +3,6 @@ import SwiftUI
 // Spec §6.8 chips and §6.3 tag. A chip is static when `action` is nil and a button otherwise.
 // Selection comes from the caller as a value, and the chip never stores it. Disabled comes
 // from `.disabled(_:)` and dims the whole chip to `DSOpacity.disabled`.
-//
-//   DSChip(.time(time: "9:00", date: "11/15", weekday: "土"), accessibilityIdentifier: "todo-row-time-\(id)")
-//   DSChip(.option("男の子", isSelected: gender == .boy), accessibilityIdentifier: "child-gender-boy") {
-//       gender = .boy
-//   }
-//   DSChip(.header("全選択"), accessibilityIdentifier: "home-select-all") { selectAll() }
-//   DSTag("毎週")
 
 struct DSChip: View {
     enum Kind: Equatable, Sendable {
@@ -50,7 +43,6 @@ struct DSChip: View {
 }
 
 extension DSChip.Kind {
-    /// The words a screen reader speaks for the whole chip.
     var accessibilityLabel: String {
         switch self {
         case let .time(time, date, weekday): [date, weekday, time].compactMap { $0 }.joined(separator: " ")

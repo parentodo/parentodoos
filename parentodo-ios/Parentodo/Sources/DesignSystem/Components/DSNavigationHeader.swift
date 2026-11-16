@@ -2,16 +2,6 @@ import SwiftUI
 
 // Spec §6.11. A 92pt `surface.page` bar: 32 above, 24 on each side, a 36pt row with a leading
 // control, the title and trailing controls. Icon glyphs are `ink.secondary` (#666666, D-31).
-//
-//   DSNavigationHeader(title: "ホーム", trailing: .icons([
-//       DSIconAction(icon: Image("select"), action: DSAction("選択", accessibilityIdentifier: "home-select") { ... }),
-//       DSIconAction(icon: Image("filter"), action: DSAction("フィルター", accessibilityIdentifier: "home-filter") { ... })
-//   ]))
-//   DSNavigationHeader(title: "3個選択", trailing: .chips([
-//       DSAction("全選択", accessibilityIdentifier: "home-select-all") { ... },
-//       DSAction("キャンセル", accessibilityIdentifier: "home-select-cancel") { ... }
-//   ]))
-//   DSNavigationHeader(person: member.name, avatar: AnyView(avatar), leading: .back(DSAction("戻る", ...) { ... }))
 
 struct DSNavigationHeader: View {
     enum Title {

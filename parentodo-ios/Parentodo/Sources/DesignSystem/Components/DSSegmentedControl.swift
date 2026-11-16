@@ -3,11 +3,6 @@ import SwiftUI
 // Spec §6.9. 52 tall, fills the proposed width, cells of equal width. Selection is a binding.
 // Selected cell: `fill.primary` with `ink.onPrimary` (D-30). Others: `ink.secondary` (D-08).
 // Disabled comes from `.disabled(_:)` and dims the whole control to `DSOpacity.disabled`.
-//
-//   DSSegmentedControl(selection: $period, segments: [
-//       DSSegment(.week, title: "週", accessibilityIdentifier: "status-period-week"),
-//       DSSegment(.month, title: "月", accessibilityIdentifier: "status-period-month")
-//   ])
 
 struct DSSegment<Value: Hashable> {
     let value: Value

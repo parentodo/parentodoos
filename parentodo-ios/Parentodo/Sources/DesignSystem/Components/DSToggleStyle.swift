@@ -4,11 +4,6 @@ import SwiftUI
 // supplies only the look. The label is never drawn: a row shows its own title, and the label
 // is what VoiceOver speaks.
 //
-//   Toggle("期間表示", isOn: $showsPeriod).toggleStyle(.dsSwitch).labelsHidden()
-//       .accessibilityIdentifier("setting-period-display-toggle")
-//   Toggle(todo.title, isOn: selectionBinding(todo)).toggleStyle(.dsCheck).labelsHidden()
-//       .accessibilityIdentifier("todo-row-select-\(todo.id)")
-//
 // Off, on and disabled are the toggle's `isOn` and the environment's `isEnabled`. The 24pt
 // tracks are tappable from a 44pt square around them.
 

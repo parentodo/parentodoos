@@ -3,13 +3,6 @@ import SwiftUI
 // Spec §6.16, D-34. A text input row with a label above, a placeholder, or both. Text and
 // focus-independent state come in as parameters; the caller passes the identifier.
 //
-//   DSTextField(.titled("お名前", placeholder: "ハル"), text: $name,
-//               accessibilityIdentifier: "onboarding-parent-name")
-//   DSTextField(.placeholder("メモ"), text: $memo, lines: .multiple, accessibilityIdentifier: "new-edit-memo")
-//   DSTextField(.titled("メール"), text: $email, validation: isValid ? .valid : .invalid,
-//               accessibilityIdentifier: "login-email")
-//       .keyboardType(.emailAddress)
-//
 // D-34 in the type: `Title` has no case without a visible label or placeholder, so such a
 // field cannot be written. The one thing the type cannot rule out is an empty string.
 

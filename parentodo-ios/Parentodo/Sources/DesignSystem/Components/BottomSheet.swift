@@ -4,14 +4,6 @@ import SwiftUI
 // the detents. `DSBottomSheet` is the sheet's root view. It sets the chrome (top radius 36, the
 // page or cream ground, no drag handle) and pins an optional `DSActionBar`.
 //
-//   .sheet(item: $editing) { todo in
-//       DSBottomSheet(actions: [
-//           DSRoleAction(.secondary, DSAction("戻る", accessibilityIdentifier: "dual-back") { ... }),
-//           DSRoleAction(.primary, DSAction("保存", accessibilityIdentifier: "dual-next") { ... })
-//       ]) { NewEditForm(todo: todo) }
-//   }
-//   .sheet(isPresented: $showLogin) { DSBottomSheet(background: .cream) { LoginSheetBody() } }   // D-23
-//
 // `DSActionBar` is also used on its own: `.safeAreaInset(edge: .bottom, spacing: 0) { DSActionBar(...) }`.
 
 enum DSSheetBackground: CaseIterable, Sendable {
@@ -29,7 +21,6 @@ enum DSSheetBackground: CaseIterable, Sendable {
 }
 
 struct DSBottomSheet<Content: View>: View {
-    /// Top corners of every sheet.
     static var topRadius: CGFloat { DSRadius.surface }
 
     private let background: DSSheetBackground

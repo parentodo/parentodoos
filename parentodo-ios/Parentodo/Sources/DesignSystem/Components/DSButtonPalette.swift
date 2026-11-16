@@ -7,8 +7,6 @@ import SwiftUI
 // - D-25: disabled pink is its own paint (fill.primary.disabled, ink.secondary, full opacity).
 //   Every other variant dims its resting paint to `DSOpacity.disabled`.
 // - D-01: the pink label is ink.onPrimary, never white.
-//
-// `DSButtonPaint`'s init is fileprivate, so no other file can make a paint.
 
 struct DSButtonPaint: Equatable {
     let fill: Color?

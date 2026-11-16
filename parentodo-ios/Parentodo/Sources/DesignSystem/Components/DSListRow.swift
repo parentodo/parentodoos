@@ -4,13 +4,6 @@ import SwiftUI
 // slot, the title, and a trailing slot, then a 1pt `stroke.divider` across the full width. The
 // caller fills the slots: an avatar, a selection check, a time chip, a grey capsule, a toggle,
 // a count with a chevron. The row holds no selection state.
-//
-//   DSListRow("予防接種", style: .todo) {
-//       DSAvatar(size: .row) { FeltDollAvatar(style: member.avatarStyle) }
-//   } trailing: {
-//       DSChip(.time(time: "9:00"), accessibilityIdentifier: "todo-row-time-\(todo.id)")
-//   }
-//   DSListRow("ママ", style: .setting) { DSButton("編集", variant: .grey, size: .row, ...) { ... } }
 
 enum DSListRowStyle: CaseIterable, Sendable {
     /// Main todo row. Title `body` in `ink.body`.

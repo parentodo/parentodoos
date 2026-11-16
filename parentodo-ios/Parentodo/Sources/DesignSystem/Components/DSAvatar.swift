@@ -4,12 +4,6 @@ import SwiftUI
 // Each component owns its clip, the `fill.avatarPlaceholder` ground, the white border and the
 // badge. The picture sits inside the border, so a size is the outer diameter.
 //
-//   DSAvatar(size: .row) { FeltDollAvatar(style: member.avatarStyle) }
-//   DSAvatar(size: .card, badge: isPicked ? .regular : nil) { photo }
-//   DSAvatar(size: .row)                                  // no photo: the placeholder ground
-//   DSAvatarStack(members) { member in FeltDollAvatar(style: member.avatarStyle) }
-//   DSThumbnail(size: .guide) { guideIcon }
-//
 // Avatars are hidden from VoiceOver: the row or card title names the member.
 
 enum DSAvatarSize: CaseIterable, Sendable {

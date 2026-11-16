@@ -5,9 +5,6 @@ import SwiftUI
 //
 // A value that fits a generated namespace extends it. When the generator later emits the same
 // name the build stops with "invalid redeclaration": delete the line here, no call site changes.
-//
-// Values that follow from other names are not stored. The dialog buttons are
-// (dialogHorizontal - 3 x space24) / 2 = 109 and dialogVertical - 2 x space24 = 252.
 
 extension DSControlHeight {
     /// §6.1 M capsule, 80x44.

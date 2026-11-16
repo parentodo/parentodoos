@@ -3,12 +3,6 @@ import SwiftUI
 // The only capsule button (spec §6.1, §6.2). Variant picks colors, Size picks metrics, the
 // init picks the content shape. Disabled comes only from `.disabled(_:)`, and colors only
 // from `DSButtonPalette`: there is no color parameter.
-//
-//   DSButton("次へ", accessibilityIdentifier: "dual-next") { onNext() }
-//       .disabled(!canAdvance)
-//   DSButton("解除", variant: .greyAccent, size: .row, accessibilityIdentifier: "member-unassign") { ... }
-//   DSButton(icon: Image("calendar"), accessibilityLabel: "日付", variant: .grey, size: .small,
-//            accessibilityIdentifier: "todo-row-calendar") { ... }
 
 struct DSButton: View {
     /// Spec §6.1 variants. Flat, so `allCases` drives the render matrix.
