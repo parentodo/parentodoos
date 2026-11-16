@@ -23,6 +23,9 @@ const rgbChannels = (hex) => {
 
 const rgba = (hex) => `${rgbChannels(hex)}, alpha: 1.000`;
 
+// Text, icons and lines carry meaning, so a silent high-contrast default would hide a regression.
+const FOREGROUND = /^(icon|ink|stroke)\./;
+
 function colorIndex(tokens) {
   const index = new Map();
   for (const entry of tokens.color.flat()) {
@@ -44,6 +47,12 @@ function renderColorEntry(e, index) {
     return `  /// ${e.token} -> ${e.alias}\n  public static let ${name} = ${swiftName(e.alias)}`;
   }
   if (e.light === undefined) throw new Error(`color '${e.token}' needs light or alias`);
+  if (FOREGROUND.test(e.token) && e.highLight === undefined) {
+    throw new Error(
+      `foreground color '${e.token}' needs an explicit highLight (Increase Contrast value); ` +
+        "write the light value again if it must not change",
+    );
+  }
   const dark = e.dark ?? e.light;
   const highLight = e.highLight ?? e.light;
   return (

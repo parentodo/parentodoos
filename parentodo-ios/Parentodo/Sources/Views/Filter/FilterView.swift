@@ -119,7 +119,7 @@ struct FilterRow<Icon: View>: View {
 
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .symbolFont(22)
-                    .foregroundColor(isSelected ? DSColor.fillPrimary : .gray.opacity(0.3))
+                    .foregroundColor(isSelected ? DSColor.iconPrimary : .gray.opacity(0.3))
             }
             .padding(.horizontal, DSSpacing.space20)
             .padding(.vertical, DSSpacing.space12)

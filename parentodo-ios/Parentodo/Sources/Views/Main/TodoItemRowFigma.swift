@@ -113,7 +113,7 @@ struct TodoItemRowFigma: View {
         HStack(spacing: DSSpacing.space12) {
             Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
                 .symbolFont(22)
-                .foregroundColor(isCompleted ? DSColor.fillPrimary : .gray.opacity(0.3))
+                .foregroundColor(isCompleted ? DSColor.iconPrimary : .gray.opacity(0.3))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: HomeViewLayout.compactTextSpacing) {
                 Text(displayTitle ?? todo.title)

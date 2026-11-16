@@ -22,7 +22,7 @@ struct SortSettingsView: View {
                                 Spacer()
                                 if option.key == selectedSortKey {
                                     Image(systemName: "checkmark")
-                                        .foregroundColor(DSColor.fillPrimary)
+                                        .foregroundColor(DSColor.iconPrimary)
                                 }
                             }
                             .contentShape(Rectangle())

@@ -140,13 +140,24 @@ test("every color branches on dark, then increased contrast, then light", () => 
   );
 });
 
-test("dark and highLight default to light", () => {
+test("dark and highLight default to light for a fill role", () => {
   const root = mutatedFixture((tokens) => {
-    tokens.color[2].push({ token: "ink.flat", light: "#336699" });
+    tokens.color[2].push({ token: "fill.flat", light: "#336699" });
   });
   assert.equal(run(["--root", root]).status, 0);
-  const block = readGenerated(root, "DSColor.swift").split("public static let inkFlat")[1].split("})")[0];
+  const block = readGenerated(root, "DSColor.swift").split("public static let fillFlat")[1].split("})")[0];
   assert.equal(block.match(/red: 0\.200, green: 0\.400, blue: 0\.600, alpha: 1\.000/g).length, 3);
+});
+
+test("a foreground role without an explicit highLight fails", () => {
+  for (const token of ["icon.probe", "ink.probe", "stroke.probe"]) {
+    const root = mutatedFixture((tokens) => {
+      tokens.color[2].push({ token, light: "#336699" });
+    });
+    const result = run(["--check", "--root", root]);
+    assert.equal(result.status, 2, `${token} should be refused`);
+    assert.match(result.stderr, new RegExp(`foreground color '${token.replace(".", "\\.")}' needs an explicit highLight`));
+  }
 });
 
 test("shadows generate a DSShadowStyle with the Figma blur as-is", () => {

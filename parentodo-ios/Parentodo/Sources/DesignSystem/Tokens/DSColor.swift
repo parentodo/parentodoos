@@ -203,6 +203,16 @@ extension DSColor {
       return UIColor(red: 0.490, green: 0.431, blue: 0.416, alpha: 1.000)
     }
   })
+  /// icon.primary
+  public static let iconPrimary = Color(uiColor: UIColor { trait in
+    if trait.userInterfaceStyle == .dark {
+      return UIColor(red: 1.000, green: 0.667, blue: 0.667, alpha: 1.000)
+    } else if trait.accessibilityContrast == .high {
+      return UIColor(red: 0.773, green: 0.012, blue: 0.102, alpha: 1.000)
+    } else {
+      return UIColor(red: 1.000, green: 0.667, blue: 0.667, alpha: 1.000)
+    }
+  })
   /// fill.primary
   public static let fillPrimary = Color(uiColor: UIColor { trait in
     if trait.userInterfaceStyle == .dark {

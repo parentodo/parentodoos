@@ -156,7 +156,7 @@ struct GuideImageView: View {
         } else {
             Image(systemName: guide.icon)
                 .symbolFont(size * 0.5)
-                .foregroundColor(DSColor.fillPrimary)
+                .foregroundColor(DSColor.iconPrimary)
                 .frame(width: size, height: size)
                 .background(DSColor.fillPrimary.opacity(0.3))
                 .clipShape(RoundedRectangle(cornerRadius: DSRadius.thumbL))

@@ -226,7 +226,7 @@ struct MemberStatRow: View {
                             .frame(height: 8)
 
                         Capsule()
-                            .fill(DSColor.fillPrimary)
+                            .fill(DSColor.iconPrimary)
                             .frame(width: geo.size.width * progress, height: 8)
                     }
                 }
