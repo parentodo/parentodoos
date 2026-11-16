@@ -79,7 +79,7 @@ struct DSSurfaceTests {
             switch row.surface.edge {
             case let .felt(width):
                 #expect(width == row.felt, "\(row.name) felt width")
-            case let .feltOutline(color, width):
+            case let .feltOutline(color, width, _):
                 #expect(DSRGB(color) == row.outline.map { DSRGB(hex: $0.color) }, "\(row.name) outline color")
                 #expect(width == row.outline?.width, "\(row.name) outline width")
             case .line, nil:

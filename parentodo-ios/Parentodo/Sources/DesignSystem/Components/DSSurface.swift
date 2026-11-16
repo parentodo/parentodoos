@@ -29,11 +29,16 @@ struct DSSurface: Equatable, Sendable {
         /// Felt brush in the fill color. Without felt there is nothing beyond the fill.
         case felt(width: CGFloat)
         /// Felt brush in its own color around a fill that may be transparent (input row,
-        /// segment cell, option chip, member card, avatar ring). Without felt it is an inside
-        /// stroke of the same width.
-        case feltOutline(color: Color, width: CGFloat)
+        /// segment cell, option chip, member card, avatar ring). `width` is the brush. Without
+        /// felt it is an inside stroke `plain` wide, the width the brush reads as on screen.
+        case feltOutline(color: Color, width: CGFloat, plain: CGFloat)
         /// A straight line that is never felted (pink outline, focus, error, check-off ring).
         case line(color: Color, width: CGFloat)
+
+        /// Spec §3 `stroke.control`: a 4pt brush that reads as 1.5pt (§6.9, §6.16 PNG rows).
+        static let controlOutline = Self.feltOutline(
+            color: DSColor.strokeControl, width: DSFeltWidth.control, plain: DSLineWidth.controlOutline
+        )
     }
 
     let shape: Shape
@@ -83,7 +88,7 @@ extension DSSurface {
     /// §6.5 member selection card, 152x160.
     static let memberCard = DSSurface(
         shape: .rounded(DSRadius.cardLarge), fill: DSColor.surfacePage,
-        edge: .feltOutline(color: DSColor.strokeControl, width: DSFeltWidth.control)
+        edge: .controlOutline
     )
     /// §6.5 settings 「期間表示」 group.
     static let group = DSSurface(shape: .rounded(DSRadius.panel), fill: nil)
@@ -108,7 +113,7 @@ extension DSSurface {
     /// §6.7 circular photo: placeholder ground and white ring.
     static let avatar = DSSurface(
         shape: .capsule, fill: DSColor.fillAvatarPlaceholder,
-        edge: .feltOutline(color: DSColor.strokePhoto, width: DSFeltWidth.avatar)
+        edge: .feltOutline(color: DSColor.strokePhoto, width: DSFeltWidth.avatar, plain: DSFeltWidth.avatar)
     )
 
     /// §6.12 bottom action bar. `raised` adds `shadow.tabBar` (selection mode).
@@ -148,7 +153,7 @@ extension DSSurface {
         }
         return DSSurface(
             shape: .capsule, fill: isEnabled ? DSColor.fillPrimary : DSColor.fillControlDisabled,
-            edge: .feltOutline(color: DSColor.strokePhoto, width: DSFeltWidth.avatar)
+            edge: .feltOutline(color: DSColor.strokePhoto, width: DSFeltWidth.avatar, plain: DSFeltWidth.avatar)
         )
     }
 
@@ -158,7 +163,7 @@ extension DSSurface {
         guard isSelected else {
             return DSSurface(
                 shape: .rounded(DSRadius.control), fill: DSColor.surfacePage,
-                edge: .feltOutline(color: DSColor.strokeControl, width: DSFeltWidth.control)
+                edge: .controlOutline
             )
         }
         return DSSurface(
@@ -176,7 +181,7 @@ extension DSSurface {
         guard isSelected else {
             return DSSurface(
                 shape: shape, fill: DSColor.surfacePage,
-                edge: .feltOutline(color: DSColor.strokeControl, width: DSFeltWidth.control)
+                edge: .controlOutline
             )
         }
         return DSSurface(shape: shape, fill: DSColor.fillPrimary, edge: .felt(width: DSFeltWidth.control))
@@ -186,7 +191,7 @@ extension DSSurface {
     /// straight 2pt lines. Disabled dims the whole row, which the field does, not the recipe.
     static func field(_ state: DSFieldState) -> DSSurface {
         let edge: Edge = switch state {
-        case .idle, .disabled: .feltOutline(color: DSColor.strokeControl, width: DSFeltWidth.control)
+        case .idle, .disabled: .controlOutline
         case .focused: .line(color: DSColor.strokeFocus, width: DSLineWidth.emphasis)
         case .invalid: .line(color: DSInputPalette.errorStroke, width: DSLineWidth.emphasis)
         }
@@ -255,7 +260,8 @@ private extension DSSurface.Edge {
     var plainStroke: (color: Color, width: CGFloat)? {
         switch self {
         case .felt: nil
-        case let .feltOutline(color, width), let .line(color, width): (color, width)
+        case let .feltOutline(color, _, plain): (color, plain)
+        case let .line(color, width): (color, width)
         }
     }
 }

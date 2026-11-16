@@ -8,7 +8,7 @@ import Testing
 @Suite("DS control surfaces")
 @MainActor
 struct DSControlSurfaceTests {
-    private static let outline = DSSurface.Edge.feltOutline(color: DSColor.strokeControl, width: 4)
+    private static let outline = DSSurface.Edge.feltOutline(color: DSColor.strokeControl, width: 4, plain: 1.5)
 
     @Test("an option chip is a filled felt selected and an outlined page unselected")
     func optionChip() {

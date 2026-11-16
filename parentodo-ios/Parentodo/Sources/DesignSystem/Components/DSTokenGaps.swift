@@ -50,6 +50,8 @@ enum DSGlyphSize {
 enum DSLineWidth {
     /// §6.6 row divider.
     static let divider: CGFloat = 1
+    /// §3 `stroke.control` without felt: the visible width of its 4pt brush (§6.9, §6.16 PNG).
+    static let controlOutline: CGFloat = 1.5
     /// §6.1 pink outline, §6.16 focus and error border, §6.15 check-off ring, D-10 selection ring.
     static let emphasis: CGFloat = 2
     /// §6.4 add cross stroke.

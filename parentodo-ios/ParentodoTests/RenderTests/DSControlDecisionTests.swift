@@ -52,6 +52,13 @@ struct DSControlDecisionTests {
         #expect(pixels.darkest.isClose(to: DSRGB(hex: 0x242424), tolerance: Self.inkTolerance), "label \(pixels.darkest)")
     }
 
+    @Test("§6.9: without felt a cell outline reads as the 1.5pt #F7F7F7 line, not the 4pt brush")
+    func segmentOutlineWidth() throws {
+        let pixels = try #require(DSCapture.render(segmented(selected: -1)).pixels)
+        #expect(pixels.color(at: CGPoint(x: 160, y: 0.5)).isClose(to: DSRGB(hex: 0xF7F7F7)))
+        #expect(pixels.color(at: CGPoint(x: 160, y: 2.5)).isClose(to: Self.white, tolerance: 0))
+    }
+
     @Test("D-08: with no cell selected every label is #666666")
     func unselectedSegments() throws {
         let pixels = try #require(DSCapture.render(segmented(selected: -1)).pixels)
