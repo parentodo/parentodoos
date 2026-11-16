@@ -175,9 +175,12 @@ test("by default a second UI run waits for the running one, then proceeds", asyn
   let out = ""; let err = "";
   waiter.stdout.on("data", (c) => { out += c; });
   waiter.stderr.on("data", (c) => { err += c; });
-  await new Promise((resolve) => setTimeout(resolve, 1000));
+  const end = Date.now() + 15000;
+  while (!/waiting for a UI run slot/.test(err)) {
+    assert.ok(Date.now() < end, `the second run never queued: ${err}`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
   assert.equal(out, "", "the second run started while the first still ran");
-  assert.match(err, /waiting for a UI run slot/);
 
   fs.writeFileSync(holder.fifo, "go\n");
   const [code] = await once(waiter, "exit");
@@ -261,11 +264,18 @@ test("an unreadable cap refuses instead of guessing", (t) => {
 
 // A suite run once spun forever here: a waiter outlived its test, the fixture root was removed, and the
 // admission mutex could never be taken again. A queued run must always end at its wait timeout.
-test("acquire gives up at its wait timeout when the admission mutex cannot be taken", (t) => {
+test("acquire gives up at its wait timeout when the admission mutex cannot be taken", async (t) => {
   const f = fixture(t);
-  const admit = path.join(f.root, "parentodo-ui-admit");
-  fs.mkdirSync(admit);
-  fs.writeFileSync(path.join(admit, "pid"), `${process.pid}\n`);
+  const holder = spawn("bash", ["-c", `source '${LIB}'; ui_test_admit_take 5 $SECONDS && echo HOLDING && sleep 30`],
+    { env: lockEnv(f.root), stdio: ["ignore", "pipe", "pipe"] });
+  t.after(() => holder.kill("SIGKILL"));
+  let out = "";
+  holder.stdout.on("data", (chunk) => { out += chunk; });
+  const end = Date.now() + 15000;
+  while (!out.includes("HOLDING")) {
+    assert.ok(Date.now() < end, "the holder never took the admission lock");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
   const result = spawnSync("bash", ["-c", `source '${LIB}'\nui_test_lock_acquire '${UDID}' stuck`], {
     encoding: "utf8", timeout: 15000, env: { ...lockEnv(f.root), PARENTODO_UI_TEST_WAIT_SECONDS: "1" },
   });
@@ -295,4 +305,53 @@ test("a run holding a ticket and its device lock counts once against the cap", (
       try { assert.equal(second.status, 0, second.stderr); assert.match(second.stdout, /HELD/); resolve(); } catch (e) { reject(e); }
     });
   });
+});
+
+// Review F1: stale recovery was read-pid-then-rm and give removed the mutex unconditionally, so a racer could
+// delete another run's fresh mutex and two runs counted at once. Only the holder can release the admission lock.
+test("only the holder releases the admission lock; another shell's give leaves it held", (t) => {
+  const f = fixture(t);
+  const fifo = path.join(f.root, "admit.fifo");
+  execFileSync("mkfifo", [fifo]);
+  const holder = spawn("bash", ["-c", `source '${LIB}'; ui_test_admit_take 5 $SECONDS && echo HOLDING; read -r _ < '${fifo}'; ui_test_admit_give`],
+    { env: lockEnv(f.root), stdio: ["ignore", "pipe", "pipe"] });
+  t.after(() => holder.kill("SIGKILL"));
+  return new Promise((resolve, reject) => {
+    holder.stdout.on("data", (chunk) => {
+      if (!String(chunk).includes("HOLDING")) return;
+      const other = spawnSync("bash", ["-c", `source '${LIB}'\nui_test_admit_give; ui_test_admit_take 1 $SECONDS && echo TOOK || echo REFUSED`],
+        { encoding: "utf8", timeout: 15000, env: lockEnv(f.root) });
+      fs.writeFileSync(fifo, "go\n");
+      try { assert.match(other.stdout, /REFUSED/, other.stderr); resolve(); } catch (error) { reject(error); }
+    });
+  });
+});
+
+test("the admission lock of a holder killed with -9 is free at once", (t) => {
+  const f = fixture(t);
+  const dead = spawnSync("bash", ["-c", `source '${LIB}'\nui_test_admit_take 5 $SECONDS && kill -9 $$`], { encoding: "utf8", timeout: 15000, env: lockEnv(f.root) });
+  assert.equal(dead.signal, "SIGKILL", dead.stderr);
+  const next = spawnSync("bash", ["-c", `source '${LIB}'\nui_test_admit_take 0 $SECONDS && echo TOOK`], { encoding: "utf8", timeout: 15000, env: lockEnv(f.root) });
+  assert.match(next.stdout, /TOOK/, next.stderr);
+});
+
+// The reviewer's racer: a dead holder's leftover plus twelve runs at cap 1. At most one may ever be inside.
+test("twelve runs racing over a dead holder's leftover never run two at once", async (t) => {
+  const f = fixture(t);
+  const leftover = path.join(f.root, "parentodo-ui-admit");
+  fs.mkdirSync(leftover);
+  fs.writeFileSync(path.join(leftover, "pid"), "999999\n");
+  const trace = path.join(f.root, "trace");
+  const runs = Array.from({ length: 12 }, (_, i) => {
+    const udid = `AAAAAAAA-0000-0000-0000-${String(i).padStart(12, "0")}`;
+    return spawn("bash", ["-c",
+      `source '${LIB}'; ui_test_lock_acquire '${udid}' r${i} || exit $?; echo IN >> '${trace}'; sleep 0.3; echo OUT >> '${trace}'; ui_test_lock_release '${udid}'`,
+    ], { env: { ...lockEnv(f.root), PARENTODO_UI_TEST_WAIT_SECONDS: "60", PARENTODO_UI_TEST_WAIT_POLL_SECONDS: "0.1" }, stdio: ["ignore", "ignore", "pipe"] });
+  });
+  t.after(() => runs.forEach((child) => child.kill("SIGKILL")));
+  const codes = await Promise.all(runs.map((child) => once(child, "exit").then(([code]) => code)));
+  assert.deepEqual(codes, Array(12).fill(0));
+  let inside = 0; let most = 0;
+  for (const line of fs.readFileSync(trace, "utf8").trim().split("\n")) { inside += line === "IN" ? 1 : -1; most = Math.max(most, inside); }
+  assert.equal(most, 1);
 });

@@ -738,7 +738,7 @@ async function until(predicate, what, ms = 15000) {
 }
 
 function uiRecords(fixture) {
-  return fs.readdirSync(path.join(fixture.root, "tmp")).filter((name) => name.startsWith("parentodo-ui-"));
+  return fs.readdirSync(path.join(fixture.root, "tmp")).filter((name) => name.startsWith("parentodo-ui-") && name !== "parentodo-ui-admit.lock");
 }
 
 // Parent decision: a UI run over the cap queued inside xcodebuild-test.sh while it held a build slot, a simulator
