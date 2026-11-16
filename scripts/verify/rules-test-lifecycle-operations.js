@@ -72,6 +72,35 @@ async function run(ctx) {
       )
     );
   }
+  // TodoMutationOperationPayloadEncoder writes expected_subscription_updated_at on every
+  // guideUnsubscribe and guideUpgrade payload, as a timestamp or null. Rules that left it out
+  // of the key list denied every one of these operations the app queued.
+  const appGuidePayload = (type, value) => map({
+    ...operationPayload(type, "parent-1").mapValue.fields,
+    expected_subscription_updated_at: value,
+  });
+  for (const type of ["guideUnsubscribe", "guideUpgrade"]) {
+    for (const [label, value] of [["timestamp", ts("2026-11-16T12:09:06.000Z")], ["null", n()]]) {
+      await expectAllowed(
+        `REQ-004 REQ-005 active parent creates the app's ${type} operation with a ${label} expected_subscription_updated_at`,
+        firestore(
+          "PATCH",
+          `${root}/operations/app-${type}-${label}`,
+          owner.idToken,
+          operationDoc(type, owner.localId, "parent-1", { payload: appGuidePayload(type, value) })
+        )
+      );
+    }
+    await expectDenied(
+      `REQ-004 REQ-005 ${type} operation rejects a non-timestamp expected_subscription_updated_at`,
+      firestore(
+        "PATCH",
+        `${root}/operations/app-${type}-string`,
+        owner.idToken,
+        operationDoc(type, owner.localId, "parent-1", { payload: appGuidePayload(type, s("2026-11-16")) })
+      )
+    );
+  }
   const statusTransitionPayload = (occurredOn, overrides = {}) => map({
     ...operationPayload("statusTransition", "parent-1").mapValue.fields,
     ...(occurredOn === undefined ? {} : { occurred_on: occurredOn }),
