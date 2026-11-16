@@ -148,6 +148,7 @@ module.exports = {
   documentsBase,
   formatReport,
   listActivities,
+  listDocuments,
   listFamilies,
   parseArgs,
   run,
