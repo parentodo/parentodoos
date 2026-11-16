@@ -52,9 +52,9 @@ function isSkippablePatchFailure(status, body) {
   }
 }
 
-async function patchDocument(fetchImpl, base, token, path, fields, [preconditionName, preconditionValue]) {
+async function patchDocument(fetchImpl, base, token, path, fields, precondition = null) {
   const query = Object.keys(fields).map((key) => `updateMask.fieldPaths=${encodeURIComponent(key)}`);
-  query.push(`${preconditionName}=${encodeURIComponent(preconditionValue)}`);
+  if (precondition) query.push(`${precondition[0]}=${encodeURIComponent(precondition[1])}`);
   const response = await fetchImpl(`${base}/${path}?${query.join("&")}`, {
     method: "PATCH",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
@@ -194,4 +194,4 @@ if (require.main === module) {
   );
 }
 
-module.exports = { MIGRATION_ID, formatReport, fromFields, run, toValue };
+module.exports = { MIGRATION_ID, formatReport, fromFields, patchDocument, relativePath, run, toValue };

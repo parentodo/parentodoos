@@ -184,6 +184,7 @@ function planCriticalGuideUpgrade({ subscriptions = [], todos = [], members = []
 }
 
 module.exports = {
+  relativeOffsetComponents,
   isStrictCivilDate,
   ARCHIVE_RETENTION_DAYS,
   TERMINAL_OPERATION_RETENTION_DAYS,
