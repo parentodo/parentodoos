@@ -172,8 +172,7 @@ extension FamilyDataStore {
         return false
     }
 
-    static let customTodoStillSavingMessage =
-        "This Todo is still saving. Please wait until it has been saved."
+    static var customTodoStillSavingMessage: String { ErrorText.customTodoStillSaving }
 
     private static func projectsCustomTodoCreate(_ operation: TodoMutationOperation) -> Bool {
         guard operation.type == .customTodoCreate, operation.customTodoCreatePayload != nil else {

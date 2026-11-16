@@ -274,7 +274,7 @@ struct CaptureFuzzyTodoIntent: AppIntent {
     var year: Int?
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Add \(\.$request)")
+        Summary("Add \(\.$request)", table: "Siri")
     }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {

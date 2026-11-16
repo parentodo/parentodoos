@@ -601,6 +601,30 @@
           }
         }
       }
+    },
+    "store.custom_todo.error.still_saving": {
+      "comment": "Error shown when a Todo that is still saving is changed.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Todo is still saving. Please wait until it has been saved."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このTodoはまだ保存中です。保存が終わるまでお待ちください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 할 일은 아직 저장 중입니다. 저장이 끝날 때까지 기다려 주세요."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -51,3 +51,6 @@
 "Year" = "Year";
 "Task Title" = "Task Title";
 "Day" = "Day";
+
+"Add ${request}" = "Add ${request}";
+"Add a Todo" = "Add a Todo";

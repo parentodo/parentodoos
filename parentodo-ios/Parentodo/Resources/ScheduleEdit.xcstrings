@@ -281,6 +281,30 @@
           }
         }
       }
+    },
+    "schedule.shift.error.missing_subscription_scope" : {
+      "comment" : "Error shown when moving a Todo schedule fails.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Guide Todo is missing its subscription scope and cannot be shifted."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このガイドのTodoは登録範囲の情報がないため、移動できません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 가이드 할 일은 구독 범위 정보가 없어 이동할 수 없습니다."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

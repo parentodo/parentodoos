@@ -83,13 +83,13 @@ enum TodoLifecycleAPIError: LocalizedError, Equatable, Sendable {
     var errorDescription: String? {
         switch self {
         case .unauthenticated:
-            return "Authentication is required."
+            return ErrorText.lifecycleUnauthenticated
         case .invalidRequest(let message):
-            return "Invalid lifecycle request: \(message)"
+            return ErrorText.lifecycleInvalidRequest(message)
         case .network(let message):
-            return "Lifecycle API network failure: \(message)"
+            return ErrorText.lifecycleNetwork(message)
         case .stale:
-            return "The lifecycle data changed before this request completed."
+            return ErrorText.lifecycleStale
         case .activityTooLarge:
             return AppStrings.guides(
                 "schedule.error.activity_too_large",
@@ -97,13 +97,13 @@ enum TodoLifecycleAPIError: LocalizedError, Equatable, Sendable {
                     + "Divide the change into smaller scopes."
             )
         case .schema(let message):
-            return "Invalid lifecycle API response: \(message)"
+            return ErrorText.lifecycleSchema(message)
         case .permissionDenied:
-            return "Permission denied by the lifecycle API."
+            return ErrorText.lifecyclePermissionDenied
         case .notFound:
-            return "The lifecycle target was not found."
+            return ErrorText.lifecycleNotFound
         case .server(let message):
-            return "Lifecycle API server failure: \(message)"
+            return ErrorText.lifecycleServer(message)
         }
     }
 }

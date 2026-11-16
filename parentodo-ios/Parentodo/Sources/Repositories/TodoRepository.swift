@@ -37,7 +37,7 @@ final class TodoRepository: TodoRepositoryProtocol {
                 domain: "TodoRepository",
                 code: 2,
                 userInfo: [NSLocalizedDescriptionKey:
-                    "Unable to save this Todo change because the active parent member is missing."]
+                    ErrorText.actorMemberMissing]
             )
         }
     }

@@ -51,3 +51,6 @@
 "Year" = "年";
 "Task Title" = "Todoのタイトル";
 "Day" = "日付";
+
+"Add ${request}" = "${request}を追加";
+"Add a Todo" = "Todoを追加";

@@ -2110,6 +2110,198 @@
           }
         }
       }
+    },
+    "todo.lifecycle_api.error.unauthenticated": {
+      "comment": "Error shown when a Todo change is refused by the server.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Authentication is required."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログインが必要です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그인이 필요합니다."
+          }
+        }
+      }
+    },
+    "todo.lifecycle_api.error.invalid_request": {
+      "comment": "Error shown when a Todo change is refused by the server.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid lifecycle request: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リクエストが無効です: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "잘못된 요청입니다: %@"
+          }
+        }
+      }
+    },
+    "todo.lifecycle_api.error.network": {
+      "comment": "Error shown when a Todo change is refused by the server.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lifecycle API network failure: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通信に失敗しました: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "네트워크 연결에 실패했습니다: %@"
+          }
+        }
+      }
+    },
+    "todo.lifecycle_api.error.stale": {
+      "comment": "Error shown when a Todo change is refused by the server.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The lifecycle data changed before this request completed."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "処理が終わる前にデータが変更されました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "요청이 끝나기 전에 데이터가 바뀌었습니다."
+          }
+        }
+      }
+    },
+    "todo.lifecycle_api.error.schema": {
+      "comment": "Error shown when a Todo change is refused by the server.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid lifecycle API response: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーからの応答が無効です: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서버 응답이 올바르지 않습니다: %@"
+          }
+        }
+      }
+    },
+    "todo.lifecycle_api.error.permission_denied": {
+      "comment": "Error shown when a Todo change is refused by the server.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permission denied by the lifecycle API."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この操作を行う権限がありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 작업을 할 권한이 없습니다."
+          }
+        }
+      }
+    },
+    "todo.lifecycle_api.error.not_found": {
+      "comment": "Error shown when a Todo change is refused by the server.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The lifecycle target was not found."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対象のTodoが見つかりませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대상 할 일을 찾지 못했습니다."
+          }
+        }
+      }
+    },
+    "todo.lifecycle_api.error.server": {
+      "comment": "Error shown when a Todo change is refused by the server.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lifecycle API server failure: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーでエラーが発生しました: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서버 오류가 발생했습니다: %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

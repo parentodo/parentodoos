@@ -147,3 +147,93 @@ extension ErrorText {
         )
     }
 }
+
+extension ErrorText {
+    static var shiftMissingSubscriptionScope: String {
+        String(
+            localized: "schedule.shift.error.missing_subscription_scope",
+            defaultValue: "This Guide Todo is missing its subscription scope and cannot be shifted.",
+            table: "ScheduleEdit"
+        )
+    }
+}
+
+// MARK: - Lifecycle API
+
+extension ErrorText {
+    static var lifecycleUnauthenticated: String {
+        String(
+            localized: "todo.lifecycle_api.error.unauthenticated",
+            defaultValue: "Authentication is required.",
+            table: "Todos"
+        )
+    }
+
+    static func lifecycleInvalidRequest(_ message: String) -> String {
+        String(
+            localized: "todo.lifecycle_api.error.invalid_request",
+            defaultValue: "Invalid lifecycle request: \(message)",
+            table: "Todos"
+        )
+    }
+
+    static func lifecycleNetwork(_ message: String) -> String {
+        String(
+            localized: "todo.lifecycle_api.error.network",
+            defaultValue: "Lifecycle API network failure: \(message)",
+            table: "Todos"
+        )
+    }
+
+    static var lifecycleStale: String {
+        String(
+            localized: "todo.lifecycle_api.error.stale",
+            defaultValue: "The lifecycle data changed before this request completed.",
+            table: "Todos"
+        )
+    }
+
+    static func lifecycleSchema(_ message: String) -> String {
+        String(
+            localized: "todo.lifecycle_api.error.schema",
+            defaultValue: "Invalid lifecycle API response: \(message)",
+            table: "Todos"
+        )
+    }
+
+    static var lifecyclePermissionDenied: String {
+        String(
+            localized: "todo.lifecycle_api.error.permission_denied",
+            defaultValue: "Permission denied by the lifecycle API.",
+            table: "Todos"
+        )
+    }
+
+    static var lifecycleNotFound: String {
+        String(
+            localized: "todo.lifecycle_api.error.not_found",
+            defaultValue: "The lifecycle target was not found.",
+            table: "Todos"
+        )
+    }
+
+    static func lifecycleServer(_ message: String) -> String {
+        String(
+            localized: "todo.lifecycle_api.error.server",
+            defaultValue: "Lifecycle API server failure: \(message)",
+            table: "Todos"
+        )
+    }
+}
+
+// MARK: - Pending custom Todo
+
+extension ErrorText {
+    static var customTodoStillSaving: String {
+        String(
+            localized: "store.custom_todo.error.still_saving",
+            defaultValue: "This Todo is still saving. Please wait until it has been saved.",
+            table: "Family"
+        )
+    }
+}

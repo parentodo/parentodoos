@@ -51,3 +51,6 @@
 "Year" = "연도";
 "Task Title" = "할 일 제목";
 "Day" = "날짜";
+
+"Add ${request}" = "${request} 추가";
+"Add a Todo" = "할 일 추가";

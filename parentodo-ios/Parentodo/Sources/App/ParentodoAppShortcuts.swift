@@ -16,7 +16,7 @@ struct ParentodoAppShortcuts: AppShortcutsProvider {
                 "\(.applicationName)에 투두 잡아줘",
                 "\(.applicationName)에 일정 잡아줘"
             ],
-            shortTitle: "Add a Todo",
+            shortTitle: LocalizedStringResource("Add a Todo", table: "Siri"),
             systemImageName: "calendar.badge.plus"
         )
         AppShortcut(
@@ -25,7 +25,7 @@ struct ParentodoAppShortcuts: AppShortcutsProvider {
                 "\(.applicationName) 열기",
                 "\(.applicationName) 실행"
             ],
-            shortTitle: "Open ParenTodo",
+            shortTitle: LocalizedStringResource("Open ParenTodo", table: "Siri"),
             systemImageName: "house"
         )
     }
