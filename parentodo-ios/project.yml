@@ -32,8 +32,13 @@ targets:
       - path: Parentodo/Resources
         excludes:
           - Skills.skillsbundle
+          - GoogleService-Info.plist
       - path: Parentodo/Resources/Skills.skillsbundle
         type: file
+        buildPhase: resources
+      # Written by the [Firebase] pre-build phase, so it may not exist yet when xcodegen runs.
+      - path: Parentodo/Resources/GoogleService-Info.plist
+        optional: true
         buildPhase: resources
     dependencies:
       - package: Firebase
