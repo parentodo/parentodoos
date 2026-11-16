@@ -254,13 +254,11 @@ test("a command-substitution lease survives its shell and frees after it exits",
 test("two command-substitution lanes take different slots, offsets and derived data", async (t) => {
   const fixture = makeFixture(t);
   const env = { FAKE_SIMCTL_JSON: fixture.simctl };
-  const lanes = [startLane(fixture, 2, env), startLane(fixture, 2, env)];
+  // Both lanes hold until the test has read both leases: a lane that released early (it once held 2 s) let a
+  // slow second lane reuse slot 1 on a loaded Mac.
+  const lanes = [startLane(fixture, 300, env), startLane(fixture, 300, env)];
   t.after(() => lanes.forEach((lane) => stopLane(lane)));
   await Promise.all(lanes.map((lane) => lane.ready));
-  const exits = await Promise.all(lanes.map((lane) => lane.exited));
-  for (let index = 0; index < lanes.length; index += 1) {
-    assert.equal(exits[index][0], 0, lanes[index].stderr());
-  }
 
   const leases = lanes
     .map((lane) => parseAssignments(lane.stdout()))
