@@ -1,43 +1,67 @@
 import SwiftUI
 
-// MARK: - DSTabBar
+// Spec §6.10 and D-32. The bar only: the caller keeps its own pages (a `TabView` with the system
+// bar hidden, or a switch) and places the bar with `.safeAreaInset(edge: .bottom, spacing: 0)`.
+// Icons only. Each tab is a `Button` that keeps today's label as its accessibility label and
+// the caller's identifier, so `app.buttons["tab-home"]` still finds it.
 //
-// Phase 10b compound component. JSON spec: design-systems/parentodo-v10a/components/tab-bar.json.
-//
-// Plan §583 MainTabView refactor wraps SwiftUI's `TabView` with this view so
-// the indicator (selected) tint and label color come from the design tokens
-// instead of being hardcoded. The component is intentionally a thin wrapper —
-// SwiftUI already owns layout, accessibility, and orientation behavior.
-//
-// Variants in tab-bar.json (tabCount: 3 / 4 / 5) all share the same slot
-// values, so we don't expose a variant axis here — the caller passes any
-// number of tabs via the @ViewBuilder content closure.
-//
-// Slot mapping:
-//   container.bg          → not applied directly; SwiftUI's TabView uses
-//                           UITabBarAppearance which would require UIKit
-//                           bridging. Skipping in v0.1.0 — system bg is
-//                           visually close to surface.elevated.default.
-//   indicator.color       → `.tint(DSColor.interactivePrimaryDefaultColor)`
-//   icon.color/label.color (unselected) → SwiftUI default; refining requires
-//                           UITabBarAppearance.
-//
-public struct DSTabBar<Content: View>: View {
-    @Binding public var selection: Int
-    private let content: Content
+//   extension MainTab: DSTabItem {          // in Views/Main, not DesignSystem
+//       var icon: Image { ... }
+//       var accessibilityLabel: String { title }
+//       var accessibilityIdentifier: String { "tab-\(slug)" }
+//   }
+//   DSTabBar(selection: $appState.selectedTab, tabs: MainTab.allCases)
 
-    public init(
-        selection: Binding<Int>,
-        @ViewBuilder content: () -> Content
-    ) {
-        self._selection = selection
-        self.content = content()
+/// What the bar needs from each tab. The caller's enum conforms once.
+protocol DSTabItem: Hashable {
+    var icon: Image { get }
+    var accessibilityLabel: String { get }
+    var accessibilityIdentifier: String { get }
+}
+
+struct DSTabBar<Tab: DSTabItem>: View {
+    @Binding private var selection: Tab
+    private let tabs: [Tab]
+
+    init(selection: Binding<Tab>, tabs: [Tab]) {
+        _selection = selection
+        self.tabs = tabs
     }
 
-    public var body: some View {
-        TabView(selection: $selection) {
-            content
+    var body: some View {
+        HStack(spacing: DSComponentWidth.tabGap) {
+            ForEach(tabs, id: \.self) { tab in
+                cell(tab)
+            }
         }
-        .tint(DSColor.interactivePrimaryDefaultColor)
+        .padding(.top, DSSpacing.space12)
+        .padding(.horizontal, DSSpacing.space28)
+        .frame(maxWidth: .infinity, minHeight: DSControlHeight.tabBar, alignment: .top)
+        .dsSurface(.tabBar)
+    }
+
+    private func cell(_ tab: Tab) -> some View {
+        let isSelected = tab == selection
+        return Button { selection = tab } label: {
+            tab.icon
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(width: DSGlyphSize.tab.width, height: DSGlyphSize.tab.height)
+                .foregroundStyle(DSColor.fillPrimary)
+                .frame(width: DSControlHeight.iconCell, height: DSControlHeight.iconCell)
+                .opacity(isSelected ? 1 : DSOpacity.tabInactive)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(DSFlatButtonStyle())
+        .accessibilityLabel(tab.accessibilityLabel)
+        .accessibilityIdentifier(tab.accessibilityIdentifier)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
+
+#if DEBUG
+#Preview("DSTabBar") {
+    ScrollView { DSCatalogSheet(component: .tabBar) }
+}
+#endif

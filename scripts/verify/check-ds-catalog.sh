@@ -7,9 +7,6 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 COMPONENTS="$REPO_ROOT/parentodo-ios/Parentodo/Sources/DesignSystem/Components"
 
-# Pre-spec components waiting for their rewrite. Remove a name in the commit that rewrites it.
-PENDING="DSModal DSBottomSheet DSTabBar"
-
 shopt -s nullglob
 catalog=("$COMPONENTS"/DSCatalog*.swift)
 if [ ${#catalog[@]} -eq 0 ]; then
@@ -26,23 +23,9 @@ types="$(perl -0777 -ne '
 
 failures=0
 for type in $types; do
-    drawn=false
-    grep -qw "$type" "${catalog[@]}" && drawn=true
-    pending=false
-    case " $PENDING " in *" $type "*) pending=true ;; esac
-    if $drawn && $pending; then
-        echo "error: [DS_CATALOG] $type is in the catalog now. Fix -> remove it from PENDING in $0."
-        failures=$((failures + 1))
-    elif ! $drawn && ! $pending; then
+    if ! grep -qw "$type" "${catalog[@]}"; then
         echo "error: [DS_CATALOG] $type has no specimen."
         echo "note: [DS_CATALOG] Fix -> add a DSCatalog.Component case and draw $type in specimens(for:)."
-        failures=$((failures + 1))
-    fi
-done
-
-for type in $PENDING; do
-    if ! grep -qx "$type" <<<"$types"; then
-        echo "error: [DS_CATALOG] PENDING names $type, which is no longer a view. Fix -> remove it from $0."
         failures=$((failures + 1))
     fi
 done
@@ -52,4 +35,4 @@ if [ "$failures" -gt 0 ]; then
     exit 1
 fi
 
-echo "note: [DS_CATALOG] $(wc -w <<<"$types" | tr -d ' ') DS views checked, pending: $PENDING."
+echo "note: [DS_CATALOG] $(wc -w <<<"$types" | tr -d ' ') DS views checked."

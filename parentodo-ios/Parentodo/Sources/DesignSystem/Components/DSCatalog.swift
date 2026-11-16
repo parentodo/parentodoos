@@ -43,6 +43,8 @@ struct DSNodeSize: Equatable, Sendable {
 enum DSCatalog {
     enum Component: String, CaseIterable, Sendable {
         case text, button, chip, tag, segmentedControl, toggle, textField
+        case card, listRow, sectionHeader, avatar, glyph
+        case navigationHeader, tabBar, bottomSheet, actionBar, modal, emptyState, toast
     }
 
     static var all: [DSSpecimen] { Component.allCases.flatMap { specimens(for: $0) } }
@@ -56,6 +58,18 @@ enum DSCatalog {
         case .segmentedControl: segmentedControlSpecimens
         case .toggle: toggleSpecimens
         case .textField: textFieldSpecimens
+        case .card: cardSpecimens
+        case .listRow: listRowSpecimens
+        case .sectionHeader: sectionHeaderSpecimens
+        case .avatar: avatarSpecimens
+        case .glyph: glyphSpecimens
+        case .navigationHeader: navigationHeaderSpecimens
+        case .tabBar: tabBarSpecimens
+        case .bottomSheet: bottomSheetSpecimens
+        case .actionBar: actionBarSpecimens
+        case .modal: modalSpecimens
+        case .emptyState: emptyStateSpecimens
+        case .toast: toastSpecimens
         }
     }
 

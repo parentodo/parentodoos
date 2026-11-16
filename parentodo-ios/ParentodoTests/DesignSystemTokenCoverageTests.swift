@@ -143,8 +143,6 @@ struct DesignSystemTokenCoverageTests {
 
     @Test("component bodies cover variants and sizing branches")
     @MainActor func componentBodiesCoverVariantsAndSizing() {
-        var selection = 0
-        let binding = Binding(get: { selection }, set: { selection = $0 })
         let buttons: [Any] = [
             DSButton("Small", variant: .grey, size: .small, accessibilityIdentifier: "coverage-small") {}.body,
             DSButton(
@@ -160,34 +158,34 @@ struct DesignSystemTokenCoverageTests {
             DSChip(.option("Small", isSelected: true), accessibilityIdentifier: "coverage-chip-small") {}.body,
             DSChip(.time(time: "9:00"), accessibilityIdentifier: "coverage-chip-time").body
         ]
-        let mediumSheet = DSBottomSheet(detent: .medium) { Text("Header") } content: { Text("Content") }
-        let largeSheet = DSBottomSheet(detent: .large) { Text("Header") } content: { Text("Content") } navigation: { Text("Nav") } footer: { Text("Footer") }
+        let action = DSAction("Action", accessibilityIdentifier: "coverage-action") {}
         let sheets: [Any] = [
-            mediumSheet.body,
-            largeSheet.body
-        ]
-        let detents: [Any] = [
-            mediumSheet.swiftUIDetent,
-            largeSheet.swiftUIDetent
+            DSBottomSheet(actions: [DSRoleAction(.primary, action)]) { Text("Content") }.body,
+            DSBottomSheet(background: .cream) { Text("Content") }.body
         ]
         let modals: [Any] = [
-            DSModal(layout: .centered) { Text("Header") } content: { Text("Content") } footer: { Text("Footer") }.body,
-            DSModal(layout: .fullscreen) { Text("Content") }.body,
-            DSModal(layout: .centered) { Text("Header") } content: { Text("Content") }.body,
-            DSModal(layout: .centered) { Text("Content") } footer: { Text("Footer") }.body
+            DSModal(
+                title: "Title", message: "Message",
+                actions: [DSRoleAction(.cancel, action), DSRoleAction(.primary, action)]
+            ).body,
+            DSModal(title: "Title", actions: [DSRoleAction(.destructive, action)]) { Text("List") }.body
         ]
         let tabs: [Any] = [
-            DSTabBar(selection: binding) {
-                Text("One").tabItem { Text("One") }.tag(0)
-                Text("Two").tabItem { Text("Two") }.tag(1)
-            }.body
+            DSTabBar(selection: .constant(CoverageTab.first), tabs: [CoverageTab.first, CoverageTab.second]).body
         ]
 
         #expect(buttons.count == 3)
         #expect(chips.count == 2)
         #expect(sheets.count == 2)
-        #expect(detents.count == 2)
-        #expect(modals.count == 4)
+        #expect(modals.count == 2)
         #expect(tabs.count == 1)
     }
+}
+
+private enum CoverageTab: DSTabItem {
+    case first, second
+
+    var icon: Image { Image(systemName: "circle") }
+    var accessibilityLabel: String { "\(self)" }
+    var accessibilityIdentifier: String { "coverage-tab-\(self)" }
 }
