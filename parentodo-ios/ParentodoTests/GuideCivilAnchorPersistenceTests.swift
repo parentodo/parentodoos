@@ -3,8 +3,6 @@ import FirebaseFirestore
 import Testing
 @testable import Parentodo
 
-/// ADR 0002 persistence: the civil anchor reaches the subscription document and the Member document,
-/// and the shift path reads it back. Needs Firebase and FamilyDataStore, so it runs on the simulator only.
 @Suite("Civil Guide anchor persistence")
 struct GuideCivilAnchorPersistenceTests {
     private static let usSchool = SchoolSystem(entryMonth: 9, entryDay: 1, birthYearOffset: 6)

@@ -217,7 +217,7 @@ extension TodoRepository {
             subscriptionId: subscriptionId,
             activityId: "\(subscriptionId)__subscribed",
             todoCreates: todoCreates,
-            anchor: GuideAnchor(guide: guide, anchorDate: anchorDate)
+            anchor: GuideAnchor(guide: guide, deviceLocalAnchor: anchorDate)
         )
     }
 

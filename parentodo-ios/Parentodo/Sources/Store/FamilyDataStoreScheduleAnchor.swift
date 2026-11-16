@@ -9,7 +9,7 @@ extension FamilyDataStore {
         var result: [String: Date] = [:]
         for todo in todos {
             guard let ref = todo.anchorRef,
-                  let date = GuideAnchorResolution.anchorDate(
+                  let date = GuideAnchorResolution.civilNoonAnchor(
                     kind: ref.kind,
                     birthCivilDate: members.first(where: { $0.id == ref.ownerMemberId })?.birthCivilDate,
                     subscription: todo.subscriptionId.flatMap { subscriptions[$0] }

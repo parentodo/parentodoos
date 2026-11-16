@@ -49,7 +49,6 @@ struct TodoGuideCreatePayload: Codable, Equatable, Sendable {
     let subscriptionId: String
     let activityId: String
     let todoCreates: [TodoGuideTodoCreate]
-    /// Nil for operations queued before ADR 0002.
     var anchor: GuideAnchor?
 
     var todos: [Todo] { todoCreates.map(\.todo) }

@@ -2,8 +2,6 @@ import Foundation
 import Testing
 @testable import Parentodo
 
-/// ADR 0002: Guide anchors are civil dates stored on the subscription and the Member.
-/// Run under several TZ values; every expectation is a civil day.
 @Suite("Civil Guide anchors")
 struct GuideCivilAnchorTests {
     private static let usSchool = SchoolSystem(entryMonth: 9, entryDay: 1, birthYearOffset: 6)
@@ -15,7 +13,6 @@ struct GuideCivilAnchorTests {
         )
     }
 
-    /// The Date a picker in the device time zone hands over for a civil day.
     private static func picked(_ civil: String, hour: Int = 8) throws -> Date {
         let parts = civil.split(separator: "-").compactMap { Int($0) }
         return try #require(ScheduleResolver.gregorianCalendar.date(
@@ -30,13 +27,13 @@ struct GuideCivilAnchorTests {
             anchorType: .schoolEntryDate, birthDate: birth, isBorn: true,
             schoolSystem: Self.usSchool, schoolEntryYearOverride: 2032
         )
-        let anchor = GuideAnchor(guide: Self.guide("us_ca_kindergarten_launch", anchorType: .schoolEntryDate, schoolSystem: Self.usSchool), anchorDate: entry)
+        let anchor = GuideAnchor(guide: Self.guide("us_ca_kindergarten_launch", anchorType: .schoolEntryDate, schoolSystem: Self.usSchool), deviceLocalAnchor: entry)
         #expect(anchor == GuideAnchor(kind: .schoolEntryDate, date: "2032-09-01", schoolSystem: Self.usSchool, entryYear: 2032))
     }
 
     @Test("a birth-date anchor is the civil day the picker shows, with no school fields")
     func birthAnchor() throws {
-        let anchor = GuideAnchor(guide: Self.guide("us_ca_baby_first_year", anchorType: .birthDate), anchorDate: try Self.picked("2025-03-11"))
+        let anchor = GuideAnchor(guide: Self.guide("us_ca_baby_first_year", anchorType: .birthDate), deviceLocalAnchor: try Self.picked("2025-03-11"))
         #expect(anchor == GuideAnchor(kind: .birthDate, date: "2025-03-11"))
     }
 
@@ -73,16 +70,16 @@ struct GuideCivilAnchorTests {
             guideVersion: 1, startedAt: Date(),
             anchor: GuideAnchor(kind: .schoolEntryDate, date: "2031-09-01", schoolSystem: Self.usSchool, entryYear: 2031)
         )
-        #expect(GuideAnchorResolution.anchorDate(kind: .schoolEntryDate, birthCivilDate: "2025-03-10", subscription: school)
+        #expect(GuideAnchorResolution.civilNoonAnchor(kind: .schoolEntryDate, birthCivilDate: "2025-03-10", subscription: school)
             == CivilDatePolicy.parse("2031-09-01"))
-        #expect(GuideAnchorResolution.anchorDate(kind: .birthDate, birthCivilDate: "2025-03-10", subscription: school)
+        #expect(GuideAnchorResolution.civilNoonAnchor(kind: .birthDate, birthCivilDate: "2025-03-10", subscription: school)
             == CivilDatePolicy.parse("2025-03-10"))
-        #expect(GuideAnchorResolution.anchorDate(kind: .birthDate, birthCivilDate: nil, subscription: nil) == nil)
+        #expect(GuideAnchorResolution.civilNoonAnchor(kind: .birthDate, birthCivilDate: nil, subscription: nil) == nil)
         let legacy = GuideSubscription(
             id: school.id, guideId: school.guideId, subjectMemberId: "child-1",
             anchorRef: school.anchorRef, guideVersion: 1, startedAt: Date()
         )
-        #expect(GuideAnchorResolution.anchorDate(kind: .schoolEntryDate, birthCivilDate: "2025-03-10", subscription: legacy) == nil)
+        #expect(GuideAnchorResolution.civilNoonAnchor(kind: .schoolEntryDate, birthCivilDate: "2025-03-10", subscription: legacy) == nil)
     }
 
     @Test("F12: shifting a US kindergarten Todo by a day stays in January 2031")
@@ -101,7 +98,7 @@ struct GuideCivilAnchorTests {
             windowStart: "2031-01-01", windowEnd: "2031-01-31", precision: .month, dueAt: nil,
             memo: nil, status: .pending, completedAt: nil, taskType: nil, createdAt: nil
         )
-        let anchor = try #require(GuideAnchorResolution.anchorDate(
+        let anchor = try #require(GuideAnchorResolution.civilNoonAnchor(
             kind: .schoolEntryDate, birthCivilDate: "2025-03-10", subscription: subscription
         ))
         let shifted = try ScheduleShiftService.shiftWithChain(

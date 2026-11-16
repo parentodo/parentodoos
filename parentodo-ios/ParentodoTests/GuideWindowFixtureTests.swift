@@ -2,7 +2,6 @@ import Foundation
 import Testing
 @testable import Parentodo
 
-/// Reads the shared (rule, civil anchor) -> window table that functions/test reads too.
 @Suite("Shared Guide window fixture")
 struct GuideWindowFixtureTests {
     struct Row: Decodable, CustomTestStringConvertible {

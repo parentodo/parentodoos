@@ -1,7 +1,5 @@
 import Foundation
 
-/// ADR 0002: the civil anchor a Guide subscription's Todos resolve from, stored on
-/// `guideSubscriptions/{guide_id}__{member_id}` as `anchor`.
 struct GuideAnchor: Codable, Equatable, Sendable {
     let kind: AnchorKind
     let date: String
@@ -15,18 +13,17 @@ struct GuideAnchor: Codable, Equatable, Sendable {
         self.entryYear = entryYear
     }
 
-    /// `anchorDate` is the Date the Guide was created from, in the device time zone.
-    init(guide: Guide, anchorDate: Date) {
+    init(guide: Guide, deviceLocalAnchor: Date) {
         let kind = AnchorKind(anchorType: guide.anchorType)
         guard kind == .schoolEntryDate else {
-            self.init(kind: kind, date: anchorDate.isoDateString)
+            self.init(kind: kind, date: deviceLocalAnchor.isoDateString)
             return
         }
         self.init(
             kind: kind,
-            date: anchorDate.isoDateString,
+            date: deviceLocalAnchor.isoDateString,
             schoolSystem: guide.schoolSystem ?? .koreanElementary,
-            entryYear: ScheduleResolver.gregorianCalendar.component(.year, from: anchorDate)
+            entryYear: ScheduleResolver.gregorianCalendar.component(.year, from: deviceLocalAnchor)
         )
     }
 
@@ -68,9 +65,7 @@ struct GuideAnchor: Codable, Equatable, Sendable {
 }
 
 enum GuideAnchorResolution {
-    /// The civil anchor at UTC noon, as ScheduleShiftReplay expects, or nil when it is unknown.
-    /// A birth or due date anchor is the Member's civil birth date; every other kind is the subscription's anchor.
-    static func anchorDate(kind: AnchorKind, birthCivilDate: String?, subscription: GuideSubscription?) -> Date? {
+    static func civilNoonAnchor(kind: AnchorKind, birthCivilDate: String?, subscription: GuideSubscription?) -> Date? {
         switch kind {
         case .birthDate, .dueDate:
             return birthCivilDate.flatMap(CivilDatePolicy.parse)
@@ -81,15 +76,12 @@ enum GuideAnchorResolution {
     }
 }
 
-/// ADR 0002 option A: a Member keeps the civil birth day as `birth_civil_date` and the
-/// `birth_date` Timestamp at that day's UTC noon.
 enum MemberBirthDate {
     static func fields(pickedDate: Date) -> (civilDate: String, timestamp: Date) {
         let civilDate = pickedDate.isoDateString
         return (civilDate, CivilDatePolicy.parse(civilDate) ?? pickedDate)
     }
 
-    /// The device-local Date the app shows and resolves from: the civil day when stored, else the Timestamp.
     static func localDate(civilDate: String?, timestamp: Date?) -> Date? {
         civilDate.flatMap(Date.fromISODateString) ?? timestamp
     }
