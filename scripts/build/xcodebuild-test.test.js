@@ -17,8 +17,9 @@ function fixture(testTypes, uiTestTypes = {}) {
   fs.writeFileSync(path.join(root, "scripts", "build", "ui-test-simulator.js"), [
     "#!/usr/bin/env node",
     'const [mode, arg] = process.argv.slice(2);',
-    'const id = "AAAAAAAA-1111-2222-3333-444444444444";',
-    'if (mode === "destination" ? arg !== `platform=iOS Simulator,id=${id}` : mode !== "prepare" || arg !== id) process.exit(2);',
+    'const ids = ["AAAAAAAA-1111-2222-3333-444444444444", "BBBBBBBB-1111-2222-3333-444444444444"];',
+    'const id = mode === "destination" ? ids.find((candidate) => arg === `platform=iOS Simulator,id=${candidate}`) : mode === "prepare" ? ids.find((candidate) => arg === candidate) : undefined;',
+    "if (!id) process.exit(2);",
     "console.log(id);",
     "",
   ].join("\n"), { mode: 0o755 });
@@ -188,8 +189,8 @@ for (const [name, args] of [
     "-destination", "platform=iOS Simulator,name=iPhone 18 Pro",
     "-only-testing:ParentodoUITests/HomeTodoExpansionUITests",
   ]],
-  ["another simulator", [
-    "-destination", "platform=iOS Simulator,id=BBBBBBBB-1111-2222-3333-444444444444",
+  ["an unknown simulator", [
+    "-destination", "platform=iOS Simulator,id=CCCCCCCC-1111-2222-3333-444444444444",
     "-only-testing:ParentodoUITests/HomeTodoExpansionUITests",
   ]],
   ["a destination after the separator", [
@@ -253,6 +254,34 @@ test("refuses a second direct UI run while another live run owns the simulator",
   assert.equal(result.status, 2, result.stdout + result.stderr);
   assert.match(result.stderr, /another UI run owns/);
   assert.doesNotMatch(result.stdout, /BUILD_STARTED/);
+});
+
+test("a UI run on simulator B proceeds while another run holds simulator A", async (t) => {
+  const root = fixture(
+    { "A.swift": "struct ATests {}\n" },
+    { "HomeTodoExpansionUITests.swift": "final class HomeTodoExpansionUITests: LoginUITestBase {}\n" },
+  );
+  const lockHolder = holdLock(root);
+  t.after(() => { lockHolder.holder.kill("SIGKILL"); fs.rmSync(root, { recursive: true, force: true }); });
+  await lockHolder.ready;
+
+  const result = run(root, [
+    "-destination", "platform=iOS Simulator,id=BBBBBBBB-1111-2222-3333-444444444444",
+    "-only-testing:ParentodoUITests/HomeTodoExpansionUITests",
+  ], "#!/bin/bash\necho BUILD_STARTED\necho 'Test run with 1 test'\n");
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /BUILD_STARTED/);
+});
+
+test("a UI run without a single destination names the iPhone 12 requirement", () => {
+  const root = fixture(
+    { "A.swift": "struct ATests {}\n" },
+    { "HomeTodoExpansionUITests.swift": "final class HomeTodoExpansionUITests: LoginUITestBase {}\n" },
+  );
+  const result = run(root, ["-only-testing:ParentodoUITests/HomeTodoExpansionUITests"]);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /iPhone 12-type simulator/);
+  assert.doesNotMatch(result.stderr, /iPhone 18 Pro/);
 });
 
 test("refuses an incomplete lock record instead of treating it as dead", (t) => {

@@ -12,25 +12,31 @@ const pro = {
   deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-12",
 };
 
+const poolId = "CCCCCCCC-1111-2222-3333-444444444444";
+const third = "DDDDDDDD-1111-2222-3333-444444444444";
+const pool = { ...pro, udid: poolId, name: "Pool iPhone 12 A" };
+const other = (udid) => ({ ...pro, udid, name: "iPhone Duo", deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo" });
+
 function fixture(t, devices = [pro], viewer = true) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "ui-simulator-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.copyFileSync(path.join(__dirname, "ui-test-simulator.js"), path.join(root, "ui-test-simulator.js"));
-  for (const script of ["sim-guard.sh", "open-simulator-gui.sh"]) {
-    fs.writeFileSync(path.join(root, script), "#!/bin/bash\nexit 0\n");
-  }
+  fs.writeFileSync(path.join(root, "sim-guard.sh"), "#!/bin/bash\nMAX_BOOTED=2\nexit 0\n");
+  fs.writeFileSync(path.join(root, "open-simulator-gui.sh"), "#!/bin/bash\nexit 0\n");
   fs.writeFileSync(path.join(root, "devices.json"), JSON.stringify({ devices: { runtime: devices } }));
   fs.writeFileSync(path.join(root, "xcrun"), `#!/bin/bash
 case "$1" in
   simctl) /bin/cat "$UI_DEVICES" ;;
-  swift) exit ${viewer ? 0 : 1} ;;
+  swift) printf '%s\\n' "$*" >> "$UI_SWIFT_LOG"; exit ${viewer ? 0 : 1} ;;
   *) exit 99 ;;
 esac
 `, { mode: 0o755 });
-  return (...args) => spawnSync(process.execPath, [path.join(root, "ui-test-simulator.js"), ...args], {
+  const run = (...args) => spawnSync(process.execPath, [path.join(root, "ui-test-simulator.js"), ...args], {
     encoding: "utf8", timeout: 10000,
-    env: { ...process.env, PATH: `${root}:${process.env.PATH}`, UI_DEVICES: path.join(root, "devices.json") },
+    env: { ...process.env, PATH: `${root}:${process.env.PATH}`, UI_DEVICES: path.join(root, "devices.json"), UI_SWIFT_LOG: path.join(root, "swift.log") },
   });
+  run.root = root;
+  return run;
 }
 
 test("select resolves the existing iPhone 12 and rejects a caller's different device", (t) => {
@@ -44,15 +50,47 @@ for (const devices of [
   [],
   [{ ...pro, deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo" }],
   [pro, { ...pro, udid: duo }],
+  [pool],
 ]) {
   test(`select refuses missing, renamed-type, or ambiguous devices: ${JSON.stringify(devices)}`, (t) => {
     assert.equal(fixture(t, devices)("select").status, 2);
   });
 }
 
-test("prepare refuses another booted simulator", (t) => {
-  const run = fixture(t, [pro, { ...pro, name: "iPhone Duo", udid: duo }]);
+test("prepare allows one other booted simulator", (t) => {
+  const run = fixture(t, [pro, other(duo)]);
+  assert.equal(run("prepare", id).status, 0);
+});
+
+test("prepare refuses when two other simulators are already booted", (t) => {
+  const run = fixture(t, [pro, other(duo), other(third)]);
   assert.equal(run("prepare", id).status, 2);
+});
+
+test("select with no UDID stays deterministic with a pool simulator present", (t) => {
+  const run = fixture(t, [pro, pool]);
+  assert.equal(run("select").stdout.trim(), id);
+});
+
+test("a pool iPhone 12 simulator is valid when named by UDID", (t) => {
+  const run = fixture(t, [pro, pool]);
+  assert.equal(run("select", poolId).stdout.trim(), poolId);
+  assert.equal(run("destination", `platform=iOS Simulator,id=${poolId}`).stdout.trim(), poolId);
+  assert.equal(run("prepare", poolId).stdout.trim(), poolId);
+});
+
+test("prepare passes the target device name to the viewer check", (t) => {
+  const run = fixture(t, [pro, pool]);
+  assert.equal(run("prepare", poolId).status, 0);
+  assert.match(fs.readFileSync(path.join(run.root, "swift.log"), "utf8"), /Pool iPhone 12 A\n$/);
+});
+
+test("a wrong-type or unknown UDID is refused", (t) => {
+  const run = fixture(t, [pro, other(duo)]);
+  assert.equal(run("select", duo).status, 2);
+  assert.equal(run("prepare", duo).status, 2);
+  assert.equal(run("destination", `platform=iOS Simulator,id=${duo}`).status, 2);
+  assert.equal(run("prepare", third).status, 2);
 });
 
 test("prepare refuses an unattached viewer even when the correct simulator is booted", (t) => {

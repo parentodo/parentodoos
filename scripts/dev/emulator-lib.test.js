@@ -109,3 +109,36 @@ test("the explicit override still starts from a stale env", (t) => {
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /RESULT pass/);
 });
+
+function scopePaths(lib, repoDir, env) {
+  const command = `set -euo pipefail
+source ${JSON.stringify(lib)}
+_emu_init_scope ${JSON.stringify(repoDir)}
+printf '%s\\n' "$EMU_STATE_DIR" "$EMU_LOCK_DIR" "$EMU_PID_FILE" "$EMU_FIREBASE_CONFIG"`;
+  const base = { ...process.env };
+  delete base.PARENTODO_EMULATOR_PORT_OFFSET;
+  const result = spawnSync("bash", ["-c", command], { encoding: "utf8", env: { ...base, ...env } });
+  assert.equal(result.status, 0, result.stderr);
+  const [stateDir, lockDir, pidFile, firebaseConfig] = result.stdout.trim().split("\n");
+  return { stateDir, lockDir, pidFile, firebaseConfig };
+}
+
+test("two slot offsets in one worktree get separate emulator state", (t) => {
+  const lib = makeFixture(t, bothFree);
+  const repo = path.dirname(path.dirname(path.dirname(lib)));
+  const a = scopePaths(lib, repo, { PARENTODO_EMULATOR_PORT_OFFSET: "10" });
+  const b = scopePaths(lib, repo, { PARENTODO_EMULATOR_PORT_OFFSET: "20" });
+  for (const key of Object.keys(a)) assert.notEqual(a[key], b[key], key);
+  assert.match(a.stateDir, /-o10$/);
+  assert.match(b.stateDir, /-o20$/);
+});
+
+test("an unset offset keeps the per-worktree state paths", (t) => {
+  const lib = makeFixture(t, bothFree);
+  const repo = path.dirname(path.dirname(path.dirname(lib)));
+  const paths = scopePaths(lib, repo, {});
+  assert.match(paths.stateDir, /^\/tmp\/parentodo-emulators-[^/]+$/);
+  assert.doesNotMatch(paths.stateDir, /-o\d+$/);
+  assert.equal(paths.lockDir, `${paths.stateDir}.lock`);
+  assert.doesNotMatch(paths.firebaseConfig, /-o\d+\.json$/);
+});
