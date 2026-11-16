@@ -204,22 +204,35 @@ require_live_lease() {
   return 1
 }
 
+# firebase.json lists three Firestore databases, and firebase-tools loads no rules for a
+# multi-database config. Every suite therefore starts from a copy that keeps only the
+# (default) database, the one the app uses against emulators, so firestore.rules applies.
 _emu_write_config() {
   local repo_dir="$1"
-  [ "$EMU_PORT_OFFSET" -eq 0 ] && return 0
-  node - "$repo_dir/firebase.json" "$EMU_FIREBASE_CONFIG" \
+  node - "$repo_dir/firebase.json" "$EMU_FIREBASE_CONFIG" "$EMU_PORT_OFFSET" \
     "$EMU_AUTH_PORT" "$EMU_FIRESTORE_PORT" "$EMU_FUNCTIONS_PORT" "$EMU_UI_PORT" \
     "$EMU_HUB_PORT" "$EMU_LOGGING_PORT" "$EMU_EVENTARC_PORT" "$EMU_TASKS_PORT" "$EMU_FIRESTORE_WS_PORT" <<'NODE'
 const fs = require('fs');
-const [src, dst, auth, firestore, functions, ui, hub, logging, eventarc, tasks, firestoreWs] = process.argv.slice(2);
+const [src, dst, offset, auth, firestore, functions, ui, hub, logging, eventarc, tasks, firestoreWs] = process.argv.slice(2);
 const config = JSON.parse(fs.readFileSync(src, 'utf8'));
+const databases = [config.firestore].flat().filter(Boolean);
+const main = databases.find((db) => (db.database || '(default)') === '(default)');
+if (!main || !main.rules) {
+  console.error(`${src} has no (default) Firestore database with rules`);
+  process.exit(1);
+}
+config.firestore = main;
 config.emulators = config.emulators || {};
 config.emulators.auth = { ...config.emulators.auth, port: Number(auth) };
-config.emulators.firestore = { ...config.emulators.firestore, port: Number(firestore), websocketPort: Number(firestoreWs) };
+config.emulators.firestore = { ...config.emulators.firestore, port: Number(firestore) };
 config.emulators.functions = { ...config.emulators.functions, port: Number(functions) };
 config.emulators.ui = { ...config.emulators.ui, port: Number(ui) };
-for (const [name, port] of Object.entries({ hub, logging, eventarc, tasks })) {
-  config.emulators[name] = { ...config.emulators[name], port: Number(port) };
+// Offset 0 keeps Firebase's own ports for the emulators the app never dials.
+if (Number(offset) !== 0) {
+  config.emulators.firestore.websocketPort = Number(firestoreWs);
+  for (const [name, port] of Object.entries({ hub, logging, eventarc, tasks })) {
+    config.emulators[name] = { ...config.emulators[name], port: Number(port) };
+  }
 }
 fs.writeFileSync(dst, JSON.stringify(config, null, 2) + '\n');
 NODE
@@ -239,6 +252,27 @@ _emu_ensure_function_deps() {
   fi
   _emu_log "WARNING: functions/node_modules missing — run npm ci in $repo_dir/functions"
   return 0
+}
+
+# A suite without firestore.rules accepts every client write, so a client write the
+# rules deny passes every emulator test. An unauthenticated write must get 403.
+emulator_rules_enforced() {
+  local url status
+  url="http://127.0.0.1:$EMU_FIRESTORE_PORT/v1/projects/parentodo-4e4c6/databases/(default)/documents/rulesProbe/probe-$$"
+  status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X PATCH \
+    -H 'Content-Type: application/json' -d '{"fields":{}}' "$url") || status="${status:-000}"
+  case "$status" in
+    403) return 0 ;;
+    200)
+      curl -s -o /dev/null --max-time 10 -X DELETE -H 'Authorization: Bearer owner' "$url" || true
+      _emu_log "ERROR: The Firestore emulator on port $EMU_FIRESTORE_PORT accepted an unauthenticated write: firestore.rules is not loaded. A multi-database config (firebase.json) loads no rules; start the suite through start_or_reuse_emulators."
+      return 1
+      ;;
+    *)
+      _emu_log "ERROR: The Firestore emulator on port $EMU_FIRESTORE_PORT did not answer the Rules probe (HTTP $status)"
+      return 1
+      ;;
+  esac
 }
 
 emulator_pid_is_owned() {
@@ -339,6 +373,11 @@ start_or_reuse_emulators() {
       release_emulator_lock
       return 1
     fi
+    if ! emulator_rules_enforced; then
+      _emu_log "ERROR: Refusing to reuse a running emulator suite that does not enforce firestore.rules. Stop it with scripts/local-dev.sh --stop and retry."
+      release_emulator_lock
+      return 1
+    fi
     _emu_log "Firebase emulators already running — reusing verified suite"
     _EMU_I_STARTED=false
     release_emulator_lock
@@ -381,20 +420,18 @@ start_or_reuse_emulators() {
     return 1
   fi
 
-  local config_args=()
   if ! _emu_write_config "$canonical_repo"; then
     _emu_log "ERROR: Could not write the per-worktree emulator config"
     release_emulator_lock
     return 1
   fi
   if [ "$EMU_PORT_OFFSET" -ne 0 ]; then
-    config_args=(--config "$EMU_FIREBASE_CONFIG")
     _emu_log "Using offset ports (auth $EMU_AUTH_PORT, firestore $EMU_FIRESTORE_PORT, functions $EMU_FUNCTIONS_PORT)"
   fi
   _emu_ensure_function_deps "$canonical_repo"
 
   _emu_log "Starting Firebase emulators..."
-  (cd "$canonical_repo" && exec firebase emulators:start --only auth,firestore,functions --project parentodo-4e4c6 ${config_args[@]+"${config_args[@]}"} > "$EMU_LOG_FILE" 2>&1) &
+  (cd "$canonical_repo" && exec firebase emulators:start --only auth,firestore,functions --project parentodo-4e4c6 --config "$EMU_FIREBASE_CONFIG" > "$EMU_LOG_FILE" 2>&1) &
   local emu_pid=$!
   printf '%s\n' "$EMU_PORT_OFFSET" > "$EMU_STATE_DIR/offset"
   echo "$emu_pid" > "$EMU_PID_FILE"
@@ -409,7 +446,15 @@ start_or_reuse_emulators() {
   local i
   for i in $(seq 1 60); do
     if emulators_running; then
-      _emu_log "Emulators ready (auth + firestore + functions)"
+      if ! emulator_rules_enforced; then
+        stop_emulator_pid "$emu_pid" "$canonical_repo" || true
+        clean_stale_emulator_ports || true
+        rm -f "$EMU_PID_FILE" "$EMU_OWNER_FILE" "$EMU_REPO_FILE" "$EMU_CONFIG_FILE"
+        _EMU_I_STARTED=false
+        release_emulator_lock
+        return 1
+      fi
+      _emu_log "Emulators ready (auth + firestore + functions), firestore.rules enforced"
       release_emulator_lock
       return 0
     fi

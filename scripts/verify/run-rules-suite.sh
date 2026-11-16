@@ -1,7 +1,6 @@
 #!/bin/bash
-# Runs the Firestore rules suite on offset ports, because the app's integration lane holds
-# 8080/9099 with a permissive emulator (firebase.json's Firestore config is a named-database
-# array the emulator cannot apply), so a client write that violates firestore.rules passes there.
+# Runs the Firestore rules suite on offset ports, because the app's integration lane may hold
+# 8080/9099 with its own emulator suite.
 #
 # Usage: ./scripts/verify/run-rules-suite.sh [--port-offset N]
 set -euo pipefail

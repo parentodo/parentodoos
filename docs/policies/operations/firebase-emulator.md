@@ -9,6 +9,7 @@
 
 - **에뮬레이터 UI**: http://127.0.0.1:4000
 - **DB 제약**: 에뮬레이터는 named database 미지원 → `--useEmulators` 시 `(default)` DB 사용
+- **Rules 적용**: `emulator-lib.sh`는 `firebase.json`에서 `(default)` DB만 남긴 설정(`.firebase-emulators.<scope>.json`)으로 에뮬레이터를 띄워 `firestore.rules`를 적용한다. 다중 DB 설정이면 firebase-tools가 Rules를 로드하지 않기 때문이다. 비인증 쓰기가 403이 아니면 시작·재사용을 거절한다.
 - **코드 서명**: 에뮬레이터 빌드는 `CODE_SIGN_IDENTITY=-` (ad-hoc) 필수. `CODE_SIGNING_ALLOWED=NO`이면 키체인 접근 불가 → Firebase Auth 실패
 - **OAuth 불가**: Google/Apple 로그인은 에뮬레이터에서 작동 안 함. **이메일/비밀번호** 사용
 
