@@ -73,4 +73,14 @@ struct FeltSurfaceVariantRenderTests {
         #expect(renders == again, "same recipe, same bytes")
         #expect(Set(renders).count == renders.count, "brushes differ from each other")
     }
+
+    @Test("exports the variant sheet for review")
+    func exportsSheet() throws {
+        let path = ProcessInfo.processInfo.environment["FELT_OUT"] ?? NSTemporaryDirectory() + "felt-renders"
+        let directory = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let data = try #require(image(FeltScenes.variants).pngData())
+        try data.write(to: directory.appendingPathComponent("variants@2x.png"))
+        print("FELT_OUT_DIR \(directory.path)")
+    }
 }

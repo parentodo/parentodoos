@@ -54,4 +54,31 @@ enum FeltScenes {
         .frame(width: 375, height: 260, alignment: .topLeading)
         .background(Color.white)
     }
+
+    /// Fill, edge, corner and brush variants on one sheet, for review captures.
+    static var variants: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            Color.clear.frame(width: 327, height: 52).feltSurface(FeltSurface(
+                fill: .white, edge: Color(white: 0xF7 / 255.0), shape: .rounded(20), brushWidth: 4))
+            HStack(spacing: 24) {
+                Color.clear.frame(width: 32, height: 32)
+                    .feltSurface(FeltSurface(fill: nil, edge: .white, shape: .capsule, brushWidth: 3, brush: .witchHouse))
+                    .padding(24)
+                    .background(Color(red: 0.2, green: 0.4, blue: 0.6))
+                Color.clear.frame(width: 81.75, height: 52).feltSurface(FeltSurface(
+                    color: pink, shape: .uneven(RectangleCornerRadii(topLeading: 20, bottomLeading: 20,
+                                                                    bottomTrailing: 0, topTrailing: 0)),
+                    brushWidth: 12))
+            }
+            HStack(spacing: 16) {
+                ForEach(FeltSurface.Brush.allCases, id: \.self) { brush in
+                    Color.clear.frame(width: 100, height: 40)
+                        .feltSurface(FeltSurface(color: pink, shape: .capsule, brushWidth: 18, brush: brush))
+                }
+            }
+        }
+        .padding(24)
+        .frame(width: 375, height: 320, alignment: .topLeading)
+        .background(Color.white)
+    }
 }
