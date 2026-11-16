@@ -73,6 +73,7 @@ Member 쪽 anchor는 civil 출생일(`birth_civil_date`) 하나뿐이고 `due_da
 - **입학일 anchor backfill.**
   - 각 school-entry 구독에 대해, 그 구독의 미완료 Todo 하나의 `window_start`와 규칙으로 anchor를 역산한다. 역산 후 다시 계산한 window가 모든 Todo와 일치할 때만 `anchor`를 쓴다.
   - 일치하지 않으면 구독에 `anchor_backfill: "conflict"`를 남기고 재계산·이동 대상에서 뺀다. 사용자 확인 화면은 별도 결정이다.
+- **anchor를 아직 모르는 Todo의 이동.** 구독에 `anchor`가 없거나 Member에 `birth_civil_date`가 없는 Guide Todo는 이동을 거부하지 않는다. 지금처럼 저장된 window를 요청한 만큼 옮기고 `relativeOffset`에 더한다. iOS와 서버가 같은 규칙을 쓰고, 공유 fixture `functions/test/fixtures/anchored-guide-shift.json`이 이를 고정한다. 이동을 거부하는 것은 `anchor_backfill: "conflict"` 구독뿐이다.
 - **멱등성:** 필드가 있으면 건너뛴다. 실행 기록은 `migrations/{id}`에 남긴다.
 - **순서:**
   1. Rules와 Functions를 배포한다. 새 필드를 허용하고, 필드가 없을 때는 재계산을 건너뛴다.

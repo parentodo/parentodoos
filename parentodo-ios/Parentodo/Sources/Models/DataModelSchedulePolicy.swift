@@ -199,12 +199,6 @@ extension ShiftIntent {
 }
 
 extension ScheduleShiftService {
-    static func missingAnchorTodoIds(in todos: [Todo], anchorDates: [String: Date]) -> [String] {
-        todos
-            .filter { $0.scheduleRule != nil && $0.anchorRef != nil && anchorDates[$0.id] == nil }
-            .map(\.id)
-    }
-
     static func shiftSoloIntent(
         for todo: Todo,
         offset: DateComponents,

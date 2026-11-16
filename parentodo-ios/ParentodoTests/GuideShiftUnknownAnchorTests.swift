@@ -33,6 +33,29 @@ struct GuideShiftUnknownAnchorTests {
         #expect(repo.capturedChainShiftAffectedTodoIds == ["t1"])
     }
 
+    @Test("a backfill conflict subscription is still refused", arguments: kinds)
+    func conflictRefused(kind: AnchorKind) async throws {
+        let (store, repo) = Self.makeStore(kind: kind)
+        store.activeGuides = [
+            GuideRecord(
+                id: "guide-1", sourceGuideId: "guide-1", anchorType: .schoolEntryDate, guideVersion: 1,
+                subscriptions: [
+                    GuideSubscription(
+                        id: "guide-1__child-1", guideId: "guide-1", subjectMemberId: "child-1",
+                        anchorRef: AnchorRef(ownerMemberId: "child-1", kind: kind), guideVersion: 1,
+                        startedAt: Date(timeIntervalSince1970: 1_700_000_000), anchorBackfill: .conflict
+                    )
+                ]
+            )
+        ]
+
+        await store.applyShiftWithChain(todoId: "t1", offset: DateComponents(month: 1))
+
+        #expect(store.lastError != nil)
+        #expect(repo.chainShiftTransactionCalled == false)
+        #expect(store.todos.map(\.windowStart) == ["2025-03-01"])
+    }
+
     static func makeStore(kind: AnchorKind) -> (FamilyDataStore, MockTodoRepository) {
         let repo = MockTodoRepository()
         let stored = makeTodo(kind: kind, windowStart: "2025-03-01", windowEnd: "2025-03-14")

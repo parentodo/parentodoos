@@ -22,7 +22,6 @@ const {
   selectShiftScope,
   scopedRevisions,
   sortChainCandidates,
-  missingAnchorTodoIds,
   anchorConflictTodoIds,
 } = require("../src/lifecycle-shift");
 const {
@@ -1022,9 +1021,3 @@ test("ADR 0002: only a backfill conflict subscription refuses a shift, not an an
   assert.deepEqual(anchorConflictTodoIds(todos, subscriptionsById), ["conflict"]);
 });
 
-test("pin: unresolved guide anchors are reported instead of skipped", () => {
-  assert.deepEqual(
-    missingAnchorTodoIds([{ todoId: "b" }, { todoId: "a" }], { a: new Date() }),
-    ["b"]
-  );
-});

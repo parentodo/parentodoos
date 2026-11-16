@@ -139,10 +139,10 @@ extension ErrorText {
         )
     }
 
-    static var shiftMissingMemberAnchor: String {
+    static var shiftAnchorNeedsReview: String {
         String(
-            localized: "schedule.shift.error.missing_member_anchor",
-            defaultValue: "This Guide Todo is missing its Member anchor and cannot be shifted.",
+            localized: "schedule.shift.error.anchor_needs_review",
+            defaultValue: "This Guide Todo's anchor needs review before it can be shifted.",
             table: "ScheduleEdit"
         )
     }

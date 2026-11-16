@@ -80,7 +80,8 @@ extension TodoRepository {
             unsubscribedAt: try optionalDate("unsubscribed_at", id: id, data: data),
             pendingUpgradeTo: try optionalInt("pending_upgrade_to", id: id, data: data),
             approvedAt: try optionalDate("approved_at", id: id, data: data),
-            anchor: data["anchor_backfill"] as? String == "conflict" ? nil : GuideAnchor(firestoreData: data["anchor"])
+            anchor: data["anchor_backfill"] as? String == "conflict" ? nil : GuideAnchor(firestoreData: data["anchor"]),
+            anchorBackfill: (data["anchor_backfill"] as? String).flatMap(GuideAnchorBackfill.init(rawValue:))
         )
     }
 

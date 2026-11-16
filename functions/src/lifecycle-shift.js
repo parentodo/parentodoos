@@ -86,9 +86,12 @@ function replaysStoredWindow(todo, anchors) {
   return replayGuideWindow(todo, stored, anchors)?.window_start === todo.window_start;
 }
 
-function missingAnchorTodoIds(lookups = [], anchorDates = {}) {
-  return lookups.filter((lookup) => !anchorDates[lookup.todoId])
-    .map((lookup) => lookup.todoId)
+// ADR 0002: a Guide Todo whose anchor is not known yet (no subscription anchor, no birth_civil_date) shifts from
+// its stored window as it did before anchors were stored. Only a subscription the anchor backfill could not
+// reconcile is held back.
+function anchorConflictTodoIds(todos = [], subscriptionsById = new Map()) {
+  return todos.filter((todo) => subscriptionsById.get(todo.subscription_id)?.anchor_backfill === "conflict")
+    .map((todo) => todo.id)
     .sort();
 }
 
@@ -298,5 +301,5 @@ module.exports = {
   validateChainIntent,
   planChainShiftCommit,
   chainShiftConflictResult,
-  missingAnchorTodoIds,
+  anchorConflictTodoIds,
 };

@@ -32,6 +32,7 @@ struct GuideSubscription: Identifiable, Codable, Equatable, Sendable {
     let pendingUpgradeTo: Int?
     let approvedAt: Date?
     let anchor: GuideAnchor?
+    let anchorBackfill: GuideAnchorBackfill?
 
     init(
         id: String,
@@ -45,7 +46,8 @@ struct GuideSubscription: Identifiable, Codable, Equatable, Sendable {
         unsubscribedAt: Date? = nil,
         pendingUpgradeTo: Int? = nil,
         approvedAt: Date? = nil,
-        anchor: GuideAnchor? = nil
+        anchor: GuideAnchor? = nil,
+        anchorBackfill: GuideAnchorBackfill? = nil
     ) {
         self.id = id
         self.guideId = guideId
@@ -59,6 +61,7 @@ struct GuideSubscription: Identifiable, Codable, Equatable, Sendable {
         self.pendingUpgradeTo = pendingUpgradeTo
         self.approvedAt = approvedAt
         self.anchor = anchor
+        self.anchorBackfill = anchorBackfill
     }
 
     var isActive: Bool {

@@ -1,4 +1,4 @@
-const { planChainShiftCommit, selectShiftScope, scopedRevisions, sortChainCandidates, validateChainIntent, validateShiftMode, missingAnchorTodoIds } = require("./lifecycle-shift");
+const { planChainShiftCommit, selectShiftScope, scopedRevisions, sortChainCandidates, validateChainIntent, validateShiftMode, anchorConflictTodoIds } = require("./lifecycle-shift");
 const { guideAnchorDatesForTodos, todoAnchorOwner } = require("./lifecycle-dates");
 const {
   dbFor,
@@ -177,15 +177,13 @@ async function commitChainShift(
         ...subscriptionIds.map((id) => scopedFamilyRef.collection("guideSubscriptions").doc(id)),
       );
       const dataAt = (index) => (snaps[index].exists ? snaps[index].data() : null);
+      const subscriptionsById = new Map(subscriptionIds.map((id, index) => [id, dataAt(memberIds.length + index)]));
+      if (anchorConflictTodoIds(anchorTodos, subscriptionsById).length) throw new Error("guide_anchor_conflict");
       anchorDates = guideAnchorDatesForTodos({
         todos: anchorTodos,
         membersById: new Map(memberIds.map((id, index) => [id, dataAt(index)])),
-        subscriptionsById: new Map(subscriptionIds.map((id, index) => [id, dataAt(memberIds.length + index)])),
+        subscriptionsById,
       });
-      const lookups = anchorTodos.map((todo) => ({ todoId: todo.id }));
-      if (missingAnchorTodoIds(lookups, anchorDates).length) {
-        throw new Error("incomplete_guide_anchor");
-      }
     }
     const result = planChainShiftCommit({
       beforeTodos: scope.beforeTodos,

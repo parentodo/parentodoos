@@ -1,5 +1,10 @@
 import Foundation
 
+/// ADR 0002: the anchor backfill marks a subscription whose stored Todos it could not reconcile with an anchor.
+enum GuideAnchorBackfill: String, Codable, Sendable {
+    case conflict
+}
+
 struct GuideAnchor: Codable, Equatable, Sendable {
     let kind: AnchorKind
     let date: String

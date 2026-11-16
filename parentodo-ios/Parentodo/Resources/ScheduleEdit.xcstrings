@@ -162,6 +162,30 @@
         }
       }
     },
+    "schedule.shift.error.anchor_needs_review" : {
+      "comment" : "Error shown when moving a Todo schedule fails.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Guide Todo's anchor needs review before it can be shifted."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このガイドのTodoは基準日の確認が必要なため、まだ移動できません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 가이드 할 일은 기준일 확인이 필요해 아직 이동할 수 없습니다."
+          }
+        }
+      }
+    },
     "schedule.shift.error.incomplete_update" : {
       "comment" : "Error shown when moving a Todo schedule fails.",
       "extractionState" : "manual",
@@ -182,30 +206,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "서버에서 받은 할 일 업데이트가 불완전합니다."
-          }
-        }
-      }
-    },
-    "schedule.shift.error.missing_member_anchor" : {
-      "comment" : "Error shown when moving a Todo schedule fails.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This Guide Todo is missing its Member anchor and cannot be shifted."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このガイドのTodoは基準となるメンバーがないため、移動できません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 가이드 할 일은 기준 구성원이 없어 이동할 수 없습니다."
           }
         }
       }

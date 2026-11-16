@@ -45,7 +45,6 @@ extension FamilyDataStore {
         }
         if let message = shiftPreconditionError(
             for: changed,
-            anchorDates: anchorDates,
             emptyMessage: ErrorText.shiftNotInGuideChain
         ) {
             lastError = message
@@ -111,7 +110,6 @@ extension FamilyDataStore {
         }
         if let message = shiftPreconditionError(
             for: changed,
-            anchorDates: anchorDates,
             emptyMessage: ErrorText.shiftModeUnavailable
         ) {
             lastError = message
@@ -261,14 +259,10 @@ extension FamilyDataStore {
         }
     }
 
-    private func shiftPreconditionError(
-        for changed: [Todo],
-        anchorDates: [String: Date],
-        emptyMessage: String
-    ) -> String? {
+    private func shiftPreconditionError(for changed: [Todo], emptyMessage: String) -> String? {
         if changed.isEmpty { return emptyMessage }
-        if !ScheduleShiftService.missingAnchorTodoIds(in: changed, anchorDates: anchorDates).isEmpty {
-            return ErrorText.shiftMissingMemberAnchor
+        if !anchorConflictTodoIds(in: changed).isEmpty {
+            return ErrorText.shiftAnchorNeedsReview
         }
         return nil
     }
