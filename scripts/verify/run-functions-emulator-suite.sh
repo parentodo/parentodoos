@@ -1,0 +1,77 @@
+#!/bin/bash
+# Runs the functions emulator suites (npm run test:emulator) against Auth, Firestore and
+# Functions emulators that enforce firestore.rules. firebase.json lists three Firestore
+# databases, and firebase-tools loads no rules for a multi-database config, so the suites
+# start their own emulators from the single-database firebase.rules-test.json instead.
+#
+# Usage: ./scripts/verify/run-functions-emulator-suite.sh [--port-offset N] [--node-test-flag=...] [test files under functions/...]
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
+OFFSET=0
+PROJECT="${PARENTODO_RULES_PROJECT:-parentodo-4e4c6}"
+TESTS=()
+NODE_FLAGS=()
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --port-offset) OFFSET="${2:?--port-offset needs a number}"; shift 2 ;;
+    --*) NODE_FLAGS+=("$1"); shift ;;
+    *) TESTS+=("$1"); shift ;;
+  esac
+done
+if [[ ${#TESTS[@]} -eq 0 ]]; then
+  TESTS=(test/dmv2-emulator.integration.test.js test/birth-date-correction.integration.test.js)
+fi
+
+BASE_CONFIG="$REPO_DIR/firebase.rules-test.json"
+[[ -f "$BASE_CONFIG" ]] || { echo "missing $BASE_CONFIG" >&2; exit 2; }
+
+# The config stays in the repo root (gitignored pattern) so its relative functions source
+# and rules paths resolve the same way they do for firebase.json.
+CONFIG="$REPO_DIR/.firebase-emulators.functions-suite.$$.json"
+PORTS_FILE="$(mktemp /tmp/parentodo-functions-suite.XXXXXX)"
+trap 'rm -f "$CONFIG" "$PORTS_FILE"' EXIT
+
+node - "$BASE_CONFIG" "$CONFIG" "$PORTS_FILE" "$OFFSET" <<'NODE'
+const fs = require("fs");
+const [base, out, portsFile, offsetRaw] = process.argv.slice(2);
+const offset = Number(offsetRaw);
+if (!Number.isInteger(offset) || offset < 0) {
+  console.error("port offset must be a non-negative integer");
+  process.exit(2);
+}
+const config = JSON.parse(fs.readFileSync(base, "utf8"));
+if (Array.isArray(config.firestore)) {
+  console.error("firebase.rules-test.json must keep a single Firestore database, or the emulator loads no rules");
+  process.exit(2);
+}
+config.emulators = config.emulators || {};
+for (const [name, port] of Object.entries({ hub: 4400, logging: 4500, eventarc: 9299, tasks: 9499 })) {
+  config.emulators[name] = config.emulators[name] || { port };
+}
+const ports = {};
+for (const [name, value] of Object.entries(config.emulators)) {
+  if (value && typeof value === "object" && typeof value.port === "number") {
+    value.port += offset;
+    ports[name] = value.port;
+  }
+}
+fs.writeFileSync(out, JSON.stringify(config, null, 2));
+fs.writeFileSync(
+  portsFile,
+  `FIRESTORE_PORT=${ports.firestore}\nAUTH_PORT=${ports.auth}\nFUNCTIONS_PORT=${ports.functions}\n`,
+);
+NODE
+
+# shellcheck disable=SC1090
+. "$PORTS_FILE"
+
+printf -v TEST_ARGS ' %q' ${NODE_FLAGS[@]+"${NODE_FLAGS[@]}"} "${TESTS[@]}"
+cd "$REPO_DIR"
+FUNCTIONS_DISCOVERY_TIMEOUT="${FUNCTIONS_DISCOVERY_TIMEOUT:-90}" firebase emulators:exec \
+  --config "$CONFIG" \
+  --only auth,firestore,functions \
+  --project "$PROJECT" \
+  "cd functions && env FIRESTORE_EMULATOR_HOST=127.0.0.1:$FIRESTORE_PORT FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:$AUTH_PORT FUNCTIONS_EMULATOR_HOST=127.0.0.1:$FUNCTIONS_PORT node --test$TEST_ARGS"

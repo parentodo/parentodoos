@@ -31,7 +31,7 @@ const requiredEmulatorHosts = [
 if (requiredEmulatorHosts.length > 0) {
   throw new Error(
     `Emulator integration prerequisites missing: set ${requiredEmulatorHosts.join(", ")}. ` +
-    "Run the Auth, Firestore, and Functions emulators before invoking test:emulator.",
+    "Run npm run test:emulator, which starts Rules-enforcing emulators and sets them.",
   );
 }
 const runId = crypto.randomUUID();
