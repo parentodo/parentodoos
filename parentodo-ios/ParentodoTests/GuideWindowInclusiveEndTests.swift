@@ -23,7 +23,7 @@ struct GuideWindowInclusiveEndTests {
           arguments: [DateComponents(day: 7), DateComponents(day: 14), DateComponents(month: 1)])
     func replayMatchesResolver(duration: DateComponents) {
         let rule = ScheduleRule(distance: DateComponents(), windowDuration: .components(duration))
-        let replay = ScheduleShiftReplay.baselineWindow(anchor: Self.anchor, rule: rule)
+        let replay = ScheduleShiftReplay.baselineWindow(anchor: CivilDatePolicy.parse("2027-03-01")!, rule: rule)
         let resolved = ScheduleResolver.resolve(anchor: Self.anchor, rule: rule)
         #expect(replay.windowStart == resolved.windowStart)
         #expect(replay.windowEnd == resolved.windowEnd)
