@@ -483,6 +483,18 @@ test("self receipt refused: a removed JS test title", (t) => {
   );
 });
 
+test("self receipt refused: a JS test turned into test.skip", (t) => {
+  assertSelfRefused(
+    scenario(t, { "scripts/foo.test.js": jsTests("one", "two") }, { "scripts/foo.test.js": 'test("one", () => {});\ntest.skip("two", () => {});\n' }),
+    "two",
+  );
+});
+
+test("self receipt refused: a Swift test switched off with .disabled", (t) => {
+  const disabled = swiftTests("alpha", "beta").replace('@Test("beta")', '@Test("beta", .disabled("later"))');
+  assertSelfRefused(scenario(t, { [A_SWIFT]: swiftTests("alpha", "beta") }, { [A_SWIFT]: disabled }), "beta");
+});
+
 test("self receipt refused: a deleted test file", (t) => {
   assertSelfRefused(scenario(t, { "functions/test/a.test.js": jsTests("a") }, { "functions/test/a.test.js": null }), "a");
 });

@@ -142,3 +142,85 @@ test("UI test Swift names are tracked like unit tests", () => {
   const base = { [ui]: "final class F: XCTestCase {\n    func testFlow() {\n    }\n}" };
   assert.equal(compare(base, {}).missing[0].name, "testFlow");
 });
+
+const dropped = (before, after, file = "scripts/a.test.js") => compare({ [file]: before }, { [file]: after }).missing.map((m) => m.name);
+const SW = P("A.swift");
+
+test("a JS test turned into test.skip, it.skip or test.todo counts as removed", () => {
+  const base = 'test("one", () => {});\nit("two", () => {});\ntest("three", () => {});';
+  const head = 'test.skip("one", () => {});\nit.skip("two", () => {});\ntest.todo("three");';
+  assert.deepEqual(dropped(base, head), ["js: one", "js: three", "js: two"]);
+});
+
+test("a JS test wrapped in a block comment counts as removed, line structure survives", () => {
+  const base = 'test("one", () => {});\ntest("two", () => {});';
+  const head = '/*\ntest("one", () => {});\n*/\ntest("two", () => {});';
+  assert.deepEqual(dropped(base, head), ["js: one"]);
+});
+
+test("a JS test under describe.skip or describe.todo counts as removed", () => {
+  const base = 'describe("g", () => {\n  test("one", () => {});\n});\ntest("outside", () => {});';
+  const head = 'describe.skip("g (a) ", () => {\n  test("one", () => {});\n});\ntest("outside", () => {});';
+  assert.deepEqual(dropped(base, head), ["js: one"]);
+  assert.deepEqual(dropped(base, head.replace("describe.skip", "suite.todo")), ["js: one"]);
+});
+
+test("a JS test with a skip or todo option counts as removed", () => {
+  const base = 'test("one", () => {});\ntest("two", () => {});\ntest("three", () => {});';
+  const head = 'test("one", { skip: true }, () => {});\ntest("two", { todo: "later" }, () => {});\ntest("three", { skip: false }, () => {});';
+  assert.deepEqual(dropped(base, head), ["js: one", "js: two"]);
+});
+
+test("a nested subtest's skip option does not disable its parent", () => {
+  const base = 'test("outer", async (t) => {\n  await t.test("inner", () => {});\n});';
+  const head = 'test("outer", async (t) => {\n  await t.test("inner", { skip: true }, () => {});\n});';
+  assert.deepEqual(dropped(base, head), ["js: inner"]);
+});
+
+test("a title that merely mentions skip, and glob text in strings, still count", () => {
+  const text = 'test("skip the button", () => {});\nconst g = "scripts/**/*.test.js";\ntest("after the glob", () => {});';
+  assert.deepEqual([...testNames({ "scripts/a.test.js": text }).keys()].sort(), ["js: after the glob", "js: skip the button"]);
+});
+
+test("a test that is already skipped on both sides is not reported", () => {
+  const text = 'test.skip("one", () => {});\ntest("two", () => {});';
+  assert.deepEqual(dropped(text, text), []);
+});
+
+const swiftFn = (name, attrs = ['    @Test("x")']) => [...attrs, `    func ${name}() {`, "    }", ""].join("\n");
+
+test("a Swift @Test func wrapped in a block comment, nested ones included, counts as removed", () => {
+  const base = `struct S {\n${swiftFn("alpha")}${swiftFn("beta")}}`;
+  assert.deepEqual(dropped(base, `struct S {\n/*\n${swiftFn("alpha")}*/\n${swiftFn("beta")}}`, SW), ["alpha"]);
+  assert.deepEqual(dropped(base, `struct S {\n/* outer /* inner */ still comment\n${swiftFn("alpha")}*/\n${swiftFn("beta")}}`, SW), ["alpha"]);
+});
+
+test("a Swift @Test with .disabled counts as removed, attributes may span lines", () => {
+  const base = `struct S {\n${swiftFn("alpha")}${swiftFn("beta")}}`;
+  const head = `struct S {\n${swiftFn("alpha", ['    @Test("x", .disabled("flaky"))'])}${swiftFn("beta", ['    @Test("x",', "          .tags(.slow),", '          .disabled("later"))'])}}`;
+  assert.deepEqual(dropped(base, head, SW), ["alpha", "beta"]);
+});
+
+test("a Swift func inside #if false counts as removed, the #else branch stays live", () => {
+  const base = `struct S {\n${swiftFn("alpha")}${swiftFn("beta")}}`;
+  const head = `struct S {\n#if false\n#if DEBUG\n#endif\n${swiftFn("alpha")}#else\n${swiftFn("beta")}#endif\n}`;
+  assert.deepEqual(dropped(base, head, SW), ["alpha"]);
+});
+
+test("a Swift test whose body only skips counts as removed", () => {
+  const base = "final class T: XCTestCase {\n    func testA() {\n    }\n    func testB() {\n    }\n    func testC() {\n    }\n}";
+  const head = [
+    "final class T: XCTestCase {",
+    "    func testA() throws {",
+    '        throw XCTSkip("later")',
+    "    }",
+    "    func testB() throws {",
+    "        try XCTSkipIf(true)",
+    "    }",
+    "    func testC() throws {",
+    "        try XCTSkipIf(flag)",
+    "    }",
+    "}",
+  ].join("\n");
+  assert.deepEqual(dropped(base, head, P("UI.swift")), ["testA", "testB"]);
+});
