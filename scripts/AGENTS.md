@@ -36,6 +36,15 @@
 - `review/review-receipt.sh record --evidence <lane report>`: 영수증에 레인 보고서 경로(`laneReportPath`)를 함께 저장한다. `verify-report` 는 리뷰 보고서에 APPROVE 가 있는지 보는 데 더해, `laneReportPath` 가 있으면 그 보고서의 `DONE-VERIFIED` 와 `Executed N>0` 까지 확인한다(필드가 없는 레거시 영수증은 경고만).
 - **영수증 순서 규칙**: 영수증의 base 는 그 레인 head 의 **조상**이어야 검증을 통과한다. 그러므로 `git merge dev/build` → 병합된 트리에서 green → `record --range dev/build..HEAD` 순서를 지킨다. 병합 전에 기록하면 형식은 맞지만 존재하지 않는 diff 범위를 주장해 훅이 거부한다(2026-11-12 `birth` 레인에서 실제 발생). dev/build 가 여러 번 움직이는 병렬 라운드에서 이 순서를 어기기 쉽다.
 - `build/xcodebuild-test.sh`: 지정 테스트 실행의 유일한 통로. `-only-testing:Target/Suite` 의 Suite 를 `parentodo-ios/ParentodoTests` 의 실제 struct/class 이름과 대조해 매칭이 없으면 exit 4 로 멈추고 가까운 이름을 제시한다. 같은 DerivedData 를 쓰는 살아있는 xcodebuild 가 있으면 exit 3, 로그에 실행 개수가 없거나 0이면 exit 5. 성공하면 `EXECUTED=<n> RESULT=pass|fail` 을 출력한다. 테스트는 `scripts/build/xcodebuild-test.test.js`.
+  - **한 번 빌드, 여러 번 테스트.** 인텔 빌드 Mac에서는 컴파일이 CPU를 차지하므로, 같은 소스로 여러 suite를 돌릴 때는 두 단계로 나눈다.
+    ```
+    ~/.local/bin/buildslot scripts/build/xcodebuild-test.sh build -derivedDataPath <dd> -destination 'platform=iOS Simulator,id=<udid>' [-scheme ParentodoUITests]
+    ~/.local/bin/buildslot ~/.local/bin/simpool scripts/build/xcodebuild-test.sh test -derivedDataPath <dd> -destination 'platform=iOS Simulator,id={SIM}' -only-testing:ParentodoTests/<Suite>
+    ```
+    `build` 는 `build-for-testing` 을 실행하고 `<dd>/build-once/<Scheme>.record` 에 worktree, HEAD, 소스 digest(`git diff HEAD` + `parentodo-ios/` 아래 untracked 파일)와 `.xctestrun` 이름을 남긴다. 같은 소스로 다시 부르면 `BUILD=reused` 를 출력하고 xcodebuild 를 부르지 않는다. 빌드 중에 소스가 바뀌면 기록하지 않는다.
+  - `test` 는 그 `.xctestrun` 으로 `test-without-building` 을 실행한다. 기록이 없거나, worktree·HEAD·소스 digest 가 다르거나, 실행 중에 빌드가 바뀌면 **exit 6** (`STALE=<항목>`)으로 멈춘다. 오래된 빌드로 초록이 나오지 않게 하기 위한 거절이다. 같은 DerivedData 에 살아 있는 빌드가 있으면 exit 3, 다른 `test` 실행과는 함께 돈다.
+  - `test` 실행마다 `RUN_DIR`(로그 `xcodebuild.log`, `Result.xcresult`)과 `.xctestrun` 복사본을 따로 만든다. `PARENTODO_EMULATOR_PORT_OFFSET`(build-slot 이 준 값)은 이 복사본의 환경 변수로 들어가므로 동시 실행이 서로의 에뮬레이터를 부르지 않는다. `KEY=VALUE` 빌드 설정은 테스트 시점에 효과가 없으므로 `test` 가 exit 2 로 거절한다. 빌드 설정은 `build` 에 준다.
+  - 단계 없는 기존 호출(빌드+테스트 한 번)은 그대로 동작하고, 같은 DerivedData 의 build-once 기록을 지운다.
 
 ## 스크립트 테스트
 
