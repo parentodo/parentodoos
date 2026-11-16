@@ -29,29 +29,9 @@ struct ProfileInputRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DSSpacing.space8) {
-            inputField
-                .font(.zenMaru(DSFont.body, relativeTo: .body))
-                .foregroundStyle(DSColor.inkHeading)
-                .multilineTextAlignment(.center)
-                .textInputAutocapitalization(.words)
-                .autocorrectionDisabled()
-                .submitLabel(.next)
-                .padding(.horizontal, DSSpacing.space12)
-                .frame(maxWidth: .infinity, minHeight: DSControlHeight.field)
-                .overlay(
-                    RoundedRectangle(cornerRadius: DSRadius.control)
-                        .stroke(
-                            errorMessage == nil
-                                ? DSColor.strokeControl
-                                : DSColor.inkAccent,
-                            lineWidth: errorMessage == nil ? 1 : 2
-                        )
-                )
-                .clipShape(RoundedRectangle(cornerRadius: DSRadius.control))
-                .accessibilityLabel(
-                    label + ", " + AppStrings.onboarding("onboarding.field.required", defaultValue: "required")
-                )
-                .accessibilityIdentifier(identifier ?? "profile-input")
+            DSFieldChrome(lines: .single, state: fieldState) {
+                inputField
+            }
 
             if let errorMessage {
                 OnboardingInlineError(message: errorMessage)
@@ -59,17 +39,32 @@ struct ProfileInputRow: View {
         }
     }
 
+    private var fieldState: DSFieldState {
+        let validation = errorMessage.map { DSTextField.Validation.invalid(message: $0) } ?? .valid
+        return DSFieldState(isEnabled: true, isFocused: focus?.wrappedValue ?? false, validation: validation)
+    }
+
     @ViewBuilder
     private var inputField: some View {
         if let focus {
-            TextField(placeholder, text: $text)
-                .focused(focus)
-                .onSubmit { onSubmit?() }
-                .accessibilityIdentifier("onboarding-field-\(placeholder)")
+            textField.focused(focus)
         } else {
-            TextField(placeholder, text: $text)
-                .onSubmit { onSubmit?() }
-                .accessibilityIdentifier("onboarding-field-\(placeholder)")
+            textField
         }
+    }
+
+    private var textField: some View {
+        TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(DSInk.secondary.color))
+            .dsText(.body, ink: .input)
+            .tint(DSColor.fillPrimary)
+            .textInputAutocapitalization(.words)
+            .autocorrectionDisabled()
+            .submitLabel(.next)
+            .onSubmit { onSubmit?() }
+            .accessibilityLabel(
+                label + ", " + AppStrings.onboarding("onboarding.field.required", defaultValue: "required")
+            )
+            .accessibilityHint(errorMessage ?? "")
+            .accessibilityIdentifier(identifier ?? "profile-input")
     }
 }

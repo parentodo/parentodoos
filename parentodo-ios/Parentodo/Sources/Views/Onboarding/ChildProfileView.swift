@@ -8,27 +8,27 @@ struct ChildProfileView: View {
     @State var isDatePickerPresented = false
     @State var datePickerValue = Date()
     @Environment(\.sizeCategory) var sizeCategory
+    @Environment(\.calendar) var calendar
     @FocusState var isNameFocused: Bool
     @AccessibilityFocusState var isErrorFocused: Bool
 
     var body: some View {
         ScrollView {
-            VStack(spacing: DSSpacing.space16) {
+            VStack(spacing: DSSpacing.space24) {
                 Text(state.currentChildLabel)
-                    .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
-                    .foregroundStyle(DSColor.inkHeading)
+                    .dsText(.titleSection, ink: .heading)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
 
-                AvatarImageView(
-                    style: draft.gender.familyAvatarStyle,
-                    size: OnboardingLayout.avatarSize
-                )
-                .clipShape(Circle())
-                .accessibilityHidden(true)
-
                 VStack(spacing: DSSpacing.space12) {
+                    DSAvatar(size: .profile) {
+                        AvatarImageView(
+                            style: draft.gender.familyAvatarStyle,
+                            size: DSAvatarSize.profile.diameter - DSFeltWidth.avatar * 2
+                        )
+                    }
+
                     ProfileInputRow(
                         placeholder: AppStrings.onboarding(
                             "onboarding.child_profile.name.placeholder",
@@ -65,7 +65,7 @@ struct ChildProfileView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.horizontal, DSSpacing.space24)
-            .padding(.top, 60)
+            .padding(.top, DSSpacing.space16)
             .padding(.bottom, DSSpacing.space24)
         }
         .scrollDismissesKeyboard(.interactively)

@@ -33,21 +33,6 @@ extension ChildProfileView {
         )
     }
 
-    var dateBinding: Binding<Date> {
-        Binding(
-            get: { draft.birthDate ?? Date() },
-            set: { value in
-                updateDraft { $0.birthDate = value }
-            }
-        )
-    }
-
-    func selectionValue(isSelected: Bool) -> String {
-        isSelected
-            ? AppStrings.onboarding("onboarding.selection.selected", defaultValue: "Selected")
-            : AppStrings.onboarding("onboarding.selection.not_selected", defaultValue: "Not selected")
-    }
-
     func updateDraft(_ mutation: (inout ChildProfileDraft) -> Void) {
         var updated = draft
         mutation(&updated)
