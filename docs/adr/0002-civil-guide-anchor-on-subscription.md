@@ -1,6 +1,6 @@
 # 0002. Guide anchor를 civil 날짜로 Guide 구독에 저장한다
 
-- 상태: 제안(승인 대기)
+- 상태: 승인(코드만). 선택지 1(구독에 civil anchor), A(Member `birth_civil_date`), 공유 fixture를 채택한다. 배포와 backfill 실행은 사용자 승인 전까지 하지 않는다. ADR 0001(포함 끝) 위에서 구현한다.
 - 날짜: 2026-11-15
 - 관련: fuzzy date thermo review F1, F12 (`~/fuzzy-date-thermo-review-2026-11-15.md`)
 
