@@ -24,6 +24,7 @@ function fixture(t, devices = [pro], viewer = true) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "ui-simulator-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.copyFileSync(path.join(__dirname, "ui-test-simulator.js"), path.join(root, "ui-test-simulator.js"));
+  fs.copyFileSync(path.join(__dirname, "sim-pool.sh"), path.join(root, "sim-pool.sh"));
   fs.writeFileSync(path.join(root, "sim-guard.sh"), "#!/bin/bash\nMAX_BOOTED=2\nexit 0\n");
   fs.writeFileSync(path.join(root, "open-simulator-gui.sh"), "#!/bin/bash\nprintf '%s\\n' \"$*\" >> \"$UI_GUI_LOG\"\nexit 0\n");
   fs.writeFileSync(path.join(root, "devices.json"), JSON.stringify({ devices: { runtime: devices } }));
@@ -159,4 +160,19 @@ test("prepare still refuses when the target viewer never appears", (t) => {
   const result = run("prepare", poolId);
   assert.equal(result.status, 2);
   assert.ok(Number(fs.readFileSync(path.join(run.root, "swift.count"), "utf8")) > 1, "the viewer check is retried");
+});
+
+// Review M3: unit runs use the same device without the UI lock, so a reboot would kill another lane's xcodebuild.
+test("prepare refuses instead of rebooting a windowless target that a live xcodebuild is using", async (t) => {
+  const run = fixture(t, [pro, pool], "afterBoot");
+  const fake = path.join(run.root, "xcodebuild");
+  fs.writeFileSync(fake, "#!/bin/bash\nsleep 30\n", { mode: 0o755 });
+  const busy = require("node:child_process").spawn(fake, ["test-without-building", "-destination", `platform=iOS Simulator,id=${poolId}`], { stdio: "ignore" });
+  t.after(() => busy.kill("SIGKILL"));
+  await new Promise((resolve) => setTimeout(resolve, 300));
+
+  const result = run("prepare", poolId);
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stderr, new RegExp(`xcodebuild.*${busy.pid}|${busy.pid}.*xcodebuild`));
+  assert.doesNotMatch(fs.readFileSync(path.join(run.root, "simctl.log"), "utf8"), /^simctl (shutdown|boot) /m);
 });
