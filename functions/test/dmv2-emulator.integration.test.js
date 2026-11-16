@@ -16,6 +16,7 @@ const {
   unsubscribeGuide,
 } = require("../src/firestore-adapter");
 const { guideUpdatedHandler } = require("../src/guide-upgrade-trigger");
+const { assertEmulatorEnforcesRules } = require("./emulator-rules-probe");
 
 const PROJECT_ID = process.env.GCLOUD_PROJECT || "parentodo-4e4c6";
 const AUTH_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST || "127.0.0.1:9099";
@@ -30,7 +31,7 @@ const requiredEmulatorHosts = [
 if (requiredEmulatorHosts.length > 0) {
   throw new Error(
     `Emulator integration prerequisites missing: set ${requiredEmulatorHosts.join(", ")}. ` +
-    "Run the Auth, Firestore, and Functions emulators before invoking test:emulator.",
+    "Run npm run test:emulator, which starts Rules-enforcing emulators and sets them.",
   );
 }
 const runId = crypto.randomUUID();
@@ -41,6 +42,7 @@ const auth = admin.auth(app);
 const callableBase = `http://${FUNCTIONS_HOST}/${PROJECT_ID}/us-central1`;
 const firestoreRestBase = `http://${FIRESTORE_HOST}/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
 const id = (label) => `${label}-${runId}`;
+test.before(() => assertEmulatorEnforcesRules({ firestoreHost: FIRESTORE_HOST, projectId: PROJECT_ID, databaseId: "(default)" }));
 const timestamp = () => Timestamp.fromDate(new Date());
 const iso = (value) => (value?.toDate ? value.toDate().toISOString() : new Date(value).toISOString());
 
@@ -676,7 +678,7 @@ test("guideUpdatedHandler applies exactly one critical version increase", async 
   assert.equal(replay.results.length, 0);
   assert.equal((await familyRef.collection("todos").where("subscription_id", "==", subscriptionId).get()).size, 1);
 });
-test("Guide callable receipts replay before stale subscription OCC", async () => {
+test("upgradeGuide receipt replays before stale subscription OCC; an unsubscribeGuide retry is rejected stale and changes nothing", async () => {
   const { user, familyRef, childId } = await fixture("guide-callable-replay");
   const guideId = id("guide-callable-replay");
   const subscriptionId = `${guideId}__${childId}`;
@@ -713,12 +715,12 @@ test("Guide callable receipts replay before stale subscription OCC", async () =>
   };
   const unsubscribed = await callable("unsubscribeGuide", user.idToken, unsubscribePayload);
   assert.equal(unsubscribed.response.ok, true, JSON.stringify(unsubscribed.body));
-  const unsubscribeReplay = await callable("unsubscribeGuide", user.idToken, {
-    ...unsubscribePayload,
-    expectedSubscriptionUpdatedAt: "2000-01-01T00:00:00.000Z",
-  });
-  assert.equal(unsubscribeReplay.response.ok, true, JSON.stringify(unsubscribeReplay.body));
-  assert.equal(unsubscribeReplay.body.data.idempotent, true);
+  const afterUnsubscribe = await read(subscriptionRef);
+  // e5464d39 dropped the activity document that doubled as the unsubscribe receipt.
+  const unsubscribeRetry = await callable("unsubscribeGuide", user.idToken, unsubscribePayload);
+  assert.equal(unsubscribeRetry.body.error?.status, "FAILED_PRECONDITION", JSON.stringify(unsubscribeRetry.body));
+  assert.equal(unsubscribeRetry.body.error?.message, "stale_subscription_updated_at");
+  assert.deepEqual(await read(subscriptionRef), afterUnsubscribe);
 });
 test("guide upgrade resumes after a crash between finalizer pages", async () => {
   const { user, familyRef, parentId, childId } = await fixture("guide-finalizer-resume");
@@ -892,13 +894,13 @@ test("non-first chain shift uses chronological scope, preserves predecessor, and
   const targetId = id("target");
   const laterId = id("later");
   await seedTodo(familyRef, predecessorId, {
-    subscription_id: subscriptionId, window_start: "2026-07-01", window_end: "2026-07-01", sort_order: 10,
+    subscription_id: subscriptionId, window_start: "2026-07-01", window_end: "2026-07-01", sort_order: 10, shift_intent: { kind: "none" },
   });
   const target = await seedTodo(familyRef, targetId, {
-  subscription_id: subscriptionId, window_start: "2026-07-08", window_end: "2026-07-08", sort_order: 20,
+    subscription_id: subscriptionId, window_start: "2026-07-08", window_end: "2026-07-08", sort_order: 20, shift_intent: { kind: "none" },
   });
   const later = await seedTodo(familyRef, laterId, {
-  subscription_id: subscriptionId, window_start: "2026-07-15", window_end: "2026-07-15", sort_order: 30,
+    subscription_id: subscriptionId, window_start: "2026-07-15", window_end: "2026-07-15", sort_order: 30, shift_intent: { kind: "none" },
   });
   const intent = { kind: "relativeOffset", offset: { year: 0, month: 0, week_of_year: 1, day: 0 } };
   const expected = { [targetId]: iso(target.updated_at), [laterId]: iso(later.updated_at) };

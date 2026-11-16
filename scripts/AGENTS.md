@@ -14,7 +14,8 @@
 - `verify/check-doc-source-paths.sh`: 문서에 적힌 `parentodo-ios/Parentodo/Sources/*.swift` 경로가 실제로 존재하는지 검사한다. pre-commit hook이 호출한다.
 - `dev/local-dev.sh`: Firebase emulator와 앱 실행 구현. 진입점은 `scripts/local-dev.sh`.
 - `dev/seed-emulator-data.js`: `local-dev.sh --seed`가 호출하는 에뮬레이터 시드. 사용자 토큰으로 **규칙을 통과해서** 쓰므로, 필드·문서 ID·부트스트랩 순서가 계약과 어긋나면 403으로 실패한다.
-- `dev/emulator-lib.sh`: Auth/Firestore emulator 시작/재사용 공통 로직.
+- `dev/emulator-lib.sh`: Auth/Firestore emulator 시작/재사용 공통 로직. `firebase.json`은 Firestore DB 3개를 배열로 선언하고, firebase-tools는 다중 DB 설정에서 Rules를 로드하지 않는다. 그래서 이 경로로 띄운 에뮬레이터는 모든 클라이언트 쓰기를 허용한다.
+- `verify/run-functions-emulator-suite.sh [--port-offset N] [test files]`: `functions`의 `npm run test:emulator`가 호출한다. 단일 DB 설정인 `firebase.rules-test.json`으로 Auth/Firestore/Functions 에뮬레이터를 직접 띄워 Rules를 적용한 채 에뮬레이터 suite를 돌린다. 각 suite는 시작 전에 비인증 쓰기가 403인지 확인하고, 아니면 원인을 적은 메시지로 전부 실패한다.
 - `build/build-slot.sh`: 병렬 빌드 슬롯 임대. acquire가 슬롯 번호, 에뮬레이터 포트 오프셋, 시뮬레이터, DerivedData 경로를 환경변수로 출력하고 release가 반납한다. lease가 끝나면(`run` 종료 포함) 그 슬롯의 시뮬레이터를 `sim-guard.sh shutdown`으로 내린다. 살아 있는 xcodebuild가 쓰는 기기는 유지한다. 상세: [[policies/operations/local-build-deploy]].
 - `build/build-paths.sh`: 빌드 스크래치 경로의 단일 출처. `derived-data-root`는 `/Volumes/Build/DerivedData`(볼륨 없으면 `/tmp`), `worktree-root`는 `/Volumes/Build/Worktrees`(볼륨 없으면 `~/parentodo-wt`)를 출력한다. `PARENTODO_BUILD_VOLUME_ROOT`로 볼륨 경로를 바꾼다.
 - `tools/validate-*.js`, `tools/extract-*.js`: 문서/데이터 모델 검증용 Node 스크립트. 같은 이름의 `*.test.js`와 함께 유지한다.

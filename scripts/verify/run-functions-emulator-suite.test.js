@@ -1,0 +1,35 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+
+const SCRIPT = path.join(__dirname, "run-functions-emulator-suite.sh");
+
+function runWithFakeFirebase(args) {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "functions-suite-test-"));
+  const calls = path.join(bin, "calls.log");
+  fs.writeFileSync(path.join(bin, "firebase"), `#!/bin/bash\necho "$@" >> "${calls}"\n`, { mode: 0o755 });
+  const result = spawnSync("bash", [SCRIPT, ...args], {
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+  });
+  const invoked = fs.existsSync(calls) ? fs.readFileSync(calls, "utf8") : "";
+  fs.rmSync(bin, { recursive: true, force: true });
+  return { ...result, invoked };
+}
+
+test("an offset that puts the Functions emulator on Node fetch's blocked port 5061 is refused before any emulator starts", () => {
+  const result = runWithFakeFirebase(["--port-offset", "60"]);
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stderr, /functions.*5061/);
+  assert.equal(result.invoked, "");
+});
+
+test("a usable offset starts the emulators from the offset single-database config", () => {
+  const result = runWithFakeFirebase(["--port-offset", "70"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.invoked, /emulators:exec --config \S+\.firebase-emulators\.functions-suite\.\d+\.json --only auth,firestore,functions/);
+  assert.match(result.invoked, /FUNCTIONS_EMULATOR_HOST=127\.0\.0\.1:5071/);
+});

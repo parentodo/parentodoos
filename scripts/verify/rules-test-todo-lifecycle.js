@@ -6,6 +6,7 @@
 const {
   seedAdmin,
   s,
+  i,
   n,
   ts,
   map,
@@ -15,6 +16,7 @@ const {
   expectAllowed,
   expectDenied,
   validTodo,
+  validGuideTodo,
   signUp,
   familyDoc,
   memberDoc,
@@ -174,6 +176,27 @@ async function runLifecycleUpdateMatrix(ctx) {
       ),
     ], owner.idToken),
   );
+
+  // Schedule fields move only through commitChainShift; a family member's masked update is denied.
+  const scheduleEdits = [
+    ["window_start and window_end", { window_start: s("2026-06-02"), window_end: s("2026-06-02") }],
+    ["schedule_rule", { schedule_rule: map({ calendar: s("gregorian"), distance: map({ day: i(1) }) }) }],
+    ["shift_intent", { shift_intent: map({ kind: s("relativeOffset"), offset: map({ day: i(1) }) }) }],
+    ["anchor_offset", { anchor_offset: map({ day: i(1) }) }],
+  ];
+  for (const [kind, seed] of [["custom", validTodo()], ["Guide", validGuideTodo()]]) {
+    for (const [label, fields] of scheduleEdits) {
+      const path = `${root}/todos/direct-schedule-${kind}-${label.replace(/ /g, "-")}`;
+      await seedAdmin(path, seed);
+      await expectDenied(
+        `direct ${label} update on a ${kind} Todo by a family parent is denied`,
+        commit([
+          lifecycleCommit(path, { ...fields, updated_by: s("parent-1") },
+            [...Object.keys(fields), "updated_at", "updated_by"], ["updated_at"]),
+        ], owner.idToken),
+      );
+    }
+  }
 
   await seedAdmin(`${root}/todos/client-extra-field`, validTodo());
   await expectDenied(

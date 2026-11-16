@@ -7,6 +7,7 @@ const crypto = require("node:crypto");
 const admin = require("firebase-admin");
 const { getFirestore, Timestamp } = require("firebase-admin/firestore");
 const { resumeAnchorRecalculation } = require("../src/firestore-adapter");
+const { assertEmulatorEnforcesRules } = require("./emulator-rules-probe");
 
 const PROJECT_ID = process.env.GCLOUD_PROJECT || "parentodo-4e4c6";
 const AUTH_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST || "127.0.0.1:9099";
@@ -28,6 +29,7 @@ const db = getFirestore(app);
 const auth = admin.auth(app);
 const firestoreRestBase = `http://${FIRESTORE_HOST}/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents`;
 const id = (label) => `${label}-${runId}`;
+test.before(() => assertEmulatorEnforcesRules({ firestoreHost: FIRESTORE_HOST, projectId: PROJECT_ID, databaseId: DATABASE_ID }));
 const civil = (value) => Timestamp.fromDate(new Date(`${value}T00:00:00Z`));
 const iso = (value) => (value?.toDate ? value.toDate().toISOString() : new Date(value).toISOString());
 
