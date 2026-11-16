@@ -388,6 +388,36 @@ test("fails when a named Image is neither hidden from nor labelled for VoiceOver
   assert.match(output, /3 problem/);
 });
 
+test("accepts a symbol passed as a DS control's labelled icon and flags it anywhere else", (t) => {
+  const label = 'AppStrings.home("home.title", defaultValue: "Title")';
+  const swift = [
+    "DSButton(",
+    '    icon: Image(systemName: "calendar"),',
+    `    accessibilityLabel: ${label},`,
+    "    variant: .grey,",
+    '    accessibilityIdentifier: "a"',
+    ") { open() }",
+    `DSButton(${label}, icon: Image(systemName: "plus"), accessibilityIdentifier: "b") { add() }`,
+    "DSSectionHeader(",
+    `    ${label},`,
+    "    style: .setting,",
+    `    accessory: .order(Image(systemName: "arrow.up.arrow.down"), DSAction(${label}, accessibilityIdentifier: "c") { edit() })`,
+    ")",
+    'Image(systemName: "star")',
+    'DSButton(icon: Image(systemName: "trash"), variant: .grey, accessibilityIdentifier: "d") { remove() }',
+    'Card(icon: Image(systemName: "bell"), accessibilityLabel: title)',
+    '.order(Image(systemName: "arrow.up"))',
+  ].join("\n");
+  const root = fixture(t, { swift, home: { "home.title": TITLE } });
+  const { code, output } = run(root);
+  assert.equal(code, 1);
+  assert.match(output, /View\.swift:13: Image\(systemName: "star"\) has no/);
+  assert.match(output, /View\.swift:14: Image\(systemName: "trash"\) has no/);
+  assert.match(output, /View\.swift:15: Image\(systemName: "bell"\) has no/);
+  assert.match(output, /View\.swift:16: Image\(systemName: "arrow\.up"\) has no/);
+  assert.match(output, /4 problem/);
+});
+
 test("skips the VoiceOver image rule only in a file that is entirely #if DEBUG", (t) => {
   const debugOnly = ["#if DEBUG", 'Image(systemName: "house.fill")', "#endif", ""].join("\n");
   assert.equal(run(fixture(t, { swift: debugOnly })).code, 0);
