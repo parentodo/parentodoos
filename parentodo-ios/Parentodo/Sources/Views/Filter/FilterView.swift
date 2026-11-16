@@ -7,13 +7,13 @@ struct FilterView: View {
     @State private var selectedGuideIds: Set<String> = []
     @State private var includesUnguided = false
 
+    private static let avatarPictureSize = DSComponentWidth.avatarRow - DSFeltWidth.avatar * 2
+
     var body: some View {
         VStack(spacing: 0) {
-            // Header (Figma: "全てのやること" with pink checkmark icon)
             HStack {
                 Text(AppStrings.home("filter.title", defaultValue: "All Todos"))
-                    .font(.zenMaru(DSFont.body, relativeTo: .headline))
-                    .foregroundColor(DSColor.inkHeading)
+                    .dsText(.body, ink: .body)
 
                 Spacer()
 
@@ -26,8 +26,8 @@ struct FilterView: View {
                     dismiss()
                 } label: {
                     Image(systemName: "checkmark.circle.fill")
-                        .symbolFont(24)
-                        .foregroundColor(DSColor.fillPrimary)
+                        .symbolFont(DSGlyphSize.headerIcon)
+                        .foregroundColor(DSColor.iconPrimary)
                         .accessibilityHidden(true)
                 }
                 .accessibilityLabel(AppStrings.home("filter.apply", defaultValue: "Apply filters"))
@@ -36,13 +36,16 @@ struct FilterView: View {
             .padding(.horizontal, DSSpacing.space24)
             .padding(.vertical, DSSpacing.space16)
 
-            // Flat list (Figma: no section headers, just a continuous list)
             ScrollView {
                 VStack(spacing: 0) {
                     // Family members
                     ForEach(store.members) { member in
                         FilterRow(
-                            icon: { AvatarImageView(style: member.avatarStyle, size: 36) },
+                            icon: {
+                                DSAvatar(size: .row) {
+                                    AvatarImageView(style: member.avatarStyle, size: Self.avatarPictureSize)
+                                }
+                            },
                             title: member.name,
                             isSelected: selectedMemberIds.contains(member.id),
                             identifier: "filter-member-\(member.id)",
@@ -54,9 +57,9 @@ struct FilterView: View {
                     ForEach(store.availableGuides) { guide in
                         FilterRow(
                             icon: {
-                                Text(guide.icon)
-                                    .symbolFont(20)
-                                    .frame(width: 32, height: 32)
+                                DSThumbnail(size: .guide) {
+                                    GuideGlyphIcon(guideId: guide.id, size: DSGlyphSize.disclosure)
+                                }
                             },
                             title: guide.displayTitle,
                             isSelected: selectedGuideIds.contains(guide.id),
@@ -68,11 +71,12 @@ struct FilterView: View {
                     // その他
                     FilterRow(
                         icon: {
-                            Image(systemName: "ellipsis.circle.fill")
-                                .symbolFont(20)
-                                .foregroundColor(.gray)
-                                .frame(width: 32, height: 32)
-                                .accessibilityHidden(true)
+                            DSThumbnail(size: .guide) {
+                                Image(systemName: "ellipsis.circle.fill")
+                                    .symbolFont(DSGlyphSize.disclosure)
+                                    .foregroundColor(DSColor.inkSecondary)
+                                    .accessibilityHidden(true)
+                            }
                         },
                         title: AppStrings.home("filter.others", defaultValue: "Others"),
                         isSelected: includesUnguided,
@@ -83,6 +87,9 @@ struct FilterView: View {
             }
         }
         .background(DSColor.surfacePage)
+        .presentationCornerRadius(DSBottomSheet<EmptyView>.topRadius)
+        .presentationBackground(DSColor.surfacePage)
+        .presentationDragIndicator(.hidden)
         .onAppear {
             selectedMemberIds = store.selectedFilterMemberIds
             selectedGuideIds = store.selectedFilterGuideIds
@@ -99,7 +106,7 @@ struct FilterView: View {
     }
 }
 
-// MARK: - Filter Row (Figma: avatar/icon + text + pink checkmark)
+// MARK: - Filter Row
 
 struct FilterRow<Icon: View>: View {
     @ViewBuilder let icon: () -> Icon
@@ -110,22 +117,9 @@ struct FilterRow<Icon: View>: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: DSSpacing.space12) {
-                icon()
-
-                Text(title)
-                    .font(.zenMaru(DSFont.body, relativeTo: .body))
-                    .foregroundColor(.primary)
-
-                Spacer()
-
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .symbolFont(22)
-                    .foregroundColor(isSelected ? DSColor.iconPrimary : .gray.opacity(0.3))
-                    .accessibilityHidden(true)
+            DSListRow(title, style: .filter, leading: icon) {
+                DSCheckGlyph(isOn: isSelected, isEnabled: true)
             }
-            .padding(.horizontal, DSSpacing.space20)
-            .padding(.vertical, DSSpacing.space12)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
