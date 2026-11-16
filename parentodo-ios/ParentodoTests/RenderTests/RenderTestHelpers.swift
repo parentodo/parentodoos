@@ -14,7 +14,7 @@ enum RenderTestHelpers {
         let coordinator = RescheduleCoordinator(notificationCenter: MockNotificationCenter())
         let hosted = view.environment(store).environment(coordinator)
             .environment(NotificationResponseInbox()).frame(width: 393, height: 852)
-        return ImageRenderer(content: hosted).cgImage
+        return ImageRenderer(content: hosted.feltRasterization(.inline)).cgImage
     }
 
     static func renderWithAppState<V: View>(
@@ -26,7 +26,7 @@ enum RenderTestHelpers {
         let coordinator = RescheduleCoordinator(notificationCenter: MockNotificationCenter())
         let hosted = view.environment(appState).environment(store).environment(coordinator)
             .environment(NotificationResponseInbox()).frame(width: 393, height: 852)
-        return ImageRenderer(content: hosted).cgImage
+        return ImageRenderer(content: hosted.feltRasterization(.inline)).cgImage
     }
 
     /// Renders through a real UIHostingController. ImageRenderer cannot flatten a

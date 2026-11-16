@@ -8,7 +8,7 @@ struct RenderTestProbe {
     @MainActor func contentsViewRenders() {
         let store = FamilyDataStore()
         let view = ContentsView().environment(store)
-        let renderer = ImageRenderer(content: view.frame(width: 393, height: 852))
+        let renderer = ImageRenderer(content: view.frame(width: 393, height: 852).feltRasterization(.inline))
         #expect(renderer.cgImage != nil)
     }
 }
