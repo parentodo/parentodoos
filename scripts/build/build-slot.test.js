@@ -524,24 +524,22 @@ test("acquire --json prints the lease as JSON", (t) => {
   });
 });
 
-test("acquire without --simulator skips Booted and claimed iPhones", (t) => {
+test("acquire without --simulator prefers a booted iPhone and never one another slot claims", (t) => {
   const fixture = makeFixture(t);
   const listing = path.join(fixture.root, "simctl.json");
   fs.writeFileSync(listing, JSON.stringify(SIMCTL_JSON));
   const simctlEnv = { FAKE_SIMCTL_JSON: listing };
+  const picks = [];
+  for (const slots of ["3", "3", "3"]) {
+    const result = run(fixture, ["acquire", "--slots", slots], simctlEnv);
+    assert.equal(result.status, 0, result.stderr);
+    picks.push(parseAssignments(result.stdout).PARENTODO_SIMULATOR_ID);
+  }
+  assert.deepEqual(picks, ["aaaaaaaa-1111-1111-1111-111111111111", UDID, OTHER_UDID]);
 
-  const first = run(fixture, ["acquire"], simctlEnv);
-  assert.equal(first.status, 0, first.stderr);
-  assert.equal(parseAssignments(first.stdout).PARENTODO_SIMULATOR_ID, UDID);
-
-  const second = run(fixture, ["acquire"], simctlEnv);
-  assert.equal(second.status, 0, second.stderr);
-  assert.equal(parseAssignments(second.stdout).PARENTODO_SIMULATOR_ID, OTHER_UDID);
-
-  const third = run(fixture, ["acquire", "--slots", "3"], simctlEnv);
-  assert.equal(third.status, 2, third.stdout + third.stderr);
-  assert.match(third.stderr, /no free iPhone simulator/);
-  assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-3")), false);
+  const fourth = run(fixture, ["acquire", "--slots", "4"], simctlEnv);
+  assert.equal(fourth.status, 2, fourth.stdout + fourth.stderr);
+  assert.match(fourth.stderr, /no free iPhone simulator/);
 });
 
 test("run exports the leased slot to the command and frees it afterwards", (t) => {
@@ -593,54 +591,38 @@ test("run keeps an explicit caller simulator and derived data path", (t) => {
   assert.equal(slotStates(fixture)[0].state, "free");
 });
 
-test("run shuts down the leased simulator when the lease ends", (t) => {
+// The user keeps simulators booted: a reboot per run costs a ~90 s boot and icon-cache storm on the Intel Macs.
+test("run keeps the leased simulator booted when the lease ends", (t) => {
   const fixture = makeFixture(t);
   const shutdownLog = path.join(fixture.root, "shutdown.log");
   const r = run(fixture, ["run", "--", "true"], {
     PARENTODO_SIMULATOR_ID: UDID, FAKE_SIMCTL_BOOTED: UDID, FAKE_SIMCTL_LOG: shutdownLog,
   });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(fs.readFileSync(shutdownLog, "utf8").trim(), UDID);
-  assert.match(r.stderr, new RegExp(`shutdown ${UDID}`));
+  assert.equal(fs.existsSync(shutdownLog), false, "the leased simulator was shut down");
+  assert.match(r.stderr, new RegExp(`kept ${UDID} booted`));
   assert.equal(slotStates(fixture)[0].state, "free");
 });
 
-test("release shuts down the leased simulator", (t) => {
+test("release keeps the leased simulator booted", (t) => {
   const fixture = makeFixture(t);
   const shutdownLog = path.join(fixture.root, "shutdown.log");
   assert.equal(run(fixture, ["acquire", "--simulator", UDID]).status, 0);
 
   const r = run(fixture, ["release", "--slot", "1"], { FAKE_SIMCTL_BOOTED: UDID, FAKE_SIMCTL_LOG: shutdownLog });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(fs.readFileSync(shutdownLog, "utf8").trim(), UDID);
+  assert.equal(fs.existsSync(shutdownLog), false, "the leased simulator was shut down");
   assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-1")), false);
 });
 
-test("run keeps the simulator booted while a live xcodebuild uses it", (t) => {
+test("run returns the wrapped command exit code and keeps the simulator booted", (t) => {
   const fixture = makeFixture(t);
   const shutdownLog = path.join(fixture.root, "shutdown.log");
-  const builder = spawn("sleep", ["300"], { stdio: "ignore" });
-  t.after(() => { try { process.kill(builder.pid, "SIGKILL"); } catch (error) { if (error.code !== "ESRCH") throw error; } });
-
-  const r = run(fixture, ["run", "--", "true"], {
-    PARENTODO_SIMULATOR_ID: UDID,
-    FAKE_SIMCTL_BOOTED: UDID,
-    FAKE_SIMCTL_LOG: shutdownLog,
-    FAKE_PS_OUTPUT: `${builder.pid} xcodebuild -destination platform=iOS Simulator,id=${UDID} test`,
-  });
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stderr, new RegExp(`kept ${UDID} booted: in use by ${builder.pid}`));
-  assert.equal(fs.existsSync(shutdownLog), false, "the in-use simulator was shut down");
-  assert.equal(slotStates(fixture)[0].state, "free");
-});
-
-test("a failing shutdown keeps the wrapped command exit code", (t) => {
-  const fixture = makeFixture(t);
   const r = run(fixture, ["run", "--", "sh", "-c", "exit 7"], {
-    PARENTODO_SIMULATOR_ID: UDID, FAKE_SIMCTL_BOOTED: UDID, FAKE_SIMCTL_SHUTDOWN_RC: "1",
+    PARENTODO_SIMULATOR_ID: UDID, FAKE_SIMCTL_BOOTED: UDID, FAKE_SIMCTL_LOG: shutdownLog,
   });
   assert.equal(r.status, 7, r.stdout + r.stderr);
-  assert.match(r.stderr, new RegExp(`failed to shut down ${UDID}`));
+  assert.equal(fs.existsSync(shutdownLog), false);
   assert.equal(slotStates(fixture)[0].state, "free");
 });
 
@@ -662,7 +644,7 @@ test("release keeps a simulator another live lease holds", (t) => {
 
   const r = run(fixture, ["release", "--slot", "2"], { FAKE_SIMCTL_BOOTED: UDID, FAKE_SIMCTL_LOG: shutdownLog });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stderr, new RegExp(`kept ${UDID} booted: in use by ${process.pid}`));
+  assert.match(r.stderr, new RegExp(`kept ${UDID} booted`));
   assert.equal(fs.existsSync(shutdownLog), false, "a simulator held by another lease was shut down");
   assert.ok(fs.existsSync(path.join(fixture.stateDir, "slot-1")), "the other lease record was removed");
   assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-2")), false);
@@ -691,7 +673,7 @@ test("status sees the slot leased while run holds it", async (t) => {
   const [code] = await exited;
   assert.equal(code, 143, stderr);
   assert.equal(slotStates(fixture)[0].state, "free");
-  assert.equal(fs.readFileSync(shutdownLog, "utf8").trim(), UDID);
+  assert.equal(fs.existsSync(shutdownLog), false, "a signalled run shut its simulator down");
 });
 
 test("usage errors exit 4", (t) => {
