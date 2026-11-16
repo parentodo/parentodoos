@@ -100,50 +100,6 @@ struct OnboardingHeader: View {
 
 // MARK: - Actions
 
-struct OnboardingPrimaryActionButton: View {
-    let title: String
-    var identifier: String
-    var isDisabled = false
-    var isLoading = false
-    var disabledReason: String?
-    var action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: DSSpacing.space8) {
-                if isLoading {
-                    ProgressView()
-                        .controlSize(.small)
-                        .tint(DSColor.inkOnPrimary)
-                }
-                Text(title)
-                    .font(.zenMaru(DSFont.body, relativeTo: .headline))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(minHeight: OnboardingLayout.controlMinHeight)
-            .padding(.horizontal, DSSpacing.space24)
-            .padding(.vertical, DSSpacing.space8)
-            .foregroundStyle(
-                isDisabled
-                    ? DSColor.inkSecondary
-                    : DSColor.inkOnPrimary
-            )
-            .background(
-                isDisabled
-                    ? DSColor.fillPrimaryDisabled
-                    : DSColor.fillPrimary
-            )
-            .clipShape(Capsule())
-        }
-        .disabled(isDisabled || isLoading)
-        .accessibilityIdentifier(identifier)
-        .accessibilityLabel(title)
-        .accessibilityHint(disabledReason ?? "")
-        .accessibilityValue(isLoading ? AppStrings.onboarding("onboarding.state.saving", defaultValue: "Saving") : "")
-    }
-}
-
 struct OnboardingBottomBar: View {
     let title: String
     var loadingTitle: String = AppStrings.onboarding("onboarding.state.saving", defaultValue: "Saving...")
@@ -167,41 +123,6 @@ struct OnboardingBottomBar: View {
     private var availability: DSActionAvailability {
         if isLoading { return .disabled() }
         return isDisabled ? .disabled(reason: disabledReason) : .enabled
-    }
-}
-
-struct OnboardingSecondaryActionButton: View {
-    let title: String
-    var identifier: String
-    var systemImage: String?
-    var action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: DSSpacing.space8) {
-                if let systemImage {
-                    Image(systemName: systemImage)
-                        .accessibilityHidden(true)
-                }
-                Text(title)
-                    .font(.zenMaru(DSFont.body, relativeTo: .body))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(minHeight: OnboardingLayout.touchTarget)
-            .padding(.horizontal, DSSpacing.space12)
-            .padding(.vertical, DSSpacing.space8)
-            .foregroundStyle(DSColor.fillPrimary)
-            .background(DSColor.surfacePage)
-            .overlay(
-                Capsule()
-                    .stroke(DSColor.strokeSelection, lineWidth: 1)
-            )
-            .clipShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(identifier)
-        .accessibilityLabel(title)
     }
 }
 

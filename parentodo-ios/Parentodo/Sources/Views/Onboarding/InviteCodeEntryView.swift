@@ -43,8 +43,7 @@ struct InviteCodeEntryView: View {
                                 defaultValue: "Enter your invite code"
                             )
                         )
-                        .font(.zenMaru(DSFont.titleDetail, relativeTo: .title2))
-                        .foregroundStyle(.primary)
+                        .dsText(.titleSection)
                         .multilineTextAlignment(.center)
                         .accessibilityAddTraits(.isHeader)
 
@@ -54,8 +53,7 @@ struct InviteCodeEntryView: View {
                                 defaultValue: "Enter the 6-digit code shared by your family member."
                             )
                         )
-                        .font(.zenMaru(DSFont.body, relativeTo: .body))
-                        .foregroundStyle(DSColor.inkSecondary)
+                        .dsText(.body, ink: .secondary)
                         .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: OnboardingLayout.contentMaxWidth)
@@ -77,8 +75,7 @@ struct InviteCodeEntryView: View {
                                 defaultValue: "Checking the invite..."
                             )
                         )
-                        .font(.zenMaru(DSFont.bodySmall, relativeTo: .callout))
-                        .foregroundStyle(DSColor.inkSecondary)
+                        .dsText(.bodySmall, ink: .secondary)
                     }
                 }
                 .frame(maxWidth: OnboardingLayout.contentMaxWidth)
@@ -187,21 +184,9 @@ struct InviteCodeEntryView: View {
         let hasDigit = codeCharacters.indices.contains(index)
         let isCursor = index == codeCharacters.count && !viewModel.isLoading
         return Text(hasDigit ? String(codeCharacters[index]) : "")
-            .font(.zenMaru(DSFont.titleDetail, relativeTo: .title2))
-            .foregroundStyle(.primary)
-            .frame(maxWidth: .infinity)
-            .frame(minHeight: OnboardingLayout.controlMinHeight)
-            .background(DSColor.surfacePage)
-            .overlay(
-                RoundedRectangle(cornerRadius: DSRadius.thumbL)
-                    .stroke(
-                        isCursor
-                            ? DSColor.strokeSelection
-                            : DSColor.strokeControl,
-                        lineWidth: isCursor ? 2 : 1
-                    )
-            )
-            .clipShape(RoundedRectangle(cornerRadius: DSRadius.thumbL))
+            .dsText(.titleDetail, ink: .input)
+            .frame(maxWidth: .infinity, minHeight: DSControlHeight.field)
+            .dsSurface(.field(isCursor ? .focused : .idle))
     }
 
     private func submitCode() {
