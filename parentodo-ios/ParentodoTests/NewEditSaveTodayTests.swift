@@ -74,4 +74,25 @@ struct NewEditSaveTodayTests {
         let sentToday = try #require(mockRepo.capturedCustomTodoToday.flatMap(Date.fromISODateString))
         #expect(DateSelection.resolve(chip: .thisWeek, today: sentToday) == preview)
     }
+
+    @Test func refreshedDayMovesThePreviewAndTheSave() async throws {
+        let mockRepo = MockTodoRepository()
+        let opened = try sundayBeforeMidnight()
+        let vm = NewEditViewModel(store: makeStore(mockRepo: mockRepo), today: opened)
+        vm.title = "After midnight"
+        vm.selectChip(.today)
+        #expect(vm.resolvedWindow.windowStart == "2025-06-15")
+
+        let afterMidnight = try #require(Calendar.current.date(byAdding: .minute, value: 3, to: opened))
+        vm.refreshToday(afterMidnight)
+        let preview = vm.resolvedWindow
+
+        let result = await vm.validateAndSave()
+
+        #expect(result == .success)
+        #expect(preview.windowStart == "2025-06-16")
+        #expect(mockRepo.capturedCustomTodoToday == "2025-06-16")
+        #expect(mockRepo.capturedCustomTodoWindowStart == preview.windowStart)
+        #expect(mockRepo.capturedCustomTodoWindowEnd == preview.windowEnd)
+    }
 }

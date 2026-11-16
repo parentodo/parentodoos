@@ -137,7 +137,7 @@ extension NewEditViewModel {
                 precision: input.window.precision,
                 dueAt: input.window.dueAt,
                 selection: input.selection,
-                today: Date().isoDateString,
+                today: today.isoDateString,
                 firstWeekday: Calendar.current.firstWeekday
             )
             try await store.createCustomTodos(request: request)

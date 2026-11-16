@@ -6,7 +6,7 @@ import Observation
 @Observable @MainActor
 final class NewEditViewModel {
     let store: FamilyDataStore
-    let today: Date
+    private(set) var today: Date
     let editingTodo: Todo?
 
     // MARK: - State
@@ -73,6 +73,10 @@ final class NewEditViewModel {
     /// True when the stored window has no chip representation. The date is then shown as stored and
     /// the save leaves the window untouched, so editing a title cannot reschedule the Todo.
     private(set) var scheduleLocked = false
+
+    func refreshToday(_ now: Date) {
+        today = now
+    }
 
     var lockedWindowText: String {
         guard let editingTodo else { return "" }

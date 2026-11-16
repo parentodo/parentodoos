@@ -67,6 +67,12 @@ struct NewEditView: View {
                 Text(viewModel.saveError ?? "")
             }
         }
+        // The day-change notification is posted off the main thread.
+        .onReceive(
+            NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)
+        ) { _ in
+            viewModel.refreshToday(Date())
+        }
     }
 
     private func handleSave() {
