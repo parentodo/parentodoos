@@ -7,7 +7,7 @@ import UIKit
 @MainActor
 struct FeltSurfaceVariantRenderTests {
     private func image<V: View>(_ view: V) throws -> UIImage {
-        let renderer = ImageRenderer(content: view.environment(\.displayScale, 2))
+        let renderer = ImageRenderer(content: view.environment(\.displayScale, 2).feltRasterization(.inline))
         renderer.scale = 2
         return try #require(renderer.uiImage, "scene rendered")
     }

@@ -3,46 +3,68 @@ import Testing
 import UIKit
 @testable import Parentodo
 
-// Scroll cost of felt rows against a plain-color control. Display-link intervals measure main-thread
-// pacing, not render-server compositing, and a Debug build on a simulator says nothing about real devices.
+// Scroll and first-render cost of DS surfaces with felt on against felt off, on a screen shaped like
+// Home: section cards of todo rows with check circles, tags, time chips and grey capsules whose label
+// widths vary. Display-link intervals measure main-thread pacing, not render-server compositing, and a
+// Debug build on a simulator says nothing about real devices.
 
 private final class RowTally {
     var appeared = Set<Int>()
 }
 
-private struct ScrollRow: View {
+private struct HomeRow: View {
     let index: Int
-    let felt: Bool
     let tally: RowTally
 
+    private static let titles = ["予防接種", "1か月健診の予約", "母子手帳に体重を書く", "おむつを買う", "保育園の見学を申し込む"]
+    private static let actions = ["編集", "リスケ", "あとで", "完了にする", "詳細"]
+    private static let times = ["9:00", "10:30", "15:15", "18:00"]
+    private static let tags = ["健診", "予防接種", "準備"]
+
     var body: some View {
-        VStack(spacing: 24) {
-            card
-            capsule
+        DSCard(.section) {
+            DSSectionHeader(
+                "\(index + 1)日目", detail: "11/\(index % 28 + 1)", style: .card,
+                accessory: .add(DSAction("追加", accessibilityIdentifier: "perf-add-\(index)") {})
+            )
+            ForEach(0..<3, id: \.self) { line in
+                todo(index * 3 + line)
+            }
         }
-        .frame(maxWidth: .infinity)
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 30, leading: 24, bottom: 30, trailing: 24))
+        .listRowInsets(EdgeInsets(top: 16, leading: 24, bottom: 16, trailing: 24))
         .onAppear { tally.appeared.insert(index) }
     }
 
-    @ViewBuilder private var card: some View {
-        let node = Color.clear.frame(width: 327, height: 140)
-        if felt {
-            node.feltSurface(FeltSurface(color: .white, shape: .rounded(28), brushWidth: 21, shadow: FeltScenes.cardShadow))
-        } else {
-            node.background(Color.white)
-        }
+    private func todo(_ n: Int) -> some View {
+        DSListRow(Self.titles[n % Self.titles.count], style: .todo, leading: {
+            Toggle("完了", isOn: .constant(n.isMultiple(of: 2))).toggleStyle(.dsCheck).labelsHidden()
+        }, trailing: {
+            HStack(spacing: DSSpacing.space8) {
+                if n.isMultiple(of: 3) { DSTag(Self.tags[n / 3 % Self.tags.count]) }
+                DSChip(.time(time: Self.times[n % Self.times.count], date: n.isMultiple(of: 5) ? "11/16" : nil),
+                       accessibilityIdentifier: "perf-chip-\(n)") {}
+                DSButton(Self.actions[n % Self.actions.count], variant: .grey, size: .row,
+                         accessibilityIdentifier: "perf-action-\(n)") {}
+            }
+        })
     }
+}
 
-    @ViewBuilder private var capsule: some View {
-        let node = Color.clear.frame(width: 153.5, height: 52)
-        if felt {
-            node.feltSurface(FeltSurface(color: FeltScenes.pink, shape: .capsule, brushWidth: 18))
-        } else {
-            node.background(FeltScenes.pink)
+private struct HomeScreen: View {
+    static let rowCount = 40
+    let tally: RowTally
+
+    var body: some View {
+        VStack(spacing: 0) {
+            DSNavigationHeader(title: "ホーム")
+            List(0..<Self.rowCount, id: \.self) { HomeRow(index: $0, tally: tally) }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+            DSCatalog.specimens(for: .tabBar)[0].make()
         }
+        .dsSurface(.page)
     }
 }
 
@@ -115,10 +137,9 @@ private struct RunResult {
     var upOffset: CGFloat
     var hits: Int
     var misses: Int
+    var mainThreadMisses: Int
     var loadStart: String
     var loadEnd: String
-    var setupMs: Double
-    var setupMisses: Int
     var slowFrames: [String]
 
     static func percentile(_ values: [Double], _ p: Double) -> Double {
@@ -133,8 +154,8 @@ private struct RunResult {
             f(Self.percentile(intervals, 0.5)), f(Self.percentile(intervals, 0.95)), f(ms.max() ?? 0),
             "\(ms.filter { $0 > 16.7 }.count)", "\(ms.filter { $0 > 33 }.count)",
             f(Self.percentile(steps, 0.5)), f(Self.percentile(steps, 0.95)), f((steps.max() ?? 0) * 1000),
-            "\(rowsAppeared)", f(Double(downOffset)), f(Double(upOffset)), "\(hits)", "\(misses)", f(setupMs),
-            "\(setupMisses)",
+            "\(rowsAppeared)", f(Double(downOffset)), f(Double(upOffset)), "\(hits)", "\(misses)",
+            "\(mainThreadMisses)",
         ].joined(separator: "\t")
     }
 
@@ -142,8 +163,8 @@ private struct RunResult {
 
     static let header = ["variant", "load_start", "load_end", "frames", "interval_p50_ms", "interval_p95_ms",
                          "interval_max_ms", "over_16.7ms", "over_33ms", "step_p50_ms", "step_p95_ms", "step_max_ms",
-                         "rows_appeared", "offset_after_down", "offset_after_back", "cache_hits", "cache_misses", "setup_ms",
-                         "setup_misses"]
+                         "rows_appeared", "offset_after_down", "offset_after_back", "cache_hits", "cache_misses",
+                         "main_thread_misses"]
         .joined(separator: "\t")
 }
 
@@ -153,10 +174,14 @@ private func loadAverages() -> String {
     return loads.map { String(format: "%.1f", $0) }.joined(separator: "/")
 }
 
+private func milliseconds(since start: CFTimeInterval) -> Double { (CACurrentMediaTime() - start) * 1000 }
+
 @Suite("Felt surface scroll cost (D-28)", .serialized)
 @MainActor
 struct FeltSurfaceScrollPerfTests {
-    private static let rowCount = 40
+    private var out: URL {
+        URL(fileURLWithPath: ProcessInfo.processInfo.environment["FELT_OUT"] ?? NSTemporaryDirectory(), isDirectory: true)
+    }
 
     private func findScrollView(in view: UIView) -> UIScrollView? {
         if let scroll = view as? UIScrollView { return scroll }
@@ -164,37 +189,43 @@ struct FeltSurfaceScrollPerfTests {
         return nil
     }
 
-    private func run(felt: Bool, saveFrameTo frameURL: URL?) async throws -> RunResult {
-        let setupStart = CACurrentMediaTime()
-        let setupStats = FeltTileCache.shared.statistics
-        let tally = RowTally()
-        let list = List(0..<Self.rowCount, id: \.self) { ScrollRow(index: $0, felt: felt, tally: tally) }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .background(Color(red: 0.95, green: 0.93, blue: 0.91))
-        let host = UIHostingController(rootView: list)
+    private func makeWindow(_ root: some View) -> (UIWindow, UIView) {
+        let host = UIHostingController(rootView: root)
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
-        window.frame = CGRect(x: 0, y: 0, width: 375, height: 812)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
         window.rootViewController = host
         window.makeKeyAndVisible()
-        host.view.layoutIfNeeded()
-        try await Task.sleep(for: .milliseconds(300))
-        let scroll = try #require(findScrollView(in: host.view), "list exposes its scroll view")
-        scroll.layoutIfNeeded()
-        let driver = ScrollDriver(scrollView: scroll)
-        let capture = {
-            guard let frameURL else { return }
-            let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
-            }
-            try? image.pngData()?.write(to: frameURL)
+        return (window, host.view)
+    }
+
+    private func draw(_ window: UIWindow) -> UIImage {
+        UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
-        capture()
-        let setupMs = (CACurrentMediaTime() - setupStart) * 1000
-        let setupMisses = FeltTileCache.shared.statistics.misses - setupStats.misses
+    }
+
+    /// Fills the cache with the prewarm list. Not `FeltPrewarm.start`, which runs once per process, while
+    /// the first-render test empties the cache between its passes.
+    private func prewarm(_ window: UIWindow) async {
+        let scale = window.traitCollection.displayScale
+        for key in FeltPrewarm.keys(displayScale: scale, in: EnvironmentValues()) {
+            _ = await FeltTileCache.shared.rasterized(key)
+        }
+    }
+
+    private func run(felt: DSFelt, saveFrameTo frameURL: URL?) async throws -> RunResult {
+        let tally = RowTally()
+        let (window, view) = makeWindow(HomeScreen(tally: tally).dsFelt(felt))
+        await prewarm(window)
+        view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(300))
+        let scroll = try #require(findScrollView(in: view), "list exposes its scroll view")
+        scroll.layoutIfNeeded()
+        if let frameURL { try? draw(window).pngData()?.write(to: frameURL) }
+        let driver = ScrollDriver(scrollView: scroll)
         let before = FeltTileCache.shared.statistics
-        driver.lastRowAppeared = { tally.appeared.contains(Self.rowCount - 1) }
+        driver.lastRowAppeared = { tally.appeared.contains(HomeScreen.rowCount - 1) }
         driver.snapshot = {
             let now = FeltTileCache.shared.statistics
             return (tally.appeared.count, now.hits - before.hits, now.misses - before.misses)
@@ -203,47 +234,111 @@ struct FeltSurfaceScrollPerfTests {
         await driver.run()
         let after = FeltTileCache.shared.statistics
         window.isHidden = true
-        return RunResult(variant: felt ? "felt" : "plain", intervals: driver.intervals, steps: driver.stepSeconds,
+        return RunResult(variant: felt == .on ? "on" : "off", intervals: driver.intervals, steps: driver.stepSeconds,
                          rowsAppeared: tally.appeared.count, downOffset: driver.downOffset, upOffset: driver.upOffset,
                          hits: after.hits - before.hits, misses: after.misses - before.misses,
-                         loadStart: loadStart, loadEnd: loadAverages(), setupMs: setupMs, setupMisses: setupMisses,
-                         slowFrames: driver.slowFrames)
+                         mainThreadMisses: after.mainThreadMisses - before.mainThreadMisses,
+                         loadStart: loadStart, loadEnd: loadAverages(), slowFrames: driver.slowFrames)
     }
 
-    /// Cold-start diagnosis: plain first, then felt twice. Run it alone in a fresh process to see whether the
-    /// first-pass spike follows the variant or the order.
-    @Test("first scroll pass, plain then felt then felt")
-    func coldStart() async throws {
-        for felt in [false, true, true] {
-            let result = try await run(felt: felt, saveFrameTo: nil)
-            print("FELT_COLD \(result.variant) setup_ms=\(String(format: "%.0f", result.setupMs)) " +
-                  "setup_misses=\(result.setupMisses) max_interval_ms=\(result.intervals.max().map { $0 * 1000 } ?? 0)")
-            result.slowFrames.forEach { print("FELT_COLD_FRAME \(result.variant) \($0)") }
+    private enum FirstRender: String, CaseIterable {
+        /// The plain painter: what dev/build draws.
+        case off
+        /// Felt with an empty cache, rasterized off the main thread (the app's path before prewarm ends).
+        case coldDeferred = "on_cold_deferred"
+        /// Felt with every tile cached (the app's path after prewarm).
+        case warm = "on_warm"
+        /// Felt with an empty cache, rasterized during layout: what the deferred path avoids.
+        case coldInline = "on_cold_inline"
+    }
+
+    /// First frame of the Home-shaped screen: time to the first drawn frame, and for a cold cache the time
+    /// until every tile it asked for is in.
+    private func firstRender(_ variant: FirstRender) async throws -> String {
+        let cache = FeltTileCache.shared
+        let tally = RowTally()
+        let screen = HomeScreen(tally: tally)
+            .dsFelt(variant == .off ? .off : .on)
+            .feltRasterization(variant == .coldInline ? .inline : .deferred)
+        if variant == .warm {
+            // One throwaway pass fills the cache with this screen's own tiles.
+            let (window, view) = makeWindow(screen.feltRasterization(.inline))
+            await prewarm(window)
+            view.layoutIfNeeded()
+            _ = draw(window)
+            window.isHidden = true
+        } else {
+            cache.removeAll()
         }
+        let before = cache.statistics
+        let load = loadAverages()
+        let start = CACurrentMediaTime()
+        let (window, view) = makeWindow(screen)
+        view.layoutIfNeeded()
+        _ = draw(window)
+        let firstFrameMs = milliseconds(since: start)
+        let firstFrameMisses = cache.statistics.misses - before.misses
+
+        var settledMs = firstFrameMs
+        var misses = firstFrameMisses
+        var quiet = 0
+        while quiet < 10 {
+            try await Task.sleep(for: .milliseconds(30))
+            let now = cache.statistics.misses - before.misses
+            if now == misses {
+                quiet += 1
+            } else {
+                misses = now
+                quiet = 0
+                settledMs = milliseconds(since: start)
+            }
+        }
+        let after = cache.statistics
+        window.isHidden = true
+        return [variant.rawValue, load, String(format: "%.1f", firstFrameMs), "\(firstFrameMisses)",
+                String(format: "%.1f", settledMs), "\(misses)", "\(after.mainThreadMisses - before.mainThreadMisses)",
+                "\(after.hits - before.hits)"].joined(separator: "\t")
+    }
+
+    @Test("first render of the Home-shaped screen: felt off, cold, warm, and cold rasterized inline")
+    func coldStart() async throws {
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        var rows = ["round\tvariant\tload\tfirst_frame_ms\tfirst_frame_misses\tlast_tile_ms\tmisses\t" +
+                    "main_thread_misses\tcache_hits"]
+        // One unmeasured pass first: the first hosting controller of a process pays for SwiftUI's own setup.
+        _ = try await firstRender(.off)
+        for round in 0..<5 {
+            let order = FirstRender.allCases
+            for variant in order[(round % order.count)...] + order[..<(round % order.count)] {
+                rows.append("\(round)\t" + (try await firstRender(variant)))
+            }
+        }
+        try rows.joined(separator: "\n").write(to: out.appendingPathComponent("first-render.tsv"), atomically: true,
+                                                encoding: .utf8)
+        print("FELT_FIRST_RENDER_TSV\n" + rows.joined(separator: "\n"))
     }
 
     /// Each pair stays under the plan's 60 s per-test allowance; the order alternates so drift hits both variants.
-    @Test("scrolling felt cards down and back, interleaved with plain cards", arguments: 0..<5)
+    @Test("scrolling the Home-shaped list down and back, felt on interleaved with felt off", arguments: 0..<5)
     func scrollCost(pair: Int) async throws {
-        let out = URL(fileURLWithPath: ProcessInfo.processInfo.environment["FELT_OUT"] ?? NSTemporaryDirectory(),
-                      isDirectory: true)
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        let frameURL = pair == 0 ? out.appendingPathComponent("scroll-frame-felt.png") : nil
+        let frameURL = pair == 0 ? out.appendingPathComponent("scroll-frame-on.png") : nil
         var results: [RunResult] = []
-        for felt in pair.isMultiple(of: 2) ? [true, false] : [false, true] {
-            results.append(try await run(felt: felt, saveFrameTo: felt ? frameURL : nil))
+        for felt in pair.isMultiple(of: 2) ? [DSFelt.on, .off] : [.off, .on] {
+            results.append(try await run(felt: felt, saveFrameTo: felt == .on ? frameURL : nil))
         }
         results.forEach { $0.slowFrames.forEach { print("FELT_SLOW pair=\(pair) \($0)") } }
         ScrollReport.add(pair: pair, results: results)
         try ScrollReport.write(to: out.appendingPathComponent("scroll-perf.tsv"))
         print("FELT_SCROLL_TSV pair=\(pair)\n" + results.map(\.row).joined(separator: "\n"))
         for result in results {
-            #expect(result.rowsAppeared == Self.rowCount, "every row appeared during the \(result.variant) run")
+            #expect(result.rowsAppeared == HomeScreen.rowCount, "every row appeared during the \(result.variant) run")
             #expect(result.downOffset > 8_000, "scrolled to the bottom")
             #expect(result.upOffset < 1, "scrolled back to the top")
             #expect(result.intervals.count > 100, "display link produced frames")
+            #expect(result.mainThreadMisses == 0, "no tile was rasterized on the main thread while scrolling")
         }
-        #expect(results.filter { $0.variant == "felt" }.allSatisfy { $0.hits > 0 })
+        #expect(results.filter { $0.variant == "on" }.allSatisfy { $0.hits > 0 }, "the felt run drew felt")
     }
 }
 

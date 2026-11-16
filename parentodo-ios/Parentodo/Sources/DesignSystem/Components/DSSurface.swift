@@ -4,17 +4,17 @@ import SwiftUI
 // it with `.dsSurface(_:)`. Nothing else in Components draws a fill, a border or a shadow.
 //
 // The surface is painted as a background only, so the layout size stays the node size and the
-// felt edge of D-28 can later be drawn outside it. A component must not clip outside its
-// `.dsSurface` call, or that overflow is cut.
+// felt edge of D-28 is drawn outside it. A component must not clip outside its `.dsSurface`
+// call, or that overflow is cut.
 
-/// Whether surfaces draw the D-28 felt edge. Scope it like a button style: app root, one
-/// screen or one component.
+/// Whether surfaces draw the D-28 felt edge. On everywhere (D-28 makes it mandatory); `.off`
+/// is the plain painter, for comparison captures. Scope it like a button style.
 enum DSFelt: CaseIterable, Sendable {
     case off, on
 }
 
 extension EnvironmentValues {
-    @Entry var dsFelt: DSFelt = .off
+    @Entry var dsFelt: DSFelt = .on
 }
 
 struct DSSurface: Equatable, Sendable {
@@ -27,13 +27,23 @@ struct DSSurface: Equatable, Sendable {
 
     enum Edge: Equatable, Sendable {
         /// Felt brush in the fill color. Without felt there is nothing beyond the fill.
-        case felt(width: CGFloat)
+        case felt(width: CGFloat, brush: FeltSurface.Brush = .oi)
         /// Felt brush in its own color around a fill that may be transparent (input row,
         /// segment cell, option chip, member card, avatar ring). `width` is the brush. Without
         /// felt it is an inside stroke `plain` wide, the width the brush reads as on screen.
-        case feltOutline(color: Color, width: CGFloat, plain: CGFloat)
+        case feltOutline(color: Color, width: CGFloat, plain: CGFloat, brush: FeltSurface.Brush = .oi)
         /// A straight line that is never felted (pink outline, focus, error, check-off ring).
         case line(color: Color, width: CGFloat)
+
+        /// A solid ring `width` wide inside the node, with a felt brush of the same width on its outer
+        /// edge (avatar, check). The component insets its content by the ring, so the ring is drawn
+        /// with or without felt.
+        case feltRing(color: Color, width: CGFloat, brush: FeltSurface.Brush = .oi)
+
+        /// Spec §2: the white ring of an avatar, photo or check is the Witch house brush.
+        static func photoRing(_ width: CGFloat) -> Self {
+            .feltRing(color: DSColor.strokePhoto, width: width, brush: .witchHouse)
+        }
 
         /// Spec §3 `stroke.control`: a 4pt brush that reads as 1.5pt (§6.9, §6.16 PNG rows).
         static let controlOutline = Self.feltOutline(
@@ -124,12 +134,13 @@ extension DSSurface {
     )
     /// §6.3 tag.
     static let tag = DSSurface(
-        shape: .rounded(DSRadius.tagLarge), fill: DSColor.fillTag, edge: .felt(width: DSFeltWidth.tag)
+        shape: .rounded(DSRadius.tagLarge), fill: DSColor.fillTag,
+        edge: .felt(width: DSFeltWidth.tag, brush: .shoegaze)
     )
     /// §6.7 circular photo: placeholder ground and white ring.
     static let avatar = DSSurface(
         shape: .capsule, fill: DSColor.fillAvatarPlaceholder,
-        edge: .feltOutline(color: DSColor.strokePhoto, width: DSFeltWidth.avatar, plain: DSFeltWidth.avatar)
+        edge: .photoRing(DSFeltWidth.avatar)
     )
 
     /// §6.12 bottom action bar. `raised` adds `shadow.tabBar` (selection mode).
@@ -177,7 +188,7 @@ extension DSSurface {
         }
         return DSSurface(
             shape: .capsule, fill: isEnabled ? DSColor.fillPrimary : DSColor.fillControlDisabled,
-            edge: .feltOutline(color: DSColor.strokePhoto, width: ring, plain: ring)
+            edge: .photoRing(ring)
         )
     }
 
@@ -225,5 +236,44 @@ extension DSSurface {
     /// Any capsule control. Without a fill there is nothing to felt, so only `line` is drawn.
     static func capsule(fill: Color?, feltWidth: CGFloat, line: Edge? = nil) -> DSSurface {
         DSSurface(shape: .capsule, fill: fill, edge: fill == nil ? line : .felt(width: feltWidth))
+    }
+}
+
+// MARK: - Felt (D-28)
+
+extension DSSurface {
+    /// The felt this recipe draws, or nil when it has no felt edge: a `line`, or nothing to edge.
+    var felt: FeltSurface? {
+        switch edge {
+        case let .felt(width, brush):
+            guard let fill else { return nil }
+            return FeltSurface(color: fill, shape: shape.felt, brushWidth: width, brush: brush, shadow: shadow?.felt)
+        case let .feltOutline(color, width, _, brush), let .feltRing(color, width, brush):
+            return FeltSurface(
+                fill: fill, edge: color, shape: shape.felt, brushWidth: width, brush: brush, shadow: shadow?.felt
+            )
+        case .line, nil:
+            return nil
+        }
+    }
+}
+
+private extension DSSurface.Shape {
+    var felt: FeltSurface.Shape {
+        switch self {
+        case .capsule: .capsule
+        case let .rounded(radius): .rounded(radius)
+        case let .uneven(leading, trailing):
+            .uneven(RectangleCornerRadii(
+                topLeading: leading, bottomLeading: leading, bottomTrailing: trailing, topTrailing: trailing
+            ))
+        }
+    }
+}
+
+private extension DSShadowRole {
+    /// The Figma values as written. The felt rasterizer scales the blur itself.
+    var felt: FeltShadow {
+        FeltShadow(color: style.color, x: style.x, y: style.y, blur: style.blur, spread: style.spread)
     }
 }

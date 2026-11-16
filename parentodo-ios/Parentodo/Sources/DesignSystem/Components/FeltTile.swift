@@ -80,8 +80,9 @@ struct FeltCornerRadii: Hashable, Sendable {
     }
 }
 
-/// The whole rasterization recipe. A nil length means that axis is stretched by the 9-slice;
-/// a value means the axis is short and is rasterized at its real length.
+/// The whole rasterization recipe. A nil length means that axis is a 9-slice: its middle strip
+/// tiles on a long node and is cropped on one shorter than the tile. A value means the node
+/// cannot hold its two caps, so the axis is rasterized at its real length.
 struct FeltTileKey: Hashable, Sendable {
     /// Length of the tiled middle strip, in points.
     static let middlePt = 48
@@ -107,18 +108,32 @@ struct FeltTileKey: Hashable, Sendable {
         self.brushPx = brushPx
         self.scale = scale
         self.shadow = shadow
-        let caps = Self.caps(radii: radii, shadow: shadow)
-        let middle = Self.middlePt * scale
-        widthPx = nodeWidthPx <= caps.leading + caps.trailing + middle ? nodeWidthPx : nil
-        heightPx = nodeHeightPx <= caps.top + caps.bottom + middle ? nodeHeightPx : nil
+        let caps = Self.caps(radii: radii, shadow: shadow, inwardPx: Self.inwardPx(fill: fill, edge: edge,
+                                                                                   brush: brush, brushPx: brushPx))
+        // One pixel of slack: a capsule with an odd pixel height has caps one pixel short of it, and
+        // slicing it would add a whole middle strip to the tile for nothing.
+        widthPx = nodeWidthPx <= caps.leading + caps.trailing + 1 ? nodeWidthPx : nil
+        heightPx = nodeHeightPx <= caps.top + caps.bottom + 1 ? nodeHeightPx : nil
     }
 
-    /// Per-edge cap: the larger corner on that edge, or the shadow reach when that is bigger.
-    static func caps(radii: FeltCornerRadii, shadow: FeltShadowKey?) -> FeltEdges {
-        let reach = shadow?.maxReach ?? 0
+    /// Where the grain ends, in pixels from the node edge, on either side of it.
+    static func outsetPx(brush: FeltSurface.Brush, brushPx: Int) -> Int {
+        Int((Double(brushPx) * FeltBrushProfile.profile(for: brush).outerFraction).rounded(.up))
+    }
+
+    /// How far a ring that differs from the fill shows inside the node, plus one pixel so resampling at the
+    /// cap boundary cannot pull its grain into the tiled middle. Zero when the ring blends into the fill.
+    static func inwardPx(fill: FeltRGBA?, edge: FeltRGBA, brush: FeltSurface.Brush, brushPx: Int) -> Int {
+        fill == edge ? 0 : outsetPx(brush: brush, brushPx: brushPx) + 1
+    }
+
+    /// Per-edge cap: the largest of that edge's corners, the shadow reach, and the visible inner ring.
+    /// Anything narrower would put part of the edge into the tiled middle.
+    static func caps(radii: FeltCornerRadii, shadow: FeltShadowKey?, inwardPx: Int = 0) -> FeltEdges {
+        let floor = max(shadow?.maxReach ?? 0, inwardPx)
         let corners = radii.edgeMax
-        return FeltEdges(top: max(corners.top, reach), leading: max(corners.leading, reach),
-                         bottom: max(corners.bottom, reach), trailing: max(corners.trailing, reach))
+        return FeltEdges(top: max(corners.top, floor), leading: max(corners.leading, floor),
+                         bottom: max(corners.bottom, floor), trailing: max(corners.trailing, floor))
     }
 }
 
@@ -144,11 +159,14 @@ struct FeltGeometry: Sendable {
         let brush = Double(key.brushPx)
         scale = key.scale
         solidOutsetPx = Int(brush * profile.solidFraction + 1e-9)
-        outsetPx = Int((brush * profile.outerFraction).rounded(.up))
+        outsetPx = FeltTileKey.outsetPx(brush: key.brush, brushPx: key.brushPx)
         let reach = key.shadow?.reach ?? FeltEdges()
         overflow = FeltEdges(top: max(outsetPx, reach.top), leading: max(outsetPx, reach.leading),
                              bottom: max(outsetPx, reach.bottom), trailing: max(outsetPx, reach.trailing))
-        let cap = FeltTileKey.caps(radii: key.radii, shadow: key.shadow)
+        let cap = FeltTileKey.caps(
+            radii: key.radii, shadow: key.shadow,
+            inwardPx: FeltTileKey.inwardPx(fill: key.fill, edge: key.edge, brush: key.brush, brushPx: key.brushPx)
+        )
         let middle = FeltTileKey.middlePt * key.scale
         nodeWidthPx = key.widthPx ?? cap.leading + cap.trailing + middle
         nodeHeightPx = key.heightPx ?? cap.top + cap.bottom + middle

@@ -24,18 +24,20 @@ struct FeltTileGeometryTests {
         #expect(k.heightPx == 104)
     }
 
-    @Test("a shadowed short card keeps its height and a tall card stretches both axes")
+    @Test("a card no taller than its two shadow caps keeps its height; a taller one is sliced on both axes")
     func shadowWidensTheShortLimit() {
-        let short = key(fill: white, radius: 32, brush: 38, width: 682, height: 100, shadow: cardShadow)
-        #expect(short.heightPx == 100)
+        let short = key(fill: white, radius: 32, brush: 38, width: 682, height: 96, shadow: cardShadow)
+        #expect(short.heightPx == 96)
+        let cropped = key(fill: white, radius: 32, brush: 38, width: 682, height: 98, shadow: cardShadow)
+        #expect(cropped.heightPx == nil)
         let tall = key(fill: white, radius: 56, brush: 42, width: 654, height: 280, shadow: cardShadow)
         #expect(tall.widthPx == nil && tall.heightPx == nil)
     }
 
-    @Test("toggle and circle sizes are short on both axes")
+    @Test("a circle is its caps on both axes; a toggle slices its width")
     func smallShapesAreShortEverywhere() {
         let toggle = key(radius: 24, brush: 24, width: 96, height: 48)
-        #expect(toggle.widthPx == 96 && toggle.heightPx == 48)
+        #expect(toggle.widthPx == nil && toggle.heightPx == 48)
         let circle = key(radius: 32, brush: 24, width: 64, height: 64)
         #expect(circle.widthPx == 64 && circle.heightPx == 64)
     }
@@ -61,7 +63,7 @@ struct FeltTileGeometryTests {
 
     @Test("tile pixel size matches the geometry and caps never cross")
     func geometryMatchesRaster() {
-        let k = key(fill: white, radius: 32, brush: 38, width: 682, height: 100, shadow: cardShadow)
+        let k = key(fill: white, radius: 32, brush: 38, width: 682, height: 96, shadow: cardShadow)
         let geometry = FeltGeometry(k)
         let tile = FeltRasterizer.rasterize(k)
         #expect(tile.image.width == geometry.tileWidthPx)

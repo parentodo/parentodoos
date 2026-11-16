@@ -110,10 +110,14 @@ struct DSChromeDecisionTests {
         let middle = DSControlHeight.actionBar / 2
         #expect(pixels.color(at: CGPoint(x: 60, y: middle)).isClose(to: DSRGB(hex: 0xF7F7F7)), "back is grey")
         #expect(pixels.color(at: CGPoint(x: 320, y: middle)).isClose(to: Self.pink), "next is pink")
-        let above = CGPoint(x: DSComponentWidth.designFrame / 2, y: -2)
-        #expect(pixels.color(at: above).isClose(to: Self.white, tolerance: 0), "no shadow")
+        // The white felt edge covers the first points above the bar, so the shadow shows past it.
+        let above = stride(from: -1.0, through: -30, by: -1).map { CGPoint(x: DSComponentWidth.designFrame / 2, y: $0) }
+        #expect(above.allSatisfy { pixels.color(at: $0).isClose(to: Self.white, tolerance: 0) }, "no shadow")
         let raised = try #require(DSCapture.render(bar(raised: true)).pixels)
-        #expect(!raised.color(at: above).isClose(to: Self.white, tolerance: 0), "shadow.tabBar above the bar")
+        #expect(
+            above.contains { !raised.color(at: $0).isClose(to: Self.white, tolerance: 0) },
+            "shadow.tabBar above the bar"
+        )
     }
 
     @Test("§6.12, D-25: a disabled bar action draws #E3E3E3 and the enabled one stays pink")

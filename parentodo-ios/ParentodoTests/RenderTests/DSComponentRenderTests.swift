@@ -8,6 +8,11 @@ import UIKit
 
 // Serialized: the cases share the main actor, and the test plan's 60s allowance runs per case
 // from launch. Launched together, the later cases spent the allowance waiting in the queue.
+@MainActor
+private final class PaintedSurfaces {
+    var surfaces: [DSSurface] = []
+}
+
 @Suite("DS component specimens", .serialized)
 @MainActor
 struct DSComponentRenderTests {
@@ -33,16 +38,24 @@ struct DSComponentRenderTests {
         try DSCapture.export(rendered, as: "components/\(specimen.component.rawValue)/\(specimen.name)")
     }
 
-    // Felt is not drawn yet, so `.on` must be a no-op. Wiring `.on` to `.feltSurface` is the
-    // pending step 5 felt-wiring lane, and then the pixel half of this test goes and the layout
-    // half stays (D-28: layout size is the node size).
-    @Test("the felt switch changes neither layout nor pixels", arguments: DSCatalog.all)
+    // D-28: layout is the node size with or without felt. A specimen that paints no felt recipe keeps
+    // its pixels. One whose felt shows on the white capture ground (a shadow, or an edge that is not
+    // the ground color) changes them. White felt on the white ground is claimed neither way: it
+    // differs from the plain painter only by antialiasing at the node edge.
+    @Test("the felt switch keeps layout and changes pixels only where felt shows", arguments: DSCatalog.all)
     func feltSwitch(_ specimen: DSSpecimen) throws {
-        let plain = DSCapture.render(specimen.make(), felt: .off)
-        let felted = DSCapture.render(specimen.make(), felt: .on)
+        let painted = PaintedSurfaces()
+        let view = specimen.make().environment(\.dsSurfaceProbe) { painted.surfaces.append($0) }
+        let plain = DSCapture.render(view, felt: .off)
+        let felted = DSCapture.render(view, felt: .on)
         #expect(plain.layoutSize == felted.layoutSize, "\(specimen.id) keeps its layout size")
-        let felt = try #require(felted.pixels)
-        #expect(try #require(plain.pixels).isIdentical(to: felt), "\(specimen.id) keeps its pixels")
+        let felts = painted.surfaces.compactMap(\.felt)
+        let identical = try #require(plain.pixels).isIdentical(to: try #require(felted.pixels))
+        if felts.isEmpty {
+            #expect(identical, "\(specimen.id) paints no felt recipe and keeps its pixels")
+        } else if felts.contains(where: { $0.shadow != nil || DSRGB($0.edge) != Self.ground }) {
+            #expect(!identical, "\(specimen.id) draws its felt")
+        }
     }
 
     @Test("catalog lists unique states and a live specimen", arguments: DSCatalog.Component.allCases)
@@ -57,5 +70,7 @@ struct DSComponentRenderTests {
         let rendered = DSCapture.render(DSCatalogSheet(component: component))
         #expect(try #require(rendered.pixels).hasInk(on: Self.ground))
         try DSCapture.export(rendered, as: "components/_sheets/\(component.rawValue)")
+        let plain = DSCapture.render(DSCatalogSheet(component: component), felt: .off)
+        try DSCapture.export(plain, as: "off/\(component.rawValue)")
     }
 }

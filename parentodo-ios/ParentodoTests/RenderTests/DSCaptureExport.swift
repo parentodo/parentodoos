@@ -12,8 +12,9 @@ enum DSCapture {
     /// The width of the test device. The height is left open: offered 844, a column taller
     /// than the screen reports a squeezed size and its wrapped texts truncate.
     static let proposal = CGSize(width: 390, height: CGFloat.greatestFiniteMagnitude)
-    /// Blank band around the layout box, so overflow outside the node (shadow, felt) is kept.
-    static let margin: CGFloat = 24
+    /// Blank band around the layout box, so overflow outside the node (shadow, felt) is kept. The
+    /// widest is `shadow.contentCard`, which reaches 32.8pt below its card.
+    static let margin: CGFloat = 36
     static let scale: CGFloat = 3
     /// Layout sizes are compared within two device pixels. SwiftUI rounds a text's own height
     /// up to a pixel and the hosting view rounds the total up again, so a 25.6pt line measures
@@ -29,9 +30,11 @@ enum DSCapture {
     }
 
     @MainActor
-    static func render<V: View>(_ view: V, felt: DSFelt = .off) -> Rendered {
+    static func render<V: View>(_ view: V, felt: DSFelt = .on) -> Rendered {
         let pinned = view
             .dsFelt(felt)
+            // A snapshot is one pass, so a tile that is not cached yet is rasterized during layout.
+            .feltRasterization(.inline)
             .environment(\.locale, Locale(identifier: "ja_JP"))
             .environment(\.dynamicTypeSize, .large)
             .environment(\.colorScheme, .light)
@@ -43,7 +46,9 @@ enum DSCapture {
             .background(DSColor.surfacePage)
         let controller = host(framed)
         controller.view.bounds = CGRect(origin: .zero, size: canvas)
-        let window = UIWindow(frame: controller.view.bounds)
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
+        window.frame = controller.view.bounds
         window.traitOverrides.userInterfaceStyle = .light
         window.traitOverrides.accessibilityContrast = .normal
         window.traitOverrides.preferredContentSizeCategory = .large
@@ -54,8 +59,10 @@ enum DSCapture {
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
         format.preferredRange = .standard
-        let image = UIGraphicsImageRenderer(size: canvas, format: format).image { context in
-            controller.view.layer.render(in: context.cgContext)
+        // The render server draws the snapshot. `CALayer.render(in:)` drops the far cap of a tiled
+        // 9-slice image, which is how every felt surface is drawn.
+        let image = UIGraphicsImageRenderer(size: canvas, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
         window.isHidden = true
         return Rendered(image: image, layoutSize: layoutSize)
