@@ -15,7 +15,7 @@ private struct LoginFieldChrome: ViewModifier {
             .background(DSColor.surfacePage, in: RoundedRectangle(cornerRadius: DSRadius.thumbL))
             .overlay {
                 RoundedRectangle(cornerRadius: DSRadius.thumbL)
-                    .strokeBorder(DSColor.strokeControl, lineWidth: DSLineWidth.divider)
+                    .strokeBorder(DSColor.inkSecondary, lineWidth: DSLineWidth.divider)
                     .allowsHitTesting(false)
             }
     }

@@ -105,7 +105,7 @@ struct LoginSheet: View {
                 .frame(minHeight: DSControlHeight.field)
                 .background(DSColor.surfacePage, in: RoundedRectangle(cornerRadius: DSRadius.thumbL))
                 .overlay {
-                    // A button has no placeholder to mark its edge (D-34), so its outline keeps 3:1 on cream.
+                    // Same 3:1 outline as the email and password fields, so both rows share one edge.
                     RoundedRectangle(cornerRadius: DSRadius.thumbL)
                         .strokeBorder(DSColor.inkSecondary, lineWidth: DSLineWidth.divider)
                         .allowsHitTesting(false)
