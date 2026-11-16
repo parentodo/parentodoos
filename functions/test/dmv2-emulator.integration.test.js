@@ -713,6 +713,14 @@ test("upgradeGuide receipt replays before stale subscription OCC; an unsubscribe
     operationId: id("guide-callable-unsubscribe"), guideId, subjectMemberId: childId,
     expectedSubscriptionUpdatedAt: iso((await subscriptionRef.get()).data().updated_at),
   };
+  const beforeUnsubscribe = await read(subscriptionRef);
+  const staleUnsubscribe = await callable("unsubscribeGuide", user.idToken, {
+    ...unsubscribePayload,
+    operationId: id("guide-callable-stale-unsubscribe"),
+    expectedSubscriptionUpdatedAt: "2000-01-01T00:00:00.000Z",
+  });
+  assert.equal(staleUnsubscribe.body.error?.message, "stale_subscription_updated_at", JSON.stringify(staleUnsubscribe.body));
+  assert.deepEqual(await read(subscriptionRef), beforeUnsubscribe);
   const unsubscribed = await callable("unsubscribeGuide", user.idToken, unsubscribePayload);
   assert.equal(unsubscribed.response.ok, true, JSON.stringify(unsubscribed.body));
   const afterUnsubscribe = await read(subscriptionRef);
