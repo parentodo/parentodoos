@@ -51,7 +51,7 @@ function run(root, args, scriptBody, env = {}) {
   return spawnSync("bash", [path.join(root, "scripts", "build", "xcodebuild-test.sh"), ...args], {
     encoding: "utf8",
     timeout: 30000,
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: tmp, ...env },
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: tmp, PARENTODO_CONFIG_DIR: path.join(root, "config"), ...env },
   });
 }
 
@@ -256,7 +256,24 @@ test("refuses a second direct UI run while another live run owns the simulator",
   assert.doesNotMatch(result.stdout, /BUILD_STARTED/);
 });
 
-test("a UI run on simulator B proceeds while another run holds simulator A", async (t) => {
+test("on a machine allowed two UI runs, a run on simulator B proceeds while another holds simulator A", async (t) => {
+  const root = fixture(
+    { "A.swift": "struct ATests {}\n" },
+    { "HomeTodoExpansionUITests.swift": "final class HomeTodoExpansionUITests: LoginUITestBase {}\n" },
+  );
+  const lockHolder = holdLock(root);
+  t.after(() => { lockHolder.holder.kill("SIGKILL"); fs.rmSync(root, { recursive: true, force: true }); });
+  await lockHolder.ready;
+
+  const result = run(root, [
+    "-destination", "platform=iOS Simulator,id=BBBBBBBB-1111-2222-3333-444444444444",
+    "-only-testing:ParentodoUITests/HomeTodoExpansionUITests",
+  ], "#!/bin/bash\necho BUILD_STARTED\necho 'Test run with 1 test'\n", { PARENTODO_UI_TEST_MAX_CONCURRENT: "2" });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /BUILD_STARTED/);
+});
+
+test("by default a UI run on simulator B is refused while another holds simulator A", async (t) => {
   const root = fixture(
     { "A.swift": "struct ATests {}\n" },
     { "HomeTodoExpansionUITests.swift": "final class HomeTodoExpansionUITests: LoginUITestBase {}\n" },
@@ -269,8 +286,9 @@ test("a UI run on simulator B proceeds while another run holds simulator A", asy
     "-destination", "platform=iOS Simulator,id=BBBBBBBB-1111-2222-3333-444444444444",
     "-only-testing:ParentodoUITests/HomeTodoExpansionUITests",
   ], "#!/bin/bash\necho BUILD_STARTED\necho 'Test run with 1 test'\n");
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /BUILD_STARTED/);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /at most 1/);
+  assert.doesNotMatch(result.stdout, /BUILD_STARTED/);
 });
 
 test("a UI run without a single destination names the iPhone 12 requirement", () => {

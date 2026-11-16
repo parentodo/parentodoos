@@ -8,6 +8,14 @@ const test = require("node:test");
 
 const LIB = path.join(__dirname, "lib", "ui-test-lock.sh");
 const UDID = "AAAAAAAA-1111-2222-3333-444444444444";
+const OTHER = "BBBBBBBB-1111-2222-3333-444444444444";
+
+// Each fixture gets its own lock dir and machine config dir, never the real ~/.config/parentodo.
+function lockEnv(root) {
+  const env = { ...process.env, TMPDIR: root, PARENTODO_CONFIG_DIR: path.join(root, "config") };
+  delete env.PARENTODO_UI_TEST_MAX_CONCURRENT;
+  return env;
+}
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "ui-lock-"));
@@ -19,7 +27,7 @@ function fixture(t) {
       return spawnSync("bash", ["-c", `source '${LIB}'\n${script}`], {
         encoding: "utf8",
         timeout: 15000,
-        env: { ...process.env, TMPDIR: root },
+        env: lockEnv(root),
       });
     },
   };
@@ -33,12 +41,12 @@ function writeStaleLock(f) {
   return dead;
 }
 
-function holdLock(root) {
-  const fifo = path.join(root, "hold.fifo");
+function holdLock(root, udid = UDID) {
+  const fifo = path.join(root, `hold-${udid}.fifo`);
   execFileSync("mkfifo", [fifo]);
   const holder = spawn("bash", ["-c",
-    `source '${LIB}'; ui_test_lock_acquire '${UDID}' holder; echo READY; read -r _ < '${fifo}'; ui_test_lock_release '${UDID}'`,
-  ], { env: { ...process.env, TMPDIR: root }, stdio: ["ignore", "pipe", "pipe"] });
+    `source '${LIB}'; ui_test_lock_acquire '${udid}' holder; echo READY; read -r _ < '${fifo}'; ui_test_lock_release '${udid}'`,
+  ], { env: lockEnv(root), stdio: ["ignore", "pipe", "pipe"] });
   let stderr = "";
   holder.stderr.on("data", (chunk) => { stderr += chunk; });
   const ready = new Promise((resolve, reject) => {
@@ -123,7 +131,7 @@ test("two callers facing a stale foreign record both refuse and leave it in plac
 
   const callers = [0, 1].map(() => spawn("bash", ["-c",
     `source '${LIB}'; ui_test_lock_acquire '${UDID}' caller`,
-  ], { env: { ...process.env, TMPDIR: f.root }, stdio: ["ignore", "pipe", "pipe"] }));
+  ], { env: lockEnv(f.root), stdio: ["ignore", "pipe", "pipe"] }));
   const exits = await Promise.all(callers.map((child) => once(child, "exit").then(([code]) => code)));
 
   assert.deepEqual(exits, [2, 2]);
@@ -144,4 +152,68 @@ test("every UI execution entry point sources and uses the shared lock", () => {
     assert.match(source, /ui_test_lock_acquire/, `${entry} does not acquire the shared lock`);
     assert.match(source, /ui_test_lock_release/, `${entry} does not release the shared lock`);
   }
+});
+
+// opti (4-core i7) failed every paired UI run on the suite's 3-10 s waits at load 50-80, so a machine
+// runs one UI test at a time unless its config proves it can hold two.
+function setMachineCap(f, value) {
+  fs.mkdirSync(path.join(f.root, "config"), { recursive: true });
+  fs.writeFileSync(path.join(f.root, "config", "ui-test-max-concurrent"), `${value}\n`);
+}
+
+test("by default a live UI run on another simulator refuses a second one and leaves no lock behind", async (t) => {
+  const f = fixture(t);
+  const holder = holdLock(f.root, OTHER);
+  t.after(() => holder.holder.kill("SIGKILL"));
+  await holder.ready;
+
+  const denied = f.run(`ui_test_lock_acquire '${UDID}' second`);
+  assert.equal(denied.status, 2);
+  assert.match(denied.stderr, /1 UI run.* at most 1/);
+  assert.match(denied.stderr, /ui-test-max-concurrent/);
+  assert.equal(fs.existsSync(f.lock), false);
+});
+
+test("a machine configured for two UI runs admits a second simulator", async (t) => {
+  const f = fixture(t);
+  setMachineCap(f, 2);
+  const holder = holdLock(f.root, OTHER);
+  t.after(() => holder.holder.kill("SIGKILL"));
+  await holder.ready;
+
+  const admitted = f.run(`ui_test_lock_acquire '${UDID}' second && echo HELD`);
+  assert.equal(admitted.status, 0, admitted.stderr);
+  assert.match(admitted.stdout, /HELD/);
+});
+
+test("the environment overrides the machine file for one run", async (t) => {
+  const f = fixture(t);
+  setMachineCap(f, 2);
+  const holder = holdLock(f.root, OTHER);
+  t.after(() => holder.holder.kill("SIGKILL"));
+  await holder.ready;
+
+  const denied = spawnSync("bash", ["-c", `source '${LIB}'\nui_test_lock_acquire '${UDID}' second`], {
+    encoding: "utf8", timeout: 15000, env: { ...lockEnv(f.root), PARENTODO_UI_TEST_MAX_CONCURRENT: "1" },
+  });
+  assert.equal(denied.status, 2);
+});
+
+test("a dead UI run on another simulator does not count toward the cap", (t) => {
+  const f = fixture(t);
+  const other = path.join(f.root, `parentodo-ui-test-${OTHER}`);
+  fs.mkdirSync(other, { recursive: true });
+  fs.writeFileSync(path.join(other, "pid"), `${spawnSync("true").pid}\n`);
+  fs.writeFileSync(path.join(other, "start"), "Mon Jan  1 00:00:00 2001\n");
+
+  assert.equal(f.run(`ui_test_lock_acquire '${UDID}' second`).status, 0);
+});
+
+test("an unreadable cap refuses instead of guessing", (t) => {
+  const f = fixture(t);
+  setMachineCap(f, "two");
+  const result = f.run(`ui_test_lock_acquire '${UDID}' second`);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /ui-test-max-concurrent/);
+  assert.equal(fs.existsSync(f.lock), false);
 });
