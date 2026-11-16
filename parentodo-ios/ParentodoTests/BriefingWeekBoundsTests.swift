@@ -54,4 +54,22 @@ struct BriefingWeekBoundsTests {
                     "fw\(firstWeekday) a Todo ending on Monday stays in This Week")
         }
     }
+
+    @Test("When this Monday's midnight is skipped by DST, a Todo on next Monday is in Next Week")
+    func nextWeekAfterMidnightGapMonday() throws {
+        let timeZone = try #require(TimeZone(identifier: "Asia/Tehran"))
+        var calendar = Self.calendar(firstWeekday: 2)
+        calendar.timeZone = timeZone
+        let today = try #require(calendar.date(from: DateComponents(year: 2021, month: 3, day: 24, hour: 10)))
+        let bounds = BriefingScheduler.weekBounds(for: today, calendar: calendar)
+        let nextMonday = try #require(NotificationCivilDate.parse("2021-03-29", timeZone: timeZone))
+        let context = BriefingWindowContext(
+            todoRange: BriefingDateRange(start: nextMonday, end: nextMonday),
+            todayStart: calendar.startOfDay(for: today),
+            thisWeekRange: BriefingDateRange(start: bounds.monday, end: bounds.sunday),
+            calendar: calendar
+        )
+        #expect(BriefingScheduler.matchingBriefingWindow(for: context) == .nextWeek,
+                "this monday=\(bounds.monday) next monday parsed=\(nextMonday)")
+    }
 }
