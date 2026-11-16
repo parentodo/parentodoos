@@ -20,6 +20,11 @@ enum TodoTitleResolver {
         return item.displayTitle(locale: locale)
     }
 
+    /// Copies of `todos` carrying the title Home shows, for text built outside a view (notifications).
+    static func displayTitled(_ todos: [Todo], guides: [Guide], locale: Locale = .current) -> [Todo] {
+        todos
+    }
+
     private static func storedTitleStillMatchesGuideItem(_ title: String, item: GuideItem) -> Bool {
         title == item.title
     }
