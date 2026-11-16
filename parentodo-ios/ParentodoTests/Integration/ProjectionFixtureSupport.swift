@@ -58,6 +58,13 @@ struct ProjectionFixtureTransport: Sendable {
         return fields.mapValues(Self.decodeValue)
     }
 
+    func documentIDs(collectionPath: String) async throws -> [String] {
+        let data = try await request(method: "GET", path: collectionPath, body: nil)
+        let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let documents = object?["documents"] as? [[String: Any]] ?? []
+        return documents.compactMap { ($0["name"] as? String)?.split(separator: "/").last.map(String.init) }
+    }
+
     private func request(method: String, path: String, body: [String: Any]?) async throws -> Data {
         let documentPath = try validatedPath(path)
         var url = baseURL
@@ -120,8 +127,9 @@ struct ProjectionFixtureTransport: Sendable {
             fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
             return fractional.date(from: timestamp) ?? ISO8601DateFormatter().date(from: timestamp) ?? timestamp
         }
-        if let map = value["mapValue"] as? [String: Any], let fields = map["fields"] as? [String: Any] { return fields.mapValues(decodeValue) }
-        if let array = value["arrayValue"] as? [String: Any], let values = array["values"] as? [Any] { return values.map(decodeValue) }
+        // The REST API omits "fields" and "values" for an empty map or array.
+        if let map = value["mapValue"] as? [String: Any] { return (map["fields"] as? [String: Any] ?? [:]).mapValues(decodeValue) }
+        if let array = value["arrayValue"] as? [String: Any] { return (array["values"] as? [Any] ?? []).map(decodeValue) }
         return value
     }
 }
@@ -151,8 +159,39 @@ struct ProjectionFixtureSupport {
         try await patch(collection, document, complete)
     }
 
+    /// A pending family Todo carrying every stored field, so Rules and the client decoder accept it.
+    /// `overrides` replaces any default.
+    func seedPendingTodo(
+        _ todoId: String, updatedBy: String, updatedAt: Date, overrides: [String: Any] = [:]
+    ) async throws {
+        var fields: [String: Any] = [
+            "title": todoId, "subject_kind": SubjectKind.family.rawValue,
+            "subject_member_id": NSNull(), "guide_id": NSNull(), "source_guide_id": NSNull(),
+            "source_guide_item_id": NSNull(), "subscription_id": NSNull(), "guide_version": NSNull(),
+            "anchor_ref": NSNull(), "anchor_offset": NSNull(), "schedule_rule": NSNull(),
+            "shift_intent": ["kind": "none"], "sort_order": 1,
+            "window_start": "2026-11-01", "window_end": "2026-11-01",
+            "precision": Precision.day.rawValue, "status": TodoStatus.pending.rawValue,
+            "memo": NSNull(), "completed_at": NSNull(), "completed_by": NSNull(),
+            "archived_at": NSNull(), "archived_by": NSNull(), "deleted_at": NSNull(),
+            "pending_purge_at": NSNull(), "previous_status": NSNull(), "task_type": NSNull(),
+            "created_at": Timestamp(date: updatedAt), "updated_at": Timestamp(date: updatedAt),
+            "updated_by": updatedBy
+        ]
+        fields.merge(overrides) { _, override in override }
+        try await patch("todos", todoId, fields)
+    }
+
     func patchFamily(_ fields: [String: Any]) async throws {
         try await transport.patch(path: "family/\(familyId)", fields: fields)
+    }
+
+    func readFamily() async throws -> [String: Any] {
+        try await transport.read(path: "family/\(familyId)")
+    }
+
+    func documentIDs(_ collection: String) async throws -> [String] {
+        try await transport.documentIDs(collectionPath: "family/\(familyId)/\(collection)")
     }
 
     func read(_ collection: String, _ document: String) async throws -> [String: Any] {

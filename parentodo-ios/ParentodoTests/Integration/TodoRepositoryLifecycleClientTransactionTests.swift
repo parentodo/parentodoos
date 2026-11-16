@@ -13,17 +13,19 @@ struct TodoRepositoryLifecycleClientTransactionTests {
 
     @Test("archive drains through Firestore without the lifecycle API")
     @MainActor func archiveUsesClientTransaction() async throws {
-        let familyId = try await family()
+        let fixture = try await family()
+        defer { fixture.signOut() }
+        let familyId = fixture.familyId
         try await todo(familyId, id: "todo-1", status: .pending)
         let api = RecordingClientLifecycleAPI()
-        let repo = makeRepository(api)
+        let repo = makeRepository(api, uid: fixture.uid)
 
-        try await repo.archiveTodo(familyId: familyId, todoId: "todo-1", actorMemberId: "parent-1")
+        try await repo.archiveTodo(familyId: familyId, todoId: "todo-1", actorMemberId: fixture.parentMemberId)
 
         let data = try await todoData(familyId, "todo-1")
         #expect(data["status"] as? String == "archived")
         #expect(data["previous_status"] as? String == "pending")
-        #expect(data["archived_by"] as? String == "parent-1")
+        #expect(data["archived_by"] as? String == fixture.parentMemberId)
         #expect(data["archived_at"] is Timestamp)
         #expect(data["pending_purge_at"] is Timestamp)
         #expect(data["completion_provenance"] is NSNull)
@@ -32,12 +34,14 @@ struct TodoRepositoryLifecycleClientTransactionTests {
 
     @Test("transition drains through Firestore without the lifecycle API")
     @MainActor func transitionUsesClientTransaction() async throws {
-        let familyId = try await family()
+        let fixture = try await family()
+        defer { fixture.signOut() }
+        let familyId = fixture.familyId
         try await todo(familyId, id: "todo-1", status: .pending)
         let api = RecordingClientLifecycleAPI()
         let repo = TodoRepository(lifecycleAPI: api)
         var queued: TodoMutationOperation?
-        repo.operationActorUIDProvider = { "test-uid" }
+        repo.operationActorUIDProvider = { fixture.uid }
         repo.operationEnqueueOverride = { queued = $0 }
         repo.operationAcknowledgementOverride = { _ in }
 
@@ -45,14 +49,14 @@ struct TodoRepositoryLifecycleClientTransactionTests {
             familyId: familyId,
             todoId: "todo-1",
             currentStatus: .pending,
-            actorMemberId: "parent-1",
+            actorMemberId: fixture.parentMemberId,
             occurredOn: "2026-11-07"
         )
         _ = try await repo.replay(try #require(queued))
 
         let data = try await todoData(familyId, "todo-1")
         #expect(data["status"] as? String == "done")
-        #expect(data["completed_by"] as? String == "parent-1")
+        #expect(data["completed_by"] as? String == fixture.parentMemberId)
         #expect(data["occurred_on"] as? String == "2026-11-07")
         #expect(data["completed_at"] is Timestamp)
         #expect(api.applyCount == 0)
@@ -60,12 +64,14 @@ struct TodoRepositoryLifecycleClientTransactionTests {
 
     @Test("restore drains through Firestore without the lifecycle API")
     @MainActor func restoreUsesClientTransaction() async throws {
-        let familyId = try await family()
+        let fixture = try await family()
+        defer { fixture.signOut() }
+        let familyId = fixture.familyId
         try await todo(familyId, id: "todo-1", status: .archived)
         let api = RecordingClientLifecycleAPI()
-        let repo = makeRepository(api)
+        let repo = makeRepository(api, uid: fixture.uid)
 
-        try await repo.restoreTodo(familyId: familyId, todoId: "todo-1", actorMemberId: "parent-1")
+        try await repo.restoreTodo(familyId: familyId, todoId: "todo-1", actorMemberId: fixture.parentMemberId)
 
         let data = try await todoData(familyId, "todo-1")
         #expect(data["status"] as? String == "pending")
@@ -77,11 +83,13 @@ struct TodoRepositoryLifecycleClientTransactionTests {
 
     @Test("an invalid queued state transition is rejected and leaves the Todo unchanged")
     @MainActor func drainFailureMarksOperationRejected() async throws {
-        let familyId = try await family()
+        let fixture = try await family()
+        defer { fixture.signOut() }
+        let familyId = fixture.familyId
         try await todo(familyId, id: "todo-1", status: .archived)
         let api = RecordingClientLifecycleAPI()
         let repo = TodoRepository(lifecycleAPI: api)
-        repo.operationActorUIDProvider = { "test-uid" }
+        repo.operationActorUIDProvider = { fixture.uid }
         repo.operationAcknowledgementOverride = { _ in }
         let expected = Date(timeIntervalSince1970: 1_700_000_000)
         let operation = TodoMutationOperation(
@@ -89,11 +97,11 @@ struct TodoRepositoryLifecycleClientTransactionTests {
             todoId: "todo-1",
             payload: .archiveTodo(TodoLifecyclePayload(
                 todoId: "todo-1",
-                actorMemberId: "parent-1",
+                actorMemberId: fixture.parentMemberId,
                 expectedUpdatedAt: expected
             )),
             expectedUpdatedAt: expected,
-            actorUID: "test-uid"
+            actorUID: fixture.uid
         )
         let familyRef = UserRepository.firestoreDB.collection("family").document(familyId)
         try await familyRef.collection("operations").document(operation.id)
@@ -111,24 +119,18 @@ struct TodoRepositoryLifecycleClientTransactionTests {
     }
 
     @MainActor
-    private func makeRepository(_ api: RecordingClientLifecycleAPI) -> TodoRepository {
+    private func makeRepository(_ api: RecordingClientLifecycleAPI, uid: String) -> TodoRepository {
         let repo = TodoRepository(lifecycleAPI: api)
-        repo.operationActorUIDProvider = { "test-uid" }
+        repo.operationActorUIDProvider = { uid }
         repo.operationEnqueueOverride = { _ in }
         repo.operationAcknowledgementOverride = { _ in }
         return repo
     }
 
+    /// A signed-in parent and the family the app created for it; Rules let only members write it.
     @MainActor
-    private func family() async throws -> String {
-        let id = "integ-client-lifecycle-\(UUID().uuidString.prefix(8))"
-        let fixture = try ProjectionFixtureSupport(familyId: id)
-        try await fixture.patchFamily([
-            "created_by": "test-user", "user_ids": ["test-user"],
-            "active_parent_user_ids": ["test-user"], "archived_parent_user_ids": [],
-            "created_at": Timestamp(date: Date()), "updated_at": Timestamp(date: Date())
-        ])
-        return id
+    private func family() async throws -> AuthenticatedFamilyFixture {
+        try await AuthenticatedFamilyFixture.make(prefix: "integ-client-lifecycle")
     }
 
     @MainActor

@@ -11,16 +11,10 @@ struct TodoRepositoryIntegrationTests {
         await MainActor.run { UserRepository.useEmulators = true }
     }
 
+    /// A signed-in parent and the family the app created for it; Rules let only members read it.
     @MainActor
-    private func family() async throws -> String {
-        let id = "integ-todo-\(UUID().uuidString.prefix(8))"
-        let fixture = try ProjectionFixtureSupport(familyId: id)
-        try await fixture.patchFamily([
-            "created_by": "test-user", "user_ids": ["test-user"],
-            "active_parent_user_ids": ["test-user"], "archived_parent_user_ids": [],
-            "created_at": Timestamp(date: Date()), "updated_at": Timestamp(date: Date())
-        ])
-        return id
+    private func family() async throws -> AuthenticatedFamilyFixture {
+        try await AuthenticatedFamilyFixture.make(prefix: "integ-todo")
     }
 
     @MainActor
@@ -83,7 +77,7 @@ struct TodoRepositoryIntegrationTests {
 
     @Test("fetchTodos projects directly seeded documents in exact window order with ID tie-break")
     @MainActor func fetchTodosProjection() async throws {
-        let id = try await family()
+        let fixture = try await family(); defer { fixture.signOut() }; let id = fixture.familyId
         try await todo(id, id: "z-tie", windowStart: "2026-06-02", windowEnd: "2026-06-09")
         try await todo(id, id: "late", windowStart: "2026-06-03", windowEnd: "2026-06-10")
         try await todo(id, id: "a-tie", windowStart: "2026-06-02", windowEnd: "2026-06-09")
@@ -97,19 +91,22 @@ struct TodoRepositoryIntegrationTests {
 
     @Test("fetchTodos returns empty for a family without todos")
     @MainActor func fetchTodosEmpty() async throws {
-        let id = try await family(); #expect(try await TodoRepository().fetchTodos(familyId: id).isEmpty)
+        let fixture = try await family(); defer { fixture.signOut() }
+        #expect(try await TodoRepository().fetchTodos(familyId: fixture.familyId).isEmpty)
     }
 
     @Test("fetchOverduePendingTodos projects only pending overdue rows")
     @MainActor func fetchOverdueProjection() async throws {
-        let id = try await family(); try await todo(id, id: "overdue"); try await todo(id, id: "done", status: .done)
+        let fixture = try await family(); defer { fixture.signOut() }; let id = fixture.familyId
+        try await todo(id, id: "overdue"); try await todo(id, id: "done", status: .done)
         let result = try await TodoRepository().fetchOverduePendingTodos(familyId: id, today: "2026-06-10")
         #expect(result.map(\.id) == ["overdue"])
     }
 
     @Test("fetchGuides projects a directly seeded subscription")
     @MainActor func fetchGuidesProjection() async throws {
-        let id = try await family(); let memberId = try await member(id); let guideId = guide().id
+        let fixture = try await family(); defer { fixture.signOut() }; let id = fixture.familyId
+        let memberId = try await member(id); let guideId = guide().id
         try await subscription(id, guideId: guideId, memberId: memberId)
         let result = try await TodoRepository().fetchGuides(familyId: id)
         #expect(result.count == 1); #expect(result[0].sourceGuideId == guideId)
@@ -118,21 +115,24 @@ struct TodoRepositoryIntegrationTests {
 
     @Test("fetchMembers projects directly seeded members")
     @MainActor func fetchMembersProjection() async throws {
-        let id = try await family(); _ = try await member(id)
+        let fixture = try await family(); defer { fixture.signOut() }; let id = fixture.familyId
+        let childId = try await member(id)
         let result = try await TodoRepository().fetchMembers(familyId: id)
-        #expect(result.count == 1); #expect(result[0].isChild)
+        #expect(result.count == 2)
+        #expect(result.first { $0.id == childId }?.isChild == true)
     }
 
 
     @Test("softDeleteTodo routes archive with the cached revision")
     @MainActor func archiveRoutesLifecycleAPI() async throws {
-        let id = try await family(); try await todo(id)
+        let fixture = try await family(); defer { fixture.signOut() }; let id = fixture.familyId
+        try await todo(id)
         let api = RecordingLifecycleAPI(); let repo = TodoRepository(lifecycleAPI: api)
-        repo.operationActorUIDProvider = { "test-uid" }
+        repo.operationActorUIDProvider = { fixture.uid }
         repo.operationEnqueueOverride = { _ in }
         repo.operationAcknowledgementOverride = { _ in }
         _ = try await repo.fetchTodos(familyId: id)
-        try await repo.softDeleteTodo(familyId: id, todoId: "todo-1", actorMemberId: "parent-actor")
+        try await repo.softDeleteTodo(familyId: id, todoId: "todo-1", actorMemberId: fixture.parentMemberId)
         // Since 2026-11-07 delete is a client transaction: the callable is not used and the document
         // carries the archive field set. The test name predates the move and is kept because the
         // preflight equivalence check compares test names against the base ref.

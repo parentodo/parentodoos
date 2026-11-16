@@ -9,6 +9,8 @@
 # suite refuses to start. The primary checkout keeps the historical ports.
 # shellcheck source=scripts/dev/emulator-ports.sh
 source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-ports.sh"
+# shellcheck source=scripts/dev/emulator-rules.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-rules.sh"
 EMU_SLUG=""
 EMU_PORT_OFFSET=0
 EMU_STATE_DIR=""
@@ -204,27 +206,6 @@ require_live_lease() {
   return 1
 }
 
-_emu_write_config() {
-  local repo_dir="$1"
-  [ "$EMU_PORT_OFFSET" -eq 0 ] && return 0
-  node - "$repo_dir/firebase.json" "$EMU_FIREBASE_CONFIG" \
-    "$EMU_AUTH_PORT" "$EMU_FIRESTORE_PORT" "$EMU_FUNCTIONS_PORT" "$EMU_UI_PORT" \
-    "$EMU_HUB_PORT" "$EMU_LOGGING_PORT" "$EMU_EVENTARC_PORT" "$EMU_TASKS_PORT" "$EMU_FIRESTORE_WS_PORT" <<'NODE'
-const fs = require('fs');
-const [src, dst, auth, firestore, functions, ui, hub, logging, eventarc, tasks, firestoreWs] = process.argv.slice(2);
-const config = JSON.parse(fs.readFileSync(src, 'utf8'));
-config.emulators = config.emulators || {};
-config.emulators.auth = { ...config.emulators.auth, port: Number(auth) };
-config.emulators.firestore = { ...config.emulators.firestore, port: Number(firestore), websocketPort: Number(firestoreWs) };
-config.emulators.functions = { ...config.emulators.functions, port: Number(functions) };
-config.emulators.ui = { ...config.emulators.ui, port: Number(ui) };
-for (const [name, port] of Object.entries({ hub, logging, eventarc, tasks })) {
-  config.emulators[name] = { ...config.emulators[name], port: Number(port) };
-}
-fs.writeFileSync(dst, JSON.stringify(config, null, 2) + '\n');
-NODE
-}
-
 _emu_ensure_function_deps() {
   local repo_dir="$1" main_repo
   [ -d "$repo_dir/functions" ] || return 0
@@ -339,6 +320,11 @@ start_or_reuse_emulators() {
       release_emulator_lock
       return 1
     fi
+    if ! emulator_rules_enforced; then
+      _emu_log "ERROR: Refusing to reuse a running emulator suite that does not enforce firestore.rules. Stop it with scripts/local-dev.sh --stop and retry."
+      release_emulator_lock
+      return 1
+    fi
     _emu_log "Firebase emulators already running — reusing verified suite"
     _EMU_I_STARTED=false
     release_emulator_lock
@@ -381,20 +367,18 @@ start_or_reuse_emulators() {
     return 1
   fi
 
-  local config_args=()
   if ! _emu_write_config "$canonical_repo"; then
     _emu_log "ERROR: Could not write the per-worktree emulator config"
     release_emulator_lock
     return 1
   fi
   if [ "$EMU_PORT_OFFSET" -ne 0 ]; then
-    config_args=(--config "$EMU_FIREBASE_CONFIG")
     _emu_log "Using offset ports (auth $EMU_AUTH_PORT, firestore $EMU_FIRESTORE_PORT, functions $EMU_FUNCTIONS_PORT)"
   fi
   _emu_ensure_function_deps "$canonical_repo"
 
   _emu_log "Starting Firebase emulators..."
-  (cd "$canonical_repo" && exec firebase emulators:start --only auth,firestore,functions --project parentodo-4e4c6 ${config_args[@]+"${config_args[@]}"} > "$EMU_LOG_FILE" 2>&1) &
+  (cd "$canonical_repo" && exec firebase emulators:start --only auth,firestore,functions --project parentodo-4e4c6 --config "$EMU_FIREBASE_CONFIG" > "$EMU_LOG_FILE" 2>&1) &
   local emu_pid=$!
   printf '%s\n' "$EMU_PORT_OFFSET" > "$EMU_STATE_DIR/offset"
   echo "$emu_pid" > "$EMU_PID_FILE"
@@ -409,7 +393,15 @@ start_or_reuse_emulators() {
   local i
   for i in $(seq 1 60); do
     if emulators_running; then
-      _emu_log "Emulators ready (auth + firestore + functions)"
+      if ! emulator_rules_enforced; then
+        stop_emulator_pid "$emu_pid" "$canonical_repo" || true
+        clean_stale_emulator_ports || true
+        rm -f "$EMU_PID_FILE" "$EMU_OWNER_FILE" "$EMU_REPO_FILE" "$EMU_CONFIG_FILE"
+        _EMU_I_STARTED=false
+        release_emulator_lock
+        return 1
+      fi
+      _emu_log "Emulators ready (auth + firestore + functions), firestore.rules enforced"
       release_emulator_lock
       return 0
     fi

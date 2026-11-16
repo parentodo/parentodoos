@@ -303,6 +303,7 @@ else
   emulators_running() { return 0; }
 fi
 emulator_pid_is_owned() { return 0; }
+emulator_rules_enforced() { printf 'RULES_PROBE\\n'; return "\${RULES_PROBE_RC:-0}"; }
 _emu_config_identity() { printf 'test-config'; }
 acquire_emulator_lock() { return 0; }
 release_emulator_lock() { :; }
@@ -326,6 +327,14 @@ test("emulator reuse accepts a running suite at the run's port offset", (t) => {
   const result = runEmulatorLib(t, { runningOffset: 10, desiredOffset: 10 });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /reusing verified suite/);
+});
+
+// A suite started before the lib loaded Rules has the same repo and config identity, so only the probe tells it apart.
+test("emulator reuse refuses a running suite that does not enforce firestore.rules", (t) => {
+  const result = runEmulatorLib(t, { runningOffset: 10, desiredOffset: 10, environment: { RULES_PROBE_RC: "1" } });
+  assert.notEqual(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /RULES_PROBE/);
+  assert.doesNotMatch(result.stdout, /reusing verified suite/);
 });
 
 test("emulator reuse refuses a running suite at a lower port offset", (t) => {

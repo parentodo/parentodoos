@@ -245,9 +245,8 @@ if [ "$DEVICE" = false ] || [ "$SKIP_TESTS" = false ]; then
 fi
 
 # ── Step 0b: Firestore rules suite ──────────────────────────────────────────
-# The app's integration lane runs against a permissive emulator, so a client write
-# that violates firestore.rules never fails there. This runs the rules suite on
-# offset ports and is the only place the two halves meet.
+# The rules suite proves each rule case directly; the integration lane only meets the
+# rules through the writes the app happens to make. It runs on its own offset ports.
 if [ "$SKIP_TESTS" = false ] && [ "$CLEAN_ONLY" = false ]; then
   log "Running Firestore rules suite..."
   if "$SCRIPT_DIR/../verify/run-rules-suite.sh"; then

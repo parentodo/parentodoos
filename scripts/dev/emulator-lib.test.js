@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 
 const libSource = path.join(__dirname, "emulator-lib.sh");
@@ -18,7 +18,9 @@ function makeFixture(t, statusJson) {
   fs.mkdirSync(devDir, { recursive: true });
   fs.mkdirSync(buildDir, { recursive: true });
   fs.copyFileSync(libSource, path.join(devDir, "emulator-lib.sh"));
-  if (fs.existsSync(path.join(__dirname, "emulator-ports.sh"))) fs.copyFileSync(path.join(__dirname, "emulator-ports.sh"), path.join(devDir, "emulator-ports.sh"));
+  for (const name of ["emulator-ports.sh", "emulator-rules.sh"]) {
+    if (fs.existsSync(path.join(__dirname, name))) fs.copyFileSync(path.join(__dirname, name), path.join(devDir, name));
+  }
 
   const fakeSlot = path.join(buildDir, "build-slot.sh");
   fs.writeFileSync(
@@ -166,7 +168,7 @@ function usableOffsets(lib) {
 test("no usable offset shares a port with another offset or the default suite, or lands on a bad port", { timeout: 30000 }, (t) => {
   const lib = makeFixture(t, bothFree);
   const repo = path.dirname(path.dirname(path.dirname(lib)));
-  fs.writeFileSync(path.join(repo, "firebase.json"), JSON.stringify({ emulators: { auth: { port: 9099 }, ui: { enabled: true } } }));
+  fs.writeFileSync(path.join(repo, "firebase.json"), JSON.stringify({ firestore: MULTI_DATABASE_FIRESTORE, emulators: { auth: { port: 9099 }, ui: { enabled: true } } }));
   const offsets = usableOffsets(lib);
   assert.ok(offsets.length >= 10, `only ${offsets.length} usable offsets`);
   assert.ok(!offsets.includes(60), "offset 60 puts functions on bad port 5061");
@@ -203,4 +205,93 @@ test("the per-worktree fallback offset is always a usable one", { timeout: 30000
   const result = spawnSync("bash", ["-c", `source ${JSON.stringify(lib)}; for i in $(seq 1 300); do _emu_port_offset "wt-lane-$i"; echo; done`], { encoding: "utf8", timeout: 20000 });
   assert.equal(result.status, 0, result.stderr);
   for (const offset of result.stdout.trim().split("\n").map(Number)) assert.ok(usable.has(offset), `fallback offset ${offset} is not usable`);
+});
+
+// firebase.json lists three Firestore databases, and firebase-tools loads no rules for a multi-database config, so a
+// suite started from it accepted every client write and the iOS integration lane never met firestore.rules.
+const MULTI_DATABASE_FIRESTORE = ["(default)", "parentodo-dev", "parentodo-prod"].map((database) => ({
+  database,
+  rules: "parentodo-ios/firestore.rules",
+  indexes: "firestore.indexes.json",
+}));
+
+function writtenConfig(lib, repo, firestore) {
+  fs.writeFileSync(path.join(repo, "firebase.json"), JSON.stringify({ firestore, emulators: { auth: { port: 9099 } } }));
+  const command = `set -euo pipefail
+source ${JSON.stringify(lib)}
+_emu_log() { printf 'LOG %s\\n' "$1"; }
+_emu_init_scope ${JSON.stringify(repo)}
+if _emu_write_config ${JSON.stringify(repo)}; then cat "$EMU_FIREBASE_CONFIG"; else printf 'REFUSED\\n'; fi`;
+  const base = { ...process.env };
+  return spawnSync("bash", ["-c", command], { encoding: "utf8", env: { ...base, PARENTODO_EMULATOR_PORT_OFFSET: "0" } });
+}
+
+test("a suite at offset 0 also starts from a single-database config that loads firestore.rules", (t) => {
+  const lib = makeFixture(t, bothFree);
+  const repo = path.dirname(path.dirname(path.dirname(lib)));
+  const result = writtenConfig(lib, repo, MULTI_DATABASE_FIRESTORE);
+  assert.equal(result.status, 0, result.stderr);
+  const config = JSON.parse(result.stdout);
+  assert.deepEqual(config.firestore, MULTI_DATABASE_FIRESTORE[0]);
+  assert.equal(config.emulators.auth.port, 9099);
+  assert.equal(config.emulators.firestore.port, 8080);
+});
+
+test("a firebase.json without a (default) Firestore database with rules is refused", (t) => {
+  const lib = makeFixture(t, bothFree);
+  const repo = path.dirname(path.dirname(path.dirname(lib)));
+  const result = writtenConfig(lib, repo, MULTI_DATABASE_FIRESTORE.slice(1));
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /REFUSED/);
+});
+
+// The fake Firestore answers every request with `status` and records method and Authorization header per line.
+async function probeAgainst(t, lib, status) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-rules-probe-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const requests = path.join(root, "requests.log");
+  const server = spawn(process.execPath, ["-e", `
+    const fs = require("fs");
+    const server = require("http").createServer((req, res) => {
+      fs.appendFileSync(${JSON.stringify(requests)}, req.method + " " + (req.headers.authorization || "-") + "\\n");
+      req.resume();
+      req.on("end", () => { res.writeHead(${status}); res.end("{}"); });
+    });
+    server.listen(0, "127.0.0.1", () => console.log(server.address().port));`]);
+  t.after(() => server.kill());
+  const port = await new Promise((resolve) => server.stdout.once("data", (data) => resolve(String(data).trim())));
+  const command = `source ${JSON.stringify(lib)}
+_emu_log() { printf 'LOG %s\\n' "$1"; }
+EMU_FIRESTORE_PORT=${port}
+if emulator_rules_enforced; then printf 'RESULT pass\\n'; else printf 'RESULT refused\\n'; fi`;
+  const stdout = await new Promise((resolve) => {
+    const child = spawn("bash", ["-c", command]);
+    let out = "";
+    child.stdout.on("data", (data) => { out += data; });
+    child.on("close", () => resolve(out));
+  });
+  return { stdout, requests: fs.existsSync(requests) ? fs.readFileSync(requests, "utf8") : "" };
+}
+
+test("an emulator that denies an unauthenticated write passes the Rules probe", async (t) => {
+  const lib = makeFixture(t, bothFree);
+  const { stdout, requests } = await probeAgainst(t, lib, 403);
+  assert.match(stdout, /RESULT pass/);
+  assert.equal(requests, "PATCH -\n");
+});
+
+test("an emulator that accepts an unauthenticated write fails the Rules probe and loses the probe document", async (t) => {
+  const lib = makeFixture(t, bothFree);
+  const { stdout, requests } = await probeAgainst(t, lib, 200);
+  assert.match(stdout, /RESULT refused/);
+  assert.match(stdout, /firestore\.rules is not loaded/);
+  assert.equal(requests, "PATCH -\nDELETE Bearer owner\n");
+});
+
+test("an emulator that does not answer the Rules probe is reported as unreachable, not as missing Rules", async (t) => {
+  const lib = makeFixture(t, bothFree);
+  const { stdout } = await probeAgainst(t, lib, 500);
+  assert.match(stdout, /RESULT refused/);
+  assert.match(stdout, /did not answer the Rules probe/);
+  assert.doesNotMatch(stdout, /not loaded/);
 });

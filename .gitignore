@@ -133,4 +133,4 @@ skills-lock.json
 .firebase-emulators.*.json
 
 # npm dependencies (functions/, scripts/ and any other package)
-node_modules/
+node_modules
