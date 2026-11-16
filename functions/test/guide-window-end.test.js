@@ -6,9 +6,19 @@ const { resolveWindow } = require("../src/lifecycle-dates");
 const weekRule = { calendar: "gregorian", distance: {}, window_duration: { day: 7 } };
 const guideTodo = (fields) => ({ guide_id: "g", schedule_rule: weekRule, shift_intent: { kind: "none" }, ...fields });
 
-function fakeSnapshot(data) {
+const CREATED_AT = "2027-01-01T00:00:00.000000Z";
+
+function fakeSnapshot(data, updateError = null) {
   const writes = [];
-  return { writes, data: () => data, ref: { update: async (fields) => { writes.push(fields); } } };
+  const preconditions = [];
+  const ref = {
+    update: async (fields, precondition) => {
+      preconditions.push(precondition);
+      if (updateError) throw updateError;
+      writes.push(fields);
+    },
+  };
+  return { writes, preconditions, updateTime: CREATED_AT, data: () => data, ref };
 }
 
 test("an old client's 8-day Guide week is classified exclusive and fixed to 7 days", () => {
@@ -52,4 +62,23 @@ test("normalizing on create writes once, and a second pass is a no-op", async ()
   const second = fakeSnapshot({ ...created, ...first.writes[0] });
   assert.equal((await normalizeCreatedGuideTodo(second, now)).kind, "inclusive");
   assert.deepEqual(second.writes, []);
+});
+
+test("normalizing on create only writes over the snapshot it read", async () => {
+  const snapshot = fakeSnapshot(guideTodo({ window_start: "2027-03-01", window_end: "2027-03-08" }));
+  await normalizeCreatedGuideTodo(snapshot);
+  assert.deepEqual(snapshot.preconditions, [{ lastUpdateTime: CREATED_AT }]);
+});
+
+test("a Todo changed after its create is left alone by a late trigger", async () => {
+  const changed = Object.assign(new Error("FAILED_PRECONDITION"), { code: 9 });
+  const snapshot = fakeSnapshot(guideTodo({ window_start: "2027-03-01", window_end: "2027-03-08" }), changed);
+  assert.deepEqual(await normalizeCreatedGuideTodo(snapshot), { kind: "changedSinceCreate" });
+  assert.deepEqual(snapshot.writes, []);
+});
+
+test("other write failures still reach the trigger", async () => {
+  const unavailable = Object.assign(new Error("UNAVAILABLE"), { code: 14 });
+  const snapshot = fakeSnapshot(guideTodo({ window_start: "2027-03-01", window_end: "2027-03-08" }), unavailable);
+  await assert.rejects(normalizeCreatedGuideTodo(snapshot), unavailable);
 });
