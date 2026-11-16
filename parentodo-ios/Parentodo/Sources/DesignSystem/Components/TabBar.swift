@@ -29,8 +29,11 @@ struct DSTabBar<Tab: DSTabItem>: View {
     }
 
     var body: some View {
-        HStack(spacing: DSComponentWidth.tabGap) {
-            ForEach(tabs, id: \.self) { tab in
+        // Figma spreads the cells evenly between the side paddings (centers 46.5 / 140 / 234 /
+        // 328.5 on the 375 frame), so the gap is what is left, not §6.10's 42.
+        HStack(spacing: 0) {
+            ForEach(Array(tabs.enumerated()), id: \.element) { index, tab in
+                if index > 0 { Spacer(minLength: 0) }
                 cell(tab)
             }
         }

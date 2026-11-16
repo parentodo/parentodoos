@@ -93,8 +93,6 @@ enum DSComponentWidth {
     static let optionChipMin: CGFloat = 72
     /// §6.5 member selection card, 152x160.
     static let memberCard = CGSize(width: 152, height: 160)
-    /// §6.10 gap between tab icon cells.
-    static let tabGap: CGFloat = 42
     /// §6.7 circular thumbnail diameters.
     static let avatarStack: CGFloat = 31
     static let avatarRow: CGFloat = 32

@@ -38,19 +38,17 @@ struct DSChromeDecisionTests {
 
     // MARK: D-32
 
-    @Test("§6.10: the active tab is #FFAAAA and an inactive one is 40% of it, #FFDDDD")
+    @Test("§6.10: tabs spread evenly between 28pt paddings, active #FFAAAA, inactive 40% (#FFDDDD)")
     func tabInk() throws {
         let bar = DSTabBar(selection: .constant(SpecimenTab.home), tabs: SpecimenTab.allCases)
             .frame(width: DSComponentWidth.designFrame)
         let pixels = try #require(DSCapture.render(bar).pixels)
-        let rowWidth = DSControlHeight.iconCell * 4 + DSComponentWidth.tabGap * 3
-        let left = (DSComponentWidth.designFrame - rowWidth) / 2
-        let centerY = DSSpacing.space12 + DSControlHeight.iconCell / 2
-        func center(_ index: CGFloat) -> CGPoint {
-            CGPoint(x: left + DSControlHeight.iconCell / 2 + index * (DSControlHeight.iconCell + DSComponentWidth.tabGap), y: centerY)
+        // Figma 25_main_a: icon centers 46.5, ~140, 234, 328.5 on the 375 frame, 30pt down.
+        let centers: [CGFloat] = [46, 140.3, 234.7, 329]
+        #expect(pixels.color(at: CGPoint(x: centers[0], y: 30)).isClose(to: Self.pink), "active")
+        for x in centers.dropFirst() {
+            #expect(pixels.color(at: CGPoint(x: x, y: 30)).isClose(to: DSRGB(hex: 0xFFDDDD), tolerance: 4), "inactive at \(x)")
         }
-        #expect(pixels.color(at: center(0)).isClose(to: Self.pink), "active")
-        #expect(pixels.color(at: center(1)).isClose(to: DSRGB(hex: 0xFFDDDD), tolerance: 4), "inactive")
     }
 
     // MARK: §6.13

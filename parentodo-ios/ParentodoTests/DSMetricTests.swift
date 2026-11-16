@@ -43,7 +43,6 @@ struct DSMetricTests {
         #expect(DSComponentWidth.toggleKnob == 18)
         #expect(DSComponentWidth.optionChipMin == 72)
         #expect(DSComponentWidth.memberCard == CGSize(width: 152, height: 160))
-        #expect(DSComponentWidth.tabGap == 42)
         #expect(DSComponentWidth.avatarStack == 31)
         #expect(DSComponentWidth.avatarRow == 32)
         #expect(DSComponentWidth.avatarRail == 40)
