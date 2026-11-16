@@ -148,7 +148,8 @@ extension DSCatalog {
                 },
                 specimen(.textField, "\(lines).invalid", node: node) {
                     DSTextField(
-                        .placeholder("ハル"), text: .constant(""), lines: lines, validation: .invalid,
+                        .placeholder("ハル"), text: .constant(""), lines: lines,
+                        validation: .invalid(message: "お名前を入力してください"),
                         accessibilityIdentifier: "specimen-field-invalid"
                     )
                     .frame(width: DSComponentWidth.pageContent)

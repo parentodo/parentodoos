@@ -41,8 +41,15 @@ struct DSTextField: View {
         case multiple
     }
 
-    enum Validation: CaseIterable, Sendable {
-        case valid, invalid
+    enum Validation: Equatable, Sendable {
+        case valid
+        /// The red border is invisible to VoiceOver, so the caller's `message` is its hint.
+        case invalid(message: String)
+
+        var accessibilityHint: String? {
+            guard case let .invalid(message) = self else { return nil }
+            return message
+        }
     }
 
     private let title: Title
@@ -77,13 +84,15 @@ struct DSTextField: View {
                 state: DSFieldState(isEnabled: isEnabled, isFocused: isFocused, validation: validation)
             ) {
                 TextField(
-                    title.accessibilityLabel, text: $text,
-                    prompt: title.prompt.map { Text($0).foregroundStyle(DSInk.secondary.color) },
+                    "", text: $text,
+                    prompt: title.prompt.map { Text($0).foregroundStyle(DSInk.secondary.color) } ?? Text(""),
                     axis: lines == .multiple ? .vertical : .horizontal
                 )
                 .dsText(.body, ink: .input)
                 .tint(DSColor.fillPrimary)
                 .focused($isFocused)
+                .accessibilityLabel(title.accessibilityLabel)
+                .accessibilityHint(validation.accessibilityHint ?? "")
                 .accessibilityIdentifier(accessibilityIdentifier)
             }
             .contentShape(Rectangle())
@@ -99,7 +108,7 @@ enum DSFieldState: CaseIterable, Sendable {
     init(isEnabled: Bool, isFocused: Bool, validation: DSTextField.Validation) {
         if !isEnabled {
             self = .disabled
-        } else if validation == .invalid {
+        } else if validation != .valid {
             self = .invalid
         } else {
             self = isFocused ? .focused : .idle

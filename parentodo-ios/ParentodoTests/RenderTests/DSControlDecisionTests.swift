@@ -163,10 +163,35 @@ struct DSControlDecisionTests {
         #expect(DSTextField.Title.placeholder("メモ").label == nil)
     }
 
+    private static let invalid = DSTextField.Validation.invalid(message: "お名前を入力してください")
+
+    @Test("L4: a titled field without a placeholder draws no text inside its row")
+    func titledWithoutPlaceholderIsEmpty() throws {
+        let field = DSTextField(
+            .titled("お名前", placeholder: nil), text: .constant(""), accessibilityIdentifier: "l4-titled"
+        )
+        let rendered = DSCapture.render(field.frame(width: DSComponentWidth.pageContent))
+        let pixels = try #require(rendered.pixels)
+        let rowTop = rendered.layoutSize.height - DSControlHeight.field
+        for x in stride(from: 30.0, through: 297.0, by: 1.5) {
+            for y in stride(from: rowTop + 8, through: rowTop + DSControlHeight.field - 8, by: 1.5) {
+                let color = pixels.color(at: CGPoint(x: x, y: y))
+                #expect(color.isClose(to: Self.white), "row interior at (\(x), \(y)) is \(color)")
+                if !color.isClose(to: Self.white) { return }
+            }
+        }
+    }
+
+    @Test("L4: only an invalid field gives VoiceOver an error hint, and it is the caller's text")
+    func invalidFieldHint() {
+        #expect(DSTextField.Validation.valid.accessibilityHint == nil)
+        #expect(Self.invalid.accessibilityHint == "お名前を入力してください")
+    }
+
     @Test("a field's state is disabled before invalid before focused")
     func fieldState() {
-        #expect(DSFieldState(isEnabled: false, isFocused: true, validation: .invalid) == .disabled)
-        #expect(DSFieldState(isEnabled: true, isFocused: true, validation: .invalid) == .invalid)
+        #expect(DSFieldState(isEnabled: false, isFocused: true, validation: Self.invalid) == .disabled)
+        #expect(DSFieldState(isEnabled: true, isFocused: true, validation: Self.invalid) == .invalid)
         #expect(DSFieldState(isEnabled: true, isFocused: true, validation: .valid) == .focused)
         #expect(DSFieldState(isEnabled: true, isFocused: false, validation: .valid) == .idle)
     }
