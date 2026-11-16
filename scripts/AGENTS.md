@@ -12,6 +12,7 @@
 - `verify/verify-arch.sh`: 아키텍처 룰 테스트, 소스 검사, SwiftLint를 한 번에 실행한다.
 - `verify/check-localization-tables.js`: 코드가 쓰는 String Catalog 키(`AppStrings.*`, `ScheduleEditStrings.*`)가 해당 테이블에 없거나, 카탈로그 항목에 ja 값이 없거나, 번역의 서식 인자 개수가 en 과 다르면 실패한다. preflight `check_localization_tables` 가 호출한다. 키 이름을 변수로 넘기는 호출은 정적으로 볼 수 없으므로 카탈로그 전체의 ja 검사로 대신한다.
 - `verify/check-doc-source-paths.sh`: 문서에 적힌 `parentodo-ios/Parentodo/Sources/*.swift` 경로가 실제로 존재하는지 검사한다. pre-commit hook이 호출한다.
+- `verify/check-ds-catalog.sh`: `DesignSystem/Components` 의 파일 최상위 `struct DS…: View` 가 모두 `DSCatalog*.swift` 의 specimen 으로 그려지는지 검사한다. 카탈로그가 프리뷰·렌더 테스트·캡처의 단일 목록이라, 빠진 컴포넌트는 세 가지를 모두 잃는다. 스크립트 안의 `PENDING` 은 아직 재작성 전인 기존 컴포넌트 목록이고, 재작성한 커밋에서 이름을 지운다(남겨 두면 실패한다).
 - `dev/local-dev.sh`: Firebase emulator와 앱 실행 구현. 진입점은 `scripts/local-dev.sh`.
 - `dev/seed-emulator-data.js`: `local-dev.sh --seed`가 호출하는 에뮬레이터 시드. 사용자 토큰으로 **규칙을 통과해서** 쓰므로, 필드·문서 ID·부트스트랩 순서가 계약과 어긋나면 403으로 실패한다.
 - `dev/emulator-lib.sh`: Auth/Firestore emulator 시작/재사용 공통 로직.
