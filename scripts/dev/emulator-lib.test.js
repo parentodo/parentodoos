@@ -142,3 +142,36 @@ test("an unset offset keeps the per-worktree state paths", (t) => {
   assert.equal(paths.lockDir, `${paths.stateDir}.lock`);
   assert.doesNotMatch(paths.firebaseConfig, /-o\d+\.json$/);
 });
+
+// Two suites started at once on offsets 10 and 20 both bound the default eventarc port 9299 and the second died.
+// Every port a suite opens, including the ones firebase.json leaves at Firebase's defaults, must be unique per offset.
+const FIREBASE_DEFAULT_PORTS = { hub: 4400, logging: 4500, eventarc: 9299, tasks: 9499 };
+
+test("no two build-slot offsets share any emulator port", (t) => {
+  const lib = makeFixture(t, bothFree);
+  const repo = path.dirname(path.dirname(path.dirname(lib)));
+  fs.writeFileSync(path.join(repo, "firebase.json"), JSON.stringify({ emulators: { auth: { port: 9099 }, ui: { enabled: true } } }));
+  const command = `set -euo pipefail
+source ${JSON.stringify(lib)}
+for offset in $(seq 10 10 400); do
+  _EMU_SCOPE_READY=false PARENTODO_EMULATOR_PORT_OFFSET=$offset _emu_init_scope ${JSON.stringify(repo)}
+  _emu_write_config ${JSON.stringify(repo)}
+  printf '%s %s\\n' "$offset" "$(tr -d '\\n' < "$EMU_FIREBASE_CONFIG")"
+done`;
+  const base = { ...process.env };
+  delete base.PARENTODO_EMULATOR_PORT_OFFSET;
+  const result = spawnSync("bash", ["-c", command], { encoding: "utf8", env: base });
+  assert.equal(result.status, 0, result.stderr);
+  const owner = new Map();
+  for (const line of result.stdout.trim().split("\n")) {
+    const [offset, json] = [line.slice(0, line.indexOf(" ")), line.slice(line.indexOf(" ") + 1)];
+    const emulators = JSON.parse(json).emulators;
+    const ports = { ...FIREBASE_DEFAULT_PORTS };
+    for (const [name, value] of Object.entries(emulators)) if (value.port) ports[name] = value.port;
+    for (const [name, port] of Object.entries(ports)) {
+      assert.ok(!owner.has(port), `offset ${offset} ${name} port ${port} is also ${owner.get(port)}`);
+      owner.set(port, `offset ${offset} ${name}`);
+    }
+  }
+  assert.equal(owner.size, 40 * 8);
+});
