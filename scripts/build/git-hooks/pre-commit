@@ -4,8 +4,14 @@
 # `git merge dev/build`. Docs commits stay allowed.
 set -eu
 
+# A refused `git merge` leaves the merge in progress, and a plain `git commit` would conclude it past pre-merge-commit.
+if git rev-parse --verify --quiet MERGE_HEAD >/dev/null; then
+  hooks_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+  bash "$hooks_dir/../../review/review-receipt.sh" verify-merge
+  exec bash "$hooks_dir/../../review/review-receipt.sh" verify-report
+fi
+
 [ "$(git symbolic-ref --quiet --short HEAD || true)" = "dev/build" ] || exit 0
-if git rev-parse --verify --quiet MERGE_HEAD >/dev/null; then exit 0; fi
 
 staged="$(git diff --cached --name-only)"
 [ -n "$staged" ] || exit 0

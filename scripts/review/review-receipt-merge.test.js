@@ -1,0 +1,147 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const test = require("node:test");
+const { hooksPath, gitEnv, git, makeRepo, commit, record, commitFiles, recordSelf, mergeThroughHook, sh, checkRange, outputOf, integrationRepo } = require("./review-receipt.fixture.js");
+
+// --- a merge on the integration line may not add content of its own ---
+
+for (const integration of ["dev/build"]) {
+  for (const kind of ["self", "independent"]) {
+    test(`hook: code added inside a merge of a ${kind}-receipted lane is refused on ${integration}`, (t) => {
+      const repo = integrationRepo(t, integration);
+      const base = git(repo, "rev-parse", "HEAD");
+      git(repo, "checkout", "-q", "-b", "lane");
+      const laneHead = commitFiles(repo, "lane", { "docs/x.md": "# x\n" });
+      assert.equal((kind === "self" ? recordSelf : record)(repo, `${base}..${laneHead}`).status, 0);
+      git(repo, "checkout", "-q", integration);
+      commit(repo, "integration work");
+      const before = git(repo, "rev-parse", "HEAD");
+      git(repo, "config", "core.hooksPath", hooksPath);
+
+      assert.equal(sh(repo, "merge", "--no-commit", "--no-ff", "lane").status, 0);
+      fs.mkdirSync(path.join(repo, "functions/src"), { recursive: true });
+      fs.writeFileSync(path.join(repo, "functions/src/a.js"), "module.exports = 1;\n");
+      git(repo, "add", "-A");
+      const committed = sh(repo, "commit", "-m", "merge lane");
+      assert.notEqual(committed.status, 0, "pre-commit must refuse code the merge itself adds");
+      assert.match(outputOf(committed), /functions\/src\/a\.js/);
+      assert.match(outputOf(committed), /resolve the conflict on the lane/);
+
+      assert.equal(sh(repo, "commit", "--no-verify", "-m", "merge lane").status, 0);
+      const checked = checkRange(repo, `${before}..HEAD`);
+      assert.notEqual(checked.status, 0, "CI check must refuse the same merge");
+      assert.match(outputOf(checked), /functions\/src\/a\.js/);
+    });
+  }
+
+  function conflictingLanes(t) {
+    const repo = integrationRepo(t, integration);
+    commitFiles(repo, "shared", { "shared.txt": "line\n" });
+    const base = git(repo, "rev-parse", "HEAD");
+    for (const name of ["A", "B"]) {
+      git(repo, "checkout", "-q", "-b", `lane-${name}`, base);
+      const head = commitFiles(repo, `lane ${name}`, { "shared.txt": `line ${name}\n` });
+      assert.equal(record(repo, `${base}..${head}`).status, 0);
+    }
+    git(repo, "checkout", "-q", integration);
+    git(repo, "config", "core.hooksPath", hooksPath);
+    const mergedA = sh(repo, "merge", "--no-ff", "-m", "merge A", "lane-A");
+    assert.equal(mergedA.status, 0, outputOf(mergedA));
+    const before = git(repo, "rev-parse", "HEAD");
+    assert.notEqual(sh(repo, "merge", "--no-ff", "-m", "merge B", "lane-B").status, 0, "conflict");
+    return { repo, before };
+  }
+
+  test(`hook: a conflict resolved by keeping lines from both receipted lanes passes on ${integration}`, (t) => {
+    const { repo, before } = conflictingLanes(t);
+    fs.writeFileSync(path.join(repo, "shared.txt"), "line A\nline B\n");
+    git(repo, "add", "shared.txt");
+    const committed = sh(repo, "commit", "--no-edit");
+    assert.equal(committed.status, 0, outputOf(committed));
+    const checked = checkRange(repo, `${before}..HEAD`);
+    assert.equal(checked.status, 0, outputOf(checked));
+  });
+
+  test(`hook: a conflict resolved with new text is refused on ${integration}`, (t) => {
+    const { repo, before } = conflictingLanes(t);
+    fs.writeFileSync(path.join(repo, "shared.txt"), "line AB, rewritten\n");
+    git(repo, "add", "shared.txt");
+    const committed = sh(repo, "commit", "--no-edit");
+    assert.notEqual(committed.status, 0);
+    assert.match(outputOf(committed), /shared\.txt/);
+    assert.equal(sh(repo, "commit", "--no-verify", "--no-edit").status, 0);
+    const checked = checkRange(repo, `${before}..HEAD`);
+    assert.notEqual(checked.status, 0);
+    assert.match(outputOf(checked), /shared\.txt/);
+  });
+}
+
+test("hook: a lane merging dev/build into itself may resolve a conflict with its own text", (t) => {
+  const repo = makeRepo(t);
+  commitFiles(repo, "shared", { "shared.txt": "line\n" });
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "branch", "dev/build");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const laneHead = commitFiles(repo, "lane edit", { "shared.txt": "line from lane\n" });
+  assert.equal(record(repo, `${base}..${laneHead}`).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
+  const integHead = commitFiles(repo, "integration edit", { "shared.txt": "line from integration\n" });
+  assert.equal(record(repo, `${base}..${integHead}`).status, 0);
+  git(repo, "config", "core.hooksPath", hooksPath);
+  git(repo, "checkout", "-q", "lane");
+
+  assert.notEqual(sh(repo, "merge", "--no-ff", "-m", "merge dev/build", "dev/build").status, 0, "conflict");
+  fs.writeFileSync(path.join(repo, "shared.txt"), "line, resolved on the lane\n");
+  git(repo, "add", "shared.txt");
+  const committed = sh(repo, "commit", "--no-edit");
+  assert.equal(committed.status, 0, outputOf(committed));
+});
+
+test("hook: a self receipt based above a code commit is refused with the base failure, not an unrelated receipt's", (t) => {
+  const repo = makeRepo(t);
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "other");
+  const otherHead = commitFiles(repo, "other lane", { "docs/other.md": "# o\n" });
+  assert.equal(record(repo, `${base}..${otherHead}`).status, 0);
+  git(repo, "checkout", "-q", "-b", "lane", base);
+  const code = commitFiles(repo, "code", { "functions/src/a.js": "module.exports = 1;\n" });
+  const docs = commitFiles(repo, "docs", { "docs/x.md": "# x\n" });
+  assert.equal(recordSelf(repo, `${code}..${docs}`).status, 0);
+  git(repo, "checkout", "-q", "main");
+
+  const merged = mergeThroughHook(repo, "lane");
+  assert.notEqual(merged.status, 0);
+  assert.match(outputOf(merged), /wrong base for/);
+  assert.doesNotMatch(outputOf(merged), /does not cover/);
+});
+
+test("hook: merge-own content is judged correctly when a diff carries bytes that are not UTF-8", (t) => {
+  const utf8 = { LANG: "en_US.UTF-8", LC_ALL: "en_US.UTF-8" };
+  const shUtf8 = (repo, ...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8", env: gitEnv(utf8) });
+  const repo = makeRepo(t);
+  commitFiles(repo, "shared", { "data.bin.txt": "a\n", "z.txt": "x\n" });
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const laneHead = commitFiles(repo, "lane", { "data.bin.txt": Buffer.from([0x61, 0x0a, 0xff, 0xfe, 0x20, 0x62, 0x0a]) });
+  assert.equal(record(repo, `${base}..${laneHead}`).status, 0);
+  git(repo, "checkout", "-q", "main");
+  commitFiles(repo, "main", { "m.txt": "y\n" });
+  const before = git(repo, "rev-parse", "HEAD");
+  git(repo, "config", "core.hooksPath", hooksPath);
+
+  const clean = shUtf8(repo, "merge", "--no-ff", "-m", "merge lane", "lane");
+  assert.equal(clean.status, 0, outputOf(clean));
+  assert.equal(checkRange(repo, `${before}..HEAD`).status, 0);
+
+  git(repo, "reset", "-q", "--hard", before);
+  assert.equal(shUtf8(repo, "merge", "--no-commit", "--no-ff", "lane").status, 0);
+  fs.writeFileSync(path.join(repo, "data.bin.txt"), Buffer.from([0x61, 0x0a, 0xff, 0xfe, 0x20, 0x62, 0x0a, 0x63, 0x0a]));
+  fs.writeFileSync(path.join(repo, "z.txt"), "EVIL\n");
+  git(repo, "add", "-A");
+  const evil = shUtf8(repo, "commit", "-m", "merge lane");
+  assert.notEqual(evil.status, 0);
+  assert.match(outputOf(evil), /z\.txt/);
+  assert.match(outputOf(evil), /data\.bin\.txt/);
+});

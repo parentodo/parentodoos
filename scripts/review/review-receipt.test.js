@@ -1,72 +1,9 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
-
-const scriptPath = path.join(__dirname, "review-receipt.sh");
-const checkerPath = path.join(__dirname, "check-review-receipts.sh");
-const hooksPath = path.join(__dirname, "..", "build", "git-hooks");
-
-function gitEnv(extra = {}) {
-  return {
-    ...process.env,
-    GIT_CONFIG_GLOBAL: "/dev/null",
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_AUTHOR_NAME: "Receipt Test",
-    GIT_AUTHOR_EMAIL: "receipt@example.test",
-    GIT_COMMITTER_NAME: "Receipt Test",
-    GIT_COMMITTER_EMAIL: "receipt@example.test",
-    ...extra,
-  };
-}
-
-function git(cwd, ...args) {
-  const result = spawnSync("git", args, { cwd, encoding: "utf8", env: gitEnv() });
-  assert.equal(result.status, 0, `git ${args.join(" ")} failed: ${result.stderr}`);
-  return result.stdout.trim();
-}
-
-function run(cwd, args, extraEnv = {}) {
-  return spawnSync("bash", [scriptPath, ...args], { cwd, encoding: "utf8", env: gitEnv(extraEnv) });
-}
-
-function makeRepo(t) {
-  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-review-receipt-"));
-  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
-  git(repo, "init", "-q", "-b", "main");
-  fs.writeFileSync(
-    path.join(repo, "report.md"),
-    "# independent review\n\n- recommendation: APPROVE\n\n## DONE-VERIFIED\n\n✔ Test run with 4 tests in 1 suite passed after 0.200 seconds.\n"
-  );
-  commit(repo, "base");
-  return repo;
-}
-
-let commitCount = 0;
-function commit(repo, message) {
-  commitCount += 1;
-  fs.writeFileSync(path.join(repo, `work-${commitCount}.txt`), `${message}\n`);
-  git(repo, "add", "-A");
-  git(repo, "commit", "-q", "-m", message);
-  return git(repo, "rev-parse", "HEAD");
-}
-
-function record(repo, range, verdict = "APPROVE", extra = []) {
-  return run(repo, [
-    "record",
-    "--range", range,
-    "--reviewer", "reviewer-1",
-    "--verdict", verdict,
-    "--report", path.join(repo, "report.md"),
-    ...extra,
-  ]);
-}
-
-function receiptDir(repo) {
-  return path.join(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir"), "parentodo-review-receipts");
-}
+const { checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir } = require("./review-receipt.fixture.js");
 
 test("verify covers a merge commit through its merged parent", (t) => {
   const repo = makeRepo(t);

@@ -1,0 +1,161 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+
+const scriptPath = path.join(__dirname, "review-receipt.sh");
+const checkerPath = path.join(__dirname, "check-review-receipts.sh");
+const hooksPath = path.join(__dirname, "..", "build", "git-hooks");
+
+function gitEnv(extra = {}) {
+  return {
+    ...process.env,
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "Receipt Test",
+    GIT_AUTHOR_EMAIL: "receipt@example.test",
+    GIT_COMMITTER_NAME: "Receipt Test",
+    GIT_COMMITTER_EMAIL: "receipt@example.test",
+    ...extra,
+  };
+}
+
+function git(cwd, ...args) {
+  const result = spawnSync("git", args, { cwd, encoding: "utf8", env: gitEnv() });
+  assert.equal(result.status, 0, `git ${args.join(" ")} failed: ${result.stderr}`);
+  return result.stdout.trim();
+}
+
+function run(cwd, args, extraEnv = {}) {
+  return spawnSync("bash", [scriptPath, ...args], { cwd, encoding: "utf8", env: gitEnv(extraEnv) });
+}
+
+function makeRepo(t) {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-review-receipt-"));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  git(repo, "init", "-q", "-b", "main");
+  fs.writeFileSync(
+    path.join(repo, "report.md"),
+    "# independent review\n\n- recommendation: APPROVE\n\n## DONE-VERIFIED\n\n✔ Test run with 4 tests in 1 suite passed after 0.200 seconds.\n"
+  );
+  commit(repo, "base");
+  return repo;
+}
+
+let commitCount = 0;
+function commit(repo, message) {
+  commitCount += 1;
+  fs.writeFileSync(path.join(repo, `work-${commitCount}.txt`), `${message}\n`);
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", message);
+  return git(repo, "rev-parse", "HEAD");
+}
+
+function record(repo, range, verdict = "APPROVE", extra = []) {
+  return run(repo, [
+    "record",
+    "--range", range,
+    "--reviewer", "reviewer-1",
+    "--verdict", verdict,
+    "--report", path.join(repo, "report.md"),
+    ...extra,
+  ]);
+}
+
+function receiptDir(repo) {
+  return path.join(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir"), "parentodo-review-receipts");
+}
+
+function commitFiles(repo, message, files) {
+  for (const [file, content] of Object.entries(files)) {
+    const target = path.join(repo, file);
+    if (content === null) {
+      fs.rmSync(target, { force: true });
+      continue;
+    }
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, content);
+  }
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", message);
+  return git(repo, "rev-parse", "HEAD");
+}
+
+function scenario(t, setup, change) {
+  const repo = makeRepo(t);
+  if (setup) commitFiles(repo, "setup", setup);
+  const base = git(repo, "rev-parse", "HEAD");
+  const head = commitFiles(repo, "change", change);
+  return { repo, base, head };
+}
+
+const recordSelf = (repo, range, extra = []) => record(repo, range, "APPROVE", ["--self", ...extra]);
+
+function forgeSelf(repo, base, head, verdict = "APPROVE") {
+  fs.mkdirSync(receiptDir(repo), { recursive: true });
+  fs.writeFileSync(path.join(receiptDir(repo), `${head}.self.json`), JSON.stringify({
+    baseSha: base, headSha: head, range: `${base}..${head}`, reviewer: "lane-1", kind: "self",
+    verdict, reportPath: path.join(repo, "report.md"), recordedAt: new Date().toISOString(),
+  }));
+}
+
+const swiftTests = (...names) =>
+  ["import Testing", "struct SomeTests {", ...names.flatMap((n) => [`    @Test("${n}")`, `    func ${n}() {`, "    }"]), "}", ""].join("\n");
+const jsTests = (...titles) => `${titles.map((title) => `test("${title}", () => {});`).join("\n")}\n`;
+
+function assertSelfAccepted({ repo, base, head }) {
+  const recorded = recordSelf(repo, `${base}..${head}`);
+  assert.equal(recorded.status, 0, recorded.stderr);
+  const verified = run(repo, ["verify", "--base", base, head]);
+  assert.equal(verified.status, 0, verified.stderr);
+  const reported = run(repo, ["verify-report", head]);
+  assert.equal(reported.status, 0, reported.stderr);
+}
+
+function assertSelfRefused({ repo, base, head }, offender) {
+  const recorded = recordSelf(repo, `${base}..${head}`);
+  assert.notEqual(recorded.status, 0, "record --self must refuse an ineligible range");
+  assert.match(recorded.stderr, /independent receipt is required/);
+  if (offender) assert.ok(recorded.stderr.includes(offender), `${offender} missing from: ${recorded.stderr}`);
+  assert.equal(fs.existsSync(receiptDir(repo)), false, "no receipt file may be written");
+
+  forgeSelf(repo, base, head);
+  const verified = run(repo, ["verify", "--base", base, head]);
+  assert.notEqual(verified.status, 0, "verify must refuse a forged self receipt");
+  assert.match(verified.stderr, /independent receipt is required/);
+  const reported = run(repo, ["verify-report", head]);
+  assert.notEqual(reported.status, 0, "verify-report must refuse a forged self receipt");
+}
+
+const A_SWIFT = "parentodo-ios/ParentodoTests/ATests.swift";
+
+function mergeThroughHook(repo, branch) {
+  git(repo, "config", "core.hooksPath", hooksPath);
+  return spawnSync("git", ["merge", "--no-ff", "-m", `merge ${branch}`, branch], { cwd: repo, encoding: "utf8", env: gitEnv() });
+}
+
+function botScenario(t, botFiles) {
+  const repo = makeRepo(t);
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "origin-dev");
+  const bot = commitFiles(repo, "bot: weekly report", botFiles);
+  git(repo, "checkout", "-q", "main");
+  commit(repo, "local work");
+  return { repo, base, bot };
+}
+
+function sh(repo, ...args) {
+  return spawnSync("git", args, { cwd: repo, encoding: "utf8", env: gitEnv() });
+}
+
+const checkRange = (repo, range) => spawnSync("bash", [checkerPath, range], { cwd: repo, encoding: "utf8", env: gitEnv() });
+const outputOf = (result) => `${result.stdout}${result.stderr}`;
+
+function integrationRepo(t, integration) {
+  const repo = makeRepo(t);
+  if (integration !== "main") git(repo, "checkout", "-q", "-b", integration);
+  return repo;
+}
+
+module.exports = { scriptPath, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfAccepted, assertSelfRefused, A_SWIFT, mergeThroughHook, botScenario, sh, checkRange, outputOf, integrationRepo };

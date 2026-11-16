@@ -81,3 +81,163 @@ test("a private fixture struct is not a suite struct", () => {
   };
   assert.deepEqual([...suiteStructs(files).keys()], ["STests"]);
 });
+
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+
+const SCRIPT = path.join(__dirname, "check-split-equivalence.js");
+
+test("JS test titles in all quote styles are extracted, keyed by title", () => {
+  const files = {
+    "scripts/a.test.js": [
+      'test("double", () => {});',
+      "  it('single', () => {});",
+      "test(`tick`, () => {});",
+      "test(`tick ${1}`, () => {});",
+      "test(",
+      '  "wrapped",',
+      "  () => {},",
+      ");",
+      "  await t.test('sub', () => {});",
+      "const fixture = 'test(\"inside string\", 1)';",
+    ].join("\n"),
+  };
+  const names = [...testNames(files).keys()].sort();
+  assert.deepEqual(names, ["js: double", "js: single", "js: sub", "js: tick", "js: wrapped"]);
+});
+
+test("a JS title moved to another file is not reported missing, a vanished one is", () => {
+  const base = { "scripts/a.test.js": 'test("one", () => {});\ntest("two", () => {});' };
+  const moved = { "scripts/a.test.js": 'test("one", () => {});', "scripts/b.test.js": 'test("two", () => {});' };
+  assert.deepEqual(compare(base, moved).missing, []);
+  const gone = compare(base, { "scripts/a.test.js": 'test("one", () => {});' });
+  assert.equal(gone.missing.length, 1);
+  assert.equal(gone.missing[0].name, "js: two");
+});
+
+test("the CLI inspects the git toplevel of the working directory, not the script's own repo", () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "split-eq-"));
+  try {
+    const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
+      GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@e.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@e.test" };
+    const sh = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8", env });
+    sh("init", "-q", "-b", "main");
+    fs.mkdirSync(path.join(repo, "functions/test"), { recursive: true });
+    fs.writeFileSync(path.join(repo, "functions/test/a.test.js"), 'test("one", () => {});\ntest("two", () => {});\n');
+    sh("add", "-A"); sh("commit", "-q", "-m", "base");
+    fs.writeFileSync(path.join(repo, "functions/test/a.test.js"), 'test("one", () => {});\n');
+    sh("add", "-A"); sh("commit", "-q", "-m", "drop");
+    const result = spawnSync("node", [SCRIPT, "HEAD~1", "HEAD"], { cwd: repo, encoding: "utf8", env });
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stdout, /ERROR test 'js: two' exists in HEAD~1/);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("UI test Swift names are tracked like unit tests", () => {
+  const ui = "parentodo-ios/ParentodoUITests/Flow.swift";
+  const base = { [ui]: "final class F: XCTestCase {\n    func testFlow() {\n    }\n}" };
+  assert.equal(compare(base, {}).missing[0].name, "testFlow");
+});
+
+const dropped = (before, after, file = "scripts/a.test.js") => compare({ [file]: before }, { [file]: after }).missing.map((m) => m.name);
+const SW = P("A.swift");
+
+test("a JS test turned into test.skip, it.skip or test.todo counts as removed", () => {
+  const base = 'test("one", () => {});\nit("two", () => {});\ntest("three", () => {});';
+  const head = 'test.skip("one", () => {});\nit.skip("two", () => {});\ntest.todo("three");';
+  assert.deepEqual(dropped(base, head), ["js: one", "js: three", "js: two"]);
+});
+
+test("a JS test wrapped in a block comment counts as removed, line structure survives", () => {
+  const base = 'test("one", () => {});\ntest("two", () => {});';
+  const head = '/*\ntest("one", () => {});\n*/\ntest("two", () => {});';
+  assert.deepEqual(dropped(base, head), ["js: one"]);
+});
+
+test("a JS test under describe.skip or describe.todo counts as removed", () => {
+  const base = 'describe("g", () => {\n  test("one", () => {});\n});\ntest("outside", () => {});';
+  const head = 'describe.skip("g (a) ", () => {\n  test("one", () => {});\n});\ntest("outside", () => {});';
+  assert.deepEqual(dropped(base, head), ["js: one"]);
+  assert.deepEqual(dropped(base, head.replace("describe.skip", "suite.todo")), ["js: one"]);
+});
+
+test("a JS test with a skip or todo option counts as removed", () => {
+  const base = 'test("one", () => {});\ntest("two", () => {});\ntest("three", () => {});';
+  const head = 'test("one", { skip: true }, () => {});\ntest("two", { todo: "later" }, () => {});\ntest("three", { skip: false }, () => {});';
+  assert.deepEqual(dropped(base, head), ["js: one", "js: two"]);
+});
+
+test("a nested subtest's skip option does not disable its parent", () => {
+  const base = 'test("outer", async (t) => {\n  await t.test("inner", () => {});\n});';
+  const head = 'test("outer", async (t) => {\n  await t.test("inner", { skip: true }, () => {});\n});';
+  assert.deepEqual(dropped(base, head), ["js: inner"]);
+});
+
+test("a title that merely mentions skip, and glob text in strings, still count", () => {
+  const text = 'test("skip the button", () => {});\nconst g = "scripts/**/*.test.js";\ntest("after the glob", () => {});';
+  assert.deepEqual([...testNames({ "scripts/a.test.js": text }).keys()].sort(), ["js: after the glob", "js: skip the button"]);
+});
+
+test("a test that is already skipped on both sides is not reported", () => {
+  const text = 'test.skip("one", () => {});\ntest("two", () => {});';
+  assert.deepEqual(dropped(text, text), []);
+});
+
+const swiftFn = (name, attrs = ['    @Test("x")']) => [...attrs, `    func ${name}() {`, "    }", ""].join("\n");
+
+test("a Swift @Test func wrapped in a block comment, nested ones included, counts as removed", () => {
+  const base = `struct S {\n${swiftFn("alpha")}${swiftFn("beta")}}`;
+  assert.deepEqual(dropped(base, `struct S {\n/*\n${swiftFn("alpha")}*/\n${swiftFn("beta")}}`, SW), ["alpha"]);
+  assert.deepEqual(dropped(base, `struct S {\n/* outer /* inner */ still comment\n${swiftFn("alpha")}*/\n${swiftFn("beta")}}`, SW), ["alpha"]);
+});
+
+test("a Swift @Test with .disabled counts as removed, attributes may span lines", () => {
+  const base = `struct S {\n${swiftFn("alpha")}${swiftFn("beta")}}`;
+  const head = `struct S {\n${swiftFn("alpha", ['    @Test("x", .disabled("flaky"))'])}${swiftFn("beta", ['    @Test("x",', "          .tags(.slow),", '          .disabled("later"))'])}}`;
+  assert.deepEqual(dropped(base, head, SW), ["alpha", "beta"]);
+});
+
+test("a Swift func inside #if false counts as removed, the #else branch stays live", () => {
+  const base = `struct S {\n${swiftFn("alpha")}${swiftFn("beta")}}`;
+  const head = `struct S {\n#if false\n#if DEBUG\n#endif\n${swiftFn("alpha")}#else\n${swiftFn("beta")}#endif\n}`;
+  assert.deepEqual(dropped(base, head, SW), ["alpha"]);
+});
+
+test("a Swift test whose body only skips counts as removed", () => {
+  const base = "final class T: XCTestCase {\n    func testA() {\n    }\n    func testB() {\n    }\n    func testC() {\n    }\n}";
+  const head = [
+    "final class T: XCTestCase {",
+    "    func testA() throws {",
+    '        throw XCTSkip("later")',
+    "    }",
+    "    func testB() throws {",
+    "        try XCTSkipIf(true)",
+    "    }",
+    "    func testC() throws {",
+    "        try XCTSkipIf(flag)",
+    "    }",
+    "}",
+  ].join("\n");
+  assert.deepEqual(dropped(base, head, P("UI.swift")), ["testA", "testB"]);
+});
+
+test("a one-line @Test func counts, so deleting or disabling it is reported", () => {
+  const base = "struct S {\n    @Test func alpha() {\n    }\n    @Test(.tags(.fast)) func beta() {\n    }\n    @MainActor @Test func gamma() async {\n    }\n}";
+  const head = "struct S {\n    @Test(.disabled()) func alpha() {\n    }\n    @Test(.tags(.fast)) func beta() {\n    }\n}";
+  assert.deepEqual(dropped(base, head, SW), ["alpha", "gamma"]);
+});
+
+test("a test nested deeper than one level counts", () => {
+  const base = "struct Outer {\n    struct Inner {\n        @Test func deep() {\n        }\n    }\n}";
+  assert.deepEqual(dropped(base, "struct Outer {\n}", SW), ["deep"]);
+});
+
+test("a @Suite with .disabled disables every test it declares, and only those", () => {
+  const body = (attr) => `${attr}\nstruct Off {\n    @Test func alpha() {\n    }\n    struct Nested {\n        @Test func beta() {\n        }\n    }\n}\nstruct On {\n    @Test func gamma() {\n    }\n}`;
+  assert.deepEqual(dropped(body('@Suite("off")'), body('@Suite("off", .disabled("later"))'), SW), ["alpha", "beta"]);
+  assert.deepEqual(dropped(body("@Suite"), body("@Suite(.disabled()) @MainActor"), SW), ["alpha", "beta"]);
+});
