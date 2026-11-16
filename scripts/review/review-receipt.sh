@@ -105,7 +105,7 @@ on_integration_line() {
 merge_own_paths() {
   local parents
   parents="$(git rev-list --parents -n 1 "$1" | wc -w | tr -d ' ')"
-  git -c core.quotePath=false diff-tree -p --cc --no-commit-id "$1" | awk -v n="$((parents - 1))" '
+  git -c core.quotePath=false diff-tree -p --cc --no-commit-id "$1" | LC_ALL=C awk -v n="$((parents - 1))" '
     BEGIN { for (i = 0; i < n; i++) { plus = plus "+"; minus = minus "-" } }
     function flush() { if (path != "" && (own || !hunk)) print path }
     /^diff --cc / { flush(); path = substr($0, 11); own = 0; hunk = 0; next }

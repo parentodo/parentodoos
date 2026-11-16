@@ -859,3 +859,32 @@ test("hook: a self receipt based above a code commit is refused with the base fa
   assert.match(outputOf(merged), /wrong base for/);
   assert.doesNotMatch(outputOf(merged), /does not cover/);
 });
+
+test("hook: merge-own content is judged correctly when a diff carries bytes that are not UTF-8", (t) => {
+  const utf8 = { LANG: "en_US.UTF-8", LC_ALL: "en_US.UTF-8" };
+  const shUtf8 = (repo, ...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8", env: gitEnv(utf8) });
+  const repo = makeRepo(t);
+  commitFiles(repo, "shared", { "data.bin.txt": "a\n", "z.txt": "x\n" });
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const laneHead = commitFiles(repo, "lane", { "data.bin.txt": Buffer.from([0x61, 0x0a, 0xff, 0xfe, 0x20, 0x62, 0x0a]) });
+  assert.equal(record(repo, `${base}..${laneHead}`).status, 0);
+  git(repo, "checkout", "-q", "main");
+  commitFiles(repo, "main", { "m.txt": "y\n" });
+  const before = git(repo, "rev-parse", "HEAD");
+  git(repo, "config", "core.hooksPath", hooksPath);
+
+  const clean = shUtf8(repo, "merge", "--no-ff", "-m", "merge lane", "lane");
+  assert.equal(clean.status, 0, outputOf(clean));
+  assert.equal(checkRange(repo, `${before}..HEAD`).status, 0);
+
+  git(repo, "reset", "-q", "--hard", before);
+  assert.equal(shUtf8(repo, "merge", "--no-commit", "--no-ff", "lane").status, 0);
+  fs.writeFileSync(path.join(repo, "data.bin.txt"), Buffer.from([0x61, 0x0a, 0xff, 0xfe, 0x20, 0x62, 0x0a, 0x63, 0x0a]));
+  fs.writeFileSync(path.join(repo, "z.txt"), "EVIL\n");
+  git(repo, "add", "-A");
+  const evil = shUtf8(repo, "commit", "-m", "merge lane");
+  assert.notEqual(evil.status, 0);
+  assert.match(outputOf(evil), /z\.txt/);
+  assert.match(outputOf(evil), /data\.bin\.txt/);
+});
