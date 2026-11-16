@@ -16,7 +16,7 @@ struct RootView: View {
     @State private var inviteNotice: String?
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
     @Environment(\.analytics) private var analytics
-    @Environment(\.displayScale) private var displayScale
+    @Environment(\.self) private var environment
 
     var body: some View {
         Group {
@@ -89,7 +89,7 @@ struct RootView: View {
             analytics.setFamily(familyId)
         }
         .task {
-            FeltPrewarm.start(displayScale: displayScale)
+            FeltPrewarm.start(displayScale: environment.displayScale, in: environment)
             guard !hasCheckedSession else { return }
             hasCheckedSession = true
 

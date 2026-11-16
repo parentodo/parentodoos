@@ -8,28 +8,29 @@ import os
 // depend on a long node's length, so one size per recipe covers every width a label can give it.
 
 public enum FeltPrewarm {
-    private static let started = OSAllocatedUnfairLock(initialState: [Int: Task<Void, Never>]())
-
-    /// Call at app launch. Later calls for the same scale return the first run.
-    @discardableResult
-    public static func start(displayScale: CGFloat) -> Task<Void, Never> {
-        start(displayScale: displayScale, in: EnvironmentValues())
+    /// Tiles are keyed by scale and by the colors the environment resolves (Increase Contrast changes them).
+    private struct Run: Hashable {
+        let scale: Int
+        let contrast: ColorSchemeContrast
     }
 
-    /// The first felt surface that misses also starts it, with its own environment.
+    private static let started = OSAllocatedUnfairLock(initialState: [Run: Task<Void, Never>]())
+
+    /// Call at app launch with the window's environment, and from the first felt surface that misses.
+    /// Later calls for the same scale and contrast return the first run.
     @discardableResult
     static func start(displayScale: CGFloat, in environment: EnvironmentValues) -> Task<Void, Never> {
         // Every surface that misses calls this on the main thread, so the keys are built only for the first.
         started.withLockUnchecked { started in
-            let scale = Int(displayScale.rounded())
-            if let running = started[scale] { return running }
+            let run = Run(scale: Int(displayScale.rounded()), contrast: environment.colorSchemeContrast)
+            if let running = started[run] { return running }
             let keys = keys(displayScale: displayScale, in: environment)
             let task = Task.detached(priority: .utility) {
                 for key in keys {
                     _ = await FeltTileCache.shared.rasterized(key, priority: .utility)
                 }
             }
-            started[scale] = task
+            started[run] = task
             return task
         }
     }
