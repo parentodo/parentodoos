@@ -10,6 +10,7 @@
 
 - `build/local-build.sh`: iOS 빌드/테스트/커버리지/시뮬레이터 실행의 표준 구현. 진입점은 `scripts/local-build.sh`.
 - `verify/verify-arch.sh`: 아키텍처 룰 테스트, 소스 검사, SwiftLint를 한 번에 실행한다.
+- `verify/check-localization-tables.js`: 코드가 쓰는 String Catalog 키(`AppStrings.*`, `ScheduleEditStrings.*`)가 해당 테이블에 없거나, 카탈로그 항목에 ja 값이 없거나, 번역의 서식 인자 개수가 en 과 다르면 실패한다. preflight `check_localization_tables` 가 호출한다. 키 이름을 변수로 넘기는 호출은 정적으로 볼 수 없으므로 카탈로그 전체의 ja 검사로 대신한다.
 - `verify/check-doc-source-paths.sh`: 문서에 적힌 `parentodo-ios/Parentodo/Sources/*.swift` 경로가 실제로 존재하는지 검사한다. pre-commit hook이 호출한다.
 - `dev/local-dev.sh`: Firebase emulator와 앱 실행 구현. 진입점은 `scripts/local-dev.sh`.
 - `dev/seed-emulator-data.js`: `local-dev.sh --seed`가 호출하는 에뮬레이터 시드. 사용자 토큰으로 **규칙을 통과해서** 쓰므로, 필드·문서 ID·부트스트랩 순서가 계약과 어긋나면 403으로 실패한다.

@@ -195,7 +195,7 @@ check_modularity_budgets() {
   record modularity refuse false false "over budget" manual
 }
 
-# 6d. Localization tables — every call site must resolve in its domain table
+# 6d. Localization tables — every call site resolves in its domain table and every entry has ja
 check_localization_tables() {
   local root="${REPO_TOPLEVEL:-.}"
   if [ ! -f "$root/scripts/verify/check-localization-tables.js" ]; then
@@ -204,11 +204,11 @@ check_localization_tables() {
     return
   fi
   if (cd "$root" && node scripts/verify/check-localization-tables.js >/dev/null 2>&1); then
-    ok "localization call sites resolve in their domain tables"
+    ok "localization call sites resolve and every entry has ja"
     record localization warn true false "tables resolve" none
     return
   fi
-  warn "a localized string points at a table that lacks it; run 'node scripts/verify/check-localization-tables.js'"
+  warn "a localized key is missing from its table or has no ja value; run 'node scripts/verify/check-localization-tables.js'"
   record localization refuse false false "unresolved reference" manual
 }
 
