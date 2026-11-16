@@ -108,4 +108,74 @@ public enum DSFont {
     lineHeight: 1.4,
     letterSpacing: 0
   )
+  public static let titlePage = DSFontConfig(
+    family: "Zen Maru Gothic",
+    size: 20,
+    weight: 700,
+    lineHeight: 1.2,
+    letterSpacing: 0
+  )
+  public static let titleSection = DSFontConfig(
+    family: "Zen Maru Gothic",
+    size: 20,
+    weight: 700,
+    lineHeight: 1.6,
+    letterSpacing: 0
+  )
+  public static let titleDetail = DSFontConfig(
+    family: "Zen Maru Gothic",
+    size: 24,
+    weight: 700,
+    lineHeight: 1.4,
+    letterSpacing: 0
+  )
+  public static let titleCard = DSFontConfig(
+    family: "Zen Maru Gothic",
+    size: 18,
+    weight: 700,
+    lineHeight: 1.2,
+    letterSpacing: 0
+  )
+  public static let body = DSFontConfig(
+    family: "Zen Maru Gothic",
+    size: 16,
+    weight: 700,
+    lineHeight: 1.6,
+    letterSpacing: 0
+  )
+  public static let bodySmall = DSFontConfig(
+    family: "Zen Maru Gothic",
+    size: 14,
+    weight: 700,
+    lineHeight: 1.6,
+    letterSpacing: 0
+  )
+  public static let caption = DSFontConfig(
+    family: "Zen Maru Gothic",
+    size: 12,
+    weight: 700,
+    lineHeight: 1.6,
+    letterSpacing: 0
+  )
+  public static let captionTag = DSFontConfig(
+    family: "Zen Maru Gothic",
+    size: 12,
+    weight: 700,
+    lineHeight: 1.45,
+    letterSpacing: 0
+  )
+  public static let displayBrand = DSFontConfig(
+    family: "Zen Maru Gothic",
+    size: 40,
+    weight: 700,
+    lineHeight: 1.2,
+    letterSpacing: 0
+  )
+  public static let displayBrandLarge = DSFontConfig(
+    family: "Zen Maru Gothic",
+    size: 44,
+    weight: 700,
+    lineHeight: 1.2,
+    letterSpacing: 0
+  )
 }

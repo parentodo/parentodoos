@@ -25,6 +25,15 @@ public enum DSRadius {
   public static let cardLg: CGFloat = 28
   public static let capsule: CGFloat = 30
   public static let surfaceXl: CGFloat = 36
+
+  public static let tagLarge: CGFloat = 8
+  public static let thumbS: CGFloat = 6
+  public static let thumbL: CGFloat = 12
+  public static let photo: CGFloat = 15
+  public static let control: CGFloat = 20
+  public static let cardLarge: CGFloat = 28
+  public static let tile: CGFloat = 32
+  public static let surface: CGFloat = 36
 }
 
 public enum DSSpacing {
@@ -61,6 +70,19 @@ public enum DSSpacing {
   public static let cardInset: CGFloat = 6
   public static let sectionGap: CGFloat = 20
   public static let settingsSectionGap: CGFloat = 28
+
+  public static let space2: CGFloat = 2
+  public static let space4: CGFloat = 4
+  public static let space6: CGFloat = 6
+  public static let space8: CGFloat = 8
+  public static let space10: CGFloat = 10
+  public static let space12: CGFloat = 12
+  public static let space16: CGFloat = 16
+  public static let space20: CGFloat = 20
+  public static let space24: CGFloat = 24
+  public static let space28: CGFloat = 28
+  public static let space32: CGFloat = 32
+  public static let space36: CGFloat = 36
 }
 
 public enum DSControlHeight {
@@ -70,4 +92,24 @@ public enum DSControlHeight {
   public static let field: CGFloat = 52
   public static let row: CGFloat = 60
   public static let actionBar: CGFloat = 108
+
+  public static let header: CGFloat = 92
+  public static let tabBar: CGFloat = 80
+  public static let greyCapsule: CGFloat = 40
+  public static let toggle: CGFloat = 24
+}
+
+public enum DSFeltWidth {
+  public static let tag: CGFloat = 3
+  public static let control: CGFloat = 4
+  public static let avatar: CGFloat = 4
+  public static let panelButton: CGFloat = 6
+  public static let toggle: CGFloat = 12
+  public static let childCountCard: CGFloat = 15
+  public static let header: CGFloat = 16
+  public static let capsule: CGFloat = 18
+  public static let card: CGFloat = 19
+  public static let contentCard: CGFloat = 21
+  public static let tabBar: CGFloat = 26
+  public static let dialog: CGFloat = 34
 }

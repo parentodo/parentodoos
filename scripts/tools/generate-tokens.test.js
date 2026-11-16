@@ -41,7 +41,7 @@ test("a malformed hex color fails with a readable error", () => {
   const root = makeFixture();
   const source = path.join(root, "tokens/tokens.json");
   const tokens = JSON.parse(fs.readFileSync(source, "utf8"));
-  tokens.color[0][0].dark = "#FFF";
+  tokens.color[2][0].dark = "#FFF";
   fs.writeFileSync(source, JSON.stringify(tokens, null, 2) + "\n");
 
   const result = run(["--check", "--root", root]);
@@ -59,7 +59,7 @@ test("check fails when a generated file is hand edited", () => {
   const root = makeFixture();
   const file = path.join(root, tokensDir, "DSColor.swift");
   const before = fs.readFileSync(file, "utf8");
-  fs.writeFileSync(file, before.replace("red: 0.039", "red: 0.040"));
+  fs.writeFileSync(file, before.replace("red: 0.380", "red: 0.381"));
   assert.notEqual(fs.readFileSync(file, "utf8"), before);
 
   const check = run(["--check", "--root", root]);
@@ -77,4 +77,94 @@ test("check fails when the source changes without regenerating", () => {
   const check = run(["--check", "--root", root]);
   assert.equal(check.status, 1);
   assert.match(check.stderr, /DSFont\.swift does not match tokens\/tokens\.json/);
+});
+
+function mutatedFixture(mutate) {
+  const root = makeFixture();
+  const source = path.join(root, "tokens/tokens.json");
+  const tokens = JSON.parse(fs.readFileSync(source, "utf8"));
+  mutate(tokens);
+  fs.writeFileSync(source, JSON.stringify(tokens, null, 2) + "\n");
+  return root;
+}
+
+function readGenerated(root, name) {
+  return fs.readFileSync(path.join(root, tokensDir, name), "utf8");
+}
+
+test("an alias emits a reference to the target role", () => {
+  const root = mutatedFixture((tokens) => {
+    tokens.color[0].push({ token: "legacy.sample.color", alias: "ink.body" });
+  });
+  assert.equal(run(["--root", root]).status, 0);
+  assert.match(readGenerated(root, "DSColor.swift"), /\/\/\/ legacy\.sample\.color -> ink\.body\n  public static let legacySampleColor = inkBody\n/);
+});
+
+test("an unknown alias target fails with a readable error", () => {
+  const root = mutatedFixture((tokens) => {
+    tokens.color[0].push({ token: "legacy.sample.color", alias: "ink.missing" });
+  });
+  const result = run(["--root", root]);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /color 'legacy\.sample\.color' aliases unknown token 'ink\.missing'/);
+});
+
+test("an alias to an alias and an alias with hex values fail", () => {
+  const chained = mutatedFixture((tokens) => {
+    tokens.color[0].push({ token: "legacy.a.color", alias: "surface.background.default.color" });
+  });
+  assert.match(run(["--root", chained]).stderr, /itself an alias/);
+  const mixed = mutatedFixture((tokens) => {
+    tokens.color[0].push({ token: "legacy.b.color", alias: "ink.body", light: "#000000" });
+  });
+  assert.match(run(["--root", mixed]).stderr, /both alias and hex values/);
+});
+
+test("every color branches on dark, then increased contrast, then light", () => {
+  const root = mutatedFixture((tokens) => {
+    tokens.color[2].push({ token: "ink.probe", light: "#000000", dark: "#FFFFFF", highLight: "#FF0000" });
+  });
+  assert.equal(run(["--root", root]).status, 0);
+  assert.ok(
+    readGenerated(root, "DSColor.swift").includes(
+      "  public static let inkProbe = Color(uiColor: UIColor { trait in\n" +
+        "    if trait.userInterfaceStyle == .dark {\n" +
+        "      return UIColor(red: 1.000, green: 1.000, blue: 1.000, alpha: 1.000)\n" +
+        "    } else if trait.accessibilityContrast == .high {\n" +
+        "      return UIColor(red: 1.000, green: 0.000, blue: 0.000, alpha: 1.000)\n" +
+        "    } else {\n" +
+        "      return UIColor(red: 0.000, green: 0.000, blue: 0.000, alpha: 1.000)\n" +
+        "    }\n" +
+        "  })",
+    ),
+  );
+});
+
+test("dark and highLight default to light", () => {
+  const root = mutatedFixture((tokens) => {
+    tokens.color[2].push({ token: "ink.flat", light: "#336699" });
+  });
+  assert.equal(run(["--root", root]).status, 0);
+  const block = readGenerated(root, "DSColor.swift").split("public static let inkFlat")[1].split("})")[0];
+  assert.equal(block.match(/red: 0\.200, green: 0\.400, blue: 0\.600, alpha: 1\.000/g).length, 3);
+});
+
+test("shadows generate a DSShadowStyle with the Figma blur as-is", () => {
+  const color = readGenerated(makeFixture(), "DSColor.swift");
+  assert.match(color, /public struct DSShadowStyle: Sendable \{/);
+  assert.match(color, /SwiftUI `shadow\(radius:\)` takes `blur \/ 2`/);
+  assert.match(
+    color,
+    /public static let dialog = DSShadowStyle\(\n    color: Color\(\.sRGB, red: 0\.710, green: 0\.200, blue: 0\.200, opacity: 0\.13\),\n    x: 0,\n    y: 7,\n    blur: 20\.4,\n    spread: -7\n  \)/,
+  );
+});
+
+test("felt widths and type roles are generated", () => {
+  const root = makeFixture();
+  assert.equal(run(["--root", root]).status, 0);
+  const dimension = readGenerated(root, "DSDimension.swift");
+  assert.match(dimension, /public enum DSFeltWidth \{[\s\S]*public static let dialog: CGFloat = 34/);
+  assert.match(dimension, /public static let space36: CGFloat = 36/);
+  const font = readGenerated(root, "DSFont.swift");
+  assert.match(font, /public static let captionTag = DSFontConfig\(\n    family: "Zen Maru Gothic",\n    size: 12,\n    weight: 700,\n    lineHeight: 1\.45,/);
 });

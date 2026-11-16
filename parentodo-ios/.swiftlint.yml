@@ -18,6 +18,7 @@ excluded:
   - .build
   - DerivedData
   - Pods
+  - Parentodo/Sources/DesignSystem/Tokens/DSColor.swift  # generated from tokens/tokens.json; exceeds file_length
 
 # =============================================================================
 # Opt-in Rules (not enabled by default, but required here)

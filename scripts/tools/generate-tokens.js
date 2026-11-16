@@ -14,30 +14,92 @@ const swiftName = (token) =>
     .map((part, i) => (i === 0 ? part : part[0].toUpperCase() + part.slice(1)))
     .join("");
 
-const rgba = (hex) => {
+const rgbChannels = (hex) => {
   if (!/^#[0-9A-Fa-f]{6}$/.test(hex)) throw new Error(`invalid hex color '${hex}' (expected #RRGGBB)`);
   const n = hex.replace("#", "");
   const channel = (i) => (parseInt(n.slice(i, i + 2), 16) / 255).toFixed(3);
-  return `red: ${channel(0)}, green: ${channel(2)}, blue: ${channel(4)}, alpha: 1.000`;
+  return `red: ${channel(0)}, green: ${channel(2)}, blue: ${channel(4)}`;
 };
 
+const rgba = (hex) => `${rgbChannels(hex)}, alpha: 1.000`;
+
+function colorIndex(tokens) {
+  const index = new Map();
+  for (const entry of tokens.color.flat()) {
+    if (index.has(entry.token)) throw new Error(`duplicate color token '${entry.token}'`);
+    index.set(entry.token, entry);
+  }
+  return index;
+}
+
+function renderColorEntry(e, index) {
+  const name = swiftName(e.token);
+  if (e.alias !== undefined) {
+    if (e.light !== undefined || e.dark !== undefined || e.highLight !== undefined) {
+      throw new Error(`color '${e.token}' has both alias and hex values`);
+    }
+    const target = index.get(e.alias);
+    if (!target) throw new Error(`color '${e.token}' aliases unknown token '${e.alias}'`);
+    if (target.alias !== undefined) throw new Error(`color '${e.token}' aliases '${e.alias}', which is itself an alias`);
+    return `  /// ${e.token} -> ${e.alias}\n  public static let ${name} = ${swiftName(e.alias)}`;
+  }
+  if (e.light === undefined) throw new Error(`color '${e.token}' needs light or alias`);
+  const dark = e.dark ?? e.light;
+  const highLight = e.highLight ?? e.light;
+  return (
+    `  /// ${e.token}\n` +
+    `  public static let ${name} = Color(uiColor: UIColor { trait in\n` +
+    `    if trait.userInterfaceStyle == .dark {\n` +
+    `      return UIColor(${rgba(dark)})\n` +
+    `    } else if trait.accessibilityContrast == .high {\n` +
+    `      return UIColor(${rgba(highLight)})\n` +
+    `    } else {\n` +
+    `      return UIColor(${rgba(e.light)})\n` +
+    `    }\n` +
+    `  })`
+  );
+}
+
+function renderShadows(tokens) {
+  const body = tokens.shadow
+    .map(
+      (s) =>
+        `  public static let ${s.name} = DSShadowStyle(\n` +
+        `    color: Color(.sRGB, ${rgbChannels(s.color)}, opacity: ${s.opacity}),\n` +
+        `    x: ${s.x},\n` +
+        `    y: ${s.y},\n` +
+        `    blur: ${s.blur},\n` +
+        `    spread: ${s.spread}\n` +
+        `  )`,
+    )
+    .join("\n");
+  return (
+    "\n/// A Figma drop shadow. `blur` is the Figma value as-is; SwiftUI `shadow(radius:)` takes `blur / 2`.\n" +
+    "public struct DSShadowStyle: Sendable {\n" +
+    "  public let color: Color\n" +
+    "  public let x: CGFloat\n" +
+    "  public let y: CGFloat\n" +
+    "  public let blur: CGFloat\n" +
+    "  public let spread: CGFloat\n" +
+    "  public init(color: Color, x: CGFloat, y: CGFloat, blur: CGFloat, spread: CGFloat) {\n" +
+    "    self.color = color\n" +
+    "    self.x = x\n" +
+    "    self.y = y\n" +
+    "    self.blur = blur\n" +
+    "    self.spread = spread\n" +
+    "  }\n" +
+    "}\n\n" +
+    `public enum DSShadow {\n${body}\n}\n`
+  );
+}
+
 function renderColor(tokens) {
-  const blocks = tokens.color.map((entries, index) => {
-    const decl = index === 0 ? "public enum DSColor {" : "extension DSColor {";
-    const body = entries
-      .map(
-        (e) =>
-          `  /// ${e.token}\n` +
-          `  public static let ${swiftName(e.token)} = Color(uiColor: UIColor { trait in\n` +
-          `    trait.userInterfaceStyle == .dark\n` +
-          `      ? UIColor(${rgba(e.dark)})\n` +
-          `      : UIColor(${rgba(e.light)})\n` +
-          `  })`,
-      )
-      .join("\n");
-    return `\n${decl}\n${body}\n}`;
+  const index = colorIndex(tokens);
+  const blocks = tokens.color.map((entries, i) => {
+    const decl = i === 0 ? "public enum DSColor {" : "extension DSColor {";
+    return `\n${decl}\n${entries.map((e) => renderColorEntry(e, index)).join("\n")}\n}`;
   });
-  return `${HEADER}import SwiftUI\nimport UIKit\n${blocks.join("\n")}\n`;
+  return `${HEADER}import SwiftUI\nimport UIKit\n${blocks.join("\n")}\n${renderShadows(tokens)}`;
 }
 
 function renderFont(tokens) {
