@@ -30,6 +30,8 @@ struct SplashView: View {
                 }
                 .frame(width: pageSize.width, height: pageSize.height)
             }
+            // Fade the book as one layer so the two pages' spine strokes do not darken where they overlap.
+            .compositingGroup()
             .opacity(opacity)
             .offset(y: -DSSpacing.space28)
         }
