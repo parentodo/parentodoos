@@ -32,14 +32,18 @@ private struct ScheduleValidatedShiftOffset {
         return CivilDatePolicy.format(shifted)
     }
 
+    func applying(toWindowEnd end: Date, shiftedStart: Date) -> Date? {
+        components.applyingAsSingleTodoOffset(
+            toWindowEnd: end,
+            shiftedStart: shiftedStart,
+            calendar: ScheduleResolver.gregorianCalendar
+        )
+    }
+
     func applying(toWindowEnd end: String, shiftedStart: String) throws -> String {
         let endDate = try ScheduleShiftService.dateOnlyPayload(from: end, field: "windowEnd")
         let startDate = try ScheduleShiftService.dateOnlyPayload(from: shiftedStart, field: "windowStart")
-        guard let shifted = components.applyingAsSingleTodoOffset(
-            toWindowEnd: endDate,
-            shiftedStart: startDate,
-            calendar: ScheduleResolver.gregorianCalendar
-        ) else {
+        guard let shifted = applying(toWindowEnd: endDate, shiftedStart: startDate) else {
             throw ScheduleShiftService.ShiftValidationError.invalidDatePayload(field: "windowEnd", value: end)
         }
         return CivilDatePolicy.format(shifted)
@@ -291,7 +295,7 @@ enum ScheduleShiftService {
             guard let startDate = CivilDatePolicy.parse(start),
                   let endDate = CivilDatePolicy.parse(end),
                   let shiftedStart = offset.applying(to: startDate),
-                  let shiftedEnd = offset.applying(to: endDate) else {
+                  let shiftedEnd = offset.applying(toWindowEnd: endDate, shiftedStart: shiftedStart) else {
                 throw ShiftValidationError.invalidDatePayload(
                     field: "shiftIntent.pinned",
                     value: "\(start)-\(end)"
