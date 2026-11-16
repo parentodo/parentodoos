@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 struct MainTabView: View {
     let authRepository: AuthRepositoryProtocol
@@ -22,32 +21,6 @@ struct MainTabView: View {
         self.authRepository = authRepository
         self.familyRepository = familyRepository
         self.userRepository = userRepository
-        Self.configureTabBarAppearance()
-    }
-
-    private static func configureTabBarAppearance() {
-        let appearance = UITabBarAppearance()
-        appearance.configureWithOpaqueBackground()
-        appearance.backgroundColor = UIColor(DSColor.surfacePage)
-        appearance.shadowColor = .clear
-
-        let idle = UIColor(DSColor.inkBody)
-        let active = UIColor(DSColor.fillPrimary)
-
-        let item = appearance.stackedLayoutAppearance
-        item.normal.iconColor = idle
-        item.normal.titleTextAttributes = [
-            .foregroundColor: idle,
-            .font: UIFont.systemFont(ofSize: 10, weight: .bold)
-        ]
-        item.selected.iconColor = active
-        item.selected.titleTextAttributes = [
-            .foregroundColor: active,
-            .font: UIFont.systemFont(ofSize: 10, weight: .bold)
-        ]
-
-        UITabBar.appearance().standardAppearance = appearance
-        UITabBar.appearance().scrollEdgeAppearance = appearance
     }
 
     var body: some View {
@@ -56,39 +29,15 @@ struct MainTabView: View {
                 showNewTodo: $showNewTodo, showFilter: $showFilter,
                 isActive: selectedTab == .home && !externalModalActive
             )
-                .tabItem {
-                    Label {
-                        Text(AppStrings.common("tab.home", defaultValue: "Home"))
-                    } icon: {
-                        Image(systemName: "list.bullet.rectangle.portrait")
-                            .accessibilityLabel(AppStrings.common("tab.home", defaultValue: "Home"))
-                    }
-                    .accessibilityIdentifier("tab-home")
-                }
+                .toolbar(.hidden, for: .tabBar)
                 .tag(MainTab.home)
 
             ContentsView()
-                .tabItem {
-                    Label {
-                        Text(AppStrings.common("tab.guides", defaultValue: "Guides"))
-                    } icon: {
-                        Image(systemName: "list.bullet")
-                            .accessibilityLabel(AppStrings.common("tab.guides", defaultValue: "Guides"))
-                    }
-                    .accessibilityIdentifier("tab-guides")
-                }
+                .toolbar(.hidden, for: .tabBar)
                 .tag(MainTab.contents)
 
             StatusView()
-                .tabItem {
-                    Label {
-                        Text(AppStrings.common("tab.status", defaultValue: "Status"))
-                    } icon: {
-                        Image(systemName: "checkmark.circle")
-                            .accessibilityLabel(AppStrings.common("tab.status", defaultValue: "Status"))
-                    }
-                    .accessibilityIdentifier("tab-status")
-                }
+                .toolbar(.hidden, for: .tabBar)
                 .tag(MainTab.status)
 
             SettingView(
@@ -96,18 +45,17 @@ struct MainTabView: View {
                 familyRepository: familyRepository,
                 userRepository: userRepository
             )
-                .tabItem {
-                    Label {
-                        Text(AppStrings.common("tab.settings", defaultValue: "Settings"))
-                    } icon: {
-                        Image(systemName: "slider.horizontal.3")
-                            .accessibilityLabel(AppStrings.common("tab.settings", defaultValue: "Settings"))
-                    }
-                    .accessibilityIdentifier("tab-settings")
-                }
+                .toolbar(.hidden, for: .tabBar)
                 .tag(MainTab.setting)
         }
-        .tint(DSColor.fillPrimary)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            DSTabBar(
+                selection: Binding(get: { MainTabItem(tab: selectedTab) }, set: { selectedTab = $0.tab }),
+                tabs: MainTab.allCases.map(MainTabItem.init)
+            )
+                .ignoresSafeArea(.keyboard)
+        }
+        .tint(DSColor.inkHeading)
         .analyticsScreen(selectedTab) { AnalyticsScreen(tab: $0) }
         .onChange(of: notificationInbox.readyIntent, initial: true) { _, intent in
             guard intent != nil else { return }
@@ -125,6 +73,38 @@ struct MainTabView: View {
             if newPhase == .active {
                 rescheduleCoordinator.rescheduleOnForeground()
             }
+        }
+    }
+}
+
+/// `MainTab.icon` is already a String used elsewhere, so the bar's `Image` icon lives on a wrapper.
+private struct MainTabItem: DSTabItem {
+    let tab: MainTab
+
+    var icon: Image {
+        switch tab {
+        case .home: Image(systemName: "list.bullet.rectangle.portrait")
+        case .contents: Image(systemName: "list.bullet")
+        case .status: Image(systemName: "checkmark.circle")
+        case .setting: Image(systemName: "slider.horizontal.3")
+        }
+    }
+
+    var accessibilityLabel: String {
+        switch tab {
+        case .home: AppStrings.common("tab.home", defaultValue: "Home")
+        case .contents: AppStrings.common("tab.guides", defaultValue: "Guides")
+        case .status: AppStrings.common("tab.status", defaultValue: "Status")
+        case .setting: AppStrings.common("tab.settings", defaultValue: "Settings")
+        }
+    }
+
+    var accessibilityIdentifier: String {
+        switch tab {
+        case .home: "tab-home"
+        case .contents: "tab-guides"
+        case .status: "tab-status"
+        case .setting: "tab-settings"
         }
     }
 }
