@@ -5,10 +5,12 @@ let lifecycleDismissal = Animation.easeInOut(duration: 0.25)
 extension HomeView {
     var emptyHomeState: some View {
         ContentUnavailableView {
-            Label(
-                AppStrings.home("home.empty.title", defaultValue: "No todos yet"),
-                systemImage: "checklist"
-            )
+            Label {
+                Text(AppStrings.home("home.empty.title", defaultValue: "No todos yet"))
+            } icon: {
+                Image(systemName: "checklist")
+                    .accessibilityHidden(true)
+            }
         } description: {
             Text(emptyHomeDescription)
         } actions: {

@@ -277,6 +277,7 @@ private struct ChildDateCard: View {
             .frame(width: 24, height: 24)
             .background(Circle().fill(DSColor.fillPrimary))
             .offset(x: 4, y: -4)
+            .accessibilityHidden(true)
     }
 
     private var birthdateCapsule: some View {

@@ -73,6 +73,7 @@ struct CompletionUndoToast: View {
                 .font(.caption.weight(.bold))
                 .foregroundColor(.white.opacity(0.9))
                 .frame(width: 44, height: 44)
+                .accessibilityHidden(true)
         }
         .accessibilityLabel(AppStrings.home("home.toast.dismiss.accessibility", defaultValue: "Dismiss undo"))
         .accessibilityHint(

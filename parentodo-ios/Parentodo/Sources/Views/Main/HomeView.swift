@@ -121,6 +121,7 @@ private extension HomeView {
                         .foregroundColor(DSColor.inkBody)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
+                        .accessibilityHidden(true)
                 }
                 .accessibilityLabel(
                     AppStrings.home("home.accessibility.filter_todos", defaultValue: "Filter todos")
@@ -134,6 +135,7 @@ private extension HomeView {
                         .foregroundColor(DSColor.inkBody)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
+                        .accessibilityHidden(true)
                 }
                 .accessibilityLabel(AppStrings.home("home.accessibility.add_todo", defaultValue: "Add todo"))
                 .accessibilityIdentifier("home-add-todo-header-button")
@@ -145,6 +147,7 @@ private extension HomeView {
                         .foregroundColor(DSColor.inkBody)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
+                        .accessibilityHidden(true)
                 }
                 .accessibilityLabel(AppStrings.common("archived.open", defaultValue: "Archived todos"))
                 .accessibilityIdentifier("home-archived-button")

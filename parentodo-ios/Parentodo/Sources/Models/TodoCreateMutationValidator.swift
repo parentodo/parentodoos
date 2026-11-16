@@ -5,12 +5,12 @@ enum TodoCreateMutationValidator {
         familyId: String,
         request: TodoCustomTodoRequest
     ) throws {
-        try requireNonEmpty(familyId, message: "Family not loaded. Please try again.")
+        try requireNonEmpty(familyId, message: ErrorText.familyNotLoaded)
         try requireNonEmpty(
             request.actorMemberId,
-            message: "Choose an active parent before saving this Todo."
+            message: ErrorText.activeParentRequired
         )
-        try requireNonEmpty(request.title, message: "Enter a Todo title before saving.")
+        try requireNonEmpty(request.title, message: ErrorText.titleRequired)
         try validateSubject(subjectKind: request.subjectKind, memberIds: request.memberIds)
         _ = try validateWindow(start: request.windowStart, end: request.windowEnd)
         if let selection = request.selection {
@@ -19,7 +19,7 @@ enum TodoCreateMutationValidator {
                   CivilDatePolicy.isCanonical(today),
                   let firstWeekday = request.firstWeekday,
                   (1...7).contains(firstWeekday) else {
-                throw error("Choose a valid date range before saving this Todo.")
+                throw error(ErrorText.dateRangeInvalid)
             }
         }
         try validateCustomTodoIntent(request)
@@ -48,16 +48,16 @@ enum TodoCreateMutationValidator {
 
     private static func validateCustomTodoIntent(_ request: TodoCustomTodoRequest) throws {
         guard request.title.trimmingCharacters(in: .whitespacesAndNewlines).count <= 200 else {
-            throw error("Keep the Todo title to 200 characters or fewer.")
+            throw error(ErrorText.titleTooLong)
         }
         guard request.guideId == nil else {
-            throw error("Custom Todos cannot be linked to a guide.")
+            throw error(ErrorText.customTodoLinkedToGuide)
         }
         guard request.subjectKind != .undetermined else {
-            throw error("Choose a member or Family before saving this Todo.")
+            throw error(ErrorText.memberOrFamilyRequired)
         }
         guard request.dueAt == nil || request.precision == .day else {
-            throw error("A due date needs a single-day schedule.")
+            throw error(ErrorText.dueDateNeedsSingleDay)
         }
     }
 
@@ -66,10 +66,10 @@ enum TodoCreateMutationValidator {
         guide: Guide,
         memberId: String
     ) throws {
-        try requireNonEmpty(familyId, message: "Family not loaded. Please try again.")
-        try requireNonEmpty(memberId, message: "Choose a member before creating guide Todos.")
-        try requireNonEmpty(guide.id, message: "Choose a valid guide before creating Todos.")
-        try requireNonEmpty(guide.title, message: "Choose a valid guide before creating Todos.")
+        try requireNonEmpty(familyId, message: ErrorText.familyNotLoaded)
+        try requireNonEmpty(memberId, message: ErrorText.guideMemberRequired)
+        try requireNonEmpty(guide.id, message: ErrorText.guideInvalid)
+        try requireNonEmpty(guide.title, message: ErrorText.guideInvalid)
 
         for item in guide.items {
             try requireNonEmpty(item.id, message: "Guide contains an invalid Todo item.")
@@ -98,20 +98,20 @@ enum TodoCreateMutationValidator {
 
     static func validateSubject(subjectKind: SubjectKind, memberIds: [String]) throws {
         for memberId in memberIds {
-            try requireNonEmpty(memberId, message: "Choose an active family member before saving.")
+            try requireNonEmpty(memberId, message: ErrorText.inactiveMember)
         }
         switch subjectKind {
         case .member:
             guard !memberIds.isEmpty else {
-                throw error("Choose a member, Family, or Undetermined before saving this Todo.")
+                throw error(ErrorText.subjectRequired)
             }
         case .family:
             guard memberIds.isEmpty else {
-                throw error("Family Todos cannot include selected members.")
+                throw error(ErrorText.familyExcludesMembers)
             }
         case .undetermined:
             guard memberIds.isEmpty else {
-                throw error("Undetermined Todos cannot include selected members.")
+                throw error(ErrorText.undeterminedExcludesMembers)
             }
         }
     }
@@ -123,7 +123,7 @@ enum TodoCreateMutationValidator {
     ) throws {
         guard subjectKind == .member else { return }
         guard memberIds.allSatisfy(activeMemberIds.contains) else {
-            throw error("Choose an active family member before saving.")
+            throw error(ErrorText.inactiveMember)
         }
     }
 
@@ -131,10 +131,10 @@ enum TodoCreateMutationValidator {
     static func validateWindow(start: String, end: String) throws -> (Date, Date) {
         guard let startDate = exactISODate(start),
               let endDate = exactISODate(end) else {
-            throw error("Choose a valid date-only schedule before saving this Todo.")
+            throw error(ErrorText.dateOnlyScheduleInvalid)
         }
         guard startDate <= endDate else {
-            throw error("Todo schedule start must be on or before the end date.")
+            throw error(ErrorText.startAfterEnd)
         }
         return (startDate, endDate)
     }

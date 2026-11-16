@@ -979,7 +979,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "選択したやることは利用できません。"
+            "value": "選択したTodoは利用できません。"
           }
         },
         "ko": {
@@ -1002,7 +1002,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "現在のやることは開始日が無効です。"
+            "value": "現在のTodoは開始日が無効です。"
           }
         },
         "ko": {
@@ -1048,7 +1048,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "選択したやることは予定が無効です。"
+            "value": "選択したTodoは予定が無効です。"
           }
         },
         "ko": {
@@ -1140,7 +1140,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このやることは予定の日付が無効です。"
+            "value": "このTodoは予定の日付が無効です。"
           }
         },
         "ko": {

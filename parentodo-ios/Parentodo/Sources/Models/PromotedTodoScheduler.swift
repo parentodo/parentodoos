@@ -24,7 +24,12 @@ enum PromotedTodoScheduler {
         return [NotificationDescriptor(
             identifier: "\(todo.id)_promoted_\(NotificationCivilDate.key(for: fire, timeZone: calendar.timeZone))",
             title: todo.title,
-            body: "Take a moment to review this todo.",
+            body: String(
+                localized: "notification.promoted.body",
+                defaultValue: "Take a moment to review this todo.",
+                table: "Todos",
+                bundle: NotificationText.bundle
+            ),
             triggerDate: fire,
             cadence: .once,
             priority: .high,

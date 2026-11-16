@@ -8,7 +8,7 @@ extension FamilyDataStore {
             throw NSError(
                 domain: "FamilyDataStore", code: 1,
                 userInfo: [NSLocalizedDescriptionKey:
-                    "Family not loaded. Please try again."]
+                    ErrorText.familyNotLoaded]
             )
         }
         let actorMemberId = try currentActorMemberId()

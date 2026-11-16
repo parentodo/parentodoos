@@ -110,20 +110,28 @@ extension BriefingScheduler {
             return BriefingContent(
                 window: context.window,
                 title: Self.congratulatoryTitle(for: context.window),
-                body: "Great job keeping up.",
+                body: String(
+                    localized: "notification.briefing.done.body",
+                    defaultValue: "Great job keeping up.",
+                    table: "Todos",
+                    bundle: NotificationText.bundle
+                ),
                 kind: .congratulatory
             )
         }
 
         let pendingCount = context.pending.count
-        let taskSuffix = pendingCount == 1 ? "" : "s"
-        let title = "\(Self.windowLabel(for: context.window)): " +
-            "\(pendingCount) task\(taskSuffix) pending"
+        let title = Self.pendingTitle(window: context.window, count: pendingCount)
         let preview = context.pending.prefix(context.displayConfig.maxPreviewItems)
             .map { "• \($0.title)" }
             .joined(separator: "\n")
         let suffix = pendingCount > context.displayConfig.maxPreviewItems
-            ? "\n+\(pendingCount - context.displayConfig.maxPreviewItems) more"
+            ? "\n" + String(
+                localized: "notification.briefing.more",
+                defaultValue: "+\(pendingCount - context.displayConfig.maxPreviewItems) more",
+                table: "Todos",
+                bundle: NotificationText.bundle
+            )
             : ""
 
         return BriefingContent(
@@ -137,26 +145,84 @@ extension BriefingScheduler {
     static func congratulatoryTitle(for window: BriefingWindow) -> String {
         switch window {
         case .today:
-            return "Today's tasks — all done!"
+            return String(
+                localized: "notification.briefing.done.today.title",
+                defaultValue: "Today's tasks — all done!",
+                table: "Todos",
+                bundle: NotificationText.bundle
+            )
         case .thisWeek:
-            return "This week's tasks — all done!"
+            return String(
+                localized: "notification.briefing.done.this_week.title",
+                defaultValue: "This week's tasks — all done!",
+                table: "Todos",
+                bundle: NotificationText.bundle
+            )
         case .nextWeek:
-            return "Next week's tasks — looking great!"
+            return String(
+                localized: "notification.briefing.done.next_week.title",
+                defaultValue: "Next week's tasks — looking great!",
+                table: "Todos",
+                bundle: NotificationText.bundle
+            )
         case .withinAMonth:
-            return "This month's tasks — all done!"
+            return String(
+                localized: "notification.briefing.done.this_month.title",
+                defaultValue: "This month's tasks — all done!",
+                table: "Todos",
+                bundle: NotificationText.bundle
+            )
         }
     }
 
     static func windowLabel(for window: BriefingWindow) -> String {
         switch window {
         case .today:
-            return "Today"
+            return String(
+                localized: "notification.briefing.window.today",
+                defaultValue: "Today",
+                table: "Todos",
+                bundle: NotificationText.bundle
+            )
         case .thisWeek:
-            return "This week"
+            return String(
+                localized: "notification.briefing.window.this_week",
+                defaultValue: "This week",
+                table: "Todos",
+                bundle: NotificationText.bundle
+            )
         case .nextWeek:
-            return "Next week"
+            return String(
+                localized: "notification.briefing.window.next_week",
+                defaultValue: "Next week",
+                table: "Todos",
+                bundle: NotificationText.bundle
+            )
         case .withinAMonth:
-            return "Coming up"
+            return String(
+                localized: "notification.briefing.window.coming_up",
+                defaultValue: "Coming up",
+                table: "Todos",
+                bundle: NotificationText.bundle
+            )
         }
+    }
+
+    static func pendingTitle(window: BriefingWindow, count: Int) -> String {
+        let label = Self.windowLabel(for: window)
+        if count == 1 {
+            return String(
+                localized: "notification.briefing.pending.one",
+                defaultValue: "\(label): \(count) task pending",
+                table: "Todos",
+                bundle: NotificationText.bundle
+            )
+        }
+        return String(
+            localized: "notification.briefing.pending.other",
+            defaultValue: "\(label): \(count) tasks pending",
+            table: "Todos",
+            bundle: NotificationText.bundle
+        )
     }
 }

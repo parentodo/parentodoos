@@ -16,6 +16,7 @@ struct ATTPromptView: View {
             Image(systemName: "hand.raised.fill")
                 .symbolFont(60)
                 .foregroundStyle(DSColor.fillPrimary)
+                .accessibilityHidden(true)
 
             Text(AppStrings.auth("att.title", defaultValue: "Privacy Settings"))
                 .font(.zenMaru(DSFont.titleDetail))

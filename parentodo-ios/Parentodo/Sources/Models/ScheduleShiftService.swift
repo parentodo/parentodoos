@@ -58,9 +58,9 @@ enum ScheduleShiftService {
                 return "Schedule shifts require date-only Gregorian YYYY-MM-DD values. "
                     + "\(field) was '\(value)'."
             case .invalidWindowOrder:
-                return "Todo schedule start must be on or before the end date."
+                return ErrorText.startAfterEnd
             case .missingSubscriptionScope:
-                return "This Guide Todo is missing its subscription scope and cannot be shifted."
+                return ErrorText.shiftMissingSubscriptionScope
             }
         }
     }

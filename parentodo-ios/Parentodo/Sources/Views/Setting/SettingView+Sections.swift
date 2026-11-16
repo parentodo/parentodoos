@@ -60,6 +60,7 @@ extension SettingView {
                     Image(systemName: "star.fill")
                         .symbolFont(20)
                         .foregroundColor(.yellow)
+                        .accessibilityHidden(true)
 
                     Text(AppStrings.settings("settings.premium_plan", defaultValue: "Premium Plan (Ad-Free)"))
                         .font(.zenMaru(DSFont.body, relativeTo: .body))
@@ -106,6 +107,7 @@ extension SettingView {
                         Image(systemName: "bell.badge")
                             .symbolFont(16)
                             .foregroundColor(DSColor.inkHeading)
+                            .accessibilityHidden(true)
                         Text(
                             AppStrings.settings(
                                 "settings.debug.scheduled_notifications",

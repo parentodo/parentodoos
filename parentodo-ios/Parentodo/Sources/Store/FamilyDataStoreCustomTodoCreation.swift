@@ -49,7 +49,7 @@ extension FamilyDataStore {
             throw NSError(
                 domain: "FamilyDataStore", code: 1,
                 userInfo: [NSLocalizedDescriptionKey:
-                    "Family not loaded. Please try again."]
+                    ErrorText.familyNotLoaded]
             )
         }
         let member = try await familyRepo.createExtendedMember(familyId: familyId, label: label)
@@ -62,7 +62,7 @@ extension FamilyDataStore {
             throw NSError(
                 domain: "FamilyDataStore", code: 1,
                 userInfo: [NSLocalizedDescriptionKey:
-                    "Family not loaded. Please try again."]
+                    ErrorText.familyNotLoaded]
             )
         }
         let actorMemberId = try currentActorMemberId()

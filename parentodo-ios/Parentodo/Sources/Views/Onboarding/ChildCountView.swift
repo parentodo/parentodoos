@@ -96,6 +96,7 @@ struct ChildCountView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     } icon: {
                         Image(systemName: "checkmark.seal.fill")
+                            .accessibilityHidden(true)
                     }
                     .foregroundStyle(DSColor.inkHeading)
                     .frame(maxWidth: OnboardingLayout.contentMaxWidth, alignment: .leading)

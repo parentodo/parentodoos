@@ -12,19 +12,19 @@ private enum TodoLifecycleError: Error, Equatable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidTransition:
-            return "This Todo cannot be moved to the requested lifecycle state."
+            return ErrorText.lifecycleTransitionInvalid
         case .missingPreviousStatus:
-            return "This Todo cannot be restored because its previous status is missing."
+            return ErrorText.previousStatusMissing
         case .missingDeletedAt:
-            return "This deleted Todo is missing its deletion timestamp."
+            return ErrorText.deletedAtMissing
         case .missingPendingPurgeAt:
-            return "This archived Todo is missing its purge deadline."
+            return ErrorText.purgeDeadlineMissing
         case .missingActorMemberId:
-            return "Unable to save this Todo change because the active parent member is missing."
+            return ErrorText.actorMemberMissing
         case .protectedArchivedMemberTodo:
-            return "This Todo must be retained while its archived member history is protected."
+            return ErrorText.archivedMemberTodoProtected
         case .purgeWindowNotElapsed:
-            return "Permanent delete is available after the undo window ends."
+            return ErrorText.permanentDeleteUndoWindow
         }
     }
 }
@@ -166,7 +166,7 @@ private func validateArchivedMemberProtection(_ archivedMemberProtected: Bool) t
 
 private func todoPurgeBlockerMessage(todo: Todo, archivedMemberProtected: Bool) -> String? {
     if todo.status != .archived {
-        return "Only archived Todos can be permanently deleted."
+        return ErrorText.permanentDeleteNeedsArchived
     }
     if archivedMemberProtected {
         return TodoLifecycleError.protectedArchivedMemberTodo.localizedDescription

@@ -71,14 +71,32 @@ struct HabitStreak: Codable, Sendable {
         guard consecutiveMisses >= Self.missRecoveryThreshold else { return nil }
         switch consecutiveMisses {
         case 3:
-            return "It's okay to have a rough patch. Try starting with just 2 minutes " +
-                "today — small steps rebuild the habit."
+            return String(
+                localized: "notification.habit_streak.recovery.three_misses",
+                defaultValue: """
+                    It's okay to have a rough patch. Try starting with just 2 minutes \
+                    today — small steps rebuild the habit.
+                    """,
+                table: "Todos",
+                bundle: NotificationText.bundle
+            )
         case 4...6:
-            return "Missing a few days is normal. Pick one small part of the habit " +
-                "and do just that today."
+            return String(
+                localized: "notification.habit_streak.recovery.few_misses",
+                defaultValue: "Missing a few days is normal. Pick one small part of the habit and do just that today.",
+                table: "Todos",
+                bundle: NotificationText.bundle
+            )
         default:
-            return "Everyone takes breaks. When you're ready, start fresh — past " +
-                "streaks don't define future ones."
+            return String(
+                localized: "notification.habit_streak.recovery.many_misses",
+                defaultValue: """
+                    Everyone takes breaks. When you're ready, start fresh — \
+                    past streaks don't define future ones.
+                    """,
+                table: "Todos",
+                bundle: NotificationText.bundle
+            )
         }
     }
 }

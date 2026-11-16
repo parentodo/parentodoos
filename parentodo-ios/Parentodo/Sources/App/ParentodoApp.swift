@@ -223,7 +223,7 @@ extension ParentodoApp {
                 .onChange(of: notificationInbox.revision) { _, _ in
                     prepareNotificationIntent()
                 }
-                .onChange(of: notificationMemberSnapshot) { _, _ in
+                .onChange(of: notificationNamesAndGuides) { _, _ in
                     updateNotificationSnapshot()
                 }
                 .task(id: notificationSession) {
@@ -279,14 +279,15 @@ extension ParentodoApp {
         )
     }
 
-    private var notificationMemberSnapshot: [String] {
-        familyDataStore.members.flatMap { [$0.id, $0.name] }
+    /// Members name notifications and Guides title them, so a change to either reschedules.
+    private var notificationNamesAndGuides: [[String]] {
+        [familyDataStore.members.flatMap { [$0.id, $0.name] }, familyDataStore.availableGuides.map(\.id)]
     }
 
     private func updateNotificationSnapshot() {
         guard let session = notificationSession else { return }
         rescheduleCoordinator.updateSnapshot(
-            todos: familyDataStore.todos,
+            todos: TodoTitleResolver.displayTitled(familyDataStore.todos, guides: familyDataStore.availableGuides),
             members: familyDataStore.members,
             for: session
         )

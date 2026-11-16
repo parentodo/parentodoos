@@ -61,6 +61,7 @@ struct DSToast: View {
                         .scaledToFit()
                         .frame(width: DSGlyphSize.small, height: DSGlyphSize.small)
                         .foregroundStyle(DSInk.secondary.color)
+                        .accessibilityHidden(true)
                         .frame(width: DSControlHeight.iconCell, height: DSControlHeight.iconCell)
                         .dsMinimumHitArea()
                 }

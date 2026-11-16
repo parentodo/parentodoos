@@ -11,14 +11,14 @@ enum TodoUpdateMutationValidator {
         updates: [(todoId: String, fields: [String: Any])],
         actorMemberId: String
     ) throws {
-        try requireNonEmpty(familyId, message: "Family not loaded. Please try again.")
+        try requireNonEmpty(familyId, message: ErrorText.familyNotLoaded)
         try requireNonEmpty(
             actorMemberId,
-            message: "Unable to save this Todo change because the active parent member is missing."
+            message: ErrorText.actorMemberMissing
         )
 
         for update in updates {
-            try requireNonEmpty(update.todoId, message: "Choose a valid Todo before saving changes.")
+            try requireNonEmpty(update.todoId, message: ErrorText.todoInvalid)
             try validateUpdateFields(update.fields)
         }
     }
@@ -28,14 +28,14 @@ enum TodoUpdateMutationValidator {
         updates: [(todoId: String, taskType: TaskType)],
         actorMemberId: String
     ) throws {
-        try requireNonEmpty(familyId, message: "Family not loaded. Please try again.")
+        try requireNonEmpty(familyId, message: ErrorText.familyNotLoaded)
         try requireNonEmpty(
             actorMemberId,
-            message: "Unable to save this Todo change because the active parent member is missing."
+            message: ErrorText.actorMemberMissing
         )
 
         for update in updates {
-            try requireNonEmpty(update.todoId, message: "Choose a valid Todo before saving changes.")
+            try requireNonEmpty(update.todoId, message: ErrorText.todoInvalid)
         }
     }
 
@@ -45,31 +45,31 @@ enum TodoUpdateMutationValidator {
         currentStatus: TodoStatus,
         actorMemberId: String
     ) throws {
-        try requireNonEmpty(familyId, message: "Family not loaded. Please try again.")
-        try requireNonEmpty(todoId, message: "Choose a valid Todo before saving changes.")
+        try requireNonEmpty(familyId, message: ErrorText.familyNotLoaded)
+        try requireNonEmpty(todoId, message: ErrorText.todoInvalid)
         try requireNonEmpty(
             actorMemberId,
-            message: "Unable to save this Todo change because the active parent member is missing."
+            message: ErrorText.actorMemberMissing
         )
         guard currentStatus == .pending || currentStatus == .done else {
-            throw error("Choose a pending or completed Todo before saving this status change.")
+            throw error(ErrorText.statusToggleInvalid)
         }
     }
 
     static func validateMaterializedTodo(_ todo: Todo) throws {
         try requireNonEmpty(
             todo.updatedBy ?? "",
-            message: "Unable to save this Todo change because the active parent member is missing."
+            message: ErrorText.actorMemberMissing
         )
         try TodoCreateMutationValidator.validateWindow(start: todo.windowStart, end: todo.windowEnd)
 
         if todo.status == .done {
             try requireNonEmpty(
                 todo.completedBy ?? "",
-                message: "Completed Todos require the completing parent member before saving."
+                message: ErrorText.completedByRequired
             )
             guard todo.completedAt != nil else {
-                throw error("Completed Todos require a completion time before saving.")
+                throw error(ErrorText.completedAtRequired)
             }
         }
 
@@ -103,11 +103,11 @@ enum TodoUpdateMutationValidator {
         case .archived:
             try validateRecoverablePreviousStatus(
                 fields["previous_status"],
-                message: "Archived Todos require a recoverable previous status before saving."
+                message: ErrorText.archivedPreviousStatusRequired
             )
             try requirePresentNonNull(
                 fields["pending_purge_at"],
-                message: "Archived Todos require a purge deadline before saving."
+                message: ErrorText.archivedPurgeDeadlineRequired
             )
         case .pending, .done, .skipped:
             return
@@ -168,7 +168,7 @@ enum TodoUpdateMutationValidator {
     private static func validateDateString(_ value: Any?) throws {
         guard let value else { return }
         guard let string = value as? String else {
-            throw error("Choose a valid date-only schedule before saving this Todo.")
+            throw error(ErrorText.dateOnlyScheduleInvalid)
         }
         _ = try TodoCreateMutationValidator.validateWindow(start: string, end: string)
     }

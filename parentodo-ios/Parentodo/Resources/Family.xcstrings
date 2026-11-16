@@ -529,6 +529,102 @@
           }
         }
       }
+    },
+    "store.error.family_not_loaded": {
+      "comment": "Error shown when a family data change cannot run.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Family not loaded. Please try again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家族の情報を読み込めませんでした。もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가족 정보를 불러오지 못했습니다. 다시 시도하세요."
+          }
+        }
+      }
+    },
+    "store.error.guide_upgrade_unavailable": {
+      "comment": "Error shown when a family data change cannot run.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Guide upgrade is no longer available."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このガイドの更新はもう利用できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 가이드 업그레이드는 더 이상 사용할 수 없습니다."
+          }
+        }
+      }
+    },
+    "store.error.member_unavailable": {
+      "comment": "Error shown when a family data change cannot run.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected family member is no longer available."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択した家族メンバーはもう利用できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택한 가족 구성원은 더 이상 사용할 수 없습니다."
+          }
+        }
+      }
+    },
+    "store.custom_todo.error.still_saving": {
+      "comment": "Error shown when a Todo that is still saving is changed.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Todo is still saving. Please wait until it has been saved."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このTodoはまだ保存中です。保存が終わるまでお待ちください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 할 일은 아직 저장 중입니다. 저장이 끝날 때까지 기다려 주세요."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

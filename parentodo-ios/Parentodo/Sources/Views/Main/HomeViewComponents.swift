@@ -131,6 +131,7 @@ struct AdBannerView: View {
                     .symbolFont(28)
                     .foregroundColor(.secondary.opacity(0.5))
                     .padding(.trailing, DSSpacing.space16)
+                    .accessibilityHidden(true)
             }
         }
     }
@@ -154,12 +155,18 @@ struct RescheduleHeaderView: View {
                 Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                     .symbolFont(12, weight: .medium)
                     .foregroundColor(.primary.opacity(0.4))
+                    .accessibilityHidden(true)
                 Spacer()
             }
             .padding(.horizontal, DSSpacing.space16)
             .padding(.vertical, DSSpacing.space12)
             .background(DSColor.surfacePage)
         }
+        .accessibilityValue(
+            isExpanded
+                ? AppStrings.home("home.accessibility.section.expanded", defaultValue: "Expanded")
+                : AppStrings.home("home.accessibility.section.collapsed", defaultValue: "Collapsed")
+        )
         .accessibilityIdentifier("home-reschedule-header")
         Divider().padding(.leading, DSSpacing.space16)
     }
@@ -185,6 +192,7 @@ struct TimeSectionHeader: View {
                 Image(systemName: "plus.circle.fill")
                     .symbolFont(22)
                     .foregroundColor(isAddDisabled ? DSColor.fillPrimaryDisabled : DSColor.fillPrimary)
+                    .accessibilityHidden(true)
             }
             .disabled(isAddDisabled)
             .accessibilityLabel(AppStrings.home("home.accessibility.add_todo", defaultValue: "Add todo"))

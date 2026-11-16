@@ -11,12 +11,6 @@ enum DailyHabitScheduler {
     static let eveningFollowUpMinute = 30
     static let batchThreshold = 3
 
-    static let threeHourFollowUpBody =
-        "No pressure — you still have time. Even a few minutes counts for building this habit."
-    static let eveningFollowUpBody =
-        "The day's winding down. If you haven't done it yet, there's still a little time — " +
-            "you've got this."
-
     // MARK: - Descriptor Kinds
 
     enum DescriptorKind: String, Sendable {
@@ -48,9 +42,8 @@ enum DailyHabitScheduler {
         )
         return NotificationDescriptor(
             identifier: "\(todo.id)_initial_daily",
-            title: "Time for your daily habit",
-            body: "Just a gentle reminder: \"\(todo.title)\" is waiting for you today. " +
-                "Small steps add up.",
+            title: Self.initialTitle,
+            body: Self.initialBody(habitTitle: todo.title),
             triggerDate: triggerDate,
             cadence: .daily,
             priority: .medium,
@@ -85,9 +78,8 @@ enum DailyHabitScheduler {
         let identifier = "batch_daily_habits"
         return NotificationDescriptor(
             identifier: identifier,
-            title: "Your \(count) daily habits are ready",
-            body: "You've got \(count) habits lined up for today. " +
-                "When you're ready, each one is a small win.",
+            title: Self.batchedTitle(count: count),
+            body: Self.batchedBody(count: count),
             triggerDate: triggerDate,
             cadence: .daily,
             priority: .medium,
@@ -163,5 +155,66 @@ enum DailyHabitScheduler {
                 calendar: calendar
             )
         }
+    }
+}
+
+// MARK: - Notification Text
+
+extension DailyHabitScheduler {
+    static var initialTitle: String {
+        String(
+            localized: "notification.daily_habit.initial.title",
+            defaultValue: "Time for your daily habit",
+            table: "Todos",
+            bundle: NotificationText.bundle
+        )
+    }
+
+    static func initialBody(habitTitle: String) -> String {
+        String(
+            localized: "notification.daily_habit.initial.body",
+            defaultValue: "Just a gentle reminder: \"\(habitTitle)\" is waiting for you today. Small steps add up.",
+            table: "Todos",
+            bundle: NotificationText.bundle
+        )
+    }
+
+    static func batchedTitle(count: Int) -> String {
+        String(
+            localized: "notification.daily_habit.batch.title",
+            defaultValue: "Your \(count) daily habits are ready",
+            table: "Todos",
+            bundle: NotificationText.bundle
+        )
+    }
+
+    static func batchedBody(count: Int) -> String {
+        String(
+            localized: "notification.daily_habit.batch.body",
+            defaultValue: "You've got \(count) habits lined up for today. When you're ready, each one is a small win.",
+            table: "Todos",
+            bundle: NotificationText.bundle
+        )
+    }
+
+    static var threeHourFollowUpBody: String {
+        String(
+            localized: "notification.daily_habit.follow_up_3h.body",
+            defaultValue: "No pressure — you still have time. Even a few minutes counts for building this habit.",
+            table: "Todos",
+            bundle: NotificationText.bundle
+        )
+    }
+
+    static var eveningFollowUpBody: String {
+        String(
+            localized: "notification.daily_habit.evening.body",
+            defaultValue: """
+                The day's winding down. If you haven't done it yet, \
+                there's still a little time — you've got this.
+                """,
+            table: "Todos",
+            bundle: NotificationText.bundle
+        )
     }
 }

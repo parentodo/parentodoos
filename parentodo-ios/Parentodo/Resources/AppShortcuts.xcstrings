@@ -1,5 +1,5 @@
 {
-  "sourceLanguage": "ko",
+  "sourceLanguage": "en",
   "strings": {
     "${applicationName}에 할 일 추가": {
       "localizations": {
@@ -13,6 +13,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "${applicationName}にやることを追加"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "${applicationName}에 할 일 추가"
           }
         }
       }
@@ -30,6 +36,12 @@
             "state": "translated",
             "value": "${applicationName}に予定を追加"
           }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "${applicationName}에 일정 추가"
+          }
         }
       }
     },
@@ -45,6 +57,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "${applicationName}にタスクを追加"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "${applicationName}에 투두 추가"
           }
         }
       }
@@ -62,6 +80,12 @@
             "state": "translated",
             "value": "${applicationName}にタスクを追加したい"
           }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "${applicationName}에 투두 추가하고 싶어"
+          }
         }
       }
     },
@@ -77,6 +101,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "${applicationName}にやることを追加したい"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "${applicationName}에 할 일 추가하고 싶어"
           }
         }
       }
@@ -94,6 +124,12 @@
             "state": "translated",
             "value": "${applicationName}に予定を追加したい"
           }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "${applicationName}에 일정 추가하고 싶어"
+          }
         }
       }
     },
@@ -109,6 +145,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "${applicationName}にやることを登録して"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "${applicationName}에 할 일 잡아줘"
           }
         }
       }
@@ -126,6 +168,12 @@
             "state": "translated",
             "value": "${applicationName}にタスクを登録して"
           }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "${applicationName}에 투두 잡아줘"
+          }
         }
       }
     },
@@ -141,6 +189,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "${applicationName}に予定を登録して"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "${applicationName}에 일정 잡아줘"
           }
         }
       }
@@ -158,6 +212,12 @@
             "state": "translated",
             "value": "${applicationName}を開く"
           }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "${applicationName} 열기"
+          }
         }
       }
     },
@@ -173,6 +233,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "${applicationName}を起動"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "${applicationName} 실행"
           }
         }
       }

@@ -75,6 +75,7 @@ struct GuideTodoTitlePreview: View {
                             .font(.body)
                             .foregroundStyle(DSColor.fillPrimary)
                             .padding(.top, 1)
+                            .accessibilityHidden(true)
 
                         Text(item.displayTitle)
                             .font(.zenMaru(DSFont.body, relativeTo: .body))
@@ -184,6 +185,7 @@ struct GuideHeroImage: View {
                         .foregroundStyle(DSColor.inkBody)
                         .frame(width: DSControlHeight.iconButton, height: DSControlHeight.iconButton)
                         .background(Circle().fill(DSColor.surfacePage))
+                        .accessibilityHidden(true)
                 }
                 .accessibilityLabel(
                     AppStrings.common("app.action.close", defaultValue: "Close")

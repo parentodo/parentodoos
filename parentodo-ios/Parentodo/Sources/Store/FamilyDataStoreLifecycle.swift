@@ -8,11 +8,11 @@ enum FamilyDataStoreLifecycleError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .familyUnavailable:
-            return "Family not loaded. Please try again."
+            return ErrorText.familyNotLoaded
         case .guideUpgradeUnavailable:
-            return "This Guide upgrade is no longer available."
+            return ErrorText.guideUpgradeUnavailable
         case .memberUnavailable:
-            return "The selected family member is no longer available."
+            return ErrorText.memberUnavailable
         }
     }
 }
@@ -107,7 +107,7 @@ extension FamilyDataStore {
                 archivedMemberProtected: archivedMemberProtected
             )
             guard isEligible else {
-                publishMutationFailure("Permanent delete is available after the undo window ends.")
+                publishMutationFailure(ErrorText.permanentDeleteUndoWindow)
                 return nil
             }
         } catch {

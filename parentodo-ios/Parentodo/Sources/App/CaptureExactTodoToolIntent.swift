@@ -5,7 +5,7 @@ import Foundation
 @available(iOS 27.3, *)
 @AppIntent(.tool)
 struct CaptureExactTodoToolIntent: AppIntent {
-    static let title: LocalizedStringResource = "Add Todo on an Exact Day"
+    static let title: LocalizedStringResource = LocalizedStringResource("Add Todo on an Exact Day", table: "Siri")
     static let description = IntentDescription(
         """
         Saves a Todo or appointment in ParenTodo for one exact calendar day. \
@@ -19,14 +19,14 @@ struct CaptureExactTodoToolIntent: AppIntent {
     )
 
     @Parameter(
-        title: "Task Title",
+        title: LocalizedStringResource("Task Title", table: "Siri"),
         description: "The task or appointment title in the person's own words.",
         requestValueDialog: SiriDialog.taskPrompt
     )
     var taskTitle: String
 
     @Parameter(
-        title: "Day",
+        title: LocalizedStringResource("Day", table: "Siri"),
         description: "The exact calendar day the person named. Do not add a time.",
         kind: .date,
         requestValueDialog: SiriDialog.dayPrompt

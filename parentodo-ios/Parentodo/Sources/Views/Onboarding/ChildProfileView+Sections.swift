@@ -39,6 +39,7 @@ extension ChildProfileView {
                     Button(action: clearDate) {
                         Image(systemName: "xmark.circle.fill")
                             .symbolFont(20)
+                            .accessibilityHidden(true)
                     }
                     .foregroundStyle(DSColor.inkSecondary)
                     .accessibilityLabel(

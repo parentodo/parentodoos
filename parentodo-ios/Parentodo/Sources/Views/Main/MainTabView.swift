@@ -61,6 +61,7 @@ struct MainTabView: View {
                         Text(AppStrings.common("tab.home", defaultValue: "Home"))
                     } icon: {
                         Image(systemName: "list.bullet.rectangle.portrait")
+                            .accessibilityLabel(AppStrings.common("tab.home", defaultValue: "Home"))
                     }
                     .accessibilityIdentifier("tab-home")
                 }
@@ -72,6 +73,7 @@ struct MainTabView: View {
                         Text(AppStrings.common("tab.guides", defaultValue: "Guides"))
                     } icon: {
                         Image(systemName: "list.bullet")
+                            .accessibilityLabel(AppStrings.common("tab.guides", defaultValue: "Guides"))
                     }
                     .accessibilityIdentifier("tab-guides")
                 }
@@ -83,6 +85,7 @@ struct MainTabView: View {
                         Text(AppStrings.common("tab.status", defaultValue: "Status"))
                     } icon: {
                         Image(systemName: "checkmark.circle")
+                            .accessibilityLabel(AppStrings.common("tab.status", defaultValue: "Status"))
                     }
                     .accessibilityIdentifier("tab-status")
                 }
@@ -98,6 +101,7 @@ struct MainTabView: View {
                         Text(AppStrings.common("tab.settings", defaultValue: "Settings"))
                     } icon: {
                         Image(systemName: "slider.horizontal.3")
+                            .accessibilityLabel(AppStrings.common("tab.settings", defaultValue: "Settings"))
                     }
                     .accessibilityIdentifier("tab-settings")
                 }
