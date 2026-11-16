@@ -33,13 +33,12 @@ extension BriefingScheduler {
         for date: Date,
         calendar: Calendar
     ) -> (monday: Date, sunday: Date) {
-        var components = calendar.dateComponents(
-            [.yearForWeekOfYear, .weekOfYear],
-            from: date
-        )
-        components.weekday = 2
-        let monday = calendar.date(from: components) ?? date
-        let sunday = calendar.date(byAdding: .day, value: 6, to: monday) ?? date
+        let start = calendar.startOfDay(for: date)
+        let daysSinceMonday = (calendar.component(.weekday, from: start) + 5) % 7
+        let monday = calendar.date(byAdding: .day, value: -daysSinceMonday, to: start)
+            .map(calendar.startOfDay(for:)) ?? date
+        let sunday = calendar.date(byAdding: .day, value: 6, to: monday)
+            .map(calendar.startOfDay(for:)) ?? date
         return (monday, sunday)
     }
 
