@@ -318,7 +318,7 @@ private extension WindowDisplayFormatter {
             return "\(p)\(month)/\(day) (\(wd))"
         default:
             let fmt = DateFormatter()
-            fmt.locale = locale
+            fmt.locale = locale.withGregorianCalendar
             fmt.calendar = gregorian
             let tmpl = year == currentYear ? "MdEEE" : "yMdEEE"
             fmt.setLocalizedDateFormatFromTemplate(tmpl)
