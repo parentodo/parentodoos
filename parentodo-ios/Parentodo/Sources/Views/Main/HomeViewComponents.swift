@@ -3,8 +3,6 @@ import SwiftUI
 enum HomeViewLayout {
     static let compactTextSpacing: CGFloat = 2
     static let adHeight: CGFloat = 62
-    static let selectionCircleSize: CGFloat = 24
-    static let selectionActionButtonWidth: CGFloat = 154
     /// Bottom band the iOS 26 floating tab bar occupies, reserved once at the list end.
     static let bottomBarClearance: CGFloat = 80
     static let scrollSpace = "homeTodoScroll"
@@ -216,40 +214,21 @@ struct HomeSelectionHeader: View {
     let onCancel: () -> Void
 
     var body: some View {
-        HStack(spacing: DSSpacing.space8) {
+        HStack(spacing: DSSpacing.space16) {
             Text(AppStrings.format("Home", "home.selection.selected_count", defaultValue: "%d selected", selectedCount))
-            .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
-            .foregroundStyle(DSColor.inkHeading)
+                .dsText(.titleSection)
             Spacer()
-            selectionHeaderPill(
-                title: AppStrings.home("home.selection.select_all", defaultValue: "Select all"),
-                identifier: "home-selection-select-all",
+            DSChip(
+                .header(AppStrings.home("home.selection.select_all", defaultValue: "Select all")),
+                accessibilityIdentifier: "home-selection-select-all",
                 action: onSelectAll
             )
-            selectionHeaderPill(
-                title: AppStrings.home("home.selection.cancel", defaultValue: "Cancel"),
-                identifier: "home-selection-cancel",
+            DSChip(
+                .header(AppStrings.home("home.selection.cancel", defaultValue: "Cancel")),
+                accessibilityIdentifier: "home-selection-cancel",
                 action: onCancel
             )
         }
-    }
-
-    private func selectionHeaderPill(
-        title: String,
-        identifier: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.zenMaru(DSFont.caption, relativeTo: .caption))
-                .foregroundColor(DSColor.inkBody)
-                .padding(.horizontal, DSSpacing.space12)
-                .frame(height: DSControlHeight.chip)
-                .background(Capsule().fill(DSColor.fillMuted))
-                .contentShape(Capsule())
-        }
-        .accessibilityLabel(title)
-        .accessibilityIdentifier(identifier)
     }
 }
 
@@ -259,42 +238,20 @@ struct HomeSelectionActionBar: View {
     let onArchive: () -> Void
 
     var body: some View {
-        HStack(spacing: DSSpacing.space8) {
-            selectionActionButton(
-                title: AppStrings.home("home.lifecycle.complete", defaultValue: "Complete"),
-                identifier: "home-selection-complete",
-                action: onComplete
+        HStack(spacing: DSSpacing.space20) {
+            DSButton(
+                AppStrings.home("home.lifecycle.complete", defaultValue: "Complete"),
+                variant: .pink, size: .large, width: .fill,
+                accessibilityIdentifier: "home-selection-complete", action: onComplete
             )
-            selectionActionButton(
-                title: AppStrings.home("home.lifecycle.archive", defaultValue: "Archive"),
-                identifier: "home-selection-archive",
-                action: onArchive
+            DSButton(
+                AppStrings.home("home.lifecycle.archive", defaultValue: "Archive"),
+                variant: .grey, size: .large, width: .fill,
+                accessibilityIdentifier: "home-selection-archive", action: onArchive
             )
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, DSSpacing.space16)
-        .padding(.bottom, DSSpacing.space24)
-    }
-
-    private func selectionActionButton(
-        title: String,
-        identifier: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.zenMaru(DSFont.body, relativeTo: .headline))
-                .foregroundStyle(
-                    isDisabled
-                        ? DSColor.inkSecondary
-                        : DSColor.inkOnPrimary
-                )
-                .frame(width: HomeViewLayout.selectionActionButtonWidth, height: DSControlHeight.field)
-                .background(isDisabled ? DSColor.fillPrimaryDisabled : DSColor.fillPrimary)
-                .clipShape(Capsule())
         }
         .disabled(isDisabled)
-        .accessibilityLabel(title)
-        .accessibilityIdentifier(identifier)
+        .padding(.horizontal, DSSpacing.space24)
+        .padding(.bottom, DSSpacing.space20)
     }
 }

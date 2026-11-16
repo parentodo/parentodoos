@@ -94,20 +94,9 @@ struct TodoItemRowFigma: View {
         .frame(minHeight: DSControlHeight.row)
     }
 
-    // Figma: 24pt circle whose centre sits 42pt from the row's leading edge.
     private var selectionCircle: some View {
-        ZStack {
-            Circle()
-                .fill(isSelected ? DSColor.fillPrimary : DSColor.strokeCheckOff)
-            if isSelected {
-                Image(systemName: "checkmark")
-                    .symbolFont(12, weight: .bold)
-                    .foregroundStyle(DSColor.strokePhoto)
-                    .accessibilityHidden(true)
-            }
-        }
-        .frame(width: HomeViewLayout.selectionCircleSize, height: HomeViewLayout.selectionCircleSize)
-        .accessibilityHidden(true)
+        DSCheckGlyph(isOn: isSelected, isEnabled: true)
+            .accessibilityHidden(true)
     }
 
     private var statusAndTitle: some View {
