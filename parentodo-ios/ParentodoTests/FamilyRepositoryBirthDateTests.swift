@@ -39,7 +39,8 @@ struct FamilyRepositoryBirthDateTests {
             memberId: "child-1"
         )
 
-        #expect((data["birth_date"] as? Timestamp)?.dateValue() == corrected)
+        #expect((data["birth_date"] as? Timestamp)?.dateValue() == CivilDatePolicy.parse(corrected.isoDateString))
+        #expect(data["birth_civil_date"] as? String == corrected.isoDateString)
         let anchors = try #require(data["anchors"] as? [[String: Any]])
         #expect(anchors.count == 1)
         #expect(anchors[0]["member_id"] as? String == "child-1")

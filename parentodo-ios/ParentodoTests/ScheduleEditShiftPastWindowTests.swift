@@ -156,7 +156,8 @@ struct ScheduleEditShiftPastWindowTests {
             role: MemberRole.child.rawValue,
             gender: "Boy",
             isBorn: true,
-            birthDate: Date.fromISODateString("2026-02-15")
+            birthDate: Date.fromISODateString("2026-02-15"),
+            birthCivilDate: "2026-02-15"
         ))
         store.todos = [target]
 

@@ -68,6 +68,7 @@ func makeMember(
             gender: "Boy",
             isBorn: true,
             birthDate: Date(timeIntervalSince1970: 1_700_000_000),
+            birthCivilDate: "2023-11-14",
             archivedAt: archivedAt,
             userId: userId
         )
