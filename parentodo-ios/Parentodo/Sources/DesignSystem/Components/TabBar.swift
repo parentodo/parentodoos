@@ -48,6 +48,9 @@ struct DSTabBar<Tab: DSTabItem>: View {
                 .frame(width: DSControlHeight.iconCell, height: DSControlHeight.iconCell)
                 .opacity(isSelected ? 1 : DSOpacity.tabInactive)
                 .dsMinimumHitArea()
+                // A symbol carries its own traits (checkmark.circle reads as selected), and the
+                // button merges them, so the icon is hidden and the button states selection alone.
+                .accessibilityHidden(true)
         }
         .buttonStyle(DSFlatButtonStyle())
         .accessibilityLabel(tab.accessibilityLabel)

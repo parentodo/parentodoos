@@ -33,6 +33,7 @@ struct StatusDue {
 extension UserFlowUITests {
     func assertStatusAfterCompletion() {
         require(app.buttons["tab-status"], id: "tab-status").tap()
+        assertOnlySelectedTab("tab-status")
         let one = StatusDue(completed: 1, total: 1, percent: 100, memberRows: 1)
         assertStatus(period: .thisMonth, due: one)
         assertStatus(period: .thisWeek, due: one)

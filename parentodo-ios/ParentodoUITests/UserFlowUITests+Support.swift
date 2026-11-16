@@ -12,6 +12,14 @@ extension UserFlowUITests {
         return element
     }
 
+    /// VoiceOver reads a tab as selected from its trait, so only the current tab may carry it.
+    func assertOnlySelectedTab(_ current: String) {
+        for id in ["tab-home", "tab-guides", "tab-status", "tab-settings"] {
+            let tab = require(app.buttons[id], id: id)
+            XCTAssertEqual(tab.isSelected, id == current, "Only \(current) may read as selected, got \(id)")
+        }
+    }
+
     func homeRow(containingTitle title: String) -> XCUIElement {
         let row = app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "todo-row-", title)

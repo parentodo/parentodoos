@@ -8,6 +8,7 @@ final class UserFlowUITests: LoginUITestBase {
     func testSignupOnboardingGuideThenTodoLifecycle() throws {
         try completeOnboardingToHome()
         assertGuideTodosVisibleOnHome()
+        assertOnlySelectedTab("tab-home")
 
         let row = try firstEnabledRow()
         let resting = settledFrame(of: row)
