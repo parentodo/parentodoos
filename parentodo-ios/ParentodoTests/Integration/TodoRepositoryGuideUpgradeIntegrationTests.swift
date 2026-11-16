@@ -16,7 +16,12 @@ struct TodoRepositoryGuideUpgradeIntegrationTests {
     @Test("approveGuideUpgrade finalizes the subscription and the authoritative listener")
     @MainActor
     func approvedGuideUpgradeReachesAuthoritativeListener() async throws {
-        let fixture = try await AuthenticatedFamilyFixture.make(prefix: "guide-upgrade", includeChild: true)
+        // A civil birth date: windows come from the date the device shows (ADR 0002), so an instant
+        // would land on a different day in each host time zone.
+        let birthDate = try #require(Date.fromISODateString("2024-01-01"))
+        let fixture = try await AuthenticatedFamilyFixture.make(
+            prefix: "guide-upgrade", includeChild: true, childBirthDate: birthDate
+        )
         defer { fixture.signOut() }
         let familyId = fixture.familyId
         let familyRef = UserRepository.firestoreDB.collection("family").document(familyId)
@@ -33,7 +38,7 @@ struct TodoRepositoryGuideUpgradeIntegrationTests {
             familyId: familyId,
             guide: guide,
             memberId: childId,
-            anchorDate: Date(timeIntervalSince1970: 1_704_067_200),
+            anchorDate: birthDate,
             actorMemberId: parentId
         )
         try await drainUpgradeOperations(repo: repo, familyId: familyId)
@@ -66,6 +71,9 @@ struct TodoRepositoryGuideUpgradeIntegrationTests {
         )
         #expect(record.pendingUpgradeTo == 2)
         let beforeApproval = try await repo.fetchTodos(familyId: familyId)
+        let movedBefore = try #require(beforeApproval.first { $0.id == todoIds[0] })
+        #expect(movedBefore.windowStart == "2024-01-08")
+        #expect(movedBefore.windowEnd == "2024-01-14")
         let doneBefore = try #require(beforeApproval.first { $0.id == todoIds[1] })
         let pinnedBefore = try #require(beforeApproval.first { $0.id == todoIds[2] })
 
@@ -100,7 +108,7 @@ struct TodoRepositoryGuideUpgradeIntegrationTests {
         let moved = try #require(snapshot.first { $0.id == todoIds[0] })
         #expect(moved.guideVersion == 2)
         #expect(moved.windowStart == "2024-01-11")
-        #expect(moved.windowEnd == "2024-01-18")
+        #expect(moved.windowEnd == "2024-01-17")
         #expect(moved.subjectMemberIdOverride == childId)
         let doneRow = try #require(snapshot.first { $0.id == todoIds[1] })
         #expect(doneRow.guideVersion == 1)
