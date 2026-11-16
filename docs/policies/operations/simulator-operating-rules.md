@@ -82,9 +82,33 @@ Save Screen 버튼이 활성 상태여야 통과한다. 창 목록의 창 이름
   `prepare <udid>`는 대상 외에 부팅된 기기가 `MAX_BOOTED` 미만이면 통과한다. 그래서 두 번째 부팅 기기는 더 이상 UI 준비를 막지 않고, 세 번째는 거절한다. 어떤 기기도 내리지 않는다.
 - 동시 UI 실행마다 자기 빌드 슬롯 오프셋을 가진다. 에뮬레이터 스위트도 오프셋별로 따로 띄운다.
   UI 테스트가 시작할 때 Auth·Firestore 데이터를 모두 지우기 때문이다. 상태 디렉터리는 `PARENTODO_EMULATOR_PORT_OFFSET`이 있으면 `/tmp/parentodo-emulators-<slug>-o<offset>`이다.
+- 오프셋은 `scripts/build/build-slot.sh run`이 임대한 값만 쓴다. 손으로 정한 값(예: 370)은 `emulator-lib.sh`의 `require_live_lease`가 거절한다. `~/.local/bin/buildslot`은 mkdir 잠금일 뿐 오프셋을 임대하지 않는다.
+- 오프셋은 Auth·Firestore·Functions·UI 포트뿐 아니라 hub(6400+), logging(6900+), eventarc(7400+), tasks(9600+), Firestore websocket(5500+)에도 붙는다. Firebase 기본값(4400, 4500, 9299, 9499, 9150)을 두 스위트가 같이 쓰면, 동시에 띄울 때 eventarc 9299가 겹쳐 두 번째 스위트가 죽는다(2026-11-15 확인). 오프셋 10..400 범위에서 어떤 두 오프셋도 포트를 공유하지 않는다는 것을 `scripts/dev/emulator-lib.test.js`가 검사한다.
+- `xcodebuild-test.sh`는 에뮬레이터를 띄우지 않는다. 에뮬레이터가 없으면 테스트가 `Could not connect to the server`(127.0.0.1:9099+오프셋)로 실패하는데, 이것은 테스트 실패가 아니라 blocked다.
 - Keychain 초기화는 자기 `$SIMULATOR_ID`에서만 일어나므로 다른 기기에 영향이 없다.
 - 보이는 화면 검사(`check-ui-simulator-viewer.swift`)는 하드코딩된 이름이 아니라 대상 기기 이름(예: `Pool iPhone 12 A`)을 받는다.
-- Simulator.app을 활성화하는 것만으로는 두 번째 부팅 기기에 창이 생기지 않는다(2026-11-15 확인: `Pool iPhone 12 A`가 부팅돼 있어도 창이 없어 검사가 거절). 그래서 `open-simulator-gui.sh <udid>`가 Simulator의 File > Open Simulator > <기기 이름> 메뉴로 그 기기의 창을 연다. `open --args -CurrentDeviceUDID`는 앱을 새로 띄울 때만 적용되므로 이미 떠 있는 Simulator에는 효과가 없다. `ui-test-simulator.js prepare`는 이 스크립트에 UDID를 넘기고, 보이는 화면 검사가 통과할 때까지 2초 간격으로 최대 30번 다시 확인한 뒤에야 테스트로 넘어간다. 동시 UI 실행 두 개는 각자 자기 기기의 창을 연다.
+- Simulator.app을 활성화하는 것만으로는 두 번째 부팅 기기에 창이 생기지 않는다(2026-11-15 확인: `Pool iPhone 12 A`가 부팅돼 있어도 창이 없어 검사가 거절). 그래서 `open-simulator-gui.sh <udid>`가 Simulator의 File > Open Simulator > <기기 이름> 메뉴로 그 기기의 창을 연다. `open --args -CurrentDeviceUDID`는 앱을 새로 띄울 때만 적용되므로 이미 떠 있는 Simulator에는 효과가 없다.
+- Simulator.app은 자기가 실행 중일 때 부팅된 기기에만 창을 만든다. Simulator.app보다 먼저(예: `simctl boot`로) 부팅된 기기는 메뉴로 열어도 창이 생기지 않는다(imac에서 확인). 그래서 `ui-test-simulator.js prepare`는 창을 연 뒤 보이는 화면 검사를 2초 간격으로 10번 확인하고, 그래도 실패하면 대상 기기만 `simctl shutdown` + `simctl boot`으로 다시 부팅하고(`[ui-tests] <기기> has no visible window; rebooting it` 출력) 창을 다시 연 뒤 최대 30번 더 확인한다. 다른 기기는 건드리지 않는다. 호출자가 그 기기의 잠금을 쥐고 있으므로 다시 부팅해도 안전하다.
+
+### 두 UI 실행을 동시에 돌리는 절차
+
+1. UI 스킴을 한 번 빌드한다: `~/.local/bin/buildslot scripts/build/xcodebuild-test.sh build -derivedDataPath <dd> -destination 'platform=iOS Simulator,id=<아무 iPhone 12 UDID>' -scheme ParentodoUITests`
+2. 실행마다 아래 명령을 따로 띄운다. `simpool`이 비어 있는 iPhone 12 타입 기기 하나를 잠그고 `{SIM}`을 그 UDID로 바꾼다. `simlock`은 쓰지 않는다. `simlock`은 모든 풀 기기를 잠그고 내리므로 동시 실행이 불가능하다.
+
+   ```
+   ~/.local/bin/simpool env PARENTODO_SIMULATOR_ID={SIM} ~/.local/bin/buildslot \
+     scripts/build/build-slot.sh run --keep-derived-data -- bash -c '
+       source scripts/dev/emulator-lib.sh
+       start_or_reuse_emulators "$PWD" || exit 9
+       trap cleanup_emulators EXIT
+       scripts/build/xcodebuild-test.sh test -derivedDataPath <dd> \
+         -destination "platform=iOS Simulator,id=$PARENTODO_SIMULATOR_ID" \
+         -only-testing:ParentodoUITests/<Suite>/<test>'
+   ```
+
+   `build-slot.sh run`이 오프셋을 임대하고 `PARENTODO_EMULATOR_PORT_OFFSET`·`BUILD_SLOT`을 넘긴다. `XCODEBUILD_DERIVED_DATA_PATH`는 공유 `<dd>`로 지정하지 않는다. 먼저 끝난 실행의 해제가 다른 실행이 쓰는 DerivedData를 보고 거절(exit 5)하기 때문이다. 해제할 때 그 슬롯의 기기는 내려간다.
+3. 두 실행은 각자 `RUN_DIR`·`Result.xcresult`를 따로 만든다. 출력의 `RESULT_BUNDLE=`로 확인한다.
+4. 인텔 Mac에서 다른 레인이 컴파일하는 중(부하 30 이상)에는 에뮬레이터가 60초 안에 뜨지 않을 수 있다(`Emulators did not start within 60s`). 이 경우도 blocked이며, 컴파일이 끝난 뒤 다시 돌린다.
 
 ## 종료 코드
 

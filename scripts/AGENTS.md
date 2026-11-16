@@ -45,6 +45,7 @@
   - `test` 는 그 `.xctestrun` 으로 `test-without-building` 을 실행한다. 기록이 없거나, worktree·HEAD·소스 digest 가 다르거나, 실행 중에 빌드가 바뀌면 **exit 6** (`STALE=<항목>`)으로 멈춘다. 오래된 빌드로 초록이 나오지 않게 하기 위한 거절이다. 같은 DerivedData 에 살아 있는 빌드가 있으면 exit 3, 다른 `test` 실행과는 함께 돈다.
   - `test` 실행마다 `RUN_DIR`(로그 `xcodebuild.log`, `Result.xcresult`)과 `.xctestrun` 복사본을 따로 만든다. `PARENTODO_EMULATOR_PORT_OFFSET`(build-slot 이 준 값)은 이 복사본의 환경 변수로 들어가므로 동시 실행이 서로의 에뮬레이터를 부르지 않는다. `KEY=VALUE` 빌드 설정은 테스트 시점에 효과가 없으므로 `test` 가 exit 2 로 거절한다. 빌드 설정은 `build` 에 준다.
   - 단계 없는 기존 호출(빌드+테스트 한 번)은 그대로 동작하고, 같은 DerivedData 의 build-once 기록을 지운다.
+  - UI 테스트(`-scheme ParentodoUITests` 로 build)는 iPhone 12 타입 기기 둘에서 동시에 하나씩 돌 수 있다. `simlock` 대신 `simpool` + `build-slot.sh run`(오프셋 임대) + `start_or_reuse_emulators` 로 감싼다. `xcodebuild-test.sh` 는 에뮬레이터를 띄우지 않는다. 명령과 이유는 [[policies/operations/simulator-operating-rules]] 의 "두 UI 실행을 동시에 돌리는 절차".
 
 ## 스크립트 테스트
 
