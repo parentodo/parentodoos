@@ -152,10 +152,13 @@ extension DateSelection {
                 [.year, .month],
                 from: endDate
             )
-            return (
-                comps.year ?? currentYear + 1,
-                comps.month ?? currentMonth
+            let guideEnd = (
+                year: comps.year ?? currentYear + 1,
+                month: comps.month ?? currentMonth
             )
+            if (guideEnd.year, guideEnd.month) >= (currentYear, currentMonth) {
+                return guideEnd
+            }
         }
 
         guard let futureDate = calendar.date(

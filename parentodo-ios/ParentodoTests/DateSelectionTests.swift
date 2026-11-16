@@ -156,6 +156,13 @@ import Foundation
         }
     }
 
+    @Test func monthChipsIgnoreAGuideRangeThatEndedBeforeThisMonth() {
+        let ended = DateSelection.monthChips(guideMaxWindowEnd: "2020-01-31", calendar: calendar)
+        let unbounded = DateSelection.monthChips(calendar: calendar)
+        #expect(ended == unbounded)
+        #expect(ended.count == 12)
+    }
+
     // MARK: - DateChipCategory display
 
     @Test func chipDisplayNames() {
