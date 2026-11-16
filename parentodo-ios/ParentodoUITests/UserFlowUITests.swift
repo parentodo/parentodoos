@@ -110,18 +110,21 @@ final class UserFlowUITests: LoginUITestBase {
         try verifyContentsGuidePreviewBoundary()
         closeContentsGuideAssignment()
 
+        let guideCreatesBeforeSave = try guideCreateCount()
         let savedGuide = saveBackToSchoolGuide()
         assertBackToSchoolTodoOnHome(savedGuide, previousTodoIds: [todoId, guideTodoId])
         relaunchOnSameFamily()
         assertSingleBackToSchoolTodoAfterRelaunch(
             savedGuide,
-            previousTodoIds: [todoId, guideTodoId]
+            previousTodoIds: [todoId, guideTodoId],
+            guideCreatesBeforeSave: guideCreatesBeforeSave
         )
 
         unsubscribeBackToSchoolGuide(savedGuide)
         try assertBackToSchoolTodoSurvivesUnsubscribe(savedGuide)
+        let guideCreatesBeforeResubscribe = try guideCreateCount()
         resubscribeBackToSchoolGuide(savedGuide)
-        try assertNoDuplicateBackToSchoolTodos(savedGuide)
+        try assertNoDuplicateBackToSchoolTodos(savedGuide, guideCreatesBeforeResubscribe: guideCreatesBeforeResubscribe)
 
         let overdueSeed = try UITestEmulator.seedOverdueTodos()
         assertRescheduleHandlesOverdueTodo(overdueSeed)

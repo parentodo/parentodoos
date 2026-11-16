@@ -276,8 +276,10 @@ extension UserFlowUITests {
 
     func assertSingleBackToSchoolTodoAfterRelaunch(
         _ guide: BackToSchoolGuideContext,
-        previousTodoIds: [String]
+        previousTodoIds: [String],
+        guideCreatesBeforeSave: Int
     ) {
+        waitForGuideCreates(acknowledged: guideCreatesBeforeSave + 1, context: "relaunch")
         let rowId = "todo-row-\(guide.firstTodoId)"
         let row = homeRow(withRowIdentifier: rowId)
         XCTAssertTrue(row.waitForExistence(timeout: 60), "The saved Guide Todo must survive the relaunch")
@@ -371,9 +373,13 @@ extension UserFlowUITests {
         )
     }
 
-    /// The save confirmation appears only after the resubscribe committed on the
-    /// server, so the server read here sees its result before Home is counted.
-    func assertNoDuplicateBackToSchoolTodos(_ guide: BackToSchoolGuideContext) throws {
+    /// The save confirmation shows once the guideCreate operation is queued, before the
+    /// server applies it, so the counts wait for the server to acknowledge the resubscribe.
+    func assertNoDuplicateBackToSchoolTodos(
+        _ guide: BackToSchoolGuideContext,
+        guideCreatesBeforeResubscribe: Int
+    ) throws {
+        waitForGuideCreates(acknowledged: guideCreatesBeforeResubscribe + 1, context: "resubscribe")
         require(app.buttons["tab-home"], id: "tab-home").tap()
         try assertSingleTodoRow(guide, itemId: guide.firstItemId)
         try assertSingleTodoRow(guide, itemId: guide.lastItemId)
@@ -394,6 +400,26 @@ extension UserFlowUITests {
             [homeCopies, serverCopies],
             [1, 1],
             "Resubscribing must not duplicate \(todoId) (Home copies, pending server copies)"
+        )
+    }
+
+    func guideCreateCount() throws -> Int {
+        try UITestEmulator.operationStates(type: "guideCreate").count
+    }
+
+    /// Waits until the server has acknowledged `expected` guideCreate operations and none is queued.
+    func waitForGuideCreates(acknowledged expected: Int, context: String, timeout: TimeInterval = 60) {
+        let deadline = Date().addingTimeInterval(timeout)
+        var states: [String] = []
+        repeat {
+            states = (try? UITestEmulator.operationStates(type: "guideCreate")) ?? []
+            if states.filter({ $0 == "acknowledged" }).count >= expected, !states.contains("queued") { break }
+            Thread.sleep(forTimeInterval: 0.5)
+        } while Date() < deadline
+        XCTAssertFalse(states.contains("rejected"), "No guideCreate may be rejected (\(context)): \(states)")
+        XCTAssertGreaterThanOrEqual(
+            states.filter { $0 == "acknowledged" }.count, expected,
+            "The server must acknowledge \(expected) guideCreate operations before the \(context) counts: \(states)"
         )
     }
 }

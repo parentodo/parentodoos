@@ -3,8 +3,6 @@ import XCTest
 
 @MainActor
 class LoginUITestBase: XCTestCase {
-
-
     var app: XCUIApplication!
 
     override func setUpWithError() throws {
