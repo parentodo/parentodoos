@@ -131,8 +131,10 @@ extension TodoRepository {
     /// A queued operation can drain days after the user picked a chip. Receipts handle that when
     /// they exist; without one, the resolver rejects an anchor older than two days, so a month
     /// selection refreshes the anchor (same window) and a single-day selection re-anchors to its
-    /// saved civil day. A week selection has no equivalent fresh anchor and is rejected, because a
-    /// retryable failure here would block every later operation in the family's queue.
+    /// saved civil day. A week selection keeps its original anchor while the local day has moved by
+    /// at most one, which stays inside the resolver's two-day window even when the local day leads
+    /// or trails UTC. Later than that it has no fresh anchor and is rejected, because a retryable
+    /// failure here would block every later operation in the family's queue.
     nonisolated static func stabilizedCustomTodoPayload(
         _ payload: TodoCustomTodoCreatePayload,
         now: Date
@@ -144,6 +146,11 @@ extension TodoRepository {
         }
         if selection.kind == .month {
             return reanchored(payload, selection: selection, today: now.isoDateString)
+        }
+        if selection.kind == .thisWeek || selection.kind == .nextWeek,
+           let drift = try? ScheduleShiftService.daysBetween(today, now.isoDateString),
+           abs(drift) <= 1 {
+            return payload
         }
         guard payload.precision == .day, payload.windowStart == payload.windowEnd else { return nil }
         let parts = payload.windowStart.split(separator: "-")
