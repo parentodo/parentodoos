@@ -159,6 +159,29 @@ struct ProjectionFixtureSupport {
         try await patch(collection, document, complete)
     }
 
+    /// A pending family Todo carrying every stored field, so Rules and the client decoder accept it.
+    /// `overrides` replaces any default.
+    func seedPendingTodo(
+        _ todoId: String, updatedBy: String, updatedAt: Date, overrides: [String: Any] = [:]
+    ) async throws {
+        var fields: [String: Any] = [
+            "title": todoId, "subject_kind": SubjectKind.family.rawValue,
+            "subject_member_id": NSNull(), "guide_id": NSNull(), "source_guide_id": NSNull(),
+            "source_guide_item_id": NSNull(), "subscription_id": NSNull(), "guide_version": NSNull(),
+            "anchor_ref": NSNull(), "anchor_offset": NSNull(), "schedule_rule": NSNull(),
+            "shift_intent": ["kind": "none"], "sort_order": 1,
+            "window_start": "2026-11-01", "window_end": "2026-11-01",
+            "precision": Precision.day.rawValue, "status": TodoStatus.pending.rawValue,
+            "memo": NSNull(), "completed_at": NSNull(), "completed_by": NSNull(),
+            "archived_at": NSNull(), "archived_by": NSNull(), "deleted_at": NSNull(),
+            "pending_purge_at": NSNull(), "previous_status": NSNull(), "task_type": NSNull(),
+            "created_at": Timestamp(date: updatedAt), "updated_at": Timestamp(date: updatedAt),
+            "updated_by": updatedBy
+        ]
+        fields.merge(overrides) { _, override in override }
+        try await patch("todos", todoId, fields)
+    }
+
     func patchFamily(_ fields: [String: Any]) async throws {
         try await transport.patch(path: "family/\(familyId)", fields: fields)
     }

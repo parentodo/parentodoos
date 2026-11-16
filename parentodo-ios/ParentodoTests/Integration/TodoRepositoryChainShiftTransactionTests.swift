@@ -203,41 +203,14 @@ struct TodoRepositoryChainShiftTransactionTests {
         let todoId = "custom-\(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(20).lowercased())"
         let updatedAt = Timestamp(date: Date(timeIntervalSince1970: 1_700_000_000))
         let support = try ProjectionFixtureSupport(familyId: fixture.familyId)
-        try await support.patch("todos", todoId, [
+        try await support.seedPendingTodo(todoId, updatedBy: fixture.parentMemberId, updatedAt: updatedAt.dateValue(), overrides: [
             "title": "meet my brother",
-            "subject_kind": SubjectKind.family.rawValue,
-            "subject_member_id": NSNull(),
-            "guide_id": NSNull(),
-            "source_guide_id": NSNull(),
-            "source_guide_item_id": NSNull(),
-            "subscription_id": NSNull(),
-            "guide_version": NSNull(),
-            "anchor_ref": NSNull(),
-            "anchor_offset": NSNull(),
-            "schedule_rule": NSNull(),
             "shift_intent": [
-                "kind": "pinned",
-                "start": "2026-11-01",
-                "end": "2026-11-10",
+                "kind": "pinned", "start": "2026-11-01", "end": "2026-11-10",
                 "precision": Precision.monthPortion.rawValue
             ],
-            "sort_order": 1,
-            "window_start": "2026-11-01",
-            "window_end": "2026-11-10",
-            "precision": Precision.monthPortion.rawValue,
-            "status": TodoStatus.pending.rawValue,
-            "memo": NSNull(),
-            "completed_at": NSNull(),
-            "completed_by": NSNull(),
-            "archived_at": NSNull(),
-            "archived_by": NSNull(),
-            "deleted_at": NSNull(),
-            "pending_purge_at": NSNull(),
-            "previous_status": NSNull(),
-            "task_type": NSNull(),
-            "created_at": updatedAt,
-            "updated_at": updatedAt,
-            "updated_by": fixture.parentMemberId
+            "window_start": "2026-11-01", "window_end": "2026-11-10",
+            "precision": Precision.monthPortion.rawValue
         ])
 
         let api = TodoLifecycleAPIClientRepository()
@@ -275,36 +248,15 @@ struct TodoRepositoryChainShiftTransactionTests {
         let updatedAt = Timestamp(date: Date(timeIntervalSince1970: 1_700_000_000))
         let subscriptionId = "guide-solo__\(fixture.parentMemberId)"
         let support = try ProjectionFixtureSupport(familyId: fixture.familyId)
-        try await support.patch("todos", todoId, [
+        try await support.seedPendingTodo(todoId, updatedBy: fixture.parentMemberId, updatedAt: updatedAt.dateValue(), overrides: [
             "title": "solo shift",
-            "subject_kind": SubjectKind.member.rawValue,
-            "subject_member_id": fixture.parentMemberId,
-            "guide_id": "guide-solo",
-            "source_guide_id": "guide-solo",
-            "source_guide_item_id": "item-1",
-            "subscription_id": subscriptionId,
-            "guide_version": 1,
+            "subject_kind": SubjectKind.member.rawValue, "subject_member_id": fixture.parentMemberId,
+            "guide_id": "guide-solo", "source_guide_id": "guide-solo", "source_guide_item_id": "item-1",
+            "subscription_id": subscriptionId, "guide_version": 1,
             "anchor_ref": ["kind": AnchorKind.birthDate.rawValue, "owner_member_id": fixture.parentMemberId],
             "anchor_offset": ["day": 3],
-            "schedule_rule": NSNull(),
             "shift_intent": ["kind": "relativeOffset", "offset": ["day": 3]],
-            "sort_order": 1,
-            "window_start": "2026-04-13",
-            "window_end": "2026-04-13",
-            "precision": Precision.day.rawValue,
-            "status": TodoStatus.pending.rawValue,
-            "memo": NSNull(),
-            "completed_at": NSNull(),
-            "completed_by": NSNull(),
-            "archived_at": NSNull(),
-            "archived_by": NSNull(),
-            "deleted_at": NSNull(),
-            "pending_purge_at": NSNull(),
-            "previous_status": NSNull(),
-            "task_type": NSNull(),
-            "created_at": updatedAt,
-            "updated_at": updatedAt,
-            "updated_by": fixture.parentMemberId,
+            "window_start": "2026-04-13", "window_end": "2026-04-13"
         ])
 
         let api = TodoLifecycleAPIClientRepository()
@@ -370,25 +322,12 @@ struct TodoRepositoryChainShiftTransactionTests {
 }
 
 /// Rules accept a queued scheduleShift only when its target Todo exists, so the drain tests
-/// seed each target as a pending family Todo. The recording API never reads them.
+/// seed each target. The recording API never reads them.
 @MainActor
 private func seedShiftTargets(_ fixture: AuthenticatedFamilyFixture, _ todoIds: [String]) async throws {
     let support = try ProjectionFixtureSupport(familyId: fixture.familyId)
-    let updatedAt = Timestamp(date: Date(timeIntervalSince1970: 1))
     for todoId in todoIds {
-        try await support.patch("todos", todoId, [
-            "title": todoId, "subject_kind": SubjectKind.family.rawValue,
-            "subject_member_id": NSNull(), "guide_id": NSNull(), "source_guide_id": NSNull(),
-            "source_guide_item_id": NSNull(), "subscription_id": NSNull(), "guide_version": NSNull(),
-            "anchor_ref": NSNull(), "anchor_offset": NSNull(), "schedule_rule": NSNull(),
-            "shift_intent": ["kind": "none"], "sort_order": 1,
-            "window_start": "2026-11-01", "window_end": "2026-11-01",
-            "precision": Precision.day.rawValue, "status": TodoStatus.pending.rawValue,
-            "memo": NSNull(), "completed_at": NSNull(), "completed_by": NSNull(),
-            "archived_at": NSNull(), "archived_by": NSNull(), "deleted_at": NSNull(),
-            "pending_purge_at": NSNull(), "previous_status": NSNull(), "task_type": NSNull(),
-            "created_at": updatedAt, "updated_at": updatedAt, "updated_by": fixture.parentMemberId
-        ])
+        try await support.seedPendingTodo(todoId, updatedBy: fixture.parentMemberId, updatedAt: Date(timeIntervalSince1970: 1))
     }
 }
 
