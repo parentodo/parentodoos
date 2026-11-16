@@ -388,6 +388,16 @@ test("fails when a named Image is neither hidden from nor labelled for VoiceOver
   assert.match(output, /3 problem/);
 });
 
+test("skips the VoiceOver image rule only in a file that is entirely #if DEBUG", (t) => {
+  const debugOnly = ["#if DEBUG", 'Image(systemName: "house.fill")', "#endif", ""].join("\n");
+  assert.equal(run(fixture(t, { swift: debugOnly })).code, 0);
+
+  const mixed = ['Image(systemName: "house.fill")', "#if DEBUG", "EmptyView()", "#endif"].join("\n");
+  const { code, output } = run(fixture(t, { swift: mixed }));
+  assert.equal(code, 1);
+  assert.match(output, /View\.swift:1: Image\(systemName: "house\.fill"\) has no accessibilityHidden/);
+});
+
 test("fails when a ContentUnavailableView reads its symbol by name", (t) => {
   const swift = [
     'ContentUnavailableView("Empty", systemImage: "archivebox")',

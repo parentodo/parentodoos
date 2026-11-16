@@ -83,6 +83,7 @@ const USER_TEXT_FILES = [
   "App/OpenParentodoIntent.swift",
   "App/ParentodoAppShortcuts.swift",
   "Store/FamilyDataStoreActor.swift",
+  "Store/GuideFailureCopy.swift",
   "Store/FamilyDataStoreCustomTodoCreation.swift",
   "Store/FamilyDataStore+GuideCreation.swift",
   "Repositories/TodoLifecycleAPIClientRepository.swift",
@@ -102,17 +103,23 @@ const NEVER_THROWN = "legacy error type kept for a type reference; nothing throw
 const KEYED_FALLBACKS = [
   ...[
     ["store.custom_todo.error.save_failed", "The Todo could not be saved."],
-    ["store.guide.error.stale", "The Guide was not added because the family data changed."],
-    ["store.guide.error.invalid_request", "The Guide could not be added."],
-    ["store.guide.error.permission_denied", "The Guide was not added because permission was denied."],
-    ["store.guide.error.not_found", "The Guide could not be added because its data is no longer available."],
-    ["store.guide.error.unauthenticated", "The Guide was not added because you are signed out."],
     ["store.todo.error.stale", "The Todo was not saved because the family data changed."],
     ["store.todo.error.invalid_request", "The Todo could not be saved."],
     ["store.todo.error.permission_denied", "The Todo was not saved because permission was denied."],
     ["store.todo.error.not_found", "The Todo could not be saved because it is no longer available."],
     ["store.todo.error.unauthenticated", "The Todo was not saved because you are signed out."],
   ].map(([key, literal]) => ({ file: "Store/FamilyDataStoreActor.swift", literal, key: `Family/${key}` })),
+  ...[
+    ["added", "add"],
+    ["removed", "remove", "guide_unsubscribe"],
+    ["upgraded", "upgrade", "guide_upgrade"],
+  ].flatMap(([past, verb, prefix = "guide"]) => [
+    ["stale", `The Guide was not ${past} because the family data changed.`],
+    ["invalid_request", `The Guide could not be ${past}.`],
+    ["permission_denied", `The Guide was not ${past} because permission was denied.`],
+    ["not_found", `The Guide could not be ${past} because its data is no longer available.`],
+    ["unauthenticated", `The Guide was not ${past} because you are signed out.`],
+  ].map(([code, literal]) => ({ file: "Store/GuideFailureCopy.swift", literal, key: `Family/store.${prefix}.error.${code}` }))),
   ...[
     ["solo_relative.title", "Move only this Todo"],
     ["solo_pinned.title", "Pin only this Todo"],
@@ -593,6 +600,11 @@ function closingBrace(code, open) {
 // is hidden or labelled, and in a ja or ko run that name is English.
 const NAMED_IMAGE = /\bImage\(\s*(?!uiImage:|decorative:)/g;
 
+// A file wrapped whole in #if DEBUG (the DS catalog) never ships, so no VoiceOver user meets it.
+function isDebugOnly(text) {
+  return /^\s*#if DEBUG\b/.test(text) && /#endif\s*$/.test(text);
+}
+
 function checkImageLabels({ where, text, lexed, problems }) {
   const { code } = lexed;
   NAMED_IMAGE.lastIndex = 0;
@@ -676,7 +688,7 @@ function checkCallSites(root, tables, problems, { userTextFiles, allowlist }) {
     }
     const lexed = lexSwift(text);
     const reported = checkLocalizedCalls({ where, text, lexed, tables, allKeys, used, problems });
-    checkImageLabels({ where, text, lexed, problems });
+    if (!isDebugOnly(text)) checkImageLabels({ where, text, lexed, problems });
     if (pending.delete(relative)) {
       checkBareLiterals({ relative, where, lexed, reported, siriKeys, allowlist: allowed, problems });
     }
