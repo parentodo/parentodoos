@@ -167,6 +167,7 @@ struct ScheduleStepperButton: View {
                         .fill(DSColor.fillMuted)
                 )
                 .contentShape(RoundedRectangle(cornerRadius: DSRadius.tagLarge))
+                .accessibilityHidden(true)
         }
         .accessibilityIdentifier(identifier)
     }

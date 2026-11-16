@@ -120,6 +120,7 @@ struct TodoExpansionPanelView: View {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundColor(DSColor.inkOnPrimary)
                         .transition(.scale)
+                        .accessibilityHidden(true)
                 }
                 Text(AppStrings.home("home.lifecycle.complete", defaultValue: "Complete"))
                     .font(.zenMaru(DSFont.body, relativeTo: .headline))

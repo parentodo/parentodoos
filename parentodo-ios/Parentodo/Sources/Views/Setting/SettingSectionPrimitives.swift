@@ -73,6 +73,7 @@ struct SettingAddPillButton: View {
                     height: SettingSectionLayout.addButtonSide
                 )
                 .background(Circle().fill(DSColor.fillPrimary))
+                .accessibilityHidden(true)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityLabel)
@@ -125,6 +126,7 @@ struct SettingOrderButton: View {
                     width: SettingSectionLayout.orderButtonSide,
                     height: SettingSectionLayout.orderButtonSide
                 )
+                .accessibilityHidden(true)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityLabel)

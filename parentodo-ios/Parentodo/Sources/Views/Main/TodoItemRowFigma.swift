@@ -103,6 +103,7 @@ struct TodoItemRowFigma: View {
                 Image(systemName: "checkmark")
                     .symbolFont(12, weight: .bold)
                     .foregroundStyle(.white)
+                    .accessibilityHidden(true)
             }
         }
         .frame(width: HomeViewLayout.selectionCircleSize, height: HomeViewLayout.selectionCircleSize)

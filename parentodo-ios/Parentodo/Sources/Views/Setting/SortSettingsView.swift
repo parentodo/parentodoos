@@ -23,6 +23,7 @@ struct SortSettingsView: View {
                                 if option.key == selectedSortKey {
                                     Image(systemName: "checkmark")
                                         .foregroundColor(DSColor.iconPrimary)
+                                        .accessibilityHidden(true)
                                 }
                             }
                             .contentShape(Rectangle())

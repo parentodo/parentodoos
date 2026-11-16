@@ -160,6 +160,7 @@ struct GuideImageView: View {
                 .frame(width: size, height: size)
                 .background(DSColor.fillPrimary.opacity(0.3))
                 .clipShape(RoundedRectangle(cornerRadius: DSRadius.thumbL))
+                .accessibilityHidden(true)
         }
     }
 }

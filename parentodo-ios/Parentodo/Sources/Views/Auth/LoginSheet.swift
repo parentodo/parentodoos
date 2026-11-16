@@ -93,6 +93,7 @@ struct LoginSheet: View {
                         .resizable()
                         .scaledToFit()
                         .frame(width: providerIconSize, height: providerIconSize)
+                        .accessibilityHidden(true)
                     Text(AppStrings.auth("auth.google.sign_in", defaultValue: "Sign in with Google"))
                         .font(.system(size: providerLabelSize, weight: .medium))
                         .multilineTextAlignment(.center)

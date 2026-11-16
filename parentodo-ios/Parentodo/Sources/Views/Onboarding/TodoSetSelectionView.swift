@@ -201,6 +201,7 @@ private extension GuideSelectionView {
                         height: OnboardingLayout.touchTarget
                     )
                     .contentShape(Rectangle())
+                    .accessibilityHidden(true)
             }
             .disabled(isCompleting)
             .accessibilityIdentifier("onboarding-back")

@@ -182,6 +182,7 @@ struct OnboardingSecondaryActionButton: View {
             HStack(spacing: DSSpacing.space8) {
                 if let systemImage {
                     Image(systemName: systemImage)
+                        .accessibilityHidden(true)
                 }
                 Text(title)
                     .font(.zenMaru(DSFont.body, relativeTo: .body))
@@ -227,6 +228,7 @@ struct OnboardingInlineError: View {
                 .fixedSize(horizontal: false, vertical: true)
         } icon: {
             Image(systemName: "exclamationmark.circle.fill")
+                .accessibilityHidden(true)
         }
         .foregroundStyle(DSColor.inkAccent)
         .frame(maxWidth: .infinity, alignment: .leading)

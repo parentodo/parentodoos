@@ -131,6 +131,7 @@ private struct FamilyCard: View {
                         Image(systemName: "person.2.fill")
                             .font(.system(size: 26))
                             .foregroundColor(isSelected ? DSColor.inkOnPrimary : DSColor.inkAccent)
+                            .accessibilityHidden(true)
                     }
                     if isSelected {
                         Circle()

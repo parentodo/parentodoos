@@ -28,6 +28,7 @@ struct FilterView: View {
                     Image(systemName: "checkmark.circle.fill")
                         .symbolFont(24)
                         .foregroundColor(DSColor.fillPrimary)
+                        .accessibilityHidden(true)
                 }
                 .accessibilityLabel(AppStrings.home("filter.apply", defaultValue: "Apply filters"))
                 .accessibilityIdentifier("filter-apply")
@@ -71,6 +72,7 @@ struct FilterView: View {
                                 .symbolFont(20)
                                 .foregroundColor(.gray)
                                 .frame(width: 32, height: 32)
+                                .accessibilityHidden(true)
                         },
                         title: AppStrings.home("filter.others", defaultValue: "Others"),
                         isSelected: includesUnguided,
@@ -120,6 +122,7 @@ struct FilterRow<Icon: View>: View {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .symbolFont(22)
                     .foregroundColor(isSelected ? DSColor.iconPrimary : .gray.opacity(0.3))
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, DSSpacing.space20)
             .padding(.vertical, DSSpacing.space12)

@@ -36,14 +36,19 @@ struct ArchivedTodosView: View {
     @ViewBuilder
     private var content: some View {
         if store.archivedTodos.isEmpty {
-            ContentUnavailableView(
-                AppStrings.common("archived.empty.title", defaultValue: "No archived todos"),
-                systemImage: "archivebox",
-                description: Text(AppStrings.common(
+            ContentUnavailableView {
+                Label {
+                    Text(AppStrings.common("archived.empty.title", defaultValue: "No archived todos"))
+                } icon: {
+                    Image(systemName: "archivebox")
+                        .accessibilityHidden(true)
+                }
+            } description: {
+                Text(AppStrings.common(
                     "archived.empty.description",
                     defaultValue: "Todos you archive appear here and can be restored.")
                 )
-            )
+            }
         } else {
             List(store.archivedTodos) { todo in
                 archivedRow(todo)

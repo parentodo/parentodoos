@@ -68,6 +68,7 @@ struct PortionChip: View {
                 if portion == .specificDate {
                     Image(systemName: "calendar")
                         .symbolFont(12)
+                        .accessibilityHidden(true)
                 }
                 Text(portion.rawValue)
                     .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
