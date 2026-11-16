@@ -71,6 +71,20 @@ Save Screen 버튼이 활성 상태여야 통과한다. 창 목록의 창 이름
 읽히는데 Intel 빌드 Mac에는 그 권한이 없어서, 대체 경로는 창 이름을 비교하지 않는다.
 그래서 대체 경로에서는 창이 다른 데스크톱(Space)에 있어도 통과한다.
 
+## UI 테스트 동시 실행 (2026-11-15)
+
+각 Mac에는 iPhone 12 타입 시뮬레이터가 둘 있다(`iPhone 12`, `Pool iPhone 12 A`).
+
+- UI 테스트는 두 기기 중 어느 쪽에서든 UDID로 지정하면 돌릴 수 있다.
+  `ui-test-simulator.js`는 `deviceTypeIdentifier`가 iPhone-12인 사용 가능한 기기만 받아들인다.
+  다른 기기 타입이나 없는 UDID는 종료 코드 2로 거절한다. UDID 없는 `select`는 이름이 정확히 `iPhone 12`인 기기 하나만 고른다.
+- 동시에 최대 두 개까지 돌린다. 시뮬레이터마다 하나씩이고, 상한은 `sim-guard.sh`의 `MAX_BOOTED=2`가 정한다.
+  `prepare <udid>`는 대상 외에 부팅된 기기가 `MAX_BOOTED` 미만이면 통과한다. 그래서 두 번째 부팅 기기는 더 이상 UI 준비를 막지 않고, 세 번째는 거절한다. 어떤 기기도 내리지 않는다.
+- 동시 UI 실행마다 자기 빌드 슬롯 오프셋을 가진다. 에뮬레이터 스위트도 오프셋별로 따로 띄운다.
+  UI 테스트가 시작할 때 Auth·Firestore 데이터를 모두 지우기 때문이다. 상태 디렉터리는 `PARENTODO_EMULATOR_PORT_OFFSET`이 있으면 `/tmp/parentodo-emulators-<slug>-o<offset>`이다.
+- Keychain 초기화는 자기 `$SIMULATOR_ID`에서만 일어나므로 다른 기기에 영향이 없다.
+- 보이는 화면 검사(`check-ui-simulator-viewer.swift`)는 하드코딩된 이름이 아니라 대상 기기 이름(예: `Pool iPhone 12 A`)을 받는다.
+
 ## 종료 코드
 
 | 코드 | 의미 |

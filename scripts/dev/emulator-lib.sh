@@ -83,25 +83,30 @@ _emu_init_scope() {
   local repo_dir="$1"
   [ "$_EMU_SCOPE_READY" = true ] && return 0
   EMU_SLUG=$(_emu_worktree_slug "$repo_dir")
-  EMU_STATE_DIR="/tmp/parentodo-emulators-$EMU_SLUG"
+  # A build slot reserves its offset for the whole run; the UI tests dial it too,
+  # so the emulator must use exactly this offset instead of choosing its own.
+  # UI tests wipe Auth and Firestore at start, so each slot offset gets its own
+  # suite and state dir. Without a reserved offset the paths stay per worktree.
+  local scope="$EMU_SLUG"
+  if [ -n "${PARENTODO_EMULATOR_PORT_OFFSET:-}" ]; then
+    case "$PARENTODO_EMULATOR_PORT_OFFSET" in
+      *[!0-9]*)
+        _emu_log "ERROR: PARENTODO_EMULATOR_PORT_OFFSET must be a non-negative integer: $PARENTODO_EMULATOR_PORT_OFFSET"
+        return 1
+        ;;
+    esac
+    EMU_PORT_OFFSET="$PARENTODO_EMULATOR_PORT_OFFSET"
+    scope="$EMU_SLUG-o$EMU_PORT_OFFSET"
+  fi
+  EMU_STATE_DIR="/tmp/parentodo-emulators-$scope"
   EMU_LOCK_DIR="$EMU_STATE_DIR.lock"
   EMU_PID_FILE="$EMU_STATE_DIR/emu.pid"
   EMU_OWNER_FILE="$EMU_STATE_DIR/owner"
   EMU_REPO_FILE="$EMU_STATE_DIR/repo"
   EMU_CONFIG_FILE="$EMU_STATE_DIR/config"
   EMU_LOG_FILE="$EMU_STATE_DIR/emulators.log"
-  EMU_FIREBASE_CONFIG="$repo_dir/.firebase-emulators.$EMU_SLUG.json"
-  if [ -n "${PARENTODO_EMULATOR_PORT_OFFSET:-}" ]; then
-    # A build slot reserves this offset for the whole run; the UI tests dial it too,
-    # so the emulator must use exactly this offset instead of choosing its own.
-    case "$PARENTODO_EMULATOR_PORT_OFFSET" in
-      ''|*[!0-9]*)
-        _emu_log "ERROR: PARENTODO_EMULATOR_PORT_OFFSET must be a non-negative integer: $PARENTODO_EMULATOR_PORT_OFFSET"
-        return 1
-        ;;
-    esac
-    EMU_PORT_OFFSET="$PARENTODO_EMULATOR_PORT_OFFSET"
-  else
+  EMU_FIREBASE_CONFIG="$repo_dir/.firebase-emulators.$scope.json"
+  if [ -z "${PARENTODO_EMULATOR_PORT_OFFSET:-}" ]; then
     EMU_PORT_OFFSET=$(_emu_choose_offset)
   fi
   _emu_apply_ports
