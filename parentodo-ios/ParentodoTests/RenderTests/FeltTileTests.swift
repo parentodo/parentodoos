@@ -9,9 +9,9 @@ private let white = FeltRGBA(red: 0xFF, green: 0xFF, blue: 0xFF, alpha: 0xFF)
 private let cardShadow = FeltShadowKey(color: FeltRGBA(red: 0x4B, green: 0x4B, blue: 0x4B, alpha: 0x29),
                                        xPx: 0, yPx: 8, blurPx: 40, spreadPx: 0)
 
-private func key(fill: FeltRGBA = pink, radius: Int, brush: Int, scale: Int = 2, width: Int, height: Int,
+private func key(fill: FeltRGBA? = pink, radius: Int, brush: Int, scale: Int = 2, width: Int, height: Int,
                  shadow: FeltShadowKey? = nil) -> FeltTileKey {
-    FeltTileKey(fill: fill, radiusPx: radius, brushPx: brush, scale: scale,
+    FeltTileKey(fill: fill, edge: fill ?? pink, radii: FeltCornerRadii(uniform: radius), brushPx: brush, scale: scale,
                 nodeWidthPx: width, nodeHeightPx: height, shadow: shadow)
 }
 
@@ -73,7 +73,7 @@ struct FeltTileGeometryTests {
 
     @Test("grain opacity falls monotonically from solid to the outer limit")
     func grainOpacityFades() {
-        let samples = stride(from: 0.0, through: 1.0, by: 0.1).map { FeltGeometry.grainOpacity(atDepth: $0) }
+        let samples = stride(from: 0.0, through: 1.0, by: 0.1).map { FeltBrushProfile.profile(for: .oi).grainOpacity(atDepth: $0) }
         #expect(samples.first == 1 && samples.last == 0)
         #expect(zip(samples, samples.dropFirst()).allSatisfy { $0 >= $1 })
     }

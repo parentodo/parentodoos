@@ -30,16 +30,37 @@ public struct FeltSurface: Equatable, Sendable {
     public enum Shape: Equatable, Sendable {
         case capsule
         case rounded(CGFloat)
+        /// Leading and trailing corners follow the layout direction.
+        case uneven(RectangleCornerRadii)
     }
 
-    public var color: Color
+    /// The Figma scatter brushes (design-system-spec §2). Only `oi` is calibrated against PNGs.
+    public enum Brush: Equatable, Sendable, CaseIterable {
+        case oi
+        case witchHouse
+        case shoegaze
+    }
+
+    /// nil leaves the node interior untouched.
+    public var fill: Color?
+    public var edge: Color
     public var shape: Shape
+    public var brush: Brush
     public var brushWidth: CGFloat
     public var shadow: FeltShadow?
 
-    public init(color: Color, shape: Shape, brushWidth: CGFloat, shadow: FeltShadow? = nil) {
-        self.color = color
+    /// Filled surface: the edge has the fill color.
+    public init(color: Color, shape: Shape, brushWidth: CGFloat, brush: Brush = .oi, shadow: FeltShadow? = nil) {
+        self.init(fill: color, edge: color, shape: shape, brushWidth: brushWidth, brush: brush, shadow: shadow)
+    }
+
+    /// Outline or two-tone surface.
+    public init(fill: Color?, edge: Color, shape: Shape, brushWidth: CGFloat, brush: Brush = .oi,
+                shadow: FeltShadow? = nil) {
+        self.fill = fill
+        self.edge = edge
         self.shape = shape
+        self.brush = brush
         self.brushWidth = brushWidth
         self.shadow = shadow
     }
@@ -62,7 +83,8 @@ struct FeltBackdrop: View {
     var body: some View {
         GeometryReader { proxy in
             if proxy.size.width > 0, proxy.size.height > 0 {
-                tileImage(for: FeltTileCache.shared.tile(for: key(for: proxy.size)))
+                tileImage(for: FeltTileCache.shared.tile(for: Self.key(surface, size: proxy.size,
+                                                                      scale: displayScale, in: environment)))
             }
         }
     }
@@ -83,19 +105,19 @@ struct FeltBackdrop: View {
             ))
     }
 
-    private func key(for size: CGSize) -> FeltTileKey {
+    /// The recipe for `surface` at `size` points. Leading and trailing corners resolve to left and right here.
+    static func key(_ surface: FeltSurface, size: CGSize, scale displayScale: CGFloat,
+                    in environment: EnvironmentValues) -> FeltTileKey {
         let scale = max(Int(displayScale.rounded()), 1)
         let s = CGFloat(scale)
         let widthPx = Int((size.width * s).rounded())
         let heightPx = Int((size.height * s).rounded())
-        let radiusPx: Int
-        switch surface.shape {
-        case .capsule: radiusPx = min(widthPx, heightPx) / 2
-        case let .rounded(radius): radiusPx = min(Int((radius * s).rounded()), widthPx / 2, heightPx / 2)
-        }
         return FeltTileKey(
-            fill: FeltRGBA(surface.color.resolve(in: environment)),
-            radiusPx: radiusPx, brushPx: Int((surface.brushWidth * s).rounded()), scale: scale,
+            fill: surface.fill.map { FeltRGBA($0.resolve(in: environment)) },
+            edge: FeltRGBA(surface.edge.resolve(in: environment)),
+            radii: radii(surface.shape, widthPx: widthPx, heightPx: heightPx, scale: s,
+                         rightToLeft: environment.layoutDirection == .rightToLeft),
+            brush: surface.brush, brushPx: Int((surface.brushWidth * s).rounded()), scale: scale,
             nodeWidthPx: widthPx, nodeHeightPx: heightPx,
             shadow: surface.shadow.map { shadow in
                 FeltShadowKey(color: FeltRGBA(shadow.color.resolve(in: environment)),
@@ -103,6 +125,25 @@ struct FeltBackdrop: View {
                               blurPx: Int((shadow.blur * s).rounded()), spreadPx: Int((shadow.spread * s).rounded()))
             }
         )
+    }
+
+    /// Each corner is clamped to half the short side.
+    private static func radii(_ shape: FeltSurface.Shape, widthPx: Int, heightPx: Int, scale: CGFloat,
+                              rightToLeft: Bool) -> FeltCornerRadii {
+        let limit = min(widthPx, heightPx) / 2
+        func px(_ value: CGFloat) -> Int { min(max(Int((value * scale).rounded()), 0), limit) }
+        switch shape {
+        case .capsule:
+            return FeltCornerRadii(uniform: limit)
+        case let .rounded(radius):
+            return FeltCornerRadii(uniform: px(radius))
+        case let .uneven(corners):
+            let leading = (top: px(corners.topLeading), bottom: px(corners.bottomLeading))
+            let trailing = (top: px(corners.topTrailing), bottom: px(corners.bottomTrailing))
+            let (left, right) = rightToLeft ? (trailing, leading) : (leading, trailing)
+            return FeltCornerRadii(topLeft: left.top, topRight: right.top, bottomRight: right.bottom,
+                                   bottomLeft: left.bottom)
+        }
     }
 }
 

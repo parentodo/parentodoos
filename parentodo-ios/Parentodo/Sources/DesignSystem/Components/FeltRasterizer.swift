@@ -9,11 +9,18 @@ enum FeltRasterizer {
     /// Everything the drawing steps share, in points.
     private struct Plan {
         let node: CGRect
-        let radius: CGFloat
+        let radii: FeltRadii
         let solid: CGFloat
         let outset: CGFloat
         let canvasWidth: CGFloat
-        let fill: FeltRGBA
+        let fill: FeltRGBA?
+        let edge: FeltRGBA
+        let profile: FeltBrushProfile
+
+        /// The node shape grown (or shrunk, when negative) by `amount` on every side.
+        func path(grow amount: CGFloat) -> CGPath {
+            FeltOutline.path(node.insetBy(dx: -amount, dy: -amount), radii.grown(by: amount))
+        }
     }
 
     private struct Dot {
@@ -40,43 +47,51 @@ enum FeltRasterizer {
         let plan = Plan(
             node: CGRect(x: CGFloat(geometry.overflow.leading) / scale, y: CGFloat(geometry.overflow.top) / scale,
                          width: CGFloat(geometry.nodeWidthPx) / scale, height: CGFloat(geometry.nodeHeightPx) / scale),
-            radius: CGFloat(key.radiusPx) / scale,
+            radii: FeltRadii(topLeft: CGFloat(key.radii.topLeft) / scale, topRight: CGFloat(key.radii.topRight) / scale,
+                         bottomRight: CGFloat(key.radii.bottomRight) / scale,
+                         bottomLeft: CGFloat(key.radii.bottomLeft) / scale),
             solid: CGFloat(geometry.solidOutsetPx) / scale,
             outset: CGFloat(geometry.outsetPx) / scale,
             canvasWidth: CGFloat(width) / scale,
-            fill: key.fill
+            fill: key.fill,
+            edge: key.edge,
+            profile: FeltBrushProfile.profile(for: key.brush)
         )
         var rng = SplitMix64(state: seed(of: key))
+        let dots = grainDots(plan: plan, rng: &rng)
         if let shadow = key.shadow {
-            drawShadow(shadow, plan: plan, context: context)
+            let grain = (plan.outset - plan.solid) * FeltGeometry.shadowGrainScale
+            let hiding = scatter(plan: plan, grow: plan.solid, direction: 1, grain: grain, rng: &rng)
+            drawShadow(shadow, plan: plan, hiding: hiding, context: context)
         }
-        drawFelt(plan: plan, dots: grainDots(plan: plan, rng: &rng), context: context)
+        drawFelt(plan: plan, dots: dots, context: context)
         guard let image = context.makeImage() else {
             preconditionFailure("felt tile bitmap could not be snapshotted")
         }
         return FeltTile(image: image, scale: key.scale, overflow: geometry.overflow, capInsets: geometry.capInsets)
     }
 
-    private static func corePath(plan: Plan, grow: CGFloat) -> CGPath {
-        let rect = plan.node.insetBy(dx: -grow, dy: -grow)
-        let r = min(max(plan.radius + grow, 0), rect.width / 2, rect.height / 2)
-        return CGPath(roundedRect: rect, cornerWidth: r, cornerHeight: r, transform: nil)
-    }
-
+    /// Fill the node exactly, then the edge ring centered on the node edge: solid from -solid to +solid, grain beyond.
     private static func drawFelt(plan: Plan, dots: [Dot], context: CGContext) {
-        context.setFillColor(plan.fill.cgColor())
-        context.addPath(corePath(plan: plan, grow: plan.solid))
-        context.fillPath()
+        if let fill = plan.fill {
+            context.setFillColor(fill.cgColor())
+            context.addPath(plan.path(grow: 0))
+            context.fillPath()
+        }
+        context.setFillColor(plan.edge.cgColor())
+        context.addPath(plan.path(grow: plan.solid))
+        context.addPath(plan.path(grow: -plan.solid))
+        context.fillPath(using: .evenOdd)
         for dot in dots {
-            context.setFillColor(plan.fill.cgColor(alphaScale: dot.opacity))
+            context.setFillColor(plan.edge.cgColor(alphaScale: dot.opacity))
             context.fillEllipse(in: dot.rect)
         }
     }
 
-    /// Draws only the shadow of the felt envelope (node grown toward the grain limit, plus spread), then lets the
-    /// felt body hide it near the node. The envelope lands off the canvas so the felt drawn afterwards is not
-    /// composited twice.
-    private static func drawShadow(_ shadow: FeltShadowKey, plan: Plan, context: CGContext) {
+    /// Draws only the shadow, cast from the felt envelope (node plus ring grown toward the grain limit, plus spread)
+    /// and hidden wherever felt sits, so a wider scatter than the visible grain punches speckles into it. The envelope lands off the
+    /// canvas so the felt drawn afterwards is not composited twice. With no fill, only the ring casts it.
+    private static func drawShadow(_ shadow: FeltShadowKey, plan: Plan, hiding: [Dot], context: CGContext) {
         let scale = context.ctm.a
         let park = plan.canvasWidth + 1
         context.saveGState()
@@ -88,78 +103,72 @@ enum FeltRasterizer {
         )
         context.translateBy(x: park, y: 0)
         context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
-        let envelope = plan.outset * FeltGeometry.shadowEnvelope + CGFloat(shadow.spreadPx) / scale
-        context.addPath(corePath(plan: plan, grow: envelope))
-        context.fillPath()
+        context.addPath(plan.path(grow: plan.outset * FeltGeometry.shadowEnvelope + CGFloat(shadow.spreadPx) / scale))
+        if plan.fill == nil {
+            context.addPath(plan.path(grow: -plan.solid))
+        }
+        context.fillPath(using: .evenOdd)
         context.restoreGState()
 
-        let hiddenEdge = plan.outset * FeltGeometry.shadowOcclusion
-        let rings = FeltGeometry.shadowOcclusionRings
         context.setBlendMode(.destinationOut)
-        context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: FeltGeometry.shadowOcclusionStep))
+        let hiddenEdge = plan.outset * FeltGeometry.shadowHiddenEdge
+        let rings = FeltGeometry.shadowHidingRings
+        context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: FeltGeometry.shadowHidingStep))
         for ring in 0..<rings {
             let t = CGFloat(ring) / CGFloat(rings - 1)
-            context.addPath(corePath(plan: plan, grow: plan.solid + (hiddenEdge - plan.solid) * t))
+            context.addPath(plan.path(grow: plan.solid + (hiddenEdge - plan.solid) * t))
             context.fillPath()
+        }
+        context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+        context.addPath(plan.path(grow: plan.solid))
+        context.fillPath()
+        for dot in hiding {
+            context.fillEllipse(in: dot.rect)
         }
         context.setBlendMode(.normal)
     }
 
-    /// Seeded dots scattered outward from the solid core, thinning and fading with depth.
+    /// Seeded dots scattered across the grain on both sides of the ring, thinning and fading with depth. The
+    /// outer pass draws first so a filled surface keeps its calibrated look; inner grain only shows when the
+    /// fill differs from the edge.
     private static func grainDots(plan: Plan, rng: inout SplitMix64) -> [Dot] {
         let grain = plan.outset - plan.solid
         guard grain > 0 else { return [] }
-        let core = plan.node.insetBy(dx: -plan.solid, dy: -plan.solid)
-        let coreRadius = min(plan.radius + plan.solid, core.width / 2, core.height / 2)
+        var dots = scatter(plan: plan, grow: plan.solid, direction: 1, grain: grain, rng: &rng)
+        if plan.fill != plan.edge {
+            dots += scatter(plan: plan, grow: -plan.solid, direction: -1, grain: grain, rng: &rng)
+        }
+        return dots
+    }
+
+    private static func scatter(plan: Plan, grow: CGFloat, direction: CGFloat, grain: CGFloat,
+                                rng: inout SplitMix64) -> [Dot] {
+        let profile = plan.profile
+        let boundary = plan.node.insetBy(dx: -grow, dy: -grow)
         var dots: [Dot] = []
-        for (point, normal) in perimeter(of: core, radius: coreRadius, step: 0.35) {
-            for _ in 0..<4 {
-                let depth = pow(rng.next(), FeltGeometry.grainDepthBias) * grain
+        let outline = FeltOutline.perimeter(of: boundary, radii: plan.radii.grown(by: grow), step: profile.stepPt)
+        for (point, outward) in outline {
+            let normal = CGVector(dx: outward.dx * direction, dy: outward.dy * direction)
+            for _ in 0..<profile.candidatesPerStep {
+                let depth = pow(rng.next(), profile.depthExponent) * grain
                 let fraction = depth / grain
-                guard rng.next() < pow(1 - fraction, FeltGeometry.grainDensityFalloff) else { continue }
-                let along = (rng.next() - 0.5) * 0.7
-                let size = 0.2 + rng.next() * 0.3
+                guard rng.next() < pow(1 - fraction, profile.keepExponent) else { continue }
+                let along = (rng.next() - 0.5) * profile.angularJitter
+                let range = profile.dotRadiusRange
+                let size = range.lowerBound + rng.next() * (range.upperBound - range.lowerBound)
                 let center = CGPoint(x: point.x + normal.dx * depth - normal.dy * along,
                                      y: point.y + normal.dy * depth + normal.dx * along)
                 dots.append(Dot(
                     rect: CGRect(x: center.x - size, y: center.y - size, width: size * 2, height: size * 2),
-                    opacity: CGFloat(FeltGeometry.grainOpacity(atDepth: Double(fraction)))
+                    opacity: CGFloat(profile.grainOpacity(atDepth: fraction))
                 ))
             }
         }
         return dots
     }
 
-    private static func perimeter(of rect: CGRect, radius r: CGFloat, step: CGFloat) -> [(CGPoint, CGVector)] {
-        var points: [(CGPoint, CGVector)] = []
-        func line(_ from: CGPoint, _ to: CGPoint, _ normal: CGVector) {
-            let length = hypot(to.x - from.x, to.y - from.y)
-            guard length > 0 else { return }
-            for i in 0..<Int(length / step) {
-                let t = CGFloat(i) * step / length
-                points.append((CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t), normal))
-            }
-        }
-        func arc(_ center: CGPoint, _ start: CGFloat) {
-            let count = max(Int(r * .pi / 2 / step), 1)
-            for i in 0..<count {
-                let a = start + CGFloat(i) / CGFloat(count) * .pi / 2
-                let n = CGVector(dx: cos(a), dy: sin(a))
-                points.append((CGPoint(x: center.x + n.dx * r, y: center.y + n.dy * r), n))
-            }
-        }
-        line(CGPoint(x: rect.minX + r, y: rect.minY), CGPoint(x: rect.maxX - r, y: rect.minY), CGVector(dx: 0, dy: -1))
-        arc(CGPoint(x: rect.maxX - r, y: rect.minY + r), -.pi / 2)
-        line(CGPoint(x: rect.maxX, y: rect.minY + r), CGPoint(x: rect.maxX, y: rect.maxY - r), CGVector(dx: 1, dy: 0))
-        arc(CGPoint(x: rect.maxX - r, y: rect.maxY - r), 0)
-        line(CGPoint(x: rect.maxX - r, y: rect.maxY), CGPoint(x: rect.minX + r, y: rect.maxY), CGVector(dx: 0, dy: 1))
-        arc(CGPoint(x: rect.minX + r, y: rect.maxY - r), .pi / 2)
-        line(CGPoint(x: rect.minX, y: rect.maxY - r), CGPoint(x: rect.minX, y: rect.minY + r), CGVector(dx: -1, dy: 0))
-        arc(CGPoint(x: rect.minX + r, y: rect.minY + r), .pi)
-        return points
-    }
-
-    /// FNV-1a over every field of the key, so the same recipe always scatters the same dots.
+    /// FNV-1a over the key. A filled even-cornered Oi surface hashes exactly the fields it had before the
+    /// edge, corner and brush dimensions existed, so its calibrated scatter stays put.
     private static func seed(of key: FeltTileKey) -> UInt64 {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         func mix(_ value: Int) {
@@ -169,8 +178,8 @@ enum FeltRasterizer {
                 v >>= 8
             }
         }
-        mix(Int(key.fill.packed))
-        mix(key.radiusPx)
+        mix(Int(key.edge.packed))
+        mix(key.radii.topLeft)
         mix(key.brushPx)
         mix(key.scale)
         mix(key.widthPx ?? -1)
@@ -183,6 +192,15 @@ enum FeltRasterizer {
             mix(shadow.spreadPx)
         } else {
             mix(-1)
+        }
+        if !key.radii.isUniform {
+            [key.radii.topRight, key.radii.bottomRight, key.radii.bottomLeft].forEach(mix)
+        }
+        if key.fill != key.edge {
+            mix(key.fill.map { Int($0.packed) } ?? -2)
+        }
+        if let index = FeltSurface.Brush.allCases.firstIndex(of: key.brush), index > 0 {
+            mix(index)
         }
         return hash
     }

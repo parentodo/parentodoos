@@ -9,9 +9,9 @@ private let white = FeltRGBA(red: 0xFF, green: 0xFF, blue: 0xFF, alpha: 0xFF)
 private let cardShadow = FeltShadowKey(color: FeltRGBA(red: 0x4B, green: 0x4B, blue: 0x4B, alpha: 0x29),
                                        xPx: 0, yPx: 8, blurPx: 40, spreadPx: 0)
 
-private func key(fill: FeltRGBA = pink, radius: Int, brush: Int, scale: Int = 2, width: Int, height: Int,
+private func key(fill: FeltRGBA? = pink, radius: Int, brush: Int, scale: Int = 2, width: Int, height: Int,
                  shadow: FeltShadowKey? = nil) -> FeltTileKey {
-    FeltTileKey(fill: fill, radiusPx: radius, brushPx: brush, scale: scale,
+    FeltTileKey(fill: fill, edge: fill ?? pink, radii: FeltCornerRadii(uniform: radius), brushPx: brush, scale: scale,
                 nodeWidthPx: width, nodeHeightPx: height, shadow: shadow)
 }
 
