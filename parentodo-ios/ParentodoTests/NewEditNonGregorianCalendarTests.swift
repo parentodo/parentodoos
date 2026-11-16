@@ -200,4 +200,24 @@ struct NewEditNonGregorianCalendarTests {
         #expect(vm.resolvedWindow.windowStart == expected.start)
         #expect(vm.resolvedWindow.windowEnd == expected.end)
     }
+
+    @Test func islamicHeaderNamesTheGregorianMonthAndDays() throws {
+        let vm = NewEditViewModel(
+            store: makeStore(),
+            calendar: deviceCalendar(.islamicUmmAlQura, locale: "en_US@calendar=islamic-umalqura")
+        )
+        var gregorianEnglish = gregorian
+        gregorianEnglish.locale = Locale(identifier: "en_US")
+        let month = NewEditViewModel.headerFormatter(template: "MMM", calendar: gregorianEnglish)
+        let day = NewEditViewModel.headerFormatter(template: "Md", calendar: gregorianEnglish)
+
+        vm.selectChip(try #require(vm.monthChips.first))
+        let monthStart = try #require(Date.fromISODateString(vm.resolvedWindow.windowStart))
+        #expect(vm.dateHeaderText == month.string(from: monthStart))
+
+        vm.selectChip(.thisWeek)
+        let weekStart = try #require(Date.fromISODateString(vm.resolvedWindow.windowStart))
+        let weekEnd = try #require(Date.fromISODateString(vm.resolvedWindow.windowEnd))
+        #expect(vm.dateHeaderText == "\(day.string(from: weekStart)) - \(day.string(from: weekEnd))")
+    }
 }
