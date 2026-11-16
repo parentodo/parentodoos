@@ -131,8 +131,9 @@ extension TodoRepository {
     /// A queued operation can drain days after the user picked a chip. Receipts handle that when
     /// they exist; without one, the resolver rejects an anchor older than two days, so a month
     /// selection refreshes the anchor (same window) and a single-day selection re-anchors to its
-    /// saved civil day. A week selection has no equivalent fresh anchor and is rejected, because a
-    /// retryable failure here would block every later operation in the family's queue.
+    /// saved civil day. A week selection keeps its anchor while the resolver still accepts it; later
+    /// it is rejected, because a retryable failure here would block every later operation in the
+    /// family's queue.
     nonisolated static func stabilizedCustomTodoPayload(
         _ payload: TodoCustomTodoCreatePayload,
         now: Date
@@ -144,6 +145,11 @@ extension TodoRepository {
         }
         if selection.kind == .month {
             return reanchored(payload, selection: selection, today: now.isoDateString)
+        }
+        if selection.kind == .thisWeek || selection.kind == .nextWeek,
+           let drift = try? ScheduleShiftService.daysBetween(today, now.isoDateString),
+           abs(drift) <= maxWeekAnchorLocalDriftDays {
+            return payload
         }
         guard payload.precision == .day, payload.windowStart == payload.windowEnd else { return nil }
         let parts = payload.windowStart.split(separator: "-")
@@ -158,6 +164,10 @@ extension TodoRepository {
         )
         return reanchored(payload, selection: savedDay, today: now.isoDateString)
     }
+
+    /// `resolveCustomTodoWindow` accepts a `today` within two days of the server's UTC date, and
+    /// the local date can itself sit one day off UTC.
+    nonisolated private static let maxWeekAnchorLocalDriftDays = 2 - 1
 
     nonisolated private static func reanchored(
         _ payload: TodoCustomTodoCreatePayload,
