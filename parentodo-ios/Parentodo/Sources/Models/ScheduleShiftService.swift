@@ -123,7 +123,7 @@ enum ScheduleShiftService {
             let resolvedIntent = try shiftChainIntent(for: todo, offset: validatedOffset)
             shifted.shiftIntent = resolvedIntent
             try applyShiftWindow(
-                &shifted,
+                &shifted, storedIntent: todo.shiftIntent,
                 intent: resolvedIntent,
                 offset: validatedOffset.components,
                 anchorDates: anchorDates
@@ -204,7 +204,7 @@ enum ScheduleShiftService {
             )
             shifted.shiftIntent = resolvedIntent
             try applyShiftWindow(
-                &shifted,
+                &shifted, storedIntent: target.shiftIntent,
                 intent: resolvedIntent,
                 offset: validatedOffset.components,
                 anchorDates: anchorDates

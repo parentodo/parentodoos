@@ -222,11 +222,13 @@ extension ScheduleShiftService {
 
     static func applyShiftWindow(
         _ todo: inout Todo,
+        storedIntent: ShiftIntent?,
         intent: ShiftIntent,
         offset: DateComponents,
         anchorDates: [String: Date]
     ) throws {
         if case .relativeOffset(let components) = intent,
+           replaysStoredWindow(todo, storedIntent: storedIntent, anchorDates: anchorDates),
            let window = shiftWindowFromAnchor(todo: todo, offset: components, anchorDates: anchorDates) {
             todo.windowStart = window.windowStart
             todo.windowEnd = window.windowEnd
@@ -235,6 +237,24 @@ extension ScheduleShiftService {
         let shiftedStart = try addOffset(offset, to: todo.windowStart, field: "windowStart")
         todo.windowEnd = try addOffset(offset, toWindowEnd: todo.windowEnd, shiftedStart: shiftedStart)
         todo.windowStart = shiftedStart
+    }
+
+    /// Mirrors functions/src/lifecycle-shift.js replaysStoredWindow: only a window the anchor replay produced is
+    /// replayed again. One stored under the base-month target alignment or from a pre-civil anchor moves from where
+    /// it is. A pinned bridge measures its offset from the replay baseline, so it always replays.
+    private static func replaysStoredWindow(
+        _ todo: Todo,
+        storedIntent: ShiftIntent?,
+        anchorDates: [String: Date]
+    ) -> Bool {
+        let stored: DateComponents
+        switch storedIntent ?? .unchanged {
+        case .pinned: return true
+        case .unchanged: stored = DateComponents()
+        case .relativeOffset(let components): stored = components
+        }
+        return shiftWindowFromAnchor(todo: todo, offset: stored, anchorDates: anchorDates)?.windowStart
+            == todo.windowStart
     }
 
     private static func relativeIntentFromAnchor(

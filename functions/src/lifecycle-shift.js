@@ -77,6 +77,15 @@ function replayGuideWindow(todo, offset, anchorDates) {
   return resolveWindow(anchorDate, todo.schedule_rule, offset);
 }
 
+// Only a window the anchor replay produced is replayed again. One stored under the base-month target alignment
+// or from a pre-civil anchor does not reproduce, so it moves from where it is. A pinned bridge measures its offset
+// from the replay baseline, so it always replays.
+function replaysStoredWindow(todo, anchors) {
+  if (todo.shift_intent?.kind === "pinned") return true;
+  const stored = todo.shift_intent?.kind === "relativeOffset" ? todo.shift_intent.offset || {} : {};
+  return replayGuideWindow(todo, stored, anchors)?.window_start === todo.window_start;
+}
+
 function missingAnchorTodoIds(lookups = [], anchorDates = {}) {
   return lookups.filter((lookup) => !anchorDates[lookup.todoId])
     .map((lookup) => lookup.todoId)
@@ -237,7 +246,7 @@ function planChainShiftCommit({
         const baseline = replayGuideWindow(todo, {}, anchors);
         nextOffset = addShiftOffsets({}, { day: daysBetweenCivilDates(baseline.window_start, isoDateString(start)) });
       }
-      const replayed = replayGuideWindow(todo, nextOffset, anchors);
+      const replayed = replaysStoredWindow(todo, anchors) ? replayGuideWindow(todo, nextOffset, anchors) : null;
       resultingIntent = { kind: "relativeOffset", offset: nextOffset };
       if (replayed) {
         start = civilNoon(replayed.window_start);
