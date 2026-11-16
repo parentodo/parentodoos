@@ -35,7 +35,7 @@ enum DateChipCategory: Hashable, Identifiable {
             }
             let locale = calendar.locale ?? .current
             return date.formatted(
-                Date.FormatStyle(locale: locale, calendar: locale.calendar, timeZone: calendar.timeZone)
+                Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
                     .month(.abbreviated)
             )
         }
