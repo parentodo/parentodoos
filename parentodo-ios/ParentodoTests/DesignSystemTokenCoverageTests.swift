@@ -157,8 +157,8 @@ struct DesignSystemTokenCoverageTests {
             ) {}.body
         ]
         let chips: [Any] = [
-            DSChip("Small", variant: .filled, size: .sm, action: {}).body,
-            DSChip("Medium", variant: .outlined, size: .md, isDisabled: true, action: {}).body
+            DSChip(.option("Small", isSelected: true), accessibilityIdentifier: "coverage-chip-small") {}.body,
+            DSChip(.time(time: "9:00"), accessibilityIdentifier: "coverage-chip-time").body
         ]
         let mediumSheet = DSBottomSheet(detent: .medium) { Text("Header") } content: { Text("Content") }
         let largeSheet = DSBottomSheet(detent: .large) { Text("Header") } content: { Text("Content") } navigation: { Text("Nav") } footer: { Text("Footer") }

@@ -152,6 +152,47 @@ extension DSSurface {
         )
     }
 
+    /// §6.8 date/option chip. Selected is a filled felt (D-30 changes only the label ink);
+    /// unselected is `surface.page` with a `stroke.control` outline.
+    static func optionChip(isSelected: Bool) -> DSSurface {
+        guard isSelected else {
+            return DSSurface(
+                shape: .rounded(DSRadius.control), fill: DSColor.surfacePage,
+                edge: .feltOutline(color: DSColor.strokeControl, width: DSFeltWidth.control)
+            )
+        }
+        return DSSurface(
+            shape: .rounded(DSRadius.control), fill: DSColor.fillPrimary, edge: .felt(width: DSFeltWidth.control)
+        )
+    }
+
+    /// §6.9 one cell of `count`. Only the outer corners of the end cells are rounded. A selected
+    /// cell is a filled felt like the selected option chip.
+    static func segmentCell(index: Int, count: Int, isSelected: Bool) -> DSSurface {
+        let shape = Shape.uneven(
+            leading: index == 0 ? DSRadius.control : DSRadius.zero,
+            trailing: index == count - 1 ? DSRadius.control : DSRadius.zero
+        )
+        guard isSelected else {
+            return DSSurface(
+                shape: shape, fill: DSColor.surfacePage,
+                edge: .feltOutline(color: DSColor.strokeControl, width: DSFeltWidth.control)
+            )
+        }
+        return DSSurface(shape: shape, fill: DSColor.fillPrimary, edge: .felt(width: DSFeltWidth.control))
+    }
+
+    /// §6.16 input row: no fill. Idle and disabled share the felt outline. Focus and error are
+    /// straight 2pt lines. Disabled dims the whole row, which the field does, not the recipe.
+    static func field(_ state: DSFieldState) -> DSSurface {
+        let edge: Edge = switch state {
+        case .idle, .disabled: .feltOutline(color: DSColor.strokeControl, width: DSFeltWidth.control)
+        case .focused: .line(color: DSColor.strokeFocus, width: DSLineWidth.emphasis)
+        case .invalid: .line(color: DSInputPalette.errorStroke, width: DSLineWidth.emphasis)
+        }
+        return DSSurface(shape: .rounded(DSRadius.control), fill: nil, edge: edge)
+    }
+
     /// Any capsule control. Without a fill there is nothing to felt, so only `line` is drawn.
     static func capsule(fill: Color?, feltWidth: CGFloat, line: Edge? = nil) -> DSSurface {
         DSSurface(shape: .capsule, fill: fill, edge: fill == nil ? line : .felt(width: feltWidth))

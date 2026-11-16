@@ -42,7 +42,7 @@ struct DSNodeSize: Equatable, Sendable {
 
 enum DSCatalog {
     enum Component: String, CaseIterable, Sendable {
-        case text, button
+        case text, button, chip, tag, segmentedControl, toggle, textField
     }
 
     static var all: [DSSpecimen] { Component.allCases.flatMap { specimens(for: $0) } }
@@ -51,10 +51,15 @@ enum DSCatalog {
         switch component {
         case .text: textSpecimens
         case .button: buttonPaintSpecimens + buttonMetricSpecimens + [buttonFillSpecimen]
+        case .chip: chipSpecimens
+        case .tag: tagSpecimens
+        case .segmentedControl: segmentedControlSpecimens
+        case .toggle: toggleSpecimens
+        case .textField: textFieldSpecimens
         }
     }
 
-    private static func specimen<V: View>(
+    static func specimen<V: View>(
         _ component: Component,
         _ name: String,
         node: DSNodeSize,

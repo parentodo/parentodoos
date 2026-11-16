@@ -8,7 +8,7 @@ REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 COMPONENTS="$REPO_ROOT/parentodo-ios/Parentodo/Sources/DesignSystem/Components"
 
 # Pre-spec components waiting for their rewrite. Remove a name in the commit that rewrites it.
-PENDING="DSChip DSModal DSBottomSheet DSTabBar"
+PENDING="DSModal DSBottomSheet DSTabBar"
 
 shopt -s nullglob
 catalog=("$COMPONENTS"/DSCatalog*.swift)

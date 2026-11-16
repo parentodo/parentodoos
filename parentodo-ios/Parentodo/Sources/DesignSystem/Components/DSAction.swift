@@ -36,3 +36,11 @@ enum DSControlState: CaseIterable, Sendable {
         self = isPressed ? .pressed : .normal
     }
 }
+
+/// Draws the label as is. A pressable control that owns its pixels (chip, segment cell, toggle)
+/// uses it instead of `.plain`, so the system adds no press or disabled dimming of its own.
+struct DSFlatButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+    }
+}
