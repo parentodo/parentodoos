@@ -52,10 +52,12 @@ ui_test_other_live_runs() {
 # Machine-wide mutex held for the few milliseconds of count-then-take, so two runs at the cap never both pass.
 # A holder that died is detected by its pid, or by an empty record older than 10 s.
 ui_test_admit_dir() { printf '%s/parentodo-ui-admit' "${TMPDIR:-/tmp}"; }
+# Gives up (status 1) once $1 seconds of the caller's wait, started at SECONDS=$2, have passed.
 ui_test_admit_take() {
   local m holder
   m="$(ui_test_admit_dir)"
   until mkdir "$m" 2>/dev/null; do
+    [ $((SECONDS - $2)) -lt "$1" ] || return 1
     holder="$(cat "$m/pid" 2>/dev/null || true)"
     if { [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; } \
       || { [ -z "$holder" ] && [ $(( $(date +%s) - $(stat -f %m "$m" 2>/dev/null || date +%s) )) -gt 10 ]; }; then
@@ -79,7 +81,10 @@ ui_test_lock_acquire() {
   poll="${PARENTODO_UI_TEST_WAIT_POLL_SECONDS:-15}"
 
   while :; do
-    ui_test_admit_take
+    if ! ui_test_admit_take "$limit" "$began"; then
+      echo "[ui-tests] $label: gave up after $((SECONDS - began))s waiting for the UI admission lock $(ui_test_admit_dir). If no UI run is starting, remove it manually." >&2
+      return 2
+    fi
     if ! mkdir "$dir" 2>/dev/null; then
       ui_test_admit_give
       break
