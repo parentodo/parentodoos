@@ -139,4 +139,24 @@ struct TodoCaptureSpecMappingTests {
             kind: "week", monthOffset: 0, month: 0, year: 0, portion: "all"
         ), weekOffset: 1) == .week(kind: .nextWeek))
     }
+
+    @Test("a week capture resolves its window from the supplied today")
+    func weekCaptureUsesSuppliedToday() {
+        var mondayFirst = calendar
+        mondayFirst.firstWeekday = 2
+        let today = date(2030, 1, 9)
+        let thisWeek = FuzzyTodoCapturePlan.request(
+            for: FuzzyTodoCapturePlan(title: "Pack school bag", scope: .week(kind: .thisWeek)),
+            today: today, calendar: mondayFirst
+        )
+        let nextWeek = FuzzyTodoCapturePlan.request(
+            for: FuzzyTodoCapturePlan(title: "Pack school bag", scope: .week(kind: .nextWeek)),
+            today: today, calendar: mondayFirst
+        )
+        #expect(thisWeek.today == "2030-01-09")
+        #expect(thisWeek.windowStart == "2030-01-07")
+        #expect(thisWeek.windowEnd == "2030-01-13")
+        #expect(nextWeek.windowStart == "2030-01-14")
+        #expect(nextWeek.windowEnd == "2030-01-20")
+    }
 }
