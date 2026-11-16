@@ -111,7 +111,9 @@ final class OnboardingFlowViewModel {
 
     func buildChildInputs(from state: OnboardingState, calendar: Calendar = .current) -> [ChildInput] {
         let birthdayFormatter = DateFormatter()
-        birthdayFormatter.calendar = calendar
+        birthdayFormatter.calendar = Calendar.gregorian(matching: calendar)
+        birthdayFormatter.locale = Locale(identifier: "en_US_POSIX")
+        birthdayFormatter.timeZone = calendar.timeZone
         birthdayFormatter.dateFormat = "yyyy/MM/dd"
         return state.children.map { child in
             ChildInput(

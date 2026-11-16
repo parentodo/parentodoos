@@ -24,7 +24,7 @@ F2 수정 직후, 이 결정 전의 동작:
 
 히브리력(칩 "Heshvan"), 페르시아력("Aban"), 중국력("Mo9", "Mo7"이 빠짐)도 이슬람력과 같다. 불기와 일본 연호는 월 경계가 그레고리력과 같아서 연도 숫자만 다르다. 이슬람력, 히브리력, 페르시아력, 중국력은 월 경계가 달라서 칩, 헤더, 저장 기간이 서로 다른 달을 가리킨다.
 
-같은 원인으로 상태 탭의 This Year, This Month, This Week 필터(`FamilyDataStore.filteredTodos`)가 기기 달력 연도("2569", "0008")로 그레고리력 저장 날짜를 찾아 항상 비어 있었다. 이것은 표시가 아니라 데이터 오류라서 결정 없이 고친다.
+같은 원인으로 상태 탭의 This Year, This Month, This Week 필터(`FamilyDataStore.filteredTodos`)가 기기 달력 연도("2569", "0008")로 그레고리력 저장 날짜를 찾아 항상 비어 있었다. 온보딩은 그레고리력으로 쓴 아이 생일 문자열("2024/03/05")을 기기 달력으로 다시 읽어 불기 1481년, 일본 4042년, 이슬람력 2585년 날짜로 저장했다. 이 둘은 표시가 아니라 데이터 오류라서 결정 없이 고친다.
 
 ## 선택지
 
@@ -47,7 +47,7 @@ F2 수정 직후, 이 결정 전의 동작:
 - Guide: 입학 월 이름(`Calendar.gregorianMonthName(_:)`)과 아이 생일 표시(`GuideChildSelectionView.formatDate`).
 - 목록 정확한 날짜(`WindowDisplayFormatter.formatExactDate`), 홈 날짜 라벨(`TimeCategory.dateLabelFormatter`), Siri 날짜(`SiriDialog.spokenDate`).
 
-테스트: `NewEditNonGregorianCalendarTests`, `GregorianDisplayCalendarTests`, `StatusPeriodDeviceCalendarTests`.
+테스트: `NewEditNonGregorianCalendarTests`, `GregorianDisplayCalendarTests`, `StatusPeriodDeviceCalendarTests`, `OnboardingBirthdayCalendarTests`.
 
 ## 보류한 대안
 
