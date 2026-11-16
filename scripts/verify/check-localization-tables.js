@@ -2,7 +2,8 @@
 // Usage: node scripts/verify/check-localization-tables.js
 // Fails when a key used in code is missing from its table, when a catalog's sourceLanguage is not en,
 // when a table entry lacks an en, ja or ko value, when a .strings table lacks a key in one language, when a translation drops a format argument,
-// or when a file in USER_TEXT_FILES ships an English literal outside a localization call.
+// when a file in USER_TEXT_FILES ships an English literal outside a localization call, or when a
+// named Image is neither hidden from nor labelled for VoiceOver.
 
 const fs = require("node:fs");
 const path = require("node:path");
@@ -562,6 +563,67 @@ function phraseKey(text, literal) {
   return unescape(text.slice(literal.start + 1, literal.end - 1).replace(/\\\(\.(\w+)\)/g, "${$1}"));
 }
 
+// The modifier names chained onto the expression whose last character sits at `end`.
+function modifierChain(code, end) {
+  const names = [];
+  let i = end + 1;
+  for (;;) {
+    while (i < code.length && /\s/.test(code[i])) i++;
+    const modifier = /^\.(\w+)/.exec(code.slice(i, i + 80));
+    if (!modifier) return names;
+    names.push(modifier[1]);
+    i += modifier[0].length;
+    while (i < code.length && /[ \t]/.test(code[i])) i++;
+    if (code[i] === "(") i = closingParen(code, i) + 1;
+    while (i < code.length && /[ \t]/.test(code[i])) i++;
+    if (code[i] === "{") i = closingBrace(code, i) + 1;
+  }
+}
+
+function closingBrace(code, open) {
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    if (code[i] === "{") depth++;
+    else if (code[i] === "}" && --depth === 0) return i;
+  }
+  return code.length;
+}
+
+// VoiceOver reads a named image by its symbol or asset name ("backpack.fill") unless the image
+// is hidden or labelled, and in a ja or ko run that name is English.
+const NAMED_IMAGE = /\bImage\(\s*(?!uiImage:|decorative:)/g;
+
+function checkImageLabels({ where, text, lexed, problems }) {
+  const { code } = lexed;
+  NAMED_IMAGE.lastIndex = 0;
+  let match;
+  while ((match = NAMED_IMAGE.exec(code)) !== null) {
+    const open = match.index + match[0].indexOf("(");
+    const chain = modifierChain(code, closingParen(code, open));
+    if (chain.includes("accessibilityHidden") || chain.includes("accessibilityLabel")) continue;
+    problems.push(
+      `${where}:${lineOf(text, match.index)}: ${text.slice(match.index, closingParen(code, open) + 1).replace(/\s+/g, " ")} ` +
+        "has no accessibilityHidden or accessibilityLabel, so VoiceOver reads its name — hide it or give it a localized label"
+    );
+  }
+  // ContentUnavailableView exposes a systemImage: symbol as its own element, read by name.
+  const unavailable = /\bContentUnavailableView\b/g;
+  while ((match = unavailable.exec(code)) !== null) {
+    const start = match.index + match[0].length;
+    const open = skipSpace(code, start);
+    const close = code[open] === "(" ? closingParen(code, open) : code[open] === "{" ? closingBrace(code, open) : open;
+    const inner = /\bsystemImage:/g;
+    inner.lastIndex = open;
+    let symbol;
+    while ((symbol = inner.exec(code)) !== null && symbol.index < close) {
+      problems.push(
+        `${where}:${lineOf(text, symbol.index)}: ContentUnavailableView systemImage: is read by name — ` +
+          "pass Label { Text(...) } icon: { Image(systemName: ...).accessibilityHidden(true) }"
+      );
+    }
+  }
+}
+
 function isProse(value) {
   return /\p{L}{2,}/u.test(value) && (/\s/.test(value) || /^\p{Lu}/u.test(value));
 }
@@ -614,6 +676,7 @@ function checkCallSites(root, tables, problems, { userTextFiles, allowlist }) {
     }
     const lexed = lexSwift(text);
     const reported = checkLocalizedCalls({ where, text, lexed, tables, allKeys, used, problems });
+    checkImageLabels({ where, text, lexed, problems });
     if (pending.delete(relative)) {
       checkBareLiterals({ relative, where, lexed, reported, siriKeys, allowlist: allowed, problems });
     }

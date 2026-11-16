@@ -362,3 +362,46 @@ test("fails when a translation changes an argument's type or position", (t) => {
   assert.match(output, /home\.plural — ja reads %1 object, en reads %1 integer/);
   assert.match(output, /3 problem/);
 });
+
+test("fails when a named Image is neither hidden from nor labelled for VoiceOver", (t) => {
+  const swift = [
+    "HStack {",
+    '    Image(systemName: guide.icon)',
+    "        .font(.title)",
+    "        .frame(width: 24, height: 24)",
+    '    Image("google_logo").resizable()',
+    '    Image(systemName: "plus").accessibilityHidden(true)',
+    "    Image(systemName: icon)",
+    "        .foregroundStyle(.red)",
+    '        .accessibilityLabel(AppStrings.home("home.title", defaultValue: "Title"))',
+    '    Image(decorative: "hero")',
+    "    Image(uiImage: photo)",
+    "    if flag { Image(systemName: \"checkmark\").padding() } else { EmptyView() }",
+    "}",
+  ].join("\n");
+  const root = fixture(t, { swift, home: { "home.title": TITLE } });
+  const { code, output } = run(root);
+  assert.equal(code, 1);
+  assert.match(output, /View\.swift:2: Image\(systemName: guide\.icon\) has no accessibilityHidden or accessibilityLabel/);
+  assert.match(output, /View\.swift:5: Image\("google_logo"\) has no accessibilityHidden/);
+  assert.match(output, /View\.swift:12: Image\(systemName: "checkmark"\) has no/);
+  assert.match(output, /3 problem/);
+});
+
+test("fails when a ContentUnavailableView reads its symbol by name", (t) => {
+  const swift = [
+    'ContentUnavailableView("Empty", systemImage: "archivebox")',
+    "ContentUnavailableView {",
+    '    Label("Empty", systemImage: "checklist")',
+    "} description: { EmptyView() }",
+    "ContentUnavailableView {",
+    '    Label { Text("Empty") } icon: { Image(systemName: "checklist").accessibilityHidden(true) }',
+    "}",
+  ].join("\n");
+  const root = fixture(t, { swift });
+  const { code, output } = run(root);
+  assert.equal(code, 1);
+  assert.match(output, /View\.swift:1: ContentUnavailableView systemImage: is read by name/);
+  assert.match(output, /View\.swift:3: ContentUnavailableView systemImage: is read by name/);
+  assert.match(output, /2 problem/);
+});
