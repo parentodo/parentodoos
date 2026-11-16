@@ -13,8 +13,9 @@ struct FeltAdoptionTests {
     func prewarmCoversTheCatalog() async {
         let environment = EnvironmentValues()
         let keys = FeltPrewarm.keys(displayScale: DSCapture.scale, in: environment)
-        await FeltPrewarm.start(displayScale: DSCapture.scale, in: environment).value
-        let cache = FeltTileCache.shared
+        // Its own cache: other render tests fill and evict the shared one in parallel.
+        let cache = FeltTileCache()
+        await FeltPrewarm.rasterize(keys, into: cache)
         let evicted = keys.filter { !cache.cachedKeys.contains($0) }.count
         #expect(evicted == 0, "every prewarm tile fits in the cache together")
 
@@ -22,7 +23,7 @@ struct FeltAdoptionTests {
         let before = cache.statistics
         let specimens = DSCatalog.all
         for specimen in specimens {
-            _ = DSCapture.render(specimen.make(), felt: .on)
+            _ = DSCapture.render(specimen.make().environment(\.feltTileCache, cache), felt: .on)
         }
         let after = cache.statistics
         let unlisted = cache.cachedKeys.subtracting(keys)
@@ -48,16 +49,17 @@ struct FeltAdoptionTests {
 
     @Test("a missing tile shows the plain surface, is rasterized off the main thread, then the felt replaces it")
     func deferredMiss() async throws {
-        // A color no recipe uses, so the tile cannot be in the shared cache yet.
+        // Its own cache, so the tile is missing and no other test's main-thread misses are counted.
         let surface = DSSurface.capsule(fill: Color(red: 0.31, green: 0.62, blue: 0.93), feltWidth: 18)
         let size = CGSize(width: 120, height: 40)
         let key = try #require(surface.felt).tileKey(size: size, scale: 3, in: EnvironmentValues())
-        let cache = FeltTileCache.shared
+        let cache = FeltTileCache()
         #expect(cache.cached(key) == nil)
         let mainThreadMisses = cache.statistics.mainThreadMisses
 
         let node = Color.clear.frame(width: size.width, height: size.height).dsSurface(surface)
             .padding(DSCapture.margin).background(Color.white).environment(\.displayScale, DSCapture.scale)
+            .environment(\.feltTileCache, cache)
         let host = UIHostingController(rootView: node)
         host.safeAreaRegions = []
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first

@@ -26,12 +26,16 @@ public enum FeltPrewarm {
             if let running = started[run] { return running }
             let keys = keys(displayScale: displayScale, in: environment)
             let task = Task.detached(priority: .utility) {
-                for key in keys {
-                    _ = await FeltTileCache.shared.rasterized(key, priority: .utility)
-                }
+                await rasterize(keys, into: .shared)
             }
             started[run] = task
             return task
+        }
+    }
+
+    static func rasterize(_ keys: [FeltTileKey], into cache: FeltTileCache) async {
+        for key in keys {
+            _ = await cache.rasterized(key, priority: .utility)
         }
     }
 

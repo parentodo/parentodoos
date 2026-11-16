@@ -79,6 +79,8 @@ public enum FeltRasterization: Sendable {
 
 extension EnvironmentValues {
     @Entry var feltRasterization: FeltRasterization = .deferred
+    /// The app always uses the shared cache; a test that reads cache counters passes its own.
+    @Entry var feltTileCache: FeltTileCache = .shared
 }
 
 public extension View {
@@ -119,6 +121,7 @@ struct FeltBackdrop<Placeholder: View>: View {
     @Environment(\.self) private var environment
     @Environment(\.displayScale) private var displayScale
     @Environment(\.feltRasterization) private var rasterization
+    @Environment(\.feltTileCache) private var cache
     @State private var loaded: (key: FeltTileKey, tile: FeltTile)?
 
     var body: some View {
@@ -131,7 +134,7 @@ struct FeltBackdrop<Placeholder: View>: View {
                     // The rectangle carries the task: an empty placeholder would never start it.
                     Rectangle().fill(.clear).overlay { placeholder }.task(id: key) {
                         FeltPrewarm.start(displayScale: displayScale, in: environment)
-                        loaded = (key, await FeltTileCache.shared.rasterized(key))
+                        loaded = (key, await cache.rasterized(key))
                     }
                 }
             }
@@ -140,8 +143,8 @@ struct FeltBackdrop<Placeholder: View>: View {
 
     private func tile(for key: FeltTileKey) -> FeltTile? {
         if let loaded, loaded.key == key { return loaded.tile }
-        if let cached = FeltTileCache.shared.cached(key) { return cached }
-        return rasterization == .inline ? FeltTileCache.shared.tile(for: key) : nil
+        if let cached = cache.cached(key) { return cached }
+        return rasterization == .inline ? cache.tile(for: key) : nil
     }
 
     /// A node shorter than the tile crops the middle strip; a longer one repeats it.
