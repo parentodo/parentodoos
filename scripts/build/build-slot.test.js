@@ -38,6 +38,11 @@ function makeFixture(t) {
   fs.copyFileSync(scriptPath, path.join(scripts, "build-slot.sh"));
   fs.copyFileSync(path.join(__dirname, "build-paths.sh"), path.join(scripts, "build-paths.sh"));
   fs.copyFileSync(path.join(__dirname, "sim-pool.sh"), path.join(scripts, "sim-pool.sh"));
+  const ports = path.join(__dirname, "..", "dev", "emulator-ports.sh");
+  if (fs.existsSync(ports)) {
+    fs.mkdirSync(path.join(repo, "scripts", "dev"), { recursive: true });
+    fs.copyFileSync(ports, path.join(repo, "scripts", "dev", "emulator-ports.sh"));
+  }
   fs.copyFileSync(path.join(__dirname, "sim-guard.sh"), path.join(scripts, "sim-guard.sh"));
   execFileSync("git", ["init", "-q", repo], { stdio: "ignore" });
   const volume = path.join(root, "build-volume"); fs.mkdirSync(volume, { recursive: true });
@@ -680,4 +685,14 @@ test("usage errors exit 4", (t) => {
   const fixture = makeFixture(t);
   for (const args of [["acquire", "--simulator", "not-a-udid"], ["acquire", "--slots", "0", "--simulator", UDID],
     ["acquire", "--bogus"], ["release", "--slot", "x"], []]) assert.equal(run(fixture, args).status, 4, args.join(" "));
+});
+
+// Offset 60 put the functions emulator on 5061, a fetch bad port, so every HTTP call from Node failed.
+test("acquire skips an offset that would put an emulator on a fetch bad port", (t) => {
+  const fixture = makeFixture(t);
+  const owner = { owner: process.pid, owner_parent: process.ppid, repo: fs.realpathSync(fixture.repo), acquired_at: Math.floor(Date.now() / 1000) };
+  [10, 20, 30, 40, 50].forEach((offset, i) => writeSlot(fixture, i + 1, { ...owner, offset, simulator: `0000000${i}-0000-0000-0000-000000000000`, derived_data: derivedPath(fixture, i + 1) }));
+  const result = run(fixture, ["acquire", "--slots", "6", "--simulator", UDID]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(parseAssignments(result.stdout).PARENTODO_EMULATOR_PORT_OFFSET, "70");
 });
