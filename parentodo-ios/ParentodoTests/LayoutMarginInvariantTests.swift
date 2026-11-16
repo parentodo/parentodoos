@@ -75,8 +75,9 @@ struct LayoutMarginInvariantTests {
     func primaryActionColumn() {
         for screen in Self.screens {
             for testCase in Self.cases {
+                // D-28 paints the felt edge outside the node, so the column is measured on the plain bar.
                 let render = LayoutRender.make(
-                    screen.make(),
+                    screen.make().dsFelt(.off),
                     size: CGSize(width: testCase.width, height: 852),
                     safeArea: testCase.safeArea
                 )
