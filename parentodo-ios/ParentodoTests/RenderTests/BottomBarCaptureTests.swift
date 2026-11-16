@@ -8,7 +8,7 @@ import UIKit
 // through ScreenCapture, so the bar's distance from the home indicator shows. PNGs go to
 // $DS_CAPTURE_OUT/bottom-bar/.
 
-@Suite("Bottom bar capture", .serialized)
+@Suite("Bottom bar capture", .serialized, .enabled(if: ScreenCapture.isRequested))
 @MainActor
 struct BottomBarCaptureTests {
     private func capture<V: View>(_ view: V, name: String) throws {

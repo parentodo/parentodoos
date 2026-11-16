@@ -5,15 +5,19 @@ import UIKit
 
 // Renders a whole screen on the iPhone 12 simulator (390x844 @3x; its window supplies the 47/34
 // safe area), light, with the app's environment and Japanese strings, and writes it to
-// $DS_CAPTURE_OUT/<name>.png (pass TEST_RUNNER_DS_CAPTURE_OUT). Without the variable the screen
-// still renders.
+// $DS_CAPTURE_OUT/<name>.png (pass TEST_RUNNER_DS_CAPTURE_OUT). Suites that capture run only when
+// the variable is set (`.enabled(if: ScreenCapture.isRequested)`), so they never share a process with
+// suites that read English strings.
 
 @MainActor
 enum ScreenCapture {
     static let size = CGSize(width: 390, height: 844)
 
+    nonisolated static var isRequested: Bool { ProcessInfo.processInfo.environment["DS_CAPTURE_OUT"] != nil }
+
     static func capture<V: View>(_ view: V, as name: String) throws {
         JapaneseStrings.install()
+        defer { JapaneseStrings.uninstall() }
         let hosted = view
             .environment(\.locale, Locale(identifier: "ja_JP"))
             .environment(FamilyDataStore())
@@ -22,7 +26,9 @@ enum ScreenCapture {
             .environment(NotificationResponseInbox())
         let controller = UIHostingController(rootView: hosted.feltRasterization(.inline))
         controller.view.bounds = CGRect(origin: .zero, size: size)
-        let window = UIWindow(frame: controller.view.bounds)
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
+        window.frame = controller.view.bounds
         window.overrideUserInterfaceStyle = .light
         window.rootViewController = controller
         window.isHidden = false
@@ -39,18 +45,16 @@ enum ScreenCapture {
 }
 
 /// The hosted test app keeps the simulator's language (xcodebuild's -testLanguage reaches UI tests
-/// only), so the first capture makes `Bundle.main` read the ja.lproj tables for the rest of the
-/// process and is never undone. Swapping it around each capture coincided with main-actor hangs
-/// when other suites ran in parallel, so run capture suites in their own test run.
+/// only), so each capture makes `Bundle.main` read the ja.lproj tables and puts it back afterwards.
 @MainActor
 private enum JapaneseStrings {
-    private static var installed = false
-
     static func install() {
-        guard !installed else { return }
-        installed = true
         _ = JapaneseBundle.japanese
         object_setClass(Bundle.main, JapaneseBundle.self)
+    }
+
+    static func uninstall() {
+        object_setClass(Bundle.main, Bundle.self)
     }
 }
 

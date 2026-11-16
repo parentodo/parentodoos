@@ -6,7 +6,7 @@ import Testing
 // Lane B onboarding screens (child count, child profile, invite) through ScreenCapture with fixed
 // fixture data. PNGs go to $DS_CAPTURE_OUT/onboarding/. Numbering follows baseline §6 Lane B.
 
-@Suite("Onboarding screen capture", .serialized)
+@Suite("Onboarding screen capture", .serialized, .enabled(if: ScreenCapture.isRequested))
 @MainActor
 struct OnboardingScreenCaptureTests {
     private func capture<V: View>(_ view: V, name: String) throws {
