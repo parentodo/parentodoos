@@ -146,9 +146,15 @@ struct DesignSystemTokenCoverageTests {
         var selection = 0
         let binding = Binding(get: { selection }, set: { selection = $0 })
         let buttons: [Any] = [
-            DSButton("Small", variant: .filled, size: .sm, action: {}).body,
-            DSButton("Medium", variant: .outlined, size: .md, isFullWidth: true, action: {}).body,
-            DSButton("Large", variant: .filled, size: .lg, isDisabled: true, action: {}).body
+            DSButton("Small", variant: .grey, size: .small, accessibilityIdentifier: "coverage-small") {}.body,
+            DSButton(
+                "Medium", icon: Image(systemName: "plus"), variant: .pinkOutline, size: .medium, width: .fill,
+                accessibilityIdentifier: "coverage-medium"
+            ) {}.body,
+            DSButton(
+                icon: Image(systemName: "calendar"), accessibilityLabel: "Calendar",
+                accessibilityIdentifier: "coverage-icon"
+            ) {}.body
         ]
         let chips: [Any] = [
             DSChip("Small", variant: .filled, size: .sm, action: {}).body,
