@@ -1,19 +1,5 @@
 import SwiftUI
 
-enum DialogMetrics {
-    // 290 - 2x24 = 109 + 24 gap + 109: the inset is fixed by the frame's
-    // 109x52 side-by-side buttons, do not raise it to the 32 block spacing.
-    static let surfaceWidth: CGFloat = 290
-    static let surfaceCornerRadius = DSRadius.surface
-    static let blockSpacing: CGFloat = 32
-    static let horizontalInset = DSSpacing.space24
-    static let buttonGap = DSSpacing.space24
-    static let buttonHeight = DSControlHeight.field
-    static let buttonMinWidth: CGFloat = 109
-    static let titleBodyGap = DSSpacing.space12
-    static let backdropOpacity = 0.4
-}
-
 struct SettingDialogPresenter: ViewModifier {
     @Binding var isPresented: Bool
     let title: () -> String
