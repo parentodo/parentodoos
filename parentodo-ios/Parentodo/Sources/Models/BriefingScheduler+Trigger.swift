@@ -35,8 +35,10 @@ extension BriefingScheduler {
     ) -> (monday: Date, sunday: Date) {
         let start = calendar.startOfDay(for: date)
         let daysSinceMonday = (calendar.component(.weekday, from: start) + 5) % 7
-        let monday = calendar.date(byAdding: .day, value: -daysSinceMonday, to: start) ?? date
-        let sunday = calendar.date(byAdding: .day, value: 6, to: monday) ?? date
+        let monday = calendar.date(byAdding: .day, value: -daysSinceMonday, to: start)
+            .map(calendar.startOfDay(for:)) ?? date
+        let sunday = calendar.date(byAdding: .day, value: 6, to: monday)
+            .map(calendar.startOfDay(for:)) ?? date
         return (monday, sunday)
     }
 
