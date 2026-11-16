@@ -8,33 +8,25 @@ struct SortSettingsView: View {
 
     var body: some View {
         ScrollView {
-            SettingSectionCard(
-                header: { EmptyView() },
-                rows: {
-                    ForEach(sortOptions, id: \.self) { option in
-                        Button {
-                            selectedSortKey = option.key
-                        } label: {
-                            HStack {
-                                Text(option.localizedTitle)
-                                    .font(.zenMaru(DSFont.body, relativeTo: .body))
-                                    .foregroundColor(DSColor.inkHeading)
-                                Spacer()
-                                if option.key == selectedSortKey {
-                                    Image(systemName: "checkmark")
-                                        .foregroundColor(DSColor.iconPrimary)
-                                        .accessibilityHidden(true)
-                                }
+            VStack(spacing: 0) {
+                ForEach(sortOptions, id: \.self) { option in
+                    Button {
+                        selectedSortKey = option.key
+                    } label: {
+                        DSListRow(option.localizedTitle, style: .setting) {
+                            if option.key == selectedSortKey {
+                                Image(systemName: "checkmark")
+                                    .foregroundColor(DSColor.iconPrimary)
+                                    .accessibilityHidden(true)
                             }
-                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
-                        .frame(height: DSControlHeight.row)
-                        .accessibilityAddTraits(option.key == selectedSortKey ? .isSelected : [])
-                        .accessibilityIdentifier(option.accessibilityID)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(option.key == selectedSortKey ? .isSelected : [])
+                    .accessibilityIdentifier(option.accessibilityID)
                 }
-            )
+            }
             .padding(.horizontal, DSSpacing.space24)
         }
         .background(DSColor.surfacePage)

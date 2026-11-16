@@ -6,86 +6,79 @@ extension SettingView {
     }
 
     var periodDisplaySection: some View {
-        SettingSectionCard(
-            header: {
-                SettingTitleRow(
-                    title: AppStrings.settings("settings.period_display.title", defaultValue: "Period Display"),
-                    trailing: {
-                        if isEditingPeriodOrder {
-                            SettingActionCapsule(
-                                title: AppStrings.settings("settings.period_display.save", defaultValue: "Save"),
-                                isProminent: true,
-                                accessibilityIdentifier: "setting-period-save"
-                            ) {
-                                savePeriodOrder()
-                            }
-                        } else {
-                            Button(
-                                AppStrings.settings("settings.period_display.edit", defaultValue: "Edit")
-                            ) {
-                                beginEditingPeriodOrder()
-                            }
-                            .font(.zenMaru(DSFont.bodySmall, relativeTo: .body))
-                            .foregroundColor(DSColor.inkSecondary)
-                            .accessibilityIdentifier("setting-period-edit")
-                        }
-                    }
-                )
-            },
-            rows: {
-                if isEditingPeriodOrder {
-                    ForEach(Array(periodOrder.enumerated()), id: \.element) { index, category in
-                        periodEditRow(category: category, index: index)
-                    }
-                } else {
-                    ForEach(visiblePeriodCategories) { category in
-                        periodToggleRow(category: category)
-                    }
+        VStack(spacing: 0) {
+            DSSectionHeader(
+                AppStrings.settings("settings.period_display.title", defaultValue: "Period Display"),
+                style: .setting,
+                accessory: periodHeaderAccessory
+            )
+            if isEditingPeriodOrder {
+                ForEach(Array(periodOrder.enumerated()), id: \.element) { index, category in
+                    periodEditRow(category: category, index: index)
+                }
+            } else {
+                ForEach(visiblePeriodCategories) { category in
+                    periodToggleRow(category: category)
                 }
             }
-        )
+        }
+    }
+
+    private var periodHeaderAccessory: DSSectionHeader.Accessory {
+        if isEditingPeriodOrder {
+            .save(
+                DSAction(
+                    AppStrings.settings("settings.period_display.save", defaultValue: "Save"),
+                    accessibilityIdentifier: "setting-period-save"
+                ) { savePeriodOrder() }
+            )
+        } else {
+            .order(
+                Image(systemName: "arrow.up.arrow.down"),
+                DSAction(
+                    AppStrings.settings("settings.period_display.edit", defaultValue: "Edit"),
+                    accessibilityIdentifier: "setting-period-edit"
+                ) { beginEditingPeriodOrder() }
+            )
+        }
     }
 
     func periodToggleRow(category: TimeCategory) -> some View {
-        Toggle(isOn: periodBinding(for: category)) {
-            Text(category.displayName)
-                .font(.zenMaru(DSFont.body, relativeTo: .body))
-                .foregroundColor(DSColor.inkHeading)
+        DSListRow(category.displayName, style: .setting) {
+            Toggle(category.displayName, isOn: periodBinding(for: category))
+                .toggleStyle(.dsSwitch)
+                .accessibilityIdentifier(periodAccessibilityIdentifier(for: category, action: "toggle"))
         }
-        .tint(DSColor.fillPrimary)
-        .controlSize(.mini)
-        .frame(height: DSControlHeight.row)
-        .accessibilityIdentifier(periodAccessibilityIdentifier(for: category, action: "toggle"))
     }
 
     func periodEditRow(category: TimeCategory, index: Int) -> some View {
-        HStack(spacing: DSSpacing.space8) {
-            Text(category.displayName)
-                .font(.zenMaru(DSFont.body, relativeTo: .body))
-                .foregroundColor(DSColor.inkHeading)
-                .lineLimit(1)
+        DSListRow(category.displayName, style: .setting) {
+            HStack(spacing: DSSpacing.space20) {
+                DSButton(
+                    icon: Image(systemName: "arrow.up"),
+                    accessibilityLabel: AppStrings.settings("settings.period_display.move_up", defaultValue: "Move up"),
+                    variant: .grey,
+                    size: .small,
+                    accessibilityIdentifier: periodAccessibilityIdentifier(for: category, action: "move-up")
+                ) {
+                    movePeriodCategory(at: index, offset: -1)
+                }
+                .disabled(index == 0)
 
-            Spacer()
-
-            SettingOrderButton(
-                systemImage: "chevron.up",
-                accessibilityLabel: AppStrings.settings("settings.period_display.move_up", defaultValue: "Move up"),
-                accessibilityIdentifier: periodAccessibilityIdentifier(for: category, action: "move-up")
-            ) {
-                movePeriodCategory(at: index, offset: -1)
+                DSButton(
+                    icon: Image(systemName: "arrow.down"),
+                    accessibilityLabel: AppStrings.settings(
+                        "settings.period_display.move_down", defaultValue: "Move down"
+                    ),
+                    variant: .grey,
+                    size: .small,
+                    accessibilityIdentifier: periodAccessibilityIdentifier(for: category, action: "move-down")
+                ) {
+                    movePeriodCategory(at: index, offset: 1)
+                }
+                .disabled(index == periodOrder.count - 1)
             }
-            .disabled(index == 0)
-
-            SettingOrderButton(
-                systemImage: "chevron.down",
-                accessibilityLabel: AppStrings.settings("settings.period_display.move_down", defaultValue: "Move down"),
-                accessibilityIdentifier: periodAccessibilityIdentifier(for: category, action: "move-down")
-            ) {
-                movePeriodCategory(at: index, offset: 1)
-            }
-            .disabled(index == periodOrder.count - 1)
         }
-        .frame(height: DSControlHeight.row)
     }
 
     private func periodAccessibilityIdentifier(for category: TimeCategory, action: String) -> String {
