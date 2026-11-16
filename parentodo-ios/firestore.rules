@@ -514,7 +514,6 @@ service cloud.firestore {
         );
     }
 
-    // ADR 0002: the civil anchor a Guide subscription's Todos resolve from.
     function validGuideAnchor(anchor, kind) {
       return anchor is map
         && anchor.kind == kind
@@ -781,7 +780,7 @@ service cloud.firestore {
         && payload.todo_creates[0].guide_version == payload.guide_version
         && payload.todo_creates[0].subject_member_id == payload.subject_member_id
         && payload.todo_creates[0].anchor_ref.owner_member_id == payload.subject_member_id
-        // The subscription create validates the anchor; a full check here exceeds the 1000-expression budget.
+        // Firestore Rules evaluate at most 1,000 expressions per request; validGuideAnchor runs on the subscription create instead.
         && (!('anchor' in payload) || payload.anchor is map);
     }
 
