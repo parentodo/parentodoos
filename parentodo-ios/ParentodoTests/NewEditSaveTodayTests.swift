@@ -2,12 +2,8 @@ import Foundation
 import Testing
 @testable import Parentodo
 
-/// The sheet opens before midnight and saves after it. The server resolves the relative chip from
-/// the `today` sent with the save, so that `today` must be the one the preview resolved from.
 @Suite("NewEdit save today", .serialized) @MainActor
 struct NewEditSaveTodayTests {
-
-    // MARK: - Helpers
 
     private func makeStore(mockRepo: MockTodoRepository) -> FamilyDataStore {
         let store = FamilyDataStore(todoRepo: mockRepo, familyRepo: MockFamilyRepository())
@@ -27,8 +23,7 @@ struct NewEditSaveTodayTests {
         return store
     }
 
-    /// A fixed Sunday far from the wall clock, so a save that reads `Date()` sends a different day.
-    private func sundayBeforeMidnight() throws -> Date {
+    private func fixedPastSundayBeforeMidnight() throws -> Date {
         try #require(
             Calendar.current.date(
                 from: DateComponents(year: 2025, month: 6, day: 15, hour: 23, minute: 58)
@@ -36,11 +31,9 @@ struct NewEditSaveTodayTests {
         )
     }
 
-    // MARK: - Tests
-
     @Test func todaySaveSendsTheDayThePreviewShowed() async throws {
         let mockRepo = MockTodoRepository()
-        let opened = try sundayBeforeMidnight()
+        let opened = try fixedPastSundayBeforeMidnight()
         let vm = NewEditViewModel(store: makeStore(mockRepo: mockRepo), today: opened)
         vm.title = "Before midnight"
         vm.selectChip(.today)
@@ -58,7 +51,7 @@ struct NewEditSaveTodayTests {
 
     @Test func thisWeekSaveSendsTheAnchorThatResolvesToThePreviewedWeek() async throws {
         let mockRepo = MockTodoRepository()
-        let opened = try sundayBeforeMidnight()
+        let opened = try fixedPastSundayBeforeMidnight()
         let vm = NewEditViewModel(store: makeStore(mockRepo: mockRepo), today: opened)
         vm.title = "This week"
         vm.selectChip(.thisWeek)
@@ -77,7 +70,7 @@ struct NewEditSaveTodayTests {
 
     @Test func refreshedDayMovesThePreviewAndTheSave() async throws {
         let mockRepo = MockTodoRepository()
-        let opened = try sundayBeforeMidnight()
+        let opened = try fixedPastSundayBeforeMidnight()
         let vm = NewEditViewModel(store: makeStore(mockRepo: mockRepo), today: opened)
         vm.title = "After midnight"
         vm.selectChip(.today)
