@@ -542,7 +542,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "期間内に「完了」しなかった\nやることは「リスケ」に\n移動します"
+            "value": "期間内に「完了」しなかった\nTodoは「リスケ」に\n移動します"
           }
         },
         "ko": {
@@ -565,7 +565,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "日が変わるとそれに合わせて\nやることが移動します"
+            "value": "日が変わるとそれに合わせて\nTodoが移動します"
           }
         },
         "ko": {
@@ -588,7 +588,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "今週のどこか、来週のどこか\n「どこかのまま」で\nやることが登録できます"
+            "value": "今週のどこか、来週のどこか\n「どこかのまま」で\nTodoが登録できます"
           }
         },
         "ko": {
@@ -611,7 +611,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "もちろん日付が決まった\nやることも普通に\n管理できます"
+            "value": "もちろん日付が決まった\nTodoも普通に\n管理できます"
           }
         },
         "ko": {
