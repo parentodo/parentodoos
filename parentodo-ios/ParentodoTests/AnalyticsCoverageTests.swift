@@ -118,6 +118,19 @@ struct AnalyticsCoverageTests {
         #expect(offenders.isEmpty, "AnalyticsScreen(rawValue:) bypasses the typed vocabulary: \(offenders.sorted())")
     }
 
+    @Test("a checkout reached through a symlink still yields Sources-relative paths")
+    func relativePathAcrossSymlinkedRoot() throws {
+        let real = URL(fileURLWithPath: "/private/tmp/parentodo-coverage-\(UUID().uuidString)")
+        let views = real.appendingPathComponent("Sources/Views")
+        try FileManager.default.createDirectory(at: views, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: real) }
+        let file = views.appendingPathComponent("A.swift")
+        try Data().write(to: file)
+        let symlinkedRoot = URL(fileURLWithPath: "/tmp/\(real.lastPathComponent)/Sources")
+
+        #expect(Self.relative(file, to: symlinkedRoot) == "Views/A.swift")
+    }
+
     private static func strippingCommentsAndStrings(_ text: String) -> String {
         text
             .split(separator: "\n", omittingEmptySubsequences: false)
