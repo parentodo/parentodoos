@@ -287,7 +287,8 @@ extension FamilyDataStore {
         OverduePendingTodoQuery(today: today).apply(to: todos)
     }
 
-    func filteredTodos(for period: StatusPeriod, calendar: Calendar = .current, now: Date = Date()) -> [Todo] {
+    func filteredTodos(for period: StatusPeriod, calendar device: Calendar = .current, now: Date = Date()) -> [Todo] {
+        let calendar = Calendar.gregorian(matching: device)
         switch period {
         case .all:
             return todos
