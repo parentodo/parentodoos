@@ -4,9 +4,10 @@ import SwiftUI
 // and the place the pending step 5 felt-wiring lane replaces the `.on` branch (D-28).
 
 extension View {
-    /// Paints `surface` behind this view. Never changes layout size or hit area.
-    func dsSurface(_ surface: DSSurface) -> some View {
-        modifier(DSSurfaceModifier(surface: surface))
+    /// Paints `surface` behind this view. Never changes layout size or hit area. `bleed` lets the
+    /// paint run on into the safe area at those edges (a bar pinned over the home indicator).
+    func dsSurface(_ surface: DSSurface, bleed: Edge.Set = []) -> some View {
+        modifier(DSSurfaceModifier(surface: surface, bleed: bleed))
     }
 
     /// Turns the felt edge on or off for the surfaces below this view.
@@ -17,15 +18,21 @@ extension View {
 
 private struct DSSurfaceModifier: ViewModifier {
     let surface: DSSurface
+    let bleed: Edge.Set
     @Environment(\.dsFelt) private var felt
 
     func body(content: Content) -> some View {
-        content.background {
+        let painted = content.background {
             switch felt {
             case .off: plain
             // Wiring `.on` to `.feltSurface` is the pending step 5 felt-wiring lane. Until then `.on` is plain.
             case .on: plain
             }
+        }
+        if bleed.isEmpty {
+            painted
+        } else {
+            painted.background(surface.fill ?? .clear, ignoresSafeAreaEdges: bleed)
         }
     }
 
