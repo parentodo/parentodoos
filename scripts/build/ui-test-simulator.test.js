@@ -17,9 +17,10 @@ const third = "DDDDDDDD-1111-2222-3333-444444444444";
 const pool = { ...pro, udid: poolId, name: "Pool iPhone 12 A" };
 const other = (udid) => ({ ...pro, udid, name: "iPhone Duo", deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo" });
 
-// viewer: true passes at once, false never passes, a number N fails N times and then passes.
+// viewer: true passes at once, false never passes, a number N fails N times and then passes,
+// "afterBoot" passes only once the device was booted again (Simulator.app was launched after its boot).
 function fixture(t, devices = [pro], viewer = true) {
-  const failures = viewer === true ? 0 : viewer === false ? 1e9 : viewer;
+  const failures = viewer === true ? 0 : viewer === false || viewer === "afterBoot" ? 1e9 : viewer;
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "ui-simulator-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.copyFileSync(path.join(__dirname, "ui-test-simulator.js"), path.join(root, "ui-test-simulator.js"));
@@ -28,9 +29,13 @@ function fixture(t, devices = [pro], viewer = true) {
   fs.writeFileSync(path.join(root, "devices.json"), JSON.stringify({ devices: { runtime: devices } }));
   fs.writeFileSync(path.join(root, "xcrun"), `#!/bin/bash
 case "$1" in
-  simctl) /bin/cat "$UI_DEVICES" ;;
+  simctl)
+    printf '%s\\n' "$*" >> "$UI_SIMCTL_LOG"
+    [ "$2" = boot ] && touch "$UI_REBOOTED"
+    /bin/cat "$UI_DEVICES" ;;
   swift)
     printf '%s\\n' "$*" >> "$UI_SWIFT_LOG"
+    ${viewer === "afterBoot" ? '[ -f "$UI_REBOOTED" ] && exit 0' : ""}
     n=$(( $(/bin/cat "$UI_SWIFT_COUNT" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$UI_SWIFT_COUNT"
     [ "$n" -gt ${failures} ] && exit 0; exit 1 ;;
   *) exit 99 ;;
@@ -39,7 +44,8 @@ esac
   const run = (...args) => spawnSync(process.execPath, [path.join(root, "ui-test-simulator.js"), ...args], {
     encoding: "utf8", timeout: 10000,
     env: { ...process.env, PATH: `${root}:${process.env.PATH}`, UI_DEVICES: path.join(root, "devices.json"), UI_SWIFT_LOG: path.join(root, "swift.log"),
-      UI_SWIFT_COUNT: path.join(root, "swift.count"), UI_GUI_LOG: path.join(root, "gui.log"), PARENTODO_VIEWER_POLL_MS: "10" },
+      UI_SWIFT_COUNT: path.join(root, "swift.count"), UI_GUI_LOG: path.join(root, "gui.log"), PARENTODO_VIEWER_POLL_MS: "10",
+      UI_SIMCTL_LOG: path.join(root, "simctl.log"), UI_REBOOTED: path.join(root, "rebooted") },
   });
   run.root = root;
   return run;
@@ -135,6 +141,17 @@ test("prepare waits for the target viewer to appear before passing", (t) => {
   const result = run("prepare", poolId);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(fs.readFileSync(path.join(run.root, "swift.count"), "utf8").trim(), "3");
+  assert.doesNotMatch(fs.readFileSync(path.join(run.root, "simctl.log"), "utf8"), /^simctl (shutdown|boot) /m, "a window that appears is not rebooted");
+});
+
+test("prepare reboots a target that was booted before Simulator.app launched and so has no window", (t) => {
+  const run = fixture(t, [pro, pool], "afterBoot");
+  const result = run("prepare", poolId);
+  assert.equal(result.status, 0, result.stderr);
+  const simctl = fs.readFileSync(path.join(run.root, "simctl.log"), "utf8");
+  assert.match(simctl, new RegExp(`^simctl shutdown ${poolId}\\n(.*\\n)*simctl boot ${poolId}$`, "m"));
+  assert.doesNotMatch(simctl, new RegExp(`^simctl (shutdown|boot) ${id}`, "m"), "the other simulator is left alone");
+  assert.deepEqual(fs.readFileSync(path.join(run.root, "gui.log"), "utf8").trim().split("\n"), [poolId, poolId]);
 });
 
 test("prepare still refuses when the target viewer never appears", (t) => {
