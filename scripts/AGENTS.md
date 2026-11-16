@@ -9,7 +9,7 @@
 문서에 적힌 진입점 6개는 루트에 3줄 shim으로 남는다: `local-build.sh`, `build-slot.sh`, `install-git-hooks.sh`, `local-dev.sh`, `preflight-doctor.sh`, `review-receipt.sh`. shim은 같은 argv로 구현을 exec하고 같은 exit code를 돌려준다. 새 호출자는 구현 경로를 직접 써도 된다.
 
 - `build/local-build.sh`: iOS 빌드/테스트/커버리지/시뮬레이터 실행의 표준 구현. 진입점은 `scripts/local-build.sh`.
-- `verify/verify-arch.sh`: 아키텍처 룰 테스트, 소스 검사, SwiftLint를 한 번에 실행한다.
+- `verify/verify-arch.sh`: 아키텍처 룰 테스트, 소스 검사, SwiftLint, DS 카탈로그 검사(`check-ds-catalog.sh`)를 한 번에 실행한다.
 - `verify/check-localization-tables.js`: 코드가 쓰는 String Catalog 키(`AppStrings.*`, `ScheduleEditStrings.*`)가 해당 테이블에 없거나, 카탈로그 항목에 ja 값이 없거나, 번역의 서식 인자 개수가 en 과 다르면 실패한다. preflight `check_localization_tables` 가 호출한다. 키 이름을 변수로 넘기는 호출은 정적으로 볼 수 없으므로 카탈로그 전체의 ja 검사로 대신한다.
 - `verify/check-doc-source-paths.sh`: 문서에 적힌 `parentodo-ios/Parentodo/Sources/*.swift` 경로가 실제로 존재하는지 검사한다. pre-commit hook이 호출한다.
 - `verify/check-ds-catalog.sh`: `DesignSystem/Components` 의 파일 최상위 `struct DS…: View` 가 모두 `DSCatalog*.swift` 의 specimen 으로 그려지는지 검사한다. 카탈로그가 프리뷰·렌더 테스트·캡처의 단일 목록이라, 빠진 컴포넌트는 세 가지를 모두 잃는다.
