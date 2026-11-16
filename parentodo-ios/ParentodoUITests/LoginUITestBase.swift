@@ -8,6 +8,11 @@ class LoginUITestBase: XCTestCase {
     var app: XCUIApplication!
 
     override func setUpWithError() throws {
+        // Every XCTest predicate wait (waitForExistence, waitForNonExistence, expectation(for:))
+        // first checks one polling interval after it starts, 1 s by default, so a wait on an
+        // element that is already there still costs a second. This XCTestCore default sets the
+        // interval for the runner process; registering it keeps it out of the persistent domain.
+        UserDefaults.standard.register(defaults: ["XCTNSPredicateExpectationPollingIntervalDefault": 0.1])
         continueAfterFailure = false
         try UITestEmulator.resetAndSeed()
         addUIInterruptionMonitor(withDescription: "App Tracking Transparency") { alert in
