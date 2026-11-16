@@ -105,6 +105,7 @@ struct ArchivedTodosView: View {
                 .dsSurface(.divider)
                 .accessibilityHidden(true)
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("archived-row-\(todo.id)")
     }
 }

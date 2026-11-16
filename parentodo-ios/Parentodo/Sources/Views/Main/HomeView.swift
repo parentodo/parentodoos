@@ -46,6 +46,7 @@ private extension HomeView {
                         onArchive: archiveSelectedTodos
                     )
                     .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("home-selection-action-bar")
                 }
                 if let completionUndoPrompt {
