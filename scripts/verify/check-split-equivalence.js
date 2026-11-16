@@ -3,14 +3,31 @@
 //   node scripts/verify/check-split-equivalence.js <base-ref> [head-ref]
 //   node scripts/verify/check-split-equivalence.js --list <ref>
 //
-// Fails when a test function that exists on the base ref is missing on the head
-// ref, or when the head declares the same suite struct in more than one file.
+// Fails when a test that exists on the base ref is missing on the head ref, or
+// when the head declares the same suite struct in more than one file.
+// Tests are Swift funcs under parentodo-ios/ParentodoTests and ParentodoUITests,
+// plus JS titles (test/it) in scripts/**/*.test.js and functions/test/**/*.js.
+// Names are keyed globally, so moving a test between files is fine.
+// Run it from inside the repo: the repo is the git toplevel of the working directory.
 
-const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
-const REPO_ROOT = path.resolve(__dirname, "../..");
-const TEST_ROOT = "parentodo-ios/ParentodoTests";
+const SWIFT_ROOTS = ["parentodo-ios/ParentodoTests", "parentodo-ios/ParentodoUITests"];
+const TEST_ROOT = SWIFT_ROOTS[0];
+const JS_ROOTS = ["scripts", "functions/test"];
+
+function repoRoot() {
+  const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
+  return top.status === 0 ? top.stdout.trim() : process.cwd();
+}
+
+const REPO_ROOT = repoRoot();
+
+function isTestFile(file) {
+  if (file.endsWith(".swift")) return SWIFT_ROOTS.some((root) => file.startsWith(`${root}/`));
+  if (!file.endsWith(".js")) return false;
+  return (file.startsWith("scripts/") && file.endsWith(".test.js")) || file.startsWith("functions/test/");
+}
 
 function git(args, input) {
   const result = spawnSync("git", args, { cwd: REPO_ROOT, encoding: "utf8", input, maxBuffer: 64 * 1024 * 1024 });
@@ -19,11 +36,11 @@ function git(args, input) {
 }
 
 function filesAt(ref) {
-  const listing = git(["ls-tree", "-r", "--name-only", ref, "--", TEST_ROOT]);
+  const listing = git(["ls-tree", "-r", "-z", "--name-only", ref, "--", ...SWIFT_ROOTS, ...JS_ROOTS]);
   if (listing === null) return null;
   const files = {};
-  for (const file of listing.split("\n")) {
-    if (!file.endsWith(".swift")) continue;
+  for (const file of listing.split("\0")) {
+    if (!isTestFile(file)) continue;
     const text = git(["show", `${ref}:${file}`]);
     if (text === null) continue;
     files[file] = text;
@@ -31,9 +48,27 @@ function filesAt(ref) {
   return files;
 }
 
+const JS_TITLE = /^[ \t]*(?:await\s+)?(?:\w+\.)?(?:test|it)(?:\.(?:only|skip|todo))?\s*\(\s*(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/gm;
+
+function addName(names, name, file) {
+  if (!names.has(name)) names.set(name, []);
+  names.get(name).push(file);
+}
+
+function jsTitles(names, file, text) {
+  for (const match of text.matchAll(JS_TITLE)) {
+    if (match[1] === "`" && match[2].includes("${")) continue;
+    addName(names, `js: ${match[2]}`, file);
+  }
+}
+
 function testNames(files) {
   const names = new Map();
   for (const [file, text] of Object.entries(files)) {
+    if (file.endsWith(".js")) {
+      jsTitles(names, file, text);
+      continue;
+    }
     const lines = text.split("\n");
     for (let i = 0; i < lines.length; i += 1) {
       const declared = /^    (@MainActor )?func (\w+)\s*[<(]/.exec(lines[i]);
@@ -43,8 +78,7 @@ function testNames(files) {
       while (previous >= 0 && lines[previous].trim() === "") previous -= 1;
       const attributed = name.startsWith("test") || (previous >= 0 && /^    @Test\b/.test(lines[previous]));
       if (!attributed) continue;
-      if (!names.has(name)) names.set(name, []);
-      names.get(name).push(file);
+      addName(names, name, file);
     }
   }
   return names;
@@ -53,6 +87,7 @@ function testNames(files) {
 function suiteStructs(files) {
   const structs = new Map();
   for (const [file, text] of Object.entries(files)) {
+    if (!file.endsWith(".swift") || !file.startsWith(`${TEST_ROOT}/`)) continue;
     const lines = text.split("\n");
     for (let i = 0; i < lines.length; i += 1) {
       if (!/^@Suite\b/.test(lines[i])) continue;
