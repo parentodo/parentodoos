@@ -18,6 +18,8 @@ for (const file of [
   "docs/.obsidian/app.json",
   "docs/skills/x.md",
   "docs/a/hooks/x.md",
+  "docs/.claude/settings.json",
+  "docs/x/.agents/skills.md",
 ]) {
   test(`self receipt refused: ${file} is policy or configuration, not a doc`, (t) => {
     const { repo, base, head } = scenario(t, null, { [file]: "x\n" });

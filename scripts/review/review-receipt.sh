@@ -52,7 +52,7 @@ is_self_path() {
   case "${1##*/}" in AGENTS.md|CLAUDE.md) return 1 ;; esac
   is_test_path "$1" && return 0
   case "$1" in
-    docs/.obsidian/*|docs/agents/*|*/skills/*|*/hooks/*) return 1 ;;
+    docs/.obsidian/*|docs/agents/*|*/skills/*|*/hooks/*|*/.claude/*|*/.agents/*) return 1 ;;
     docs/*) return 0 ;;
   esac
   return 1
