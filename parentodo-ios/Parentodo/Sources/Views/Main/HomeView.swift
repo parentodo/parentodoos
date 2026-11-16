@@ -54,8 +54,8 @@ private extension HomeView {
                         onUndo: { undoCompletedTodo(completionUndoPrompt) },
                         onDismiss: { self.completionUndoPrompt = nil }
                     )
-                    .padding(.horizontal, DSSpacing.space16)
-                    .padding(.bottom, DSSpacing.space16)
+                    .padding(.horizontal, DSSpacing.space24)
+                    .padding(.bottom, DSSpacing.space12)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
