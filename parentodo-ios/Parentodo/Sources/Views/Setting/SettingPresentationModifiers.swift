@@ -18,21 +18,12 @@ struct SettingDialogPresenter: ViewModifier {
     @Binding var isPresented: Bool
     let title: () -> String
     let message: () -> String
-    let actions: () -> [SettingDialogAction]
+    let actions: () -> [DSRoleAction]
 
     func body(content: Content) -> some View {
-        content
-            .overlay {
-                if isPresented {
-                    SettingDialogView(
-                        title: title(),
-                        message: message(),
-                        actions: actions()
-                    )
-                    .transition(.opacity)
-                }
-            }
-            .animation(.easeOut(duration: 0.2), value: isPresented)
+        content.dsModal(
+            isPresented ? DSModal(title: title(), message: message(), actions: actions()) : nil
+        )
     }
 }
 
@@ -55,12 +46,12 @@ struct InvitePresentationModifier: ViewModifier {
                     message: { viewModel?.inviteError ?? "" },
                     actions: {
                         [
-                            SettingDialogAction(
-                                title: AppStrings.common("app.action.ok", defaultValue: "OK"),
+                            DSRoleAction(.primary, DSAction(
+                                AppStrings.common("app.action.ok", defaultValue: "OK"),
                                 accessibilityIdentifier: "setting-dialog-invite-error-ok"
                             ) {
                                 viewModel?.inviteError = nil
-                            }
+                            })
                         ]
                     }
                 )
@@ -113,12 +104,12 @@ struct BackupAndLifecycleAlertModifier: ViewModifier {
             },
             actions: {
                 [
-                    SettingDialogAction(
-                        title: AppStrings.common("app.action.ok", defaultValue: "OK"),
+                    DSRoleAction(.primary, DSAction(
+                        AppStrings.common("app.action.ok", defaultValue: "OK"),
                         accessibilityIdentifier: "setting-dialog-backup-ok"
                     ) {
                         showBackupAlert = false
-                    }
+                    })
                 ]
             }
         )
@@ -133,12 +124,12 @@ struct BackupAndLifecycleAlertModifier: ViewModifier {
             message: { lifecycleError ?? "" },
             actions: {
                 [
-                    SettingDialogAction(
-                        title: AppStrings.common("app.action.ok", defaultValue: "OK"),
+                    DSRoleAction(.primary, DSAction(
+                        AppStrings.common("app.action.ok", defaultValue: "OK"),
                         accessibilityIdentifier: "setting-dialog-lifecycle-error-ok"
                     ) {
                         lifecycleError = nil
-                    }
+                    })
                 ]
             }
         )
@@ -179,30 +170,28 @@ struct LogoutAlertModifier: ViewModifier {
                     message: { viewModel?.logoutError ?? "" },
                     actions: {
                         [
-                            SettingDialogAction(
-                                title: AppStrings.common("app.action.ok", defaultValue: "OK"),
+                            DSRoleAction(.primary, DSAction(
+                                AppStrings.common("app.action.ok", defaultValue: "OK"),
                                 accessibilityIdentifier: "setting-dialog-logout-error-ok"
                             ) {
                                 viewModel?.logoutError = nil
-                            }
+                            })
                         ]
                     }
                 )
             )
     }
 
-    private func confirmationActions() -> [SettingDialogAction] {
+    private func confirmationActions() -> [DSRoleAction] {
         [
-            SettingDialogAction(
-                title: AppStrings.common("app.action.cancel", defaultValue: "Cancel"),
-                style: .secondary,
+            DSRoleAction(.secondary, DSAction(
+                AppStrings.common("app.action.cancel", defaultValue: "Cancel"),
                 accessibilityIdentifier: "setting-dialog-logout-cancel"
             ) {
                 viewModel?.showLogoutConfirmation = false
-            },
-            SettingDialogAction(
-                title: viewModel?.confirmationTitle ?? "",
-                style: .destructive,
+            }),
+            DSRoleAction(.destructive, DSAction(
+                viewModel?.confirmationTitle ?? "",
                 accessibilityIdentifier: "setting-dialog-logout-confirm"
             ) {
                 viewModel?.showLogoutConfirmation = false
@@ -213,7 +202,7 @@ struct LogoutAlertModifier: ViewModifier {
                         await viewModel?.performLogout()
                     }
                 }
-            }
+            })
         ]
     }
 
