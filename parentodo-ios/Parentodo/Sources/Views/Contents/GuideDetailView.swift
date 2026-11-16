@@ -59,7 +59,7 @@ struct GuideDetailView: View {
     private var baseEntryYear: Int? {
         let birthDate = selectedChild?.birthDate ?? (showDatePicker ? nil : pickedDate)
         guard isSchoolGuide, let birthDate else { return nil }
-        let birthYear = Calendar.current.component(.year, from: birthDate)
+        let birthYear = Calendar.gregorian(matching: .current).component(.year, from: birthDate)
         let offset = guide.schoolSystem?.birthYearOffset ?? 6
         return birthYear + offset
     }
@@ -98,7 +98,7 @@ struct GuideDetailView: View {
 
     private var entryYearDisplay: String? {
         guard let entryYear = adjustedEntryYear else { return nil }
-        let monthName = Self.monthName(guide.schoolSystem?.entryMonth ?? 9)
+        let monthName = Calendar.current.gregorianMonthName(guide.schoolSystem?.entryMonth ?? 9)
         return String(
             format: AppStrings.guides("content.assignment.entry_year.value", defaultValue: "%2$@ %1$d"),
             entryYear,
@@ -223,15 +223,5 @@ struct GuideDetailView: View {
             saveState.recordFailure(message: error.localizedDescription)
             CrashLogger.debugLog("[ContentsView] save error: \(error)")
         }
-    }
-
-    private static func monthName(_ month: Int) -> String {
-        guard month >= 1 && month <= 12 else { return "\(month)" }
-        guard let date = Calendar(identifier: .gregorian).date(
-            from: DateComponents(year: 2_000, month: month, day: 1)
-        ) else {
-            return "\(month)"
-        }
-        return date.formatted(.dateTime.month(.wide))
     }
 }

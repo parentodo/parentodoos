@@ -49,14 +49,6 @@ final class OnboardingFlowViewModel {
         inviteFamilyId ?? codeResolvedInvite?.familyId
     }
 
-    // MARK: - Date Formatting
-
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy/MM/dd"
-        return formatter
-    }()
-
     // MARK: - Onboarding Actions
 
     @discardableResult
@@ -117,14 +109,17 @@ final class OnboardingFlowViewModel {
         return task
     }
 
-    func buildChildInputs(from state: OnboardingState) -> [ChildInput] {
-        state.children.map { child in
+    func buildChildInputs(from state: OnboardingState, calendar: Calendar = .current) -> [ChildInput] {
+        let birthdayFormatter = DateFormatter()
+        birthdayFormatter.calendar = Calendar.gregorian(matching: calendar)
+        birthdayFormatter.locale = Locale(identifier: "en_US_POSIX")
+        birthdayFormatter.timeZone = calendar.timeZone
+        birthdayFormatter.dateFormat = "yyyy/MM/dd"
+        return state.children.map { child in
             ChildInput(
                 name: child.name,
                 gender: child.gender.rawValue,
-                birthDate: Self.dateFormatter.date(
-                    from: child.birthday
-                ) ?? Date(),
+                birthDate: birthdayFormatter.date(from: child.birthday) ?? Date(),
                 isBorn: child.isBorn
             )
         }

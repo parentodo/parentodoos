@@ -10,6 +10,14 @@ struct GuideChildSelectionState {
         entryYearAdjust = 0
         showDatePicker = child.birthDate == nil
     }
+
+    static func birthDateText(_ date: Date, deviceCalendar: Calendar = .current) -> String {
+        let calendar = Calendar.gregorian(matching: deviceCalendar)
+        let year = calendar.component(.year, from: date)
+        let month = calendar.component(.month, from: date)
+        let day = calendar.component(.day, from: date)
+        return "\(year).\(month).\(day)"
+    }
 }
 
 struct GuideChildSelectionView: View {
@@ -272,7 +280,7 @@ private struct ChildDateCard: View {
     }
 
     private var birthdateCapsule: some View {
-        Text(child.birthDate.map(Self.formatDate) ?? "")
+        Text(child.birthDate.map { GuideChildSelectionState.birthDateText($0) } ?? "")
             .font(.zenMaru(12, relativeTo: .caption2))
             .foregroundStyle(Color.onboardingSecondaryText)
             .lineLimit(1)
@@ -281,13 +289,5 @@ private struct ChildDateCard: View {
                 RoundedRectangle(cornerRadius: DSRadius.capsule)
                     .fill(Color.onboardingFillMuted)
             )
-    }
-
-    private static func formatDate(_ date: Date) -> String {
-        let calendar = Calendar.current
-        let year = calendar.component(.year, from: date)
-        let month = calendar.component(.month, from: date)
-        let day = calendar.component(.day, from: date)
-        return "\(year).\(month).\(day)"
     }
 }

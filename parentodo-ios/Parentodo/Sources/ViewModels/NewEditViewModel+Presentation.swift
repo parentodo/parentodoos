@@ -91,7 +91,7 @@ extension NewEditViewModel {
                 .map(\.windowEnd)
                 .max()
         }()
-        return DateSelection.monthChips(guideMaxWindowEnd: maxEnd)
+        return DateSelection.monthChips(guideMaxWindowEnd: maxEnd, calendar: calendar)
     }
 
     var resolvedWindow: ResolvedWindow {
@@ -99,6 +99,7 @@ extension NewEditViewModel {
             chip: selectedChip,
             portion: selectedPortion,
             selectedDate: selectedDate,
+            calendar: calendar,
             today: today
         )
     }
@@ -106,22 +107,21 @@ extension NewEditViewModel {
     var dateHeaderText: String {
         let window = resolvedWindow
         guard let start = Date.fromISODateString(window.windowStart) else { return "" }
-        let dayText = Self.headerDayFormatter.string(from: start)
+        let dayText = headerDayFormatter.string(from: start)
 
         switch window.precision {
         case .month:
-            return Self.headerMonthFormatter.string(from: start)
+            return headerMonthFormatter.string(from: start)
         case .day:
             let showsWeekday = selectedChip == .today || selectedChip == .tomorrow
-            return showsWeekday ? "\(dayText) \(Self.shortWeekdaySymbol(for: start))" : dayText
+            return showsWeekday ? "\(dayText) \(shortWeekdaySymbol(for: start))" : dayText
         default:
             guard let end = Date.fromISODateString(window.windowEnd) else { return dayText }
-            return "\(dayText) - \(Self.headerDayFormatter.string(from: end))"
+            return "\(dayText) - \(headerDayFormatter.string(from: end))"
         }
     }
 
-    static func shortWeekdaySymbol(for date: Date) -> String {
-        let calendar = Calendar.current
+    private func shortWeekdaySymbol(for date: Date) -> String {
         let index = calendar.component(.weekday, from: date) - 1
         let symbols = calendar.shortWeekdaySymbols
         return symbols.indices.contains(index) ? symbols[index] : ""

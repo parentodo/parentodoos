@@ -79,12 +79,16 @@ enum TimeCategory: String, CaseIterable, Identifiable {
         }
     }
 
-    private static let dateLabelFormatter: DateFormatter = {
+    private static let dateLabelFormatter = dateLabelFormatter(deviceCalendar: .current)
+
+    static func dateLabelFormatter(deviceCalendar: Calendar) -> DateFormatter {
         let f = DateFormatter()
-        f.locale = .current
+        let calendar = Calendar.gregorian(matching: deviceCalendar)
+        f.locale = calendar.locale ?? .current
+        f.calendar = calendar
         f.setLocalizedDateFormatFromTemplate("MdEEE")
         return f
-    }()
+    }
 
     var dateLabel: String? {
         let cal = Calendar.current

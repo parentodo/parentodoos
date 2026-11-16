@@ -164,7 +164,7 @@ struct WindowDisplayFormatter {
 
     // MARK: - Internal
 
-    static var currentYearCached: Int { Calendar.current.component(.year, from: Date()) }
+    static var currentYearCached: Int { gregorian.component(.year, from: Date()) }
 }
 
 // MARK: - Private: Pattern Derivation
@@ -318,7 +318,8 @@ private extension WindowDisplayFormatter {
             return "\(p)\(month)/\(day) (\(wd))"
         default:
             let fmt = DateFormatter()
-            fmt.locale = locale
+            fmt.locale = locale.withGregorianCalendar
+            fmt.calendar = gregorian
             let tmpl = year == currentYear ? "MdEEE" : "yMdEEE"
             fmt.setLocalizedDateFormatFromTemplate(tmpl)
             return fmt.string(from: date)

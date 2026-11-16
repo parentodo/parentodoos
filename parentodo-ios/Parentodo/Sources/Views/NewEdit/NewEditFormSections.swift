@@ -72,7 +72,7 @@ struct NewEditDateTimeSection: View {
                     id: \.id
                 ) { chip in
                     SelectableChip(
-                        label: chip.displayName,
+                        label: chip.displayName(in: viewModel.calendar),
                         isSelected: viewModel.selectedChip == chip,
                         identifier: "edit-chip-\(chip.id)"
                     ) {
@@ -82,7 +82,7 @@ struct NewEditDateTimeSection: View {
 
                 ForEach(viewModel.monthChips, id: \.id) { chip in
                     SelectableChip(
-                        label: chip.displayName,
+                        label: chip.displayName(in: viewModel.calendar),
                         isSelected: viewModel.selectedChip == chip
                     ) {
                         selectChip(chip)
@@ -126,6 +126,7 @@ struct NewEditDateTimeSection: View {
                 displayedComponents: .date
             )
             .datePickerStyle(.graphical)
+            .environment(\.calendar, viewModel.calendar)
             .padding(.horizontal, 24)
             .transition(.opacity)
             .accessibilityIdentifier("edit-date-picker")
