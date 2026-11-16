@@ -139,30 +139,19 @@ struct RootView: View {
                 defaultValue: "You are already signed in on this device."
             )
         }
-        .alert(
-            AppStrings.onboarding("onboarding.invite.alert.title", defaultValue: "Invite"),
-            isPresented: Binding(
-            get: { joinInviteError != nil },
-            set: { if !$0 { joinInviteError = nil } }
-        )) {
-            Button(AppStrings.common("app.action.ok", defaultValue: "OK")) {
-                joinInviteError = nil
-            }
-        } message: {
-            Text(joinInviteError ?? "")
+        .dsModal(presentedInviteErrorModal)
+        .dsModal(presentedInviteNoticeModal)
+    }
+
+    private var presentedInviteErrorModal: DSModal<EmptyView>? {
+        joinInviteError.map { message in
+            Self.inviteErrorModal(message: message) { joinInviteError = nil }
         }
-        .alert(
-            AppStrings.common("app.invite.notice.title", defaultValue: "Invite"),
-            isPresented: Binding(
-                get: { inviteNotice != nil },
-                set: { if !$0 { inviteNotice = nil } }
-            )
-        ) {
-            Button(AppStrings.common("app.action.ok", defaultValue: "OK")) {
-                inviteNotice = nil
-            }
-        } message: {
-            Text(inviteNotice ?? "")
+    }
+
+    private var presentedInviteNoticeModal: DSModal<EmptyView>? {
+        inviteNotice.map { message in
+            Self.inviteNoticeModal(message: message) { inviteNotice = nil }
         }
     }
 
@@ -201,5 +190,47 @@ struct RootView: View {
             CrashLogger.debugLog("[Invite] lookup failed (will retry): \(error.localizedDescription)")
             CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "resolveInvite"]))
         }
+    }
+}
+
+extension RootView {
+    static func inviteErrorModal(message: String, dismiss: @escaping @MainActor () -> Void) -> DSModal<EmptyView> {
+        modal(
+            title: AppStrings.onboarding("onboarding.invite.alert.title", defaultValue: "Invite"),
+            message: message,
+            identifier: "root-invite-error-ok",
+            dismiss: dismiss
+        )
+    }
+
+    static func inviteNoticeModal(message: String, dismiss: @escaping @MainActor () -> Void) -> DSModal<EmptyView> {
+        modal(
+            title: AppStrings.common("app.invite.notice.title", defaultValue: "Invite"),
+            message: message,
+            identifier: "root-invite-notice-ok",
+            dismiss: dismiss
+        )
+    }
+
+    private static func modal(
+        title: String,
+        message: String,
+        identifier: String,
+        dismiss: @escaping @MainActor () -> Void
+    ) -> DSModal<EmptyView> {
+        DSModal(
+            title: title,
+            message: message,
+            actions: [
+                DSRoleAction(
+                    .primary,
+                    DSAction(
+                        AppStrings.common("app.action.ok", defaultValue: "OK"),
+                        accessibilityIdentifier: identifier,
+                        perform: dismiss
+                    )
+                )
+            ]
+        )
     }
 }
