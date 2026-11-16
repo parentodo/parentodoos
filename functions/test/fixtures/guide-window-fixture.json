@@ -1,0 +1,3526 @@
+{
+  "cases" : [
+    {
+      "anchor" : "2041-04-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "year" : 1
+        },
+        "target" : {
+          "day" : 7
+        },
+        "windowDuration" : {
+          "day" : 5
+        }
+      },
+      "source" : "bundle:jp_high_school_2\/jp_hs2_01",
+      "window_end" : "2042-04-11",
+      "window_start" : "2042-04-07"
+    },
+    {
+      "anchor" : "2041-04-01",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "year" : 1
+        },
+        "windowDuration" : "late"
+      },
+      "source" : "bundle:jp_high_school_2\/jp_hs2_02",
+      "window_end" : "2042-04-30",
+      "window_start" : "2042-04-21"
+    },
+    {
+      "anchor" : "2041-04-01",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1,
+          "year" : 1
+        },
+        "windowDuration" : "late"
+      },
+      "source" : "bundle:jp_high_school_2\/jp_hs2_03",
+      "window_end" : "2042-05-31",
+      "window_start" : "2042-05-21"
+    },
+    {
+      "anchor" : "2041-04-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 2,
+          "year" : 1
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:jp_high_school_2\/jp_hs2_04",
+      "window_end" : "2042-06-30",
+      "window_start" : "2042-06-01"
+    },
+    {
+      "anchor" : "2041-04-01",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 3,
+          "year" : 1
+        },
+        "windowDuration" : "early"
+      },
+      "source" : "bundle:jp_high_school_2\/jp_hs2_05",
+      "window_end" : "2042-07-10",
+      "window_start" : "2042-07-01"
+    },
+    {
+      "anchor" : "2041-04-01",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 3,
+          "year" : 1
+        },
+        "target" : {
+          "day" : 20
+        }
+      },
+      "source" : "bundle:jp_high_school_2\/jp_hs2_06",
+      "window_end" : "2042-07-20",
+      "window_start" : "2042-07-20"
+    },
+    {
+      "anchor" : "2041-04-01",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 5,
+          "year" : 1
+        },
+        "windowDuration" : "early"
+      },
+      "source" : "bundle:jp_high_school_2\/jp_hs2_07",
+      "window_end" : "2042-09-10",
+      "window_start" : "2042-09-01"
+    },
+    {
+      "anchor" : "2041-04-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 5,
+          "year" : 1
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:jp_high_school_2\/jp_hs2_08",
+      "window_end" : "2042-09-30",
+      "window_start" : "2042-09-01"
+    },
+    {
+      "anchor" : "2041-04-01",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 6,
+          "year" : 1
+        },
+        "windowDuration" : "mid"
+      },
+      "source" : "bundle:jp_high_school_2\/jp_hs2_09",
+      "window_end" : "2042-10-20",
+      "window_start" : "2042-10-11"
+    },
+    {
+      "anchor" : "2041-04-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 7,
+          "year" : 1
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:jp_high_school_2\/jp_hs2_10",
+      "window_end" : "2042-11-30",
+      "window_start" : "2042-11-01"
+    },
+    {
+      "anchor" : "2041-04-01",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 8,
+          "year" : 1
+        },
+        "windowDuration" : "early"
+      },
+      "source" : "bundle:jp_high_school_2\/jp_hs2_11",
+      "window_end" : "2042-12-10",
+      "window_start" : "2042-12-01"
+    },
+    {
+      "anchor" : "2041-04-01",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 8,
+          "year" : 1
+        },
+        "target" : {
+          "day" : 25
+        }
+      },
+      "source" : "bundle:jp_high_school_2\/jp_hs2_12",
+      "window_end" : "2042-12-25",
+      "window_start" : "2042-12-25"
+    },
+    {
+      "anchor" : "2041-04-01",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 10,
+          "year" : 1
+        },
+        "windowDuration" : "late"
+      },
+      "source" : "bundle:jp_high_school_2\/jp_hs2_13",
+      "window_end" : "2043-02-28",
+      "window_start" : "2043-02-21"
+    },
+    {
+      "anchor" : "2041-04-01",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 11,
+          "year" : 1
+        },
+        "target" : {
+          "day" : 24
+        }
+      },
+      "source" : "bundle:jp_high_school_2\/jp_hs2_14",
+      "window_end" : "2043-03-24",
+      "window_start" : "2043-03-24"
+    },
+    {
+      "anchor" : "2038-04-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "year" : 0
+        },
+        "target" : {
+          "day" : 7
+        },
+        "windowDuration" : {
+          "day" : 5
+        }
+      },
+      "source" : "bundle:jp_middle_school_1\/jp_ms1_01",
+      "window_end" : "2038-04-11",
+      "window_start" : "2038-04-07"
+    },
+    {
+      "anchor" : "2038-04-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -1,
+          "year" : 0
+        },
+        "target" : {
+          "day" : 1
+        },
+        "windowDuration" : {
+          "day" : 20
+        }
+      },
+      "source" : "bundle:jp_middle_school_1\/jp_ms1_02",
+      "window_end" : "2038-03-20",
+      "window_start" : "2038-03-01"
+    },
+    {
+      "anchor" : "2038-04-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "year" : 0
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:jp_middle_school_1\/jp_ms1_03",
+      "window_end" : "2038-04-30",
+      "window_start" : "2038-04-01"
+    },
+    {
+      "anchor" : "2038-04-01",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1,
+          "year" : 0
+        },
+        "windowDuration" : "mid"
+      },
+      "source" : "bundle:jp_middle_school_1\/jp_ms1_04",
+      "window_end" : "2038-05-20",
+      "window_start" : "2038-05-11"
+    },
+    {
+      "anchor" : "2038-04-01",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 2,
+          "year" : 0
+        },
+        "windowDuration" : "mid"
+      },
+      "source" : "bundle:jp_middle_school_1\/jp_ms1_05",
+      "window_end" : "2038-06-20",
+      "window_start" : "2038-06-11"
+    },
+    {
+      "anchor" : "2038-04-01",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 3,
+          "year" : 0
+        },
+        "target" : {
+          "day" : 20
+        }
+      },
+      "source" : "bundle:jp_middle_school_1\/jp_ms1_06",
+      "window_end" : "2038-07-20",
+      "window_start" : "2038-07-20"
+    },
+    {
+      "anchor" : "2038-04-01",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 5,
+          "year" : 0
+        },
+        "target" : {
+          "day" : 1
+        }
+      },
+      "source" : "bundle:jp_middle_school_1\/jp_ms1_07",
+      "window_end" : "2038-09-01",
+      "window_start" : "2038-09-01"
+    },
+    {
+      "anchor" : "2038-04-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 5,
+          "year" : 0
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:jp_middle_school_1\/jp_ms1_08",
+      "window_end" : "2038-09-30",
+      "window_start" : "2038-09-01"
+    },
+    {
+      "anchor" : "2038-04-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 6,
+          "year" : 0
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:jp_middle_school_1\/jp_ms1_09",
+      "window_end" : "2038-10-31",
+      "window_start" : "2038-10-01"
+    },
+    {
+      "anchor" : "2038-04-01",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 7,
+          "year" : 0
+        },
+        "windowDuration" : "late"
+      },
+      "source" : "bundle:jp_middle_school_1\/jp_ms1_10",
+      "window_end" : "2038-11-30",
+      "window_start" : "2038-11-21"
+    },
+    {
+      "anchor" : "2038-04-01",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 8,
+          "year" : 0
+        },
+        "target" : {
+          "day" : 25
+        }
+      },
+      "source" : "bundle:jp_middle_school_1\/jp_ms1_11",
+      "window_end" : "2038-12-25",
+      "window_start" : "2038-12-25"
+    },
+    {
+      "anchor" : "2038-04-01",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 9,
+          "year" : 0
+        },
+        "target" : {
+          "day" : 8
+        }
+      },
+      "source" : "bundle:jp_middle_school_1\/jp_ms1_12",
+      "window_end" : "2039-01-08",
+      "window_start" : "2039-01-08"
+    },
+    {
+      "anchor" : "2038-04-01",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 10,
+          "year" : 0
+        },
+        "windowDuration" : "late"
+      },
+      "source" : "bundle:jp_middle_school_1\/jp_ms1_13",
+      "window_end" : "2039-02-28",
+      "window_start" : "2039-02-21"
+    },
+    {
+      "anchor" : "2038-04-01",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 11,
+          "year" : 0
+        },
+        "target" : {
+          "day" : 24
+        }
+      },
+      "source" : "bundle:jp_middle_school_1\/jp_ms1_14",
+      "window_end" : "2039-03-24",
+      "window_start" : "2039-03-24"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : -9
+        }
+      },
+      "source" : "bundle:kr_birth_preparation\/kr_bp_01",
+      "window_end" : "2025-01-06",
+      "window_start" : "2025-01-06"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : -9
+        }
+      },
+      "source" : "bundle:kr_birth_preparation\/kr_bp_02",
+      "window_end" : "2025-01-06",
+      "window_start" : "2025-01-06"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : -6
+        }
+      },
+      "source" : "bundle:kr_birth_preparation\/kr_bp_03",
+      "window_end" : "2025-01-27",
+      "window_start" : "2025-01-27"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : -6
+        }
+      },
+      "source" : "bundle:kr_birth_preparation\/kr_bp_04",
+      "window_end" : "2025-01-27",
+      "window_start" : "2025-01-27"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : -2
+        }
+      },
+      "source" : "bundle:kr_birth_preparation\/kr_bp_05",
+      "window_end" : "2025-02-24",
+      "window_start" : "2025-02-24"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : 3
+        }
+      },
+      "source" : "bundle:kr_birth_preparation\/kr_bp_06",
+      "window_end" : "2025-03-31",
+      "window_start" : "2025-03-31"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : 4
+        }
+      },
+      "source" : "bundle:kr_birth_preparation\/kr_bp_07",
+      "window_end" : "2025-04-07",
+      "window_start" : "2025-04-07"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : 17
+        }
+      },
+      "source" : "bundle:kr_birth_preparation\/kr_bp_08",
+      "window_end" : "2025-07-07",
+      "window_start" : "2025-07-07"
+    },
+    {
+      "anchor" : "2032-03-01",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "year" : 2
+        },
+        "windowDuration" : "early"
+      },
+      "source" : "bundle:kr_grade3_events\/kr_g3_01",
+      "window_end" : "2034-03-10",
+      "window_start" : "2034-03-01"
+    },
+    {
+      "anchor" : "2032-03-01",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1,
+          "year" : 2
+        },
+        "windowDuration" : "mid"
+      },
+      "source" : "bundle:kr_grade3_events\/kr_g3_02",
+      "window_end" : "2034-04-20",
+      "window_start" : "2034-04-11"
+    },
+    {
+      "anchor" : "2032-03-01",
+      "precision" : "week",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 2,
+          "year" : 2
+        },
+        "target" : {
+          "weekOfMonth" : 2
+        },
+        "windowDuration" : {
+          "day" : 7
+        }
+      },
+      "source" : "bundle:kr_grade3_events\/kr_g3_03",
+      "window_end" : "2034-05-14",
+      "window_start" : "2034-05-08"
+    },
+    {
+      "anchor" : "2032-03-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 3,
+          "year" : 2
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:kr_grade3_events\/kr_g3_04",
+      "window_end" : "2034-06-30",
+      "window_start" : "2034-06-01"
+    },
+    {
+      "anchor" : "2032-03-01",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 4,
+          "year" : 2
+        },
+        "target" : {
+          "day" : 20
+        }
+      },
+      "source" : "bundle:kr_grade3_events\/kr_g3_05",
+      "window_end" : "2034-07-20",
+      "window_start" : "2034-07-20"
+    },
+    {
+      "anchor" : "2032-03-01",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 6,
+          "year" : 2
+        },
+        "windowDuration" : "early"
+      },
+      "source" : "bundle:kr_grade3_events\/kr_g3_06",
+      "window_end" : "2034-09-10",
+      "window_start" : "2034-09-01"
+    },
+    {
+      "anchor" : "2032-03-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 7,
+          "year" : 2
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:kr_grade3_events\/kr_g3_07",
+      "window_end" : "2034-10-31",
+      "window_start" : "2034-10-01"
+    },
+    {
+      "anchor" : "2032-03-01",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 8,
+          "year" : 2
+        },
+        "windowDuration" : "late"
+      },
+      "source" : "bundle:kr_grade3_events\/kr_g3_08",
+      "window_end" : "2034-11-30",
+      "window_start" : "2034-11-21"
+    },
+    {
+      "anchor" : "2032-03-01",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 9,
+          "year" : 2
+        },
+        "windowDuration" : "late"
+      },
+      "source" : "bundle:kr_grade3_events\/kr_g3_09",
+      "window_end" : "2034-12-31",
+      "window_start" : "2034-12-21"
+    },
+    {
+      "anchor" : "2032-03-01",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 11,
+          "year" : 2
+        },
+        "windowDuration" : "mid"
+      },
+      "source" : "bundle:kr_grade3_events\/kr_g3_10",
+      "window_end" : "2035-02-20",
+      "window_start" : "2035-02-11"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "week",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : 0
+        },
+        "windowDuration" : {
+          "day" : 7
+        }
+      },
+      "source" : "bundle:us_ca_baby_first_year\/us_ca_bfy_01",
+      "window_end" : "2025-03-16",
+      "window_start" : "2025-03-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : 2
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ca_baby_first_year\/us_ca_bfy_02",
+      "window_end" : "2025-04-06",
+      "window_start" : "2025-03-24"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : 3
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ca_baby_first_year\/us_ca_bfy_03",
+      "window_end" : "2025-04-13",
+      "window_start" : "2025-03-31"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "week",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 2
+        },
+        "windowDuration" : {
+          "day" : 7
+        }
+      },
+      "source" : "bundle:us_ca_baby_first_year\/us_ca_bfy_04",
+      "window_end" : "2025-05-16",
+      "window_start" : "2025-05-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 3
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ca_baby_first_year\/us_ca_bfy_05",
+      "window_end" : "2025-06-23",
+      "window_start" : "2025-06-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "week",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 6
+        },
+        "windowDuration" : {
+          "day" : 7
+        }
+      },
+      "source" : "bundle:us_ca_baby_first_year\/us_ca_bfy_06",
+      "window_end" : "2025-09-16",
+      "window_start" : "2025-09-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 9
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ca_baby_first_year\/us_ca_bfy_07",
+      "window_end" : "2026-01-09",
+      "window_start" : "2025-12-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 12
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ca_baby_first_year\/us_ca_bfy_08",
+      "window_end" : "2026-03-23",
+      "window_start" : "2026-03-10"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -2
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "bundle:us_ca_back_to_school\/us_ca_bts_01",
+      "window_end" : "2031-07-21",
+      "window_start" : "2031-07-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -2
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ca_back_to_school\/us_ca_bts_02",
+      "window_end" : "2031-07-31",
+      "window_start" : "2031-07-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -1
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "bundle:us_ca_back_to_school\/us_ca_bts_03",
+      "window_end" : "2031-08-21",
+      "window_start" : "2031-08-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : -3
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ca_back_to_school\/us_ca_bts_04",
+      "window_end" : "2031-08-24",
+      "window_start" : "2031-08-11"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : -2
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ca_back_to_school\/us_ca_bts_05",
+      "window_end" : "2031-08-31",
+      "window_start" : "2031-08-18"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 0
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ca_back_to_school\/us_ca_bts_06",
+      "window_end" : "2031-09-30",
+      "window_start" : "2031-09-01"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ca_childcare_hunt\/us_ca_ch_01",
+      "window_end" : "2025-04-23",
+      "window_start" : "2025-04-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 2
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ca_childcare_hunt\/us_ca_ch_02",
+      "window_end" : "2025-06-09",
+      "window_start" : "2025-05-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 3
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ca_childcare_hunt\/us_ca_ch_03",
+      "window_end" : "2025-07-09",
+      "window_start" : "2025-06-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 4
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ca_childcare_hunt\/us_ca_ch_04",
+      "window_end" : "2025-07-23",
+      "window_start" : "2025-07-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 5
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "bundle:us_ca_childcare_hunt\/us_ca_ch_05",
+      "window_end" : "2025-08-30",
+      "window_start" : "2025-08-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 6
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ca_childcare_hunt\/us_ca_ch_06",
+      "window_end" : "2025-09-23",
+      "window_start" : "2025-09-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 7
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ca_childcare_hunt\/us_ca_ch_07",
+      "window_end" : "2025-11-09",
+      "window_start" : "2025-10-10"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -1,
+          "year" : 8
+        },
+        "windowDuration" : "mid"
+      },
+      "source" : "bundle:us_ca_grade_8\/us_ca_g8_01",
+      "window_end" : "2039-08-20",
+      "window_start" : "2039-08-11"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "year" : 8
+        },
+        "target" : {
+          "day" : 10
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ca_grade_8\/us_ca_g8_02",
+      "window_end" : "2039-09-23",
+      "window_start" : "2039-09-10"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1,
+          "year" : 8
+        },
+        "windowDuration" : "mid"
+      },
+      "source" : "bundle:us_ca_grade_8\/us_ca_g8_03",
+      "window_end" : "2039-10-20",
+      "window_start" : "2039-10-11"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 2,
+          "year" : 8
+        },
+        "target" : {
+          "day" : 25
+        },
+        "windowDuration" : {
+          "day" : 5
+        }
+      },
+      "source" : "bundle:us_ca_grade_8\/us_ca_g8_04",
+      "window_end" : "2039-11-29",
+      "window_start" : "2039-11-25"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 3,
+          "year" : 8
+        },
+        "target" : {
+          "day" : 20
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ca_grade_8\/us_ca_g8_05",
+      "window_end" : "2040-01-02",
+      "window_start" : "2039-12-20"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 4,
+          "year" : 8
+        },
+        "target" : {
+          "day" : 6
+        },
+        "windowDuration" : {
+          "day" : 5
+        }
+      },
+      "source" : "bundle:us_ca_grade_8\/us_ca_g8_06",
+      "window_end" : "2040-01-10",
+      "window_start" : "2040-01-06"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 5,
+          "year" : 8
+        },
+        "target" : {
+          "day" : 1
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ca_grade_8\/us_ca_g8_07",
+      "window_end" : "2040-02-14",
+      "window_start" : "2040-02-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 7,
+          "year" : 8
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ca_grade_8\/us_ca_g8_08",
+      "window_end" : "2040-04-30",
+      "window_start" : "2040-04-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 6,
+          "year" : 8
+        },
+        "target" : {
+          "day" : 25
+        },
+        "windowDuration" : {
+          "day" : 10
+        }
+      },
+      "source" : "bundle:us_ca_grade_8\/us_ca_g8_09",
+      "window_end" : "2040-04-03",
+      "window_start" : "2040-03-25"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "week",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 8,
+          "year" : 8
+        },
+        "target" : {
+          "weekOfMonth" : 2
+        },
+        "windowDuration" : {
+          "day" : 7
+        }
+      },
+      "source" : "bundle:us_ca_grade_8\/us_ca_g8_10",
+      "window_end" : "2040-05-13",
+      "window_start" : "2040-05-07"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 9,
+          "year" : 8
+        },
+        "target" : {
+          "day" : 5
+        },
+        "windowDuration" : {
+          "day" : 10
+        }
+      },
+      "source" : "bundle:us_ca_grade_8\/us_ca_g8_11",
+      "window_end" : "2040-06-14",
+      "window_start" : "2040-06-05"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 9,
+          "year" : 8
+        },
+        "target" : {
+          "day" : 12
+        },
+        "windowDuration" : {
+          "day" : 5
+        }
+      },
+      "source" : "bundle:us_ca_grade_8\/us_ca_g8_12",
+      "window_end" : "2040-06-16",
+      "window_start" : "2040-06-12"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -8
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ca_kindergarten_launch\/us_ca_kg_01",
+      "window_end" : "2031-01-31",
+      "window_start" : "2031-01-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -7
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ca_kindergarten_launch\/us_ca_kg_02",
+      "window_end" : "2031-02-28",
+      "window_start" : "2031-02-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -6
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "bundle:us_ca_kindergarten_launch\/us_ca_kg_03",
+      "window_end" : "2031-03-21",
+      "window_start" : "2031-03-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -5
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "bundle:us_ca_kindergarten_launch\/us_ca_kg_04",
+      "window_end" : "2031-04-21",
+      "window_start" : "2031-04-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -4
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ca_kindergarten_launch\/us_ca_kg_05",
+      "window_end" : "2031-05-31",
+      "window_start" : "2031-05-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -3
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ca_kindergarten_launch\/us_ca_kg_06",
+      "window_end" : "2031-06-30",
+      "window_start" : "2031-06-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -1
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ca_kindergarten_launch\/us_ca_kg_07",
+      "window_end" : "2031-08-31",
+      "window_start" : "2031-08-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : -2
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ca_kindergarten_launch\/us_ca_kg_08",
+      "window_end" : "2031-08-31",
+      "window_start" : "2031-08-18"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 4
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ca_summer_coverage\/us_ca_sc_01",
+      "window_end" : "2032-01-31",
+      "window_start" : "2032-01-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 5
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ca_summer_coverage\/us_ca_sc_02",
+      "window_end" : "2032-02-29",
+      "window_start" : "2032-02-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 5
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "bundle:us_ca_summer_coverage\/us_ca_sc_03",
+      "window_end" : "2032-02-21",
+      "window_start" : "2032-02-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 6
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ca_summer_coverage\/us_ca_sc_04",
+      "window_end" : "2032-03-31",
+      "window_start" : "2032-03-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 7
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "bundle:us_ca_summer_coverage\/us_ca_sc_05",
+      "window_end" : "2032-04-21",
+      "window_start" : "2032-04-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 8
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ca_summer_coverage\/us_ca_sc_06",
+      "window_end" : "2032-05-14",
+      "window_start" : "2032-05-01"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "week",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : 0
+        },
+        "windowDuration" : {
+          "day" : 7
+        }
+      },
+      "source" : "bundle:us_ny_baby_first_year\/us_ny_bfy_01",
+      "window_end" : "2025-03-16",
+      "window_start" : "2025-03-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : 2
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ny_baby_first_year\/us_ny_bfy_02",
+      "window_end" : "2025-04-06",
+      "window_start" : "2025-03-24"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : 3
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ny_baby_first_year\/us_ny_bfy_03",
+      "window_end" : "2025-04-13",
+      "window_start" : "2025-03-31"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "week",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 2
+        },
+        "windowDuration" : {
+          "day" : 7
+        }
+      },
+      "source" : "bundle:us_ny_baby_first_year\/us_ny_bfy_04",
+      "window_end" : "2025-05-16",
+      "window_start" : "2025-05-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 3
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ny_baby_first_year\/us_ny_bfy_05",
+      "window_end" : "2025-06-23",
+      "window_start" : "2025-06-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "week",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 6
+        },
+        "windowDuration" : {
+          "day" : 7
+        }
+      },
+      "source" : "bundle:us_ny_baby_first_year\/us_ny_bfy_06",
+      "window_end" : "2025-09-16",
+      "window_start" : "2025-09-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 9
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ny_baby_first_year\/us_ny_bfy_07",
+      "window_end" : "2026-01-09",
+      "window_start" : "2025-12-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 12
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ny_baby_first_year\/us_ny_bfy_08",
+      "window_end" : "2026-03-23",
+      "window_start" : "2026-03-10"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -2
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "bundle:us_ny_back_to_school\/us_ny_bts_01",
+      "window_end" : "2031-07-21",
+      "window_start" : "2031-07-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -2
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ny_back_to_school\/us_ny_bts_02",
+      "window_end" : "2031-07-31",
+      "window_start" : "2031-07-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -1
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "bundle:us_ny_back_to_school\/us_ny_bts_03",
+      "window_end" : "2031-08-21",
+      "window_start" : "2031-08-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : -3
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ny_back_to_school\/us_ny_bts_04",
+      "window_end" : "2031-08-24",
+      "window_start" : "2031-08-11"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : -2
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ny_back_to_school\/us_ny_bts_05",
+      "window_end" : "2031-08-31",
+      "window_start" : "2031-08-18"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 0
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ny_back_to_school\/us_ny_bts_06",
+      "window_end" : "2031-09-30",
+      "window_start" : "2031-09-01"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ny_childcare_hunt\/us_ny_ch_01",
+      "window_end" : "2025-04-23",
+      "window_start" : "2025-04-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 2
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ny_childcare_hunt\/us_ny_ch_02",
+      "window_end" : "2025-06-09",
+      "window_start" : "2025-05-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 3
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ny_childcare_hunt\/us_ny_ch_03",
+      "window_end" : "2025-07-09",
+      "window_start" : "2025-06-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 4
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ny_childcare_hunt\/us_ny_ch_04",
+      "window_end" : "2025-07-23",
+      "window_start" : "2025-07-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 5
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "bundle:us_ny_childcare_hunt\/us_ny_ch_05",
+      "window_end" : "2025-08-30",
+      "window_start" : "2025-08-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 6
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ny_childcare_hunt\/us_ny_ch_06",
+      "window_end" : "2025-09-23",
+      "window_start" : "2025-09-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 7
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ny_childcare_hunt\/us_ny_ch_07",
+      "window_end" : "2025-11-09",
+      "window_start" : "2025-10-10"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -8
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ny_kindergarten_launch\/us_ny_kg_01",
+      "window_end" : "2031-01-31",
+      "window_start" : "2031-01-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -7
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ny_kindergarten_launch\/us_ny_kg_02",
+      "window_end" : "2031-02-28",
+      "window_start" : "2031-02-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -6
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "bundle:us_ny_kindergarten_launch\/us_ny_kg_03",
+      "window_end" : "2031-03-21",
+      "window_start" : "2031-03-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -5
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "bundle:us_ny_kindergarten_launch\/us_ny_kg_04",
+      "window_end" : "2031-04-21",
+      "window_start" : "2031-04-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -4
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ny_kindergarten_launch\/us_ny_kg_05",
+      "window_end" : "2031-05-31",
+      "window_start" : "2031-05-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -3
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ny_kindergarten_launch\/us_ny_kg_06",
+      "window_end" : "2031-06-30",
+      "window_start" : "2031-06-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -1
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ny_kindergarten_launch\/us_ny_kg_07",
+      "window_end" : "2031-08-31",
+      "window_start" : "2031-08-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : -2
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ny_kindergarten_launch\/us_ny_kg_08",
+      "window_end" : "2031-08-31",
+      "window_start" : "2031-08-18"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 4
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ny_summer_coverage\/us_ny_sc_01",
+      "window_end" : "2032-01-31",
+      "window_start" : "2032-01-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 5
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ny_summer_coverage\/us_ny_sc_02",
+      "window_end" : "2032-02-29",
+      "window_start" : "2032-02-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 5
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "bundle:us_ny_summer_coverage\/us_ny_sc_03",
+      "window_end" : "2032-02-21",
+      "window_start" : "2032-02-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 6
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_ny_summer_coverage\/us_ny_sc_04",
+      "window_end" : "2032-03-31",
+      "window_start" : "2032-03-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 7
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "bundle:us_ny_summer_coverage\/us_ny_sc_05",
+      "window_end" : "2032-04-21",
+      "window_start" : "2032-04-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 8
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_ny_summer_coverage\/us_ny_sc_06",
+      "window_end" : "2032-05-14",
+      "window_start" : "2032-05-01"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "week",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : 0
+        },
+        "windowDuration" : {
+          "day" : 7
+        }
+      },
+      "source" : "bundle:us_tx_baby_first_year\/us_tx_bfy_01",
+      "window_end" : "2025-03-16",
+      "window_start" : "2025-03-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : 2
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_tx_baby_first_year\/us_tx_bfy_02",
+      "window_end" : "2025-04-06",
+      "window_start" : "2025-03-24"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : 3
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_tx_baby_first_year\/us_tx_bfy_03",
+      "window_end" : "2025-04-13",
+      "window_start" : "2025-03-31"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "week",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 2
+        },
+        "windowDuration" : {
+          "day" : 7
+        }
+      },
+      "source" : "bundle:us_tx_baby_first_year\/us_tx_bfy_04",
+      "window_end" : "2025-05-16",
+      "window_start" : "2025-05-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 3
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_tx_baby_first_year\/us_tx_bfy_05",
+      "window_end" : "2025-06-23",
+      "window_start" : "2025-06-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "week",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 6
+        },
+        "windowDuration" : {
+          "day" : 7
+        }
+      },
+      "source" : "bundle:us_tx_baby_first_year\/us_tx_bfy_06",
+      "window_end" : "2025-09-16",
+      "window_start" : "2025-09-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 9
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_tx_baby_first_year\/us_tx_bfy_07",
+      "window_end" : "2026-01-09",
+      "window_start" : "2025-12-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 12
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_tx_baby_first_year\/us_tx_bfy_08",
+      "window_end" : "2026-03-23",
+      "window_start" : "2026-03-10"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -2
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "bundle:us_tx_back_to_school\/us_tx_bts_01",
+      "window_end" : "2031-07-21",
+      "window_start" : "2031-07-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -2
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_tx_back_to_school\/us_tx_bts_02",
+      "window_end" : "2031-07-31",
+      "window_start" : "2031-07-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -1
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "bundle:us_tx_back_to_school\/us_tx_bts_03",
+      "window_end" : "2031-08-21",
+      "window_start" : "2031-08-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : -3
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_tx_back_to_school\/us_tx_bts_04",
+      "window_end" : "2031-08-24",
+      "window_start" : "2031-08-11"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : -2
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_tx_back_to_school\/us_tx_bts_05",
+      "window_end" : "2031-08-31",
+      "window_start" : "2031-08-18"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 0
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_tx_back_to_school\/us_tx_bts_06",
+      "window_end" : "2031-09-30",
+      "window_start" : "2031-09-01"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_tx_childcare_hunt\/us_tx_ch_01",
+      "window_end" : "2025-04-23",
+      "window_start" : "2025-04-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 2
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_tx_childcare_hunt\/us_tx_ch_02",
+      "window_end" : "2025-06-09",
+      "window_start" : "2025-05-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 3
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_tx_childcare_hunt\/us_tx_ch_03",
+      "window_end" : "2025-07-09",
+      "window_start" : "2025-06-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 4
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_tx_childcare_hunt\/us_tx_ch_04",
+      "window_end" : "2025-07-23",
+      "window_start" : "2025-07-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 5
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "bundle:us_tx_childcare_hunt\/us_tx_ch_05",
+      "window_end" : "2025-08-30",
+      "window_start" : "2025-08-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 6
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_tx_childcare_hunt\/us_tx_ch_06",
+      "window_end" : "2025-09-23",
+      "window_start" : "2025-09-10"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 7
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_tx_childcare_hunt\/us_tx_ch_07",
+      "window_end" : "2025-11-09",
+      "window_start" : "2025-10-10"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -8
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_tx_kindergarten_launch\/us_tx_kg_01",
+      "window_end" : "2031-01-31",
+      "window_start" : "2031-01-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -7
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_tx_kindergarten_launch\/us_tx_kg_02",
+      "window_end" : "2031-02-28",
+      "window_start" : "2031-02-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -6
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "bundle:us_tx_kindergarten_launch\/us_tx_kg_03",
+      "window_end" : "2031-03-21",
+      "window_start" : "2031-03-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -5
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "bundle:us_tx_kindergarten_launch\/us_tx_kg_04",
+      "window_end" : "2031-04-21",
+      "window_start" : "2031-04-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -4
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_tx_kindergarten_launch\/us_tx_kg_05",
+      "window_end" : "2031-05-31",
+      "window_start" : "2031-05-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -3
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_tx_kindergarten_launch\/us_tx_kg_06",
+      "window_end" : "2031-06-30",
+      "window_start" : "2031-06-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -1
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_tx_kindergarten_launch\/us_tx_kg_07",
+      "window_end" : "2031-08-31",
+      "window_start" : "2031-08-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : -2
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_tx_kindergarten_launch\/us_tx_kg_08",
+      "window_end" : "2031-08-31",
+      "window_start" : "2031-08-18"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 4
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_tx_summer_coverage\/us_tx_sc_01",
+      "window_end" : "2032-01-31",
+      "window_start" : "2032-01-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 5
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_tx_summer_coverage\/us_tx_sc_02",
+      "window_end" : "2032-02-29",
+      "window_start" : "2032-02-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 5
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "bundle:us_tx_summer_coverage\/us_tx_sc_03",
+      "window_end" : "2032-02-21",
+      "window_start" : "2032-02-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 6
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "bundle:us_tx_summer_coverage\/us_tx_sc_04",
+      "window_end" : "2032-03-31",
+      "window_start" : "2032-03-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 7
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "bundle:us_tx_summer_coverage\/us_tx_sc_05",
+      "window_end" : "2032-04-21",
+      "window_start" : "2032-04-01"
+    },
+    {
+      "anchor" : "2031-09-01",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 8
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "bundle:us_tx_summer_coverage\/us_tx_sc_06",
+      "window_end" : "2032-05-14",
+      "window_start" : "2032-05-01"
+    },
+    {
+      "anchor" : "2024-01-29",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-03-28",
+      "window_start" : "2024-02-29"
+    },
+    {
+      "anchor" : "2024-01-29",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-03-13",
+      "window_start" : "2024-02-29"
+    },
+    {
+      "anchor" : "2024-01-29",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "year" : 1
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2025-01-29",
+      "window_start" : "2025-01-29"
+    },
+    {
+      "anchor" : "2024-01-29",
+      "precision" : "week",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -1
+        },
+        "windowDuration" : {
+          "day" : 7
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-01-04",
+      "window_start" : "2023-12-29"
+    },
+    {
+      "anchor" : "2024-01-29",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : 3
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-03-10",
+      "window_start" : "2024-02-19"
+    },
+    {
+      "anchor" : "2024-01-29",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : "early"
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-02-10",
+      "window_start" : "2024-02-01"
+    },
+    {
+      "anchor" : "2024-01-29",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : "mid"
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-02-20",
+      "window_start" : "2024-02-11"
+    },
+    {
+      "anchor" : "2024-01-29",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : "late"
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-02-29",
+      "window_start" : "2024-02-21"
+    },
+    {
+      "anchor" : "2024-01-30",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-03-28",
+      "window_start" : "2024-02-29"
+    },
+    {
+      "anchor" : "2024-01-30",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-03-13",
+      "window_start" : "2024-02-29"
+    },
+    {
+      "anchor" : "2024-01-30",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "year" : 1
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2025-01-30",
+      "window_start" : "2025-01-30"
+    },
+    {
+      "anchor" : "2024-01-30",
+      "precision" : "week",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -1
+        },
+        "windowDuration" : {
+          "day" : 7
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-01-05",
+      "window_start" : "2023-12-30"
+    },
+    {
+      "anchor" : "2024-01-30",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : 3
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-03-11",
+      "window_start" : "2024-02-20"
+    },
+    {
+      "anchor" : "2024-01-30",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : "early"
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-02-10",
+      "window_start" : "2024-02-01"
+    },
+    {
+      "anchor" : "2024-01-30",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : "mid"
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-02-20",
+      "window_start" : "2024-02-11"
+    },
+    {
+      "anchor" : "2024-01-30",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : "late"
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-02-29",
+      "window_start" : "2024-02-21"
+    },
+    {
+      "anchor" : "2024-01-31",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-03-28",
+      "window_start" : "2024-02-29"
+    },
+    {
+      "anchor" : "2024-01-31",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-03-13",
+      "window_start" : "2024-02-29"
+    },
+    {
+      "anchor" : "2024-01-31",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "year" : 1
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2025-01-31",
+      "window_start" : "2025-01-31"
+    },
+    {
+      "anchor" : "2024-01-31",
+      "precision" : "week",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -1
+        },
+        "windowDuration" : {
+          "day" : 7
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-01-06",
+      "window_start" : "2023-12-31"
+    },
+    {
+      "anchor" : "2024-01-31",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : 3
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-03-12",
+      "window_start" : "2024-02-21"
+    },
+    {
+      "anchor" : "2024-01-31",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : "early"
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-02-10",
+      "window_start" : "2024-02-01"
+    },
+    {
+      "anchor" : "2024-01-31",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : "mid"
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-02-20",
+      "window_start" : "2024-02-11"
+    },
+    {
+      "anchor" : "2024-01-31",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : "late"
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-02-29",
+      "window_start" : "2024-02-21"
+    },
+    {
+      "anchor" : "2024-02-29",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-04-28",
+      "window_start" : "2024-03-29"
+    },
+    {
+      "anchor" : "2024-02-29",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-04-11",
+      "window_start" : "2024-03-29"
+    },
+    {
+      "anchor" : "2024-02-29",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "year" : 1
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2025-02-28",
+      "window_start" : "2025-02-28"
+    },
+    {
+      "anchor" : "2024-02-29",
+      "precision" : "week",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -1
+        },
+        "windowDuration" : {
+          "day" : 7
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-02-04",
+      "window_start" : "2024-01-29"
+    },
+    {
+      "anchor" : "2024-02-29",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : 3
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-04-10",
+      "window_start" : "2024-03-21"
+    },
+    {
+      "anchor" : "2024-02-29",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : "early"
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-03-10",
+      "window_start" : "2024-03-01"
+    },
+    {
+      "anchor" : "2024-02-29",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : "mid"
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-03-20",
+      "window_start" : "2024-03-11"
+    },
+    {
+      "anchor" : "2024-02-29",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : "late"
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-03-31",
+      "window_start" : "2024-03-21"
+    },
+    {
+      "anchor" : "2025-01-31",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2025-03-27",
+      "window_start" : "2025-02-28"
+    },
+    {
+      "anchor" : "2025-01-31",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2025-03-13",
+      "window_start" : "2025-02-28"
+    },
+    {
+      "anchor" : "2025-01-31",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "year" : 1
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2026-01-31",
+      "window_start" : "2026-01-31"
+    },
+    {
+      "anchor" : "2025-01-31",
+      "precision" : "week",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -1
+        },
+        "windowDuration" : {
+          "day" : 7
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2025-01-06",
+      "window_start" : "2024-12-31"
+    },
+    {
+      "anchor" : "2025-01-31",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : 3
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2025-03-13",
+      "window_start" : "2025-02-21"
+    },
+    {
+      "anchor" : "2025-01-31",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : "early"
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2025-02-10",
+      "window_start" : "2025-02-01"
+    },
+    {
+      "anchor" : "2025-01-31",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : "mid"
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2025-02-20",
+      "window_start" : "2025-02-11"
+    },
+    {
+      "anchor" : "2025-01-31",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : "late"
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2025-02-28",
+      "window_start" : "2025-02-21"
+    },
+    {
+      "anchor" : "2024-12-31",
+      "precision" : "month",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : {
+          "month" : 1
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2025-02-27",
+      "window_start" : "2025-01-31"
+    },
+    {
+      "anchor" : "2024-12-31",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : {
+          "day" : 14
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2025-02-13",
+      "window_start" : "2025-01-31"
+    },
+    {
+      "anchor" : "2024-12-31",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "year" : 1
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2025-12-31",
+      "window_start" : "2025-12-31"
+    },
+    {
+      "anchor" : "2024-12-31",
+      "precision" : "week",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : -1
+        },
+        "windowDuration" : {
+          "day" : 7
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2024-12-06",
+      "window_start" : "2024-11-30"
+    },
+    {
+      "anchor" : "2024-12-31",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "weekOfYear" : 3
+        },
+        "windowDuration" : {
+          "day" : 21
+        }
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2025-02-10",
+      "window_start" : "2025-01-21"
+    },
+    {
+      "anchor" : "2024-12-31",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : "early"
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2025-01-10",
+      "window_start" : "2025-01-01"
+    },
+    {
+      "anchor" : "2024-12-31",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : "mid"
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2025-01-20",
+      "window_start" : "2025-01-11"
+    },
+    {
+      "anchor" : "2024-12-31",
+      "precision" : "monthPortion",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "windowDuration" : "late"
+      },
+      "source" : "synthetic:month-end",
+      "window_end" : "2025-01-31",
+      "window_start" : "2025-01-21"
+    },
+    {
+      "anchor" : "2033-03-01",
+      "precision" : "week",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 2
+        },
+        "target" : {
+          "weekOfMonth" : 2
+        },
+        "windowDuration" : {
+          "day" : 7
+        }
+      },
+      "source" : "synthetic:target",
+      "window_end" : "2033-05-08",
+      "window_start" : "2033-05-02"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "week",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+
+        },
+        "target" : {
+          "weekOfMonth" : 2
+        },
+        "windowDuration" : {
+          "day" : 7
+        }
+      },
+      "source" : "synthetic:target",
+      "window_end" : "2025-04-13",
+      "window_start" : "2025-04-07"
+    },
+    {
+      "anchor" : "2025-03-04",
+      "precision" : "week",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+
+        },
+        "target" : {
+          "weekOfMonth" : 2
+        },
+        "windowDuration" : {
+          "day" : 7
+        }
+      },
+      "source" : "synthetic:target",
+      "window_end" : "2025-04-13",
+      "window_start" : "2025-04-07"
+    },
+    {
+      "anchor" : "2025-03-01",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+
+        },
+        "target" : {
+          "weekOfMonth" : 1
+        }
+      },
+      "source" : "synthetic:target",
+      "window_end" : "2025-03-01",
+      "window_start" : "2025-03-01"
+    },
+    {
+      "anchor" : "2025-03-02",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+
+        },
+        "target" : {
+          "weekOfMonth" : 1
+        }
+      },
+      "source" : "synthetic:target",
+      "window_end" : "2025-04-01",
+      "window_start" : "2025-04-01"
+    },
+    {
+      "anchor" : "2025-03-01",
+      "precision" : "week",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+
+        },
+        "target" : {
+          "weekOfMonth" : 5
+        },
+        "windowDuration" : {
+          "day" : 7
+        }
+      },
+      "source" : "synthetic:target",
+      "window_end" : "2025-03-30",
+      "window_start" : "2025-03-24"
+    },
+    {
+      "anchor" : "2026-02-01",
+      "precision" : "week",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+
+        },
+        "target" : {
+          "weekOfMonth" : 5
+        },
+        "windowDuration" : {
+          "day" : 7
+        }
+      },
+      "source" : "synthetic:target",
+      "window_end" : "2026-03-01",
+      "window_start" : "2026-02-23"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "target" : {
+          "day" : 5
+        }
+      },
+      "source" : "synthetic:target",
+      "window_end" : "2025-05-05",
+      "window_start" : "2025-05-05"
+    },
+    {
+      "anchor" : "2025-03-10",
+      "precision" : "period",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "target" : {
+          "day" : 20
+        },
+        "windowDuration" : {
+          "day" : 5
+        }
+      },
+      "source" : "synthetic:target",
+      "window_end" : "2025-04-24",
+      "window_start" : "2025-04-20"
+    },
+    {
+      "anchor" : "2025-01-31",
+      "precision" : "day",
+      "rule" : {
+        "calendar" : "gregorian",
+        "distance" : {
+          "month" : 1
+        },
+        "target" : {
+          "day" : 30
+        }
+      },
+      "source" : "synthetic:target",
+      "window_end" : "2025-03-01",
+      "window_start" : "2025-03-01"
+    }
+  ],
+  "description" : "Guide window fixture: (rule, civil anchor) -> window, generated from the iOS creation path (ScheduleResolver.resolve). Read by functions\/test and ParentodoTests."
+}
