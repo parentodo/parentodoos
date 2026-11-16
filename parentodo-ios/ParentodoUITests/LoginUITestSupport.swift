@@ -11,8 +11,9 @@ struct OverdueTodoSeed {
 enum UITestEmulator {
     private static let projectId = "parentodo-4e4c6"
     private static let documentsPath = "projects/parentodo-4e4c6/databases/(default)/documents"
-    /// The emulator grants rule bypass to this fixed admin token; a custom Todo
-    /// cannot be seeded through rules because its create needs a server receipt.
+    /// The emulator grants rule bypass to this fixed admin token. Every fixture
+    /// document goes through it: the emulators enforce firestore.rules, which deny
+    /// client writes to the Guide catalog and to a custom Todo without its receipt.
     private static let fixtureToken = "owner"
     static let portOffset = Int(ProcessInfo.processInfo.environment["PARENTODO_EMULATOR_PORT_OFFSET"] ?? "") ?? 0
     private static var authBaseURL: String { "http://127.0.0.1:\(9099 + portOffset)" }
@@ -38,39 +39,36 @@ enum UITestEmulator {
                 "returnSecureToken": true
             ]
         )
-        try request(
-            method: "PATCH",
-            urlString: "\(firestoreBaseURL)/v1/projects/\(projectId)/databases/(default)/documents/guides/us_ca_kindergarten_launch",
-            jsonBody: [
-                "fields": [
-                    "active_version": ["integerValue": "1"],
-                    "active_hash": ["stringValue": "ui-kindergarten-v1"],
-                    "generation_complete": ["booleanValue": true],
-                    "items": [
-                        "arrayValue": [
-                            "values": [
-                                [
-                                    "mapValue": [
-                                        "fields": [
-                                            "id": ["stringValue": "ui-kindergarten-start"],
-                                            "title": ["stringValue": "Prepare kindergarten enrollment"],
-                                            "task_type": ["stringValue": "pre_event_countdown"],
-                                            "schedule_rule": [
-                                                "mapValue": [
-                                                    "fields": [
-                                                        "calendar": ["stringValue": "gregorian"],
-                                                        "distance": [
-                                                            "mapValue": [
-                                                                "fields": [
-                                                                    "year": ["integerValue": "7"]
-                                                                ]
+        try patchDocument(
+            "guides/us_ca_kindergarten_launch",
+            fields: [
+                "active_version": ["integerValue": "1"],
+                "active_hash": ["stringValue": "ui-kindergarten-v1"],
+                "generation_complete": ["booleanValue": true],
+                "items": [
+                    "arrayValue": [
+                        "values": [
+                            [
+                                "mapValue": [
+                                    "fields": [
+                                        "id": ["stringValue": "ui-kindergarten-start"],
+                                        "title": ["stringValue": "Prepare kindergarten enrollment"],
+                                        "task_type": ["stringValue": "pre_event_countdown"],
+                                        "schedule_rule": [
+                                            "mapValue": [
+                                                "fields": [
+                                                    "calendar": ["stringValue": "gregorian"],
+                                                    "distance": [
+                                                        "mapValue": [
+                                                            "fields": [
+                                                                "year": ["integerValue": "7"]
                                                             ]
-                                                        ],
-                                                        "windowDuration": [
-                                                            "mapValue": [
-                                                                "fields": [
-                                                                    "day": ["integerValue": "7"]
-                                                                ]
+                                                        ]
+                                                    ],
+                                                    "windowDuration": [
+                                                        "mapValue": [
+                                                            "fields": [
+                                                                "day": ["integerValue": "7"]
                                                             ]
                                                         ]
                                                     ]
