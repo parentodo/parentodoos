@@ -73,7 +73,7 @@ enum DSShadowRole: CaseIterable, Sendable {
 
 extension DSSurface {
     /// §3.2 page ground: sheets, catalog sheets.
-    static let page = DSSurface(shape: .rounded(DSRadius.zero), fill: DSColor.surfacePage)
+    static let page = DSSurface(shape: .rounded(0), fill: DSColor.surfacePage)
     /// §6.5 main section card. Also the §6.18 toast.
     static let sectionCard = DSSurface(
         shape: .rounded(DSRadius.card), fill: DSColor.surfacePage,
@@ -105,16 +105,16 @@ extension DSSurface {
         edge: .felt(width: DSFeltWidth.dialog), shadow: .dialog
     )
     /// §6.6 row divider: a `stroke.divider` bar across the full width.
-    static let divider = DSSurface(shape: .rounded(DSRadius.zero), fill: DSColor.strokeDivider)
+    static let divider = DSSurface(shape: .rounded(0), fill: DSColor.strokeDivider)
     /// §6.13 backdrop behind a dialog.
-    static let scrim = DSSurface(shape: .rounded(DSRadius.zero), fill: DSScrim.color)
+    static let scrim = DSSurface(shape: .rounded(0), fill: DSScrim.color)
     /// §6.11 92pt header.
     static let header = DSSurface(
-        shape: .rounded(DSRadius.zero), fill: DSColor.surfacePage, edge: .felt(width: DSFeltWidth.header)
+        shape: .rounded(0), fill: DSColor.surfacePage, edge: .felt(width: DSFeltWidth.header)
     )
     /// §6.10 tab bar.
     static let tabBar = DSSurface(
-        shape: .rounded(DSRadius.zero), fill: DSColor.surfacePage,
+        shape: .rounded(0), fill: DSColor.surfacePage,
         edge: .felt(width: DSFeltWidth.tabBar), shadow: .tabBar
     )
     /// §6.13 dialog.
@@ -135,7 +135,7 @@ extension DSSurface {
     /// §6.12 bottom action bar. `raised` adds `shadow.tabBar` (selection mode).
     static func actionBar(raised: Bool) -> DSSurface {
         DSSurface(
-            shape: .rounded(DSRadius.zero), fill: DSColor.surfacePage,
+            shape: .rounded(0), fill: DSColor.surfacePage,
             edge: .felt(width: DSFeltWidth.capsule), shadow: raised ? .tabBar : nil
         )
     }
@@ -199,8 +199,8 @@ extension DSSurface {
     /// cell is a filled felt like the selected option chip.
     static func segmentCell(index: Int, count: Int, isSelected: Bool) -> DSSurface {
         let shape = Shape.uneven(
-            leading: index == 0 ? DSRadius.control : DSRadius.zero,
-            trailing: index == count - 1 ? DSRadius.control : DSRadius.zero
+            leading: index == 0 ? DSRadius.control : 0,
+            trailing: index == count - 1 ? DSRadius.control : 0
         )
         guard isSelected else {
             return DSSurface(

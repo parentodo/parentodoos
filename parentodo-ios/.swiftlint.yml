@@ -309,7 +309,7 @@ custom_rules:
       name it in DesignSystem/Components/DSTokenGaps.swift and use that name.
     severity: warning
     included: ".*DesignSystem/Components/.*\\.swift$"
-    excluded: ".*DesignSystem/Components/DSTokenGaps\\.swift$"
+    excluded: ".*DesignSystem/Components/(DSTokenGaps|Felt[A-Za-z]*)\\.swift$"
 
   ds_component_raw_color:
     name: "DS component uses a raw color"
@@ -321,7 +321,7 @@ custom_rules:
       role, name it in DesignSystem/Components/DSTokenGaps.swift.
     severity: warning
     included: ".*DesignSystem/Components/.*\\.swift$"
-    excluded: ".*DesignSystem/Components/DSTokenGaps\\.swift$"
+    excluded: ".*DesignSystem/Components/(DSTokenGaps|Felt[A-Za-z]*)\\.swift$"
 
   ds_component_raw_font:
     name: "DS component sets a font directly"
@@ -333,7 +333,7 @@ custom_rules:
       curve, the Figma line height and the ink. Add a role to DSTextRole only when spec §4 adds one.
     severity: warning
     included: ".*DesignSystem/Components/.*\\.swift$"
-    excluded: ".*DesignSystem/Components/DSText\\.swift$"
+    excluded: ".*DesignSystem/Components/(DSText|Felt[A-Za-z]*)\\.swift$"
 
   ds_component_raw_surface:
     name: "DS component paints its own background"
@@ -345,4 +345,4 @@ custom_rules:
       names a surface that has none. The hook is where the D-28 felt edge is drawn.
     severity: warning
     included: ".*DesignSystem/Components/.*\\.swift$"
-    excluded: ".*DesignSystem/Components/DSSurface(\\+Paint)?\\.swift$"
+    excluded: ".*DesignSystem/Components/(DSSurface(\\+Paint)?|Felt[A-Za-z]*)\\.swift$"

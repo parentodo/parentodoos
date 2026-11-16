@@ -70,7 +70,7 @@ enum DSThumbnailSize: CaseIterable, Sendable {
     var radius: CGFloat {
         switch self {
         case .large: DSRadius.thumbL
-        case .medium, .guide: DSRadius.surfaceSm
+        case .medium, .guide: DSRadius.tagLarge
         case .small: DSRadius.thumbS
         }
     }
