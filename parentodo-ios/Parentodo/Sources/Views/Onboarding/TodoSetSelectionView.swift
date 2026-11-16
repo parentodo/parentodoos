@@ -48,7 +48,7 @@ struct GuideSelectionView: View {
                                 defaultValue: "Choose help for your family"
                             )
                         )
-                        .font(.zenMaru(20, relativeTo: .title3))
+                        .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
                         .foregroundStyle(DSColor.inkHeading)
                         .accessibilityAddTraits(.isHeader)
 
@@ -58,12 +58,12 @@ struct GuideSelectionView: View {
                                 defaultValue: "Select Guides to add useful Todos for the child profiles you entered."
                             )
                         )
-                        .font(.zenMaru(14, relativeTo: .body))
+                        .font(.zenMaru(DSFont.bodySmall, relativeTo: .body))
                         .foregroundStyle(DSColor.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
 
                         Text(selectionSummary)
-                            .font(.zenMaru(12, relativeTo: .callout))
+                            .font(.zenMaru(DSFont.caption, relativeTo: .callout))
                             .foregroundStyle(
                                 selectedGuideCount > 0
                                     ? DSColor.inkBody
@@ -191,7 +191,7 @@ private extension GuideSelectionView {
         HStack {
             Button(action: onBack) {
                 Image(systemName: "chevron.left")
-                    .font(.zenMaru(16, relativeTo: .body))
+                    .font(.zenMaru(DSFont.body, relativeTo: .body))
                     .foregroundStyle(DSColor.inkBody)
                     .frame(width: 32, height: 32)
                     .background(DSColor.surfacePage)

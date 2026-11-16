@@ -17,25 +17,11 @@ public struct DSFontConfig {
 }
 
 public enum DSFont {
-  public static let displayTitle = DSFontConfig(
-    family: "Zen Maru Gothic",
-    size: 20,
-    weight: 900,
-    lineHeight: 1.2,
-    letterSpacing: 0
-  )
   public static let displayValue = DSFontConfig(
     family: "Zen Maru Gothic",
     size: 48,
     weight: 900,
     lineHeight: 1.6,
-    letterSpacing: 0
-  )
-  public static let headingLg = DSFontConfig(
-    family: "Zen Maru Gothic",
-    size: 40,
-    weight: 700,
-    lineHeight: 1.2,
     letterSpacing: 0
   )
   public static let headingMd = DSFontConfig(
@@ -50,27 +36,6 @@ public enum DSFont {
     size: 20,
     weight: 700,
     lineHeight: 1.6,
-    letterSpacing: 0
-  )
-  public static let bodyLg = DSFontConfig(
-    family: "Zen Maru Gothic",
-    size: 20,
-    weight: 700,
-    lineHeight: 1.6,
-    letterSpacing: 0
-  )
-  public static let bodyMd = DSFontConfig(
-    family: "Zen Maru Gothic",
-    size: 16,
-    weight: 700,
-    lineHeight: 1.625,
-    letterSpacing: 0
-  )
-  public static let bodySm = DSFontConfig(
-    family: "Zen Maru Gothic",
-    size: 14,
-    weight: 700,
-    lineHeight: 1.571,
     letterSpacing: 0
   )
   public static let labelLg = DSFontConfig(
@@ -92,20 +57,6 @@ public enum DSFont {
     size: 14,
     weight: 700,
     lineHeight: 1.571,
-    letterSpacing: 0
-  )
-  public static let captionDefault = DSFontConfig(
-    family: "Zen Maru Gothic",
-    size: 12,
-    weight: 700,
-    lineHeight: 1.583,
-    letterSpacing: 0
-  )
-  public static let tag = DSFontConfig(
-    family: "Zen Maru Gothic",
-    size: 10,
-    weight: 700,
-    lineHeight: 1.4,
     letterSpacing: 0
   )
   public static let titlePage = DSFontConfig(

@@ -25,7 +25,7 @@ struct ChildCountView: View {
                             defaultValue: "How many children are you planning for?"
                         )
                     )
-                    .font(.zenMaru(20, relativeTo: .title3))
+                    .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
                     .foregroundStyle(DSColor.inkHeading)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
@@ -36,7 +36,7 @@ struct ChildCountView: View {
                             defaultValue: "Include children who are not born yet."
                         )
                     )
-                    .font(.zenMaru(14, relativeTo: .body))
+                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .body))
                     .foregroundStyle(DSColor.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 }
@@ -63,7 +63,7 @@ struct ChildCountView: View {
                                     defaultValue: "Number of children"
                                 )
                             )
-                            .font(.zenMaru(14, relativeTo: .body))
+                            .font(.zenMaru(DSFont.bodySmall, relativeTo: .body))
                             .foregroundStyle(DSColor.inkHeading)
 
                             Text(
@@ -72,7 +72,7 @@ struct ChildCountView: View {
                                     defaultValue: "Choose from 3 to 9 child profiles."
                                 )
                             )
-                            .font(.zenMaru(12, relativeTo: .callout))
+                            .font(.zenMaru(DSFont.caption, relativeTo: .callout))
                             .foregroundStyle(DSColor.inkSecondary)
                         }
                     }
@@ -92,7 +92,7 @@ struct ChildCountView: View {
                                 defaultValue: "Your family invitation is confirmed."
                             )
                         )
-                        .font(.zenMaru(14, relativeTo: .callout))
+                        .font(.zenMaru(DSFont.bodySmall, relativeTo: .callout))
                         .fixedSize(horizontal: false, vertical: true)
                     } icon: {
                         Image(systemName: "checkmark.seal.fill")
@@ -109,14 +109,14 @@ struct ChildCountView: View {
                     Text(
                         AppStrings.onboarding("onboarding.parent_name.label", defaultValue: "Your name")
                     )
-                    .font(.zenMaru(14, relativeTo: .body))
+                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .body))
                     .foregroundStyle(DSColor.inkSecondary)
 
                     TextField(
                         AppStrings.home("activity.actor.parent", defaultValue: "Parent"),
                         text: $parentName
                     )
-                    .font(.zenMaru(16, relativeTo: .body))
+                    .font(.zenMaru(DSFont.body, relativeTo: .body))
                     .multilineTextAlignment(.center)
                     .foregroundStyle(DSColor.inkHeading)
                     .frame(minHeight: DSControlHeight.field)

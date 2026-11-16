@@ -71,23 +71,23 @@ struct GuideSelectionCard: View {
 
                 VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
                     Text(guide.displayTitle)
-                        .font(.zenMaru(18, relativeTo: .headline))
+                        .font(.zenMaru(DSFont.titleCard, relativeTo: .headline))
                         .foregroundStyle(DSColor.inkBody)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Text(guide.displaySubtitle)
-                        .font(.zenMaru(14, relativeTo: .body))
+                        .font(.zenMaru(DSFont.bodySmall, relativeTo: .body))
                         .foregroundStyle(DSColor.inkBody)
                         .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Text(targetText)
-                        .font(.zenMaru(12, relativeTo: .callout))
+                        .font(.zenMaru(DSFont.caption, relativeTo: .callout))
                         .foregroundStyle(DSColor.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Text(itemCountText)
-                        .font(.zenMaru(12, relativeTo: .callout))
+                        .font(.zenMaru(DSFont.caption, relativeTo: .callout))
                         .foregroundStyle(DSColor.inkSecondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -111,7 +111,7 @@ struct GuideSelectionCard: View {
         Button(action: onToggle) {
             VStack(spacing: DSSpacing.gapSm) {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .parentodoFont(28)
+                    .symbolFont(28)
                     .foregroundStyle(
                         isSelected
                             ? DSColor.strokeSelection
@@ -123,7 +123,7 @@ struct GuideSelectionCard: View {
                     Text(
                         AppStrings.onboarding("onboarding.selection.selected", defaultValue: "Selected")
                     )
-                    .font(.zenMaruMedium(12, relativeTo: .caption))
+                    .font(.zenMaru(DSFont.caption, relativeTo: .caption))
                     .foregroundStyle(DSColor.inkAccent)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityHidden(true)

@@ -5,7 +5,7 @@ import SwiftUI
 private struct LoginFieldChrome: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .font(.zenMaruRegular(16, relativeTo: .body))
+            .font(.zenMaru(DSFont.body, relativeTo: .body))
             .foregroundStyle(DSColor.inkHeading)
             .padding(.horizontal, DSSpacing.componentPaddingXMd)
             .padding(.vertical, 14)
@@ -59,7 +59,7 @@ struct LoginPrimaryButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.zenMaruMedium(16, relativeTo: .headline))
+                .font(.zenMaru(DSFont.body, relativeTo: .headline))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .foregroundStyle(
@@ -100,7 +100,7 @@ struct LoginTextButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.zenMaruMedium(14, relativeTo: .footnote))
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .footnote))
                 .foregroundStyle(DSColor.inkHeading)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 44)
@@ -146,12 +146,12 @@ struct EmailWaitingView: View {
         VStack(spacing: DSSpacing.gapLg) {
             VStack(spacing: DSSpacing.gapSm) {
                 Image(systemName: "envelope.badge")
-                    .parentodoFont(40)
+                    .symbolFont(40)
                     .foregroundStyle(DSColor.inkHeading)
                     .accessibilityHidden(true)
 
                 Text(AppStrings.auth("auth.email.check", defaultValue: "Check your email"))
-                    .font(.zenMaru(20, relativeTo: .title3))
+                    .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
                     .foregroundStyle(DSColor.inkHeading)
                     .multilineTextAlignment(.center)
 
@@ -161,7 +161,7 @@ struct EmailWaitingView: View {
                         viewModel.pendingEmail
                     )
                 )
-                .font(.zenMaruRegular(14, relativeTo: .footnote))
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .footnote))
                 .foregroundStyle(DSColor.inkBody)
                 .multilineTextAlignment(.center)
             }

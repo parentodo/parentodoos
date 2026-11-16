@@ -21,7 +21,7 @@ extension ChildProfileView {
                             ),
                             systemImage: "calendar"
                         )
-                        .font(.zenMaruMedium(15, relativeTo: .body))
+                        .font(.zenMaru(DSFont.body, relativeTo: .body))
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .accessibilityIdentifier("onboarding-child-date-choose")
@@ -32,13 +32,13 @@ extension ChildProfileView {
                         displayedComponents: .date
                     )
                     .labelsHidden()
-                    .font(.zenMaruMedium(15, relativeTo: .body))
+                    .font(.zenMaru(DSFont.body, relativeTo: .body))
                     .accessibilityLabel(dateFieldTitle)
                     .accessibilityIdentifier("onboarding-child-date")
 
                     Button(action: clearDate) {
                         Image(systemName: "xmark.circle.fill")
-                            .parentodoFont(20)
+                            .symbolFont(20)
                     }
                     .foregroundStyle(DSColor.inkSecondary)
                     .accessibilityLabel(
@@ -95,7 +95,7 @@ extension ChildProfileView {
         NavigationStack {
             VStack(spacing: DSSpacing.gapLg) {
                 Text(dateFieldTitle)
-                    .font(.zenMaru(20, relativeTo: .title3))
+                    .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.center)
 
@@ -175,7 +175,7 @@ extension ChildProfileView {
 
     func choiceLabel(title: String, isSelected: Bool) -> some View {
         Text(title)
-            .font(.zenMaru(16, relativeTo: .body))
+            .font(.zenMaru(DSFont.body, relativeTo: .body))
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity)
             .frame(minHeight: DSControlHeight.field)

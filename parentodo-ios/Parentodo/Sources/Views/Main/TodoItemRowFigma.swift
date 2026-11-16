@@ -101,7 +101,7 @@ struct TodoItemRowFigma: View {
                 .fill(isSelected ? DSColor.fillPrimary : DSColor.strokeCheckOff)
             if isSelected {
                 Image(systemName: "checkmark")
-                    .parentodoFont(12, weight: .bold)
+                    .symbolFont(12, weight: .bold)
                     .foregroundStyle(.white)
             }
         }
@@ -112,18 +112,18 @@ struct TodoItemRowFigma: View {
     private var statusAndTitle: some View {
         HStack(spacing: DSSpacing.gapMd) {
             Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
-                .parentodoFont(22)
+                .symbolFont(22)
                 .foregroundColor(isCompleted ? DSColor.fillPrimary : .gray.opacity(0.3))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: HomeViewLayout.compactTextSpacing) {
                 Text(displayTitle ?? todo.title)
-                    .font(.zenMaru(16, relativeTo: .body))
+                    .font(.zenMaru(DSFont.body, relativeTo: .body))
                     .foregroundColor(isCompleted ? DSColor.inkSecondary : DSColor.inkBody)
                     .strikethrough(isCompleted)
                     .lineLimit(1)
                 if let name = memberName {
                     Text(name)
-                        .font(.zenMaru(12, relativeTo: .callout))
+                        .font(.zenMaru(DSFont.caption, relativeTo: .callout))
                         .foregroundColor(DSColor.inkSecondary)
                 }
                 intervalBadge
@@ -221,7 +221,7 @@ private extension TodoItemRowFigma {
                 precision: todo.precision
             )
         )
-        .parentodoFont(13)
+        .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
         .foregroundColor(.secondary)
         .frame(minWidth: HomeViewLayout.todoDateMinimumSize, minHeight: HomeViewLayout.todoDateMinimumSize)
         .contentShape(Rectangle())
@@ -245,7 +245,7 @@ private extension TodoItemRowFigma {
             EmptyView()
         case .violated, .unknown:
             Text(intervalBadgeText)
-                .parentodoFont(11, weight: .semibold)
+                .font(.zenMaru(DSFont.captionTag, relativeTo: .caption))
                 .foregroundColor(intervalStatus == .violated ? .red : .secondary)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)

@@ -27,7 +27,7 @@ struct TodoExpansionPanelView: View {
     private var memoView: some View {
         if let memo, !memo.isEmpty {
             Text(memo)
-                .font(.zenMaru(14, relativeTo: .body))
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .body))
                 .foregroundColor(DSColor.inkBody)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -42,7 +42,7 @@ struct TodoExpansionPanelView: View {
                 AppStrings.common("todo.interval.violated", defaultValue: "Interval conflict"),
                 systemImage: "exclamationmark.triangle.fill"
             )
-            .parentodoFont(13, weight: .medium)
+            .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
             .foregroundColor(.red)
             .accessibilityLabel(
                 AppStrings.common(
@@ -55,7 +55,7 @@ struct TodoExpansionPanelView: View {
                 AppStrings.common("todo.interval.unknown", defaultValue: "Interval unknown"),
                 systemImage: "questionmark.circle"
             )
-            .parentodoFont(13, weight: .medium)
+            .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
             .foregroundColor(.secondary)
             .accessibilityLabel(
                 AppStrings.common(
@@ -72,7 +72,7 @@ struct TodoExpansionPanelView: View {
                 AppStrings.home("home.lifecycle.edit", defaultValue: "Edit"),
                 systemImage: "pencil"
             )
-            .font(.zenMaru(16, relativeTo: .headline))
+            .font(.zenMaru(DSFont.body, relativeTo: .headline))
             .foregroundColor(DSColor.inkBody)
             .frame(maxWidth: .infinity)
             .frame(minHeight: 48)
@@ -93,7 +93,7 @@ struct TodoExpansionPanelView: View {
     private var archiveButton: some View {
         Button(action: onArchive) {
             Text(archiveTitle)
-                .font(.zenMaru(16, relativeTo: .headline))
+                .font(.zenMaru(DSFont.body, relativeTo: .headline))
                 .foregroundColor(
                     canArchive ? DSColor.inkBody : DSColor.inkBody.opacity(0.4)
                 )
@@ -122,7 +122,7 @@ struct TodoExpansionPanelView: View {
                         .transition(.scale)
                 }
                 Text(AppStrings.home("home.lifecycle.complete", defaultValue: "Complete"))
-                    .font(.zenMaru(16, relativeTo: .headline))
+                    .font(.zenMaru(DSFont.body, relativeTo: .headline))
             }
             .foregroundColor(DSColor.inkOnPrimary)
             .frame(maxWidth: .infinity)

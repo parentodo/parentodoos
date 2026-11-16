@@ -8,11 +8,11 @@ struct ContentsView: View {
         ScrollView {
             VStack(spacing: DSSpacing.gapSm) {
                 Text(AppStrings.guides("content.guides.title", defaultValue: "Guides"))
-                    .parentodoFont(22, weight: .bold)
+                    .font(.zenMaru(DSFont.titlePage, relativeTo: .title2))
                     .padding(.top, DSSpacing.componentPaddingXMd)
 
                 Text(AppStrings.guides("content.guides.subtitle", defaultValue: "Save many todos at once"))
-                    .parentodoFont(14)
+                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                     .foregroundColor(.secondary)
                     .padding(.bottom, DSSpacing.gapSm)
 
@@ -51,12 +51,12 @@ private struct GuideCard: View {
 
             VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
                 Text(guide.displayTitle)
-                    .font(.zenMaru(18, relativeTo: .headline))
+                    .font(.zenMaru(DSFont.titleCard, relativeTo: .headline))
                     .foregroundStyle(DSColor.inkBody)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Text(guide.displaySubtitle)
-                    .font(.zenMaru(14, relativeTo: .body))
+                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .body))
                     .foregroundStyle(DSColor.inkBody)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -67,7 +67,7 @@ private struct GuideCard: View {
                         guide.items.count
                     )
                 )
-                .font(.zenMaru(12, relativeTo: .callout))
+                .font(.zenMaru(DSFont.caption, relativeTo: .callout))
                 .foregroundStyle(DSColor.inkSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

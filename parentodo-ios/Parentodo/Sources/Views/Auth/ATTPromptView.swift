@@ -14,11 +14,11 @@ struct ATTPromptView: View {
             Spacer()
 
             Image(systemName: "hand.raised.fill")
-                .parentodoFont(60)
+                .symbolFont(60)
                 .foregroundStyle(DSColor.fillPrimary)
 
             Text(AppStrings.auth("att.title", defaultValue: "Privacy Settings"))
-                .font(.zenMaru(24))
+                .font(.zenMaru(DSFont.titleDetail))
                 .foregroundStyle(DSColor.inkHeading)
 
             Text(
@@ -27,7 +27,7 @@ struct ATTPromptView: View {
                     defaultValue: "Used to deliver personalized content\nand recommendations for your child."
                 )
             )
-                .font(.zenMaruRegular(15))
+                .font(.zenMaru(DSFont.body))
                 .foregroundStyle(DSColor.inkSecondary)
                 .multilineTextAlignment(.center)
 
@@ -35,7 +35,7 @@ struct ATTPromptView: View {
                 Task { await requestATT() }
             } label: {
                 Text(AppStrings.auth("att.continue", defaultValue: "Continue"))
-                    .font(.zenMaruMedium(16))
+                    .font(.zenMaru(DSFont.body))
                     .frame(maxWidth: .infinity)
                     .frame(height: 56)
                     .background(DSColor.fillPrimary)

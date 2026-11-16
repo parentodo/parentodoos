@@ -123,7 +123,7 @@ struct ScheduleEditSheetRenderTests {
 
     @MainActor private func stepperLabelHeight(label: String, size: DynamicTypeSize, width: CGFloat) -> CGFloat {
         let text = Text(label)
-            .font(DSFont.bodyMd.swiftUIFont)
+            .font(.zenMaru(DSFont.body))
             .frame(width: width, alignment: .leading)
             .environment(\.dynamicTypeSize, size)
         return UIHostingController(rootView: text)

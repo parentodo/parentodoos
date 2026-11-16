@@ -11,9 +11,9 @@ struct ScheduleShiftModeOption: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: DSSpacing.gapXs) {
                 Text(title)
-                    .font(DSFont.labelMd.swiftUIFont)
+                    .font(.zenMaru(DSFont.body))
                 Text(detail)
-                    .font(DSFont.bodySm.swiftUIFont)
+                    .font(.zenMaru(DSFont.bodySmall))
             }
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)

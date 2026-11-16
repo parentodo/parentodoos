@@ -25,9 +25,9 @@ extension HomeView {
     func homeLoadError(_ message: String) -> some View {
         VStack(spacing: DSSpacing.gapSm) {
             Text(AppStrings.home("home.error.title", defaultValue: "Could not load your todos"))
-                .parentodoFont(15, weight: .semibold)
+                .font(.zenMaru(DSFont.body, relativeTo: .body))
             Text(message)
-                .parentodoFont(13)
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
             Button(AppStrings.common("app.action.retry", defaultValue: "Retry")) {

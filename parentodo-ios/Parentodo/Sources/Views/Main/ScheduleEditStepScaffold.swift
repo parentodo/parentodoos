@@ -59,7 +59,7 @@ struct ScheduleEditHeader: View {
 
     var body: some View {
         Text(title)
-            .font(DSFont.headingSm.swiftUIFont)
+            .font(.zenMaru(DSFont.titleSection))
             .foregroundColor(DSColor.contentPrimaryDefaultColor)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)

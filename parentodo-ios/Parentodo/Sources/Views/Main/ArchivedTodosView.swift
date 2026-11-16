@@ -55,13 +55,13 @@ struct ArchivedTodosView: View {
         HStack(spacing: DSSpacing.gapMd) {
             VStack(alignment: .leading, spacing: HomeViewLayout.compactTextSpacing) {
                 Text(store.displayTitle(for: todo))
-                    .parentodoFont(16)
+                    .font(.zenMaru(DSFont.body, relativeTo: .body))
                 Text(WindowDisplayFormatter.format(
                     windowStart: todo.windowStart,
                     windowEnd: todo.windowEnd,
                     precision: todo.precision
                 ))
-                .parentodoFont(13)
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                 .foregroundColor(.secondary)
             }
             Spacer()

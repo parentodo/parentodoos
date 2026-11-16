@@ -67,7 +67,7 @@ struct NewEditSubjectSection: View {
             AppStrings.todos("new_edit.extended_member.placeholder", defaultValue: "Extended member label"),
             text: $viewModel.extendedMemberLabel
         )
-        .parentodoFont(14)
+        .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
         .textInputAutocapitalization(.words)
         .padding(.horizontal, 12)
         .frame(height: 40)
@@ -82,7 +82,7 @@ struct NewEditSubjectSection: View {
         Button(AppStrings.common("app.action.add", defaultValue: "Add")) {
             Task { await viewModel.createAndSelectExtendedMember() }
         }
-        .parentodoFont(13, weight: .semibold)
+        .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
         .foregroundColor(DSColor.inkOnPrimary)
         .frame(width: 64, height: 40)
         .background(
@@ -101,7 +101,7 @@ struct NewEditSubjectSection: View {
     private var extendedMemberError: some View {
         if let error = viewModel.extendedMemberError {
             Text(error)
-                .parentodoFont(12)
+                .font(.zenMaru(DSFont.caption, relativeTo: .caption))
                 .foregroundColor(.red)
                 .padding(.horizontal, 24)
         }
@@ -137,10 +137,10 @@ private struct FamilyCard: View {
                     }
                 }
                 Text(AppStrings.todos("newedit.subject.family", defaultValue: "Family"))
-                    .parentodoFont(13, weight: .medium)
+                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                     .foregroundColor(.primary)
                 Text(subjectBadgeTitle(isSelected: isSelected))
-                    .parentodoFont(11, weight: .medium)
+                    .font(.zenMaru(DSFont.caption, relativeTo: .caption))
                     .foregroundColor(isSelected ? DSColor.inkOnPrimary : DSColor.inkAccent)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 4)
@@ -191,13 +191,13 @@ private struct ChildAvatarCard: View {
 
     private var nameLabel: some View {
         Text(member.name)
-            .parentodoFont(13, weight: .medium)
+            .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
             .foregroundColor(.primary)
     }
 
     private var selectionBadge: some View {
         Text(subjectBadgeTitle(isSelected: isSelected))
-            .parentodoFont(11, weight: .medium)
+            .font(.zenMaru(DSFont.caption, relativeTo: .caption))
             .foregroundColor(isSelected ? DSColor.inkOnPrimary : DSColor.inkAccent)
             .padding(.horizontal, 12)
             .padding(.vertical, 4)

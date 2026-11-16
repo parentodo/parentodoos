@@ -7,17 +7,17 @@ struct StartView: View {
     var body: some View {
         VStack(spacing: 20) {
             Text(AppStrings.common("app.name", defaultValue: "ParenTodo"))
-                .font(.zenMaru(40, relativeTo: .largeTitle))
+                .font(.zenMaru(DSFont.displayBrand, relativeTo: .largeTitle))
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
 
             VStack(spacing: 0) {
                 Text(AppStrings.onboarding("onboarding.start.tagline1", defaultValue: "Everything parents"))
-                    .font(.zenMaru(20, relativeTo: .title3))
+                    .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
                     .foregroundStyle(.white)
                     .lineSpacing(12)
                 Text(AppStrings.onboarding("onboarding.start.tagline2", defaultValue: "need to do, in one place"))
-                    .font(.zenMaru(20, relativeTo: .title3))
+                    .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
                     .foregroundStyle(.white)
                     .lineSpacing(12)
             }
@@ -56,7 +56,7 @@ struct StartView: View {
                 appState.currentFlow = .login
             } label: {
                 Text(AppStrings.onboarding("onboarding.start.next", defaultValue: "Next"))
-                    .font(.zenMaru(16, relativeTo: .headline))
+                    .font(.zenMaru(DSFont.body, relativeTo: .headline))
                     .foregroundStyle(DSColor.inkOnPrimary)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: DSControlHeight.field)

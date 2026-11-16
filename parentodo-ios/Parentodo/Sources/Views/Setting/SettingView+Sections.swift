@@ -58,11 +58,11 @@ extension SettingView {
             rows: {
                 HStack(spacing: DSSpacing.gapMd) {
                     Image(systemName: "star.fill")
-                        .parentodoFont(20)
+                        .symbolFont(20)
                         .foregroundColor(.yellow)
 
                     Text(AppStrings.settings("settings.premium_plan", defaultValue: "Premium Plan (Ad-Free)"))
-                        .font(.zenMaru(16, relativeTo: .body))
+                        .font(.zenMaru(DSFont.body, relativeTo: .body))
                         .foregroundColor(DSColor.inkHeading)
 
                     Spacer()
@@ -81,7 +81,7 @@ extension SettingView {
                 } label: {
                     HStack {
                         Text(AppStrings.settings("settings.backup.title", defaultValue: "Backup"))
-                            .font(.zenMaru(16, relativeTo: .body))
+                            .font(.zenMaru(DSFont.body, relativeTo: .body))
                             .foregroundColor(DSColor.inkHeading)
                         Spacer()
                     }
@@ -104,7 +104,7 @@ extension SettingView {
                 } label: {
                     HStack(spacing: DSSpacing.gapMd) {
                         Image(systemName: "bell.badge")
-                            .parentodoFont(16)
+                            .symbolFont(16)
                             .foregroundColor(DSColor.inkHeading)
                         Text(
                             AppStrings.settings(
@@ -112,7 +112,7 @@ extension SettingView {
                                 defaultValue: "Scheduled Notifications"
                             )
                         )
-                        .font(.zenMaru(16, relativeTo: .body))
+                        .font(.zenMaru(DSFont.body, relativeTo: .body))
                         .foregroundColor(DSColor.inkHeading)
                     }
                     .frame(height: DSControlHeight.row)
@@ -134,7 +134,7 @@ extension SettingView {
                     } label: {
                         HStack {
                             Text(AppStrings.settings("settings.logout.title", defaultValue: "Log Out"))
-                                .font(.zenMaru(16, relativeTo: .body))
+                                .font(.zenMaru(DSFont.body, relativeTo: .body))
                                 .foregroundColor(DSColor.inkAccent)
                             Spacer()
                         }

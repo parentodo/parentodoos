@@ -66,16 +66,22 @@ struct DesignSystemTokenCoverageTests {
     @Test("font and dimension tokens expose expected values")
     func fontAndDimensionTokens() {
         let fonts: [DSFontConfig] = [
-            DSFont.headingLg,
+            DSFont.displayValue,
+            DSFont.displayBrand,
+            DSFont.displayBrandLarge,
+            DSFont.titlePage,
+            DSFont.titleSection,
+            DSFont.titleDetail,
+            DSFont.titleCard,
+            DSFont.body,
+            DSFont.bodySmall,
+            DSFont.caption,
+            DSFont.captionTag,
             DSFont.headingMd,
             DSFont.headingSm,
-            DSFont.bodyLg,
-            DSFont.bodyMd,
-            DSFont.bodySm,
             DSFont.labelLg,
             DSFont.labelMd,
             DSFont.labelSm,
-            DSFont.captionDefault,
         ]
         for font in fonts {
             #expect(font.family == "Zen Maru Gothic")

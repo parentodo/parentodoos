@@ -22,7 +22,7 @@ struct ScheduleEditSheetLayoutTests {
 
             let titleHeight = measuredSize(
                 Text(title)
-                    .font(DSFont.headingSm.swiftUIFont)
+                    .font(.zenMaru(DSFont.titleSection))
                     .frame(width: contentWidth, alignment: .leading)
                     .environment(\.dynamicTypeSize, size),
                 in: CGSize(width: contentWidth, height: 10_000)

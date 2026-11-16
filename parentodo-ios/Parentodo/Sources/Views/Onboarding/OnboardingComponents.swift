@@ -48,7 +48,7 @@ struct OnboardingHeader: View {
                             AppStrings.common("app.action.back", defaultValue: "Back"),
                             systemImage: "chevron.left"
                         )
-                        .font(.zenMaruMedium(14, relativeTo: .subheadline))
+                        .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                         .labelStyle(.titleAndIcon)
                     }
                     .foregroundStyle(
@@ -76,7 +76,7 @@ struct OnboardingHeader: View {
                 Spacer()
 
                 Text(stage.progressText)
-                    .font(.zenMaruMedium(13, relativeTo: .subheadline))
+                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                     .foregroundStyle(DSColor.inkSecondary)
                     .accessibilityLabel(stage.progressText)
             }
@@ -86,7 +86,7 @@ struct OnboardingHeader: View {
                 .accessibilityHidden(true)
 
             Text(stage.title)
-                .font(.zenMaruMedium(13, relativeTo: .subheadline))
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                 .foregroundStyle(DSColor.inkSecondary)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .accessibilityAddTraits(.isHeader)
@@ -117,7 +117,7 @@ struct OnboardingPrimaryActionButton: View {
                         .tint(DSColor.inkOnPrimary)
                 }
                 Text(title)
-                    .font(.zenMaru(16, relativeTo: .headline))
+                    .font(.zenMaru(DSFont.body, relativeTo: .headline))
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity)
@@ -184,7 +184,7 @@ struct OnboardingSecondaryActionButton: View {
                     Image(systemName: systemImage)
                 }
                 Text(title)
-                    .font(.zenMaruMedium(15, relativeTo: .body))
+                    .font(.zenMaru(DSFont.body, relativeTo: .body))
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity)
@@ -223,7 +223,7 @@ struct OnboardingInlineError: View {
     var body: some View {
         Label {
             Text(message)
-                .font(.zenMaruRegular(14, relativeTo: .callout))
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .callout))
                 .fixedSize(horizontal: false, vertical: true)
         } icon: {
             Image(systemName: "exclamationmark.circle.fill")

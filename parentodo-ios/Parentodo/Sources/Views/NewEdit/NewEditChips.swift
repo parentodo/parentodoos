@@ -12,7 +12,7 @@ struct SelectableChip: View {
     var body: some View {
         Button(action: action) {
             Text(label)
-                .parentodoFont(14, weight: .medium)
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                 .chipStyle(isSelected: isSelected)
         }
         .accessibilityLabel(label)
@@ -67,10 +67,10 @@ struct PortionChip: View {
             HStack(spacing: 4) {
                 if portion == .specificDate {
                     Image(systemName: "calendar")
-                        .parentodoFont(12)
+                        .symbolFont(12)
                 }
                 Text(portion.rawValue)
-                    .parentodoFont(14, weight: .medium)
+                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
             }
             .chipStyle(isSelected: isSelected)
         }

@@ -30,7 +30,7 @@ struct ProfileInputRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
             inputField
-                .font(.zenMaru(16, relativeTo: .body))
+                .font(.zenMaru(DSFont.body, relativeTo: .body))
                 .foregroundStyle(DSColor.inkHeading)
                 .multilineTextAlignment(.center)
                 .textInputAutocapitalization(.words)

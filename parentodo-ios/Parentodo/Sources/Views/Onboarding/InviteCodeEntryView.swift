@@ -43,7 +43,7 @@ struct InviteCodeEntryView: View {
                                 defaultValue: "Enter your invite code"
                             )
                         )
-                        .font(.zenMaru(22, relativeTo: .title2))
+                        .font(.zenMaru(DSFont.titleDetail, relativeTo: .title2))
                         .foregroundStyle(.primary)
                         .multilineTextAlignment(.center)
                         .accessibilityAddTraits(.isHeader)
@@ -54,7 +54,7 @@ struct InviteCodeEntryView: View {
                                 defaultValue: "Enter the 6-digit code shared by your family member."
                             )
                         )
-                        .font(.zenMaruRegular(15, relativeTo: .body))
+                        .font(.zenMaru(DSFont.body, relativeTo: .body))
                         .foregroundStyle(DSColor.inkSecondary)
                         .multilineTextAlignment(.center)
                     }
@@ -77,7 +77,7 @@ struct InviteCodeEntryView: View {
                                 defaultValue: "Checking the invite..."
                             )
                         )
-                        .font(.zenMaruRegular(14, relativeTo: .callout))
+                        .font(.zenMaru(DSFont.bodySmall, relativeTo: .callout))
                         .foregroundStyle(DSColor.inkSecondary)
                     }
                 }
@@ -187,7 +187,7 @@ struct InviteCodeEntryView: View {
         let hasDigit = codeCharacters.indices.contains(index)
         let isCursor = index == codeCharacters.count && !viewModel.isLoading
         return Text(hasDigit ? String(codeCharacters[index]) : "")
-            .font(.zenMaruMedium(26, relativeTo: .title2))
+            .font(.zenMaru(DSFont.titleDetail, relativeTo: .title2))
             .foregroundStyle(.primary)
             .frame(maxWidth: .infinity)
             .frame(minHeight: OnboardingLayout.controlMinHeight)

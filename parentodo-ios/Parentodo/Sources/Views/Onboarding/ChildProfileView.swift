@@ -15,7 +15,7 @@ struct ChildProfileView: View {
         ScrollView {
             VStack(spacing: DSSpacing.gapLg) {
                 Text(state.currentChildLabel)
-                    .font(.zenMaru(20, relativeTo: .title3))
+                    .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
                     .foregroundStyle(DSColor.inkHeading)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)

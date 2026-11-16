@@ -27,11 +27,11 @@ struct SettingDialogView: View {
         VStack(spacing: DialogMetrics.blockSpacing) {
             VStack(spacing: DialogMetrics.titleBodyGap) {
                 Text(title)
-                    .font(DSFont.headingSm.swiftUIFont)
+                    .font(.zenMaru(DSFont.titleSection))
                     .foregroundColor(DSColor.inkBody)
                     .multilineTextAlignment(.center)
                 Text(message)
-                    .font(DSFont.bodyMd.swiftUIFont)
+                    .font(.zenMaru(DSFont.body))
                     .foregroundColor(DSColor.inkBody)
                     .multilineTextAlignment(.center)
             }
@@ -71,7 +71,7 @@ struct SettingDialogView: View {
     private func dialogButton(_ action: SettingDialogAction) -> some View {
         Button(action: action.handler) {
             Text(action.title)
-                .font(DSFont.labelMd.swiftUIFont)
+                .font(.zenMaru(DSFont.body))
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: DialogMetrics.buttonHeight)
         }

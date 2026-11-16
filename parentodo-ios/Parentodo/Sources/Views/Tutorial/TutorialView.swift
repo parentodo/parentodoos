@@ -97,7 +97,7 @@ struct TutorialView: View {
                 defaultValue: currentTutorialPage.titleFallback
             )
         )
-        .font(.zenMaru(20, relativeTo: .title3))
+        .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
         .foregroundStyle(
             currentTutorialPage.type == .introText
                 ? DSColor.fillPrimary

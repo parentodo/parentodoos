@@ -12,7 +12,7 @@ struct FilterView: View {
             // Header (Figma: "全てのやること" with pink checkmark icon)
             HStack {
                 Text(AppStrings.home("filter.title", defaultValue: "All Todos"))
-                    .font(.zenMaru(16, relativeTo: .headline))
+                    .font(.zenMaru(DSFont.body, relativeTo: .headline))
                     .foregroundColor(DSColor.inkHeading)
 
                 Spacer()
@@ -26,7 +26,7 @@ struct FilterView: View {
                     dismiss()
                 } label: {
                     Image(systemName: "checkmark.circle.fill")
-                        .parentodoFont(24)
+                        .symbolFont(24)
                         .foregroundColor(DSColor.fillPrimary)
                 }
                 .accessibilityLabel(AppStrings.home("filter.apply", defaultValue: "Apply filters"))
@@ -54,7 +54,7 @@ struct FilterView: View {
                         FilterRow(
                             icon: {
                                 Text(guide.icon)
-                                    .parentodoFont(20)
+                                    .symbolFont(20)
                                     .frame(width: 32, height: 32)
                             },
                             title: guide.displayTitle,
@@ -68,7 +68,7 @@ struct FilterView: View {
                     FilterRow(
                         icon: {
                             Image(systemName: "ellipsis.circle.fill")
-                                .parentodoFont(20)
+                                .symbolFont(20)
                                 .foregroundColor(.gray)
                                 .frame(width: 32, height: 32)
                         },
@@ -112,13 +112,13 @@ struct FilterRow<Icon: View>: View {
                 icon()
 
                 Text(title)
-                    .parentodoFont(15)
+                    .font(.zenMaru(DSFont.body, relativeTo: .body))
                     .foregroundColor(.primary)
 
                 Spacer()
 
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .parentodoFont(22)
+                    .symbolFont(22)
                     .foregroundColor(isSelected ? DSColor.fillPrimary : .gray.opacity(0.3))
             }
             .padding(.horizontal, 20)

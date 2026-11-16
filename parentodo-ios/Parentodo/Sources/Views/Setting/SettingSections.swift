@@ -66,12 +66,12 @@ private struct SettingFamilyMemberRow: View {
 
             VStack(alignment: .leading, spacing: SettingSectionLayout.compactTextSpacing) {
                 Text(member.name)
-                    .font(.zenMaru(16, relativeTo: .body))
+                    .font(.zenMaru(DSFont.body, relativeTo: .body))
                     .foregroundColor(DSColor.inkHeading)
                     .lineLimit(1)
                 if member.isArchived && !member.isParent {
                     Text(AppStrings.settings("settings.member.archived", defaultValue: "Archived"))
-                        .font(.zenMaruRegular(12, relativeTo: .caption))
+                        .font(.zenMaru(DSFont.caption, relativeTo: .caption))
                         .foregroundColor(DSColor.inkSecondary)
                 }
             }
@@ -180,16 +180,16 @@ struct SettingActiveGuidesSection: View {
                 ForEach(rows) { row in
                     HStack(spacing: DSSpacing.gapMd) {
                         Text(row.icon)
-                            .parentodoFont(20)
+                            .symbolFont(20)
                             .frame(width: SettingSectionLayout.avatarSize, height: SettingSectionLayout.avatarSize)
 
                         VStack(alignment: .leading, spacing: SettingSectionLayout.compactTextSpacing) {
                             Text(row.title)
-                                .font(.zenMaru(16, relativeTo: .body))
+                                .font(.zenMaru(DSFont.body, relativeTo: .body))
                                 .foregroundColor(DSColor.inkHeading)
                                 .lineLimit(1)
                             Text(row.subjectSummary)
-                                .font(.zenMaruRegular(12, relativeTo: .caption))
+                                .font(.zenMaru(DSFont.caption, relativeTo: .caption))
                                 .foregroundColor(DSColor.inkSecondary)
                                 .lineLimit(1)
                         }

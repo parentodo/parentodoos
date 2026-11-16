@@ -84,7 +84,7 @@ private extension HomeView {
                 selectionHeader
             } else {
                 Text(AppStrings.home("home.title", defaultValue: "All Todos"))
-                    .font(.zenMaru(20, relativeTo: .title3))
+                    .font(.zenMaru(DSFont.titlePage, relativeTo: .title3))
                     .foregroundStyle(DSColor.inkHeading)
                 Spacer()
                 if store.hasVisibleHomeTodos {
@@ -117,7 +117,7 @@ private extension HomeView {
                     showFilter = true
                 } label: {
                     Image(systemName: filterSystemImage)
-                        .parentodoFont(22)
+                        .symbolFont(22)
                         .foregroundColor(DSColor.inkBody)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
@@ -130,7 +130,7 @@ private extension HomeView {
                     showNewTodo = true
                 } label: {
                     Image(systemName: "plus.circle.fill")
-                        .parentodoFont(22)
+                        .symbolFont(22)
                         .foregroundColor(DSColor.inkBody)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
@@ -141,7 +141,7 @@ private extension HomeView {
                     showArchivedTodos = true
                 } label: {
                     Image(systemName: "archivebox")
-                        .parentodoFont(22)
+                        .symbolFont(22)
                         .foregroundColor(DSColor.inkBody)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())

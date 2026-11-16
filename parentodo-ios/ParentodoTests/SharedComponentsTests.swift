@@ -5,14 +5,12 @@ import SwiftUI
 @Suite("SharedComponents")
 struct SharedComponentsTests {
 
-    @Test("zenMaru font helpers return Font values")
+    @Test("zenMaru role adapter returns Font values")
     func fontHelpers() {
-        let bold = Font.zenMaru(16)
-        let regular = Font.zenMaruRegular(16)
-        let medium = Font.zenMaruMedium(16)
-        #expect(type(of: bold) == Font.self)
-        #expect(type(of: regular) == Font.self)
-        #expect(type(of: medium) == Font.self)
+        let body = Font.zenMaru(DSFont.body)
+        let scaled = Font.zenMaru(DSFont.titleCard, relativeTo: .title3)
+        #expect(type(of: body) == Font.self)
+        #expect(type(of: scaled) == Font.self)
     }
 
     @Test("AppFlow Equatable conformance works")

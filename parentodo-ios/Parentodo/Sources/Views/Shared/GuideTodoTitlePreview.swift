@@ -37,13 +37,13 @@ struct GuideTodoTitlePreview: View {
     private var header: some View {
         VStack(spacing: DSSpacing.gapSm) {
             Text(guide.displayTitle)
-                .font(.zenMaru(24, relativeTo: .title2))
+                .font(.zenMaru(DSFont.titleDetail, relativeTo: .title2))
                 .foregroundStyle(DSColor.inkBody)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: OnboardingLayout.contentMaxWidth)
 
             Text(guide.displaySubtitle)
-                .font(.zenMaru(16, relativeTo: .body))
+                .font(.zenMaru(DSFont.body, relativeTo: .body))
                 .foregroundStyle(DSColor.inkBody)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: OnboardingLayout.contentMaxWidth)
@@ -55,7 +55,7 @@ struct GuideTodoTitlePreview: View {
                     guide.items.count
                 )
             )
-            .font(.zenMaru(14, relativeTo: .callout))
+            .font(.zenMaru(DSFont.bodySmall, relativeTo: .callout))
             .foregroundStyle(DSColor.inkSecondary)
         }
     }
@@ -65,7 +65,7 @@ struct GuideTodoTitlePreview: View {
             Text(
                 AppStrings.guides("content.guide.todo_preview.title", defaultValue: "Todos in this Guide")
             )
-            .font(.zenMaruMedium(16, relativeTo: .headline))
+            .font(.zenMaru(DSFont.body, relativeTo: .headline))
             .foregroundStyle(.primary)
 
             VStack(spacing: 0) {
@@ -77,7 +77,7 @@ struct GuideTodoTitlePreview: View {
                             .padding(.top, 1)
 
                         Text(item.displayTitle)
-                            .font(.zenMaruMedium(15, relativeTo: .body))
+                            .font(.zenMaru(DSFont.body, relativeTo: .body))
                             .foregroundStyle(.primary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -106,7 +106,7 @@ struct GuideTodoTitlePreview: View {
                 onClose()
             } label: {
                 Text(closeTitle)
-                    .font(.zenMaru(16, relativeTo: .headline))
+                    .font(.zenMaru(DSFont.body, relativeTo: .headline))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: DSControlHeight.field)
@@ -121,7 +121,7 @@ struct GuideTodoTitlePreview: View {
                     onPrimary()
                 } label: {
                     Text(primaryTitle)
-                        .font(.zenMaru(16, relativeTo: .headline))
+                        .font(.zenMaru(DSFont.body, relativeTo: .headline))
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: DSControlHeight.field)
@@ -180,7 +180,7 @@ struct GuideHeroImage: View {
 
                 Button(action: onBack) {
                     Image(systemName: "chevron.left")
-                        .font(.zenMaru(16, relativeTo: .body))
+                        .font(.zenMaru(DSFont.body, relativeTo: .body))
                         .foregroundStyle(DSColor.inkBody)
                         .frame(width: DSControlHeight.iconButton, height: DSControlHeight.iconButton)
                         .background(Circle().fill(DSColor.surfacePage))

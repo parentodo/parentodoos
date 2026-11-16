@@ -101,7 +101,7 @@ struct ScheduleStepperRow: View {
     var body: some View {
         HStack(spacing: DSSpacing.gapSm) {
             Text(label)
-                .font(DSFont.bodyMd.swiftUIFont)
+                .font(.zenMaru(DSFont.body))
                 .foregroundColor(DSColor.contentPrimaryDefaultColor)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -141,7 +141,7 @@ struct ScheduleEditErrorText: View {
     var body: some View {
         if let message {
             Text(message)
-                .font(DSFont.bodySm.swiftUIFont)
+                .font(.zenMaru(DSFont.bodySmall))
                 .foregroundColor(DSColor.inkAccent)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -159,7 +159,7 @@ struct ScheduleStepperButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(DSFont.labelMd.swiftUIFont)
+                .font(.zenMaru(DSFont.body))
                 .foregroundColor(DSColor.contentPrimaryDefaultColor)
                 .frame(width: OnboardingLayout.touchTarget, height: OnboardingLayout.touchTarget)
                 .background(
@@ -186,7 +186,7 @@ struct ScheduleSmallActionButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(DSFont.labelSm.swiftUIFont)
+                .font(.zenMaru(DSFont.bodySmall))
                 .fixedSize(horizontal: false, vertical: true)
                 .foregroundColor(
                     variant == .filled
@@ -237,16 +237,16 @@ struct ScheduleDateRangeCard: View {
         VStack(spacing: DSSpacing.gapXs) {
             if let title {
                 Text(title)
-                    .font(DSFont.captionDefault.swiftUIFont)
+                    .font(.zenMaru(DSFont.caption))
                     .foregroundColor(DSColor.contentSecondaryDefaultColor)
             }
             Text(range)
-                .font(DSFont.bodyMd.swiftUIFont)
+                .font(.zenMaru(DSFont.body))
                 .foregroundColor(DSColor.contentPrimaryDefaultColor)
                 .fixedSize(horizontal: false, vertical: true)
             if let subtitle {
                 Text(subtitle)
-                    .font(DSFont.bodySm.swiftUIFont)
+                    .font(.zenMaru(DSFont.bodySmall))
                     .foregroundColor(DSColor.contentSecondaryDefaultColor)
                     .fixedSize(horizontal: false, vertical: true)
             }

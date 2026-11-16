@@ -7,7 +7,7 @@ struct NewEditSectionLabel: View {
 
     var body: some View {
         Text(title)
-            .parentodoFont(14, weight: .semibold)
+            .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
             .foregroundColor(.secondary)
             .padding(.horizontal, DSSpacing.screenMarginFrame)
     }
@@ -27,7 +27,7 @@ struct FormPillTextField: View {
         VStack(alignment: .leading, spacing: 8) {
             NewEditSectionLabel(title: label)
             TextField(placeholder, text: $text)
-                .font(.zenMaru(16, relativeTo: .body))
+                .font(.zenMaru(DSFont.body, relativeTo: .body))
                 .foregroundColor(DSColor.inkHeading)
                 .focused(focus)
                 .padding(.horizontal, DSSpacing.componentPaddingXSm)
@@ -56,7 +56,7 @@ struct FormPillTextEditor: View {
         VStack(alignment: .leading, spacing: 8) {
             NewEditSectionLabel(title: label)
             TextEditor(text: $text)
-                .font(.zenMaru(16, relativeTo: .body))
+                .font(.zenMaru(DSFont.body, relativeTo: .body))
                 .foregroundColor(DSColor.inkHeading)
                 .scrollContentBackground(.hidden)
                 .frame(minHeight: 120)

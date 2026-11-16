@@ -28,7 +28,7 @@ struct OnboardingSavingView: View {
                     Text(
                         AppStrings.onboarding("onboarding.state.joining_title", defaultValue: "Setting up your family")
                     )
-                    .font(.zenMaru(22, relativeTo: .title2))
+                    .font(.zenMaru(DSFont.titleDetail, relativeTo: .title2))
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.center)
 
@@ -43,7 +43,7 @@ struct OnboardingSavingView: View {
                                 defaultValue: "Creating your family and adding the selected Guides..."
                             )
                     )
-                    .font(.zenMaruRegular(15, relativeTo: .body))
+                    .font(.zenMaru(DSFont.body, relativeTo: .body))
                     .foregroundStyle(DSColor.inkSecondary)
                     .multilineTextAlignment(.center)
                 }
@@ -70,7 +70,7 @@ struct OnboardingCompletionView: View {
             ScrollView {
                 VStack(spacing: DSSpacing.gapXl) {
                     Image(systemName: "checkmark.circle.fill")
-                        .parentodoFont(64)
+                        .symbolFont(64)
                         .foregroundStyle(DSColor.fillPrimary)
                         .accessibilityHidden(true)
 
@@ -78,7 +78,7 @@ struct OnboardingCompletionView: View {
                         Text(
                             AppStrings.onboarding("onboarding.completion.title", defaultValue: "Your family is ready")
                         )
-                        .font(.zenMaru(24, relativeTo: .title2))
+                        .font(.zenMaru(DSFont.titleDetail, relativeTo: .title2))
                         .foregroundStyle(.primary)
                         .multilineTextAlignment(.center)
 
@@ -93,7 +93,7 @@ struct OnboardingCompletionView: View {
                                     defaultValue: "Your family is ready to use."
                                 )
                         )
-                        .font(.zenMaruRegular(15, relativeTo: .body))
+                        .font(.zenMaru(DSFont.body, relativeTo: .body))
                         .foregroundStyle(DSColor.inkSecondary)
                         .multilineTextAlignment(.center)
 
@@ -105,7 +105,7 @@ struct OnboardingCompletionView: View {
                                 guideCount
                             )
                         )
-                        .font(.zenMaruMedium(15, relativeTo: .body))
+                        .font(.zenMaru(DSFont.body, relativeTo: .body))
                         .foregroundStyle(DSColor.fillPrimary)
                         .multilineTextAlignment(.center)
                     }

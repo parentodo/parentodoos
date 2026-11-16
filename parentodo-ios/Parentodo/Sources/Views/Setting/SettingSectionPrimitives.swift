@@ -40,7 +40,7 @@ struct SettingTitleRow<Trailing: View>: View {
     var body: some View {
         HStack(spacing: DSSpacing.gapSm) {
             Text(title)
-                .font(.zenMaru(14, relativeTo: .body))
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .body))
                 .foregroundColor(DSColor.inkBody)
             Spacer()
             trailing
@@ -53,7 +53,7 @@ struct SettingCountLabel: View {
 
     var body: some View {
         Text(text)
-            .font(.zenMaru(16, relativeTo: .body))
+            .font(.zenMaru(DSFont.body, relativeTo: .body))
             .foregroundColor(DSColor.inkSecondary)
     }
 }
@@ -66,7 +66,7 @@ struct SettingAddPillButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "plus")
-                .parentodoFont(11, weight: .bold)
+                .symbolFont(11, weight: .bold)
                 .foregroundColor(DSColor.inkOnPrimary)
                 .frame(
                     width: SettingSectionLayout.addButtonSide,
@@ -90,7 +90,7 @@ struct SettingActionCapsule: View {
     var body: some View {
         Button(role: role, action: action) {
             Text(title)
-                .font(.zenMaruMedium(14, relativeTo: .body))
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .body))
                 .foregroundColor(
                     isProminent ? DSColor.inkOnPrimary : DSColor.inkBody
                 )
@@ -119,7 +119,7 @@ struct SettingOrderButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .parentodoFont(13, weight: .semibold)
+                .symbolFont(13, weight: .semibold)
                 .foregroundColor(DSColor.inkSecondary)
                 .frame(
                     width: SettingSectionLayout.orderButtonSide,

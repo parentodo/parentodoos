@@ -62,7 +62,7 @@ struct GuideAssignmentView: View {
 
             if let saveBlockedHint {
                 Text(saveBlockedHint)
-                    .parentodoFont(13)
+                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 20)
@@ -84,13 +84,13 @@ private struct GuideAssignmentHeader: View {
     var body: some View {
         VStack(spacing: DSSpacing.gapSm) {
             Text(guide.displayTitle)
-                .font(.zenMaru(24, relativeTo: .title2))
+                .font(.zenMaru(DSFont.titleDetail, relativeTo: .title2))
                 .foregroundStyle(DSColor.inkBody)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: OnboardingLayout.contentMaxWidth)
 
             Text(guide.displaySubtitle)
-                .font(.zenMaru(16, relativeTo: .body))
+                .font(.zenMaru(DSFont.body, relativeTo: .body))
                 .foregroundStyle(DSColor.inkBody)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: OnboardingLayout.contentMaxWidth)
@@ -111,14 +111,14 @@ private struct GuideSchoolEntryYearAdjustment: View {
             Text(
                 AppStrings.guides("content.assignment.entry_year.title", defaultValue: "Expected school entry year")
             )
-            .parentodoFont(16, weight: .semibold)
+            .font(.zenMaru(DSFont.body, relativeTo: .body))
 
             HStack(spacing: DSSpacing.gapLg) {
                 Button {
                     entryYearAdjust -= 1
                 } label: {
                     Text("-1")
-                        .parentodoFont(15, weight: .semibold)
+                        .font(.zenMaru(DSFont.body, relativeTo: .body))
                         .frame(width: 44, height: 36)
                         .background(Color.gray.opacity(0.12))
                         .cornerRadius(DSRadius.controlSm)
@@ -132,14 +132,14 @@ private struct GuideSchoolEntryYearAdjustment: View {
                 .accessibilityIdentifier("contents-entry-year-minus")
 
                 Text(entryYearDisplay)
-                    .parentodoFont(18, weight: .bold)
+                    .font(.zenMaru(DSFont.titleCard, relativeTo: .title3))
                     .monospacedDigit()
 
                 Button {
                     entryYearAdjust += 1
                 } label: {
                     Text("+1")
-                        .parentodoFont(15, weight: .semibold)
+                        .font(.zenMaru(DSFont.body, relativeTo: .body))
                         .frame(width: 44, height: 36)
                         .background(Color.gray.opacity(0.12))
                         .cornerRadius(DSRadius.controlSm)
@@ -155,7 +155,7 @@ private struct GuideSchoolEntryYearAdjustment: View {
 
             if entryYearAdjust != 0 {
                 Text(adjustmentDisplay)
-                    .parentodoFont(12)
+                    .font(.zenMaru(DSFont.caption, relativeTo: .caption))
                     .foregroundColor(.secondary)
             }
         }
@@ -172,7 +172,7 @@ private struct GuideAssignmentActions: View {
         HStack(spacing: DSSpacing.gapMd) {
             Button(action: onClose) {
                 Text(AppStrings.common("app.action.close", defaultValue: "Close"))
-                    .parentodoFont(16, weight: .semibold)
+                    .font(.zenMaru(DSFont.body, relativeTo: .body))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
                     .background(Color.gray.opacity(0.12))
@@ -183,7 +183,7 @@ private struct GuideAssignmentActions: View {
 
             Button(action: onSave) {
                 Text(AppStrings.common("app.action.save", defaultValue: "Save"))
-                    .parentodoFont(16, weight: .semibold)
+                    .font(.zenMaru(DSFont.body, relativeTo: .body))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
                     .background(isSaveEnabled ? DSColor.fillPrimary : Color.gray.opacity(0.3))

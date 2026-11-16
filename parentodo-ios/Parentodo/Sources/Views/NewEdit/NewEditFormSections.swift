@@ -58,7 +58,7 @@ struct NewEditDateTimeSection: View {
             )
             Spacer()
             Text(viewModel.dateHeaderText)
-                .parentodoFont(13)
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                 .foregroundColor(.secondary)
                 .padding(.trailing, 24)
         }

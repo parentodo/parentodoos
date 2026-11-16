@@ -294,7 +294,7 @@ struct LayoutMarginInvariantControlTests {
         let uncapped = HStack(spacing: DSSpacing.sectionGap) {
             ForEach(0..<2, id: \.self) { _ in
                 Text("Next")
-                    .font(.zenMaru(16, relativeTo: .headline))
+                    .font(.zenMaru(DSFont.body, relativeTo: .headline))
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: OnboardingLayout.controlMinHeight)
                     .foregroundStyle(DSColor.inkOnPrimary)

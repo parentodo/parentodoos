@@ -35,7 +35,7 @@ struct GuideChildSelectionView: View {
                     defaultValue: "Tell us your child's birth date"
                 )
             )
-            .parentodoFont(16, weight: .semibold)
+            .font(.zenMaru(DSFont.body, relativeTo: .body))
             .padding(.horizontal, 20)
 
             if availableChildren.isEmpty {
@@ -45,7 +45,7 @@ struct GuideChildSelectionView: View {
                         defaultValue: "This Guide has already been assigned to every child."
                     )
                 )
-                .parentodoFont(14)
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                 .foregroundColor(.secondary)
                 .padding(.horizontal, 20)
             } else {
@@ -130,7 +130,7 @@ private struct GuideBirthDatePicker: View {
                     childName ?? ""
                 )
             )
-            .parentodoFont(14)
+            .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
             .foregroundColor(.secondary)
 
             DatePicker(
@@ -149,7 +149,7 @@ private struct GuideBirthDatePicker: View {
                 showDatePicker = false
             } label: {
                 Text(AppStrings.common("app.action.confirm", defaultValue: "Confirm"))
-                    .parentodoFont(14, weight: .semibold)
+                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                     .foregroundColor(.white)
                     .padding(.horizontal, DSSpacing.componentPaddingXLg)
                     .padding(.vertical, DSSpacing.componentPaddingYSm)
@@ -173,7 +173,7 @@ struct GuideItemPreviewSection: View {
             Text(
                 AppStrings.guides("content.assignment.select_child", defaultValue: "Select a child")
             )
-            .parentodoFont(15)
+            .font(.zenMaru(DSFont.body, relativeTo: .body))
             .foregroundColor(.secondary)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 40)
@@ -197,7 +197,7 @@ private struct GuideItemPreview: View {
                         defaultValue: "Todos whose dates have already passed will not be added."
                     )
                 )
-                .parentodoFont(13)
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                 .foregroundColor(.secondary)
                 .padding(.horizontal, 20)
             }
@@ -206,10 +206,10 @@ private struct GuideItemPreview: View {
                 ForEach(items, id: \.item.id) { entry in
                     HStack {
                         Text(entry.item.displayTitle)
-                            .parentodoFont(15, weight: .semibold)
+                            .font(.zenMaru(DSFont.body, relativeTo: .body))
                         Spacer()
                         Text(WindowDisplayFormatter.format(entry.window))
-                            .parentodoFont(13)
+                            .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                     }
                     .foregroundColor(entry.isPast ? .secondary.opacity(0.5) : .primary)
                     .padding(.horizontal, 20)
@@ -232,7 +232,7 @@ private struct ChildDateCard: View {
         VStack(spacing: DSSpacing.gapSm) {
             avatar
             Text(child.name)
-                .font(.zenMaru(12, relativeTo: .caption2))
+                .font(.zenMaru(DSFont.caption, relativeTo: .caption2))
                 .foregroundStyle(DSColor.inkSecondary)
                 .lineLimit(1)
             birthdateCapsule
@@ -272,7 +272,7 @@ private struct ChildDateCard: View {
 
     private var checkBadge: some View {
         Image(systemName: "checkmark")
-            .font(.zenMaru(12, relativeTo: .caption2))
+            .font(.zenMaru(DSFont.caption, relativeTo: .caption2))
             .foregroundStyle(DSColor.inkOnPrimary)
             .frame(width: 24, height: 24)
             .background(Circle().fill(DSColor.fillPrimary))
@@ -281,7 +281,7 @@ private struct ChildDateCard: View {
 
     private var birthdateCapsule: some View {
         Text(child.birthDate.map { GuideChildSelectionState.birthDateText($0) } ?? "")
-            .font(.zenMaru(12, relativeTo: .caption2))
+            .font(.zenMaru(DSFont.caption, relativeTo: .caption2))
             .foregroundStyle(DSColor.inkSecondary)
             .lineLimit(1)
             .frame(width: 128, height: 40)

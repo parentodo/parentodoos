@@ -1,31 +1,6 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Figma Font Helpers
-
-extension Font {
-    static func zenMaru(
-        _ size: CGFloat,
-        relativeTo textStyle: Font.TextStyle = .body
-    ) -> Font {
-        .custom("ZenMaruGothic-Bold", size: size, relativeTo: textStyle)
-    }
-
-    static func zenMaruRegular(
-        _ size: CGFloat,
-        relativeTo textStyle: Font.TextStyle = .body
-    ) -> Font {
-        .custom("ZenMaruGothic-Regular", size: size, relativeTo: textStyle)
-    }
-
-    static func zenMaruMedium(
-        _ size: CGFloat,
-        relativeTo textStyle: Font.TextStyle = .body
-    ) -> Font {
-        .custom("ZenMaruGothic-Medium", size: size, relativeTo: textStyle)
-    }
-}
-
 // MARK: - Bottom Action Button (Single)
 
 struct BottomActionButton: View {
@@ -37,7 +12,7 @@ struct BottomActionButton: View {
         VStack(spacing: 0) {
             Button(action: action) {
                 Text(title)
-                    .font(.zenMaru(16, relativeTo: .headline))
+                    .font(.zenMaru(DSFont.body, relativeTo: .headline))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: OnboardingLayout.controlMinHeight)
@@ -73,7 +48,7 @@ struct DualBottomButtons: View {
         HStack(spacing: DSSpacing.sectionGap) {
             Button(action: onBack) {
                 Text(backTitle)
-                    .font(.zenMaru(16, relativeTo: .headline))
+                    .font(.zenMaru(DSFont.body, relativeTo: .headline))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: OnboardingLayout.controlMinHeight)
@@ -95,7 +70,7 @@ struct DualBottomButtons: View {
 
             Button(action: onNext) {
                 Text(nextTitle)
-                    .font(.zenMaru(16, relativeTo: .headline))
+                    .font(.zenMaru(DSFont.body, relativeTo: .headline))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: OnboardingLayout.controlMinHeight)
@@ -132,7 +107,7 @@ struct SectionHeader: View {
     var body: some View {
         HStack {
             Text(title)
-                .parentodoFont(14, weight: .semibold)
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                 .foregroundColor(.secondary)
             Spacer()
         }
@@ -180,7 +155,7 @@ struct GuideImageView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 12))
         } else {
             Image(systemName: guide.icon)
-                .parentodoFont(size * 0.5)
+                .symbolFont(size * 0.5)
                 .foregroundColor(DSColor.fillPrimary)
                 .frame(width: size, height: size)
                 .background(DSColor.fillPrimary.opacity(0.3))

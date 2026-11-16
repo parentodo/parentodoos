@@ -17,7 +17,7 @@ struct SortSettingsView: View {
                         } label: {
                             HStack {
                                 Text(option.localizedTitle)
-                                    .font(.zenMaru(16, relativeTo: .body))
+                                    .font(.zenMaru(DSFont.body, relativeTo: .body))
                                     .foregroundColor(DSColor.inkHeading)
                                 Spacer()
                                 if option.key == selectedSortKey {

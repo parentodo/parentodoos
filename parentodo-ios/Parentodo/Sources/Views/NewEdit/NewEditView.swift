@@ -97,7 +97,7 @@ struct NewEditView: View {
                 title: AppStrings.todos("new_edit.section.date_time", defaultValue: "Date & Time")
             )
             Text(viewModel.lockedWindowText)
-                .font(.zenMaru(16, relativeTo: .body))
+                .font(.zenMaru(DSFont.body, relativeTo: .body))
                 .foregroundColor(DSColor.inkBody)
                 .accessibilityIdentifier("new-edit-locked-schedule")
         }
@@ -124,7 +124,7 @@ struct NewEditView: View {
 
             if viewModel.showTitleError {
                 Text(AppStrings.todos("new_edit.error.title_required", defaultValue: "Enter a title."))
-                    .font(.zenMaru(12, relativeTo: .callout))
+                    .font(.zenMaru(DSFont.caption, relativeTo: .callout))
                     .foregroundColor(DSColor.inkAccent)
                     .padding(.horizontal, DSSpacing.screenMarginFrame)
                     .accessibilityIdentifier("new-edit-title-error")

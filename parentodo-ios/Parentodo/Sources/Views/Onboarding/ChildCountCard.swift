@@ -66,7 +66,7 @@ struct ChildCountCard: View {
 
     private var cardLabel: some View {
         Text(label)
-            .font(.zenMaru(20, relativeTo: .title3))
+            .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
             .foregroundStyle(DSColor.inkOnPhoto)
             .multilineTextAlignment(.trailing)
             .fixedSize(horizontal: false, vertical: true)

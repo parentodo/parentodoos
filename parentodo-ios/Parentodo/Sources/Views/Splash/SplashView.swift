@@ -16,7 +16,7 @@ struct SplashView: View {
                     BookPageShape(isLeft: true)
                         .stroke(bookPink, lineWidth: 6)
                     Text("父")
-                        .font(.zenMaru(40, relativeTo: .largeTitle))
+                        .font(.zenMaru(DSFont.displayBrand, relativeTo: .largeTitle))
                         .foregroundColor(bookPink)
                 }
                 .frame(width: pageSize.width, height: pageSize.height)
@@ -25,7 +25,7 @@ struct SplashView: View {
                     BookPageShape(isLeft: false)
                         .stroke(bookPink, lineWidth: 6)
                     Text("母")
-                        .font(.zenMaru(44, relativeTo: .largeTitle))
+                        .font(.zenMaru(DSFont.displayBrandLarge, relativeTo: .largeTitle))
                         .foregroundColor(bookPink)
                 }
                 .frame(width: pageSize.width, height: pageSize.height)

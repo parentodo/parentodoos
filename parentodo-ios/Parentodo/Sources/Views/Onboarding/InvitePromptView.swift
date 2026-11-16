@@ -12,7 +12,7 @@ struct InvitePromptView: View {
             ScrollView {
                 VStack(spacing: OnboardingLayout.sectionSpacing) {
                     Image(systemName: "envelope.open.fill")
-                        .parentodoFont(56)
+                        .symbolFont(56)
                         .foregroundStyle(DSColor.fillPrimary)
                         .accessibilityHidden(true)
 
@@ -23,7 +23,7 @@ struct InvitePromptView: View {
                                 defaultValue: "How would you like to start?"
                             )
                         )
-                        .font(.zenMaru(24, relativeTo: .title2))
+                        .font(.zenMaru(DSFont.titleDetail, relativeTo: .title2))
                         .foregroundStyle(.primary)
                         .multilineTextAlignment(.center)
                         .accessibilityAddTraits(.isHeader)
@@ -35,7 +35,7 @@ struct InvitePromptView: View {
                                     "for your household."
                             )
                         )
-                        .font(.zenMaruRegular(15, relativeTo: .body))
+                        .font(.zenMaru(DSFont.body, relativeTo: .body))
                         .foregroundStyle(DSColor.inkSecondary)
                         .multilineTextAlignment(.center)
 
@@ -45,7 +45,7 @@ struct InvitePromptView: View {
                                 defaultValue: "Family members can share the same Todos and child profiles."
                             )
                         )
-                        .font(.zenMaruRegular(14, relativeTo: .callout))
+                        .font(.zenMaru(DSFont.bodySmall, relativeTo: .callout))
                         .foregroundStyle(DSColor.inkSecondary)
                         .multilineTextAlignment(.center)
                     }

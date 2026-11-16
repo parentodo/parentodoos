@@ -62,7 +62,7 @@ struct LoginSheet: View {
 
             if let error = viewModel.errorMessage {
                 Text(error)
-                    .font(.zenMaruRegular(14, relativeTo: .footnote))
+                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .footnote))
                     .foregroundStyle(DSColor.inkAccent)
                     .padding(.top, DSSpacing.gapMd)
             }
@@ -122,7 +122,7 @@ struct LoginSheet: View {
                 .fill(DSColor.strokeDivider)
                 .frame(height: 1)
             Text(AppStrings.auth("auth.divider.or", defaultValue: "or"))
-                .font(.zenMaruRegular(13, relativeTo: .footnote))
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .footnote))
                 .foregroundStyle(DSColor.inkSecondary)
             Rectangle()
                 .fill(DSColor.strokeDivider)

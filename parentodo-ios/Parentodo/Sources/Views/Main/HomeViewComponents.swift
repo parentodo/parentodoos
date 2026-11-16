@@ -119,16 +119,16 @@ struct AdBannerView: View {
             HStack {
                 VStack(alignment: .leading, spacing: HomeViewLayout.compactTextSpacing) {
                     Text(AppStrings.home("home.ad.label", defaultValue: "AD"))
-                        .parentodoFont(10, weight: .bold)
+                        .font(.zenMaru(DSFont.captionTag, relativeTo: .caption))
                         .foregroundColor(.secondary)
                     Text(AppStrings.home("home.ad.copy", defaultValue: "Supporting your safe family trips."))
-                        .parentodoFont(14, weight: .medium)
+                        .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                         .foregroundColor(.primary.opacity(0.8))
                 }
                 .padding(.leading, DSSpacing.screenMarginMd)
                 Spacer()
                 Image(systemName: "car.fill")
-                    .parentodoFont(28)
+                    .symbolFont(28)
                     .foregroundColor(.secondary.opacity(0.5))
                     .padding(.trailing, DSSpacing.screenMarginMd)
             }
@@ -146,13 +146,13 @@ struct RescheduleHeaderView: View {
         } label: {
             HStack(spacing: DSSpacing.gapSm) {
                 Text(AppStrings.home("home.rescheduled.title", defaultValue: "Rescheduled"))
-                    .parentodoFont(15, weight: .medium)
+                    .font(.zenMaru(DSFont.body, relativeTo: .body))
                     .foregroundColor(.primary)
                 Text("\(count)")
-                    .parentodoFont(14, weight: .medium)
+                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                     .foregroundColor(.primary.opacity(0.6))
                 Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                    .parentodoFont(12, weight: .medium)
+                    .symbolFont(12, weight: .medium)
                     .foregroundColor(.primary.opacity(0.4))
                 Spacer()
             }
@@ -173,17 +173,17 @@ struct TimeSectionHeader: View {
     var body: some View {
         HStack {
             Text(category.displayName)
-                .font(.zenMaru(14, relativeTo: .subheadline))
+                .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                 .foregroundColor(DSColor.inkBody)
             if let dateLabel = category.dateLabel {
                 Text(dateLabel)
-                    .font(.zenMaru(14, relativeTo: .subheadline))
+                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
                     .foregroundColor(DSColor.inkSecondary)
             }
             Spacer()
             Button(action: onAdd) {
                 Image(systemName: "plus.circle.fill")
-                    .parentodoFont(22)
+                    .symbolFont(22)
                     .foregroundColor(isAddDisabled ? DSColor.fillPrimaryDisabled : DSColor.fillPrimary)
             }
             .disabled(isAddDisabled)
@@ -207,7 +207,7 @@ struct HomeSelectionHeader: View {
     var body: some View {
         HStack(spacing: DSSpacing.gapSm) {
             Text(AppStrings.format("Home", "home.selection.selected_count", defaultValue: "%d selected", selectedCount))
-            .font(.zenMaru(20, relativeTo: .title3))
+            .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
             .foregroundStyle(DSColor.inkHeading)
             Spacer()
             selectionHeaderPill(
@@ -230,7 +230,7 @@ struct HomeSelectionHeader: View {
     ) -> some View {
         Button(action: action) {
             Text(title)
-                .parentodoFont(12, weight: .medium)
+                .font(.zenMaru(DSFont.caption, relativeTo: .caption))
                 .foregroundColor(DSColor.inkBody)
                 .padding(.horizontal, DSSpacing.componentPaddingXSm)
                 .frame(height: DSControlHeight.chip)
@@ -272,7 +272,7 @@ struct HomeSelectionActionBar: View {
     ) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.zenMaru(16, relativeTo: .headline))
+                .font(.zenMaru(DSFont.body, relativeTo: .headline))
                 .foregroundStyle(
                     isDisabled
                         ? DSColor.inkSecondary
