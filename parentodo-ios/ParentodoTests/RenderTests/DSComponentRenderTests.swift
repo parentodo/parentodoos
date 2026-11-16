@@ -6,7 +6,9 @@ import UIKit
 // Renders every catalog specimen. The catalog is built from the components' own enums, so a
 // new variant, state or size is rendered, measured and exported here with no edit.
 
-@Suite("DS component specimens")
+// Serialized: the cases share the main actor, and the test plan's 60s allowance runs per case
+// from launch. Launched together, the later cases spent the allowance waiting in the queue.
+@Suite("DS component specimens", .serialized)
 @MainActor
 struct DSComponentRenderTests {
     private static let ground = DSRGB(hex: 0xFFFFFF)

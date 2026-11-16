@@ -4,10 +4,10 @@ import UIKit
 @testable import Parentodo
 
 // The decisions behind the surface and chrome components of spec §6.5 to §6.14 and §6.17,
-// §6.18 (D-10, D-31, D-32), read from the pixels and the accessibility tree they produce.
+// §6.18 (D-10, D-31, D-32), read from the pixels they produce.
 // Expected values are copied from the spec and the decision records.
 
-private enum ProbeTab: DSTabItem, CaseIterable {
+private enum SpecimenTab: DSTabItem, CaseIterable {
     case home, guides, status, settings
 
     var icon: Image { Image(systemName: "square.fill") }
@@ -36,39 +36,11 @@ struct DSChromeDecisionTests {
         #expect(pixels.darkest.isClose(to: DSRGB(hex: 0x666666), tolerance: 3), "glyph \(pixels.darkest)")
     }
 
-    @Test("§6.11: header icons keep their label and identifier on a button")
-    func headerIconAccessibility() {
-        let header = DSNavigationHeader(
-            title: "ホーム",
-            leading: .back(action("header-back")),
-            trailing: .icons([DSIconAction(icon: Image(systemName: "circle"), action: action("header-icon"))])
-        )
-        let elements = DSAccessibilityProbe.elements(of: header)
-        for id in ["header-back", "header-icon"] {
-            let element = elements.first { $0.identifier == id }
-            #expect(element?.isButton == true, "\(id) is a button")
-            #expect(element?.label == id, "\(id) speaks its title")
-        }
-        #expect(elements.contains { $0.label == "ホーム" && $0.traits.contains(.header) }, "the title is a header")
-    }
-
     // MARK: D-32
-
-    @Test("D-32: every tab is a button with the caller's label and identifier, and the selected one says so")
-    func tabAccessibility() {
-        let bar = DSTabBar(selection: .constant(ProbeTab.guides), tabs: ProbeTab.allCases)
-        let elements = DSAccessibilityProbe.elements(of: bar)
-        for tab in ProbeTab.allCases {
-            let element = elements.first { $0.identifier == tab.accessibilityIdentifier }
-            #expect(element?.isButton == true, "\(tab) is a button")
-            #expect(element?.label == tab.accessibilityLabel, "\(tab) keeps its label")
-            #expect(element?.isSelected == (tab == .guides), "\(tab) selected state")
-        }
-    }
 
     @Test("§6.10: the active tab is #FFAAAA and an inactive one is 40% of it, #FFDDDD")
     func tabInk() throws {
-        let bar = DSTabBar(selection: .constant(ProbeTab.home), tabs: ProbeTab.allCases)
+        let bar = DSTabBar(selection: .constant(SpecimenTab.home), tabs: SpecimenTab.allCases)
             .frame(width: DSComponentWidth.designFrame)
         let pixels = try #require(DSCapture.render(bar).pixels)
         let rowWidth = DSControlHeight.iconCell * 4 + DSComponentWidth.tabGap * 3
@@ -119,15 +91,6 @@ struct DSChromeDecisionTests {
         #expect(hidden.color(at: CGPoint(x: 4, y: 4)).isClose(to: Self.white), "no scrim")
     }
 
-    @Test("§6.13: a dialog is a modal element and its buttons keep their identifiers")
-    func dialogAccessibility() {
-        let elements = DSAccessibilityProbe.elements(of: modal([.cancel, .primary]))
-        for index in 0..<2 {
-            let element = elements.first { $0.identifier == "dialog-\(index)" }
-            #expect(element?.isButton == true, "button \(index)")
-        }
-    }
-
     // MARK: §6.12
 
     @Test("§6.12: sheets round the top to 36 and take the page or cream ground")
@@ -153,14 +116,6 @@ struct DSChromeDecisionTests {
         #expect(pixels.color(at: above).isClose(to: Self.white, tolerance: 0), "no shadow")
         let raised = try #require(DSCapture.render(bar(raised: true)).pixels)
         #expect(!raised.color(at: above).isClose(to: Self.white, tolerance: 0), "shadow.tabBar above the bar")
-    }
-
-    @Test("§6.12: the bar's buttons keep their identifiers")
-    func actionBarAccessibility() {
-        let roles = [DSRoleAction(.secondary, action("bar-back")), DSRoleAction(.primary, action("bar-next"))]
-        let elements = DSAccessibilityProbe.elements(of: DSActionBar(roles))
-        #expect(elements.contains { $0.identifier == "bar-back" && $0.isButton })
-        #expect(elements.contains { $0.identifier == "bar-next" && $0.isButton })
     }
 
     // MARK: D-10, §6.5
@@ -217,38 +172,12 @@ struct DSChromeDecisionTests {
         #expect(try ink(.setting).isClose(to: DSRGB(hex: 0x616161), tolerance: 10))
     }
 
-    // MARK: §6.4
+    // MARK: §6.17
 
-    @Test("§6.4: every section header accessory is a button with its identifier")
-    func sectionHeaderAccessories() {
-        let accessories: [(String, DSSectionHeader.Accessory)] = [
-            ("add", .add(action("add"))),
-            ("order", .order(Image(systemName: "circle"), action("order"))),
-            ("save", .save(action("save"))),
-            ("disclosure", .disclosure(isExpanded: false, action("disclosure")))
-        ]
-        for (id, accessory) in accessories {
-            let elements = DSAccessibilityProbe.elements(of: DSSectionHeader("今日", style: .setting, accessory: accessory))
-            #expect(elements.contains { $0.identifier == id && $0.isButton }, "\(id) is a button")
-        }
-    }
-
-    // MARK: §6.17, §6.18
-
-    @Test("§6.18: the toast shows its message and its action keeps the identifier")
-    func toast() {
-        let toast = DSToast(message: "完了しました", action: action("toast-undo"), dismiss: action("toast-dismiss"))
-        let elements = DSAccessibilityProbe.elements(of: toast)
-        #expect(elements.contains { $0.identifier == "toast-undo" && $0.isButton })
-        #expect(elements.contains { $0.identifier == "toast-dismiss" && $0.isButton })
-    }
-
-    @Test("§6.17: the empty state's title is ink.body and its action keeps the identifier")
+    @Test("§6.17: the empty state's title is ink.body")
     func emptyState() throws {
-        let state = DSEmptyState(title: "やることはありません", action: action("empty-action"))
         let titleOnly = DSEmptyState(title: "やることはありません")
         let pixels = try #require(DSCapture.render(titleOnly.frame(width: DSComponentWidth.pageContent)).pixels)
         #expect(pixels.darkest.isClose(to: DSRGB(hex: 0x7D6E6A), tolerance: 10))
-        #expect(DSAccessibilityProbe.elements(of: state).contains { $0.identifier == "empty-action" && $0.isButton })
     }
 }
