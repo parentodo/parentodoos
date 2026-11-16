@@ -77,13 +77,14 @@ _emu_apply_ports() {
   EMU_AUTH_PORT=$((9099 + EMU_PORT_OFFSET))
   EMU_FIRESTORE_PORT=$((8080 + EMU_PORT_OFFSET))
   EMU_FUNCTIONS_PORT=$((5001 + EMU_PORT_OFFSET))
-  # Firebase's own defaults (hub 4400, logging 4500, eventarc 9299, tasks 9499) are shared by every suite, and
+  # Firebase's own defaults (hub 4400, logging 4500, eventarc 9299, tasks 9499, Firestore websocket 9150) are shared by every suite, and
   # eventarc has no fallback, so two suites starting together killed one. These bases keep each 10..400 offset
   # range clear of every other port's range.
   EMU_HUB_PORT=$((6400 + EMU_PORT_OFFSET))
   EMU_LOGGING_PORT=$((6900 + EMU_PORT_OFFSET))
   EMU_EVENTARC_PORT=$((7400 + EMU_PORT_OFFSET))
   EMU_TASKS_PORT=$((9600 + EMU_PORT_OFFSET))
+  EMU_FIRESTORE_WS_PORT=$((5500 + EMU_PORT_OFFSET))
 }
 
 _emu_init_scope() {
@@ -230,13 +231,13 @@ _emu_write_config() {
   [ "$EMU_PORT_OFFSET" -eq 0 ] && return 0
   node - "$repo_dir/firebase.json" "$EMU_FIREBASE_CONFIG" \
     "$EMU_AUTH_PORT" "$EMU_FIRESTORE_PORT" "$EMU_FUNCTIONS_PORT" "$EMU_UI_PORT" \
-    "$EMU_HUB_PORT" "$EMU_LOGGING_PORT" "$EMU_EVENTARC_PORT" "$EMU_TASKS_PORT" <<'NODE'
+    "$EMU_HUB_PORT" "$EMU_LOGGING_PORT" "$EMU_EVENTARC_PORT" "$EMU_TASKS_PORT" "$EMU_FIRESTORE_WS_PORT" <<'NODE'
 const fs = require('fs');
-const [src, dst, auth, firestore, functions, ui, hub, logging, eventarc, tasks] = process.argv.slice(2);
+const [src, dst, auth, firestore, functions, ui, hub, logging, eventarc, tasks, firestoreWs] = process.argv.slice(2);
 const config = JSON.parse(fs.readFileSync(src, 'utf8'));
 config.emulators = config.emulators || {};
 config.emulators.auth = { ...config.emulators.auth, port: Number(auth) };
-config.emulators.firestore = { ...config.emulators.firestore, port: Number(firestore) };
+config.emulators.firestore = { ...config.emulators.firestore, port: Number(firestore), websocketPort: Number(firestoreWs) };
 config.emulators.functions = { ...config.emulators.functions, port: Number(functions) };
 config.emulators.ui = { ...config.emulators.ui, port: Number(ui) };
 for (const [name, port] of Object.entries({ hub, logging, eventarc, tasks })) {

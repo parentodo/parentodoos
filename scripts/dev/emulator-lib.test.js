@@ -145,7 +145,7 @@ test("an unset offset keeps the per-worktree state paths", (t) => {
 
 // Two suites started at once on offsets 10 and 20 both bound the default eventarc port 9299 and the second died.
 // Every port a suite opens, including the ones firebase.json leaves at Firebase's defaults, must be unique per offset.
-const FIREBASE_DEFAULT_PORTS = { hub: 4400, logging: 4500, eventarc: 9299, tasks: 9499 };
+const FIREBASE_DEFAULT_PORTS = { hub: 4400, logging: 4500, eventarc: 9299, tasks: 9499, firestoreWebsocket: 9150 };
 
 test("no two build-slot offsets share any emulator port", (t) => {
   const lib = makeFixture(t, bothFree);
@@ -168,10 +168,11 @@ done`;
     const emulators = JSON.parse(json).emulators;
     const ports = { ...FIREBASE_DEFAULT_PORTS };
     for (const [name, value] of Object.entries(emulators)) if (value.port) ports[name] = value.port;
+    if (emulators.firestore?.websocketPort) ports.firestoreWebsocket = emulators.firestore.websocketPort;
     for (const [name, port] of Object.entries(ports)) {
       assert.ok(!owner.has(port), `offset ${offset} ${name} port ${port} is also ${owner.get(port)}`);
       owner.set(port, `offset ${offset} ${name}`);
     }
   }
-  assert.equal(owner.size, 40 * 8);
+  assert.equal(owner.size, 40 * 9);
 });
