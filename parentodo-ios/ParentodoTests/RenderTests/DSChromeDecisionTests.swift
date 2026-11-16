@@ -180,6 +180,26 @@ struct DSChromeDecisionTests {
         #expect(bar.corner.isClose(to: Self.white), "bar paints the home indicator strip, got \(bar.corner)")
     }
 
+    private func twoButtonModal(_ secondary: String, _ primary: String) -> DSModal<EmptyView> {
+        DSModal(title: "エラー", actions: [
+            DSRoleAction(.secondary, DSAction(secondary, accessibilityIdentifier: "modal-secondary") {}),
+            DSRoleAction(.primary, DSAction(primary, accessibilityIdentifier: "modal-primary") {})
+        ])
+    }
+
+    @Test("§6.13: short labels stay side by side; 「もう一度試す」 would wrap at 109, so the buttons stack")
+    func dialogStacksWhenALabelWraps() {
+        let short = DSCapture.render(twoButtonModal("いいえ", "はい")).layoutSize
+        let long = DSCapture.render(twoButtonModal("OK", "もう一度試す")).layoutSize
+        #expect(short.width == DSComponentWidth.dialogHorizontal)
+        #expect(long.width == DSComponentWidth.dialogHorizontal)
+        let oneButtonRow = DSControlHeight.field
+        #expect(
+            long.height - short.height >= oneButtonRow + DSSpacing.space20 - 1,
+            "stacked adds a second 52 row and its 20 gap: short \(short.height), long \(long.height)"
+        )
+    }
+
     // MARK: D-10, §6.5
 
     private func card(_ kind: DSCardKind, enabled: Bool = true) -> some View {

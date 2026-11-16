@@ -58,7 +58,12 @@ struct DSModal<List: View>: View {
         }
         return Group {
             if layout == .horizontal {
-                HStack(spacing: DSSpacing.space24) { stack }
+                // A label that would wrap in its 109 half (「もう一度試す」, or any label at a large
+                // text size) stacks the buttons instead.
+                ViewThatFits(in: .horizontal) {
+                    DSEqualWidthRow(spacing: DSSpacing.space24) { stack }
+                    VStack(spacing: DSSpacing.space20) { stack }
+                }
             } else {
                 VStack(spacing: DSSpacing.space20) { stack }
             }
@@ -98,3 +103,37 @@ extension View {
     ScrollView { DSCatalogSheet(component: .modal) }
 }
 #endif
+
+/// Buttons side by side at equal widths. Its ideal width gives every button the widest label's
+/// one-line width, so `ViewThatFits` rejects it whenever a label would wrap in its share.
+private struct DSEqualWidthRow: Layout {
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let gaps = gapWidth(subviews)
+        let widest = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        let width = proposal.width ?? widest * CGFloat(subviews.count) + gaps
+        let cell = cellWidth(width, subviews)
+        let height = subviews.map { $0.sizeThatFits(ProposedViewSize(width: cell, height: nil)).height }.max() ?? 0
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let cell = cellWidth(bounds.width, subviews)
+        for (index, subview) in subviews.enumerated() {
+            let originX = bounds.minX + CGFloat(index) * (cell + spacing)
+            subview.place(
+                at: CGPoint(x: originX, y: bounds.minY),
+                proposal: ProposedViewSize(width: cell, height: bounds.height)
+            )
+        }
+    }
+
+    private func gapWidth(_ subviews: Subviews) -> CGFloat {
+        spacing * CGFloat(max(subviews.count - 1, 0))
+    }
+
+    private func cellWidth(_ width: CGFloat, _ subviews: Subviews) -> CGFloat {
+        (width - gapWidth(subviews)) / CGFloat(max(subviews.count, 1))
+    }
+}
