@@ -111,6 +111,9 @@ function startLane(fixture, holdSeconds, extraEnv = {}) {
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
   });
+  // Recorded at spawn: a lane that exits while the test still awaits another lane's READY would
+  // otherwise fire "exit" before a later once() listens, and the test would wait forever.
+  const exited = once(child, "exit");
   let stdout = "";
   let stderr = "";
   let markReady;
@@ -122,7 +125,7 @@ function startLane(fixture, holdSeconds, extraEnv = {}) {
   });
   child.stdout.on("data", (chunk) => { stdout += chunk.toString(); });
   child.stderr.on("data", (chunk) => { stderr += chunk.toString(); if (stderr.includes("READY\n")) markReady(); });
-  return { child, ready, stdout: () => stdout, stderr: () => stderr };
+  return { child, ready, exited, stdout: () => stdout, stderr: () => stderr };
 }
 
 function stopLane(lane, signal = "SIGKILL") {
@@ -241,7 +244,7 @@ test("a command-substitution lease survives its shell and frees after it exits",
   assert.equal(readField(fixture, 1, "owner_parent"), String(lane.child.pid));
 
   stopLane(lane, "SIGTERM");
-  await once(lane.child, "exit");
+  await lane.exited;
 
   const after = run(fixture, ["acquire", "--slots", "1", "--simulator", UDID]);
   assert.equal(after.status, 0, after.stdout + after.stderr);
@@ -254,7 +257,7 @@ test("two command-substitution lanes take different slots, offsets and derived d
   const lanes = [startLane(fixture, 2, env), startLane(fixture, 2, env)];
   t.after(() => lanes.forEach((lane) => stopLane(lane)));
   await Promise.all(lanes.map((lane) => lane.ready));
-  const exits = await Promise.all(lanes.map((lane) => once(lane.child, "exit")));
+  const exits = await Promise.all(lanes.map((lane) => lane.exited));
   for (let index = 0; index < lanes.length; index += 1) {
     assert.equal(exits[index][0], 0, lanes[index].stderr());
   }
@@ -283,7 +286,7 @@ test("a third command-substitution acquire exits 2 while two lanes hold", async 
   assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-3")), false);
 
   lanes.forEach((lane) => stopLane(lane, "SIGTERM"));
-  await Promise.all(lanes.map((lane) => once(lane.child, "exit")));
+  await Promise.all(lanes.map((lane) => lane.exited));
 });
 
 test("acquire exits 2 when every emulator port set is listening", (t) => {
