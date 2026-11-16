@@ -58,8 +58,7 @@ struct NewEditDateTimeSection: View {
             )
             Spacer()
             Text(viewModel.dateHeaderText)
-                .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
-                .foregroundColor(.secondary)
+                .dsText(.bodySmall, ink: .secondary)
                 .padding(.trailing, DSSpacing.space24)
         }
     }
@@ -126,6 +125,7 @@ struct NewEditDateTimeSection: View {
                 displayedComponents: .date
             )
             .datePickerStyle(.graphical)
+            .tint(DSColor.fillPrimary)
             .environment(\.calendar, viewModel.calendar)
             .padding(.horizontal, DSSpacing.space24)
             .transition(.opacity)

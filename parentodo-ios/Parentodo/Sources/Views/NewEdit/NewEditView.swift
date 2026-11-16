@@ -16,17 +16,16 @@ struct NewEditView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 ScrollView {
-                    VStack(spacing: DSSpacing.space20) {
+                    VStack(spacing: DSSpacing.space28) {
                         titleSection
                         if viewModel.isEditing {
-                            FormPillTextEditor(
-                                label: AppStrings.todos(
-                                    "todo.edit.section.memo",
-                                    defaultValue: "Memo"
-                                ),
+                            DSTextField(
+                                .titled(AppStrings.todos("todo.edit.section.memo", defaultValue: "Memo")),
                                 text: $viewModel.memo,
-                                identifier: "todo-edit-memo"
+                                lines: .multiple,
+                                accessibilityIdentifier: "todo-edit-memo"
                             )
+                            .padding(.horizontal, DSSpacing.space24)
                         }
                         if viewModel.scheduleLocked {
                             lockedScheduleRow
@@ -97,8 +96,7 @@ struct NewEditView: View {
                 title: AppStrings.todos("new_edit.section.date_time", defaultValue: "Date & Time")
             )
             Text(viewModel.lockedWindowText)
-                .font(.zenMaru(DSFont.body, relativeTo: .body))
-                .foregroundColor(DSColor.inkBody)
+                .dsText(.body)
                 .accessibilityIdentifier("new-edit-locked-schedule")
         }
         .padding(.horizontal, DSSpacing.space24)
@@ -106,13 +104,17 @@ struct NewEditView: View {
 
     // MARK: - Title Section
 
+    private var titleRequiredMessage: String {
+        AppStrings.todos("new_edit.error.title_required", defaultValue: "Enter a title.")
+    }
+
     private var titleSection: some View {
         VStack(alignment: .leading, spacing: DSSpacing.space8) {
             FormPillTextField(
                 label: AppStrings.todos("new_edit.section.title", defaultValue: "Title"),
                 text: $viewModel.title,
                 placeholder: AppStrings.todos("new_edit.placeholder.title", defaultValue: "Enter"),
-                showsError: viewModel.showTitleError,
+                errorMessage: viewModel.showTitleError ? titleRequiredMessage : nil,
                 identifier: "new-edit-title",
                 focus: $titleFocused
             )
@@ -123,9 +125,8 @@ struct NewEditView: View {
             }
 
             if viewModel.showTitleError {
-                Text(AppStrings.todos("new_edit.error.title_required", defaultValue: "Enter a title."))
-                    .font(.zenMaru(DSFont.caption, relativeTo: .callout))
-                    .foregroundColor(DSColor.inkAccent)
+                Text(titleRequiredMessage)
+                    .dsText(.caption, ink: .accent)
                     .padding(.horizontal, DSSpacing.space24)
                     .accessibilityIdentifier("new-edit-title-error")
             }

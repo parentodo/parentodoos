@@ -2,6 +2,7 @@ import SwiftUI
 
 struct NewEditSubjectSection: View {
     @Bindable var viewModel: NewEditViewModel
+    @FocusState private var extendedMemberFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: DSSpacing.space8) {
@@ -10,7 +11,7 @@ struct NewEditSubjectSection: View {
             )
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: DSSpacing.space16) {
+                HStack(spacing: DSSpacing.space12) {
                     ForEach(viewModel.subjectPickerOptions) { option in
                         subjectOption(option)
                     }
@@ -31,7 +32,6 @@ struct NewEditSubjectSection: View {
             FamilyCard(isSelected: viewModel.isSubjectOptionSelected(option)) {
                 viewModel.selectSubjectOption(option)
             }
-            .opacity(viewModel.isSubjectOptionEnabled(option) ? 1 : 0.4)
             .disabled(!viewModel.isSubjectOptionEnabled(option))
         case .undetermined:
             EmptyView()
@@ -44,7 +44,6 @@ struct NewEditSubjectSection: View {
                     viewModel.selectSubjectOption(option)
                 }
                 .accessibilityIdentifier("subject-card-\(member.id)")
-                .opacity(viewModel.isSubjectOptionEnabled(option) ? 1 : 0.4)
                 .disabled(!viewModel.isSubjectOptionEnabled(option))
             }
         }
@@ -63,48 +62,47 @@ struct NewEditSubjectSection: View {
     }
 
     private var extendedMemberTextField: some View {
-        TextField(
-            AppStrings.todos("new_edit.extended_member.placeholder", defaultValue: "Extended member label"),
-            text: $viewModel.extendedMemberLabel
+        let placeholder = AppStrings.todos(
+            "new_edit.extended_member.placeholder", defaultValue: "Extended member label"
         )
-        .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
-        .textInputAutocapitalization(.words)
-        .padding(.horizontal, DSSpacing.space12)
-        .frame(height: 40)
-        .background(
-            RoundedRectangle(cornerRadius: DSRadius.tagLarge)
-                .stroke(Color.gray.opacity(0.3), lineWidth: 1)
-        )
-        .accessibilityIdentifier("edit-extended-member-field")
+        return DSFieldChrome(
+            lines: .single,
+            state: DSFieldState(
+                isEnabled: true,
+                isFocused: extendedMemberFocused,
+                validation: viewModel.extendedMemberError.map { .invalid(message: $0) } ?? .valid
+            )
+        ) {
+            TextField(
+                "", text: $viewModel.extendedMemberLabel,
+                prompt: Text(placeholder).foregroundStyle(DSInk.secondary.color)
+            )
+            .dsText(.body, ink: .input)
+            .tint(DSColor.fillPrimary)
+            .textInputAutocapitalization(.words)
+            .focused($extendedMemberFocused)
+            .accessibilityLabel(placeholder)
+            .accessibilityIdentifier("edit-extended-member-field")
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { extendedMemberFocused = true }
     }
 
     private var addExtendedMemberButton: some View {
-        Button(AppStrings.common("app.action.add", defaultValue: "Add")) {
+        DSButton(
+            AppStrings.common("app.action.add", defaultValue: "Add"),
+            accessibilityIdentifier: "edit-extended-member-add"
+        ) {
             Task { await viewModel.createAndSelectExtendedMember() }
         }
-        .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
-        .foregroundColor(
-            viewModel.canCreateExtendedMember ? DSColor.inkOnPrimary : DSColor.inkSecondary
-        )
-        .frame(width: 64, height: 40)
-        .background(
-            RoundedRectangle(cornerRadius: DSRadius.tagLarge)
-                .fill(
-                    viewModel.canCreateExtendedMember
-                        ? DSColor.fillPrimary
-                        : DSColor.fillPrimaryDisabled
-                )
-        )
         .disabled(!viewModel.canCreateExtendedMember)
-        .accessibilityIdentifier("edit-extended-member-add")
     }
 
     @ViewBuilder
     private var extendedMemberError: some View {
         if let error = viewModel.extendedMemberError {
             Text(error)
-                .font(.zenMaru(DSFont.caption, relativeTo: .caption))
-                .foregroundColor(.red)
+                .dsText(.caption, ink: .accent)
                 .padding(.horizontal, DSSpacing.space24)
         }
     }
@@ -116,42 +114,23 @@ private struct FamilyCard: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: DSSpacing.space8) {
-                ZStack {
-                    Circle()
-                        .fill(isSelected ? DSColor.fillPrimary : DSColor.fillMutedWarm)
-                        .frame(width: 72, height: 72)
-                    if let photo = ImageAsset.todosetAdmin.image {
-                        photo
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: 56, height: 56)
-                            .clipShape(Circle())
-                    } else {
-                        Image(systemName: "person.2.fill")
-                            .font(.system(size: 26))
-                            .foregroundColor(isSelected ? DSColor.inkOnPrimary : DSColor.inkAccent)
-                            .accessibilityHidden(true)
-                    }
-                    if isSelected {
-                        Circle()
-                            .stroke(DSColor.strokeSelection, lineWidth: 2.5)
-                            .frame(width: 72, height: 72)
-                    }
+            SubjectCardFace(
+                name: AppStrings.todos("newedit.subject.family", defaultValue: "Family"),
+                isSelected: isSelected
+            ) {
+                if let photo = ImageAsset.todosetAdmin.image {
+                    photo
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Image(systemName: "person.2.fill")
+                        .symbolFont(DSGlyphSize.headerIcon)
+                        .foregroundStyle(DSColor.inkAccent)
+                        .accessibilityHidden(true)
                 }
-                Text(AppStrings.todos("newedit.subject.family", defaultValue: "Family"))
-                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
-                    .foregroundColor(.primary)
-                Text(subjectBadgeTitle(isSelected: isSelected))
-                    .font(.zenMaru(DSFont.caption, relativeTo: .caption))
-                    .foregroundColor(isSelected ? DSColor.inkOnPrimary : DSColor.inkAccent)
-                    .padding(.horizontal, DSSpacing.space12)
-                    .padding(.vertical, DSSpacing.space4)
-                    .background(
-                        Capsule().fill(isSelected ? DSColor.fillPrimary : DSColor.fillPrimary.opacity(0.25))
-                    )
             }
         }
+        .buttonStyle(DSFlatButtonStyle())
         .accessibilityIdentifier("subject-card-family")
     }
 }
@@ -163,54 +142,33 @@ private struct ChildAvatarCard: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: DSSpacing.space8) {
-                avatarCircle
-                nameLabel
-                selectionBadge
+            SubjectCardFace(name: member.name, isSelected: isSelected) {
+                FeltDollAvatar(style: member.avatarStyle, size: DSComponentWidth.avatarLarge)
             }
         }
+        .buttonStyle(DSFlatButtonStyle())
         .accessibilityIdentifier("edit-subject-\(member.id)")
     }
+}
 
-    private var avatarCircle: some View {
-        ZStack {
-            Circle()
-                .fill(
-                    isSelected
-                        ? DSColor.fillPrimary
-                        : DSColor.fillMutedWarm
-                )
-                .frame(width: 72, height: 72)
+/// The 152x160 member select card of spec 6.5 with its 128x40 grey capsule of 6.2. The capsule
+/// is a label, not a button: the whole card is the tap target.
+private struct SubjectCardFace<Picture: View>: View {
+    let name: String
+    let isSelected: Bool
+    @ViewBuilder let picture: () -> Picture
 
-            FeltDollAvatar(style: member.avatarStyle, size: 52)
-
-            if isSelected {
-                Circle()
-                    .stroke(DSColor.strokeSelection, lineWidth: 2.5)
-                    .frame(width: 72, height: 72)
+    var body: some View {
+        DSCard(.memberSelection(isSelected: isSelected)) {
+            VStack(spacing: DSSpacing.space4) {
+                DSAvatar(size: .card, picture: picture)
+                Text(name).dsText(.body, ink: .heading)
+                Text(subjectBadgeTitle(isSelected: isSelected))
+                    .dsText(.body, ink: isSelected ? .accent : .body)
+                    .frame(maxWidth: .infinity, minHeight: DSControlHeight.greyCapsule)
+                    .dsSurface(.capsule(fill: DSColor.fillMuted, feltWidth: DSFeltWidth.capsule))
             }
         }
-    }
-
-    private var nameLabel: some View {
-        Text(member.name)
-            .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
-            .foregroundColor(.primary)
-    }
-
-    private var selectionBadge: some View {
-        Text(subjectBadgeTitle(isSelected: isSelected))
-            .font(.zenMaru(DSFont.caption, relativeTo: .caption))
-            .foregroundColor(isSelected ? DSColor.inkOnPrimary : DSColor.inkAccent)
-            .padding(.horizontal, DSSpacing.space12)
-            .padding(.vertical, DSSpacing.space4)
-            .background(
-                Capsule().fill(
-                    isSelected
-                        ? DSColor.fillPrimary
-                        : DSColor.fillPrimary.opacity(0.4)
-                )
-            )
     }
 }
 
