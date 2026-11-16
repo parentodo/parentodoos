@@ -237,4 +237,30 @@ struct NewEditNonGregorianCalendarTests {
             #expect([short, wide].contains(vm.dateHeaderText), "header for chip \(chip.id): \(vm.dateHeaderText)")
         }
     }
+
+    @Test func saveSendsTheSheetCalendarsFirstWeekday() async throws {
+        let mockRepo = MockTodoRepository()
+        var device = deviceCalendar(.gregorian, locale: "en_US")
+        device.firstWeekday = Calendar.current.firstWeekday == 2 ? 7 : 2
+        let vm = NewEditViewModel(store: makeStore(mockRepo: mockRepo), calendar: device)
+        vm.title = "Book a checkup"
+        vm.selectChip(try #require(vm.monthChips.first))
+
+        let result = await vm.validateAndSave()
+
+        #expect(result == .success)
+        #expect(mockRepo.capturedCustomTodoFirstWeekday == device.firstWeekday)
+    }
+
+    @Test func todayHeaderNamesTheWeekdayInTheSheetLocale() throws {
+        let vm = NewEditViewModel(store: makeStore(), calendar: deviceCalendar(.gregorian, locale: "ko_KR"))
+        var korean = gregorian
+        korean.locale = Locale(identifier: "ko_KR")
+
+        vm.selectChip(.today)
+        let start = try #require(Date.fromISODateString(vm.resolvedWindow.windowStart))
+        let weekday = korean.shortWeekdaySymbols[korean.component(.weekday, from: start) - 1]
+
+        #expect(vm.dateHeaderText.hasSuffix(" \(weekday)"), "\(vm.dateHeaderText)")
+    }
 }
