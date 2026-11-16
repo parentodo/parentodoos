@@ -111,13 +111,13 @@ struct StatusView: View {
 
                 // Guide stats
                 VStack(spacing: 0) {
-                    ForEach(Array(store.availableGuides.enumerated()), id: \.element.id) { index, guide in
+                    ForEach(Array(store.statusGuides.enumerated()), id: \.element.id) { index, guide in
                         GuideStatRow(
                             guide: guide,
                             stat: store.guideStats(for: selectedPeriod)[guide.id] ?? (0, 0)
                         )
 
-                        if index < store.availableGuides.count - 1 {
+                        if index < store.statusGuides.count - 1 {
                             Divider().padding(.leading, 52)
                         }
                     }

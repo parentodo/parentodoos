@@ -31,6 +31,13 @@ extension FamilyDataStore {
         }
     }
 
+    /// The Guides the family subscribes to, in bundle order: the Status tab's Guide rows.
+    /// Unsubscribed Guides drop out, as they do in Settings.
+    var statusGuides: [Guide] {
+        let subscribed = Set(activeGuides.filter { $0.unsubscribedAt == nil }.map(\.sourceGuideId))
+        return availableGuides.filter { subscribed.contains($0.id) }
+    }
+
     func memberStats(for period: StatusPeriod) -> [MemberStat] {
         buildMemberStats(from: filteredTodos(for: period))
     }
