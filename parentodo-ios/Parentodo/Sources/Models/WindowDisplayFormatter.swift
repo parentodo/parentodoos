@@ -319,6 +319,7 @@ private extension WindowDisplayFormatter {
         default:
             let fmt = DateFormatter()
             fmt.locale = locale
+            fmt.calendar = gregorian
             let tmpl = year == currentYear ? "MdEEE" : "yMdEEE"
             fmt.setLocalizedDateFormatFromTemplate(tmpl)
             return fmt.string(from: date)

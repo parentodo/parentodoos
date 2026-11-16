@@ -57,8 +57,9 @@ enum SiriDialog {
     static func spokenDate(_ date: Date, spoken: String, deviceCalendar: Calendar = .current) -> String {
         let code = siriLanguageCode ?? spokenLanguage(spoken)
         let locale = code.map { Locale(identifier: $0) } ?? Locale.current
+        let calendar = Calendar.gregorian(matching: deviceCalendar)
         return date.formatted(
-            Date.FormatStyle(date: .long, locale: locale, calendar: deviceCalendar, timeZone: .current)
+            Date.FormatStyle(date: .long, locale: locale, calendar: calendar, timeZone: .current)
         )
     }
 
