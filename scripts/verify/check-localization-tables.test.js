@@ -13,24 +13,31 @@ function entry(values) {
   return { localizations: Object.fromEntries(Object.entries(values).map(([lang, v]) => [lang, unit(v)])) };
 }
 
-function fixture(t, { swift, home }) {
+function fixture(t, { swift, home, files = {}, siri }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "l10n-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const sources = path.join(root, "parentodo-ios/Parentodo/Sources");
   const resources = path.join(root, "parentodo-ios/Parentodo/Resources");
   fs.mkdirSync(sources, { recursive: true });
   fs.mkdirSync(resources, { recursive: true });
-  fs.writeFileSync(path.join(sources, "View.swift"), swift);
+  for (const [name, text] of Object.entries({ "View.swift": swift ?? "", ...files })) {
+    fs.mkdirSync(path.dirname(path.join(sources, name)), { recursive: true });
+    fs.writeFileSync(path.join(sources, name), text);
+  }
   fs.writeFileSync(
     path.join(resources, "Home.xcstrings"),
-    JSON.stringify({ sourceLanguage: "en", strings: home, version: "1.0" })
+    JSON.stringify({ sourceLanguage: "en", strings: home ?? {}, version: "1.0" })
   );
+  for (const [language, text] of Object.entries(siri ?? {})) {
+    fs.mkdirSync(path.join(resources, `${language}.lproj`), { recursive: true });
+    fs.writeFileSync(path.join(resources, `${language}.lproj/Siri.strings`), text);
+  }
   return root;
 }
 
-function run(root) {
+function run(root, options = { userTextFiles: [], allowlist: [] }) {
   const lines = [];
-  const code = main(root, (line) => lines.push(line));
+  const code = main(root, (line) => lines.push(line), options);
   return { code, output: lines.join("\n") };
 }
 
@@ -72,4 +79,139 @@ test("fails when a translation drops a format argument", (t) => {
   const { code, output } = run(root);
   assert.equal(code, 1);
   assert.match(output, /home\.count — ja has 0 format argument\(s\), en has 1/);
+});
+
+test("fails when a String(localized:) key has no catalog entry", (t) => {
+  const root = fixture(t, {
+    swift: 'let body = String(\n  localized: "home.body",\n  defaultValue: "Body \\(count(of: "x"))",\n  table: "Home"\n)',
+    home: { "home.title": TITLE },
+  });
+  const { code, output } = run(root);
+  assert.equal(code, 1);
+  assert.match(output, /View\.swift:1: Home\/home\.body — no entry in Home\.xcstrings/);
+});
+
+test("resolves String(localized:) and LocalizedStringResource keys in their table", (t) => {
+  const root = fixture(t, {
+    swift: [
+      'let a = String(localized: "home.title", defaultValue: "Title", table: "Home", bundle: .main)',
+      'let b = LocalizedStringResource("Open", table: "Siri")',
+      'let c = SiriDialog.text("Open", spoken: request)',
+    ].join("\n"),
+    home: { "home.title": TITLE },
+    siri: { en: '"Open" = "Open";', ja: '/* ja */\n"Open" = "開く";', ko: '"Open" = "열기";' },
+  });
+  const { code, output } = run(root);
+  assert.equal(code, 0, output);
+  assert.match(output, /2 references resolve/);
+});
+
+test("fails when String(localized:) or LocalizedStringResource names no table", (t) => {
+  const root = fixture(t, {
+    swift: [
+      'let a = String(localized: "home.title", defaultValue: "Title")',
+      'let b = LocalizedStringResource("Open")',
+      'static let title: LocalizedStringResource = "Open ParenTodo"',
+    ].join("\n"),
+    home: { "home.title": TITLE },
+  });
+  const { code, output } = run(root);
+  assert.equal(code, 1);
+  assert.match(output, /View\.swift:1: String\(localized:\) "home\.title" has no table:/);
+  assert.match(output, /View\.swift:2: LocalizedStringResource\(\) "Open" has no table:/);
+  assert.match(output, /View\.swift:3: LocalizedStringResource = "Open ParenTodo" reads Localizable/);
+});
+
+test("fails when a Siri.strings key is missing from one language", (t) => {
+  const root = fixture(t, {
+    swift: 'SiriDialog.dialog("Which day?", spoken: spoken)',
+    siri: {
+      en: '"Which day?" = "Which day?";\n"Saved \\"%@\\" for %@ %d." = "Saved \\"%@\\" for %2$@ %3$d.";',
+      ja: '"Which day?" = "何日？";\n"Saved \\"%@\\" for %@ %d." = "「%@」を%3$d年%2$@に保存したよ。";',
+      ko: '"Saved \\"%@\\" for %@ %d." = "\\"%@\\" 항목을 %3$d년 %2$@에 저장했습니다.";',
+    },
+  });
+  const { code, output } = run(root);
+  assert.equal(code, 1);
+  assert.match(output, /Siri\/Which day\? — missing from ko\.lproj\/Siri\.strings/);
+  assert.doesNotMatch(output, /format argument/);
+});
+
+test("fails when a Siri.strings translation drops a positional argument", (t) => {
+  const root = fixture(t, {
+    siri: {
+      en: '"For %@ %d." = "For %1$@ %2$d.";',
+      ja: '"For %@ %d." = "%2$d年に。";',
+      ko: '"For %@ %d." = "%2$d년 %1$@.";',
+    },
+  });
+  const { code, output } = run(root);
+  assert.equal(code, 1);
+  assert.match(output, /Siri\/For %@ %d\. — ja has 1 format argument\(s\), en has 2/);
+});
+
+const SCHEDULER = [
+  "enum Scheduler {",
+  "    // \"Comment text is ignored.\"",
+  "    static func make(title: String) -> (String, String, String) {",
+  '        precondition(!title.isEmpty, "Title must not be empty")',
+  '        CrashLogger.debugLog("[Scheduler] built \\(title)")',
+  '        let id = "\\(title)_initial_daily"',
+  '        let kind = "batch_daily_habits"',
+  '        let body = String(localized: "home.title", defaultValue: "Time for \\(title)", table: "Home")',
+  '        return (id + kind, body, "Still time today: \\(title)")',
+  "    }",
+  "}",
+].join("\n");
+
+test("fails on an English literal in a user-text file", (t) => {
+  const root = fixture(t, { files: { "Models/Scheduler.swift": SCHEDULER }, home: { "home.title": TITLE } });
+  const { code, output } = run(root, { userTextFiles: ["Models/Scheduler.swift"], allowlist: [] });
+  assert.equal(code, 1);
+  assert.match(
+    output,
+    /Models\/Scheduler\.swift:9: "Still time today: " is English shown to the user — localize it, or add it to the internal allowlist with a reason/
+  );
+  assert.equal(output.match(/is English shown/g).length, 1, output);
+});
+
+test("passes when the English literal is allowlisted as internal", (t) => {
+  const root = fixture(t, { files: { "Models/Scheduler.swift": SCHEDULER }, home: { "home.title": TITLE } });
+  const allowlist = [{ file: "Models/Scheduler.swift", literal: "Still time today: ", reason: "fixture" }];
+  const { code, output } = run(root, { userTextFiles: ["Models/Scheduler.swift"], allowlist });
+  assert.equal(code, 0, output);
+});
+
+test("passes a multi-line literal inside a localization call and a Siri key passed by variable", (t) => {
+  const swift = [
+    "enum Flow {",
+    "    static func text(_ spoken: String) -> String {",
+    '        let names = ["January", "February"]',
+    "        let note = String(",
+    '            localized: "home.title",',
+    '            defaultValue: """',
+    "            A long note \\",
+    "            that wraps.",
+    '            """,',
+    '            table: "Home"',
+    "        )",
+    "        return SiriDialog.text(names[0], spoken: spoken) + note",
+    "    }",
+    "}",
+  ].join("\n");
+  const root = fixture(t, {
+    files: { "App/Flow.swift": swift },
+    home: { "home.title": TITLE },
+    siri: { en: '"January" = "January";\n"February" = "February";', ja: '"January" = "1月";\n"February" = "2月";' },
+  });
+  const { code, output } = run(root, { userTextFiles: ["App/Flow.swift"], allowlist: [] });
+  assert.equal(code, 0, output);
+});
+
+test("fails when an allowlisted literal no longer appears", (t) => {
+  const root = fixture(t, { files: { "Models/Scheduler.swift": "enum Scheduler {}" } });
+  const allowlist = [{ file: "Models/Scheduler.swift", literal: "Gone text", reason: "fixture" }];
+  const { code, output } = run(root, { userTextFiles: ["Models/Scheduler.swift"], allowlist });
+  assert.equal(code, 1);
+  assert.match(output, /Models\/Scheduler\.swift: allowlisted "Gone text" no longer appears/);
 });
