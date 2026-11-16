@@ -164,7 +164,7 @@ struct WindowDisplayFormatter {
 
     // MARK: - Internal
 
-    static var currentYearCached: Int { Calendar.current.component(.year, from: Date()) }
+    static var currentYearCached: Int { gregorian.component(.year, from: Date()) }
 }
 
 // MARK: - Private: Pattern Derivation

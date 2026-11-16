@@ -59,7 +59,7 @@ struct GuideDetailView: View {
     private var baseEntryYear: Int? {
         let birthDate = selectedChild?.birthDate ?? (showDatePicker ? nil : pickedDate)
         guard isSchoolGuide, let birthDate else { return nil }
-        let birthYear = Calendar.current.component(.year, from: birthDate)
+        let birthYear = Calendar.gregorian(matching: .current).component(.year, from: birthDate)
         let offset = guide.schoolSystem?.birthYearOffset ?? 6
         return birthYear + offset
     }

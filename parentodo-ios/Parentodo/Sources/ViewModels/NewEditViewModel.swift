@@ -7,6 +7,7 @@ import Observation
 final class NewEditViewModel {
     let store: FamilyDataStore
     let today: Date
+    let calendar: Calendar
     let editingTodo: Todo?
 
     // MARK: - State
@@ -47,21 +48,23 @@ final class NewEditViewModel {
 
     var isEditing: Bool { editingTodo != nil }
 
-    init(store: FamilyDataStore, today: Date = Date()) {
+    init(store: FamilyDataStore, today: Date = Date(), calendar: Calendar = .current) {
         self.store = store
         self.today = today
+        self.calendar = Calendar.gregorian(matching: calendar)
         self.editingTodo = nil
     }
 
-    init(store: FamilyDataStore, todo: Todo, today: Date = Date()) {
+    init(store: FamilyDataStore, todo: Todo, today: Date = Date(), calendar: Calendar = .current) {
         self.store = store
         self.today = today
+        self.calendar = Calendar.gregorian(matching: calendar)
         self.editingTodo = todo
         title = todo.title
         memo = todo.memo ?? ""
         selectedSubjectKind = todo.subjectKind
         selectedChildIds = todo.subjectMemberId.map { Set([$0]) } ?? []
-        if let prefill = Self.prefillDateSelection(for: todo, today: today) {
+        if let prefill = Self.prefillDateSelection(for: todo, today: today, calendar: self.calendar) {
             selectedChip = prefill.chip
             selectedPortion = prefill.portion
             selectedDate = prefill.date

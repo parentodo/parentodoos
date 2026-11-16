@@ -91,7 +91,7 @@ extension NewEditViewModel {
                 .map(\.windowEnd)
                 .max()
         }()
-        return DateSelection.monthChips(guideMaxWindowEnd: maxEnd)
+        return DateSelection.monthChips(guideMaxWindowEnd: maxEnd, calendar: calendar)
     }
 
     var resolvedWindow: ResolvedWindow {
@@ -99,6 +99,7 @@ extension NewEditViewModel {
             chip: selectedChip,
             portion: selectedPortion,
             selectedDate: selectedDate,
+            calendar: calendar,
             today: today
         )
     }

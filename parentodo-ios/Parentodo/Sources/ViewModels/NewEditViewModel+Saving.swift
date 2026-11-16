@@ -98,7 +98,7 @@ extension NewEditViewModel {
                 guard let selectedDate, let monthScope, monthScope.contains(selectedDate) else {
                     return nil
                 }
-                let picked = Calendar.current.dateComponents([.year, .month, .day], from: selectedDate)
+                let picked = calendar.dateComponents([.year, .month, .day], from: selectedDate)
                 guard let pickedYear = picked.year, let pickedMonth = picked.month, let pickedDay = picked.day else {
                     return nil
                 }
