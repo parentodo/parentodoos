@@ -172,7 +172,8 @@ struct AnalyticsCoverageTests {
     }
 
     private static func relative(_ url: URL, to root: URL) -> String {
-        url.path.replacingOccurrences(of: root.path + "/", with: "")
+        url.resolvingSymlinksInPath().path
+            .replacingOccurrences(of: root.resolvingSymlinksInPath().path + "/", with: "")
     }
 
     private enum CoverageError: Error {
