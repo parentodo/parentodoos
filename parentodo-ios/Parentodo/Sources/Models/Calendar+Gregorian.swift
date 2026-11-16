@@ -18,7 +18,7 @@ extension Calendar {
             return "\(month)"
         }
         return date.formatted(
-            Date.FormatStyle(locale: locale ?? .current, calendar: self, timeZone: timeZone).month(.wide)
+            Date.FormatStyle(locale: locale ?? .current, calendar: gregorian, timeZone: timeZone).month(.wide)
         )
     }
 }
