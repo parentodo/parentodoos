@@ -55,7 +55,7 @@ struct MainTabView: View {
             )
                 .ignoresSafeArea(.keyboard)
         }
-        .tint(DSColor.inkHeading)
+        .tint(DSColor.inkAccent)
         .analyticsScreen(selectedTab) { AnalyticsScreen(tab: $0) }
         .onChange(of: notificationInbox.readyIntent, initial: true) { _, intent in
             guard intent != nil else { return }
