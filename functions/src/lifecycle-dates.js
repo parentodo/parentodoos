@@ -179,7 +179,7 @@ function guideAnchorDatesForTodos({ todos, membersById, subscriptionsById }) {
 
 function subscriptionsWithGuideAnchor(subscriptions, membersById) {
   return subscriptions.filter((subscription) => guideAnchorCivilDate({
-    kind: subscription.anchor_ref?.kind,
+    kind: subscription.anchor_ref?.kind || "birth_date",
     member: membersById.get(subscription.subject_member_id),
     subscription,
   }));

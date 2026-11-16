@@ -5,7 +5,7 @@ extension FamilyDataStore {
     /// `birth_date` in this device's time zone, which matches the day picked when the device is the creator's.
     func backfillBirthCivilDates(familyId: String) async {
         let pending = members.filter {
-            $0.birthCivilDate == nil && $0.birthDate != nil && $0.archivedAt == nil && $0.deletedAt == nil
+            $0.birthCivilDate == nil && $0.archivedAt == nil && $0.deletedAt == nil
         }
         for member in pending {
             guard let birthDate = member.birthDate else { continue }
