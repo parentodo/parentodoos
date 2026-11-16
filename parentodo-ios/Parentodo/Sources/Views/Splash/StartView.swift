@@ -34,7 +34,7 @@ struct StartView: View {
                         .scaledToFill()
                         .ignoresSafeArea()
                 } else {
-                    Color.parentodoWarmBg.ignoresSafeArea()
+                    DSColor.surfaceHero.ignoresSafeArea()
                 }
 
                 if dynamicTypeSize.isAccessibilitySize {
@@ -57,10 +57,10 @@ struct StartView: View {
             } label: {
                 Text(AppStrings.onboarding("onboarding.start.next", defaultValue: "Next"))
                     .font(.zenMaru(16, relativeTo: .headline))
-                    .foregroundStyle(Color.onboardingPrimaryActionForeground)
+                    .foregroundStyle(DSColor.inkOnPrimary)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: DSControlHeight.field)
-                    .background(Color.onboardingPrimaryActionBackground)
+                    .background(DSColor.fillPrimary)
                     .clipShape(Capsule())
             }
             .accessibilityIdentifier("start-next-button")

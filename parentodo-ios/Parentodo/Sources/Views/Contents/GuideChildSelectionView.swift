@@ -153,7 +153,7 @@ private struct GuideBirthDatePicker: View {
                     .foregroundColor(.white)
                     .padding(.horizontal, DSSpacing.componentPaddingXLg)
                     .padding(.vertical, DSSpacing.componentPaddingYSm)
-                    .background(Color.parentodoPink)
+                    .background(DSColor.fillPrimary)
                     .cornerRadius(DSRadius.controlSm)
             }
             .accessibilityIdentifier("contents-birthdate-confirm")
@@ -233,18 +233,18 @@ private struct ChildDateCard: View {
             avatar
             Text(child.name)
                 .font(.zenMaru(12, relativeTo: .caption2))
-                .foregroundStyle(Color.onboardingSecondaryText)
+                .foregroundStyle(DSColor.inkSecondary)
                 .lineLimit(1)
             birthdateCapsule
         }
         .frame(width: 152, height: 160)
         .background(
             RoundedRectangle(cornerRadius: DSRadius.cardLg)
-                .fill(Color.onboardingSurfaceElevated)
+                .fill(DSColor.surfacePage)
         )
         .overlay(
             RoundedRectangle(cornerRadius: DSRadius.cardLg)
-                .stroke(Color.onboardingBorder, lineWidth: 1)
+                .stroke(DSColor.strokeControl, lineWidth: 1)
         )
     }
 
@@ -266,28 +266,28 @@ private struct ChildDateCard: View {
                 .scaledToFill()
                 .clipShape(Circle())
         } else {
-            Circle().fill(Color.onboardingFillMuted)
+            Circle().fill(DSColor.fillMuted)
         }
     }
 
     private var checkBadge: some View {
         Image(systemName: "checkmark")
             .font(.zenMaru(12, relativeTo: .caption2))
-            .foregroundStyle(Color.onboardingPrimaryActionForeground)
+            .foregroundStyle(DSColor.inkOnPrimary)
             .frame(width: 24, height: 24)
-            .background(Circle().fill(Color.onboardingPrimaryActionBackground))
+            .background(Circle().fill(DSColor.fillPrimary))
             .offset(x: 4, y: -4)
     }
 
     private var birthdateCapsule: some View {
         Text(child.birthDate.map { GuideChildSelectionState.birthDateText($0) } ?? "")
             .font(.zenMaru(12, relativeTo: .caption2))
-            .foregroundStyle(Color.onboardingSecondaryText)
+            .foregroundStyle(DSColor.inkSecondary)
             .lineLimit(1)
             .frame(width: 128, height: 40)
             .background(
                 RoundedRectangle(cornerRadius: DSRadius.capsule)
-                    .fill(Color.onboardingFillMuted)
+                    .fill(DSColor.fillMuted)
             )
     }
 }

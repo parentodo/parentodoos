@@ -83,13 +83,13 @@ struct NewEditSubjectSection: View {
             Task { await viewModel.createAndSelectExtendedMember() }
         }
         .parentodoFont(13, weight: .semibold)
-        .foregroundColor(.white)
+        .foregroundColor(DSColor.inkOnPrimary)
         .frame(width: 64, height: 40)
         .background(
             RoundedRectangle(cornerRadius: 8)
                 .fill(
                     viewModel.canCreateExtendedMember
-                        ? Color.parentodoPinkDark
+                        ? DSColor.fillPrimary
                         : Color.gray.opacity(0.4)
                 )
         )
@@ -117,7 +117,7 @@ private struct FamilyCard: View {
             VStack(spacing: 8) {
                 ZStack {
                     Circle()
-                        .fill(isSelected ? Color.parentodoPink : Color(red: 0.96, green: 0.94, blue: 0.92))
+                        .fill(isSelected ? DSColor.fillPrimary : DSColor.fillMutedWarm)
                         .frame(width: 72, height: 72)
                     if let photo = ImageAsset.todosetAdmin.image {
                         photo
@@ -128,11 +128,11 @@ private struct FamilyCard: View {
                     } else {
                         Image(systemName: "person.2.fill")
                             .font(.system(size: 26))
-                            .foregroundColor(isSelected ? .white : .parentodoPinkDark)
+                            .foregroundColor(isSelected ? DSColor.inkOnPrimary : DSColor.inkAccent)
                     }
                     if isSelected {
                         Circle()
-                            .stroke(Color.parentodoPinkDark, lineWidth: 2.5)
+                            .stroke(DSColor.strokeSelection, lineWidth: 2.5)
                             .frame(width: 72, height: 72)
                     }
                 }
@@ -141,11 +141,11 @@ private struct FamilyCard: View {
                     .foregroundColor(.primary)
                 Text(subjectBadgeTitle(isSelected: isSelected))
                     .parentodoFont(11, weight: .medium)
-                    .foregroundColor(isSelected ? .white : .parentodoPinkDark)
+                    .foregroundColor(isSelected ? DSColor.inkOnPrimary : DSColor.inkAccent)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 4)
                     .background(
-                        Capsule().fill(isSelected ? Color.parentodoPinkDark : Color.parentodoPink.opacity(0.25))
+                        Capsule().fill(isSelected ? DSColor.fillPrimary : DSColor.fillPrimary.opacity(0.25))
                     )
             }
         }
@@ -174,8 +174,8 @@ private struct ChildAvatarCard: View {
             Circle()
                 .fill(
                     isSelected
-                        ? Color.parentodoPink
-                        : Color(red: 0.96, green: 0.94, blue: 0.92)
+                        ? DSColor.fillPrimary
+                        : DSColor.fillMutedWarm
                 )
                 .frame(width: 72, height: 72)
 
@@ -183,7 +183,7 @@ private struct ChildAvatarCard: View {
 
             if isSelected {
                 Circle()
-                    .stroke(Color.parentodoPinkDark, lineWidth: 2.5)
+                    .stroke(DSColor.strokeSelection, lineWidth: 2.5)
                     .frame(width: 72, height: 72)
             }
         }
@@ -198,14 +198,14 @@ private struct ChildAvatarCard: View {
     private var selectionBadge: some View {
         Text(subjectBadgeTitle(isSelected: isSelected))
             .parentodoFont(11, weight: .medium)
-            .foregroundColor(isSelected ? .white : .parentodoPinkDark)
+            .foregroundColor(isSelected ? DSColor.inkOnPrimary : DSColor.inkAccent)
             .padding(.horizontal, 12)
             .padding(.vertical, 4)
             .background(
                 Capsule().fill(
                     isSelected
-                        ? Color.parentodoPinkDark
-                        : Color.parentodoPink.opacity(0.4)
+                        ? DSColor.fillPrimary
+                        : DSColor.fillPrimary.opacity(0.4)
                 )
             )
     }

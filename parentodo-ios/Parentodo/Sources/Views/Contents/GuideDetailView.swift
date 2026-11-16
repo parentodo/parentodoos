@@ -146,7 +146,7 @@ struct GuideDetailView: View {
                     onClose: { dismiss() },
                     onSave: { startGuideSave() }
                 )
-                .background(Color.parentodoBg)
+                .background(DSColor.surfacePage)
                 .navigationBarTitleDisplayMode(.inline)
                 .alert(saveConfirmationMessage, isPresented: saveConfirmationBinding) {
                     Button(AppStrings.common("app.action.confirm", defaultValue: "Confirm")) {

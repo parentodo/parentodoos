@@ -5,7 +5,7 @@ struct SplashView: View {
     @State private var opacity: Double = 0
 
     private let pageSize = CGSize(width: 59, height: 73)
-    private let bookPink = Color(hex: 0xFFAAAA)
+    private let bookPink = DSColor.fillPrimary
 
     var body: some View {
         ZStack {

@@ -26,7 +26,7 @@ extension SettingView {
                                 beginEditingPeriodOrder()
                             }
                             .font(.zenMaruMedium(14, relativeTo: .body))
-                            .foregroundColor(Color.onboardingMutedInk)
+                            .foregroundColor(DSColor.inkSecondary)
                             .accessibilityIdentifier("setting-period-edit")
                         }
                     }
@@ -50,9 +50,9 @@ extension SettingView {
         Toggle(isOn: periodBinding(for: category)) {
             Text(category.displayName)
                 .font(.zenMaru(16, relativeTo: .body))
-                .foregroundColor(Color.onboardingHeadingText)
+                .foregroundColor(DSColor.inkHeading)
         }
-        .tint(Color.onboardingPrimaryActionBackground)
+        .tint(DSColor.fillPrimary)
         .controlSize(.mini)
         .frame(height: DSControlHeight.row)
         .accessibilityIdentifier(periodAccessibilityIdentifier(for: category, action: "toggle"))
@@ -62,7 +62,7 @@ extension SettingView {
         HStack(spacing: DSSpacing.gapSm) {
             Text(category.displayName)
                 .font(.zenMaru(16, relativeTo: .body))
-                .foregroundColor(Color.onboardingHeadingText)
+                .foregroundColor(DSColor.inkHeading)
                 .lineLimit(1)
 
             Spacer()

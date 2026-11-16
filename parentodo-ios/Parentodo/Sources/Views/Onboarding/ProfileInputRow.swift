@@ -31,7 +31,7 @@ struct ProfileInputRow: View {
         VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
             inputField
                 .font(.zenMaru(16, relativeTo: .body))
-                .foregroundStyle(Color.onboardingHeadingText)
+                .foregroundStyle(DSColor.inkHeading)
                 .multilineTextAlignment(.center)
                 .textInputAutocapitalization(.words)
                 .autocorrectionDisabled()
@@ -42,8 +42,8 @@ struct ProfileInputRow: View {
                     RoundedRectangle(cornerRadius: DSRadius.controlLg)
                         .stroke(
                             errorMessage == nil
-                                ? Color.onboardingBorder
-                                : Color.onboardingError,
+                                ? DSColor.strokeControl
+                                : DSColor.inkAccent,
                             lineWidth: errorMessage == nil ? 1 : 2
                         )
                 )

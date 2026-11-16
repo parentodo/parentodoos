@@ -3,54 +3,50 @@ import Testing
 import UIKit
 @testable import Parentodo
 
-// Pins the Figma role tokens (DSColor) to the legacy onboarding*/parentodo* colors they
-// replace, so the step-2 migration can swap call sites without a visible change. Step 2
-// rewrites this file to fixed hex expectations when the legacy symbols are deleted.
+// Pins each Figma role token (DSColor) to the values of the legacy onboarding*/parentodo* colors it
+// replaced. The legacy symbols are deleted, so the expectations are fixed hex values taken from them.
 @Suite("Design token role equivalence")
 struct DesignTokenRoleEquivalenceTests {
-    private struct Twin {
+    private struct Pin {
         let role: String
         let legacy: String
-        let new: Color
-        let old: Color
-        /// Legacy colors defined without an increased-contrast variant keep the light value
-        /// there, so the role is compared in light only where the legacy value differs on purpose.
-        var highContrast = true
+        let color: Color
+        let light: UInt32
+        /// nil where the legacy color had no high-contrast variant, or where the role deliberately
+        /// differs there (fillPrimaryDisabled stays flat; onboardingBorder darkened to #9E9E9E).
+        let highContrast: UInt32?
     }
 
-    private static let twins: [Twin] = [
-        Twin(role: "inkHeading", legacy: "onboardingHeadingText", new: DSColor.inkHeading, old: .onboardingHeadingText),
-        Twin(role: "inkBody", legacy: "onboardingBodyText", new: DSColor.inkBody, old: .onboardingBodyText),
-        Twin(role: "inkSecondary", legacy: "onboardingSecondaryText", new: DSColor.inkSecondary, old: .onboardingSecondaryText),
-        Twin(role: "inkSecondary", legacy: "onboardingPrimaryActionDisabledForeground", new: DSColor.inkSecondary, old: .onboardingPrimaryActionDisabledForeground),
-        Twin(role: "inkSecondary", legacy: "onboardingMutedInk", new: DSColor.inkSecondary, old: .onboardingMutedInk),
-        Twin(role: "inkSecondary", legacy: "parentodoTextSecondary", new: DSColor.inkSecondary, old: .parentodoTextSecondary),
-        Twin(role: "inkSecondary", legacy: "onboardingControlBorder", new: DSColor.inkSecondary, old: .onboardingControlBorder),
-        // parentodoText and parentodoTextWarm have no high-contrast variant, so they stay light only.
-        Twin(role: "inkHeading", legacy: "parentodoText", new: DSColor.inkHeading, old: .parentodoText, highContrast: false),
-        Twin(role: "inkBody", legacy: "parentodoTextWarm", new: DSColor.inkBody, old: .parentodoTextWarm, highContrast: false),
-        Twin(role: "inkOnPrimary", legacy: "onboardingPrimaryActionForeground", new: DSColor.inkOnPrimary, old: .onboardingPrimaryActionForeground),
-        Twin(role: "inkAccent", legacy: "onboardingError", new: DSColor.inkAccent, old: .onboardingError),
-        Twin(role: "inkHero", legacy: "onboardingHeroInk", new: DSColor.inkHero, old: .onboardingHeroInk),
-        Twin(role: "inkOnPhoto", legacy: "onboardingPhotoInk", new: DSColor.inkOnPhoto, old: .onboardingPhotoInk),
-        Twin(role: "fillPrimary", legacy: "onboardingPrimaryActionBackground", new: DSColor.fillPrimary, old: .onboardingPrimaryActionBackground),
-        Twin(role: "fillPrimary", legacy: "parentodoPink", new: DSColor.fillPrimary, old: .parentodoPink),
-        Twin(role: "fillPrimary", legacy: "parentodoPinkButton", new: DSColor.fillPrimary, old: .parentodoPinkButton),
-        // The role keeps the disabled fill flat in high contrast; onboardingBorder darkens to #9E9E9E there.
-        Twin(role: "fillPrimaryDisabled", legacy: "onboardingBorder", new: DSColor.fillPrimaryDisabled, old: .onboardingBorder, highContrast: false),
-        Twin(role: "fillMuted", legacy: "onboardingFillMuted", new: DSColor.fillMuted, old: .onboardingFillMuted),
-        Twin(role: "fillMuted", legacy: "onboardingPrimaryActionDisabledBackground", new: DSColor.fillMuted, old: .onboardingPrimaryActionDisabledBackground),
-        Twin(role: "fillSuccess", legacy: "onboardingComplete", new: DSColor.fillSuccess, old: .onboardingComplete),
-        Twin(role: "fillCream", legacy: "onboardingCream", new: DSColor.fillCream, old: .onboardingCream),
-        Twin(role: "fillTag", legacy: "onboardingTagSurface", new: DSColor.fillTag, old: .onboardingTagSurface),
-        Twin(role: "surfacePage", legacy: "onboardingSurface", new: DSColor.surfacePage, old: .onboardingSurface),
-        Twin(role: "surfacePage", legacy: "onboardingSurfaceElevated", new: DSColor.surfacePage, old: .onboardingSurfaceElevated),
-        Twin(role: "surfacePage", legacy: "parentodoBg", new: DSColor.surfacePage, old: .parentodoBg),
-        Twin(role: "surfacePage", legacy: "parentodoCardBg", new: DSColor.surfacePage, old: .parentodoCardBg),
-        // parentodoWarmBg is a fixed Color(red:green:blue:), so it is light only.
-        Twin(role: "surfaceHero", legacy: "parentodoWarmBg", new: DSColor.surfaceHero, old: .parentodoWarmBg, highContrast: false),
-        Twin(role: "strokeSelection", legacy: "onboardingSelectionBorder", new: DSColor.strokeSelection, old: .onboardingSelectionBorder),
-        Twin(role: "strokeSelection", legacy: "parentodoPinkDark", new: DSColor.strokeSelection, old: .parentodoPinkDark),
+    private static let pins: [Pin] = [
+        Pin(role: "inkHeading", legacy: "onboardingHeadingText", color: DSColor.inkHeading, light: 0x616161, highContrast: 0x242424),
+        Pin(role: "inkHeading", legacy: "parentodoText", color: DSColor.inkHeading, light: 0x616161, highContrast: nil),
+        Pin(role: "inkBody", legacy: "onboardingBodyText", color: DSColor.inkBody, light: 0x7D6E6A, highContrast: 0x503F36),
+        Pin(role: "inkBody", legacy: "parentodoTextWarm", color: DSColor.inkBody, light: 0x7D6E6A, highContrast: nil),
+        Pin(role: "inkSecondary", legacy: "onboardingSecondaryText", color: DSColor.inkSecondary, light: 0x666666, highContrast: 0x404040),
+        Pin(role: "inkSecondary", legacy: "onboardingPrimaryActionDisabledForeground", color: DSColor.inkSecondary, light: 0x666666, highContrast: 0x404040),
+        Pin(role: "inkSecondary", legacy: "onboardingMutedInk", color: DSColor.inkSecondary, light: 0x666666, highContrast: 0x404040),
+        Pin(role: "inkSecondary", legacy: "parentodoTextSecondary", color: DSColor.inkSecondary, light: 0x666666, highContrast: 0x404040),
+        Pin(role: "inkSecondary", legacy: "onboardingControlBorder", color: DSColor.inkSecondary, light: 0x666666, highContrast: 0x404040),
+        Pin(role: "inkOnPrimary", legacy: "onboardingPrimaryActionForeground", color: DSColor.inkOnPrimary, light: 0x242424, highContrast: 0x000000),
+        Pin(role: "inkAccent", legacy: "onboardingError", color: DSColor.inkAccent, light: 0xC5031A, highContrast: 0x92020C),
+        Pin(role: "inkHero", legacy: "onboardingHeroInk", color: DSColor.inkHero, light: 0x503F36, highContrast: 0x221109),
+        Pin(role: "inkOnPhoto", legacy: "onboardingPhotoInk", color: DSColor.inkOnPhoto, light: 0x7D6E6A, highContrast: 0x7D6E6A),
+        Pin(role: "fillPrimary", legacy: "onboardingPrimaryActionBackground", color: DSColor.fillPrimary, light: 0xFFAAAA, highContrast: 0xFF9C9C),
+        Pin(role: "fillPrimary", legacy: "parentodoPink", color: DSColor.fillPrimary, light: 0xFFAAAA, highContrast: 0xFF9C9C),
+        Pin(role: "fillPrimary", legacy: "parentodoPinkButton", color: DSColor.fillPrimary, light: 0xFFAAAA, highContrast: 0xFF9C9C),
+        Pin(role: "fillPrimaryDisabled", legacy: "onboardingBorder", color: DSColor.fillPrimaryDisabled, light: 0xE3E3E3, highContrast: nil),
+        Pin(role: "fillMuted", legacy: "onboardingFillMuted", color: DSColor.fillMuted, light: 0xF7F7F7, highContrast: 0xE9E9E9),
+        Pin(role: "fillMuted", legacy: "onboardingPrimaryActionDisabledBackground", color: DSColor.fillMuted, light: 0xF7F7F7, highContrast: 0xE9E9E9),
+        Pin(role: "fillSuccess", legacy: "onboardingComplete", color: DSColor.fillSuccess, light: 0x80DC61, highContrast: 0x4FA832),
+        Pin(role: "fillCream", legacy: "onboardingCream", color: DSColor.fillCream, light: 0xF8F6EC, highContrast: 0xF8F6EC),
+        Pin(role: "fillTag", legacy: "onboardingTagSurface", color: DSColor.fillTag, light: 0xFFF0EE, highContrast: 0xFFE6E3),
+        Pin(role: "surfacePage", legacy: "onboardingSurface", color: DSColor.surfacePage, light: 0xFFFFFF, highContrast: 0xFFFFFF),
+        Pin(role: "surfacePage", legacy: "onboardingSurfaceElevated", color: DSColor.surfacePage, light: 0xFFFFFF, highContrast: 0xFFFFFF),
+        Pin(role: "surfacePage", legacy: "parentodoBg", color: DSColor.surfacePage, light: 0xFFFFFF, highContrast: 0xFFFFFF),
+        Pin(role: "surfacePage", legacy: "parentodoCardBg", color: DSColor.surfacePage, light: 0xFFFFFF, highContrast: 0xFFFFFF),
+        Pin(role: "surfaceHero", legacy: "parentodoWarmBg", color: DSColor.surfaceHero, light: 0xF2EDE8, highContrast: nil),
+        Pin(role: "strokeSelection", legacy: "onboardingSelectionBorder", color: DSColor.strokeSelection, light: 0xFF8484, highContrast: 0xC5031A),
+        Pin(role: "strokeSelection", legacy: "parentodoPinkDark", color: DSColor.strokeSelection, light: 0xFF8484, highContrast: 0xC5031A),
     ]
 
     private func rgba(_ color: Color, _ traits: UITraitCollection) -> [Int] {
@@ -59,14 +55,21 @@ struct DesignTokenRoleEquivalenceTests {
         return [r, g, b, a].map { Int(($0 * 255).rounded()) }
     }
 
-    @Test("each role resolves to its legacy twin in light and light + increased contrast")
-    @MainActor func rolesMatchLegacyTwins() {
+    private func hex(_ value: UInt32) -> [Int] {
+        [Int(value >> 16) & 0xFF, Int(value >> 8) & 0xFF, Int(value) & 0xFF, 255]
+    }
+
+    @Test("each role resolves to the value of the legacy color it replaced")
+    @MainActor func rolesMatchLegacyValues() {
         let light = UITraitCollection(userInterfaceStyle: .light)
         let high = UITraitCollection(traitsFrom: [light, UITraitCollection(accessibilityContrast: .high)])
-        for twin in Self.twins {
-            #expect(rgba(twin.new, light) == rgba(twin.old, light), "\(twin.role) vs \(twin.legacy) in light")
-            if twin.highContrast {
-                #expect(rgba(twin.new, high) == rgba(twin.old, high), "\(twin.role) vs \(twin.legacy) in light + high contrast")
+        for pin in Self.pins {
+            #expect(rgba(pin.color, light) == hex(pin.light), "\(pin.role) vs \(pin.legacy) in light")
+            if let highContrast = pin.highContrast {
+                #expect(
+                    rgba(pin.color, high) == hex(highContrast),
+                    "\(pin.role) vs \(pin.legacy) in light + high contrast"
+                )
             }
         }
     }

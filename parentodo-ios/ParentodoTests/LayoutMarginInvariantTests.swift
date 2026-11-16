@@ -123,7 +123,7 @@ struct LoginCardSurfaceTests {
             return
         }
         var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-        UIColor(Color.onboardingCream).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        UIColor(DSColor.fillCream).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         let cream = (Int(red * 255), Int(green * 255), Int(blue * 255))
         let scale = Int(render.image.scale)
         let row = (cgImage.height - 30 * scale)
@@ -264,8 +264,8 @@ enum PrimaryActionScanner {
 
     private static func actionColors() -> [(Int, Int, Int)] {
         [
-            Color.onboardingPrimaryActionBackground,
-            Color.onboardingPrimaryActionDisabledBackground
+            DSColor.fillPrimary,
+            DSColor.fillPrimaryDisabled
         ].map { color in
             var red: CGFloat = 0
             var green: CGFloat = 0
@@ -297,8 +297,8 @@ struct LayoutMarginInvariantControlTests {
                     .font(.zenMaru(16, relativeTo: .headline))
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: OnboardingLayout.controlMinHeight)
-                    .foregroundStyle(Color.onboardingPrimaryActionForeground)
-                    .background(Color.onboardingPrimaryActionBackground)
+                    .foregroundStyle(DSColor.inkOnPrimary)
+                    .background(DSColor.fillPrimary)
                     .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius))
             }
         }

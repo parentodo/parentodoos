@@ -16,7 +16,7 @@ struct ChildProfileView: View {
             VStack(spacing: DSSpacing.gapLg) {
                 Text(state.currentChildLabel)
                     .font(.zenMaru(20, relativeTo: .title3))
-                    .foregroundStyle(Color.onboardingHeadingText)
+                    .foregroundStyle(DSColor.inkHeading)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
@@ -69,7 +69,7 @@ struct ChildProfileView: View {
             .padding(.bottom, DSSpacing.gapXl)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
         .navigationBarBackButtonHidden()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             DualBottomButtons(

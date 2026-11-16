@@ -20,7 +20,7 @@ struct TodoExpansionPanelView: View {
         }
         .padding(.horizontal, DSSpacing.cardInset)
         .padding(.vertical, DSSpacing.componentPaddingYSm)
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
     }
 
     @ViewBuilder
@@ -28,7 +28,7 @@ struct TodoExpansionPanelView: View {
         if let memo, !memo.isEmpty {
             Text(memo)
                 .font(.zenMaru(14, relativeTo: .body))
-                .foregroundColor(Color.onboardingBodyText)
+                .foregroundColor(DSColor.inkBody)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -73,10 +73,10 @@ struct TodoExpansionPanelView: View {
                 systemImage: "pencil"
             )
             .font(.zenMaru(16, relativeTo: .headline))
-            .foregroundColor(Color.onboardingBodyText)
+            .foregroundColor(DSColor.inkBody)
             .frame(maxWidth: .infinity)
             .frame(minHeight: 48)
-            .background(Color.onboardingFillMuted)
+            .background(DSColor.fillMuted)
             .clipShape(RoundedRectangle(cornerRadius: DSRadius.panel))
         }
         .accessibilityLabel(AppStrings.home("home.lifecycle.edit", defaultValue: "Edit"))
@@ -95,11 +95,11 @@ struct TodoExpansionPanelView: View {
             Text(archiveTitle)
                 .font(.zenMaru(16, relativeTo: .headline))
                 .foregroundColor(
-                    canArchive ? Color.onboardingBodyText : Color.onboardingBodyText.opacity(0.4)
+                    canArchive ? DSColor.inkBody : DSColor.inkBody.opacity(0.4)
                 )
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 48)
-                .background(Color.onboardingFillMuted)
+                .background(DSColor.fillMuted)
                 .clipShape(RoundedRectangle(cornerRadius: DSRadius.panel))
         }
         .disabled(!canArchive)
@@ -118,16 +118,16 @@ struct TodoExpansionPanelView: View {
             HStack(spacing: 4) {
                 if showCheckAnimation {
                     Image(systemName: "checkmark.circle.fill")
-                        .foregroundColor(Color.onboardingPrimaryActionForeground)
+                        .foregroundColor(DSColor.inkOnPrimary)
                         .transition(.scale)
                 }
                 Text(AppStrings.home("home.lifecycle.complete", defaultValue: "Complete"))
                     .font(.zenMaru(16, relativeTo: .headline))
             }
-            .foregroundColor(Color.onboardingPrimaryActionForeground)
+            .foregroundColor(DSColor.inkOnPrimary)
             .frame(maxWidth: .infinity)
             .frame(minHeight: 48)
-            .background(Color.onboardingPrimaryActionBackground)
+            .background(DSColor.fillPrimary)
             .clipShape(RoundedRectangle(cornerRadius: DSRadius.panel))
         }
         .accessibilityLabel(AppStrings.home("home.lifecycle.complete", defaultValue: "Complete"))

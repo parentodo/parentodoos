@@ -30,7 +30,7 @@ struct ContentsView: View {
                 .padding(.bottom, DSSpacing.componentPaddingXMd)
             }
         }
-        .background(Color.parentodoBg)
+        .background(DSColor.surfacePage)
         .sheet(item: $selectedGuide) { guide in
             GuideDetailView(guide: guide).blocksNotificationDelivery()
                 .analyticsScreen(.sheetGuideDetail)
@@ -45,19 +45,19 @@ private struct GuideCard: View {
         HStack(alignment: .top, spacing: DSSpacing.gapMd) {
             GuideGlyphIcon(guideId: guide.id)
                 .frame(width: 128, height: 128)
-                .background(Color.onboardingFillMuted)
+                .background(DSColor.fillMuted)
                 .clipShape(RoundedRectangle(cornerRadius: 32))
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: DSSpacing.gapSm) {
                 Text(guide.displayTitle)
                     .font(.zenMaru(18, relativeTo: .headline))
-                    .foregroundStyle(Color.onboardingBodyText)
+                    .foregroundStyle(DSColor.inkBody)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Text(guide.displaySubtitle)
                     .font(.zenMaru(14, relativeTo: .body))
-                    .foregroundStyle(Color.onboardingBodyText)
+                    .foregroundStyle(DSColor.inkBody)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -68,7 +68,7 @@ private struct GuideCard: View {
                     )
                 )
                 .font(.zenMaru(12, relativeTo: .callout))
-                .foregroundStyle(Color.onboardingSecondaryText)
+                .foregroundStyle(DSColor.inkSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -76,7 +76,7 @@ private struct GuideCard: View {
         .frame(minHeight: 140)
         .background(
             RoundedRectangle(cornerRadius: DSRadius.cardLg)
-                .fill(Color.onboardingSurfaceElevated)
+                .fill(DSColor.surfacePage)
         )
         .shadow(color: .black.opacity(0.06), radius: 10, y: 4)
     }

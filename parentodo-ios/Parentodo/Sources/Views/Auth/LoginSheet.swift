@@ -46,7 +46,7 @@ struct LoginSheet: View {
             topTrailingRadius: DSRadius.surfaceXl,
             style: .continuous
         )
-        .fill(Color.onboardingCream)
+        .fill(DSColor.fillCream)
         .ignoresSafeArea(edges: [.bottom, .horizontal])
         .shadow(color: .black.opacity(0.06), radius: 16, y: -6)
     }
@@ -63,13 +63,13 @@ struct LoginSheet: View {
             if let error = viewModel.errorMessage {
                 Text(error)
                     .font(.zenMaruRegular(14, relativeTo: .footnote))
-                    .foregroundStyle(Color.onboardingError)
+                    .foregroundStyle(DSColor.inkAccent)
                     .padding(.top, DSSpacing.gapMd)
             }
 
             if viewModel.isLoading {
                 ProgressView()
-                    .tint(Color.onboardingPrimaryActionBackground)
+                    .tint(DSColor.fillPrimary)
                     .frame(maxWidth: .infinity)
                     .padding(.top, DSSpacing.gapMd)
             }
@@ -98,7 +98,7 @@ struct LoginSheet: View {
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .foregroundStyle(Color.onboardingHeadingText)
+                .foregroundStyle(DSColor.inkHeading)
                 .padding(.horizontal, DSSpacing.componentPaddingXMd)
                 .padding(.vertical, 14)
                 .frame(maxWidth: .infinity)
@@ -106,7 +106,7 @@ struct LoginSheet: View {
                 .background(Color.white, in: RoundedRectangle(cornerRadius: DSRadius.controlMd))
                 .overlay {
                     RoundedRectangle(cornerRadius: DSRadius.controlMd)
-                        .strokeBorder(Color.onboardingControlBorder, lineWidth: 1)
+                        .strokeBorder(DSColor.inkSecondary, lineWidth: 1)
                         .allowsHitTesting(false)
                 }
             }
@@ -119,13 +119,13 @@ struct LoginSheet: View {
     private var divider: some View {
         HStack(spacing: DSSpacing.gapMd) {
             Rectangle()
-                .fill(Color.onboardingBorder)
+                .fill(DSColor.strokeDivider)
                 .frame(height: 1)
             Text(AppStrings.auth("auth.divider.or", defaultValue: "or"))
                 .font(.zenMaruRegular(13, relativeTo: .footnote))
-                .foregroundStyle(Color.onboardingMutedInk)
+                .foregroundStyle(DSColor.inkSecondary)
             Rectangle()
-                .fill(Color.onboardingBorder)
+                .fill(DSColor.strokeDivider)
                 .frame(height: 1)
         }
     }

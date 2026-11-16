@@ -40,7 +40,7 @@ extension ChildProfileView {
                         Image(systemName: "xmark.circle.fill")
                             .parentodoFont(20)
                     }
-                    .foregroundStyle(Color.onboardingSecondaryText)
+                    .foregroundStyle(DSColor.inkSecondary)
                     .accessibilityLabel(
                         AppStrings.onboarding("onboarding.child_profile.date.clear", defaultValue: "Clear date")
                     )
@@ -49,13 +49,13 @@ extension ChildProfileView {
             }
             .frame(maxWidth: .infinity, minHeight: OnboardingLayout.controlMinHeight)
             .padding(.horizontal, DSSpacing.componentPaddingXSm)
-            .background(Color.onboardingSurfaceElevated)
+            .background(DSColor.surfacePage)
             .overlay(
                 RoundedRectangle(cornerRadius: DSRadius.controlLg)
                     .stroke(
                         dateError == nil
-                            ? Color.onboardingBorder
-                            : Color.onboardingError,
+                            ? DSColor.strokeControl
+                            : DSColor.inkAccent,
                         lineWidth: dateError == nil ? 1 : 2
                     )
             )
@@ -81,10 +81,10 @@ extension ChildProfileView {
                 VStack(spacing: DSSpacing.gapSm) { content() }
             } else {
                 HStack(spacing: 0) { content() }
-                    .background(Color.onboardingSurface)
+                    .background(DSColor.surfacePage)
                     .overlay(
                         RoundedRectangle(cornerRadius: DSRadius.controlLg)
-                            .stroke(Color.onboardingBorder, lineWidth: 1)
+                            .stroke(DSColor.strokeControl, lineWidth: 1)
                     )
                     .clipShape(RoundedRectangle(cornerRadius: DSRadius.controlLg))
             }
@@ -106,13 +106,13 @@ extension ChildProfileView {
                 )
                 .labelsHidden()
                 .datePickerStyle(.graphical)
-                .tint(Color.onboardingPrimaryActionBackground)
+                .tint(DSColor.fillPrimary)
                 .accessibilityLabel(dateFieldTitle)
                 .accessibilityIdentifier("onboarding-child-date-sheet")
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(OnboardingLayout.screenMargin)
-            .background(Color.onboardingSurface)
+            .background(DSColor.surfacePage)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(
@@ -182,15 +182,15 @@ extension ChildProfileView {
             .padding(.horizontal, DSSpacing.gapSm)
             .foregroundStyle(
                 isSelected
-                    ? Color.onboardingHeadingText
-                    : Color.onboardingSecondaryText
+                    ? DSColor.inkHeading
+                    : DSColor.inkSecondary
             )
             .background(
-                isSelected ? Color.onboardingFillMuted : Color.onboardingSurface
+                isSelected ? DSColor.fillMuted : DSColor.surfacePage
             )
             .overlay(
                 RoundedRectangle(cornerRadius: DSRadius.controlLg)
-                    .stroke(Color.onboardingBorder, lineWidth: 1)
+                    .stroke(DSColor.strokeControl, lineWidth: 1)
                     .opacity(sizeCategory.isAccessibilityCategory ? 1 : 0)
             )
     }

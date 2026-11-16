@@ -13,7 +13,7 @@ struct FilterView: View {
             HStack {
                 Text(AppStrings.home("filter.title", defaultValue: "All Todos"))
                     .font(.zenMaru(16, relativeTo: .headline))
-                    .foregroundColor(Color.onboardingHeadingText)
+                    .foregroundColor(DSColor.inkHeading)
 
                 Spacer()
 
@@ -27,7 +27,7 @@ struct FilterView: View {
                 } label: {
                     Image(systemName: "checkmark.circle.fill")
                         .parentodoFont(24)
-                        .foregroundColor(Color(hex: 0xE64042))
+                        .foregroundColor(DSColor.fillPrimary)
                 }
                 .accessibilityLabel(AppStrings.home("filter.apply", defaultValue: "Apply filters"))
                 .accessibilityIdentifier("filter-apply")
@@ -80,7 +80,7 @@ struct FilterView: View {
                 }
             }
         }
-        .background(Color.parentodoBg)
+        .background(DSColor.surfacePage)
         .onAppear {
             selectedMemberIds = store.selectedFilterMemberIds
             selectedGuideIds = store.selectedFilterGuideIds
@@ -119,7 +119,7 @@ struct FilterRow<Icon: View>: View {
 
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .parentodoFont(22)
-                    .foregroundColor(isSelected ? .parentodoPinkDark : .gray.opacity(0.3))
+                    .foregroundColor(isSelected ? DSColor.fillPrimary : .gray.opacity(0.3))
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)

@@ -28,7 +28,7 @@ struct SettingSectionCard<Header: View, Rows: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: DSRadius.card, style: .continuous)
-                .fill(Color.onboardingSurfaceElevated)
+                .fill(DSColor.surfacePage)
         )
     }
 }
@@ -41,7 +41,7 @@ struct SettingTitleRow<Trailing: View>: View {
         HStack(spacing: DSSpacing.gapSm) {
             Text(title)
                 .font(.zenMaru(14, relativeTo: .body))
-                .foregroundColor(Color.onboardingBodyText)
+                .foregroundColor(DSColor.inkBody)
             Spacer()
             trailing
         }
@@ -54,7 +54,7 @@ struct SettingCountLabel: View {
     var body: some View {
         Text(text)
             .font(.zenMaru(16, relativeTo: .body))
-            .foregroundColor(Color.onboardingMutedInk)
+            .foregroundColor(DSColor.inkSecondary)
     }
 }
 
@@ -67,12 +67,12 @@ struct SettingAddPillButton: View {
         Button(action: action) {
             Image(systemName: "plus")
                 .parentodoFont(11, weight: .bold)
-                .foregroundColor(Color.onboardingPrimaryActionForeground)
+                .foregroundColor(DSColor.inkOnPrimary)
                 .frame(
                     width: SettingSectionLayout.addButtonSide,
                     height: SettingSectionLayout.addButtonSide
                 )
-                .background(Circle().fill(Color.onboardingPrimaryActionBackground))
+                .background(Circle().fill(DSColor.fillPrimary))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityLabel)
@@ -92,7 +92,7 @@ struct SettingActionCapsule: View {
             Text(title)
                 .font(.zenMaruMedium(14, relativeTo: .body))
                 .foregroundColor(
-                    isProminent ? Color.onboardingPrimaryActionForeground : Color.onboardingBodyText
+                    isProminent ? DSColor.inkOnPrimary : DSColor.inkBody
                 )
                 .padding(.horizontal, DSSpacing.componentPaddingYSm)
                 .frame(
@@ -101,7 +101,7 @@ struct SettingActionCapsule: View {
                 )
                 .background(
                     Capsule().fill(
-                        isProminent ? Color.onboardingPrimaryActionBackground : Color.onboardingFillMuted
+                        isProminent ? DSColor.fillPrimary : DSColor.fillMuted
                     )
                 )
         }
@@ -120,7 +120,7 @@ struct SettingOrderButton: View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .parentodoFont(13, weight: .semibold)
-                .foregroundColor(Color.onboardingMutedInk)
+                .foregroundColor(DSColor.inkSecondary)
                 .frame(
                     width: SettingSectionLayout.orderButtonSide,
                     height: SettingSectionLayout.orderButtonSide

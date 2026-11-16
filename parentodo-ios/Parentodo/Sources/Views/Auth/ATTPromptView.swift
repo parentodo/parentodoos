@@ -15,11 +15,11 @@ struct ATTPromptView: View {
 
             Image(systemName: "hand.raised.fill")
                 .parentodoFont(60)
-                .foregroundStyle(Color.parentodoPink)
+                .foregroundStyle(DSColor.fillPrimary)
 
             Text(AppStrings.auth("att.title", defaultValue: "Privacy Settings"))
                 .font(.zenMaru(24))
-                .foregroundStyle(Color.parentodoText)
+                .foregroundStyle(DSColor.inkHeading)
 
             Text(
                 AppStrings.auth(
@@ -28,7 +28,7 @@ struct ATTPromptView: View {
                 )
             )
                 .font(.zenMaruRegular(15))
-                .foregroundStyle(Color.parentodoTextSecondary)
+                .foregroundStyle(DSColor.inkSecondary)
                 .multilineTextAlignment(.center)
 
             Button {
@@ -38,7 +38,7 @@ struct ATTPromptView: View {
                     .font(.zenMaruMedium(16))
                     .frame(maxWidth: .infinity)
                     .frame(height: 56)
-                    .background(Color.parentodoPink)
+                    .background(DSColor.fillPrimary)
                     .foregroundStyle(.white)
                     .clipShape(RoundedRectangle(cornerRadius: 16))
             }

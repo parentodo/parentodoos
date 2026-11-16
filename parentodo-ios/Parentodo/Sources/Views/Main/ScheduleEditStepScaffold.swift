@@ -50,7 +50,7 @@ struct ScheduleEditStepScaffold<Content: View>: View {
                 onConfirm: onConfirm
             )
         }
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
     }
 }
 
@@ -93,7 +93,7 @@ struct ScheduleEditActionBar: View {
             )
         }
         .padding(.top, DSSpacing.componentPaddingYSm)
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
         .overlay(alignment: .top) { Divider() }
     }
 }

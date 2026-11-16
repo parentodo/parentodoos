@@ -21,7 +21,7 @@ extension HomeView {
             ScrollViewReader { proxy in
                 scrollContent(proxy)
                     .background(
-                        Color.parentodoBg
+                        DSColor.surfacePage
                             .onTapGesture {
                                 if expandedTodoId != nil {
                                     collapseExpandedTodo()
@@ -59,7 +59,7 @@ extension HomeView {
                     VStack(spacing: 0) {
                         timeSection(category, items: store.todosFor(category), proxy: proxy)
                     }
-                    .background(Color.onboardingSurfaceElevated)
+                    .background(DSColor.surfacePage)
                     .clipShape(RoundedRectangle(cornerRadius: DSRadius.card))
                     .padding(.bottom, DSSpacing.sectionGap)
                 }

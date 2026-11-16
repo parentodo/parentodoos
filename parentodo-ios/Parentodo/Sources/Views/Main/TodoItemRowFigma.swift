@@ -91,14 +91,14 @@ struct TodoItemRowFigma: View {
         .padding(.leading, isSelectionMode ? HomeViewLayout.selectionCircleInset : 0)
         .padding(.horizontal, DSSpacing.screenMarginMd)
         .padding(.vertical, DSSpacing.componentPaddingYMd)
-        .background(Color.parentodoCardBg)
+        .background(DSColor.surfacePage)
     }
 
     // Figma: 24pt circle whose centre sits 42pt from the row's leading edge.
     private var selectionCircle: some View {
         ZStack {
             Circle()
-                .fill(isSelected ? Color.parentodoPink : Color.onboardingBorder)
+                .fill(isSelected ? DSColor.fillPrimary : DSColor.strokeCheckOff)
             if isSelected {
                 Image(systemName: "checkmark")
                     .parentodoFont(12, weight: .bold)
@@ -113,18 +113,18 @@ struct TodoItemRowFigma: View {
         HStack(spacing: DSSpacing.gapMd) {
             Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
                 .parentodoFont(22)
-                .foregroundColor(isCompleted ? .parentodoPinkDark : .gray.opacity(0.3))
+                .foregroundColor(isCompleted ? DSColor.fillPrimary : .gray.opacity(0.3))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: HomeViewLayout.compactTextSpacing) {
                 Text(displayTitle ?? todo.title)
                     .font(.zenMaru(16, relativeTo: .body))
-                    .foregroundColor(isCompleted ? Color.onboardingSecondaryText : Color.onboardingBodyText)
+                    .foregroundColor(isCompleted ? DSColor.inkSecondary : DSColor.inkBody)
                     .strikethrough(isCompleted)
                     .lineLimit(1)
                 if let name = memberName {
                     Text(name)
                         .font(.zenMaru(12, relativeTo: .callout))
-                        .foregroundColor(Color.onboardingSecondaryText)
+                        .foregroundColor(DSColor.inkSecondary)
                 }
                 intervalBadge
             }
@@ -188,7 +188,7 @@ private extension TodoItemRowFigma {
             onComplete: { onComplete?() },
             intervalStatus: intervalStatus
         )
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
         .transition(.opacity)
     }
 

@@ -21,12 +21,12 @@ struct ChildCountCard: View {
                 compactCard
             }
         }
-        .background(Color.onboardingSurfaceElevated)
+        .background(DSColor.surfacePage)
         .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.cardCornerRadius))
         .overlay(
             RoundedRectangle(cornerRadius: OnboardingLayout.cardCornerRadius)
                 .stroke(
-                    isSelected ? Color.onboardingSelectionBorder : .clear,
+                    isSelected ? DSColor.strokeSelection : .clear,
                     lineWidth: 2
                 )
         )
@@ -67,7 +67,7 @@ struct ChildCountCard: View {
     private var cardLabel: some View {
         Text(label)
             .font(.zenMaru(20, relativeTo: .title3))
-            .foregroundStyle(Color.onboardingPhotoInk)
+            .foregroundStyle(DSColor.inkOnPhoto)
             .multilineTextAlignment(.trailing)
             .fixedSize(horizontal: false, vertical: true)
     }

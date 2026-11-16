@@ -42,7 +42,7 @@ extension LayerConfig {
                 ruleID: "VIEW_TAP_GESTURE_OVER_CONTROLS",
                 message: "Put the tap gesture on a background layer instead of a subtree that renders controls.",
                 fix: """
-                Move .onTapGesture onto a background view (for example Color.parentodoBg.onTapGesture { } inside \
+                Move .onTapGesture onto a background view (for example DSColor.surfacePage.onTapGesture { } inside \
                 .background(...)). A gesture on the container also fires when a Button inside it is tapped, so the \
                 container reacts to a touch the user aimed at the control.
                 """

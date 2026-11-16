@@ -28,11 +28,11 @@ struct SettingDialogView: View {
             VStack(spacing: DialogMetrics.titleBodyGap) {
                 Text(title)
                     .font(DSFont.headingSm.swiftUIFont)
-                    .foregroundColor(.onboardingBodyText)
+                    .foregroundColor(DSColor.inkBody)
                     .multilineTextAlignment(.center)
                 Text(message)
                     .font(DSFont.bodyMd.swiftUIFont)
-                    .foregroundColor(.onboardingBodyText)
+                    .foregroundColor(DSColor.inkBody)
                     .multilineTextAlignment(.center)
             }
             actionButtons
@@ -42,7 +42,7 @@ struct SettingDialogView: View {
         .frame(width: DialogMetrics.surfaceWidth)
         .background(
             RoundedRectangle(cornerRadius: DialogMetrics.surfaceCornerRadius, style: .continuous)
-                .fill(Color.onboardingSurface)
+                .fill(DSColor.surfacePage)
         )
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
@@ -96,14 +96,14 @@ struct DialogButtonStyle: ButtonStyle {
     }
 
     private var backgroundColor: Color {
-        .onboardingFillMuted
+        DSColor.fillMuted
     }
 
     private var labelColor: Color {
         switch style {
-        case .primary: return .onboardingPrimaryActionForeground
-        case .secondary: return .onboardingBodyText
-        case .destructive: return .onboardingError
+        case .primary: return DSColor.inkOnPrimary
+        case .secondary: return DSColor.inkBody
+        case .destructive: return DSColor.inkAccent
         }
     }
 }

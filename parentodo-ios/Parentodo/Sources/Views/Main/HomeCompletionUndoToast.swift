@@ -51,11 +51,11 @@ struct CompletionUndoToast: View {
     private var undoButton: some View {
         Button(AppStrings.home("home.toast.undo", defaultValue: "Undo"), action: onUndo)
             .font(.callout.weight(.bold))
-            .foregroundColor(.parentodoPinkDark)
+            .foregroundColor(DSColor.inkAccent)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(minHeight: 44)
-            .background(Color.parentodoCardBg)
+            .background(DSColor.surfacePage)
             .clipShape(Capsule())
             .accessibilityLabel(AppStrings.home("home.toast.undo.accessibility", defaultValue: "Undo completion"))
             .accessibilityHint(

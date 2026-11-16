@@ -158,7 +158,7 @@ struct RescheduleHeaderView: View {
             }
             .padding(.horizontal, DSSpacing.screenMarginMd)
             .padding(.vertical, DSSpacing.componentPaddingYMd)
-            .background(Color.parentodoCardBg)
+            .background(DSColor.surfacePage)
         }
         .accessibilityIdentifier("home-reschedule-header")
         Divider().padding(.leading, DSSpacing.screenMarginMd)
@@ -174,17 +174,17 @@ struct TimeSectionHeader: View {
         HStack {
             Text(category.displayName)
                 .font(.zenMaru(14, relativeTo: .subheadline))
-                .foregroundColor(Color.onboardingBodyText)
+                .foregroundColor(DSColor.inkBody)
             if let dateLabel = category.dateLabel {
                 Text(dateLabel)
                     .font(.zenMaru(14, relativeTo: .subheadline))
-                    .foregroundColor(Color.onboardingMutedInk)
+                    .foregroundColor(DSColor.inkSecondary)
             }
             Spacer()
             Button(action: onAdd) {
                 Image(systemName: "plus.circle.fill")
                     .parentodoFont(22)
-                    .foregroundColor(isAddDisabled ? Color.onboardingBorder : Color(hex: 0xE64042))
+                    .foregroundColor(isAddDisabled ? DSColor.fillPrimaryDisabled : DSColor.fillPrimary)
             }
             .disabled(isAddDisabled)
             .accessibilityLabel(AppStrings.home("home.accessibility.add_todo", defaultValue: "Add todo"))
@@ -192,7 +192,7 @@ struct TimeSectionHeader: View {
         }
         .padding(.horizontal, DSSpacing.screenMarginMd)
         .padding(.vertical, HomeViewLayout.sectionVerticalInset)
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
         Divider().padding(.leading, DSSpacing.screenMarginMd)
     }
 }
@@ -208,7 +208,7 @@ struct HomeSelectionHeader: View {
         HStack(spacing: DSSpacing.gapSm) {
             Text(AppStrings.format("Home", "home.selection.selected_count", defaultValue: "%d selected", selectedCount))
             .font(.zenMaru(20, relativeTo: .title3))
-            .foregroundStyle(Color.onboardingHeadingText)
+            .foregroundStyle(DSColor.inkHeading)
             Spacer()
             selectionHeaderPill(
                 title: AppStrings.home("home.selection.select_all", defaultValue: "Select all"),
@@ -231,10 +231,10 @@ struct HomeSelectionHeader: View {
         Button(action: action) {
             Text(title)
                 .parentodoFont(12, weight: .medium)
-                .foregroundColor(Color.onboardingBodyText)
+                .foregroundColor(DSColor.inkBody)
                 .padding(.horizontal, DSSpacing.componentPaddingXSm)
                 .frame(height: DSControlHeight.chip)
-                .background(Capsule().fill(Color.onboardingFillMuted))
+                .background(Capsule().fill(DSColor.fillMuted))
                 .contentShape(Capsule())
         }
         .accessibilityLabel(title)
@@ -275,11 +275,11 @@ struct HomeSelectionActionBar: View {
                 .font(.zenMaru(16, relativeTo: .headline))
                 .foregroundStyle(
                     isDisabled
-                        ? Color.onboardingPrimaryActionDisabledForeground
-                        : Color.onboardingPrimaryActionForeground
+                        ? DSColor.inkSecondary
+                        : DSColor.inkOnPrimary
                 )
                 .frame(width: HomeViewLayout.selectionActionButtonWidth, height: DSControlHeight.field)
-                .background(isDisabled ? Color.onboardingBorder : Color.parentodoPink)
+                .background(isDisabled ? DSColor.fillPrimaryDisabled : DSColor.fillPrimary)
                 .clipShape(Capsule())
         }
         .disabled(isDisabled)

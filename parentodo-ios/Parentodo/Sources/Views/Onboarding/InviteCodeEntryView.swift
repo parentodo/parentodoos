@@ -55,7 +55,7 @@ struct InviteCodeEntryView: View {
                             )
                         )
                         .font(.zenMaruRegular(15, relativeTo: .body))
-                        .foregroundStyle(Color.onboardingSecondaryText)
+                        .foregroundStyle(DSColor.inkSecondary)
                         .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: OnboardingLayout.contentMaxWidth)
@@ -78,7 +78,7 @@ struct InviteCodeEntryView: View {
                             )
                         )
                         .font(.zenMaruRegular(14, relativeTo: .callout))
-                        .foregroundStyle(Color.onboardingSecondaryText)
+                        .foregroundStyle(DSColor.inkSecondary)
                     }
                 }
                 .frame(maxWidth: OnboardingLayout.contentMaxWidth)
@@ -89,7 +89,7 @@ struct InviteCodeEntryView: View {
             }
             .scrollDismissesKeyboard(.interactively)
         }
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
         .navigationBarBackButtonHidden()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             OnboardingBottomBar(
@@ -191,13 +191,13 @@ struct InviteCodeEntryView: View {
             .foregroundStyle(.primary)
             .frame(maxWidth: .infinity)
             .frame(minHeight: OnboardingLayout.controlMinHeight)
-            .background(Color.onboardingSurfaceElevated)
+            .background(DSColor.surfacePage)
             .overlay(
                 RoundedRectangle(cornerRadius: DSRadius.controlMd)
                     .stroke(
                         isCursor
-                            ? Color.onboardingSelectionBorder
-                            : Color.onboardingBorder,
+                            ? DSColor.strokeSelection
+                            : DSColor.strokeControl,
                         lineWidth: isCursor ? 2 : 1
                     )
             )

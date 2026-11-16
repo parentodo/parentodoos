@@ -42,7 +42,7 @@ struct NewEditView: View {
                     .padding(.top, DSSpacing.gapLg)
                     .padding(.bottom, 32)
                 }
-                .background(Color.onboardingSurface)
+                .background(DSColor.surfacePage)
 
                 DualBottomButtons(
                     backTitle: AppStrings.common("app.action.cancel", defaultValue: "Cancel"),
@@ -98,7 +98,7 @@ struct NewEditView: View {
             )
             Text(viewModel.lockedWindowText)
                 .font(.zenMaru(16, relativeTo: .body))
-                .foregroundColor(Color.onboardingBodyText)
+                .foregroundColor(DSColor.inkBody)
                 .accessibilityIdentifier("new-edit-locked-schedule")
         }
         .padding(.horizontal, DSSpacing.screenMarginFrame)
@@ -125,7 +125,7 @@ struct NewEditView: View {
             if viewModel.showTitleError {
                 Text(AppStrings.todos("new_edit.error.title_required", defaultValue: "Enter a title."))
                     .font(.zenMaru(12, relativeTo: .callout))
-                    .foregroundColor(Color.onboardingError)
+                    .foregroundColor(DSColor.inkAccent)
                     .padding(.horizontal, DSSpacing.screenMarginFrame)
                     .accessibilityIdentifier("new-edit-title-error")
             }

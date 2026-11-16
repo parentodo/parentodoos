@@ -13,7 +13,7 @@ struct InvitePromptView: View {
                 VStack(spacing: OnboardingLayout.sectionSpacing) {
                     Image(systemName: "envelope.open.fill")
                         .parentodoFont(56)
-                        .foregroundStyle(Color.onboardingPrimaryActionBackground)
+                        .foregroundStyle(DSColor.fillPrimary)
                         .accessibilityHidden(true)
 
                     VStack(spacing: DSSpacing.gapSm) {
@@ -36,7 +36,7 @@ struct InvitePromptView: View {
                             )
                         )
                         .font(.zenMaruRegular(15, relativeTo: .body))
-                        .foregroundStyle(Color.onboardingSecondaryText)
+                        .foregroundStyle(DSColor.inkSecondary)
                         .multilineTextAlignment(.center)
 
                         Text(
@@ -46,7 +46,7 @@ struct InvitePromptView: View {
                             )
                         )
                         .font(.zenMaruRegular(14, relativeTo: .callout))
-                        .foregroundStyle(Color.onboardingSecondaryText)
+                        .foregroundStyle(DSColor.inkSecondary)
                         .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: OnboardingLayout.contentMaxWidth)
@@ -76,9 +76,9 @@ struct InvitePromptView: View {
             .padding(.horizontal, OnboardingLayout.screenMargin)
             .padding(.top, DSSpacing.componentPaddingYSm)
             .padding(.bottom, DSSpacing.componentPaddingXLg)
-            .background(Color.onboardingSurface)
+            .background(DSColor.surfacePage)
         }
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
         .navigationBarBackButtonHidden()
     }
 }

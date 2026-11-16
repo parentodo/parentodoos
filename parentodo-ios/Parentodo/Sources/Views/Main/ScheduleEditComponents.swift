@@ -8,14 +8,14 @@ struct ScheduleStepperContent: View {
             ScheduleDateRangeCard(
                 title: AppStrings.guides("schedule.current", defaultValue: "Current"),
                 range: currentRange,
-                backgroundColor: Color.onboardingFillMuted
+                backgroundColor: DSColor.fillMuted
             )
             stepperRows
             if viewModel.hasStepperChanges {
                 ScheduleDateRangeCard(
                     range: shiftedRange,
                     subtitle: viewModel.deltaDescription,
-                    backgroundColor: Color.onboardingTagSurface
+                    backgroundColor: DSColor.fillTag
                 )
             }
             stepperActions
@@ -126,7 +126,7 @@ struct ScheduleStepperRow: View {
         .padding(.vertical, DSSpacing.gapXs)
         .background(
             RoundedRectangle(cornerRadius: DSRadius.controlMd)
-                .fill(emphasized ? Color.onboardingFillMuted : Color.clear)
+                .fill(emphasized ? DSColor.fillMuted : Color.clear)
         )
     }
 
@@ -142,7 +142,7 @@ struct ScheduleEditErrorText: View {
         if let message {
             Text(message)
                 .font(DSFont.bodySm.swiftUIFont)
-                .foregroundColor(Color.onboardingError)
+                .foregroundColor(DSColor.inkAccent)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
@@ -164,7 +164,7 @@ struct ScheduleStepperButton: View {
                 .frame(width: OnboardingLayout.touchTarget, height: OnboardingLayout.touchTarget)
                 .background(
                     RoundedRectangle(cornerRadius: DSRadius.controlSm)
-                        .fill(Color.onboardingFillMuted)
+                        .fill(DSColor.fillMuted)
                 )
                 .contentShape(RoundedRectangle(cornerRadius: DSRadius.controlSm))
         }
@@ -190,8 +190,8 @@ struct ScheduleSmallActionButton: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .foregroundColor(
                     variant == .filled
-                        ? Color.onboardingPrimaryActionForeground
-                        : Color.onboardingSecondaryText
+                        ? DSColor.inkOnPrimary
+                        : DSColor.inkSecondary
                 )
                 .frame(minHeight: OnboardingLayout.touchTarget)
                 .padding(.horizontal, DSSpacing.componentPaddingXSm)
@@ -205,9 +205,9 @@ struct ScheduleSmallActionButton: View {
     private var backgroundView: some View {
         switch variant {
         case .filled:
-            Capsule().fill(Color.onboardingPrimaryActionBackground)
+            Capsule().fill(DSColor.fillPrimary)
         case .outlined:
-            Capsule().strokeBorder(Color.onboardingControlBorder, lineWidth: 1)
+            Capsule().strokeBorder(DSColor.inkSecondary, lineWidth: 1)
         }
     }
 }

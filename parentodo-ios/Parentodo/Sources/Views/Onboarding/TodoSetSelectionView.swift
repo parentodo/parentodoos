@@ -49,7 +49,7 @@ struct GuideSelectionView: View {
                             )
                         )
                         .font(.zenMaru(20, relativeTo: .title3))
-                        .foregroundStyle(Color.onboardingHeadingText)
+                        .foregroundStyle(DSColor.inkHeading)
                         .accessibilityAddTraits(.isHeader)
 
                         Text(
@@ -59,15 +59,15 @@ struct GuideSelectionView: View {
                             )
                         )
                         .font(.zenMaru(14, relativeTo: .body))
-                        .foregroundStyle(Color.onboardingSecondaryText)
+                        .foregroundStyle(DSColor.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
 
                         Text(selectionSummary)
                             .font(.zenMaru(12, relativeTo: .callout))
                             .foregroundStyle(
                                 selectedGuideCount > 0
-                                    ? Color.onboardingBodyText
-                                    : Color.onboardingSecondaryText
+                                    ? DSColor.inkBody
+                                    : DSColor.inkSecondary
                             )
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("onboarding-guide-selection-summary")
@@ -104,7 +104,7 @@ struct GuideSelectionView: View {
                 .padding(.bottom, DSSpacing.gapXl)
             }
         }
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
         .navigationBarBackButtonHidden()
         .onAppear(perform: removeUnavailableSelections)
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -192,9 +192,9 @@ private extension GuideSelectionView {
             Button(action: onBack) {
                 Image(systemName: "chevron.left")
                     .font(.zenMaru(16, relativeTo: .body))
-                    .foregroundStyle(Color.onboardingBodyText)
+                    .foregroundStyle(DSColor.inkBody)
                     .frame(width: 32, height: 32)
-                    .background(Color.onboardingSurface)
+                    .background(DSColor.surfacePage)
                     .clipShape(Circle())
                     .frame(
                         width: OnboardingLayout.touchTarget,

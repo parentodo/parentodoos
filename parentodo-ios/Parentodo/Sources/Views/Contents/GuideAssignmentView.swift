@@ -85,13 +85,13 @@ private struct GuideAssignmentHeader: View {
         VStack(spacing: DSSpacing.gapSm) {
             Text(guide.displayTitle)
                 .font(.zenMaru(24, relativeTo: .title2))
-                .foregroundStyle(Color.onboardingBodyText)
+                .foregroundStyle(DSColor.inkBody)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: OnboardingLayout.contentMaxWidth)
 
             Text(guide.displaySubtitle)
                 .font(.zenMaru(16, relativeTo: .body))
-                .foregroundStyle(Color.onboardingBodyText)
+                .foregroundStyle(DSColor.inkBody)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: OnboardingLayout.contentMaxWidth)
         }
@@ -186,7 +186,7 @@ private struct GuideAssignmentActions: View {
                     .parentodoFont(16, weight: .semibold)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
-                    .background(isSaveEnabled ? Color.parentodoPink : Color.gray.opacity(0.3))
+                    .background(isSaveEnabled ? DSColor.fillPrimary : Color.gray.opacity(0.3))
                     .foregroundColor(.white)
                     .cornerRadius(DSRadius.controlMd)
             }
@@ -195,6 +195,6 @@ private struct GuideAssignmentActions: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, DSSpacing.componentPaddingYMd)
-        .background(Color.parentodoCardBg)
+        .background(DSColor.surfacePage)
     }
 }

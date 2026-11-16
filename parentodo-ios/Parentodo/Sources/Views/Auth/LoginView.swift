@@ -66,7 +66,7 @@ struct LoginView: View {
                     .resizable()
                     .scaledToFill()
             } else {
-                Color.parentodoWarmBg
+                DSColor.surfaceHero
             }
         }
         .ignoresSafeArea()
@@ -78,14 +78,14 @@ struct LoginView: View {
             Text(AppStrings.common("app.name", defaultValue: "ParenTodo"))
                 .font(.zenMaru(40, relativeTo: .largeTitle))
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .foregroundStyle(Color.onboardingHeroInk)
+                .foregroundStyle(DSColor.inkHero)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .accessibilityAddTraits(.isHeader)
 
             Text(AppStrings.auth("auth.sign_in.prompt", defaultValue: "Please sign in"))
                 .font(.zenMaruMedium(18, relativeTo: .title3))
-                .foregroundStyle(Color.onboardingHeroInk)
+                .foregroundStyle(DSColor.inkHero)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }

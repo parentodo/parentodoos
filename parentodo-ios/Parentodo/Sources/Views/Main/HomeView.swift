@@ -85,7 +85,7 @@ private extension HomeView {
             } else {
                 Text(AppStrings.home("home.title", defaultValue: "All Todos"))
                     .font(.zenMaru(20, relativeTo: .title3))
-                    .foregroundStyle(Color.onboardingHeadingText)
+                    .foregroundStyle(DSColor.inkHeading)
                 Spacer()
                 if store.hasVisibleHomeTodos {
                     Button {
@@ -93,7 +93,7 @@ private extension HomeView {
                     } label: {
                         Text(AppStrings.home("home.selection.enter", defaultValue: "Select"))
                             .font(.callout.weight(.medium))
-                            .foregroundColor(Color.onboardingBodyText)
+                            .foregroundColor(DSColor.inkBody)
                             .frame(minHeight: 44)
                             .contentShape(Rectangle())
                     }
@@ -107,7 +107,7 @@ private extension HomeView {
                         store.clearHomeFilters()
                     }
                     .font(.callout.weight(.medium))
-                    .foregroundColor(Color.onboardingBodyText)
+                    .foregroundColor(DSColor.inkBody)
                     .accessibilityLabel(
                         AppStrings.home("home.accessibility.clear_filters", defaultValue: "Clear todo filters")
                     )
@@ -118,7 +118,7 @@ private extension HomeView {
                 } label: {
                     Image(systemName: filterSystemImage)
                         .parentodoFont(22)
-                        .foregroundColor(Color.onboardingBodyText)
+                        .foregroundColor(DSColor.inkBody)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -131,7 +131,7 @@ private extension HomeView {
                 } label: {
                     Image(systemName: "plus.circle.fill")
                         .parentodoFont(22)
-                        .foregroundColor(Color.onboardingBodyText)
+                        .foregroundColor(DSColor.inkBody)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -142,7 +142,7 @@ private extension HomeView {
                 } label: {
                     Image(systemName: "archivebox")
                         .parentodoFont(22)
-                        .foregroundColor(Color.onboardingBodyText)
+                        .foregroundColor(DSColor.inkBody)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }

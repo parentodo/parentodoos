@@ -67,12 +67,12 @@ private struct SettingFamilyMemberRow: View {
             VStack(alignment: .leading, spacing: SettingSectionLayout.compactTextSpacing) {
                 Text(member.name)
                     .font(.zenMaru(16, relativeTo: .body))
-                    .foregroundColor(Color.onboardingHeadingText)
+                    .foregroundColor(DSColor.inkHeading)
                     .lineLimit(1)
                 if member.isArchived && !member.isParent {
                     Text(AppStrings.settings("settings.member.archived", defaultValue: "Archived"))
                         .font(.zenMaruRegular(12, relativeTo: .caption))
-                        .foregroundColor(Color.onboardingSecondaryText)
+                        .foregroundColor(DSColor.inkSecondary)
                 }
             }
 
@@ -186,11 +186,11 @@ struct SettingActiveGuidesSection: View {
                         VStack(alignment: .leading, spacing: SettingSectionLayout.compactTextSpacing) {
                             Text(row.title)
                                 .font(.zenMaru(16, relativeTo: .body))
-                                .foregroundColor(Color.onboardingHeadingText)
+                                .foregroundColor(DSColor.inkHeading)
                                 .lineLimit(1)
                             Text(row.subjectSummary)
                                 .font(.zenMaruRegular(12, relativeTo: .caption))
-                                .foregroundColor(Color.onboardingSecondaryText)
+                                .foregroundColor(DSColor.inkSecondary)
                                 .lineLimit(1)
                         }
 

@@ -67,7 +67,7 @@ struct TutorialView: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             bottomButtons
         }
@@ -100,8 +100,8 @@ struct TutorialView: View {
         .font(.zenMaru(20, relativeTo: .title3))
         .foregroundStyle(
             currentTutorialPage.type == .introText
-                ? Color.onboardingPrimaryActionBackground
-                : Color.onboardingHeadingText
+                ? DSColor.fillPrimary
+                : DSColor.inkHeading
         )
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)

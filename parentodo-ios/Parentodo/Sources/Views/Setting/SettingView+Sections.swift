@@ -41,7 +41,7 @@ extension SettingView {
             .padding(.horizontal, DSSpacing.screenMarginFrame)
             .padding(.bottom, DSSpacing.gapXl)
         }
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
     }
 
     private var activeGuideRows: [SettingViewModel.GuidePresentationRow] {
@@ -63,7 +63,7 @@ extension SettingView {
 
                     Text(AppStrings.settings("settings.premium_plan", defaultValue: "Premium Plan (Ad-Free)"))
                         .font(.zenMaru(16, relativeTo: .body))
-                        .foregroundColor(Color.onboardingHeadingText)
+                        .foregroundColor(DSColor.inkHeading)
 
                     Spacer()
                 }
@@ -82,7 +82,7 @@ extension SettingView {
                     HStack {
                         Text(AppStrings.settings("settings.backup.title", defaultValue: "Backup"))
                             .font(.zenMaru(16, relativeTo: .body))
-                            .foregroundColor(Color.onboardingHeadingText)
+                            .foregroundColor(DSColor.inkHeading)
                         Spacer()
                     }
                     .frame(height: DSControlHeight.row)
@@ -105,7 +105,7 @@ extension SettingView {
                     HStack(spacing: DSSpacing.gapMd) {
                         Image(systemName: "bell.badge")
                             .parentodoFont(16)
-                            .foregroundColor(Color.onboardingHeadingText)
+                            .foregroundColor(DSColor.inkHeading)
                         Text(
                             AppStrings.settings(
                                 "settings.debug.scheduled_notifications",
@@ -113,7 +113,7 @@ extension SettingView {
                             )
                         )
                         .font(.zenMaru(16, relativeTo: .body))
-                        .foregroundColor(Color.onboardingHeadingText)
+                        .foregroundColor(DSColor.inkHeading)
                     }
                     .frame(height: DSControlHeight.row)
                 }
@@ -135,7 +135,7 @@ extension SettingView {
                         HStack {
                             Text(AppStrings.settings("settings.logout.title", defaultValue: "Log Out"))
                                 .font(.zenMaru(16, relativeTo: .body))
-                                .foregroundColor(Color.onboardingError)
+                                .foregroundColor(DSColor.inkAccent)
                             Spacer()
                         }
                         .frame(height: DSControlHeight.row)

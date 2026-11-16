@@ -19,7 +19,7 @@ struct OnboardingSavingView: View {
             VStack(spacing: DSSpacing.gapXl) {
                 ProgressView()
                     .controlSize(.large)
-                    .tint(Color.onboardingPrimaryActionBackground)
+                    .tint(DSColor.fillPrimary)
                     .accessibilityLabel(
                         AppStrings.onboarding("onboarding.state.progress", defaultValue: "Saving your family")
                     )
@@ -44,7 +44,7 @@ struct OnboardingSavingView: View {
                             )
                     )
                     .font(.zenMaruRegular(15, relativeTo: .body))
-                    .foregroundStyle(Color.onboardingSecondaryText)
+                    .foregroundStyle(DSColor.inkSecondary)
                     .multilineTextAlignment(.center)
                 }
             }
@@ -54,7 +54,7 @@ struct OnboardingSavingView: View {
             Spacer()
         }
         .padding(.horizontal, OnboardingLayout.screenMargin)
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
         .accessibilityElement(children: .contain)
     }
 }
@@ -71,7 +71,7 @@ struct OnboardingCompletionView: View {
                 VStack(spacing: DSSpacing.gapXl) {
                     Image(systemName: "checkmark.circle.fill")
                         .parentodoFont(64)
-                        .foregroundStyle(Color.onboardingPrimaryActionBackground)
+                        .foregroundStyle(DSColor.fillPrimary)
                         .accessibilityHidden(true)
 
                     VStack(spacing: DSSpacing.gapSm) {
@@ -94,7 +94,7 @@ struct OnboardingCompletionView: View {
                                 )
                         )
                         .font(.zenMaruRegular(15, relativeTo: .body))
-                        .foregroundStyle(Color.onboardingSecondaryText)
+                        .foregroundStyle(DSColor.inkSecondary)
                         .multilineTextAlignment(.center)
 
                         Text(
@@ -106,7 +106,7 @@ struct OnboardingCompletionView: View {
                             )
                         )
                         .font(.zenMaruMedium(15, relativeTo: .body))
-                        .foregroundStyle(Color.onboardingPrimaryActionBackground)
+                        .foregroundStyle(DSColor.fillPrimary)
                         .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: OnboardingLayout.contentMaxWidth)
@@ -122,6 +122,6 @@ struct OnboardingCompletionView: View {
                 action: onContinue
             )
         }
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
     }
 }

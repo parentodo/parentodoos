@@ -6,14 +6,14 @@ private struct LoginFieldChrome: ViewModifier {
     func body(content: Content) -> some View {
         content
             .font(.zenMaruRegular(16, relativeTo: .body))
-            .foregroundStyle(Color.onboardingHeadingText)
+            .foregroundStyle(DSColor.inkHeading)
             .padding(.horizontal, DSSpacing.componentPaddingXMd)
             .padding(.vertical, 14)
             .frame(minHeight: DSControlHeight.field)
             .background(Color.white, in: RoundedRectangle(cornerRadius: DSRadius.controlMd))
             .overlay {
                 RoundedRectangle(cornerRadius: DSRadius.controlMd)
-                    .strokeBorder(Color.onboardingBorder, lineWidth: 1)
+                    .strokeBorder(DSColor.strokeControl, lineWidth: 1)
                     .allowsHitTesting(false)
             }
     }
@@ -64,8 +64,8 @@ struct LoginPrimaryButton: View {
                 .minimumScaleFactor(0.7)
                 .foregroundStyle(
                     isEnabled
-                        ? Color.onboardingPrimaryActionForeground
-                        : Color.onboardingPrimaryActionDisabledForeground
+                        ? DSColor.inkOnPrimary
+                        : DSColor.inkSecondary
                 )
                 .padding(.horizontal, DSSpacing.componentPaddingXMd)
                 .padding(.vertical, 14)
@@ -73,8 +73,8 @@ struct LoginPrimaryButton: View {
                 .frame(minHeight: DSControlHeight.field)
                 .background(
                     isEnabled
-                        ? Color.onboardingPrimaryActionBackground
-                        : Color.onboardingBorder,
+                        ? DSColor.fillPrimary
+                        : DSColor.fillPrimaryDisabled,
                     in: Capsule()
                 )
         }
@@ -101,7 +101,7 @@ struct LoginTextButton: View {
         Button(action: action) {
             Text(title)
                 .font(.zenMaruMedium(14, relativeTo: .footnote))
-                .foregroundStyle(Color.onboardingHeadingText)
+                .foregroundStyle(DSColor.inkHeading)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 44)
         }
@@ -147,12 +147,12 @@ struct EmailWaitingView: View {
             VStack(spacing: DSSpacing.gapSm) {
                 Image(systemName: "envelope.badge")
                     .parentodoFont(40)
-                    .foregroundStyle(Color.onboardingHeadingText)
+                    .foregroundStyle(DSColor.inkHeading)
                     .accessibilityHidden(true)
 
                 Text(AppStrings.auth("auth.email.check", defaultValue: "Check your email"))
                     .font(.zenMaru(20, relativeTo: .title3))
-                    .foregroundStyle(Color.onboardingHeadingText)
+                    .foregroundStyle(DSColor.inkHeading)
                     .multilineTextAlignment(.center)
 
                 Text(
@@ -162,7 +162,7 @@ struct EmailWaitingView: View {
                     )
                 )
                 .font(.zenMaruRegular(14, relativeTo: .footnote))
-                .foregroundStyle(Color.onboardingBodyText)
+                .foregroundStyle(DSColor.inkBody)
                 .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)

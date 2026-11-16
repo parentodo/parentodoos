@@ -18,11 +18,11 @@ struct SortSettingsView: View {
                             HStack {
                                 Text(option.localizedTitle)
                                     .font(.zenMaru(16, relativeTo: .body))
-                                    .foregroundColor(Color.onboardingHeadingText)
+                                    .foregroundColor(DSColor.inkHeading)
                                 Spacer()
                                 if option.key == selectedSortKey {
                                     Image(systemName: "checkmark")
-                                        .foregroundColor(.parentodoPinkDark)
+                                        .foregroundColor(DSColor.fillPrimary)
                                 }
                             }
                             .contentShape(Rectangle())
@@ -36,7 +36,7 @@ struct SortSettingsView: View {
             )
             .padding(.horizontal, DSSpacing.screenMarginFrame)
         }
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
         .navigationTitle(AppStrings.settings("settings.sort.title", defaultValue: "Sort Order"))
     }
 }

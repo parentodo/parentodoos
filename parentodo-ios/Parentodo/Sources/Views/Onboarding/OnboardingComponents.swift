@@ -53,8 +53,8 @@ struct OnboardingHeader: View {
                     }
                     .foregroundStyle(
                         isBackDisabled
-                            ? Color.onboardingPrimaryActionDisabledForeground
-                            : Color.onboardingPrimaryActionBackground
+                            ? DSColor.inkSecondary
+                            : DSColor.fillPrimary
                     )
                     .frame(minWidth: OnboardingLayout.touchTarget, minHeight: OnboardingLayout.touchTarget)
                     .disabled(isBackDisabled)
@@ -77,24 +77,24 @@ struct OnboardingHeader: View {
 
                 Text(stage.progressText)
                     .font(.zenMaruMedium(13, relativeTo: .subheadline))
-                    .foregroundStyle(Color.onboardingSecondaryText)
+                    .foregroundStyle(DSColor.inkSecondary)
                     .accessibilityLabel(stage.progressText)
             }
 
             ProgressView(value: Double(stage.rawValue), total: Double(OnboardingStage.totalCount))
-                .tint(Color.onboardingPrimaryActionBackground)
+                .tint(DSColor.fillPrimary)
                 .accessibilityHidden(true)
 
             Text(stage.title)
                 .font(.zenMaruMedium(13, relativeTo: .subheadline))
-                .foregroundStyle(Color.onboardingSecondaryText)
+                .foregroundStyle(DSColor.inkSecondary)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .accessibilityAddTraits(.isHeader)
         }
         .padding(.horizontal, OnboardingLayout.screenMargin)
         .padding(.top, OnboardingLayout.headerTopPadding)
         .padding(.bottom, OnboardingLayout.headerBottomPadding)
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
     }
 }
 
@@ -114,7 +114,7 @@ struct OnboardingPrimaryActionButton: View {
                 if isLoading {
                     ProgressView()
                         .controlSize(.small)
-                        .tint(Color.onboardingPrimaryActionForeground)
+                        .tint(DSColor.inkOnPrimary)
                 }
                 Text(title)
                     .font(.zenMaru(16, relativeTo: .headline))
@@ -126,13 +126,13 @@ struct OnboardingPrimaryActionButton: View {
             .padding(.vertical, DSSpacing.componentPaddingYSm)
             .foregroundStyle(
                 isDisabled
-                    ? Color.onboardingPrimaryActionDisabledForeground
-                    : Color.onboardingPrimaryActionForeground
+                    ? DSColor.inkSecondary
+                    : DSColor.inkOnPrimary
             )
             .background(
                 isDisabled
-                    ? Color.onboardingPrimaryActionDisabledBackground
-                    : Color.onboardingPrimaryActionBackground
+                    ? DSColor.fillPrimaryDisabled
+                    : DSColor.fillPrimary
             )
             .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius))
         }
@@ -167,7 +167,7 @@ struct OnboardingBottomBar: View {
         .padding(.horizontal, OnboardingLayout.screenMargin)
         .padding(.top, DSSpacing.componentPaddingYSm)
         .padding(.bottom, DSSpacing.componentPaddingXLg)
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
     }
 }
 
@@ -191,11 +191,11 @@ struct OnboardingSecondaryActionButton: View {
             .frame(minHeight: OnboardingLayout.touchTarget)
             .padding(.horizontal, DSSpacing.componentPaddingXSm)
             .padding(.vertical, DSSpacing.gapSm)
-            .foregroundStyle(Color.onboardingPrimaryActionBackground)
-            .background(Color.onboardingSurface)
+            .foregroundStyle(DSColor.fillPrimary)
+            .background(DSColor.surfacePage)
             .overlay(
                 RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius)
-                    .stroke(Color.onboardingSelectionBorder, lineWidth: 1)
+                    .stroke(DSColor.strokeSelection, lineWidth: 1)
             )
             .clipShape(RoundedRectangle(cornerRadius: OnboardingLayout.buttonCornerRadius))
         }
@@ -228,7 +228,7 @@ struct OnboardingInlineError: View {
         } icon: {
             Image(systemName: "exclamationmark.circle.fill")
         }
-        .foregroundStyle(Color.onboardingError)
+        .foregroundStyle(DSColor.inkAccent)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier(identifier)
         .accessibilityElement(children: .ignore)

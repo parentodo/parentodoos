@@ -28,17 +28,11 @@ struct MainTabView: View {
     private static func configureTabBarAppearance() {
         let appearance = UITabBarAppearance()
         appearance.configureWithOpaqueBackground()
-        appearance.backgroundColor = UIColor { traits in
-            traits.userInterfaceStyle == .dark ? UIColor(hex: 0x1E1A18) : UIColor(hex: 0xFFF7F6)
-        }
+        appearance.backgroundColor = UIColor(DSColor.surfacePage)
         appearance.shadowColor = .clear
 
-        let idle = UIColor { traits in
-            traits.userInterfaceStyle == .dark ? UIColor(hex: 0xC9BEB8) : UIColor(hex: 0x7D6E6A)
-        }
-        let active = UIColor { traits in
-            traits.userInterfaceStyle == .dark ? UIColor(hex: 0xFF9A9A) : UIColor(hex: 0xE64042)
-        }
+        let idle = UIColor(DSColor.inkBody)
+        let active = UIColor(DSColor.fillPrimary)
 
         let item = appearance.stackedLayoutAppearance
         item.normal.iconColor = idle
@@ -109,7 +103,7 @@ struct MainTabView: View {
                 }
                 .tag(MainTab.setting)
         }
-        .tint(Color(hex: 0xE64042))
+        .tint(DSColor.fillPrimary)
         .analyticsScreen(selectedTab) { AnalyticsScreen(tab: $0) }
         .onChange(of: notificationInbox.readyIntent, initial: true) { _, intent in
             guard intent != nil else { return }

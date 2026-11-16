@@ -28,14 +28,14 @@ struct FormPillTextField: View {
             NewEditSectionLabel(title: label)
             TextField(placeholder, text: $text)
                 .font(.zenMaru(16, relativeTo: .body))
-                .foregroundColor(Color.onboardingHeadingText)
+                .foregroundColor(DSColor.inkHeading)
                 .focused(focus)
                 .padding(.horizontal, DSSpacing.componentPaddingXSm)
                 .frame(height: DSControlHeight.field)
                 .background(
                     RoundedRectangle(cornerRadius: DSRadius.controlLg)
                         .stroke(
-                            showsError ? Color.onboardingError : Color.onboardingBorder,
+                            showsError ? DSColor.inkAccent : DSColor.strokeControl,
                             lineWidth: showsError ? 2 : 1
                         )
                 )
@@ -57,13 +57,13 @@ struct FormPillTextEditor: View {
             NewEditSectionLabel(title: label)
             TextEditor(text: $text)
                 .font(.zenMaru(16, relativeTo: .body))
-                .foregroundColor(Color.onboardingHeadingText)
+                .foregroundColor(DSColor.inkHeading)
                 .scrollContentBackground(.hidden)
                 .frame(minHeight: 120)
                 .padding(.horizontal, DSSpacing.componentPaddingXSm)
                 .background(
                     RoundedRectangle(cornerRadius: DSRadius.controlLg)
-                        .stroke(Color.onboardingBorder, lineWidth: 1)
+                        .stroke(DSColor.strokeControl, lineWidth: 1)
                 )
                 .padding(.horizontal, DSSpacing.screenMarginFrame)
                 .accessibilityIdentifier(identifier)

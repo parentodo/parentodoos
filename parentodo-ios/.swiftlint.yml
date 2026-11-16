@@ -217,6 +217,19 @@ custom_rules:
     severity: warning
 
   # ---------------------------------------------------------------------------
+  # Style: Views take colors from DSColor roles, never raw hex
+  # ---------------------------------------------------------------------------
+  no_raw_hex_color_in_views:
+    name: "No Color(hex:) / UIColor(hex:) in Views"
+    regex: '\b(UI)?Color\(hex:'
+    message: |
+      [LINT:NO_RAW_HEX_COLOR] Use a DSColor role from tokens/tokens.json.
+      Fix: add the role to tokens/tokens.json, run 'node scripts/tools/generate-tokens.js', then use DSColor.<role>.
+      Why: tokens.json is the single color path; a hex literal in a View drifts from Figma.
+    severity: error
+    included: ".*Views/.*\\.swift$"
+
+  # ---------------------------------------------------------------------------
   # Style: No magic numbers (except common constants)
   # ---------------------------------------------------------------------------
   no_magic_number_in_view:

@@ -29,14 +29,14 @@ private struct ChipStyleModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .foregroundColor(
-                isSelected ? .white : .primary.opacity(0.7)
+                isSelected ? DSColor.inkOnPrimary : .primary.opacity(0.7)
             )
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .background(
                 Capsule().fill(
                     isSelected
-                        ? Color.parentodoPinkDark : Color.parentodoCardBg
+                        ? DSColor.fillPrimary : DSColor.surfacePage
                 )
             )
             .overlay(

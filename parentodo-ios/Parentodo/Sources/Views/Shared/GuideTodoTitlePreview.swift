@@ -31,20 +31,20 @@ struct GuideTodoTitlePreview: View {
 
             bottomActions
         }
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
     }
 
     private var header: some View {
         VStack(spacing: DSSpacing.gapSm) {
             Text(guide.displayTitle)
                 .font(.zenMaru(24, relativeTo: .title2))
-                .foregroundStyle(Color.onboardingBodyText)
+                .foregroundStyle(DSColor.inkBody)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: OnboardingLayout.contentMaxWidth)
 
             Text(guide.displaySubtitle)
                 .font(.zenMaru(16, relativeTo: .body))
-                .foregroundStyle(Color.onboardingBodyText)
+                .foregroundStyle(DSColor.inkBody)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: OnboardingLayout.contentMaxWidth)
 
@@ -56,7 +56,7 @@ struct GuideTodoTitlePreview: View {
                 )
             )
             .font(.zenMaru(14, relativeTo: .callout))
-            .foregroundStyle(Color.onboardingSecondaryText)
+            .foregroundStyle(DSColor.inkSecondary)
         }
     }
 
@@ -73,7 +73,7 @@ struct GuideTodoTitlePreview: View {
                     HStack(alignment: .top, spacing: DSSpacing.gapMd) {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.body)
-                            .foregroundStyle(Color.onboardingPrimaryActionBackground)
+                            .foregroundStyle(DSColor.fillPrimary)
                             .padding(.top, 1)
 
                         Text(item.displayTitle)
@@ -91,11 +91,11 @@ struct GuideTodoTitlePreview: View {
             .padding(.horizontal, DSSpacing.componentPaddingXMd)
             .background(
                 RoundedRectangle(cornerRadius: DSRadius.surfaceMd)
-                    .fill(Color.onboardingSurfaceElevated)
+                    .fill(DSColor.surfacePage)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: DSRadius.surfaceMd)
-                    .stroke(Color.onboardingBorder, lineWidth: 1)
+                    .stroke(DSColor.strokeControl, lineWidth: 1)
             )
         }
     }
@@ -110,8 +110,8 @@ struct GuideTodoTitlePreview: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: DSControlHeight.field)
-                    .background(Color.onboardingFillMuted)
-                    .foregroundStyle(Color.onboardingBodyText)
+                    .background(DSColor.fillMuted)
+                    .foregroundStyle(DSColor.inkBody)
                     .clipShape(Capsule())
             }
             .accessibilityIdentifier(closeIdentifier ?? "guide-todo-preview-close")
@@ -125,8 +125,8 @@ struct GuideTodoTitlePreview: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: DSControlHeight.field)
-                        .background(Color.onboardingPrimaryActionBackground)
-                        .foregroundStyle(Color.onboardingPrimaryActionForeground)
+                        .background(DSColor.fillPrimary)
+                        .foregroundStyle(DSColor.inkOnPrimary)
                         .clipShape(Capsule())
                 }
                 .accessibilityIdentifier(primaryIdentifier ?? "guide-todo-preview-primary")
@@ -134,7 +134,7 @@ struct GuideTodoTitlePreview: View {
         }
         .padding(.horizontal, OnboardingLayout.screenMargin)
         .padding(.vertical, DSSpacing.gapSm)
-        .background(Color.onboardingSurface)
+        .background(DSColor.surfacePage)
     }
 }
 
@@ -170,8 +170,8 @@ struct GuideHeroImage: View {
                     .overlay(
                         LinearGradient(
                             colors: [
-                                Color.onboardingCream.opacity(0.35),
-                                Color.onboardingSurface.opacity(0.9)
+                                DSColor.fillCream.opacity(0.35),
+                                DSColor.surfacePage.opacity(0.9)
                             ],
                             startPoint: .top,
                             endPoint: .bottom
@@ -181,9 +181,9 @@ struct GuideHeroImage: View {
                 Button(action: onBack) {
                     Image(systemName: "chevron.left")
                         .font(.zenMaru(16, relativeTo: .body))
-                        .foregroundStyle(Color.onboardingBodyText)
+                        .foregroundStyle(DSColor.inkBody)
                         .frame(width: DSControlHeight.iconButton, height: DSControlHeight.iconButton)
-                        .background(Circle().fill(Color.onboardingSurface))
+                        .background(Circle().fill(DSColor.surfacePage))
                 }
                 .accessibilityLabel(
                     AppStrings.common("app.action.close", defaultValue: "Close")

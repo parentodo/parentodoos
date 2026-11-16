@@ -10,7 +10,7 @@ struct StatusView: View {
                 // Inline title (Figma: ~20pt, not iOS large NavigationTitle)
                 Text(AppStrings.home("status.title", defaultValue: "Completion Status"))
                     .font(.zenMaru(20, relativeTo: .title3))
-                    .foregroundColor(Color.onboardingHeadingText)
+                    .foregroundColor(DSColor.inkHeading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 24)
                     .padding(.top, 8)
@@ -25,14 +25,14 @@ struct StatusView: View {
                                 .font(.zenMaru(14, relativeTo: .subheadline))
                                 .foregroundColor(
                                     selectedPeriod == period
-                                        ? Color.onboardingHeadingText
-                                        : Color.onboardingSecondaryText
+                                        ? DSColor.inkHeading
+                                        : DSColor.inkSecondary
                                 )
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)
                                 .background(
                                     Capsule()
-                                        .fill(selectedPeriod == period ? Color.onboardingFillMuted : Color.clear)
+                                        .fill(selectedPeriod == period ? DSColor.fillMuted : Color.clear)
                                 )
                         }
                         .accessibilityIdentifier(
@@ -50,13 +50,13 @@ struct StatusView: View {
 
                         Circle()
                             .trim(from: 0, to: store.completionRatio(for: selectedPeriod))
-                            .stroke(Color(hex: 0xE64042), style: StrokeStyle(lineWidth: 12, lineCap: .round))
+                            .stroke(DSColor.fillPrimary, style: StrokeStyle(lineWidth: 12, lineCap: .round))
                             .frame(width: 140, height: 140)
                             .rotationEffect(.degrees(-90))
 
                         Text("\(store.completionPercentage(for: selectedPeriod))%")
                             .font(.zenMaru(48, relativeTo: .largeTitle))
-                            .foregroundColor(Color.onboardingHeadingText)
+                            .foregroundColor(DSColor.inkHeading)
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(
@@ -72,7 +72,7 @@ struct StatusView: View {
 
                     Text(AppStrings.home("status.encouragement", defaultValue: "You're doing great!"))
                         .parentodoFont(14, weight: .medium)
-                        .foregroundColor(.parentodoTextSecondary)
+                        .foregroundColor(DSColor.inkSecondary)
                 }
 
                 // Stats rows
@@ -126,7 +126,7 @@ struct StatusView: View {
             }
             .padding(.bottom, 32)
         }
-        .background(Color.parentodoBg)
+        .background(DSColor.surfacePage)
     }
 
     private func memberStatIdentifier(_ subject: StatSubject) -> String {
@@ -151,13 +151,13 @@ private struct GuideStatRow: View {
 
             Text(guide.displayTitle)
                 .parentodoFont(15)
-                .foregroundColor(.parentodoText)
+                .foregroundColor(DSColor.inkHeading)
 
             Spacer()
 
             Text("\(stat.completed)/\(stat.total)")
                 .parentodoFont(14)
-                .foregroundColor(.parentodoTextSecondary)
+                .foregroundColor(DSColor.inkSecondary)
                 .accessibilityIdentifier("status-guide-value-\(guide.id)")
         }
         .padding(.vertical, 10)
@@ -176,11 +176,11 @@ struct StatRow: View {
         HStack {
             Text(label)
                 .parentodoFont(15)
-                .foregroundColor(.parentodoText)
+                .foregroundColor(DSColor.inkHeading)
             Spacer()
             Text(value)
                 .parentodoFont(15)
-                .foregroundColor(.parentodoTextSecondary)
+                .foregroundColor(DSColor.inkSecondary)
                 .accessibilityIdentifier(identifier)
         }
         .padding(.horizontal, 16)
@@ -210,11 +210,11 @@ struct MemberStatRow: View {
                 HStack {
                     Text(name)
                         .parentodoFont(15, weight: .medium)
-                        .foregroundColor(.parentodoText)
+                        .foregroundColor(DSColor.inkHeading)
                     Spacer()
                     Text("\(completed)/\(total)")
                         .parentodoFont(14)
-                        .foregroundColor(.parentodoTextSecondary)
+                        .foregroundColor(DSColor.inkSecondary)
                         .accessibilityIdentifier(identifier)
                 }
 
@@ -226,7 +226,7 @@ struct MemberStatRow: View {
                             .frame(height: 8)
 
                         RoundedRectangle(cornerRadius: 4)
-                            .fill(Color.parentodoPinkDark)
+                            .fill(DSColor.fillPrimary)
                             .frame(width: geo.size.width * progress, height: 8)
                     }
                 }
