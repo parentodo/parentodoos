@@ -136,10 +136,10 @@ private struct FamilyCard: View {
                             .frame(width: 72, height: 72)
                     }
                 }
-                Text(AppStrings.todos("new_edit.subject.family", defaultValue: "Family"))
+                Text(AppStrings.todos("newedit.subject.family", defaultValue: "Family"))
                     .parentodoFont(13, weight: .medium)
                     .foregroundColor(.primary)
-                Text(isSelected ? "Remove" : "Select")
+                Text(subjectBadgeTitle(isSelected: isSelected))
                     .parentodoFont(11, weight: .medium)
                     .foregroundColor(isSelected ? .white : .parentodoPinkDark)
                     .padding(.horizontal, 12)
@@ -196,7 +196,7 @@ private struct ChildAvatarCard: View {
     }
 
     private var selectionBadge: some View {
-        Text(isSelected ? "Remove" : "Select")
+        Text(subjectBadgeTitle(isSelected: isSelected))
             .parentodoFont(11, weight: .medium)
             .foregroundColor(isSelected ? .white : .parentodoPinkDark)
             .padding(.horizontal, 12)
@@ -209,4 +209,10 @@ private struct ChildAvatarCard: View {
                 )
             )
     }
+}
+
+private func subjectBadgeTitle(isSelected: Bool) -> String {
+    isSelected
+        ? AppStrings.todos("newedit.subject.remove", defaultValue: "Remove")
+        : AppStrings.todos("newedit.subject.select", defaultValue: "Select")
 }

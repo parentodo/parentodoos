@@ -622,6 +622,29 @@
         }
       }
     },
+    "settings.leave.unavailable": {
+      "comment": "Leaving the family failed because family information could not be loaded.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Family information could not be loaded. Try again shortly."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家族情報を読み込めませんでした。しばらくしてからもう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가족 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."
+          }
+        }
+      }
+    },
     "settings.lifecycle.error": {
       "comment": "Settings lifecycle error alert title.",
       "localizations": {
@@ -1009,6 +1032,98 @@
           "stringUnit": {
             "state": "translated",
             "value": "대기 중인 작업을 확인하지 못했습니다. 작업을 취소하고 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "settings.period_display.edit": {
+      "comment": "Starts editing the period display order.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編集"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "편집"
+          }
+        }
+      }
+    },
+    "settings.period_display.move_down": {
+      "comment": "Accessibility label of the move-down arrow.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move down"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下へ移動"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아래로 이동"
+          }
+        }
+      }
+    },
+    "settings.period_display.move_up": {
+      "comment": "Accessibility label of the move-up arrow.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move up"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上へ移動"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "위로 이동"
+          }
+        }
+      }
+    },
+    "settings.period_display.save": {
+      "comment": "Saves the period display order.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장"
           }
         }
       }

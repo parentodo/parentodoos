@@ -102,8 +102,8 @@ struct BottomActionButton: View {
 // MARK: - Dual Bottom Buttons (Back + Next)
 
 struct DualBottomButtons: View {
-    var backTitle: String = "Back"
-    var nextTitle: String = "Next"
+    var backTitle: String
+    var nextTitle: String
     var backIdentifier: String = "dual-back"
     var nextIdentifier: String = "dual-next"
     var backDisabled: Bool = false

@@ -14,7 +14,7 @@ struct SharedComponentsRenderTests {
 
     @Test("DualBottomButtons renders")
     @MainActor func dualBottomButtons() {
-        let view = DualBottomButtons(onBack: {}, onNext: {})
+        let view = DualBottomButtons(backTitle: "Back", nextTitle: "Next", onBack: {}, onNext: {})
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }
