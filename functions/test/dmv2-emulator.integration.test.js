@@ -894,13 +894,13 @@ test("non-first chain shift uses chronological scope, preserves predecessor, and
   const targetId = id("target");
   const laterId = id("later");
   await seedTodo(familyRef, predecessorId, {
-    subscription_id: subscriptionId, window_start: "2026-07-01", window_end: "2026-07-01", sort_order: 10,
+    subscription_id: subscriptionId, window_start: "2026-07-01", window_end: "2026-07-01", sort_order: 10, shift_intent: { kind: "none" },
   });
   const target = await seedTodo(familyRef, targetId, {
-  subscription_id: subscriptionId, window_start: "2026-07-08", window_end: "2026-07-08", sort_order: 20,
+    subscription_id: subscriptionId, window_start: "2026-07-08", window_end: "2026-07-08", sort_order: 20, shift_intent: { kind: "none" },
   });
   const later = await seedTodo(familyRef, laterId, {
-  subscription_id: subscriptionId, window_start: "2026-07-15", window_end: "2026-07-15", sort_order: 30,
+    subscription_id: subscriptionId, window_start: "2026-07-15", window_end: "2026-07-15", sort_order: 30, shift_intent: { kind: "none" },
   });
   const intent = { kind: "relativeOffset", offset: { year: 0, month: 0, week_of_year: 1, day: 0 } };
   const expected = { [targetId]: iso(target.updated_at), [laterId]: iso(later.updated_at) };
