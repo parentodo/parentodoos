@@ -6,12 +6,14 @@ valid_udid() {
 }
 
 choose_simulator() {
-  local claimed="${1:-}" listing
+  local claimed="${1:-}" listing busy
+  # A kept-booted device may be in use by a unit run that holds no slot; its live xcodebuild claims it too.
+  busy="$(ps -ww -axo command= 2>/dev/null | grep -E '(^|[[:space:]/])xcodebuild([[:space:]]|$)' | grep -Eo 'id=[0-9A-Fa-f-]{36}' | cut -c4- | tr '\n' ' ' || true)"
   listing="$(xcrun simctl list devices available --json 2>/dev/null || true)"
   if [ -z "$listing" ]; then
     return 1
   fi
-  printf '%s' "$listing" | BUILD_SLOT_CLAIMED_SIMS="$claimed" node -e '
+  printf '%s' "$listing" | BUILD_SLOT_CLAIMED_SIMS="$claimed $busy" node -e '
 const chunks = [];
 process.stdin.on("data", (chunk) => chunks.push(chunk));
 process.stdin.on("end", () => {
