@@ -76,16 +76,14 @@ struct LoginView: View {
     private var header: some View {
         VStack(spacing: DSSpacing.space8) {
             Text(AppStrings.common("app.name", defaultValue: "ParenTodo"))
-                .font(.zenMaru(DSFont.displayBrand, relativeTo: .largeTitle))
+                .dsText(.displayBrand, ink: .hero)
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .foregroundStyle(DSColor.inkHero)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .accessibilityAddTraits(.isHeader)
 
             Text(AppStrings.auth("auth.sign_in.prompt", defaultValue: "Please sign in"))
-                .font(.zenMaru(DSFont.titleCard, relativeTo: .title3))
-                .foregroundStyle(DSColor.inkHero)
+                .dsText(.titleCard, ink: .hero)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }

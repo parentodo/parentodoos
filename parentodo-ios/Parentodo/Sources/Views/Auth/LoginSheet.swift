@@ -62,8 +62,7 @@ struct LoginSheet: View {
 
             if let error = viewModel.errorMessage {
                 Text(error)
-                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .footnote))
-                    .foregroundStyle(DSColor.inkAccent)
+                    .dsText(.bodySmall, ink: .accent)
                     .padding(.top, DSSpacing.space12)
             }
 
@@ -100,14 +99,15 @@ struct LoginSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .foregroundStyle(DSColor.inkHeading)
-                .padding(.horizontal, DSSpacing.space16)
-                .padding(.vertical, 14)
+                .padding(.horizontal, DSSpacing.componentPaddingXMd)
+                .padding(.vertical, DSSpacing.componentPaddingYMd)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: DSControlHeight.field)
-                .background(Color.white, in: RoundedRectangle(cornerRadius: DSRadius.thumbL))
+                .background(DSColor.surfacePage, in: RoundedRectangle(cornerRadius: DSRadius.thumbL))
                 .overlay {
+                    // Same 3:1 outline as the email and password fields, so both rows share one edge.
                     RoundedRectangle(cornerRadius: DSRadius.thumbL)
-                        .strokeBorder(DSColor.inkSecondary, lineWidth: 1)
+                        .strokeBorder(DSColor.inkSecondary, lineWidth: DSLineWidth.divider)
                         .allowsHitTesting(false)
                 }
             }
@@ -121,13 +121,12 @@ struct LoginSheet: View {
         HStack(spacing: DSSpacing.space12) {
             Rectangle()
                 .fill(DSColor.strokeDivider)
-                .frame(height: 1)
+                .frame(height: DSLineWidth.divider)
             Text(AppStrings.auth("auth.divider.or", defaultValue: "or"))
-                .font(.zenMaru(DSFont.bodySmall, relativeTo: .footnote))
-                .foregroundStyle(DSColor.inkSecondary)
+                .dsText(.bodySmall, ink: .secondary)
             Rectangle()
                 .fill(DSColor.strokeDivider)
-                .frame(height: 1)
+                .frame(height: DSLineWidth.divider)
         }
     }
 

@@ -19,8 +19,9 @@ struct ATTPromptView: View {
                 .accessibilityHidden(true)
 
             Text(AppStrings.auth("att.title", defaultValue: "Privacy Settings"))
-                .font(.zenMaru(DSFont.titleDetail))
-                .foregroundStyle(DSColor.inkHeading)
+                .dsText(.titleSection, ink: .heading)
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
 
             Text(
                 AppStrings.auth(
@@ -28,29 +29,23 @@ struct ATTPromptView: View {
                     defaultValue: "Used to deliver personalized content\nand recommendations for your child."
                 )
             )
-                .font(.zenMaru(DSFont.body))
-                .foregroundStyle(DSColor.inkSecondary)
+                .dsText(.body, ink: .secondary)
                 .multilineTextAlignment(.center)
 
-            Button {
+            DSButton(
+                AppStrings.auth("att.continue", defaultValue: "Continue"),
+                width: .fill,
+                accessibilityIdentifier: "att-continue"
+            ) {
                 Task { await requestATT() }
-            } label: {
-                Text(AppStrings.auth("att.continue", defaultValue: "Continue"))
-                    .font(.zenMaru(DSFont.body))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 56)
-                    .background(DSColor.fillPrimary)
-                    .foregroundStyle(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: DSRadius.card))
             }
-            .padding(.horizontal, DSSpacing.space32)
             .disabled(!sceneIsReady)
-            .opacity(sceneIsReady ? 1.0 : 0.5)
-            .accessibilityIdentifier("att-continue")
 
             Spacer()
         }
-        .padding(.horizontal, DSSpacing.space32)
+        .padding(.horizontal, DSSpacing.space24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(DSColor.surfacePage)
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
                 sceneIsReady = true
