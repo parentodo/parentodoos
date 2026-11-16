@@ -2,16 +2,7 @@ import SwiftUI
 
 // MARK: - Tutorial Page Definitions
 
-private enum TutorialPageType {
-    case introText
-    case rescheduleDemo
-    case rolloverDemo
-    case fuzzyDateDemo
-    case dateBasedDemo
-}
-
 private struct TutorialPageData {
-    let type: TutorialPageType
     let titleKey: String
     let titleFallback: String
     let assetName: String?
@@ -25,64 +16,62 @@ struct TutorialView: View {
 
     private let pages: [TutorialPageData] = [
         TutorialPageData(
-            type: .introText,
             titleKey: "tutorial.intro.title",
             titleFallback: "Before we begin,\nlet us show you\nhow it works",
             assetName: nil
         ),
         TutorialPageData(
-            type: .rescheduleDemo,
             titleKey: "tutorial.reschedule.title",
             titleFallback: "Incomplete todos will be\nmoved to \"Rescheduled\"",
             assetName: "tutorial_reschedule"
         ),
         TutorialPageData(
-            type: .rolloverDemo,
             titleKey: "tutorial.rollover.title",
             titleFallback: "When the day changes,\ntheir dates move with it",
             assetName: "tutorial_rollover"
         ),
         TutorialPageData(
-            type: .fuzzyDateDemo,
             titleKey: "tutorial.fuzzy.title",
             titleFallback: "You can register todos with\nfuzzy dates like\n\"sometime this week\"",
             assetName: "tutorial_fuzzy_date"
         ),
         TutorialPageData(
-            type: .dateBasedDemo,
             titleKey: "tutorial.dateBased.title",
             titleFallback: "Of course, you can also\nmanage dated todos normally",
             assetName: "tutorial_date_based"
         )
     ]
 
-    var body: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: DSSpacing.space24) {
-                tutorialTitle
-                illustration
-            }
-            .padding(.top, 68)
+    // Figma 1:4385: the illustration is 327x512.
+    private static let illustrationWidth: CGFloat = 327
 
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(DSColor.surfacePage)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            bottomButtons
-        }
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(DSColor.surfacePage)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                DSActionBar(actions)
+            }
     }
 
     @ViewBuilder
-    private var illustration: some View {
+    private var content: some View {
         if let assetName = currentTutorialPage.assetName {
-            Image(assetName)
-                .resizable()
-                .scaledToFit()
-                .frame(maxWidth: 327)
-                .accessibilityHidden(true)
+            VStack(spacing: 0) {
+                tutorialTitle
+                Image(assetName)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: Self.illustrationWidth)
+                    .accessibilityHidden(true)
+                Spacer(minLength: 0)
+            }
+            .padding(.top, DSSpacing.space24)
         } else {
-            EmptyView()
+            // Figma 1:4405 centers the title on the whole 812 frame, not on the area above the bar.
+            tutorialTitle
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .ignoresSafeArea()
         }
     }
 
@@ -97,42 +86,38 @@ struct TutorialView: View {
                 defaultValue: currentTutorialPage.titleFallback
             )
         )
-        .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
-        .foregroundStyle(
-            currentTutorialPage.type == .introText
-                ? DSColor.fillPrimary
-                : DSColor.inkHeading
-        )
+        .dsText(.titleSection, ink: currentTutorialPage.assetName == nil ? .brand : .heading)
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, DSSpacing.space24)
     }
 
-    @ViewBuilder
-    private var bottomButtons: some View {
+    private var actions: [DSRoleAction] {
         if currentPage == pages.count - 1 {
-            BottomActionButton(
-                title: AppStrings.common("tutorial.start.action", defaultValue: "Let's get started"),
-                identifier: "tutorial-start"
-            ) {
-                appState.currentFlow = .att
-            }
-        } else {
-            // Non-final pages: dual buttons
-            DualBottomButtons(
-                backTitle: AppStrings.common("app.action.back", defaultValue: "Back"),
-                nextTitle: AppStrings.common("app.action.next", defaultValue: "Next"),
-                backIdentifier: "tutorial-back",
-                nextIdentifier: "tutorial-next",
-                onBack: {
-                    if currentPage > 0 {
-                        withAnimation { currentPage -= 1 }
-                    }
-                },
-                onNext: {
-                    withAnimation { currentPage += 1 }
-                }
-            )
+            return [
+                DSRoleAction(.primary, DSAction(
+                    AppStrings.common("tutorial.start.action", defaultValue: "Let's get started"),
+                    accessibilityIdentifier: "tutorial-start"
+                ) {
+                    appState.currentFlow = .att
+                })
+            ]
         }
+        return [
+            DSRoleAction(.primary, DSAction(
+                AppStrings.common("app.action.back", defaultValue: "Back"),
+                accessibilityIdentifier: "tutorial-back"
+            ) {
+                if currentPage > 0 {
+                    withAnimation { currentPage -= 1 }
+                }
+            }),
+            DSRoleAction(.primary, DSAction(
+                AppStrings.common("app.action.next", defaultValue: "Next"),
+                accessibilityIdentifier: "tutorial-next"
+            ) {
+                withAnimation { currentPage += 1 }
+            })
+        ]
     }
 }
