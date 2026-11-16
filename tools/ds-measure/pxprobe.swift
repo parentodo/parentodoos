@@ -9,6 +9,7 @@
 //   pxprobe hrun  <png> <y> <x0> <x1> [tol]          runs of near-equal color along a row
 //   pxprobe vrun  <png> <x> <y0> <y1> [tol]          runs of near-equal color along a column
 //   pxprobe bbox  <png> <hex> <tol> <x> <y> <w> <h>  bounding box of matching pixels in a pt rect
+//   pxprobe inkbox <png> <bg-hex> <tol> <x> <y> <w> <h> bounding box of pixels farther than tol from bg
 //   pxprobe diff  <png> <png> [step] [tol]           share of pt-grid samples that differ (staleness check)
 import CoreGraphics
 import Foundation
@@ -116,14 +117,15 @@ case "hrun", "vrun":
         }
         i += 1
     }
-case "bbox":
+case "bbox", "inkbox":
     let target = parseHex(args[3])
     let tol = Int(args[4])!
+    let invert = args[1] == "inkbox"
     let x0 = bmp.px(num(5)), y0 = bmp.px(num(6))
     let x1 = bmp.px(num(5) + num(7)), y1 = bmp.px(num(6) + num(8))
     var minX = Int.max, minY = Int.max, maxX = -1, maxY = -1, n = 0
     for y in y0..<y1 {
-        for x in x0..<x1 where distance(bmp.rgb(px: x, y), target) <= tol {
+        for x in x0..<x1 where (distance(bmp.rgb(px: x, y), target) <= tol) != invert {
             minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y); n += 1
         }
     }

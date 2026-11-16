@@ -36,5 +36,5 @@ Figma 가 정의하지 않았거나, 정의했지만 그대로 적용할 수 없
 | D-25 | 비활성 주 행동 버튼의 대비 | 채택 | 비활성 주 행동 캡슐은 회색 채움과 `#666666` 라벨 | [D-25-disabled-primary-action-contrast.md](decisions/D-25-disabled-primary-action-contrast.md) |
 | D-26 | 로그인 제공자 버튼의 글꼴 일치 | 채택 | Apple 네이티브 버튼 유지, Google 라벨만 시스템 폰트 | [D-26-login-provider-button-font.md](decisions/D-26-login-provider-button-font.md) |
 | D-27 | 결정 로그를 결정별 파일로 분리 | 채택 | 결정 하나를 파일 하나로, `design-decisions.md` 는 인덱스 | [D-27-split-decision-log.md](decisions/D-27-split-decision-log.md) |
-| D-28 | 펠트 가장자리 구현 | 채택 | Figma 브러시 가장자리를 공용 효과 하나로 그림 | [D-28-felt-edge.md](decisions/D-28-felt-edge.md) |
+| D-28 | 펠트 가장자리 구현 | 제안 | Figma 브러시 가장자리를 공용 효과 하나로 그림 | [D-28-felt-edge.md](decisions/D-28-felt-edge.md) |
 | D-29 | 연분홍·완료 캡슐 라벨 대비 | 채택 | 강조 라벨 `#C5031A`, 완료 캡슐 라벨 `#242424` | [D-29-accent-label-contrast.md](decisions/D-29-accent-label-contrast.md) |

@@ -44,7 +44,8 @@ tools/ds-measure/figma-values.sh > /tmp/figma-values.txt   # 캐시: ${DS_FIGMA_
 |-----|---------|-----------------|--------------|
 | 01~14, 16~24 | 750 | 375 | 2 |
 | 15, 25~32 | 375 | 375 | 1 |
-| 33~36, 39, 42 (다이얼로그) | 357~422 | 290~300 | 1. 그림자 여백이 붙어 프레임보다 넓다 |
+| 33~36, 42 (다이얼로그) | 357~367 | 290~300 | 1. 그림자 여백이 붙어 프레임보다 넓다 |
+| 39 (Frame 161) | 422 | 375 (`1:6362`, 375x812) | 1. 여백이 붙어 프레임보다 넓다 [I] |
 | 37, 38 (필터) | 358 | 291 | 1. 같은 이유 |
 | 40 (count), 41 (Group 46) | 80, 25 | 80, 36 | 1 [I] |
 | 43 (Component 1) | 610 | 610 | 1 |
@@ -65,6 +66,8 @@ tools/ds-measure/figma-values.sh > /tmp/figma-values.txt   # 캐시: ${DS_FIGMA_
 
 - 대부분의 표면과 캡슐은 펠트 가장자리(2장)를 가진다. PNG 에서 보이는 크기는 노드 크기보다 크고 가장자리가 흐리다. 그래서 크기는 Figma 노드 값을 채택하고, PNG 는 색과 가장자리 모양을 재는 데 쓴다.
 - 글자 크기는 PNG 잉크 높이로 교차 확인만 했다. 예: 20pt 제목의 한자 잉크 높이는 18pt(0.9em) [M `geom.title.ink`], 16pt 행 텍스트는 14pt [M `geom.row.text.ink`]. 크기 값 자체는 Figma 텍스트 스타일이다.
+- PNG 로 확인한 치수: 줄 높이(다이얼로그 제목 20/32 의 줄 간격 32pt [M `geom.lineheight.dialog.*`]), 카드 사이 20(헤더 글자 위치 차 70 = 50+20, 256 = 236+20 [M `geom.cardgap.*`]), 행 높이 60(구분선 간격 [M `geom.row.dividers`, `geom.status.dividers`]), 페이지 여백 24 [M `geom.margin.status`], 아바타 32(흰 테두리 안쪽 사진 30 [M `geom.avatar.*`]), 탭 아이콘 글리프 [M `geom.tab.icon.active`].
+- Figma 값만 쓰고 PNG 로 재지 않은 치수: 모서리 반경, 펠트 표면 안쪽 padding, 그림자 매개변수, 선 두께. 펠트 알갱이와 그림자가 경계를 2~9pt 흐려서 PNG 로는 ±3pt 보다 정밀하게 잴 수 없다.
 
 ## 2. 펠트 가장자리 (D-28)
 
@@ -86,7 +89,7 @@ Figma 의 표면·캡슐·아이콘 선은 채움과 같은 색의 브러시 선
 명세 규칙:
 
 1. **레이아웃 크기는 노드 크기다.** 펠트 가장자리는 레이아웃 바깥으로 그린다(`overlay`/`background` 의 음수 패딩). 행 높이, 간격, 히트 영역은 노드 값을 따른다.
-2. **펠트는 공용 효과 하나로 그린다.** 화면 코드가 직접 그리지 않는다. 표면·캡슐 컴포넌트가 `FeltSurface(color, cornerRadius, brushWidth, shadow)` 값 하나로 적용한다. 구현은 9-slice 타일이다. 흩뿌림 알고리즘으로 스타일마다 한 번 래스터화해 캐시하고 가운데를 타일로 늘린다 [D D-28]. 프로토타입: `ParentodoTests/RenderTests/FeltEdgePrototypeRenderTests.swift`.
+2. **펠트는 공용 효과 하나로 그린다.** 화면 코드가 직접 그리지 않는다(상위 결정 2026-11-15). 표면·캡슐 컴포넌트가 `FeltSurface(color, cornerRadius, brushWidth, shadow)` 값 하나로 적용한다. 제안 구현은 9-slice 타일이다. 흩뿌림 알고리즘으로 스타일마다 한 번 래스터화해 캐시하고 가운데를 타일로 늘린다 [D-28, 승인 대기]. 프로토타입: `ParentodoTests/RenderTests/FeltEdgePrototypeRenderTests.swift`.
 3. 컴포넌트별 브러시 폭은 각 컴포넌트 표의 "펠트" 열을 따른다.
 4. Frame 204 의 버튼·토글·체크·입력 필드에는 브러시가 없다. 화면 프레임에는 있다. 상위 결정(2026-11-15)에 따라 화면 프레임의 펠트를 따른다. 따라서 캡슐 버튼에도 펠트를 적용한다.
 
@@ -101,7 +104,7 @@ hex 는 라이트 모드 값이다. 앱은 라이트 고정이다 [D D-21]. "PNG
 | `ink.heading` | `#616161` | `#616161` | `#616161` (`color.title`, `color.setting.row.text`, `color.percent`) | — | 페이지 제목, 설정 행·섹션 제목, 상태 수치, 폼 섹션 라벨, 다이얼로그 세로 버튼 라벨 |
 | `ink.body` | `#7D6E6A` | `#7D6E6A` | `#7D6E6A` (`color.row.text`, `color.grey.capsule.label`, `color.dialog.title`) | — | 할 일 행, 목록 섹션 제목, 카드 제목·설명, 다이얼로그 제목·본문, 회색 캡슐 라벨, 칩 라벨 |
 | `ink.secondary` | `#666666` | `#9E9E9E`, `#C4C4C4`, `#737373` | `#9E9E9E` (`color.segment.label`, `color.status.sub`, `color.field.placeholder`), `#C4C4C4` (`color.section.date`) | D-08 | 플레이스홀더, 보조 문구, 섹션 날짜·개수, 세그먼트 비선택 라벨, 태그 글자 |
-| `ink.onPrimary` | `#242424` | `#FFFFFF` | — | D-01 | 핑크 캡슐 라벨, 선택된 세그먼트·칩 라벨 |
+| `ink.onPrimary` | `#242424` | `#FFFFFF` | — | D-01 (캡슐). 세그먼트·칩은 [I] 확장 제안 | 핑크 캡슐 라벨, 선택된 세그먼트·칩 라벨 |
 | `ink.onSuccess` | `#242424` | `#FFFFFF` | — | D-29 | 초록 완료 캡슐 라벨과 체크. 현재 숨김 노드에만 있다 |
 | `ink.accent` | `#C5031A` | `#E64042`, `#FF7171` | `#FF7171` (`color.destructive.label`) | D-07, D-29 | 삭제·해제 라벨, 연분홍 캡슐 라벨 |
 | `ink.hero` | `#503F36` | — | — | D-23 | 로그인 히어로 위 글자 |
@@ -207,7 +210,7 @@ Figma auto-layout 의 gap 과 padding 빈도(보이는 노드) [F `stats spacing
 | `radius.tag` | 4 | 작은 태그 28x16 |
 | `radius.tagLarge` | 8 | 태그 36x25, Guide 썸네일 33x33, 정사각 썸네일 M |
 | `radius.thumbS` / `thumbL` | 6 / 12 | 정사각 썸네일 S 28, L 48 |
-| `radius.photo` | 15 | 펼침 패널 사진 307x198 |
+| `radius.photo` | 15 | 펼침 패널 사진 327x198 |
 | `radius.card` | 16 | main 섹션 카드, 아바타 사진 60 정사각 |
 | `radius.control` | 20 | 입력 행, 세그먼트 양끝, 날짜·옵션 칩 |
 | `radius.panel` | 24 | 필터 패널, 설정 「期間表示」 묶음 |
@@ -319,7 +322,7 @@ PNG: 추가 아이콘 `#FFAAAA` [M `color.add.icon`], 설정은 `#FFC8C8` [M `co
 | 변형 | 높이 | 구성 [F] |
 |------|------|----------|
 | 할 일 행 (main) | 60 + 구분선 1 | 아바타 32, 간격 8, 제목 `body` `ink.body`. 오른쪽은 시간 칩(6.8) 또는 32x32 달력 아이콘 버튼(`fill.muted`, 펠트 19) |
-| 할 일 행 (Guide 상세) | 44 이상 | 왼쪽 40pt 아바타 레일(40 원 + 1pt 세로 선), 간격 8, 제목 `body`, 날짜 칩 117x24 이상 |
+| 할 일 행 (Guide 상세) | 44 이상 | 왼쪽 40pt 아바타 레일(40 원 + 22x44 사각형의 1pt 그라디언트 안쪽 선. 세로 레일로 보인다 [I]), 간격 8, 제목 `body`, 날짜 칩 117x24 이상 |
 | 펼침 패널 (보관함 항목) | 내용 | 사진 327x198 r15 (흰 테두리 4, Shoegaze), 설명 `body.small`, 태그 줄(6.3), M 캡슐 「復元」·「削除」 72x48 간격 10 [F `1:5507`]. 아이콘 버튼 40x40 3개와 초록 「完了」 변형은 숨김 노드에만 있다 |
 | 설정 행 | 60 + 1 | 아바타 32 또는 Guide 썸네일 33 r8, 간격 8, 이름 `body` `ink.heading`, 오른쪽 회색 캡슐 64x40 또는 토글 |
 | 상태 행 | 60 + 1 | 이름 `body` `ink.heading`. 오른쪽 수치 `title.card`(전체) 또는 `body.small`(멤버) `ink.heading` + 7x14 꺾쇠(선 4 `ink.body`), 간격 8~12 |
@@ -344,7 +347,7 @@ PNG: 추가 아이콘 `#FFAAAA` [M `color.add.icon`], 설정은 `#FFC8C8` [M `co
 |------|----------|------|------|------|
 | 시간 칩 (main 행) | 41x24 이상 (padding 0/8/2/8) | 캡슐 | `fill.muted`, `body.small` 시간, 날짜가 있으면 `body` 날짜 + `caption` 요일 + `body.small` 시간 (간격 4) | 펠트 19. PNG 보이는 크기 52x38 [M `geom.chip.time`] |
 | 날짜 칩 (Guide 상세) | 117x24 이상 | 캡슐 | `fill.muted`, `body.small` | 펠트 19 |
-| 날짜·옵션 칩 (신규/편집) | 72x52 (글자 칩은 내용 폭, padding 20~24) | 20 | 기본 `surface.page` + `stroke.control`, 라벨 `body` `ink.secondary`. 선택 `fill.primary` + `ink.onPrimary` [D D-01] | 선택 PNG 70x50 `#FFAAAA` [M `geom.chip.date.selected`] |
+| 날짜·옵션 칩 (신규/편집) | 72x52 (글자 칩은 내용 폭, padding 20~24) | 20 | 기본 `surface.page` + `stroke.control`, 라벨 `body` `ink.secondary`. 선택 `fill.primary` + `ink.onPrimary` [I: D-01 확장 제안. Figma 라벨은 흰색 1.81:1] | 선택 PNG 70x50 `#FFAAAA` [M `geom.chip.date.selected`] |
 | 헤더 칩 (선택 모드) | 72x24, 44x24 | 캡슐 | `fill.muted`, `body.small` `ink.body` | 펠트 19 |
 
 ### 6.9 세그먼트 컨트롤 (상태 기간 선택, 성별, 출생/출산예정)
@@ -354,7 +357,7 @@ PNG: 추가 아이콘 `#FFAAAA` [M `color.add.icon`], 설정은 `#FFC8C8` [M `co
 | 노드 | 327x52, 칸 4개(81.75) 또는 3개(109) [F `1:4808`, `1:4076`] |
 | 반경 | 양끝 칸만 바깥 모서리 20, 안쪽 0 |
 | 칸 | `surface.page`, 테두리 `stroke.control` (각 칸이 자기 테두리를 가진다), 라벨 `body` 가운데 |
-| 선택 | 채움 `fill.primary`, 라벨 `ink.onPrimary` [D D-01] |
+| 선택 | 채움 `fill.primary`, 라벨 `ink.onPrimary` [I: D-01 확장 제안. Figma 라벨은 흰색 1.81:1] |
 | 비선택 라벨 | `ink.secondary` [D D-08] |
 | 비활성 | 전체 30% [F Frame 204] |
 | PNG | 선택 칸 79.5x50 `#FFAAAA` [M `geom.segment.selected`]. 테두리는 1.5pt `#F7F7F7`~`#F8F8F8` 로 보인다 [M `color.segment.border`] |
@@ -368,7 +371,7 @@ PNG: 추가 아이콘 `#FFAAAA` [M `color.add.icon`], 설정은 `#FFC8C8` [M `co
 | 배치 | padding 위 12, 좌우 28, 아이콘 칸 36x36, 간격 42 |
 | 아이콘 | 선 4 `fill.primary` (Oi! 펠트). 글리프 약 25x22 [M `geom.tab.icon.active`: 잉크 28x24] |
 | 상태 | 활성 불투명 100%, 비활성 40% (흰 바탕에서 `#FFDDDD` 로 보임 [M `color.tab.inactive`]) |
-| 라벨 | Figma 탭에는 글자가 없다. 보이는 라벨은 넣지 않고, 탭마다 접근성 라벨을 유지한다 [I] |
+| 라벨 | Figma 탭에는 글자가 없다. 보이는 라벨을 빼고 접근성 라벨만 두자는 제안 [I: 결정 대기. 현재 앱은 라벨을 보인다] |
 | 탭 | Home, Guides, Status, Settings 4개 [D D-22] |
 
 ### 6.11 내비게이션 헤더 (92pt 제목 바)
@@ -376,7 +379,7 @@ PNG: 추가 아이콘 `#FFAAAA` [M `color.add.icon`], 설정은 `#FFC8C8` [M `co
 | 변형 | 구성 [F] |
 |------|----------|
 | 기본 | 375x92 `surface.page`, 펠트 16. padding 위 32, 좌우 24. 제목 `title.page` `ink.heading` 왼쪽, y=50 |
-| 액션 | 오른쪽에 36x36 아이콘 버튼 묶음(간격 8). 아이콘 선 4 `ink.secondary` 계열 `#9E9E9E` → `#666666` [D D-08] |
+| 액션 | 오른쪽에 36x36 아이콘 버튼 묶음(간격 8). 아이콘 선 4 `#9E9E9E` [F]. `#666666` 으로 올리자는 제안 [I: D-08 은 글자만 다룬다. 아이콘 대비 3:1 은 `#9E9E9E` 가 2.68:1 로 미달] |
 | 뒤로 | 왼쪽 32x32 흰 원(펠트 12) + 7x14 꺾쇠 `ink.body` 선 4. 사진 위에서는 `shadow.floatingButton` 을 더한다 [F `1:4182` Frame 149]. 가운데에 아바타 + 이름 |
 | 선택 모드 | 제목 「0個選択」 + 오른쪽 헤더 칩 2개(6.8), 간격 16 |
 
@@ -573,7 +576,7 @@ Figma 정의가 없다 [I]. main 상단 62pt 배너(`Frame 67`, 348x62 r16)는 �
 
 각 단계는 한 PR 이고, 호출처를 옮긴 뒤 옛 API 를 같은 PR 에서 지운다.
 
-1. 생성기 확장과 `tokens.json` 교체(고대비, 그림자, 펠트, 줄 높이). `DSColor` 호출처 6곳(ScheduleEdit)은 이 단계에서 Figma 색으로 바뀐다. 렌더 테스트로 전후를 남긴다.
+1. 생성기 확장과 `tokens.json` 값 교체(고대비, 그림자, 펠트, 줄 높이). 이 단계는 역할을 더하고 기존 생성 이름의 값만 바꾼다. 이름은 지우지 않으므로 `DSColor` 호출처 6곳(ScheduleEdit), 호출처 없는 DS 컴포넌트, `DesignSystemTokenCoverageTests` 가 그대로 컴파일된다. ScheduleEdit 는 Figma 색으로 바뀐다. 렌더 테스트로 전후를 남긴다. 옛 이름은 2~4단계에서 호출처를 옮긴 뒤 지우고, DS 컴포넌트와 그 테스트는 5단계에서 다시 쓴다.
 2. 색 이전. `onboarding*`·`parentodo*`·원시 hex → `DSColor` 역할로 기계적 치환. 대응표는 9.2 를 쓴다. 끝에 `OnboardingTokens.swift` 의 색과 `SharedComponents.swift:6-44` 를 지운다. 원시 `Color(hex:)` 를 `Views/` 에서 막는 린트를 더한다.
 3. 글꼴 이전. `zenMaru(size)` → `zenMaru(role)`, 텍스트에 쓴 `parentodoFont` → 역할. 아이콘 크기용 `parentodoFont` 는 별도 이름으로 남긴다.
 4. 치수 이전. 원시 반경·간격 → `DSRadius`/`DSSpacing`. 캡슐은 `Capsule()` 하나로 통일한다.

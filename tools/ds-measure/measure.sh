@@ -68,6 +68,14 @@ geom.tab.icon.active|25_main_a.png|bbox FFAAAA 40 20 735 60 60|group 28.5,744 36
 geom.tab.shadow|25_main_a.png|vrun 187 700 760 1|tab node top 732, brush w26 outer 719, shadow y-4 b20
 geom.percent.ink|23_status.png|bbox 616161 40 100 170 180 80|text box 24,169 327x77, 48pt 900->700 (D-03)
 geom.dialog.extent|34_frame156.png|hrun 250 0 367 2|frame 300 wide + brush w34 (outer 334)
+geom.avatar.row|25_main_a.png|inkbox FFFFFF 30 22 300 44 48|Ellipse 1 27,308 32x32 + white ring w4 center (photo ink ~30)
+geom.avatar.setting|21_setting_a.png|inkbox FFFFFF 30 20 155 44 46|Ellipse 1 24,162 32x32 + white ring w4
+geom.lineheight.dialog.1|34_frame156.png|bbox 7D6E6A 40 50 100 270 30|title 20/32 line 1 (frame offset +33.5)
+geom.lineheight.dialog.2|34_frame156.png|bbox 7D6E6A 40 50 130 270 34|title 20/32 line 2: ink top +32 from line 1
+geom.cardgap.header.1|25_main_a.png|bbox 7D6E6A 40 25 185 50 35|card Frame 25 y=182 h50, header text y=196
+geom.cardgap.header.2|25_main_a.png|bbox 7D6E6A 40 25 255 40 35|card Frame 23 y=252 (= 182+50+20), header text y=266
+geom.cardgap.header.3|25_main_a.png|bbox 7D6E6A 40 25 511 40 35|card Frame 24 y=508 (= 252+236+20)
+geom.margin.status|23_status.png|bbox 616161 40 15 290 60 30|row text x=24 (page margin 24)
 PROBES
 
 # Staleness (D-04): current Figma render (cache) vs the reference PNG, share of 2pt grid samples off by >40/255.
