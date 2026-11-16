@@ -58,7 +58,7 @@ test("anchor fingerprint ignores non-anchor edits and terminal guards are explic
     anchors: { school: { day: "2030-03-02" } }, name: "Before", updated_at: "2026-01-01T00:00:00.000Z",
   };
   const auditOnly = { ...baseline, name: "After", updated_at: "2026-01-02T00:00:00.000Z" };
-  assert.deepEqual(Object.keys(canonicalAnchorSource(baseline)), ["birth_date", "is_born", "anchors"]);
+  assert.deepEqual(Object.keys(canonicalAnchorSource(baseline)), ["birth_date", "birth_civil_date"]);
   assert.equal(anchorChanged(baseline, auditOnly), false);
   assert.equal(anchorChanged(baseline, { ...baseline, birth_date: "2020-01-02T00:00:00.000Z" }), true);
   assert.equal(isTerminalMember({ archived_at: "2026-01-01T00:00:00.000Z" }), true);
@@ -302,7 +302,7 @@ test("member anchor recalculation updates only affected member pending todos", (
         shift_intent: { kind: "none" },
       },
     ],
-  }, "child-1", { birth_date: null }, { birth_date: "2026-04-28T12:00:00.000Z" }, now);
+  }, "child-1", { birth_date: "2026-04-28T12:00:00.000Z", birth_civil_date: "2026-04-28" }, now);
   assert.equal(updates.length, 1);
   assert.equal(updates[0].id, "affected");
   assert.deepEqual(updates[0].fields.window_start, "2026-05-28");
@@ -310,17 +310,27 @@ test("member anchor recalculation updates only affected member pending todos", (
   assert.deepEqual(updates[0].fields.precision, "week");
 });
 
-test("school_entry_date anchor recalculation derives default school entry from birth date", () => {
+test("school_entry_date anchor recalculation starts from the subscription anchor, not a birth-year default", () => {
   const updates = planMemberAnchorRecalculation({
     todos: [{
       id: "school",
       status: "pending",
+      subscription_id: "jp_middle_school_1__child-1",
       anchor_ref: { member_id: "child-1", kind: "school_entry_date" },
       schedule_rule: { calendar: "gregorian", distance: { month: 1 }, target: { day: 1 } },
       shift_intent: { kind: "none" },
     }],
-  }, "child-1", { birth_date: "2022-01-10T12:00:00.000Z" }, { birth_date: "2023-01-10T12:00:00.000Z" }, now);
-  assert.equal(updates[0].fields.window_start, "2030-04-01");
+    subscriptions: [{
+      id: "jp_middle_school_1__child-1",
+      anchor: {
+        kind: "school_entry_date",
+        date: "2036-04-01",
+        school_system: { entry_month: 4, entry_day: 1, birth_year_offset: 13 },
+        entry_year: 2036,
+      },
+    }],
+  }, "child-1", { birth_date: "2023-01-10T12:00:00.000Z", birth_civil_date: "2023-01-10" }, now);
+  assert.equal(updates[0].fields.window_start, "2036-05-01");
 });
 
 
@@ -412,6 +422,7 @@ test("critical guide upgrade planner stages a hidden generation", () => {
     members: [{
       id: "child-1",
       birth_date: "2026-01-15T12:00:00.000Z",
+      birth_civil_date: "2026-01-15",
     }],
     todos: [{
       id: "todo-1",
