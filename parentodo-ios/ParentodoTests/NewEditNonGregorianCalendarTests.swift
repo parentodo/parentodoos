@@ -2,12 +2,8 @@ import Foundation
 import Testing
 @testable import Parentodo
 
-/// The device calendar shares the process time zone, as it does on a real device,
-/// because `Date.isoDateString` formats in the process time zone.
 @Suite("NewEdit on non-Gregorian device calendars", .serialized) @MainActor
 struct NewEditNonGregorianCalendarTests {
-
-    // MARK: - Helpers
 
     private func deviceCalendar(_ identifier: Calendar.Identifier, locale: String) -> Calendar {
         var calendar = Calendar(identifier: identifier)
@@ -83,8 +79,6 @@ struct NewEditNonGregorianCalendarTests {
             createdAt: nil
         )
     }
-
-    // MARK: - Buddhist
 
     @Test func buddhistFirstMonthChipIsTheGregorianCurrentMonth() throws {
         let vm = NewEditViewModel(store: makeStore(), calendar: buddhist)
@@ -164,8 +158,6 @@ struct NewEditNonGregorianCalendarTests {
         #expect(vm.resolvedWindow.windowEnd == window.end)
     }
 
-    // MARK: - Japanese
-
     @Test func japaneseWholeMonthSaveSucceeds() async throws {
         let mockRepo = MockTodoRepository()
         let vm = NewEditViewModel(
@@ -184,8 +176,6 @@ struct NewEditNonGregorianCalendarTests {
         #expect(selection.year == current.year)
         #expect(selection.month == current.month)
     }
-
-    // MARK: - Islamic
 
     @Test func islamicFirstMonthChipPreviewSpansAGregorianMonth() throws {
         let vm = NewEditViewModel(
