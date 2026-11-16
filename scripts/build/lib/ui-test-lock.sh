@@ -3,8 +3,7 @@
 # Lock: ${TMPDIR:-/tmp}/parentodo-ui-test-<udid>, owned by the calling shell's
 # pid and start time. Any foreign record (live, stale, or incomplete) is
 # refused. Nothing renames, removes, or recovers it automatically. The short admission mutex
-# ${TMPDIR:-/tmp}/parentodo-ui-admit is the exception: a record whose holder pid is gone, or an
-# empty one older than 10 s, is removed by the next run.
+# is a kernel flock (see ui_test_admit_take), released by the kernel when its holder dies.
 
 ui_test_lock_dir() {
   printf '%s/parentodo-ui-test-%s' "${TMPDIR:-/tmp}" "$1"
@@ -61,24 +60,20 @@ ui_test_live_runs() {
 }
 
 # Machine-wide mutex held for the few milliseconds of count-then-take, so two runs at the cap never both pass.
-# A holder that died is detected by its pid, or by an empty record older than 10 s.
-ui_test_admit_dir() { printf '%s/parentodo-ui-admit' "${TMPDIR:-/tmp}"; }
+# A kernel flock on fd 197 of the calling shell: only the holder releases it, and the kernel releases it when the
+# holder dies, so there is no stale record to recover. perl takes the lock on the shell's open file description,
+# which keeps it after perl exits.
+ui_test_admit_file() { printf '%s/parentodo-ui-admit.lock' "${TMPDIR:-/tmp}"; }
 # Gives up (status 1) once $1 seconds of the caller's wait, started at SECONDS=$2, have passed.
 ui_test_admit_take() {
-  local m holder
-  m="$(ui_test_admit_dir)"
-  until mkdir "$m" 2>/dev/null; do
-    [ $((SECONDS - $2)) -lt "$1" ] || return 1
-    holder="$(cat "$m/pid" 2>/dev/null || true)"
-    if { [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; } \
-      || { [ -z "$holder" ] && [ $(( $(date +%s) - $(stat -f %m "$m" 2>/dev/null || date +%s) )) -gt 10 ]; }; then
-      rm -rf "$m"
-    fi
-    sleep 0.05
-  done
-  printf '%s\n' "$$" > "$m/pid"
+  local left=$(($1 - (SECONDS - $2)))
+  [ "$left" -ge 0 ] || left=0
+  exec 197>>"$(ui_test_admit_file)" || return 1
+  perl -MFcntl=:flock -e 'open(my $f, ">&=", 197) or exit 2; my $end = time + $ARGV[0];
+    until (flock($f, LOCK_EX | LOCK_NB)) { exit 1 if time >= $end; select(undef, undef, undef, 0.05) }' "$left" \
+    || { exec 197>&-; return 1; }
 }
-ui_test_admit_give() { rm -rf "$(ui_test_admit_dir)"; }
+ui_test_admit_give() { exec 197>&-; }
 
 # Runs step $2 under the admission mutex until it admits (0) or fails (any status but 1). While the step reports
 # the cap full (1, with the live count in UI_TEST_ACTIVE) it waits holding nothing: polls every
@@ -90,7 +85,7 @@ ui_test_admit_loop() {
   poll="${PARENTODO_UI_TEST_WAIT_POLL_SECONDS:-15}"
   while :; do
     if ! ui_test_admit_take "$limit" "$began"; then
-      echo "[ui-tests] $label: gave up after $((SECONDS - began))s waiting for the UI admission lock $(ui_test_admit_dir). If no UI run is starting, remove it manually." >&2
+      echo "[ui-tests] $label: gave up after $((SECONDS - began))s waiting for the UI admission lock $(ui_test_admit_file), which a live UI run is holding." >&2
       return 2
     fi
     rc=0; "$step" || rc=$?
