@@ -43,4 +43,24 @@ struct GuideWindowInclusiveEndTests {
         )
         #expect(text == label)
     }
+
+    @Test("a whole-month window shifted by a month still covers the whole month")
+    func monthShiftKeepsMonthEnd() throws {
+        let anchor = try #require(Date.fromISODateString("2027-02-01"))
+        let rule = ScheduleRule(distance: DateComponents(), windowDuration: .components(DateComponents(month: 1)))
+        let base = ScheduleResolver.resolve(anchor: anchor, rule: rule)
+        let todo = Todo(
+            id: "t1", guideId: "g", title: "t", scheduleRule: rule, sortOrder: 0,
+            windowStart: base.windowStart, windowEnd: base.windowEnd, precision: base.precision, dueAt: nil,
+            memo: nil, status: .pending, completedAt: nil, taskType: nil, createdAt: nil
+        )
+        let shifted = try #require(
+            try ScheduleShiftService.shiftSolo(target: todo, allTodos: [todo], offset: DateComponents(month: 1)).first
+        )
+        #expect(shifted.windowStart == "2027-03-01")
+        #expect(shifted.windowEnd == "2027-03-31")
+        let resolved = ScheduleResolver.resolveWindow(todo: shifted, anchor: anchor)
+        #expect(resolved.window.windowStart == "2027-03-01")
+        #expect(resolved.window.windowEnd == "2027-03-31")
+    }
 }

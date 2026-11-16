@@ -21,3 +21,34 @@ test("a Guide window shifted by a delta keeps its inclusive length", () => {
   assert.equal(window.window_start, "2027-03-04");
   assert.equal(window.window_end, "2027-03-10");
 });
+
+test("a whole-month Guide window shifted by a month still covers the whole month", () => {
+  const window = resolveWindow(
+    new Date("2027-02-01T00:00:00.000Z"),
+    { calendar: "gregorian", distance: {}, window_duration: { month: 1 } },
+    { month: 1 },
+  );
+  assert.equal(window.window_start, "2027-03-01");
+  assert.equal(window.window_end, "2027-03-31");
+});
+
+test("a month shift of a stored whole-month window keeps the month's last day", () => {
+  const { planChainShiftCommit } = require("../src/lifecycle-shift");
+  const result = planChainShiftCommit({
+    actorMemberId: "parent-1",
+    now: new Date("2027-01-15T00:00:00.000Z"),
+    targetTodoId: "t1",
+    chainIntent: { kind: "relativeOffset", offset: { month: 1 } },
+    mode: "soloRelative",
+    beforeTodos: [{
+      id: "t1", status: "pending", sort_order: 1, precision: "month",
+      updated_at: "2027-01-01T00:00:00.000Z",
+      window_start: "2027-02-01", window_end: "2027-02-28",
+    }],
+    expectedUpdatedAtByTodoId: { t1: "2027-01-01T00:00:00.000Z" },
+  });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  const [update] = result.todoUpdates;
+  assert.equal(update.fields.window_start, "2027-03-01");
+  assert.equal(update.fields.window_end, "2027-03-31");
+});
