@@ -678,7 +678,7 @@ test("guideUpdatedHandler applies exactly one critical version increase", async 
   assert.equal(replay.results.length, 0);
   assert.equal((await familyRef.collection("todos").where("subscription_id", "==", subscriptionId).get()).size, 1);
 });
-test("Guide callable receipts replay before stale subscription OCC", async () => {
+test("upgradeGuide receipt replays before stale subscription OCC; an unsubscribeGuide retry is rejected stale and changes nothing", async () => {
   const { user, familyRef, childId } = await fixture("guide-callable-replay");
   const guideId = id("guide-callable-replay");
   const subscriptionId = `${guideId}__${childId}`;
@@ -715,12 +715,12 @@ test("Guide callable receipts replay before stale subscription OCC", async () =>
   };
   const unsubscribed = await callable("unsubscribeGuide", user.idToken, unsubscribePayload);
   assert.equal(unsubscribed.response.ok, true, JSON.stringify(unsubscribed.body));
-  const unsubscribeReplay = await callable("unsubscribeGuide", user.idToken, {
-    ...unsubscribePayload,
-    expectedSubscriptionUpdatedAt: "2000-01-01T00:00:00.000Z",
-  });
-  assert.equal(unsubscribeReplay.response.ok, true, JSON.stringify(unsubscribeReplay.body));
-  assert.equal(unsubscribeReplay.body.data.idempotent, true);
+  const afterUnsubscribe = await read(subscriptionRef);
+  // e5464d39 dropped the activity document that doubled as the unsubscribe receipt.
+  const unsubscribeRetry = await callable("unsubscribeGuide", user.idToken, unsubscribePayload);
+  assert.equal(unsubscribeRetry.body.error?.status, "FAILED_PRECONDITION", JSON.stringify(unsubscribeRetry.body));
+  assert.equal(unsubscribeRetry.body.error?.message, "stale_subscription_updated_at");
+  assert.deepEqual(await read(subscriptionRef), afterUnsubscribe);
 });
 test("guide upgrade resumes after a crash between finalizer pages", async () => {
   const { user, familyRef, parentId, childId } = await fixture("guide-finalizer-resume");
