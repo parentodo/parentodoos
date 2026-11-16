@@ -40,10 +40,11 @@ function shiftedIntentForExisting(existingIntent, delta) {
     if (!isStrictCivilDate(intent.start) || !isStrictCivilDate(intent.end)) {
       throw new Error("invalid_existing_civil_date");
     }
+    const start = addCalendarComponents(civilDate(intent.start), delta);
     return {
       kind: "pinned",
-      start: isoDateString(addCalendarComponents(new Date(`${intent.start}T12:00:00.000Z`), delta)),
-      end: isoDateString(addCalendarComponents(new Date(`${intent.end}T12:00:00.000Z`), delta)),
+      start: isoDateString(start),
+      end: isoDateString(shiftInclusiveEnd(civilDate(intent.end), delta, start)),
       precision: intent.precision || "day",
     };
   }
