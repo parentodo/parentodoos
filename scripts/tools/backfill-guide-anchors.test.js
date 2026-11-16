@@ -34,6 +34,9 @@ test("the anchor is the one school-entry year that reproduces every pending Todo
     }),
     guideTodo("s", "kg_03", KG_02, "2030-01-01", "2030-01-01", { shift_intent: { kind: "pinned" } }),
     guideTodo("s", "kg_04", KG_02, "1999-01-01", "1999-01-01", { status: "done" }),
+    guideTodo("s", "custom", null, "2020-01-01", "2020-01-01"),
+    guideTodo("s", "no-window", KG_02, null, null),
+    guideTodo("s", "birth", KG_02, "1999-01-01", "1999-01-01", { anchor_ref: { owner_member_id: "child-1", kind: "birth_date" } }),
   ];
   assert.deepEqual(deriveSchoolEntryAnchor(todos, US_SCHOOL), {
     kind: "anchor",
