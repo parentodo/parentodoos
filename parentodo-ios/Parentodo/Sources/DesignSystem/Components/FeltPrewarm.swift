@@ -19,10 +19,11 @@ public enum FeltPrewarm {
     /// The first felt surface that misses also starts it, with its own environment.
     @discardableResult
     static func start(displayScale: CGFloat, in environment: EnvironmentValues) -> Task<Void, Never> {
-        let keys = keys(displayScale: displayScale, in: environment)
-        return started.withLock { started in
+        // Every surface that misses calls this on the main thread, so the keys are built only for the first.
+        started.withLockUnchecked { started in
             let scale = Int(displayScale.rounded())
             if let running = started[scale] { return running }
+            let keys = keys(displayScale: displayScale, in: environment)
             let task = Task.detached(priority: .utility) {
                 for key in keys {
                     _ = await FeltTileCache.shared.rasterized(key, priority: .utility)

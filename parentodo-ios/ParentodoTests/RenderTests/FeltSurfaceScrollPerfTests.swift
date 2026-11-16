@@ -16,10 +16,10 @@ private struct HomeRow: View {
     let index: Int
     let tally: RowTally
 
-    private static let titles = ["予防接種", "1か月健診の予約", "母子手帳に体重を書く", "おむつを買う", "保育園の見学を申し込む"]
-    private static let actions = ["編集", "リスケ", "あとで", "完了にする", "詳細"]
+    private static let titles = ["予防接種", "1か月健診", "体重を書く", "おむつを買う", "保育園の見学"]
+    private static let actions = ["編集", "リスケ", "あとで", "完了", "詳細を見る"]
     private static let times = ["9:00", "10:30", "15:15", "18:00"]
-    private static let tags = ["健診", "予防接種", "準備"]
+    private static let tags = ["健診", "準備", "記録"]
 
     var body: some View {
         DSCard(.section) {
@@ -42,9 +42,8 @@ private struct HomeRow: View {
             Toggle("完了", isOn: .constant(n.isMultiple(of: 2))).toggleStyle(.dsCheck).labelsHidden()
         }, trailing: {
             HStack(spacing: DSSpacing.space8) {
-                if n.isMultiple(of: 3) { DSTag(Self.tags[n / 3 % Self.tags.count]) }
-                DSChip(.time(time: Self.times[n % Self.times.count], date: n.isMultiple(of: 5) ? "11/16" : nil),
-                       accessibilityIdentifier: "perf-chip-\(n)") {}
+                if n.isMultiple(of: 4) { DSTag(Self.tags[n / 4 % Self.tags.count]) }
+                DSChip(.time(time: Self.times[n % Self.times.count]), accessibilityIdentifier: "perf-chip-\(n)") {}
                 DSButton(Self.actions[n % Self.actions.count], variant: .grey, size: .row,
                          accessibilityIdentifier: "perf-action-\(n)") {}
             }
@@ -180,7 +179,8 @@ private func milliseconds(since start: CFTimeInterval) -> Double { (CACurrentMed
 @MainActor
 struct FeltSurfaceScrollPerfTests {
     private var out: URL {
-        URL(fileURLWithPath: ProcessInfo.processInfo.environment["FELT_OUT"] ?? NSTemporaryDirectory(), isDirectory: true)
+        let path = ProcessInfo.processInfo.environment["FELT_OUT"] ?? NSTemporaryDirectory()
+        return URL(fileURLWithPath: path, isDirectory: true)
     }
 
     private func findScrollView(in view: UIView) -> UIScrollView? {
@@ -252,8 +252,9 @@ struct FeltSurfaceScrollPerfTests {
         case coldInline = "on_cold_inline"
     }
 
-    /// First frame of the Home-shaped screen: time to the first drawn frame, and for a cold cache the time
-    /// until every tile it asked for is in.
+    /// First render of the Home-shaped screen: time until the first layout pass returns, until the render
+    /// server has drawn a frame (`drawHierarchy` waits for pending updates, so tiles that finish meanwhile
+    /// are in it), and for a cold cache until the last tile it asked for is in.
     private func firstRender(_ variant: FirstRender) async throws -> String {
         let cache = FeltTileCache.shared
         let tally = RowTally()
@@ -275,6 +276,8 @@ struct FeltSurfaceScrollPerfTests {
         let start = CACurrentMediaTime()
         let (window, view) = makeWindow(screen)
         view.layoutIfNeeded()
+        let layoutMs = milliseconds(since: start)
+        let layoutMisses = cache.statistics.misses - before.misses
         _ = draw(window)
         let firstFrameMs = milliseconds(since: start)
         let firstFrameMisses = cache.statistics.misses - before.misses
@@ -295,7 +298,8 @@ struct FeltSurfaceScrollPerfTests {
         }
         let after = cache.statistics
         window.isHidden = true
-        return [variant.rawValue, load, String(format: "%.1f", firstFrameMs), "\(firstFrameMisses)",
+        return [variant.rawValue, load, String(format: "%.1f", layoutMs), "\(layoutMisses)",
+                String(format: "%.1f", firstFrameMs), "\(firstFrameMisses)",
                 String(format: "%.1f", settledMs), "\(misses)", "\(after.mainThreadMisses - before.mainThreadMisses)",
                 "\(after.hits - before.hits)"].joined(separator: "\t")
     }
@@ -303,8 +307,8 @@ struct FeltSurfaceScrollPerfTests {
     @Test("first render of the Home-shaped screen: felt off, cold, warm, and cold rasterized inline")
     func coldStart() async throws {
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        var rows = ["round\tvariant\tload\tfirst_frame_ms\tfirst_frame_misses\tlast_tile_ms\tmisses\t" +
-                    "main_thread_misses\tcache_hits"]
+        var rows = [["round", "variant", "load", "layout_ms", "layout_misses", "first_frame_ms", "first_frame_misses",
+                     "last_tile_ms", "misses", "main_thread_misses", "cache_hits"].joined(separator: "\t")]
         // One unmeasured pass first: the first hosting controller of a process pays for SwiftUI's own setup.
         _ = try await firstRender(.off)
         for round in 0..<5 {
