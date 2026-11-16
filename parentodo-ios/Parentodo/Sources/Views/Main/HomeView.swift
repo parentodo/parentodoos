@@ -79,83 +79,73 @@ private extension HomeView {
         }
     }
     private var homeHeader: some View {
-        HStack {
+        HStack(spacing: DSSpacing.space8) {
             if isSelectionMode {
                 selectionHeader
             } else {
                 Text(AppStrings.home("home.title", defaultValue: "All Todos"))
-                    .font(.zenMaru(DSFont.titlePage, relativeTo: .title3))
-                    .foregroundStyle(DSColor.inkHeading)
-                Spacer()
+                    .dsText(.titlePage)
+                    .lineLimit(1)
+                Spacer(minLength: DSSpacing.space8)
                 if store.hasVisibleHomeTodos {
-                    Button {
-                        enterSelectionMode()
-                    } label: {
-                        Text(AppStrings.home("home.selection.enter", defaultValue: "Select"))
-                            .font(.callout.weight(.medium))
-                            .foregroundColor(DSColor.inkBody)
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
+                    DSChip(
+                        .header(AppStrings.home("home.selection.enter", defaultValue: "Select")),
+                        accessibilityIdentifier: "home-select-mode-button",
+                        action: enterSelectionMode
+                    )
                     .accessibilityLabel(
                         AppStrings.home("home.accessibility.enter_selection", defaultValue: "Enter selection mode")
                     )
-                    .accessibilityIdentifier("home-select-mode-button")
                 }
                 if store.hasHomeFilters {
-                    Button(AppStrings.home("home.action.clear", defaultValue: "Clear")) {
-                        store.clearHomeFilters()
-                    }
-                    .font(.callout.weight(.medium))
-                    .foregroundColor(DSColor.inkBody)
+                    DSChip(
+                        .header(AppStrings.home("home.action.clear", defaultValue: "Clear")),
+                        accessibilityIdentifier: "home-clear-filters-button",
+                        action: store.clearHomeFilters
+                    )
                     .accessibilityLabel(
                         AppStrings.home("home.accessibility.clear_filters", defaultValue: "Clear todo filters")
                     )
-                    .accessibilityIdentifier("home-clear-filters-button")
                 }
-                Button {
-                    showFilter = true
-                } label: {
-                    Image(systemName: filterSystemImage)
-                        .symbolFont(22)
-                        .foregroundColor(DSColor.inkBody)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                        .accessibilityHidden(true)
-                }
-                .accessibilityLabel(
-                    AppStrings.home("home.accessibility.filter_todos", defaultValue: "Filter todos")
-                )
-                .accessibilityIdentifier("home-filter-button")
-                Button {
-                    showNewTodo = true
-                } label: {
-                    Image(systemName: "plus.circle.fill")
-                        .symbolFont(22)
-                        .foregroundColor(DSColor.inkBody)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                        .accessibilityHidden(true)
-                }
-                .accessibilityLabel(AppStrings.home("home.accessibility.add_todo", defaultValue: "Add todo"))
-                .accessibilityIdentifier("home-add-todo-header-button")
-                Button {
-                    showArchivedTodos = true
-                } label: {
-                    Image(systemName: "archivebox")
-                        .symbolFont(22)
-                        .foregroundColor(DSColor.inkBody)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                        .accessibilityHidden(true)
-                }
-                .accessibilityLabel(AppStrings.common("archived.open", defaultValue: "Archived todos"))
-                .accessibilityIdentifier("home-archived-button")
+                headerIconButton(
+                    systemImage: filterSystemImage,
+                    label: AppStrings.home("home.accessibility.filter_todos", defaultValue: "Filter todos"),
+                    identifier: "home-filter-button"
+                ) { showFilter = true }
+                headerIconButton(
+                    systemImage: "plus.circle.fill",
+                    label: AppStrings.home("home.accessibility.add_todo", defaultValue: "Add todo"),
+                    identifier: "home-add-todo-header-button"
+                ) { showNewTodo = true }
+                headerIconButton(
+                    systemImage: "archivebox",
+                    label: AppStrings.common("archived.open", defaultValue: "Archived todos"),
+                    identifier: "home-archived-button"
+                ) { showArchivedTodos = true }
             }
         }
         .padding(.horizontal, DSSpacing.space24)
         .padding(.top, DSSpacing.space8)
         .padding(.bottom, DSSpacing.space12)
+    }
+
+    private func headerIconButton(
+        systemImage: String,
+        label: String,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .symbolFont(DSGlyphSize.headerIcon)
+                .foregroundStyle(DSColor.inkSecondary)
+                .frame(width: DSControlHeight.iconCell, height: DSControlHeight.iconCell)
+                .dsMinimumHitArea()
+                .accessibilityHidden(true)
+        }
+        .buttonStyle(DSFlatButtonStyle())
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
     }
     private var filterSystemImage: String {
         store.hasHomeFilters

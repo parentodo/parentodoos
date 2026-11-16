@@ -3,16 +3,11 @@ import SwiftUI
 enum HomeViewLayout {
     static let compactTextSpacing: CGFloat = 2
     static let adHeight: CGFloat = 62
+    static let selectionCircleSize: CGFloat = 24
+    static let selectionActionButtonWidth: CGFloat = 154
     /// Bottom band the iOS 26 floating tab bar occupies, reserved once at the list end.
     static let bottomBarClearance: CGFloat = 80
     static let scrollSpace = "homeTodoScroll"
-    static let sectionVerticalInset: CGFloat = 10
-    static let todoDateMinimumSize: CGFloat = 44
-    static let expandedDividerInset: CGFloat = 64
-    static let selectionCircleSize: CGFloat = 24
-    static let selectionCircleInset: CGFloat = 14
-    static let selectionShift: CGFloat = 32
-    static let selectionActionButtonWidth: CGFloat = 154
 
     static func expandedPanelBottomAnchor(_ rowID: String) -> String { "\(rowID):panelBottom" }
 }
@@ -65,6 +60,7 @@ struct HomeTodoRow: View {
             displayTitle: displayTitle,
             rowID: rowID,
             memberName: memberName,
+            avatarStyle: todo.subjectMemberId.flatMap { store.membersById[$0]?.avatarStyle },
             isExpanded: isExpanded,
             archiveTitle: lifecycleViewModel.secondaryLifecycleButtonTitle(for: todo),
             canArchive: lifecycleViewModel.canPerformSecondaryLifecycleAction(todo, store: store),
@@ -107,33 +103,44 @@ struct AdBannerView: View {
     }
 
     private var placeholder: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: DSRadius.thumbL)
-                .fill(
-                    LinearGradient(
-                        colors: [Color(red: 0.85, green: 0.88, blue: 0.92), Color(red: 0.9, green: 0.92, blue: 0.95)],
-                        startPoint: .leading, endPoint: .trailing
-                    )
-                )
-                .frame(height: HomeViewLayout.adHeight)
-            HStack {
-                VStack(alignment: .leading, spacing: HomeViewLayout.compactTextSpacing) {
-                    Text(AppStrings.home("home.ad.label", defaultValue: "AD"))
-                        .font(.zenMaru(DSFont.captionTag, relativeTo: .caption))
-                        .foregroundColor(.secondary)
-                    Text(AppStrings.home("home.ad.copy", defaultValue: "Supporting your safe family trips."))
-                        .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
-                        .foregroundColor(.primary.opacity(0.8))
-                }
-                .padding(.leading, DSSpacing.space16)
-                Spacer()
-                Image(systemName: "car.fill")
-                    .symbolFont(28)
-                    .foregroundColor(.secondary.opacity(0.5))
-                    .padding(.trailing, DSSpacing.space16)
-                    .accessibilityHidden(true)
+        HStack {
+            VStack(alignment: .leading, spacing: DSSpacing.space2) {
+                Text(AppStrings.home("home.ad.label", defaultValue: "AD"))
+                    .dsText(.caption, ink: .secondary)
+                Text(AppStrings.home("home.ad.copy", defaultValue: "Supporting your safe family trips."))
+                    .dsText(.bodySmall, ink: .secondary)
             }
+            .padding(.leading, DSSpacing.space16)
+            Spacer()
+            Image(systemName: "car.fill")
+                .symbolFont(DSGlyphSize.headerIcon)
+                .foregroundStyle(DSColor.inkSecondary)
+                .padding(.trailing, DSSpacing.space16)
+                .accessibilityHidden(true)
         }
+        .frame(maxWidth: .infinity)
+        .frame(height: HomeViewLayout.adHeight)
+        .background(DSColor.fillMuted, in: RoundedRectangle(cornerRadius: DSRadius.card))
+    }
+}
+
+/// Spec §6.5 main section card, 341 wide and centred on the 12pt page margin, 20 above the next.
+struct HomeSectionCard<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        DSCard(.section) { content }
+            .frame(maxWidth: DSComponentWidth.sectionCard)
+            .padding(.horizontal, DSSpacing.space12)
+            .padding(.bottom, DSSpacing.space20)
+    }
+}
+
+struct HomeRowDivider: View {
+    var body: some View {
+        Color.clear
+            .frame(height: DSLineWidth.divider)
+            .dsSurface(.divider)
     }
 }
 
@@ -147,28 +154,22 @@ struct RescheduleHeaderView: View {
         } label: {
             HStack(spacing: DSSpacing.space8) {
                 Text(AppStrings.home("home.rescheduled.title", defaultValue: "Rescheduled"))
-                    .font(.zenMaru(DSFont.body, relativeTo: .body))
-                    .foregroundColor(.primary)
+                    .dsText(.bodySmall)
                 Text("\(count)")
-                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
-                    .foregroundColor(.primary.opacity(0.6))
-                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                    .symbolFont(12, weight: .medium)
-                    .foregroundColor(.primary.opacity(0.4))
-                    .accessibilityHidden(true)
+                    .dsText(.body, ink: .secondary)
                 Spacer()
+                DSDisclosureGlyph(isExpanded: isExpanded)
             }
-            .padding(.horizontal, DSSpacing.space16)
-            .padding(.vertical, DSSpacing.space12)
-            .background(DSColor.surfacePage)
+            .frame(minHeight: DSControlHeight.sectionHeaderCard)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(DSFlatButtonStyle())
         .accessibilityValue(
             isExpanded
                 ? AppStrings.home("home.accessibility.section.expanded", defaultValue: "Expanded")
                 : AppStrings.home("home.accessibility.section.collapsed", defaultValue: "Collapsed")
         )
         .accessibilityIdentifier("home-reschedule-header")
-        Divider().padding(.leading, DSSpacing.space16)
     }
 }
 
@@ -178,30 +179,32 @@ struct TimeSectionHeader: View {
     var isAddDisabled: Bool = false
 
     var body: some View {
-        HStack {
+        HStack(spacing: DSSpacing.space8) {
             Text(category.displayName)
-                .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
-                .foregroundColor(DSColor.inkBody)
+                .dsText(.bodySmall)
+                .accessibilityAddTraits(.isHeader)
             if let dateLabel = category.dateLabel {
-                Text(dateLabel)
-                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
-                    .foregroundColor(DSColor.inkSecondary)
+                Text(dateLabel).dsText(.bodySmall, ink: .secondary)
             }
-            Spacer()
+            Spacer(minLength: DSSpacing.space8)
             Button(action: onAdd) {
-                Image(systemName: "plus.circle.fill")
-                    .symbolFont(22)
-                    .foregroundColor(isAddDisabled ? DSColor.fillPrimaryDisabled : DSColor.fillPrimary)
+                Image(systemName: "plus")
+                    .symbolFont(DSGlyphSize.addCross, weight: .heavy)
+                    .foregroundStyle(DSColor.strokePhoto)
+                    .frame(width: DSControlHeight.addIcon, height: DSControlHeight.addIcon)
+                    .dsSurface(.capsule(
+                        fill: isAddDisabled ? DSColor.fillPrimaryDisabled : DSColor.iconPrimary,
+                        feltWidth: DSFeltWidth.toggle
+                    ))
+                    .dsMinimumHitArea()
                     .accessibilityHidden(true)
             }
+            .buttonStyle(DSFlatButtonStyle())
             .disabled(isAddDisabled)
             .accessibilityLabel(AppStrings.home("home.accessibility.add_todo", defaultValue: "Add todo"))
             .accessibilityIdentifier("home-add-todo-button")
         }
-        .padding(.horizontal, DSSpacing.space16)
-        .padding(.vertical, HomeViewLayout.sectionVerticalInset)
-        .background(DSColor.surfacePage)
-        Divider().padding(.leading, DSSpacing.space16)
+        .frame(minHeight: DSControlHeight.sectionHeaderCard)
     }
 }
 

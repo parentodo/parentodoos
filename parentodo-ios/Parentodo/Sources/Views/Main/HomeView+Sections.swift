@@ -42,7 +42,7 @@ extension HomeView {
         ScrollView {
             LazyVStack(spacing: .zero) {
                 AdBannerView()
-                    .padding(.horizontal, DSSpacing.space16)
+                    .padding(.horizontal, DSSpacing.space12)
                     .padding(.bottom, DSSpacing.space12)
                 if !store.isLoaded, store.lastError == nil {
                     ProgressView(AppStrings.home("home.loading", defaultValue: "Loading todos…"))
@@ -53,15 +53,14 @@ extension HomeView {
                 } else if !store.hasVisibleHomeTodos {
                     emptyHomeState
                 }
-                notificationTargetRow(proxy)
+                if notificationViewModel.dedicatedTodo(in: store) != nil {
+                    HomeSectionCard { notificationTargetRow(proxy) }
+                }
                 rescheduleSection(proxy)
                 ForEach(populatedHomeCategories) { category in
-                    VStack(spacing: 0) {
+                    HomeSectionCard {
                         timeSection(category, items: store.todosFor(category), proxy: proxy)
                     }
-                    .background(DSColor.surfacePage)
-                    .clipShape(RoundedRectangle(cornerRadius: DSRadius.card))
-                    .padding(.bottom, DSSpacing.space20)
                 }
             }
             .padding(.bottom, HomeViewLayout.bottomBarClearance)
@@ -70,25 +69,28 @@ extension HomeView {
     }
 
     @ViewBuilder
-    private func rescheduleSection(_ proxy: ScrollViewProxy) -> some View {        if !store.rescheduleItems.isEmpty {
-            RescheduleHeaderView(count: store.rescheduleItems.count, isExpanded: $isRescheduleExpanded)
-            if isRescheduleExpanded {
-                ForEach(identifiedRows(store.rescheduleItems, sectionPrefix: "reschedule")) { row in
-                    HomeTodoRow(
-                        todo: row.todo, displayTitle: store.displayTitle(for: row.todo),
-                        memberName: store.subjectDisplayName(for: row.todo), rowID: row.id,
-                        isExpanded: expandedTodoId == row.todo.id, lifecycleViewModel: lifecycleViewModel,
-                        store: store, onExpand: { expandTodo(row.todo.id, scrollTarget: row.id, proxy: proxy) },
-                        onScheduleEdit: { scheduleEditTodo = row.todo }, onComplete: completeTodo,
-                        onCollapse: collapseExpandedTodo,
-                        isSelectionMode: isSelectionMode,
-                        isSelected: selectedTodoIds.contains(row.todo.id),
-                        reservesBottomBand: expandedRowNeedsBand,
-                        onToggleSelect: { toggleSelection(row.todo.id) },
-                        onEdit: { todoEditTodo = row.todo }
-                    )
-                    .transition(.opacity)
-                    .task(id: notificationDeliveryKey) { acknowledgeVisibleNotification(row.todo) }
+    private func rescheduleSection(_ proxy: ScrollViewProxy) -> some View {
+        if !store.rescheduleItems.isEmpty {
+            HomeSectionCard {
+                RescheduleHeaderView(count: store.rescheduleItems.count, isExpanded: $isRescheduleExpanded)
+                if isRescheduleExpanded {
+                    ForEach(identifiedRows(store.rescheduleItems, sectionPrefix: "reschedule")) { row in
+                        HomeTodoRow(
+                            todo: row.todo, displayTitle: store.displayTitle(for: row.todo),
+                            memberName: store.subjectDisplayName(for: row.todo), rowID: row.id,
+                            isExpanded: expandedTodoId == row.todo.id, lifecycleViewModel: lifecycleViewModel,
+                            store: store, onExpand: { expandTodo(row.todo.id, scrollTarget: row.id, proxy: proxy) },
+                            onScheduleEdit: { scheduleEditTodo = row.todo }, onComplete: completeTodo,
+                            onCollapse: collapseExpandedTodo,
+                            isSelectionMode: isSelectionMode,
+                            isSelected: selectedTodoIds.contains(row.todo.id),
+                            reservesBottomBand: expandedRowNeedsBand,
+                            onToggleSelect: { toggleSelection(row.todo.id) },
+                            onEdit: { todoEditTodo = row.todo }
+                        )
+                        .transition(.opacity)
+                        .task(id: notificationDeliveryKey) { acknowledgeVisibleNotification(row.todo) }
+                    }
                 }
             }
         }
