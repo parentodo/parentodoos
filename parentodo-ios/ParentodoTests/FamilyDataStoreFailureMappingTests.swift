@@ -186,4 +186,48 @@ struct FamilyDataStoreFailureMappingTests {
         #expect(FamilyDataStore.terminalOperationKey(for: guide).key.hasPrefix("store.guide.error."))
     }
 
+
+    @Test("a rejected Guide remove or upgrade has its own wording in every shipped language, never 'not added'")
+    func rejectedGuideRemoveAndUpgradeHaveTheirOwnWording() throws {
+        let terminal: [TodoMutationErrorCode] = [
+            .stale, .invalidRequest, .schema, .permissionDenied, .notFound, .unauthenticated
+        ]
+        let unsubscribe = TodoGuideUnsubscribePayload(
+            subscriptionId: "guide-1__m1", subjectMemberId: "m1", guideId: "guide-1",
+            guideVersion: 1, actorMemberId: "parent-1"
+        )
+        let upgrade = TodoGuideUpgradePayload(
+            subscriptionId: "guide-1__m1", subjectMemberId: "m1", guideId: "guide-1",
+            guideVersion: 1, toVersion: 2, actorMemberId: "parent-1"
+        )
+        let cases: [(TodoMutationPayload, String)] = [
+            (.guideUnsubscribe(unsubscribe), "store.guide_unsubscribe.error."),
+            (.guideUpgrade(upgrade), "store.guide_upgrade.error.")
+        ]
+        let bundle = Bundle.main
+        let languageBundles = try ["ko", "ja"].map { language in
+            try #require(bundle.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)))
+        } + [bundle.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:)) ?? bundle]
+        let missing = "__missing__"
+
+        for (payload, prefix) in cases {
+            for code in terminal {
+                let operation = TodoMutationOperation(familyId: "f", actorUID: "user", payload: payload)
+                    .withServerState(
+                        state: .rejected,
+                        attemptCount: 1,
+                        lastErrorCode: code,
+                        updatedAt: Date(timeIntervalSince1970: 1_704_067_300)
+                    )
+                let entry = FamilyDataStore.terminalOperationKey(for: operation)
+                #expect(entry.key.hasPrefix(prefix), "\(prefix) \(code)")
+                #expect(!entry.defaultValue.contains("added"), "\(entry.key)")
+                for languageBundle in languageBundles {
+                    let value = languageBundle.localizedString(forKey: entry.key, value: missing, table: "Family")
+                    #expect(value != missing, "\(entry.key) missing in \(languageBundle.bundlePath)")
+                }
+            }
+        }
+    }
+
 }

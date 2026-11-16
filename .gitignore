@@ -131,3 +131,6 @@ skills-lock.json
 !.omo/extensions/*.ts
 
 .firebase-emulators.*.json
+
+# npm dependencies (functions/, scripts/ and any other package)
+node_modules/

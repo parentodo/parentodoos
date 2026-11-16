@@ -62,6 +62,18 @@ async function unsubscribeGuide(
     const snap = await transaction.get(ref);
     if (!snap.exists) throw new Error("subscription_not_found");
     const current = snap.data() || {};
+    const unsubscribedAt = normalizeDate(current.unsubscribed_at);
+    if (current.active === false && unsubscribedAt) {
+      // Already in the requested end state: a retry after a lost response, or another parent got there first.
+      return {
+        subscriptionId: id,
+        unsubscribed: true,
+        revision: Number(current.revision || 0),
+        idempotent: true,
+        updatedAt: unsubscribedAt.toISOString(),
+        acknowledgedAt: unsubscribedAt.toISOString(),
+      };
+    }
     if (expectedSubscriptionUpdatedAt != null) {
       const expected = normalizeDate(expectedSubscriptionUpdatedAt);
       const actual = normalizeDate(current.updated_at);
