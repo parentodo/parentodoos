@@ -86,7 +86,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.claude/scripts/vault-sync.sh"
+            "command": "[ ! -x \"$HOME/.claude/scripts/vault-sync.sh\" ] || \"$HOME/.claude/scripts/vault-sync.sh\""
           }
         ]
       }
