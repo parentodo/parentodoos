@@ -82,4 +82,17 @@ struct OnboardingScreenCaptureTests {
             name: "x_invite_code"
         )
     }
+
+    @Test("dialogs: join error with and without retry, root invite error and notice")
+    func dialogs() throws {
+        let message = "家族に参加できませんでした。通信状況を確認して、もう一度お試しください。"
+        let retryable = OnboardingFlowView.joinErrorModal(message: message, retryable: true, dismiss: {}, retry: {})
+        let final = OnboardingFlowView.joinErrorModal(message: message, retryable: false, dismiss: {}, retry: {})
+        try capture(Color.white.dsModal(retryable), name: "x_join_error_retry")
+        try capture(Color.white.dsModal(final), name: "x_join_error")
+        let rootError = RootView.inviteErrorModal(message: message, dismiss: {})
+        let rootNotice = RootView.inviteNoticeModal(message: message, dismiss: {})
+        try capture(Color.white.dsModal(rootError), name: "x_root_invite_error")
+        try capture(Color.white.dsModal(rootNotice), name: "x_root_invite_notice")
+    }
 }
