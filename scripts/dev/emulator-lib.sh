@@ -7,6 +7,8 @@
 # and logging; auth, firestore and functions keep the port in the config. Two
 # worktrees therefore need their own config with offset ports, or the second
 # suite refuses to start. The primary checkout keeps the historical ports.
+# shellcheck source=scripts/dev/emulator-ports.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-ports.sh"
 EMU_SLUG=""
 EMU_PORT_OFFSET=0
 EMU_STATE_DIR=""
@@ -36,7 +38,7 @@ _emu_port_offset() {
     printf '0'
     return 0
   fi
-  printf '%s' $(( ($(printf '%s' "$slug" | cksum | cut -d' ' -f1) % 40 + 1) * 10 ))
+  printf '%s' "${EMU_USABLE_OFFSETS[$(( $(printf '%s' "$slug" | cksum | cut -d' ' -f1) % ${#EMU_USABLE_OFFSETS[@]} ))]}"
 }
 
 _emu_primary_ports_free() {
@@ -73,18 +75,17 @@ _emu_choose_offset() {
 }
 
 _emu_apply_ports() {
-  EMU_UI_PORT=$((4000 + EMU_PORT_OFFSET))
-  EMU_AUTH_PORT=$((9099 + EMU_PORT_OFFSET))
-  EMU_FIRESTORE_PORT=$((8080 + EMU_PORT_OFFSET))
-  EMU_FUNCTIONS_PORT=$((5001 + EMU_PORT_OFFSET))
-  # Firebase's own defaults (hub 4400, logging 4500, eventarc 9299, tasks 9499, Firestore websocket 9150) are shared by every suite, and
-  # eventarc has no fallback, so two suites starting together killed one. These bases keep each 10..400 offset
-  # range clear of every other port's range.
-  EMU_HUB_PORT=$((6400 + EMU_PORT_OFFSET))
-  EMU_LOGGING_PORT=$((6900 + EMU_PORT_OFFSET))
-  EMU_EVENTARC_PORT=$((7400 + EMU_PORT_OFFSET))
-  EMU_TASKS_PORT=$((9600 + EMU_PORT_OFFSET))
-  EMU_FIRESTORE_WS_PORT=$((5500 + EMU_PORT_OFFSET))
+  EMU_AUTH_PORT=$((EMU_PORT_BASES[0] + EMU_PORT_OFFSET))
+  EMU_FIRESTORE_PORT=$((EMU_PORT_BASES[1] + EMU_PORT_OFFSET))
+  EMU_FUNCTIONS_PORT=$((EMU_PORT_BASES[2] + EMU_PORT_OFFSET))
+  EMU_UI_PORT=$((EMU_PORT_BASES[3] + EMU_PORT_OFFSET))
+  # Firebase's own defaults (hub 4400, logging 4500, eventarc 9299, tasks 9499, Firestore websocket 9150) are shared
+  # by every suite, and eventarc has no fallback, so two suites starting together killed one.
+  EMU_HUB_PORT=$((EMU_PORT_BASES[4] + EMU_PORT_OFFSET))
+  EMU_LOGGING_PORT=$((EMU_PORT_BASES[5] + EMU_PORT_OFFSET))
+  EMU_EVENTARC_PORT=$((EMU_PORT_BASES[6] + EMU_PORT_OFFSET))
+  EMU_TASKS_PORT=$((EMU_PORT_BASES[7] + EMU_PORT_OFFSET))
+  EMU_FIRESTORE_WS_PORT=$((EMU_PORT_BASES[8] + EMU_PORT_OFFSET))
 }
 
 _emu_init_scope() {

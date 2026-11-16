@@ -7,13 +7,14 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd -P)"
 source "$SCRIPT_DIR/build-paths.sh"
 source "$SCRIPT_DIR/sim-pool.sh"
+source "$SCRIPT_DIR/../dev/emulator-ports.sh"
 STATE_DIR="${PARENTODO_BUILD_SLOT_STATE_DIR:-/tmp/parentodo-build-slots}"
 LOCK_DIR="$STATE_DIR/lock"
 LOCK_TIMEOUT_SECONDS=30
-PORT_BASES=(9099 8080 5001 4000 6400 6900 7400 9600 5500)
-OFFSET_MIN=10
-OFFSET_MAX=400
-OFFSET_STEP=10
+PORT_BASES=("${EMU_PORT_BASES[@]}")
+OFFSET_MIN=$EMU_OFFSET_MIN
+OFFSET_MAX=$EMU_OFFSET_MAX
+OFFSET_STEP=$EMU_OFFSET_STEP
 
 LOCK_HELD=false
 RUN_SLOT=""
@@ -178,6 +179,7 @@ choose_offset() {
     case " $claimed " in
       *" $offset "*) continue ;;
     esac
+    emu_offset_usable "$offset" || continue
     offset_ports_free "$offset" || continue
     printf '%s' "$offset"
     return 0
