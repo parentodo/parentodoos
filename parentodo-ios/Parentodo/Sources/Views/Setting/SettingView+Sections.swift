@@ -28,6 +28,7 @@ extension SettingView {
                         Task { await updateBirthDate(member, to: date) }
                     }
                 )
+                .opacity(otherSectionOpacity)
                 SettingActiveGuidesSection(
                     rows: activeGuideRows,
                     onUpgrade: { record in
@@ -37,6 +38,7 @@ extension SettingView {
                         Task { await unsubscribeGuide(record) }
                     }
                 )
+                .opacity(otherSectionOpacity)
                 periodDisplaySection
                 VStack(spacing: DSSpacing.space12) {
                     premiumPlanSection
@@ -44,11 +46,17 @@ extension SettingView {
                     debugSection
                     logoutSection
                 }
+                .opacity(otherSectionOpacity)
             }
             .padding(.horizontal, DSSpacing.space24)
             .padding(.bottom, DSSpacing.space24)
         }
         .background(DSColor.surfacePage)
+    }
+
+    /// Spec §6.4: while the period order is edited, the other sections drop to 30% (Figma 1:4632).
+    private var otherSectionOpacity: Double {
+        isEditingPeriodOrder ? DSOpacity.disabled : 1
     }
 
     private var activeGuideRows: [SettingViewModel.GuidePresentationRow] {
