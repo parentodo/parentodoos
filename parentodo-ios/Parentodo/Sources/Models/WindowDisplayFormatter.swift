@@ -185,11 +185,6 @@ private extension WindowDisplayFormatter {
 
     static func deriveMonthPattern(start: ISODate, windowEnd: String) -> WindowPattern {
         if let end = ISODate(windowEnd), end.month != start.month {
-            // end == 1st of next month means "whole single month", not a range
-            let nextMonth = start.month == 12 ? 1 : start.month + 1
-            if end.day == 1, end.month == nextMonth {
-                return .singleMonth(year: start.year, month: start.month)
-            }
             return .monthRange(year: start.year, startMonth: start.month, endMonth: end.month)
         }
         return .singleMonth(year: start.year, month: start.month)
@@ -202,8 +197,8 @@ private extension WindowDisplayFormatter {
               let e = Date.fromISODateString(windowEnd) else {
             return .exactDate(year: start.year, month: start.month, day: start.day)
         }
-        let days = gregorian.dateComponents([.day], from: s, to: e).day ?? 0
-        guard days > 0 else {
+        let days = (gregorian.dateComponents([.day], from: s, to: e).day ?? 0) + 1
+        guard days > 1 else {
             return .exactDate(year: start.year, month: start.month, day: start.day)
         }
         if days % 7 == 0 {

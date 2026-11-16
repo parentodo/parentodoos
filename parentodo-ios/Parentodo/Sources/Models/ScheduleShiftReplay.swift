@@ -19,7 +19,13 @@ enum ScheduleShiftReplay {
                 dueAt: nil
             )
         }
-        let end = rule.windowDuration?.dateComponents.map { addCalendar(base, $0) } ?? base
+        let end = rule.windowDuration?.dateComponents.map {
+            ScheduleResolver.lastCoveredDay(
+                start: base,
+                pastEnd: addCalendar(base, $0),
+                calendar: CivilDatePolicy.calendar
+            )
+        } ?? base
         return ResolvedWindow(
             windowStart: CivilDatePolicy.format(base),
             windowEnd: CivilDatePolicy.format(end),

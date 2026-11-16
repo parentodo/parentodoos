@@ -118,7 +118,7 @@ test("Gregorian component resolution clamps month ends and preserves full relati
     { distance: { month: 1, day: 2 }, windowDuration: { weekOfMonth: 1 } },
   );
   assert.equal(window.window_start, "2024-03-02");
-  assert.equal(window.window_end, "2024-03-09");
+  assert.equal(window.window_end, "2024-03-08");
 });
 
 test("archiveFields uses archived status with pending_purge_at 30 days later", () => {
@@ -447,7 +447,7 @@ test("critical guide upgrade planner stages a hidden generation", () => {
   assert.equal(plan.todoUpdates[0].fields.guide_version, undefined);
   assert.equal(plan.todoUpdates[0].fields.title, undefined);
   assert.equal(stagedPayload.window_start, "2026-02-15");
-  assert.equal(stagedPayload.window_end, "2026-02-22");
+  assert.equal(stagedPayload.window_end, "2026-02-21");
 });
 test("chain shift requires exact revision map and rejects caller-authored fields", () => {
   const beforeTodos = [{

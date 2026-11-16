@@ -88,7 +88,8 @@ function resolveWindow(anchorDate, scheduleRule, deltaDays = 0) {
     }
   } else {
     if (duration && typeof duration === "object") {
-      end = addComponents(base, duration);
+      const pastEnd = addComponents(base, duration);
+      end = pastEnd > base ? addDays(pastEnd, -1) : base;
     }
     if (deltaDays) {
       start = typeof deltaDays === "object" ? addCalendarComponents(start, deltaDays) : addDays(start, deltaDays);
