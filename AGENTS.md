@@ -41,7 +41,7 @@
 - `.env`, 인증서, API 키 **절대 커밋 금지** → [[policies/operations/security-boundary]]
 - worktree에서 작업한다. 피처 브랜치는 `dev/build`에서 분기, `main` 분기 금지, 메인 레포 디렉토리 직접 수정 금지 → [[policies/operations/worktree-rules]]
 - 빌드·테스트 전 `df -h /` 확인, 여유 10GB 이하면 빌드 산출물(DerivedData, `/tmp/wt-*`, `*.xcresult`) 정리. 실행 중인 빌드가 쓰는 경로는 건드리지 않는다 → [[policies/operations/local-build-deploy]]
-- **독립 리뷰 없는 머지 금지.** 리뷰어는 저자와 다른 세션이어야 하고(별도 에이전트 세션 또는 사람. 저자와 같은 에이전트·모델 계열이어도 된다), 보고서 경로가 있는 APPROVE 영수증을 남긴다. 영수증이 없으면 머지 커밋이 만들어지지 않는다. 절차와 명령은 `scripts/AGENTS.md` 의 `review-receipt.sh` 항목, 설치 여부는 preflight `review_gate` 가 검사한다. 훅을 `--no-verify` 로 건너뛴 경우는 `scripts/review/check-review-receipts.sh <base>..<head>` 로 같은 검증을 돌린다. 어떤 코딩 에이전트를 쓰더라도 이 절차는 같다.
+- **APPROVE 영수증 없는 머지 금지.** 모든 머지에는 보고서 경로가 있는 APPROVE 영수증이 필요하고, 영수증이 없으면 머지 커밋이 만들어지지 않는다. 기본은 **독립 리뷰** 영수증이다: 리뷰어는 저자와 다른 세션이어야 한다(별도 에이전트 세션 또는 사람. 저자와 같은 에이전트·모델 계열이어도 된다). 예외로, 머지에 실제로 들어가는 범위(landing range)의 변경 파일이 모두 `docs/**`, `*.md`, 테스트(`parentodo-ios/ParentodoTests/**`, `parentodo-ios/ParentodoUITests/**`, `scripts/**/*.test.js`, `functions/test/**`)이고 테스트가 삭제·이름 변경되지 않았다면 레인 보고서로 `record --self` 한 self 영수증이면 충분하다. `.md` 라도 `parentodo-ios/Parentodo/**`(앱 번들, Skills.skillsbundle 의 SKILL.md 는 런타임 콘텐츠)와 `parentodo-web/public/**`(호스팅으로 공개)는 예외가 아니다. origin 에서 pull 한 Docs Bot 커밋도 같은 규칙이며, pull 하는 쪽이 self 영수증을 남긴다. 절차와 명령은 `scripts/AGENTS.md` 의 `review-receipt.sh` 항목, 설치 여부는 preflight `review_gate` 가 검사한다. 훅을 `--no-verify` 로 건너뛴 경우는 `scripts/review/check-review-receipts.sh <base>..<head>` 로 같은 검증을 돌린다. 어떤 코딩 에이전트를 쓰더라도 이 절차는 같다.
 
 ## 작업별 문서 안내
 
