@@ -27,19 +27,13 @@ struct GuideSelectionCard: View {
     @Environment(\.sizeCategory) private var sizeCategory
 
     var body: some View {
-        cardLayout
-            .padding(DSSpacing.space6)
-            .background(DSColor.surfacePage)
-            .overlay(
-                RoundedRectangle(cornerRadius: DSRadius.cardLarge)
-                    .stroke(
-                        isSelected
-                            ? DSColor.strokeSelection
-                            : DSColor.strokeControl,
-                        lineWidth: isSelected ? 2 : 1
-                    )
-            )
-            .clipShape(RoundedRectangle(cornerRadius: DSRadius.cardLarge))
+        DSCard(.content) { cardLayout }
+            .overlay {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: DSRadius.cardLarge)
+                        .stroke(DSColor.strokeSelection, lineWidth: DSLineWidth.emphasis)
+                }
+            }
     }
 
     @ViewBuilder
@@ -63,32 +57,24 @@ struct GuideSelectionCard: View {
     private var previewButton: some View {
         Button(action: onPreview) {
             HStack(alignment: .top, spacing: DSSpacing.space12) {
-                GuideGlyphIcon(guideId: guide.id)
-                    .frame(width: 128, height: 128)
-                    .background(DSColor.fillMuted)
-                    .clipShape(RoundedRectangle(cornerRadius: DSRadius.tile))
-                    .accessibilityHidden(true)
+                GuidePhotoTile(guideId: guide.id)
 
                 VStack(alignment: .leading, spacing: DSSpacing.space8) {
                     Text(guide.displayTitle)
-                        .font(.zenMaru(DSFont.titleCard, relativeTo: .headline))
-                        .foregroundStyle(DSColor.inkBody)
+                        .dsText(.titleCard)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Text(guide.displaySubtitle)
-                        .font(.zenMaru(DSFont.bodySmall, relativeTo: .body))
-                        .foregroundStyle(DSColor.inkBody)
+                        .dsText(.bodySmall)
                         .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Text(targetText)
-                        .font(.zenMaru(DSFont.caption, relativeTo: .callout))
-                        .foregroundStyle(DSColor.inkSecondary)
+                        .dsText(.caption, ink: .secondary)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Text(itemCountText)
-                        .font(.zenMaru(DSFont.caption, relativeTo: .callout))
-                        .foregroundStyle(DSColor.inkSecondary)
+                        .dsText(.caption, ink: .secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -110,21 +96,14 @@ struct GuideSelectionCard: View {
     private var toggleButton: some View {
         Button(action: onToggle) {
             VStack(spacing: DSSpacing.space8) {
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .symbolFont(28)
-                    .foregroundStyle(
-                        isSelected
-                            ? DSColor.strokeSelection
-                            : DSColor.inkSecondary
-                    )
+                DSCheckGlyph(isOn: isSelected, isEnabled: true)
                     .accessibilityHidden(true)
 
                 if isSelected {
                     Text(
                         AppStrings.onboarding("onboarding.selection.selected", defaultValue: "Selected")
                     )
-                    .font(.zenMaru(DSFont.caption, relativeTo: .caption))
-                    .foregroundStyle(DSColor.inkAccent)
+                    .dsText(.caption, ink: .accent)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityHidden(true)
                 }
