@@ -32,15 +32,6 @@ _emu_worktree_slug() {
   basename "$1" | tr -cs 'A-Za-z0-9' '-' | sed 's/^-//; s/-$//' | cut -c1-40
 }
 
-_emu_port_offset() {
-  local slug="$1"
-  if [ "$slug" = "parentodoos" ]; then
-    printf '0'
-    return 0
-  fi
-  printf '%s' "${EMU_USABLE_OFFSETS[$(( $(printf '%s' "$slug" | cksum | cut -d' ' -f1) % ${#EMU_USABLE_OFFSETS[@]} ))]}"
-}
-
 _emu_primary_ports_free() {
   local port
   for port in 9099 8080 5001; do
@@ -72,20 +63,6 @@ _emu_choose_offset() {
     return 0
   fi
   _emu_port_offset "$EMU_SLUG"
-}
-
-_emu_apply_ports() {
-  EMU_AUTH_PORT=$((EMU_PORT_BASES[0] + EMU_PORT_OFFSET))
-  EMU_FIRESTORE_PORT=$((EMU_PORT_BASES[1] + EMU_PORT_OFFSET))
-  EMU_FUNCTIONS_PORT=$((EMU_PORT_BASES[2] + EMU_PORT_OFFSET))
-  EMU_UI_PORT=$((EMU_PORT_BASES[3] + EMU_PORT_OFFSET))
-  # Firebase's own defaults (hub 4400, logging 4500, eventarc 9299, tasks 9499, Firestore websocket 9150) are shared
-  # by every suite, and eventarc has no fallback, so two suites starting together killed one.
-  EMU_HUB_PORT=$((EMU_PORT_BASES[4] + EMU_PORT_OFFSET))
-  EMU_LOGGING_PORT=$((EMU_PORT_BASES[5] + EMU_PORT_OFFSET))
-  EMU_EVENTARC_PORT=$((EMU_PORT_BASES[6] + EMU_PORT_OFFSET))
-  EMU_TASKS_PORT=$((EMU_PORT_BASES[7] + EMU_PORT_OFFSET))
-  EMU_FIRESTORE_WS_PORT=$((EMU_PORT_BASES[8] + EMU_PORT_OFFSET))
 }
 
 _emu_init_scope() {
