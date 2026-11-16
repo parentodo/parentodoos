@@ -138,7 +138,8 @@ struct DSChromeDecisionTests {
     func actionBarColumnCap() throws {
         let width: CGFloat = 744
         let roles = [DSRoleAction(.primary, action("bar-back")), DSRoleAction(.primary, action("bar-next"))]
-        let pixels = try #require(DSCapture.render(DSActionBar(roles).frame(width: width)).pixels)
+        // D-28 paints the felt edge outside the node, so the column is measured on the plain buttons.
+        let pixels = try #require(DSCapture.render(DSActionBar(roles).frame(width: width).dsFelt(.off)).pixels)
         let middle = DSControlHeight.actionBar / 2
         let pinkColumns = stride(from: CGFloat(0), to: width, by: 1).filter {
             pixels.color(at: CGPoint(x: $0, y: middle)).isClose(to: Self.pink)
@@ -158,7 +159,8 @@ struct DSChromeDecisionTests {
                 DSActionBar([DSRoleAction(.primary, action("bar-next"))])
             }
         let insets = UIEdgeInsets(top: 0, left: 0, bottom: homeIndicator, right: 0)
-        let render = LayoutRender.make(screen, size: size, safeArea: insets)
+        // D-28 paints the felt edge outside the node, so the gap is measured to the plain button.
+        let render = LayoutRender.make(screen.dsFelt(.off), size: size, safeArea: insets)
         let image = try #require(render.image.cgImage)
         let scale = render.image.scale
         let column = Int(size.width / 2 * scale)
