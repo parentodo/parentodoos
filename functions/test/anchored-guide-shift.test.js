@@ -21,7 +21,7 @@ for (const mode of ["chain", "soloRelative"]) {
           ...(vector.stored.offset ? { shift_intent: { kind: "relativeOffset", offset: vector.stored.offset } } : {}),
         }],
         expectedUpdatedAtByTodoId: { t1: UPDATED_AT },
-        anchorDates: { t1: vector.anchor },
+        anchorDates: vector.anchor ? { t1: vector.anchor } : {},
       });
       assert.equal(result.ok, true, JSON.stringify(result));
       const { fields } = result.todoUpdates[0];

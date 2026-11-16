@@ -1,5 +1,5 @@
 {
-  "description": "A relative shift of a Guide Todo with a known anchor. The Todo moves by exactly the requested amount. The anchor replay applies only when the anchor, the rule and the stored offset reproduce the stored window_start; a window stored under the base-month target alignment or from an earlier anchor shifts from where it is.",
+  "description": "A relative shift of a Guide Todo. The Todo moves by exactly the requested amount. The anchor replay applies only when the anchor, the rule and the stored offset reproduce the stored window_start; a window stored under the base-month target alignment or from an earlier anchor shifts from where it is. An anchor that is not known yet (null: no subscription anchor or no birth_civil_date before the ADR 0002 backfill) also shifts from where it is.",
   "vectors": [
     {
       "name": "a day-10 target stored under the base-month alignment moves one month",
@@ -40,6 +40,22 @@
       "stored": { "start": "2027-03-01", "end": "2027-03-07", "offset": null },
       "offset": { "day": 1 },
       "expected": { "start": "2027-03-02", "end": "2027-03-08" }
+    },
+    {
+      "name": "a Guide Todo whose anchor is not known yet moves one month from its stored window",
+      "anchor": null,
+      "rule": { "calendar": "gregorian", "distance": { "year": 7 }, "windowDuration": { "day": 14 } },
+      "stored": { "start": "2025-03-01", "end": "2025-03-14", "offset": null },
+      "offset": { "month": 1 },
+      "expected": { "start": "2025-04-01", "end": "2025-04-14" }
+    },
+    {
+      "name": "a Guide Todo shifted before whose anchor is not known yet moves from its stored window again",
+      "anchor": null,
+      "rule": { "calendar": "gregorian", "distance": { "year": 7 }, "windowDuration": { "day": 14 } },
+      "stored": { "start": "2025-04-01", "end": "2025-04-14", "offset": { "month": 1 } },
+      "offset": { "day": -3 },
+      "expected": { "start": "2025-03-29", "end": "2025-04-11" }
     }
   ]
 }

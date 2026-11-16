@@ -1202,6 +1202,49 @@ test("explicit default database callable is accepted by the emulator harness", a
   });
   assert.equal(result.response.ok, true, JSON.stringify(result.body));
 });
+test("ADR 0002: a Guide Todo whose anchor is not known yet shifts from its stored window; a conflict subscription is refused", async () => {
+  const { user, familyRef } = await fixture("unknown-anchor");
+  await familyRef.collection("members").doc("legacy-child").set({
+    name: "Legacy", role: "child", user_id: null, birth_date: Timestamp.fromDate(new Date("2018-01-01T00:00:00Z")),
+    archived_at: null, deleted_at: null, created_at: timestamp(), updated_at: timestamp(),
+  });
+  const conflictSubscriptionId = id("unknown-anchor-conflict-sub");
+  await familyRef.collection("guideSubscriptions").doc(conflictSubscriptionId).set({
+    guide_id: id("unknown-anchor-guide"), subject_member_id: "child", guide_version: 1,
+    anchor_ref: { owner_member_id: "child", kind: "school_entry_date" },
+    anchor: { kind: "school_entry_date", date: "2025-03-01" }, anchor_backfill: "conflict",
+    started_at: timestamp(), unsubscribed_at: null,
+  });
+  const rule = { calendar: "gregorian", distance: { year: 7 }, windowDuration: { day: 14 } };
+  const seedGuideTodo = (label, owner, kind, subscriptionId) => seedTodo(familyRef, id(`unknown-anchor-${label}`), {
+    subject_member_id: owner, member_id: owner, guide_id: id("unknown-anchor-guide"), subscription_id: subscriptionId,
+    anchor_ref: { owner_member_id: owner, kind }, schedule_rule: rule,
+    window_start: "2025-03-01", window_end: "2025-03-14", precision: "week", shift_intent: { kind: "none" },
+  });
+  const shift = (label, todo) => callable("commitChainShift", user.idToken, {
+    operationId: id(`unknown-anchor-${label}-op`), targetTodoId: id(`unknown-anchor-${label}`),
+    chainIntent: { kind: "relativeOffset", offset: { month: 1 } },
+    expectedUpdatedAtByTodoId: { [id(`unknown-anchor-${label}`)]: iso(todo.updated_at) },
+  });
+
+  for (const [label, owner, kind] of [
+    ["school-entry", "child", "school_entry_date"],
+    ["birth-date", "legacy-child", "birth_date"],
+  ]) {
+    const todo = await seedGuideTodo(label, owner, kind, id(`unknown-anchor-${label}-sub`));
+    const result = await shift(label, todo);
+    assert.equal(result.response.ok, true, `${label}: ${JSON.stringify(result.body)}`);
+    const after = await read(familyRef.collection("todos").doc(id(`unknown-anchor-${label}`)));
+    assert.deepEqual([after.window_start, after.window_end], ["2025-04-01", "2025-04-14"], label);
+    assert.deepEqual(after.shift_intent, { kind: "relativeOffset", offset: { year: 0, month: 1, week_of_year: 0, day: 0 } }, label);
+  }
+
+  const conflict = await seedGuideTodo("conflict", "child", "school_entry_date", conflictSubscriptionId);
+  const refused = await shift("conflict", conflict);
+  assert.equal(refused.response.ok, false, JSON.stringify(refused.body));
+  const unchanged = await read(familyRef.collection("todos").doc(id("unknown-anchor-conflict")));
+  assert.deepEqual([unchanged.window_start, unchanged.window_end], ["2025-03-01", "2025-03-14"]);
+});
 test("anchor recovery partitions non-anchor fields, anchor sources, and terminal phase races", async () => {
   const { familyId, familyRef, childId } = await fixture("anchor-terminal-partition");
   const memberRef = familyRef.collection("members").doc(childId);

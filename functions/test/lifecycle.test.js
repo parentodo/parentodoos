@@ -23,6 +23,7 @@ const {
   scopedRevisions,
   sortChainCandidates,
   missingAnchorTodoIds,
+  anchorConflictTodoIds,
 } = require("../src/lifecycle-shift");
 const {
   operationManifest,
@@ -1005,6 +1006,20 @@ test("pin: solo relative month shifts cancel when the intent is none", () => {
   assert.deepEqual(todo.shift_intent.offset, { year: 0, month: 0, week_of_year: 0, day: 0 });
   const replay = replayShiftWindow(todo, anchorDate, rule);
   assert.equal(replay.window_start, todo.window_start);
+});
+
+test("ADR 0002: only a backfill conflict subscription refuses a shift, not an anchor that is not known yet", () => {
+  const todos = [
+    { id: "school-entry-no-anchor", subscription_id: "s-school", anchor_ref: { owner_member_id: "c", kind: "school_entry_date" } },
+    { id: "birth-no-civil-date", subscription_id: "s-birth", anchor_ref: { owner_member_id: "c", kind: "birth_date" } },
+    { id: "conflict", subscription_id: "s-conflict", anchor_ref: { owner_member_id: "c", kind: "school_entry_date" } },
+  ];
+  const subscriptionsById = new Map([
+    ["s-school", { anchor_ref: { owner_member_id: "c", kind: "school_entry_date" } }],
+    ["s-birth", null],
+    ["s-conflict", { anchor: { kind: "school_entry_date", date: "2025-03-01" }, anchor_backfill: "conflict" }],
+  ]);
+  assert.deepEqual(anchorConflictTodoIds(todos, subscriptionsById), ["conflict"]);
 });
 
 test("pin: unresolved guide anchors are reported instead of skipped", () => {

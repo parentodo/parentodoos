@@ -12,7 +12,7 @@ struct AnchoredGuideShiftFixtureTests {
 
     struct Vector: Decodable, CustomTestStringConvertible {
         let name: String
-        let anchor: String
+        let anchor: String?
         let rule: ScheduleRule
         let stored: Window
         let offset: [String: Int]
@@ -68,20 +68,25 @@ struct AnchoredGuideShiftFixtureTests {
         )
     }
 
+    private static func anchorDates(_ vector: Vector, todoId: String) throws -> [String: Date] {
+        guard let anchor = vector.anchor else { return [:] }
+        return [todoId: try #require(CivilDatePolicy.parse(anchor))]
+    }
+
     @Test("the fixture is readable from the repository")
     func fixtureLoads() {
-        #expect(Self.vectors.count >= 5)
+        #expect(Self.vectors.count >= 7)
     }
 
     @Test("a chain shift moves the Todo by exactly the requested amount", arguments: vectors)
     func chainShift(vector: Vector) throws {
         let todo = Self.storedTodo(vector)
-        let anchor = try #require(CivilDatePolicy.parse(vector.anchor))
+        let anchorDates = try Self.anchorDates(vector, todoId: todo.id)
         let shifted = try #require(try ScheduleShiftService.shiftWithChain(
             target: todo,
             allTodos: [todo],
             offset: Self.components(vector.offset),
-            anchorDates: [todo.id: anchor]
+            anchorDates: anchorDates
         ).first)
         #expect([shifted.windowStart, shifted.windowEnd] == [vector.expected.start, vector.expected.end])
     }
@@ -89,12 +94,12 @@ struct AnchoredGuideShiftFixtureTests {
     @Test("a solo relative shift moves the Todo by exactly the requested amount", arguments: vectors)
     func soloShift(vector: Vector) throws {
         let todo = Self.storedTodo(vector)
-        let anchor = try #require(CivilDatePolicy.parse(vector.anchor))
+        let anchorDates = try Self.anchorDates(vector, todoId: todo.id)
         let shifted = try #require(try ScheduleShiftService.shiftSolo(
             target: todo,
             allTodos: [todo],
             offset: Self.components(vector.offset),
-            anchorDates: [todo.id: anchor]
+            anchorDates: anchorDates
         ).first)
         #expect([shifted.windowStart, shifted.windowEnd] == [vector.expected.start, vector.expected.end])
     }
