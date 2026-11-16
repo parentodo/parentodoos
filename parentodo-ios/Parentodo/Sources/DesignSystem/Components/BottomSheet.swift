@@ -46,29 +46,42 @@ struct DSBottomSheet<Content: View>: View {
 
 /// 108 tall `surface.page` bar: 20 above, 36 below, 24 on the sides, buttons 20 apart and equal
 /// in width. `raised` adds `shadow.tabBar` (the main screen's selection mode).
+///
+/// The buttons never grow wider than the 327 content column. Figma measures the 36 below the
+/// buttons from the bottom of the 812 frame, home indicator included, so pinned with
+/// `safeAreaInset` the bar pads `max(36 - inset, 8)` above the bottom safe area: 36 from the
+/// screen edge without a home indicator, inset + 8 with one. Its surface paints the strip below.
 struct DSActionBar: View {
     private let actions: [DSRoleAction]
     private let raised: Bool
+    @State private var bottomSafeArea: CGFloat = 0
 
     init(_ actions: [DSRoleAction], raised: Bool = false) {
         self.actions = actions
         self.raised = raised
     }
 
+    static func bottomPadding(safeArea: CGFloat) -> CGFloat {
+        max(DSSpacing.space36 - safeArea, DSSpacing.space8)
+    }
+
     var body: some View {
         HStack(spacing: DSSpacing.space20) {
             ForEach(Array(actions.enumerated()), id: \.offset) { _, entry in
-                DSButton(
-                    entry.action.title, variant: entry.role.variant, width: .fill,
-                    accessibilityIdentifier: entry.action.accessibilityIdentifier
-                ) { entry.action.perform() }
+                entry.button
             }
         }
-        .padding(.top, DSSpacing.space20)
+        .frame(maxWidth: DSComponentWidth.pageContent)
         .padding(.horizontal, DSSpacing.space24)
-        .padding(.bottom, DSSpacing.space36)
-        .frame(maxWidth: .infinity, minHeight: DSControlHeight.actionBar, alignment: .top)
-        .dsSurface(.actionBar(raised: raised))
+        .padding(.top, DSSpacing.space20)
+        .padding(.bottom, Self.bottomPadding(safeArea: bottomSafeArea))
+        .frame(maxWidth: .infinity, alignment: .top)
+        .onGeometryChange(
+            for: CGFloat.self,
+            of: { $0.safeAreaInsets.bottom.rounded() },
+            action: { inset in if inset != bottomSafeArea { bottomSafeArea = inset } }
+        )
+        .dsSurface(.actionBar(raised: raised), bleed: .bottom)
     }
 }
 

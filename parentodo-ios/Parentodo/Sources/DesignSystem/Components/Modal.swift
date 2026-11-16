@@ -54,10 +54,7 @@ struct DSModal<List: View>: View {
 
     private var buttons: some View {
         let stack = ForEach(Array(actions.enumerated()), id: \.offset) { _, entry in
-            DSButton(
-                entry.action.title, variant: entry.role.variant, width: .fill,
-                accessibilityIdentifier: entry.action.accessibilityIdentifier
-            ) { entry.action.perform() }
+            entry.button
         }
         return Group {
             if layout == .horizontal {

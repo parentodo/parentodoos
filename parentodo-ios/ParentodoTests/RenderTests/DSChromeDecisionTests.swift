@@ -116,6 +116,70 @@ struct DSChromeDecisionTests {
         #expect(!raised.color(at: above).isClose(to: Self.white, tolerance: 0), "shadow.tabBar above the bar")
     }
 
+    @Test("§6.12, D-25: a disabled bar action draws #E3E3E3 and the enabled one stays pink")
+    func actionBarDisabledAction() throws {
+        let roles = [
+            DSRoleAction(.primary, action("bar-back")),
+            DSRoleAction(.primary, action("bar-next"), availability: .disabled(reason: "why"))
+        ]
+        let pixels = try #require(
+            DSCapture.render(DSActionBar(roles).frame(width: DSComponentWidth.designFrame)).pixels
+        )
+        let middle = DSControlHeight.actionBar / 2
+        #expect(pixels.color(at: CGPoint(x: 60, y: middle)).isClose(to: Self.pink), "enabled back is pink")
+        #expect(pixels.color(at: CGPoint(x: 320, y: middle)).isClose(to: DSRGB(hex: 0xE3E3E3)), "disabled next is D-25")
+    }
+
+    @Test("§6.12: on a wide window the buttons stay inside the centred 327 content column")
+    func actionBarColumnCap() throws {
+        let width: CGFloat = 744
+        let roles = [DSRoleAction(.primary, action("bar-back")), DSRoleAction(.primary, action("bar-next"))]
+        let pixels = try #require(DSCapture.render(DSActionBar(roles).frame(width: width)).pixels)
+        let middle = DSControlHeight.actionBar / 2
+        let pinkColumns = stride(from: CGFloat(0), to: width, by: 1).filter {
+            pixels.color(at: CGPoint(x: $0, y: middle)).isClose(to: Self.pink)
+        }
+        let left = try #require(pinkColumns.first)
+        let right = try #require(pinkColumns.last)
+        #expect(right - left <= DSComponentWidth.pageContent, "buttons span \(left)...\(right)")
+        #expect(abs(left - (width - right - 1)) <= 1, "buttons centred: \(left) left, \(width - right - 1) right")
+    }
+
+    /// Points between the lowest pink button pixel and the screen bottom, and the colour of the
+    /// bottom-left corner, for one bar pinned with `safeAreaInset` over `homeIndicator`.
+    private func pinnedBar(homeIndicator: CGFloat) throws -> (gap: CGFloat, corner: DSRGB) {
+        let size = CGSize(width: DSComponentWidth.designFrame, height: 812)
+        let screen = Color.black
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                DSActionBar([DSRoleAction(.primary, action("bar-next"))])
+            }
+        let insets = UIEdgeInsets(top: 0, left: 0, bottom: homeIndicator, right: 0)
+        let render = LayoutRender.make(screen, size: size, safeArea: insets)
+        let image = try #require(render.image.cgImage)
+        let scale = render.image.scale
+        let column = Int(size.width / 2 * scale)
+        let isPink: (Int) -> Bool = { row in
+            let (red, green, blue) = LayoutRender.pixel(image, x: column, y: row)
+            return DSRGB(red: red, green: green, blue: blue).isClose(to: Self.pink)
+        }
+        let lowestPink = try #require((0..<image.height).reversed().first(where: isPink))
+        let (red, green, blue) = LayoutRender.pixel(image, x: 2, y: image.height - 2)
+        return (CGFloat(image.height - 1 - lowestPink) / scale, DSRGB(red: red, green: green, blue: blue))
+    }
+
+    @Test("§6.12: without a home indicator the buttons end 36 above the screen edge")
+    func actionBarWithoutHomeIndicator() throws {
+        let bar = try pinnedBar(homeIndicator: 0)
+        #expect(abs(bar.gap - DSSpacing.space36) <= 1, "gap below the buttons \(bar.gap)")
+    }
+
+    @Test("§6.12: over a 34 home indicator the buttons end 8 above it, and the bar paints the strip")
+    func actionBarOverHomeIndicator() throws {
+        let bar = try pinnedBar(homeIndicator: 34)
+        #expect(abs(bar.gap - (34 + DSSpacing.space8)) <= 1, "gap below the buttons \(bar.gap)")
+        #expect(bar.corner.isClose(to: Self.white), "bar paints the home indicator strip, got \(bar.corner)")
+    }
+
     // MARK: D-10, §6.5
 
     private func card(_ kind: DSCardKind, enabled: Bool = true) -> some View {
