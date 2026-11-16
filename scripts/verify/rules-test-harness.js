@@ -212,7 +212,8 @@ function bootstrapChildDoc() {
   return {
     name: s("아이"),
     gender: s("unknown"),
-    birth_date: ts("2020-01-01T00:00:00.000Z"),
+    birth_date: ts("2020-01-01T12:00:00.000Z"),
+    birth_civil_date: s("2020-01-01"),
     is_born: b(true),
     role: s("child"),
     user_id: n(),

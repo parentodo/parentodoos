@@ -189,6 +189,16 @@ async function run() {
     fields: { birth_date: s("2024-01-01"), updated_at: ts() },
     updateMask: ["birth_date", "updated_at"],
   }], owner.idToken));
+  await expectAllowed("ADR 0002 active parent can backfill a civil birth date", commit([{
+    path: `${root}/members/child-1`,
+    fields: { birth_civil_date: s("2024-01-01"), updated_at: ts() },
+    updateMask: ["birth_civil_date", "updated_at"],
+  }], owner.idToken));
+  await expectDenied("ADR 0002 a non-civil birth date is denied", commit([{
+    path: `${root}/members/child-1`,
+    fields: { birth_civil_date: s("2024-02-30"), updated_at: ts() },
+    updateMask: ["birth_civil_date", "updated_at"],
+  }], owner.idToken));
   await expectDenied("non-active family user cannot update a member profile", commit([{
     path: `${root}/members/child-1`,
     fields: { birth_date: s("2024-01-02"), updated_at: ts() },
