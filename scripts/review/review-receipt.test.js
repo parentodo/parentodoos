@@ -697,3 +697,44 @@ test("hook: a self receipt cannot merge a code lane", (t) => {
   assert.notEqual(merged.status, 0);
   assert.match(`${merged.stdout}${merged.stderr}`, /independent receipt is required/);
 });
+
+// --- a merge in progress is gated by plain `git commit` as well as by `git merge` ---
+
+function sh(repo, ...args) {
+  return spawnSync("git", args, { cwd: repo, encoding: "utf8", env: gitEnv() });
+}
+
+test("hook: a refused code merge cannot be finished with a plain git commit", (t) => {
+  const repo = makeRepo(t);
+  git(repo, "config", "core.hooksPath", hooksPath);
+  git(repo, "checkout", "-q", "-b", "lane");
+  commitFiles(repo, "code", { "functions/src/a.js": "module.exports = 1;\n" });
+  git(repo, "checkout", "-q", "main");
+  commit(repo, "main work");
+
+  const merged = sh(repo, "merge", "--no-ff", "-m", "merge lane", "lane");
+  assert.notEqual(merged.status, 0);
+  const committed = sh(repo, "commit", "--no-edit");
+  assert.notEqual(committed.status, 0, "plain git commit must not conclude a merge that has no receipt");
+  assert.match(`${committed.stdout}${committed.stderr}`, /no receipt for/);
+  assert.equal(sh(repo, "rev-parse", "--verify", "--quiet", "MERGE_HEAD").status, 0, "merge still in progress");
+});
+
+test("hook: a receipted merge with a conflict can be concluded with git commit", (t) => {
+  const repo = makeRepo(t);
+  commitFiles(repo, "shared", { "shared.txt": "line\n" });
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const laneHead = commitFiles(repo, "lane edit", { "shared.txt": "line from lane\n" });
+  assert.equal(record(repo, `${base}..${laneHead}`).status, 0);
+  git(repo, "checkout", "-q", "main");
+  commitFiles(repo, "main edit", { "shared.txt": "line from main\n" });
+  git(repo, "config", "core.hooksPath", hooksPath);
+
+  assert.notEqual(sh(repo, "merge", "--no-ff", "-m", "merge lane", "lane").status, 0, "conflict");
+  fs.writeFileSync(path.join(repo, "shared.txt"), "line from main\nline from lane\n");
+  git(repo, "add", "shared.txt");
+  const committed = sh(repo, "commit", "--no-edit");
+  assert.equal(committed.status, 0, `${committed.stdout}${committed.stderr}`);
+  assert.notEqual(sh(repo, "rev-parse", "--verify", "--quiet", "MERGE_HEAD").status, 0, "merge concluded");
+});
