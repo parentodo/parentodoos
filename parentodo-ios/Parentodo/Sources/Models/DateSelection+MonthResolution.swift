@@ -46,7 +46,7 @@ extension DateSelection {
         _ date: Date,
         calendar: Calendar
     ) -> ResolvedWindow {
-        let dateStr = date.isoDateString
+        let dateStr = date.isoDateString(in: calendar.timeZone)
         let startOfDay = calendar.startOfDay(for: date)
         return ResolvedWindow(
             windowStart: dateStr,
@@ -80,8 +80,8 @@ extension DateSelection {
             return Self.resolveExactDay(today, calendar: calendar)
         }
         return ResolvedWindow(
-            windowStart: baseStart.isoDateString,
-            windowEnd: baseEnd.isoDateString,
+            windowStart: baseStart.isoDateString(in: calendar.timeZone),
+            windowEnd: baseEnd.isoDateString(in: calendar.timeZone),
             precision: .week,
             dueAt: nil
         )
@@ -117,7 +117,7 @@ extension DateSelection {
         components.day = request.startDay
 
         guard let startDate = request.calendar.date(from: components) else {
-            let fallback = Date().isoDateString
+            let fallback = Date().isoDateString(in: request.calendar.timeZone)
             return ResolvedWindow(
                 windowStart: fallback,
                 windowEnd: fallback,
@@ -131,8 +131,8 @@ extension DateSelection {
             request: request
         )
         return ResolvedWindow(
-            windowStart: startDate.isoDateString,
-            windowEnd: endDate.isoDateString,
+            windowStart: startDate.isoDateString(in: request.calendar.timeZone),
+            windowEnd: endDate.isoDateString(in: request.calendar.timeZone),
             precision: request.precision,
             dueAt: nil
         )

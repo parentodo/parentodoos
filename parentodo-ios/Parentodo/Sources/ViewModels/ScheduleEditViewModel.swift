@@ -41,7 +41,7 @@ final class ScheduleEditViewModel {
 
     let todo: Todo
     let store: FamilyDataStore
-    let calendar = ScheduleResolver.gregorianCalendar
+    var calendar: Calendar { ScheduleResolver.gregorianCalendar }
     let now: () -> Date
 
     var mutationReadiness: TodoMutationReadiness { store.mutationReadiness(for: todo.id) }

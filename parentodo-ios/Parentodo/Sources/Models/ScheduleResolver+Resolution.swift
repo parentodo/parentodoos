@@ -107,8 +107,8 @@ extension ScheduleResolver {
         )
         let dueAt = precision == .day ? dateRange.start : nil
         return ResolvedWindow(
-            windowStart: dateRange.start.isoDateString,
-            windowEnd: dateRange.end.isoDateString,
+            windowStart: dateRange.start.isoDateString(in: calendar.timeZone),
+            windowEnd: dateRange.end.isoDateString(in: calendar.timeZone),
             precision: precision,
             dueAt: dueAt
         )
@@ -126,8 +126,8 @@ extension ScheduleResolver {
         return Self.gregorianCalendar.date(from: components) ?? Date()
     }
 
-    static func fallbackWindow(date: Date) -> ResolvedWindow {
-        let dateStr = date.isoDateString
+    static func fallbackWindow(date: Date, timeZone: TimeZone) -> ResolvedWindow {
+        let dateStr = date.isoDateString(in: timeZone)
         return ResolvedWindow(
             windowStart: dateStr,
             windowEnd: dateStr,
