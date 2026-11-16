@@ -63,4 +63,14 @@ struct GuideWindowFixtureTests {
         #expect(window.windowEnd == row.windowEnd)
         #expect(window.precision == row.precision)
     }
+
+    @Test("a targeted shift replay baseline is due at the civil day's UTC noon")
+    func targetedReplayDueAtCivilNoon() throws {
+        let anchor = try #require(CivilDatePolicy.parse("2027-03-10"))
+        for target in [DateComponents(day: 20), DateComponents(weekOfMonth: 2), DateComponents(month: 9, day: 1)] {
+            let rule = ScheduleRule(distance: DateComponents(month: 1), target: target)
+            let window = ScheduleShiftReplay.baselineWindow(anchor: anchor, rule: rule)
+            #expect(window.dueAt == CivilDatePolicy.parse(window.windowStart))
+        }
+    }
 }

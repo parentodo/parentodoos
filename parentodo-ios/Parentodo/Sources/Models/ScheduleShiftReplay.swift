@@ -63,10 +63,11 @@ enum ScheduleShiftReplay {
     }()
 
     private static func alignedBase(anchor: Date, rule: ScheduleRule) -> Date {
-        ScheduleResolver.alignedStart(
+        let aligned = ScheduleResolver.alignedStart(
             from: addCalendar(anchor, rule.distance),
             target: rule.target,
             calendar: alignmentCalendar
         )
+        return alignmentCalendar.date(bySettingHour: 12, minute: 0, second: 0, of: aligned) ?? aligned
     }
 }
