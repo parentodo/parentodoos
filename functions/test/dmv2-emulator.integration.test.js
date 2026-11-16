@@ -1210,7 +1210,6 @@ test("anchor recovery partitions non-anchor fields, anchor sources, and terminal
     DATABASE_ID, familyId, childId, before, { ...before, name: "Renamed", gender: "female" }, id("non-anchor"),
   )).state, "ignored");
 
-  // ADR 0002: only the civil birth date is an anchor source; is_born and the anchors list no longer are.
   for (const [field, patch] of [
     ["is_born", { is_born: false }],
     ["anchors", { anchors: [{ kind: "due_date", member_id: childId, date: "2019-02-01" }] }],

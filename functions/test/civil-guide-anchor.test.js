@@ -43,7 +43,6 @@ function guideTodo(id, subscriptionId, kind, rule, extra = {}) {
 }
 
 test("F1a: a Seoul birth-date edit recalculates from the civil birth day, not the Timestamp's UTC day", () => {
-  // Seoul 2025-03-11 08:30 KST is 2025-03-10T23:30Z; the UTC day used to move the window a day early.
   const rule = fixtureRow("bundle:us_ca_baby_first_year/us_ca_bfy_03").rule;
   const after = { role: "child", birth_date: ts("2025-03-10T23:30:00Z"), birth_civil_date: "2025-03-11" };
   const [update] = planMemberAnchorRecalculation(
@@ -114,8 +113,8 @@ test("recalculation runs only on a civil birth-date change", () => {
 });
 
 test("a birth-year change moves a school-entry anchor by the same years and keeps the user's adjustment", () => {
-  // The user picked one year later than the US default (2031) for a 2025 birth.
-  const subscription = schoolSubscription("us_ca_kindergarten_launch", "2032-09-01");
+  const oneYearAfterUsDefault = "2032-09-01";
+  const subscription = schoolSubscription("us_ca_kindergarten_launch", oneYearAfterUsDefault);
   const before = { birth_civil_date: "2025-03-10" };
   assert.deepEqual(recalculatedSubscriptionAnchor(subscription, before, { birth_civil_date: "2026-01-05" }), {
     kind: "school_entry_date", date: "2033-09-01", school_system: US_SCHOOL, entry_year: 2033,

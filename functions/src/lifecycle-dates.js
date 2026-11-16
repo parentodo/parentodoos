@@ -45,8 +45,7 @@ function utcNoon(year, monthIndex, day) {
   return new Date(Date.UTC(year, monthIndex, day, 12));
 }
 
-// Mirrors Calendar.nextDate(after: base - 1 day, matching: target, .nextTime) on the iOS creation path:
-// the first matching day on or after the base. A day the month lacks matches the next month's 1st.
+// Foundation's .nextTime policy: a target day the month lacks resolves to the next month's 1st.
 function nextMatchingDay(baseDate, day, month) {
   for (let offset = -1; offset < 30; offset += 1) {
     const first = utcNoon(baseDate.getUTCFullYear(), baseDate.getUTCMonth() + offset, 1);
@@ -63,14 +62,16 @@ function nextMatchingDay(baseDate, day, month) {
   return baseDate;
 }
 
-// Week 1 starts on the 1st; later weeks start on Monday (the iOS resolver's firstWeekday 2).
+function secondWeekStartDay(first) {
+  return 1 + ((8 - first.getUTCDay()) % 7 || 7);
+}
+
 function nextWeekOfMonthStart(baseDate, weekOfMonth) {
   for (let offset = 0; offset < 24; offset += 1) {
     const first = utcNoon(baseDate.getUTCFullYear(), baseDate.getUTCMonth() + offset, 1);
-    const firstMonday = 1 + ((8 - first.getUTCDay()) % 7 || 7);
     const start = weekOfMonth === 1
       ? first
-      : utcNoon(first.getUTCFullYear(), first.getUTCMonth(), firstMonday + (weekOfMonth - 2) * 7);
+      : utcNoon(first.getUTCFullYear(), first.getUTCMonth(), secondWeekStartDay(first) + (weekOfMonth - 2) * 7);
     if (start.getUTCMonth() === first.getUTCMonth() && start >= baseDate) return start;
   }
   return baseDate;
@@ -148,8 +149,6 @@ function todoAnchorOwner(todo) {
   return todo.anchor_ref?.owner_member_id || todo.anchor_ref?.member_id || null;
 }
 
-// ADR 0002: a birth or due date anchor is the Member's civil birth date; every other anchor is the one stored on
-// the Guide subscription. A Timestamp is never read back as a civil day, so a missing value resolves to null.
 function guideAnchorCivilDate({ kind, member, subscription }) {
   if (MEMBER_BIRTH_KINDS.has(kind)) {
     return isStrictCivilDate(member?.birth_civil_date) ? member.birth_civil_date : null;
@@ -196,18 +195,22 @@ function memberAnchorRecalculationGate(beforeMember = {}, afterMember = {}) {
   return { state: "run" };
 }
 
-// A school-entry anchor moves by the birth-year change, which keeps the user's entry-year adjustment.
+function shiftSchoolEntryAnchorByBirthYears(anchor, beforeCivil, afterCivil) {
+  if (!isStrictCivilDate(beforeCivil)) return null;
+  const years = Number(afterCivil.slice(0, 4)) - Number(beforeCivil.slice(0, 4));
+  if (!years) return null;
+  const entryYear = Number(anchor.date.slice(0, 4)) + years;
+  return { ...anchor, date: `${entryYear}${anchor.date.slice(4)}`, entry_year: entryYear };
+}
+
 function recalculatedSubscriptionAnchor(subscription, beforeMember = {}, afterMember = {}) {
   const anchor = subscription?.anchor;
   const afterCivil = afterMember.birth_civil_date;
   if (!anchor || subscription.anchor_backfill === "conflict"
     || !isStrictCivilDate(anchor.date) || !isStrictCivilDate(afterCivil)) return null;
   if (MEMBER_BIRTH_KINDS.has(anchor.kind)) return anchor.date === afterCivil ? null : { ...anchor, date: afterCivil };
-  if (anchor.kind !== "school_entry_date" || !isStrictCivilDate(beforeMember.birth_civil_date)) return null;
-  const years = Number(afterCivil.slice(0, 4)) - Number(beforeMember.birth_civil_date.slice(0, 4));
-  if (!years) return null;
-  const entryYear = Number(anchor.date.slice(0, 4)) + years;
-  return { ...anchor, date: `${entryYear}${anchor.date.slice(4)}`, entry_year: entryYear };
+  if (anchor.kind !== "school_entry_date") return null;
+  return shiftSchoolEntryAnchorByBirthYears(anchor, beforeMember.birth_civil_date, afterCivil);
 }
 
 function canonicalAnchorValue(value) {
