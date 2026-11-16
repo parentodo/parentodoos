@@ -54,13 +54,17 @@ test("a code commit on a lane branch is allowed", (t) => {
   assert.equal(result.status, 0, result.stderr);
 });
 
-test("a merge on dev/build is not the hook's business", (t) => {
+test("a merge in progress on dev/build is gated by receipts, not by the direct-commit rule", (t) => {
   const fixture = makeRepo(t);
   fixture.git("checkout", "-q", "-b", "side");
-  fixture.git("commit", "-q", "--allow-empty", "-m", "side work");
+  fs.writeFileSync(path.join(fixture.root, "src", "side.sh"), "echo side\n");
+  fixture.git("add", ".");
+  fixture.git("commit", "-q", "-m", "side work");
   fixture.git("checkout", "-q", "dev/build");
   const merge = fixture.git("merge", "-q", "--no-commit", "--no-ff", "side");
   assert.equal(merge.status, 0, merge.stderr);
   const result = spawnSync("sh", ["-c", `"${hookPath}"`], { cwd: fixture.root, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /no receipt for/);
+  assert.doesNotMatch(result.stderr, /takes reviewed merges only/);
 });
