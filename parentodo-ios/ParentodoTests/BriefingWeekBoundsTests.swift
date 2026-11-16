@@ -15,7 +15,6 @@ struct BriefingWeekBoundsTests {
           arguments: [1, 2, 7])
     func weekContainsToday(firstWeekday: Int) throws {
         let calendar = Self.calendar(firstWeekday: firstWeekday)
-        // Monday 2026-11-09 through Sunday 2026-11-15.
         for day in 9...15 {
             let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: day, hour: 10)))
             let bounds = BriefingScheduler.weekBounds(for: today, calendar: calendar)

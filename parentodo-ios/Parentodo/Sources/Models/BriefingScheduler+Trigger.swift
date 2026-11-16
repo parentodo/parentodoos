@@ -33,7 +33,6 @@ extension BriefingScheduler {
         for date: Date,
         calendar: Calendar
     ) -> (monday: Date, sunday: Date) {
-        // The briefing week is Monday to Sunday regardless of the locale's first weekday.
         let start = calendar.startOfDay(for: date)
         let daysSinceMonday = (calendar.component(.weekday, from: start) + 5) % 7
         let monday = calendar.date(byAdding: .day, value: -daysSinceMonday, to: start) ?? date
