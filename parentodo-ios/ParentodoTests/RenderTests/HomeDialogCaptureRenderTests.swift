@@ -23,7 +23,7 @@ struct HomeDialogCaptureRenderTests {
             // The test window never advances SwiftUI animations, so a dialog the root host
             // inserts after the first frame would stay at its transition's zero opacity.
             .transaction { $0.disablesAnimations = true }
-        let controller = UIHostingController(rootView: hosted)
+        let controller = UIHostingController(rootView: hosted.feltRasterization(.inline))
         controller.view.bounds = CGRect(origin: .zero, size: Self.size)
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
@@ -36,8 +36,8 @@ struct HomeDialogCaptureRenderTests {
         controller.view.layoutIfNeeded()
         let format = UIGraphicsImageRendererFormat()
         format.scale = 3
-        let image = UIGraphicsImageRenderer(size: Self.size, format: format).image { context in
-            controller.view.layer.render(in: context.cgContext)
+        let image = UIGraphicsImageRenderer(size: Self.size, format: format).image { _ in
+            controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true)
         }
         window.isHidden = true
         let data = try #require(image.pngData(), "\(name) rendered")

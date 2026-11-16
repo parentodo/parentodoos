@@ -76,9 +76,8 @@ struct HomeDesignCaptureRenderTests {
         return store
     }
 
-    /// `snapshotsWindow` draws the on-screen hierarchy; `layer.render` misses TabView's hosted tab content.
     private func capture<V: View>(
-        _ view: V, name: String, store: FamilyDataStore, snapshotsWindow: Bool = false
+        _ view: V, name: String, store: FamilyDataStore
     ) throws {
         let hosted = view
             .environment(\.locale, Locale(identifier: "ja_JP"))
@@ -87,9 +86,11 @@ struct HomeDesignCaptureRenderTests {
             .environment(RescheduleCoordinator(notificationCenter: MockNotificationCenter()))
             .environment(NotificationResponseInbox())
             .frame(width: Self.screen.width, height: Self.screen.height)
-        let controller = UIHostingController(rootView: hosted)
+        let controller = UIHostingController(rootView: hosted.feltRasterization(.inline))
         controller.view.bounds = CGRect(origin: .zero, size: Self.screen)
-        let window = UIWindow(frame: controller.view.bounds)
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
+        window.frame = controller.view.bounds
         window.rootViewController = controller
         window.isHidden = false
         controller.view.setNeedsLayout()
@@ -99,12 +100,8 @@ struct HomeDesignCaptureRenderTests {
         controller.view.layoutIfNeeded()
         let format = UIGraphicsImageRendererFormat()
         format.scale = 3
-        let image = UIGraphicsImageRenderer(size: Self.screen, format: format).image { context in
-            if snapshotsWindow {
-                controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true)
-            } else {
-                controller.view.layer.render(in: context.cgContext)
-            }
+        let image = UIGraphicsImageRenderer(size: Self.screen, format: format).image { _ in
+            controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true)
         }
         window.isHidden = true
         let data = try #require(image.pngData(), "\(name) rendered")
@@ -164,13 +161,13 @@ struct HomeDesignCaptureRenderTests {
 
     @Test("home-main")
     func main() throws {
-        try capture(mainTab(), name: "home-main", store: store(), snapshotsWindow: true)
+        try capture(mainTab(), name: "home-main", store: store())
     }
 
     @Test("home-filtered-member")
     func filteredMember() throws {
         let store = store(filteredTo: Self.hana)
-        try capture(mainTab(), name: "home-filtered-member", store: store, snapshotsWindow: true)
+        try capture(mainTab(), name: "home-filtered-member", store: store)
     }
 
     @Test("home-selection-empty and home-selection-all")

@@ -57,16 +57,18 @@ enum RenderTestHelpers {
         _ view: V,
         size: CGSize = CGSize(width: 393, height: 852)
     ) -> UIImage {
-        let controller = UIHostingController(rootView: view)
+        let controller = UIHostingController(rootView: view.feltRasterization(.inline))
         controller.view.bounds = CGRect(origin: .zero, size: size)
-        let window = UIWindow(frame: controller.view.bounds)
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
+        window.frame = controller.view.bounds
         window.rootViewController = controller
         window.isHidden = false
         controller.view.setNeedsLayout()
         controller.view.layoutIfNeeded()
         let renderer = UIGraphicsImageRenderer(size: size)
-        let image = renderer.image { context in
-            controller.view.layer.render(in: context.cgContext)
+        let image = renderer.image { _ in
+            controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true)
         }
         window.isHidden = true
         return image

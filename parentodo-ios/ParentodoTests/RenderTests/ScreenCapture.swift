@@ -20,7 +20,7 @@ enum ScreenCapture {
             .environment(AppState())
             .environment(RescheduleCoordinator(notificationCenter: MockNotificationCenter()))
             .environment(NotificationResponseInbox())
-        let controller = UIHostingController(rootView: hosted)
+        let controller = UIHostingController(rootView: hosted.feltRasterization(.inline))
         controller.view.bounds = CGRect(origin: .zero, size: size)
         let window = UIWindow(frame: controller.view.bounds)
         window.overrideUserInterfaceStyle = .light
@@ -30,8 +30,8 @@ enum ScreenCapture {
         controller.view.layoutIfNeeded()
         let format = UIGraphicsImageRendererFormat()
         format.scale = 3
-        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
-            controller.view.layer.render(in: context.cgContext)
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true)
         }
         window.isHidden = true
         try DSCapture.export(DSCapture.Rendered(image: image, layoutSize: size), as: name)
