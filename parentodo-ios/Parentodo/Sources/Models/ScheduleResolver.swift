@@ -21,10 +21,15 @@ enum ScheduleResolver {
             firstWeekday: firstWeekday
         )
         let context = ScheduleResolutionContext(request: request)
+        // Noon keeps component arithmetic on the anchor's civil day: a DST gap can remove a
+        // late-evening wall time (America/Nuuk skips 23:00-00:00), but never noon.
+        let civilAnchor = context.calendar.date(
+            bySettingHour: 12, minute: 0, second: 0, of: context.request.anchor
+        ) ?? context.request.anchor
 
         guard let baseDate = context.calendar.date(
             byAdding: context.request.rule.distance,
-            to: context.request.anchor
+            to: civilAnchor
         ) else {
             return Self.fallbackWindow(date: context.request.anchor)
         }
