@@ -13,9 +13,13 @@ const iphone12 = (runtimeUdid, name = "iPhone 12") => ({
 
 // Simulator's File > Open Simulator menu as tab-separated click paths. With devices in one runtime the
 // menu is flat (plus hidden "iOS 17.5 (21F79) - <name>" alternates); with devices in two it nests them
-// under one submenu per runtime.
+// under one submenu per runtime, titled without the build, each holding the same alternates (as dumped on
+// imac, 2026-11-16).
 const FLAT_MENU = ["iPhone 12", "iOS 17.5 (21F79) - iPhone 12", "Pool iPhone 12 A", "iOS 17.5 (21F79) - iPhone 12"];
-const NESTED_MENU = ["iOS 26.3\tiPhone 12", "iOS 26.3\tiPad Air 11-inch (M2)", "iOS 26.5\tiPhone 12", "iOS 26.5\tiPhone 17"];
+const NESTED_MENU = [
+  "iOS 26.3\tiPhone 12", "iOS 26.3\tiOS 26.3 (23D8133) - iPhone 12", "iOS 26.3\tPool iPhone 12 A", "iOS 26.3\tiOS 26.3 (23D8133) - iPhone 12",
+  "iOS 26.5\tiPhone 12", "iOS 26.5\tiOS 26.5 (23F77) - iPhone 12", "iOS 26.5\tiPhone 17", "iOS 26.5\tiOS 26.5 (23F77) - iPhone 17",
+];
 
 const skipDeviceHub = fs.existsSync("/Volumes/Build/Applications/DeviceHub.app") && "DeviceHub takes precedence on this Mac";
 
