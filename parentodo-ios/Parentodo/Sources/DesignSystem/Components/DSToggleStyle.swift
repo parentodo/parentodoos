@@ -68,16 +68,21 @@ private struct DSSwitchFace: View {
 struct DSCheckGlyph: View {
     let isOn: Bool
     let isEnabled: Bool
+    /// 24 for the control and the member-card badge, 15 for the content-card strip (§6.7). The
+    /// mark stroke and the white ring scale with it.
+    var diameter: CGFloat = DSControlHeight.check
+
+    private var scale: CGFloat { diameter / DSControlHeight.check }
 
     var body: some View {
         DSCheckMark()
             .stroke(
                 DSColor.strokePhoto,
-                style: StrokeStyle(lineWidth: DSLineWidth.cross, lineCap: .round, lineJoin: .round)
+                style: StrokeStyle(lineWidth: DSLineWidth.cross * scale, lineCap: .round, lineJoin: .round)
             )
             .opacity(isOn ? 1 : 0)
-            .frame(width: DSControlHeight.check, height: DSControlHeight.check)
-            .dsSurface(.checkCircle(isOn: isOn, isEnabled: isOn ? isEnabled : true))
+            .frame(width: diameter, height: diameter)
+            .dsSurface(.checkCircle(isOn: isOn, isEnabled: isOn ? isEnabled : true, ring: DSFeltWidth.avatar * scale))
             .opacity(isEnabled ? 1 : (isOn ? 1 : DSOpacity.disabled))
             .contentShape(Rectangle().inset(by: -DSSpacing.space10))
     }

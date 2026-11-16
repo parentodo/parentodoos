@@ -24,6 +24,10 @@ extension DSControlHeight {
     static let checkSmall: CGFloat = 15
     /// §6.16 multi-line input row, 327x152.
     static let fieldMultiline: CGFloat = 152
+    /// §6.5 content card, 327x140.
+    static let contentCard: CGFloat = 140
+    /// §6.5 child-count card, 327x169.
+    static let childCountCard: CGFloat = 169
     /// §6.4 main card header row.
     static let sectionHeaderCard: CGFloat = 26
     /// §6.4 settings section header row.
@@ -44,6 +48,10 @@ enum DSGlyphSize {
     static let chevron = CGSize(width: 7, height: 14)
     /// §6.4 add cross arm length.
     static let addCross: CGFloat = 10.5
+    /// §6.11 header icon glyph inside its 36pt cell. The spec gives the stroke (4), not the box.
+    static let headerIcon: CGFloat = 24
+    /// §6.10 tab glyph, the 28x24 ink box of the 25x22 glyph with its 4pt stroke.
+    static let tab = CGSize(width: 28, height: 24)
 }
 
 /// Straight line widths. These are never felted.
@@ -58,6 +66,8 @@ enum DSLineWidth {
     static let cross: CGFloat = 3
     /// §6.10, §6.11 glyph strokes.
     static let glyph: CGFloat = 4
+    /// §6.7 square thumbnail border.
+    static let thumbnailBorder: CGFloat = 1
 }
 
 /// Widths and diameters.
@@ -69,6 +79,12 @@ enum DSComponentWidth {
     static let dialogHorizontal: CGFloat = 290
     /// §6.13 dialog with stacked buttons or a list.
     static let dialogVertical: CGFloat = 300
+    /// Width of the 375pt spec frames: header, tab bar and action bar nodes.
+    static let designFrame: CGFloat = 375
+    /// §6.5 main section card.
+    static let sectionCard: CGFloat = 341
+    /// §6.14 filter panel.
+    static let filterPanel: CGFloat = 291
     /// §6.15 toggle track, 48x24.
     static let toggleTrack: CGFloat = 48
     /// §6.15 toggle knob. The inset is `DSSpacing.space4`.
@@ -87,6 +103,11 @@ enum DSComponentWidth {
     static let avatarLarge: CGFloat = 52
     static let avatarCard: CGFloat = 60
     static let avatarProfile: CGFloat = 227
+    /// §6.7 square thumbnails: L 48, M 40, S 28, and the 33 Guide thumbnail of settings and filters.
+    static let thumbnailLarge: CGFloat = 48
+    static let thumbnailMedium: CGFloat = 40
+    static let thumbnailSmall: CGFloat = 28
+    static let thumbnailGuide: CGFloat = 33
     /// §6.7 overlap between stacked 31pt avatars.
     static let avatarOverlap: CGFloat = -7
 }

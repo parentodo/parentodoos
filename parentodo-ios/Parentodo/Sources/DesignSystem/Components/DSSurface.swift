@@ -90,8 +90,25 @@ extension DSSurface {
         shape: .rounded(DSRadius.cardLarge), fill: DSColor.surfacePage,
         edge: .controlOutline
     )
+    /// §6.5 child-count card: the photo is the card, so only the D-10 selection ring is drawn.
+    /// It is painted over the photo, as an overlay.
+    static func childCount(isSelected: Bool) -> DSSurface {
+        DSSurface(
+            shape: .rounded(DSRadius.surface), fill: nil,
+            edge: isSelected ? .line(color: DSColor.strokeSelection, width: DSLineWidth.emphasis) : nil
+        )
+    }
     /// §6.5 settings 「期間表示」 group.
     static let group = DSSurface(shape: .rounded(DSRadius.panel), fill: nil)
+    /// §6.14 filter panel.
+    static let filterPanel = DSSurface(
+        shape: .rounded(DSRadius.panel), fill: DSColor.surfacePage,
+        edge: .felt(width: DSFeltWidth.dialog), shadow: .dialog
+    )
+    /// §6.6 row divider: a `stroke.divider` bar across the full width.
+    static let divider = DSSurface(shape: .rounded(DSRadius.zero), fill: DSColor.strokeDivider)
+    /// §6.13 backdrop behind a dialog.
+    static let scrim = DSSurface(shape: .rounded(DSRadius.zero), fill: DSScrim.color)
     /// §6.11 92pt header.
     static let header = DSSurface(
         shape: .rounded(DSRadius.zero), fill: DSColor.surfacePage, edge: .felt(width: DSFeltWidth.header)
@@ -143,9 +160,17 @@ extension DSSurface {
         return .capsule(fill: isOn ? DSColor.fillPrimary : DSColor.fillToggleOff, feltWidth: DSFeltWidth.toggle)
     }
 
-    /// §6.15 check circle and §6.7 badge. On or disabled: filled with a white ring.
+    /// §6.7 square thumbnail: placeholder ground and a 1pt white border.
+    static func thumbnail(radius: CGFloat) -> DSSurface {
+        DSSurface(
+            shape: .rounded(radius), fill: DSColor.fillAvatarPlaceholder,
+            edge: .line(color: DSColor.strokePhoto, width: DSLineWidth.thumbnailBorder)
+        )
+    }
+
+    /// §6.15 check circle and §6.7 badge. On or disabled: filled with a white ring `ring` wide.
     /// Off: a `stroke.checkOff` ring.
-    static func checkCircle(isOn: Bool, isEnabled: Bool) -> DSSurface {
+    static func checkCircle(isOn: Bool, isEnabled: Bool, ring: CGFloat = DSFeltWidth.avatar) -> DSSurface {
         guard isOn || !isEnabled else {
             return DSSurface(
                 shape: .capsule, fill: nil, edge: .line(color: DSColor.strokeCheckOff, width: DSLineWidth.emphasis)
@@ -153,7 +178,7 @@ extension DSSurface {
         }
         return DSSurface(
             shape: .capsule, fill: isEnabled ? DSColor.fillPrimary : DSColor.fillControlDisabled,
-            edge: .feltOutline(color: DSColor.strokePhoto, width: DSFeltWidth.avatar, plain: DSFeltWidth.avatar)
+            edge: .feltOutline(color: DSColor.strokePhoto, width: ring, plain: ring)
         )
     }
 
@@ -201,95 +226,5 @@ extension DSSurface {
     /// Any capsule control. Without a fill there is nothing to felt, so only `line` is drawn.
     static func capsule(fill: Color?, feltWidth: CGFloat, line: Edge? = nil) -> DSSurface {
         DSSurface(shape: .capsule, fill: fill, edge: fill == nil ? line : .felt(width: feltWidth))
-    }
-}
-
-// MARK: - Painting
-
-extension View {
-    /// Paints `surface` behind this view. Never changes layout size or hit area.
-    func dsSurface(_ surface: DSSurface) -> some View {
-        modifier(DSSurfaceModifier(surface: surface))
-    }
-
-    /// Turns the felt edge on or off for the surfaces below this view.
-    func dsFelt(_ felt: DSFelt) -> some View {
-        environment(\.dsFelt, felt)
-    }
-}
-
-private struct DSSurfaceModifier: ViewModifier {
-    let surface: DSSurface
-    @Environment(\.dsFelt) private var felt
-
-    func body(content: Content) -> some View {
-        content.background {
-            switch felt {
-            case .off: plain
-            // The felt lane replaces this branch for `.felt` edges. Until then `.on` is plain.
-            case .on: plain
-            }
-        }
-    }
-
-    private var outline: DSSurfaceOutline { DSSurfaceOutline(shape: surface.shape) }
-
-    private var plain: some View {
-        ZStack {
-            if let fill = surface.fill {
-                filled(fill)
-            }
-            if let stroke = surface.edge?.plainStroke {
-                outline.strokeBorder(stroke.color, lineWidth: stroke.width)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func filled(_ fill: Color) -> some View {
-        if let shadow = surface.shadow?.style {
-            // SwiftUI's radius is half of Figma's blur (spec §3.3). Figma's spread has no equivalent.
-            outline.fill(fill).shadow(color: shadow.color, radius: shadow.blur / 2, x: shadow.x, y: shadow.y)
-        } else {
-            outline.fill(fill)
-        }
-    }
-}
-
-private extension DSSurface.Edge {
-    var plainStroke: (color: Color, width: CGFloat)? {
-        switch self {
-        case .felt: nil
-        case let .feltOutline(color, _, plain): (color, plain)
-        case let .line(color, width): (color, width)
-        }
-    }
-}
-
-private struct DSSurfaceOutline: InsettableShape {
-    let shape: DSSurface.Shape
-    var inset: CGFloat = .zero
-
-    func path(in rect: CGRect) -> Path {
-        let rect = rect.insetBy(dx: inset, dy: inset)
-        switch shape {
-        case .capsule:
-            // Circular arcs, as Figma draws them. `Capsule().path(in:)` leaves a straight stub
-            // at each end, which shows on an outlined capsule.
-            return Path(roundedRect: rect, cornerRadius: min(rect.width, rect.height) / 2, style: .circular)
-        case let .rounded(radius):
-            return Path(roundedRect: rect, cornerRadius: max(radius - inset, .zero), style: .circular)
-        case let .uneven(leading, trailing):
-            let leading = max(leading - inset, .zero)
-            let trailing = max(trailing - inset, .zero)
-            return UnevenRoundedRectangle(
-                topLeadingRadius: leading, bottomLeadingRadius: leading,
-                bottomTrailingRadius: trailing, topTrailingRadius: trailing
-            ).path(in: rect)
-        }
-    }
-
-    func inset(by amount: CGFloat) -> Self {
-        Self(shape: shape, inset: inset + amount)
     }
 }

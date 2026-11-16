@@ -22,6 +22,39 @@ struct DSIconAction {
     let action: DSAction
 }
 
+/// What a dialog button or a bottom-bar button means. Each role is one `DSButton` variant, so a
+/// screen picks a meaning and never a color.
+enum DSActionRole: CaseIterable, Sendable {
+    /// `fill.primary` with `ink.onPrimary`.
+    case primary
+    /// `fill.muted` with `ink.heading`: a back button, a second choice.
+    case secondary
+    /// 「いいえ」: `fill.muted` with `ink.secondary`.
+    case cancel
+    /// `fill.muted` with `ink.accent` (D-07).
+    case destructive
+
+    var variant: DSButton.Variant {
+        switch self {
+        case .primary: .pink
+        case .secondary: .greyHeading
+        case .cancel: .greyQuiet
+        case .destructive: .greyAccent
+        }
+    }
+}
+
+/// An action and its role: one button of a dialog or of a bottom bar.
+struct DSRoleAction {
+    let role: DSActionRole
+    let action: DSAction
+
+    init(_ role: DSActionRole, _ action: DSAction) {
+        self.role = role
+        self.action = action
+    }
+}
+
 /// Visual interaction state of a pressable control. Palettes take it as plain input, so a
 /// specimen can draw `.pressed` without a finger.
 enum DSControlState: CaseIterable, Sendable {

@@ -298,8 +298,6 @@ custom_rules:
   # ---------------------------------------------------------------------------
   # Design system: DesignSystem/Components draws with role tokens only.
   # Four rules, one per escape hatch. Each names the one file that may use it.
-  # Modal/BottomSheet.swift are pre-spec components, excluded until their
-  # rewrite: delete each name from `excluded` in the commit that rewrites it.
   # ---------------------------------------------------------------------------
   ds_component_raw_value:
     name: "DS component uses a raw number"
@@ -323,7 +321,7 @@ custom_rules:
       role, name it in DesignSystem/Components/DSTokenGaps.swift.
     severity: warning
     included: ".*DesignSystem/Components/.*\\.swift$"
-    excluded: ".*DesignSystem/Components/(DSTokenGaps|Modal|BottomSheet)\\.swift$"
+    excluded: ".*DesignSystem/Components/DSTokenGaps\\.swift$"
 
   ds_component_raw_font:
     name: "DS component sets a font directly"
@@ -335,7 +333,7 @@ custom_rules:
       curve, the Figma line height and the ink. Add a role to DSTextRole only when spec §4 adds one.
     severity: warning
     included: ".*DesignSystem/Components/.*\\.swift$"
-    excluded: ".*DesignSystem/Components/(DSText|Modal|BottomSheet)\\.swift$"
+    excluded: ".*DesignSystem/Components/DSText\\.swift$"
 
   ds_component_raw_surface:
     name: "DS component paints its own background"
@@ -347,4 +345,4 @@ custom_rules:
       names a surface that has none. The hook is where the D-28 felt edge is drawn.
     severity: warning
     included: ".*DesignSystem/Components/.*\\.swift$"
-    excluded: ".*DesignSystem/Components/(DSSurface|Modal|BottomSheet)\\.swift$"
+    excluded: ".*DesignSystem/Components/DSSurface(\\+Paint)?\\.swift$"
