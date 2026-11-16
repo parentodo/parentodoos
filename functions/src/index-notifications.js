@@ -1,7 +1,8 @@
 "use strict";
 
 const { onSchedule } = require("firebase-functions/v2/scheduler");
-const { onDocumentUpdated, onDocumentDeleted } = require("firebase-functions/v2/firestore");
+const { onDocumentCreated, onDocumentUpdated, onDocumentDeleted } = require("firebase-functions/v2/firestore");
+const { normalizeCreatedGuideTodo } = require("./guide-window-end");
 const logger = require("firebase-functions/logger");
 const {
   purgeExpiredArchivedTodos,
@@ -105,6 +106,27 @@ function memberDeletedHandler(databaseId) {
   };
 }
 
+const TODO_DOCUMENT = "family/{familyId}/todos/{todoId}";
+
+function todoCreatedHandler(databaseId) {
+  return async (event) => {
+    if (!event.data) return null;
+    const result = await normalizeCreatedGuideTodo(event.data);
+    if (result.kind === "exclusive" || result.kind === "unmatched") {
+      logger.info("Guide Todo window end on create", { databaseId, ...event.params, kind: result.kind });
+    }
+    return result;
+  };
+}
+
+const onTodoCreatedParentodoDevCallable = onDocumentCreated(
+  { database: "parentodo-dev", document: TODO_DOCUMENT },
+  todoCreatedHandler("parentodo-dev"),
+);
+const onTodoCreatedParentodoProdCallable = onDocumentCreated(
+  { database: "parentodo-prod", document: TODO_DOCUMENT },
+  todoCreatedHandler("parentodo-prod"),
+);
 const onMemberUpdatedParentodoDevCallable = onDocumentUpdated(
   { database: "parentodo-dev", document: MEMBER_DOCUMENT },
   memberUpdatedHandler("parentodo-dev"),
@@ -126,6 +148,10 @@ if (process.env.FIRESTORE_EMULATOR_HOST) {
   emulatorTriggers.onMemberUpdatedEmulator = onDocumentUpdated(
     { database: "(default)", document: MEMBER_DOCUMENT },
     memberUpdatedHandler("(default)"),
+  );
+  emulatorTriggers.onTodoCreatedEmulator = onDocumentCreated(
+    { database: "(default)", document: TODO_DOCUMENT },
+    todoCreatedHandler("(default)"),
   );
   emulatorTriggers.onMemberDeletedEmulator = onDocumentDeleted(
     { database: "(default)", document: MEMBER_DOCUMENT },
@@ -149,6 +175,8 @@ module.exports = {
   purgeExpiredDeletedFamilies: purgeExpiredDeletedFamiliesCallable,
   resumePendingAnchorRecalculations: resumePendingAnchorRecalculationsCallable,
   purgeExpiredAnchorRecalculations: purgeExpiredAnchorRecalculationsCallable,
+  onTodoCreatedParentodoDev: onTodoCreatedParentodoDevCallable,
+  onTodoCreatedParentodoProd: onTodoCreatedParentodoProdCallable,
   onMemberUpdatedParentodoDev: onMemberUpdatedParentodoDevCallable,
   onMemberUpdatedParentodoProd: onMemberUpdatedParentodoProdCallable,
   onMemberDeletedParentodoDev: onMemberDeletedParentodoDevCallable,
