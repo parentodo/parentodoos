@@ -42,6 +42,7 @@ const LOCALIZED_CALLS = [
   { re: /\bString\(\s*localized:/g, name: "String(localized:)" },
   { re: /\bLocalizedStringResource\(/g, name: "LocalizedStringResource()" },
   { re: /\bSiriDialog\.(?:text|dialog)\(/g, name: "SiriDialog", table: "Siri" },
+  { re: /\bSummary\(/g, name: "Summary()", parameterSummary: true },
 ];
 
 // Literals inside these calls are localized, or are diagnostics a parent never sees.
@@ -50,6 +51,7 @@ const EXEMPT_CALLS = new RegExp(
     String.raw`\bString\(\s*localized:`,
     String.raw`\bLocalizedStringResource\(`,
     String.raw`\bSiriDialog\.(?:text|dialog|record)\(`,
+    String.raw`\bSummary\(`,
     String.raw`\bAppStrings\.\w+\(`,
     String.raw`\bScheduleEditStrings\.\w+\(`,
     String.raw`\b(?:precondition|preconditionFailure|fatalError|assert|assertionFailure|print|debugPrint)\(`,
@@ -77,12 +79,52 @@ const USER_TEXT_FILES = [
   "App/CaptureFuzzyTodoIntent.swift",
   "App/CaptureExactTodoToolIntent.swift",
   "App/OpenParentodoIntent.swift",
+  "App/ParentodoAppShortcuts.swift",
+  "Store/FamilyDataStoreActor.swift",
+  "Store/FamilyDataStoreCustomTodoCreation.swift",
+  "Store/FamilyDataStore+GuideCreation.swift",
+  "Repositories/TodoLifecycleAPIClientRepository.swift",
+  "Repositories/TodoRepository.swift",
+  "Models/ScheduleShiftService.swift",
+  "Models/ScheduleIntervalValidator.swift",
+  "Views/Main/ScheduleShiftModeOption.swift",
 ];
 
 const GUIDE_DEFECT = "bundled Guide JSON defect; normal input never produces it";
 const FIELD_NAMES = "names internal field keys; normal input never produces it";
 const UNKNOWN_VALUE = "rejects a raw field value the app never writes; normal input never produces it";
 const MODEL_FACING = "model-facing tool instruction; only intent titles and dialogs are localized";
+const SPOKEN_PHRASE = "Siri trigger phrase; per-language phrases belong in AppShortcuts.xcstrings, tracked as a follow-up";
+const NEVER_THROWN = "legacy error type kept for a type reference; nothing throws it";
+
+// Defaults passed separately from a computed key. `key` names the entry whose en value must equal the literal.
+const KEYED_FALLBACKS = [
+  ...[
+    ["store.custom_todo.error.save_failed", "The Todo could not be saved."],
+    ["store.guide.error.stale", "The Guide was not added because the family data changed."],
+    ["store.guide.error.invalid_request", "The Guide could not be added."],
+    ["store.guide.error.permission_denied", "The Guide was not added because permission was denied."],
+    ["store.guide.error.not_found", "The Guide could not be added because its data is no longer available."],
+    ["store.guide.error.unauthenticated", "The Guide was not added because you are signed out."],
+    ["store.todo.error.stale", "The Todo was not saved because the family data changed."],
+    ["store.todo.error.invalid_request", "The Todo could not be saved."],
+    ["store.todo.error.permission_denied", "The Todo was not saved because permission was denied."],
+    ["store.todo.error.not_found", "The Todo could not be saved because it is no longer available."],
+    ["store.todo.error.unauthenticated", "The Todo was not saved because you are signed out."],
+  ].map(([key, literal]) => ({ file: "Store/FamilyDataStoreActor.swift", literal, key: `Family/${key}` })),
+  ...[
+    ["solo_relative.title", "Move only this Todo"],
+    ["solo_pinned.title", "Pin only this Todo"],
+    ["with_chain.title", "Move later Todos too"],
+    ["solo_relative.detail", "This Todo moves %1$@ %2$@. It keeps following future date changes in this guide."],
+    ["solo_pinned.detail", "This Todo moves %1$@ %2$@ and stays on these exact dates when the guide's dates change."],
+    ["with_chain.detail", "This Todo and every later Todo in this guide move %1$@ %2$@ together."],
+  ].map(([key, literal]) => ({
+    file: "Views/Main/ScheduleShiftModeOption.swift",
+    literal,
+    key: `ScheduleEdit/schedule.edit.mode.${key}`,
+  })),
+];
 
 // Literals in USER_TEXT_FILES that stay English. Interpolations are removed from `literal`.
 const INTERNAL_LITERALS = [
@@ -116,7 +158,6 @@ const INTERNAL_LITERALS = [
   { file: "App/CaptureFuzzyTodoIntent.swift", literal: "next week", reason: MODEL_FACING },
   { file: "App/CaptureFuzzyTodoIntent.swift", literal: "end of month", reason: MODEL_FACING },
   { file: "App/CaptureFuzzyTodoIntent.swift", literal: "time period", reason: MODEL_FACING },
-  { file: "App/CaptureFuzzyTodoIntent.swift", literal: "Add ", reason: "ParameterSummary; tracked as a follow-up" },
   {
     file: "App/CaptureExactTodoToolIntent.swift",
     literal:
@@ -131,6 +172,34 @@ const INTERNAL_LITERALS = [
   { file: "App/CaptureExactTodoToolIntent.swift", literal: "The task or appointment title in the person's own words.", reason: MODEL_FACING },
   { file: "App/CaptureExactTodoToolIntent.swift", literal: "The exact calendar day the person named. Do not add a time.", reason: MODEL_FACING },
   { file: "App/OpenParentodoIntent.swift", literal: "Opens ParenTodo. Does not add, change, or save a Todo.", reason: MODEL_FACING },
+  ...["에 할 일 추가", "에 일정 추가", "에 투두 추가", "에 투두 추가하고 싶어", "에 할 일 추가하고 싶어", "에 일정 추가하고 싶어", "에 할 일 잡아줘", "에 투두 잡아줘", "에 일정 잡아줘", " 열기", " 실행"].map(
+    (literal) => ({ file: "App/ParentodoAppShortcuts.swift", literal, reason: SPOKEN_PHRASE })
+  ),
+  { file: "Store/FamilyDataStoreActor.swift", literal: "FamilyDataStore", reason: "NSError domain" },
+  { file: "Repositories/TodoRepository.swift", literal: "TodoRepository", reason: "NSError domain" },
+  { file: "Store/FamilyDataStoreCustomTodoCreation.swift", literal: "FamilyDataStore", reason: "NSError domain" },
+  { file: "Store/FamilyDataStore+GuideCreation.swift", literal: "FamilyDataStore", reason: "NSError domain" },
+  { file: "Repositories/TodoRepository.swift", literal: "Todo updated_at is unavailable in the local revision cache", reason: FIELD_NAMES },
+  {
+    file: "Repositories/TodoLifecycleAPIClientRepository.swift",
+    literal: "Custom Todo window resolution is unavailable.",
+    reason: "protocol default for test clients; TodoLifecycleAPIClientRepository overrides it",
+  },
+  {
+    file: "Models/ScheduleShiftService.swift",
+    literal: "Schedule shifts only support year, month, week, and day components. ",
+    reason: FIELD_NAMES,
+  },
+  { file: "Models/ScheduleShiftService.swift", literal: "Unsupported fields: .", reason: FIELD_NAMES },
+  { file: "Models/ScheduleShiftService.swift", literal: "Schedule shifts require date-only Gregorian YYYY-MM-DD values. ", reason: UNKNOWN_VALUE },
+  { file: "Models/ScheduleShiftService.swift", literal: " was ''.", reason: UNKNOWN_VALUE },
+  {
+    file: "Models/ScheduleIntervalValidator.swift",
+    literal: "Previous rule requires a minimum interval before this todo. ",
+    reason: NEVER_THROWN,
+  },
+  { file: "Models/ScheduleIntervalValidator.swift", literal: "Earliest allowed date is .", reason: NEVER_THROWN },
+  ...KEYED_FALLBACKS,
 ];
 
 const FORMAT_SPECIFIER = /%(?:\d+\$)?(?:ll|l)?[@dfsuixX]/g;
@@ -387,12 +456,13 @@ function lookUp(tables, allKeys, table, key, where, problems) {
 // Returns the literals already reported, so the bare-literal rule does not report them twice.
 function checkLocalizedCalls({ where, text, lexed, tables, allKeys, used, problems }) {
   const { code, literals } = lexed;
-  for (const { re, name, table: fixedTable } of LOCALIZED_CALLS) {
+  for (const { re, name, table: fixedTable, parameterSummary } of LOCALIZED_CALLS) {
     re.lastIndex = 0;
     let match;
     while ((match = re.exec(code)) !== null) {
-      const key = literalAt(literals, skipSpace(text, match.index + match[0].length));
-      if (!key) continue;
+      const literal = literalAt(literals, skipSpace(text, match.index + match[0].length));
+      if (!literal) continue;
+      const key = parameterSummary ? { value: summaryKey(text, literal) } : literal;
       const line = lineOf(text, match.index);
       let table = fixedTable;
       if (!table) {
@@ -408,18 +478,23 @@ function checkLocalizedCalls({ where, text, lexed, tables, allKeys, used, proble
     }
   }
   const reported = new Set();
-  const implicit = /\bLocalizedStringResource\s*=/g;
+  const implicit = /\bLocalizedStringResource\s*=|\bshortTitle:/g;
   let match;
   while ((match = implicit.exec(code)) !== null) {
     const literal = literalAt(literals, skipSpace(text, match.index + match[0].length));
     if (!literal) continue;
     reported.add(literal);
     problems.push(
-      `${where}:${lineOf(text, match.index)}: LocalizedStringResource = ${JSON.stringify(literal.value)} reads Localizable — ` +
+      `${where}:${lineOf(text, match.index)}: ${match[0]} ${JSON.stringify(literal.value)} reads Localizable — ` +
         `write LocalizedStringResource(${JSON.stringify(literal.value)}, table: "<Table>")`
     );
   }
   return reported;
+}
+
+// A ParameterSummary key spells each parameter as ${name}: Summary("Add \\(\\.$request)") reads "Add ${request}".
+function summaryKey(text, literal) {
+  return unescape(text.slice(literal.start + 1, literal.end - 1).replace(/\\\(\\\.\$(\w+)\)/g, "${$1}"));
 }
 
 function isProse(value) {
@@ -438,9 +513,9 @@ function checkBareLiterals({ relative, where, lexed, reported, siriKeys, allowli
   for (const literal of literals) {
     if (reported.has(literal) || !isProse(literal.value) || siriKeys.has(literal.value)) continue;
     if (exempt.some(([open, close]) => literal.start > open && literal.start < close)) continue;
-    const allowed = allowlist.find((entry) => entry.file === relative && entry.literal === literal.value);
-    if (allowed) {
-      allowed.seen = true;
+    const allowed = allowlist.filter((entry) => entry.file === relative && entry.literal === literal.value);
+    if (allowed.length > 0) {
+      for (const entry of allowed) entry.seen = true;
       continue;
     }
     problems.push(
@@ -481,6 +556,13 @@ function checkCallSites(root, tables, problems, { userTextFiles, allowlist }) {
   for (const missing of pending) problems.push(`${missing} — listed in USER_TEXT_FILES but not found`);
   for (const entry of allowed) {
     if (!entry.seen) problems.push(`${entry.file}: allowlisted ${JSON.stringify(entry.literal)} no longer appears — drop the entry`);
+    if (!entry.key) continue;
+    const [table, key] = [entry.key.slice(0, entry.key.indexOf("/")), entry.key.slice(entry.key.indexOf("/") + 1)];
+    const english = unitValues(tables.get(table)?.entries[key]?.localizations?.en)[0];
+    used.add(entry.key);
+    if (english !== entry.literal) {
+      problems.push(`${entry.file}: fallback ${JSON.stringify(entry.literal)} does not match ${entry.key} en ${JSON.stringify(english)}`);
+    }
   }
   return used;
 }

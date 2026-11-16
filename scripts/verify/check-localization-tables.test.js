@@ -215,3 +215,57 @@ test("fails when an allowlisted literal no longer appears", (t) => {
   assert.equal(code, 1);
   assert.match(output, /Models\/Scheduler\.swift: allowlisted "Gone text" no longer appears/);
 });
+
+test("resolves a ParameterSummary key with its parameters spelled ${name}", (t) => {
+  const swift = 'static var parameterSummary: some ParameterSummary {\n    Summary("Add \\(\\.$request)", table: "Siri")\n}';
+  const root = fixture(t, {
+    files: { "App/Intent.swift": swift },
+    siri: { en: '"Add ${request}" = "Add ${request}";', ja: '"Add ${request}" = "${request}を追加";' },
+  });
+  const { code, output } = run(root, { userTextFiles: ["App/Intent.swift"], allowlist: [] });
+  assert.equal(code, 0, output);
+  assert.match(output, /1 references resolve/);
+});
+
+test("fails when a ParameterSummary or an AppShortcut shortTitle reads Localizable", (t) => {
+  const swift = [
+    'Summary("Add \\(\\.$request)")',
+    'AppShortcut(intent: Open(), phrases: [], shortTitle: "Open ParenTodo", systemImageName: "house")',
+  ].join("\n");
+  const root = fixture(t, {
+    files: { "App/Intent.swift": swift },
+    siri: { en: '"Open ParenTodo" = "Open ParenTodo";', ja: '"Open ParenTodo" = "ParenTodoを開く";' },
+  });
+  const { code, output } = run(root, { userTextFiles: ["App/Intent.swift"], allowlist: [] });
+  assert.equal(code, 1);
+  assert.match(output, /Intent\.swift:1: Summary\(\) "Add \$\{request\}" has no table:/);
+  assert.match(output, /Intent\.swift:2: shortTitle: "Open ParenTodo" reads Localizable/);
+  assert.match(output, /2 problem/);
+});
+
+test("checks a fallback passed apart from its computed key against the catalog en value", (t) => {
+  const swift = [
+    "var key: String { stale ? \"home.title\" : \"home.empty\" }",
+    'var fallback: String { stale ? "Title" : "Nothing yet" }',
+  ].join("\n");
+  const root = fixture(t, { files: { "Views/Row.swift": swift }, home: { "home.title": TITLE, "home.empty": TITLE } });
+  const allowlist = [
+    { file: "Views/Row.swift", literal: "Title", key: "Home/home.title" },
+    { file: "Views/Row.swift", literal: "Nothing yet", key: "Home/home.empty" },
+  ];
+  const { code, output } = run(root, { userTextFiles: ["Views/Row.swift"], allowlist });
+  assert.equal(code, 1);
+  assert.match(output, /Views\/Row\.swift: fallback "Nothing yet" does not match Home\/home\.empty en "Title"/);
+  assert.equal(output.match(/ERROR/g).length, 1, output);
+});
+
+test("one literal can back two fallback entries", (t) => {
+  const swift = 'let pair = flag ? ("home.title", "Title") : ("home.again", "Title")';
+  const root = fixture(t, { files: { "Store/Pair.swift": swift }, home: { "home.title": TITLE, "home.again": TITLE } });
+  const allowlist = [
+    { file: "Store/Pair.swift", literal: "Title", key: "Home/home.title" },
+    { file: "Store/Pair.swift", literal: "Title", key: "Home/home.again" },
+  ];
+  const { code, output } = run(root, { userTextFiles: ["Store/Pair.swift"], allowlist });
+  assert.equal(code, 0, output);
+});
