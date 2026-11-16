@@ -57,6 +57,8 @@ struct TodoRepositoryGuideResubscribeEmulatorIntegrationTests {
         #expect(unsubscribed["unsubscribed_at"] is Timestamp)
         #expect(unsubscribed["active"] as? Bool == false)
         #expect(unsubscribed["guide_version"] as? Int == 1)
+        #expect(try await persistedOperationTypes(familyId: familyId, subscriptionId: subscriptionId)
+            .contains("guideUnsubscribe"))
 
         let retained = try await familyRef.collection("todos")
             .getDocuments(source: .server).documents

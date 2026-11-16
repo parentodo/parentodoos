@@ -87,6 +87,8 @@ struct TodoRepositoryGuideUpgradeIntegrationTests {
         #expect(subscription["active"] as? Bool == true)
         let generation = try #require(subscription["active_generation"] as? [String: Any])
         #expect(generation["operation_id"] as? String != nil)
+        #expect(try await persistedOperationTypes(familyId: familyId, subscriptionId: subscriptionId)
+            .contains("guideUpgrade"))
 
         let refreshed = try #require(
             try await repo.fetchGuides(familyId: familyId).first { $0.id == guideId }
