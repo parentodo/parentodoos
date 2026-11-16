@@ -696,3 +696,17 @@ test("acquire skips an offset that would put an emulator on a fetch bad port", (
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(parseAssignments(result.stdout).PARENTODO_EMULATOR_PORT_OFFSET, "70");
 });
+
+// Review follow-up to M3: kept-booted devices are preferred, so one a unit run of another lane is using
+// (no slot, no UI lock, only a live xcodebuild) must not be handed out.
+test("acquire without --simulator skips a booted iPhone that a live xcodebuild is using", (t) => {
+  const fixture = makeFixture(t);
+  const listing = path.join(fixture.root, "simctl.json");
+  fs.writeFileSync(listing, JSON.stringify(SIMCTL_JSON));
+  const result = run(fixture, ["acquire", "--slots", "3"], {
+    FAKE_SIMCTL_JSON: listing,
+    FAKE_PS_OUTPUT: "4242 xcodebuild test-without-building -destination platform=iOS Simulator,id=aaaaaaaa-1111-1111-1111-111111111111",
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(parseAssignments(result.stdout).PARENTODO_SIMULATOR_ID, UDID);
+});
