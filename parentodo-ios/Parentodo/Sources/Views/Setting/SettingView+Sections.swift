@@ -4,6 +4,11 @@ extension SettingView {
     var settingsList: some View {
         ScrollView {
             VStack(spacing: DSSpacing.space28) {
+                Text(AppStrings.settings("settings.title", defaultValue: "Settings"))
+                    .dsText(.titlePage)
+                    .accessibilityAddTraits(.isHeader)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, DSSpacing.space8)
                 SettingFamilySection(
                     members: store.members,
                     isCreatingInvite: viewModel?.isCreatingInvite ?? true,
@@ -23,6 +28,7 @@ extension SettingView {
                         Task { await updateBirthDate(member, to: date) }
                     }
                 )
+                .opacity(otherSectionOpacity)
                 SettingActiveGuidesSection(
                     rows: activeGuideRows,
                     onUpgrade: { record in
@@ -32,16 +38,25 @@ extension SettingView {
                         Task { await unsubscribeGuide(record) }
                     }
                 )
+                .opacity(otherSectionOpacity)
                 periodDisplaySection
-                premiumPlanSection
-                backupSection
-                debugSection
-                logoutSection
+                VStack(spacing: DSSpacing.space12) {
+                    premiumPlanSection
+                    backupSection
+                    debugSection
+                    logoutSection
+                }
+                .opacity(otherSectionOpacity)
             }
             .padding(.horizontal, DSSpacing.space24)
             .padding(.bottom, DSSpacing.space24)
         }
         .background(DSColor.surfacePage)
+    }
+
+    /// Spec §6.4: while the period order is edited, the other sections drop to 30% (Figma 1:4632).
+    private var otherSectionOpacity: Double {
+        isEditingPeriodOrder ? DSOpacity.disabled : 1
     }
 
     private var activeGuideRows: [SettingViewModel.GuidePresentationRow] {
@@ -53,99 +68,54 @@ extension SettingView {
     }
 
     private var premiumPlanSection: some View {
-        SettingSectionCard(
-            header: { EmptyView() },
-            rows: {
-                HStack(spacing: DSSpacing.space12) {
-                    Image(systemName: "star.fill")
-                        .symbolFont(20)
-                        .foregroundColor(.yellow)
-                        .accessibilityHidden(true)
-
-                    Text(AppStrings.settings("settings.premium_plan", defaultValue: "Premium Plan (Ad-Free)"))
-                        .font(.zenMaru(DSFont.body, relativeTo: .body))
-                        .foregroundColor(DSColor.inkHeading)
-
-                    Spacer()
-                }
-                .frame(height: DSControlHeight.row)
-            }
+        SettingFooterLabel(
+            title: AppStrings.settings("settings.premium_plan", defaultValue: "Premium Plan (Ad-Free)")
         )
     }
 
     private var backupSection: some View {
-        SettingSectionCard(
-            header: { EmptyView() },
-            rows: {
-                Button {
-                    showBackupAlert = true
-                } label: {
-                    HStack {
-                        Text(AppStrings.settings("settings.backup.title", defaultValue: "Backup"))
-                            .font(.zenMaru(DSFont.body, relativeTo: .body))
-                            .foregroundColor(DSColor.inkHeading)
-                        Spacer()
-                    }
-                    .frame(height: DSControlHeight.row)
-                }
-                .accessibilityIdentifier("setting-backup")
-            }
-        )
+        Button {
+            showBackupAlert = true
+        } label: {
+            SettingFooterLabel(title: AppStrings.settings("settings.backup.title", defaultValue: "Backup"))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("setting-backup")
     }
 
     @ViewBuilder
     private var debugSection: some View {
         #if DEBUG
-        SettingSectionCard(
-            header: { EmptyView() },
-            rows: {
-                NavigationLink {
-                    DebugNotificationsView()
-                        .analyticsScreen(.pushSettingsDebug)
-                } label: {
-                    HStack(spacing: DSSpacing.space12) {
-                        Image(systemName: "bell.badge")
-                            .symbolFont(16)
-                            .foregroundColor(DSColor.inkHeading)
-                            .accessibilityHidden(true)
-                        Text(
-                            AppStrings.settings(
-                                "settings.debug.scheduled_notifications",
-                                defaultValue: "Scheduled Notifications"
-                            )
-                        )
-                        .font(.zenMaru(DSFont.body, relativeTo: .body))
-                        .foregroundColor(DSColor.inkHeading)
-                    }
-                    .frame(height: DSControlHeight.row)
-                }
-                .accessibilityIdentifier("debug-scheduled-notifications")
-            }
-        )
+        NavigationLink {
+            DebugNotificationsView()
+                .analyticsScreen(.pushSettingsDebug)
+        } label: {
+            SettingFooterLabel(
+                title: AppStrings.settings(
+                    "settings.debug.scheduled_notifications",
+                    defaultValue: "Scheduled Notifications"
+                )
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("debug-scheduled-notifications")
         #endif
     }
 
     @ViewBuilder
     private var logoutSection: some View {
         if let vm = viewModel {
-            SettingSectionCard(
-                header: { EmptyView() },
-                rows: {
-                    Button(role: .destructive) {
-                        Task { await vm.requestLogoutConfirmation() }
-                    } label: {
-                        HStack {
-                            Text(AppStrings.settings("settings.logout.title", defaultValue: "Log Out"))
-                                .font(.zenMaru(DSFont.body, relativeTo: .body))
-                                .foregroundColor(DSColor.inkAccent)
-                            Spacer()
-                        }
-                        .frame(height: DSControlHeight.row)
-                    }
-                    .accessibilityIdentifier("setting-logout")
-                    .disabled(vm.isLoggingOut)
-                }
-            )
+            Button {
+                Task { await vm.requestLogoutConfirmation() }
+            } label: {
+                SettingFooterLabel(
+                    title: AppStrings.settings("settings.logout.title", defaultValue: "Log Out"),
+                    ink: .accent
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("setting-logout")
+            .disabled(vm.isLoggingOut)
         }
     }
 

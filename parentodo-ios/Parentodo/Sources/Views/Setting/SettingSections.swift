@@ -14,42 +14,41 @@ struct SettingFamilySection: View {
     let onSaveBirthDate: (FamilyMemberInfo, Date) -> Void
 
     var body: some View {
-        SettingSectionCard(
-            header: {
-                SettingTitleRow(
-                    title: AppStrings.settings("settings.family.title", defaultValue: "Family"),
-                    trailing: {
-                        SettingCountLabel(text: "\(members.count)")
-                        SettingAddPillButton(
-                            accessibilityLabel: AppStrings.settings(
-                                "settings.invite.accessibility_label",
-                                defaultValue: "Invite a family member"
-                            ),
-                            accessibilityIdentifier: "setting-add-member",
-                            action: onInvite
-                        )
-                        .disabled(isCreatingInvite)
-                    }
-                )
-            },
-            rows: {
-                ForEach(members) { member in
-                    SettingFamilyMemberRow(
-                        member: member,
-                        actionTitle: memberActionTitle(member),
-                        onRestore: onRestore,
-                        currentUserID: currentUserID,
-                        onLeave: onLeave,
-                        onArchive: onArchive,
-                        onSaveBirthDate: onSaveBirthDate
+        VStack(spacing: 0) {
+            DSSectionHeader(
+                AppStrings.settings("settings.family.title", defaultValue: "Family"),
+                detail: "\(members.count)",
+                style: .setting,
+                accessory: .add(
+                    DSAction(
+                        AppStrings.settings(
+                            "settings.invite.accessibility_label",
+                            defaultValue: "Invite a family member"
+                        ),
+                        accessibilityIdentifier: "setting-add-member",
+                        perform: { onInvite() }
                     )
-                }
+                )
+            )
+            .disabled(isCreatingInvite)
+            ForEach(members) { member in
+                SettingFamilyMemberRow(
+                    member: member,
+                    actionTitle: memberActionTitle(member),
+                    onRestore: onRestore,
+                    currentUserID: currentUserID,
+                    onLeave: onLeave,
+                    onArchive: onArchive,
+                    onSaveBirthDate: onSaveBirthDate
+                )
             }
-        )
+        }
     }
 }
 
 private struct SettingFamilyMemberRow: View {
+    private static let photoDiameter = DSAvatarSize.row.diameter - DSFeltWidth.avatar * 2
+
     let member: FamilyMemberInfo
     let actionTitle: String
     let onRestore: (FamilyMemberInfo) -> Void
@@ -60,35 +59,32 @@ private struct SettingFamilyMemberRow: View {
 
     @State private var isEditingBirthDate = false
 
+    private var isArchivedChild: Bool { member.isArchived && !member.isParent }
+
     var body: some View {
-        HStack(spacing: DSSpacing.space12) {
-            AvatarImageView(style: member.avatarStyle, size: SettingSectionLayout.avatarSize)
-
-            VStack(alignment: .leading, spacing: SettingSectionLayout.compactTextSpacing) {
-                Text(member.name)
-                    .font(.zenMaru(DSFont.body, relativeTo: .body))
-                    .foregroundColor(DSColor.inkHeading)
-                    .lineLimit(1)
-                if member.isArchived && !member.isParent {
-                    Text(AppStrings.settings("settings.member.archived", defaultValue: "Archived"))
-                        .font(.zenMaru(DSFont.caption, relativeTo: .caption))
-                        .foregroundColor(DSColor.inkSecondary)
-                }
+        SettingDetailRow(
+            title: member.name,
+            detail: isArchivedChild
+                ? AppStrings.settings("settings.member.archived", defaultValue: "Archived")
+                : nil
+        ) {
+            DSAvatar(size: .row) {
+                AvatarImageView(style: member.avatarStyle, size: Self.photoDiameter)
             }
-
-            Spacer()
+        } trailing: {
             if member.isChild && !member.isArchived {
-                SettingOrderButton(
-                    systemImage: "calendar",
+                DSButton(
+                    icon: Image(systemName: "calendar"),
                     accessibilityLabel: AppStrings.onboarding(
                         "onboarding.child_profile.date.birthday", defaultValue: "Birth date"
                     ),
+                    variant: .grey,
+                    size: .small,
                     accessibilityIdentifier: "setting-member-birth-date-\(member.id)"
                 ) { isEditingBirthDate = true }
             }
             lifecycleButton
         }
-        .frame(height: SettingSectionLayout.rowHeight)
         .sheet(isPresented: $isEditingBirthDate) {
             SettingBirthDateEditSheet(member: member, onSave: { onSaveBirthDate(member, $0) })
                 .analyticsScreen(.sheetChildBirthDateEdit)
@@ -97,16 +93,20 @@ private struct SettingFamilyMemberRow: View {
 
     @ViewBuilder
     private var lifecycleButton: some View {
-        if member.isArchived && !member.isParent {
-            SettingActionCapsule(
-                title: AppStrings.settings("settings.member.restore", defaultValue: "Restore"),
+        if isArchivedChild {
+            DSButton(
+                AppStrings.settings("settings.member.restore", defaultValue: "Restore"),
+                variant: .grey,
+                size: .row,
                 accessibilityIdentifier: "setting-member-restore-\(member.id)"
             ) {
                 onRestore(member)
             }
         } else if !member.isParent || member.userId == currentUserID {
-            SettingActionCapsule(
-                title: actionTitle,
+            DSButton(
+                actionTitle,
+                variant: .grey,
+                size: .row,
                 accessibilityIdentifier: member.isParent
                     ? "setting-member-leave-\(member.id)"
                     : "setting-member-archive-\(member.id)"
@@ -133,30 +133,37 @@ private struct SettingBirthDateEditSheet: View {
         _date = State(initialValue: member.birthDate ?? Date())
     }
 
+    // Spec §6.12: no Figma frame for this sheet, so it takes the sheet chrome and bottom bar.
     var body: some View {
-        NavigationStack {
-            DatePicker(
-                AppStrings.onboarding("onboarding.child_profile.date.birthday", defaultValue: "Birth date"),
-                selection: $date,
-                in: ...Date(),
-                displayedComponents: .date
-            )
-            .datePickerStyle(.wheel)
-            .labelsHidden()
-            .accessibilityIdentifier("setting-birth-date-picker")
-            .padding(DSSpacing.space16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .navigationTitle(member.name)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(AppStrings.common("app.action.cancel", defaultValue: "Cancel")) { dismiss() }
-                        .accessibilityIdentifier("setting-birth-date-cancel")
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(AppStrings.common("app.action.save", defaultValue: "Save")) { onSave(date); dismiss() }
-                        .accessibilityIdentifier("setting-birth-date-save")
-                }
+        DSBottomSheet(actions: [
+            DSRoleAction(.secondary, DSAction(
+                AppStrings.common("app.action.cancel", defaultValue: "Cancel"),
+                accessibilityIdentifier: "setting-birth-date-cancel"
+            ) { dismiss() }),
+            DSRoleAction(.primary, DSAction(
+                AppStrings.common("app.action.save", defaultValue: "Save"),
+                accessibilityIdentifier: "setting-birth-date-save"
+            ) { onSave(date); dismiss() })
+        ]) {
+            VStack(alignment: .leading, spacing: DSSpacing.space12) {
+                Text(member.name)
+                    .dsText(.titleSection)
+                    .accessibilityAddTraits(.isHeader)
+                DatePicker(
+                    AppStrings.onboarding("onboarding.child_profile.date.birthday", defaultValue: "Birth date"),
+                    selection: $date,
+                    in: ...Date(),
+                    displayedComponents: .date
+                )
+                .datePickerStyle(.wheel)
+                .labelsHidden()
+                .accessibilityIdentifier("setting-birth-date-picker")
+                .frame(maxWidth: .infinity)
             }
+            .padding(.horizontal, DSSpacing.space24)
+            .padding(.top, DSSpacing.space36)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(DSColor.surfacePage)
         }
     }
 }
@@ -167,55 +174,42 @@ struct SettingActiveGuidesSection: View {
     let onRemove: (GuideRecord) -> Void
 
     var body: some View {
-        SettingSectionCard(
-            header: {
-                SettingTitleRow(
-                    title: AppStrings.settings("settings.active_guides.title", defaultValue: "Active Guides"),
-                    trailing: {
-                        SettingCountLabel(text: "\(rows.count)")
-                    }
-                )
-            },
-            rows: {
-                ForEach(rows) { row in
-                    HStack(spacing: DSSpacing.space12) {
+        VStack(spacing: 0) {
+            DSSectionHeader(
+                AppStrings.settings("settings.active_guides.title", defaultValue: "Active Guides"),
+                detail: "\(rows.count)",
+                style: .setting
+            )
+            ForEach(rows) { row in
+                SettingDetailRow(title: row.title, detail: row.subjectSummary) {
+                    DSThumbnail(size: .guide) {
                         Text(row.icon)
-                            .symbolFont(20)
-                            .frame(width: SettingSectionLayout.avatarSize, height: SettingSectionLayout.avatarSize)
-
-                        VStack(alignment: .leading, spacing: SettingSectionLayout.compactTextSpacing) {
-                            Text(row.title)
-                                .font(.zenMaru(DSFont.body, relativeTo: .body))
-                                .foregroundColor(DSColor.inkHeading)
-                                .lineLimit(1)
-                            Text(row.subjectSummary)
-                                .font(.zenMaru(DSFont.caption, relativeTo: .caption))
-                                .foregroundColor(DSColor.inkSecondary)
-                                .lineLimit(1)
-                        }
-
-                        Spacer()
-
-                        if row.hasPendingUpgrade {
-                            SettingActionCapsule(
-                                title: AppStrings.settings("settings.guide.upgrade", defaultValue: "Upgrade"),
-                                accessibilityIdentifier: "setting-guide-upgrade-\(row.record.id)"
-                            ) {
-                                onUpgrade(row.record)
-                            }
-                        }
-
-                        SettingActionCapsule(
-                            title: AppStrings.settings("settings.guide.remove", defaultValue: "Remove"),
-                            role: .destructive,
-                            accessibilityIdentifier: "setting-guide-remove-\(row.record.id)"
+                            .symbolFont(DSGlyphSize.regular)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(DSColor.fillMuted)
+                            .accessibilityHidden(true)
+                    }
+                } trailing: {
+                    if row.hasPendingUpgrade {
+                        DSButton(
+                            AppStrings.settings("settings.guide.upgrade", defaultValue: "Upgrade"),
+                            variant: .grey,
+                            size: .row,
+                            accessibilityIdentifier: "setting-guide-upgrade-\(row.record.id)"
                         ) {
-                            onRemove(row.record)
+                            onUpgrade(row.record)
                         }
                     }
-                    .frame(height: SettingSectionLayout.rowHeight)
+                    DSButton(
+                        AppStrings.settings("settings.guide.remove", defaultValue: "Remove"),
+                        variant: .greyAccent,
+                        size: .row,
+                        accessibilityIdentifier: "setting-guide-remove-\(row.record.id)"
+                    ) {
+                        onRemove(row.record)
+                    }
                 }
             }
-        )
+        }
     }
 }

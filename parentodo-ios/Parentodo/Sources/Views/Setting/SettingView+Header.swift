@@ -4,7 +4,7 @@ extension SettingView {
     var settingsContent: some View {
         settingsList
             .navigationTitle(AppStrings.settings("settings.title", defaultValue: "Settings"))
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
             .task { configureViewModelIfNeeded() }
             .modifier(InvitePresentationModifier(viewModel: $viewModel))
             .modifier(LogoutAlertModifier(viewModel: $viewModel))
