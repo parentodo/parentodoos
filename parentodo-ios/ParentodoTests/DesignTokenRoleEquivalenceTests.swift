@@ -47,6 +47,13 @@ struct DesignTokenRoleEquivalenceTests {
         Pin(role: "surfaceHero", legacy: "parentodoWarmBg", color: DSColor.surfaceHero, light: 0xF2EDE8, highContrast: nil),
         Pin(role: "strokeSelection", legacy: "onboardingSelectionBorder", color: DSColor.strokeSelection, light: 0xFF8484, highContrast: 0xC5031A),
         Pin(role: "strokeSelection", legacy: "parentodoPinkDark", color: DSColor.strokeSelection, light: 0xFF8484, highContrast: 0xC5031A),
+        // D-25: every disabled primary action draws this label on this fill.
+        Pin(role: "inkSecondary", legacy: "D-25 disabled label", color: DSColor.inkSecondary, light: 0x666666, highContrast: 0x404040),
+        Pin(role: "fillPrimaryDisabled", legacy: "D-25 disabled fill", color: DSColor.fillPrimaryDisabled, light: 0xE3E3E3, highContrast: 0xE3E3E3),
+        // The light values are the spec's (intended change); high contrast keeps onboardingBorder's #9E9E9E.
+        Pin(role: "strokeControl", legacy: "onboardingBorder", color: DSColor.strokeControl, light: 0xF7F7F7, highContrast: 0x9E9E9E),
+        Pin(role: "strokeDivider", legacy: "onboardingBorder", color: DSColor.strokeDivider, light: 0xF5F4ED, highContrast: 0x9E9E9E),
+        Pin(role: "strokeCheckOff", legacy: "onboardingBorder", color: DSColor.strokeCheckOff, light: 0xDFDADA, highContrast: 0x9E9E9E),
     ]
 
     private func rgba(_ color: Color, _ traits: UITraitCollection) -> [Int] {

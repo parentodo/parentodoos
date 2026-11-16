@@ -83,14 +83,16 @@ struct NewEditSubjectSection: View {
             Task { await viewModel.createAndSelectExtendedMember() }
         }
         .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
-        .foregroundColor(DSColor.inkOnPrimary)
+        .foregroundColor(
+            viewModel.canCreateExtendedMember ? DSColor.inkOnPrimary : DSColor.inkSecondary
+        )
         .frame(width: 64, height: 40)
         .background(
             RoundedRectangle(cornerRadius: DSRadius.tagLarge)
                 .fill(
                     viewModel.canCreateExtendedMember
                         ? DSColor.fillPrimary
-                        : Color.gray.opacity(0.4)
+                        : DSColor.fillPrimaryDisabled
                 )
         )
         .disabled(!viewModel.canCreateExtendedMember)

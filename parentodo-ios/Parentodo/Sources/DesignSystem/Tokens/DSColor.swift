@@ -378,7 +378,7 @@ extension DSColor {
     if trait.userInterfaceStyle == .dark {
       return UIColor(red: 0.961, green: 0.957, blue: 0.929, alpha: 1.000)
     } else if trait.accessibilityContrast == .high {
-      return UIColor(red: 0.961, green: 0.957, blue: 0.929, alpha: 1.000)
+      return UIColor(red: 0.620, green: 0.620, blue: 0.620, alpha: 1.000)
     } else {
       return UIColor(red: 0.961, green: 0.957, blue: 0.929, alpha: 1.000)
     }
@@ -388,7 +388,7 @@ extension DSColor {
     if trait.userInterfaceStyle == .dark {
       return UIColor(red: 0.969, green: 0.969, blue: 0.969, alpha: 1.000)
     } else if trait.accessibilityContrast == .high {
-      return UIColor(red: 0.969, green: 0.969, blue: 0.969, alpha: 1.000)
+      return UIColor(red: 0.620, green: 0.620, blue: 0.620, alpha: 1.000)
     } else {
       return UIColor(red: 0.969, green: 0.969, blue: 0.969, alpha: 1.000)
     }
@@ -408,7 +408,7 @@ extension DSColor {
     if trait.userInterfaceStyle == .dark {
       return UIColor(red: 0.875, green: 0.855, blue: 0.855, alpha: 1.000)
     } else if trait.accessibilityContrast == .high {
-      return UIColor(red: 0.875, green: 0.855, blue: 0.855, alpha: 1.000)
+      return UIColor(red: 0.620, green: 0.620, blue: 0.620, alpha: 1.000)
     } else {
       return UIColor(red: 0.875, green: 0.855, blue: 0.855, alpha: 1.000)
     }

@@ -186,8 +186,8 @@ private struct GuideAssignmentActions: View {
                     .font(.zenMaru(DSFont.body, relativeTo: .body))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
-                    .background(isSaveEnabled ? DSColor.fillPrimary : Color.gray.opacity(0.3))
-                    .foregroundColor(.white)
+                    .background(isSaveEnabled ? DSColor.fillPrimary : DSColor.fillPrimaryDisabled)
+                    .foregroundColor(isSaveEnabled ? DSColor.inkOnPrimary : DSColor.inkSecondary)
                     .cornerRadius(DSRadius.thumbL)
             }
             .disabled(!isSaveEnabled)
