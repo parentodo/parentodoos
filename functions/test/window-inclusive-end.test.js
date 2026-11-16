@@ -96,3 +96,21 @@ for (const vector of pinnedChainShift.vectors) {
     );
   });
 }
+
+for (const [mode, offset] of [["chain", { day: 1 }], ["soloPinned", { month: 1 }], ["soloRelative", { day: 1 }]]) {
+  test(`a stored start-after-end window is rejected by a ${mode} shift, not repaired by the end clamp`, () => {
+    const { planChainShiftCommit } = require("../src/lifecycle-shift");
+    const updatedAt = "2027-01-01T00:00:00.000Z";
+    assert.throws(() => planChainShiftCommit({
+      now: new Date("2027-01-15T00:00:00.000Z"),
+      targetTodoId: "t1",
+      chainIntent: { kind: "relativeOffset", offset },
+      mode,
+      beforeTodos: [{
+        id: "t1", guide_id: "g", status: "pending", sort_order: 1, updated_at: updatedAt,
+        window_start: "2026-04-20", window_end: "2026-04-10",
+      }],
+      expectedUpdatedAtByTodoId: { t1: updatedAt },
+    }), /invalid_existing_civil_date/);
+  });
+}
