@@ -74,7 +74,10 @@ final class NewEditViewModel {
     /// the save leaves the window untouched, so editing a title cannot reschedule the Todo.
     private(set) var scheduleLocked = false
 
+    /// Edit mode keeps the day the stored window was matched against, so the prefilled chip keeps
+    /// resolving to the stored window and a save after midnight cannot reschedule the Todo.
     func refreshToday(_ now: Date) {
+        guard !isEditing else { return }
         today = now
     }
 
