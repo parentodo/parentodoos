@@ -1,6 +1,6 @@
 # Figma 동기화 개요
 
-Figma "Screen Design" 파일과 앱 화면을 맞추기 위한 작업 기준 문서다. 화면별 상세 격차는 `audit/` 아래 보고서에 있다.
+Figma "Screen Design" 파일과 앱 화면을 맞추기 위한 작업 기준 문서다. 화면별 상세 격차는 [[baseline-2026-11-15]] 에 있다.
 
 ## 문서
 
@@ -8,9 +8,7 @@ Figma "Screen Design" 파일과 앱 화면을 맞추기 위한 작업 기준 문
 |------|------|
 | [[design-tokens]] | Figma 가 정의한 색/타입/아이콘/반경 값 |
 | [[design-decisions]] | 결정 인덱스. 개별 결정 본문은 `decisions/` 의 `D-NN-<slug>.md` 에 있다 |
-| [audit/main.md](audit/main.md) | 메인 목록, 상태, 신규/편집, 필터 |
-| [audit/guides.md](audit/guides.md) | Guide 상세, 콘텐츠 목록, 완료/튜토리얼 |
-| [audit/system.md](audit/system.md) | 디자인 시스템 토큰, 설정 화면, 공용 컴포넌트 |
+| [[design-system-spec]] | 색·글꼴·치수·컴포넌트·화면 구성 틀 단일 명세와 코드 매핑. 화면 레인은 이 문서를 구현한다 |
 | [audit/frame-index.json](audit/frame-index.json) | 프레임 ID → 이름 |
 
 ## 현재 상태 요약
