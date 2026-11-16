@@ -58,6 +58,13 @@ struct ProjectionFixtureTransport: Sendable {
         return fields.mapValues(Self.decodeValue)
     }
 
+    func documentIDs(collectionPath: String) async throws -> [String] {
+        let data = try await request(method: "GET", path: collectionPath, body: nil)
+        let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let documents = object?["documents"] as? [[String: Any]] ?? []
+        return documents.compactMap { ($0["name"] as? String)?.split(separator: "/").last.map(String.init) }
+    }
+
     private func request(method: String, path: String, body: [String: Any]?) async throws -> Data {
         let documentPath = try validatedPath(path)
         var url = baseURL
@@ -153,6 +160,14 @@ struct ProjectionFixtureSupport {
 
     func patchFamily(_ fields: [String: Any]) async throws {
         try await transport.patch(path: "family/\(familyId)", fields: fields)
+    }
+
+    func readFamily() async throws -> [String: Any] {
+        try await transport.read(path: "family/\(familyId)")
+    }
+
+    func documentIDs(_ collection: String) async throws -> [String] {
+        try await transport.documentIDs(collectionPath: "family/\(familyId)/\(collection)")
     }
 
     func read(_ collection: String, _ document: String) async throws -> [String: Any] {

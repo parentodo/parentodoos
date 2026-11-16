@@ -120,12 +120,13 @@ struct TodoRepositoryMutationContractTests {
 
         let subscriptions = try await family.collection("guideSubscriptions").getDocuments(source: .server)
         let todos = try await family.collection("todos").getDocuments(source: .server)
-        let activities = try await family.collection("activities").getDocuments(source: .server)
         let operations = try await family.collection("operations").getDocuments(source: .server)
 
         #expect(subscriptions.documents.count == 1)
         #expect(todos.documents.count == guide.items.count)
-        #expect(activities.documents.isEmpty)
+        // D-22 stopped writing activity documents and Rules no longer cover the collection,
+        // so only the admin path can still confirm that a drain writes none.
+        #expect(try await ProjectionFixtureSupport(familyId: fixture.familyId).documentIDs("activities").isEmpty)
         let operationStates = Dictionary(uniqueKeysWithValues: operations.documents.map {
             ($0.documentID, $0.data()["state"] as? String)
         })
