@@ -127,8 +127,9 @@ struct ProjectionFixtureTransport: Sendable {
             fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
             return fractional.date(from: timestamp) ?? ISO8601DateFormatter().date(from: timestamp) ?? timestamp
         }
-        if let map = value["mapValue"] as? [String: Any], let fields = map["fields"] as? [String: Any] { return fields.mapValues(decodeValue) }
-        if let array = value["arrayValue"] as? [String: Any], let values = array["values"] as? [Any] { return values.map(decodeValue) }
+        // The REST API omits "fields" and "values" for an empty map or array.
+        if let map = value["mapValue"] as? [String: Any] { return (map["fields"] as? [String: Any] ?? [:]).mapValues(decodeValue) }
+        if let array = value["arrayValue"] as? [String: Any] { return (array["values"] as? [Any] ?? []).map(decodeValue) }
         return value
     }
 }
