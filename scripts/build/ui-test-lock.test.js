@@ -273,3 +273,26 @@ test("acquire gives up at its wait timeout when the admission mutex cannot be ta
   assert.match(result.stderr, /gave up after \d+s waiting for the UI admission lock/);
   assert.equal(fs.existsSync(f.lock), false);
 });
+
+// An admitted UI run holds a ticket and later its device lock; together they are one run, not two.
+test("a run holding a ticket and its device lock counts once against the cap", (t) => {
+  const f = fixture(t);
+  const holder = spawn("bash", ["-c", `source '${LIB}'; ui_run_enter holder && ui_test_lock_acquire '${OTHER}' holder && echo READY && sleep 30`], {
+    env: { ...lockEnv(f.root), PARENTODO_UI_TEST_MAX_CONCURRENT: "2" }, stdio: ["ignore", "pipe", "pipe"],
+  });
+  t.after(() => holder.kill("SIGKILL"));
+  return new Promise((resolve, reject) => {
+    let out = ""; let err = "";
+    holder.stderr.on("data", (c) => { err += c; });
+    holder.on("exit", (code) => reject(new Error(`holder exited ${code}: ${err}`)));
+    holder.stdout.on("data", (c) => {
+      out += c;
+      if (!out.includes("READY")) return;
+      const second = spawnSync("bash", ["-c", `source '${LIB}'\nui_test_lock_acquire '${UDID}' second && echo HELD`], {
+        encoding: "utf8", timeout: 15000, env: { ...lockEnv(f.root), PARENTODO_UI_TEST_MAX_CONCURRENT: "2", PARENTODO_UI_TEST_WAIT_SECONDS: "1" },
+      });
+      holder.removeAllListeners("exit");
+      try { assert.equal(second.status, 0, second.stderr); assert.match(second.stdout, /HELD/); resolve(); } catch (e) { reject(e); }
+    });
+  });
+});
