@@ -159,9 +159,9 @@ import Foundation
     // MARK: - DateChipCategory display
 
     @Test func chipDisplayNames() {
-        #expect(DateChipCategory.today.displayName == "Today")
-        #expect(DateChipCategory.tomorrow.displayName == "Tomorrow")
-        #expect(DateChipCategory.thisWeek.displayName == "This Week")
-        #expect(DateChipCategory.nextWeek.displayName == "Next Week")
+        #expect(DateChipCategory.today.displayName(in: .current) == "Today")
+        #expect(DateChipCategory.tomorrow.displayName(in: .current) == "Tomorrow")
+        #expect(DateChipCategory.thisWeek.displayName(in: .current) == "This Week")
+        #expect(DateChipCategory.nextWeek.displayName(in: .current) == "Next Week")
     }
 }

@@ -21,7 +21,8 @@ enum DateChipCategory: Hashable, Identifiable {
         }
     }
 
-    var displayName: String {
+    /// `calendar` is the New Todo sheet's Gregorian calendar; month chips are named in it.
+    func displayName(in calendar: Calendar) -> String {
         switch self {
         case .today: return AppStrings.home("time.category.today", defaultValue: "Today")
         case .tomorrow: return AppStrings.home("time.category.tomorrow", defaultValue: "Tomorrow")
@@ -29,12 +30,14 @@ enum DateChipCategory: Hashable, Identifiable {
         case .nextWeek: return AppStrings.home("time.category.next_week", defaultValue: "Next Week")
         case .month(let year, let month):
             guard (1...12).contains(month),
-                  let date = Calendar(identifier: .gregorian).date(
-                      from: DateComponents(year: year, month: month, day: 1)
-                  ) else {
+                  let date = calendar.date(from: DateComponents(year: year, month: month, day: 1)) else {
                 return "\(month)"
             }
-            return date.formatted(.dateTime.month(.abbreviated))
+            let locale = calendar.locale ?? .current
+            return date.formatted(
+                Date.FormatStyle(locale: locale, calendar: locale.calendar, timeZone: calendar.timeZone)
+                    .month(.abbreviated)
+            )
         }
     }
 

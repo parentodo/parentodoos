@@ -210,4 +210,31 @@ struct NewEditNonGregorianCalendarTests {
         let weekEnd = try #require(Date.fromISODateString(vm.resolvedWindow.windowEnd))
         #expect(vm.dateHeaderText == "\(day.string(from: weekStart)) - \(day.string(from: weekEnd))")
     }
+
+    @Test(arguments: [
+        (Calendar.Identifier.islamicUmmAlQura, "ar_SA@calendar=islamic-umalqura"),
+        (.hebrew, "he_IL@calendar=hebrew"),
+        (.persian, "fa_IR@calendar=persian"),
+        (.chinese, "zh_CN@calendar=chinese")
+    ])
+    func monthChipLabelsNameTheGregorianMonthTheHeaderShows(
+        identifier: Calendar.Identifier,
+        locale: String
+    ) throws {
+        let vm = NewEditViewModel(store: makeStore(), calendar: deviceCalendar(identifier, locale: locale))
+        var named = gregorian
+        named.locale = Locale(identifier: locale)
+
+        let labels = vm.monthChips.map { $0.displayName(in: vm.calendar) }
+        #expect(Set(labels).count == vm.monthChips.count, "month chip labels repeat: \(labels)")
+
+        for chip in vm.monthChips {
+            guard case .month(_, let month) = chip else { continue }
+            vm.selectChip(chip)
+            let short = named.shortStandaloneMonthSymbols[month - 1]
+            let wide = named.standaloneMonthSymbols[month - 1]
+            #expect(chip.displayName(in: vm.calendar) == short, "chip \(chip.id)")
+            #expect([short, wide].contains(vm.dateHeaderText), "header for chip \(chip.id): \(vm.dateHeaderText)")
+        }
+    }
 }
