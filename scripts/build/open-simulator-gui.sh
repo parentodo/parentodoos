@@ -17,33 +17,64 @@ for candidate in "${PARENTODO_SIMULATOR_GUI:-}" "$BUILD_GUI" "$XCODE_GUI"; do
   fi
 done
 
-device_name() {
+# Prints "<device name><TAB><runtime>", the runtime as Simulator titles it ("iOS 26.5").
+device_entry() {
   xcrun simctl list devices --json | node -e '
-const devices = Object.values(JSON.parse(require("fs").readFileSync(0, "utf8")).devices).flat();
-const device = devices.find((d) => d.udid === process.argv[1]);
-if (!device) process.exit(1);
-process.stdout.write(device.name);' "$1"
+const runtimes = JSON.parse(require("fs").readFileSync(0, "utf8")).devices;
+for (const [runtime, devices] of Object.entries(runtimes)) {
+  const device = devices.find((d) => d.udid === process.argv[1]);
+  const match = runtime.match(/SimRuntime\.([A-Za-z]+)-([\d-]+)$/);
+  if (!device || !match) continue;
+  process.stdout.write(`${device.name}\t${match[1]} ${match[2].replace(/-/g, ".")}`);
+  process.exit(0);
+}
+process.exit(1);' "$1"
 }
 
-# File > Open Simulator > <device name> opens or raises that device's window whether or not the app
-# was already running; `open --args -CurrentDeviceUDID` only takes effect at launch.
-open_device_window() {
-  local name attempt
-  name="$(device_name "$1")" || { printf 'no simulator with UDID %s\n' "$1" >&2; return 1; }
-  for attempt in $(seq 1 30); do
-    if osascript - "$name" >/dev/null 2>&1 <<'APPLESCRIPT'
+# `simulator_menu list` prints the titles in File > Open Simulator; `simulator_menu click <title>...` clicks
+# that path in it. Each call is cut off after MENU_CALL_SECONDS so a stuck System Events cannot hang the caller.
+MENU_CALL_SECONDS=5
+simulator_menu() {
+  perl -e 'alarm shift; exec @ARGV' "$MENU_CALL_SECONDS" osascript - "$@" 2>/dev/null <<'APPLESCRIPT'
 on run argv
   tell application "System Events" to tell process "Simulator"
-    click menu item (item 1 of argv) of menu 1 of menu item "Open Simulator" of menu 1 of menu bar item "File" of menu bar 1
+    set m to menu 1 of menu item "Open Simulator" of menu 1 of menu bar item "File" of menu bar 1
+    if item 1 of argv is "list" then
+      set AppleScript's text item delimiters to linefeed
+      return (name of menu items of m) as text
+    end if
+    repeat with i from 2 to (count of argv) - 1
+      set m to menu 1 of menu item (item i of argv) of m
+    end repeat
+    click menu item (item -1 of argv) of m
   end tell
 end run
 APPLESCRIPT
-    then
-      return 0
+}
+
+# File > Open Simulator > <device name> opens or raises that device's window whether or not the app
+# was already running; `open --args -CurrentDeviceUDID` only takes effect at launch. With devices in more
+# than one runtime the menu nests them under a submenu per runtime, so the device is under its runtime there.
+# The default budget plus one last list and click (2 x MENU_CALL_SECONDS) stays inside the 60s that
+# ui-test-simulator.js prepare gives this script.
+open_device_window() {
+  local entry name runtime titles deadline
+  entry="$(device_entry "$1")" || { printf 'no simulator with UDID %s\n' "$1" >&2; return 1; }
+  name="${entry%%$'\t'*}"
+  runtime="${entry#*$'\t'}"
+  deadline=$((SECONDS + ${PARENTODO_SIMULATOR_WINDOW_SECONDS:-30}))
+  while :; do
+    titles="$(simulator_menu list || true)"
+    if grep -qxF -- "$name" <<<"$titles"; then
+      simulator_menu click "$name" >/dev/null && return 0
+    elif grep -qxF -- "$runtime" <<<"$titles"; then
+      simulator_menu click "$runtime" "$name" >/dev/null && return 0
     fi
+    [ "$SECONDS" -lt "$deadline" ] || break
     sleep 1
   done
-  printf 'could not open the Simulator window for %s (%s)\n' "$name" "$1" >&2
+  printf 'could not open the Simulator window for %s (%s) [%s]; File > Open Simulator offered: %s\n' \
+    "$name" "$runtime" "$1" "$(paste -sd ',' - <<<"${titles:-nothing}" | sed 's/,/, /g')" >&2
   return 1
 }
 

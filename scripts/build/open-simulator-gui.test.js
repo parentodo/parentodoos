@@ -77,7 +77,7 @@ test("with devices in one runtime, the device is opened from the flat menu", { s
 });
 
 test("a menu without the device fails with what the menu offered", { skip: skipDeviceHub }, (t) => {
-  const { open, clicks } = fixture(t, {
+  const { open } = fixture(t, {
     devices: { "com.apple.CoreSimulator.SimRuntime.iOS-26-5": [iphone12(udid, "Pool iPhone 12 B")] },
     menu: NESTED_MENU,
   });
@@ -85,7 +85,6 @@ test("a menu without the device fails with what the menu offered", { skip: skipD
   assert.equal(result.status, 1);
   assert.match(result.stderr, /could not open the Simulator window for Pool iPhone 12 B \(iOS 26\.5\)/);
   assert.match(result.stderr, /iOS 26\.3, iOS 26\.5/);
-  assert.deepEqual(clicks(), []);
 });
 
 test("prepare reports the window failure itself, not its own timeout, when System Events hangs", { skip: skipDeviceHub }, (t) => {
