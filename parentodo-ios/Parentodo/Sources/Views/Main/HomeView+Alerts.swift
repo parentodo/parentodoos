@@ -4,47 +4,36 @@ let lifecycleDismissal = Animation.easeInOut(duration: 0.25)
 
 extension HomeView {
     var emptyHomeState: some View {
-        ContentUnavailableView {
-            Label {
-                Text(AppStrings.home("home.empty.title", defaultValue: "No todos yet"))
-            } icon: {
-                Image(systemName: "checklist")
-                    .accessibilityHidden(true)
-            }
-        } description: {
-            Text(emptyHomeDescription)
-        } actions: {
-            Button(AppStrings.home("home.accessibility.add_todo", defaultValue: "Add todo")) {
-                showNewTodo = true
-            }
-            .buttonStyle(.borderedProminent)
-            .accessibilityIdentifier("home-empty-add-todo-button")
-        }
-        .padding(.vertical, DSSpacing.space12)
+        DSEmptyState(
+            title: AppStrings.home("home.empty.title", defaultValue: "No todos yet"),
+            message: emptyHomeDescription,
+            action: DSAction(
+                AppStrings.home("home.accessibility.add_todo", defaultValue: "Add todo"),
+                accessibilityIdentifier: "home-empty-add-todo-button"
+            ) { showNewTodo = true }
+        )
+        .padding(.horizontal, DSSpacing.space24)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home-empty-state")
     }
 
     func homeLoadError(_ message: String) -> some View {
-        VStack(spacing: DSSpacing.space8) {
-            Text(AppStrings.home("home.error.title", defaultValue: "Could not load your todos"))
-                .font(.zenMaru(DSFont.body, relativeTo: .body))
-            Text(message)
-                .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
-            Button(AppStrings.common("app.action.retry", defaultValue: "Retry")) {
+        DSEmptyState(
+            title: AppStrings.home("home.error.title", defaultValue: "Could not load your todos"),
+            message: message,
+            action: DSAction(
+                AppStrings.common("app.action.retry", defaultValue: "Retry"),
+                accessibilityIdentifier: "home-load-retry-button"
+            ) {
                 Task { @MainActor in
                     if let uid = appState.currentUserUID {
                         await store.retryLoad(uid: uid)
                     }
                 }
             }
-            .buttonStyle(.bordered)
-            .accessibilityIdentifier("home-load-retry-button")
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, DSSpacing.space16)
-        .padding(.vertical, DSSpacing.space12)
+        )
+        .padding(.horizontal, DSSpacing.space24)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home-load-error")
     }
 
