@@ -86,7 +86,7 @@ enum PromotionEngine {
             return remainingDays <= 7
         case .calendarMonthAnchor:
             guard todayStart >= window.start,
-                  let targetMonth = calendar.dateInterval(of: .month, for: window.end),
+                  let targetMonth = calendar.dateInterval(of: .month, for: window.start),
                   let lastDay = calendar.date(byAdding: .day, value: -1, to: targetMonth.end),
                   let remaining = calendar.dateComponents([.day], from: todayStart, to: lastDay).day else {
                 return false
