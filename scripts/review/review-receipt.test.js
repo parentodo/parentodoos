@@ -347,3 +347,311 @@ test("verify-report warns but passes for a legacy receipt with no laneReportPath
   assert.match(result.stderr, /warning: .* no laneReportPath/);
   assert.match(result.stdout, /review report/);
 });
+
+// --- self receipts: docs-only and test-only landings may merge on the lane's own review ---
+
+function commitFiles(repo, message, files) {
+  for (const [file, content] of Object.entries(files)) {
+    const target = path.join(repo, file);
+    if (content === null) {
+      fs.rmSync(target, { force: true });
+      continue;
+    }
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, content);
+  }
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", message);
+  return git(repo, "rev-parse", "HEAD");
+}
+
+function scenario(t, setup, change) {
+  const repo = makeRepo(t);
+  if (setup) commitFiles(repo, "setup", setup);
+  const base = git(repo, "rev-parse", "HEAD");
+  const head = commitFiles(repo, "change", change);
+  return { repo, base, head };
+}
+
+const recordSelf = (repo, range, extra = []) => record(repo, range, "APPROVE", ["--self", ...extra]);
+
+function forgeSelf(repo, base, head, verdict = "APPROVE") {
+  fs.mkdirSync(receiptDir(repo), { recursive: true });
+  fs.writeFileSync(path.join(receiptDir(repo), `${head}.self.json`), JSON.stringify({
+    baseSha: base, headSha: head, range: `${base}..${head}`, reviewer: "lane-1", kind: "self",
+    verdict, reportPath: path.join(repo, "report.md"), recordedAt: new Date().toISOString(),
+  }));
+}
+
+const swiftTests = (...names) =>
+  ["import Testing", "struct SomeTests {", ...names.flatMap((n) => [`    @Test("${n}")`, `    func ${n}() {`, "    }"]), "}", ""].join("\n");
+const jsTests = (...titles) => `${titles.map((title) => `test("${title}", () => {});`).join("\n")}\n`;
+
+function assertSelfAccepted({ repo, base, head }) {
+  const recorded = recordSelf(repo, `${base}..${head}`);
+  assert.equal(recorded.status, 0, recorded.stderr);
+  const verified = run(repo, ["verify", "--base", base, head]);
+  assert.equal(verified.status, 0, verified.stderr);
+  const reported = run(repo, ["verify-report", head]);
+  assert.equal(reported.status, 0, reported.stderr);
+}
+
+function assertSelfRefused({ repo, base, head }, offender) {
+  const recorded = recordSelf(repo, `${base}..${head}`);
+  assert.notEqual(recorded.status, 0, "record --self must refuse an ineligible range");
+  assert.match(recorded.stderr, /independent receipt is required/);
+  if (offender) assert.ok(recorded.stderr.includes(offender), `${offender} missing from: ${recorded.stderr}`);
+  assert.equal(fs.existsSync(receiptDir(repo)), false, "no receipt file may be written");
+
+  forgeSelf(repo, base, head);
+  const verified = run(repo, ["verify", "--base", base, head]);
+  assert.notEqual(verified.status, 0, "verify must refuse a forged self receipt");
+  assert.match(verified.stderr, /independent receipt is required/);
+  const reported = run(repo, ["verify-report", head]);
+  assert.notEqual(reported.status, 0, "verify-report must refuse a forged self receipt");
+}
+
+const A_SWIFT = "parentodo-ios/ParentodoTests/ATests.swift";
+
+test("self receipt: docs-only change is accepted", (t) => {
+  assertSelfAccepted(scenario(t, null, { "docs/x.md": "# x\n" }));
+});
+
+test("self receipt: a sync-docs edit of an existing docs file is accepted", (t) => {
+  assertSelfAccepted(scenario(t, { "docs/guide.md": "old\n" }, { "docs/guide.md": "new\n" }));
+});
+
+test("self receipt: a README.md outside docs is accepted", (t) => {
+  assertSelfAccepted(scenario(t, null, { "functions/README.md": "hello\n" }));
+});
+
+test("self receipt: a Korean-named docs file is accepted", (t) => {
+  assertSelfAccepted(scenario(t, null, { "docs/뉴스레터/2026-11-15 경쟁사 리포트.md": "내용\n" }));
+});
+
+test("self receipt: adding a Swift test is accepted", (t) => {
+  assertSelfAccepted(scenario(t, { [A_SWIFT]: swiftTests("alpha") }, { [A_SWIFT]: swiftTests("alpha", "beta") }));
+});
+
+test("self receipt: a UI test change is accepted", (t) => {
+  assertSelfAccepted(scenario(t, null, { "parentodo-ios/ParentodoUITests/FlowUITests.swift": swiftTests("flow") }));
+});
+
+test("self receipt: a script test that only adds a title is accepted", (t) => {
+  assertSelfAccepted(scenario(t, { "scripts/foo.test.js": jsTests("one") }, { "scripts/foo.test.js": jsTests("one", "two") }));
+});
+
+test("self receipt: a functions test change is accepted", (t) => {
+  assertSelfAccepted(scenario(t, null, { "functions/test/a.test.js": jsTests("a") }));
+});
+
+test("self receipt: moving a test between files keeps its name and is accepted", (t) => {
+  assertSelfAccepted(scenario(
+    t,
+    { "scripts/a.test.js": jsTests("one", "two") },
+    { "scripts/a.test.js": jsTests("one"), "scripts/b.test.js": jsTests("two") },
+  ));
+});
+
+test("self receipt refused: docs mixed with code", (t) => {
+  assertSelfRefused(
+    scenario(t, null, { "docs/x.md": "# x\n", "parentodo-ios/Parentodo/Sources/Foo.swift": "struct Foo {}\n" }),
+    "parentodo-ios/Parentodo/Sources/Foo.swift",
+  );
+});
+
+test("self receipt refused: code only", (t) => {
+  assertSelfRefused(scenario(t, null, { "parentodo-ios/Parentodo/Sources/Foo.swift": "struct Foo {}\n" }), "Sources/Foo.swift");
+});
+
+test("self receipt refused: a script that is not a test", (t) => {
+  assertSelfRefused(scenario(t, null, { "scripts/foo.sh": "echo hi\n" }), "scripts/foo.sh");
+});
+
+test("self receipt refused: a removed Swift test", (t) => {
+  assertSelfRefused(scenario(t, { [A_SWIFT]: swiftTests("alpha", "beta") }, { [A_SWIFT]: swiftTests("alpha") }), "beta");
+});
+
+test("self receipt refused: a renamed Swift test", (t) => {
+  assertSelfRefused(scenario(t, { [A_SWIFT]: swiftTests("alpha") }, { [A_SWIFT]: swiftTests("alphaRenamed") }), "alpha");
+});
+
+test("self receipt refused: a removed JS test title", (t) => {
+  assertSelfRefused(
+    scenario(t, { "scripts/foo.test.js": jsTests("one", "two") }, { "scripts/foo.test.js": jsTests("one") }),
+    "two",
+  );
+});
+
+test("self receipt refused: a deleted test file", (t) => {
+  assertSelfRefused(scenario(t, { "functions/test/a.test.js": jsTests("a") }, { "functions/test/a.test.js": null }), "a");
+});
+
+test("self receipt refused: a .md inside the app bundle sources", (t) => {
+  assertSelfRefused(scenario(t, null, { "parentodo-ios/Parentodo/Sources/NOTES.md": "n\n" }), "Sources/NOTES.md");
+});
+
+test("self receipt refused: runtime skill content under Skills.skillsbundle", (t) => {
+  const file = "parentodo-ios/Parentodo/Resources/Skills.skillsbundle/guide/SKILL.md";
+  assertSelfRefused(scenario(t, null, { [file]: "# skill\n" }), file);
+});
+
+test("self receipt refused: a .md served from parentodo-web/public", (t) => {
+  assertSelfRefused(scenario(t, null, { "parentodo-web/public/terms.md": "t\n" }), "parentodo-web/public/terms.md");
+});
+
+test("self receipt refused: moving Sources/Foo.swift to docs/Foo.md deletes a code path", (t) => {
+  assertSelfRefused(
+    scenario(t, { "parentodo-ios/Parentodo/Sources/Foo.swift": "struct Foo {}\n" },
+      { "parentodo-ios/Parentodo/Sources/Foo.swift": null, "docs/Foo.md": "struct Foo {}\n" }),
+    "parentodo-ios/Parentodo/Sources/Foo.swift",
+  );
+});
+
+test("self receipt refused: an empty diff", (t) => {
+  const repo = makeRepo(t);
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "commit", "-q", "--allow-empty", "-m", "empty");
+  assertSelfRefused({ repo, base, head: git(repo, "rev-parse", "HEAD") });
+});
+
+test("self receipt with a base older than --base judges the landing range, not the receipt range", (t) => {
+  const repo = makeRepo(t);
+  const receiptBase = git(repo, "rev-parse", "HEAD");
+  const code = commitFiles(repo, "code", { "parentodo-ios/Parentodo/Sources/Foo.swift": "struct Foo {}\n" });
+  const docs = commitFiles(repo, "docs", { "docs/x.md": "# x\n" });
+  forgeSelf(repo, receiptBase, docs);
+
+  const landing = run(repo, ["verify", "--base", code, docs]);
+  assert.equal(landing.status, 0, "code already on the target line; only the docs commit lands");
+  const whole = run(repo, ["verify", docs]);
+  assert.notEqual(whole.status, 0, "without --base the receipt's own range includes the code commit");
+});
+
+test("an independent receipt is not overwritten by record --self and keeps its kind", (t) => {
+  const { repo, base, head } = scenario(t, null, { "docs/x.md": "# x\n" });
+  assert.equal(record(repo, `${base}..${head}`).status, 0);
+  assert.equal(recordSelf(repo, `${base}..${head}`).status, 0);
+  const independent = JSON.parse(fs.readFileSync(path.join(receiptDir(repo), `${head}.json`), "utf8"));
+  const self = JSON.parse(fs.readFileSync(path.join(receiptDir(repo), `${head}.self.json`), "utf8"));
+  assert.equal(independent.kind, "independent");
+  assert.equal(self.kind, "self");
+});
+
+test("an independent REQUEST_CHANGES beats a self APPROVE for a code change", (t) => {
+  const { repo, base, head } = scenario(t, null, { "parentodo-ios/Parentodo/Sources/Foo.swift": "struct Foo {}\n" });
+  assert.equal(record(repo, `${base}..${head}`, "REQUEST_CHANGES").status, 0);
+  forgeSelf(repo, base, head);
+  const result = run(repo, ["verify", "--base", base, head]);
+  assert.notEqual(result.status, 0);
+});
+
+test("an independent REQUEST_CHANGES also blocks a self APPROVE for a docs-only change", (t) => {
+  const { repo, base, head } = scenario(t, null, { "docs/x.md": "# x\n" });
+  assert.equal(record(repo, `${base}..${head}`, "REQUEST_CHANGES").status, 0);
+  assert.equal(recordSelf(repo, `${base}..${head}`).status, 0);
+  const result = run(repo, ["verify", "--base", base, head]);
+  assert.notEqual(result.status, 0, "a lane may not self-approve past a reviewer's rejection");
+  assert.match(result.stderr, /verdict is REQUEST_CHANGES/);
+});
+
+test("an independent APPROVE covers a code change even when a bogus self receipt sits beside it", (t) => {
+  const { repo, base, head } = scenario(t, null, { "parentodo-ios/Parentodo/Sources/Foo.swift": "struct Foo {}\n" });
+  forgeSelf(repo, base, head);
+  assert.equal(record(repo, `${base}..${head}`).status, 0);
+  const result = run(repo, ["verify", "--base", base, head]);
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("a legacy receipt with no kind field verifies as independent", (t) => {
+  const { repo, base, head } = scenario(t, null, { "parentodo-ios/Parentodo/Sources/Foo.swift": "struct Foo {}\n" });
+  fs.mkdirSync(receiptDir(repo), { recursive: true });
+  fs.writeFileSync(path.join(receiptDir(repo), `${head}.json`), JSON.stringify({
+    baseSha: base, headSha: head, range: `${base}..${head}`, reviewer: "old", verdict: "APPROVE",
+    reportPath: path.join(repo, "report.md"), recordedAt: new Date().toISOString(),
+  }));
+  assert.equal(run(repo, ["verify", "--base", base, head]).status, 0);
+  assert.equal(run(repo, ["verify-report", head]).status, 0);
+});
+
+test("a self receipt merged into a docs-only parent covers the merge commit", (t) => {
+  const repo = makeRepo(t);
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const laneHead = commitFiles(repo, "docs", { "docs/x.md": "# x\n" });
+  assert.equal(recordSelf(repo, `${base}..${laneHead}`).status, 0);
+  git(repo, "checkout", "-q", "main");
+  git(repo, "merge", "-q", "--no-ff", "-m", "merge lane", "lane");
+  const merged = run(repo, ["verify", "HEAD"]);
+  assert.equal(merged.status, 0, merged.stderr);
+  assert.match(merged.stdout, /covers merged parent/);
+});
+
+test("a self receipt over a code lane does not cover its merge commit", (t) => {
+  const repo = makeRepo(t);
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const laneHead = commitFiles(repo, "code", { "parentodo-ios/Parentodo/Sources/Foo.swift": "struct Foo {}\n" });
+  forgeSelf(repo, base, laneHead);
+  git(repo, "checkout", "-q", "main");
+  git(repo, "merge", "-q", "--no-ff", "-m", "merge lane", "lane");
+  assert.notEqual(run(repo, ["verify", "HEAD"]).status, 0);
+});
+
+test("record --self refuses without a report like any record", (t) => {
+  const { repo, base, head } = scenario(t, null, { "docs/x.md": "# x\n" });
+  const result = run(repo, ["record", "--self", "--range", `${base}..${head}`, "--reviewer", "lane-1", "--verdict", "APPROVE", "--report", path.join(repo, "nope.md")]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /report path does not exist/);
+});
+
+function mergeThroughHook(repo, branch) {
+  git(repo, "config", "core.hooksPath", hooksPath);
+  return spawnSync("git", ["merge", "--no-ff", "-m", `merge ${branch}`, branch], { cwd: repo, encoding: "utf8", env: gitEnv() });
+}
+
+function botScenario(t, botFiles) {
+  const repo = makeRepo(t);
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "origin-dev");
+  const bot = commitFiles(repo, "bot: weekly report", botFiles);
+  git(repo, "checkout", "-q", "main");
+  commit(repo, "local work");
+  return { repo, base, bot };
+}
+
+test("hook: a newsletter-only bot commit merges with a self receipt over the bot range", (t) => {
+  const { repo, base, bot } = botScenario(t, { "docs/newsletter/2026-11-15 경쟁사.md": "# 리포트\n" });
+  assert.equal(recordSelf(repo, `${base}..${bot}`, ["--allow-non-head"]).status, 0);
+  const merged = mergeThroughHook(repo, "origin-dev");
+  assert.equal(merged.status, 0, `${merged.stdout}${merged.stderr}`);
+});
+
+test("hook: a newsletter-only bot commit with no receipt is refused", (t) => {
+  const { repo } = botScenario(t, { "docs/newsletter/2026-11-15.md": "# r\n" });
+  const merged = mergeThroughHook(repo, "origin-dev");
+  assert.notEqual(merged.status, 0);
+  assert.match(`${merged.stdout}${merged.stderr}`, /no receipt for/);
+});
+
+test("hook: a bot commit stacked on an unreviewed code commit is refused despite a self receipt over the whole range", (t) => {
+  const repo = makeRepo(t);
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "origin-dev");
+  commitFiles(repo, "unreviewed code", { "parentodo-ios/Parentodo/Sources/Foo.swift": "struct Foo {}\n" });
+  const bot = commitFiles(repo, "bot: weekly report", { "docs/newsletter/2026-11-15.md": "# r\n" });
+  git(repo, "checkout", "-q", "main");
+  commit(repo, "local work");
+  forgeSelf(repo, base, bot);
+  const merged = mergeThroughHook(repo, "origin-dev");
+  assert.notEqual(merged.status, 0);
+  assert.match(`${merged.stdout}${merged.stderr}`, /independent receipt is required/);
+});
+
+test("hook: a self receipt cannot merge a code lane", (t) => {
+  const { repo, base, bot } = botScenario(t, { "scripts/foo.sh": "echo hi\n" });
+  forgeSelf(repo, base, bot);
+  const merged = mergeThroughHook(repo, "origin-dev");
+  assert.notEqual(merged.status, 0);
+  assert.match(`${merged.stdout}${merged.stderr}`, /independent receipt is required/);
+});
