@@ -1,5 +1,5 @@
 const {
-  addCalendarComponents, addComponents, alignTarget, civilDate, isoDateString, isStrictCivilDate, resolveWindow,
+  addCalendarComponents, addComponents, alignTarget, civilNoon, isoDateString, isStrictCivilDate, resolveWindow,
 } = require("./lifecycle-dates");
 const { relativeOffsetComponents } = require("./lifecycle");
 const { addDays } = require("./lifecycle-retention");
@@ -19,7 +19,7 @@ function legacyComponentWindowEnd(anchorDate, rule, duration, offset) {
 }
 
 function unshiftedEnds(todo, duration) {
-  const pastEnd = addComponents(civilDate(todo.window_start), duration);
+  const pastEnd = addComponents(civilNoon(todo.window_start), duration);
   return { exclusive: isoDateString(pastEnd), inclusive: isoDateString(addDays(pastEnd, -1)) };
 }
 

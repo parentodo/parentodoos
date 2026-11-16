@@ -1,6 +1,6 @@
 const {
   addCalendarComponents,
-  civilDate,
+  civilNoon,
   componentsValue,
   isoDateString,
   isStrictCivilDate,
@@ -40,11 +40,11 @@ function shiftedIntentForExisting(existingIntent, delta) {
     if (!isStrictCivilDate(intent.start) || !isStrictCivilDate(intent.end)) {
       throw new Error("invalid_existing_civil_date");
     }
-    const start = addCalendarComponents(civilDate(intent.start), delta);
+    const start = addCalendarComponents(civilNoon(intent.start), delta);
     return {
       kind: "pinned",
       start: isoDateString(start),
-      end: isoDateString(shiftInclusiveEnd(civilDate(intent.end), delta, start)),
+      end: isoDateString(shiftInclusiveEnd(civilNoon(intent.end), delta, start)),
       precision: intent.precision || "day",
     };
   }
@@ -66,7 +66,7 @@ function sortChainCandidates(candidates = []) {
 }
 
 function daysBetweenCivilDates(from, to) {
-  return Math.round((civilDate(to).getTime() - civilDate(from).getTime()) / 86400000);
+  return Math.round((civilNoon(to).getTime() - civilNoon(from).getTime()) / 86400000);
 }
 
 function replayGuideWindow(todo, offset, anchorDates) {
@@ -240,8 +240,8 @@ function planChainShiftCommit({
       const replayed = replayGuideWindow(todo, nextOffset, anchors);
       resultingIntent = { kind: "relativeOffset", offset: nextOffset };
       if (replayed) {
-        start = civilDate(replayed.window_start);
-        end = civilDate(replayed.window_end);
+        start = civilNoon(replayed.window_start);
+        end = civilNoon(replayed.window_end);
       }
     }
     return {

@@ -98,7 +98,7 @@ function precisionForWindowDuration(windowDuration) {
   return days > 0 ? "period" : "day";
 }
 
-function civilDate(value) {
+function civilNoon(value) {
   return new Date(`${value}T12:00:00.000Z`);
 }
 
@@ -143,10 +143,6 @@ function resolveWindow(anchorDate, scheduleRule, deltaDays = 0) {
 }
 
 const MEMBER_BIRTH_KINDS = new Set(["birth_date", "due_date"]);
-
-function civilNoon(civilDate) {
-  return new Date(`${civilDate}T12:00:00.000Z`);
-}
 
 function todoAnchorOwner(todo) {
   return todo.anchor_ref?.owner_member_id || todo.anchor_ref?.member_id || null;
@@ -266,7 +262,6 @@ function addCalendarComponents(date, components = {}) {
 
 
 module.exports = {
-  civilDate,
   shiftInclusiveEnd,
   addCalendarComponents,
   componentsValue,
