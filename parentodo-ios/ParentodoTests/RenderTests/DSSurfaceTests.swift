@@ -77,9 +77,9 @@ struct DSSurfaceTests {
             #expect(row.surface.fill.map { DSRGB($0) } == row.fill.map { DSRGB(hex: $0) }, "\(row.name) fill")
             #expect(row.surface.shadow == row.shadow, "\(row.name) shadow")
             switch row.surface.edge {
-            case let .felt(width):
+            case let .felt(width, _):
                 #expect(width == row.felt, "\(row.name) felt width")
-            case let .feltOutline(color, width, _):
+            case let .feltOutline(color, width, _, _), let .feltRing(color, width, _):
                 #expect(DSRGB(color) == row.outline.map { DSRGB(hex: $0.color) }, "\(row.name) outline color")
                 #expect(width == row.outline?.width, "\(row.name) outline width")
             case .line, nil:
@@ -107,13 +107,15 @@ struct DSSurfaceTests {
         #expect(DSSurface.capsule(fill: DSColor.fillMuted, feltWidth: 18, line: line).edge == .felt(width: 18))
     }
 
-    private func paint(_ surface: DSSurface) throws -> DSPixels {
-        let rendered = DSCapture.render(Color.clear.frame(width: 80, height: 40).dsSurface(surface))
-        #expect(rendered.layoutSize == CGSize(width: 80, height: 40), "painting keeps the layout size")
+    private func paint(_ surface: DSSurface, felt: DSFelt = .off,
+                       size: CGSize = CGSize(width: 80, height: 40)) throws -> DSPixels {
+        let node = Color.clear.frame(width: size.width, height: size.height)
+        let rendered = DSCapture.render(node.dsSurface(surface), felt: felt)
+        #expect(rendered.layoutSize == size, "painting keeps the layout size")
         return try #require(rendered.pixels)
     }
 
-    @Test("the painter fills the shape and strokes outlines inside it")
+    @Test("the plain painter fills the shape and strokes outlines inside it")
     func paints() throws {
         let tag = try paint(.tag)
         #expect(tag.color(at: CGPoint(x: 40, y: 20)).isClose(to: DSRGB(hex: 0xFFF0EE)))
@@ -128,12 +130,95 @@ struct DSSurfaceTests {
         #expect(check.color(at: CGPoint(x: 40, y: 20)).isClose(to: DSRGB(hex: 0xFFFFFF)), "no fill")
     }
 
-    @Test("a shadowed surface draws its shadow outside the node")
+    @Test("a plain shadowed surface draws its shadow outside the node")
     func shadow() throws {
         let card = try paint(.sectionCard)
         #expect(card.color(at: CGPoint(x: 40, y: 20)).isClose(to: DSRGB(hex: 0xFFFFFF)))
         #expect(card.hasInk(on: DSRGB(hex: 0xFFFFFF)), "shadow.card shows on the page around a white card")
         let below = card.color(at: CGPoint(x: 40, y: 46))
         #expect(below.red < 0xFF && below.red > 0xD0, "shadow below the card is a light grey, got \(below)")
+    }
+
+    // MARK: felt (D-28)
+
+    @Test("a felt recipe maps to one FeltSurface with its brush and the Figma shadow as written")
+    func feltMapping() {
+        #expect(DSSurface.sectionCard.felt == FeltSurface(
+            color: DSColor.surfacePage, shape: .rounded(16), brushWidth: 19,
+            shadow: FeltShadow(color: DSShadow.card.color, x: 0, y: 4, blur: 20, spread: 0)
+        ))
+        #expect(DSSurface.capsule(fill: DSColor.fillMuted, feltWidth: 18).felt
+            == FeltSurface(color: DSColor.fillMuted, shape: .capsule, brushWidth: 18))
+        #expect(DSSurface.field(.idle).felt
+            == FeltSurface(fill: nil, edge: DSColor.strokeControl, shape: .rounded(20), brushWidth: 4))
+        #expect(DSSurface.avatar.felt == FeltSurface(
+            fill: DSColor.fillAvatarPlaceholder, edge: DSColor.strokePhoto, shape: .capsule, brushWidth: 4,
+            brush: .witchHouse
+        ))
+        #expect(DSSurface.segmentCell(index: 0, count: 3, isSelected: false).felt == FeltSurface(
+            fill: DSColor.surfacePage, edge: DSColor.strokeControl,
+            shape: .uneven(RectangleCornerRadii(topLeading: 20, bottomLeading: 20, bottomTrailing: 0, topTrailing: 0)),
+            brushWidth: 4
+        ))
+    }
+
+    @Test("spec §2 brushes: Witch house for white photo rings, Shoegaze for the tag, Oi! otherwise")
+    func brushes() {
+        #expect(DSSurface.avatar.felt?.brush == .witchHouse)
+        #expect(DSSurface.checkCircle(isOn: true, isEnabled: true).felt?.brush == .witchHouse)
+        #expect(DSSurface.tag.felt?.brush == .shoegaze)
+        for row in Self.rows where !["avatar", "check.on", "check.disabled", "tag"].contains(row.name) {
+            #expect(row.surface.felt.map { $0.brush == .oi } ?? true, "\(row.name) uses Oi!")
+        }
+    }
+
+    @Test("lines and edge-less surfaces have no felt")
+    func unfelted() {
+        let line = DSSurface.Edge.line(color: DSColor.fillPrimary, width: 2)
+        let plain: [DSSurface] = [
+            .page, .divider, .scrim, .group, .field(.focused), .field(.invalid),
+            .checkCircle(isOn: false, isEnabled: true), .thumbnail(radius: 8), .childCount(isSelected: true),
+            .childCount(isSelected: false), .capsule(fill: nil, feltWidth: 18, line: line),
+            .capsule(fill: nil, feltWidth: 18)
+        ]
+        for surface in plain {
+            #expect(surface.felt == nil, "\(surface)")
+        }
+    }
+
+    @Test("felt draws past the node in the fill color and keeps the layout size")
+    func feltPaints() throws {
+        let capsule = DSSurface.capsule(fill: DSColor.fillPrimary, feltWidth: 18)
+        let pink = DSRGB(hex: 0xFFAAAA)
+        let above = CGPoint(x: 40, y: -2)
+        #expect(try paint(capsule, felt: .on).color(at: above).isClose(to: pink), "solid felt 2pt above the node")
+        #expect(try paint(capsule, felt: .off).color(at: above).isClose(to: DSRGB(hex: 0xFFFFFF)))
+        #expect(try paint(capsule, felt: .on).color(at: CGPoint(x: 40, y: 20)).isClose(to: pink))
+    }
+
+    @Test("a photo ring stays a solid ring inside the node under felt")
+    func ringStaysSolid() throws {
+        let avatar = try paint(.avatar, felt: .on)
+        #expect(avatar.color(at: CGPoint(x: 40, y: 2)).isClose(to: DSRGB(hex: 0xFFFFFF)), "ring is inside the node")
+        #expect(avatar.color(at: CGPoint(x: 40, y: 20)).isClose(to: DSRGB(hex: 0xFFDEDB)))
+    }
+
+    @Test("a node shorter than its tile keeps the far edge", arguments: [52.0, 60.0, 87.0, 200.0])
+    func shortNodeKeepsBothEdges(height: CGFloat) throws {
+        let size = CGSize(width: 327, height: height)
+        let row = try paint(.field(.idle), felt: .on, size: size)
+        let stroke = DSRGB(hex: 0xF7F7F7)
+        #expect(row.color(at: CGPoint(x: 160, y: 0.1)).isClose(to: stroke, tolerance: 2), "top edge")
+        #expect(row.color(at: CGPoint(x: 160, y: height - 0.2)).isClose(to: stroke, tolerance: 2), "bottom edge")
+        #expect(row.color(at: CGPoint(x: 160, y: height / 2)).isClose(to: DSRGB(hex: 0xFFFFFF), tolerance: 0))
+    }
+
+    @Test("a square two-tone edge is not repeated across the node")
+    func squareEdgeStaysAtTheEdge() throws {
+        let cell = DSSurface.segmentCell(index: 1, count: 3, isSelected: false)
+        let pixels = try paint(cell, felt: .on, size: CGSize(width: 240, height: 52))
+        for x in stride(from: 6.0, through: 234.0, by: 1.0 / 3) {
+            #expect(pixels.color(at: CGPoint(x: x, y: 26)) == DSRGB(hex: 0xFFFFFF), "x=\(x)")
+        }
     }
 }

@@ -3,11 +3,14 @@ import XCTest
 
 @MainActor
 class LoginUITestBase: XCTestCase {
-
-
     var app: XCUIApplication!
 
     override func setUpWithError() throws {
+        // Every XCTest predicate wait (waitForExistence, waitForNonExistence, expectation(for:))
+        // first checks one polling interval after it starts, 1 s by default, so a wait on an
+        // element that is already there still costs a second. This XCTestCore default sets the
+        // interval for the runner process; registering it keeps it out of the persistent domain.
+        UserDefaults.standard.register(defaults: ["XCTNSPredicateExpectationPollingIntervalDefault": 0.1])
         continueAfterFailure = false
         try UITestEmulator.resetAndSeed()
         addUIInterruptionMonitor(withDescription: "App Tracking Transparency") { alert in
@@ -40,17 +43,20 @@ class LoginUITestBase: XCTestCase {
         }
     }
 
-    /// The first-run tracking prompt is a system alert, so a tap on `app` cannot
-    /// dismiss it. Labels are localized, so the English deny title is only the
-    /// first choice and the alert's first button is the fallback.
+    /// On a fresh permission state the app holds onboarding until the springboard-hosted
+    /// tracking prompt is answered, and a wait does not trigger interruption monitors, so
+    /// this waits for Home or the prompt, whichever comes first. Labels are localized, so
+    /// the English deny title is only the first choice and the first button the fallback.
     func dismissTrackingPromptIfPresent() {
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let appAlert = app.alerts.firstMatch
-        let appears = appAlert.waitForExistence(timeout: 3)
-            || springboard.alerts.firstMatch.waitForExistence(timeout: 1)
-        guard appears else { return }
+        let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        let home = app.buttons["tab-home"]
+        let settled = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in home.exists || alert.exists },
+            object: nil
+        )
+        _ = XCTWaiter().wait(for: [settled], timeout: 10)
+        guard alert.exists else { return }
 
-        let alert = appAlert.exists ? appAlert : springboard.alerts.firstMatch
         let deny = alert.buttons["Ask App Not to Track"].firstMatch
         if deny.exists {
             deny.tap()
@@ -177,10 +183,6 @@ class LoginUITestBase: XCTestCase {
         XCTAssertTrue(guideNext.waitForExistence(timeout: 3))
         guideNext.tap()
 
-        if app.buttons["onboarding-end-state"].waitForExistence(timeout: 5) {
-            app.buttons["onboarding-end-state"].tap()
-        }
-        capture("figma-tutorial")
 
         let tutorialNext = app.buttons["tutorial-next"]
         let tutorialStart = app.buttons["tutorial-start"]
@@ -249,7 +251,14 @@ class LoginUITestBase: XCTestCase {
         )
 
         previewCancel.tap()
-        XCTAssertFalse(previewConfirm.waitForExistence(timeout: 2), "Cancel should dismiss preview without entering assignment")
+        XCTAssertTrue(
+            previewConfirm.waitForNonExistence(timeout: 5),
+            "Cancel should dismiss preview without entering assignment"
+        )
+        XCTAssertFalse(
+            app.buttons["contents-guide-assignment-save"].exists,
+            "Cancel must not enter the assignment step"
+        )
 
         XCTAssertTrue(guideButton.waitForExistence(timeout: 5), "Guide card should be visible after cancel")
         guideButton.tap()

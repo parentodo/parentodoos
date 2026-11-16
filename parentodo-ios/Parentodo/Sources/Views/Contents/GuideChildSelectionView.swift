@@ -35,8 +35,8 @@ struct GuideChildSelectionView: View {
                     defaultValue: "Tell us your child's birth date"
                 )
             )
-            .font(.zenMaru(DSFont.body, relativeTo: .body))
-            .padding(.horizontal, DSSpacing.space20)
+            .dsText(.body, ink: .heading)
+            .padding(.horizontal, DSSpacing.space24)
 
             if availableChildren.isEmpty {
                 Text(
@@ -45,9 +45,8 @@ struct GuideChildSelectionView: View {
                         defaultValue: "This Guide has already been assigned to every child."
                     )
                 )
-                .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
-                .foregroundColor(.secondary)
-                .padding(.horizontal, DSSpacing.space20)
+                .dsText(.bodySmall, ink: .secondary)
+                .padding(.horizontal, DSSpacing.space24)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: DSSpacing.space12) {
@@ -87,7 +86,7 @@ struct GuideChildSelectionView: View {
                             .accessibilityIdentifier("contents-guide-child-\(child.id)")
                         }
                     }
-                    .padding(.horizontal, DSSpacing.space20)
+                    .padding(.horizontal, DSSpacing.space24)
                 }
             }
 
@@ -130,8 +129,7 @@ private struct GuideBirthDatePicker: View {
                     childName ?? ""
                 )
             )
-            .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
-            .foregroundColor(.secondary)
+            .dsText(.bodySmall, ink: .secondary)
 
             DatePicker(
                 AppStrings.guides("content.assignment.birthdate_picker", defaultValue: "Select birth date"),
@@ -145,20 +143,15 @@ private struct GuideBirthDatePicker: View {
             .clipped()
             .accessibilityIdentifier("contents-birthdate-picker")
 
-            Button {
+            DSButton(
+                AppStrings.common("app.action.confirm", defaultValue: "Confirm"),
+                size: .medium,
+                accessibilityIdentifier: "contents-birthdate-confirm"
+            ) {
                 showDatePicker = false
-            } label: {
-                Text(AppStrings.common("app.action.confirm", defaultValue: "Confirm"))
-                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, DSSpacing.space24)
-                    .padding(.vertical, DSSpacing.space8)
-                    .background(DSColor.fillPrimary)
-                    .cornerRadius(DSRadius.tagLarge)
             }
-            .accessibilityIdentifier("contents-birthdate-confirm")
         }
-        .padding(.horizontal, DSSpacing.space20)
+        .padding(.horizontal, DSSpacing.space24)
     }
 }
 
@@ -167,21 +160,21 @@ struct GuideItemPreviewSection: View {
     let resolvedItems: [ResolvedGuideEntry]
 
     var body: some View {
-        if selectedChild != nil {
-            GuideItemPreview(items: resolvedItems)
+        if let selectedChild {
+            GuideItemPreview(child: selectedChild, items: resolvedItems)
         } else {
             Text(
                 AppStrings.guides("content.assignment.select_child", defaultValue: "Select a child")
             )
-            .font(.zenMaru(DSFont.body, relativeTo: .body))
-            .foregroundColor(.secondary)
+            .dsText(.body, ink: .secondary)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 40)
+            .padding(.vertical, DSSpacing.space36)
         }
     }
 }
 
 private struct GuideItemPreview: View {
+    let child: FamilyMemberInfo
     let items: [ResolvedGuideEntry]
 
     private var hasPastItems: Bool {
@@ -197,29 +190,24 @@ private struct GuideItemPreview: View {
                         defaultValue: "Todos whose dates have already passed will not be added."
                     )
                 )
-                .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
-                .foregroundColor(.secondary)
-                .padding(.horizontal, DSSpacing.space20)
+                .dsText(.bodySmall, ink: .secondary)
+                .padding(.horizontal, DSSpacing.space24)
             }
 
-            VStack(spacing: 0) {
+            VStack(spacing: DSSpacing.space8) {
                 ForEach(items, id: \.item.id) { entry in
-                    HStack {
-                        Text(entry.item.displayTitle)
-                            .font(.zenMaru(DSFont.body, relativeTo: .body))
-                        Spacer()
-                        Text(WindowDisplayFormatter.format(entry.window))
-                            .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
+                    DSListRow(entry.item.displayTitle, style: .guideDetail) {
+                        DSAvatar(size: .rail) { ChildAvatarPicture(child: child) }
+                    } trailing: {
+                        DSChip(
+                            .date(WindowDisplayFormatter.format(entry.window)),
+                            accessibilityIdentifier: "contents-guide-item-date-\(entry.item.id)"
+                        )
                     }
-                    .foregroundColor(entry.isPast ? .secondary.opacity(0.5) : .primary)
-                    .padding(.horizontal, DSSpacing.space20)
-                    .padding(.vertical, DSSpacing.space12)
-
-                    if entry.item.id != items.last?.item.id {
-                        Divider().padding(.leading, DSSpacing.space20)
-                    }
+                    .opacity(entry.isPast ? DSOpacity.disabled : 1)
                 }
             }
+            .padding(.horizontal, DSSpacing.space24)
         }
     }
 }
@@ -229,66 +217,35 @@ private struct ChildDateCard: View {
     let isSelected: Bool
 
     var body: some View {
-        VStack(spacing: DSSpacing.space8) {
-            avatar
-            Text(child.name)
-                .font(.zenMaru(DSFont.caption, relativeTo: .caption2))
-                .foregroundStyle(DSColor.inkSecondary)
-                .lineLimit(1)
-            birthdateCapsule
-        }
-        .frame(width: 152, height: 160)
-        .background(
-            RoundedRectangle(cornerRadius: DSRadius.cardLarge)
-                .fill(DSColor.surfacePage)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: DSRadius.cardLarge)
-                .stroke(DSColor.strokeControl, lineWidth: 1)
-        )
-    }
-
-    private var avatar: some View {
-        avatarContent
-            .frame(width: 60, height: 60)
-            .overlay(alignment: .topTrailing) {
-                if isSelected {
-                    checkBadge
-                }
+        DSCard(.memberSelection(isSelected: isSelected)) {
+            VStack(spacing: DSSpacing.space8) {
+                DSAvatar(size: .card) { ChildAvatarPicture(child: child) }
+                Text(child.name)
+                    .dsText(.caption, ink: .secondary)
+                    .lineLimit(1)
+                birthdateCapsule
             }
-    }
-
-    @ViewBuilder
-    private var avatarContent: some View {
-        if let image = child.avatarStyle.imageAsset.image {
-            image
-                .resizable()
-                .scaledToFill()
-                .clipShape(Circle())
-        } else {
-            Circle().fill(DSColor.fillMuted)
+            .frame(maxWidth: .infinity)
         }
-    }
-
-    private var checkBadge: some View {
-        Image(systemName: "checkmark")
-            .font(.zenMaru(DSFont.caption, relativeTo: .caption2))
-            .foregroundStyle(DSColor.inkOnPrimary)
-            .frame(width: 24, height: 24)
-            .background(Circle().fill(DSColor.fillPrimary))
-            .offset(x: 4, y: -4)
-            .accessibilityHidden(true)
     }
 
     private var birthdateCapsule: some View {
         Text(child.birthDate.map { GuideChildSelectionState.birthDateText($0) } ?? "")
-            .font(.zenMaru(DSFont.caption, relativeTo: .caption2))
-            .foregroundStyle(DSColor.inkSecondary)
+            .dsText(.caption, ink: .secondary)
             .lineLimit(1)
-            .frame(width: 128, height: 40)
-            .background(
-                Capsule()
-                    .fill(DSColor.fillMuted)
-            )
+            .frame(maxWidth: .infinity, minHeight: DSControlHeight.greyCapsule)
+            .background(Capsule().fill(DSColor.fillMuted))
+    }
+}
+
+private struct ChildAvatarPicture: View {
+    let child: FamilyMemberInfo
+
+    var body: some View {
+        if let image = child.avatarStyle.imageAsset.image {
+            image
+                .resizable()
+                .scaledToFill()
+        }
     }
 }

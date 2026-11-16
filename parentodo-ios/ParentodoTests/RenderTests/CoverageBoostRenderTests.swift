@@ -19,7 +19,7 @@ struct RootViewRenderTests {
         ).environment(appState).environment(store).environment(coordinator)
             .environment(NotificationResponseInbox())
             .frame(width: 393, height: 852)
-        return ImageRenderer(content: view).cgImage
+        return ImageRenderer(content: view.feltRasterization(.inline)).cgImage
     }
 
     @Test("renders splash flow")

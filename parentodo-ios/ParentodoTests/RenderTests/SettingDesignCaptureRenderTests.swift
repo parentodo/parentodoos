@@ -22,9 +22,11 @@ struct SettingDesignCaptureRenderTests {
 
         init<V: View>(_ view: V, height: CGFloat) {
             let size = CGSize(width: SettingDesignCaptureRenderTests.size.width, height: height)
-            controller = UIHostingController(rootView: view.frame(width: size.width, height: size.height))
+            controller = UIHostingController(rootView: view.frame(width: size.width, height: size.height).feltRasterization(.inline))
             controller.view.bounds = CGRect(origin: .zero, size: size)
-            window = UIWindow(frame: controller.view.bounds)
+            let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+            window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
+            window.frame = controller.view.bounds
             window.rootViewController = controller
             window.isHidden = false
             controller.view.setNeedsLayout()
@@ -34,8 +36,8 @@ struct SettingDesignCaptureRenderTests {
         func write(_ name: String) throws {
             let format = UIGraphicsImageRendererFormat()
             format.scale = 3
-            let image = UIGraphicsImageRenderer(size: controller.view.bounds.size, format: format).image { context in
-                controller.view.layer.render(in: context.cgContext)
+            let image = UIGraphicsImageRenderer(size: controller.view.bounds.size, format: format).image { _ in
+                controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true)
             }
             window.isHidden = true
             let data = try #require(image.pngData(), "\(name) rendered")

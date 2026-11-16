@@ -11,18 +11,24 @@ struct ScheduleShiftModeOption: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: DSSpacing.space4) {
                 Text(title)
-                    .font(.zenMaru(DSFont.body))
+                    .dsText(.body, ink: isSelected ? .onPrimary : .heading)
                 Text(detail)
-                    .font(.zenMaru(DSFont.bodySmall))
+                    .dsText(.bodySmall, ink: isSelected ? .onPrimary : .secondary)
             }
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .chipStyle(isSelected: isSelected)
+            .padding(.horizontal, DSSpacing.space20)
+            .padding(.vertical, DSSpacing.space12)
+            .frame(maxWidth: .infinity, minHeight: OnboardingLayout.touchTarget, alignment: .leading)
+            .background(fill, in: RoundedRectangle(cornerRadius: DSRadius.control))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("schedule-edit-mode-\(mode.accessibilityID)")
+    }
+
+    private var fill: Color {
+        isSelected ? DSColor.fillPrimary : DSColor.fillMuted
     }
 
     private var title: String {

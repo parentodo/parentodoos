@@ -60,35 +60,7 @@ struct OnboardingFlowView: View {
         }
         .navigationBarBackButtonHidden()
         .background(DSColor.surfacePage)
-        .alert(
-            AppStrings.common("app.alert.error", defaultValue: "Error"),
-            isPresented: Binding(
-                get: { viewModel.joinError != nil },
-                set: { if !$0 { viewModel.joinError = nil } }
-            )
-        ) {
-            if viewModel.joinErrorIsRetryable {
-                Button(
-                    AppStrings.onboarding("onboarding.error.retry", defaultValue: "Try again")
-                ) {
-                    triggerCompleteOnboarding()
-                }
-            }
-            Button(
-                AppStrings.common("app.action.ok", defaultValue: "OK"),
-                role: .cancel
-            ) {
-                viewModel.joinError = nil
-            }
-        } message: {
-            Text(
-                viewModel.joinError
-                    ?? AppStrings.onboarding(
-                        "onboarding.error.generic",
-                        defaultValue: "We couldn't finish setup. Check your connection and try again."
-                    )
-            )
-        }
+        .dsModal(presentedJoinErrorModal)
         .onAppear(perform: synchronizeInvitePath)
         .onChange(of: inviteToken) { _, _ in
             synchronizeInvitePath()
@@ -207,5 +179,51 @@ struct OnboardingFlowView: View {
 
     private func finishCompletion() {
         appState.currentFlow = .tutorial
+    }
+}
+
+extension OnboardingFlowView {
+    private var presentedJoinErrorModal: DSModal<EmptyView>? {
+        guard let message = viewModel.joinError else { return nil }
+        return Self.joinErrorModal(
+            message: message,
+            retryable: viewModel.joinErrorIsRetryable,
+            dismiss: { viewModel.joinError = nil },
+            retry: {
+                viewModel.joinError = nil
+                triggerCompleteOnboarding()
+            }
+        )
+    }
+
+    static func joinErrorModal(
+        message: String,
+        retryable: Bool,
+        dismiss: @escaping @MainActor () -> Void,
+        retry: @escaping @MainActor () -> Void
+    ) -> DSModal<EmptyView> {
+        let ok = DSAction(
+            AppStrings.common("app.action.ok", defaultValue: "OK"),
+            accessibilityIdentifier: "onboarding-join-error-ok",
+            perform: dismiss
+        )
+        let actions: [DSRoleAction] = retryable
+            ? [
+                DSRoleAction(.secondary, ok),
+                DSRoleAction(
+                    .primary,
+                    DSAction(
+                        AppStrings.onboarding("onboarding.error.retry", defaultValue: "Try again"),
+                        accessibilityIdentifier: "onboarding-join-error-retry",
+                        perform: retry
+                    )
+                )
+            ]
+            : [DSRoleAction(.primary, ok)]
+        return DSModal(
+            title: AppStrings.common("app.alert.error", defaultValue: "Error"),
+            message: message,
+            actions: actions
+        )
     }
 }

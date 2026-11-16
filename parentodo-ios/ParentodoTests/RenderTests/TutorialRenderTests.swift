@@ -18,11 +18,11 @@ struct TutorialViewPagesRenderTests {
         let view = TutorialView().environment(appState)
 
         // iPhone SE size
-        let small = ImageRenderer(content: view.frame(width: 320, height: 568)).cgImage
+        let small = ImageRenderer(content: view.frame(width: 320, height: 568).feltRasterization(.inline)).cgImage
         #expect(small != nil)
 
         // iPhone 17 Pro Max size
-        let large = ImageRenderer(content: view.frame(width: 430, height: 932)).cgImage
+        let large = ImageRenderer(content: view.frame(width: 430, height: 932).feltRasterization(.inline)).cgImage
         #expect(large != nil)
     }
 }

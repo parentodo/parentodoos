@@ -76,7 +76,8 @@ Save Screen 버튼이 활성 상태여야 통과한다. 창 목록의 창 이름
 각 Mac에는 iPhone 12 타입 시뮬레이터가 둘 있다(`iPhone 12`, `Pool iPhone 12 A`).
 
 - UI 테스트는 두 기기 중 어느 쪽에서든 UDID로 지정하면 돌릴 수 있다.
-  `ui-test-simulator.js`는 `deviceTypeIdentifier`가 iPhone-12인 사용 가능한 기기만 받아들인다.
+  `ui-test-simulator.js`는 `deviceTypeIdentifier`가 iPhone-12 또는 iPhone-Duo인 사용 가능한 기기만 받아들인다.
+  iPhone Duo는 사용자가 접는 화면 레이아웃을 확인하는 기기라 UDID로 지정하면 UI 테스트를 돌릴 수 있다(2026-11-16 결정).
   다른 기기 타입이나 없는 UDID는 종료 코드 2로 거절한다. UDID 없는 `select`는 이름이 정확히 `iPhone 12`인 기기 하나만 고른다.
 - **동시 UI 실행 수는 Mac마다 정한다. 기본값은 1이다.** UI 실행은 **맨 먼저** 대기열에 선다. `scripts/build/build-slot.sh run --ui`는 슬롯 임대·기기 선택·명령 실행(에뮬레이터 기동 포함) 전에 `ui_run_enter`(`scripts/build/lib/ui-test-lock.sh`)로 Mac 전체 UI 실행 표(`$TMPDIR/parentodo-ui-run-<pid>`)를 받는다. 살아 있는 UI 실행 수가 상한 이상이면 슬롯도 기기도 에뮬레이터도 쥐지 않은 채 기다린다(`waiting for a UI run slot`). 표를 받은 실행 안에서 `xcodebuild-test.sh`가 잡는 기기 잠금은 같은 실행이므로 다시 세지 않는다. `run --ui` 밖에서 시작한 UI 실행(`local-build.sh`의 UI pass 등)은 기존처럼 `ui_test_lock_acquire`에서 같은 상한으로 기다린다. 15초마다(`PARENTODO_UI_TEST_WAIT_POLL_SECONDS`) 다시 확인하고, 3600초(`PARENTODO_UI_TEST_WAIT_SECONDS`)가 지나면 `gave up after ...`와 함께 종료 코드 2로 끝난다. 세기와 잠금 잡기는 짧은 Mac 전체 뮤텍스 안에서 하므로, 동시에 시작한 두 실행이 상한을 함께 넘지 않고, 둘 다 결국 차례로 돈다. 이 뮤텍스는 `$TMPDIR/parentodo-ui-admit.lock`에 거는 커널 flock이다. 쥔 프로세스만 풀 수 있고, 그 프로세스가 죽으면 커널이 풀므로 남은 잠금을 치울 일이 없다. 상한은 `PARENTODO_UI_TEST_MAX_CONCURRENT` 환경 변수, 없으면 `~/.config/parentodo/ui-test-max-concurrent` 파일의 첫 줄, 둘 다 없으면 1이다. 주인 프로세스가 죽은 잠금은 세지 않는다.
   - 2로 올리는 것은 그 Mac에서 두 UI 실행을 동시에 돌려 둘 다 통과한 기록이 있을 때만이다.

@@ -12,18 +12,35 @@ extension UserFlowUITests {
         return element
     }
 
+    /// VoiceOver reads a tab as selected from its trait, so only the current tab may carry it.
+    func assertOnlySelectedTab(_ current: String) {
+        for id in ["tab-home", "tab-guides", "tab-status", "tab-settings"] {
+            let tab = require(app.buttons[id], id: id)
+            XCTAssertEqual(tab.isSelected, id == current, "Only \(current) may read as selected, got \(id)")
+        }
+    }
+
     func homeRow(containingTitle title: String) -> XCUIElement {
         let row = app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "todo-row-", title)
         ).firstMatch
-        if row.waitForExistence(timeout: 10) { return row }
+        return scrolledIntoExistence(row, firstWait: 10, stepWait: 3)
+    }
+
+    /// Searches the Home list for a row: 6 swipes up, then 8 down, stopping once it exists.
+    func scrolledIntoExistence(
+        _ row: XCUIElement,
+        firstWait: TimeInterval = 2,
+        stepWait: TimeInterval = 2
+    ) -> XCUIElement {
+        if row.waitForExistence(timeout: firstWait) { return row }
         for _ in 0..<6 {
             app.swipeUp()
-            if row.waitForExistence(timeout: 3) { return row }
+            if row.waitForExistence(timeout: stepWait) { return row }
         }
         for _ in 0..<8 {
             app.swipeDown()
-            if row.waitForExistence(timeout: 3) { return row }
+            if row.waitForExistence(timeout: stepWait) { return row }
         }
         return row
     }
@@ -50,29 +67,17 @@ extension UserFlowUITests {
                 "todo-row-", "__"
             )
         ).firstMatch
-        for _ in 0..<6 where !row.waitForExistence(timeout: 2) {
-            app.swipeUp()
-        }
-        for _ in 0..<8 where !row.waitForExistence(timeout: 2) {
-            app.swipeDown()
-        }
-        return row
+        return scrolledIntoExistence(row)
     }
 
     func homeRow(withRowIdentifier identifier: String) -> XCUIElement {
-        let row = app.descendants(matching: .any)[identifier]
-        for _ in 0..<6 where !row.waitForExistence(timeout: 2) {
-            app.swipeUp()
-        }
-        for _ in 0..<8 where !row.waitForExistence(timeout: 2) {
-            app.swipeDown()
-        }
-        return row
+        scrolledIntoExistence(app.descendants(matching: .any)[identifier])
     }
 
     func bringIntoView(_ element: XCUIElement, scrollingFrom anchor: XCUIElement) {
         XCTAssertTrue(element.waitForExistence(timeout: 10), "\(element.identifier) must exist")
-        for _ in 0..<6 where !element.isHittable {
+        for _ in 0..<6 {
+            if element.isHittable { break }
             anchor.swipeUp()
             let settled = XCTNSPredicateExpectation(
                 predicate: NSPredicate(format: "isHittable == true"),

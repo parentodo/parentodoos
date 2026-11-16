@@ -168,7 +168,7 @@ trap cleanup EXIT
 # UI runs take the per-simulator lock and a fixed non-parallel shape. Unit runs against id= destinations get a sim-guard prepare.
 prepare_destination() {
   if [ "$ui_run" = true ]; then
-    [ "$destination_count" -eq 1 ] || { echo "xcodebuild-test: UI tests need exactly one iPhone 12-type simulator destination (platform=iOS Simulator,id=<udid>)" >&2; exit 2; }
+    [ "$destination_count" -eq 1 ] || { echo "xcodebuild-test: UI tests need exactly one iPhone 12-type or iPhone Duo simulator destination (platform=iOS Simulator,id=<udid>)" >&2; exit 2; }
     simulator="$(node "$SCRIPT_DIR/ui-test-simulator.js" destination "$destination")" || exit 2
     ui_test_lock_acquire "$simulator" "xcodebuild-test" || exit 2
     ui_locked=true

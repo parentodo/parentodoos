@@ -15,8 +15,11 @@ struct BackToSchoolGuideContext {
     let memberId: String
 
     var subscriptionId: String { "us_ca_back_to_school__\(memberId)" }
-    var firstTodoId: String { "\(subscriptionId)__us_ca_bts_01" }
-    var lastTodoId: String { "\(subscriptionId)__us_ca_bts_06" }
+    let firstItemId = "us_ca_bts_01"
+    let lastItemId = "us_ca_bts_06"
+    var firstTodoId: String { todoId(of: firstItemId) }
+
+    func todoId(of itemId: String) -> String { "\(subscriptionId)__\(itemId)" }
     var removeIdentifier: String { "setting-guide-remove-us_ca_back_to_school" }
 }
 
@@ -30,6 +33,7 @@ struct StatusDue {
 extension UserFlowUITests {
     func assertStatusAfterCompletion() {
         require(app.buttons["tab-status"], id: "tab-status").tap()
+        assertOnlySelectedTab("tab-status")
         let one = StatusDue(completed: 1, total: 1, percent: 100, memberRows: 1)
         assertStatus(period: .thisMonth, due: one)
         assertStatus(period: .thisWeek, due: one)
@@ -79,7 +83,8 @@ extension UserFlowUITests {
 
     func selectStatusPeriod(_ period: StatusPeriodChip) {
         let chip = require(app.buttons[period.identifier], id: period.identifier)
-        for _ in 0..<4 where !chip.isHittable {
+        for _ in 0..<4 {
+            if chip.isHittable { break }
             app.swipeDown()
         }
         XCTAssertTrue(chip.isHittable, "\(period.identifier) must be reachable")
@@ -90,7 +95,8 @@ extension UserFlowUITests {
         let rows = app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier BEGINSWITH %@", "status-member-value-")
         )
-        for _ in 0..<3 where rows.count < expected {
+        for _ in 0..<3 {
+            if rows.count >= expected { break }
             app.swipeUp()
         }
         XCTAssertEqual(
@@ -138,10 +144,14 @@ extension UserFlowUITests {
             id: "contents-guide-child-<memberId>"
         )
         let memberId = String(child.identifier.dropFirst("contents-guide-child-".count))
+        XCTAssertFalse(child.isSelected, "No child may be selected before the tap")
         child.tap()
+        // Selection and the birth date picker render in the same pass, so once the
+        // child reads as selected a missing birth date would already show the picker.
+        let selected = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: child)
+        wait(for: [selected], timeout: 10)
         XCTAssertFalse(
-            app.descendants(matching: .any)["contents-birthdate-picker"]
-                .waitForExistence(timeout: 1),
+            app.descendants(matching: .any)["contents-birthdate-picker"].exists,
             "The fixture child must already have the birth date this Guide anchors on"
         )
 
@@ -154,7 +164,6 @@ extension UserFlowUITests {
         save.tap()
 
         let confirmation = requireSaveConfirmation()
-        capture("flow-guide-save-confirm")
         confirmation.tap()
         XCTAssertTrue(
             save.waitForNonExistence(timeout: 30),
@@ -268,8 +277,10 @@ extension UserFlowUITests {
 
     func assertSingleBackToSchoolTodoAfterRelaunch(
         _ guide: BackToSchoolGuideContext,
-        previousTodoIds: [String]
+        previousTodoIds: [String],
+        guideCreatesBeforeSave: Int
     ) {
+        waitForGuideCreates(acknowledged: guideCreatesBeforeSave + 1, context: "relaunch")
         let rowId = "todo-row-\(guide.firstTodoId)"
         let row = homeRow(withRowIdentifier: rowId)
         XCTAssertTrue(row.waitForExistence(timeout: 60), "The saved Guide Todo must survive the relaunch")
@@ -309,12 +320,18 @@ extension UserFlowUITests {
         capture("flow-guide-unsubscribed")
     }
 
-    func assertBackToSchoolTodoSurvivesUnsubscribe(_ guide: BackToSchoolGuideContext) {
+    /// Settings drops the Guide row only after the server applied the unsubscribe,
+    /// so the server read here already sees whatever the unsubscribe did to the Todo.
+    func assertBackToSchoolTodoSurvivesUnsubscribe(_ guide: BackToSchoolGuideContext) throws {
+        let serverCopies = try UITestEmulator.pendingGuideTodoCount(
+            subscriptionId: guide.subscriptionId,
+            itemId: guide.firstItemId
+        )
         require(app.buttons["tab-home"], id: "tab-home").tap()
         let row = homeRow(withRowIdentifier: "todo-row-\(guide.firstTodoId)")
         XCTAssertTrue(
-            row.waitForExistence(timeout: 60),
-            "Unsubscribing must preserve the existing Todo row"
+            serverCopies == 1 && row.waitForExistence(timeout: 60),
+            "Unsubscribing must preserve the existing Todo row (pending server copies: \(serverCopies))"
         )
     }
 
@@ -357,21 +374,53 @@ extension UserFlowUITests {
         )
     }
 
-    func assertNoDuplicateBackToSchoolTodos(_ guide: BackToSchoolGuideContext) {
+    /// The save confirmation shows once the guideCreate operation is queued, before the
+    /// server applies it, so the counts wait for the server to acknowledge the resubscribe.
+    func assertNoDuplicateBackToSchoolTodos(
+        _ guide: BackToSchoolGuideContext,
+        guideCreatesBeforeResubscribe: Int
+    ) throws {
+        waitForGuideCreates(acknowledged: guideCreatesBeforeResubscribe + 1, context: "resubscribe")
         require(app.buttons["tab-home"], id: "tab-home").tap()
-        assertSingleTodoRow(guide.firstTodoId)
-        assertSingleTodoRow(guide.lastTodoId)
+        try assertSingleTodoRow(guide, itemId: guide.firstItemId)
+        try assertSingleTodoRow(guide, itemId: guide.lastItemId)
         capture("flow-guide-resubscribed")
     }
 
-    func assertSingleTodoRow(_ todoId: String) {
+    func assertSingleTodoRow(_ guide: BackToSchoolGuideContext, itemId: String) throws {
+        let todoId = guide.todoId(of: itemId)
+        let serverCopies = try UITestEmulator.pendingGuideTodoCount(
+            subscriptionId: guide.subscriptionId,
+            itemId: itemId
+        )
         let rowId = "todo-row-\(todoId)"
         let row = homeRow(withRowIdentifier: rowId)
         XCTAssertTrue(row.waitForExistence(timeout: 60), "\(todoId) must still be on Home")
+        let homeCopies = app.descendants(matching: .any).matching(identifier: rowId).count
         XCTAssertEqual(
-            app.descendants(matching: .any).matching(identifier: rowId).count,
-            1,
-            "Resubscribing must not duplicate \(todoId)"
+            [homeCopies, serverCopies],
+            [1, 1],
+            "Resubscribing must not duplicate \(todoId) (Home copies, pending server copies)"
+        )
+    }
+
+    func guideCreateCount() throws -> Int {
+        try UITestEmulator.operationStates(type: "guideCreate").count
+    }
+
+    /// Waits until the server has acknowledged `expected` guideCreate operations and none is queued.
+    func waitForGuideCreates(acknowledged expected: Int, context: String, timeout: TimeInterval = 60) {
+        let deadline = Date().addingTimeInterval(timeout)
+        var states: [String] = []
+        repeat {
+            states = (try? UITestEmulator.operationStates(type: "guideCreate")) ?? []
+            if states.filter({ $0 == "acknowledged" }).count >= expected, !states.contains("queued") { break }
+            Thread.sleep(forTimeInterval: 0.5)
+        } while Date() < deadline
+        XCTAssertFalse(states.contains("rejected"), "No guideCreate may be rejected (\(context)): \(states)")
+        XCTAssertGreaterThanOrEqual(
+            states.filter { $0 == "acknowledged" }.count, expected,
+            "The server must acknowledge \(expected) guideCreate operations before the \(context) counts: \(states)"
         )
     }
 }

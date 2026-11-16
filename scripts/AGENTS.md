@@ -46,7 +46,7 @@
   - `test` 실행마다 `RUN_DIR`(로그 `xcodebuild.log`, `Result.xcresult`)과 `.xctestrun` 복사본을 따로 만든다. `PARENTODO_EMULATOR_PORT_OFFSET`(build-slot 이 준 값)은 이 복사본의 환경 변수로 들어가므로 동시 실행이 서로의 에뮬레이터를 부르지 않는다. `KEY=VALUE` 빌드 설정은 테스트 시점에 효과가 없으므로 `test` 가 exit 2 로 거절한다. 빌드 설정은 `build` 에 준다.
   - 단계 없는 기존 호출(빌드+테스트 한 번)은 그대로 동작하고, 같은 DerivedData 의 build-once 기록을 지운다.
   - `check -only-testing:...` 은 빌드·목적지·기기 없이 선택자만 검사한다(`SELECTORS=ok`). `simpool`/`buildslot` 이 기기나 슬롯을 기다리기 전에 부른다. 공백이 든 선택자(zsh 에서 `$sel` 을 한 단어로 넘긴 목록)는 모든 모드에서 exit 4 로 거절하고 배열 사용법을 보여 준다: `sel=(-only-testing:ParentodoTests/A -only-testing:ParentodoTests/B)` 후 `"${sel[@]}"`.
-  - UI 테스트(`-scheme ParentodoUITests` 로 build)는 iPhone 12 타입 기기 어느 쪽에서든 돈다. 동시 UI 실행 수는 Mac마다 `~/.config/parentodo/ui-test-max-concurrent`(기본 1, opti 는 1)로 정하고, 넘는 실행은 차례를 기다린다(기본 3600초 뒤 exit 2). UI 실행은 `build-slot.sh run --ui` 로 감싸며, 이 대기는 슬롯·기기·에뮬레이터를 잡기 전에 아무것도 쥐지 않고 한다. 빌드 슬롯 해제는 기기를 내리지 않는다. `build-slot.sh run --ui`(대기열, 오프셋·iPhone 12 임대) + `start_or_reuse_emulators` 로 감싼다. `xcodebuild-test.sh` 는 에뮬레이터를 띄우지 않는다. 명령과 이유는 [[policies/operations/simulator-operating-rules]] 의 "UI 실행 절차".
+  - UI 테스트(`-scheme ParentodoUITests` 로 build)는 iPhone 12 타입 기기 어느 쪽에서든, 그리고 UDID로 지정한 iPhone Duo 에서 돈다(`PARENTODO_SIMULATOR_ID=<Duo UDID>`). 그 밖의 기기 타입은 거절한다. 동시 UI 실행 수는 Mac마다 `~/.config/parentodo/ui-test-max-concurrent`(기본 1, opti 는 1)로 정하고, 넘는 실행은 차례를 기다린다(기본 3600초 뒤 exit 2). UI 실행은 `build-slot.sh run --ui` 로 감싸며, 이 대기는 슬롯·기기·에뮬레이터를 잡기 전에 아무것도 쥐지 않고 한다. 빌드 슬롯 해제는 기기를 내리지 않는다. `build-slot.sh run --ui`(대기열, 오프셋·iPhone 12 임대) + `start_or_reuse_emulators` 로 감싼다. `xcodebuild-test.sh` 는 에뮬레이터를 띄우지 않는다. 명령과 이유는 [[policies/operations/simulator-operating-rules]] 의 "UI 실행 절차".
 
 ## 스크립트 테스트
 

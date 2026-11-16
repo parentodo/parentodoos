@@ -44,14 +44,42 @@ enum DSActionRole: CaseIterable, Sendable {
     }
 }
 
+/// Whether a dialog or bar button can be pressed. A disabled button draws D-25, and its
+/// `reason` is what VoiceOver says about why.
+enum DSActionAvailability: Equatable, Sendable {
+    case enabled
+    case disabled(reason: String? = nil)
+
+    var isEnabled: Bool { self == .enabled }
+
+    var accessibilityHint: String {
+        guard case let .disabled(reason) = self else { return "" }
+        return reason ?? ""
+    }
+}
+
 /// An action and its role: one button of a dialog or of a bottom bar.
 struct DSRoleAction {
     let role: DSActionRole
     let action: DSAction
+    let availability: DSActionAvailability
 
-    init(_ role: DSActionRole, _ action: DSAction) {
+    init(_ role: DSActionRole, _ action: DSAction, availability: DSActionAvailability = .enabled) {
         self.role = role
         self.action = action
+        self.availability = availability
+    }
+}
+
+extension DSRoleAction {
+    /// This action as its full-width `DSButton`: dialogs and bars draw their buttons through this.
+    @MainActor var button: some View {
+        DSButton(
+            action.title, variant: role.variant, width: .fill,
+            accessibilityIdentifier: action.accessibilityIdentifier
+        ) { action.perform() }
+        .disabled(!availability.isEnabled)
+        .accessibilityHint(availability.accessibilityHint)
     }
 }
 

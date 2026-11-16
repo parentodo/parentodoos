@@ -5,35 +5,35 @@ struct ContentsView: View {
     @State private var selectedGuide: Guide?
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: DSSpacing.space8) {
-                Text(AppStrings.guides("content.guides.title", defaultValue: "Guides"))
-                    .font(.zenMaru(DSFont.titlePage, relativeTo: .title2))
-                    .padding(.top, DSSpacing.space16)
+        VStack(spacing: 0) {
+            DSNavigationHeader(title: AppStrings.guides("content.guides.title", defaultValue: "Guides"))
 
-                Text(AppStrings.guides("content.guides.subtitle", defaultValue: "Save many todos at once"))
-                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
-                    .foregroundColor(.secondary)
-                    .padding(.bottom, DSSpacing.space8)
+            ScrollView {
+                VStack(alignment: .leading, spacing: DSSpacing.space20) {
+                    Text(AppStrings.guides("content.guides.subtitle", defaultValue: "Save many todos at once"))
+                        .dsText(.bodySmall, ink: .secondary)
 
-                LazyVStack(spacing: DSSpacing.space16) {
-                    ForEach(store.browsableGuides) { guide in
-                        Button {
-                            selectedGuide = guide
-                        } label: {
-                            GuideCard(guide: guide)
+                    LazyVStack(spacing: DSSpacing.space24) {
+                        ForEach(store.browsableGuides) { guide in
+                            Button {
+                                selectedGuide = guide
+                            } label: {
+                                GuideCard(guide: guide)
+                            }
+                            .accessibilityIdentifier("contents-guide-card-\(guide.id)")
                         }
-                        .accessibilityIdentifier("contents-guide-card-\(guide.id)")
                     }
                 }
-                .padding(.horizontal, DSSpacing.space16)
-                .padding(.bottom, DSSpacing.space16)
+                .padding(.horizontal, DSSpacing.space24)
+                .padding(.bottom, DSSpacing.space24)
             }
         }
         .background(DSColor.surfacePage)
         .sheet(item: $selectedGuide) { guide in
-            GuideDetailView(guide: guide).blocksNotificationDelivery()
-                .analyticsScreen(.sheetGuideDetail)
+            DSBottomSheet {
+                GuideDetailView(guide: guide).blocksNotificationDelivery()
+                    .analyticsScreen(.sheetGuideDetail)
+            }
         }
     }
 }
@@ -42,42 +42,31 @@ private struct GuideCard: View {
     let guide: Guide
 
     var body: some View {
-        HStack(alignment: .top, spacing: DSSpacing.space12) {
-            GuideGlyphIcon(guideId: guide.id)
-                .frame(width: 128, height: 128)
-                .background(DSColor.fillMuted)
-                .clipShape(RoundedRectangle(cornerRadius: DSRadius.tile))
-                .accessibilityHidden(true)
+        DSCard(.content) {
+            HStack(alignment: .top, spacing: DSSpacing.space12) {
+                GuidePhotoTile(guideId: guide.id)
 
-            VStack(alignment: .leading, spacing: DSSpacing.space8) {
-                Text(guide.displayTitle)
-                    .font(.zenMaru(DSFont.titleCard, relativeTo: .headline))
-                    .foregroundStyle(DSColor.inkBody)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: DSSpacing.space8) {
+                    Text(guide.displayTitle)
+                        .dsText(.titleCard)
+                        .fixedSize(horizontal: false, vertical: true)
 
-                Text(guide.displaySubtitle)
-                    .font(.zenMaru(DSFont.bodySmall, relativeTo: .body))
-                    .foregroundStyle(DSColor.inkBody)
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
+                    Text(guide.displaySubtitle)
+                        .dsText(.bodySmall)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
 
-                Text(
-                    String(
-                        format: AppStrings.guides("content.guide.item_count", defaultValue: "%d items"),
-                        guide.items.count
+                    Text(
+                        String(
+                            format: AppStrings.guides("content.guide.item_count", defaultValue: "%d items"),
+                            guide.items.count
+                        )
                     )
-                )
-                .font(.zenMaru(DSFont.caption, relativeTo: .callout))
-                .foregroundStyle(DSColor.inkSecondary)
+                    .dsText(.caption, ink: .secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .multilineTextAlignment(.leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(DSSpacing.space6)
-        .frame(minHeight: 140)
-        .background(
-            RoundedRectangle(cornerRadius: DSRadius.cardLarge)
-                .fill(DSColor.surfacePage)
-        )
-        .shadow(color: .black.opacity(0.06), radius: 10, y: 4)
     }
 }

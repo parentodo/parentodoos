@@ -220,14 +220,18 @@ custom_rules:
   # Style: Views take colors from DSColor roles, never raw hex
   # ---------------------------------------------------------------------------
   no_raw_hex_color_in_views:
-    name: "No Color(hex:) / UIColor(hex:) in Views"
-    regex: '\b(UI)?Color\(hex:'
+    name: "No raw color literal in Views"
+    # Color(hex:), Color(red:green:blue:), Color(white:), Color(.sRGB, red:...) and the UIColor forms.
+    regex: '\b(UI)?Color\(\s*(\.\w+,\s*)?(hex|red|white):'
     message: |
       [LINT:NO_RAW_HEX_COLOR] Use a DSColor role from tokens/tokens.json.
       Fix: add the role to tokens/tokens.json, run 'node scripts/tools/generate-tokens.js', then use DSColor.<role>.
-      Why: tokens.json is the single color path; a hex literal in a View drifts from Figma.
+      Why: tokens.json is the single color path; a hex or component literal in a View drifts from Figma.
     severity: error
     included: ".*Views/.*\\.swift$"
+    # FeltDollViews stays excluded: it is an illustration palette (skin, hair, fabric), legitimately raw
+    # like the felt rasterizer, and none of it is a design-system role.
+    excluded: ".*Views/Shared/FeltDollViews\\.swift$"
 
   # ---------------------------------------------------------------------------
   # Style: No magic numbers (except common constants)

@@ -17,17 +17,19 @@ struct StatusDesignCaptureRenderTests {
         let hosted = StatusView()
             .environment(store)
             .frame(width: Self.size.width, height: Self.size.height)
-        let controller = UIHostingController(rootView: hosted)
+        let controller = UIHostingController(rootView: hosted.feltRasterization(.inline))
         controller.view.bounds = CGRect(origin: .zero, size: Self.size)
-        let window = UIWindow(frame: controller.view.bounds)
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
+        window.frame = controller.view.bounds
         window.rootViewController = controller
         window.isHidden = false
         controller.view.setNeedsLayout()
         controller.view.layoutIfNeeded()
         let format = UIGraphicsImageRendererFormat()
         format.scale = 3
-        let image = UIGraphicsImageRenderer(size: Self.size, format: format).image { context in
-            controller.view.layer.render(in: context.cgContext)
+        let image = UIGraphicsImageRenderer(size: Self.size, format: format).image { _ in
+            controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true)
         }
         window.isHidden = true
         let data = try #require(image.pngData(), "\(name) rendered")

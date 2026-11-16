@@ -129,7 +129,7 @@ struct GuideDetailView: View {
                     onPrimary: { step = .assignment },
                     onClose: { dismiss() }
                 )
-                .navigationBarTitleDisplayMode(.inline)
+                .toolbar(.hidden, for: .navigationBar)
             } else {
                 GuideAssignmentView(
                     guide: guide,
@@ -147,7 +147,7 @@ struct GuideDetailView: View {
                     onSave: { startGuideSave() }
                 )
                 .background(DSColor.surfacePage)
-                .navigationBarTitleDisplayMode(.inline)
+                .toolbar(.hidden, for: .navigationBar)
                 .alert(saveConfirmationMessage, isPresented: saveConfirmationBinding) {
                     Button(AppStrings.common("app.action.confirm", defaultValue: "Confirm")) {
                         saveState.savedCount = nil

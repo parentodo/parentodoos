@@ -16,6 +16,8 @@ function run(command, args, timeout = 30000) {
 }
 
 const IPHONE_12 = "com.apple.CoreSimulator.SimDeviceType.iPhone-12";
+// The user tests the foldable layout on the iPhone Duo, so it runs UI tests too; no other type does.
+const UI_DEVICE_TYPES = new Set([IPHONE_12, "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo"]);
 
 function maxBooted() {
   const line = fs.readFileSync(path.join(__dirname, "sim-guard.sh"), "utf8").match(/^MAX_BOOTED=(\d+)\s*$/m);
@@ -25,16 +27,16 @@ function maxBooted() {
 
 const [mode, requested = ""] = process.argv.slice(2);
 const devices = Object.values(JSON.parse(run("xcrun", ["simctl", "list", "devices", "available", "--json"])).devices).flat();
-const iphone12s = devices.filter((device) => device.isAvailable !== false && device.deviceTypeIdentifier === IPHONE_12);
+const uiDevices = devices.filter((device) => device.isAvailable !== false && UI_DEVICE_TYPES.has(device.deviceTypeIdentifier));
 
 function resolveTarget(udid) {
-  const target = iphone12s.find((device) => device.udid === udid);
-  if (!target) refuse(`UI tests require an available iPhone 12-type simulator (${udid})`);
+  const target = uiDevices.find((device) => device.udid === udid);
+  if (!target) refuse(`UI tests require an available iPhone 12-type or iPhone Duo simulator (${udid})`);
   return target;
 }
 
 function defaultTarget() {
-  const named = iphone12s.filter((device) => device.name === "iPhone 12");
+  const named = uiDevices.filter((device) => device.deviceTypeIdentifier === IPHONE_12 && device.name === "iPhone 12");
   if (named.length !== 1) refuse("exactly one existing iPhone 12 simulator is required");
   return named[0];
 }
@@ -60,7 +62,7 @@ switch (mode) {
     const entries = requested.split(",").map((field) => field.trim().split("="));
     const fields = new Map(entries);
     if (entries.length !== 2 || fields.size !== 2 || fields.get("platform") !== "iOS Simulator" || !fields.get("id")) {
-      refuse("UI tests require platform=iOS Simulator,id=<iPhone 12 UDID>");
+      refuse("UI tests require platform=iOS Simulator,id=<iPhone 12 or iPhone Duo UDID>");
     }
     simulator = resolveTarget(fields.get("id"));
     break;

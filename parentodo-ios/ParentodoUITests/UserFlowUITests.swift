@@ -8,6 +8,7 @@ final class UserFlowUITests: LoginUITestBase {
     func testSignupOnboardingGuideThenTodoLifecycle() throws {
         try completeOnboardingToHome()
         assertGuideTodosVisibleOnHome()
+        assertOnlySelectedTab("tab-home")
 
         let row = try firstEnabledRow()
         let resting = settledFrame(of: row)
@@ -28,7 +29,6 @@ final class UserFlowUITests: LoginUITestBase {
             tabTop - complete.frame.maxY, 0,
             "The action row must not slide under the tab bar"
         )
-        capture("flow-expanded-row")
 
         complete.tap()
         let save = require(
@@ -111,18 +111,21 @@ final class UserFlowUITests: LoginUITestBase {
         try verifyContentsGuidePreviewBoundary()
         closeContentsGuideAssignment()
 
+        let guideCreatesBeforeSave = try guideCreateCount()
         let savedGuide = saveBackToSchoolGuide()
         assertBackToSchoolTodoOnHome(savedGuide, previousTodoIds: [todoId, guideTodoId])
         relaunchOnSameFamily()
         assertSingleBackToSchoolTodoAfterRelaunch(
             savedGuide,
-            previousTodoIds: [todoId, guideTodoId]
+            previousTodoIds: [todoId, guideTodoId],
+            guideCreatesBeforeSave: guideCreatesBeforeSave
         )
 
         unsubscribeBackToSchoolGuide(savedGuide)
-        assertBackToSchoolTodoSurvivesUnsubscribe(savedGuide)
+        try assertBackToSchoolTodoSurvivesUnsubscribe(savedGuide)
+        let guideCreatesBeforeResubscribe = try guideCreateCount()
         resubscribeBackToSchoolGuide(savedGuide)
-        assertNoDuplicateBackToSchoolTodos(savedGuide)
+        try assertNoDuplicateBackToSchoolTodos(savedGuide, guideCreatesBeforeResubscribe: guideCreatesBeforeResubscribe)
 
         let overdueSeed = try UITestEmulator.seedOverdueTodos()
         assertRescheduleHandlesOverdueTodo(overdueSeed)

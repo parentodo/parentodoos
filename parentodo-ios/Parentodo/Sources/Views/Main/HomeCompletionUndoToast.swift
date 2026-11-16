@@ -12,16 +12,14 @@ struct CompletionUndoToast: View {
     let onDismiss: () -> Void
 
     var body: some View {
-        HStack(spacing: DSSpacing.space12) {
+        HStack(spacing: DSSpacing.space8) {
             label
-            Spacer()
             undoButton
             dismissButton
         }
-        .padding(14)
-        .background(Color.black.opacity(0.86))
-        .clipShape(RoundedRectangle(cornerRadius: DSRadius.card))
-        .shadow(radius: 12, y: 4)
+        .padding(.vertical, DSSpacing.space12)
+        .padding(.horizontal, DSSpacing.space16)
+        .dsSurface(.sectionCard)
         .onAppear {
             AccessibilityNotification.Announcement(
                 String(
@@ -35,13 +33,12 @@ struct CompletionUndoToast: View {
     private var label: some View {
         VStack(alignment: .leading, spacing: DSSpacing.space2) {
             Text(AppStrings.home("home.toast.completed", defaultValue: "Completed"))
-                .font(.caption.weight(.semibold))
-                .foregroundColor(.white)
+                .dsText(.bodySmall, ink: .heading)
             Text(todoTitle)
-                .font(.subheadline)
-                .foregroundColor(.white.opacity(0.85))
+                .dsText(.bodySmall)
                 .lineLimit(2)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
             "\(todoTitle) \(AppStrings.home("home.toast.completed", defaultValue: "completed"))"
@@ -49,32 +46,34 @@ struct CompletionUndoToast: View {
     }
 
     private var undoButton: some View {
-        Button(AppStrings.home("home.toast.undo", defaultValue: "Undo"), action: onUndo)
-            .font(.callout.weight(.bold))
-            .foregroundColor(DSColor.inkAccent)
-            .padding(.horizontal, DSSpacing.space12)
-            .padding(.vertical, DSSpacing.space8)
-            .frame(minHeight: 44)
-            .background(DSColor.surfacePage)
-            .clipShape(Capsule())
-            .accessibilityLabel(AppStrings.home("home.toast.undo.accessibility", defaultValue: "Undo completion"))
-            .accessibilityHint(
-                String(
-                    format: AppStrings.home("home.toast.undo.hint", defaultValue: "Restores %@ to pending"),
-                    todoTitle
-                )
+        DSButton(
+            AppStrings.home("home.toast.undo", defaultValue: "Undo"),
+            variant: .pinkLight, size: .small,
+            accessibilityIdentifier: "todo-completion-undo-button",
+            action: onUndo
+        )
+        .accessibilityLabel(AppStrings.home("home.toast.undo.accessibility", defaultValue: "Undo completion"))
+        .accessibilityHint(
+            String(
+                format: AppStrings.home("home.toast.undo.hint", defaultValue: "Restores %@ to pending"),
+                todoTitle
             )
-            .accessibilityIdentifier("todo-completion-undo-button")
+        )
     }
 
     private var dismissButton: some View {
         Button(action: onDismiss) {
             Image(systemName: "xmark")
-                .font(.caption.weight(.bold))
-                .foregroundColor(.white.opacity(0.9))
-                .frame(width: 44, height: 44)
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(width: DSGlyphSize.small, height: DSGlyphSize.small)
+                .foregroundStyle(DSInk.secondary.color)
+                .frame(width: DSControlHeight.iconCell, height: DSControlHeight.iconCell)
+                .dsMinimumHitArea()
                 .accessibilityHidden(true)
         }
+        .buttonStyle(DSFlatButtonStyle())
         .accessibilityLabel(AppStrings.home("home.toast.dismiss.accessibility", defaultValue: "Dismiss undo"))
         .accessibilityHint(
             AppStrings.home("home.toast.dismiss.hint", defaultValue: "Closes the completion undo message")

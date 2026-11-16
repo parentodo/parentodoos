@@ -2,65 +2,25 @@ import SwiftUI
 
 extension ChildProfileView {
     var statusSelector: some View {
-        segmentGroup {
-            ForEach(BirthStatus.allCases) { option in
-                statusButton(for: option)
+        choiceGroup(
+            selection: Binding(
+                get: { draft.isBorn },
+                set: { value in updateDraft { $0.isBorn = value } }
+            ),
+            segments: BirthStatus.allCases.map {
+                DSSegment($0.isBorn, title: $0.title, accessibilityIdentifier: "onboarding-child-status-\($0.id)")
             }
-        }
+        )
     }
 
     var dateSelector: some View {
         VStack(alignment: .leading, spacing: DSSpacing.space8) {
-            HStack(spacing: DSSpacing.space8) {
-                if draft.birthDate == nil {
-                    Button(action: prepareDatePicker) {
-                        Label(
-                            AppStrings.onboarding(
-                                "onboarding.child_profile.date.choose",
-                                defaultValue: "Choose a date"
-                            ),
-                            systemImage: "calendar"
-                        )
-                        .font(.zenMaru(DSFont.body, relativeTo: .body))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .accessibilityIdentifier("onboarding-child-date-choose")
-                } else {
-                    DatePicker(
-                        "",
-                        selection: dateBinding,
-                        displayedComponents: .date
-                    )
-                    .labelsHidden()
-                    .font(.zenMaru(DSFont.body, relativeTo: .body))
-                    .accessibilityLabel(dateFieldTitle)
-                    .accessibilityIdentifier("onboarding-child-date")
-
-                    Button(action: clearDate) {
-                        Image(systemName: "xmark.circle.fill")
-                            .symbolFont(20)
-                            .accessibilityHidden(true)
-                    }
-                    .foregroundStyle(DSColor.inkSecondary)
-                    .accessibilityLabel(
-                        AppStrings.onboarding("onboarding.child_profile.date.clear", defaultValue: "Clear date")
-                    )
-                    .accessibilityIdentifier("onboarding-child-date-clear")
+            ZStack(alignment: .trailing) {
+                dateRow
+                if draft.birthDate != nil {
+                    clearDateButton
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: OnboardingLayout.controlMinHeight)
-            .padding(.horizontal, DSSpacing.space12)
-            .background(DSColor.surfacePage)
-            .overlay(
-                RoundedRectangle(cornerRadius: DSRadius.control)
-                    .stroke(
-                        dateError == nil
-                            ? DSColor.strokeControl
-                            : DSColor.inkAccent,
-                        lineWidth: dateError == nil ? 1 : 2
-                    )
-            )
-            .clipShape(RoundedRectangle(cornerRadius: DSRadius.control))
 
             if let dateError {
                 OnboardingInlineError(message: dateError)
@@ -69,35 +29,106 @@ extension ChildProfileView {
     }
 
     var genderSelector: some View {
-        segmentGroup {
-            ForEach(Child.Gender.allCases, id: \.rawValue) { gender in
-                genderButton(for: gender)
+        choiceGroup(
+            selection: Binding(
+                get: { draft.gender },
+                set: { value in updateDraft { $0.gender = value } }
+            ),
+            segments: Child.Gender.allCases.map {
+                DSSegment(
+                    $0,
+                    title: $0.displayName,
+                    accessibilityIdentifier: "onboarding-child-gender-\($0.rawValue.lowercased())"
+                )
             }
+        )
+    }
+
+    @ViewBuilder
+    func choiceGroup<Value: Hashable>(selection: Binding<Value>, segments: [DSSegment<Value>]) -> some View {
+        if sizeCategory.isAccessibilityCategory {
+            VStack(spacing: DSSpacing.space8) {
+                ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
+                    stackedChoice(segment, selection: selection)
+                }
+            }
+        } else {
+            DSSegmentedControl(selection: selection, segments: segments)
         }
     }
 
-    func segmentGroup<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        Group {
-            if sizeCategory.isAccessibilityCategory {
-                VStack(spacing: DSSpacing.space8) { content() }
-            } else {
-                HStack(spacing: 0) { content() }
-                    .background(DSColor.surfacePage)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: DSRadius.control)
-                            .stroke(DSColor.strokeControl, lineWidth: 1)
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: DSRadius.control))
-            }
+    private func stackedChoice<Value: Hashable>(
+        _ segment: DSSegment<Value>,
+        selection: Binding<Value>
+    ) -> some View {
+        let isSelected = segment.value == selection.wrappedValue
+        return Button {
+            selection.wrappedValue = segment.value
+        } label: {
+            Text(segment.title)
+                .dsText(.body, ink: isSelected ? .onPrimary : .secondary)
+                .frame(maxWidth: .infinity, minHeight: DSControlHeight.field)
+                .dsSurface(.segmentCell(index: 0, count: 1, isSelected: isSelected))
+                .contentShape(Rectangle())
         }
+        .buttonStyle(DSFlatButtonStyle())
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier(segment.accessibilityIdentifier)
+    }
+
+    private var dateRow: some View {
+        let birthDate = draft.birthDate
+        return Button(action: prepareDatePicker) {
+            DSFieldChrome(lines: .single, state: dateError == nil ? .idle : .invalid) {
+                if let birthDate {
+                    Text(GuideChildSelectionState.birthDateText(birthDate, deviceCalendar: calendar))
+                        .dsText(.body, ink: .input)
+                } else {
+                    Text(
+                        AppStrings.onboarding(
+                            "onboarding.child_profile.date.choose",
+                            defaultValue: "Choose a date"
+                        )
+                    )
+                    .dsText(.body, ink: .secondary)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(DSFlatButtonStyle())
+        .accessibilityLabel(
+            birthDate == nil
+                ? AppStrings.onboarding("onboarding.child_profile.date.choose", defaultValue: "Choose a date")
+                : dateFieldTitle
+        )
+        .accessibilityValue(
+            birthDate.map { GuideChildSelectionState.birthDateText($0, deviceCalendar: calendar) } ?? ""
+        )
+        .accessibilityIdentifier(birthDate == nil ? "onboarding-child-date-choose" : "onboarding-child-date")
+    }
+
+    private var clearDateButton: some View {
+        Button(action: clearDate) {
+            Image(systemName: "xmark.circle.fill")
+                .symbolFont(20)
+                .accessibilityHidden(true)
+                .foregroundStyle(DSColor.inkSecondary)
+                .frame(width: OnboardingLayout.touchTarget, height: OnboardingLayout.touchTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(DSFlatButtonStyle())
+        .padding(.trailing, DSSpacing.space4)
+        .accessibilityLabel(
+            AppStrings.onboarding("onboarding.child_profile.date.clear", defaultValue: "Clear date")
+        )
+        .accessibilityIdentifier("onboarding-child-date-clear")
     }
 
     var datePickerSheet: some View {
         NavigationStack {
             VStack(spacing: DSSpacing.space16) {
                 Text(dateFieldTitle)
-                    .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
-                    .foregroundStyle(.primary)
+                    .dsText(.titleSection)
                     .multilineTextAlignment(.center)
 
                 DatePicker(
@@ -116,18 +147,19 @@ extension ChildProfileView {
             .background(DSColor.surfacePage)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(
-                        AppStrings.common("app.action.cancel", defaultValue: "Cancel")
-                    ) {
+                    Button {
                         isDatePickerPresented = false
+                    } label: {
+                        Text(AppStrings.common("app.action.cancel", defaultValue: "Cancel"))
+                            .dsText(.body, ink: .secondary)
                     }
                     .accessibilityIdentifier("onboarding-child-date-cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(
-                        AppStrings.common("app.action.done", defaultValue: "Done"),
-                        action: confirmDate
-                    )
+                    Button(action: confirmDate) {
+                        Text(AppStrings.common("app.action.done", defaultValue: "Done"))
+                            .dsText(.body, ink: .accent)
+                    }
                     .accessibilityIdentifier("onboarding-child-date-done")
                 }
             }
@@ -141,61 +173,6 @@ extension ChildProfileView {
         }
         return AppStrings.onboarding("onboarding.child_profile.date.due", defaultValue: "Expected date")
     }
-
-    private func statusButton(for option: BirthStatus) -> some View {
-        let isSelected = draft.isBorn == option.isBorn
-        return Button {
-            updateDraft { $0.isBorn = option.isBorn }
-        } label: {
-            choiceLabel(title: option.title, isSelected: isSelected)
-        }
-        .buttonStyle(.plain)
-        .frame(maxWidth: .infinity)
-        .accessibilityIdentifier("onboarding-child-status-\(option.id)")
-        .accessibilityLabel(option.title)
-        .accessibilityValue(selectionValue(isSelected: isSelected))
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    func genderButton(for gender: Child.Gender) -> some View {
-        let isSelected = draft.gender == gender
-        return Button {
-            updateDraft { $0.gender = gender }
-        } label: {
-            choiceLabel(title: gender.displayName, isSelected: isSelected)
-        }
-        .buttonStyle(.plain)
-        .frame(maxWidth: .infinity)
-        .accessibilityIdentifier(
-            "onboarding-child-gender-\(gender.rawValue.lowercased())"
-        )
-        .accessibilityLabel(gender.displayName)
-        .accessibilityValue(selectionValue(isSelected: isSelected))
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    func choiceLabel(title: String, isSelected: Bool) -> some View {
-        Text(title)
-            .font(.zenMaru(DSFont.body, relativeTo: .body))
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity)
-            .frame(minHeight: DSControlHeight.field)
-            .padding(.horizontal, DSSpacing.space8)
-            .foregroundStyle(
-                isSelected
-                    ? DSColor.inkHeading
-                    : DSColor.inkSecondary
-            )
-            .background(
-                isSelected ? DSColor.fillMuted : DSColor.surfacePage
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: DSRadius.control)
-                    .stroke(DSColor.strokeControl, lineWidth: 1)
-                    .opacity(sizeCategory.isAccessibilityCategory ? 1 : 0)
-            )
-    }
-
 }
 
 private enum BirthStatus: String, CaseIterable, Identifiable {

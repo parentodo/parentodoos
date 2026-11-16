@@ -7,66 +7,49 @@ struct NewEditSectionLabel: View {
 
     var body: some View {
         Text(title)
-            .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
-            .foregroundColor(.secondary)
+            .dsText(.titleSection)
             .padding(.horizontal, DSSpacing.space24)
     }
 }
 
 // MARK: - Labeled Pill Text Field
 
+/// `DSTextField` owns its focus, but the title field is focused from outside when Save finds it
+/// empty, so this draws the same row from the caller's focus binding.
 struct FormPillTextField: View {
     let label: String
     @Binding var text: String
     let placeholder: String
-    var showsError: Bool = false
+    var errorMessage: String?
     var identifier: String = ""
     let focus: FocusState<Bool>.Binding
 
     var body: some View {
         VStack(alignment: .leading, spacing: DSSpacing.space8) {
             NewEditSectionLabel(title: label)
-            TextField(placeholder, text: $text)
-                .font(.zenMaru(DSFont.body, relativeTo: .body))
-                .foregroundColor(DSColor.inkHeading)
-                .focused(focus)
-                .padding(.horizontal, DSSpacing.space12)
-                .frame(height: DSControlHeight.field)
-                .background(
-                    RoundedRectangle(cornerRadius: DSRadius.control)
-                        .stroke(
-                            showsError ? DSColor.inkAccent : DSColor.strokeControl,
-                            lineWidth: showsError ? 2 : 1
-                        )
+            DSFieldChrome(lines: .single, state: state) {
+                TextField(
+                    "", text: $text,
+                    prompt: Text(placeholder).foregroundStyle(DSInk.secondary.color)
                 )
-                .padding(.horizontal, DSSpacing.space24)
+                .dsText(.body, ink: .input)
+                .tint(DSColor.fillPrimary)
+                .focused(focus)
+                .accessibilityLabel(label)
+                .accessibilityHint(errorMessage ?? "")
                 .accessibilityIdentifier(identifier)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { focus.wrappedValue = true }
+            .padding(.horizontal, DSSpacing.space24)
         }
     }
-}
 
-// MARK: - Labeled Pill Text Editor
-
-struct FormPillTextEditor: View {
-    let label: String
-    @Binding var text: String
-    var identifier: String = ""
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DSSpacing.space8) {
-            NewEditSectionLabel(title: label)
-            TextEditor(text: $text)
-                .font(.zenMaru(DSFont.body, relativeTo: .body))
-                .foregroundColor(DSColor.inkHeading)
-                .scrollContentBackground(.hidden)
-                .frame(minHeight: 120)
-                .padding(.horizontal, DSSpacing.space12)
-                .background(
-                    RoundedRectangle(cornerRadius: DSRadius.control)
-                        .stroke(DSColor.strokeControl, lineWidth: 1)
-                )
-                .padding(.horizontal, DSSpacing.space24)
-                .accessibilityIdentifier(identifier)
-        }
+    private var state: DSFieldState {
+        DSFieldState(
+            isEnabled: true,
+            isFocused: focus.wrappedValue,
+            validation: errorMessage.map { .invalid(message: $0) } ?? .valid
+        )
     }
 }

@@ -40,16 +40,15 @@ struct GuideSelectionView: View {
             backHeader
 
             ScrollView {
-                VStack(alignment: .leading, spacing: DSSpacing.space24) {
-                    VStack(alignment: .leading, spacing: DSSpacing.space8) {
+                VStack(spacing: DSSpacing.space36) {
+                    VStack(spacing: DSSpacing.space8) {
                         Text(
                             AppStrings.onboarding(
                                 "onboarding.guides.choose_title",
                                 defaultValue: "Choose help for your family"
                             )
                         )
-                        .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
-                        .foregroundStyle(DSColor.inkHeading)
+                        .dsText(.titleSection)
                         .accessibilityAddTraits(.isHeader)
 
                         Text(
@@ -58,20 +57,15 @@ struct GuideSelectionView: View {
                                 defaultValue: "Select Guides to add useful Todos for the child profiles you entered."
                             )
                         )
-                        .font(.zenMaru(DSFont.bodySmall, relativeTo: .body))
-                        .foregroundStyle(DSColor.inkSecondary)
+                        .dsText(.bodySmall, ink: .secondary)
                         .fixedSize(horizontal: false, vertical: true)
 
                         Text(selectionSummary)
-                            .font(.zenMaru(DSFont.caption, relativeTo: .callout))
-                            .foregroundStyle(
-                                selectedGuideCount > 0
-                                    ? DSColor.inkBody
-                                    : DSColor.inkSecondary
-                            )
+                            .dsText(.caption, ink: selectedGuideCount > 0 ? .body : .secondary)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("onboarding-guide-selection-summary")
                     }
+                    .multilineTextAlignment(.center)
                     .frame(maxWidth: OnboardingLayout.contentMaxWidth)
 
                     if availableGuides.isEmpty {
@@ -83,7 +77,7 @@ struct GuideSelectionView: View {
                             identifier: "onboarding-guides-empty"
                         )
                     } else {
-                        VStack(spacing: DSSpacing.space16) {
+                        VStack(spacing: DSSpacing.space24) {
                             ForEach(availableGuides) { guide in
                                 GuideSelectionCard(
                                     guide: guide,
@@ -100,7 +94,7 @@ struct GuideSelectionView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, DSSpacing.space24)
-                .padding(.top, DSSpacing.space24)
+                .padding(.top, DSSpacing.space8)
                 .padding(.bottom, DSSpacing.space24)
             }
         }
@@ -122,18 +116,20 @@ struct GuideSelectionView: View {
             )
         }
         .sheet(item: $previewGuide) { guide in
-            GuideTodoTitlePreview(
-                guide: guide,
-                primaryTitle: previewPrimaryTitle(for: guide),
-                primaryIdentifier: "onboarding-guide-preview-confirm",
-                closeTitle: AppStrings.common("app.action.cancel", defaultValue: "Cancel"),
-                closeIdentifier: "onboarding-guide-preview-close",
-                onPrimary: {
-                    toggleSelection(for: guide)
-                    previewGuide = nil
-                },
-                onClose: { previewGuide = nil }
-            )
+            DSBottomSheet {
+                GuideTodoTitlePreview(
+                    guide: guide,
+                    primaryTitle: previewPrimaryTitle(for: guide),
+                    primaryIdentifier: "onboarding-guide-preview-confirm",
+                    closeTitle: AppStrings.common("app.action.cancel", defaultValue: "Cancel"),
+                    closeIdentifier: "onboarding-guide-preview-close",
+                    onPrimary: {
+                        toggleSelection(for: guide)
+                        previewGuide = nil
+                    },
+                    onClose: { previewGuide = nil }
+                )
+            }
         }
     }
 
@@ -190,12 +186,9 @@ private extension GuideSelectionView {
     private var backHeader: some View {
         HStack {
             Button(action: onBack) {
-                Image(systemName: "chevron.left")
-                    .font(.zenMaru(DSFont.body, relativeTo: .body))
-                    .foregroundStyle(DSColor.inkBody)
-                    .frame(width: 32, height: 32)
-                    .background(DSColor.surfacePage)
-                    .clipShape(Circle())
+                DSChevronGlyph(direction: .leading)
+                    .frame(width: DSControlHeight.iconButton, height: DSControlHeight.iconButton)
+                    .dsSurface(.backCircle(onPhoto: false))
                     .frame(
                         width: OnboardingLayout.touchTarget,
                         height: OnboardingLayout.touchTarget
@@ -212,6 +205,6 @@ private extension GuideSelectionView {
             Spacer()
         }
         .padding(.horizontal, DSSpacing.space24)
-        .padding(.top, DSSpacing.space8)
+        .padding(.top, DSSpacing.space16)
     }
 }

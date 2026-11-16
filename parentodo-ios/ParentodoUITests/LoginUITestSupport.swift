@@ -200,6 +200,40 @@ enum UITestEmulator {
         return ["timestampValue": formatter.string(from: date)]
     }
 
+    /// Server truth for one Guide item: how many pending Todo documents carry it.
+    static func pendingGuideTodoCount(subscriptionId: String, itemId: String) throws -> Int {
+        guard let family = try listDocuments("family").first,
+              let familyId = family["name"] as? String else {
+            throw FixtureError.missingDocument("family")
+        }
+        let todos = try listDocuments("family/\(lastSegment(of: familyId))/todos?pageSize=500")
+        return todos.filter { doc in
+            let fields = doc["fields"] as? [String: Any] ?? [:]
+            func string(_ key: String) -> String? {
+                (fields[key] as? [String: Any])?["stringValue"] as? String
+            }
+            return string("subscription_id") == subscriptionId
+                && string("source_guide_item_id") == itemId
+                && string("status") == "pending"
+        }.count
+    }
+
+    /// Server truth for the operation queue: the state of every operation of `type`.
+    static func operationStates(type: String) throws -> [String] {
+        guard let family = try listDocuments("family").first,
+              let familyId = family["name"] as? String else {
+            throw FixtureError.missingDocument("family")
+        }
+        let operations = try listDocuments("family/\(lastSegment(of: familyId))/operations?pageSize=500")
+        return operations.compactMap { doc in
+            let fields = doc["fields"] as? [String: Any] ?? [:]
+            func string(_ key: String) -> String? {
+                (fields[key] as? [String: Any])?["stringValue"] as? String
+            }
+            return string("type") == type ? string("state") : nil
+        }
+    }
+
     private static func lastSegment(of path: String) -> String {
         path.components(separatedBy: "/").last ?? path
     }

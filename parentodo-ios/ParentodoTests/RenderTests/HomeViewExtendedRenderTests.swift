@@ -37,7 +37,7 @@ struct HomeViewExtendedRenderTests {
             .environment(appState)
             .environment(NotificationResponseInbox())
             .frame(width: 393, height: 852)
-        return ImageRenderer(content: view).cgImage
+        return ImageRenderer(content: view.feltRasterization(.inline)).cgImage
     }
     @MainActor
     private func renderCompletionDateSheet(
@@ -50,7 +50,7 @@ struct HomeViewExtendedRenderTests {
             onSave: { _ in }
         )
         .frame(width: 393, height: 500)
-        return ImageRenderer(content: view).cgImage
+        return ImageRenderer(content: view.feltRasterization(.inline)).cgImage
     }
 
 

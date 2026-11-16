@@ -110,10 +110,100 @@ struct DSChromeDecisionTests {
         let middle = DSControlHeight.actionBar / 2
         #expect(pixels.color(at: CGPoint(x: 60, y: middle)).isClose(to: DSRGB(hex: 0xF7F7F7)), "back is grey")
         #expect(pixels.color(at: CGPoint(x: 320, y: middle)).isClose(to: Self.pink), "next is pink")
-        let above = CGPoint(x: DSComponentWidth.designFrame / 2, y: -2)
-        #expect(pixels.color(at: above).isClose(to: Self.white, tolerance: 0), "no shadow")
+        // The white felt edge covers the first points above the bar, so the shadow shows past it.
+        let above = stride(from: -1.0, through: -30, by: -1).map { CGPoint(x: DSComponentWidth.designFrame / 2, y: $0) }
+        #expect(above.allSatisfy { pixels.color(at: $0).isClose(to: Self.white, tolerance: 0) }, "no shadow")
         let raised = try #require(DSCapture.render(bar(raised: true)).pixels)
-        #expect(!raised.color(at: above).isClose(to: Self.white, tolerance: 0), "shadow.tabBar above the bar")
+        #expect(
+            above.contains { !raised.color(at: $0).isClose(to: Self.white, tolerance: 0) },
+            "shadow.tabBar above the bar"
+        )
+    }
+
+    @Test("§6.12, D-25: a disabled bar action draws #E3E3E3 and the enabled one stays pink")
+    func actionBarDisabledAction() throws {
+        let roles = [
+            DSRoleAction(.primary, action("bar-back")),
+            DSRoleAction(.primary, action("bar-next"), availability: .disabled(reason: "why"))
+        ]
+        let pixels = try #require(
+            DSCapture.render(DSActionBar(roles).frame(width: DSComponentWidth.designFrame)).pixels
+        )
+        let middle = DSControlHeight.actionBar / 2
+        #expect(pixels.color(at: CGPoint(x: 60, y: middle)).isClose(to: Self.pink), "enabled back is pink")
+        #expect(pixels.color(at: CGPoint(x: 320, y: middle)).isClose(to: DSRGB(hex: 0xE3E3E3)), "disabled next is D-25")
+    }
+
+    @Test("§6.12: on a wide window the buttons stay inside the centred 327 content column")
+    func actionBarColumnCap() throws {
+        let width: CGFloat = 744
+        let roles = [DSRoleAction(.primary, action("bar-back")), DSRoleAction(.primary, action("bar-next"))]
+        // D-28 paints the felt edge outside the node, so the column is measured on the plain buttons.
+        let pixels = try #require(DSCapture.render(DSActionBar(roles).frame(width: width).dsFelt(.off)).pixels)
+        let middle = DSControlHeight.actionBar / 2
+        let pinkColumns = stride(from: CGFloat(0), to: width, by: 1).filter {
+            pixels.color(at: CGPoint(x: $0, y: middle)).isClose(to: Self.pink)
+        }
+        let left = try #require(pinkColumns.first)
+        let right = try #require(pinkColumns.last)
+        #expect(right - left <= DSComponentWidth.pageContent, "buttons span \(left)...\(right)")
+        #expect(abs(left - (width - right - 1)) <= 1, "buttons centred: \(left) left, \(width - right - 1) right")
+    }
+
+    /// Points between the lowest pink button pixel and the screen bottom, and the colour of the
+    /// bottom-left corner, for one bar pinned with `safeAreaInset` over `homeIndicator`.
+    private func pinnedBar(homeIndicator: CGFloat) throws -> (gap: CGFloat, corner: DSRGB) {
+        let size = CGSize(width: DSComponentWidth.designFrame, height: 812)
+        let screen = Color.black
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                DSActionBar([DSRoleAction(.primary, action("bar-next"))])
+            }
+        let insets = UIEdgeInsets(top: 0, left: 0, bottom: homeIndicator, right: 0)
+        // D-28 paints the felt edge outside the node, so the gap is measured to the plain button.
+        let render = LayoutRender.make(screen.dsFelt(.off), size: size, safeArea: insets)
+        let image = try #require(render.image.cgImage)
+        let scale = render.image.scale
+        let column = Int(size.width / 2 * scale)
+        let isPink: (Int) -> Bool = { row in
+            let (red, green, blue) = LayoutRender.pixel(image, x: column, y: row)
+            return DSRGB(red: red, green: green, blue: blue).isClose(to: Self.pink)
+        }
+        let lowestPink = try #require((0..<image.height).reversed().first(where: isPink))
+        let (red, green, blue) = LayoutRender.pixel(image, x: 2, y: image.height - 2)
+        return (CGFloat(image.height - 1 - lowestPink) / scale, DSRGB(red: red, green: green, blue: blue))
+    }
+
+    @Test("§6.12: without a home indicator the buttons end 36 above the screen edge")
+    func actionBarWithoutHomeIndicator() throws {
+        let bar = try pinnedBar(homeIndicator: 0)
+        #expect(abs(bar.gap - DSSpacing.space36) <= 1, "gap below the buttons \(bar.gap)")
+    }
+
+    @Test("§6.12: over a 34 home indicator the buttons end 8 above it, and the bar paints the strip")
+    func actionBarOverHomeIndicator() throws {
+        let bar = try pinnedBar(homeIndicator: 34)
+        #expect(abs(bar.gap - (34 + DSSpacing.space8)) <= 1, "gap below the buttons \(bar.gap)")
+        #expect(bar.corner.isClose(to: Self.white), "bar paints the home indicator strip, got \(bar.corner)")
+    }
+
+    private func twoButtonModal(_ secondary: String, _ primary: String) -> DSModal<EmptyView> {
+        DSModal(title: "エラー", actions: [
+            DSRoleAction(.secondary, DSAction(secondary, accessibilityIdentifier: "modal-secondary") {}),
+            DSRoleAction(.primary, DSAction(primary, accessibilityIdentifier: "modal-primary") {})
+        ])
+    }
+
+    @Test("§6.13: short labels stay side by side; 「もう一度試す」 would wrap at 109, so the buttons stack")
+    func dialogStacksWhenALabelWraps() {
+        let short = DSCapture.render(twoButtonModal("いいえ", "はい")).layoutSize
+        let long = DSCapture.render(twoButtonModal("OK", "もう一度試す")).layoutSize
+        #expect(short.width == DSComponentWidth.dialogHorizontal)
+        #expect(long.width == DSComponentWidth.dialogHorizontal)
+        let oneButtonRow = DSControlHeight.field
+        #expect(
+            long.height - short.height >= oneButtonRow + DSSpacing.space20 - 1,
+            "stacked adds a second 52 row and its 20 gap: short \(short.height), long \(long.height)"
+        )
     }
 
     // MARK: D-10, §6.5

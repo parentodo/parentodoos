@@ -5,6 +5,7 @@ struct TodoItemRowFigma: View {
     let displayTitle: String?
     let rowID: String
     let memberName: String?
+    var avatarStyle: FamilyMember.FamilyAvatarStyle?
     let isExpanded: Bool
     let archiveTitle: String
     let canArchive: Bool
@@ -32,7 +33,8 @@ struct TodoItemRowFigma: View {
     }
 
     init(
-        todo: Todo, displayTitle: String?, rowID: String, memberName: String?, isExpanded: Bool,
+        todo: Todo, displayTitle: String?, rowID: String, memberName: String?,
+        avatarStyle: FamilyMember.FamilyAvatarStyle? = nil, isExpanded: Bool,
         archiveTitle: String, canArchive: Bool,
         canEdit: Bool = false,
         onExpand: (() -> Void)?, onScheduleEdit: (() -> Void)?, onEdit: (() -> Void)? = nil,
@@ -44,6 +46,7 @@ struct TodoItemRowFigma: View {
         self.displayTitle = displayTitle
         self.rowID = rowID
         self.memberName = memberName
+        self.avatarStyle = avatarStyle
         self.isExpanded = isExpanded
         self.archiveTitle = archiveTitle
         self.canArchive = canArchive
@@ -71,13 +74,13 @@ struct TodoItemRowFigma: View {
                 panelBottomProbe
                 if reservesBottomBand { bottomBand }
             }
-            Divider().padding(.leading, isExpanded ? DSSpacing.space16 : HomeViewLayout.expandedDividerInset)
+            HomeRowDivider()
         }
         .id(rowID)
     }
 
     private var todoRowContent: some View {
-        HStack(spacing: DSSpacing.space12) {
+        HStack(spacing: DSSpacing.space8) {
             if isSelectionMode {
                 selectionCircle
             }
@@ -88,44 +91,28 @@ struct TodoItemRowFigma: View {
                 scheduleDate
             }
         }
-        .padding(.leading, isSelectionMode ? HomeViewLayout.selectionCircleInset : 0)
-        .padding(.horizontal, DSSpacing.space16)
-        .padding(.vertical, DSSpacing.space12)
-        .background(DSColor.surfacePage)
+        .frame(minHeight: DSControlHeight.row)
     }
 
-    // Figma: 24pt circle whose centre sits 42pt from the row's leading edge.
     private var selectionCircle: some View {
-        ZStack {
-            Circle()
-                .fill(isSelected ? DSColor.fillPrimary : DSColor.strokeCheckOff)
-            if isSelected {
-                Image(systemName: "checkmark")
-                    .symbolFont(12, weight: .bold)
-                    .foregroundStyle(.white)
-                    .accessibilityHidden(true)
-            }
-        }
-        .frame(width: HomeViewLayout.selectionCircleSize, height: HomeViewLayout.selectionCircleSize)
-        .accessibilityHidden(true)
+        DSCheckGlyph(isOn: isSelected, isEnabled: true)
+            .accessibilityHidden(true)
     }
 
     private var statusAndTitle: some View {
-        HStack(spacing: DSSpacing.space12) {
-            Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
-                .symbolFont(22)
-                .foregroundColor(isCompleted ? DSColor.iconPrimary : .gray.opacity(0.3))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: HomeViewLayout.compactTextSpacing) {
+        HStack(spacing: DSSpacing.space8) {
+            DSAvatar(size: .row, badge: isCompleted ? .small : nil) {
+                if let avatarStyle {
+                    AvatarImageView(style: avatarStyle, size: DSComponentWidth.avatarRow - DSFeltWidth.avatar * 2)
+                }
+            }
+            VStack(alignment: .leading, spacing: DSSpacing.space2) {
                 Text(displayTitle ?? todo.title)
-                    .font(.zenMaru(DSFont.body, relativeTo: .body))
-                    .foregroundColor(isCompleted ? DSColor.inkSecondary : DSColor.inkBody)
+                    .dsText(.body, ink: isCompleted ? .secondary : .body)
                     .strikethrough(isCompleted)
                     .lineLimit(1)
                 if let name = memberName {
-                    Text(name)
-                        .font(.zenMaru(DSFont.caption, relativeTo: .callout))
-                        .foregroundColor(DSColor.inkSecondary)
+                    Text(name).dsText(.caption, ink: .secondary)
                 }
                 intervalBadge
             }
@@ -176,7 +163,7 @@ private extension TodoItemRowFigma {
     var savingIndicator: some View {
         ProgressView()
             .controlSize(.small)
-            .frame(minWidth: HomeViewLayout.todoDateMinimumSize, minHeight: HomeViewLayout.todoDateMinimumSize)
+            .frame(minWidth: DSHitArea.minimum, minHeight: DSHitArea.minimum)
             .accessibilityLabel(AppStrings.common("todo.saving", defaultValue: "Saving…"))
     }
 
@@ -189,7 +176,6 @@ private extension TodoItemRowFigma {
             onComplete: { onComplete?() },
             intervalStatus: intervalStatus
         )
-        .background(DSColor.surfacePage)
         .transition(.opacity)
     }
 
@@ -215,28 +201,21 @@ private extension TodoItemRowFigma {
     }
 
     var scheduleDate: some View {
-        Text(
-            WindowDisplayFormatter.format(
+        DSChip(
+            .time(time: WindowDisplayFormatter.format(
                 windowStart: todo.windowStart,
                 windowEnd: todo.windowEnd,
                 precision: todo.precision
-            )
-        )
-        .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
-        .foregroundColor(.secondary)
-        .frame(minWidth: HomeViewLayout.todoDateMinimumSize, minHeight: HomeViewLayout.todoDateMinimumSize)
-        .contentShape(Rectangle())
-        .onTapGesture { if isSelectionMode { onToggleSelect?() } else { onScheduleEdit?() } }
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("todo-date-\(todo.id)")
+            )),
+            accessibilityIdentifier: "todo-date-\(todo.id)"
+        ) {
+            if isSelectionMode { onToggleSelect?() } else { onScheduleEdit?() }
+        }
         .accessibilityHint(
             isSelectionMode
                 ? AppStrings.home("home.accessibility.row.select_hint", defaultValue: "Double tap to toggle selection.")
                 : AppStrings.home("home.accessibility.row.schedule_hint", defaultValue: "Opens the schedule editor")
         )
-        .accessibilityAction {
-            if isSelectionMode { onToggleSelect?() } else { onScheduleEdit?() }
-        }
     }
 
     @ViewBuilder
@@ -244,14 +223,15 @@ private extension TodoItemRowFigma {
         switch intervalStatus {
         case .satisfied:
             EmptyView()
-        case .violated, .unknown:
+        case .violated:
             Text(intervalBadgeText)
-                .font(.zenMaru(DSFont.captionTag, relativeTo: .caption))
-                .foregroundColor(intervalStatus == .violated ? .red : .secondary)
+                .dsText(.captionTag, ink: .accent)
+                .padding(.vertical, DSSpacing.space4)
                 .padding(.horizontal, DSSpacing.space6)
-                .padding(.vertical, DSSpacing.space2)
-                .background((intervalStatus == .violated ? Color.red : Color.gray).opacity(0.12))
-                .clipShape(Capsule())
+                .dsSurface(.tag)
+                .accessibilityLabel(intervalBadgeAccessibilityLabel)
+        case .unknown:
+            DSTag(intervalBadgeText)
                 .accessibilityLabel(intervalBadgeAccessibilityLabel)
         }
     }

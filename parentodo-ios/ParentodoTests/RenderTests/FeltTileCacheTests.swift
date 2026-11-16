@@ -77,6 +77,30 @@ struct FeltTileCacheTests {
         #expect(cache.statistics.entries == keys.count)
     }
 
+    @Test("awaiting a tile rasterizes it once, off the calling thread, however many callers wait")
+    @MainActor
+    func rasterizedOffTheMainThread() async {
+        let cache = FeltTileCache()
+        #expect(cache.cached(base) == nil, "nothing is rasterized by asking")
+        async let first = cache.rasterized(base)
+        async let second = cache.rasterized(base)
+        async let third = cache.rasterized(base)
+        let images = await [first, second, third].map(\.image)
+        #expect(images.allSatisfy { $0 === images[0] })
+        let stats = cache.statistics
+        #expect(stats.misses == 1 && stats.mainThreadMisses == 0)
+        #expect(cache.cached(base)?.image === images[0])
+    }
+
+    @Test("a synchronous miss on the main thread is counted as one")
+    @MainActor
+    func mainThreadMissIsCounted() {
+        let cache = FeltTileCache()
+        _ = cache.tile(for: base)
+        _ = cache.tile(for: base)
+        #expect(cache.statistics.mainThreadMisses == 1)
+    }
+
     @Test("a hit is far cheaper than a miss")
     func hitBeatsMiss() {
         var misses: [Double] = []

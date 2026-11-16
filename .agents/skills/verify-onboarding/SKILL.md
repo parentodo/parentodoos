@@ -67,7 +67,7 @@ Stable handles, by screen.
 | Child profile | `onboarding-child-name`, `onboarding-child-gender-boy`/`-girl`/`-unknown`, `onboarding-child-status-<id>`, `onboarding-child-date`, `onboarding-child-date-choose`, `onboarding-child-date-done`, `onboarding-child-profile-error`, `dual-next` |
 | Guide selection | `onboarding-guide-<guideId>`, `onboarding-guide-toggle-<guideId>`, `onboarding-guide-preview-confirm`, `onboarding-guide-preview-close`, `onboarding-guide-next`, `onboarding-guides-empty`, `onboarding-guide-selection-summary` |
 | Completion | `onboarding-completion-continue` |
-| Tutorial and ATT | `onboarding-end-state`, `tutorial-next`, `tutorial-start`, `att-continue` |
+| Tutorial and ATT | `tutorial-next`, `tutorial-start`, `att-continue` |
 | Home endpoint | `tab-home`, `todo-row-<id>` |
 
 The command for a single journey, after the launch sequence is already up.
