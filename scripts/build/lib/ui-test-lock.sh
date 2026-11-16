@@ -47,28 +47,60 @@ ui_test_other_live_runs() {
   printf '%s' "$count"
 }
 
+# Machine-wide mutex held for the few milliseconds of count-then-take, so two runs at the cap never both pass.
+# A holder that died is detected by its pid, or by an empty record older than 10 s.
+ui_test_admit_dir() { printf '%s/parentodo-ui-admit' "${TMPDIR:-/tmp}"; }
+ui_test_admit_take() {
+  local m holder
+  m="$(ui_test_admit_dir)"
+  until mkdir "$m" 2>/dev/null; do
+    holder="$(cat "$m/pid" 2>/dev/null || true)"
+    if { [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; } \
+      || { [ -z "$holder" ] && [ $(( $(date +%s) - $(stat -f %m "$m" 2>/dev/null || date +%s) )) -gt 10 ]; }; then
+      rm -rf "$m"
+    fi
+    sleep 0.05
+  done
+  printf '%s\n' "$$" > "$m/pid"
+}
+ui_test_admit_give() { rm -rf "$(ui_test_admit_dir)"; }
+
 ui_test_lock_acquire() {
-  local udid="${1:-}" label="${2:-UI run}" dir pid start owner owner_pid
+  local udid="${1:-}" label="${2:-UI run}" dir pid start owner owner_pid cap others limit poll began=$SECONDS reported=-1
   [ -n "$udid" ] || { echo "[ui-tests] $label: missing simulator UDID" >&2; return 2; }
   dir="$(ui_test_lock_dir "$udid")"
   pid="$$"
   start="$(ui_test_lock_start "$pid")"
   [ -n "$start" ] || { echo "[ui-tests] $label: cannot read the owner start time" >&2; return 2; }
-
-  local cap others
   cap="$(ui_test_max_concurrent)" || return 2
-  if mkdir "$dir" 2>/dev/null; then
-    printf '%s\n' "$pid" > "$dir/pid"
-    printf '%s\n' "$start" > "$dir/start"
-    # Counted after taking our own lock, so two runs racing past the check cannot both proceed.
+  limit="${PARENTODO_UI_TEST_WAIT_SECONDS:-3600}"
+  poll="${PARENTODO_UI_TEST_WAIT_POLL_SECONDS:-15}"
+
+  while :; do
+    ui_test_admit_take
+    if ! mkdir "$dir" 2>/dev/null; then
+      ui_test_admit_give
+      break
+    fi
     others="$(ui_test_other_live_runs "$udid")"
-    if [ "$others" -ge "$cap" ]; then
-      rm -rf "$dir"
-      echo "[ui-tests] $label: $others UI run(s) already active on other simulators; this machine allows at most $cap (ui-test-max-concurrent). Refusing." >&2
+    if [ "$others" -lt "$cap" ]; then
+      printf '%s\n' "$pid" > "$dir/pid"
+      printf '%s\n' "$start" > "$dir/start"
+      ui_test_admit_give
+      return 0
+    fi
+    rm -rf "$dir"
+    ui_test_admit_give
+    if [ $((SECONDS - began)) -ge "$limit" ]; then
+      echo "[ui-tests] $label: gave up after $((SECONDS - began))s waiting for a UI run slot: $others UI run(s) active on other simulators, this machine allows at most $cap (ui-test-max-concurrent). Retry later, or set PARENTODO_UI_TEST_WAIT_SECONDS." >&2
       return 2
     fi
-    return 0
-  fi
+    if [ $(((SECONDS - began) / 60)) -ne "$reported" ]; then
+      reported=$(((SECONDS - began) / 60))
+      echo "[ui-tests] $label: waiting for a UI run slot: $others UI run(s) active on other simulators, this machine allows at most $cap (ui-test-max-concurrent); waited $((SECONDS - began))s of ${limit}s" >&2
+    fi
+    sleep "$poll"
+  done
   if owner="$(ui_test_lock_owner "$dir")"; then
     owner_pid="$(printf '%s\n' "$owner" | sed -n '1p')"
     echo "[ui-tests] $label: another UI run owns $udid (pid $owner_pid); refusing. If no UI run is active, remove $dir manually." >&2
