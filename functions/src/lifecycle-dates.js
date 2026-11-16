@@ -41,18 +41,49 @@ function resolveMonthPortion(baseDate, portion) {
   return [baseDate, baseDate];
 }
 
+function utcNoon(year, monthIndex, day) {
+  return new Date(Date.UTC(year, monthIndex, day, 12));
+}
+
+// Mirrors Calendar.nextDate(after: base - 1 day, matching: target, .nextTime) on the iOS creation path:
+// the first matching day on or after the base. A day the month lacks matches the next month's 1st.
+function nextMatchingDay(baseDate, day, month) {
+  for (let offset = -1; offset < 30; offset += 1) {
+    const first = utcNoon(baseDate.getUTCFullYear(), baseDate.getUTCMonth() + offset, 1);
+    if (month > 0 && first.getUTCMonth() !== month - 1) continue;
+    const lastDay = utcNoon(first.getUTCFullYear(), first.getUTCMonth() + 1, 0).getUTCDate();
+    let candidate = first;
+    if (day > 0) {
+      candidate = day <= lastDay
+        ? utcNoon(first.getUTCFullYear(), first.getUTCMonth(), day)
+        : utcNoon(first.getUTCFullYear(), first.getUTCMonth() + 1, 1);
+    }
+    if (candidate >= baseDate) return candidate;
+  }
+  return baseDate;
+}
+
+// Week 1 starts on the 1st; later weeks start on Monday (the iOS resolver's firstWeekday 2).
+function nextWeekOfMonthStart(baseDate, weekOfMonth) {
+  for (let offset = 0; offset < 24; offset += 1) {
+    const first = utcNoon(baseDate.getUTCFullYear(), baseDate.getUTCMonth() + offset, 1);
+    const firstMonday = 1 + ((8 - first.getUTCDay()) % 7 || 7);
+    const start = weekOfMonth === 1
+      ? first
+      : utcNoon(first.getUTCFullYear(), first.getUTCMonth(), firstMonday + (weekOfMonth - 2) * 7);
+    if (start.getUTCMonth() === first.getUTCMonth() && start >= baseDate) return start;
+  }
+  return baseDate;
+}
+
 function alignTarget(baseDate, target) {
   if (!target || typeof target !== "object") return baseDate;
   const month = componentsValue(target, "month");
   const day = componentsValue(target, "day");
   const weekOfMonth = componentsValue(target, "weekOfMonth", "week_of_month");
-  const next = new Date(baseDate.getTime());
-  if (month > 0) next.setUTCMonth(month - 1);
-  if (day > 0) next.setUTCDate(day);
-  if (weekOfMonth > 0) {
-    next.setUTCDate(1 + (weekOfMonth - 1) * 7);
-  }
-  return next;
+  if (weekOfMonth > 0) return nextWeekOfMonthStart(baseDate, weekOfMonth);
+  if (month > 0 || day > 0) return nextMatchingDay(baseDate, day, month);
+  return baseDate;
 }
 
 function precisionForWindowDuration(windowDuration) {
