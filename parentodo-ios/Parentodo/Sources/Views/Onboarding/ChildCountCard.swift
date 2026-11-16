@@ -14,22 +14,13 @@ struct ChildCountCard: View {
     }
 
     var body: some View {
-        Group {
+        DSCard(.childCount(isSelected: isSelected)) {
             if usesStackedLayout {
                 stackedCard
             } else {
                 compactCard
             }
         }
-        .background(DSColor.surfacePage)
-        .clipShape(RoundedRectangle(cornerRadius: DSRadius.surface))
-        .overlay(
-            RoundedRectangle(cornerRadius: DSRadius.surface)
-                .stroke(
-                    isSelected ? DSColor.strokeSelection : .clear,
-                    lineWidth: 2
-                )
-        )
     }
 
     private var compactCard: some View {
@@ -45,7 +36,6 @@ struct ChildCountCard: View {
                 .padding(.trailing, DSSpacing.space24)
                 .padding(.bottom, DSSpacing.space24)
         }
-        .frame(minHeight: OnboardingLayout.childCardImageHeight)
     }
 
     private var stackedCard: some View {
@@ -66,8 +56,7 @@ struct ChildCountCard: View {
 
     private var cardLabel: some View {
         Text(label)
-            .font(.zenMaru(DSFont.titleSection, relativeTo: .title3))
-            .foregroundStyle(DSColor.inkOnPhoto)
+            .dsText(.titleSection, ink: .onPhoto)
             .multilineTextAlignment(.trailing)
             .fixedSize(horizontal: false, vertical: true)
     }
