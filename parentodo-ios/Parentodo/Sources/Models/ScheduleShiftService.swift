@@ -17,7 +17,7 @@ private struct ScheduleValidatedShiftOffset {
     func applying(to date: Date) -> Date? {
         components.applyingAsSingleTodoOffset(
             to: date,
-            calendar: ScheduleResolver.gregorianCalendar
+            calendar: CivilDatePolicy.calendar
         )
     }
 
@@ -36,7 +36,7 @@ private struct ScheduleValidatedShiftOffset {
         components.applyingAsSingleTodoOffset(
             toWindowEnd: end,
             shiftedStart: shiftedStart,
-            calendar: ScheduleResolver.gregorianCalendar
+            calendar: CivilDatePolicy.calendar
         )
     }
 
