@@ -79,7 +79,9 @@ extension TodoRepository {
             revisionDate: try optionalDate("updated_at", id: id, data: data),
             unsubscribedAt: try optionalDate("unsubscribed_at", id: id, data: data),
             pendingUpgradeTo: try optionalInt("pending_upgrade_to", id: id, data: data),
-            approvedAt: try optionalDate("approved_at", id: id, data: data)
+            approvedAt: try optionalDate("approved_at", id: id, data: data),
+            anchor: data["anchor_backfill"] as? String == "conflict" ? nil : GuideAnchor(firestoreData: data["anchor"]),
+            anchorBackfill: (data["anchor_backfill"] as? String).flatMap(GuideAnchorBackfill.init(rawValue:))
         )
     }
 
@@ -215,7 +217,8 @@ extension TodoRepository {
             anchorKind: anchorRef.kind,
             subscriptionId: subscriptionId,
             activityId: "\(subscriptionId)__subscribed",
-            todoCreates: todoCreates
+            todoCreates: todoCreates,
+            anchor: GuideAnchor(guide: guide, deviceLocalAnchor: anchorDate)
         )
     }
 
@@ -243,47 +246,5 @@ extension TodoRepository {
         )
         guard todoCreate.isValid else { throw GuideCreationError.invalidScheduleRule }
         return todoCreate
-    }
-
-    nonisolated static func guideOperationPayloadData(_ payload: TodoGuideCreatePayload) -> [String: Any] {
-        [
-            "guide_id": payload.guideId,
-            "guide_version": payload.guideVersion,
-            "subject_member_id": payload.subjectMemberId,
-            "anchor_date": Timestamp(date: payload.anchorDate),
-            "anchor_kind": payload.anchorKind.rawValue,
-            "subscription_id": payload.subscriptionId,
-            "activity_id": payload.activityId,
-            "todo_creates": payload.todoCreates.map(guideTodoOperationData)
-        ]
-    }
-
-    nonisolated static func guideCreatePayload(
-        fromOperationData data: [String: Any]
-    ) -> TodoGuideCreatePayload? {
-        guard let guideId = data["guide_id"] as? String,
-              let guideVersion = data["guide_version"] as? Int,
-              let subjectMemberId = data["subject_member_id"] as? String,
-              let anchorDate = (data["anchor_date"] as? Timestamp)?.dateValue(),
-              let anchorKindRaw = data["anchor_kind"] as? String,
-              let anchorKind = AnchorKind(rawValue: anchorKindRaw),
-              let subscriptionId = data["subscription_id"] as? String,
-              let activityId = data["activity_id"] as? String,
-              let todoData = data["todo_creates"] as? [[String: Any]] else {
-            return nil
-        }
-        let todoCreates = todoData.compactMap(guideTodoOperationSnapshot)
-        guard todoCreates.count == todoData.count else { return nil }
-        let payload = TodoGuideCreatePayload(
-            guideId: guideId,
-            guideVersion: guideVersion,
-            subjectMemberId: subjectMemberId,
-            anchorDate: anchorDate,
-            anchorKind: anchorKind,
-            subscriptionId: subscriptionId,
-            activityId: activityId,
-            todoCreates: todoCreates
-        )
-        return payload.isValid ? payload : nil
     }
 }

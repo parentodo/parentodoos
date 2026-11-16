@@ -273,8 +273,8 @@ final class ScheduleShiftServiceTests: XCTestCase {
                 error as? ScheduleShiftService.ShiftValidationError,
                 .invalidWindowOrder(
                     todoId: "t1",
-                    windowStart: "2026-04-21",
-                    windowEnd: "2026-04-11"
+                    windowStart: "2026-04-20",
+                    windowEnd: "2026-04-10"
                 )
             )
         }

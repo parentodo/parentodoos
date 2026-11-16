@@ -57,7 +57,7 @@ struct DerivePatternTests {
     @Test("Period precision, 5 days → periodDays")
     func periodDays() {
         let p = WindowDisplayFormatter.derivePattern(
-            windowStart: "2026-11-25", windowEnd: "2026-11-30", precision: .period
+            windowStart: "2026-11-25", windowEnd: "2026-11-29", precision: .period
         )
         #expect(p == .periodDays(year: 2026, month: 11, day: 25, days: 5))
     }
@@ -65,7 +65,7 @@ struct DerivePatternTests {
     @Test("Period precision, 14 days → periodWeeks(2)")
     func periodWeeks() {
         let p = WindowDisplayFormatter.derivePattern(
-            windowStart: "2027-01-06", windowEnd: "2027-01-20", precision: .period
+            windowStart: "2027-01-06", windowEnd: "2027-01-19", precision: .period
         )
         #expect(p == .periodWeeks(year: 2027, month: 1, day: 6, weeks: 2))
     }
@@ -73,7 +73,7 @@ struct DerivePatternTests {
     @Test("Period precision, 7 days → periodWeeks(1)")
     func periodOneWeek() {
         let p = WindowDisplayFormatter.derivePattern(
-            windowStart: "2026-05-10", windowEnd: "2026-05-17", precision: .period
+            windowStart: "2026-05-10", windowEnd: "2026-05-16", precision: .period
         )
         #expect(p == .periodWeeks(year: 2026, month: 5, day: 10, weeks: 1))
     }
@@ -81,7 +81,7 @@ struct DerivePatternTests {
     @Test("Period precision, 10 days → periodDays (not divisible by 7)")
     func periodTenDays() {
         let p = WindowDisplayFormatter.derivePattern(
-            windowStart: "2026-08-15", windowEnd: "2026-08-25", precision: .period
+            windowStart: "2026-08-15", windowEnd: "2026-08-24", precision: .period
         )
         #expect(p == .periodDays(year: 2026, month: 8, day: 15, days: 10))
     }

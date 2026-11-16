@@ -66,7 +66,8 @@ extension ScheduleResolver {
 
         switch windowDuration {
         case .components(let duration):
-            let endDate = calendar.date(byAdding: duration, to: startDate) ?? startDate
+            let pastEnd = calendar.date(byAdding: duration, to: startDate) ?? startDate
+            let endDate = Self.lastCoveredDay(start: startDate, pastEnd: pastEnd, calendar: calendar)
             return ScheduleDateRange(start: startDate, end: endDate)
         case .portion(let portion):
             let portionRange = Self.resolveMonthPortion(
@@ -76,6 +77,11 @@ extension ScheduleResolver {
             )
             return ScheduleDateRange(start: portionRange.start, end: portionRange.end)
         }
+    }
+
+    static func lastCoveredDay(start: Date, pastEnd: Date, calendar: Calendar) -> Date {
+        guard pastEnd > start else { return start }
+        return calendar.date(byAdding: .day, value: -1, to: pastEnd) ?? start
     }
 
     static func shiftedDateRange(

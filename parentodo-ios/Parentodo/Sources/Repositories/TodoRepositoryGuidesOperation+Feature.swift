@@ -163,8 +163,8 @@ extension TodoRepository {
         ]
     }
 
-    nonisolated private static func guideSubscriptionData(_ payload: TodoGuideCreatePayload) -> [String: Any] {
-        [
+    nonisolated static func guideSubscriptionData(_ payload: TodoGuideCreatePayload) -> [String: Any] {
+        var data: [String: Any] = [
             "guide_id": payload.guideId,
             "guide_document_id": payload.guideId,
             "subject_kind": SubjectKind.member.rawValue,
@@ -181,6 +181,8 @@ extension TodoRepository {
             "created_at": FieldValue.serverTimestamp(),
             "updated_at": FieldValue.serverTimestamp()
         ]
+        if let anchor = payload.anchor { data["anchor"] = anchor.firestoreData }
+        return data
     }
 
     nonisolated private static func writeMissingGuideTodos(

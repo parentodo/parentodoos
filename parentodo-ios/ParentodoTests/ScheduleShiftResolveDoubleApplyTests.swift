@@ -30,7 +30,7 @@ struct ScheduleShiftResolveDoubleApplyTests {
 
         #expect(resolved.diagnostic == nil)
         #expect(shifted.windowStart == "2026-05-14")
-        #expect(shifted.windowEnd == "2026-05-20")
+        #expect(shifted.windowEnd == "2026-05-19")
         #expect(resolved.window.windowStart == shifted.windowStart)
         #expect(resolved.window.windowEnd == shifted.windowEnd)
     }
@@ -73,8 +73,8 @@ struct ScheduleShiftResolveDoubleApplyTests {
         let shiftedById = Dictionary(uniqueKeysWithValues: shifted.map { ($0.id, $0) })
 
         let expectedWindowById = [
-            "target": (start: "2026-05-14", end: "2026-05-20"),
-            "successor": (start: "2026-05-28", end: "2026-06-03")
+            "target": (start: "2026-05-14", end: "2026-05-19"),
+            "successor": (start: "2026-05-28", end: "2026-06-02")
         ]
         for id in ["target", "successor"] {
             let row = try #require(shiftedById[id])

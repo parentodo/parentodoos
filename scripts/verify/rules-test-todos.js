@@ -162,6 +162,56 @@ function guideSubscriptionCommit(subscriptionId, itemId) {
     subscription_id: s(guideSubscriptionId),
     updated_by: s("parent-1"),
   });
+  await expectAllowed("ADR 0002 Guide subscription create stores a civil school-entry anchor", commit([{
+    path: `${root}/guideSubscriptions/us_ca_kindergarten_launch__child-1`,
+    fields: guideSubscription({
+      guide_id: s("us_ca_kindergarten_launch"),
+      guide_document_id: s("us_ca_kindergarten_launch"),
+      anchor: map({
+        kind: s("school_entry_date"),
+        date: s("2032-09-01"),
+        school_system: map({ entry_month: i(9), entry_day: i(1), birth_year_offset: i(6) }),
+        entry_year: i(2032),
+      }),
+    }),
+  }], owner.idToken));
+  await expectAllowed("ADR 0002 Guide subscription with an anchor and 14 Guide Todos commit atomically", commit([
+    {
+      path: `${root}/guideSubscriptions/us_tx_kindergarten_launch__child-1`,
+      fields: guideSubscription({
+        guide_id: s("us_tx_kindergarten_launch"),
+        guide_document_id: s("us_tx_kindergarten_launch"),
+        anchor: map({
+          kind: s("school_entry_date"),
+          date: s("2031-09-01"),
+          school_system: map({ entry_month: i(9), entry_day: i(1), birth_year_offset: i(6) }),
+          entry_year: i(2031),
+        }),
+      }),
+    },
+    ...Array.from({ length: 14 }, (_, index) => ({
+      path: `${root}/todos/us_tx_kindergarten_launch__child-1__us_tx_kg_${index}`,
+      fields: validGuideTodo({
+        guide_id: s("us_tx_kindergarten_launch"),
+        source_guide_id: s("us_tx_kindergarten_launch"),
+        source_guide_item_id: s(`us_tx_kg_${index}`),
+        subscription_id: s("us_tx_kindergarten_launch__child-1"),
+      }),
+    })),
+  ], owner.idToken));
+  await expectDenied("ADR 0002 Guide subscription create rejects an anchor off the school entry day", commit([{
+    path: `${root}/guideSubscriptions/us_ny_kindergarten_launch__child-1`,
+    fields: guideSubscription({
+      guide_id: s("us_ny_kindergarten_launch"),
+      guide_document_id: s("us_ny_kindergarten_launch"),
+      anchor: map({
+        kind: s("school_entry_date"),
+        date: s("2032-09-02"),
+        school_system: map({ entry_month: i(9), entry_day: i(1), birth_year_offset: i(6) }),
+        entry_year: i(2032),
+      }),
+    }),
+  }], owner.idToken));
   await expectAllowed("Guide subscription create is allowed without an activity document", commit([
     {
       path: `${root}/guideSubscriptions/${guideSubscriptionId}`,

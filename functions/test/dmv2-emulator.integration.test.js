@@ -88,11 +88,13 @@ async function fixture(label = "fixture") {
   });
   batch.set(familyRef.collection("members").doc(parentId), {
     name: "Parent", role: "parent", gender: "unknown", user_id: user.uid,
-    birth_date: Timestamp.fromDate(new Date("1985-01-01T00:00:00Z")), archived_at: null, deleted_at: null,
+    birth_date: Timestamp.fromDate(new Date("1985-01-01T00:00:00Z")), birth_civil_date: "1985-01-01",
+    archived_at: null, deleted_at: null,
     created_at: createdAt, updated_at: createdAt,
   });
   batch.set(familyRef.collection("members").doc(childId), {
     name: "Child", role: "child", user_id: null, birth_date: Timestamp.fromDate(new Date("2018-01-01T00:00:00Z")),
+    birth_civil_date: "2018-01-01",
     archived_at: null, deleted_at: null, created_at: createdAt, updated_at: createdAt,
   });
   const baselineGuideId = id(`${label}-guide`);
@@ -258,6 +260,7 @@ test("anchor recalculation resumes 501 targets and emits one terminal summary", 
   const afterMember = {
     ...beforeMember,
     birth_date: Timestamp.fromDate(new Date("2019-01-01T00:00:00Z")),
+    birth_civil_date: "2019-01-01",
     updated_at: timestamp(),
   };
   await memberRef.set(afterMember);
@@ -1199,6 +1202,49 @@ test("explicit default database callable is accepted by the emulator harness", a
   });
   assert.equal(result.response.ok, true, JSON.stringify(result.body));
 });
+test("ADR 0002: a Guide Todo whose anchor is not known yet shifts from its stored window; a conflict subscription is refused", async () => {
+  const { user, familyRef } = await fixture("unknown-anchor");
+  await familyRef.collection("members").doc("legacy-child").set({
+    name: "Legacy", role: "child", user_id: null, birth_date: Timestamp.fromDate(new Date("2018-01-01T00:00:00Z")),
+    archived_at: null, deleted_at: null, created_at: timestamp(), updated_at: timestamp(),
+  });
+  const conflictSubscriptionId = id("unknown-anchor-conflict-sub");
+  await familyRef.collection("guideSubscriptions").doc(conflictSubscriptionId).set({
+    guide_id: id("unknown-anchor-guide"), subject_member_id: "child", guide_version: 1,
+    anchor_ref: { owner_member_id: "child", kind: "school_entry_date" },
+    anchor: { kind: "school_entry_date", date: "2025-03-01" }, anchor_backfill: "conflict",
+    started_at: timestamp(), unsubscribed_at: null,
+  });
+  const rule = { calendar: "gregorian", distance: { year: 7 }, windowDuration: { day: 14 } };
+  const seedGuideTodo = (label, owner, kind, subscriptionId) => seedTodo(familyRef, id(`unknown-anchor-${label}`), {
+    subject_member_id: owner, member_id: owner, guide_id: id("unknown-anchor-guide"), subscription_id: subscriptionId,
+    anchor_ref: { owner_member_id: owner, kind }, schedule_rule: rule,
+    window_start: "2025-03-01", window_end: "2025-03-14", precision: "week", shift_intent: { kind: "none" },
+  });
+  const shift = (label, todo) => callable("commitChainShift", user.idToken, {
+    operationId: id(`unknown-anchor-${label}-op`), targetTodoId: id(`unknown-anchor-${label}`),
+    chainIntent: { kind: "relativeOffset", offset: { month: 1 } },
+    expectedUpdatedAtByTodoId: { [id(`unknown-anchor-${label}`)]: iso(todo.updated_at) },
+  });
+
+  for (const [label, owner, kind] of [
+    ["school-entry", "child", "school_entry_date"],
+    ["birth-date", "legacy-child", "birth_date"],
+  ]) {
+    const todo = await seedGuideTodo(label, owner, kind, id(`unknown-anchor-${label}-sub`));
+    const result = await shift(label, todo);
+    assert.equal(result.response.ok, true, `${label}: ${JSON.stringify(result.body)}`);
+    const after = await read(familyRef.collection("todos").doc(id(`unknown-anchor-${label}`)));
+    assert.deepEqual([after.window_start, after.window_end], ["2025-04-01", "2025-04-14"], label);
+    assert.deepEqual(after.shift_intent, { kind: "relativeOffset", offset: { year: 0, month: 1, week_of_year: 0, day: 0 } }, label);
+  }
+
+  const conflict = await seedGuideTodo("conflict", "child", "school_entry_date", conflictSubscriptionId);
+  const refused = await shift("conflict", conflict);
+  assert.equal(refused.response.ok, false, JSON.stringify(refused.body));
+  const unchanged = await read(familyRef.collection("todos").doc(id("unknown-anchor-conflict")));
+  assert.deepEqual([unchanged.window_start, unchanged.window_end], ["2025-03-01", "2025-03-14"]);
+});
 test("anchor recovery partitions non-anchor fields, anchor sources, and terminal phase races", async () => {
   const { familyId, familyRef, childId } = await fixture("anchor-terminal-partition");
   const memberRef = familyRef.collection("members").doc(childId);
@@ -1207,10 +1253,18 @@ test("anchor recovery partitions non-anchor fields, anchor sources, and terminal
     DATABASE_ID, familyId, childId, before, { ...before, name: "Renamed", gender: "female" }, id("non-anchor"),
   )).state, "ignored");
 
+  for (const [field, patch] of [
+    ["is_born", { is_born: false }],
+    ["anchors", { anchors: [{ kind: "due_date", member_id: childId, date: "2019-02-01" }] }],
+  ]) {
+    assert.equal((await recalculateMemberAnchors(
+      DATABASE_ID, familyId, childId, before, { ...before, ...patch }, id(`anchor-ignored-${field}`),
+    )).state, "ignored", field);
+  }
   for (const [field, patch, kind] of [
-    ["birth_date", { birth_date: Timestamp.fromDate(new Date("2019-01-01T00:00:00Z")) }, "birth_date"],
-    ["is_born", { is_born: false }, "birth_date"],
-    ["anchors", { anchors: [{ kind: "due_date", member_id: childId, date: "2019-02-01" }] }, "due_date"],
+    ["birth_date", {
+      birth_date: Timestamp.fromDate(new Date("2019-01-01T12:00:00Z")), birth_civil_date: "2019-01-01",
+    }, "birth_date"],
   ]) {
     const todoId = id(`anchor-source-${field}`);
     await seedTodo(familyRef, todoId, {
@@ -1224,9 +1278,7 @@ test("anchor recovery partitions non-anchor fields, anchor sources, and terminal
       result = await resumeAnchorRecalculation(DATABASE_ID, familyId, result.operationId);
     }
     assert.equal(result.state, "completed");
-    const expectedWindowStart = field === "anchors" ? "2019-02-02"
-      : (field === "birth_date" ? "2019-01-02" : "2018-01-02");
-    assert.equal((await read(familyRef.collection("todos").doc(todoId))).window_start, expectedWindowStart);
+    assert.equal((await read(familyRef.collection("todos").doc(todoId))).window_start, "2019-01-02");
     await memberRef.set(before);
   }
 
@@ -1264,7 +1316,9 @@ test("anchor recovery partitions non-anchor fields, anchor sources, and terminal
       }
       await batch.commit();
     }
-    const changed = { ...before, birth_date: Timestamp.fromDate(new Date("2019-03-01T00:00:00Z")) };
+    const changed = {
+      ...before, birth_date: Timestamp.fromDate(new Date("2019-03-01T12:00:00Z")), birth_civil_date: "2019-03-01",
+    };
     await memberRef.set(changed);
     let stop = true;
     setAnchorRecalculationHooks({

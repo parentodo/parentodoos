@@ -125,7 +125,7 @@ struct TodoMutationReadinessTests {
             // before the readiness check this suite covers.
             FamilyMemberInfo(
                 id: "child-1", name: "Child", role: MemberRole.child.rawValue, gender: "Boy",
-                isBorn: true, birthDate: Date.fromISODateString("2026-01-15")
+                isBorn: true, birthDate: Date.fromISODateString("2026-01-15"), birthCivilDate: "2026-01-15"
             )
         ]
         let creates = (1...2).map { index in

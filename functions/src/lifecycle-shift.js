@@ -1,9 +1,11 @@
 const {
   addCalendarComponents,
+  civilNoon,
   componentsValue,
   isoDateString,
   isStrictCivilDate,
   resolveWindow,
+  shiftInclusiveEnd,
 } = require("./lifecycle-dates");
 const { toDate } = require("./lifecycle-retention");
 
@@ -38,10 +40,11 @@ function shiftedIntentForExisting(existingIntent, delta) {
     if (!isStrictCivilDate(intent.start) || !isStrictCivilDate(intent.end)) {
       throw new Error("invalid_existing_civil_date");
     }
+    const start = addCalendarComponents(civilNoon(intent.start), delta);
     return {
       kind: "pinned",
-      start: isoDateString(addCalendarComponents(new Date(`${intent.start}T12:00:00.000Z`), delta)),
-      end: isoDateString(addCalendarComponents(new Date(`${intent.end}T12:00:00.000Z`), delta)),
+      start: isoDateString(start),
+      end: isoDateString(shiftInclusiveEnd(civilNoon(intent.end), delta, start)),
       precision: intent.precision || "day",
     };
   }
@@ -62,12 +65,8 @@ function sortChainCandidates(candidates = []) {
     || codepoint(String(a.id), String(b.id)));
 }
 
-function civilDate(value) {
-  return new Date(`${value}T12:00:00.000Z`);
-}
-
 function daysBetweenCivilDates(from, to) {
-  return Math.round((civilDate(to).getTime() - civilDate(from).getTime()) / 86400000);
+  return Math.round((civilNoon(to).getTime() - civilNoon(from).getTime()) / 86400000);
 }
 
 function replayGuideWindow(todo, offset, anchorDates) {
@@ -78,9 +77,21 @@ function replayGuideWindow(todo, offset, anchorDates) {
   return resolveWindow(anchorDate, todo.schedule_rule, offset);
 }
 
-function missingAnchorTodoIds(lookups = [], anchorDates = {}) {
-  return lookups.filter((lookup) => !anchorDates[lookup.todoId])
-    .map((lookup) => lookup.todoId)
+// Only a window the anchor replay produced is replayed again. One stored under the base-month target alignment
+// or from a pre-civil anchor does not reproduce, so it moves from where it is. A pinned bridge measures its offset
+// from the replay baseline, so it always replays.
+function replaysStoredWindow(todo, anchors) {
+  if (todo.shift_intent?.kind === "pinned") return true;
+  const stored = todo.shift_intent?.kind === "relativeOffset" ? todo.shift_intent.offset || {} : {};
+  return replayGuideWindow(todo, stored, anchors)?.window_start === todo.window_start;
+}
+
+// ADR 0002: a Guide Todo whose anchor is not known yet (no subscription anchor, no birth_civil_date) shifts from
+// its stored window as it did before anchors were stored. Only a subscription the anchor backfill could not
+// reconcile is held back.
+function anchorConflictTodoIds(todos = [], subscriptionsById = new Map()) {
+  return todos.filter((todo) => subscriptionsById.get(todo.subscription_id)?.anchor_backfill === "conflict")
+    .map((todo) => todo.id)
     .sort();
 }
 
@@ -183,7 +194,8 @@ function planChainShiftCommit({
   const updates = authoritative.map((todo) => {
     const currentStart = dateFromWindowStart(todo);
     const currentEnd = todo.window_end ? new Date(`${todo.window_end}T12:00:00.000Z`) : currentStart;
-    if (!currentStart || !currentEnd || !isStrictCivilDate(todo.window_start) || !isStrictCivilDate(todo.window_end)) {
+    if (!currentStart || !currentEnd || !isStrictCivilDate(todo.window_start) || !isStrictCivilDate(todo.window_end)
+      || currentEnd < currentStart) {
       throw new Error("invalid_existing_civil_date");
     }
     let start = currentStart;
@@ -193,7 +205,7 @@ function planChainShiftCommit({
       end = new Date(`${chainIntent.window_end}T12:00:00.000Z`);
     } else if (chainIntent.kind === "relativeOffset") {
       start = addCalendarComponents(currentStart, chainIntent.offset);
-      end = addCalendarComponents(currentEnd, chainIntent.offset);
+      end = shiftInclusiveEnd(currentEnd, chainIntent.offset, start);
     }
     let resultingIntent = chainIntent;
     if (chainIntent.kind === "pinned") {
@@ -237,11 +249,11 @@ function planChainShiftCommit({
         const baseline = replayGuideWindow(todo, {}, anchors);
         nextOffset = addShiftOffsets({}, { day: daysBetweenCivilDates(baseline.window_start, isoDateString(start)) });
       }
-      const replayed = replayGuideWindow(todo, nextOffset, anchors);
+      const replayed = replaysStoredWindow(todo, anchors) ? replayGuideWindow(todo, nextOffset, anchors) : null;
       resultingIntent = { kind: "relativeOffset", offset: nextOffset };
       if (replayed) {
-        start = civilDate(replayed.window_start);
-        end = civilDate(replayed.window_end);
+        start = civilNoon(replayed.window_start);
+        end = civilNoon(replayed.window_end);
       }
     }
     return {
@@ -289,5 +301,5 @@ module.exports = {
   validateChainIntent,
   planChainShiftCommit,
   chainShiftConflictResult,
-  missingAnchorTodoIds,
+  anchorConflictTodoIds,
 };

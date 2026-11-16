@@ -19,7 +19,13 @@ enum ScheduleShiftReplay {
                 dueAt: nil
             )
         }
-        let end = rule.windowDuration?.dateComponents.map { addCalendar(base, $0) } ?? base
+        let end = rule.windowDuration?.dateComponents.map {
+            ScheduleResolver.lastCoveredDay(
+                start: base,
+                pastEnd: addCalendar(base, $0),
+                calendar: CivilDatePolicy.calendar
+            )
+        } ?? base
         return ResolvedWindow(
             windowStart: CivilDatePolicy.format(base),
             windowEnd: CivilDatePolicy.format(end),
@@ -50,38 +56,18 @@ enum ScheduleShiftReplay {
         return calendar.date(byAdding: .day, value: extra, to: clampedDate) ?? clampedDate
     }
 
+    private static let alignmentCalendar: Calendar = {
+        var calendar = CivilDatePolicy.calendar
+        calendar.firstWeekday = 2
+        return calendar
+    }()
+
     private static func alignedBase(anchor: Date, rule: ScheduleRule) -> Date {
-        var base = addCalendar(anchor, rule.distance)
-        guard let target = rule.target else { return base }
-        let month = target.month ?? 0
-        let day = target.day ?? 0
-        let weekOfMonth = target.weekOfMonth ?? 0
-        if month > 0 { base = setMonth(base, month - 1) }
-        if day > 0 { base = setDay(base, day) }
-        if weekOfMonth > 0 { base = setDay(base, 1 + (weekOfMonth - 1) * 7) }
-        return base
-    }
-
-    private static func setMonth(_ date: Date, _ monthIndex: Int) -> Date {
-        let calendar = CivilDatePolicy.calendar
-        let day = calendar.component(.day, from: date)
-        guard let first = calendar.date(from: DateComponents(
-            year: calendar.component(.year, from: date),
-            month: monthIndex + 1,
-            day: 1,
-            hour: 12
-        )) else { return date }
-        return calendar.date(byAdding: .day, value: day - 1, to: first) ?? date
-    }
-
-    private static func setDay(_ date: Date, _ day: Int) -> Date {
-        let calendar = CivilDatePolicy.calendar
-        guard let first = calendar.date(from: DateComponents(
-            year: calendar.component(.year, from: date),
-            month: calendar.component(.month, from: date),
-            day: 1,
-            hour: 12
-        )) else { return date }
-        return calendar.date(byAdding: .day, value: day - 1, to: first) ?? date
+        let aligned = ScheduleResolver.alignedStart(
+            from: addCalendar(anchor, rule.distance),
+            target: rule.target,
+            calendar: alignmentCalendar
+        )
+        return alignmentCalendar.date(bySettingHour: 12, minute: 0, second: 0, of: aligned) ?? aligned
     }
 }

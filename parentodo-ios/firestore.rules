@@ -514,10 +514,36 @@ service cloud.firestore {
         );
     }
 
+    function validGuideAnchor(anchor, kind) {
+      return anchor is map
+        && anchor.kind == kind
+        && validStrictCivilDate(anchor.date)
+        && (kind == 'school_entry_date'
+          ? anchor.keys().hasOnly(['kind', 'date', 'school_system', 'entry_year'])
+            && anchor.keys().hasAll(['kind', 'date', 'school_system', 'entry_year'])
+            && validSchoolEntryAnchorDate(anchor)
+          : anchor.keys().hasOnly(['kind', 'date']));
+    }
+
+    function validSchoolEntryAnchorDate(anchor) {
+      let parts = anchor.date.split('-');
+      let system = anchor.school_system;
+      return system is map
+        && system.keys().hasOnly(['entry_month', 'entry_day', 'birth_year_offset'])
+        && system.keys().hasAll(['entry_month', 'entry_day', 'birth_year_offset'])
+        && system.entry_month is int
+        && system.entry_day is int
+        && system.birth_year_offset is int
+        && anchor.entry_year is int
+        && int(parts[0]) == anchor.entry_year
+        && int(parts[1]) == system.entry_month
+        && int(parts[2]) == system.entry_day;
+    }
+
     function validGuideSubscription(data) {
       return data.keys().hasOnly([
           'guide_id', 'guide_document_id',
-          'subject_kind', 'subject_member_id', 'anchor_ref', 'guide_version',
+          'subject_kind', 'subject_member_id', 'anchor_ref', 'anchor', 'guide_version',
           'subscribed_at', 'unsubscribed_at', 'pending_upgrade_to', 'approved_at',
           'created_at', 'updated_at'
         ])
@@ -530,6 +556,7 @@ service cloud.firestore {
         && data.subject_member_id is string
         && data.anchor_ref.owner_member_id == data.subject_member_id
         && data.anchor_ref.kind in ['birth_date', 'due_date', 'school_entry_date', 'wedding_date']
+        && (!('anchor' in data) || validGuideAnchor(data.anchor, data.anchor_ref.kind))
         && data.guide_version is int
         && data.guide_version > 0
         && data.subscribed_at is timestamp
@@ -728,7 +755,7 @@ service cloud.firestore {
 
     function validGuideCreateOperationPayload(familyId, payload) {
       return payload.keys().hasOnly([
-          'guide_id', 'guide_version', 'subject_member_id', 'anchor_date',
+          'guide_id', 'guide_version', 'subject_member_id', 'anchor_date', 'anchor',
           'subscription_id', 'activity_id', 'todo_creates'
         ])
         && payload.keys().hasAll([
@@ -752,7 +779,9 @@ service cloud.firestore {
         && payload.todo_creates[0].subscription_id == payload.subscription_id
         && payload.todo_creates[0].guide_version == payload.guide_version
         && payload.todo_creates[0].subject_member_id == payload.subject_member_id
-        && payload.todo_creates[0].anchor_ref.owner_member_id == payload.subject_member_id;
+        && payload.todo_creates[0].anchor_ref.owner_member_id == payload.subject_member_id
+        // Firestore Rules evaluate at most 1,000 expressions per request; validGuideAnchor runs on the subscription create instead.
+        && (!('anchor' in payload) || payload.anchor is map);
     }
 
     function validStatusTransitionOperationPayload(familyId, payload, actorMemberId) {
@@ -1034,12 +1063,13 @@ service cloud.firestore {
 
     function validMember(data) {
       return data.keys().hasOnly([
-          'name', 'role', 'gender', 'birth_date', 'is_born', 'anchors', 'user_id',
+          'name', 'role', 'gender', 'birth_date', 'birth_civil_date', 'is_born', 'anchors', 'user_id',
           'archived_at', 'archived_by', 'deletion_reason',
           'deleted_at', 'scheduled_hard_delete_at',
           'created_at', 'updated_at'
         ])
         && data.keys().hasAll(['name', 'role'])
+        && validOptionalCivilDate(data, 'birth_civil_date')
         && data.role in ['parent', 'child', 'extended']
         && (!(('archived_at' in data) && data.archived_at != null) || data.archived_by is string)
         && (!(('deleted_at' in data) && data.deleted_at != null) || data.scheduled_hard_delete_at != null);
@@ -1047,8 +1077,16 @@ service cloud.firestore {
     function validMemberSafeUpdate() {
       return validMember(request.resource.data)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name', 'gender', 'birth_date', 'is_born', 'anchors', 'updated_at'
-        ]);
+          'name', 'gender', 'birth_date', 'birth_civil_date', 'is_born', 'anchors', 'updated_at'
+        ])
+        && keepsBirthCivilDateUnlessBirthDateChanges();
+    }
+
+    function keepsBirthCivilDateUnlessBirthDateChanges() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return !changed.hasAny(['birth_civil_date'])
+        || resource.data.get('birth_civil_date', null) == null
+        || changed.hasAny(['birth_date']);
     }
 
     function validFamilyCreate(familyId, data) {
@@ -1082,8 +1120,9 @@ service cloud.firestore {
     function validBootstrapParentAfter(familyId) {
       return existsAfter(memberPath(familyId, request.auth.uid))
         && memberAfterData(familyId, request.auth.uid).keys().hasOnly([
-          'name', 'gender', 'birth_date', 'role', 'user_id', 'created_at', 'updated_at'
+          'name', 'gender', 'birth_date', 'birth_civil_date', 'role', 'user_id', 'created_at', 'updated_at'
         ])
+        && validOptionalCivilDate(memberAfterData(familyId, request.auth.uid), 'birth_civil_date')
         && memberAfterData(familyId, request.auth.uid).name is string
         && memberAfterData(familyId, request.auth.uid).gender is string
         && (
@@ -1116,8 +1155,9 @@ service cloud.firestore {
         && memberId == request.auth.uid
         && validBootstrapFamilyAfter(familyId)
         && request.resource.data.keys().hasOnly([
-          'name', 'gender', 'birth_date', 'role', 'user_id', 'created_at', 'updated_at'
+          'name', 'gender', 'birth_date', 'birth_civil_date', 'role', 'user_id', 'created_at', 'updated_at'
         ])
+        && validOptionalCivilDate(request.resource.data, 'birth_civil_date')
         && request.resource.data.name is string
         && request.resource.data.gender is string
         && (request.resource.data.birth_date == null || request.resource.data.birth_date is timestamp)
@@ -1132,9 +1172,10 @@ service cloud.firestore {
         && memberId != request.auth.uid
         && validBootstrapFamilyAfter(familyId)
         && request.resource.data.keys().hasOnly([
-          'name', 'gender', 'birth_date', 'is_born', 'role',
+          'name', 'gender', 'birth_date', 'birth_civil_date', 'is_born', 'role',
           'user_id', 'created_at', 'updated_at'
         ])
+        && validOptionalCivilDate(request.resource.data, 'birth_civil_date')
         && request.resource.data.name is string
         && request.resource.data.gender is string
         && request.resource.data.birth_date is timestamp

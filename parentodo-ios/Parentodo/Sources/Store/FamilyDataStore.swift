@@ -9,6 +9,7 @@ struct FamilyMemberInfo: Identifiable, Sendable {
     let gender: String
     let isBorn: Bool
     let birthDate: Date?
+    let birthCivilDate: String?
     let anchors: [MemberAnchor]
     let archivedAt: Date?
     let archivedBy: String?
@@ -24,6 +25,7 @@ struct FamilyMemberInfo: Identifiable, Sendable {
         gender: String,
         isBorn: Bool,
         birthDate: Date?,
+        birthCivilDate: String? = nil,
         anchors: [MemberAnchor] = [],
         archivedAt: Date? = nil,
         archivedBy: String? = nil,
@@ -38,6 +40,7 @@ struct FamilyMemberInfo: Identifiable, Sendable {
         self.gender = gender
         self.isBorn = isBorn
         self.birthDate = birthDate
+        self.birthCivilDate = birthCivilDate
         self.anchors = anchors
         self.archivedAt = archivedAt
         self.archivedBy = archivedBy

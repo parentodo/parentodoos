@@ -1,5 +1,5 @@
-const { planChainShiftCommit, selectShiftScope, scopedRevisions, sortChainCandidates, validateChainIntent, validateShiftMode, missingAnchorTodoIds } = require("./lifecycle-shift");
-const { resolveMemberAnchorDate } = require("./lifecycle-dates");
+const { planChainShiftCommit, selectShiftScope, scopedRevisions, sortChainCandidates, validateChainIntent, validateShiftMode, anchorConflictTodoIds } = require("./lifecycle-shift");
+const { guideAnchorDatesForTodos, todoAnchorOwner } = require("./lifecycle-dates");
 const {
   dbFor,
   dataWithId,
@@ -167,28 +167,23 @@ async function commitChainShift(
       mode,
     });
     if (!scope.ok) throw new Error(scope.reason);
-    const anchorDates = {};
-    const anchorLookups = scope.beforeTodos
-      .filter((todo) => todo.schedule_rule && todo.anchor_ref)
-      .map((todo) => {
-        const memberId = todo.anchor_ref.owner_member_id || todo.anchor_ref.member_id;
-        return memberId ? { todoId: todo.id, memberId, kind: todo.anchor_ref.kind } : null;
-      })
-      .filter(Boolean);
-    if (anchorLookups.length) {
-      const memberIds = [...new Set(anchorLookups.map((row) => row.memberId))];
-      const memberSnaps = await transaction.getAll(...memberIds.map((id) =>
-        scopedFamilyRef.collection("members").doc(id)));
-      const memberById = new Map(memberIds.map((id, index) => [id, memberSnaps[index]]));
-      for (const lookup of anchorLookups) {
-        const snap = memberById.get(lookup.memberId);
-        if (!snap.exists) continue;
-        const date = resolveMemberAnchorDate(snap.data(), lookup.kind, lookup.memberId);
-        if (date) anchorDates[lookup.todoId] = date;
-      }
-      if (missingAnchorTodoIds(anchorLookups, anchorDates).length) {
-        throw new Error("incomplete_guide_anchor");
-      }
+    let anchorDates = {};
+    const anchorTodos = scope.beforeTodos.filter((todo) => todo.schedule_rule && todo.anchor_ref && todoAnchorOwner(todo));
+    if (anchorTodos.length) {
+      const memberIds = [...new Set(anchorTodos.map(todoAnchorOwner))];
+      const subscriptionIds = [...new Set(anchorTodos.map((todo) => todo.subscription_id).filter(Boolean))];
+      const snaps = await transaction.getAll(
+        ...memberIds.map((id) => scopedFamilyRef.collection("members").doc(id)),
+        ...subscriptionIds.map((id) => scopedFamilyRef.collection("guideSubscriptions").doc(id)),
+      );
+      const dataAt = (index) => (snaps[index].exists ? snaps[index].data() : null);
+      const subscriptionsById = new Map(subscriptionIds.map((id, index) => [id, dataAt(memberIds.length + index)]));
+      if (anchorConflictTodoIds(anchorTodos, subscriptionsById).length) throw new Error("guide_anchor_conflict");
+      anchorDates = guideAnchorDatesForTodos({
+        todos: anchorTodos,
+        membersById: new Map(memberIds.map((id, index) => [id, dataAt(index)])),
+        subscriptionsById,
+      });
     }
     const result = planChainShiftCommit({
       beforeTodos: scope.beforeTodos,

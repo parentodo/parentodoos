@@ -116,7 +116,8 @@ enum ScheduleResolver {
                     calendar: CivilDatePolicy.calendar
                   ),
                   let shiftedEnd = offset.applyingAsSingleTodoOffset(
-                    to: end,
+                    toWindowEnd: end,
+                    shiftedStart: shiftedStart,
                     calendar: CivilDatePolicy.calendar
                   ) else {
                 return window

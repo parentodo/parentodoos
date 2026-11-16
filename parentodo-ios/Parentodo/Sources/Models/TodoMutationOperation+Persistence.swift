@@ -49,6 +49,7 @@ struct TodoGuideCreatePayload: Codable, Equatable, Sendable {
     let subscriptionId: String
     let activityId: String
     let todoCreates: [TodoGuideTodoCreate]
+    var anchor: GuideAnchor?
 
     var todos: [Todo] { todoCreates.map(\.todo) }
 

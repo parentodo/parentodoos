@@ -81,6 +81,7 @@ protocol FamilyRepositoryProtocol: Sendable {
         birthDate: Date,
         anchors: [MemberAnchor]
     ) async throws
+    func backfillMemberBirthCivilDate(familyId: String, memberId: String, civilDate: String) async throws -> Bool
 }
 
 extension FamilyRepositoryProtocol {
@@ -94,6 +95,14 @@ extension FamilyRepositoryProtocol {
             domain: "FamilyRepository",
             code: 2,
             userInfo: [NSLocalizedDescriptionKey: "This repository cannot correct a birth date."]
+        )
+    }
+
+    func backfillMemberBirthCivilDate(familyId: String, memberId: String, civilDate: String) async throws -> Bool {
+        throw NSError(
+            domain: "FamilyRepository",
+            code: 3,
+            userInfo: [NSLocalizedDescriptionKey: "This repository cannot backfill a civil birth date."]
         )
     }
 }
@@ -122,14 +131,45 @@ extension FamilyRepository {
             .updateData(update)
     }
 
+    func backfillMemberBirthCivilDate(familyId: String, memberId: String, civilDate: String) async throws -> Bool {
+        let memberRef = db.collection("family").document(familyId)
+            .collection("members").document(memberId)
+        let written = try await db.runTransaction(
+            Self.makeBirthCivilDateBackfillBlock(memberRef: memberRef, civilDate: civilDate)
+        )
+        return written as? Bool ?? false
+    }
+
+    nonisolated static func makeBirthCivilDateBackfillBlock(
+        memberRef: DocumentReference,
+        civilDate: String
+    ) -> (Transaction, NSErrorPointer) -> sending Any? {
+        { [memberRef, civilDate] transaction, errorPointer -> sending Any? in
+            do {
+                let snapshot = try transaction.getDocument(memberRef)
+                guard snapshot.exists, !(snapshot.get("birth_civil_date") is String) else { return false }
+                transaction.updateData([
+                    "birth_civil_date": civilDate,
+                    "updated_at": FieldValue.serverTimestamp()
+                ], forDocument: memberRef)
+                return true
+            } catch {
+                errorPointer?.pointee = error as NSError
+                return nil
+            }
+        }
+    }
+
     static func memberBirthDateUpdate(
         birthDate: Date,
         anchors: [MemberAnchor],
         memberId: String
     ) -> [String: Any] {
         let corrected = anchorsReplacingBirthDate(anchors, memberId: memberId, birthDate: birthDate)
+        let birth = MemberBirthDate.fields(pickedDate: birthDate)
         return [
-            "birth_date": Timestamp(date: birthDate),
+            "birth_date": Timestamp(date: birth.timestamp),
+            "birth_civil_date": birth.civilDate,
             "anchors": corrected.map { anchor -> [String: Any] in
                 [
                     "member_id": anchor.memberId,

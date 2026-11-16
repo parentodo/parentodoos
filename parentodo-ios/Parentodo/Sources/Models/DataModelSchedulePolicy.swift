@@ -177,6 +177,17 @@ extension DateComponents {
         return calendar.date(byAdding: self, to: date)
     }
 
+    func applyingAsSingleTodoOffset(
+        toWindowEnd end: Date,
+        shiftedStart: Date,
+        calendar: Calendar = CivilDatePolicy.calendar
+    ) -> Date? {
+        guard let dayAfter = calendar.date(byAdding: .day, value: 1, to: end),
+              let shifted = applyingAsSingleTodoOffset(to: dayAfter, calendar: calendar),
+              let last = calendar.date(byAdding: .day, value: -1, to: shifted) else { return nil }
+        return max(last, shiftedStart)
+    }
+
     private func combined(_ lhs: Int?, _ rhs: Int?) -> Int? {
         let value = (lhs ?? 0) + (rhs ?? 0)
         return value == 0 ? nil : value
@@ -188,12 +199,6 @@ extension ShiftIntent {
 }
 
 extension ScheduleShiftService {
-    static func missingAnchorTodoIds(in todos: [Todo], anchorDates: [String: Date]) -> [String] {
-        todos
-            .filter { $0.scheduleRule != nil && $0.anchorRef != nil && anchorDates[$0.id] == nil }
-            .map(\.id)
-    }
-
     static func shiftSoloIntent(
         for todo: Todo,
         offset: DateComponents,
@@ -211,18 +216,39 @@ extension ScheduleShiftService {
 
     static func applyShiftWindow(
         _ todo: inout Todo,
+        storedIntent: ShiftIntent?,
         intent: ShiftIntent,
         offset: DateComponents,
         anchorDates: [String: Date]
     ) throws {
         if case .relativeOffset(let components) = intent,
+           replaysStoredWindow(todo, storedIntent: storedIntent, anchorDates: anchorDates),
            let window = shiftWindowFromAnchor(todo: todo, offset: components, anchorDates: anchorDates) {
             todo.windowStart = window.windowStart
             todo.windowEnd = window.windowEnd
             return
         }
-        todo.windowStart = try addOffset(offset, to: todo.windowStart, field: "windowStart")
-        todo.windowEnd = try addOffset(offset, to: todo.windowEnd, field: "windowEnd")
+        let shiftedStart = try addOffset(offset, to: todo.windowStart, field: "windowStart")
+        todo.windowEnd = try addOffset(offset, toWindowEnd: todo.windowEnd, shiftedStart: shiftedStart)
+        todo.windowStart = shiftedStart
+    }
+
+    /// Mirrors functions/src/lifecycle-shift.js replaysStoredWindow: only a window the anchor replay produced is
+    /// replayed again. One stored under the base-month target alignment or from a pre-civil anchor moves from where
+    /// it is. A pinned bridge measures its offset from the replay baseline, so it always replays.
+    private static func replaysStoredWindow(
+        _ todo: Todo,
+        storedIntent: ShiftIntent?,
+        anchorDates: [String: Date]
+    ) -> Bool {
+        let stored: DateComponents
+        switch storedIntent ?? .unchanged {
+        case .pinned: return true
+        case .unchanged: stored = DateComponents()
+        case .relativeOffset(let components): stored = components
+        }
+        return shiftWindowFromAnchor(todo: todo, offset: stored, anchorDates: anchorDates)?.windowStart
+            == todo.windowStart
     }
 
     private static func relativeIntentFromAnchor(
@@ -275,7 +301,11 @@ extension ScheduleShiftService {
         guard let startBase = CivilDatePolicy.parse(baseline.windowStart),
               let endBase = CivilDatePolicy.parse(baseline.windowEnd),
               let start = offset.applyingAsSingleTodoOffset(to: startBase, calendar: calendar),
-              let end = offset.applyingAsSingleTodoOffset(to: endBase, calendar: calendar) else {
+              let end = offset.applyingAsSingleTodoOffset(
+                toWindowEnd: endBase,
+                shiftedStart: start,
+                calendar: calendar
+              ) else {
             return nil
         }
         return ResolvedWindow(

@@ -41,18 +41,50 @@ function resolveMonthPortion(baseDate, portion) {
   return [baseDate, baseDate];
 }
 
+function utcNoon(year, monthIndex, day) {
+  return new Date(Date.UTC(year, monthIndex, day, 12));
+}
+
+// Foundation's .nextTime policy: a target day the month lacks resolves to the next month's 1st.
+function nextMatchingDay(baseDate, day, month) {
+  for (let offset = -1; offset < 30; offset += 1) {
+    const first = utcNoon(baseDate.getUTCFullYear(), baseDate.getUTCMonth() + offset, 1);
+    if (month > 0 && first.getUTCMonth() !== month - 1) continue;
+    const lastDay = utcNoon(first.getUTCFullYear(), first.getUTCMonth() + 1, 0).getUTCDate();
+    let candidate = first;
+    if (day > 0) {
+      candidate = day <= lastDay
+        ? utcNoon(first.getUTCFullYear(), first.getUTCMonth(), day)
+        : utcNoon(first.getUTCFullYear(), first.getUTCMonth() + 1, 1);
+    }
+    if (candidate >= baseDate) return candidate;
+  }
+  return baseDate;
+}
+
+function secondWeekStartDay(first) {
+  return 1 + ((8 - first.getUTCDay()) % 7 || 7);
+}
+
+function nextWeekOfMonthStart(baseDate, weekOfMonth) {
+  for (let offset = 0; offset < 24; offset += 1) {
+    const first = utcNoon(baseDate.getUTCFullYear(), baseDate.getUTCMonth() + offset, 1);
+    const start = weekOfMonth === 1
+      ? first
+      : utcNoon(first.getUTCFullYear(), first.getUTCMonth(), secondWeekStartDay(first) + (weekOfMonth - 2) * 7);
+    if (start.getUTCMonth() === first.getUTCMonth() && start >= baseDate) return start;
+  }
+  return baseDate;
+}
+
 function alignTarget(baseDate, target) {
   if (!target || typeof target !== "object") return baseDate;
   const month = componentsValue(target, "month");
   const day = componentsValue(target, "day");
   const weekOfMonth = componentsValue(target, "weekOfMonth", "week_of_month");
-  const next = new Date(baseDate.getTime());
-  if (month > 0) next.setUTCMonth(month - 1);
-  if (day > 0) next.setUTCDate(day);
-  if (weekOfMonth > 0) {
-    next.setUTCDate(1 + (weekOfMonth - 1) * 7);
-  }
-  return next;
+  if (weekOfMonth > 0) return nextWeekOfMonthStart(baseDate, weekOfMonth);
+  if (month > 0 || day > 0) return nextMatchingDay(baseDate, day, month);
+  return baseDate;
 }
 
 function precisionForWindowDuration(windowDuration) {
@@ -65,6 +97,15 @@ function precisionForWindowDuration(windowDuration) {
   const days = componentsValue(windowDuration, "day");
   if (weeks > 0 || days === 7) return "week";
   return days > 0 ? "period" : "day";
+}
+
+function civilNoon(value) {
+  return new Date(`${value}T12:00:00.000Z`);
+}
+
+function shiftInclusiveEnd(end, offset, shiftedStart) {
+  const shifted = addDays(addCalendarComponents(addDays(end, 1), offset), -1);
+  return shifted < shiftedStart ? shiftedStart : shifted;
 }
 
 function resolveWindow(anchorDate, scheduleRule, deltaDays = 0) {
@@ -87,13 +128,13 @@ function resolveWindow(anchorDate, scheduleRule, deltaDays = 0) {
       end = addDays(end, dayShift);
     }
   } else {
-    if (duration && typeof duration === "object") {
-      end = addComponents(base, duration);
-    }
+    let pastEnd = duration && typeof duration === "object" ? addComponents(base, duration) : null;
     if (deltaDays) {
-      start = typeof deltaDays === "object" ? addCalendarComponents(start, deltaDays) : addDays(start, deltaDays);
-      end = typeof deltaDays === "object" ? addCalendarComponents(end, deltaDays) : addDays(end, deltaDays);
+      const shift = (date) => (typeof deltaDays === "object" ? addCalendarComponents(date, deltaDays) : addDays(date, deltaDays));
+      start = shift(start);
+      pastEnd = pastEnd && shift(pastEnd);
     }
+    end = pastEnd && pastEnd > start ? addDays(pastEnd, -1) : start;
   }
   return {
     window_start: isoDateString(start),
@@ -102,25 +143,74 @@ function resolveWindow(anchorDate, scheduleRule, deltaDays = 0) {
   };
 }
 
-function anchorFromAnchors(member, kind, memberId) {
-  const anchors = Array.isArray(member.anchors) ? member.anchors : [];
-  const row = anchors.find((anchor) => anchor && anchor.kind === kind && (!anchor.member_id || anchor.member_id === memberId));
-  return row ? toDate(row.date) : null;
+const MEMBER_BIRTH_KINDS = new Set(["birth_date", "due_date"]);
+
+function todoAnchorOwner(todo) {
+  return todo.anchor_ref?.owner_member_id || todo.anchor_ref?.member_id || null;
 }
 
-function resolveMemberAnchorDate(member, kind, memberId) {
-  const explicit = anchorFromAnchors(member, kind, memberId);
-  if (kind === "birth_date") return toDate(member.birth_date) || explicit;
-  if (explicit) return explicit;
-  if (kind === "birth_date" || kind === "due_date") return toDate(member.birth_date);
-  if (kind === "school_entry_date") {
-    const schoolEntry = toDate(member.school_entry_date);
-    if (schoolEntry) return schoolEntry;
-    const birthDate = toDate(member.birth_date);
-    if (!birthDate) return null;
-    return new Date(Date.UTC(birthDate.getUTCFullYear() + 7, 2, 1, 12));
+function guideAnchorCivilDate({ kind, member, subscription }) {
+  if (MEMBER_BIRTH_KINDS.has(kind)) {
+    return isStrictCivilDate(member?.birth_civil_date) ? member.birth_civil_date : null;
   }
-  return null;
+  const anchor = subscription?.anchor;
+  if (!anchor || subscription.anchor_backfill === "conflict" || anchor.kind !== kind) return null;
+  return isStrictCivilDate(anchor.date) ? anchor.date : null;
+}
+
+function guideAnchorDatesForTodos({ todos, membersById, subscriptionsById }) {
+  const anchorDates = {};
+  for (const todo of todos) {
+    if (!todo.schedule_rule || !todo.anchor_ref) continue;
+    const civilDate = guideAnchorCivilDate({
+      kind: todo.anchor_ref.kind,
+      member: membersById.get(todoAnchorOwner(todo)),
+      subscription: subscriptionsById.get(todo.subscription_id),
+    });
+    if (civilDate) anchorDates[todo.id] = civilDate;
+  }
+  return anchorDates;
+}
+
+function subscriptionsWithGuideAnchor(subscriptions, membersById) {
+  return subscriptions.filter((subscription) => guideAnchorCivilDate({
+    kind: subscription.anchor_ref?.kind || "birth_date",
+    member: membersById.get(subscription.subject_member_id),
+    subscription,
+  }));
+}
+
+function memberAnchorRecalculationGate(beforeMember = {}, afterMember = {}) {
+  const civil = (member) => (isStrictCivilDate(member.birth_civil_date) ? member.birth_civil_date : null);
+  const beforeCivil = civil(beforeMember);
+  const afterCivil = civil(afterMember);
+  const birthDateChanged = JSON.stringify(canonicalAnchorValue(beforeMember.birth_date))
+    !== JSON.stringify(canonicalAnchorValue(afterMember.birth_date));
+  if (beforeCivil === afterCivil) {
+    if (!birthDateChanged) return { state: "ignored" };
+    return { state: "skipped", reason: afterCivil ? "birth_civil_date_stale" : "birth_civil_date_missing" };
+  }
+  if (!afterCivil) return { state: "skipped", reason: "birth_civil_date_missing" };
+  if (!beforeCivil && !birthDateChanged) return { state: "ignored", reason: "birth_civil_date_backfilled" };
+  return { state: "run" };
+}
+
+function shiftSchoolEntryAnchorByBirthYears(anchor, beforeCivil, afterCivil) {
+  if (!isStrictCivilDate(beforeCivil)) return null;
+  const years = Number(afterCivil.slice(0, 4)) - Number(beforeCivil.slice(0, 4));
+  if (!years) return null;
+  const entryYear = Number(anchor.date.slice(0, 4)) + years;
+  return { ...anchor, date: `${entryYear}${anchor.date.slice(4)}`, entry_year: entryYear };
+}
+
+function recalculatedSubscriptionAnchor(subscription, beforeMember = {}, afterMember = {}) {
+  const anchor = subscription?.anchor;
+  const afterCivil = afterMember.birth_civil_date;
+  if (!anchor || subscription.anchor_backfill === "conflict"
+    || !isStrictCivilDate(anchor.date) || !isStrictCivilDate(afterCivil)) return null;
+  if (MEMBER_BIRTH_KINDS.has(anchor.kind)) return anchor.date === afterCivil ? null : { ...anchor, date: afterCivil };
+  if (anchor.kind !== "school_entry_date") return null;
+  return shiftSchoolEntryAnchorByBirthYears(anchor, beforeMember.birth_civil_date, afterCivil);
 }
 
 function canonicalAnchorValue(value) {
@@ -175,6 +265,7 @@ function addCalendarComponents(date, components = {}) {
 
 
 module.exports = {
+  shiftInclusiveEnd,
   addCalendarComponents,
   componentsValue,
   addComponents,
@@ -184,8 +275,13 @@ module.exports = {
   alignTarget,
   precisionForWindowDuration,
   resolveWindow,
-  anchorFromAnchors,
-  resolveMemberAnchorDate,
+  civilNoon,
+  todoAnchorOwner,
+  guideAnchorCivilDate,
+  guideAnchorDatesForTodos,
+  subscriptionsWithGuideAnchor,
+  memberAnchorRecalculationGate,
+  recalculatedSubscriptionAnchor,
   canonicalAnchorValue,
   canonicalAnchorSource,
   anchorFingerprint,

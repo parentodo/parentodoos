@@ -3,7 +3,7 @@ const TERMINAL_OPERATION_RETENTION_DAYS = 7;
 const TERMINAL_OPERATION_STATES = new Set(["acknowledged", "rejected"]);
 const TERMINAL_OPERATION_CLEANUP_BATCH_LIMIT = 400;
 const ACTIVE_TODO_STATUSES = new Set(["pending", "done", "skipped"]);
-const ANCHOR_FIELDS = ["birth_date", "is_born", "anchors"];
+const ANCHOR_FIELDS = ["birth_date", "birth_civil_date"];
 const FAMILY_HARD_DELETE_SUBCOLLECTIONS = [
   "members",
   "todos",

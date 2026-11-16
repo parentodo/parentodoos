@@ -101,6 +101,24 @@ async function run(ctx) {
       )
     );
   }
+  const schoolAnchor = (overrides = {}) => map({
+    kind: s("school_entry_date"),
+    date: s("2031-09-01"),
+    school_system: map({ entry_month: i(9), entry_day: i(1), birth_year_offset: i(6) }),
+    entry_year: i(2031),
+    ...overrides,
+  });
+  const guideCreateWithAnchor = (anchor) => operationDoc("guideCreate", owner.localId, "parent-1", {
+    payload: map({ ...operationPayload("guideCreate").mapValue.fields, anchor }),
+  });
+  await expectAllowed("ADR 0002 guideCreate accepts a civil school-entry anchor", firestore(
+    "PATCH", `${root}/operations/guide-anchor-valid`, owner.idToken, guideCreateWithAnchor(schoolAnchor())
+  ));
+  await expectOperationDeniedWithoutTargetWrite(root, owner,
+    "ADR 0002 guideCreate rejects a non-map anchor",
+    "guide-anchor-non-map",
+    guideCreateWithAnchor(s("2031-09-01"))
+  );
   const statusTransitionPayload = (occurredOn, overrides = {}) => map({
     ...operationPayload("statusTransition", "parent-1").mapValue.fields,
     ...(occurredOn === undefined ? {} : { occurred_on: occurredOn }),

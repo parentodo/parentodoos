@@ -154,21 +154,6 @@ final class ScheduleShiftReplayPinTests: XCTestCase {
         XCTAssertEqual(second.shiftIntent, .relativeOffset(DateComponents()))
     }
 
-    func test_missingAnchorTodoIdsFlagsGuideTodosWithoutAnchors() {
-        let target = makeTodo(windowStart: "2026-01-31", windowEnd: "2026-01-31")
-
-        XCTAssertEqual(
-            ScheduleShiftService.missingAnchorTodoIds(in: [target], anchorDates: [:]),
-            [target.id]
-        )
-        XCTAssertTrue(
-            ScheduleShiftService.missingAnchorTodoIds(
-                in: [target],
-                anchorDates: [target.id: Date()]
-            ).isEmpty
-        )
-    }
-
     func test_targetRuleBaselineMatchesTheServer() throws {
         let anchor = try XCTUnwrap(CivilDatePolicy.parse("2016-06-15"))
         let rule = ScheduleRule(
@@ -178,7 +163,7 @@ final class ScheduleShiftReplayPinTests: XCTestCase {
         )
         let target = makeTodo(
             windowStart: "2024-06-10",
-            windowEnd: "2024-06-24",
+            windowEnd: "2024-06-23",
             rule: rule,
             precision: .week
         )
@@ -190,7 +175,7 @@ final class ScheduleShiftReplayPinTests: XCTestCase {
         )
 
         XCTAssertEqual(shifted.windowStart, "2024-07-10")
-        XCTAssertEqual(shifted.windowEnd, "2024-07-24")
+        XCTAssertEqual(shifted.windowEnd, "2024-07-23")
     }
 
     func test_baselineReadsTheAnchorInUTC() throws {

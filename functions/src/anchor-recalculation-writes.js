@@ -67,6 +67,13 @@ async function applyAnchorRecalculationChunk(databaseId, familyId, operationId, 
       transaction.getAll(...markerRefs),
       transaction.getAll(...todoRefs),
     ]);
+    const subscriptionIds = [...new Set(todoSnaps
+      .map((snap) => (snap.exists ? snap.data().subscription_id : null))
+      .filter(Boolean))];
+    const subscriptionSnaps = subscriptionIds.length
+      ? await transaction.getAll(...subscriptionIds.map((id) => familyRef.collection("guideSubscriptions").doc(id)))
+      : [];
+    const subscriptions = subscriptionSnaps.filter((snap) => snap.exists).map(dataWithId);
     transaction.update(operationRef, {
       lease: leaseFor(operationId, ANCHOR_RECALC_LEASE_OWNER, now, ANCHOR_RECALC_LEASE_MS),
     });
@@ -77,7 +84,7 @@ async function applyAnchorRecalculationChunk(databaseId, familyId, operationId, 
       const todoSnap = todoSnaps[index];
       const todo = todoSnap.exists ? dataWithId(todoSnap) : null;
       const update = todo
-        ? planMemberAnchorRecalculation({ todos: [todo] }, op.member_id, {}, member, now)[0] : null;
+        ? planMemberAnchorRecalculation({ todos: [todo], subscriptions }, op.member_id, member, now)[0] : null;
       const changedFields = update && Object.entries(update.fields)
         .some(([key, value]) => key !== "updated_at" && key !== "updated_by" && JSON.stringify(todo[key]) !== JSON.stringify(value));
       if (update && changedFields) { transaction.update(todoRefs[index], update.fields); changed += 1; } else if (update) noop += 1; else skipped += 1;

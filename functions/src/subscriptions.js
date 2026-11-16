@@ -1,4 +1,5 @@
-const { resolveMemberAnchorDate, resolveWindow } = require("./lifecycle");
+const { guideAnchorCivilDate, resolveWindow } = require("./lifecycle");
+const { civilNoon } = require("./lifecycle-dates");
 const { requireOperationId } = require("./chain-shift");
 const {
   dbFor,
@@ -21,13 +22,13 @@ function approvedGuideVersion(guide) {
   if (!Number.isInteger(version) || version < 1) throw new Error("guide_not_approved");
   return { version, hash: guide.active_hash ?? guide.hash ?? guide.guide_hash ?? null };
 }
-function canonicalGuideTodo({ item, guideId, subscriptionId, memberId, member, approved, now, actorMemberId }) {
+function canonicalGuideTodo({ item, guideId, subscriptionId, memberId, member, subscription, approved, now, actorMemberId }) {
   const scheduleRule = item.schedule_rule || item.scheduleRule;
   if (!item.id || !scheduleRule) throw new Error("guide_item_incomplete");
-  const anchorKind = item.anchor_ref?.kind || item.anchor_kind || "birth_date";
-  const anchorDate = resolveMemberAnchorDate(member, anchorKind, memberId);
-  if (!anchorDate) throw new Error("member_anchor_missing");
-  const window = resolveWindow(anchorDate, scheduleRule, 0);
+  const anchorKind = item.anchor_ref?.kind || item.anchor_kind || subscription?.anchor_ref?.kind || "birth_date";
+  const civilDate = guideAnchorCivilDate({ kind: anchorKind, member, subscription });
+  if (!civilDate) throw new Error("member_anchor_missing");
+  const window = resolveWindow(civilNoon(civilDate), scheduleRule, 0);
   const actor = actorMemberId || "system";
   return {
     guide_id: guideId, source_guide_id: guideId, subscription_id: subscriptionId,

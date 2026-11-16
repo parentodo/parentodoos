@@ -46,6 +46,7 @@ extension FamilyDataStore {
         activeGuides = data.guides
         supplementAvailableGuides()
         isLoaded = true
+        Task { [weak self] in await self?.backfillBirthCivilDates(familyId: familyId) }
     }
 
     private func startTodosListener(familyId: String, generation: Int) {

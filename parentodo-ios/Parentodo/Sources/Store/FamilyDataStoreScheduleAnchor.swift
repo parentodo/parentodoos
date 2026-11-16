@@ -2,28 +2,29 @@ import Foundation
 
 extension FamilyDataStore {
     func scheduleAnchorDates(for todos: [Todo]) -> [String: Date] {
+        let subscriptions = Dictionary(
+            activeGuides.flatMap(\.guideSubscriptions).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
         var result: [String: Date] = [:]
         for todo in todos {
-            guard let ref = todo.anchorRef, let date = scheduleAnchorDate(for: ref) else { continue }
+            guard let ref = todo.anchorRef,
+                  let date = GuideAnchorResolution.civilNoonAnchor(
+                    kind: ref.kind,
+                    birthCivilDate: members.first(where: { $0.id == ref.ownerMemberId })?.birthCivilDate,
+                    subscription: todo.subscriptionId.flatMap { subscriptions[$0] }
+                  ) else { continue }
             result[todo.id] = date
         }
         return result
     }
 
-    func scheduleAnchorDate(for ref: AnchorRef) -> Date? {
-        guard let member = members.first(where: { $0.id == ref.ownerMemberId }) else { return nil }
-        let explicit = member.anchors.first(where: {
-            $0.kind == ref.kind && ($0.memberId == ref.ownerMemberId || $0.memberId.isEmpty)
-        })?.date
-        switch ref.kind {
-        case .birthDate:
-            return member.birthDate ?? explicit
-        case .dueDate:
-            return explicit ?? member.birthDate
-        case .schoolEntryDate:
-            return explicit ?? member.birthDate.map { ScheduleResolver.resolveSchoolEntryDate(birthDate: $0) }
-        case .weddingDate:
-            return explicit
-        }
+    /// ADR 0002: a Guide Todo whose anchor is not known yet shifts from its stored window. Only a subscription the
+    /// anchor backfill could not reconcile is held back. Mirrors functions/src/lifecycle-shift.js anchorConflictTodoIds.
+    func anchorConflictTodoIds(in todos: [Todo]) -> [String] {
+        let conflicted = Set(
+            activeGuides.flatMap(\.guideSubscriptions).filter { $0.anchorBackfill == .conflict }.map(\.id)
+        )
+        return todos.filter { $0.subscriptionId.map(conflicted.contains) == true }.map(\.id)
     }
 }

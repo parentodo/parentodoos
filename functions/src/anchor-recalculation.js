@@ -13,8 +13,9 @@ const {
   planMemberAnchorRecalculation,
   isTerminalMember,
   terminalMemberReason,
-  anchorChanged,
   anchorFingerprint,
+  memberAnchorRecalculationGate,
+  recalculatedSubscriptionAnchor,
 } = require("./lifecycle");
 const {
   dbFor,
@@ -70,7 +71,12 @@ function anchorRecalcOperationId(databaseId, familyId, memberId, eventId, finger
 }
 
 async function recalculateMemberAnchors(databaseId, familyId, memberId, beforeMember, afterMember, eventId = "legacy", now = new Date()) {
-  if (isTerminalMember(afterMember) || !anchorChanged(beforeMember, afterMember)) return { state: "ignored" };
+  if (isTerminalMember(afterMember)) return { state: "ignored" };
+  const gate = memberAnchorRecalculationGate(beforeMember, afterMember);
+  if (gate.state !== "run") {
+    if (gate.reason) console.warn(JSON.stringify({ event: "anchor_recalculation_not_run", databaseId, familyId, memberId, ...gate }));
+    return gate;
+  }
   const db = dbFor(databaseId);
   const familyRef = db.collection("family").doc(familyId);
   const fingerprint = anchorFingerprint(afterMember);
@@ -79,12 +85,18 @@ async function recalculateMemberAnchors(databaseId, familyId, memberId, beforeMe
   await db.runTransaction(async (transaction) => {
     const existing = await transaction.get(operationRef);
     if (existing.exists) return;
+    const subscriptions = await transaction.get(familyRef.collection("guideSubscriptions")
+      .where("subject_member_id", "==", memberId));
     transaction.create(operationRef, {
       operation_id: operationId, type: ANCHOR_RECALC_TYPE, family_id: familyId, member_id: memberId,
       event_id: eventId, anchor_fingerprint: fingerprint, state: "generatingTargets", sealed: false,
       generation_cursor: null, targetCount: 0, cursor: 0, manifestDigest: digest([]),
       next_retry_at: now, lease: null, attempt: 0, created_at: now, updated_at: now,
     });
+    for (const subscription of subscriptions.docs) {
+      const anchor = recalculatedSubscriptionAnchor(subscription.data(), beforeMember, afterMember);
+      if (anchor) transaction.update(subscription.ref, { anchor, updated_at: now });
+    }
   });
   return runAnchorRecalculationPhase(db, operationRef, "generation", () => (
     resumeAnchorRecalculation(databaseId, familyId, operationId, now)

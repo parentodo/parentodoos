@@ -22,7 +22,7 @@ const {
   selectShiftScope,
   scopedRevisions,
   sortChainCandidates,
-  missingAnchorTodoIds,
+  anchorConflictTodoIds,
 } = require("../src/lifecycle-shift");
 const {
   operationManifest,
@@ -58,7 +58,7 @@ test("anchor fingerprint ignores non-anchor edits and terminal guards are explic
     anchors: { school: { day: "2030-03-02" } }, name: "Before", updated_at: "2026-01-01T00:00:00.000Z",
   };
   const auditOnly = { ...baseline, name: "After", updated_at: "2026-01-02T00:00:00.000Z" };
-  assert.deepEqual(Object.keys(canonicalAnchorSource(baseline)), ["birth_date", "is_born", "anchors"]);
+  assert.deepEqual(Object.keys(canonicalAnchorSource(baseline)), ["birth_date", "birth_civil_date"]);
   assert.equal(anchorChanged(baseline, auditOnly), false);
   assert.equal(anchorChanged(baseline, { ...baseline, birth_date: "2020-01-02T00:00:00.000Z" }), true);
   assert.equal(isTerminalMember({ archived_at: "2026-01-01T00:00:00.000Z" }), true);
@@ -118,7 +118,7 @@ test("Gregorian component resolution clamps month ends and preserves full relati
     { distance: { month: 1, day: 2 }, windowDuration: { weekOfMonth: 1 } },
   );
   assert.equal(window.window_start, "2024-03-02");
-  assert.equal(window.window_end, "2024-03-09");
+  assert.equal(window.window_end, "2024-03-08");
 });
 
 test("archiveFields uses archived status with pending_purge_at 30 days later", () => {
@@ -302,25 +302,35 @@ test("member anchor recalculation updates only affected member pending todos", (
         shift_intent: { kind: "none" },
       },
     ],
-  }, "child-1", { birth_date: null }, { birth_date: "2026-04-28T12:00:00.000Z" }, now);
+  }, "child-1", { birth_date: "2026-04-28T12:00:00.000Z", birth_civil_date: "2026-04-28" }, now);
   assert.equal(updates.length, 1);
   assert.equal(updates[0].id, "affected");
   assert.deepEqual(updates[0].fields.window_start, "2026-05-28");
-  assert.deepEqual(updates[0].fields.window_end, "2026-06-04");
+  assert.deepEqual(updates[0].fields.window_end, "2026-06-03");
   assert.deepEqual(updates[0].fields.precision, "week");
 });
 
-test("school_entry_date anchor recalculation derives default school entry from birth date", () => {
+test("school_entry_date anchor recalculation starts from the subscription anchor, not a birth-year default", () => {
   const updates = planMemberAnchorRecalculation({
     todos: [{
       id: "school",
       status: "pending",
+      subscription_id: "jp_middle_school_1__child-1",
       anchor_ref: { member_id: "child-1", kind: "school_entry_date" },
       schedule_rule: { calendar: "gregorian", distance: { month: 1 }, target: { day: 1 } },
       shift_intent: { kind: "none" },
     }],
-  }, "child-1", { birth_date: "2022-01-10T12:00:00.000Z" }, { birth_date: "2023-01-10T12:00:00.000Z" }, now);
-  assert.equal(updates[0].fields.window_start, "2030-04-01");
+    subscriptions: [{
+      id: "jp_middle_school_1__child-1",
+      anchor: {
+        kind: "school_entry_date",
+        date: "2036-04-01",
+        school_system: { entry_month: 4, entry_day: 1, birth_year_offset: 13 },
+        entry_year: 2036,
+      },
+    }],
+  }, "child-1", { birth_date: "2023-01-10T12:00:00.000Z", birth_civil_date: "2023-01-10" }, now);
+  assert.equal(updates[0].fields.window_start, "2036-05-01");
 });
 
 
@@ -412,6 +422,7 @@ test("critical guide upgrade planner stages a hidden generation", () => {
     members: [{
       id: "child-1",
       birth_date: "2026-01-15T12:00:00.000Z",
+      birth_civil_date: "2026-01-15",
     }],
     todos: [{
       id: "todo-1",
@@ -447,7 +458,7 @@ test("critical guide upgrade planner stages a hidden generation", () => {
   assert.equal(plan.todoUpdates[0].fields.guide_version, undefined);
   assert.equal(plan.todoUpdates[0].fields.title, undefined);
   assert.equal(stagedPayload.window_start, "2026-02-15");
-  assert.equal(stagedPayload.window_end, "2026-02-22");
+  assert.equal(stagedPayload.window_end, "2026-02-21");
 });
 test("chain shift requires exact revision map and rejects caller-authored fields", () => {
   const beforeTodos = [{
@@ -996,9 +1007,17 @@ test("pin: solo relative month shifts cancel when the intent is none", () => {
   assert.equal(replay.window_start, todo.window_start);
 });
 
-test("pin: unresolved guide anchors are reported instead of skipped", () => {
-  assert.deepEqual(
-    missingAnchorTodoIds([{ todoId: "b" }, { todoId: "a" }], { a: new Date() }),
-    ["b"]
-  );
+test("ADR 0002: only a backfill conflict subscription refuses a shift, not an anchor that is not known yet", () => {
+  const todos = [
+    { id: "school-entry-no-anchor", subscription_id: "s-school", anchor_ref: { owner_member_id: "c", kind: "school_entry_date" } },
+    { id: "birth-no-civil-date", subscription_id: "s-birth", anchor_ref: { owner_member_id: "c", kind: "birth_date" } },
+    { id: "conflict", subscription_id: "s-conflict", anchor_ref: { owner_member_id: "c", kind: "school_entry_date" } },
+  ];
+  const subscriptionsById = new Map([
+    ["s-school", { anchor_ref: { owner_member_id: "c", kind: "school_entry_date" } }],
+    ["s-birth", null],
+    ["s-conflict", { anchor: { kind: "school_entry_date", date: "2025-03-01" }, anchor_backfill: "conflict" }],
+  ]);
+  assert.deepEqual(anchorConflictTodoIds(todos, subscriptionsById), ["conflict"]);
 });
+

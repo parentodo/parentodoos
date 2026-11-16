@@ -28,6 +28,8 @@ exports.purgeExpiredTerminalOperations = notifications.purgeExpiredTerminalOpera
 exports.purgeExpiredDeletedFamilies = notifications.purgeExpiredDeletedFamilies;
 exports.resumePendingAnchorRecalculations = notifications.resumePendingAnchorRecalculations;
 exports.purgeExpiredAnchorRecalculations = notifications.purgeExpiredAnchorRecalculations;
+exports.onTodoCreatedParentodoDev = notifications.onTodoCreatedParentodoDev;
+exports.onTodoCreatedParentodoProd = notifications.onTodoCreatedParentodoProd;
 exports.onMemberUpdatedParentodoDev = notifications.onMemberUpdatedParentodoDev;
 exports.onMemberUpdatedParentodoProd = notifications.onMemberUpdatedParentodoProd;
 exports.onMemberDeletedParentodoDev = notifications.onMemberDeletedParentodoDev;
@@ -36,5 +38,6 @@ exports.onGuideUpdatedParentodoDev = notifications.onGuideUpdatedParentodoDev;
 exports.onGuideUpdatedParentodoProd = notifications.onGuideUpdatedParentodoProd;
 if (notifications.onMemberUpdatedEmulator) {
   exports.onMemberUpdatedEmulator = notifications.onMemberUpdatedEmulator;
+  exports.onTodoCreatedEmulator = notifications.onTodoCreatedEmulator;
   exports.onMemberDeletedEmulator = notifications.onMemberDeletedEmulator;
 }
