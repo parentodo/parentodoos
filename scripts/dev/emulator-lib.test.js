@@ -18,7 +18,9 @@ function makeFixture(t, statusJson) {
   fs.mkdirSync(devDir, { recursive: true });
   fs.mkdirSync(buildDir, { recursive: true });
   fs.copyFileSync(libSource, path.join(devDir, "emulator-lib.sh"));
-  if (fs.existsSync(path.join(__dirname, "emulator-ports.sh"))) fs.copyFileSync(path.join(__dirname, "emulator-ports.sh"), path.join(devDir, "emulator-ports.sh"));
+  for (const name of ["emulator-ports.sh", "emulator-rules.sh"]) {
+    if (fs.existsSync(path.join(__dirname, name))) fs.copyFileSync(path.join(__dirname, name), path.join(devDir, name));
+  }
 
   const fakeSlot = path.join(buildDir, "build-slot.sh");
   fs.writeFileSync(
