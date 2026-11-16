@@ -2,7 +2,8 @@ import Foundation
 import Testing
 @testable import Parentodo
 
-@Suite("Exact-day capture") @MainActor
+// Every case swaps the process-wide FuzzyTodoCaptureRuntime.capture, so the cases run one at a time.
+@Suite("Exact-day capture", .serialized) @MainActor
 struct ExactDayTests {
 #if compiler(>=6.4)
         @Test(
