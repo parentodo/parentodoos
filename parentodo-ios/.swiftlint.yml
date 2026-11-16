@@ -231,8 +231,7 @@ custom_rules:
     included: ".*Views/.*\\.swift$"
     # FeltDollViews stays excluded: it is an illustration palette (skin, hair, fabric), legitimately raw
     # like the felt rasterizer, and none of it is a design-system role.
-    # HomeViewComponents is temporary: Lane E removes the ad-gradient literal and this exclusion with it.
-    excluded: ".*Views/(Shared/FeltDollViews|Main/HomeViewComponents)\\.swift$"
+    excluded: ".*Views/Shared/FeltDollViews\\.swift$"
 
   # ---------------------------------------------------------------------------
   # Style: No magic numbers (except common constants)
