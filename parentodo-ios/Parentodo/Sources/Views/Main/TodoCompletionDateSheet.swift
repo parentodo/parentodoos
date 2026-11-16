@@ -52,6 +52,7 @@ struct TodoCompletionDateSheet: View {
                 .padding(.bottom, DSSpacing.space20)
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("todo-completion-date-sheet")
     }
 
