@@ -287,9 +287,7 @@ extension FamilyDataStore {
         OverduePendingTodoQuery(today: today).apply(to: todos)
     }
 
-    func filteredTodos(for period: StatusPeriod) -> [Todo] {
-        let calendar = Calendar.current
-        let now = Date()
+    func filteredTodos(for period: StatusPeriod, calendar: Calendar = .current, now: Date = Date()) -> [Todo] {
         switch period {
         case .all:
             return todos
@@ -308,8 +306,8 @@ extension FamilyDataStore {
             guard let weekStart = calendar.date(byAdding: .day, value: -6, to: today) else {
                 return []
             }
-            let start = Self.isoDateString(from: weekStart)
-            let end = Self.isoDateString(from: today)
+            let start = Self.isoDateString(from: weekStart, calendar: calendar)
+            let end = Self.isoDateString(from: today, calendar: calendar)
             return todos.filter { (start...end).contains(periodDate(for: $0)) }
         }
     }
@@ -320,9 +318,8 @@ extension FamilyDataStore {
         todo.status == .done ? todo.occurredOn ?? todo.windowStart : todo.windowStart
     }
 
-    private static func isoDateString(from date: Date) -> String {
-        let calendar = Calendar.current
-        return String(
+    private static func isoDateString(from date: Date, calendar: Calendar) -> String {
+        String(
             format: "%04d-%02d-%02d",
             calendar.component(.year, from: date),
             calendar.component(.month, from: date),
