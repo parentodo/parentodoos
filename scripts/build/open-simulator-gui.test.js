@@ -1,0 +1,101 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const test = require("node:test");
+
+const udid = "AAAAAAAA-1111-2222-3333-444444444444";
+const iphone12 = (runtimeUdid, name = "iPhone 12") => ({
+  udid: runtimeUdid, name, state: "Booted", isAvailable: true,
+  deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-12",
+});
+
+// Simulator's File > Open Simulator menu as tab-separated click paths. With devices in one runtime the
+// menu is flat (plus hidden "iOS 17.5 (21F79) - <name>" alternates); with devices in two it nests them
+// under one submenu per runtime.
+const FLAT_MENU = ["iPhone 12", "iOS 17.5 (21F79) - iPhone 12", "Pool iPhone 12 A", "iOS 17.5 (21F79) - iPhone 12"];
+const NESTED_MENU = ["iOS 26.3\tiPhone 12", "iOS 26.3\tiPad Air 11-inch (M2)", "iOS 26.5\tiPhone 12", "iOS 26.5\tiPhone 17"];
+
+const skipDeviceHub = fs.existsSync("/Volumes/Build/Applications/DeviceHub.app") && "DeviceHub takes precedence on this Mac";
+
+// osascript stub: `osascript - list` prints the menu's top-level titles, `osascript - click <title>...`
+// succeeds only when that path exists in the menu. UI_OSA_HANG makes every call hang like a stuck System Events.
+function fixture(t, { devices, menu, hang = false }) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "open-sim-gui-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const file of ["open-simulator-gui.sh", "ui-test-simulator.js", "sim-pool.sh"]) {
+    fs.copyFileSync(path.join(__dirname, file), path.join(root, file));
+  }
+  fs.writeFileSync(path.join(root, "sim-guard.sh"), "#!/bin/bash\nMAX_BOOTED=2\nexit 0\n");
+  fs.writeFileSync(path.join(root, "devices.json"), JSON.stringify({ devices }));
+  fs.writeFileSync(path.join(root, "menu.tsv"), menu.map((line) => `${line}\n`).join(""));
+  const stub = (name, body) => fs.writeFileSync(path.join(root, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
+  stub("xcrun", `case "$1" in simctl) /bin/cat "${root}/devices.json" ;; swift) exit 0 ;; *) exit 99 ;; esac`);
+  stub("xcode-select", `printf '%s\\n' "${root}/Xcode/Contents/Developer"`);
+  stub("open", "exit 0");
+  stub("osascript", `${hang ? "exec sleep 40" : ""}
+shift
+mode="$1"; shift
+case "$mode" in
+  list) /usr/bin/cut -f1 "${root}/menu.tsv" | /usr/bin/awk '!seen[$0]++' ;;
+  click)
+    item=$(IFS=$'\\t'; printf '%s' "$*")
+    printf '%s\\n' "$item" >> "${root}/clicks.log"
+    /usr/bin/grep -qxF "$item" "${root}/menu.tsv" ;;
+  *) exit 98 ;;
+esac`);
+  const env = { ...process.env, PATH: `${root}:${process.env.PATH}` };
+  delete env.PARENTODO_SIMULATOR_GUI;
+  const clicks = () => (fs.existsSync(path.join(root, "clicks.log")) ? fs.readFileSync(path.join(root, "clicks.log"), "utf8").trim().split("\n") : []);
+  const open = (extraEnv = {}) => spawnSync("bash", [path.join(root, "open-simulator-gui.sh"), udid], { encoding: "utf8", timeout: 60000, env: { ...env, ...extraEnv } });
+  const prepare = () => spawnSync(process.execPath, [path.join(root, "ui-test-simulator.js"), "prepare", udid], { encoding: "utf8", timeout: 90000, env });
+  return { open, prepare, clicks };
+}
+
+test("with devices in two runtimes, the device is opened from its own runtime's submenu", { skip: skipDeviceHub }, (t) => {
+  const { open, clicks } = fixture(t, {
+    devices: {
+      "com.apple.CoreSimulator.SimRuntime.iOS-26-3": [iphone12("EEEEEEEE-1111-2222-3333-444444444444")],
+      "com.apple.CoreSimulator.SimRuntime.iOS-26-5": [iphone12(udid)],
+    },
+    menu: NESTED_MENU,
+  });
+  const result = open();
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(clicks(), ["iOS 26.5\tiPhone 12"]);
+});
+
+test("with devices in one runtime, the device is opened from the flat menu", { skip: skipDeviceHub }, (t) => {
+  const { open, clicks } = fixture(t, {
+    devices: { "com.apple.CoreSimulator.SimRuntime.iOS-17-5": [iphone12(udid, "Pool iPhone 12 A")] },
+    menu: FLAT_MENU,
+  });
+  const result = open();
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(clicks(), ["Pool iPhone 12 A"]);
+});
+
+test("a menu without the device fails with what the menu offered", { skip: skipDeviceHub }, (t) => {
+  const { open, clicks } = fixture(t, {
+    devices: { "com.apple.CoreSimulator.SimRuntime.iOS-26-5": [iphone12(udid, "Pool iPhone 12 B")] },
+    menu: NESTED_MENU,
+  });
+  const result = open({ PARENTODO_SIMULATOR_WINDOW_SECONDS: "2" });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /could not open the Simulator window for Pool iPhone 12 B \(iOS 26\.5\)/);
+  assert.match(result.stderr, /iOS 26\.3, iOS 26\.5/);
+  assert.deepEqual(clicks(), []);
+});
+
+test("prepare reports the window failure itself, not its own timeout, when System Events hangs", { skip: skipDeviceHub }, (t) => {
+  const { prepare } = fixture(t, {
+    devices: { "com.apple.CoreSimulator.SimRuntime.iOS-26-5": [iphone12(udid)] },
+    menu: NESTED_MENU,
+    hang: true,
+  });
+  const result = prepare();
+  assert.equal(result.status, 2);
+  assert.doesNotMatch(result.stderr, /ETIMEDOUT/);
+  assert.match(result.stderr, /could not open the Simulator window for iPhone 12/);
+});
