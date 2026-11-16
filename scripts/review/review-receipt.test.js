@@ -841,3 +841,21 @@ test("hook: a lane merging dev/build into itself may resolve a conflict with its
   const committed = sh(repo, "commit", "--no-edit");
   assert.equal(committed.status, 0, outputOf(committed));
 });
+
+test("hook: a self receipt based above a code commit is refused with the base failure, not an unrelated receipt's", (t) => {
+  const repo = makeRepo(t);
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "other");
+  const otherHead = commitFiles(repo, "other lane", { "docs/other.md": "# o\n" });
+  assert.equal(record(repo, `${base}..${otherHead}`).status, 0);
+  git(repo, "checkout", "-q", "-b", "lane", base);
+  const code = commitFiles(repo, "code", { "functions/src/a.js": "module.exports = 1;\n" });
+  const docs = commitFiles(repo, "docs", { "docs/x.md": "# x\n" });
+  assert.equal(recordSelf(repo, `${code}..${docs}`).status, 0);
+  git(repo, "checkout", "-q", "main");
+
+  const merged = mergeThroughHook(repo, "lane");
+  assert.notEqual(merged.status, 0);
+  assert.match(outputOf(merged), /wrong base for/);
+  assert.doesNotMatch(outputOf(merged), /does not cover/);
+});

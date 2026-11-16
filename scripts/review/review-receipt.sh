@@ -270,12 +270,14 @@ cmd_verify() {
     r_head="$(field headSha "$file")"
     r_verdict="$(field verdict "$file")"
     [ -n "$r_base" ] && [ -n "$r_head" ] || fail "malformed receipt: $file"
-    if ! is_ancestor "$r_base" "$rev_sha"; then
-      base_fail="${base_fail:-$file}"
+    # A receipt only explains a failure when it is about this rev: it covers rev (so its base is what is wrong) or it
+    # starts and ends on rev's line before rev (so it stops short). Any other receipt is some other lane's.
+    if ! is_ancestor "$rev_sha" "$r_head"; then
+      if is_ancestor "$r_base" "$rev_sha" && is_ancestor "$r_head" "$rev_sha"; then cover_fail="${cover_fail:-$file}"; fi
       continue
     fi
-    if ! is_ancestor "$rev_sha" "$r_head"; then
-      cover_fail="${cover_fail:-$file}"
+    if ! is_ancestor "$r_base" "$rev_sha"; then
+      base_fail="${base_fail:-$file}"
       continue
     fi
     if [ -n "$base_sha" ] && ! is_ancestor "$r_base" "$base_sha"; then
@@ -310,11 +312,11 @@ cmd_verify() {
   if [ -n "$own_fail" ]; then
     fail "$own_fail"
   fi
-  if [ -n "$cover_fail" ]; then
-    fail "range does not cover $rev_sha: receipt $(field baseSha "$cover_fail")..$(field headSha "$cover_fail") stops before it"
-  fi
   if [ -n "$base_fail" ]; then
     fail "wrong base for $rev_sha: receipt base $(field baseSha "$base_fail") is not on the reviewed line"
+  fi
+  if [ -n "$cover_fail" ]; then
+    fail "range does not cover $rev_sha: receipt $(field baseSha "$cover_fail")..$(field headSha "$cover_fail") stops before it"
   fi
   fail "no receipt for $rev_sha ($RECEIPTS_DIR has none that apply)"
 }
