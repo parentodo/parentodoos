@@ -54,7 +54,7 @@ const TODOS = {
 test("a dry run classifies every Todo and writes nothing", async () => {
   const firestore = fakeFirestore(TODOS);
   const report = await run({ ...OPTIONS, apply: false }, firestore.fetchImpl, "token");
-  assert.deepEqual(report.counts, { notGuide: 1, notComponent: 0, inclusive: 1, exclusive: 1, unmatched: 1 });
+  assert.deepEqual(report.counts, { notGuide: 1, notComponent: 0, emptyWindow: 0, inclusive: 1, exclusive: 1, unmatched: 1 });
   assert.equal(firestore.patches.length, 0);
 });
 

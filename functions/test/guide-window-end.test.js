@@ -39,6 +39,7 @@ test("custom Todos, month portions, single days and hand-pinned windows are left
   assert.equal(classifyGuideWindowEnd({ guide_id: null, window_start: "2027-03-01", window_end: "2027-03-08" }).kind, "notGuide");
   assert.equal(classifyGuideWindowEnd(guideTodo({ schedule_rule: { window_duration: "late" }, window_start: "2027-03-21", window_end: "2027-03-31" })).kind, "notComponent");
   assert.equal(classifyGuideWindowEnd(guideTodo({ schedule_rule: { distance: {} }, window_start: "2027-03-01", window_end: "2027-03-01" })).kind, "notComponent");
+  assert.equal(classifyGuideWindowEnd(guideTodo({ schedule_rule: { window_duration: { day: 0 } }, window_start: "2027-03-01", window_end: "2027-03-01" })).kind, "emptyWindow");
   assert.equal(classifyGuideWindowEnd(guideTodo({ window_start: "2027-03-01", window_end: "2027-03-20" })).kind, "unmatched");
 });
 

@@ -52,3 +52,12 @@ test("a month shift of a stored whole-month window keeps the month's last day", 
   assert.equal(update.fields.window_start, "2027-03-01");
   assert.equal(update.fields.window_end, "2027-03-31");
 });
+
+test("a whole-month window shifted back a month into February ends on February's last day", () => {
+  const { shiftInclusiveEnd } = require("../src/lifecycle-dates");
+  const shiftedStart = new Date("2027-02-01T12:00:00.000Z");
+  const end = shiftInclusiveEnd(new Date("2027-03-31T12:00:00.000Z"), { month: -1 }, shiftedStart);
+  assert.equal(end.toISOString().slice(0, 10), "2027-02-28");
+  const clamped = shiftInclusiveEnd(new Date("2027-01-31T12:00:00.000Z"), { month: 1 }, new Date("2027-02-28T12:00:00.000Z"));
+  assert.equal(clamped.toISOString().slice(0, 10), "2027-02-28");
+});

@@ -63,4 +63,17 @@ struct GuideWindowInclusiveEndTests {
         #expect(resolved.window.windowStart == "2027-03-01")
         #expect(resolved.window.windowEnd == "2027-03-31")
     }
+
+    @Test("inclusive end shifts agree with the server, including the clamp to the shifted start")
+    func inclusiveEndShiftParity() throws {
+        let calendar = CivilDatePolicy.calendar
+        let end = try #require(CivilDatePolicy.parse("2027-03-31"))
+        let start = try #require(CivilDatePolicy.parse("2027-02-01"))
+        let back = DateComponents(month: -1).applyingAsSingleTodoOffset(toWindowEnd: end, shiftedStart: start, calendar: calendar)
+        #expect(back.map(CivilDatePolicy.format) == "2027-02-28")
+        let singleDay = try #require(CivilDatePolicy.parse("2027-01-31"))
+        let shiftedStart = try #require(CivilDatePolicy.parse("2027-02-28"))
+        let clamped = DateComponents(month: 1).applyingAsSingleTodoOffset(toWindowEnd: singleDay, shiftedStart: shiftedStart, calendar: calendar)
+        #expect(clamped.map(CivilDatePolicy.format) == "2027-02-28")
+    }
 }

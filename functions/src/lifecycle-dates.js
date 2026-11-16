@@ -67,6 +67,10 @@ function precisionForWindowDuration(windowDuration) {
   return days > 0 ? "period" : "day";
 }
 
+function civilDate(value) {
+  return new Date(`${value}T12:00:00.000Z`);
+}
+
 function shiftInclusiveEnd(end, offset, shiftedStart) {
   const shifted = addDays(addCalendarComponents(addDays(end, 1), offset), -1);
   return shifted < shiftedStart ? shiftedStart : shifted;
@@ -180,6 +184,7 @@ function addCalendarComponents(date, components = {}) {
 
 
 module.exports = {
+  civilDate,
   shiftInclusiveEnd,
   addCalendarComponents,
   componentsValue,

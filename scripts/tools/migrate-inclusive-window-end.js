@@ -1,12 +1,6 @@
 #!/usr/bin/env node
 "use strict";
 
-// ADR 0001 stored-window migration: moves exclusive Guide window ends back one day.
-// Default is a dry run that only classifies documents.
-//
-//   node scripts/tools/migrate-inclusive-window-end.js [--dry-run] [--apply] [--database NAME]
-//   node scripts/tools/migrate-inclusive-window-end.js --emulator
-
 const {
   accessToken, documentsBase, listDocuments, listFamilies, parseArgs,
 } = require("./delete-activity-collection");
@@ -58,7 +52,7 @@ async function patchDocument(fetchImpl, base, token, path, fields, updateTime) {
 
 async function run(options, fetchImpl = fetch, token = accessToken(options.emulator), now = new Date()) {
   const base = documentsBase(options);
-  const counts = { notGuide: 0, notComponent: 0, inclusive: 0, exclusive: 0, unmatched: 0 };
+  const counts = { notGuide: 0, notComponent: 0, emptyWindow: 0, inclusive: 0, exclusive: 0, unmatched: 0 };
   const samples = { exclusive: [], unmatched: [] };
   for (const familyId of await listFamilies(fetchImpl, base, token)) {
     const todos = await listDocuments(fetchImpl, base, `family/${encodeURIComponent(familyId)}/todos`, token);

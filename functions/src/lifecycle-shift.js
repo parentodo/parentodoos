@@ -1,5 +1,6 @@
 const {
   addCalendarComponents,
+  civilDate,
   componentsValue,
   isoDateString,
   isStrictCivilDate,
@@ -61,10 +62,6 @@ function sortChainCandidates(candidates = []) {
     codepoint(String(a.window_start || ""), String(b.window_start || ""))
     || sortOrderOf(a) - sortOrderOf(b)
     || codepoint(String(a.id), String(b.id)));
-}
-
-function civilDate(value) {
-  return new Date(`${value}T12:00:00.000Z`);
 }
 
 function daysBetweenCivilDates(from, to) {

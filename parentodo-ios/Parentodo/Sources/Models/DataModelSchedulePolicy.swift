@@ -177,7 +177,6 @@ extension DateComponents {
         return calendar.date(byAdding: self, to: date)
     }
 
-    /// Shifts an inclusive window end by moving the day after it, so a month window stays whole.
     func applyingAsSingleTodoOffset(
         toWindowEnd end: Date,
         shiftedStart: Date,
