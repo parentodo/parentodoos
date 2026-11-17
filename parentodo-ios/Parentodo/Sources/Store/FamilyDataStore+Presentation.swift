@@ -6,6 +6,18 @@ private struct MemberStatAccumulator {
     var total = 0
 }
 
+/// The Status tab's headline numbers for one period, as its rows and ring show them.
+struct StatusSummary: Equatable {
+    let completed: Int
+    let total: Int
+    let archived: Int
+    let percentage: Int
+
+    var ratio: Double { total > 0 ? Double(completed) / Double(total) : 0 }
+    var completedValue: String { "\(completed)/\(total)" }
+    var archivedValue: String { "\(archived)/\(total)" }
+}
+
 // MARK: - Member lookup + Guide browsing
 
 extension FamilyDataStore {
@@ -36,6 +48,15 @@ extension FamilyDataStore {
     var statusGuides: [Guide] {
         let subscribed = Set(activeGuides.filter { $0.unsubscribedAt == nil }.map(\.sourceGuideId))
         return availableGuides.filter { subscribed.contains($0.id) }
+    }
+
+    func statusSummary(for period: StatusPeriod) -> StatusSummary {
+        StatusSummary(
+            completed: completedCount(for: period),
+            total: totalCount(for: period),
+            archived: deletedCount(for: period),
+            percentage: completionPercentage(for: period)
+        )
     }
 
     func memberStats(for period: StatusPeriod) -> [MemberStat] {
