@@ -35,7 +35,8 @@ struct DSSurfaceTests {
         Row(name: "tabBar", surface: .tabBar, shape: .rounded(0), fill: white, felt: 26, shadow: .tabBar),
         Row(name: "dialog", surface: .dialog, shape: .rounded(36), fill: white, felt: 34, shadow: .dialog),
         Row(name: "tag", surface: .tag, shape: .rounded(8), fill: 0xFFF0EE, felt: 3),
-        Row(name: "avatar", surface: .avatar, shape: .capsule, fill: 0xFFDEDB, outline: (white, 4)),
+        Row(name: "avatar", surface: .avatar(ring: 4), shape: .capsule, fill: 0xFFDEDB, outline: (white, 4)),
+        Row(name: "avatar.row", surface: .avatar(ring: 1), shape: .capsule, fill: 0xFFDEDB, outline: (white, 1)),
         Row(name: "actionBar", surface: .actionBar(raised: false), shape: .rounded(0), fill: white, felt: 18),
         Row(
             name: "actionBar.raised", surface: .actionBar(raised: true), shape: .rounded(0), fill: white, felt: 18,
@@ -121,7 +122,7 @@ struct DSSurfaceTests {
         #expect(tag.color(at: CGPoint(x: 40, y: 20)).isClose(to: DSRGB(hex: 0xFFF0EE)))
         #expect(tag.color(at: CGPoint(x: 0.5, y: 0.5)).isClose(to: DSRGB(hex: 0xFFFFFF)), "corner is rounded off")
 
-        let avatar = try paint(.avatar)
+        let avatar = try paint(.avatar(ring: 4))
         #expect(avatar.color(at: CGPoint(x: 40, y: 20)).isClose(to: DSRGB(hex: 0xFFDEDB)))
         #expect(avatar.color(at: CGPoint(x: 40, y: 2)).isClose(to: DSRGB(hex: 0xFFFFFF)), "ring is inside the node")
 
@@ -151,7 +152,7 @@ struct DSSurfaceTests {
             == FeltSurface(color: DSColor.fillMuted, shape: .capsule, brushWidth: 18))
         #expect(DSSurface.field(.idle).felt
             == FeltSurface(fill: nil, edge: DSColor.strokeControl, shape: .rounded(20), brushWidth: 4))
-        #expect(DSSurface.avatar.felt == FeltSurface(
+        #expect(DSSurface.avatar(ring: 4).felt == FeltSurface(
             fill: DSColor.fillAvatarPlaceholder, edge: DSColor.strokePhoto, shape: .capsule, brushWidth: 4,
             brush: .witchHouse
         ))
@@ -164,10 +165,10 @@ struct DSSurfaceTests {
 
     @Test("spec §2 brushes: Witch house for white photo rings, Shoegaze for the tag, Oi! otherwise")
     func brushes() {
-        #expect(DSSurface.avatar.felt?.brush == .witchHouse)
+        #expect(DSSurface.avatar(ring: 4).felt?.brush == .witchHouse)
         #expect(DSSurface.checkCircle(isOn: true, isEnabled: true).felt?.brush == .witchHouse)
         #expect(DSSurface.tag.felt?.brush == .shoegaze)
-        for row in Self.rows where !["avatar", "check.on", "check.disabled", "tag"].contains(row.name) {
+        for row in Self.rows where !["avatar", "avatar.row", "check.on", "check.disabled", "tag"].contains(row.name) {
             #expect(row.surface.felt.map { $0.brush == .oi } ?? true, "\(row.name) uses Oi!")
         }
     }
@@ -198,7 +199,7 @@ struct DSSurfaceTests {
 
     @Test("a photo ring stays a solid ring inside the node under felt")
     func ringStaysSolid() throws {
-        let avatar = try paint(.avatar, felt: .on)
+        let avatar = try paint(.avatar(ring: 4), felt: .on)
         #expect(avatar.color(at: CGPoint(x: 40, y: 2)).isClose(to: DSRGB(hex: 0xFFFFFF)), "ring is inside the node")
         #expect(avatar.color(at: CGPoint(x: 40, y: 20)).isClose(to: DSRGB(hex: 0xFFDEDB)))
     }
