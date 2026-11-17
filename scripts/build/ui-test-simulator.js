@@ -70,6 +70,13 @@ switch (mode) {
   case "select":
     simulator = requested ? resolveTarget(requested) : defaultTarget();
     break;
+  case "viewer": {
+    if (!requested) refuse("viewer requires a UDID");
+    simulator = resolveTarget(requested);
+    const failure = waitForViewer(simulator.name, 1);
+    if (failure) refuse(`no visible viewer for ${simulator.name}: ${failure}`);
+    break;
+  }
   case "prepare": {
     if (!requested) refuse("prepare requires a UDID");
     simulator = resolveTarget(requested);
@@ -93,6 +100,6 @@ switch (mode) {
     break;
   }
   default:
-    refuse("usage: ui-test-simulator.js select [UDID] | destination <destination> | prepare <UDID>");
+    refuse("usage: ui-test-simulator.js select [UDID] | destination <destination> | viewer <UDID> | prepare <UDID>");
 }
 console.log(simulator.udid);

@@ -54,9 +54,7 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = true 
   fs.writeFileSync(path.join(toolsDir, "validate-siri-artifact.js"),
     'if (process.env.ARTIFACT_GATE_STUB_RC === "1") { console.error("artifact rejected"); process.exit(1); }\n');
   if (fs.existsSync(testPassesPath)) {
-    fs.mkdirSync(path.join(buildDir, "lib"), { recursive: true });
-    fs.copyFileSync(testPassesPath, path.join(buildDir, "lib", "test-passes.sh"));
-    fs.copyFileSync(path.join(__dirname, "lib", "ui-test-lock.sh"), path.join(buildDir, "lib", "ui-test-lock.sh"));
+    fs.cpSync(path.join(__dirname, "lib"), path.join(buildDir, "lib"), { recursive: true });
   }
   writeExecutable(
     path.join(buildDir, "xcodebuild-isolated.sh"),
@@ -68,6 +66,7 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = true 
       "start_or_reuse_emulators() { return 0; }",
       "cleanup_emulators() { return 0; }",
       "emulators_running() { return 0; }",
+      'emulator_probe() { [ "${EMULATOR_PROBE_STUB_RC:-0}" = 0 ] || { echo "[emu] port 9109 PID 4242 (stranger)"; return 1; }; }',
       "",
     ].join("\n"),
   );
