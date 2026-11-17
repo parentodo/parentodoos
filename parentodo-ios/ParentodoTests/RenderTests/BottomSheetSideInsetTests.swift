@@ -11,7 +11,6 @@ import UIKit
 @MainActor
 struct BottomSheetSideInsetTests {
     private static let marker = UIColor(red: 1, green: 0, blue: 0, alpha: 1)
-    private static let duoColumn: CGFloat = 84
 
     struct Case: Sendable, CustomStringConvertible {
         let name: String
@@ -63,6 +62,15 @@ struct BottomSheetSideInsetTests {
     static var sheets: [Sheet] {
         [
             Sheet(name: "birth date", height: 600) { AnyView(birthDateSheet()) },
+            Sheet(name: "Guide preview", height: 852) {
+                let guide = GuideLoader.loadAll()[0]
+                return AnyView(DSBottomSheet {
+                    GuideTodoTitlePreview(
+                        guide: guide, primaryTitle: "Add", primaryIdentifier: "measure-add",
+                        closeTitle: "Cancel", closeIdentifier: "measure-close", onPrimary: {}, onClose: {}
+                    )
+                })
+            },
             Sheet(name: "completion date", height: 852) {
                 AnyView(TodoCompletionDateSheet(todoTitle: "Book a checkup", onCancel: {}, onSave: { _ in }))
             },
@@ -99,18 +107,23 @@ struct BottomSheetSideInsetTests {
         }
     }
 
-    /// Backgrounds may extend under the side column; only content stays inside the safe area.
-    @Test("the birth-date sheet paints its ground under the side column")
-    func birthDateGroundReachesTheEdge() throws {
-        let duo = Self.cases[2]
-        let result = render(Self.birthDateSheet().dsFelt(.off), duo, height: 600)
-        let image = try #require(result.image.cgImage)
+    /// Backgrounds may extend under the side column; only content stays inside the safe area. The
+    /// sheet sits on black so a ground that stops short of either edge shows.
+    @Test("the birth-date sheet paints its ground edge to edge", arguments: cases.dropFirst(2))
+    func birthDateGroundReachesTheEdges(testCase: Case) throws {
+        let sheet = ZStack {
+            Color.black.ignoresSafeArea()
+            Self.birthDateSheet()
+        }
+        .dsFelt(.off)
+        let image = try #require(render(sheet, testCase, height: 600).image.cgImage)
         var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
         UIColor(DSColor.surfacePage).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         let page = (Int(red * 255), Int(green * 255), Int(blue * 255))
-        let edge = LayoutRender.pixel(image, x: image.width - 2, y: image.height / 3)
-        #expect(SurfaceScanner.isColor(edge, page), "the edge under the column is \(edge), not the page ground")
-        #expect(duo.safeArea.right == Self.duoColumn)
+        for column in [1, image.width - 2] {
+            let edge = LayoutRender.pixel(image, x: column, y: image.height / 3)
+            #expect(SurfaceScanner.isColor(edge, page), "\(testCase): column \(column) is \(edge), not the page ground")
+        }
     }
 
     private static func birthDateSheet() -> SettingBirthDateEditSheet {
