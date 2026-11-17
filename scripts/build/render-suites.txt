@@ -1,0 +1,36 @@
+# Render and felt suites the unit pass skips while their inputs are unchanged.
+# Read by scripts/build/lib/render-skip.sh. One entry per line:
+#   suite <ParentodoTests type name>   passed to xcodebuild as -skip-testing:ParentodoTests/<name>
+#   input <repo-relative path>         a file, or a directory ending in /
+# Every suite must be declared in a file under an input path, or the unit pass
+# runs everything. This file and the toolchain (Xcode version, simulator
+# runtime and model) are always part of the key.
+
+# Japanese screens captured at full size (ja_JP locale, run on the Duo).
+suite DesignCaptureRenderTests
+suite HomeDesignCaptureRenderTests
+suite GuideDesignCaptureRenderTests
+suite StatusDesignCaptureRenderTests
+suite SettingDesignCaptureRenderTests
+suite HomeDialogCaptureRenderTests
+suite OnboardingScreenCaptureTests
+suite BottomBarCaptureTests
+
+# Felt surface renders and the felt scroll cost test (about 18 s).
+suite FeltSurfaceRenderTests
+suite FeltSurfaceVariantRenderTests
+suite FeltSurfaceLayoutTests
+suite FeltAdoptionTests
+suite FeltSurfaceScrollPerfTests
+
+# Design system (tokens, components, felt code), the views they render, the
+# resources rendering reads (fonts, assets, string catalogs, guides), the render
+# tests with their helpers and mocks, and the project and test plan.
+input parentodo-ios/Parentodo/Sources/DesignSystem/
+input parentodo-ios/Parentodo/Sources/Views/
+input parentodo-ios/Parentodo/Resources/
+input parentodo-ios/ParentodoTests/RenderTests/
+input parentodo-ios/ParentodoTests/RenderTestProbe.swift
+input parentodo-ios/ParentodoTests/Mocks/
+input parentodo-ios/project.yml
+input parentodo-ios/Parentodo.xctestplan
