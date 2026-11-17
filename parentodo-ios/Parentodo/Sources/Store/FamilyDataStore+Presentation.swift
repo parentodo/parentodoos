@@ -6,14 +6,13 @@ private struct MemberStatAccumulator {
     var total = 0
 }
 
-/// The Status tab's headline numbers for one period, as its rows and ring show them.
+/// The Status tab's headline numbers for one period, as its percentage and rows show them.
 struct StatusSummary: Equatable {
     let completed: Int
     let total: Int
     /// Archived Todos are outside `total`, so the row shows this count alone, never as a fraction.
     let archived: Int
 
-    var ratio: Double { total > 0 ? Double(completed) / Double(total) : 0 }
     var percentage: Int { Self.percent(completed: completed, of: total) }
     var completedValue: String { "\(completed)/\(total)" }
     var archivedValue: String { "\(archived)" }
