@@ -109,7 +109,7 @@ run_with_timeout() {
 # it needs.
 #
 # A pass stamps a digest of the checkout, and the next run skips while the
-# digest matches. The app and test source trees stay out of the digest because
+# digest matches. The app source and test trees stay out of the digest because
 # script tests build their own fixtures; the files below are the exceptions a
 # test reads from the real checkout. preflight-doctor.test.js fails when a
 # test names one that is missing here.
@@ -130,7 +130,7 @@ script_tests_digest_inputs() {
     BEGIN { @keep = grep { length } split /\n/, $ENV{REINCLUDE} }
     chomp;
     next unless -f $_;
-    if (m{^parentodo-ios/Parentodo(?:Tests|UITests)?/}) {
+    if (m{^parentodo-ios/(?:Parentodo/Sources|ParentodoTests|ParentodoUITests)/}) {
       my $file = $_;
       next unless grep { $file eq $_ || (m{/$} && index($file, $_) == 0) } @keep;
     }
