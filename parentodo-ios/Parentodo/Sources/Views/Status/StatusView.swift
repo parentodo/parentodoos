@@ -43,6 +43,7 @@ struct StatusView: View {
         .background(DSColor.surfacePage)
         .sheet(isPresented: $showsArchived) {
             ArchivedTodosView(period: selectedPeriod)
+                .analyticsScreen(.sheetArchived)
         }
     }
 
