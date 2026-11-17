@@ -26,22 +26,26 @@ struct MainTabView: View {
 
     var body: some View {
         // The system tab bar: Liquid Glass on iOS 26 and later, a side bar on iPhone Duo, and it
-        // insets each page's scroll content so the last row scrolls clear of it.
+        // insets each page's scroll content so the last row scrolls clear of it. Settings applies
+        // `verticalBarSafeArea()` inside its own NavigationStack, which restores the window insets.
         TabView(selection: $selectedTab) {
             HomeView(
                 showNewTodo: $showNewTodo, showFilter: $showFilter,
                 isActive: selectedTab == .home && !externalModalActive
             )
+                .verticalBarSafeArea()
                 .tabItem { MainTabItem(tab: .home).label }
                 .toolbar(tabBarVisibility, for: .tabBar)
                 .tag(MainTab.home)
 
             ContentsView()
+                .verticalBarSafeArea()
                 .tabItem { MainTabItem(tab: .contents).label }
                 .toolbar(tabBarVisibility, for: .tabBar)
                 .tag(MainTab.contents)
 
             StatusView()
+                .verticalBarSafeArea()
                 .tabItem { MainTabItem(tab: .status).label }
                 .toolbar(tabBarVisibility, for: .tabBar)
                 .tag(MainTab.status)

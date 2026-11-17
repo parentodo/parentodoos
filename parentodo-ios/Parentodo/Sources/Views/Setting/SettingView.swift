@@ -47,6 +47,7 @@ struct SettingView: View {
     var body: some View {
         NavigationStack {
             settingsContent
+                .verticalBarSafeArea()
         }
     }
 
