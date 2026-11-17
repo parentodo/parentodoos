@@ -223,6 +223,55 @@ cmd_verify() {
       < <(find "$RECEIPTS_DIR" -maxdepth 1 -name '*.json' -print0 2>/dev/null)
   fi
   [ "${#found[@]}" -gt 0 ] || fail "no receipt for $rev_sha ($RECEIPTS_DIR has none)"
+
+  # Try the receipts that can cover rev first; only when none does, scan all of them for the exact reason. The full
+  # scan alone spawns several processes per receipt, which a range check over hundreds of landings cannot afford.
+  local -a candidates=()
+  while IFS= read -r file; do candidates+=("$file"); done < <(covering_candidates "$rev_sha" "${found[@]}")
+  if [ "${#candidates[@]}" -gt 0 ] && [ "${#candidates[@]}" -lt "${#found[@]}" ] \
+    && ( verify_with "$rev_sha" "$base_sha" "${candidates[@]}" ) 2>/dev/null; then
+    return 0
+  fi
+  verify_with "$rev_sha" "$base_sha" "${found[@]}"
+}
+
+# The receipts that can cover rev: the head contains rev's merged parent (or rev itself when it is no merge) and the
+# base is in rev's history. Both cover paths need both, and check them again. Receipts missing a base or head, or
+# naming no commit, are kept so the checks below judge them as before. A fixed number of processes, however many
+# receipts there are.
+covering_candidates() {
+  local rev="$1" anchor parsed commits
+  shift
+  anchor="$(git rev-parse --verify --quiet "$rev^2" || printf '%s' "$rev")"
+  parsed="$(LC_ALL=C awk '
+    function out() { if (f != "") print f "\t" b "\t" h }
+    FNR == 1 { out(); f = FILENAME; b = ""; h = "" }
+    b == "" && /"baseSha": *"/ { s = $0; sub(/.*"baseSha": *"/, "", s); sub(/".*/, "", s); b = s }
+    h == "" && /"headSha": *"/ { s = $0; sub(/.*"headSha": *"/, "", s); sub(/".*/, "", s); h = s }
+    END { out() }' "$@")"
+  commits="$(printf '%s\n' "$parsed" | cut -f2,3 | tr '\t' '\n' | sed '/^$/d' | sort -u \
+    | git cat-file --batch-check='%(objectname) %(objecttype)' | awk '$2 == "commit" { print $1 }')"
+  # Each input starts with a label line, so an empty one still counts as a part.
+  LC_ALL=C awk -F'\t' '
+    FNR == 1 { part++; next }
+    part == 1 { commit[$0] = 1; next }
+    part == 2 { below[$0] = 1; next }
+    part == 3 { history[$0] = 1; next }
+    part == 4 { base[$1] = $2; head[$1] = $3; seen[$1] = 1; next }
+    !seen[$0] || base[$0] == "" || head[$0] == "" { print; next }
+    (!commit[head[$0]] || below[head[$0]]) && (!commit[base[$0]] || history[base[$0]]) { print }' \
+    <(echo commits; printf '%s\n' "$commits") \
+    <(echo descendants; printf '%s\n' "$anchor"
+      [ -z "$commits" ] || { printf '^%s\n' "$anchor"; printf '%s\n' "$commits"; } | git rev-list --ancestry-path --stdin) \
+    <(echo history; git rev-list "$rev") \
+    <(echo receipts; printf '%s\n' "$parsed") \
+    <(echo files; printf '%s\n' "$@")
+}
+
+verify_with() {
+  local rev_sha="$1" base_sha="$2" file
+  shift 2
+  local -a found=("$@") receipts=()
   # Independent receipts first, so a self receipt is only consulted when none of them applies.
   for file in "${found[@]}"; do if ! is_self_receipt "$file"; then receipts+=("$file"); fi; done
   for file in "${found[@]}"; do if is_self_receipt "$file"; then receipts+=("$file"); fi; done
