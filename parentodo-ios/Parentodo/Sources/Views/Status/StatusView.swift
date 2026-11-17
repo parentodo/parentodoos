@@ -1,7 +1,8 @@
 import SwiftUI
 
-// Spec §7 page frame, §6.9 period segments, §6.6 status rows. Every row is the same §6.6 row, as
-// Figma 23_status draws it. The ring is app-only (Figma shows the percentage alone).
+// Spec §7 page frame, §6.9 period segments, §6.6 status rows. Figma 23_status: the percentage and
+// the encouragement line (1:4811) sit 17 below the segments and above the rows, and every row is
+// the same §6.6 row.
 
 struct StatusView: View {
     @Environment(FamilyDataStore.self) private var store
@@ -28,7 +29,7 @@ struct StatusView: View {
                 )
                 .padding(.top, DSSpacing.space24)
 
-                progress(store.statusSummary(for: selectedPeriod))
+                percentage(store.statusSummary(for: selectedPeriod))
                     .padding(.top, DSSpacing.space16)
 
                 rows
@@ -40,31 +41,21 @@ struct StatusView: View {
         .background(DSColor.surfacePage)
     }
 
-    private func progress(_ summary: StatusSummary) -> some View {
-        VStack(spacing: DSSpacing.space12) {
-            ZStack {
-                Circle()
-                    .stroke(StatusRing.track, lineWidth: StatusRing.lineWidth)
-                Circle()
-                    .trim(from: 0, to: summary.ratio)
-                    .stroke(DSColor.iconPrimary, style: StrokeStyle(lineWidth: StatusRing.lineWidth, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Text("\(summary.percentage)%")
-                    .dsText(.displayValue)
-            }
-            .frame(width: StatusRing.diameter, height: StatusRing.diameter)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(
-                AppStrings.home("status.accessibility.progress", defaultValue: "Completion progress")
-            )
-            .accessibilityValue(
-                String(
-                    format: AppStrings.home("status.accessibility.percent", defaultValue: "%d percent"),
-                    summary.percentage
+    /// Figma 1:4811: the percentage line and the encouragement line, 4 apart (auto-layout gap -4).
+    private func percentage(_ summary: StatusSummary) -> some View {
+        VStack(spacing: -DSSpacing.space4) {
+            Text("\(summary.percentage)%")
+                .dsText(.displayValue)
+                .accessibilityLabel(
+                    AppStrings.home("status.accessibility.progress", defaultValue: "Completion progress")
                 )
-            )
-            .accessibilityIdentifier("status-percentage")
-
+                .accessibilityValue(
+                    String(
+                        format: AppStrings.home("status.accessibility.percent", defaultValue: "%d percent"),
+                        summary.percentage
+                    )
+                )
+                .accessibilityIdentifier("status-percentage")
             Text(AppStrings.home("status.encouragement", defaultValue: "You're doing great!"))
                 .dsText(.bodySmall, ink: .secondary)
         }
@@ -118,14 +109,6 @@ struct StatusView: View {
         case .undetermined: "status-member-value-undetermined"
         }
     }
-}
-
-/// The app-only completion ring. No spec size exists, so it keeps its pre-restyle metrics. The
-/// track is the Status frame's chevron ink (Figma 1:4821), so the remainder reads at 4.9:1 on white.
-private enum StatusRing {
-    static let diameter: CGFloat = 140
-    static let lineWidth: CGFloat = 12
-    static let track = DSColor.inkBody
 }
 
 /// "N of M completed" for VoiceOver, in place of reading the "N/M" text as a fraction.
