@@ -147,8 +147,9 @@ script_tests_digest() {
   inputs="$(script_tests_digest_inputs "$root")" || return 0
   [ -n "$inputs" ] || return 0
   {
-    node --version
-    printf '%s\n' "$inputs" | (cd "$root" && tr '\n' '\0' | xargs -0 shasum)
+    node --version &&
+    printf '%s\n' "$inputs" | (cd "$root" && tr '\n' '\0' | xargs -0 shasum) &&
+    printf '%s\n' "$inputs" | (cd "$root" && perl -ne 'chomp; print "executable $_\n" if -x $_')
   } | shasum | cut -d' ' -f1
 }
 
