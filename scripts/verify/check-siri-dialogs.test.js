@@ -232,3 +232,42 @@ test("blank lines and comments above a call site keep its reported line exact", 
   assert.equal(problems.length, 1);
   assert.match(problems[0], /Intent\.swift:11 .*SiriDialog\.text\(key/);
 });
+
+// Each entry is code that holds a comment marker inside a string literal or a
+// comment. A later `"*/"` would close a block comment opened by mistake and so
+// hide the call site between them.
+const MARKERS_OUTSIDE_CODE = [
+  ['a "/*" in a plain string', 'let s = "a /* not a comment"'],
+  ["an escaped quote before the marker", 'let s = "say \\"/*\\" here"'],
+  ['a "/*" in a multi-line string', 'let s = """\n    open /* inside\n    // and a slash pair\n    """'],
+  ['a quote and a "/*" in a raw string', 'let s = #"raw "/*" quote"#'],
+  ["a raw string ending in a backslash", 'let s = #"C:\\"# + "/*"'],
+  ['a "/*" inside a line comment', '// say "/*" here'],
+  ['a "//" in a string before code on the same line', 'let s = "http://x"; let t = "/*"'],
+];
+
+for (const [name, code] of MARKERS_OUTSIDE_CODE) {
+  test(`${name} does not hide a later call site`, (t) => {
+    const f = fixture(t);
+    const line = code.split("\n").length + 2;
+    writeSource(
+      f,
+      `${code}\nfunc a(key: String) -> String {\n    SiriDialog.text(key, spoken: "")\n}\nlet z = "*/"\n`
+    );
+    const problems = check(f.resources, f.sources);
+    assert.equal(problems.length, 1, problems.join("\n"));
+    assert.match(problems[0], new RegExp(`Intent\\.swift:${line} .*SiriDialog\\.text\\(key`));
+  });
+}
+
+test("a call site after a string literal on the same line is checked", (t) => {
+  const f = fixture(t);
+  writeSource(f, 'let u = "http://x"; let v = SiriDialog.text("Same line missing")\n');
+  assert.deepEqual(missingKeys(check(f.resources, f.sources)), ["Same line missing"]);
+});
+
+test("comment markers in a table value do not hide later keys", () => {
+  const { parseKeys } = require("./check-siri-dialogs.js");
+  const keys = parseKeys('"a" = "open /*";\n"b" = "x // y";\n"c" = "close */";\n/* "d" = "gone"; */\n');
+  assert.deepEqual([...keys].sort(), ["a", "b", "c"]);
+});
