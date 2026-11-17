@@ -230,7 +230,7 @@ extension FamilyDataStore {
     }
 
     func deletedCount(for period: StatusPeriod) -> Int {
-        filteredTodos(for: period).filter(\.status.isRemoved).count
+        archivedTodos(in: period).count
     }
 
     func completionPercentage(for period: StatusPeriod) -> Int {
@@ -270,8 +270,13 @@ extension FamilyDataStore {
     }
 
     var archivedTodos: [Todo] {
-        todos
-            .filter { $0.status == .archived }
+        archivedTodos(in: .all)
+    }
+
+    /// The archived Todos a Status period counts, ordered by title.
+    func archivedTodos(in period: StatusPeriod) -> [Todo] {
+        filteredTodos(for: period)
+            .filter(\.status.isRemoved)
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 
