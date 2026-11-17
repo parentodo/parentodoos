@@ -62,7 +62,11 @@ validate_release_gate
 log "Building and uploading the dev app to TestFlight..."
 (
   cd "$IOS_DIR"
-  LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 bundle exec fastlane dev skip_tests:true
+  # Bundler writes the running platform into the lockfile, and the dev lane refuses a dirty tree.
+  BUNDLE_DIR="$(mktemp -d)"
+  trap 'rm -rf "$BUNDLE_DIR"' EXIT
+  cp Gemfile Gemfile.lock "$BUNDLE_DIR/"
+  BUNDLE_GEMFILE="$BUNDLE_DIR/Gemfile" LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 bundle exec fastlane dev skip_tests:true
 )
 
 log "Pruning inactive worktree DerivedData older than ${DERIVED_DATA_CLEANUP_HOURS}h..."
