@@ -230,19 +230,11 @@ extension FamilyDataStore {
     }
 
     func deletedCount(for period: StatusPeriod) -> Int {
-        filteredTodos(for: period).filter(\.status.isRemoved).count
-    }
-
-    func completionRatio(for period: StatusPeriod) -> Double {
-        let total = totalCount(for: period)
-        guard total > 0 else { return 0 }
-        return Double(completedCount(for: period)) / Double(total)
+        archivedTodos(in: period).count
     }
 
     func completionPercentage(for period: StatusPeriod) -> Int {
-        let total = totalCount(for: period)
-        guard total > 0 else { return 0 }
-        return completedCount(for: period) * 100 / total
+        StatusSummary.percent(completed: completedCount(for: period), of: totalCount(for: period))
     }
 
     func todosFor(_ category: TimeCategory) -> [Todo] {
@@ -278,8 +270,13 @@ extension FamilyDataStore {
     }
 
     var archivedTodos: [Todo] {
-        todos
-            .filter { $0.status == .archived }
+        archivedTodos(in: .all)
+    }
+
+    /// The archived Todos a Status period counts, ordered by title.
+    func archivedTodos(in period: StatusPeriod) -> [Todo] {
+        filteredTodos(for: period)
+            .filter(\.status.isRemoved)
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 
@@ -303,12 +300,12 @@ extension FamilyDataStore {
             )
             return todos.filter { periodDate(for: $0).hasPrefix(prefix) }
         case .thisWeek:
-            let today = calendar.startOfDay(for: now)
-            guard let weekStart = calendar.date(byAdding: .day, value: -6, to: today) else {
+            guard let weekStart = calendar.dateInterval(of: .weekOfYear, for: now)?.start,
+                  let weekEnd = calendar.date(byAdding: .day, value: 6, to: weekStart) else {
                 return []
             }
             let start = Self.isoDateString(from: weekStart, calendar: calendar)
-            let end = Self.isoDateString(from: today, calendar: calendar)
+            let end = Self.isoDateString(from: weekEnd, calendar: calendar)
             return todos.filter { (start...end).contains(periodDate(for: $0)) }
         }
     }

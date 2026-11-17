@@ -202,14 +202,16 @@ struct TodoRepositoryChainShiftTransactionTests {
         defer { fixture.signOut() }
         let todoId = "custom-\(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(20).lowercased())"
         let updatedAt = Timestamp(date: Date(timeIntervalSince1970: 1_700_000_000))
+        // The server refuses a user shift whose window ends before today.
+        let futureYear = Calendar(identifier: .gregorian).component(.year, from: Date()) + 1
         let support = try ProjectionFixtureSupport(familyId: fixture.familyId)
         try await support.seedPendingTodo(todoId, updatedBy: fixture.parentMemberId, updatedAt: updatedAt.dateValue(), overrides: [
             "title": "meet my brother",
             "shift_intent": [
-                "kind": "pinned", "start": "2026-11-01", "end": "2026-11-10",
+                "kind": "pinned", "start": "\(futureYear)-11-01", "end": "\(futureYear)-11-10",
                 "precision": Precision.monthPortion.rawValue
             ],
-            "window_start": "2026-11-01", "window_end": "2026-11-10",
+            "window_start": "\(futureYear)-11-01", "window_end": "\(futureYear)-11-10",
             "precision": Precision.monthPortion.rawValue
         ])
 
@@ -226,15 +228,15 @@ struct TodoRepositoryChainShiftTransactionTests {
         store.todos = try await repo.fetchTodos(familyId: fixture.familyId)
         #expect(store.todos.contains { $0.id == todoId })
 
-        await store.applyCustomShift(todoId: todoId, newStartDate: "2026-12-01")
+        await store.applyCustomShift(todoId: todoId, newStartDate: "\(futureYear)-12-01")
 
         #expect(store.lastError == nil, "lastError: \(store.lastError ?? "nil")")
         let shifted = store.todos.first { $0.id == todoId }
-        #expect(shifted?.windowStart == "2026-12-01")
-        #expect(shifted?.windowEnd == "2026-12-10")
+        #expect(shifted?.windowStart == "\(futureYear)-12-01")
+        #expect(shifted?.windowEnd == "\(futureYear)-12-10")
         let stored = try await support.read("todos", todoId)
-        #expect(stored["window_start"] as? String == "2026-12-01")
-        #expect(stored["window_end"] as? String == "2026-12-10")
+        #expect(stored["window_start"] as? String == "\(futureYear)-12-01")
+        #expect(stored["window_end"] as? String == "\(futureYear)-12-10")
         #expect(stored["anchor_offset"] is NSNull)
     }
 
@@ -247,6 +249,8 @@ struct TodoRepositoryChainShiftTransactionTests {
         let todoId = "solo-\(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(20).lowercased())"
         let updatedAt = Timestamp(date: Date(timeIntervalSince1970: 1_700_000_000))
         let subscriptionId = "guide-solo__\(fixture.parentMemberId)"
+        // The server refuses a user shift whose window ends before today.
+        let futureYear = Calendar(identifier: .gregorian).component(.year, from: Date()) + 1
         let support = try ProjectionFixtureSupport(familyId: fixture.familyId)
         try await support.seedPendingTodo(todoId, updatedBy: fixture.parentMemberId, updatedAt: updatedAt.dateValue(), overrides: [
             "title": "solo shift",
@@ -256,7 +260,7 @@ struct TodoRepositoryChainShiftTransactionTests {
             "anchor_ref": ["kind": AnchorKind.birthDate.rawValue, "owner_member_id": fixture.parentMemberId],
             "anchor_offset": ["day": 3],
             "shift_intent": ["kind": "relativeOffset", "offset": ["day": 3]],
-            "window_start": "2026-04-13", "window_end": "2026-04-13"
+            "window_start": "\(futureYear)-04-13", "window_end": "\(futureYear)-04-13"
         ])
 
         let api = TodoLifecycleAPIClientRepository()
@@ -274,7 +278,7 @@ struct TodoRepositoryChainShiftTransactionTests {
         )
 
         let shifted = try #require(committed.first)
-        #expect(shifted.windowStart == "2026-04-15")
+        #expect(shifted.windowStart == "\(futureYear)-04-15")
         guard case .relativeOffset(let offset)? = shifted.shiftIntent else {
             Issue.record("committed Todo must carry a relative offset intent")
             return
@@ -286,7 +290,7 @@ struct TodoRepositoryChainShiftTransactionTests {
         let storedOffset = try #require(storedIntent["offset"] as? [String: Any])
         #expect(Set(storedOffset.keys) == Set(["year", "month", "week_of_year", "day"]))
         #expect(storedOffset["day"] as? Int == 5)
-        #expect(stored["window_start"] as? String == "2026-04-15")
+        #expect(stored["window_start"] as? String == "\(futureYear)-04-15")
 
         let fetched = try await repo.fetchTodos(familyId: fixture.familyId)
         #expect(fetched.contains { $0.id == todoId }, "the committed Todo must survive client decoding")

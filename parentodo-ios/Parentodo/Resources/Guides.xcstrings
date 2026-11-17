@@ -369,48 +369,48 @@
         }
       }
     },
-    "schedule.accessibility.decrease": {
-      "comment": "Schedule stepper accessibility label. Placeholder is the step amount label.",
+    "schedule.accessibility.earlier": {
+      "comment": "Schedule stepper arrow accessibility label. Placeholder is the step amount label, e.g. 1 week.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Decrease %@"
+            "value": "%@ earlier"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 줄이기"
+            "value": "%@ 이전"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@を減らす"
+            "value": "%@前"
           }
         }
       }
     },
-    "schedule.accessibility.increase": {
-      "comment": "Schedule stepper accessibility label. Placeholder is the step amount label.",
+    "schedule.accessibility.later": {
+      "comment": "Schedule stepper arrow accessibility label. Placeholder is the step amount label, e.g. 1 week.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Increase %@"
+            "value": "%@ later"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 늘리기"
+            "value": "%@ 이후"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@を増やす"
+            "value": "%@後"
           }
         }
       }

@@ -4,70 +4,53 @@ struct ScheduleStepperContent: View {
     @Bindable var viewModel: ScheduleEditViewModel
 
     var body: some View {
-        VStack(spacing: DSSpacing.space20) {
+        VStack(alignment: .leading, spacing: DSSpacing.space20) {
             ScheduleDateRangeCard(
-                title: AppStrings.guides("schedule.current", defaultValue: "Current"),
-                range: currentRange,
-                backgroundColor: DSColor.fillMuted
+                caption: AppStrings.guides("schedule.current", defaultValue: "Current"),
+                range: "\(viewModel.formattedCurrentStart) ~ \(viewModel.formattedCurrentEnd)",
+                tone: .current
             )
-            stepperRows
-            if viewModel.hasStepperChanges {
-                ScheduleDateRangeCard(
-                    range: shiftedRange,
-                    subtitle: viewModel.deltaDescription,
-                    backgroundColor: DSColor.fillTag
-                )
+            VStack(spacing: 0) {
+                stepperRow(.day, label: AppStrings.guides("schedule.step.day", defaultValue: "1 day"))
+                stepperRow(.week, label: AppStrings.guides("schedule.step.week", defaultValue: "1 week"))
+                stepperRow(.month, label: AppStrings.guides("schedule.step.month", defaultValue: "1 month"))
+                ScheduleChooseDateRow(action: viewModel.openDatePicker)
             }
-            stepperActions
+            proposal
         }
     }
 
-    private var currentRange: String {
-        "\(viewModel.formattedCurrentStart) ~ \(viewModel.formattedCurrentEnd)"
+    private func stepperRow(_ unit: ScheduleEditViewModel.StepUnit, label: String) -> some View {
+        ScheduleStepperRow(
+            id: unit.accessibilityID,
+            label: label,
+            canMoveEarlier: viewModel.canStep(unit, by: -1),
+            canMoveLater: viewModel.canStep(unit, by: 1),
+            onEarlier: { viewModel.step(unit, by: -1) },
+            onLater: { viewModel.step(unit, by: 1) }
+        )
     }
 
-    private var shiftedRange: String {
-        "\(viewModel.formattedShiftedStart) ~ \(viewModel.formattedShiftedEnd)"
-    }
-
-    private var stepperRows: some View {
-        VStack(spacing: DSSpacing.space12) {
-            ScheduleStepperRow(
-                id: "day",
-                label: AppStrings.guides("schedule.step.day", defaultValue: "1 day"),
-                onMinus: { viewModel.adjustDays(-1) }, onPlus: { viewModel.adjustDays(1) }
-            )
-            ScheduleStepperRow(
-                id: "week",
-                label: AppStrings.guides("schedule.step.week", defaultValue: "1 week"),
-                onMinus: { viewModel.adjustWeeks(-1) }, onPlus: { viewModel.adjustWeeks(1) }, emphasized: true
-            )
-            ScheduleStepperRow(
-                id: "month",
-                label: AppStrings.guides("schedule.step.month", defaultValue: "1 month"),
-                onMinus: { viewModel.adjustMonths(-1) }, onPlus: { viewModel.adjustMonths(1) }
+    /// The slot is laid out before the first change so the arrows never move under a finger
+    /// and the fitted sheet does not grow when the proposal appears.
+    private var proposal: some View {
+        let hasChanges = viewModel.hasStepperChanges
+        return ScheduleDateRangeCard(
+            caption: hasChanges ? viewModel.deltaDescription : " ",
+            range: "\(viewModel.formattedShiftedStart) ~ \(viewModel.formattedShiftedEnd)",
+            tone: .proposed
+        ) {
+            DSButton(
+                AppStrings.common("app.action.reset", defaultValue: "Reset"),
+                variant: .pinkText,
+                size: .small,
+                accessibilityIdentifier: "schedule-edit-reset",
+                action: viewModel.resetShift
             )
         }
-    }
-
-    private var stepperActions: some View {
-        HStack(spacing: DSSpacing.space12) {
-            ScheduleSmallActionButton(
-                title: AppStrings.guides("schedule.action.detail", defaultValue: "Choose date"),
-                variant: .filled,
-                identifier: "schedule-edit-open-date-picker",
-                action: viewModel.openDatePicker
-            )
-            if viewModel.hasStepperChanges {
-                ScheduleSmallActionButton(
-                    title: AppStrings.common("app.action.reset", defaultValue: "Reset"),
-                    variant: .outlined,
-                    identifier: "schedule-edit-reset",
-                    action: viewModel.resetShift
-                )
-            }
-            Spacer()
-        }
+        .opacity(hasChanges ? 1 : 0)
+        .accessibilityHidden(!hasChanges)
+        .disabled(!hasChanges)
     }
 }
 
@@ -92,46 +75,60 @@ struct ScheduleDatePickerContent: View {
     }
 }
 
+/// A §6.6 settings row whose trailing slot is two 44pt grey icon capsules. Leading moves the
+/// schedule earlier and trailing moves it later, as on a timeline.
 struct ScheduleStepperRow: View {
     let id: String
     let label: String
-    let onMinus: () -> Void
-    let onPlus: () -> Void
-    var emphasized = false
+    var canMoveEarlier = true
+    var canMoveLater = true
+    let onEarlier: () -> Void
+    let onLater: () -> Void
 
     var body: some View {
-        HStack(spacing: DSSpacing.space8) {
-            Text(label)
-                .dsText(.body)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            ScheduleStepperButton(
-                systemName: "chevron.left",
-                identifier: "schedule-edit-\(id)-minus",
-                action: onMinus
-            )
-            .accessibilityLabel(
-                accessibilityLabel(action: "schedule.accessibility.decrease", defaultValue: "Decrease %@")
-            )
-            ScheduleStepperButton(
-                systemName: "chevron.right",
-                identifier: "schedule-edit-\(id)-plus",
-                action: onPlus
-            )
-            .accessibilityLabel(
-                accessibilityLabel(action: "schedule.accessibility.increase", defaultValue: "Increase %@")
-            )
+        DSListRow(label, style: .setting) {
+            HStack(spacing: DSSpacing.space12) {
+                arrow(later: false, action: onEarlier).disabled(!canMoveEarlier)
+                arrow(later: true, action: onLater).disabled(!canMoveLater)
+            }
+            .padding(.vertical, DSSpacing.space8)
         }
-        .padding(.horizontal, DSSpacing.space8)
-        .padding(.vertical, DSSpacing.space4)
-        .background(
-            RoundedRectangle(cornerRadius: DSRadius.surfaceMd)
-                .fill(emphasized ? DSColor.fillMuted : Color.clear)
+    }
+
+    private func arrow(later: Bool, action: @escaping () -> Void) -> some View {
+        DSButton(
+            icon: Image(systemName: later ? "chevron.right" : "chevron.left"),
+            accessibilityLabel: Self.arrowAccessibilityLabel(amount: label, later: later),
+            variant: .grey,
+            size: .medium,
+            accessibilityIdentifier: "schedule-edit-\(id)-\(later ? "plus" : "minus")",
+            action: action
         )
     }
 
-    private func accessibilityLabel(action: String, defaultValue: String) -> String {
-        String(format: AppStrings.guides(action, defaultValue: defaultValue), label)
+    /// One format per direction, so each language places the amount itself ("1주 이전", "1週前").
+    static func arrowAccessibilityLabel(amount: String, later: Bool) -> String {
+        let format = later
+            ? AppStrings.guides("schedule.accessibility.later", defaultValue: "%@ later")
+            : AppStrings.guides("schedule.accessibility.earlier", defaultValue: "%@ earlier")
+        return String(format: format, amount)
+    }
+}
+
+/// A §6.6 status row (title and a 7x14 chevron) that opens the calendar step.
+struct ScheduleChooseDateRow: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            DSListRow(AppStrings.guides("schedule.action.detail", defaultValue: "Choose date"), style: .status) {
+                DSChevronGlyph(direction: .trailing)
+                    .padding(.trailing, DSSpacing.space16)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("schedule-edit-open-date-picker")
     }
 }
 
@@ -150,91 +147,59 @@ struct ScheduleEditErrorText: View {
     }
 }
 
-struct ScheduleStepperButton: View {
-    let systemName: String
-    let identifier: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .symbolFont(DSGlyphSize.regular)
-                .foregroundStyle(DSColor.inkBody)
-                .frame(width: OnboardingLayout.touchTarget, height: OnboardingLayout.touchTarget)
-                .background(
-                    RoundedRectangle(cornerRadius: DSRadius.controlSm)
-                        .fill(DSColor.fillMuted)
-                )
-                .contentShape(RoundedRectangle(cornerRadius: DSRadius.controlSm))
-                .accessibilityHidden(true)
-        }
-        .accessibilityIdentifier(identifier)
+/// The current window on `fill.muted` and the proposed one on `fill.tag`, each a caption over
+/// the date range, with an optional trailing action.
+struct ScheduleDateRangeCard<Accessory: View>: View {
+    enum Tone {
+        case current, proposed
     }
-}
 
-enum ScheduleSmallActionVariant {
-    case filled
-    case outlined
-}
-
-struct ScheduleSmallActionButton: View {
-    let title: String
-    let variant: ScheduleSmallActionVariant
-    let identifier: String
-    let action: () -> Void
-
-    var body: some View {
-        DSButton(
-            title,
-            variant: variant == .filled ? .pink : .pinkOutline,
-            size: .small,
-            accessibilityIdentifier: identifier,
-            action: action
-        )
-        .frame(minHeight: OnboardingLayout.touchTarget)
-    }
-}
-
-struct ScheduleDateRangeCard: View {
-    let title: String?
+    let caption: String
     let range: String
-    let subtitle: String?
-    let backgroundColor: Color
+    let tone: Tone
+    let accessory: Accessory
 
-    init(title: String?, range: String, subtitle: String?, backgroundColor: Color) {
-        self.title = title
+    init(caption: String, range: String, tone: Tone, @ViewBuilder accessory: () -> Accessory) {
+        self.caption = caption
         self.range = range
-        self.subtitle = subtitle
-        self.backgroundColor = backgroundColor
-    }
-
-    init(title: String, range: String, backgroundColor: Color) {
-        self.init(title: title, range: range, subtitle: nil, backgroundColor: backgroundColor)
-    }
-
-    init(range: String, subtitle: String, backgroundColor: Color) {
-        self.init(title: nil, range: range, subtitle: subtitle, backgroundColor: backgroundColor)
+        self.tone = tone
+        self.accessory = accessory()
     }
 
     var body: some View {
-        VStack(spacing: DSSpacing.space4) {
-            if let title {
-                Text(title)
-                    .dsText(.caption, ink: .secondary)
+        HStack(spacing: DSSpacing.space8) {
+            VStack(alignment: .leading, spacing: DSSpacing.space4) {
+                Text(caption)
+                    .dsText(.bodySmall, ink: tone == .current ? .secondary : .heading)
+                Text(range)
+                    .dsText(.body, ink: .heading)
             }
-            Text(range)
-                .dsText(.body)
-                .fixedSize(horizontal: false, vertical: true)
-            if let subtitle {
-                Text(subtitle)
-                    .dsText(.bodySmall, ink: .secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            accessory
         }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, DSSpacing.space12)
+        .padding(.horizontal, DSSpacing.space20)
         .padding(.vertical, DSSpacing.space12)
-        .background(RoundedRectangle(cornerRadius: DSRadius.surfaceMd).fill(backgroundColor))
+        .background(
+            RoundedRectangle(cornerRadius: DSRadius.surfaceMd)
+                .fill(tone == .current ? DSColor.fillMuted : DSColor.fillTag)
+        )
+    }
+}
+
+extension ScheduleDateRangeCard where Accessory == EmptyView {
+    init(caption: String, range: String, tone: Tone) {
+        self.init(caption: caption, range: range, tone: tone) { EmptyView() }
+    }
+}
+
+private extension ScheduleEditViewModel.StepUnit {
+    var accessibilityID: String {
+        switch self {
+        case .day: "day"
+        case .week: "week"
+        case .month: "month"
+        }
     }
 }

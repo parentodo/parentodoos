@@ -1,9 +1,13 @@
 import SwiftUI
 
+/// Archived Todos, from Home for all of them or from a Status row for that row's period.
 struct ArchivedTodosView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(FamilyDataStore.self) private var store
     @State private var lifecycleViewModel = TodoLifecycleViewModel()
+    var period: StatusPeriod = .all
+
+    private var archivedTodos: [Todo] { store.archivedTodos(in: period) }
 
     var body: some View {
         NavigationStack {
@@ -48,7 +52,7 @@ struct ArchivedTodosView: View {
 
     @ViewBuilder
     private var content: some View {
-        if store.archivedTodos.isEmpty {
+        if archivedTodos.isEmpty {
             DSEmptyState(
                 title: AppStrings.common("archived.empty.title", defaultValue: "No archived todos"),
                 message: AppStrings.common(
@@ -60,7 +64,7 @@ struct ArchivedTodosView: View {
         } else {
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(store.archivedTodos) { todo in
+                    ForEach(archivedTodos) { todo in
                         archivedRow(todo)
                     }
                 }

@@ -6,6 +6,25 @@ private struct MemberStatAccumulator {
     var total = 0
 }
 
+/// The Status tab's headline numbers for one period, as its percentage and rows show them.
+struct StatusSummary: Equatable {
+    let completed: Int
+    let total: Int
+    /// Archived Todos are outside `total`, so the row shows this count alone, never as a fraction.
+    let archived: Int
+
+    var percentage: Int { Self.percent(completed: completed, of: total) }
+    var completedValue: String { "\(completed)/\(total)" }
+    var archivedValue: String { "\(archived)" }
+
+    /// Nearest whole percent, except that 100 means every Todo is done and 0 means none is.
+    static func percent(completed: Int, of total: Int) -> Int {
+        guard total > 0, completed > 0 else { return 0 }
+        guard completed < total else { return 100 }
+        return min(max(Int((Double(completed) * 100 / Double(total)).rounded()), 1), 99)
+    }
+}
+
 // MARK: - Member lookup + Guide browsing
 
 extension FamilyDataStore {
@@ -36,6 +55,14 @@ extension FamilyDataStore {
     var statusGuides: [Guide] {
         let subscribed = Set(activeGuides.filter { $0.unsubscribedAt == nil }.map(\.sourceGuideId))
         return availableGuides.filter { subscribed.contains($0.id) }
+    }
+
+    func statusSummary(for period: StatusPeriod) -> StatusSummary {
+        StatusSummary(
+            completed: completedCount(for: period),
+            total: totalCount(for: period),
+            archived: deletedCount(for: period)
+        )
     }
 
     func memberStats(for period: StatusPeriod) -> [MemberStat] {

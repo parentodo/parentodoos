@@ -6,6 +6,7 @@ struct ScheduleShiftModeOption: View {
     let directionText: String
     let isSelected: Bool
     let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: action) {
@@ -21,8 +22,9 @@ struct ScheduleShiftModeOption: View {
             .padding(.vertical, DSSpacing.space12)
             .frame(maxWidth: .infinity, minHeight: OnboardingLayout.touchTarget, alignment: .leading)
             .background(fill, in: RoundedRectangle(cornerRadius: DSRadius.control))
+            .opacity(isEnabled ? 1 : DSOpacity.disabled)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(DSFlatButtonStyle())
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("schedule-edit-mode-\(mode.accessibilityID)")
     }

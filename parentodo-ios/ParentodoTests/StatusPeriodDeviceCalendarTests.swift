@@ -46,7 +46,7 @@ struct StatusPeriodDeviceCalendarTests {
             userRepo: MockUserRepository()
         )
         store.todos = [
-            makeTodo(id: "this-week", windowStart: "2026-11-13"),
+            makeTodo(id: "this-week", windowStart: "2026-11-16"),
             makeTodo(id: "this-year", windowStart: "2026-02-10"),
             makeTodo(id: "last-year", windowStart: "2025-11-14")
         ]

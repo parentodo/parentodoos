@@ -99,7 +99,7 @@ public enum FeltPrewarm {
             let ring = DSFeltWidth.avatar * badge.diameter / DSControlHeight.check
             nodes.append(square(.checkCircle(isOn: true, isEnabled: true, ring: ring), badge.diameter))
         }
-        nodes += DSAvatarSize.allCases.map { square(.avatar, $0.diameter) }
+        nodes += DSAvatarSize.allCases.map { square(.avatar(ring: $0.ring), $0.diameter) }
         for flag in [false, true] {
             nodes.append(square(.backCircle(onPhoto: flag), DSControlHeight.iconButton))
             nodes.append(square(.addCircle(soft: flag), DSControlHeight.addIcon))
