@@ -104,17 +104,21 @@ extension DSCatalog {
         }
     }
 
+    /// A sheet fills the height its presentation offers, so the specimen offers one.
+    private static let sheetHeight: CGFloat = 360
+
     static var bottomSheetSpecimens: [DSSpecimen] {
-        let width = DSNodeSize(width: frameWidth, height: nil)
+        let node = DSNodeSize.size(width: frameWidth, height: sheetHeight)
         return [
-            specimen(.bottomSheet, "actions", node: width) {
-                DSBottomSheet(actions: roles([.secondary, .primary])) { sheetBody }.frame(width: frameWidth)
+            specimen(.bottomSheet, "actions", node: node) {
+                DSBottomSheet(actions: roles([.secondary, .primary])) { sheetBody }
+                    .frame(width: frameWidth, height: sheetHeight)
             },
-            specimen(.bottomSheet, "plain", node: width) {
-                DSBottomSheet { sheetBody }.frame(width: frameWidth)
+            specimen(.bottomSheet, "plain", node: node) {
+                DSBottomSheet { sheetBody }.frame(width: frameWidth, height: sheetHeight)
             },
-            specimen(.bottomSheet, "cream", node: width) {
-                DSBottomSheet(background: .cream) { sheetBody }.frame(width: frameWidth)
+            specimen(.bottomSheet, "cream", node: node) {
+                DSBottomSheet(background: .cream) { sheetBody }.frame(width: frameWidth, height: sheetHeight)
             }
         ]
     }
