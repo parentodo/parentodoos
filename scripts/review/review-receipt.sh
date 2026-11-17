@@ -258,7 +258,10 @@ cmd_verify() {
           if [ -n "$base_sha" ] && ! is_ancestor "$r_base" "$first_parent"; then continue; fi
           if is_self_receipt "$file"; then
             [ -z "$(independent_rejection "$r_head")" ] || continue
-            self_eligible "${base_sha:-$r_base}" "$merged_parent" || { self_fail="${self_fail:-$SELF_REASON}"; continue; }
+            # Judge what the merge lands, as the hook does with --base merge-base(first, merged); a range start before
+            # the lane base would also count dev/build's own commits after it.
+            self_eligible "$(git merge-base "$first_parent" "$merged_parent")" "$merged_parent" \
+              || { self_fail="${self_fail:-$SELF_REASON}"; continue; }
           fi
           printf '%s: APPROVE receipt %s..%s covers merged parent %s of %s\n' \
             "$PROG" "$r_base" "$r_head" "${merged_parent:0:12}" "${rev_sha:0:12}"
