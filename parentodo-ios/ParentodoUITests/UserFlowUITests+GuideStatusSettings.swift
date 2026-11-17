@@ -43,6 +43,7 @@ extension UserFlowUITests {
             due: StatusDue(completed: 1, total: 8, percent: 12, memberRows: 1)
         )
         capture("flow-status-completed")
+        capture("width-status")
     }
 
     func assertStatus(period: StatusPeriodChip, due: StatusDue) {
@@ -126,6 +127,7 @@ extension UserFlowUITests {
             id: "contents-guide-card-us_ca_back_to_school",
             timeout: 5
         )
+        capture("width-guides")
         if !card.isHittable {
             app.swipeUp()
         }

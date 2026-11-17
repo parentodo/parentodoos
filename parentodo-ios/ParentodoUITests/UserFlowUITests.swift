@@ -12,6 +12,8 @@ final class UserFlowUITests: LoginUITestBase {
 
         let row = try firstEnabledRow()
         let resting = settledFrame(of: row)
+        assertRowReachesSideBar(row)
+        capture("width-home")
 
         row.tap()
 

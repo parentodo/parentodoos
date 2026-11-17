@@ -186,4 +186,20 @@ extension UserFlowUITests {
         }
         return last
     }
+
+    /// On iPhone Duo the tab bar is a column beside the page. The row's date pill must end the
+    /// spec margin (17) plus the card inset (10) before the bar capsule, which starts about 2.5pt
+    /// before the tab item frame, so the content reaches the bar instead of the wider status column.
+    func assertRowReachesSideBar(_ row: XCUIElement) {
+        let tab = require(app.buttons["tab-home"], id: "tab-home").frame
+        let window = app.windows.firstMatch.frame
+        guard tab.minX > window.midX else { return }
+        let pill = dateText(of: todoIdentifier(of: row)).frame
+        let gap = tab.minX - pill.maxX
+        let record = XCTAttachment(string: "window=\(window) tab-home=\(tab) row=\(row.frame) pill=\(pill) gap=\(gap)")
+        record.name = "width-gap"
+        record.lifetime = .keepAlways
+        add(record)
+        XCTAssertEqual(gap, 29.5, accuracy: 2, "Date pill ends \(gap)pt before the side tab bar item")
+    }
 }

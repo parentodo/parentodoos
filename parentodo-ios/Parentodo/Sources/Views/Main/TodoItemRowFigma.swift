@@ -116,7 +116,7 @@ struct TodoItemRowFigma: View {
                 }
                 intervalBadge
             }
-            Spacer()
+            Spacer(minLength: 0)
         }
         .contentShape(Rectangle())
         .onTapGesture { rowTapped() }
