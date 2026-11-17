@@ -539,6 +539,29 @@ test("an unreadable input runs the script tests instead of aborting preflight", 
   }
 });
 
+test("dropping a script's executable bit reruns the script tests", (t) => {
+  const root = gitRepo(t, "parentodo-digest-mode-");
+  const runs = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-digest-runs-")), "runs");
+  t.after(() => fs.rmSync(path.dirname(runs), { recursive: true, force: true }));
+  writeFile(
+    root,
+    "scripts/counted.test.js",
+    'require("node:fs").appendFileSync(process.env.RUNS_FILE, "run\\n"); require("node:test")("ok", () => {});\n',
+  );
+  writeFile(root, "scripts/hook.sh", "#!/bin/sh\nexit 0\n");
+  fs.chmodSync(path.join(root, "scripts/hook.sh"), 0o755);
+  const env = { RUNS_FILE: runs };
+  const runCount = () => fs.readFileSync(runs, "utf8").split("\n").filter(Boolean).length;
+
+  runScriptTests(root, env);
+  runScriptTests(root, env);
+  assert.equal(runCount(), 1, "an unchanged tree reran the script tests");
+
+  fs.chmodSync(path.join(root, "scripts/hook.sh"), 0o644);
+  runScriptTests(root, env);
+  assert.equal(runCount(), 2, "chmod -x on a script did not rerun the script tests");
+});
+
 test("an edit to a file with a non-ASCII name reruns the script tests", (t) => {
   const root = gitRepo(t, "parentodo-digest-unicode-");
   const runs = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-digest-runs-")), "runs");
