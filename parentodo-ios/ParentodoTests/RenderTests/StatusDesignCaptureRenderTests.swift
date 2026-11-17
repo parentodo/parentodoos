@@ -15,10 +15,12 @@ struct StatusDesignCaptureRenderTests {
     private static let phone = CGSize(width: 390, height: 844)
     private static let plus = CGSize(width: 430, height: 932)
 
+    /// Renders the tab as it opens, or on `period` when given, and returns the PNG.
+    @discardableResult
     private func render(
-        _ store: FamilyDataStore, period: StatusPeriod = .thisMonth, size: CGSize, name: String
-    ) throws {
-        let hosted = StatusView(period: period)
+        _ store: FamilyDataStore, period: StatusPeriod? = nil, size: CGSize, name: String
+    ) throws -> Data {
+        let hosted = (period.map { StatusView(period: $0) } ?? StatusView())
             .environment(store)
             .frame(width: size.width, height: size.height)
         let controller = UIHostingController(rootView: hosted.feltRasterization(.inline))
@@ -37,10 +39,11 @@ struct StatusDesignCaptureRenderTests {
         }
         window.isHidden = true
         let data = try #require(image.pngData(), "\(name) rendered")
-        guard let path = ProcessInfo.processInfo.environment["DS_CAPTURE_OUT"], !path.isEmpty else { return }
+        guard let path = ProcessInfo.processInfo.environment["DS_CAPTURE_OUT"], !path.isEmpty else { return data }
         let directory = URL(fileURLWithPath: path, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try data.write(to: directory.appendingPathComponent("\(name).png"))
+        return data
     }
 
     private static func member(_ id: String, _ name: String, gender: String) -> FamilyMemberInfo {
@@ -109,6 +112,19 @@ struct StatusDesignCaptureRenderTests {
                 try render(store, period: period, size: size, name: "status-\(Int(size.width))-\(slug)")
             }
         }
+    }
+
+    @Test("Status opens on All Time")
+    func opensOnAllTime() throws {
+        let store = try fixture()
+        let opened = try render(store, size: Self.plus, name: "status-430-default")
+        let allTime = try render(store, period: .all, size: Self.plus, name: "status-430-all-time")
+        let thisMonth = try render(store, period: .thisMonth, size: Self.plus, name: "status-430-this-month")
+        // Bools, not the PNG Data: a failing #expect describes each operand byte by byte.
+        let fixtureSeparatesPeriods = allTime != thisMonth
+        let opensOnAllTime = opened == allTime
+        #expect(fixtureSeparatesPeriods, "the fixture tells All Time and This Month apart")
+        #expect(opensOnAllTime, "a freshly opened Status tab shows All Time")
     }
 
     @Test("Status with no data")
