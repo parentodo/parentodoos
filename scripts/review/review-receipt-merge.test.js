@@ -152,6 +152,7 @@ function laneAfterRangeStart(t) {
   const repo = integrationRepo(t, "dev/build");
   const start = git(repo, "rev-parse", "HEAD");
   const laneBase = commit(repo, "integration work after the range start");
+  assert.equal(record(repo, `${start}..${laneBase}`).status, 0);
   git(repo, "checkout", "-q", "-b", "lane");
   const laneMid = commit(repo, "lane work");
   const laneHead = commit(repo, "more lane work");
@@ -196,6 +197,7 @@ function selfLaneAfterCodeOnIntegration(t, laneFiles) {
   const repo = integrationRepo(t, "dev/build");
   const start = git(repo, "rev-parse", "HEAD");
   const laneBase = commitFiles(repo, "code on dev/build after the range start", { "functions/src/b.js": "module.exports = 2;\n" });
+  assert.equal(record(repo, `${start}..${laneBase}`).status, 0);
   git(repo, "checkout", "-q", "-b", "lane");
   const laneHead = commitFiles(repo, "lane", laneFiles);
   git(repo, "checkout", "-q", "dev/build");
@@ -292,4 +294,75 @@ test("range mode refuses a self-receipted lane whose criss-cross merge lands a c
   assert.notEqual(checked.status, 0, "the merge lands a code revert, which a self receipt cannot cover");
   assert.match(outputOf(checked), /independent receipt is required/);
   assert.ok(outputOf(checked).includes("functions/src/c.js"), outputOf(checked));
+});
+
+// --- range mode checks every landing in A..B, not just B ---
+
+// Branches `name` off dev/build, commits `files` there, receipts it with `kind` (or leaves it bare), and merges it back.
+function landLane(repo, name, files, kind) {
+  const base = git(repo, "rev-parse", "dev/build");
+  git(repo, "checkout", "-q", "-b", name, base);
+  const head = commitFiles(repo, name, files);
+  if (kind) assert.equal((kind === "self" ? recordSelf : record)(repo, `${base}..${head}`).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
+  const merged = kind ? mergeThroughHook(repo, name) : sh(repo, "merge", "--no-verify", "--no-ff", "-m", `merge ${name}`, name);
+  assert.equal(merged.status, 0, outputOf(merged));
+  return git(repo, "rev-parse", "HEAD");
+}
+
+const short = (sha) => sha.slice(0, 12);
+
+test("range mode refuses an earlier merge with no receipt even when the last merge is covered", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const start = git(repo, "rev-parse", "HEAD");
+  const m1 = landLane(repo, "lane-1", { "functions/src/a.js": "module.exports = 1;\n" }, null);
+  const m2 = landLane(repo, "lane-2", { "functions/src/b.js": "module.exports = 2;\n" }, "independent");
+  const checked = checkRange(repo, `${start}..${m2}`);
+  assert.notEqual(checked.status, 0, "M1 landed with no receipt");
+  assert.ok(outputOf(checked).includes(short(m1)), outputOf(checked));
+});
+
+test("range mode reports every uncovered landing, not just the first", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const start = git(repo, "rev-parse", "HEAD");
+  const m1 = landLane(repo, "lane-1", { "functions/src/a.js": "module.exports = 1;\n" }, null);
+  const m2 = landLane(repo, "lane-2", { "functions/src/b.js": "module.exports = 2;\n" }, "independent");
+  // The pre-commit hook refuses a direct code commit on dev/build, so this one went past it with --no-verify.
+  fs.writeFileSync(path.join(repo, "functions/src/direct.js"), "module.exports = 0;\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "--no-verify", "-m", "direct code commit");
+  const direct = git(repo, "rev-parse", "HEAD");
+  const m3 = landLane(repo, "lane-3", { "functions/src/c.js": "module.exports = 3;\n" }, "independent");
+  const checked = checkRange(repo, `${start}..${m3}`);
+  assert.notEqual(checked.status, 0);
+  for (const sha of [m1, direct]) assert.ok(outputOf(checked).includes(short(sha)), `${short(sha)} missing from: ${outputOf(checked)}`);
+  assert.ok(!checked.stderr.includes(short(m2)), `covered ${short(m2)} reported as failing: ${checked.stderr}`);
+  assert.ok(!checked.stderr.includes(short(m3)), `covered ${short(m3)} reported as failing: ${checked.stderr}`);
+});
+
+test("range mode accepts a range where every landing is covered", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const start = git(repo, "rev-parse", "HEAD");
+  landLane(repo, "code-lane", { "functions/src/a.js": "module.exports = 1;\n" }, "independent");
+  landLane(repo, "docs-lane", { "docs/x.md": "# x\n" }, "self");
+  // A docs commit made on dev/build directly, self-receipted the way a pulled Docs Bot commit is.
+  const beforeDirect = git(repo, "rev-parse", "HEAD");
+  const direct = commitFiles(repo, "direct docs commit", { "docs/direct.md": "# d\n" });
+  assert.equal(recordSelf(repo, `${beforeDirect}..${direct}`).status, 0);
+  // A lane that merged dev/build into itself before landing; its receipt covers that merge too.
+  const laneBase = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "long-lane");
+  commitFiles(repo, "long lane work", { "functions/src/c.js": "module.exports = 3;\n" });
+  git(repo, "checkout", "-q", "dev/build");
+  landLane(repo, "mid-lane", { "functions/src/b.js": "module.exports = 2;\n" }, "independent");
+  git(repo, "checkout", "-q", "long-lane");
+  assert.equal(sh(repo, "merge", "--no-verify", "--no-ff", "-m", "merge dev/build", "dev/build").status, 0);
+  const longHead = git(repo, "rev-parse", "HEAD");
+  assert.equal(record(repo, `${laneBase}..${longHead}`).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
+  const merged = mergeThroughHook(repo, "long-lane");
+  assert.equal(merged.status, 0, outputOf(merged));
+
+  const checked = checkRange(repo, `${start}..HEAD`);
+  assert.equal(checked.status, 0, outputOf(checked));
 });
