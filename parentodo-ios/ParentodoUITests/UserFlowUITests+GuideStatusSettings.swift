@@ -60,7 +60,7 @@ extension UserFlowUITests {
         )
 
         let archived = require(
-            app.descendants(matching: .any)["status-archived-value"],
+            app.staticTexts["status-archived-value"],
             id: "status-archived-value"
         )
         XCTAssertEqual(
