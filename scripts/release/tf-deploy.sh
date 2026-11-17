@@ -26,6 +26,18 @@ CURRENT_BRANCH=$(git branch --show-current)
 [ -z "$(git status --porcelain)" ] \
   || fail "Working tree must be clean before deployment."
 
+GEMFILE_LOCK="$IOS_DIR/Gemfile.lock"
+GEMFILE_LOCK_SNAPSHOT="$(mktemp)"
+cp "$GEMFILE_LOCK" "$GEMFILE_LOCK_SNAPSHOT"
+restore_gemfile_lock() {
+  if ! cmp -s "$GEMFILE_LOCK_SNAPSHOT" "$GEMFILE_LOCK"; then
+    cp "$GEMFILE_LOCK_SNAPSHOT" "$GEMFILE_LOCK"
+    log "Restored Gemfile.lock after bundler rewrote it; commit a real lockfile change on its own."
+  fi
+  rm -f "$GEMFILE_LOCK_SNAPSHOT"
+}
+trap restore_gemfile_lock EXIT
+
 LATEST_EVIDENCE_FILE="${LATEST_EVIDENCE_FILE:-/tmp/parentodo-release-latest}"
 EXPECTED_RELEASE_SHA="${EXPECTED_RELEASE_SHA:-$(git rev-parse HEAD)}"
 
