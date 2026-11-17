@@ -126,13 +126,6 @@ class LoginUITestBase: XCTestCase {
         XCTAssertTrue(continueBtn.waitForExistence(timeout: 3), "Password continue button not found")
         continueBtn.tap()
     }
-    /// The tab bar items the user can see, looked up by their identifiers.
-    func tabBarItems() -> [XCUIElement] {
-        ["tab-home", "tab-guides", "tab-status", "tab-settings"].flatMap {
-            app.buttons.matching(identifier: $0).allElementsBoundByIndex
-        }
-    }
-
     func completeOnboardingToHome() throws {
         try performLogin()
 

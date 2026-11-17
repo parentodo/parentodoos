@@ -26,13 +26,11 @@ final class UserFlowUITests: LoginUITestBase {
         let expanded = settledFrame(of: row)
         XCTAssertEqual(expanded.minY, resting.minY, accuracy: 2, "Expanding must not move the row")
 
-        // The system tab bar sits along the bottom, or along the side on iPhone Duo.
-        for item in tabBarItems() {
-            XCTAssertFalse(
-                item.frame.intersects(complete.frame),
-                "The action row must not slide under the tab bar item \(item.identifier)"
-            )
-        }
+        assertActionRowClearsTabBar(complete)
+        assertRootDialogHidesTabBar(
+            openWith: require(app.buttons["todo-archive-button"], id: "todo-archive-button"),
+            cancelId: "home-dialog-archive-cancel"
+        )
 
         complete.tap()
         let save = require(
