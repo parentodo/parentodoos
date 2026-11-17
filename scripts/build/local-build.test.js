@@ -795,7 +795,7 @@ test("a hidden UI viewer that prepare cannot fix refuses in seconds, before pref
     environment: { VIEWER_STUB_RC: "2", PREPARE_STUB_RC: "2", PARENTODO_RULES_SUITE_STUB_RC: "1" },
   });
   const elapsed = Date.now() - started;
-  t.diagnostic(`refusal after ${elapsed} ms: ${result.stdout.split("\n").filter((l) => /ERROR/.test(l)).join(" | ")}`);
+  t.diagnostic(`refusal after ${elapsed} ms: ${(result.stdout + result.stderr).split("\n").filter((l) => /ERROR|viewer/.test(l)).join(" | ")}`);
   assert.equal(result.status, 2, result.stdout + result.stderr);
   assert.match(result.stdout + result.stderr, /refused before any suite ran \(\d+s\).*no visible viewer for 00000000-0000-0000-0000-000000000001/);
   assert.deepEqual(gateLog(fixture), ["viewer 00000000-0000-0000-0000-000000000001", "prepare 00000000-0000-0000-0000-000000000001"]);
