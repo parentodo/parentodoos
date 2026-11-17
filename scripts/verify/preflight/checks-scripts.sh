@@ -99,16 +99,73 @@ run_with_timeout() {
   ' "$secs" "$@"
 }
 
-# 6e. Script tests — every scripts/**/*.test.js runs, not a hand-kept list that
-# drifts. Each file has its own timeout so one hang cannot stall preflight.
+# 6e. Script tests. Every scripts/**/*.test.js runs, not a hand-kept list that
+# drifts, in one concurrent node --test call under one timeout. When that call
+# fails, the files run again one at a time so the refusal names each failing
+# file, including one that only fails next to the others.
 # No suite is excluded today: the build and simulator suites stub
 # xcrun/xcodebuild/simctl, so none boots a simulator, starts an emulator, or
 # leases a real build slot. If one starts doing that, skip it here and say what
 # it needs.
+#
+# A pass stamps a digest of the checkout, and the next run skips while the
+# digest matches. The app and test source trees stay out of the digest because
+# script tests build their own fixtures; the files below are the exceptions a
+# test reads from the real checkout. preflight-doctor.test.js fails when a
+# test names one that is missing here.
+SCRIPT_TESTS_TIMEOUT_SECONDS=600
+SCRIPT_TESTS_DIGEST_REINCLUDE=(
+  parentodo-ios/Parentodo/Sources/Models/DailyHabitScheduler.swift
+  parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift
+  parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+TodoToggle.swift
+  parentodo-ios/Parentodo/Sources/Models/NotificationDescriptor.swift
+  parentodo-ios/Parentodo/Sources/Models/BriefingScheduler+Descriptors.swift
+  parentodo-ios/Parentodo/Sources/DesignSystem/Tokens/
+)
+
+script_tests_digest_inputs() {
+  local root="$1" listing
+  listing="$(cd "$root" && git ls-files -co --exclude-standard)" || return 1
+  printf '%s\n' "$listing" | (cd "$root" && REINCLUDE="$(printf '%s\n' "${SCRIPT_TESTS_DIGEST_REINCLUDE[@]}")" perl -ne '
+    BEGIN { @keep = grep { length } split /\n/, $ENV{REINCLUDE} }
+    chomp;
+    next unless -f $_;
+    if (m{^parentodo-ios/Parentodo(?:Tests|UITests)?/}) {
+      my $file = $_;
+      next unless grep { $file eq $_ || (m{/$} && index($file, $_) == 0) } @keep;
+    }
+    print "$_\n";
+  ' | LC_ALL=C sort -u)
+}
+
+# Prints nothing unless root is a git checkout's top level, so fixtures and
+# subdirectories always run.
+script_tests_digest() {
+  local root="$1" toplevel inputs
+  toplevel="$(cd "$root" && git rev-parse --show-toplevel 2>/dev/null)" || return 0
+  [ -n "$toplevel" ] && [ "$(cd "$toplevel" && pwd -P)" = "$(cd "$root" && pwd -P)" ] || return 0
+  inputs="$(script_tests_digest_inputs "$root")" || return 0
+  [ -n "$inputs" ] || return 0
+  {
+    node --version
+    printf '%s\n' "$inputs" | (cd "$root" && tr '\n' '\0' | xargs -0 shasum)
+  } | shasum | cut -d' ' -f1
+}
+
+script_tests_stamp_path() {
+  local root="$1" git_dir
+  if [ -n "${PARENTODO_SCRIPT_TESTS_STAMP:-}" ]; then
+    printf '%s\n' "$PARENTODO_SCRIPT_TESTS_STAMP"
+    return
+  fi
+  git_dir="$(cd "$root" && git rev-parse --absolute-git-dir 2>/dev/null)" || return 0
+  [ -z "$git_dir" ] || printf '%s\n' "$git_dir/parentodo-script-tests.stamp"
+}
+
 check_script_tests() {
   local root="${REPO_TOPLEVEL:-.}"
-  local f dir listing files="" rc count=0
-  local failed=()
+  local f dir listing files="" rc digest="" stamp=""
+  local list=() failed=()
   for dir in scripts parentodo-ios/scripts; do
     [ -d "$root/$dir" ] || continue
     if ! listing="$(cd "$root" && find "$dir" -name '*.test.js' -not -path '*/node_modules/*' 2>/dev/null)"; then
@@ -118,24 +175,10 @@ check_script_tests() {
     fi
     files+="$listing"$'\n'
   done
-  files="$(printf '%s\n' "$files" | sed '/^$/d' | sort)"
   while IFS= read -r f; do
-    [ -n "$f" ] || continue
-    count=$((count + 1))
-    rc=0
-    (cd "$root" && run_with_timeout 120 node --test "$f" >/dev/null 2>&1) || rc=$?
-    if [ "$rc" -eq 0 ]; then
-      continue
-    fi
-    if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ] || [ "$rc" -eq 142 ]; then
-      failed+=("$f (timeout 120s)")
-    else
-      failed+=("$f")
-    fi
-  done <<EOF
-$files
-EOF
-  if [ "$count" -eq 0 ]; then
+    [ -n "$f" ] && list+=("$f")
+  done < <(printf '%s\n' "$files" | sed '/^$/d' | sort)
+  if [ ${#list[@]} -eq 0 ]; then
     # The preflight-doctor fixture declares itself; a real checkout that finds
     # no tests fails instead of greening an accidental deletion.
     if [ -n "${PREFLIGHT_TEST_TOPLEVEL:-}" ]; then
@@ -147,11 +190,40 @@ EOF
     record script_tests refuse false false "script test discovery found 0 files" manual
     return
   fi
-  if [ ${#failed[@]} -eq 0 ]; then
-    ok "script tests pass ($count files)"
-    record script_tests warn true false "$count script test files pass" none
+
+  digest="$(script_tests_digest "$root")"
+  [ -z "$digest" ] || stamp="$(script_tests_stamp_path "$root")"
+  if [ -n "$stamp" ] && [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$digest" ]; then
+    ok "script tests skipped: inputs unchanged since the last pass (${#list[@]} files)"
+    record script_tests info true false "skipped: inputs unchanged since the last pass" none
     return
   fi
+
+  rc=0
+  (cd "$root" && run_with_timeout "$SCRIPT_TESTS_TIMEOUT_SECONDS" node --test "${list[@]}" >/dev/null 2>&1) || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    # A tree edited while the tests ran gets no stamp, so the next run covers the edit.
+    if [ -n "$stamp" ] && [ "$(script_tests_digest "$root")" = "$digest" ]; then
+      printf '%s\n' "$digest" > "$stamp" || true
+    fi
+    ok "script tests pass (${#list[@]} files)"
+    record script_tests warn true false "${#list[@]} script test files pass" none
+    return
+  fi
+
+  for f in "${list[@]}"; do
+    rc=0
+    (cd "$root" && run_with_timeout 120 node --test "$f" >/dev/null 2>&1) || rc=$?
+    if [ "$rc" -eq 0 ]; then
+      continue
+    fi
+    if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ] || [ "$rc" -eq 142 ]; then
+      failed+=("$f (timeout 120s)")
+    else
+      failed+=("$f")
+    fi
+  done
+  [ ${#failed[@]} -gt 0 ] || failed=("only when run together; each file passes alone")
   warn "script tests failed: ${failed[*]}"
   record script_tests refuse false false "script tests failed: ${failed[*]}" manual
 }
