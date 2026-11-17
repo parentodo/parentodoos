@@ -46,8 +46,8 @@ struct StatusPeriodFilterTests {
             userRepo: MockUserRepository()
         )
 
-        // 2 days ago — in thisWeek, thisMonth, thisYear, all
-        let inThisWeek = dateString(byAddingDays: -2)
+        // Today — in thisWeek, thisMonth, thisYear, all, whatever the weekday
+        let inThisWeek = dateString(byAddingDays: 0)
         // 2 years ago — only in all
         let longAgo = dateString(byAddingDays: -730)
 
@@ -76,7 +76,7 @@ struct StatusPeriodFilterTests {
             userRepo: MockUserRepository()
         )
 
-        let inThisWeek = dateString(byAddingDays: -1)
+        let inThisWeek = dateString(byAddingDays: 0)
         let longAgo = dateString(byAddingDays: -730)
 
         store.todos = [
@@ -88,6 +88,29 @@ struct StatusPeriodFilterTests {
         #expect(store.completionPercentage(for: .thisWeek) == 100)
         // all: 1 done / 2 total = 50%
         #expect(store.completionPercentage(for: .all) == 50)
+    }
+
+    @Test("the archived list a Status period opens holds exactly the Todos its row counts")
+    func archivedListMatchesRowCount() {
+        let store = FamilyDataStore(
+            todoRepo: MockTodoRepository(),
+            familyRepo: MockFamilyRepository(),
+            userRepo: MockUserRepository()
+        )
+        store.todos = [
+            makeTodo(id: "archived-now", windowStart: dateString(byAddingDays: 0), status: .archived),
+            makeTodo(id: "archived-old", windowStart: dateString(byAddingDays: -730), status: .archived),
+            makeTodo(id: "pending-now", windowStart: dateString(byAddingDays: 0), status: .pending)
+        ]
+
+        for period in StatusPeriod.allCases {
+            #expect(
+                store.archivedTodos(in: period).count == store.statusSummary(for: period).archived,
+                "\(period.rawValue)"
+            )
+        }
+        #expect(store.archivedTodos(in: .thisYear).map(\.id) == ["archived-now"])
+        #expect(store.archivedTodos(in: .all).map(\.id) == store.archivedTodos.map(\.id))
     }
 }
 

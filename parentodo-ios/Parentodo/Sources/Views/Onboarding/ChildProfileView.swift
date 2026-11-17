@@ -25,7 +25,7 @@ struct ChildProfileView: View {
                     DSAvatar(size: .profile) {
                         AvatarImageView(
                             style: draft.gender.familyAvatarStyle,
-                            size: DSAvatarSize.profile.diameter - DSFeltWidth.avatar * 2
+                            size: DSAvatarSize.profile.pictureDiameter
                         )
                     }
 

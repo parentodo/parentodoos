@@ -103,7 +103,7 @@ struct TodoItemRowFigma: View {
         HStack(spacing: DSSpacing.space8) {
             DSAvatar(size: .row, badge: isCompleted ? .small : nil) {
                 if let avatarStyle {
-                    AvatarImageView(style: avatarStyle, size: DSComponentWidth.avatarRow - DSFeltWidth.avatar * 2)
+                    AvatarImageView(style: avatarStyle, size: DSAvatarSize.row.pictureDiameter)
                 }
             }
             VStack(alignment: .leading, spacing: DSSpacing.space2) {

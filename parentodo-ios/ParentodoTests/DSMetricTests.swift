@@ -53,6 +53,15 @@ struct DSMetricTests {
         #expect(DSComponentWidth.avatarOverlap == -7)
     }
 
+    @Test("a row avatar shows Figma's 30pt photo inside its 32pt node; other sizes keep the 4pt ring")
+    func avatarPictures() {
+        #expect(DSAvatarSize.row.diameter == 32)
+        #expect(DSAvatarSize.row.pictureDiameter == 30)
+        for size in DSAvatarSize.allCases where size != .row {
+            #expect(size.pictureDiameter == size.diameter - DSFeltWidth.avatar * 2, "\(size)")
+        }
+    }
+
     @Test("opacities, scrim and error stroke match spec §6.1, §6.10, §6.13, §6.16")
     @MainActor func opacitiesAndColors() {
         #expect(DSOpacity.disabled == 0.3)
