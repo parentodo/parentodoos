@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { hooksPath, gitEnv, git, makeRepo, commit, record, commitFiles, recordSelf, mergeThroughHook, sh, checkRange, outputOf, integrationRepo } = require("./review-receipt.fixture.js");
+const { hooksPath, gitEnv, git, makeRepo, commit, record, commitFiles, recordSelf, forgeSelf, mergeThroughHook, sh, checkRange, outputOf, integrationRepo } = require("./review-receipt.fixture.js");
 
 // --- a merge on the integration line may not add content of its own ---
 
@@ -188,4 +188,53 @@ test("range mode still refuses a receipt whose base skips part of the lane", (t)
   assert.equal(record(repo, `${laneMid}..${laneHead}`, "APPROVE", ["--allow-non-head"]).status, 0);
   mergeUnchecked(repo);
   assert.notEqual(checkRange(repo, `${start}..HEAD`).status, 0);
+});
+
+// --- range mode: self receipts are judged on what the merge lands, not on everything after the range start ---
+
+function selfLaneAfterCodeOnIntegration(t, laneFiles) {
+  const repo = integrationRepo(t, "dev/build");
+  const start = git(repo, "rev-parse", "HEAD");
+  const laneBase = commitFiles(repo, "code on dev/build after the range start", { "functions/src/b.js": "module.exports = 2;\n" });
+  git(repo, "checkout", "-q", "-b", "lane");
+  const laneHead = commitFiles(repo, "lane", laneFiles);
+  git(repo, "checkout", "-q", "dev/build");
+  return { repo, start, laneBase, laneHead };
+}
+
+test("range mode accepts a self-receipted docs lane merged after code landed on dev/build", (t) => {
+  const { repo, start, laneBase, laneHead } = selfLaneAfterCodeOnIntegration(t, { "docs/x.md": "# x\n" });
+  assert.equal(recordSelf(repo, `${laneBase}..${laneHead}`, ["--allow-non-head"]).status, 0);
+  const merged = mergeThroughHook(repo, "lane");
+  assert.equal(merged.status, 0, outputOf(merged));
+  const checked = checkRange(repo, `${start}..HEAD`);
+  assert.equal(checked.status, 0, outputOf(checked));
+});
+
+for (const [what, file] of [["a code file", "functions/src/a.js"], ["an AGENTS.md", "docs/AGENTS.md"], ["a skill", "docs/x/skills/s.md"]]) {
+  test(`range mode still refuses a self receipt for a lane that sneaks in ${what}`, (t) => {
+    const { repo, start, laneBase, laneHead } = selfLaneAfterCodeOnIntegration(t, { "docs/x.md": "# x\n", [file]: "x\n" });
+    forgeSelf(repo, laneBase, laneHead);
+    mergeUnchecked(repo);
+    const checked = checkRange(repo, `${start}..HEAD`);
+    assert.notEqual(checked.status, 0, "a self receipt cannot cover a lane with non-docs files");
+    assert.match(outputOf(checked), /independent receipt is required/);
+    assert.ok(outputOf(checked).includes(file), outputOf(checked));
+    assert.ok(!outputOf(checked).includes("functions/src/b.js"), "dev/build's own code is not the lane's");
+  });
+}
+
+test("range mode still refuses a self receipt for a lane that deletes a test", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  commitFiles(repo, "tests", { "scripts/a.test.js": 'test("a", () => {});\ntest("b", () => {});\n' });
+  const start = git(repo, "rev-parse", "HEAD");
+  const laneBase = commitFiles(repo, "code on dev/build after the range start", { "functions/src/b.js": "module.exports = 2;\n" });
+  git(repo, "checkout", "-q", "-b", "lane");
+  const laneHead = commitFiles(repo, "lane", { "scripts/a.test.js": 'test("a", () => {});\n' });
+  git(repo, "checkout", "-q", "dev/build");
+  forgeSelf(repo, laneBase, laneHead);
+  mergeUnchecked(repo);
+  const checked = checkRange(repo, `${start}..HEAD`);
+  assert.notEqual(checked.status, 0, "a self receipt cannot cover a removed test");
+  assert.match(outputOf(checked), /removes or renames tests/);
 });
