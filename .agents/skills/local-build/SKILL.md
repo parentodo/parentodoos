@@ -47,7 +47,7 @@ run `local-build.sh` or `xcodebuild`, `3` internal error.
 | 5 | `plist_present` | refuse | auto (copy from main in worktree) | missing gitignored plist in worktree |
 | 6 | `xcodegen_fresh` | warn | auto (`xcodegen generate`) | stale generated plist |
 | 7 | `dd_lock` | refuse | auto (isolated DD path) | concurrent build.db lock |
-| 8 | `dd_usage` | warn | manual | DerivedData over 5 GB |
+| 8 | `dd_usage` | warn | manual | 10 GB or less free on the DerivedData volume (`df`) |
 | 9 | `spm_resolve` | refuse | — | Package.resolved corruption mid-build |
 | 10 | `emulator_lock` | warn | auto (clear dead owner) | orphaned emulator lock |
 | 11 | `stale_build` | warn | manual | fastlane/xcodebuild over 15 min |
