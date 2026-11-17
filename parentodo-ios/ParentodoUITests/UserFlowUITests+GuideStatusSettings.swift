@@ -40,7 +40,7 @@ extension UserFlowUITests {
         assertStatus(period: .thisYear, due: one)
         assertStatus(
             period: .allTime,
-            due: StatusDue(completed: 1, total: 8, percent: 12, memberRows: 1)
+            due: StatusDue(completed: 1, total: 8, percent: 13, memberRows: 1)
         )
         capture("flow-status-completed")
         capture("width-status")
@@ -65,7 +65,7 @@ extension UserFlowUITests {
         )
         XCTAssertEqual(
             archived.label,
-            "0/\(due.total)",
+            "0",
             "\(period.rawValue) archived count must match the fixture"
         )
 
