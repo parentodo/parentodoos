@@ -7,7 +7,7 @@ struct StatusView: View {
     @Environment(FamilyDataStore.self) private var store
     @State private var selectedPeriod: StatusPeriod
 
-    init(period: StatusPeriod = .thisMonth) {
+    init(period: StatusPeriod = .all) {
         _selectedPeriod = State(initialValue: period)
     }
 
