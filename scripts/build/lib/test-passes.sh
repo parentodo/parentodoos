@@ -358,8 +358,7 @@ if phases_need_emulators; then
 
   # ── Step 2: Check code coverage ──────────────────────────────────────────
   if ! phase_selected unit || ! phase_selected integration; then
-    rm -f "$COVERAGE_SUMMARY_PATH"
-    log "Coverage gate skipped: --phase did not select both unit and integration, so no coverage summary was written"
+    log "Coverage gate skipped: --phase did not select both unit and integration"
   elif [ -d "$XCRESULT_UNIT" ] && [ -d "$XCRESULT_INTEGRATION" ]; then
     log "Checking code coverage (minimum: ${MIN_COVERAGE}%)..."
 
@@ -521,6 +520,11 @@ PYEOF
   else
     log "ERROR: Unit and integration xcresult bundles are both required for coverage"
     exit 1
+  fi
+
+  if ! phases_all_selected; then
+    rm -f "$COVERAGE_SUMMARY_PATH"
+    log "Removed coverage-summary.json: --phase skipped a test phase, so this run is not release evidence"
   fi
 
   # Clean test bundle artifacts from app to prevent launch crashes.
