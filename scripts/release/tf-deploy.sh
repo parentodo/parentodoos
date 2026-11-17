@@ -26,18 +26,6 @@ CURRENT_BRANCH=$(git branch --show-current)
 [ -z "$(git status --porcelain)" ] \
   || fail "Working tree must be clean before deployment."
 
-GEMFILE_LOCK="$IOS_DIR/Gemfile.lock"
-GEMFILE_LOCK_SNAPSHOT="$(mktemp)"
-cp "$GEMFILE_LOCK" "$GEMFILE_LOCK_SNAPSHOT"
-restore_gemfile_lock() {
-  if ! cmp -s "$GEMFILE_LOCK_SNAPSHOT" "$GEMFILE_LOCK"; then
-    cp "$GEMFILE_LOCK_SNAPSHOT" "$GEMFILE_LOCK"
-    log "Restored Gemfile.lock after bundler rewrote it; commit a real lockfile change on its own."
-  fi
-  rm -f "$GEMFILE_LOCK_SNAPSHOT"
-}
-trap restore_gemfile_lock EXIT
-
 LATEST_EVIDENCE_FILE="${LATEST_EVIDENCE_FILE:-/tmp/parentodo-release-latest}"
 EXPECTED_RELEASE_SHA="${EXPECTED_RELEASE_SHA:-$(git rev-parse HEAD)}"
 
@@ -74,7 +62,11 @@ validate_release_gate
 log "Building and uploading the dev app to TestFlight..."
 (
   cd "$IOS_DIR"
-  LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 bundle exec fastlane dev skip_tests:true
+  # Bundler writes the running platform into the lockfile, and the dev lane refuses a dirty tree.
+  BUNDLE_DIR="$(mktemp -d)"
+  trap 'rm -rf "$BUNDLE_DIR"' EXIT
+  cp Gemfile Gemfile.lock "$BUNDLE_DIR/"
+  BUNDLE_GEMFILE="$BUNDLE_DIR/Gemfile" LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 bundle exec fastlane dev skip_tests:true
 )
 
 log "Pruning inactive worktree DerivedData older than ${DERIVED_DATA_CLEANUP_HOURS}h..."
