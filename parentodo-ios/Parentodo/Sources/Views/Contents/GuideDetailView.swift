@@ -178,7 +178,7 @@ struct GuideDetailView: View {
 
     private var saveConfirmationMessage: String {
         String(
-            format: AppStrings.guides("content.assignment.save_success", defaultValue: "%d todos\nwere added."),
+            format: AppStrings.guides("content.assignment.save_success", defaultValue: "%d todos were added."),
             saveState.savedCount ?? 0
         )
     }
