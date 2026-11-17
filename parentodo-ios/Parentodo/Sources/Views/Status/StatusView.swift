@@ -5,7 +5,11 @@ import SwiftUI
 
 struct StatusView: View {
     @Environment(FamilyDataStore.self) private var store
-    @State private var selectedPeriod: StatusPeriod = .thisMonth
+    @State private var selectedPeriod: StatusPeriod
+
+    init(period: StatusPeriod = .thisMonth) {
+        _selectedPeriod = State(initialValue: period)
+    }
 
     var body: some View {
         ScrollView {
