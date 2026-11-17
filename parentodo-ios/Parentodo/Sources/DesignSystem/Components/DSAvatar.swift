@@ -20,6 +20,17 @@ enum DSAvatarSize: CaseIterable, Sendable {
         case .profile: DSComponentWidth.avatarProfile
         }
     }
+
+    /// The white ring inside the node.
+    var ring: CGFloat {
+        switch self {
+        case .row: DSLineWidth.avatarRowRing
+        case .stack, .rail, .medium, .large, .card, .profile: DSFeltWidth.avatar
+        }
+    }
+
+    /// The photo inside the ring.
+    var pictureDiameter: CGFloat { diameter - ring * 2 }
 }
 
 struct DSAvatar<Picture: View>: View {
@@ -33,14 +44,12 @@ struct DSAvatar<Picture: View>: View {
         self.picture = picture()
     }
 
-    private var inner: CGFloat { size.diameter - DSFeltWidth.avatar * 2 }
-
     var body: some View {
         ZStack { picture }
-            .frame(width: inner, height: inner)
+            .frame(width: size.pictureDiameter, height: size.pictureDiameter)
             .clipShape(Circle())
             .frame(width: size.diameter, height: size.diameter)
-            .dsSurface(.avatar)
+            .dsSurface(.avatar(ring: size.ring))
             .overlay(alignment: .topTrailing) {
                 if let badge { DSCheckBadge(badge) }
             }
