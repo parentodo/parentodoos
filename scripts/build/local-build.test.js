@@ -49,7 +49,10 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = true 
     'const [mode, arg] = process.argv.slice(2);',
     'const id = "00000000-0000-0000-0000-000000000001";',
     'if (process.env.SIM_SELECT_STUB_RC === "1" || (arg && arg !== id)) process.exit(2);',
+    'if (mode === "viewer" && process.env.UI_GATE_LOG) fs.appendFileSync(process.env.UI_GATE_LOG, `viewer ${arg}\\n`);',
+    'if (mode === "viewer" && process.env.VIEWER_STUB_RC) { console.error("[ui-tests] no visible viewer for iPhone Duo"); process.exit(Number(process.env.VIEWER_STUB_RC)); }',
     'if (mode === "prepare" && process.env.UI_GATE_LOG) fs.appendFileSync(process.env.UI_GATE_LOG, `prepare ${arg}\\n`);',
+    'if (mode === "prepare" && process.env.PREPARE_STUB_RC) process.exit(Number(process.env.PREPARE_STUB_RC));',
     "console.log(id);",
     "",
   ].join("\n"));
@@ -57,9 +60,7 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = true 
   fs.writeFileSync(path.join(toolsDir, "validate-siri-artifact.js"),
     'if (process.env.ARTIFACT_GATE_STUB_RC === "1") { console.error("artifact rejected"); process.exit(1); }\n');
   if (fs.existsSync(testPassesPath)) {
-    fs.mkdirSync(path.join(buildDir, "lib"), { recursive: true });
-    fs.copyFileSync(testPassesPath, path.join(buildDir, "lib", "test-passes.sh"));
-    fs.copyFileSync(path.join(__dirname, "lib", "ui-test-lock.sh"), path.join(buildDir, "lib", "ui-test-lock.sh"));
+    fs.cpSync(path.join(__dirname, "lib"), path.join(buildDir, "lib"), { recursive: true });
   }
   writeExecutable(
     path.join(buildDir, "xcodebuild-isolated.sh"),
@@ -71,6 +72,7 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = true 
       "start_or_reuse_emulators() { return 0; }",
       "cleanup_emulators() { return 0; }",
       "emulators_running() { return 0; }",
+      'emulator_probe() { [ "${EMULATOR_PROBE_STUB_RC:-0}" = 0 ] || { echo "[emu] port 9109 PID 4242 (stranger)"; return 1; }; }',
       "",
     ].join("\n"),
   );
@@ -349,8 +351,9 @@ test("local-build selects the iPhone 18 Pro and targets only that UDID", (t) => 
   }
   assert.match(retainedLog, /final-app-build/);
   assert.deepEqual(fs.readFileSync(fixture.uiGateLog, "utf8").trim().split("\n"), [
+    `viewer ${id}`,
     `prepare ${id}`,
-  ], "the UI pass re-gates the prepared device");
+  ], "the early probe reads the viewer and the UI pass still re-gates the prepared device");
   assert.ok(calls.every((call) => call.includes(`platform=iOS Simulator,id=${id}`)));
   assert.ok(calls[0].includes("-parallel-testing-enabled NO"));
   assert.ok(calls[1].includes("-parallel-testing-enabled NO"));
@@ -707,4 +710,146 @@ test("local-build leaves no coverage summary for missing, nonfinite, or below-th
       name,
     );
   }
+});
+
+function gateLog(fixture) {
+  return fs.existsSync(fixture.uiGateLog) ? fs.readFileSync(fixture.uiGateLog, "utf8").trim().split("\n").filter(Boolean) : [];
+}
+
+function preflightLogging(fixture) {
+  return `#!/bin/bash\necho ran >> '${path.join(fixture, "preflight.log")}'\n[ -n "\${PREFLIGHT_DD_HANDOFF_PATH:-}" ] && : > "$PREFLIGHT_DD_HANDOFF_PATH"\nexit 0\n`;
+}
+
+const xcresultPasses = (fixture) => [...fs.readFileSync(fixture.buildLog, "utf8").matchAll(/Parentodo-(\w+)\.xcresult/g)].map((m) => m[1]);
+
+test("--phase rejects an unknown name before taking a build slot", (t) => {
+  const fixture = makeFixture(t);
+  const argvLog = stubBuildSlot(fixture);
+  const result = runLocalBuild(fixture, {
+    args: ["--phase", "ui,bogus"],
+    environment: { PARENTODO_BUILD_NO_SLOT: "", BUILD_SLOT: "", BUILD_SLOT_ARGV_LOG: argvLog },
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /unknown phase 'bogus'.*rules,functions,unit,integration,ui,app/);
+  assert.equal(fs.existsSync(argvLog), false, "a build slot was taken for a bad --phase");
+});
+
+test("--phase and --skip-tests together are refused", (t) => {
+  const fixture = makeFixture(t);
+  const result = runLocalBuild(fixture, { args: ["--skip-preflight", "--skip-tests", "--phase", "ui"] });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /--phase app/);
+  assert.deepEqual(xcodebuildCalls(fixture), []);
+});
+
+test("--phase ui runs only the UI pass and says the coverage gate was skipped", (t) => {
+  const fixture = makeFixture(t);
+  const result = runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "ui"],
+    environment: { PARENTODO_RULES_SUITE_STUB_RC: "1", PARENTODO_FUNCTIONS_TEST_STUB_RC: "1" },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const calls = xcodebuildCalls(fixture);
+  assert.equal(calls.length, 1, calls.join("\n"));
+  assert.match(calls[0], /-scheme ParentodoUITests/);
+  assert.match(result.stdout, /Coverage gate skipped: --phase did not select both unit and integration/);
+  assert.match(fs.readFileSync(fixture.xcrunLog, "utf8"), /simctl keychain .* reset/);
+});
+
+test("--phase unit,integration runs both coverage passes and the gate, and no UI pass or app build", (t) => {
+  const fixture = makeFixture(t);
+  const result = runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit,integration"], environment: { VIEWER_STUB_RC: "2" } });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.deepEqual(xcresultPasses(fixture), ["unit", "integration"]);
+  assert.match(result.stdout, /Coverage check passed/);
+  assert.doesNotMatch(fs.readFileSync(fixture.buildLog, "utf8"), /final-app-build/);
+  assert.deepEqual(gateLog(fixture), [], "the viewer was probed although UI was not in scope");
+});
+
+test("--phase rules,functions touches no simulator and no xcodebuild", (t) => {
+  const fixture = makeFixture(t);
+  const result = runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "rules,functions"] });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.deepEqual(xcodebuildCalls(fixture), []);
+  assert.deepEqual(xcodegenCalls(fixture), []);
+  assert.deepEqual(gateLog(fixture), []);
+});
+
+test("--phase app builds and launches like --skip-tests", (t) => {
+  const fixture = makeFixture(t);
+  const result = runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "app"],
+    environment: { PARENTODO_RULES_SUITE_STUB_RC: "1" },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(xcodebuildCalls(fixture).length, 1);
+  assert.match(fs.readFileSync(fixture.buildLog, "utf8"), /final-app-build/);
+});
+
+test("a hidden UI viewer that prepare cannot fix refuses in seconds, before preflight and every suite", (t) => {
+  const fixture = makeFixture(t);
+  fs.writeFileSync(path.join(fixture.root, "scripts", "verify", "preflight-doctor.sh"), preflightLogging(fixture.root), { mode: 0o755 });
+  const started = Date.now();
+  const result = runLocalBuild(fixture, {
+    args: [],
+    environment: { VIEWER_STUB_RC: "2", PREPARE_STUB_RC: "2", PARENTODO_RULES_SUITE_STUB_RC: "1" },
+  });
+  const elapsed = Date.now() - started;
+  t.diagnostic(`refusal after ${elapsed} ms: ${result.stdout.split("\n").filter((l) => /ERROR/.test(l)).join(" | ")}`);
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stdout + result.stderr, /refused before any suite ran \(\d+s\).*no visible viewer for 00000000-0000-0000-0000-000000000001/);
+  assert.deepEqual(gateLog(fixture), ["viewer 00000000-0000-0000-0000-000000000001", "prepare 00000000-0000-0000-0000-000000000001"]);
+  assert.equal(fs.existsSync(path.join(fixture.root, "preflight.log")), false, "preflight ran before the refusal");
+  assert.deepEqual(xcodebuildCalls(fixture), []);
+  assert.ok(elapsed < 10000, `refusal took ${elapsed} ms`);
+});
+
+test("a hidden UI viewer that prepare repairs lets the build continue", (t) => {
+  const fixture = makeFixture(t);
+  const result = runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "ui"], environment: { VIEWER_STUB_RC: "2" } });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const id = "00000000-0000-0000-0000-000000000001";
+  assert.deepEqual(gateLog(fixture), [`viewer ${id}`, `prepare ${id}`, `prepare ${id}`], "early prepare, then the UI pass's own");
+  assert.equal(fs.existsSync(path.join(fixture.tmpDir, `parentodo-ui-test-${id}`)), false, "the early repair kept the UI lock");
+});
+
+test("an emulator probe refusal stops the build before preflight and every suite", (t) => {
+  const fixture = makeFixture(t);
+  fs.writeFileSync(path.join(fixture.root, "scripts", "verify", "preflight-doctor.sh"), preflightLogging(fixture.root), { mode: 0o755 });
+  const result = runLocalBuild(fixture, { args: [], environment: { EMULATOR_PROBE_STUB_RC: "1", PARENTODO_RULES_SUITE_STUB_RC: "1" } });
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stdout + result.stderr, /port 9109 PID 4242/);
+  assert.match(result.stdout + result.stderr, /refused before any suite ran \(\d+s\).*emulator/);
+  assert.equal(fs.existsSync(path.join(fixture.root, "preflight.log")), false);
+  assert.deepEqual(xcodebuildCalls(fixture), []);
+});
+
+test("the emulator probe is skipped when no phase starts emulators", (t) => {
+  const fixture = makeFixture(t);
+  const result = runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "rules,app"], environment: { EMULATOR_PROBE_STUB_RC: "1" } });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+test("a hidden viewer while another UI run holds the device leaves the repair to the UI pass", async (t) => {
+  const fixture = makeFixture(t);
+  const udid = "00000000-0000-0000-0000-000000000001";
+  const fifo = path.join(fixture.root, "hold.fifo");
+  execFileSync("mkfifo", [fifo]);
+  const lib = path.join(fixture.root, "scripts", "build", "lib", "ui-test-lock.sh");
+  const holder = spawn("bash", ["-c",
+    `source '${lib}'; ui_test_lock_acquire '${udid}' holder; echo READY; read -r _ < '${fifo}'; ui_test_lock_release '${udid}'`,
+  ], { env: { ...process.env, TMPDIR: fixture.tmpDir }, stdio: ["ignore", "pipe", "pipe"] });
+  t.after(() => holder.kill("SIGKILL"));
+  await new Promise((resolve, reject) => {
+    let stdout = "";
+    holder.stdout.on("data", (chunk) => { stdout += chunk; if (stdout.includes("READY\n")) resolve(); });
+    holder.on("exit", (code) => reject(new Error(`holder exited ${code} before READY`)));
+  });
+
+  const result = runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit,ui"], environment: { VIEWER_STUB_RC: "2" } });
+  assert.match(result.stdout + result.stderr, /another UI run holds .*the UI pass checks the viewer again/);
+  assert.deepEqual(gateLog(fixture), [`viewer ${udid}`], "prepare ran on a device another UI run holds");
+  assert.deepEqual(xcresultPasses(fixture), ["unit"], "the unit pass did not run before the UI pass's own lock refusal");
+  fs.writeFileSync(fifo, "go\n");
+  await once(holder, "exit");
 });
