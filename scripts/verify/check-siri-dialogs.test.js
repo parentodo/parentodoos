@@ -85,3 +85,125 @@ test("a commented out key is not counted", (t) => {
   );
   assert.deepEqual(check(f.resources, f.sources), []);
 });
+
+function writeSource(f, source) {
+  fs.writeFileSync(path.join(f.sources, "Intent.swift"), source);
+}
+
+function missingKeys(problems) {
+  return problems
+    .filter((p) => /used in code but missing/.test(p))
+    .map((p) => p.replace(/^.*missing from en\.lproj\/Siri\.strings: /, ""))
+    .sort();
+}
+
+test("a key held in a local constant is checked", (t) => {
+  const f = fixture(t);
+  writeSource(f, 'func a() -> String {\n    let template = "Not in the table"\n    return SiriDialog.text(template, spoken: "")\n}\n');
+  assert.deepEqual(missingKeys(check(f.resources, f.sources)), ["Not in the table"]);
+});
+
+test("every branch assigned to a variable is checked", (t) => {
+  const f = fixture(t);
+  writeSource(
+    f,
+    [
+      "func a(kind: Int) -> String {",
+      "    let template: String",
+      "    switch kind {",
+      '    case 0: template = "Which day?"',
+      '    default: template = "Branch missing"',
+      "    }",
+      "    return SiriDialog.text(template, spoken: \"\")",
+      "}",
+      "func b(next: Bool) -> String {",
+      "    let template = next",
+      '        ? "What is the task?"',
+      '        : "Ternary missing"',
+      "    return SiriDialog.text(template, spoken: \"\")",
+      "}",
+      "",
+    ].join("\n")
+  );
+  assert.deepEqual(missingKeys(check(f.resources, f.sources)), ["Branch missing", "Ternary missing"]);
+});
+
+test("a key held in a static let is checked", (t) => {
+  const f = fixture(t);
+  writeSource(
+    f,
+    'enum Lines {\n    static let busy = "Static missing"\n}\nfunc a() -> String {\n    SiriDialog.text(Lines.busy, spoken: "")\n}\n'
+  );
+  assert.deepEqual(missingKeys(check(f.resources, f.sources)), ["Static missing"]);
+});
+
+test("every element of an indexed array is checked", (t) => {
+  const f = fixture(t);
+  writeSource(
+    f,
+    'func a(i: Int) -> String {\n    let names = [\n        "Which day?", "Array missing"\n    ]\n    return SiriDialog.text(names[i - 1], spoken: "")\n}\n'
+  );
+  assert.deepEqual(missingKeys(check(f.resources, f.sources)), ["Array missing"]);
+});
+
+test("every literal returned by a helper function is checked", (t) => {
+  const f = fixture(t);
+  writeSource(
+    f,
+    [
+      "func reasonText(for reason: String) -> String {",
+      "    switch reason {",
+      '    case "x": return "Which day?"',
+      '    default: return "Helper missing"',
+      "    }",
+      "}",
+      'func a(r: String) -> IntentDialog { SiriDialog.dialog(reasonText(for: r), spoken: "") }',
+      "",
+    ].join("\n")
+  );
+  assert.deepEqual(missingKeys(check(f.resources, f.sources)), ["Helper missing"]);
+});
+
+test("a dialog literal and a Siri resource held in a variable are checked", (t) => {
+  const f = fixture(t);
+  writeSource(
+    f,
+    'let a = SiriDialog.dialog("Dialog missing", spoken: "")\nlet title = "Resource missing"\nlet b = LocalizedStringResource(title, table: "Siri")\n'
+  );
+  assert.deepEqual(missingKeys(check(f.resources, f.sources)), ["Dialog missing", "Resource missing"]);
+});
+
+test("a key that cannot be resolved statically is refused with its call site", (t) => {
+  const f = fixture(t);
+  writeSource(f, 'func a(key: String) -> String {\n    SiriDialog.text(key, spoken: "")\n}\n');
+  const problems = check(f.resources, f.sources);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /Intent\.swift:2 .*SiriDialog\.text\(key/);
+  assert.match(problems[0], /string literal/);
+});
+
+test("an interpolated literal is refused with its call site", (t) => {
+  const f = fixture(t);
+  writeSource(f, 'let a = SiriDialog.text("Day \\(n)", spoken: "")\n');
+  const problems = check(f.resources, f.sources);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /Intent\.swift:1 /);
+});
+
+test("resolved keys that are all in the table pass", (t) => {
+  const f = fixture(t);
+  writeSource(
+    f,
+    [
+      "/* a block comment",
+      "   spanning lines */",
+      "func a(next: Bool, i: Int) -> String {",
+      '    let template = next ? "Which day?" : "What is the task?"',
+      '    let names = ["Which day?", "What is the task?"]',
+      '    return SiriDialog.text(template, spoken: "") + SiriDialog.text(names[i], spoken: "")',
+      "}",
+      "",
+    ].join("\n")
+  );
+  assert.deepEqual(check(f.resources, f.sources), []);
+});
