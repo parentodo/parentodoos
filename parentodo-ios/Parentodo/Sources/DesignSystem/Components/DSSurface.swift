@@ -137,11 +137,10 @@ extension DSSurface {
         shape: .rounded(DSRadius.tagLarge), fill: DSColor.fillTag,
         edge: .felt(width: DSFeltWidth.tag, brush: .shoegaze)
     )
-    /// §6.7 circular photo: placeholder ground and white ring.
-    static let avatar = DSSurface(
-        shape: .capsule, fill: DSColor.fillAvatarPlaceholder,
-        edge: .photoRing(DSFeltWidth.avatar)
-    )
+    /// §6.7 circular photo: placeholder ground and a white ring `ring` wide.
+    static func avatar(ring: CGFloat) -> DSSurface {
+        DSSurface(shape: .capsule, fill: DSColor.fillAvatarPlaceholder, edge: .photoRing(ring))
+    }
 
     /// §6.12 bottom action bar. `raised` adds `shadow.tabBar` (selection mode).
     static func actionBar(raised: Bool) -> DSSurface {
