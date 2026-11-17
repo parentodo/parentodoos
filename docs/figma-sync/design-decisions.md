@@ -44,3 +44,4 @@ Figma 가 정의하지 않았거나, 정의했지만 그대로 적용할 수 없
 | D-33 | 태그 글자 색 | 채택 | 태그 글자 `#616161` (5.59:1) | [D-33-tag-text-color.md](decisions/D-33-tag-text-color.md) |
 | D-34 | 입력 행 테두리 대비 | 채택 | `#F7F7F7` 펠트 테두리 유지, 라벨·플레이스홀더 필수, 1.4.11 차이 기록 | [D-34-input-outline-contrast.md](decisions/D-34-input-outline-contrast.md) |
 | D-35 | 누름 상태 강조 라벨의 대비 | 채택 | 누름 상태 `#C5031A` 4.36:1 허용 (일시 상태) | [D-35-pressed-accent-label.md](decisions/D-35-pressed-accent-label.md) |
+| D-36 | 시스템 탭바로 되돌림 | 채택 | 메인 탭바는 시스템 `TabView` 탭바(Liquid Glass), 라벨 표시, D-32 대체 | [D-36-system-tab-bar.md](decisions/D-36-system-tab-bar.md) |
