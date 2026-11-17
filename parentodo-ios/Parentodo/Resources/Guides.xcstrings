@@ -237,19 +237,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d todos\nwere added."
+            "value": "%d todos were added."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d개의\n일정이 추가되었습니다."
+            "value": "%d개의 일정이 추가되었습니다."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d件の\n予定を追加しました。"
+            "value": "%d件の予定を追加しました。"
           }
         }
       }
