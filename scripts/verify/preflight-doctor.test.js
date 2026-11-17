@@ -526,6 +526,36 @@ test("script tests skip a run whose inputs match the last pass, and rerun when a
   assert.equal(runCount(), 4, "a rename did not rerun the script tests");
 });
 
+test("an unreadable input runs the script tests instead of aborting preflight", (t) => {
+  const root = gitRepo(t, "parentodo-digest-unreadable-");
+  writeFile(root, "scripts/ok.test.js", 'require("node:test")("ok", () => {});\n');
+  writeFile(root, "scripts/secret.txt", "x\n");
+  fs.chmodSync(path.join(root, "scripts/secret.txt"), 0o000);
+
+  for (let run = 0; run < 2; run += 1) {
+    const result = runScriptTests(root);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /record: script_tests warn true false 1 script test files pass none/);
+  }
+});
+
+test("an edit to a file with a non-ASCII name reruns the script tests", (t) => {
+  const root = gitRepo(t, "parentodo-digest-unicode-");
+  const runs = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-digest-runs-")), "runs");
+  t.after(() => fs.rmSync(path.dirname(runs), { recursive: true, force: true }));
+  writeFile(
+    root,
+    "scripts/counted.test.js",
+    'require("node:fs").appendFileSync(process.env.RUNS_FILE, "run\\n"); require("node:test")("ok", () => {});\n',
+  );
+  writeFile(root, "scripts/가이드.json", "{}\n");
+  const env = { RUNS_FILE: runs };
+  runScriptTests(root, env);
+  writeFile(root, "scripts/가이드.json", '{"a":1}\n');
+  runScriptTests(root, env);
+  assert.equal(fs.readFileSync(runs, "utf8").split("\n").filter(Boolean).length, 2);
+});
+
 test("a failing run leaves no pass stamp, so the next run tests again", (t) => {
   const root = gitRepo(t, "parentodo-digest-red-");
   const runs = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-digest-runs-")), "runs");
