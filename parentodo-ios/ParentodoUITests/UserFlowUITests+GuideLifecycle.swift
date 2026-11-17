@@ -39,6 +39,7 @@ extension UserFlowUITests {
         require(app.buttons["tab-settings"], id: "tab-settings").tap()
 
         let remove = require(app.buttons[guide.removeIdentifier], id: guide.removeIdentifier)
+        capture("width-settings")
         bringIntoView(remove, scrollingFrom: app)
         remove.tap()
         XCTAssertTrue(
