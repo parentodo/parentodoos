@@ -301,12 +301,12 @@ extension FamilyDataStore {
             )
             return todos.filter { periodDate(for: $0).hasPrefix(prefix) }
         case .thisWeek:
-            let today = calendar.startOfDay(for: now)
-            guard let weekStart = calendar.date(byAdding: .day, value: -6, to: today) else {
+            guard let weekStart = calendar.dateInterval(of: .weekOfYear, for: now)?.start,
+                  let weekEnd = calendar.date(byAdding: .day, value: 6, to: weekStart) else {
                 return []
             }
             let start = Self.isoDateString(from: weekStart, calendar: calendar)
-            let end = Self.isoDateString(from: today, calendar: calendar)
+            let end = Self.isoDateString(from: weekEnd, calendar: calendar)
             return todos.filter { (start...end).contains(periodDate(for: $0)) }
         }
     }
