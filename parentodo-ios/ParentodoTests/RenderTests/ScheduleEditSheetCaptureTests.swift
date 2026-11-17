@@ -48,18 +48,35 @@ struct ScheduleEditSheetCaptureTests {
         }
     }
 
-    private func capture(_ viewModel: ScheduleEditViewModel, _ state: String, _ screen: CGSize) throws {
-        let sheetHeight = screen.height - Self.largeDetentTopGap
-        let hosted = ZStack(alignment: .bottom) {
+    private final class FittedHeight {
+        var value: CGFloat = 0
+    }
+
+    private func sheet(
+        _ viewModel: ScheduleEditViewModel, height: CGFloat, screen: CGSize, fitted: FittedHeight
+    ) -> some View {
+        ZStack(alignment: .bottom) {
             Color.black.opacity(0.2)
             ScheduleEditSheet(viewModel: viewModel)
-                .frame(height: sheetHeight)
+                .onPreferenceChange(ScheduleEditFittedHeightKey.self) { fitted.value = $0 }
+                .frame(height: height)
                 .background(DSColor.surfacePage)
-                .clipShape(UnevenRoundedRectangle(topLeadingRadius: DSRadius.surface, topTrailingRadius: DSRadius.surface))
+                .clipShape(UnevenRoundedRectangle(
+                    topLeadingRadius: DSRadius.surface, topTrailingRadius: DSRadius.surface
+                ))
         }
         .environment(\.locale, Locale(identifier: "en_US"))
         .frame(width: screen.width, height: screen.height)
-        let image = render(hosted, size: screen)
+    }
+
+    /// Renders once at the large detent to read the height the sheet asks for, then again at it.
+    private func capture(_ viewModel: ScheduleEditViewModel, _ state: String, _ screen: CGSize) throws {
+        let large = screen.height - Self.largeDetentTopGap
+        let fitted = FittedHeight()
+        _ = render(sheet(viewModel, height: large, screen: screen, fitted: fitted), size: screen)
+        #expect(fitted.value > 0 && fitted.value < large, "\(state) did not fit its content: \(fitted.value)")
+        let height = fitted.value > 0 ? min(fitted.value, large) : large
+        let image = render(sheet(viewModel, height: height, screen: screen, fitted: FittedHeight()), size: screen)
         #expect(image.size == screen)
 
         guard let outDir = ProcessInfo.processInfo.environment["DS_CAPTURE_OUT"], !outDir.isEmpty else { return }
