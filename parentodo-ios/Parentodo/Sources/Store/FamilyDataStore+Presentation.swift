@@ -10,12 +10,20 @@ private struct MemberStatAccumulator {
 struct StatusSummary: Equatable {
     let completed: Int
     let total: Int
+    /// Archived Todos are outside `total`, so the row shows this count alone, never as a fraction.
     let archived: Int
-    let percentage: Int
 
     var ratio: Double { total > 0 ? Double(completed) / Double(total) : 0 }
+    var percentage: Int { Self.percent(completed: completed, of: total) }
     var completedValue: String { "\(completed)/\(total)" }
-    var archivedValue: String { "\(archived)/\(total)" }
+    var archivedValue: String { "\(archived)" }
+
+    /// Nearest whole percent, except that 100 means every Todo is done and 0 means none is.
+    static func percent(completed: Int, of total: Int) -> Int {
+        guard total > 0, completed > 0 else { return 0 }
+        guard completed < total else { return 100 }
+        return min(max(Int((Double(completed) * 100 / Double(total)).rounded()), 1), 99)
+    }
 }
 
 // MARK: - Member lookup + Guide browsing
@@ -54,8 +62,7 @@ extension FamilyDataStore {
         StatusSummary(
             completed: completedCount(for: period),
             total: totalCount(for: period),
-            archived: deletedCount(for: period),
-            percentage: completionPercentage(for: period)
+            archived: deletedCount(for: period)
         )
     }
 
