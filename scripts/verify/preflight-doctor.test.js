@@ -97,7 +97,11 @@ esac
     path.join(binDir, "pgrep"),
     "#!/bin/bash\nif [ \"${1:-}\" = -fl ] && [ \"${2:-}\" = xcodebuild ]; then printf '%s\\n' '999 xcodebuild'; exit 0; fi\nexit 1\n",
   );
-  writeExecutable(path.join(binDir, "du"), "#!/bin/bash\nprintf '%s\\n' '0'\n");
+  writeExecutable(path.join(binDir, "du"), `#!/bin/bash\necho du >> "${path.join(root, "du-calls")}"\nprintf '%s\\n' '0'\n`);
+  writeExecutable(
+    path.join(binDir, "df"),
+    "#!/bin/bash\nprintf '%s\\n' 'Filesystem 1024-blocks Used Available Capacity Mounted on'\nprintf '/dev/fake 999999999 1 %s 1%% /\\n' \"${FAKE_DF_AVAILABLE_KB:-104857600}\"\n",
+  );
   writeExecutable(path.join(binDir, "ps"), "#!/bin/bash\nexit 0\n");
 
   const isolatedPath = path.join(root, "build-volume", "DerivedData", `wt-${worktreeName}`);
@@ -156,12 +160,28 @@ test("preflight doctor uses a process-unique handoff and never restores the lega
   assert.doesNotMatch(fullSource, /echo "\$isolated" > \/tmp\/parentodo-preflight-dd-path(?:\s|$)/);
 });
 
-test("preflight doctor includes isolated worktree caches in DerivedData usage", () => {
-  assert.match(fullSource, /CLEAN_WORKTREE_DERIVED_DATA_ROOT:-\$\(derived_data_root\)/);
-  assert.match(fullSource, /"\$worktree_dd_root"\/wt-\*/);
-  assert.match(fullSource, /clean-derived-data\.sh --worktrees --force/);
-});
+function ddUsage(t, availableKb) {
+  const fixture = makeFixture(t);
+  const handoff = path.join(fixture.root, "handoff");
+  fs.writeFileSync(handoff, "\n", { mode: 0o600 });
+  runPreflight(fixture, handoff, { FAKE_DF_AVAILABLE_KB: String(availableKb) });
+  const check = readPayload(fixture).checks.find((entry) => entry.id === "dd_usage");
+  return { check, duCalled: fs.existsSync(path.join(fixture.root, "du-calls")) };
+}
 
+test("dd_usage warns when the DerivedData volume has 10 GB or less free, without walking it with du", (t) => {
+  const low = ddUsage(t, 9 * 1024 * 1024);
+  assert.equal(low.check.passed, false, JSON.stringify(low.check));
+  assert.equal(low.check.severity, "warn");
+  assert.match(low.check.message, /9G free/);
+  assert.match(low.check.remediation, /manual/);
+  assert.equal(low.duCalled, false, "dd_usage still walks DerivedData with du");
+
+  const roomy = ddUsage(t, 50 * 1024 * 1024);
+  assert.equal(roomy.check.passed, true, JSON.stringify(roomy.check));
+  assert.match(roomy.check.message, /50G free/);
+  assert.equal(roomy.duCalled, false, "dd_usage still walks DerivedData with du");
+});
 test("preflight doctor writes only its supplied current-invocation handoff", (t) => {
   const fixture = makeFixture(t);
   const currentHandoff = path.join(fixture.root, "current-handoff");
@@ -421,6 +441,143 @@ test("script tests refuse under set -e and name the failing file", (t) => {
     result.stdout,
     /record: script_tests refuse false false script tests failed: scripts\/build\/local-build.test.js manual/,
   );
+});
+
+function writeFile(root, relativePath, contents) {
+  fs.mkdirSync(path.dirname(path.join(root, relativePath)), { recursive: true });
+  fs.writeFileSync(path.join(root, relativePath), contents);
+}
+
+function gitRepo(t, prefix) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  spawnSync("git", ["init", "-q"], { cwd: root });
+  return root;
+}
+
+test("script tests run their files concurrently", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-parallel-tests-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  // Each file waits for the other's marker, so a serial runner times both out.
+  for (const [self, other] of [["a", "b"], ["b", "a"]]) {
+    writeFile(
+      root,
+      `scripts/${self}.test.js`,
+      [
+        'const test = require("node:test");',
+        'const fs = require("node:fs");',
+        'const path = require("node:path");',
+        `test("meets its peer", async () => {`,
+        `  fs.writeFileSync(path.join(__dirname, "${self}.started"), "");`,
+        "  const deadline = Date.now() + 10000;",
+        `  while (!fs.existsSync(path.join(__dirname, "${other}.started"))) {`,
+        '    if (Date.now() > deadline) throw new Error("peer never started");',
+        "    await new Promise((resolve) => setTimeout(resolve, 50));",
+        "  }",
+        "});",
+        "",
+      ].join("\n"),
+    );
+  }
+
+  const result = runScriptTests(root);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /record: script_tests warn true false 2 script test files pass none/);
+});
+
+test("script tests skip a run whose inputs match the last pass, and rerun when an input changes", (t) => {
+  const root = gitRepo(t, "parentodo-digest-");
+  const runs = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-digest-runs-")), "runs");
+  t.after(() => fs.rmSync(path.dirname(runs), { recursive: true, force: true }));
+  writeFile(
+    root,
+    "scripts/counted.test.js",
+    'require("node:fs").appendFileSync(process.env.RUNS_FILE, "run\\n"); require("node:test")("ok", () => {});\n',
+  );
+  writeFile(root, "scripts/tool.sh", "echo one\n");
+  writeFile(root, "parentodo-ios/Parentodo/Sources/Feature.swift", "struct Feature {}\n");
+  writeFile(root, "parentodo-ios/Parentodo/Sources/DesignSystem/Tokens/DSColor.swift", "enum DSColor {}\n");
+  const env = { RUNS_FILE: runs };
+  const runCount = () => fs.readFileSync(runs, "utf8").split("\n").filter(Boolean).length;
+
+  const first = runScriptTests(root, env);
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+  assert.equal(runCount(), 1);
+
+  const second = runScriptTests(root, env);
+  assert.equal(second.status, 0, second.stdout + second.stderr);
+  assert.match(second.stdout, /record: script_tests info true false skipped: inputs unchanged since the last pass none/);
+  assert.equal(runCount(), 1, "an unchanged tree reran the script tests");
+
+  writeFile(root, "parentodo-ios/Parentodo/Sources/Feature.swift", "struct Feature { let x = 1 }\n");
+  runScriptTests(root, env);
+  assert.equal(runCount(), 1, "an app source edit no script test reads reran the script tests");
+
+  writeFile(root, "scripts/tool.sh", "echo two\n");
+  runScriptTests(root, env);
+  assert.equal(runCount(), 2, "a script edit did not rerun the script tests");
+
+  writeFile(root, "parentodo-ios/Parentodo/Sources/DesignSystem/Tokens/DSColor.swift", "enum DSColor { case a }\n");
+  runScriptTests(root, env);
+  assert.equal(runCount(), 3, "a token source a script test reads did not rerun the script tests");
+
+  fs.renameSync(path.join(root, "scripts/tool.sh"), path.join(root, "scripts/renamed.sh"));
+  runScriptTests(root, env);
+  assert.equal(runCount(), 4, "a rename did not rerun the script tests");
+});
+
+test("a failing run leaves no pass stamp, so the next run tests again", (t) => {
+  const root = gitRepo(t, "parentodo-digest-red-");
+  const runs = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-digest-runs-")), "runs");
+  t.after(() => fs.rmSync(path.dirname(runs), { recursive: true, force: true }));
+  writeFile(
+    root,
+    "scripts/red.test.js",
+    'require("node:fs").appendFileSync(process.env.RUNS_FILE, "run\\n"); require("node:test")("red", () => { throw new Error("red"); });\n',
+  );
+
+  const first = runScriptTests(root, { RUNS_FILE: runs });
+  assert.equal(first.status, 2, first.stdout + first.stderr);
+  assert.match(first.stdout, /script tests failed: scripts\/red.test.js/);
+  const second = runScriptTests(root, { RUNS_FILE: runs });
+  assert.equal(second.status, 2, second.stdout + second.stderr);
+  assert.doesNotMatch(second.stdout, /skipped/);
+});
+
+test("every app or test source a script test names is a digest input", () => {
+  const repo = path.join(__dirname, "..", "..");
+  const listed = spawnSync(
+    "bash",
+    ["-c", `set -euo pipefail; source "${checksScriptsPath}"; script_tests_digest_inputs "$1"`, "_", repo],
+    { encoding: "utf8" },
+  );
+  assert.equal(listed.status, 0, listed.stderr);
+  const inputs = new Set(listed.stdout.split("\n").filter(Boolean));
+  assert.ok(inputs.has("scripts/verify/preflight/checks-scripts.sh"), "the digest misses the scripts tree");
+
+  const testFiles = spawnSync("git", ["ls-files", "*.test.js"], { cwd: repo, encoding: "utf8" })
+    .stdout.split("\n")
+    .filter((file) => /^(scripts|parentodo-ios\/scripts)\//.test(file));
+  assert.ok(testFiles.length > 0);
+  const named = new Set();
+  for (const file of testFiles) {
+    const source = fs.readFileSync(path.join(repo, file), "utf8");
+    for (const [, literal] of source.matchAll(/["'`](parentodo-ios\/Parentodo(?:Tests|UITests)?\/[^"'`$]+)["'`]/g)) {
+      named.add(literal.replace(/\/$/, ""));
+    }
+  }
+  const missing = [];
+  for (const literal of named) {
+    const absolute = path.join(repo, literal);
+    if (!fs.existsSync(absolute)) continue;
+    const files = fs.statSync(absolute).isDirectory()
+      ? fs.readdirSync(absolute, { recursive: true })
+          .map((entry) => path.join(literal, entry))
+          .filter((entry) => fs.statSync(path.join(repo, entry)).isFile())
+      : [literal];
+    for (const entry of files) if (!inputs.has(entry)) missing.push(entry);
+  }
+  assert.deepEqual(missing, [], "add these to SCRIPT_TESTS_DIGEST_REINCLUDE in checks-scripts.sh");
 });
 
 function writeSimGuardStub(fixture, output) {
