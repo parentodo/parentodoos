@@ -31,69 +31,18 @@ resolve_commit() {
   printf '%s\n' "$sha"
 }
 
-SPLIT_CHECK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../verify/check-split-equivalence.js"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SPLIT_CHECK="$SCRIPT_DIR/../verify/check-split-equivalence.js"
+# shellcheck source=scripts/review/lib/self-eligible.sh
+source "$SCRIPT_DIR/lib/self-eligible.sh"
+# shellcheck source=scripts/review/lib/covering-candidates.sh
+source "$SCRIPT_DIR/lib/covering-candidates.sh"
 
 is_ancestor() { git merge-base --is-ancestor "$1" "$2" 2>/dev/null; }
 
 field() { sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" "$2" | head -n 1; }
 
 json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
-
-is_test_path() {
-  case "$1" in
-    parentodo-ios/ParentodoTests/*|parentodo-ios/ParentodoUITests/*|functions/test/*|scripts/*.test.js) return 0 ;;
-  esac
-  return 1
-}
-
-# AGENTS.md and CLAUDE.md define this gate and agent behavior wherever they sit, so no lane approves them itself.
-# docs/ is an allowlist with carve-outs: agent skill configuration (docs/agents), editor config (docs/.obsidian),
-# and anything named skills/ or hooks/, which Claude Code can run.
-is_self_path() {
-  case "${1##*/}" in AGENTS.md|CLAUDE.md) return 1 ;; esac
-  is_test_path "$1" && return 0
-  case "$1" in
-    docs/.obsidian/*|docs/agents/*|*/skills/*|*/hooks/*|*/.claude/*|*/.agents/*) return 1 ;;
-    docs/*) return 0 ;;
-  esac
-  return 1
-}
-
-# True when <from>..<to> touches only docs/tests and drops no test or test file (--no-renames shows a rename as a delete). Sets SELF_REASON when it does not.
-SELF_REASON=""
-self_eligible() {
-  local from="$1" to="$2" meta path any=0 touches_tests=0 bad="" out old_mode new_mode
-  while IFS= read -r -d '' meta; do
-    IFS= read -r -d '' path
-    any=1
-    read -r old_mode new_mode _ _ status <<<"${meta#:}"
-    if [ "$old_mode" = 160000 ] || [ "$new_mode" = 160000 ]; then
-      bad="$bad  $path (submodule)"$'\n'
-    elif [ "$status" = D ] && is_test_path "$path"; then
-      bad="$bad  $path (test file deleted or renamed)"$'\n'
-    elif ! is_self_path "$path"; then
-      bad="$bad  $path"$'\n'
-    elif is_test_path "$path"; then
-      touches_tests=1
-    fi
-  done < <(git -c core.quotePath=false diff --raw -z --no-renames "$from" "$to")
-  if [ "$any" -eq 0 ]; then
-    SELF_REASON="independent receipt is required: $from..$to changes no files, so there is nothing a self receipt can cover"
-    return 1
-  fi
-  if [ -n "$bad" ]; then
-    SELF_REASON="independent receipt is required: $from..$to changes files that are not docs or tests:"$'\n'"$bad"
-    return 1
-  fi
-  if [ "$touches_tests" -eq 1 ]; then
-    command -v node >/dev/null 2>&1 || { SELF_REASON="independent receipt is required: node is missing, so removed tests cannot be ruled out"; return 1; }
-    if ! out="$(node "$SPLIT_CHECK" "$from" "$to" 2>&1)"; then
-      SELF_REASON="independent receipt is required: $from..$to removes or renames tests:"$'\n'"$out"
-      return 1
-    fi
-  fi
-  return 0
-}
 
 # The merge direction that needs a receipt of its own: the first parent sits on dev/build (or there is no dev/build),
 # i.e. the integration line takes a lane. A lane merging dev/build into itself is the other direction.
@@ -239,42 +188,6 @@ cmd_verify() {
     return 0
   fi
   verify_with "$rev_sha" "$base_sha" "${found[@]}"
-}
-
-# The receipts that can cover rev: the head contains rev's merged parent (or rev itself when it is no merge) and the
-# base is in rev's history. Both cover paths need both, and check them again. Receipts naming no commit are kept so
-# the checks below judge them as before. Fails, listing nothing, when any receipt is empty, unreadable, lacks a base or
-# head, or holds an unclosed string: the full scan calls such a receipt malformed, and skipping it here would accept
-# what that scan refuses. A fixed number of processes, however many receipts there are.
-covering_candidates() {
-  local rev="$1" anchor parsed commits
-  shift
-  anchor="$(git rev-parse --verify --quiet "$rev^2" || printf '%s' "$rev")"
-  parsed="$(LC_ALL=C awk '
-    function out() { if (f != "") { if (b == "" || h == "") bad = 1; print f "\t" b "\t" h } }
-    function value(key,   s) { s = $0; sub(".*\"" key "\": *\"", "", s); if (s !~ /"/) bad = 1; sub(/".*/, "", s); return s }
-    FNR == 1 { out(); f = FILENAME; b = ""; h = "" }
-    /": *"/ && !/": *"[^"]*"/ { bad = 1 }
-    b == "" && /"baseSha": *"/ { b = value("baseSha") }
-    h == "" && /"headSha": *"/ { h = value("headSha") }
-    END { out(); exit bad }' "$@")" || return 1
-  [ "$(printf '%s\n' "$parsed" | wc -l | tr -d ' ')" -eq $# ] || return 1
-  commits="$(printf '%s\n' "$parsed" | cut -f2,3 | tr '\t' '\n' | sed '/^$/d' | sort -u \
-    | git cat-file --batch-check='%(objectname) %(objecttype)' | awk '$2 == "commit" { print $1 }')"
-  # Each input starts with a label line, so an empty one still counts as a part.
-  LC_ALL=C awk -F'\t' '
-    FNR == 1 { part++; next }
-    part == 1 { commit[$0] = 1; next }
-    part == 2 { below[$0] = 1; next }
-    part == 3 { history[$0] = 1; next }
-    part == 4 { base[$1] = $2; head[$1] = $3; next }
-    (!commit[head[$0]] || below[head[$0]]) && (!commit[base[$0]] || history[base[$0]]) { print }' \
-    <(echo commits; printf '%s\n' "$commits") \
-    <(echo descendants; printf '%s\n' "$anchor"
-      [ -z "$commits" ] || { printf '^%s\n' "$anchor"; printf '%s\n' "$commits"; } | git rev-list --ancestry-path --stdin) \
-    <(echo history; git rev-list "$rev") \
-    <(echo receipts; printf '%s\n' "$parsed") \
-    <(echo files; printf '%s\n' "$@")
 }
 
 verify_with() {
