@@ -75,7 +75,9 @@ struct ScheduleEditSheetCaptureTests {
         let fitted = FittedHeight()
         _ = render(sheet(viewModel, height: large, screen: screen, fitted: fitted), size: screen)
         #expect(fitted.value > 0 && fitted.value < large, "\(state) did not fit its content: \(fitted.value)")
-        let height = fitted.value > 0 ? min(fitted.value, large) : large
+        let bottomInset = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .first?.windows.first?.safeAreaInsets.bottom ?? 0
+        let height = fitted.value > 0 ? min(fitted.value + bottomInset, large) : large
         let image = render(sheet(viewModel, height: height, screen: screen, fitted: FittedHeight()), size: screen)
         #expect(image.size == screen)
 
