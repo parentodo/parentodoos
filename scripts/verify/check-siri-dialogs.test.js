@@ -207,3 +207,28 @@ test("resolved keys that are all in the table pass", (t) => {
   );
   assert.deepEqual(check(f.resources, f.sources), []);
 });
+
+test("blank lines and comments above a call site keep its reported line exact", (t) => {
+  const f = fixture(t);
+  writeSource(
+    f,
+    [
+      "import AppIntents",
+      "",
+      "",
+      "// a line comment after blank lines",
+      "/* a block comment",
+      "",
+      "   spanning lines */",
+      "",
+      "    // an indented comment",
+      "func a(key: String) -> String {",
+      '    SiriDialog.text(key, spoken: "")',
+      "}",
+      "",
+    ].join("\n")
+  );
+  const problems = check(f.resources, f.sources);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /Intent\.swift:11 .*SiriDialog\.text\(key/);
+});

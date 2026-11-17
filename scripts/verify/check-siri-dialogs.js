@@ -9,10 +9,9 @@ function unescape(value) {
 }
 
 function stripComments(text) {
-  // Keep newlines so call sites keep their real line numbers.
-  return text
-    .replace(/\/\*[\s\S]*?\*\//g, (block) => block.replace(/[^\n]/g, ""))
-    .replace(/^\s*\/\/.*$/gm, "");
+  // Blank comments out in place so every offset, and so every line number, stays exact.
+  const blank = (comment) => comment.replace(/[^\n]/g, " ");
+  return text.replace(/\/\*[\s\S]*?\*\//g, blank).replace(/^[ \t]*\/\/.*$/gm, blank);
 }
 
 function parseKeys(text) {
