@@ -42,6 +42,7 @@
 ### 디자인·다국어·개인정보
 
 - [[policies/design/figma-validation-protocol]] — Figma ↔ 앱 비교 규칙
+- [[figma-sync/ds-designer-handoff-2026-11-17]] — 디자이너 인계: DS 현재 상태, 덮어쓰기 경로, Figma 이탈 판정 목록 (2026-11-17)
 - [[figma-sync/research-agentic-workflow-2026-11]] — Figma→iOS 에이전트 워크플로 리서치 (2026-09~11)
 - [[figma-sync/research-flow-driven-tests-2026-11]] — Figma 유저 플로우 기반 iOS 자동 테스트 조사
 - [[policies/design/visual-testing-guide-for-designer]] — 디자이너용 시각 테스트 규칙

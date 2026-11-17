@@ -8,6 +8,7 @@ Figma "Screen Design" 파일과 앱 화면을 맞추기 위한 작업 기준 문
 |------|------|
 | [[design-tokens]] | Figma 가 정의한 색/타입/아이콘/반경 값 |
 | [[design-decisions]] | 결정 인덱스. 개별 결정 본문은 `decisions/` 의 `D-NN-<slug>.md` 에 있다 |
+| [[ds-designer-handoff-2026-11-17]] | 디자이너 인계(2026-11-17): DS 덮어쓰기 경로, 깨지는 가드, Figma 이탈 판정 목록, 현재 상태 |
 | [[design-system-spec]] | 색·글꼴·치수·컴포넌트·화면 구성 틀 단일 명세와 코드 매핑. 화면 레인은 이 문서를 구현한다 |
 | [audit/frame-index.json](audit/frame-index.json) | 프레임 ID → 이름 |
 
