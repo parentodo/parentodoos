@@ -47,7 +47,7 @@ struct SettingFamilySection: View {
 }
 
 private struct SettingFamilyMemberRow: View {
-    private static let photoDiameter = DSAvatarSize.row.diameter - DSFeltWidth.avatar * 2
+    private static let photoDiameter = DSAvatarSize.row.pictureDiameter
 
     let member: FamilyMemberInfo
     let actionTitle: String
