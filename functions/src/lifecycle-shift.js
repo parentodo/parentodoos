@@ -147,6 +147,12 @@ function validateChainIntent(intent) {
   return intent;
 }
 
+// The server does not know the client's time zone, so a shift's "today" is the earliest civil date still current
+// anywhere (UTC-12). A window ending before it has ended in every time zone.
+function earliestCivilToday(now) {
+  return isoDateString(new Date(now.getTime() - 12 * 3600000));
+}
+
 function planChainShiftCommit({
   beforeTodos = [],
   predecessorTodo = null,
@@ -158,6 +164,7 @@ function planChainShiftCommit({
   mode = "chain",
   anchorDates = {},
   now = new Date(),
+  today = null,
 }) {
   if (rawUpdates !== undefined) throw new Error("raw_shift_fields_rejected");
   if (!Array.isArray(beforeTodos) || !beforeTodos.length) throw new Error("incomplete_chain_scope");
@@ -270,6 +277,10 @@ function planChainShiftCommit({
     };
   });
 
+  if (today && updates.some((update) => update.fields.window_end < today)) {
+    throw new Error("window_end_before_today");
+  }
+
   return {
     ok: true,
     todoUpdates: updates.map((update) => ({
@@ -299,6 +310,7 @@ module.exports = {
   selectShiftScope,
   dateFromWindowStart,
   validateChainIntent,
+  earliestCivilToday,
   planChainShiftCommit,
   chainShiftConflictResult,
   anchorConflictTodoIds,
