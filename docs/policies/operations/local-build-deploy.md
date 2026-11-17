@@ -45,7 +45,7 @@ acquire가 설정하는 변수: `BUILD_SLOT`, `PARENTODO_EMULATOR_PORT_OFFSET`, 
 
 ### 단계 선택과 빠른 거절 (2026-11-16)
 
-`--phase <이름>[,<이름>]`은 지정한 단계만 돌린다. 단계는 `rules`(Firestore Rules suite), `functions`(Cloud Functions 테스트), `unit`, `integration`, `ui`(세 xcodebuild pass), `app`(시뮬레이터 또는 `--device` 빌드·설치·실행·접근성 검사)이다. 지정하지 않으면 전부 돈다. `--skip-tests`는 `--phase app`과 같고, 둘을 함께 주면 거절한다. 모르는 이름은 슬롯을 잡기 전에 exit 1로 거절한다. `unit`과 `integration`을 둘 다 고르지 않은 실행은 커버리지 게이트를 건너뛰었다고 출력하고 남아 있던 `coverage-summary.json`을 지운다. 릴리스 검증이 이 파일을 읽으므로, 부분 실행은 커버리지 증거가 되지 않는다.
+`--phase <이름>[,<이름>]`은 지정한 단계만 돌린다. 단계는 `rules`(Firestore Rules suite), `functions`(Cloud Functions 테스트), `unit`, `integration`, `ui`(세 xcodebuild pass), `app`(시뮬레이터 또는 `--device` 빌드·설치·실행·접근성 검사)이다. 지정하지 않으면 전부 돈다. `--skip-tests`는 `--phase app`과 같고, 둘을 함께 주면 거절한다. 모르는 이름은 슬롯을 잡기 전에 exit 1로 거절한다. `unit`과 `integration`을 둘 다 고르지 않은 실행은 커버리지 게이트를 건너뛰었다고 출력한다. 여섯 단계를 모두 고르지 않은 실행은 게이트를 통과해도 `coverage-summary.json`을 남기지 않고, 이전 실행이 남긴 파일도 지운다. `scripts/release/run-release-verification.rb`가 `status: passed`인 이 파일을 로컬 빌드 전체의 증거로 받기 때문이다.
 
 ```
 ./scripts/local-build.sh --phase ui                 # UI pass만 다시
@@ -55,7 +55,7 @@ acquire가 설정하는 변수: `BUILD_SLOT`, `PARENTODO_EMULATOR_PORT_OFFSET`, 
 슬롯 재실행 직후, preflight와 모든 suite보다 먼저 빠른 거절 검사가 돈다(`scripts/build/lib/phases.sh`의 `fail_early_probes`). 숨겨진 Duo 창 때문에 약 10.7분씩 suite를 돈 뒤 두 번 거절된 일이 있어서다.
 
 - 에뮬레이터를 쓰는 단계(`unit`, `integration`, `ui`)가 있으면 `emulator_probe`(`scripts/dev/emulator-probe.sh`)가 읽기만 하면서 `start_or_reuse_emulators`가 거절할 조건을 본다. 만료된 임대, 낯선 프로세스가 쥔 에뮬레이터 포트, 다른 worktree나 다른 오프셋의 살아 있는 suite, 살아 있는 프로세스가 90초 넘게 쥔 에뮬레이터 잠금이다.
-- `ui` 단계가 있으면 `ui-test-simulator.js viewer <UDID>`가 읽기 전용 `check-ui-simulator-viewer.swift`를 한 번 돌린다(imac 측정 약 1초). 실패하면 UI pass와 같은 `prepare`를 UI 잠금 아래에서 한 번 돌리고, 그래도 실패하면 exit 2로 거절한다. 다른 UI 실행이 기기를 쥐고 있으면(대기 상한 `PARENTODO_FAIL_EARLY_UI_WAIT_SECONDS`, 기본 30초) 복구를 UI pass에 맡기고 계속한다.
+- `ui` 단계가 있으면 `ui-test-simulator.js viewer <UDID>`가 읽기 전용 `check-ui-simulator-viewer.swift`를 한 번 돌린다(imac 측정 약 1초). 실패하면 UI pass와 같은 `prepare`를 UI 잠금 아래에서 한 번 돌리고, 그래도 실패하면 exit 2로 거절한다. 거절까지 걸리는 시간은 `prepare` 자신의 실패 시간이다. 창 열기 두 번(각 최대 60초), 확인 10+30번(각 약 3초), 대상 기기 재부팅이 들어가므로 최악은 약 10분이다. 그래도 그보다 앞선 suite(약 10.7분)는 돌지 않는다. 몇 초 안의 거절은 창이 보이는 통과 경로와 에뮬레이터 거절에만 해당한다. 다른 UI 실행이 기기를 쥐고 있으면(대기 상한 `PARENTODO_FAIL_EARLY_UI_WAIT_SECONDS`, 기본 30초) 복구를 UI pass에 맡기고 계속한다.
 - 검사 뒤에 창이 닫힐 수 있으므로 UI pass의 늦은 검사는 그대로 남는다.
 
 ### 완료 보고 정확성
