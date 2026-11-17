@@ -2,8 +2,8 @@
 # Read by scripts/build/lib/render-skip.sh. One entry per line:
 #   suite <ParentodoTests type name>   passed to xcodebuild as -skip-testing:ParentodoTests/<name>
 #   input <repo-relative path>         a file, or a directory ending in /
-# Every suite must be declared in a file under an input path, or the unit pass
-# runs everything. This file and the toolchain (Xcode version, simulator
+# A suite that ParentodoTests no longer declares makes the unit pass run
+# everything. This file and the toolchain (Xcode version, simulator
 # runtime and model) are always part of the key.
 
 # Japanese screens captured at full size (ja_JP locale, run on the Duo).
@@ -23,14 +23,12 @@ suite FeltSurfaceLayoutTests
 suite FeltAdoptionTests
 suite FeltSurfaceScrollPerfTests
 
-# Design system (tokens, components, felt code), the views they render, the
-# resources rendering reads (fonts, assets, string catalogs, guides), the render
-# tests with their helpers and mocks, and the project and test plan.
-input parentodo-ios/Parentodo/Sources/DesignSystem/
-input parentodo-ios/Parentodo/Sources/Views/
-input parentodo-ios/Parentodo/Resources/
-input parentodo-ios/ParentodoTests/RenderTests/
-input parentodo-ios/ParentodoTests/RenderTestProbe.swift
-input parentodo-ios/ParentodoTests/Mocks/
+# Inputs: everything the suites compile and execute. Capture suites render real
+# screens through the Store, Models, ViewModels and App code, so app code is an
+# input, not just the design system and views. Parentodo/ covers sources and
+# resources (fonts, assets, string catalogs, guides); ParentodoTests/ covers the
+# suites, their helpers and mocks.
+input parentodo-ios/Parentodo/
+input parentodo-ios/ParentodoTests/
 input parentodo-ios/project.yml
 input parentodo-ios/Parentodo.xctestplan
