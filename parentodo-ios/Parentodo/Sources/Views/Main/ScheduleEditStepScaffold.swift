@@ -1,56 +1,64 @@
 import SwiftUI
 
+/// The sheet height a step needs to show all of its content without scrolling.
+struct ScheduleEditFittedHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
 struct ScheduleEditStepScaffold<Content: View>: View {
     let title: String
-    let exitTitle: String
-    let confirmTitle: String
-    let confirmDisabled: Bool
+    let actions: [DSRoleAction]
     let errorMessage: String?
-    let onExit: () -> Void
-    let onConfirm: () -> Void
     let content: Content
+
+    @State private var sheetHeight: CGFloat = 0
+    @State private var viewportHeight: CGFloat = 0
+    @State private var contentHeight: CGFloat = 0
 
     init(
         title: String,
-        exitTitle: String,
-        confirmTitle: String,
-        confirmDisabled: Bool,
+        actions: [DSRoleAction],
         errorMessage: String? = nil,
-        onExit: @escaping () -> Void,
-        onConfirm: @escaping () -> Void,
         @ViewBuilder content: () -> Content
     ) {
         self.title = title
-        self.exitTitle = exitTitle
-        self.confirmTitle = confirmTitle
-        self.confirmDisabled = confirmDisabled
+        self.actions = actions
         self.errorMessage = errorMessage
-        self.onExit = onExit
-        self.onConfirm = onConfirm
         self.content = content()
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ScheduleEditHeader(title: title)
-            ScrollView {
-                content
+        DSBottomSheet(actions: actions) {
+            VStack(alignment: .leading, spacing: 0) {
+                ScheduleEditHeader(title: title)
+                ScrollView {
+                    VStack(spacing: DSSpacing.space16) {
+                        content
+                        ScheduleEditErrorText(message: errorMessage)
+                    }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, DSSpacing.space24)
                     .padding(.top, DSSpacing.space12)
                     .padding(.bottom, DSSpacing.space16)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { contentHeight = $0 })
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { viewportHeight = $0 })
             }
-            .scrollBounceBehavior(.basedOnSize)
-            ScheduleEditActionBar(
-                errorMessage: errorMessage,
-                exitTitle: exitTitle,
-                confirmTitle: confirmTitle,
-                confirmDisabled: confirmDisabled,
-                onExit: onExit,
-                onConfirm: onConfirm
-            )
         }
-        .background(DSColor.surfacePage)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { sheetHeight = $0 })
+        .preference(key: ScheduleEditFittedHeightKey.self, value: fittedHeight)
+    }
+
+    /// Everything around the scroll view stays, and the scroll view gets exactly its content.
+    /// The sum does not depend on the current height, so resizing to it converges in one pass.
+    /// Measured inside the safe area, as `.height` detents are.
+    private var fittedHeight: CGFloat {
+        guard sheetHeight > 0, viewportHeight > 0, contentHeight > 0 else { return 0 }
+        return (sheetHeight - viewportHeight + contentHeight).rounded(.up)
     }
 }
 
@@ -59,41 +67,12 @@ struct ScheduleEditHeader: View {
 
     var body: some View {
         Text(title)
-            .font(.zenMaru(DSFont.titleSection))
-            .foregroundStyle(DSColor.inkBody)
+            .dsText(.titleSection, ink: .heading)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, DSSpacing.space24)
-            .padding(.top, DSSpacing.space8)
+            .padding(.top, DSSpacing.space24)
             .padding(.bottom, DSSpacing.space8)
             .accessibilityAddTraits(.isHeader)
-    }
-}
-
-struct ScheduleEditActionBar: View {
-    let errorMessage: String?
-    let exitTitle: String
-    let confirmTitle: String
-    let confirmDisabled: Bool
-    let onExit: () -> Void
-    let onConfirm: () -> Void
-
-    var body: some View {
-        VStack(spacing: DSSpacing.space8) {
-            ScheduleEditErrorText(message: errorMessage)
-                .padding(.horizontal, DSSpacing.space24)
-            DualBottomButtons(
-                backTitle: exitTitle,
-                nextTitle: confirmTitle,
-                backIdentifier: "schedule-edit-dismiss",
-                nextIdentifier: "schedule-edit-confirm",
-                nextDisabled: confirmDisabled,
-                onBack: onExit,
-                onNext: onConfirm
-            )
-        }
-        .padding(.top, DSSpacing.space8)
-        .background(DSColor.surfacePage)
-        .overlay(alignment: .top) { Divider() }
     }
 }
