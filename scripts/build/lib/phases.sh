@@ -31,9 +31,14 @@ phase_selected() {
 }
 
 phases_need_emulators() { phase_selected unit || phase_selected integration || phase_selected ui; }
+# run-release-verification.rb takes coverage-summary.json as proof of a whole local build.
+phases_all_selected() {
+  local name
+  for name in "${ALL_PHASES[@]}"; do phase_selected "$name" || return 1; done
+}
 phases_need_simulator() { phases_need_emulators || { phase_selected app && [ "$DEVICE" = false ]; }; }
 
-# Before preflight and every suite, so a missing precondition refuses in seconds instead of after
+# Before preflight and every suite, so a missing precondition refuses before, not after,
 # the earlier suites (a hidden Duo window was refused twice after about 10.7 minutes each).
 # The window can still close after this probe, so the UI pass keeps its own check.
 fail_early_probes() {
