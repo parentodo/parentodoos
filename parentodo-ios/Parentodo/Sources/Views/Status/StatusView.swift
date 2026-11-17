@@ -201,6 +201,7 @@ struct MemberStatRow: View {
                         .foregroundStyle(DSColor.inkBody)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(DSColor.fillMuted)
+                        .accessibilityHidden(true)
                 }
             }
         } trailing: {
