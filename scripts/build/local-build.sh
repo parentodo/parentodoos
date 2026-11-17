@@ -8,6 +8,7 @@
 #   ./scripts/local-build.sh --min-coverage 80  # override minimum coverage (default: 80)
 #   ./scripts/local-build.sh --clean        # clean stale DerivedData before building
 #   ./scripts/local-build.sh --clean-only   # just clean stale data, no build
+#   ./scripts/local-build.sh --phase ui     # only these steps: rules,functions,unit,integration,ui,app
 
 set -euo pipefail
 
@@ -30,6 +31,7 @@ MIN_COVERAGE=80  # Merged unit + integration coverage
 CLEAN=false
 CLEAN_ONLY=false
 SKIP_PREFLIGHT=false
+PHASE_LIST=""
 LOCAL_BUILD_ARGS=("$@")
 
 while [[ $# -gt 0 ]]; do
@@ -54,6 +56,10 @@ while [[ $# -gt 0 ]]; do
       SKIP_PREFLIGHT=true
       shift
       ;;
+    --phase)
+      PHASE_LIST="${2:?--phase needs names, e.g. --phase ui or --phase unit,integration}"
+      shift 2
+      ;;
     --min-coverage)
       if [[ -z "${2:-}" ]]; then
         echo "$LOG_PREFIX ERROR: --min-coverage requires a number (e.g. 80)" >&2
@@ -72,6 +78,7 @@ while [[ $# -gt 0 ]]; do
       echo "  --clean            Clean stale DerivedData before building"
       echo "  --clean-only       Just clean stale data, no build"
       echo "  --skip-preflight   Skip the 14-check preflight-doctor (not recommended)"
+      echo "  --phase a,b        Run only these steps: rules,functions,unit,integration,ui,app"
       echo "  PARENTODO_SIMULATOR_ID  Caller-owned simulator UDID for tests and app launch"
       echo "  -h, --help         Show this help"
       exit 0
@@ -82,8 +89,10 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+source "$SCRIPT_DIR/lib/phases.sh"
+select_phases "$PHASE_LIST" "$SKIP_TESTS" || exit 1
 
-if [ "$CLEAN_ONLY" = false ] && { [ "$DEVICE" = false ] || [ "$SKIP_TESTS" = false ]; }; then
+if [ "$CLEAN_ONLY" = false ] && phases_need_simulator; then
   SIMULATOR_ID="$(node "$SCRIPT_DIR/ui-test-simulator.js" select "$SIMULATOR_ID")" || exit 2
   export PARENTODO_SIMULATOR_ID="$SIMULATOR_ID"
 fi
@@ -194,6 +203,7 @@ select_derived_data_path() {
 }
 
 trap cleanup_local_build EXIT
+[ "$CLEAN_ONLY" = true ] || fail_early_probes
 # ── Step 0a: Preflight doctor (environment checks) ──────────────────────────
 # Runs BEFORE DerivedData cleanup so a refusal aborts without side effects.
 # Skip with --skip-preflight (strongly discouraged).
@@ -237,7 +247,7 @@ if [ "$CLEAN" = true ]; then
   "$SCRIPT_DIR/clean-derived-data.sh" --force
 fi
 
-if [ "$DEVICE" = false ] || [ "$SKIP_TESTS" = false ]; then
+if phases_need_simulator; then
   if [[ ! "$SIMULATOR_ID" =~ ^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$ ]]; then
     log "ERROR: set PARENTODO_SIMULATOR_ID to a caller-owned simulator UDID"
     exit 1
@@ -247,7 +257,7 @@ fi
 # ── Step 0b: Firestore rules suite ──────────────────────────────────────────
 # The rules suite proves each rule case directly; the integration lane only meets the
 # rules through the writes the app happens to make. It runs on its own offset ports.
-if [ "$SKIP_TESTS" = false ] && [ "$CLEAN_ONLY" = false ]; then
+if phase_selected rules; then
   log "Running Firestore rules suite..."
   if "$SCRIPT_DIR/../verify/run-rules-suite.sh"; then
     log "Firestore rules suite passed."
@@ -260,7 +270,7 @@ fi
 # ── Step 0c: Cloud Functions unit tests ────────────────────────────────────────
 # No release gate runs these, so a functions regression stays invisible until the
 # deploy itself. They take about a second.
-if [ "$SKIP_TESTS" = false ] && [ "$CLEAN_ONLY" = false ]; then
+if phase_selected functions; then
   log "Running Cloud Functions tests..."
   if (cd "$REPO_DIR/functions" && npm test --silent); then
     log "Cloud Functions tests passed."
@@ -270,71 +280,17 @@ if [ "$SKIP_TESTS" = false ] && [ "$CLEAN_ONLY" = false ]; then
   fi
 fi
 
-# XcodeGen rewrites Parentodo.xcodeproj on every run, and a new project.pbxproj mtime
-# invalidates Xcode's cached build description (measured: +8.4 s on the next build).
-# Regenerate only when project.yml, the xcodegen version, or the SET of project files
-# changed. Build outputs and the generated project are excluded from the file set.
-xcodegen_signature() {
-  (
-    cd "$IOS_DIR" || exit 1
-    find . \
-      \( -name '*.xcodeproj' -o -name build -o -name .derivedData -o -name .build \) -prune \
-      -o -type f -print 2>/dev/null
-    shasum project.yml 2>/dev/null
-    xcodegen --version 2>/dev/null
-  ) | LC_ALL=C sort | shasum | cut -d' ' -f1
-}
-
-# The plist is gitignored, so a fresh worktree starts without it. xcodegen snapshots
-# resources at generate time; generating before the copy produces a project that never
-# bundles it, and the app then crashes at launch with FirebaseCore I-COR000003.
-require_google_service_plist() {
-  local plist="$IOS_DIR/Parentodo/Resources/GoogleService-Info.plist"
-  if [ -f "$plist" ]; then
-    return 0
-  fi
-  log "ERROR: missing $plist" >&2
-  log "Copy it from the primary checkout before building; copying it later cannot fix an already generated project." >&2
-  exit 1
-}
-
-assert_generated_project_references_plist() {
-  local pbxproj="$IOS_DIR/Parentodo.xcodeproj/project.pbxproj"
-  [ -f "$pbxproj" ] || return 0
-  if grep -q 'GoogleService-Info.plist' "$pbxproj"; then
-    return 0
-  fi
-  log "ERROR: generated project does not reference GoogleService-Info.plist" >&2
-  log "Delete Parentodo.xcodeproj and run this script again once the plist is in place." >&2
-  exit 1
-}
-
-regenerate_project_if_stale() {
-  local pbxproj="$IOS_DIR/Parentodo.xcodeproj/project.pbxproj"
-  local stamp="$DERIVED_DATA_PATH/.xcodegen.signature"
-  local signature
-  signature="$(xcodegen_signature || true)"
-  if [ -n "$signature" ] && [ -f "$pbxproj" ] && [ -f "$stamp" ] \
-     && [ "$(cat "$stamp" 2>/dev/null)" = "$signature" ]; then
-    log "Xcode project matches project.yml and the project file set; skipping xcodegen"
-    return 0
-  fi
-  log "Regenerating Xcode project..."
-  (cd "$IOS_DIR" && xcodegen generate)
-  assert_generated_project_references_plist
-  if [ -n "$signature" ]; then
-    printf '%s\n' "$signature" > "$stamp"
-  fi
-}
-
+source "$SCRIPT_DIR/lib/xcode-project.sh"
+phases_need_emulators || phase_selected app || { log "Done."; exit 0; }
 require_google_service_plist
 regenerate_project_if_stale
 
 # ── Step 1: Run tests (sourced from scripts/build/lib/test-passes.sh) ─────────────
-if [ "$DEVICE" = false ] || [ "$SKIP_TESTS" = false ]; then
+if phases_need_simulator; then
   bash "$SCRIPT_DIR/sim-guard.sh" prepare "$SIMULATOR_ID"
 fi
 source "$SCRIPT_DIR/lib/test-passes.sh"
+phase_selected app || { log "Done."; exit 0; }
 
 # ── Step 3: Build ───────────────────────────────────────────────────────────
 BUILD_START=$(date +%s)
