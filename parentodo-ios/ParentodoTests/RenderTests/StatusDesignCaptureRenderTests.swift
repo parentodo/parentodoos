@@ -15,7 +15,9 @@ struct StatusDesignCaptureRenderTests {
     private static let phone = CGSize(width: 390, height: 844)
     private static let plus = CGSize(width: 430, height: 932)
 
-    private func render(_ store: FamilyDataStore, period: StatusPeriod = .thisMonth, size: CGSize, name: String) throws {
+    private func render(
+        _ store: FamilyDataStore, period: StatusPeriod = .thisMonth, size: CGSize, name: String
+    ) throws {
         let hosted = StatusView(period: period)
             .environment(store)
             .frame(width: size.width, height: size.height)
@@ -50,7 +52,8 @@ struct StatusDesignCaptureRenderTests {
 
     private static func day(_ days: Int) -> String {
         let calendar = Calendar.current
-        return calendar.date(byAdding: .day, value: days, to: calendar.startOfDay(for: Date()))!.isoDateString
+        let today = calendar.startOfDay(for: Date())
+        return (calendar.date(byAdding: .day, value: days, to: today) ?? today).isoDateString
     }
 
     private static func todo(
