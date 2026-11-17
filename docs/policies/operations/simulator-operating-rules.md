@@ -60,7 +60,7 @@ UDID로 시뮬레이터를 지정한 `xcodebuild-test.sh`와 온보딩 검증도
   이 준비 절차를 사용하지 않는다. 복구할 때는 해당 기기 안에서 두 서비스를
   `launchctl enable system/<서비스 이름>`으로 활성화한 뒤 기기를 다시 부팅한다.
 
-`local-build.sh`는 `ui` 단계가 있으면 preflight 전에 `ui-test-simulator.js viewer <UDID>`로 보이는 화면을 한 번 확인한다. 이 모드는 창을 열거나 기기를 부팅하지 않는다. 실패할 때만 UI 잠금 아래에서 `prepare`를 한 번 돌린다. 상세: [[policies/operations/local-build-deploy]]의 "단계 선택과 빠른 거절".
+`local-build.sh`는 `ui` 단계가 있으면 preflight 전에 `ui-test-simulator.js viewer <UDID>`로 보이는 화면을 한 번 확인한다. 이 모드는 창을 열거나 기기를 부팅하지 않는다. 실패하면 `prepare` 없이 바로 exit 2로 거절한다. 상세: [[policies/operations/local-build-deploy]]의 "단계 선택과 빠른 거절".
 
 이 절차는 화면 앱을 숨기거나 닫지 않는다. DeviceHub 실행 성공만으로 실제 기기 화면이
 표시됐다고 판정해서는 안 된다.
