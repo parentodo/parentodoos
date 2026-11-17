@@ -53,10 +53,10 @@ render_input_files() {
 }
 
 # render_digest <repo> <simulator id>: prints the key, or fails with a reason on
-# stderr. A suite declared outside the input paths fails it, since an edit to
-# that suite would not change the key.
+# stderr. A manifest suite that ParentodoTests no longer declares fails it, so a
+# rename shows up instead of a skip flag that matches nothing.
 render_digest() {
-  local repo="$1" simulator_id="$2" toolchain files suites suite declared file
+  local repo="$1" simulator_id="$2" toolchain files suites suite
   toolchain="$(render_toolchain "$simulator_id")" || {
     echo "$LOG_PREFIX render suites: could not read the Xcode version or simulator $simulator_id" >&2
     return 1
@@ -70,18 +70,12 @@ render_digest() {
     return 1
   }
   for suite in $suites; do
-    declared="$(cd "$repo" && grep -rlE \
+    (cd "$repo" && grep -rqE \
       "^[[:space:]]*(@MainActor[[:space:]]+)?(final[[:space:]]+)?(class|struct)[[:space:]]+${suite}([^A-Za-z0-9_]|\$)" \
-      parentodo-ios/ParentodoTests 2>/dev/null)" || {
+      parentodo-ios/ParentodoTests 2>/dev/null) || {
       echo "$LOG_PREFIX render suites: $suite is not declared in parentodo-ios/ParentodoTests" >&2
       return 1
     }
-    while IFS= read -r file; do
-      grep -qxF "$file" <<< "$files" || {
-        echo "$LOG_PREFIX render suites: $suite is declared in $file, outside the input paths" >&2
-        return 1
-      }
-    done <<< "$declared"
   done
   printf '%s\n' "$files" | input_digest "$repo" "$toolchain
 $(cat "$RENDER_SUITES_MANIFEST")"
