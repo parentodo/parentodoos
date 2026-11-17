@@ -110,3 +110,98 @@ test("emulator probe refuses a lock a live process has held past the start's 90s
   assert.match(result.stdout, /RESULT=refused/, result.output);
   assert.match(result.output, /emulator lock .* held by live PID \d+ for \d+s/);
 });
+
+// Parity: emulator_probe is a hand-written twin of the refusals in start_or_reuse_emulators. Both run
+// on one fixture, so a refusal added to or changed in one of them fails here. Lock cases stay in the
+// probe tests above: start_or_reuse_emulators waits up to 90 s on a held lock.
+// suite.ready: the suite's log says ready and its ports listen, so the start takes its reuse path.
+function probeAndStart(t, { suite = null, listener = null, offset = "10" } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-emulator-parity-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const repo = path.join(root, "repo");
+  const binDir = path.join(root, "bin");
+  fs.mkdirSync(repo);
+  fs.mkdirSync(binDir);
+  fs.writeFileSync(path.join(repo, "firebase.json"), "{}\n");
+  fs.writeFileSync(path.join(repo, ".firebaserc"), "{}\n");
+  fs.writeFileSync(path.join(binDir, "lsof"), `#!/bin/bash
+for arg in "$@"; do
+  case "$arg" in -tiTCP:*) { [ -n "$SUITE_READY" ] || [ "$arg" = "-tiTCP:${listener}" ]; } && { echo 4242; exit 0; } ;; esac
+done
+exit 1
+`, { mode: 0o755 });
+  const harness = path.join(root, "harness.sh");
+  fs.writeFileSync(harness, `#!/bin/bash
+set -euo pipefail
+LOG_PREFIX="[parity-test]"
+source "$1"
+require_live_lease() { return 0; }
+emulator_pid_is_owned() { return 0; }
+emulator_rules_enforced() { return 0; }
+stop_emulator_pid() { echo "stub stop $1"; }
+_emu_ensure_function_deps() { :; }
+# The start passed every refusal once it writes its config; stop there instead of launching firebase.
+_emu_write_config() { echo REACHED_LAUNCH; return 1; }
+REPO="$(cd "$2" && pwd -P)"
+( _emu_init_scope "$REPO"
+  rm -rf "$EMU_STATE_DIR" "$EMU_LOCK_DIR"
+  if [ -n "$SUITE_OFFSET" ]; then
+    mkdir -p "$EMU_STATE_DIR"
+    printf '%s\\n' "$$" > "$EMU_PID_FILE"
+    printf '%s\\n' "$SUITE_OFFSET" > "$EMU_STATE_DIR/offset"
+    if [ "$SUITE_REPO" = self ]; then printf '%s\\n' "$REPO" > "$EMU_REPO_FILE"; else printf '/elsewhere\\n' > "$EMU_REPO_FILE"; fi
+    _emu_config_identity "$REPO" > "$EMU_CONFIG_FILE"
+    [ -z "$SUITE_READY" ] || echo 'All emulators ready' > "$EMU_LOG_FILE"
+  fi
+  printf 'STATE_DIR=%s\\n' "$EMU_STATE_DIR"
+)
+if (emulator_probe "$REPO") > "$3/probe.log" 2>&1; then echo PROBE=pass; else echo PROBE=refused; fi
+if (start_or_reuse_emulators "$REPO") > "$3/start.log" 2>&1; then echo START=pass
+elif grep -q REACHED_LAUNCH "$3/start.log"; then echo START=pass; else echo START=refused; fi
+`, { mode: 0o755 });
+  const env = {
+    ...process.env,
+    PATH: `${binDir}${path.delimiter}${process.env.PATH}`,
+    PARENTODO_EMULATOR_PORT_OFFSET: offset,
+    SUITE_OFFSET: suite ? String(suite.offset) : "",
+    SUITE_REPO: suite ? suite.repo : "",
+    SUITE_READY: suite && suite.ready ? "1" : "",
+  };
+  const result = spawnSync("bash", [harness, libSource, repo, root], { encoding: "utf8", env, timeout: 30000 });
+  const stateDir = (result.stdout.match(/^STATE_DIR=(.*)$/m) || [])[1];
+  if (stateDir) t.after(() => fs.rmSync(stateDir, { recursive: true, force: true }));
+  if (stateDir) t.after(() => fs.rmSync(`${stateDir}.lock`, { recursive: true, force: true }));
+  const read = (name) => (fs.existsSync(path.join(root, name)) ? fs.readFileSync(path.join(root, name), "utf8") : "");
+  return {
+    probe: (result.stdout.match(/^PROBE=(\w+)$/m) || [])[1],
+    start: (result.stdout.match(/^START=(\w+)$/m) || [])[1],
+    probeLog: read("probe.log"),
+    startLog: read("start.log"),
+    output: result.stdout + result.stderr,
+  };
+}
+
+// phrase: text both refusals must print. null where the two messages already differ (verdict only).
+const parityCases = [
+  { name: "free ports and no suite", fixture: {}, verdict: "pass" },
+  { name: "a stranger on an emulator port", fixture: { listener: 9109 }, verdict: "refused", phrase: /port 9109 PID 4242/ },
+  { name: "this worktree's ready suite at the run's offset", fixture: { suite: { offset: 10, repo: "self", ready: true } }, verdict: "pass" },
+  { name: "this worktree's partial suite at the run's offset", fixture: { suite: { offset: 10, repo: "self", ready: false } }, verdict: "pass" },
+  { name: "a ready suite at another offset", fixture: { suite: { offset: 20, repo: "self", ready: true } }, verdict: "refused", phrase: /port offset 20, but this run needs offset 10\. Stop it with scripts\/local-dev\.sh --stop and retry/ },
+  { name: "a partial suite at another offset", fixture: { suite: { offset: 20, repo: "self", ready: false } }, verdict: "refused", phrase: /port offset 20, but this run needs offset 10\. Stop it with scripts\/local-dev\.sh --stop and retry/ },
+  { name: "a ready suite recorded for another worktree", fixture: { suite: { offset: 10, repo: "other", ready: true } }, verdict: "refused", phrase: /not owned by this worktree/ },
+  { name: "a partial suite recorded for another worktree", fixture: { suite: { offset: 10, repo: "other", ready: false } }, verdict: "refused", phrase: null },
+];
+
+for (const { name, fixture, verdict, phrase } of parityCases) {
+  test(`emulator probe and start_or_reuse_emulators agree: ${name}`, (t) => {
+    const result = probeAndStart(t, fixture);
+    const logs = `probe:\n${result.probeLog}\nstart:\n${result.startLog}\n${result.output}`;
+    assert.equal(result.start, verdict, `the start disagrees with this table\n${logs}`);
+    assert.equal(result.probe, result.start, `the probe drifted from the start\n${logs}`);
+    if (phrase) {
+      assert.match(result.probeLog, phrase, logs);
+      assert.match(result.startLog, phrase, logs);
+    }
+  });
+}
