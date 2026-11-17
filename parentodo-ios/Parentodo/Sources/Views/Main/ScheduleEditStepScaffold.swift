@@ -49,16 +49,13 @@ struct ScheduleEditStepScaffold<Content: View>: View {
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { viewportHeight = $0 })
             }
         }
-        .background {
-            Color.clear
-                .ignoresSafeArea()
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { sheetHeight = $0 })
-        }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { sheetHeight = $0 })
         .preference(key: ScheduleEditFittedHeightKey.self, value: fittedHeight)
     }
 
     /// Everything around the scroll view stays, and the scroll view gets exactly its content.
     /// The sum does not depend on the current height, so resizing to it converges in one pass.
+    /// Measured inside the safe area, as `.height` detents are.
     private var fittedHeight: CGFloat {
         guard sheetHeight > 0, viewportHeight > 0, contentHeight > 0 else { return 0 }
         return (sheetHeight - viewportHeight + contentHeight).rounded(.up)
