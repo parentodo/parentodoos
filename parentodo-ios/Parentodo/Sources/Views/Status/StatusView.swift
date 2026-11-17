@@ -8,6 +8,7 @@ import SwiftUI
 struct StatusView: View {
     @Environment(FamilyDataStore.self) private var store
     @State private var selectedPeriod: StatusPeriod
+    @State private var showsArchived = false
 
     init(period: StatusPeriod = .all) {
         _selectedPeriod = State(initialValue: period)
@@ -40,6 +41,9 @@ struct StatusView: View {
             .padding(.bottom, DSSpacing.space32)
         }
         .background(DSColor.surfacePage)
+        .sheet(isPresented: $showsArchived) {
+            ArchivedTodosView(period: selectedPeriod)
+        }
     }
 
     /// Figma 1:4811: the percentage line and the encouragement line, 4 apart (auto-layout gap -4).
@@ -74,7 +78,8 @@ struct StatusView: View {
             StatRow(
                 label: AppStrings.home("status.archived_todos", defaultValue: "Archived Todos"),
                 value: summary.archivedValue,
-                identifier: "status-archived-value"
+                identifier: "status-archived-value",
+                open: (identifier: "status-archived-row", action: { showsArchived = true })
             )
             ForEach(store.memberStats(for: selectedPeriod), id: \.id) { stat in
                 MemberStatRow(
@@ -145,17 +150,37 @@ private struct GuideStatRow: View {
 
 // MARK: - Stat Row
 
+/// A §6.6 status row with a count. With `open`, the row is a button and ends in the Figma
+/// chevron (23_status 1:4814). The count keeps its own identifier inside the button.
 struct StatRow: View {
     let label: String
     let value: String
     var identifier: String = ""
+    var open: (identifier: String, action: () -> Void)?
 
     var body: some View {
-        DSListRow(label, style: .status) {
-            Text(value)
-                .dsText(.titleCard, ink: .heading)
-                .accessibilityIdentifier(identifier)
+        if let open {
+            Button(action: open.action) { row(chevron: true) }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier(open.identifier)
+        } else {
+            row(chevron: false)
         }
+    }
+
+    private func row(chevron: Bool) -> some View {
+        DSListRow(label, style: .status) {
+            HStack(spacing: DSSpacing.space12) {
+                Text(value)
+                    .dsText(.titleCard, ink: .heading)
+                    .accessibilityIdentifier(identifier)
+                if chevron {
+                    DSChevronGlyph(direction: .trailing)
+                }
+            }
+        }
+        .contentShape(Rectangle())
     }
 }
 
