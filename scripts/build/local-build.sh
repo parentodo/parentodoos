@@ -9,6 +9,7 @@
 #   ./scripts/local-build.sh --clean        # clean stale DerivedData before building
 #   ./scripts/local-build.sh --clean-only   # just clean stale data, no build
 #   ./scripts/local-build.sh --phase ui     # only these steps: rules,functions,unit,integration,ui,app
+#   ./scripts/local-build.sh --no-skip      # run the render suites even when their inputs are unchanged
 
 set -euo pipefail
 
@@ -32,6 +33,8 @@ CLEAN=false
 CLEAN_ONLY=false
 SKIP_PREFLIGHT=false
 PHASE_LIST=""
+RENDER_NO_SKIP=false
+[ "${PARENTODO_RENDER_NO_SKIP:-0}" = 1 ] && RENDER_NO_SKIP=true
 LOCAL_BUILD_ARGS=("$@")
 
 while [[ $# -gt 0 ]]; do
@@ -54,6 +57,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --skip-preflight)
       SKIP_PREFLIGHT=true
+      shift
+      ;;
+    --no-skip)
+      RENDER_NO_SKIP=true
       shift
       ;;
     --phase)
@@ -79,6 +86,8 @@ while [[ $# -gt 0 ]]; do
       echo "  --clean-only       Just clean stale data, no build"
       echo "  --skip-preflight   Skip the 14-check preflight-doctor (not recommended)"
       echo "  --phase a,b        Run only these steps: rules,functions,unit,integration,ui,app"
+      echo "  --no-skip          Run the render suites although their inputs match the last pass"
+      echo "                     (same as PARENTODO_RENDER_NO_SKIP=1)"
       echo "  PARENTODO_SIMULATOR_ID  Caller-owned simulator UDID for tests and app launch"
       echo "  -h, --help         Show this help"
       exit 0

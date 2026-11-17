@@ -3,6 +3,9 @@
 # helpers (ok, info, warn, err, record). Script-tree checks live here so
 # checks.sh stays under the 500-line scripts-sh modularity budget.
 
+# shellcheck source=scripts/build/lib/input-digest.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../build/lib/input-digest.sh"
+
 # 22b. Simulator operating rules — a booted simulator with no app costs 219% CPU.
 check_simulator_guard() {
   local root="${REPO_TOPLEVEL:-.}" out rc=0 booted offending unknown_age
@@ -141,26 +144,22 @@ script_tests_digest_inputs() {
 # Prints nothing unless root is a git checkout's top level, so fixtures and
 # subdirectories always run.
 script_tests_digest() {
-  local root="$1" toplevel inputs
+  local root="$1" toplevel inputs key
   toplevel="$(cd "$root" && git rev-parse --show-toplevel 2>/dev/null)" || return 0
   [ -n "$toplevel" ] && [ "$(cd "$toplevel" && pwd -P)" = "$(cd "$root" && pwd -P)" ] || return 0
   inputs="$(script_tests_digest_inputs "$root")" || return 0
   [ -n "$inputs" ] || return 0
-  {
-    node --version &&
-    printf '%s\n' "$inputs" | (cd "$root" && tr '\n' '\0' | xargs -0 shasum) &&
-    printf '%s\n' "$inputs" | (cd "$root" && perl -ne 'chomp; print "executable $_\n" if -x $_')
-  } | shasum | cut -d' ' -f1
+  key="$(node --version)" || return 0
+  printf '%s\n' "$inputs" | input_digest "$root" "$key" || return 0
 }
 
 script_tests_stamp_path() {
-  local root="$1" git_dir
+  local root="$1"
   if [ -n "${PARENTODO_SCRIPT_TESTS_STAMP:-}" ]; then
     printf '%s\n' "$PARENTODO_SCRIPT_TESTS_STAMP"
     return
   fi
-  git_dir="$(cd "$root" && git rev-parse --absolute-git-dir 2>/dev/null)" || return 0
-  [ -z "$git_dir" ] || printf '%s\n' "$git_dir/parentodo-script-tests.stamp"
+  input_stamp_path "$root" parentodo-script-tests.stamp
 }
 
 check_script_tests() {

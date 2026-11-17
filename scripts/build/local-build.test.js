@@ -144,6 +144,10 @@ exit 5
     path.join(binDir, "xcodebuild"),
     `#!/bin/bash
 set -eu
+if [ "$1" = -version ]; then
+  printf 'Xcode %s\\nBuild version 17A100\\n' "\${XCODE_STUB_VERSION:-26.1}"
+  exit 0
+fi
 printf '%s\\n' "$*" >> "$XCODEBUILD_LOG"
 mode="$1"
 derived_data=""
@@ -196,6 +200,11 @@ printf '%s\n' 'GoogleService-Info.plist' > Parentodo.xcodeproj/project.pbxproj
     path.join(binDir, "xcrun"),
     `#!/bin/bash
 printf '%s\n' "$*" >> "$XCRUN_LOG"
+if [ "\${1:-} \${2:-} \${3:-}" = "simctl list devices" ]; then
+  printf '== Devices ==\\n-- %s --\\n    %s (00000000-0000-0000-0000-000000000001) (Booted)\\n' \\
+    "\${SIM_RUNTIME_STUB:-iOS 26.1}" "\${SIM_MODEL_STUB:-iPhone Duo}"
+  exit 0
+fi
 if [ "\${1:-}" = xctrace ]; then
   echo 'iPhone (3) (27.3) (00008140-001E6C6C1AEB001C)'
 fi
@@ -846,3 +855,333 @@ for (const args of [["--phase", "app"], ["--phase", "rules,functions"], ["--skip
     assert.equal(fs.existsSync(summaryPath), false, "a stale release-grade coverage summary survived");
   });
 }
+
+// ── Render suite skip (build/render-suites.txt, lib/render-skip.sh) ─────────
+const renderManifestPath = path.join(__dirname, "render-suites.txt");
+const renderManifest = fs.readFileSync(renderManifestPath, "utf8");
+const renderGroups = {};
+{
+  let group = null;
+  for (const line of renderManifest.split("\n")) {
+    const [kind, name] = line.trim().split(/\s+/);
+    if (kind === "group") renderGroups[(group = name)] = [];
+    if (kind === "suite") (renderGroups[group ?? "(no group)"] ??= []).push(name);
+  }
+}
+const renderSuites = Object.values(renderGroups).flat();
+const skipFlag = (suite) => `-skip-testing:ParentodoTests/${suite}`;
+const renderSkipFlags = renderSuites.map(skipFlag);
+const perfSuite = "FeltSurfaceScrollPerfTests";
+
+const feltFiles = [
+  "parentodo-ios/Parentodo/Sources/DesignSystem/Components/FeltSurface.swift",
+  "parentodo-ios/Parentodo/Sources/DesignSystem/Components/FeltPrewarm.swift",
+  "parentodo-ios/Parentodo/Sources/DesignSystem/Components/FeltTileCache.swift",
+  "parentodo-ios/Parentodo/Sources/DesignSystem/Components/FeltRasterizer.swift",
+  "parentodo-ios/Parentodo/Sources/DesignSystem/Components/DSSurface+Paint.swift",
+];
+
+function renderFixture(t) {
+  const fixture = makeFixture(t);
+  fs.copyFileSync(renderManifestPath, path.join(fixture.root, "scripts", "build", "render-suites.txt"));
+  const write = (relativePath, contents) => {
+    const file = path.join(fixture.root, relativePath);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, contents);
+  };
+  write("parentodo-ios/ParentodoTests/RenderTests/RenderSuites.swift",
+    renderSuites.filter((suite) => suite !== perfSuite).map((suite) => `@MainActor\nstruct ${suite} {}\n`).join(""));
+  write(`parentodo-ios/ParentodoTests/RenderTests/${perfSuite}.swift`, `@MainActor\nstruct ${perfSuite} {}\n`);
+  write("parentodo-ios/Parentodo/Sources/DesignSystem/Components/DSButton.swift", "struct DSButton {}\n");
+  for (const felt of feltFiles) write(felt, `// ${felt}\n`);
+  write("parentodo-ios/Parentodo/Sources/Views/Home/HomeView.swift", "struct HomeView {}\n");
+  write("parentodo-ios/Parentodo/Sources/Models/Todo.swift", "struct Todo {}\n");
+  write("parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Presentation.swift", "extension FamilyDataStore {}\n");
+  write("parentodo-ios/Parentodo/Sources/ViewModels/SettingViewModel.swift", "final class SettingViewModel {}\n");
+  write("parentodo-ios/Parentodo/Sources/Repositories/TodoRepository.swift", "struct TodoRepository {}\n");
+  write("parentodo-ios/Parentodo/Sources/App/AppState.swift", "final class AppState {}\n");
+  write("parentodo-ios/ParentodoTests/TodoItemTests.swift", "struct TodoItemTests {}\n");
+  write("scripts/tools/unrelated.js", "// not an input\n");
+  write("parentodo-ios/Parentodo/Resources/Home.xcstrings", "{}\n");
+  write("parentodo-ios/Parentodo/Resources/Fonts/Body.ttf", "font-v1\n");
+  write("parentodo-ios/project.yml", "name: Parentodo\n");
+  execFileSync("git", ["init", "-q"], { cwd: fixture.root });
+  fs.writeFileSync(path.join(fixture.root, ".gitignore"), "/bin/\n/tmp/\n*.log\n/parentodo-ios/build/\n/parentodo-ios/.derivedData/\n");
+  return {
+    ...fixture,
+    write,
+    stamp: path.join(fixture.root, ".git", "parentodo-render-suites.render.stamp"),
+    feltStamp: path.join(fixture.root, ".git", "parentodo-render-suites.felt-scroll.stamp"),
+  };
+}
+
+function runUnitPass(fixture, environment = {}, extraArgs = []) {
+  fs.rmSync(fixture.xcodebuildLog, { force: true });
+  const result = runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit", ...extraArgs], environment });
+  const unitCalls = xcodebuildCalls(fixture).filter((call) => call.includes("Parentodo-unit.xcresult"));
+  const unit = unitCalls.length === 1 ? unitCalls[0].split(" ") : null;
+  return {
+    result,
+    output: result.stdout + result.stderr,
+    unit,
+    skipped: unit ? renderSkipFlags.filter((flag) => unit.includes(flag)) : null,
+  };
+}
+
+function assertFullRun(run, why) {
+  assert.equal(run.result.status, 0, `${why}: ${run.output}`);
+  assert.deepEqual(run.skipped, [], `${why}: render suites were skipped`);
+}
+
+// The 12 wide render suites ran and only the felt scroll test was skipped.
+function assertWideRun(run, why) {
+  assert.equal(run.result.status, 0, `${why}: ${run.output}`);
+  assert.deepEqual(run.skipped, [skipFlag(perfSuite)], `${why}: ${run.output.split("\n").filter((l) => /render/.test(l)).join(" | ")}`);
+}
+
+function assertSkipRun(run, why) {
+  assert.equal(run.result.status, 0, `${why}: ${run.output}`);
+  assert.deepEqual(run.skipped, renderSkipFlags, `${why}: ${run.output.split("\n").filter((l) => /render/.test(l)).join(" | ")}`);
+  assert.match(run.output, /render suites skipped: inputs unchanged since \d{4}-\d\d-\d\d \d\d:\d\d:\d\d/, why);
+}
+
+test("the render manifest lists the capture and felt suites, including the felt scroll test", () => {
+  assert.ok(renderSuites.includes("FeltSurfaceScrollPerfTests"));
+  assert.ok(renderSuites.includes("DesignCaptureRenderTests"));
+  assert.equal(new Set(renderSuites).size, renderSuites.length, "a suite is listed twice");
+});
+
+test("the felt scroll test is alone in a narrow felt group and the other 12 suites keep the wide inputs", () => {
+  assert.deepEqual(renderGroups["felt-scroll"], [perfSuite]);
+  assert.equal(renderGroups.render.length, 12);
+  const inputs = (group) => renderManifest.split(`group ${group}\n`)[1].split(/\ngroup /)[0]
+    .split("\n").filter((line) => line.startsWith("input ")).map((line) => line.slice(6));
+  assert.ok(inputs("render").includes("parentodo-ios/Parentodo/"));
+  assert.ok(inputs("render").includes("parentodo-ios/ParentodoTests/"));
+  assert.ok(!inputs("felt-scroll").some((input) => input.endsWith("/")), "the felt group must not take a whole directory");
+});
+
+test("a non-felt app edit skips the scroll perf test but runs the other 12", (t) => {
+  const fixture = renderFixture(t);
+  assertFullRun(runUnitPass(fixture), "first run");
+  assert.ok(fs.existsSync(fixture.feltStamp), "a passing unit pass left no felt stamp");
+  assertSkipRun(runUnitPass(fixture), "unchanged inputs");
+  for (const [file, contents] of [
+    ["parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Presentation.swift", 'extension FamilyDataStore { var t: String { "BROKEN" } }\n'],
+    ["parentodo-ios/Parentodo/Sources/DesignSystem/Components/DSButton.swift", "struct DSButton { let a = 1 }\n"],
+    ["parentodo-ios/Parentodo/Sources/Views/Home/HomeView.swift", "struct HomeView { let a = 1 }\n"],
+  ]) {
+    fixture.write(file, contents);
+    const run = runUnitPass(fixture);
+    assertWideRun(run, file);
+    assert.match(run.output, /render suites skipped: inputs unchanged since .*group felt-scroll, 1 suites/);
+  }
+});
+
+test("a felt file edit runs the scroll perf test", (t) => {
+  const fixture = renderFixture(t);
+  assertFullRun(runUnitPass(fixture), "first run");
+  assertSkipRun(runUnitPass(fixture), "unchanged inputs");
+  for (const file of [...feltFiles, `parentodo-ios/ParentodoTests/RenderTests/${perfSuite}.swift`]) {
+    fixture.write(file, `// ${file} edited\n${file.endsWith(`${perfSuite}.swift`) ? `struct ${perfSuite} {}\n` : ""}`);
+    assertFullRun(runUnitPass(fixture), file);
+  }
+  fixture.write("parentodo-ios/Parentodo/Sources/DesignSystem/Components/FeltNew.swift", "struct FeltNew {}\n");
+  assertFullRun(runUnitPass(fixture), "a new Felt*.swift file");
+  assertSkipRun(runUnitPass(fixture), "after the last full run");
+});
+
+test("the scroll perf test declared outside its felt inputs runs every time", (t) => {
+  const fixture = renderFixture(t);
+  fs.rmSync(path.join(fixture.root, `parentodo-ios/ParentodoTests/RenderTests/${perfSuite}.swift`));
+  fixture.write("parentodo-ios/ParentodoTests/RenderTests/Moved.swift", `struct ${perfSuite} {}\n`);
+  for (let run = 0; run < 2; run += 1) {
+    const moved = runUnitPass(fixture);
+    assert.equal(moved.result.status, 0, moved.output);
+    assert.ok(!moved.skipped.includes(skipFlag(perfSuite)), `run ${run + 1} skipped the scroll perf test`);
+    assert.match(moved.output, new RegExp(`${perfSuite} is declared in parentodo-ios/ParentodoTests/RenderTests/Moved.swift, outside the inputs of group felt-scroll`));
+  }
+  assert.equal(fs.existsSync(fixture.feltStamp), false);
+});
+
+test("an unchanged render input set skips exactly the manifest suites on the next unit pass", (t) => {
+  const fixture = renderFixture(t);
+  const first = runUnitPass(fixture);
+  assertFullRun(first, "first run");
+  assert.ok(fs.existsSync(fixture.stamp), "a passing unit pass left no stamp");
+  const second = runUnitPass(fixture);
+  assertSkipRun(second, "unchanged inputs");
+  assert.ok(second.unit.includes("-skip-testing:ParentodoTests/SampleIntegrationTests"));
+  assert.ok(second.unit.includes("-skip-testing:ParentodoUITests"));
+
+  fixture.write("scripts/tools/unrelated.js", "// still not an input\n");
+  assertSkipRun(runUnitPass(fixture), "an edit outside parentodo-ios is not a render input");
+});
+
+test("an edit to app code the suites execute (Store, Models, ViewModels, Repositories, App) or to any test file runs the render suites", (t) => {
+  const fixture = renderFixture(t);
+  assertFullRun(runUnitPass(fixture), "first run");
+  assertSkipRun(runUnitPass(fixture), "unchanged inputs");
+  for (const [file, contents] of [
+    // The M4 review changed displayTitle(for:) here to return "BROKEN" and the old key stayed the same.
+    ["parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Presentation.swift", 'extension FamilyDataStore { var t: String { "BROKEN" } }\n'],
+    ["parentodo-ios/Parentodo/Sources/Models/Todo.swift", "struct Todo { let id = 1 }\n"],
+    ["parentodo-ios/Parentodo/Sources/ViewModels/SettingViewModel.swift", "final class SettingViewModel { var a = 1 }\n"],
+    ["parentodo-ios/Parentodo/Sources/Repositories/TodoRepository.swift", "struct TodoRepository { let a = 1 }\n"],
+    ["parentodo-ios/Parentodo/Sources/App/AppState.swift", "final class AppState { var a = 1 }\n"],
+    ["parentodo-ios/ParentodoTests/TodoItemTests.swift", "struct TodoItemTests { let a = 1 }\n"],
+  ]) {
+    fixture.write(file, contents);
+    assertWideRun(runUnitPass(fixture), file);
+  }
+  assertSkipRun(runUnitPass(fixture), "after the last full run");
+});
+
+test("an edit to a design system, view, felt, string catalog or font file runs the render suites", (t) => {
+  const fixture = renderFixture(t);
+  assertFullRun(runUnitPass(fixture), "first run");
+  assertSkipRun(runUnitPass(fixture), "unchanged inputs");
+  for (const [file, contents] of [
+    ["parentodo-ios/Parentodo/Sources/DesignSystem/Components/DSButton.swift", "struct DSButton { let a = 1 }\n"],
+    ["parentodo-ios/Parentodo/Sources/Views/Home/HomeView.swift", "struct HomeView { let a = 1 }\n"],
+    ["parentodo-ios/Parentodo/Sources/DesignSystem/Components/FeltSurface.swift", "struct FeltSurface { let a = 1 }\n"],
+    ["parentodo-ios/Parentodo/Resources/Home.xcstrings", '{"strings":{}}\n'],
+    ["parentodo-ios/Parentodo/Resources/Fonts/Body.ttf", "font-v2\n"],
+    ["parentodo-ios/Parentodo/Sources/Views/Home/NewView.swift", "struct NewView {}\n"],
+    ["parentodo-ios/project.yml", "name: Parentodo\noptions: {}\n"],
+  ]) {
+    fixture.write(file, contents);
+    const felt = file.endsWith("FeltSurface.swift") || file.endsWith("project.yml");
+    (felt ? assertFullRun : assertWideRun)(runUnitPass(fixture), file);
+  }
+  fs.rmSync(path.join(fixture.root, "parentodo-ios/Parentodo/Sources/Views/Home/NewView.swift"));
+  assertWideRun(runUnitPass(fixture), "a deleted view");
+  assertSkipRun(runUnitPass(fixture), "after the last full run");
+});
+
+test("a toolchain change runs the render suites", (t) => {
+  const fixture = renderFixture(t);
+  assertFullRun(runUnitPass(fixture), "first run");
+  assertSkipRun(runUnitPass(fixture), "unchanged inputs");
+  assertFullRun(runUnitPass(fixture, { XCODE_STUB_VERSION: "26.2" }), "a new Xcode");
+  assertFullRun(runUnitPass(fixture, { XCODE_STUB_VERSION: "26.2", SIM_RUNTIME_STUB: "iOS 26.2" }), "a new simulator runtime");
+  assertFullRun(runUnitPass(fixture, { XCODE_STUB_VERSION: "26.2", SIM_RUNTIME_STUB: "iOS 26.2", SIM_MODEL_STUB: "iPhone 18 Pro" }),
+    "another simulator model");
+  assertSkipRun(runUnitPass(fixture, { XCODE_STUB_VERSION: "26.2", SIM_RUNTIME_STUB: "iOS 26.2", SIM_MODEL_STUB: "iPhone 18 Pro" }),
+    "the same new toolchain again");
+});
+
+test("an unreadable render input runs its group and is never stamped", (t) => {
+  const fixture = renderFixture(t);
+  assertFullRun(runUnitPass(fixture), "first run");
+  const view = path.join(fixture.root, "parentodo-ios/Parentodo/Sources/Views/Home/HomeView.swift");
+  const stampBefore = fs.readFileSync(fixture.stamp, "utf8");
+  fs.chmodSync(view, 0o000);
+  try {
+    for (let run = 0; run < 2; run += 1) {
+      const unreadable = runUnitPass(fixture);
+      assertWideRun(unreadable, `unreadable input, run ${run + 1}`);
+      assert.match(unreadable.output, /render suites run: their input digest could not be computed \(group render\)/);
+    }
+  } finally {
+    fs.chmodSync(view, 0o644);
+  }
+  assert.equal(fs.readFileSync(fixture.stamp, "utf8"), stampBefore);
+  const felt = path.join(fixture.root, feltFiles[1]);
+  const feltStampBefore = fs.readFileSync(fixture.feltStamp, "utf8");
+  fs.chmodSync(felt, 0o000);
+  try {
+    assertFullRun(runUnitPass(fixture), "an unreadable felt file is an input of both groups");
+  } finally {
+    fs.chmodSync(felt, 0o644);
+  }
+  assert.equal(fs.readFileSync(fixture.feltStamp, "utf8"), feltStampBefore);
+});
+
+test("a missing simulator runs everything", (t) => {
+  const fixture = renderFixture(t);
+  assertFullRun(runUnitPass(fixture), "first run");
+  const run = runUnitPass(fixture, { PARENTODO_SIMULATOR_ID: "00000000-0000-0000-0000-000000000009" });
+  assert.notEqual(run.result.status, 0, "the stub selector refuses an unknown UDID before any pass");
+  assertSkipRun(runUnitPass(fixture), "the known simulator still matches");
+});
+
+test("a failed unit pass leaves no render stamp", (t) => {
+  const fixture = renderFixture(t);
+  const failed = runUnitPass(fixture, { XCODEBUILD_STUB_EXECUTED: "0" });
+  assert.notEqual(failed.result.status, 0);
+  assert.equal(fs.existsSync(fixture.stamp), false, "a failed unit pass wrote a stamp");
+  assert.equal(fs.existsSync(fixture.feltStamp), false, "a failed unit pass wrote a felt stamp");
+  assertFullRun(runUnitPass(fixture), "after a failed pass");
+});
+
+test("a failed unit pass keeps the previous stamp, so a fixed tree still compares against the last pass", (t) => {
+  const fixture = renderFixture(t);
+  assertFullRun(runUnitPass(fixture), "first run");
+  const stampBefore = fs.readFileSync(fixture.stamp, "utf8");
+  fixture.write("parentodo-ios/Parentodo/Sources/Views/Home/HomeView.swift", "struct HomeView { let broken = 1 }\n");
+  const failed = runUnitPass(fixture, { XCODEBUILD_STUB_EXECUTED: "0" });
+  assert.notEqual(failed.result.status, 0);
+  assert.deepEqual(failed.skipped, [skipFlag(perfSuite)], "a changed view skipped the render suites");
+  assert.equal(fs.readFileSync(fixture.stamp, "utf8"), stampBefore);
+});
+
+test("an executable-bit-only change to a render input runs the render suites", (t) => {
+  const fixture = renderFixture(t);
+  assertFullRun(runUnitPass(fixture), "first run");
+  assertSkipRun(runUnitPass(fixture), "unchanged inputs");
+  fs.chmodSync(path.join(fixture.root, "parentodo-ios/Parentodo/Resources/Fonts/Body.ttf"), 0o755);
+  assertWideRun(runUnitPass(fixture), "chmod +x on a font");
+  fs.chmodSync(path.join(fixture.root, feltFiles[2]), 0o755);
+  assertFullRun(runUnitPass(fixture), "chmod +x on a felt file");
+});
+
+test("--no-skip and PARENTODO_RENDER_NO_SKIP=1 run the render suites over a matching stamp", (t) => {
+  const fixture = renderFixture(t);
+  assertFullRun(runUnitPass(fixture), "first run");
+  const flagged = runUnitPass(fixture, {}, ["--no-skip"]);
+  assertFullRun(flagged, "--no-skip");
+  assert.match(flagged.output, /render suites run: --no-skip/);
+  assertFullRun(runUnitPass(fixture, { PARENTODO_RENDER_NO_SKIP: "1" }), "PARENTODO_RENDER_NO_SKIP=1");
+  assertSkipRun(runUnitPass(fixture), "a forced pass also stamps");
+});
+
+test("a manifest suite that ParentodoTests no longer declares runs its group", (t) => {
+  const fixture = renderFixture(t);
+  const [renamed, ...rest] = renderGroups.render;
+  fixture.write("parentodo-ios/ParentodoTests/RenderTests/RenderSuites.swift",
+    [...rest, `${renamed}Renamed`].map((suite) => `struct ${suite} {}\n`).join(""));
+  for (let run = 0; run < 2; run += 1) {
+    const missing = runUnitPass(fixture);
+    assert.equal(missing.result.status, 0, missing.output);
+    assert.deepEqual(missing.skipped, run === 0 ? [] : [skipFlag(perfSuite)], `run ${run + 1}`);
+    assert.match(missing.output, new RegExp(`${renamed} is not declared in parentodo-ios/ParentodoTests`));
+  }
+  assert.equal(fs.existsSync(fixture.stamp), false);
+});
+
+test("a suite declared outside RenderTests is still keyed, so an edit to its file runs its group", (t) => {
+  const fixture = renderFixture(t);
+  const [moved, ...rest] = renderGroups.render;
+  fixture.write("parentodo-ios/ParentodoTests/RenderTests/RenderSuites.swift",
+    rest.map((suite) => `struct ${suite} {}\n`).join(""));
+  fixture.write("parentodo-ios/ParentodoTests/Elsewhere.swift", `final class ${moved} {}\n`);
+  assertFullRun(runUnitPass(fixture), "first run");
+  assertSkipRun(runUnitPass(fixture), "unchanged inputs");
+  fixture.write("parentodo-ios/ParentodoTests/Elsewhere.swift", `final class ${moved} { let a = 1 }\n`);
+  assertWideRun(runUnitPass(fixture), "an edit to the moved suite");
+});
+
+test("a unit pass with no stamp passes the same xcodebuild arguments as a checkout without render skip", (t) => {
+  const plain = makeFixture(t);
+  fs.rmSync(plain.xcodebuildLog, { force: true });
+  const before = runLocalBuild(plain, { args: ["--skip-preflight", "--phase", "unit"] });
+  assert.equal(before.status, 0, before.stdout + before.stderr);
+  assert.doesNotMatch(before.stdout, /render suites/, "a checkout without git printed a render decision");
+  const plainUnit = xcodebuildCalls(plain).find((call) => call.includes("Parentodo-unit.xcresult"));
+
+  const fixture = renderFixture(t);
+  const first = runUnitPass(fixture);
+  assertFullRun(first, "first run");
+  assert.equal(first.unit.join(" ").split(fixture.root).join("<root>"), plainUnit.split(plain.root).join("<root>"));
+});
