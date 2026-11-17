@@ -26,21 +26,31 @@ struct DSBottomSheet<Content: View>: View {
     private let background: DSSheetBackground
     private let actions: [DSRoleAction]
     private let content: Content
-
     init(background: DSSheetBackground = .page, actions: [DSRoleAction] = [], @ViewBuilder content: () -> Content) {
         self.background = background
         self.actions = actions
         self.content = content()
     }
 
+    // The sheet spans the display, but a side system bar (iPhone Duo) insets only one side, which
+    // pushed the content off the sheet's centre. The narrower side is padded up to the wider one,
+    // so the content stays clear of the bar and centred on the sheet. The reader fills the size the
+    // sheet offers, so the padding never feeds back into what it reads.
     var body: some View {
-        content
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !actions.isEmpty { DSActionBar(actions) }
-            }
-            .presentationCornerRadius(Self.topRadius)
-            .presentationBackground(background.color)
-            .presentationDragIndicator(.hidden)
+        GeometryReader { proxy in
+            let insets = proxy.safeAreaInsets
+            let side = max(insets.leading, insets.trailing)
+            content
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if !actions.isEmpty { DSActionBar(actions) }
+                }
+                .padding(.leading, side - insets.leading)
+                .padding(.trailing, side - insets.trailing)
+                .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+        .presentationCornerRadius(Self.topRadius)
+        .presentationBackground(background.color)
+        .presentationDragIndicator(.hidden)
     }
 }
 
